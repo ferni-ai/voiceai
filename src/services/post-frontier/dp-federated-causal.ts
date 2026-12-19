@@ -1,11 +1,15 @@
 /**
  * Post-Frontier P4 (Pillar 6) — Differentially Private Federated Causal Wisdom
  *
- * Implements (epsilon, delta)-DP clipped Gaussian-mechanism aggregation using
- * cryptographic randomness (`node:crypto`), per-edge contributor-count L2
- * sensitivity, exact basic composition across K released edges (eps/K, delta/K),
- * and zero-leakage public-bound priorVariance, paired with conjugate
- * Normal-Normal Hierarchical-Bayes shrinkage into the Personal SCM.
+ * Implements (epsilon, delta)-DP aggregation over a fixed, public candidate
+ * edge schema (`publicEdgeKeys`, chosen prior to inspecting cohort data) using:
+ * - Cryptographic Gaussian noise (`node:crypto` randomBytes, never seedable)
+ * - Exact basic composition across 2*K queries (noisy count + noisy clipped sum
+ *   per public edge): eps_q = eps / (2K), delta_q = delta / (2K)
+ * - Post-processing release gate (`noisyCount >= minCohortSize`): never reveals
+ *   exact contributor counts or deterministic threshold crossings
+ * - Public-only `priorVariance = clipNorm^2 / 3 + (sumSigma / minCohortSize)^2`
+ * - Conjugate Normal-Normal Hierarchical-Bayes shrinkage into the Personal SCM
  *
  * Pure L3 domain module: zero Firestore, vendor SDK, or env-flag imports.
  * @module services/post-frontier/dp-federated-causal
@@ -19,6 +23,8 @@ export interface FederatedCausalContributor {
 
 export interface DpAggregationInput {
   readonly archetypeId: string;
+  /** Fixed public edge schema chosen before inspecting contributor data. */
+  readonly publicEdgeKeys: readonly string[];
   readonly contributors: readonly FederatedCausalContributor[];
   readonly epsilon?: number;
   readonly delta?: number;
@@ -29,20 +35,20 @@ export interface DpAggregationInput {
 export interface ArchetypeCausalPriorEdge {
   readonly mean: number;
   readonly priorVariance: number;
-  readonly contributorCount: number;
+  readonly noisyContributorCount: number;
   readonly edgeNoiseSigma?: number;
 }
 
 interface DpPrivacyGuarantee {
   readonly epsilon: number;
   readonly delta: number;
-  readonly perEdgeEpsilon: number;
-  readonly perEdgeDelta: number;
-  readonly releasedEdgeCount: number;
+  readonly perQueryEpsilon: number;
+  readonly perQueryDelta: number;
+  readonly candidateEdgeCount: number;
+  readonly countNoiseSigma: number;
+  readonly sumNoiseSigma: number;
   readonly clipNorm: number;
-  readonly cohortSize: number;
   readonly minCohortSize: number;
-  readonly kAnonymitySatisfied: boolean;
   readonly piiTransmitted: false;
 }
 
@@ -88,14 +94,12 @@ interface HierarchicalShrinkageResult {
 const round5 = (v: number): number => Number(v.toFixed(5));
 const clamp = (v: number, min: number, max: number): number => Math.max(min, Math.min(max, v));
 
-/** Cryptographically secure uniform (0, 1) via node:crypto randomBytes. */
 function cryptoUniform(): number {
   const buf = randomBytes(6);
   const int48 = buf.readUIntBE(0, 6);
   return (int48 + 0.5) / 281474976710656;
 }
 
-/** Cryptographically secure N(0, 1) Box-Muller sample (never caller-seedable). */
 function sampleCryptoGaussian(): number {
   const u1 = Math.max(1e-12, cryptoUniform());
   const u2 = cryptoUniform();
@@ -103,42 +107,27 @@ function sampleCryptoGaussian(): number {
 }
 
 /**
- * Aggregates anonymized per-user causal edge effects under (epsilon, delta)-DP:
- * - L2 per-contributor clipping to `clipNorm`
- * - k-anonymity floor (`minCohortSize >= 5`)
- * - Basic composition across K released edges: eps_edge = eps / K, delta_edge = delta / K
- * - Per-edge sensitivity Delta_2(e) = 2 * clipNorm / n_e (calibrated to that edge's own n_e)
- * - Public-only priorVariance = clipNorm^2 / 3 + sigma_e^2 (zero un-noised variance leakage)
+ * Aggregates anonymized per-contributor causal edge effects under (epsilon, delta)-DP
+ * over a fixed public edge schema using noisy count thresholding and noisy clipped sums.
  */
 export function aggregateDpCausalGradients(input: DpAggregationInput): DpAggregationResult {
   const epsilon = clamp(input.epsilon ?? 1.0, 0.05, 10.0);
   const delta = clamp(input.delta ?? 1e-5, 1e-9, 1e-2);
   const clipNorm = clamp(input.clipNorm ?? 0.5, 0.05, 5.0);
   const minCohortSize = Math.max(5, Math.floor(input.minCohortSize ?? 10));
-  const cohortSize = input.contributors.length;
   const archetypeId = input.archetypeId.trim().slice(0, 64) || 'general_archetype';
 
-  if (cohortSize < minCohortSize) {
-    return {
-      archetypeId,
-      released: false,
-      archetypePrior: {},
-      privacyGuarantee: {
-        epsilon: round5(epsilon),
-        delta,
-        perEdgeEpsilon: round5(epsilon),
-        perEdgeDelta: delta,
-        releasedEdgeCount: 0,
-        clipNorm: round5(clipNorm),
-        cohortSize,
-        minCohortSize,
-        kAnonymitySatisfied: false,
-        piiTransmitted: false,
-      },
-      reason: `Cohort size (${cohortSize}) is below k-anonymity minimum (${minCohortSize}); refusing prior release.`,
-    };
-  }
+  const schemaKeys = [...new Set(input.publicEdgeKeys.map((k) => k.trim()).filter(Boolean))].sort();
+  const kCount = Math.max(1, schemaKeys.length);
+  const perQueryEpsilon = epsilon / (2 * kCount);
+  const perQueryDelta = delta / (2 * kCount);
+  const gaussianFactor = Math.sqrt(2 * Math.log(1.25 / perQueryDelta)) / perQueryEpsilon;
 
+  // Replace-one L2 sensitivity: count changes by at most 1; L2-clipped sum by at most 2 * clipNorm
+  const countNoiseSigma = 1 * gaussianFactor;
+  const sumNoiseSigma = 2 * clipNorm * gaussianFactor;
+
+  const schemaSet = new Set(schemaKeys);
   const sums = new Map<string, number>();
   const counts = new Map<string, number>();
 
@@ -146,7 +135,7 @@ export function aggregateDpCausalGradients(input: DpAggregationInput): DpAggrega
     let normSq = 0;
     const entries: Array<[string, number]> = [];
     for (const [k, raw] of Object.entries(c.edgeEffects)) {
-      if (k.trim() && typeof raw === 'number' && Number.isFinite(raw)) {
+      if (schemaSet.has(k) && typeof raw === 'number' && Number.isFinite(raw)) {
         normSq += raw * raw;
         entries.push([k, raw]);
       }
@@ -154,55 +143,51 @@ export function aggregateDpCausalGradients(input: DpAggregationInput): DpAggrega
     const norm = Math.sqrt(normSq);
     const scale = norm > clipNorm ? clipNorm / norm : 1;
     for (const [k, val] of entries) {
-      const clipped = val * scale;
-      sums.set(k, (sums.get(k) ?? 0) + clipped);
+      sums.set(k, (sums.get(k) ?? 0) + val * scale);
       counts.set(k, (counts.get(k) ?? 0) + 1);
     }
   }
 
-  const eligibleKeys = [...counts.entries()]
-    .filter(([, n]) => n >= minCohortSize)
-    .map(([k]) => k)
-    .sort();
-  const kCount = Math.max(1, eligibleKeys.length);
-  const perEdgeEpsilon = epsilon / kCount;
-  const perEdgeDelta = delta / kCount;
+  // Public-only noise and variance bounds (strictly independent of private data)
+  const edgeMeanSigma = sumNoiseSigma / minCohortSize;
+  const publicPriorVar = (clipNorm * clipNorm) / 3 + edgeMeanSigma * edgeMeanSigma;
 
   const archetypePrior: Record<string, ArchetypeCausalPriorEdge> = {};
-  for (const k of eligibleKeys) {
-    const n = counts.get(k) ?? minCohortSize;
-    const rawMean = (sums.get(k) ?? 0) / n;
-    const edgeSensitivity = (2 * clipNorm) / n;
-    const edgeNoiseSigma =
-      (edgeSensitivity * Math.sqrt(2 * Math.log(1.25 / perEdgeDelta))) / perEdgeEpsilon;
-    const noisyMean = rawMean + sampleCryptoGaussian() * edgeNoiseSigma;
-    // Public bound on bounded [-clipNorm, clipNorm] variance + DP noise variance: leaks 0 private bits
-    const publicPriorVar = (clipNorm * clipNorm) / 3 + edgeNoiseSigma * edgeNoiseSigma;
-    archetypePrior[k] = {
-      mean: round5(noisyMean),
-      priorVariance: round5(publicPriorVar),
-      contributorCount: n,
-      edgeNoiseSigma: round5(edgeNoiseSigma),
-    };
+  for (const k of schemaKeys) {
+    const noisyCount = (counts.get(k) ?? 0) + sampleCryptoGaussian() * countNoiseSigma;
+    const noisySum = (sums.get(k) ?? 0) + sampleCryptoGaussian() * sumNoiseSigma;
+    // Post-processing release gate on DP-noised count (never deterministic at exact floor)
+    if (noisyCount >= minCohortSize) {
+      const dpMean = clamp(noisySum / noisyCount, -clipNorm, clipNorm);
+      archetypePrior[k] = {
+        mean: round5(dpMean),
+        priorVariance: round5(publicPriorVar),
+        noisyContributorCount: round5(noisyCount),
+        edgeNoiseSigma: round5(edgeMeanSigma),
+      };
+    }
   }
 
+  const released = Object.keys(archetypePrior).length > 0;
   return {
     archetypeId,
-    released: true,
+    released,
     archetypePrior,
     privacyGuarantee: {
       epsilon: round5(epsilon),
       delta,
-      perEdgeEpsilon: round5(perEdgeEpsilon),
-      perEdgeDelta,
-      releasedEdgeCount: eligibleKeys.length,
+      perQueryEpsilon: round5(perQueryEpsilon),
+      perQueryDelta,
+      candidateEdgeCount: schemaKeys.length,
+      countNoiseSigma: round5(countNoiseSigma),
+      sumNoiseSigma: round5(sumNoiseSigma),
       clipNorm: round5(clipNorm),
-      cohortSize,
       minCohortSize,
-      kAnonymitySatisfied: true,
       piiTransmitted: false,
     },
-    reason: `Released (${round5(epsilon)}, ${delta})-DP federated causal prior across ${cohortSize} anonymized contributors (${eligibleKeys.length} composed edge(s)).`,
+    reason: released
+      ? `Released (${round5(epsilon)}, ${delta})-DP federated causal prior over ${schemaKeys.length} fixed public edge(s).`
+      : `No public edge cleared noisy count threshold (${minCohortSize}) under (${round5(epsilon)}, ${delta})-DP.`,
   };
 }
 

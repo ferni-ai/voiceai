@@ -37,6 +37,14 @@ function sendJson(res: ServerResponse, statusCode: number, data: unknown): void 
 function parseAggregation(b: Record<string, unknown>): DpAggregationInput | null {
   if (typeof b.archetypeId !== 'string' || !b.archetypeId.trim()) return null;
   if (
+    !Array.isArray(b.publicEdgeKeys) ||
+    b.publicEdgeKeys.length === 0 ||
+    b.publicEdgeKeys.length > 32 ||
+    !b.publicEdgeKeys.every((k): k is string => typeof k === 'string' && k.trim().length > 0)
+  ) {
+    return null;
+  }
+  if (
     !Array.isArray(b.contributors) ||
     b.contributors.length === 0 ||
     b.contributors.length > 500
@@ -62,6 +70,7 @@ function parseAggregation(b: Record<string, unknown>): DpAggregationInput | null
 
   return {
     archetypeId: b.archetypeId,
+    publicEdgeKeys: b.publicEdgeKeys,
     contributors,
     ...(b.epsilon !== undefined ? { epsilon: b.epsilon } : {}),
     ...(b.delta !== undefined ? { delta: b.delta } : {}),
@@ -81,14 +90,14 @@ function parseShrinkage(b: Record<string, unknown>): {
       !isObj(raw) ||
       !isNum(raw.mean) ||
       !isNum(raw.priorVariance) ||
-      !isNum(raw.contributorCount)
+      !isNum(raw.noisyContributorCount)
     ) {
       return null;
     }
     archetypePrior[k] = {
       mean: raw.mean,
       priorVariance: raw.priorVariance,
-      contributorCount: raw.contributorCount,
+      noisyContributorCount: raw.noisyContributorCount,
     };
   }
   const personalObservations: PersonalEdgeObservation[] = [];

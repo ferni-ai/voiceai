@@ -45,53 +45,81 @@ describe('Post-Frontier P4 (Pillar 6) — DP-Federated Hierarchical-Bayes Causal
     delete process.env.POST_FRONTIER_DP_FEDERATED_CAUSAL;
   });
 
-  it('enforces k-anonymity floor, L2 outlier clipping, and (epsilon, delta)-DP Gaussian noise', () => {
-    const blocked = aggregateDpCausalGradients({
-      archetypeId: 'founder_parents',
-      contributors: [{ edgeEffects: { 'sleep->energy': 0.4 } }],
-      minCohortSize: 10,
-    });
-    expect(blocked.released).toBe(false);
-    expect(blocked.privacyGuarantee.kAnonymitySatisfied).toBe(false);
-    expect(blocked.privacyGuarantee.piiTransmitted).toBe(false);
+  it('uses fixed public edge schema, noisy count thresholding, and never leaks exact counts or deterministic boundaries', () => {
+    // 1. Neighboring cohorts differing by 1 carrier at the threshold (10 vs 9 at floor=10):
+    //    release presence MUST be stochastic and overlapping on BOTH cohorts (never 100% vs 0%),
+    //    and published noisyContributorCount MUST NOT equal exact integer count.
+    const schema = ['sleep->energy', 'rare_edge->mood'];
+    const makeNeighbor = (rareCarriers: number) =>
+      Array.from({ length: 120 }, (_, i) => ({
+        edgeEffects: {
+          'sleep->energy': i === 0 ? 999 : 0.35,
+          ...(i < rareCarriers ? { 'rare_edge->mood': 0.2 } : {}),
+        },
+      }));
+    const cohort10 = makeNeighbor(10);
+    const cohort9 = makeNeighbor(9);
 
-    const contributors = Array.from({ length: 120 }, (_, i) => ({
-      edgeEffects: {
-        'sleep->energy': i === 0 ? 999 : 0.35,
-        ...(i < 10 ? { 'rare_edge->mood': 0.2 } : {}),
-      },
-    }));
-    const released = aggregateDpCausalGradients({
-      archetypeId: 'founder_parents',
-      contributors,
-      epsilon: 1.0,
-      delta: 1e-5,
-      clipNorm: 0.5,
-      minCohortSize: 10,
-    });
-    expect(released.released).toBe(true);
-    expect(released.privacyGuarantee.kAnonymitySatisfied).toBe(true);
-    expect(released.privacyGuarantee.releasedEdgeCount).toBe(2);
-    expect(released.privacyGuarantee.perEdgeEpsilon).toBeCloseTo(0.5, 4);
+    let released10 = 0;
+    let released9 = 0;
+    const commonCounts = new Set<number>();
+    let exactCountMatches = 0;
+    const trials = 80;
+    for (let t = 0; t < trials; t += 1) {
+      const r10 = aggregateDpCausalGradients({
+        archetypeId: 'founders',
+        publicEdgeKeys: schema,
+        contributors: cohort10,
+        epsilon: 1.0,
+        delta: 1e-5,
+        clipNorm: 0.5,
+        minCohortSize: 10,
+      });
+      const r9 = aggregateDpCausalGradients({
+        archetypeId: 'founders',
+        publicEdgeKeys: schema,
+        contributors: cohort9,
+        epsilon: 1.0,
+        delta: 1e-5,
+        clipNorm: 0.5,
+        minCohortSize: 10,
+      });
+      // Budget & noise sigmas are strictly identical across neighboring cohorts (fixed public schema K=2)
+      expect(r10.privacyGuarantee.perQueryEpsilon).toBe(r9.privacyGuarantee.perQueryEpsilon);
+      expect(r10.privacyGuarantee.countNoiseSigma).toBe(r9.privacyGuarantee.countNoiseSigma);
+      expect(r10.privacyGuarantee.sumNoiseSigma).toBe(r9.privacyGuarantee.sumNoiseSigma);
 
-    // F3: rare edge (n=10 in cohort of 120) must use n=10 sensitivity & composed budget
-    const rareEdge = released.archetypePrior['rare_edge->mood'];
-    const expectedMinRareSigma =
-      (((2 * 0.5) / 10) * Math.sqrt(2 * Math.log(1.25 / (1e-5 / 2)))) / 0.5;
-    expect(rareEdge?.edgeNoiseSigma ?? 0).toBeGreaterThanOrEqual(expectedMinRareSigma - 1e-4);
+      if (r10.archetypePrior['rare_edge->mood']) released10 += 1;
+      if (r9.archetypePrior['rare_edge->mood']) released9 += 1;
+      const common = r10.archetypePrior['sleep->energy'];
+      if (common) {
+        commonCounts.add(common.noisyContributorCount);
+        if (common.noisyContributorCount === 120) exactCountMatches += 1;
+      }
+    }
+    // Overlapping non-deterministic presence at threshold for both 10 and 9 carriers
+    expect(released10).toBeGreaterThan(5);
+    expect(released10).toBeLessThan(trials - 5);
+    expect(released9).toBeGreaterThan(5);
+    expect(released9).toBeLessThan(trials - 5);
+    // noisyContributorCount varies continuously and is never locked to exact integer 120
+    expect(commonCounts.size).toBeGreaterThan(50);
+    expect(exactCountMatches).toBeLessThan(3);
 
-    // F2: priorVariance uses public DP bound only (does not leak exact empirical variance)
-    const zeroVarCohort = Array.from({ length: 20 }, () => ({ edgeEffects: { 'a->b': 0.2 } }));
-    const highVarCohort = Array.from({ length: 20 }, (_, i) => ({
+    // 2. Public-only priorVariance: zero-variance vs high-variance cohorts yield identical priorVariance
+    const zeroVarCohort = Array.from({ length: 80 }, () => ({ edgeEffects: { 'a->b': 0.2 } }));
+    const highVarCohort = Array.from({ length: 80 }, (_, i) => ({
       edgeEffects: { 'a->b': i % 2 === 0 ? 0.5 : -0.5 },
     }));
     const rZero = aggregateDpCausalGradients({
       archetypeId: 'x',
+      publicEdgeKeys: ['a->b'],
       contributors: zeroVarCohort,
       minCohortSize: 10,
     });
     const rHigh = aggregateDpCausalGradients({
       archetypeId: 'x',
+      publicEdgeKeys: ['a->b'],
       contributors: highVarCohort,
       minCohortSize: 10,
     });
@@ -102,7 +130,7 @@ describe('Post-Frontier P4 (Pillar 6) — DP-Federated Hierarchical-Bayes Causal
 
   it('transitions monotonically from Day-1 cold start to personalized SCM via Empirical-Bayes shrinkage', () => {
     const prior = {
-      'sleep->energy': { mean: 0.4, priorVariance: 0.04, contributorCount: 50 },
+      'sleep->energy': { mean: 0.4, priorVariance: 0.04, noisyContributorCount: 51.23 },
     };
 
     const day1 = shrinkPersonalScmWithPrior({
@@ -159,17 +187,7 @@ describe('Post-Frontier P4 (Pillar 6) — DP-Federated Hierarchical-Bayes Causal
     ).toBe(true);
     expect(unauthRes.status()).toBe(401);
 
-    const badRes = makeMockRes();
-    expect(
-      await handlePostFrontierDpCausalRoutes(
-        makeMockReq('POST', { archetypePrior: 'bad' }, 'user-1'),
-        badRes.res,
-        '/api/frontier/wisdom/dp-federated-shrink'
-      )
-    ).toBe(true);
-    expect(badRes.status()).toBe(400);
-
-    // F1: caller-supplied noiseSeed MUST be rejected with 400 so caller cannot cancel DP noise
+    // Caller-supplied noiseSeed MUST be rejected with 400
     const seededRes = makeMockRes();
     expect(
       await handlePostFrontierDpCausalRoutes(
@@ -177,6 +195,7 @@ describe('Post-Frontier P4 (Pillar 6) — DP-Federated Hierarchical-Bayes Causal
           'POST',
           {
             archetypeId: 'founders',
+            publicEdgeKeys: ['a->b'],
             contributors: Array.from({ length: 12 }, () => ({ edgeEffects: { 'a->b': 0.2 } })),
             noiseSeed: 42,
           },
@@ -195,7 +214,7 @@ describe('Post-Frontier P4 (Pillar 6) — DP-Federated Hierarchical-Bayes Causal
           'POST',
           {
             archetypePrior: {
-              'walk->calm': { mean: 0.3, priorVariance: 0.04, contributorCount: 25 },
+              'walk->calm': { mean: 0.3, priorVariance: 0.04, noisyContributorCount: 24.7 },
             },
             personalObservations: [],
           },

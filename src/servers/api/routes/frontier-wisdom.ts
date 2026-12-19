@@ -36,7 +36,12 @@ export async function handleFrontierWisdomRoutes(
   res: ServerResponse,
   pathname: string
 ): Promise<boolean> {
-  if (await handlePostFrontierDpCausalRoutes(req, res, pathname)) return true;
+  if (
+    pathname === '/api/frontier/wisdom/dp-federated-aggregate' ||
+    pathname === '/api/frontier/wisdom/dp-federated-shrink'
+  ) {
+    return handlePostFrontierDpCausalRoutes(req, res, pathname);
+  }
   if (
     pathname !== '/api/frontier/wisdom/spread' &&
     pathname !== '/api/frontier/wisdom/prospective'
