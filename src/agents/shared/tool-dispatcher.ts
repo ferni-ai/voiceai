@@ -38,12 +38,14 @@ import {
 import {
   createSpeculativePrefetcher,
   createVoiceToolRuntime,
+  isSpeculativeEffectSafe,
   isSpeculativePrefetchEligible,
   SPECULATIVE_PREFETCH_MIN_CONFIDENCE,
   SPECULATIVE_PREFETCH_TTL_MS,
   type PresenceCue,
   type ToolTimingContext,
 } from '../../tools/execution/index.js';
+import { toolRegistry } from '../../tools/index.js';
 
 const log = createLogger({ module: 'tool-dispatcher' });
 
@@ -95,6 +97,8 @@ const voiceToolRuntime = createVoiceToolRuntime();
 const speculativePrefetcher = createSpeculativePrefetcher({
   minConfidence: SPECULATIVE_PREFETCH_MIN_CONFIDENCE,
   ttlMs: SPECULATIVE_PREFETCH_TTL_MS,
+  verifySpeculativelySafe: (toolName) =>
+    isSpeculativeEffectSafe(toolName, toolRegistry.get(toolName)),
   cache: {
     has: (sid, tool, args) => checkToolCache(sid, tool, args).hit,
     set: (sid, tool, args, res, ttl) => setToolCache(sid, tool, args, res, ttl),
@@ -148,6 +152,8 @@ export interface ToolExecutionContext {
 }
 
 function getRequiredServiceForTool(toolName: string): string | null {
+  const declared = toolRegistry.get(toolName)?.requiredServices?.[0];
+  if (declared) return declared;
   if (toolName in TOOL_SERVICE_MAP) {
     return TOOL_SERVICE_MAP[toolName];
   }
@@ -188,7 +194,11 @@ function getFallbackResponse(fn: string): string | undefined {
   if (fnLower === 'getmarketsummary' || fnLower === 'getquote') {
     return "Market data isn't available at the moment. I'll try again soon.";
   }
-  if (fnLower === 'getcalendartoday' || fnLower === 'getschedule' || fnLower === 'getcalendarevents') {
+  if (
+    fnLower === 'getcalendartoday' ||
+    fnLower === 'getschedule' ||
+    fnLower === 'getcalendarevents'
+  ) {
     return "I couldn't access your calendar right now. Want me to try again?";
   }
   if (fnLower === 'websearch' || fnLower === 'searchweb' || fnLower === 'deepsearch') {
@@ -279,6 +289,73 @@ async function runDispatched(
   return { result: rel.result, retries: rel.retries, fromFallback: rel.fromFallback };
 }
 
+function maybeStartSpeculativePrefetch(
+  sessionId: string,
+  fn: string,
+  ctx: ToolExecutionContext
+): void {
+  const pred = ctx.semanticPrediction;
+  if (
+    !pred ||
+    pred.confidence < SPECULATIVE_PREFETCH_MIN_CONFIDENCE ||
+    pred.toolId.toLowerCase() === fn.toLowerCase() ||
+    !isSpeculativePrefetchEligible(pred.toolId)
+  ) {
+    return;
+  }
+  void speculativePrefetcher.prefetch({
+    sessionId,
+    toolName: pred.toolId,
+    args: {},
+    confidence: pred.confidence,
+    interimTranscript: ctx.inputText,
+    signal: ctx.signal,
+    executor: async (prefetchSignal) =>
+      routeToTool(pred.toolId, {}, { ...ctx, signal: prefetchSignal }),
+  });
+}
+
+function finalizeFailedExecution(
+  sessionId: string,
+  fn: string,
+  args: Record<string, unknown>,
+  outcome: {
+    result?: unknown;
+    error?: string;
+    durationMs: number;
+    aborted?: boolean;
+    circuitOpen?: boolean;
+  },
+  ctx: ToolExecutionContext
+): ToolExecutionResult {
+  const failedResult: ToolExecutionResult = {
+    success: false,
+    fn,
+    args,
+    result: outcome.result,
+    error: outcome.error,
+    durationMs: outcome.durationMs,
+    aborted: outcome.aborted,
+    circuitOpen: outcome.circuitOpen,
+  };
+  if (!outcome.aborted && !outcome.circuitOpen) {
+    log.error(
+      { fn, error: outcome.error, durationMs: outcome.durationMs, sessionId },
+      `Tool failed: ${fn}`
+    );
+    notifyToolFailed({
+      sessionId,
+      fn,
+      args,
+      error: outcome.error,
+      durationMs: outcome.durationMs,
+      ctx,
+    });
+  }
+  ctx.onToolComplete?.(failedResult);
+  return failedResult;
+}
+
 /**
  * Execute a named tool with arguments. Callers already chose the tool;
  * this does not parse JSON from model text.
@@ -342,23 +419,25 @@ export async function executeTool(
       ctx.onToolComplete?.(executionResult);
       return executionResult;
     }
-    const pred = ctx.semanticPrediction;
-    if (pred && pred.confidence >= SPECULATIVE_PREFETCH_MIN_CONFIDENCE && pred.toolId.toLowerCase() !== fn.toLowerCase() && isSpeculativePrefetchEligible(pred.toolId)) {
-      void speculativePrefetcher.prefetch({
-        sessionId: ctx.sessionId, toolName: pred.toolId, args: {}, confidence: pred.confidence,
-        interimTranscript: ctx.inputText, signal: ctx.signal,
-        executor: async (prefetchSignal) => routeToTool(pred.toolId, {}, { ...ctx, signal: prefetchSignal }),
-      });
-    }
+    maybeStartSpeculativePrefetch(ctx.sessionId, fn, ctx);
   }
 
   const requiredService = getRequiredServiceForTool(fn);
   let retries = 0;
   let dispatchFallback = false;
   const outcome = await voiceToolRuntime.execute({
-    sessionId, userId: ctx.userId, personaId: ctx.personaId, toolName: fn, args, domain: requiredService,
-    signal: ctx.signal, callerEmotion: ctx.callerEmotion, idempotencyKey: ctx.idempotencyKey, onPresenceCue: ctx.onPresenceCue,
-    fallbackValue: getFallbackResponse(fn), isExternalHealthy: requiredService ? isServiceHealthyFast(requiredService) : true,
+    sessionId,
+    userId: ctx.userId,
+    personaId: ctx.personaId,
+    toolName: fn,
+    args,
+    domain: requiredService,
+    signal: ctx.signal,
+    callerEmotion: ctx.callerEmotion,
+    idempotencyKey: ctx.idempotencyKey,
+    onPresenceCue: ctx.onPresenceCue,
+    fallbackValue: getFallbackResponse(fn),
+    isExternalHealthy: requiredService ? isServiceHealthyFast(requiredService) : true,
     executor: async () => {
       const r = await runDispatched(fn, args, ctx);
       retries = r.retries;
@@ -370,34 +449,44 @@ export async function executeTool(
   if (sessionId !== 'unknown') clearInFlight(sessionId, fn);
 
   if (outcome.aborted || !outcome.success) {
-    const failedResult: ToolExecutionResult = {
-      success: false, fn, args, result: outcome.result, error: outcome.error,
-      durationMs: outcome.durationMs, aborted: outcome.aborted, circuitOpen: outcome.circuitOpen,
-    };
-    if (!outcome.aborted && !outcome.circuitOpen) {
-      log.error({ fn, error: outcome.error, durationMs: outcome.durationMs, sessionId }, `Tool failed: ${fn}`);
-      notifyToolFailed({ sessionId, fn, args, error: outcome.error, durationMs: outcome.durationMs, ctx });
-    }
-    ctx.onToolComplete?.(failedResult);
-    return failedResult;
+    return finalizeFailedExecution(sessionId, fn, args, outcome, ctx);
   }
 
   const fromFallback = Boolean(outcome.fromFallback || dispatchFallback);
   const speakRes = outcome.result as { __speakDirectly?: boolean; text?: string } | null;
   const isSpeakDirectly =
-    !!speakRes && typeof speakRes === 'object' && speakRes.__speakDirectly === true && typeof speakRes.text === 'string';
+    !!speakRes &&
+    typeof speakRes === 'object' &&
+    speakRes.__speakDirectly === true &&
+    typeof speakRes.text === 'string';
   const finalResult = isSpeakDirectly ? speakRes.text : outcome.result;
   const executionResult: ToolExecutionResult = {
-    success: true, fn, args, result: finalResult, durationMs: outcome.durationMs,
-    speakDirectly: isSpeakDirectly || undefined, deduplicated: outcome.deduplicated,
-    circuitOpen: outcome.circuitOpen, timingContext: outcome.timingContext,
+    success: true,
+    fn,
+    args,
+    result: finalResult,
+    durationMs: outcome.durationMs,
+    speakDirectly: isSpeakDirectly || undefined,
+    deduplicated: outcome.deduplicated,
+    circuitOpen: outcome.circuitOpen,
+    timingContext: outcome.timingContext,
   };
   if (ctx.sessionId && !fromFallback && !outcome.deduplicated) {
     cacheToolResult(ctx.sessionId, fn, args, finalResult);
     invalidateToolCache(ctx.sessionId, fn);
   }
-  log.info({ fn, durationMs: executionResult.durationMs, sessionId, retries, fromFallback }, `Tool completed: ${fn}`);
-  notifyToolSucceeded({ sessionId, fn, args, result: finalResult, durationMs: executionResult.durationMs, ctx });
+  log.info(
+    { fn, durationMs: executionResult.durationMs, sessionId, retries, fromFallback },
+    `Tool completed: ${fn}`
+  );
+  notifyToolSucceeded({
+    sessionId,
+    fn,
+    args,
+    result: finalResult,
+    durationMs: executionResult.durationMs,
+    ctx,
+  });
   ctx.onToolComplete?.(executionResult);
   return executionResult;
 }

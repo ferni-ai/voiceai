@@ -154,6 +154,7 @@ export {
 
 export {
   createSpeculativePrefetcher,
+  isSpeculativeEffectSafe,
   isSpeculativePrefetchEligible,
   SPECULATIVE_PREFETCH_MIN_CONFIDENCE,
   SPECULATIVE_PREFETCH_TTL_MS,
