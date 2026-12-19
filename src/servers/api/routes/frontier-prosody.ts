@@ -19,6 +19,7 @@ import {
   type ProsodyAffectInput,
 } from '../../../services/prosody-affect/index.js';
 import { parseJsonBodySafe } from '../../../utils/ddos-protection.js';
+import { handleBeyond2030ValueDriftRoutes } from './beyond2030-value-drift.js';
 
 const MAX_UTTERANCE_LEN = 1000;
 const MAX_SIGH_COUNT = 10;
@@ -72,6 +73,8 @@ export async function handleFrontierProsodyRoutes(
   res: ServerResponse,
   pathname: string
 ): Promise<boolean> {
+  if (pathname === '/api/ambient-mode/value-drift')
+    return handleBeyond2030ValueDriftRoutes(req, res, pathname);
   if (pathname !== '/api/ambient-mode/prosody-affect') return false;
   if (!flagOn('FRONTIER_PROSODY_INCONGRUENCE')) return false;
 
