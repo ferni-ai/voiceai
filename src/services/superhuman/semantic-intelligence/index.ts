@@ -380,16 +380,16 @@ export {
   getDistortionProfile,
   formatSelfAwarenessContext,
   clearSelfAwarenessCache,
-  type BlindSpot,
-  type SelfPerceptionGap,
-  type ValuesBehaviorAlignment,
   type CognitiveDistortionProfile,
-  type CognitiveDistortion,
 } from './self-awareness.js';
+export type {
+  BlindSpot,
+  SelfPerceptionGap,
+  ValuesBehaviorAlignment,
+  CognitiveDistortion,
+} from './self-awareness/types.js';
 
-// ============================================================================
 // UNIFIED RECORDING
-// ============================================================================
 
 /**
  * Record a conversation turn for all semantic intelligence systems.
