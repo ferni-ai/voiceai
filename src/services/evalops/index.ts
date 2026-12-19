@@ -258,3 +258,10 @@ export function getScenarioStats(): {
     personaSpecific,
   };
 }
+
+export {
+  decideTurnSampling,
+  getProductionEvalFlywheel,
+  type RubricScoreInput,
+  type TurnSamplingCandidate,
+} from './production-flywheel.js';

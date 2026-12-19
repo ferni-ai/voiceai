@@ -1,7 +1,8 @@
 /**
- * Beyond-Frontier 2027 Epistemic Anti-Sycophancy & Alliance Repair Routes:
+ * Beyond-Frontier 2027 Epistemic Anti-Sycophancy, Alliance Repair & Eval Flywheel Routes:
  * - POST /api/vibe/epistemic-check   — LaBToM stance + BASIL sycophancy guard
  * - POST /api/vibe/alliance-repair   — relational micro-rupture detection & repair
+ * - POST /api/vibe/eval-flywheel     — stratified production eval sampling & rubric deploy gate
  *
  * Mounted inside `handleVibeRoutes` AFTER verified user auth (`getUserId`).
  * Bounded via `parseJsonBodySafe` and flag-gated behind `FRONTIER_EPISTEMIC_REPAIR`.
@@ -17,6 +18,12 @@ import {
   type AllianceTurnSignal,
   type EpistemicCheckInput,
 } from '../../../services/epistemic-repair/index.js';
+import {
+  decideTurnSampling,
+  getProductionEvalFlywheel,
+  type RubricScoreInput,
+  type TurnSamplingCandidate,
+} from '../../../services/evalops/index.js';
 import { parseJsonBodySafe } from '../../../utils/ddos-protection.js';
 
 function sendJson(res: ServerResponse, statusCode: number, data: unknown): void {
@@ -77,6 +84,74 @@ function parseAllianceInput(body: Record<string, unknown>): AllianceTurnSignal |
   };
 }
 
+function parseSamplingCandidate(v: unknown): TurnSamplingCandidate | null {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return null;
+  const obj = v as Record<string, unknown>;
+  if (typeof obj.turnId !== 'string' || !isFiniteNum(obj.g2gMs)) return null;
+  return {
+    turnId: obj.turnId,
+    g2gMs: obj.g2gMs,
+    ...(typeof obj.hadToolError === 'boolean' ? { hadToolError: obj.hadToolError } : {}),
+    ...(isFiniteNum(obj.audioMos) ? { audioMos: obj.audioMos } : {}),
+    ...(isFiniteNum(obj.baseSampleRate) ? { baseSampleRate: obj.baseSampleRate } : {}),
+  };
+}
+
+function parseRubricScore(v: unknown): RubricScoreInput | null {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return null;
+  const obj = v as Record<string, unknown>;
+  if (
+    typeof obj.turnId !== 'string' ||
+    !isFiniteNum(obj.grounding) ||
+    !isFiniteNum(obj.empathy) ||
+    !isFiniteNum(obj.voiceNaturalness) ||
+    !isFiniteNum(obj.policyAdherence)
+  ) {
+    return null;
+  }
+  return {
+    turnId: obj.turnId,
+    grounding: obj.grounding,
+    empathy: obj.empathy,
+    voiceNaturalness: obj.voiceNaturalness,
+    policyAdherence: obj.policyAdherence,
+    ...(typeof obj.sampledReason === 'string' ? { sampledReason: obj.sampledReason } : {}),
+  };
+}
+
+function handleEvalFlywheel(res: ServerResponse, body: Record<string, unknown>): true {
+  const flywheel = getProductionEvalFlywheel();
+  let sampling: ReturnType<typeof decideTurnSampling> | undefined;
+  if (body.candidate !== undefined) {
+    const candidate = parseSamplingCandidate(body.candidate);
+    if (!candidate) {
+      sendJson(res, 400, { error: 'Invalid sampling candidate payload' });
+      return true;
+    }
+    sampling = decideTurnSampling(candidate);
+  }
+  let recorded: ReturnType<typeof flywheel.recordRubricScore> | undefined;
+  if (body.rubric !== undefined) {
+    const rubric = parseRubricScore(body.rubric);
+    if (!rubric) {
+      sendJson(res, 400, { error: 'Invalid rubric score payload' });
+      return true;
+    }
+    recorded = flywheel.recordRubricScore(rubric);
+  }
+  const minSamples = isFiniteNum(body.minSamples)
+    ? Math.max(1, Math.floor(body.minSamples))
+    : undefined;
+  const gate = flywheel.evaluateDeployGate(minSamples);
+  sendJson(res, 200, {
+    success: true,
+    ...(sampling ? { sampling } : {}),
+    ...(recorded ? { recorded } : {}),
+    gate,
+  });
+  return true;
+}
+
 export async function handleFrontierEpistemicRoutes(
   req: IncomingMessage,
   res: ServerResponse,
@@ -84,7 +159,8 @@ export async function handleFrontierEpistemicRoutes(
 ): Promise<boolean> {
   const isEpistemic = pathname === '/api/vibe/epistemic-check';
   const isRepair = pathname === '/api/vibe/alliance-repair';
-  if (!isEpistemic && !isRepair) return false;
+  const isFlywheel = pathname === '/api/vibe/eval-flywheel';
+  if (!isEpistemic && !isRepair && !isFlywheel) return false;
   if (!flagOn('FRONTIER_EPISTEMIC_REPAIR')) return false;
 
   if (req.method !== 'POST') {
@@ -98,6 +174,10 @@ export async function handleFrontierEpistemicRoutes(
     return true;
   }
   const body = parsed as Record<string, unknown>;
+
+  if (isFlywheel) {
+    return handleEvalFlywheel(res, body);
+  }
 
   if (isEpistemic) {
     const input = parseEpistemicInput(body);
