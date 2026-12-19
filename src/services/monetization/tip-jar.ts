@@ -99,7 +99,7 @@ export function getConfig(): TipJarConfig {
 /**
  * Create a tip (before payment)
  */
-export async function create(params: {
+async function create(params: {
   userId: string;
   amountCents: number;
   message?: string;
@@ -148,7 +148,7 @@ export async function create(params: {
  * Hydrates from Firestore when the local cache misses (cold start or cross-instance webhook)
  * and returns idempotently if already completed.
  */
-export async function complete(
+async function complete(
   tipId: string,
   stripePaymentId: string,
   userId?: string
@@ -254,7 +254,7 @@ export function getStats(): {
 /**
  * Get user's tip history
  */
-export async function getUserTips(userId: string): Promise<TipTransaction[]> {
+async function getUserTips(userId: string): Promise<TipTransaction[]> {
   // Load from persistence
   const data = await getPersistentTips(userId);
 
@@ -277,7 +277,7 @@ export async function getUserTips(userId: string): Promise<TipTransaction[]> {
 /**
  * Load stats from persistence (call on startup if needed)
  */
-export async function loadStats(userId: string): Promise<void> {
+async function loadStats(userId: string): Promise<void> {
   if (statsLoaded) return;
 
   try {
@@ -298,7 +298,7 @@ export async function loadStats(userId: string): Promise<void> {
 /**
  * Soft prompts for tip opportunities - used sparingly, never pushy
  */
-export const TIP_PROMPTS = {
+const TIP_PROMPTS = {
   /** After a particularly meaningful conversation */
   meaningfulConversation: [
     'That was a real conversation. If it meant something to you, you can support Ferni - but no pressure at all.',
@@ -323,7 +323,7 @@ export const TIP_PROMPTS = {
  * Check if we should offer tip opportunity
  * Returns prompt if appropriate, null if not
  */
-export function shouldOffer(params: {
+function shouldOffer(params: {
   userId: string;
   conversationCount: number;
   lastTipOfferedConversation: number;

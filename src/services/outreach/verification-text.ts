@@ -46,7 +46,7 @@ const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 
 /** Per bucket: the window it keeps, the least gap, the most in that window. */
-export const LIMITS = {
+const LIMITS = {
   user: { windowMs: HOUR, gapMs: MIN, max: 5 },
   ip: { windowMs: HOUR, gapMs: 0, max: 10 },
   pair: { windowMs: HOUR, gapMs: MIN, max: 3 },
@@ -56,21 +56,21 @@ export const LIMITS = {
   /** Refuses here; alerts from GLOBAL_ALERT. */
   global: { windowMs: HOUR, gapMs: 0, max: 2000 },
 } as const;
-export const GLOBAL_ALERT = 500;
+const GLOBAL_ALERT = 500;
 
 /**
  * Number abuse: this many distinct accounts hitting one number's ceiling within
  * the window raises ONE alert per number per window. Requesters are stored as
  * keyed hashes (never raw uids), newest CONTENTION_CAP kept.
  */
-export const CONTENTION = { accounts: 3, windowMs: HOUR, cap: 20 } as const;
+const CONTENTION = { accounts: 3, windowMs: HOUR, cap: 20 } as const;
 type Bucket = keyof typeof LIMITS;
 
 export const codeText = (code: string): string =>
   `Your Ferni code is ${code}. It expires in 10 minutes.`;
 
 /** 'quiet': refused for a reason about the number; answer it like a send, send nothing. */
-export type CodeRefusal = 'invalid-number' | 'unavailable' | 'too-soon' | 'too-many' | 'quiet';
+type CodeRefusal = 'invalid-number' | 'unavailable' | 'too-soon' | 'too-many' | 'quiet';
 export type CodeOutcome = { sent: true } | { sent: false; reason: CodeRefusal | 'send-failed' };
 
 /** Reads the buckets and the number's opt-out, decides, and writes `write` back, atomically. */
@@ -156,7 +156,7 @@ export const firestoreAtomically =
       return result;
     });
 
-export const defaultCodeTextDeps = (): CodeTextDeps => ({
+const defaultCodeTextDeps = (): CodeTextDeps => ({
   env: process.env,
   atomically: firestoreAtomically(() => checkinDb() as unknown as TxDb),
   send: defaultTextDeps().send, // the guarded sender's transport (Twilio via sms-delivery)
@@ -354,7 +354,7 @@ export async function textVerificationCode(
 }
 
 /** Confirm tries per (user, number) an hour, on top of the store's per-code attempt limit. */
-export const CONFIRM_TRIES = { windowMs: HOUR, max: 5 } as const;
+const CONFIRM_TRIES = { windowMs: HOUR, max: 5 } as const;
 
 /**
  * Reserves one confirm try for this user and the number their pending code is

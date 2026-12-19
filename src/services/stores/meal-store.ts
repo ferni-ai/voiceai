@@ -47,7 +47,7 @@ export type DietaryTag =
   | 'low_fat'
   | 'high_protein';
 
-export type CuisineType =
+type CuisineType =
   | 'american'
   | 'italian'
   | 'mexican'
@@ -65,7 +65,7 @@ export type CuisineType =
   | 'spanish'
   | 'other';
 
-export type DifficultyLevel = 'easy' | 'medium' | 'hard' | 'expert';
+type DifficultyLevel = 'easy' | 'medium' | 'hard' | 'expert';
 
 export interface Ingredient {
   name: string;
@@ -76,7 +76,7 @@ export interface Ingredient {
   category?: 'produce' | 'meat' | 'dairy' | 'pantry' | 'frozen' | 'bakery' | 'other';
 }
 
-export interface NutritionInfo {
+interface NutritionInfo {
   calories?: number;
   protein?: number; // grams
   carbohydrates?: number; // grams
@@ -135,7 +135,7 @@ export interface Recipe {
   updatedAt: string;
 }
 
-export interface MealPlanEntry {
+interface MealPlanEntry {
   id: string;
   date: string; // ISO date (YYYY-MM-DD)
   mealType: MealType;
@@ -146,7 +146,7 @@ export interface MealPlanEntry {
   completed: boolean;
 }
 
-export interface MealPlan {
+interface MealPlan {
   id: string;
   userId: string;
   name: string;
@@ -175,7 +175,7 @@ export interface DietaryPreferences {
   proteinTarget?: number;
 }
 
-export interface MealHistory {
+interface MealHistory {
   recipeId: string;
   cookedAt: string;
   rating?: number;

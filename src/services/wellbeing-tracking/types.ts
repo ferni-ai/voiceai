@@ -282,7 +282,7 @@ export interface TemporalPattern {
 /**
  * A trigger pattern (topic/situation → wellbeing change).
  */
-export interface TriggerPattern {
+interface TriggerPattern {
   /** What triggers the change */
   trigger: string;
 
@@ -355,7 +355,7 @@ export type AlertType =
 /**
  * A recommendation attached to an alert.
  */
-export interface AlertRecommendation {
+interface AlertRecommendation {
   /** Who this is for */
   target: 'user' | 'ferni' | 'professional';
 
@@ -395,7 +395,7 @@ export interface AssessmentOpportunity {
 /**
  * Pattern for extracting wellbeing data from natural language.
  */
-export interface AssessmentPattern {
+interface AssessmentPattern {
   pattern: RegExp;
   valueExtractor: (match: RegExpMatchArray) => number;
   confidence: number;
@@ -436,7 +436,7 @@ export interface WellbeingDashboardData {
 /**
  * A card for displaying a single dimension.
  */
-export interface DimensionCard {
+interface DimensionCard {
   dimension: WellbeingDimension;
   label: string;
   icon: string;
@@ -454,7 +454,7 @@ export interface DimensionCard {
 /**
  * A single day in the calendar heatmap.
  */
-export interface CalendarDay {
+interface CalendarDay {
   date: Date;
   score: number;
   note?: string;
@@ -463,7 +463,7 @@ export interface CalendarDay {
 /**
  * A wellbeing achievement.
  */
-export interface WellbeingAchievement {
+interface WellbeingAchievement {
   id: string;
   title: string;
   description: string;
@@ -535,7 +535,7 @@ export interface TherapyReport {
 /**
  * Configuration for the wellbeing tracking system.
  */
-export interface WellbeingTrackingConfig {
+interface WellbeingTrackingConfig {
   /** Minimum snapshots before establishing baseline */
   minSnapshotsForBaseline: number;
 

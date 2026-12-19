@@ -31,7 +31,7 @@ const log = createLogger({ module: 'rich-emotion-model' });
 /**
  * A single emotion with confidence and intensity.
  */
-export interface EmotionLayer {
+interface EmotionLayer {
   /** Emotion label */
   emotion: string;
   /** Detection confidence (0-1) */
@@ -45,7 +45,7 @@ export interface EmotionLayer {
 /**
  * Continuous emotional dimensions (Russell's circumplex model).
  */
-export interface EmotionalDimensions {
+interface EmotionalDimensions {
   /** Pleasure-displeasure axis: -1 (negative) to 1 (positive) */
   valence: number;
   /** Activation axis: -1 (calm/passive) to 1 (excited/active) */
@@ -57,7 +57,7 @@ export interface EmotionalDimensions {
 /**
  * Sarcasm/irony detection result.
  */
-export interface SarcasmSignal {
+interface SarcasmSignal {
   /** Whether sarcasm was detected */
   detected: boolean;
   /** Confidence in detection (0-1) */
@@ -73,7 +73,7 @@ export interface SarcasmSignal {
 /**
  * Emotional suppression/masking detection.
  */
-export interface SuppressionSignal {
+interface SuppressionSignal {
   /** Whether suppression was detected */
   detected: boolean;
   /** Confidence (0-1) */
@@ -91,7 +91,7 @@ export interface SuppressionSignal {
 /**
  * Named emotion blend — simultaneous emotions that create a recognizable compound state.
  */
-export interface EmotionBlend {
+interface EmotionBlend {
   /** Named blend (e.g., "bittersweet", "anxious_excitement") */
   name: string;
   /** Component emotions */
@@ -466,7 +466,7 @@ function buildSuppressionSignal(mismatch: MismatchInput | null): SuppressionSign
  * @param mismatch - Voice-text mismatch result (optional)
  * @param previousState - Previous turn's emotion state (optional, for trajectory)
  */
-export function fuseEmotionSignals(
+function fuseEmotionSignals(
   textEmotion: TextEmotionInput,
   voiceEmotion?: VoiceEmotionInput | null,
   mismatch?: MismatchInput | null,
@@ -811,7 +811,7 @@ export function formatRichEmotionForLLM(state: RichEmotionState): string {
  * Build a concise context string from rich emotion state for LLM injection.
  * This replaces the flat "User emotion: happy (0.7)" with multi-dimensional context.
  */
-export function buildRichEmotionContext(state: RichEmotionState): string {
+function buildRichEmotionContext(state: RichEmotionState): string {
   const lines: string[] = [];
 
   // Primary emotion with dimensions

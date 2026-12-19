@@ -47,7 +47,7 @@ export type ConversationNeed =
   | 'accountability'; // Want to be held to commitments
 
 /** Predicted topic for next conversation */
-export interface PredictedTopic {
+interface PredictedTopic {
   topic: string;
   category: TopicCategory;
   /** Probability they'll bring this up */
@@ -258,10 +258,7 @@ const userProfiles = new Map<string, UserPreparationProfile>();
  * @param userId - User ID
  * @param entry - Topic entry
  */
-export function recordTopicDiscussion(
-  userId: string,
-  entry: Omit<TopicHistoryEntry, 'timestamp'>
-): void {
+function recordTopicDiscussion(userId: string, entry: Omit<TopicHistoryEntry, 'timestamp'>): void {
   const profile = getOrCreateProfile(userId);
   const now = Date.now();
 
@@ -312,11 +309,7 @@ export function recordTopicDiscussion(
  * @param need - Primary need observed
  * @param context - Optional context
  */
-export function recordConversationNeed(
-  userId: string,
-  need: ConversationNeed,
-  context?: string
-): void {
+function recordConversationNeed(userId: string, need: ConversationNeed, context?: string): void {
   const profile = getOrCreateProfile(userId);
   const now = new Date();
 
@@ -342,7 +335,7 @@ export function recordConversationNeed(
  * @param userId - User ID
  * @param outcome - Conversation outcome
  */
-export function recordConversationOutcome(
+function recordConversationOutcome(
   userId: string,
   outcome: Omit<ConversationOutcome, 'timestamp'>
 ): void {
@@ -382,10 +375,7 @@ export function recordConversationOutcome(
  * @param userId - User ID
  * @param pattern - Temporal pattern
  */
-export function recordTemporalPattern(
-  userId: string,
-  pattern: Omit<TemporalPattern, 'confidence'>
-): void {
+function recordTemporalPattern(userId: string, pattern: Omit<TemporalPattern, 'confidence'>): void {
   const profile = getOrCreateProfile(userId);
 
   // Check if similar pattern exists
@@ -424,7 +414,7 @@ export function recordTemporalPattern(
  * @param context - Optional context about upcoming conversation
  * @returns Full conversation preparation
  */
-export function prepareForConversation(
+function prepareForConversation(
   userId: string,
   context: {
     scheduledTime?: Date;

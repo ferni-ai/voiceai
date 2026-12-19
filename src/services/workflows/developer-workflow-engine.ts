@@ -28,7 +28,7 @@ const log = getLogger().child({ module: 'workflow-engine' });
 // ============================================================================
 
 /** Node types supported by the workflow engine */
-export type WorkflowNodeType =
+type WorkflowNodeType =
   | 'start'
   | 'end'
   | 'mcp_call'
@@ -42,7 +42,7 @@ export type WorkflowNodeType =
   | 'activity';
 
 /** Workflow trigger configuration */
-export interface WorkflowTrigger {
+interface WorkflowTrigger {
   type: 'voice_command' | 'schedule' | 'event' | 'api';
   config: {
     command?: string;
@@ -52,7 +52,7 @@ export interface WorkflowTrigger {
 }
 
 /** Workflow node configuration */
-export interface WorkflowNodeConfig {
+interface WorkflowNodeConfig {
   // For mcp_call
   serverId?: string;
   toolName?: string;
@@ -137,7 +137,7 @@ export interface WorkflowDefinition {
 }
 
 /** Workflow execution status */
-export type WorkflowExecutionStatus = 'running' | 'completed' | 'failed' | 'cancelled';
+type WorkflowExecutionStatus = 'running' | 'completed' | 'failed' | 'cancelled';
 
 /** Workflow execution state */
 export interface WorkflowExecution {
@@ -159,7 +159,7 @@ export interface WorkflowExecution {
 }
 
 /** Result from executing a single node */
-export interface NodeResult {
+interface NodeResult {
   nodeId: string;
   status: 'completed' | 'failed' | 'skipped';
   result?: unknown;
@@ -170,7 +170,7 @@ export interface NodeResult {
 }
 
 /** Execution context passed through the engine */
-export interface ExecutionContext {
+interface ExecutionContext {
   workflow: WorkflowDefinition;
   execution: WorkflowExecution;
   userId?: string;
@@ -954,7 +954,7 @@ export async function executeWorkflow(
  * Cancel a running workflow execution
  * Updates status in Firestore to 'cancelled'
  */
-export async function cancelWorkflow(executionId: string): Promise<void> {
+async function cancelWorkflow(executionId: string): Promise<void> {
   log.info({ executionId }, 'Cancelling workflow execution');
 
   const db = getFirestoreDb();

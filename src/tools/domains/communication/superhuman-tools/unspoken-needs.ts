@@ -30,7 +30,7 @@ const COLLECTION = 'unspoken_needs';
 // NEEDS FRAMEWORK (Based on NVC and Self-Determination Theory)
 // ============================================================================
 
-export type NeedCategory =
+type NeedCategory =
   | 'belonging' // Connection, acceptance, inclusion
   | 'autonomy' // Independence, choice, freedom
   | 'competence' // Mastery, contribution, effectiveness
@@ -154,7 +154,7 @@ const NEED_CATEGORIES: Record<
 /**
  * Detect the underlying need from a complaint or expression.
  */
-export function detectUnderlyingNeed(
+function detectUnderlyingNeed(
   complaint: string
 ): { category: NeedCategory; confidence: number; betterExpression: string } | null {
   const lower = complaint.toLowerCase();
@@ -189,7 +189,7 @@ export function detectUnderlyingNeed(
 /**
  * Translate a complaint into a need statement.
  */
-export function translateToNeed(
+function translateToNeed(
   complaint: string,
   targetPerson?: string
 ): {
@@ -239,7 +239,7 @@ function generateWhyItMatters(category: NeedCategory, complaint: string): string
 /**
  * Save a detected unspoken need.
  */
-export async function saveUnspokenNeed(
+async function saveUnspokenNeed(
   userId: string,
   need: Omit<UnspokenNeed, 'id' | 'detectedAt'>
 ): Promise<UnspokenNeed> {
@@ -281,7 +281,7 @@ export async function saveUnspokenNeed(
 /**
  * Get unspoken needs that have been detected.
  */
-export async function getUnspokenNeeds(userId: string): Promise<UnspokenNeed[]> {
+async function getUnspokenNeeds(userId: string): Promise<UnspokenNeed[]> {
   try {
     const db = getFirestoreDb();
     if (!db) return [];
@@ -305,7 +305,7 @@ export async function getUnspokenNeeds(userId: string): Promise<UnspokenNeed[]> 
 /**
  * Mark a need as surfaced (we helped them articulate it).
  */
-export async function markNeedSurfaced(userId: string, needId: string): Promise<void> {
+async function markNeedSurfaced(userId: string, needId: string): Promise<void> {
   try {
     const db = getFirestoreDb();
     if (!db) return;
@@ -329,7 +329,7 @@ export async function markNeedSurfaced(userId: string, needId: string): Promise<
 /**
  * Mark a need as addressed.
  */
-export async function markNeedAddressed(userId: string, needId: string): Promise<void> {
+async function markNeedAddressed(userId: string, needId: string): Promise<void> {
   try {
     const db = getFirestoreDb();
     if (!db) return;
@@ -352,7 +352,7 @@ export async function markNeedAddressed(userId: string, needId: string): Promise
 /**
  * Analyze need patterns for a user.
  */
-export async function analyzeNeedPatterns(userId: string): Promise<{
+async function analyzeNeedPatterns(userId: string): Promise<{
   dominantNeeds: Array<{ category: NeedCategory; frequency: number }>;
   recurringPeople: Array<{ person: string; needs: NeedCategory[] }>;
   insight: string;
@@ -449,7 +449,7 @@ export async function buildNeedsContext(userId: string): Promise<string> {
 /**
  * Generate a needs translation prompt.
  */
-export function generateTranslationPrompt(complaint: string): string {
+function generateTranslationPrompt(complaint: string): string {
   const translation = translateToNeed(complaint);
 
   if (!translation) {

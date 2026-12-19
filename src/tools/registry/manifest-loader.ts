@@ -33,7 +33,7 @@ export interface ManifestToolEntry {
   deprecated?: boolean;
 }
 
-export interface DomainManifest {
+interface DomainManifest {
   domainId: string;
   tools: ManifestToolEntry[];
   toolCount: number;
@@ -158,7 +158,7 @@ export function isManifestLoaded(): boolean {
 /**
  * Get manifest synchronously (must be loaded first)
  */
-export function getManifestSync(): ToolManifest | null {
+function getManifestSync(): ToolManifest | null {
   return getManifestState().manifest;
 }
 
@@ -169,7 +169,7 @@ export function getManifestSync(): ToolManifest | null {
 /**
  * Get all tool IDs from manifest
  */
-export async function getAllToolIds(): Promise<string[]> {
+async function getAllToolIds(): Promise<string[]> {
   const manifest = await loadToolManifest();
   return Object.keys(manifest.toolIndex);
 }
@@ -186,7 +186,7 @@ export async function getToolEntry(toolId: string): Promise<ManifestToolEntry | 
 /**
  * Get all tools for a domain
  */
-export async function getToolsForDomain(domainId: string): Promise<ManifestToolEntry[]> {
+async function getToolsForDomain(domainId: string): Promise<ManifestToolEntry[]> {
   const manifest = await loadToolManifest();
   const domain = manifest.domains[domainId];
   return domain?.tools || [];
@@ -195,7 +195,7 @@ export async function getToolsForDomain(domainId: string): Promise<ManifestToolE
 /**
  * Get all domain IDs
  */
-export async function getAllDomainIds(): Promise<string[]> {
+async function getAllDomainIds(): Promise<string[]> {
   const manifest = await loadToolManifest();
   return Object.keys(manifest.domains);
 }
@@ -203,7 +203,7 @@ export async function getAllDomainIds(): Promise<string[]> {
 /**
  * Search tools by keyword (fast, uses pre-built index)
  */
-export async function searchTools(query: string): Promise<ManifestToolEntry[]> {
+async function searchTools(query: string): Promise<ManifestToolEntry[]> {
   const manifest = await loadToolManifest();
   const queryLower = query.toLowerCase();
   const results: ManifestToolEntry[] = [];
@@ -224,7 +224,7 @@ export async function searchTools(query: string): Promise<ManifestToolEntry[]> {
 /**
  * Get manifest stats
  */
-export async function getManifestStats(): Promise<{
+async function getManifestStats(): Promise<{
   totalTools: number;
   totalDomains: number;
   version: string;

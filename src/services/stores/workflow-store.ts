@@ -31,7 +31,7 @@ const workflowStorage = new Map<string, WorkflowData>();
 // TYPES
 // ============================================================================
 
-export type TriggerType =
+type TriggerType =
   | 'time' // Scheduled (cron)
   | 'phrase' // Voice phrase detected
   | 'event' // System event
@@ -60,7 +60,7 @@ export interface EventTrigger {
   conditions?: Record<string, unknown>;
 }
 
-export interface LocationTrigger {
+interface LocationTrigger {
   type: 'location';
   locationName?: string;
   latitude?: number;
@@ -69,7 +69,7 @@ export interface LocationTrigger {
   triggerOn: 'enter' | 'exit' | 'both';
 }
 
-export interface CalendarTrigger {
+interface CalendarTrigger {
   type: 'calendar';
   triggerOn: 'event_start' | 'event_end' | 'event_reminder';
   calendarId?: string;
@@ -80,7 +80,7 @@ export interface CalendarTrigger {
   offsetMinutes?: number; // e.g., -15 for 15 min before
 }
 
-export interface DeviceTrigger {
+interface DeviceTrigger {
   type: 'device';
   deviceId: string;
   deviceType: string;
@@ -91,7 +91,7 @@ export interface DeviceTrigger {
   };
 }
 
-export interface WebhookTrigger {
+interface WebhookTrigger {
   type: 'webhook';
   webhookId: string;
   secretKey: string;
@@ -106,7 +106,7 @@ export type WorkflowTrigger =
   | DeviceTrigger
   | WebhookTrigger;
 
-export type ActionType =
+type ActionType =
   | 'send_text'
   | 'send_email'
   | 'add_task'

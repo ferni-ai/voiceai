@@ -67,7 +67,7 @@ function getRealMetrics(): RolloutMetrics {
 
 export type RolloutStage = 'internal' | 'alpha' | 'beta' | 'general' | 'full';
 
-export interface StageConfig {
+interface StageConfig {
   stage: RolloutStage;
   percentage: number;
   minDays: number;
@@ -186,7 +186,7 @@ export function getRolloutState(): RolloutState {
 /**
  * Advance to next rollout stage
  */
-export async function advanceStage(): Promise<{
+async function advanceStage(): Promise<{
   success: boolean;
   newStage?: RolloutStage;
   error?: string;
@@ -221,7 +221,7 @@ export async function advanceStage(): Promise<{
 /**
  * Set rollout stage directly (for admin use)
  */
-export async function setStage(stage: RolloutStage): Promise<void> {
+async function setStage(stage: RolloutStage): Promise<void> {
   const config = STAGE_CONFIGS[stage];
 
   // Update all trust flags to new percentage
@@ -248,7 +248,7 @@ export async function setStage(stage: RolloutStage): Promise<void> {
 /**
  * Rollback to previous stage
  */
-export async function rollback(): Promise<{
+async function rollback(): Promise<{
   success: boolean;
   newStage?: RolloutStage;
   error?: string;
@@ -274,7 +274,7 @@ export async function rollback(): Promise<{
 /**
  * Emergency kill: Rollback to internal only
  */
-export async function emergencyKill(): Promise<void> {
+async function emergencyKill(): Promise<void> {
   await setStage('internal');
   log.error({}, '🚨 EMERGENCY KILL - All trust systems disabled for non-internal users');
 }
@@ -286,21 +286,21 @@ export async function emergencyKill(): Promise<void> {
 /**
  * Get configuration for a stage
  */
-export function getStageConfig(stage: RolloutStage): StageConfig {
+function getStageConfig(stage: RolloutStage): StageConfig {
   return STAGE_CONFIGS[stage];
 }
 
 /**
  * Get all stage configurations
  */
-export function getAllStageConfigs(): Record<RolloutStage, StageConfig> {
+function getAllStageConfigs(): Record<RolloutStage, StageConfig> {
   return { ...STAGE_CONFIGS };
 }
 
 /**
  * Check if user is in rollout
  */
-export function isUserInRollout(userId: string): boolean {
+function isUserInRollout(userId: string): boolean {
   // Internal users always in
   if (INTERNAL_USERS.includes(userId)) {
     return true;

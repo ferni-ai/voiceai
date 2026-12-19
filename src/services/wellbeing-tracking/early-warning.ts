@@ -30,7 +30,7 @@ export type WarningType =
 
 export type WarningSeverity = 'watch' | 'concern' | 'urgent';
 
-export interface WarningSignal {
+interface WarningSignal {
   signal: string;
   weight: number; // 0-1
   observation: string;
@@ -65,7 +65,7 @@ export interface EarlyWarning {
   wasAccurate?: boolean; // Feedback on past warnings
 }
 
-export interface WarningPattern {
+interface WarningPattern {
   type: WarningType;
   signals: Array<{
     signal: string;
@@ -85,7 +85,7 @@ export interface ConversationData {
   daysSinceLastSession?: number;
 }
 
-export interface WarningHistory {
+interface WarningHistory {
   userId: string;
   warnings: EarlyWarning[];
   lastChecked: Date;
@@ -652,7 +652,7 @@ export function checkWarnings(
 /**
  * Get active warnings for a user.
  */
-export function getActiveWarnings(userId: string): EarlyWarning[] {
+function getActiveWarnings(userId: string): EarlyWarning[] {
   const history = warningHistories.get(userId);
   if (!history) return [];
 
@@ -671,11 +671,7 @@ export function getWarningContextInjection(userId: string): string {
 /**
  * Record feedback on warning accuracy.
  */
-export function recordWarningFeedback(
-  userId: string,
-  warningId: string,
-  wasAccurate: boolean
-): void {
+function recordWarningFeedback(userId: string, warningId: string, wasAccurate: boolean): void {
   const history = warningHistories.get(userId);
   if (!history) return;
 
@@ -695,7 +691,7 @@ export function recordWarningFeedback(
 /**
  * Get crisis resources.
  */
-export function getCrisisResources(): {
+function getCrisisResources(): {
   hotlines: Array<{ name: string; number: string; country: string }>;
   text: Array<{ name: string; number: string; country: string }>;
   online: Array<{ name: string; url: string }>;
@@ -752,7 +748,7 @@ function selectRecommendations(all: string[], severity: WarningSeverity): string
 // EXPORTS
 // ============================================================================
 
-export const earlyWarning = {
+const earlyWarning = {
   check: checkWarnings,
   getActive: getActiveWarnings,
   getContextInjection: getWarningContextInjection,

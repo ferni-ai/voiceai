@@ -17,7 +17,7 @@ const log = createLogger({ module: 'IdentityErrorHandler' });
 // ERROR TYPES
 // ============================================================================
 
-export enum IdentityErrorCode {
+enum IdentityErrorCode {
   // Profile errors
   PROFILE_NOT_FOUND = 'PROFILE_NOT_FOUND',
   PROFILE_SAVE_FAILED = 'PROFILE_SAVE_FAILED',
@@ -49,7 +49,7 @@ export enum IdentityErrorCode {
   UNKNOWN_ERROR = 'UNKNOWN_ERROR',
 }
 
-export interface IdentityError {
+interface IdentityError {
   code: IdentityErrorCode;
   message: string;
   recoverable: boolean;
@@ -64,7 +64,7 @@ export interface IdentityError {
 /**
  * Classify an error and determine the appropriate response
  */
-export function classifyError(error: unknown, context?: Record<string, unknown>): IdentityError {
+function classifyError(error: unknown, context?: Record<string, unknown>): IdentityError {
   const errorMessage = error instanceof Error ? error.message : String(error);
   const errorCode = extractErrorCode(errorMessage);
 
@@ -157,7 +157,7 @@ function isAuthError(message: string): boolean {
 // RECOVERY STRATEGIES
 // ============================================================================
 
-export interface RecoveryResult<T> {
+interface RecoveryResult<T> {
   success: boolean;
   data?: T;
   error?: IdentityError;
@@ -221,7 +221,7 @@ export async function withRecovery<T>(
  * Validate a user ID format
  * Returns the validated ID or null if invalid
  */
-export function validateUserIdFormat(userId: string | undefined | null): string | null {
+function validateUserIdFormat(userId: string | undefined | null): string | null {
   if (!userId) {
     return null;
   }
@@ -262,14 +262,14 @@ export function validateUserIdFormat(userId: string | undefined | null): string 
 /**
  * Check if a user ID is a device-based ID (for migration)
  */
-export function isDeviceBasedId(userId: string): boolean {
+function isDeviceBasedId(userId: string): boolean {
   return userId.startsWith('device:');
 }
 
 /**
  * Check if a user ID is a Firebase UID
  */
-export function isFirebaseUid(userId: string): boolean {
+function isFirebaseUid(userId: string): boolean {
   // Firebase UIDs are typically 28 alphanumeric characters
   return /^[a-zA-Z0-9]{28}$/.test(userId);
 }

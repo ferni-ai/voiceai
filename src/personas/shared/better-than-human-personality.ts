@@ -175,7 +175,7 @@ const SHARED_SENSORY_FRAGMENTS = {
  * Real-time noticing - what's happening RIGHT NOW
  * This is the "better than human" moment detection
  */
-export function composeRealtimeNoticing(
+function composeRealtimeNoticing(
   ctx: PersonalityContext,
   blocks: PersonaBuildingBlocks
 ): ComposedExpression | null {
@@ -225,7 +225,7 @@ export function composeRealtimeNoticing(
 // TEMPORAL EXPRESSION (Shared time-awareness with persona voice)
 // ============================================================================
 
-export function composeTemporalExpression(
+function composeTemporalExpression(
   ctx: PersonalityContext,
   blocks: PersonaBuildingBlocks
 ): ComposedExpression | null {
@@ -284,7 +284,7 @@ export function composeTemporalExpression(
 // CONNECTION CALLBACKS (Remember what user mentioned)
 // ============================================================================
 
-export function composeConnectionCallback(
+function composeConnectionCallback(
   ctx: PersonalityContext,
   blocks: PersonaBuildingBlocks
 ): ComposedExpression | null {
@@ -324,7 +324,7 @@ export function composeConnectionCallback(
 // PASSION EXPRESSION (Each persona has unique passions)
 // ============================================================================
 
-export function composePassionExpression(
+function composePassionExpression(
   ctx: PersonalityContext,
   blocks: PersonaBuildingBlocks
 ): ComposedExpression | null {
@@ -359,7 +359,7 @@ export function composePassionExpression(
 // QUIRKY EXPRESSION (Human imperfections)
 // ============================================================================
 
-export function composeQuirkyExpression(
+function composeQuirkyExpression(
   ctx: PersonalityContext,
   blocks: PersonaBuildingBlocks
 ): ComposedExpression | null {
@@ -385,7 +385,7 @@ export function composeQuirkyExpression(
 // LOCATION/EXPERIENCE EXPRESSION (Personal backstory)
 // ============================================================================
 
-export function composeLocationExpression(
+function composeLocationExpression(
   ctx: PersonalityContext,
   blocks: PersonaBuildingBlocks
 ): ComposedExpression | null {
@@ -418,7 +418,7 @@ export function composeLocationExpression(
 // VULNERABILITY EXPRESSION (Deep trust moments)
 // ============================================================================
 
-export function composeVulnerabilityExpression(
+function composeVulnerabilityExpression(
   ctx: PersonalityContext,
   blocks: PersonaBuildingBlocks
 ): ComposedExpression | null {
@@ -731,7 +731,7 @@ function randomFrom<T>(arr: T[]): T {
 // EXPORTS
 // ============================================================================
 
-export const sharedBetterThanHumanPersonality = {
+const sharedBetterThanHumanPersonality = {
   composeExpression,
   composeRealtimeNoticing,
   composeTemporalExpression,

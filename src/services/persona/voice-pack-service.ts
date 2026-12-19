@@ -28,7 +28,7 @@ export interface VoicePackConfig {
   pitch: string; // e.g., "-2", "0", "+1"
 }
 
-export interface VoicePackModifiers {
+interface VoicePackModifiers {
   speedMultiplier: number;
   pauseMultiplier: number;
   emotionalTone: VoiceParameters['emotionalTone'];
@@ -81,7 +81,7 @@ const userVoicePackPreferences = new Map<string, VoicePackConfig>();
  * Set voice pack preference for a user session
  * Called when user connects and sends their preferences via data channel
  */
-export function setUserVoicePack(userId: string, config: VoicePackConfig | null): void {
+function setUserVoicePack(userId: string, config: VoicePackConfig | null): void {
   if (config) {
     userVoicePackPreferences.set(userId, config);
     log.info({ userId, config }, 'Voice pack preference set');
@@ -94,7 +94,7 @@ export function setUserVoicePack(userId: string, config: VoicePackConfig | null)
 /**
  * Get voice pack preference for a user session
  */
-export function getUserVoicePack(userId: string): VoicePackConfig | null {
+function getUserVoicePack(userId: string): VoicePackConfig | null {
   return userVoicePackPreferences.get(userId) ?? null;
 }
 
@@ -102,7 +102,7 @@ export function getUserVoicePack(userId: string): VoicePackConfig | null {
  * Get voice modifiers based on user's voice pack preference
  * These are applied on top of emotion/context-based modifiers
  */
-export function getVoicePackModifiers(userId: string): VoicePackModifiers {
+function getVoicePackModifiers(userId: string): VoicePackModifiers {
   const config = getUserVoicePack(userId);
   const style = config?.voiceStyle ?? 'natural';
 
@@ -128,10 +128,7 @@ export function getVoicePackModifiers(userId: string): VoicePackModifiers {
  * Apply voice pack modifiers to voice parameters
  * Call this after computing emotion-based parameters
  */
-export function applyVoicePackToParameters(
-  params: VoiceParameters,
-  userId: string
-): VoiceParameters {
+function applyVoicePackToParameters(params: VoiceParameters, userId: string): VoiceParameters {
   const packModifiers = getVoicePackModifiers(userId);
 
   return {
@@ -150,7 +147,7 @@ export function applyVoicePackToParameters(
 /**
  * Clear all voice pack preferences (for cleanup)
  */
-export function clearAllVoicePackPreferences(): void {
+function clearAllVoicePackPreferences(): void {
   userVoicePackPreferences.clear();
   log.info('All voice pack preferences cleared');
 }
@@ -183,7 +180,7 @@ export function handleVoicePackMessage(
 // EXPORTS
 // ============================================================================
 
-export const voicePackService = {
+const voicePackService = {
   setUserVoicePack,
   getUserVoicePack,
   getVoicePackModifiers,

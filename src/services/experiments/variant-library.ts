@@ -32,18 +32,18 @@ export interface CTAVariant {
   icon?: 'arrow' | 'phone' | 'none';
 }
 
-export interface TrustBadgeVariant {
+interface TrustBadgeVariant {
   position: 'above-cta' | 'below-cta' | 'inline-cta';
   style: 'minimal' | 'prominent' | 'hidden';
 }
 
-export interface TeamShowcaseVariant {
+interface TeamShowcaseVariant {
   order: 'ferni-first' | 'random' | 'by-specialty';
   style: 'cards' | 'carousel' | 'grid';
   showQuotes: boolean;
 }
 
-export interface PricingVariant {
+interface PricingVariant {
   anchor: 'free' | 'friend' | 'partner';
   style: 'cards' | 'table' | 'slider';
   emphasis: 'value' | 'features';
@@ -142,7 +142,7 @@ export const HERO_CTA_VARIANTS: VariantDefinition<CTAVariant> = {
 // TRUST BADGE VARIANTS
 // ============================================================================
 
-export const TRUST_BADGE_VARIANTS: VariantDefinition<TrustBadgeVariant> = {
+const TRUST_BADGE_VARIANTS: VariantDefinition<TrustBadgeVariant> = {
   control: {
     position: 'below-cta',
     style: 'minimal',
@@ -165,7 +165,7 @@ export const TRUST_BADGE_VARIANTS: VariantDefinition<TrustBadgeVariant> = {
 // TEAM SHOWCASE VARIANTS
 // ============================================================================
 
-export const TEAM_SHOWCASE_VARIANTS: VariantDefinition<TeamShowcaseVariant> = {
+const TEAM_SHOWCASE_VARIANTS: VariantDefinition<TeamShowcaseVariant> = {
   control: {
     order: 'ferni-first',
     style: 'cards',
@@ -192,7 +192,7 @@ export const TEAM_SHOWCASE_VARIANTS: VariantDefinition<TeamShowcaseVariant> = {
 // PRICING VARIANTS
 // ============================================================================
 
-export const PRICING_VARIANTS: VariantDefinition<PricingVariant> = {
+const PRICING_VARIANTS: VariantDefinition<PricingVariant> = {
   control: {
     anchor: 'free',
     style: 'cards',
@@ -366,7 +366,7 @@ export async function setCurrentDefault(experimentId: string, variantId: string)
 /**
  * Add a custom variant to an experiment (for AI-generated variants)
  */
-export async function addCustomVariant(
+async function addCustomVariant(
   experimentId: string,
   variantId: string,
   content: unknown
@@ -392,7 +392,7 @@ export async function addCustomVariant(
 /**
  * Get all custom variants for an experiment
  */
-export async function getCustomVariants(experimentId: string): Promise<Record<string, unknown>> {
+async function getCustomVariants(experimentId: string): Promise<Record<string, unknown>> {
   const db = getAdminFirestore();
 
   const snapshot = await db

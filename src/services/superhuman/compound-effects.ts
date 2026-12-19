@@ -58,7 +58,7 @@ export type HabitCategory =
   | 'productivity'
   | 'environment';
 
-export interface TimeProjection {
+interface TimeProjection {
   timeframe: string; // "1 month", "6 months", "1 year", etc.
   days: number;
 
@@ -73,7 +73,7 @@ export interface TimeProjection {
   milestones: string[];
 }
 
-export interface AlternativeScenario {
+interface AlternativeScenario {
   name: string;
   consistencyChange: number; // e.g., +20 means 20% more consistent
   description: string;
@@ -86,14 +86,14 @@ export interface AlternativeScenario {
   keyDifferences: string[];
 }
 
-export interface Synergy {
+interface Synergy {
   habitId: string;
   habitName: string;
   multiplierEffect: number; // e.g., 1.3 means 30% boost when combined
   explanation: string;
 }
 
-export interface Conflict {
+interface Conflict {
   habitId: string;
   habitName: string;
   conflictType: 'time' | 'energy' | 'cognitive' | 'motivation';
@@ -111,7 +111,7 @@ export interface FinancialCompoundModel {
   alternativeScenarios: FinancialScenario[];
 }
 
-export interface FinancialProjection {
+interface FinancialProjection {
   year: number;
   projectedValue: number;
   totalContributed: number;
@@ -119,7 +119,7 @@ export interface FinancialProjection {
   milestone?: string;
 }
 
-export interface FinancialScenario {
+interface FinancialScenario {
   name: string;
   change: string;
   impact: number; // Difference at year 10
@@ -774,7 +774,7 @@ export async function getUserCompoundModels(userId: string): Promise<HabitCompou
 // Exports
 // ============================================================================
 
-export const compoundEffects = {
+const compoundEffects = {
   generateHabitModel: generateHabitCompoundModel,
   generateFinancialModel: generateFinancialCompoundModel,
   getUserModels: getUserCompoundModels,

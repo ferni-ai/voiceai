@@ -50,7 +50,7 @@ interface TransformersEnvWritable {
   cacheDir?: string;
 }
 
-export interface OnnxRuntimeModule {
+interface OnnxRuntimeModule {
   InferenceSession: any;
   Tensor: any;
   env?: any;
@@ -61,7 +61,7 @@ interface OnnxEnvWritable {
   wasm?: { numThreads?: number };
 }
 
-export interface SessionOptions {
+interface SessionOptions {
   /** Number of threads for intra-operator parallelism (default: 2) */
   intraOpNumThreads?: number;
   /** Number of threads for inter-operator parallelism (default: 1) */
@@ -361,7 +361,7 @@ export async function retryWithBackoff<T>(
  *
  * @throws If initialization fails after all fallbacks are exhausted
  */
-export async function initializeTransformers(): Promise<void> {
+async function initializeTransformers(): Promise<void> {
   // Return immediately if already initialized
   if (isInitialized && transformersModule) {
     return;
@@ -418,7 +418,7 @@ async function doInitialize(): Promise<void> {
  * Initialize ONNX runtime with proper session options.
  * Separate from transformers to allow direct ONNX model loading.
  */
-export async function initializeOnnxRuntime(): Promise<OnnxRuntimeModule> {
+async function initializeOnnxRuntime(): Promise<OnnxRuntimeModule> {
   if (onnxRuntimeModule) {
     return onnxRuntimeModule;
   }
@@ -476,7 +476,7 @@ export async function getTransformers(): Promise<TransformersModule> {
 /**
  * Get the ONNX runtime module (lazy initialization).
  */
-export async function getOnnxRuntime(): Promise<OnnxRuntimeModule> {
+async function getOnnxRuntime(): Promise<OnnxRuntimeModule> {
   return initializeOnnxRuntime();
 }
 
@@ -570,7 +570,7 @@ export async function runInferenceProtected<T = any>(
  * @param modelId - HuggingFace model ID or local path
  * @param options - Tokenizer options
  */
-export async function createTokenizer(
+async function createTokenizer(
   modelId: string,
   options: { localFilesOnly?: boolean } = {}
 ): Promise<any> {
@@ -649,14 +649,14 @@ export async function runPipelineProtected<T = any>(
 /**
  * Check if transformers.js is ready.
  */
-export function isTransformersReady(): boolean {
+function isTransformersReady(): boolean {
   return isInitialized && transformersModule !== null;
 }
 
 /**
  * Check if ONNX runtime is ready.
  */
-export function isOnnxRuntimeReady(): boolean {
+function isOnnxRuntimeReady(): boolean {
   return onnxRuntimeModule !== null;
 }
 

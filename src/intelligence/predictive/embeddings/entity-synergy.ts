@@ -109,7 +109,7 @@ function getDominantEmotion(entity: Entity): string | undefined {
 /**
  * Find entities that might be related to avoided topics
  */
-export async function findEntitiesRelatedToAvoidance(
+async function findEntitiesRelatedToAvoidance(
   userId: string,
   avoidedTopicEmbedding: number[],
   entityTypes?: EntityType[]
@@ -148,7 +148,7 @@ export async function findEntitiesRelatedToAvoidance(
 /**
  * Get entity context for trajectory pattern
  */
-export async function getEntityContextForTrajectory(
+async function getEntityContextForTrajectory(
   userId: string,
   trajectoryDescription: string,
   lifeDomains: string[]
@@ -189,7 +189,7 @@ export async function getEntityContextForTrajectory(
 /**
  * Find entities related to a breakthrough
  */
-export async function findEntitiesForBreakthrough(
+async function findEntitiesForBreakthrough(
   userId: string,
   breakthroughTopic: string,
   insightEmbedding: number[]
@@ -228,7 +228,7 @@ export async function findEntitiesForBreakthrough(
 /**
  * Get entities for ripple effect domain
  */
-export async function getEntitiesForDomain(userId: string, domain: string): Promise<Entity[]> {
+async function getEntitiesForDomain(userId: string, domain: string): Promise<Entity[]> {
   try {
     const store = await getEntityStore();
 
@@ -250,7 +250,7 @@ export async function getEntitiesForDomain(userId: string, domain: string): Prom
 /**
  * Find people entities that might be involved in situation
  */
-export async function findPeopleInSituation(
+async function findPeopleInSituation(
   userId: string,
   situationTranscript: string
 ): Promise<Entity[]> {
@@ -277,7 +277,7 @@ export async function findPeopleInSituation(
 /**
  * Enrich avoidance with entity knowledge
  */
-export async function enrichAvoidanceWithEntities(
+async function enrichAvoidanceWithEntities(
   userId: string,
   avoidedTopics: Array<{ topic: string; embedding: number[] }>
 ): Promise<
@@ -442,10 +442,7 @@ function describeEntityConnection(entity: Entity, topic: string): string {
 /**
  * Build entity-enriched context for embedding intelligence
  */
-export async function buildEntityEnrichedContext(
-  userId: string,
-  currentTopic?: string
-): Promise<string> {
+async function buildEntityEnrichedContext(userId: string, currentTopic?: string): Promise<string> {
   try {
     const store = await getEntityStore();
 
