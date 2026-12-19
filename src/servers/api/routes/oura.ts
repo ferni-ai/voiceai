@@ -21,6 +21,7 @@ import {
 } from '../../../services/identity/oura-api.js';
 import { API_ERRORS } from '../../../api/error-messages.js';
 import { getVerifiedUserId as getUserId } from '../request-identity.js';
+import { handleFrontierCanaryGateRoutes } from './frontier-canary-gate.js';
 
 // ============================================================================
 // HELPERS
@@ -45,6 +46,10 @@ export async function handleOuraRoutes(
   pathname: string,
   parsedUrl: URL
 ): Promise<boolean> {
+  if (await handleFrontierCanaryGateRoutes(req, res, pathname)) {
+    return true;
+  }
+
   // Set CORS headers
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
