@@ -18,9 +18,8 @@
  * @module ui/avatar-motion/name-lift
  */
 
-import { DURATION } from '../../config/animation-constants.js';
+import { DURATION, prefersReducedMotion } from '../../config/animation-constants.js';
 import { soulStatsService } from '../../services/soul-stats.service.js';
-import { prefersReducedMotion } from '../../utils/accessibility.js';
 import { createLogger } from '../../utils/logger.js';
 import { ferniExpressions, type EmotionalExpression } from '../ferni-expressions.ui.js';
 

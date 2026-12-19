@@ -194,12 +194,8 @@ export function meetsContrastAA(
 // REDUCED MOTION
 // ============================================================================
 
-/**
- * Check if user prefers reduced motion
- */
-export function prefersReducedMotion(): boolean {
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
+/** Whether the viewer asked for reduced motion (one copy, in config/animation-constants). */
+export { prefersReducedMotion } from '../config/animation-constants.js';
 
 /**
  * Listen for reduced motion preference changes

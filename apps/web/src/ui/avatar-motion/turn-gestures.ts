@@ -23,7 +23,7 @@
  * Avatar audit item 5, "Anticipation beat and thinking pose".
  */
 
-import { DURATION, EASING } from '../../config/animation-constants.js';
+import { DURATION, EASING, prefersReducedMotion } from '../../config/animation-constants.js';
 import { isMotionFlagOn } from '../../config/motion-flags.js';
 import { createLogger } from '../../utils/logger.js';
 import { avatarMotionAllowed } from './motion-allowed.js';
@@ -272,9 +272,7 @@ const defaultDeps: TurnGesturesDeps = {
     eyes: () => document.getElementById('avatarEyes'),
     breath: () => document.querySelector('.avatar-container'),
   },
-  reducedMotion: () =>
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+  reducedMotion: prefersReducedMotion,
   steady: () => !avatarMotionAllowed('bodyTurn'),
 };
 

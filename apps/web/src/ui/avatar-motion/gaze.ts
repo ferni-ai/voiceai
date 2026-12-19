@@ -28,6 +28,7 @@
  * Avatar audit item 10 (W12).
  */
 
+import { prefersReducedMotion } from '../../config/animation-constants.js';
 import { isMotionFlagOn } from '../../config/motion-flags.js';
 import { createLogger } from '../../utils/logger.js';
 import { onCrisisHoldStart } from '../face/crisis-face-hold.js';
@@ -247,13 +248,6 @@ export function createGaze(deps: GazeDeps): GazeController {
 
 export function isGazeEnabled(): boolean {
   return isMotionFlagOn('gaze');
-}
-
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  );
 }
 
 function ensureStyles(): void {
