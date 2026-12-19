@@ -101,9 +101,9 @@ vi.mock('../../../intelligence/world-model/temporal/store.js', async (importOrig
   }),
   markFactRaised,
 }));
-vi.mock('../../../services/human-transfer/crisis-signals.js', async (importOriginal) => ({
+vi.mock('../../../services/safety/recent-crisis.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  hadCrisisWithin: async () => on.recentCrisis,
+  readRecentCrisis: async () => ({ state: on.recentCrisis ? 'crisis' : 'none', crises: [] }),
 }));
 vi.mock('../../../memory/recall/forget.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),

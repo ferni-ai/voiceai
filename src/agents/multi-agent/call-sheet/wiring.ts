@@ -5,14 +5,17 @@
  *
  * @module agents/multi-agent/call-sheet/wiring
  */
-import { hadRecentCrisis } from '../../../intelligence/pondering/index.js';
 import {
   forgetGeneration,
   forgottenInProcess,
   forgottenTopicsOrNull,
 } from '../../../memory/index.js';
 import { sharedHeldStrict } from '../../../services/outreach/minor-care-shared-hold.js';
-import { crisisRiskThisCall } from '../../../services/safety/index.js';
+import {
+  crisisRiskThisCall,
+  holdsContentBack,
+  readRecentCrisis,
+} from '../../../services/safety/index.js';
 import { readPersonModel } from '../../../services/stores/person-model-store.js';
 import { getFirestoreDb } from '../../../utils/firestore-utils.js';
 import { minorHeld, userHeld } from '../../../utils/minor-care.js';
@@ -36,8 +39,8 @@ export function callSheetPorts(): CallSheetPorts {
     minorCare: async (userId) =>
       userHeld(userId) || sharedHeldStrict(userId, process.env, HOLD_READ_MS),
     async recentCrisis(userId) {
-      const db = getFirestoreDb();
-      return db ? hadRecentCrisis(db, userId) : true;
+      const recent = await readRecentCrisis(getFirestoreDb(), userId, { mode: 'holdsContent' });
+      return holdsContentBack(recent);
     },
     heldNow: (sessionId) => crisisRiskThisCall(sessionId) || minorHeld(sessionId),
     generationSeen: forgetGeneration,

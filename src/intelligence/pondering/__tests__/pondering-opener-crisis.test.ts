@@ -1,7 +1,7 @@
 /**
  * The pondered opener stays quiet after a crisis-level signal in
  * bogle_users/{uid}/crisis_signals (the store logCrisisSignal writes), by the
- * shared rule in human-transfer/crisis-signals.ts; a minor signal doesn't.
+ * shared read in safety/recent-crisis.ts; a minor signal doesn't.
  */
 import { describe, expect, it, vi } from 'vitest';
 import { pathFirestore } from '../../../services/outreach/proactive-channels/__tests__/path-firestore.js';
@@ -11,8 +11,7 @@ vi.mock('../pondering-reader.js', () => ({
     followUp: { text: 'How did the bluegrass demo go?', basis: 's1' },
   })),
 }));
-const { ponderingForOpener, hadRecentCrisis, CRISIS_QUIET_DAYS } =
-  await import('../pondering-opener.js');
+const { ponderingForOpener, CRISIS_QUIET_DAYS } = await import('../pondering-opener.js');
 
 const U = 'bogle_users/u1';
 const NOW = new Date('2026-10-18T15:00:00Z');
@@ -57,6 +56,6 @@ describe('pondered opener and crisis signals', () => {
         throw new Error('firestore down');
       },
     } as never;
-    expect(await hadRecentCrisis(broken, 'u1', NOW)).toBe(true);
+    expect(await ponderingForOpener(broken, 'u1', ON)).toBeUndefined();
   });
 });
