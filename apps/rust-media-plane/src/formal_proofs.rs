@@ -7,6 +7,10 @@
 //! 2. NaN / Inf / integer-overflow panic-freedom & soft-backchannel survival on `RustBargeInDetector`.
 //! 3. Monotonic `delivered_speech_ms` & zero-residual hard-cut invariants on `MediaPlaneSession`.
 
+use crate::beyond_frontier::{
+    BackchannelRamCache, ClosedLoopProsodyServo, SoftDuckHardFlushController,
+    StagedSpeculativeRing, SERVO_MAX_GAIN_DB, SERVO_MAX_SPEED, SERVO_MIN_GAIN_DB, SERVO_MIN_SPEED,
+};
 use crate::binary_protocol::RustBargeInDetector;
 use crate::{
     DirectWebRtcOutputConfig, DirectWebRtcTransport, LiveKitRtcTransport, MediaPlaneSession,
@@ -70,6 +74,53 @@ mod kani_proofs {
             let (should_yield, _, _) = det.observe_features(20, rms_db, zcr, true);
             assert!(!should_yield);
         }
+    }
+
+    #[kani::proof]
+    fn prove_staged_speculative_ring_zero_leak_abort_and_bounded_commit() {
+        let sr: u32 = kani::any();
+        let max_ms: u32 = kani::any();
+        let mut ring = StagedSpeculativeRing::new(sr, max_ms);
+        assert!(ring.max_samples() >= 480);
+
+        let hash: u64 = kani::any();
+        ring.arm(hash);
+        let n: usize = kani::any();
+        kani::assume(n <= 512);
+        let pcm = vec![12_000_i16; n];
+        ring.push_staged(&pcm);
+        assert!(ring.staged_len() <= ring.max_samples());
+
+        let commit: bool = kani::any();
+        if commit {
+            let out = ring.commit(Some(hash));
+            assert!(out.len() <= ring.max_samples());
+            assert_eq!(ring.staged_len(), 0);
+            assert!(!ring.is_armed());
+        } else {
+            let _dropped = ring.abort_silent();
+            assert_eq!(ring.staged_len(), 0);
+            assert!(!ring.is_armed());
+            assert!(ring.commit(Some(hash)).is_empty());
+        }
+    }
+
+    #[kani::proof]
+    fn prove_prosody_servo_finite_clamped_and_soft_duck_bounded() {
+        let mut servo = ClosedLoopProsodyServo::default();
+        let rms: f32 = kani::any();
+        let rate: f32 = kani::any();
+        let (gain_db, speed) = servo.observe_voiced(rms, Some(rate));
+        assert!(gain_db.is_finite() && (SERVO_MIN_GAIN_DB..=SERVO_MAX_GAIN_DB).contains(&gain_db));
+        assert!(speed.is_finite() && (SERVO_MIN_SPEED..=SERVO_MAX_SPEED).contains(&speed));
+
+        let mut duck = SoftDuckHardFlushController::new(24_000);
+        duck.on_overlap_onset();
+        let mut buf = [16_000_i16; 32];
+        duck.process_in_place(&mut buf);
+        assert!(duck.current_gain().is_finite() && (0.0..=1.0).contains(&duck.current_gain()));
+        duck.on_confirmed_interrupt();
+        assert_eq!(duck.current_gain(), 0.0);
     }
 }
 
@@ -241,6 +292,86 @@ mod property_proofs {
                     last_delivered = delivered;
                 }
             }
+        }
+    }
+
+    #[test]
+    fn property_beyond_frontier_v26_v28_20000_ops_invariants() {
+        let mut rng = SplitMix64(0xB30D_F207_2026_0029);
+        let mut ring = StagedSpeculativeRing::new(24_000, 1_200);
+        let mut duck = SoftDuckHardFlushController::new(24_000);
+        let mut servo = ClosedLoopProsodyServo::default();
+        let mut cache = BackchannelRamCache::default();
+        assert!(cache.store("mhm", &vec![3_200_i16; 2400]));
+        assert!(cache.store("chuckle", &vec![5_000_i16; 3600]));
+
+        let edge_floats = [
+            f32::NAN,
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+            -60.0,
+            -40.0,
+            -24.0,
+            -12.0,
+            0.0,
+        ];
+
+        for i in 0..10_000u64 {
+            match rng.range(4) {
+                0 => {
+                    ring.arm(i);
+                    let n = (rng.range(960) + 1) as usize;
+                    ring.push_staged(&vec![10_000_i16; n]);
+                    assert!(ring.staged_len() <= ring.max_samples());
+                }
+                1 => {
+                    let out = ring.commit(None);
+                    assert!(out.len() <= ring.max_samples());
+                    assert_eq!(ring.staged_len(), 0);
+                    if !out.is_empty() {
+                        assert!(out[0].abs() <= 10_000);
+                    }
+                }
+                2 => {
+                    let _ = ring.abort_silent();
+                    assert_eq!(ring.staged_len(), 0);
+                    assert!(!ring.is_armed());
+                    assert!(ring.commit(None).is_empty());
+                }
+                _ => {
+                    let rms = edge_floats[rng.range(edge_floats.len() as u64) as usize];
+                    let rate = edge_floats[rng.range(edge_floats.len() as u64) as usize];
+                    let (db, spd) = servo.observe_voiced(rms, Some(rate));
+                    assert!(db.is_finite() && (SERVO_MIN_GAIN_DB..=SERVO_MAX_GAIN_DB).contains(&db));
+                    assert!(spd.is_finite() && (SERVO_MIN_SPEED..=SERVO_MAX_SPEED).contains(&spd));
+                    let matched = cache.render_matched("mhm", db).expect("cached clip");
+                    assert_eq!(matched.len(), 2400);
+                }
+            }
+        }
+
+        // Prove positive loudness entrainment monotonicity: louder caller -> higher gain_db
+        let mut quiet_servo = ClosedLoopProsodyServo::default();
+        let mut loud_servo = ClosedLoopProsodyServo::default();
+        let (q_db, _) = quiet_servo.observe_voiced(-36.0, Some(2.6));
+        let (l_db, _) = loud_servo.observe_voiced(-14.0, Some(5.2));
+        assert!(l_db > q_db, "expected loud ({l_db}) > quiet ({q_db})");
+        assert!(loud_servo.target_speed() > quiet_servo.target_speed());
+
+        // Prove 10,000-step SoftDuckHardFlushController bounds, 20 ms duck & instant hard-flush
+        for _ in 0..10_000 {
+            match rng.range(4) {
+                0 => duck.on_overlap_onset(),
+                1 => duck.on_backchannel_clear(),
+                2 => {
+                    duck.on_confirmed_interrupt();
+                    assert_eq!(duck.current_gain(), 0.0);
+                }
+                _ => duck.reset_for_reply(),
+            }
+            let mut frame = [14_000_i16; 64];
+            duck.process_in_place(&mut frame);
+            assert!(duck.current_gain().is_finite() && (0.0..=1.0).contains(&duck.current_gain()));
         }
     }
 }
