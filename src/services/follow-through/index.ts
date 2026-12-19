@@ -58,4 +58,4 @@ export {
   type HeldSource,
   type HoldingView,
 } from './holding.js';
-export { loadOpenerPick, type OpenerPickRead } from './opener-pick.js';
+export { pickOpenerFollowUp } from './pick-opener.js';

@@ -1,5 +1,5 @@
 /**
- * GET /api/home?tz=<IANA>: Home Screen greeting for the signed-in person,
+ * GET /api/home: Home Screen greeting for the signed-in person,
  * matching `apps/ios-native/Packages/FerniKit/Sources/FerniKit/HomeLine.swift`.
  *
  * Wire shape:
@@ -8,10 +8,11 @@
  * Guardrails:
  * - Off unless `API_HOME=on` (off -> unclaimed -> 404).
  * - Verified Firebase sign-in only (API keys / dev headers get 401).
- * - Never cached (`Cache-Control: no-store`).
- * - Read-only: uses `loadOpenerPick` without marking a follow-up surfaced.
- * - Fails closed on crisis (`hadRecentCrisis`), unreadable forgotten topics,
- *   heavy/sensitive topics (`isLightTopic`), or text > 160 characters.
+ * - Never cached (`Cache-Control: no-store` via `sendJSON`).
+ * - Read-only: selects the opener follow-up without marking it surfaced.
+ * - Fails closed on absent Firestore DB, recent crisis (`hadRecentCrisis`),
+ *   unreadable forgotten topics, heavy/sensitive topics (`isLightTopic`),
+ *   or text > 160 characters.
  *
  * @module api/home/home-route
  */
@@ -19,7 +20,7 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { hadRecentCrisis } from '../../intelligence/pondering/index.js';
-import { loadOpenerPick, type OpenerPickRead } from '../../services/follow-through/index.js';
+import { pickOpenerFollowUp, type FollowUp } from '../../services/follow-through/index.js';
 import { errorClass } from '../../utils/error-class.js';
 import { getFirestoreDb } from '../../utils/firestore-utils.js';
 import { createLogger } from '../../utils/safe-logger.js';
@@ -30,21 +31,25 @@ import { isLightTopic } from './light-topic.js';
 
 const log = createLogger({ module: 'home-route' });
 
-export const HOME_ROUTE_PATH = '/api/home';
+const HOME_ROUTE_PATH = '/api/home';
 /** Matches HomeLineStore.maxText in FerniKit. */
-export const HOME_MAX_TEXT_LENGTH = 160;
+const HOME_MAX_TEXT_LENGTH = 160;
 
-export type HomeGreeting =
+type HomeGreeting =
   | { readonly kind: 'followUp'; readonly text: string; readonly topicId: string }
   | { readonly kind: 'firstVisit' }
   | { readonly kind: 'timeOfDay' };
 
-export interface HomePayload {
+interface HomePayload {
   readonly greeting: HomeGreeting;
 }
 
+type OpenerPickRead =
+  | { readonly status: 'unreadable'; readonly live: number }
+  | { readonly status: 'ok'; readonly live: number; readonly picked: FollowUp | null };
+
 export interface HomeRouteDeps {
-  recentCrisis: (userId: string, now: Date) => Promise<boolean>;
+  recentCrisis?: (userId: string, now: Date) => Promise<boolean>;
   pickOpener: (userId: string, now: Date) => Promise<OpenerPickRead>;
   hasPriorHistory: (userId: string) => Promise<boolean>;
 }
@@ -55,7 +60,7 @@ export function isHomeRoute(pathname: string, env: Env = process.env): boolean {
 }
 
 /** Pure selector for the semi-public Home Screen greeting. */
-export function buildHomePayload(input: {
+function buildHomePayload(input: {
   readonly recentCrisis: boolean;
   readonly openerPick: OpenerPickRead;
   readonly hasPriorHistory: boolean;
@@ -85,20 +90,28 @@ export function buildHomePayload(input: {
 }
 
 async function firestoreHomeDeps(): Promise<HomeRouteDeps> {
-  const [{ firestoreFollowUpStore }, { getConversationHistoryService }] = await Promise.all([
-    import('../../services/stores/follow-through-store.js'),
-    import('../../services/stores/conversation-history.js'),
-  ]);
+  const [{ firestoreFollowUpStore }, { getConversationHistoryService }, memory] = await Promise.all(
+    [
+      import('../../services/stores/follow-through-store.js'),
+      import('../../services/stores/conversation-history.js'),
+      import('../../memory/index.js'),
+    ]
+  );
   const followUpStore = firestoreFollowUpStore();
   if (!followUpStore) throw new Error('Follow-through store unavailable');
   const historyService = getConversationHistoryService();
 
   return {
-    recentCrisis: async (userId, now) => {
-      const db = getFirestoreDb();
-      return db ? hadRecentCrisis(db, userId, now) : false;
+    pickOpener: async (userId, now) => {
+      const [live, topics] = await Promise.all([
+        followUpStore.live(userId),
+        memory.forgottenTopicsOrNull(userId),
+      ]);
+      if (topics === null) return { status: 'unreadable', live: live.length };
+      const all = [...topics, ...memory.forgottenInProcess(userId)];
+      const kept = live.filter((f) => !memory.isForgotten(f.text, all));
+      return { status: 'ok', live: live.length, picked: pickOpenerFollowUp(kept, now) };
     },
-    pickOpener: async (userId, now) => loadOpenerPick({ userId, store: followUpStore, now }),
     hasPriorHistory: async (userId) => {
       const history = await historyService.getHistory(userId, 1);
       return history.totalSessions > 0 || history.sessions.length > 0;
@@ -117,6 +130,7 @@ export async function handleHomeRoute(
   opts: {
     authenticate?: (req: IncomingMessage, res: ServerResponse) => Promise<AuthContext | null>;
     deps?: () => Promise<HomeRouteDeps>;
+    getDb?: () => ReturnType<typeof getFirestoreDb>;
     env?: Env;
     now?: () => Date;
   } = {}
@@ -134,8 +148,15 @@ export async function handleHomeRoute(
   const { userId } = auth;
   try {
     const deps = await (opts.deps ?? firestoreHomeDeps)();
+    const checkCrisis =
+      deps.recentCrisis ??
+      (async (uid: string, at: Date) => {
+        const db = (opts.getDb ?? getFirestoreDb)();
+        // Fail closed: an absent database counts as a crisis so no follow-up text leaks.
+        return db ? hadRecentCrisis(db, uid, at) : true;
+      });
     const [recentCrisis, openerPick, hasPriorHistory] = await Promise.all([
-      deps.recentCrisis(userId, now),
+      checkCrisis(userId, now),
       deps.pickOpener(userId, now),
       deps.hasPriorHistory(userId),
     ]);

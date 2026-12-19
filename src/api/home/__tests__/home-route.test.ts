@@ -1,12 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { IncomingMessage, ServerResponse } from 'http';
 import type { FollowUp } from '../../../services/follow-through/index.js';
-import {
-  buildHomePayload,
-  handleHomeRoute,
-  isHomeRoute,
-  type HomeRouteDeps,
-} from '../home-route.js';
+import { handleHomeRoute, isHomeRoute, type HomeRouteDeps } from '../home-route.js';
 
 function makeFollowUp(overrides: Partial<FollowUp> = {}): FollowUp {
   return {
@@ -52,8 +47,10 @@ function mockRes() {
 }
 
 function mockReq(method = 'GET'): IncomingMessage {
-  return { method, headers: {}, url: '/api/home?tz=America/Los_Angeles' } as IncomingMessage;
+  return { method, headers: {}, url: '/api/home' } as IncomingMessage;
 }
+
+const firebaseAuth = vi.fn().mockResolvedValue({ userId: 'uid-1', authMethod: 'firebase' });
 
 describe('GET /api/home (API_HOME)', () => {
   it('stays unclaimed when API_HOME is off by default', async () => {
@@ -78,7 +75,6 @@ describe('GET /api/home (API_HOME)', () => {
   });
 
   it('returns a light follow-up with Cache-Control: no-store when eligible', async () => {
-    const env = { API_HOME: 'on' };
     const { res, getStatus, getHeaders, getJson } = mockRes();
     const deps: HomeRouteDeps = {
       recentCrisis: vi.fn().mockResolvedValue(false),
@@ -90,8 +86,8 @@ describe('GET /api/home (API_HOME)', () => {
       hasPriorHistory: vi.fn().mockResolvedValue(true),
     };
     const handled = await handleHomeRoute(mockReq(), res, '/api/home', {
-      env,
-      authenticate: vi.fn().mockResolvedValue({ userId: 'uid-1', authMethod: 'firebase' }),
+      env: { API_HOME: 'on' },
+      authenticate: firebaseAuth,
       deps: async () => deps,
     });
     expect(handled).toBe(true);
@@ -106,54 +102,107 @@ describe('GET /api/home (API_HOME)', () => {
     });
   });
 
-  it('falls back to timeOfDay when there was a recent crisis, even with a light follow-up', () => {
-    expect(
-      buildHomePayload({
-        recentCrisis: true,
-        openerPick: { status: 'ok', live: 1, picked: makeFollowUp({ text: 'coffee with Sam' }) },
-        hasPriorHistory: true,
-      })
-    ).toEqual({ greeting: { kind: 'timeOfDay' } });
+  it('fails closed to timeOfDay when Firestore database is absent (null db counts as crisis)', async () => {
+    const { res, getStatus, getJson } = mockRes();
+    const deps: HomeRouteDeps = {
+      // Omit recentCrisis so handleHomeRoute runs the default crisis gate with getDb: () => null.
+      pickOpener: vi.fn().mockResolvedValue({
+        status: 'ok',
+        live: 1,
+        picked: makeFollowUp({ id: 'fu_coffee', text: 'coffee with Sam' }),
+      }),
+      hasPriorHistory: vi.fn().mockResolvedValue(true),
+    };
+    const handled = await handleHomeRoute(mockReq(), res, '/api/home', {
+      env: { API_HOME: 'on' },
+      authenticate: firebaseAuth,
+      getDb: () => null,
+      deps: async () => deps,
+    });
+    expect(handled).toBe(true);
+    expect(getStatus()).toBe(200);
+    expect(getJson()).toEqual({ greeting: { kind: 'timeOfDay' } });
   });
 
-  it('suppresses sensitive medical, legal, or long follow-ups on the semi-public Home Screen', () => {
+  it('falls back to timeOfDay when there was a recent crisis, even with a light follow-up', async () => {
+    const { res, getStatus, getJson } = mockRes();
+    const deps: HomeRouteDeps = {
+      recentCrisis: vi.fn().mockResolvedValue(true),
+      pickOpener: vi.fn().mockResolvedValue({
+        status: 'ok',
+        live: 1,
+        picked: makeFollowUp({ text: 'coffee with Sam' }),
+      }),
+      hasPriorHistory: vi.fn().mockResolvedValue(true),
+    };
+    await handleHomeRoute(mockReq(), res, '/api/home', {
+      env: { API_HOME: 'on' },
+      authenticate: firebaseAuth,
+      deps: async () => deps,
+    });
+    expect(getStatus()).toBe(200);
+    expect(getJson()).toEqual({ greeting: { kind: 'timeOfDay' } });
+  });
+
+  it('suppresses sensitive medical, legal, or long follow-ups on the semi-public Home Screen', async () => {
     for (const text of [
       'my custody lawyer meeting',
       'my back pain physical therapy',
       'a'.repeat(161),
     ]) {
-      expect(
-        buildHomePayload({
-          recentCrisis: false,
-          openerPick: { status: 'ok', live: 1, picked: makeFollowUp({ text }) },
-          hasPriorHistory: true,
-        })
-      ).toEqual({ greeting: { kind: 'timeOfDay' } });
+      const { res, getStatus, getJson } = mockRes();
+      const deps: HomeRouteDeps = {
+        recentCrisis: vi.fn().mockResolvedValue(false),
+        pickOpener: vi.fn().mockResolvedValue({
+          status: 'ok',
+          live: 1,
+          picked: makeFollowUp({ text }),
+        }),
+        hasPriorHistory: vi.fn().mockResolvedValue(true),
+      };
+      await handleHomeRoute(mockReq(), res, '/api/home', {
+        env: { API_HOME: 'on' },
+        authenticate: firebaseAuth,
+        deps: async () => deps,
+      });
+      expect(getStatus()).toBe(200);
+      expect(getJson()).toEqual({ greeting: { kind: 'timeOfDay' } });
     }
   });
 
-  it('fails closed to timeOfDay when forgotten topics are unreadable', () => {
-    expect(
-      buildHomePayload({
-        recentCrisis: false,
-        openerPick: { status: 'unreadable', live: 2 },
-        hasPriorHistory: true,
-      })
-    ).toEqual({ greeting: { kind: 'timeOfDay' } });
+  it('fails closed to timeOfDay when forgotten topics are unreadable', async () => {
+    const { res, getStatus, getJson } = mockRes();
+    const deps: HomeRouteDeps = {
+      recentCrisis: vi.fn().mockResolvedValue(false),
+      pickOpener: vi.fn().mockResolvedValue({ status: 'unreadable', live: 2 }),
+      hasPriorHistory: vi.fn().mockResolvedValue(true),
+    };
+    await handleHomeRoute(mockReq(), res, '/api/home', {
+      env: { API_HOME: 'on' },
+      authenticate: firebaseAuth,
+      deps: async () => deps,
+    });
+    expect(getStatus()).toBe(200);
+    expect(getJson()).toEqual({ greeting: { kind: 'timeOfDay' } });
   });
 
-  it('returns firstVisit when the caller has no prior calls and no live follow-ups', () => {
-    expect(
-      buildHomePayload({
-        recentCrisis: false,
-        openerPick: { status: 'ok', live: 0, picked: null },
-        hasPriorHistory: false,
-      })
-    ).toEqual({ greeting: { kind: 'firstVisit' } });
+  it('returns firstVisit when the caller has no prior calls and no live follow-ups', async () => {
+    const { res, getStatus, getJson } = mockRes();
+    const deps: HomeRouteDeps = {
+      recentCrisis: vi.fn().mockResolvedValue(false),
+      pickOpener: vi.fn().mockResolvedValue({ status: 'ok', live: 0, picked: null }),
+      hasPriorHistory: vi.fn().mockResolvedValue(false),
+    };
+    await handleHomeRoute(mockReq(), res, '/api/home', {
+      env: { API_HOME: 'on' },
+      authenticate: firebaseAuth,
+      deps: async () => deps,
+    });
+    expect(getStatus()).toBe(200);
+    expect(getJson()).toEqual({ greeting: { kind: 'firstVisit' } });
   });
 
   it('answers 503 when a backing store fails', async () => {
-    const env = { API_HOME: 'on' };
     const { res, getStatus } = mockRes();
     const deps: HomeRouteDeps = {
       recentCrisis: vi.fn().mockRejectedValue(new Error('firestore timeout')),
@@ -161,8 +210,8 @@ describe('GET /api/home (API_HOME)', () => {
       hasPriorHistory: vi.fn().mockResolvedValue(true),
     };
     const handled = await handleHomeRoute(mockReq(), res, '/api/home', {
-      env,
-      authenticate: vi.fn().mockResolvedValue({ userId: 'uid-1', authMethod: 'firebase' }),
+      env: { API_HOME: 'on' },
+      authenticate: firebaseAuth,
       deps: async () => deps,
     });
     expect(handled).toBe(true);
