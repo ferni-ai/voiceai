@@ -87,8 +87,9 @@ export async function countDrops(
     counts.personas[personaId] = (counts.personas[personaId] ?? 0) + group.length;
     const names = await namesOf(userId).catch(() => []);
     // An empty biography: the biography check keeps every fact without asking a model.
+    // With no biography, planRetractions never returns 'biography' or 'not-in-biography'.
     for (const d of await planRetractions(group, names, '', personaDisplayName(personaId))) {
-      if (d.reason !== 'biography') counts.wouldDrop[d.reason] += 1;
+      if (d.reason === 'not-his-life' || d.reason === 'callers') counts.wouldDrop[d.reason] += 1;
     }
   }
   counts.callers = callers.size;
