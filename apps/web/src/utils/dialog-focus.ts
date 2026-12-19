@@ -205,8 +205,14 @@ export function installDialogFocus(root: HTMLElement = document.body): () => voi
             record.target.id === 'app' &&
             (record.attributeName === 'inert' || record.attributeName === 'aria-hidden');
           if (isOwnAppInert) continue;
-          if (record.target.matches(DIALOG_SELECTOR)) changed(record.target);
-          else {
+          if (record.target.matches(DIALOG_SELECTOR)) {
+            changed(record.target);
+          } else if (
+            record.target !== root &&
+            record.target.id !== 'app' &&
+            (record.target.parentElement === root ||
+              stack.some((entry) => record.target.contains(entry.dialog)))
+          ) {
             record.target.querySelectorAll<HTMLElement>(DIALOG_SELECTOR).forEach(changed);
           }
         }
