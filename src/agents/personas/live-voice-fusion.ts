@@ -147,7 +147,7 @@ export function liveVoiceFusionNote(
     ignoredSuggestions: curtPolitenessScore > 0 && replyLengthRatio < 0.45 ? 2 : 0,
     warmthDelta,
   });
-  if (rupture.ruptureDetected) {
+  if (rupture.ruptureDetected && !(rupture.ruptureKind === 'withdrawal' && warmthDelta > 0)) {
     return rupture.repairDirective;
   }
 

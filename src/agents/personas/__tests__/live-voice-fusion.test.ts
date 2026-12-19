@@ -90,6 +90,23 @@ describe('Wire 1 — Live Voice Turn & Prosody Fusion (via friendNotes)', () => 
     expect(notes[1]?.toLowerCase()).toMatch(/pull-back|pause advice/);
   });
 
+  it('does not trigger withdrawal rupture on a warm close with positive vocal valence', () => {
+    const env = { FRONTIER_LIVE_VOICE_FUSION: 'on' };
+    const ctx = makeCtx([
+      'I have been trying to figure out how to restructure the engineering team this quarter without burning anyone out.',
+      'Okay, got it, thanks!',
+    ]);
+    const warmVoice = {
+      ...makeSadVoiceEmotion(),
+      primary: 'happy' as const,
+      valence: 0.8,
+      stressLevel: 0.15,
+      anxietyMarkers: false,
+    };
+    const session = { userData: { userId: 'u_warm_close', voiceEmotion: warmVoice } };
+    expect(friendNotes(ctx, session, 'Okay, got it, thanks!', false, env)).toEqual(['']);
+  });
+
   it('delegates live voice/text masking to canonical voice-mismatch.ts with stress pacing cue', () => {
     const env = { FRONTIER_LIVE_VOICE_FUSION: 'on' };
     const ctx = makeCtx(["I'm fine"]);

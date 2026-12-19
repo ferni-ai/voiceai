@@ -183,6 +183,7 @@ export const SESSION_FIELDS_READ: readonly string[] = [
   'userData.evalLocalTime.hour',
   'userData.evalLocalTime.minute',
   'userData.isReturningUser',
+  'userData.minorHeld',
   'userData.personaId',
   'userData.services',
   'userData.services.devMode',
