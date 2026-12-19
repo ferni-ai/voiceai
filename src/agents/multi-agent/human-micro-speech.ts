@@ -170,7 +170,7 @@ export function buildHumanMicroSpeechDirective(params: {
     callerEnergyDb: params.callerEnergyDb,
     pauseBeforeMs: params.pauseBeforeMs,
   });
-  const baseCue = `Voice cadence (${voiceStyle}): ${elasticLength}. ${resolveMicroTexture(mood, livingTexture, params.turnIndex)} ${questionNote} ${beyondFrontier.cue}`;
-  const cue = delightNote ? `${baseCue} ${delightNote}` : baseCue;
+  const baseCue = `Voice cadence (${voiceStyle}): ${elasticLength}. ${resolveMicroTexture(mood, livingTexture, params.turnIndex)} ${questionNote}`;
+  const cue = [baseCue, beyondFrontier?.cue, delightNote].filter(Boolean).join(' ');
   return { cue, mood, allowLaughterTag: mood === 'playful', suppressTrailingQuestion };
 }
