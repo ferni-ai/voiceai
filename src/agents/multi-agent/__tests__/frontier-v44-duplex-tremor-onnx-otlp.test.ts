@@ -9,6 +9,7 @@ import {
 import type { VoiceSpan } from '../../../observability/tracing/voice-span-recorder.js';
 import { VoiceTremorDetector } from '../../../speech/audio-processing/voice-tremor.js';
 import { VolumeDynamicsTracker } from '../../../speech/audio-processing/volume-dynamics.js';
+import { calculateEnergy } from '../../../speech/audio-prosody/feature-extraction.js';
 import { RustHumanPerceptionSession } from '../../../speech/turn-taking/rust-human-perception.js';
 import { RustVapProjectionSession } from '../../../speech/turn-taking/rust-vap-projection.js';
 import { installSelfVoiceGate, micFrameTap } from '../self-voice-gate/session-gate.js';
@@ -97,6 +98,10 @@ describe('Frontier v44 — 48 kHz ZCR Backchannel Survival, Raw Tremor Calibrati
     const vol = new VolumeDynamicsTracker().recordFromAudioSamples(samples, sr, 'normal sentence');
     expect(vol.currentLevel).toBe('normal');
     expect(vol.onSensitiveTopic).toBe(false);
+
+    // Silence-padded prosody calculateEnergy must stay above -35 dBFS (not dragged into soft/whisper)
+    const prosodyEnergy = calculateEnergy(samples);
+    expect(prosodyEnergy.mean).toBeGreaterThan(-30);
   });
 
   it('dispatches speaker verification and VAP ONNX asynchronously off the event loop', async () => {
