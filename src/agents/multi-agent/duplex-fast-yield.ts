@@ -232,12 +232,12 @@ export function fastYieldMinWords(
 const SINGLE_BURST_CONFIRM_MS = 720;
 const ASSERTIVE_CONFIRM_MS = 220;
 const ASSERTIVE_RMS_DB = -18;
-const ASSERTIVE_MIN_ZCR = 0.045;
-// v37 16 kHz WAV-calibrated consonant/fricative floor-take discrimination:
-// live backchannels (Mm-hmm/Yeah/Uh-huh) stay <= 20 ms above 0.08 ZCR, while real interrupts
-// ("Wait, sorry...") deliver 80 ms of 0.18-0.29 ZCR right in the first 80 ms.
+const ASSERTIVE_MIN_ZCR = 0.1;
+// v37/v51 true 16 kHz ZCR consonant/fricative floor-take discrimination:
+// live backchannels (Mm-hmm/Yeah/Uh-huh, <=600 Hz) stay < 0.09 ZCR, while real interrupts
+// ("Wait, sorry...") deliver >= 60 ms of 0.18-0.29 ZCR right in the onset.
 const CONSONANT_RMS_DB = -30;
-const CONSONANT_MIN_ZCR = 0.08;
+const CONSONANT_MIN_ZCR = 0.14;
 const CONSONANT_CONFIRM_MS = 60;
 const CONSONANT_MIN_VOICED_MS = 220;
 const FIRST_BURST_MIN_MS = 180;
