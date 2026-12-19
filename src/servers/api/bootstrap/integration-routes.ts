@@ -34,6 +34,7 @@ import {
 } from '../routes/index.js';
 import { toParsedQueryUrl } from './route-helpers.js';
 import { handleFrontierCoachingRoutes } from '../routes/frontier-coaching.js';
+import { handleFrontierKvCacheStabilityRoute } from '../routes/frontier-kv-cache-stability.js';
 
 async function dispatchOAuthRoutes(
   req: http.IncomingMessage,
@@ -91,6 +92,9 @@ async function dispatchDeviceAndSmartHomeRoutes(
   }
   if (pathname.startsWith('/api/frontier/coaching')) {
     if (await handleFrontierCoachingRoutes(req, res, pathname)) return true;
+  }
+  if (pathname === '/api/frontier/kv-cache-stability') {
+    if (await handleFrontierKvCacheStabilityRoute(req, res, pathname)) return true;
   }
   return false;
 }
