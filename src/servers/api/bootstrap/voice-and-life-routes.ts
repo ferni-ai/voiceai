@@ -38,6 +38,7 @@ import { handleMarketingRoutes } from '../../../api/marketing-routes.js';
 import { handleLinkedInRoutes } from '../../../api/linkedin-routes.js';
 import { handleSeedsRoutes } from '../../../api/seeds-routes.js';
 import { handleSitesRoutes } from '../../../api/sites-routes.js';
+import { handleFrontierSequentialSprtRoute } from '../routes/frontier-sequential-sprt.js';
 
 async function dispatchOpsAndVoiceRoutes(
   req: http.IncomingMessage,
@@ -45,6 +46,12 @@ async function dispatchOpsAndVoiceRoutes(
   pathname: string,
   parsedUrl: URL
 ): Promise<boolean> {
+  if (
+    pathname === '/api/frontier/sequential-sprt' &&
+    (await handleFrontierSequentialSprtRoute(req, res, pathname))
+  ) {
+    return true;
+  }
   if (pathname.startsWith('/api/commands') && (await handleCommandsRoutes(req, res, pathname))) {
     return true;
   }
