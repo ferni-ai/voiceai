@@ -252,7 +252,7 @@ describe('Decision Support Domain Tools', () => {
     });
   });
 
-  describe('assessRisk real-options reversibility (HORIZON0_OPTION_VALUE)', () => {
+  describe('assessRisk reversibility check (HORIZON0_OPTION_VALUE)', () => {
     const prevFlag = process.env.HORIZON0_OPTION_VALUE;
 
     afterEach(() => {
@@ -273,6 +273,7 @@ describe('Decision Support Domain Tools', () => {
         decision: 'Signing a 5-year lease',
         option: 'Sign now',
         optionValue: {
+          callerQuotedNumbers: '$25k break fee, ~$2k monthly upside',
           expectedCommitValue: 2,
           uncertaintyStd: 12,
           reversalCost: 25,
@@ -282,10 +283,36 @@ describe('Decision Support Domain Tools', () => {
       });
 
       expect(withInputs).toBe(withoutInputs);
-      expect(withInputs).not.toContain('Real-Options Reversibility Analysis');
+      expect(withInputs).not.toContain('Reversibility & Waiting-Value Check');
     });
 
-    it('appends live real-options guidance for one-way and two-way doors when HORIZON0_OPTION_VALUE=on', async () => {
+    it('omits the section when flag is on but caller stated no concrete numbers', async () => {
+      process.env.HORIZON0_OPTION_VALUE = 'on';
+      const toolDef = toolDefinitions.find((t) => t.id === 'assessRisk');
+      const tool = toolDef!.create(mockContext);
+
+      const baseline = await tool.execute({
+        decision: 'Changing teams',
+        option: 'Switch now',
+      });
+      const blankQuoted = await tool.execute({
+        decision: 'Changing teams',
+        option: 'Switch now',
+        optionValue: {
+          callerQuotedNumbers: '   ',
+          expectedCommitValue: 2,
+          uncertaintyStd: 12,
+          reversalCost: 25,
+          delayOpportunityCost: 0.5,
+          infoReductionFraction: 0.85,
+        },
+      });
+
+      expect(blankQuoted).toBe(baseline);
+      expect(blankQuoted).not.toContain('Reversibility & Waiting-Value Check');
+    });
+
+    it('appends range-based reversibility guidance grounded in caller-quoted numbers when flag=on', async () => {
       process.env.HORIZON0_OPTION_VALUE = 'on';
       const toolDef = toolDefinitions.find((t) => t.id === 'assessRisk');
       const tool = toolDef!.create(mockContext);
@@ -294,6 +321,7 @@ describe('Decision Support Domain Tools', () => {
         decision: 'Signing a 5-year lease',
         option: 'Sign now',
         optionValue: {
+          callerQuotedNumbers: '$25k break fee, ~$2k monthly upside',
           expectedCommitValue: 2,
           uncertaintyStd: 12,
           reversalCost: 25,
@@ -301,14 +329,17 @@ describe('Decision Support Domain Tools', () => {
           infoReductionFraction: 0.85,
         },
       });
-      expect(oneWay).toContain('Real-Options Reversibility Analysis');
-      expect(oneWay).toContain('One-way door');
-      expect(oneWay).toContain('Probe and wait');
+      const section = oneWay.split('**Reversibility & Waiting-Value Check**')[1] ?? '';
+      expect(section).toContain('$25k break fee, ~$2k monthly upside');
+      expect(section).toContain('One-way door');
+      expect(section).toContain('low-cost probe');
+      expect(section).not.toMatch(/\d+%/);
 
       const twoWay = await tool.execute({
         decision: 'Trying a month-to-month coworking pass',
         option: 'Start this month',
         optionValue: {
+          callerQuotedNumbers: '$200/month, cancel anytime',
           expectedCommitValue: 10,
           uncertaintyStd: 6,
           reversalCost: 0.5,
@@ -317,7 +348,7 @@ describe('Decision Support Domain Tools', () => {
         },
       });
       expect(twoWay).toContain('Two-way door');
-      expect(twoWay).toContain('Commit now');
+      expect(twoWay).toContain('testing directly');
     });
   });
 });

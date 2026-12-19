@@ -1,18 +1,12 @@
 /**
- * Horizon-Zero H4: Real-Options & Reversibility Decision Evaluator
+ * Reversibility & Option-Value Evaluator (canonical `decisions` domain helper)
  *
- * Computes closed-form Gaussian real-options payoffs to separate cheap
- * two-way doors from irreversible one-way doors:
- *   - Commit now (with option to unwind at reversalCost R):
- *       EV_commit = -R + E[max(V + R, 0)],  V ~ N(mu, sigma^2)
- *   - Probe / wait (pay delayOpportunityCost c, resolve fraction rho of variance):
- *       EV_wait = beta * E[max(N(mu, rho * sigma^2), 0)] - c
- *   - Decline: EV_decline = 0
+ * Colocated with `frameworks.ts` (the Reversibility Test) so the `decisions`
+ * domain keeps one single one-way vs. two-way door definition. Computes exact
+ * truncated-normal payoffs and exposes qualitative bands so voice guidance
+ * never fabricates false decimal precision from caller-estimated figures.
  *
- * Uses the exact truncated-normal identity E[max(Z, 0)] = m*Phi(m/s) + s*phi(m/s).
- *
- * Pure L3 domain module: zero Firestore, vendor SDK, or env-flag imports.
- * @module services/horizon-zero/option-value-simulator
+ * @module tools/domains/decisions/reversibility-evaluator
  */
 
 export interface OptionValueInput {
@@ -25,23 +19,24 @@ export interface OptionValueInput {
 }
 
 export type DoorType = 'two_way_door' | 'one_way_door';
-export type OptionAction = 'commit_now' | 'probe_and_wait' | 'decline';
+export type OptionAction = 'commit_now' | 'probe_and_wait' | 'hold_back';
+export type DownsideBand = 'low' | 'moderate' | 'high';
 
 export interface OptionValueReport {
   readonly doorType: DoorType;
   readonly recommendedAction: OptionAction;
+  readonly downsideBand: DownsideBand;
   readonly evCommitNow: number;
   readonly evProbeAndWait: number;
   readonly evDecline: 0;
   readonly netOptionValueOfWaiting: number;
-  readonly downsideLossProbability: number;
   readonly guidanceSummary: string;
 }
 
 const INV_SQRT_2PI = 1 / Math.sqrt(2 * Math.PI);
 const clamp = (v: number, lo: number, hi: number): number =>
   Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : lo;
-const round4 = (v: number): number => Math.round(v * 10000) / 10000;
+const round2 = (v: number): number => Math.round(v * 100) / 100;
 
 /** Abramowitz & Stegun 7.1.26 erf approximation (max error < 1.5e-7). */
 function erfApprox(x: number): number {
@@ -69,7 +64,7 @@ function expectedPositivePart(mean: number, std: number): number {
 }
 
 /**
- * Evaluates commit-now vs probe-and-wait vs decline via exact Gaussian real-options math.
+ * Evaluates commit-now vs. probe-and-wait vs. holding back via Gaussian real-options math.
  */
 export function evaluateOptionValueDecision(input: OptionValueInput): OptionValueReport {
   const mu = clamp(input.expectedCommitValue, -100, 100);
@@ -84,33 +79,45 @@ export function evaluateOptionValueDecision(input: OptionValueInput): OptionValu
   const evProbeAndWait = beta * expectedPositivePart(mu, infoStd) - delayCost;
   const bestImmediate = Math.max(evCommitNow, 0);
   const netOptionValueOfWaiting = evProbeAndWait - bestImmediate;
-  const downsideLossProbability = sigma <= 1e-9 ? (mu < 0 ? 1 : 0) : normalCdf(-mu / sigma);
+  const downsideProb = sigma <= 1e-9 ? (mu < 0 ? 1 : 0) : normalCdf(-mu / sigma);
 
   const doorType: DoorType =
     reversal <= Math.max(1, 0.15 * Math.max(1, sigma)) ? 'two_way_door' : 'one_way_door';
 
-  let recommendedAction: OptionAction = 'decline';
+  const downsideBand: DownsideBand =
+    downsideProb < 0.25 ? 'low' : downsideProb < 0.55 ? 'moderate' : 'high';
+
+  let recommendedAction: OptionAction = 'hold_back';
   if (evProbeAndWait > bestImmediate + 1e-6) {
     recommendedAction = 'probe_and_wait';
   } else if (evCommitNow > 1e-6) {
     recommendedAction = 'commit_now';
   }
 
-  const guidanceSummary =
-    recommendedAction === 'probe_and_wait'
-      ? `One-way door exposure makes waiting valuable (+${round4(netOptionValueOfWaiting)} net option value); run a low-cost probe before committing.`
-      : recommendedAction === 'commit_now'
-        ? `Expected commit payoff (${round4(evCommitNow)}) beats waiting (${round4(evProbeAndWait)}); test and adjust directly.`
-        : `Both immediate commitment (${round4(evCommitNow)}) and probing (${round4(evProbeAndWait)}) are below baseline; decline.`;
+  let guidanceSummary: string;
+  if (recommendedAction === 'probe_and_wait') {
+    guidanceSummary =
+      doorType === 'one_way_door'
+        ? 'High reversal cost makes waiting valuable — consider a small, low-cost probe before committing.'
+        : 'Even as a reversible choice, gathering a little more clarity looks worth the small delay before committing.';
+  } else if (recommendedAction === 'commit_now') {
+    guidanceSummary =
+      doorType === 'two_way_door'
+        ? 'Low reversal cost favors testing this directly and adjusting as you learn.'
+        : 'Upside outweighs the value of waiting, though high reversal cost still warrants a clear fallback plan.';
+  } else {
+    guidanceSummary =
+      'On the numbers shared, downside risk outweighs both committing now and paying to wait — worth rethinking or reshaping the option.';
+  }
 
   return {
     doorType,
     recommendedAction,
-    evCommitNow: round4(evCommitNow),
-    evProbeAndWait: round4(evProbeAndWait),
+    downsideBand,
+    evCommitNow: round2(evCommitNow),
+    evProbeAndWait: round2(evProbeAndWait),
     evDecline: 0,
-    netOptionValueOfWaiting: round4(netOptionValueOfWaiting),
-    downsideLossProbability: round4(downsideLossProbability),
+    netOptionValueOfWaiting: round2(netOptionValueOfWaiting),
     guidanceSummary,
   };
 }

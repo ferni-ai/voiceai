@@ -302,7 +302,9 @@ const assessRiskDef: ToolDefinition = {
         identifiedRisks: z.array(z.string()).optional().describe('Risks they have identified'),
         optionValue: optionValueParamsSchema
           .optional()
-          .describe('Optional quantitative inputs for real-options reversibility analysis'),
+          .describe(
+            'Only pass when the caller explicitly stated concrete numbers in this conversation'
+          ),
       }),
       execute: async ({ decision, option, identifiedRisks, optionValue }) => {
         getLogger().info({ agentId: ctx.agentId, option }, 'Assessing risk');
