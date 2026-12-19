@@ -68,13 +68,13 @@ function readsClock(node: ts.Node): boolean {
   );
 }
 
-function exportedFunctions(
-  source: ts.SourceFile
-): Array<[string, ts.SignatureDeclaration & { body?: ts.Node }]> {
+type ExportedFunction = ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression;
+
+function exportedFunctions(source: ts.SourceFile): Array<[string, ExportedFunction]> {
   const exported = (node: ts.Node) =>
     ts.canHaveModifiers(node) &&
     !!ts.getModifiers(node)?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
-  const out: Array<[string, ts.SignatureDeclaration & { body?: ts.Node }]> = [];
+  const out: Array<[string, ExportedFunction]> = [];
   for (const statement of source.statements) {
     if (
       ts.isFunctionDeclaration(statement) &&
