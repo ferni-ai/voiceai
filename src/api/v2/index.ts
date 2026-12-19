@@ -13,6 +13,7 @@
 
 import type { IncomingMessage, ServerResponse } from 'http';
 import { handleDeveloperV2Routes } from './developers/index.js';
+import { handleFrontierMemorySupersessionRoute } from '../../servers/api/routes/frontier-memory-supersession.js';
 import { getLogger } from '../../utils/safe-logger.js';
 
 const log = getLogger().child({ module: 'v2-router' });
@@ -36,6 +37,9 @@ export async function handleV2Routes(
   log.debug({ method: req.method, pathname }, 'Routing v2 request');
 
   // Developer platform APIs
+  if (pathname === '/api/v2/frontier/memory-supersession') {
+    return handleFrontierMemorySupersessionRoute(req, res, pathname);
+  }
   if (pathname.startsWith('/api/v2/developers')) {
     return handleDeveloperV2Routes(req, res, pathname);
   }
