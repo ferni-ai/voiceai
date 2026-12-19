@@ -41,8 +41,9 @@ export async function saveNightlyBeyondInputs(
   const db = dbOverride === undefined ? getFirestoreDb() : dbOverride;
   if (!db) return false;
 
+  const updatedAtIso = new Date().toISOString();
   const payload: Record<string, unknown> = {
-    updatedAtIso: new Date().toISOString(),
+    updatedAtIso,
   };
   if (patch.mrtRecords !== undefined) {
     payload.mrtRecords = patch.mrtRecords.slice(-MAX_MRT_RECORDS);
@@ -52,12 +53,16 @@ export async function saveNightlyBeyondInputs(
   }
 
   try {
-    await db
-      .collection(ROOT_COLLECTION)
-      .doc(userId)
+    const userRef = db.collection(ROOT_COLLECTION).doc(userId);
+    await userRef
       .collection(SUB_COLLECTION)
       .doc(DOC_ID)
       .set(cleanForFirestore(payload), { merge: true });
+    // Single-field index marker on bogle_users/{uid} so runNightlyBeyondStackBatch
+    // queries only users with stored nightly_inputs (no custom composite index).
+    await userRef.set(cleanForFirestore({ frontierNightlyInputsUpdatedAtIso: updatedAtIso }), {
+      merge: true,
+    });
     return true;
   } catch (err) {
     log.warn(

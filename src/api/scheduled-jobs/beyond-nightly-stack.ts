@@ -137,6 +137,7 @@ export async function runNightlyBeyondStackBatch(
 
   const snap = await db
     .collection('bogle_users')
+    .orderBy('frontierNightlyInputsUpdatedAtIso', 'desc')
     .limit(Math.max(1, Math.min(100, maxUsers)))
     .get();
 

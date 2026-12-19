@@ -9,6 +9,9 @@ function createMockFirestore(userIds: string[] = []): {
   store: Map<string, Record<string, unknown>>;
 } {
   const store = new Map<string, Record<string, unknown>>();
+  for (const id of userIds) {
+    store.set(`bogle_users/${id}`, {});
+  }
   const makeDoc = (path: string) => ({
     collection: (sub: string) => ({
       doc: (id: string) => makeDoc(`${path}/${sub}/${id}`),
@@ -22,12 +25,40 @@ function createMockFirestore(userIds: string[] = []): {
       store.set(path, { ...prev, ...data });
     },
   });
+  const listRoot = (name: string, orderField?: string, dir: 'asc' | 'desc' = 'asc', lim = 50) => {
+    const prefix = `${name}/`;
+    const entries: Array<{ id: string; data: Record<string, unknown> }> = [];
+    for (const [path, data] of store.entries()) {
+      if (!path.startsWith(prefix)) continue;
+      const rest = path.slice(prefix.length);
+      if (rest.includes('/')) continue;
+      if (orderField !== undefined && data[orderField] === undefined) continue;
+      entries.push({ id: rest, data });
+    }
+    if (orderField !== undefined) {
+      entries.sort((a, b) => {
+        const av = String(a.data[orderField] ?? '');
+        const bv = String(b.data[orderField] ?? '');
+        return dir === 'desc' ? bv.localeCompare(av) : av.localeCompare(bv);
+      });
+    } else {
+      entries.sort((a, b) => a.id.localeCompare(b.id));
+    }
+    return entries.slice(0, lim).map((e) => ({ id: e.id }));
+  };
   const db = {
     collection: (name: string) => ({
       doc: (id: string) => makeDoc(`${name}/${id}`),
-      limit: () => ({
+      orderBy: (field: string, dir: 'asc' | 'desc' = 'asc') => ({
+        limit: (lim: number) => ({
+          get: async () => ({
+            docs: listRoot(name, field, dir, lim),
+          }),
+        }),
+      }),
+      limit: (lim: number) => ({
         get: async () => ({
-          docs: userIds.map((id) => ({ id })),
+          docs: listRoot(name, undefined, 'asc', lim),
         }),
       }),
     }),
@@ -142,5 +173,24 @@ describe('Wire 3 — Nightly Beyond-Frontier Sleep-Time Stack (production store 
     expect(persisted.styleUplift.intentional_silence).toBeGreaterThan(
       persisted.styleUplift.micro_action
     );
+  });
+
+  it('reaches a user with stored inputs even when they sort past maxUsers in bogle_users', async () => {
+    vi.spyOn(bgHold, 'backgroundHeld').mockResolvedValue(false);
+    const { db, store } = createMockFirestore(['u_a_first', 'u_b_second', 'u_z_last']);
+
+    // Only the user sorting last (past maxUsers=2) has stored nightly inputs
+    await saveNightlyBeyondInputs(
+      'u_z_last',
+      { mrtRecords: SAMPLE_MRT_RECORDS, paretoInput: SAMPLE_PARETO_INPUT },
+      db
+    );
+
+    const batch = await runNightlyBeyondStackBatch(db, { FRONTIER_NIGHTLY_BEYOND_STACK: 'on' }, 2);
+    expect(batch.ran).toBe(true);
+    expect(batch.usersUpdated).toBe(1);
+    expect(store.has('bogle_users/u_a_first/frontier_cognitive/state')).toBe(false);
+    expect(store.has('bogle_users/u_b_second/frontier_cognitive/state')).toBe(false);
+    expect(store.has('bogle_users/u_z_last/frontier_cognitive/state')).toBe(true);
   });
 });
