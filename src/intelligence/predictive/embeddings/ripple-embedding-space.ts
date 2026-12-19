@@ -12,7 +12,7 @@
  */
 
 import { createLogger } from '../../../utils/safe-logger.js';
-import { embed, embedBatch, cosineSimilarity } from '../../../memory/embeddings.js';
+import { embed, embedBatch, cosineSimilarity } from '../../../memory/index.js';
 import type { LifeDomain, EventType } from '../ripple-effect-prediction.js';
 
 const log = createLogger({ module: 'RippleEmbeddingSpace' });

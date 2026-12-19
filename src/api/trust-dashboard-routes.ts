@@ -25,13 +25,11 @@ import {
 import {
   generatePrompts,
   generateSituationalPrompt,
-  type JournalingPrompt,
-} from '../services/trust-systems/journaling-prompts.js';
-import { generateSuggestions } from '../services/trust-systems/media-suggestions.js';
-import {
   getStageDescription,
   getStageName,
-} from '../services/trust-systems/relationship-health.js';
+  type JournalingPrompt,
+} from '../services/trust-systems/index.js';
+import { generateSuggestions } from '../services/trust-systems/media-suggestions.js';
 import {
   exportTimelineData,
   getCurrentMoodContext,

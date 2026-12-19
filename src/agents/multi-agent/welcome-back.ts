@@ -6,7 +6,7 @@
  * @module agents/multi-agent/welcome-back
  */
 
-import { isSensitiveThread } from '../../memory/recall/sensitive.js';
+import { isSensitiveThread } from '../../memory/index.js';
 import {
   anyStillAhead,
   labelTimes,

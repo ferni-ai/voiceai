@@ -14,8 +14,7 @@
  * @module agents/multi-agent/greeting-claim
  */
 
-import { contentWords } from '../../memory/recall/session-recall.js';
-import { claimOpenerFollowUp } from '../../memory/recall/opener-claim.js';
+import { contentWords, claimOpenerFollowUp } from '../../memory/index.js';
 import { openerFollowUpEnabled } from '../../memory/recall/opener.js';
 import { sharedWords } from '../personas/caller-greeting.js';
 

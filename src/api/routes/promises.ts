@@ -20,7 +20,7 @@
  */
 import type { IncomingMessage, ServerResponse } from 'http';
 import { flagOn } from '../../config/env-flag.js';
-import { forgottenTopicsOrNull, isForgotten } from '../../memory/recall/forget.js';
+import { forgottenTopicsOrNull, isForgotten } from '../../memory/index.js';
 import { apply, type FollowUp, type FollowUpStore } from '../../services/follow-through/index.js';
 import { firestoreFollowUpStore } from '../../services/stores/follow-through-store.js';
 import { createLogger } from '../../utils/safe-logger.js';

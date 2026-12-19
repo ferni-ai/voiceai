@@ -31,7 +31,7 @@
  */
 
 import type { Env } from '../../config/env-flag.js';
-import { contentWords } from '../../memory/recall/session-recall.js';
+import { contentWords } from '../../memory/index.js';
 import { teammateHeardAs } from '../../tools/handoff/teammate-names.js';
 import { arrivalGrounded } from './arrival-grounding.js';
 import { sameWord, topicWords } from './caller-words.js';

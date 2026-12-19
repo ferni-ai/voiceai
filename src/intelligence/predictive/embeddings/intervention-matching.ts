@@ -12,7 +12,7 @@
  */
 
 import { createLogger } from '../../../utils/safe-logger.js';
-import { embed, embedBatch, cosineSimilarity, findTopK } from '../../../memory/embeddings.js';
+import { embed, embedBatch, cosineSimilarity, findTopK } from '../../../memory/index.js';
 import type { InterventionType } from '../intervention-timing.js';
 
 const log = createLogger({ module: 'InterventionMatching' });

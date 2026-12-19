@@ -22,7 +22,7 @@ import {
   generatePrompts,
   getBestPrompt,
   type PromptContext,
-} from '../services/trust-systems/journaling-prompts.js';
+} from '../services/trust-systems/index.js';
 import {
   getJournalService,
   type JournalQueryOptions,

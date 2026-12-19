@@ -12,7 +12,7 @@
  */
 
 import { createLogger } from '../../../utils/safe-logger.js';
-import { embed, embedBatch, cosineSimilarity, findTopK } from '../../../memory/embeddings.js';
+import { embed, embedBatch, cosineSimilarity, findTopK } from '../../../memory/index.js';
 import type { BreakthroughType, IndicatorType } from '../breakthrough-proximity.js';
 
 const log = createLogger({ module: 'BreakthroughEmbeddings' });

@@ -8,7 +8,7 @@
 
 import { getLogger } from '../../utils/safe-logger.js';
 import { MAX_USER_ID_LENGTH, MIN_USER_ID_LENGTH, USER_ID_PATTERN } from './constants.js';
-import { isThirdPartyCallUser } from '../../memory/third-party-call.js';
+import { isThirdPartyCallUser } from '../../memory/index.js';
 import { isAnonymousDemoUser } from '../../utils/synthetic-user.js';
 
 /**

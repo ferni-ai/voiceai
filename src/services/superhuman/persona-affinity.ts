@@ -10,7 +10,7 @@
 import { randomUUID } from 'node:crypto';
 import { Timestamp } from '../../utils/firebase-admin-app.js';
 import { getLogger } from '../../utils/safe-logger.js';
-import { getRedisCache } from '../../memory/redis-cache.js';
+import { getRedisCache } from '../../memory/index.js';
 import {
   onPersonaAffinityChange,
   onHandoffPreferenceChange,

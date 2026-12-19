@@ -15,7 +15,7 @@ import { embedTexts } from '../../config/gemini-embeddings.js';
 import { getCachedEmbedding, cacheEmbedding } from './registry.js';
 import type { EmbeddingProvider, EmbeddingVector } from './types.js';
 // Centralized similarity operations - uses SIMD-ready implementation from rust-accelerator
-import { cosineSimilarity } from '../../memory/rust-accelerator.js';
+import { cosineSimilarity } from '../../memory/index.js';
 
 export type { EmbeddingVector };
 // Re-export for backwards compatibility with existing consumers

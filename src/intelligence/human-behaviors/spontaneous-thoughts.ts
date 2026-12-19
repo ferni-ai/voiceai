@@ -7,7 +7,7 @@
  * @module intelligence/human-behaviors/spontaneous-thoughts
  */
 
-import { isCoach } from '../../personas/persona-ids.js';
+import { isCoach } from '../../personas/index.js';
 
 // ============================================================================
 // TYPES

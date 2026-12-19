@@ -30,7 +30,7 @@
 import { getAnticipatoryPresence } from '../../conversation/superhuman/anticipatory-presence.js';
 import type { UserProfile } from '../../types/user-profile.js';
 import { createLogger } from '../../utils/safe-logger.js';
-import { getCognitiveDifferentiation } from '../../personas/cognitive-differentiation.js';
+import { getCognitiveDifferentiation } from '../../personas/index.js';
 import { generateQuestion, type QuestionContext } from '../../intelligence/coaching/dynamic-questions.js';
 
 const log = createLogger({ module: 'ThinkingOfYou' });

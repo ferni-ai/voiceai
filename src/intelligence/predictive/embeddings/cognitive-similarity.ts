@@ -12,7 +12,7 @@
  */
 
 import { createLogger } from '../../../utils/safe-logger.js';
-import { embed, cosineSimilarity, findTopK } from '../../../memory/embeddings.js';
+import { embed, cosineSimilarity, findTopK } from '../../../memory/index.js';
 import type {
   CognitiveFingerprint,
   DecisionStyle,

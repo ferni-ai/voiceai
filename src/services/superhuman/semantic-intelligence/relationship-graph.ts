@@ -13,7 +13,7 @@
 
 import { createLogger } from '../../../utils/safe-logger.js';
 import { getFirestoreDb, cleanForFirestore } from '../firestore-utils.js';
-import { embed, cosineSimilarity } from '../../../memory/embeddings.js';
+import { embed, cosineSimilarity } from '../../../memory/index.js';
 import { onRelationshipNetworkChange } from '../../data-layer/hooks/superhuman-hooks.js';
 
 const log = createLogger({ module: 'relationship-graph' });
