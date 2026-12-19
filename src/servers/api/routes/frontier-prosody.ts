@@ -15,6 +15,11 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import { flagOn } from '../../../config/env-flag.js';
 import {
+  getAudioQoeCorrelator,
+  toAudioQoeSpanAttributes,
+  type AudioQoeSampleInput,
+} from '../../../observability/audio-qoe/index.js';
+import {
   analyzeProsodyIncongruence,
   type ProsodyAffectInput,
 } from '../../../services/prosody-affect/index.js';
@@ -67,13 +72,81 @@ function parseProsodyInput(body: Record<string, unknown>): ProsodyAffectInput | 
   };
 }
 
+function parseAudioQoeInput(body: Record<string, unknown>): AudioQoeSampleInput | null {
+  if (
+    !isFiniteNum(body.jitterMs) ||
+    !isFiniteNum(body.packetLossPct) ||
+    !isFiniteNum(body.concealedAudioRatio)
+  ) {
+    return null;
+  }
+  const optionalFields: Partial<{
+    rttMs: number;
+    ttftMs: number;
+    g2gMs: number;
+    neuralMos: number;
+  }> = {};
+  for (const key of ['rttMs', 'ttftMs', 'g2gMs', 'neuralMos'] as const) {
+    if (body[key] !== undefined) {
+      if (!isFiniteNum(body[key])) return null;
+      optionalFields[key] = body[key];
+    }
+  }
+  return {
+    jitterMs: body.jitterMs,
+    packetLossPct: body.packetLossPct,
+    concealedAudioRatio: body.concealedAudioRatio,
+    ...optionalFields,
+  };
+}
+
+async function handleAudioQoeRoutes(
+  req: IncomingMessage,
+  res: ServerResponse,
+  pathname: string
+): Promise<boolean> {
+  if (pathname === '/api/ambient-mode/audio-qoe') {
+    if (req.method !== 'GET') {
+      sendJson(res, 405, { error: 'Method not allowed' });
+      return true;
+    }
+    sendJson(res, 200, { success: true, summary: getAudioQoeCorrelator().getSummary() });
+    return true;
+  }
+  if (pathname !== '/api/ambient-mode/audio-qoe/sample') return false;
+  if (req.method !== 'POST') {
+    sendJson(res, 405, { error: 'Method not allowed' });
+    return true;
+  }
+  const parsed = await parseJsonBodySafe<unknown>(req, res);
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    if (!res.headersSent) sendJson(res, 400, { error: 'Invalid JSON body' });
+    return true;
+  }
+  const sample = parseAudioQoeInput(parsed as Record<string, unknown>);
+  if (!sample) {
+    sendJson(res, 400, { error: 'Invalid audio QoE sample payload' });
+    return true;
+  }
+  const correlator = getAudioQoeCorrelator();
+  const observation = correlator.record(sample);
+  sendJson(res, 200, {
+    success: true,
+    observation,
+    spanAttributes: toAudioQoeSpanAttributes(observation),
+    summary: correlator.getSummary(),
+  });
+  return true;
+}
+
 export async function handleFrontierProsodyRoutes(
   req: IncomingMessage,
   res: ServerResponse,
   pathname: string
 ): Promise<boolean> {
-  if (pathname !== '/api/ambient-mode/prosody-affect') return false;
   if (!flagOn('FRONTIER_PROSODY_INCONGRUENCE')) return false;
+  if (await handleAudioQoeRoutes(req, res, pathname)) return true;
+  if (pathname !== '/api/ambient-mode/prosody-affect') return false;
 
   if (req.method !== 'POST') {
     sendJson(res, 405, { error: 'Method not allowed' });
