@@ -5,7 +5,7 @@ export const SENTIENT_BELIEF_SOVEREIGNTY = {
   default: 'off',
   owner: 'intelligence',
   kind: 'experiment',
-  expires: '2027-06-30',
+  expires: '2027-06-01',
   issue: '#5487',
   context:
     'Sentient Mind S5: user belief sovereignty (inspect/forget), rolling session barge-in tracker, and continuous semantic turn-cue scoring.',
