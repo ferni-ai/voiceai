@@ -13,6 +13,7 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import { flagOn } from '../../../config/env-flag.js';
 import { parseJsonBodySafe } from '../../../utils/ddos-protection.js';
+import { handleBeyond2030MediationRoutes } from './beyond2030-mediation.js';
 import {
   embedConceptHierarchy,
   evaluateSheafCoherence,
@@ -123,6 +124,7 @@ export async function handleFrontierOntologyRoutes(
   res: ServerResponse,
   subPath: string
 ): Promise<boolean> {
+  if (subPath === 'mediated-bargaining') return handleBeyond2030MediationRoutes(req, res, subPath);
   if (subPath !== 'sheaf-coherence' && subPath !== 'hyperbolic-zoom') return false;
   if (!flagOn('FRONTIER_SHEAF_COHERENCE')) return false;
   if (req.method !== 'POST') {
