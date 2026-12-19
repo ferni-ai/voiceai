@@ -8,7 +8,7 @@
 
 import { Firestore } from '@google-cloud/firestore';
 import { createLogger } from '../../utils/safe-logger.js';
-import { cleanForFirestore } from '../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../utils/record-normalization.js';
 import { onReadingListChange } from '../data-layer/hooks/index.js';
 import { onStoreChange } from '../data-layer/store-hooks.js';
 import type { StoreType, EntityType } from '../../types/data-layer-kernel.js';

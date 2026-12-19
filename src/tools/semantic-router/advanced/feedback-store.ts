@@ -16,7 +16,7 @@
  */
 
 import { createLogger } from '../../../utils/safe-logger.js';
-import { cleanForFirestore } from '../../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../../utils/record-normalization.js';
 import * as stored from '../persistence/stored-without-words.js';
 import {
   getPlattScaler,

@@ -19,7 +19,7 @@ import type {
   PredictiveScore,
 } from './types.js';
 import { CacheManager } from './cache-manager.js';
-import { toSafeDate } from '../../utils/firestore-utils.js';
+import { toSafeDate } from '../../utils/record-normalization.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'FeedbackAggregator' });

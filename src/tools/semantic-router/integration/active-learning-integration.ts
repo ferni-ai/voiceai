@@ -41,7 +41,7 @@ import type {
   RoutingContext,
   RoutingPath,
 } from './turn-processor-integration.js';
-import { cleanForFirestore } from '../../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../../utils/record-normalization.js';
 
 const log = createLogger({ module: 'semantic-router:active-learning' });
 

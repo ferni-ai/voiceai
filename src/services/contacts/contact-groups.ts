@@ -10,7 +10,7 @@
 import { getLogger } from '../../utils/safe-logger.js';
 import type { Firestore as FirestoreType } from '@google-cloud/firestore';
 import type { ContactGroup, OccasionPreferences } from './types.js';
-import { cleanForFirestore, toSafeDate } from '../../utils/firestore-utils.js';
+import { cleanForFirestore, toSafeDate } from '../../utils/record-normalization.js';
 import { getFirestoreDatabase } from '../../config/environment.js';
 
 const log = getLogger();

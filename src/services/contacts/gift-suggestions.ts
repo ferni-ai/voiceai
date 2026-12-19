@@ -13,7 +13,7 @@
 import { createLogger } from '../../utils/safe-logger.js';
 import type { Firestore as FirestoreType } from '@google-cloud/firestore';
 import type { EnhancedContact, OutreachOccasion, RelationshipType } from './types.js';
-import { cleanForFirestore, toSafeDate } from '../../utils/firestore-utils.js';
+import { cleanForFirestore, toSafeDate } from '../../utils/record-normalization.js';
 
 const log = createLogger({ module: 'gift-suggestions' });
 

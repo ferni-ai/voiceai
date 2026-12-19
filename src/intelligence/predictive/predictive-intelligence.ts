@@ -33,7 +33,7 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
-import { toSafeDate } from '../../utils/firestore-utils.js';
+import { toSafeDate } from '../../utils/record-normalization.js';
 import { Firestore, FieldValue } from '@google-cloud/firestore';
 
 const log = createLogger({ module: 'PredictiveIntelligence' });

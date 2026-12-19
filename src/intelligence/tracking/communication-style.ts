@@ -17,7 +17,7 @@
 
 import { getLogger } from '../../utils/safe-logger.js';
 import { createPersistenceStore, type PersistenceStore } from '../../services/persistence/index.js';
-import { cleanForFirestore, toSafeDate } from '../../utils/firestore-utils.js';
+import { cleanForFirestore, toSafeDate } from '../../utils/record-normalization.js';
 
 // ============================================================================
 // TYPES
