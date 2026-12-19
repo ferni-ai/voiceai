@@ -19,7 +19,7 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
-import type { RedisCache } from '../../memory/redis-cache.js';
+import type { RedisCache } from '../../memory/index.js';
 
 const log = createLogger({ module: 'PersonaInsightsCache' });
 

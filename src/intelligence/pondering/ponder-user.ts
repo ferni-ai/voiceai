@@ -6,7 +6,7 @@
  *
  * @module intelligence/pondering/ponder-user
  */
-import type { Firestore } from 'firebase-admin/firestore';
+import type { Firestore } from '@google-cloud/firestore';
 import { CALLER_PROVENANCE, isForgotten } from '../../memory/index.js';
 import {
   isPonderingOn,

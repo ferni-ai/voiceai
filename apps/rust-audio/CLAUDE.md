@@ -28,7 +28,12 @@ apps/rust-audio/
     ├── post_tts.rs         # Post-TTS utilities
     ├── pre_stt.rs          # Pre-STT enhancement (AGC, noise suppression)
     ├── sola.rs             # SOLA time-stretching
-    └── yin.rs              # YIN pitch detection (NEW - SIMD accelerated)
+    ├── yin.rs              # YIN pitch detection (NEW - SIMD accelerated)
+    ├── subband_aec.rs      # Partitioned FD-NLMS AEC & double-talk detector
+    ├── acoustic_perception.rs # Terminal F0 slope, lengthening, creak, inhale & scene sensing
+    ├── duplex_mixer.rs     # 4-layer real-time mixer, duck-then-yield barge-in & stereo pan
+    ├── entrainment.rs      # Bounded closed-loop caller loudness/pace/warmth mirroring
+    └── session_pipeline.rs # Single-hop unified session ingress pipeline
 ```
 
 ## TypeScript Integration

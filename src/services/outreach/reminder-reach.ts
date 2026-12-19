@@ -19,8 +19,7 @@ import { flagOn } from '../../config/env-flag.js';
 import { isReminderSmsDefaultOn } from '../../config/reminder-sms-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { envForCaller, flagForUser } from '../platform/cohort-flags.js';
-import type { ReminderReach } from '../scheduling/reminder-outcome.js';
-import type { ScheduledReminder } from '../scheduling/reminder-scheduler.js';
+import type { ReminderReach, ScheduledReminder } from '../scheduling/index.js';
 import { pushUnlessFocusHeld } from './focus-send-hold.js';
 
 const log = createLogger({ module: 'reminder-reach' });

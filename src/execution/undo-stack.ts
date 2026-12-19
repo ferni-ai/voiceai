@@ -183,7 +183,20 @@ export class SagaUndoStack {
         runId: latest.runId,
         ...(compensationOutput ? { compensationOutput } : {}),
       };
-    } catch {
+    } catch (err) {
+      if (err instanceof Error && err.message === 'NOTHING_TO_UNDO') {
+        log.info(
+          { undoId: latest.undoId, runId: latest.runId, stepId: latest.stepId },
+          'Undo last action has no automatically reversible side effect'
+        );
+        return {
+          ok: false,
+          reasonCode: 'COMPENSATOR_MISSING',
+          undoId: latest.undoId,
+          stepId: latest.stepId,
+          runId: latest.runId,
+        };
+      }
       await this.persistence.updateUndoStatus(userId, latest.undoId, 'failed');
       log.error(
         { undoId: latest.undoId, runId: latest.runId, stepId: latest.stepId },

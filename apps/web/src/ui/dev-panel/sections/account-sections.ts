@@ -110,8 +110,8 @@ function renderTeamRosterQuickActionsSections(): string {
         <h3 class="dev-section__title">${ICONS.users} Roster View</h3>
         <p class="dev-section__desc">Control which team members appear in roster</p>
         <div class="dev-roster-controls">
-          <button aria-label="User profile" class="dev-roster-btn ${rosterPreferences.getPreferences().showAllMembers ? 'dev-roster-btn--active' : ''}" data-roster="show-all">${ICONS.users} Show All Members</button>
-          <button aria-label="User profile" class="dev-roster-btn" data-roster="show-minimal">${ICONS.user} Minimal (Ferni Only)</button>
+          <button aria-label="Show all members" class="dev-roster-btn ${rosterPreferences.getPreferences().showAllMembers ? 'dev-roster-btn--active' : ''}" data-roster="show-all">${ICONS.users} Show All Members</button>
+          <button aria-label="Minimal roster" class="dev-roster-btn" data-roster="show-minimal">${ICONS.user} Minimal (Ferni Only)</button>
           <button aria-label="Refresh" class="dev-roster-btn" data-roster="reset">${ICONS.refresh} Reset Preferences</button>
         </div>
       </section>

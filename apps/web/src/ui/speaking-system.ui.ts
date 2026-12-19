@@ -172,8 +172,8 @@ function connectToLidOverlay(): void {
   // The lid overlay is created dynamically by ferni-expressions as `.avatar-lid-overlay`
   const lidOverlay = document.querySelector('.avatar-lid-overlay');
   if (lidOverlay) {
-    lidTop = lidOverlay.querySelector('.lid-top') as SVGPathElement;
-    lidBottom = lidOverlay.querySelector('.lid-bottom') as SVGPathElement;
+    lidTop = lidOverlay.querySelector('.lid-top');
+    lidBottom = lidOverlay.querySelector('.lid-bottom');
     log.debug('Connected to lid overlay');
   } else {
     // Try again later - lid overlay might not exist yet

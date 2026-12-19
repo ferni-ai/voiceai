@@ -8,7 +8,7 @@
  * @module @ferni/visual-systems
  */
 
-import { initTranscendentSystems } from '../systems/index.js';
+import { destroyTranscendentSystems, initTranscendentSystems } from '../systems/index.js';
 import type { SpeakerId } from '../types/persona.js';
 import { initColorSystem } from '../ui/color/index.js';
 import { initTypographySystem } from '../ui/typography/index.js';
@@ -36,4 +36,13 @@ export function initVisualSystems(personaId: SpeakerId): void {
   start('animation systems', () => initTranscendentSystems());
   start('color system', () => initColorSystem(personaId));
   start('typography system', () => initTypographySystem());
+}
+
+/** Dispose visual systems started by initVisualSystems (safe if never started). */
+export function disposeVisualSystems(): void {
+  try {
+    destroyTranscendentSystems();
+  } catch (error) {
+    log.error('Failed to dispose visual systems', error);
+  }
 }

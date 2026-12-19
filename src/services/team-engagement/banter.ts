@@ -199,7 +199,11 @@ export const HANDOFF_BANTER: Record<string, Record<string, string[]>> = {
  * Get handoff banter when one persona introduces another (SOFT OPEN - spoken BEFORE voice switch)
  * This is the departing persona's warm sendoff
  */
-export function getHandoffBanter(fromPersonaId: string, toPersonaId: string): string | null {
+export function getHandoffBanter(
+  fromPersonaId: string,
+  toPersonaId: string,
+  env: Env = process.env
+): string | null {
   const fromBanter = HANDOFF_BANTER[fromPersonaId];
   if (!fromBanter) {
     log.debug(
@@ -218,13 +222,23 @@ export function getHandoffBanter(fromPersonaId: string, toPersonaId: string): st
     return null;
   }
 
-  const selected = banterOptions[Math.floor(Math.random() * banterOptions.length)];
+  const picked = banterOptions[Math.floor(Math.random() * banterOptions.length)];
+  const selected = flagOn('HANDOFF_NO_STOCK_PRAISE', env) ? withoutStockPraise(picked) : picked;
   log.debug(
     { fromPersonaId, toPersonaId, banter: selected.slice(0, 50) },
     'Soft open banter selected'
   );
   return selected;
 }
+
+// The same praise closes most lines, whoever says them, so a call that goes
+// Ferni -> Nayan -> Ferni heard "He's wonderful." both ways: the judge's most
+// common worst moment on handoff calls (PR #5150 re-judge, 2026-12-12).
+const STOCK_PRAISE =
+  /\s*<break[^>]*\/>\s*(?:(?:he|she|they)(?:'s| is| are) (?:so )?(?:wonderful|great|amazing|brilliant|great at this|perfect for this)|you'll (?:like|love) (?:him|her|them))[.!]$/i;
+
+/** HANDOFF_NO_STOCK_PRAISE: the line without a closing praise any teammate could get; specific praise stays. */
+const withoutStockPraise = (line: string): string => line.replace(STOCK_PRAISE, '');
 
 // Alias for clarity
 export const getSoftOpenBanter = getHandoffBanter;

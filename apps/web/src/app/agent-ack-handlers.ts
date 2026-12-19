@@ -20,9 +20,10 @@ import { playMicroExpression } from '../eq/index.js';
 import { t } from '../i18n/index.js';
 import { appState } from '../state/app.state.js';
 import type { DataMessage } from '../types/events.js';
-import { normalizeGameType } from '../ui/game-board.ui.js';
+import { normalizeGameType } from '../ui/game-board/types.js';
 import { toast } from '../ui/whisper.ui.js';
 import { createLogger } from '../utils/logger.js';
+import { registerForgetGameStarts } from './call-end.js';
 
 const log = createLogger('AgentAcks');
 
@@ -326,3 +327,5 @@ export function handleAgentAckMessage(message: DataMessage): boolean {
   else if (message['success'] === true && GAME_ACKS.has(type)) handleGameAck(message, true);
   return true;
 }
+
+registerForgetGameStarts(forgetGameStarts);

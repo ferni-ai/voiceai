@@ -32,3 +32,16 @@ _site/
 
 # Large sequence images (we use video versions instead)
 images/sequence/
+
+# Internal pages: design research, demos, drafts and an old full-length home
+# page. They were published at public URLs; build-excluded so they aren't
+# (award plan Q6). website-published-pages.spec.ts keeps them out.
+src/pages/
+src/preview/
+src/images/comparison.html
+src/images/eye-moodboard.html
+src/images/icon-research.html
+src/images/generated/README.md
+src/audio/README.md
+src/waitlist-index.njk
+src/story-brand.njk
