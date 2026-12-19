@@ -14,7 +14,9 @@
  */
 
 import { flagOn, type Env } from '../../config/env-flag.js';
+import { agentAudible } from '../../utils/playing-through.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import { endpointingDelays } from '../shared/turn-patience.js';
 import { queueSessionPreSpeechBreath } from './duplex-living-dsp.js';
 import { setSessionRhythmCue } from './frontier-voice-runtime.js';
 import {
@@ -23,6 +25,7 @@ import {
   isTrailingTagSetupClause,
 } from './human-micro-speech.js';
 import type { LiveCallBehaviorsInput } from './live-call-behaviors.js';
+import { isSmartTurnHoldActive } from './smart-turn-vad-eot.js';
 
 const log = createLogger({ module: 'SpeculativeTurnActuator' });
 
@@ -55,6 +58,7 @@ function syncSessionRhythmCue(params: {
     return false;
   }
   const micro = buildHumanMicroSpeechDirective({
+    sessionId: params.sessionId,
     personaId: params.personaId,
     transcript: params.clean,
     turnIndex: params.turnIndex ?? 1,
@@ -72,14 +76,16 @@ function syncSessionRhythmCue(params: {
 function canPreShapeInterim(
   trimmed: string,
   preTightenedInterim: boolean,
-  agentState: string | undefined
+  session: EndpointingSessionLike,
+  sessionId: string
 ): boolean {
   return (
     !preTightenedInterim &&
     /[.?!]$/.test(trimmed) &&
     trimmed.split(/\s+/).filter(Boolean).length >= 4 &&
     !isTrailingTagSetupClause(trimmed) &&
-    agentState !== 'speaking'
+    !isSmartTurnHoldActive(sessionId) &&
+    !agentAudible(session)
   );
 }
 
@@ -119,7 +125,12 @@ function applySpeculativeTurnShape(params: {
 
   let minDelayMs: number | null = null;
   const endsCleanly = /[.?!]$/.test(clean) || (params.vapEndProb ?? 0) >= 0.72;
-  if (endsCleanly && !isTrailingTagSetupClause(clean) && params.session.agentState !== 'speaking') {
+  if (
+    endsCleanly &&
+    !isTrailingTagSetupClause(clean) &&
+    !isSmartTurnHoldActive(params.sessionId) &&
+    !agentAudible(params.session)
+  ) {
     minDelayMs = FAST_COMMIT_DELAY_MS;
     try {
       params.session.updateOptions?.({
@@ -176,7 +187,7 @@ export function installSpeculativeTurnActuator(
       onShape?.(shaped);
       return;
     }
-    if (canPreShapeInterim(trimmed, preTightenedInterim, epSession.agentState)) {
+    if (canPreShapeInterim(trimmed, preTightenedInterim, epSession, sessionId)) {
       preTightenedInterim = true;
       const nextTurn = turnIndex + 1;
       const wantsDetail = callerRequestedDetail(trimmed);
@@ -191,12 +202,13 @@ export function installSpeculativeTurnActuator(
       preShapedTurn = { turnIndex: nextTurn, wantsDetail };
     }
   };
+  const restoreDelayMs = endpointingDelays(env).minEndpointingDelay || BASE_COMMIT_DELAY_MS;
   const onAgentState = (ev: unknown): void => {
     const st = (ev as { newState?: string } | undefined)?.newState;
     if (st === 'speaking') {
       try {
         epSession.updateOptions?.({
-          turnHandling: { endpointing: { minDelay: BASE_COMMIT_DELAY_MS } },
+          turnHandling: { endpointing: { minDelay: restoreDelayMs } },
         });
       } catch {
         // Ignore if session closing

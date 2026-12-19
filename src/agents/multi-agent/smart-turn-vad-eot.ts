@@ -115,10 +115,39 @@ function resolveSmartTurnTiming(params: {
     : holdUnpunct
       ? resolveUnpunctHoldMs(evaluation, fastCommit)
       : completeFloor;
+  const endGraceCap = endFloor + 120;
   const tunedWaitMs = evaluation.endTurn
-    ? Math.max(endFloor, Math.min(evaluation.recommendedWaitMs, endFloor))
+    ? Math.max(endFloor, Math.min(evaluation.recommendedWaitMs, endGraceCap))
     : Math.max(evaluation.recommendedWaitMs, INCOMPLETE_HOLD_MIN_MS);
   return { tunedWaitMs, effectiveEnd: evaluation.endTurn && !holdUnpunct };
+}
+
+const activeHoldUntilBySession = new Map<string, number>();
+
+/** True while Smart-Turn has an active incomplete/setup hold that other actuators must not clobber. */
+export function isSmartTurnHoldActive(sessionId: string | undefined, nowMs = Date.now()): boolean {
+  if (!sessionId) return false;
+  const until = activeHoldUntilBySession.get(sessionId);
+  if (until === undefined) return false;
+  if (nowMs >= until) {
+    activeHoldUntilBySession.delete(sessionId);
+    return false;
+  }
+  return true;
+}
+
+function recordSmartTurnHoldState(
+  sessionId: string | undefined,
+  effectiveEnd: boolean,
+  tunedWaitMs: number,
+  nowMs: number
+): void {
+  if (!sessionId) return;
+  if (effectiveEnd) {
+    activeHoldUntilBySession.delete(sessionId);
+  } else {
+    activeHoldUntilBySession.set(sessionId, nowMs + Math.max(400, tunedWaitMs));
+  }
 }
 
 function applyEvaluationResult(params: {
@@ -134,6 +163,9 @@ function applyEvaluationResult(params: {
 }): void {
   const { sessionId, endpointActuator, evaluation, trigger, nowMs } = params;
   const { tunedWaitMs, effectiveEnd } = resolveSmartTurnTiming(params);
+  // Only clear explicit setup-clause holds on confirmed turn end; never let transient mid-sentence
+  // `vad_end` ONNX dips lock out speculative pre-tightening for 1,000+ ms.
+  if (effectiveEnd) recordSmartTurnHoldState(sessionId, true, 0, nowMs);
   const minDelayMs = endpointActuator.onAcousticEot({
     ...evaluation,
     endTurn: effectiveEnd,
@@ -187,12 +219,14 @@ function dispatchSmartTurnEval(params: {
   } = params;
   if (latestTranscript.length > 0 && isTrailingTagSetupClause(latestTranscript)) {
     params.nextSeq();
-    const isStoryOpener = delightOn && isStoryOpenerClause(latestTranscript);
+    const holdExtended = delightOn || Boolean(params.speculativeOn);
+    const isStoryOpener = holdExtended && isStoryOpenerClause(latestTranscript);
     const waitMs = isStoryOpener
       ? STORY_OPENER_DELIGHT_HOLD_MS
-      : delightOn
+      : holdExtended
         ? TRAILING_TAG_DELIGHT_HOLD_MS
         : TRAILING_SETUP_HOLD_MS;
+    recordSmartTurnHoldState(sessionId, false, waitMs, Date.now());
     applyHold({
       sessionId,
       endpointActuator,
