@@ -5,7 +5,7 @@ export const SENTIENT_GWT_CONTINUOUS_MIND = {
   default: 'off',
   owner: 'intelligence',
   kind: 'experiment',
-  expires: '2027-06-30',
+  expires: '2027-06-01',
   issue: '#5487',
   context:
     'Continuous Global Workspace Architecture (Baars/Dehaene GWT): multi-specialist competition, dynamic ignition threshold, lateral inhibition, and live continuity injection.',
