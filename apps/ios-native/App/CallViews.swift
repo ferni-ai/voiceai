@@ -30,7 +30,11 @@ struct CallAvatar: View {
             onCue: onCue,
             isSuppressed: { CrisisMarker.thisCall || CrisisMarker.latestCallHadCrisis },
             livingCraftEnabled: LivingCraftFlag.isOn(),
-            playDelightEnabled: PlayArcadeFlag.isOn()
+            playDelightEnabled: PlayArcadeFlag.isOn(),
+            musicBpm: avatar.musicBpm,
+            guestReaction: avatar.guestReaction,
+            guestReactionSequence: avatar.guestReactionSequence,
+            isRaining: avatar.isRaining
         )
         // AvatarView's own shape (Ferni, not his whole square) is the hit area
         // for this tap too; an outer shape here would replace it.

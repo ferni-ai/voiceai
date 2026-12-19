@@ -157,6 +157,18 @@ jobs:
         # launched is retried, once, with a warning (scripts/ci-test.sh).
         run: scripts/ci-test.sh "${{ steps.sim.outputs.udid }}" "$SPM_DIR" "$RUNNER_TEMP"
 
+      - name: Build Dogfood configuration (compile check)
+        working-directory: apps/ios-native
+        run: |
+          xcodebuild build \
+            -project Ferni.xcodeproj \
+            -scheme Ferni \
+            -xcconfig Config/Dogfood.xcconfig \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
+            -clonedSourcePackagesDirPath "$SPM_DIR" \
+            -skipPackagePluginValidation -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO
+
       # Apple's accessibility audit at the default size and AX5, Reduce Motion
       # and Reduce Transparency, and the Talk button's hit area (UITests).
       - name: Accessibility audit (iPhone, gating)
