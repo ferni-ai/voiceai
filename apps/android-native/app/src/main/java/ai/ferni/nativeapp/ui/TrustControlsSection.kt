@@ -3,6 +3,7 @@ package ai.ferni.nativeapp.ui
 import ai.ferni.nativeapp.domain.ApprovalDecision
 import ai.ferni.nativeapp.domain.PendingActionApprovalStore
 import ai.ferni.nativeapp.domain.PendingActionUiState
+import ai.ferni.nativeapp.domain.TrustControlsCopy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -45,19 +46,24 @@ fun TrustControlsCard(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Memory Lock", style = MaterialTheme.typography.titleSmall)
-                    Text("Require device unlock to view keepsakes and reflections.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        if (isSignedIn) "Require device unlock to view keepsakes and reflections."
+                        else "Sign in to turn on per-account Memory Lock.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-                Switch(checked = memoryLockEnabled, onCheckedChange = onToggleMemoryLock)
+                Switch(checked = isSignedIn && memoryLockEnabled, onCheckedChange = onToggleMemoryLock, enabled = isSignedIn)
             }
             if (isSignedIn) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Health Connect (35-day totals)", style = MaterialTheme.typography.titleSmall)
-                        Text("Optional daily sleep, steps, and recovery totals only — never raw samples.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(TrustControlsCopy.HEALTH_CONNECT_TITLE, style = MaterialTheme.typography.titleSmall)
+                        Text(TrustControlsCopy.HEALTH_CONNECT_SUBTITLE, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Switch(checked = healthOptIn, onCheckedChange = onToggleHealthOptIn)
+                    Switch(checked = false, onCheckedChange = {}, enabled = false)
                 }
-                OutlinedButton(onClick = onPurgeHealth) { Text("Disconnect & purge health data") }
+                OutlinedButton(onClick = onPurgeHealth) { Text(TrustControlsCopy.HEALTH_CONNECT_PURGE_LABEL) }
                 if (healthNotice != null) Text(healthNotice, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }

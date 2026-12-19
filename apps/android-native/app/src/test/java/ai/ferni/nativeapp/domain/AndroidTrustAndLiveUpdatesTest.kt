@@ -1,10 +1,12 @@
 package ai.ferni.nativeapp.domain
 
+import ai.ferni.nativeapp.platform.AndroidTrustCoordinator
 import ai.ferni.nativeapp.platform.HttpPendingActionClient
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -126,5 +128,147 @@ class AndroidTrustAndLiveUpdatesTest {
         assertEquals(0, widget.load("2026-12-19").effectiveCompletedToday("2026-12-19"))
         widget.save(snap, isCrisis = true)
         assertEquals(0, widget.load("2026-12-18").safeCompleted)
+    }
+
+    @Test
+    fun deepLinkRoutesPendingApprovalAndEmitsFullLiveUpdateStageSequence() = runBlocking {
+        // Strict deep-link parser rejects non-https, foreign hosts, traversal, and non-VIEW actions.
+        assertEquals("act_42", PendingActionDeepLink.extractActionId(PendingActionDeepLink.ACTION_VIEW, "https://app.ferni.ai/p/act_42", "https://app.ferni.ai"))
+        assertEquals("act_42", PendingActionDeepLink.extractActionId(PendingActionDeepLink.ACTION_VIEW, "https://app.ferni.ai/p/act_42/", "https://app.ferni.ai"))
+        assertNull(PendingActionDeepLink.extractActionId(PendingActionDeepLink.ACTION_VIEW, "http://app.ferni.ai/p/act_42", "https://app.ferni.ai"))
+        assertNull(PendingActionDeepLink.extractActionId(PendingActionDeepLink.ACTION_VIEW, "https://evil.example/p/act_42", "https://app.ferni.ai"))
+        assertNull(PendingActionDeepLink.extractActionId(PendingActionDeepLink.ACTION_VIEW, "https://app.ferni.ai/p/../secret", "https://app.ferni.ai"))
+        assertNull(PendingActionDeepLink.extractActionId("android.intent.action.SEND", "https://app.ferni.ai/p/act_42", "https://app.ferni.ai"))
+
+        var now = 1_000L
+        var flagOn = false
+        var crisis = false
+        val fetchGate = CompletableDeferred<Unit>()
+        val stages = mutableListOf<LiveUpdateStage?>()
+        val fakeClient = object : PendingActionApprovalClient, HealthPurgeClient {
+            override suspend fun fetchAction(actionId: String, bearerToken: String): ApprovalLoadResult {
+                fetchGate.await()
+                return ApprovalLoadResult.Ready(PendingActionItem(actionId, "Send note", "Dinner at 7", "Alex", "hash_abc12345"))
+            }
+            override suspend fun submitDecision(actionId: String, decision: ApprovalDecision, actionHash: String, bearerToken: String): ApprovalDecisionResult =
+                if (decision == ApprovalDecision.APPROVE) ApprovalDecisionResult.Approved else ApprovalDecisionResult.Declined
+            override suspend fun purgeHealthSummaries(bearerToken: String): Boolean = true
+        }
+        val coordinator = AndroidTrustCoordinator(
+            scope = this,
+            baseUrl = "https://app.ferni.ai",
+            currentUid = { "u1" },
+            hadCrisis = { crisis },
+            bearerToken = { "valid-token-0123456789abcdef" },
+            superpowersEnabled = { flagOn },
+            approvalClient = fakeClient,
+            healthPurgeClient = fakeClient,
+            clockMs = { now },
+            liveUpdateSink = { stages.add(it?.stage) },
+        )
+
+        // Flag off blocks deep-link routing.
+        assertFalse(coordinator.handleDeepLink(PendingActionDeepLink.ACTION_VIEW, "https://app.ferni.ai/p/act_42"))
+        assertTrue(stages.isEmpty())
+
+        // Flag on routes `/p/:id` into loadPendingAction -> DRAFTING -> CHECKING -> READY_FOR_APPROVAL -> DONE.
+        flagOn = true
+        assertTrue(coordinator.handleDeepLink(PendingActionDeepLink.ACTION_VIEW, "https://app.ferni.ai/p/act_42"))
+        assertEquals(LiveUpdateStage.DRAFTING, stages.first())
+        yield()
+        assertTrue(coordinator.approvalState.isLoading)
+        assertTrue(stages.contains(LiveUpdateStage.CHECKING))
+
+        fetchGate.complete(Unit)
+        yield()
+        assertEquals("act_42", coordinator.approvalState.item?.actionId)
+        assertEquals(LiveUpdateStage.READY_FOR_APPROVAL, stages.last())
+
+        now += PendingActionApprovalStore.ARMING_DELAY_MS + 100L
+        coordinator.decidePendingActionWithVerifier(ApprovalDecision.APPROVE) { true }
+        yield()
+        assertTrue(coordinator.approvalState.isTerminal)
+        assertEquals(LiveUpdateStage.DONE, stages.last())
+
+        // Crisis suppresses and clears Live Update.
+        crisis = true
+        coordinator.onCrisis()
+        assertNull(stages.last())
+        assertFalse(coordinator.handleDeepLink(PendingActionDeepLink.ACTION_VIEW, "https://app.ferni.ai/p/act_99"))
+    }
+
+    @Test
+    fun memoryLockPersistsPerAccountAcrossRestartAndClearsOnSignOut() = runBlocking {
+        val sharedPersistence = InMemoryMemoryLockPersistence()
+        val fakeClient = object : PendingActionApprovalClient, HealthPurgeClient {
+            override suspend fun fetchAction(actionId: String, bearerToken: String) = ApprovalLoadResult.NotFound
+            override suspend fun submitDecision(actionId: String, decision: ApprovalDecision, actionHash: String, bearerToken: String) = ApprovalDecisionResult.NotFound
+            override suspend fun purgeHealthSummaries(bearerToken: String) = true
+        }
+        var activeUid: String? = "user-a"
+
+        fun createCoordinator() = AndroidTrustCoordinator(
+            scope = this,
+            baseUrl = "https://app.ferni.ai",
+            currentUid = { activeUid },
+            hadCrisis = { false },
+            bearerToken = { "valid-token-0123456789abcdef" },
+            superpowersEnabled = { true },
+            approvalClient = fakeClient,
+            healthPurgeClient = fakeClient,
+            initialMemoryLockPersistence = sharedPersistence,
+        )
+
+        val first = createCoordinator()
+        assertFalse(first.memoryLockEnabled)
+        assertTrue(first.memoryUnlocked)
+
+        // Enable Memory Lock for user-a and verify persisted state.
+        first.toggleMemoryLockWithVerifier(true) { _, _ -> true }
+        assertTrue(first.memoryLockEnabled)
+        assertFalse(first.memoryUnlocked)
+        assertTrue(sharedPersistence.isEnabled("user-a"))
+
+        // Unlock temporarily, then simulate process restart by creating a brand-new coordinator.
+        first.unlockMemoryWithVerifier { _, _ -> true }
+        yield()
+        assertTrue(first.memoryUnlocked)
+
+        val afterRestart = createCoordinator()
+        assertTrue("Memory Lock must survive process restart", afterRestart.memoryLockEnabled)
+        assertFalse("Keepsakes must start locked after process restart", afterRestart.memoryUnlocked)
+
+        // Account isolation: user-b does not inherit user-a's lock.
+        activeUid = "user-b"
+        afterRestart.onAccountSelected("user-b", lockIfChanged = true)
+        assertFalse(afterRestart.memoryLockEnabled)
+        assertTrue(afterRestart.memoryUnlocked)
+
+        // Switching back to user-a restores locked state.
+        activeUid = "user-a"
+        afterRestart.onAccountSelected("user-a", lockIfChanged = true)
+        assertTrue(afterRestart.memoryLockEnabled)
+        assertFalse(afterRestart.memoryUnlocked)
+
+        // Sign-out / forget clears persisted lock for user-a.
+        afterRestart.onAccountReset("user-a")
+        activeUid = null
+        afterRestart.onAccountSelected(null, lockIfChanged = true)
+        assertFalse(sharedPersistence.isEnabled("user-a"))
+        assertFalse(afterRestart.memoryLockEnabled)
+
+        // After re-signing in as user-a post sign-out, lock stays off.
+        activeUid = "user-a"
+        val afterSignOutRestart = createCoordinator()
+        assertFalse(afterSignOutRestart.memoryLockEnabled)
+        assertTrue(afterSignOutRestart.memoryUnlocked)
+    }
+
+    @Test
+    fun healthConnectCopyIsTruthfullyLabeledComingSoonPreview() {
+        assertTrue(TrustControlsCopy.HEALTH_CONNECT_TITLE.contains("Coming soon", ignoreCase = true))
+        assertTrue(TrustControlsCopy.HEALTH_CONNECT_SUBTITLE.contains("Preview only", ignoreCase = true))
+        assertTrue(TrustControlsCopy.HEALTH_CONNECT_SUBTITLE.contains("Nothing is read or sent", ignoreCase = true))
+        assertFalse(TrustControlsCopy.HEALTH_CONNECT_SUBTITLE.contains("daily sleep", ignoreCase = true))
     }
 }

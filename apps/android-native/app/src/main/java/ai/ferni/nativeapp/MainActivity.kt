@@ -147,6 +147,13 @@ class CompanionViewModel : ViewModel() {
     fun clearAction() { pendingAction = null }
     fun showTalkNotice(message: String?) { talkNotice = message }
 
+    fun handleApprovalDeepLink(action: String?, uriString: String?): Boolean {
+        if (!trust.handleDeepLink(action, uriString)) return false
+        controller.selectSurface(CompanionSurface.OUR_STORY)
+        syncState()
+        return true
+    }
+
     fun echoDotsBestStreak(): Int = echoPersistence.bestStreak(authSession?.uid)
     fun recordEchoDotsBest(streak: Int) { echoPersistence.recordBest(authSession?.uid, streak) }
 
@@ -274,9 +281,14 @@ class MainActivity : ComponentActivity() {
         captureAuthenticIntent(intent)
     }
 
-    /** Only trusts intents signed with our per-process nonce, then clears the Activity intent to prevent replay. */
+    /** Routes flag-gated `/p/:id` approval deep links and internal intents signed with our per-process nonce, then clears the Activity intent. */
     private fun captureAuthenticIntent(incoming: Intent?) {
-        if (!BuildConfig.ANDROID_SUPERPOWERS_ENABLED || !InternalIntentAuth.isAuthentic(incoming)) return
+        if (!BuildConfig.ANDROID_SUPERPOWERS_ENABLED) return
+        if (viewModel.handleApprovalDeepLink(incoming?.action, incoming?.dataString)) {
+            setIntent(Intent(this, MainActivity::class.java))
+            return
+        }
+        if (!InternalIntentAuth.isAuthentic(incoming)) return
         when {
             incoming?.action == FerniCallNotification.ACTION_HANG_UP ->
                 viewModel.queueAction(FerniCallNotification.ACTION_HANG_UP)
@@ -391,6 +403,17 @@ fun FerniCompanionRoot(
                 onStartTalk = { requestTalk() },
                 onToggleMute = { viewModel.toggleVoiceMute() },
                 onEndCall = { viewModel.endVoiceCall() },
+                approvalContent = {
+                    if (!shellEnabled) {
+                        PendingActionApprovalCard(
+                            superpowersEnabled,
+                            uiState.hadCrisis,
+                            viewModel.trust.approvalState,
+                            { viewModel.trust.decidePendingAction(context, it) },
+                            { viewModel.trust.dismissPendingAction() },
+                        )
+                    }
+                },
                 modifier = mod,
             )
             CompanionSurface.OUR_STORY -> OurStoryScreen(
@@ -426,6 +449,7 @@ private fun TheRoomScreen(
     onStartTalk: () -> Unit,
     onToggleMute: () -> Unit,
     onEndCall: () -> Unit,
+    approvalContent: @Composable () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -433,6 +457,7 @@ private fun TheRoomScreen(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        approvalContent()
         FerniAvatar(
             expression = expression,
             reduceMotion = reduceMotion,

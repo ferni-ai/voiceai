@@ -12,9 +12,12 @@ import ai.ferni.nativeapp.domain.DailyRhythmWidgetSnapshot
 import ai.ferni.nativeapp.domain.HealthConnectConsentStore
 import ai.ferni.nativeapp.domain.HealthPurgeClient
 import ai.ferni.nativeapp.domain.InMemoryDailyRhythmPersistence
+import ai.ferni.nativeapp.domain.InMemoryMemoryLockPersistence
 import ai.ferni.nativeapp.domain.LiveUpdateStage
+import ai.ferni.nativeapp.domain.MemoryLockPersistence
 import ai.ferni.nativeapp.domain.PendingActionApprovalClient
 import ai.ferni.nativeapp.domain.PendingActionApprovalStore
+import ai.ferni.nativeapp.domain.PendingActionDeepLink
 import ai.ferni.nativeapp.domain.PendingActionUiState
 import ai.ferni.nativeapp.domain.PlayAndRitualsUiState
 import ai.ferni.nativeapp.domain.VoiceJsonCodec
@@ -224,16 +227,54 @@ class SharedPrefsDailyRhythmPersistence(context: Context) : DailyRhythmWidgetPer
     }
 }
 
-/** Coordinates Wave 6B trust features (approvals, biometric Memory Lock, Health Connect opt-in, Live Updates, widget) so `MainActivity.kt` stays slim. */
+/** Per-account SharedPreferences persistence for Memory Lock (boolean flag only, cleared on sign-out/forget). */
+class SharedPrefsMemoryLockPersistence(context: Context) : MemoryLockPersistence {
+    private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    override fun isEnabled(uid: String?): Boolean {
+        val clean = uid?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+        return prefs.getBoolean(KEY_PREFIX + clean, false)
+    }
+
+    override fun setEnabled(uid: String?, enabled: Boolean) {
+        val clean = uid?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        prefs.edit().apply {
+            if (enabled) putBoolean(KEY_PREFIX + clean, true) else remove(KEY_PREFIX + clean)
+        }.apply()
+    }
+
+    override fun forget(uid: String) {
+        val clean = uid.trim()
+        if (clean.isNotEmpty()) prefs.edit().remove(KEY_PREFIX + clean).apply()
+    }
+
+    companion object {
+        private const val PREFS_NAME = "ferni_trust_prefs"
+        private const val KEY_PREFIX = "memory_lock_"
+    }
+}
+
+/** Coordinates Wave 6B trust features (approvals, biometric Memory Lock, Health Connect preview, Live Updates, widget) so `MainActivity.kt` stays slim. */
 class AndroidTrustCoordinator(
     private val scope: CoroutineScope,
     private val baseUrl: String,
     private val currentUid: () -> String?,
     private val hadCrisis: () -> Boolean,
     private val bearerToken: suspend () -> String?,
+    private val superpowersEnabled: () -> Boolean = { BuildConfig.ANDROID_SUPERPOWERS_ENABLED },
+    private val approvalClient: PendingActionApprovalClient = HttpPendingActionClient(baseUrl),
+    private val healthPurgeClient: HealthPurgeClient = (approvalClient as? HealthPurgeClient) ?: HttpPendingActionClient(baseUrl),
+    private val clockMs: () -> Long = { System.nanoTime() / 1_000_000L },
+    private val memoryLockPersistenceFactory: (Context) -> MemoryLockPersistence = { SharedPrefsMemoryLockPersistence(it) },
+    initialMemoryLockPersistence: MemoryLockPersistence = InMemoryMemoryLockPersistence(),
+    private val liveUpdateSink: (AndroidLiveUpdateSpec?) -> Unit = {},
+    private val ownerVerifier: suspend (Context, String, String) -> Boolean = { ctx, title, subtitle ->
+        AndroidBiometricGate.verifyOwner(ctx, title, subtitle)
+    },
 ) {
-    var memoryLockEnabled by mutableStateOf(false); private set
-    var memoryUnlocked by mutableStateOf(true); private set
+    private var memoryLockPersistence: MemoryLockPersistence = initialMemoryLockPersistence
+    var memoryLockEnabled by mutableStateOf(superpowersEnabled() && memoryLockPersistence.isEnabled(currentUid())); private set
+    var memoryUnlocked by mutableStateOf(!memoryLockEnabled); private set
     var healthOptIn by mutableStateOf(false); private set
     var healthNotice by mutableStateOf<String?>(null); private set
     var approvalState by mutableStateOf(PendingActionUiState()); private set
@@ -241,66 +282,96 @@ class AndroidTrustCoordinator(
     private var appContext: Context? = null
     private var memoryJob: Job? = null; private var healthJob: Job? = null; private var approvalJob: Job? = null
     private var widgetPersistence: DailyRhythmWidgetPersistence = InMemoryDailyRhythmPersistence()
-    private val client = HttpPendingActionClient(baseUrl)
-    private val healthStore = HealthConnectConsentStore(client) { healthOptIn = it }
-    private val approvalStore = PendingActionApprovalStore(client, ownerCheck = { false }) { next ->
+    private val healthStore = HealthConnectConsentStore(healthPurgeClient) { healthOptIn = it }
+    private val approvalStore = PendingActionApprovalStore(approvalClient, ownerCheck = { false }, clockMs = clockMs) { next ->
         approvalState = next
-        syncLiveUpdate(if (next.item != null && !next.isTerminal) LiveUpdateStage.READY_FOR_APPROVAL else null)
+        syncLiveUpdate(
+            when {
+                next.isLoading -> LiveUpdateStage.CHECKING
+                next.item != null && !next.isTerminal -> LiveUpdateStage.READY_FOR_APPROVAL
+                else -> null
+            }
+        )
     }
 
     fun attachAppContext(context: Context) {
         if (appContext != null) return
         appContext = context.applicationContext
-        if (BuildConfig.ANDROID_SUPERPOWERS_ENABLED) widgetPersistence = SharedPrefsDailyRhythmPersistence(context.applicationContext)
+        if (superpowersEnabled()) {
+            widgetPersistence = SharedPrefsDailyRhythmPersistence(context.applicationContext)
+            memoryLockPersistence = memoryLockPersistenceFactory(context.applicationContext)
+            restoreMemoryLockForAccount(currentUid())
+        }
     }
 
     fun onBackgrounded() { memoryJob?.cancel(); memoryJob = null; if (memoryLockEnabled) memoryUnlocked = false }
     fun onForegrounded() { approvalStore.restartArmingTimer() }
     fun onAccountReset(previousUid: String?) {
         cancelJobs(); approvalStore.reset(); widgetPersistence.clear()
-        appContext?.let { FerniLiveUpdateNotification.sync(it, null) }
-        if (!previousUid.isNullOrBlank()) healthStore.forget(previousUid)
+        syncLiveUpdate(null)
+        if (!previousUid.isNullOrBlank()) {
+            healthStore.forget(previousUid)
+            memoryLockPersistence.forget(previousUid)
+        }
+        memoryLockEnabled = false; memoryUnlocked = true
     }
     fun onAccountSelected(uid: String?, lockIfChanged: Boolean) {
         healthStore.useAccount(uid); healthNotice = null
-        if (lockIfChanged && memoryLockEnabled) memoryUnlocked = false
+        val enabled = if (superpowersEnabled()) memoryLockPersistence.isEnabled(uid) else false
+        memoryLockEnabled = enabled
+        memoryUnlocked = if (enabled) false else !lockIfChanged || !enabled
     }
     fun onCrisis() {
         cancelJobs(); approvalStore.reset(); healthStore.suppressForCrisis(); widgetPersistence.clear()
-        appContext?.let { FerniLiveUpdateNotification.sync(it, null) }
+        syncLiveUpdate(null)
     }
-    fun clearAll() { cancelJobs(); appContext?.let { FerniLiveUpdateNotification.sync(it, null) } }
+    fun clearAll() { cancelJobs(); syncLiveUpdate(null) }
 
-    fun toggleMemoryLock(context: Context, enabled: Boolean) {
-        if (!BuildConfig.ANDROID_SUPERPOWERS_ENABLED || hadCrisis()) return
+    fun toggleMemoryLock(context: Context, enabled: Boolean) = toggleMemoryLockWithVerifier(enabled) { title, subtitle ->
+        ownerVerifier(context, title, subtitle)
+    }
+
+    internal fun toggleMemoryLockWithVerifier(enabled: Boolean, verify: suspend (String, String) -> Boolean) {
+        if (!superpowersEnabled() || hadCrisis()) return
+        val uid = currentUid()?.trim()?.takeIf { it.isNotEmpty() } ?: return
         memoryJob?.cancel(); memoryJob = null
-        if (enabled) { memoryLockEnabled = true; memoryUnlocked = false; return }
+        if (enabled) {
+            memoryLockPersistence.setEnabled(uid, true)
+            memoryLockEnabled = true; memoryUnlocked = false
+            return
+        }
         if (!memoryLockEnabled) return
-        val uid = currentUid()
         memoryJob = scope.launch {
-            if (AndroidBiometricGate.verifyOwner(context, "Disable Memory Lock", "Verify it's you to turn off Memory Lock.") &&
+            if (verify("Disable Memory Lock", "Verify it's you to turn off Memory Lock.") &&
                 currentUid() == uid && !hadCrisis()
-            ) { memoryLockEnabled = false; memoryUnlocked = true }
+            ) {
+                memoryLockPersistence.setEnabled(uid, false)
+                memoryLockEnabled = false; memoryUnlocked = true
+            }
         }
     }
 
-    fun unlockMemory(context: Context) {
-        if (!BuildConfig.ANDROID_SUPERPOWERS_ENABLED || !memoryLockEnabled || hadCrisis()) return
+    fun unlockMemory(context: Context) = unlockMemoryWithVerifier { title, subtitle ->
+        ownerVerifier(context, title, subtitle)
+    }
+
+    internal fun unlockMemoryWithVerifier(verify: suspend (String, String) -> Boolean) {
+        if (!superpowersEnabled() || !memoryLockEnabled || hadCrisis()) return
         memoryJob?.cancel(); val uid = currentUid()
         memoryJob = scope.launch {
-            if (AndroidBiometricGate.verifyOwner(context, "Unlock Ferni memories", "Verify it's you to view keepsakes.") &&
+            if (verify("Unlock Ferni memories", "Verify it's you to view keepsakes.") &&
                 memoryLockEnabled && currentUid() == uid && !hadCrisis()
             ) memoryUnlocked = true
         }
     }
 
     fun toggleHealthOptIn(enabled: Boolean) {
-        healthStore.setOptIn(enabled, BuildConfig.ANDROID_SUPERPOWERS_ENABLED, hadCrisis())
+        healthStore.setOptIn(enabled, superpowersEnabled(), hadCrisis())
         healthNotice = healthStore.statusNotice
     }
 
     fun purgeHealthData() {
-        if (!BuildConfig.ANDROID_SUPERPOWERS_ENABLED) return
+        if (!superpowersEnabled()) return
         healthJob?.cancel(); val uid = currentUid()
         healthJob = scope.launch {
             healthStore.disconnectAndPurge(bearerToken())
@@ -308,20 +379,32 @@ class AndroidTrustCoordinator(
         }
     }
 
+    /** Routes a flag-gated `/p/:id` deep link into `loadPendingAction`; returns true when handled. */
+    fun handleDeepLink(action: String?, uriString: String?): Boolean {
+        if (!superpowersEnabled() || hadCrisis()) return false
+        val actionId = PendingActionDeepLink.extractActionId(action, uriString, baseUrl) ?: return false
+        loadPendingAction(actionId)
+        return true
+    }
+
     fun loadPendingAction(actionId: String) {
-        if (!BuildConfig.ANDROID_SUPERPOWERS_ENABLED || hadCrisis()) return
+        if (!superpowersEnabled() || hadCrisis()) return
+        if (!PendingActionApprovalStore.isValidActionId(actionId)) return
         approvalJob?.cancel()
+        syncLiveUpdate(LiveUpdateStage.DRAFTING)
         approvalJob = scope.launch { approvalStore.load(actionId, bearerToken(), hadCrisis()) }
     }
 
-    fun decidePendingAction(context: Context, decision: ApprovalDecision) {
-        if (!BuildConfig.ANDROID_SUPERPOWERS_ENABLED || hadCrisis()) return
+    fun decidePendingAction(context: Context, decision: ApprovalDecision) = decidePendingActionWithVerifier(decision) { title ->
+        ownerVerifier(context, "Approve Ferni action", title)
+    }
+
+    internal fun decidePendingActionWithVerifier(decision: ApprovalDecision, verify: suspend (String) -> Boolean) {
+        if (!superpowersEnabled() || hadCrisis()) return
         val title = approvalStore.state.item?.title ?: return
         approvalJob?.cancel()
         approvalJob = scope.launch {
-            val res = approvalStore.decide(decision, bearerToken(), hadCrisis()) {
-                AndroidBiometricGate.verifyOwner(context, "Approve Ferni action", title)
-            }
+            val res = approvalStore.decide(decision, bearerToken(), hadCrisis()) { verify(title) }
             if (res == ApprovalDecisionResult.Approved || res == ApprovalDecisionResult.Declined) syncLiveUpdate(LiveUpdateStage.DONE)
         }
     }
@@ -329,15 +412,22 @@ class AndroidTrustCoordinator(
     fun dismissPendingAction() { approvalJob?.cancel(); approvalJob = null; approvalStore.reset(); syncLiveUpdate(null) }
 
     fun syncWidgetSnapshot(playState: PlayAndRitualsUiState) {
-        if (!BuildConfig.ANDROID_SUPERPOWERS_ENABLED || currentUid() == null || hadCrisis()) { widgetPersistence.clear(); return }
+        if (!superpowersEnabled() || currentUid() == null || hadCrisis()) { widgetPersistence.clear(); return }
         val done = playState.rituals.count { it.completedToday }
         val best = maxOf(playState.longestStreak, playState.rituals.maxOfOrNull { it.currentStreak } ?: 0)
         widgetPersistence.save(DailyRhythmWidgetSnapshot(done, playState.rituals.size, best, DailyRhythmWidgetSnapshot.utcTodayIso()), false)
     }
 
+    private fun restoreMemoryLockForAccount(uid: String?) {
+        val enabled = if (superpowersEnabled()) memoryLockPersistence.isEnabled(uid) else false
+        memoryLockEnabled = enabled
+        memoryUnlocked = !enabled
+    }
+
     private fun syncLiveUpdate(stage: LiveUpdateStage?) {
-        val ctx = appContext ?: return
-        FerniLiveUpdateNotification.sync(ctx, AndroidLiveUpdateSpec.build(BuildConfig.ANDROID_SUPERPOWERS_ENABLED, hadCrisis(), stage))
+        val spec = AndroidLiveUpdateSpec.build(superpowersEnabled(), hadCrisis(), stage)
+        liveUpdateSink(spec)
+        appContext?.let { FerniLiveUpdateNotification.sync(it, spec) }
     }
 
     private fun cancelJobs() { memoryJob?.cancel(); memoryJob = null; healthJob?.cancel(); healthJob = null; approvalJob?.cancel(); approvalJob = null }

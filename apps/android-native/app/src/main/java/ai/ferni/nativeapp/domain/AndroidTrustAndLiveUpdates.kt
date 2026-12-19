@@ -3,6 +3,7 @@ package ai.ferni.nativeapp.domain
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import java.net.URI
 import java.time.LocalDate
 import java.time.ZoneOffset
 
@@ -268,4 +269,55 @@ class InMemoryDailyRhythmPersistence : DailyRhythmWidgetPersistence {
     override fun load(todayIso: String): DailyRhythmWidgetSnapshot = stored ?: DailyRhythmWidgetSnapshot.empty(todayIso)
     override fun save(snapshot: DailyRhythmWidgetSnapshot, isCrisis: Boolean) { if (isCrisis) clear() else stored = snapshot }
     override fun clear() { stored = null }
+}
+
+/** Strict parser for flag-gated `/p/:id` pending-action deep links (`https://<api-host>/p/<actionId>`). */
+object PendingActionDeepLink {
+    const val ACTION_VIEW = "android.intent.action.VIEW"
+    private val PATH_REGEX = Regex("^/p/([A-Za-z0-9_-]{1,128})/?$")
+
+    fun extractActionId(action: String?, uriString: String?, allowedBaseUrl: String): String? {
+        if (action != ACTION_VIEW || uriString.isNullOrBlank()) return null
+        val uri = runCatching { URI(uriString.trim()) }.getOrNull() ?: return null
+        val allowed = runCatching { URI(allowedBaseUrl.trim()) }.getOrNull() ?: return null
+        if (!uri.scheme.equals("https", ignoreCase = true) || !allowed.scheme.equals("https", ignoreCase = true)) return null
+        if (uri.userInfo != null) return null
+        val host = uri.host?.takeIf { it.isNotBlank() } ?: return null
+        val allowedHost = allowed.host?.takeIf { it.isNotBlank() } ?: return null
+        if (!host.equals(allowedHost, ignoreCase = true) || uri.port != allowed.port) return null
+        val rawPath = uri.rawPath ?: return null
+        val match = PATH_REGEX.matchEntire(rawPath) ?: return null
+        return match.groupValues[1].takeIf { PendingActionApprovalStore.isValidActionId(it) }
+    }
+}
+
+/** Per-account persistence for Memory Lock (boolean flag only, keyed by uid, cleared on sign-out/forget). */
+interface MemoryLockPersistence {
+    fun isEnabled(uid: String?): Boolean
+    fun setEnabled(uid: String?, enabled: Boolean)
+    fun forget(uid: String)
+}
+
+class InMemoryMemoryLockPersistence : MemoryLockPersistence {
+    private val enabledByUid = LinkedHashMap<String, Boolean>()
+    override fun isEnabled(uid: String?): Boolean {
+        val clean = uid?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+        return enabledByUid[clean] == true
+    }
+    override fun setEnabled(uid: String?, enabled: Boolean) {
+        val clean = uid?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        if (enabled) enabledByUid[clean] = true else enabledByUid.remove(clean)
+    }
+    override fun forget(uid: String) {
+        val clean = uid.trim()
+        if (clean.isNotEmpty()) enabledByUid.remove(clean)
+    }
+}
+
+/** Truthful copy constants for `TrustControlsCard` so preview-only controls never claim live uploads. */
+object TrustControlsCopy {
+    const val HEALTH_CONNECT_TITLE = "Health Connect sync (Coming soon)"
+    const val HEALTH_CONNECT_SUBTITLE =
+        "Preview only — on-device Health Connect reading and upload aren't active yet. Nothing is read or sent from this device."
+    const val HEALTH_CONNECT_PURGE_LABEL = "Disconnect & purge prior server health summaries"
 }
