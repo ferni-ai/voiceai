@@ -186,7 +186,8 @@ export async function handleFrontierParetoRoutes(
   res: ServerResponse,
   pathname: string
 ): Promise<boolean> {
-  if (await handleBeyond2030HysteresisRoutes(req, res, pathname)) return true;
+  if (pathname === '/api/ambient-mode/life-pareto/hysteresis-twin')
+    return handleBeyond2030HysteresisRoutes(req, res, pathname);
   if (pathname !== '/api/ambient-mode/life-pareto') return false;
   if (!flagOn('FRONTIER_PARETO_PRECOMPILER')) return false;
 

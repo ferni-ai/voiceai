@@ -5,7 +5,7 @@ export const BEYOND2030_HYSTERESIS_TWIN = {
   default: 'off',
   owner: 'intelligence',
   kind: 'experiment',
-  expires: '2027-06-30',
+  expires: '2027-06-01',
   issue: '#5487',
   context:
     'Beyond-2030 B1: coupled nonlinear burnout-hysteresis and multi-month counterfactual life-trajectory twin detecting tipping-point cliffs and early-leverage inflection moves.',
