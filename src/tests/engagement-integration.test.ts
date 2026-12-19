@@ -18,10 +18,6 @@ import {
   type TriggerContext,
 } from '../services/engagement/engagement-conversation-triggers.js';
 import {
-  getRitualOnboardingService,
-  resetRitualOnboardingService,
-} from '../services/engagement/ritual-onboarding.js';
-import {
   getHandoffBanter,
   getTeamEngagementService,
   resetTeamEngagementService,
@@ -48,80 +44,12 @@ const mockUserProfile: UserProfile = {
 describe('Engagement System Integration Tests', () => {
   beforeEach(() => {
     // Reset all services to clean state
-    resetRitualOnboardingService();
     resetTeamEngagementService();
     vi.clearAllMocks();
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
-  });
-
-  // ============================================================================
-  // RITUAL ONBOARDING TESTS
-  // ============================================================================
-
-  describe('RitualOnboardingService', () => {
-    it('should not introduce rituals in first conversation', () => {
-      const service = getRitualOnboardingService();
-      const newUserProfile = { ...mockUserProfile, totalConversations: 1 };
-
-      const shouldIntroduce = service.shouldIntroduceRitual('user-123', 'ferni', newUserProfile);
-
-      expect(shouldIntroduce).toBe(false);
-    });
-
-    it('should allow ritual introduction after conversation 2', () => {
-      const service = getRitualOnboardingService();
-      const userProfile = { ...mockUserProfile, totalConversations: 3 };
-
-      const shouldIntroduce = service.shouldIntroduceRitual('user-456', 'ferni', userProfile);
-
-      expect(shouldIntroduce).toBe(true);
-    });
-
-    it('should return persona-specific onboarding prompt', () => {
-      const service = getRitualOnboardingService();
-      const userProfile = { ...mockUserProfile, totalConversations: 3 };
-
-      const prompt = service.getOnboardingPrompt('user-789', 'ferni', userProfile);
-
-      expect(prompt).not.toBeNull();
-      expect(prompt?.personaId).toBe('ferni');
-      expect(prompt?.prompt).toBeDefined();
-      expect(prompt?.prompt.length).toBeGreaterThan(0);
-    });
-
-    it('should not re-introduce already introduced rituals', () => {
-      const service = getRitualOnboardingService();
-      const userProfile = { ...mockUserProfile, totalConversations: 3 };
-
-      // First introduction
-      const prompt1 = service.getOnboardingPrompt('user-repeat', 'ferni', userProfile);
-      expect(prompt1).not.toBeNull();
-
-      // Second call should get different or null prompt
-      const prompt2 = service.getOnboardingPrompt('user-repeat', 'ferni', userProfile);
-
-      // Either different ritual or null (if only one ritual per persona)
-      if (prompt2) {
-        expect(prompt2.ritualId).not.toBe(prompt1?.ritualId);
-      }
-    });
-
-    it('should build onboarding context for system prompt', () => {
-      const service = getRitualOnboardingService();
-      const userProfile = { ...mockUserProfile, totalConversations: 3 };
-
-      const context = service.buildOnboardingContext('user-context', 'maya-santos', userProfile);
-
-      // Should have content if user qualifies
-      if (context) {
-        expect(context).toContain('Ritual Introduction');
-        // Context contains the ritual prompt, not necessarily the persona ID
-        expect(context.length).toBeGreaterThan(50);
-      }
-    });
   });
 
   // ============================================================================
@@ -304,32 +232,9 @@ describe('Engagement System Integration Tests', () => {
 
   describe('Full Engagement Flow Integration', () => {
     it('should support complete engagement journey', async () => {
-      // 1. New user starts - no ritual introduction
-      const onboardingService = getRitualOnboardingService();
-      const newUser = { ...mockUserProfile, totalConversations: 1 };
-
-      const shouldIntroduceEarly = onboardingService.shouldIntroduceRitual(
-        'journey-user',
-        'ferni',
-        newUser
-      );
-      expect(shouldIntroduceEarly).toBe(false);
-
-      // 2. After a few conversations - ritual introduction
       const activeUser = { ...mockUserProfile, totalConversations: 3 };
 
-      const shouldIntroduceNow = onboardingService.shouldIntroduceRitual(
-        'journey-user-2',
-        'ferni',
-        activeUser
-      );
-      expect(shouldIntroduceNow).toBe(true);
-
-      // 3. Get onboarding prompt
-      const prompt = onboardingService.getOnboardingPrompt('journey-user-2', 'ferni', activeUser);
-      expect(prompt).not.toBeNull();
-
-      // 4. Generate conversation triggers
+      // Generate conversation triggers
       const context: TriggerContext = {
         userId: 'journey-user-2',
         personaId: 'ferni',
