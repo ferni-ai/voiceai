@@ -1,0 +1,180 @@
+import { Readable } from 'node:stream';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { Firestore } from '@google-cloud/firestore';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as authMiddleware from '../../../api/auth-middleware.js';
+import * as bgHold from '../../../utils/minor-care-background-hold.js';
+import { handleSentientSelfPlayRoutes } from '../../../servers/api/routes/sentient-selfplay.js';
+import { runCounterfactualSelfPlay } from '../counterfactual-selfplay.js';
+
+function createMockFirestore(): {
+  db: Firestore;
+  store: Map<string, Record<string, unknown>>;
+} {
+  const store = new Map<string, Record<string, unknown>>();
+  const makeDoc = (path: string) => ({
+    collection: (sub: string) => ({
+      doc: (id: string) => makeDoc(`${path}/${sub}/${id}`),
+    }),
+    get: async () => ({
+      exists: store.has(path),
+      data: () => store.get(path),
+    }),
+    set: async (data: Record<string, unknown>, opts?: { merge?: boolean }) => {
+      const prev = opts?.merge ? (store.get(path) ?? {}) : {};
+      store.set(path, { ...prev, ...data });
+    },
+  });
+  const db = {
+    collection: (name: string) => ({
+      doc: (id: string) => makeDoc(`${name}/${id}`),
+    }),
+  } as unknown as Firestore;
+  return { db, store };
+}
+
+function makeReq(method: string, body?: unknown): IncomingMessage {
+  const chunks = body === undefined ? [] : [Buffer.from(JSON.stringify(body))];
+  const stream = Readable.from(chunks) as unknown as IncomingMessage;
+  stream.method = method;
+  return stream;
+}
+
+function makeRes(): { res: ServerResponse; status: () => number; body: () => unknown } {
+  let code = 0;
+  let text = '';
+  let sent = false;
+  const res = {
+    get headersSent() {
+      return sent;
+    },
+    writeHead(statusCode: number) {
+      code = statusCode;
+      sent = true;
+      return res;
+    },
+    end(chunk?: string) {
+      if (chunk) text += chunk;
+      return res;
+    },
+  } as unknown as ServerResponse;
+  return { res, status: () => code, body: () => (text ? JSON.parse(text) : null) };
+}
+
+const RUPTURE_TRACE = {
+  turnId: 't-42',
+  triggerLabel: 'late night overwhelm',
+  originalStyle: 'direct_reframe' as const,
+  counterfactualStyle: 'warm_validation' as const,
+  originalOutcome: -0.2,
+  estimatedCounterfactualOutcome: 0.45,
+  ruptureSignal: {
+    replyLengthRatio: 0.18,
+    recentBargeIns: 0,
+    curtPolitenessScore: 0.85,
+    ignoredSuggestions: 2,
+    warmthDelta: -0.6,
+  },
+};
+
+const HEALTHY_AGENCY = {
+  independentDecisionsCount: 8,
+  realWorldFollowThroughRate: 0.85,
+  calmEnergyScore: 0.78,
+  humanConnectionRatio: 0.8,
+  reassuranceLoopCount: 0,
+  unsolicitedCheckInDependency: 0.1,
+};
+
+describe('Sentient Mind S4 — Counterfactual Self-Play & Safe Playbook Promotion', () => {
+  afterEach(() => {
+    delete process.env.SENTIENT_COUNTERFACTUAL_SELFPLAY;
+    vi.restoreAllMocks();
+  });
+
+  it('maintains byte-identical flag-off parity and enforces auth + userId match when on', async () => {
+    const offRes = makeRes();
+    expect(
+      await handleSentientSelfPlayRoutes(
+        makeReq('POST', {}),
+        offRes.res,
+        '/api/twin/sentient/selfplay'
+      )
+    ).toBe(false);
+    expect(offRes.status()).toBe(0);
+
+    process.env.SENTIENT_COUNTERFACTUAL_SELFPLAY = 'on';
+    vi.spyOn(authMiddleware, 'requireAuth').mockResolvedValue({
+      userId: 'u_authed',
+      email: 'u@example.com',
+    } as never);
+
+    const mismatchRes = makeRes();
+    await handleSentientSelfPlayRoutes(
+      makeReq('POST', { userId: 'u_other', turns: [RUPTURE_TRACE], agencySignals: HEALTHY_AGENCY }),
+      mismatchRes.res,
+      '/api/twin/sentient/selfplay'
+    );
+    expect(mismatchRes.status()).toBe(403);
+
+    const badRes = makeRes();
+    await handleSentientSelfPlayRoutes(
+      makeReq('POST', { turns: [] }),
+      badRes.res,
+      '/api/twin/sentient/selfplay'
+    );
+    expect(badRes.status()).toBe(400);
+  });
+
+  it('detects ruptures, distills counterfactual playbooks, and promotes them when agency & uplift pass', async () => {
+    vi.spyOn(bgHold, 'backgroundHeld').mockResolvedValue(false);
+    const { db, store } = createMockFirestore();
+
+    const result = await runCounterfactualSelfPlay(
+      'u_adult',
+      { turns: [RUPTURE_TRACE], agencySignals: HEALTHY_AGENCY, nowIso: '2026-12-18T21:00:00Z' },
+      db
+    );
+
+    expect(result.promoted).toBe(true);
+    expect(result.persisted).toBe(true);
+    expect(result.rupturesDetected).toBe(1);
+    expect(result.meanUpliftGain).toBeGreaterThanOrEqual(0.5);
+    expect(result.candidatePlaybooks.length).toBe(1);
+    expect(result.candidatePlaybooks[0]?.id).toBe('cf-t-42-warm_validation');
+    expect(store.has('bogle_users/u_adult/frontier_cognitive/state')).toBe(true);
+  });
+
+  it('blocks promotion with zero Firestore writes when dependency risk regresses or minor/safety hold is active', async () => {
+    vi.spyOn(bgHold, 'backgroundHeld').mockImplementation(async (uid) => uid === 'u_minor');
+    const { db, store } = createMockFirestore();
+
+    const blocked = await runCounterfactualSelfPlay(
+      'u_adult',
+      {
+        turns: [RUPTURE_TRACE],
+        agencySignals: {
+          independentDecisionsCount: 0,
+          realWorldFollowThroughRate: 0.2,
+          calmEnergyScore: 0.3,
+          humanConnectionRatio: 0.15,
+          reassuranceLoopCount: 10,
+          unsolicitedCheckInDependency: 0.85,
+        },
+      },
+      db
+    );
+    expect(blocked.promoted).toBe(false);
+    expect(blocked.persisted).toBe(false);
+    expect(blocked.blockedReasons.length).toBeGreaterThanOrEqual(1);
+
+    const minor = await runCounterfactualSelfPlay(
+      'u_minor',
+      { turns: [RUPTURE_TRACE], agencySignals: HEALTHY_AGENCY },
+      db
+    );
+    expect(minor.suppressed).toBe(true);
+    expect(minor.persisted).toBe(false);
+    expect(store.size).toBe(0);
+  });
+});

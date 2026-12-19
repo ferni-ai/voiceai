@@ -20,6 +20,7 @@ import { createLogger } from '../../../utils/safe-logger.js';
 import { API_ERRORS } from '../../../api/error-messages.js';
 import { getVerifiedUserId as getUserId } from '../request-identity.js';
 import { handleFrontierSleepRoutes } from './frontier-sleep.js';
+import { handleSentientSelfPlayRoutes } from './sentient-selfplay.js';
 
 const log = createLogger({ module: 'TwinProfileRoutes' });
 
@@ -234,6 +235,7 @@ export async function handleTwinProfileRoutes(
   pathname: string
 ): Promise<boolean> {
   if (await handleFrontierSleepRoutes(req, res, pathname)) return true;
+  if (await handleSentientSelfPlayRoutes(req, res, pathname)) return true;
 
   const method = req.method || 'GET';
 
