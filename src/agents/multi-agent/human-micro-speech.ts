@@ -11,6 +11,7 @@
  */
 
 import { flagOn, type Env } from '../../config/env-flag.js';
+import { isIncompleteMidThoughtClause } from '../../speech/turn-taking/index.js';
 import { buildBeyondFrontierHumanCue } from './beyond-frontier-human-behaviors.js';
 import { buildHumanDelightCue } from './human-delight-engine.js';
 
@@ -71,14 +72,26 @@ export interface MicroSpeechDirective {
   readonly suppressTrailingQuestion: boolean;
 }
 
+function allowHesitationPromptOnTurn(turnIndex: number, clean: string, env: Env): boolean {
+  const wordCount = clean.split(/\s+/).filter(Boolean).length;
+  if (wordCount < 6 || isIncompleteMidThoughtClause(clean)) return false;
+  if (flagOn('SONIC_MICRO_DISFLUENCY', env)) return false;
+  if (turnIndex === 2) return true;
+  if (turnIndex === 3 && !flagOn('HUMAN_DELIGHT_PRESENCE', env)) return true;
+  return turnIndex >= 5 && turnIndex % 3 === 2;
+}
+
 function resolveMicroTexture(
   mood: MicroSpeechDirective['mood'],
   livingTexture: boolean,
-  turnIndex: number
+  turnIndex: number,
+  allowHesitation: boolean,
+  fragmented: boolean
 ): string {
-  const repairBeat =
-    turnIndex >= 2
-      ? 'Include one brief natural spoken hesitation ("uh," or "um,") and a light comma self-repair ("I mean,", "wait, no,", or "well, actually,") using plain commas (never em-dashes).'
+  const repairBeat = allowHesitation
+    ? 'Include one brief natural spoken hesitation ("uh," or "um,") and a light comma self-repair ("I mean,", "wait, no,", or "well, actually,") using plain commas (never em-dashes).'
+    : turnIndex >= 2 && !fragmented
+      ? 'Keep phrasing completely natural and spoken — an occasional light comma self-repair ("I mean," or "well, actually,") is welcome when organic, using plain commas (never em-dashes) without extra filler words.'
       : 'Keep phrasing completely natural and spoken (plain commas, never em-dashes).';
   if (mood === 'playful') {
     return livingTexture
@@ -170,7 +183,10 @@ export function buildHumanMicroSpeechDirective(params: {
     callerEnergyDb: params.callerEnergyDb,
     pauseBeforeMs: params.pauseBeforeMs,
   });
-  const baseCue = `Voice cadence (${voiceStyle}): ${elasticLength}. ${resolveMicroTexture(mood, livingTexture, params.turnIndex)} ${questionNote} ${beyondFrontier.cue}`;
+  const wordCount = clean.split(/\s+/).filter(Boolean).length;
+  const fragmented = wordCount < 6 || isIncompleteMidThoughtClause(clean);
+  const allowHesitation = allowHesitationPromptOnTurn(params.turnIndex, clean, env);
+  const baseCue = `Voice cadence (${voiceStyle}): ${elasticLength}. ${resolveMicroTexture(mood, livingTexture, params.turnIndex, allowHesitation, fragmented)} ${questionNote} ${beyondFrontier.cue}`;
   const cue = delightNote ? `${baseCue} ${delightNote}` : baseCue;
   return { cue, mood, allowLaughterTag: mood === 'playful', suppressTrailingQuestion };
 }
