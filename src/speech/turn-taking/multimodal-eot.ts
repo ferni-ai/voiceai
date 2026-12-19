@@ -116,7 +116,12 @@ export function scoreLocalConditioned(input: EotInput): { probability: number; r
     score -= 0.36;
     reason = 'mid_thought_connector';
   } else if (terminal) {
-    score += prompt === 'closed_question' || tokens.length >= 2 ? 0.26 : 0.16;
+    // v50: A finished >=3-word punctuated sentence (without continuation cues) must exit
+    // the `0.42 - 0.12 + 0.26 = 0.56 < 0.58` cliff on fast STT finals (<280 ms silence),
+    // eliminating the bogus +618 ms unfinishedTurnMs hold when preemptive audio is ready.
+    const termBonus =
+      tokens.length >= 3 ? 0.3 : prompt === 'closed_question' || tokens.length >= 2 ? 0.26 : 0.16;
+    score += termBonus;
     reason = 'terminal_punctuation';
   } else if (
     tokens.length >= 4 &&
@@ -157,7 +162,9 @@ export function scoreLocalConditioned(input: EotInput): { probability: number; r
 
 function scoreSmartTurnV2Fallback(input: EotInput): { probability: number; reason: string } {
   const base = scoreLocalConditioned(input);
-  const bonus = input.silenceMs >= 650 ? 0.05 : input.silenceMs < 300 ? -0.05 : 0;
+  const finishedFastTerminal = base.reason === 'terminal_punctuation' && base.probability >= 0.6;
+  const bonus =
+    input.silenceMs >= 650 ? 0.05 : input.silenceMs < 300 && !finishedFastTerminal ? -0.05 : 0;
   return {
     probability: round3(clamp01(base.probability + bonus)),
     reason: `smart_turn_v2:${base.reason}`,
