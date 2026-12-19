@@ -29,6 +29,7 @@ import {
   type ProspectiveIntentionEntry,
 } from '../../../services/cognitive-loop/index.js';
 import { parseJsonBodySafe } from '../../../utils/ddos-protection.js';
+import { handleFrontierTraceTurn } from './frontier-trace-turn.js';
 
 const MAX_UTTERANCE_LEN = 2000;
 const MAX_BATCH_ITEMS = 16;
@@ -179,7 +180,8 @@ export async function handleFrontierLoopRoutes(
 ): Promise<boolean> {
   const isDirective = pathname === '/api/agents/cognitive-loop/directive';
   const isConsolidate = pathname === '/api/agents/cognitive-loop/consolidate';
-  if (!isDirective && !isConsolidate) return false;
+  const isTraceTurn = pathname === '/api/agents/cognitive-loop/trace-turn';
+  if (!isDirective && !isConsolidate && !isTraceTurn) return false;
   if (!flagOn('FRONTIER_COGNITIVE_LOOP')) return false;
 
   if (req.method !== 'POST') {
@@ -206,6 +208,10 @@ export async function handleFrontierLoopRoutes(
   if (body.userId !== undefined && body.userId !== auth.userId) {
     sendJson(res, 403, { error: 'userId does not match the signed-in user' });
     return true;
+  }
+
+  if (isTraceTurn) {
+    return handleFrontierTraceTurn(req, res, body);
   }
 
   if (isDirective) {
