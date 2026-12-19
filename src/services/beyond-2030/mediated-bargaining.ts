@@ -1,13 +1,14 @@
 /**
- * Beyond-2030 B3: Privacy-Preserving Dual-Agent Mediated Bargaining
+ * Beyond-2030 B3: Bilateral Nash & Kalai-Smorodinsky Mediated Bargaining
  *
  * Computes exact Zone of Possible Agreement (ZOPA) feasibility, Pareto-optimal
  * frontier, Nash Bargaining Solution (NBS), and Kalai-Smorodinsky Bargaining
  * Solution (KSBS) over bounded numeric preference vectors for two parties.
  *
- * Neither party's private issue weights nor reservation utility (BATNA) is
- * echoed in the returned mediation report, preserving bilateral privacy while
- * uncovering integrative win-win allocations.
+ * Response payloads omit raw input issue weights and reservation utilities
+ * (BATNA) so a downstream multi-party sealed mediator can share the output
+ * safely; this module is a pure bargaining solver, not a cryptographic MPC
+ * transport.
  *
  * Pure L3 domain module: zero Firestore, vendor SDK, or env-flag imports.
  *
@@ -32,15 +33,15 @@ export interface MediatedBargainingInput {
   readonly candidates: readonly MediationCandidate[];
 }
 
-export interface MediatedBargainingReport {
+interface MediatedBargainingReport {
   readonly zopaExists: boolean;
   readonly zopaCount: number;
   readonly paretoCount: number;
+  readonly paretoProposalIds: readonly string[];
   readonly nashProposalId: string | null;
   readonly kalaiSmorodinskyProposalId: string | null;
   readonly recommendedProposalId: string | null;
   readonly fairnessBalanceScore: number;
-  readonly privacyGuarantee: 'zero_raw_preference_leakage';
   readonly mediationSummary: string;
 }
 
@@ -180,11 +181,11 @@ export function solveMediatedBargaining(input: MediatedBargainingInput): Mediate
       zopaExists: false,
       zopaCount: 0,
       paretoCount: 0,
+      paretoProposalIds: [],
       nashProposalId: null,
       kalaiSmorodinskyProposalId: null,
       recommendedProposalId: null,
       fairnessBalanceScore: 0,
-      privacyGuarantee: 'zero_raw_preference_leakage',
       mediationSummary:
         'No mutually beneficial agreement exists above both parties reservation thresholds; decline or expand creative options.',
     };
@@ -199,11 +200,11 @@ export function solveMediatedBargaining(input: MediatedBargainingInput): Mediate
     zopaExists: true,
     zopaCount: zopa.length,
     paretoCount: pareto.length,
+    paretoProposalIds: pareto.map((p) => p.id),
     nashProposalId: nash?.id ?? null,
     kalaiSmorodinskyProposalId: ks.candidate?.id ?? null,
     recommendedProposalId: recommended?.id ?? null,
     fairnessBalanceScore: ks.balance,
-    privacyGuarantee: 'zero_raw_preference_leakage',
     mediationSummary: `Found ${zopa.length} mutually beneficial option(s) (${pareto.length} Pareto-optimal); recommended fair proposal is ${recommended?.id ?? 'none'}.`,
   };
 }

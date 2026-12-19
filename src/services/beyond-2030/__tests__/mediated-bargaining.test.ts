@@ -37,12 +37,12 @@ function makeMockRes() {
   };
 }
 
-describe('Beyond-2030 B3 — Privacy-Preserving Dual-Agent Mediated Bargaining', () => {
+describe('Beyond-2030 B3 — Bilateral Nash & Kalai-Smorodinsky Mediated Bargaining', () => {
   afterEach(() => {
     delete process.env.BEYOND2030_MEDIATED_BARGAINING;
   });
 
-  it('finds Pareto-optimal integrative win-win proposal and never leaks private weights or BATNA', () => {
+  it('finds Pareto-optimal integrative win-win proposal and omits raw weights/BATNA from response', () => {
     const report = solveMediatedBargaining({
       issues: ['morning_focus', 'evening_family'],
       partyA: {
@@ -75,17 +75,35 @@ describe('Beyond-2030 B3 — Privacy-Preserving Dual-Agent Mediated Bargaining',
     expect(report.zopaExists).toBe(true);
     expect(report.zopaCount).toBe(2);
     expect(report.paretoCount).toBe(1);
+    expect(report.paretoProposalIds).toEqual(['integrative_trade']);
     expect(report.nashProposalId).toBe('integrative_trade');
     expect(report.kalaiSmorodinskyProposalId).toBe('integrative_trade');
     expect(report.recommendedProposalId).toBe('integrative_trade');
     expect(report.fairnessBalanceScore).toBeGreaterThan(0.95);
-    expect(report.privacyGuarantee).toBe('zero_raw_preference_leakage');
 
     const serialized = JSON.stringify(report);
     expect(serialized).not.toContain('0.8765');
     expect(serialized).not.toContain('0.4123');
     expect(serialized).not.toContain('0.8586');
     expect(serialized).not.toContain('0.4277');
+  });
+
+  it('distinguishes Nash vs Kalai-Smorodinsky on asymmetric utopia frontier', () => {
+    const rep = solveMediatedBargaining({
+      issues: ['value'],
+      partyA: { reservationUtility: 0.0, issueWeights: { value: 1 } },
+      partyB: { reservationUtility: 0.0, issueWeights: { value: 1 } },
+      candidates: [
+        { id: 'extreme_a', partyAScores: { value: 1.0 }, partyBScores: { value: 0.1 } },
+        { id: 'nash_peak', partyAScores: { value: 0.9 }, partyBScores: { value: 0.45 } },
+        { id: 'ks_balanced', partyAScores: { value: 0.65 }, partyBScores: { value: 0.62 } },
+        { id: 'extreme_b', partyAScores: { value: 0.2 }, partyBScores: { value: 0.9 } },
+      ],
+    });
+    expect(rep.paretoProposalIds).toEqual(['extreme_a', 'nash_peak', 'ks_balanced', 'extreme_b']);
+    expect(rep.nashProposalId).toBe('nash_peak');
+    expect(rep.kalaiSmorodinskyProposalId).toBe('ks_balanced');
+    expect(rep.recommendedProposalId).toBe('ks_balanced');
   });
 
   it('returns zopaExists=false when reservation utilities are disjoint and picks exact 50/50 when symmetric', () => {

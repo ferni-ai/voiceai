@@ -1,6 +1,6 @@
 import type { FlagSpec } from '../flag-spec.js';
 
-// On: enables POST /api/bth/:userId/mediated-bargaining for privacy-preserving dual-agent Nash and Kalai-Smorodinsky ZOPA mediation. Off: returns false with byte-identical off behavior.
+// On: enables POST /api/bth/:userId/mediated-bargaining for bilateral Nash and Kalai-Smorodinsky ZOPA mediation. Off: returns false with byte-identical off behavior.
 export const BEYOND2030_MEDIATED_BARGAINING = {
   default: 'off',
   owner: 'intelligence',
@@ -8,5 +8,5 @@ export const BEYOND2030_MEDIATED_BARGAINING = {
   expires: '2027-06-30',
   issue: '#5487',
   context:
-    'Beyond-2030 B3: Privacy-preserving dual-agent mediated bargaining over bounded numeric utility profiles using exact Nash and Kalai-Smorodinsky ZOPA solutions without raw preference disclosure.',
+    'Beyond-2030 B3: Bilateral Nash and Kalai-Smorodinsky ZOPA mediation over bounded numeric preference profiles with input-redacted response outputs (sealed multi-party transport is separate).',
 } as const satisfies FlagSpec;
