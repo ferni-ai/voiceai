@@ -14,6 +14,7 @@ import type { IncomingMessage, ServerResponse } from 'http';
 import { evaluateFleetSloBurn, getTraceWaterfall } from '../services/sre/burn-rate-service.js';
 
 import { sendError, sendJSON } from './helpers.js';
+import { handleReplicaBudgetRoute } from '../servers/api/routes/frontier-replica-budget.js';
 
 const DEFAULT_WATERFALL_WINDOW_MINUTES = 60;
 const MIN_WATERFALL_WINDOW_MINUTES = 1;
@@ -43,6 +44,10 @@ export async function handleObservabilitySreRoutes(
   pathname: string,
   url: URL
 ): Promise<boolean> {
+  if (pathname === '/api/observability/replica-budget' && req.method === 'POST') {
+    return handleReplicaBudgetRoute(req, res);
+  }
+
   if (pathname === '/api/observability/slo-burn' && req.method === 'GET') {
     const report = await evaluateFleetSloBurn({ notify: false });
     sendJSON(res, report);
