@@ -449,6 +449,6 @@ export type { BundleMCPConfig, BundleMCPServer };
 
 ## See Also
 
-- [Creating Personas](./guides/creating-personas.md)
-- [Tool Development](./tools/CLAUDE.md)
-- [Context Builders](../src/intelligence/context-builders/CLAUDE.md)
+- [Creating Personas](../guides/creating-personas.md)
+- [Tool Development](../../src/tools/CLAUDE.md)
+- [Context Builders](../../src/intelligence/context-builders/CLAUDE.md)

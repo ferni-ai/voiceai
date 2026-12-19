@@ -554,5 +554,5 @@ process.on('SIGTERM', async () => {
 ## Related Documentation
 
 - [Clean Architecture](./CLEAN-ARCHITECTURE.md) - Overall system architecture
-- [Agent Lifecycle](./AGENT-LIFECYCLE.md) - Session start/end handling
-- [Deployment](docs/deployment/) - Use `ferni deploy` - Production deployment with memory limits
+- Agent Lifecycle (see `src/agents/`) - Session start/end handling
+- [Deployment](../deployment/) - Use `ferni deploy` - Production deployment with memory limits

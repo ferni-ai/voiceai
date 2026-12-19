@@ -490,6 +490,6 @@ describe('Voice Clone Service', () => {
 - [Cartesia Pro Voice Cloning](https://docs.cartesia.ai/build-with-cartesia/capability-guides/clone-voices-pro)
 - [Cartesia Python SDK](https://github.com/cartesia-ai/cartesia-python)
 - [Cartesia API Reference](https://docs.cartesia.ai/)
-- [Our Voice IDs Config](../src/config/voice-ids.ts)
-- [Our Voice Registry](../src/personas/voice-registry.ts)
+- [Our Voice IDs Config](../../src/config/voice-ids.ts)
+- [Our Voice Registry](../../src/personas/voice-registry.ts)
 

@@ -23,7 +23,7 @@ The Ferni app currently has **26 menu items** organized across **7 sections**. T
 - Trust systems: ALL COMPLETE
 - Celebration/Growth: WIRED to context builders
 
-See [CURRENT-STATE-SUMMARY.md](./CURRENT-STATE-SUMMARY.md) for authoritative status.
+See [CURRENT-STATE-SUMMARY.md](../archive/CURRENT-STATE-SUMMARY.md) for authoritative status.
 
 ---
 

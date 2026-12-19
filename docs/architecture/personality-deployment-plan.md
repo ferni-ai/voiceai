@@ -941,6 +941,6 @@ The Human Personality System is complete when:
 
 ## 🔗 Related Documents
 
-- [ARCHITECTURE.md](./ARCHITECTURE.md) - System architecture
-- [BETTER-THAN-HUMAN.md](./BETTER-THAN-HUMAN.md) - Superhuman features
-- [moments/](./moments/) - Personal moment definitions per persona
+- [ARCHITECTURE.md](../../ARCHITECTURE.md) - System architecture
+- [BETTER-THAN-HUMAN.md](../features/BETTER-THAN-HUMAN.md) - Superhuman features
+- `src/intelligence/` (moments) - Personal moment definitions per persona

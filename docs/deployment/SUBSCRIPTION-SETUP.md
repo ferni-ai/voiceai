@@ -2,7 +2,7 @@
 
 A human-centered monetization system for Ferni AI that treats subscriptions as relationship commitments, not transactions.
 
-> 📚 **See also:** [MONETIZATION-SYSTEM.md](./MONETIZATION-SYSTEM.md) for the complete implementation guide including team unlocks, dev mode, and testing.
+> 📚 **See also:** [MONETIZATION-SYSTEM.md](../architecture/MONETIZATION-SYSTEM.md) for the complete implementation guide including team unlocks, dev mode, and testing.
 
 ## Philosophy
 
