@@ -22,7 +22,7 @@ const DEFLECTION_RE =
   /\b(?:i'?m fine|it'?s fine|totally fine|it'?s whatever|no worries|i'?m good|doesn'?t matter|never ?mind|all good)\b/i;
 
 const WORD_SEARCH_TRAIL_RE =
-  /(?:\.\.\.|—)\s*$|\b(?:just kinda|sort of|like a|completely|totally|you know,? that)\s*$/i;
+  /(?:\.\.\.|—)\s*$|\b(?:just kinda|kind of|sort of|like a|completely|totally|you know,? that|what'?s the word(?:\s+for)?|trying to|gonna|hold on)\s*[.,!?]*$/i;
 
 const OPINION_OR_CHOICE_RE =
   /\b(?:what do you think|should i|gift ideas?|ideas? for|plan the|would she|would he|which one|or maybe|thinking about getting|buy her|buy him)\b/i;
@@ -139,12 +139,13 @@ export function buildBeyondFrontierHumanCue(
     };
   }
 
-  // 5. Extreme turn elasticity — genuine 3-9 word punch or trail-off on high-impact or concise vents.
+  // 5. Extreme turn elasticity — genuine 5-10 word punch on high-impact or concise early vents.
+  // Do NOT override Turn 3+, where LIVING_SONIC_TEXTURE stretches out to 32-46 words for vsHuman p75.
   const words = clean.split(/\s+/).filter(Boolean).length;
   const conciseEmotionalBeat =
     !OPINION_OR_CHOICE_RE.test(clean) &&
     ((ctx.turnIndex === 1 && words <= 10) ||
-      ((ctx.turnIndex === 2 || ctx.turnIndex === 3) && words <= 14 && !clean.includes('?')));
+      (ctx.turnIndex === 2 && words <= 12 && !clean.includes('?')));
   if (HIGH_IMPACT_PUNCH_RE.test(clean) || conciseEmotionalBeat) {
     return {
       mode: 'short_punch',
