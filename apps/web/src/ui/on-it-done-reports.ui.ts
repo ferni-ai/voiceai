@@ -8,6 +8,8 @@
  * @module web/ui/on-it-done-reports
  */
 
+import { apiGet } from '../utils/api.js';
+
 export interface WebOnItReportItem {
   readonly key: string;
   readonly source: 'workflow' | 'routine' | 'goal' | 'errand' | 'reminder';
@@ -107,4 +109,27 @@ export function renderOnItDoneReportsCard(
   }
 
   return card;
+}
+
+/**
+ * Fetch GET /api/on-it and prepend the "Ferni's on it" card into `container`
+ * when the signed-in caller has active Done Today / Needs You reports.
+ * Fails silently on 404 (flag off) or empty payloads so Your Day Hub stays calm.
+ */
+export async function mountOnItDoneReportsSection(
+  container: Element,
+  doc: Document = document
+): Promise<boolean> {
+  try {
+    const res = await apiGet<{ ownerReports?: WebOnItReportsSummary }>('/api/on-it');
+    if (!res.ok || !res.data?.ownerReports) return false;
+    if (!container.isConnected) return false;
+    container.querySelector('[data-testid="on-it-done-reports-card"]')?.remove();
+    const card = renderOnItDoneReportsCard(res.data.ownerReports, doc);
+    if (!card) return false;
+    container.prepend(card);
+    return true;
+  } catch {
+    return false;
+  }
 }
