@@ -28,6 +28,7 @@ import {
   getRecentSummaries,
 } from '../../../services/identity/apple-health-sync.js';
 import { disconnectAppleHealth } from '../../../services/identity/apple-health-erase.js';
+import { handleFrontierVoiClarifierRoutes } from './frontier-voi-clarifier.js';
 import type { AppleHealthSyncPayload } from '../../../services/identity/apple-health-types.js';
 import { sharedHeldStrict } from '../../../services/outreach/minor-care-shared-hold.js';
 import { createLogger } from '../../../utils/safe-logger.js';
@@ -104,13 +105,21 @@ function answeredPreflight(req: IncomingMessage, res: ServerResponse): boolean {
 // ROUTE HANDLER
 // ============================================================================
 
+async function answeredPreflightOrVoi(
+  req: IncomingMessage,
+  res: ServerResponse,
+  pathname: string
+): Promise<boolean> {
+  return answeredPreflight(req, res) || handleFrontierVoiClarifierRoutes(req, res, pathname);
+}
+
 export async function handleAppleHealthRoutes(
   req: IncomingMessage,
   res: ServerResponse,
   pathname: string,
   _parsedUrl: URL
 ): Promise<boolean> {
-  if (answeredPreflight(req, res)) return true;
+  if (await answeredPreflightOrVoi(req, res, pathname)) return true;
 
   // ============================================================================
   // POST /api/apple-health/sync - Receive sync data from iOS app
