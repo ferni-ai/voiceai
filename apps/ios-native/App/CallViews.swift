@@ -45,6 +45,18 @@ struct CallAvatar: View {
                 Button("Interrupt") { Task { await call.interrupt() } }
             }
         }
+        .onChange(of: call.phase) { _, phase in
+            if phase == .live {
+                call.startAirPodsSpatialPose(enabled: LivingCraftFlag.isOn())
+            } else {
+                call.stopAirPodsSpatialPose()
+            }
+        }
+        .onChange(of: crisis) { _, isCrisis in
+            if isCrisis {
+                Task { await call.recenterSpatialPose(enabled: LivingCraftFlag.isOn()) }
+            }
+        }
     }
 
     static func activity(_ pose: AvatarPose) -> AvatarActivity {
