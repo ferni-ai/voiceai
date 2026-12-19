@@ -152,7 +152,7 @@ describe('Frontier v10 Zero-Stall Async Smart-Turn & Fast Ink-2 Flush', () => {
     await Promise.resolve();
     expect(appliedDelays.at(-1)).toBe(580);
 
-    // 3. Final punctuated kicker ("Again.") -> snaps to 120 ms via async ONNX!
+    // 3. Final punctuated kicker ("Again.") -> honors ONNX recommendedWaitMs (165 ms) within grace cap
     emitter.emit('user_input_transcribed', {
       transcript: 'Again.',
       isFinal: true,
@@ -166,6 +166,6 @@ describe('Frontier v10 Zero-Stall Async Smart-Turn & Fast Ink-2 Flush', () => {
       reason: 'onnx_fused_acoustic_eot',
     });
     await Promise.resolve();
-    expect(appliedDelays.at(-1)).toBe(120);
+    expect(appliedDelays.at(-1)).toBe(165);
   });
 });
