@@ -52,38 +52,7 @@ describe('Post-Frontier P2 — Persistent Homology (H1) & Adaptive Conformal Inf
     delete process.env.POST_FRONTIER_TDA_CONFORMAL;
   });
 
-  it('detects a persistent H1 loop on circular burnout dynamics and zero loops on linear drift', () => {
-    const circlePoints: LifeTrajectoryPoint[] = Array.from({ length: 12 }, (_, i) => {
-      const theta = (2 * Math.PI * i) / 12;
-      return {
-        dayIndex: i * 2,
-        energy: 0.5 + 0.4 * Math.cos(theta),
-        stress: 0.5 + 0.4 * Math.sin(theta),
-        sleepHours: 7 + 0.8 * Math.cos(theta),
-        socialConnection: 0.5 + 0.3 * Math.cos(theta),
-        workLoad: 0.5 + 0.4 * Math.sin(theta),
-      };
-    });
-
-    const loopResult = detectLifeCyclesTda(circlePoints);
-    expect(loopResult.cyclesDetected).toBeGreaterThanOrEqual(1);
-    expect(loopResult.maxPersistence).toBeGreaterThan(0.5);
-    expect(loopResult.dominantPeriodDays).toBeGreaterThanOrEqual(10);
-
-    const linearPoints: LifeTrajectoryPoint[] = Array.from({ length: 12 }, (_, i) => ({
-      dayIndex: i,
-      energy: 0.2 + i * 0.05,
-      stress: 0.8 - i * 0.05,
-      sleepHours: 6 + i * 0.15,
-      socialConnection: 0.3 + i * 0.04,
-      workLoad: 0.7 - i * 0.04,
-    }));
-
-    const lineResult = detectLifeCyclesTda(linearPoints);
-    expect(lineResult.cyclesDetected).toBe(0);
-    expect(lineResult.maxPersistence).toBe(0);
-
-    // Pure deterministic i.i.d. Gaussian noise (n=36) must report 0 persistent cycles
+  it('detects noisy 7d and 12d cycles with accurate periods (>=90%) while rejecting noise (>=95%) and linear drift', () => {
     let seed = 1337;
     const randn = () => {
       const nextU = () => {
@@ -94,19 +63,61 @@ describe('Post-Frontier P2 — Persistent Homology (H1) & Adaptive Conformal Inf
       };
       return Math.sqrt(-2 * Math.log(nextU())) * Math.cos(2 * Math.PI * nextU());
     };
-    const noisePoints: LifeTrajectoryPoint[] = Array.from({ length: 36 }, (_, i) => ({
+
+    // 20-run check on noisy 7-day weekly & 12-day cycles (2 oscillating + 3 noise channels, sd=0.15)
+    for (const period of [7, 12]) {
+      let detectedAccurate = 0;
+      for (let r = 0; r < 20; r += 1) {
+        const pts: LifeTrajectoryPoint[] = Array.from({ length: 24 }, (_, i) => {
+          const th = (2 * Math.PI * i) / period;
+          return {
+            dayIndex: i,
+            energy: Math.cos(th) + 0.15 * randn(),
+            stress: Math.sin(th) + 0.15 * randn(),
+            sleepHours: 7 + 0.15 * randn(),
+            socialConnection: 0.5 + 0.15 * randn(),
+            workLoad: 0.5 + 0.15 * randn(),
+          };
+        });
+        const res = detectLifeCyclesTda(pts);
+        if (
+          res.cyclesDetected >= 1 &&
+          res.dominantPeriodDays !== null &&
+          Math.abs(res.dominantPeriodDays - period) <= 1
+        ) {
+          detectedAccurate += 1;
+        }
+      }
+      expect(detectedAccurate).toBeGreaterThanOrEqual(18);
+    }
+
+    // Pure Gaussian noise across 20 runs -> >= 95% report 0 cycles
+    let noiseClean = 0;
+    for (let r = 0; r < 20; r += 1) {
+      const noisePoints: LifeTrajectoryPoint[] = Array.from({ length: 24 }, (_, i) => ({
+        dayIndex: i,
+        energy: randn(),
+        stress: randn(),
+        sleepHours: 7 + randn(),
+        socialConnection: randn(),
+        workLoad: randn(),
+      }));
+      if (detectLifeCyclesTda(noisePoints).cyclesDetected === 0) noiseClean += 1;
+    }
+    expect(noiseClean).toBeGreaterThanOrEqual(19);
+
+    const linearPoints: LifeTrajectoryPoint[] = Array.from({ length: 16 }, (_, i) => ({
       dayIndex: i,
-      energy: randn(),
-      stress: randn(),
-      sleepHours: 7 + randn(),
-      socialConnection: randn(),
-      workLoad: randn(),
+      energy: 0.2 + i * 0.05,
+      stress: 0.8 - i * 0.05,
+      sleepHours: 6 + i * 0.15,
+      socialConnection: 0.3 + i * 0.04,
+      workLoad: 0.7 - i * 0.04,
     }));
-    const noiseResult = detectLifeCyclesTda(noisePoints);
-    expect(noiseResult.cyclesDetected).toBe(0);
+    expect(detectLifeCyclesTda(linearPoints).cyclesDetected).toBe(0);
   });
 
-  it('widens Adaptive Conformal Inference interval and flags regime shifts under OOD shocks', () => {
+  it('bounds stationary ACI false-flag rate (<=2%) and detects var x3 and mean +2sd shifts (>=90%)', () => {
     const steady = calibrateConformalInterval({
       pointForecast: 0.72,
       historicalResiduals: [0.05, -0.04, 0.06, -0.05, 0.04, -0.03, 0.05, -0.04, 0.06, -0.05],
@@ -116,7 +127,6 @@ describe('Post-Frontier P2 — Persistent Homology (H1) & Adaptive Conformal Inf
     expect(steady.calibrationTier).toBe('tight_high_confidence');
     expect(steady.halfWidth).toBeLessThan(0.15);
 
-    // Stationary 60-point Gaussian series across 100 seeds keeps false-flag rate <= 4%
     let seed = 4242;
     const nextG = () => {
       const u = () => {
@@ -128,6 +138,8 @@ describe('Post-Frontier P2 — Persistent Homology (H1) & Adaptive Conformal Inf
       return Math.sqrt(-2 * Math.log(u())) * Math.cos(2 * Math.PI * u());
     };
     let falseFlags = 0;
+    let var3Hits = 0;
+    let mean2Hits = 0;
     for (let s = 0; s < 100; s += 1) {
       const stationary = Array.from({ length: 60 }, () => nextG() * 0.1);
       if (
@@ -136,8 +148,24 @@ describe('Post-Frontier P2 — Persistent Homology (H1) & Adaptive Conformal Inf
       ) {
         falseFlags += 1;
       }
+      const var3 = Array.from({ length: 60 }, (_, i) => nextG() * (i >= 40 ? 0.3 : 0.1));
+      if (
+        calibrateConformalInterval({ pointForecast: 0.5, historicalResiduals: var3 })
+          .regimeShiftDetected
+      ) {
+        var3Hits += 1;
+      }
+      const mean2 = Array.from({ length: 60 }, (_, i) => nextG() * 0.1 + (i >= 40 ? 0.2 : 0));
+      if (
+        calibrateConformalInterval({ pointForecast: 0.5, historicalResiduals: mean2 })
+          .regimeShiftDetected
+      ) {
+        mean2Hits += 1;
+      }
     }
-    expect(falseFlags).toBeLessThanOrEqual(4);
+    expect(falseFlags).toBeLessThanOrEqual(2);
+    expect(var3Hits).toBeGreaterThanOrEqual(90);
+    expect(mean2Hits).toBeGreaterThanOrEqual(90);
 
     const shifted = calibrateConformalInterval({
       pointForecast: 0.72,

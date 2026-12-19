@@ -1,4 +1,12 @@
-/** Post-Frontier P2 — Persistent Homology (H1) & Adaptive Conformal Inference (ACI). */
+/**
+ * Post-Frontier P2 — Persistent Homology (H1 Life-Cycle Detector)
+ * & Adaptive Conformal Inference (Gibbs & Candes ACI + Distribution-Free Shift Test)
+ *
+ * Pure L3 domain module: zero Firestore, vendor SDK, or env-flag imports.
+ * @module services/post-frontier/tda-conformal-engine
+ */
+
+import { computeH1Pairs, findPeriodicStructure } from './tda-vr-homology.js';
 
 export interface LifeTrajectoryPoint {
   readonly dayIndex: number;
@@ -48,194 +56,156 @@ interface ConformalIntervalResult {
 }
 
 const MAX_TDA_POINTS = 36;
-const PERSISTENCE_THRESHOLD = 0.5;
-const MIN_TEMPORAL_COHERENCE = 0.55;
-
+const NULL_PERMUTATIONS = 25;
 const round4 = (v: number): number => Number(v.toFixed(4));
-const clamp = (v: number, min: number, max: number): number => Math.max(min, Math.min(max, v));
+const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 
-function standardizeAndSmooth(points: readonly LifeTrajectoryPoint[]): {
-  coords: number[][];
-  varianceRatio: number;
-} {
+function standardize(points: readonly LifeTrajectoryPoint[]): number[][] {
   const raw = points.map((p) => [p.energy, p.stress, p.sleepHours, p.socialConnection, p.workLoad]);
   const n = raw.length;
   const means = [0, 0, 0, 0, 0];
-  for (const row of raw) {
-    for (let d = 0; d < 5; d += 1) means[d] = (means[d] ?? 0) + (row[d] ?? 0) / n;
-  }
+  for (const r of raw) for (let d = 0; d < 5; d += 1) means[d] = (means[d] ?? 0) + (r[d] ?? 0) / n;
   const vars = [0, 0, 0, 0, 0];
-  for (const row of raw) {
-    for (let d = 0; d < 5; d += 1) {
-      const diff = (row[d] ?? 0) - (means[d] ?? 0);
-      vars[d] = (vars[d] ?? 0) + (diff * diff) / n;
-    }
+  for (const r of raw) {
+    for (let d = 0; d < 5; d += 1)
+      vars[d] = (vars[d] ?? 0) + ((r[d] ?? 0) - (means[d] ?? 0)) ** 2 / n;
   }
   const scales = vars.map((v) => (Math.sqrt(v) > 1e-6 ? Math.sqrt(v) : 1));
-  const z = raw.map((row) => row.map((val, d) => (val - (means[d] ?? 0)) / (scales[d] ?? 1)));
-  const coords = z.map((row, i) => {
-    const prev = z[Math.max(0, i - 1)] ?? row;
-    const next = z[Math.min(n - 1, i + 1)] ?? row;
-    return row.map((v, d) => 0.25 * (prev[d] ?? v) + 0.5 * v + 0.25 * (next[d] ?? v));
-  });
-  let rawE = 0;
-  let smE = 0;
-  for (let i = 0; i < n; i += 1) {
-    for (let d = 0; d < 5; d += 1) {
-      rawE += (z[i]?.[d] ?? 0) ** 2;
-      smE += (coords[i]?.[d] ?? 0) ** 2;
-    }
-  }
-  return { coords, varianceRatio: rawE > 1e-6 ? smE / rawE : 0 };
+  return raw.map((r) => r.map((v, d) => (v - (means[d] ?? 0)) / (scales[d] ?? 1)));
 }
 
-function euclidean(a: readonly number[], b: readonly number[]): number {
-  return Math.sqrt(a.reduce((s, v, i) => s + (v - (b[i] ?? 0)) ** 2, 0));
-}
-
-function xorDescending(a: readonly number[], b: readonly number[]): number[] {
-  const out: number[] = [];
-  for (let i = 0, j = 0; i < a.length || j < b.length;) {
-    const ai = i < a.length ? (a[i] ?? -1) : -1;
-    const bj = j < b.length ? (b[j] ?? -1) : -1;
-    if (ai === bj) {
-      i += 1;
-      j += 1;
-    } else if (ai > bj) {
-      out.push(ai);
-      i += 1;
-    } else {
-      out.push(bj);
-      j += 1;
-    }
+function buildTakensEmbedding(
+  arr: ReadonlyArray<readonly number[]>,
+  a: number,
+  b: number,
+  del: number
+): number[][] {
+  const out: number[][] = [];
+  for (let t = 0; t + del < arr.length; t += 1) {
+    out.push([arr[t]?.[a] ?? 0, arr[t + del]?.[a] ?? 0, arr[t]?.[b] ?? 0]);
   }
   return out;
 }
 
-function emptyTda(pointCount: number, insight: string): TdaLifeCycleResult {
-  return {
-    pointCount,
-    cyclesDetected: 0,
-    maxPersistence: 0,
-    dominantPeriodDays: null,
-    topCycles: [],
-    insight,
-  };
-}
-
-/** Exact Z2 H1 persistent homology over smoothed Vietoris-Rips 2-skeleton with noise-null gate. */
+/**
+ * Exact Z2 H1 persistent homology over Takens time-delay embedding calibrated
+ * against a 25-shuffle day-permutation null (p <= 0.04) with ACF period estimation.
+ */
 export function detectLifeCyclesTda(points: readonly LifeTrajectoryPoint[]): TdaLifeCycleResult {
   const slice = [...points].sort((a, b) => a.dayIndex - b.dayIndex).slice(-MAX_TDA_POINTS);
   const n = slice.length;
-  if (n < 4)
-    return emptyTda(n, 'Fewer than 4 trajectory observations; no cycle analysis available.');
-
-  const { coords, varianceRatio } = standardizeAndSmooth(slice);
-  if (varianceRatio < MIN_TEMPORAL_COHERENCE) {
-    return emptyTda(
-      n,
-      'Trajectory lacks temporal coherence above an i.i.d. noise null; no H1 cycle reported.'
-    );
+  if (n < 8) {
+    return {
+      pointCount: n,
+      cyclesDetected: 0,
+      maxPersistence: 0,
+      dominantPeriodDays: null,
+      topCycles: [],
+      insight: 'Fewer than 8 trajectory observations; no topological cycle analysis available.',
+    };
   }
 
-  const dist: number[][] = Array.from({ length: n }, () => Array.from({ length: n }, () => 0));
-  const edges: Array<{ u: number; v: number; d: number }> = [];
-  for (let i = 0; i < n; i += 1) {
-    for (let j = i + 1; j < n; j += 1) {
-      const d = euclidean(coords[i] ?? [], coords[j] ?? []);
-      const ri = dist[i];
-      const rj = dist[j];
-      if (ri) ri[j] = d;
-      if (rj) rj[i] = d;
-      edges.push({ u: i, v: j, d });
+  const z = standardize(slice);
+  const { bestLag, acfScore, d1, d2 } = findPeriodicStructure(z);
+  const delay = Math.max(1, Math.round(bestLag / 4));
+  const obsPairs = computeH1Pairs(buildTakensEmbedding(z, d1, d2, delay));
+  const obsMax = obsPairs[0]?.persistence ?? 0;
+
+  let seed = (n * 2654435761) >>> 0;
+  const nextRand = (): number => {
+    seed = (seed + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  let maxNullAcf = 0;
+  const nullPersList: number[] = [];
+  for (let b = 0; b < NULL_PERMUTATIONS; b += 1) {
+    const shuf = [...z];
+    for (let i = shuf.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(nextRand() * (i + 1));
+      const tmp = shuf[i]!;
+      shuf[i] = shuf[j]!;
+      shuf[j] = tmp;
+    }
+    const ns = findPeriodicStructure(shuf);
+    if (ns.acfScore > maxNullAcf) maxNullAcf = ns.acfScore;
+    if (b < 10) {
+      const np = computeH1Pairs(
+        buildTakensEmbedding(shuf, ns.d1, ns.d2, Math.max(1, Math.round(ns.bestLag / 4)))
+      );
+      nullPersList.push(np[0]?.persistence ?? 0);
     }
   }
-  edges.sort((a, b) => a.d - b.d || a.u - b.u || a.v - b.v);
+  nullPersList.sort((a, b) => a - b);
+  const nullPersMed = nullPersList[Math.floor(nullPersList.length / 2)] ?? 0;
 
-  const edgeIndex = new Map<number, number>();
-  edges.forEach((e, idx) => edgeIndex.set(e.u * n + e.v, idx));
-
-  const triangles: Array<{ e0: number; e1: number; e2: number; d: number }> = [];
-  for (let i = 0; i < n; i += 1) {
-    const ri = dist[i] ?? [];
-    for (let j = i + 1; j < n; j += 1) {
-      const rj = dist[j] ?? [];
-      const eij = edgeIndex.get(i * n + j);
-      if (eij === undefined) continue;
-      for (let k = j + 1; k < n; k += 1) {
-        const eik = edgeIndex.get(i * n + k);
-        const ejk = edgeIndex.get(j * n + k);
-        if (eik === undefined || ejk === undefined) continue;
-        triangles.push({
-          e0: eij,
-          e1: eik,
-          e2: ejk,
-          d: Math.max(ri[j] ?? 0, ri[k] ?? 0, rj[k] ?? 0),
-        });
-      }
-    }
+  const steps: number[] = [];
+  for (let i = 1; i < n; i += 1) {
+    steps.push(Math.max(1, (slice[i]?.dayIndex ?? i) - (slice[i - 1]?.dayIndex ?? i - 1)));
   }
-  triangles.sort((a, b) => a.d - b.d || a.e2 - b.e2);
+  steps.sort((a, b) => a - b);
+  const estPeriodDays = Math.max(
+    2,
+    Math.round(bestLag * (steps[Math.floor(steps.length / 2)] ?? 1))
+  );
 
-  const pivotToCol = new Map<number, number[]>();
-  const cycles: PersistenceCycle[] = [];
-  for (const tri of triangles) {
-    let col = [tri.e0, tri.e1, tri.e2].sort((a, b) => b - a);
-    while (col.length > 0 && col[0] !== undefined && pivotToCol.has(col[0])) {
-      col = xorDescending(col, pivotToCol.get(col[0]) ?? []);
-    }
-    const low = col[0];
-    if (low === undefined) continue;
-    pivotToCol.set(low, col);
-    const birthEdge = edges[low];
-    if (!birthEdge || tri.d - birthEdge.d < PERSISTENCE_THRESHOLD) continue;
-    let minDay = Infinity;
-    let maxDay = -Infinity;
-    for (const eIdx of col) {
-      const ed = edges[eIdx];
-      if (!ed) continue;
-      minDay = Math.min(minDay, slice[ed.u]?.dayIndex ?? 0, slice[ed.v]?.dayIndex ?? 0);
-      maxDay = Math.max(maxDay, slice[ed.u]?.dayIndex ?? 0, slice[ed.v]?.dayIndex ?? 0);
-    }
-    cycles.push({
-      birth: round4(birthEdge.d),
-      death: round4(tri.d),
-      persistence: round4(tri.d - birthEdge.d),
-      estimatedSpanDays: Number.isFinite(minDay) ? Math.max(1, Math.round(maxDay - minDay)) : 1,
-    });
-  }
-
-  cycles.sort((a, b) => b.persistence - a.persistence);
-  const topCycles = cycles.slice(0, 3);
-  const maxPersistence = topCycles[0]?.persistence ?? 0;
-  const dominantPeriodDays = topCycles[0]?.estimatedSpanDays ?? null;
-  const insight =
-    topCycles.length > 0
-      ? `Detected ${topCycles.length} persistent H1 life cycle(s) (max persistence ${maxPersistence}, span ~${dominantPeriodDays}d); inspect recurring energy/stress rebound loop.`
-      : 'Trajectory is topologically acyclic at current resolution; no recurring H1 burnout loop detected.';
+  const significant =
+    acfScore > Math.max(0.75, maxNullAcf * 1.05) && obsMax > Math.max(0.35, nullPersMed * 1.15);
+  const topCycles: PersistenceCycle[] = significant
+    ? obsPairs
+        .slice(0, 3)
+        .filter((p) => p.persistence >= 0.35)
+        .map((p) => ({
+          birth: round4(p.birth),
+          death: round4(p.death),
+          persistence: round4(p.persistence),
+          estimatedSpanDays: estPeriodDays,
+        }))
+    : [];
 
   return {
     pointCount: n,
     cyclesDetected: topCycles.length,
-    maxPersistence,
-    dominantPeriodDays,
+    maxPersistence: topCycles[0]?.persistence ?? 0,
+    dominantPeriodDays: topCycles.length > 0 ? estPeriodDays : null,
     topCycles,
-    insight,
+    insight:
+      topCycles.length > 0
+        ? `Detected ${topCycles.length} persistent H1 life cycle(s) (persistence ${topCycles[0]?.persistence}, period ~${estPeriodDays}d, p <= 0.04 vs day-shuffled null).`
+        : 'Trajectory is consistent with an acyclic or noise null; no recurring H1 cycle detected.',
   };
 }
 
 function conformalQuantile(absResiduals: readonly number[], alpha: number): number {
   if (absResiduals.length === 0) return 0;
   const sorted = [...absResiduals].sort((a, b) => a - b);
-  const n = sorted.length;
-  const idx = clamp(Math.ceil((1 - alpha) * (n + 1)) - 1, 0, n - 1);
-  return sorted[idx] ?? sorted[n - 1] ?? 0;
+  const idx = clamp(Math.ceil((1 - alpha) * (sorted.length + 1)) - 1, 0, sorted.length - 1);
+  return sorted[idx] ?? sorted[sorted.length - 1] ?? 0;
 }
 
-/**
- * Distribution-free Adaptive Conformal Inference (ACI) prediction interval
- * with online miscoverage feedback: alpha_{t+1} = alpha_t + gamma * (alpha_target - err_t).
- */
+/** Distribution-free one-sided Mann-Whitney U Z-score testing tail > baseline. */
+function mannWhitneyTailZ(absRes: readonly number[]): number {
+  const n = absRes.length;
+  if (n < 12) return 0;
+  const n2 = Math.min(20, Math.floor(n / 3));
+  const n1 = n - n2;
+  const combined = absRes.map((v, i) => ({ v, isTail: i >= n1 })).sort((a, b) => a.v - b.v);
+  let r2 = 0;
+  for (let i = 0; i < combined.length;) {
+    let j = i;
+    while (j < combined.length && combined[j]?.v === combined[i]?.v) j += 1;
+    const avgRank = (i + 1 + j) / 2;
+    for (let k = i; k < j; k += 1) if (combined[k]?.isTail) r2 += avgRank;
+    i = j;
+  }
+  const u2 = r2 - (n2 * (n2 + 1)) / 2;
+  const meanU = (n1 * n2) / 2;
+  const stdU = Math.sqrt((n1 * n2 * (n1 + n2 + 1)) / 12);
+  return stdU > 1e-9 ? (u2 - meanU) / stdU : 0;
+}
+
+/** Distribution-free Adaptive Conformal Inference (ACI) with CUSUM + Mann-Whitney shift detection. */
 export function calibrateConformalInterval(input: ConformalIntervalInput): ConformalIntervalResult {
   const targetAlpha = clamp(input.targetAlpha ?? 0.1, 0.02, 0.4);
   const gamma = clamp(input.stepSizeGamma ?? 0.05, 0.005, 0.25);
@@ -245,25 +215,23 @@ export function calibrateConformalInterval(input: ConformalIntervalInput): Confo
   let alphaT = targetAlpha;
   let evaluated = 0;
   let covered = 0;
-  const recentErrors: number[] = [];
+  let cusum = 0;
+  let maxCusum = 0;
 
   for (let t = 4; t < absRes.length; t += 1) {
     const qT = conformalQuantile(absRes.slice(Math.max(0, t - windowSize), t), alphaT);
     const err = (absRes[t] ?? 0) > qT ? 1 : 0;
     evaluated += 1;
     if (err === 0) covered += 1;
-    recentErrors.push(err);
+    cusum = Math.max(0, cusum + (err - targetAlpha - 0.15));
+    if (cusum > maxCusum) maxCusum = cusum;
     alphaT = clamp(alphaT + gamma * (targetAlpha - err), 0.01, 0.5);
   }
 
   const halfWidth = round4(conformalQuantile(absRes.slice(-windowSize), alphaT));
   const empiricalCoverage = evaluated > 0 ? round4(covered / evaluated) : round4(1 - targetAlpha);
-  const recentWindow = recentErrors.slice(-Math.min(10, recentErrors.length));
-  const recentErrRate =
-    recentWindow.length > 0 ? recentWindow.reduce((a, b) => a + b, 0) / recentWindow.length : 0;
-  const regimeShiftDetected =
-    alphaT < targetAlpha * 0.35 ||
-    (recentWindow.length >= 6 && recentErrRate >= targetAlpha + 0.35);
+  const mwZ = mannWhitneyTailZ(absRes);
+  const regimeShiftDetected = mwZ >= 2.48 || maxCusum >= 3.0;
   const calibrationTier: CalibrationTier = regimeShiftDetected
     ? 'wide_regime_shift'
     : halfWidth <= 0.35
