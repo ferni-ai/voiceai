@@ -109,7 +109,7 @@ export const SILENCE_HANDLER_MIN_MS = 1500;
 export const DEFAULT_UTTERANCE_DURATION_MS = 1000;
 
 /** Interval for silence-handling / early acknowledgment check */
-export const SILENCE_CHECK_INTERVAL_MS = 10000;
+const SILENCE_CHECK_INTERVAL_MS = 10000;
 
 /** Delay before checking for feedback opportunity after agent stops speaking */
 export const FEEDBACK_PROMPT_DELAY_MS = 1000;
@@ -122,10 +122,10 @@ export const EARLY_ACK_CLEANUP_MS = 10000;
 // ============================================================================
 
 /** Cartesia SSE abort timeout (per request) */
-export const CARTESIA_SSE_ABORT_MS = 5000;
+const CARTESIA_SSE_ABORT_MS = 5000;
 
 /** Default Cartesia API request timeout */
-export const CARTESIA_DEFAULT_TIMEOUT_MS = 30000;
+const CARTESIA_DEFAULT_TIMEOUT_MS = 30000;
 
 // ============================================================================
 // GCE VOICE WORKER

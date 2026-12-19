@@ -23,8 +23,8 @@ import { timezoneFromPhone } from './area-code-timezones.js';
 
 const log = createLogger({ module: 'CallHoursGuard' });
 
-export const CALL_WINDOW_START_MIN = 9 * 60;
-export const CALL_WINDOW_END_MIN = 20 * 60 + 30;
+const CALL_WINDOW_START_MIN = 9 * 60;
+const CALL_WINDOW_END_MIN = 20 * 60 + 30;
 const DAY_MIN = 24 * 60;
 const FALLBACK_ZONES = ['America/New_York', 'America/Los_Angeles'];
 
@@ -34,7 +34,7 @@ export interface QuietWindow {
   endMin: number;
 }
 
-export type TimezoneSource = 'stored' | 'area_code' | 'sponsor' | 'fallback';
+type TimezoneSource = 'stored' | 'area_code' | 'sponsor' | 'fallback';
 
 export interface CallHoursInput {
   now?: Date;

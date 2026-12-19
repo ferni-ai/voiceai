@@ -57,10 +57,10 @@ export interface InterruptionOverrides {
   resumeFalseInterruption?: boolean;
 }
 
-export const GUARD_MIN_SPEECH_MS = 500;
-export const GUARD_RESUME_AFTER_MS = 1000;
+const GUARD_MIN_SPEECH_MS = 500;
+const GUARD_RESUME_AFTER_MS = 1000;
 
-export function bargeInGuardOn(env: Record<string, string | undefined> = process.env): boolean {
+function bargeInGuardOn(env: Record<string, string | undefined> = process.env): boolean {
   return env.BARGE_IN_GUARD === 'on';
 }
 

@@ -25,7 +25,7 @@ export type TextSource = 'llm' | 'template' | 'fallback';
 const MAX_CHARS = 240;
 
 /** General check-in lines, used in turn when nothing better can be written. */
-export const FALLBACK_LINES = [
+const FALLBACK_LINES = [
   "Hey, it's Ferni. Been thinking about you. How's your day going?",
   "Hey, it's Ferni. Just checking in. What's on your mind today?",
   "Hey, it's Ferni. How are things with you this week?",
@@ -48,7 +48,7 @@ export interface TextInput {
   rotation: number;
 }
 
-export function promptFor(input: TextInput): string {
+function promptFor(input: TextInput): string {
   const { trigger, channel } = input;
   const general = trigger.kind === 'planned_checkin';
   const why = general
@@ -69,7 +69,7 @@ export function promptFor(input: TextInput): string {
 }
 
 /** The model's reply cleaned up, or null when it can't be sent as-is. */
-export function acceptable(raw: string | null, lastText?: string): string | null {
+function acceptable(raw: string | null, lastText?: string): string | null {
   const text = (raw ?? '')
     .trim()
     .replace(/^["'“]+|["'”]+$/g, '')

@@ -60,14 +60,14 @@ export interface VariantConfig {
   config?: Record<string, unknown>;
 }
 
-export interface ToolConsolidation {
+interface ToolConsolidation {
   /** New consolidated tool ID */
   newToolId: string;
   /** Tools being replaced */
   replacedTools: string[];
 }
 
-export interface MetricDefinition {
+interface MetricDefinition {
   /** Metric ID */
   id: string;
   /** Metric name */
@@ -122,7 +122,7 @@ export interface ExperimentResults {
 /**
  * Example experiments for tool optimization
  */
-export const PREDEFINED_EXPERIMENTS: Experiment[] = [
+const PREDEFINED_EXPERIMENTS: Experiment[] = [
   {
     id: 'consolidated-vs-granular',
     name: 'Consolidated vs Granular Tools',

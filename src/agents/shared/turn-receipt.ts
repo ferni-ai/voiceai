@@ -52,10 +52,10 @@ import type { GatewayHolds } from '../../speech/tts-gateway/first-audio-observer
 import type { TurnTimingKind } from '../../speech/output-control/turn-timing.js';
 import * as promptSec from './prompt-sections.js';
 
-export const TURN_RECEIPT_VERSION = 1;
+const TURN_RECEIPT_VERSION = 1;
 export { sentenceCount, userKindOf, type UserKind } from './turn-receipt-caller.js';
 /** Whether LiveKit kept the reply it generated before the commit. */
-export type Preemptive = 'reused' | 'dropped' | 'none';
+type Preemptive = 'reused' | 'dropped' | 'none';
 /** What stopped Ferni for the caller (see the module doc). */
 export type BargeInSource = 'fastpath' | 'adaptive' | 'vad';
 
@@ -106,7 +106,7 @@ interface OpenTurn {
 }
 
 /** How turns end and how barge-in works on the session, read at the commit. */
-export interface TurnHandling {
+interface TurnHandling {
   turnDetection: string;
   interruptionMode: string;
 }

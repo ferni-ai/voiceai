@@ -37,7 +37,7 @@ const PROMISE_PATCH_ROUTE = /^\/api\/promises\/([A-Za-z0-9_-]{1,200})$/;
 const DEFAULT_SNOOZE_MS = 24 * 60 * 60 * 1000;
 
 /** One row as the Today panel reads it. Never a phone number or a contact id. */
-export interface PromiseRow {
+interface PromiseRow {
   id: string;
   kind: FollowUp['kind'];
   text: string;
@@ -53,7 +53,7 @@ export interface PromiseRow {
   updatedAt: string;
 }
 
-export function toRow(f: FollowUp): PromiseRow {
+function toRow(f: FollowUp): PromiseRow {
   return {
     id: f.id,
     kind: f.kind,
@@ -72,7 +72,7 @@ const dueOrder = (a: FollowUp, b: FollowUp): number =>
   (a.dueAt ?? '￿').localeCompare(b.dueAt ?? '￿');
 
 /** The caller's open and recently closed follow-ups. Throws when the store can't be read. */
-export async function promisesFor(
+async function promisesFor(
   store: FollowUpStore,
   userId: string,
   now: Date,

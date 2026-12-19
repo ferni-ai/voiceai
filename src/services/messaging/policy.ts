@@ -12,9 +12,9 @@ const [MIN_MS, HOUR_MS, DAY_MS] = [60_000, 3_600_000, 86_400_000];
 /** 21:00-08:00; the owner's saved window replaces it for messages to them (4-16 h long). */
 export const DEFAULT_QUIET: LocalWindow = { startMin: 21 * 60, endMin: 8 * 60 };
 export const CRISIS_QUIET_MS = 14 * DAY_MS;
-export const APP_DAILY_BUDGET = 6; // push and in-app share it; texts: DAILY_TEXT_CAP
-export const SAME_BODY_MS = 12 * HOUR_MS;
-export const LIVE_REPLY_MS = 30 * MIN_MS; // a reply this soon after their text: they're awake
+const APP_DAILY_BUDGET = 6; // push and in-app share it; texts: DAILY_TEXT_CAP
+const SAME_BODY_MS = 12 * HOUR_MS;
+const LIVE_REPLY_MS = 30 * MIN_MS; // a reply this soon after their text: they're awake
 export const RATE_LIMITS = {
   code: { gapMs: 30_000 }, // per destination (phone hash)
   codesPerPerson: { perHour: 5, perDay: 10, destinationsPerDay: 3 }, // no SMS pumping

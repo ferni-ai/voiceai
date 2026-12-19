@@ -712,7 +712,7 @@ export function markProactiveInsightSurfaced(userId: string, insightId: string):
 /**
  * Mark a Pattern Mirror insight as surfaced
  */
-export function markPatternMirrorSurfaced(userId: string, patternId: string): void {
+function markPatternMirrorSurfaced(userId: string, patternId: string): void {
   markPatternSurfaced(userId, patternId).catch((err) => {
     log.debug({ error: String(err), userId, patternId }, 'Failed to mark pattern surfaced');
   });
@@ -721,7 +721,7 @@ export function markPatternMirrorSurfaced(userId: string, patternId: string): vo
 /**
  * Mark a Relationship Milestone as acknowledged
  */
-export function markMilestoneAcknowledged(userId: string, milestoneId: string): void {
+function markMilestoneAcknowledged(userId: string, milestoneId: string): void {
   acknowledgeMilestone(userId, milestoneId).catch((err) => {
     log.debug({ error: String(err), userId, milestoneId }, 'Failed to acknowledge milestone');
   });
@@ -730,7 +730,7 @@ export function markMilestoneAcknowledged(userId: string, milestoneId: string): 
 /**
  * Record user reaction to a proactive insight
  */
-export function recordProactiveInsightReaction(
+function recordProactiveInsightReaction(
   userId: string,
   insightId: string,
   reaction: 'positive' | 'neutral' | 'negative'

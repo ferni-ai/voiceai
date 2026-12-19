@@ -47,10 +47,10 @@ import {
 const log = createLogger({ module: 'reminder-texts' });
 
 /** Two reminder texts within a minute: the second goes to the app, so a loop can't spam. */
-export const REMINDER_TEXT_GAP_MS = 60 * 1000;
+const REMINDER_TEXT_GAP_MS = 60 * 1000;
 
 /** The text, the way a friend would put it. No em dashes or ellipses. */
-export function reminderText(r: ScheduledReminder): string {
+function reminderText(r: ScheduledReminder): string {
   if (r.sourceIdentityName) {
     return `It's Ferni. ${r.sourceIdentityName} wanted me to remind you: ${r.message}`;
   }
@@ -73,7 +73,7 @@ const defaultDeps = (): ReminderTextDeps => ({
 const QUIET_END_HOUR = 8;
 
 /** When the quiet hours `now` falls in end (08:00 that day or the next), or null outside them. */
-export function quietHoursEnd(now: Date, zone: string): Date | null {
+function quietHoursEnd(now: Date, zone: string): Date | null {
   if (!isValidTimeZone(zone) || !isQuietHour(now, zone)) return null;
   const w = wallTimeIn(now, zone);
   const day = new Date(Date.UTC(w.year, w.month - 1, w.day + (w.hour >= QUIET_END_HOUR ? 1 : 0)));

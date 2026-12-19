@@ -56,12 +56,12 @@ export interface SentPick {
 export const MAX_TEXTS_PER_CALL = 2;
 /** Texts per user per day, across calls. */
 export const TEXTS_PER_USER_PER_DAY = 3;
-export const FOLLOW_UP_DAYS = 3;
+const FOLLOW_UP_DAYS = 3;
 /**
  * The guarded sender's gap between two pick texts to one person or phone: long
  * enough to stop a double send, shorter than finding and agreeing to a second pick.
  */
-export const PICK_TEXT_GAP_MS = 30_000;
+const PICK_TEXT_GAP_MS = 30_000;
 
 /** What to tell the model when the guarded sender didn't send the pick. */
 const NOT_TEXTED: Record<TextSkip, string> = {
@@ -95,7 +95,7 @@ export function hasPick(session: object | undefined): boolean {
 }
 
 /** Hosts a sent link may point to: where checked videos and books come from. */
-export const SMS_LINK_HOSTS = ['youtube.com', 'youtu.be', 'books.google.com'];
+const SMS_LINK_HOSTS = ['youtube.com', 'youtu.be', 'books.google.com'];
 const hostOf = (url: string): string => new URL(url).hostname.replace(/^(www|m)\./, '');
 
 /** The pick's link if it is https on an allowed host, else null. */

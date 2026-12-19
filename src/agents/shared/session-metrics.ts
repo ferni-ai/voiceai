@@ -19,7 +19,7 @@ const log = createLogger({ module: 'session-metrics' });
 // TYPES
 // ============================================================================
 
-export interface SessionPhaseMetric {
+interface SessionPhaseMetric {
   phase: string;
   durationMs: number;
   timestamp: number;
@@ -102,7 +102,7 @@ export function recordPhase(sessionId: string, phase: string, durationMs: number
 /**
  * Mark a session connection as complete
  */
-export function completeSessionMetrics(sessionId: string, success = true, error?: string): void {
+function completeSessionMetrics(sessionId: string, success = true, error?: string): void {
   const session = activeSessions.get(sessionId);
   if (!session) {
     log.warn({ sessionId }, '📊 Session metrics: No active session to complete');
@@ -275,7 +275,7 @@ export function getRawSessionMetrics(limit = 10): SessionMetric[] {
 /**
  * Clear all metrics (for testing)
  */
-export function clearSessionMetrics(): void {
+function clearSessionMetrics(): void {
   sessionMetrics.length = 0;
   activeSessions.clear();
 }

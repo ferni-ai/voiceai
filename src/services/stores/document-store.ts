@@ -53,7 +53,7 @@ export type DocumentType =
   | 'manual'
   | 'other';
 
-export type DocumentStatus = 'active' | 'expired' | 'archived' | 'pending_review';
+type DocumentStatus = 'active' | 'expired' | 'archived' | 'pending_review';
 
 export interface Document {
   id: string;
@@ -131,7 +131,7 @@ export interface Document {
   lastViewedAt?: string;
 }
 
-export interface DocumentFolder {
+interface DocumentFolder {
   id: string;
   userId: string;
   name: string;
@@ -144,7 +144,7 @@ export interface DocumentFolder {
   updatedAt: string;
 }
 
-export interface DocumentAlert {
+interface DocumentAlert {
   id: string;
   documentId: string;
   userId: string;
@@ -372,7 +372,7 @@ export async function addDocument(
 /**
  * Update a document
  */
-export async function updateDocument(
+async function updateDocument(
   userId: string,
   documentId: string,
   updates: Partial<Document>
@@ -397,7 +397,7 @@ export async function updateDocument(
 /**
  * Delete a document
  */
-export async function deleteDocument(userId: string, documentId: string): Promise<boolean> {
+async function deleteDocument(userId: string, documentId: string): Promise<boolean> {
   const data = await getDocumentData(userId);
   const index = data.documents.findIndex((d) => d.id === documentId);
 
@@ -422,7 +422,7 @@ export async function deleteDocument(userId: string, documentId: string): Promis
 /**
  * Get document by ID
  */
-export async function getDocument(userId: string, documentId: string): Promise<Document | null> {
+async function getDocument(userId: string, documentId: string): Promise<Document | null> {
   const data = await getDocumentData(userId);
   return data.documents.find((d) => d.id === documentId) || null;
 }
@@ -434,7 +434,7 @@ export async function getDocument(userId: string, documentId: string): Promise<D
 /**
  * Get documents by type
  */
-export async function getDocumentsByType(userId: string, type: DocumentType): Promise<Document[]> {
+async function getDocumentsByType(userId: string, type: DocumentType): Promise<Document[]> {
   const data = await getDocumentData(userId);
   return data.documents.filter((d) => d.type === type);
 }
@@ -457,7 +457,7 @@ export async function getExpiringDocuments(userId: string, daysAhead = 30): Prom
 /**
  * Get expired documents
  */
-export async function getExpiredDocuments(userId: string): Promise<Document[]> {
+async function getExpiredDocuments(userId: string): Promise<Document[]> {
   const data = await getDocumentData(userId);
   const now = new Date();
 
@@ -537,7 +537,7 @@ export async function getWarrantyStatus(
 /**
  * Create a folder
  */
-export async function createFolder(
+async function createFolder(
   userId: string,
   folder: Omit<DocumentFolder, 'id' | 'userId' | 'documentIds' | 'createdAt' | 'updatedAt'>
 ): Promise<DocumentFolder> {
@@ -561,7 +561,7 @@ export async function createFolder(
 /**
  * Add document to folder
  */
-export async function addDocumentToFolder(
+async function addDocumentToFolder(
   userId: string,
   documentId: string,
   folderId: string
@@ -583,7 +583,7 @@ export async function addDocumentToFolder(
 /**
  * Get documents in folder
  */
-export async function getDocumentsInFolder(userId: string, folderId: string): Promise<Document[]> {
+async function getDocumentsInFolder(userId: string, folderId: string): Promise<Document[]> {
   const data = await getDocumentData(userId);
   const folder = data.folders.find((f) => f.id === folderId);
 
@@ -630,7 +630,7 @@ function getDefaultFolderForType(type: DocumentType): string | null {
 /**
  * Migrate in-memory data to Firestore (for existing users)
  */
-export async function migrateUserToFirestore(userId: string): Promise<boolean> {
+async function migrateUserToFirestore(userId: string): Promise<boolean> {
   const inMemoryData = documentStorage.get(userId);
   if (!inMemoryData) {
     return false;

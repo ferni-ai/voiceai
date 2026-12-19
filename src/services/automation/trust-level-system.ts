@@ -43,12 +43,12 @@ export interface ActionCreatedEvent {
   action: PendingAction;
 }
 
-export interface ActionResolvedEvent {
+interface ActionResolvedEvent {
   action: PendingAction;
   approved: boolean;
 }
 
-export interface ActionExecutedEvent {
+interface ActionExecutedEvent {
   userId: string;
   actionId: string;
 }
@@ -57,7 +57,7 @@ export interface ActionExecutedEvent {
 // Types
 // ============================================================================
 
-export type TrustLevel = 'new' | 'routine' | 'trusted';
+type TrustLevel = 'new' | 'routine' | 'trusted';
 
 export type ActionCategory =
   | 'messaging' // Send SMS, email on behalf
@@ -335,7 +335,7 @@ export async function getAllTrustProfiles(userId: string): Promise<ActionTrustPr
 /**
  * Update trust profile after user approval/rejection
  */
-export async function updateTrustProfile(
+async function updateTrustProfile(
   userId: string,
   actionType: string,
   approved: boolean
@@ -675,7 +675,7 @@ export async function resetSessionApprovals(userId: string): Promise<void> {
 // Exports
 // ============================================================================
 
-export const trustLevelSystem = {
+const trustLevelSystem = {
   checkActionPermission,
   getTrustProfile,
   getAllTrustProfiles,

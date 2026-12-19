@@ -24,7 +24,7 @@ const log = createLogger({ module: 'RitualsAPI' });
 /**
  * GET /api/rituals - Get user rituals
  */
-export async function handleGetRituals(
+async function handleGetRituals(
   req: IncomingMessage,
   res: ServerResponse,
   parsedUrl: URL
@@ -63,7 +63,7 @@ export async function handleGetRituals(
 /**
  * POST /api/rituals - Create a ritual
  */
-export async function handleCreateRitual(
+async function handleCreateRitual(
   req: IncomingMessage,
   res: ServerResponse,
   parsedUrl: URL
@@ -107,7 +107,7 @@ export async function handleCreateRitual(
 /**
  * DELETE /api/rituals/:id - Delete a ritual
  */
-export async function handleDeleteRitual(
+async function handleDeleteRitual(
   req: IncomingMessage,
   res: ServerResponse,
   parsedUrl: URL,
@@ -140,7 +140,7 @@ export async function handleDeleteRitual(
  * CONSOLIDATED: Uses DailyRitualsService for streak logic.
  * This ensures consistent streak calculation across voice and API flows.
  */
-export async function handleCompleteRitual(
+async function handleCompleteRitual(
   req: IncomingMessage,
   res: ServerResponse,
   parsedUrl: URL,

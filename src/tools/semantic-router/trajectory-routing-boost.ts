@@ -36,7 +36,7 @@ export interface EmotionalArc {
   startedAt: string;
 }
 
-export interface TrajectoryBoost {
+interface TrajectoryBoost {
   domains: string[];
   boost: number;
   reason: string;
@@ -183,7 +183,7 @@ const TRAJECTORY_DOMAIN_BOOST: Record<TrajectoryKey, { domains: string[]; boost:
 /**
  * Get trajectory boosts based on active emotional arcs
  */
-export function getTrajectoryBoosts(arcs: EmotionalArc[]): TrajectoryBoost[] {
+function getTrajectoryBoosts(arcs: EmotionalArc[]): TrajectoryBoost[] {
   const boosts: TrajectoryBoost[] = [];
 
   for (const arc of arcs) {
@@ -300,7 +300,7 @@ export function hasUrgentTrajectory(arcs: EmotionalArc[]): boolean {
 /**
  * Get the most concerning trajectory
  */
-export function getMostConcerningTrajectory(arcs: EmotionalArc[]): EmotionalArc | null {
+function getMostConcerningTrajectory(arcs: EmotionalArc[]): EmotionalArc | null {
   if (arcs.length === 0) return null;
 
   // Priority: recovery_falling > anxiety_rising > mood_falling > stress_rising

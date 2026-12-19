@@ -29,8 +29,8 @@ import { quirksAllowed, type PlayfulGateSnapshot } from '../../utils/playful-gat
 
 const log = createLogger({ module: 'turn-patience' });
 
-export const DEFAULT_MIN_ENDPOINTING_MS = 300;
-export const DEFAULT_MAX_ENDPOINTING_MS = 2500;
+const DEFAULT_MIN_ENDPOINTING_MS = 300;
+const DEFAULT_MAX_ENDPOINTING_MS = 2500;
 const DOORBELL_HOLD_MAX_MS = DOORBELL_HOLD_MS;
 
 export interface DoorbellHoldState {
@@ -249,7 +249,7 @@ const EOT_METHOD = 'lk_eot_audio';
  * The wait when the model says the caller isn't done. Kept under the turn
  * keeper's 2.5 s grace (turn-keeper.ts) so the keeper never answers first.
  */
-export const DETECTOR_MAX_ENDPOINTING_MS = 2000;
+const DETECTOR_MAX_ENDPOINTING_MS = 2000;
 
 export function registerLocalEotRunner(
   resolve: (spec: string) => string = (spec) => import.meta.resolve(spec)

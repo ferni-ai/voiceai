@@ -30,7 +30,7 @@ const log = createLogger({ module: 'tangents' });
 // TYPES
 // ============================================================================
 
-export interface TangentTrigger {
+interface TangentTrigger {
   /** Keywords that trigger this tangent */
   keywords: string[];
   /** The tangent text to inject */
@@ -53,7 +53,7 @@ interface TangentDecision {
   insertionPoint?: 'after_first_sentence' | 'mid_response' | 'before_conclusion';
 }
 
-export interface TangentProfile {
+interface TangentProfile {
   /** How likely to tangent when conditions are right (0-1) */
   tangentProbability: number;
   /** Minimum turns between tangents */
@@ -191,7 +191,7 @@ const tangentStates = new Map<string, TangentState>();
 /**
  * Apply tangent to response text
  */
-export function applyTangent(responseText: string, decision: TangentDecision): string {
+function applyTangent(responseText: string, decision: TangentDecision): string {
   if (!decision.shouldTangent || !decision.tangent) {
     return responseText;
   }

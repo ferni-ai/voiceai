@@ -72,7 +72,7 @@ const BACKCHANNEL_WORDS = new Set([
   'agreed',
 ]);
 
-export const MIN_INTERRUPT_WORDS = 3;
+const MIN_INTERRUPT_WORDS = 3;
 /**
  * Continuous caller speech over Ferni that counts as taking the floor, as
  * the voice detector reports it: speech plus its 350 ms end-of-speech
@@ -84,10 +84,10 @@ export const SUSTAINED_SPEECH_MS = 950;
  * Words that confirm a soft pause: one real word (not a backchannel, not
  * Ferni's echo). Three would rarely arrive inside the confirmation window.
  */
-export const SOFT_PAUSE_CONFIRM_WORDS = 1;
+const SOFT_PAUSE_CONFIRM_WORDS = 1;
 /** After a soft pause resumes, the transcript backstop needs only two words this long. */
 export const POST_RESUME_BACKSTOP_MS = 1500;
-export const POST_RESUME_MIN_WORDS = 2;
+const POST_RESUME_MIN_WORDS = 2;
 /** A paused output still held this long past window + grace is resumed regardless. */
 export const SOFT_PAUSE_WATCHDOG_EXTRA_MS = 1000;
 

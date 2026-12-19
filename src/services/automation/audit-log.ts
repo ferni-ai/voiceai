@@ -16,7 +16,7 @@ const log = createLogger({ module: 'AuditLog' });
 // Types
 // ============================================================================
 
-export type AuditActionCategory =
+type AuditActionCategory =
   | 'messaging'
   | 'calendar'
   | 'booking'
@@ -27,7 +27,7 @@ export type AuditActionCategory =
   | 'task'
   | 'data_access';
 
-export type AuditStatus =
+type AuditStatus =
   | 'pending'
   | 'approved'
   | 'rejected'
@@ -168,7 +168,7 @@ export async function logAction(
 /**
  * Update an existing audit entry
  */
-export async function updateAuditEntry(
+async function updateAuditEntry(
   userId: string,
   auditId: string,
   updates: Partial<AuditEntry>
@@ -411,7 +411,7 @@ export async function getUndoableActions(userId: string): Promise<AuditEntry[]> 
 /**
  * Clean up old audit entries (for data retention compliance)
  */
-export async function cleanupOldEntries(
+async function cleanupOldEntries(
   retentionDays = 365
 ): Promise<{ deleted: number; errors: number }> {
   const db = getFirestoreDb();
@@ -526,7 +526,7 @@ export async function logBookingAction(
 // Exports
 // ============================================================================
 
-export const auditLog = {
+const auditLog = {
   log: logAction,
   update: updateAuditEntry,
   markApproved,

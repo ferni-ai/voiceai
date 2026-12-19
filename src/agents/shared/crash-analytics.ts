@@ -201,7 +201,7 @@ const sessionMessages = new Map<string, { lastUserMessage?: string; lastAgentMes
 /**
  * Mark operation as pending (helps identify what was happening during crash)
  */
-export function markOperationPending(sessionId: string, operation: string): () => void {
+function markOperationPending(sessionId: string, operation: string): () => void {
   const session = activeSessions.get(sessionId);
   if (session) {
     session.pendingOperations.push(operation);
@@ -352,7 +352,7 @@ export function recordConnectionDrop(
 /**
  * Record a timeout (operation took too long)
  */
-export function recordTimeout(
+function recordTimeout(
   sessionId: string,
   operation: string,
   timeoutMs: number
@@ -565,7 +565,7 @@ function logAllActiveSessions(trigger: string): void {
 // EXPORTS
 // ============================================================================
 
-export const crashAnalytics = {
+const crashAnalytics = {
   init: initCrashAnalytics,
   registerSession,
   updateSessionState,

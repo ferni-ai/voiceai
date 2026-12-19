@@ -108,7 +108,7 @@ export const VOLUME_RANGE = [0.7, 1.12] as const;
  * (prosody-gap-2026-10-13), and dev's eval caller reads 3.7-4.1 on the native
  * analyzer (cloud-agents, 2026-10-13).
  */
-export const TYPICAL_WORDS_PER_SEC = 4;
+const TYPICAL_WORDS_PER_SEC = 4;
 /** How far Ferni follows the caller's pace: never quicker than 1.04 (Cartesia flattens more anyway). */
 export const PACE_BAND = [0.9, 1.04] as const;
 /** How far Ferni follows the caller's loudness, in dB: softer readily, louder only a little. */
@@ -231,7 +231,7 @@ export function decideAttune(input: AttuneInput): Attunement {
  * and nudge as decideAttune, and no brighter than neutral, since good news
  * never meets heavy words. Neutral caller, still voice: 1/1.
  */
-export function easeTarget(input: AttuneInput): Shift {
+function easeTarget(input: AttuneInput): Shift {
   const base = targetFor(input.state, 'neutral');
   const follow = entrain(input.voice);
   const speed = Math.min(base.speed, 1) * follow.speed + (input.nudge ?? 0);
@@ -261,7 +261,7 @@ export interface Shift {
   speed: number;
   volume: number;
 }
-export interface RestingVoice {
+interface RestingVoice {
   /** Resting pace; 1 is Ferni's. */
   base: number;
   band: readonly [number, number];
@@ -272,7 +272,7 @@ export interface DeliveryLayers {
   lateNight?: Shift;
   caller: Shift;
 }
-export type DeliveryLayer = 'persona' | 'late-night' | 'caller';
+type DeliveryLayer = 'persona' | 'late-night' | 'caller';
 export interface Delivery extends Shift {
   /** The caller layer's pace (snapped): what the next reply smooths from. */
   relativeSpeed: number;

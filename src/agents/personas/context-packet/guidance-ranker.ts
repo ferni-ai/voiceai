@@ -10,8 +10,8 @@
  * @module agents/personas/context-packet/guidance-ranker
  */
 
-export const GUIDANCE_KINDS = ['safety', 'honesty', 'caller-ask', 'director', 'style'] as const;
-export type GuidanceKind = (typeof GUIDANCE_KINDS)[number];
+const GUIDANCE_KINDS = ['safety', 'honesty', 'caller-ask', 'director', 'style'] as const;
+type GuidanceKind = (typeof GUIDANCE_KINDS)[number];
 export const MAX_GUIDANCE = 3;
 
 /** What a note pushes on, and which way: notes on one axis with opposite signs conflict. */
@@ -28,7 +28,7 @@ export interface GuidanceNote {
   axes?: Axes;
 }
 
-export type DropReason = 'contradiction' | 'duplicate' | 'over-limit' | 'budget';
+type DropReason = 'contradiction' | 'duplicate' | 'over-limit' | 'budget';
 
 /** Ids, kinds and reasons only: the turn receipt keeps no note text. */
 export interface DroppedNote {

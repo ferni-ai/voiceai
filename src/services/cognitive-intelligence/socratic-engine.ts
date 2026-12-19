@@ -33,7 +33,7 @@ const log = createLogger({ module: 'SocraticEngine' });
  * Complete Socratic questioning sequences for each cognitive distortion.
  * Questions are designed to guide discovery, not lecture.
  */
-export const SOCRATIC_SEQUENCES: Record<CognitiveDistortion, SocraticSequence> = {
+const SOCRATIC_SEQUENCES: Record<CognitiveDistortion, SocraticSequence> = {
   // -------------------------------------------------------------------------
   // CATASTROPHIZING
   // -------------------------------------------------------------------------
@@ -659,7 +659,7 @@ export const SOCRATIC_SEQUENCES: Record<CognitiveDistortion, SocraticSequence> =
 /**
  * Select the best Socratic question for the current context.
  */
-export function selectSocraticQuestion(context: SocraticContext): SocraticQuestion {
+function selectSocraticQuestion(context: SocraticContext): SocraticQuestion {
   const sequence = SOCRATIC_SEQUENCES[context.distortion];
 
   // Determine which category of questions to draw from
@@ -808,14 +808,14 @@ export function generateSocraticDialogue(
 // TYPES
 // ============================================================================
 
-export type QuestionCategory =
+type QuestionCategory =
   | 'evidenceFor'
   | 'evidenceAgainst'
   | 'alternativeViews'
   | 'realityTest'
   | 'decatastrophize';
 
-export interface SocraticQuestion {
+interface SocraticQuestion {
   question: string;
   intro: string;
   category: QuestionCategory;

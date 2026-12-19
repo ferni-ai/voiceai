@@ -21,7 +21,7 @@ const log = getLogger().child({ module: 'VerificationStore' });
 // TYPES
 // ============================================================================
 
-export interface VerificationCode {
+interface VerificationCode {
   userId: string;
   phone: string;
   code: string;
@@ -300,7 +300,7 @@ export async function getVerificationStatus(userId: string): Promise<{
 /**
  * Delete verification code (after verification or expiry)
  */
-export async function deleteVerificationCode(userId: string): Promise<void> {
+async function deleteVerificationCode(userId: string): Promise<void> {
   const db = getFirestoreInstance();
 
   if (db) {
@@ -321,7 +321,7 @@ const FIRESTORE_BATCH_LIMIT = 500;
 /**
  * Cleanup expired codes (called periodically or on startup)
  */
-export async function cleanupExpiredCodes(): Promise<number> {
+async function cleanupExpiredCodes(): Promise<number> {
   const db = getFirestoreInstance();
   let cleanedCount = 0;
 

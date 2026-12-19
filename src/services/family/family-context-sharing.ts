@@ -68,7 +68,7 @@ export interface ShareableContext {
 /**
  * Emotional state summary (privacy-safe aggregate).
  */
-export interface EmotionalStateSummary {
+interface EmotionalStateSummary {
   /** General emotional valence: positive, neutral, negative, mixed */
   valence: 'positive' | 'neutral' | 'negative' | 'mixed';
 
@@ -269,9 +269,7 @@ export async function getPendingContexts(userId: string): Promise<ShareableConte
  * Get a privacy-safe emotional state summary for a user.
  * This is the only emotional data that can be shared.
  */
-export async function getEmotionalStateSummary(
-  userId: string
-): Promise<EmotionalStateSummary | null> {
+async function getEmotionalStateSummary(userId: string): Promise<EmotionalStateSummary | null> {
   // For now, return a default summary
   // In production, this would analyze recent conversation patterns
   // using only aggregate, non-specific data
@@ -340,7 +338,7 @@ function sanitizeSummary(summary: string): string {
 /**
  * Clean up expired contexts.
  */
-export async function cleanupExpiredContexts(): Promise<number> {
+async function cleanupExpiredContexts(): Promise<number> {
   const db = getFirestore();
   if (!db) return 0;
 

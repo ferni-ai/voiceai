@@ -209,7 +209,7 @@ export function trackCapabilityEffectiveness(
 /**
  * Track an action from the orchestrator
  */
-export function trackAction(
+function trackAction(
   capability: SuperhumanCapability,
   actionType: string,
   context: {
@@ -299,7 +299,7 @@ export function getCapabilityStats(): CapabilityStats[] {
 /**
  * Get stats for a specific user
  */
-export function getUserCapabilityStats(userId: string): CapabilityStats[] {
+function getUserCapabilityStats(userId: string): CapabilityStats[] {
   return ALL_CAPABILITIES.map((capability) => {
     const usage = usageEvents.filter((e) => e.capability === capability && e.userId === userId);
     const effectiveness = effectivenessEvents.filter(
@@ -378,7 +378,7 @@ export function clearAnalytics(): void {
 // EXPORTS
 // ============================================================================
 
-export const betterThanHumanAnalytics = {
+const betterThanHumanAnalytics = {
   trackUsage: trackCapabilityUsage,
   trackEffectiveness: trackCapabilityEffectiveness,
   trackAction,

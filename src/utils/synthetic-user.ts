@@ -43,7 +43,7 @@ export function isProdFirestore(project: string, database: string): boolean {
 }
 
 /** Harness owner id prefixes the write guard and the purge act on. An allowlist. */
-export const SYNTHETIC_OWNER_PREFIXES = [
+const SYNTHETIC_OWNER_PREFIXES = [
   'voice-eval-',
   'e2e-',
   'flow-test-',
@@ -55,7 +55,7 @@ export const SYNTHETIC_OWNER_PREFIXES = [
 export type SyntheticOwnerPrefix = (typeof SYNTHETIC_OWNER_PREFIXES)[number];
 
 /** Phone numbers no person has: the +1 555 "area code" does not exist. */
-export const SYNTHETIC_PHONE_PREFIX = '+1555';
+const SYNTHETIC_PHONE_PREFIX = '+1555';
 
 /** The harness prefix an owner id starts with, or null for anyone real. */
 export function syntheticOwnerPrefix(ownerId: unknown): SyntheticOwnerPrefix | null {
@@ -70,7 +70,7 @@ export function isSyntheticPhone(phone: unknown): boolean {
 const LOCAL_DEVICE_ID = /^device:(test|local-dev|debug)/;
 
 /** Prefixes of ids minted per session that never name an account. */
-export const NON_ACCOUNT_PREFIXES = ['anon:', 'onbehalf:'] as const;
+const NON_ACCOUNT_PREFIXES = ['anon:', 'onbehalf:'] as const;
 
 /** Ids used when there is no id at all, one bucket shared by everyone (lower case). */
 export const PLACEHOLDER_IDS: ReadonlySet<string> = new Set([

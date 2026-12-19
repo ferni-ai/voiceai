@@ -85,7 +85,7 @@ async function persistAction(action: ScheduledAction): Promise<void> {
 }
 
 /** Rebuild an action from its Firestore document (dates are stored as ISO strings). */
-export function actionFromDoc(data: Record<string, unknown>): ScheduledAction {
+function actionFromDoc(data: Record<string, unknown>): ScheduledAction {
   return {
     id: String(data.id),
     userId: String(data.userId),
@@ -189,7 +189,7 @@ export async function scheduleAction(params: {
 /**
  * Cancel a scheduled action
  */
-export async function cancelAction(actionId: string): Promise<boolean> {
+async function cancelAction(actionId: string): Promise<boolean> {
   const action = scheduledActionsCache.get(actionId);
   if (!action) return false;
 
@@ -204,7 +204,7 @@ export async function cancelAction(actionId: string): Promise<boolean> {
 /**
  * Get all pending actions for a user
  */
-export function getPendingActions(userId: string): ScheduledAction[] {
+function getPendingActions(userId: string): ScheduledAction[] {
   return Array.from(scheduledActionsCache.values()).filter(
     (a) => a.userId === userId && a.status === 'pending'
   );
@@ -432,7 +432,7 @@ export function stopScheduledActionsWorker(): void {
 /**
  * Check if the worker is running
  */
-export function isScheduledActionsWorkerRunning(): boolean {
+function isScheduledActionsWorkerRunning(): boolean {
   return schedulerInterval !== null;
 }
 
