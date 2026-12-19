@@ -65,7 +65,6 @@ const NOT_YET: Readonly<Record<string, number>> = {
   'proactive/outreach/agent-to-user.ts': 1,
   'procrastination/index.ts': 2,
   'productivity/commitments.ts': 1,
-  'research/superhuman-tools/n1-analytics.ts': 8,
   'scheduling/index.ts': 2,
   'scheduling/unified-schedule-view.ts': 2,
   'seasonal-awareness/index.ts': 3,
