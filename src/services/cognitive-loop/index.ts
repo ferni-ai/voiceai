@@ -20,6 +20,7 @@ export {
   applyOvernightLoopConsolidation,
   buildFrontierTurnDirective,
   type LiveTurnCue,
+  type LowUpliftTurnTrace,
   type OvernightConsolidationInput,
 } from './live-loop.js';
 
