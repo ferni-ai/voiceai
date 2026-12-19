@@ -14,6 +14,7 @@ import type { Firestore } from '@google-cloud/firestore';
 import { SignJWT, importPKCS8 } from 'jose';
 import { flagOn, type Env } from '../config/env-flag.js';
 import { getFirestoreDb } from '../utils/firestore-utils.js';
+import { cleanForFirestore } from '../utils/safe-firestore.js';
 import { createLogger } from '../utils/safe-logger.js';
 import {
   APNS_ORIGINS,
@@ -138,7 +139,7 @@ export async function registerVoipToken(
     userId,
     updatedAt: new Date().toISOString(),
   };
-  await col.doc(id).set(record);
+  await col.doc(id).set(cleanForFirestore(record));
 
   const snap = await col.where('userId', '==', userId).get();
   if (snap.docs.length > MAX_VOIP_DEVICES_PER_USER) {
