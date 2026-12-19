@@ -28,10 +28,10 @@ import {
 } from './barge-in-fastpath.js';
 import {
   cancelHoldOnBackchannel,
+  interruptFastPathReply,
   liveCallSoftPause,
   onBargeInVerdict,
 } from './barge-in-soft-pause.js';
-import { drainOutputQueueBeforeClear } from './duplex-fast-yield.js';
 import { installCrisisCallProbe } from './crisis-resume-bypass.js';
 import {
   isOutreachConfirmOn,
@@ -129,17 +129,7 @@ export function installLiveCallBehaviors(input: LiveCallBehaviorsInput): void {
     const onHoldFloor = overlapHoldFloorForSession(session);
     const onInterruptBoundary = boundaryRecorderForSession(session, sessionId);
     const bargeIn = createBargeInFastPath({
-      interrupt: () => {
-        noteBargeIn(session, 'fastpath');
-        drainOutputQueueBeforeClear(session.output?.audio, process.env, true);
-        try {
-          session.interrupt();
-          return true;
-        } catch (error) {
-          log.warn({ sessionId, ...errorFields(error) }, 'barge-in fast path: interrupt failed');
-          return false;
-        }
-      },
+      interrupt: () => interruptFastPathReply(session, sessionId),
       log: (fields) => {
         log.info({ sessionId, ...fields }, 'BARGE_IN_FASTPATH');
         logSelfVoiceShadow(session, 'fastpath'); // SELF_VOICE_GATE=shadow: was it Ferni's echo?
@@ -433,7 +423,9 @@ export async function startTurnSounds(input: TurnSoundsInput) {
             // openerClip: the same clip, reported as 'opener' (CLIENT_SIGNALS_V2, sound-signal.ts).
             playClip: (text) => {
               const played = heard(clips.openerClip(text));
-              if (played) noteTurnOpened(sessionId);
+              if (played && !/^(?:mm+|mhm|mm-?hmm|uh-?huh|yeah|hm+)\b/i.test(text.trim())) {
+                noteTurnOpened(sessionId);
+              }
               return played;
             },
           },

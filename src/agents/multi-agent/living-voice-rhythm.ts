@@ -57,6 +57,9 @@ function countWords(text: string): number {
 }
 
 function updateRhythmCue(sessionId: string, state: RhythmState): void {
+  // When SPECULATIVE_PREWARM_ACTUATOR owns the per-turn micro-speech/delight rhythm slot,
+  // don't overwrite or clear it on conversation_item_added.
+  if (flagOn('SPECULATIVE_PREWARM_ACTUATOR')) return;
   if (state.agentWordsEma >= LONG_REPLY_WORD_THRESHOLD) {
     setSessionRhythmCue(
       sessionId,
