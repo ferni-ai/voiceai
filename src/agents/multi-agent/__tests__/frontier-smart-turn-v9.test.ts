@@ -141,13 +141,13 @@ describe('Frontier v9 Smart-Turn v3.2 Neural VAD EOT', () => {
     );
     expect(attached).toBe(true);
 
-    // 1. Confident ONNX endTurn -> minDelay drops to 140 ms and PAUSE_HOLD releases immediately
+    // 1. Confident ONNX endTurn -> respects recommendedWaitMs capped at actuator 180 ms and releases PAUSE_HOLD
     emitter.emit('user_input_transcribed', {
       transcript: 'That was actually hilarious.',
       isFinal: false,
     });
     emitter.emit('user_state_changed', { newState: 'listening' });
-    expect(appliedDelays.at(-1)).toBe(120);
+    expect(appliedDelays.at(-1)).toBe(180);
     emitter.emit('metrics_collected', {
       metrics: { type: 'eou_metrics', lastSpeakingTimeMs: Date.now() - 500 },
     });
