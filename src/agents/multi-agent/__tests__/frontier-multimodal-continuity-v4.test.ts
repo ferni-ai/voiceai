@@ -32,7 +32,7 @@ import {
   setSessionSpatialPose,
 } from '../duplex-living-dsp.js';
 import { cleanupSessionFrontierRuntime } from '../frontier-voice-runtime.js';
-import { installLiveVisionContext } from '../live-vision-context.js';
+import { installLiveVisionContext, VISION_BYTE_STREAM_TOPIC } from '../live-vision-context.js';
 import { installPreRingPrefetch } from '../pre-ring-prefetch.js';
 import { installSpeculativeTurnActuator } from '../speculative-turn-actuator.js';
 
@@ -313,6 +313,166 @@ describe('Frontier Multimodal & Continuity v4 E2E', () => {
     }
 
     detach?.();
+    cleanupSessionFrontierRuntime(sessionId);
+  });
+
+  it('E2E 2b: ferni.vision Byte Stream ingests full-size (>15 KiB) owner photos and rejects guests, oversized streams, and crisis sessions', async () => {
+    Object.assign(process.env, { LIVE_VISION_CONTEXT: 'on' });
+    const handlers = new Map<
+      string,
+      (
+        reader: {
+          info: { mimeType?: string; totalSize?: number; attributes?: Record<string, string> };
+          [Symbol.asyncIterator]: () => AsyncIterator<Uint8Array>;
+        },
+        participantInfo: { identity?: string }
+      ) => void
+    >();
+    const unregisterSpy = vi.fn((topic: string) => {
+      handlers.delete(topic);
+    });
+    const fakeRoom = Object.assign(new EventEmitter(), {
+      registerByteStreamHandler: (
+        topic: string,
+        handler: (
+          reader: {
+            info: { mimeType?: string; totalSize?: number; attributes?: Record<string, string> };
+            [Symbol.asyncIterator]: () => AsyncIterator<Uint8Array>;
+          },
+          participantInfo: { identity?: string }
+        ) => void
+      ) => {
+        handlers.set(topic, handler);
+      },
+      unregisterByteStreamHandler: unregisterSpy,
+    });
+    const sessionId = 'sess-vision-stream-1';
+    const detach = installLiveVisionContext(
+      {
+        session: new EventEmitter() as Parameters<typeof installLiveVisionContext>[0]['session'],
+        sessionWithEvents: new EventEmitter(),
+        sessionEventHandlers: [],
+        sessionId,
+        userId: 'uid-owner-stream',
+        cleanupFunctions: [],
+      },
+      process.env,
+      fakeRoom
+    );
+    expect(detach).not.toBeNull();
+    const handler = handlers.get(VISION_BYTE_STREAM_TOPIC);
+    expect(handler).toBeDefined();
+
+    const makeReader = (
+      chunks: Uint8Array[],
+      info: { mimeType?: string; totalSize?: number; attributes?: Record<string, string> }
+    ) => ({
+      info,
+      async *[Symbol.asyncIterator]() {
+        for (const chunk of chunks) {
+          yield chunk;
+        }
+      },
+    });
+    const flushStream = async (): Promise<void> => {
+      await new Promise((r) => setTimeout(r, 15));
+    };
+    const hasVisionImage = (ctx: llm.ChatContext): boolean =>
+      ctx.items.some(
+        (i) =>
+          i.type === 'message' &&
+          Array.isArray(i.content) &&
+          i.content.some(
+            (part) => typeof part === 'object' && part !== null && part.type === 'image_content'
+          )
+      );
+    const allNotes = (ctx: llm.ChatContext): string =>
+      ctx.items
+        .filter((i) => i.type === 'message')
+        .flatMap((i) => {
+          const content = (i as { content?: unknown; textContent?: string }).content;
+          const parts: string[] = [];
+          const tc = (i as { textContent?: string }).textContent;
+          if (typeof tc === 'string') parts.push(tc);
+          if (Array.isArray(content)) {
+            for (const part of content) {
+              if (typeof part === 'string') parts.push(part);
+            }
+          }
+          return parts;
+        })
+        .join('\n');
+
+    // Guest byte stream rejected
+    handler?.(
+      makeReader([new Uint8Array(24_000).fill(0xaa)], {
+        mimeType: 'image/jpeg',
+        totalSize: 24_000,
+        attributes: { source: 'photo' },
+      }),
+      { identity: 'guest_stranger' }
+    );
+    await flushStream();
+    const guestCtx = llm.ChatContext.empty();
+    guestCtx.addMessage({ role: 'user', content: 'Look at this photo.' });
+    expect(hasVisionImage(withFrontierTurnNote(guestCtx, sessionId))).toBe(false);
+
+    // Oversized (> 337,500 bytes) owner byte stream rejected
+    handler?.(
+      makeReader([new Uint8Array(200_000).fill(0xbb), new Uint8Array(160_000).fill(0xcc)], {
+        mimeType: 'image/jpeg',
+        attributes: { source: 'photo' },
+      }),
+      { identity: 'uid-owner-stream' }
+    );
+    await flushStream();
+    const oversizedCtx = llm.ChatContext.empty();
+    oversizedCtx.addMessage({ role: 'user', content: 'Look at this huge photo.' });
+    expect(hasVisionImage(withFrontierTurnNote(oversizedCtx, sessionId))).toBe(false);
+
+    // Full-size 96 KiB chunked owner photo (> 15 KiB packet cap) accepted with 'photo' note
+    const chunks = Array.from({ length: 8 }, (_, idx) => new Uint8Array(12_000).fill(idx + 1));
+    handler?.(
+      makeReader(chunks, {
+        mimeType: 'image/jpeg',
+        totalSize: 96_000,
+        attributes: { source: 'photo', captionHint: 'grocery receipt' },
+      }),
+      { identity: 'uid-owner-stream' }
+    );
+    await flushStream();
+    const photoCtx = llm.ChatContext.empty();
+    photoCtx.addMessage({ role: 'user', content: 'Can you read this?' });
+    const enriched = withFrontierTurnNote(photoCtx, sessionId);
+    expect(hasVisionImage(enriched)).toBe(true);
+    expect(allNotes(enriched)).toContain('Shared photo from caller (grocery receipt)');
+
+    // Crisis hold blocks subsequent byte streams
+    holdForCrisis(sessionId);
+    try {
+      const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 2_000);
+      try {
+        handler?.(
+          makeReader([new Uint8Array(24_000).fill(0xdd)], {
+            mimeType: 'image/jpeg',
+            totalSize: 24_000,
+            attributes: { source: 'photo' },
+          }),
+          { identity: 'uid-owner-stream' }
+        );
+        await flushStream();
+        const heldCtx = llm.ChatContext.empty();
+        heldCtx.addMessage({ role: 'user', content: 'Look at this now.' });
+        expect(hasVisionImage(withFrontierTurnNote(heldCtx, sessionId))).toBe(false);
+      } finally {
+        nowSpy.mockRestore();
+      }
+    } finally {
+      resetCrisisMemoryHold();
+    }
+
+    detach?.();
+    expect(unregisterSpy).toHaveBeenCalledWith(VISION_BYTE_STREAM_TOPIC);
     cleanupSessionFrontierRuntime(sessionId);
   });
 
