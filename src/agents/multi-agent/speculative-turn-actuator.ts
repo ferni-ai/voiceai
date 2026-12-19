@@ -30,8 +30,8 @@ function speculativePrewarmActuatorOn(env: Env = process.env): boolean {
   return flagOn('SPECULATIVE_PREWARM_ACTUATOR', env);
 }
 
-const FAST_COMMIT_DELAY_MS = 100;
-const BASE_COMMIT_DELAY_MS = 450;
+const FAST_COMMIT_DELAY_MS = 60;
+const BASE_COMMIT_DELAY_MS = 420;
 
 export interface EndpointingSessionLike {
   agentState?: string;
@@ -39,8 +39,52 @@ export interface EndpointingSessionLike {
   updateOptions?: (options: { turnHandling: { endpointing: { minDelay: number } } }) => void;
 }
 
+function syncSessionRhythmCue(params: {
+  readonly sessionId: string;
+  readonly clean: string;
+  readonly wantsDetail: boolean;
+  readonly personaId?: string;
+  readonly turnIndex?: number;
+  readonly callerLaughterDetected?: boolean;
+  readonly preserveRhythmCue?: boolean;
+  readonly env: Env;
+}): boolean {
+  if (params.preserveRhythmCue) return !params.wantsDetail;
+  if (params.wantsDetail) {
+    setSessionRhythmCue(params.sessionId, null);
+    return false;
+  }
+  const micro = buildHumanMicroSpeechDirective({
+    personaId: params.personaId,
+    transcript: params.clean,
+    turnIndex: params.turnIndex ?? 1,
+    callerLaughterDetected: params.callerLaughterDetected,
+    env: params.env,
+  });
+  setSessionRhythmCue(
+    params.sessionId,
+    micro?.cue ??
+      'Casual back-and-forth turn: reply like a real friend in 1-2 short, natural sentences (12-22 words) — no lectures or bullet lists.'
+  );
+  return true;
+}
+
+function canPreShapeInterim(
+  trimmed: string,
+  preTightenedInterim: boolean,
+  agentState: string | undefined
+): boolean {
+  return (
+    !preTightenedInterim &&
+    /[.?!]$/.test(trimmed) &&
+    trimmed.split(/\s+/).filter(Boolean).length >= 4 &&
+    !isTrailingTagSetupClause(trimmed) &&
+    agentState !== 'speaking'
+  );
+}
+
 /**
- * Shape the outgoing turn's brevity cue and optionally tighten `minDelay` to 100 ms
+ * Shape the outgoing turn's brevity cue and optionally tighten `minDelay` to 60 ms
  * on crisp finished casual turns. Returns the applied `minDelay` or null.
  */
 function applySpeculativeTurnShape(params: {
@@ -51,6 +95,7 @@ function applySpeculativeTurnShape(params: {
   readonly turnIndex?: number;
   readonly callerLaughterDetected?: boolean;
   readonly vapEndProb?: number;
+  readonly preserveRhythmCue?: boolean;
   readonly env?: Env;
 }): { readonly minDelayMs: number | null; readonly brevityApplied: boolean } {
   const env = params.env ?? process.env;
@@ -61,24 +106,16 @@ function applySpeculativeTurnShape(params: {
   if (!clean) return { minDelayMs: null, brevityApplied: false };
 
   const wantsDetail = callerRequestedDetail(clean);
-  let brevityApplied = false;
-  if (!wantsDetail) {
-    const micro = buildHumanMicroSpeechDirective({
-      personaId: params.personaId,
-      transcript: clean,
-      turnIndex: params.turnIndex ?? 1,
-      callerLaughterDetected: params.callerLaughterDetected,
-      env,
-    });
-    setSessionRhythmCue(
-      params.sessionId,
-      micro?.cue ??
-        'Casual back-and-forth turn: reply like a real friend in 1-2 short, natural sentences (12-22 words) — no lectures or bullet lists.'
-    );
-    brevityApplied = true;
-  } else {
-    setSessionRhythmCue(params.sessionId, null);
-  }
+  const brevityApplied = syncSessionRhythmCue({
+    sessionId: params.sessionId,
+    clean,
+    wantsDetail,
+    personaId: params.personaId,
+    turnIndex: params.turnIndex,
+    callerLaughterDetected: params.callerLaughterDetected,
+    preserveRhythmCue: params.preserveRhythmCue,
+    env,
+  });
 
   let minDelayMs: number | null = null;
   const endsCleanly = /[.?!]$/.test(clean) || (params.vapEndProb ?? 0) >= 0.72;
@@ -111,20 +148,47 @@ export function installSpeculativeTurnActuator(
   const epSession: EndpointingSessionLike = session;
 
   let turnIndex = 0;
+  let preTightenedInterim = false;
+  let preShapedTurn: { turnIndex: number; wantsDetail: boolean } | null = null;
   const onTranscript = (ev: unknown): void => {
     const rec = ev as { transcript?: unknown; isFinal?: unknown } | undefined;
     if (typeof rec?.transcript !== 'string') return;
+    const trimmed = rec.transcript.trim();
     if (rec.isFinal === true) {
       turnIndex += 1;
+      preTightenedInterim = false;
+      const wantsDetail = callerRequestedDetail(trimmed);
+      // v30: Keep preflight rhythm cue byte-identical so LiveKit reuses preemptive Sonic-3.6 TTS!
+      const preserveRhythmCue =
+        preShapedTurn !== null &&
+        preShapedTurn.turnIndex === turnIndex &&
+        preShapedTurn.wantsDetail === wantsDetail;
+      preShapedTurn = null;
       const shaped = applySpeculativeTurnShape({
         session: epSession,
         sessionId,
-        transcript: rec.transcript,
+        transcript: trimmed,
         personaId: epSession.userData?.personaId ?? 'ferni',
         turnIndex,
+        preserveRhythmCue,
         env,
       });
       onShape?.(shaped);
+      return;
+    }
+    if (canPreShapeInterim(trimmed, preTightenedInterim, epSession.agentState)) {
+      preTightenedInterim = true;
+      const nextTurn = turnIndex + 1;
+      const wantsDetail = callerRequestedDetail(trimmed);
+      applySpeculativeTurnShape({
+        session: epSession,
+        sessionId,
+        transcript: trimmed,
+        personaId: epSession.userData?.personaId ?? 'ferni',
+        turnIndex: nextTurn,
+        env,
+      });
+      preShapedTurn = { turnIndex: nextTurn, wantsDetail };
     }
   };
   const onAgentState = (ev: unknown): void => {
