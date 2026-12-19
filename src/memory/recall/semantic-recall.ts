@@ -13,7 +13,8 @@
  * @module memory/recall/semantic-recall
  */
 
-import type { RetrievalRole } from '../vectors/retrieval-embeddings.js';
+/** A stored memory, or a question looking for one. */
+type RetrievalRole = 'document' | 'query';
 import { errorFields } from '../../utils/error-class.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
