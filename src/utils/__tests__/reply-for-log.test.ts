@@ -172,7 +172,6 @@ const WRAPPED_CALLS: Record<string, number> = {
   'src/personas/bundles/ferni/llm-expression-generator.ts': 1,
   'src/services/evalops/response-evaluator.ts': 1,
   'src/services/performance/speculative-tts.ts': 1,
-  'src/speech/coordination/coordinated-tool-executor.ts': 1,
   'src/speech/direction/director.ts': 4,
   'src/speech/tts-gateway/gateway-tts-node.ts': 13,
   'src/speech/tts-gateway/gateway.ts': 8,
