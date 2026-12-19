@@ -18,6 +18,7 @@ import type { CameoPersonaId } from '../services/cameo/index.js';
 import { createLogger } from '../utils/safe-logger.js';
 import { requireAdmin, requireAuth, type AuthContext } from './auth-middleware.js';
 import { sendError, sendJSON } from './helpers.js';
+import { handleFrontierSequentialExperimentRoute } from '../servers/api/routes/frontier-sequential-experiment.js';
 
 const log = createLogger({ module: 'CameoAnalyticsAPI' });
 
@@ -261,6 +262,14 @@ export async function handleCameoAnalyticsRoutes(
   pathname: string
 ): Promise<boolean> {
   const method = req.method || 'GET';
+
+  // POST /api/cameo/experiment-evaluate (admin only)
+  if (pathname === '/api/cameo/experiment-evaluate' && method === 'POST') {
+    const isAdmin = await requireAdmin(req, res);
+    if (!isAdmin) return true;
+    await handleFrontierSequentialExperimentRoute(req, res);
+    return true;
+  }
 
   // GET /api/cameo/analytics (admin only)
   if (pathname === '/api/cameo/analytics' && method === 'GET') {
