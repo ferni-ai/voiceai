@@ -13,6 +13,51 @@ final class LiveActivityController {
     private var lastSent: Date = .distantPast
     private var pending: Task<Void, Never>?
     private var latest: CallActivityAttributes.ContentState?
+    private var pushToStartTask: Task<Void, Never>?
+    private var pushRegistrar: LiveActivityPushRegistrar?
+    private var latestPushToStartToken: Data?
+
+    /// Observes ActivityKit push-to-start token updates when `IOS_LIVING_CRAFT` is enabled.
+    /// No-op on default builds (`LivingCraftFlag.isOn() == false`).
+    func startObservingPushToStartTokens(
+        api: FerniAPI,
+        uidProvider: @escaping @MainActor () -> String?,
+        hadCrisisProvider: @escaping @MainActor () -> Bool
+    ) {
+        guard LivingCraftFlag.isOn(), pushToStartTask == nil else { return }
+        #if DEBUG
+        let apnsEnvironment = "sandbox"
+        #else
+        let apnsEnvironment = "production"
+        #endif
+        let registrar = LiveActivityPushRegistrar(
+            api: api,
+            enabled: true,
+            bundleID: Bundle.main.bundleIdentifier ?? "com.sethdford.ferni",
+            environment: apnsEnvironment,
+            appVersion: SettingsView.version()
+        )
+        pushRegistrar = registrar
+        pushToStartTask = Task { @MainActor [weak self] in
+            for await tokenData in Activity<CallActivityAttributes>.pushToStartTokenUpdates {
+                guard let self, !Task.isCancelled else { break }
+                self.latestPushToStartToken = tokenData
+                _ = await registrar.sync(
+                    tokenData: tokenData,
+                    uid: uidProvider(),
+                    hadCrisis: hadCrisisProvider()
+                )
+            }
+        }
+    }
+
+    func syncPushToStartAccount(uid: String?, hadCrisis: Bool) {
+        guard let registrar = pushRegistrar else { return }
+        let tokenData = latestPushToStartToken
+        Task { @MainActor in
+            _ = await registrar.sync(tokenData: tokenData, uid: uid, hadCrisis: hadCrisis)
+        }
+    }
 
     /// What the activity should show for the call right now; nil when there's no call.
     static func content(for call: CallSession) -> CallActivityAttributes.ContentState? {

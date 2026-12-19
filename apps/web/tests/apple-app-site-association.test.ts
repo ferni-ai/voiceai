@@ -68,6 +68,7 @@ describe('apple-app-site-association', () => {
     '/grow/k3j9x2-meadow',
     '/?ref=k3j9x2-meadow',
     '/?referral=k3j9x2-meadow&utm_source=sms',
+    '/p/pending-1',
   ])('opens the app for the shared link %s', (href) =>
     expect(opensApp(components, href)).toBe(true)
   );
@@ -77,6 +78,7 @@ describe('apple-app-site-association', () => {
     '/?utm_source=newsletter',
     '/?ref=',
     '/grow/',
+    '/p/',
     '/blog/why-ferni',
     '/privacy',
     '/terms',
@@ -86,7 +88,6 @@ describe('apple-app-site-association', () => {
     '/settings',
     '/cli-auth',
     '/a/action-1',
-    '/p/pending-1',
     '/shared/token-1',
     '/auth/google/callback?code=x&ref=y',
     '/__/auth/handler',

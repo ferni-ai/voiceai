@@ -61,6 +61,33 @@ struct RootView: View {
             }
             .onChange(of: CrisisMarker.thisCall || CrisisMarker.latestCallHadCrisis, initial: true) { _, crisis in
                 if crisis { PlayDelightCleanup.clearWidget() }
+                model.liveActivity.syncPushToStartAccount(uid: model.account.user?.uid, hadCrisis: crisis)
+            }
+            .onChange(of: model.account.user?.uid) { _, uid in
+                if uid == nil { UniversalLinkStore.shared.clear() }
+                model.liveActivity.syncPushToStartAccount(
+                    uid: uid,
+                    hadCrisis: CrisisMarker.thisCall || CrisisMarker.latestCallHadCrisis
+                )
+            }
+            .task {
+                model.liveActivity.startObservingPushToStartTokens(
+                    api: model.api,
+                    uidProvider: { model.account.user?.uid },
+                    hadCrisisProvider: { CrisisMarker.thisCall || CrisisMarker.latestCallHadCrisis }
+                )
+            }
+            .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+                guard let url = activity.webpageURL,
+                      let link = UniversalLinkStore.shared.handle(url) else { return }
+                switch link {
+                case .referral(let code, _):
+                    model.notice = String(localized: "Invite saved")
+                    model.noticeDetail = String(localized: "Ferni kept your invite code (\(code)) ready.")
+                case .approval(let id, _):
+                    model.notice = String(localized: "Pending approval received")
+                    model.noticeDetail = String(localized: "Approval \(id) is ready to review in Ferni.")
+                }
             }
             .alert(model.notice ?? "", isPresented: Binding(
                 get: { model.notice != nil }, set: { if !$0 { model.notice = nil; model.noticeDetail = nil } }
