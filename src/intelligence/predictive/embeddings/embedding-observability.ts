@@ -21,7 +21,7 @@ const log = createLogger({ module: 'EmbeddingObservability' });
 // TYPES
 // ============================================================================
 
-export interface EmbeddingMetrics {
+interface EmbeddingMetrics {
   // Embedding generation
   embeddingsGenerated: number;
   embeddingLatencyMs: number[];
@@ -54,7 +54,7 @@ export interface EmbeddingMetrics {
   turnsProcessed: number;
 }
 
-export interface CapabilityHealth {
+interface CapabilityHealth {
   capability: string;
   status: 'healthy' | 'degraded' | 'error';
   lastUsed: number;
@@ -106,7 +106,7 @@ const latencies: Record<string, number[]> = {};
 /**
  * Record embedding generation
  */
-export function recordEmbeddingGeneration(latencyMs: number, success: boolean): void {
+function recordEmbeddingGeneration(latencyMs: number, success: boolean): void {
   if (success) {
     metrics.embeddingsGenerated++;
     metrics.embeddingLatencyMs.push(latencyMs);
@@ -122,7 +122,7 @@ export function recordEmbeddingGeneration(latencyMs: number, success: boolean): 
 /**
  * Record capability usage
  */
-export function recordCapabilityUsage(
+function recordCapabilityUsage(
   capability:
     | 'semantic_avoidance'
     | 'trajectory_patterns'
@@ -177,7 +177,7 @@ export function recordCapabilityUsage(
 /**
  * Record prediction outcome (for accuracy tracking)
  */
-export function recordPredictionOutcome(
+function recordPredictionOutcome(
   type: 'trajectory' | 'intervention' | 'breakthrough' | 'avoidance',
   success: boolean
 ): void {
@@ -202,7 +202,7 @@ export function recordPredictionOutcome(
 /**
  * Record persistence operation
  */
-export function recordPersistence(operation: 'hydration' | 'flush', success: boolean): void {
+function recordPersistence(operation: 'hydration' | 'flush', success: boolean): void {
   if (operation === 'hydration') {
     if (success) metrics.hydrationsPerformed++;
     else metrics.persistenceErrors++;
@@ -215,14 +215,14 @@ export function recordPersistence(operation: 'hydration' | 'flush', success: boo
 /**
  * Record session tracking
  */
-export function recordSession(): void {
+function recordSession(): void {
   metrics.sessionsTracked++;
 }
 
 /**
  * Record turn processing
  */
-export function recordTurn(): void {
+function recordTurn(): void {
   metrics.turnsProcessed++;
 }
 
@@ -233,14 +233,14 @@ export function recordTurn(): void {
 /**
  * Get current metrics
  */
-export function getMetrics(): EmbeddingMetrics {
+function getMetrics(): EmbeddingMetrics {
   return { ...metrics };
 }
 
 /**
  * Get metrics summary for logging/monitoring
  */
-export function getMetricsSummary(): {
+function getMetricsSummary(): {
   embeddingStats: {
     total: number;
     avgLatencyMs: number;
@@ -301,7 +301,7 @@ export function getMetricsSummary(): {
 /**
  * Get health status per capability
  */
-export function getCapabilityHealth(): CapabilityHealth[] {
+function getCapabilityHealth(): CapabilityHealth[] {
   const capabilities = [
     'semantic_avoidance',
     'trajectory_patterns',
@@ -358,7 +358,7 @@ function getUsageCount(capability: string): number {
 /**
  * Reset metrics (for testing or new period)
  */
-export function resetMetrics(): void {
+function resetMetrics(): void {
   Object.keys(metrics).forEach((key) => {
     const k = key as keyof EmbeddingMetrics;
     if (Array.isArray(metrics[k])) {
@@ -378,7 +378,7 @@ export function resetMetrics(): void {
 /**
  * Log metrics summary (call periodically or on session end)
  */
-export function logMetricsSummary(): void {
+function logMetricsSummary(): void {
   const summary = getMetricsSummary();
 
   log.info(

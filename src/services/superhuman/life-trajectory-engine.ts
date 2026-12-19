@@ -65,7 +65,7 @@ export interface LifeTrajectory {
   };
 }
 
-export interface LifeChapter {
+interface LifeChapter {
   title: string; // e.g., "Building the Foundation", "Career Transition"
   description: string;
   startDate: string;
@@ -78,7 +78,7 @@ export interface LifeChapter {
   emotionalTone: string;
 }
 
-export interface Goal {
+interface Goal {
   id: string;
   title: string;
   category: 'health' | 'career' | 'relationships' | 'growth' | 'financial' | 'creative' | 'other';
@@ -91,7 +91,7 @@ export interface Goal {
   momentum: 'gaining' | 'steady' | 'losing' | 'stalled';
 }
 
-export interface HabitWithProjection {
+interface HabitWithProjection {
   id: string;
   name: string;
   category: string;
@@ -107,7 +107,7 @@ export interface HabitWithProjection {
   compoundBenefit: string; // What this habit enables
 }
 
-export interface RelationshipHealth {
+interface RelationshipHealth {
   personName: string;
   relationship: string; // "partner", "parent", "friend", "colleague"
   importance: number; // 0-100
@@ -117,7 +117,7 @@ export interface RelationshipHealth {
   suggestedAction?: string;
 }
 
-export interface ValueAlignment {
+interface ValueAlignment {
   value: string; // "authenticity", "growth", "family", etc.
   importanceToUser: number; // 0-100
   livingScorel: number; // 0-100 - how much they're living this value
@@ -125,7 +125,7 @@ export interface ValueAlignment {
   suggestion?: string;
 }
 
-export interface Scenario {
+interface Scenario {
   name: string;
   probability: number; // 0-100
   timeframe: string;
@@ -135,7 +135,7 @@ export interface Scenario {
   risks: string[];
 }
 
-export interface CompoundEffect {
+interface CompoundEffect {
   domain: 'health' | 'career' | 'relationships' | 'wealth' | 'skills' | 'wellbeing';
   currentBehavior: string;
   projectedOutcome: {
@@ -147,14 +147,14 @@ export interface CompoundEffect {
   sensitivity: string; // What would change this projection
 }
 
-export interface Dependency {
+interface Dependency {
   goalId: string;
   dependsOn: string[];
   type: 'blocking' | 'enabling' | 'reinforcing';
   description: string;
 }
 
-export interface PivotSuggestion {
+interface PivotSuggestion {
   id: string;
   title: string;
   domain: string;

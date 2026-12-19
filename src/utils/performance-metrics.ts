@@ -15,14 +15,14 @@ const log = getLogger();
 // TYPES
 // ============================================================================
 
-export interface MetricSample {
+interface MetricSample {
   name: string;
   durationMs: number;
   timestamp: number;
   metadata?: Record<string, unknown>;
 }
 
-export interface MetricSummary {
+interface MetricSummary {
   name: string;
   count: number;
   totalMs: number;
@@ -56,7 +56,7 @@ const activeTimers = new Map<string, { startTime: number; metadata?: Record<stri
  * @param metadata - Optional metadata to attach to the sample
  * @returns Timer ID to use with stopTimer()
  */
-export function startTimer(name: string, metadata?: Record<string, unknown>): string {
+function startTimer(name: string, metadata?: Record<string, unknown>): string {
   const timerId = `${name}_${Date.now()}_${Math.random().toString(36).slice(2)}`;
   activeTimers.set(timerId, { startTime: performance.now(), metadata });
   return timerId;
@@ -68,7 +68,7 @@ export function startTimer(name: string, metadata?: Record<string, unknown>): st
  * @param timerId - Timer ID from startTimer()
  * @returns Duration in milliseconds, or -1 if timer not found
  */
-export function stopTimer(timerId: string): number {
+function stopTimer(timerId: string): number {
   const timer = activeTimers.get(timerId);
   if (!timer) {
     log.warn({ timerId }, 'Timer not found');
@@ -90,11 +90,7 @@ export function stopTimer(timerId: string): number {
  * @param durationMs - Duration in milliseconds
  * @param metadata - Optional metadata
  */
-export function recordSample(
-  name: string,
-  durationMs: number,
-  metadata?: Record<string, unknown>
-): void {
+function recordSample(name: string, durationMs: number, metadata?: Record<string, unknown>): void {
   const samples = metricSamples.get(name) ?? [];
 
   samples.push({
@@ -120,7 +116,7 @@ export function recordSample(
  * @param metadata - Optional metadata
  * @returns Function result
  */
-export async function timeAsync<T>(
+async function timeAsync<T>(
   name: string,
   fn: () => Promise<T>,
   metadata?: Record<string, unknown>
@@ -148,7 +144,7 @@ export function timeSync<T>(name: string, fn: () => T, metadata?: Record<string,
 /**
  * Get summary statistics for a metric.
  */
-export function getMetricSummary(name: string): MetricSummary | null {
+function getMetricSummary(name: string): MetricSummary | null {
   const samples = metricSamples.get(name);
   if (!samples || samples.length === 0) {
     return null;
@@ -174,7 +170,7 @@ export function getMetricSummary(name: string): MetricSummary | null {
 /**
  * Get summaries for all tracked metrics.
  */
-export function getAllMetricSummaries(): MetricSummary[] {
+function getAllMetricSummaries(): MetricSummary[] {
   const summaries: MetricSummary[] = [];
 
   for (const name of metricSamples.keys()) {
@@ -282,7 +278,7 @@ export interface GcSample {
 /**
  * GC pressure summary for a tracked operation
  */
-export interface GcPressureSummary {
+interface GcPressureSummary {
   name: string;
   sampleCount: number;
   avgHeapDeltaBytes: number;
@@ -369,7 +365,7 @@ export function gcTrackSync<T>(name: string, fn: () => T): T {
 /**
  * Get GC pressure summary for a tracked operation.
  */
-export function getGcPressureSummary(name: string): GcPressureSummary | null {
+function getGcPressureSummary(name: string): GcPressureSummary | null {
   const samples = gcSamples.get(name);
   if (!samples || samples.length === 0) return null;
 
@@ -394,7 +390,7 @@ export function getGcPressureSummary(name: string): GcPressureSummary | null {
 /**
  * Get all GC pressure summaries.
  */
-export function getAllGcPressureSummaries(): GcPressureSummary[] {
+function getAllGcPressureSummaries(): GcPressureSummary[] {
   const summaries: GcPressureSummary[] = [];
   for (const name of gcSamples.keys()) {
     const summary = getGcPressureSummary(name);

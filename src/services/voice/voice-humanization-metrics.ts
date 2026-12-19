@@ -24,7 +24,7 @@ const log = getLogger().child({ module: 'VoiceHumanizationMetrics' });
 /**
  * Single metric event
  */
-export interface MetricEvent {
+interface MetricEvent {
   timestamp: number;
   sessionId: string;
   feature: string;
@@ -49,7 +49,7 @@ export interface FeatureMetrics {
 /**
  * Preemptive cache metrics
  */
-export interface CacheMetrics {
+interface CacheMetrics {
   totalAttempts: number;
   cacheHits: number;
   cacheMisses: number;
@@ -63,7 +63,7 @@ export interface CacheMetrics {
 /**
  * Turn prediction metrics
  */
-export interface TurnPredictionMetrics {
+interface TurnPredictionMetrics {
   totalPredictions: number;
   correctPredictions: number;
   falseTakeTurns: number;
@@ -76,7 +76,7 @@ export interface TurnPredictionMetrics {
 /**
  * Laughter detection metrics
  */
-export interface LaughterMetrics {
+interface LaughterMetrics {
   totalDetections: number;
   confirmedLaughter: number;
   falsePositives: number;
@@ -154,7 +154,7 @@ const MAX_LATENCIES = 1000;
 /**
  * Record a generic metric event
  */
-export function recordMetric(
+function recordMetric(
   sessionId: string,
   feature: string,
   event: string,
@@ -311,7 +311,7 @@ export function recordFeatureUsage(sessionId: string, feature: string, triggered
 /**
  * Get cache metrics
  */
-export function getCacheMetrics(): CacheMetrics {
+function getCacheMetrics(): CacheMetrics {
   const attempts = store.cacheAttempts;
   const hits = attempts.filter((a) => a.hit);
   const misses = attempts.filter((a) => !a.hit);
@@ -352,7 +352,7 @@ export function getCacheMetrics(): CacheMetrics {
 /**
  * Get turn prediction metrics
  */
-export function getTurnPredictionMetrics(): TurnPredictionMetrics {
+function getTurnPredictionMetrics(): TurnPredictionMetrics {
   const predictions = store.turnPredictions;
   const correct = predictions.filter((p) => p.predicted === p.actual);
   const falseTakeTurns = predictions.filter((p) => p.predicted && !p.actual);
@@ -381,7 +381,7 @@ export function getTurnPredictionMetrics(): TurnPredictionMetrics {
 /**
  * Get laughter detection metrics
  */
-export function getLaughterMetrics(): LaughterMetrics {
+function getLaughterMetrics(): LaughterMetrics {
   const detections = store.laughterDetections.filter((d) => d.detected);
   const confirmed = detections.filter((d) => d.confirmed);
   const falsePositives = detections.filter((d) => !d.confirmed);
@@ -410,7 +410,7 @@ export function getLaughterMetrics(): LaughterMetrics {
 /**
  * Get latency percentiles
  */
-export function getLatencyPercentiles(): { p50: number; p90: number; p95: number; p99: number } {
+function getLatencyPercentiles(): { p50: number; p90: number; p95: number; p99: number } {
   if (store.latencies.length === 0) {
     return { p50: 0, p90: 0, p95: 0, p99: 0 };
   }

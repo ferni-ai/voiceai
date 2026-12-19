@@ -125,7 +125,7 @@ export type CartesiaEmotion = (typeof CARTESIA_EMOTIONS)[keyof typeof CARTESIA_E
 /**
  * Maps conversation mood states to appropriate Cartesia emotions
  */
-export const MOOD_TO_EMOTIONS: Record<string, CartesiaEmotion[]> = {
+const MOOD_TO_EMOTIONS: Record<string, CartesiaEmotion[]> = {
   // Energy states
   high_energy: ['excited', 'enthusiastic', 'happy'],
   medium_energy: ['content', 'curious', 'calm'],
@@ -164,7 +164,7 @@ export function getEmotionForMood(mood: string): CartesiaEmotion {
 // SPEED/VOLUME PROFILES
 // ============================================================================
 
-export interface VoiceProfile {
+interface VoiceProfile {
   speed: number; // 0.6 - 1.5
   volume: number; // 0.5 - 2.0
   emotion?: CartesiaEmotion;
@@ -173,7 +173,7 @@ export interface VoiceProfile {
 /**
  * Voice profiles for different conversational moments
  */
-export const VOICE_PROFILES: Record<string, VoiceProfile> = {
+const VOICE_PROFILES: Record<string, VoiceProfile> = {
   // Energy variations
   excited: { speed: 1.15, volume: 1.2, emotion: 'excited' },
   very_excited: { speed: 1.25, volume: 1.3, emotion: 'enthusiastic' },
@@ -214,7 +214,7 @@ export const VOICE_PROFILES: Record<string, VoiceProfile> = {
 /**
  * Get voice profile for a moment type
  */
-export function getVoiceProfile(moment: string): VoiceProfile {
+function getVoiceProfile(moment: string): VoiceProfile {
   return VOICE_PROFILES[moment] || VOICE_PROFILES.neutral;
 }
 
@@ -225,35 +225,35 @@ export function getVoiceProfile(moment: string): VoiceProfile {
 /**
  * Clamp speed to Cartesia's valid range (0.6 - 1.5)
  */
-export function clampSpeed(speed: number): number {
+function clampSpeed(speed: number): number {
   return Math.max(0.6, Math.min(1.5, speed));
 }
 
 /**
  * Clamp volume to Cartesia's valid range (0.5 - 2.0)
  */
-export function clampVolume(volume: number): number {
+function clampVolume(volume: number): number {
   return Math.max(0.5, Math.min(2.0, volume));
 }
 
 /**
  * Generate SSML emotion tag
  */
-export function emotionTag(emotion: CartesiaEmotion): string {
+function emotionTag(emotion: CartesiaEmotion): string {
   return `<emotion value="${emotion}"/>`;
 }
 
 /**
  * Generate SSML speed tag
  */
-export function speedTag(ratio: number): string {
+function speedTag(ratio: number): string {
   return `<speed ratio="${clampSpeed(ratio).toFixed(2)}"/>`;
 }
 
 /**
  * Generate SSML volume tag
  */
-export function volumeTag(ratio: number): string {
+function volumeTag(ratio: number): string {
   return `<volume ratio="${clampVolume(ratio).toFixed(2)}"/>`;
 }
 
@@ -270,7 +270,7 @@ export function breakTag(ms: number): string {
 /**
  * Generate a complete voice profile as SSML prefix
  */
-export function voiceProfileToSsml(profile: VoiceProfile): string {
+function voiceProfileToSsml(profile: VoiceProfile): string {
   let ssml = '';
   ssml += speedTag(profile.speed);
   ssml += volumeTag(profile.volume);
@@ -331,7 +331,7 @@ export const REALIZATIONS = [
 /**
  * Get a random element from an array
  */
-export function randomFrom<T>(arr: readonly T[]): T {
+function randomFrom<T>(arr: readonly T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 
@@ -342,7 +342,7 @@ export function randomFrom<T>(arr: readonly T[]): T {
 /**
  * Suggested emotion progressions for different conversation arcs
  */
-export const EMOTION_PROGRESSIONS: Record<string, CartesiaEmotion[]> = {
+const EMOTION_PROGRESSIONS: Record<string, CartesiaEmotion[]> = {
   // Building excitement
   building_excitement: ['curious', 'anticipation', 'excited', 'enthusiastic'],
 

@@ -97,7 +97,7 @@ const sessionMentions = new Map<string, TopicMention[]>();
 /**
  * Detect if a topic was mentioned and whether it was deflected.
  */
-export function detectTopicAndDeflection(
+function detectTopicAndDeflection(
   transcript: string,
   previousTopic?: string
 ): {
@@ -146,7 +146,7 @@ export function detectTopicAndDeflection(
 /**
  * Track a topic mention in the current session.
  */
-export function trackTopicMention(
+function trackTopicMention(
   userId: string,
   topic: string,
   wasDeflected: boolean,
@@ -168,7 +168,7 @@ export function trackTopicMention(
 /**
  * Analyze session mentions to detect unsaid patterns.
  */
-export function analyzeSessionForUnsaidTopics(userId: string): UnsaidTopic[] {
+function analyzeSessionForUnsaidTopics(userId: string): UnsaidTopic[] {
   const unsaidTopics: UnsaidTopic[] = [];
 
   for (const [key, mentions] of Array.from(sessionMentions.entries())) {
@@ -222,7 +222,7 @@ export function analyzeSessionForUnsaidTopics(userId: string): UnsaidTopic[] {
 /**
  * Save an unsaid topic to Firestore.
  */
-export async function saveUnsaidTopic(userId: string, topic: UnsaidTopic): Promise<void> {
+async function saveUnsaidTopic(userId: string, topic: UnsaidTopic): Promise<void> {
   try {
     const db = getFirestoreDb();
     if (!db) return;
@@ -246,7 +246,7 @@ export async function saveUnsaidTopic(userId: string, topic: UnsaidTopic): Promi
 /**
  * Get all active unsaid topics for a user.
  */
-export async function getUnsaidTopics(userId: string): Promise<UnsaidTopic[]> {
+async function getUnsaidTopics(userId: string): Promise<UnsaidTopic[]> {
   try {
     const db = getFirestoreDb();
     if (!db) return [];
@@ -270,7 +270,7 @@ export async function getUnsaidTopics(userId: string): Promise<UnsaidTopic[]> {
 /**
  * Mark an unsaid topic as surfaced (we brought it up gently).
  */
-export async function markTopicSurfaced(userId: string, topicId: string): Promise<void> {
+async function markTopicSurfaced(userId: string, topicId: string): Promise<void> {
   try {
     const db = getFirestoreDb();
     if (!db) return;
@@ -296,7 +296,7 @@ export async function markTopicSurfaced(userId: string, topicId: string): Promis
 /**
  * Mark topic as resolved.
  */
-export async function markTopicResolved(userId: string, topicId: string): Promise<void> {
+async function markTopicResolved(userId: string, topicId: string): Promise<void> {
   try {
     const db = getFirestoreDb();
     if (!db) return;
@@ -373,7 +373,7 @@ export async function buildUnsaidWordsContext(userId: string): Promise<string> {
 /**
  * Generate a gentle prompt to surface an unsaid topic.
  */
-export function generateSurfacingPrompt(topic: UnsaidTopic): string {
+function generateSurfacingPrompt(topic: UnsaidTopic): string {
   const prompts: Record<UnsaidTopic['category'], string[]> = {
     person: [
       `You've mentioned ${topic.topic} a few times but we haven't really talked about them. Is there something on your mind?`,
@@ -420,7 +420,7 @@ export function generateSurfacingPrompt(topic: UnsaidTopic): string {
 /**
  * Clear session data for a user (call at end of session).
  */
-export function clearSession(userId: string): void {
+function clearSession(userId: string): void {
   for (const key of Array.from(sessionMentions.keys())) {
     if (key.startsWith(`${userId}:`)) {
       sessionMentions.delete(key);
@@ -431,7 +431,7 @@ export function clearSession(userId: string): void {
 /**
  * End session and persist findings.
  */
-export async function endSessionAndPersist(userId: string): Promise<void> {
+async function endSessionAndPersist(userId: string): Promise<void> {
   const topics = analyzeSessionForUnsaidTopics(userId);
 
   for (const topic of topics) {

@@ -69,7 +69,7 @@ async function notifyCircuitStateChange(
 // TYPES
 // ============================================================================
 
-export interface ConnectionHealth {
+interface ConnectionHealth {
   sessionId: string;
   isHealthy: boolean;
   lastSuccessfulRequestAt?: number;
@@ -99,7 +99,7 @@ export interface ConnectionHealth {
 // CIRCUIT BREAKER STATE (Global - affects all sessions)
 // ============================================================================
 
-export type CircuitState = 'closed' | 'open' | 'half-open';
+type CircuitState = 'closed' | 'open' | 'half-open';
 
 export interface CircuitBreakerState {
   state: CircuitState;
@@ -344,14 +344,14 @@ export function isConnectionHealthy(sessionId: string): boolean {
 /**
  * Get health statistics for a session.
  */
-export function getConnectionHealthStats(sessionId: string): ConnectionHealth | null {
+function getConnectionHealthStats(sessionId: string): ConnectionHealth | null {
   return connectionHealth.get(sessionId) || null;
 }
 
 /**
  * Get health statistics for all sessions (for dashboard).
  */
-export function getAllHealthStats(): ConnectionHealth[] {
+function getAllHealthStats(): ConnectionHealth[] {
   return Array.from(connectionHealth.values());
 }
 
@@ -439,7 +439,7 @@ export function shouldAttemptReconnection(sessionId: string): boolean {
  * Reset reconnection state after successful reconnection.
  * Resets backoff counter and updates circuit breaker.
  */
-export function clearReconnectionFlag(sessionId: string): void {
+function clearReconnectionFlag(sessionId: string): void {
   const health = connectionHealth.get(sessionId);
   if (health) {
     health.reconnectionTriggered = false;
@@ -458,7 +458,7 @@ export function clearReconnectionFlag(sessionId: string): void {
  * Record a failed reconnection attempt.
  * Updates circuit breaker state.
  */
-export function recordReconnectionFailure(sessionId: string): void {
+function recordReconnectionFailure(sessionId: string): void {
   const health = connectionHealth.get(sessionId);
   if (health) {
     health.reconnectionTriggered = false; // Allow future attempts
@@ -475,7 +475,7 @@ export function recordReconnectionFailure(sessionId: string): void {
 /**
  * Get the current backoff state for a session.
  */
-export function getBackoffState(sessionId: string): {
+function getBackoffState(sessionId: string): {
   attempts: number;
   maxAttempts: number;
   nextAllowedAt?: number;
@@ -502,7 +502,7 @@ export function getBackoffState(sessionId: string): {
 /**
  * Reset backoff state for a session (use after manual intervention).
  */
-export function resetBackoff(sessionId: string): void {
+function resetBackoff(sessionId: string): void {
   const health = connectionHealth.get(sessionId);
   if (health) {
     health.reconnectionAttempts = 0;
@@ -600,7 +600,7 @@ function recordCircuitFailure(): void {
 /**
  * Manually reset the circuit breaker (for admin intervention).
  */
-export function resetCircuitBreaker(): void {
+function resetCircuitBreaker(): void {
   circuitBreaker.state = 'closed';
   circuitBreaker.failureCount = 0;
   circuitBreaker.openedAt = undefined;
@@ -933,7 +933,7 @@ export function exportPrometheusMetrics(): string {
  * Clean up sessions that haven't had any activity within TTL.
  * This prevents memory leaks from sessions that exit without calling stopHealthMonitoring.
  */
-export function cleanupOrphanedSessions(): number {
+function cleanupOrphanedSessions(): number {
   const now = Date.now();
   const orphanedSessions: string[] = [];
 
@@ -1002,7 +1002,7 @@ export function stopOrphanCleanup(): void {
 /**
  * Clear all state (for testing or complete shutdown).
  */
-export function clearAllState(): void {
+function clearAllState(): void {
   // Stop orphan cleanup
   stopOrphanCleanup();
 

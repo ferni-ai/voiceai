@@ -121,14 +121,14 @@ const LANGUAGE_MAP: Record<string, SupportedLocale> = {
 /**
  * Check if a locale is supported
  */
-export function isSupportedLocale(locale: string): locale is SupportedLocale {
+function isSupportedLocale(locale: string): locale is SupportedLocale {
   return LOCALE_METADATA.some((meta) => meta.code === locale);
 }
 
 /**
  * Normalize a language code to a supported locale
  */
-export function normalizeLocale(langCode: string): SupportedLocale | null {
+function normalizeLocale(langCode: string): SupportedLocale | null {
   const normalized = langCode.toLowerCase().trim();
 
   // Direct match
@@ -153,7 +153,7 @@ export function normalizeLocale(langCode: string): SupportedLocale | null {
 /**
  * Get locale from URL parameter
  */
-export function getLocaleFromURL(): SupportedLocale | null {
+function getLocaleFromURL(): SupportedLocale | null {
   if (typeof window === 'undefined') return null;
 
   const params = new URLSearchParams(window.location.search);
@@ -169,7 +169,7 @@ export function getLocaleFromURL(): SupportedLocale | null {
 /**
  * Get locale from URL path (e.g., /es/pricing)
  */
-export function getLocaleFromPath(): SupportedLocale | null {
+function getLocaleFromPath(): SupportedLocale | null {
   if (typeof window === 'undefined') return null;
 
   const pathSegments = window.location.pathname.split('/').filter(Boolean);
@@ -184,7 +184,7 @@ export function getLocaleFromPath(): SupportedLocale | null {
 /**
  * Get locale from browser's navigator.languages
  */
-export function getLocaleFromBrowser(): SupportedLocale | null {
+function getLocaleFromBrowser(): SupportedLocale | null {
   if (typeof navigator === 'undefined') return null;
 
   // Try navigator.languages (array of preferred languages)
@@ -224,7 +224,7 @@ export function getPersistedLocale(): SupportedLocale | null {
 /**
  * Get locale from cookie (for SSR scenarios)
  */
-export function getLocaleFromCookie(): SupportedLocale | null {
+function getLocaleFromCookie(): SupportedLocale | null {
   if (typeof document === 'undefined') return null;
 
   const cookies = document.cookie.split(';');
@@ -318,7 +318,7 @@ export function clearPersistedLocale(): void {
  * parseAcceptLanguage('en-US,en;q=0.9,es;q=0.8')
  * // [{ locale: 'en-US', quality: 1 }, { locale: 'en', quality: 0.9 }, ...]
  */
-export function parseAcceptLanguage(header: string): Array<{ locale: string; quality: number }> {
+function parseAcceptLanguage(header: string): Array<{ locale: string; quality: number }> {
   if (!header) return [];
 
   return header
@@ -354,7 +354,7 @@ export function getLocaleFromAcceptLanguage(header: string): SupportedLocale {
 /**
  * Get URL with locale prefix
  */
-export function getLocalizedURL(
+function getLocalizedURL(
   url: string,
   locale: SupportedLocale,
   defaultLocale: SupportedLocale = DEFAULT_LOCALE
@@ -372,7 +372,7 @@ export function getLocalizedURL(
 /**
  * Remove locale prefix from URL
  */
-export function stripLocaleFromURL(url: string): { path: string; locale: SupportedLocale | null } {
+function stripLocaleFromURL(url: string): { path: string; locale: SupportedLocale | null } {
   const segments = url.split('/').filter(Boolean);
   const firstSegment = segments[0];
 
