@@ -19,7 +19,7 @@ import {
   initializeCognitiveSession,
   loadCognitiveFromProfile,
   syncCognitiveToProfile,
-} from '../memory/cognitive-memory.js';
+} from '../memory/index.js';
 
 const logger = getLogger();
 
