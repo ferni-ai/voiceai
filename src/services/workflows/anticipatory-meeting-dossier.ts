@@ -10,7 +10,7 @@
  */
 
 import { forgottenTopicsOrNull, isForgotten } from '../../memory/index.js';
-import type { CalendarEvent } from '../calendar/types.js';
+import type { CalendarEvent } from '../calendar/index.js';
 
 export interface MeetingDossierPort {
   loadInputs(userId: string): Promise<{

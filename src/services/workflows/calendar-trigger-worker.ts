@@ -14,7 +14,7 @@ import { createLogger } from '../../utils/safe-logger.js';
 import { listTokenUsers } from '../identity/google-calendar-token-store.js';
 import { getWorkflowEngine } from './workflow-engine.js';
 import { getActiveWorkflows, type Workflow } from '../stores/workflow-store.js';
-import type { CalendarEvent } from '../calendar/types.js';
+import type { CalendarEvent } from '../calendar/index.js';
 import { preMeetingPushWords, type PreMeetingAttendee } from './pre-meeting-push-words.js';
 import {
   buildAnticipatoryMeetingDossier,
