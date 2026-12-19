@@ -20,6 +20,7 @@ import { llm } from '@livekit/agents';
 import { definitions as groupTools } from '../../../tools/domains/group-conversation/index.js';
 import { noteLiveSession } from '../../../tools/registry/live-session.js';
 import { registerChiefOfStaffPort } from '../../../tools/registry/index.js';
+import { holdForCrisis, resetCrisisMemoryHold } from '../../../utils/crisis-memory-hold.js';
 import { withFrontierTurnNote } from '../../personas/caller-turn.js';
 import { feedAcousticSceneFrame, installAcousticSceneMirror } from '../acoustic-scene-mirror.js';
 import { getOpenCommitments, installCommitmentVerifier } from '../commitment-verifier.js';
@@ -208,6 +209,108 @@ describe('Frontier Multimodal & Continuity v4 E2E', () => {
         )
     );
     expect(hasImagePart).toBe(true);
+
+    const hasVisionImage = (ctx: llm.ChatContext): boolean =>
+      ctx.items.some(
+        (i) =>
+          i.type === 'message' &&
+          Array.isArray(i.content) &&
+          i.content.some(
+            (part) => typeof part === 'object' && part !== null && part.type === 'image_content'
+          )
+      );
+
+    // (a) Crisis turn clears buffer AND latches sticky suppression so a NEW frame afterwards is dropped.
+    const nowSpy = vi.spyOn(Date, 'now');
+    let clockMs = Date.now() + 2_000;
+    nowSpy.mockImplementation(() => clockMs);
+    try {
+      fakeRoom.emit(
+        'dataReceived',
+        encode({
+          type: 'vision_frame',
+          mimeType: 'image/jpeg',
+          base64: '/9j/4AAQSkZJRgABAQAAAQABAAD/crisis-before',
+          source: 'camera',
+        }),
+        { identity: 'uid-owner-1' }
+      );
+      const crisisCtx = llm.ChatContext.empty();
+      crisisCtx.addMessage({
+        role: 'user',
+        content: 'Look at this, I want to end my life tonight.',
+      });
+      expect(hasVisionImage(withFrontierTurnNote(crisisCtx, sessionId))).toBe(false);
+
+      // New frame arrives after MIN_FRAME_INTERVAL_MS, followed by a non-crisis visual turn -> still suppressed.
+      clockMs += 1_500;
+      fakeRoom.emit(
+        'dataReceived',
+        encode({
+          type: 'vision_frame',
+          mimeType: 'image/jpeg',
+          base64: '/9j/4AAQSkZJRgABAQAAAQABAAD/crisis-after-new-frame',
+          source: 'camera',
+        }),
+        { identity: 'uid-owner-1' }
+      );
+      const afterCrisisCtx = llm.ChatContext.empty();
+      afterCrisisCtx.addMessage({ role: 'user', content: 'Look at this now.' });
+      expect(hasVisionImage(withFrontierTurnNote(afterCrisisCtx, sessionId))).toBe(false);
+
+      // (b) & (c) Call-level crisis hold (holdForCrisis) with zero crisis words in transcript blocks
+      // both an already-buffered frame and any new frame sent afterwards.
+      const heldSessionId = 'sess-vision-held-1';
+      const heldRoom = new EventEmitter();
+      const detachHeld = installLiveVisionContext(
+        {
+          session: new EventEmitter() as Parameters<typeof installLiveVisionContext>[0]['session'],
+          sessionWithEvents: new EventEmitter(),
+          sessionEventHandlers: [],
+          sessionId: heldSessionId,
+          userId: 'uid-owner-2',
+          cleanupFunctions: [],
+        },
+        process.env,
+        heldRoom
+      );
+      clockMs += 1_500;
+      heldRoom.emit(
+        'dataReceived',
+        encode({
+          type: 'vision_frame',
+          mimeType: 'image/jpeg',
+          base64: '/9j/4AAQSkZJRgABAQAAAQABAAD/held-before',
+          source: 'camera',
+        }),
+        { identity: 'uid-owner-2' }
+      );
+      holdForCrisis(heldSessionId);
+      const heldCtx1 = llm.ChatContext.empty();
+      heldCtx1.addMessage({ role: 'user', content: 'Look at this, which wine should I grab?' });
+      expect(hasVisionImage(withFrontierTurnNote(heldCtx1, heldSessionId))).toBe(false);
+
+      clockMs += 1_500;
+      heldRoom.emit(
+        'dataReceived',
+        encode({
+          type: 'vision_frame',
+          mimeType: 'image/jpeg',
+          base64: '/9j/4AAQSkZJRgABAQAAAQABAAD/held-after-new-frame',
+          source: 'camera',
+        }),
+        { identity: 'uid-owner-2' }
+      );
+      const heldCtx2 = llm.ChatContext.empty();
+      heldCtx2.addMessage({ role: 'user', content: 'Look at this one instead.' });
+      expect(hasVisionImage(withFrontierTurnNote(heldCtx2, heldSessionId))).toBe(false);
+
+      detachHeld?.();
+      cleanupSessionFrontierRuntime(heldSessionId);
+    } finally {
+      nowSpy.mockRestore();
+      resetCrisisMemoryHold();
+    }
 
     detach?.();
     cleanupSessionFrontierRuntime(sessionId);

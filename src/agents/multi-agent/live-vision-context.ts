@@ -14,7 +14,9 @@
 
 import { getJobContext, llm } from '@livekit/agents';
 import { flagOn, type Env } from '../../config/env-flag.js';
+import { crisisMemoryHeld } from '../../utils/crisis-memory-hold.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import { detectCrisis } from '../safety/crisis-guard.js';
 import type { LiveCallBehaviorsInput } from './live-call-behaviors.js';
 
 const log = createLogger({ module: 'LiveVisionContext' });
@@ -56,6 +58,7 @@ interface VisionState {
   readonly ownerIdentity?: string;
   latest: SharedVisionFrame | null;
   lastAcceptedAtMs: number;
+  crisisSuppressed: boolean;
 }
 
 const visionBySessionId = new Map<string, VisionState>();
@@ -88,6 +91,11 @@ function ingestSharedVisionFrame(
 ): boolean {
   const state = visionBySessionId.get(sessionId);
   if (!state) return false;
+  if (state.crisisSuppressed || crisisMemoryHeld(sessionId)) {
+    state.crisisSuppressed = true;
+    state.latest = null;
+    return false;
+  }
   if (state.ownerIdentity && frame.senderIdentity && frame.senderIdentity !== state.ownerIdentity) {
     return false;
   }
@@ -125,7 +133,19 @@ export function consumeSessionVisionImage(
   transcript = '',
   nowMs = Date.now()
 ): { readonly image: llm.ImageContent; readonly note: string } | null {
-  const frame = visionBySessionId.get(sessionId)?.latest;
+  const state = visionBySessionId.get(sessionId);
+  if (
+    state?.crisisSuppressed ||
+    crisisMemoryHeld(sessionId) ||
+    (transcript && detectCrisis(transcript).isCrisis)
+  ) {
+    if (state) {
+      state.crisisSuppressed = true;
+      state.latest = null;
+    }
+    return null;
+  }
+  const frame = state?.latest;
   if (!frame || nowMs - frame.capturedAtMs > MAX_FRAME_AGE_MS) return null;
   if (frame.consumed && !hasVisualIntent(transcript)) return null;
 
@@ -172,6 +192,7 @@ export function installLiveVisionContext(
     ownerIdentity: input.userId,
     latest: null,
     lastAcceptedAtMs: -Infinity,
+    crisisSuppressed: crisisMemoryHeld(input.sessionId),
   };
   visionBySessionId.set(input.sessionId, state);
 
