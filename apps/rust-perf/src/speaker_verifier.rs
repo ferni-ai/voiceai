@@ -412,7 +412,63 @@ pub struct NativeSpeakerVerifyResult {
 #[cfg(feature = "napi")]
 #[napi]
 pub struct NativeSpeakerVerifier {
-    inner: SpeakerVerifier,
+    inner: Arc<Mutex<SpeakerVerifier>>,
+}
+
+#[cfg(feature = "napi")]
+pub struct SpeakerEnrollTask {
+    inner: Arc<Mutex<SpeakerVerifier>>,
+    samples: Vec<i16>,
+}
+
+#[cfg(feature = "napi")]
+#[napi]
+impl Task for SpeakerEnrollTask {
+    type Output = bool;
+    type JsValue = bool;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let mut guard = self
+            .inner
+            .lock()
+            .map_err(|_| Error::from_reason("speaker verifier lock poisoned"))?;
+        Ok(guard.enroll_i16(&self.samples))
+    }
+
+    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
+        Ok(output)
+    }
+}
+
+#[cfg(feature = "napi")]
+pub struct SpeakerScoreTask {
+    inner: Arc<Mutex<SpeakerVerifier>>,
+    samples: Vec<i16>,
+}
+
+#[cfg(feature = "napi")]
+#[napi]
+impl Task for SpeakerScoreTask {
+    type Output = SpeakerVerifyResult;
+    type JsValue = NativeSpeakerVerifyResult;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let mut guard = self
+            .inner
+            .lock()
+            .map_err(|_| Error::from_reason("speaker verifier lock poisoned"))?;
+        Ok(guard.score_i16(&self.samples))
+    }
+
+    fn resolve(&mut self, _env: Env, r: Self::Output) -> Result<Self::JsValue> {
+        Ok(NativeSpeakerVerifyResult {
+            primary_speaker_score: r.primary_speaker_score as f64,
+            is_secondary_speaker: r.is_secondary_speaker,
+            enrolled: r.enrolled,
+            enrolled_ms: r.enrolled_ms as f64,
+            using_onnx: r.using_onnx,
+        })
+    }
 }
 
 #[cfg(feature = "napi")]
@@ -437,18 +493,40 @@ impl NativeSpeakerVerifier {
         }
         cfg.onnx_model_path = onnx_model_path;
         Self {
-            inner: SpeakerVerifier::new(cfg),
+            inner: Arc::new(Mutex::new(SpeakerVerifier::new(cfg))),
         }
     }
 
     #[napi]
     pub fn enroll_frame(&mut self, samples: Int16Array) -> bool {
-        self.inner.enroll_i16(samples.as_ref())
+        self.inner
+            .lock()
+            .map(|mut g| g.enroll_i16(samples.as_ref()))
+            .unwrap_or(false)
+    }
+
+    /// Run voiceprint enrollment (including ONNX encoder) on the libuv worker pool (0 ms main-loop stall).
+    #[napi]
+    pub fn enroll_frame_async(&self, samples: Int16Array) -> AsyncTask<SpeakerEnrollTask> {
+        AsyncTask::new(SpeakerEnrollTask {
+            inner: Arc::clone(&self.inner),
+            samples: samples.as_ref().to_vec(),
+        })
     }
 
     #[napi]
     pub fn score_frame(&mut self, samples: Int16Array) -> NativeSpeakerVerifyResult {
-        let r = self.inner.score_i16(samples.as_ref());
+        let r = self
+            .inner
+            .lock()
+            .map(|mut g| g.score_i16(samples.as_ref()))
+            .unwrap_or(SpeakerVerifyResult {
+                primary_speaker_score: 1.0,
+                is_secondary_speaker: false,
+                enrolled: false,
+                enrolled_ms: 0.0,
+                using_onnx: false,
+            });
         NativeSpeakerVerifyResult {
             primary_speaker_score: r.primary_speaker_score as f64,
             is_secondary_speaker: r.is_secondary_speaker,
@@ -458,9 +536,20 @@ impl NativeSpeakerVerifier {
         }
     }
 
+    /// Run speaker verification scoring (including ONNX encoder) on the libuv worker pool (0 ms main-loop stall).
+    #[napi]
+    pub fn score_frame_async(&self, samples: Int16Array) -> AsyncTask<SpeakerScoreTask> {
+        AsyncTask::new(SpeakerScoreTask {
+            inner: Arc::clone(&self.inner),
+            samples: samples.as_ref().to_vec(),
+        })
+    }
+
     #[napi]
     pub fn reset(&mut self) {
-        self.inner.reset();
+        if let Ok(mut g) = self.inner.lock() {
+            g.reset();
+        }
     }
 }
 
