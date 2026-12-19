@@ -21,7 +21,11 @@
  */
 
 import { installBackClosesOverlay } from './back-closes-overlay.js';
-import { CLOSED_MARK, installClosedDialogInert, releaseClosedInert } from './closed-dialog-inert.js';
+import {
+  CLOSED_MARK,
+  installClosedDialogInert,
+  releaseClosedInert,
+} from './closed-dialog-inert.js';
 
 const DIALOG_SELECTOR = '[role="dialog"], [role="alertdialog"]';
 const FOCUSABLE =
@@ -45,9 +49,11 @@ function isShown(el: HTMLElement): boolean {
   const hiddenBy = `[inert]:not([${CLOSED_MARK}]), [aria-hidden="true"]`; // closed-dialog-inert's own mark is lifted on open
   if (!el.isConnected || el.getClientRects().length === 0 || el.closest(hiddenBy)) return false;
   const style = getComputedStyle(el);
-  if (style.visibility === 'hidden' || style.display === 'none' || style.pointerEvents === 'none') return false;
+  if (style.visibility === 'hidden' || style.display === 'none' || style.pointerEvents === 'none')
+    return false;
   let opacity = 1;
-  for (let node: HTMLElement | null = el; node; node = node.parentElement) opacity *= Number(getComputedStyle(node).opacity || 1);
+  for (let node: HTMLElement | null = el; node; node = node.parentElement)
+    opacity *= Number(getComputedStyle(node).opacity || 1);
   if (opacity < 0.05) return false;
   const r = el.getBoundingClientRect();
   return r.right > 0 && r.bottom > 0 && r.left < window.innerWidth && r.top < window.innerHeight;
@@ -76,7 +82,8 @@ function focusablesIn(dialog: HTMLElement): HTMLElement[] {
 
 function focusInto(dialog: HTMLElement): void {
   if (dialog.contains(document.activeElement)) return;
-  const target = dialog.querySelector<HTMLElement>('[autofocus]') ?? focusablesIn(dialog)[0] ?? dialog;
+  const target =
+    dialog.querySelector<HTMLElement>('[autofocus]') ?? focusablesIn(dialog)[0] ?? dialog;
   if (target === dialog && !dialog.hasAttribute('tabindex')) dialog.setAttribute('tabindex', '-1');
   target.focus({ preventScroll: true });
 }
@@ -96,28 +103,36 @@ function opened(dialog: HTMLElement, framesLeft = MAX_WAIT_FRAMES): void {
     }
     if (!isModalDialog(dialog)) return;
     stack.push({ dialog, returnTo: document.activeElement });
+    syncBackgroundInert(true);
     releaseClosedInert(dialog);
     focusInto(dialog);
   });
 }
 
-/**
- * Where focus goes when the element that opened a dialog is no longer on
- * screen. Most panels open from a menu row, and on desktop the menu closes as
- * the panel opens, so by Escape the row is hidden (or the browser has already
- * moved focus to <body>, which is no place to return to); the menu button is
- * the nearest visible stand-in.
- */
-const RETURN_FALLBACK = '.settings-trigger';
+const RETURN_FALLBACKS = ['.settings-trigger', '.mobile-menu-trigger'];
+
+/** Mark #app inert + aria-hidden while a non-native modal dialog is open (VoiceOver/TalkBack). */
+function syncBackgroundInert(hasOpenModal: boolean): void {
+  const app = document.getElementById('app');
+  if (!app) return;
+  if (hasOpenModal) {
+    app.setAttribute('inert', '');
+    app.setAttribute('aria-hidden', 'true');
+  } else {
+    app.removeAttribute('inert');
+    app.removeAttribute('aria-hidden');
+  }
+}
 
 function closed(dialog: HTMLElement): void {
   const index = stack.findIndex((entry) => entry.dialog === dialog);
   if (index === -1) return;
   const [entry] = stack.splice(index, 1);
+  if (stack.length === 0) syncBackgroundInert(false);
   if (index !== stack.length) return; // a dialog underneath closed; focus stays on top
   const returnTo = entry?.returnTo;
-  const fallback = document.querySelector<HTMLElement>(RETURN_FALLBACK);
-  const target = [returnTo, fallback].find(
+  const fallbacks = RETURN_FALLBACKS.map((sel) => document.querySelector<HTMLElement>(sel));
+  const target = [returnTo, ...fallbacks].find(
     (el): el is HTMLElement => el instanceof HTMLElement && el !== document.body && isShown(el)
   );
   target?.focus({ preventScroll: true });
@@ -179,8 +194,17 @@ export function installDialogFocus(root: HTMLElement = document.body): () => voi
   const observer = new MutationObserver((records) => {
     for (const record of records) {
       if (record.type === 'attributes') {
-        if (record.attributeName === 'inert' && (record.target as Element).hasAttribute(CLOSED_MARK)) continue;
-        if (record.target instanceof HTMLElement && record.target.matches(DIALOG_SELECTOR)) changed(record.target);
+        if (
+          record.attributeName === 'inert' &&
+          (record.target as Element).hasAttribute(CLOSED_MARK)
+        )
+          continue;
+        if (record.target instanceof HTMLElement) {
+          if (record.target.matches(DIALOG_SELECTOR)) changed(record.target);
+          else if (record.target.id !== 'app') {
+            record.target.querySelectorAll<HTMLElement>(DIALOG_SELECTOR).forEach(changed);
+          }
+        }
         continue;
       }
       record.addedNodes.forEach((node) => each(node, (dialog) => opened(dialog)));
@@ -202,5 +226,6 @@ export function installDialogFocus(root: HTMLElement = document.body): () => voi
     observer.disconnect();
     document.removeEventListener('keydown', onKeydown, true);
     stack.length = 0;
+    syncBackgroundInert(false);
   };
 }
