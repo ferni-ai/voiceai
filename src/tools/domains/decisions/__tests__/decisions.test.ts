@@ -251,4 +251,73 @@ describe('Decision Support Domain Tools', () => {
       expect(result.length).toBeGreaterThan(200);
     });
   });
+
+  describe('assessRisk real-options reversibility (HORIZON0_OPTION_VALUE)', () => {
+    const prevFlag = process.env.HORIZON0_OPTION_VALUE;
+
+    afterEach(() => {
+      if (prevFlag === undefined) delete process.env.HORIZON0_OPTION_VALUE;
+      else process.env.HORIZON0_OPTION_VALUE = prevFlag;
+    });
+
+    it('keeps assessRisk output byte-identical when HORIZON0_OPTION_VALUE is off', async () => {
+      delete process.env.HORIZON0_OPTION_VALUE;
+      const toolDef = toolDefinitions.find((t) => t.id === 'assessRisk');
+      const tool = toolDef!.create(mockContext);
+
+      const withoutInputs = await tool.execute({
+        decision: 'Signing a 5-year lease',
+        option: 'Sign now',
+      });
+      const withInputs = await tool.execute({
+        decision: 'Signing a 5-year lease',
+        option: 'Sign now',
+        optionValue: {
+          expectedCommitValue: 2,
+          uncertaintyStd: 12,
+          reversalCost: 25,
+          delayOpportunityCost: 0.5,
+          infoReductionFraction: 0.85,
+        },
+      });
+
+      expect(withInputs).toBe(withoutInputs);
+      expect(withInputs).not.toContain('Real-Options Reversibility Analysis');
+    });
+
+    it('appends live real-options guidance for one-way and two-way doors when HORIZON0_OPTION_VALUE=on', async () => {
+      process.env.HORIZON0_OPTION_VALUE = 'on';
+      const toolDef = toolDefinitions.find((t) => t.id === 'assessRisk');
+      const tool = toolDef!.create(mockContext);
+
+      const oneWay = await tool.execute({
+        decision: 'Signing a 5-year lease',
+        option: 'Sign now',
+        optionValue: {
+          expectedCommitValue: 2,
+          uncertaintyStd: 12,
+          reversalCost: 25,
+          delayOpportunityCost: 0.5,
+          infoReductionFraction: 0.85,
+        },
+      });
+      expect(oneWay).toContain('Real-Options Reversibility Analysis');
+      expect(oneWay).toContain('One-way door');
+      expect(oneWay).toContain('Probe and wait');
+
+      const twoWay = await tool.execute({
+        decision: 'Trying a month-to-month coworking pass',
+        option: 'Start this month',
+        optionValue: {
+          expectedCommitValue: 10,
+          uncertaintyStd: 6,
+          reversalCost: 0.5,
+          delayOpportunityCost: 2,
+          infoReductionFraction: 0.4,
+        },
+      });
+      expect(twoWay).toContain('Two-way door');
+      expect(twoWay).toContain('Commit now');
+    });
+  });
 });

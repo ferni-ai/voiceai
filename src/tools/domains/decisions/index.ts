@@ -20,6 +20,7 @@ import { getLogger } from '../../../utils/safe-logger.js';
 import { z } from 'zod';
 import { DECISION_FRAMEWORKS } from './frameworks.js';
 import { getDecisionJournalPort } from './journal-port.js';
+import { formatOptionValueSection, optionValueParamsSchema } from './option-value-section.js';
 import { getToolDescription } from '../../utils/tool-descriptions.js';
 
 // ============================================================================
@@ -299,26 +300,18 @@ const assessRiskDef: ToolDefinition = {
         decision: z.string().describe('The decision'),
         option: z.string().describe('Option being assessed'),
         identifiedRisks: z.array(z.string()).optional().describe('Risks they have identified'),
+        optionValue: optionValueParamsSchema
+          .optional()
+          .describe('Optional quantitative inputs for real-options reversibility analysis'),
       }),
-      execute: async ({ decision, option, identifiedRisks }) => {
+      execute: async ({ decision, option, identifiedRisks, optionValue }) => {
         getLogger().info({ agentId: ctx.agentId, option }, 'Assessing risk');
 
-        let response = `**Risk Assessment**\n\n`;
-        response += `**Decision:** ${decision}\n`;
-        response += `**Option:** ${option}\n\n`;
-
+        let response = `**Risk Assessment**\n\n**Decision:** ${decision}\n**Option:** ${option}\n\n`;
         if (identifiedRisks?.length) {
-          response += `**Identified risks:**\n`;
-          identifiedRisks.forEach((r) => (response += `- ${r}\n`));
-          response += `\n`;
+          response += `**Identified risks:**\n${identifiedRisks.map((r) => `- ${r}`).join('\n')}\n\n`;
         }
-
-        response += `---\n\n`;
-
-        response += `**Risk Analysis Framework:**\n\n`;
-
-        response += `**For each risk, consider:**\n\n`;
-
+        response += `---\n\n**Risk Analysis Framework:**\n\n**For each risk, consider:**\n\n`;
         response += `**1. Probability** - How likely is this risk?\n`;
         response += `- Almost certain (>90%)\n`;
         response += `- Likely (60-90%)\n`;
@@ -342,6 +335,7 @@ const assessRiskDef: ToolDefinition = {
         response += `- How long to recover if this goes wrong?\n`;
         response += `- What resources would recovery require?\n`;
         response += `- Is there a point of no return?\n\n`;
+        response += formatOptionValueSection(optionValue);
 
         response += `---\n\n`;
 
