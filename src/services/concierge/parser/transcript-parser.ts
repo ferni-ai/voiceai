@@ -43,14 +43,14 @@ const CONFIRMATION_PATTERNS = [
 
 const AVAILABILITY_PATTERNS = [
   // Positive
-  /(?:we\s+)?(?:do\s+)?have\s+(?:availability|rooms?|space|openings?)/gi,
-  /(?:yes|yep|absolutely|definitely)[,.]?\s+(?:we\s+)?(?:can|have)/gi,
-  /(?:that\s+)?(?:works?|should\s+work)/gi,
-  /can\s+(?:accommodate|do\s+that|help)/gi,
+  /(?:we\s+)?(?:do\s+)?have\s+(?:availability|rooms?|space|openings?)/i,
+  /(?:yes|yep|absolutely|definitely)[,.]?\s+(?:we\s+)?(?:can|have)/i,
+  /(?:that\s+)?(?:works?|should\s+work)/i,
+  /can\s+(?:accommodate|do\s+that|help)/i,
   // Negative
-  /(?:unfortunately|sorry)[,.]?\s+(?:we\s+)?(?:don't|do\s+not|are\s+fully)/gi,
-  /(?:all\s+)?(?:booked|full|sold\s+out)/gi,
-  /no\s+(?:availability|rooms?|openings?)/gi,
+  /(?:unfortunately|sorry)[,.]?\s+(?:we\s+)?(?:don't|do\s+not|are\s+fully)/i,
+  /(?:all\s+)?(?:booked|full|sold\s+out)/i,
+  /no\s+(?:availability|rooms?|openings?)/i,
 ];
 
 const TIME_PATTERNS = [

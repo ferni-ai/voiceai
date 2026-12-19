@@ -7,11 +7,14 @@
  * PERSISTENCE: Uses Firestore for event storage and analytics aggregation.
  */
 
-import { getApps, initializeApp } from 'firebase-admin/app';
-import { FieldValue, type Firestore, type Query } from 'firebase-admin/firestore';
 import { getLogger } from '../../utils/safe-logger.js';
 import { cleanForFirestore } from '../../utils/firestore-utils.js';
-import { getAdminFirestore } from '../../utils/firebase-admin-app.js';
+import {
+  FieldValue,
+  getAdminFirestore,
+  type Firestore,
+  type Query,
+} from '../../utils/firebase-admin-app.js';
 
 const log = getLogger();
 
@@ -31,19 +34,6 @@ function getFirestore(): Firestore | null {
   firestoreInitAttempted = true;
 
   try {
-    if (getApps().length === 0) {
-      const projectId =
-        process.env.GCP_PROJECT_ID ||
-        process.env.FIREBASE_PROJECT_ID ||
-        process.env.GOOGLE_CLOUD_PROJECT;
-
-      if (projectId) {
-        initializeApp({ projectId });
-      } else {
-        initializeApp();
-      }
-    }
-
     firestoreInstance = getAdminFirestore();
     log.info('✅ Firestore initialized for game analytics');
     return firestoreInstance;

@@ -10,6 +10,7 @@
 
 import { llm } from '@livekit/agents';
 import { getLogger } from '../../../utils/safe-logger.js';
+import { lengthsOf } from '../../../utils/reply-for-log.js';
 import { z } from 'zod';
 import {
   getGamificationStore,
@@ -19,6 +20,7 @@ import {
 import { BADGE_DEFINITIONS, TITLE_PROGRESSION } from './gamification-constants.js';
 
 import { getToolDescription } from '../../utils/tool-descriptions.js';
+import { toolCallerId } from '../../registry/per-caller-tool.js';
 // ============================================================================
 // GAMIFICATION TOOLS V2
 // ============================================================================
@@ -34,8 +36,7 @@ export function createGamificationToolsV2() {
       description: getToolDescription('getGamificationProfileV2'),
       parameters: z.object({}),
       execute: async (_, { ctx }) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = toolCallerId({ ctx });
 
         const profile = await store.getProfile(userId);
         const title =
@@ -88,15 +89,14 @@ export function createGamificationToolsV2() {
         reason: z.string().describe('Reason for the XP award'),
       }),
       execute: async ({ amount, reason }, { ctx }) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = toolCallerId({ ctx });
 
         const result = await store.addXP(userId, amount, reason);
 
         // Update leaderboard
         await store.updateLeaderboardEntry(userId);
 
-        getLogger().info({ userId, amount, reason, ...result }, '⭐ XP awarded');
+        getLogger().info({ userId, amount, ...lengthsOf({ reason }), ...result }, '⭐ XP awarded');
 
         if (result.leveledUp) {
           const title =
@@ -131,8 +131,7 @@ export function createGamificationToolsV2() {
         badgeId: z.string().describe('The badge ID to award'),
       }),
       execute: async ({ badgeId }, { ctx }) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = toolCallerId({ ctx });
 
         // Check if badge exists
         const badgeDef = BADGE_DEFINITIONS.find((b) => b.id === badgeId);
@@ -195,8 +194,7 @@ export function createGamificationToolsV2() {
           .describe('Filter badges'),
       }),
       execute: async ({ filter = 'all' }, { ctx }) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = toolCallerId({ ctx });
 
         let earnedBadges: EarnedBadge[] = [];
 
@@ -269,8 +267,7 @@ export function createGamificationToolsV2() {
         limit: z.number().min(1).max(50).optional().describe('Number of entries to return'),
       }),
       execute: async ({ period = 'weekly', limit = 10 }, { ctx }) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = toolCallerId({ ctx });
 
         const leaderboard = await store.getLeaderboard(period, limit);
         const userRank = await store.getUserRank(userId, period);
@@ -306,8 +303,7 @@ export function createGamificationToolsV2() {
         shareProgress: z.boolean().optional().describe('Whether to share progress publicly'),
       }),
       execute: async ({ showOnLeaderboard, displayName, shareProgress }, { ctx }) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = toolCallerId({ ctx });
 
         await store.setLeaderboardPreferences(userId, {
           showOnLeaderboard,
@@ -342,8 +338,7 @@ export function createGamificationToolsV2() {
       description: getToolDescription('exportGamificationData'),
       parameters: z.object({}),
       execute: async (_, { ctx }) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = toolCallerId({ ctx });
 
         const exportData = await store.exportUserData(userId);
 
@@ -384,8 +379,7 @@ export function createGamificationToolsV2() {
           .describe('If true, merges with existing data. If false, overwrites.'),
       }),
       execute: async ({ data, mergeMode = true }, { ctx }) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = toolCallerId({ ctx });
 
         const result = await store.importUserData(userId, data, {
           mergeProfile: mergeMode,
@@ -411,8 +405,7 @@ export function createGamificationToolsV2() {
       description: getToolDescription('celebrateProgressV2'),
       parameters: z.object({}),
       execute: async (_, { ctx }) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = toolCallerId({ ctx });
 
         const profile = await store.getProfile(userId);
         const badges = await store.getUserBadges(userId);

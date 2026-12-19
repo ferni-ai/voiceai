@@ -26,6 +26,7 @@
  * @module CrisisConfirmedRisk
  */
 
+import { markCrisisConfirmed } from '../../utils/crisis-memory-hold.js';
 import { derivedHold, likelyMinor, statesUnder18 } from '../../utils/minor-care.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { resolveCrisisAdjudicatorMode } from './crisis-adjudicator.js';
@@ -131,6 +132,7 @@ function entry(call: string, now: number): CallRisk {
 
 /** Risk on this call that something besides one classifier read found: never eased again. */
 export function noteConfirmedRisk(call: string | undefined, env: Env = process.env): void {
+  markCrisisConfirmed(call);
   if (call && resolveConfirmedCallRisk(env) !== 'off') entry(call, Date.now()).confirmed = true;
 }
 

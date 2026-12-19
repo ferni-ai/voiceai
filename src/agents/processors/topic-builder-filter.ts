@@ -13,7 +13,7 @@
  * @module agents/processors/topic-builder-filter
  */
 
-import type { TopicCategory } from '../../intelligence/topic-tracker.js';
+import type { TopicCategory } from '../../intelligence/index.js';
 
 // ============================================================================
 // BUILDER CATEGORIES

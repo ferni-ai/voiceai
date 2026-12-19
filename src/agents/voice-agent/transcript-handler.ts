@@ -891,7 +891,7 @@ export function createTranscriptHandler(ctx: TranscriptHandlerContext): Transcri
       // 📊 MUSIC TRANSITION FEEDBACK
       // If music recently ended, record user's response for per-user learning
       // This helps the system learn what transition types work for each user
-      if (hasPendingMusicFeedback()) {
+      if (hasPendingMusicFeedback(sessionId)) {
         try {
           // Auto-detect feedback signals from what the user said
           const detectedFeedback = detectFeedbackFromResponse(cleanedTranscript);

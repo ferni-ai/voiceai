@@ -19,7 +19,7 @@ import type { AddressInfo } from 'node:net';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { Room } from '@livekit/rtc-node';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const TEST_TOKEN = 'test-twilio-auth-token';
 const PUBLIC_BASE = 'https://api.ferni.ai';
@@ -35,20 +35,6 @@ const h = vi.hoisted(() => {
     child: (): unknown => logger,
   };
   return { created, logger };
-});
-
-vi.mock('twilio', async (importOriginal) => {
-  const actual = await importOriginal<{ default: typeof import('twilio') }>();
-  const create = vi.fn(async (params: Record<string, unknown>) => {
-    h.created.push(params);
-    return { sid: 'CA0123456789abcdef0123456789abcdef' };
-  });
-  // The real validateRequest checks webhook signatures; only the client is faked.
-  const client = Object.assign(
-    vi.fn(() => ({ calls: { create } })),
-    { validateRequest: actual.default.validateRequest }
-  );
-  return { default: client };
 });
 
 vi.mock('../../../../utils/safe-logger.js', async (importOriginal) => {
@@ -106,6 +92,27 @@ afterAll(async () => {
 
 beforeEach(() => {
   h.created.length = 0;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+      if (String(input).endsWith('/Calls.json') && init?.body instanceof URLSearchParams) {
+        h.created.push({
+          url: init.body.get('Url'),
+          method: init.body.get('Method') ?? undefined,
+          statusCallback: init.body.get('StatusCallback'),
+        });
+        return new Response(JSON.stringify({ sid: 'CA0123456789abcdef0123456789abcdef' }), {
+          status: 201,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    })
+  );
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 interface Sent {

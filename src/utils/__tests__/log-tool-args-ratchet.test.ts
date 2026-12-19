@@ -3,7 +3,7 @@
  * string arguments from what the caller said ("remind me to call my aunt about her test
  * results"), so `getLogger().info(`Setting reminder: ${reminder}`)` writes the caller's words to
  * the prod log. log-tool-arg-shapes.ts says which calls do; log `lengthsOf({ reminder })`
- * (utils/log-lengths.ts), a count or an id instead.
+ * (utils/reply-for-log.ts), a count or an id instead.
  *
  * log-text-ratchet.test.ts reads conversation text and a memory record's words by name (`text`,
  * `transcript`...), and the name-key ratchet reads names; neither sees an argument called

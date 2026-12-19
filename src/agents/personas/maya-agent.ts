@@ -38,6 +38,14 @@ import {
 // Conversation tools - wrap up, end conversation, graceful exit (from domains)
 import { createConversationTools } from '../../tools/domains/conversation/index.js';
 
+import { flagOn } from '../../config/env-flag.js';
+import {
+  formatMayaHealthSummary,
+  MAYA_HEALTH_SCRIPT_SHA256,
+  runMayaHealthAnalysis,
+  verifyNumericProvenance,
+  type MayaHealthAnalysis,
+} from '../cognition/data-science-sandbox/index.js';
 import { getToolDescription } from '../../tools/utils/tool-descriptions.js';
 // ============================================================================
 // TYPES
@@ -158,6 +166,45 @@ function buildHandoffTools(): ToolSet {
   } as unknown as ToolSet;
 }
 
+function buildHealthAnalystTools() {
+  return {
+    analyzeWearableTrends: llm.tool({
+      description:
+        'Analyze 35-day daily wearable aggregates in the Nature PHA sandbox for HRV/sleep regressions, recovery anomaly z-scores, and SensorFM coaching readiness.',
+      parameters: z.object({
+        aggregates: z
+          .array(
+            z.object({
+              day: z.string(),
+              hrvRmssdMs: z.number(),
+              restingHeartRateBpm: z.number(),
+              sleepDurationMinutes: z.number(),
+              sleepEfficiencyPct: z.number(),
+              deepSleepMinutes: z.number().optional(),
+              remSleepMinutes: z.number().optional(),
+              steps: z.number(),
+              strainScore: z.number().optional(),
+              recoveryScore: z.number().optional(),
+            })
+          )
+          .min(2)
+          .max(35),
+      }),
+      execute: async ({ aggregates }): Promise<string> => {
+        const analysis: MayaHealthAnalysis | null = await runMayaHealthAnalysis(aggregates);
+        if (!analysis) {
+          return 'Wearable trend analysis is not available right now.';
+        }
+        const verified = verifyNumericProvenance(analysis.provenance, MAYA_HEALTH_SCRIPT_SHA256);
+        if (!verified.valid) {
+          return 'Wearable trend analysis could not be verified.';
+        }
+        return formatMayaHealthSummary(analysis);
+      },
+    }),
+  };
+}
+
 // ============================================================================
 // MAYA AGENT
 // ============================================================================
@@ -173,7 +220,7 @@ function buildHandoffTools(): ToolSet {
  * - Inline handoff tools for team switching
  * - Rich system prompt loaded from bundles/maya-santos/identity/system-prompt.md
  */
-// @ts-ignore TS2417 - static create() has different signature than base Agent.create()
+// @ts-expect-error TS2417 - static create() has different signature than base Agent.create()
 export class MayaAgent extends PersonaVoiceAgent {
   private static systemPromptCache: string | null = null;
 
@@ -188,12 +235,14 @@ export class MayaAgent extends PersonaVoiceAgent {
     const handoffTools = buildHandoffTools();
     const conversationTools = createConversationTools();
 
-    // Merge all tools
+    // Merge all tools (flag-off produces byte-identical toolset to main)
+    const healthAnalystTools = flagOn('PHA_DATA_SCIENCE_SANDBOX') ? buildHealthAnalystTools() : {};
     const allTools = {
       ...memoryTools,
       ...habitTools,
       ...handoffTools,
       ...conversationTools,
+      ...healthAnalystTools,
     } as unknown as ToolSet;
 
     // Pass tools to PersonaVoiceAgent (which passes to voice.Agent)

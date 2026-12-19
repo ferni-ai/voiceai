@@ -21,23 +21,11 @@ import type {
   ContentCategory,
   ContentTone,
 } from './types.js';
-import { GoogleGenerativeAI } from '@google/generative-ai';
 import { v4 as uuidv4 } from 'uuid';
 import { CONTENT_GENERATION_MODEL } from '../../config/gemini-config.js';
+import { getGenerativeModel } from '../../config/generative-model.js';
 
 const log = createLogger({ module: 'content-generator' });
-
-// ============================================================================
-// LLM CONFIGURATION
-// ============================================================================
-
-function getGeminiClient() {
-  const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
-  if (!apiKey) {
-    throw new Error('GEMINI_API_KEY or GOOGLE_API_KEY required for content generation');
-  }
-  return new GoogleGenerativeAI(apiKey);
-}
 
 // ============================================================================
 // SYSTEM PROMPTS
@@ -351,11 +339,14 @@ function formatForDiscord(content: GeneratedContent): PlatformContent {
 export async function generateContent(brief: ContentBrief): Promise<GeneratedContent> {
   log.info('Generating content', { category: brief.category, topic: brief.topic });
 
-  const genAI = getGeminiClient();
-  const model = genAI.getGenerativeModel({
+  const model = await getGenerativeModel({
     model: CONTENT_GENERATION_MODEL,
     systemInstruction: BRAND_VOICE_SYSTEM,
+    generationConfig: { responseMimeType: 'application/json' },
   });
+  if (!model) {
+    throw new Error('Gemini client unavailable for content generation');
+  }
 
   const prompt = getContentPrompt(brief);
 
@@ -492,11 +483,14 @@ export async function improveContent(
 ): Promise<GeneratedContent> {
   log.info('Improving content', { id: content.id, feedback });
 
-  const genAI = getGeminiClient();
-  const model = genAI.getGenerativeModel({
+  const model = await getGenerativeModel({
     model: CONTENT_GENERATION_MODEL,
     systemInstruction: BRAND_VOICE_SYSTEM,
+    generationConfig: { responseMimeType: 'application/json' },
   });
+  if (!model) {
+    throw new Error('Gemini client unavailable for content improvement');
+  }
 
   const prompt = `Improve this content based on feedback:
 

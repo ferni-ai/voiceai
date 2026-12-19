@@ -72,33 +72,32 @@ export async function makePhoneCall(
   <Say voice="alice">${escapeXml(greeting)} ${escapeXml(purpose)}. Have a great day!</Say>
 </Response>`;
 
-    const response = await fetch(
-      `https://api.twilio.com/2010-04-01/Accounts/${TWILIO_ACCOUNT_SID}/Calls.json`,
+    const { initiateGatedTwilioCall } = await import('../../../services/gated-outbound.js');
+    const callRes = await initiateGatedTwilioCall(
       {
-        method: 'POST',
-        headers: {
-          Authorization: `Basic ${Buffer.from(`${TWILIO_ACCOUNT_SID}:${TWILIO_AUTH_TOKEN}`).toString('base64')}`,
-          'Content-Type': 'application/x-www-form-urlencoded',
+        to: validPhone,
+        twiml: defaultTwiml,
+        timeoutMs: 15000,
+        credentials: {
+          accountSid: TWILIO_ACCOUNT_SID,
+          authToken: TWILIO_AUTH_TOKEN,
+          phoneNumber: TWILIO_PHONE_NUMBER,
         },
-        body: new URLSearchParams({
-          To: validPhone,
-          From: TWILIO_PHONE_NUMBER,
-          Twiml: defaultTwiml,
-        }),
-        signal: AbortSignal.timeout(15000),
-      }
+        userId: ownerUid || holdUid || 'system',
+      },
+      { toolId: 'makePhoneCall' }
     );
 
-    if (response.ok) {
-      const data = (await response.json()) as { sid?: string };
+    if (callRes.ok) {
       getLogger().info(
-        { to: sanitizePhoneForLog(validPhone), callSid: data.sid },
+        { to: sanitizePhoneForLog(validPhone), callSid: callRes.sid },
         '📞 Call initiated'
       );
       return `Done! Calling ${sanitizePhoneForLog(validPhone)} now. They'll get a brief voice message about: "${purpose}"`;
+    } else if (callRes.blocked && callRes.error) {
+      return callRes.error;
     } else {
-      const errorBody = await response.text();
-      getLogger().error({ status: response.status, body: errorBody }, 'Twilio call error');
+      getLogger().error({ status: callRes.status, body: callRes.error }, 'Twilio call error');
       return `I had trouble starting that call. Let me send a text instead?`;
     }
   } catch (error) {

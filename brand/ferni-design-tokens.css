@@ -4,7 +4,7 @@
  *
  * 🎨 AUTO-GENERATED FROM design-system/tokens/
  * Do not edit directly - run: pnpm tokens:sync
- * Generated: 2026-10-29T14:25:13.853Z
+ * Generated: 2026-12-18T22:44:58.214Z
  */
 
 :root {
@@ -153,7 +153,7 @@
   --color-jack: #9a7b5a;
   --color-jack-secondary: #7d6348;
   --color-jack-glow: rgba(154, 123, 90, 0.28);
-  --color-jack-text: #9a7b5a;
+  --color-jack-text: #80664b;
   --color-jack-subtle: rgba(154, 123, 90, 0.06);
   --color-jack-dark: #7d6348;
 
@@ -176,7 +176,7 @@
   --color-maya: #a67a6a;
   --color-maya-secondary: #8a635a;
   --color-maya-glow: rgba(166, 122, 106, 0.28);
-  --color-maya-text: #a67a6a;
+  --color-maya-text: #8a6153;
   --color-maya-subtle: rgba(166, 122, 106, 0.06);
   --color-maya-light: #c69a8a;
   --color-maya-dark: #8a635a;
@@ -185,7 +185,7 @@
   --color-jordan: #c4856a;
   --color-jordan-secondary: #a86d55;
   --color-jordan-glow: rgba(196, 133, 106, 0.28);
-  --color-jordan-text: #c4856a;
+  --color-jordan-text: #935336;
   --color-jordan-subtle: rgba(196, 133, 106, 0.06);
   --color-jordan-light: #e4a58a;
   --color-jordan-dark: #a86d55;
@@ -194,7 +194,7 @@
   --color-nayan: #b8956a;
   --color-nayan-secondary: #9a7a52;
   --color-nayan-glow: rgba(184, 149, 106, 0.28);
-  --color-nayan-text: #b8956a;
+  --color-nayan-text: #85653f;
   --color-nayan-subtle: rgba(184, 149, 106, 0.06);
   --color-nayan-light: #d8b58a;
   --color-nayan-dark: #9a7a52;
@@ -239,21 +239,21 @@
   --color-carmen: #D4A373;
   --color-carmen-secondary: #A67B5B;
   --color-carmen-glow: rgba(212, 163, 115, 0.28);
-  --color-carmen-text: #D4A373;
+  --color-carmen-text: #935f2d;
   --color-carmen-subtle: rgba(212, 163, 115, 0.06);
   --color-carmen-dark: #A67B5B;
 
   --color-amara: #7B6BA8;
   --color-amara-secondary: #5A4D80;
   --color-amara-glow: rgba(123, 107, 168, 0.28);
-  --color-amara-text: #7B6BA8;
+  --color-amara-text: #7261a2;
   --color-amara-subtle: rgba(123, 107, 168, 0.06);
   --color-amara-dark: #5A4D80;
 
   --color-sasha: #E07B53;
   --color-sasha-secondary: #B85C3C;
   --color-sasha-glow: rgba(224, 123, 83, 0.28);
-  --color-sasha-text: #E07B53;
+  --color-sasha-text: #b44a20;
   --color-sasha-subtle: rgba(224, 123, 83, 0.06);
   --color-sasha-dark: #B85C3C;
 
@@ -659,7 +659,7 @@
     --shadow-raised: 0 4px 8px rgba(0, 0, 0, 0.35), 0 2px 4px rgba(0, 0, 0, 0.3);
     --shadow-overlay: 0 16px 32px rgba(0, 0, 0, 0.25), 0 8px 16px rgba(0, 0, 0, 0.2);
 
-    /* Persona Text Colors - WCAG AA on dark backgrounds */
+    /* Persona Text Colors - WCAG AA on light and dark backgrounds */
     --color-ferni-text: #a5c99a;
     --color-jack-text: #d4c4a8;
     --color-peter-text: #8bc4cf;
@@ -738,7 +738,7 @@
   --shadow-raised: 0 4px 8px rgba(0, 0, 0, 0.35), 0 2px 4px rgba(0, 0, 0, 0.3);
   --shadow-overlay: 0 16px 32px rgba(0, 0, 0, 0.25), 0 8px 16px rgba(0, 0, 0, 0.2);
 
-  /* Persona Text Colors - WCAG AA on dark backgrounds */
+  /* Persona Text Colors - WCAG AA on light and dark backgrounds */
   --color-ferni-text: #a5c99a;
   --color-jack-text: #d4c4a8;
   --color-peter-text: #8bc4cf;

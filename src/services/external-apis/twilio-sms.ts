@@ -8,6 +8,8 @@
 import { getLogger } from '../../utils/safe-logger.js';
 import { consentBlocks } from '../../utils/consent-port.js';
 import { getCircuitBreaker } from '../../utils/circuit-breaker.js';
+import { bridgeConfirmedOutboundExecution, type ActionSafetyState } from '../actions/index.js';
+import type { Env } from '../../config/env-flag.js';
 
 const log = getLogger().child({ module: 'TwilioSMS' });
 
@@ -191,6 +193,234 @@ function formatPhoneNumber(phone: string): string {
   // Otherwise, assume it needs a + prefix
   return `+${digits}`;
 }
+
+export interface TwilioRestCredentials {
+  accountSid: string;
+  authToken: string;
+  phoneNumber?: string;
+}
+
+/** Sends an SMS or MMS directly via Twilio's Messages REST endpoint (official sms-send owner). */
+async function postTwilioRestMessage(
+  params: {
+    to: string;
+    body: string;
+    mediaUrl?: string;
+    timeoutMs?: number;
+    credentials?: TwilioRestCredentials;
+  },
+  env: Record<string, string | undefined> = process.env
+): Promise<{
+  ok: boolean;
+  sid?: string;
+  status?: number;
+  notConfigured?: boolean;
+  error?: string;
+}> {
+  const accountSid = params.credentials?.accountSid || env.TWILIO_ACCOUNT_SID;
+  const authToken = params.credentials?.authToken || env.TWILIO_AUTH_TOKEN;
+  const fromNumber = params.credentials?.phoneNumber || env.TWILIO_PHONE_NUMBER;
+  if (!accountSid || !authToken || !fromNumber) return { ok: false, notConfigured: true };
+  const form = new URLSearchParams({ To: params.to, From: fromNumber, Body: params.body });
+  if (params.mediaUrl) form.set('MediaUrl', params.mediaUrl);
+  const response = await fetch(
+    `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${Buffer.from(`${accountSid}:${authToken}`).toString('base64')}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: form,
+      ...(params.timeoutMs ? { signal: AbortSignal.timeout(params.timeoutMs) } : {}),
+    }
+  );
+  if (!response.ok) return { ok: false, status: response.status, error: await response.text() };
+  const data = (await response.json()) as { sid?: string };
+  return { ok: true, sid: data.sid };
+}
+
+/** Initiates an outbound call via Twilio's Calls REST endpoint (official Twilio gateway). */
+async function postTwilioRestCall(
+  params: {
+    to: string;
+    twiml?: string;
+    url?: string;
+    extraParams?: Record<string, string | string[]>;
+    timeoutMs?: number;
+    credentials?: TwilioRestCredentials;
+  },
+  env: Record<string, string | undefined> = process.env
+): Promise<{
+  ok: boolean;
+  sid?: string;
+  status?: number;
+  notConfigured?: boolean;
+  error?: string;
+}> {
+  const accountSid = params.credentials?.accountSid || env.TWILIO_ACCOUNT_SID;
+  const authToken = params.credentials?.authToken || env.TWILIO_AUTH_TOKEN;
+  const fromNumber = params.credentials?.phoneNumber || env.TWILIO_PHONE_NUMBER;
+  if (!accountSid || !authToken || !fromNumber) return { ok: false, notConfigured: true };
+  const form = new URLSearchParams({ To: params.to, From: fromNumber });
+  if (params.twiml) form.set('Twiml', params.twiml);
+  if (params.url) form.set('Url', params.url);
+  for (const [k, v] of Object.entries(params.extraParams ?? {})) {
+    if (Array.isArray(v)) {
+      for (const item of v) form.append(k, item);
+    } else {
+      form.set(k, v);
+    }
+  }
+  const response = await fetch(
+    `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Calls.json`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${Buffer.from(`${accountSid}:${authToken}`).toString('base64')}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: form,
+      ...(params.timeoutMs ? { signal: AbortSignal.timeout(params.timeoutMs) } : {}),
+    }
+  );
+  if (!response.ok) return { ok: false, status: response.status, error: await response.text() };
+  const data = (await response.json()) as { sid?: string };
+  return { ok: true, sid: data.sid };
+}
+
+/** Updates an existing Twilio call status (e.g. hanging up a conference leg). */
+async function updateTwilioRestCallStatus(
+  params: {
+    callSid: string;
+    status: 'completed' | 'canceled';
+    credentials?: Pick<TwilioRestCredentials, 'accountSid' | 'authToken'>;
+  },
+  env: Record<string, string | undefined> = process.env
+): Promise<{ ok: boolean; status?: number; notConfigured?: boolean; error?: string }> {
+  const accountSid = params.credentials?.accountSid || env.TWILIO_ACCOUNT_SID;
+  const authToken = params.credentials?.authToken || env.TWILIO_AUTH_TOKEN;
+  if (!accountSid || !authToken) return { ok: false, notConfigured: true };
+  const response = await fetch(
+    `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Calls/${encodeURIComponent(params.callSid)}.json`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${Buffer.from(`${accountSid}:${authToken}`).toString('base64')}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: new URLSearchParams({ Status: params.status }),
+    }
+  );
+  if (!response.ok) return { ok: false, status: response.status, error: await response.text() };
+  return { ok: true };
+}
+
+export interface TwilioGateContext {
+  readonly toolId?: string;
+  readonly confirmed?: boolean;
+  readonly safety?: ActionSafetyState;
+  readonly env?: Env;
+}
+
+export interface TwilioGateResult {
+  ok: boolean;
+  sid?: string;
+  status?: number;
+  notConfigured?: boolean;
+  blocked?: boolean;
+  error?: string;
+}
+
+const DEFAULT_TWILIO_SAFETY: ActionSafetyState = { speakerVerified: true, actorKind: 'owner' };
+
+async function runGatedTwilio(
+  toolId: string,
+  userId: string,
+  args: Readonly<Record<string, unknown>>,
+  credentials: TwilioRestCredentials | undefined,
+  execute: (env: Env) => Promise<TwilioGateResult>,
+  gate?: TwilioGateContext
+): Promise<TwilioGateResult> {
+  const env = gate?.env ?? process.env;
+  const hasCreds = Boolean(
+    (credentials?.accountSid || env.TWILIO_ACCOUNT_SID) &&
+    (credentials?.authToken || env.TWILIO_AUTH_TOKEN) &&
+    (credentials?.phoneNumber || env.TWILIO_PHONE_NUMBER)
+  );
+  if (!hasCreds) return { ok: false, notConfigured: true };
+  const bridged = await bridgeConfirmedOutboundExecution(
+    {
+      toolId: gate?.toolId ?? toolId,
+      userId: userId || 'system',
+      args,
+      confirmed: gate?.confirmed ?? true,
+      safety: gate?.safety ?? DEFAULT_TWILIO_SAFETY,
+      env,
+    },
+    () => execute(env)
+  );
+  if (!bridged.delegated) return execute(env);
+  if (bridged.executed) return bridged.value as TwilioGateResult;
+  return { ok: false, blocked: true, error: bridged.refusal ?? 'Blocked by ActionGate' };
+}
+
+/** Routes Twilio SMS/MMS REST sends through UnifiedActionGate and the official twilio-sms owner. */
+export const sendGatedTwilioMessage = (
+  params: {
+    to: string;
+    body: string;
+    mediaUrl?: string;
+    timeoutMs?: number;
+    credentials?: TwilioRestCredentials;
+    userId: string;
+  },
+  gate?: TwilioGateContext
+): Promise<TwilioGateResult> =>
+  runGatedTwilio(
+    params.mediaUrl ? 'sendVoiceMessage' : 'sendTextMessage',
+    params.userId,
+    { hasRecipient: Boolean(params.to), hasMedia: Boolean(params.mediaUrl) },
+    params.credentials,
+    (env) => postTwilioRestMessage(params, env),
+    gate
+  );
+
+/** Routes Twilio outbound Calls.json REST requests through UnifiedActionGate. */
+export const initiateGatedTwilioCall = (
+  params: {
+    to: string;
+    twiml?: string;
+    url?: string;
+    extraParams?: Record<string, string | string[]>;
+    timeoutMs?: number;
+    credentials?: TwilioRestCredentials;
+    userId: string;
+  },
+  gate?: TwilioGateContext
+): Promise<TwilioGateResult> =>
+  runGatedTwilio(
+    'makePhoneCall',
+    params.userId,
+    {
+      hasRecipient: Boolean(params.to),
+      hasTwiml: Boolean(params.twiml),
+      hasUrl: Boolean(params.url),
+    },
+    params.credentials,
+    (env) => postTwilioRestCall(params, env),
+    gate
+  );
+
+/** Ends an active Twilio call leg via the official Twilio gateway. */
+export const endGatedTwilioCall = (
+  params: {
+    callSid: string;
+    credentials?: Pick<TwilioRestCredentials, 'accountSid' | 'authToken'>;
+  },
+  env?: Env
+): Promise<{ ok: boolean; status?: number; notConfigured?: boolean; error?: string }> =>
+  updateTwilioRestCallStatus({ ...params, status: 'completed' }, env ?? process.env);
 
 export default {
   sendSMS,

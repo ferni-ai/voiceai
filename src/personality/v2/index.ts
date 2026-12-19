@@ -151,22 +151,6 @@ export type {
 } from '../domain/interfaces/emotion-detector.js';
 
 // ============================================================================
-// APPLICATION EXPORTS
-// ============================================================================
-
-export {
-  BuildPersonalityContext,
-  type BuildPersonalityContextInput,
-  type PersonalityContextOutput,
-} from '../application/build-personality-context.js';
-
-export {
-  RecordEmotionalMoment,
-  type RecordEmotionalMomentInput,
-  type RecordEmotionalMomentOutput,
-} from '../application/record-emotional-moment.js';
-
-// ============================================================================
 // INFRASTRUCTURE EXPORTS
 // ============================================================================
 
@@ -174,8 +158,6 @@ export {
   FirestorePersonalityRepository,
   getFirestorePersonalityRepository,
 } from '../infrastructure/firestore-personality-repository.js';
-
-export { InMemoryPersonalityRepository } from '../infrastructure/in-memory-personality-repository.js';
 
 // Adapters (for wiring with existing code)
 export {
@@ -203,125 +185,27 @@ export {
 // SERVICE FACADE
 // ============================================================================
 
-import {
-  BuildPersonalityContext,
-  type BuildPersonalityContextInput,
-  type PersonalityContextOutput,
-} from '../application/build-personality-context.js';
-import {
-  RecordEmotionalMoment,
-  type RecordEmotionalMomentInput,
-  type RecordEmotionalMomentOutput,
-} from '../application/record-emotional-moment.js';
-import type { PersonalityRepository } from '../domain/interfaces/personality-repository.js';
-import type { VoiceAnalyzer } from '../domain/interfaces/voice-analyzer.js';
-import type { EmotionDetector } from '../domain/interfaces/emotion-detector.js';
-import { getFirestorePersonalityRepository } from '../infrastructure/firestore-personality-repository.js';
 import { InMemoryPersonalityRepository } from '../infrastructure/in-memory-personality-repository.js';
 import { AnticipationEngine } from '../domain/services/anticipation-engine.js';
 import { TimingCalculator } from '../domain/services/timing-calculator.js';
 import { VulnerabilityScorer } from '../domain/services/vulnerability-scorer.js';
+import {
+  PersonalityService,
+  createPersonalityService,
+  type PersonalityServiceConfig,
+} from './personality-service.js';
 
-/**
- * Personality Service configuration
- */
-export interface PersonalityServiceConfig {
-  /** Repository implementation (defaults to Firestore) */
-  repository?: PersonalityRepository;
-  /** Voice analyzer (optional, for multimodal) */
-  voiceAnalyzer?: VoiceAnalyzer;
-  /** Emotion detector (optional, for enhanced detection) */
-  emotionDetector?: EmotionDetector;
-}
+export { PersonalityService, createPersonalityService };
 
-/**
- * PersonalityService - High-level facade for personality intelligence
- *
- * Provides a simple API for common personality operations.
- */
-export class PersonalityService {
-  private buildContextUseCase: BuildPersonalityContext;
-  private recordMomentUseCase: RecordEmotionalMoment;
-
-  constructor(config: PersonalityServiceConfig = {}) {
-    const repository = config.repository ?? getFirestorePersonalityRepository();
-
-    this.buildContextUseCase = new BuildPersonalityContext(
-      repository,
-      config.voiceAnalyzer,
-      config.emotionDetector
-    );
-
-    this.recordMomentUseCase = new RecordEmotionalMoment(
-      repository,
-      config.emotionDetector,
-      config.voiceAnalyzer
-    );
-  }
-
-  /**
-   * Build personality context for LLM injection
-   *
-   * @example
-   * ```typescript
-   * const context = await personality.buildContext({
-   *   userId: 'user_123',
-   *   personaId: 'ferni',
-   *   currentMessage: "I've been feeling overwhelmed lately",
-   * });
-   * ```
-   */
-  async buildContext(input: BuildPersonalityContextInput): Promise<PersonalityContextOutput> {
-    return this.buildContextUseCase.execute(input);
-  }
-
-  /**
-   * Record an emotional moment from user message
-   *
-   * @example
-   * ```typescript
-   * const result = await personality.recordMoment({
-   *   userId: 'user_123',
-   *   personaId: 'ferni',
-   *   message: "I've been feeling overwhelmed lately",
-   * });
-   * ```
-   */
-  async recordMoment(input: RecordEmotionalMomentInput): Promise<RecordEmotionalMomentOutput> {
-    return this.recordMomentUseCase.execute(input);
-  }
-}
-
-// ============================================================================
-// FACTORY FUNCTIONS
-// ============================================================================
-
-/**
- * Create a personality service with default (Firestore) configuration
- */
-export function createPersonalityService(config?: PersonalityServiceConfig): PersonalityService {
-  return new PersonalityService(config);
-}
-
-/**
- * Create a personality service with in-memory repository (for testing)
- */
 export function createTestPersonalityService(config?: Partial<PersonalityServiceConfig>): {
   service: PersonalityService;
   repository: InMemoryPersonalityRepository;
 } {
   const repository = new InMemoryPersonalityRepository();
-  const service = new PersonalityService({
-    repository,
-    ...config,
-  });
-
+  const service = new PersonalityService({ repository, ...config });
   return { service, repository };
 }
 
-/**
- * Create domain services (for direct use)
- */
 export function createDomainServices() {
   return {
     anticipation: new AnticipationEngine(),

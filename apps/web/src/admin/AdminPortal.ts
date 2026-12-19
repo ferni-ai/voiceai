@@ -331,7 +331,7 @@ function handleKeydown(e: KeyboardEvent): void {
 
 function handleAction(action: string): void {
   switch (action) {
-    case 'refresh':
+    case 'refresh': case 'retry-section':
       void loadSection(state.activeSection);
       break;
     default:

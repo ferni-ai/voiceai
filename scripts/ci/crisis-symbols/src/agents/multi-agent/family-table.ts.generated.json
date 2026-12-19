@@ -1,0 +1,26 @@
+{
+  "exported": [
+    "FamilyLines",
+    "familyArrival",
+    "familyDeparture",
+    "familyLines",
+    "plainHandoff",
+    "resetFamilyTable"
+  ],
+  "screened": [
+    "FamilyLines",
+    "familyArrival",
+    "familyDeparture",
+    "familyLines",
+    "plainHandoff",
+    "resetFamilyTable"
+  ],
+  "previouslyScreened": [
+    "FamilyLines",
+    "familyArrival",
+    "familyDeparture",
+    "familyLines",
+    "plainHandoff",
+    "resetFamilyTable"
+  ]
+}

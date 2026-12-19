@@ -1,10 +1,10 @@
 /**
  * After-call card: what Ferni will remember, and one gentle next step.
  *
- * The default post-call moment (the cost card only returns when the after-call
- * flag is turned off). When nothing new came out of the call it is just a
- * short warm close. Support Ferni is a quiet text link at the bottom, never a
- * separate ask.
+ * Parity with iOS RememberCard: facts returned by /api/memories/from-call
+ * render with inline "Not quite" correction (PATCH /api/memories/remembered/:id)
+ * and "Forget" (DELETE /api/memories/remembered/:id) actions, and can arrive
+ * asynchronously via updateAfterCallRememberedFacts() while extraction settles.
  *
  * The card is a fixed sheet just below the call controls (above them when it
  * doesn't fit below and there is more room above), so it never covers Connect
@@ -17,14 +17,19 @@
 
 import { DURATION, EASING } from '../../config/animation-constants.js';
 import { t } from '../../i18n/index.js';
+import { apiPost } from '../../utils/api.js';
 import { createLogger } from '../../utils/logger.js';
+import { toast } from '../whisper.ui.js';
 import type { AfterCallData } from './after-call-data.js';
+import { getAfterCallFactsCss } from './after-call-fact-rows.js';
+import { createFactsList, type FactsListController } from './after-call-facts.js';
+import type { RememberedCallItem } from './call-remembered.js';
 
 const log = createLogger('AfterCallCard');
 
 const CARD_CLASS = 'ferni-after-call-card';
 const STYLE_ID = 'ferni-after-call-styles';
-/** Long enough to read; paused while focus is inside the card. */
+/** Long enough to read; paused while focus is inside the card or while editing a fact. */
 const AUTO_DISMISS_MS = 60_000;
 
 export interface AfterCallCardOptions {
@@ -34,7 +39,16 @@ export interface AfterCallCardOptions {
   onSupport?: () => void;
 }
 
-let card: HTMLElement | null = null;
+interface MountedState {
+  card: HTMLElement;
+  body: HTMLElement;
+  data: AfterCallData;
+  options: AfterCallCardOptions;
+  factsController: FactsListController | null;
+  isEditing: boolean;
+}
+
+let mounted: MountedState | null = null;
 let dismissTimer: ReturnType<typeof setTimeout> | null = null;
 let returnFocusTo: HTMLElement | null = null;
 
@@ -80,7 +94,8 @@ function injectStyles(): void {
     }
     .${CARD_CLASS}.visible { opacity: 1; transform: translateX(-50%); }
     .${CARD_CLASS}:focus-visible,
-    .${CARD_CLASS} button:focus-visible {
+    .${CARD_CLASS} button:focus-visible,
+    .${CARD_CLASS} input:focus-visible {
       outline: 2px solid var(--color-accent-primary);
       outline-offset: 2px;
     }
@@ -97,6 +112,7 @@ function injectStyles(): void {
       font-size: var(--text-base);
       line-height: var(--leading-normal);
     }
+    ${getAfterCallFactsCss(CARD_CLASS)}
     .${CARD_CLASS} .after-call-close {
       position: absolute;
       top: var(--space-xs);
@@ -109,6 +125,32 @@ function injectStyles(): void {
       border-radius: var(--radius-full);
     }
     .${CARD_CLASS} .after-call-close-line { padding-right: var(--space-md); }
+    .${CARD_CLASS} .after-call-next-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-2);
+      margin-top: var(--space-2);
+    }
+    .${CARD_CLASS} .after-call-next-btn {
+      min-height: var(--tap-target-min, 44px);
+      padding: var(--space-1) var(--space-3);
+      border-radius: var(--radius-full);
+      border: 1px solid var(--color-border-medium);
+      background: transparent;
+      color: var(--color-text-secondary);
+      font: inherit;
+      font-size: var(--text-xs);
+      cursor: pointer;
+    }
+    .${CARD_CLASS} .after-call-next-btn:hover,
+    .${CARD_CLASS} .after-call-next-btn:focus-visible {
+      color: var(--color-text-primary);
+      border-color: var(--color-accent-primary);
+    }
+    .${CARD_CLASS} .after-call-next-btn:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
     .${CARD_CLASS} .after-call-support {
       display: block;
       margin-top: var(--space-sm);
@@ -139,7 +181,117 @@ function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
-function buildCard(data: AfterCallData, options: AfterCallCardOptions): HTMLElement {
+function renderBody(state: MountedState): void {
+  const { body, data, options } = state;
+  const facts = data.rememberedFacts ?? [];
+  const hasAnything = facts.length > 0 || data.remembered.length > 0 || data.nextStep !== null;
+
+  state.factsController = null;
+  body.replaceChildren();
+
+  if (!hasAnything) {
+    // Nothing to recap: a short warm close instead of empty headings.
+    body.appendChild(el('p', 'after-call-close-line', t('afterCall.invitation')));
+    return;
+  }
+
+  const remember = el('section', 'after-call-remember');
+  remember.setAttribute('aria-labelledby', 'after-call-remember-title');
+  const rememberTitle = el(
+    'h2',
+    undefined,
+    t('afterCall.rememberTitle', { name: options.personaName })
+  );
+  rememberTitle.id = 'after-call-remember-title';
+  remember.appendChild(rememberTitle);
+
+  if (facts.length > 0) {
+    const controller = createFactsList(facts, {
+      onChange: (remaining) => {
+        if (mounted !== state) return;
+        const hasStatusOrProblem =
+          controller.element.querySelector('.after-call-status, .after-call-problem') !== null;
+        if (remaining === 0 && !hasStatusOrProblem) {
+          state.data = { ...state.data, rememberedFacts: [] };
+          renderBody(state);
+        }
+        placeCard();
+      },
+      onEditingChange: (editing) => {
+        if (mounted !== state) return;
+        state.isEditing = editing;
+        if (editing) clearDismissTimer();
+        else armDismissTimer();
+      },
+    });
+    state.factsController = controller;
+    remember.appendChild(controller.element);
+  }
+
+  if (data.remembered.length > 0) {
+    const list = el('ul');
+    data.remembered.forEach((item) => list.appendChild(el('li', undefined, item)));
+    remember.appendChild(list);
+  } else if (facts.length === 0) {
+    remember.appendChild(el('p', 'after-call-empty', t('afterCall.rememberEmpty')));
+  }
+
+  const next = el('section', 'after-call-next');
+  next.setAttribute('aria-labelledby', 'after-call-next-title');
+  const nextTitle = el('h2', undefined, t('afterCall.nextStepTitle'));
+  nextTitle.id = 'after-call-next-title';
+  next.appendChild(nextTitle);
+  if (data.nextStep) {
+    next.appendChild(el('p', 'after-call-commitment', data.nextStep));
+    if (data.nextStepId) {
+      const commitmentId = data.nextStepId;
+      const actions = el('div', 'after-call-next-actions');
+      const makeActionBtn = (action: 'complete' | 'dismiss', labelKey: string): HTMLButtonElement => {
+        const btn = el('button', 'after-call-next-btn', t(labelKey));
+        btn.type = 'button';
+        btn.dataset.nextStepAction = action;
+        btn.addEventListener('click', () => {
+          const allBtns = actions.querySelectorAll<HTMLButtonElement>('button');
+          allBtns.forEach((b) => {
+            b.disabled = true;
+          });
+          void apiPost(`/api/commitments/${encodeURIComponent(commitmentId)}/${action}`)
+            .then((res) => {
+              if (res.ok) {
+                if (mounted !== state) return;
+                state.data = { ...state.data, nextStep: null, nextStepId: null };
+                renderBody(state);
+                placeCard();
+              } else {
+                toast.error(t('afterCall.commitmentUpdateFailed'));
+                allBtns.forEach((b) => {
+                  b.disabled = false;
+                });
+              }
+            })
+            .catch(() => {
+              toast.error(t('afterCall.commitmentUpdateFailed'));
+              allBtns.forEach((b) => {
+                b.disabled = false;
+              });
+            });
+        });
+        return btn;
+      };
+      actions.append(
+        makeActionBtn('complete', 'afterCall.markDone'),
+        makeActionBtn('dismiss', 'afterCall.letGo')
+      );
+      next.appendChild(actions);
+    }
+  } else {
+    next.appendChild(el('p', 'after-call-invitation', t('afterCall.invitation')));
+  }
+
+  body.append(remember, next);
+}
+
+function buildCard(data: AfterCallData, options: AfterCallCardOptions): MountedState {
   const root = el('div', CARD_CLASS);
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-modal', 'false');
@@ -152,12 +304,18 @@ function buildCard(data: AfterCallData, options: AfterCallCardOptions): HTMLElem
   close.addEventListener('click', () => hideAfterCallCard());
   root.appendChild(close);
 
-  if (data.remembered.length === 0 && !data.nextStep) {
-    // Nothing to recap: a short warm close instead of empty headings.
-    root.appendChild(el('p', 'after-call-close-line', t('afterCall.invitation')));
-  } else {
-    root.append(...buildRecap(data, options));
-  }
+  const body = el('div', 'after-call-body');
+  root.appendChild(body);
+
+  const state: MountedState = {
+    card: root,
+    body,
+    data,
+    options,
+    factsController: null,
+    isEditing: false,
+  };
+  renderBody(state);
 
   if (options.onSupport) {
     const onSupport = options.onSupport;
@@ -172,36 +330,10 @@ function buildCard(data: AfterCallData, options: AfterCallCardOptions): HTMLElem
 
   root.addEventListener('keydown', onKeydown);
   root.addEventListener('focusin', clearDismissTimer);
-  root.addEventListener('focusout', armDismissTimer);
-  return root;
-}
-
-function buildRecap(data: AfterCallData, options: AfterCallCardOptions): HTMLElement[] {
-  const remember = el('section', 'after-call-remember');
-  remember.setAttribute('aria-labelledby', 'after-call-remember-title');
-  const rememberTitle = el('h2', undefined, t('afterCall.rememberTitle', { name: options.personaName }));
-  rememberTitle.id = 'after-call-remember-title';
-  remember.appendChild(rememberTitle);
-  if (data.remembered.length > 0) {
-    const list = el('ul');
-    data.remembered.forEach((item) => list.appendChild(el('li', undefined, item)));
-    remember.appendChild(list);
-  } else {
-    remember.appendChild(el('p', 'after-call-empty', t('afterCall.rememberEmpty')));
-  }
-
-  const next = el('section', 'after-call-next');
-  next.setAttribute('aria-labelledby', 'after-call-next-title');
-  const nextTitle = el('h2', undefined, t('afterCall.nextStepTitle'));
-  nextTitle.id = 'after-call-next-title';
-  next.appendChild(nextTitle);
-  next.appendChild(
-    data.nextStep
-      ? el('p', 'after-call-commitment', data.nextStep)
-      : el('p', 'after-call-invitation', t('afterCall.invitation'))
-  );
-
-  return [remember, next];
+  root.addEventListener('focusout', () => {
+    if (!state.isEditing) armDismissTimer();
+  });
+  return state;
 }
 
 /**
@@ -211,7 +343,8 @@ function buildRecap(data: AfterCallData, options: AfterCallCardOptions): HTMLEle
  * it stays a bottom sheet.
  */
 function placeCard(): void {
-  if (!card) return;
+  if (!mounted) return;
+  const card = mounted.card;
   card.classList.remove('below-controls', 'above-controls');
   const connect = document.getElementById('connectBtn');
   // Connect's row, plus the round buttons under it (daily practice, predictions, insights).
@@ -235,7 +368,7 @@ function onKeydown(event: KeyboardEvent): void {
 }
 
 function onDocumentKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Escape' && card) hideAfterCallCard();
+  if (event.key === 'Escape' && mounted) hideAfterCallCard();
 }
 
 function clearDismissTimer(): void {
@@ -247,7 +380,30 @@ function clearDismissTimer(): void {
 
 function armDismissTimer(): void {
   clearDismissTimer();
+  if (mounted?.isEditing) return;
   dismissTimer = setTimeout(() => hideAfterCallCard(), AUTO_DISMISS_MS);
+}
+
+/**
+ * Upgrade the currently mounted after-call card in place when async fact extraction
+ * finishes and the retry poll discovers new call facts.
+ */
+export function updateAfterCallRememberedFacts(
+  targetCard: HTMLElement,
+  facts: readonly RememberedCallItem[]
+): boolean {
+  if (mounted?.card !== targetCard || !targetCard.isConnected || facts.length === 0) {
+    return false;
+  }
+  mounted.data = {
+    ...mounted.data,
+    rememberedFacts: [...facts],
+    remembered: [],
+    shouldPollFacts: false,
+  };
+  renderBody(mounted);
+  placeCard();
+  return true;
 }
 
 export function showAfterCallCard(data: AfterCallData, options: AfterCallCardOptions): HTMLElement {
@@ -255,15 +411,15 @@ export function showAfterCallCard(data: AfterCallData, options: AfterCallCardOpt
   injectStyles();
 
   returnFocusTo = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  card = buildCard(data, options);
-  document.body.appendChild(card);
+  mounted = buildCard(data, options);
+  const shown = mounted.card;
+  document.body.appendChild(shown);
   placeCard();
   window.addEventListener('resize', placeCard);
   document.addEventListener('keydown', onDocumentKeydown);
 
-  const shown = card;
   const reveal = (): void => {
-    if (card !== shown) return; // closed or replaced before the first frame
+    if (mounted?.card !== shown) return; // closed or replaced before the first frame
     placeCard(); // the controls may have settled since the card was mounted
     shown.classList.add('visible');
     shown.focus({ preventScroll: true });
@@ -274,9 +430,10 @@ export function showAfterCallCard(data: AfterCallData, options: AfterCallCardOpt
   armDismissTimer();
   log.info('After-call card shown', {
     remembered: data.remembered.length,
+    rememberedFacts: data.rememberedFacts?.length ?? 0,
     hasNextStep: data.nextStep !== null,
   });
-  return card;
+  return shown;
 }
 
 /** Remove the card. `immediate` skips the fade (used when replacing it). */
@@ -284,10 +441,10 @@ export function hideAfterCallCard(immediate = false): void {
   clearDismissTimer();
   document.removeEventListener('keydown', onDocumentKeydown);
   window.removeEventListener('resize', placeCard);
-  if (!card) return;
+  if (!mounted) return;
 
-  const closing = card;
-  card = null;
+  const closing = mounted.card;
+  mounted = null;
   // Held toasts wait for this (AFTER_CALL_CARD_CLOSED_EVENT in app/call-end-paths.ts).
   document.dispatchEvent(new CustomEvent('ferni:after-call-card-closed'));
   const hadFocus = closing.contains(document.activeElement);
@@ -300,5 +457,5 @@ export function hideAfterCallCard(immediate = false): void {
 }
 
 export function isAfterCallCardShowing(): boolean {
-  return card !== null;
+  return mounted !== null;
 }

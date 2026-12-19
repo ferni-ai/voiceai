@@ -7,18 +7,22 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const generateContent = vi.fn();
 const getGeminiClient = vi.fn();
-const log = vi.hoisted(() => ({
-  info: vi.fn(),
-  warn: vi.fn(),
-  error: vi.fn(),
-  debug: vi.fn(),
-}));
+const log = vi.hoisted(() => {
+  const entry = {
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+    debug: vi.fn(),
+    child: (): unknown => entry,
+  };
+  return entry;
+});
 
 vi.mock('../../../config/gemini-config.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../config/gemini-config.js')>()),
   getGeminiClient: () => getGeminiClient(),
 }));
-vi.mock('../../../utils/safe-logger.js', () => ({ createLogger: () => log }));
+vi.mock('../../../utils/safe-logger.js', () => ({ createLogger: () => log, getLogger: () => log }));
 
 import { getContentGenerationModel } from '../../../config/gemini-config.js';
 import { generatePersonalizedContent, type UserContext } from '../llm-content-generator.js';

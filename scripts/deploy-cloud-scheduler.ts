@@ -26,9 +26,8 @@ const execAsync = promisify(exec);
 const PROJECT_ID = process.env.GCP_PROJECT_ID || 'johnb-2025';
 const REGION = 'us-central1';
 
-// Service URLs (update these after deployment)
-const UI_SERVER_URL =
-  process.env.UI_SERVER_URL || 'https://john-bogle-ui-784391336098.us-central1.run.app';
+// Service URLs (match scheduler-auth.ts accepted origin https://app.ferni.ai)
+const UI_SERVER_URL = process.env.UI_SERVER_URL || 'https://app.ferni.ai';
 const ASYNC_WORKER_URL =
   process.env.ASYNC_WORKER_URL || 'https://async-worker-784391336098.us-central1.run.app';
 const INTELLIGENCE_WORKER_URL =
@@ -510,6 +509,7 @@ async function createOrUpdateJob(job: SchedulerJob, existing: Set<string>, dryRu
     return;
   }
 
+  const audience = new URL(job.uri).origin;
   const baseCmd = `gcloud scheduler jobs ${action} http ${job.name}`;
   const args = [
     `--location=${REGION}`,
@@ -519,6 +519,7 @@ async function createOrUpdateJob(job: SchedulerJob, existing: Set<string>, dryRu
     `--uri="${job.uri}"`,
     `--http-method=${job.httpMethod}`,
     `--oidc-service-account-email=${SERVICE_ACCOUNT}`,
+    `--oidc-token-audience="${audience}"`,
     `--description="${job.description}"`,
   ];
 

@@ -121,16 +121,16 @@ describe('forget that, FORGET_DELETES on', () => {
 });
 
 describe('mayHaveGraphCopy', () => {
-  it('is false only for a live dynamic fact the sync has not copied', () => {
+  it('always returns false after Spanner graph sync retirement (#3711)', () => {
     expect(mayHaveGraphCopy(fact('dynamic_facts', 'a', { syncedToSpanner: false }))).toBe(false);
-    expect(mayHaveGraphCopy(fact('dynamic_facts', 'a', { syncedToSpanner: true }))).toBe(true);
-    expect(mayHaveGraphCopy(fact('dynamic_facts', 'a', { syncedToSpanner: 'retry' }))).toBe(true);
-    expect(mayHaveGraphCopy(fact('dynamic_facts', 'a', {}))).toBe(true);
+    expect(mayHaveGraphCopy(fact('dynamic_facts', 'a', { syncedToSpanner: true }))).toBe(false);
+    expect(mayHaveGraphCopy(fact('dynamic_facts', 'a', { syncedToSpanner: 'retry' }))).toBe(false);
+    expect(mayHaveGraphCopy(fact('dynamic_facts', 'a', {}))).toBe(false);
     expect(
       mayHaveGraphCopy(
         fact('dynamic_facts', 'a', { syncedToSpanner: false, forgottenAt: '2026-10-01T00:00:00Z' })
       )
-    ).toBe(true);
+    ).toBe(false);
     expect(mayHaveGraphCopy(fact('extracted_facts', 'e', { syncedToSpanner: true }))).toBe(false);
   });
 });
