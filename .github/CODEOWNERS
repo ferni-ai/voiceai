@@ -87,6 +87,7 @@
 /src/agents/personas/late-words.ts @sethdford
 /src/agents/personas/laugh-ledger.ts @sethdford
 /src/agents/personas/listen-offer.ts @sethdford
+/src/agents/personas/live-voice-fusion.ts @sethdford
 /src/agents/personas/phrase-loops.ts @sethdford
 /src/agents/personas/question-pace.ts @sethdford
 /src/agents/personas/told-this-call.ts @sethdford
