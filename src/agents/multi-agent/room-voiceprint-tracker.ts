@@ -218,7 +218,31 @@ function updateSpeakerStreaks(
   }
 }
 
-/** Feed one echo-cleaned 16 kHz PCM frame + Rust verifier verdict into the room voiceprint tracker. */
+function pushResampledToRing(state: TrackerState, pcm16: Int16Array, sampleRate?: number): void {
+  const sr = typeof sampleRate === 'number' && sampleRate > 0 ? sampleRate : SAMPLE_RATE;
+  if (sr === SAMPLE_RATE) {
+    for (const sample of pcm16) {
+      state.ring[state.writePos] = sample / 32768;
+      state.writePos = (state.writePos + 1) % RING_SAMPLES;
+    }
+    state.filled = Math.min(RING_SAMPLES, state.filled + pcm16.length);
+    return;
+  }
+  const ratio = sr / SAMPLE_RATE;
+  const outLen = Math.max(1, Math.round(pcm16.length / ratio));
+  for (let i = 0; i < outLen; i++) {
+    const src = i * ratio;
+    const idx = Math.min(pcm16.length - 1, Math.floor(src));
+    const next = Math.min(pcm16.length - 1, idx + 1);
+    const frac = src - idx;
+    const val = ((pcm16[idx] ?? 0) * (1 - frac) + (pcm16[next] ?? 0) * frac) / 32768;
+    state.ring[state.writePos] = val;
+    state.writePos = (state.writePos + 1) % RING_SAMPLES;
+  }
+  state.filled = Math.min(RING_SAMPLES, state.filled + outLen);
+}
+
+/** Feed one echo-cleaned PCM frame (auto-resampled to 16 kHz) + Rust verifier verdict into the room voiceprint tracker. */
 export function feedRoomVoiceprintFrame(
   session: object,
   pcm16: Int16Array,
@@ -226,17 +250,14 @@ export function feedRoomVoiceprintFrame(
     readonly isSecondarySpeaker: boolean;
     readonly hasVoiceActivity: boolean;
     readonly frameDurationMs: number;
+    readonly sampleRate?: number;
     readonly nowMs: number;
   }
 ): void {
   const sid = sessionIdBySessionObj.get(session);
   const state = sid ? trackersBySessionId.get(sid) : undefined;
   if (!sid || !state || pcm16.length === 0) return;
-  for (const sample of pcm16) {
-    state.ring[state.writePos] = sample / 32768;
-    state.writePos = (state.writePos + 1) % RING_SAMPLES;
-  }
-  state.filled = Math.min(RING_SAMPLES, state.filled + pcm16.length);
+  pushResampledToRing(state, pcm16, opts.sampleRate);
   if (!opts.hasVoiceActivity) return;
   const overlap =
     state.filled >= MIN_EMBED_SAMPLES
@@ -247,8 +268,10 @@ export function feedRoomVoiceprintFrame(
           state
         )
       : null;
-  if (overlap?.secondSpeakerDetected)
+  if (overlap?.secondSpeakerDetected) {
     log.info({ sessionId: sid, ...overlap.frame }, 'MULTI_SPEAKER_ROOM_CHANGE');
+    if (overlap.roomCue) setSessionActiveSpeakerCue(sid, overlap.roomCue);
+  }
   updateSpeakerStreaks(
     state,
     opts.isSecondarySpeaker || Boolean(overlap?.secondSpeakerDetected),
@@ -268,6 +291,15 @@ async function enrollLiveRoomVoiceprint(
   const enrollAudio = readRecentAudio(state, SAMPLE_RATE * 4);
   const embedding = await extractSpeakerEmbedding(enrollAudio);
   if (!embedding) return { enrolled: false, reason: 'embedding_unavailable' };
+  // Guard against owner self-lockout: when the owner says "Remember Sarah's voice", the ring
+  // holds the owner's own speech, not the guest's. Refuse to enroll the owner as a non-owner.
+  if (params.isOwner !== true) {
+    const ownerEntry = state.gallery.find((g) => g.isOwner);
+    if (ownerEntry && (await compareSpeakerEmbeddings(embedding, ownerEntry.embedding)) >= 0.78) {
+      log.warn({ sessionId, name: params.name }, 'VOICEPRINT_ENROLL_BLOCKED_OWNER_VOICE');
+      return { enrolled: false, reason: 'owner_voice_detected_have_guest_speak' };
+    }
+  }
   const cleanName = params.name.trim().slice(0, 48);
   state.overlapTracker?.enrollSpeaker(cleanName, enrollAudio);
   const idx = state.gallery.findIndex((g) => g.name.toLowerCase() === cleanName.toLowerCase());
