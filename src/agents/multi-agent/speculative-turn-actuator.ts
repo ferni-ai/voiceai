@@ -14,6 +14,7 @@
  */
 
 import { flagOn, type Env } from '../../config/env-flag.js';
+import { isIncompleteMidThoughtClause } from '../../speech/turn-taking/index.js';
 import { agentAudible } from '../../utils/playing-through.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { endpointingDelays } from '../shared/turn-patience.js';
@@ -84,6 +85,7 @@ function canPreShapeInterim(
     /[.?!]$/.test(trimmed) &&
     trimmed.split(/\s+/).filter(Boolean).length >= 4 &&
     !isTrailingTagSetupClause(trimmed) &&
+    !isIncompleteMidThoughtClause(trimmed) &&
     !isSmartTurnHoldActive(sessionId) &&
     !agentAudible(session)
   );
@@ -128,6 +130,7 @@ function applySpeculativeTurnShape(params: {
   if (
     endsCleanly &&
     !isTrailingTagSetupClause(clean) &&
+    !isIncompleteMidThoughtClause(clean) &&
     !isSmartTurnHoldActive(params.sessionId) &&
     !agentAudible(params.session)
   ) {

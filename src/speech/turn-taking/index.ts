@@ -5,6 +5,8 @@
  * @module speech/turn-taking
  */
 
+export { MID_THOUGHT_HOLD_MS, isIncompleteMidThoughtClause } from './mid-thought-clause.js';
+
 export {
   createMultimodalEotEvaluator,
   livekitEotV11On,
