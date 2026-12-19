@@ -78,7 +78,8 @@ export async function handleFrontierScmRoutes(
   res: ServerResponse,
   pathname: string
 ): Promise<boolean> {
-  if (await handlePostFrontierSynthesisRoutes(req, res, pathname)) return true;
+  if (pathname === '/api/ambient-mode/scm/post-frontier/avoidance-voids')
+    return handlePostFrontierSynthesisRoutes(req, res, pathname);
   if (pathname !== '/api/ambient-mode/scm/analyze') return false;
   if (!flagOn('FRONTIER_PERSONAL_SCM')) return false;
 
