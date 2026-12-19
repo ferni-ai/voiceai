@@ -31,6 +31,7 @@ import {
   getSessionEndpointingActuator,
   getSessionHumanAudioPlane,
 } from './self-voice-gate/session-gate.js';
+import { isSmartTurnHoldActive } from './smart-turn-vad-eot.js';
 import { setMultimodalEotHoldHint } from './unfinished-turn.js';
 
 const VAD_HANGOVER_MS = 350;
@@ -145,11 +146,20 @@ function buildEotHandlers(
         const recordedAt = Date.now();
         setMultimodalEotHoldHint(opts.session, { transcript: clean, action: d.action, recommendedWaitMs: d.recommendedWaitMs, recordedAt }); // prettier-ignore
         updatePauseHoldEotHint(opts.sessionId, { action: d.action, recommendedWaitMs: d.recommendedWaitMs, probability: d.probability, recordedAt }); // prettier-ignore
-        const acoustic = getSessionHumanAudioPlane(opts.session)?.evaluateEndOfTurn({
-          textEotProb: d.probability,
-        });
-        if (acoustic) {
+        const plane = getSessionHumanAudioPlane(opts.session);
+        const applyAcoustic = (
+          acoustic: ReturnType<NonNullable<typeof plane>['evaluateEndOfTurn']>
+        ): void => {
+          if (seq !== st.evalSeq || isSmartTurnHoldActive(opts.sessionId)) return;
           getSessionEndpointingActuator(opts.session)?.onAcousticEot(acoustic);
+        };
+        if (plane && typeof plane.evaluateEndOfTurnAsync === 'function') {
+          void plane
+            .evaluateEndOfTurnAsync({ textEotProb: d.probability })
+            .then(applyAcoustic)
+            .catch(() => undefined);
+        } else if (plane) {
+          applyAcoustic(plane.evaluateEndOfTurn({ textEotProb: d.probability }));
         }
         opts.onEotDecision?.(d);
       })
