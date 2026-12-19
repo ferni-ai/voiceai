@@ -86,7 +86,7 @@ export async function loadUserMusicPreferences(
   userId: string
 ): Promise<Partial<MusicPreferences> | null> {
   try {
-    const { loadMusicMemory } = await import('../games/game-store.js');
+    const { loadMusicMemory } = await import('../games/index.js');
     const memory = await loadMusicMemory(userId);
 
     if (memory) {
@@ -120,7 +120,7 @@ export async function saveUserMusicPreferences(
   prefs: MusicPreferences
 ): Promise<void> {
   try {
-    const { saveMusicMemory } = await import('../games/game-store.js');
+    const { saveMusicMemory } = await import('../games/index.js');
     const memory = preferencesToMusicMemory(prefs);
 
     await saveMusicMemory(userId, memory);

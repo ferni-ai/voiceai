@@ -314,7 +314,7 @@ async function checkCommitmentAnniversaries(
 
   try {
     // Get commitments using the commitment keeper module
-    const { loadUserCommitments } = await import('../../services/superhuman/commitment-keeper.js');
+    const { loadUserCommitments } = await import('../../services/superhuman/index.js');
     const commitments = await loadUserCommitments(userId);
 
     for (const commitment of commitments) {

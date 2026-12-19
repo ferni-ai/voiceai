@@ -279,7 +279,7 @@ export async function migrateUserData(userId: string): Promise<{
 
     // 2. Migrate from relationship_network
     try {
-      const { loadNetwork } = await import('../../services/superhuman/relationship-network.js');
+      const { loadNetwork } = await import('../../services/superhuman/index.js');
       const network = await loadNetwork(userId);
       for (const person of network) {
         await kg.resolveMention(userId, {
@@ -296,8 +296,7 @@ export async function migrateUserData(userId: string): Promise<{
 
     // 3. Migrate from commitment_keeper
     try {
-      const { loadUserCommitments } =
-        await import('../../services/superhuman/commitment-keeper.js');
+      const { loadUserCommitments } = await import('../../services/superhuman/index.js');
       const commitments = await loadUserCommitments(userId);
       for (const commitment of commitments) {
         await integrateCommitment(userId, {

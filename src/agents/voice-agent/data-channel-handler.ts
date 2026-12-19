@@ -370,7 +370,7 @@ async function handleGameStartRequest(
 
     // Start the game - returns welcome message (an unknown id throws)
     // Cast gameType since it comes from user input via data channel
-    type GameType = import('../../services/games/types.js').GameType;
+    type GameType = import('../../services/games/index.js').GameType;
     const welcomeMessage = await engine.startGame(gameType as GameType);
     getLogger().info({ gameType, welcomeMessage: replyForLog(welcomeMessage) }, '🎮 Game welcome');
 

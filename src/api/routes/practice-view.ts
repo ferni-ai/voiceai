@@ -431,8 +431,7 @@ async function loadPredictions(userId: string): Promise<PracticePrediction[]> {
   const predictions: PracticePrediction[] = [];
 
   try {
-    const { generatePredictions } =
-      await import('../../services/superhuman/predictive-coaching.js');
+    const { generatePredictions } = await import('../../services/superhuman/index.js');
     const rawPredictions = await generatePredictions(userId);
 
     for (const pred of rawPredictions) {

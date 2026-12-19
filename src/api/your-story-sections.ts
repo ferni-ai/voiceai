@@ -42,7 +42,7 @@ const CALM_MOODS = new Set(['calm', 'content']);
 
 export async function fetchMoodCalendar(userId: string): Promise<MoodCalendarData | null> {
   try {
-    const { loadMoodEntries } = await import('../services/superhuman/mood-calendar.js');
+    const { loadMoodEntries } = await import('../services/superhuman/index.js');
     const entries = (await loadMoodEntries(userId, 30)).filter((e) => e.mood);
     if (entries.length === 0) return null;
 
@@ -104,7 +104,7 @@ export interface LifeChapter {
 /** The user's chapters, oldest first; [] when there are none. */
 export async function fetchLifeChapters(userId: string): Promise<LifeChapter[]> {
   try {
-    const { loadUserChapters } = await import('../services/superhuman/life-narrative.js');
+    const { loadUserChapters } = await import('../services/superhuman/index.js');
     const chapters = await loadUserChapters(userId);
     return chapters
       .filter((c) => c.title && Number.isFinite(c.startDate))
@@ -211,7 +211,7 @@ function typeOf(person: { name: string; type: string }): string {
 export async function fetchYourWorld(userId: string, now = Date.now()): Promise<YourWorld | null> {
   try {
     const { loadNetwork, findConnectionOpportunities } =
-      await import('../services/superhuman/relationship-network.js');
+      await import('../services/superhuman/index.js');
     // Stored before the write guard: "uh", "check", "me", "her" were drawn as people
     const network = (await loadNetwork(userId)).filter(
       (p) => isConnection(p) && couldBePerson(p.name ?? '')

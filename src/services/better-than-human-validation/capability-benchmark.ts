@@ -1,7 +1,7 @@
 /**
  * Better Than Human - Capability Benchmark - Re-export Shim
  *
- * @deprecated Import from '../superhuman/validation/index.js' instead.
+ * @deprecated Import from '../superhuman/index.js' instead.
  * This file exists for backward compatibility during the DDD migration.
  *
  * The benchmark has been split into:
@@ -18,4 +18,4 @@ export {
   runCapabilityBenchmark,
   runFullBenchmark,
   formatBenchmarkReport,
-} from '../superhuman/validation/index.js';
+} from '../superhuman/index.js';

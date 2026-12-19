@@ -574,8 +574,7 @@ function formatForPersona(context: SuperhumanCapabilities, persona: PersonaSuper
  */
 export async function getCommitmentContext(userId: string): Promise<string> {
   try {
-    const { buildCommitmentContext } =
-      await import('../../../services/superhuman/commitment-keeper.js');
+    const { buildCommitmentContext } = await import('../../../services/superhuman/index.js');
     return await buildCommitmentContext(userId);
   } catch {
     return '';
@@ -595,8 +594,7 @@ export async function getPredictiveContext(userId: string, sessionId?: string): 
 
   try {
     // 1. Core predictive coaching context
-    const { buildPredictiveContextString } =
-      await import('../../../services/superhuman/predictive-coaching.js');
+    const { buildPredictiveContextString } = await import('../../../services/superhuman/index.js');
     const predictiveContext = await buildPredictiveContextString(userId);
     if (predictiveContext) {
       sections.push(predictiveContext);
@@ -645,8 +643,7 @@ export async function getPredictiveContext(userId: string, sessionId?: string): 
  */
 export async function getNarrativeContext(userId: string): Promise<string> {
   try {
-    const { buildNarrativeContextString } =
-      await import('../../../services/superhuman/life-narrative.js');
+    const { buildNarrativeContextString } = await import('../../../services/superhuman/index.js');
     return await buildNarrativeContextString(userId);
   } catch {
     return '';
@@ -658,7 +655,7 @@ export async function getNarrativeContext(userId: string): Promise<string> {
  */
 export async function getValuesContext(userId: string): Promise<string> {
   try {
-    const { buildValuesContext } = await import('../../../services/superhuman/values-alignment.js');
+    const { buildValuesContext } = await import('../../../services/superhuman/index.js');
     return await buildValuesContext(userId);
   } catch {
     return '';
@@ -670,8 +667,7 @@ export async function getValuesContext(userId: string): Promise<string> {
  */
 export async function getCapacityContext(userId: string): Promise<string> {
   try {
-    const { buildCapacityContext } =
-      await import('../../../services/superhuman/capacity-guardian.js');
+    const { buildCapacityContext } = await import('../../../services/superhuman/index.js');
     return await buildCapacityContext(userId);
   } catch {
     return '';
@@ -683,7 +679,7 @@ export async function getCapacityContext(userId: string): Promise<string> {
  */
 export async function getDreamContext(userId: string): Promise<string> {
   try {
-    const { buildDreamContext } = await import('../../../services/superhuman/dream-keeper.js');
+    const { buildDreamContext } = await import('../../../services/superhuman/index.js');
     return await buildDreamContext(userId);
   } catch {
     return '';
@@ -695,8 +691,7 @@ export async function getDreamContext(userId: string): Promise<string> {
  */
 export async function getNetworkContext(userId: string): Promise<string> {
   try {
-    const { buildNetworkContext } =
-      await import('../../../services/superhuman/relationship-network.js');
+    const { buildNetworkContext } = await import('../../../services/superhuman/index.js');
     return await buildNetworkContext(userId);
   } catch {
     return '';
@@ -708,8 +703,7 @@ export async function getNetworkContext(userId: string): Promise<string> {
  */
 export async function getSeasonalContext(userId: string): Promise<string> {
   try {
-    const { buildSeasonalContext } =
-      await import('../../../services/superhuman/seasonal-awareness.js');
+    const { buildSeasonalContext } = await import('../../../services/superhuman/index.js');
     return await buildSeasonalContext(userId);
   } catch {
     return '';

@@ -114,7 +114,7 @@ export function forecastEnergy(readings: Reading[], now = Date.now()): Predictio
 /** Your Story's forecast for this user, or null without enough real data. */
 export async function fetchPrediction(userId: string): Promise<PredictionData | null> {
   try {
-    const { loadEnergyHistory } = await import('../services/superhuman/capacity-guardian.js');
+    const { loadEnergyHistory } = await import('../services/superhuman/index.js');
     return forecastEnergy(await loadEnergyHistory(userId, WINDOW_DAYS));
   } catch (error) {
     log.warn({ error, userId }, 'Failed to build prediction');
