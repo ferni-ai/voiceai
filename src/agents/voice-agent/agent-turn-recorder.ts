@@ -21,7 +21,7 @@ import {
   parseAttributions,
   applyAttributionFeedback,
 } from '../../memory/retrieval/index.js';
-import { recordMemoryAttribution, recordMemoriesInjected } from '../../memory/dynamic/metrics.js';
+import { recordMemoryAttribution, recordMemoriesInjected } from '../../memory/dynamic/index.js';
 
 const log = createLogger({ module: 'agent-turn-recorder' });
 

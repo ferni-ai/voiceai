@@ -29,7 +29,7 @@ import {
   anniversaryFor,
   lineSaysAnniversary,
 } from './friendship-anniversary.js';
-import { isHeavyMoment } from '../../speech/adaptive-ssml/heavy-moment.js';
+import { isHeavyMoment } from '../../speech/adaptive-ssml/index.js';
 import { takeRecentTextFacts } from './recent-texts-awareness.js';
 import { isMemberIdentity } from '../../services/identity/member-identity.js';
 import { lastCallTimes, lastTalkedWords, type LastCallTimes } from './greeting-time.js';

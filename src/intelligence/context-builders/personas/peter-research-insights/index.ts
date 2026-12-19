@@ -41,7 +41,7 @@ import {
 } from './data-fetchers.js';
 import { clearPeterResearchSession, getSession } from './session.js';
 // Cross-Domain: CEO Coaching for pending decisions
-import { getPendingDecisions } from '../../../../tools/domains/ceo-coaching/storage.js';
+import { getPendingDecisions } from '../../../../tools/domains/ceo-coaching/index.js';
 import { formatBriefingForInjection } from './formatting.js';
 import { analyzeHandoffContext } from './handoff-analysis.js';
 import { detectCrossDomainPatterns } from './metrics.js';

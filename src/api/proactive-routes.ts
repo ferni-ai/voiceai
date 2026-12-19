@@ -20,7 +20,7 @@ import {
   recordProactiveFeedback,
   getProactiveStats,
   type UserContext,
-} from '../tools/semantic-router/advanced/proactive-suggestions.js';
+} from '../tools/semantic-router/advanced/index.js';
 
 const log = createLogger({ module: 'ProactiveAPI' });
 

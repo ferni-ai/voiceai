@@ -14,7 +14,7 @@
 
 import { flagOn } from '../../config/env-flag.js';
 import { loadEssentialDomains } from '../../tools/dynamic-loader/index.js';
-import { buildHandoffTools } from '../../tools/handoff/handoff-factory.js';
+import { buildHandoffTools } from '../../tools/handoff/index.js';
 import { withoutSharedHandoffs } from '../../tools/handoff/handoff-availability.js';
 import type { UserProfile } from '../../types/user-profile.js';
 import { getLogger } from '../../utils/safe-logger.js';

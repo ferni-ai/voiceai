@@ -14,7 +14,7 @@
  */
 
 import type { Env } from '../../config/env-flag.js';
-import { isHeavyMoment } from '../../speech/adaptive-ssml/heavy-moment.js';
+import { isHeavyMoment } from '../../speech/adaptive-ssml/index.js';
 import { ferniPlayfulOn, ferniSpeaking, playfulLineFits } from './ferni-playful.js';
 import {
   createPlayfulFrictionSession,

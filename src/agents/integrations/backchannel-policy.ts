@@ -13,7 +13,7 @@
  * @module agents/integrations/backchannel-policy
  */
 
-import { isHeavyMoment } from '../../speech/adaptive-ssml/heavy-moment.js';
+import { isHeavyMoment } from '../../speech/adaptive-ssml/index.js';
 import { callerLaughed } from '../personas/turn-extras.js';
 
 export interface BackchannelMoment {

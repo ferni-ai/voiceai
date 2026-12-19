@@ -18,7 +18,7 @@ import { createHintInjection, type ContextBuilderInput, type ContextInjection } 
 import { createPersonalityService, type PersonalityService } from '../../personality/v2/index.js';
 import { getFirestorePersonalityRepository } from '../../personality/infrastructure/firestore-personality-repository.js';
 import { getVoiceAnalyzerAdapter } from '../../personality/infrastructure/adapters/voice-analyzer-adapter.js';
-import { getEmotionDetectorAdapter } from '../../personality/infrastructure/adapters/emotion-detector-adapter.js';
+import { getEmotionDetectorAdapter } from '../../personality/infrastructure/adapters/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import type { AnticipatedEmotion } from '../../personality/domain/model/value-objects/anticipated-emotion.js';
 import type { VulnerabilityDeposit } from '../../personality/domain/model/vulnerability-deposit.js';
