@@ -53,6 +53,7 @@ import {
 import { getDb } from '../../../utils/safe-firestore.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { handleFrontierProsodyRoutes } from './frontier-prosody.js';
+import { handleSentientWorkspaceRoutes } from './sentient-workspace.js';
 import {
   resolveServerLinkedJiraHost,
   verifyServerMessagingApproval,
@@ -454,5 +455,6 @@ export async function handleAmbientSurfacesRoutes(
   if (await handleMessagingRoutes(req, res, pathname, userId, deps)) return true;
   if (await handleWorkplaceRoutes(req, res, pathname, userId, deps)) return true;
   if (await handleFrontierProsodyRoutes(req, res, pathname)) return true;
+  if (await handleSentientWorkspaceRoutes(req, res, pathname, userId)) return true;
   return false;
 }
