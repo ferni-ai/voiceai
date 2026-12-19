@@ -1,8 +1,8 @@
 /**
  * Frontier v13 Flawless Parity E2E Verification:
  * 1. Story-opener clauses ("So I have to tell you about my weekend.") and trailing comedic setups
- *    ("...onto my keyboard.") are held at 1250 ms under `HUMAN_DELIGHT_PRESENCE=on` (preventing
- *    Turn-1 false starts while normal confident turns tighten to 95 ms).
+ *    ("...onto my keyboard.") are decoupled from `HUMAN_DELIGHT_PRESENCE=on` (staying at baseline
+ *    580 ms hold / 120 ms commit so delight adds zero latency bloat).
  * 2. Crisp breath-valley backchannel shield blocks open-clause pauses > 270 ms and boundary
  *    pauses > 310 ms (`bcSteppedOnRate -> 0`).
  * 3. Reversible interim speculation arms privately after 180 ms stability on >= 4 word non-setup
@@ -18,7 +18,7 @@ import { attachSmartTurnVadEot } from '../smart-turn-vad-eot.js';
 import { createVapEndpointingActuator } from '../vap-endpointing-actuator.js';
 
 describe('Frontier v13 Story-Opener Hold, Zero-Step-On Valley & Reversible Interim Speculation', () => {
-  it('E2E 1: holds story-openers at 1250 ms and tightens confident completed turns to 95 ms under HUMAN_DELIGHT_PRESENCE', () => {
+  it('E2E 1: keeps HUMAN_DELIGHT_PRESENCE decoupled from Smart-Turn hold bloat (580 ms setup / 120 ms complete)', () => {
     expect(isTrailingTagSetupClause('So I have to tell you about my weekend.')).toBe(true);
     expect(isTrailingTagSetupClause('Wait till you hear what happened.')).toBe(true);
     expect(isTrailingTagSetupClause('She looked me dead in the eye.')).toBe(false);
@@ -66,19 +66,19 @@ describe('Frontier v13 Story-Opener Hold, Zero-Step-On Valley & Reversible Inter
       env
     );
 
-    // 1. Story opener -> held at 2100 ms (clears natural 1.8 s story-opening breath!)
+    // 1. Story opener -> stays at baseline TRAILING_SETUP_HOLD_MS (580 ms, no 2100 ms delight bloat)
     emitter.emit('user_input_transcribed', {
       transcript: 'So I have to tell you about my weekend.',
       isFinal: true,
     });
-    expect(applied.at(-1)).toBe(2100);
+    expect(applied.at(-1)).toBe(580);
 
-    // 2. Confident finished non-setup turn -> commits at CONFIDENT_DELIGHT_MIN_DELAY_MS (60 ms)
+    // 2. Confident finished non-setup turn -> commits at baseline COMPLETE_TURN_MIN_DELAY_MS (120 ms)
     emitter.emit('user_input_transcribed', {
       transcript: 'She looked me dead in the eye.',
       isFinal: true,
     });
-    expect(applied.at(-1)).toBe(60);
+    expect(applied.at(-1)).toBe(120);
   });
 
   it('E2E 2: enforces 270/310 ms breath-valley backchannel ceiling and arms reversible interim speculation safely', () => {

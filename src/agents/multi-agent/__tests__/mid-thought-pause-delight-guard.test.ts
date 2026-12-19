@@ -271,4 +271,117 @@ describe('Mid-thought pause holding & delight hesitation double-stack guard', ()
       100;
     expect(filledPer100w).toBeLessThan(4.0);
   });
+
+  it('decouples HUMAN_DELIGHT_PRESENCE from Smart-Turn EOT holds and unpunctuated tightening (long-day T4 & duplex-mid-thought-pause parity)', () => {
+    const runSmartTurnProfile = (delightFlag: 'on' | 'off') => {
+      const delays: number[] = [];
+      const emitter = new EventEmitter();
+      const session = makeBridgeSession(delays);
+      const sessionId = `sess-delight-parity-${delightFlag}`;
+      const actuator = createVapEndpointingActuator(session, 300, sessionId);
+      attachSmartTurnVadEot(
+        {
+          session: session as never,
+          sessionWithEvents: emitter,
+          sessionEventHandlers: [],
+          sessionId,
+          userId: 'u1',
+          cleanupFunctions: [],
+        },
+        {
+          flags: { rustAcousticEot: true },
+          perception: {
+            isAcousticEotActive: true,
+            isUsingOnnxEot: true,
+            resetTurn: () => undefined,
+          },
+          evaluateEndOfTurn: () => ({
+            endTurn: true,
+            probability: 0.84,
+            threshold: 0.58,
+            recommendedWaitMs: 120,
+            source: 'onnx_acoustic_eot',
+            reason: 'onnx_fused_acoustic_eot',
+          }),
+        },
+        actuator,
+        {
+          SMART_TURN_VAD_EOT: 'on',
+          RUST_ACOUSTIC_EOT: 'on',
+          HUMAN_DELIGHT_PRESENCE: delightFlag,
+        }
+      );
+
+      // 1. long-day T4 trailing setup clause -> must stay <= 600 ms (580 ms), NOT 1,200-2,100 ms bloat
+      emitter.emit('user_input_transcribed', {
+        transcript: 'Oh, and Biscuit chewed up my phone charger this morning.',
+        isFinal: true,
+      });
+      const t4Delay = actuator.currentMinDelayMs();
+
+      // 2. Story opener -> stays at 580 ms (no 2,100 ms bloat)
+      emitter.emit('agent_state_changed', { newState: 'speaking' });
+      emitter.emit('user_input_transcribed', {
+        transcript: 'So I have to tell you about my weekend.',
+        isFinal: true,
+      });
+      const storyOpenerDelay = actuator.currentMinDelayMs();
+
+      // 3. Unpunctuated vad_end -> stays at 260 ms (no premature 200 ms tightening)
+      emitter.emit('agent_state_changed', { newState: 'speaking' });
+      emitter.emit('user_input_transcribed', {
+        transcript: 'Work was just a lot and my manager moved the deadline',
+        isFinal: false,
+      });
+      emitter.emit('user_state_changed', { newState: 'listening' });
+      const unpunctVadDelay = actuator.currentMinDelayMs();
+
+      // 4. Finished complete turn -> stays at 120 ms (no premature 60 ms tightening)
+      emitter.emit('user_input_transcribed', {
+        transcript: 'Work was just a lot. My manager moved a big deadline up to Friday.',
+        isFinal: true,
+      });
+      const completeDelay = actuator.currentMinDelayMs();
+
+      // 5. duplex-mid-thought-pause -> holds cleanly at MID_THOUGHT_HOLD_MS (1,500 ms)
+      emitter.emit('agent_state_changed', { newState: 'speaking' });
+      emitter.emit('user_input_transcribed', {
+        transcript: 'Hey Ferni. So I was about to tell you about',
+        isFinal: false,
+      });
+      emitter.emit('user_state_changed', { newState: 'listening' });
+      const midThoughtDelay = actuator.currentMinDelayMs();
+
+      return {
+        t4Delay,
+        storyOpenerDelay,
+        unpunctVadDelay,
+        completeDelay,
+        midThoughtDelay,
+        delays,
+      };
+    };
+
+    const off = runSmartTurnProfile('off');
+    const on = runSmartTurnProfile('on');
+
+    expect(on).toEqual(off);
+    expect(on.t4Delay).toBe(580);
+    expect(on.t4Delay).toBeLessThanOrEqual(600);
+    expect(on.storyOpenerDelay).toBe(580);
+    expect(on.unpunctVadDelay).toBe(260);
+    expect(on.completeDelay).toBe(120);
+    expect(on.midThoughtDelay).toBe(MID_THOUGHT_HOLD_MS);
+
+    // Delight prompt lift remains intact when HUMAN_DELIGHT_PRESENCE=on
+    expect(
+      buildHumanDelightCue({
+        personaId: 'ferni',
+        mood: 'playful',
+        turnIndex: 2,
+        transcript: 'Oh, and Biscuit chewed up my phone charger this morning.',
+        env: { HUMAN_DELIGHT_PRESENCE: 'on' },
+      })
+    ).toContain('Human delight:');
+  });
 });

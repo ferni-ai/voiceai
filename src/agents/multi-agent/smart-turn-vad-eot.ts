@@ -6,6 +6,8 @@
  * - Complete punctuated turns commit at 140 ms (`PAUSE_HOLD` 0 ms release)
  * - Unpunctuated `vad_end` partials hold briefly (360 ms) until Ink-2 delivers punctuation (zero false starts)
  * - Trailing setup clauses (`"...onto my keyboard."`) hold at 580 ms; incomplete ONNX pauses hold >= 650 ms
+ * - Decoupled from `HUMAN_DELIGHT_PRESENCE` so enabling delight never inflates setup holds or
+ *   prematurely tightens unpunctuated VAD commits.
  *
  * @module agents/multi-agent/smart-turn-vad-eot
  */
@@ -25,14 +27,14 @@ import type { VapEndpointingActuator } from './vap-endpointing-actuator.js';
 const log = createLogger({ module: 'SmartTurnVadEot' });
 
 const COMPLETE_TURN_MIN_DELAY_MS = 120;
-const CONFIDENT_DELIGHT_MIN_DELAY_MS = 60;
+const CONFIDENT_SPECULATIVE_MIN_DELAY_MS = 60;
 const HIGH_CONF_UNPUNCT_VAD_DELAY_MS = 100;
 const HIGH_CONF_UNPUNCT_HOLD_MS = 200;
 const HIGH_CONF_UNPUNCT_PROB = 0.86;
 const UNPUNCTUATED_VAD_HOLD_MS = 260;
 const TRAILING_SETUP_HOLD_MS = 580;
-const TRAILING_TAG_DELIGHT_HOLD_MS = 1200;
-const STORY_OPENER_DELIGHT_HOLD_MS = 2100;
+const TRAILING_TAG_SPECULATIVE_HOLD_MS = 1200;
+const STORY_OPENER_SPECULATIVE_HOLD_MS = 2100;
 const INCOMPLETE_HOLD_MIN_MS = 650;
 const TERMINAL_PUNCT_RE = /[.!?]\s*$/;
 const INCOMPLETE_CONNECTOR_RE =
@@ -98,14 +100,13 @@ function resolveSmartTurnTiming(params: {
   readonly trigger: 'vad_end' | 'transcript';
   readonly unpunctuated: boolean;
   readonly acousticUnpunctEligible: boolean;
-  readonly delightOn: boolean;
   readonly speculativeOn?: boolean;
 }): { readonly tunedWaitMs: number; readonly effectiveEnd: boolean } {
-  const { evaluation, trigger, unpunctuated, acousticUnpunctEligible, delightOn } = params;
-  const fastCommit = delightOn || Boolean(params.speculativeOn);
+  const { evaluation, trigger, unpunctuated, acousticUnpunctEligible } = params;
+  const fastCommit = Boolean(params.speculativeOn);
   const completeFloor =
     fastCommit && evaluation.probability >= 0.78
-      ? CONFIDENT_DELIGHT_MIN_DELAY_MS
+      ? CONFIDENT_SPECULATIVE_MIN_DELAY_MS
       : COMPLETE_TURN_MIN_DELAY_MS;
   const isUnpunctVad = trigger === 'vad_end' && unpunctuated;
   const fastUnpunctCommit =
@@ -161,7 +162,6 @@ function applyEvaluationResult(params: {
   readonly trigger: 'vad_end' | 'transcript';
   readonly unpunctuated: boolean;
   readonly acousticUnpunctEligible: boolean;
-  readonly delightOn: boolean;
   readonly speculativeOn?: boolean;
   readonly nowMs: number;
 }): void {
@@ -243,7 +243,6 @@ function dispatchSmartTurnEval(params: {
   readonly latestIsFinal: boolean;
   readonly trigger: 'vad_end' | 'transcript';
   readonly textEotProb?: number;
-  readonly delightOn: boolean;
   readonly speculativeOn?: boolean;
   readonly getSeq: () => number;
   readonly nextSeq: () => number;
@@ -257,7 +256,6 @@ function dispatchSmartTurnEval(params: {
     latestIsFinal,
     trigger,
     textEotProb,
-    delightOn,
     flight,
   } = params;
   if (latestTranscript.length > 0 && isIncompleteMidThoughtClause(latestTranscript)) {
@@ -278,12 +276,12 @@ function dispatchSmartTurnEval(params: {
   if (latestTranscript.length > 0 && isTrailingTagSetupClause(latestTranscript)) {
     params.nextSeq();
     flight.pendingRun = null;
-    const holdExtended = delightOn || Boolean(params.speculativeOn);
+    const holdExtended = Boolean(params.speculativeOn);
     const isStoryOpener = holdExtended && isStoryOpenerClause(latestTranscript);
     const waitMs = isStoryOpener
-      ? STORY_OPENER_DELIGHT_HOLD_MS
+      ? STORY_OPENER_SPECULATIVE_HOLD_MS
       : holdExtended
-        ? TRAILING_TAG_DELIGHT_HOLD_MS
+        ? TRAILING_TAG_SPECULATIVE_HOLD_MS
         : TRAILING_SETUP_HOLD_MS;
     recordSmartTurnHoldState(sessionId, false, waitMs, Date.now());
     applyHold({
@@ -314,7 +312,6 @@ function dispatchSmartTurnEval(params: {
       trigger,
       unpunctuated,
       acousticUnpunctEligible,
-      delightOn,
       speculativeOn: params.speculativeOn,
       nowMs: Date.now(),
     });
@@ -347,7 +344,6 @@ export function attachSmartTurnVadEot(
     sessionId,
     plane,
     endpointActuator,
-    delightOn: flagOn('HUMAN_DELIGHT_PRESENCE', env),
     speculativeOn: flagOn('SPECULATIVE_PREWARM_ACTUATOR', env),
   };
   log.info(
