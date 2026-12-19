@@ -33,7 +33,8 @@ export async function handleFrontierEvalRoutes(
   res: ServerResponse,
   pathname: string
 ): Promise<boolean> {
-  if (await handlePostFrontierProofRoutes(req, res, pathname)) return true;
+  if (pathname === '/api/intelligent-routing/frontier-evals/post-frontier-proof')
+    return handlePostFrontierProofRoutes(req, res, pathname);
   if (pathname !== '/api/intelligent-routing/frontier-evals') return false;
   if (!flagOn('FRONTIER_LONGITUDINAL_EVAL')) return false;
 

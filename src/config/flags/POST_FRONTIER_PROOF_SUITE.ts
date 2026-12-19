@@ -5,7 +5,7 @@ export const POST_FRONTIER_PROOF_SUITE = {
   default: 'off',
   owner: 'intelligence',
   kind: 'experiment',
-  expires: '2027-06-30',
+  expires: '2027-06-01',
   issue: '#5487',
   context:
     'Post-Frontier P6: live quantitative proof suite invoking 7 production intelligence engines on seeded held-out datasets against honest baselines.',
