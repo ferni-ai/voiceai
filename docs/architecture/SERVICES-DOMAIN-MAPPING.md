@@ -232,7 +232,6 @@
 | `cultural-awareness.ts` | Move |
 | `ferni-awareness.ts` | Move |
 | `embodied-awareness.ts` | Move |
-| `day-awareness-cache.ts` | Move |
 
 ### emotion-analysis/
 
@@ -253,7 +252,6 @@
 | File | Action |
 |------|--------|
 | `spontaneous-sharing.ts` | Move |
-| `relationship-dashboard.ts` | Move |
 
 ### chronicle/
 

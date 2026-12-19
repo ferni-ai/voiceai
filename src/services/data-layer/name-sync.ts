@@ -67,7 +67,7 @@ function extractNameFromContent(content: string): string | null {
  * @param profile - The user's profile (optional - will be loaded if not provided)
  * @returns The extracted name if found, null otherwise
  */
-export async function syncNameFromMemories(
+async function syncNameFromMemories(
   userId: string,
   profile?: UserProfile | null
 ): Promise<string | null> {
