@@ -43,7 +43,7 @@ function int16ToFloat32(samples: Int16Array): Float32Array {
 
 const TARGET_SAMPLE_RATE = 16000;
 
-function resampleTo16k(samples: Float32Array, sampleRate: number): Float32Array {
+export function resampleTo16k(samples: Float32Array, sampleRate: number): Float32Array {
   if (!sampleRate || sampleRate === TARGET_SAMPLE_RATE || samples.length < 2) return samples;
   const ratio = sampleRate / TARGET_SAMPLE_RATE;
   const outLen = Math.max(1, Math.floor(samples.length / ratio));

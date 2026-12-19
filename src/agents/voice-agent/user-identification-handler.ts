@@ -330,7 +330,7 @@ async function startIdentitySession(
 /**
  * Set up speaker change detection for multi-speaker scenarios
  */
-function setupSpeakerChangeDetection(
+export function setupSpeakerChangeDetection(
   sessionId: string,
   userId: string | undefined,
   room: Room

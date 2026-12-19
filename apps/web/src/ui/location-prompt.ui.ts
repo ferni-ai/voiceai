@@ -185,13 +185,13 @@ function handleClick(event: Event): void {
     resolvePrompt?.({ allowed: true, rememberChoice: true });
     hideLocationPrompt();
   } else if (action === 'not-now') {
-    log.debug('User declined location prompt');
+    log.debug('Caller declined location prompt');
     recordLocationPromptDismissal();
     resolvePrompt?.({ allowed: false, rememberChoice: true });
     hideLocationPrompt();
   } else if (target.classList.contains('ferni-location-prompt-backdrop')) {
     // Close on backdrop click
-    log.debug('User dismissed location prompt via backdrop');
+    log.debug('Caller dismissed location prompt via backdrop');
     recordLocationPromptDismissal();
     resolvePrompt?.({ allowed: false, rememberChoice: true });
     hideLocationPrompt();
@@ -200,7 +200,7 @@ function handleClick(event: Event): void {
 
 function handleKeydown(event: KeyboardEvent): void {
   if (event.key === 'Escape') {
-    log.debug('User dismissed location prompt via Escape');
+    log.debug('Caller dismissed location prompt via Escape');
     recordLocationPromptDismissal();
     resolvePrompt?.({ allowed: false, rememberChoice: true });
     hideLocationPrompt();

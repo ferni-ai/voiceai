@@ -5,13 +5,14 @@
 
 import { EventEmitter } from 'node:events';
 import type { Room } from '@livekit/rtc-node';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { endHouseholdSession, getActiveSession } from '../../../services/voice/voice-household.js';
 import {
   getSpeakerChangeDetector,
   removeSpeakerChangeDetector,
 } from '../../../services/voice/voice-speaker-change.js';
 import {
+  cleanupSpeakerCheckSession,
   createSpeakerCheckGate,
   GUEST_SPEAKER_ID,
   listenForSpeakerCheckReplies,
@@ -20,6 +21,8 @@ import {
   SPEAKER_CHECK_MIN_INTERVAL_MS,
   SPEAKER_CHECK_QUIET_START_MS,
 } from '../speaker-check.js';
+import { setupSpeakerChangeDetection } from '../user-identification-handler.js';
+import { resampleTo16k } from '../speaker-change-feed.js';
 
 const SESSION = 'session-speaker-check-unit';
 
@@ -132,5 +135,93 @@ describe('listenForSpeakerCheckReplies', () => {
     });
 
     await expect.poll(() => getActiveSession(SESSION)?.currentUserId).toBe(GUEST_SPEAKER_ID);
+  });
+});
+
+describe('SPEAKER_CHANGE_PROMPT flag gate and session teardown', () => {
+  const prevFlag = process.env.SPEAKER_CHANGE_PROMPT;
+
+  afterEach(() => {
+    cleanupSpeakerCheckSession(SESSION);
+    if (prevFlag === undefined) delete process.env.SPEAKER_CHANGE_PROMPT;
+    else process.env.SPEAKER_CHANGE_PROMPT = prevFlag;
+    vi.restoreAllMocks();
+  });
+
+  function roomWithPublish(): { room: EventEmitter & Room; publishData: ReturnType<typeof vi.fn> } {
+    const publishData = vi.fn().mockResolvedValue(undefined);
+    const room = new EventEmitter() as EventEmitter & {
+      localParticipant: { identity: string; publishData: typeof publishData };
+    };
+    room.localParticipant = { identity: 'agent', publishData };
+    return { room: room as unknown as EventEmitter & Room, publishData };
+  }
+
+  it('suppresses speaker_changed prompt when SPEAKER_CHANGE_PROMPT is unset (default off)', () => {
+    delete process.env.SPEAKER_CHANGE_PROMPT;
+    let now = 1_000_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const { room, publishData } = roomWithPublish();
+
+    setupSpeakerChangeDetection(SESSION, 'user-1', room);
+    now += SPEAKER_CHECK_QUIET_START_MS + 1000;
+    getSpeakerChangeDetector(SESSION).emit('speaker_changed', {
+      previousSpeakerId: 'user-1',
+      currentSpeakerId: 'unknown',
+      confidence: 0.99,
+      isNewSpeaker: true,
+    });
+
+    expect(publishData).not.toHaveBeenCalled();
+  });
+
+  it('publishes speaker_changed prompt when SPEAKER_CHANGE_PROMPT=on and stops after cleanupSpeakerCheckSession', () => {
+    process.env.SPEAKER_CHANGE_PROMPT = 'on';
+    let now = 1_000_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const { room, publishData } = roomWithPublish();
+
+    setupSpeakerChangeDetection(SESSION, 'user-1', room);
+    const detector = getSpeakerChangeDetector(SESSION);
+    now += SPEAKER_CHECK_QUIET_START_MS + 1000;
+    detector.emit('speaker_changed', {
+      previousSpeakerId: 'user-1',
+      currentSpeakerId: 'unknown',
+      confidence: 0.99,
+      isNewSpeaker: true,
+    });
+    expect(publishData).toHaveBeenCalledTimes(1);
+
+    cleanupSpeakerCheckSession(SESSION);
+    now += SPEAKER_CHECK_MIN_INTERVAL_MS + 1000;
+    detector.emit('speaker_changed', {
+      previousSpeakerId: 'user-1',
+      currentSpeakerId: 'unknown-2',
+      confidence: 0.99,
+      isNewSpeaker: true,
+    });
+    expect(publishData).toHaveBeenCalledTimes(1);
+    expect(getSpeakerChangeDetector(SESSION)).not.toBe(detector);
+  });
+});
+
+describe('resampleTo16k', () => {
+  it('passes through 16 kHz audio untouched', () => {
+    const input = new Float32Array([0.1, 0.2, 0.3, 0.4]);
+    expect(resampleTo16k(input, 16000)).toBe(input);
+  });
+
+  it('downsamples 24 kHz and 48 kHz frames cleanly to 16 kHz', () => {
+    const ramp24 = Float32Array.from({ length: 480 }, (_, i) => i / 480);
+    const out24 = resampleTo16k(ramp24, 24000);
+    expect(out24.length).toBe(320);
+    expect(out24[0]).toBeCloseTo(0, 5);
+    expect(out24[160]).toBeCloseTo(0.5, 2);
+
+    const ramp48 = Float32Array.from({ length: 960 }, (_, i) => i / 960);
+    const out48 = resampleTo16k(ramp48, 48000);
+    expect(out48.length).toBe(320);
+    expect(out48[0]).toBeCloseTo(0, 5);
+    expect(out48[160]).toBeCloseTo(0.5, 2);
   });
 });
