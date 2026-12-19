@@ -157,6 +157,13 @@ jobs:
         # launched is retried, once, with a warning (scripts/ci-test.sh).
         run: scripts/ci-test.sh "${{ steps.sim.outputs.udid }}" "$SPM_DIR" "$RUNNER_TEMP"
 
+      # Apple's accessibility audit at the default size and AX5, Reduce Motion
+      # and Reduce Transparency, and the Talk button's hit area (UITests).
+      - name: Accessibility audit (iPhone, gating)
+        working-directory: apps/ios-native
+        run: scripts/ui-audit.sh gate "iPhone 17 Pro Max" "$SPM_DIR" "$RUNNER_TEMP"
+
+      # Compile-verify Dogfood flags separately in isolated DerivedData after the default audit.
       - name: Build Dogfood configuration (compile check)
         working-directory: apps/ios-native
         run: |
@@ -164,16 +171,11 @@ jobs:
             -project Ferni.xcodeproj \
             -scheme Ferni \
             -xcconfig Config/Dogfood.xcconfig \
+            -derivedDataPath "$RUNNER_TEMP/dogfood-dd" \
             -destination "id=${{ steps.sim.outputs.udid }}" \
             -clonedSourcePackagesDirPath "$SPM_DIR" \
             -skipPackagePluginValidation -skipMacroValidation \
             CODE_SIGNING_ALLOWED=NO
-
-      # Apple's accessibility audit at the default size and AX5, Reduce Motion
-      # and Reduce Transparency, and the Talk button's hit area (UITests).
-      - name: Accessibility audit (iPhone, gating)
-        working-directory: apps/ios-native
-        run: scripts/ui-audit.sh gate "iPhone 17 Pro Max" "$SPM_DIR" "$RUNNER_TEMP"
 
       # The iPad audit runs in its own job (audit-ipad below), beside this one.
 
