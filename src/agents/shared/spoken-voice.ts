@@ -11,7 +11,7 @@
  * still speaking as that persona. A handoff or a roundtable line changes the persona id,
  * so a built-in teammate always keeps its own voice.
  */
-import { getVoiceIdForPersona } from '../../config/voice-ids.js';
+import { getVoiceIdForPersona } from '../../config/index.js';
 import { isCustomAgentId } from '../../services/custom-agent/custom-agent-ids.js';
 
 /** The voice session-creator resolved for the persona the call started as. */

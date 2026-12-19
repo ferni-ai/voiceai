@@ -13,7 +13,7 @@
  */
 
 import { getSessionAudioProsodyAnalyzer } from '../../speech/audio-prosody/index.js';
-import { trackEmotionDetection } from '../integrations/speech-metrics-integration.js';
+import { trackEmotionDetection } from '../integrations/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import {
   observeCrisisTurn,

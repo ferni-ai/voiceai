@@ -11,8 +11,8 @@
  * @module agents/shared/performance/emotion-adaptive-timing
  */
 
-import type { VoiceEmotionResult } from '../../../speech/audio-prosody.js';
-import type { VoiceEmotion } from '../../../speech/audio-prosody/types.js';
+import type { VoiceEmotionResult } from '../../../speech/index.js';
+import type { VoiceEmotion } from '../../../speech/audio-prosody/index.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'EmotionAdaptiveTiming' });

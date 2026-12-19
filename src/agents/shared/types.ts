@@ -4,7 +4,7 @@
  * UserData: Session-scoped user state that persists across turns
  */
 
-import type { EnglishAccent, VoicePreference } from '../../config/voice-accents.js';
+import type { EnglishAccent, VoicePreference } from '../../config/index.js';
 import type {
   MoodState,
   PersonaMood,
