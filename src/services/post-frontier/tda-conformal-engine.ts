@@ -1,10 +1,4 @@
-/**
- * Post-Frontier P2 — Persistent Homology (H1 Life-Cycle Detector)
- * & Adaptive Conformal Inference (Gibbs & Candes ACI)
- *
- * Pure L3 domain module: zero Firestore, vendor SDK, or env-flag imports.
- * @module services/post-frontier/tda-conformal-engine
- */
+/** Post-Frontier P2 — Persistent Homology (H1) & Adaptive Conformal Inference (ACI). */
 
 export interface LifeTrajectoryPoint {
   readonly dayIndex: number;
@@ -54,12 +48,16 @@ interface ConformalIntervalResult {
 }
 
 const MAX_TDA_POINTS = 36;
-const PERSISTENCE_THRESHOLD = 0.25;
+const PERSISTENCE_THRESHOLD = 0.5;
+const MIN_TEMPORAL_COHERENCE = 0.55;
 
 const round4 = (v: number): number => Number(v.toFixed(4));
 const clamp = (v: number, min: number, max: number): number => Math.max(min, Math.min(max, v));
 
-function standardizePoints(points: readonly LifeTrajectoryPoint[]): number[][] {
+function standardizeAndSmooth(points: readonly LifeTrajectoryPoint[]): {
+  coords: number[][];
+  varianceRatio: number;
+} {
   const raw = points.map((p) => [p.energy, p.stress, p.sleepHours, p.socialConnection, p.workLoad]);
   const n = raw.length;
   const means = [0, 0, 0, 0, 0];
@@ -73,30 +71,33 @@ function standardizePoints(points: readonly LifeTrajectoryPoint[]): number[][] {
       vars[d] = (vars[d] ?? 0) + (diff * diff) / n;
     }
   }
-  const scales = vars.map((v) => {
-    const s = Math.sqrt(v);
-    return s > 1e-6 ? s : 1;
+  const scales = vars.map((v) => (Math.sqrt(v) > 1e-6 ? Math.sqrt(v) : 1));
+  const z = raw.map((row) => row.map((val, d) => (val - (means[d] ?? 0)) / (scales[d] ?? 1)));
+  const coords = z.map((row, i) => {
+    const prev = z[Math.max(0, i - 1)] ?? row;
+    const next = z[Math.min(n - 1, i + 1)] ?? row;
+    return row.map((v, d) => 0.25 * (prev[d] ?? v) + 0.5 * v + 0.25 * (next[d] ?? v));
   });
-  return raw.map((row) => row.map((val, d) => (val - (means[d] ?? 0)) / (scales[d] ?? 1)));
+  let rawE = 0;
+  let smE = 0;
+  for (let i = 0; i < n; i += 1) {
+    for (let d = 0; d < 5; d += 1) {
+      rawE += (z[i]?.[d] ?? 0) ** 2;
+      smE += (coords[i]?.[d] ?? 0) ** 2;
+    }
+  }
+  return { coords, varianceRatio: rawE > 1e-6 ? smE / rawE : 0 };
 }
 
 function euclidean(a: readonly number[], b: readonly number[]): number {
-  let sum = 0;
-  for (let i = 0; i < a.length; i += 1) {
-    const diff = (a[i] ?? 0) - (b[i] ?? 0);
-    sum += diff * diff;
-  }
-  return Math.sqrt(sum);
+  return Math.sqrt(a.reduce((s, v, i) => s + (v - (b[i] ?? 0)) ** 2, 0));
 }
 
-/** Symmetric difference of two descending-sorted integer arrays (Z2 column addition). */
 function xorDescending(a: readonly number[], b: readonly number[]): number[] {
   const out: number[] = [];
-  let i = 0;
-  let j = 0;
-  while (i < a.length && j < b.length) {
-    const ai = a[i] ?? -1;
-    const bj = b[j] ?? -1;
+  for (let i = 0, j = 0; i < a.length || j < b.length;) {
+    const ai = i < a.length ? (a[i] ?? -1) : -1;
+    const bj = j < b.length ? (b[j] ?? -1) : -1;
     if (ai === bj) {
       i += 1;
       j += 1;
@@ -108,30 +109,35 @@ function xorDescending(a: readonly number[], b: readonly number[]): number[] {
       j += 1;
     }
   }
-  while (i < a.length) out.push(a[i++] ?? -1);
-  while (j < b.length) out.push(b[j++] ?? -1);
   return out;
 }
 
-/**
- * Exact Z2 H1 persistent homology over the Vietoris-Rips 2-skeleton of a
- * standardized longitudinal life-state trajectory.
- */
+function emptyTda(pointCount: number, insight: string): TdaLifeCycleResult {
+  return {
+    pointCount,
+    cyclesDetected: 0,
+    maxPersistence: 0,
+    dominantPeriodDays: null,
+    topCycles: [],
+    insight,
+  };
+}
+
+/** Exact Z2 H1 persistent homology over smoothed Vietoris-Rips 2-skeleton with noise-null gate. */
 export function detectLifeCyclesTda(points: readonly LifeTrajectoryPoint[]): TdaLifeCycleResult {
-  const slice = points.slice(-MAX_TDA_POINTS);
+  const slice = [...points].sort((a, b) => a.dayIndex - b.dayIndex).slice(-MAX_TDA_POINTS);
   const n = slice.length;
-  if (n < 4) {
-    return {
-      pointCount: n,
-      cyclesDetected: 0,
-      maxPersistence: 0,
-      dominantPeriodDays: null,
-      topCycles: [],
-      insight: 'Fewer than 4 trajectory observations; no topological cycle analysis available.',
-    };
+  if (n < 4)
+    return emptyTda(n, 'Fewer than 4 trajectory observations; no cycle analysis available.');
+
+  const { coords, varianceRatio } = standardizeAndSmooth(slice);
+  if (varianceRatio < MIN_TEMPORAL_COHERENCE) {
+    return emptyTda(
+      n,
+      'Trajectory lacks temporal coherence above an i.i.d. noise null; no H1 cycle reported.'
+    );
   }
 
-  const coords = standardizePoints(slice);
   const dist: number[][] = Array.from({ length: n }, () => Array.from({ length: n }, () => 0));
   const edges: Array<{ u: number; v: number; d: number }> = [];
   for (let i = 0; i < n; i += 1) {
@@ -182,9 +188,7 @@ export function detectLifeCyclesTda(points: readonly LifeTrajectoryPoint[]): Tda
     if (low === undefined) continue;
     pivotToCol.set(low, col);
     const birthEdge = edges[low];
-    if (!birthEdge) continue;
-    const persistence = tri.d - birthEdge.d;
-    if (persistence < PERSISTENCE_THRESHOLD) continue;
+    if (!birthEdge || tri.d - birthEdge.d < PERSISTENCE_THRESHOLD) continue;
     let minDay = Infinity;
     let maxDay = -Infinity;
     for (const eIdx of col) {
@@ -196,7 +200,7 @@ export function detectLifeCyclesTda(points: readonly LifeTrajectoryPoint[]): Tda
     cycles.push({
       birth: round4(birthEdge.d),
       death: round4(tri.d),
-      persistence: round4(persistence),
+      persistence: round4(tri.d - birthEdge.d),
       estimatedSpanDays: Number.isFinite(minDay) ? Math.max(1, Math.round(maxDay - minDay)) : 1,
     });
   }
@@ -254,10 +258,12 @@ export function calibrateConformalInterval(input: ConformalIntervalInput): Confo
 
   const halfWidth = round4(conformalQuantile(absRes.slice(-windowSize), alphaT));
   const empiricalCoverage = evaluated > 0 ? round4(covered / evaluated) : round4(1 - targetAlpha);
-  const recentWindow = recentErrors.slice(-Math.min(6, recentErrors.length));
+  const recentWindow = recentErrors.slice(-Math.min(10, recentErrors.length));
   const recentErrRate =
     recentWindow.length > 0 ? recentWindow.reduce((a, b) => a + b, 0) / recentWindow.length : 0;
-  const regimeShiftDetected = alphaT < targetAlpha * 0.7 || recentErrRate > targetAlpha + 0.2;
+  const regimeShiftDetected =
+    alphaT < targetAlpha * 0.35 ||
+    (recentWindow.length >= 6 && recentErrRate >= targetAlpha + 0.35);
   const calibrationTier: CalibrationTier = regimeShiftDetected
     ? 'wide_regime_shift'
     : halfWidth <= 0.35

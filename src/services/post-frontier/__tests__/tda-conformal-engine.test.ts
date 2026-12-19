@@ -82,6 +82,28 @@ describe('Post-Frontier P2 — Persistent Homology (H1) & Adaptive Conformal Inf
     const lineResult = detectLifeCyclesTda(linearPoints);
     expect(lineResult.cyclesDetected).toBe(0);
     expect(lineResult.maxPersistence).toBe(0);
+
+    // Pure deterministic i.i.d. Gaussian noise (n=36) must report 0 persistent cycles
+    let seed = 1337;
+    const randn = () => {
+      const nextU = () => {
+        seed = (seed + 0x6d2b79f5) >>> 0;
+        let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return (((t ^ (t >>> 14)) >>> 0) + 0.5) / 4294967296;
+      };
+      return Math.sqrt(-2 * Math.log(nextU())) * Math.cos(2 * Math.PI * nextU());
+    };
+    const noisePoints: LifeTrajectoryPoint[] = Array.from({ length: 36 }, (_, i) => ({
+      dayIndex: i,
+      energy: randn(),
+      stress: randn(),
+      sleepHours: 7 + randn(),
+      socialConnection: randn(),
+      workLoad: randn(),
+    }));
+    const noiseResult = detectLifeCyclesTda(noisePoints);
+    expect(noiseResult.cyclesDetected).toBe(0);
   });
 
   it('widens Adaptive Conformal Inference interval and flags regime shifts under OOD shocks', () => {
@@ -93,6 +115,29 @@ describe('Post-Frontier P2 — Persistent Homology (H1) & Adaptive Conformal Inf
     expect(steady.regimeShiftDetected).toBe(false);
     expect(steady.calibrationTier).toBe('tight_high_confidence');
     expect(steady.halfWidth).toBeLessThan(0.15);
+
+    // Stationary 60-point Gaussian series across 100 seeds keeps false-flag rate <= 4%
+    let seed = 4242;
+    const nextG = () => {
+      const u = () => {
+        seed = (seed + 0x6d2b79f5) >>> 0;
+        let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return (((t ^ (t >>> 14)) >>> 0) + 0.5) / 4294967296;
+      };
+      return Math.sqrt(-2 * Math.log(u())) * Math.cos(2 * Math.PI * u());
+    };
+    let falseFlags = 0;
+    for (let s = 0; s < 100; s += 1) {
+      const stationary = Array.from({ length: 60 }, () => nextG() * 0.1);
+      if (
+        calibrateConformalInterval({ pointForecast: 0.5, historicalResiduals: stationary })
+          .regimeShiftDetected
+      ) {
+        falseFlags += 1;
+      }
+    }
+    expect(falseFlags).toBeLessThanOrEqual(4);
 
     const shifted = calibrateConformalInterval({
       pointForecast: 0.72,
