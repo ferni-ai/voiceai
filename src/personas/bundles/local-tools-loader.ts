@@ -47,7 +47,7 @@ const log = getLogger();
 /**
  * Load a single tool from a JSON file
  */
-export async function loadLocalTool(filePath: string): Promise<BundleLocalTool | null> {
+async function loadLocalTool(filePath: string): Promise<BundleLocalTool | null> {
   try {
     const content = await readFile(filePath, 'utf-8');
     const tool = JSON.parse(content) as BundleLocalTool;
@@ -76,7 +76,7 @@ export async function loadLocalTool(filePath: string): Promise<BundleLocalTool |
 /**
  * Load all tools from a tools directory
  */
-export async function loadLocalTools(toolsDir: string): Promise<BundleLocalTool[]> {
+async function loadLocalTools(toolsDir: string): Promise<BundleLocalTool[]> {
   const tools: BundleLocalTool[] = [];
 
   try {
@@ -132,7 +132,7 @@ export async function loadLocalTools(toolsDir: string): Promise<BundleLocalTool[
 /**
  * Load local tools for a persona bundle
  */
-export async function loadBundleLocalTools(bundlePath: string): Promise<BundleLocalTool[]> {
+async function loadBundleLocalTools(bundlePath: string): Promise<BundleLocalTool[]> {
   const toolsDir = join(bundlePath, 'tools');
   return loadLocalTools(toolsDir);
 }
@@ -380,7 +380,7 @@ export async function getLocalTools(
 /**
  * Clear tool cache for a bundle
  */
-export function clearLocalToolCache(bundlePath?: string): void {
+function clearLocalToolCache(bundlePath?: string): void {
   if (bundlePath) {
     toolCache.delete(bundlePath);
   } else {
@@ -391,10 +391,7 @@ export function clearLocalToolCache(bundlePath?: string): void {
 /**
  * Find a tool by ID
  */
-export async function findLocalTool(
-  bundlePath: string,
-  toolId: string
-): Promise<BundleLocalTool | null> {
+async function findLocalTool(bundlePath: string, toolId: string): Promise<BundleLocalTool | null> {
   const tools = await getLocalTools(bundlePath);
   return tools.find((t) => t.id === toolId) || null;
 }
@@ -406,7 +403,7 @@ export async function findLocalTool(
 /**
  * Convert a local tool to a function definition for LLM tool calling
  */
-export function localToolToFunctionDefinition(tool: BundleLocalTool): {
+function localToolToFunctionDefinition(tool: BundleLocalTool): {
   name: string;
   description: string;
   parameters: Record<string, unknown>;
@@ -424,7 +421,7 @@ export function localToolToFunctionDefinition(tool: BundleLocalTool): {
 /**
  * Get function definitions for all local tools
  */
-export async function getLocalToolDefinitions(
+async function getLocalToolDefinitions(
   bundlePath: string
 ): Promise<Array<{ name: string; description: string; parameters: Record<string, unknown> }>> {
   const tools = await getLocalTools(bundlePath);

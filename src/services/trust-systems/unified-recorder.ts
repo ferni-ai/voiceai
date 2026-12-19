@@ -97,7 +97,7 @@ export interface SessionEndData {
   personaId?: string;
 }
 
-export interface WinData {
+interface WinData {
   userId: string;
   type: 'effort' | 'progress' | 'breakthrough' | 'consistency' | 'courage' | 'self_awareness';
   description: string;
@@ -105,7 +105,7 @@ export interface WinData {
   magnitude?: 'tiny' | 'small' | 'medium' | 'large';
 }
 
-export interface BoundaryData {
+interface BoundaryData {
   userId: string;
   topic: string;
   severity?: 'soft' | 'firm' | 'absolute';
@@ -113,7 +113,7 @@ export interface BoundaryData {
   source?: 'explicit' | 'inferred';
 }
 
-export interface JournalResponseData {
+interface JournalResponseData {
   userId: string;
   promptId: string;
   response: string;
@@ -310,7 +310,7 @@ export async function recordSessionEnd(data: SessionEndData): Promise<void> {
 /**
  * Record a win or positive moment
  */
-export async function recordWinMoment(data: WinData): Promise<void> {
+async function recordWinMoment(data: WinData): Promise<void> {
   const { userId, type, description, context, magnitude } = data;
 
   try {
@@ -365,7 +365,7 @@ export const recordUnifiedWin = recordWinMoment;
 /**
  * Record a boundary explicitly stated or inferred
  */
-export async function recordBoundary(data: BoundaryData): Promise<void> {
+async function recordBoundary(data: BoundaryData): Promise<void> {
   const { userId, topic, severity, source } = data;
 
   try {
@@ -407,7 +407,7 @@ export async function recordBoundary(data: BoundaryData): Promise<void> {
 /**
  * Record journal response
  */
-export async function recordJournalResponse(data: JournalResponseData): Promise<void> {
+async function recordJournalResponse(data: JournalResponseData): Promise<void> {
   const { userId, promptId, response, emotionBeforeWriting, emotionAfterWriting } = data;
 
   try {
@@ -513,7 +513,7 @@ export async function recordMediaInteractionUnified(data: MediaInteraction): Pro
 /**
  * Record how user responded to a celebration
  */
-export async function recordCelebrationReception(
+async function recordCelebrationReception(
   userId: string,
   winId: string,
   reception: 'appreciated' | 'dismissed' | 'emotional'

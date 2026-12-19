@@ -28,7 +28,7 @@ const log = getLogger();
 /**
  * Persist handoff state (meeting counts, last topics) to profile.
  */
-export async function persistHandoffState(
+async function persistHandoffState(
   profile: UserProfile,
   handoffState: SessionServices['handoffState']
 ): Promise<UserProfile> {
@@ -59,7 +59,7 @@ export async function persistHandoffState(
 /**
  * Persist cross-session conversation threads and follow-ups.
  */
-export async function persistCrossSessionThreads(
+async function persistCrossSessionThreads(
   profile: UserProfile,
   crossSessionThreader: SessionServices['crossSessionThreader']
 ): Promise<UserProfile> {
@@ -91,7 +91,7 @@ export async function persistCrossSessionThreads(
 /**
  * Persist emotional moments from the session to profile.
  */
-export async function persistEmotionalMemory(
+async function persistEmotionalMemory(
   profile: UserProfile,
   emotionalMemory: SessionServices['emotionalMemory']
 ): Promise<UserProfile> {
@@ -118,7 +118,7 @@ export async function persistEmotionalMemory(
 /**
  * Apply learned intelligence patterns to user profile.
  */
-export async function persistIntelligenceState(
+async function persistIntelligenceState(
   profile: UserProfile,
   userId: string
 ): Promise<UserProfile> {
@@ -139,7 +139,7 @@ export async function persistIntelligenceState(
 /**
  * Persist personal journey data (rhythm, seasonal, chapters) to profile.
  */
-export async function persistPersonalJourney(
+async function persistPersonalJourney(
   profile: UserProfile,
   userId: string,
   summary: ConversationSummary | null
@@ -209,7 +209,7 @@ export async function persistPersonalJourney(
 /**
  * Extract and merge human memory signals from conversation.
  */
-export async function extractHumanMemorySignals(
+async function extractHumanMemorySignals(
   profile: UserProfile,
   userId: string,
   personaId: string | undefined,
@@ -304,7 +304,7 @@ export async function applyHumanizingState(
 /**
  * Options for persisting all session state.
  */
-export interface PersistAllStateOptions {
+interface PersistAllStateOptions {
   profile: UserProfile;
   userId: string;
   sessionId: string;

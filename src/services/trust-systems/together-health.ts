@@ -29,12 +29,12 @@ import {
   type TogetherSignals,
 } from './together-signals.js';
 
-export type FactorId = 'rhythm' | 'promises' | 'lift' | 'mood';
-export type FactorTone = 'high' | 'mid' | 'low' | 'quiet' | 'up' | 'steady' | 'down';
-export type Trend = 'improving' | 'stable' | 'declining';
-export type Stage = 'new' | 'building' | 'established' | 'deep' | 'flourishing';
+type FactorId = 'rhythm' | 'promises' | 'lift' | 'mood';
+type FactorTone = 'high' | 'mid' | 'low' | 'quiet' | 'up' | 'steady' | 'down';
+type Trend = 'improving' | 'stable' | 'declining';
+type Stage = 'new' | 'building' | 'established' | 'deep' | 'flourishing';
 
-export interface TogetherFactor {
+interface TogetherFactor {
   id: FactorId;
   tone: FactorTone;
   score: number; // 0-100
@@ -57,7 +57,7 @@ export interface TogetherHealth {
 }
 
 /** Days together before a score means anything. */
-export const MIN_DAYS_FOR_SCORE = 3;
+const MIN_DAYS_FOR_SCORE = 3;
 const LOOKBACK_DAYS = 30;
 const TREND_DAYS = 14;
 const MOOD_SHIFT = 0.15;

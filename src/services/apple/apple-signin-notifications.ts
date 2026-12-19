@@ -25,13 +25,13 @@ const log = createLogger({ module: 'apple-signin-notifications' });
 /**
  * Apple notification event types
  */
-export type AppleNotificationEventType =
+type AppleNotificationEventType =
   'consent-revoked' | 'account-delete' | 'email-disabled' | 'email-enabled';
 
 /**
  * Decoded Apple notification payload
  */
-export interface AppleNotificationPayload extends JWTPayload {
+interface AppleNotificationPayload extends JWTPayload {
   /** The type of event */
   events: string;
   /** The user's Apple ID (subject) */
@@ -49,7 +49,7 @@ export interface AppleNotificationPayload extends JWTPayload {
 /**
  * Parsed event from the events claim
  */
-export interface AppleNotificationEvent {
+interface AppleNotificationEvent {
   type: AppleNotificationEventType;
   sub: string;
   event_time: number;
@@ -95,9 +95,7 @@ function getAppleJWKS() {
  * Apple sends notifications as JWTs signed with their private key.
  * We verify using their public keys from the JWKS endpoint.
  */
-export async function verifyAppleNotificationJWT(
-  token: string
-): Promise<AppleNotificationPayload | null> {
+async function verifyAppleNotificationJWT(token: string): Promise<AppleNotificationPayload | null> {
   const servicesId = process.env.APPLE_SIGNIN_SERVICES_ID;
 
   if (!servicesId) {
@@ -125,9 +123,7 @@ export async function verifyAppleNotificationJWT(
  *
  * The events claim is a JSON string containing the event details
  */
-export function parseNotificationEvents(
-  payload: AppleNotificationPayload
-): AppleNotificationEvent | null {
+function parseNotificationEvents(payload: AppleNotificationPayload): AppleNotificationEvent | null {
   try {
     // The events claim is a JSON string
     const eventsData = JSON.parse(payload.events);
@@ -159,7 +155,7 @@ export function parseNotificationEvents(
  * When a user signs in with Apple, we store their Apple 'sub' in Firestore
  * so we can look them up when we receive notifications
  */
-export async function findUserByAppleSubject(appleSub: string): Promise<string | null> {
+async function findUserByAppleSubject(appleSub: string): Promise<string | null> {
   const db = getFirestoreDb();
   if (!db) {
     log.warn('Firestore not available for Apple user lookup');

@@ -44,7 +44,7 @@ const PRIORITY_THRESHOLDS = {
 /**
  * Detect communication debt from a transcript.
  */
-export function detectCommunicationDebt(transcript: string): Array<{
+function detectCommunicationDebt(transcript: string): Array<{
   type: CommunicationDebt['type'];
   description: string;
   contactName?: string;
@@ -165,7 +165,7 @@ export function detectCommunicationDebt(transcript: string): Array<{
 /**
  * Record a communication debt.
  */
-export async function recordDebt(
+async function recordDebt(
   userId: string,
   debt: Omit<CommunicationDebt, 'id' | 'userId' | 'createdAt' | 'daysPastDue'>
 ): Promise<CommunicationDebt> {
@@ -211,7 +211,7 @@ export async function recordDebt(
 /**
  * Get all pending debts for a user.
  */
-export async function getPendingDebts(userId: string): Promise<CommunicationDebt[]> {
+async function getPendingDebts(userId: string): Promise<CommunicationDebt[]> {
   try {
     const db = getFirestoreDb();
     if (!db) return [];
@@ -244,7 +244,7 @@ export async function getPendingDebts(userId: string): Promise<CommunicationDebt
 /**
  * Mark a debt as addressed.
  */
-export async function markDebtAddressed(userId: string, debtId: string): Promise<void> {
+async function markDebtAddressed(userId: string, debtId: string): Promise<void> {
   try {
     const db = getFirestoreDb();
     if (!db) return;
@@ -270,7 +270,7 @@ export async function markDebtAddressed(userId: string, debtId: string): Promise
 /**
  * Dismiss a debt (no longer relevant).
  */
-export async function dismissDebt(
+async function dismissDebt(
   userId: string,
   debtId: string,
   reason: 'forgiven' | 'expired'
@@ -319,7 +319,7 @@ function calculatePriority(debt: CommunicationDebt): CommunicationDebt['priority
 /**
  * Generate a communication debt dashboard.
  */
-export async function generateDashboard(userId: string): Promise<string> {
+async function generateDashboard(userId: string): Promise<string> {
   const debts = await getPendingDebts(userId);
 
   if (debts.length === 0) {
@@ -437,7 +437,7 @@ export async function buildDebtContext(userId: string): Promise<string> {
 /**
  * Get debts for a specific contact.
  */
-export async function getDebtsForContact(
+async function getDebtsForContact(
   userId: string,
   contactName: string
 ): Promise<CommunicationDebt[]> {

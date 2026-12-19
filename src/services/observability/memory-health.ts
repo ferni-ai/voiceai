@@ -93,7 +93,7 @@ const memoryRecallsBySession = new Map<string, number>();
 // RECORDING
 // ============================================================================
 
-export function recordVectorSearch(event: Omit<VectorSearchEvent, 'id' | 'timestamp'>): void {
+function recordVectorSearch(event: Omit<VectorSearchEvent, 'id' | 'timestamp'>): void {
   const fullEvent: VectorSearchEvent = {
     ...event,
     id: `search_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
@@ -108,7 +108,7 @@ export function recordVectorSearch(event: Omit<VectorSearchEvent, 'id' | 'timest
   log.debug({ latencyMs: event.latencyMs, results: event.resultsCount }, 'Vector search recorded');
 }
 
-export function recordEmbedding(event: Omit<EmbeddingEvent, 'id' | 'timestamp'>): void {
+function recordEmbedding(event: Omit<EmbeddingEvent, 'id' | 'timestamp'>): void {
   const fullEvent: EmbeddingEvent = {
     ...event,
     id: `embed_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
@@ -125,7 +125,7 @@ export function recordEmbedding(event: Omit<EmbeddingEvent, 'id' | 'timestamp'>)
   }
 }
 
-export function updateStorageStats(
+function updateStorageStats(
   storeType: string,
   count: number,
   bySource?: Record<string, number>
@@ -137,24 +137,18 @@ export function updateStorageStats(
   }
 }
 
-export function recordMemoryRecallOpportunity(input: {
-  sessionId: string;
-  memoryCount: number;
-}): void {
+function recordMemoryRecallOpportunity(input: { sessionId: string; memoryCount: number }): void {
   if (input.memoryCount <= 0) return;
   sessionsWithMemoryData.add(input.sessionId);
 }
 
-export function recordMemoryRecallSurfaced(input: {
-  sessionId: string;
-  surfacedCount: number;
-}): void {
+function recordMemoryRecallSurfaced(input: { sessionId: string; surfacedCount: number }): void {
   if (input.surfacedCount <= 0) return;
   const currentCount = memoryRecallsBySession.get(input.sessionId) ?? 0;
   memoryRecallsBySession.set(input.sessionId, currentCount + input.surfacedCount);
 }
 
-export function resetMemoryRecallStats(): void {
+function resetMemoryRecallStats(): void {
   sessionsWithMemoryData.clear();
   memoryRecallsBySession.clear();
 }
@@ -163,7 +157,7 @@ export function resetMemoryRecallStats(): void {
 // SNAPSHOT
 // ============================================================================
 
-export function getSnapshot(): MemoryHealthSnapshot {
+function getSnapshot(): MemoryHealthSnapshot {
   const recentSearches = searchEvents.filter((e) => e.timestamp > Date.now() - 5 * 60 * 1000);
   const recentEmbeddings = embeddingEvents.filter((e) => e.timestamp > Date.now() - 5 * 60 * 1000);
 

@@ -73,7 +73,7 @@ export interface OutlookSubscription {
   createdAt: string;
 }
 
-export interface OutlookNotification {
+interface OutlookNotification {
   subscriptionId: string;
   subscriptionExpirationDateTime: string;
   changeType: 'created' | 'updated' | 'deleted';
@@ -93,12 +93,12 @@ export interface WebhookPayload {
   validationToken?: string;
 }
 
-export function getWebhookUrl(): string {
+function getWebhookUrl(): string {
   const baseUrl = process.env.PUBLIC_URL || process.env.WEBHOOK_BASE_URL || 'https://app.ferni.ai';
   return `${baseUrl}/webhooks/calendar/outlook`;
 }
 
-export function isWebhookEnabled(): boolean {
+function isWebhookEnabled(): boolean {
   const url = getWebhookUrl();
   const hasConfig = !!(process.env.MICROSOFT_CLIENT_ID && process.env.MICROSOFT_CLIENT_SECRET);
   return hasConfig && url.startsWith('https://') && !url.includes('localhost');
@@ -187,7 +187,7 @@ export async function createSubscription(userId: string): Promise<OutlookSubscri
 /**
  * Renew an existing subscription
  */
-export async function renewSubscription(subscriptionId: string): Promise<boolean> {
+async function renewSubscription(subscriptionId: string): Promise<boolean> {
   const subscription = await getSubscriptionById(subscriptionId);
   if (!subscription) {
     log.warn({ subscriptionId }, 'Subscription not found for renewal');
@@ -235,7 +235,7 @@ export async function renewSubscription(subscriptionId: string): Promise<boolean
 /**
  * Delete a subscription
  */
-export async function deleteSubscription(subscriptionId: string): Promise<boolean> {
+async function deleteSubscription(subscriptionId: string): Promise<boolean> {
   const subscription = await getSubscriptionById(subscriptionId);
   if (!subscription) {
     return false;
@@ -437,7 +437,7 @@ async function deleteStoredSubscription(id: string): Promise<void> {
 /**
  * Get all subscriptions for a user
  */
-export async function getUserSubscriptions(userId: string): Promise<OutlookSubscription[]> {
+async function getUserSubscriptions(userId: string): Promise<OutlookSubscription[]> {
   const firestore = await getFirestore();
   if (!firestore) return [];
 

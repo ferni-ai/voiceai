@@ -15,7 +15,7 @@ import { type SupportedLocale, DEFAULT_LOCALE } from '../types.js';
  * Currency configuration per locale
  * Maps locales to their default currency
  */
-export const CURRENCY_BY_LOCALE: Record<SupportedLocale, string> = {
+const CURRENCY_BY_LOCALE: Record<SupportedLocale, string> = {
   'en-US': 'USD',
   'en-GB': 'GBP',
   es: 'EUR',
@@ -32,12 +32,12 @@ export const CURRENCY_BY_LOCALE: Record<SupportedLocale, string> = {
 /**
  * Stripe-compatible currency codes (lowercase)
  */
-export type StripeCurrency = 'usd' | 'eur' | 'gbp' | 'jpy' | 'krw' | 'cny' | 'twd' | 'aed' | 'ils';
+type StripeCurrency = 'usd' | 'eur' | 'gbp' | 'jpy' | 'krw' | 'cny' | 'twd' | 'aed' | 'ils';
 
 /**
  * Currency configuration with display properties
  */
-export interface CurrencyConfig {
+interface CurrencyConfig {
   code: string;
   symbol: string;
   decimals: number;
@@ -47,7 +47,7 @@ export interface CurrencyConfig {
 /**
  * Full currency configurations
  */
-export const CURRENCIES: Record<string, CurrencyConfig> = {
+const CURRENCIES: Record<string, CurrencyConfig> = {
   USD: { code: 'USD', symbol: '$', decimals: 2, stripeCurrency: 'usd' },
   EUR: { code: 'EUR', symbol: '€', decimals: 2, stripeCurrency: 'eur' },
   GBP: { code: 'GBP', symbol: '£', decimals: 2, stripeCurrency: 'gbp' },
@@ -63,7 +63,7 @@ export const CURRENCIES: Record<string, CurrencyConfig> = {
  * Price points per currency for subscription tiers
  * Values are in the smallest currency unit (cents, yen, etc.)
  */
-export const TIER_PRICES: Record<string, Record<string, { friend: number; partner: number }>> = {
+const TIER_PRICES: Record<string, Record<string, { friend: number; partner: number }>> = {
   USD: { monthly: { friend: 999, partner: 1999 }, annual: { friend: 9990, partner: 19990 } },
   EUR: { monthly: { friend: 999, partner: 1999 }, annual: { friend: 9990, partner: 19990 } },
   GBP: { monthly: { friend: 899, partner: 1799 }, annual: { friend: 8990, partner: 17990 } },
@@ -175,7 +175,7 @@ export function formatCurrency(
  * @param period - Billing period
  * @param locale - Locale for formatting
  */
-export function formatPrice(
+function formatPrice(
   cents: number,
   currency = 'USD',
   period: 'monthly' | 'annual' = 'monthly',
@@ -205,7 +205,7 @@ export function formatPrice(
 /**
  * Get the currency for a locale
  */
-export function getCurrencyForLocale(locale: SupportedLocale): string {
+function getCurrencyForLocale(locale: SupportedLocale): string {
   return CURRENCY_BY_LOCALE[locale] || 'USD';
 }
 

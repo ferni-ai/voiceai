@@ -20,7 +20,7 @@ export { getUserId };
 // TYPES
 // ============================================================================
 
-export interface MemoryToolConfig {
+interface MemoryToolConfig {
   personaId: string;
   displayName: string;
   emoji: string;
@@ -30,7 +30,7 @@ export interface MemoryToolConfig {
 /**
  * Format a response with persona personality
  */
-export function formatResponse(
+function formatResponse(
   message: string,
   options: {
     emoji?: string;
@@ -81,7 +81,7 @@ export function progressPercent(current: number, target: number): number {
 // PERSONA CONFIGURATIONS
 // ============================================================================
 
-export const PERSONA_MEMORY_CONFIGS: Record<string, MemoryToolConfig> = {
+const PERSONA_MEMORY_CONFIGS: Record<string, MemoryToolConfig> = {
   ferni: {
     personaId: 'ferni',
     displayName: 'Ferni',
@@ -126,7 +126,7 @@ PERSONA_MEMORY_CONFIGS['event-planner'] = PERSONA_MEMORY_CONFIGS['jordan'];
 /**
  * Create a basic "remember" tool with common structure
  */
-export function createRememberTool<TParams extends z.ZodRawShape>(config: {
+function createRememberTool<TParams extends z.ZodRawShape>(config: {
   description: string;
   parameters: z.ZodObject<TParams>;
   execute: (params: z.infer<z.ZodObject<TParams>>, userId: string) => Promise<string>;
@@ -144,7 +144,7 @@ export function createRememberTool<TParams extends z.ZodRawShape>(config: {
 /**
  * Create a basic "recall" tool with common structure
  */
-export function createRecallTool<TParams extends z.ZodRawShape>(config: {
+function createRecallTool<TParams extends z.ZodRawShape>(config: {
   description: string;
   parameters: z.ZodObject<TParams>;
   execute: (params: z.infer<z.ZodObject<TParams>>, userId: string) => Promise<string>;
@@ -186,7 +186,7 @@ async function getToolCreators() {
 /**
  * Get memory tools for a specific persona
  */
-export async function getMemoryToolsForPersona(
+async function getMemoryToolsForPersona(
   personaId: string
 ): Promise<Record<string, unknown> | null> {
   const creators = await getToolCreators();
@@ -203,7 +203,7 @@ export async function getMemoryToolsForPersona(
 /**
  * Get all persona memory tools as a flat object
  */
-export async function getAllPersonaMemoryTools(): Promise<Record<string, unknown>> {
+async function getAllPersonaMemoryTools(): Promise<Record<string, unknown>> {
   const creators = await getToolCreators();
   const allTools: Record<string, unknown> = {};
 
@@ -227,7 +227,7 @@ export async function getAllPersonaMemoryTools(): Promise<Record<string, unknown
 /**
  * Get memory tool config for a persona
  */
-export function getMemoryConfig(personaId: string): MemoryToolConfig | null {
+function getMemoryConfig(personaId: string): MemoryToolConfig | null {
   return PERSONA_MEMORY_CONFIGS[personaId] || null;
 }
 

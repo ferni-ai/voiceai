@@ -46,7 +46,7 @@ export type MemoryCallbackType =
   | 'preference_memory' // Small detail remembered
   | 'emotional_echo'; // Similar emotional state recalled
 
-export interface MemoryContent {
+interface MemoryContent {
   originalQuote?: string;
   originalDate: Date;
   context: string;
@@ -54,7 +54,7 @@ export interface MemoryContent {
   suggestedCallback: string;
 }
 
-export interface CallbackTiming {
+interface CallbackTiming {
   minDaysAgo: number;
   maxDaysAgo: number;
   idealMoment: string; // Description of when to use
@@ -71,7 +71,7 @@ export interface UserMemoryBank {
   callbackCount: number;
 }
 
-export interface StoredQuote {
+interface StoredQuote {
   id: string;
   text: string;
   date: Date;
@@ -80,7 +80,7 @@ export interface StoredQuote {
   usedInCallback: boolean;
 }
 
-export interface StoredPattern {
+interface StoredPattern {
   id: string;
   pattern: string;
   firstObserved: Date;
@@ -88,14 +88,14 @@ export interface StoredPattern {
   lastOccurrence: Date;
 }
 
-export interface StoredMilestone {
+interface StoredMilestone {
   id: string;
   description: string;
   date: Date;
   significance: 'minor' | 'major' | 'transformative';
 }
 
-export interface StoredRelationship {
+interface StoredRelationship {
   id: string;
   name: string;
   relationship: string;
@@ -104,7 +104,7 @@ export interface StoredRelationship {
   context: string[];
 }
 
-export interface StoredDream {
+interface StoredDream {
   id: string;
   dream: string;
   date: Date;

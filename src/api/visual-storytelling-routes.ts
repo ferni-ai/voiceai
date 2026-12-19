@@ -24,7 +24,7 @@ const log = createLogger({ module: 'visual-storytelling-routes' });
 // TYPES
 // ============================================================================
 
-export interface SleepPatternData {
+interface SleepPatternData {
   wakeTime: number; // 24h format (e.g., 7.5 = 7:30 AM)
   sleepTime: number; // 24h format (e.g., 23 = 11:00 PM)
   isNightOwl: boolean;
@@ -32,7 +32,7 @@ export interface SleepPatternData {
   timezone?: string;
 }
 
-export interface RelationshipMetrics {
+interface RelationshipMetrics {
   stage: string;
   stageIndex: number; // 0-4
   progressPercent: number;
@@ -48,7 +48,7 @@ export interface RelationshipMetrics {
   };
 }
 
-export interface TeaserEligibility {
+interface TeaserEligibility {
   history: boolean;
   goals: boolean;
   team: boolean;
@@ -56,7 +56,7 @@ export interface TeaserEligibility {
   wellbeing: boolean;
 }
 
-export interface MilestoneData {
+interface MilestoneData {
   id: string;
   type: string;
   title: string;
@@ -66,7 +66,7 @@ export interface MilestoneData {
   progressPercent: number;
 }
 
-export interface TeamMemberProgress {
+interface TeamMemberProgress {
   personaId: string;
   name: string;
   isUnlocked: boolean;
@@ -74,7 +74,7 @@ export interface TeamMemberProgress {
   unlockThreshold: number;
 }
 
-export interface VisualStorytellingData {
+interface VisualStorytellingData {
   sleepPattern: SleepPatternData | null;
   relationship: RelationshipMetrics;
   teaserEligibility: TeaserEligibility;
