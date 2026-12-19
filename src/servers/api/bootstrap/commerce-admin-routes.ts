@@ -19,6 +19,7 @@ import {
 import { isMonetizationRoute } from '../../../api/monetization-routes.js';
 import { serveMonetizationRoute } from '../../../api/monetization-http.js';
 import { handleAppleRoutes, isAppleRoute } from '../../../api/apple-iap-routes.js';
+import { handleFrontierToolDriftBreakerRoute } from '../routes/frontier-tool-drift-breaker.js';
 import { handleRouteError } from './route-helpers.js';
 
 async function parseSubscriptionBody(
@@ -110,6 +111,13 @@ export async function dispatchCommerceAndAdminRoutes(
   pathname: string,
   parsedUrl: URL
 ): Promise<boolean> {
+  if (
+    pathname === '/api/frontier/tool-drift-breaker' &&
+    (await handleFrontierToolDriftBreakerRoute(req, res, pathname))
+  ) {
+    return true;
+  }
+
   if (await dispatchAdminRoutes(req, res, pathname, parsedUrl)) return true;
 
   if (isSubscriptionRoute(pathname)) {
