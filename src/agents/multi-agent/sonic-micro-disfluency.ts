@@ -41,7 +41,8 @@ const ALREADY_REPAIR_RE = /\b(?:i mean|wait,? no|or,? actually|well,? actually)\
 const INTERJECTION_OPENER_RE =
   /^(?:ugh+|ah+|aww+|oof|yikes|heh|haha+|whoa|huh|mm+|hmm+|oh\s+(?:no|man|wow|god|gosh|yeah|wait|boy|geez))\b/i;
 const REACTION_OPENER_RE =
-  /^(Oh(?:\s+(?:man|no|yeah))?|Wait|Honestly|Yeah|Well|Okay|Man|Whoa|Seriously|Nice)(,\s+)(.+)$/;
+  /^(Oh(?:\s+(?:man|no|yeah|boy|gosh))?|Wait|Honestly|Yeah|Yep|Well|Okay|Man|Whoa|Wow|Ugh+|Ah+|Aw+|Hmm+|Mm+|Seriously|Nice)(,\s+)(.+)$/;
+const LEADING_TAG_PREFIX_RE = /^((?:\[[^\]]+\]|<[^>]+>)\s+)(.+)$/;
 const LOWERCASE_SAFE_RE =
   /^(That(?:'s|\b)|This\b|It(?:'s|\b)|She(?:'s|\b)|He(?:'s|\b)|They(?:'re|\b)|You(?:'re|\b)|We(?:'re|\b)|The\b|A\b|My\b|Your\b|There(?:'s|\b)|Here(?:'s|\b)|Honestly\b|Totally\b|Definitely\b|Sounds\b|Classic\b)/;
 
@@ -179,10 +180,19 @@ function maybeSelfRepair({ leadSpace, trimmed, state }: TextureInput): string | 
   return `${leadSpace}I mean, ${lowerContinuation(trimmed)}`;
 }
 
+function canonicalOpenerKey(raw: string): string {
+  const lower = raw.toLowerCase().trim();
+  if (/^oh(?:\s|$)/.test(lower)) return 'oh';
+  if (/^(?:hmm+|mm+)$/.test(lower)) return 'hmm';
+  if (/^(?:yeah|yep)$/.test(lower)) return 'yeah';
+  if (/^(?:ugh+|ah+|aw+|wow|whoa)$/.test(lower)) return 'interjection';
+  return lower;
+}
+
 function dedupeRepeatedStockOpener(trimmed: string, state: SessionProsodyState): string {
   const match = REACTION_OPENER_RE.exec(trimmed);
   if (!match) return trimmed;
-  const openerKey = match[1].toLowerCase().trim();
+  const openerKey = canonicalOpenerKey(match[1]);
   const rest = match[3].trimStart();
   if (!rest) return trimmed;
   if (state.usedStockOpeners.has(openerKey)) {
@@ -200,9 +210,16 @@ function applyOpeningMicroTexture(
   env: Env
 ): string {
   const trimmedRaw = text.trimStart();
-  if (!trimmedRaw || trimmedRaw.startsWith('<') || trimmedRaw.startsWith('[')) return text;
-  if (CLOSING_RE.test(trimmedRaw) || countWords(trimmedRaw) < 3) return text;
+  if (!trimmedRaw) return text;
   const leadSpace = text.slice(0, text.length - trimmedRaw.length);
+  const tagMatch = LEADING_TAG_PREFIX_RE.exec(trimmedRaw);
+  if (tagMatch) {
+    // v38: Still deduplicate stock openers ("Oh,", "Oh man,") that follow [laughter] / <emotion>.
+    const dedupedBody = dedupeRepeatedStockOpener(tagMatch[2], state);
+    return `${leadSpace}${tagMatch[1]}${dedupedBody}`;
+  }
+  if (trimmedRaw.startsWith('<') || trimmedRaw.startsWith('[')) return text;
+  if (CLOSING_RE.test(trimmedRaw) || countWords(trimmedRaw) < 3) return text;
   const trimmed = dedupeRepeatedStockOpener(trimmedRaw, state);
   const input: TextureInput = {
     leadSpace,
