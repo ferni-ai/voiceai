@@ -71,9 +71,18 @@ export function endsOnModelTurn(items: readonly llm.ChatItem[]): boolean {
   return lastTurn(items) === 'model';
 }
 
-/** True when the caller's turn is the last thing in the request: no model turn or tool result follows it. */
+/**
+ * True when the caller's own words are the last thing in the request: no model turn, tool result,
+ * or later system/developer note follows them. Such a note counts as a caller turn in the Google
+ * format, but it is not their words, and guidance riding on their words would be read before it.
+ */
 function endsOnCallerTurn(items: readonly llm.ChatItem[]): boolean {
-  return lastTurn(items) === 'caller';
+  if (lastTurn(items) !== 'caller') return false;
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = items[i];
+    if (item?.type === 'message' && hasContent(item)) return item.role === 'user';
+  }
+  return false;
 }
 
 /** The request with a caller turn appended when it would end on the model's turn. */
@@ -85,13 +94,43 @@ export function withCallerTurn(chatCtx: llm.ChatContext, env: Env = process.env)
 }
 
 /**
- * The request with a caller turn appended whenever the caller's turn isn't already last: it ends
- * on the model's turn (a tool call) or on a tool's result. Crisis guidance rides on the last caller
- * turn (crisis-gate.ts), so after a tool round it is read after the tool's output, never before.
+ * When only system/developer notes (a recall note) follow the caller's last words, the request
+ * with those notes moved, in order, to just before the words. Otherwise undefined.
+ */
+function withNotesBeforeCallerWords(chatCtx: llm.ChatContext): llm.ChatContext | undefined {
+  const { items } = chatCtx;
+  let words = -1;
+  for (let i = items.length - 1; i >= 0 && words < 0; i--) {
+    const item = items[i];
+    if (item?.type === 'message' && item.role === 'user' && hasContent(item)) words = i;
+  }
+  if (words < 0) return undefined;
+  const isNote = (item: llm.ChatItem): boolean =>
+    item.type === 'message' && (item.role === 'system' || item.role === 'developer');
+  const trailing = items.slice(words + 1);
+  if (trailing.length === 0 || !trailing.every(isNote)) return undefined;
+  const ctx = chatCtx.copy();
+  const copied = ctx.items; // reorder the copy's items, never the saved history's
+  ctx.items = [
+    ...copied.slice(0, words),
+    ...copied.slice(words + 1),
+    copied[words] as llm.ChatItem,
+  ];
+  return ctx;
+}
+
+/**
+ * The request with the caller's words last, so crisis guidance riding on the last caller turn
+ * (crisis-gate.ts) is the last thing the model reads. Notes that trail the words move ahead of
+ * them; they are still sent. After a tool round (a tool call or its output) or a model turn, a
+ * caller turn saying they haven't spoken since is appended, which is true there. It is never added
+ * right after their words.
  * Not behind CALLER_TURN_NOTE: crisis guidance is always the last thing the model reads.
  */
 export function withTrailingCallerTurn(chatCtx: llm.ChatContext): llm.ChatContext {
   if (endsOnCallerTurn(chatCtx.items)) return chatCtx;
+  const reordered = withNotesBeforeCallerWords(chatCtx);
+  if (reordered) return reordered;
   const ctx = chatCtx.copy();
   ctx.addMessage({ role: 'user', content: NO_NEW_WORDS_NOTE });
   return ctx;
