@@ -26,6 +26,10 @@ import { performSafetyCheck } from '../../../services/safety/index.js';
 import { buildScientificCoachingContext } from '../../../intelligence/context-builders/coaching/scientific-coaching.js';
 import { callerIdFor } from '../../../services/identity/call-caller-id.js';
 import { getCoachingContextForLLM, analyzeForCoaching } from '../../../services/coaching/index.js';
+import {
+  buildCoachingReplyInjections,
+  coachReflectFirstEnabled,
+} from '../../../services/coaching/call-shape/index.js';
 
 import type { InjectionBuilderContext, ScientificCoachingInjectionResult } from './types.js';
 
@@ -245,6 +249,9 @@ export async function buildLifeCoachingInjections(
 
     // Analyze user message for coaching opportunities
     const caller = callerIdFor(services.userId, services.sessionId); // never a shared 'unknown'
+    if (persona.id === 'ferni' && coachReflectFirstEnabled()) {
+      return buildCoachingReplyInjections({ caller, userText });
+    }
     const coachingAnalysis = analyzeForCoaching(caller, userText, {
       currentPersona: coachingPersona,
     });
