@@ -26,6 +26,7 @@ import { isWebPushDeliverable } from '../../../services/web-push-loader.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { isSharedPlaceholderId } from '../../../utils/synthetic-user.js';
 import { onBodyEnd } from '../request-failure.js';
+import { handleFrontierMcpContractRoutes } from './frontier-mcp-contracts.js';
 
 const log = createLogger({ module: 'PushRoutes' });
 
@@ -111,6 +112,10 @@ export async function handlePushRoutes(
   res: ServerResponse,
   pathname: string
 ): Promise<boolean> {
+  if (await handleFrontierMcpContractRoutes(req, res, pathname)) {
+    return true;
+  }
+
   // GET /api/push/vapid-key - Get VAPID public key
   if (pathname === '/api/push/vapid-key' && req.method === 'GET') {
     // Don't hand out a key (and let the browser subscribe) when nothing could be delivered.
