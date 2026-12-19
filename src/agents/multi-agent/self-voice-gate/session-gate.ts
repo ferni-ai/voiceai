@@ -7,9 +7,10 @@
  * @module agents/multi-agent/self-voice-gate/session-gate
  */
 import { getJobContext } from '@livekit/agents';
-import type { AudioFrame } from '@livekit/rtc-node';
+import { AudioFrame } from '@livekit/rtc-node';
 import { agentAudible } from '../../../utils/playing-through.js';
 import { getLogger } from '../../../utils/safe-logger.js';
+import { clearEchoSuppression, markEchoSuppressed } from '../../shared/echo-suppression-state.js';
 import type { LiveCallBehaviorsInput } from '../live-call-behaviors.js';
 import { chainAudioSource, type Queued } from '../resume-buffer.js';
 import {
@@ -18,6 +19,12 @@ import {
 } from '../../realtime/client-audio-telemetry.js';
 import { GateV0 } from './gate-v0.js';
 import { MediaClock } from './media-clock.js';
+import {
+  frameRmsDb,
+  frameZcr,
+  markPlayoutClockRefActive,
+  pushPlayoutReferenceForMicFrame,
+} from './playout-ref-sync.js';
 import { RefRing, tapAudioSource } from './reference-tap.js';
 import { createHumanAudioPlane, type HumanAudioPlane } from '../human-audio-plane.js';
 import {
@@ -126,40 +133,6 @@ export function logSelfVoiceShadow(session: object, trigger: 'fastpath' | 'outpu
   }
 }
 
-function frameRmsDb(samples: Int16Array): number {
-  if (samples.length === 0) return -96;
-  let sumSq = 0;
-  for (const sample of samples) {
-    const s = sample / 32768;
-    sumSq += s * s;
-  }
-  const rms = Math.sqrt(sumSq / samples.length);
-  return rms > 1e-5 ? 20 * Math.log10(rms) : -96;
-}
-
-function frameZcr(samples: Int16Array, sampleRate = 16_000): number {
-  if (samples.length < 2) return 0;
-  // Band-limit >20 kHz mic frames (e.g. 48 kHz WebRTC) to 16 kHz via zero-alloc boxcar decimation
-  // so 8–24 kHz breath hiss doesn't inflate ZCR, then express on the 48 kHz-normalized scale
-  // (`f_eff / 24_000`) calibrated for `duplex-fast-yield.ts` across both 16 kHz and 48 kHz inputs.
-  const effectiveSr = sampleRate > 0 ? sampleRate : 16_000;
-  const step = effectiveSr > 20_000 ? Math.max(1, Math.round(effectiveSr / 16_000)) : 1;
-  const decimatedLen = Math.floor(samples.length / step);
-  if (decimatedLen < 2) return 0;
-  const decimatedSr = effectiveSr / step;
-  let crossings = 0;
-  let prev = 0;
-  for (let i = 0; i < decimatedLen; i++) {
-    let sum = 0;
-    const base = i * step;
-    for (let k = 0; k < step; k++) sum += samples[base + k] ?? 0;
-    if (i > 0 && prev >= 0 !== sum >= 0) crossings += 1;
-    prev = sum;
-  }
-  const raw = crossings / (decimatedLen - 1);
-  return raw * (decimatedSr / 48_000);
-}
-
 const sessionIdsBySession = new WeakMap<object, string>();
 
 function activePersonaIdForSession(session: object, fallback?: string): string {
@@ -224,10 +197,14 @@ function maybeForwardMicToSidecar(
     .catch(() => {});
 }
 
-function feedPlaneMicFrame(session: object, plane: HumanAudioPlane, frame: AudioFrame): void {
+function feedPlaneMicFrame(session: object, plane: HumanAudioPlane, frame: AudioFrame): boolean {
   const at = now();
   const agentActivity = agentAudible(session as { agentState?: string }) ? 1 : 0;
   const res = plane.ingestMicFrame(frame, at, agentActivity);
+  // v52: Trust SubbandAec's ref_active lag window (not agentState) so 150-400 ms post-speech
+  // speakerphone echo tails are suppressed cleanly while double-talk & silence still fail open.
+  const suppressed = res.wouldSuppress && !res.isDoubleTalk;
+  markEchoSuppressed(session, suppressed, at);
   const actuator = bargeInActuators.get(session);
   const frameDurationMs =
     frame.sampleRate > 0 ? (frame.samplesPerChannel * 1000) / frame.sampleRate : 20;
@@ -259,52 +236,68 @@ function feedPlaneMicFrame(session: object, plane: HumanAudioPlane, frame: Audio
       nowMs: at,
     });
   }
+  const cleanedSr = res.cleanedFrame.sampleRate;
   feedRoomVoiceprintFrame(session, cleanedSamples, {
     isSecondarySpeaker,
     hasVoiceActivity,
     frameDurationMs,
-    sampleRate: frame.sampleRate,
+    sampleRate: cleanedSr,
     nowMs: at,
   });
   feedAcousticSceneFrame(session, cleanedSamples, {
     hasVoiceActivity,
     frameDurationMs,
-    sampleRate: frame.sampleRate,
+    sampleRate: cleanedSr,
   });
   feedFrontierV5Frame(session, res.report, res.vapProjection?.pShift ?? 0, agentActivity > 0, at);
   maybeDispatchAcousticReflex(session, res.report?.sceneEvent, at);
   maybeForwardMicToSidecar(session, res.report);
+  return suppressed;
 }
 
-/** Every inbound mic frame (agent-setup.ts): the backchannel gets it as before, then the gate. */
+/** Every inbound mic frame (agent-setup.ts): Rust AEC gates single-talk echo before backchannel/prosody. */
 export function micFrameTap(
   session: object,
   frame: AudioFrame,
   backchannel: { processAudioFrame: (frame: AudioFrame) => void } | null | undefined
-): void {
-  backchannel?.processAudioFrame(frame);
+): AudioFrame {
+  let suppressed = false;
   const plane = humanPlanes.get(session);
+  const state = states.get(session);
+  let micStartMs: number | null = null;
+  if (state) {
+    try {
+      state.clock ??= new MediaClock(frame.sampleRate);
+      micStartMs = state.clock.stamp(frame.samplesPerChannel, now());
+      if (plane) pushPlayoutReferenceForMicFrame(plane, state.room, state.clip, micStartMs, frame);
+    } catch (error) {
+      log.warn({ sessionId: state.sessionId, error: String(error) }, 'playout ref sync failed');
+    }
+  }
   if (plane) {
     try {
-      feedPlaneMicFrame(session, plane, frame);
+      suppressed = feedPlaneMicFrame(session, plane, frame);
     } catch (error) {
       log.warn({ error: String(error) }, 'human-audio-plane mic tap failed');
     }
   }
-  const state = states.get(session);
-  if (!state) return;
-  try {
-    state.clock ??= new MediaClock(frame.sampleRate);
-    const at = state.clock.stamp(frame.samplesPerChannel, now());
-    state.gate.pushMic(frame.data, at, frame.channels, frame.sampleRate);
-  } catch (error) {
-    log.warn({ sessionId: state.sessionId, error: String(error) }, 'self-voice mic tap failed');
+  if (!suppressed) backchannel?.processAudioFrame(frame);
+  if (state && micStartMs !== null) {
+    try {
+      state.gate.pushMic(frame.data, micStartMs, frame.channels, frame.sampleRate);
+    } catch (error) {
+      log.warn({ sessionId: state.sessionId, error: String(error) }, 'self-voice mic tap failed');
+    }
   }
+  return suppressed
+    ? AudioFrame.create(frame.sampleRate, frame.channels, frame.samplesPerChannel)
+    : frame;
 }
 
 /** The backchannel clips play from the same phone speaker: they are reference too. */
 export function tapClipSource(session: object, source: unknown, env: Env = process.env): void {
-  if (selfVoiceGateMode(env) === 'off') return;
+  const needsAecRef = humanPlanes.get(session)?.flags.rustSubbandAec ?? false;
+  if (selfVoiceGateMode(env) === 'off' && !needsAecRef) return;
   tapAudioSource(source, ensureState(session).clip, { now });
 }
 
@@ -441,7 +434,10 @@ function installHumanAudioPlaneForSession(input: LiveCallBehaviorsInput, env: En
     void maybeStartSessionMediaPlane(input.sessionId, env);
     const sid = input.sessionId;
     if (plane || rustMediaPlaneOn(env)) {
-      input.cleanupFunctions.push(() => cleanupSessionFrontierRuntime(sid));
+      input.cleanupFunctions.push(() => {
+        clearEchoSuppression(input.session);
+        cleanupSessionFrontierRuntime(sid);
+      });
     }
   }
 }
@@ -456,17 +452,25 @@ export function installSelfVoiceGate(input: LiveCallBehaviorsInput, env: Env = p
       'human-audio-plane install failed'
     );
   }
-  if (selfVoiceGateMode(env) === 'off') return;
+  const shadowOn = selfVoiceGateMode(env) !== 'off';
+  const plane = humanPlanes.get(input.session);
+  const needsPlayoutRef = plane?.flags.rustSubbandAec ?? false;
+  if (!shadowOn && !needsPlayoutRef) return;
   const { session, sessionId, sessionEventHandlers } = input;
-  // Shadow must never break call setup: a failure here only loses the shadow logs.
   try {
     const state = ensureState(session, sessionId);
-    const onClear = (): void => logSelfVoiceShadow(session, 'output-cleared');
+    const onClear = shadowOn
+      ? (): void => logSelfVoiceShadow(session, 'output-cleared')
+      : undefined;
     const tapRoom = (): void => {
       try {
         const { audio } = session.output; // Queued's fields are all optional
         const output = isQueued(audio) ? audio : undefined;
-        tapAudioSource(chainAudioSource(output), state.room, { now, onClear });
+        const source = chainAudioSource(output);
+        if (source) {
+          tapAudioSource(source, state.room, { now, onClear });
+          if (plane && needsPlayoutRef) markPlayoutClockRefActive(plane);
+        }
       } catch (error) {
         log.warn({ sessionId, error: String(error) }, 'self-voice room tap failed');
       }
