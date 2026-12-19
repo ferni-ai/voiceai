@@ -16,6 +16,7 @@ import { outlookCalendarProvider } from '../../../services/calendar/providers/ou
 import { createLogger } from '../../../utils/safe-logger.js';
 import { getVerifiedUserId } from '../request-identity.js';
 import { OAUTH_START_PATH } from './oauth-start.js';
+import { handleFrontierGroundingVerifierRoutes } from './frontier-grounding-verifier.js';
 
 const log = createLogger({ module: 'MicrosoftCalendarRoutes' });
 
@@ -94,6 +95,7 @@ export async function handleMicrosoftCalendarRoutes(
   pathname: string,
   parsedUrl: URL
 ): Promise<boolean> {
+  if (await handleFrontierGroundingVerifierRoutes(req, res, pathname)) return true;
   // Microsoft OAuth login: only with a state from POST /auth/oauth/start,
   // never a user id from the URL.
   if (pathname === '/auth/microsoft/login') {
