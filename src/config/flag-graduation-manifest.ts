@@ -178,9 +178,7 @@ export const WAVE_DEFERRED_EXEMPTIONS: readonly GraduationManifestEntry[] = [
 
 /** Dead, expired, or misclassified flags queued for immediate Phase 0 cleanup PRs. */
 export const RETIREMENT_CANDIDATE_MANIFEST: readonly GraduationManifestEntry[] = [
-  retire('INTELLIGENCE_PUBSUB_ENABLED', 'Expired 2026-12-05; single legacy caller'),
   retire('INTELLIGENCE_QUEUE', 'Unconsumed queue writer with zero active consumers'),
-  retire('SPECULATIVE_TTS', 'Gateway reply path never reads speculative TTS buffer'),
   retire('ROTATED_SEGMENT_FIX', 'Legacy patch for @livekit/agents 1.9.3 (now on 1.11.1)'),
   retire('USE_SONATA_STT', 'Superseded by production Cartesia Ink-2 cascade'),
 ];

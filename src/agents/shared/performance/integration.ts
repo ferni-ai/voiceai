@@ -20,7 +20,6 @@
  * @module agents/shared/performance/integration
  */
 
-import { flagOn } from '../../../config/env-flag.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'PerformanceIntegration' });
@@ -98,7 +97,6 @@ export async function initializePerformanceOptimizations(
     personaId,
     sessionId,
     enablePubSub = process.env.PUBSUB_ENABLED === 'true',
-    enableSpeculativeTTS = true,
     enableBatchedAnalysis = true,
     enableParallelMemory = true,
     enableContextCache = true,
@@ -125,25 +123,7 @@ export async function initializePerformanceOptimizations(
     );
   }
 
-  // 2. Warm up speculative TTS with emotion variants
-  // SPECULATIVE_TTS=off: no warmup, so startSpeculativeTTS stays off too.
-  if (enableSpeculativeTTS && personaId && flagOn('SPECULATIVE_TTS')) {
-    initTasks.push(
-      (async () => {
-        try {
-          const { warmupTTSVoice } =
-            await import('../../../services/performance/speculative-tts.js');
-          // Warm up with common emotions for faster first-audio with emotion caching
-          const commonEmotions = ['neutral', 'warm', 'concerned', 'supportive', 'curious'];
-          await warmupTTSVoice(personaId, commonEmotions);
-          metrics.speculativeTTSEnabled = true;
-          log.info('Speculative TTS warmed up with emotion variants');
-        } catch (error) {
-          log.debug({ error: String(error) }, 'Speculative TTS warmup skipped');
-        }
-      })()
-    );
-  }
+  // 2. Speculative TTS flag retired (gateway reply path never reads this cache).
 
   // 3. Pre-warm context cache
   if (enableContextCache && userId && personaId) {

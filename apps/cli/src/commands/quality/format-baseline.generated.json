@@ -390,7 +390,6 @@
   "src/services/outreach/persona-voice-generator.ts",
   "src/services/outreach/scheduled-multi-outreach.ts",
   "src/services/outreach/thinking-of-you.ts",
-  "src/services/performance/__tests__/speculative-tts-switch.test.ts",
   "src/services/performance/performance-metrics.ts",
   "src/services/performance/speculative-tts.ts",
   "src/services/persistence/__tests__/timestamps-to-dates.test.ts",
