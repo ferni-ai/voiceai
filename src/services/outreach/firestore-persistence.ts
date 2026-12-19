@@ -668,7 +668,7 @@ export async function deleteAllUserOutreachData(userId: string): Promise<void> {
 // DELIVERY RECORDS PERSISTENCE
 // ============================================================================
 
-export interface DeliveryRecordDocument {
+interface DeliveryRecordDocument {
   id: string;
   outreachId: string;
   userId: string;
@@ -687,7 +687,7 @@ export interface DeliveryRecordDocument {
 /**
  * Save a delivery record to Firestore
  */
-export async function saveDeliveryRecord(record: DeliveryRecordDocument): Promise<void> {
+async function saveDeliveryRecord(record: DeliveryRecordDocument): Promise<void> {
   if (!isFirestoreAvailable()) return;
 
   try {
@@ -713,7 +713,7 @@ export async function saveDeliveryRecord(record: DeliveryRecordDocument): Promis
 /**
  * Update delivery status
  */
-export async function updateDeliveryStatus(
+async function updateDeliveryStatus(
   userId: string,
   deliveryId: string,
   status: string,
@@ -742,10 +742,7 @@ export async function updateDeliveryStatus(
 /**
  * Load delivery records for a user
  */
-export async function loadDeliveryRecords(
-  userId: string,
-  limit = 50
-): Promise<DeliveryRecordDocument[]> {
+async function loadDeliveryRecords(userId: string, limit = 50): Promise<DeliveryRecordDocument[]> {
   if (!isFirestoreAvailable()) return [];
 
   try {
@@ -768,7 +765,7 @@ export async function loadDeliveryRecords(
 // A/B TEST PERSISTENCE
 // ============================================================================
 
-export interface ABTestDocument {
+interface ABTestDocument {
   id: string;
   name: string;
   type: string;
@@ -784,7 +781,7 @@ export interface ABTestDocument {
   results?: unknown;
 }
 
-export interface ABTestAssignmentDocument {
+interface ABTestAssignmentDocument {
   testId: string;
   variantId: string;
   userId: string;
@@ -796,7 +793,7 @@ export interface ABTestAssignmentDocument {
 /**
  * Save an A/B test to Firestore
  */
-export async function saveABTest(test: ABTestDocument): Promise<void> {
+async function saveABTest(test: ABTestDocument): Promise<void> {
   if (!isFirestoreAvailable()) return;
 
   try {
@@ -810,10 +807,7 @@ export async function saveABTest(test: ABTestDocument): Promise<void> {
 /**
  * Update A/B test
  */
-export async function updateABTest(
-  testId: string,
-  updates: Partial<ABTestDocument>
-): Promise<void> {
+async function updateABTest(testId: string, updates: Partial<ABTestDocument>): Promise<void> {
   if (!isFirestoreAvailable()) return;
 
   try {
@@ -827,7 +821,7 @@ export async function updateABTest(
 /**
  * Load all active A/B tests
  */
-export async function loadActiveABTests(): Promise<ABTestDocument[]> {
+async function loadActiveABTests(): Promise<ABTestDocument[]> {
   if (!isFirestoreAvailable()) return [];
 
   try {
@@ -846,7 +840,7 @@ export async function loadActiveABTests(): Promise<ABTestDocument[]> {
 /**
  * Save test assignment
  */
-export async function saveTestAssignment(assignment: ABTestAssignmentDocument): Promise<void> {
+async function saveTestAssignment(assignment: ABTestAssignmentDocument): Promise<void> {
   if (!isFirestoreAvailable()) return;
 
   try {
@@ -868,7 +862,7 @@ export async function saveTestAssignment(assignment: ABTestAssignmentDocument): 
 /**
  * Load user's test assignment
  */
-export async function loadTestAssignment(
+async function loadTestAssignment(
   testId: string,
   userId: string
 ): Promise<ABTestAssignmentDocument | null> {
@@ -892,7 +886,7 @@ export async function loadTestAssignment(
 /**
  * Record conversion for A/B test
  */
-export async function recordTestConversion(testId: string, userId: string): Promise<void> {
+async function recordTestConversion(testId: string, userId: string): Promise<void> {
   if (!isFirestoreAvailable()) return;
 
   try {
@@ -917,7 +911,7 @@ export async function recordTestConversion(testId: string, userId: string): Prom
 // PENDING IN-APP MESSAGES
 // ============================================================================
 
-export interface PendingInAppMessageDocument {
+interface PendingInAppMessageDocument {
   id: string;
   userId: string;
   message: string;
@@ -932,7 +926,7 @@ export interface PendingInAppMessageDocument {
  * Save a pending in-app message for delivery on next session
  * This enables cross-server consistency for proactive outreach
  */
-export async function savePendingInAppMessage(
+async function savePendingInAppMessage(
   userId: string,
   message: string,
   type: string,
@@ -981,9 +975,7 @@ export async function savePendingInAppMessage(
  * Load pending in-app messages for a user (for session start)
  * Returns messages sorted by priority (highest first), then by creation time
  */
-export async function loadPendingInAppMessages(
-  userId: string
-): Promise<PendingInAppMessageDocument[]> {
+async function loadPendingInAppMessages(userId: string): Promise<PendingInAppMessageDocument[]> {
   if (!isFirestoreAvailable()) {
     return [];
   }
@@ -1011,7 +1003,7 @@ export async function loadPendingInAppMessages(
 /**
  * Delete a pending in-app message (after delivery)
  */
-export async function deletePendingInAppMessage(messageId: string): Promise<void> {
+async function deletePendingInAppMessage(messageId: string): Promise<void> {
   if (!isFirestoreAvailable()) {
     return;
   }
@@ -1028,7 +1020,7 @@ export async function deletePendingInAppMessage(messageId: string): Promise<void
  * Delete all pending messages for a user (for GDPR)
  * FIX: Now handles batch limit properly for users with many pending messages
  */
-export async function deleteUserPendingMessages(userId: string): Promise<void> {
+async function deleteUserPendingMessages(userId: string): Promise<void> {
   if (!isFirestoreAvailable()) {
     return;
   }
@@ -1052,7 +1044,7 @@ export async function deleteUserPendingMessages(userId: string): Promise<void> {
  * Cleanup expired pending messages (run periodically)
  * FIX: Now handles batch limit properly and supports larger cleanups
  */
-export async function cleanupExpiredPendingMessages(): Promise<number> {
+async function cleanupExpiredPendingMessages(): Promise<number> {
   if (!isFirestoreAvailable()) {
     return 0;
   }

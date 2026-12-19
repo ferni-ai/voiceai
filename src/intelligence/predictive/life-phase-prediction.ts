@@ -78,7 +78,7 @@ export type PhaseSignal =
   | 'values_clarity'; // Clear values
 
 /** Phase observation */
-export interface PhaseObservation {
+interface PhaseObservation {
   signal: PhaseSignal;
   strength: number; // 0-1
   timestamp: number;
@@ -128,7 +128,7 @@ export interface PhasePrediction {
 }
 
 /** Phase transition */
-export interface PhaseTransition {
+interface PhaseTransition {
   fromPhase: LifePhase;
   toPhase: LifePhase;
   timestamp: number;
@@ -294,7 +294,7 @@ const userProfiles = new Map<string, UserPhaseProfile>();
  * @param strength - Signal strength (0-1)
  * @param context - Optional context
  */
-export function recordPhaseSignal(
+function recordPhaseSignal(
   userId: string,
   signal: PhaseSignal,
   strength: number,
@@ -342,7 +342,7 @@ export function recordPhaseSignal(
  * @param userId - User ID
  * @param analysis - Conversation analysis
  */
-export function recordConversationPhaseSignals(
+function recordConversationPhaseSignals(
   userId: string,
   analysis: {
     newInitiatives?: number; // Count of new things mentioned
@@ -416,7 +416,7 @@ export function recordConversationPhaseSignals(
  * @param phase - Phase to set
  * @param reason - Why this phase
  */
-export function setCurrentPhase(userId: string, phase: LifePhase, reason: string): void {
+function setCurrentPhase(userId: string, phase: LifePhase, reason: string): void {
   const profile = getOrCreateProfile(userId);
 
   if (phase !== profile.currentPhase) {
@@ -435,7 +435,7 @@ export function setCurrentPhase(userId: string, phase: LifePhase, reason: string
  * @param userId - User ID
  * @returns Phase prediction
  */
-export function predictPhase(userId: string): PhasePrediction | null {
+function predictPhase(userId: string): PhasePrediction | null {
   const profile = userProfiles.get(userId);
   if (!profile || profile.observations.length < 5) return null;
 
@@ -500,7 +500,7 @@ export function predictPhase(userId: string): PhasePrediction | null {
  * @param userId - User ID
  * @returns Simplified phase info
  */
-export function getPhaseInfo(userId: string): {
+function getPhaseInfo(userId: string): {
   phase: LifePhase;
   confidence: number;
   daysInPhase: number;

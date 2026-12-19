@@ -49,22 +49,22 @@ export type {
 };
 
 /** Clear recency tracking for session */
-export function clearSilenceRecency(sessionId: string): void {
+function clearSilenceRecency(sessionId: string): void {
   silenceCacheOps.clearSilenceRecency(sessionId);
 }
 
 /** Preload silence content for a persona */
-export async function preloadSilenceContent(personaId: string): Promise<void> {
+async function preloadSilenceContent(personaId: string): Promise<void> {
   await silenceCacheOps.preloadSilenceContent(personaId);
 }
 
 /** Clear the silence content cache (for testing) */
-export function clearSilenceContentCache(): void {
+function clearSilenceContentCache(): void {
   silenceCacheOps.clearSilenceContentCache();
 }
 
 /** Convert SilenceContext to QuestionContext */
-export function silenceContextToQuestionContext(
+function silenceContextToQuestionContext(
   context: SilenceContext,
   persona: PersonaConfig,
   sessionId: string
@@ -73,12 +73,12 @@ export function silenceContextToQuestionContext(
 }
 
 /** Get a micro-story using dynamic content if available */
-export async function getMicroStoryAsync(persona: PersonaConfig): Promise<string | null> {
+async function getMicroStoryAsync(persona: PersonaConfig): Promise<string | null> {
   return silenceQuestionOps.getMicroStoryAsync(persona);
 }
 
 /** Get a thoughtful question using dynamic content if available */
-export async function getThoughtfulQuestionAsync(
+async function getThoughtfulQuestionAsync(
   persona: PersonaConfig,
   topics: string[]
 ): Promise<string> {
@@ -86,12 +86,12 @@ export async function getThoughtfulQuestionAsync(
 }
 
 /** Get a music offering using dynamic content if available */
-export async function getMusicOfferingAsync(persona: PersonaConfig): Promise<string> {
+async function getMusicOfferingAsync(persona: PersonaConfig): Promise<string> {
   return silenceQuestionOps.getMusicOfferingAsync(persona);
 }
 
 /** Get time-aware response using dynamic content if available */
-export async function getTimeAwareResponseAsync(
+async function getTimeAwareResponseAsync(
   persona: PersonaConfig,
   hour: number,
   isWeekend: boolean

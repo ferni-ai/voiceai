@@ -15,8 +15,8 @@ import { z } from 'zod';
 // ZOD SCHEMAS (for Firestore validation)
 // ============================================================================
 
-export const TaskPrioritySchema = z.enum(['low', 'medium', 'high', 'urgent']);
-export const TaskStatusSchema = z.enum([
+const TaskPrioritySchema = z.enum(['low', 'medium', 'high', 'urgent']);
+const TaskStatusSchema = z.enum([
   'pending',
   'running',
   'completed',
@@ -25,7 +25,7 @@ export const TaskStatusSchema = z.enum([
   'waiting',
 ]);
 
-export const BackgroundTaskSchema = z.object({
+const BackgroundTaskSchema = z.object({
   id: z.string(),
   userId: z.string(),
 
@@ -56,7 +56,7 @@ export const BackgroundTaskSchema = z.object({
   completedAt: z.date().optional(),
 });
 
-export const WorkflowStepSchema = z.object({
+const WorkflowStepSchema = z.object({
   id: z.string(),
   name: z.string(),
   taskType: z.string(),
@@ -71,9 +71,9 @@ export const WorkflowStepSchema = z.object({
   onFailure: z.string().optional(),
 });
 
-export const WorkflowStatusSchema = z.enum(['pending', 'running', 'paused', 'completed', 'failed']);
+const WorkflowStatusSchema = z.enum(['pending', 'running', 'paused', 'completed', 'failed']);
 
-export const WorkflowSchema = z.object({
+const WorkflowSchema = z.object({
   id: z.string(),
   userId: z.string(),
 
@@ -102,9 +102,9 @@ export const WorkflowSchema = z.object({
   completedAt: z.date().optional(),
 });
 
-export const TriggerTypeSchema = z.enum(['webhook', 'polling', 'time', 'manual']);
-export const NotifyMethodSchema = z.enum(['sms', 'email', 'push', 'next_conversation']);
-export const PendingActionStatusSchema = z.enum([
+const TriggerTypeSchema = z.enum(['webhook', 'polling', 'time', 'manual']);
+const NotifyMethodSchema = z.enum(['sms', 'email', 'push', 'next_conversation']);
+const PendingActionStatusSchema = z.enum([
   'watching',
   'triggered',
   'completed',
@@ -112,7 +112,7 @@ export const PendingActionStatusSchema = z.enum([
   'cancelled',
 ]);
 
-export const PendingActionSchema = z.object({
+const PendingActionSchema = z.object({
   id: z.string(),
   userId: z.string(),
 
@@ -143,9 +143,9 @@ export const PendingActionSchema = z.object({
   completedAt: z.date().optional(),
 });
 
-export const ScheduleTypeSchema = z.enum(['daily', 'weekly', 'monthly', 'custom']);
+const ScheduleTypeSchema = z.enum(['daily', 'weekly', 'monthly', 'custom']);
 
-export const ScheduledJobSchema = z.object({
+const ScheduledJobSchema = z.object({
   id: z.string(),
   userId: z.string(),
 
@@ -170,7 +170,7 @@ export const ScheduledJobSchema = z.object({
   updatedAt: z.date(),
 });
 
-export const DelegationStatusSchema = z.enum([
+const DelegationStatusSchema = z.enum([
   'delegated',
   'accepted',
   'in_progress',
@@ -178,13 +178,13 @@ export const DelegationStatusSchema = z.enum([
   'returned',
 ]);
 
-export const DelegationUpdateSchema = z.object({
+const DelegationUpdateSchema = z.object({
   timestamp: z.date(),
   from: z.string(),
   message: z.string(),
 });
 
-export const DelegationSchema = z.object({
+const DelegationSchema = z.object({
   id: z.string(),
   userId: z.string(),
 
@@ -210,7 +210,7 @@ export const DelegationSchema = z.object({
   completedAt: z.date().optional(),
 });
 
-export const BackgroundDataSchema = z.object({
+const BackgroundDataSchema = z.object({
   userId: z.string(),
   tasks: z.array(BackgroundTaskSchema),
   workflows: z.array(WorkflowSchema),
@@ -302,7 +302,7 @@ export function parseBackgroundData(data: unknown): BackgroundData | null {
 /**
  * Convert dates to Firestore-safe format
  */
-export function serializeForFirestore<T>(data: T): T {
+function serializeForFirestore<T>(data: T): T {
   if (data === null || data === undefined) return data;
 
   if (data instanceof Date) {
@@ -329,7 +329,7 @@ export function serializeForFirestore<T>(data: T): T {
 /**
  * Convert Firestore timestamps back to Dates
  */
-export function deserializeFromFirestore<T>(data: T): T {
+function deserializeFromFirestore<T>(data: T): T {
   if (data === null || data === undefined) return data;
 
   // Handle Firestore Timestamp objects

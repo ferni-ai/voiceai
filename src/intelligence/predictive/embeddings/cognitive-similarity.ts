@@ -25,7 +25,7 @@ const log = createLogger({ module: 'CognitiveSimilarity' });
 // TYPES
 // ============================================================================
 
-export interface CognitiveFingerprintEmbedding {
+interface CognitiveFingerprintEmbedding {
   userId: string;
 
   // Component embeddings
@@ -46,21 +46,21 @@ export interface CognitiveFingerprintEmbedding {
   lastUpdated: number;
 }
 
-export interface SimilarProfile {
+interface SimilarProfile {
   userId: string; // Anonymized in results
   similarity: number;
   similarAspects: string[];
   differentAspects: string[];
 }
 
-export interface CommunityInsight {
+interface CommunityInsight {
   insight: string;
   applicability: number; // 0-1, how applicable to this user
   basedOnCount: number; // How many similar users
   confidence: number;
 }
 
-export interface InterventionSuccessData {
+interface InterventionSuccessData {
   interventionType: string;
   successRate: number;
   sampleSize: number;
@@ -92,7 +92,7 @@ const communityInterventionOutcomes = new Map<
  * Register a user's cognitive fingerprint for community learning
  * (Privacy-preserving: only embeddings stored, no raw data)
  */
-export async function registerFingerprintForCommunity(
+async function registerFingerprintForCommunity(
   userId: string,
   fingerprint: CognitiveFingerprint
 ): Promise<CognitiveFingerprintEmbedding> {
@@ -146,7 +146,7 @@ export async function registerFingerprintForCommunity(
 /**
  * Find users with similar cognitive profiles
  */
-export async function findSimilarProfiles(userId: string, k = 10): Promise<SimilarProfile[]> {
+async function findSimilarProfiles(userId: string, k = 10): Promise<SimilarProfile[]> {
   const myFingerprint = communityFingerprints.get(userId);
   if (!myFingerprint) return [];
 
@@ -197,7 +197,7 @@ export async function findSimilarProfiles(userId: string, k = 10): Promise<Simil
 /**
  * Get community insights for a user based on similar profiles
  */
-export async function getCommunityInsights(
+async function getCommunityInsights(
   userId: string,
   aspect?: 'interventions' | 'growth' | 'stress' | 'communication'
 ): Promise<CommunityInsight[]> {
@@ -267,7 +267,7 @@ export async function getCommunityInsights(
 /**
  * Get intervention success data from similar profiles
  */
-export async function getCommunityInterventionSuccess(
+async function getCommunityInterventionSuccess(
   userId: string,
   interventionType: string
 ): Promise<InterventionSuccessData | null> {
@@ -316,7 +316,7 @@ export async function getCommunityInterventionSuccess(
 /**
  * Record intervention outcome for community learning
  */
-export function recordInterventionOutcome(
+function recordInterventionOutcome(
   userId: string,
   interventionType: string,
   success: boolean,
@@ -343,7 +343,7 @@ export function recordInterventionOutcome(
 /**
  * Get overall community statistics
  */
-export function getCommunityStats(): {
+function getCommunityStats(): {
   totalProfiles: number;
   averageConfidence: number;
   decisionStyleDistribution: Record<string, number>;
@@ -509,7 +509,7 @@ function getChangeVelocityAdvice(velocity: 'fast' | 'moderate' | 'slow'): string
 /**
  * Build community learning context for LLM
  */
-export async function buildCommunityLearningContext(userId: string): Promise<string> {
+async function buildCommunityLearningContext(userId: string): Promise<string> {
   const insights = await getCommunityInsights(userId);
   const similarCount = (await findSimilarProfiles(userId, 10)).length;
 
@@ -532,7 +532,7 @@ export async function buildCommunityLearningContext(userId: string): Promise<str
 // PERSISTENCE (Hydration & Export)
 // ============================================================================
 
-export interface CognitiveSimilarityPersistenceData {
+interface CognitiveSimilarityPersistenceData {
   fingerprint: CognitiveFingerprintEmbedding | null;
   interventionOutcomes: Array<{
     interventionType: string;
@@ -545,7 +545,7 @@ export interface CognitiveSimilarityPersistenceData {
 /**
  * Get current state for persistence (per-user)
  */
-export function getStateForPersistence(userId: string): CognitiveSimilarityPersistenceData {
+function getStateForPersistence(userId: string): CognitiveSimilarityPersistenceData {
   const fingerprint = communityFingerprints.get(userId) || null;
   const outcomes = communityInterventionOutcomes.get(userId);
 
@@ -567,10 +567,7 @@ export function getStateForPersistence(userId: string): CognitiveSimilarityPersi
 /**
  * Hydrate from persisted data
  */
-export function hydrateFromPersistence(
-  userId: string,
-  data: CognitiveSimilarityPersistenceData
-): void {
+function hydrateFromPersistence(userId: string, data: CognitiveSimilarityPersistenceData): void {
   if (data.fingerprint) {
     communityFingerprints.set(userId, data.fingerprint);
     log.debug({ userId }, '💧 Hydrated cognitive fingerprint');
@@ -599,7 +596,7 @@ export function hydrateFromPersistence(
 /**
  * Clear user data (for cleanup)
  */
-export function clearUserData(userId: string): void {
+function clearUserData(userId: string): void {
   communityFingerprints.delete(userId);
   communityInterventionOutcomes.delete(userId);
 }

@@ -68,7 +68,7 @@ export type AvoidableTopic =
   | 'emotion:resentment';
 
 /** How they deflect from topics */
-export type DeflectionStyle =
+type DeflectionStyle =
   | 'humor' // Makes a joke when topic approaches
   | 'topic_change' // Abruptly shifts to something else
   | 'brevity' // Gives minimal response, moves on
@@ -81,7 +81,7 @@ export type DeflectionStyle =
   | 'silence'; // Simply doesn't respond to that part
 
 /** Record of an avoided topic */
-export interface AvoidedTopic {
+interface AvoidedTopic {
   topic: AvoidableTopic;
   /** When we first noticed avoidance */
   firstDetected: number;
@@ -186,7 +186,7 @@ const userProfiles = new Map<string, UserAvoidanceProfile>();
  * @param style - How they deflected
  * @param context - Surrounding context
  */
-export function recordDeflection(
+function recordDeflection(
   userId: string,
   topic: AvoidableTopic,
   style: DeflectionStyle,
@@ -271,7 +271,7 @@ export function recordDeflection(
  * @param depth - How deeply they engaged (0-1)
  * @param context - Context of the discussion
  */
-export function recordTopicEngagement(
+function recordTopicEngagement(
   userId: string,
   topic: AvoidableTopic,
   depth: number,
@@ -327,7 +327,7 @@ export function recordTopicEngagement(
  * @param userId - User ID
  * @param analysis - Conversation analysis
  */
-export function detectAvoidanceFromConversation(
+function detectAvoidanceFromConversation(
   userId: string,
   analysis: {
     topicsMentioned: string[];
@@ -402,7 +402,7 @@ export function detectAvoidanceFromConversation(
  * @param topic - Topic to predict for
  * @returns Surfacing prediction
  */
-export function predictSurfacing(
+function predictSurfacing(
   userId: string,
   topic: AvoidableTopic
 ): AvoidanceSurfacingPrediction | null {
@@ -513,7 +513,7 @@ export function predictSurfacing(
  * @param userId - User ID
  * @returns All predictions sorted by surfacing probability
  */
-export function getAllAvoidancePredictions(userId: string): AvoidanceSurfacingPrediction[] {
+function getAllAvoidancePredictions(userId: string): AvoidanceSurfacingPrediction[] {
   const profile = userProfiles.get(userId);
   if (!profile) return [];
 
@@ -539,7 +539,7 @@ export function getAllAvoidancePredictions(userId: string): AvoidanceSurfacingPr
  * @param threshold - Minimum probability threshold
  * @returns Topics likely to surface
  */
-export function getImminentTopics(
+function getImminentTopics(
   userId: string,
   threshold: number = 0.4
 ): AvoidanceSurfacingPrediction[] {
