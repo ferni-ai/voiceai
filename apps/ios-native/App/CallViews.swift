@@ -17,6 +17,7 @@ struct CallAvatar: View {
     var body: some View {
         let avatar = call.avatar
         let speaking = avatar.pose == .speaking
+        let crisis = CrisisMarker.thisCall || CrisisMarker.latestCallHadCrisis
         AvatarView(
             persona: WindowPersona(personaId: avatar.personaID),
             expression: avatar.expression,
@@ -25,12 +26,15 @@ struct CallAvatar: View {
             covered: covered,
             wake: wake,
             personSpeaking: call.isUserSpeaking,
-            crisisSuppressed: CrisisMarker.thisCall || CrisisMarker.latestCallHadCrisis,
+            crisisSuppressed: crisis,
             level: { [level = call.agentLevel] in level.level },
             onCue: onCue,
             isSuppressed: { CrisisMarker.thisCall || CrisisMarker.latestCallHadCrisis },
             livingCraftEnabled: LivingCraftFlag.isOn(),
-            playDelightEnabled: PlayArcadeFlag.isOn()
+            playDelightEnabled: FocusFilterPostureStore().playfulCuesAllowed(
+                playDelightEnabled: PlayArcadeFlag.isOn(),
+                hadCrisis: crisis
+            )
         )
         // AvatarView's own shape (Ferni, not his whole square) is the hit area
         // for this tap too; an outer shape here would replace it.

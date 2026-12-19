@@ -87,7 +87,8 @@ struct StartDailyRitualIntent: AppIntent {
             )
         }
         let streak = store.rituals.first(where: { $0.id == card.id })?.currentStreak ?? 1
-        let message = PlayRitualIntentRouter.ritualCompletedDialog(title: card.title, streak: streak)
+        let posture = FocusFilterPostureStore().load(hadCrisis: CrisisMarker.thisCall || CrisisMarker.latestCallHadCrisis)
+        let message = PlayRitualIntentRouter.ritualCompletedDialog(title: card.title, streak: streak, posture: posture)
         return .result(dialog: IntentDialog(stringLiteral: message))
     }
 }
@@ -119,17 +120,18 @@ struct PlayGameWithFerniIntent: AppIntent {
               let playGame = PlayRitualIntentRouter.resolveGame(id: game.rawValue) else {
             return .result(dialog: "Open Ferni to play together.")
         }
+        let posture = FocusFilterPostureStore().load(hadCrisis: isCrisis)
         if model.call.phase == .live {
             let started = await model.call.startGame(playGame)
             let message = started
-                ? PlayRitualIntentRouter.gameReadyDialog(name: playGame.name, alreadyLive: true)
+                ? PlayRitualIntentRouter.gameReadyDialog(name: playGame.name, alreadyLive: true, posture: posture)
                 : "Couldn't start \(playGame.name) right now."
             return .result(dialog: IntentDialog(stringLiteral: message))
         }
         if !model.call.isActive {
             model.talk()
         }
-        let message = PlayRitualIntentRouter.gameReadyDialog(name: playGame.name, alreadyLive: false)
+        let message = PlayRitualIntentRouter.gameReadyDialog(name: playGame.name, alreadyLive: false, posture: posture)
         return .result(dialog: IntentDialog(stringLiteral: message))
     }
 }
@@ -220,13 +222,9 @@ struct CaptureOfflineThoughtIntent: AppIntent {
         guard let envelope = OfflineMemoTriageStore.shared.capture(rawText: thought, hadCrisis: isCrisis) else {
             return .result(dialog: "Say or type a short note to capture it.")
         }
-        let label = switch envelope.kind {
-        case .promise: "promise"
-        case .rehearsal: "conversation prep"
-        case .energy: "energy note"
-        case .reflection: "reflection"
-        }
-        return .result(dialog: "Saved locally as a private \(label).")
+        let posture = FocusFilterPostureStore().load(hadCrisis: isCrisis)
+        let message = PlayRitualIntentRouter.capturedThoughtDialog(kind: envelope.kind, posture: posture)
+        return .result(dialog: IntentDialog(stringLiteral: message))
     }
 }
 #endif

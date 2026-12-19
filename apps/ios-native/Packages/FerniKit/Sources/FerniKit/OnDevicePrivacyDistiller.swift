@@ -14,8 +14,9 @@ public enum CoarseValence: String, Codable, Equatable, Sendable {
     case bright, steady, stretched
 }
 
-/// Privacy-safe summary produced strictly on-device.
-/// Never carries raw calendar/journal text, email addresses, phone numbers, URLs, or currency figures.
+/// Local distilled summary produced strictly on-device.
+/// Strips URLs, email addresses, currency figures, and phone numbers locally and stays
+/// strictly on-device (never transmitted off-device in this release).
 public struct DistilledContextEnvelope: Identifiable, Codable, Equatable, Sendable {
     public let id: String
     public let kind: DistilledNoteKind
@@ -206,6 +207,12 @@ public struct FocusFilterPostureStore: Sendable {
         return parsed
     }
 
+    /// Resolves whether playful cues (avatar quirks, playful prompts) should run under the active Focus posture.
+    public func playfulCuesAllowed(playDelightEnabled: Bool, hadCrisis: Bool) -> Bool {
+        guard playDelightEnabled, !hadCrisis else { return false }
+        return load(hadCrisis: hadCrisis).allowsPlayfulCues
+    }
+
     public func clear() {
         defaults.removeObject(forKey: Self.storageKey)
     }
@@ -217,34 +224,38 @@ public struct FocusFilterPostureStore: Sendable {
 }
 
 /// Offline-first voice-memo / thought triage queue (`#5383`).
-/// Stores ONLY privacy-distilled envelopes in memory scoped to an authenticated `activeUid`,
-/// caps queue depth at 25, and fail-closes immediately when signed out or in crisis.
+/// Persists ONLY locally-distilled envelopes per account in `UserDefaults`,
+/// caps queue depth at 25, and clears persisted data on drain, sign-out/forget, or crisis.
 @MainActor
 @Observable
 public final class OfflineMemoTriageStore {
     public static let shared = OfflineMemoTriageStore()
     public static let maxQueuedItems = 25
+    public nonisolated static let storageKeyPrefix = "ferni.offline.triage.v1."
 
     public private(set) var items: [DistilledContextEnvelope] = []
     public private(set) var activeUid: String?
 
     @ObservationIgnored private let distiller: any OnDeviceDistiller
     @ObservationIgnored private let nowMs: @Sendable () -> Int64
+    @ObservationIgnored private let suiteName: String?
 
     public init(
         distiller: any OnDeviceDistiller = DeterministicOnDeviceDistiller(),
-        nowMs: @escaping @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) }
+        nowMs: @escaping @Sendable () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) },
+        suiteName: String? = nil
     ) {
         self.distiller = distiller
         self.nowMs = nowMs
+        self.suiteName = suiteName
     }
 
     public func useAccount(_ uid: String?) {
         let clean = uid?.trimmingCharacters(in: .whitespacesAndNewlines)
         let normalized = (clean?.isEmpty == false) ? clean : nil
         if normalized != activeUid {
-            items = []
             activeUid = normalized
+            items = normalized.map { Self.loadPersisted(forUid: $0, suiteName: suiteName) } ?? []
         }
     }
 
@@ -254,31 +265,79 @@ public final class OfflineMemoTriageStore {
             clear()
             return nil
         }
-        guard let envelope = distiller.distill(rawText: rawText, id: UUID().uuidString, nowMs: nowMs()) else {
+        guard let uid = activeUid,
+              let envelope = distiller.distill(rawText: rawText, id: UUID().uuidString, nowMs: nowMs()) else {
             return nil
         }
         items.append(envelope)
         if items.count > Self.maxQueuedItems {
             items.removeFirst(items.count - Self.maxQueuedItems)
         }
+        persist(items, forUid: uid)
         return envelope
     }
 
     public func drainForSync(forUid uid: String?, hadCrisis: Bool) -> [DistilledContextEnvelope] {
+        let clean = uid?.trimmingCharacters(in: .whitespacesAndNewlines)
         if hadCrisis {
             clear()
+            if let clean, !clean.isEmpty { Self.forgetPersisted(uid: clean, suiteName: suiteName) }
             return []
         }
-        let clean = uid?.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let activeUid, let clean, !clean.isEmpty, clean == activeUid else {
             return []
         }
         let batch = items
         items = []
+        Self.forgetPersisted(uid: activeUid, suiteName: suiteName)
         return batch
     }
 
     public func clear() {
         items = []
+        if let activeUid {
+            Self.forgetPersisted(uid: activeUid, suiteName: suiteName)
+        }
+    }
+
+    public func forget(uid: String) {
+        let clean = uid.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
+        Self.forgetPersisted(uid: clean, suiteName: suiteName)
+        if activeUid == clean {
+            items = []
+            activeUid = nil
+        }
+    }
+
+    /// Synchronous per-account wipe safe to call from sign-out / account-deletion cleanup paths.
+    public nonisolated static func forgetPersisted(uid: String, suiteName: String? = nil) {
+        let clean = uid.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
+        defaults(for: suiteName).removeObject(forKey: storageKeyPrefix + clean)
+    }
+
+    private func persist(_ envelopes: [DistilledContextEnvelope], forUid uid: String) {
+        let store = Self.defaults(for: suiteName)
+        if envelopes.isEmpty {
+            store.removeObject(forKey: Self.storageKeyPrefix + uid)
+            return
+        }
+        if let data = try? JSONEncoder().encode(envelopes) {
+            store.set(data, forKey: Self.storageKeyPrefix + uid)
+        }
+    }
+
+    private static func loadPersisted(forUid uid: String, suiteName: String?) -> [DistilledContextEnvelope] {
+        guard let data = defaults(for: suiteName).data(forKey: storageKeyPrefix + uid),
+              let decoded = try? JSONDecoder().decode([DistilledContextEnvelope].self, from: data) else {
+            return []
+        }
+        return Array(decoded.suffix(maxQueuedItems))
+    }
+
+    private nonisolated static func defaults(for suiteName: String?) -> UserDefaults {
+        if let suiteName, let suite = UserDefaults(suiteName: suiteName) { return suite }
+        return .standard
     }
 }

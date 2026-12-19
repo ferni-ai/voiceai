@@ -34,16 +34,35 @@ public enum PlayRitualIntentRouter {
         }
     }
 
-    public static func ritualCompletedDialog(title: String, streak: Int) -> String {
+    public static func ritualCompletedDialog(title: String, streak: Int, posture: FerniFocusPosture = .personal) -> String {
+        if posture.prefersBriefReplies {
+            return streak > 1 ? "Logged \(title) (\(streak)d)." : "Logged \(title)."
+        }
         if streak > 1 {
             return "\(title) is logged. That's \(streak) days in a row."
         }
         return "\(title) is logged for today."
     }
 
-    public static func gameReadyDialog(name: String, alreadyLive: Bool) -> String {
-        alreadyLive
+    public static func gameReadyDialog(name: String, alreadyLive: Bool, posture: FerniFocusPosture = .personal) -> String {
+        if posture.prefersBriefReplies {
+            return alreadyLive ? "Starting \(name)." : "Opening Ferni for \(name)."
+        }
+        return alreadyLive
             ? "Starting \(name) with Ferni."
             : "Opening Ferni so you can play \(name) together."
+    }
+
+    public static func capturedThoughtDialog(kind: DistilledNoteKind, posture: FerniFocusPosture = .personal) -> String {
+        let label = switch kind {
+        case .promise: "promise"
+        case .rehearsal: "conversation prep"
+        case .energy: "energy note"
+        case .reflection: "reflection"
+        }
+        if posture.prefersBriefReplies {
+            return "Saved locally: \(label)."
+        }
+        return "Saved locally as a private \(label)."
     }
 }
