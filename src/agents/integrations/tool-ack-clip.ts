@@ -35,6 +35,8 @@ export interface ToolAckDeps {
   /** An opening sound already played this caller turn (opening-sound-ledger.ts). */
   soundThisTurn: () => boolean;
   noteOpened: () => void;
+  /** TOOL_HOLDING_LINE: a tool the lists leave silent gets a holding line (tool-holding-line.ts). */
+  holds?: (tool: string, words: string) => boolean;
 }
 
 interface Turn {
@@ -53,7 +55,7 @@ export function attachToolAckClip(
   let userSpeaking = false;
   let userStartedAt = 0;
   let last = '';
-  const next: Record<AckKind, number> = { lookup: 0, action: 0, outreach: 0, recall: 0 };
+  const next: Record<AckKind, number> = { lookup: 0, action: 0, outreach: 0, recall: 0, hold: 0 };
 
   /** The next line of `kind` in rotation that is cached and not the one heard last. */
   const pick = (kind: AckKind): { line: string; at: number } | null => {
@@ -81,7 +83,9 @@ export function attachToolAckClip(
     const t = turn;
     if (!t || t.toolSeen) return;
     t.toolSeen = true; // only the turn's first tool, never a chained one
-    const kind = ackKindFor(tool, t.words, deps.asked(t.words));
+    const kind =
+      ackKindFor(tool, t.words, deps.asked(t.words)) ??
+      (deps.holds?.(tool, t.words) === true ? 'hold' : null);
     if (!kind) return;
     const why = blocked(t);
     const choice = why ? null : pick(kind);
