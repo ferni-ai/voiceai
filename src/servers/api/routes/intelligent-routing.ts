@@ -34,7 +34,8 @@ export async function handleIntelligentRoutingRoutes(
   if (!pathname.startsWith('/api/intelligent-routing')) return false;
   if (!(await requireAdmin(req, res))) return true;
   if (await handleFrontierEvalRoutes(req, res, pathname)) return true;
-  if (await handlePostFrontierEfeRoutes(req, res, pathname)) return true;
+  if (pathname === '/api/intelligent-routing/post-frontier/efe')
+    return handlePostFrontierEfeRoutes(req, res, pathname);
 
   // ============================================================================
   // GET /api/intelligent-routing/dashboard
