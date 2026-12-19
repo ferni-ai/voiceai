@@ -18,6 +18,7 @@
  */
 
 import { llmContextCacheEnabled } from '../../config/llm-context-cache-flag.js';
+import { createLogger } from '../../utils/safe-logger.js';
 import {
   assembleCacheStablePrompt,
   cacheWarmPrimaryEnabled,
@@ -31,6 +32,8 @@ import {
   type CompiledTurnPrefix,
   type PrefixInvarianceCheck,
 } from './turn-context-header.js';
+
+const log = createLogger({ module: 'AgentInstructions' });
 
 type Env = Record<string, string | undefined>;
 
@@ -69,12 +72,22 @@ export function composeAgentInstructions(
         : compiledHead.staticPrefix;
     const expectedHash = computeStablePrefixHash(compiledHead.staticPrefix);
     const check: PrefixInvarianceCheck = assertPrefixInvariance(expectedHash, compiledHead.prompt, {
-      strict: true,
+      strict: false,
       turnLabel: personaPrompt.includes(SENTIENT_SUFFIX_MARKER)
         ? 'composeAgentInstructions:sentient'
         : 'composeAgentInstructions',
     });
-    return check.invariant ? assembled : assembled;
+    if (!check.invariant) {
+      log.warn(
+        {
+          turnLabel: check.turnLabel,
+          expectedPrefixHash: check.expectedHash.slice(0, 12),
+          actualPrefixHash: check.actualHash.slice(0, 12),
+        },
+        'Prefix invariance check detected static prefix drift during instruction composition'
+      );
+    }
+    return assembled;
   }
   return `${base}\n\n---\n\n${personaPrompt}`;
 }

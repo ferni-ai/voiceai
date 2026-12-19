@@ -177,7 +177,7 @@ function classifyBlock(block: string, state: SplitState): void {
     return;
   }
   if (isVolatileBlock(block)) {
-    if (state.staticBlocks[state.staticBlocks.length - 1] === '---') state.staticBlocks.pop();
+    while (state.staticBlocks.at(-1) === '---') state.staticBlocks.pop();
     state.inVolatileSection = true;
     state.volatileBlocks.push(block);
     state.relocatedCount += 1;
@@ -223,6 +223,7 @@ export function splitVolatileContent(text: string): VolatileSplitResult {
     const block = rawBlock.trim();
     if (block) classifyBlock(block, state);
   }
+  while (state.staticBlocks.at(-1) === '---') state.staticBlocks.pop();
   return {
     staticPrefix: state.staticBlocks.join('\n\n').trim(),
     volatileSuffix: state.volatileBlocks.join('\n\n').trim(),

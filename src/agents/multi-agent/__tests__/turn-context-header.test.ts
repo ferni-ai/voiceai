@@ -182,4 +182,45 @@ describe('Prefix-Stable KV-Cache Compiler (turn-context-header)', () => {
     expect(out2).toContain('2026-12-19T14:05:00Z');
     expect(out2).toContain('[PROSODY_CUE tone=hesitant]');
   });
+
+  it('stays 100% idempotent with consecutive and trailing --- dividers and never throws in composeAgentInstructions', () => {
+    const cases: Array<{ stableBase: string; personaPrompt: string }> = [
+      {
+        stableBase: '## Rules\nBe concise.',
+        personaPrompt: `---\n\n${SENTIENT_SUFFIX_MARKER}\npacing=slow`,
+      },
+      {
+        stableBase: '# Persona\nBe warm.',
+        personaPrompt: [
+          '[Background on what they said just above]\nNote A.',
+          '[PROSODY_CUE valence=0.2]\nStay calm.',
+          '## Rules\nBe concise.',
+          '---',
+        ].join('\n\n'),
+      },
+      {
+        stableBase: '## Core\nStay grounded.',
+        personaPrompt: `---\n\n---\n\n${SENTIENT_SUFFIX_MARKER}\nturn_count=3\n\n## More Rules\nBe kind.\n\n---\n\n---`,
+      },
+    ];
+
+    for (const { stableBase, personaPrompt } of cases) {
+      const rawHead = `${stableBase}\n\n---\n\n${personaPrompt}`;
+      const first = compilePrefixStableContext(rawHead);
+      const second = compilePrefixStableContext(first.prompt);
+      expect(second.prefixHash).toBe(first.prefixHash);
+      expect(second.staticPrefix).toBe(first.staticPrefix);
+      expect(first.staticPrefix.endsWith('---')).toBe(false);
+
+      const modelBase = `${stableBase}\n\n## Current Date & Time\n2026-12-19T14:30:00Z`;
+      expect(() =>
+        composeAgentInstructions(
+          personaPrompt,
+          modelBase,
+          { modelInstructionsInAgentPrompt: true },
+          { stableBase, env: { PROMPT_STABLE_PREFIX: 'on' } }
+        )
+      ).not.toThrow();
+    }
+  });
 });
