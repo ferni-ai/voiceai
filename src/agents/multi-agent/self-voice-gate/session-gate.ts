@@ -137,6 +137,71 @@ function frameRmsDb(samples: Int16Array): number {
   return rms > 1e-5 ? 20 * Math.log10(rms) : -96;
 }
 
+function frameZcr(samples: Int16Array): number {
+  if (samples.length < 2) return 0;
+  let crossings = 0;
+  for (let i = 1; i < samples.length; i++) {
+    if (samples[i - 1] >= 0 !== samples[i] >= 0) crossings += 1;
+  }
+  return crossings / (samples.length - 1);
+}
+
+function maybeDispatchAcousticReflex(
+  session: object,
+  sceneEv: { readonly kind: string; readonly confidence: number } | null | undefined,
+  at: number
+): void {
+  const reflexMeta = personaReflexMeta.get(session);
+  if (!reflexMeta || !sceneEv || at - reflexMeta.lastReflexAt < REFLEX_COOLDOWN_MS) return;
+  const action = evaluateAcousticReflex(reflexMeta.personaId, sceneEv.kind, sceneEv.confidence);
+  if (!action) return;
+  reflexMeta.lastReflexAt = at;
+  const outAudio = (
+    session as { output?: { audio?: import('@livekit/agents').voice.AudioOutput | null } }
+  ).output?.audio;
+  findDuplexMixerOutput(outAudio)?.applyReflexBloom(
+    action.presenceBoostDb,
+    action.warmthBoostDb,
+    action.bloomDurationMs
+  );
+  if (reflexMeta.sessionId) {
+    recordSessionAcousticReflexCue(reflexMeta.sessionId, action.cueNote);
+    const prev = directorSessions.get(reflexMeta.sessionId, reflexMeta.personaId);
+    directorSessions.update(reflexMeta.sessionId, reflexMeta.personaId, {
+      ...prev,
+      emotion: action.sonicEmotion,
+      speed: Math.max(0.85, Math.min(1.18, (prev.speed ?? 1.0) + action.speedDelta)),
+    });
+  }
+  log.info(
+    { sessionId: reflexMeta.sessionId, personaId: reflexMeta.personaId, reflex: action.kind },
+    'PERSONA_ACOUSTIC_REFLEX'
+  );
+}
+
+function maybeForwardMicToSidecar(
+  session: object,
+  report: {
+    readonly cleanedPcm: Int16Array;
+    readonly terminalF0SlopeHzPerS: number;
+    readonly energyTrendDbPerS: number;
+    readonly finalSyllableLengthening: number;
+    readonly hasTrailingInhale: boolean;
+  } | null
+): void {
+  const sid = states.get(session)?.sessionId;
+  const sidecar = sid ? getSessionMediaPlaneClient(sid) : null;
+  if (!sidecar || !report) return;
+  void sidecar
+    .pushMicPcm(report.cleanedPcm, {
+      terminalF0SlopeHzPerS: report.terminalF0SlopeHzPerS,
+      energyTrendDbPerS: report.energyTrendDbPerS,
+      finalSyllableLengthening: report.finalSyllableLengthening,
+      hasTrailingInhale: report.hasTrailingInhale,
+    })
+    .catch(() => {});
+}
+
 function feedPlaneMicFrame(session: object, plane: HumanAudioPlane, frame: AudioFrame): void {
   const at = now();
   const agentActivity = agentAudible(session as { agentState?: string }) ? 1 : 0;
@@ -146,6 +211,7 @@ function feedPlaneMicFrame(session: object, plane: HumanAudioPlane, frame: Audio
     frame.sampleRate > 0 ? (frame.samplesPerChannel * 1000) / frame.sampleRate : 20;
   const cleanedSamples = res.report?.cleanedPcm ?? res.cleanedFrame.data;
   const rmsDb = frameRmsDb(cleanedSamples);
+  const zcr = frameZcr(cleanedSamples);
   // Crisp frame-level energy for multi-burst duplex barge-in (no 120 ms hangover blurring inter-word pauses).
   const actuatorVoiceActivity = rmsDb >= -38;
   const hasVoiceActivity =
@@ -156,6 +222,7 @@ function feedPlaneMicFrame(session: object, plane: HumanAudioPlane, frame: Audio
       frameDurationMs,
       pGenuine: res.pGenuine,
       rmsDb,
+      zcr,
       hasVoiceActivity: actuatorVoiceActivity,
       wouldSuppress: res.wouldSuppress,
       isSecondarySpeaker,
@@ -170,47 +237,8 @@ function feedPlaneMicFrame(session: object, plane: HumanAudioPlane, frame: Audio
   });
   feedAcousticSceneFrame(session, cleanedSamples, { hasVoiceActivity, frameDurationMs });
   feedFrontierV5Frame(session, res.report, res.vapProjection?.pShift ?? 0, agentActivity > 0, at);
-  const reflexMeta = personaReflexMeta.get(session);
-  const sceneEv = res.report?.sceneEvent;
-  if (reflexMeta && sceneEv && at - reflexMeta.lastReflexAt >= REFLEX_COOLDOWN_MS) {
-    const action = evaluateAcousticReflex(reflexMeta.personaId, sceneEv.kind, sceneEv.confidence);
-    if (action) {
-      reflexMeta.lastReflexAt = at;
-      const outAudio = (
-        session as { output?: { audio?: import('@livekit/agents').voice.AudioOutput | null } }
-      ).output?.audio;
-      findDuplexMixerOutput(outAudio)?.applyReflexBloom(
-        action.presenceBoostDb,
-        action.warmthBoostDb,
-        action.bloomDurationMs
-      );
-      if (reflexMeta.sessionId) {
-        recordSessionAcousticReflexCue(reflexMeta.sessionId, action.cueNote);
-        const prev = directorSessions.get(reflexMeta.sessionId, reflexMeta.personaId);
-        directorSessions.update(reflexMeta.sessionId, reflexMeta.personaId, {
-          ...prev,
-          emotion: action.sonicEmotion,
-          speed: Math.max(0.85, Math.min(1.18, (prev.speed ?? 1.0) + action.speedDelta)),
-        });
-      }
-      log.info(
-        { sessionId: reflexMeta.sessionId, personaId: reflexMeta.personaId, reflex: action.kind },
-        'PERSONA_ACOUSTIC_REFLEX'
-      );
-    }
-  }
-  const sid = states.get(session)?.sessionId;
-  const sidecar = sid ? getSessionMediaPlaneClient(sid) : null;
-  if (sidecar && res.report) {
-    void sidecar
-      .pushMicPcm(res.report.cleanedPcm, {
-        terminalF0SlopeHzPerS: res.report.terminalF0SlopeHzPerS,
-        energyTrendDbPerS: res.report.energyTrendDbPerS,
-        finalSyllableLengthening: res.report.finalSyllableLengthening,
-        hasTrailingInhale: res.report.hasTrailingInhale,
-      })
-      .catch(() => {});
-  }
+  maybeDispatchAcousticReflex(session, res.report?.sceneEvent, at);
+  maybeForwardMicToSidecar(session, res.report);
 }
 
 /** Every inbound mic frame (agent-setup.ts): the backchannel gets it as before, then the gate. */
