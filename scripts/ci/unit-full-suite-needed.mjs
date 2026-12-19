@@ -4,7 +4,7 @@
  * WHOLE unit suite? It does when any changed file matches a forceRerunTriggers glob
  * of vitest.config.unit.ts (a persona bundle or other data file under src/,
  * package.json, the lockfile, tsconfig). One shard can't finish ~2,200 files inside
- * its 25 min, so ci.yml gives such a PR the four shards a full run gets: #2508
+ * its 25 min, so ci.yml gives such a PR the eight shards a full run gets: #2508
  * edited three persona JSONs and was cancelled at the timeout three times with no
  * failing test (runs 40040043019, 40091994728).
  *
@@ -13,7 +13,7 @@
  * root, so the answer is vitest's and the glob list lives in one place.
  *
  * Writes `needed=true|false` to $GITHUB_OUTPUT (stdout without it). Any failure
- * says `true`: four shards cost runners, a wrong `false` costs a timed-out PR.
+ * says `true`: eight shards cost runners, a wrong `false` costs a timed-out PR.
  */
 import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
@@ -84,8 +84,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${line}\n`);
   else console.log(line);
   console.log(
-    `${needed ? 'Whole unit suite (4 shards)' : 'Affected unit tests only (1 shard)'}: ${reason}`
+    `${needed ? 'Whole unit suite (8 shards)' : 'Affected unit tests only (1 shard)'}: ${reason}`
   );
   if (reason.startsWith('check failed'))
-    console.log(`::warning::Unit Tests: ${reason}, so all 4 shards run`);
+    console.log(`::warning::Unit Tests: ${reason}, so all 8 shards run`);
 }
