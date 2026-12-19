@@ -17,7 +17,7 @@
  * @module SpeechNaturalizer
  */
 
-import { loadBundleById } from '../../../personas/bundles/loader.js';
+import { loadBundleById } from '../../../personas/index.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { DISTRESS } from '../../distress-levels.js';
 import {
