@@ -25,8 +25,8 @@ import {
 } from '../../../services/cross-persona-insights.js';
 
 // Pattern recognition superhuman services
-import { getPatternToSurface } from '../../../services/superhuman/pattern-mirror.js';
-import { loadUserPatterns } from '../../../services/superhuman/predictive-coaching.js';
+import { getPatternToSurface } from '../../../services/superhuman/index.js';
+import { loadUserPatterns } from '../../../services/superhuman/index.js';
 // ============================================================================
 // PATTERN DISCOVERY TOOLS
 // ============================================================================

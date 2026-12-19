@@ -12,7 +12,7 @@ import type { ToolDefinition, ToolContext, ToolDomain } from '../../registry/typ
 import { llm } from '@livekit/agents';
 import { z } from 'zod';
 import { getLogger } from '../../../utils/safe-logger.js';
-import { commitmentKeeper } from '../../../services/superhuman/commitment-keeper.js';
+import { commitmentKeeper } from '../../../services/superhuman/index.js';
 
 const log = getLogger();
 

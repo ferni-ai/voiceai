@@ -7,7 +7,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { flagOn } from '../../../config/env-flag.js';
-import { outlookConnectOn } from '../../../services/calendar/providers/outlook-state.js';
+import { outlookConnectOn } from '../../../services/calendar/index.js';
 import { deleteEvent, getEventById, updateEvent } from '../../../services/calendar/index.js';
 import {
   connectedWriteProvider,
@@ -17,7 +17,7 @@ import {
   updateOnProvider,
   type WriteProvider,
 } from '../../../services/calendar/provider-writes.js';
-import type { CalendarEvent } from '../../../services/calendar/types.js';
+import type { CalendarEvent } from '../../../services/calendar/index.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { userTimeZone } from '../../../utils/caller-time-zone.js';
 import { formatStoredLocalTime, zonedWallTimeToUtc } from '../../../utils/time-zone.js';

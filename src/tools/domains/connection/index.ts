@@ -8,7 +8,7 @@
 import { llm } from '@livekit/agents';
 import { z } from 'zod';
 import { addCrossPersonaInsight } from '../../../services/cross-persona-insights.js';
-import { buildNetworkContext } from '../../../services/superhuman/relationship-network.js';
+import { buildNetworkContext } from '../../../services/superhuman/index.js';
 import { getLogger } from '../../../utils/safe-logger.js';
 import { createDomainExport } from '../../registry/loader.js';
 import type { Tool, ToolContext, ToolDefinition } from '../../registry/types.js';

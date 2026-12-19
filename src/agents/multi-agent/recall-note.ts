@@ -6,7 +6,7 @@
 import type { Env } from '../../config/env-flag.js';
 import { errorFields } from '../../utils/error-class.js';
 import { createLogger } from '../../utils/safe-logger.js';
-import type { ForgottenCheck } from '../../memory/recall/forget-every-reader.js';
+import type { ForgottenCheck } from '../../memory/index.js';
 import { crisisRiskThisCall, scoreCrisisLanguage } from '../../services/safety/index.js';
 import {
   crisisNoMemoryRecallOn,

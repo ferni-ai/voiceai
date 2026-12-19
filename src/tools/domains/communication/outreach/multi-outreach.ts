@@ -21,11 +21,8 @@ import { createLogger } from '../../../../utils/safe-logger.js';
 import type { ToolContext, ToolDefinition, Tool } from '../../../registry/types.js';
 
 // Contact & relationship services
-import {
-  searchContacts,
-  type ContactRelationship,
-} from '../../../../services/contacts/contact-relationship-service.js';
-import { getGroups } from '../../../../services/contacts/contact-groups.js';
+import { searchContacts, type ContactRelationship } from '../../../../services/contacts/index.js';
+import { getGroups } from '../../../../services/contacts/index.js';
 import type { ContactGroup } from '../../../../types/contacts.js';
 
 // Outreach services

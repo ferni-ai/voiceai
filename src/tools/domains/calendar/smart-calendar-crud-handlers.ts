@@ -7,7 +7,7 @@
 import {
   formatDayOverviewForSpeech,
   formatEventForSpeech,
-} from '../../../services/calendar/calendar-service.js';
+} from '../../../services/calendar/index.js';
 import {
   createEvent,
   deleteEvent,

@@ -35,7 +35,7 @@ import {
   getFollowUpsForUser,
   type Commitment,
   type CommitmentType,
-} from '../../../services/superhuman/commitment-keeper.js';
+} from '../../../services/superhuman/index.js';
 
 import {
   recordObservation,
@@ -49,7 +49,7 @@ import {
   buildNarrativeContextString,
   buildNarrativeContext,
 } from '../../../services/superhuman/life-narrative.js';
-import { detectConflict, loadUserValues } from '../../../services/superhuman/values-alignment.js';
+import { detectConflict, loadUserValues } from '../../../services/superhuman/index.js';
 import { recordCheckInPromise } from '../../../services/superhuman/semantic-intelligence/promise-keeper.js';
 import { MINOR_CARE_NOT_SAVED, writeHeld } from '../../../utils/minor-care.js';
 
