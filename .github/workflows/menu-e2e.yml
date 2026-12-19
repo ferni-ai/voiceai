@@ -250,6 +250,7 @@ jobs:
           PROD_VAR_VITE_SPEAKER_CUES: ${{ vars.VITE_SPEAKER_CUES }}
           PROD_VAR_VITE_VOICE_CLONE_CREATION: ${{ vars.VITE_VOICE_CLONE_CREATION }}
           PROD_VAR_VITE_WAITLIST_SCREEN: ${{ vars.VITE_WAITLIST_SCREEN }}
+          PROD_VAR_VITE_CONNECT_CHIP: ${{ vars.VITE_CONNECT_CHIP }}
         run: |
           cat > .env.development.local <<'EOF'
           VITE_USE_FIREBASE_EMULATORS=true

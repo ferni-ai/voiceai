@@ -456,6 +456,7 @@ jobs:
             --build-arg VITE_SPEAKER_CUES="${{ vars.VITE_SPEAKER_CUES }}" \
             --build-arg VITE_VOICE_CLONE_CREATION="${{ vars.VITE_VOICE_CLONE_CREATION }}" \
             --build-arg VITE_WAITLIST_SCREEN="${{ vars.VITE_WAITLIST_SCREEN }}" \
+            --build-arg VITE_CONNECT_CHIP="${{ vars.VITE_CONNECT_CHIP }}" \
             .
 
           # Push all tags
