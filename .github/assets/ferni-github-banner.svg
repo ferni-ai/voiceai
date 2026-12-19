@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" role="img" aria-label="Ferni — Making AI human">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#141916"/>
+      <stop offset="55%" stop-color="#1C261F"/>
+      <stop offset="100%" stop-color="#27362B"/>
+    </linearGradient>
+    <radialGradient id="sageGlow" cx="20%" cy="50%" r="42%">
+      <stop offset="0%" stop-color="#5B8A66" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#5B8A66" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="warmGlow" cx="85%" cy="22%" r="38%">
+      <stop offset="0%" stop-color="#D4A84A" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#D4A84A" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="orbFill" cx="38%" cy="32%" r="68%">
+      <stop offset="0%" stop-color="#6A9472"/>
+      <stop offset="65%" stop-color="#4A6741"/>
+      <stop offset="100%" stop-color="#31472B"/>
+    </radialGradient>
+    <clipPath id="orbClip">
+      <circle cx="192" cy="160" r="76"/>
+    </clipPath>
+  </defs>
+
+  <rect width="1200" height="320" rx="24" fill="url(#bg)"/>
+  <rect width="1200" height="320" rx="24" fill="url(#sageGlow)"/>
+  <rect width="1200" height="320" rx="24" fill="url(#warmGlow)"/>
+  <rect x="1" y="1" width="1198" height="318" rx="23" fill="none" stroke="#E6DFD4" stroke-opacity="0.12" stroke-width="1.5"/>
+
+  <!-- Ambient sound rings around Ferni -->
+  <circle cx="192" cy="160" r="96" fill="none" stroke="#E6DFD4" stroke-opacity="0.10" stroke-width="1.5"/>
+  <circle cx="192" cy="160" r="118" fill="none" stroke="#6A9472" stroke-opacity="0.16" stroke-width="1"/>
+
+  <!-- Ferni Luxo orb: opaque white eyes, warm ivory lid cap (D1), zero pupils -->
+  <circle cx="192" cy="160" r="76" fill="url(#orbFill)"/>
+  <g clip-path="url(#orbClip)">
+    <ellipse cx="169" cy="156" rx="11.5" ry="15.5" fill="#FFFFFF"/>
+    <ellipse cx="215" cy="156" rx="11.5" ry="15.5" fill="#FFFFFF"/>
+    <path d="M112 104 Q192 126 272 104 L272 80 L112 80 Z" fill="#E6DFD4" fill-opacity="0.92"/>
+  </g>
+  <circle cx="192" cy="160" r="76" fill="none" stroke="#E6DFD4" stroke-opacity="0.22" stroke-width="1.5"/>
+
+  <!-- Wordmark and tagline -->
+  <text x="340" y="138" font-family="'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="68" font-weight="700" letter-spacing="-1.8" fill="#FAF8F5">Ferni</text>
+  <text x="342" y="184" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="24" font-weight="400" fill="#E6DFD4" fill-opacity="0.9">Making AI human — voice-first companion across web, iOS, Watch &amp; Android.</text>
+
+  <!-- Architecture pills -->
+  <g font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13.5" font-weight="500">
+    <rect x="342" y="214" width="164" height="32" rx="16" fill="#FAF8F5" fill-opacity="0.09" stroke="#E6DFD4" stroke-opacity="0.18"/>
+    <text x="424" y="235" text-anchor="middle" fill="#FAF8F5">LiveKit Cloud Voice</text>
+
+    <rect x="518" y="214" width="186" height="32" rx="16" fill="#FAF8F5" fill-opacity="0.09" stroke="#E6DFD4" stroke-opacity="0.18"/>
+    <text x="611" y="235" text-anchor="middle" fill="#FAF8F5">Ink-2 · Gemini · Sonic</text>
+
+    <rect x="716" y="214" width="184" height="32" rx="16" fill="#FAF8F5" fill-opacity="0.09" stroke="#E6DFD4" stroke-opacity="0.18"/>
+    <text x="808" y="235" text-anchor="middle" fill="#FAF8F5">Swift 6 · Metal · Compose</text>
+
+    <rect x="912" y="214" width="176" height="32" rx="16" fill="#D4A84A" fill-opacity="0.16" stroke="#D4A84A" stroke-opacity="0.38"/>
+    <text x="1000" y="235" text-anchor="middle" fill="#F2D79B">Zen Garden · Night Ink</text>
+  </g>
+</svg>

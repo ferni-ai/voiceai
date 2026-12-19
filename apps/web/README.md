@@ -1,188 +1,59 @@
-# Voice AI Frontend (TypeScript)
+# Ferni Web App (`apps/web/`)
 
-A production-grade TypeScript frontend for the Voice AI application, built with clean architecture principles.
+The live web companion served at [app.ferni.ai](https://app.ferni.ai), built with TypeScript, Vite, LiveKit WebRTC, and shared Ferni design tokens.
 
-## Architecture
+For contributor rules and architecture boundaries, see [apps/web/CLAUDE.md](./CLAUDE.md), [AGENTS.md](../../AGENTS.md), and [docs/decisions/register.md](../../docs/decisions/register.md).
 
-```
+## Layout
+
+```text
 apps/web/
+├── index.html          # App shell, first-paint gate, and voice room surface
 ├── src/
-│   ├── types/          # TypeScript interfaces and type guards
-│   ├── config/         # Configuration (personas, API endpoints, constants)
-│   ├── state/          # Centralized state management
-│   ├── services/       # Business logic services
-│   │   ├── connection  # LiveKit connection management
-│   │   ├── audio       # Audio playback and visualization
-│   │   ├── handoff     # Agent handoff handling
-│   │   └── spotify     # Spotify Web Playback SDK
-│   ├── ui/             # UI components
-│   │   ├── coach       # Main avatar display
-│   │   ├── team        # Team roster display
-│   │   ├── message     # Message/quote display
-│   │   ├── waveform    # Audio visualization
-│   │   └── controls    # Button controls
-│   └── app.ts          # Main application orchestrator
-├── tests/
-│   ├── unit/           # Unit tests (Vitest)
-│   └── e2e/            # End-to-end tests (Playwright)
-└── public/
-    └── sounds/         # Audio assets
+│   ├── index.ts        # Main application entry point
+│   ├── config/         # Feature flags (off by default), personas, API URLs
+│   ├── state/          # Observable client state stores
+│   ├── services/       # LiveKit connection, audio, sound director, auth, Spotify
+│   ├── ui/             # Modular UI surfaces (*.ui.ts, avatar, memory, hub, overlays)
+│   ├── i18n/locales/   # Localized strings (CI-enforced D2 no-"AI" rule)
+│   └── utils/          # Logger (apps/web/src/utils/logger.ts) and helpers
+├── public/             # Static assets, earcons, generated design tokens
+├── scripts/            # AASA, assetlinks.json, and build helpers
+└── tests/              # Vitest unit/UI tests and Playwright E2E specs
 ```
 
-## Features
+## Development
 
-- **Type Safety**: Full TypeScript with strict mode enabled
-- **Clean Architecture**: Separation of concerns between services, state, and UI
-- **Observable State**: Centralized state with subscription support
-- **Comprehensive Testing**: Unit tests with Vitest, E2E with Playwright
-- **Accessibility**: ARIA labels, focus management, reduced motion support
-- **Modern Tooling**: Vite for development and builds
-
-## Getting Started
-
-### Prerequisites
-
-- Node.js 18+
-- npm or yarn
-
-### Installation
+Requires **Node 22** (`.nvmrc`) and **pnpm 10** from the monorepo root.
 
 ```bash
-cd apps/web
-npm install
+pnpm install                       # from repo root (pnpm only)
+pnpm ui-server                     # API server on :3002 (src/servers/api/index.ts)
+pnpm -C apps/web dev               # Vite dev server on :3004
 ```
 
-### Development
+### Verification
 
 ```bash
-# Start dev server (port 3004)
-npm run dev
-
-# Run tests
-npm test
-
-# Run tests with UI
-npm run test:ui
-
-# Type check
-npm run typecheck
-
-# Lint
-npm run lint
+pnpm typecheck                     # monorepo TypeScript check (8 GB heap)
+pnpm -C apps/web test              # Vitest unit & UI tests
+pnpm -C apps/web build             # production bundle
+pnpm tokens:sync                   # regenerate tokens after editing design-system/tokens/*.json
 ```
 
-### Production Build
+## Dev Panel
 
-```bash
-npm run build
-npm run preview
-```
+Use the Dev Panel to test persona handoffs, avatar expressions, relationship stages, weather/atmosphere states, and voice modes locally.
 
-## Dev Panel 🛠️
+| Environment | Access |
+|---|---|
+| **Development** | `?dev` query parameter or `Cmd/Ctrl+Shift+D` |
+| **Production** | `?dev=<VITE_DEV_PANEL_KEY>` (not persisted; omitted builds disable the panel) |
 
-The Dev Panel provides testing tools for personas, celebrations, tier simulation, and more.
+Set `VITE_DEV_PANEL_AUTO=true` in local `.env` to unlock `Cmd/Ctrl+Shift+D` automatically. Client dev overrides only affect dev voice agents running with `ALLOW_CLIENT_DEV_MODE=true`.
 
-### Accessing the Dev Panel
+## Backend &amp; Deployment
 
-| Environment | Method |
-|-------------|--------|
-| **Development** | `?dev` URL param, or `Cmd/Ctrl+Shift+D` keyboard shortcut |
-| **Production** | `?dev=YOUR_KEY` URL param (key required) |
-
-### Production Access
-
-In production the dev panel needs the admin key the build was made with
-(`VITE_DEV_PANEL_KEY`). There is no default: a build without one has no dev
-panel in production.
-
-```bash
-# The key is not remembered: add it to the URL on each visit.
-https://your-site.com/?dev=<VITE_DEV_PANEL_KEY>
-```
-
-The panel's "bypass unlocks" toggle only takes effect on voice agents with
-`ALLOW_CLIENT_DEV_MODE=true` (dev); prod agents ignore it.
-
-Once authenticated, use `Cmd/Ctrl+Shift+D` to toggle the panel anytime.
-
-### Environment Variables
-
-```bash
-# In .env or deployment config
-
-# Option 1: Custom key (still requires ?dev=key or localStorage once)
-VITE_DEV_PANEL_KEY=your-super-secret-key
-
-# Option 2: Auto-enable (no authentication needed - great for admin deployments)
-VITE_DEV_PANEL_AUTO=true
-```
-
-**With `VITE_DEV_PANEL_AUTO=true`**: Dev panel is always available, just hit `Cmd/Ctrl+Shift+D`!
-
-**With custom key**: Access with `?dev=your-super-secret-key` (only needed once per browser)
-
-### Dev Panel Features
-
-- **Persona Switching**: Test handoffs between team members
-- **Tier Simulation**: Test Free/Friend/Partner tier behaviors
-- **Relationship Stage**: Override progression stages
-- **Celebrations**: Trigger unlock celebrations and effects
-- **Avatar Expressions**: Test all avatar states and emotions
-- **Voice Modes**: Simulate listening/speaking states
-- **Weather Effects**: Toggle ambient atmosphere effects
-- **Favicon States**: Test living favicon animations
-
-## Design Decisions
-
-### State Management
-
-Uses a lightweight observable pattern instead of Redux/Zustand:
-- Simpler for this application size
-- Type-safe subscriptions
-- Automatic localStorage persistence for key values
-
-### Services Pattern
-
-Each service is a singleton that encapsulates related functionality:
-- Clear boundaries between concerns
-- Easy to test in isolation
-- No prop drilling or context providers needed
-
-### UI Components
-
-Functional components that subscribe to relevant state:
-- Initialize once on DOM ready
-- Update reactively to state changes
-- Clean separation from business logic
-
-## Testing Strategy
-
-### Unit Tests
-
-- Services: Test public APIs, mock dependencies
-- State: Test updates and subscriptions
-- Types: Test type guards
-
-### E2E Tests
-
-- Connection flow
-- Handoff flow
-- Spotify integration
-
-## API Integration
-
-The frontend communicates with:
-- **ui-server.js**: Token generation and agent dispatch (`/token`)
-- **LiveKit**: Real-time audio/video via WebRTC
-- **Spotify**: Web Playback SDK for music
-
-## Browser Support
-
-- Chrome/Edge 88+
-- Safari 14+
-- Firefox 85+
-
-## License
-
-MIT
-
+- **API Server**: Talks to Cloud Run `john-bogle-ui` (`src/servers/api/index.ts`) for LiveKit tokens (`/token`), memory, consent, and pending approvals.
+- **Realtime Voice**: Connects directly to LiveKit Cloud rooms (Cartesia Ink-2 STT → Gemini 3.5 Flash → Cartesia Sonic TTS).
+- **Hosting**: Deployed automatically to Firebase Hosting (`app.ferni.ai` and `ferni-prod.web.app`) from `main` by `.github/workflows/deploy-firebase.yml`, gated by frontend smoke checks.
