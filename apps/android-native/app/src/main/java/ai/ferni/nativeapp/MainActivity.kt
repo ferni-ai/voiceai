@@ -9,11 +9,13 @@ import ai.ferni.nativeapp.domain.CompanionController
 import ai.ferni.nativeapp.domain.CompanionSurface
 import ai.ferni.nativeapp.domain.EchoDotsBestPersistence
 import ai.ferni.nativeapp.domain.EmotionalHapticCue
+import ai.ferni.nativeapp.domain.EncryptedAuthTokenVault
 import ai.ferni.nativeapp.domain.FerniVoiceSession
 import ai.ferni.nativeapp.domain.HapticCuePolicy
 import ai.ferni.nativeapp.domain.InMemoryEchoDotsPersistence
 import ai.ferni.nativeapp.domain.PlayAndRitualsStore
 import ai.ferni.nativeapp.domain.PlayAndRitualsUiState
+import ai.ferni.nativeapp.platform.AndroidSessionVaultFactory
 import ai.ferni.nativeapp.platform.FerniCallForegroundService
 import ai.ferni.nativeapp.platform.FerniCallNotification
 import ai.ferni.nativeapp.platform.FerniHaptics
@@ -102,6 +104,7 @@ class CompanionViewModel : ViewModel() {
     private var callJob: Job? = null
     private var playRefreshJob: Job? = null
     private var ritualJob: Job? = null
+    private var authVault: EncryptedAuthTokenVault? = null
     private var echoPersistence: EchoDotsBestPersistence = InMemoryEchoDotsPersistence()
     private val playStore = PlayAndRitualsStore(
         api = HttpPlayRitualsClient(BuildConfig.FERNI_API_BASE_URL),
@@ -118,10 +121,17 @@ class CompanionViewModel : ViewModel() {
     var bearerTokenProvider: suspend () -> String? = { authStore.bearerToken() }
 
     fun attachAppContext(context: Context) {
-        if (appContext == null) {
-            appContext = context.applicationContext
-            if (BuildConfig.COMPANION_SHELL_ENABLED) {
-                echoPersistence = SharedPrefsEchoDotsPersistence(context.applicationContext)
+        if (appContext != null) return
+        val app = context.applicationContext
+        appContext = app
+        if (BuildConfig.COMPANION_SHELL_ENABLED) echoPersistence = SharedPrefsEchoDotsPersistence(app)
+        if (!BuildConfig.COMPANION_SHELL_ENABLED && !BuildConfig.ANDROID_SUPERPOWERS_ENABLED) return
+        authVault = AndroidSessionVaultFactory.create(app).also { vault ->
+            if (authSession == null) vault.restoreToken()?.let { restored ->
+                if (authStore.signInWithToken(restored)) {
+                    authSession = authStore.session
+                    refreshPlayAndRituals()
+                } else vault.clear()
             }
         }
     }
@@ -146,8 +156,8 @@ class CompanionViewModel : ViewModel() {
         if (authStore.signInWithToken(token)) {
             if (prevUid != null && prevUid != authStore.session?.uid) endVoiceCall()
             authSession = authStore.session
-            authNotice = null
-            talkNotice = null
+            authVault?.saveToken(token)
+            authNotice = null; talkNotice = null
             refreshPlayAndRituals()
         } else {
             authNotice = "Enter a valid Ferni session token to connect."
@@ -157,10 +167,8 @@ class CompanionViewModel : ViewModel() {
     fun signOut() {
         playRefreshJob?.cancel(); playRefreshJob = null
         ritualJob?.cancel(); ritualJob = null
-        endVoiceCall()
-        authStore.signOut()
-        authSession = null
-        authNotice = null
+        endVoiceCall(); authVault?.clear(); authStore.signOut()
+        authSession = null; authNotice = null
     }
 
     fun refreshPlayAndRituals() {
