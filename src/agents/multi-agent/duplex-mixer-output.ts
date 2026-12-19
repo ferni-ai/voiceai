@@ -8,6 +8,7 @@ import { currentReplyInterruptible } from './barge-in-soft-pause.js';
 import {
   applyLivingOutputOverlaysInPlace,
   livingSceneGainForSession,
+  updateSessionProsodyServo,
 } from './duplex-living-dsp.js';
 import {
   FAST_BARGE_IN_THRESHOLDS,
@@ -37,7 +38,7 @@ const GENUINE_SPEECH_THRESHOLD = 0.65;
 const MIN_VOICE_RMS_DB = -38;
 const MIN_INTERRUPT_CONFIRM_MS = 580;
 const INTERRUPT_COOLDOWN_MS = 600;
-const RAMP_MS = 40;
+const RAMP_MS = 20;
 const DUCK_LINEAR_GAIN = 0.398; // -8 dB
 
 interface LiveSessionLike {
@@ -197,6 +198,8 @@ interface MicBargeInObservation {
   readonly pGenuine: number;
   /** RMS level (dBFS) of echo-cleaned mic frame; silence (~-80 dBFS) must never trigger barge-in. */
   readonly rmsDb: number;
+  /** Optional zero-crossing rate (`[0, 1]`) for sub-300 ms assertive high-ZCR floor-take discrimination. */
+  readonly zcr?: number;
   /** True only when acoustic perception / VAD sees active caller voice (not silence). */
   readonly hasVoiceActivity: boolean;
   readonly wouldSuppress: boolean;
@@ -220,6 +223,12 @@ function isPrimaryCallerSpeech(obs: MicBargeInObservation, plane: HumanAudioPlan
     !obs.isSecondarySpeaker &&
     !turnedAway
   );
+}
+
+function maybeTrackCallerProsody(sessionId: string | undefined, obs: MicBargeInObservation): void {
+  if (sessionId && obs.hasVoiceActivity && !obs.isSecondarySpeaker) {
+    updateSessionProsodyServo(sessionId, obs.rmsDb);
+  }
 }
 
 /** 50 Hz acoustic duck-then-yield barge-in actuator with optional fast buffer flush. */
@@ -250,6 +259,7 @@ export function createMicBargeInActuator(
     reset,
     onMicFrame(obs: MicBargeInObservation): 'clear' | 'ducked' | 'interrupted' {
       if (!agentAudible(session)) {
+        maybeTrackCallerProsody(sessionId, obs);
         reset();
         return 'clear';
       }
@@ -271,7 +281,7 @@ export function createMicBargeInActuator(
       maybeApplyDeepDuck(mixer, ducked, speechAccumMs);
       const tuning = plane.telemetry.getCurrentTuning();
       const fallbackConfirmMs = resolveBargeInConfirmMs(MIN_INTERRUPT_CONFIRM_MS, tuning);
-      const v = evaluateAcousticYieldConfirm({ tracker, frameDurationMs: obs.frameDurationMs, speechAccumMs, fallbackConfirmMs, tuning }); // prettier-ignore
+      const v = evaluateAcousticYieldConfirm({ tracker, frameDurationMs: obs.frameDurationMs, speechAccumMs, fallbackConfirmMs, tuning, features: { rmsDb: obs.rmsDb, zcr: obs.zcr } }); // prettier-ignore
       if (
         !v.shouldYield ||
         obs.nowMs - lastInterruptAt < INTERRUPT_COOLDOWN_MS ||
