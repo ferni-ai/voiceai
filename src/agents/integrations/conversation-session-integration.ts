@@ -23,7 +23,7 @@
  * @module @ferni/agents/integrations/conversation-session
  */
 
-import { isCoach } from '../../personas/index.js';
+import { isStrictCoach as isCoach } from '../../personas/index.js';
 import { scriptedPersonalityEnabled } from '../../personas/shared/scripted-personality-gate.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import {

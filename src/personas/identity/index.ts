@@ -15,6 +15,7 @@ export {
   fromFrontend,
   FRONTEND_TO_CANONICAL,
   isCanonicalId,
+  isCoach as isStrictCoach,
   isKnownId,
   isSamePersona,
   isValidPersonaId,
