@@ -13,6 +13,7 @@ import { createLogger } from '../../../utils/safe-logger.js';
 import { listCustomAgents } from '../../../services/custom-agent/custom-agent-persistence-service.js';
 import type { CustomAgent } from '../../../types/custom-agent-api.js';
 import { handleFrontierLoopRoutes } from './frontier-loop.js';
+import { handleFrontierKvCachePromptRoutes } from './frontier-kv-cache-prompt.js';
 
 const log = createLogger({ module: 'AgentRoutes' });
 
@@ -116,6 +117,7 @@ export async function handleAgentRoutes(
   pathname: string
 ): Promise<boolean> {
   if (await handleFrontierLoopRoutes(req, res, pathname)) return true;
+  if (await handleFrontierKvCachePromptRoutes(req, res, pathname)) return true;
 
   // Get all available agents (including custom agents)
   if (pathname === '/api/agents' && req.method === 'GET') {
