@@ -20,6 +20,7 @@ import {
   unregisterDevice,
 } from '../../../services/push-devices.js';
 import { recipientTag } from '../../../services/ios-push.js';
+import { sendIosLiveActivityStart } from '../../../services/ios-live-activity-push.js';
 import { getPushNotificationsService } from '../../../services/push-notifications.js';
 import { isAllowedWebPushEndpoint } from '../../../services/web-push-endpoint.js';
 import { isWebPushDeliverable } from '../../../services/web-push-loader.js';
@@ -300,6 +301,25 @@ export async function handlePushRoutes(
         resolve(true);
       });
     });
+  }
+
+  // POST /api/push/live-activity-start - Trigger an iOS Live Activity push-to-start (ADMIN ONLY)
+  if (pathname === '/api/push/live-activity-start' && req.method === 'POST') {
+    const auth = await requireAdmin(req, res);
+    if (!auth) return true;
+    if (rateLimit(req, res, { maxRequests: 10, windowMs: 60000, keyPrefix: 'push-la-start' })) {
+      return true;
+    }
+    const body = await readJson<{ userId?: unknown; personaId?: unknown }>(req, res);
+    if (!body) return true;
+    if (typeof body.userId !== 'string' || !body.userId || isSharedPlaceholderId(body.userId)) {
+      sendError(res, 'userId is required', 400);
+      return true;
+    }
+    const personaId = typeof body.personaId === 'string' ? body.personaId : undefined;
+    const sent = await sendIosLiveActivityStart(body.userId, { personaId });
+    sendJSON(res, { success: sent });
+    return true;
   }
 
   return false;
