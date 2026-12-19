@@ -32,6 +32,7 @@ import {
 import { createLogger } from '../../../utils/safe-logger.js';
 import { API_ERRORS } from '../../../api/error-messages.js';
 import { getVerifiedUserId as getUserId } from '../request-identity.js';
+import { handleFrontierEntitySchemaRoutes } from './frontier-entity-schema.js';
 
 const log = createLogger({ module: 'ecobee-routes' });
 
@@ -58,6 +59,10 @@ export async function handleEcobeeRoutes(
   pathname: string,
   _parsedUrl: URL
 ): Promise<boolean> {
+  if (await handleFrontierEntitySchemaRoutes(req, res, pathname)) {
+    return true;
+  }
+
   // Set CORS headers - restrict to Ferni domains
   const allowedOrigins = [
     'https://app.ferni.ai',
