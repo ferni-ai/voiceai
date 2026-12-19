@@ -6,7 +6,9 @@
 
 import type { IncomingMessage, ServerResponse } from 'http';
 import { createLogger } from '../../utils/safe-logger.js';
+import { requireAdmin } from '../auth-middleware.js';
 import { requireUserId, sendJSON, sendJSONCached } from '../helpers.js';
+import { handleFrontierBiTemporalResolveRoute } from '../../servers/api/routes/frontier-bitemporal-resolver.js';
 import type { AnyRecord } from './types.js';
 import { averageRealAccuracy } from '../../services/engagement/prediction-scoring.js';
 
@@ -154,6 +156,12 @@ export async function handleAnalyticsRoutes(
   pathname: string,
   parsedUrl: URL
 ): Promise<boolean> {
+  if (pathname === '/api/analytics/bitemporal-resolve' && req.method === 'POST') {
+    const auth = await requireAdmin(req, res);
+    if (auth === null) return true;
+    await handleFrontierBiTemporalResolveRoute(req, res);
+    return true;
+  }
   if (pathname === '/api/analytics/user' && req.method === 'GET') {
     await handleGetUserAnalytics(req, res, parsedUrl);
     return true;
