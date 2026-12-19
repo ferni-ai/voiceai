@@ -1,23 +1,6 @@
 /**
- * EvalOps Automation
- *
- * > "E2E automation - evaluate quality without human intervention."
- * This module provides:
- * - Automatic sampling of conversations for evaluation
- * - Real-time voice consistency monitoring
- * - Scheduled test suite runs
- * - Integration hooks for the conversation pipeline
- * - Feature flag support for gradual rollout
- * Usage:
- * ```typescript
- * import { evalopsHook, scheduleEvaluation, runScheduledSuite } from './evalops/automation';
- *
- * // Hook into conversation turns
- * evalopsHook.afterTurn(sessionId, personaId, userMessage, aiResponse, context);
- *
- * // Run scheduled evaluation suite
- * await runScheduledSuite('ferni');
- * ```
+ * EvalOps Automation — automatic conversation sampling, voice consistency
+ * monitoring, scheduled suites, and pipeline hooks.
  */
 
 import { getLogger } from '../../utils/safe-logger.js';
@@ -34,6 +17,13 @@ import {
   type SamplingConfig,
 } from './types.js';
 import { getPersonaFingerprint } from './persona-fingerprints.js';
+import {
+  emitProdEvalResultsToBq,
+  evaluateProdEvalRegressionGate,
+  type ProdEvalGateBudgets,
+  type ProdEvalGateVerdict,
+  type ProdEvalSummary,
+} from './prod-eval-bq-bridge.js';
 import { runAllScenariosForPersona, runCriticalScenarios } from './test-scenarios.js';
 
 const log = getLogger();
@@ -458,9 +448,10 @@ async function afterTurn(
       apiKey: featureFlags.llmEvaluation ? undefined : '', // Empty string triggers heuristic
     });
 
-    // Store and track metrics
+    // Store, track metrics, and optionally emit to BigQuery eval_results
     storeEvaluation(sessionId, evaluation);
     updateMetrics(evaluation);
+    emitProdEvalResultsToBq(evaluation);
 
     // Send alerts for flagged responses
     await sendAlerts(evaluation);
@@ -682,6 +673,15 @@ export const evalopsHook = {
    * Register alert handler
    */
   onFlagged: onFlaggedResponse,
+
+  /**
+   * Evaluate candidate vs baseline production eval rubric scores for deploy gating.
+   */
+  evaluateRegressionGate: (
+    baseline: ProdEvalSummary,
+    candidate: ProdEvalSummary,
+    budgets?: ProdEvalGateBudgets
+  ): ProdEvalGateVerdict => evaluateProdEvalRegressionGate(baseline, candidate, budgets),
 };
 
 // ============================================================================
