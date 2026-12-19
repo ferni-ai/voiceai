@@ -5,7 +5,8 @@ import { DURATION, EASING } from '../config/animation-constants.js';
 import { soundUI } from './sound.ui.js';
 import { asModalDialog } from '../utils/accessibility.js';
 import { fetchHubData, type BackgroundResult, type HubLoad, type OpenThread, type TrackedItem } from './ferni-hub-data.js';
-import { bindHubProblem, renderHubEmpty, renderHubProblem } from './ferni-hub-states.js'; import { escapeHtml } from './trust-dashboard-data.js'; import { mountPromisesSection } from './hub-promises.ui.js'; import { bindTrackedActions, trackedActionsHtml } from './ferni-hub-tracked.js';
+import { bindHubProblem, renderHubEmpty, renderHubProblem } from './ferni-hub-states.js'; import { escapeHtml } from './trust-dashboard-data.js'; import { mountPromisesSection } from './hub-promises.ui.js';
+import { mountOnItDoneReportsSection } from './on-it-done-reports.ui.js'; import { bindTrackedActions, trackedActionsHtml } from './ferni-hub-tracked.js';
 import { bindReminderActions, renderRemindersSection } from './hub-reminders.ui.js';
 import {
   PERSONA_ICONS,
@@ -151,7 +152,8 @@ function renderContent({ state, data }: HubLoad): void {
   content.innerHTML = sections.join('');
 
   attachCardListeners();
-  void mountPromisesSection(content, { onStartTalk: hide }); // PROMISES_PANEL: what Ferni is keeping an eye on (hub-promises.ui.ts)
+  void mountOnItDoneReportsSection(content);
+  void mountPromisesSection(content, { onStartTalk: hide });
 }
 
 function renderWhileYouWereAway(results: BackgroundResult[]): string {
@@ -969,14 +971,8 @@ function addStyles(): void {
   document.head.appendChild(style);
 }
 
-// ============================================================================
-// INITIALIZATION
-// ============================================================================
-
 export function init(): void {
   log.info('Ferni Hub initialized');
-
-  // Listen for keyboard shortcut
   window.addEventListener('keydown', (e) => {
     // Cmd/Ctrl + H to toggle hub
     if ((e.metaKey || e.ctrlKey) && e.key === 'h') {

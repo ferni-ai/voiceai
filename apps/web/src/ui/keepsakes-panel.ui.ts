@@ -8,6 +8,8 @@
  * @module web/ui/keepsakes-panel
  */
 
+import { apiGet } from '../utils/api.js';
+
 export interface WebWhatShiftedCard {
   readonly sessionId: string;
   readonly dateIso: string;
@@ -141,4 +143,27 @@ export function renderKeepsakesPanel(
   }
 
   return container;
+}
+
+/**
+ * Fetch GET /api/keepsakes and mount "What shifted today" cards + monthly
+ * "Who you are becoming" letters inside `container` (Our Story).
+ * Fails silently on 404 (KEEPSAKE_ARTIFACTS off) or empty payloads.
+ */
+export async function mountKeepsakesSection(
+  container: Element,
+  doc: Document = document
+): Promise<boolean> {
+  try {
+    const res = await apiGet<WebKeepsakesPayload>('/api/keepsakes');
+    if (!res.ok || !res.data) return false;
+    if (!container.isConnected) return false;
+    container.querySelector('[data-testid="keepsakes-panel"]')?.remove();
+    const panel = renderKeepsakesPanel(res.data, doc);
+    if (!panel) return false;
+    container.appendChild(panel);
+    return true;
+  } catch {
+    return false;
+  }
 }
