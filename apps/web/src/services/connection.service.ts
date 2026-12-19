@@ -279,20 +279,21 @@ class ConnectionService {
     return this.musicTrackIds.has(trackId);
   }
 
-  /**
-   * Mark a track as ended (for cleanup).
-   */
-  private handleTrackEnded(trackId: string): void {
-    if (this.musicTrackIds.has(trackId)) {
+  private handleTrackEnded(trackId: string): boolean {
+    const wasMusic = this.musicTrackIds.has(trackId);
+    if (wasMusic) {
       this.musicTrackIds.delete(trackId);
       this.callbacks.onMusicTrackEnd?.(trackId);
-      log.debug('🎚️ Music track ended', { trackId });
     }
-    if (this.voiceTrackId === trackId) {
-      this.voiceTrackId = null;
-    }
-    // Also clean from pending buffer
+    if (this.voiceTrackId === trackId) this.voiceTrackId = null;
     this.pendingMusicTracks.delete(trackId);
+    const audioEl = this.audioElements.get(trackId);
+    if (audioEl) {
+      audioEl.pause();
+      audioEl.remove();
+      this.audioElements.delete(trackId);
+    }
+    return wasMusic;
   }
 
   /**
@@ -352,9 +353,9 @@ class ConnectionService {
    * getLastFailure() says why. Aborting `signal` cancels the attempt and closes any room it opened.
    */
   async connect(options: { signal?: AbortSignal; tapAt?: number } = {}): Promise<boolean> {
-    if (this.room?.state === 'connected') {
-      log.warn('Already connected');
-      return true;
+    if (this.room?.state === 'connected' || this.room?.state === 'connecting') {
+      log.warn('Already connected or connecting');
+      return this.room.state === 'connected';
     }
 
     const { signal, tapAt = performance.now() } = options;
@@ -704,7 +705,7 @@ class ConnectionService {
     ) => {
       if (track.kind === 'audio') {
         // Track SID + participant identity: one key per track (voice, BackgroundAudioPlayer music)
-        const trackKey = `${participant.identity}-${track.sid || track.mediaStreamTrack.id || Date.now()}`;
+        const trackKey = `${participant.identity}-${track.sid || track.mediaStreamTrack.id || 'unknown'}`;
 
         // Check if we already have this specific track attached
         let audioEl = this.audioElements.get(trackKey);
@@ -838,16 +839,10 @@ class ConnectionService {
       _publication: unknown,
       participant: { identity: string; isLocal?: boolean }
     ) => {
-      // Only care about remote audio tracks
       if (!participant.isLocal && track.kind === 'audio') {
-        // Try to identify the track
         const trackKey = `${participant.identity}-${track.sid || track.mediaStreamTrack?.id || 'unknown'}`;
-
-        // Ends music, and frees voiceTrackId so a replacement voice track is played as voice
-        this.handleTrackEnded(trackKey);
-
-        // Fire the voice track end callback
-        this.callbacks.onAudioTrackEnd?.(participant.identity);
+        const wasMusic = this.handleTrackEnded(trackKey);
+        if (!wasMusic) this.callbacks.onAudioTrackEnd?.(participant.identity);
       }
     };
     this.room.on('trackUnsubscribed', onTrackUnsubscribed);
