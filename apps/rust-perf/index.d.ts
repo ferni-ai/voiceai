@@ -933,3 +933,15 @@ export declare class NativeSpeakerVerifier {
   scoreFrame(samples: Int16Array): NativeSpeakerVerifyResult
   reset(): void
 }
+export interface NativeGroupMixOutput {
+  mixedPcm: Int16Array
+  activeSpeakers: Array<string>
+  ownerRms: number
+  simultaneous: boolean
+}
+export declare class NativeGroupMixer {
+  constructor(owner: string)
+  mixFrame(ownerPcm: Int16Array, guestIds: Array<string>, guestPcms: Array<Int16Array>, atMs: number): NativeGroupMixOutput
+  dominantSpeaker(fromMs: number, toMs: number): string | null
+  reset(): void
+}
