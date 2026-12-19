@@ -23,6 +23,7 @@ import { OAUTH_START_PATH } from './oauth-start.js';
 import { isLinkStatusV2, withLinkState } from '../../../services/identity/link-state.js';
 import { disconnectAppleHealth } from '../../../services/identity/apple-health-erase.js';
 import { handleFrontierMrtRoutes } from './frontier-mrt.js';
+import { handlePostFrontierTdaRoutes } from './post-frontier-tda.js';
 import {
   fetchWearableDailySummary,
   type LiveWearableProvider,
@@ -95,6 +96,11 @@ export async function handleWearablesRoutes(
 ): Promise<boolean> {
   if (!pathname.startsWith('/wearables')) return false;
   if (await handleFrontierMrtRoutes(req, res, pathname)) return true;
+  if (
+    pathname === '/wearables/post-frontier/life-cycles' ||
+    pathname === '/wearables/post-frontier/conformal-interval'
+  )
+    return handlePostFrontierTdaRoutes(req, res, pathname);
 
   // GET /wearables/status — all provider connection statuses
   if (pathname === '/wearables/status') {
