@@ -1,9 +1,9 @@
 /**
  * Sub-Second Preemptive Turn Bridge & Zero-False-Start Guard (`PREEMPTIVE_SUBSECOND_BRIDGE`).
  *
- * Captures the session's initial `endpointing.minDelay` baseline (never inflating to 450 ms on
- * `speaking`), pre-tightens to `min(120 ms, baseline)` on complete punctuated non-setup statements
- * once stable (`>= 110 ms`), VAP-ready (`>= 0.72`), VAD-ended (`user_state_changed: 'listening'`),
+ * Captures the session's initial `endpointing.minDelay` baseline (never inflating to 420/450 ms on
+ * `speaking`), pre-tightens to `min(60 ms, baseline)` on complete punctuated non-setup statements
+ * once stable (`>= 70 ms`), VAP-ready (`>= 0.62`), VAD-ended (`user_state_changed: 'listening'`),
  * or finalized, restores baseline on mid-turn continuation, and strictly holds trailing-tag setup
  * clauses (`isTrailingTagSetupClause`) on BOTH interims and mid-story finals (`380 ms` + `650 ms`
  * `PAUSE_HOLD`) until a complete (`>= 3` word) sentence-final punchline arrives.
@@ -31,11 +31,12 @@ import type { LiveCallBehaviorsInput } from './live-call-behaviors.js';
 import type { EndpointingSessionLike } from './speculative-turn-actuator.js';
 
 const log = createLogger({ module: 'PreemptiveSubsecondBridge' });
-const PRE_FINAL_MIN_DELAY_MS = 120;
+const PRE_FINAL_MIN_DELAY_MS = 60;
 const TRAILING_TAG_HOLD_DELAY_MS = 380;
-const MIN_STABLE_WORDS = 5;
+const MIN_STABLE_WORDS = 4;
 const MIN_POST_HOLD_PUNCHLINE_WORDS = 3;
-const STABILITY_WINDOW_MS = 110;
+const STABILITY_WINDOW_MS = 70;
+const VAP_READY_PROB = 0.62;
 const TERMINAL_PUNCT_RE = /[.?!]["')\]]*$/;
 const DANGLING_CONNECTIVE_RE =
   /\b(?:and|but|so|or|because|though|although|like|um|uh|well|actually|wait|mean|that|which|when|if)[.,!?]*$/i;
@@ -204,7 +205,7 @@ class PreemptiveSubsecondTracker {
     if (params.hasTrailingInhale) return this.holdForTag('rust_trailing_inhale', norm);
     if (isTrailingTagSetupClause(raw)) return this.holdForTag('setup_clause_tag_guard', norm);
 
-    const vapReady = (params.vapEndProb ?? 0) >= 0.72;
+    const vapReady = (params.vapEndProb ?? 0) >= VAP_READY_PROB;
     const vadEnded = params.vadEnded === true;
     if (this.shouldPreTighten(raw, params.isFinal, vapReady, vadEnded)) {
       return this.preTighten(norm, this.preTightenReason(postHold, vapReady, vadEnded));

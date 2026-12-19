@@ -77,7 +77,7 @@ describe('preemptive-subsecond-bridge latency & punchline regression fixes', () 
     expect(h.detach).toBeNull();
   });
 
-  it('preserves the session initial minDelay baseline instead of inflating to 450 ms on speaking', () => {
+  it('preserves the session initial minDelay baseline instead of inflating to 420/450 ms on speaking', () => {
     const h = makeBridgeHarness({ initialMinDelay: 240 });
     expect(h.detach).not.toBeNull();
 
@@ -85,36 +85,37 @@ describe('preemptive-subsecond-bridge latency & punchline regression fixes', () 
     h.emitter.emit('agent_state_changed', { newState: 'speaking' });
     expect(h.appliedDelays).toEqual([]);
 
-    // Turn 1 pre-tightens to 120 ms, then restores exact 240 ms session baseline (never 450 ms)
+    // Turn 1 pre-tightens to 60 ms (v26 floor), then restores exact 240 ms session baseline (never 420/450 ms)
     h.emitter.emit('user_input_transcribed', {
       transcript: "Hey Ferni, it's been kind of a long day.",
       isFinal: false,
     });
-    h.setNow(10_140);
+    h.setNow(10_080);
     h.emitter.emit('user_input_transcribed', {
       transcript: "Hey Ferni, it's been kind of a long day.",
       isFinal: false,
     });
-    expect(h.appliedDelays).toEqual([120]);
+    expect(h.appliedDelays).toEqual([60]);
 
     h.emitter.emit('agent_state_changed', { newState: 'speaking' });
-    expect(h.appliedDelays).toEqual([120, 240]);
+    expect(h.appliedDelays).toEqual([60, 240]);
+    expect(h.appliedDelays).not.toContain(420);
     expect(h.appliedDelays).not.toContain(450);
 
     // Subsequent unmodified turn stays at 240 ms without redundant writes
     h.emitter.emit('agent_state_changed', { newState: 'speaking' });
-    expect(h.appliedDelays).toEqual([120, 240]);
+    expect(h.appliedDelays).toEqual([60, 240]);
     h.detach?.();
   });
 
-  it('falls back to endpointingDelays(env) (300 ms default / env override) and never inflates sub-120 ms baselines', () => {
+  it('falls back to endpointingDelays(env) (300 ms default / env override) and never inflates sub-60 ms baselines', () => {
     const defaultH = makeBridgeHarness();
     defaultH.emitter.emit('user_input_transcribed', {
       transcript: "Yeah, honestly, I don't even know where to start with it.",
       isFinal: true,
     });
     defaultH.emitter.emit('agent_state_changed', { newState: 'speaking' });
-    expect(defaultH.appliedDelays).toEqual([120, 300]);
+    expect(defaultH.appliedDelays).toEqual([60, 300]);
     defaultH.detach?.();
 
     const envOverrideH = makeBridgeHarness({
@@ -125,15 +126,15 @@ describe('preemptive-subsecond-bridge latency & punchline regression fixes', () 
       isFinal: true,
     });
     envOverrideH.emitter.emit('agent_state_changed', { newState: 'speaking' });
-    expect(envOverrideH.appliedDelays).toEqual([120, 210]);
+    expect(envOverrideH.appliedDelays).toEqual([60, 210]);
     envOverrideH.detach?.();
 
-    const fastBaseH = makeBridgeHarness({ initialMinDelay: 100 });
+    const fastBaseH = makeBridgeHarness({ initialMinDelay: 50 });
     fastBaseH.emitter.emit('user_input_transcribed', {
       transcript: "Yeah, honestly, I don't even know where to start with it.",
       isFinal: true,
     });
-    expect(fastBaseH.appliedDelays).toEqual([100]);
+    expect(fastBaseH.appliedDelays).toEqual([50]);
     fastBaseH.detach?.();
   });
 
@@ -146,12 +147,12 @@ describe('preemptive-subsecond-bridge latency & punchline regression fixes', () 
       transcript: 'Work was just a lot.',
       isFinal: false,
     });
-    h.setNow(10_200);
+    h.setNow(10_100);
     h.emitter.emit('user_input_transcribed', {
       transcript: 'Work was just a lot.',
       isFinal: false,
     });
-    expect(h.evals.at(-1)).toMatchObject({ action: 'pre_tighten', appliedMinDelayMs: 120 });
+    expect(h.evals.at(-1)).toMatchObject({ action: 'pre_tighten', appliedMinDelayMs: 60 });
 
     // Caller continues into sentence 2 -> immediately unwinds back to 300 ms baseline
     h.setNow(10_500);
@@ -165,7 +166,7 @@ describe('preemptive-subsecond-bridge latency & punchline regression fixes', () 
       reason: 'continuation_after_tighten',
     });
 
-    // T2 sentence 2 finishes, repeats only 4 ms later (< 110 ms), then VAD ends -> immediate 120 ms pre-tighten
+    // T2 sentence 2 finishes, repeats only 4 ms later (< 70 ms), then VAD ends -> immediate 60 ms pre-tighten
     h.setNow(11_147);
     h.emitter.emit('user_input_transcribed', {
       transcript: 'Work was just a lot. My manager moved a big deadline up to Friday.',
@@ -182,14 +183,14 @@ describe('preemptive-subsecond-bridge latency & punchline regression fixes', () 
     h.emitter.emit('user_state_changed', { newState: 'listening' });
     expect(h.evals.at(-1)).toMatchObject({
       action: 'pre_tighten',
-      appliedMinDelayMs: 120,
+      appliedMinDelayMs: 60,
       reason: 'vad_ended_punctuated_clause',
     });
-    expect(h.appliedDelays).toEqual([120, 300, 120]);
+    expect(h.appliedDelays).toEqual([60, 300, 60]);
 
     // Agent speaks T2 reply -> restores exact 300 ms baseline
     h.emitter.emit('agent_state_changed', { newState: 'speaking' });
-    expect(h.appliedDelays).toEqual([120, 300, 120, 300]);
+    expect(h.appliedDelays).toEqual([60, 300, 60, 300]);
 
     // T3: VAD ends slightly BEFORE Ink-2 adds the period -> still pre-tightens immediately when period lands
     h.emitter.emit('agent_state_changed', { newState: 'listening' });
@@ -210,10 +211,10 @@ describe('preemptive-subsecond-bridge latency & punchline regression fixes', () 
     });
     expect(h.evals.at(-1)).toMatchObject({
       action: 'pre_tighten',
-      appliedMinDelayMs: 120,
+      appliedMinDelayMs: 60,
       reason: 'vad_ended_punctuated_clause',
     });
-    expect(h.appliedDelays).toEqual([120, 300, 120, 300, 120]);
+    expect(h.appliedDelays).toEqual([60, 300, 60, 300, 60]);
     h.detach?.();
   });
 
@@ -298,10 +299,10 @@ describe('preemptive-subsecond-bridge latency & punchline regression fixes', () 
     h.emitter.emit('user_state_changed', { newState: 'listening' });
     expect(h.evals.at(-1)).toMatchObject({
       action: 'pre_tighten',
-      appliedMinDelayMs: 120,
+      appliedMinDelayMs: 60,
       reason: 'post_hold_punchline',
     });
-    expect(h.appliedDelays).toEqual([380, 120]);
+    expect(h.appliedDelays).toEqual([380, 60]);
 
     // Flush microtask so bridge-before-pauseHold listener order releases PAUSE_HOLD cleanly
     await Promise.resolve();
@@ -311,9 +312,17 @@ describe('preemptive-subsecond-bridge latency & punchline regression fixes', () 
     h.detach?.();
   });
 
-  it('releases a 3-word sentence-final post-hold punchline ("That was fun.") on stability or isFinal', () => {
+  it('releases a 3-word sentence-final post-hold punchline ("That was fun.") on stability or isFinal while preserving v26 VAP threshold', () => {
     const h = makeBridgeHarness({ initialMinDelay: 300 });
 
+    // Standalone 3-word utterance without a prior hold stays below MIN_STABLE_WORDS (4)
+    h.emitter.emit('user_input_transcribed', {
+      transcript: 'That was fun.',
+      isFinal: true,
+    });
+    expect(h.evals.at(-1)?.action).toBe('wait');
+
+    // After a trailing-tag hold, 3-word sentence-final punchline releases at 60 ms
     h.emitter.emit('user_input_transcribed', {
       transcript: 'Okay so my cat knocked water onto my keyboard.',
       isFinal: false,
@@ -327,17 +336,32 @@ describe('preemptive-subsecond-bridge latency & punchline regression fixes', () 
     });
     expect(h.evals.at(-1)?.action).toBe('wait');
 
-    h.setNow(11_140);
+    h.setNow(11_080);
     h.emitter.emit('user_input_transcribed', {
       transcript: 'That was fun.',
       isFinal: false,
     });
     expect(h.evals.at(-1)).toMatchObject({
       action: 'pre_tighten',
-      appliedMinDelayMs: 120,
+      appliedMinDelayMs: 60,
       reason: 'post_hold_punchline',
     });
-    expect(h.appliedDelays).toEqual([380, 120]);
+    expect(h.appliedDelays).toEqual([380, 60]);
+
+    // v26 VAP threshold (0.62) pre-tightens cleanly on a fresh turn
+    h.emitter.emit('agent_state_changed', { newState: 'speaking' });
+    h.emitter.emit('agent_state_changed', { newState: 'listening' });
+    h.setRust({ hasTrailingInhale: false, vapEndProb: 0.65 });
+    h.setNow(12_000);
+    h.emitter.emit('user_input_transcribed', {
+      transcript: 'My week was pretty busy.',
+      isFinal: false,
+    });
+    expect(h.evals.at(-1)).toMatchObject({
+      action: 'pre_tighten',
+      appliedMinDelayMs: 60,
+      reason: 'vap_end_prob',
+    });
     h.detach?.();
   });
 });

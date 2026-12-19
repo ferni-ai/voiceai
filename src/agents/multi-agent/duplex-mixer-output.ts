@@ -8,6 +8,7 @@ import { currentReplyInterruptible } from './barge-in-soft-pause.js';
 import {
   applyLivingOutputOverlaysInPlace,
   livingSceneGainForSession,
+  updateSessionProsodyServo,
 } from './duplex-living-dsp.js';
 import {
   FAST_BARGE_IN_THRESHOLDS,
@@ -37,7 +38,7 @@ const GENUINE_SPEECH_THRESHOLD = 0.65;
 const MIN_VOICE_RMS_DB = -38;
 const MIN_INTERRUPT_CONFIRM_MS = 580;
 const INTERRUPT_COOLDOWN_MS = 600;
-const RAMP_MS = 40;
+const RAMP_MS = 20;
 const DUCK_LINEAR_GAIN = 0.398; // -8 dB
 
 interface LiveSessionLike {
@@ -222,6 +223,12 @@ function isPrimaryCallerSpeech(obs: MicBargeInObservation, plane: HumanAudioPlan
   );
 }
 
+function maybeTrackCallerProsody(sessionId: string | undefined, obs: MicBargeInObservation): void {
+  if (sessionId && obs.hasVoiceActivity && !obs.isSecondarySpeaker) {
+    updateSessionProsodyServo(sessionId, obs.rmsDb);
+  }
+}
+
 /** 50 Hz acoustic duck-then-yield barge-in actuator with optional fast buffer flush. */
 export function createMicBargeInActuator(
   session: LiveSessionLike,
@@ -250,6 +257,7 @@ export function createMicBargeInActuator(
     reset,
     onMicFrame(obs: MicBargeInObservation): 'clear' | 'ducked' | 'interrupted' {
       if (!agentAudible(session)) {
+        maybeTrackCallerProsody(sessionId, obs);
         reset();
         return 'clear';
       }
