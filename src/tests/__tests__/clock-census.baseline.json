@@ -128,9 +128,6 @@
   "src/services/__tests__/ferni-awareness.test.ts": [
     "src/services/intelligence/ferni-awareness.ts#buildFerniAwareness"
   ],
-  "src/services/biometrics/__tests__/biometrics.test.ts": [
-    "src/services/biometrics/index.ts#handleTerraWebhook"
-  ],
   "src/services/biometrics/__tests__/no-fabrication.test.ts": [
     "src/services/biometrics/index.ts#handleTerraWebhook"
   ],
