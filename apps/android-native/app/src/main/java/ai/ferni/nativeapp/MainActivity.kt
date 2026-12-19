@@ -136,6 +136,10 @@ class CompanionViewModel : ViewModel() {
     fun clearAction() { pendingAction = null }
     fun showTalkNotice(message: String?) { talkNotice = message }
 
+    private val appLinkHandler = ai.ferni.nativeapp.domain.AndroidAppLinkHandler()
+    fun handleAppLink(rawUri: String?, openInBrowser: (String) -> Boolean) =
+        appLinkHandler.handle(rawUri, openInBrowser)
+
     fun echoDotsBestStreak(): Int = echoPersistence.bestStreak(authSession?.uid)
     fun recordEchoDotsBest(streak: Int) { echoPersistence.recordBest(authSession?.uid, streak) }
 
@@ -239,7 +243,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         viewModel = ViewModelProvider(this)[CompanionViewModel::class.java]
         viewModel.attachAppContext(applicationContext)
-        if (savedInstanceState == null) captureAuthenticIntent(intent)
+        if (savedInstanceState == null) captureIncomingIntent(intent)
         setContent {
             FerniTheme {
                 FerniCompanionRoot(
@@ -253,7 +257,20 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        captureAuthenticIntent(intent)
+        captureIncomingIntent(intent)
+    }
+
+    private fun captureIncomingIntent(incoming: Intent?) {
+        if (incoming?.action == Intent.ACTION_VIEW && incoming.dataString != null) {
+            val handled = viewModel.handleAppLink(incoming.dataString) { url ->
+                ai.ferni.nativeapp.platform.ExternalBrowserLauncher.openExcludingSelf(this, url)
+            }
+            if (handled != null) {
+                setIntent(Intent(this, MainActivity::class.java))
+                return
+            }
+        }
+        captureAuthenticIntent(incoming)
     }
 
     /** Only trusts intents signed with our per-process nonce, then clears the Activity intent to prevent replay. */
