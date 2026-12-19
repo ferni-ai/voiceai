@@ -28,6 +28,7 @@ import { handleHumanListeningRoutes } from './human-listening.js';
 import { handleAdminModelConfigRoutes } from './model-config.js';
 import { handleAdminOperationsRoutes } from './operations.js';
 import { handleAdminSoulStatsRoutes } from './soul-stats.js';
+import { handleFlagGraduationRoute } from '../../../servers/api/routes/frontier-flag-graduation.js';
 
 const log = createLogger({ module: 'AdminAPI' });
 
@@ -62,6 +63,11 @@ export async function handleAdminRoutes(
   // Dashboard aggregation
   if (pathname.startsWith(`${BASE_PATH}/dashboard`)) {
     return handleAdminDashboardRoutes(req, res, pathname, parsedUrl);
+  }
+
+  // Feature-flag graduation & dead-flag pruning analyzer
+  if (pathname === `${BASE_PATH}/flag-graduation`) {
+    return handleFlagGraduationRoute(req, res);
   }
 
   // Feature Flags
