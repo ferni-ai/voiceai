@@ -18,7 +18,7 @@ import {
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { isHeavyMoment } from '../../speech/adaptive-ssml/index.js';
 import { mainLaneRequired } from '../model-provider/lane-request.js';
-import { callerCue, laughCapOn } from '../personas/laugh-ledger.js';
+import { callerCue, laughCapOn, recordLaugh } from '../personas/laugh-ledger.js';
 import { contentOf, hasToolCall, type ReplyChunk } from '../personas/reply-chunks.js';
 import { TURN_CONTEXT_HEADER } from './turn-context-header.js';
 
@@ -68,6 +68,11 @@ interface SessionProsodyState {
 }
 
 const sessionStates = new Map<string, SessionProsodyState>();
+
+/** Clear per-session micro-disfluency state when a call closes. */
+export function cleanupSonicMicroDisfluencySession(sessionId: string): void {
+  sessionStates.delete(sessionId);
+}
 
 function getSessionState(sessionId: string): SessionProsodyState {
   let st = sessionStates.get(sessionId);
@@ -122,6 +127,7 @@ function countWords(text: string): number {
 }
 
 interface TextureInput {
+  readonly sessionId: string;
   readonly leadSpace: string;
   readonly trimmed: string;
   readonly callerWords: string;
@@ -131,6 +137,7 @@ interface TextureInput {
 }
 
 function maybeLaughter({
+  sessionId,
   leadSpace,
   trimmed,
   callerWords,
@@ -147,6 +154,7 @@ function maybeLaughter({
   if (!eligible) return null;
   state.laughCount += 1;
   state.lastLaughTurn = state.turns;
+  if (laughCapOn(env)) recordLaugh(sessionId);
   const prefix = PERSONA_LAUGH_PREFIX[personaId] ?? PERSONA_LAUGH_PREFIX.ferni;
   return `${leadSpace}${prefix}${lowerContinuation(trimmed)}`;
 }
@@ -203,6 +211,7 @@ function dedupeRepeatedStockOpener(trimmed: string, state: SessionProsodyState):
 }
 
 function applyOpeningMicroTexture(
+  sessionId: string,
   text: string,
   callerWords: string,
   personaId: string,
@@ -222,6 +231,7 @@ function applyOpeningMicroTexture(
   if (CLOSING_RE.test(trimmedRaw) || countWords(trimmedRaw) < 3) return text;
   const trimmed = dedupeRepeatedStockOpener(trimmedRaw, state);
   const input: TextureInput = {
+    sessionId,
     leadSpace,
     trimmed,
     callerWords,
@@ -244,6 +254,7 @@ function replaceChunkText(chunk: ReplyChunk, nextText: string): ReplyChunk {
 }
 
 function createMicroDisfluencyStream(
+  sessionId: string,
   reader: ReadableStreamDefaultReader<ReplyChunk>,
   callerWords: string,
   personaId: string,
@@ -260,7 +271,14 @@ function createMicroDisfluencyStream(
   ): void => {
     if (pendingChunks.length === 0) return;
     if (applyTexture && pendingText.trim()) {
-      const updated = applyOpeningMicroTexture(pendingText, callerWords, personaId, state, env);
+      const updated = applyOpeningMicroTexture(
+        sessionId,
+        pendingText,
+        callerWords,
+        personaId,
+        state,
+        env
+      );
       state.totalWords += countWords(updated);
       controller.enqueue(replaceChunkText(pendingChunks[0], updated));
     } else {
@@ -337,5 +355,12 @@ export function withSonicMicroDisfluency<T>(
   }
   const state = getSessionState(sessionId);
   state.turns += 1;
-  return createMicroDisfluencyStream(stream.getReader(), callerWords, personaId, state, env) as T;
+  return createMicroDisfluencyStream(
+    sessionId,
+    stream.getReader(),
+    callerWords,
+    personaId,
+    state,
+    env
+  ) as T;
 }
