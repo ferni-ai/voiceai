@@ -2,7 +2,9 @@ import { EventEmitter } from 'events';
 import { describe, expect, it } from 'vitest';
 import { PREEMPTIVE_SUBSECOND_BRIDGE } from '../../../config/flags/PREEMPTIVE_SUBSECOND_BRIDGE.js';
 import { attachPauseHold, pauseHoldHolding } from '../../../speech/output-control/pause-hold.js';
+import { setPlayingThrough } from '../../../utils/playing-through.js';
 import { installPreemptiveSubsecondBridge } from '../preemptive-subsecond-bridge.js';
+import { attachSmartTurnVadEot, isSmartTurnHoldActive } from '../smart-turn-vad-eot.js';
 
 interface RecordedEval {
   readonly action: string;
@@ -363,5 +365,71 @@ describe('preemptive-subsecond-bridge latency & punchline regression fixes', () 
       reason: 'vap_end_prob',
     });
     h.detach?.();
+  });
+
+  it('respects agentAudible playing-through state and active Smart-Turn setup holds', () => {
+    const sessionId = 'sess-preemptive-v41-guards';
+    const h = makeBridgeHarness({
+      initialMinDelay: 300,
+      sessionId,
+      env: { PREEMPTIVE_SUBSECOND_BRIDGE: 'on', SMART_TURN_VAD_EOT: 'on' },
+    });
+    try {
+      // 1. Reply still audible during playout drain -> wait, do not pre-tighten
+      setPlayingThrough(h.session as object, true);
+      h.emitter.emit('user_input_transcribed', {
+        transcript: 'Yeah, that makes total sense to me.',
+        isFinal: true,
+      });
+      expect(h.evals.at(-1)).toMatchObject({ action: 'wait', reason: 'agent_speaking' });
+      expect(h.appliedDelays).toEqual([]);
+      setPlayingThrough(h.session as object, false);
+
+      // 2. Active Smart-Turn setup hold must not be clobbered by pre_tighten
+      const smartEvents = new EventEmitter();
+      attachSmartTurnVadEot(
+        {
+          session: h.session,
+          sessionWithEvents: smartEvents,
+          sessionEventHandlers: [],
+          sessionId,
+          userId: 'owner-1',
+          cleanupFunctions: [],
+        },
+        {
+          flags: { rustAcousticEot: true },
+          perception: null,
+          evaluateEndOfTurn: () => ({
+            endTurn: true,
+            probability: 0.9,
+            threshold: 0.58,
+            recommendedWaitMs: 120,
+            source: 'fallback',
+            reason: 'test',
+          }),
+        },
+        {
+          onAcousticEot: (ev: { recommendedWaitMs: number }) => ev.recommendedWaitMs,
+          onSpeculativeTurnShift: () => undefined,
+          restoreBaseDelay: () => undefined,
+        } as never,
+        { SMART_TURN_VAD_EOT: 'on', HUMAN_DELIGHT_PRESENCE: 'on' }
+      );
+      smartEvents.emit('user_input_transcribed', {
+        transcript: 'Biscuit chewed my charger this morning.',
+        isFinal: true,
+      });
+      expect(isSmartTurnHoldActive(sessionId)).toBe(true);
+
+      h.setNow(Date.now());
+      h.emitter.emit('user_input_transcribed', {
+        transcript: 'She looked right at me calmly.',
+        isFinal: true,
+      });
+      expect(h.appliedDelays).toEqual([]);
+    } finally {
+      setPlayingThrough(h.session as object, false);
+      h.detach?.();
+    }
   });
 });

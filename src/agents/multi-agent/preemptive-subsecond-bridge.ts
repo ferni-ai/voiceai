@@ -13,6 +13,7 @@
 
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { pauseHoldHolding, updatePauseHoldEotHint } from '../../speech/output-control/index.js';
+import { agentAudible } from '../../utils/playing-through.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { endpointingDelays } from '../shared/turn-patience.js';
 import { queueSessionPreSpeechBreath } from './duplex-living-dsp.js';
@@ -21,6 +22,7 @@ import {
   getSpeculativeVapSnapshot,
   observeSpeculativeVap,
 } from './living-voice-rhythm.js';
+import { isSmartTurnHoldActive } from './smart-turn-vad-eot.js';
 import {
   armSpeculativeSonicTurn,
   resetSpeculativeSonicTurn,
@@ -307,6 +309,7 @@ function applyEvaluationResult(
   }
 ): void {
   if (res.appliedMinDelayMs === null) return;
+  if (res.action === 'pre_tighten' && isSmartTurnHoldActive(rt.sessionId, ctx.nowMs)) return;
   rt.applyDelay(res.appliedMinDelayMs);
   if (res.action === 'pre_tighten') {
     if (!ctx.isFinal) armSpeculativeSonicTurn(rt.sessionId, ctx.transcript, ctx.nowMs, rt.env);
@@ -316,7 +319,7 @@ function applyEvaluationResult(
       if (ctx.fromVadEnd && pauseHoldHolding(rt.sessionId)) {
         const epoch = rt.turnEpoch;
         void Promise.resolve().then(() => {
-          if (rt.detached || rt.turnEpoch !== epoch || rt.epSession.agentState === 'speaking') {
+          if (rt.detached || rt.turnEpoch !== epoch || agentAudible(rt.epSession)) {
             return;
           }
           syncPauseHoldForAction(rt.sessionId, 'end_turn', ctx.rust.vapEndProb, rt.env);
@@ -370,7 +373,7 @@ function createBridgeListeners(
       nowMs,
       hasTrailingInhale: rust.hasTrailingInhale,
       vapEndProb: rust.vapEndProb,
-      agentSpeaking: rt.epSession.agentState === 'speaking',
+      agentSpeaking: agentAudible(rt.epSession),
       vadEnded: fromVadEnd || callerQuiet,
     });
     cb.onEval?.(res, tracker.snapshot());
@@ -408,7 +411,7 @@ function createBridgeListeners(
     }
     if (newState !== 'listening') return;
     callerQuiet = true;
-    if (!latestTranscript || rt.epSession.agentState === 'speaking') return;
+    if (!latestTranscript || agentAudible(rt.epSession)) return;
     evaluateAndApply(latestTranscript, latestIsFinal, cb.getRustTurnState(), cb.now(), true);
   };
 

@@ -137,6 +137,81 @@ function frameRmsDb(samples: Int16Array): number {
   return rms > 1e-5 ? 20 * Math.log10(rms) : -96;
 }
 
+function frameZcr(samples: Int16Array, sampleRate = 16_000): number {
+  if (samples.length < 2) return 0;
+  let crossings = 0;
+  for (let i = 1; i < samples.length; i++) {
+    if (samples[i - 1] >= 0 !== samples[i] >= 0) crossings += 1;
+  }
+  const raw = crossings / (samples.length - 1);
+  // Normalize to 16 kHz raw-equivalent ZCR (matching duplex-fast-yield.ts & Rust binary_protocol.rs).
+  return sampleRate > 0 ? raw * (sampleRate / 16_000) : raw;
+}
+
+const sessionIdsBySession = new WeakMap<object, string>();
+
+function activePersonaIdForSession(session: object, fallback?: string): string {
+  const fromSession = (session as { userData?: { personaId?: string } }).userData?.personaId;
+  return fromSession?.trim() || fallback?.trim() || 'ferni';
+}
+
+function maybeDispatchAcousticReflex(
+  session: object,
+  sceneEv: { readonly kind: string; readonly confidence: number } | null | undefined,
+  at: number
+): void {
+  const reflexMeta = personaReflexMeta.get(session);
+  if (!reflexMeta || !sceneEv || at - reflexMeta.lastReflexAt < REFLEX_COOLDOWN_MS) return;
+  const personaId = activePersonaIdForSession(session, reflexMeta.personaId);
+  const action = evaluateAcousticReflex(personaId, sceneEv.kind, sceneEv.confidence);
+  if (!action) return;
+  reflexMeta.lastReflexAt = at;
+  const outAudio = (
+    session as { output?: { audio?: import('@livekit/agents').voice.AudioOutput | null } }
+  ).output?.audio;
+  findDuplexMixerOutput(outAudio)?.applyReflexBloom(
+    action.presenceBoostDb,
+    action.warmthBoostDb,
+    action.bloomDurationMs
+  );
+  if (reflexMeta.sessionId) {
+    recordSessionAcousticReflexCue(reflexMeta.sessionId, action.cueNote);
+    const prev = directorSessions.get(reflexMeta.sessionId, personaId);
+    directorSessions.update(reflexMeta.sessionId, personaId, {
+      ...prev,
+      emotion: action.sonicEmotion,
+      speed: Math.max(0.85, Math.min(1.18, (prev.speed ?? 1.0) + action.speedDelta)),
+    });
+  }
+  log.info(
+    { sessionId: reflexMeta.sessionId, personaId, reflex: action.kind },
+    'PERSONA_ACOUSTIC_REFLEX'
+  );
+}
+
+function maybeForwardMicToSidecar(
+  session: object,
+  report: {
+    readonly cleanedPcm: Int16Array;
+    readonly terminalF0SlopeHzPerS: number;
+    readonly energyTrendDbPerS: number;
+    readonly finalSyllableLengthening: number;
+    readonly hasTrailingInhale: boolean;
+  } | null
+): void {
+  const sid = states.get(session)?.sessionId ?? sessionIdsBySession.get(session);
+  const sidecar = sid ? getSessionMediaPlaneClient(sid) : null;
+  if (!sidecar || !report) return;
+  void sidecar
+    .pushMicPcm(report.cleanedPcm, {
+      terminalF0SlopeHzPerS: report.terminalF0SlopeHzPerS,
+      energyTrendDbPerS: report.energyTrendDbPerS,
+      finalSyllableLengthening: report.finalSyllableLengthening,
+      hasTrailingInhale: report.hasTrailingInhale,
+    })
+    .catch(() => {});
+}
+
 function feedPlaneMicFrame(session: object, plane: HumanAudioPlane, frame: AudioFrame): void {
   const at = now();
   const agentActivity = agentAudible(session as { agentState?: string }) ? 1 : 0;
@@ -146,6 +221,10 @@ function feedPlaneMicFrame(session: object, plane: HumanAudioPlane, frame: Audio
     frame.sampleRate > 0 ? (frame.samplesPerChannel * 1000) / frame.sampleRate : 20;
   const cleanedSamples = res.report?.cleanedPcm ?? res.cleanedFrame.data;
   const rmsDb = frameRmsDb(cleanedSamples);
+  // v39: Use raw non-echo frame.data for ZCR so SubbandAec FFT overlap-add doesn't smooth
+  // crisp unvoiced consonant onsets ("W-/s-") on real barge-ins; rmsDb still uses cleanedSamples.
+  const zcrSamples = res.wouldSuppress ? cleanedSamples : frame.data;
+  const zcr = frameZcr(zcrSamples, frame.sampleRate);
   // Crisp frame-level energy for multi-burst duplex barge-in (no 120 ms hangover blurring inter-word pauses).
   const actuatorVoiceActivity = rmsDb >= -38;
   const hasVoiceActivity =
@@ -156,6 +235,7 @@ function feedPlaneMicFrame(session: object, plane: HumanAudioPlane, frame: Audio
       frameDurationMs,
       pGenuine: res.pGenuine,
       rmsDb,
+      zcr,
       hasVoiceActivity: actuatorVoiceActivity,
       wouldSuppress: res.wouldSuppress,
       isSecondarySpeaker,
@@ -166,51 +246,17 @@ function feedPlaneMicFrame(session: object, plane: HumanAudioPlane, frame: Audio
     isSecondarySpeaker,
     hasVoiceActivity,
     frameDurationMs,
+    sampleRate: frame.sampleRate,
     nowMs: at,
   });
-  feedAcousticSceneFrame(session, cleanedSamples, { hasVoiceActivity, frameDurationMs });
+  feedAcousticSceneFrame(session, cleanedSamples, {
+    hasVoiceActivity,
+    frameDurationMs,
+    sampleRate: frame.sampleRate,
+  });
   feedFrontierV5Frame(session, res.report, res.vapProjection?.pShift ?? 0, agentActivity > 0, at);
-  const reflexMeta = personaReflexMeta.get(session);
-  const sceneEv = res.report?.sceneEvent;
-  if (reflexMeta && sceneEv && at - reflexMeta.lastReflexAt >= REFLEX_COOLDOWN_MS) {
-    const action = evaluateAcousticReflex(reflexMeta.personaId, sceneEv.kind, sceneEv.confidence);
-    if (action) {
-      reflexMeta.lastReflexAt = at;
-      const outAudio = (
-        session as { output?: { audio?: import('@livekit/agents').voice.AudioOutput | null } }
-      ).output?.audio;
-      findDuplexMixerOutput(outAudio)?.applyReflexBloom(
-        action.presenceBoostDb,
-        action.warmthBoostDb,
-        action.bloomDurationMs
-      );
-      if (reflexMeta.sessionId) {
-        recordSessionAcousticReflexCue(reflexMeta.sessionId, action.cueNote);
-        const prev = directorSessions.get(reflexMeta.sessionId, reflexMeta.personaId);
-        directorSessions.update(reflexMeta.sessionId, reflexMeta.personaId, {
-          ...prev,
-          emotion: action.sonicEmotion,
-          speed: Math.max(0.85, Math.min(1.18, (prev.speed ?? 1.0) + action.speedDelta)),
-        });
-      }
-      log.info(
-        { sessionId: reflexMeta.sessionId, personaId: reflexMeta.personaId, reflex: action.kind },
-        'PERSONA_ACOUSTIC_REFLEX'
-      );
-    }
-  }
-  const sid = states.get(session)?.sessionId;
-  const sidecar = sid ? getSessionMediaPlaneClient(sid) : null;
-  if (sidecar && res.report) {
-    void sidecar
-      .pushMicPcm(res.report.cleanedPcm, {
-        terminalF0SlopeHzPerS: res.report.terminalF0SlopeHzPerS,
-        energyTrendDbPerS: res.report.energyTrendDbPerS,
-        finalSyllableLengthening: res.report.finalSyllableLengthening,
-        hasTrailingInhale: res.report.hasTrailingInhale,
-      })
-      .catch(() => {});
-  }
+  maybeDispatchAcousticReflex(session, res.report?.sceneEvent, at);
+  maybeForwardMicToSidecar(session, res.report);
 }
 
 /** Every inbound mic frame (agent-setup.ts): the backchannel gets it as before, then the gate. */
@@ -286,7 +332,7 @@ function attachPlaneActuators(
     mountMixer();
     bargeInActuators.set(
       input.session,
-      createMicBargeInActuator(input.session, plane, input.sessionId)
+      createMicBargeInActuator(input.session, plane, input.sessionId, env)
     );
     if (events.on) {
       for (const event of ['speech_created', 'agent_state_changed', 'user_state_changed']) {
@@ -310,7 +356,10 @@ function attachPlaneActuators(
       const t = (ev as { transcript?: string; isFinal?: boolean }) ?? {};
       if (!t.isFinal || !t.transcript) return;
       buildSessionAudioDirectPart(plane, { transcript: t.transcript }, sid);
-      resolveSessionExpressiveDirective(sid, plane, { env });
+      resolveSessionExpressiveDirective(sid, plane, {
+        personaId: activePersonaIdForSession(input.session, env.PERSONA_ID),
+        env,
+      });
     };
     if (events.on) {
       events.on('user_input_transcribed', onFinal);
@@ -320,8 +369,10 @@ function attachPlaneActuators(
 }
 
 function installHumanAudioPlaneForSession(input: LiveCallBehaviorsInput, env: Env): void {
+  if (input.sessionId) sessionIdsBySession.set(input.session, input.sessionId);
+  const initialPersonaId = activePersonaIdForSession(input.session, env.PERSONA_ID);
   const sigBiasMs = personaAcousticSignatureOn(env)
-    ? getPersonaAcousticSignature(env.PERSONA_ID).turnGapBiasMs
+    ? getPersonaAcousticSignature(initialPersonaId).turnGapBiasMs
     : 0;
   const endpointActuator = createVapEndpointingActuator(
     input.session,
@@ -337,7 +388,9 @@ function installHumanAudioPlaneForSession(input: LiveCallBehaviorsInput, env: En
     env,
     sessionId: input.sessionId,
     onSpeculativeTurnShift: (proj) => {
-      if (!vapSpeculator?.onSpeculativeTurnShift(proj)) {
+      if (vapSpeculator) {
+        vapSpeculator.onSpeculativeTurnShift(proj);
+      } else {
         endpointActuator.onSpeculativeTurnShift(proj);
       }
     },
