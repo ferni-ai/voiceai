@@ -11,6 +11,7 @@ import type { IncomingMessage, ServerResponse } from 'http';
 import { consumeOAuthLinkState, peekOAuthLinkState } from '../../token/oauth-link-state.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { OAUTH_START_PATH } from './oauth-start.js';
+import { handleFrontierMemoryConsolidationRoutes } from './frontier-memory-consolidation.js';
 
 const log = createLogger({ module: 'AppleCalendarRoutes' });
 
@@ -26,6 +27,7 @@ export async function handleAppleCalendarRoutes(
   pathname: string,
   parsedUrl: URL
 ): Promise<boolean> {
+  if (await handleFrontierMemoryConsolidationRoutes(req, res, pathname)) return true;
   // Apple Sign In login: only with a state from POST /auth/oauth/start, never a
   // user id from the URL. /auth/apple/calendar is an older alias.
   if (pathname === '/auth/apple/login' || pathname === '/auth/apple/calendar') {
