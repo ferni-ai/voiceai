@@ -57,7 +57,8 @@ function parseAggregation(b: Record<string, unknown>): DpAggregationInput | null
   if (b.delta !== undefined && !isNum(b.delta)) return null;
   if (b.clipNorm !== undefined && !isNum(b.clipNorm)) return null;
   if (b.minCohortSize !== undefined && !isNum(b.minCohortSize)) return null;
-  if (b.noiseSeed !== undefined && !isNum(b.noiseSeed)) return null;
+  // Never accept caller-supplied noiseSeed (would allow noise cancellation / DP bypass)
+  if (b.noiseSeed !== undefined) return null;
 
   return {
     archetypeId: b.archetypeId,
@@ -66,7 +67,6 @@ function parseAggregation(b: Record<string, unknown>): DpAggregationInput | null
     ...(b.delta !== undefined ? { delta: b.delta } : {}),
     ...(b.clipNorm !== undefined ? { clipNorm: b.clipNorm } : {}),
     ...(b.minCohortSize !== undefined ? { minCohortSize: b.minCohortSize } : {}),
-    ...(b.noiseSeed !== undefined ? { noiseSeed: b.noiseSeed } : {}),
   };
 }
 

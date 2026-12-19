@@ -55,8 +55,11 @@ describe('Post-Frontier P4 (Pillar 6) — DP-Federated Hierarchical-Bayes Causal
     expect(blocked.privacyGuarantee.kAnonymitySatisfied).toBe(false);
     expect(blocked.privacyGuarantee.piiTransmitted).toBe(false);
 
-    const contributors = Array.from({ length: 40 }, (_, i) => ({
-      edgeEffects: { 'sleep->energy': i === 0 ? 999 : 0.35 },
+    const contributors = Array.from({ length: 120 }, (_, i) => ({
+      edgeEffects: {
+        'sleep->energy': i === 0 ? 999 : 0.35,
+        ...(i < 10 ? { 'rare_edge->mood': 0.2 } : {}),
+      },
     }));
     const released = aggregateDpCausalGradients({
       archetypeId: 'founder_parents',
@@ -65,16 +68,36 @@ describe('Post-Frontier P4 (Pillar 6) — DP-Federated Hierarchical-Bayes Causal
       delta: 1e-5,
       clipNorm: 0.5,
       minCohortSize: 10,
-      noiseSeed: 42,
     });
     expect(released.released).toBe(true);
     expect(released.privacyGuarantee.kAnonymitySatisfied).toBe(true);
-    expect(released.privacyGuarantee.noiseSigma).toBeGreaterThan(0);
-    // Extreme outlier (999) clipped to 0.5 so population mean remains near 0.35
-    const edge = released.archetypePrior['sleep->energy'];
-    expect(edge).toBeDefined();
-    expect(edge?.mean ?? 0).toBeGreaterThan(0.15);
-    expect(edge?.mean ?? 0).toBeLessThan(0.55);
+    expect(released.privacyGuarantee.releasedEdgeCount).toBe(2);
+    expect(released.privacyGuarantee.perEdgeEpsilon).toBeCloseTo(0.5, 4);
+
+    // F3: rare edge (n=10 in cohort of 120) must use n=10 sensitivity & composed budget
+    const rareEdge = released.archetypePrior['rare_edge->mood'];
+    const expectedMinRareSigma =
+      (((2 * 0.5) / 10) * Math.sqrt(2 * Math.log(1.25 / (1e-5 / 2)))) / 0.5;
+    expect(rareEdge?.edgeNoiseSigma ?? 0).toBeGreaterThanOrEqual(expectedMinRareSigma - 1e-4);
+
+    // F2: priorVariance uses public DP bound only (does not leak exact empirical variance)
+    const zeroVarCohort = Array.from({ length: 20 }, () => ({ edgeEffects: { 'a->b': 0.2 } }));
+    const highVarCohort = Array.from({ length: 20 }, (_, i) => ({
+      edgeEffects: { 'a->b': i % 2 === 0 ? 0.5 : -0.5 },
+    }));
+    const rZero = aggregateDpCausalGradients({
+      archetypeId: 'x',
+      contributors: zeroVarCohort,
+      minCohortSize: 10,
+    });
+    const rHigh = aggregateDpCausalGradients({
+      archetypeId: 'x',
+      contributors: highVarCohort,
+      minCohortSize: 10,
+    });
+    expect(rZero.archetypePrior['a->b']?.priorVariance).toBe(
+      rHigh.archetypePrior['a->b']?.priorVariance
+    );
   });
 
   it('transitions monotonically from Day-1 cold start to personalized SCM via Empirical-Bayes shrinkage', () => {
@@ -145,6 +168,25 @@ describe('Post-Frontier P4 (Pillar 6) — DP-Federated Hierarchical-Bayes Causal
       )
     ).toBe(true);
     expect(badRes.status()).toBe(400);
+
+    // F1: caller-supplied noiseSeed MUST be rejected with 400 so caller cannot cancel DP noise
+    const seededRes = makeMockRes();
+    expect(
+      await handlePostFrontierDpCausalRoutes(
+        makeMockReq(
+          'POST',
+          {
+            archetypeId: 'founders',
+            contributors: Array.from({ length: 12 }, () => ({ edgeEffects: { 'a->b': 0.2 } })),
+            noiseSeed: 42,
+          },
+          'user-1'
+        ),
+        seededRes.res,
+        '/api/frontier/wisdom/dp-federated-aggregate'
+      )
+    ).toBe(true);
+    expect(seededRes.status()).toBe(400);
 
     const okRes = makeMockRes();
     expect(
