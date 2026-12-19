@@ -232,15 +232,20 @@ function feedPlaneMicFrame(session: object, plane: HumanAudioPlane, frame: Audio
   const frameDurationMs =
     frame.sampleRate > 0 ? (frame.samplesPerChannel * 1000) / frame.sampleRate : 20;
   const cleanedSamples = res.report?.cleanedPcm ?? res.cleanedFrame.data;
-  const rmsDb = frameRmsDb(cleanedSamples);
+  const rawMicRmsDb = frameRmsDb(frame.data);
+  const cleanedRmsDb = frameRmsDb(cleanedSamples);
+  // Physics invariant: an echo canceller can only remove echo from the mic — it can never
+  // create caller speech out of a silent microphone (`0 - W * ref` ghost NLMS artifact).
+  const rmsDb = Math.min(rawMicRmsDb, cleanedRmsDb);
   // v39: Use raw non-echo frame.data for ZCR so SubbandAec FFT overlap-add doesn't smooth
   // crisp unvoiced consonant onsets ("W-/s-") on real barge-ins; rmsDb still uses cleanedSamples.
   const zcrSamples = res.wouldSuppress ? cleanedSamples : frame.data;
   const zcr = frameZcr(zcrSamples, frame.sampleRate);
   // Crisp frame-level energy for multi-burst duplex barge-in (no 120 ms hangover blurring inter-word pauses).
-  const actuatorVoiceActivity = rmsDb >= -38;
+  const actuatorVoiceActivity = rawMicRmsDb >= -38 && cleanedRmsDb >= -38;
   const hasVoiceActivity =
-    actuatorVoiceActivity || (res.report ? res.report.silenceMs <= 120 : false);
+    actuatorVoiceActivity ||
+    (rawMicRmsDb >= -42 && (res.report ? res.report.silenceMs <= 120 : false));
   const isSecondarySpeaker = res.report?.isSecondarySpeaker ?? false;
   if (actuator && frame.sampleRate > 0) {
     actuator.onMicFrame({

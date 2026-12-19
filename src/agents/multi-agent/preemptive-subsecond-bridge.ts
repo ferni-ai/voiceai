@@ -49,7 +49,7 @@ const PRE_FINAL_MIN_DELAY_MS = 60;
 const TRAILING_TAG_HOLD_DELAY_MS = 380;
 const BASE_DELAY_MS = 420;
 const MIN_STABLE_WORDS = 4;
-const STABILITY_WINDOW_MS = 70;
+const STABILITY_WINDOW_MS = 50;
 
 const DANGLING_CONNECTIVE_RE =
   /\b(?:and|but|so|or|because|though|although|like|um|uh|well|actually|wait|mean|that|which|when|if)[.,!?]*$/i;
@@ -144,11 +144,11 @@ class PreemptiveSubsecondTracker {
       return { action: 'wait', appliedMinDelayMs: null, reason: 'incomplete_clause' };
     }
     if (params.hasTrailingInhale) return this.holdForTag('rust_trailing_inhale');
-    if (!params.isFinal && isTrailingTagSetupClause(raw)) {
+    if (isTrailingTagSetupClause(raw)) {
       return this.holdForTag('setup_clause_tag_guard');
     }
 
-    const vapReady = (params.vapEndProb ?? 0) >= 0.62;
+    const vapReady = (params.vapEndProb ?? 0) >= 0.56;
     if (this.shouldPreTighten(raw, params.isFinal, vapReady)) {
       if (!this.state.tightenedThisTurn) {
         this.state.tightenedThisTurn = true;
@@ -237,12 +237,22 @@ export function installPreemptiveSubsecondBridge(
     }
   };
 
+  let callerSpeaking = false;
+  const onUserState = (ev: unknown): void => {
+    const st = (ev as { newState?: string } | undefined)?.newState;
+    if (st === 'speaking') callerSpeaking = true;
+    else if (st === 'listening') callerSpeaking = false;
+  };
+
   const onTranscript = (ev: unknown): void => {
     const rec = ev as { transcript?: unknown; isFinal?: unknown } | undefined;
     if (typeof rec?.transcript !== 'string') return;
     const nowMs = opts?.now?.() ?? Date.now();
     const rust = getRustTurnState();
     const isFinal = rec.isFinal === true;
+    if (callerRequestedDetail(rec.transcript)) {
+      applyDelay(BASE_DELAY_MS);
+    }
     if (!isFinal) {
       observeSpeculativeVap(sessionId, {
         endOfTurnProb: rust.vapEndProb,
@@ -262,7 +272,10 @@ export function installPreemptiveSubsecondBridge(
     });
     opts?.onEval?.(res, tracker.snapshot());
     if (res.appliedMinDelayMs === null) return;
-    if (res.action === 'pre_tighten' && isSmartTurnHoldActive(sessionId, nowMs)) return;
+    // Never tighten while caller is actively mid-utterance (prevents splitting multi-sentence requests),
+    // and never clobber an active Smart-Turn 1,200-2,100 ms setup/story hold with a shorter delay.
+    if (res.action === 'pre_tighten' && callerSpeaking && !isFinal) return;
+    if (isSmartTurnHoldActive(sessionId, nowMs)) return;
     applyDelay(res.appliedMinDelayMs);
     if (res.action === 'pre_tighten') {
       armSpeculativeSonicTurn(sessionId, rec.transcript, nowMs, env);
@@ -281,9 +294,11 @@ export function installPreemptiveSubsecondBridge(
     }
   };
 
+  sessionWithEvents.on?.('user_state_changed', onUserState);
   sessionWithEvents.on?.('user_input_transcribed', onTranscript);
   sessionWithEvents.on?.('agent_state_changed', onAgentState);
   sessionEventHandlers.push(
+    { event: 'user_state_changed', handler: onUserState },
     { event: 'user_input_transcribed', handler: onTranscript },
     { event: 'agent_state_changed', handler: onAgentState }
   );
