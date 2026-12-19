@@ -22,7 +22,7 @@ const DEFLECTION_RE =
   /\b(?:i'?m fine|it'?s fine|totally fine|it'?s whatever|no worries|i'?m good|doesn'?t matter|never ?mind|all good)\b/i;
 
 const WORD_SEARCH_TRAIL_RE =
-  /(?:\.\.\.|—)\s*$|\b(?:just kinda|sort of|like a|completely|totally|you know,? that)\s*$/i;
+  /(?:\.\.\.|—)\s*$|\b(?:just kinda|kind of|sort of|like a|completely|totally|you know,? that|what'?s the word(?:\s+for)?|trying to|gonna|hold on)\s*[.,!?]*$/i;
 
 const OPINION_OR_CHOICE_RE =
   /\b(?:what do you think|should i|gift ideas?|ideas? for|plan the|would she|would he|which one|or maybe|thinking about getting|buy her|buy him)\b/i;

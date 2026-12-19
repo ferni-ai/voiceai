@@ -31,6 +31,7 @@ import { groupHearingFor } from '../group-conversation/group-hearing.js';
 import { type PeopleSpeech, peopleSpeechFor } from '../group-conversation/people-speech.js';
 import { mixClock, RoomMixInput } from '../group-conversation/room-mix-input.js';
 import { labelTurn } from '../group-conversation/turn-label.js';
+import { isEchoSuppressedNow } from '../shared/echo-suppression-state.js';
 import { sttWithFirstTurnFast } from './first-turn-fast.js';
 import { sttWithNameFix } from './name-mishear.js';
 
@@ -196,10 +197,14 @@ export async function sttChain(
 ): Promise<ReadableStream<Event> | null> {
   const people = session && flagOn('GROUP_CALL') ? peopleSpeechFor(session) : undefined;
   if (!session || !people) {
-    return sttWithNameFix(session, sttWithFirstTurnFast(session, audio, base));
+    const echoGated = session ? silentWhile(audio, () => isEchoSuppressedNow(session)) : audio;
+    return sttWithNameFix(session, sttWithFirstTurnFast(session, echoGated, base));
   }
   const merging = { on: true };
-  const heard = silentWhile(audio, () => merging.on && people.live);
+  const heard = silentWhile(
+    audio,
+    () => (merging.on && people.live) || isEchoSuppressedNow(session)
+  );
   const events = await sttWithFirstTurnFast(session, heard, base);
   if (!events) return events;
   const merged = withPeople(labelGuestTurns(events, session), session, people, merging);

@@ -17,6 +17,7 @@ import {
 } from 'node:stream/web';
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { isHeavyMoment } from '../../speech/adaptive-ssml/index.js';
+import { isIncompleteMidThoughtClause } from '../../speech/turn-taking/index.js';
 import { mainLaneRequired } from '../model-provider/lane-request.js';
 import { callerCue, laughCapOn, recordLaugh } from '../personas/laugh-ledger.js';
 import { contentOf, hasToolCall, type ReplyChunk } from '../personas/reply-chunks.js';
@@ -36,6 +37,7 @@ const PLAYFUL_CUE_RE =
 const CLOSING_RE =
   /\b(?:bye(?:-bye)?|goodbye|good ?night|talk (?:to you )?(?:soon|later)|take care|gotta go|got to go|catch you later|let you go)\b/i;
 const ALREADY_FILLED_RE = /\b(?:uh|um|uhm|erm|er)\b/i;
+const FILLED_PAUSE_GLOBAL_RE = /\b(?:uh|um|uhm|erm|er)\b/gi;
 const ALREADY_LAUGH_RE = /\[laughter\]|\b(?:haha+|ha|heh|hah)\b/i;
 const ALREADY_REPAIR_RE = /\b(?:i mean|wait,? no|or,? actually|well,? actually)\b/i;
 const INTERJECTION_OPENER_RE =
@@ -126,6 +128,24 @@ function countWords(text: string): number {
   return clean ? clean.split(/\s+/).length : 0;
 }
 
+function countFilledPauses(text: string): number {
+  const clean = text.replace(/<[^>]+>|\[[^\]]*\]/g, ' ');
+  return clean.match(FILLED_PAUSE_GLOBAL_RE)?.length ?? 0;
+}
+
+function isFragmentedCallerTurn(callerWords: string): boolean {
+  return countWords(callerWords) < 6 || isIncompleteMidThoughtClause(callerWords);
+}
+
+function recordStreamText(state: SessionProsodyState, text: string): void {
+  state.totalWords += countWords(text);
+  const filled = countFilledPauses(text);
+  if (filled > 0) {
+    state.filledCount += filled;
+    state.lastFilledTurn = state.turns;
+  }
+}
+
 interface TextureInput {
   readonly sessionId: string;
   readonly leadSpace: string;
@@ -159,23 +179,35 @@ function maybeLaughter({
   return `${leadSpace}${prefix}${lowerContinuation(trimmed)}`;
 }
 
-function maybeThinkingBeat({ leadSpace, trimmed, state }: TextureInput): string | null {
-  const currentRate = (state.filledCount / Math.max(25, state.totalWords)) * 100;
+function maybeThinkingBeat({
+  leadSpace,
+  trimmed,
+  callerWords,
+  state,
+  env,
+}: TextureInput): string | null {
+  if (isFragmentedCallerTurn(callerWords)) return null;
+  const delightOrMicro =
+    flagOn('HUMAN_DELIGHT_PRESENCE', env) ||
+    flagOn('LIVING_SONIC_TEXTURE', env) ||
+    flagOn('HUMAN_MICRO_SPEECH_PROSODY', env);
+  const cooldown = delightOrMicro ? 3 : FILLED_COOLDOWN_TURNS;
+  const projectedRate = ((state.filledCount + 1) / Math.max(40, state.totalWords + 12)) * 100;
   const eligible =
-    state.turns - state.lastFilledTurn >= FILLED_COOLDOWN_TURNS &&
-    currentRate < TARGET_FILLED_PER_100W &&
+    state.turns - state.lastFilledTurn >= cooldown &&
+    projectedRate <= TARGET_FILLED_PER_100W &&
     !ALREADY_FILLED_RE.test(trimmed) &&
+    !ALREADY_REPAIR_RE.test(trimmed) &&
     !INTERJECTION_OPENER_RE.test(trimmed);
   if (!eligible) return null;
-  state.filledCount += 1;
-  state.lastFilledTurn = state.turns;
-  const filler = state.filledCount % 2 === 1 ? 'um' : 'uh';
+  const filler = (state.filledCount + 1) % 2 === 1 ? 'um' : 'uh';
   const match = REACTION_OPENER_RE.exec(trimmed);
   if (match) return `${leadSpace}${match[1]}, ${filler}, ${lowerContinuation(match[3])}`;
   return `${leadSpace}${filler.charAt(0).toUpperCase() + filler.slice(1)}, ${lowerContinuation(trimmed)}`;
 }
 
-function maybeSelfRepair({ leadSpace, trimmed, state }: TextureInput): string | null {
+function maybeSelfRepair({ leadSpace, trimmed, callerWords, state }: TextureInput): string | null {
+  if (isFragmentedCallerTurn(callerWords)) return null;
   const eligible =
     state.turns >= 2 &&
     state.turns - state.lastRepairTurn >= REPAIR_COOLDOWN_TURNS &&
@@ -303,10 +335,10 @@ function createMicroDisfluencyStream(
         state,
         env
       );
-      state.totalWords += countWords(updated);
+      recordStreamText(state, updated);
       controller.enqueue(replaceChunkText(pendingChunks[0], updated));
     } else {
-      state.totalWords += countWords(pendingText);
+      recordStreamText(state, pendingText);
       for (const c of pendingChunks) controller.enqueue(c);
     }
     pendingChunks = [];
@@ -331,7 +363,7 @@ function createMicroDisfluencyStream(
           return;
         }
         if (openingDone) {
-          state.totalWords += countWords(text);
+          recordStreamText(state, text);
           controller.enqueue(value);
           return;
         }
