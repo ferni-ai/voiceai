@@ -55,16 +55,20 @@ function capSuffix(segments: readonly string[]): { directive: string; estimatedT
 }
 
 async function isSafetySuppressed(input: SentientTurnInput): Promise<boolean> {
-  if (input.safetyHold === true) return true;
-  if (!input.userId) return false;
+  if (
+    input.safetyHold === true ||
+    input.prosody?.safetyHold === true ||
+    input.agencySignals?.safetyHold === true
+  ) {
+    return true;
+  }
+  const uid = input.userId?.trim();
+  if (!uid || !input.db) return true;
   try {
-    if (input.db === null) return true;
-    const checks = [backgroundHeld(input.userId, input.backgroundHoldReader)];
-    if (input.db !== undefined) {
-      checks.push(
-        hadCrisisWithin(input.db, input.userId, CRISIS_QUIET_DAYS, input.now ?? new Date())
-      );
-    }
+    const checks = [
+      backgroundHeld(uid, input.backgroundHoldReader),
+      hadCrisisWithin(input.db, uid, CRISIS_QUIET_DAYS, input.now ?? new Date()),
+    ];
     return (await Promise.all(checks)).some(Boolean);
   } catch {
     return true;
@@ -120,9 +124,7 @@ interface TurnSignals {
 }
 
 function evaluateTurnSignals(input: SentientTurnInput, domain: string): TurnSignals {
-  const prosody = input.prosody
-    ? analyzeProsodyIncongruence({ ...input.prosody, safetyHold: false })
-    : null;
+  const prosody = input.prosody ? analyzeProsodyIncongruence(input.prosody) : null;
   const allianceIn = resolveAllianceSignal(input.allianceSignal, prosody);
   const ruptureRepairActive = Boolean(
     (allianceIn && assessAllianceRupture(allianceIn).ruptureDetected) || prosody?.maskingDetected
@@ -134,9 +136,7 @@ function evaluateTurnSignals(input: SentientTurnInput, domain: string): TurnSign
       domainLabel: input.epistemicCheck.domainLabel ?? domain,
     }).sycophancyBlocked
   );
-  const agency = input.agencySignals
-    ? evaluateHumanAgency({ ...input.agencySignals, safetyHold: false })
-    : null;
+  const agency = input.agencySignals ? evaluateHumanAgency(input.agencySignals) : null;
   const agencyFramingElevated =
     Boolean(agency && (agency.dependencyRisk >= 0.4 || agency.shouldEncourageHumanConnection)) ||
     input.calibrationSnapshot?.dependencyDriftDetected === true;

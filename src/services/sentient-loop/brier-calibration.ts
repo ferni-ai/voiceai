@@ -1,10 +1,6 @@
 /**
- * Rolling Brier Score, Brier Skill Score (BSS), and 5-Bin Expected Calibration Error (ECE)
- *
- * Pure mathematical calibration engine over `(predictedProb, realizedOutcome)` advice-outcome
- * pairs. Computes per-domain confidence shrinkage factors and epistemic posture so overconfident
- * domains automatically shrink certainty and shift to clarifying inquiry.
- *
+ * Rolling Brier Score, Brier Skill Score (BSS), and 5-Bin Expected Calibration Error (ECE).
+ * Pure calibration math deriving per-domain shrinkage factors and epistemic posture.
  * @module services/sentient-loop/brier-calibration
  */
 
@@ -110,7 +106,7 @@ function derivePosture(
     return {
       evidenceStatus: 'insufficient_evidence',
       shrinkageFactor: round4(clamp(s, 0.35, COLD_START_CAP)),
-      confidenceCap: round4(clamp(c, 0.45, COLD_START_CAP)),
+      confidenceCap: round4(clamp(c, 0.5, COLD_START_CAP)),
       epistemicPosture: hot ? 'humble_inquiry' : 'calibrated_tentative',
     };
   }
@@ -122,7 +118,7 @@ function derivePosture(
   return {
     evidenceStatus: 'calibrated',
     shrinkageFactor: round4(clamp(1 - penalty, 0.35, 1)),
-    confidenceCap: round4(clamp(0.95 - 0.65 * penalty, 0.45, 0.95)),
+    confidenceCap: round4(clamp(0.95 - 0.65 * penalty, 0.5, 0.95)),
     epistemicPosture,
   };
 }
@@ -244,6 +240,8 @@ export function calibrateByDomain(
 
 /** Applies domain shrinkage toward neutral (0.5) and enforces the calibrated confidence cap. */
 export function shrinkConfidence(rawProb: number, metrics: DomainCalibrationMetrics): number {
+  const hi = clamp(metrics.confidenceCap, 0.05, 1);
+  const lo = Math.min(hi, Math.max(0.05, 1 - hi));
   const shrunk = 0.5 + (clamp(rawProb, 0, 1) - 0.5) * metrics.shrinkageFactor;
-  return round4(clamp(shrunk, Math.max(0.05, 1 - metrics.confidenceCap), metrics.confidenceCap));
+  return round4(clamp(shrunk, lo, hi));
 }

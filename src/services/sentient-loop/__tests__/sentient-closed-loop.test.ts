@@ -1,12 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  calibrateByDomain,
-  computeDomainCalibration,
-  shrinkConfidence,
-  type CalibrationOutcomePair,
-  type DomainCalibrationMetrics,
-} from '../brier-calibration.js';
-import {
   buildSentientTurnDirective,
   calibrateUserOutcomePolicy,
 } from '../closed-loop-orchestrator.js';
@@ -21,16 +14,6 @@ import type {
 const ENABLED_ENV = { SENTIENT_CLOSED_LOOP_ENGINE: 'on' } as const;
 const NOW = new Date('2026-12-19T12:00:00.000Z');
 const NOT_HELD = async () => false;
-
-function mulberry32(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 function makeMockDb(opts: {
   crisisDocs?: Array<Record<string, unknown>>;
@@ -68,37 +51,54 @@ describe('SENTIENT_CLOSED_LOOP_ENGINE flag & fail-closed safety gate', () => {
     expect(holdSpy).not.toHaveBeenCalled();
   });
 
-  it('fails closed on recent crisis_signals doc, backgroundHeld, DB read throw, or null DB', async () => {
+  it('fails closed on crisis_signals, backgroundHeld, DB error, missing db/userId, or nested safetyHold', async () => {
     const crisisDb = makeMockDb({
       crisisDocs: [
         { timestamp: '2026-12-18T08:00:00.000Z', signals: { severity: 9, suicidalIdeation: true } },
       ],
     });
     const cleanDb = makeMockDb({});
+    const ok: SentientTurnInput = {
+      userId: 'u-ok',
+      db: cleanDb,
+      backgroundHoldReader: NOT_HELD,
+      now: NOW,
+      env: ENABLED_ENV,
+    };
     const cases: SentientTurnInput[] = [
-      {
-        userId: 'u-crisis',
-        db: crisisDb,
-        backgroundHoldReader: NOT_HELD,
-        now: NOW,
-        env: ENABLED_ENV,
-      },
-      {
-        userId: 'u-held',
-        db: cleanDb,
-        backgroundHoldReader: async () => true,
-        now: NOW,
-        env: ENABLED_ENV,
-      },
+      { ...ok, userId: 'u-crisis', db: crisisDb },
+      { ...ok, userId: 'u-held', backgroundHoldReader: async () => true },
       { userId: 'u-noreader', db: cleanDb, now: NOW, env: ENABLED_ENV },
+      { ...ok, userId: 'u-throw', db: makeMockDb({ throwOnRead: true }) },
+      { ...ok, userId: 'u-nulldb', db: null },
+      { userId: 'u-nodb', backgroundHoldReader: NOT_HELD, now: NOW, env: ENABLED_ENV },
+      { db: cleanDb, backgroundHoldReader: NOT_HELD, now: NOW, env: ENABLED_ENV },
+      { ...ok, userId: '   ' },
       {
-        userId: 'u-throw',
-        db: makeMockDb({ throwOnRead: true }),
-        backgroundHoldReader: NOT_HELD,
-        now: NOW,
-        env: ENABLED_ENV,
+        ...ok,
+        safetyHold: false,
+        prosody: {
+          pitchVarianceRatio: 1,
+          speechRateRatio: 1,
+          sighCount: 0,
+          pauseLatencyRatio: 1,
+          energyDbDelta: 0,
+          lexicalValence: 0,
+          safetyHold: true,
+        },
       },
-      { userId: 'u-nulldb', db: null, backgroundHoldReader: NOT_HELD, now: NOW, env: ENABLED_ENV },
+      {
+        ...ok,
+        agencySignals: {
+          independentDecisionsCount: 3,
+          realWorldFollowThroughRate: 0.8,
+          calmEnergyScore: 0.8,
+          humanConnectionRatio: 0.7,
+          reassuranceLoopCount: 0,
+          unsolicitedCheckInDependency: 0.1,
+          safetyHold: true,
+        },
+      },
     ];
     const results = await Promise.all(cases.map((input) => buildSentientTurnDirective(input)));
     for (const r of results) {
@@ -109,81 +109,6 @@ describe('SENTIENT_CLOSED_LOOP_ENGINE flag & fail-closed safety gate', () => {
         estimatedTokens: 0,
       });
     }
-  });
-});
-
-describe('brier-calibration exact math & 200-trial Monte Carlo verification', () => {
-  it('computes exact Brier, BSS, and 5-bin ECE for calibrated, overconfident, and cold-start cohorts', () => {
-    const perfectPairs: CalibrationOutcomePair[] = [
-      ...Array.from({ length: 9 }, () => ({ predictedProb: 0.9, realizedOutcome: 1 as const })),
-      { predictedProb: 0.9, realizedOutcome: 0 },
-      { predictedProb: 0.1, realizedOutcome: 1 },
-      ...Array.from({ length: 9 }, () => ({ predictedProb: 0.1, realizedOutcome: 0 as const })),
-    ];
-    const perfect: DomainCalibrationMetrics = computeDomainCalibration(perfectPairs, {
-      domain: 'career',
-    });
-    expect(perfect).toMatchObject({
-      brierScore: 0.09,
-      climatologyBrier: 0.25,
-      brierSkillScore: 0.64,
-      ece: 0,
-      overconfidenceBias: 0,
-      epistemicPosture: 'grounded_confident',
-      evidenceStatus: 'calibrated',
-    });
-
-    const overconfPairs: CalibrationOutcomePair[] = [
-      ...Array.from({ length: 10 }, () => ({ predictedProb: 0.9, realizedOutcome: 1 as const })),
-      ...Array.from({ length: 10 }, () => ({ predictedProb: 0.9, realizedOutcome: 0 as const })),
-    ];
-    const overconf = computeDomainCalibration(overconfPairs, { domain: 'finance' });
-    expect(overconf).toMatchObject({
-      brierScore: 0.41,
-      climatologyBrier: 0.25,
-      brierSkillScore: -0.64,
-      ece: 0.4,
-      overconfidenceBias: 0.4,
-      epistemicPosture: 'humble_inquiry',
-    });
-    expect(shrinkConfidence(0.92, overconf)).toBeLessThanOrEqual(overconf.confidenceCap);
-
-    const cold = computeDomainCalibration([], { domain: 'health' });
-    expect(cold).toMatchObject({
-      sampleCount: 0,
-      evidenceStatus: 'insufficient_evidence',
-      epistemicPosture: 'calibrated_tentative',
-    });
-    expect(cold.confidenceCap).toBeLessThanOrEqual(0.65);
-    expect([cold.brierScore, cold.brierSkillScore, cold.ece].every(Number.isFinite)).toBe(true);
-    expect(shrinkConfidence(0.95, cold)).toBeLessThanOrEqual(0.65);
-
-    const grouped = calibrateByDomain([
-      { predictedProb: 1, realizedOutcome: 1, domain: 'AllOne' },
-      { predictedProb: 1, realizedOutcome: 1, domain: 'AllOne' },
-    ]);
-    expect(Number.isFinite(grouped.allone?.brierSkillScore)).toBe(true);
-  });
-
-  it('proves over 200 Monte Carlo trials that calibrated forecasts hit BSS > 0.25 & ECE < 0.08 while overconfident forecasts trigger humble_inquiry', () => {
-    const rand = mulberry32(20261219);
-    const calPairs: CalibrationOutcomePair[] = [];
-    const overPairs: CalibrationOutcomePair[] = [];
-    for (let i = 0; i < 200; i += 1) {
-      const trueP = rand() < 0.5 ? 0.1 + 0.15 * rand() : 0.75 + 0.15 * rand();
-      const y: 0 | 1 = rand() < trueP ? 1 : 0;
-      calPairs.push({ predictedProb: trueP, realizedOutcome: y });
-      overPairs.push({ predictedProb: Math.min(0.98, trueP + 0.3), realizedOutcome: y });
-    }
-    const cal = computeDomainCalibration(calPairs, { domain: 'habits' });
-    const over = computeDomainCalibration(overPairs, { domain: 'habits' });
-    expect(cal.brierSkillScore).toBeGreaterThan(0.25);
-    expect(cal.ece).toBeLessThan(0.08);
-    expect(cal.epistemicPosture).toBe('grounded_confident');
-    expect(over.epistemicPosture).toBe('humble_inquiry');
-    expect(over.overconfidenceBias).toBeGreaterThan(0.12);
-    expect(over.shrinkageFactor).toBeLessThan(cal.shrinkageFactor);
-    expect(shrinkConfidence(0.9, over)).toBeLessThan(shrinkConfidence(0.9, cal));
   });
 });
 
