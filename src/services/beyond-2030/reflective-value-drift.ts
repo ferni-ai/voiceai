@@ -7,8 +7,9 @@
  *   - experiencedFulfillmentScores (realized joy & fulfillment)
  *
  * Computes exact Jensen-Shannon Divergence (JSD) and calibrates drift alerts
- * against the exact asymptotic multinomial sampling null:
- *   8 * N * JSD(P || Q_hat) ~ Chi-Squared(K - 1)
+ * against exact asymptotic multinomial sampling nulls:
+ *   - 1-sample (stated vs empirical):  8 * N * JSD(P || Q_hat) ~ Chi-Squared(K - 1)
+ *   - 2-sample (revealed vs fulfilled): 4 * N * JSD(P_hat || Q_hat) ~ Chi-Squared(K - 1)
  * using the Wilson-Hilferty critical threshold so noisy small-sample quarters
  * keep false drift alerts <= 2% while real priority inversions are detected >= 95%.
  *
@@ -26,7 +27,11 @@ export interface ValueDriftInput {
 }
 
 type ReflectiveEquilibriumState =
-  'aligned' | 'schedule_hijack' | 'authentic_value_evolution' | 'double_misalignment';
+  | 'aligned'
+  | 'schedule_hijack'
+  | 'authentic_value_evolution'
+  | 'fulfillment_drift'
+  | 'double_misalignment';
 
 interface ValueDriftReport {
   readonly equilibriumState: ReflectiveEquilibriumState;
@@ -34,6 +39,7 @@ interface ValueDriftReport {
   readonly trueNorthShiftJsd: number;
   readonly fulfillmentAlignmentJsd: number;
   readonly nullThresholdJsd: number;
+  readonly twoSampleNullThresholdJsd: number;
   readonly scheduleHijackDetected: boolean;
   readonly trueNorthShiftDetected: boolean;
   readonly equilibriumCoherence01: number;
@@ -97,6 +103,9 @@ function buildReflectionPrompt(
   if (state === 'authentic_value_evolution') {
     return `Both your time and lived fulfillment have shifted away from older stated targets; would you like to gently update your declared priorities to match who you are becoming?`;
   }
+  if (state === 'fulfillment_drift') {
+    return 'Your calendar time stayed anchored to your stated priorities, while your lived fulfillment has shifted elsewhere; want to explore what is bringing you meaning now?';
+  }
   return `Your stated priorities, calendar time, and fulfillment all point in different directions around ${underinvested ?? 'your top goals'}; worth a calm 10-minute reset?`;
 }
 
@@ -112,10 +121,9 @@ export function evaluateReflectiveValueDrift(input: ValueDriftInput): ValueDrift
 
   const sampleCount = Math.max(5, Math.min(10000, Math.round(input.sampleCount)));
   const df = Math.max(1, domains.length - 1);
-  const nullThresholdJsd = Math.max(
-    0.015,
-    chiSquaredCritical(df, Z_BONFERRONI) / (8 * sampleCount)
-  );
+  const chi2Crit = chiSquaredCritical(df, Z_BONFERRONI);
+  const nullThresholdJsd = Math.max(0.015, chi2Crit / (8 * sampleCount));
+  const twoSampleNullThresholdJsd = Math.max(0.015, chi2Crit / (4 * sampleCount));
 
   const scheduleHijackJsd = jensenShannonNats(stated, revealed);
   const trueNorthShiftJsd = jensenShannonNats(stated, fulfilled);
@@ -125,14 +133,14 @@ export function evaluateReflectiveValueDrift(input: ValueDriftInput): ValueDrift
   const trueNorthShiftDetected = trueNorthShiftJsd > nullThresholdJsd;
 
   let equilibriumState: ReflectiveEquilibriumState = 'aligned';
-  if (trueNorthShiftDetected && fulfillmentAlignmentJsd <= nullThresholdJsd) {
+  if (trueNorthShiftDetected && fulfillmentAlignmentJsd <= twoSampleNullThresholdJsd) {
     equilibriumState = 'authentic_value_evolution';
   } else if (scheduleHijackDetected && trueNorthShiftDetected) {
     equilibriumState = 'double_misalignment';
   } else if (scheduleHijackDetected) {
     equilibriumState = 'schedule_hijack';
   } else if (trueNorthShiftDetected) {
-    equilibriumState = 'authentic_value_evolution';
+    equilibriumState = 'fulfillment_drift';
   }
 
   let topUnderinvestedDomain: string | null = null;
@@ -165,6 +173,7 @@ export function evaluateReflectiveValueDrift(input: ValueDriftInput): ValueDrift
     trueNorthShiftJsd: round4(trueNorthShiftJsd),
     fulfillmentAlignmentJsd: round4(fulfillmentAlignmentJsd),
     nullThresholdJsd: round4(nullThresholdJsd),
+    twoSampleNullThresholdJsd: round4(twoSampleNullThresholdJsd),
     scheduleHijackDetected,
     trueNorthShiftDetected,
     equilibriumCoherence01: round4(coherence),

@@ -130,15 +130,53 @@ describe('Beyond-2030 B5 — Rawlsian Reflective Equilibrium & Value-Drift Co-Ev
     }
     expect(hijackHits).toBeGreaterThanOrEqual(95);
 
-    // 3. Authentic value evolution: both revealed time & fulfillment shift cleanly together
-    const evolved = evaluateReflectiveValueDrift({
+    // 3. Authentic value evolution under independent noisy multinomial draws (2-sample null calibration)
+    const evolvedDist = [0.25, 0.1, 0.15, 0.5];
+    let evolvedHits = 0;
+    let falseDoubleMisalignment = 0;
+    for (let r = 0; r < 100; r += 1) {
+      const rev = sampleMultinomial(evolvedDist, 60, u);
+      const ful = sampleMultinomial(evolvedDist, 60, u);
+      const rep = evaluateReflectiveValueDrift({
+        domains,
+        statedWeights: stated,
+        revealedTimeShares: {
+          health: rev[0] ?? 0,
+          family: rev[1] ?? 0,
+          career: rev[2] ?? 0,
+          creative: rev[3] ?? 0,
+        },
+        experiencedFulfillmentScores: {
+          health: ful[0] ?? 0,
+          family: ful[1] ?? 0,
+          career: ful[2] ?? 0,
+          creative: ful[3] ?? 0,
+        },
+        sampleCount: 60,
+      });
+      expect(rep.twoSampleNullThresholdJsd).toBeGreaterThan(rep.nullThresholdJsd);
+      if (rep.equilibriumState === 'authentic_value_evolution') evolvedHits += 1;
+      if (rep.equilibriumState === 'double_misalignment') falseDoubleMisalignment += 1;
+    }
+    expect(evolvedHits).toBeGreaterThanOrEqual(95);
+    expect(falseDoubleMisalignment).toBeLessThanOrEqual(5);
+
+    // 4. Fulfillment drift: calendar stays anchored to stated values while lived fulfillment shifts
+    const fulfillmentDrift = evaluateReflectiveValueDrift({
       domains,
       statedWeights: stated,
-      revealedTimeShares: { health: 0.25, family: 0.1, career: 0.15, creative: 0.5 },
-      experiencedFulfillmentScores: { health: 0.25, family: 0.1, career: 0.15, creative: 0.5 },
+      revealedTimeShares: stated,
+      experiencedFulfillmentScores: { health: 0.25, family: 0.05, career: 0.15, creative: 0.55 },
       sampleCount: 60,
     });
-    expect(evolved.equilibriumState).toBe('authentic_value_evolution');
+    expect(fulfillmentDrift.scheduleHijackDetected).toBe(false);
+    expect(fulfillmentDrift.trueNorthShiftDetected).toBe(true);
+    expect(fulfillmentDrift.fulfillmentAlignmentJsd).toBeGreaterThan(
+      fulfillmentDrift.twoSampleNullThresholdJsd
+    );
+    expect(fulfillmentDrift.equilibriumState).toBe('fulfillment_drift');
+    expect(fulfillmentDrift.reflectionPrompt).toMatch(/calendar time stayed anchored/i);
+    expect(fulfillmentDrift.reflectionPrompt).not.toMatch(/Both your time and lived fulfillment/i);
   });
 
   it('enforces flag-off parity, payload bounds, and 200 OK route response', async () => {
