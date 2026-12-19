@@ -12,3 +12,9 @@ export * from './domain-tools.js';
 export * from './registry.js';
 export * from './team-handlers.js';
 export * from './utilities.js';
+export {
+  renderSkillPackDelta,
+  selectCoachingSkillPacks,
+  skillPackRegistry,
+  type SkillPackQuery,
+} from '../skills/index.js';
