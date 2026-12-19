@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { onCallEnded } from '../../src/app/call-end.js';
+import { handleDataMessage } from '../../src/app/data-message-handlers.js';
 import {
   clearConnectInviteOnCallEnd,
   CONNECT_CHIP_TTL_MS,
@@ -17,8 +18,8 @@ const VALID_INVITE = 'a'.repeat(43);
 describe('in-call connect invite chip (#3331)', () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    vi.unstubAllEnvs();
     document.body.innerHTML = '';
-    window.__FERNI_CONNECT_CHIP__ = undefined;
     releaseCrisisFace();
     clearConnectInviteOnCallEnd();
   });
@@ -26,8 +27,24 @@ describe('in-call connect invite chip (#3331)', () => {
   afterEach(() => {
     clearConnectInviteOnCallEnd();
     releaseCrisisFace();
-    window.__FERNI_CONNECT_CHIP__ = undefined;
+    vi.unstubAllEnvs();
     vi.useRealTimers();
+  });
+
+  it('stays inert when VITE_CONNECT_CHIP is unset (flag off by default) through handleDataMessage and handleConnectInviteMessage', () => {
+    handleDataMessage({
+      type: 'connect_invite',
+      integration: 'calendar',
+      invite: VALID_INVITE,
+    });
+    expect(document.getElementById('ferni-connect-invite-chip')).toBeNull();
+
+    handleConnectInviteMessage({
+      type: 'connect_invite',
+      integration: 'calendar',
+      invite: VALID_INVITE,
+    });
+    expect(document.getElementById('ferni-connect-invite-chip')).toBeNull();
   });
 
   it('validates 43-char base64url invites, rejects unsupported payloads, and screens D2 labels', () => {
@@ -90,7 +107,7 @@ describe('in-call connect invite chip (#3331)', () => {
   });
 
   it('runtime wiring: suppresses on crisis-before-invite, dismisses on mid-offer crisis, and resets on onCallEnded', () => {
-    window.__FERNI_CONNECT_CHIP__ = true;
+    vi.stubEnv('VITE_CONNECT_CHIP', 'true');
 
     // 1. Crisis-before-invite suppresses chip completely.
     holdCrisisFace();
@@ -103,7 +120,7 @@ describe('in-call connect invite chip (#3331)', () => {
 
     // 2. Call end clears crisis + resets per-call limit so the next call can show a chip.
     onCallEnded();
-    handleConnectInviteMessage({
+    handleDataMessage({
       type: 'connect_invite',
       integration: 'calendar',
       invite: VALID_INVITE,

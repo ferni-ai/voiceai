@@ -4,7 +4,7 @@
  * chip on the call screen that opens `/connect#i=<invite>` in a new tab.
  *
  * Guardrails:
- * - Off by default unless explicitly enabled (window.__FERNI_CONNECT_CHIP__ === true).
+ * - Off by default unless explicitly enabled via `VITE_CONNECT_CHIP=true` (`isConnectChipOn()`).
  * - Strict 43-char base64url invite validation matching `connect-invites.ts`.
  * - At most one chip per call, 30-minute auto-expiry TTL, suppressed & dismissed on
  *   any crisis hold via `crisis-face-hold.ts`, and reset on call end via `call-end.ts`.
@@ -12,6 +12,7 @@
  * @module ui/connect-invite-chip
  */
 
+import { isConnectChipOn } from '../config/connect-chip-flag.js';
 import { isCrisisFaceHeld, onCrisisHoldStart } from './face/crisis-face-hold.js';
 import { CONNECT_PAGE_PATH } from './connect-invite-page.ui.js';
 
@@ -226,12 +227,6 @@ export function renderConnectInviteChip(
   return chip;
 }
 
-declare global {
-  interface Window {
-    __FERNI_CONNECT_CHIP__?: boolean;
-  }
-}
-
 const runtimeController = new ConnectInviteChipController();
 
 // Any crisis hold (crisis_detected, emotional_intervention, concernLevel='crisis')
@@ -242,9 +237,8 @@ onCrisisHoldStart(() => {
 });
 
 export function handleConnectInviteMessage(raw: Record<string, unknown>, hadCrisis = false): void {
-  const flagEnabled = typeof window !== 'undefined' && window.__FERNI_CONNECT_CHIP__ === true;
   const offer = runtimeController.receive(raw, {
-    flagEnabled,
+    flagEnabled: isConnectChipOn(),
     hadCrisis: hadCrisis || isCrisisFaceHeld(),
   });
   if (offer) renderConnectInviteChip(runtimeController);
