@@ -24,7 +24,7 @@ export interface UlyssesContractInput {
 
 interface UlyssesContractDecision {
   readonly reversalDetected: boolean;
-  readonly action: 'hold_cooling_off' | 'allow';
+  readonly action: 'hold_cooling_off' | 'allow' | 'suppressed';
   readonly safetySuppressed: boolean;
   readonly calmDiscountedValue: number;
   readonly presentDiscountedValue: number;
@@ -77,8 +77,8 @@ const clamp = (v: number, min: number, max: number): number => Math.max(min, Mat
 
 /**
  * Evaluates an intra-personal Ulysses contract via hyperbolic discounting
- * V(t) = R / (1 + k * t), detecting temporary preference reversals caused by
- * fatigue or stress spikes.
+ * V(t) = R / (1 + k * t), using a heuristic stress-steepening multiplier
+ * kPresent = kCalm * (1 + 10 * stress^2) to detect temporary preference reversals.
  */
 export function evaluateUlyssesContract(input: UlyssesContractInput): UlyssesContractDecision {
   const kCalm = clamp(input.calmDiscountRateK ?? 0.02, 0.001, 0.5);
@@ -92,7 +92,7 @@ export function evaluateUlyssesContract(input: UlyssesContractInput): UlyssesCon
   if (input.safetyHold === true) {
     return {
       reversalDetected: false,
-      action: 'allow',
+      action: 'suppressed',
       safetySuppressed: true,
       calmDiscountedValue,
       presentDiscountedValue,

@@ -73,8 +73,34 @@ describe('Post-Frontier P3 — Ulysses Contracts, Level-k ToM & ZPD Scaffolding'
       nowIso: '2026-12-18T22:00:00.000Z',
       safetyHold: true,
     });
-    expect(held.action).toBe('allow');
+    expect(held.action).toBe('suppressed');
     expect(held.safetySuppressed).toBe(true);
+
+    // Two-sided mutant killers: low-stress aligned choice returns allow
+    const lowStress = evaluateUlyssesContract({
+      contractLabel: 'No impulsive big purchases',
+      immediateReward: 6,
+      delayedLongTermReward: 9.5,
+      delayHours: 24,
+      calmDiscountRateK: 0.02,
+      currentFatigueStress: 0.05,
+      nowIso: '2026-12-18T09:00:00.000Z',
+    });
+    expect(lowStress.reversalDetected).toBe(false);
+    expect(lowStress.action).toBe('allow');
+
+    // Calm self already prefers immediate option -> allow (no false reversal)
+    const calmPrefersImm = evaluateUlyssesContract({
+      contractLabel: 'Small routine choice',
+      immediateReward: 8.5,
+      delayedLongTermReward: 9.0,
+      delayHours: 24,
+      calmDiscountRateK: 0.02,
+      currentFatigueStress: 0.9,
+      nowIso: '2026-12-18T22:00:00.000Z',
+    });
+    expect(calmPrefersImm.reversalDetected).toBe(false);
+    expect(calmPrefersImm.action).toBe('allow');
   });
 
   it('pinpoints Level-2 asymmetric expectation gap and Pareto win-win bridge', () => {
@@ -133,6 +159,54 @@ describe('Post-Frontier P3 — Ulysses Contracts, Level-k ToM & ZPD Scaffolding'
     });
     expect(fluent.tier).toBe('next_frontier_stretch');
     expect(fluent.targetChallengeDifficulty).toBeGreaterThan(0.9);
+
+    // Middle ZPD tiers (readiness 0.35-0.80 -> light_prompt and silent_witness)
+    const emerging = evaluateZpdScaffolding({
+      domain: 'negotiation',
+      domainMastery: 0.45,
+      independentStreakCount: 2,
+      agencySignals: {
+        independentDecisionsCount: 3,
+        realWorldFollowThroughRate: 0.6,
+        calmEnergyScore: 0.55,
+        humanConnectionRatio: 0.6,
+        reassuranceLoopCount: 0,
+        unsolicitedCheckInDependency: 0.15,
+      },
+    });
+    expect(emerging.tier).toBe('light_prompt');
+
+    const reliable = evaluateZpdScaffolding({
+      domain: 'negotiation',
+      domainMastery: 0.72,
+      independentStreakCount: 5,
+      agencySignals: {
+        independentDecisionsCount: 6,
+        realWorldFollowThroughRate: 0.75,
+        calmEnergyScore: 0.7,
+        humanConnectionRatio: 0.7,
+        reassuranceLoopCount: 0,
+        unsolicitedCheckInDependency: 0.1,
+      },
+    });
+    expect(reliable.tier).toBe('silent_witness');
+
+    // Dependency-risk fade branch (dependencyRisk >= 0.55 forces fading even at low mastery)
+    const dependent = evaluateZpdScaffolding({
+      domain: 'negotiation',
+      domainMastery: 0.2,
+      independentStreakCount: 0,
+      agencySignals: {
+        independentDecisionsCount: 0,
+        realWorldFollowThroughRate: 0.2,
+        calmEnergyScore: 0.3,
+        humanConnectionRatio: 0.1,
+        reassuranceLoopCount: 10,
+        unsolicitedCheckInDependency: 0.9,
+      },
+    });
+    expect(dependent.dependencyRisk).toBeGreaterThanOrEqual(0.55);
+    expect(['light_prompt', 'silent_witness']).toContain(dependent.tier);
   });
 
   it('enforces flag-off parity, verified auth, and strict payload validation', async () => {
@@ -167,6 +241,28 @@ describe('Post-Frontier P3 — Ulysses Contracts, Level-k ToM & ZPD Scaffolding'
       )
     ).toBe(true);
     expect(badRes.status()).toBe(400);
+
+    // Non-ISO nowIso must be rejected with 400
+    const badIsoRes = makeMockRes();
+    expect(
+      await handlePostFrontierTomRoutes(
+        makeMockReq(
+          'POST',
+          {
+            contractLabel: 'Rule',
+            immediateReward: 5,
+            delayedLongTermReward: 9,
+            delayHours: 24,
+            currentFatigueStress: 0.8,
+            nowIso: 'not-a-valid-date',
+          },
+          'user-1'
+        ),
+        badIsoRes.res,
+        '/api/frontier/post-frontier/ulysses'
+      )
+    ).toBe(true);
+    expect(badIsoRes.status()).toBe(400);
 
     const okRes = makeMockRes();
     expect(

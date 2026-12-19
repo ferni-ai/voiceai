@@ -47,7 +47,8 @@ function parseUlysses(b: Record<string, unknown>): UlyssesContractInput | null {
     b.delayHours <= 0 ||
     !isNum(b.currentFatigueStress) ||
     typeof b.nowIso !== 'string' ||
-    !b.nowIso.trim()
+    !b.nowIso.trim() ||
+    !Number.isFinite(Date.parse(b.nowIso))
   ) {
     return null;
   }
