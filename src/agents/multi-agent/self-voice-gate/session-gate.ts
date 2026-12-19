@@ -183,15 +183,16 @@ function feedPlaneMicFrame(
   session: object,
   plane: HumanAudioPlane,
   frame: AudioFrame,
-  gateP?: number
+  gateP?: number,
+  gateConfidentLock = false
 ): boolean {
   const at = now();
   const agentActivity = agentAudible(session as { agentState?: string }) ? 1 : 0;
   const res = plane.ingestMicFrame(frame, at, agentActivity);
-  // v52/v53: Combine phase-domain Rust SubbandAec with Opus-phase-immune 10 ms log-envelope
-  // GateV0 (locked lag + echo gain + 150 ms tail, failing open at p=1 on clean calls and p>=0.73
-  // on double-talk >=6 dB above predicted echo).
-  const gateEcho = plane.flags.rustSubbandAec && gateP !== undefined && gateP < 0.35;
+  // v52-v57: Combine phase-domain Rust SubbandAec with Opus-phase-immune 10 ms log-envelope
+  // GateV0 only when GateV0 holds a high-confidence echo lock (never suppresses clean calls).
+  const gateEcho =
+    plane.flags.rustSubbandAec && gateConfidentLock && gateP !== undefined && gateP < 0.35;
   const suppressed = (res.wouldSuppress || gateEcho) && !res.isDoubleTalk;
   markEchoSuppressed(session, suppressed, at);
   const actuator = bargeInActuators.get(session);
@@ -256,20 +257,24 @@ function processMicTapFrame(
   const plane = humanPlanes.get(session);
   const state = states.get(session);
   let gateP: number | undefined;
+  let gateConfidentLock = false;
   if (state) {
     try {
-      state.clock ??= new MediaClock(frame.sampleRate);
+      if (!state.clock || state.clock.sampleRate !== frame.sampleRate) {
+        state.clock = new MediaClock(frame.sampleRate);
+      }
       const micStartMs = state.clock.stamp(frame.samplesPerChannel, now());
       if (plane) pushPlayoutReferenceForMicFrame(plane, state.room, state.clip, micStartMs, frame);
       state.gate.pushMic(frame.data, micStartMs, frame.channels, frame.sampleRate);
       gateP = state.gate.lastP();
+      gateConfidentLock = state.gate.isConfidentLock();
     } catch (error) {
       log.warn({ sessionId: state.sessionId, error: String(error) }, 'self-voice mic tap failed');
     }
   }
   if (plane) {
     try {
-      suppressed = feedPlaneMicFrame(session, plane, frame, gateP);
+      suppressed = feedPlaneMicFrame(session, plane, frame, gateP, gateConfidentLock);
     } catch (error) {
       log.warn({ error: String(error) }, 'human-audio-plane mic tap failed');
     }
