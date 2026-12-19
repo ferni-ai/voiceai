@@ -20,6 +20,7 @@ import {
   type ConsolidationEpisode,
   type SurpriseObservation,
 } from '../../../services/sleep-consolidation/index.js';
+import { handleBeyond2030CircadianRoutes } from './beyond2030-circadian.js';
 
 function sendJson(res: ServerResponse, statusCode: number, data: unknown): void {
   res.writeHead(statusCode, { 'Content-Type': 'application/json' });
@@ -38,6 +39,7 @@ export async function handleFrontierSleepRoutes(
   res: ServerResponse,
   pathname: string
 ): Promise<boolean> {
+  if (await handleBeyond2030CircadianRoutes(req, res, pathname)) return true;
   if (pathname !== '/api/twin/surprise-gate' && pathname !== '/api/twin/sleep-consolidation') {
     return false;
   }
