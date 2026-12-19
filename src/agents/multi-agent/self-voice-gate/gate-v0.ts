@@ -129,10 +129,10 @@ export class GateV0 {
     return max;
   }
 
-  /** The echo's reference level: the loudest hop within 10 ms of the lag, its tail -3 dB a hop. */
+  /** The echo's reference level: the loudest hop within ±20 ms of the lag (WebRTC jitter), tail -3 dB/hop. */
   private echoRef(h: number): number {
     let max = FLOOR_DB;
-    for (let k = -1; k <= TAIL; k++) {
+    for (let k = -2; k <= TAIL; k++) {
       max = Math.max(max, this.refAt(h - this.lag - k) - Math.max(0, k - 1) * 3);
     }
     return max;
@@ -147,9 +147,9 @@ export class GateV0 {
     // Ferni silent at the lag for the whole echo tail: speech on the mic is the caller's.
     if (this.refMax(h - this.lag, TAIL + 1) < ACTIVE_DB) return mic > noise + 10 ? 0.95 : 0.05;
     const residual = mic - toDb(fromDb(this.gainDb + this.echoRef(h)) + fromDb(noise));
-    // Only Ferni talking: learn the gain against the exact lag, so it isn't biased low.
+    // Symmetric residual band rejects both packet-drop lows and double-talk highs (no downward jitter bias).
     const exact = this.refAt(h - this.lag);
-    if (exact > ACTIVE_DB && residual < MARGIN_DB / 2) {
+    if (exact > ACTIVE_DB && Math.abs(residual) < MARGIN_DB / 2) {
       this.gainDb += 0.02 * (mic - exact - this.gainDb);
     }
     // ~0.05 at the predicted echo, 0.73 at the 6 dB margin, 0.95 at 9 dB over it.
@@ -226,7 +226,7 @@ export class GateV0 {
     return best;
   }
 
-  /** Lower-quartile (p25) echo gain across active hops: immune to single-hop drops and double-talk. */
+  /** Median (p50) echo gain across active hops: immune to single-hop drops, jitter spread, and brief double-talk. */
   private estimateGainDb(lag: number, h: number): number | null {
     let n = 0;
     for (let k = h - WIN + 1; k <= h; k++) {
@@ -239,7 +239,7 @@ export class GateV0 {
     if (n < 5) return null;
     const slice = this.gainBuf.subarray(0, n);
     slice.sort();
-    return slice[Math.floor(n * 0.25)];
+    return slice[Math.floor(n * 0.5)];
   }
 
   /** Lock, initializing echo gain from the lower quartile of (mic - reference) in the window. */
