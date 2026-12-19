@@ -35,7 +35,7 @@ import { setPlayoutHeld } from '../shared/playout-hold.js';
 import { holdBypassedFor } from './crisis-hold-bypass.js';
 import { speechPausedForCaller } from './interruption-config.js';
 import type { LiveCallBehaviorsInput } from './live-call-behaviors.js';
-import { ensureResumeBuffer, ResumeBufferOutput } from './resume-buffer.js';
+import { ensureResumeBuffer, findResumeBuffer } from './resume-buffer.js';
 
 const log = getLogger();
 
@@ -135,8 +135,9 @@ export function liveCallSoftPause(
     pause: () => {
       const audio = output.output.audio;
       if (!audio?.canPause || !currentReplyInterruptible(session)) return false;
-      if (audio instanceof ResumeBufferOutput)
-        audio.pauseNow(); // sustained speech: never held
+      const resumeBuffer = findResumeBuffer(audio);
+      if (resumeBuffer)
+        resumeBuffer.pauseNow(); // sustained speech: never held
       else audio.pause();
       setPlayoutHeld(session, true);
       return true;
@@ -149,8 +150,7 @@ export function liveCallSoftPause(
       output.output.audio?.resume();
     },
     dropCut: () => {
-      const { audio } = output.output;
-      if (audio instanceof ResumeBufferOutput) audio.dropCutReply();
+      findResumeBuffer(output.output.audio)?.dropCutReply();
     },
     log: (fields) => log.info({ sessionId, ...fields }, 'BARGE_IN_SOFT_PAUSE'),
   });
@@ -195,7 +195,6 @@ export function cancelHoldOnBackchannel(input: LiveCallBehaviorsInput): void {
   const { session } = input;
   onBargeInVerdict(input, (ev) => {
     if ((ev as { isInterruption?: boolean })?.isInterruption !== false) return;
-    const { audio } = session.output;
-    if (audio instanceof ResumeBufferOutput) audio.cancelHold();
+    findResumeBuffer(session.output.audio)?.cancelHold();
   });
 }

@@ -6,7 +6,8 @@ import { createContinuationTTS } from '../../../speech/tts-gateway/continuation-
 import type { ReplyStream } from '../../../speech/tts-gateway/providers/cartesia-reply-stream.js';
 import { prosodyTags } from '../../../speech/tts-gateway/providers/cartesia.js';
 import { getSSMLProcessor } from '../../../speech/tts-gateway/ssml/processor.js';
-import { generateContextAwareGreeting } from '../warm-greeting.js';
+import { generateContextAwareGreeting, generateWarmGreeting } from '../warm-greeting.js';
+import { buildProfiledPersonaGreeting } from '../warm-greeting-persona-profiles.js';
 
 const ISOLATED_NAME = /<break[^>]*\/>\s*(?:<[^>]+>)*Seth[.!]/i;
 const EMOTION_OR_SPEED_ON_STANDALONE_NAME = /<(?:speed|emotion)[^>]*\/>Seth\./i;
@@ -99,4 +100,14 @@ describe('warm-greeting name integration', () => {
     }
     expect(opened).toBe(0);
   });
+});
+
+describe('warm-greeting prototype-name persona lookup', () => {
+  it.each(['toString', 'constructor', '__proto__', 'hasOwnProperty'])(
+    'ignores inherited Object.prototype key %s without throwing',
+    (personaId) => {
+      expect(buildProfiledPersonaGreeting(personaId, 9, { hour: 9 })).toBeNull();
+      expect(() => generateWarmGreeting(personaId, { hour: 9 })).not.toThrow();
+    }
+  );
 });

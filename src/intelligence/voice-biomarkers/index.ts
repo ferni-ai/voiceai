@@ -7,7 +7,12 @@
  * @module intelligence/voice-biomarkers
  */
 
-export type { VocalBaselinePort, VocalBaselineSnapshot, VocalBiomarkerReading } from './types.js';
+export type {
+  VocalBaselinePort,
+  VocalBaselineSnapshot,
+  VocalBiomarkerObservation,
+  VocalBiomarkerReading,
+} from './types.js';
 
 export {
   cacheVocalBaseline,
@@ -24,3 +29,9 @@ export {
   removeVocalBiomarkerSidecar,
   vocalBiomarkerSidecarOn,
 } from './sidecar.js';
+
+export {
+  evaluateOpeningVocalRead,
+  longitudinalAcousticMemoryOn,
+  type OpeningVocalRead,
+} from './longitudinal-baseline.js';

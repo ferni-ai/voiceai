@@ -48,9 +48,9 @@ interface MultimodalEotConfig {
 }
 
 interface MultimodalEotEvaluator {
-  evaluate(input: EotInput): Promise<EotDecision>;
-  setPriorAgentUtterance(text: string): void;
-  getPriorAgentUtterance(): string;
+  evaluate: (input: EotInput) => Promise<EotDecision>;
+  setPriorAgentUtterance: (text: string) => void;
+  getPriorAgentUtterance: () => string;
 }
 
 interface InkTurnThresholds {
@@ -178,9 +178,10 @@ export function multimodalEotInkProfile(
 ): InkTurnThresholds {
   if (!livekitEotV11On(env)) return base;
   if (!caller.phone) {
+    const maxEnd = flagOn('SMART_TURN_VAD_EOT', env) ? 0.48 : 0.35;
     return {
       ...base,
-      endThreshold: Math.min(0.35, Math.max(0.25, base.endThreshold)),
+      endThreshold: Math.min(maxEnd, Math.max(0.25, base.endThreshold)),
       endTimeoutMs: Math.min(base.endTimeoutMs, 4200),
     };
   }

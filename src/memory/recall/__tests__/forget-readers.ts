@@ -161,6 +161,20 @@ export const FORGET_READERS: readonly ForgetReader[] = [
     check: 'always',
   },
   {
+    id: 'outbound.dailyProgressNote',
+    file: 'src/api/scheduled-jobs/daily-progress-note-job.ts',
+    site: 'forgottenTopicsOrNull',
+    reaches: 'outbound',
+    check: 'always',
+  },
+  {
+    id: 'outbound.meetingDossier',
+    file: 'src/services/workflows/anticipatory-meeting-dossier.ts',
+    site: 'forgottenTopicsOrNull',
+    reaches: 'outbound',
+    check: 'always',
+  },
+  {
     id: 'outbound.followUpTexts',
     file: 'src/services/outreach/follow-up-texts.ts',
     site: 'isForgotten',
@@ -624,6 +638,8 @@ export const NOT_A_READER: Readonly<Record<string, string>> = {
   'src/services/stores/conversation-summary-enrich.ts':
     'store helper behind web.conversations and web.conversationDetail; skips forgottenAt',
   'src/services/stores/follow-through-sources.ts': 'imports commitments, checking forget',
+  'src/services/stores/l5-autonomy-store.ts':
+    'store helper behind anticipatory meeting dossier; skips forgottenAt',
   'src/services/stores/person-model-store.ts':
     'call sheet store; its prompt reader is new (call-sheet)',
   'src/services/superhuman/after-call-commitments.ts': 'writes commitments, checking forget',

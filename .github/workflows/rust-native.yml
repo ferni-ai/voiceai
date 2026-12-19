@@ -6,6 +6,7 @@ on:
     paths:
       - 'apps/rust-perf/**'
       - 'apps/rust-audio/**'
+      - 'apps/rust-media-plane/**'
       - 'apps/sonata/**'
       - '.github/workflows/rust-native.yml'
       - 'scripts/cargo-test-napi.sh'
@@ -14,6 +15,7 @@ on:
     paths:
       - 'apps/rust-perf/**'
       - 'apps/rust-audio/**'
+      - 'apps/rust-media-plane/**'
       - 'apps/sonata/**'
       - '.github/workflows/rust-native.yml'
       - 'scripts/cargo-test-napi.sh'
@@ -79,6 +81,11 @@ jobs:
       - name: Test rust-perf
         run: scripts/cargo-test-napi.sh apps/rust-perf -- --test-threads=1
         timeout-minutes: 15
+
+      - name: Test rust-media-plane (unit + 45k formal property proofs)
+        working-directory: apps/rust-media-plane
+        run: cargo test -- --test-threads=1
+        timeout-minutes: 10
 
       # Sonata needs pre-built pocket-voice cdylibs that this job does not
       # build, so its tests cannot link here. Informational only.
@@ -283,6 +290,19 @@ jobs:
               throw new Error('Invalid @ferni/perf library info');
             }
 
+            // The native classes index.js lists by hand construct and answer (index.d.ts shapes)
+            const eot = new perf.NativeAcousticEot();
+            const d = eot.evaluate({ terminalF0SlopeHzPerS: -40, energyTrendDbPerS: -8, finalSyllableLengthening: 1.4, glottalCreakIndex: 0.3, hasTrailingInhale: false, silenceMs: 600, voicedMs: 1800 });
+            if (typeof d.probability !== 'number' || typeof d.endTurn !== 'boolean' || typeof d.recommendedWaitMs !== 'number' || typeof eot.isUsingOnnx() !== 'boolean') {
+              throw new Error('@ferni/perf NativeAcousticEot: bad decision ' + JSON.stringify(d));
+            }
+            const sv = new perf.NativeSpeakerVerifier();
+            const r = sv.scoreFrame(new Int16Array(320));
+            if (typeof r.primarySpeakerScore !== 'number' || r.enrolled !== false || typeof sv.enrollFrame(new Int16Array(320)) !== 'boolean') {
+              throw new Error('@ferni/perf NativeSpeakerVerifier: bad result ' + JSON.stringify(r));
+            }
+            sv.reset();
+
             console.log('✅ @ferni/perf verified:', info.version, 'SIMD:', info.simdAvailable);
           "
 
@@ -315,6 +335,17 @@ jobs:
             post.processFrame(frame, false);
             if (!frame.every(Number.isFinite)) throw new Error('post-TTS produced non-finite samples');
             if (Math.max(...frame.map(Math.abs)) < 0.01) throw new Error('post-TTS produced silence');
+
+            // The duplex mixer plays queued speech, and a confirmed interrupt fades it out and empties the queue
+            const mix = new audio.NativeDuplexMixer({ sampleRate: 24000, channels: 1 });
+            mix.beginReply();
+            mix.pushSpeech(Int16Array.from({ length: 2400 }, (_, i) => Math.round(8000 * Math.sin(i / 10))));
+            const played = mix.renderFrame(480);
+            if (played.pcm.length !== 480 || played.deliveredSpeechMs <= 0) throw new Error('duplex mixer played nothing: ' + played.deliveredSpeechMs);
+            mix.setOverlapState('confirmed_interrupt');
+            let cut = played;
+            for (let i = 0; i < 12; i++) cut = mix.renderFrame(480);
+            if (!cut.interruptFadeComplete || cut.queuedSpeechMs !== 0) throw new Error('duplex mixer interrupt did not flush: ' + cut.queuedSpeechMs);
 
             console.log('✅ @ferni/audio verified: FFT fields, YIN at 512 samples =', yin.pitchHz.toFixed(1), 'Hz, post-TTS frame ok');
           "

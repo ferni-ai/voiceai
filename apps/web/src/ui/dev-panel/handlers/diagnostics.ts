@@ -69,7 +69,7 @@ export function triggerMessage(message: string): void {
         new CustomEvent('ferni:transcript', {
           detail: {
             type: 'user',
-            text: 'This is a test user message from the dev panel!',
+            text: 'This is a test speaker message from the dev panel!',
           },
         })
       );

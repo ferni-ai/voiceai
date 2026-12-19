@@ -2,7 +2,6 @@
  * Dev Panel Voice, Effects, Ferni EQ, Diagnostics & Simulation Event Bindings
  */
 
-import type { VoiceEmotion } from '@design-system/tokens';
 import { circadianManager, type CircadianPeriod } from '../../../services/circadian-manager.js';
 import type { RelationshipStage } from '../../../services/relationship-stage.service.js';
 import { warmthManager } from '../../../services/warmth-manager.js';
@@ -113,11 +112,11 @@ export function bindEffectsPanelEvents(
   bindEnvironmentEvents(container);
 
   bindDatasetClick(container, '[data-emotion]', 'emotion', (v) =>
-    triggerEmotion(v as VoiceEmotion)
+    triggerEmotion(v)
   );
   bindDatasetClick(container, '[data-reaction]', 'reaction', triggerReaction);
   bindDatasetClick(container, '[data-flash]', 'flash', (v) =>
-    triggerFlashEmotion(v as VoiceEmotion)
+    triggerFlashEmotion(v)
   );
 
   container.querySelectorAll('.dev-expression-btn--outreach[data-outreach]').forEach((btn) => {
