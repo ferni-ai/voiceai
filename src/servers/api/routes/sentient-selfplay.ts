@@ -1,10 +1,11 @@
 /**
  * Sentient Mind S4 API Route (mounted in `twin-profile.ts`):
  * - POST /api/twin/sentient/selfplay — runs counterfactual self-play and safe
- *   Human-Agency-gated playbook promotion for the authenticated user.
+ *   Human-Agency-gated playbook promotion for the target user.
  *
- * Authenticated via `requireAuth`, bounded via `parseJsonBodySafe`, and gated
- * behind `SENTIENT_COUNTERFACTUAL_SELFPLAY` (byte-identical off behavior).
+ * Authenticated via `requireAdmin` (internal nightly batch/admin control plane),
+ * bounded via `parseJsonBodySafe`, and gated behind `SENTIENT_COUNTERFACTUAL_SELFPLAY`
+ * (byte-identical off behavior).
  *
  * @module servers/api/routes/sentient-selfplay
  */

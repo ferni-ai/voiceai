@@ -7,7 +7,8 @@
  * promotes them into `bogle_users/{uid}/frontier_cognitive/state` when uplift
  * improves without regressing Human-Agency Index or dependency risk.
  *
- * Strictly fail-closed on minor-held accounts (`backgroundHeld`) and `safetyHold`.
+ * Strictly fail-closed on server-verified recent crisis signals (`hadCrisisWithin`)
+ * and minor/care holds (`backgroundHeld`).
  *
  * @module services/sentient-mind/counterfactual-selfplay
  */
@@ -21,6 +22,7 @@ import {
   type CognitivePlaybookEntry,
 } from '../cognitive-loop/index.js';
 import { assessAllianceRupture, type AllianceTurnSignal } from '../epistemic-repair/index.js';
+import { CRISIS_QUIET_DAYS, hadCrisisWithin } from '../human-transfer/crisis-signals.js';
 import { evaluateHumanAgency, type HumanAgencySignals } from '../mccl-agency/index.js';
 import { getFirestoreDb } from '../../utils/firestore-utils.js';
 import { backgroundHeld } from '../../utils/minor-care-background-hold.js';
@@ -76,31 +78,32 @@ function cleanText(v: string, maxLen: number): string {
   return v.replace(/\s+/g, ' ').trim().slice(0, maxLen);
 }
 
-async function hasServerCrisisOrCareHold(userId: string, db: Firestore | null): Promise<boolean> {
+async function hasServerCrisisOrCareHold(
+  userId: string,
+  db: Firestore | null,
+  now: Date
+): Promise<boolean> {
   if (await backgroundHeld(userId)) return true;
   if (!db) return false;
-  try {
-    const snap = await db.collection('bogle_users').doc(userId).get();
-    if (!snap.exists) return false;
-    const data = snap.data() as Record<string, unknown> | undefined;
-    return data?.crisisHold === true || data?.safetyHold === true || data?.minorHeld === true;
-  } catch {
-    return true;
-  }
+  return hadCrisisWithin(db, userId, CRISIS_QUIET_DAYS, now);
 }
 
 /**
  * Replays recent conversation turns to synthesize counterfactual playbooks and
  * promotes them to `frontier_cognitive/state` only when uplift, Human-Agency,
- * and dependency-risk gates all pass. Fails closed on server-read minor/crisis holds.
+ * and dependency-risk gates all pass. Fails closed on server-verified crisis
+ * signals (`hadCrisisWithin`) and minor/care holds (`backgroundHeld`).
  */
 export async function runCounterfactualSelfPlay(
   userId: string,
   input: CounterfactualSelfPlayInput,
   dbOverride?: Firestore | null
 ): Promise<CounterfactualSelfPlayResult> {
+  const nowIso = input.nowIso ?? new Date().toISOString();
+  const parsedNow = Date.parse(nowIso);
+  const now = Number.isFinite(parsedNow) ? new Date(parsedNow) : new Date();
   const db = dbOverride === undefined ? getFirestoreDb() : dbOverride;
-  if (!isValidUserId(userId) || (await hasServerCrisisOrCareHold(userId, db))) {
+  if (!isValidUserId(userId) || (await hasServerCrisisOrCareHold(userId, db, now))) {
     return {
       promoted: false,
       persisted: false,
@@ -195,7 +198,6 @@ export async function runCounterfactualSelfPlay(
     };
   }
 
-  const nowIso = input.nowIso ?? new Date().toISOString();
   const state = await loadUserCognitiveState(userId, db);
   const existingById = new Map(state.playbooks.map((p) => [p.id, p]));
   for (const pb of candidatePlaybooks) {

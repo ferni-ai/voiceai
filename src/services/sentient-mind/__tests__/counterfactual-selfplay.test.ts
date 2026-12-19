@@ -12,10 +12,28 @@ function createMockFirestore(): {
   store: Map<string, Record<string, unknown>>;
 } {
   const store = new Map<string, Record<string, unknown>>();
-  const makeDoc = (path: string) => ({
-    collection: (sub: string) => ({
-      doc: (id: string) => makeDoc(`${path}/${sub}/${id}`),
+  const makeCollection = (prefix: string) => ({
+    doc: (id: string) => makeDoc(`${prefix}/${id}`),
+    where: (field: string, _op: string, value: unknown) => ({
+      orderBy: (_orderField: string, _dir?: string) => ({
+        limit: (n: number) => ({
+          get: async () => {
+            const docs: Array<{ data: () => Record<string, unknown> }> = [];
+            for (const [k, v] of store.entries()) {
+              if (!k.startsWith(`${prefix}/`) || k.slice(prefix.length + 1).includes('/')) continue;
+              const fv = v[field];
+              if (typeof fv === 'string' && typeof value === 'string' && fv >= value) {
+                docs.push({ data: () => v });
+              }
+            }
+            return { docs: docs.slice(0, n) };
+          },
+        }),
+      }),
     }),
+  });
+  const makeDoc = (path: string) => ({
+    collection: (sub: string) => makeCollection(`${path}/${sub}`),
     get: async () => ({
       exists: store.has(path),
       data: () => store.get(path),
@@ -26,9 +44,7 @@ function createMockFirestore(): {
     },
   });
   const db = {
-    collection: (name: string) => ({
-      doc: (id: string) => makeDoc(`${name}/${id}`),
-    }),
+    collection: (name: string) => makeCollection(name),
   } as unknown as Firestore;
   return { db, store };
 }
@@ -93,7 +109,7 @@ describe('Sentient Mind S4 — Counterfactual Self-Play & Safe Playbook Promotio
     vi.restoreAllMocks();
   });
 
-  it('maintains byte-identical flag-off parity and enforces auth + userId match when on', async () => {
+  it('maintains byte-identical flag-off parity and enforces requireAdmin + closed trigger validation when on', async () => {
     const offRes = makeRes();
     expect(
       await handleSentientSelfPlayRoutes(
@@ -184,14 +200,22 @@ describe('Sentient Mind S4 — Counterfactual Self-Play & Safe Playbook Promotio
     expect(blocked.persisted).toBe(false);
     expect(blocked.blockedReasons.length).toBeGreaterThanOrEqual(1);
 
-    // Server-side crisis hold fails closed even when request body has no safetyHold field
-    store.set('bogle_users/u_crisis', { crisisHold: true });
+    // Server-side crisis_signals record fails closed via hadCrisisWithin even without any user doc hold field
+    store.set('bogle_users/u_crisis/crisis_signals/sig-1', {
+      timestamp: '2026-12-17T12:00:00Z',
+      signals: { severity: 9, suicidalIdeation: true },
+    });
     const crisisHeld = await runCounterfactualSelfPlay(
       'u_crisis',
-      { turns: [RUPTURE_TRACE], agencySignals: HEALTHY_AGENCY },
+      {
+        turns: [RUPTURE_TRACE],
+        agencySignals: HEALTHY_AGENCY,
+        nowIso: '2026-12-18T21:00:00Z',
+      },
       db
     );
     expect(crisisHeld.suppressed).toBe(true);
+    expect(crisisHeld.promoted).toBe(false);
     expect(crisisHeld.persisted).toBe(false);
     expect(store.has('bogle_users/u_crisis/frontier_cognitive/state')).toBe(false);
 
