@@ -131,7 +131,7 @@ export const IDLE_TIMEOUT = {
  * - Delays > 3s feel like "something's wrong"
  * - We aim for < 1s response start, < 3s complete response
  */
-export const PROCESSING_TIMEOUTS = {
+const PROCESSING_TIMEOUTS = {
   /**
    * STATIC fallback for filler injection timing (ms)
    *
@@ -167,7 +167,7 @@ export const PROCESSING_TIMEOUTS = {
  * PHILOSOPHY (Jan 2026): Silence is the enemy. Better a quick "Hmm, let me check"
  * than 2 seconds of dead air. Users forgive slowness if they know you're working.
  */
-export const PROGRESSIVE_TIMEOUTS = {
+const PROGRESSIVE_TIMEOUTS = {
   /**
    * Duration to wait silently before any feedback (ms)
    * Fast responses need no acknowledgment - feels instant
@@ -213,7 +213,7 @@ export const PROGRESSIVE_TIMEOUTS = {
  * If an external API can't respond fast, we use cache/fallback.
  * Users prefer a quick "based on what I know" over waiting 10+ seconds.
  */
-export const API_TIMEOUTS = {
+const API_TIMEOUTS = {
   /** Default timeout for external API calls (ms) - REDUCED from 10s */
   DEFAULT: 5_000,
 
@@ -234,7 +234,7 @@ export const API_TIMEOUTS = {
 // RATE LIMITING
 // ============================================================================
 
-export const RATE_LIMITS = {
+const RATE_LIMITS = {
   /** Minimum interval between handoffs (ms) */
   MIN_HANDOFF_INTERVAL: 1_000,
 
@@ -249,7 +249,7 @@ export const RATE_LIMITS = {
 // CONVERSATION SETTINGS
 // ============================================================================
 
-export const CONVERSATION = {
+const CONVERSATION = {
   /** Maximum turns to keep in memory */
   MAX_TURNS_IN_MEMORY: 100,
 
@@ -264,7 +264,7 @@ export const CONVERSATION = {
 // AUDIO SETTINGS
 // ============================================================================
 
-export const AUDIO = {
+const AUDIO = {
   /** Default audio sample rate */
   SAMPLE_RATE: 48_000,
 
@@ -299,7 +299,7 @@ export const AUDIO = {
  * The proactive response system in transcript-handler.ts is DISABLED when this is true
  * to prevent "conversation_already_has_active_response" race conditions.
  */
-export const VAD_CONFIG = {
+const VAD_CONFIG = {
   /**
    * Speech detection threshold (0.0-1.0)
    * Higher = less sensitive to background noise
@@ -404,7 +404,7 @@ export const VAD_CONFIG = {
  * 2. BREATHING ROOM - Natural pause after greeting for user to settle
  * 3. WARMTH - No aggressive listening that makes user feel rushed
  */
-export const GREETING_CONFIG = {
+const GREETING_CONFIG = {
   /**
    * Grace period AFTER greeting finishes before full VAD sensitivity (ms)
    * This gives the user a moment to:

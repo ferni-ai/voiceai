@@ -64,7 +64,7 @@ async function getBundle(personaId: string): Promise<LoadedPersonaBundle | null>
 /**
  * Clear bundle cache (useful for hot-reloading)
  */
-export function clearBundleCache(personaId?: string): void {
+function clearBundleCache(personaId?: string): void {
   if (personaId) {
     bundleCache.delete(personaId);
   } else {
@@ -81,7 +81,7 @@ export function clearBundleCache(personaId?: string): void {
  *
  * Returns the hook result (prompt to inject, or null if no hook)
  */
-export async function executeHook(
+async function executeHook(
   _event: HookEventType,
   _ctx: ExtensibilityContext & Partial<HookExecutionContext>
 ): Promise<HookExecutionResult | null> {
@@ -92,10 +92,7 @@ export async function executeHook(
 /**
  * Get the prompt from a hook (if it's a prompt-type hook)
  */
-export async function getHookPrompt(
-  event: HookEventType,
-  personaId: string
-): Promise<string | null> {
+async function getHookPrompt(event: HookEventType, personaId: string): Promise<string | null> {
   try {
     const bundle = await getBundle(personaId);
     if (!bundle?.getHooks) {
@@ -122,7 +119,7 @@ export async function getHookPrompt(
 /**
  * Check if a persona has a specific hook enabled
  */
-export async function hasHook(event: HookEventType, personaId: string): Promise<boolean> {
+async function hasHook(event: HookEventType, personaId: string): Promise<boolean> {
   try {
     const bundle = await getBundle(personaId);
     if (!bundle?.getHooks) {
@@ -150,7 +147,7 @@ export async function hasHook(event: HookEventType, personaId: string): Promise<
  *
  * Returns tool definitions that can be merged with the main tool registry
  */
-export async function getLocalToolDefinitions(
+async function getLocalToolDefinitions(
   personaId: string
 ): Promise<Array<{ name: string; description: string; parameters: Record<string, unknown> }>> {
   try {
@@ -214,7 +211,7 @@ export async function executeLocalTool(
 /**
  * Check if a tool name is a local tool for this persona
  */
-export async function isLocalTool(personaId: string, toolName: string): Promise<boolean> {
+async function isLocalTool(personaId: string, toolName: string): Promise<boolean> {
   try {
     const bundle = await getBundle(personaId);
     if (!bundle?.getLocalTools) {
@@ -251,7 +248,7 @@ export async function getCommands(personaId: string): Promise<BundleCommand[]> {
 /**
  * Get a specific command by ID or name
  */
-export async function getCommand(
+async function getCommand(
   personaId: string,
   commandIdOrName: string
 ): Promise<BundleCommand | null> {
@@ -310,7 +307,7 @@ export async function executeCommand(
 /**
  * Get assets (theme, sounds, icons) for a persona
  */
-export async function getAssets(personaId: string): Promise<BundleAssets | null> {
+async function getAssets(personaId: string): Promise<BundleAssets | null> {
   try {
     const bundle = await getBundle(personaId);
     if (!bundle?.getAssets) {
@@ -326,7 +323,7 @@ export async function getAssets(personaId: string): Promise<BundleAssets | null>
 /**
  * Get theme CSS variables for a persona
  */
-export async function getThemeCSS(personaId: string, prefix = 'agent'): Promise<string | null> {
+async function getThemeCSS(personaId: string, prefix = 'agent'): Promise<string | null> {
   try {
     // NOTE: assets-loader.js removed - theme CSS generation not yet implemented
     // Return null to indicate no CSS was generated
@@ -360,14 +357,14 @@ export async function onBeforeResponse(ctx: ExtensibilityContext): Promise<strin
 /**
  * Called after generating a response - executes after_response hook
  */
-export async function onAfterResponse(ctx: ExtensibilityContext): Promise<void> {
+async function onAfterResponse(ctx: ExtensibilityContext): Promise<void> {
   await executeHook('after_response', ctx);
 }
 
 /**
  * Called before a tool is executed - executes before_tool_call hook
  */
-export async function onBeforeToolCall(
+async function onBeforeToolCall(
   ctx: ExtensibilityContext & { toolName: string; toolParams: Record<string, unknown> }
 ): Promise<string | null> {
   const result = await executeHook('before_tool_call', ctx);
@@ -386,16 +383,14 @@ export async function onAfterToolCall(
 /**
  * Called when a handoff occurs - executes on_handoff hook
  */
-export async function onHandoff(
-  ctx: ExtensibilityContext & { targetPersonaId: string }
-): Promise<void> {
+async function onHandoff(ctx: ExtensibilityContext & { targetPersonaId: string }): Promise<void> {
   await executeHook('on_handoff', ctx);
 }
 
 /**
  * Called when a session ends - executes session_end hook
  */
-export async function onSessionEnd(ctx: ExtensibilityContext): Promise<void> {
+async function onSessionEnd(ctx: ExtensibilityContext): Promise<void> {
   await executeHook('session_end', ctx);
 }
 

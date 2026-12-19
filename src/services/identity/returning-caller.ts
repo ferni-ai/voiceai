@@ -81,7 +81,7 @@ const log = createLogger({ module: 'returning-caller' });
 /** Domain separation: this key is only ever used to name returning-caller records. */
 const HASH_PURPOSE = 'returning-caller/phone/v1';
 /** A stated name that isn't the record's holds the record this long: names can be guessed. */
-export const DENY_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
+const DENY_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
 /** Bounds the call-start read: the greeting must not wait on Firestore. */
 const LOOKUP_TIMEOUT_MS = 1200;
 
@@ -228,7 +228,7 @@ export function inReturningCallerFlow(sessionId: string | undefined): boolean {
 }
 
 /** The model's call-start note, the same with or without a record. */
-export function returningCallerAwareness(sessionId: string): string | null {
+function returningCallerAwareness(sessionId: string): string | null {
   return inReturningCallerFlow(sessionId) ? UNKNOWN_CALLER_NOTE : null;
 }
 
@@ -251,7 +251,7 @@ export function returningCallerGreeting(sessionId: string): string | null {
 }
 
 /** Waits before each try to store the tombstone. */
-export const ERASE_WAITS_MS = [0, 150, 600];
+const ERASE_WAITS_MS = [0, 150, 600];
 async function pause(ms: number): Promise<void> {
   await new Promise<void>((resolve) => {
     setTimeout(resolve, ms);
@@ -318,7 +318,7 @@ async function eraseOnce(entry: SessionEntry, store: ReturningCallerStore): Prom
  * note for Ferni's reply: a promise to clear it until the tombstone is
  * stored, a confirmation after. '' on any other turn or session.
  */
-export function returningCallerForgetNote(
+function returningCallerForgetNote(
   sessionId: string | undefined,
   callerWords: string,
   store: ReturningCallerStore = firestoreReturningCallerStore

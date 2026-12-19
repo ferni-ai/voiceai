@@ -30,7 +30,7 @@ const log = createLogger({ module: 'DisconnectDiagnostics' });
 // DISCONNECT REASON MAPPING
 // ============================================================================
 
-export const DISCONNECT_REASONS: Record<
+const DISCONNECT_REASONS: Record<
   number,
   {
     name: string;
@@ -141,7 +141,7 @@ export const DISCONNECT_REASONS: Record<
 /**
  * Get unique instance identifier for logging
  */
-export function getInstanceId(): string {
+function getInstanceId(): string {
   // Use combination of hostname and process ID for uniqueness
   const hostname = os.hostname();
   const { pid } = process;
@@ -159,7 +159,7 @@ export function getInstanceId(): string {
 /**
  * Get instance metadata for logging
  */
-export function getInstanceMetadata(): Record<string, unknown> {
+function getInstanceMetadata(): Record<string, unknown> {
   return {
     instanceId: getInstanceId(),
     hostname: os.hostname(),
@@ -341,7 +341,7 @@ export function logDisconnect(context: DisconnectContext): void {
 /**
  * Log job availability request (for detecting multi-instance conflicts)
  */
-export function logJobAvailability(jobId: string, roomName: string): void {
+function logJobAvailability(jobId: string, roomName: string): void {
   log.info(
     {
       event: 'job_availability',
@@ -357,7 +357,7 @@ export function logJobAvailability(jobId: string, roomName: string): void {
 /**
  * Log job assignment (for detecting multi-instance conflicts)
  */
-export function logJobAssignment(jobId: string, roomName: string): void {
+function logJobAssignment(jobId: string, roomName: string): void {
   log.info(
     {
       event: 'job_assignment',
@@ -373,7 +373,7 @@ export function logJobAssignment(jobId: string, roomName: string): void {
 /**
  * Log job termination with full context
  */
-export function logJobTermination(jobId: string, reason?: string): void {
+function logJobTermination(jobId: string, reason?: string): void {
   log.warn(
     {
       event: 'job_termination',

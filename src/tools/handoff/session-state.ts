@@ -64,7 +64,7 @@ export interface ToolExecutionRecord {
 /**
  * Tool execution context that persists across handoffs.
  */
-export interface ToolExecutionContext {
+interface ToolExecutionContext {
   /** Recent tool executions (last 10) */
   recentTools: ToolExecutionRecord[];
   /** Semantic routing history (last 5 queries with matches) */
@@ -150,9 +150,9 @@ const SESSION_TTL_MS = 30 * 60 * 1000; // 30 minutes of inactivity
 const EVICTION_CHECK_INTERVAL_MS = 5 * 60 * 1000; // Check every 5 minutes
 
 // FIX BUG #10: Handoff handler constants (extracted from magic numbers)
-export const HANDOFF_TIMEOUT_MS = HANDOFF_TIMING.HANDOFF_TIMEOUT_MS;
+const HANDOFF_TIMEOUT_MS = HANDOFF_TIMING.HANDOFF_TIMEOUT_MS;
 export const MAX_HANDOFF_QUEUE_SIZE = 10;
-export const PROGRESS_HEARTBEAT_INTERVAL_MS = 2000;
+const PROGRESS_HEARTBEAT_INTERVAL_MS = 2000;
 
 // Handoff handler session state (for queuing/timeout tracking)
 interface HandoffHandlerState {
@@ -169,7 +169,7 @@ const handoffHandlerStates = new Map<string, HandoffHandlerState>();
 /**
  * Get handoff handler state for a session (for queuing/timeout tracking)
  */
-export function getHandoffSessionState(sessionId: string): HandoffHandlerState {
+function getHandoffSessionState(sessionId: string): HandoffHandlerState {
   let state = handoffHandlerStates.get(sessionId);
   if (!state) {
     state = {
@@ -216,7 +216,7 @@ export function startProgressHeartbeat(
 /**
  * Stop progress heartbeat for a session
  */
-export function stopProgressHeartbeat(sessionId: string): void {
+function stopProgressHeartbeat(sessionId: string): void {
   const state = handoffHandlerStates.get(sessionId);
   if (state?.progressHeartbeat) {
     clearInterval(state.progressHeartbeat);
@@ -227,7 +227,7 @@ export function stopProgressHeartbeat(sessionId: string): void {
 /**
  * Clear handoff session state (call on session end)
  */
-export function clearHandoffSessionState(sessionId: string): void {
+function clearHandoffSessionState(sessionId: string): void {
   const state = handoffHandlerStates.get(sessionId);
   if (state) {
     if (state.timeoutTimer) clearTimeout(state.timeoutTimer);
@@ -699,7 +699,7 @@ const RESULT_SUMMARY_MAX_LENGTH = 200;
  * });
  * ```
  */
-export function recordToolExecution(
+function recordToolExecution(
   state: HandoffSessionState,
   execution: Omit<ToolExecutionRecord, 'timestamp'>
 ): void {

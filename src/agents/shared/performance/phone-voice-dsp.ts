@@ -24,19 +24,19 @@
  * @module agents/shared/performance/phone-voice-dsp
  */
 
-export const BAND_LOW_HZ = 300;
-export const BAND_HIGH_HZ = 3400;
-export const PRESENCE_HZ = 2000;
-export const PRESENCE_DB = 4;
-export const COMP_THRESHOLD_DBFS = -24;
-export const COMP_RATIO = 2.5;
-export const COMP_KNEE_DB = 6;
+const BAND_LOW_HZ = 300;
+const BAND_HIGH_HZ = 3400;
+const PRESENCE_HZ = 2000;
+const PRESENCE_DB = 4;
+const COMP_THRESHOLD_DBFS = -24;
+const COMP_RATIO = 2.5;
+const COMP_KNEE_DB = 6;
 /** Active speech level for the phone (G.711 nominal speech is about -20 dBm0). */
 export const TARGET_RMS_DBFS = -20;
 export const LEVELLER_RANGE_DB = { min: -6, max: 9 } as const;
 /** Below this short-term level the leveller holds (pauses, breaths, room). */
-export const LEVELLER_GATE_DBFS = -45;
-export const CEILING_DBFS = -1;
+const LEVELLER_GATE_DBFS = -45;
+const CEILING_DBFS = -1;
 export const CEILING = 10 ** (CEILING_DBFS / 20);
 
 const dbToLin = (db: number): number => 10 ** (db / 20);

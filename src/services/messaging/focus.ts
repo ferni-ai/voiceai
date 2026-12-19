@@ -14,14 +14,14 @@ import { createHash } from 'node:crypto';
 import { isValidTimeZone, wallTimeIn, zonedWallTimeToUtc } from '../../utils/time-zone.js';
 import type { FocusKind, PolicyCtx } from './types.js';
 
-export const FOCUS_KINDS: readonly FocusKind[] = ['sleep', 'work', 'other'];
+const FOCUS_KINDS: readonly FocusKind[] = ['sleep', 'work', 'other'];
 const HOUR_MS = 3_600_000;
 /** If "off" never arrives: Sleep ends by 12 h or 10:00 their time, whichever is first; else 10 h. */
-export const SLEEP_CAP_MS = 12 * HOUR_MS;
-export const OTHER_CAP_MS = 10 * HOUR_MS;
-export const SLEEP_WAKE_HOUR = 10;
+const SLEEP_CAP_MS = 12 * HOUR_MS;
+const OTHER_CAP_MS = 10 * HOUR_MS;
+const SLEEP_WAKE_HOUR = 10;
 /** More devices than anyone owns: past it, the ones not holding are forgotten first. */
-export const MAX_DEVICES = 8;
+const MAX_DEVICES = 8;
 
 export interface FocusPost {
   readonly held: boolean;
@@ -79,7 +79,7 @@ export function focusCapUntil(since: Date, kind: FocusKind, zone: string | undef
   return wake < flat ? wake : flat;
 }
 
-export const deviceKey = (deviceId: string): string =>
+const deviceKey = (deviceId: string): string =>
   createHash('sha256').update(deviceId).digest('hex').slice(0, 16);
 
 const isLive = (r: FocusRecord | undefined, now: Date): r is FocusRecord =>

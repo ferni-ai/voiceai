@@ -31,7 +31,7 @@ export function moveOutcomesEnabled(env: Env = process.env): boolean {
 }
 
 /** What a caller turn was like, never what was said. */
-export interface CallerTurn {
+interface CallerTurn {
   words: number;
   /** Opening up: a feeling, a worry, something they haven't told anyone. */
   disclosure: boolean;
@@ -73,7 +73,7 @@ const DROPPED =
 const GOODBYE =
   /\b(?:bye|goodbye|good night|talk (?:to you )?(?:later|soon|tomorrow)|gotta go|have to go|i'?ll let you go|see ya)\b/i;
 
-export function callerTurn(text: string): CallerTurn {
+function callerTurn(text: string): CallerTurn {
   return {
     words: text.split(/\s+/).filter(Boolean).length,
     disclosure: DISCLOSURE.test(text),
@@ -86,7 +86,7 @@ export function callerTurn(text: string): CallerTurn {
 const NOT_TOPICS = new Set(['ferni', 'maya', 'jordan', 'alex', 'peter', 'nayan', 'joel']);
 
 /** Capitalised words not opening a sentence: names, places, things. */
-export function namesIn(text: string): Set<string> {
+function namesIn(text: string): Set<string> {
   const out = new Set<string>();
   for (const sentence of text.split(/[.!?]+\s+/)) {
     for (const word of sentence.split(/\s+/).slice(1)) {
@@ -98,7 +98,7 @@ export function namesIn(text: string): Set<string> {
 }
 
 /** The moves a turn's reminder asked for. */
-export function movesFor(turn: TurnShape): string[] {
+function movesFor(turn: TurnShape): string[] {
   const moves = turn.extras.filter((id) => id !== 'model_shape');
   const r = turn.reminder;
   if (r.includes(SECOND_STORY)) moves.push('second_story');
@@ -113,7 +113,7 @@ const bySession = new WeakMap<object, MoveLog>();
 const byId = new Map<string, MoveLog>();
 const STALE_MS = 12 * 60 * 60 * 1000; // a log never taken (no summary saved) is dropped
 
-export function startMoveLog(session: object, sessionId: string, now = Date.now()): MoveLog {
+function startMoveLog(session: object, sessionId: string, now = Date.now()): MoveLog {
   for (const [id, old] of byId) if (now - old.startedAt > STALE_MS) byId.delete(id);
   const moveLog: MoveLog = {
     sessionId,
@@ -174,7 +174,7 @@ export function noteMove(session: object, move: string): void {
 }
 
 /** What Ferni said in reply (one of possibly several messages), as he said it. */
-export function noteReply(session: object, text: string, interrupted: boolean): void {
+function noteReply(session: object, text: string, interrupted: boolean): void {
   const moveLog = bySession.get(session);
   const entry = moveLog?.entries.at(-1);
   if (!moveLog || !entry) return;

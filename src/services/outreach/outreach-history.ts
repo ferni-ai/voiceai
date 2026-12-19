@@ -32,15 +32,15 @@ const log = getLogger().child({ module: 'outreach-history' });
 // TYPES
 // ============================================================================
 
-export interface OutreachAttempt extends OutreachAttemptEntity {
+interface OutreachAttempt extends OutreachAttemptEntity {
   id: string;
 }
 
-export interface OutreachResponse extends OutreachResponseEntity {
+interface OutreachResponse extends OutreachResponseEntity {
   id: string;
 }
 
-export interface OutreachStats {
+interface OutreachStats {
   totalAttempts: number;
   byType: Record<string, number>;
   byChannel: Record<string, number>;
@@ -103,7 +103,7 @@ export async function recordOutreachAttempt(
 /**
  * Update outreach attempt status (e.g., delivered)
  */
-export async function updateOutreachStatus(
+async function updateOutreachStatus(
   userId: string,
   attemptId: string,
   status: 'pending' | 'sent' | 'delivered' | 'failed',
@@ -130,7 +130,7 @@ export async function updateOutreachStatus(
 /**
  * Record user's response to outreach
  */
-export async function recordOutreachResponse(
+async function recordOutreachResponse(
   userId: string,
   outreachId: string,
   response: Omit<OutreachResponseEntity, 'outreachId' | 'timestamp'>
@@ -213,9 +213,7 @@ async function learnFromResponse(
 /**
  * Get user's outreach preferences
  */
-export async function getOutreachPreferences(
-  userId: string
-): Promise<OutreachPreferenceEntity | null> {
+async function getOutreachPreferences(userId: string): Promise<OutreachPreferenceEntity | null> {
   try {
     const db = (await import('../../utils/firebase-admin-app.js')).getAdminFirestore();
     const doc = await db.doc(`bogle_users/${userId}/settings/outreach_preferences`).get();
@@ -230,7 +228,7 @@ export async function getOutreachPreferences(
 /**
  * Update user's outreach preferences
  */
-export async function updateOutreachPreferences(
+async function updateOutreachPreferences(
   userId: string,
   preferences: Partial<OutreachPreferenceEntity>
 ): Promise<void> {
@@ -492,7 +490,7 @@ function analyzeOutreachTiming(
 /**
  * Get outreach statistics for a user
  */
-export async function getOutreachStats(userId: string, daysBack = 90): Promise<OutreachStats> {
+async function getOutreachStats(userId: string, daysBack = 90): Promise<OutreachStats> {
   try {
     const db = (await import('../../utils/firebase-admin-app.js')).getAdminFirestore();
     const cutoffDate = new Date(Date.now() - daysBack * 24 * 60 * 60 * 1000).toISOString();
@@ -635,7 +633,7 @@ export async function getOutreachStats(userId: string, daysBack = 90): Promise<O
 /**
  * Should we reach out to this user right now?
  */
-export async function shouldOutreach(
+async function shouldOutreach(
   userId: string,
   outreachType: string,
   channel: 'voice' | 'sms' | 'push' | 'email'

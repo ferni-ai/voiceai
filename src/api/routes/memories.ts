@@ -96,7 +96,7 @@ function extractPatternsFromProfile(profile: AnyRecord | null): Pattern[] {
 }
 
 /** GET /api/cognitive/memories - What I've Learned */
-export async function handleGetCognitiveMemories(
+async function handleGetCognitiveMemories(
   req: IncomingMessage,
   res: ServerResponse,
   parsedUrl: URL
@@ -170,7 +170,7 @@ export async function handleGetCognitiveMemories(
 }
 
 /** DELETE /api/cognitive/memories/:id - Forget a specific memory */
-export async function handleDeleteMemory(
+async function handleDeleteMemory(
   req: IncomingMessage,
   res: ServerResponse,
   parsedUrl: URL,
@@ -216,7 +216,7 @@ export async function handleDeleteMemory(
  * Returns insights like upcoming important dates, growth celebrations,
  * comfort pattern guidance, and topic absences.
  */
-export async function handleGetSuperhumanInsights(
+async function handleGetSuperhumanInsights(
   req: IncomingMessage,
   res: ServerResponse,
   parsedUrl: URL
@@ -301,7 +301,7 @@ export async function handleGetSuperhumanInsights(
  * Returns memories and events from the same day in previous years.
  * Uses the new Memory Lane service for consistent format with highlights.
  */
-export async function handleGetOnThisDay(
+async function handleGetOnThisDay(
   req: IncomingMessage,
   res: ServerResponse,
   parsedUrl: URL
@@ -371,7 +371,7 @@ export async function handleGetOnThisDay(
  *   - persona: filter by persona ID
  *   - cursor: pagination cursor
  */
-export async function handleGetHighlights(
+async function handleGetHighlights(
   req: IncomingMessage,
   res: ServerResponse,
   parsedUrl: URL
@@ -443,7 +443,7 @@ export async function handleGetHighlights(
  *   - cursor: pagination cursor
  *   - groupBy: 'month' or 'year' (default 'month')
  */
-export async function handleGetTimeline(
+async function handleGetTimeline(
   req: IncomingMessage,
   res: ServerResponse,
   parsedUrl: URL
@@ -520,7 +520,7 @@ export async function handleGetTimeline(
  *
  * Body: { reaction: 'loved' | 'dismissed' | 'shared' | 'revisited' }
  */
-export async function handleMemoryReaction(
+async function handleMemoryReaction(
   req: IncomingMessage,
   res: ServerResponse,
   parsedUrl: URL,

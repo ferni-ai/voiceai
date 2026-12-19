@@ -37,7 +37,7 @@ const log = getLogger().child({ module: 'FeatureExtraction' });
  * Error thrown when native feature extraction module is unavailable.
  * Provides actionable instructions for building the module.
  */
-export class NativeFeatureExtractionUnavailableError extends Error {
+class NativeFeatureExtractionUnavailableError extends Error {
   readonly code = 'NATIVE_FEATURE_EXTRACTION_UNAVAILABLE';
   readonly buildInstructions: string;
 
@@ -70,13 +70,13 @@ This ensures consistent performance and prevents silent degradation.
 // ============================================================================
 
 /** Pitch estimation result from native module */
-export interface NativePitchEstimateResult {
+interface NativePitchEstimateResult {
   pitchHz: number;
   confidence: number;
 }
 
 /** Frame features result from native module */
-export interface NativeFrameFeaturesResult {
+interface NativeFrameFeaturesResult {
   pitchHz: number;
   pitchConfidence: number;
   energyDb: number;
@@ -156,7 +156,7 @@ function tryLoadNativeModule(): NativeAudioModule | null {
 }
 
 /** Check if native feature extraction is available */
-export function isNativeFeatureExtractionAvailable(): boolean {
+function isNativeFeatureExtractionAvailable(): boolean {
   return tryLoadNativeModule() !== null;
 }
 
@@ -185,7 +185,7 @@ export function getNativeFeatureExtractionLoadError(): string | null {
  * @returns Pitch in Hz and confidence (0-1)
  * @throws {NativeFeatureExtractionUnavailableError} if native unavailable
  */
-export function estimatePitchNative(
+function estimatePitchNative(
   samples: Float32Array,
   sampleRate: number,
   minPitch: number = 50,
