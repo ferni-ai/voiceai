@@ -18,6 +18,7 @@ import {
   type EpistemicCheckInput,
 } from '../../../services/epistemic-repair/index.js';
 import { parseJsonBodySafe } from '../../../utils/ddos-protection.js';
+import { handleBeyond2030CertificateRoutes } from './beyond2030-certificates.js';
 
 function sendJson(res: ServerResponse, statusCode: number, data: unknown): void {
   res.writeHead(statusCode, { 'Content-Type': 'application/json' });
@@ -82,6 +83,8 @@ export async function handleFrontierEpistemicRoutes(
   res: ServerResponse,
   pathname: string
 ): Promise<boolean> {
+  if (pathname === '/api/vibe/epistemic-certificate')
+    return handleBeyond2030CertificateRoutes(req, res, pathname);
   const isEpistemic = pathname === '/api/vibe/epistemic-check';
   const isRepair = pathname === '/api/vibe/alliance-repair';
   if (!isEpistemic && !isRepair) return false;
