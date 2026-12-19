@@ -13,6 +13,7 @@ import type { IncomingMessage, ServerResponse } from 'http';
 import { readDashboardSummaryFromBq } from '../services/analytics/bq-admin-call-readers.js';
 import { createLogger } from '../utils/safe-logger.js';
 import { rateLimit, requireAdmin } from './auth-middleware.js';
+import { handleFrontierOtelCorrelatorRoute } from '../servers/api/routes/frontier-otel-correlator.js';
 import { handleCorsPreflightIfNeeded } from './helpers.js';
 
 const log = createLogger({ module: 'DashboardMetricsAPI' });
@@ -247,7 +248,12 @@ export async function handleDashboardMetricsRoutes(
   pathname: string
 ): Promise<boolean> {
   if (handleCorsPreflightIfNeeded(req, res)) return true;
-  if (req.method !== 'GET') return false;
+  if (
+    req.method !== 'GET' &&
+    !(pathname === '/api/metrics/voice-trace-correlate' && req.method === 'POST')
+  ) {
+    return false;
+  }
   if (rateLimit(req, res, { maxRequests: 100, windowMs: 60000, keyPrefix: 'dashboard-metrics' })) {
     return true;
   }
@@ -255,6 +261,10 @@ export async function handleDashboardMetricsRoutes(
   if (!auth) return true;
 
   try {
+    if (pathname === '/api/metrics/voice-trace-correlate' && req.method === 'POST') {
+      await handleFrontierOtelCorrelatorRoute(req, res);
+      return true;
+    }
     if (pathname === '/api/metrics/summary') return await sendMetricsSummary(res);
     if (pathname === '/api/metrics/sessions') return await sendMetricsSessions(res);
     if (pathname === '/api/metrics') return await sendFullMetrics(res);
