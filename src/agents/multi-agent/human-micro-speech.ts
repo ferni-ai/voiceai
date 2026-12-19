@@ -11,6 +11,10 @@
  */
 
 import { flagOn, type Env } from '../../config/env-flag.js';
+import {
+  runUnifiedCognitiveBus,
+  type UnifiedCognitiveBusInput,
+} from '../../services/cognitive-bus/index.js';
 import { buildHumanDelightCue } from './human-delight-engine.js';
 
 function humanMicroSpeechProsodyOn(env: Env = process.env): boolean {
@@ -133,12 +137,19 @@ export function buildHumanMicroSpeechDirective(params: {
   readonly turnIndex: number;
   readonly callerLaughterDetected?: boolean;
   readonly recentQuestionEnded?: boolean;
+  readonly cognitiveSignals?: UnifiedCognitiveBusInput;
   readonly env?: Env;
 }): MicroSpeechDirective | null {
   const env = params.env ?? process.env;
   if (!humanMicroSpeechProsodyOn(env)) return null;
   const clean = params.transcript.trim();
   if (!clean || callerRequestedDetail(clean)) return null;
+
+  const cognitiveBusNote =
+    params.cognitiveSignals && flagOn('UNIFIED_COGNITIVE_BUS', env)
+      ? runUnifiedCognitiveBus(params.cognitiveSignals)
+      : null;
+  if (cognitiveBusNote?.safetySuppressed) return null;
 
   const livingTexture = flagOn('LIVING_SONIC_TEXTURE', env);
   const mood = resolveMood(clean, params.callerLaughterDetected);
@@ -157,6 +168,7 @@ export function buildHumanMicroSpeechDirective(params: {
     env,
   });
   const baseCue = `Voice cadence (${voiceStyle}): ${elasticLength}. ${resolveMicroTexture(mood, livingTexture, params.turnIndex)} ${questionNote}`;
-  const cue = delightNote ? `${baseCue} ${delightNote}` : baseCue;
+  const withDelight = delightNote ? `${baseCue} ${delightNote}` : baseCue;
+  const cue = cognitiveBusNote?.cue ? `${withDelight} ${cognitiveBusNote.cue}` : withDelight;
   return { cue, mood, allowLaughterTag: mood === 'playful', suppressTrailingQuestion };
 }
