@@ -64,6 +64,12 @@ interface WorkerStatsResponse {
 // ROUTE HANDLER
 // ============================================================================
 
+async function dispatchWafVerify(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
+  const { handleFrontierWafVerifyRoute } =
+    await import('../servers/api/routes/frontier-waf-verifier.js');
+  return handleFrontierWafVerifyRoute(req, res);
+}
+
 /**
  * Handle worker routes.
  *
@@ -85,7 +91,8 @@ export async function handleWorkerRoutes(
   const isStats = pathname === '/api/workers/stats' && req.method === 'GET';
   const isHealth = pathname === '/api/workers/health' && req.method === 'GET';
   const isFlush = pathname === '/api/workers/flush' && req.method === 'POST';
-  if (!isStats && !isHealth && !isFlush) {
+  const isWafVerify = pathname === '/api/workers/waf-ingress-verify' && req.method === 'POST';
+  if (!isStats && !isHealth && !isFlush && !isWafVerify) {
     return false;
   }
 
@@ -93,6 +100,8 @@ export async function handleWorkerRoutes(
   if (!auth) {
     return true;
   }
+
+  if (isWafVerify) return dispatchWafVerify(req, res);
 
   // GET /api/workers/stats - Comprehensive worker statistics (admin only)
   if (isStats) {
