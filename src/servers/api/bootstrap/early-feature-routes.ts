@@ -12,6 +12,7 @@ import { handleVisualStorytellingRoutes } from '../../../api/visual-storytelling
 import { handleShareRoutes } from '../../../api/routes/share-routes.js';
 import { handleCreativeYouRoutes } from '../../../api/routes/creative-you-routes.js';
 import { handleMusicalYouRoutes } from '../../../api/routes/musical-you-routes.js';
+import { handleFrontierCommitmentWatchdogRoute } from '../routes/frontier-commitment-watchdog.js';
 import { runIsolatedRoute } from './route-helpers.js';
 
 async function dispatchShareAndCreativeRoutes(
@@ -43,6 +44,13 @@ export async function dispatchEarlyFeatureRoutes(
   pathname: string,
   parsedUrl: URL
 ): Promise<boolean> {
+  if (pathname === '/api/frontier/commitment-watchdog') {
+    const handled = await runIsolatedRoute('Frontier commitment watchdog', res, () =>
+      handleFrontierCommitmentWatchdogRoute(req, res, pathname)
+    );
+    if (handled) return true;
+  }
+
   if (pathname.startsWith('/api/insights/')) {
     const handled = await runIsolatedRoute(
       'Insights',
