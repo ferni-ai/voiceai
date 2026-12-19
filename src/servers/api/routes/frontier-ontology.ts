@@ -124,7 +124,7 @@ export async function handleFrontierOntologyRoutes(
   res: ServerResponse,
   subPath: string
 ): Promise<boolean> {
-  if (await handleBeyond2030MediationRoutes(req, res, subPath)) return true;
+  if (subPath === 'mediated-bargaining') return handleBeyond2030MediationRoutes(req, res, subPath);
   if (subPath !== 'sheaf-coherence' && subPath !== 'hyperbolic-zoom') return false;
   if (!flagOn('FRONTIER_SHEAF_COHERENCE')) return false;
   if (req.method !== 'POST') {
