@@ -25,7 +25,7 @@ import type { PersonaConfig, PersonaId } from '../../personas/types.js';
 import type { ConversationManager } from '../../services/conversation-manager.js';
 import { diag } from '../../services/diagnostic-logger.js';
 import { modelConfig } from '../../services/model-config.js';
-import type { SessionServices } from '../../services/types.js';
+import type { SessionServices } from '../../services/index.js';
 import { getLogger, replyForLog } from '../../utils/safe-logger.js';
 import { callerTimeZoneFor } from '../../utils/caller-time-zone.js';
 import type { UserData } from '../shared/types.js';
@@ -42,7 +42,7 @@ import { isMemberIdentity } from '../../services/identity/member-identity.js';
 // Get the model provider (singleton)
 const modelProvider = getModelProvider();
 // FIX: Import speech cleanup to prevent memory leaks on agent cleanup
-import { cleanupSpeechSession } from '../../speech/session-cleanup.js';
+import { cleanupSpeechSession } from '../../speech/index.js';
 // FIX: Import retry counter cleanup for WeakMap session GC
 import { clearRetryCounter } from '../shared/sanitizer/index.js';
 // Speech coordination for centralized speech management
@@ -89,7 +89,7 @@ import {
   getToolsForAgent,
   initializeToolOrchestrator,
   isOrchestratorInitialized,
-} from '../../tools/orchestrator/voice-agent-integration.js';
+} from '../../tools/orchestrator/index.js';
 import * as toolPolicy from '../../tools/orchestrator/persona-tool-policy.js'; // PERSONA_TOOL_POLICY
 // Tool Gateway (2026 architecture) - tiered loading, predictive prefetch
 import { getToolGateway } from '../../tools/gateway/index.js';

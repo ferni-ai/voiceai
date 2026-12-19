@@ -31,7 +31,7 @@
  */
 import { PRIVACY_TOOLS } from '../../config/privacy-tools.js';
 import { LEAN_ALWAYS_ON_TOOLS } from '../../config/same-turn-tools-config.js';
-import { getCanonicalPersonaId } from '../../personas/voice-registry.js';
+import { getCanonicalPersonaId } from '../../personas/index.js';
 import { withTeammateTool } from '../../tools/handoff/locked-teammates.js';
 import type { ToolContext, ToolDomain } from '../../tools/registry/index.js';
 import { createLogger } from '../../utils/safe-logger.js';

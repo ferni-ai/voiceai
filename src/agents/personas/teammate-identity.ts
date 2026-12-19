@@ -20,7 +20,7 @@
  */
 
 import { flagOn, type Env } from '../../config/env-flag.js';
-import { isCoach } from '../../personas/persona-ids.js';
+import { isCoach } from '../../personas/index.js';
 import { getPersonaPronouns } from '../../personas/persona-pronouns.js';
 import { getPersonaDisplayName } from '../../personas/voice-registry.js';
 

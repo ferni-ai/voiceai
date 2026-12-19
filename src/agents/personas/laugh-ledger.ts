@@ -18,8 +18,8 @@
 
 import { flagOn, type Env } from '../../config/env-flag.js';
 import type { LaughGate } from '../../speech/tts-gateway/director/types.js';
-import { isHeavyMoment } from '../../speech/adaptive-ssml/heavy-moment.js';
-import { crisisRiskThisCall } from '../../services/safety/crisis-call-risk.js';
+import { isHeavyMoment } from '../../speech/adaptive-ssml/index.js';
+import { crisisRiskThisCall } from '../../services/safety/index.js';
 import { classifyBackchannelContext } from '../integrations/backchannel-context.js';
 import { callerBright, callerLaughed, callerVenting, regexSignals } from './turn-extras.js';
 import type { TurnSignals } from './turn-extras.js';

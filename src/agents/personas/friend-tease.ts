@@ -28,7 +28,7 @@
 import type { llm } from '@livekit/agents';
 
 import { flagOn, type Env } from '../../config/env-flag.js';
-import { isHeavyMoment } from '../../speech/adaptive-ssml/heavy-moment.js';
+import { isHeavyMoment } from '../../speech/adaptive-ssml/index.js';
 import { ferniSpeaking } from './ferni-playful.js';
 import { soundsLow } from './ferni-self-share.js';
 import { callerTurnsOf } from './happy-exits.js';
