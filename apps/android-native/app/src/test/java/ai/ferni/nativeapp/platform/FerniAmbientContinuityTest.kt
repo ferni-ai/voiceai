@@ -171,5 +171,44 @@ class FerniAmbientContinuityTest {
         )
         assertEquals(AppFunctionStatus.INVALID_INPUT, controlChar.status)
         assertNull(controlChar.deepLinkUri)
+
+        for (badPayload in listOf("note\u007Fdel", "note\u0085nel")) {
+            val rejected = FerniAppFunctionsRouter.dispatch(
+                AppFunctionInvocation(FerniAppFunctionAction.CAPTURE_AMBIENT_MEMO, payload = badPayload),
+                sdkInt = 36,
+            )
+            assertEquals(AppFunctionStatus.INVALID_INPUT, rejected.status)
+            assertNull(rejected.deepLinkUri)
+        }
+
+        val stripped = FerniLiveUpdateProgress.buildState(
+            phase = LiveUpdatePhase.WORKING_ON_ERRAND,
+            personaName = "Ma\u007Fya\u0085",
+            errandHint = "Book\u007F table\u0085 soon",
+        )
+        assertEquals("Maya", stripped.title)
+        assertEquals("Working on errand: Book table soon", stripped.publicSubtitle)
+    }
+
+    @Test
+    fun appFunctionsRouterRejectsForgedOrMismatchedDeepLinks() {
+        val valid = FerniAppFunctionsRouter.dispatch(
+            AppFunctionInvocation(FerniAppFunctionAction.CHECK_ACTIVE_ERRAND_STATUS),
+            sdkInt = 36,
+        )
+        assertTrue(FerniAppFunctionsRouter.isAllowedDeepLink(valid))
+
+        val forgedHost = valid.copy(deepLinkUri = "https://evil.example")
+        val forgedTraversal = valid.copy(deepLinkUri = "ferni://errands/../evil")
+        val mismatchedAction = valid.copy(
+            functionId = FerniAppFunctionAction.START_VOICE_CHECK_IN.functionId,
+            deepLinkUri = FerniAppFunctionAction.CHECK_ACTIVE_ERRAND_STATUS.deepLinkUri,
+        )
+        val blocked = valid.copy(status = AppFunctionStatus.BLOCKED_SAFETY_HOLD)
+
+        assertFalse(FerniAppFunctionsRouter.isAllowedDeepLink(forgedHost))
+        assertFalse(FerniAppFunctionsRouter.isAllowedDeepLink(forgedTraversal))
+        assertFalse(FerniAppFunctionsRouter.isAllowedDeepLink(mismatchedAction))
+        assertFalse(FerniAppFunctionsRouter.isAllowedDeepLink(blocked))
     }
 }

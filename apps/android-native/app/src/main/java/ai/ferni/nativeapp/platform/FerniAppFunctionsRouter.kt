@@ -17,22 +17,14 @@ enum class FerniAppFunctionAction(
     CHECK_ACTIVE_ERRAND_STATUS("ai.ferni.appfunctions.CheckActiveErrandStatus", "CheckActiveErrandStatus", "ferni://errands", false),
 }
 
-data class AppFunctionInvocation(
-    val action: FerniAppFunctionAction,
-    val payload: String? = null,
-    val isSafetyHold: Boolean = false,
-)
+data class AppFunctionInvocation(val action: FerniAppFunctionAction, val payload: String? = null, val isSafetyHold: Boolean = false)
 
 enum class AppFunctionStatus { ACCEPTED, BLOCKED_SAFETY_HOLD, INVALID_INPUT }
 
 /** Zero-PII result envelope returned to OS AppFunctions callers; never echoes raw user text. */
 data class AppFunctionResultEnvelope(
-    val functionId: String,
-    val status: AppFunctionStatus,
-    val summary: String,
-    val deepLinkUri: String?,
-    val redacted: Boolean,
-    val api36AppFunctionsSupported: Boolean,
+    val functionId: String, val status: AppFunctionStatus, val summary: String,
+    val deepLinkUri: String?, val redacted: Boolean, val api36AppFunctionsSupported: Boolean,
 )
 
 /** Validates and routes Android 16 AppFunctions actions with bounds, safety-hold gating, and deep links. */
@@ -62,8 +54,14 @@ object FerniAppFunctionsRouter {
         return AppFunctionResultEnvelope(action.functionId, AppFunctionStatus.ACCEPTED, acceptedSummary(action), action.deepLinkUri, redacted, supported)
     }
 
+    fun isAllowedDeepLink(result: AppFunctionResultEnvelope): Boolean {
+        if (result.status != AppFunctionStatus.ACCEPTED) return false
+        val uriString = result.deepLinkUri ?: return false
+        return FerniAppFunctionAction.entries.any { it.functionId == result.functionId && it.deepLinkUri == uriString }
+    }
+
     fun buildDeepLinkIntent(context: Context, result: AppFunctionResultEnvelope): Intent? {
-        if (result.status != AppFunctionStatus.ACCEPTED) return null
+        if (!isAllowedDeepLink(result)) return null
         val uriString = result.deepLinkUri ?: return null
         return Intent(Intent.ACTION_VIEW, Uri.parse(uriString)).apply {
             setPackage(context.packageName)
@@ -75,7 +73,7 @@ object FerniAppFunctionsRouter {
     private fun isValidPayload(action: FerniAppFunctionAction, payload: String?): Boolean {
         if (payload == null) return !action.requiresPayload
         if (payload.length > MAX_INPUT_CHARS) return false
-        if (payload.any { it.code < 0x20 && it != '\n' && it != '\r' && it != '\t' }) return false
+        if (payload.any { it.isISOControl() && it != '\n' && it != '\r' && it != '\t' }) return false
         return !action.requiresPayload || payload.trim().isNotEmpty()
     }
 

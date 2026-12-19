@@ -21,13 +21,17 @@ public struct ActionButtonVoiceMemoIntent: AppIntent {
         guard SensorPackGate.isSensorPackEnabled() else {
             return .result(dialog: "Voice memo capture isn't turned on yet.")
         }
+        let isSafetyHeld = CrisisMarker.thisCall || CrisisMarker.latestCallHadCrisis
+        if isSafetyHeld {
+            return .result(dialog: "Voice memo capture is paused right now.")
+        }
         if let rawNote = note, !rawNote.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            guard let brief = await OnDeviceMemoDistiller().distill(rawMemo: rawNote) else {
+            guard let brief = await OnDeviceMemoDistiller().distill(rawMemo: rawNote, safetyHold: isSafetyHeld) else {
                 return .result(dialog: "Ready whenever you want to capture a note.")
             }
-            let info: [String: Any] = ["headline": brief.headline, "actionKind": brief.actionKind.rawValue, "followUpWindow": brief.followUpWindow.rawValue, "zeroNetwork": brief.zeroNetwork]
+            let info: [String: Any] = ["actionKind": brief.actionKind.rawValue, "followUpWindow": brief.followUpWindow.rawValue, "redactedCount": brief.redactedCount, "zeroNetwork": brief.zeroNetwork]
             NotificationCenter.default.post(name: .ferniActionButtonMemoRequested, object: nil, userInfo: info)
-            return .result(dialog: "Saved your note on-device.")
+            return .result(dialog: "Noted on-device — opening Ferni.")
         }
         NotificationCenter.default.post(name: .ferniActionButtonMemoRequested, object: nil)
         return .result(dialog: "Listening for your note.")

@@ -2,6 +2,7 @@ package ai.ferni.nativeapp.platform
 
 import android.app.Notification
 import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
 
 /** Ambient phases for Android 16 `Notification.ProgressStyle` Live Updates and <= 15 fallback. */
@@ -22,15 +23,9 @@ data class LiveUpdateSegmentSpec(val length: Int, val completed: Boolean)
 
 /** Lock-screen-safe progress state carrying zero transcript or caller PII. */
 data class LiveUpdateState(
-    val phase: LiveUpdatePhase,
-    val title: String,
-    val publicSubtitle: String,
-    val shortChipText: String,
-    val progress: Int,
-    val maxProgress: Int = FerniLiveUpdateProgress.MAX_PROGRESS,
-    val indeterminate: Boolean,
-    val suppressed: Boolean,
-    val segments: List<LiveUpdateSegmentSpec>,
+    val phase: LiveUpdatePhase, val title: String, val publicSubtitle: String, val shortChipText: String,
+    val progress: Int, val maxProgress: Int = FerniLiveUpdateProgress.MAX_PROGRESS,
+    val indeterminate: Boolean, val suppressed: Boolean, val segments: List<LiveUpdateSegmentSpec>,
 )
 
 /** Builds Android 16 `Notification.ProgressStyle` Live Updates with <= 15 fallback and safety-hold suppression. */
@@ -73,12 +68,19 @@ object FerniLiveUpdateProgress {
         if (state.suppressed) return builder.setVisibility(Notification.VISIBILITY_SECRET)
         builder.setVisibility(Notification.VISIBILITY_PRIVATE)
         if (usesAndroid16ProgressStyle(sdkInt) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+            return Api36ProgressStyle.apply(builder, state)
+        }
+        return builder.setProgress(state.maxProgress, state.progress, state.indeterminate)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.BAKLAVA)
+    private object Api36ProgressStyle {
+        fun apply(builder: Notification.Builder, state: LiveUpdateState): Notification.Builder {
             val style = Notification.ProgressStyle()
                 .setProgress(state.progress).setProgressIndeterminate(state.indeterminate).setStyledByProgress(true)
             state.segments.forEach { style.addProgressSegment(Notification.ProgressStyle.Segment(it.length)) }
             return builder.setStyle(style).setShortCriticalText(state.shortChipText)
         }
-        return builder.setProgress(state.maxProgress, state.progress, state.indeterminate)
     }
 
     fun applyToCompatBuilder(builder: NotificationCompat.Builder, state: LiveUpdateState): NotificationCompat.Builder {
@@ -95,5 +97,5 @@ object FerniLiveUpdateProgress {
     }
 
     private fun cleanText(raw: String): String =
-        raw.filter { it >= ' ' || it == '\t' || it == '\n' }.trim().replace(Regex("""\s+"""), " ")
+        raw.filter { !it.isISOControl() || it == '\t' || it == '\n' }.trim().replace(Regex("""\s+"""), " ")
 }
