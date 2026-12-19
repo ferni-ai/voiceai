@@ -27,6 +27,7 @@ import { outboundPartiesFor } from '../shared/outbound-opener.js';
 import { prefetchUserCommitments } from '../../services/superhuman/commitment-prefetch.js';
 import { flagOn } from '../../config/env-flag.js';
 import {
+  cleanupSpeakerCheckSession,
   createSpeakerChangePrompter,
   listenForSpeakerCheckReplies,
   registerSpeakerCheckSession,
@@ -359,7 +360,12 @@ export function setupSpeakerChangeDetection(
     };
     speakerChangeDetector.on('speaker_changed', onSpeakerChanged);
     const stopReplies = listenForSpeakerCheckReplies(room, sessionId, userId);
+    const onDisconnected = (): void => {
+      cleanupSpeakerCheckSession(sessionId);
+    };
+    room.once('disconnected', onDisconnected);
     registerSpeakerCheckSession(sessionId, () => {
+      room.off('disconnected', onDisconnected);
       speakerChangeDetector.off('speaker_changed', onSpeakerChanged);
       stopReplies();
     });

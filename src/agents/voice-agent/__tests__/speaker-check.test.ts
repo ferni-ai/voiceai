@@ -203,6 +203,27 @@ describe('SPEAKER_CHANGE_PROMPT flag gate and session teardown', () => {
     expect(publishData).toHaveBeenCalledTimes(1);
     expect(getSpeakerChangeDetector(SESSION)).not.toBe(detector);
   });
+
+  it('automatically tears down speaker-check session when room disconnects', () => {
+    process.env.SPEAKER_CHANGE_PROMPT = 'on';
+    let now = 1_000_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const { room, publishData } = roomWithPublish();
+
+    setupSpeakerChangeDetection(SESSION, 'user-1', room);
+    const detector = getSpeakerChangeDetector(SESSION);
+    room.emit('disconnected');
+
+    now += SPEAKER_CHECK_QUIET_START_MS + 1000;
+    detector.emit('speaker_changed', {
+      previousSpeakerId: 'user-1',
+      currentSpeakerId: 'unknown',
+      confidence: 0.99,
+      isNewSpeaker: true,
+    });
+    expect(publishData).not.toHaveBeenCalled();
+    expect(getSpeakerChangeDetector(SESSION)).not.toBe(detector);
+  });
 });
 
 describe('resampleTo16k', () => {
