@@ -92,13 +92,13 @@ export interface OutreachVoiceConfig {
   always_do: string[];
 }
 
-export type RelationshipStage = 'new' | 'building' | 'established' | 'deep';
+type OutreachFormatterStage = 'new' | 'building' | 'established' | 'deep';
+export type { OutreachFormatterStage as RelationshipStage };
 export type OutreachChannel = 'sms' | 'email' | 'call' | 'voicemail' | 'push';
-
 export interface FormatContext {
   userName?: string;
   userNickname?: string;
-  relationshipStage?: RelationshipStage;
+  relationshipStage?: OutreachFormatterStage;
   topic?: string;
   habit?: string;
   appointment?: string;

@@ -37,7 +37,8 @@ export type EmotionalContext =
   | 'tired'
   | 'neutral';
 
-export type RelationshipStage = 'new' | 'familiar' | 'trusted' | 'deep';
+type ToolPresenceRelationshipStage = 'new' | 'familiar' | 'trusted' | 'deep';
+export type { ToolPresenceRelationshipStage as RelationshipStage };
 
 export interface ToolExecutionContext {
   toolName: string;
@@ -46,7 +47,7 @@ export interface ToolExecutionContext {
   personaId: string;
   startTime: number;
   userEmotion?: EmotionalContext;
-  relationshipStage?: RelationshipStage;
+  relationshipStage?: ToolPresenceRelationshipStage;
   isTimeOfDay?: 'morning' | 'afternoon' | 'evening' | 'late-night';
 }
 

@@ -225,7 +225,6 @@ export const BUILDER_CATEGORIES: Record<string, BuilderCategory> = {
   'outbound-call-context': BuilderCategory.CONTEXT,
   'semantic-intent-guidance': BuilderCategory.CONTEXT,
   'tool-capabilities': BuilderCategory.CONTEXT,
-  'tool-timing-context': BuilderCategory.CONTEXT,
 
   // EXTERNAL
   biometrics: BuilderCategory.EXTERNAL,
@@ -268,7 +267,6 @@ export const BUILDER_CATEGORIES: Record<string, BuilderCategory> = {
 
   // RELATIONSHIP MEMORY (Core Principle #2: Relationship Over Transaction)
   'relationship-stage': BuilderCategory.HUMANIZING, // Relationship stage awareness
-  'callback-opportunities': BuilderCategory.MEMORY, // Callbacks to past moments
 
   // PREDICTIVE INTELLIGENCE (Core Principle #5: Presence Over Performance)
   'persona-proactive': BuilderCategory.COGNITIVE, // Persona-specific proactive patterns

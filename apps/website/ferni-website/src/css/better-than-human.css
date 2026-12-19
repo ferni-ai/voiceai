@@ -54,33 +54,6 @@
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   TIME-AWARE WARMTH
-   Subtle shifts based on time of day
-   ═══════════════════════════════════════════════════════════════════════════ */
-
-:root {
-  --warmth-filter: none;
-}
-
-html[data-time="night"] {
-  --warmth-filter: sepia(3%) brightness(98%);
-}
-
-html[data-time="morning"] {
-  --warmth-filter: sepia(2%) brightness(101%);
-}
-
-/*
- * IMPORTANT: Do NOT apply filter directly to body!
- * CSS filters on ancestors break position:fixed on descendants.
- * The cookie banner and modals need position:fixed to work correctly.
- * Instead, apply the filter to the main content wrapper.
- */
-body > *:not(.cookie-banner):not(.cookie-settings-modal):not(#cookieBanner):not(#cookieSettingsModal) {
-  filter: var(--warmth-filter);
-}
-
-/* ═══════════════════════════════════════════════════════════════════════════
    BREATHING ANIMATIONS
    Organic, not mechanical
    ═══════════════════════════════════════════════════════════════════════════ */

@@ -16,13 +16,11 @@
  * - Surfaces insights via proactive notifications
  */
 
-import type { Firestore } from 'firebase-admin/firestore';
-
 import { clearNamedInterval, registerInterval } from '../../utils/interval-manager.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import { getFinancialStore } from '../stores/financial-store.js';
 import { getLifeDataStore } from '../stores/life-data-store.js';
-import { getAdminFirestore } from '../../utils/firebase-admin-app.js';
+import { getAdminFirestore, type Firestore } from '../../utils/firebase-admin-app.js';
 
 // ============================================================================
 // FIRESTORE SETUP

@@ -202,6 +202,7 @@
         "src/services/data/realtime-persistence.ts",
         "src/services/feedback/conversation-feedback-store.ts",
         "src/services/games/game-store.ts",
+        "src/services/landing-intelligence/landing-ai-guard.ts",
         "src/services/memory-lane/highlight-scorer.ts",
         "src/services/memory-lane/kept-commitments.ts",
         "src/services/memory-lane/memory-collector.ts",

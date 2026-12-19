@@ -34,6 +34,8 @@ const log = createLogger({ module: 'data-layer' });
 // TYPES
 // ============================================================================
 
+export type { EntityIndexingPolicy, IndexingPolicy } from '../../types/data-layer-kernel.js';
+
 // Re-export types from types.ts
 export type {
   UnifiedUserContext,
@@ -43,8 +45,6 @@ export type {
   StoreType,
   ChangeType,
   EntityType,
-  EntityIndexingPolicy,
-  IndexingPolicy,
   QueryType,
   QueryRoutingDecision,
   HealthStatus,

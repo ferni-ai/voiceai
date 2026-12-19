@@ -31,11 +31,11 @@ import { sendMilestoneOutreach } from './milestone-outreach-route.js';
 import { handleUpcoming } from './outreach-upcoming-route.js';
 import { panelConsentPatch, savePanelPrefs } from './messaging-prefs-route.js';
 import {
-  readOutreachConsent,
-  settingsFromChannels,
-  webConsent,
-  writeOutreachConsent,
-} from '../services/outreach/outreach-consent.js';
+  handleGetOutreachPreferences,
+  handlePauseOutreach,
+  handleResumeOutreach,
+} from './outreach-prefs-handlers.js';
+import { webConsent } from '../services/outreach/outreach-consent.js';
 import type { OutreachType, OutreachChannel } from '../services/outreach/llm-content-generator.js';
 import { getFirestoreDb } from '../services/superhuman/firestore-utils.js';
 import type { UserProfile } from '../types/user-profile.js';
@@ -139,22 +139,7 @@ export async function handleOutreachRoutes(
       return true;
     }
     if (route === '/preferences' && method === 'GET') {
-      const userId = authenticatedUserId;
-      const state = getOutreachDecisionEngine().getUserState(userId);
-      // On/off and channels come from the stored consent the scheduler obeys,
-      // not the in-memory engine (which forgets on restart).
-      const consent = await readOutreachConsent(userId);
-
-      sendJsonResponse(res, 200, {
-        success: true,
-        preferences: state.preferences,
-        allowedChannels: settingsFromChannels(consent.channels),
-        outreachEnabled: consent.enabled,
-        webPushDelivery: await webPushDeliveryOn(userId), // the after-call ask (push-ask.ts)
-        relationshipStage: state.relationshipStage,
-        counters: state.counters,
-      });
-      return true;
+      return handleGetOutreachPreferences(res, authenticatedUserId);
     }
 
     if (route === '/preferences' && method === 'POST') {
@@ -175,37 +160,11 @@ export async function handleOutreachRoutes(
     }
 
     if (route === '/pause' && method === 'POST') {
-      const body = await parseRequestBody(req);
-      const { durationDays } = body as { durationDays?: number };
-
-      // Use authenticated userId
-      const userId = authenticatedUserId;
-
-      await writeOutreachConsent(userId, { enabled: false });
-      const engine = getOutreachDecisionEngine();
-      engine.updateUserState(userId, { outreachEnabled: false });
-
-      log.info({ userId, durationDays }, 'Outreach paused');
-      sendJsonResponse(res, 200, {
-        success: true,
-        message: durationDays
-          ? `Outreach paused for ${durationDays} days`
-          : 'Outreach paused indefinitely',
-      });
-      return true;
+      return handlePauseOutreach(req, res, authenticatedUserId);
     }
 
     if (route === '/resume' && method === 'POST') {
-      // Use authenticated userId
-      const userId = authenticatedUserId;
-
-      await writeOutreachConsent(userId, { enabled: true });
-      const engine = getOutreachDecisionEngine();
-      engine.updateUserState(userId, { outreachEnabled: true });
-
-      log.info({ userId }, 'Outreach resumed');
-      sendJsonResponse(res, 200, { success: true, message: 'Outreach resumed' });
-      return true;
+      return handleResumeOutreach(res, authenticatedUserId);
     }
 
     // ========================================================================

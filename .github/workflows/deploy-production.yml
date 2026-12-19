@@ -392,9 +392,14 @@ jobs:
 
       - name: Build and push image
         if: steps.guard.outputs.deploy == 'true'
+        env:
+          DOCKER_BUILDKIT: '1'
         run: |
+          docker pull ${{ env.UI_IMAGE }}:latest || true
           docker build \
             --file docker/Dockerfile.ui \
+            --cache-from ${{ env.UI_IMAGE }}:latest \
+            --build-arg BUILDKIT_INLINE_CACHE=1 \
             --tag ${{ env.UI_IMAGE }}:${{ env.DEPLOY_SHA }} \
             --tag ${{ env.UI_IMAGE }}:${{ steps.meta.outputs.short_sha }} \
             --tag ${{ env.UI_IMAGE }}:latest \
@@ -411,6 +416,7 @@ jobs:
             --build-arg VITE_PROMISES_PANEL="${{ vars.VITE_PROMISES_PANEL || 'true' }}" \
             --build-arg VITE_TOAST_REGION="${{ vars.VITE_TOAST_REGION }}" \
             --build-arg VITE_CALM_IDLE="${{ vars.VITE_CALM_IDLE }}" \
+            --build-arg VITE_MENU_REGROUP="${{ vars.VITE_MENU_REGROUP }}" \
             --build-arg VITE_AGENT_DROP_PROMPT="${{ vars.VITE_AGENT_DROP_PROMPT }}" \
             --build-arg VITE_EMPTY_ROOM_HANGUP="${{ vars.VITE_EMPTY_ROOM_HANGUP }}" \
             --build-arg VITE_AFTER_CALL_CARD="${{ vars.VITE_AFTER_CALL_CARD }}" \
@@ -431,6 +437,8 @@ jobs:
             --build-arg VITE_REPLY_TONE="${{ vars.VITE_REPLY_TONE }}" \
             --build-arg VITE_SOUND_DIRECTOR="${{ vars.VITE_SOUND_DIRECTOR }}" \
             --build-arg VITE_IDLE_LIFE="${{ vars.VITE_IDLE_LIFE }}" \
+            --build-arg VITE_SIDEKICK_ACTING="${{ vars.VITE_SIDEKICK_ACTING }}" \
+            --build-arg VITE_READABLE_CAPS="${{ vars.VITE_READABLE_CAPS }}" \
             --build-arg VITE_CALL_ROOM="${{ vars.VITE_CALL_ROOM }}" \
             --build-arg VITE_CLIENT_TIMING_SEND="${{ vars.VITE_CLIENT_TIMING_SEND }}" \
             --build-arg VITE_CUSTOM_AGENTS_UI="${{ vars.VITE_CUSTOM_AGENTS_UI }}" \
@@ -646,8 +654,50 @@ jobs:
           fi
           [ "$rc" = 0 ] || { echo "::error::Could not read the deploy freeze, so traffic is not shifted."; exit 1; }
 
+      - name: Progressive canary bake (opt-in via PROD_CANARY_PERCENT)
+        id: canary
+        if: steps.guard.outputs.deploy == 'true' && steps.health.outputs.healthy == 'true' && inputs.traffic_percent == '' && vars.PROD_CANARY_PERCENT != ''
+        env:
+          CANARY_PCT: ${{ vars.PROD_CANARY_PERCENT }}
+          BAKE_SECONDS: ${{ vars.PROD_CANARY_BAKE_SECONDS || '120' }}
+          CANARY_MAX_5XX: ${{ vars.PROD_CANARY_MAX_5XX || '0' }}
+          CANARY_URL: ${{ steps.deploy.outputs.green_url }}
+          PROD_URL: ${{ steps.deploy.outputs.url }}
+          GREEN_REVISION: john-bogle-ui-${{ steps.meta.outputs.revision_suffix }}
+          REGION: ${{ env.GCP_REGION }}
+        run: |
+          set -euo pipefail
+          echo "canary_shifted=false" >> "$GITHUB_OUTPUT"
+          if ! [[ "$CANARY_PCT" =~ ^[0-9]+$ ]] || (( CANARY_PCT < 1 || CANARY_PCT > 99 )); then
+            echo "::error title=Invalid PROD_CANARY_PERCENT::Expected integer 1..99, got '${CANARY_PCT}'"
+            exit 1
+          fi
+          if [ -z "$CANARY_URL" ] || [ "$CANARY_URL" = "$PROD_URL" ]; then
+            echo "::error title=Canary tag URL missing::Expected distinct green revision tag URL, got '${CANARY_URL}'"
+            exit 1
+          fi
+          PREV_REVISION=$(gcloud run services describe john-bogle-ui --region="$REGION" --format=json \
+            | jq -r '[.status.traffic[]? | select((.percent // 0) > 0 and .revisionName != null) | {r: .revisionName, p: .percent}] | sort_by(-.p) | .[0].r // ""')
+          if [ -z "$PREV_REVISION" ]; then
+            echo "::error title=Canary baseline missing::Could not determine current serving revision before shifting canary traffic"
+            exit 1
+          fi
+          echo "prev_revision=$PREV_REVISION" >> "$GITHUB_OUTPUT"
+          BAKE_START=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          echo "Shifting ${CANARY_PCT}% traffic to green canary (${GREEN_REVISION}) for ${BAKE_SECONDS}s bake (rollback baseline: ${PREV_REVISION})..."
+          gcloud run services update-traffic john-bogle-ui \
+            --region="$REGION" \
+            --to-tags "green=$CANARY_PCT"
+          echo "canary_shifted=true" >> "$GITHUB_OUTPUT"
+          sleep "$BAKE_SECONDS"
+          CANARY_5XX_COUNT=$(gcloud logging read \
+            "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"john-bogle-ui\" AND resource.labels.revision_name=\"${GREEN_REVISION}\" AND httpRequest.status>=500 AND timestamp>=\"${BAKE_START}\"" \
+            --limit=50 --format="value(timestamp)" | wc -l | tr -d ' ')
+          export CANARY_5XX_COUNT
+          npx tsx scripts/ci/canary-health-check.ts
+
       - name: Shift traffic to green
-        if: steps.guard.outputs.deploy == 'true' && steps.health.outputs.healthy == 'true'
+        if: steps.guard.outputs.deploy == 'true' && steps.health.outputs.healthy == 'true' && steps.canary.outcome != 'failure'
         run: |
           TRAFFIC=${{ inputs.traffic_percent || 100 }}
 
@@ -697,10 +747,20 @@ jobs:
           echo "### ✅ $EXPECTED is Ready and serving ${serving}%" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Rollback on failure
-        if: always() && steps.guard.outputs.deploy == 'true' && steps.deploy.outcome == 'success' && (steps.health.outputs.healthy != 'true' || steps.smoke.outcome == 'failure' || steps.freeze.outcome == 'failure')
+        if: always() && steps.guard.outputs.deploy == 'true' && steps.deploy.outcome == 'success' && (steps.health.outputs.healthy != 'true' || steps.smoke.outcome == 'failure' || steps.canary.outcome == 'failure' || steps.freeze.outcome == 'failure')
+        env:
+          CANARY_SHIFTED: ${{ steps.canary.outputs.canary_shifted }}
+          PREV_REVISION: ${{ steps.canary.outputs.prev_revision }}
+          REGION: ${{ env.GCP_REGION }}
         run: |
+          if [ "$CANARY_SHIFTED" = "true" ] && [ -n "$PREV_REVISION" ]; then
+            echo "Restoring 100% production traffic to previous revision ${PREV_REVISION} before removing green tag..."
+            gcloud run services update-traffic john-bogle-ui \
+              --region="$REGION" \
+              --to-revisions "${PREV_REVISION}=100"
+          fi
           gcloud run services update-traffic john-bogle-ui \
-            --region=${{ env.GCP_REGION }} \
+            --region="$REGION" \
             --remove-tags green || true
           exit 1
 
@@ -798,17 +858,23 @@ jobs:
         env:
           DORA_API_URL: ${{ secrets.DORA_API_URL }}
           DORA_API_KEY: ${{ secrets.DORA_API_KEY }}
+          DEPLOY_STATUS: ${{ steps.status.outputs.status }}
+          DEPLOY_REVISION: john-bogle-ui-${{ steps.meta.outputs.revision_suffix }}
+          TRIGGERED_BY: ${{ github.actor }}
+          RUN_ID: ${{ github.run_id }}
         run: |
-          curl -X POST "$DORA_API_URL/deployments" \
+          PAYLOAD=$(jq -n \
+            --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --arg sha "$DEPLOY_SHA" \
+            --arg rev "$DEPLOY_REVISION" \
+            --arg actor "$TRIGGERED_BY" \
+            --arg runId "$RUN_ID" \
+            --argjson ok "$([ "$DEPLOY_STATUS" = "success" ] && echo true || echo false)" \
+            '{timestamp: $ts, commitSha: $sha, revision: $rev, environment: "production", success: $ok, triggeredBy: $actor, runId: $runId}')
+          curl -fsS -X POST "$DORA_API_URL/deployments" \
             -H "Content-Type: application/json" \
             -H "Authorization: Bearer $DORA_API_KEY" \
-            -d '{
-              "timestamp": "'$(date -u +%Y-%m-%dT%H:%M:%SZ)'",
-              "commitSha": "'"$DEPLOY_SHA"'",
-              "environment": "production",
-              "success": ${{ steps.status.outputs.status == 'success' }},
-              "triggeredBy": "${{ github.actor }}"
-            }' || true
+            -d "$PAYLOAD" || true
 
   # ============================================================================
   # UNFREEZE: lift a rollback's deploy freeze, deliberately

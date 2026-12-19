@@ -18,7 +18,6 @@ export {
   type SMSDeliveryConfig,
   type SMSMessage,
   type SMSDeliveryResult,
-  type DeliveryRecord as SMSDeliveryRecord,
 } from './sms-delivery.js';
 
 // Email Delivery
@@ -31,7 +30,6 @@ export {
   generatePlainText,
   type EmailMessage,
   type EmailDeliveryResult,
-  type EmailDeliveryRecord,
   type EmailAttachment,
 } from './email-delivery.js';
 
@@ -90,10 +88,7 @@ export interface DeliveryConfig {
 let initialized = false;
 
 export function initializeDeliveryServices(config: DeliveryConfig): void {
-  if (initialized) {
-    log.warn('Delivery services already initialized');
-    return;
-  }
+  if (initialized) return void log.warn('Delivery services already initialized');
   log.info('🚀 Initializing delivery services');
   if (config.sms) {
     try {
@@ -243,12 +238,10 @@ export async function deliverOutreach(
         };
 
       case 'call':
-        // Initiate proactive voice call via conversational call service
         log.info({ userId, personaId: persona }, 'Initiating proactive voice call');
         try {
           const { makeConversationalCall, isConversationalCallingConfigured } =
             await import('../../voice/conversational-call-service.js');
-
           const callConfig = isConversationalCallingConfigured();
           if (!callConfig.configured) {
             log.warn({ missing: callConfig.missing }, 'Conversational calling not configured');
@@ -258,17 +251,11 @@ export async function deliverOutreach(
               error: `Missing config: ${callConfig.missing.join(', ')}`,
             };
           }
-
-          // Get user's phone and name for the call
           const userPhone = await getUserPhoneNumber(userId);
           const userName = await getUserName(userId);
-
-          if (!userPhone) {
-            return { success: false, channel, error: 'User phone number not found' };
-          }
+          if (!userPhone) return { success: false, channel, error: 'User phone number not found' };
           if (await heldSender(undefined, userPhone))
             return { success: false, channel, error: HELD };
-
           const callResult = await makeConversationalCall({
             phone: userPhone,
             recipientName: userName || 'there',
@@ -280,7 +267,6 @@ export async function deliverOutreach(
             callType: 'personal_call',
             context: { outreachId: outreach, mlDriven: true },
           });
-
           return {
             success: callResult.success,
             channel,
@@ -301,48 +287,25 @@ export async function deliverOutreach(
   }
 }
 
-/**
- * Get user phone number from profile
- */
-async function getUserPhoneNumber(userId: string): Promise<string | null> {
+async function getUserProfileData(userId: string): Promise<Record<string, unknown> | null> {
   try {
     const db = getFirestoreClient();
-    if (!db) return null;
-    const doc = await db.collection('profiles').doc(userId).get();
-    return doc.data()?.phoneNumber || null;
+    return db
+      ? (((await db.collection('profiles').doc(userId).get()).data() as Record<string, unknown>) ??
+          null)
+      : null;
   } catch {
     return null;
   }
 }
-
-/**
- * Get user email from profile
- */
-async function getUserEmail(userId: string): Promise<string | null> {
-  try {
-    const db = getFirestoreClient();
-    if (!db) return null;
-    const doc = await db.collection('profiles').doc(userId).get();
-    return doc.data()?.email || null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Get user name from profile
- */
-async function getUserName(userId: string): Promise<string | null> {
-  try {
-    const db = getFirestoreClient();
-    if (!db) return null;
-    const doc = await db.collection('profiles').doc(userId).get();
-    const data = doc.data();
-    return data?.displayName || data?.firstName || data?.name || null;
-  } catch {
-    return null;
-  }
-}
+const getUserPhoneNumber = async (id: string) =>
+  ((await getUserProfileData(id))?.phoneNumber as string) || null;
+const getUserEmail = async (id: string) =>
+  ((await getUserProfileData(id))?.email as string) || null;
+const getUserName = async (id: string) => {
+  const d = await getUserProfileData(id);
+  return ((d?.displayName || d?.firstName || d?.name) as string) || null;
+};
 
 /**
  * Shutdown all delivery services
@@ -416,36 +379,56 @@ export async function sendGatedSms(
   return res.ok ? res.value : { success: false, error: res.refusal };
 }
 
-/** Routes Twilio SMS/MMS REST sends through UnifiedActionGate and the official twilio-sms owner. */
-export async function sendGatedTwilioMessage(
-  params: { to: string; body: string; mediaUrl?: string; userId: string },
-  gate?: OutboundGateContext
-): Promise<{
-  ok: boolean;
-  sid?: string;
-  status?: number;
-  notConfigured?: boolean;
-  blocked?: boolean;
-  error?: string;
-}> {
-  const env = gate?.env ?? process.env;
-  if (!env.TWILIO_ACCOUNT_SID || !env.TWILIO_AUTH_TOKEN || !env.TWILIO_PHONE_NUMBER) {
-    return { ok: false, notConfigured: true };
-  }
+import { getEmailSender } from '../../email-transport/index.js';
+import type { EmailSendResult, OutgoingEmail } from '../../../types/email-sender.js';
+
+export {
+  endGatedTwilioCall,
+  initiateGatedTwilioCall,
+  sendGatedTwilioMessage,
+} from '../../external-apis/twilio-sms.js';
+
+/** Synchronous readiness/provider lookup for the app email transport. */
+export const getAppEmailTransportInfo = (): { configured: boolean; provider: string } => {
+  const s = getEmailSender();
+  return { configured: s.isConfigured(), provider: s.provider };
+};
+
+/** Routes raw email-transport sends through UnifiedActionGate when UNIFIED_ACTION_GATE=on. */
+export async function sendGatedAppEmail(
+  email: OutgoingEmail,
+  gate?: OutboundGateContext & { userId?: string }
+): Promise<EmailSendResult> {
+  const s = getEmailSender();
+  const recipientCount = Array.isArray(email.to) ? email.to.length : email.to ? 1 : 0;
   const res = await runGated(
-    params.mediaUrl ? 'sendVoiceMessage' : 'sendTextMessage',
-    params.userId,
-    { hasRecipient: Boolean(params.to), hasMedia: Boolean(params.mediaUrl) },
-    async () => {
-      const { postTwilioRestMessage } = await import('../../external-apis/twilio-sms.js');
-      return postTwilioRestMessage(
-        { to: params.to, body: params.body, mediaUrl: params.mediaUrl },
-        env
-      );
-    },
-    { ...gate, env }
+    'sendEmail',
+    gate?.userId || email.metadata?.userId || 'system',
+    { recipientCount, subjectLength: email.subject.length, kind: email.kind },
+    async () => s.send(email),
+    gate
   );
-  return res.ok ? res.value : { ok: false, blocked: true, error: res.refusal };
+  return res.ok ? res.value : { ok: false, provider: s.provider, error: res.refusal };
+}
+
+/** Routes 2FA verification SMS through UnifiedActionGate and twilio-sms. */
+export const isTwilioSmsConfigured = async (): Promise<boolean> =>
+  (await import('../../twilio-sms.js')).isTwilioConfigured();
+
+export async function sendGatedVerificationCode(
+  to: string,
+  code: string,
+  userId: string,
+  gate?: OutboundGateContext
+): Promise<string | null> {
+  const res = await runGated(
+    'sendTextMessage',
+    userId,
+    { hasRecipient: Boolean(to), kind: 'verification_code' },
+    async () => (await import('../../twilio-sms.js')).sendVerificationCode(to, code),
+    gate
+  );
+  return res.ok ? res.value : null;
 }
 
 /** Routes LiveKit SIP participant dialing through UnifiedActionGate when UNIFIED_ACTION_GATE=on. */
@@ -468,12 +451,8 @@ export async function dialGatedSipParticipant(
     { roomName: params.roomName, hasTrunk: Boolean(params.trunkId) },
     async () => {
       const { SipClient } = await import('livekit-server-sdk');
-      const sipClient = new SipClient(
-        params.livekitUrl,
-        params.livekitApiKey,
-        params.livekitApiSecret
-      );
-      return sipClient.createSipParticipant(
+      const sip = new SipClient(params.livekitUrl, params.livekitApiKey, params.livekitApiSecret);
+      return sip.createSipParticipant(
         params.trunkId,
         params.phone,
         params.roomName,

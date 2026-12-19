@@ -1,20 +1,4 @@
-/**
- * Team Insights UI
- *
- * "Six brilliant minds. One conversation."
- *
- * This component surfaces cross-persona insights from the Ferni team:
- * - Peter's pattern discoveries
- * - Maya's habit health observations
- * - Jordan's milestone updates
- * - Nayan's wisdom nuggets
- * - Alex's communication opportunities
- *
- * The team is always working together behind the scenes. This UI
- * makes that collaboration visible.
- *
- * @module TeamInsightsUI
- */
+/** Team Insights UI - Surfaces cross-persona insights from the Ferni team. */
 
 import { DURATION, EASING } from '../config/animation-constants.js';
 import { getApiHeadersAsync, getUserId } from '../utils/api-helpers.js';
@@ -23,6 +7,8 @@ import { createTimeoutTracker } from '../utils/tracked-timeout.js';
 import { toast } from './whisper.ui.js';
 import { formatRelativeTime, t, tIfComplete } from '../i18n/index.js';
 import { openAuthedWebSocket } from '../services/authed-websocket.service.js';
+import { bindTeamInsightCardActions } from './team-insights-actions.js';
+import { escapeHtml } from './trust-dashboard-data.js';
 
 const log = createLogger('TeamInsightsUI');
 
@@ -491,25 +477,15 @@ function createPanel(): HTMLElement {
             </div>
           </div>
           
-          <!-- What This Will Look Like -->
-          <div class="team-insights-empty__preview">
-            <div class="team-insights-empty__preview-label">
-              <span class="team-insights-empty__preview-pulse"></span>
-              ${t('teamInsights.whatYouWillSee')}
-            </div>
-            <div class="team-insights-empty__preview-card">
-              <div class="team-insights-empty__preview-avatar" style="background: var(--persona-maya, #a67a6a);">M</div>
-              <div class="team-insights-empty__preview-bubble">
-                <span class="team-insights-empty__preview-name">Maya</span>
-                <p class="team-insights-empty__preview-text">${t('teamInsights.previewText')}</p>
-              </div>
-            </div>
-          </div>
-          
-          <!-- Promise - warmer -->
+          <!-- Promise & Action -->
           <div class="team-insights-empty__promise">
             <span class="team-insights-empty__promise-icon">${ICONS.sparkles}</span>
             <span>${t('teamInsights.learnMore')}</span>
+          </div>
+          <div class="team-insights-empty__cta-wrap">
+            <button type="button" class="team-insights-empty__cta" data-action="talk-to-ferni">
+              ${t('teamInsights.talkToFerni')}
+            </button>
           </div>
         </div>
       </div>
@@ -528,6 +504,14 @@ function createPanel(): HTMLElement {
   backdrop?.addEventListener('click', () => closePanel());
   closeBtn?.addEventListener('click', () => closePanel());
   refreshBtn?.addEventListener('click', () => void refreshInsights());
+  panel.querySelector('[data-action="talk-to-ferni"]')?.addEventListener('click', () => {
+    closePanel();
+    window.dispatchEvent(
+      new CustomEvent('ferni:start-conversation', {
+        detail: { personaId: 'ferni' },
+      })
+    );
+  });
 
   return panel;
 }
@@ -575,24 +559,48 @@ function renderInsightsList(): void {
       const newClass = insight.isNew ? 'insight-new' : '';
       const initial = insight.source.charAt(0).toUpperCase();
 
+      const personaName = capitalize(insight.source);
+      const talkPersonaId = insight.source === 'system' ? 'ferni' : insight.source;
+      const talkLabel = t('teamInsights.talkToPersona', {
+        name: insight.source === 'system' ? 'Ferni' : personaName,
+      });
+
       return `
-        <article class="team-insight-card ${priorityClass} ${newClass}" data-insight-id="${insight.id}" style="--stagger-delay: ${index * 60}ms;">
+        <article class="team-insight-card ${priorityClass} ${newClass}" data-insight-id="${escapeHtml(insight.id)}" style="--stagger-delay: ${index * 60}ms;">
           <div class="insight-avatar" style="background: ${style.color};">
-            <span class="insight-avatar-initial">${initial}</span>
+            <span class="insight-avatar-initial">${escapeHtml(initial)}</span>
             <span class="insight-avatar-pulse"></span>
           </div>
           <div class="insight-bubble">
             <div class="insight-header">
-              <span class="insight-source-name" style="color: ${style.color}">${capitalize(insight.source)}</span>
+              <span class="insight-source-name">${escapeHtml(personaName)}</span>
               <time class="insight-time">${formatRelativeTime(new Date(insight.createdAt))}</time>
             </div>
             <p class="insight-content">${escapeHtml(t('teamInsights.quoted', { quote: insight.content }))}</p>
             ${insight.summary !== insight.content ? `<p class="insight-context">${escapeHtml(insight.summary)}</p>` : ''}
+            <div class="insight-actions">
+              <button type="button" class="insight-action-btn" data-insight-action="acknowledge" data-insight-id="${escapeHtml(insight.id)}">
+                ${escapeHtml(t('teamInsights.acknowledge'))}
+              </button>
+              <button type="button" class="insight-action-btn insight-action-btn--talk" data-insight-action="talk" data-persona-id="${escapeHtml(talkPersonaId)}" data-insight-id="${escapeHtml(insight.id)}">
+                ${escapeHtml(talkLabel)}
+              </button>
+            </div>
           </div>
         </article>
       `;
     })
     .join('');
+
+  bindTeamInsightCardActions(listEl, {
+    onClose: closePanel,
+    onAcknowledged: (insightId) => {
+      state.insights = state.insights.filter((i) => i.id !== insightId);
+      state.discoveries = state.discoveries.filter((i) => i.id !== insightId);
+      renderInsightsList();
+      updateTriggerBadge();
+    },
+  });
 }
 
 function updateTriggerBadge(): void {
@@ -1177,75 +1185,28 @@ function injectStyles(): void {
       color: var(--color-text-muted);
     }
     
-    /* Sample Preview - Chat Bubble Style */
-    .team-insights-empty__preview {
-      margin-bottom: var(--space-lg, 26px);
-    }
-    
-    .team-insights-empty__preview-label {
+    .team-insights-empty__cta-wrap {
       display: flex;
-      align-items: center;
-      gap: var(--space-sm, 8px);
-      font-size: 10px;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: var(--color-text-dimmed);
-      margin-bottom: var(--space-sm, 8px);
-    }
-    
-    .team-insights-empty__preview-pulse {
-      width: 6px;
-      height: 6px;
-      background: var(--persona-peter, #3a6b73);
-      border-radius: 50%;
-      animation: teamPulseDot 2s ease-in-out infinite;
-    }
-    
-    @keyframes teamPulseDot {
-      0%, 100% { opacity: 0.4; transform: scale(1); }
-      50% { opacity: 1; transform: scale(1.3); }
-    }
-    
-    .team-insights-empty__preview-card {
-      display: flex;
-      gap: var(--space-sm, 12px);
-      padding: var(--space-md, 16px);
-      background: var(--color-bg-secondary, rgba(44, 37, 32, 0.03));
-      border-radius: var(--radius-lg, 12px);
-    }
-    
-    .team-insights-empty__preview-avatar {
-      width: 36px;
-      height: 36px;
-      border-radius: 50%;
-      display: flex;
-      align-items: center;
       justify-content: center;
-      font-size: 13px;
-      font-weight: 600;
-      color: white;
-      flex-shrink: 0;
+      margin-top: var(--space-4);
     }
-    
-    .team-insights-empty__preview-bubble {
-      flex: 1;
+
+    .team-insights-empty__cta {
+      min-height: var(--tap-target-min, 44px);
+      padding: var(--space-2) var(--space-6);
+      border: none;
+      border-radius: var(--radius-full);
+      background: var(--color-accent-primary);
+      color: var(--color-text-on-accent);
+      font-family: var(--font-body);
+      font-size: var(--text-sm);
+      font-weight: var(--font-weight-semibold);
+      cursor: pointer;
     }
-    
-    .team-insights-empty__preview-name {
-      display: block;
-      font-size: 13px;
-      font-weight: 600;
-      color: var(--persona-maya, #a67a6a);
-      margin-bottom: var(--space-xs, 4px);
-    }
-    
-    .team-insights-empty__preview-text {
-      font-size: 14px;
-      color: var(--color-text-primary);
-      line-height: 1.5;
-      margin: 0;
-      font-style: italic;
+
+    .team-insights-empty__cta:hover,
+    .team-insights-empty__cta:focus-visible {
+      opacity: 0.9;
     }
     
     /* Promise Footer */
@@ -1368,8 +1329,44 @@ function injectStyles(): void {
     }
     
     .insight-source-name {
-      font-size: 13px;
-      font-weight: 600;
+      font-size: var(--text-sm);
+      font-weight: var(--font-weight-semibold);
+      color: var(--color-text-primary);
+    }
+
+    .insight-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-2);
+      margin-top: var(--space-3);
+    }
+
+    .insight-action-btn {
+      min-height: var(--tap-target-min, 44px);
+      padding: var(--space-1) var(--space-3);
+      border-radius: var(--radius-full);
+      border: 1px solid var(--color-border-medium);
+      background: transparent;
+      color: var(--color-text-secondary);
+      font-family: var(--font-body);
+      font-size: var(--text-xs);
+      font-weight: var(--font-weight-medium);
+      cursor: pointer;
+    }
+
+    .insight-action-btn:hover,
+    .insight-action-btn:focus-visible {
+      color: var(--color-text-primary);
+      border-color: var(--color-accent-primary);
+    }
+
+    .insight-action-btn--talk {
+      color: var(--color-accent-text);
+    }
+
+    .insight-action-btn:disabled {
+      opacity: 0.5;
+      cursor: default;
     }
     
     .insight-content {
@@ -1577,12 +1574,6 @@ export function disposeTeamInsightsUI(): void {
 
 function capitalize(str: string): string {
   return str.charAt(0).toUpperCase() + str.slice(1);
-}
-
-function escapeHtml(str: string): string {
-  const div = document.createElement('div');
-  div.textContent = str;
-  return div.innerHTML;
 }
 
 // ============================================================================

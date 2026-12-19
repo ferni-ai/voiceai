@@ -120,32 +120,6 @@
       }, { passive: true });
     }
 
-    // Mobile menu
-    const mobileToggle = document.getElementById('mobileMenuToggle');
-    const mobileMenu = document.getElementById('mobileMenu');
-    const mobileClose = document.querySelector('.mobile-menu__close');
-
-    if (mobileToggle && mobileMenu) {
-      mobileToggle.addEventListener('click', () => {
-        mobileMenu.classList.add('is-open');
-        document.body.style.overflow = 'hidden';
-      });
-
-      if (mobileClose) {
-        mobileClose.addEventListener('click', () => {
-          mobileMenu.classList.remove('is-open');
-          document.body.style.overflow = '';
-        });
-      }
-
-      mobileMenu.querySelectorAll('a').forEach(link => {
-        link.addEventListener('click', () => {
-          mobileMenu.classList.remove('is-open');
-          document.body.style.overflow = '';
-        });
-      });
-    }
-
     // Reveal animations
     const revealElements = document.querySelectorAll('.reveal');
     const revealObserver = new IntersectionObserver((entries) => {
@@ -166,5 +140,6 @@
     });
   })();
   </script>
+  <script defer src="/js/mobile-menu.js"></script>
 </body>
 </html>

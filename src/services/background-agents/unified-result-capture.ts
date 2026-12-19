@@ -223,54 +223,8 @@ export async function markResultsDelivered(
  * Send result to active LiveKit session
  */
 async function sendToActiveSession(sessionId: string, result: BackgroundResult): Promise<boolean> {
-  try {
-    const livekitSdk = await import('livekit-server-sdk').catch(() => null);
-
-    if (!livekitSdk?.RoomServiceClient) {
-      return false;
-    }
-
-    const { RoomServiceClient, DataPacket_Kind } = livekitSdk;
-
-    const livekitUrl = process.env.LIVEKIT_URL;
-    const apiKey = process.env.LIVEKIT_API_KEY;
-    const apiSecret = process.env.LIVEKIT_API_SECRET;
-
-    if (!livekitUrl || !apiKey || !apiSecret) {
-      return false;
-    }
-
-    const roomService = new RoomServiceClient(livekitUrl, apiKey, apiSecret);
-
-    // Check if room exists
-    const rooms = await roomService.listRooms([sessionId]);
-    if (rooms.length === 0) {
-      return false;
-    }
-
-    // Build data message
-    const dataMessage = {
-      type: 'background_result_complete',
-      resultId: result.id,
-      resultType: result.type,
-      summary: result.summary,
-      status: result.status,
-      priority: result.priority,
-      contactName: result.contactName,
-      requiresCallback: result.requiresCallback,
-      actionItems: result.actionItems,
-      timestamp: Date.now(),
-    };
-
-    const dataBytes = new TextEncoder().encode(JSON.stringify(dataMessage));
-    await roomService.sendData(sessionId, dataBytes, DataPacket_Kind.RELIABLE, {});
-
-    log.info({ sessionId, resultId: result.id }, 'Sent result to active session');
-    return true;
-  } catch (error) {
-    log.debug({ error: String(error), sessionId }, 'Could not send to active session');
-    return false;
-  }
+  const { pushBackgroundResultToActiveSession } = await import('./live-result-push.js');
+  return pushBackgroundResultToActiveSession(sessionId, result);
 }
 
 /**
@@ -316,12 +270,11 @@ async function sendEmailNotification(
 ): Promise<'sent' | 'failed' | 'skipped'> {
   const fields = { userId: result.userId, resultId: result.id };
   try {
-    const { sendEmail, isEmailDeliveryAvailable } =
-      await import('../outreach/delivery/email-delivery.js');
+    const { sendGatedEmail, isEmailDeliveryAvailable } = await import('../gated-outbound.js');
     const email = isEmailDeliveryAvailable() ? await getUserEmail(result.userId) : null;
     if (!email) return 'skipped';
 
-    const sent = await sendEmail({
+    const sent = await sendGatedEmail({
       to: email,
       subject: buildEmailSubject(result),
       body: buildEmailBody(result),

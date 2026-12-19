@@ -42,8 +42,23 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ env.NODE_VERSION }}
-      - name: Install dependencies
+          cache: 'pnpm'
+      - name: Restore node_modules cache
+        id: nm-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            node_modules
+            apps/*/node_modules
+            packages/*/node_modules
+          key: node-modules-${{ hashFiles('pnpm-lock.yaml') }}
+          fail-on-cache-miss: false
+      - name: Install dependencies (cache miss)
+        if: steps.nm-cache.outputs.cache-hit != 'true'
         run: pnpm install --frozen-lockfile
+      - name: Refresh generated lists (cache hit)
+        if: steps.nm-cache.outputs.cache-hit == 'true'
+        run: pnpm gen:lists
 
       - name: Run S1-S5 Blocking Frontier Eval Runner
         run: pnpm eval:superhuman

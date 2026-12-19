@@ -24,6 +24,7 @@ export interface PrefixToolDeclaration {
   name: string;
   description?: string;
   parameters?: unknown;
+  parametersJsonSchema?: unknown;
 }
 
 type VolatileTokenCategory =
@@ -225,7 +226,7 @@ export function assembleCacheStablePrompt(
   return { prompt, staticPrefix, volatileSuffix };
 }
 
-function canonicalizeJsonValue(value: unknown): unknown {
+export function canonicalizeJsonValue(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonicalizeJsonValue);
   if (value !== null && typeof value === 'object') {
     const record = value as Record<string, unknown>;
@@ -256,6 +257,9 @@ export function canonicalizeDeclarations<T extends PrefixToolDeclaration>(
       ...decl,
       ...(decl.parameters !== undefined && {
         parameters: canonicalizeJsonValue(decl.parameters),
+      }),
+      ...(decl.parametersJsonSchema !== undefined && {
+        parametersJsonSchema: canonicalizeJsonValue(decl.parametersJsonSchema),
       }),
     };
     if (isEssentialTool(decl.name)) essential.push(normalized);

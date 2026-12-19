@@ -8,9 +8,13 @@
  * call, after 18-26 s of mutual quiet (LONG_QUIET), never on a heavy moment,
  * a handoff or a tool call; and every whistle, hum, yawn and snore is recorded
  * (quirk-log.ts) so his next reply can own it, the snore out loud on the
- * caller's next turn (quirk-note.ts). The surprised and sigh takes have no
- * trigger yet. All on the direct track (~56 ms to the wire, against ~640 ms
- * through the mixer), on the existing rules.
+ * caller's next turn (quirk-note.ts). VOICED_REACTION_TRIGGERS (library only,
+ * no production caller yet): the returned triggerReaction plays the surprised
+ * (bright pitch jump) and content-sigh (post-relief exhale) takes through
+ * voiced-reaction-triggers.ts, SOUND_CONDUCTOR, quirksAllowed() and
+ * QuirkBudgetLedger, alongside one-shot postLaughWarmth tracking
+ * (voiced-presence-reactions.ts). All on the direct track (~56 ms to the wire,
+ * against ~640 ms through the mixer), on the existing rules.
  *
  * @module agents/integrations/voiced-presence
  */
@@ -58,6 +62,9 @@ import { flagOn } from '../../config/env-flag.js';
 import { recordQuirk, type QuirkKind } from '../../services/session/quirk-log.js';
 import { shouldSkipGenerateReply } from '../../handoff/unified-state.js';
 import { getStateMetrics } from '../../speech/coordination/sanitizer-integration.js';
+import type { QuirkBudgetLedger } from './quirk-budget.js';
+import { PostLaughWarmthTracker } from './voiced-reaction-triggers.js';
+import { reactionTriggers } from './voiced-presence-reactions.js';
 
 export { voicedPresenceEnabled };
 
@@ -157,11 +164,14 @@ export interface VoicedPresenceOptions {
   onSound?: (kind: 'hum' | 'breath', label: string) => void;
   /** SOUND_CONDUCTOR: asked before each take plays (sound-conductor.ts); unset plays as before. */
   gate?: SoundGate;
+  /** Optional per-call QuirkBudgetLedger (QUIRK_BUDGET_V1) for gated reaction triggers. */
+  budget?: QuirkBudgetLedger;
   env?: Record<string, string | undefined>;
   rng?: () => number;
   now?: () => Date;
-  /** Optional playfulness gate snapshot + scarcity port for PERSONA_SIGNATURE_QUIRKS=on. */
+  /** Optional read-only playfulness gate snapshot, read by VOICED_REACTION_TRIGGERS and PERSONA_SIGNATURE_QUIRKS=on. */
   playfulGate?: () => PlayfulGateSnapshot | null | undefined;
+  /** Scarcity port for PERSONA_SIGNATURE_QUIRKS=on. */
   motifPort?: MotifScarcityPort;
   signatureSelector?: PresenceSignatureSelector;
 }
@@ -178,11 +188,20 @@ export function startVoicedPresence(opts: VoicedPresenceOptions) {
   const stopIdle = sounds ? startIdle(v, now, whistles) : null;
   const snore = sounds && voicedQuirksEnabled(env) && presenceSnoreEnabled(env);
   const stopSnore = snore ? startSnore(v) : null;
+  const warmth = new PostLaughWarmthTracker();
+  const reactions = reactionTriggers(v, opts, warmth);
   return {
     /** Wrap the live backchannel player so its reactions draw from the takes. */
     vary: variants(v),
+    /** Evaluate and play gated `surprised` / `content-sigh` takes on the 56 ms direct track. */
+    triggerReaction: reactions.trigger,
+    /** Record a laugh clip paired with sustained caller laughter (> 1.0 s) for postLaughWarmth. */
+    recordLaughClip: reactions.recordLaughClip,
+    /** Strictly one-shot postLaughWarmth check (<= 2,000 ms) for the next reply's first push. */
+    consumePostLaughWarmth: reactions.consumePostLaughWarmth,
     close: (): void => {
       hums.delete(session);
+      warmth.clear();
       stopIdle?.();
       stopSnore?.();
     },

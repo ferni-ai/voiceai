@@ -1,19 +1,4 @@
-/**
- * The Chronicle - Immersive Journal Experience
- *
- * A beautiful, meaningful journal experience that works with or without voice.
- * "Your voice captures nuance that text never could" - but text captures what
- * you might never say aloud.
- *
- * Philosophy: Both paths are powerful. Voice captures emotion, spontaneity,
- * the sound of your thinking. Text captures the refined thought, the thing
- * you needed to write to understand.
- *
- * "Better than human" - We remember everything, surface patterns you can't see,
- * and let you have conversations with who you were.
- *
- * @module chronicle.ui
- */
+/** The Chronicle - Immersive Journal Experience supporting both text and voice entries. */
 
 import { createLogger } from '../utils/logger.js';
 import { soundUI } from './sound.ui.js';
@@ -1311,15 +1296,16 @@ function setupContentListeners(): void {
 // PANEL MANAGEMENT
 // ============================================================================
 
-function openPanel(panel: 'capture' | 'converse'): void {
+function openPanel(panel: 'capture' | 'converse', initialPrompt?: string): void {
   if (!container) return;
 
   state.activeSection = panel;
 
   if (panel === 'capture') {
-    // Set random prompt
+    // Use explicit prompt when provided, otherwise pick a time-aware prompt
     const prompts = getJournalPrompts();
-    const prompt = prompts[Math.floor(Math.random() * prompts.length)] ?? '';
+    const prompt =
+      initialPrompt?.trim() || prompts[Math.floor(Math.random() * prompts.length)] || '';
     const promptEl = container.querySelector('#capture-prompt');
     if (promptEl) promptEl.textContent = prompt;
 
@@ -1417,19 +1403,25 @@ async function saveTextEntry(): Promise<void> {
 function switchToVoice(): void {
   // Check if voice is available
   const isConnected = connectionService.getRoomState().isConnected;
+  const targetAgentId = state.agentId || 'ferni';
 
   if (isConnected) {
     // Close chronicle and let voice take over
     close();
-    window.dispatchEvent(new CustomEvent('ferni:start-journal-voice'));
+    window.dispatchEvent(new CustomEvent('ferni:start-journal-voice', {
+      detail: { personaId: targetAgentId },
+    }));
   } else {
-    // Open the voice journal UI directly
-    void import('./voice-journal/index.js').then(({ openVoiceJournal }) => {
-      if (state.agentId) {
-        close();
-        void openVoiceJournal(state.agentId);
-      }
-    });
+    // Open the voice journal UI directly, falling back to starting a voice call
+    close();
+    void import('./voice-journal/index.js')
+      .then(({ openVoiceJournal }) => openVoiceJournal(targetAgentId))
+      .catch((error) => {
+        log.warn('Could not open voice journal; starting voice call instead', error);
+        window.dispatchEvent(new CustomEvent('ferni:start-journal-voice', {
+          detail: { personaId: targetAgentId },
+        }));
+      });
   }
 }
 
@@ -1551,13 +1543,17 @@ async function refreshData(): Promise<void> {
 // PUBLIC API
 // ============================================================================
 
-export function openChronicle(agentId?: string): void {
-  log.info('Opening Chronicle', { agentId });
+export interface OpenChronicleOptions {
+  initialPrompt?: string;
+}
+
+export function openChronicle(agentId?: string, options?: OpenChronicleOptions): void {
+  log.info('Opening Chronicle', { agentId: agentId || 'ferni', hasPrompt: Boolean(options?.initialPrompt) });
 
   injectStyles();
   container = createContainer();
 
-  state.agentId = agentId || null;
+  state.agentId = agentId || 'ferni';
   state.isOpen = true;
   state.isLoading = true;
   state.activeSection = null;
@@ -1568,6 +1564,10 @@ export function openChronicle(agentId?: string): void {
   requestAnimationFrame(() => {
     container?.classList.add('open');
   });
+
+  if (options?.initialPrompt) {
+    openPanel('capture', options.initialPrompt);
+  }
 
   // Load data
   void loadData().then((data) => {

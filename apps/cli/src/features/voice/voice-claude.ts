@@ -348,7 +348,7 @@ async function fetchToken(
     throw new Error(`Token server error: ${response.status} - ${error}`);
   }
 
-  return response.json();
+  return (await response.json()) as TokenResponse;
 }
 
 // ============================================================================
@@ -605,24 +605,7 @@ async function connectVoiceToClaude(
     }
   });
 
-  // Handle transcription - THIS IS WHERE VOICE BECOMES CLAUDE INPUT
-  room.on(RoomEvent.TranscriptionReceived, (segments, participant) => {
-    for (const segment of segments) {
-      if (segment.final && segment.text) {
-        const isAgent = participant?.identity?.includes('agent');
-
-        if (isAgent) {
-          // Ferni is speaking (narration)
-          console.log(`${colors.magenta}Ferni:${colors.reset} ${segment.text}`);
-        } else {
-          // User is speaking - send to Claude!
-          sendToClaude(segment.text);
-        }
-      }
-    }
-  });
-
-  // Register text stream handler for transcriptions (newer API)
+  // Register text stream handler for transcriptions
   room.registerTextStreamHandler('lk.transcription', async (reader, { identity }) => {
     const text = await reader.readAll();
     const isAgent = identity?.includes('agent');
@@ -640,6 +623,7 @@ async function connectVoiceToClaude(
   try {
     await room.connect(url, token, {
       autoSubscribe: true,
+      dynacast: false,
     });
   } catch (err) {
     throw new Error(`Failed to connect: ${(err as Error).message}`);

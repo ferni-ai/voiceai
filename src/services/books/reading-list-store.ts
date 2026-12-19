@@ -11,7 +11,7 @@ import { createLogger } from '../../utils/safe-logger.js';
 import { cleanForFirestore } from '../../utils/firestore-utils.js';
 import { onReadingListChange } from '../data-layer/hooks/index.js';
 import { onStoreChange } from '../data-layer/store-hooks.js';
-import type { StoreType, EntityType } from '../data-layer/types.js';
+import type { StoreType, EntityType } from '../../types/data-layer-kernel.js';
 
 const log = createLogger({ module: 'ReadingListStore' });
 

@@ -1,3 +1,4 @@
+import { isNoStreaksOn } from '../../config/no-streaks.js';
 import { t } from '../../i18n/index.js';
 import { timeOfDayGreeting } from '../../i18n/time-of-day.js';
 import type { YourStoryData } from '../visualizations/index.js';
@@ -28,7 +29,9 @@ export function buildHeader(data: YourStoryData, onClose: () => void): HTMLEleme
   const statItems = [
     { icon: 'calendar', value: data.analytics.daysTogether, label: t('yourStory.stats.daysTogether') },
     { icon: 'chat', value: data.analytics.conversations, label: t('yourStory.stats.conversations') },
-    { icon: 'flame', value: data.analytics.streak, label: t('yourStory.stats.dayStreak') },
+    ...(isNoStreaksOn()
+      ? []
+      : [{ icon: 'flame', value: data.analytics.streak, label: t('yourStory.stats.dayStreak') }]),
   ].filter((item) => item.value !== null);
 
   for (const item of statItems) {
@@ -48,18 +51,11 @@ export function buildHeader(data: YourStoryData, onClose: () => void): HTMLEleme
   const stageInfo = el('div', 'your-story__stage-info');
   const stageName = el('span', 'your-story__stage-name');
   stageName.textContent = data.stage.name;
-  const progressPercent = Math.round(data.stage.progress * 100);
   const stageTagline = el('span', 'your-story__stage-tagline');
-  stageTagline.textContent = `${data.stage.tagline} · ${progressPercent}%`;
+  stageTagline.textContent = data.stage.tagline;
   stageInfo.appendChild(stageName);
   stageInfo.appendChild(stageTagline);
-  const stageProgress = el('div', 'your-story__stage-progress');
-  stageProgress.setAttribute('data-progress', `${progressPercent}%`);
-  const stageBar = el('div', 'your-story__stage-bar');
-  stageBar.style.width = `${progressPercent}%`;
-  stageProgress.appendChild(stageBar);
   stage.appendChild(stageInfo);
-  stage.appendChild(stageProgress);
   header.appendChild(stage);
 
   if (data.milestones.length > 0) {

@@ -31,7 +31,6 @@ vi.mock('../../../utils/safe-logger.js', async (importOriginal) => {
   };
   return { ...real, getLogger: () => logger, createLogger: () => logger };
 });
-vi.mock('twilio', () => ({ default: () => ({ calls: { create: h.create } }) }));
 // Consent and holds have their own tests; here the call may ring.
 vi.mock('../../../services/messaging/consent-reach.js', () => ({
   thirdPartyRefusal: (...args: unknown[]) => h.refusal(...args),
@@ -60,8 +59,30 @@ beforeEach(() => {
   h.calls.length = 0;
   h.create.mockClear();
   h.refusal.mockClear();
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+      const url = String(input);
+      if (url.endsWith('/Calls.json')) {
+        const params =
+          init?.body instanceof URLSearchParams
+            ? Object.fromEntries(init.body.entries())
+            : String(init?.body ?? '');
+        const created = await h.create(params);
+        return new Response(JSON.stringify(created), {
+          status: 201,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({}), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    })
+  );
 });
 afterEach(() => {
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 

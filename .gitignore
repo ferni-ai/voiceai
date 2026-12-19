@@ -250,3 +250,6 @@ src/config/env-read-names.generated.ts
 
 # human-calls.mjs output (real calls): it refuses to write in the repo; this is the backstop
 voiceai-human-calls*/
+
+# Lighthouse CI reports (apps/website/ferni-website/lighthouserc.json)
+.lighthouseci/

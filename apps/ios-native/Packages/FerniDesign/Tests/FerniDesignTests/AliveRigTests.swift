@@ -287,6 +287,28 @@ final class AliveRigTests: XCTestCase {
         assertAllFinite(u)
         XCTAssertEqual(u.guest.w, 0)
     }
+
+    /// #2868 item 46: no sparkle or celebratory particles while crisis suppression is active,
+    /// whichever expression the server sends (`delighted`, `glad`, `amazed`) or even a keyed win.
+    func testCrisisSuppressionStopsAllSparklesAndCelebratoryParticles() {
+        for expression in ["delighted", "glad", "amazed"] {
+            let unsuppressed = AliveRig(persona: .ferni, seed: 23)
+            unsuppressed.expression = expression
+            var sawSparkle = false
+            _ = run(unsuppressed, for: 1.0) { _, _ in
+                if !unsuppressed.particles.isEmpty { sawSparkle = true }
+            }
+            XCTAssertTrue(sawSparkle, "precondition: \(expression) normally emits sparkles")
+
+            let suppressed = AliveRig(persona: .ferni, seed: 23)
+            suppressed.expression = expression
+            suppressed.isSuppressed = true
+            suppressed.play(.win)
+            _ = run(suppressed, for: 1.2) { _, _ in
+                XCTAssertTrue(suppressed.particles.isEmpty, "\(expression) must emit no particles during crisis suppression")
+            }
+        }
+    }
 }
 
 final class FrameMeterTests: XCTestCase {

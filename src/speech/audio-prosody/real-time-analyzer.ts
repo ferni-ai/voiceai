@@ -184,14 +184,13 @@ export class RealTimeAudioAnalyzer {
    * Use this at end of utterance for final analysis
    */
   getFullFeatures(): ProsodyFeatures {
-    // Extract full buffer for analysis
     const buffer = this.getBufferContents();
-
-    // Calculate comprehensive features
     const pitchMean = this.calculateMean(this.pitchHistory.filter((p) => p > 0));
     const pitchVariance = this.calculateVariance(this.pitchHistory.filter((p) => p > 0));
-    const energyMean = this.calculateMean(this.energyHistory);
-    const energyVariance = this.calculateVariance(this.energyHistory);
+    const activeEnergies = this.energyHistory.filter((db) => db > -50);
+    const energyPool = activeEnergies.length > 0 ? activeEnergies : this.energyHistory;
+    const energyMean = this.calculateMean(energyPool);
+    const energyVariance = this.calculateVariance(energyPool);
 
     // Pitch contour from trend
     let pitchContour: ProsodyFeatures['pitchContour'] = 'flat';

@@ -221,7 +221,7 @@ describe('GRADUATION_MANIFEST integrity', () => {
     expect(RETIREMENT_CANDIDATE_MANIFEST.length).toBeGreaterThanOrEqual(5);
     expect(getGraduationEntry('CONTEXT_PACKET')?.disposition).toBe('promote_wave0');
     expect(getGraduationEntry('DELIBERATION')?.disposition).toBe('defer_wave8_12');
-    expect(getGraduationEntry('USE_RUNTIME')?.disposition).toBe('retire');
+    expect(getGraduationEntry('INTELLIGENCE_QUEUE')?.disposition).toBe('retire');
   });
 
   it('rejects unknown flags, duplicates, and circular prerequisites', () => {

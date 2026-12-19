@@ -18,7 +18,10 @@ vi.mock('firebase-admin/firestore', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   FieldPath: { documentId: () => '__name__' },
 }));
-vi.mock('../../../utils/firebase-admin-app.js', () => ({ getAdminFirestore: () => fs.db }));
+vi.mock('../../../utils/firebase-admin-app.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getAdminFirestore: () => fs.db,
+}));
 vi.mock('../../../utils/firestore-utils.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getFirestoreDb: () => fs.db,

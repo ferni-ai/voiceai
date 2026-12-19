@@ -25,6 +25,7 @@ export {
   type VoiceConsentDeps,
 } from './use-cases/voice-consent-session.js';
 export { MAX_TRANSCRIBE_BYTES } from './vertex-transcribe.js';
+export type { VoiceConsentStore } from './ports/voice-consent-store.js';
 export { withTranscribeCaller } from './transcribe-budget.js';
 
 /**

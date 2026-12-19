@@ -362,7 +362,7 @@ See `group-conversation/CLAUDE.md` for details.
 
 ## Reference Docs
 
-- Deployment: `docs/architecture/GCE-CLEAN-ARCHITECTURE.md`
+- Deployment: `docs/runbooks/deploy.md`
 - Multi-Agent: `multi-agent/CLAUDE.md`
 - Group Conversation: `group-conversation/CLAUDE.md`
 - Voice Processing: `src/speech/CLAUDE.md`
