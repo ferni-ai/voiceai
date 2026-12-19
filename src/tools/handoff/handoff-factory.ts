@@ -409,9 +409,8 @@ export async function buildHandoffTools(
     // When userProfile is provided (including NULL for new users), filter appropriately.
     // This prevents the LLM from seeing tools for locked team members.
     //
-    // The team-availability context builder tells Ferni who's available. Even if the LLM
-    // tries to call a locked member's tool, the RUNTIME check in executeHandoff() will
-    // return a friendly error message.
+    // If the LLM tries to call a locked member's tool anyway, the RUNTIME check in
+    // executeHandoff() returns a friendly error message.
     const isTargetCoordinator = isCoach(def.agentId);
     const hasProfileData = userProfile !== undefined;
     // BYPASS_TEAM_UNLOCKS is honoured inside isHandoffTargetOpen (team-unlocks.ts
