@@ -82,7 +82,6 @@ export const PENDING_4619: Record<string, string[]> = {
   'src/tools/domains/finance/market-data.ts': ['${symbol}', '${symbol}'],
   'src/tools/domains/habits/persistence.ts': ['milestone', 'question'],
   'src/tools/domains/health-diagnosis/index.ts': ['howLongAgo', 'illnessDuration', 'hardestPart'],
-  'src/tools/domains/health/index.ts': ['symptom'],
   'src/tools/domains/home/index.ts': ['repair', 'area', 'project'],
   'src/tools/domains/information/index.ts': [
     'topic',

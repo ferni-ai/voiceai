@@ -17,6 +17,7 @@
  */
 
 import { llm } from '@livekit/agents';
+import { lengthsOf } from '../../../utils/reply-for-log.js';
 import { getLogger } from '../../../utils/safe-logger.js';
 import { createDomainExport } from '../../registry/loader.js';
 import type { Tool, ToolContext, ToolDefinition } from '../../registry/types.js';
@@ -278,7 +279,10 @@ const logSymptomDef: ToolDefinition = {
       description: getToolDescription('logSymptom'),
       parameters: logSymptomParameters,
       execute: async ({ symptom, severity, location, duration, possibleTriggers, notes }) => {
-        getLogger().info({ agentId: ctx.agentId, symptom, severity }, 'Logging symptom');
+        getLogger().info(
+          { agentId: ctx.agentId, ...lengthsOf({ symptom }), severity },
+          'Logging symptom'
+        );
         return formatSymptomLogResponse({
           symptom,
           severity,
