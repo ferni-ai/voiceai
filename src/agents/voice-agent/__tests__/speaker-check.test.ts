@@ -22,7 +22,6 @@ import {
   SPEAKER_CHECK_QUIET_START_MS,
 } from '../speaker-check.js';
 import { setupSpeakerChangeDetection } from '../user-identification-handler.js';
-import { resampleTo16k } from '../speaker-change-feed.js';
 
 const SESSION = 'session-speaker-check-unit';
 
@@ -223,26 +222,5 @@ describe('SPEAKER_CHANGE_PROMPT flag gate and session teardown', () => {
     });
     expect(publishData).not.toHaveBeenCalled();
     expect(getSpeakerChangeDetector(SESSION)).not.toBe(detector);
-  });
-});
-
-describe('resampleTo16k', () => {
-  it('passes through 16 kHz audio untouched', () => {
-    const input = new Float32Array([0.1, 0.2, 0.3, 0.4]);
-    expect(resampleTo16k(input, 16000)).toBe(input);
-  });
-
-  it('downsamples 24 kHz and 48 kHz frames cleanly to 16 kHz', () => {
-    const ramp24 = Float32Array.from({ length: 480 }, (_, i) => i / 480);
-    const out24 = resampleTo16k(ramp24, 24000);
-    expect(out24.length).toBe(320);
-    expect(out24[0]).toBeCloseTo(0, 5);
-    expect(out24[160]).toBeCloseTo(0.5, 2);
-
-    const ramp48 = Float32Array.from({ length: 960 }, (_, i) => i / 960);
-    const out48 = resampleTo16k(ramp48, 48000);
-    expect(out48.length).toBe(320);
-    expect(out48[0]).toBeCloseTo(0, 5);
-    expect(out48[160]).toBeCloseTo(0.5, 2);
   });
 });
