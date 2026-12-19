@@ -30,6 +30,7 @@ sealed class VoiceRoomEvent {
 interface VoiceRoomClient {
     suspend fun connect(url: String, token: String, onEvent: suspend (VoiceRoomEvent) -> Unit)
     suspend fun setMicrophoneEnabled(enabled: Boolean)
+    suspend fun publishData(data: ByteArray) = Unit
     suspend fun disconnect()
 }
 
@@ -209,6 +210,7 @@ class FerniVoiceSession(
 ) {
     private var activeRoom: VoiceRoomClient? = null
     private var activeGeneration: Long = 0L
+    private val visionGate = LiveVisionGate()
 
     suspend fun start(personaId: String = "ferni", bearerToken: String?, timezone: String = "UTC"): Boolean {
         if (controller.state.phase.isActive) return false
@@ -218,6 +220,7 @@ class FerniVoiceSession(
         }
 
         val generation = ++activeGeneration
+        visionGate.reset()
         controller.startTalk()
         onUpdate(controller.state, null)
 
@@ -273,10 +276,40 @@ class FerniVoiceSession(
         onUpdate(controller.state, null)
     }
 
+    /** Send one ephemeral visual frame over the live room; fails closed when flag off, in crisis, or not live. */
+    suspend fun sendLiveVisionFrame(
+        bytes: ByteArray,
+        mimeType: String = "image/jpeg",
+        source: LiveVisionSource = LiveVisionSource.CAMERA,
+        captionHint: String? = null,
+        enabled: Boolean,
+    ): Boolean {
+        val state = controller.state
+        if (!enabled || state.hadCrisis || state.phase != CallPhase.LIVE) {
+            if (state.hadCrisis || state.phase != CallPhase.LIVE) visionGate.reset()
+            return false
+        }
+        val room = activeRoom ?: return false
+        val payload = visionGate.prepareFrame(
+            bytes = bytes,
+            mimeType = mimeType,
+            source = source,
+            captionHint = captionHint,
+            enabled = enabled,
+            hadCrisis = state.hadCrisis,
+            nowMs = clockMs(),
+        ) ?: return false
+        return runCatching {
+            room.publishData(payload.toJsonBytes())
+            true
+        }.getOrDefault(false)
+    }
+
     suspend fun end(notice: String? = null) {
         val generation = ++activeGeneration
         val room = activeRoom
         activeRoom = null
+        visionGate.reset()
         controller.endCall()
         onUpdate(controller.state, notice)
         if (room != null) withContext(NonCancellable) { runCatching { room.disconnect() } }
@@ -294,13 +327,17 @@ class FerniVoiceSession(
                 is VoiceSignal.ConversationEnd -> controller.scheduleGoodbye(signal.reason, signal.delayMs, clockMs())
                 VoiceSignal.ConversationEndHold -> controller.holdGoodbye(clockMs())
                 VoiceSignal.ConversationContinue -> controller.continueConversation()
-                VoiceSignal.Crisis -> controller.markCrisis()
+                VoiceSignal.Crisis -> {
+                    visionGate.reset()
+                    controller.markCrisis()
+                }
                 is VoiceSignal.Expression -> controller.setExpression(signal.expression)
                 null -> Unit
             }
             is VoiceRoomEvent.Disconnected -> {
                 val room = activeRoom
                 activeRoom = null
+                visionGate.reset()
                 controller.endCall()
                 onUpdate(controller.state, event.reason)
                 if (room != null) withContext(NonCancellable) { runCatching { room.disconnect() } }
@@ -314,6 +351,7 @@ class FerniVoiceSession(
         if (generation != activeGeneration) return
         val room = activeRoom
         activeRoom = null
+        visionGate.reset()
         controller.endCall()
         onUpdate(controller.state, notice)
         if (room != null) withContext(NonCancellable) { runCatching { room.disconnect() } }
