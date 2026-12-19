@@ -44,6 +44,15 @@ async function enrichSnapshotWithBigQuery(snapshot: ReturnType<typeof finops.get
 // ROUTE HANDLER
 // ============================================================================
 
+async function dispatchRouterContractAudit(
+  req: IncomingMessage,
+  res: ServerResponse
+): Promise<boolean> {
+  const { handleFrontierTypedRouterAuditRoute } =
+    await import('../servers/api/routes/frontier-typed-router-audit.js');
+  return handleFrontierTypedRouterAuditRoute(req, res);
+}
+
 /**
  * Handle FinOps API routes.
  * Returns true if route was handled.
@@ -65,6 +74,10 @@ export async function handleFinOpsRoutes(
   if (!auth) return true;
 
   try {
+    if (pathname === '/api/finops/router-contract-audit' && req.method === 'POST') {
+      return await dispatchRouterContractAudit(req, res);
+    }
+
     // Saves (revenue, cash, ltv-cac, thresholds) write through the settings store
     if (await handleFinOpsSettingsSave(req, res, pathname, auth.userId)) return true;
     // Reads show the saved settings, so refresh them first (503 when the store is down)
