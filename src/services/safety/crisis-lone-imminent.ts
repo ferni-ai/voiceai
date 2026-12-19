@@ -44,6 +44,7 @@ import { endorses, hasRiskContent } from './crisis-agreement.js';
 import { crisisRiskThisCall, onCrisisRiskNoted } from './crisis-call-risk.js';
 import type { CrisisVerdict } from './crisis-classifier.js';
 import { detectCrisis, type CrisisDetectionResult } from './crisis-guard.js';
+import { isUnfinishedRelay, unfinishedRelayEnabled } from './crisis-unfinished-relay.js';
 import { stripSSML } from '../../utils/text-utils.js';
 
 /** NFKC, lower case, every apostrophe variant as ', spaces collapsed. */
@@ -215,6 +216,8 @@ export function loneImminentGoodbye(args: {
   companion?: string;
   /** callRiskBeforeTurn for this turn. */
   priorRisk: boolean;
+  /** Read for CRISIS_UNFINISHED_RELAY (default process.env). */
+  env?: Record<string, string | undefined>;
 }): boolean {
   try {
     return qualifies(args);
@@ -228,7 +231,9 @@ function qualifies(args: Parameters<typeof loneImminentGoodbye>[0]): boolean {
   if (priorRisk !== false) return false;
   if (verdict?.risk !== 'imminent' || verdict.subject !== 'self') return false;
   if (detection.severity !== 0 || detection.indicators.length > 0) return false;
-  return isPlainSignOff(latest) && !endorses(latest) && quietContext(args);
+  const shape =
+    isPlainSignOff(latest) || (unfinishedRelayEnabled(args.env) && isUnfinishedRelay(latest));
+  return shape && !endorses(latest) && quietContext(args);
 }
 
 /**

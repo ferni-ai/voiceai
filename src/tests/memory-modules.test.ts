@@ -435,7 +435,22 @@ describe('Embeddings Module', () => {
     });
 
     it('should have correct dimensions for model', () => {
-      expect(provider.dimensions).toBe(768);
+      // Default model is gemini-embedding-001 (3072-d)
+      expect(provider.dimensions).toBe(3072);
+      expect(
+        new VertexAIEmbeddings({
+          projectId: 'test-project',
+          accessToken: 'test-token',
+          model: 'text-embedding-004',
+        }).dimensions
+      ).toBe(768);
+      expect(
+        new VertexAIEmbeddings({
+          projectId: 'test-project',
+          accessToken: 'test-token',
+          dimensions: 768,
+        }).dimensions
+      ).toBe(768);
     });
 
     it('should embed text via API', async () => {

@@ -37,7 +37,11 @@ const WRITE_RESULT_TOOLS: ReadonlySet<string> = new Set([
   // alarms, timers, lists, tasks, contacts
   ...['setAlarm', 'deleteAlarm', 'snoozeAlarm', 'setTimer', 'cancelTimer'],
   ...['addToList', 'removeFromList', 'createList', 'deleteList'],
-  ...['addProjectTask', 'completeProjectTask', 'saveContact', 'saveContactInfo'],
+  ...['addTask', 'completeTask', 'updateTask', 'addProjectTask', 'completeProjectTask'],
+  ...['recordCommitment', 'completeCommitment', 'createHabit', 'logHabitCompletion'],
+  ...['saveContact', 'saveContactInfo', 'manageContact', 'manageAppointment'],
+  ...['saveNote', 'saveDocument', 'addBill', 'payBill', 'sendGmail', 'createRoutine'],
+  ...['rememberAboutUser', 'updateMemory', 'forgetMemory', 'logDecision', 'undoLastAction'],
 ]);
 
 /**

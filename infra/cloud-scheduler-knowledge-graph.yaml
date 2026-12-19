@@ -21,6 +21,9 @@ jobs:
       headers:
         Content-Type: application/json
         X-CloudScheduler: "true"
+      oidcToken:
+        serviceAccountEmail: scheduler-invoker@johnb-2025.iam.gserviceaccount.com
+        audience: https://app.ferni.ai/api/jobs/knowledge-graph-insights
     retryConfig:
       retryCount: 2
       minBackoffDuration: 60s
@@ -38,6 +41,9 @@ jobs:
       headers:
         Content-Type: application/json
         X-CloudScheduler: "true"
+      oidcToken:
+        serviceAccountEmail: scheduler-invoker@johnb-2025.iam.gserviceaccount.com
+        audience: https://app.ferni.ai/api/jobs/knowledge-graph-consolidation
     retryConfig:
       retryCount: 2
       minBackoffDuration: 60s
@@ -55,6 +61,9 @@ jobs:
       headers:
         Content-Type: application/json
         X-CloudScheduler: "true"
+      oidcToken:
+        serviceAccountEmail: scheduler-invoker@johnb-2025.iam.gserviceaccount.com
+        audience: https://app.ferni.ai/api/jobs/knowledge-graph-thread-maintenance
     retryConfig:
       retryCount: 2
       minBackoffDuration: 30s
@@ -72,6 +81,9 @@ jobs:
       headers:
         Content-Type: application/json
         X-CloudScheduler: "true"
+      oidcToken:
+        serviceAccountEmail: scheduler-invoker@johnb-2025.iam.gserviceaccount.com
+        audience: https://app.ferni.ai/api/jobs/knowledge-graph-entity-decay
     retryConfig:
       retryCount: 2
       minBackoffDuration: 30s

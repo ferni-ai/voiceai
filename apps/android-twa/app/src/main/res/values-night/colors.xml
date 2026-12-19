@@ -7,4 +7,5 @@
 -->
 <resources>
     <color name="backgroundColor">#14110E</color>
+    <color name="shortcut_background">#241F1A</color>
 </resources>

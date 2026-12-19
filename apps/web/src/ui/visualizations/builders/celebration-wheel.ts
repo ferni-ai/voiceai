@@ -97,7 +97,7 @@ function buildWatch(container: HTMLElement, data: CelebrationWheelData): Visuali
 
   const svg = createSvgElement('svg');
   svg.setAttribute('viewBox', `0 0 ${size} ${size}`);
-  setStyles(svg as unknown as HTMLElement, {
+  setStyles(svg, {
     width: '120px',
     height: '120px',
   });
@@ -198,7 +198,7 @@ function buildMobile(container: HTMLElement, data: CelebrationWheelData): Visual
 
   const svg = createSvgElement('svg');
   svg.setAttribute('viewBox', `0 0 ${chartSize} ${chartSize}`);
-  setStyles(svg as unknown as HTMLElement, {
+  setStyles(svg, {
     width: '180px',
     height: '180px',
   });
@@ -372,7 +372,7 @@ function buildDesktop(container: HTMLElement, data: CelebrationWheelData): Visua
 
   const svg = createSvgElement('svg');
   svg.setAttribute('viewBox', `0 0 ${chartSize} ${chartSize}`);
-  setStyles(svg as unknown as HTMLElement, {
+  setStyles(svg, {
     width: '240px',
     height: '240px',
   });

@@ -36,6 +36,8 @@ export interface PersonModelInputs {
   temporalSnapshots: Doc[];
   /** loadRecallSnapshot(...).facts: the recall filters already applied. */
   facts: RecallFact[];
+  /** Which collection supplied `facts`; defaults to `'dynamic_facts'` for off-mode parity. */
+  factsSource?: 'dynamic_facts' | 'facts';
   relationshipNetwork: Doc[];
   /** Root `familyMembers`. */
   familyMembers: Doc[];
@@ -162,7 +164,7 @@ export function buildPersonModel(i: PersonModelInputs, now: Date): T.PersonModel
     mood: later({ points: [], trend: 'unknown', vsBaseline: null, note: null }),
     people: section(
       closed ? [] : buildPeople(i, now, forgotten),
-      ['dynamic_facts', 'familyMembers', 'relationship_network'],
+      [i.factsSource ?? 'dynamic_facts', 'familyMembers', 'relationship_network'],
       total(i.facts, i.familyMembers, i.relationshipNetwork)
     ),
     unfinished: section(

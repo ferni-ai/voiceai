@@ -18,7 +18,6 @@
 import { CANONICAL_IDS } from '../../../personas/persona-ids.js';
 import { getLogger } from '../../../utils/safe-logger.js';
 import {
-  registerContextBuilder,
   createStandardInjection,
   createHintInjection,
   type ContextBuilderInput,
@@ -808,8 +807,6 @@ async function buildPersonaMemoryContext(input: ContextBuilderInput): Promise<Co
 // ============================================================================
 // REGISTER BUILDER
 // ============================================================================
-
-registerContextBuilder('persona_memory', buildPersonaMemoryContext);
 
 // ============================================================================
 // EXPORTS

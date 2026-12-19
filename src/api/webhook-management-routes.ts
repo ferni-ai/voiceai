@@ -19,45 +19,18 @@ import { readCappedText, safeOutboundFetch } from '../utils/outbound-url-guard.j
 import { handleCorsPreflightIfNeeded, sendJSON, sendError, parseBody } from './helpers.js';
 import { requireAdmin } from './auth-middleware.js';
 import crypto from 'crypto';
-import { cleanForFirestore } from '../utils/firestore-utils.js';
+import {
+  deleteStoredWebhookAndLogs,
+  getStoredWebhook,
+  listStoredWebhookLogs,
+  listStoredWebhooks,
+  saveStoredWebhook,
+  saveStoredWebhookLog,
+  type StoredWebhookConfig as WebhookConfig,
+  type StoredWebhookDeliveryLog as WebhookDeliveryLog,
+} from '../services/stores/webhook-store.js';
 
 const log = createLogger({ module: 'WebhookManagementAPI' });
-
-// Webhook configuration interface
-interface WebhookConfig {
-  id: string;
-  name: string;
-  url: string;
-  events: string[];
-  secret: string;
-  enabled: boolean;
-  createdAt: string;
-  updatedAt: string;
-  headers?: Record<string, string>;
-  retryPolicy?: {
-    maxRetries: number;
-    backoffMs: number;
-  };
-}
-
-// Webhook delivery log interface
-interface WebhookDeliveryLog {
-  id: string;
-  webhookId: string;
-  event: string;
-  payload: Record<string, unknown>;
-  status: 'pending' | 'success' | 'failed';
-  responseCode?: number;
-  responseBody?: string;
-  attempts: number;
-  createdAt: string;
-  deliveredAt?: string;
-  error?: string;
-}
-
-// In-memory storage (in production, use Firestore)
-const webhooks = new Map<string, WebhookConfig>();
-const webhookLogs = new Map<string, WebhookDeliveryLog[]>();
 
 interface CreateWebhookRequest {
   name: string;
@@ -107,7 +80,8 @@ export async function handleWebhookManagementRoutes(
   try {
     // GET /api/admin/webhooks - List configured webhooks
     if (pathname === '/api/admin/webhooks' && req.method === 'GET') {
-      const allWebhooks = Array.from(webhooks.values()).map((w) => ({
+      const storedWebhooks = await listStoredWebhooks();
+      const allWebhooks = storedWebhooks.map((w) => ({
         ...w,
         secret: '***hidden***', // Don't expose secrets in list
       }));
@@ -150,8 +124,7 @@ export async function handleWebhookManagementRoutes(
         retryPolicy: body.retryPolicy ?? { maxRetries: 3, backoffMs: 1000 },
       };
 
-      webhooks.set(id, webhook);
-      webhookLogs.set(id, []);
+      await saveStoredWebhook(webhook);
 
       log.info({ userId: auth.userId, webhookId: id, name: body.name }, 'Webhook created');
       sendJSON(res, { webhook: { ...webhook, secret } }, 201); // Include secret only on create
@@ -166,7 +139,7 @@ export async function handleWebhookManagementRoutes(
     // GET /api/admin/webhooks/:id - Get webhook details
     if (webhookIdMatch && req.method === 'GET') {
       const webhookId = webhookIdMatch[1];
-      const webhook = webhooks.get(webhookId);
+      const webhook = await getStoredWebhook(webhookId);
 
       if (!webhook) {
         sendError(res, 'Webhook not found', 404);
@@ -180,7 +153,7 @@ export async function handleWebhookManagementRoutes(
     // PUT /api/admin/webhooks/:id - Update a webhook
     if (webhookIdMatch && req.method === 'PUT') {
       const webhookId = webhookIdMatch[1];
-      const webhook = webhooks.get(webhookId);
+      const webhook = await getStoredWebhook(webhookId);
 
       if (!webhook) {
         sendError(res, 'Webhook not found', 404);
@@ -207,6 +180,8 @@ export async function handleWebhookManagementRoutes(
       if (body?.retryPolicy) webhook.retryPolicy = body.retryPolicy;
       webhook.updatedAt = new Date().toISOString();
 
+      await saveStoredWebhook(webhook);
+
       log.info({ userId: auth.userId, webhookId }, 'Webhook updated');
       sendJSON(res, { webhook: { ...webhook, secret: '***hidden***' } });
       return true;
@@ -215,14 +190,14 @@ export async function handleWebhookManagementRoutes(
     // DELETE /api/admin/webhooks/:id - Delete a webhook
     if (webhookIdMatch && req.method === 'DELETE') {
       const webhookId = webhookIdMatch[1];
+      const existing = await getStoredWebhook(webhookId);
 
-      if (!webhooks.has(webhookId)) {
+      if (!existing) {
         sendError(res, 'Webhook not found', 404);
         return true;
       }
 
-      webhooks.delete(webhookId);
-      webhookLogs.delete(webhookId);
+      await deleteStoredWebhookAndLogs(webhookId);
 
       log.info({ userId: auth.userId, webhookId }, 'Webhook deleted');
       sendJSON(res, { deleted: true });
@@ -232,7 +207,7 @@ export async function handleWebhookManagementRoutes(
     // POST /api/admin/webhooks/:id/test - Test a webhook
     if (webhookTestMatch && req.method === 'POST') {
       const webhookId = webhookTestMatch[1];
-      const webhook = webhooks.get(webhookId);
+      const webhook = await getStoredWebhook(webhookId);
 
       if (!webhook) {
         sendError(res, 'Webhook not found', 404);
@@ -258,16 +233,14 @@ export async function handleWebhookManagementRoutes(
     // GET /api/admin/webhooks/:id/logs - Get webhook delivery logs
     if (webhookLogsMatch && req.method === 'GET') {
       const webhookId = webhookLogsMatch[1];
+      const existing = await getStoredWebhook(webhookId);
 
-      if (!webhooks.has(webhookId)) {
+      if (!existing) {
         sendError(res, 'Webhook not found', 404);
         return true;
       }
 
-      const logs = webhookLogs.get(webhookId) ?? [];
-      const recentLogs = logs
-        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-        .slice(0, 100);
+      const recentLogs = await listStoredWebhookLogs(webhookId);
 
       sendJSON(res, { logs: recentLogs, count: recentLogs.length });
       return true;
@@ -357,9 +330,7 @@ async function deliverWebhook(
     createdAt: new Date().toISOString(),
   };
 
-  const logs = webhookLogs.get(webhook.id) ?? [];
-  logs.push(logEntry);
-  webhookLogs.set(webhook.id, logs);
+  await saveStoredWebhookLog(logEntry);
 
   const signature = signWebhookPayload(webhook.secret, payload);
   const maxRetries = webhook.retryPolicy?.maxRetries ?? 3;
@@ -385,6 +356,7 @@ async function deliverWebhook(
       if (response.ok) {
         logEntry.status = 'success';
         logEntry.deliveredAt = new Date().toISOString();
+        await saveStoredWebhookLog(logEntry);
         return { success: true, statusCode: response.status };
       }
 
@@ -400,6 +372,7 @@ async function deliverWebhook(
 
       logEntry.status = 'failed';
       logEntry.error = `HTTP ${response.status}`;
+      await saveStoredWebhookLog(logEntry);
       return { success: false, statusCode: response.status, error: `HTTP ${response.status}` };
     } catch (err) {
       logEntry.error = String(err);
@@ -412,11 +385,13 @@ async function deliverWebhook(
       }
 
       logEntry.status = 'failed';
+      await saveStoredWebhookLog(logEntry);
       return { success: false, error: String(err) };
     }
   }
 
   logEntry.status = 'failed';
+  await saveStoredWebhookLog(logEntry);
   return { success: false, error: 'Max retries exceeded' };
 }
 
@@ -435,8 +410,9 @@ export async function dispatchWebhookEvent(
 
   let dispatched = 0;
   let failed = 0;
+  const allWebhooks = await listStoredWebhooks();
 
-  for (const webhook of webhooks.values()) {
+  for (const webhook of allWebhooks) {
     if (!webhook.enabled) continue;
     if (!webhook.events.includes(event) && !webhook.events.includes('*')) continue;
 

@@ -50,7 +50,6 @@ const CONFIG = {
     '@livekit/noise-cancellation-node',
     // Google packages
     '@google/genai',
-    '@google/generative-ai',
     // Node.js built-ins (both bare and node: prefixed)
     'fs',
     'fs/promises',

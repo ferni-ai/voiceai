@@ -1,0 +1,44 @@
+{
+  "exported": [
+    "CAPTURE_DISCLOSURE_DATE",
+    "CallCaptureConsent",
+    "CaptureAgreement",
+    "captureBlockedForMinor",
+    "captureConsentHolds",
+    "captureConsentOn",
+    "captureUntil",
+    "getCaptureConsent",
+    "markCaptureAsked",
+    "onCaptureWithdrawn",
+    "recordCaptureConsent",
+    "withdrawCaptureConsent"
+  ],
+  "screened": [
+    "CAPTURE_DISCLOSURE_DATE",
+    "CallCaptureConsent",
+    "CaptureAgreement",
+    "captureBlockedForMinor",
+    "captureConsentHolds",
+    "captureConsentOn",
+    "captureUntil",
+    "getCaptureConsent",
+    "markCaptureAsked",
+    "onCaptureWithdrawn",
+    "recordCaptureConsent",
+    "withdrawCaptureConsent"
+  ],
+  "previouslyScreened": [
+    "CAPTURE_DISCLOSURE_DATE",
+    "CallCaptureConsent",
+    "CaptureAgreement",
+    "captureBlockedForMinor",
+    "captureConsentHolds",
+    "captureConsentOn",
+    "captureUntil",
+    "getCaptureConsent",
+    "markCaptureAsked",
+    "onCaptureWithdrawn",
+    "recordCaptureConsent",
+    "withdrawCaptureConsent"
+  ]
+}

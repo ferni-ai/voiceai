@@ -1,0 +1,5 @@
+{
+  "exported": ["CRISIS_GATE_TURN_READS"],
+  "screened": ["CRISIS_GATE_TURN_READS"],
+  "previouslyScreened": ["CRISIS_GATE_TURN_READS"]
+}

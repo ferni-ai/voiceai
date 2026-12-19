@@ -63,17 +63,19 @@ describe('the config for handler files', () => {
   it.each(['src/api/v1/admin/flags.ts', 'src/servers/api/routes/push.ts'])(
     '%s: promise rules are errors with type information',
     async (file) => {
-      const config = (await eslint.calculateConfigForFile(join(ROOT, file))) as {
-        rules: Record<string, unknown[]>;
-        languageOptions: { parserOptions: { project?: unknown } };
-      };
+      // Read as unknown and checked by path, so the test does not depend on eslint's
+      // config type (it changed shape between minor versions).
+      const config: unknown = await eslint.calculateConfigForFile(join(ROOT, file));
 
-      expect(config.languageOptions.parserOptions.project).toBe('./tsconfig.json');
-      expect(config.rules['@typescript-eslint/no-misused-promises']).toEqual([
-        2,
-        { checksConditionals: true },
-      ]);
-      expect(config.rules['@typescript-eslint/no-floating-promises']?.[0]).toBe(2);
+      expect(config).toHaveProperty(
+        ['languageOptions', 'parserOptions', 'project'],
+        './tsconfig.json'
+      );
+      expect(config).toHaveProperty(
+        ['rules', '@typescript-eslint/no-misused-promises'],
+        [2, { checksConditionals: true }]
+      );
+      expect(config).toHaveProperty(['rules', '@typescript-eslint/no-floating-promises', 0], 2);
     }
   );
 });

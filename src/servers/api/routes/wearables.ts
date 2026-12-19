@@ -22,6 +22,11 @@ import { getVerifiedUserId } from '../request-identity.js';
 import { OAUTH_START_PATH } from './oauth-start.js';
 import { isLinkStatusV2, withLinkState } from '../../../services/identity/link-state.js';
 import { disconnectAppleHealth } from '../../../services/identity/apple-health-erase.js';
+import { handleFrontierMrtRoutes } from './frontier-mrt.js';
+import {
+  fetchWearableDailySummary,
+  type LiveWearableProvider,
+} from '../../../services/wearable-integration/real-adapters.js';
 
 const log = createLogger({ module: 'WearablesRoutes' });
 
@@ -34,6 +39,51 @@ function withParam(returnUrl: string, key: string, value: string): string {
 const OAUTH_PROVIDERS_PATTERN = 'oura|garmin|whoop';
 const UNLINK_PROVIDERS_PATTERN = 'oura|garmin|whoop|apple_health';
 
+async function handleWearableSummary(
+  req: IncomingMessage,
+  res: ServerResponse,
+  pathname: string,
+  parsedUrl: URL
+): Promise<boolean> {
+  if (req.method !== 'GET') return false;
+  const match = pathname.match(new RegExp(`^/wearables/(${OAUTH_PROVIDERS_PATTERN})/summary$`));
+  if (!match) return false;
+  const provider = match[1] as LiveWearableProvider;
+  const userId = getVerifiedUserId(req);
+  if (!userId) {
+    res.writeHead(401, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: 'Sign in required' }));
+    return true;
+  }
+  const accessToken = await wearables.getValidToken(provider, userId);
+  if (!accessToken) {
+    res.writeHead(404, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ linked: false, error: `${provider} not linked for this user` }));
+    return true;
+  }
+  const fetched = await fetchWearableDailySummary(
+    provider,
+    accessToken,
+    parsedUrl.searchParams.get('date') || undefined
+  );
+  if (!fetched.ok) {
+    res.writeHead(fetched.reason === 'unauthorized' ? 401 : 502, {
+      'Content-Type': 'application/json',
+    });
+    res.end(
+      JSON.stringify({
+        ok: false,
+        reason: fetched.reason,
+        needsReauth: fetched.reason === 'unauthorized',
+      })
+    );
+    return true;
+  }
+  res.writeHead(200, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({ ok: true, summary: fetched.summary }));
+  return true;
+}
+
 /**
  * Handle wearables OAuth routes
  */
@@ -44,6 +94,7 @@ export async function handleWearablesRoutes(
   parsedUrl: URL
 ): Promise<boolean> {
   if (!pathname.startsWith('/wearables')) return false;
+  if (await handleFrontierMrtRoutes(req, res, pathname)) return true;
 
   // GET /wearables/status — all provider connection statuses
   if (pathname === '/wearables/status') {
@@ -94,6 +145,7 @@ export async function handleWearablesRoutes(
     }
 
     const authUrl = wearables.buildAuthUrl(provider, state);
+    if (authUrl && 'awaitPKCEWrite' in wearables) await wearables.awaitPKCEWrite(state);
     if (!authUrl) {
       res.writeHead(500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'Failed to build auth URL' }));
@@ -180,6 +232,8 @@ export async function handleWearablesRoutes(
     res.end(JSON.stringify({ linked: true, access_token: accessToken }));
     return true;
   }
+
+  if (await handleWearableSummary(req, res, pathname, parsedUrl)) return true;
 
   // POST|GET /wearables/{provider}/unlink — remove tokens
   const unlinkMatch = pathname.match(

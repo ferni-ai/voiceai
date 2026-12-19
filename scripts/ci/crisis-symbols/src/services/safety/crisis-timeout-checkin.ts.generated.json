@@ -1,0 +1,5 @@
+{
+  "exported": ["checkin", "crisisWordsLanguage", "holdsCheckinWords"],
+  "screened": ["checkin", "crisisWordsLanguage", "holdsCheckinWords"],
+  "previouslyScreened": ["checkin", "crisisWordsLanguage", "holdsCheckinWords"]
+}

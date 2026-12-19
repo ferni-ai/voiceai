@@ -13,23 +13,7 @@
  *
  * @module utils/error-text
  */
-import { errorClass } from './error-class.js';
-
-/** Longest message an error keeps in a log. */
-export const ERROR_TEXT_MAX = 120;
-/** Most stack frames, and characters, an error keeps in a log. */
-export const STACK_FRAMES_MAX = 12;
-export const STACK_MAX = 2_000;
-
-const QUOTE = /["'`“”‘’«»]/;
-export const REDACTED = '…[redacted]';
-
-/** The text up to its first quote character, capped; the rest never logged. */
-export function cutAtQuote(text: string, max = ERROR_TEXT_MAX): string {
-  const at = text.search(QUOTE);
-  const kept = at < 0 ? text : `${text.slice(0, at)}${REDACTED}`;
-  return kept.length > max ? `${kept.slice(0, max)}…` : kept;
-}
+import { STACK_MAX, cutAtQuote, errorClass, stackFrames } from './error-class.js';
 
 /** An error's class and cut message: never the input it choked on. */
 export function errorText(error: unknown): string {
@@ -37,14 +21,9 @@ export function errorText(error: unknown): string {
   return `${errorClass(error)}: ${cutAtQuote(message)}`;
 }
 
-/** A stack as its cut first line and its frames (`at ...`), each frame cut too. */
+/** A stack as its cut first line and its frames, each frame cut too. */
 function cutStack(stack: string, name: string, message: string): string {
-  const frames = stack
-    .split('\n')
-    .filter((l) => /^\s+at\s/.test(l))
-    .slice(0, STACK_FRAMES_MAX)
-    .map((l) => cutAtQuote(l, 300));
-  return [`${name}: ${message}`, ...frames].join('\n').slice(0, STACK_MAX);
+  return [`${name}: ${message}`, ...stackFrames(stack)].join('\n').slice(0, STACK_MAX);
 }
 
 /** An err/error log field: its name, cut message, code, frames and cause; nothing else. */

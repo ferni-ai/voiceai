@@ -41,6 +41,24 @@ pub mod lfm2;
 pub mod voice_biomarkers;
 // Post-TTS audio humanization DSP pipeline (breath injection, prosody, emotion coloring, fillers, texture, pacing)
 pub mod humanization;
+// Low-level acoustic perception sidecars: live speaker verification, acoustic EOT, 50 Hz VAP & 4-speaker AOSC diarizer
+pub mod acoustic_eot;
+pub mod group_mixer;
+pub mod multi_speaker_diarizer;
+pub mod whisper_mel;
+pub mod speaker_verifier;
+pub mod vap_engine;
+
+#[cfg(feature = "napi")]
+pub use acoustic_eot::*;
+#[cfg(feature = "napi")]
+pub use group_mixer::*;
+#[cfg(feature = "napi")]
+pub use multi_speaker_diarizer::*;
+#[cfg(feature = "napi")]
+pub use speaker_verifier::*;
+#[cfg(feature = "napi")]
+pub use vap_engine::*;
 
 // Re-export ONNX router for FTIS V3 (CPU fallback)
 #[cfg(feature = "napi")]

@@ -9,7 +9,7 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import type { URL } from 'url';
 import { createLogger } from '../utils/safe-logger.js';
-import { rateLimit, requireAuth } from './auth-middleware.js';
+import { rateLimit, requireAdmin } from './auth-middleware.js';
 import { handleCorsPreflightIfNeeded, parseBody, sendJSON } from './helpers.js';
 
 import {
@@ -76,10 +76,10 @@ export async function handleMonitoringRoutes(
       return true;
     }
 
-    // Require authentication for monitoring data
-    const auth = await requireAuth(req, res, { allowDevMode: true });
+    // Require admin authentication for monitoring data
+    const auth = await requireAdmin(req, res);
     if (!auth) {
-      return true; // 401 already sent
+      return true; // 401/403 already sent
     }
 
     // ========================================================================

@@ -324,6 +324,23 @@ export async function recallCall(
   }
 }
 
+/**
+ * The owner's results for calls to this number, newest first: the same records, window and
+ * phone match as callStatus, and none past its expiry (ON_BEHALF_PRIOR_CALLS, prior-calls.ts).
+ * Throws when the read fails.
+ */
+export async function resultsToPhone(
+  userId: string,
+  phone: string,
+  now = Date.now(),
+  records: CallRecords = firestoreCallRecords
+): Promise<Doc[]> {
+  const { results } = await records.load(userId, new Date(now - RECALL_WINDOW_MS));
+  return results
+    .filter((d) => !isCallResultExpired(d, now) && matches(d, { phone, words: [] }))
+    .sort((a, b) => time(b.capturedAt) - time(a.capturedAt));
+}
+
 /** Whether a new read-back should wait for this status to be told first. */
 export function blocksNewCall(call: RecalledCall, now: number): boolean {
   const told =

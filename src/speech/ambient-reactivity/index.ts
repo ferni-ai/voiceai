@@ -30,5 +30,12 @@ export {
   environmentTracker,
   getActiveEnvironmentTrackerCount,
   getEnvironmentTracker,
+  peekEnvironmentTracker,
   resetEnvironmentTracker,
 } from './environment-tracker.js';
+
+export {
+  DOORBELL_HOLD_MS,
+  ambientRoomWinksEnabled,
+  type AmbientRoomHint,
+} from './ambient-room-winks.js';

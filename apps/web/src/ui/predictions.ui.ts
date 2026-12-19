@@ -621,7 +621,7 @@ export class PredictionsUI {
         font-family: var(--font-display);
         font-size: var(--text-base, 1rem);
         font-weight: var(--font-weight-medium, 500);
-        color: var(--persona-primary, #4a6741);
+        color: var(--color-accent-text);
         padding-bottom: var(--space-2, 8px);
         border-bottom: 1px solid var(--color-border-subtle);
         margin-bottom: var(--space-2, 8px);
@@ -968,7 +968,7 @@ export class PredictionsUI {
         );
         border-radius: var(--radius-full);
         margin: 0 auto var(--space-3, 12px);
-        color: var(--persona-primary, #4a6741);
+        color: var(--color-accent-text);
         animation: iconFloat 3s ease-in-out infinite;
       }
 

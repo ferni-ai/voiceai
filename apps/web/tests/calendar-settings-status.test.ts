@@ -87,4 +87,13 @@ describe('calendar settings: Google Calendar status', () => {
     expect(card.querySelector('[data-action="connect"]')).not.toBeNull();
     expect(card.querySelector('[data-action="disconnect"]')).toBeNull();
   });
+
+  it('omits unconfigured Outlook instead of rendering a coming-soon stub', async () => {
+    serverSays(false);
+    const { getCalendarSettingsUI } = await import('../src/ui/calendar-settings.ui.js');
+    await getCalendarSettingsUI().show();
+
+    expect(document.querySelector('.calendar-settings__provider--coming-soon')).toBeNull();
+    expect(document.body.textContent).not.toContain('Outlook');
+  });
 });

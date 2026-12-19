@@ -83,7 +83,7 @@ describe('which providers the pipeline polls', () => {
 
   it('OpenAI is polled only when the OpenAI realtime pipeline is configured', async () => {
     const openai = await poll(undefined, { VOICE_PIPELINE: 'openai-realtime' });
-    expect(openai.providers).toEqual(['LiveKit', 'OpenAI']);
+    expect(openai.providers).toEqual(['LiveKit', 'OpenAI', 'Cartesia']);
     for (const pipeline of ['gemini-live', 'gemini-native-audio', 'cartesia-cascade', 'other']) {
       const { providers } = await poll(undefined, { VOICE_PIPELINE: pipeline });
       expect(providers).not.toContain('OpenAI');
@@ -106,11 +106,23 @@ describe('which providers the pipeline polls', () => {
     }
   });
 
-  it('the Gemini pipelines poll Vertex, and native audio also polls Cartesia for its voice', async () => {
-    const live = await poll(undefined, { VOICE_PIPELINE: 'gemini-live' });
-    expect(live.providers).toEqual(['LiveKit', 'Vertex AI (Gemini)']);
-    const native = await poll(undefined, { VOICE_PIPELINE: 'gemini-native-audio' });
-    expect(native.providers).toEqual(['LiveKit', 'Vertex AI (Gemini)', 'Cartesia']);
+  it('the Gemini pipelines poll Vertex and Cartesia (gemini-live speaks through Cartesia TTS)', async () => {
+    for (const pipeline of ['gemini-live', 'gemini-native-audio']) {
+      const { providers } = await poll(undefined, { VOICE_PIPELINE: pipeline });
+      expect(providers, pipeline).toEqual(['LiveKit', 'Vertex AI (Gemini)', 'Cartesia']);
+    }
+  });
+
+  it('every pipeline polls Cartesia: the text-only ones speak through its TTS', async () => {
+    for (const pipeline of [
+      'cartesia-cascade',
+      'gemini-native-audio',
+      'gemini-live',
+      'openai-realtime',
+    ]) {
+      const { providers } = await poll(undefined, { VOICE_PIPELINE: pipeline });
+      expect(providers, pipeline).toContain('Cartesia');
+    }
   });
 });
 
@@ -328,11 +340,22 @@ describe('health monitors derived from the pipeline', () => {
   it.each([
     ['cartesia-cascade', ['livekit', 'cartesia', 'gemini']],
     ['gemini-native-audio', ['livekit', 'gemini', 'cartesia']],
-    ['gemini-live', ['livekit', 'gemini']],
-    ['openai-realtime', ['livekit', 'openai']],
+    ['gemini-live', ['livekit', 'gemini', 'cartesia']],
+    ['openai-realtime', ['livekit', 'openai', 'cartesia']],
     [undefined, ['livekit', 'cartesia', 'gemini']],
   ])('pipeline %s is probed through %j', (pipeline, expected) => {
     expect(healthServices({ VOICE_PIPELINE: pipeline })).toEqual(expected);
+  });
+
+  it('every pipeline probes Cartesia: the text-only ones speak through its TTS', () => {
+    for (const pipeline of [
+      'cartesia-cascade',
+      'gemini-native-audio',
+      'gemini-live',
+      'openai-realtime',
+    ]) {
+      expect(healthServices({ VOICE_PIPELINE: pipeline }), pipeline).toContain('cartesia');
+    }
   });
 
   it('no pipeline probes Deepgram', () => {

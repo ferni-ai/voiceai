@@ -24,7 +24,7 @@ import { llm } from '@livekit/agents';
 
 import { spoken, type Line } from './simulate.js';
 import { generate, type Content } from './vertex.js';
-import { judgeModel } from '../lib/judge-model.mjs';
+import { JUDGE_MAX_OUTPUT_TOKENS, judgeModel } from '../lib/judge-model.mjs';
 
 interface Persona {
   id: string;
@@ -179,7 +179,7 @@ async function judge(lines: Line[]): Promise<Record<string, unknown>> {
     system: 'You are a careful judge of conversations.',
     contents: [{ role: 'user', parts: [{ text: `${JUDGE}\n\nCALL:\n${call}` }] }],
     temperature: 0.2,
-    maxOutputTokens: 4000,
+    maxOutputTokens: JUDGE_MAX_OUTPUT_TOKENS,
     json: true,
   });
   return JSON.parse(text.replace(/^```(json)?|```$/g, '').trim()) as Record<string, unknown>;

@@ -1,24 +1,39 @@
 /**
- * The Director's per-reply core: takes each piece continuation-tts would push
- * to Cartesia and returns (a) the full SpeechPlan, every lever applied, and
- * (b) the pieces to actually push, with only the live levers applied.
- *
- * Pure apart from its own state; no I/O. reply-director.ts wraps it around
- * the Cartesia reply stream.
- *
+ * The Director's per-reply core (pure apart from its own state; no I/O).
  * @module speech/tts-gateway/director/engine
  */
 
-import type { ReplyAudioPlan } from '../../reply-audio-plan.js';
-import { callerState, decideAttune, SPEED_EPSILON } from './attune.js';
-import type { Attunement, Delivery, Shift } from './attune.js';
+import type { Env } from '../../../config/env-flag.js';
+import type { PlayfulGateSnapshot } from '../../../utils/playful-gate.js';
+import {
+  gateComedicBeatPlan,
+  type ComedicBeatPlan,
+  type ReplyAudioPlan,
+} from '../../reply-audio-plan.js';
+import {
+  callerState,
+  decideAttune,
+  SPEED_EPSILON,
+  type Attunement,
+  type Delivery,
+  type Shift,
+} from './attune.js';
 import { pacesOf, planKeyPhrase, type KeyPhrase, type KeyPhraseStep } from './key-phrase.js';
 import type { SSMLProsodyConfig } from '../types.js';
-import { decideTone, liftedDelivery, liftedValence, liftPush } from './emotion-lift.js';
-import type { EmotionLift } from './emotion-lift.js';
-import { type EmotionDecision, type StableEmotion, type Valence } from './emotion.js';
-import { decideReplyLaughter, placeLaughter, type LaughPlacement } from './laughter.js';
-import type { LaughterWho } from './laughter.js';
+import {
+  decideTone,
+  liftedDelivery,
+  liftedValence,
+  liftPush,
+  type EmotionLift,
+} from './emotion-lift.js';
+import type { DirectorEmotion, EmotionDecision, StableEmotion, Valence } from './emotion.js';
+import {
+  decideReplyLaughter,
+  placeLaughter,
+  type LaughPlacement,
+  type LaughterWho,
+} from './laughter.js';
 import {
   FIRST_SENTENCE_WATCH_CHARS,
   decideLateBreath,
@@ -30,11 +45,18 @@ import {
   type OpeningDecision,
 } from './nonverbal.js';
 import { replyNormalizer } from './normalize.js';
+import { applyOntologySoftening, type OntologyVoiceDirective } from './ontology-affect.js';
 import { decideSpeed } from './pacing.js';
 import { personaTone, type PersonaDelivery } from './persona-delivery.js';
 import { respondToProsody, type ProsodyResponse } from './prosody-response.js';
 import type { CallerProsody } from '../../audio-prosody/caller-prosody.js';
-import { commaDensity, planPauses, removeMidSentenceEllipses } from './pauses.js';
+import {
+  commaDensity,
+  planComedicBeat,
+  planPauses,
+  removeMidSentenceEllipses,
+  type ComedicBeatCadence,
+} from './pauses.js';
 import { PhraseAssembler } from './phrasing.js';
 import type { CarryOver } from './session-state.js';
 import {
@@ -48,26 +70,21 @@ import {
   wordCount,
 } from './engine-tags.js';
 export { composeSpeed, composeVolume } from './engine-tags.js';
-export { emotionLift } from './emotion-lift.js'; // builds EngineContext.lift
+export { emotionLift } from './emotion-lift.js';
 import type { Lever, LeverModes, RustEvent, SpeechPlan, SpeechSegment } from './types.js';
 
-/**
- * Stage 2 tempo range for a voice that ignores <speed>. Listeners hear about
- * +/-10% tempo; more is a different voice. Gentle on purpose.
- */
 export const STAGE2_TEMPO_MIN = 0.85;
 export const STAGE2_TEMPO_MAX = 1.15;
-/** A breath before a phrase this long, at most every other segment. */
 const BREATH_MIN_WORDS = 10;
 const BREATH_FULL_WORDS = 18;
+
+type LeadTag = { tags: string; prosody: SSMLProsodyConfig };
 
 export interface EngineContext {
   modes: LeverModes;
   voiceId: string;
-  /** The session's emotion hint (gateway config). */
   sessionHint?: string;
   carry: CarryOver;
-  /** Raw-stream cues: the LLM's own emotion tag, sigh cues, how the reply opens. */
   cues: {
     authoredEmotion?: string;
     takeSighs: () => number;
@@ -75,29 +92,23 @@ export interface EngineContext {
     opensWithSpokenSigh?: boolean;
     sawLaughter?: boolean;
   };
-  /** Who and which turn, for the laughter rules' cooldowns. */
   laughter?: LaughterWho;
-  /** The user's words this reply answers (nonverbal.ts). */
   userText?: string;
-  /** How the caller sounded this turn, against their baseline (caller-prosody.ts). */
   callerProsody?: CallerProsody;
-  /** Ferni's own energy on this call as a pace nudge (ferni-energy.ts; 0 when FERNI_STATE is off). */
   ferniNudge?: number;
-  /**
-   * VOICE_ATTUNE=on: the caller's mood this turn (turnContext.userEmotion),
-   * answered with pace, loudness and tone (attune.ts). Absent: attunement off.
-   */
   attune?: { userEmotion?: string };
-  persona?: PersonaDelivery; // TEAM_VOICES=on: resting voice and tones (persona-delivery.ts)
-  lift?: EmotionLift; // EMOTION_LIFT=on: Ferni lifts on bright words (emotion-lift.ts)
-  lateNight?: Shift; // PORCH_LIGHT=on: the late-night resting shift (attune.ts LATE_NIGHT)
-  /** Renders opening controls; providers/cartesia.ts prosodyTags. */
+  ontologyDirective?: OntologyVoiceDirective;
+  persona?: PersonaDelivery;
+  lift?: EmotionLift;
+  lateNight?: Shift;
   renderTags: (prosody: SSMLProsodyConfig) => string;
-  /**
-   * The voice ignores <speed>/<emotion>/<volume> (a Professional Voice Clone)
-   * and the Director is live: send no prosody tag at all.
-   */
   stripProsody?: boolean;
+  personaId?: string;
+  turnNumber?: number;
+  playfulGate?: PlayfulGateSnapshot | null;
+  verifiedEmotionIntent?: string;
+  comedicCadence?: ComedicBeatCadence;
+  env?: Env;
 }
 
 export interface EngineStats {
@@ -126,47 +137,43 @@ export class DirectorEngine {
     sighs: 0,
   };
   emotion: EmotionDecision = { emotion: undefined, source: 'none' };
-  /** How this reply answers the caller's voice (applied only when the prosody lever is live). */
   prosody: ProsodyResponse = { speedNudge: 0, reason: 'no-reading' };
-  /** How this reply answers the caller's mood, when VOICE_ATTUNE is on. */
   attunement: Attunement | undefined;
-  delivery: Delivery | undefined; // pace and loudness, layered by attune.ts (layerDelivery)
-  directorEmotion: StableEmotion | undefined; // decided in Ferni's space, before the persona's tone
-  keyPhrase: KeyPhrase | undefined; // a heavy reply's ease back after its first sentence (key-phrase.ts)
+  delivery: Delivery | undefined;
+  directorEmotion: DirectorEmotion | undefined;
+  comedicBeat: ComedicBeatPlan | undefined;
+  comedicCadence: ComedicBeatCadence;
+  keyPhrase: KeyPhrase | undefined;
 
-  /** The caller's voice reading this reply answers, for the plan log. */
   get callerProsody(): CallerProsody | undefined {
     return this.ctx.callerProsody;
   }
   speed = 1;
-  /** Stage 2 tempo for this reply, when the voice can't take a <speed> tag. */
   tempo: number | undefined;
-  /** The opening breath/sigh decision (decided unless the nonverbal lever is off). */
   opening: OpeningDecision = { reason: 'none' };
-  /** Bumped when a live opening is decided late (a long first sentence): at most once. */
   openingRevision = 0;
-  /** The first sentence so far, while it is still being read for a late breath. */
   private firstSentence: string | undefined;
-  /** Where `[laughter]` went (or would go, in shadow), if anywhere. */
   laughter: LaughPlacement | undefined;
   private laughterAsked = false;
   private replyValence: Valence = 'neutral';
-
   private readonly planPhrases = new PhraseAssembler();
   private readonly spokenPhrases: PhraseAssembler;
   private opened = false;
   private replySpeed = 1;
-  /** Attuned loudness for the whole reply (1 unless attunement and pacing are live). */
-  private replyVolume = 1;
+  replyVolume = 1;
   private pendingTags = '';
   private segmentsSinceBreath = Infinity;
   private spokenSighChecked = false;
-  private readonly normalize = replyNormalizer(); // knows when a push starts mid-sentence
-  /** Tags of a first push whose only words were the spoken sigh: they lead the next. */
-  private stashedLead: { tags: string; prosody: SSMLProsodyConfig } | undefined;
+  private readonly normalize = replyNormalizer();
+  private stashedLead: LeadTag | undefined;
+  private readonly replyTurn: number;
 
   constructor(private readonly ctx: EngineContext) {
-    // Live phrasing re-cuts; live pauses holds a trailing "..." to see what follows.
+    this.comedicCadence = ctx.comedicCadence ?? { beatsUsed: 0, turnsSeen: 0 };
+    this.replyTurn =
+      typeof ctx.turnNumber === 'number' && Number.isFinite(ctx.turnNumber)
+        ? ctx.turnNumber
+        : (this.comedicCadence.turnsSeen ?? 0) + 1;
     this.spokenPhrases = new PhraseAssembler({
       reCut: this.live('phrasing'),
       holdEllipsis: this.live('pauses'),
@@ -177,17 +184,13 @@ export class DirectorEngine {
     return this.ctx.modes[lever] === 'live';
   }
 
-  /** True once the reply's opening (emotion, pace, breath/sigh) is decided. */
   get decided(): boolean {
     return this.opened;
   }
-
-  /** True while phrasing holds text back from Cartesia. */
   get holding(): boolean {
     return this.spokenPhrases.holding;
   }
 
-  /** One push from continuation-tts; returns what to push to Cartesia now. */
   take(push: string): string[] {
     return this.atomically(() => {
       this.stats.pushesIn++;
@@ -195,30 +198,22 @@ export class DirectorEngine {
       const body = this.takeSpokenSigh(parsed.body);
       const { tags, prosody } = this.withStashedLead(parsed);
       if (!body && !this.opened) {
-        // Nothing spoken yet: tags only, or a sigh cue stripped down to
-        // nothing. Stash the tags/prosody for the push that opens the reply
-        // (review M3) instead of deciding the opening from empty text.
         this.stashedLead = { tags, prosody };
         return [];
       }
       const first = !this.opened;
       const normalized = this.normalize(body);
       this.stats.normalizations += normalized.count;
-
       const planned = this.planPhrases.accept(normalized.text, first);
       if (first) this.open(planned[0] ?? normalized.text, prosody.speed);
       const step = this.keyPhrase?.take(normalized.text, prosody, first);
       this.readFirstSentence(normalized.text, first);
       this.planSegments(planned);
-
       let spokenBody = this.live('normalize') ? normalized.text : body;
       if (this.live('emotion')) spokenBody = spokenBody.replace(ANY_EMOTION_TAG, '');
-      // Opening tags lead the first phrase. A later push's tags travel inline with its own text,
-      // so a phrase held back from the previous push never carries them (review LOW).
       const strip = this.ctx.stripProsody === true;
       if (strip) spokenBody = spokenBody.replace(PROSODY_TAG, '');
       const lead = first ? this.openingTags(tags, prosody) : this.laterTags(tags, prosody, step);
-      // A voice that ignores the rest still takes the reply's loudness (attune.ts layerDelivery).
       const own = strip ? volumeOnly(this.replyVolume === 1 ? tags : lead) : lead;
       if (first) this.pendingTags += own;
       else spokenBody = `${own}${spokenBody}`;
@@ -228,16 +223,6 @@ export class DirectorEngine {
     });
   }
 
-  /**
-   * With the nonverbal lever live, the behavior tool's sigh is rendered by
-   * Stage 2, so its spoken "Ahh." at the start of the reply is taken out.
-   *
-   * Checked on the first push that has a body, not the first push overall
-   * (review M3): a tags-only first push (e.g. a lone `<emotion .../>`) has
-   * nothing to check yet, and would otherwise burn the one-time check
-   * before the reply's actual opening words arrive, letting a later "Ahh."
-   * through while Stage 2 still plays the sigh — heard twice.
-   */
   private takeSpokenSigh(body: string): string {
     if (!body || this.spokenSighChecked) return body;
     this.spokenSighChecked = true;
@@ -245,19 +230,14 @@ export class DirectorEngine {
     return strip ? stripSpokenSigh(body) : body;
   }
 
-  private withStashedLead(parsed: { tags: string; prosody: SSMLProsodyConfig }): {
-    tags: string;
-    prosody: SSMLProsodyConfig;
-  } {
+  private withStashedLead(parsed: LeadTag): LeadTag {
     const stash = this.stashedLead;
     this.stashedLead = undefined;
     if (!stash) return parsed;
     return { tags: stash.tags + parsed.tags, prosody: { ...stash.prosody, ...parsed.prosody } };
   }
 
-  /** The reply is over: release held phrases. */
   finish(): string[] {
-    // A reply that was only the sigh still gets its opening decided.
     if (!this.opened && this.stashedLead) this.open('', this.stashedLead.prosody.speed);
     return this.atomically(() => {
       this.planSegments(this.planPhrases.flush());
@@ -265,17 +245,10 @@ export class DirectorEngine {
     });
   }
 
-  /** A hold ran out of time: release what phrasing is holding, directed. */
   releaseHold(): string[] {
     return this.atomically(() => this.emit(this.spokenPhrases.flush()));
   }
 
-  /**
-   * Run a step so that a throw leaves the spoken state as it was before the
-   * step: the caller's fallback (releaseHeld, then the raw push) then speaks
-   * every word exactly once and in order (review M4). Plan state is a log and
-   * is not rolled back.
-   */
   private atomically(step: () => string[]): string[] {
     const held = this.spokenPhrases.snapshot();
     const pendingTags = this.pendingTags;
@@ -288,33 +261,27 @@ export class DirectorEngine {
     }
   }
 
-  /** After a failure: whatever phrasing was holding, undirected, so no words are lost. */
   releaseHeld(): string[] {
     const held = this.spokenPhrases.flush().map((t) => `${this.pendingTags}${t} `);
     this.pendingTags = '';
     return held;
   }
 
-  /** What Stage 2 should do to this reply's audio, if anything. */
   audioPlan(): ReplyAudioPlan | undefined {
     const plan: ReplyAudioPlan = {};
     if (this.tempo !== undefined) plan.tempo = this.tempo;
     if (this.live('nonverbal') && this.opening.opening) plan.opening = this.opening.opening;
-    return plan.tempo === undefined && plan.opening === undefined ? undefined : plan;
+    const beat = gateComedicBeatPlan(this.comedicBeat, this.ctx.playfulGate, this.ctx.env);
+    if (beat) plan.comedicBeat = beat;
+    return Object.keys(plan).length > 0 ? plan : undefined;
   }
 
-  /** The session's nonverbal cooldown counters after this reply. */
   nonverbalCarry(): NonverbalCarry {
     const { sinceSigh, sinceBreath } = this.ctx.carry;
     if (this.ctx.modes.nonverbal === 'off') return { sinceSigh, sinceBreath };
     return nextNonverbalCarry({ sinceSigh, sinceBreath }, this.opening.opening);
   }
 
-  /**
-   * Read the first sentence as it streams for a late long-sentence breath:
-   * only while no opening is decided, until the sentence ends or
-   * FIRST_SENTENCE_WATCH_CHARS have streamed, and at most once.
-   */
   private readFirstSentence(text: string, first: boolean): void {
     if (first) {
       const watch = this.ctx.modes.nonverbal !== 'off' && !this.opening.opening;
@@ -350,6 +317,10 @@ export class DirectorEngine {
       openingText,
       previous: this.ctx.carry.emotion,
       prosody: this.toneCandidate(answerVoice),
+      verifiedIntent: this.ctx.verifiedEmotionIntent,
+      playfulGate: this.ctx.playfulGate,
+      voiceId: this.ctx.voiceId,
+      env: this.ctx.env,
     });
     // A sympathetic reply is hard news even when its first phrase ("Ah, hell.") doesn't say so.
     if (this.emotion.emotion === 'sympathetic') this.attunement = this.attune(answerVoice, 'heavy');
@@ -366,6 +337,12 @@ export class DirectorEngine {
     ({ speed: this.speed, volume: this.replyVolume } = this.delivery);
     this.directorEmotion = this.emotion.emotion;
     this.emotion = personaTone(this.ctx.persona, this.emotion, this.replyValence);
+    const soft = applyOntologySoftening(this.ctx.ontologyDirective, {
+      speed: this.speed,
+      volume: this.replyVolume,
+      emotion: this.emotion,
+    });
+    ({ speed: this.speed, volume: this.replyVolume, emotion: this.emotion } = soft);
     this.replySpeed = this.live('pacing') && pace.supported ? this.speed : 1;
     this.planKeyPhrase(pace.supported);
     if (this.ctx.modes.nonverbal !== 'off') {
@@ -390,11 +367,12 @@ export class DirectorEngine {
     return this.attunement?.emotion ?? (answerVoice ? this.prosody.emotion : undefined);
   }
 
-  /** VOICE_ATTUNE: how this reply answers the caller's mood (attune.ts), else undefined. */
   private attune(answerVoice: boolean, valence = this.replyValence): Attunement | undefined {
     if (!this.ctx.attune) return undefined;
     return decideAttune({
-      state: callerState(this.ctx.attune.userEmotion, answerVoice ? this.prosody : undefined),
+      state:
+        this.ctx.ontologyDirective?.callerStateOverride ??
+        callerState(this.ctx.attune.userEmotion, answerVoice ? this.prosody : undefined),
       voice: this.ctx.callerProsody,
       valence,
       previous: { speed: this.ctx.carry.speed, volume: this.ctx.carry.volume },
@@ -436,9 +414,9 @@ export class DirectorEngine {
     );
   }
 
-  /** Ask the laughter rules once, on the reply's first phrase. */
   private withLaughter(text: string): string {
     if (this.laughterAsked || this.ctx.modes.laughter === 'off') return text;
+    if (this.ctx.ontologyDirective?.suppressLaughter) return text;
     this.laughterAsked = true;
     this.laughter = decideReplyLaughter({
       ...this.ctx.laughter,
@@ -490,6 +468,23 @@ export class DirectorEngine {
         this.segmentsSinceBreath++;
       }
       events.push(...planPauses(rendered.text));
+      if (!this.comedicBeat) {
+        const { personaId, playfulGate, env } = this.ctx;
+        const beat = planComedicBeat(
+          rendered.text,
+          {
+            personaId,
+            valence: this.replyValence,
+            playfulGate,
+            cadence: this.comedicCadence,
+            turnNumber: this.replyTurn,
+            env,
+          },
+          events
+        );
+        this.comedicCadence = beat.nextCadence;
+        if (beat.plan) this.comedicBeat = beat.plan;
+      }
       const segment: SpeechSegment = { cartesiaText: rendered.text, rustEvents: events };
       if (this.plan.segments.length === 0) {
         segment.cartesiaControls = { emotion: this.emotion.emotion, speed: this.speed };

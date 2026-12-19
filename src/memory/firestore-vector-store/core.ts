@@ -32,7 +32,7 @@ import { extractEmbedding, filteredQuery, keepCandidate, whereMetadataEquals } f
 import { ownerId } from '../retrieval/vector-ownership.js';
 import { FallbackCache } from './fallback-cache.js';
 import { RecoveryManager, migrateCacheToFirestore } from './recovery.js';
-import { getVectorSearchCache, type VectorSearchCache } from './search-cache.js';
+import { embeddingCacheKey, getVectorSearchCache, type VectorSearchCache } from './search-cache.js';
 
 const log = getLogger();
 
@@ -592,8 +592,8 @@ export class FirestoreVectorStore implements VectorStoreContract {
     const topK = options?.topK || 5;
     const minScore = options?.minScore || 0;
 
-    // Check cache (uses embedding-based fuzzy matching since no query text)
-    const cacheKey = '[embedding]'; // Placeholder - fuzzy matching uses embedding
+    // Key by the embedding digest so distinct turn vectors never collide on exact lookup (#4845)
+    const cacheKey = embeddingCacheKey(queryEmbedding);
     const cachedResults = this.searchCache.get(cacheKey, queryEmbedding, options?.filter, {
       topK,
       minScore,
