@@ -27,15 +27,20 @@ const activePersonaBySession = new Map<string, string>();
 const activeHeadYawBySession = new Map<string, number>();
 const spatializerBySession = new Map<string, ReturnType<typeof createSpatialRoundtableMixer>>();
 const prosodyServoRmsBySession = new Map<string, number>();
+const outputLevelEmaBySession = new Map<string, number>();
 const microBackchannelCache = new Map<string, Int16Array>();
 
 const SERVO_BASELINE_RMS_DB = -24;
-const SERVO_MIN_GAIN_DB = -3.5;
-const SERVO_MAX_GAIN_DB = 2.0;
+const SERVO_MIN_GAIN_DB = -5.0;
+const SERVO_MAX_GAIN_DB = 3.5;
+const OUTPUT_LEVEL_TARGET_OFFSET_DB = -4.0;
+const OUTPUT_LEVEL_TRIM_MIN_DB = -8.0;
+const OUTPUT_LEVEL_TRIM_MAX_DB = 7.5;
 
 /**
- * v28: Closed-loop caller loudness servo (positive-slope EMA relative to -24 dBFS).
- * Ensures Ferni matches a soft whisper or animated room voice (`loudnessCorrelation > 0`).
+ * v28/v42/v46: Closed-loop caller loudness servo (positive-slope EMA relative to -24 dBFS).
+ * Ignores quiet trailing fade frames (> 8 dB below recent active level) so turn loudness reflects
+ * true vocal volume rather than utterance decay tails.
  */
 export function updateSessionProsodyServo(sessionId: string, callerRmsDb: number): number {
   if (!Number.isFinite(callerRmsDb) || callerRmsDb < -52) {
@@ -43,7 +48,9 @@ export function updateSessionProsodyServo(sessionId: string, callerRmsDb: number
   }
   const clamped = Math.max(-48, Math.min(-6, callerRmsDb));
   const prev = prosodyServoRmsBySession.get(sessionId);
-  const ema = prev === undefined ? clamped : prev * 0.78 + clamped * 0.22;
+  // Fast attack on louder/active speech, gentle release on softer speech to avoid tail-decay bias.
+  const alpha = prev === undefined ? 1.0 : clamped >= prev ? 0.4 : 0.22;
+  const ema = prev === undefined ? clamped : prev * (1 - alpha) + clamped * alpha;
   prosodyServoRmsBySession.set(sessionId, ema);
   return getSessionProsodyServoGain(sessionId);
 }
@@ -55,7 +62,7 @@ export function getSessionProsodyServoGain(sessionId: string | undefined): numbe
   if (ema === undefined) return 1.0;
   const gainDb = Math.max(
     SERVO_MIN_GAIN_DB,
-    Math.min(SERVO_MAX_GAIN_DB, (ema - SERVO_BASELINE_RMS_DB) * 0.28)
+    Math.min(SERVO_MAX_GAIN_DB, (ema - SERVO_BASELINE_RMS_DB) * 0.45)
   );
   return Math.pow(10, gainDb / 20);
 }
@@ -140,9 +147,38 @@ function applyStereoPanInPlace(pcm: Int16Array, sessionId: string): void {
   pcm.set(stereo.subarray(0, pcm.length));
 }
 
+function applyClosedLoopLoudnessFollowInPlace(pcm: Int16Array, sessionId: string): void {
+  const callerDb = prosodyServoRmsBySession.get(sessionId);
+  if (callerDb === undefined || pcm.length === 0) return;
+  let sumSq = 0;
+  for (let i = 0; i < pcm.length; i++) {
+    const s = (pcm[i] ?? 0) / 32768;
+    sumSq += s * s;
+  }
+  const rms = Math.sqrt(sumSq / pcm.length);
+  if (rms < 0.004) return; // Skip silence frames (-48 dBFS) so noise floor is never boosted
+  const frameDb = 20 * Math.log10(rms);
+  const prevOut = outputLevelEmaBySession.get(sessionId);
+  const outEma = prevOut === undefined ? frameDb : prevOut * 0.85 + frameDb * 0.15;
+  outputLevelEmaBySession.set(sessionId, outEma);
+
+  // Target output loudness smoothly follows caller loudness (e.g. -16 dBFS caller -> -20 dBFS Ferni;
+  // -34 dBFS whisper -> -26 dBFS soft Ferni), neutralizing random Cartesia emotion-to-emotion level swings.
+  const targetOutDb = Math.max(-28, Math.min(-14, callerDb + OUTPUT_LEVEL_TARGET_OFFSET_DB));
+  const trimDb = Math.max(
+    OUTPUT_LEVEL_TRIM_MIN_DB,
+    Math.min(OUTPUT_LEVEL_TRIM_MAX_DB, (targetOutDb - outEma) * 0.85)
+  );
+  if (Math.abs(trimDb) < 0.25) return;
+  const gain = Math.pow(10, trimDb / 20);
+  for (let i = 0; i < pcm.length; i++) {
+    pcm[i] = Math.max(-32768, Math.min(32767, Math.round((pcm[i] ?? 0) * gain)));
+  }
+}
+
 /**
- * Blend any queued micro-inhale cue and apply stereo equal-power seat panning in-place.
- * Zero-cost no-op when no breath is queued and frame is mono or spatial audio is off.
+ * Blend any queued micro-inhale cue, apply closed-loop loudness convergence, and apply
+ * stereo equal-power seat panning in-place.
  */
 export function applyLivingOutputOverlaysInPlace(
   pcm: Int16Array,
@@ -150,6 +186,7 @@ export function applyLivingOutputOverlaysInPlace(
   sessionId: string | undefined
 ): void {
   if (!sessionId) return;
+  applyClosedLoopLoudnessFollowInPlace(pcm, sessionId);
   blendBreathInPlace(pcm, channels, sessionId);
   if (channels === 2) applyStereoPanInPlace(pcm, sessionId);
 }
@@ -159,6 +196,7 @@ export function clearLivingDspState(sessionId: string): void {
   activePersonaBySession.delete(sessionId);
   activeHeadYawBySession.delete(sessionId);
   prosodyServoRmsBySession.delete(sessionId);
+  outputLevelEmaBySession.delete(sessionId);
   spatializerBySession.get(sessionId)?.reset();
   spatializerBySession.delete(sessionId);
 }

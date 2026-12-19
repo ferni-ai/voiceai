@@ -12,7 +12,11 @@
 
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { updatePauseHoldEotHint } from '../../speech/output-control/index.js';
-import type { AcousticEotEvaluation } from '../../speech/turn-taking/index.js';
+import {
+  isIncompleteMidThoughtClause,
+  MID_THOUGHT_HOLD_MS,
+  type AcousticEotEvaluation,
+} from '../../speech/turn-taking/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { isStoryOpenerClause, isTrailingTagSetupClause } from './human-micro-speech.js';
 import type { LiveCallBehaviorsInput } from './live-call-behaviors.js';
@@ -22,10 +26,10 @@ const log = createLogger({ module: 'SmartTurnVadEot' });
 
 const COMPLETE_TURN_MIN_DELAY_MS = 120;
 const CONFIDENT_DELIGHT_MIN_DELAY_MS = 60;
-const HIGH_CONF_UNPUNCT_VAD_DELAY_MS = 140;
+const HIGH_CONF_UNPUNCT_VAD_DELAY_MS = 100;
 const HIGH_CONF_UNPUNCT_HOLD_MS = 200;
 const HIGH_CONF_UNPUNCT_PROB = 0.86;
-const UNPUNCTUATED_VAD_HOLD_MS = 320;
+const UNPUNCTUATED_VAD_HOLD_MS = 260;
 const TRAILING_SETUP_HOLD_MS = 580;
 const TRAILING_TAG_DELIGHT_HOLD_MS = 1200;
 const STORY_OPENER_DELIGHT_HOLD_MS = 2100;
@@ -84,7 +88,7 @@ function applyHold(p: HoldParams): void {
 }
 
 function resolveUnpunctHoldMs(evaluation: AcousticEotEvaluation, fastCommit: boolean): number {
-  return fastCommit && evaluation.endTurn && evaluation.probability >= 0.78
+  return fastCommit && evaluation.endTurn && evaluation.probability >= 0.72
     ? HIGH_CONF_UNPUNCT_HOLD_MS
     : UNPUNCTUATED_VAD_HOLD_MS;
 }
@@ -115,10 +119,39 @@ function resolveSmartTurnTiming(params: {
     : holdUnpunct
       ? resolveUnpunctHoldMs(evaluation, fastCommit)
       : completeFloor;
+  const effectiveEnd = evaluation.endTurn && !holdUnpunct;
   const tunedWaitMs = evaluation.endTurn
-    ? Math.max(endFloor, Math.min(evaluation.recommendedWaitMs, endFloor))
+    ? endFloor
     : Math.max(evaluation.recommendedWaitMs, INCOMPLETE_HOLD_MIN_MS);
-  return { tunedWaitMs, effectiveEnd: evaluation.endTurn && !holdUnpunct };
+  return { tunedWaitMs, effectiveEnd };
+}
+
+const activeHoldUntilBySession = new Map<string, number>();
+
+/** True while Smart-Turn has an active incomplete/setup hold that other actuators must not clobber. */
+export function isSmartTurnHoldActive(sessionId: string | undefined, nowMs = Date.now()): boolean {
+  if (!sessionId) return false;
+  const until = activeHoldUntilBySession.get(sessionId);
+  if (until === undefined) return false;
+  if (nowMs >= until) {
+    activeHoldUntilBySession.delete(sessionId);
+    return false;
+  }
+  return true;
+}
+
+function recordSmartTurnHoldState(
+  sessionId: string | undefined,
+  effectiveEnd: boolean,
+  tunedWaitMs: number,
+  nowMs: number
+): void {
+  if (!sessionId) return;
+  if (effectiveEnd) {
+    activeHoldUntilBySession.delete(sessionId);
+  } else {
+    activeHoldUntilBySession.set(sessionId, nowMs + Math.max(400, tunedWaitMs));
+  }
 }
 
 function applyEvaluationResult(params: {
@@ -134,6 +167,9 @@ function applyEvaluationResult(params: {
 }): void {
   const { sessionId, endpointActuator, evaluation, trigger, nowMs } = params;
   const { tunedWaitMs, effectiveEnd } = resolveSmartTurnTiming(params);
+  // Only clear explicit setup-clause holds on confirmed turn end; never let transient mid-sentence
+  // `vad_end` ONNX dips lock out speculative pre-tightening for 1,000+ ms.
+  if (effectiveEnd) recordSmartTurnHoldState(sessionId, true, 0, nowMs);
   const minDelayMs = endpointActuator.onAcousticEot({
     ...evaluation,
     endTurn: effectiveEnd,
@@ -162,6 +198,43 @@ function applyEvaluationResult(params: {
   );
 }
 
+interface EotDispatchFlightState {
+  inFlight: boolean;
+  pendingRun: (() => void) | null;
+}
+
+function scheduleAsyncEotEval(
+  flight: EotDispatchFlightState,
+  isCurrent: () => boolean,
+  plane: SmartTurnPlaneLike,
+  textEotProb: number | undefined,
+  finish: (evaluation: AcousticEotEvaluation) => void
+): void {
+  const startRun = (): void => {
+    if (!isCurrent()) return;
+    const evalAsync = plane.evaluateEndOfTurnAsync;
+    if (typeof evalAsync !== 'function') return;
+    flight.inFlight = true;
+    const onSettled = (): void => {
+      flight.inFlight = false;
+      const next = flight.pendingRun;
+      flight.pendingRun = null;
+      next?.();
+    };
+    void evalAsync.call(plane, { textEotProb }).then(
+      (evaluation) => {
+        finish(evaluation);
+        onSettled();
+      },
+      () => {
+        onSettled();
+      }
+    );
+  };
+  if (flight.inFlight) flight.pendingRun = startRun;
+  else startRun();
+}
+
 function dispatchSmartTurnEval(params: {
   readonly sessionId?: string;
   readonly plane: SmartTurnPlaneLike;
@@ -174,6 +247,7 @@ function dispatchSmartTurnEval(params: {
   readonly speculativeOn?: boolean;
   readonly getSeq: () => number;
   readonly nextSeq: () => number;
+  readonly flight: EotDispatchFlightState;
 }): void {
   const {
     sessionId,
@@ -184,15 +258,34 @@ function dispatchSmartTurnEval(params: {
     trigger,
     textEotProb,
     delightOn,
+    flight,
   } = params;
+  if (latestTranscript.length > 0 && isIncompleteMidThoughtClause(latestTranscript)) {
+    params.nextSeq();
+    flight.pendingRun = null;
+    const nowMs = Date.now();
+    recordSmartTurnHoldState(sessionId, false, MID_THOUGHT_HOLD_MS, nowMs);
+    applyHold({
+      sessionId,
+      endpointActuator,
+      waitMs: MID_THOUGHT_HOLD_MS,
+      reason: 'mid_thought_clause_hold',
+      trigger,
+      nowMs,
+    });
+    return;
+  }
   if (latestTranscript.length > 0 && isTrailingTagSetupClause(latestTranscript)) {
     params.nextSeq();
-    const isStoryOpener = delightOn && isStoryOpenerClause(latestTranscript);
+    flight.pendingRun = null;
+    const holdExtended = delightOn || Boolean(params.speculativeOn);
+    const isStoryOpener = holdExtended && isStoryOpenerClause(latestTranscript);
     const waitMs = isStoryOpener
       ? STORY_OPENER_DELIGHT_HOLD_MS
-      : delightOn
+      : holdExtended
         ? TRAILING_TAG_DELIGHT_HOLD_MS
         : TRAILING_SETUP_HOLD_MS;
+    recordSmartTurnHoldState(sessionId, false, waitMs, Date.now());
     applyHold({
       sessionId,
       endpointActuator,
@@ -210,7 +303,8 @@ function dispatchSmartTurnEval(params: {
     latestIsFinal &&
     unpunctuated &&
     wordCount >= 4 &&
-    !INCOMPLETE_CONNECTOR_RE.test(latestTranscript);
+    !INCOMPLETE_CONNECTOR_RE.test(latestTranscript) &&
+    !isIncompleteMidThoughtClause(latestTranscript);
   const finish = (evaluation: AcousticEotEvaluation): void => {
     if (seq !== params.getSeq()) return;
     applyEvaluationResult({
@@ -226,10 +320,7 @@ function dispatchSmartTurnEval(params: {
     });
   };
   if (typeof plane.evaluateEndOfTurnAsync === 'function') {
-    void plane
-      .evaluateEndOfTurnAsync({ textEotProb })
-      .then(finish)
-      .catch(() => undefined);
+    scheduleAsyncEotEval(flight, () => seq === params.getSeq(), plane, textEotProb, finish);
   } else {
     finish(plane.evaluateEndOfTurn({ textEotProb }));
   }
@@ -271,12 +362,13 @@ export function attachSmartTurnVadEot(
   let latestTranscript = '';
   let latestIsFinal = false;
   let evalSeq = 0;
+  const flight: EotDispatchFlightState = { inFlight: false, pendingRun: null };
   const getSeq = (): number => evalSeq;
   const nextSeq = (): number => ++evalSeq;
 
   const onUserState = (ev: unknown): void => {
     if ((ev as { newState?: string } | undefined)?.newState !== 'listening') return;
-    dispatchSmartTurnEval({ ...baseEval, latestTranscript, latestIsFinal, trigger: 'vad_end', getSeq, nextSeq }); // prettier-ignore
+    dispatchSmartTurnEval({ ...baseEval, latestTranscript, latestIsFinal, trigger: 'vad_end', getSeq, nextSeq, flight }); // prettier-ignore
   };
   const onTranscript = (ev: unknown): void => {
     const t = (ev as { transcript?: string; isFinal?: boolean } | undefined) ?? {};
@@ -284,12 +376,19 @@ export function attachSmartTurnVadEot(
       latestTranscript = t.transcript.trim();
       latestIsFinal = Boolean(t.isFinal);
     }
-    if (!latestTranscript || (!isTrailingTagSetupClause(latestTranscript) && !t.isFinal)) return;
-    dispatchSmartTurnEval({ ...baseEval, latestTranscript, latestIsFinal, trigger: 'transcript', textEotProb: t.isFinal ? 0.82 : undefined, getSeq, nextSeq }); // prettier-ignore
+    if (
+      !latestTranscript ||
+      (!isTrailingTagSetupClause(latestTranscript) &&
+        !isIncompleteMidThoughtClause(latestTranscript) &&
+        !t.isFinal)
+    )
+      return;
+    dispatchSmartTurnEval({ ...baseEval, latestTranscript, latestIsFinal, trigger: 'transcript', textEotProb: t.isFinal ? 0.82 : undefined, getSeq, nextSeq, flight }); // prettier-ignore
   };
   const onAgentState = (ev: unknown): void => {
     if ((ev as { newState?: string } | undefined)?.newState !== 'speaking') return;
     evalSeq += 1;
+    flight.pendingRun = null;
     latestTranscript = '';
     latestIsFinal = false;
     plane.perception?.resetTurn();
