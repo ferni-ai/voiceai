@@ -59,6 +59,23 @@ import {
   createBackchannelBag,
 } from './backchannel-timing.js';
 import { isHeavyMood } from './presence-watcher.js';
+import { shouldAllowBackchannelInValley } from '../multi-agent/human-delight-engine.js';
+import { isBackchannelBlockedByVap } from '../multi-agent/vap-pre-eot-speculator.js';
+
+function blockedByBackchannelValley(
+  sessionId: string,
+  pauseMs: number,
+  partialTranscript?: string
+): boolean {
+  const guard = shouldAllowBackchannelInValley({
+    pauseMs,
+    vapTurnShiftImminent: isBackchannelBlockedByVap(sessionId),
+    partialTranscript,
+  });
+  if (!guard.allow)
+    log.debug({ reason: guard.reason, pauseMs }, 'backchannel blocked by valley guard');
+  return !guard.allow;
+}
 
 const log = getLogger().child({ module: 'LiveBackchannelingIntegration' });
 
@@ -226,6 +243,7 @@ export function initializeLiveBackchanneling<T>(
     // Behind real time: they may already be talking again. A fresher frame decides.
     if (clock && clock.lagMs() > STALE_FRAME_MS) return;
     decidedThisPause = true;
+    if (blockedByBackchannelValley(sessionId, pause.ms(), state.partialTranscript)) return;
     const at = { pauseStartedAt: pause.startedAt() };
     const callerTurns = recentCallerTurns(heard);
     const partialTranscript = state.partialTranscript ?? '';

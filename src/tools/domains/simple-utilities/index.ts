@@ -543,10 +543,8 @@ const simpleUtilitiesTools: ToolDefinition[] = [
   checkBatteryDef,
   listDevicesDef,
   doNotDisturbDef,
-  // Proactive - DISABLED
-  // getUtilitySuggestionsDef,
-  // checkTimerStatusDef,
 ];
+export { triggerVoiceCallback, type VoiceCallbackType } from './voice-callbacks.js';
 
 export const { getToolDefinitions, domain, definitions } = createDomainExport(
   'simple-utilities',

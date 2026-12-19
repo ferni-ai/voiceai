@@ -16,6 +16,10 @@ import { getWorkflowEngine } from './workflow-engine.js';
 import { getActiveWorkflows, type Workflow } from '../stores/workflow-store.js';
 import type { CalendarEvent } from '../calendar/types.js';
 import { preMeetingPushWords, type PreMeetingAttendee } from './pre-meeting-push-words.js';
+import {
+  buildAnticipatoryMeetingDossier,
+  getMeetingDossierPort,
+} from './anticipatory-meeting-dossier.js';
 
 const log = createLogger({ module: 'calendar-trigger-worker' });
 
@@ -64,20 +68,22 @@ async function sendPreMeetingPushNotification(
 ): Promise<boolean> {
   const notificationId = `${userId}:${event.id}:push`;
 
-  // Skip if already sent
-  if (sentPushNotifications.has(notificationId)) {
+  if (sentPushNotifications.has(notificationId)) return false;
+  const port = getMeetingDossierPort();
+  if (port && (await port.hasDedupe(userId, event.id).catch(() => false))) {
+    sentPushNotifications.set(notificationId, new Date());
     return false;
   }
-
   try {
     if (await quietNow?.(userId, new Date())) {
       log.debug({ userId }, 'Pre-meeting push held: their quiet hours');
       return false;
     }
-
-    // Get enriched briefing if available
     let attendee: PreMeetingAttendee | null = null;
     const briefingData: Record<string, unknown> = { eventId: event.id };
+    const dossier = await buildAnticipatoryMeetingDossier(userId, event).catch(() => null);
+    if (dossier?.waitingOnItems.length) briefingData.waitingOnItems = dossier.waitingOnItems;
+    if (dossier?.suggestedFocus) briefingData.suggestedFocus = dossier.suggestedFocus;
 
     try {
       const { enrichPreMeetingBriefing } = await import('../calendar/meeting-memory-service.js');
@@ -121,6 +127,8 @@ async function sendPreMeetingPushNotification(
 
     if (sent) {
       sentPushNotifications.set(notificationId, new Date());
+      // Persist cross-replica 48h dedupe only after push delivery actually succeeds.
+      if (port) await port.markDedupe(userId, event.id).catch(() => undefined);
       log.info(
         { userId, eventId: event.id, minutesBefore },
         '📅 Pre-meeting push notification sent'
