@@ -19,6 +19,7 @@ import { removeTokens } from '../../token/oauth/spotify.js';
 import { requireAdmin } from '../../../api/auth-middleware.js';
 import { getVerifiedUserId } from '../request-identity.js';
 import { createLogger } from '../../../utils/safe-logger.js';
+import { handleHorizon0ChapterGraphRoutes as handleChapterGraph } from './horizon0-chapter-graph.js';
 
 const log = createLogger({ module: 'SpotifyRoutes' });
 
@@ -36,6 +37,7 @@ export async function handleSpotifyRoutes(
   pathname: string,
   parsedUrl: URL
 ): Promise<boolean> {
+  if (pathname === '/spotify/horizon0/chapter-graph') return handleChapterGraph(req, res, pathname);
   // Remove the caller's old Spotify link (delete only: nothing links any more).
   if (pathname === '/spotify/unlink') {
     const uid = getVerifiedUserId(req);
