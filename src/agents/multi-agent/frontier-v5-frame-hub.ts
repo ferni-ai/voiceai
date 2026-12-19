@@ -24,6 +24,7 @@ import {
   BreathValleyBackchannelArbiter,
   rustBreathValleyBackchannelOn,
 } from './breath-valley-backchannel.js';
+import { queueSessionMicroBackchannel } from './duplex-living-dsp.js';
 
 const log = createLogger({ module: 'FrontierV5FrameHub' });
 
@@ -113,7 +114,13 @@ export function feedFrontierV5Frame(
         { sessionId: hub.sessionId, token: decision.token, offsetMs: decision.valleyOffsetMs },
         'RUST_BREATH_VALLEY_BC_FIRE'
       );
-      hub.onBreathValleyFire?.(decision.token, decision.valleyOffsetMs ?? 0);
+      if (hub.onBreathValleyFire) {
+        hub.onBreathValleyFire(decision.token, decision.valleyOffsetMs ?? 0);
+      } else {
+        const lower = decision.token.toLowerCase();
+        const kind = lower.includes('oh') ? 'oh' : lower.includes('yeah') ? 'yeah' : 'mhm';
+        queueSessionMicroBackchannel(hub.sessionId, kind);
+      }
     } else if (decision.action === 'abort_resumed') {
       hub.onBreathValleyAbort?.();
     }

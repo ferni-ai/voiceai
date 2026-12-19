@@ -9,7 +9,7 @@
  */
 
 import { Router, json, urlencoded, type Request, type Response } from 'express';
-import { isCoach } from '../personas/persona-ids.js';
+import { isStrictCoach as isCoach } from '../personas/index.js';
 import { getLogger } from '../utils/safe-logger.js';
 import { cleanForFirestore } from '../utils/firestore-utils.js';
 import { getFirestoreDb } from '../services/superhuman/firestore-utils.js';
