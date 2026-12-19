@@ -14,7 +14,7 @@ import { llm } from '@livekit/agents';
 import type { ToolDefinition, ToolContext, Tool } from '../../registry/types.js';
 import { getLogger } from '../../../utils/safe-logger.js';
 import { judgeCommitment } from '../../../utils/commitment-quality.js';
-import { MINOR_CARE_NOT_SAVED, writeHeld } from '../../../utils/minor-care.js';
+import { contentWrite, notSavedLine } from '../../../utils/write-hold.js';
 import {
   detectCommitment,
   saveCommitment,
@@ -99,6 +99,8 @@ const recordCommitmentDef: ToolDefinition = {
           log.info({ userId: ctx.userId, reason: verdict.reason }, 'Commitment not recorded');
           return 'Not recorded: that is a goodbye or a pleasantry, not something they will do.';
         }
+        const write = await contentWrite(ctx.userId, ctx.sessionId); // asked first: no promise either
+        if (write !== 'open') return notSavedLine(write);
 
         // Parse target date if provided
         let targetDateMs: number | undefined;
@@ -113,26 +115,29 @@ const recordCommitmentDef: ToolDefinition = {
 
         try {
           const now = Date.now();
-          const result = await saveCommitment({
-            userId: ctx.userId,
-            statement: verdict.statement,
-            summary,
-            text: summary, // Alias for calendar integration
-            type: type as CommitmentType,
-            emotionalWeight,
-            personInvolved,
-            targetDate: targetDateMs,
-            // These will be overwritten by saveCommitment, but TypeScript requires them
-            createdAt: now,
-            lastMentioned: now,
-            followUpAfter: targetDateMs || now + 3 * 24 * 60 * 60 * 1000,
-            status: 'active' as const,
-            followUpCount: 0,
-            // Asked for by name: still shown with COMMITMENT_SINGLE_WRITER on (as readers decide it).
-            ...(await requestedFieldsFor(ctx.userId)),
-          });
+          const result = await saveCommitment(
+            {
+              userId: ctx.userId,
+              statement: verdict.statement,
+              summary,
+              text: summary, // Alias for calendar integration
+              type: type as CommitmentType,
+              emotionalWeight,
+              personInvolved,
+              targetDate: targetDateMs,
+              // These will be overwritten by saveCommitment, but TypeScript requires them
+              createdAt: now,
+              lastMentioned: now,
+              followUpAfter: targetDateMs || now + 3 * 24 * 60 * 60 * 1000,
+              status: 'active' as const,
+              followUpCount: 0,
+              // Asked for by name: still shown with COMMITMENT_SINGLE_WRITER on (as readers decide it).
+              ...(await requestedFieldsFor(ctx.userId)),
+            },
+            { sessionId: ctx.sessionId } // this call's holds, crisis included
+          );
 
-          if (writeHeld(ctx.userId)) return MINOR_CARE_NOT_SAVED; // the save held too: no promise
+          if (result.notSaved) return notSavedLine(result.notSaved); // held since: no promise
           // Build a human-friendly response
           let response = `Got it - I'll remember that you ${summary}`;
 
