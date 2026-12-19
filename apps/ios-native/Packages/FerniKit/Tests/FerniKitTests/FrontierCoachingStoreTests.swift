@@ -21,6 +21,13 @@ final class FrontierCoachingStoreTests: XCTestCase {
         )
     }
 
+    func testSamplePreviewBannersExplicitlyDiscloseExampleData() {
+        XCTAssertTrue(FrontierCoachingStore.playbookSampleBanner.contains("Sample preview"))
+        XCTAssertTrue(FrontierCoachingStore.playbookSampleBanner.lowercased().contains("example"))
+        XCTAssertTrue(FrontierCoachingStore.causalSampleBanner.contains("Sample preview"))
+        XCTAssertTrue(FrontierCoachingStore.causalSampleBanner.lowercased().contains("example"))
+    }
+
     func testMorningPlaybookDecodesRealSleepConsolidationResponse() async {
         let payload = """
         {"success":true,"result":{"replayedCount":2,"skippedRoutineCount":0,"highSurpriseIds":["morning-focus-1"],"distilledPlaybooks":[{"playbookId":"pb-1","triggerKey":"morning_start","triggerLabel":"First hour of the day","steps":["Name one priority"],"preferredTone":"warm_direct","successRate":1.0,"meanOutcome":0.8,"sampleCount":2}],"cautionLessons":[],"nextDayBrief":["Protect the first 45 minutes."]}}

@@ -123,6 +123,9 @@ public struct DecisionCapsuleDraft: Equatable, Sendable {
 @MainActor
 @Observable
 public final class FrontierCoachingStore {
+    public static let playbookSampleBanner = "Sample preview · uses example morning routines until personal history sync connects."
+    public static let causalSampleBanner = "Sample preview · uses an example week until personal health history connects."
+
     public private(set) var playbookStatus: FrontierEngineStatus = .idle
     public private(set) var playbook: MorningPlaybookSummary?
     public private(set) var causalStatus: FrontierEngineStatus = .idle
@@ -183,7 +186,7 @@ public final class FrontierCoachingStore {
             playbookStatus = .ready
         } catch {
             guard generation == token else { return }
-            playbookStatus = mapError(error, fallback: "Couldn't refresh your morning playbook right now.")
+            playbookStatus = mapError(error, fallback: "Couldn't load the sample morning playbook right now.")
         }
     }
 
@@ -224,7 +227,7 @@ public final class FrontierCoachingStore {
             causalDrivers = decoded.topDrivers; counterfactual = decoded.counterfactual; causalStatus = .ready
         } catch {
             guard generation == token else { return }
-            causalStatus = mapError(error, fallback: "Couldn't run your personal causal simulation right now.")
+            causalStatus = mapError(error, fallback: "Couldn't run the sample what-if simulation right now.")
         }
     }
 

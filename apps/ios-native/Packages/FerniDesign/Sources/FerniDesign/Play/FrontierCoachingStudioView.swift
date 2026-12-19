@@ -15,26 +15,26 @@ public struct FrontierCoachingProps: Equatable, Sendable {
         public init(id: String, domain: String, rule: String, horizonDays: Int) { self.id = id; self.domain = domain; self.rule = rule; self.horizonDays = horizonDays }
     }
 
-    public let playbookNotice: String?; public let briefLines: [String]; public let playbooks: [PlaybookCard]
-    public let causalNotice: String?; public let drivers: [DriverRow]; public let focusDeltaText: String?; public let energyDeltaText: String?
+    public let playbookSampleBanner: String?; public let playbookNotice: String?; public let briefLines: [String]; public let playbooks: [PlaybookCard]
+    public let causalSampleBanner: String?; public let causalNotice: String?; public let drivers: [DriverRow]; public let focusDeltaText: String?; public let energyDeltaText: String?
     public let wisdomNotice: String?; public let wisdomRows: [WisdomRow]
     public let rehearsalNotice: String?; public let rehearsalStance: String?; public let rehearsalGuidance: String?
     public let isLoading: Bool
 
     public init(
-        playbookNotice: String? = nil, briefLines: [String] = [], playbooks: [PlaybookCard] = [],
-        causalNotice: String? = nil, drivers: [DriverRow] = [], focusDeltaText: String? = nil, energyDeltaText: String? = nil,
+        playbookSampleBanner: String? = nil, playbookNotice: String? = nil, briefLines: [String] = [], playbooks: [PlaybookCard] = [],
+        causalSampleBanner: String? = nil, causalNotice: String? = nil, drivers: [DriverRow] = [], focusDeltaText: String? = nil, energyDeltaText: String? = nil,
         wisdomNotice: String? = nil, wisdomRows: [WisdomRow] = [],
         rehearsalNotice: String? = nil, rehearsalStance: String? = nil, rehearsalGuidance: String? = nil, isLoading: Bool = false
     ) {
-        self.playbookNotice = playbookNotice; self.briefLines = briefLines; self.playbooks = playbooks
-        self.causalNotice = causalNotice; self.drivers = drivers; self.focusDeltaText = focusDeltaText; self.energyDeltaText = energyDeltaText
+        self.playbookSampleBanner = playbookSampleBanner; self.playbookNotice = playbookNotice; self.briefLines = briefLines; self.playbooks = playbooks
+        self.causalSampleBanner = causalSampleBanner; self.causalNotice = causalNotice; self.drivers = drivers; self.focusDeltaText = focusDeltaText; self.energyDeltaText = energyDeltaText
         self.wisdomNotice = wisdomNotice; self.wisdomRows = wisdomRows
         self.rehearsalNotice = rehearsalNotice; self.rehearsalStance = rehearsalStance; self.rehearsalGuidance = rehearsalGuidance; self.isLoading = isLoading
     }
 }
 
-/// Interactive Coaching Studio card uniting Morning Playbook, Personal Causal Map,
+/// Interactive Coaching Studio card uniting Morning Playbook (sample preview), What-If Simulator (sample preview),
 /// Decision Time Capsule, and Honest Mirror Rehearsal (`#5383`).
 public struct FrontierCoachingStudioView: View {
     public enum Tab: String, CaseIterable, Identifiable, Sendable {
@@ -76,7 +76,7 @@ public struct FrontierCoachingStudioView: View {
             VStack(alignment: .leading, spacing: FerniSpace.pause) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Coaching studio").font(FerniType.section).foregroundStyle(FerniColor.textPrimary)
-                    Text("Playbooks, what-if experiments, past lessons, and honest rehearsals.").font(FerniType.caption).foregroundStyle(FerniColor.textMuted)
+                    Text("Sample playbook & what-if previews, decision rules, and honest rehearsals.").font(FerniType.caption).foregroundStyle(FerniColor.textMuted)
                 }
                 Picker("Coaching tool", selection: $tab) {
                     ForEach(Tab.allCases) { item in Text(item.rawValue).tag(item) }
@@ -97,6 +97,7 @@ public struct FrontierCoachingStudioView: View {
 
     private var playbookTab: some View {
         VStack(alignment: .leading, spacing: FerniSpace.breath) {
+            if let banner = props.playbookSampleBanner { Text(banner).font(FerniType.caption).foregroundStyle(FerniColor.textMuted) }
             if let notice = props.playbookNotice { Text(notice).font(FerniType.footnote).foregroundStyle(FerniColor.textSecondary) }
             ForEach(props.briefLines, id: \.self) { Text($0).font(FerniType.footnote).foregroundStyle(FerniColor.textPrimary) }
             ForEach(props.playbooks) { card in
@@ -108,14 +109,14 @@ public struct FrontierCoachingStudioView: View {
                 .background(FerniColor.background, in: RoundedRectangle(cornerRadius: FerniRadius.medium))
             }
             Button(action: onRefreshPlaybook) {
-                Text(props.isLoading ? "Distilling…" : "Refresh morning playbook").font(FerniType.button).frame(maxWidth: .infinity, minHeight: 44)
+                Text(props.isLoading ? "Distilling…" : "Preview sample playbook").font(FerniType.button).frame(maxWidth: .infinity, minHeight: 44)
             }.buttonStyle(.borderedProminent).tint(FerniColor.accent).disabled(props.isLoading)
         }
     }
 
     private var causalTab: some View {
         VStack(alignment: .leading, spacing: FerniSpace.breath) {
-            Text("Simulate one habit change before you commit to it.").font(FerniType.footnote).foregroundStyle(FerniColor.textSecondary)
+            Text(props.causalSampleBanner ?? "Sample preview · explore a habit change on an example week.").font(FerniType.caption).foregroundStyle(FerniColor.textMuted)
             HStack {
                 Text("Sleep: \(String(format: "%.1f", sleepHours))h").font(FerniType.footnote)
                 Slider(value: $sleepHours, in: 5.5...9.5, step: 0.5).accessibilityLabel("Target sleep hours")
@@ -139,7 +140,7 @@ public struct FrontierCoachingStudioView: View {
             }
             if let notice = props.causalNotice { Text(notice).font(FerniType.footnote).foregroundStyle(FerniColor.textSecondary) }
             Button { onSimulateCausal(sleepHours, lateMeetings) } label: {
-                Text("Run what-if check").font(FerniType.button).frame(maxWidth: .infinity, minHeight: 44)
+                Text("Run sample what-if").font(FerniType.button).frame(maxWidth: .infinity, minHeight: 44)
             }.buttonStyle(.borderedProminent).tint(FerniColor.accent).disabled(props.isLoading)
         }
     }

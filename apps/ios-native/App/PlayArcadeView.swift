@@ -113,11 +113,13 @@ struct PlayArcadeView: View {
             return String(format: "%+.1f", val)
         }
         return FrontierCoachingProps(
+            playbookSampleBanner: FrontierCoachingStore.playbookSampleBanner,
             playbookNotice: noticeFor(coaching.playbookStatus),
             briefLines: coaching.playbook?.nextDayBrief ?? [],
             playbooks: (coaching.playbook?.distilledPlaybooks ?? []).map {
                 .init(id: $0.id, title: $0.triggerLabel, steps: $0.steps, tone: $0.preferredTone)
             },
+            causalSampleBanner: FrontierCoachingStore.causalSampleBanner,
             causalNotice: noticeFor(coaching.causalStatus),
             drivers: coaching.causalDrivers.map {
                 .init(
