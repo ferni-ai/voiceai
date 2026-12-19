@@ -3,15 +3,11 @@
  * it is recorded. A personal call says what it passes along and asks if that's
  * okay; business, restaurant and healthcare calls tell, never ask (owner,
  * 2026-11-02). Drives selectScript + buildCallScript (the script the call's
- * model reads), generateComplianceScript and checkCallCompliance. Fictional.
+ * model reads) and checkCallCompliance. Fictional.
  */
 import { describe, expect, it } from 'vitest';
 import { buildCallScript, PASS_ALONG_ASK_HEADING, selectScript } from '../scripts/index.js';
-import {
-  checkCallCompliance,
-  generateComplianceScript,
-  getCallTypeRequirements,
-} from '../compliance.js';
+import { checkCallCompliance, getCallTypeRequirements } from '../compliance.js';
 import type { CallType, OnBehalfCallRequest } from '../types.js';
 
 const ASKS = "Just so you know, I'll pass along what you tell me to Riley Test. Is that okay?";
@@ -51,20 +47,6 @@ describe('the placed call says what it does with the call, honestly', () => {
       expect(text).not.toMatch(/is that okay\?|if they say no/i);
     }
   });
-
-  it.each([
-    ['personal', true, ASKS],
-    ['business', true, TELLS],
-    ['business', false, TELLS],
-  ] as const)(
-    'compliance script, %s (recordingConsent %s): no "record"',
-    (callType, consent, line) => {
-      const request = { userName: 'Riley Test', recordingConsent: consent, callType } as OnBehalfCallRequest; // prettier-ignore
-      const text = generateComplianceScript(request, { passed: true, issues: [], requiredDisclosures: [], warnings: [] }); // prettier-ignore
-      expect(text).not.toMatch(/record/i);
-      expect(text).toContain(line);
-    }
-  );
 
   it.each([
     ['personal', /ask if that is okay\.$/],

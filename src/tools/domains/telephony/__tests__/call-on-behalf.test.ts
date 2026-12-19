@@ -324,7 +324,6 @@ describe('Compliance Module', () => {
   it('should be importable', async () => {
     const compliance = await import('../compliance.js');
     expect(compliance.checkCallCompliance).toBeDefined();
-    expect(compliance.generateComplianceScript).toBeDefined();
     expect(compliance.requiresTwoPartyConsent).toBeDefined();
     expect(compliance.getCallTypeRequirements).toBeDefined();
   });
