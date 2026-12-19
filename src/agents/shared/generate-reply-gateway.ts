@@ -24,7 +24,13 @@ import {
   unregisterSessionForReconnection,
 } from './gateway/reconnection.js';
 import { handleGenerateReplyError } from './gateway/reply-error-handler.js';
-import { runPreExecutionSafeguards } from './gateway/reply-safeguards.js';
+import {
+  checkCircuitBreakerAndConcurrency,
+  checkSyncEntryGuards,
+  clearActiveResponses,
+  needsActiveResponseClear,
+  waitForHighPriorityReadiness,
+} from './gateway/reply-safeguards.js';
 import { prewarmSession, prewarmSessionAsync } from './gateway/session-prewarm.js';
 import {
   cleanupSessionStateInternal,
@@ -103,7 +109,7 @@ export async function generateReply(
   const state = getSessionState(sessionId);
   state.stats.totalCalls++;
 
-  const blocked = await runPreExecutionSafeguards({
+  const safeguardParams = {
     session,
     sessionId,
     state,
@@ -111,8 +117,24 @@ export async function generateReply(
     priority,
     fallbackMessage,
     startTime,
-  });
-  if (blocked) return blocked;
+  };
+
+  // Run synchronous fast-path guards without yielding a microtask before claiming
+  // the in-flight response flags, preventing same-tick concurrent calls from racing.
+  const entryBlocked = checkSyncEntryGuards(safeguardParams);
+  if (entryBlocked) return entryBlocked;
+
+  if (!state.isReady) {
+    const readyBlocked = await waitForHighPriorityReadiness(safeguardParams);
+    if (readyBlocked) return readyBlocked;
+  }
+
+  const breakerBlocked = checkCircuitBreakerAndConcurrency(safeguardParams);
+  if (breakerBlocked) return breakerBlocked;
+
+  if (needsActiveResponseClear(safeguardParams)) {
+    await clearActiveResponses(safeguardParams);
+  }
 
   const isSilenceContext = context.includes('silence');
   state.activeSession = session;

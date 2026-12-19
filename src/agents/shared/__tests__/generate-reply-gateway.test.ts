@@ -71,6 +71,7 @@ interface MockSession {
   say: Mock;
   on: Mock;
   off: Mock;
+  interrupt: Mock;
 }
 
 function createMockSession(options?: {
@@ -99,6 +100,7 @@ function createMockSession(options?: {
     say: vi.fn(),
     on: vi.fn(),
     off: vi.fn(),
+    interrupt: vi.fn(),
   };
 }
 
@@ -617,4 +619,59 @@ describe('Generate Reply Gateway - long replies', () => {
     expect(session.interrupt).not.toHaveBeenCalled();
     expect(getGatewayStats(sessionId)).toMatchObject({ failedCalls: 0, successfulCalls: 3 });
   }, 20_000);
+});
+
+describe('Generate Reply Gateway - same-tick synchronous re-entry guard', () => {
+  const sessionId = 'same-tick-reentry-session';
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetSessionState(sessionId);
+    markSessionReady(sessionId);
+  });
+
+  it('deduplicates two same-tick high-priority silence calls so session.generateReply is invoked only once', async () => {
+    const session = createMockSession({ generateReplyDelay: 50 });
+
+    const [r1, r2] = await Promise.all([
+      generateReply(session as any, sessionId, {
+        instructions: 'First silence check',
+        context: 'silence-check',
+        priority: 'high',
+      }),
+      generateReply(session as any, sessionId, {
+        instructions: 'Second silence check',
+        context: 'silence-check',
+        priority: 'high',
+      }),
+    ]);
+
+    expect(session.generateReply).toHaveBeenCalledTimes(1);
+    expect(r1.success).toBe(true);
+    expect(r2.success).toBe(false);
+    expect(r2.skipped).toBe(true);
+    expect(r2.error).toContain('Silence response already pending');
+  });
+
+  it('marks hasActiveResponse synchronously before any await so a second same-tick high-priority call interrupts instead of double-firing', async () => {
+    const session = createMockSession({ generateReplyDelay: 50 });
+
+    const p1 = generateReply(session as any, sessionId, {
+      instructions: 'First high priority turn',
+      context: 'user-turn-1',
+      priority: 'high',
+    });
+    const p2 = generateReply(session as any, sessionId, {
+      instructions: 'Second high priority turn',
+      context: 'user-turn-2',
+      priority: 'high',
+    });
+
+    // Synchronously on the same tick (before p2 finishes its 500ms interrupt grace period),
+    // only p1 has invoked session.generateReply and p2 has already interrupted the active response.
+    expect(session.generateReply).toHaveBeenCalledTimes(1);
+    expect(session.interrupt).toHaveBeenCalledTimes(1);
+
+    await Promise.all([p1, p2]);
+  });
 });
