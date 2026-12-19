@@ -8,7 +8,9 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import { createLogger } from '../utils/safe-logger.js';
 import { getFirestoreDb } from '../utils/firestore-utils.js';
+import { requireAdmin } from './auth-middleware.js';
 import { requireVerifiedSubject } from './verified-subject.js';
+import { handleFrontierEvalFlywheelRoute } from '../servers/api/routes/frontier-eval-flywheel.js';
 
 const log = createLogger({ module: 'SuperhumanMetricsRoutes' });
 
@@ -239,6 +241,14 @@ export async function handleSuperhumanMetricsRoutes(
   pathname: string,
   _parsedUrl: URL
 ): Promise<boolean> {
+  // POST /api/superhuman/eval-flywheel (admin-only deploy-gate evaluator)
+  if (pathname === '/api/superhuman/eval-flywheel' && req.method === 'POST') {
+    const auth = await requireAdmin(req, res);
+    if (auth === null) return true;
+    await handleFrontierEvalFlywheelRoute(req, res);
+    return true;
+  }
+
   // GET /api/superhuman/metrics
   if (pathname === '/api/superhuman/metrics' && req.method === 'GET') {
     try {
