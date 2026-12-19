@@ -16,7 +16,7 @@
  * ```typescript
  * // Old imports (still work, re-exported for backward compatibility)
  * import { getHandoffSessionState } from '../agents/shared/handoff/session-state.js';
- * import { getCurrentAgent } from '../tools/handoff/state.js';
+ * import { getCurrentAgent } from '../tools/handoff/index.js';
  *
  * // New imports (preferred)
  * import {

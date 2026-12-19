@@ -23,7 +23,7 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
-import type { OpenLoop } from '../../services/superhuman/semantic-intelligence/open-loops.js';
+import type { OpenLoop } from '../../services/superhuman/semantic-intelligence/index.js';
 import type { FerniCommitment } from '../../services/superhuman/semantic-intelligence/ferni-commitments.js';
 
 const log = createLogger({ module: 'open-loops-recall' });

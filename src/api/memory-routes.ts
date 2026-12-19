@@ -12,7 +12,7 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 
 import { getFirestoreVectorStore } from '../memory/firestore-vector-store/index.js';
-import { getDeepExtractionWorker } from '../memory/dynamic/deep-extraction-worker.js';
+import { getDeepExtractionWorker } from '../memory/dynamic/index.js';
 import { getUnifiedMemoryService } from '../services/unified-memory-service.js';
 import { getFirestoreDb } from '../utils/firestore-utils.js';
 import { createLogger } from '../utils/safe-logger.js';

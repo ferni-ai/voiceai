@@ -24,7 +24,7 @@
  *
  * @module agents/personas/turn-extras
  */
-import { isHeavyMoment } from '../../speech/adaptive-ssml/heavy-moment.js';
+import { isHeavyMoment } from '../../speech/adaptive-ssml/index.js';
 import { classifyBackchannelContext } from '../integrations/backchannel-context.js';
 import { mayNeedTool } from '../model-provider/fast-lane.js';
 import { NEUTRAL_STYLE, scaled, type StyleProfile } from './style-profile.js';

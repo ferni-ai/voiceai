@@ -59,7 +59,7 @@ import {
   type PeterMemory,
   type MayaMemory,
   type JordanMemory,
-} from '../../../services/memory/persona-memories.js';
+} from '../../../services/memory/index.js';
 
 // ============================================================================
 // JACKIE (COACH) MEMORY TOOLS

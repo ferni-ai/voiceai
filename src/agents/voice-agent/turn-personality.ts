@@ -23,7 +23,7 @@ import {
 import {
   sharedPersonality as legacySharedPersonality,
   type PersonaTurnResult,
-} from '../../personas/shared/persona-turn-personality.js';
+} from '../../personas/shared/index.js';
 // NEW: Full "Better Than Human" shared personality for ALL personas
 import {
   sharedPersonality as betterThanHumanPersonality,
