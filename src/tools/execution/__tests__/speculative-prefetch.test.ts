@@ -18,6 +18,7 @@ import {
 import { executeTool } from '../../../agents/shared/tool-dispatcher.js';
 import {
   createSpeculativePrefetcher,
+  isSpeculativeEffectSafe,
   isSpeculativePrefetchEligible,
   SPECULATIVE_PREFETCH_MIN_CONFIDENCE,
   SPECULATIVE_PREFETCH_TTL_MS,
@@ -274,5 +275,63 @@ describe('speculative-prefetch', () => {
     const aborted = await hung;
     expect(aborted.status).toBe('aborted');
     expect(prefetcher.getInFlightCount('sess-hung')).toBe(0);
+  });
+
+  it('enforces fail-closed effect-safety proofs and tracks prefetch stats', async () => {
+    expect(isSpeculativeEffectSafe('getWeatherForecast')).toBe(true);
+    expect(isSpeculativeEffectSafe('sendEmail')).toBe(false);
+    expect(isSpeculativeEffectSafe('payBill')).toBe(false);
+    expect(isSpeculativeEffectSafe('createCalendarEvent')).toBe(false);
+    expect(
+      isSpeculativeEffectSafe('getWeatherForecast', {
+        id: 'payBill',
+        domain: 'finance',
+      })
+    ).toBe(false);
+
+    const cacheSet = vi.fn();
+    const executor = vi.fn().mockResolvedValue({ ok: true });
+    const prefetcher = createSpeculativePrefetcher({
+      cache: { set: cacheSet },
+      verifySpeculativelySafe: (name) => name !== 'getCalendarToday',
+    });
+
+    const blockedByProof = await prefetcher.prefetch({
+      sessionId: 'sess-proof',
+      toolName: 'getCalendarToday',
+      args: {},
+      confidence: 0.96,
+      executor,
+    });
+    expect(blockedByProof).toEqual({ status: 'rejected', reason: 'failed_safety_proof' });
+
+    const blockedNotEligible = await prefetcher.prefetch({
+      sessionId: 'sess-proof',
+      toolName: 'sendText',
+      args: {},
+      confidence: 0.99,
+      executor,
+    });
+    expect(blockedNotEligible).toEqual({ status: 'rejected', reason: 'not_eligible' });
+
+    const allowed = await prefetcher.prefetch({
+      sessionId: 'sess-proof',
+      toolName: 'getWeatherForecast',
+      args: { city: 'NYC' },
+      confidence: 0.95,
+      executor,
+    });
+    expect(allowed).toEqual({ status: 'cached' });
+
+    expect(prefetcher.getStats()).toEqual({
+      attempted: 3,
+      cached: 1,
+      deduped: 0,
+      rejectedNotEligible: 1,
+      rejectedBySafetyProof: 1,
+      aborted: 0,
+      failed: 0,
+    });
+    expect(executor).toHaveBeenCalledTimes(1);
   });
 });

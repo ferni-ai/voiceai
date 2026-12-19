@@ -77,7 +77,6 @@
   "src/agents/shared/performance/speculative-preloading.ts",
   "src/agents/shared/session-listener-limit.ts",
   "src/agents/shared/tool-dispatcher-effects.ts",
-  "src/agents/shared/tool-dispatcher.ts",
   "src/agents/shared/tool-executors/__tests__/calendar-executor.test.ts",
   "src/agents/shared/tool-executors/__tests__/legacy-not-connected.test.ts",
   "src/agents/shared/tool-executors/information-executor.ts",
