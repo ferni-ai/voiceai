@@ -152,6 +152,11 @@ const SINGLE_BURST_CONFIRM_MS = 620;
 const ASSERTIVE_CONFIRM_MS = 220;
 const ASSERTIVE_RMS_DB = -18;
 const ASSERTIVE_MIN_ZCR = 0.045;
+// v34 WAV-calibrated consonant/fricative floor-take discrimination (live prod backchannels stay <= 0.0273 ZCR @ 48 kHz)
+const CONSONANT_RMS_DB = -30;
+const CONSONANT_MIN_ZCR = 0.055;
+const CONSONANT_CONFIRM_MS = 140;
+const CONSONANT_MIN_VOICED_MS = 260;
 const FIRST_BURST_MIN_MS = 120;
 const MULTI_BURST_MIN_GAP_MS = 120;
 const MULTI_BURST_MAX_GAP_MS = 440;
@@ -197,21 +202,47 @@ function isAssertiveFloorTakeFrame(
   );
 }
 
+function isCrispConsonantFrame(
+  route: string | undefined,
+  features?: FastYieldAcousticFeatures
+): boolean {
+  if (route === 'speakerphone' || !features) return false;
+  const { rmsDb, zcr } = features;
+  return (
+    typeof rmsDb === 'number' &&
+    Number.isFinite(rmsDb) &&
+    rmsDb >= CONSONANT_RMS_DB &&
+    typeof zcr === 'number' &&
+    Number.isFinite(zcr) &&
+    zcr >= CONSONANT_MIN_ZCR
+  );
+}
+
 function buildSpeechVerdict(params: {
   readonly burstCount: number;
   readonly currentBurstMs: number;
   readonly totalVoicedMs: number;
   readonly assertiveVoicedMs: number;
+  readonly consonantVoicedMs: number;
   readonly confirmMs: number;
 }): FastYieldAcousticVerdict {
-  const { burstCount, currentBurstMs, totalVoicedMs, assertiveVoicedMs, confirmMs } = params;
-  if (assertiveVoicedMs >= ASSERTIVE_CONFIRM_MS) {
+  const {
+    burstCount,
+    currentBurstMs,
+    totalVoicedMs,
+    assertiveVoicedMs,
+    consonantVoicedMs,
+    confirmMs,
+  } = params;
+  const consonantFloorTake =
+    consonantVoicedMs >= CONSONANT_CONFIRM_MS && totalVoicedMs >= CONSONANT_MIN_VOICED_MS;
+  if (assertiveVoicedMs >= ASSERTIVE_CONFIRM_MS || consonantFloorTake) {
     return {
       shouldYield: true,
       reason: 'assertive_floor_take',
       burstCount: Math.max(1, burstCount + 1),
       totalVoicedMs,
-      confirmMs: ASSERTIVE_CONFIRM_MS,
+      confirmMs: consonantFloorTake ? CONSONANT_MIN_VOICED_MS : ASSERTIVE_CONFIRM_MS,
     };
   }
   if (
@@ -251,11 +282,13 @@ export function createFastYieldAcousticTracker(): FastYieldAcousticTracker {
   let currentBurstMs = 0;
   let totalVoicedMs = 0;
   let assertiveVoicedMs = 0;
+  let consonantVoicedMs = 0;
   let quietGapMs = 0;
   let inBurst = false;
 
   const reset = (): void => {
-    [burstCount, currentBurstMs, totalVoicedMs, assertiveVoicedMs, quietGapMs] = [0, 0, 0, 0, 0];
+    [burstCount, currentBurstMs, totalVoicedMs, assertiveVoicedMs, consonantVoicedMs, quietGapMs] =
+      [0, 0, 0, 0, 0, 0];
     inBurst = false;
   };
 
@@ -282,6 +315,9 @@ export function createFastYieldAcousticTracker(): FastYieldAcousticTracker {
       if (isAssertiveFloorTakeFrame(tuning.route, features)) {
         assertiveVoicedMs += frameDurationMs;
       }
+      if (isCrispConsonantFrame(tuning.route, features)) {
+        consonantVoicedMs += frameDurationMs;
+      }
       const confirmMs =
         tuning.route === 'speakerphone'
           ? Math.max(SINGLE_BURST_CONFIRM_MS, tuning.bargeInMinSpeechMs)
@@ -291,6 +327,7 @@ export function createFastYieldAcousticTracker(): FastYieldAcousticTracker {
         currentBurstMs,
         totalVoicedMs,
         assertiveVoicedMs,
+        consonantVoicedMs,
         confirmMs,
       });
     },
