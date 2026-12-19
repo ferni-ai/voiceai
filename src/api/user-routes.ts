@@ -228,7 +228,7 @@ export async function handleUserRoutes(
       // Update name if provided and profile doesn't have one (or if provided is better)
       if (body?.name && (!profile.name || profile.name === 'User')) {
         writeAccountName(profile, body.name, { source: 'onboarding', sessionKind: 'api' });
-        log.info({ userId, name: body.name }, '✨ Name set from onboarding');
+        log.info({ userId, nameLength: body.name.length }, '✨ Name set from onboarding');
       }
 
       // Link device ID if provided
@@ -342,7 +342,7 @@ export async function handleUserRoutes(
       if (body.userName && (!profile.name || profile.name === 'User')) {
         writeAccountName(profile, body.userName, { source: 'onboarding', sessionKind: 'api' });
         onboarding.userName = body.userName;
-        log.info({ userId, name: body.userName }, '✨ Name set from onboarding step');
+        log.info({ userId, nameLength: body.userName.length }, '✨ Name set from onboarding step');
       }
 
       // Mark completed if all steps done
