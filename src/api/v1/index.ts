@@ -30,6 +30,7 @@ import { handleIntegrationsRoutes } from './integrations/handler.js';
 import { handlePublicExperimentsRoutes } from './public/experiments.js';
 import { handleSuperhumanExperimentsRoutes } from './public/superhuman-experiments.js';
 import { handleDeveloperRoutes } from './developers/index.js';
+import { handleFrontierEvalDeployGateRoute } from '../../servers/api/routes/frontier-eval-deploy-gate.js';
 // Note: Voice auth routes (/api/voice/*) are handled directly in ui-server.js
 // They are NOT under /api/v1 namespace since they're a standalone auth system
 
@@ -56,6 +57,9 @@ export async function handleV1Routes(
   log.debug({ pathname, method: req.method }, 'API v1 request');
 
   // Admin routes
+  if (pathname === `${BASE_PATH}/frontier/eval-deploy-gate`) {
+    return handleFrontierEvalDeployGateRoute(req, res, pathname);
+  }
   if (pathname.startsWith(`${BASE_PATH}/admin`)) {
     return handleAdminRoutes(req, res, pathname, parsedUrl);
   }
