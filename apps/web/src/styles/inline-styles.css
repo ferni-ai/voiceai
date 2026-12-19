@@ -3330,7 +3330,7 @@ body {
   background: transparent;
   border: 1.5px solid var(--persona-primary);
   opacity: 0.2;
-  transition: all var(--transition-slow);
+  transition: border-color var(--transition-slow);
 }
 
 /* ========================================================================
@@ -3355,7 +3355,6 @@ body {
   border: 1px solid var(--persona-primary);
   opacity: 0;
   pointer-events: none;
-  transition: transform 80ms ease-out, opacity 80ms ease-out;
 }
 
 /* Wave 1 - closest to ring */
