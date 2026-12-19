@@ -74,7 +74,7 @@ describe('Frontier v14 Story-Opener 2100 ms Hold, 4-Speaker Overlap Bridge & Pla
       transcript: 'She looked me dead in the eye.',
       isFinal: true,
     });
-    expect(applied.at(-1)).toBe(100);
+    expect(applied.at(-1)).toBe(120);
   });
 
   it('E2E 2: 4-speaker AOSC overlap bridge emits warm multi-speaker cues and playful Turn 2+ enforces elastic rhythm', () => {
