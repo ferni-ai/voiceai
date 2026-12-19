@@ -15,6 +15,7 @@ import type { IncomingMessage, ServerResponse } from 'http';
 import { createLogger } from '../utils/safe-logger.js';
 import { handleCorsPreflightIfNeeded, sendJSON, sendError, parseBody } from './helpers.js';
 import { requireAdmin } from './auth-middleware.js';
+import { handleFrontierBqWritePlanRoute } from '../servers/api/routes/frontier-bq-write-planner.js';
 import { cleanForFirestore } from '../utils/firestore-utils.js';
 import {
   getDurableFirestore,
@@ -118,6 +119,10 @@ export async function handleBatchOperationsRoutes(
   // Require admin for all batch routes
   const auth = await requireAdmin(req, res);
   if (!auth) return true;
+
+  if (pathname === '/api/admin/batch/bq-write-plan' && req.method === 'POST') {
+    return handleFrontierBqWritePlanRoute(req, res);
+  }
 
   try {
     // POST /api/admin/batch/index-memories - Bulk index user memories
