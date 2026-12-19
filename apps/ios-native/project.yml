@@ -84,6 +84,8 @@ targets:
         FerniLivingCraft: $(IOS_LIVING_CRAFT)
         # IOS_PLAY_DELIGHT: Luxo quirks, Echo Dots, and Play & Rituals Arcade (off by default).
         FerniPlayDelight: $(IOS_PLAY_DELIGHT)
+        # IOS_FRONTIER_COACHING: Frontier Coaching Studio preview (off everywhere by default, Dogfood included).
+        FerniFrontierCoaching: $(IOS_FRONTIER_COACHING)
         # IOS_LOCAL_DUCK: duck Ferni on local speech onset (FerniVoice LocalDuckController).
         FerniLocalDuck: $(IOS_LOCAL_DUCK)
         # Wave 12 PR 12.1 feature flags (off by default).
@@ -170,6 +172,7 @@ targets:
         IOS_EMOTIONAL_HAPTICS: "NO"
         IOS_LIVING_CRAFT: "NO"
         IOS_PLAY_DELIGHT: "NO"
+        IOS_FRONTIER_COACHING: "NO"
         IOS_LOCAL_DUCK: "NO"
         IOS_SENSOR_PACK: "NO"
         IOS_HOME_CARDS: "NO"

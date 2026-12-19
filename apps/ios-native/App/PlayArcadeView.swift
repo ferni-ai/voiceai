@@ -18,6 +18,7 @@ struct PlayArcadeView: View {
     var onDismissSheet: (() -> Void)? = nil
 
     @State private var store: PlayArcadeStore?
+    @State private var coachingStore: FrontierCoachingStore?
     @State private var selectedCategory: PlayGame.Category = .music
     @State private var launchBanner: String?
     @State private var completingRitualID: String?

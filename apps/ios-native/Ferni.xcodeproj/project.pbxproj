@@ -1004,6 +1004,7 @@
 				IOS_EMOTIONAL_HAPTICS = NO;
 				IOS_LIVING_CRAFT = NO;
 				IOS_PLAY_DELIGHT = NO;
+				IOS_FRONTIER_COACHING = NO;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -1347,6 +1348,7 @@
 				IOS_EMOTIONAL_HAPTICS = NO;
 				IOS_LIVING_CRAFT = NO;
 				IOS_PLAY_DELIGHT = NO;
+				IOS_FRONTIER_COACHING = NO;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",

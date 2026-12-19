@@ -8,6 +8,8 @@
 // Flags present on main (companion shell & native approvals join once their PRs merge).
 IOS_LIVING_CRAFT = YES
 IOS_PLAY_DELIGHT = YES
+// Coaching Studio uses sample inputs for Playbook/What-If preview, so it stays off even in Dogfood.
+IOS_FRONTIER_COACHING = NO
 IOS_EMOTIONAL_HAPTICS = YES
 IOS_HOME_CARDS = YES
 

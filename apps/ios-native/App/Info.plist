@@ -64,6 +64,8 @@
 	<string>$(IOS_LIVING_CRAFT)</string>
 	<key>FerniPlayDelight</key>
 	<string>$(IOS_PLAY_DELIGHT)</string>
+	<key>FerniFrontierCoaching</key>
+	<string>$(IOS_FRONTIER_COACHING)</string>
 	<key>GIDClientID</key>
 	<string>1031920444452-rgi4043g7hddgf4lqhargcl2j6cuc8tr.apps.googleusercontent.com</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
