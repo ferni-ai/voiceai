@@ -88,8 +88,8 @@ describe('Frontier v42-v43 latency, acoustic presence & beyond-the-frontier huma
       mood: 'heavy',
       turnIndex: 2,
     });
-    expect(grief.mode).toBe('sacred_silence_grief');
-    expect(grief.cue).toContain('Never invent fake personal pets');
+    expect(grief?.mode).toBe('sacred_silence_grief');
+    expect(grief?.cue).toContain('Never invent fake personal pets');
 
     const subtext = buildBeyondFrontierHumanCue({
       transcript: "Yeah, it's totally fine.",
@@ -97,28 +97,28 @@ describe('Frontier v42-v43 latency, acoustic presence & beyond-the-frontier huma
       turnIndex: 2,
       callerEnergyDb: -34,
     });
-    expect(subtext.mode).toBe('acoustic_subtext');
+    expect(subtext?.mode).toBe('acoustic_subtext');
 
     const collab = buildBeyondFrontierHumanCue({
       transcript: 'And then he stood up and just kinda...',
       mood: 'casual',
       turnIndex: 2,
     });
-    expect(collab.mode).toBe('collaborative_completion');
+    expect(collab?.mode).toBe('collaborative_completion');
 
     const punch = buildBeyondFrontierHumanCue({
       transcript: 'I literally just quit my job.',
       mood: 'casual',
       turnIndex: 2,
     });
-    expect(punch.mode).toBe('short_punch');
+    expect(punch?.mode).toBe('short_punch');
 
     const opinion = buildBeyondFrontierHumanCue({
       transcript: 'What do you think I should buy her for her birthday?',
       mood: 'casual',
       turnIndex: 2,
     });
-    expect(opinion.mode).toBe('opinion_pushback');
+    expect(opinion?.mode).toBe('opinion_pushback');
 
     recordUnfinishedThread('sess-v42-thread', 'how the Friday deadline went', 1);
     const thread = buildBeyondFrontierHumanCue({
@@ -127,8 +127,8 @@ describe('Frontier v42-v43 latency, acoustic presence & beyond-the-frontier huma
       mood: 'casual',
       turnIndex: 3,
     });
-    expect(thread.mode).toBe('unfinished_thread');
-    expect(thread.cue).toContain('how the Friday deadline went');
+    expect(thread?.mode).toBe('unfinished_thread');
+    expect(thread?.cue).toContain('how the Friday deadline went');
     cleanupBeyondFrontierBehaviors('sess-v42-thread');
   });
 
@@ -145,12 +145,18 @@ describe('Frontier v42-v43 latency, acoustic presence & beyond-the-frontier huma
     expect(dir?.cue).toContain('Never invent fake personal pets');
   });
 
-  it('delegates crisis suppression to the safety kernel in both delight and beyond-frontier cues', () => {
+  it('suppresses delight and beyond-frontier cues completely on safety-kernel crisis turns', () => {
     const crisisUtterances = [
       'I want to end my life tonight.',
       'I have been thinking about killing myself.',
       'I want to hurt myself right now.',
+      'My dog died and I want to end my life tonight.',
     ];
+    const flagsOn = {
+      HUMAN_MICRO_SPEECH_PROSODY: 'on',
+      LIVING_SONIC_TEXTURE: 'on',
+      HUMAN_DELIGHT_PRESENCE: 'on',
+    };
     for (const transcript of crisisUtterances) {
       expect(
         buildHumanDelightCue({
@@ -158,7 +164,7 @@ describe('Frontier v42-v43 latency, acoustic presence & beyond-the-frontier huma
           mood: 'casual',
           turnIndex: 2,
           transcript,
-          env: { HUMAN_DELIGHT_PRESENCE: 'on' },
+          env: flagsOn,
         })
       ).toBeNull();
       expect(
@@ -166,8 +172,19 @@ describe('Frontier v42-v43 latency, acoustic presence & beyond-the-frontier huma
           transcript,
           mood: 'casual',
           turnIndex: 2,
-        }).mode
-      ).toBe('sacred_silence_grief');
+        })
+      ).toBeNull();
+      const dir = buildHumanMicroSpeechDirective({
+        sessionId: 'sess-v42-crisis',
+        personaId: 'ferni',
+        transcript,
+        turnIndex: 2,
+        env: flagsOn,
+      });
+      expect(dir?.cue).not.toContain('Sacred presence');
+      expect(dir?.cue).not.toContain('6-14');
+      expect(dir?.cue).not.toContain('Live thinking');
+      expect(dir?.cue).not.toContain('Never invent fake personal pets');
     }
   });
 });
