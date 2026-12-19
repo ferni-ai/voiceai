@@ -172,7 +172,7 @@ async function getActiveCommitments(
   const triggers: CommitmentReminderTrigger[] = [];
 
   try {
-    const { loadUserCommitments } = await import('../../services/superhuman/commitment-keeper.js');
+    const { loadUserCommitments } = await import('../../services/superhuman/index.js');
     const allCommitments = await loadUserCommitments(userId);
 
     // Filter to non-completed/abandoned commitments
@@ -240,7 +240,7 @@ async function getPersonCommitments(
   const triggers: CommitmentReminderTrigger[] = [];
 
   try {
-    const { loadUserCommitments } = await import('../../services/superhuman/commitment-keeper.js');
+    const { loadUserCommitments } = await import('../../services/superhuman/index.js');
     const allCommitments = await loadUserCommitments(userId);
 
     // Filter to non-completed/abandoned commitments
@@ -296,7 +296,7 @@ async function getStalledCommitments(userId: string): Promise<CommitmentReminder
   const triggers: CommitmentReminderTrigger[] = [];
 
   try {
-    const { loadUserCommitments } = await import('../../services/superhuman/commitment-keeper.js');
+    const { loadUserCommitments } = await import('../../services/superhuman/index.js');
     const allCommitments = await loadUserCommitments(userId);
 
     // Filter to non-completed/abandoned commitments

@@ -227,7 +227,7 @@ async function fetchRelationshipProgress(userId: string): Promise<RelationshipPr
 async function fetchEnergyLevels(userId: string): Promise<EnergyLevels | null> {
   try {
     const { assessBurnoutRisk, loadEnergyHistory } =
-      await import('../services/superhuman/capacity-guardian.js');
+      await import('../services/superhuman/index.js');
 
     const history = await loadEnergyHistory(userId, 7);
     if (history.length === 0) return null;

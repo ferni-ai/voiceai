@@ -115,7 +115,7 @@ async function routeDreams(
   dreams: Array<{ description: string; category: string }>
 ): Promise<void> {
   try {
-    const { recordDreamMention } = await import('../../services/superhuman/dream-keeper.js');
+    const { recordDreamMention } = await import('../../services/superhuman/index.js');
 
     for (const dream of dreams) {
       await recordDreamMention(userId, {
@@ -136,7 +136,7 @@ async function routeValues(
   values: Array<{ value: string; evidence: string[] }>
 ): Promise<void> {
   try {
-    const { recordValueMention } = await import('../../services/superhuman/values-alignment.js');
+    const { recordValueMention } = await import('../../services/superhuman/index.js');
 
     for (const v of values) {
       await recordValueMention(userId, {
@@ -157,7 +157,7 @@ async function routeRelationships(
   people: Array<{ name: string; relationship?: string; context: string }>
 ): Promise<void> {
   try {
-    const { recordMention } = await import('../../services/superhuman/relationship-network.js');
+    const { recordMention } = await import('../../services/superhuman/index.js');
 
     for (const person of people) {
       await recordMention(userId, {
@@ -178,7 +178,7 @@ async function routeCapacity(
   stressTriggers: Array<{ trigger: string; category: string }>
 ): Promise<void> {
   try {
-    const { recordEnergyReading } = await import('../../services/superhuman/capacity-guardian.js');
+    const { recordEnergyReading } = await import('../../services/superhuman/index.js');
 
     // If there are multiple stress triggers, energy is likely lower
     const energyScore = Math.max(20, 80 - stressTriggers.length * 15);
@@ -212,7 +212,7 @@ async function routeChallenges(
   challenges: Array<{ challenge: string; status: string }>
 ): Promise<void> {
   try {
-    const { recordObservation } = await import('../../services/superhuman/predictive-coaching.js');
+    const { recordObservation } = await import('../../services/superhuman/index.js');
 
     for (const challenge of challenges) {
       await recordObservation(userId, {

@@ -17,7 +17,7 @@ import {
   type OpenCommitment,
 } from '../../services/superhuman/commitment-follow-up.js';
 import { shownRows, singleWriterFor } from '../../services/superhuman/commitment-single-writer.js';
-import { commitmentsShown } from '../../services/superhuman/commitment-forget.js';
+import { commitmentsShown } from '../../services/superhuman/index.js';
 import { proactiveUserIds } from '../../services/outreach/proactive-channels/proactive-tick.js';
 import { storedTextForOwner } from '../../tools/domains/proactive/outreach/index.js';
 import { getFirestoreDb } from '../../utils/firestore-utils.js';

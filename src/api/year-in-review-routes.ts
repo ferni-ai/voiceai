@@ -274,7 +274,7 @@ async function fetchConversationHistory(
 
 async function fetchDreams(userId: string): Promise<DreamProgress[]> {
   try {
-    const { loadUserDreams } = await import('../services/superhuman/dream-keeper.js');
+    const { loadUserDreams } = await import('../services/superhuman/index.js');
     const dreams = await loadUserDreams(userId);
 
     return dreams.map((d) => ({
@@ -292,7 +292,7 @@ async function fetchDreams(userId: string): Promise<DreamProgress[]> {
 
 async function fetchCommitments(userId: string): Promise<CommitmentSummary[]> {
   try {
-    const { loadUserCommitments } = await import('../services/superhuman/commitment-keeper.js');
+    const { loadUserCommitments } = await import('../services/superhuman/index.js');
     const commitments = await loadUserCommitments(userId);
 
     // Aggregate by type
@@ -322,7 +322,7 @@ async function fetchCommitments(userId: string): Promise<CommitmentSummary[]> {
 
 async function fetchRelationships(userId: string): Promise<RelationshipGrowth> {
   try {
-    const { loadNetwork } = await import('../services/superhuman/relationship-network.js');
+    const { loadNetwork } = await import('../services/superhuman/index.js');
     const relationships = await loadNetwork(userId);
 
     const yearAgo = Date.now() - 365 * 24 * 60 * 60 * 1000;

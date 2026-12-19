@@ -403,7 +403,7 @@ async function aggregateAspirations(userId: string): Promise<AspirationsKnowledg
 
   try {
     // Load dreams from dream-keeper (Dream type imported at top of file)
-    const { loadUserDreams } = await import('../../services/superhuman/dream-keeper.js');
+    const { loadUserDreams } = await import('../../services/superhuman/index.js');
     const dreams = await loadUserDreams(userId);
 
     aspirations.dreams = dreams.map(
@@ -416,7 +416,7 @@ async function aggregateAspirations(userId: string): Promise<AspirationsKnowledg
     );
 
     // Load commitments from commitment-keeper (Commitment type imported at top of file)
-    const { loadUserCommitments } = await import('../../services/superhuman/commitment-keeper.js');
+    const { loadUserCommitments } = await import('../../services/superhuman/index.js');
     const allCommitments = await loadUserCommitments(userId);
     // Filter to pending/active commitments
     const pendingCommitments = allCommitments.filter(
@@ -604,7 +604,7 @@ async function aggregateEmotional(userId: string): Promise<EmotionalKnowledge> {
     }
 
     // Get values from values-alignment (UserValue type imported at top of file)
-    const { loadUserValues } = await import('../../services/superhuman/values-alignment.js');
+    const { loadUserValues } = await import('../../services/superhuman/index.js');
     const values = await loadUserValues(userId);
 
     emotional.values = values.slice(0, 10).map((v: UserValue) => ({
@@ -747,7 +747,7 @@ async function aggregateSharedHistory(userId: string): Promise<SharedHistoryKnow
 
   try {
     // Get inside jokes/shared moments
-    const { loadSharedMoments } = await import('../../services/superhuman/inside-joke-memory.js');
+    const { loadSharedMoments } = await import('../../services/superhuman/index.js');
     const moments = await loadSharedMoments(userId);
 
     sharedHistory.insideJokes = moments.map((m) => ({

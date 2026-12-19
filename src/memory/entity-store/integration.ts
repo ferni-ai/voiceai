@@ -1163,7 +1163,7 @@ export async function captureCommitmentEntity(
 
   // Sync with Commitment Keeper superhuman service
   try {
-    const { commitmentKeeper } = await import('../../services/superhuman/commitment-keeper.js');
+    const { commitmentKeeper } = await import('../../services/superhuman/index.js');
 
     // Only save to commitment keeper if it meets detection threshold
     // (The commitment keeper has its own detection logic, so we provide the raw data)
@@ -1263,7 +1263,7 @@ export async function updateCommitmentEntityStatus(
   // Sync status to Commitment Keeper
   try {
     const { updateCommitmentStatus } =
-      await import('../../services/superhuman/commitment-keeper.js');
+      await import('../../services/superhuman/index.js');
     // Map entity status to commitment keeper status
     const keeperStatus =
       status === 'deferred' ? 'deferred' : status === 'abandoned' ? 'abandoned' : status;
