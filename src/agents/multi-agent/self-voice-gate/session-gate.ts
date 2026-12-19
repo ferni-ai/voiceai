@@ -137,13 +137,14 @@ function frameRmsDb(samples: Int16Array): number {
   return rms > 1e-5 ? 20 * Math.log10(rms) : -96;
 }
 
-function frameZcr(samples: Int16Array): number {
+function frameZcr(samples: Int16Array, sampleRate = 48_000): number {
   if (samples.length < 2) return 0;
   let crossings = 0;
   for (let i = 1; i < samples.length; i++) {
     if (samples[i - 1] >= 0 !== samples[i] >= 0) crossings += 1;
   }
-  return crossings / (samples.length - 1);
+  const raw = crossings / (samples.length - 1);
+  return sampleRate > 0 ? raw * (sampleRate / 48_000) : raw;
 }
 
 function maybeDispatchAcousticReflex(
@@ -211,7 +212,10 @@ function feedPlaneMicFrame(session: object, plane: HumanAudioPlane, frame: Audio
     frame.sampleRate > 0 ? (frame.samplesPerChannel * 1000) / frame.sampleRate : 20;
   const cleanedSamples = res.report?.cleanedPcm ?? res.cleanedFrame.data;
   const rmsDb = frameRmsDb(cleanedSamples);
-  const zcr = frameZcr(cleanedSamples);
+  // v39: Use raw non-echo frame.data for ZCR so SubbandAec FFT overlap-add doesn't smooth
+  // crisp unvoiced consonant onsets ("W-/s-") on real barge-ins; rmsDb still uses cleanedSamples.
+  const zcrSamples = res.wouldSuppress ? cleanedSamples : frame.data;
+  const zcr = frameZcr(zcrSamples, frame.sampleRate);
   // Crisp frame-level energy for multi-burst duplex barge-in (no 120 ms hangover blurring inter-word pauses).
   const actuatorVoiceActivity = rmsDb >= -38;
   const hasVoiceActivity =
