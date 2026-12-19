@@ -26,6 +26,8 @@ const EXPECTED_NOT_OFF: Readonly<Record<string, string>> = {
   GOODBYE_ENDS_CALL: 'on',
   LAUGH_CAP: 'on',
   LIFE_LEDGER: 'on',
+  // A kill switch: recall is on unless set off (memory-recall-hook.ts, a crisis path since #4759).
+  MEMORY_RECALL: 'on',
   OPENER_GATE: 'on',
   SPEAK_988_DIGITS: 'on',
   TOLD_THIS_CALL: 'on',

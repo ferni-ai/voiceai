@@ -19,7 +19,8 @@
 
 import { writeFileSync } from 'node:fs';
 import { getFirestoreDb } from '../src/utils/firestore-utils.js';
-import { biographyCore, firestoreCallerNames } from '../src/agents/personas/life-ledger.js';
+import { biographyCore } from '../src/agents/personas/life-ledger.js';
+import { firestoreCallerNames } from '../src/agents/personas/ledger-caller-names.js';
 import { planRetractions, type Retraction } from '../src/agents/personas/ledger-retraction.js';
 
 const args = process.argv.slice(2);
