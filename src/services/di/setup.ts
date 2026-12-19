@@ -201,6 +201,12 @@ async function registerSchedulerServices(): Promise<void> {
 async function registerSuperhumanIntelligenceServices(): Promise<void> {
   const container = getContainer();
 
+  // Phase 1: Response Mode Intelligence
+  container.registerSingleton(Tokens.ResponseModeIntelligence, async () => {
+    const { getResponseModeDecider } = await import('../../conversation/response-mode/engine.js');
+    return getResponseModeDecider();
+  });
+
   // Phase 1: Emotional Momentum Tracking
   container.registerSingleton(Tokens.EmotionalMomentumTracker, async () => {
     const { getEmotionalMomentumTracker } =

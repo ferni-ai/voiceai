@@ -162,6 +162,7 @@
   "src/conversation/humanization/catching-yourself.ts",
   "src/conversation/humanization/disfluency-injection.ts",
   "src/conversation/predictive-anticipation/index.ts",
+  "src/conversation/response-mode/types.ts",
   "src/conversation/superhuman/content-loader.ts",
   "src/conversation/superhuman/orchestrator/signal-emitter.ts",
   "src/conversation/superhuman/types.ts",
