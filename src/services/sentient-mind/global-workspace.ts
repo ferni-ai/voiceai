@@ -84,6 +84,16 @@ const EVENT_PRIOR = {
   },
 };
 
+/** Closed server-authored intention prompts so raw event text never becomes a model directive. */
+const INTENTION_PROMPT_BY_KIND: Record<WorkspaceEventKind, string> = {
+  calendar_conflict: 'Offer to help protect focus around an upcoming schedule overlap.',
+  wearable_stress: 'Keep pace gentle and check recovery bandwidth before proposing tasks.',
+  email_urgent: 'Briefly check whether a time-sensitive thread needs triage.',
+  finance_anomaly: 'Offer a calm, optional check-in on a recent financial change.',
+  relationship_milestone: 'Acknowledge an important personal milestone warmly when natural.',
+  goal_shift: 'Check in on current priorities and how recent shifts feel.',
+};
+
 function clamp01(v: number): number {
   return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0;
 }
@@ -244,7 +254,7 @@ export async function processWorkspaceEvent(
     const entry: ProspectiveIntentionEntry = {
       id: queuedIntentionId,
       cueKeywords: keywords.length > 0 ? keywords : [domain.toLowerCase()],
-      prompt: summary,
+      prompt: INTENTION_PROMPT_BY_KIND[event.kind],
       expiresAtIso,
       priority: Number(Math.max(0.5, salience).toFixed(3)),
     };

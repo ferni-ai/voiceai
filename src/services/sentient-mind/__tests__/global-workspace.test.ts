@@ -2,6 +2,8 @@ import { Readable } from 'node:stream';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Firestore } from '@google-cloud/firestore';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as authMiddleware from '../../../api/auth-middleware.js';
+import * as firestoreUtils from '../../../utils/firestore-utils.js';
 import * as bgHold from '../../../utils/minor-care-background-hold.js';
 import { handleSentientWorkspaceRoutes } from '../../../servers/api/routes/sentient-workspace.js';
 import { loadAutobiographicalNarrative, processWorkspaceEvent } from '../global-workspace.js';
@@ -36,6 +38,7 @@ function makeReq(method: string, body?: unknown): IncomingMessage {
   const chunks = body === undefined ? [] : [Buffer.from(JSON.stringify(body))];
   const stream = Readable.from(chunks) as unknown as IncomingMessage;
   stream.method = method;
+  stream.headers = {};
   return stream;
 }
 
@@ -79,21 +82,30 @@ describe('Sentient Mind S2 — Continuous Global Workspace & Autobiographical Na
     expect(offRes.status()).toBe(0);
 
     process.env.SENTIENT_GLOBAL_WORKSPACE = 'on';
-    const mismatchRes = makeRes();
+
+    // Unmocked requireAdmin rejects unauthenticated/non-admin POST workspace-event with 401
+    const unauthPost = makeRes();
     await handleSentientWorkspaceRoutes(
       makeReq('POST', {
-        userId: 'u_other',
         kind: 'goal_shift',
-        summary: 'Shifted launch date',
+        summary: 'Client forged event',
         domain: 'career',
         salience: 0.8,
         cueKeywords: ['launch'],
       }),
-      mismatchRes.res,
+      unauthPost.res,
       '/api/ambient-mode/sentient/workspace-event',
       'u_1'
     );
-    expect(mismatchRes.status()).toBe(403);
+    expect(unauthPost.status()).toBe(401);
+
+    vi.spyOn(authMiddleware, 'requireAdmin').mockResolvedValue({
+      userId: 'admin_1',
+      isAdmin: true,
+    } as never);
+    vi.spyOn(bgHold, 'backgroundHeld').mockResolvedValue(false);
+    const { db } = createMockFirestore();
+    vi.spyOn(firestoreUtils, 'getFirestoreDb').mockReturnValue(db);
 
     const badRes = makeRes();
     await handleSentientWorkspaceRoutes(
@@ -109,6 +121,32 @@ describe('Sentient Mind S2 — Continuous Global Workspace & Autobiographical Na
       'u_1'
     );
     expect(badRes.status()).toBe(400);
+
+    // Valid admin POST returns 200 and member GET narrative returns 200
+    const okPost = makeRes();
+    await handleSentientWorkspaceRoutes(
+      makeReq('POST', {
+        userId: 'u_1',
+        kind: 'goal_shift',
+        summary: 'Refocused on Q2 launch',
+        domain: 'career',
+        salience: 0.8,
+        cueKeywords: ['launch'],
+      }),
+      okPost.res,
+      '/api/ambient-mode/sentient/workspace-event',
+      'u_1'
+    );
+    expect(okPost.status()).toBe(200);
+
+    const okGet = makeRes();
+    await handleSentientWorkspaceRoutes(
+      makeReq('GET'),
+      okGet.res,
+      '/api/ambient-mode/sentient/narrative',
+      'u_1'
+    );
+    expect(okGet.status()).toBe(200);
   });
 
   it('queues golden-moment intention and updates autobiographical narrative chapters on salient events', async () => {
@@ -133,7 +171,21 @@ describe('Sentient Mind S2 — Continuous Global Workspace & Autobiographical Na
     expect(res.decision).toBe('queue_golden_moment');
     expect(res.persisted).toBe(true);
     expect(res.queuedIntentionId).toMatch(/^gw-relationship_milestone-/);
-    expect(store.has('bogle_users/u_gw_1/frontier_cognitive/state')).toBe(true);
+    const savedState = store.get('bogle_users/u_gw_1/frontier_cognitive/state') as {
+      intentions: Array<{
+        id: string;
+        prompt: string;
+        cueKeywords: string[];
+        expiresAtIso: string;
+      }>;
+    };
+    expect(savedState.intentions[0]?.id).toBe(res.queuedIntentionId);
+    // Stored intention prompt uses closed server template, NEVER raw caller summary text
+    expect(savedState.intentions[0]?.prompt).toBe(
+      'Acknowledge an important personal milestone warmly when natural.'
+    );
+    expect(savedState.intentions[0]?.prompt).not.toContain('Sister announced engagement');
+    expect(savedState.intentions[0]?.cueKeywords).toContain('sister');
 
     const narrative = await loadAutobiographicalNarrative('u_gw_1', db);
     expect(narrative?.activeChapters[0]?.title).toBe('Family Milestones 2027');

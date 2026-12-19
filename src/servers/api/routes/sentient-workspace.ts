@@ -9,6 +9,7 @@
  */
 
 import type { IncomingMessage, ServerResponse } from 'http';
+import { requireAdmin } from '../../../api/auth-middleware.js';
 import { flagOn } from '../../../config/env-flag.js';
 import {
   loadAutobiographicalNarrative,
@@ -95,6 +96,10 @@ export async function handleSentientWorkspaceRoutes(
     return true;
   }
 
+  // Event ingestion is an internal server/admin control plane so end-user clients cannot forge events.
+  const admin = await requireAdmin(req, res);
+  if (!admin) return true;
+
   const parsed = await parseJsonBodySafe<unknown>(req, res);
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
     if (!res.headersSent) sendJson(res, 400, { error: 'Invalid JSON body' });
@@ -102,10 +107,8 @@ export async function handleSentientWorkspaceRoutes(
   }
 
   const rec = parsed as Record<string, unknown>;
-  if (rec.userId !== undefined && rec.userId !== userId) {
-    sendJson(res, 403, { error: 'Forbidden: userId mismatch' });
-    return true;
-  }
+  const targetUserId =
+    typeof rec.userId === 'string' && rec.userId.trim() ? rec.userId.trim() : userId;
 
   const event = parseWorkspaceEvent(rec);
   if (!event) {
@@ -113,7 +116,7 @@ export async function handleSentientWorkspaceRoutes(
     return true;
   }
 
-  const synthesis = await processWorkspaceEvent(userId, event);
+  const synthesis = await processWorkspaceEvent(targetUserId, event);
   sendJson(res, 200, { success: true, synthesis });
   return true;
 }
