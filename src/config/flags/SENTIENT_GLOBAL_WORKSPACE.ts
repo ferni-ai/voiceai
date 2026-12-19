@@ -5,7 +5,7 @@ export const SENTIENT_GLOBAL_WORKSPACE = {
   default: 'off',
   owner: 'intelligence',
   kind: 'experiment',
-  expires: '2027-06-30',
+  expires: '2027-06-01',
   issue: '#5487',
   context:
     'Sentient Mind S2: event-driven background Global Workspace with restraint gating and autobiographical narrative continuity.',
