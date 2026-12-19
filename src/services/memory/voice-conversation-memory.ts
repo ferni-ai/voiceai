@@ -14,11 +14,10 @@
  * @module VoiceConversationMemory
  */
 
-import { type Firestore, Timestamp } from 'firebase-admin/firestore';
 import pino from 'pino';
 import { getGCPProjectId } from '../../config/environment.js';
 import { removeUndefined, cleanForFirestore } from '../../utils/firestore-utils.js';
-import { getAdminFirestore } from '../../utils/firebase-admin-app.js';
+import { getAdminFirestore, Timestamp, type Firestore } from '../../utils/firebase-admin-app.js';
 
 const log = pino({ name: 'voice-memory' });
 

@@ -1,0 +1,62 @@
+package ai.ferni.nativeapp.platform
+
+import ai.ferni.nativeapp.domain.VoiceRoomClient
+import ai.ferni.nativeapp.domain.VoiceRoomEvent
+import android.content.Context
+import io.livekit.android.LiveKit
+import io.livekit.android.events.RoomEvent
+import io.livekit.android.events.collect
+import io.livekit.android.room.Room
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import java.nio.charset.StandardCharsets
+
+/** Official LiveKit Android SDK voice room factory, compiled ONLY when `-PferniAndroidSuperpowers=true`. */
+object LiveKitVoiceRoomFactory {
+    const val IS_SUPPORTED: Boolean = true
+    fun create(context: Context): VoiceRoomClient = LiveKitVoiceRoomClient(context.applicationContext)
+}
+
+private class LiveKitVoiceRoomClient(private val appContext: Context) : VoiceRoomClient {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var room: Room? = null
+    private var eventJob: Job? = null
+    private var isReleased = false
+
+    override suspend fun connect(url: String, token: String, onEvent: suspend (VoiceRoomEvent) -> Unit) {
+        val lkRoom = LiveKit.create(appContext)
+        room = lkRoom
+        eventJob = scope.launch {
+            lkRoom.events.collect { event ->
+                when (event) {
+                    is RoomEvent.ParticipantConnected -> onEvent(VoiceRoomEvent.AgentJoined)
+                    is RoomEvent.Reconnecting -> onEvent(VoiceRoomEvent.Reconnecting)
+                    is RoomEvent.Reconnected -> onEvent(VoiceRoomEvent.Reconnected)
+                    is RoomEvent.DataReceived -> onEvent(VoiceRoomEvent.DataMessage(String(event.data, StandardCharsets.UTF_8)))
+                    is RoomEvent.Disconnected -> { onEvent(VoiceRoomEvent.Disconnected()); releaseResources() }
+                    else -> Unit
+                }
+            }
+        }
+        lkRoom.connect(url = url, token = token)
+        onEvent(VoiceRoomEvent.Connected)
+        if (lkRoom.remoteParticipants.isNotEmpty()) onEvent(VoiceRoomEvent.AgentJoined)
+    }
+
+    override suspend fun setMicrophoneEnabled(enabled: Boolean) { room?.localParticipant?.setMicrophoneEnabled(enabled) }
+    override suspend fun disconnect() { releaseResources() }
+
+    private fun releaseResources() {
+        if (isReleased) return
+        isReleased = true
+        val active = room; room = null
+        eventJob?.cancel(); eventJob = null
+        runCatching { active?.disconnect() }
+        runCatching { active?.release() }
+        scope.cancel()
+    }
+}

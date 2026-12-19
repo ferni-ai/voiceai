@@ -346,7 +346,7 @@ export function triggerExpressionForEmotion(emotionId: EmotionId, intensity = 0.
  */
 export function setLuxoExpression(expressionId: string, options?: { duration?: number }): void {
   if (luxoExpressions.hasExpression(expressionId)) {
-    luxoExpressions.setExpression(expressionId as ExpressionId, options);
+    luxoExpressions.setExpression(expressionId, options);
     log.debug('Direct Luxo expression set:', expressionId);
   } else {
     log.warn('Unknown Luxo expression:', expressionId);

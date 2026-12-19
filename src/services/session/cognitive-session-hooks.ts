@@ -9,7 +9,7 @@
  * - onCognitiveSessionEnd: Call in disconnect handler before other cleanup
  */
 
-import type { ReasoningStyle } from '../../personas/cognitive-types.js';
+import type { ReasoningStyle } from '../../personas/index.js';
 import type { UserProfile } from '../../types/user-profile.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import { cognitiveBroadcast } from '../cognitive-intelligence/cognitive-broadcast.js';

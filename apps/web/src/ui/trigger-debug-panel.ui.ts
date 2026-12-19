@@ -353,7 +353,7 @@ function renderPanel(data: TriggerAnalyticsResponse | null): string {
   `;
 
   // Recent activations section
-  let recentHTML = '';
+  let recentHTML: string;
   if (recentActivations.length > 0) {
     const activationsHTML = recentActivations
       .slice(0, 10)

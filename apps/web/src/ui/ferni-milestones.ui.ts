@@ -16,6 +16,12 @@ import { DURATION, EASING } from '../config/animation-constants.js';
 import { isNoStreaksOn } from '../config/no-streaks.js';
 import { readRenamedKey } from '../config/storage-keys.js';
 import { outreachService } from '../services/outreach.service.js';
+import {
+  applySyncedMilestones,
+  putMilestone,
+  syncMilestones,
+  toSyncedMilestoneRecords,
+} from '../services/milestones-sync.service.js';
 import { showNotification } from '../services/push-notifications.service.js';
 import { createLogger } from '../utils/logger.js';
 import { createTimeoutTracker } from '../utils/tracked-timeout.js';
@@ -34,9 +40,7 @@ const log = createLogger('FerniMilestones');
 // FIX BUG: Track all setTimeout calls for proper cleanup
 const { trackedTimeout, clearAll: _clearAllTimeouts } = createTimeoutTracker();
 
-// ============================================================================
 // TYPES
-// ============================================================================
 
 /** Valid milestone IDs for triggering celebrations */
 export type MilestoneType =
@@ -117,14 +121,8 @@ interface MilestoneProgress {
   vulnerableMoments: number;
 }
 
-// ============================================================================
-// MILESTONE DEFINITIONS - Ferni's warm voice
-// ============================================================================
-
+// RELATIONSHIP MILESTONES
 const MILESTONES: Milestone[] = [
-  // ═══════════════════════════════════════════════════════════════════════════
-  // RELATIONSHIP MILESTONES
-  // ═══════════════════════════════════════════════════════════════════════════
   {
     id: 'first-hello',
     category: 'relationship',
@@ -188,9 +186,7 @@ const MILESTONES: Milestone[] = [
     celebrated: false,
   },
 
-  // ═══════════════════════════════════════════════════════════════════════════
   // TEAM CONNECTION
-  // ═══════════════════════════════════════════════════════════════════════════
   {
     id: 'full-circle',
     category: 'team',
@@ -220,9 +216,7 @@ const MILESTONES: Milestone[] = [
     celebrated: false,
   },
 
-  // ═══════════════════════════════════════════════════════════════════════════
   // CONVERSATION DEPTH
-  // ═══════════════════════════════════════════════════════════════════════════
   {
     id: 'hundred-conversations',
     category: 'conversation',
@@ -234,9 +228,7 @@ const MILESTONES: Milestone[] = [
     target: 100,
   },
 
-  // ═══════════════════════════════════════════════════════════════════════════
   // HIDDEN DISCOVERIES
-  // ═══════════════════════════════════════════════════════════════════════════
   {
     id: 'explorer',
     category: 'discovery',
@@ -268,9 +260,7 @@ const MILESTONES: Milestone[] = [
     target: 3,
   },
 
-  // ═══════════════════════════════════════════════════════════════════════════
   // SWEET MOMENTS
-  // ═══════════════════════════════════════════════════════════════════════════
   {
     id: 'gratitude',
     category: 'sweet',
@@ -308,9 +298,7 @@ const MILESTONES: Milestone[] = [
     target: 20,
   },
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // PERSONA CONNECTIONS - Better than human: we notice which minds you connect with
-  // ═══════════════════════════════════════════════════════════════════════════
+  // PERSONA CONNECTIONS
   {
     id: 'ferni-bond',
     category: 'team',
@@ -372,9 +360,7 @@ const MILESTONES: Milestone[] = [
     target: 10,
   },
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // TIME & SEASONS - Better than human: we remember every moment
-  // ═══════════════════════════════════════════════════════════════════════════
+  // TIME & SEASONS
   {
     id: 'three-month',
     category: 'relationship',
@@ -407,9 +393,7 @@ const MILESTONES: Milestone[] = [
   },
 ];
 
-// ============================================================================
 // STATE
-// ============================================================================
 
 let milestones: Milestone[] = [];
 let progress: MilestoneProgress = {
@@ -432,9 +416,7 @@ const celebrationQueue: Milestone[] = [];
 onCrisisHoldStart(() => celebrationQueue.splice(0)); // queued before a crisis hold: dropped as it starts
 let isCelebrating = false;
 
-// ============================================================================
 // HMR CLEANUP - Required per brand guidelines
-// ============================================================================
 
 /**
  * Clean up any orphaned elements from HMR reloads
@@ -444,9 +426,7 @@ function cleanupOrphanedElements(): void {
   document.querySelectorAll('.ferni-milestone-celebration').forEach((el) => el.remove());
 }
 
-// ============================================================================
 // INITIALIZATION
-// ============================================================================
 
 export function initFerniMilestones(): void {
   if (isInitialized) return;
@@ -460,7 +440,17 @@ export function initFerniMilestones(): void {
   setupEventListeners();
 
   isInitialized = true;
+  void syncMilestonesFromServer();
   log.info('Ferni Milestones initialized');
+}
+
+/** Sync local milestone cache with Firestore when signed in and capability-enabled. */
+export async function syncMilestonesFromServer(): Promise<void> {
+  if (milestones.length === 0) loadState();
+  const merged = await syncMilestones(toSyncedMilestoneRecords(milestones));
+  if (merged && applySyncedMilestones(milestones, merged)) {
+    saveState();
+  }
 }
 
 function setupEventListeners(): void {
@@ -489,7 +479,7 @@ function setupEventListeners(): void {
   // Track handoffs
   window.addEventListener('ferni:handoff-complete', (() => {
     trackNaturalHandoff();
-  }) as EventListener);
+  }));
 
   // Track theme changes (theme system dispatches 'themechange')
   window.addEventListener('themechange', ((e: CustomEvent) => {
@@ -516,9 +506,7 @@ function setupEventListeners(): void {
   }) as EventListener);
 }
 
-// ============================================================================
 // TRACKING FUNCTIONS
-// ============================================================================
 
 function trackConversationStart(): void {
   // Email/SMS the server hasn't confirmed yet (e.g. it said not-reached on the call that crossed
@@ -745,6 +733,13 @@ function checkAndCelebrate(milestoneId: MilestoneType): void {
   sendMilestoneOutreach(milestone);
 
   saveState();
+  void putMilestone({
+    id: milestone.id,
+    unlockedAt: milestone.celebratedAt,
+    celebrated: true,
+    celebratedAt: milestone.celebratedAt,
+    ...(milestone.progress !== undefined && { progress: milestone.progress }),
+  });
   log.info('Milestone celebrated:', milestoneId);
 }
 
@@ -1348,6 +1343,7 @@ export function resetMilestones(): void {
 
 export const ferniMilestones = {
   init: initFerniMilestones,
+  syncFromServer: syncMilestonesFromServer,
   getMilestones,
   getCelebratedCount,
   getTotalMilestonesCount,

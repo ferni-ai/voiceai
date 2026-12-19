@@ -59,7 +59,6 @@
 
 | File | Action |
 |------|--------|
-| `outreach-admin.ts` | Move |
 | `outreach-intelligence.ts` | Move |
 | `goal-outreach-integration.ts` | Move |
 | `push-notifications.ts` | Move |
