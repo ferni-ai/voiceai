@@ -27,7 +27,7 @@ import type {
   AdvancedHumanizationInjectionContext,
   AdvancedHumanizationInjectionResult,
 } from './types.js';
-import type { SessionServices } from '../../../services/types.js';
+import type { SessionServices } from '../../../services/index.js';
 
 // ============================================================================
 // CROSS-PERSONA INSIGHTS INJECTION BUILDER

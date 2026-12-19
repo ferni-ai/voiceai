@@ -9,7 +9,7 @@
  * @module agents/voice-agent-entry/session-voice
  */
 
-import type { EnglishAccent } from '../../config/voice-accents.js';
+import type { EnglishAccent } from '../../config/index.js';
 import { getVoiceIdForPersona } from '../../config/voice-ids.js';
 import type { PersonaConfig, VoiceConfig } from '../../personas/types.js';
 import { isLiveCustomAgent } from '../shared/custom-agent-live.js';

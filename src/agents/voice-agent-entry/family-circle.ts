@@ -31,7 +31,7 @@ import {
 import type { SponsoredIdentity } from '../../services/identity/sponsored-identity.js';
 import { errorClass } from '../../utils/error-class.js';
 import { createLogger } from '../../utils/safe-logger.js';
-import { registerCleanup } from '../session/event-cleanup-registry.js';
+import { registerCleanup } from '../session/index.js';
 import { firstParticipant, toE164, type RecognitionDeps } from './caller-recognition.js';
 import { readSignedAttestation, type AttributeUpdates } from './sip-caller.js';
 

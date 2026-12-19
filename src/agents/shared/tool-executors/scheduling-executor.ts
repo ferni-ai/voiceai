@@ -17,7 +17,7 @@ import { outboundFields } from '../../../utils/reply-for-log.js';
 import { userTimeZone } from '../../../utils/caller-time-zone.js';
 import type { DomainExecutor, ToolExecutionContext } from './types.js';
 import { saveContact } from './save-contact.js';
-import { WHERE_TO_ADD_NUMBER } from '../../../tools/shared/where-to-add-number.js';
+import { WHERE_TO_ADD_NUMBER } from '../../../tools/shared/index.js';
 
 const log = createLogger({ module: 'SchedulingExecutor' });
 

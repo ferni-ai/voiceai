@@ -25,7 +25,7 @@
 import { rememberCallerTimeZone } from '../../memory/operations/call-moment.js';
 import { profileOnceLoaded } from '../../services/session/deferred-profile.js';
 import { markZonelessCall } from '../../utils/caller-time-zone.js';
-import { registerCleanup } from '../session/event-cleanup-registry.js';
+import { registerCleanup } from '../session/index.js';
 import { outboundPartiesFor } from '../shared/outbound-opener.js';
 import { isValidTimeZone } from '../shared/time-context.js';
 import { sessionIsVerifiedOwner } from './caller-recognition.js';

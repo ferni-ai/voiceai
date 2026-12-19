@@ -19,7 +19,7 @@
  * @module agents/processors/live-superhuman-reads
  */
 
-import type { RecallTriggerResult } from '../../intelligence/triggers/recall-trigger-engine.js';
+import type { RecallTriggerResult } from '../../intelligence/triggers/index.js';
 import type { JoyAmplificationResult, JoyMemoryPool } from '../../memory/index.js';
 import type { LiveSuperhumanContext } from './live-superhuman-injections.js';
 
