@@ -214,7 +214,11 @@ class CompanionViewModel : ViewModel() {
             val jpeg = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 ai.ferni.nativeapp.platform.EphemeralVisionEncoder.encodeFromUri(app, uri)
             } ?: return@launch
-            session.sendLiveVisionFrame(bytes = jpeg, enabled = BuildConfig.LIVE_VISION_ENABLED)
+            session.sendLiveVisionFrame(
+                bytes = jpeg,
+                source = ai.ferni.nativeapp.domain.LiveVisionSource.PHOTO,
+                enabled = BuildConfig.LIVE_VISION_ENABLED,
+            )
         }
     }
 

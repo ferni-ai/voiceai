@@ -33,22 +33,27 @@ object EphemeralVisionEncoder {
         val decoded = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, decodeOpts) }
             ?: return null
 
-        val longest = max(decoded.width, decoded.height)
-        val scaled = if (longest > MAX_DIMENSION_PX) {
-            val factor = MAX_DIMENSION_PX.toFloat() / longest.toFloat()
-            val targetW = max(1, (decoded.width * factor).roundToInt())
-            val targetH = max(1, (decoded.height * factor).roundToInt())
-            Bitmap.createScaledBitmap(decoded, targetW, targetH, true).also {
-                if (it !== decoded) decoded.recycle()
+        val scaled = try {
+            val longest = max(decoded.width, decoded.height)
+            if (longest > MAX_DIMENSION_PX) {
+                val factor = MAX_DIMENSION_PX.toFloat() / longest.toFloat()
+                val targetW = max(1, (decoded.width * factor).roundToInt())
+                val targetH = max(1, (decoded.height * factor).roundToInt())
+                Bitmap.createScaledBitmap(decoded, targetW, targetH, true).also {
+                    if (it !== decoded) decoded.recycle()
+                }
+            } else {
+                decoded
             }
-        } else {
-            decoded
+        } catch (t: Throwable) {
+            if (!decoded.isRecycled) decoded.recycle()
+            throw t
         }
 
         return try {
             compressUnderCap(scaled, 65) ?: compressUnderCap(scaled, 42)
         } finally {
-            scaled.recycle()
+            if (!scaled.isRecycled) scaled.recycle()
         }
     }
 

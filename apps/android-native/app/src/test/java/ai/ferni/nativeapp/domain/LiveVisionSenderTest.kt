@@ -1,18 +1,25 @@
 package ai.ferni.nativeapp.domain
 
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.nio.charset.StandardCharsets
-import java.util.Base64
 
 class LiveVisionSenderTest {
+    private data class SentStream(
+        val data: ByteArray,
+        val topic: String,
+        val mimeType: String,
+        val attributes: Map<String, String>,
+    )
+
     private class FakeVisionRoom : VoiceRoomClient {
-        val sentPayloads = mutableListOf<String>()
+        var hasAgent: Boolean = true
+        val sentStreams = mutableListOf<SentStream>()
         private var emit: (suspend (VoiceRoomEvent) -> Unit)? = null
 
         override suspend fun connect(url: String, token: String, onEvent: suspend (VoiceRoomEvent) -> Unit) {
@@ -22,8 +29,15 @@ class LiveVisionSenderTest {
         }
 
         override suspend fun setMicrophoneEnabled(enabled: Boolean) = Unit
-        override suspend fun publishData(data: ByteArray) {
-            sentPayloads += String(data, StandardCharsets.UTF_8)
+        override suspend fun sendByteStream(
+            data: ByteArray,
+            topic: String,
+            mimeType: String,
+            attributes: Map<String, String>,
+        ): Boolean {
+            if (!hasAgent) return false
+            sentStreams += SentStream(data.copyOf(), topic, mimeType, attributes)
+            return true
         }
         override suspend fun disconnect() = Unit
 
@@ -59,33 +73,49 @@ class LiveVisionSenderTest {
             enabled = ai.ferni.nativeapp.BuildConfig.LIVE_VISION_ENABLED,
         )
         assertFalse(sent)
-        assertTrue(room.sentPayloads.isEmpty())
+        assertTrue(room.sentStreams.isEmpty())
     }
 
     @Test
-    fun `valid owner frame encodes exact backend vision_frame contract and caps captionHint`() = runBlocking {
+    fun `full-size 100 KB photo streams over ferni vision Byte Stream with photo source and capped hint`() = runBlocking {
         val room = FakeVisionRoom()
         val session = makeSession(room) { 20_000L }
         assertTrue(session.start(bearerToken = "jwt-1"))
 
-        val rawBytes = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0x10, 0x20, 0x30)
+        // 100 KB frame — well past LiveKit's 15 KiB reliable data-packet cap.
+        val rawBytes = ByteArray(100_000) { idx -> (idx and 0xff).toByte() }
         val longHint = "  " + "a".repeat(150) + "  "
         val sent = session.sendLiveVisionFrame(
             bytes = rawBytes,
             mimeType = "IMAGE/JPEG",
-            source = LiveVisionSource.CAMERA,
+            source = LiveVisionSource.PHOTO,
             captionHint = longHint,
             enabled = true,
         )
         assertTrue(sent)
-        assertEquals(1, room.sentPayloads.size)
+        assertEquals(1, room.sentStreams.size)
 
-        val parsed = VoiceJsonCodec.parseTopLevelObject(room.sentPayloads.first())
-        assertEquals("vision_frame", parsed["type"])
-        assertEquals("image/jpeg", parsed["mimeType"])
-        assertEquals(Base64.getEncoder().encodeToString(rawBytes), parsed["base64"])
-        assertEquals("camera", parsed["source"])
-        assertEquals(120, (parsed["captionHint"] as? String)?.length)
+        val stream = room.sentStreams.first()
+        assertEquals(LiveVisionGate.BYTE_STREAM_TOPIC, stream.topic)
+        assertEquals("image/jpeg", stream.mimeType)
+        assertArrayEquals(rawBytes, stream.data)
+        assertEquals("photo", stream.attributes["source"])
+        assertEquals(120, stream.attributes["captionHint"]?.length)
+    }
+
+    @Test
+    fun `fails closed when no agent participant is present to receive Byte Stream`() = runBlocking {
+        val room = FakeVisionRoom().apply { hasAgent = false }
+        val session = makeSession(room) { 25_000L }
+        assertTrue(session.start(bearerToken = "jwt-1"))
+
+        val sent = session.sendLiveVisionFrame(
+            bytes = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0x10, 0x20),
+            source = LiveVisionSource.PHOTO,
+            enabled = true,
+        )
+        assertFalse(sent)
+        assertTrue(room.sentStreams.isEmpty())
     }
 
     @Test
@@ -106,7 +136,8 @@ class LiveVisionSenderTest {
         // Distinct frame after throttle window accepted
         val second = gate.prepareFrame(frameB, source = LiveVisionSource.SCREEN, enabled = true, hadCrisis = false, nowMs = 2_500L)
         assertNotNull(second)
-        assertEquals("screen", second?.source)
+        assertEquals(LiveVisionSource.SCREEN, second?.source)
+        assertArrayEquals(frameB, second?.bytes)
     }
 
     @Test
@@ -118,11 +149,11 @@ class LiveVisionSenderTest {
 
         room.sendServerEvent(VoiceRoomEvent.DataMessage("""{"type":"crisis_detected"}"""))
         assertFalse(session.sendLiveVisionFrame(byteArrayOf(1, 2, 3), enabled = true))
-        assertTrue(room.sentPayloads.isEmpty())
+        assertTrue(room.sentStreams.isEmpty())
 
         session.end()
         clock += 5_000L
         assertFalse(session.sendLiveVisionFrame(byteArrayOf(4, 5, 6), enabled = true))
-        assertTrue(room.sentPayloads.isEmpty())
+        assertTrue(room.sentStreams.isEmpty())
     }
 }

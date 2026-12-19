@@ -30,7 +30,12 @@ sealed class VoiceRoomEvent {
 interface VoiceRoomClient {
     suspend fun connect(url: String, token: String, onEvent: suspend (VoiceRoomEvent) -> Unit)
     suspend fun setMicrophoneEnabled(enabled: Boolean)
-    suspend fun publishData(data: ByteArray) = Unit
+    suspend fun sendByteStream(
+        data: ByteArray,
+        topic: String,
+        mimeType: String,
+        attributes: Map<String, String> = emptyMap(),
+    ): Boolean = false
     suspend fun disconnect()
 }
 
@@ -276,11 +281,11 @@ class FerniVoiceSession(
         onUpdate(controller.state, null)
     }
 
-    /** Send one ephemeral visual frame over the live room; fails closed when flag off, in crisis, or not live. */
+    /** Send one ephemeral visual frame over an agent-targeted Byte Stream (`ferni.vision`); fails closed when off, in crisis, not live, or no agent present. */
     suspend fun sendLiveVisionFrame(
         bytes: ByteArray,
         mimeType: String = "image/jpeg",
-        source: LiveVisionSource = LiveVisionSource.CAMERA,
+        source: LiveVisionSource = LiveVisionSource.PHOTO,
         captionHint: String? = null,
         enabled: Boolean,
     ): Boolean {
@@ -290,7 +295,7 @@ class FerniVoiceSession(
             return false
         }
         val room = activeRoom ?: return false
-        val payload = visionGate.prepareFrame(
+        val frame = visionGate.prepareFrame(
             bytes = bytes,
             mimeType = mimeType,
             source = source,
@@ -300,8 +305,12 @@ class FerniVoiceSession(
             nowMs = clockMs(),
         ) ?: return false
         return runCatching {
-            room.publishData(payload.toJsonBytes())
-            true
+            room.sendByteStream(
+                data = frame.bytes,
+                topic = LiveVisionGate.BYTE_STREAM_TOPIC,
+                mimeType = frame.mimeType,
+                attributes = frame.attributes(),
+            )
         }.getOrDefault(false)
     }
 
