@@ -35,6 +35,7 @@ import { llm } from '@livekit/agents';
 import { z } from 'zod';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { createDomainExport } from '../../registry/loader.js';
+import { withLiveSessionId } from '../../registry/live-session.js';
 import type { ExternalService, ToolContext, ToolDefinition } from '../../registry/types.js';
 
 // New rationalized outreach module
@@ -304,51 +305,52 @@ const backgroundFollowUpDef: ToolDefinition = {
   domain: 'communication',
   tags: ['background', 'async', 'email', 'follow-up', 'while-you-were-away', 'alex-specialty'],
 
-  create: (ctx: ToolContext) => {
-    return llm.tool({
-      description: getToolDescription('backgroundFollowUp'),
-      parameters: z.object({
-        recipientName: z.string().describe('Name of the person to follow up with'),
-        recipientEmail: z.string().optional().describe('Email address if known'),
-        subject: z.string().describe('Subject line for the message'),
-        message: z.string().describe('The follow-up message content'),
-        context: z.string().optional().describe('Context about why this follow-up is needed'),
-        channel: z.enum(['email', 'sms', 'both']).default('email').describe('How to send'),
-      }),
-      execute: async ({ recipientName, recipientEmail, subject, message, context, channel }) => {
-        const userId = ctx.userId || 'anonymous';
-        log.info({ userId, channel }, 'Queueing background follow-up');
+  create: (ctx: ToolContext) =>
+    withLiveSessionId(ctx, (liveCtx) =>
+      llm.tool({
+        description: getToolDescription('backgroundFollowUp'),
+        parameters: z.object({
+          recipientName: z.string().describe('Name of the person to follow up with'),
+          recipientEmail: z.string().optional().describe('Email address if known'),
+          subject: z.string().describe('Subject line for the message'),
+          message: z.string().describe('The follow-up message content'),
+          context: z.string().optional().describe('Context about why this follow-up is needed'),
+          channel: z.enum(['email', 'sms', 'both']).default('email').describe('How to send'),
+        }),
+        execute: async ({ recipientName, recipientEmail, subject, message, context, channel }) => {
+          const userId = liveCtx.userId || 'anonymous';
+          log.info({ userId, channel }, 'Queueing background follow-up');
 
-        try {
-          const { queueFollowup, followupBlocker } =
-            await import('../../../services/background-agents/executors/followup-executor.js');
-          const request = {
-            userId,
-            sessionId: ctx.sessionId,
-            recipientName,
-            recipientEmail,
-            subject,
-            message,
-            channel,
-            context,
-            initiatedBy: 'alex',
-          };
-          // Say so up front when it can't go out, rather than "scheduled" and nothing sent.
-          const blocked = await followupBlocker(request);
-          if (blocked) {
-            return `I can't send that follow-up to ${recipientName}: ${blocked}. Nothing was sent. Want me to help you draft it so you can send it yourself?`;
+          try {
+            const { queueFollowup, followupBlocker } =
+              await import('../../../services/background-agents/executors/followup-executor.js');
+            const request = {
+              userId,
+              sessionId: liveCtx.sessionId,
+              recipientName,
+              recipientEmail,
+              subject,
+              message,
+              channel,
+              context,
+              initiatedBy: 'alex',
+            };
+            // Say so up front when it can't go out, rather than "scheduled" and nothing sent.
+            const blocked = await followupBlocker(request);
+            if (blocked) {
+              return `I can't send that follow-up to ${recipientName}: ${blocked}. Nothing was sent. Want me to help you draft it so you can send it yourself?`;
+            }
+
+            const taskId = await queueFollowup(request);
+
+            return `**Follow-Up Scheduled** 📧\n\nI'll send this follow-up to ${recipientName} in the background.\n\n**Subject:** ${subject}\n**Channel:** ${channel}\n**Task ID:** ${taskId.slice(0, 8)}...\n\nI'll keep working on this even if you disconnect. I'll let you know once it's sent! ✉️`;
+          } catch (error) {
+            log.error({ error: String(error) }, 'Failed to queue follow-up');
+            return `I couldn't schedule that follow-up right now. Want me to help you draft it and you can send it manually?`;
           }
-
-          const taskId = await queueFollowup(request);
-
-          return `**Follow-Up Scheduled** 📧\n\nI'll send this follow-up to ${recipientName} in the background.\n\n**Subject:** ${subject}\n**Channel:** ${channel}\n**Task ID:** ${taskId.slice(0, 8)}...\n\nI'll keep working on this even if you disconnect. I'll let you know once it's sent! ✉️`;
-        } catch (error) {
-          log.error({ error: String(error) }, 'Failed to queue follow-up');
-          return `I couldn't schedule that follow-up right now. Want me to help you draft it and you can send it manually?`;
-        }
-      },
-    });
-  },
+        },
+      })
+    ),
 };
 
 // ============================================================================

@@ -58,6 +58,7 @@ struct StartDailyRitualIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let isCrisis = CrisisMarker.thisCall || CrisisMarker.latestCallHadCrisis
+        if isCrisis { PlayDelightCleanup.clearWidget() }
         let gate = PlayRitualIntentRouter.gate(playDelightEnabled: PlayArcadeFlag.isOn(), isCrisis: isCrisis)
         guard gate == .allow else {
             return .result(dialog: IntentDialog(stringLiteral: PlayRitualIntentRouter.unavailableDialog(for: gate)))
@@ -76,6 +77,14 @@ struct StartDailyRitualIntent: AppIntent {
         let saved = await store.completeRitual(id: card.id)
         guard saved else {
             return .result(dialog: "Couldn't log \(card.title) right now. Try again in a moment.")
+        }
+        await store.refresh()
+        if store.hasLoadedRituals {
+            PlayDelightCleanup.syncWidget(
+                from: store,
+                uid: model.account.user?.uid,
+                isCrisis: CrisisMarker.thisCall || CrisisMarker.latestCallHadCrisis
+            )
         }
         let streak = store.rituals.first(where: { $0.id == card.id })?.currentStreak ?? 1
         let message = PlayRitualIntentRouter.ritualCompletedDialog(title: card.title, streak: streak)

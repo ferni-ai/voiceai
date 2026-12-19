@@ -9,3 +9,12 @@ export {
   rememberFamilyCircle,
   type FamilyCircleMember,
 } from './family-circle-state.js';
+
+// Encapsulated public type re-exports
+export type { FamilyConsentStore } from './family-call-consent.js';
+export type {
+  CheckinCallContext,
+  CheckinCallRecord,
+  DayOfWeek,
+  FamilyCheckinSchedule,
+} from './proactive-family-checkin.js';
