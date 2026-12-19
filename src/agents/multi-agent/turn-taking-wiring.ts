@@ -26,7 +26,8 @@ import {
   type OverlapSignal,
 } from '../../speech/turn-taking/index.js';
 import { registerLocalEotRunner } from '../shared/turn-patience.js';
-import { findResumeBuffer } from './resume-buffer.js';
+import { computeHardFlushDeliveredMs } from './direct-rust-webrtc-output.js';
+import { chainAudioSource, findResumeBuffer, type Queued } from './resume-buffer.js';
 import {
   getSessionEndpointingActuator,
   getSessionHumanAudioPlane,
@@ -78,7 +79,15 @@ export function boundaryRecorderForSession(
     const audio = (
       session as { output?: { audio?: import('@livekit/agents').voice.AudioOutput | null } }
     ).output?.audio;
-    ledger.recordInterruptBoundary(replyId, findResumeBuffer(audio)?.deliveredPlaybackMs());
+    const resumeDelivered = findResumeBuffer(audio)?.deliveredPlaybackMs();
+    const deliveredMs =
+      resumeDelivered !== undefined
+        ? resumeDelivered
+        : computeHardFlushDeliveredMs(
+            ledger.emittedPlaybackMs(replyId) ?? 0,
+            chainAudioSource((audio ?? undefined) as Queued | undefined)?.queuedDuration ?? 0
+          );
+    ledger.recordInterruptBoundary(replyId, deliveredMs);
   };
 }
 
