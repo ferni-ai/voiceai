@@ -5,8 +5,31 @@
  */
 
 import type { IncomingMessage, ServerResponse } from 'http';
+import { z } from 'zod';
 import { requireAuth } from '../../../api/auth-middleware.js';
 import * as spotifyService from '../services/spotify.js';
+import { createTypedRouteComposer, defineTypedRoute } from '../typed-route-composer.js';
+
+const handleTypedMusicProbe = createTypedRouteComposer([
+  defineTypedRoute({
+    method: 'POST',
+    path: '/api/music/middleware-probe',
+    auth: 'admin',
+    bodySchema: z.object({
+      echo: z.string().min(1).max(120),
+    }),
+    handler: async ({ body, traceparent }) => {
+      await Promise.resolve();
+      return {
+        data: {
+          ok: true,
+          echo: body.echo,
+          traceparent,
+        },
+      };
+    },
+  }),
+]);
 
 // Spotify configuration
 const SPOTIFY_CLIENT_ID = process.env.SPOTIFY_CLIENT_ID || '';
@@ -20,6 +43,10 @@ export async function handleMusicRoutes(
   res: ServerResponse,
   pathname: string
 ): Promise<boolean> {
+  if (await handleTypedMusicProbe(req, res, pathname)) {
+    return true;
+  }
+
   const method = req.method || 'GET';
 
   // Music player status - returns info about music system readiness
