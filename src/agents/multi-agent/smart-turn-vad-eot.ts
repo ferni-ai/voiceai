@@ -22,10 +22,10 @@ const log = createLogger({ module: 'SmartTurnVadEot' });
 
 const COMPLETE_TURN_MIN_DELAY_MS = 120;
 const CONFIDENT_DELIGHT_MIN_DELAY_MS = 60;
-const HIGH_CONF_UNPUNCT_VAD_DELAY_MS = 140;
+const HIGH_CONF_UNPUNCT_VAD_DELAY_MS = 100;
 const HIGH_CONF_UNPUNCT_HOLD_MS = 200;
 const HIGH_CONF_UNPUNCT_PROB = 0.86;
-const UNPUNCTUATED_VAD_HOLD_MS = 320;
+const UNPUNCTUATED_VAD_HOLD_MS = 260;
 const TRAILING_SETUP_HOLD_MS = 580;
 const TRAILING_TAG_DELIGHT_HOLD_MS = 1200;
 const STORY_OPENER_DELIGHT_HOLD_MS = 2100;
@@ -84,7 +84,7 @@ function applyHold(p: HoldParams): void {
 }
 
 function resolveUnpunctHoldMs(evaluation: AcousticEotEvaluation, fastCommit: boolean): number {
-  return fastCommit && evaluation.endTurn && evaluation.probability >= 0.78
+  return fastCommit && evaluation.endTurn && evaluation.probability >= 0.72
     ? HIGH_CONF_UNPUNCT_HOLD_MS
     : UNPUNCTUATED_VAD_HOLD_MS;
 }
@@ -115,10 +115,39 @@ function resolveSmartTurnTiming(params: {
     : holdUnpunct
       ? resolveUnpunctHoldMs(evaluation, fastCommit)
       : completeFloor;
+  const effectiveEnd = evaluation.endTurn && !holdUnpunct;
   const tunedWaitMs = evaluation.endTurn
-    ? Math.max(endFloor, Math.min(evaluation.recommendedWaitMs, endFloor))
+    ? endFloor
     : Math.max(evaluation.recommendedWaitMs, INCOMPLETE_HOLD_MIN_MS);
-  return { tunedWaitMs, effectiveEnd: evaluation.endTurn && !holdUnpunct };
+  return { tunedWaitMs, effectiveEnd };
+}
+
+const activeHoldUntilBySession = new Map<string, number>();
+
+/** True while Smart-Turn has an active incomplete/setup hold that other actuators must not clobber. */
+export function isSmartTurnHoldActive(sessionId: string | undefined, nowMs = Date.now()): boolean {
+  if (!sessionId) return false;
+  const until = activeHoldUntilBySession.get(sessionId);
+  if (until === undefined) return false;
+  if (nowMs >= until) {
+    activeHoldUntilBySession.delete(sessionId);
+    return false;
+  }
+  return true;
+}
+
+function recordSmartTurnHoldState(
+  sessionId: string | undefined,
+  effectiveEnd: boolean,
+  tunedWaitMs: number,
+  nowMs: number
+): void {
+  if (!sessionId) return;
+  if (effectiveEnd) {
+    activeHoldUntilBySession.delete(sessionId);
+  } else {
+    activeHoldUntilBySession.set(sessionId, nowMs + Math.max(400, tunedWaitMs));
+  }
 }
 
 function applyEvaluationResult(params: {
@@ -134,6 +163,9 @@ function applyEvaluationResult(params: {
 }): void {
   const { sessionId, endpointActuator, evaluation, trigger, nowMs } = params;
   const { tunedWaitMs, effectiveEnd } = resolveSmartTurnTiming(params);
+  // Only clear explicit setup-clause holds on confirmed turn end; never let transient mid-sentence
+  // `vad_end` ONNX dips lock out speculative pre-tightening for 1,000+ ms.
+  if (effectiveEnd) recordSmartTurnHoldState(sessionId, true, 0, nowMs);
   const minDelayMs = endpointActuator.onAcousticEot({
     ...evaluation,
     endTurn: effectiveEnd,
@@ -194,6 +226,7 @@ function dispatchSmartTurnEval(params: {
       : holdExtended
         ? TRAILING_TAG_DELIGHT_HOLD_MS
         : TRAILING_SETUP_HOLD_MS;
+    recordSmartTurnHoldState(sessionId, false, waitMs, Date.now());
     applyHold({
       sessionId,
       endpointActuator,
