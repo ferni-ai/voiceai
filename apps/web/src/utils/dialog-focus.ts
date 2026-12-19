@@ -103,7 +103,7 @@ function opened(dialog: HTMLElement, framesLeft = MAX_WAIT_FRAMES): void {
     }
     if (!isModalDialog(dialog)) return;
     stack.push({ dialog, returnTo: document.activeElement });
-    syncBackgroundInert(true);
+    syncBackgroundInert();
     releaseClosedInert(dialog);
     focusInto(dialog);
   });
@@ -111,11 +111,12 @@ function opened(dialog: HTMLElement, framesLeft = MAX_WAIT_FRAMES): void {
 
 const RETURN_FALLBACKS = ['.settings-trigger', '.mobile-menu-trigger'];
 
-/** Mark #app inert + aria-hidden while a non-native modal dialog is open (VoiceOver/TalkBack). */
-function syncBackgroundInert(hasOpenModal: boolean): void {
+/** Mark #app inert + aria-hidden only while all open modals sit outside #app. */
+function syncBackgroundInert(): void {
   const app = document.getElementById('app');
   if (!app) return;
-  if (hasOpenModal) {
+  const shouldInert = stack.length > 0 && stack.every((entry) => !app.contains(entry.dialog));
+  if (shouldInert) {
     app.setAttribute('inert', '');
     app.setAttribute('aria-hidden', 'true');
   } else {
@@ -128,7 +129,7 @@ function closed(dialog: HTMLElement): void {
   const index = stack.findIndex((entry) => entry.dialog === dialog);
   if (index === -1) return;
   const [entry] = stack.splice(index, 1);
-  if (stack.length === 0) syncBackgroundInert(false);
+  syncBackgroundInert();
   if (index !== stack.length) return; // a dialog underneath closed; focus stays on top
   const returnTo = entry?.returnTo;
   const fallbacks = RETURN_FALLBACKS.map((sel) => document.querySelector<HTMLElement>(sel));
@@ -200,8 +201,12 @@ export function installDialogFocus(root: HTMLElement = document.body): () => voi
         )
           continue;
         if (record.target instanceof HTMLElement) {
+          const isOwnAppInert =
+            record.target.id === 'app' &&
+            (record.attributeName === 'inert' || record.attributeName === 'aria-hidden');
+          if (isOwnAppInert) continue;
           if (record.target.matches(DIALOG_SELECTOR)) changed(record.target);
-          else if (record.target.id !== 'app') {
+          else {
             record.target.querySelectorAll<HTMLElement>(DIALOG_SELECTOR).forEach(changed);
           }
         }
@@ -226,6 +231,6 @@ export function installDialogFocus(root: HTMLElement = document.body): () => voi
     observer.disconnect();
     document.removeEventListener('keydown', onKeydown, true);
     stack.length = 0;
-    syncBackgroundInert(false);
+    syncBackgroundInert();
   };
 }

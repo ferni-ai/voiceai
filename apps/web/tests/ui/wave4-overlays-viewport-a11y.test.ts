@@ -21,6 +21,7 @@ describe('Wave 4 overlays, visualViewport keyboard lift, and dialog inert a11y',
     const fakeVV = {
       height: 520,
       offsetTop: 0,
+      scale: 1,
       addEventListener: (ev: string, fn: () => void) => listeners.set(ev, fn),
       removeEventListener: (ev: string) => listeners.delete(ev),
     };
@@ -31,6 +32,13 @@ describe('Wave 4 overlays, visualViewport keyboard lift, and dialog inert a11y',
     expect(document.documentElement.style.getPropertyValue('--vvh')).toBe('520px');
     expect(document.documentElement.style.getPropertyValue('--keyboard-inset')).toBe('324px');
 
+    // Pinch-zoom shrinks vv.height without opening a soft keyboard -> inset stays 0px
+    fakeVV.scale = 2;
+    fakeVV.height = 422;
+    listeners.get('resize')?.();
+    expect(document.documentElement.style.getPropertyValue('--keyboard-inset')).toBe('0px');
+
+    fakeVV.scale = 1;
     fakeVV.height = 844;
     listeners.get('resize')?.();
     expect(document.documentElement.style.getPropertyValue('--keyboard-inset')).toBe('0px');
@@ -74,6 +82,17 @@ describe('Wave 4 overlays, visualViewport keyboard lift, and dialog inert a11y',
     await new Promise((r) => setTimeout(r, 20));
     expect(app.hasAttribute('inert')).toBe(false);
     expect(app.getAttribute('aria-hidden')).toBeNull();
+
+    // A modal rendered inside #app must NOT mark #app inert (which would freeze the modal itself)
+    const innerDialog = document.createElement('div');
+    innerDialog.setAttribute('role', 'dialog');
+    innerDialog.setAttribute('aria-modal', 'true');
+    innerDialog.innerHTML = '<button>Inner</button>';
+    app.appendChild(innerDialog);
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    expect(app.hasAttribute('inert')).toBe(false);
+    expect(app.getAttribute('aria-hidden')).toBeNull();
+    innerDialog.remove();
     uninstall();
   });
 
