@@ -139,22 +139,14 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 
-    <!-- Fonts: Brand fonts from FERNI-BRAND-GUIDELINES.md -->
-    <!-- Primary: Plus Jakarta Sans (display), Secondary: Inter (body), Accent: Sora, Mono: JetBrains Mono -->
+    <!-- Fonts: Brand fonts (variable weight ranges for fast cold boot) -->
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Sora:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400..700&family=Plus+Jakarta+Sans:wght@500..700&family=Sora:wght@400..700&family=JetBrains+Mono:wght@400..500&display=swap"
       rel="stylesheet"
     />
 
-    <!-- Voice Engine - Real-time communication SDK -->
-    <script src="/voice-engine.js"></script>
-    <script>
-      // Initialize voice engine
-      if (typeof LivekitClient !== 'undefined') {
-        window.LivekitClient = LivekitClient;
-        window.LiveKit = LivekitClient;
-      }
-    </script>
+    <!-- Voice Engine - Real-time communication SDK (deferred; aliased in src/index.ts before app boot) -->
+    <script src="/voice-engine.js" defer></script>
 
     <!-- Google Identity Services - One-Tap Sign-In -->
     <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -515,9 +507,10 @@
 
     <!-- Immersive 3D Zen Landing Experience - DISABLED (using ferni-website landing page instead) -->
 
-    <!-- GSAP CDN -->
+    <!-- GSAP CDN (deferred; executes before module entry src/index.ts) -->
     <script
       src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"
+      defer
       crossorigin="anonymous"
       referrerpolicy="no-referrer"
     ></script>
