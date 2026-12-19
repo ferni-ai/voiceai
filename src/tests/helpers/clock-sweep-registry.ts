@@ -172,7 +172,6 @@ export const NOT_SWEPT: Record<string, string> = {
   'src/servers/token/demo-rate-limit.ts#cleanupOldRateLimits': PRUNES,
   'src/services/observability/finops.ts#getSnapshot': STATS,
   'src/services/outreach/ab-testing/ab-testing.ts#clearOldTests': PRUNES,
-  'src/services/outreach/analytics.ts#calculateGlobalAnalytics': STATS,
   'src/services/outreach/analytics.ts#pruneOldAnalyticsData': PRUNES,
   'src/services/outreach/context-aggregator.ts#pruneOldData': PRUNES,
   'src/services/outreach/delivery/delivery-tracker.ts#clearOldRecords': PRUNES,
