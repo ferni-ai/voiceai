@@ -134,12 +134,13 @@ export function buildBeyondFrontierHumanCue(ctx: BeyondFrontierContext): BeyondF
     };
   }
 
-  // 5. Extreme turn elasticity — genuine 3-9 word punch or trail-off on high-impact or concise vents.
+  // 5. Extreme turn elasticity — genuine 5-10 word punch on high-impact or concise early vents.
+  // Do NOT override Turn 3+, where LIVING_SONIC_TEXTURE stretches out to 32-46 words for vsHuman p75.
   const words = clean.split(/\s+/).filter(Boolean).length;
   const conciseEmotionalBeat =
     !OPINION_OR_CHOICE_RE.test(clean) &&
     ((ctx.turnIndex === 1 && words <= 10) ||
-      ((ctx.turnIndex === 2 || ctx.turnIndex === 3) && words <= 14 && !clean.includes('?')));
+      (ctx.turnIndex === 2 && words <= 12 && !clean.includes('?')));
   if (HIGH_IMPACT_PUNCH_RE.test(clean) || conciseEmotionalBeat) {
     return {
       mode: 'short_punch',
