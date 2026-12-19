@@ -147,7 +147,7 @@ final class AmbientTransitionsPolicyTests: XCTestCase {
         _ = await (t1.value, t2.value, t3.value)
         XCTAssertEqual(scheduler.scheduledAlarms.count, 3)
 
-        // 2. Updating a2 while cancel(id: "a1") runs mid-await: must not crash out-of-range or resurrect stale update.
+        // 2. Updating a2 while cancel(id: "a1") runs mid-await: a1 is removed, a2's update succeeds cleanly without OS/app mismatch.
         await driver.enableGate()
         let a2Update = try XCTUnwrap(CoachingAlarmSpec(id: "a2", kind: .preEventGrounding, title: "Two updated", fireDate: now.addingTimeInterval(1500)))
         let updateTask = Task { await scheduler.schedule(a2Update, playDelightEnabled: true, hadCrisis: false) }
@@ -155,12 +155,27 @@ final class AmbientTransitionsPolicyTests: XCTestCase {
         await scheduler.cancel(id: "a1")
         await driver.releaseGate()
         let updateRes = await updateTask.value
-        XCTAssertEqual(updateRes, .cancelled)
+        XCTAssertEqual(updateRes, .scheduled(a2Update))
+        XCTAssertEqual(scheduler.scheduledAlarms.first { $0.id == "a2" }?.title, "Two updated")
+        XCTAssertFalse(scheduler.scheduledAlarms.contains { $0.id == "a1" })
+
+        // 2b. Cancelling a2 while a2's own update is in flight cancels it and notifies the OS driver.
+        await driver.enableGate()
+        let a2SecondUpdate = try XCTUnwrap(CoachingAlarmSpec(id: "a2", kind: .preEventGrounding, title: "Two stale", fireDate: now.addingTimeInterval(1600)))
+        let selfCancelTask = Task { await scheduler.schedule(a2SecondUpdate, playDelightEnabled: true, hadCrisis: false) }
+        await driver.waitUntilEntered(count: 5)
+        await scheduler.cancel(id: "a2")
+        await driver.releaseGate()
+        let selfCancelRes = await selfCancelTask.value
+        XCTAssertEqual(selfCancelRes, .cancelled)
+        XCTAssertFalse(scheduler.scheduledAlarms.contains { $0.id == "a2" })
+        let cancelledIds = await driver.cancelledIds
+        XCTAssertTrue(cancelledIds.contains("a2"))
 
         // 3. Crisis mid-await cancels all and prevents resurrection.
         await driver.enableGate()
         let crisisRace = Task { await scheduler.schedule(a4, playDelightEnabled: true, hadCrisis: false) }
-        await driver.waitUntilEntered(count: 5)
+        await driver.waitUntilEntered(count: 6)
         let crisisOutcome = await scheduler.schedule(a1, playDelightEnabled: true, hadCrisis: true)
         XCTAssertEqual(crisisOutcome, .blockedCrisis)
         await driver.releaseGate()
@@ -171,7 +186,7 @@ final class AmbientTransitionsPolicyTests: XCTestCase {
         // 4. Account switch mid-await does not resurrect user-1's alarm.
         await driver.enableGate()
         let user1Task = Task { await scheduler.schedule(a1, playDelightEnabled: true, hadCrisis: false) }
-        await driver.waitUntilEntered(count: 6)
+        await driver.waitUntilEntered(count: 7)
         await scheduler.useAccount("user-2")
         await driver.releaseGate()
         let user1Outcome = await user1Task.value

@@ -144,6 +144,7 @@ public final class CoachingAlarmScheduler {
     private let driver: any CoachingAlarmDriver
     private let now: @Sendable () -> Date
     private var generation: UInt64 = 0
+    private var idGenerations: [String: UInt64] = [:]
     private var inFlightIds: Set<String> = []
     private var pendingCancelAll: Task<Void, Never>?
 
@@ -189,8 +190,9 @@ public final class CoachingAlarmScheduler {
         // Wait for any prior account/crisis cancelAll to complete before calling driver.schedule.
         if let pending = pendingCancelAll {
             let genBeforeWait = generation
+            let idGenBeforeWait = idGenerations[alarm.id, default: 0]
             await pending.value
-            if generation != genBeforeWait || activeUid != uidAtStart {
+            if generation != genBeforeWait || idGenerations[alarm.id, default: 0] != idGenBeforeWait || activeUid != uidAtStart {
                 return .cancelled
             }
         }
@@ -206,12 +208,15 @@ public final class CoachingAlarmScheduler {
         }
 
         let startGen = generation
+        let startIdGen = idGenerations[alarm.id, default: 0]
         inFlightIds.insert(alarm.id)
         defer { inFlightIds.remove(alarm.id) }
 
         do {
             try await driver.schedule(alarm)
-            guard generation == startGen, activeUid == uidAtStart else {
+            guard generation == startGen,
+                  idGenerations[alarm.id, default: 0] == startIdGen,
+                  activeUid == uidAtStart else {
                 // Only cancel in the OS driver if no newer valid alarm owns this ID.
                 if !scheduledAlarms.contains(where: { $0.id == alarm.id }) {
                     await driver.cancel(id: alarm.id)
@@ -235,7 +240,7 @@ public final class CoachingAlarmScheduler {
     }
 
     public func cancel(id: String) async {
-        generation &+= 1
+        idGenerations[id, default: 0] &+= 1
         scheduledAlarms.removeAll { $0.id == id }
         await driver.cancel(id: id)
     }

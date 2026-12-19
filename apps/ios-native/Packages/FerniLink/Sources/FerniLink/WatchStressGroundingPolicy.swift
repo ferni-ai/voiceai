@@ -8,6 +8,7 @@ public struct WatchBiometricSnapshot: Equatable, Sendable {
     public let minutesToNextEvent: Int?
     public let isDriving: Bool
     public let isSleeping: Bool
+    public let isExercising: Bool
     public let inCall: Bool
     public let hadCrisis: Bool
 
@@ -18,6 +19,7 @@ public struct WatchBiometricSnapshot: Equatable, Sendable {
         minutesToNextEvent: Int? = nil,
         isDriving: Bool = false,
         isSleeping: Bool = false,
+        isExercising: Bool = false,
         inCall: Bool = false,
         hadCrisis: Bool = false
     ) {
@@ -27,6 +29,7 @@ public struct WatchBiometricSnapshot: Equatable, Sendable {
         self.minutesToNextEvent = minutesToNextEvent
         self.isDriving = isDriving
         self.isSleeping = isSleeping
+        self.isExercising = isExercising
         self.inCall = inCall
         self.hadCrisis = hadCrisis
     }
@@ -42,9 +45,17 @@ public struct WatchBreathGuide: Equatable, Sendable {
 
     public var totalSeconds: Int { (inhaleSeconds + exhaleSeconds) * cycles }
 
-    public static let thirtySecondReset = WatchBreathGuide(
+    public static let preEventReset = WatchBreathGuide(
         title: "30-second reset",
         prompt: "Three slow breaths before you step in.",
+        inhaleSeconds: 4,
+        exhaleSeconds: 6,
+        cycles: 3
+    )
+
+    public static let pulseReset = WatchBreathGuide(
+        title: "30-second reset",
+        prompt: "Three slow breaths to settle your pulse.",
         inhaleSeconds: 4,
         exhaleSeconds: 6,
         cycles: 3
@@ -57,7 +68,9 @@ public enum WatchGroundingDecision: Equatable, Sendable {
 }
 
 /// Anti-fatigue JITAI stress-spike micro-grounding policy shared by iOS & watchOS (`#5383`).
-/// Never nudges when disabled, in crisis, driving, sleeping, or on a call; enforces <= 2 nudges/UTC day and 3h cooldown.
+/// Requires an HR spike paired with low HRV or an upcoming event within 20 minutes;
+/// suppresses when disabled, in crisis, driving, sleeping, exercising, or on a call;
+/// enforces <= 2 nudges/UTC day and 3h cooldown.
 public struct WatchStressGroundingPolicy: Sendable {
     public static let maxDailyNudges = 2
     public static let cooldownSeconds: TimeInterval = 3 * 3600
@@ -89,6 +102,7 @@ public struct WatchStressGroundingPolicy: Sendable {
         }
         guard !snapshot.isDriving else { return .skip(reason: "driving") }
         guard !snapshot.isSleeping else { return .skip(reason: "sleeping") }
+        guard !snapshot.isExercising else { return .skip(reason: "exercising") }
         guard !snapshot.inCall else { return .skip(reason: "in_call") }
         guard snapshot.heartRateBpm.isFinite, snapshot.baselineHeartRateBpm.isFinite,
               snapshot.heartRateBpm > 0, snapshot.baselineHeartRateBpm > 0 else {
@@ -115,13 +129,13 @@ public struct WatchStressGroundingPolicy: Sendable {
         let lowHrv = snapshot.hrvMs.map { $0.isFinite && $0 > 0 && $0 <= Self.lowHrvThresholdMs } ?? false
         let preEvent = snapshot.minutesToNextEvent.map { $0 >= 1 && $0 <= Self.preEventWindowMinutes } ?? false
 
-        guard (hrSpike && (lowHrv || preEvent)) || (hrSpike && (snapshot.heartRateBpm - snapshot.baselineHeartRateBpm) >= 26.0) else {
+        guard hrSpike && (lowHrv || preEvent) else {
             return .skip(reason: "calm")
         }
 
         lastNudgeAt = now
         dailyNudgeCount += 1
-        return .trigger(.thirtySecondReset)
+        return .trigger(preEvent ? .preEventReset : .pulseReset)
     }
 
     public static func utcDay(_ date: Date) -> String {
