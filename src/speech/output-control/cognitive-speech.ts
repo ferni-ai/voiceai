@@ -8,7 +8,7 @@
  * - Empathetic → softer, more breathing room
  */
 
-import type { ReasoningStyle } from '../../personas/cognitive-types.js';
+import type { ReasoningStyle } from '../../personas/index.js';
 import type { SpeechCharacteristics } from '../../personas/types.js';
 
 // ============================================================================

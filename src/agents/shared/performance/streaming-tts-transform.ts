@@ -18,6 +18,7 @@ import {
   TransformStream as NodeTransformStream,
   type TransformStreamDefaultController,
 } from 'node:stream/web';
+import { flagOn, type Env } from '../../../config/env-flag.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'StreamingTTS' });
@@ -91,6 +92,33 @@ const SENTENCE_ENDINGS = /[.!?]+[\s]|[.!?]+$/;
  * Phrase boundaries for mid-sentence breaks (commas, semicolons, etc.)
  */
 const PHRASE_BREAKS = /[,;:][\s]|—[\s]|\.{3}[\s]/;
+
+/** Spoken text with Cartesia `<...>` and `[...]` tags stripped. */
+function spokenText(text: string): string {
+  return text.replace(/<[^>]*>|\[[^\]]*\]/g, '').trim();
+}
+
+/** Avoid flushing a bare 1-word interjection ("Oh,", "Wait,") solo as chunk 1. */
+function hasSafeFirstChunkWords(text: string): boolean {
+  const clean = spokenText(text);
+  return clean.length > 0 && clean.split(/\s+/).length >= 2;
+}
+
+function canFlushChunkNow(
+  buf: string,
+  hasSentFirst: boolean,
+  minSize: number,
+  maxSize: number
+): boolean {
+  if (buf.length >= maxSize) return true;
+  if (!hasSentFirst && !hasSafeFirstChunkWords(buf)) return false;
+  return spokenText(buf).length >= minSize && endsAtNaturalBoundary(buf);
+}
+
+function canFlushOnTimer(buf: string, hasSentFirst: boolean, minSize: number): boolean {
+  if (spokenText(buf).length < minSize / 2) return false;
+  return hasSentFirst || hasSafeFirstChunkWords(buf);
+}
 
 /**
  * Check if text ends at a natural boundary
@@ -244,21 +272,13 @@ export function createStreamingTTSTransform(
   };
 
   // Helper to check if we should flush
-  const shouldFlush = (): boolean => {
-    const currentMinSize = hasSentFirstChunk ? minChunkSize : firstChunkMinSize;
-
-    // Force flush if over max size
-    if (buffer.length >= maxChunkSize) {
-      return true;
-    }
-
-    // Flush if at natural boundary and over min size
-    if (buffer.length >= currentMinSize && endsAtNaturalBoundary(buffer)) {
-      return true;
-    }
-
-    return false;
-  };
+  const shouldFlush = (): boolean =>
+    canFlushChunkNow(
+      buffer,
+      hasSentFirstChunk,
+      hasSentFirstChunk ? minChunkSize : firstChunkMinSize,
+      maxChunkSize
+    );
 
   let cancelled = false;
   const clearFlushTimer = (): void => {
@@ -285,7 +305,7 @@ export function createStreamingTTSTransform(
       const currentMinSize = hasSentFirstChunk ? minChunkSize : firstChunkMinSize;
       flushTimeout = setTimeout(() => {
         flushTimeout = null;
-        if (cancelled || buffer.length < currentMinSize / 2) return;
+        if (cancelled || !canFlushOnTimer(buffer, hasSentFirstChunk, currentMinSize)) return;
         try {
           flushChunk(controller, false);
         } catch {
@@ -408,16 +428,27 @@ export function isStreamingTTSEnabled(): boolean {
 /**
  * Get optimized streaming config based on context
  */
-export function getOptimizedStreamingConfig(context?: {
-  isFirstTurn?: boolean;
-  isHighPriority?: boolean;
-  personaId?: string;
-  sessionId?: string;
-}): StreamingTTSConfig {
+export function getOptimizedStreamingConfig(
+  context?: {
+    isFirstTurn?: boolean;
+    isHighPriority?: boolean;
+    personaId?: string;
+    sessionId?: string;
+  },
+  env: Env = process.env
+): StreamingTTSConfig {
   const config: StreamingTTSConfig = {
     sessionId: context?.sessionId,
     enableMetrics: true,
   };
+
+  // SONIC_CLAUSE_STREAM_FLUSH=on: keep aggressive clause-1 Sonic-3 streaming on EVERY turn
+  if (flagOn('SONIC_CLAUSE_STREAM_FLUSH', env)) {
+    config.firstChunkMinSize = 6;
+    config.firstChunkDelayMs = 6;
+    config.minChunkSize = 14;
+    config.maxChunkSize = 65;
+  }
 
   // AGGRESSIVE settings for first turn (user is waiting - first impression matters!)
   if (context?.isFirstTurn) {

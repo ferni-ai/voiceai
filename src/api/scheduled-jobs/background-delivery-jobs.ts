@@ -84,6 +84,15 @@ export async function handleDeliverScheduledActions(
         import('../../services/owner-reports/index.js'),
         import('../../services/outreach/owner-report-senders.js'),
       ]);
+    const [{ setMeetingDossierPort }, dossierStore] = await Promise.all([
+      import('../../services/workflows/index.js'),
+      import('../../services/stores/l5-autonomy-store.js'),
+    ]);
+    setMeetingDossierPort({
+      loadInputs: dossierStore.loadStoredMeetingDossierInputs,
+      hasDedupe: dossierStore.hasCalendarTriggerDedupe,
+      markDedupe: dossierStore.recordCalendarTriggerDedupe,
+    });
     const actions = await deliverDueScheduledActions({
       dryRun: isDryRun(req),
       onFinished: async (item) => {
@@ -112,7 +121,39 @@ export async function handleDeliverScheduledActions(
     const proactive = await runProactiveChannelsTick(deps, {
       dryRun: isDryRun(req),
     }).catch((error: unknown) => ({ enabled: true, error: String(error) }));
-    return { ...actions, ...(proactive.enabled ? { proactive } : {}) };
+
+    // Process due durable workflow runs on the same per-minute tick when enabled.
+    let durableRunsProcessed = 0;
+    const {
+      getSharedDurableWorkflowRunner,
+      isDurableWorkflowEngineEnabled,
+      resolveRegisteredDurableHandlers,
+    } = await import('../../execution/index.js');
+    if (!isDryRun(req) && isDurableWorkflowEngineEnabled()) {
+      const runner = getSharedDurableWorkflowRunner();
+      const results = await runner
+        .processDueRuns(resolveRegisteredDurableHandlers, 10)
+        .catch(() => []);
+      durableRunsProcessed = results.length;
+      for (const r of results) {
+        if (r.run.status === 'completed' || r.run.status === 'failed') {
+          await tellOwnerDone(
+            buildFinishedWorkReport({
+              kind: 'routine',
+              userId: r.run.userId,
+              executionId: r.run.runId,
+              label: r.run.definitionId,
+              status: r.run.status === 'completed' ? 'completed' : 'failed',
+            })
+          ).catch(() => undefined);
+        }
+      }
+    }
+    return {
+      ...actions,
+      ...(durableRunsProcessed > 0 ? { durableRunsProcessed } : {}),
+      ...(proactive.enabled ? { proactive } : {}),
+    };
   });
 }
 

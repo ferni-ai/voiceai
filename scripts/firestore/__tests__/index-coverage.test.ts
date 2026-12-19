@@ -52,7 +52,6 @@ const KNOWN_UNINDEXED = new Set([
   'src/memory/dynamic/voice-context-capture.ts voice_contexts (sessionId asc, turnNumber desc)',
   'src/memory/entity-store/store.ts entities (userId asc, lastSeen desc)',
   'src/services/admin-activity.ts admin_activity_log (type asc, timestamp desc)',
-  'src/services/analytics/outreach-analytics.ts outreach_events (userId asc, timestamp desc)',
   'src/services/automation/trust-level-system.ts pending_actions (status asc, expiresAt asc)',
   'src/services/calendar/local-calendar-store.ts local_calendar_events (userId asc, startTime asc)',
   'src/services/cameo/cameo-analytics.ts history (personaId asc, timestamp desc)',

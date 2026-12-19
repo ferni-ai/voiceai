@@ -46,8 +46,12 @@
 	</array>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>FerniCompanionShell</key>
+	<string>$(IOS_COMPANION_SHELL)</string>
 	<key>FerniAPIBaseURL</key>
 	<string>$(FERNI_API_BASE_URL)</string>
+	<key>FerniHomeCards</key>
+	<string>$(IOS_HOME_CARDS)</string>
 	<key>FerniLiveKitVision</key>
 	<string>$(LIVEKIT_VISION_TRACK)</string>
 	<key>FerniLocalDuck</key>
@@ -56,6 +60,10 @@
 	<string>$(IOS_SENSOR_PACK)</string>
 	<key>FerniEmotionalHaptics</key>
 	<string>$(IOS_EMOTIONAL_HAPTICS)</string>
+	<key>FerniLivingCraft</key>
+	<string>$(IOS_LIVING_CRAFT)</string>
+	<key>FerniPlayDelight</key>
+	<string>$(IOS_PLAY_DELIGHT)</string>
 	<key>GIDClientID</key>
 	<string>1031920444452-rgi4043g7hddgf4lqhargcl2j6cuc8tr.apps.googleusercontent.com</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
