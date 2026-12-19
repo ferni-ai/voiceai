@@ -44,7 +44,7 @@ function getOverlayAndHeaderStyles(
       width: 94%;
       max-width: clamp(392px, 90vw, 560px);
       max-height: 85vh;
-      background: var(--color-bg-elevated, ${t.cBgElevated});
+      background: ${t.cBgElevatedPanel};
       border: 1px solid var(--color-border-subtle, ${t.cBorderSubtle});
       border-radius: var(--radius-xl, 20px);
       box-shadow: ${t.sPanel};
@@ -81,7 +81,7 @@ ${rules.eyebrow}
       font-family: var(--font-display, 'Plus Jakarta Sans', sans-serif);
       font-size: var(--text-2xl, 1.5rem);
       font-weight: 700;
-      color: var(--color-text-primary, ${t.cTextPrimary});
+      color: ${t.cTextPrimary};
       margin: 0;
       line-height: 1.2;
     }
@@ -102,7 +102,7 @@ ${rules.eyebrow}
       display: flex;
       align-items: center;
       justify-content: center;
-      color: var(--color-text-muted, ${t.cTextMuted});
+      color: ${t.cTextMuted};
       transition: background ${DURATION.FAST}ms, color ${DURATION.FAST}ms;
     }
 
@@ -112,7 +112,7 @@ ${rules.eyebrow}
     }
 
     .yp-action-btn:focus-visible {
-      outline: 2px solid var(--persona-primary, ${t.cPersonaPrimary});
+      outline: 2px solid ${t.cPersonaPrimary};
       outline-offset: 2px;
     }
 
@@ -126,17 +126,17 @@ ${rules.eyebrow}
       display: flex;
       align-items: center;
       justify-content: center;
-      color: var(--color-text-muted, ${t.cTextMuted});
+      color: ${t.cTextMuted};
       transition: background ${DURATION.FAST}ms, color ${DURATION.FAST}ms;
     }
 
     .yp-close:hover {
       background: var(--color-bg-tertiary, ${t.cBgHover});
-      color: var(--color-text-primary, ${t.cTextPrimary});
+      color: ${t.cTextPrimary};
     }
 
     .yp-close:focus-visible {
-      outline: 2px solid var(--persona-primary, ${t.cPersonaPrimary});
+      outline: 2px solid ${t.cPersonaPrimary};
       outline-offset: 2px;
     }
 `;
@@ -154,7 +154,7 @@ function getSearchAndFilterStyles(t: YourPeopleCssTokens): string {
       left: var(--space-3, 0.75rem);
       top: 50%;
       transform: translateY(-50%);
-      color: var(--color-text-muted, ${t.cTextMuted});
+      color: ${t.cTextMuted};
       pointer-events: none;
     }
 
@@ -169,19 +169,19 @@ function getSearchAndFilterStyles(t: YourPeopleCssTokens): string {
       border: 1px solid var(--color-border, ${t.cBorderInput});
       border-radius: var(--radius-lg, 1rem);
       font-size: var(--text-sm, 0.875rem);
-      background: var(--color-background-elevated, ${t.cBgElevated});
-      color: var(--color-text-primary, ${t.cTextPrimary});
+      background: ${t.cBgElevated};
+      color: ${t.cTextPrimary};
       outline: none;
       transition: border-color ${DURATION.FAST}ms, box-shadow ${DURATION.FAST}ms;
     }
 
     .yp-search-input:focus {
-      border-color: var(--persona-primary, ${t.cPersonaPrimary});
+      border-color: ${t.cPersonaPrimary};
       box-shadow: ${t.sFocusSubtle};
     }
 
     .yp-search-input::placeholder {
-      color: var(--color-text-muted, ${t.cTextMuted});
+      color: ${t.cTextMuted};
     }
 
     /* Filters */
@@ -198,24 +198,24 @@ function getSearchAndFilterStyles(t: YourPeopleCssTokens): string {
       background: transparent;
       font-size: var(--text-xs, 0.75rem);
       font-weight: 500;
-      color: var(--color-text-muted, ${t.cTextMuted});
+      color: ${t.cTextMuted};
       cursor: pointer;
       transition: all ${DURATION.FAST}ms;
     }
 
     .yp-filter:hover {
-      border-color: var(--color-text-muted, ${t.cTextMutedDark});
-      color: var(--color-text-secondary, ${t.cTextSecondary});
+      border-color: ${t.cTextMutedDark};
+      color: ${t.cTextSecondary};
     }
 
     .yp-filter.active {
-      background: var(--persona-primary, ${t.cPersonaPrimary});
-      border-color: var(--persona-primary, ${t.cPersonaPrimary});
+      background: ${t.cPersonaPrimary};
+      border-color: ${t.cPersonaPrimary};
       color: white;
     }
 
     .yp-filter:focus-visible {
-      outline: 2px solid var(--persona-primary, ${t.cPersonaPrimary});
+      outline: 2px solid ${t.cPersonaPrimary};
       outline-offset: 2px;
     }
 `;

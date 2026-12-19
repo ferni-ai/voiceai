@@ -16,7 +16,7 @@ function getTeaserChromeStyles(t: TeaserCssTokens): string {
       .teaser-preview {
         padding: var(--space-4);
         border-radius: var(--radius-lg, 12px);
-        background: var(--color-background-elevated, ${t.cBgElevated});
+        background: ${t.cBgElevated};
         border: 1px solid var(--color-border, ${t.cBorder08});
       }
 
@@ -58,13 +58,13 @@ function getTeaserChromeStyles(t: TeaserCssTokens): string {
         font-family: var(--font-display, 'Plus Jakarta Sans', sans-serif);
         font-size: ${t.fs110};
         font-weight: 600;
-        color: var(--color-text-primary, ${t.cTextPrimary});
+        color: ${t.cTextPrimary};
         margin: 0 0 var(--space-1);
       }
 
       .teaser-message {
         font-size: ${t.fs085};
-        color: var(--color-text-secondary, ${t.cTextSecondary});
+        color: ${t.cTextSecondary};
         margin: 0;
         line-height: 1.4;
       }
@@ -82,7 +82,7 @@ function getTeaserChromeStyles(t: TeaserCssTokens): string {
       .teaser-unlock-icon {
         width: 14px;
         height: 14px;
-        color: var(--color-text-muted, ${t.cTextMuted});
+        color: ${t.cTextMuted};
       }
 
       .teaser-unlock-icon svg {
@@ -92,7 +92,7 @@ function getTeaserChromeStyles(t: TeaserCssTokens): string {
 
       .teaser-unlock-text {
         font-size: ${t.fs075};
-        color: var(--color-text-muted, ${t.cTextMuted});
+        color: ${t.cTextMuted};
       }
 
       .teaser-content {
@@ -112,7 +112,7 @@ function getTeaserChromeStyles(t: TeaserCssTokens): string {
           to bottom,
           transparent 0%,
           transparent 60%,
-          var(--color-background-elevated, ${t.cBgElevated}) 100%
+          ${t.cBgElevated} 100%
         );
         pointer-events: none;
         border-radius: var(--radius-md, 8px);
@@ -127,7 +127,7 @@ function getTeaserChromeStyles(t: TeaserCssTokens): string {
       .teaser-cta {
         font-size: ${t.fs080};
         font-style: italic;
-        color: var(--color-text-muted, ${t.cTextMuted});
+        color: ${t.cTextMuted};
         margin: 0;
       }
 `;
@@ -176,7 +176,7 @@ function getWellbeingAndPatternsStyles(t: TeaserCssTokens): string {
       .teaser-score-label {
         font-size: ${t.fs075};
         font-weight: 500;
-        color: var(--color-text-muted, ${t.cTextMuted});
+        color: ${t.cTextMuted};
         text-transform: uppercase;
         letter-spacing: 0.05em;
       }
@@ -195,7 +195,7 @@ function getWellbeingAndPatternsStyles(t: TeaserCssTokens): string {
 
       .teaser-metric-label {
         font-size: ${t.fs075};
-        color: var(--color-text-secondary, ${t.cTextSecondary});
+        color: ${t.cTextSecondary};
         width: 50px;
       }
 
@@ -209,7 +209,7 @@ function getWellbeingAndPatternsStyles(t: TeaserCssTokens): string {
 
       .teaser-metric-fill {
         height: 100%;
-        background: var(--persona-primary, ${t.cPersonaPrimary});
+        background: ${t.cPersonaPrimary};
         border-radius: var(--radius-full, 9999px);
       }
 
@@ -224,7 +224,7 @@ function getWellbeingAndPatternsStyles(t: TeaserCssTokens): string {
 
       .teaser-trend-label {
         font-size: ${t.fs070};
-        color: var(--color-text-muted, ${t.cTextMuted});
+        color: ${t.cTextMuted};
       }
 
       /* ==================== PATTERNS TEASER ==================== */
@@ -239,7 +239,7 @@ function getWellbeingAndPatternsStyles(t: TeaserCssTokens): string {
         padding: var(--space-3);
         background: var(--color-background-subtle, ${t.cBgSubtle02});
         border-radius: var(--radius-md, 8px);
-        border-left: 3px solid var(--persona-primary, ${t.cPersonaPrimary});
+        border-left: 3px solid ${t.cPersonaPrimary};
       }
 
       .teaser-pattern-card--faded {
@@ -251,20 +251,20 @@ function getWellbeingAndPatternsStyles(t: TeaserCssTokens): string {
         font-weight: 600;
         text-transform: uppercase;
         letter-spacing: 0.1em;
-        color: var(--color-text-muted, ${t.cTextMuted});
+        color: ${t.cTextMuted};
       }
 
       .teaser-pattern-insight {
         font-size: ${t.fs085};
         font-style: italic;
-        color: var(--color-text-primary, ${t.cTextPrimary});
+        color: ${t.cTextPrimary};
         margin: var(--space-1) 0;
         line-height: 1.4;
       }
 
       .teaser-pattern-frequency {
         font-size: ${t.fs070};
-        color: var(--color-text-muted, ${t.cTextMuted});
+        color: ${t.cTextMuted};
       }
 `;
 }

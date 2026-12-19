@@ -25,7 +25,7 @@ ${rules.nudgesHeader}
       align-items: center;
       gap: var(--space-3, 0.75rem);
       padding: var(--space-3, 0.75rem);
-      background: var(--color-background-elevated, ${t.cBgElevated});
+      background: ${t.cBgElevated};
       border-radius: var(--radius-lg, 1rem);
       margin-bottom: var(--space-2, 0.5rem);
       cursor: pointer;
@@ -35,7 +35,7 @@ ${rules.nudgesHeader}
 
     .yp-nudge:hover,
     .yp-nudge:focus {
-      border-color: var(--persona-primary, ${t.cPersonaPrimary});
+      border-color: ${t.cPersonaPrimary};
       outline: none;
     }
 
@@ -53,8 +53,8 @@ ${rules.nudgesHeader}
       border-radius: var(--radius-full, 50%);
       background: linear-gradient(
         135deg,
-        var(--persona-primary, ${t.cPersonaPrimary}),
-        var(--persona-secondary, ${t.cPersonaSecondary})
+        ${t.cPersonaPrimary},
+        ${t.cPersonaSecondary}
       );
       color: white;
       display: flex;
@@ -73,12 +73,12 @@ ${rules.nudgesHeader}
     .yp-nudge-name {
       font-weight: 600;
       font-size: var(--text-sm, 0.875rem);
-      color: var(--color-text-primary, ${t.cTextPrimary});
+      color: ${t.cTextPrimary};
     }
 
     .yp-nudge-reason {
       font-size: var(--text-xs, 0.75rem);
-      color: var(--color-text-secondary, ${t.cTextSecondary});
+      color: ${t.cTextSecondary};
       margin-top: var(--space-0-5, 0.125rem);
     }
 
@@ -93,13 +93,13 @@ ${rules.nudgesHeader}
 
     .yp-nudge-badge.high {
       background: ${t.cErrorBg};
-      color: var(--color-semantic-error, ${t.cError});
+      color: ${t.cError};
     }
 
 ${rules.nudgeBadgeMedium}
 
     .yp-nudge-arrow {
-      color: var(--color-text-muted, ${t.cTextMuted});
+      color: ${t.cTextMuted};
     }
 `;
 }
@@ -128,7 +128,7 @@ function getPeopleListStyles(t: YourPeopleCssTokens): string {
       font-weight: 600;
       letter-spacing: 0.06em;
       text-transform: uppercase;
-      color: var(--color-text-muted, ${t.cTextMuted});
+      color: ${t.cTextMuted};
       margin-bottom: var(--space-3, 0.75rem);
     }
 
@@ -164,8 +164,8 @@ function getPeopleListStyles(t: YourPeopleCssTokens): string {
       border-radius: var(--radius-full, 50%);
       background: linear-gradient(
         135deg,
-        var(--persona-primary, ${t.cPersonaPrimary}),
-        var(--persona-secondary, ${t.cPersonaSecondary})
+        ${t.cPersonaPrimary},
+        ${t.cPersonaSecondary}
       );
       color: white;
       display: flex;
@@ -184,7 +184,7 @@ function getPeopleListStyles(t: YourPeopleCssTokens): string {
     .yp-person-name {
       font-weight: 600;
       font-size: var(--text-sm, 0.875rem);
-      color: var(--color-text-primary, ${t.cTextPrimary});
+      color: ${t.cTextPrimary};
       display: flex;
       align-items: center;
       gap: var(--space-2, 0.5rem);
@@ -196,11 +196,11 @@ function getPeopleListStyles(t: YourPeopleCssTokens): string {
     }
 
     .yp-person-trend.growing { color: var(--persona-text); }
-    .yp-person-trend.fading { color: var(--color-semantic-error, ${t.cError}); }
+    .yp-person-trend.fading { color: ${t.cError}; }
 
     .yp-person-meta {
       font-size: var(--text-xs, 0.75rem);
-      color: var(--color-text-muted, ${t.cTextMuted});
+      color: ${t.cTextMuted};
       margin-top: var(--space-0-5, 0.125rem);
       display: flex;
       align-items: center;
@@ -232,7 +232,7 @@ function getPeopleListStyles(t: YourPeopleCssTokens): string {
     }
 
     .yp-person-arrow {
-      color: var(--color-text-muted, ${t.cTextMuted});
+      color: ${t.cTextMuted};
       flex-shrink: 0;
     }
 `;

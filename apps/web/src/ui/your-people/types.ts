@@ -47,6 +47,7 @@ export interface YourPeopleState {
 export interface YourPeopleCssTokens {
   cBackdrop: string;
   cBgElevated: string;
+  cBgElevatedPanel: string;
   cBorderSubtle: string;
   sPanel: string;
   cTextPrimary: string;
@@ -72,6 +73,7 @@ export interface YourPeopleCssTokens {
   cSecondaryHoverBg: string;
   cWarning: string;
   cAccent: string;
+  cAccentHover: string;
 }
 
 export interface YourPeopleFixedRules {

@@ -22,20 +22,20 @@ function getEmptyAndButtonStyles(t: YourPeopleCssTokens): string {
       width: 56px;
       height: 56px;
       margin: 0 auto var(--space-4, 1rem);
-      color: var(--color-text-muted, ${t.cTextMuted});
+      color: ${t.cTextMuted};
       opacity: 0.4;
     }
 
     .yp-empty-title {
       font-size: var(--text-lg, 1.125rem);
       font-weight: 600;
-      color: var(--color-text-secondary, ${t.cTextSecondary});
+      color: ${t.cTextSecondary};
       margin-bottom: var(--space-2, 0.5rem);
     }
 
     .yp-empty-text {
       font-size: var(--text-sm, 0.875rem);
-      color: var(--color-text-muted, ${t.cTextMuted});
+      color: ${t.cTextMuted};
       line-height: 1.5;
       max-width: min(280px, 100%);
       margin: 0 auto;
@@ -52,7 +52,7 @@ function getEmptyAndButtonStyles(t: YourPeopleCssTokens): string {
       border: 2px dashed var(--color-border, ${t.cBorderDashed});
       border-radius: var(--radius-lg, 1rem);
       background: transparent;
-      color: var(--color-text-muted, ${t.cTextMuted});
+      color: ${t.cTextMuted};
       font-size: var(--text-sm, 0.875rem);
       font-weight: 500;
       cursor: pointer;
@@ -60,13 +60,13 @@ function getEmptyAndButtonStyles(t: YourPeopleCssTokens): string {
     }
 
     .yp-add-btn:hover {
-      border-color: var(--persona-primary, ${t.cPersonaPrimary});
+      border-color: ${t.cPersonaPrimary};
       color: var(--persona-text);
       background: var(--persona-tint, ${t.cTint03});
     }
 
     .yp-add-btn:focus-visible {
-      outline: 2px solid var(--persona-primary, ${t.cPersonaPrimary});
+      outline: 2px solid ${t.cPersonaPrimary};
       outline-offset: 2px;
     }
 
@@ -76,14 +76,14 @@ function getEmptyAndButtonStyles(t: YourPeopleCssTokens): string {
     }
 
     .yp-secondary-btn {
-      background: var(--color-background-elevated, ${t.cSecondaryBg});
-      color: var(--color-text-secondary, ${t.cSecondaryText});
+      background: ${t.cSecondaryBg};
+      color: ${t.cSecondaryText};
       border: 1px solid var(--color-border-subtle, ${t.cSecondaryBorder});
     }
 
     .yp-secondary-btn:hover {
-      background: var(--color-background-tertiary, ${t.cSecondaryHoverBg});
-      color: var(--color-text-primary, ${t.cTextPrimary});
+      background: ${t.cSecondaryHoverBg};
+      color: ${t.cTextPrimary};
     }
 
     .yp-action-buttons {
@@ -103,7 +103,7 @@ function getLoadingAndMediaStyles(t: YourPeopleCssTokens): string {
     .yp-loading {
       text-align: center;
       padding: var(--space-10, 2.5rem);
-      color: var(--color-text-muted, ${t.cTextMuted});
+      color: ${t.cTextMuted};
       font-size: var(--text-sm, 0.875rem);
     }
 
@@ -118,17 +118,17 @@ function getLoadingAndMediaStyles(t: YourPeopleCssTokens): string {
     }
 
     .yp-error-icon {
-      color: var(--color-warning, ${t.cWarning});
+      color: ${t.cWarning};
       opacity: 0.8;
     }
 
     .yp-error-message {
-      color: var(--color-text-muted, ${t.cTextMuted});
+      color: ${t.cTextMuted};
       font-size: var(--text-sm, 0.875rem);
     }
 
     .yp-error-retry {
-      background: var(--color-accent, ${t.cAccent});
+      background: ${t.cAccent};
       color: var(--color-text-on-accent);
       border: none;
       border-radius: var(--radius-md, 0.5rem);
@@ -139,7 +139,7 @@ function getLoadingAndMediaStyles(t: YourPeopleCssTokens): string {
     }
 
     .yp-error-retry:hover {
-      background: var(--color-accent-hover, ${t.cPersonaPrimary});
+      background: ${t.cAccentHover};
     }
 
     /* =========================================================================

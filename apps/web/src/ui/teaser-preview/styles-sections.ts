@@ -36,13 +36,13 @@ function getTrustAndLifeStyles(t: TeaserCssTokens): string {
 
       .teaser-trust-stat-label {
         font-size: ${t.fs065};
-        color: var(--color-text-muted, ${t.cTextMuted});
+        color: ${t.cTextMuted};
       }
 
       .teaser-trust-growth-title {
         font-size: ${t.fs075};
         font-weight: 500;
-        color: var(--color-text-secondary, ${t.cTextSecondary});
+        color: ${t.cTextSecondary};
         display: block;
         margin-bottom: var(--space-2);
       }
@@ -90,7 +90,7 @@ function getTrustAndLifeStyles(t: TeaserCssTokens): string {
       .teaser-life-domain-name {
         font-size: ${t.fs080};
         font-weight: 500;
-        color: var(--color-text-primary, ${t.cTextPrimary});
+        color: ${t.cTextPrimary};
       }
 
       .teaser-life-domain-level {
@@ -104,13 +104,13 @@ function getTrustAndLifeStyles(t: TeaserCssTokens): string {
       .teaser-life-domain-fill {
         height: 100%;
         width: var(--level);
-        background: var(--persona-primary, ${t.cPersonaPrimary});
+        background: ${t.cPersonaPrimary};
         border-radius: var(--radius-full, 9999px);
       }
 
       .teaser-life-domain-status {
         font-size: ${t.fs070};
-        color: var(--color-text-muted, ${t.cTextMuted});
+        color: ${t.cTextMuted};
         grid-column: 2 / -1;
       }
 
@@ -138,7 +138,7 @@ function getTrustAndLifeStyles(t: TeaserCssTokens): string {
       .teaser-life-insight p {
         font-size: ${t.fs080};
         font-style: italic;
-        color: var(--color-text-secondary, ${t.cTextSecondary});
+        color: ${t.cTextSecondary};
         margin: 0;
         line-height: 1.4;
       }
@@ -174,9 +174,9 @@ function getTeamAndMemoryStyles(t: TeaserCssTokens): string {
         flex-shrink: 0;
       }
 
-      .teaser-team-avatar--maya { background: var(--color-maya, ${t.cMaya}); }
-      .teaser-team-avatar--peter { background: var(--color-peter, ${t.cPeter}); }
-      .teaser-team-avatar--nayan { background: var(--color-nayan, ${t.cNayan}); }
+      .teaser-team-avatar--maya { background: ${t.cMaya}; }
+      .teaser-team-avatar--peter { background: ${t.cPeter}; }
+      .teaser-team-avatar--nayan { background: ${t.cNayan}; }
 
       .teaser-team-insight-content {
         flex: 1;
@@ -186,14 +186,14 @@ function getTeamAndMemoryStyles(t: TeaserCssTokens): string {
       .teaser-team-name {
         font-size: ${t.fs075};
         font-weight: 600;
-        color: var(--color-text-primary, ${t.cTextPrimary});
+        color: ${t.cTextPrimary};
         display: block;
         margin-bottom: var(--space-1);
       }
 
       .teaser-team-insight-content p {
         font-size: ${t.fs080};
-        color: var(--color-text-secondary, ${t.cTextSecondary});
+        color: ${t.cTextSecondary};
         margin: 0;
         line-height: 1.4;
       }
@@ -218,7 +218,7 @@ function getTeamAndMemoryStyles(t: TeaserCssTokens): string {
 
       .teaser-memory-date {
         font-size: ${t.fs065};
-        color: var(--color-text-muted, ${t.cTextMuted});
+        color: ${t.cTextMuted};
       }
 
       .teaser-memory-type {
@@ -233,14 +233,14 @@ function getTeamAndMemoryStyles(t: TeaserCssTokens): string {
       .teaser-memory-content {
         font-size: ${t.fs085};
         font-style: italic;
-        color: var(--color-text-primary, ${t.cTextPrimary});
+        color: ${t.cTextPrimary};
         margin: var(--space-1) 0;
         line-height: 1.4;
       }
 
       .teaser-memory-persona {
         font-size: ${t.fs070};
-        color: var(--color-text-muted, ${t.cTextMuted});
+        color: ${t.cTextMuted};
       }
 `;
 }

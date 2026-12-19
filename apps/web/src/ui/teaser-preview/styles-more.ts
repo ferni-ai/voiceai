@@ -33,7 +33,7 @@ function getPeopleAndAnalyticsStyles(t: TeaserCssTokens): string {
         width: 40px;
         height: 40px;
         border-radius: var(--radius-full, 9999px);
-        background: var(--persona-primary, ${t.cPersonaPrimary});
+        background: ${t.cPersonaPrimary};
         color: white;
         display: flex;
         align-items: center;
@@ -51,13 +51,13 @@ function getPeopleAndAnalyticsStyles(t: TeaserCssTokens): string {
       .teaser-person-name {
         font-size: ${t.fs090};
         font-weight: 600;
-        color: var(--color-text-primary, ${t.cTextPrimary});
+        color: ${t.cTextPrimary};
         display: block;
       }
 
       .teaser-person-relation {
         font-size: ${t.fs070};
-        color: var(--color-text-muted, ${t.cTextMuted});
+        color: ${t.cTextMuted};
         display: block;
         margin: var(--space-1) 0;
       }
@@ -81,7 +81,7 @@ function getPeopleAndAnalyticsStyles(t: TeaserCssTokens): string {
 
       .teaser-person-sentiment--check {
         background: ${t.cCheckBg};
-        color: var(--color-peter, ${t.cPeter});
+        color: ${t.cPeter};
       }
 
       /* ==================== GROWTH ANALYTICS TEASER ==================== */
@@ -105,7 +105,7 @@ function getPeopleAndAnalyticsStyles(t: TeaserCssTokens): string {
         display: flex;
         justify-content: space-between;
         font-size: ${t.fs065};
-        color: var(--color-text-muted, ${t.cTextMuted});
+        color: ${t.cTextMuted};
         margin-top: var(--space-1);
       }
 
@@ -128,7 +128,7 @@ function getPeopleAndAnalyticsStyles(t: TeaserCssTokens): string {
 
       .teaser-analytics-stat-label {
         font-size: ${t.fs065};
-        color: var(--color-text-muted, ${t.cTextMuted});
+        color: ${t.cTextMuted};
       }
 `;
 }
@@ -150,7 +150,7 @@ function getHabitsAndMediaStyles(t: TeaserCssTokens): string {
       }
 
       .teaser-habit-card--at-risk {
-        border-left: 3px solid var(--color-jordan, ${t.cJordan});
+        border-left: 3px solid ${t.cJordan};
       }
 
       .teaser-habit-info {
@@ -163,12 +163,12 @@ function getHabitsAndMediaStyles(t: TeaserCssTokens): string {
       .teaser-habit-name {
         font-size: ${t.fs085};
         font-weight: 500;
-        color: var(--color-text-primary, ${t.cTextPrimary});
+        color: ${t.cTextPrimary};
       }
 
       .teaser-habit-streak {
         font-size: ${t.fs070};
-        color: var(--color-text-muted, ${t.cTextMuted});
+        color: ${t.cTextMuted};
       }
 
       .teaser-habit-calendar {
@@ -184,7 +184,7 @@ function getHabitsAndMediaStyles(t: TeaserCssTokens): string {
       }
 
       .teaser-habit-day--done {
-        background: var(--persona-primary, ${t.cPersonaPrimary});
+        background: ${t.cPersonaPrimary};
       }
 
       /* ==================== RESPONSIVE ==================== */
