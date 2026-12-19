@@ -33,7 +33,7 @@ import {
   createGroup,
   addToGroup,
   getGroupsForOccasion,
-} from '../../../../services/contacts/contact-groups.js';
+} from '../../../../services/contacts/index.js';
 import type { ContactGroup } from '../../../../types/contacts.js';
 
 // Message crafting

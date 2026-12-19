@@ -15,7 +15,7 @@ import { z } from 'zod';
 import { getLogger } from '../../../utils/safe-logger.js';
 import {
   contemplativeIntelligence,
-} from '../../../services/superhuman/contemplative-intelligence.js';
+} from '../../../services/superhuman/index.js';
 
 const log = getLogger();
 

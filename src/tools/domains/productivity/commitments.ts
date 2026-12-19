@@ -23,7 +23,7 @@ import {
   getFollowUpsForUser,
   type CommitmentType,
   type CommitmentStatus,
-} from '../../../services/superhuman/commitment-keeper.js';
+} from '../../../services/superhuman/index.js';
 import { requestedFieldsFor } from '../../../services/superhuman/index.js';
 
 const log = getLogger();

@@ -4,7 +4,7 @@
  *
  * @module agents/multi-agent/never-silent-install
  */
-import { getDJController } from '../../audio/dj-controller.js';
+import { getDJController } from '../../audio/index.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import { isSessionClosing } from '../shared/session-closing-tracker.js';
 import { onToolCallRequested } from '../voice-agent/empty-response-watchdog.js';

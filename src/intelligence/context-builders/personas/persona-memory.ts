@@ -39,7 +39,7 @@ import {
   type JordanMemory,
   type AlexMemory,
   type Memory,
-} from '../../../services/memory/persona-memories.js';
+} from '../../../services/memory/index.js';
 import type { UserProfile } from '../../../types/user-profile.js';
 
 // ============================================================================

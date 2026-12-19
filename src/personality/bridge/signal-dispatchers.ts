@@ -17,7 +17,7 @@ import type { VulnerabilityDeposit } from '../domain/model/vulnerability-deposit
 import type { GrowthMilestone } from '../domain/model/growth-milestone.js';
 import type { EmotionalPattern } from '../domain/model/emotional-pattern.js';
 import type { AnticipatedEmotion } from '../domain/model/value-objects/anticipated-emotion.js';
-import type { SharedMomentType } from '../../intelligence/relationship/index.js';
+import type { SharedMomentType } from '../../intelligence/index.js';
 
 // Import canonical dispatchers from emotion-event-dispatcher
 import {

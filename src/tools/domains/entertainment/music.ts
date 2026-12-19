@@ -11,7 +11,7 @@
 
 import { llm } from '@livekit/agents';
 import { z } from 'zod';
-import { getDJDropPhrase } from '../../../audio/ambient-music.js';
+import { getDJDropPhrase } from '../../../audio/index.js';
 import {
   getDJController,
   getMusicPlayer,

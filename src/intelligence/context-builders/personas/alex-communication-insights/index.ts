@@ -34,7 +34,7 @@ import {
   type MilestoneConflict,
   type SimpleMilestone,
   type TimeWindow,
-} from '../../../../services/superhuman/milestone-calendar-coordinator.js';
+} from '../../../../services/superhuman/index.js';
 
 import { getMemoryContext, getUpcomingPriorities, getUserStateSnapshot } from './data-fetchers.js';
 import { clearAlexCommunicationSession, getSession } from './session.js';

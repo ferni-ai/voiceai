@@ -27,7 +27,7 @@
  * @module agents/personas/caller-greeting
  */
 
-import { contentWords } from '../../memory/recall/session-recall.js';
+import { contentWords } from '../../memory/index.js';
 import { listedNow } from '../../config/seth-teammate.js';
 import { DISPLAY_NAMES } from '../../personas/persona-ids.js';
 
