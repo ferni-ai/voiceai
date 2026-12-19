@@ -6,3 +6,4 @@
  */
 export type { Pondering, PonderFollowUp, PonderNote } from './pondering.js';
 export { hadRecentCrisis } from './pondering-opener.js';
+export type { PonderJobResult } from './ponder-job.js';

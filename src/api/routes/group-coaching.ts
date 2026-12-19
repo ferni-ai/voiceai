@@ -29,7 +29,7 @@ import type {
   GroupInsight,
   GroupSessionConfig,
   GroupSessionType,
-} from '../../services/group-coaching/types.js';
+} from '../../services/group-coaching/index.js';
 import { parseBody, requireUserId, sendError, sendJSON } from '../helpers.js';
 
 const VALID_SESSION_TYPES: GroupSessionType[] = ['family', 'couple', 'team', 'peer_support'];
