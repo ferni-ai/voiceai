@@ -322,3 +322,63 @@ describe("the caller's answer closes it, on a live call", () => {
     expect(doc(g.id)).toMatchObject({ status: 'surfaced' });
   });
 });
+
+describe('the check-in records whether it happened (LIFE_OUTCOME_LEDGER)', () => {
+  const ask = async (reply: string) => {
+    const f = await seed();
+    const call = await liveCall();
+    call.recall.noteFor('Hi');
+    await flush();
+    await call.ferni('Did you call your mom about the trip?');
+    await call.caller(reply);
+    return doc(f.id);
+  };
+
+  it('off: the follow-up closes as before and no answer is recorded', async () => {
+    const row = await ask('yeah I did, called her at 555-0142');
+    expect(row).toMatchObject({ status: 'done' });
+    expect(row?.asks).toBeUndefined();
+  });
+
+  it('on: "kept", with their words in brief and the number blanked', async () => {
+    vi.stubEnv('LIFE_OUTCOME_LEDGER', 'on');
+    const row = await ask('yeah I did, called her at 555-0142');
+    expect(row).toMatchObject({ status: 'done' });
+    const asks = row?.asks as Array<Record<string, unknown>>;
+    expect(asks).toHaveLength(1);
+    expect(asks[0]).toMatchObject({
+      outcome: 'kept',
+      answer: 'done',
+      via: 'opener',
+      sessionId: 's1',
+      by: 'live',
+      answeredAt: NOW.toISOString(),
+    });
+    expect(asks[0].said).toMatch(/^yeah I did, called her at/);
+    expect(asks[0].said).not.toMatch(/0142/);
+  });
+
+  it('on: "partly" is recorded even when the reply alone would not close it', async () => {
+    vi.stubEnv('LIFE_OUTCOME_LEDGER', 'on');
+    const row = await ask('I got started on the call with mom but we ran out of time');
+    expect(row).toMatchObject({ status: 'surfaced' });
+    expect(row?.asks).toEqual([expect.objectContaining({ outcome: 'partly' })]);
+  });
+
+  it('on: "not yet" moves it a day on and records not yet; a guest records nothing', async () => {
+    vi.stubEnv('LIFE_OUTCOME_LEDGER', 'on');
+    const row = await ask('not yet, maybe tomorrow');
+    expect(row).toMatchObject({ status: 'open', dueAt: '2026-10-15T18:00:00.000Z' });
+    expect(row?.asks).toEqual([expect.objectContaining({ outcome: 'not-yet' })]);
+
+    clearRaisedFollowUps();
+    fake.owner = false;
+    const g = await seed({ source: { store: 'commitments', ref: 'c9' }, text: 'call grandma' });
+    const guest = await liveCall();
+    guest.recall.noteFor('Hi');
+    await flush();
+    await guest.ferni('Did you call grandma?');
+    await guest.caller('yeah I did');
+    expect(doc(g.id)?.asks).toBeUndefined();
+  });
+});
