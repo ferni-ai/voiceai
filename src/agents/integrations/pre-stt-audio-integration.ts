@@ -47,7 +47,7 @@ const log = getLogger();
 // TYPES
 // ============================================================================
 
-export interface PreSTTAudioAnalysis {
+interface PreSTTAudioAnalysis {
   /** Number of frames processed */
   framesProcessed: number;
   /** Current AGC gain in dB */
@@ -317,7 +317,7 @@ function detectSpeechActivity(samples: Int16Array): boolean {
  * cleanup();
  * ```
  */
-export async function wirePreSTTToSession(options: {
+async function wirePreSTTToSession(options: {
   session: voice.AgentSession<unknown>;
   sessionId: string;
   userId?: string;

@@ -14,7 +14,7 @@ import { isValidTimeZone } from '../../utils/time-zone.js';
 import { commitSeeds, prepareMoreSeeds, prepareSeeds, type SeedResult } from './ledger.js';
 
 export const DAILY_SEEDS = 5;
-export const STREAK_MILESTONES: Readonly<Record<number, number>> = {
+const STREAK_MILESTONES: Readonly<Record<number, number>> = {
   7: 25,
   14: 50,
   30: 100,
@@ -77,7 +77,7 @@ export interface DailyResult {
 }
 
 /** How long an account's day zone holds before a different zone can replace it. */
-export const ZONE_CHANGE_AFTER_DAYS = 7;
+const ZONE_CHANGE_AFTER_DAYS = 7;
 
 /**
  * The zone that decides "today" for this account. The requested zone comes from the

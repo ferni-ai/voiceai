@@ -28,7 +28,7 @@ const log = createLogger({ module: 'recovery-protection' });
 // TYPES
 // ============================================================================
 
-export type RecoveryType =
+type RecoveryType =
   | 'block_time'
   | 'decline_meeting'
   | 'delegate'
@@ -382,7 +382,7 @@ export async function buildRecoveryContext(userId: string): Promise<string> {
 // EXPORTS
 // ============================================================================
 
-export const recoveryProtection = {
+const recoveryProtection = {
   detectNeeds: detectRecoveryNeeds,
   autoBlock: autoBlockRecoveryTime,
   findOpportunities: findRecoveryOpportunities,

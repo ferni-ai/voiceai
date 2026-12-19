@@ -35,14 +35,14 @@ const log = createLogger({ module: 'VocalBursts' });
 
 type Env = Record<string, string | undefined>;
 
-export function vocalBurstsEnabled(env: Env = process.env): boolean {
+function vocalBurstsEnabled(env: Env = process.env): boolean {
   return env.VOCAL_BURSTS === 'on';
 }
 
 /** At most one burst in any this many consecutive replies. */
 export const BURST_EVERY = 3;
 /** How often an eligible turn is invited to open with one (the model still judges whether one fits). */
-export const BURST_OFFER_P = 0.4;
+const BURST_OFFER_P = 0.4;
 
 export interface Burst {
   id: string;

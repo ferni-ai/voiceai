@@ -58,7 +58,7 @@ export const CANON_BUNDLES = [
 const BUNDLES = join(dirname(fileURLToPath(import.meta.url)), 'bundles');
 
 /** The bundle for "jordan-taylor" or "jordan", or null for a persona without canon facts. */
-export function canonBundle(personaId: string): string | null {
+function canonBundle(personaId: string): string | null {
   const key = personaId.toLowerCase().trim();
   return CANON_BUNDLES.find((b) => b === key || b.split('-')[0] === key) ?? null;
 }
@@ -85,7 +85,7 @@ export function canonFactsLine(facts: CanonFacts): string {
 
 const cache = new Map<string, Promise<CanonFacts | null>>();
 /** The bundle's canon facts, or null when it has none. */
-export async function loadCanonFacts(bundle: string): Promise<CanonFacts | null> {
+async function loadCanonFacts(bundle: string): Promise<CanonFacts | null> {
   let facts = cache.get(bundle);
   if (!facts) {
     facts = readFile(join(BUNDLES, bundle, CANON_FACTS_FILE), 'utf8')

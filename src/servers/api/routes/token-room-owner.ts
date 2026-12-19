@@ -19,7 +19,7 @@ import { createLogger } from '../../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'TokenRoomOwner' });
 
-export type RoomOwnership = 'free' | 'owned' | 'taken';
+type RoomOwnership = 'free' | 'owned' | 'taken';
 
 function ownerOf(metadata: string | undefined): string | undefined {
   try {
@@ -31,7 +31,7 @@ function ownerOf(metadata: string | undefined): string | undefined {
 }
 
 /** Whether `roomName` is unused, already the caller's, or someone else's. */
-export async function roomOwnership(roomName: string, uid: string): Promise<RoomOwnership> {
+async function roomOwnership(roomName: string, uid: string): Promise<RoomOwnership> {
   const existing = (await getRoomService().listRooms([roomName])).at(0);
   if (existing === undefined) return 'free';
   return ownerOf(existing.metadata) === uid ? 'owned' : 'taken';

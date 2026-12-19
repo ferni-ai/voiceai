@@ -59,7 +59,7 @@ export interface ProactiveCallResult {
 /**
  * Enhance SSML for natural voice delivery
  */
-export function enhanceSSMLForCall(ssml: string, personaId: string): string {
+function enhanceSSMLForCall(ssml: string, personaId: string): string {
   let enhanced = ssml;
 
   // If not already wrapped in <speak>, wrap it
@@ -270,7 +270,7 @@ async function saveScheduledCall(callData: {
 // EXPORTS
 // ============================================================================
 
-export const proactiveCallScheduler = {
+const proactiveCallScheduler = {
   scheduleCall: scheduleProactiveCall,
   enhanceSSML: enhanceSSMLForCall,
 };

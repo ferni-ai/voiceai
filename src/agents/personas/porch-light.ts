@@ -34,12 +34,12 @@ import { understandingFor } from './turn-understanding.js';
 
 const log = createLogger({ module: 'PorchLight' });
 
-export function porchLightEnabled(env: Record<string, string | undefined> = process.env): boolean {
+function porchLightEnabled(env: Record<string, string | undefined> = process.env): boolean {
   return env.PORCH_LIGHT === 'on' || env.PORCH_LIGHT === 'true';
 }
 
 /** 23:00 to 04:59. */
-export function inQuietHours(hour: number): boolean {
+function inQuietHours(hour: number): boolean {
   return hour >= 23 || hour < 5;
 }
 

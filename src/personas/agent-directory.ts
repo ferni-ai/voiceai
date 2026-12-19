@@ -36,7 +36,7 @@ import { getLogger } from '../utils/safe-logger.js';
  * - 'subtle': Quiet transitions (e.g., Nayan)
  * - 'warm': Welcoming transitions (e.g., returning to coach)
  */
-export type TransitionStyle = 'standard' | 'dramatic' | 'subtle' | 'warm';
+type TransitionStyle = 'standard' | 'dramatic' | 'subtle' | 'warm';
 
 /**
  * Extended agent entry with UI and transition data
@@ -334,7 +334,7 @@ async function ensureCache(): Promise<Map<string, AgentDirectoryEntry>> {
  * @param input - Any agent ID, alias, or name
  * @returns Canonical agent ID, or 'ferni' if not found
  */
-export async function normalizeAgentId(input: string): Promise<string> {
+async function normalizeAgentId(input: string): Promise<string> {
   await ensureCache();
 
   if (!aliasCache) return 'ferni';

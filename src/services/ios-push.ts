@@ -35,7 +35,7 @@ import type { NotificationType, PushNotificationPayload } from './push-notificat
 
 const log = createLogger({ module: 'ios-push' });
 
-export async function iosPushOn(userId: string, opts: FlagLookupOptions = {}): Promise<boolean> {
+async function iosPushOn(userId: string, opts: FlagLookupOptions = {}): Promise<boolean> {
   return (await flagForUser(userId, 'IOS_PUSH', opts)) === 'on';
 }
 
@@ -103,7 +103,7 @@ export const LOCK_SCREEN_COPY = {
 export const REMINDER_COPY: LockScreenCopy = { title: 'Ferni', body: 'Your reminder is ready.' };
 export const DEFAULT_COPY: LockScreenCopy = { title: 'Ferni', body: 'I left you a note.' };
 
-export function lockScreenCopy(payload: PushNotificationPayload): LockScreenCopy {
+function lockScreenCopy(payload: PushNotificationPayload): LockScreenCopy {
   if (payload.data?.kind === 'reminder') return REMINDER_COPY;
   const copy: Record<string, LockScreenCopy> = LOCK_SCREEN_COPY;
   return Object.hasOwn(copy, payload.type) ? copy[payload.type] : DEFAULT_COPY;

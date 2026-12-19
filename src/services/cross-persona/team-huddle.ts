@@ -46,7 +46,7 @@ export interface PersonaObservation {
   suggestedAction?: string;
 }
 
-export interface CrossDomainConnection {
+interface CrossDomainConnection {
   /** First observation */
   observation1: PersonaObservation;
   /** Second observation */
@@ -84,7 +84,7 @@ export interface TeamRecommendation {
   shouldMentionTeam: boolean;
 }
 
-export interface UserStateAssessment {
+interface UserStateAssessment {
   /** Overall wellbeing estimate (0-1) */
   wellbeing: number;
   /** Key areas of concern */

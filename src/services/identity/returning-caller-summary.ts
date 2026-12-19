@@ -7,7 +7,7 @@
  * @module services/identity/returning-caller-summary
  */
 
-export const MAX_SUMMARY_CHARS = 280;
+const MAX_SUMMARY_CHARS = 280;
 
 const NAME = /^\p{Lu}\p{Ll}{1,29}(?:-\p{Lu}\p{Ll}{1,29})?$/u;
 export const safeFirstName = (name: string | undefined): string | undefined =>
@@ -35,7 +35,7 @@ const SENSITIVE = new RegExp(
 const SPEAKER = /^(?:the\s+)?user(?:['’]s)?$/i;
 
 /** Words the caller said capitalised mid-sentence: names and places, by how they were spoken. */
-export function properNounsIn(callerLines: readonly string[]): Set<string> {
+function properNounsIn(callerLines: readonly string[]): Set<string> {
   const found = new Set<string>();
   for (const line of callerLines) {
     for (const sentence of line.split(/(?<=[.!?])\s+/)) {

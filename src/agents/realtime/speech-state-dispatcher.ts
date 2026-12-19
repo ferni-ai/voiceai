@@ -23,7 +23,7 @@ const log = createLogger({ module: 'SpeechStateDispatcher' });
 // TYPES
 // ============================================================================
 
-export type SpeechStateType =
+type SpeechStateType =
   | 'speech_start'
   | 'speech_pause'
   | 'speech_end'
@@ -32,7 +32,7 @@ export type SpeechStateType =
   | 'active_listening_nod'
   | 'feedback_prompt';
 
-export interface SpeechStateEvent {
+interface SpeechStateEvent {
   type: SpeechStateType;
   /** Duration in ms (for pauses, speech segments) */
   durationMs?: number;

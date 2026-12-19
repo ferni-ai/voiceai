@@ -34,7 +34,7 @@ import { timingUserdata } from '../frame-timings.js';
 
 type Env = Record<string, string | undefined>;
 
-export function phoneVoiceProfileEnabled(env: Env = process.env): boolean {
+function phoneVoiceProfileEnabled(env: Env = process.env): boolean {
   return env.PHONE_VOICE_PROFILE?.trim().toLowerCase() === 'on';
 }
 
@@ -86,7 +86,7 @@ export function clearPhoneListenersForTests(): void {
  * The chain as a frame transform. Same frame sizes out as in; a frame that is
  * not mono passes through. `listener` (optional) carries the leveller gain.
  */
-export function createPhoneVoiceTransform(
+function createPhoneVoiceTransform(
   listener?: PhoneListener
 ): NodeTransformStream<AudioFrame, AudioFrame> {
   let chain: PhoneVoiceChain | null = null;

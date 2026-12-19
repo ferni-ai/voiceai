@@ -15,10 +15,10 @@ import {
 import { recordReturningCall } from '../../services/identity/returning-caller.js';
 import { statedName } from '../personas/name-correction.js';
 
-export const RETURNING_CALLER_TASK = 'returning-caller';
+const RETURNING_CALLER_TASK = 'returning-caller';
 
 /** Every name the caller gave for themselves, in order (name-correction.ts's narrow cues). */
-export function namesTheyGave(turns: AfterCallContext['turns']): string[] {
+function namesTheyGave(turns: AfterCallContext['turns']): string[] {
   const names: string[] = [];
   let agentLast = '';
   for (const turn of turns) {

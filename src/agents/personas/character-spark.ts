@@ -23,7 +23,7 @@ import { flagOn, type Env } from '../../config/env-flag.js';
 import { withOwnLife } from '../../personas/persona-slip-guard.js';
 
 export const CHARACTER_FILE = 'identity/character.md';
-export const SPARK_FILE = 'identity/character-spark.md';
+const SPARK_FILE = 'identity/character-spark.md';
 
 /**
  * Bundles whose character sheet came with PERSONA_SPARK: the legends had only
@@ -43,7 +43,7 @@ async function read(bundleDir: string, file: string): Promise<string | null> {
 export { read as readBundleFile };
 
 /** The sheet with the bundle's spark after it, when PERSONA_SPARK is on and it has one. */
-export async function withSpark(
+async function withSpark(
   sheet: string | null,
   bundleDir: string,
   env: Env = process.env

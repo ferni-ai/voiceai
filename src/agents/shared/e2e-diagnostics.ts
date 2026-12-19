@@ -504,7 +504,7 @@ export const e2e = {
 
 let healthInterval: NodeJS.Timeout | null = null;
 
-export function startHealthLogging(intervalMs = 60_000): void {
+function startHealthLogging(intervalMs = 60_000): void {
   if (healthInterval) return;
 
   healthInterval = setInterval(() => {
@@ -517,7 +517,7 @@ export function startHealthLogging(intervalMs = 60_000): void {
   log('INFO', 'HEALTH', 'Started periodic health logging', { intervalMs });
 }
 
-export function stopHealthLogging(): void {
+function stopHealthLogging(): void {
   if (healthInterval) {
     clearInterval(healthInterval);
     healthInterval = null;

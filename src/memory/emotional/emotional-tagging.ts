@@ -27,7 +27,7 @@ export type EmotionalValence = 'positive' | 'negative' | 'neutral' | 'mixed';
 /**
  * Primary emotion categories (Russell's circumplex model)
  */
-export type PrimaryEmotion =
+type PrimaryEmotion =
   | 'joy'
   | 'sadness'
   | 'anger'
@@ -41,7 +41,7 @@ export type PrimaryEmotion =
 /**
  * Emotional arousal level
  */
-export type ArousalLevel = 'low' | 'medium' | 'high';
+type ArousalLevel = 'low' | 'medium' | 'high';
 
 /**
  * Emotional tag for a memory
@@ -504,17 +504,14 @@ function generateSearchTags(
 /**
  * Tag multiple memories
  */
-export function tagBatchEmotionally(inputs: EmotionalTagInput[]): EmotionalTag[] {
+function tagBatchEmotionally(inputs: EmotionalTagInput[]): EmotionalTag[] {
   return inputs.map((input) => tagEmotionally(input));
 }
 
 /**
  * Find memories with similar emotional profile
  */
-export function findSimilarEmotions(
-  target: EmotionalTag,
-  candidates: EmotionalTag[]
-): EmotionalTag[] {
+function findSimilarEmotions(target: EmotionalTag, candidates: EmotionalTag[]): EmotionalTag[] {
   return candidates.filter((candidate) => {
     // Same primary emotion = high similarity
     if (candidate.primaryEmotion === target.primaryEmotion) {
@@ -534,7 +531,7 @@ export function findSimilarEmotions(
 /**
  * Get emotional trajectory from a sequence of tags
  */
-export function getEmotionalTrajectory(
+function getEmotionalTrajectory(
   tags: EmotionalTag[]
 ): 'improving' | 'declining' | 'stable' | 'volatile' {
   if (tags.length < 2) return 'stable';

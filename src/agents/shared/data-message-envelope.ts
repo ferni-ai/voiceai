@@ -26,7 +26,7 @@ const log = createLogger({ module: 'data-message-envelope' });
  * - avatar_cue: apps/web/src/app/live-signal-handlers.ts (anticipatoryType)
  * - speech_state: apps/web/src/app/data-message-handlers.ts handleSpeechState (innerType)
  */
-export const PAYLOAD_TYPE_FIELD: Readonly<Record<string, string>> = {
+const PAYLOAD_TYPE_FIELD: Readonly<Record<string, string>> = {
   behavior_signal: 'signalType',
   trust_signal: 'signalType',
   avatar_cue: 'anticipatoryType',
@@ -67,7 +67,7 @@ export function buildHandoffUIMessage(
 }
 
 /** Encode a data message for `publishData`. */
-export function encodeDataMessage(type: string, payload: Record<string, unknown>): Uint8Array {
+function encodeDataMessage(type: string, payload: Record<string, unknown>): Uint8Array {
   return new TextEncoder().encode(JSON.stringify(buildDataMessage(type, payload)));
 }
 

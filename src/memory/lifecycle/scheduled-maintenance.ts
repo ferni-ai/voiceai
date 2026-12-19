@@ -23,7 +23,7 @@ const log = createLogger({ module: 'ScheduledMaintenance' });
 /**
  * Default maintenance jobs
  */
-export const DEFAULT_MAINTENANCE_JOBS: MaintenanceJobConfig[] = [
+const DEFAULT_MAINTENANCE_JOBS: MaintenanceJobConfig[] = [
   {
     name: 'daily-decay',
     type: 'decay',
@@ -392,7 +392,7 @@ export class ScheduledMaintenance {
 
 let maintenanceInstance: ScheduledMaintenance | null = null;
 
-export function getScheduledMaintenance(jobs?: MaintenanceJobConfig[]): ScheduledMaintenance {
+function getScheduledMaintenance(jobs?: MaintenanceJobConfig[]): ScheduledMaintenance {
   if (!maintenanceInstance) {
     maintenanceInstance = new ScheduledMaintenance(jobs);
   }

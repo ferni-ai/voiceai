@@ -65,7 +65,7 @@ export interface IncrementalCaptureInput {
 /**
  * Capture priority levels
  */
-export type CapturePriority = 'immediate' | 'end_of_turn' | 'batch_end';
+type CapturePriority = 'immediate' | 'end_of_turn' | 'batch_end';
 
 /**
  * Captured item from active listening
@@ -94,7 +94,7 @@ export interface CapturedItem {
 /**
  * Types of captured items
  */
-export type CaptureType =
+type CaptureType =
   | 'entity_name' // Person, place, thing
   | 'entity_relation' // Relationship between entities
   | 'fact' // Factual statement
@@ -158,7 +158,7 @@ export interface ActiveListeningState {
 // CONFIGURATION
 // ============================================================================
 
-export interface ActiveListeningConfig {
+interface ActiveListeningConfig {
   /** Minimum confidence for immediate capture */
   immediateConfidenceThreshold: number;
   /** Enable confirmation loops */
@@ -187,14 +187,14 @@ let config: ActiveListeningConfig = { ...DEFAULT_CONFIG };
 /**
  * Update configuration
  */
-export function setActiveListeningConfig(newConfig: Partial<ActiveListeningConfig>): void {
+function setActiveListeningConfig(newConfig: Partial<ActiveListeningConfig>): void {
   config = { ...config, ...newConfig };
 }
 
 /**
  * Get current configuration
  */
-export function getActiveListeningConfig(): ActiveListeningConfig {
+function getActiveListeningConfig(): ActiveListeningConfig {
   return { ...config };
 }
 
@@ -233,7 +233,7 @@ export function initActiveListening(userId: string, sessionId: string): ActiveLi
 /**
  * Get active listening state for a session
  */
-export function getActiveListeningState(sessionId: string): ActiveListeningState | undefined {
+function getActiveListeningState(sessionId: string): ActiveListeningState | undefined {
   return activeSessions.get(sessionId);
 }
 
@@ -619,7 +619,7 @@ export function getNextConfirmation(sessionId: string): ConfirmationItem | undef
 /**
  * Record confirmation response
  */
-export function recordConfirmationResponse(
+function recordConfirmationResponse(
   sessionId: string,
   itemId: string,
   confirmed: boolean,
@@ -665,7 +665,7 @@ function generateItemId(): string {
 /**
  * Get active listening stats
  */
-export function getActiveListeningStats(): {
+function getActiveListeningStats(): {
   activeSessions: number;
   totalCaptured: number;
   pendingConfirmations: number;

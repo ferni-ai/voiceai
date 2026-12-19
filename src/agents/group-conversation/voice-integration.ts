@@ -25,7 +25,7 @@ const log = getLogger();
 /**
  * Data channel message types for group conversations
  */
-export type GroupDataChannelMessage =
+type GroupDataChannelMessage =
   // Team Roundtable
   | {
       type: 'group_roundtable_start';
@@ -473,10 +473,7 @@ export function createGroupVoiceIntegration(config: VoiceIntegrationConfig): Gro
 /**
  * Set up group conversation data channel handler on a room
  */
-export function setupGroupDataChannelHandler(
-  room: Room,
-  integration: GroupVoiceIntegration
-): () => void {
+function setupGroupDataChannelHandler(room: Room, integration: GroupVoiceIntegration): () => void {
   const handler = (payload: Uint8Array) => {
     try {
       const decoder = new TextDecoder();

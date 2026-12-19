@@ -110,7 +110,7 @@ export async function handleDevModeSync(
  * Dev mode state stored in session services.
  * Exported for use by handoff unlock checks.
  */
-export interface DevModeState {
+interface DevModeState {
   enabled: boolean;
   bypassUnlocks: boolean;
   simulatedTier?: 'free' | 'friend' | 'partner';
@@ -129,7 +129,7 @@ export function isDevModeBypassEnabled(services: SessionServices): boolean {
 /**
  * Get simulated tier from dev mode, if set.
  */
-export function getDevModeSimulatedTier(
+function getDevModeSimulatedTier(
   services: SessionServices
 ): 'free' | 'friend' | 'partner' | undefined {
   const { devMode } = services as SessionServices & { devMode?: DevModeState };

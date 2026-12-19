@@ -31,10 +31,10 @@ import { createLogger } from '../../utils/safe-logger.js';
 const log = createLogger({ module: 'NamedTune' });
 
 /** How long after a whistle the caller can still bring it up, or answer the naming question. */
-export const ASK_WINDOW_MS = 3 * 60_000;
+const ASK_WINDOW_MS = 3 * 60_000;
 /** Calls between two mentions of the name. */
 export const MENTION_EVERY = 3;
-export const NAME_MAX = 40;
+const NAME_MAX = 40;
 const NAME_WORDS = 6;
 
 /** Them noticing his whistle or hum. Whole words; "whistleblower" and "I was whistling" are not. */

@@ -216,7 +216,7 @@ async function initFirestore(): Promise<Firestore | null> {
 // ============================================================================
 
 /** Load user's resonance profile from cache or Firestore */
-export async function loadResonanceProfile(userId: string): Promise<UserResonanceProfile | null> {
+async function loadResonanceProfile(userId: string): Promise<UserResonanceProfile | null> {
   try {
     const cached = resonanceCache.get(userId);
     if (cached) {
@@ -585,7 +585,7 @@ function clamp(value: number, min: number, max: number): number {
 // EXPORTS
 // ============================================================================
 
-export const sharedPersonalityResonanceStore = {
+const sharedPersonalityResonanceStore = {
   load: loadResonanceProfile,
   getCached: getCachedResonance,
   prewarm: prewarmResonanceCache,

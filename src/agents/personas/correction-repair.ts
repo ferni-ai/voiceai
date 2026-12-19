@@ -39,9 +39,7 @@ import { TURN_CONTEXT_HEADER } from '../multi-agent/turn-context-header.js';
 
 const log = createLogger({ module: 'CorrectionRepair' });
 
-export function correctionRepairEnabled(
-  env: Record<string, string | undefined> = process.env
-): boolean {
+function correctionRepairEnabled(env: Record<string, string | undefined> = process.env): boolean {
   return env.REPAIR_MODE === 'on';
 }
 
@@ -158,7 +156,7 @@ export function correctionNote(said: string, friend = false, scriptFree = false)
   return `They just corrected you ("${clip(said)}"). ${own}, then go on with what they said. Don't argue, explain why, or repeat your old version.`;
 }
 
-export function settledNote(earlier: string[]): string {
+function settledNote(earlier: string[]): string {
   const quoted = earlier.map((c) => `"${clip(c)}"`).join('; ');
   return `Earlier on this call they corrected you (${quoted}): go by what they said, never your old version.`;
 }

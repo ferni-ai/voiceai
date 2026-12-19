@@ -309,7 +309,7 @@ export function fireAndForget(fn: () => Promise<unknown>, context: string): void
  * // Now safe to call without awaiting:
  * safeProcessPatterns(userId, text);
  */
-export function createSafeFireAndForget<TArgs extends unknown[]>(
+function createSafeFireAndForget<TArgs extends unknown[]>(
   fn: (...args: TArgs) => Promise<unknown>,
   options: SafeFireAndForgetOptions
 ): (...args: TArgs) => void {
@@ -382,7 +382,7 @@ export function resetFireAndForgetMetrics(): void {
  *   { fn: () => trackQuality(response), context: 'quality' },
  * ]);
  */
-export function batchFireAndForget(
+function batchFireAndForget(
   operations: Array<{
     fn: () => Promise<unknown>;
     context: string;

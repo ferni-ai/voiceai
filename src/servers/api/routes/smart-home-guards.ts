@@ -13,7 +13,7 @@
  */
 import { isIPv4 } from 'node:net';
 
-export function isEncryptedValue(value: unknown): boolean {
+function isEncryptedValue(value: unknown): boolean {
   return typeof value === 'string' && value.startsWith('enc_');
 }
 
@@ -55,7 +55,7 @@ export function isSafeBridgeIp(ip: unknown): ip is string {
 }
 
 /** A Hue bridge app key ("username"): letters, digits and dashes. */
-export const HUE_USERNAME = /^[A-Za-z0-9-]{1,64}$/;
+const HUE_USERNAME = /^[A-Za-z0-9-]{1,64}$/;
 
 type Result<T> = T | { status: 400 | 401; error: string };
 

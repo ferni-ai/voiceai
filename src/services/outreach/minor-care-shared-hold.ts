@@ -27,12 +27,12 @@ const log = createLogger({ module: 'minor-care-shared-hold' });
 
 type Env = Record<string, string | undefined>;
 
-export const HOLDS_COLLECTION = 'minor_care_holds';
+const HOLDS_COLLECTION = 'minor_care_holds';
 /** How long a held answer is reused (readHeld). A "not held" is never reused. */
 export const CACHE_MS = 30_000;
 const MAX_CACHED = 5000;
 
-export interface HoldRecord {
+interface HoldRecord {
   heldUntil: number;
   v: 1;
 }

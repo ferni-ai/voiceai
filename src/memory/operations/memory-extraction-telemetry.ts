@@ -36,11 +36,11 @@ export function recordFactRefused(reason: 'persona' | 'erased', source: string):
 export const getFactRefusedCount = (reason: 'persona' | 'erased'): number =>
   factsRefused.get(reason) ?? 0;
 
-export function getExtractionDropCount(): number {
+function getExtractionDropCount(): number {
   return extractionItemsDropped;
 }
 
-export function getVectorPersistWarnCount(): number {
+function getVectorPersistWarnCount(): number {
   return vectorPersistWarnings;
 }
 

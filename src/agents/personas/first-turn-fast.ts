@@ -39,9 +39,7 @@ export const MIN_SPEECH_MS = 1500;
 
 type Event = stt.SpeechEvent | string;
 
-export function firstTurnFastEnabled(
-  env: Record<string, string | undefined> = process.env
-): boolean {
+function firstTurnFastEnabled(env: Record<string, string | undefined> = process.env): boolean {
   return env.FIRST_TURN_FAST === 'on';
 }
 
@@ -55,7 +53,7 @@ const FLOOR_WINDOW_MS = 5000;
  * of the last FLOOR_WINDOW_MS (our Cartesia plugin patch's rule, over a longer
  * window: with 1.5 s, steady speech longer than that set its own floor).
  */
-export class VoiceClock {
+class VoiceClock {
   audioMs = 0;
   private levels: Array<[rms: number, ms: number]> = [];
   private runStartMs: number | null = null;

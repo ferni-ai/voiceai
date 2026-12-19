@@ -21,8 +21,8 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import { sendJSONEdgeCached } from './helpers.js';
 
-export const APP_CONFIG_IOS_PATH = '/api/app-config/ios';
-export const APP_CONFIG_IOS_MAX_AGE_SECONDS = 300;
+const APP_CONFIG_IOS_PATH = '/api/app-config/ios';
+const APP_CONFIG_IOS_MAX_AGE_SECONDS = 300;
 export const MESSAGE_MAX_CHARS = 280;
 
 type MinimumBuildValue = number | string;

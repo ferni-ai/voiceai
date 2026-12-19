@@ -18,9 +18,9 @@
 import type { Firestore } from '@google-cloud/firestore';
 import { getFirestoreDb } from '../utils/firestore-utils.js';
 
-export const PROCESSING_CONSENT_COLLECTION = 'processing_consent';
+const PROCESSING_CONSENT_COLLECTION = 'processing_consent';
 
-export type ConsentSource = 'ios' | 'web';
+type ConsentSource = 'ios' | 'web';
 
 export interface ProcessingConsent {
   uid: string;

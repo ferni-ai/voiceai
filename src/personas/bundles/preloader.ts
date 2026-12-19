@@ -87,14 +87,14 @@ async function doPreload(): Promise<void> {
 /**
  * Check if bundles have been preloaded.
  */
-export function areBundlesPreloaded(): boolean {
+function areBundlesPreloaded(): boolean {
   return preloadComplete;
 }
 
 /**
  * Reset preload status (for testing).
  */
-export function resetPreloadStatus(): void {
+function resetPreloadStatus(): void {
   preloadPromise = null;
   preloadComplete = false;
 }

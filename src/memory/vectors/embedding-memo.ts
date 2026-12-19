@@ -18,10 +18,10 @@
 import { createHash } from 'crypto';
 
 /** Vectors kept per provider. A 768-float vector is ~6 KB, so ~6 MB at most. */
-export const EMBEDDING_MEMO_MAX = 1000;
+const EMBEDDING_MEMO_MAX = 1000;
 
 /** Cap of each 429 retry's wait; the wait is uniform in [cap/2, cap]. Worst case 2.8 s. */
-export const VERTEX_429_BACKOFF_MS = [400, 800, 1600] as const;
+const VERTEX_429_BACKOFF_MS = [400, 800, 1600] as const;
 
 export class EmbeddingMemo {
   private readonly done = new Map<string, number[]>();

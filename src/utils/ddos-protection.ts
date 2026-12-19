@@ -578,7 +578,7 @@ export function registerDDoSAlertCallback(callback: DDoSAlertCallback): void {
  * Check for DDoS and trigger alert if detected.
  * Called periodically by monitoring systems.
  */
-export async function checkAndAlertDDoS(serverName = 'unknown'): Promise<void> {
+async function checkAndAlertDDoS(serverName = 'unknown'): Promise<void> {
   if (!ddosAlertCallback) return;
 
   const pattern = detectDDoSPattern();
@@ -688,7 +688,7 @@ export function stopDDoSProtection(): void {
 /**
  * Reset DDoS protection state (for testing).
  */
-export function resetDDoSProtection(): void {
+function resetDDoSProtection(): void {
   healthRateLimits.clear();
   rateLimitEvents.length = 0;
 }

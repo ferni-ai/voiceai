@@ -35,12 +35,12 @@ import { contentOf, hasToolCall, type ReplyChunk as Chunk } from './reply-chunks
 
 const log = createLogger({ module: 'CallerVoiceGuard' });
 
-export type CallerVoiceMode = 'off' | 'shadow' | 'on';
+type CallerVoiceMode = 'off' | 'shadow' | 'on';
 
 /** Sentences after a caller question in which the caller's answer can land. */
 const ANSWER_WINDOW = 2;
 
-export function callerVoiceGuardMode(env: Env = process.env): CallerVoiceMode {
+function callerVoiceGuardMode(env: Env = process.env): CallerVoiceMode {
   return flagModeOf('CALLER_VOICE_GUARD', env);
 }
 

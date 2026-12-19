@@ -311,7 +311,7 @@ export async function publishMilestoneTrigger(
 /**
  * Publish a check-in trigger (user hasn't been seen in a while)
  */
-export async function publishCheckInTrigger(
+async function publishCheckInTrigger(
   userId: string,
   daysSinceLastInteraction: number,
   options?: {
@@ -363,7 +363,7 @@ export async function publishThinkingOfYouTrigger(
 /**
  * Publish multiple triggers in parallel
  */
-export async function publishOutreachTriggerBatch(
+async function publishOutreachTriggerBatch(
   triggers: Array<Omit<OutreachTriggerPayload, 'id' | 'createdAt'>>
 ): Promise<TriggerPublishResult[]> {
   const results = await Promise.all(triggers.map((trigger) => publishOutreachTrigger(trigger)));

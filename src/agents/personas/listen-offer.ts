@@ -33,7 +33,7 @@ const ADVERBS = String.raw`(?:(?:right|always|still|just|totally|all)\s+){0,2}`;
 const I_AM = String.raw`\bI(?:['’]m|\s+am|['’]ll\s+${ADVERBS}be|\s+will\s+${ADVERBS}be)`;
 
 /** A clause that offers to listen or to hold space. Whole clauses only. */
-export const LISTEN_OFFER: readonly RegExp[] = [
+const LISTEN_OFFER: readonly RegExp[] = [
   // "I'm right here if you want to vent", "I'm here for you", "I'll always be here whenever you need"
   new RegExp(`${I_AM}\\s+${ADVERBS}here\\s+(?:for\\s+you|if\\s+you|when(?:ever)?\\s+you)\\b`, 'i'),
   /\bsafe space\b/i,
@@ -52,7 +52,7 @@ const CLAUSE_END = /(?:[,;:.!?…]+|\s[—–-])\s+/g;
 const SENTENCE_END = /[.!?…]/;
 const CONJUNCTION = /^(?:and|or|but|so)\s+/i;
 
-export const isListenOffer = (clause: string): boolean =>
+const isListenOffer = (clause: string): boolean =>
   LISTEN_OFFER.some((pattern) => pattern.test(clause));
 
 const capitalize = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);

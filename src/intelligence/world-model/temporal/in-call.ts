@@ -31,8 +31,8 @@ export function isWorldFactsInCallOn(
   return env.WORLD_FACTS_IN_CALL?.trim().toLowerCase() === 'on';
 }
 
-export const UPCOMING_DAYS = 10;
-export const PAST_EVENT_DAYS = 7;
+const UPCOMING_DAYS = 10;
+const PAST_EVENT_DAYS = 7;
 /** Below this the extractor was guessing; a guess is never stated. */
 export const MIN_CONFIDENCE = 0.6;
 export const MAX_LINES = 6;

@@ -216,7 +216,7 @@ export async function getActivityByType(
 /**
  * Get activity count by type (for analytics)
  */
-export async function getActivityCounts(): Promise<Record<ActivityEvent['type'], number>> {
+async function getActivityCounts(): Promise<Record<ActivityEvent['type'], number>> {
   const counts: Record<ActivityEvent['type'], number> = {
     handoff: 0,
     evalops: 0,
@@ -268,7 +268,7 @@ const FIRESTORE_BATCH_LIMIT = 500;
  * Clean up old events (can be run periodically)
  * Now loops until all old events are cleaned to handle >500 events
  */
-export async function cleanupOldEvents(): Promise<number> {
+async function cleanupOldEvents(): Promise<number> {
   if (!firestoreAvailable || !firestoreClient) {
     // In-memory cleanup
     const cutoffDate = new Date();

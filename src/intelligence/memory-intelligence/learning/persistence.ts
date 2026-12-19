@@ -208,7 +208,7 @@ export async function loadProfile(userId: string): Promise<UserMemoryProfile | n
 /**
  * Delete a user's memory profile
  */
-export async function deleteProfile(userId: string): Promise<void> {
+async function deleteProfile(userId: string): Promise<void> {
   try {
     await getProfilesCollection().doc(userId).delete();
     log.debug({ userId }, 'Deleted memory intelligence profile');
@@ -324,7 +324,7 @@ export async function loadRecords(
 /**
  * Load records for profile building (last N sessions)
  */
-export async function loadRecordsForProfileBuilding(
+async function loadRecordsForProfileBuilding(
   userId: string,
   options?: { maxSessions?: number; maxRecords?: number }
 ): Promise<SurfacedMemoryRecord[]> {
@@ -360,7 +360,7 @@ export async function loadRecordsForProfileBuilding(
 /**
  * Delete old records (for cleanup)
  */
-export async function deleteOldRecords(userId: string, olderThan: Date): Promise<number> {
+async function deleteOldRecords(userId: string, olderThan: Date): Promise<number> {
   try {
     const snapshot = await getRecordsCollection()
       .where('userId', '==', userId)

@@ -40,13 +40,13 @@ export { LEAVING };
 
 const log = createLogger({ module: 'CommitmentInvite' });
 
-export function commitmentInviteEnabled(env: Env = process.env): boolean {
+function commitmentInviteEnabled(env: Env = process.env): boolean {
   return flagOn('COMMITMENT_INVITE', env);
 }
 
 /** Caller turns before an invite can come: past the first minutes, longer on a first call. */
 export const MIN_TURNS = 6;
-export const MIN_TURNS_FIRST_CALL = 10;
+const MIN_TURNS_FIRST_CALL = 10;
 
 /** Not "I should probably head out": that is leaving, not a goal. */
 const STAY = '(?!(?:probably |really |just )?(?:go\\b|get going|head|hop|run\\b|let you))';

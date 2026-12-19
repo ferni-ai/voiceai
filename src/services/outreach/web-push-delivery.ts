@@ -19,7 +19,7 @@ import { webPushDeliveryOn } from './web-push-flag.js';
 const log = createLogger({ module: 'web-push-delivery' });
 
 /** A lock-screen line, not the whole note. */
-export const PUSH_BODY_MAX = 140;
+const PUSH_BODY_MAX = 140;
 
 export interface OutreachPush {
   text: string;
@@ -42,7 +42,7 @@ const defaultDeps: WebPushDeps = {
   send: async (userId, payload) => pushUnlessFocusHeld(userId, payload, pushOriginOf(payload)),
 };
 
-export function pushBody(text: string): string {
+function pushBody(text: string): string {
   const flat = text.replace(/\s+/g, ' ').trim();
   return flat.length > PUSH_BODY_MAX ? `${flat.slice(0, PUSH_BODY_MAX - 1).trimEnd()}…` : flat;
 }

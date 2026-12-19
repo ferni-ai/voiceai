@@ -74,7 +74,7 @@ export interface NoticingInput {
 // CONFIGURABLE THRESHOLDS (per-persona tuning)
 // ============================================================================
 
-export interface NoticingThresholds {
+interface NoticingThresholds {
   // Pause detection
   shortPauseMs: number; // Soft "noticed something" (default: 1500ms)
   longPauseMs: number; // Clear acknowledgment (default: 2500ms)
@@ -831,7 +831,7 @@ export function clearNoticingState(sessionId: string): void {
 // EXPORTS
 // ============================================================================
 
-export const sharedRealtimeNoticing = {
+const sharedRealtimeNoticing = {
   detect: detectNoticing,
   shouldThrottle: shouldThrottleNoticing,
   record: recordNoticing,

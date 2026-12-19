@@ -67,12 +67,12 @@ function siwaKey(env: Record<string, string | undefined>): SiwaKey | null {
   return p8 && keyId && teamId ? { p8, keyId, teamId } : null;
 }
 
-export function siwaConfigured(env: Record<string, string | undefined> = process.env): boolean {
+function siwaConfigured(env: Record<string, string | undefined> = process.env): boolean {
   return siwaKey(env) !== null;
 }
 
 /** Apple's client secret: an ES256 JWT signed with the Sign in with Apple key. */
-export async function siwaClientSecret(key: SiwaKey, clientId: string, now: Date): Promise<string> {
+async function siwaClientSecret(key: SiwaKey, clientId: string, now: Date): Promise<string> {
   const iat = Math.floor(now.getTime() / 1000);
   return new SignJWT({})
     .setProtectedHeader({ alg: 'ES256', kid: key.keyId })

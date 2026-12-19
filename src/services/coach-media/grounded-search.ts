@@ -8,7 +8,7 @@
 import { getGeminiClient } from '../../config/gemini-config.js';
 import { getLogger } from '../../utils/safe-logger.js';
 
-export interface WebSource {
+interface WebSource {
   title: string;
   url: string;
 }
@@ -21,7 +21,7 @@ export interface GroundedAnswer {
   webSearchQueries?: string[];
 }
 
-export const MAX_SOURCES = 4;
+const MAX_SOURCES = 4;
 const TIMEOUT_MS = 9000;
 const REDIRECT_TIMEOUT_MS = 2500;
 const REDIRECT_HOST = 'vertexaisearch.cloud.google.com';

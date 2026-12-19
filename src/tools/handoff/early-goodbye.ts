@@ -39,7 +39,7 @@ import { getLogger } from '../../utils/safe-logger.js';
 const log = getLogger();
 
 /** A goodbye said early is the handoff's for this long; after that it is stale. */
-export const EARLY_GOODBYE_TTL_MS = 10_000;
+const EARLY_GOODBYE_TTL_MS = 10_000;
 
 export interface OutgoingPersona {
   personaId: string;
@@ -95,7 +95,7 @@ export function toolHandoffSuperseded(sessionId: string, target: string): string
   return tool && tool.to === plain(target) && tool.chosen ? tool.chosen : null;
 }
 
-export function handoffEarlyGoodbye(env: Env = process.env): boolean {
+function handoffEarlyGoodbye(env: Env = process.env): boolean {
   return flagOn('HANDOFF_EARLY_GOODBYE', env) && !flagOn('HANDOFF_TALK_THROUGH', env);
 }
 

@@ -27,7 +27,7 @@ import { callerSignsOff, containsLine } from './call-farewell.js';
 const log = createLogger({ module: 'caller-activity' });
 
 /** How often a held end re-checks the caller. */
-export const HOLD_STEP_MS = 250;
+const HOLD_STEP_MS = 250;
 /** The longest a room delete waits on a busy caller or a crisis read. */
 export const HOLD_MAX_MS = 6_000;
 /**
@@ -42,7 +42,7 @@ export const PHONE_QUIET_MS = 2_000;
 type SetTimer = (fn: () => void, ms: number) => unknown;
 
 /** A caller transcript: `final` is a committed line or a final STT segment. */
-export interface CallerWords {
+interface CallerWords {
   text: string;
   final: boolean;
   /** The turn's conversation item (it follows the turn's STT finals, sometimes by seconds). */

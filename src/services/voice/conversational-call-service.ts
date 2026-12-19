@@ -107,7 +107,7 @@ export function getCallSession(callId: string): CallSession | undefined {
 /**
  * Get all active calls
  */
-export function getActiveCalls(): CallSession[] {
+function getActiveCalls(): CallSession[] {
   return Array.from(activeCalls.values()).filter(
     (c) => c.status !== 'ended' && c.status !== 'failed'
   );
@@ -116,7 +116,7 @@ export function getActiveCalls(): CallSession[] {
 /**
  * Subscribe to call events
  */
-export function onCallEvent(
+function onCallEvent(
   event: 'connected' | 'ended' | 'outcome',
   callback: (session: CallSession) => void
 ): void {

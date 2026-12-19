@@ -17,7 +17,7 @@ import { registerInterval, hasInterval } from '../utils/interval-manager.js';
 
 const logger = getLogger().child({ module: 'ProfileStore' });
 
-export const USAGE_WINDOW_MS = 60_000;
+const USAGE_WINDOW_MS = 60_000;
 const INTERVAL_NAME = 'profile-store-usage';
 
 export interface MethodUsage {
@@ -30,7 +30,7 @@ let tallies = new Map<string, MethodUsage>();
 let storeKind = 'unknown';
 const wrapped = new WeakMap<object, object>();
 
-export function recordStoreCall(method: string, ms: number): void {
+function recordStoreCall(method: string, ms: number): void {
   const t = tallies.get(method) ?? { calls: 0, totalMs: 0, maxMs: 0 };
   t.calls += 1;
   t.totalMs += ms;

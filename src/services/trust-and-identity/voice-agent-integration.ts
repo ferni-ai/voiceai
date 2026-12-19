@@ -361,7 +361,7 @@ export async function onSessionEnd(sessionId: string): Promise<void> {
  * }
  * ```
  */
-export async function processVoiceAuth(
+async function processVoiceAuth(
   sessionId: string,
   audioChunk: Float32Array
 ): Promise<{
@@ -412,7 +412,7 @@ export async function processVoiceAuth(
  * }
  * ```
  */
-export async function canPerformSensitiveOperation(
+async function canPerformSensitiveOperation(
   sessionId: string,
   sensitivity: 'casual' | 'personal' | 'sensitive' | 'critical'
 ): Promise<{

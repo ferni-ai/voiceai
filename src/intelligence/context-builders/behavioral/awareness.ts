@@ -358,7 +358,7 @@ export function formatAwarenessFacts(facts: AwarenessFacts): string {
 /**
  * Compact format for system prompt
  */
-export function formatAwarenessCompact(facts: AwarenessFacts): string {
+function formatAwarenessCompact(facts: AwarenessFacts): string {
   const parts: string[] = [];
 
   if (facts.currentDate || facts.currentTime) {
@@ -398,7 +398,7 @@ import type { BehavioralSignals } from './signals.js';
  * Note: These are BEHAVIORAL implications, not the facts themselves.
  * The facts go in awareness, the behavior goes in signals.
  */
-export function getTimeOfDayBehavior(facts: AwarenessFacts): BehavioralSignals | null {
+function getTimeOfDayBehavior(facts: AwarenessFacts): BehavioralSignals | null {
   if (!facts.timeOfDay) return null;
 
   switch (facts.timeOfDay) {

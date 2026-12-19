@@ -35,7 +35,7 @@ const log = createLogger({ module: 'InboundVoiceVerification' });
 // TYPES
 // ============================================================================
 
-export interface InboundVerificationRequest {
+interface InboundVerificationRequest {
   /** Session ID for context storage */
   sessionId: string;
 
@@ -126,7 +126,7 @@ export function registerForVoiceVerification(
 /**
  * Check if a session needs voice verification.
  */
-export function needsVoiceVerification(sessionId: string): boolean {
+function needsVoiceVerification(sessionId: string): boolean {
   return pendingVerifications.has(sessionId) && !completedVerifications.has(sessionId);
 }
 
