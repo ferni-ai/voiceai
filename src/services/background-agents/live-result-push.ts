@@ -10,7 +10,6 @@
  * @module services/background-agents/live-result-push
  */
 
-import { recordSessionAssistantUpdate } from '../../agents/multi-agent/frontier-voice-runtime.js';
 import { flagOn } from '../../config/env-flag.js';
 import { triggerVoiceCallback } from '../../tools/domains/simple-utilities/index.js';
 import { liveRoomFor, liveSessionFor } from '../../tools/registry/index.js';
@@ -37,12 +36,10 @@ async function trySpeakInProcess(
   const liveSession = liveSessionFor(sessionId);
   if (!liveSession || !flagOn('LIVE_ASSISTANT_UPDATES')) return false;
   const prefix = result.contactName ? `Update on ${result.contactName}` : 'Background update';
-  const summaryLine = `${prefix}: ${result.summary}`;
-  recordSessionAssistantUpdate(sessionId, summaryLine);
   const delivered = await triggerVoiceCallback({
     type: 'call_outcome',
     userId: result.userId ?? sessionId,
-    message: summaryLine,
+    message: `${prefix}: ${result.summary}`,
     priority: result.priority === 'urgent' ? 'high' : 'normal',
     context: { resultId: result.id, contactName: result.contactName },
     session: liveSession,

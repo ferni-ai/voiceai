@@ -324,27 +324,13 @@ export async function processAudioStream(
               userData.currentSpeechDurationMs = currentSpeechDurationMs;
             }
 
-            // 🎭 BETTER THAN HUMAN: Dispatch pause events for active listening
-            // When user transitions from speaking → pause, send event to frontend
-            // so avatar can show micro-nod during the pause (empathetic listening)
+            // Dispatch pause events for active listening micro-nods (convert syl/s -> WPM when < 25)
             if (!wasInPause && isNowInPause) {
-              // Just entered a pause - estimate duration from speech duration
-              const estimatedPauseDuration = Math.max(
-                200,
-                Math.min(1500, currentSpeechDurationMs * 0.1)
-              );
-              const rawSpeechRate = userData?.voiceEmotion?.prosody?.speechRate;
-              // `prosody.speechRate` is in syllables/sec (~1.5-7); convert to WPM (~42 words per syl/s) when < 25.
-              const speechRateWPM =
-                typeof rawSpeechRate === 'number' &&
-                Number.isFinite(rawSpeechRate) &&
-                rawSpeechRate > 0
-                  ? rawSpeechRate < 25
-                    ? Math.round(rawSpeechRate * 42)
-                    : Math.round(rawSpeechRate)
-                  : undefined;
-              void dispatchSpeechPause(sessionId, sendDataMessage, estimatedPauseDuration, {
-                speechRateWPM,
+              const estMs = Math.max(200, Math.min(1500, currentSpeechDurationMs * 0.1));
+              const raw = userData?.voiceEmotion?.prosody?.speechRate;
+              const wpm = raw && raw > 0 ? Math.round(raw < 25 ? raw * 42 : raw) : undefined;
+              void dispatchSpeechPause(sessionId, sendDataMessage, estMs, {
+                speechRateWPM: wpm,
                 emotion: userData?.voiceEmotion?.primary,
               });
             }
