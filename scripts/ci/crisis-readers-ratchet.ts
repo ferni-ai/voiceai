@@ -48,6 +48,7 @@ export const BASELINE = join(
   'crisis-readers-allowlist.generated.json'
 );
 const KERNEL = 'src/services/safety/';
+const KERNELS = [KERNEL, 'src/safety/'] as const;
 
 export type Kind = 'regex' | 'resource' | 'word';
 const NOUN: Record<Kind, string> = {
@@ -145,7 +146,7 @@ export const readsCrisis = (source: string): boolean =>
 
 export const isScanned = (rel: string): boolean =>
   rel.startsWith('src/') &&
-  !rel.startsWith(KERNEL) &&
+  !KERNELS.some((prefix) => rel.startsWith(prefix)) &&
   /\.(ts|tsx|mts)$/.test(rel) &&
   !rel.endsWith('.d.ts') &&
   !TEST_FILE.test(rel);
