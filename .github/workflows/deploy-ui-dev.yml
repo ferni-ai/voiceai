@@ -61,10 +61,12 @@ jobs:
           # (apps/web/src/config/menu-regroup-flag.ts). Prod reads repo variables.
           # Voice cloning with a spoken consent, dev only (Seth, 2026-12-15): the web
           # recorder here, TWIN_VOICE_CONSENT and VOICE_CLONE_CREATION on the server below.
+          # VITE_CUSTOM_AGENTS_UI draws the twin and legacy screens that open the recorder.
           docker build --file docker/Dockerfile.ui --build-arg NODE_VERSION=22 \
             --build-arg VITE_CALM_IDLE=true \
             --build-arg VITE_MENU_REGROUP=true \
             --build-arg VITE_VOICE_CLONE_CREATION=true \
+            --build-arg VITE_CUSTOM_AGENTS_UI=true \
             --tag "$IMAGE" .
           docker push "$IMAGE"
 

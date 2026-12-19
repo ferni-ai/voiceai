@@ -40,4 +40,8 @@ describe('dev UI deploy: voice cloning', () => {
     ]);
     expect(readFileSync(WORKFLOW, 'utf8')).toContain('--build-arg VITE_VOICE_CLONE_CREATION=true');
   });
+
+  it('draws the twin and legacy screens, the only way into the recorder', () => {
+    expect(readFileSync(WORKFLOW, 'utf8')).toContain('--build-arg VITE_CUSTOM_AGENTS_UI=true');
+  });
 });
