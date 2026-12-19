@@ -12,7 +12,11 @@
 
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { updatePauseHoldEotHint } from '../../speech/output-control/index.js';
-import type { AcousticEotEvaluation } from '../../speech/turn-taking/index.js';
+import {
+  isIncompleteMidThoughtClause,
+  MID_THOUGHT_HOLD_MS,
+  type AcousticEotEvaluation,
+} from '../../speech/turn-taking/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { isStoryOpenerClause, isTrailingTagSetupClause } from './human-micro-speech.js';
 import type { LiveCallBehaviorsInput } from './live-call-behaviors.js';
@@ -217,6 +221,20 @@ function dispatchSmartTurnEval(params: {
     textEotProb,
     delightOn,
   } = params;
+  if (latestTranscript.length > 0 && isIncompleteMidThoughtClause(latestTranscript)) {
+    params.nextSeq();
+    const nowMs = Date.now();
+    recordSmartTurnHoldState(sessionId, false, MID_THOUGHT_HOLD_MS, nowMs);
+    applyHold({
+      sessionId,
+      endpointActuator,
+      waitMs: MID_THOUGHT_HOLD_MS,
+      reason: 'mid_thought_clause_hold',
+      trigger,
+      nowMs,
+    });
+    return;
+  }
   if (latestTranscript.length > 0 && isTrailingTagSetupClause(latestTranscript)) {
     params.nextSeq();
     const holdExtended = delightOn || Boolean(params.speculativeOn);
@@ -244,7 +262,8 @@ function dispatchSmartTurnEval(params: {
     latestIsFinal &&
     unpunctuated &&
     wordCount >= 4 &&
-    !INCOMPLETE_CONNECTOR_RE.test(latestTranscript);
+    !INCOMPLETE_CONNECTOR_RE.test(latestTranscript) &&
+    !isIncompleteMidThoughtClause(latestTranscript);
   const finish = (evaluation: AcousticEotEvaluation): void => {
     if (seq !== params.getSeq()) return;
     applyEvaluationResult({
@@ -318,7 +337,13 @@ export function attachSmartTurnVadEot(
       latestTranscript = t.transcript.trim();
       latestIsFinal = Boolean(t.isFinal);
     }
-    if (!latestTranscript || (!isTrailingTagSetupClause(latestTranscript) && !t.isFinal)) return;
+    if (
+      !latestTranscript ||
+      (!isTrailingTagSetupClause(latestTranscript) &&
+        !isIncompleteMidThoughtClause(latestTranscript) &&
+        !t.isFinal)
+    )
+      return;
     dispatchSmartTurnEval({ ...baseEval, latestTranscript, latestIsFinal, trigger: 'transcript', textEotProb: t.isFinal ? 0.82 : undefined, getSeq, nextSeq }); // prettier-ignore
   };
   const onAgentState = (ev: unknown): void => {
