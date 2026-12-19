@@ -147,7 +147,7 @@ describe('Frontier v9 Smart-Turn v3.2 Neural VAD EOT', () => {
       isFinal: false,
     });
     emitter.emit('user_state_changed', { newState: 'listening' });
-    expect(appliedDelays.at(-1)).toBe(140);
+    expect(appliedDelays.at(-1)).toBe(120);
     emitter.emit('metrics_collected', {
       metrics: { type: 'eou_metrics', lastSpeakingTimeMs: Date.now() - 500 },
     });

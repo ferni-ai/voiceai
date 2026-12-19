@@ -20,14 +20,18 @@ import type { VapEndpointingActuator } from './vap-endpointing-actuator.js';
 
 const log = createLogger({ module: 'SmartTurnVadEot' });
 
-const COMPLETE_TURN_MIN_DELAY_MS = 140;
-const CONFIDENT_DELIGHT_MIN_DELAY_MS = 100;
-const UNPUNCTUATED_VAD_HOLD_MS = 360;
+const COMPLETE_TURN_MIN_DELAY_MS = 120;
+const CONFIDENT_DELIGHT_MIN_DELAY_MS = 60;
+const HIGH_CONF_UNPUNCT_VAD_DELAY_MS = 140;
+const HIGH_CONF_UNPUNCT_PROB = 0.86;
+const UNPUNCTUATED_VAD_HOLD_MS = 320;
 const TRAILING_SETUP_HOLD_MS = 580;
 const TRAILING_TAG_DELIGHT_HOLD_MS = 1200;
 const STORY_OPENER_DELIGHT_HOLD_MS = 2100;
 const INCOMPLETE_HOLD_MIN_MS = 650;
 const TERMINAL_PUNCT_RE = /[.!?]\s*$/;
+const INCOMPLETE_CONNECTOR_RE =
+  /\b(?:and|but|so|or|because|since|while|though|if|when|that|which|who|to|for|with|from|in|on|at|of|the|a|an|like|well|um|uh|just)\s*$/i;
 
 interface SmartTurnPlaneLike {
   readonly flags: { readonly rustAcousticEot: boolean };
@@ -78,26 +82,48 @@ function applyHold(p: HoldParams): void {
   );
 }
 
+function resolveSmartTurnTiming(params: {
+  readonly evaluation: AcousticEotEvaluation;
+  readonly trigger: 'vad_end' | 'transcript';
+  readonly unpunctuated: boolean;
+  readonly acousticUnpunctEligible: boolean;
+  readonly delightOn: boolean;
+}): { readonly tunedWaitMs: number; readonly effectiveEnd: boolean } {
+  const { evaluation, trigger, unpunctuated, acousticUnpunctEligible, delightOn } = params;
+  const completeFloor =
+    delightOn && evaluation.probability >= 0.78
+      ? CONFIDENT_DELIGHT_MIN_DELAY_MS
+      : COMPLETE_TURN_MIN_DELAY_MS;
+  const isUnpunctVad = trigger === 'vad_end' && unpunctuated;
+  const fastUnpunctCommit =
+    isUnpunctVad &&
+    acousticUnpunctEligible &&
+    evaluation.endTurn &&
+    evaluation.probability >= HIGH_CONF_UNPUNCT_PROB;
+  const holdUnpunct = isUnpunctVad && !fastUnpunctCommit;
+  const endFloor = fastUnpunctCommit
+    ? HIGH_CONF_UNPUNCT_VAD_DELAY_MS
+    : holdUnpunct
+      ? UNPUNCTUATED_VAD_HOLD_MS
+      : completeFloor;
+  const tunedWaitMs = evaluation.endTurn
+    ? Math.max(endFloor, Math.min(evaluation.recommendedWaitMs, endFloor))
+    : Math.max(evaluation.recommendedWaitMs, INCOMPLETE_HOLD_MIN_MS);
+  return { tunedWaitMs, effectiveEnd: evaluation.endTurn && !holdUnpunct };
+}
+
 function applyEvaluationResult(params: {
   readonly sessionId?: string;
   readonly endpointActuator: VapEndpointingActuator;
   readonly evaluation: AcousticEotEvaluation;
   readonly trigger: 'vad_end' | 'transcript';
   readonly unpunctuated: boolean;
+  readonly acousticUnpunctEligible: boolean;
   readonly delightOn: boolean;
   readonly nowMs: number;
 }): void {
-  const { sessionId, endpointActuator, evaluation, trigger, unpunctuated, delightOn, nowMs } =
-    params;
-  const completeFloor =
-    delightOn && evaluation.probability >= 0.8
-      ? CONFIDENT_DELIGHT_MIN_DELAY_MS
-      : COMPLETE_TURN_MIN_DELAY_MS;
-  const endFloor = trigger === 'vad_end' && unpunctuated ? UNPUNCTUATED_VAD_HOLD_MS : completeFloor;
-  const tunedWaitMs = evaluation.endTurn
-    ? Math.max(endFloor, Math.min(evaluation.recommendedWaitMs, endFloor))
-    : Math.max(evaluation.recommendedWaitMs, INCOMPLETE_HOLD_MIN_MS);
-  const effectiveEnd = evaluation.endTurn && !(trigger === 'vad_end' && unpunctuated);
+  const { sessionId, endpointActuator, evaluation, trigger, nowMs } = params;
+  const { tunedWaitMs, effectiveEnd } = resolveSmartTurnTiming(params);
   const minDelayMs = endpointActuator.onAcousticEot({
     ...evaluation,
     endTurn: effectiveEnd,
@@ -159,6 +185,9 @@ function dispatchSmartTurnEval(params: {
   }
   const seq = params.nextSeq();
   const unpunctuated = !TERMINAL_PUNCT_RE.test(latestTranscript);
+  const wordCount = latestTranscript ? latestTranscript.split(/\s+/).filter(Boolean).length : 0;
+  const acousticUnpunctEligible =
+    unpunctuated && wordCount >= 4 && !INCOMPLETE_CONNECTOR_RE.test(latestTranscript);
   const finish = (evaluation: AcousticEotEvaluation): void => {
     if (seq !== params.getSeq()) return;
     applyEvaluationResult({
@@ -167,6 +196,7 @@ function dispatchSmartTurnEval(params: {
       evaluation,
       trigger,
       unpunctuated,
+      acousticUnpunctEligible,
       delightOn,
       nowMs: Date.now(),
     });
