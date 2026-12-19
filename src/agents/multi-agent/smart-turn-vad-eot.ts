@@ -22,10 +22,10 @@ const log = createLogger({ module: 'SmartTurnVadEot' });
 
 const COMPLETE_TURN_MIN_DELAY_MS = 120;
 const CONFIDENT_DELIGHT_MIN_DELAY_MS = 60;
-const HIGH_CONF_UNPUNCT_VAD_DELAY_MS = 140;
+const HIGH_CONF_UNPUNCT_VAD_DELAY_MS = 100;
 const HIGH_CONF_UNPUNCT_HOLD_MS = 200;
 const HIGH_CONF_UNPUNCT_PROB = 0.86;
-const UNPUNCTUATED_VAD_HOLD_MS = 320;
+const UNPUNCTUATED_VAD_HOLD_MS = 260;
 const TRAILING_SETUP_HOLD_MS = 580;
 const TRAILING_TAG_DELIGHT_HOLD_MS = 1200;
 const STORY_OPENER_DELIGHT_HOLD_MS = 2100;
@@ -84,7 +84,7 @@ function applyHold(p: HoldParams): void {
 }
 
 function resolveUnpunctHoldMs(evaluation: AcousticEotEvaluation, fastCommit: boolean): number {
-  return fastCommit && evaluation.endTurn && evaluation.probability >= 0.78
+  return fastCommit && evaluation.endTurn && evaluation.probability >= 0.72
     ? HIGH_CONF_UNPUNCT_HOLD_MS
     : UNPUNCTUATED_VAD_HOLD_MS;
 }
@@ -115,11 +115,11 @@ function resolveSmartTurnTiming(params: {
     : holdUnpunct
       ? resolveUnpunctHoldMs(evaluation, fastCommit)
       : completeFloor;
-  const endGraceCap = endFloor + 120;
+  const effectiveEnd = evaluation.endTurn && !holdUnpunct;
   const tunedWaitMs = evaluation.endTurn
-    ? Math.max(endFloor, Math.min(evaluation.recommendedWaitMs, endGraceCap))
+    ? endFloor
     : Math.max(evaluation.recommendedWaitMs, INCOMPLETE_HOLD_MIN_MS);
-  return { tunedWaitMs, effectiveEnd: evaluation.endTurn && !holdUnpunct };
+  return { tunedWaitMs, effectiveEnd };
 }
 
 const activeHoldUntilBySession = new Map<string, number>();
@@ -202,11 +202,14 @@ interface EotDispatchFlightState {
 function scheduleAsyncEotEval(
   flight: EotDispatchFlightState,
   isCurrent: () => boolean,
-  evalAsync: () => Promise<AcousticEotEvaluation>,
+  plane: SmartTurnPlaneLike,
+  textEotProb: number | undefined,
   finish: (evaluation: AcousticEotEvaluation) => void
 ): void {
   const startRun = (): void => {
     if (!isCurrent()) return;
+    const evalAsync = plane.evaluateEndOfTurnAsync;
+    if (typeof evalAsync !== 'function') return;
     flight.inFlight = true;
     const onSettled = (): void => {
       flight.inFlight = false;
@@ -214,7 +217,7 @@ function scheduleAsyncEotEval(
       flight.pendingRun = null;
       next?.();
     };
-    void evalAsync().then(
+    void evalAsync.call(plane, { textEotProb }).then(
       (evaluation) => {
         finish(evaluation);
         onSettled();
@@ -296,9 +299,8 @@ function dispatchSmartTurnEval(params: {
       nowMs: Date.now(),
     });
   };
-  const evalAsync = plane.evaluateEndOfTurnAsync;
-  if (typeof evalAsync === 'function') {
-    scheduleAsyncEotEval(flight, () => seq === params.getSeq(), async () => evalAsync({ textEotProb }), finish); // prettier-ignore
+  if (typeof plane.evaluateEndOfTurnAsync === 'function') {
+    scheduleAsyncEotEval(flight, () => seq === params.getSeq(), plane, textEotProb, finish);
   } else {
     finish(plane.evaluateEndOfTurn({ textEotProb }));
   }

@@ -48,6 +48,9 @@ export const CALL_PATH = [
   '../multi-agent/persona-agent-factory',
   '../multi-agent/agent-setup',
   '../multi-agent/turn-observers',
+  '../multi-agent/room-input-options',
+  '../multi-agent/preemptive-subsecond-bridge',
+  '../multi-agent/speculative-turn-actuator',
   '../model-provider/after-greeting',
 ];
 
@@ -117,10 +120,17 @@ export async function warmRtcNative(
   }
 }
 
-async function warmNativePerception(): Promise<boolean> {
+/**
+ * Pre-load LiveKit's native Krisp BVC noise-cancellation binary before the first call so
+ * `WEB_NOISE_CANCEL=on` does not block the event loop for ~750 ms at t=1.4 s on call 1.
+ */
+export async function warmNoiseCancellation(
+  load: () => Promise<{ BackgroundVoiceCancellation?: () => unknown }> = async () =>
+    import('@livekit/noise-cancellation-node')
+): Promise<boolean> {
   try {
-    const { warmNativePerceptionModels } = await import('../../speech/turn-taking/index.js');
-    await warmNativePerceptionModels();
+    const nc = await load();
+    nc.BackgroundVoiceCancellation?.();
     return true;
   } catch {
     return false;
@@ -177,9 +187,7 @@ export async function warmCallPath(
     failed++;
   }
   if (!(await warmRtcNative())) failed++;
-  // Pre-warm process-wide Rust ONNX caches (ECAPA-TDNN + Smart-Turn v3.2 + VAP) before Call #1
-  // so the first live call never pays ~1.1 s synchronous ORT session compilation on the main loop.
-  if (!(await warmNativePerception())) failed++;
+  await warmNoiseCancellation();
   // Bundle voices, before the call path's first getVoiceId would settle for the
   // hardcoded fallbacks (voice-registry.ts).
   try {

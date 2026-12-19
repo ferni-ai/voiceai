@@ -3,13 +3,11 @@
  */
 
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
   RustHumanPerceptionSession,
-  warmNativePerceptionModels,
   type AcousticEotEvaluation,
 } from '../../../speech/turn-taking/index.js';
 import type { LiveCallBehaviorsInput } from '../live-call-behaviors.js';
@@ -107,6 +105,56 @@ describe('Event-loop & Silero VAD ONNX stall prevention', () => {
     const beforeLatest = appliedDelays.length;
     asyncResolvers[1]?.(makeEval(0.92, true));
     await vi.waitFor(() => expect(appliedDelays.length).toBeGreaterThan(beforeLatest));
+    for (const fn of cleanups) fn();
+  });
+
+  it('turn-taking-wiring respects active Smart-Turn setup holds when async EOT resolves', async () => {
+    const appliedDelays: number[] = [];
+    const session = Object.assign(new EventEmitter(), {
+      agentState: 'listening',
+      updateOptions: (o: { turnHandling: { endpointing: { minDelay: number } } }) => {
+        appliedDelays.push(o.turnHandling.endpointing.minDelay);
+      },
+    });
+    const env = { LIVEKIT_EOT_V1_1: 'on', RUST_ACOUSTIC_EOT: 'on', SMART_TURN_VAD_EOT: 'on' };
+    const cleanups: Array<() => void> = [];
+    const baseInput = {
+      session: session as unknown as LiveCallBehaviorsInput['session'],
+      sessionWithEvents: session,
+      sessionEventHandlers: [] as Array<{ event: string; handler: (...args: unknown[]) => void }>,
+      cleanupFunctions: cleanups,
+      sessionId: 'sess-smart-hold-guard',
+      userId: 'u1',
+    };
+    installSelfVoiceGate(baseInput, env);
+    const plane = getSessionHumanAudioPlane(session);
+    if (!plane) throw new Error('expected human audio plane');
+    let resolveWiringEval!: (v: AcousticEotEvaluation) => void;
+    vi.spyOn(plane, 'evaluateEndOfTurnAsync').mockImplementation(
+      () =>
+        new Promise<AcousticEotEvaluation>((resolveEval) => {
+          resolveWiringEval = resolveEval;
+        })
+    );
+    installTurnTakingExperiments(
+      { ...baseInput, primaryPredictor: async () => ({ probability: 0.9 }) },
+      (t) => t,
+      env
+    );
+
+    // Activate a Smart-Turn trailing setup clause hold on the same sessionId
+    const holdActuator = createVapEndpointingActuator(session, 300, 'sess-smart-hold-guard');
+    attachSmartTurnVadEot(baseInput, plane, holdActuator, env);
+    session.emit('user_input_transcribed', {
+      transcript: 'Okay so my cat just knocked water onto my keyboard.',
+      isFinal: true,
+    });
+    await vi.waitFor(() => expect(resolveWiringEval).toBeDefined());
+    const delaysBeforeResolve = appliedDelays.length;
+    resolveWiringEval(makeEval(0.95, true));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(appliedDelays.length).toBe(delaysBeforeResolve);
     for (const fn of cleanups) fn();
   });
 
@@ -208,43 +256,6 @@ describe('Event-loop & Silero VAD ONNX stall prevention', () => {
     resolvers[1]?.(makeEval(0.95, true));
     await Promise.resolve();
     expect(active).toBe(0);
-  });
-
-  it('warmNativePerceptionModels pre-warms existing models, skips missing paths, and never throws', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'perception-warm-'));
-    try {
-      const speakerPath = join(dir, 'speaker.onnx');
-      const eotPath = join(dir, 'eot.onnx');
-      writeFileSync(speakerPath, 'stub');
-      writeFileSync(eotPath, 'stub');
-      const constructed: string[] = [];
-
-      const res = await warmNativePerceptionModels(
-        {
-          SPEAKER_MODEL_PATH: speakerPath,
-          ACOUSTIC_EOT_MODEL_PATH: eotPath,
-          VAP_MODEL_PATH: join(dir, 'missing-vap.onnx'),
-        },
-        {
-          NativeSpeakerVerifier: class {
-            constructor(_a?: number, _b?: number, p?: string) { constructed.push(`speaker:${p}`); } // prettier-ignore
-          },
-          NativeAcousticEot: class {
-            constructor(_a?: number, _b?: number, p?: string) { constructed.push(`eot:${p}`); } // prettier-ignore
-          },
-          NativeVapEngine: class {
-            constructor() { throw new Error('should not construct missing model'); } // prettier-ignore
-          },
-        }
-      );
-
-      expect(res).toMatchObject({ speakerWarmed: true, eotWarmed: true, vapWarmed: false });
-      expect(constructed).toEqual([`speaker:${speakerPath}`, `eot:${eotPath}`]);
-      const noop = await warmNativePerceptionModels({}, null);
-      expect(noop).toMatchObject({ speakerWarmed: false, eotWarmed: false, vapWarmed: false });
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
   });
 
   it('keeps event-loop tick lag below 50 ms under 100-frame burst mic + async EOT load', async () => {

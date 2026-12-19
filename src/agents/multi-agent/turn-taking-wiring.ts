@@ -31,6 +31,7 @@ import {
   getSessionEndpointingActuator,
   getSessionHumanAudioPlane,
 } from './self-voice-gate/session-gate.js';
+import { isSmartTurnHoldActive } from './smart-turn-vad-eot.js';
 import { setMultimodalEotHoldHint } from './unfinished-turn.js';
 
 const VAD_HANGOVER_MS = 350;
@@ -114,21 +115,23 @@ export interface TurnTakingExperimentOptions {
   readonly onEotDecision?: (decision: EotDecision) => void;
 }
 
-function dispatchAcousticEot(session: object, textEotProb: number, isCurrent: () => boolean): void {
+function dispatchAcousticEot(session: object, textEotProb: number, canApply: () => boolean): void {
   const plane = getSessionHumanAudioPlane(session);
   if (!plane) return;
+  const applyAcoustic = (
+    acoustic: ReturnType<NonNullable<typeof plane>['evaluateEndOfTurn']>
+  ): void => {
+    if (!canApply()) return;
+    getSessionEndpointingActuator(session)?.onAcousticEot(acoustic);
+  };
   if (typeof plane.evaluateEndOfTurnAsync === 'function') {
     void plane
       .evaluateEndOfTurnAsync({ textEotProb })
-      .then((acoustic) => {
-        if (!isCurrent()) return;
-        getSessionEndpointingActuator(session)?.onAcousticEot(acoustic);
-      })
+      .then(applyAcoustic)
       .catch(() => undefined);
     return;
   }
-  const acoustic = plane.evaluateEndOfTurn({ textEotProb });
-  getSessionEndpointingActuator(session)?.onAcousticEot(acoustic);
+  applyAcoustic(plane.evaluateEndOfTurn({ textEotProb }));
 }
 
 function buildEotHandlers(
@@ -163,7 +166,11 @@ function buildEotHandlers(
         setMultimodalEotHoldHint(opts.session, { transcript: clean, action: d.action, recommendedWaitMs: d.recommendedWaitMs, recordedAt }); // prettier-ignore
         updatePauseHoldEotHint(opts.sessionId, { action: d.action, recommendedWaitMs: d.recommendedWaitMs, probability: d.probability, recordedAt }); // prettier-ignore
         if (runAcoustic) {
-          dispatchAcousticEot(opts.session, d.probability, () => seq === st.evalSeq);
+          dispatchAcousticEot(
+            opts.session,
+            d.probability,
+            () => seq === st.evalSeq && !isSmartTurnHoldActive(opts.sessionId)
+          );
         }
         opts.onEotDecision?.(d);
       })
