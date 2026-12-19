@@ -27,6 +27,7 @@ import {
 import { createLogger } from '../../../utils/safe-logger.js';
 import { getVerifiedUserId as getUserId } from '../request-identity.js';
 import { handleFrontierEpistemicRoutes } from './frontier-epistemic.js';
+import { handleFrontierDistributedMetricsRoutes } from './frontier-distributed-metrics.js';
 
 const log = createLogger({ module: 'vibe-routes' });
 
@@ -141,6 +142,7 @@ export async function handleVibeRoutes(
   }
 
   if (await handleFrontierEpistemicRoutes(req, res, pathname)) return true;
+  if (await handleFrontierDistributedMetricsRoutes(req, res, pathname, userId)) return true;
 
   // ============================================================================
   // GET /api/vibe/state - Get current vibe state
