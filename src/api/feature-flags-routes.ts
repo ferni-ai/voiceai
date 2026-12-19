@@ -11,6 +11,7 @@ import type { IncomingMessage, ServerResponse } from 'http';
 import type { URL } from 'url';
 import { createLogger } from '../utils/safe-logger.js';
 import { parseBody, sendJSON } from './helpers.js';
+import { handleFrontierFlagAuditRoute } from '../servers/api/routes/frontier-flag-auditor.js';
 
 import {
   disableAllTrustFlags,
@@ -95,6 +96,11 @@ export async function handleFeatureFlagsRoutes(
   }
 
   try {
+    // POST /api/feature-flags/audit-graduation (admin-only sprawl & graduation auditor)
+    if (pathname === '/api/feature-flags/audit-graduation' && method === 'POST') {
+      return handleFrontierFlagAuditRoute(req, res);
+    }
+
     // ========================================================================
     // LIST ALL FLAGS
     // ========================================================================
