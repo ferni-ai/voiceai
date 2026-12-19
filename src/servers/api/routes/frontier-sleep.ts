@@ -39,7 +39,8 @@ export async function handleFrontierSleepRoutes(
   res: ServerResponse,
   pathname: string
 ): Promise<boolean> {
-  if (await handleBeyond2030CircadianRoutes(req, res, pathname)) return true;
+  if (pathname === '/api/twin/circadian-oscillator')
+    return handleBeyond2030CircadianRoutes(req, res, pathname);
   if (pathname !== '/api/twin/surprise-gate' && pathname !== '/api/twin/sleep-consolidation') {
     return false;
   }

@@ -5,7 +5,7 @@ export const BEYOND2030_CIRCADIAN_OSCILLATOR = {
   default: 'off',
   owner: 'intelligence',
   kind: 'experiment',
-  expires: '2027-06-30',
+  expires: '2027-06-01',
   issue: '#5487',
   context:
     'Beyond-2030 B4: Borbely two-process homeostatic and circadian oscillator with 90-minute ultradian focus waves and bright-light phase-response curve scheduling.',
