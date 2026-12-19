@@ -39,6 +39,7 @@ import {
   flushDirectWebRtcSourceWithReceipt,
   type DirectClearableAudioSource,
 } from '../direct-rust-webrtc-output.js';
+import { executeFastBargeInFlush } from '../duplex-barge-in-flush.js';
 import { DuplexMixerOutput } from '../duplex-mixer-output.js';
 import { ResumeBufferOutput } from '../resume-buffer.js';
 import { boundaryRecorderForSession } from '../turn-taking-wiring.js';
@@ -54,10 +55,7 @@ const WORD_TIMINGS: readonly WordTimingEntry[] =
       return { word, startMs: Number(s), endMs: Number(e) };
     });
 
-const settle = () =>
-  new Promise<void>((r) => {
-    setTimeout(r, 0);
-  });
+const settle = () => new Promise<void>((r) => { setTimeout(r, 0); }); // prettier-ignore
 const makeFrame = (ms: number) => {
   const n = Math.round((ms * 24_000) / 1000);
   return new AudioFrame(new Int16Array(n), 24_000, 1, n);
@@ -65,15 +63,8 @@ const makeFrame = (ms: number) => {
 
 function makeStatefulSource(initialQueuedMs: number) {
   let queued = initialQueuedMs;
-  const clearSpy = vi.fn(() => {
-    queued = 0; // Mirrors @livekit/rtc-node AudioSource.clearQueue() -> releaseWaiter()
-  });
-  const source: DirectClearableAudioSource = {
-    get queuedDuration() {
-      return queued;
-    },
-    clearQueue: clearSpy,
-  };
+  const clearSpy = vi.fn(() => { queued = 0; }); // prettier-ignore
+  const source: DirectClearableAudioSource = { get queuedDuration() { return queued; }, clearQueue: clearSpy }; // prettier-ignore
   return { source, clearSpy };
 }
 
@@ -83,15 +74,9 @@ class FakeRoomOutput extends voice.AudioOutput {
     super(24_000, undefined, { pause: true });
     this.audioSource = makeStatefulSource(initialQueuedMs).source;
   }
-  async captureFrame(frame: AudioFrame): Promise<void> {
-    await super.captureFrame(frame);
-  }
-  override pause(): void {
-    this.audioSource.clearQueue?.();
-  }
-  clearBuffer(): void {
-    this.audioSource.clearQueue?.();
-  }
+  async captureFrame(frame: AudioFrame): Promise<void> { await super.captureFrame(frame); } // prettier-ignore
+  override pause(): void { this.audioSource.clearQueue?.(); } // prettier-ignore
+  clearBuffer(): void { this.audioSource.clearQueue?.(); } // prettier-ignore
 }
 
 const makeLedger = (id: string, text = REPLY_TEXT, timings = WORD_TIMINGS, emittedMs = 0) => {
@@ -101,6 +86,13 @@ const makeLedger = (id: string, text = REPLY_TEXT, timings = WORD_TIMINGS, emitt
   if (emittedMs > 0) ledger.advancePlayback(id, emittedMs);
   return ledger;
 };
+
+const makePlane = () =>
+  ({
+    flags: { vocalEntrainment: false, duplexAudioMixer: true },
+    pushReferenceFrame: vi.fn(),
+    setOverlapState: vi.fn(),
+  }) as unknown as ConstructorParameters<typeof DuplexMixerOutput>[1];
 
 describe('Direct Rust WebRTC Hard-Flush -> DeliveredBoundaryLedger', () => {
   beforeEach(() => {
@@ -175,14 +167,9 @@ describe('Direct Rust WebRTC Hard-Flush -> DeliveredBoundaryLedger', () => {
       currentAgent: agent,
       output: { audio: null as voice.AudioOutput | null },
     });
-    const plane = {
-      flags: { vocalEntrainment: false, duplexAudioMixer: true },
-      pushReferenceFrame: vi.fn(),
-      setOverlapState: vi.fn(),
-    } as unknown as ConstructorParameters<typeof DuplexMixerOutput>[1];
     const mixer = new DuplexMixerOutput(
       new ResumeBufferOutput(new FakeRoomOutput(320), session),
-      plane,
+      makePlane(),
       null,
       'sess-e2e'
     );
@@ -267,5 +254,41 @@ describe('Direct Rust WebRTC Hard-Flush -> DeliveredBoundaryLedger', () => {
     });
     expect(throwRes).toMatchObject({ flushed: false, flushedQueuedMs: 0 });
     expect(throwRes.truncation).toBeUndefined();
+  });
+
+  it('keeps first-pinned 740 ms boundary across follow-up SDK clearBuffer() and boundaryRecorderForSession()', async () => {
+    const fastEnv = { ...ON_ENV, DUPLEX_FAST_BARGE_IN_FLUSH: 'on' };
+    // Repro 1 (no ResumeBufferOutput): immediateYieldFlush -> follow-up SDK clearBuffer()
+    const s1 = new EventEmitter();
+    const mixer1 = new DuplexMixerOutput(new FakeRoomOutput(320), makePlane(), null, 'sess-r1');
+    const ledger1 = makeLedger('r1', REPLY_TEXT, WORD_TIMINGS, 1060);
+    const detach1 = attachDeliveredBoundaryLedger(s1, 'sess-r1', ledger1, ON_ENV);
+    await mixer1.captureFrame(makeFrame(530));
+    await mixer1.captureFrame(makeFrame(530));
+    executeFastBargeInFlush(mixer1, { interrupt: () => mixer1.clearBuffer(ON_ENV) }, fastEnv);
+    expect(ledger1.truncateAtPlayback('r1')).toMatchObject({ playbackMs: 740, deliveredText: 'We checked Thursday morning,' }); // prettier-ignore
+    expect(mixer1.getLastHardFlushBoundary()?.deliveredMs).toBe(740);
+    const hardFlushLogs = () =>
+      logCalls.info.filter((e) => (e as { m?: unknown }).m === 'DIRECT_WEBRTC_HARD_FLUSH_BOUNDARY');
+    expect(hardFlushLogs()).toHaveLength(1);
+    await mixer1.captureFrame(makeFrame(20)); // New reply resets lastHardFlushBoundary
+    expect(mixer1.getLastHardFlushBoundary()).toBeUndefined();
+    detach1();
+
+    // Repro 2 (with ResumeBufferOutput): immediateYieldFlush -> inner.clearBuffer() -> boundaryRecorderForSession()
+    logCalls.info.length = 0;
+    const s2 = Object.assign(new EventEmitter(), { output: { audio: null as voice.AudioOutput | null } }); // prettier-ignore
+    const mixer2 = new DuplexMixerOutput(new ResumeBufferOutput(new FakeRoomOutput(320), s2), makePlane(), null, 'sess-r2'); // prettier-ignore
+    s2.output.audio = mixer2;
+    const ledger2 = makeLedger('r2', REPLY_TEXT, WORD_TIMINGS, 1060);
+    const detach2 = attachDeliveredBoundaryLedger(s2, 'sess-r2', ledger2, ON_ENV);
+    await mixer2.captureFrame(makeFrame(530));
+    await mixer2.captureFrame(makeFrame(530));
+    executeFastBargeInFlush(mixer2, { interrupt: () => { mixer2.clearBuffer(ON_ENV); boundaryRecorderForSession(s2, 'sess-r2', ON_ENV)?.(); } }, fastEnv); // prettier-ignore
+    expect(ledger2.pinnedBoundaryMs('r2')).toBe(740);
+    expect(ledger2.truncateAtPlayback('r2')).toMatchObject({ playbackMs: 740, deliveredText: 'We checked Thursday morning,' }); // prettier-ignore
+    expect(commitHardFlushBoundary({ audioSource: makeStatefulSource(0).source, ledger: ledger2, replyId: 'r2', emittedPlaybackMs: 0, env: ON_ENV })).toMatchObject({ deliveredMs: 740 }); // prettier-ignore
+    expect(hardFlushLogs()).toHaveLength(1);
+    detach2();
   });
 });

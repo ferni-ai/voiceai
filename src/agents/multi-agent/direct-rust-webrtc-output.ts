@@ -128,10 +128,15 @@ export function computeHardFlushDeliveredMs(
   return Math.max(0, Math.round(safeEmitted - safeFlushed));
 }
 
+function unheardWordsOf(truncation: DeliveredTruncationResult | undefined): number {
+  return truncation ? Math.max(0, truncation.totalWordCount - truncation.deliveredWordCount) : 0;
+}
+
 /**
  * Flush `rtc.AudioSource` and immediately commit the flush-adjusted `deliveredMs` into
  * `DeliveredBoundaryLedger.recordInterruptBoundary(replyId, deliveredMs)` when
- * `TASTE2_BOUNDARY_TRUNCATION=on`. Logs structured counts and ms offsets only — zero PII.
+ * `TASTE2_BOUNDARY_TRUNCATION=on`. First-pin-wins: if `replyId` already has a pinned boundary,
+ * preserves it without overwriting or logging a duplicate boundary event. Zero PII in logs.
  */
 export function commitHardFlushBoundary(
   params: HardFlushBoundaryCommitParams
@@ -148,18 +153,23 @@ export function commitHardFlushBoundary(
   const deliveredMs = computeHardFlushDeliveredMs(emittedMs, flushedQueuedMs);
 
   if (!receipt.flushed || !taste2BoundaryTruncationOn(env) || !params.ledger || !replyId) {
+    return { flushed: receipt.flushed, flushedQueuedMs, deliveredMs, unheardWordCount: 0 };
+  }
+
+  const existingPin = params.ledger.pinnedBoundaryMs(replyId);
+  if (existingPin !== undefined) {
+    const truncation = params.ledger.recordInterruptBoundary(replyId, existingPin);
     return {
-      flushed: receipt.flushed,
+      flushed: true,
       flushedQueuedMs,
-      deliveredMs,
-      unheardWordCount: 0,
+      deliveredMs: existingPin,
+      truncation,
+      unheardWordCount: unheardWordsOf(truncation),
     };
   }
 
   const truncation = params.ledger.recordInterruptBoundary(replyId, deliveredMs);
-  const unheardWordCount = truncation
-    ? Math.max(0, truncation.totalWordCount - truncation.deliveredWordCount)
-    : 0;
+  const unheardWordCount = unheardWordsOf(truncation);
   if (truncation) {
     log.info(
       {
@@ -176,11 +186,5 @@ export function commitHardFlushBoundary(
       'DIRECT_WEBRTC_HARD_FLUSH_BOUNDARY'
     );
   }
-  return {
-    flushed: true,
-    flushedQueuedMs,
-    deliveredMs,
-    truncation,
-    unheardWordCount,
-  };
+  return { flushed: true, flushedQueuedMs, deliveredMs, truncation, unheardWordCount };
 }

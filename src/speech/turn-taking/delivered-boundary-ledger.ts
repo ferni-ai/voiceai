@@ -67,6 +67,7 @@ export interface DeliveredBoundaryLedger {
   recordWordTimings(replyId: string, timings: readonly WordTimingEntry[]): void;
   advancePlayback(replyId: string, emittedMs: number): void;
   emittedPlaybackMs: (replyId: string) => number | undefined;
+  pinnedBoundaryMs: (replyId: string) => number | undefined;
   recordInterruptBoundary(
     replyId: string,
     playbackMs?: number
@@ -268,9 +269,14 @@ export function createDeliveredBoundaryLedger(): DeliveredBoundaryLedger {
 
     emittedPlaybackMs: (replyId) => replies.get(replyId)?.playbackMs,
 
+    pinnedBoundaryMs: (replyId) => replies.get(replyId)?.pinnedBoundaryMs,
+
     recordInterruptBoundary(replyId, playbackMs) {
       const entry = replies.get(replyId);
       if (!entry) return undefined;
+      if (entry.pinnedBoundaryMs !== undefined) {
+        return computeTruncation(entry, entry.pinnedBoundaryMs);
+      }
       const cutMs = Math.max(
         0,
         Math.round(

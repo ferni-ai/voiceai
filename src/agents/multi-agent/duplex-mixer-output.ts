@@ -101,6 +101,7 @@ export class DuplexMixerOutput extends voice.AudioOutput {
 
   async captureFrame(frame: AudioFrame): Promise<void> {
     await super.captureFrame(frame);
+    this.lastHardFlushBoundary = undefined;
     if (this.yieldedAtMs > 0 && Date.now() - this.yieldedAtMs >= 500) {
       this.targetGain = 1.0;
       this.currentGain = 1.0;
@@ -152,8 +153,10 @@ export class DuplexMixerOutput extends voice.AudioOutput {
 
   clearBuffer(env: Env = process.env): void {
     resetSpeculativeSonicTurn(this.sessionId);
-    const boundary = this.flushBoundaryContext();
-    this.lastHardFlushBoundary = undefined;
+    const followUpCleanup =
+      this.emittedPlaybackMs === 0 && Boolean(this.lastHardFlushBoundary?.flushed);
+    const boundary = followUpCleanup ? undefined : this.flushBoundaryContext();
+    if (!followUpCleanup) this.lastHardFlushBoundary = undefined;
     this.emittedPlaybackMs = 0;
     this.targetGain = 1.0;
     this.currentGain = 1.0;
@@ -200,6 +203,7 @@ export class DuplexMixerOutput extends voice.AudioOutput {
 
   onPlaybackFinished(ev: voice.PlaybackFinishedEvent): void {
     this.emittedPlaybackMs = 0;
+    this.lastHardFlushBoundary = undefined;
     this.targetGain = 1.0;
     this.currentGain = 1.0;
     this.yieldedAtMs = 0;
