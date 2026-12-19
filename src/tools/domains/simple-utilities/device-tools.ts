@@ -18,7 +18,7 @@ import { getLogger } from '../../../utils/safe-logger.js';
 import { lengthsOf } from '../../../utils/reply-for-log.js';
 import { getToolDescription } from '../../utils/tool-descriptions.js';
 import { trackCapabilityUsage } from './shortcuts-tools.js';
-import { cleanForFirestore } from '../../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../../utils/document-sanitize.js';
 import { refusedPlaceholder } from '../../../utils/placeholder-refusal.js';
 
 const log = getLogger();

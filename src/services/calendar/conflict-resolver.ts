@@ -17,7 +17,7 @@
 import { getLogger } from '../../utils/safe-logger.js';
 import type { Firestore as FirestoreType } from '@google-cloud/firestore';
 import type { CalendarEvent, SyncConflict, ConflictResolution, CalendarProvider } from './types.js';
-import { cleanForFirestore } from '../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../utils/document-sanitize.js';
 import { onCalendarConflictChange } from '../data-layer/hooks/calendar-hooks.js';
 import { getFirestoreDatabase } from '../../config/environment.js';
 

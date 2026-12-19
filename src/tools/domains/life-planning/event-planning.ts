@@ -46,7 +46,7 @@ import type {
 } from '../../../tools/event-planning/types.js';
 
 // Import storage and helpers from extracted module
-import { cleanForFirestore } from '../../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../../utils/document-sanitize.js';
 import {
   loadCaller,
   saveCaller,

@@ -18,7 +18,7 @@ import { getLogger } from '../../utils/safe-logger.js';
 import type { MarketplaceId, UserId } from '../schema/types.js';
 import { calculateRevenueShare, markPayoutComplete, recordUsage } from './index.js';
 import { getPushNotificationsService } from '../../services/push-notifications.js';
-import { cleanForFirestore } from '../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../utils/document-sanitize.js';
 
 // Firestore helpers for marketplace data
 async function savePurchase(purchase: MarketplacePurchase): Promise<void> {

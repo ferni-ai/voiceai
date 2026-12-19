@@ -19,7 +19,7 @@
 
 import { v4 as uuidv4 } from 'uuid';
 import { createLogger } from '../../../utils/safe-logger.js';
-import { cleanForFirestore } from '../../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../../utils/document-sanitize.js';
 import type { Insight, InsightType } from '../types.js';
 import { getFirestoreDatabase } from '../../../config/environment.js';
 import { forgottenPassageCheck, remembered } from '../../recall/forget-every-reader.js';

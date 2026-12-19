@@ -13,7 +13,7 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
-import { cleanForFirestore } from '../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../utils/document-sanitize.js';
 import type { ExecutionRecord, ToolPattern } from './learning-loop.js';
 
 const log = createLogger({ module: 'SemanticIntelligence.Persistence' });

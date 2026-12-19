@@ -13,7 +13,7 @@
 
 import { sharedFirestore, type Firestore } from '../../utils/shared-firestore.js';
 import { createLogger } from '../../utils/safe-logger.js';
-import { cleanForFirestore } from '../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../utils/document-sanitize.js';
 import type {
   UserTriggerProfile,
   SignificantDate,

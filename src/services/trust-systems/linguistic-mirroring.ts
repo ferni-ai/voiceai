@@ -19,7 +19,7 @@ import { createLogger } from '../../utils/safe-logger.js';
 // 🦀 Rust-accelerated word counting
 import { countWordsRust, isTokenCountingAvailable } from '../../memory/rust-accelerator.js';
 import { createPersistenceStore, type PersistenceStore } from '../persistence/index.js';
-import { cleanForFirestore } from '../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../utils/document-sanitize.js';
 
 const log = createLogger({ module: 'LinguisticMirroring' });
 const RUST_COUNTING_AVAILABLE = isTokenCountingAvailable();

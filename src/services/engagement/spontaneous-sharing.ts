@@ -12,7 +12,7 @@ import { getLogger } from '../../utils/safe-logger.js';
 import { loadPersonaBehaviors } from '../persona-behavior-manager.js';
 import type { PersonaRelationshipStage } from '../../types/user-profile.js';
 import { createPersistenceStore, type PersistenceStore } from '../persistence/index.js';
-import { cleanForFirestore } from '../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../utils/document-sanitize.js';
 
 const logger = getLogger().child({ service: 'SpontaneousSharing' });
 

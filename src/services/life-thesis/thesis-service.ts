@@ -8,7 +8,7 @@
 
 import { FieldValue } from '../../utils/firebase-admin-app.js';
 import { getLogger } from '../../utils/safe-logger.js';
-import { cleanForFirestore } from '../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../utils/document-sanitize.js';
 import { onLifeThesisComponentChange } from '../data-layer/hooks/wisdom-hooks.js';
 import type {
   LifeThesis,

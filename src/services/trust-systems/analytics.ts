@@ -12,7 +12,7 @@
 
 import { createLogger } from '../../utils/safe-logger.js';
 import { FieldValue } from '../../utils/firebase-admin-app.js';
-import { removeUndefined, cleanForFirestore } from '../../utils/firestore-utils.js';
+import { removeUndefined, cleanForFirestore } from '../../utils/document-sanitize.js';
 
 const log = createLogger({ module: 'TrustAnalytics' });
 

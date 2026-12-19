@@ -30,7 +30,7 @@ import {
 import { getEmbedding, getEmbeddings } from '../embedding-providers.js';
 import type { SemanticToolDefinition, EmbeddingVector } from '../types.js';
 import { getExampleText, normalizeExamples } from '../types.js';
-import { cleanForFirestore } from '../../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../../utils/document-sanitize.js';
 
 const log = createLogger({ module: 'semantic-router:tool-embedding-index' });
 

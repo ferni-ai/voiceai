@@ -13,7 +13,7 @@
  * @module @ferni/humanization/voice-pattern-learning
  */
 
-import { removeUndefined, cleanForFirestore } from '../../utils/firestore-utils.js';
+import { removeUndefined, cleanForFirestore } from '../../utils/document-sanitize.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'VoicePatternLearning' });

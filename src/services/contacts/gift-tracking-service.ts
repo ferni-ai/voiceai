@@ -13,7 +13,7 @@ import { callLLM } from '../llm-utils.js';
 import { TEMP_CONTENT, MAX_TOKENS_STANDARD } from '../../config/gemini-config.js';
 import { getContact, recordInteraction } from './contact-relationship-service.js';
 import type { Firestore } from '@google-cloud/firestore';
-import { cleanForFirestore } from '../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../utils/document-sanitize.js';
 import { onGiftIdeaChange } from '../data-layer/hooks/contacts-hooks.js';
 
 const log = createLogger({ module: 'GiftTrackingService' });

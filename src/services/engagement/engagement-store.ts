@@ -12,7 +12,7 @@
  * - engagement_profiles/{userId}/team_huddles/{huddleId} - Team huddle history
  */
 
-import { cleanForFirestore } from '../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../utils/document-sanitize.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import { writeUnlessErased, type GuardedWriteDb } from './engagement-write-unless-erased.js';
 import type { EmotionalWeather, RitualStreak, UserRitualProfile } from '../daily-rituals.js';

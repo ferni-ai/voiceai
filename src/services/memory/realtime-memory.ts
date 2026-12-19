@@ -18,7 +18,7 @@
  */
 
 import { getFirestoreDatabase, getGCPProjectId } from '../../config/environment.js';
-import { removeUndefined, cleanForFirestore } from '../../utils/firestore-utils.js';
+import { removeUndefined, cleanForFirestore } from '../../utils/document-sanitize.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import { recordFallback, recordSuccess } from '../observability/firestore-monitor.js';
 import { fallbackCallSummary } from './call-summary-fallback.js';

@@ -10,7 +10,7 @@
 
 import { createLogger } from '../../utils/safe-logger.js';
 import { analyzeImage, generateImageDescription, categorizeImage } from './vision-analysis.js';
-import { cleanForFirestore } from '../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../utils/document-sanitize.js';
 import { onVisualMemoryChange } from '../data-layer/hooks/index.js';
 import type {
   VisualMemory,

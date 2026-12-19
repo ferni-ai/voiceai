@@ -10,7 +10,7 @@
 import { getLogger } from '../../utils/safe-logger.js';
 import { getCustomAgent, getActiveCustomAgents } from './custom-agent-persistence-service.js';
 import type { CustomAgent as ApiCustomAgent } from '../../types/custom-agent-api.js';
-import { cleanForFirestore } from '../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../utils/document-sanitize.js';
 import { runtimeVoiceId } from './custom-agent-voice-policy.js';
 import { CUSTOM_AGENT_PREFIXES } from './custom-agent-ids.js';
 import type {

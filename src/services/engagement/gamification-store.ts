@@ -31,7 +31,7 @@ import {
   Firestore,
   type Query,
 } from '@google-cloud/firestore';
-import { cleanForFirestore, removeUndefined } from '../../utils/firestore-utils.js';
+import { cleanForFirestore, removeUndefined } from '../../utils/document-sanitize.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import {
   awardBadgeOp,

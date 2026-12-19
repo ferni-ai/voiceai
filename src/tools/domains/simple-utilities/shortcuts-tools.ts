@@ -14,7 +14,7 @@ import { llm } from '@livekit/agents';
 import { z } from 'zod';
 import { getLogger } from '../../../utils/safe-logger.js';
 import { getToolDescription } from '../../utils/tool-descriptions.js';
-import { cleanForFirestore } from '../../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../../utils/document-sanitize.js';
 import { refusedPlaceholder } from '../../../utils/placeholder-refusal.js';
 import { isSharedPlaceholderId } from '../../../utils/synthetic-user.js';
 import { handOff } from './shortcut-handoff.js';

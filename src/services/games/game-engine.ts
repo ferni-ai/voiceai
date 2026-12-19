@@ -21,7 +21,7 @@ import {
   recordGuess,
   type MilestoneEvent,
 } from './game-intelligence.js';
-import { cleanForFirestore } from '../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../utils/document-sanitize.js';
 import type {
   GameHistory,
   GameResult,

@@ -175,7 +175,7 @@ export type {
 // ============================================================================
 
 import { type Firestore } from 'firebase-admin/firestore';
-import { removeUndefined } from '../../utils/firestore-utils.js';
+import { removeUndefined } from '../../utils/document-sanitize.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import {
   detectCrisis,

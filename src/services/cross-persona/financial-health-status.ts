@@ -8,9 +8,18 @@
  * @module services/cross-persona/financial-health-status
  */
 
-import type { getFinancialStore } from '../stores/financial-store.js';
+/** Structural port for financial store reads (keeps L3 independent of L1 store module). */
+interface FinancialHealthStorePort {
+  getMainBudget(userId: string): { spent: number; monthlyLimit: number } | null | undefined;
+  getRecentSpendingTriggers(userId: string, days: number): Array<{ emotion: string }>;
+}
 
-type FinancialStore = ReturnType<typeof getFinancialStore>;
+interface SavingsGoalLike {
+  deadline?: string | Date;
+  currentAmount: number;
+  targetAmount: number;
+  createdAt?: string | Date;
+}
 
 export interface FinancialHealth {
   /** False when the user has no budget; budgetUsedPercent is then a placeholder 0 */
@@ -29,9 +38,9 @@ export function emptyFinancialHealth(): FinancialHealth {
 }
 
 export function computeFinancialHealth(
-  store: FinancialStore,
+  store: FinancialHealthStorePort,
   userId: string,
-  goals: ReturnType<FinancialStore['getActiveSavingsGoals']>
+  goals: readonly SavingsGoalLike[]
 ): FinancialHealth {
   const health = emptyFinancialHealth();
 

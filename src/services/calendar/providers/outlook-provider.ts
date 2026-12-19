@@ -42,7 +42,7 @@ const SCOPES = ['openid', 'profile', 'offline_access', 'User.Read', 'Calendars.R
 // ============================================================================
 
 import type { Firestore as FirestoreType } from '@google-cloud/firestore';
-import { cleanForFirestore } from '../../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../../utils/document-sanitize.js';
 import { openTokens, sealTokensForMerge } from '../../../utils/token-at-rest.js';
 
 let db: FirestoreType | null = null;

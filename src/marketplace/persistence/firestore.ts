@@ -12,7 +12,7 @@
  * - marketplace_executions/{executionId} - Execution history
  */
 
-import { removeUndefined, cleanForFirestore } from '../../utils/firestore-utils.js';
+import { removeUndefined, cleanForFirestore } from '../../utils/document-sanitize.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import type {
   AgentManifest,
