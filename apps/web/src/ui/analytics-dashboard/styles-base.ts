@@ -40,9 +40,9 @@ function part1(t: AnalyticsCssTokens): string {
         max-height: 90vh;
         overflow-y: auto;
         background: var(--color-background-elevated);
-        border: 1px solid var(--color-border-subtle, ${t.cBorderSubtle});
+        border: 1px solid ${t.cBorderSubtle};
         border-radius: var(--radius-xl, 1.5rem);
-        box-shadow: var(--shadow-2xl, 0 24px 48px ${t.cShadow});
+        box-shadow: ${t.cShadow};
       }
 
       /* ========================================================================
@@ -53,7 +53,7 @@ function part1(t: AnalyticsCssTokens): string {
         align-items: center;
         justify-content: space-between;
         padding: var(--ma-rest, 21px) var(--ma-silence, 34px);
-        border-bottom: 1px solid var(--color-border-subtle, ${t.cBorderSubtle});
+        border-bottom: 1px solid ${t.cBorderSubtle};
       }
 
       .analytics__title {
