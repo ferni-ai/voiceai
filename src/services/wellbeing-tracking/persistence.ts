@@ -12,7 +12,7 @@
  */
 
 import { getFirestoreDb } from '../superhuman/firestore-utils.js';
-import { cleanForFirestore } from '../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../utils/firestore-document-clean.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import { onWellnessCheckinChange } from '../data-layer/hooks/index.js';
 import type { QueryDocumentSnapshot, DocumentData } from '@google-cloud/firestore';

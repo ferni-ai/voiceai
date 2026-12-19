@@ -30,7 +30,7 @@ import { z } from 'zod';
 import { llm } from '@livekit/agents';
 import { getLogger } from '../../../utils/safe-logger.js';
 import { callWithPersonaVoice } from '../../../services/voice/voice-call.js';
-import { cleanForFirestore } from '../../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../../utils/firestore-document-clean.js';
 import { getFirestoreDb } from '../../../services/superhuman/firestore-utils.js';
 import {
   makeConversationalCall,

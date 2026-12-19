@@ -11,7 +11,7 @@
 
 import { createLogger } from '../../utils/safe-logger.js';
 import { getFirestoreDb, recordDegradation } from './firestore-utils.js';
-import { cleanForFirestore } from '../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../utils/firestore-document-clean.js';
 import { indexValuesAlignment } from '../data-layer/integrations/index.js';
 import {
   onValuesConflictDetected,

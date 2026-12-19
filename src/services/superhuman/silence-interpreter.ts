@@ -19,7 +19,7 @@
 
 import { createLogger } from '../../utils/safe-logger.js';
 import { getFirestoreDb } from './firestore-utils.js';
-import { cleanForFirestore } from '../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../utils/firestore-document-clean.js';
 import { onEmotionalPatternChange } from '../data-layer/hooks/wisdom-hooks.js';
 
 const log = createLogger({ module: 'SilenceInterpreter' });

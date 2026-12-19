@@ -16,7 +16,7 @@
 
 import { Firestore, FieldValue, Timestamp } from '@google-cloud/firestore';
 import { createLogger } from '../../utils/safe-logger.js';
-import { cleanForFirestore } from '../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../utils/firestore-document-clean.js';
 import {
   ALL_CAPABILITIES,
   type SuperhumanCapability,
