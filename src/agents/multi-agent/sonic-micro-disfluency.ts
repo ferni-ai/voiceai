@@ -38,7 +38,10 @@ const CLOSING_RE =
 const ALREADY_FILLED_RE = /\b(?:uh|um|uhm|erm|er)\b/i;
 const ALREADY_LAUGH_RE = /\[laughter\]|\b(?:haha+|ha|heh|hah)\b/i;
 const ALREADY_REPAIR_RE = /\b(?:i mean|wait,? no|or,? actually|well,? actually)\b/i;
-const REACTION_OPENER_RE = /^(Oh|Wait|Honestly|Yeah|Well|Okay|Man|Whoa|Seriously|Nice)(,\s+)(.+)$/;
+const INTERJECTION_OPENER_RE =
+  /^(?:ugh+|ah+|aww+|oof|yikes|heh|haha+|whoa|huh|mm+|hmm+|oh\s+(?:no|man|wow|god|gosh|yeah|wait|boy|geez))\b/i;
+const REACTION_OPENER_RE =
+  /^(Oh(?:\s+(?:man|no|yeah))?|Wait|Honestly|Yeah|Well|Okay|Man|Whoa|Seriously|Nice)(,\s+)(.+)$/;
 const LOWERCASE_SAFE_RE =
   /^(That(?:'s|\b)|This\b|It(?:'s|\b)|She(?:'s|\b)|He(?:'s|\b)|They(?:'re|\b)|You(?:'re|\b)|We(?:'re|\b)|The\b|A\b|My\b|Your\b|There(?:'s|\b)|Here(?:'s|\b)|Honestly\b|Totally\b|Definitely\b|Sounds\b|Classic\b)/;
 
@@ -150,7 +153,8 @@ function maybeThinkingBeat({ leadSpace, trimmed, state }: TextureInput): string 
   const eligible =
     state.turns - state.lastFilledTurn >= FILLED_COOLDOWN_TURNS &&
     currentRate < TARGET_FILLED_PER_100W &&
-    !ALREADY_FILLED_RE.test(trimmed);
+    !ALREADY_FILLED_RE.test(trimmed) &&
+    !INTERJECTION_OPENER_RE.test(trimmed);
   if (!eligible) return null;
   state.filledCount += 1;
   state.lastFilledTurn = state.turns;

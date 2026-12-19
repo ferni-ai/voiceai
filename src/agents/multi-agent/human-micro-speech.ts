@@ -109,7 +109,10 @@ function resolveElasticLength(
   len: number
 ): string {
   if (livingTexture && turnIndex >= 3) {
-    return 'aim for 32-46 natural spoken words (2-3 relaxed sentences with a vivid personal take or playful riff — do NOT stop at a 7-word quip, never a stiff lecture)';
+    if (turnIndex >= 4 && turnIndex % 2 === 0 && mood !== 'playful') {
+      return 'aim for 8-13 natural spoken words (one crisp, witty reaction — vary your pace like a real friend)';
+    }
+    return 'OVERRIDE general brevity on this turn — stretch out to 32-46 natural spoken words (2-3 relaxed sentences with a vivid personal take, concrete detail, or playful riff — do NOT stop at a 7-word quip, never a stiff lecture)';
   }
   if (livingTexture && turnIndex === 2 && (mood === 'playful' || len >= 40)) {
     return 'aim for 16-24 natural spoken words (1-2 lively sentences with a sharp playful take — do NOT stop at a 7-word quip, never a stiff lecture)';
