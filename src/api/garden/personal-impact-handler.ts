@@ -8,7 +8,7 @@
 
 import type { ServerResponse } from 'http';
 import { sendError, sendJSON } from '../helpers.js';
-import type { PersonalImpactData } from './founders-fixtures.js';
+import type { PersonalImpactData } from './founders-mock-data.js';
 import { gardenLog, getGardenFirestore } from './garden-db.js';
 
 /** GET /api/garden/personal-impact/:userId */

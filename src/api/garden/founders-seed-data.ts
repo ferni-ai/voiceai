@@ -8,6 +8,7 @@
  */
 
 import type { IncomingMessage, ServerResponse } from 'http';
+import { Timestamp } from 'firebase-admin/firestore';
 import { cleanForFirestore } from '../../utils/firestore-utils.js';
 import { sendError, sendJSON } from '../helpers.js';
 import {
@@ -15,7 +16,7 @@ import {
   MOCK_FOUNDERS,
   MOCK_MILESTONES,
   MOCK_STORIES,
-} from './founders-fixtures.js';
+} from './founders-mock-data.js';
 import { gardenLog, getGardenFirestore } from './garden-db.js';
 
 /**
@@ -47,7 +48,7 @@ export async function seedFoundersData(): Promise<{
             conversationsThisMonth: MOCK_FOUNDER_STATS.conversationsThisMonth,
             featuresUnlocked: MOCK_FOUNDER_STATS.featuresUnlocked,
             monthlyRecurring: MOCK_FOUNDER_STATS.monthlyRecurring,
-            lastUpdated: new Date(),
+            lastUpdated: Timestamp.fromDate(new Date()),
           })
         );
       result.stats = true;
@@ -62,8 +63,8 @@ export async function seedFoundersData(): Promise<{
           db.collection('founders').doc(founder.id),
           cleanForFirestore({
             ...founder,
-            joinedAt: new Date(founder.joinedAt),
-            createdAt: new Date(),
+            joinedAt: Timestamp.fromDate(new Date(founder.joinedAt)),
+            createdAt: Timestamp.fromDate(new Date()),
           })
         );
         result.founders++;
@@ -81,7 +82,7 @@ export async function seedFoundersData(): Promise<{
           cleanForFirestore({
             ...story,
             approved: true,
-            createdAt: new Date(),
+            createdAt: Timestamp.fromDate(new Date()),
           })
         );
         result.stories++;
@@ -98,8 +99,10 @@ export async function seedFoundersData(): Promise<{
           db.collection('community_milestones').doc(milestone.id),
           cleanForFirestore({
             ...milestone,
-            reachedAt: milestone.reachedAt ? new Date(milestone.reachedAt) : null,
-            createdAt: new Date(),
+            reachedAt: milestone.reachedAt
+              ? Timestamp.fromDate(new Date(milestone.reachedAt))
+              : null,
+            createdAt: Timestamp.fromDate(new Date()),
           })
         );
         result.milestones++;

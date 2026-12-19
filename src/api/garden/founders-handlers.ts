@@ -18,7 +18,7 @@ import {
   MOCK_FOUNDERS,
   MOCK_MILESTONES,
   MOCK_STORIES,
-} from './founders-fixtures.js';
+} from './founders-mock-data.js';
 import { seedFoundersData } from './founders-seed-data.js';
 import { gardenLog, getGardenFirestore } from './garden-db.js';
 

@@ -4,7 +4,7 @@
  * Shared response shapes and dev/emulator mock fixtures for the Founders
  * Journey endpoints under `/api/garden/*`.
  *
- * @module api/garden/founders-fixtures
+ * @module api/garden/founders-mock-data
  */
 
 export interface FounderStatsData {
