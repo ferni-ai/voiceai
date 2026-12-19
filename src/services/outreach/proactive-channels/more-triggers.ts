@@ -24,7 +24,7 @@ import {
   youSaidYoud,
 } from '../../superhuman/commitment-follow-up.js';
 import { getFirestoreDb } from '../../superhuman/firestore-utils.js';
-import { shownRows, singleWriterFor } from '../../superhuman/commitment-single-writer.js';
+import { shownRows, singleWriterFor } from '../../superhuman/index.js';
 import { flagForUser } from '../../platform/cohort-flags.js';
 import type { ForgottenCheck } from '../../../memory/index.js';
 import type { ProactiveTrigger } from './types.js';
