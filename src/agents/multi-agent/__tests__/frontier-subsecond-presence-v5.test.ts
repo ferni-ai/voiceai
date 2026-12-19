@@ -135,7 +135,7 @@ describe('Frontier v5 Sub-Second Latency, Breath-Valley Presence & Rust Prosody 
       isFinal: false,
     });
     expect(evals.at(-1)?.action).toBe('pre_tighten');
-    expect(evals.at(-1)?.appliedMinDelayMs).toBe(120);
+    expect(evals.at(-1)?.appliedMinDelayMs).toBe(60);
     expect(lastSnap.preTightenCount).toBe(1);
     expect(lastSnap.tagHoldCount).toBe(2);
     detach?.();
