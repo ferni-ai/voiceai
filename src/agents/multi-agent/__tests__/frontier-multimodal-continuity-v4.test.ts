@@ -320,15 +320,15 @@ describe('Frontier Multimodal & Continuity v4 E2E', () => {
       (s) => shapes.push(s)
     );
 
-    // Casual finished turn -> 100 ms minDelay + crisp 1-2 sentence volley cue
+    // Casual finished turn -> 60 ms minDelay + crisp 1-2 sentence volley cue
     sessionEmitter.emit('user_input_transcribed', {
       transcript: 'Had a really long day at work today.',
       isFinal: true,
     });
-    expect(shapes[0]?.minDelayMs).toBe(100);
+    expect(shapes[0]?.minDelayMs).toBe(60);
     expect(shapes[0]?.brevityApplied).toBe(true);
     expect(updateOptions).toHaveBeenCalledWith({
-      turnHandling: { endpointing: { minDelay: 100 } },
+      turnHandling: { endpointing: { minDelay: 60 } },
     });
 
     // Explicit list request -> allows full depth without artificial brevity cap

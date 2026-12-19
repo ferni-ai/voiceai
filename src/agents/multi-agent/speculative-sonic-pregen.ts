@@ -26,12 +26,14 @@ const log = createLogger({ module: 'SpeculativeSonicPregen' });
 const DECLICK_RAMP_MS = 8;
 const MIN_OVERLAP_RATIO = 0.72;
 const MIN_DRAFT_WORDS = 4;
+const MAX_STAGED_FRAMES = 60; // 1.2 s @ 20 ms/frame
 
 interface SpeculativeSonicState {
   armed: boolean;
   draftTranscript: string;
   armedAtMs: number;
   polishNextFrame: boolean;
+  stagedFrames: AudioFrame[];
 }
 
 const statesBySession = new Map<string, SpeculativeSonicState>();
@@ -48,6 +50,7 @@ function getOrCreateState(sessionId: string): SpeculativeSonicState {
       draftTranscript: '',
       armedAtMs: 0,
       polishNextFrame: false,
+      stagedFrames: [],
     };
     statesBySession.set(sessionId, state);
   }
@@ -112,7 +115,41 @@ export function armSpeculativeSonicTurn(
   state.draftTranscript = draftTranscript.trim();
   state.armedAtMs = nowMs;
   state.polishNextFrame = false;
+  state.stagedFrames = [];
   return true;
+}
+
+/** v26: Stage a pre-synthesized Sonic-3.6 PCM frame isolated from live WebRTC playout. */
+export function stageSpeculativePcmFrame(sessionId: string, frame: AudioFrame): number {
+  const state = statesBySession.get(sessionId);
+  if (!state || !state.armed) return 0;
+  if (state.stagedFrames.length >= MAX_STAGED_FRAMES) {
+    state.stagedFrames.shift();
+  }
+  state.stagedFrames.push(frame);
+  return state.stagedFrames.length;
+}
+
+/** v26: Commit staged Sonic-3.6 PCM frames with 8 ms click-free onset fade, clearing staging. */
+export function commitSpeculativePcmFrames(sessionId: string): AudioFrame[] {
+  const state = statesBySession.get(sessionId);
+  if (!state || state.stagedFrames.length === 0) return [];
+  const frames = state.stagedFrames;
+  state.stagedFrames = [];
+  frames[0] = applyDeclickFadeIn(frames[0]);
+  return frames;
+}
+
+/** v26: Silently drop staged speculative frames with 0 audio leaked to WebRTC. */
+export function abortSpeculativePcmFrames(sessionId: string): number {
+  const state = statesBySession.get(sessionId);
+  if (!state) return 0;
+  const dropped = state.stagedFrames.length;
+  state.stagedFrames = [];
+  state.armed = false;
+  state.draftTranscript = '';
+  state.polishNextFrame = false;
+  return dropped;
 }
 
 /**
@@ -137,6 +174,7 @@ export function resolveSpeculativeSonicCommit(
 
   if (overlap < MIN_OVERLAP_RATIO) {
     state.polishNextFrame = false;
+    state.stagedFrames = [];
     log.debug({ sessionId, overlap, leadMs }, 'SPECULATIVE_SONIC_MISS');
     return { outcome: 'miss', leadMs };
   }
@@ -172,6 +210,7 @@ export function resetSpeculativeSonicTurn(
     state.armed = false;
     state.draftTranscript = '';
     state.polishNextFrame = false;
+    state.stagedFrames = [];
   }
   if (removeSession) statesBySession.delete(sessionId);
 }
