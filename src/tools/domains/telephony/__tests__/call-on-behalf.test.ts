@@ -88,6 +88,7 @@ import {
   createCallOnBehalfTool,
   registerOnBehalfCallInitiator,
 } from '../call-on-behalf.js';
+import { callOnBehalfUrgencySchema } from '../call-on-behalf-schema.js';
 
 function createMockContext(): ToolContext {
   return {
@@ -311,6 +312,80 @@ describe('Call On Behalf Tool', () => {
       expect(vi.mocked(checkCallCompliance)).toHaveBeenCalledWith(
         expect.objectContaining({ recordingConsent: sent })
       );
+    });
+  });
+
+  // #4472: the model states urgency; one classifier for the type (call-type.ts). Fictional people.
+  describe('CALL_TYPE_STATED_URGENCY', () => {
+    const LINDA = { id: '1', name: 'Linda', phone: '555-123-4567', relationship: 'mother' };
+    const DOCTOR = { ...LINDA, name: 'Dr. Linda', relationship: 'family doctor' };
+    const NOT_URGENT = "tell her it's not urgent, she can call Sam back tomorrow";
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    async function call(params: Record<string, unknown>, contact: object = LINDA) {
+      mockSearchContacts.mockResolvedValue([contact]);
+      const { checkCallCompliance } = await import('../compliance.js');
+      vi.mocked(checkCallCompliance).mockClear();
+      const tool = createCallOnBehalfTool(mockContext);
+      const reply = String(await tool.execute({ contactQuery: 'Linda', ...params }));
+      return { reply, request: vi.mocked(checkCallCompliance).mock.calls[0]?.[0] };
+    }
+
+    it('flag off: main\'s parameters, and "not urgent" still makes an emergency call', async () => {
+      expect(createCallOnBehalfTool(mockContext).parameters).toBe(callOnBehalfSchema);
+      const { reply, request } = await call({ purpose: NOT_URGENT });
+      expect(request).toMatchObject({ callType: 'emergency', requiresHIPAA: false });
+      expect(reply).toContain('Linda (emergency) now');
+    });
+
+    it('flag on: "not urgent" to Linda (mother) stays a warm personal call', async () => {
+      vi.stubEnv('CALL_TYPE_STATED_URGENCY', 'on');
+      expect(createCallOnBehalfTool(mockContext).parameters).toBe(callOnBehalfUrgencySchema);
+      const { reply, request } = await call({ purpose: NOT_URGENT });
+      expect(request).toMatchObject({ callType: 'personal', requiresHIPAA: false });
+      expect(reply).not.toContain('(emergency)');
+      expect(reply).toContain('Linda now to');
+    });
+
+    // Text chat (telephony-executor.ts) calls execute with no `urgent`: the purpose is read.
+    it('flag on, urgent unstated: "it\'s urgent" is an emergency, "not urgent" is not', async () => {
+      vi.stubEnv('CALL_TYPE_STATED_URGENCY', 'on');
+      const real = await call({ purpose: "her car broke down, it's urgent" });
+      expect(real.request).toMatchObject({ callType: 'emergency' });
+      const calm = await call({ purpose: 'not urgent, just say hi' });
+      expect(calm.request).toMatchObject({ callType: 'personal' });
+    });
+
+    it('flag on: urgent: false from the model beats the words', async () => {
+      vi.stubEnv('CALL_TYPE_STATED_URGENCY', 'on');
+      const purpose = "her car broke down, it's urgent";
+      const { request } = await call({ purpose, urgent: false });
+      expect(request).toMatchObject({ callType: 'personal' });
+    });
+
+    it('flag on: urgent: true from the model makes it an emergency', async () => {
+      vi.stubEnv('CALL_TYPE_STATED_URGENCY', 'on');
+      const { request } = await call({ purpose: 'ask her to call Sam back', urgent: true });
+      expect(request).toMatchObject({ callType: 'emergency' });
+    });
+
+    it('flag on: the family doctor gets the HIPAA handling, urgent or not', async () => {
+      const off = await call({ purpose: 'move my appointment' }, DOCTOR);
+      expect(off.request).toMatchObject({ callType: 'personal', requiresHIPAA: false }); // main
+      vi.stubEnv('CALL_TYPE_STATED_URGENCY', 'on');
+      const calm = await call({ purpose: 'move my appointment' }, DOCTOR);
+      expect(calm.request).toMatchObject({ callType: 'business', requiresHIPAA: true });
+      const urgent = await call({ purpose: 'move my appointment', urgent: true }, DOCTOR);
+      expect(urgent.request).toMatchObject({ callType: 'emergency', requiresHIPAA: true });
+    });
+
+    it("urgent: kept by the flag-on parameters, dropped by main's", () => {
+      const input = { contactQuery: 'Linda', purpose: 'call her back', urgent: true };
+      expect(callOnBehalfUrgencySchema.parse(input).urgent).toBe(true);
+      expect('urgent' in callOnBehalfSchema.parse(input)).toBe(false);
     });
   });
 });
