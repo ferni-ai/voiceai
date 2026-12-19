@@ -157,14 +157,23 @@ function dispatchSmartTurnEval(params: {
   readonly plane: SmartTurnPlaneLike;
   readonly endpointActuator: VapEndpointingActuator;
   readonly latestTranscript: string;
+  readonly latestIsFinal: boolean;
   readonly trigger: 'vad_end' | 'transcript';
   readonly textEotProb?: number;
   readonly delightOn: boolean;
   readonly getSeq: () => number;
   readonly nextSeq: () => number;
 }): void {
-  const { sessionId, plane, endpointActuator, latestTranscript, trigger, textEotProb, delightOn } =
-    params;
+  const {
+    sessionId,
+    plane,
+    endpointActuator,
+    latestTranscript,
+    latestIsFinal,
+    trigger,
+    textEotProb,
+    delightOn,
+  } = params;
   if (latestTranscript.length > 0 && isTrailingTagSetupClause(latestTranscript)) {
     params.nextSeq();
     const isStoryOpener = delightOn && isStoryOpenerClause(latestTranscript);
@@ -187,7 +196,10 @@ function dispatchSmartTurnEval(params: {
   const unpunctuated = !TERMINAL_PUNCT_RE.test(latestTranscript);
   const wordCount = latestTranscript ? latestTranscript.split(/\s+/).filter(Boolean).length : 0;
   const acousticUnpunctEligible =
-    unpunctuated && wordCount >= 4 && !INCOMPLETE_CONNECTOR_RE.test(latestTranscript);
+    latestIsFinal &&
+    unpunctuated &&
+    wordCount >= 4 &&
+    !INCOMPLETE_CONNECTOR_RE.test(latestTranscript);
   const finish = (evaluation: AcousticEotEvaluation): void => {
     if (seq !== params.getSeq()) return;
     applyEvaluationResult({
@@ -239,6 +251,7 @@ export function attachSmartTurnVadEot(
   );
 
   let latestTranscript = '';
+  let latestIsFinal = false;
   let evalSeq = 0;
   const getSeq = (): number => evalSeq;
   const nextSeq = (): number => ++evalSeq;
@@ -250,6 +263,7 @@ export function attachSmartTurnVadEot(
       plane,
       endpointActuator,
       latestTranscript,
+      latestIsFinal,
       trigger: 'vad_end',
       delightOn,
       getSeq,
@@ -258,7 +272,10 @@ export function attachSmartTurnVadEot(
   };
   const onTranscript = (ev: unknown): void => {
     const t = (ev as { transcript?: string; isFinal?: boolean } | undefined) ?? {};
-    if (t.transcript) latestTranscript = t.transcript.trim();
+    if (t.transcript) {
+      latestTranscript = t.transcript.trim();
+      latestIsFinal = Boolean(t.isFinal);
+    }
     if (!latestTranscript) return;
     if (isTrailingTagSetupClause(latestTranscript) || t.isFinal) {
       dispatchSmartTurnEval({
@@ -266,6 +283,7 @@ export function attachSmartTurnVadEot(
         plane,
         endpointActuator,
         latestTranscript,
+        latestIsFinal,
         trigger: 'transcript',
         textEotProb: t.isFinal ? 0.82 : undefined,
         delightOn,
@@ -278,6 +296,7 @@ export function attachSmartTurnVadEot(
     if ((ev as { newState?: string } | undefined)?.newState !== 'speaking') return;
     evalSeq += 1;
     latestTranscript = '';
+    latestIsFinal = false;
     plane.perception?.resetTurn();
     endpointActuator.restoreBaseDelay();
   };
