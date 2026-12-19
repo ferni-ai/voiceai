@@ -23,7 +23,7 @@ import {
   buildStepHeader,
   createElement,
 } from './agent-page-builder/dom-helpers.js';
-import { buildAgentStep, buildBrandStep } from './agent-page-builder/step-identity-brand.js';
+import { buildAgentStep, buildBrandStep } from './agent-page-builder/step-agent-brand.js';
 import {
   buildFooter,
   buildPreviewStep,

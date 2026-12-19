@@ -1,7 +1,7 @@
 /**
- * Agent identity and brand color step builders for Agent Page Builder.
+ * Agent info and brand color step builders for Agent Page Builder.
  *
- * @module agent-page-builder/step-identity-brand
+ * @module agent-page-builder/step-agent-brand
  */
 
 import { t } from '../../i18n/index.js';
