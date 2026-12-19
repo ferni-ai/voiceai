@@ -136,3 +136,4 @@ export {
   validateAgentManifest,
   validateToolManifest,
 } from './schema/validation.js';
+export type { AgentManifest, ToolManifest } from './schema/types.js';

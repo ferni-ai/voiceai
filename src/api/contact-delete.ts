@@ -8,7 +8,7 @@
 
 import type { IncomingMessage, ServerResponse } from 'http';
 import { createLogger } from '../utils/safe-logger.js';
-import { removePerson } from '../services/contacts/person-removal.js';
+import { removePerson } from '../services/contacts/index.js';
 import { getUserId, sendError, sendJSON } from './helpers.js';
 
 const log = createLogger({ module: 'ContactsAPI' });

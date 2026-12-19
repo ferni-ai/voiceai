@@ -20,10 +20,7 @@ import {
   linkFields,
 } from '../../services/identity/link-state.js';
 import { disconnectGoogleCalendar } from '../../services/identity/google-calendar-disconnect.js';
-import {
-  getCalendarBusyProfile,
-  syncCalendarToOutreach,
-} from '../../services/scheduling/calendar-busy-detection.js';
+import { getCalendarBusyProfile, syncCalendarToOutreach } from '../../services/scheduling/index.js';
 import { appleCalendarProvider } from '../../services/calendar/providers/apple-provider.js';
 import { outlookCalendarProvider } from '../../services/calendar/providers/outlook-provider.js';
 import { outlookStatusLinked } from '../../services/calendar/index.js';

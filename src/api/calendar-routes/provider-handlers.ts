@@ -16,7 +16,7 @@ import {
   registerUser as registerApplePolling,
   unregisterUser as unregisterApplePolling,
   pollUser as pollAppleUser,
-} from '../../services/calendar/polling/apple-polling.js';
+} from '../../services/calendar/polling/index.js';
 import {
   createSubscription as createOutlookSubscription,
   stopAllUserSubscriptions as stopOutlookSubscriptions,

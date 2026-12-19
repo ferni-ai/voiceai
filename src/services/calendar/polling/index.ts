@@ -5,3 +5,4 @@
  * @module services/calendar/polling
  */
 export { loadRegisteredUsers, startPolling, stopPolling } from './apple-polling.js';
+export { pollUser, registerUser, unregisterUser } from './apple-polling.js';

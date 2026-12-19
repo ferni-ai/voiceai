@@ -14,7 +14,7 @@ import { readCallSummaries } from '../../memory/storage/call-summaries.js';
 import { flagOn } from '../../config/env-flag.js';
 import { sendJson } from './helpers.js';
 import { runNightlyOntologyWires } from './ontology-wires-hook.js';
-import type { PonderJobResult } from '../../intelligence/pondering/ponder-job.js';
+import type { PonderJobResult } from '../../intelligence/pondering/index.js';
 
 const log = createLogger({ module: 'IntelligenceJobs' });
 

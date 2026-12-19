@@ -39,7 +39,7 @@ import {
 import {
   getAllCapabilityTelemetry,
   getBufferStats,
-} from '../../../services/better-than-human-validation/production-telemetry.js';
+} from '../../../services/better-than-human-validation/index.js';
 import {
   runFullBenchmark,
   formatBenchmarkReport,

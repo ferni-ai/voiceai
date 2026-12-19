@@ -145,3 +145,6 @@ export default {
 
 // Encapsulated public type re-exports
 export type { ContactRelationship } from './contact-relationship-service.js';
+export { removePerson } from './person-removal.js';
+export { findContactByPhone, markContactResponded } from './optimal-timing.js';
+export type { DayOfWeek, TimeSlot } from './optimal-timing.js';
