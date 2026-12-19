@@ -22,7 +22,6 @@ import { getFirestoreDb } from '../../utils/firestore-utils.js';
 
 const ROOT_COLLECTION = 'bogle_users';
 const SUB_COLLECTION = 'frontier_cognitive';
-const COGNITIVE_DOCS = ['state', 'narrative', 'deliberations', 'online_outcomes', 'nightly_inputs'];
 const MAX_TRACKED_SESSIONS = 256;
 const MAX_TIMESTAMPS_PER_SESSION = 16;
 
@@ -80,9 +79,19 @@ function round4(v: number): number {
   return Number(Math.max(0, Math.min(1, v)).toFixed(4));
 }
 
-/** Records a live caller barge-in timestamp in a bounded per-session ring buffer. */
-export function recordSessionBargeIn(sessionId: string, nowMs = Date.now()): number {
-  const key = sessionId.trim().slice(0, 128);
+function normalizeBargeInKey(userId: string, sessionId: string): string {
+  const u = userId.trim().slice(0, 64);
+  const s = sessionId.trim().slice(0, 128);
+  return u && s ? `${u}:${s}` : '';
+}
+
+/** Records a live caller barge-in timestamp in a bounded per-member, per-session ring buffer. */
+export function recordSessionBargeIn(
+  userId: string,
+  sessionId: string,
+  nowMs = Date.now()
+): number {
+  const key = normalizeBargeInKey(userId, sessionId);
   if (!key) return 0;
   if (!sessionBargeIns.has(key) && sessionBargeIns.size >= MAX_TRACKED_SESSIONS) {
     const oldest = sessionBargeIns.keys().next().value;
@@ -94,20 +103,23 @@ export function recordSessionBargeIn(sessionId: string, nowMs = Date.now()): num
   return next.length;
 }
 
-/** Counts caller barge-ins within the rolling window (default 90 seconds). */
+/** Counts caller barge-ins within the rolling window (default 90 seconds) scoped by user + session. */
 export function countRecentBargeIns(
+  userId: string,
   sessionId: string,
   nowMs = Date.now(),
   windowMs = 90_000
 ): number {
-  const list = sessionBargeIns.get(sessionId.trim());
+  const key = normalizeBargeInKey(userId, sessionId);
+  if (!key) return 0;
+  const list = sessionBargeIns.get(key);
   if (!list || list.length === 0) return 0;
   const cutoff = nowMs - Math.max(1_000, windowMs);
   const recent = list.filter((ts) => ts >= cutoff);
   if (recent.length === 0) {
-    sessionBargeIns.delete(sessionId.trim());
+    sessionBargeIns.delete(key);
   } else if (recent.length !== list.length) {
-    sessionBargeIns.set(sessionId.trim(), recent);
+    sessionBargeIns.set(key, recent);
   }
   return Math.min(10, recent.length);
 }
@@ -233,8 +245,9 @@ export async function forgetUserBelief(
 
   if (target.scope === 'all') {
     const base = db.collection(ROOT_COLLECTION).doc(userId).collection(SUB_COLLECTION);
-    await Promise.all(COGNITIVE_DOCS.map((docId) => base.doc(docId).delete()));
-    return { erased: true, removedCount: COGNITIVE_DOCS.length };
+    const docRefs = await base.listDocuments();
+    await Promise.all(docRefs.map((ref) => ref.delete()));
+    return { erased: true, removedCount: docRefs.length };
   }
 
   const state = await loadUserCognitiveState(userId, db);

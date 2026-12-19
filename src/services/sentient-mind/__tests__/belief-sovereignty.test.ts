@@ -17,9 +17,16 @@ function createMockFirestore(): {
 } {
   const store = new Map<string, Record<string, unknown>>();
   const makeDoc = (path: string) => ({
-    collection: (sub: string) => ({
-      doc: (id: string) => makeDoc(`${path}/${sub}/${id}`),
-    }),
+    collection: (sub: string) => {
+      const prefix = `${path}/${sub}/`;
+      return {
+        doc: (id: string) => makeDoc(`${prefix}${id}`),
+        listDocuments: async () =>
+          [...store.keys()]
+            .filter((k) => k.startsWith(prefix) && !k.slice(prefix.length).includes('/'))
+            .map((k) => makeDoc(k)),
+      };
+    },
     get: async () => ({
       exists: store.has(path),
       data: () => store.get(path),
@@ -137,6 +144,8 @@ describe('Sentient Mind S5 — Belief Sovereignty, Barge-In Buffer & Semantic Tu
         { title: 'Launch 2027', domain: 'work', lastTouchedIso: '2026-12-18T00:00:00Z' },
       ],
     });
+    // Plant an arbitrary future document to verify collection-wide erasure (not hardcoded list)
+    store.set('bogle_users/u_sov/frontier_cognitive/future_custom_doc', { marker: true });
 
     const before = await inspectUserBeliefs('u_sov', db);
     expect(before?.playbooks.length).toBe(2);
@@ -154,16 +163,25 @@ describe('Sentient Mind S5 — Belief Sovereignty, Barge-In Buffer & Semantic Tu
 
     const all = await forgetUserBelief('u_sov', { scope: 'all' }, db);
     expect(all.erased).toBe(true);
+    expect(all.removedCount).toBe(3);
     expect(store.has('bogle_users/u_sov/frontier_cognitive/state')).toBe(false);
     expect(store.has('bogle_users/u_sov/frontier_cognitive/narrative')).toBe(false);
+    expect(store.has('bogle_users/u_sov/frontier_cognitive/future_custom_doc')).toBe(false);
   });
 
-  it('tracks rolling barge-ins and scores semantic withdrawal vs warm close vs high-stakes conviction', () => {
+  it('tracks per-member rolling barge-ins (including >128 char IDs) and scores semantic turn cues', () => {
     const t0 = 1_000_000;
-    recordSessionBargeIn('sess-rolling', t0);
-    recordSessionBargeIn('sess-rolling', t0 + 10_000);
-    expect(countRecentBargeIns('sess-rolling', t0 + 20_000, 90_000)).toBe(2);
-    expect(countRecentBargeIns('sess-rolling', t0 + 200_000, 90_000)).toBe(0);
+    recordSessionBargeIn('u_alice', 'sess-rolling', t0);
+    recordSessionBargeIn('u_alice', 'sess-rolling', t0 + 10_000);
+    expect(countRecentBargeIns('u_alice', 'sess-rolling', t0 + 20_000, 90_000)).toBe(2);
+    // Different member with identical sessionId string is isolated
+    expect(countRecentBargeIns('u_bob', 'sess-rolling', t0 + 20_000, 90_000)).toBe(0);
+    expect(countRecentBargeIns('u_alice', 'sess-rolling', t0 + 200_000, 90_000)).toBe(0);
+
+    // 129-character sessionId normalizes identically across record and count
+    const longSessionId = 's'.repeat(129);
+    recordSessionBargeIn('u_alice', longSessionId, t0);
+    expect(countRecentBargeIns('u_alice', longSessionId, t0 + 5_000, 90_000)).toBe(1);
 
     const withdrawal = scoreSemanticTurnCues('Sure, fine, thanks.', [130], -0.6);
     const warmClose = scoreSemanticTurnCues('Okay, awesome, really appreciate it!', [130], 0.8);

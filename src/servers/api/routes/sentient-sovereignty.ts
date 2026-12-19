@@ -108,9 +108,9 @@ export async function handleSentientSovereigntyRoutes(
       : 0;
   const sessionId = typeof rec.sessionId === 'string' ? rec.sessionId : '';
   if (rec.recordBargeIn === true && sessionId) {
-    recordSessionBargeIn(sessionId);
+    recordSessionBargeIn(userId, sessionId);
   }
-  const recentBargeIns = sessionId ? countRecentBargeIns(sessionId) : 0;
+  const recentBargeIns = sessionId ? countRecentBargeIns(userId, sessionId) : 0;
   const cues = scoreSemanticTurnCues(rec.utterance, priorTurnLengths, vocalValence);
   sendJson(res, 200, { success: true, cues, recentBargeIns });
   return true;
