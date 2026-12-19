@@ -20,6 +20,7 @@ import {
   type DailyObservation,
 } from '../../../services/personal-scm/index.js';
 import { parseJsonBodySafe } from '../../../utils/ddos-protection.js';
+import { handlePostFrontierSynthesisRoutes } from './post-frontier-synthesis.js';
 
 const MAX_VARIABLES = 16;
 const MAX_OBSERVATIONS = 365;
@@ -77,6 +78,8 @@ export async function handleFrontierScmRoutes(
   res: ServerResponse,
   pathname: string
 ): Promise<boolean> {
+  if (pathname === '/api/ambient-mode/scm/post-frontier/avoidance-voids')
+    return handlePostFrontierSynthesisRoutes(req, res, pathname);
   if (pathname !== '/api/ambient-mode/scm/analyze') return false;
   if (!flagOn('FRONTIER_PERSONAL_SCM')) return false;
 
