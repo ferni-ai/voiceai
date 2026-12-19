@@ -73,43 +73,6 @@ export function startSpeculativeExecution(
   );
 }
 
-/**
- * Resolve speculative execution against final transcript.
- * Returns the speculative result if overlap is sufficient, null otherwise.
- */
-export async function resolveSpeculativeExecution(
-  sessionId: string,
-  finalTranscript: string
-): Promise<string | null> {
-  const session = activeSessions.get(sessionId);
-  if (!session || !session.generationPromise) {
-    return null;
-  }
-
-  const overlap = calculateOverlap(session.partialTranscript, finalTranscript);
-
-  if (overlap >= 0.8) {
-    try {
-      const result = await session.generationPromise;
-      const savedMs = Date.now() - session.startedAt;
-      log.info(
-        { sessionId, overlap: overlap.toFixed(2), savedMs },
-        'Speculative hit! Reusing LLM result'
-      );
-      activeSessions.delete(sessionId);
-      return result;
-    } catch {
-      activeSessions.delete(sessionId);
-      return null;
-    }
-  } else {
-    session.abortController.abort();
-    activeSessions.delete(sessionId);
-    log.debug({ sessionId, overlap: overlap.toFixed(2) }, 'Speculative miss, aborting');
-    return null;
-  }
-}
-
 /** Cancel all speculative executions for a session */
 export function cancelSpeculativeExecution(sessionId: string): void {
   const session = activeSessions.get(sessionId);
