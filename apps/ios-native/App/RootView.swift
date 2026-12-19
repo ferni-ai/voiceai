@@ -61,32 +61,27 @@ struct RootView: View {
             }
             .onChange(of: CrisisMarker.thisCall || CrisisMarker.latestCallHadCrisis, initial: true) { _, crisis in
                 if crisis { PlayDelightCleanup.clearWidget() }
-                model.liveActivity.syncPushToStartAccount(uid: model.account.user?.uid, hadCrisis: crisis)
             }
-            .onChange(of: model.account.user?.uid) { _, uid in
-                if uid == nil { UniversalLinkStore.shared.clear() }
-                model.liveActivity.syncPushToStartAccount(
-                    uid: uid,
-                    hadCrisis: CrisisMarker.thisCall || CrisisMarker.latestCallHadCrisis
-                )
-            }
-            .task {
-                model.liveActivity.startObservingPushToStartTokens(
-                    api: model.api,
-                    uidProvider: { model.account.user?.uid },
-                    hadCrisisProvider: { CrisisMarker.thisCall || CrisisMarker.latestCallHadCrisis }
-                )
+            .onChange(of: model.account.user?.uid, initial: true) { old, uid in
+                if old != nil, uid == nil { UniversalLinkStore.shared.clear() }
+                guard let uid else { return }
+                Task {
+                    if await UniversalLinkStore.shared.redeemPendingReferral(api: model.api, uid: uid) == .redeemed {
+                        model.notice = String(localized: "Invite applied")
+                        model.noticeDetail = String(localized: "Your friend's invite bonus is ready in your garden.")
+                    }
+                }
             }
             .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
                 guard let url = activity.webpageURL,
-                      let link = UniversalLinkStore.shared.handle(url) else { return }
-                switch link {
-                case .referral(let code, _):
-                    model.notice = String(localized: "Invite saved")
-                    model.noticeDetail = String(localized: "Ferni kept your invite code (\(code)) ready.")
-                case .approval(let id, _):
-                    model.notice = String(localized: "Pending approval received")
-                    model.noticeDetail = String(localized: "Approval \(id) is ready to review in Ferni.")
+                      UniversalLinkStore.shared.handle(url) != nil else { return }
+                Task {
+                    if await UniversalLinkStore.shared.redeemPendingReferral(
+                        api: model.api, uid: model.account.user?.uid
+                    ) == .redeemed {
+                        model.notice = String(localized: "Invite applied")
+                        model.noticeDetail = String(localized: "Your friend's invite bonus is ready in your garden.")
+                    }
                 }
             }
             .alert(model.notice ?? "", isPresented: Binding(

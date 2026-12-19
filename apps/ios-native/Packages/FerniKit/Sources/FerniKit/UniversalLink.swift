@@ -1,16 +1,17 @@
 import Foundation
 import Observation
+import OSLog
 
-/// Verified Universal Links on `https://app.ferni.ai` matching
-/// `apps/web/scripts/apple-app-site-association.ts` (`APP_LINK_COMPONENTS`).
+/// Verified referral Universal Links on `https://app.ferni.ai`, matching the
+/// exact allowlist in `apps/web/scripts/apple-app-site-association.ts`:
+/// - `/grow/<code>`
+/// - `/?ref=<code>`
+/// - `/?referral=<code>`
 ///
-/// Strict allowlist:
-/// - `/grow/<code>`, `/?ref=<code>`, `/?referral=<code>` -> `.referral(code:canonicalURL:)`
-/// - `/p/<id>` -> `.approval(id:canonicalURL:)`
-/// Everything else (`/auth/*`, `/__/auth/*`, `/privacy`, traversal) returns `nil`.
+/// Everything else (`/p/*`, `/auth/*`, `/__/auth/*`, `/privacy`, traversal) returns `nil`
+/// and remains on the web.
 public enum UniversalLink: Equatable, Sendable {
     case referral(code: String, canonicalURL: URL)
-    case approval(id: String, canonicalURL: URL)
 
     public static let allowedHost = "app.ferni.ai"
 
@@ -40,14 +41,6 @@ public enum UniversalLink: Equatable, Sendable {
             return nil
         }
 
-        if path.hasPrefix("/p/") {
-            let id = String(path.dropFirst("/p/".count))
-            guard isSafeApprovalID(id), let canonical = URL(string: "https://\(allowedHost)/p/\(id)") else {
-                return nil
-            }
-            return .approval(id: id, canonicalURL: canonical)
-        }
-
         return nil
     }
 
@@ -60,30 +53,37 @@ public enum UniversalLink: Equatable, Sendable {
                 || s.value == 45 || s.value == 95 // - _
         }
     }
-
-    private static func isSafeApprovalID(_ value: String) -> Bool {
-        guard !value.isEmpty, value.count <= 128, !value.contains("..") else { return false }
-        return value.unicodeScalars.allSatisfy { s in
-            (s.value >= 48 && s.value <= 57)
-                || (s.value >= 65 && s.value <= 90)
-                || (s.value >= 97 && s.value <= 122)
-                || s.value == 45 || s.value == 46 || s.value == 95 // - . _
-        }
-    }
 }
 
-/// Retains verified referral codes and approval IDs arriving via Universal Links
-/// (`onContinueUserActivity`) so no code or ID is ever dropped on the floor.
+/// Persists an incoming referral invite code across cold launch until Firebase sign-in
+/// finishes, then redeems it end-to-end against `POST /api/seeds/referral`.
 @MainActor
 @Observable
 public final class UniversalLinkStore {
     public static let shared = UniversalLinkStore()
+    public nonisolated static let storageKey = "ferni.pendingReferralCode"
+
+    public enum ReferralOutcome: Equatable, Sendable {
+        /// Server accepted `POST /api/seeds/referral` (2xx) and cleared the pending code.
+        case redeemed
+        /// No pending code, or server rejected it permanently (400/404/409: invalid, self, or already referred).
+        case alreadyHandled
+        /// Not signed in yet; code remains persisted to redeem once sign-in finishes.
+        case deferred
+        /// Transient network/server error; code remains persisted for retry.
+        case failed
+    }
+
+    private let defaults: UserDefaults
+    private let log = Logger(subsystem: "com.sethdford.ferni", category: "universal-links")
 
     public private(set) var pendingReferralCode: String?
-    public private(set) var pendingApprovalID: String?
     public private(set) var lastCanonicalURL: URL?
 
-    public init() {}
+    public init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        self.pendingReferralCode = defaults.string(forKey: Self.storageKey)
+    }
 
     @discardableResult
     public func handle(_ url: URL) -> UniversalLink? {
@@ -92,16 +92,36 @@ public final class UniversalLinkStore {
         case .referral(let code, let canonical):
             pendingReferralCode = code
             lastCanonicalURL = canonical
-        case .approval(let id, let canonical):
-            pendingApprovalID = id
-            lastCanonicalURL = canonical
+            defaults.set(code, forKey: Self.storageKey)
         }
         return link
     }
 
+    /// Redeems any pending referral code via `POST /api/seeds/referral` (`seeds-routes.ts`).
+    @discardableResult
+    public func redeemPendingReferral(api: FerniAPI, uid: String?) async -> ReferralOutcome {
+        guard let code = pendingReferralCode, !code.isEmpty else { return .alreadyHandled }
+        guard let uid, !uid.isEmpty else { return .deferred }
+
+        struct Body: Encodable, Sendable { let referralCode: String }
+        do {
+            _ = try await api.data("/api/seeds/referral", method: "POST", json: Body(referralCode: code))
+            clear()
+            return .redeemed
+        } catch FerniAPIError.status(let status) where [400, 404, 409].contains(status) {
+            clear()
+            return .alreadyHandled
+        } catch FerniAPIError.notSignedIn {
+            return .deferred
+        } catch {
+            log.error("Referral redemption deferred after error: \(String(describing: error), privacy: .public)")
+            return .failed
+        }
+    }
+
     public func clear() {
         pendingReferralCode = nil
-        pendingApprovalID = nil
         lastCanonicalURL = nil
+        defaults.removeObject(forKey: Self.storageKey)
     }
 }

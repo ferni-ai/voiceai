@@ -61,11 +61,6 @@ export const APP_LINK_COMPONENTS: readonly AasaComponent[] = [
     exclude: false,
     comment: 'Referral on the app root: /?referral=<code> (apps/web referral.service.ts)',
   },
-  {
-    '/': '/p/?*',
-    exclude: false,
-    comment: 'Pending approval request: /p/<id> (UniversalLink.swift onContinueUserActivity)',
-  },
 ];
 
 export function appId(teamId: string = APPLE_TEAM_ID, bundleId: string = IOS_BUNDLE_ID): string {
