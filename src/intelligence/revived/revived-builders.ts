@@ -21,7 +21,7 @@
  * @module intelligence/revived/revived-builders
  */
 
-import { contentWords } from '../../memory/recall/session-recall.js';
+import { contentWords } from '../../memory/index.js';
 
 export const REVIVED_BUILDER_NAMES = ['last-call', 'recent-calls', 'session-gap'] as const;
 export type RevivedBuilderName = (typeof REVIVED_BUILDER_NAMES)[number];
