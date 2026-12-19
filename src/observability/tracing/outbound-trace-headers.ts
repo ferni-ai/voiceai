@@ -5,6 +5,7 @@
 import { getActiveTraceparent, isVoiceTracingEnabled } from './voice-trace-context.js';
 
 import type { Env } from '../../config/env-flag.js';
+import type { VoiceSpanStatus, VoiceSpanToolAutonomyTier } from './span-attributes.js';
 import type { VoiceSpanKind } from './voice-span-recorder.js';
 
 export interface RustStageTimingDelta {
@@ -56,8 +57,37 @@ export interface CallLaunchSpanInput {
   readonly env?: Env;
 }
 
+export interface ToolSpanInput {
+  readonly sessionId: string;
+  readonly durationMs: number;
+  readonly status?: VoiceSpanStatus;
+  readonly persona?: string | null;
+  readonly toolAutonomyTier?: VoiceSpanToolAutonomyTier;
+  readonly fromCache?: boolean;
+  readonly isSpeculative?: boolean;
+  readonly env?: Env;
+}
+
 export const clampNonNegativeMs = (v: number | null | undefined): number | undefined =>
   v === null || v === undefined || !Number.isFinite(v) ? undefined : v < 0 ? 0 : v;
+
+/** Computes bounded [0, 1] KV-cache hit ratio when prompt and cached token counts are valid. */
+function computeKvCacheHitRatio(
+  tokenCount?: number | null,
+  cachedTokenCount?: number | null
+): number | undefined {
+  if (
+    tokenCount == null ||
+    cachedTokenCount == null ||
+    !Number.isFinite(tokenCount) ||
+    !Number.isFinite(cachedTokenCount) ||
+    tokenCount <= 0 ||
+    cachedTokenCount < 0
+  ) {
+    return undefined;
+  }
+  return Number(Math.min(1, cachedTokenCount / tokenCount).toFixed(4));
+}
 
 const usToMs = (us: number): number => (Number.isFinite(us) && us > 0 ? us / 1000 : 0);
 
@@ -100,9 +130,25 @@ export function buildTurnStageAttributes(
     model: isLlm ? (input.model ?? undefined) : undefined,
     tokenCount: isLlm ? (input.tokenCount ?? undefined) : undefined,
     cachedTokenCount: isLlm ? (input.cachedTokenCount ?? undefined) : undefined,
+    kvCacheHitRatio: isLlm
+      ? computeKvCacheHitRatio(input.tokenCount, input.cachedTokenCount)
+      : undefined,
     audioFrameCount: isDsp && rust ? rust.frameCount : undefined,
     isPreemptive: input.isPreemptive,
     isInterrupted: input.isInterrupted,
+  };
+}
+
+export function buildToolSpanAttributes(
+  input: ToolSpanInput,
+  durationMs: number
+): Record<string, string | number | boolean | undefined> {
+  return {
+    durationMs,
+    persona: input.persona ?? undefined,
+    toolAutonomyTier: input.toolAutonomyTier,
+    fromCache: input.fromCache,
+    isSpeculative: input.isSpeculative,
   };
 }
 
