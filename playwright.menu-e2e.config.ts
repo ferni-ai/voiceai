@@ -29,11 +29,11 @@ const HIDDEN_PANELS = [
   /Set the Mood with nothing connected/, // Set the Mood
   /Connect for Spotify asks to connect Spotify/, // Music Together
   /the marketplace shows no progress toward Maya/, // Meet More Friends
+  /home: "journey" opens and closes cleanly/, // resting avatar badge hidden by calm idle (VITE_CALM_IDLE, styles/calm-idle.css)
 ];
 
 /** Controls that exist on one screen size only. */
 const NOT_ON_DESKTOP = ['**/mobile-sheet.spec.ts']; // the phone's pull-down sheet
-const NOT_ON_DESKTOP_TESTS = [/home: "journey" opens and closes cleanly/]; // phone indicator
 const NOT_ON_PHONE = ['**/admin-portal.spec.ts']; // the admin portal is not a phone UI
 
 const projects = base.projects ?? [];
@@ -54,7 +54,7 @@ export default defineConfig({
     {
       ...project('desktop'),
       testIgnore: [...HIDDEN_PANEL_SPECS, ...NOT_ON_DESKTOP],
-      grepInvert: [...HIDDEN_PANELS, ...NOT_ON_DESKTOP_TESTS],
+      grepInvert: HIDDEN_PANELS,
     },
     {
       ...project('mobile'),

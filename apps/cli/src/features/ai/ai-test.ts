@@ -60,7 +60,7 @@ async function callGemini(prompt: string, systemPrompt: string): Promise<string>
   );
 
   if (!response.ok) throw new Error(`Gemini API error: ${await response.text()}`);
-  const data = await response.json();
+  const data = (await response.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
   return data.candidates?.[0]?.content?.parts?.[0]?.text || '';
 }
 

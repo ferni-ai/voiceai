@@ -12,6 +12,9 @@ on:
 
 # A new push to a PR supersedes its running build. Merge-queue runs always finish
 # (cancelling one drops the queue entry).
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -25,6 +28,7 @@ jobs:
     # Build & Test is skipped on pull_request (below), so this is too.
     if: github.event_name != 'pull_request'
     runs-on: ${{ fromJSON((vars.CI_RUNNER && github.event_name == 'pull_request' && vars.CI_PR_RUNNER) || vars.CI_RUNNER || '"ubuntu-latest"') }}
+    timeout-minutes: 5
     permissions:
       contents: read
       pull-requests: read
@@ -51,6 +55,7 @@ jobs:
   build:
     name: Build & Test
     runs-on: ${{ fromJSON((vars.CI_RUNNER && github.event_name == 'pull_request' && vars.CI_PR_RUNNER) || vars.CI_RUNNER || '"ubuntu-latest"') }}
+    timeout-minutes: 30
     needs: changes
     # Required check: skipped (which reports success) on pull_request and when
     # `code` is false, never filtered out by `paths:`, which would leave it pending

@@ -1124,7 +1124,7 @@ class NotificationSettingsUI {
         justify-content: center;
         background: linear-gradient(135deg, var(--persona-tint, rgba(74, 103, 65, 0.12)), var(--persona-tint, rgba(74, 103, 65, 0.04)));
         border-radius: var(--radius-full);
-        color: var(--persona-primary, #4a6741);
+        color: var(--color-accent-text);
       }
 
       .notif-settings__hero-icon svg {
@@ -1178,7 +1178,7 @@ class NotificationSettingsUI {
         font-weight: var(--font-weight-semibold, 600);
         text-transform: uppercase;
         letter-spacing: var(--tracking-wider, 0.05em);
-        color: var(--persona-primary, #4a6741);
+        color: var(--color-accent-text);
       }
 
       /* Capability Rows */
@@ -1211,7 +1211,7 @@ class NotificationSettingsUI {
 
       .notif-settings__capability-icon--guardian {
         background: var(--persona-tint, rgba(74, 103, 65, 0.1));
-        color: var(--persona-primary, #4a6741);
+        color: var(--color-accent-text);
       }
 
       .notif-settings__capability-icon--ritual {
@@ -1241,7 +1241,7 @@ class NotificationSettingsUI {
 
       .notif-settings__capability-icon--sms {
         background: var(--persona-tint, rgba(74, 103, 65, 0.1));
-        color: var(--persona-primary, #4a6741);
+        color: var(--color-accent-text);
       }
 
       .notif-settings__capability-icon--milestone {
@@ -1263,7 +1263,7 @@ class NotificationSettingsUI {
         justify-content: center;
         background: var(--persona-tint, rgba(74, 103, 65, 0.1));
         border-radius: var(--radius-lg, 12px);
-        color: var(--persona-primary, #4a6741);
+        color: var(--color-accent-text);
         flex-shrink: 0;
       }
 
@@ -1288,7 +1288,7 @@ class NotificationSettingsUI {
       }
 
       .notif-settings__quiet-note svg {
-        color: var(--persona-primary, #4a6741);
+        color: var(--color-accent-text);
         flex-shrink: 0;
         margin-top: 2px;
       }
@@ -1344,7 +1344,7 @@ class NotificationSettingsUI {
         justify-content: center;
         background: linear-gradient(135deg, var(--persona-tint, rgba(74, 103, 65, 0.15)), var(--persona-tint, rgba(74, 103, 65, 0.05)));
         border-radius: 50%;
-        color: var(--persona-primary, #4a6741);
+        color: var(--color-accent-text);
       }
 
       .notif-settings__guardian-icon svg {
@@ -1406,7 +1406,7 @@ class NotificationSettingsUI {
         justify-content: center;
         background: var(--persona-tint, rgba(74, 103, 65, 0.15));
         border-radius: var(--radius-full);
-        color: var(--persona-primary, #4a6741);
+        color: var(--color-accent-text);
         margin-bottom: var(--space-2, 8px);
       }
 
@@ -1460,7 +1460,7 @@ class NotificationSettingsUI {
       .notif-settings__empty-tip svg {
         width: 16px;
         height: 16px;
-        color: var(--persona-primary, #4a6741);
+        color: var(--color-accent-text);
         flex-shrink: 0;
       }
 
@@ -1474,7 +1474,7 @@ class NotificationSettingsUI {
         justify-content: center;
         background: var(--persona-tint, rgba(74, 103, 65, 0.1));
         border-radius: var(--radius-full);
-        color: var(--persona-primary, #4a6741);
+        color: var(--color-accent-text);
       }
 
       .notif-settings__upcoming-intro-icon svg {
@@ -1747,7 +1747,7 @@ class NotificationSettingsUI {
       /* Dark theme - New Better Than Human elements */
       [data-theme="midnight"] .notif-settings__hero-icon {
         background: linear-gradient(135deg, var(--persona-tint-dark, rgba(140, 179, 128, 0.2)), var(--persona-tint-dark, rgba(140, 179, 128, 0.08)));
-        color: var(--persona-primary-dark, #8cb380);
+        color: var(--color-accent-text);
       }
       [data-theme="midnight"] .notif-settings__hero-title,
       [data-theme="midnight"] .notif-settings__empty-title,
@@ -1757,39 +1757,39 @@ class NotificationSettingsUI {
       [data-theme="midnight"] .notif-settings__empty-cta-text { color: var(--color-text-secondary, #f0ebe4); }
       [data-theme="midnight"] .notif-settings__section-badge {
         background: linear-gradient(135deg, var(--persona-tint-dark, rgba(140, 179, 128, 0.25)), var(--persona-tint-dark, rgba(140, 179, 128, 0.1)));
-        color: var(--persona-primary-dark, #8cb380);
+        color: var(--color-accent-text);
       }
       [data-theme="midnight"] .notif-settings__capability-icon {
         background: var(--color-background-tertiary, #2a241f);
       }
-      [data-theme="midnight"] .notif-settings__capability-icon--guardian { color: var(--persona-primary-dark, #8cb380); }
+      [data-theme="midnight"] .notif-settings__capability-icon--guardian { color: var(--color-accent-text); }
       [data-theme="midnight"] .notif-settings__capability-icon--ritual { color: #c9a99a; }
       [data-theme="midnight"] .notif-settings__capability-icon--streak { color: #daa88a; }
       [data-theme="midnight"] .notif-settings__capability-icon--prediction { color: #6a9ba3; }
       [data-theme="midnight"] .notif-settings__capability-icon--team { color: #8a9bba; }
       [data-theme="midnight"] .notif-settings__row-icon {
         background: var(--color-background-tertiary, #2a241f);
-        color: var(--persona-primary-dark, #8cb380);
+        color: var(--color-accent-text);
       }
       [data-theme="midnight"] .notif-settings__quiet-note {
         background: var(--color-background-secondary, #1e1a16);
       }
-      [data-theme="midnight"] .notif-settings__quiet-note svg { color: var(--persona-primary-dark, #8cb380); }
+      [data-theme="midnight"] .notif-settings__quiet-note svg { color: var(--color-accent-text); }
       [data-theme="midnight"] .notif-settings__guardian-ring { border-color: var(--persona-primary-dark, #8cb380); }
       [data-theme="midnight"] .notif-settings__guardian-icon {
         background: linear-gradient(135deg, var(--persona-tint-dark, rgba(140, 179, 128, 0.25)), var(--persona-tint-dark, rgba(140, 179, 128, 0.1)));
-        color: var(--persona-primary-dark, #8cb380);
+        color: var(--color-accent-text);
       }
       [data-theme="midnight"] .notif-settings__capability {
         background: var(--color-background-secondary, #1e1a16);
       }
       [data-theme="midnight"] .notif-settings__capability-badge {
         background: var(--persona-tint-dark, rgba(140, 179, 128, 0.2));
-        color: var(--persona-primary-dark, #8cb380);
+        color: var(--color-accent-text);
       }
       [data-theme="midnight"] .notif-settings__upcoming-intro-icon {
         background: var(--persona-tint-dark, rgba(140, 179, 128, 0.2));
-        color: var(--persona-primary-dark, #8cb380);
+        color: var(--color-accent-text);
       }
 
       @media (prefers-reduced-motion: reduce) {

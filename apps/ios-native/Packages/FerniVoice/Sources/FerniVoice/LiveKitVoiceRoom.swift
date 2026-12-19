@@ -70,6 +70,13 @@ public final class LiveKitVoiceRoom: NSObject, VoiceRoom, RoomDelegate, @uncheck
         try await room.localParticipant.publish(data: data, options: DataPublishOptions(reliable: true))
     }
 
+    public func sendLossy(_ data: Data, topic: String) async throws {
+        try await room.localParticipant.publish(
+            data: data,
+            options: DataPublishOptions(topic: topic, reliable: false)
+        )
+    }
+
     public func startMicLevel() {
         guard measuringMic.withLock({ was in defer { was = true }; return !was }) else { return }
         AudioManager.shared.add(localAudioRenderer: micLevel)

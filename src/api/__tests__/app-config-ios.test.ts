@@ -18,13 +18,22 @@ describe('appConfigIos', () => {
       appConfigIos({ IOS_MIN_BUILD: '1234', IOS_MIN_BUILD_MESSAGE: 'Please update.' })
     ).toEqual({ minimumBuild: 1234, message: 'Please update.', crisisMode: true });
     expect(appConfigIos({ IOS_MIN_BUILD: ' 57 ' }).minimumBuild).toBe(57);
+    expect(appConfigIos({ IOS_MIN_BUILD: '2026121605' }).minimumBuild).toBe(2026121605);
+  });
+
+  it('reads dotted build numbers as canonical strings so .10 and .1 stay distinct', () => {
+    expect(appConfigIos({ IOS_MIN_BUILD: '2026121605.35' }).minimumBuild).toBe('2026121605.35');
+    expect(appConfigIos({ IOS_MIN_BUILD: ' 2026121605.10 ' }).minimumBuild).toBe('2026121605.10');
+    expect(appConfigIos({ IOS_MIN_BUILD: '2026121605.05' }).minimumBuild).toBe('2026121605.5');
+    expect(appConfigIos({ IOS_MIN_BUILD: '2026121605.0' }).minimumBuild).toBe('2026121605.0');
+    expect(appConfigIos({ IOS_MIN_BUILD: '2026121605.35.1' }).minimumBuild).toBe('2026121605.35.1');
+    expect(appConfigIos({ IOS_MIN_BUILD: '0.1' }).minimumBuild).toBe('0.1');
   });
 
   it.each([
     '',
     ' ',
     'abc',
-    '12.5',
     '-3',
     '+7',
     '1e3',
@@ -32,7 +41,16 @@ describe('appConfigIos', () => {
     '12abc',
     '0',
     '00',
-    '1234567890',
+    '0.0',
+    '0.0.0',
+    '.5',
+    '5.',
+    '1..2',
+    '1.2.3.4',
+    '12345678901',
+    '2026121605.12345678901',
+    '1.-2',
+    '1. 2',
     'NaN',
     'Infinity',
   ])('reads a malformed IOS_MIN_BUILD (%j) as null', (raw) =>
@@ -106,6 +124,17 @@ describe('GET /api/app-config/ios', () => {
     expect(await res.json()).toEqual({
       minimumBuild: 42,
       message: 'A newer Ferni is out.',
+      crisisMode: true,
+    });
+  });
+
+  it('answers dotted build stamps as JSON strings', async () => {
+    env = { IOS_MIN_BUILD: '2026121605.35', IOS_MIN_BUILD_MESSAGE: 'Update available.' };
+    const res = await fetch(`${base}/api/app-config/ios`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      minimumBuild: '2026121605.35',
+      message: 'Update available.',
       crisisMode: true,
     });
   });

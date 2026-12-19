@@ -50,7 +50,7 @@ export const personaFirstName = (personaId: string): string =>
  * a yes.
  */
 export function departureLine(from: string, to: string, env = process.env): string {
-  const banter = getHandoffBanter(from, to);
+  const banter = getHandoffBanter(from, to, env);
   if (banter) return banter;
   return handoffAskFirstEnabled(env)
     ? `Sure, here's ${personaFirstName(to)}.`

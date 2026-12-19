@@ -1,0 +1,32 @@
+{
+  "exported": [
+    "RecordMessageOptions",
+    "cleanupThreadRecording",
+    "getSessionThreadId",
+    "initializeThreadRecording",
+    "recordAgentMessage",
+    "recordEmotionalContext",
+    "recordUserMessage",
+    "threadRecorder"
+  ],
+  "screened": [
+    "RecordMessageOptions",
+    "cleanupThreadRecording",
+    "getSessionThreadId",
+    "initializeThreadRecording",
+    "recordAgentMessage",
+    "recordEmotionalContext",
+    "recordUserMessage",
+    "threadRecorder"
+  ],
+  "previouslyScreened": [
+    "RecordMessageOptions",
+    "cleanupThreadRecording",
+    "getSessionThreadId",
+    "initializeThreadRecording",
+    "recordAgentMessage",
+    "recordEmotionalContext",
+    "recordUserMessage",
+    "threadRecorder"
+  ]
+}

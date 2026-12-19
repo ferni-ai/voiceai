@@ -1,0 +1,207 @@
+/**
+ * Real-Time Shared Vision Context ("Look at This With Me", `LIVE_VISION_CONTEXT`, off by default).
+ *
+ * Lets the caller share live camera or screen frames over the active LiveKit room without
+ * disrupting full-duplex voice latency:
+ * - Accepts `vision_frame` packets strictly from the verified owner identity (never guests).
+ * - Throttles to >= 1000 ms and deduplicates identical frames via 32-bit FNV-1a fingerprint.
+ * - Attaches fresh frames (<= 15 s) into the outgoing LLM `ChatContext` via `llm.createImageContent`
+ *   whenever the caller expresses visual intent ("look at this", "read this bill", "which one")
+ *   or explicitly shares a fresh snapshot.
+ *
+ * @module agents/multi-agent/live-vision-context
+ */
+
+import { getJobContext, llm } from '@livekit/agents';
+import { flagOn, type Env } from '../../config/env-flag.js';
+import { createLogger } from '../../utils/safe-logger.js';
+import type { LiveCallBehaviorsInput } from './live-call-behaviors.js';
+
+const log = createLogger({ module: 'LiveVisionContext' });
+
+function liveVisionContextOn(env: Env = process.env): boolean {
+  return flagOn('LIVE_VISION_CONTEXT', env);
+}
+
+const MIN_FRAME_INTERVAL_MS = 1000;
+const MAX_FRAME_AGE_MS = 15_000;
+const MAX_BASE64_LEN = 450_000; // ~330 KB JPEG cap
+const ALLOWED_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
+
+const VISUAL_INTENT_RE =
+  /\b(look\s+at\s+this|can\s+you\s+see|do\s+you\s+see|what\s+am\s+i\s+holding|what\s+is\s+this|read\s+this|which\s+one|on\s+my\s+screen|does\s+this\s+look|show\s+you|take\s+a\s+look)\b/i;
+
+interface SharedVisionFrame {
+  readonly mimeType: string;
+  readonly base64Data: string;
+  readonly source: 'camera' | 'screen';
+  readonly captionHint?: string;
+  readonly capturedAtMs: number;
+  readonly fingerprint: number;
+  consumed: boolean;
+}
+
+interface VisionRoomLike {
+  readonly on: (
+    event: string,
+    handler: (payload: Uint8Array, participant?: { identity?: string }) => void
+  ) => unknown;
+  readonly off: (
+    event: string,
+    handler: (payload: Uint8Array, participant?: { identity?: string }) => void
+  ) => unknown;
+}
+
+interface VisionState {
+  readonly ownerIdentity?: string;
+  latest: SharedVisionFrame | null;
+  lastAcceptedAtMs: number;
+}
+
+const visionBySessionId = new Map<string, VisionState>();
+
+function fnv1a(str: string): number {
+  let h = 0x811c9dc5;
+  const step = Math.max(1, Math.floor(str.length / 256));
+  for (let i = 0; i < str.length; i += step) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h;
+}
+
+function hasVisualIntent(transcript: string): boolean {
+  return VISUAL_INTENT_RE.test(transcript);
+}
+
+/** Ingest one owner camera/screen frame with throttle + dedupe. Returns true if accepted. */
+function ingestSharedVisionFrame(
+  sessionId: string,
+  frame: {
+    readonly mimeType: string;
+    readonly base64Data: string;
+    readonly source?: 'camera' | 'screen';
+    readonly captionHint?: string;
+    readonly senderIdentity?: string;
+    readonly nowMs?: number;
+  }
+): boolean {
+  const state = visionBySessionId.get(sessionId);
+  if (!state) return false;
+  if (state.ownerIdentity && frame.senderIdentity && frame.senderIdentity !== state.ownerIdentity) {
+    return false;
+  }
+  if (!ALLOWED_MIME.has(frame.mimeType) || !frame.base64Data) return false;
+  if (frame.base64Data.length > MAX_BASE64_LEN) return false;
+
+  const nowMs = frame.nowMs ?? Date.now();
+  if (nowMs - state.lastAcceptedAtMs < MIN_FRAME_INTERVAL_MS) return false;
+  const fp = fnv1a(frame.base64Data);
+  if (state.latest && state.latest.fingerprint === fp) return false;
+
+  state.latest = {
+    mimeType: frame.mimeType,
+    base64Data: frame.base64Data,
+    source: frame.source === 'screen' ? 'screen' : 'camera',
+    captionHint: frame.captionHint?.trim().slice(0, 120),
+    capturedAtMs: nowMs,
+    fingerprint: fp,
+    consumed: false,
+  };
+  state.lastAcceptedAtMs = nowMs;
+  log.info(
+    { sessionId, source: state.latest.source, bytes: frame.base64Data.length },
+    'LIVE_VISION_FRAME_INGESTED'
+  );
+  return true;
+}
+
+/**
+ * Consume the latest shared visual frame if fresh (<= 15 s) and either unconsumed or
+ * explicitly referenced by visual intent in the caller's transcript.
+ */
+export function consumeSessionVisionImage(
+  sessionId: string,
+  transcript = '',
+  nowMs = Date.now()
+): { readonly image: llm.ImageContent; readonly note: string } | null {
+  const frame = visionBySessionId.get(sessionId)?.latest;
+  if (!frame || nowMs - frame.capturedAtMs > MAX_FRAME_AGE_MS) return null;
+  if (frame.consumed && !hasVisualIntent(transcript)) return null;
+
+  frame.consumed = true;
+  const dataUrl = `data:${frame.mimeType};base64,${frame.base64Data}`;
+  const image = llm.createImageContent({
+    image: dataUrl,
+    inferenceDetail: 'auto',
+    mimeType: frame.mimeType,
+  });
+  const hint = frame.captionHint ? ` (${frame.captionHint})` : '';
+  const note = `[Live ${frame.source} frame shared by caller${hint} — look closely and answer naturally without saying "based on the image provided".]`;
+  return { image, note };
+}
+
+function isVisionRoom(val: unknown): val is VisionRoomLike {
+  return (
+    typeof val === 'object' &&
+    val !== null &&
+    'on' in val &&
+    'off' in val &&
+    typeof val.on === 'function' &&
+    typeof val.off === 'function'
+  );
+}
+
+/** Attach live owner vision frame listener on the active LiveKit room. */
+export function installLiveVisionContext(
+  input: LiveCallBehaviorsInput,
+  env: Env = process.env,
+  roomOverride?: VisionRoomLike
+): (() => void) | null {
+  if (!liveVisionContextOn(env)) return null;
+  let room: VisionRoomLike | null = roomOverride ?? null;
+  if (!room) {
+    try {
+      const { room: ctxRoom } = getJobContext() as { room?: unknown };
+      if (isVisionRoom(ctxRoom)) room = ctxRoom;
+    } catch {
+      room = null;
+    }
+  }
+  const state: VisionState = {
+    ownerIdentity: input.userId,
+    latest: null,
+    lastAcceptedAtMs: -Infinity,
+  };
+  visionBySessionId.set(input.sessionId, state);
+
+  const onData = (payload: Uint8Array, participant?: { identity?: string }): void => {
+    let parsed: Record<string, unknown>;
+    try {
+      const raw: unknown = JSON.parse(new TextDecoder().decode(payload));
+      if (typeof raw !== 'object' || raw === null) return;
+      parsed = raw as Record<string, unknown>;
+    } catch {
+      return;
+    }
+    if (parsed.type !== 'vision_frame') return;
+    if (typeof parsed.mimeType !== 'string' || typeof parsed.base64 !== 'string') return;
+    ingestSharedVisionFrame(input.sessionId, {
+      mimeType: parsed.mimeType,
+      base64Data: parsed.base64,
+      source: parsed.source === 'screen' ? 'screen' : 'camera',
+      captionHint: typeof parsed.captionHint === 'string' ? parsed.captionHint : undefined,
+      senderIdentity: participant?.identity,
+    });
+  };
+
+  room?.on('dataReceived', onData);
+  const detach = (): void => {
+    room?.off('dataReceived', onData);
+    if (visionBySessionId.get(input.sessionId) === state) {
+      visionBySessionId.delete(input.sessionId);
+    }
+  };
+  input.cleanupFunctions.push(detach);
+  return detach;
+}

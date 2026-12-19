@@ -1,17 +1,4 @@
-/**
- * Trust Dashboard UI
- *
- * Consolidated dashboard for all trust system features.
- * Provides access to:
- * - Relationship health overview
- * - Sentiment timeline
- * - Life events calendar
- * - Journaling prompts
- * - Media suggestions
- * - Insights reports
- *
- * @module TrustDashboardUI
- */
+/** Trust Dashboard UI - Consolidated dashboard for relationship health, timeline, events, journal, media, and insights. */
 
 import { formatDate, formatNumber, t } from '../i18n/index.js';
 import { tp } from '../i18n/plural.js';
@@ -20,6 +7,7 @@ import { createTimeoutTracker } from '../utils/tracked-timeout.js';
 import { DURATION, EASING } from '../config/animation-constants.js';
 import { apiGet } from '../utils/api.js';
 import { asModalDialog } from '../utils/accessibility.js';
+import { PROMPT_WRITE_STYLES } from './trust-dashboard-actions.js';
 import {
   escapeHtml as esc,
   parseTrustTab,
@@ -35,6 +23,7 @@ import {
   type UpcomingEvent,
 } from './trust-dashboard-data.js';
 import { renderHealthTab, renderInsightsTab, TOGETHER_STYLES } from './trust-dashboard-together.js';
+import { bindPanelCrossLinks, renderPanelCrossLinksHtml } from './panel-cross-links.js';
 import { TRUST_TAB_STYLES, wireTrustTabs } from './trust-dashboard-tabs.js';
 
 export { renderHealthTab, renderInsightsTab };
@@ -63,9 +52,7 @@ interface DashboardState {
   error: string | null;
 }
 
-// ============================================================================
 // STATE
-// ============================================================================
 
 const state: DashboardState = {
   activeTab: 'health',
@@ -85,9 +72,7 @@ let container: HTMLElement | null = null;
 let isInitialized = false;
 let insightsPeriod: NoticedPeriod = 'month';
 
-// ============================================================================
 // ICONS (Lucide)
-// ============================================================================
 
 const ICONS = {
   heart:
@@ -129,9 +114,7 @@ const ICONS = {
   book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>',
 };
 
-// ============================================================================
 // INITIALIZATION
-// ============================================================================
 
 export function initTrustDashboardUI(): void {
   if (isInitialized) return;
@@ -143,9 +126,7 @@ export function initTrustDashboardUI(): void {
   log.debug('Trust Dashboard UI initialized');
 }
 
-// ============================================================================
 // SHOW/HIDE
-// ============================================================================
 
 export async function showTrustDashboard(): Promise<void> {
   if (container) {
@@ -189,9 +170,7 @@ export function hideTrustDashboard(): void {
   }, DURATION.SLOW);
 }
 
-// ============================================================================
 // HTML GENERATION
-// ============================================================================
 
 const loadingHTML = (): string =>
   `<div class="content-loading"><div class="spinner"></div><p>${t('trustDashboard.loading')}</p></div>`;
@@ -244,14 +223,13 @@ function createDashboardHTML(): string {
           ${ICONS.refresh}
           <span>${t('trustDashboard.refresh')}</span>
         </button>
+        ${renderPanelCrossLinksHtml(['hub', 'known', 'your-story'], 'footer')}
       </footer>
     </div>
   `;
 }
 
-// ============================================================================
 // TAB CONTENT RENDERERS
-// ============================================================================
 
 export function renderTimelineTab(data: TimelineData | null): string {
   if (!data) {
@@ -357,7 +335,10 @@ export function renderJournalTab(data: JournalData | null): string {
         <div class="prompt-card" data-id="${esc(p.id)}">
           <span class="prompt-category">${esc(enumLabel('journalCategory', p.category))}</span>
           <p class="prompt-text">${esc(p.prompt)}</p>
-          <span class="prompt-difficulty">${esc(enumLabel('journalDifficulty', p.difficulty))}</span>
+          <div class="prompt-footer">
+            <span class="prompt-difficulty">${esc(enumLabel('journalDifficulty', p.difficulty))}</span>
+            <button type="button" class="prompt-write-btn" data-prompt-text="${esc(p.prompt)}">${esc(t('trustDashboard.writeInChronicle'))}</button>
+          </div>
         </div>
       `
         )
@@ -475,13 +456,24 @@ function setupEventListeners(): void {
   // Tabs: a tablist (arrow keys, Home/End); a click selects and loads the tab
   wireTrustTabs(container, (tab) => void loadTabData(tab as DashboardState['activeTab']));
 
-  // Refresh button
+  // Refresh button & cross-panel navigation links
   container.querySelector('.refresh-btn')?.addEventListener('click', () => {
     loadTabData(state.activeTab);
   });
+  bindPanelCrossLinks(container, hideTrustDashboard);
 
-  // Insights: this week / this month
+  // Insights: this week / this month & Journal: Write in Chronicle
   container.querySelector('.trust-dashboard-content')?.addEventListener('click', (e) => {
+    const writeBtn = (e.target as HTMLElement).closest<HTMLElement>('.prompt-write-btn');
+    if (writeBtn) {
+      const promptText = writeBtn.dataset.promptText ?? '';
+      hideTrustDashboard();
+      void import('./lazy-screens.js').then(({ openChronicle }) =>
+        openChronicle({ initialPrompt: promptText })
+      );
+      return;
+    }
+
     const btn = (e.target as HTMLElement).closest<HTMLElement>('.noticed-period-btn');
     if (!btn?.dataset.period) return;
     insightsPeriod = btn.dataset.period === 'week' ? 'week' : 'month';
@@ -709,10 +701,7 @@ ${TRUST_TAB_STYLES}
       line-height: 1.5;
     }
     
-    .prompt-difficulty {
-      font-size: 0.8rem;
-      color: var(--color-text-muted);
-    }
+    ${PROMPT_WRITE_STYLES}
     
     /* Media Tab */
     .media-card {
@@ -747,6 +736,11 @@ ${TRUST_TAB_STYLES}
     
     /* Footer */
     .trust-dashboard-footer {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-3);
       padding: var(--space-4) var(--space-6);
       border-top: 1px solid var(--color-border);
     }

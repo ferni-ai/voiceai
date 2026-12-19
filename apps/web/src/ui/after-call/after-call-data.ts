@@ -2,6 +2,8 @@
  * After-call data: what Ferni kept from the call that just ended, and one next step.
  *
  * Uses only real data:
+ * - interactive facts from GET /api/memories/from-call?since=<ms> (MEMORY_VIEW=on),
+ *   each editable ("Not quite") and forgettable ("Forget")
  * - memories from GET /api/cognitive/memories learned at or after the call started
  * - insights the agent sent during the call (conversation tracker)
  * - commitments from GET /api/commitments created at or after the call started
@@ -14,6 +16,11 @@
 
 import { apiGet } from '../../utils/api.js';
 import { createLogger } from '../../utils/logger.js';
+import {
+  fetchCallRemembered,
+  formatRememberedSentence,
+  type RememberedCallItem,
+} from './call-remembered.js';
 
 const log = createLogger('AfterCallData');
 
@@ -21,10 +28,16 @@ const log = createLogger('AfterCallData');
 export const MAX_REMEMBERED = 3;
 
 export interface AfterCallData {
-  /** Things saved during this call, newest first, deduplicated. */
+  /** Read-only remembered lines (cognitive memories / insights) when no editable facts cover them. */
   remembered: string[];
+  /** Editable/forgettable facts from GET /api/memories/from-call (iOS RememberCard parity). */
+  rememberedFacts?: RememberedCallItem[];
+  /** True when /api/memories/from-call succeeded with 0 items and should be re-polled once while extraction settles. */
+  shouldPollFacts?: boolean;
   /** A commitment made during this call, if any. */
   nextStep: string | null;
+  /** Server ID of the commitment in `nextStep`, when available for Mark done / Let go actions. */
+  nextStepId?: string | null;
 }
 
 interface CognitiveMemory {
@@ -33,6 +46,7 @@ interface CognitiveMemory {
 }
 
 interface CommitmentItem {
+  id?: unknown;
   description?: unknown;
   createdAt?: unknown;
 }
@@ -52,8 +66,11 @@ export function memoriesFromCall(memories: unknown, callStartedAt: number): stri
     .map((m) => m.content);
 }
 
-/** The newest commitment created at or after the call start. */
-export function commitmentFromCall(items: unknown, callStartedAt: number): string | null {
+/** The newest commitment created at or after the call start (description + optional id). */
+export function commitmentDetailFromCall(
+  items: unknown,
+  callStartedAt: number
+): { id: string | null; description: string } | null {
   if (!Array.isArray(items)) return null;
   const fromCall = (items as CommitmentItem[])
     .filter(
@@ -64,7 +81,16 @@ export function commitmentFromCall(items: unknown, callStartedAt: number): strin
     )
     .sort((a, b) => (b.createdAt as number) - (a.createdAt as number));
   const newest = fromCall[0];
-  return newest ? (newest.description as string).trim() : null;
+  if (!newest) return null;
+  return {
+    id: isNonEmptyString(newest.id) ? newest.id.trim() : null,
+    description: (newest.description as string).trim(),
+  };
+}
+
+/** The newest commitment created at or after the call start. */
+export function commitmentFromCall(items: unknown, callStartedAt: number): string | null {
+  return commitmentDetailFromCall(items, callStartedAt)?.description ?? null;
 }
 
 function dedupe(items: string[]): string[] {
@@ -89,12 +115,17 @@ export async function loadAfterCallData(
     return { remembered: [], nextStep: null };
   }
 
-  const [memoriesRes, commitmentsRes] = await Promise.all([
+  const [fromCallRes, memoriesRes, commitmentsRes] = await Promise.all([
+    fetchCallRemembered(callStartedAt),
     apiGet<{ memories?: unknown }>('/api/cognitive/memories').catch((error: unknown) => {
       log.warn('After-call memories fetch failed', { error: String(error) });
       return null;
     }),
-    apiGet<{ items?: unknown }>('/api/commitments', { status: 'active', limit: '10' }).catch(
+    apiGet<{ items?: unknown }>('/api/commitments', {
+      status: 'active',
+      limit: '10',
+      fresh: '1',
+    }).catch(
       (error: unknown) => {
         log.warn('After-call commitments fetch failed', { error: String(error) });
         return null;
@@ -102,17 +133,40 @@ export async function loadAfterCallData(
     ),
   ]);
 
+  const rememberedFacts = fromCallRes.status === 'ok' ? fromCallRes.items : [];
+  const shouldPollFacts = fromCallRes.status === 'ok' && rememberedFacts.length === 0;
+
   const saved = memoriesRes?.ok ? memoriesFromCall(memoriesRes.data?.memories, callStartedAt) : [];
   const insights = callInsights.filter(isNonEmptyString).map((s) => s.trim());
-  const nextStep = commitmentsRes?.ok
-    ? commitmentFromCall(commitmentsRes.data?.items, callStartedAt)
+  const nextStepDetail = commitmentsRes?.ok
+    ? commitmentDetailFromCall(commitmentsRes.data?.items, callStartedAt)
     : null;
+  const nextStep = nextStepDetail?.description ?? null;
+  const nextStepId = nextStepDetail?.id ?? null;
 
   const nextKey = nextStep?.toLowerCase();
+  const factKeys = new Set<string>();
+  for (const fact of rememberedFacts) {
+    factKeys.add(fact.detail.toLowerCase());
+    factKeys.add(formatRememberedSentence(fact).toLowerCase());
+  }
+
+  const remainingSlots = Math.max(0, MAX_REMEMBERED - rememberedFacts.length);
+  // When /api/memories/from-call returned editable facts, avoid duplicating the same facts
+  // as read-only /api/cognitive/memories rows; only fill spare slots with distinct insights.
+  const fallbackSource = rememberedFacts.length > 0 ? insights : [...saved, ...insights];
+  const remembered = dedupe(fallbackSource)
+    .filter((item) => {
+      const lower = item.toLowerCase();
+      return lower !== nextKey && !factKeys.has(lower);
+    })
+    .slice(0, remainingSlots);
+
   return {
-    remembered: dedupe([...saved, ...insights])
-      .filter((item) => item.toLowerCase() !== nextKey)
-      .slice(0, MAX_REMEMBERED),
+    remembered,
+    ...(rememberedFacts.length > 0 && { rememberedFacts }),
+    ...(shouldPollFacts && { shouldPollFacts: true }),
     nextStep,
+    ...(nextStepId && { nextStepId }),
   };
 }

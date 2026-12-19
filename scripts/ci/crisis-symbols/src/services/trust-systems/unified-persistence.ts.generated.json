@@ -1,0 +1,44 @@
+{
+  "exported": [
+    "UnifiedTrustProfile",
+    "getSystemData",
+    "getUnifiedProfile",
+    "hasSystemChanged",
+    "initializeUnifiedPersistence",
+    "loadUnifiedProfile",
+    "migrateToUnifiedProfile",
+    "onSessionEndUnified",
+    "onSessionStartUnified",
+    "purgeUnifiedUser",
+    "saveSystemData",
+    "shutdownUnifiedPersistence"
+  ],
+  "screened": [
+    "UnifiedTrustProfile",
+    "getSystemData",
+    "getUnifiedProfile",
+    "hasSystemChanged",
+    "initializeUnifiedPersistence",
+    "loadUnifiedProfile",
+    "migrateToUnifiedProfile",
+    "onSessionEndUnified",
+    "onSessionStartUnified",
+    "purgeUnifiedUser",
+    "saveSystemData",
+    "shutdownUnifiedPersistence"
+  ],
+  "previouslyScreened": [
+    "UnifiedTrustProfile",
+    "getSystemData",
+    "getUnifiedProfile",
+    "hasSystemChanged",
+    "initializeUnifiedPersistence",
+    "loadUnifiedProfile",
+    "migrateToUnifiedProfile",
+    "onSessionEndUnified",
+    "onSessionStartUnified",
+    "purgeUnifiedUser",
+    "saveSystemData",
+    "shutdownUnifiedPersistence"
+  ]
+}

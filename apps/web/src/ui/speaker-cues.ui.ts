@@ -51,7 +51,7 @@ const ANNOUNCEMENT_KEYS: Record<Exclude<Speaker, 'none'>, string> = {
 };
 
 type GetRoom = () => CueRoom | null;
-const defaultGetRoom: GetRoom = () => connectionService.getRoom() as CueRoom | null;
+const defaultGetRoom: GetRoom = () => connectionService.getRoom();
 
 interface Mounted {
   coach: HTMLElement;

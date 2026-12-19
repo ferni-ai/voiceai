@@ -159,9 +159,9 @@ describe('ops orchestrator external status check', () => {
     ]);
   });
 
-  it('polls OpenAI instead of Cartesia and Google Cloud when the OpenAI realtime pipeline is configured', async () => {
+  it('polls OpenAI and Cartesia (its TTS), not Google Cloud, when the OpenAI realtime pipeline is configured', async () => {
     const hosts = await externalTick({}, { VOICE_PIPELINE: 'openai-realtime' });
-    expect(hosts.sort()).toEqual(['status.livekit.io', 'status.openai.com']);
+    expect(hosts.sort()).toEqual(['status.cartesia.ai', 'status.livekit.io', 'status.openai.com']);
   });
 
   it('stays quiet when every provider is operational', async () => {
@@ -285,8 +285,8 @@ describe('ops orchestrator service health check', () => {
 
   it.each([
     [{}, ['livekit', 'cartesia', 'gemini', 'firestore']],
-    [{ VOICE_PIPELINE: 'gemini-live' }, ['livekit', 'gemini', 'firestore']],
-    [{ VOICE_PIPELINE: 'openai-realtime' }, ['livekit', 'openai', 'firestore']],
+    [{ VOICE_PIPELINE: 'gemini-live' }, ['livekit', 'gemini', 'cartesia', 'firestore']],
+    [{ VOICE_PIPELINE: 'openai-realtime' }, ['livekit', 'openai', 'cartesia', 'firestore']],
   ])('with %j in production it probes %j, never Deepgram', async (env, expected) => {
     expect(await healthRun(env)).toEqual(expected);
   });
@@ -300,6 +300,15 @@ describe('ops orchestrator service health check', () => {
     expect(notify.mock.calls[0]![0].title).toBe('Critical Services Down');
     expect(notify.mock.calls[0]![0].message).toBe('Services failing: openai');
   });
+
+  it.each(['gemini-live', 'openai-realtime'])(
+    'a failing Cartesia is critical on %s, which speaks through its TTS',
+    async (pipeline) => {
+      await healthRun({ VOICE_PIPELINE: pipeline }, ['cartesia']);
+      expect(notify.mock.calls[0]![0].title).toBe('Critical Services Down');
+      expect(notify.mock.calls[0]![0].message).toBe('Services failing: cartesia');
+    }
+  );
 
   it('a failing Firestore is a warning, not critical', async () => {
     await healthRun({}, ['firestore']);

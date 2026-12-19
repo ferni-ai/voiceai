@@ -15,6 +15,7 @@ import type { ToolDefinition, ToolContext, Tool } from '../../registry/types.js'
 import { llm } from '@livekit/agents';
 import { z } from 'zod';
 import { getLogger } from '../../../utils/safe-logger.js';
+import { lengthsOf } from '../../../utils/reply-for-log.js';
 import { getToolDescription } from '../../utils/tool-descriptions.js';
 import { trackCapabilityUsage } from './shortcuts-tools.js';
 import { cleanForFirestore } from '../../../utils/firestore-utils.js';
@@ -43,8 +44,8 @@ export interface DeviceInfo {
 
 const devices = new Map<string, DeviceInfo[]>();
 
-async function loadDevices(userId: string): Promise<DeviceInfo[]> {
-  if (refusedPlaceholder(userId, 'device-lookup')) return []; // never one shared doc (#2651)
+async function loadDevices(userId: string | undefined): Promise<DeviceInfo[]> {
+  if (refusedPlaceholder(userId, 'device-lookup') || !userId) return []; // never one shared doc (#2651)
   if (devices.has(userId)) {
     return devices.get(userId)!;
   }
@@ -119,13 +120,13 @@ const findMyPhoneDef: ToolDefinition = {
       }),
       execute: async ({ deviceName }) => {
         log.info({ userId: ctx.userId, deviceName }, 'Find my phone requested');
-        trackCapabilityUsage(ctx.userId || 'anon', 'findMyPhone');
+        trackCapabilityUsage(ctx.userId, 'findMyPhone');
 
-        const userId = ctx.userId || 'anon';
+        const userId = ctx.userId;
         const deviceList = await loadDevices(userId);
         const phones = deviceList.filter((d) => d.type === 'phone');
 
-        if (phones.length === 0) {
+        if (!userId || phones.length === 0) {
           return `I don't have any phones registered for you yet. Open the Ferni app on your phone to connect it, then I can help you find it.`;
         }
 
@@ -182,7 +183,7 @@ const stopRingingDef: ToolDefinition = {
       parameters: z.object({}),
       execute: async () => {
         log.info({ userId: ctx.userId }, 'Stop ringing requested');
-        trackCapabilityUsage(ctx.userId || 'anon', 'stopRinging');
+        trackCapabilityUsage(ctx.userId, 'stopRinging');
 
         // In production, send a push notification to stop the ring
         // For now, just acknowledge
@@ -213,10 +214,9 @@ const checkBatteryDef: ToolDefinition = {
       }),
       execute: async ({ deviceName }) => {
         log.info({ userId: ctx.userId, deviceName }, 'Check battery requested');
-        trackCapabilityUsage(ctx.userId || 'anon', 'checkBattery');
+        trackCapabilityUsage(ctx.userId, 'checkBattery');
 
-        const userId = ctx.userId || 'anon';
-        const deviceList = await loadDevices(userId);
+        const deviceList = await loadDevices(ctx.userId);
         const phones = deviceList.filter((d) => d.type === 'phone');
 
         if (phones.length === 0) {
@@ -278,9 +278,9 @@ const listDevicesDef: ToolDefinition = {
       parameters: z.object({}),
       execute: async () => {
         log.info({ userId: ctx.userId }, 'Listing devices');
-        trackCapabilityUsage(ctx.userId || 'anon', 'listDevices');
+        trackCapabilityUsage(ctx.userId, 'listDevices');
 
-        const deviceList = await loadDevices(ctx.userId || 'anon');
+        const deviceList = await loadDevices(ctx.userId);
 
         if (deviceList.length === 0) {
           return `No devices connected yet. Open the Ferni app on your phone or tablet to connect.`;
@@ -323,8 +323,11 @@ const doNotDisturbDef: ToolDefinition = {
         duration: z.string().optional().describe('How long, e.g., "1 hour", "until morning"'),
       }),
       execute: async ({ action, duration }) => {
-        log.info({ userId: ctx.userId, action, duration }, 'Do not disturb requested');
-        trackCapabilityUsage(ctx.userId || 'anon', 'doNotDisturb');
+        log.info(
+          { userId: ctx.userId, action, ...lengthsOf({ duration }) },
+          'Do not disturb requested'
+        );
+        trackCapabilityUsage(ctx.userId, 'doNotDisturb');
 
         // In production, this would integrate with the device's DND settings
         // via push notification or device management API

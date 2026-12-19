@@ -11,6 +11,7 @@
  * @module tools/registry/registered-create
  */
 import { gateOutboundTool } from './outbound-gate.js';
+import { withOntologyWriteback } from './ontology-writeback.js';
 import { withToolResultErrors } from './result-errors.js';
 import type { ToolDefinition } from './types.js';
 import { wrapCreateWithUserIdGuard } from './user-id-guard.js';
@@ -18,6 +19,6 @@ import { keepLateWriteResults } from './write-results.js';
 
 export function registeredCreate(definition: ToolDefinition): ToolDefinition['create'] {
   return wrapCreateWithUserIdGuard(
-    keepLateWriteResults(withToolResultErrors(gateOutboundTool(definition)))
+    keepLateWriteResults(withToolResultErrors(gateOutboundTool(withOntologyWriteback(definition))))
   );
 }

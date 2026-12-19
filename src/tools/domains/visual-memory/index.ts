@@ -85,12 +85,12 @@ const recallVisualMemoryDef: ToolDefinition = {
             )
             .join('\n');
 
-          log.info({ userId: ctx.userId, query, resultCount: count }, 'Visual memory recall');
+          log.info({ userId: ctx.userId, qLen: query.length, resultCount: count }, 'Visual recall');
 
           return `I found ${count} photo${count > 1 ? 's' : ''} matching "${query}":\n${descriptions}`;
         } catch (error) {
           log.error(
-            { error: String(error), userId: ctx.userId, query },
+            { error: String(error), userId: ctx.userId, queryLength: query.length },
             'Visual memory recall failed'
           );
           return 'I had trouble searching my visual memory. Let me try again in a moment.';
@@ -350,12 +350,12 @@ const recallEmotionalContextDef: ToolDefinition = {
           response += `---\n\n`;
           response += `*This is "Better Than Human" memory—I remember not just what you showed me, but the moment you shared it.*`;
 
-          log.info({ userId: ctx.userId, query }, 'Recalled emotional context for photo');
+          log.info({ userId: ctx.userId, qLen: query.length }, 'Recalled emotional photo context');
 
           return response;
         } catch (error) {
           log.error(
-            { error: String(error), userId: ctx.userId, query },
+            { error: String(error), userId: ctx.userId, queryLength: query.length },
             'Recall emotional context failed'
           );
           return "I couldn't recall the emotional context right now.";
@@ -472,13 +472,13 @@ const rememberWhenDef: ToolDefinition = {
           response += `*These moments are safe with me. Would you like to tell me more about any of them?*`;
 
           log.info(
-            { userId: ctx.userId, moment, count: memories.length },
+            { userId: ctx.userId, momentLength: moment.length, count: memories.length },
             'Nostalgic recall completed'
           );
 
           return response;
         } catch (error) {
-          log.error({ error: String(error), userId: ctx.userId, moment }, 'Remember when failed');
+          log.error({ error: String(error), userId: ctx.userId, mLen: moment.length }, 'Err');
           return "I couldn't search my memory right now.";
         }
       },

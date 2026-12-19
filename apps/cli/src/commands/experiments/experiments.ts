@@ -20,7 +20,7 @@
 
 import { Command } from 'commander';
 import chalk from 'chalk';
-
+import type { ExperimentCreateResponse, ExperimentDetailResponse, ExperimentErrorResponse, ExperimentHealthResponse, ExperimentListResponse, ExperimentPromoteResponse, ExperimentSummaryResponse } from './experiment-api-types.js';
 const program = new Command();
 
 // ============================================================================
@@ -44,7 +44,7 @@ program
         return;
       }
 
-      const data = await response.json();
+      const data = (await response.json()) as ExperimentListResponse;
 
       if (options.json) {
         console.log(JSON.stringify(data, null, 2));
@@ -109,7 +109,7 @@ program
         return;
       }
 
-      const data = await response.json();
+      const data = (await response.json()) as ExperimentSummaryResponse;
 
       if (options.json) {
         console.log(JSON.stringify(data, null, 2));
@@ -178,12 +178,12 @@ program
       });
 
       if (!response.ok) {
-        const error = await response.json();
+        const error = (await response.json()) as ExperimentErrorResponse;
         console.error(chalk.red(`Error: ${error.error || response.statusText}`));
         return;
       }
 
-      const data = await response.json();
+      const data = (await response.json()) as ExperimentCreateResponse;
       console.log(chalk.green(`\n Experiment created: ${data.experiment.config.id}`));
       console.log(chalk.gray(`Status: ${data.experiment.status}`));
     } catch (error) {
@@ -210,7 +210,7 @@ program
         return;
       }
 
-      const data = await response.json();
+      const data = (await response.json()) as ExperimentDetailResponse;
 
       if (options.json) {
         console.log(JSON.stringify(data, null, 2));
@@ -263,7 +263,7 @@ program
         return;
       }
 
-      const data = await response.json();
+      const data = (await response.json()) as ExperimentHealthResponse;
 
       if (options.json) {
         console.log(JSON.stringify(data, null, 2));
@@ -336,7 +336,7 @@ program
       });
 
       if (!response.ok) {
-        const error = await response.json();
+        const error = (await response.json()) as ExperimentErrorResponse;
         console.error(chalk.red(`Error: ${error.error || response.statusText}`));
         return;
       }
@@ -364,7 +364,7 @@ program
       });
 
       if (!response.ok) {
-        const error = await response.json();
+        const error = (await response.json()) as ExperimentErrorResponse;
         console.error(chalk.red(`Error: ${error.error || response.statusText}`));
         return;
       }
@@ -390,7 +390,7 @@ program
       });
 
       if (!response.ok) {
-        const error = await response.json();
+        const error = (await response.json()) as ExperimentErrorResponse;
         console.error(chalk.red(`Error: ${error.error || response.statusText}`));
         return;
       }
@@ -418,7 +418,7 @@ program
       });
 
       if (!response.ok) {
-        const error = await response.json();
+        const error = (await response.json()) as ExperimentErrorResponse;
         console.error(chalk.red(`Error: ${error.error || response.statusText}`));
         return;
       }
@@ -447,12 +447,12 @@ program
       });
 
       if (!response.ok) {
-        const error = await response.json();
+        const error = (await response.json()) as ExperimentErrorResponse;
         console.error(chalk.red(`Error: ${error.error || response.statusText}`));
         return;
       }
 
-      const data = await response.json();
+      const data = (await response.json()) as ExperimentPromoteResponse;
       if (data.success) {
         console.log(chalk.green(` Winner promoted: ${data.promotion.winner}`));
       } else {
@@ -492,7 +492,7 @@ program
       });
 
       if (!response.ok) {
-        const error = await response.json();
+        const error = (await response.json()) as ExperimentErrorResponse;
         console.error(chalk.red(`Error: ${error.error || response.statusText}`));
         return;
       }

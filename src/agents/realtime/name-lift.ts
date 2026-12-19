@@ -23,7 +23,7 @@ import {
   type NameLiftEffect,
   type RememberedPerson,
 } from '../../memory/recall/person-valence.js';
-import type { RecallSnapshot } from '../../memory/recall/session-recall.js';
+import type { RecallSnapshot } from '../../memory/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'NameLift' });

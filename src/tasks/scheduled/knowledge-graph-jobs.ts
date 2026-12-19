@@ -188,6 +188,7 @@ interface ConsolidationResult {
   processedUsers: number;
   entitiesMerged: number;
   entitiesDecayed: number;
+  processedUserIds?: string[];
   [key: string]: unknown;
 }
 
@@ -212,6 +213,7 @@ export class ConsolidationJob extends ScheduledJob<ConsolidationConfig, Consolid
     let processedUsers = 0;
     let entitiesMerged = 0;
     let entitiesDecayed = 0;
+    const processedUserIds: string[] = [];
 
     try {
       const { getConsolidationEngine } = await import('../../memory/knowledge-graph/index.js');
@@ -225,6 +227,7 @@ export class ConsolidationJob extends ScheduledJob<ConsolidationConfig, Consolid
       });
 
       for (const userId of users) {
+        if (await skipIfHeld(userId, ctx.counters)) continue;
         ctx.counters.processed++;
 
         try {
@@ -232,6 +235,7 @@ export class ConsolidationJob extends ScheduledJob<ConsolidationConfig, Consolid
           entitiesMerged += result.entitiesMerged;
           entitiesDecayed += result.memoriesDecayed;
           processedUsers++;
+          processedUserIds.push(userId);
           ctx.counters.success++;
         } catch (error) {
           ctx.counters.errors++;
@@ -252,7 +256,7 @@ export class ConsolidationJob extends ScheduledJob<ConsolidationConfig, Consolid
       throw error;
     }
 
-    return { processedUsers, entitiesMerged, entitiesDecayed };
+    return { processedUsers, entitiesMerged, entitiesDecayed, processedUserIds };
   }
 }
 

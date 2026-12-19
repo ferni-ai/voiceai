@@ -163,7 +163,7 @@ async function transcribeAudio(audioBuffer: Buffer): Promise<string> {
     throw new Error(`Deepgram error: ${response.status} - ${error}`);
   }
 
-  const data = await response.json();
+  const data = (await response.json()) as { results?: { channels?: Array<{ alternatives?: Array<{ transcript?: string }> }> } };
   return data.results?.channels?.[0]?.alternatives?.[0]?.transcript || '';
 }
 
@@ -225,7 +225,7 @@ async function callGemini(
     throw new Error(`Gemini error: ${response.status} - ${error}`);
   }
 
-  const data = await response.json();
+  const data = (await response.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
   return data.candidates?.[0]?.content?.parts?.[0]?.text || '';
 }
 

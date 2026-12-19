@@ -64,10 +64,14 @@ describe('the merge queue runs the required checks and only those', () => {
   it('reads an expression-built matrix (the unit shards) as every value it can pick', () => {
     const shard = all.find((j) => j.workflow === 'ci.yml' && j.id === 'test-unit-shard');
     expect(shard?.checks).toEqual([
-      'Unit Tests (1/4)',
-      'Unit Tests (2/4)',
-      'Unit Tests (3/4)',
-      'Unit Tests (4/4)',
+      'Unit Tests (1/8)',
+      'Unit Tests (2/8)',
+      'Unit Tests (3/8)',
+      'Unit Tests (4/8)',
+      'Unit Tests (5/8)',
+      'Unit Tests (6/8)',
+      'Unit Tests (7/8)',
+      'Unit Tests (8/8)',
     ]);
   });
 
@@ -187,7 +191,7 @@ describe('the unit shards cover the whole suite on a full run', () => {
     const affectedRuns = /args\+=\("--shard=\$SHARD\/(\d+)"\)/.exec(ci)?.[1];
     const gate = /^ +true\/\* \| false\/true\) want=(\d+) ;;$/m.exec(ci)?.[1];
     const single = /^ +false\/false\) want=(\d+) ;;$/m.exec(ci)?.[1];
-    expect(shards).toEqual(['1', '2', '3', '4']);
+    expect(shards).toEqual(['1', '2', '3', '4', '5', '6', '7', '8']);
     expect(Number(runs)).toBe(shards.length);
     expect(Number(affectedRuns)).toBe(shards.length);
     expect(Number(gate)).toBe(shards.length);
@@ -196,9 +200,9 @@ describe('the unit shards cover the whole suite on a full run', () => {
 
   // `--changed HEAD^1` on a flag file selects ~1,500 test files; one shard timed out
   // on them (7 of 22 attempts, 2026-10-29). Setup counts the affected files and the
-  // shards split a big set four ways. Only an explicit 'true' splits it, so a PR that
+  // shards split a big set eight ways. Only an explicit 'true' splits it, so a PR that
   // runs the whole suite (no count taken) never reads a stale answer.
-  it('splits a big affected set over the four shards, counted by setup', () => {
+  it('splits a big affected set over the eight shards, counted by setup', () => {
     expect(setup).toMatch(
       /^ {6}unit-affected-sharded: \$\{\{ steps\.unit-affected\.outputs\.sharded \}\}$/m
     );
@@ -218,7 +222,7 @@ describe('the unit shards cover the whole suite on a full run', () => {
     expect(ci).toContain(
       'args=(--config vitest.config.unit.ts --changed HEAD^1 --passWithNoTests)'
     );
-    expect(ci).toContain('if [ "$AFFECTED_SHARDED" = true ]; then args+=("--shard=$SHARD/4"); fi');
+    expect(ci).toContain('if [ "$AFFECTED_SHARDED" = true ]; then args+=("--shard=$SHARD/8"); fi');
     expect(ci).toContain('pnpm exec vitest run "${args[@]}"');
   });
 
@@ -226,15 +230,15 @@ describe('the unit shards cover the whole suite on a full run', () => {
   // whatever the shards did and turn red unless every one succeeded.
   const gateJob = /^ {2}test-unit:\n([\s\S]*?)(?=^ {2}[\w-]+:\n)/m.exec(ci)?.[1] ?? '';
 
-  it('the Unit Tests gate still runs when a shard fails or is cancelled', () => {
-    expect(gateJob).toMatch(/^ {4}needs: \[setup, test-unit-shard\]$/m);
+  it('the Unit Tests gate still runs when a shard or CLI check fails or is cancelled', () => {
+    expect(gateJob).toMatch(/^ {4}needs: \[setup, test-unit-shard, cli-checks\]$/m);
     expect(gateJob).toMatch(/^ {4}if: always\(\) && /m);
   });
 
-  it('the Unit Tests gate fails unless setup and every shard succeeded', () => {
+  it('the Unit Tests gate fails unless setup, every shard, and CLI checks succeeded', () => {
     expect(gateJob).toMatch(
       // `exit 1` inside this branch: no line between `then` and it may be the branch's `fi`.
-      /if \[ "\$SETUP" != success \] \|\| \[ "\$SHARDS" != success \]; then\n(?:(?! *fi\n).*\n)*? +exit 1\n +fi\n/
+      /if \[ "\$SETUP" != success \] \|\| \[ "\$SHARDS" != success \] \|\| \[ "\$CLI" != success \]; then\n(?:(?! *fi\n).*\n)*? +exit 1\n +fi\n/
     );
   });
 });
