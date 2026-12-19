@@ -30,9 +30,19 @@ const MIN_UPLIFT_GAIN = 0.1;
 const MIN_AGENCY_SCORE = 0.6;
 const MAX_DEPENDENCY_RISK = 0.45;
 
+/** Closed trigger vocabulary so zero caller-authored free text enters live playbooks. */
+export const SELFPLAY_TRIGGERS = {
+  late_night_overwhelm: 'late night overwhelm',
+  high_stress_overload: 'high stress overload',
+  pre_decision_hesitation: 'pre-decision hesitation',
+  rupture_recovery: 'alliance rupture recovery',
+  momentum_celebration: 'momentum celebration',
+} as const;
+export type SelfPlayTriggerKey = keyof typeof SELFPLAY_TRIGGERS;
+
 export interface ReplayTurnTrace {
   readonly turnId: string;
-  readonly triggerLabel: string;
+  readonly triggerKey: SelfPlayTriggerKey;
   readonly originalStyle: CoachingStyleArm;
   readonly counterfactualStyle: CoachingStyleArm;
   readonly originalOutcome: number;
@@ -43,7 +53,6 @@ export interface ReplayTurnTrace {
 export interface CounterfactualSelfPlayInput {
   readonly turns: readonly ReplayTurnTrace[];
   readonly agencySignals: HumanAgencySignals;
-  readonly safetyHold?: boolean;
   readonly nowIso?: string;
 }
 
@@ -67,17 +76,31 @@ function cleanText(v: string, maxLen: number): string {
   return v.replace(/\s+/g, ' ').trim().slice(0, maxLen);
 }
 
+async function hasServerCrisisOrCareHold(userId: string, db: Firestore | null): Promise<boolean> {
+  if (await backgroundHeld(userId)) return true;
+  if (!db) return false;
+  try {
+    const snap = await db.collection('bogle_users').doc(userId).get();
+    if (!snap.exists) return false;
+    const data = snap.data() as Record<string, unknown> | undefined;
+    return data?.crisisHold === true || data?.safetyHold === true || data?.minorHeld === true;
+  } catch {
+    return true;
+  }
+}
+
 /**
  * Replays recent conversation turns to synthesize counterfactual playbooks and
  * promotes them to `frontier_cognitive/state` only when uplift, Human-Agency,
- * and dependency-risk gates all pass. Fails closed on minors and safety holds.
+ * and dependency-risk gates all pass. Fails closed on server-read minor/crisis holds.
  */
 export async function runCounterfactualSelfPlay(
   userId: string,
   input: CounterfactualSelfPlayInput,
   dbOverride?: Firestore | null
 ): Promise<CounterfactualSelfPlayResult> {
-  if (input.safetyHold === true || !isValidUserId(userId) || (await backgroundHeld(userId))) {
+  const db = dbOverride === undefined ? getFirestoreDb() : dbOverride;
+  if (!isValidUserId(userId) || (await hasServerCrisisOrCareHold(userId, db))) {
     return {
       promoted: false,
       persisted: false,
@@ -106,8 +129,7 @@ export async function runCounterfactualSelfPlay(
     totalGain += gain;
 
     if (gain >= 0.12 || rupture.ruptureDetected) {
-      const trigger = cleanText(trace.triggerLabel, 100);
-      if (!trigger) continue;
+      const trigger = SELFPLAY_TRIGGERS[trace.triggerKey];
       const id = `cf-${cleanText(trace.turnId, 32) || 'turn'}-${trace.counterfactualStyle}`.slice(
         0,
         64
@@ -159,7 +181,6 @@ export async function runCounterfactualSelfPlay(
     };
   }
 
-  const db = dbOverride === undefined ? getFirestoreDb() : dbOverride;
   if (!db) {
     return {
       promoted: true,

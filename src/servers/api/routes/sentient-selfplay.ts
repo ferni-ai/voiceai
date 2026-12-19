@@ -10,18 +10,21 @@
  */
 
 import type { IncomingMessage, ServerResponse } from 'http';
-import { requireAuth } from '../../../api/auth-middleware.js';
+import { requireAdmin } from '../../../api/auth-middleware.js';
 import { flagOn } from '../../../config/env-flag.js';
 import type { CoachingStyleArm } from '../../../services/cognitive-loop/index.js';
 import type { HumanAgencySignals } from '../../../services/mccl-agency/index.js';
 import {
   runCounterfactualSelfPlay,
+  SELFPLAY_TRIGGERS,
   type CounterfactualSelfPlayInput,
   type ReplayTurnTrace,
+  type SelfPlayTriggerKey,
 } from '../../../services/sentient-mind/counterfactual-selfplay.js';
 import { parseJsonBodySafe } from '../../../utils/ddos-protection.js';
 
 const SELFPLAY_PATH = '/api/twin/sentient/selfplay';
+const VALID_TRIGGERS: ReadonlySet<string> = new Set(Object.keys(SELFPLAY_TRIGGERS));
 const VALID_STYLES: ReadonlySet<string> = new Set<CoachingStyleArm>([
   'socratic_question',
   'direct_reframe',
@@ -43,7 +46,7 @@ function parseTrace(raw: unknown): ReplayTurnTrace | null {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
   const t = raw as Record<string, unknown>;
   if (typeof t.turnId !== 'string' || !t.turnId.trim()) return null;
-  if (typeof t.triggerLabel !== 'string' || !t.triggerLabel.trim()) return null;
+  if (typeof t.triggerKey !== 'string' || !VALID_TRIGGERS.has(t.triggerKey)) return null;
   if (typeof t.originalStyle !== 'string' || !VALID_STYLES.has(t.originalStyle)) return null;
   if (typeof t.counterfactualStyle !== 'string' || !VALID_STYLES.has(t.counterfactualStyle)) {
     return null;
@@ -63,7 +66,7 @@ function parseTrace(raw: unknown): ReplayTurnTrace | null {
   }
   return {
     turnId: t.turnId,
-    triggerLabel: t.triggerLabel,
+    triggerKey: t.triggerKey as SelfPlayTriggerKey,
     originalStyle: t.originalStyle as CoachingStyleArm,
     counterfactualStyle: t.counterfactualStyle as CoachingStyleArm,
     originalOutcome: t.originalOutcome,
@@ -111,12 +114,9 @@ function parseSelfPlayInput(body: Record<string, unknown>): CounterfactualSelfPl
   }
   const agencySignals = parseAgencySignals(body.agencySignals);
   if (!agencySignals) return null;
-  if (body.safetyHold !== undefined && typeof body.safetyHold !== 'boolean') return null;
-
   return {
     turns,
     agencySignals,
-    ...(body.safetyHold !== undefined ? { safetyHold: body.safetyHold } : {}),
   };
 }
 
@@ -128,8 +128,9 @@ export async function handleSentientSelfPlayRoutes(
   if (pathname !== SELFPLAY_PATH) return false;
   if (!flagOn('SENTIENT_COUNTERFACTUAL_SELFPLAY')) return false;
 
-  const user = await requireAuth(req, res);
-  if (!user) return true;
+  // Internal nightly batch/admin control plane: end-user clients cannot self-author promotion gates.
+  const admin = await requireAdmin(req, res);
+  if (!admin) return true;
   if (req.method !== 'POST') {
     sendJson(res, 405, { error: 'Method not allowed' });
     return true;
@@ -142,10 +143,8 @@ export async function handleSentientSelfPlayRoutes(
   }
 
   const rec = parsed as Record<string, unknown>;
-  if (rec.userId !== undefined && rec.userId !== user.userId) {
-    sendJson(res, 403, { error: 'Forbidden: userId mismatch' });
-    return true;
-  }
+  const targetUserId =
+    typeof rec.userId === 'string' && rec.userId.trim() ? rec.userId.trim() : admin.userId;
 
   const input = parseSelfPlayInput(rec);
   if (!input) {
@@ -153,7 +152,7 @@ export async function handleSentientSelfPlayRoutes(
     return true;
   }
 
-  const report = await runCounterfactualSelfPlay(user.userId, input);
+  const report = await runCounterfactualSelfPlay(targetUserId, input);
   sendJson(res, 200, { success: true, report });
   return true;
 }
