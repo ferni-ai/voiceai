@@ -3,10 +3,10 @@
  *
  * Uses merged Trait–State Kalman filter & Contextual Uplift Bandit (#5458) inside
  * `cadenceHold` (`outreach-cadence.ts`, called by `automated-scheduler.ts`) behind
- * `FRONTIER_LIVE_MEMORY_OUTREACH` to hold back proactive outreach when real
- * `bogle_users` cadence signals (unanswered outreach count, engagement level, and
- * days since last contact) indicate fatigue where `intentional_silence` beats
- * sending another check-in.
+ * `FRONTIER_LIVE_MEMORY_OUTREACH`. Derives fatigue inputs strictly from the three
+ * real `bogle_users` cadence fields (`outreachUnanswered`, engagement `level`, and
+ * days since `lastTalkedAt`), reshaping the hold threshold rather than reading
+ * external stress/energy fields.
  *
  * @module services/outreach/frontier-outreach-gate
  */

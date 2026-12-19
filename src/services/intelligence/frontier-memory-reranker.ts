@@ -80,9 +80,14 @@ function computeFrontierMemoryBoosts(
       confidence: Math.max(0.05, Math.min(1, l.strength)),
     }));
 
+  const seedSet = new Set<string>();
   const seeds: Record<string, number> = Object.create(null);
   for (const sid of seedIds) {
-    if (sid.trim()) seeds[sid.trim()] = 1;
+    const clean = sid.trim();
+    if (clean) {
+      seedSet.add(clean);
+      seeds[clean] = 1;
+    }
   }
 
   const activated =
@@ -91,13 +96,15 @@ function computeFrontierMemoryBoosts(
           hops: 3,
           damping: 0.75,
           limit: 32,
-          includeSeeds: true,
+          includeSeeds: false,
         })
       : [];
 
   const energyById = new Map<string, number>();
   for (const node of activated) {
-    energyById.set(node.nodeId, node.energy);
+    if (!seedSet.has(node.nodeId)) {
+      energyById.set(node.nodeId, node.energy);
+    }
   }
 
   const baselinePrior = {
@@ -111,7 +118,18 @@ function computeFrontierMemoryBoosts(
   };
 
   for (const mem of memories) {
+    // Seed candidates anchor the graph and must never self-boost.
+    if (seedSet.has(mem.id)) {
+      boosts.set(mem.id, 1);
+      continue;
+    }
     const activationEnergy = Math.min(1, energyById.get(mem.id) ?? 0);
+    // Only candidates reached over memory_links receive a spreading-activation
+    // boost (optionally modulated by KL surprise salience).
+    if (activationEnergy <= 0) {
+      boosts.set(mem.id, 1);
+      continue;
+    }
     const observedDist: Record<string, number> = {
       [mem.connectionType]: 0.85,
       topic_match: mem.connectionType === 'topic_match' ? 0.85 : 0.15,
