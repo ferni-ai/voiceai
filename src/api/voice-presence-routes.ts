@@ -23,6 +23,7 @@ import { createLogger } from '../utils/safe-logger.js';
 import { rateLimit, requireAdmin, requireAuth } from './auth-middleware.js';
 import { handleCorsPreflightIfNeeded, parseBody, sendError, sendJSON } from './helpers.js';
 import { UpdateVoicePresenceConfigSchema, validateBody } from './validators.js';
+import { handleLearnedEouScoreRoute } from '../servers/api/routes/frontier-learned-eou.js';
 
 const log = createLogger({ module: 'VoicePresenceAPI' });
 
@@ -62,6 +63,11 @@ export async function handleVoicePresenceRoutes(
   const analytics = getVoicePresenceAnalytics();
 
   try {
+    // POST /api/voice-presence/eou-score - Learned semantic+acoustic EOU scoring
+    if (pathname === '/api/voice-presence/eou-score' && req.method === 'POST') {
+      return await handleLearnedEouScoreRoute(req, res);
+    }
+
     // GET /api/voice-presence/dashboard - Full dashboard data
     if (pathname === '/api/voice-presence/dashboard' && req.method === 'GET') {
       log.debug('Voice presence dashboard data requested');
