@@ -43,7 +43,7 @@ import { verifySchedulerRequest } from './scheduled-jobs/scheduler-auth.js';
 import { limitLandingAi } from './landing-ai-limit.js';
 import { handleTrackBatch } from './v1/public/experiments.js';
 import { generatePersonaVoice } from '../services/voice/voice-call.js';
-import { getVoiceId, getPersonaDisplayName } from '../personas/voice-registry.js';
+import { getVoiceId, getPersonaDisplayName } from '../personas/index.js';
 import { isSeth } from '../config/seth-teammate.js';
 
 /** Experiment batches one IP may send a minute: a visitor flushes about every 5 s, so a few share a NAT. */

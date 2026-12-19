@@ -8,7 +8,7 @@ import type { IncomingMessage, ServerResponse } from 'http';
 import { createLogger } from '../../utils/safe-logger.js';
 import { base64JsonBodyBytes } from '../bounded-body.js';
 import { parseBody } from '../helpers.js';
-import { MAX_TRANSCRIBE_BYTES } from '../../services/custom-agent/vertex-transcribe.js';
+import { MAX_TRANSCRIBE_BYTES, withTranscribeCaller } from '../../services/custom-agent/index.js';
 import {
   getCustomAgent,
   addMemoryToAgent,
@@ -20,7 +20,6 @@ import type { JournalEntryBody } from './types.js';
 import { sendJson } from './helpers.js';
 import { getClientIp } from '../../utils/client-ip.js';
 import { rateLimitIpKey } from '../../utils/rate-limit-ip-key.js';
-import { withTranscribeCaller } from '../../services/custom-agent/transcribe-budget.js';
 import { refusedBySharedPools, refusedByTranscribeLimits } from '../journal-transcribe-limits.js';
 import { sentTranscribeRefusal, transcribePrincipal } from '../transcribe-refusal.js';
 

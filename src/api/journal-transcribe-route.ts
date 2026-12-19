@@ -21,8 +21,7 @@
 
 import type { IncomingMessage, ServerResponse } from 'http';
 import { transcribeAudioBuffer } from '../services/custom-agent/memory-capture-service.js';
-import { withTranscribeCaller } from '../services/custom-agent/transcribe-budget.js';
-import { MAX_TRANSCRIBE_BYTES } from '../services/custom-agent/vertex-transcribe.js';
+import { withTranscribeCaller, MAX_TRANSCRIBE_BYTES } from '../services/custom-agent/index.js';
 import { getClientIp } from '../utils/client-ip.js';
 import { rateLimitIpKey } from '../utils/rate-limit-ip-key.js';
 import { createLogger } from '../utils/safe-logger.js';

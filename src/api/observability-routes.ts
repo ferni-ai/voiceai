@@ -34,6 +34,7 @@ import type { IncomingMessage, ServerResponse } from 'http';
 import {
   getCollectiveLearningSchedulerStatus,
   getCommunityInsights,
+  getAgentEvolution,
 } from '../intelligence/index.js';
 // Function calling health metrics (Jan 2026)
 import {
@@ -64,12 +65,11 @@ import {
   getAggregateMetrics,
   getDashboardData as getSemanticDashboardData,
   getRecentMetrics,
-} from '../tools/semantic-router/integration/metrics.js';
-import { getProactiveStats } from '../tools/semantic-router/advanced/proactive-suggestions.js';
+} from '../tools/semantic-router/integration/index.js';
+import { getProactiveStats } from '../tools/semantic-router/advanced/index.js';
 import { getDefenseStats } from '../tools/semantic-router/defense/index.js';
 import { getOnlineLearningStats } from '../tools/semantic-router/learning/online-learning-loop.js';
 import { getAggregateRoutingStats } from '../tools/semantic-router/integration/routing-observability.js';
-import { getAgentEvolution } from '../intelligence/agent-evolution.js';
 import { questionShapeOf, safeTopic } from '../intelligence/collective/community-labels.js';
 import {
   getAllCircuitStats,

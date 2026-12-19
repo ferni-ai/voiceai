@@ -15,7 +15,7 @@ import {
   getFirestoreHealthMetrics,
   getHealthSummary,
 } from '../../services/observability/firestore-monitor.js';
-import { getDynamicMemoryMetrics } from '../../memory/dynamic/metrics.js';
+import { getDynamicMemoryMetrics } from '../../memory/dynamic/index.js';
 
 const log = createLogger({ module: 'data-integrity-health' });
 

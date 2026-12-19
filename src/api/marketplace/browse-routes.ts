@@ -14,7 +14,7 @@ import type { IncomingMessage, ServerResponse } from 'http';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { getAgent, getTool, listAgents, listTools } from '../../marketplace/index.js';
-import { isKnownId } from '../../personas/persona-ids.js';
+import { isKnownId } from '../../personas/index.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import { sendJson } from './helpers.js';
 

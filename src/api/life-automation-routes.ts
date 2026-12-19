@@ -22,8 +22,7 @@ import {
 import { getTemplateLibrary } from '../services/workflows/templates/template-library.js';
 import { getSchedulerService } from '../services/workflows/scheduler/scheduler-service.js';
 import { getJobQueue, type Job } from '../services/workflows/jobs/job-queue.js';
-import { getOAuthManager } from '../services/integrations/oauth-manager.js';
-import { getConnectedIntegrations } from '../services/integrations/oauth-token-store.js';
+import { getOAuthManager, getConnectedIntegrations } from '../services/integrations/index.js';
 import { randomUUID } from 'crypto';
 
 const log = createLogger({ module: 'life-automation-routes' });
