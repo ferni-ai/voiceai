@@ -35,7 +35,7 @@ export function reportTextOn(env: Env = process.env): boolean {
   return flagOn('CALL_RESULT_TEXT', env);
 }
 
-function defaultReportSenders(env: Env = process.env): ReportSenders {
+export function defaultReportSenders(env: Env = process.env): ReportSenders {
   return {
     text: async (report, line) => {
       const { sendGuardedText } = await import('./guarded-text.js');

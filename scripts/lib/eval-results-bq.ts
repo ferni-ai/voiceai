@@ -21,7 +21,7 @@ import type { BenchScore } from '../memory-eval/recall-bench-lib.js';
 import type { Tally } from '../memory-eval/longmem-lib.js';
 import type { Humanness, Metrics, Rate } from '../persona-eval/bar-lib.js';
 
-export type Bench = 'bar' | 'recall' | 'longmem' | 'live';
+export type Bench = 'bar' | 'recall' | 'longmem' | 'live' | 'gate';
 
 export interface EvalReport {
   runId: string;

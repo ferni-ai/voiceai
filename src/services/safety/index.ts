@@ -55,7 +55,9 @@ export {
 // A crisis pattern holds the call's memory before capture (transcript-handler.ts).
 export { holdOnCrisisPattern } from './crisis-pattern-hold.js';
 // The one reader of a line a reply names, in every written form (crisis-line-speech.ts).
-export { names911, offersCrisisLine, says988 } from './crisis-line-speech.js';
+export { names911, names988, offersCrisisLine, says988 } from './crisis-line-speech.js';
+// A reply's missing crisis ending, added after what it said (crisis-grounded-screen.ts).
+export { withMissingEnding } from './crisis-grounded-screen.js';
 // What Ferni never dials (911, 988, N11 in any spelling), for callers outside the safety layer.
 export { emergencyDialRefusal } from '../../utils/dialable-number.js';
 // A turn whose crisis read the provider blocked (CRISIS_CLASSIFIER_BLOCKED_SIGNAL, turn-crisis.ts).
@@ -125,6 +127,7 @@ export type {
   CrisisResponseContext,
 } from './crisis-response.js';
 export { EMERGENCY_NUMBER, EMERGENCY_SERVICE } from './emergency-number.js';
+export { LANDING_CRISIS_LINE, LANDING_CRISIS_REPLY } from './landing-crisis-copy.js';
 export { isCareTalk, isSafetyTalk, reachesHelp } from './safety-talk.js';
 export * as crisisLines from './crisis-lines.js';
 // A failed safety tool's fallback words, typed as a failure (CRISIS_TOOL_TYPED_FAILURE, #4744).

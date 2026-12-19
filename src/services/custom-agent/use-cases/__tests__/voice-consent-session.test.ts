@@ -33,6 +33,10 @@ function memoryStore(): VoiceConsentStore & { docs: Map<string, VoiceConsentReco
       const doc = docs.get(`${uid}/${id}`);
       if (doc) docs.set(`${uid}/${id}`, { ...doc, status: 'verified', verifiedAt, transcript });
     }),
+    sampleRefusal: vi.fn(async () => 'no_consent' as const),
+    attachUpload: vi.fn(async () => undefined),
+    spendOnClone: vi.fn(async () => 'no_consent' as const),
+    releaseClone: vi.fn(async () => undefined),
   };
 }
 

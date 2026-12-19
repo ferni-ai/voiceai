@@ -51,6 +51,10 @@ function deps(): VoiceConsentDeps {
         return outcome;
       },
       markVerified: async () => undefined,
+      sampleRefusal: async () => 'no_consent',
+      attachUpload: async () => undefined,
+      spendOnClone: async () => 'no_consent',
+      releaseClone: async () => undefined,
     },
     transcribe: vi.fn(async () => 'my name is someone else'),
     now: () => Date.UTC(2026, 11, 12, 15),
@@ -58,7 +62,7 @@ function deps(): VoiceConsentDeps {
   };
 }
 
-const USER = { userId: 'uid-1', isAnonymous: false };
+const USER = { userId: 'uid-1', signInProvider: 'password' };
 const START = ['agent-1', 'voice', 'consent'];
 const VERIFY = ['agent-1', 'voice', 'consent', 'consent-1', 'verify'];
 
@@ -83,6 +87,17 @@ describe('voice consent routes', () => {
     }
     expect(d.accountName).not.toHaveBeenCalled();
     expect(d.transcribe).not.toHaveBeenCalled();
+  });
+
+  it('leave the body unread with the flag off', async () => {
+    vi.stubEnv('TWIN_VOICE_CONSENT', 'off');
+    for (const segments of [START, VERIFY]) {
+      const { req, res } = post({ forWhom: 'self', audio: 'YQ==' });
+      const listenedFor: (string | symbol)[] = [];
+      req.on('newListener', (event: string | symbol) => listenedFor.push(event));
+      await handleVoiceConsentRoute(req, res, USER, segments, deps());
+      expect(listenedFor).toEqual([]);
+    }
   });
 
   it('leave other paths and methods under voice/consent to the router', async () => {
@@ -152,21 +167,36 @@ describe('voice consent routes', () => {
     expect(spent.result().status).toBe(503);
   });
 
-  it('refuse an anonymous account before any lookup or transcription', async () => {
+  it('refuse an anonymous or provider-less caller before any lookup or transcription', async () => {
     vi.stubEnv('TWIN_VOICE_CONSENT', 'on');
     const d = deps();
-    for (const segments of [START, VERIFY]) {
-      const { req, res, result } = post({ forWhom: 'self', audio: 'YQ==' });
-      await handleVoiceConsentRoute(req, res, { userId: 'anon-1', isAnonymous: true }, segments, d);
-      expect(result()).toEqual({ status: 403, body: { error: 'sign_in_needed' } });
+    const callers = [
+      { userId: 'anon-1', signInProvider: 'anonymous', isAnonymous: true },
+      { userId: 'api-user', isAnonymous: false }, // an API key or dev mode: no sign-in
+    ];
+    for (const caller of callers) {
+      for (const segments of [START, VERIFY]) {
+        const { req, res, result } = post({ forWhom: 'self', audio: 'YQ==' });
+        await handleVoiceConsentRoute(req, res, caller, segments, d);
+        expect(result()).toEqual({ status: 403, body: { error: 'sign_in_needed' } });
+      }
     }
     expect(d.accountName).not.toHaveBeenCalled();
     expect(d.transcribe).not.toHaveBeenCalled();
   });
 
+  it('let a phone-only sign-in start a consent', async () => {
+    vi.stubEnv('TWIN_VOICE_CONSENT', 'on');
+    // what requireAuth really gives a phone sign-in: no email, so isAnonymous is true
+    const phone = { userId: 'uid-phone', signInProvider: 'phone', isAnonymous: true };
+    const { req, res, result } = post({ forWhom: 'self' });
+    await handleVoiceConsentRoute(req, res, phone, START, deps());
+    expect(result().status).toBe(200);
+  });
+
   it('allow 10 starts an hour per person, then 429', async () => {
     vi.stubEnv('TWIN_VOICE_CONSENT', 'on');
-    const busy = { userId: 'uid-busy', isAnonymous: false };
+    const busy = { userId: 'uid-busy', signInProvider: 'password' };
     const statuses: number[] = [];
     for (let i = 0; i < 11; i++) {
       const { req, res, result } = post({ forWhom: 'self' });

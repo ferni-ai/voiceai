@@ -33,10 +33,10 @@ const log = createLogger({ module: 'TeamHuddle' });
 // TYPES
 // ============================================================================
 
-export type PersonaId = 'ferni' | 'peter' | 'maya' | 'jordan' | 'alex' | 'nayan';
-
+type TeamHuddlePersonaId = 'ferni' | 'peter' | 'maya' | 'jordan' | 'alex' | 'nayan';
+export type { TeamHuddlePersonaId as PersonaId };
 export interface PersonaObservation {
-  personaId: PersonaId;
+  personaId: TeamHuddlePersonaId;
   observationType: 'pattern' | 'concern' | 'opportunity' | 'milestone' | 'insight';
   content: string;
   confidence: number;
@@ -76,7 +76,7 @@ export interface TeamHuddleSummary {
 
 export interface TeamRecommendation {
   type: 'handoff' | 'mention' | 'coordinate' | 'proactive_outreach';
-  targetPersona?: PersonaId;
+  targetPersona?: TeamHuddlePersonaId;
   reason: string;
   priority: 'low' | 'medium' | 'high' | 'urgent';
   suggestedApproach: string;
@@ -184,7 +184,7 @@ function detectConnections(observations: PersonaObservation[]): CrossDomainConne
   const connections: CrossDomainConnection[] = [];
 
   // Group by persona
-  const byPersona = new Map<PersonaId, PersonaObservation[]>();
+  const byPersona = new Map<TeamHuddlePersonaId, PersonaObservation[]>();
   for (const obs of observations) {
     const arr = byPersona.get(obs.personaId) || [];
     arr.push(obs);

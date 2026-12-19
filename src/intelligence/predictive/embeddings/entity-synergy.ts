@@ -16,7 +16,7 @@
 
 import { createLogger } from '../../../utils/safe-logger.js';
 import { cosineSimilarity } from '../../../memory/embeddings.js';
-import type { Entity, EntityType } from '../../../memory/entity-store/types.js';
+import type { Entity, EntityType } from '../../../memory/index.js';
 
 const log = createLogger({ module: 'EntitySynergy' });
 

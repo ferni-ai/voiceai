@@ -77,8 +77,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, lines);
   else console.log(lines.trimEnd());
   console.log(
-    `${sharded ? 'Affected unit tests on 4 shards' : 'Affected unit tests on 1 shard'}: ${reason}`
+    `${sharded ? 'Affected unit tests on 8 shards' : 'Affected unit tests on 1 shard'}: ${reason}`
   );
   if (reason.startsWith('check failed'))
-    console.log(`::warning::Unit Tests: ${reason}, so the affected tests run on all 4 shards`);
+    console.log(`::warning::Unit Tests: ${reason}, so the affected tests run on all 8 shards`);
 }

@@ -12,13 +12,11 @@
 
 import { createLogger } from '../../../utils/safe-logger.js';
 import {
-  registerContextBuilder,
   createHighInjection,
   createStandardInjection,
   createHintInjection,
   type ContextBuilderInput,
   type ContextInjection,
-  BuilderCategory,
 } from '../index.js';
 
 // Import enhancement engines
@@ -343,14 +341,6 @@ export async function analyzeVoiceAndIntervene(voiceFeatures: {
 // ============================================================================
 // REGISTRATION
 // ============================================================================
-
-registerContextBuilder({
-  name: 'SuperhumanIntelligenceContext',
-  category: BuilderCategory.ENGAGEMENT,
-  priority: 85,
-  build: buildSuperhumanIntelligenceContext,
-  description: 'Integrates superhuman intelligence enhancements',
-});
 
 // ============================================================================
 // CLEANUP

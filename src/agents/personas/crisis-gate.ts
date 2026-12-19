@@ -72,6 +72,7 @@ import {
 import { noteCrisisReleased, noteReplyGateTurn } from '../../utils/crisis-memory-hold.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { scriptRead, scriptReply, type ScriptRead } from './crisis-script-imminent.js';
+import { withCrisisToolLine } from './crisis-tool-line.js';
 import {
   checkin,
   guideLineOf,
@@ -378,7 +379,8 @@ function holdAfterCrisis(session: object): void {
  * patterns call for it) and held until the classifier clears it. The opener
  * gate trims the model's words only, never a crisis script; a look-up the
  * model called without a word gets a short spoken lead-in (tool-lead-in.ts),
- * and the model never sees an earlier turn's lead-in.
+ * and the model never sees an earlier turn's lead-in. After a crisis tool, a reply
+ * that says nothing gets the tool's 988 words (crisis-tool-line.ts).
  */
 export async function gatedReply(
   request: llm.ChatContext,
@@ -475,7 +477,7 @@ export async function gatedReply(
   const reply = asking(
     gate?.decision.action === 'guide' ? withGuidedLine(first, gate.decision, env) : first
   );
-  if (!gate?.escalation) return reply;
+  if (!gate?.escalation) return withCrisisToolLine(request, reply, env); // CRISIS_TOOL_NEVER_SILENT
   // No first reply: an empty one, so a release still speaks its question.
   const held = holdFor(env)(reply ?? textReply(''), gate.escalation, async (decision) => {
     if (decision.action !== 'pass') holdAfterCrisis(session);
@@ -490,5 +492,5 @@ export async function gatedReply(
     );
     return asking(guided, decision.guidance === GROUNDED_LIGHT_TOUCH);
   });
-  return checkin.guided(held, gate.ends, callerWords(chatCtx));
+  return withCrisisToolLine(request, checkin.guided(held, gate.ends, callerWords(chatCtx)), env);
 }

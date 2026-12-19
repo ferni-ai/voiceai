@@ -21,7 +21,14 @@ import {
   type ActivityEvent,
 } from '../../../services/admin-activity.js';
 import { getBetterThanHumanTelemetry } from '../../../services/analytics/better-than-human-telemetry.js';
-import { readConversationCountsFromBq } from '../../../services/analytics/bq-admin-reader.js';
+import {
+  readConversationCountsFromBq,
+  readVoiceAgentOpsMetricsFromBq,
+} from '../../../services/analytics/bq-admin-reader.js';
+import {
+  readEvalDriftFromBq,
+  type EvalDriftSummary,
+} from '../../../services/analytics/bq-eval-drift.js';
 import { calculatePeriodAnalytics } from '../../../services/outreach/index.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { rateLimit, requireAdmin } from '../../auth-middleware.js';
@@ -128,7 +135,7 @@ export async function handleAdminDashboardRoutes(
     // HEALTH SUMMARY
     // ========================================================================
     if (subPath === '/health' && method === 'GET') {
-      const health = await getHealthSummary();
+      const health = getHealthSummary();
       sendJSON(res, health);
       return true;
     }
@@ -238,17 +245,20 @@ interface AggregatedStats {
       last30Days: { totalOutreach: number; responseRate: number };
     };
   };
+  evalDrift: EvalDriftSummary | null;
 }
 
 async function getAggregatedStats(): Promise<AggregatedStats> {
   // Fetch from various sources (all async now)
-  const [agentStats, evalStats, trustStats, systemStats, bqConversations] = await Promise.all([
-    getAgentStats(),
-    getEvalOpsStats(),
-    getTrustStats(),
-    getSystemStats(),
-    readConversationCountsFromBq(),
-  ]);
+  const [agentStats, evalStats, trustStats, systemStats, bqConversations, evalDrift] =
+    await Promise.all([
+      getAgentStats(),
+      getEvalOpsStats(),
+      getTrustStats(),
+      getSystemStats(),
+      readConversationCountsFromBq(),
+      readEvalDriftFromBq(),
+    ]);
 
   const outreach7 = calculatePeriodAnalytics(7);
   const outreach30 = calculatePeriodAnalytics(30);
@@ -270,6 +280,7 @@ async function getAggregatedStats(): Promise<AggregatedStats> {
         },
       },
     },
+    evalDrift,
   };
 }
 
@@ -330,8 +341,8 @@ async function getSystemStats(): Promise<{
   activeSessions: number | null;
 }> {
   try {
-    const { getAverageLatency } = await import('../../../services/analytics/latency-tracker.js');
-    const avgLatency = getAverageLatency();
+    const voiceMetrics = await readVoiceAgentOpsMetricsFromBq();
+    const avgLatency = voiceMetrics?.latencyMs.p50 ?? null;
 
     // Get recent user events to estimate active sessions
     const recentUserEvents = await getActivityByType('user', 100);
@@ -342,7 +353,7 @@ async function getSystemStats(): Promise<{
 
     return {
       uptime: process.uptime(),
-      responseTime: avgLatency > 0 ? avgLatency : null,
+      responseTime: avgLatency !== null && avgLatency > 0 ? avgLatency : null,
       errorRate: null, // no error counter feeds this yet (plan row 5): not measured
       activeSessions,
     };
@@ -352,64 +363,40 @@ async function getSystemStats(): Promise<{
   }
 }
 
-async function getHealthSummary(): Promise<{
+function getHealthSummary(): {
   status: 'healthy' | 'degraded' | 'down';
   uptime: number;
   services: Array<{ name: string; status: string; latency?: number }>;
   timestamp: string;
-}> {
-  try {
-    const { getLatencySummary } = await import('../../../services/analytics/latency-tracker.js');
-    const latencySummary = getLatencySummary();
+} {
+  const services: Array<{ name: string; status: string; latency?: number }> = [
+    {
+      name: 'LiveKit',
+      status: process.env.LIVEKIT_URL ? 'healthy' : 'degraded',
+      latency: undefined,
+    },
+    {
+      name: 'Gemini',
+      status: process.env.GOOGLE_API_KEY ? 'healthy' : 'degraded',
+      latency: undefined,
+    },
+    {
+      name: 'Cartesia',
+      status: process.env.CARTESIA_API_KEY ? 'healthy' : 'degraded',
+      latency: undefined,
+    },
+    { name: 'Firestore', status: 'healthy', latency: undefined },
+  ];
 
-    // Map to the expected format
-    const services = latencySummary.services
-      .filter((s) => ['LiveKit', 'Gemini', 'Cartesia', 'Firestore'].includes(s.name))
-      .map((s) => ({
-        name: s.name,
-        status: s.status,
-        latency: s.latency > 0 ? s.latency : undefined,
-      }));
+  const hasDown = services.some((s) => s.status === 'down');
+  const hasDegraded = services.some((s) => s.status === 'degraded');
 
-    // If no latency data, check env vars for status
-    if (services.length === 0) {
-      services.push(
-        {
-          name: 'LiveKit',
-          status: process.env.LIVEKIT_URL ? 'healthy' : 'degraded',
-          latency: undefined,
-        },
-        {
-          name: 'Gemini',
-          status: process.env.GOOGLE_API_KEY ? 'healthy' : 'degraded',
-          latency: undefined,
-        },
-        {
-          name: 'Cartesia',
-          status: process.env.CARTESIA_API_KEY ? 'healthy' : 'degraded',
-          latency: undefined,
-        },
-        { name: 'Firestore', status: 'healthy', latency: undefined }
-      );
-    }
-
-    const hasDown = services.some((s) => s.status === 'down');
-    const hasDegraded = services.some((s) => s.status === 'degraded');
-
-    return {
-      status: hasDown ? 'down' : hasDegraded ? 'degraded' : 'healthy',
-      uptime: process.uptime(),
-      services,
-      timestamp: new Date().toISOString(),
-    };
-  } catch {
-    return {
-      status: 'degraded',
-      uptime: process.uptime(),
-      services: [],
-      timestamp: new Date().toISOString(),
-    };
-  }
+  return {
+    status: hasDown ? 'down' : hasDegraded ? 'degraded' : 'healthy',
+    uptime: process.uptime(),
+    services,
+    timestamp: new Date().toISOString(),
+  };
 }
 
 // ============================================================================

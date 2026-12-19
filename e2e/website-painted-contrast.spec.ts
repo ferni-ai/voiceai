@@ -142,6 +142,22 @@ function contrast(
   return (hi + 0.05) / (lo + 0.05);
 }
 
+/**
+ * Waits until late scripts stop growing the page. ai-copy-magic.js adds a
+ * voice input to each team card about a second after load; measuring while
+ * that moves the cards reads the wrong pixels behind their text.
+ */
+async function settledLayout(page: Page): Promise<void> {
+  let last = -1;
+  let still = 0;
+  for (let tries = 0; tries < 30 && still < 3; tries++) {
+    await page.waitForTimeout(300);
+    const height = await page.evaluate(() => document.documentElement.scrollHeight);
+    still = height === last ? still + 1 : 0;
+    last = height;
+  }
+}
+
 /** Every painted-background text element under MIN_RATIO against its real pixels. */
 export async function lowContrastOnPaint(page: Page): Promise<PaintedLowContrast[]> {
   // Non-critical sheets load as media="print" and swap in on load: measure after.
@@ -150,6 +166,7 @@ export async function lowContrastOnPaint(page: Page): Promise<PaintedLowContrast
   );
   await page.addStyleTag({ content: STILL_CSS });
   await page.evaluate(() => document.fonts.ready);
+  await settledLayout(page);
   const candidates = await paintedText(page);
   const clearText = await page.addStyleTag({ content: NO_TEXT_CSS });
   const found: PaintedLowContrast[] = [];

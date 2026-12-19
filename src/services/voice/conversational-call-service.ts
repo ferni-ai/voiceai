@@ -258,39 +258,40 @@ export async function makeConversationalCall(
       },
     });
 
-    // 4. Initiate the Twilio call (to e164Phone, the number the hold checked)
-    const response = await fetch(
-      `https://api.twilio.com/2010-04-01/Accounts/${TWILIO_ACCOUNT_SID}/Calls.json`,
+    // 4. Initiate the Twilio call via ActionGate (to e164Phone, the number the hold checked)
+    const { initiateGatedTwilioCall } = await import('../outreach/delivery/index.js');
+    const callRes = await initiateGatedTwilioCall(
       {
-        method: 'POST',
-        headers: {
-          Authorization: `Basic ${Buffer.from(`${TWILIO_ACCOUNT_SID}:${TWILIO_AUTH_TOKEN}`).toString('base64')}`,
-          'Content-Type': 'application/x-www-form-urlencoded',
+        to: e164Phone,
+        twiml,
+        timeoutMs: 15000,
+        credentials: {
+          accountSid: TWILIO_ACCOUNT_SID,
+          authToken: TWILIO_AUTH_TOKEN,
+          phoneNumber: TWILIO_PHONE_NUMBER,
         },
-        body: new URLSearchParams({
-          To: e164Phone,
-          From: TWILIO_PHONE_NUMBER,
-          Twiml: twiml,
+        userId: request.userId,
+        extraParams: {
           MachineDetection: 'Enable', // Detect answering machines
           MachineDetectionTimeout: '5',
           StatusCallback: `${STREAM_WEBHOOK_URL.replace('/stream', '/status')}`,
           StatusCallbackEvent: ['initiated', 'ringing', 'answered', 'completed'].join(' '),
-        }),
-        signal: AbortSignal.timeout(15000),
-      }
+        },
+      },
+      { toolId: 'callAndConverse' }
     );
 
-    if (!response.ok) {
-      const error = await response.text();
+    if (!callRes.ok) {
+      const error = callRes.error || 'Call initiation failed';
       log.error({ error, callId }, 'Failed to initiate Twilio call');
       return {
         success: false,
-        message: `Call failed: ${error}`,
-        error: 'TWILIO_ERROR',
+        message: callRes.blocked ? error : `Call failed: ${error}`,
+        error: callRes.blocked ? 'ACTION_GATE_BLOCKED' : 'TWILIO_ERROR',
       };
     }
 
-    const callData = (await response.json()) as { sid: string };
+    const callData = { sid: callRes.sid || '' };
 
     // 5. Track the call
     const session: CallSession = {

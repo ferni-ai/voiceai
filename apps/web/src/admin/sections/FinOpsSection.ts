@@ -287,7 +287,7 @@ export async function render(): Promise<string> {
           <div class="ltv-config">
             <div class="config-item">
               <label for="config-cac">CAC ($)</label>
-              <input type="number" id="config-cac" placeholder="Marketing spend / new users" min="0" step="1">
+              <input type="number" id="config-cac" placeholder="Marketing spend / new members" min="0" step="1">
             </div>
             <div class="config-item">
               <label for="config-churn">Monthly Churn Rate (%)</label>
@@ -297,19 +297,19 @@ export async function render(): Promise<string> {
           </div>
         </section>
 
-        <!-- Power Users Section (NEW) -->
+        <!-- Top Active Section (NEW) -->
         <section class="subsection power-users-section">
-          <h3><span aria-hidden="true">${ICONS.team}</span> Power Users & Conversion Targets</h3>
+          <h3><span aria-hidden="true">${ICONS.team}</span> Most Active & Conversion Targets</h3>
           <div class="power-users-summary">
             <div class="pu-stat pu-whale">
               <span class="pu-count" id="pu-whales">0</span>
               <span class="pu-label">High-Cost Free</span>
-              <span class="pu-hint">Free users costing &gt;$40/mo</span>
+              <span class="pu-hint">Free accounts costing &gt;$40/mo</span>
             </div>
             <div class="pu-stat pu-convert">
               <span class="pu-count" id="pu-convert">0</span>
               <span class="pu-label">Conversion Targets</span>
-              <span class="pu-hint">High-value free users</span>
+              <span class="pu-hint">High-value free accounts</span>
             </div>
             <div class="pu-stat pu-unprofitable">
               <span class="pu-count" id="pu-unprofitable">0</span>
@@ -321,7 +321,7 @@ export async function render(): Promise<string> {
             <table>
               <thead>
                 <tr>
-                  <th>User ID</th>
+                  <th>Account ID</th>
                   <th>Tier</th>
                   <th>Sessions</th>
                   <th>Cost</th>
@@ -373,7 +373,7 @@ export async function render(): Promise<string> {
                 <span id="free-users" class="econ-value">--</span>
               </div>
               <div class="econ-row highlight">
-                <span>Avg cost/user:</span>
+                <span>Avg cost/person:</span>
                 <span id="free-cost-per-user" class="econ-value">--</span>
               </div>
               <div class="econ-row">
@@ -397,11 +397,11 @@ export async function render(): Promise<string> {
                 <span id="paid-users" class="econ-value">--</span>
               </div>
               <div class="econ-row">
-                <span>Avg cost/user:</span>
+                <span>Avg cost/person:</span>
                 <span id="paid-cost-per-user" class="econ-value">--</span>
               </div>
               <div class="econ-row highlight">
-                <span>Avg revenue/user:</span>
+                <span>Avg revenue/person:</span>
                 <span id="paid-revenue-per-user" class="econ-value">--</span>
               </div>
             </div>
@@ -912,7 +912,7 @@ export async function render(): Promise<string> {
       .status-badge.unprofitable { background: var(--critical); color: white; }
       .status-badge.profitable { background: var(--success); color: white; }
 
-      /* Power user stat card accents */
+      /* Top active stat card accents */
       .pu-stat.pu-whale { border-left: 3px solid var(--color-persona-peter, #3a6b73); }
       .pu-stat.pu-convert { border-left: 3px solid var(--accent); }
       .pu-stat.pu-unprofitable { border-left: 3px solid var(--critical); }
@@ -1111,7 +1111,7 @@ function updateUI(): void {
         { key: 'minGrossMargin', label: 'Min Gross Margin', format: formatPercent },
         {
           key: 'maxUnprofitableUsers',
-          label: 'Max Unprofitable Users',
+          label: 'Max Unprofitable Accounts',
           format: (v: number) => String(v),
         },
       ];
@@ -1191,7 +1191,7 @@ function updateUI(): void {
         tbody.innerHTML = users
           .slice(0, 10)
           .map((user) => {
-            let statusBadge = '';
+            let statusBadge: string;
             if (user.tier === 'free' && user.costEquivalentTier === 'whale') {
               statusBadge = '<span class="status-badge whale">High-Cost</span>';
             } else if (user.tier === 'free') {

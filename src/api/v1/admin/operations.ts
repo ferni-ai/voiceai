@@ -1,22 +1,8 @@
-/**
- * Admin Operations API Routes (v1)
- *
- * Infrastructure monitoring data from GCP and direct health checks.
- * Provides unified ops view for the admin dashboard.
- *
- * Routes:
- * - GET  /api/v1/admin/operations/services  - Cloud Run service status
- * - GET  /api/v1/admin/operations/metrics   - GCP metrics (latency, errors)
- * - GET  /api/v1/admin/operations/budget    - Budget usage status
- * - GET  /api/v1/admin/operations           - All operations data
- *
- * @module AdminOperationsAPI
- */
+/** Admin Operations API Routes (v1): GCP monitoring, health checks, and Cloud Billing budgets. */
 
-import { execFile } from 'child_process';
 import type { IncomingMessage, ServerResponse } from 'http';
 import type { URL } from 'url';
-import { promisify } from 'util';
+import { GoogleAuth } from 'google-auth-library';
 import {
   APP_URL,
   LANDING_URL,
@@ -30,21 +16,24 @@ import {
 } from '../../../services/observability/index.js';
 import { readVoiceAgentOpsMetricsFromBq } from '../../../services/analytics/bq-admin-reader.js';
 import { createLogger } from '../../../utils/safe-logger.js';
-import { rateLimit, requireAuth } from '../../auth-middleware.js';
+import { rateLimit, requireAdmin } from '../../auth-middleware.js';
 import { handleCorsPreflightIfNeeded, sendError, sendJSON } from '../../helpers.js';
 
 const log = createLogger({ module: 'AdminOperationsAPI' });
 
-// Safe async execFile (no shell injection risk)
-const execFileAsync = promisify(execFile);
+const BILLING_SCOPE = 'https://www.googleapis.com/auth/cloud-billing.readonly';
+const BILLING_TIMEOUT_MS = 5_000;
+let billingAuthClient: GoogleAuth | null = null;
 
-// GCP Configuration
+async function getBillingAccessToken(): Promise<string | null> {
+  if (!billingAuthClient) billingAuthClient = new GoogleAuth({ scopes: [BILLING_SCOPE] });
+  const client = await billingAuthClient.getClient();
+  const { token } = await client.getAccessToken();
+  return token ?? null;
+}
+
 const GCP_PROJECT = process.env.GCP_PROJECT_ID || process.env.GOOGLE_CLOUD_PROJECT || 'johnb-2025';
-
-// Base path for these routes
 const BASE_PATH = '/api/v1/admin/operations';
-
-/** The UI server's Cloud Run service, whose request metrics Cloud Monitoring holds */
 const UI_SERVICE = 'john-bogle-ui';
 const VOICE_AGENT_UNMEASURED = 'not measured: the voice agent runs on LiveKit Cloud';
 
@@ -153,8 +142,8 @@ export async function handleAdminOperationsRoutes(
     return true;
   }
 
-  // All operations routes require auth (allow dev mode)
-  const auth = await requireAuth(req, res, { allowDevMode: true });
+  // All operations routes require admin auth
+  const auth = await requireAdmin(req, res);
   if (!auth) return true;
 
   // Get the path after the base path; ?fresh=1 (the section's Refresh) skips the 5-minute cache
@@ -335,8 +324,8 @@ async function getMetrics(fresh = false): Promise<OperationsMetrics> {
 }
 
 /**
- * Get billing account ID from GCP using gcloud CLI
- * Cached for 5 minutes since this rarely changes
+ * Get billing account ID from GCP Cloud Billing REST API (works inside Cloud Run without gcloud CLI).
+ * Cached for 5 minutes since this rarely changes.
  */
 async function getBillingAccount(): Promise<string | null> {
   // Check cache
@@ -345,33 +334,38 @@ async function getBillingAccount(): Promise<string | null> {
   }
 
   try {
-    // Use gcloud CLI to get billing account for the project (safe: no shell interpolation)
-    const { stdout } = await execFileAsync('gcloud', [
-      'billing',
-      'projects',
-      'describe',
-      GCP_PROJECT,
-      '--format=value(billingAccountName)',
-    ]);
+    const token = await getBillingAccessToken();
+    if (!token) {
+      cache.billingAccount = { data: null, timestamp: Date.now() };
+      return null;
+    }
 
-    // Extract billing account ID (format: billingAccounts/XXXXXX-XXXXXX-XXXXXX)
-    const billingAccount = stdout.trim().replace('billingAccounts/', '');
+    const res = await fetch(
+      `https://cloudbilling.googleapis.com/v1/projects/${encodeURIComponent(GCP_PROJECT)}/billingInfo`,
+      {
+        headers: { Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(BILLING_TIMEOUT_MS),
+      }
+    );
+    if (!res.ok) {
+      cache.billingAccount = { data: null, timestamp: Date.now() };
+      return null;
+    }
 
-    // Update cache
+    const data = (await res.json()) as { billingAccountName?: string };
+    const billingAccount = (data.billingAccountName ?? '').replace(/^billingAccounts\//, '').trim();
+
     cache.billingAccount = { data: billingAccount || null, timestamp: Date.now() };
     return billingAccount || null;
   } catch (error) {
-    log.debug(
-      { error: String(error) },
-      'Could not get billing account (gcloud may not be available)'
-    );
+    log.debug({ error: String(error) }, 'Could not get billing account via Cloud Billing REST API');
     cache.billingAccount = { data: null, timestamp: Date.now() };
     return null;
   }
 }
 
 /**
- * Try to get budget info from GCP Billing Budget API
+ * Try to get budget info from GCP Billing Budgets REST API
  */
 async function queryGCPBudget(billingAccount: string): Promise<{
   name: string;
@@ -379,27 +373,38 @@ async function queryGCPBudget(billingAccount: string): Promise<{
   thresholds: number[];
 } | null> {
   try {
-    // Query budgets using gcloud CLI (safe: args passed as array)
-    const { stdout } = await execFileAsync('gcloud', [
-      'billing',
-      'budgets',
-      'list',
-      `--billing-account=${billingAccount}`,
-      '--format=json',
-    ]);
+    const token = await getBillingAccessToken();
+    if (!token) return null;
 
-    const budgets = JSON.parse(stdout);
-    if (!budgets || budgets.length === 0) {
+    const res = await fetch(
+      `https://billingbudgets.googleapis.com/v1/billingAccounts/${encodeURIComponent(billingAccount)}/budgets`,
+      {
+        headers: { Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(BILLING_TIMEOUT_MS),
+      }
+    );
+    if (!res.ok) return null;
+
+    const payload = (await res.json()) as {
+      budgets?: Array<{
+        displayName?: string;
+        budgetFilter?: { projects?: string[] };
+        amount?: { specifiedAmount?: { units?: string } };
+        thresholdRules?: Array<{ thresholdPercent?: number }>;
+      }>;
+    };
+    const budgets = payload.budgets ?? [];
+    if (budgets.length === 0) {
       return null;
     }
 
     // Find the first budget matching our project or main monthly budget
     const budget =
       budgets.find(
-        (b: { displayName?: string; budgetFilter?: { projects?: string[] } }) =>
+        (b) =>
           b.displayName?.toLowerCase().includes('ferni') ||
           b.displayName?.toLowerCase().includes('monthly') ||
-          b.budgetFilter?.projects?.some((p: string) => p.includes(GCP_PROJECT))
+          b.budgetFilter?.projects?.some((p) => p.includes(GCP_PROJECT))
       ) || budgets[0];
 
     // Extract budget amount (a last-period budget has no fixed limit to show)
@@ -409,8 +414,8 @@ async function queryGCPBudget(billingAccount: string): Promise<{
 
     // Extract threshold rules
     const thresholds = (budget.thresholdRules || [])
-      .map((rule: { thresholdPercent?: number }) => (rule.thresholdPercent || 0) * 100)
-      .sort((a: number, b: number) => a - b);
+      .map((rule) => (rule.thresholdPercent || 0) * 100)
+      .sort((a, b) => a - b);
 
     return {
       name: budget.displayName || 'GCP Budget',
@@ -469,9 +474,5 @@ async function getBudgetStatus(): Promise<BudgetStatus> {
 
   return result;
 }
-
-// ============================================================================
-// EXPORTS
-// ============================================================================
 
 export default { handleAdminOperationsRoutes };

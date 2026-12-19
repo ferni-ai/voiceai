@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Material You monochrome adaptive icon glyph (Android 13+ themed icons):
+     Ferni's face silhouette with resting eyes cut out via evenOdd fill. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M54,27 A27,27 0 1,0 54,81 A27,27 0 1,0 54,27 Z M44.5,49.5 A4.5,3.2 0 1,0 44.5,55.9 A4.5,3.2 0 1,0 44.5,49.5 Z M63.5,49.5 A4.5,3.2 0 1,0 63.5,55.9 A4.5,3.2 0 1,0 63.5,49.5 Z" />
+</vector>

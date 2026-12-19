@@ -41,6 +41,12 @@ export interface ContactSettingsState {
   quiet?: 'loaded' | 'failed';
   /** The user changed a quiet time here: only then does Save send the window. */
   quietEdited?: boolean;
+  /** "Send email as me" Gmail status; hidden unless server reports available (GMAIL_SEND_AS_USER=on). */
+  gmailSend?: {
+    available: boolean;
+    connected: boolean;
+    email: string | null;
+  };
   error?: string;
   success?: string;
 }

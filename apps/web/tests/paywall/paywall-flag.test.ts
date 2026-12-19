@@ -34,6 +34,7 @@ beforeEach(() => {
   resetPaywallFlagForTests();
   apiGet.mockReset();
   appState.set('deviceId', 'u-flag');
+  appState.set('firebaseUid', 'u-flag');
 });
 
 describe('recordPaywallFlag', () => {
@@ -79,6 +80,13 @@ describe('the flag is fed by the requests the web already makes', () => {
       expect(isPaywallOn()).toBe(state.on);
     });
   }
+
+  it('skips /subscription/status when not signed in (stops anonymous 401 spam)', async () => {
+    appState.set('firebaseUid', null);
+    const result = await loadStatus();
+    expect(result).toBeNull();
+    expect(apiGet).not.toHaveBeenCalled();
+  });
 
   it('a later "off" from the server turns a previous "on" off', async () => {
     apiGet.mockResolvedValue({ ok: true, status: 200, data: { tier: 'free', paywall: true } });
