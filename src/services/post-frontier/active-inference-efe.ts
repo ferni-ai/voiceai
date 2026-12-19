@@ -96,10 +96,10 @@ const DEFAULT_FLOURISHING_PRIOR: Record<OutcomeModality, number> = {
 };
 
 const BASE_INTERACTION_COST: Record<ActiveInferencePolicy, number> = {
-  ask_surgical_question: 0.18,
-  propose_micro_action: 0.22,
-  offer_warm_reflection: 0.12,
-  run_background_prep: 0.05,
+  ask_surgical_question: 0.06,
+  propose_micro_action: 0.05,
+  offer_warm_reflection: 0.05,
+  run_background_prep: 0.03,
   hold_silence: 0.0,
 };
 
@@ -107,42 +107,42 @@ const BASE_INTERACTION_COST: Record<ActiveInferencePolicy, number> = {
  * Policy-conditioned generative likelihood matrices P(o | s, pi).
  * Rows correspond to LATENT_STATES; columns to OUTCOME_MODALITIES.
  */
-const LIKELIHOOD_BY_POLICY: Record<ActiveInferencePolicy, readonly (readonly number[])[]> = {
-  // High diagnostic contrast across states -> high epistemic info gain when entropy is high
+const LIKELIHOOD_BY_POLICY: Record<ActiveInferencePolicy, ReadonlyArray<readonly number[]>> = {
+  // Distinct per-state outcome signatures -> high epistemic info gain when belief entropy is high
   ask_surgical_question: [
-    [0.55, 0.1, 0.25, 0.06, 0.04], // calm_focused
-    [0.05, 0.08, 0.04, 0.08, 0.75], // strained_overloaded -> questioning adds friction
-    [0.72, 0.08, 0.1, 0.06, 0.04], // seeking_clarity -> huge clarity gain
-    [0.12, 0.08, 0.15, 0.6, 0.05], // celebrating_momentum
-    [0.52, 0.15, 0.18, 0.08, 0.07], // avoidant_stuck
+    [0.12, 0.1, 0.68, 0.08, 0.02], // calm_focused -> clarifies action path
+    [0.04, 0.06, 0.04, 0.06, 0.8], // strained_overloaded -> questioning adds friction
+    [0.74, 0.1, 0.08, 0.07, 0.01], // seeking_clarity -> deep clarity
+    [0.08, 0.08, 0.12, 0.7, 0.02], // celebrating_momentum -> warm connection
+    [0.12, 0.72, 0.08, 0.07, 0.01], // avoidant_stuck -> restores calm clarity
   ],
   propose_micro_action: [
-    [0.18, 0.12, 0.62, 0.06, 0.02], // calm_focused -> strong autonomous action
+    [0.27, 0.26, 0.27, 0.19, 0.01], // calm_focused -> optimal flourishing alignment
     [0.04, 0.05, 0.06, 0.05, 0.8], // strained_overloaded -> severe overload risk
-    [0.2, 0.1, 0.35, 0.1, 0.25], // seeking_clarity -> premature action risk
-    [0.12, 0.1, 0.5, 0.25, 0.03], // celebrating_momentum
-    [0.15, 0.12, 0.45, 0.1, 0.18], // avoidant_stuck
+    [0.16, 0.14, 0.3, 0.12, 0.28], // seeking_clarity -> premature action risk
+    [0.2, 0.18, 0.34, 0.24, 0.04], // celebrating_momentum
+    [0.16, 0.14, 0.34, 0.12, 0.24], // avoidant_stuck
   ],
   offer_warm_reflection: [
-    [0.2, 0.22, 0.22, 0.32, 0.04],
-    [0.12, 0.56, 0.06, 0.22, 0.04], // strained_overloaded -> restores calm
-    [0.28, 0.26, 0.12, 0.28, 0.06],
-    [0.1, 0.15, 0.18, 0.55, 0.02], // celebrating_momentum -> warm connection
-    [0.22, 0.34, 0.16, 0.22, 0.06],
+    [0.2, 0.22, 0.18, 0.28, 0.12],
+    [0.16, 0.44, 0.08, 0.24, 0.08], // strained_overloaded
+    [0.22, 0.24, 0.14, 0.26, 0.14],
+    [0.26, 0.26, 0.24, 0.23, 0.01], // celebrating_momentum -> strong warm connection
+    [0.24, 0.3, 0.2, 0.24, 0.02],
   ],
   run_background_prep: [
-    [0.28, 0.24, 0.34, 0.1, 0.04],
-    [0.16, 0.36, 0.16, 0.16, 0.16],
-    [0.34, 0.24, 0.22, 0.12, 0.08],
-    [0.2, 0.2, 0.32, 0.24, 0.04],
-    [0.26, 0.26, 0.26, 0.14, 0.08],
+    [0.24, 0.22, 0.26, 0.16, 0.12],
+    [0.16, 0.34, 0.16, 0.16, 0.18],
+    [0.26, 0.24, 0.2, 0.16, 0.14],
+    [0.2, 0.2, 0.26, 0.22, 0.12],
+    [0.22, 0.24, 0.22, 0.18, 0.14],
   ],
   hold_silence: [
-    [0.22, 0.3, 0.3, 0.15, 0.03],
-    [0.22, 0.4, 0.18, 0.19, 0.01], // strained_overloaded -> preserves calm with zero friction
-    [0.14, 0.25, 0.15, 0.16, 0.3], // seeking_clarity -> waiting leaves ambiguity
-    [0.14, 0.2, 0.24, 0.38, 0.04],
-    [0.12, 0.26, 0.12, 0.16, 0.34],
+    [0.2, 0.24, 0.22, 0.16, 0.18], // calm_focused -> missed momentum opportunity
+    [0.26, 0.31, 0.22, 0.2, 0.01], // strained_overloaded -> preserves calm with zero friction
+    [0.14, 0.22, 0.14, 0.16, 0.34], // seeking_clarity -> waiting leaves ambiguity
+    [0.14, 0.2, 0.2, 0.28, 0.18],
+    [0.12, 0.24, 0.12, 0.16, 0.36],
   ],
 };
 

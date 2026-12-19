@@ -71,20 +71,33 @@ describe('Post-Frontier P1 — Active Inference Expected Free Energy G(pi)', () 
       ],
     });
     expect(ambiguous.beliefEntropy).toBeGreaterThan(1.0);
+    expect(ambiguous.selectedPolicy).toBe('ask_surgical_question');
     expect(ambiguous.topQuestion?.id).toBe('q-surgical');
     expect(ambiguous.topQuestion!.infoGainNats).toBeGreaterThan(0.1);
     const askBreakdown = ambiguous.policies.find((p) => p.policy === 'ask_surgical_question');
     const actionBreakdown = ambiguous.policies.find((p) => p.policy === 'propose_micro_action');
     expect(askBreakdown!.epistemicValue).toBeGreaterThan(actionBreakdown!.epistemicValue);
 
-    // 2. High strain/overload with elevated interruption cost -> holds silence (lowest G)
+    // 2. Calm, focused belief -> proposes micro-action directly (lowest G at default cost)
+    const calm = evaluateActiveInferencePolicy({
+      stateBelief: { calm_focused: 1.0 },
+    });
+    expect(calm.selectedPolicy).toBe('propose_micro_action');
+
+    // 3. Celebrating momentum -> offers warm reflection
+    const celebrating = evaluateActiveInferencePolicy({
+      stateBelief: { celebrating_momentum: 1.0 },
+    });
+    expect(celebrating.selectedPolicy).toBe('offer_warm_reflection');
+
+    // 4. High strain/overload with elevated interruption cost -> holds silence (lowest G)
     const overloaded = evaluateActiveInferencePolicy({
       stateBelief: { strained_overloaded: 0.92, calm_focused: 0.08 },
       interruptionCostMultiplier: 2.0,
     });
     expect(overloaded.selectedPolicy).toBe('hold_silence');
 
-    // 3. Safety hold fails closed immediately
+    // 5. Safety hold fails closed immediately
     const held = evaluateActiveInferencePolicy({
       stateBelief: { calm_focused: 1.0 },
       safetyHold: true,
