@@ -46,6 +46,7 @@ describe('Frontier v16 — Sub-750ms Multi-Burst Acoustic Barge-In & Soft-Pause 
   const savedFastFlush = process.env.DUPLEX_FAST_BARGE_IN_FLUSH;
 
   afterEach(() => {
+    vi.useRealTimers();
     if (savedFastYield === undefined) delete process.env.DUPLEX_FAST_YIELD;
     else process.env.DUPLEX_FAST_YIELD = savedFastYield;
     if (savedFastFlush === undefined) delete process.env.DUPLEX_FAST_BARGE_IN_FLUSH;
@@ -158,43 +159,49 @@ describe('Frontier v16 — Sub-750ms Multi-Burst Acoustic Barge-In & Soft-Pause 
   });
 
   it('never resumes soft-pause over a still-speaking caller when DUPLEX_FAST_YIELD=on', () => {
-    process.env.DUPLEX_FAST_YIELD = 'on';
-    const timers: Array<{ fn: () => void; ms: number; cleared: boolean }> = [];
-    const interrupt = vi.fn(() => true);
-    const softLog = vi.fn();
-    const fp = createBargeInFastPath({
-      interrupt,
-      unlabel: (t) => t,
-      sustainedSpeechMs: 950,
-      setTimer: (fn, ms) => {
-        const entry = { fn, ms, cleared: false };
-        timers.push(entry);
-        return entry as unknown as ReturnType<typeof setTimeout>;
-      },
-      clearTimer: (t) => {
-        (t as unknown as { cleared: boolean }).cleared = true;
-      },
-      softPause: {
-        pause: () => true,
-        resume: vi.fn(),
-        confirmMs: 1200,
-        graceMs: 700,
-        log: softLog,
-      },
-    });
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
+    try {
+      process.env.DUPLEX_FAST_YIELD = 'on';
+      const timers: Array<{ fn: () => void; ms: number; cleared: boolean }> = [];
+      const interrupt = vi.fn(() => true);
+      const softLog = vi.fn();
+      const fp = createBargeInFastPath({
+        interrupt,
+        unlabel: (t) => t,
+        sustainedSpeechMs: 950,
+        setTimer: (fn, ms) => {
+          const entry = { fn, ms, cleared: false };
+          timers.push(entry);
+          return entry as unknown as ReturnType<typeof setTimeout>;
+        },
+        clearTimer: (t) => {
+          (t as unknown as { cleared: boolean }).cleared = true;
+        },
+        softPause: {
+          pause: () => true,
+          resume: vi.fn(),
+          confirmMs: 1200,
+          graceMs: 700,
+          log: softLog,
+        },
+      });
 
-    fp.onAgentState({ newState: 'speaking' });
-    fp.onUserState({ newState: 'speaking' });
-    // Fire sustainedSpeechMs timer -> enters softPause
-    timers[0].fn();
-    // Caller is STILL speaking when confirmMs (1200 ms) expires with no STT words yet -> confirm interrupt!
-    const confirmTimer = timers.find((t) => !t.cleared && t.ms === 1200);
-    expect(confirmTimer).toBeDefined();
-    confirmTimer?.fn();
+      fp.onAgentState({ newState: 'speaking' });
+      fp.onUserState({ newState: 'speaking' });
+      // Fire sustainedSpeechMs timer -> enters softPause
+      timers[0].fn();
+      // Caller is STILL speaking when confirmMs (1200 ms) expires with no STT words yet -> confirm interrupt!
+      const confirmTimer = timers.find((t) => !t.cleared && t.ms === 1200);
+      expect(confirmTimer).toBeDefined();
+      confirmTimer?.fn();
 
-    expect(interrupt).toHaveBeenCalledTimes(1);
-    expect(softLog).toHaveBeenCalledWith(
-      expect.objectContaining({ outcome: 'interrupted', why: 'sustained-active' })
-    );
+      expect(interrupt).toHaveBeenCalledTimes(1);
+      expect(softLog).toHaveBeenCalledWith(
+        expect.objectContaining({ outcome: 'interrupted', why: 'sustained-active' })
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
