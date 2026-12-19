@@ -141,7 +141,7 @@ describe('Frontier v9 Smart-Turn v3.2 Neural VAD EOT', () => {
     );
     expect(attached).toBe(true);
 
-    // 1. Confident ONNX endTurn -> minDelay drops to 140 ms and PAUSE_HOLD releases immediately
+    // 1. Confident ONNX endTurn -> commits at COMPLETE_TURN_MIN_DELAY_MS (120 ms) and releases PAUSE_HOLD
     emitter.emit('user_input_transcribed', {
       transcript: 'That was actually hilarious.',
       isFinal: false,
@@ -167,7 +167,7 @@ describe('Frontier v9 Smart-Turn v3.2 Neural VAD EOT', () => {
     emitter.emit('user_state_changed', { newState: 'listening' });
     expect(appliedDelays.at(-1)).toBe(580);
 
-    // 4. Incomplete ONNX mid-thought pause -> holds >= 650 ms
+    // 4. Incomplete mid-thought clause ("...maybe we could") -> holds at MID_THOUGHT_HOLD_MS (1500 ms)
     nextEval = {
       probability: 0.28,
       threshold: 0.58,
@@ -181,7 +181,7 @@ describe('Frontier v9 Smart-Turn v3.2 Neural VAD EOT', () => {
       isFinal: false,
     });
     emitter.emit('user_state_changed', { newState: 'listening' });
-    expect(appliedDelays.at(-1)).toBe(740);
+    expect(appliedDelays.at(-1)).toBe(1500);
 
     detachHold?.();
   });

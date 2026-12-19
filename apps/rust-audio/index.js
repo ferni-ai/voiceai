@@ -310,7 +310,7 @@ if (!nativeBinding) {
   throw new Error(`Failed to load native binding`)
 }
 
-const { renderNonverbal, timeStretch, NativeTempoStretcher, estimatePitchYin, batchEstimatePitchYin, getLibraryInfo, NativeAudioProcessor, getOrCreateProcessor, processSessionFrame, getSessionFullFeatures, resetSessionProcessor, removeSessionProcessor, getActiveProcessorCount, clearAllProcessors, convertI16ToF32, resampleF32, computeEnergyDb, isSpeech, computeRms, computeZcr, computeVariance, computeMean, computeStdDev, estimatePitch, extractFrameFeatures, fftF32, applyHanningWindow, getMagnitudeSpectrum, getPowerSpectrumDb, analyzeSpectrum, clearFftCaches, getDefaultPostTtsConfig, enhanceTtsAudio, enhanceTtsAudioInplace, applySoftAttack, applySoftRelease, applyWarmth, applyPresence, applyCompression, injectBreathSounds, NativePostTtsProcessor, NativePreSttProcessor, applyAgc, resetAgc, removeAgc, NativeSubbandAec, NativeAcousticPerception, NativeDuplexMixer, NativeVocalEntrainer, NativeSessionAudioPipeline } = nativeBinding
+const { renderNonverbal, timeStretch, NativeTempoStretcher, estimatePitchYin, batchEstimatePitchYin, getLibraryInfo, NativeAudioProcessor, getOrCreateProcessor, processSessionFrame, getSessionFullFeatures, resetSessionProcessor, removeSessionProcessor, getActiveProcessorCount, clearAllProcessors, convertI16ToF32, resampleF32, computeEnergyDb, isSpeech, computeRms, computeZcr, computeVariance, computeMean, computeStdDev, estimatePitch, extractFrameFeatures, fftF32, applyHanningWindow, getMagnitudeSpectrum, getPowerSpectrumDb, analyzeSpectrum, clearFftCaches, getDefaultPostTtsConfig, enhanceTtsAudio, enhanceTtsAudioInplace, applySoftAttack, applySoftRelease, applyWarmth, applyPresence, applyCompression, injectBreathSounds, NativePostTtsProcessor, NativePreSttProcessor, applyAgc, resetAgc, removeAgc, NativeSubbandAec, NativeAcousticPerception, NativeDuplexMixer, NativeVocalEntrainer, NativeSessionAudioPipeline, NativeBinauralSpatializer, synthesizeSoftInhalePcm } = nativeBinding
 
 module.exports.renderNonverbal = renderNonverbal
 module.exports.timeStretch = timeStretch
@@ -362,3 +362,5 @@ module.exports.NativeAcousticPerception = NativeAcousticPerception
 module.exports.NativeDuplexMixer = NativeDuplexMixer
 module.exports.NativeVocalEntrainer = NativeVocalEntrainer
 module.exports.NativeSessionAudioPipeline = NativeSessionAudioPipeline
+module.exports.NativeBinauralSpatializer = NativeBinauralSpatializer
+module.exports.synthesizeSoftInhalePcm = synthesizeSoftInhalePcm
