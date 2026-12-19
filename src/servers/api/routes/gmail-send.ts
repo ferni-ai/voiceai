@@ -28,6 +28,7 @@ import {
   getGmailSendAddress,
 } from '../../../services/identity/gmail-send-as-user.js';
 import { OAUTH_START_PATH } from './oauth-start.js';
+import { handleFrontierBlastRadiusRoutes } from './frontier-blast-radius.js';
 
 export const GMAIL_SEND_LOGIN_PATH = '/auth/google/gmail-send/login';
 const CONNECT = { method: 'POST', url: OAUTH_START_PATH, provider: GMAIL_SEND_OAUTH_PROVIDER };
@@ -52,6 +53,7 @@ export async function handleGmailSendRoutes(
   pathname: string,
   parsedUrl: URL
 ): Promise<boolean> {
+  if (await handleFrontierBlastRadiusRoutes(req, res, pathname)) return true;
   if (pathname === '/auth/google/callback') {
     const state = parsedUrl.searchParams.get('state');
     const pending = await peekOAuthLinkState(state, GMAIL_SEND_OAUTH_PROVIDER);
