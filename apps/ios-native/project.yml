@@ -80,6 +80,8 @@ targets:
         FerniAPIBaseURL: $(FERNI_API_BASE_URL)
         # IOS_EMOTIONAL_HAPTICS: felt-presence CoreHaptics cues (off by default).
         FerniEmotionalHaptics: $(IOS_EMOTIONAL_HAPTICS)
+        # IOS_CONNECT_CHIP: in-call one-tap Connect chip (#3331, off by default).
+        FerniConnectChip: $(IOS_CONNECT_CHIP)
         # IOS_LIVING_CRAFT: tilt-parallax gaze, circadian shaders, dual-voice aura (off by default).
         FerniLivingCraft: $(IOS_LIVING_CRAFT)
         # IOS_PLAY_DELIGHT: Luxo quirks, Echo Dots, and Play & Rituals Arcade (off by default).
@@ -168,6 +170,7 @@ targets:
         IOS_COMPANION_SHELL: "NO"
         FERNI_API_BASE_URL: "https://app.ferni.ai"
         IOS_EMOTIONAL_HAPTICS: "NO"
+        IOS_CONNECT_CHIP: "NO"
         IOS_LIVING_CRAFT: "NO"
         IOS_PLAY_DELIGHT: "NO"
         IOS_LOCAL_DUCK: "NO"

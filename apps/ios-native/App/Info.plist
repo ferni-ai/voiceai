@@ -60,6 +60,8 @@
 	<string>$(IOS_SENSOR_PACK)</string>
 	<key>FerniEmotionalHaptics</key>
 	<string>$(IOS_EMOTIONAL_HAPTICS)</string>
+	<key>FerniConnectChip</key>
+	<string>$(IOS_CONNECT_CHIP)</string>
 	<key>FerniLivingCraft</key>
 	<string>$(IOS_LIVING_CRAFT)</string>
 	<key>FerniPlayDelight</key>

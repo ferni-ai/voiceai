@@ -20,6 +20,10 @@ extension AppModel {
             guard let self else { return }
             self.talk(to: self.team.chosen)
         }
+        call.onConnectInvite = { [connectInvite] json in
+            guard ConnectChipFlag.isOn() else { return }
+            connectInvite.receive(json: json, hadCrisis: CrisisMarker.latestCallHadCrisis)
+        }
         #if FERNI_SENSOR_PACK
         if let existing = Self.actionButtonObserver {
             NotificationCenter.default.removeObserver(existing)

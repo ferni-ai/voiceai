@@ -74,6 +74,7 @@
 		ACBC10BEA8BB7135AA48C60A /* MuteCallIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 655A6BDFEE3CE0F40FDD86B9 /* MuteCallIntent.swift */; };
 		B0638D9FFF8A35EDC5CD683B /* TalkControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = F76007C81E8DC1B134090AD5 /* TalkControl.swift */; };
 		B0B567B29058A9FEF290836E /* CallViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 346AABA0EB545D4C92B2D8CD /* CallViews.swift */; };
+		C331A0010000000000000001 /* ConnectChipView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C331A0010000000000000002 /* ConnectChipView.swift */; };
 		B20DE0108244A0A6616255E5 /* FerniWatchWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 6DB1FD5E9768FDDD7A8B82CB /* FerniWatchWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		A7F2C941B3E84D1092C51E7A /* PlayArcadeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7F2C941B3E84D1092C51E7B /* PlayArcadeView.swift */; };
 		A7F2C941B3E84D1092C51E8A /* PlayRitualIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7F2C941B3E84D1092C51E8B /* PlayRitualIntents.swift */; };
@@ -218,6 +219,7 @@
 		314CF4DEF139B4B6126A1C63 /* NextStepViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NextStepViews.swift; sourceTree = "<group>"; };
 		32CB80CF1D9492393B441589 /* DeepLinkUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeepLinkUITests.swift; sourceTree = "<group>"; };
 		346AABA0EB545D4C92B2D8CD /* CallViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallViews.swift; sourceTree = "<group>"; };
+		C331A0010000000000000002 /* ConnectChipView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectChipView.swift; sourceTree = "<group>"; };
 		351D4C8121FCCE2BDDE55A5E /* FerniVoice */ = {isa = PBXFileReference; lastKnownFileType = folder; name = FerniVoice; path = Packages/FerniVoice; sourceTree = SOURCE_ROOT; };
 		3751457DBC4CF962D924D247 /* NextStepTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NextStepTests.swift; sourceTree = "<group>"; };
 		3BE4238DB6F5DAD2E6F74A33 /* FerniWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = FerniWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -454,6 +456,7 @@
 				03F678B752992C142D10FE5E /* AudioRoutePicker.swift */,
 				49306E5B24BD5C520DBE56ED /* CallFeedback.swift */,
 				346AABA0EB545D4C92B2D8CD /* CallViews.swift */,
+				C331A0010000000000000002 /* ConnectChipView.swift */,
 				2DA4BC7C1EABDFAE3445A318 /* CarPlaySceneDelegate.swift */,
 				C105ED020000000000000002 /* ClosedLoopsCardView.swift */,
 				C0A100020000000000000002 /* CompanionShellView.swift */,
@@ -847,6 +850,7 @@
 				CFB4A2A20FF174CCCBC95045 /* CallFeedback.swift in Sources */,
 				C435486396F2129429050CC0 /* CallKitPushKitBridge.swift in Sources */,
 				B0B567B29058A9FEF290836E /* CallViews.swift in Sources */,
+				C331A0010000000000000001 /* ConnectChipView.swift in Sources */,
 				35F9F60F2744005E17C2FE1C /* CarPlaySceneDelegate.swift in Sources */,
 				C105ED010000000000000001 /* ClosedLoopsCardView.swift in Sources */,
 				C0A100010000000000000001 /* CompanionShellView.swift in Sources */,
@@ -1002,6 +1006,7 @@
 				IOS_LOCAL_DUCK = NO;
 				IOS_SENSOR_PACK = NO;
 				IOS_EMOTIONAL_HAPTICS = NO;
+				IOS_CONNECT_CHIP = NO;
 				IOS_LIVING_CRAFT = NO;
 				IOS_PLAY_DELIGHT = NO;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1345,6 +1350,7 @@
 				IOS_LOCAL_DUCK = NO;
 				IOS_SENSOR_PACK = NO;
 				IOS_EMOTIONAL_HAPTICS = NO;
+				IOS_CONNECT_CHIP = NO;
 				IOS_LIVING_CRAFT = NO;
 				IOS_PLAY_DELIGHT = NO;
 				LD_RUNPATH_SEARCH_PATHS = (

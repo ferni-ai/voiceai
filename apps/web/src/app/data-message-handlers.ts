@@ -17,6 +17,7 @@ import type {
   ExpressionUpdateEvent,
 } from '../types/events.js';
 import { crisisAffectAllows } from '../ui/face/crisis-face-hold.js';
+import { handleConnectInviteMessage } from '../ui/connect-invite-chip.ui.js';
 import * as luxoExpressions from '../ui/luxo-expressions.ui.js';
 import { observeListenSignal } from './backchannel-signal.js';
 import { observeCrisisSignal } from './crisis-face.js';
@@ -72,6 +73,7 @@ export function handleDataMessage(message: DataMessage): void {
   observeCrisisSignal(message); // crisis: calm faces only until the call ends; observes, never consumes
   void handoffService.processDataMessage(message); // handoff: async, fire and forget
 
+  handleConnectInviteMessage(message); // in-call connect chip (#3331); observes, never consumes
   if (dispatchGuardedMessage(message, handlerDeps)) return;
   dispatchTypedMessage(message, handlerDeps);
 }

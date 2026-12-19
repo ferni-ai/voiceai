@@ -13,6 +13,7 @@ import { DURATION } from '../config/animation-constants.js';
 import { modalCoordinator } from '../services/modal-coordinator.service.js';
 import { engagementTriggerUI } from '../ui/engagement-trigger.ui.js';
 import { releaseHeldLean } from '../ui/avatar-motion/protective-lean.js';
+import { clearConnectInviteOnCallEnd } from '../ui/connect-invite-chip.ui.js';
 import { releaseCrisisFace } from '../ui/face/crisis-face-hold.js';
 import { ferniExpressions } from '../ui/ferni-expressions.ui.js';
 import { createLogger } from '../utils/logger.js';
@@ -63,6 +64,7 @@ async function showPostCall(): Promise<void> {
 export function onCallEnded(): void {
   // A game start still waiting for the agent must not say "didn't start" after the call
   forgetGameStartsHook?.();
+  clearConnectInviteOnCallEnd();
   // A crisis holds the calm faces for the whole call, and only for that call.
   releaseCrisisFace();
   releaseHeldLean(); // the protective lean held through the crisis eases back with it

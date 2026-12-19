@@ -33,8 +33,11 @@ struct HomeView: View {
                                 avatar(call: call, size: 320)
                             }
                             .frame(maxWidth: 600)
-                            CallCaptions(call: call, showWords: model.showCaptions) { model.reporting = $0 }
-                                .frame(maxWidth: 380)
+                            VStack(spacing: FerniSpace.rest) {
+                                CallCaptions(call: call, showWords: model.showCaptions) { model.reporting = $0 }
+                                connectChip
+                            }
+                            .frame(maxWidth: 380)
                         }
                     } else {
                         if inCall { NameChip(personaID: call.avatar.personaID) }
@@ -43,6 +46,7 @@ struct HomeView: View {
                             .zIndex(1) // Ferni and his shadow stay over the words' paper
                         if inCall {
                             CallCaptions(call: call, showWords: model.showCaptions) { model.reporting = $0 }
+                            connectChip
                         } else {
                             TimelineView(.everyMinute) { minute in
                                 RestingLine(call: call, home: model.homeLine.current, now: minute.date)
@@ -134,6 +138,12 @@ struct HomeView: View {
             .sheet(item: $model.reporting) { caption in
                 ReportSheet(caption: caption) { reason, note in try await model.report(caption, reason: reason, note: note) }
             }
+            .sheet(item: $model.connectSheetURL) { item in
+                SafariConnectSheet(url: item.url)
+            }
+            .onChange(of: inCall) { _, active in
+                if !active { model.connectInvite.resetForCall() }
+            }
             // A sheet over the room rather than a cover: Home stays behind it.
             .sheet(isPresented: $model.isAskingConsent) {
                 ConsentView(
@@ -163,6 +173,20 @@ struct HomeView: View {
     private var controls: some View {
         CallControls(call: model.call, team: model.team, talk: model.talk) {
             model.isShowingCallMore = true
+        }
+    }
+
+    @ViewBuilder private var connectChip: some View {
+        if let offer = model.connectInvite.activeOffer {
+            ConnectChipView(
+                offer: offer,
+                onConnect: {
+                    if let url = model.connectInvite.consume(baseURL: model.config.apiBaseURL) {
+                        model.connectSheetURL = IdentifiableURL(url: url)
+                    }
+                },
+                onDismiss: { model.connectInvite.dismiss() }
+            )
         }
     }
 }

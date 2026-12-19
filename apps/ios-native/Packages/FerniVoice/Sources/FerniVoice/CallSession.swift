@@ -89,6 +89,7 @@ public final class CallSession {
     private var duck: LocalDuckDriver?
     private var ducksThisCall = 0
     public var onEmotionalSignal: (@MainActor (EmotionalSignal) -> Void)?
+    public var onConnectInvite: (@MainActor ([String: Any]) -> Void)?
     var inWhisperRegister = false
     private let log = Logger(subsystem: "com.sethdford.ferni", category: "call")
 

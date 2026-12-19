@@ -106,8 +106,8 @@ final class AppModel {
     let homeLine: HomeLineStore
     let nextSteps: NextSteps; let sensorConsent: SensorPackConsentStore
     let companionWorld: CompanionWorldStore; let companionStory: CompanionStoryStore
-    let onIt: OnItStore
-    let keepsakes: KeepsakesStore
+    let connectInvite = ConnectInviteController(); var connectSheetURL: IdentifiableURL?
+    let onIt: OnItStore; let keepsakes: KeepsakesStore
     let closedLoops: ClosedLoopsStore
     let homeCardsEnabled: Bool
     let teamSpotlight = TeamSpotlight()
@@ -323,7 +323,7 @@ final class AppModel {
     /// The next call's sounds start fresh, and its crisis mark clear. Never
     /// during a call: Talk there starts nothing, so it mustn't reset this one.
     private func newCallFeedback() {
-        if !call.isActive { feedback.newCall() }
+        if !call.isActive { feedback.newCall(); connectInvite.resetForCall() }
     }
 
     /// "I agree, let's talk": the call starts at once ("Calling…"); the
@@ -402,8 +402,8 @@ final class AppModel {
         memory.reset()
         memoryLock.reset()
         homeLine.reset()
-        companionWorld.reset()
-        companionStory.reset()
+        companionWorld.reset(); companionStory.reset()
+        connectInvite.resetForCall(); connectSheetURL = nil
         onIt.reset()
         keepsakes.reset()
         closedLoops.reset()
