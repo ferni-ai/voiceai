@@ -112,7 +112,7 @@ export async function initializeToolLifecycle(options: InitOptions = {}): Promis
 /**
  * Route a user request to the best matching tools
  */
-export async function routeToolRequest(
+async function routeToolRequest(
   userIntent: string,
   availableToolIds: string[],
   _options: { threshold?: number; maxResults?: number } = {}
@@ -142,7 +142,7 @@ export async function routeToolRequest(
 /**
  * Get the best tool for a request
  */
-export async function getBestToolForRequest(
+async function getBestToolForRequest(
   userIntent: string,
   availableToolIds: string[]
 ): Promise<string | null> {
@@ -165,14 +165,14 @@ function getActiveExperiments(): string[] {
 /**
  * Get assignment for a user in an experiment
  */
-export function getToolVariant(userId: string, experimentId: string): ExperimentAssignment | null {
+function getToolVariant(userId: string, experimentId: string): ExperimentAssignment | null {
   return abTestingService.assignUser(userId, experimentId);
 }
 
 /**
  * Track tool experiment result
  */
-export function trackExperimentResult(
+function trackExperimentResult(
   userId: string,
   experimentId: string,
   metric: string,
@@ -184,11 +184,7 @@ export function trackExperimentResult(
 /**
  * Check if user should see tool variant
  */
-export function shouldUseToolVariant(
-  userId: string,
-  toolId: string,
-  variantToolId: string
-): boolean {
+function shouldUseToolVariant(userId: string, toolId: string, variantToolId: string): boolean {
   // Check if there's an active experiment for this tool
   const experimentId = `tool_variant_${toolId}`;
   const assignment = getToolVariant(userId, experimentId);
@@ -240,7 +236,7 @@ export function isToolDeprecated(toolId: string): boolean {
 /**
  * Get deprecation info for a tool
  */
-export function getDeprecationInfo(toolId: string): DeprecationRecord | null {
+function getDeprecationInfo(toolId: string): DeprecationRecord | null {
   return deprecationService.getDeprecationInfo(toolId);
 }
 
@@ -259,14 +255,14 @@ export function getSuggestedReplacement(toolId: string): string | null {
 /**
  * Register a tool with the versioning service
  */
-export function registerToolVersion(tool: ToolDefinition, version = '1.0.0'): void {
+function registerToolVersion(tool: ToolDefinition, version = '1.0.0'): void {
   versioningService.registerTool(tool, version);
 }
 
 /**
  * Get the active version for a tool
  */
-export function getToolVersion(toolId: string): string | null {
+function getToolVersion(toolId: string): string | null {
   return versioningService.getActiveVersion(toolId);
 }
 
@@ -274,14 +270,14 @@ export function getToolVersion(toolId: string): string | null {
 // EXECUTION TRACKING
 // ============================================================================
 
-export interface ExecutionContext {
+interface ExecutionContext {
   userId: string;
   sessionId?: string;
   agentId?: string;
   domain?: ToolDomain;
 }
 
-export interface ExecutionResult {
+interface ExecutionResult {
   success: boolean;
   executionTimeMs: number;
   resultSize?: number;
@@ -291,11 +287,7 @@ export interface ExecutionResult {
 /**
  * Track a tool execution for analytics and experiments
  */
-export function trackToolExecution(
-  toolId: string,
-  result: ExecutionResult,
-  ctx: ExecutionContext
-): void {
+function trackToolExecution(toolId: string, result: ExecutionResult, ctx: ExecutionContext): void {
   // Track for A/B testing if in an experiment
   if (ctx.userId) {
     const experimentId = `tool_${toolId}`;
@@ -329,7 +321,7 @@ export function trackToolExecution(
  * - Deprecation status
  * - Tool version
  */
-export async function selectBestTool(
+async function selectBestTool(
   userIntent: string,
   availableToolIds: string[],
   ctx: ExecutionContext
@@ -391,11 +383,11 @@ export async function selectBestTool(
 // EXPORTS
 // ============================================================================
 
-export function isLifecycleInitialized(): boolean {
+function isLifecycleInitialized(): boolean {
   return state.initialized;
 }
 
-export function getLifecycleState(): Readonly<LifecycleState> {
+function getLifecycleState(): Readonly<LifecycleState> {
   return { ...state };
 }
 

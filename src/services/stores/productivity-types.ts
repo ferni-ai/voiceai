@@ -110,7 +110,7 @@ export interface BillData {
   updatedAt: string;
 }
 
-export interface BillPaymentData {
+interface BillPaymentData {
   id: string;
   billId: string;
   amount: number;
@@ -138,7 +138,7 @@ export interface RoutineData {
   updatedAt: string;
 }
 
-export interface RoutineStepData {
+interface RoutineStepData {
   id: string;
   title: string;
   duration: number;
@@ -147,7 +147,7 @@ export interface RoutineStepData {
   order: number;
 }
 
-export interface RoutineCompletionData {
+interface RoutineCompletionData {
   id: string;
   routineId: string;
   date: string;
@@ -174,7 +174,7 @@ export interface NoteData {
   updatedAt: string;
 }
 
-export interface JournalEntryData {
+interface JournalEntryData {
   id: string;
   date: string;
   gratitudes: string[];
@@ -205,7 +205,7 @@ export interface HabitData {
   updatedAt: string;
 }
 
-export interface HabitLogData {
+interface HabitLogData {
   id: string;
   habitId: string;
   date: string;
@@ -218,7 +218,7 @@ export interface HabitLogData {
 // SHOPPING TYPES
 // ============================================================================
 
-export interface ShoppingListData {
+interface ShoppingListData {
   id: string;
   name: string;
   type: string;
@@ -228,7 +228,7 @@ export interface ShoppingListData {
   updatedAt: string;
 }
 
-export interface ShoppingItemData {
+interface ShoppingItemData {
   id: string;
   name: string;
   quantity: number;
@@ -262,7 +262,7 @@ export interface MedicationData {
   updatedAt: string;
 }
 
-export interface DoseLogData {
+interface DoseLogData {
   id: string;
   medicationId: string;
   scheduledTime: string;
@@ -276,7 +276,7 @@ export interface DoseLogData {
 // PACKAGE TYPES
 // ============================================================================
 
-export interface PackageData {
+interface PackageData {
   id: string;
   trackingNumber: string;
   carrier: string;
@@ -291,7 +291,7 @@ export interface PackageData {
   updatedAt: string;
 }
 
-export interface PackageEventData {
+interface PackageEventData {
   timestamp: string;
   status: string;
   location?: string;
@@ -302,7 +302,7 @@ export interface PackageEventData {
 // TRAVEL TYPES
 // ============================================================================
 
-export interface TripData {
+interface TripData {
   id: string;
   name: string;
   destination: string;
@@ -313,7 +313,7 @@ export interface TripData {
   createdAt: string;
 }
 
-export interface FlightSearchData {
+interface FlightSearchData {
   id: string;
   origin: string;
   destination: string;
@@ -325,7 +325,7 @@ export interface FlightSearchData {
   createdAt: string;
 }
 
-export interface HotelSearchData {
+interface HotelSearchData {
   id: string;
   destination: string;
   checkIn: string;
@@ -339,7 +339,7 @@ export interface HotelSearchData {
 // HABIT COACHING TYPES (Maya's enhanced system)
 // ============================================================================
 
-export interface EnhancedHabitData {
+interface EnhancedHabitData {
   id: string;
   name: string;
   description?: string;
@@ -393,7 +393,7 @@ export interface EnhancedHabitData {
   notes?: string;
 }
 
-export interface HabitStackData {
+interface HabitStackData {
   id: string;
   name: string;
   description: string;
@@ -403,7 +403,7 @@ export interface HabitStackData {
   bestTimeOfDay: string;
 }
 
-export interface HabitCoachProfileData {
+interface HabitCoachProfileData {
   lifeStage: string;
   domainPriorities: string[];
   keystoneHabits: string[];
@@ -420,7 +420,7 @@ export interface HabitCoachProfileData {
   }>;
 }
 
-export interface WeeklyReflectionData {
+interface WeeklyReflectionData {
   id: string;
   date: string;
   wins: string[];

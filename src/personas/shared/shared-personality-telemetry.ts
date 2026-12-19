@@ -88,7 +88,7 @@ export interface SharedTelemetrySnapshot {
   };
 }
 
-export interface SharedPerformanceMetrics {
+interface SharedPerformanceMetrics {
   // Identity
   personaId: string;
 
@@ -121,7 +121,7 @@ export interface SharedPerformanceMetrics {
 // A/B TESTING TYPES
 // ============================================================================
 
-export interface ABTestConfig {
+interface ABTestConfig {
   id: string;
   name: string;
   description: string;
@@ -136,7 +136,7 @@ export interface ABTestConfig {
   enabled: boolean;
 }
 
-export interface ABTestAssignment {
+interface ABTestAssignment {
   testId: string;
   variantId: string;
   assignedAt: Date;
@@ -161,7 +161,7 @@ const userAssignments = new Map<string, Map<string, ABTestAssignment>>(); // use
 /**
  * Start timing a telemetry step
  */
-export function startTiming(): { elapsed: () => number } {
+function startTiming(): { elapsed: () => number } {
   const start = performance.now();
   return {
     elapsed: () => Math.round(performance.now() - start),
@@ -175,7 +175,7 @@ export function startTiming(): { elapsed: () => number } {
 /**
  * Record a complete telemetry snapshot
  */
-export function recordTelemetry(
+function recordTelemetry(
   sessionId: string,
   snapshot: Omit<SharedTelemetrySnapshot, 'timestamp'>
 ): void {
@@ -202,7 +202,7 @@ export function recordTelemetry(
 /**
  * Record engagement feedback for resonance learning
  */
-export function recordEngagement(
+function recordEngagement(
   sessionId: string,
   personaId: string,
   engagement: 'positive' | 'neutral' | 'negative'
@@ -353,7 +353,7 @@ function logTelemetry(snapshot: SharedTelemetrySnapshot): void {
 /**
  * Register an A/B test
  */
-export function registerABTest(config: ABTestConfig): void {
+function registerABTest(config: ABTestConfig): void {
   activeTests.set(config.id, config);
   log.info({ testId: config.id, name: config.name }, '🧪 A/B test registered');
 }
@@ -361,7 +361,7 @@ export function registerABTest(config: ABTestConfig): void {
 /**
  * Get or assign a user to an A/B test variant
  */
-export function getABTestVariant(
+function getABTestVariant(
   userId: string,
   testId: string
 ): { variantId: string; config: Record<string, unknown> } | null {
@@ -410,7 +410,7 @@ export function getABTestVariant(
 /**
  * Get all active A/B tests
  */
-export function getActiveABTests(): ABTestConfig[] {
+function getActiveABTests(): ABTestConfig[] {
   const now = new Date();
   return Array.from(activeTests.values()).filter(
     (t) => t.enabled && (!t.endDate || now < t.endDate)
@@ -420,7 +420,7 @@ export function getActiveABTests(): ABTestConfig[] {
 /**
  * Deactivate an A/B test
  */
-export function deactivateABTest(testId: string): void {
+function deactivateABTest(testId: string): void {
   const test = activeTests.get(testId);
   if (test) {
     test.enabled = false;
@@ -435,24 +435,21 @@ export function deactivateABTest(testId: string): void {
 /**
  * Get performance metrics for a persona+session
  */
-export function getSessionMetrics(
-  personaId: string,
-  sessionId: string
-): SharedPerformanceMetrics | null {
+function getSessionMetrics(personaId: string, sessionId: string): SharedPerformanceMetrics | null {
   return sessionMetrics.get(`${personaId}-${sessionId}`) || null;
 }
 
 /**
  * Get recent telemetry snapshots for a session
  */
-export function getRecentSnapshots(sessionId: string): SharedTelemetrySnapshot[] {
+function getRecentSnapshots(sessionId: string): SharedTelemetrySnapshot[] {
   return recentSnapshots.get(sessionId) || [];
 }
 
 /**
  * Get aggregated metrics across all sessions for a persona
  */
-export function getPersonaAggregateMetrics(personaId: string): SharedPerformanceMetrics | null {
+function getPersonaAggregateMetrics(personaId: string): SharedPerformanceMetrics | null {
   const allMetrics = Array.from(sessionMetrics.values()).filter((m) => m.personaId === personaId);
 
   if (allMetrics.length === 0) return null;
@@ -500,7 +497,7 @@ export function getPersonaAggregateMetrics(personaId: string): SharedPerformance
 /**
  * Format metrics as a human-readable string
  */
-export function formatMetricsReport(personaId: string, sessionId?: string): string {
+function formatMetricsReport(personaId: string, sessionId?: string): string {
   const metrics = sessionId
     ? getSessionMetrics(personaId, sessionId)
     : getPersonaAggregateMetrics(personaId);
@@ -573,7 +570,7 @@ export function formatMetricsReport(personaId: string, sessionId?: string): stri
 /**
  * Clear metrics for a session
  */
-export function clearSessionMetrics(personaId: string, sessionId: string): void {
+function clearSessionMetrics(personaId: string, sessionId: string): void {
   sessionMetrics.delete(`${personaId}-${sessionId}`);
   recentSnapshots.delete(sessionId);
 }

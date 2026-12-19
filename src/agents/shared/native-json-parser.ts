@@ -29,7 +29,7 @@ const log = createLogger({ module: 'NativeJsonParser' });
 // ============================================================================
 
 /** Parsed function call from TTS stream */
-export interface ParsedFunctionCall {
+interface ParsedFunctionCall {
   /** Tool name */
   fnName: string;
   /** Arguments as JSON string */
@@ -51,7 +51,7 @@ export interface ScanResult {
 }
 
 /** Library info from native module */
-export interface NativeJsonLibraryInfo {
+interface NativeJsonLibraryInfo {
   version: string;
   simdAvailable: boolean;
   parallelThreads: number;
@@ -62,7 +62,7 @@ export interface NativeJsonLibraryInfo {
 // ============================================================================
 
 /** Aho-Corasick pattern match result */
-export interface AhoCorasickMatch {
+interface AhoCorasickMatch {
   patternIdx: number;
   start: number;
   end: number;
@@ -70,7 +70,7 @@ export interface AhoCorasickMatch {
 }
 
 /** Aho-Corasick scan result */
-export interface AhoCorasickScanResult {
+interface AhoCorasickScanResult {
   matches: AhoCorasickMatch[];
   hasMatches: boolean;
   matchCount: number;
@@ -181,7 +181,7 @@ const metrics: JsonParserMetrics = {
 /**
  * Get current JSON parser metrics.
  */
-export function getJsonParserMetrics(): JsonParserMetrics & {
+function getJsonParserMetrics(): JsonParserMetrics & {
   nativePercent: number;
   avgNativeTimeMs: number;
   avgJsTimeMs: number;
@@ -334,7 +334,7 @@ export function isNativeJsonParserAvailable(): boolean {
 /**
  * Get native library info if available.
  */
-export function getNativeJsonInfo(): NativeJsonLibraryInfo | null {
+function getNativeJsonInfo(): NativeJsonLibraryInfo | null {
   const mod = loadNativeModule();
   return mod?.getLibraryInfo() ?? null;
 }
@@ -406,7 +406,7 @@ export function extractFunctionCalls(text: string): ScanResult {
  * @param jsonStr - JSON string to parse
  * @returns Parsed function call or null
  */
-export function parseFunctionCall(jsonStr: string): ParsedFunctionCall | null {
+function parseFunctionCall(jsonStr: string): ParsedFunctionCall | null {
   const mod = loadNativeModule();
 
   if (mod) {
@@ -425,7 +425,7 @@ export function parseFunctionCall(jsonStr: string): ParsedFunctionCall | null {
  * @param jsonStr - JSON string to validate
  * @returns true if valid JSON
  */
-export function isValidJson(jsonStr: string): boolean {
+function isValidJson(jsonStr: string): boolean {
   const mod = loadNativeModule();
 
   if (mod) {
@@ -487,7 +487,7 @@ export function registerToolName(name: string): void {
  *
  * @param names - Array of tool names
  */
-export function registerToolNames(names: string[]): void {
+function registerToolNames(names: string[]): void {
   const mod = loadNativeModule();
 
   if (mod) {
@@ -502,7 +502,7 @@ export function registerToolNames(names: string[]): void {
 /**
  * Clear all registered tool names.
  */
-export function clearToolNames(): void {
+function clearToolNames(): void {
   const mod = loadNativeModule();
 
   if (mod) {
@@ -518,7 +518,7 @@ export function clearToolNames(): void {
  * @param name - Tool name to check
  * @returns true if registered
  */
-export function isKnownTool(name: string): boolean {
+function isKnownTool(name: string): boolean {
   const mod = loadNativeModule();
 
   if (mod) {
@@ -618,7 +618,7 @@ export function buildToolNameAutomaton(patterns: string[]): boolean {
  * @param text - Text to scan
  * @returns Scan result with all matches
  */
-export function scanForToolNames(text: string): AhoCorasickScanResult {
+function scanForToolNames(text: string): AhoCorasickScanResult {
   const mod = loadNativeModule();
 
   if (mod) {
@@ -666,7 +666,7 @@ export function scanForToolNames(text: string): AhoCorasickScanResult {
  * @param text - Text to check
  * @returns true if any pattern matches
  */
-export function containsAnyToolName(text: string): boolean {
+function containsAnyToolName(text: string): boolean {
   const mod = loadNativeModule();
 
   if (mod) {
@@ -688,7 +688,7 @@ export function containsAnyToolName(text: string): boolean {
  * @param index - Pattern index from match result
  * @returns Pattern string or null if not found
  */
-export function getToolNameByIndex(index: number): string | null {
+function getToolNameByIndex(index: number): string | null {
   const mod = loadNativeModule();
 
   if (mod) {
@@ -701,7 +701,7 @@ export function getToolNameByIndex(index: number): string | null {
 /**
  * Get the number of patterns in the automaton.
  */
-export function getToolNamePatternCount(): number {
+function getToolNamePatternCount(): number {
   const mod = loadNativeModule();
 
   if (mod) {
@@ -714,7 +714,7 @@ export function getToolNamePatternCount(): number {
 /**
  * Clear the tool name automaton.
  */
-export function clearToolNameAutomaton(): void {
+function clearToolNameAutomaton(): void {
   const mod = loadNativeModule();
 
   if (mod) {

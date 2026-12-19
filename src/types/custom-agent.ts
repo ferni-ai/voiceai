@@ -25,7 +25,7 @@ declare class File extends Blob {}
 /**
  * Type of custom agent
  */
-export type CustomAgentType =
+type CustomAgentType =
   | 'legacy' // Lost loved one
   | 'mentor' // Famous/admired figure
   | 'twin' // Digital twin of self
@@ -35,7 +35,7 @@ export type CustomAgentType =
 /**
  * Relationship to the agent
  */
-export type AgentRelationship =
+type AgentRelationship =
   | 'grandmother'
   | 'grandfather'
   | 'parent'
@@ -62,7 +62,7 @@ export type AgentRelationship =
 /**
  * Privacy level for the agent
  */
-export type AgentPrivacy =
+type AgentPrivacy =
   | 'private' // Only creator can use
   | 'shared' // Can share link with specific people
   | 'public'; // Listed in marketplace
@@ -70,7 +70,7 @@ export type AgentPrivacy =
 /**
  * Status of the agent
  */
-export type AgentStatus =
+type AgentStatus =
   | 'draft' // Still being created
   | 'active' // Ready for use
   | 'archived'; // Soft deleted
@@ -82,7 +82,7 @@ export type AgentStatus =
 /**
  * Voice source type
  */
-export type VoiceSource =
+type VoiceSource =
   | 'cloned' // Cloned from user audio
   | 'selected' // Selected from voice library
   | 'generated'; // AI-generated from description
@@ -113,7 +113,7 @@ interface ClonedVoice {
 /**
  * Selected voice from library
  */
-export interface SelectedVoice {
+interface SelectedVoice {
   /** Voice provider */
   provider: 'cartesia' | 'elevenlabs';
 
@@ -130,7 +130,7 @@ export interface SelectedVoice {
 /**
  * AI-generated voice from description
  */
-export interface GeneratedVoice {
+interface GeneratedVoice {
   /** User's description of the voice */
   description: string;
 
@@ -147,7 +147,7 @@ export interface GeneratedVoice {
 /**
  * Voice characteristics
  */
-export interface VoiceCharacteristics {
+interface VoiceCharacteristics {
   /** Speed multiplier (0.8-1.2) */
   speed: number;
 
@@ -170,7 +170,7 @@ export interface VoiceCharacteristics {
 /**
  * Complete voice configuration for an agent
  */
-export interface CustomAgentVoice {
+interface CustomAgentVoice {
   /** How the voice was sourced */
   source: VoiceSource;
 
@@ -194,7 +194,7 @@ export interface CustomAgentVoice {
 /**
  * Core personality traits (0-1 scale)
  */
-export interface PersonalityTraits {
+interface PersonalityTraits {
   /** How warm and nurturing */
   warmth: number;
 
@@ -223,7 +223,7 @@ export interface PersonalityTraits {
 /**
  * Communication style preferences
  */
-export interface CommunicationStyle {
+interface CommunicationStyle {
   /** Speaks slowly and deliberately */
   speaksSlowly: boolean;
 
@@ -249,7 +249,7 @@ export interface CommunicationStyle {
 /**
  * Complete personality configuration
  */
-export interface CustomAgentPersonality {
+interface CustomAgentPersonality {
   /** Core personality traits */
   traits: PersonalityTraits;
 
@@ -360,7 +360,7 @@ export interface AgentLifeEvent {
 /**
  * A person in the agent's life
  */
-export interface AgentRelationshipMemory {
+interface AgentRelationshipMemory {
   /** Unique identifier */
   id: string;
 
@@ -450,7 +450,7 @@ export interface JournalEntry {
 /**
  * All memories associated with an agent
  */
-export interface CustomAgentMemories {
+interface CustomAgentMemories {
   /** Stories they told */
   stories: AgentStory[];
 
@@ -477,7 +477,7 @@ export interface CustomAgentMemories {
 /**
  * Response templates for different situations
  */
-export interface ResponseTemplates {
+interface ResponseTemplates {
   /** How they respond when user is sad */
   whenUserIsSad?: string[];
 
@@ -503,7 +503,7 @@ export interface ResponseTemplates {
 /**
  * Conversation patterns
  */
-export interface ConversationPatterns {
+interface ConversationPatterns {
   /** How they typically start conversations */
   startsConversationsWith?: string;
 
@@ -523,7 +523,7 @@ export interface ConversationPatterns {
 /**
  * Behavioral configuration for the agent
  */
-export interface CustomAgentBehaviors {
+interface CustomAgentBehaviors {
   /** Signature phrases and catchphrases */
   catchphrases: string[];
 
@@ -553,7 +553,7 @@ export interface CustomAgentBehaviors {
 /**
  * Marketplace metadata for public agents
  */
-export interface MarketplaceMetadata {
+interface MarketplaceMetadata {
   /** Whether it's featured */
   featured: boolean;
 
@@ -586,7 +586,7 @@ export interface MarketplaceMetadata {
 /**
  * Complete custom agent definition
  */
-export interface CustomAgent {
+interface CustomAgent {
   // ─── Identity ───────────────────────────────────────────────────────────────
   /** Unique identifier */
   id: string;
@@ -658,7 +658,7 @@ export interface CustomAgent {
 /**
  * Steps in the creation wizard
  */
-export type CreationWizardStep = 'identity' | 'voice' | 'memories' | 'personality' | 'preview';
+type CreationWizardStep = 'identity' | 'voice' | 'memories' | 'personality' | 'preview';
 
 /**
  * State of the creation wizard
