@@ -19,6 +19,7 @@ import { removeTokens } from '../../token/oauth/spotify.js';
 import { requireAdmin } from '../../../api/auth-middleware.js';
 import { getVerifiedUserId } from '../request-identity.js';
 import { createLogger } from '../../../utils/safe-logger.js';
+import { handleFrontierSpeculativePrefetchRoutes } from './frontier-speculative-prefetch.js';
 
 const log = createLogger({ module: 'SpotifyRoutes' });
 
@@ -36,6 +37,10 @@ export async function handleSpotifyRoutes(
   pathname: string,
   parsedUrl: URL
 ): Promise<boolean> {
+  if (await handleFrontierSpeculativePrefetchRoutes(req, res, pathname)) {
+    return true;
+  }
+
   // Remove the caller's old Spotify link (delete only: nothing links any more).
   if (pathname === '/spotify/unlink') {
     const uid = getVerifiedUserId(req);
