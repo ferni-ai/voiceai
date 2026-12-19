@@ -8,6 +8,7 @@ import type { IncomingMessage, ServerResponse } from 'http';
 import * as plaidService from '../services/plaid.js';
 import { syncPlaidTransactionsPage, verifyPlaidWebhook } from '../services/plaid-sync.js';
 import { rateLimit, requireAuth } from '../../../api/auth-middleware.js';
+import { handleHorizon0OptionValueRoutes as handleOptionValue } from './horizon0-option-value.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { onBodyEnd } from '../request-failure.js';
 
@@ -107,6 +108,7 @@ export async function handlePlaidRoutes(
   pathname: string,
   _parsedUrl: URL
 ): Promise<boolean> {
+  if (pathname === '/plaid/horizon0/option-value') return handleOptionValue(req, res, pathname);
   if (pathname === '/plaid/sync' && req.method === 'POST') return handlePlaidSync(req, res);
   if (pathname === '/plaid/webhook' && req.method === 'POST') return handlePlaidWebhook(req, res);
   // Exchange Plaid public token for access token
