@@ -68,7 +68,7 @@ export interface IncubatingWisdom {
   insight?: string;
 }
 
-export interface WisdomPattern {
+interface WisdomPattern {
   theme: string;
   occurrences: number;
   contexts: string[];
@@ -78,7 +78,7 @@ export interface WisdomPattern {
   insight?: string;
 }
 
-export interface LegacyStatement {
+interface LegacyStatement {
   statement: string;
   domain: string;
   recordedAt: string;
@@ -161,7 +161,7 @@ export async function getParadoxes(
   }
 }
 
-export async function updateParadoxStatus(
+async function updateParadoxStatus(
   userId: string,
   paradoxId: string,
   status: 'resolved' | 'accepted',
@@ -235,7 +235,7 @@ export async function getEnoughStatements(
   }
 }
 
-export async function markEnoughReached(
+async function markEnoughReached(
   userId: string,
   statementId: string,
   wasItEnough: boolean,
@@ -313,7 +313,7 @@ export async function getIncubatingWisdom(
   }
 }
 
-export async function markIncubationReady(
+async function markIncubationReady(
   userId: string,
   itemId: string,
   insight?: string
@@ -339,7 +339,7 @@ export async function markIncubationReady(
 // WISDOM SYNTHESIS SERVICE (Pattern Recognition)
 // ============================================================================
 
-export async function recordWisdomPattern(userId: string, pattern: WisdomPattern): Promise<void> {
+async function recordWisdomPattern(userId: string, pattern: WisdomPattern): Promise<void> {
   const db = getFirestoreDb();
   if (!db) {
     log.debug({ userId }, 'No Firestore - skipping pattern recording');
@@ -383,7 +383,7 @@ export async function recordWisdomPattern(userId: string, pattern: WisdomPattern
   }
 }
 
-export async function getWisdomPatterns(
+async function getWisdomPatterns(
   userId: string,
   patternType?: WisdomPattern['patternType']
 ): Promise<WisdomPattern[]> {
@@ -411,10 +411,7 @@ export async function getWisdomPatterns(
 // LEGACY ECHO SERVICE
 // ============================================================================
 
-export async function recordLegacyStatement(
-  userId: string,
-  statement: LegacyStatement
-): Promise<void> {
+async function recordLegacyStatement(userId: string, statement: LegacyStatement): Promise<void> {
   const db = getFirestoreDb();
   if (!db) {
     log.debug({ userId }, 'No Firestore - skipping legacy recording');
@@ -434,7 +431,7 @@ export async function recordLegacyStatement(
   }
 }
 
-export async function getLegacyStatements(
+async function getLegacyStatements(
   userId: string,
   importance?: LegacyStatement['importance']
 ): Promise<LegacyStatement[]> {
@@ -518,7 +515,7 @@ export async function recordCyclicalPattern(
   }
 }
 
-export async function getCyclicalPatterns(
+async function getCyclicalPatterns(
   userId: string,
   cycle?: CyclicalPattern['cycle']
 ): Promise<CyclicalPattern[]> {
@@ -546,7 +543,7 @@ export async function getCyclicalPatterns(
 // LIFE CHAPTER NARRATOR SERVICE
 // ============================================================================
 
-export async function recordLifeChapter(userId: string, chapter: LifeChapter): Promise<void> {
+async function recordLifeChapter(userId: string, chapter: LifeChapter): Promise<void> {
   const db = getFirestoreDb();
   if (!db) {
     log.debug({ userId }, 'No Firestore - skipping chapter recording');
@@ -566,7 +563,7 @@ export async function recordLifeChapter(userId: string, chapter: LifeChapter): P
   }
 }
 
-export async function getLifeChapters(
+async function getLifeChapters(
   userId: string,
   status?: LifeChapter['status']
 ): Promise<LifeChapter[]> {
@@ -590,7 +587,7 @@ export async function getLifeChapters(
   }
 }
 
-export async function updateLifeChapter(
+async function updateLifeChapter(
   userId: string,
   chapterId: string,
   updates: Partial<LifeChapter>

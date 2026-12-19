@@ -181,7 +181,7 @@ function emitAlert(alert: QualityAlert): void {
 /**
  * Record Gemini/LLM response latency
  */
-export function recordGeminiLatency(sessionId: string, latencyMs: number): void {
+function recordGeminiLatency(sessionId: string, latencyMs: number): void {
   const state = getSessionState(sessionId);
   const thresholds = { ...DEFAULT_THRESHOLDS, ...customThresholds };
 
@@ -234,7 +234,7 @@ export function recordGeminiLatency(sessionId: string, latencyMs: number): void 
 /**
  * Record Gemini/LLM error
  */
-export function recordGeminiError(sessionId: string, error: string): void {
+function recordGeminiError(sessionId: string, error: string): void {
   const state = getSessionState(sessionId);
   const thresholds = { ...DEFAULT_THRESHOLDS, ...customThresholds };
 
@@ -297,7 +297,7 @@ export function recordGeminiEmptyResponse(sessionId: string): void {
 /**
  * Record Cartesia/TTS latency (time to first audio byte)
  */
-export function recordCartesiaLatency(sessionId: string, latencyMs: number): void {
+function recordCartesiaLatency(sessionId: string, latencyMs: number): void {
   const state = getSessionState(sessionId);
   const thresholds = { ...DEFAULT_THRESHOLDS, ...customThresholds };
 
@@ -349,7 +349,7 @@ export function recordCartesiaLatency(sessionId: string, latencyMs: number): voi
 /**
  * Record Cartesia/TTS error
  */
-export function recordCartesiaError(sessionId: string, error: string): void {
+function recordCartesiaError(sessionId: string, error: string): void {
   const state = getSessionState(sessionId);
   const thresholds = { ...DEFAULT_THRESHOLDS, ...customThresholds };
 
@@ -382,7 +382,7 @@ export function recordCartesiaError(sessionId: string, error: string): void {
 /**
  * Record agent response for quality tracking
  */
-export function recordAgentResponse(sessionId: string, response: string): void {
+function recordAgentResponse(sessionId: string, response: string): void {
   const state = getSessionState(sessionId);
   const thresholds = { ...DEFAULT_THRESHOLDS, ...customThresholds };
 
@@ -432,7 +432,7 @@ export function recordAgentResponse(sessionId: string, response: string): void {
 /**
  * Record a detected tool request from user
  */
-export function recordToolRequest(sessionId: string): void {
+function recordToolRequest(sessionId: string): void {
   const state = getSessionState(sessionId);
   state.toolRequests++;
 }
@@ -440,7 +440,7 @@ export function recordToolRequest(sessionId: string): void {
 /**
  * Record a tool call made by agent
  */
-export function recordToolCall(sessionId: string): void {
+function recordToolCall(sessionId: string): void {
   const state = getSessionState(sessionId);
   state.toolCalls++;
 }
@@ -448,7 +448,7 @@ export function recordToolCall(sessionId: string): void {
 /**
  * Check and alert on tool miss rate
  */
-export function checkToolMissRate(sessionId: string): void {
+function checkToolMissRate(sessionId: string): void {
   const state = getSessionState(sessionId);
   const thresholds = { ...DEFAULT_THRESHOLDS, ...customThresholds };
 
@@ -479,7 +479,7 @@ export function checkToolMissRate(sessionId: string): void {
 /**
  * Record STT latency
  */
-export function recordSTTLatency(sessionId: string, latencyMs: number): void {
+function recordSTTLatency(sessionId: string, latencyMs: number): void {
   const state = getSessionState(sessionId);
   state.sttLatencies.push({ value: latencyMs, timestamp: Date.now() });
   trimSamples(state.sttLatencies, MAX_SAMPLES);
@@ -489,7 +489,7 @@ export function recordSTTLatency(sessionId: string, latencyMs: number): void {
 /**
  * Record STT error
  */
-export function recordSTTError(sessionId: string, error: string): void {
+function recordSTTError(sessionId: string, error: string): void {
   const state = getSessionState(sessionId);
   state.sttErrors++;
 
@@ -591,7 +591,7 @@ export function getQualityStats(sessionId: string): {
 /**
  * Print quality stats summary
  */
-export function printQualityStatsSummary(sessionId: string): void {
+function printQualityStatsSummary(sessionId: string): void {
   const stats = getQualityStats(sessionId);
 
   process.stderr.write(`\n${'📈'.repeat(20)}\n`);
@@ -628,7 +628,7 @@ export function getRecentAlerts(sessionId: string, limit = 20): QualityAlert[] {
 /**
  * Clean up session state
  */
-export function cleanupQualitySession(sessionId: string): void {
+function cleanupQualitySession(sessionId: string): void {
   printQualityStatsSummary(sessionId);
   sessionStates.delete(sessionId);
 }
@@ -636,7 +636,7 @@ export function cleanupQualitySession(sessionId: string): void {
 /**
  * Set custom quality thresholds
  */
-export function setQualityThresholds(thresholds: Partial<QualityThresholds>): void {
+function setQualityThresholds(thresholds: Partial<QualityThresholds>): void {
   customThresholds = { ...customThresholds, ...thresholds };
   process.stderr.write(`📊 Quality thresholds updated: ${JSON.stringify(thresholds)}\n`);
 }
@@ -644,7 +644,7 @@ export function setQualityThresholds(thresholds: Partial<QualityThresholds>): vo
 /**
  * Get current quality thresholds
  */
-export function getQualityThresholds(): QualityThresholds {
+function getQualityThresholds(): QualityThresholds {
   return { ...DEFAULT_THRESHOLDS, ...customThresholds };
 }
 
@@ -655,7 +655,7 @@ export function getQualityThresholds(): QualityThresholds {
 /**
  * Set up quality monitoring on an AgentSession
  */
-export function setupQualityMonitoring(
+function setupQualityMonitoring(
   sessionId: string,
   session: voice.AgentSession<unknown>
 ): () => void {
@@ -704,7 +704,7 @@ export function setupQualityMonitoring(
 // EXPORTS
 // ============================================================================
 
-export const qualityMonitor = {
+const qualityMonitor = {
   // Gemini
   recordGeminiLatency,
   recordGeminiError,

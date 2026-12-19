@@ -60,7 +60,7 @@ export async function saveInvestmentThesis(
   }
 }
 
-export async function loadInvestmentThesis(
+async function loadInvestmentThesis(
   userId: string,
   symbol: string
 ): Promise<InvestmentThesis | null> {
@@ -94,7 +94,7 @@ export async function loadInvestmentThesis(
   }
 }
 
-export async function loadAllTheses(userId: string): Promise<InvestmentThesis[]> {
+async function loadAllTheses(userId: string): Promise<InvestmentThesis[]> {
   try {
     const firestore = await getFirestore();
     const snapshot = await firestore
@@ -122,11 +122,7 @@ export async function loadAllTheses(userId: string): Promise<InvestmentThesis[]>
   }
 }
 
-export async function updateThesis(
-  userId: string,
-  symbol: string,
-  update: ThesisUpdate
-): Promise<void> {
+async function updateThesis(userId: string, symbol: string, update: ThesisUpdate): Promise<void> {
   try {
     const thesis = await loadInvestmentThesis(userId, symbol);
     if (!thesis) {
@@ -148,7 +144,7 @@ export async function updateThesis(
 // FINANCIAL GOALS
 // ============================================================================
 
-export async function saveFinancialGoal(userId: string, goal: FinancialGoal): Promise<void> {
+async function saveFinancialGoal(userId: string, goal: FinancialGoal): Promise<void> {
   try {
     const firestore = await getFirestore();
     const docRef = firestore
@@ -186,7 +182,7 @@ export async function saveFinancialGoal(userId: string, goal: FinancialGoal): Pr
   }
 }
 
-export async function loadFinancialGoals(userId: string): Promise<FinancialGoal[]> {
+async function loadFinancialGoals(userId: string): Promise<FinancialGoal[]> {
   try {
     const firestore = await getFirestore();
     const snapshot = await firestore
@@ -301,7 +297,7 @@ function calculateOnTrack(goal: FinancialGoal): boolean {
 // LIFE EVENTS
 // ============================================================================
 
-export async function saveLifeEvent(userId: string, event: LifeEvent): Promise<void> {
+async function saveLifeEvent(userId: string, event: LifeEvent): Promise<void> {
   try {
     const firestore = await getFirestore();
     const docRef = firestore
@@ -323,7 +319,7 @@ export async function saveLifeEvent(userId: string, event: LifeEvent): Promise<v
   }
 }
 
-export async function loadLifeEvents(userId: string, limit = 50): Promise<LifeEvent[]> {
+async function loadLifeEvents(userId: string, limit = 50): Promise<LifeEvent[]> {
   try {
     const firestore = await getFirestore();
     const snapshot = await firestore
@@ -347,7 +343,7 @@ export async function loadLifeEvents(userId: string, limit = 50): Promise<LifeEv
   }
 }
 
-export async function getRecentLifeEvents(userId: string, daysBack = 90): Promise<LifeEvent[]> {
+async function getRecentLifeEvents(userId: string, daysBack = 90): Promise<LifeEvent[]> {
   try {
     const firestore = await getFirestore();
     const cutoffDate = new Date(Date.now() - daysBack * 24 * 60 * 60 * 1000);
@@ -377,7 +373,7 @@ export async function getRecentLifeEvents(userId: string, daysBack = 90): Promis
 // QUESTION HISTORY
 // ============================================================================
 
-export async function saveQuestion(userId: string, record: QuestionRecord): Promise<void> {
+async function saveQuestion(userId: string, record: QuestionRecord): Promise<void> {
   try {
     const firestore = await getFirestore();
     const docRef = firestore
@@ -399,7 +395,7 @@ export async function saveQuestion(userId: string, record: QuestionRecord): Prom
   }
 }
 
-export async function loadQuestionHistory(userId: string, limit = 100): Promise<QuestionRecord[]> {
+async function loadQuestionHistory(userId: string, limit = 100): Promise<QuestionRecord[]> {
   try {
     const firestore = await getFirestore();
     const snapshot = await firestore
@@ -423,7 +419,7 @@ export async function loadQuestionHistory(userId: string, limit = 100): Promise<
   }
 }
 
-export async function hasAskedAbout(userId: string, topic: string): Promise<boolean> {
+async function hasAskedAbout(userId: string, topic: string): Promise<boolean> {
   try {
     const firestore = await getFirestore();
     const snapshot = await firestore
@@ -442,7 +438,7 @@ export async function hasAskedAbout(userId: string, topic: string): Promise<bool
   }
 }
 
-export async function getConceptsExplained(userId: string): Promise<string[]> {
+async function getConceptsExplained(userId: string): Promise<string[]> {
   try {
     const questions = await loadQuestionHistory(userId, 500);
     const concepts = new Set<string>();
@@ -466,10 +462,7 @@ export async function getConceptsExplained(userId: string): Promise<string[]> {
 // LEARNING PREFERENCES
 // ============================================================================
 
-export async function saveLearningPreferences(
-  userId: string,
-  prefs: LearningPreferences
-): Promise<void> {
+async function saveLearningPreferences(userId: string, prefs: LearningPreferences): Promise<void> {
   try {
     const firestore = await getFirestore();
     const docRef = firestore
@@ -495,7 +488,7 @@ export async function saveLearningPreferences(
   }
 }
 
-export async function loadLearningPreferences(userId: string): Promise<LearningPreferences | null> {
+async function loadLearningPreferences(userId: string): Promise<LearningPreferences | null> {
   try {
     const firestore = await getFirestore();
     const docRef = firestore
@@ -526,7 +519,7 @@ export async function loadLearningPreferences(userId: string): Promise<LearningP
   }
 }
 
-export async function recordEffectiveExplanation(
+async function recordEffectiveExplanation(
   userId: string,
   topic: string,
   approachUsed: string,
@@ -575,7 +568,7 @@ function createDefaultLearningPreferences(userId: string): LearningPreferences {
 // RISK EVENTS
 // ============================================================================
 
-export async function saveRiskEvent(userId: string, event: RiskEvent): Promise<void> {
+async function saveRiskEvent(userId: string, event: RiskEvent): Promise<void> {
   try {
     const firestore = await getFirestore();
     const docRef = firestore
@@ -601,7 +594,7 @@ export async function saveRiskEvent(userId: string, event: RiskEvent): Promise<v
   }
 }
 
-export async function loadRiskEvents(userId: string): Promise<RiskEvent[]> {
+async function loadRiskEvents(userId: string): Promise<RiskEvent[]> {
   try {
     const firestore = await getFirestore();
     const snapshot = await firestore
@@ -630,7 +623,7 @@ export async function loadRiskEvents(userId: string): Promise<RiskEvent[]> {
   }
 }
 
-export async function getUserCrisisHistory(userId: string): Promise<{
+async function getUserCrisisHistory(userId: string): Promise<{
   totalEvents: number;
   panicSellCount: number;
   heldCount: number;
@@ -682,7 +675,7 @@ export async function getUserCrisisHistory(userId: string): Promise<{
 // TRUSTED SOURCES
 // ============================================================================
 
-export async function saveTrustedSources(userId: string, sources: TrustedSources): Promise<void> {
+async function saveTrustedSources(userId: string, sources: TrustedSources): Promise<void> {
   try {
     const firestore = await getFirestore();
     const docRef = firestore
@@ -704,7 +697,7 @@ export async function saveTrustedSources(userId: string, sources: TrustedSources
   }
 }
 
-export async function loadTrustedSources(userId: string): Promise<TrustedSources | null> {
+async function loadTrustedSources(userId: string): Promise<TrustedSources | null> {
   try {
     const firestore = await getFirestore();
     const docRef = firestore
@@ -733,10 +726,7 @@ export async function loadTrustedSources(userId: string): Promise<TrustedSources
 // KNOWLEDGE GAPS
 // ============================================================================
 
-export async function saveKnowledgeProfile(
-  userId: string,
-  profile: KnowledgeProfile
-): Promise<void> {
+async function saveKnowledgeProfile(userId: string, profile: KnowledgeProfile): Promise<void> {
   try {
     const firestore = await getFirestore();
     const docRef = firestore
@@ -763,7 +753,7 @@ export async function saveKnowledgeProfile(
   }
 }
 
-export async function loadKnowledgeProfile(userId: string): Promise<KnowledgeProfile | null> {
+async function loadKnowledgeProfile(userId: string): Promise<KnowledgeProfile | null> {
   try {
     const firestore = await getFirestore();
     const docRef = firestore
@@ -793,7 +783,7 @@ export async function loadKnowledgeProfile(userId: string): Promise<KnowledgePro
   }
 }
 
-export async function identifyKnowledgeGap(userId: string, gap: KnowledgeGap): Promise<void> {
+async function identifyKnowledgeGap(userId: string, gap: KnowledgeGap): Promise<void> {
   try {
     const profile = (await loadKnowledgeProfile(userId)) || {
       userId,
@@ -822,7 +812,7 @@ export async function identifyKnowledgeGap(userId: string, gap: KnowledgeGap): P
   }
 }
 
-export async function markGapAddressed(userId: string, topic: string): Promise<void> {
+async function markGapAddressed(userId: string, topic: string): Promise<void> {
   try {
     const profile = await loadKnowledgeProfile(userId);
     if (!profile) return;
@@ -840,7 +830,7 @@ export async function markGapAddressed(userId: string, topic: string): Promise<v
   }
 }
 
-export async function getNextLearningTopic(userId: string): Promise<string | null> {
+async function getNextLearningTopic(userId: string): Promise<string | null> {
   try {
     const profile = await loadKnowledgeProfile(userId);
     if (!profile) return null;

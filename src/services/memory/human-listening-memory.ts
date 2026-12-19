@@ -52,7 +52,7 @@ function getFirestore(): Firestore | null {
 // TYPES
 // ============================================================================
 
-export interface UserListeningBaseline {
+interface UserListeningBaseline {
   /** User ID */
   userId: string;
 
@@ -119,7 +119,7 @@ export interface UserListeningBaseline {
   };
 }
 
-export interface SessionObservations {
+interface SessionObservations {
   /** Observations from current session */
   fillerRate: number;
   fillerTypes: Record<string, number>;
@@ -170,14 +170,14 @@ const sessionObservations = new Map<string, SessionObservations>();
 /**
  * Get a user's listening baseline (from cache)
  */
-export function getUserBaseline(userId: string): UserListeningBaseline | null {
+function getUserBaseline(userId: string): UserListeningBaseline | null {
   return userBaselines.get(userId) ?? null;
 }
 
 /**
  * Load baseline from Firestore with in-memory caching
  */
-export async function loadUserBaseline(userId: string): Promise<UserListeningBaseline | null> {
+async function loadUserBaseline(userId: string): Promise<UserListeningBaseline | null> {
   // Check in-memory cache first
   const cached = userBaselines.get(userId);
   if (cached) return cached;
@@ -206,7 +206,7 @@ export async function loadUserBaseline(userId: string): Promise<UserListeningBas
 /**
  * Save baseline to Firestore with in-memory cache update
  */
-export async function saveUserBaseline(baseline: UserListeningBaseline): Promise<void> {
+async function saveUserBaseline(baseline: UserListeningBaseline): Promise<void> {
   // Always update in-memory cache
   userBaselines.set(baseline.userId, baseline);
 
@@ -234,7 +234,7 @@ export async function saveUserBaseline(baseline: UserListeningBaseline): Promise
 /**
  * Create initial baseline with defaults
  */
-export function createInitialBaseline(userId: string): UserListeningBaseline {
+function createInitialBaseline(userId: string): UserListeningBaseline {
   return {
     userId,
     updatedAt: Date.now(),
@@ -272,7 +272,7 @@ export function createInitialBaseline(userId: string): UserListeningBaseline {
 /**
  * Initialize session observation tracking
  */
-export function initSessionObservations(sessionId: string): void {
+function initSessionObservations(sessionId: string): void {
   sessionObservations.set(sessionId, {
     fillerRate: 0,
     fillerTypes: {},
@@ -292,7 +292,7 @@ export function initSessionObservations(sessionId: string): void {
 /**
  * Record observations from a single turn
  */
-export function recordTurnObservations(
+function recordTurnObservations(
   sessionId: string,
   observations: Partial<{
     fillerRate: number;
@@ -369,7 +369,7 @@ export function recordTurnObservations(
 /**
  * Get current session observations
  */
-export function getSessionObservations(sessionId: string): SessionObservations | null {
+function getSessionObservations(sessionId: string): SessionObservations | null {
   return sessionObservations.get(sessionId) ?? null;
 }
 
@@ -488,7 +488,7 @@ export function detectDeviations(userId: string, sessionId: string): DeviationRe
  * Update user's baseline with session observations
  * Called at end of session to evolve the baseline
  */
-export async function updateBaselineFromSession(userId: string, sessionId: string): Promise<void> {
+async function updateBaselineFromSession(userId: string, sessionId: string): Promise<void> {
   const session = sessionObservations.get(sessionId);
   if (!session || session.turnCount < 5) {
     log.debug(
@@ -576,7 +576,7 @@ export async function updateBaselineFromSession(userId: string, sessionId: strin
 /**
  * Clean up session observations
  */
-export function cleanupSessionObservations(sessionId: string): void {
+function cleanupSessionObservations(sessionId: string): void {
   sessionObservations.delete(sessionId);
 }
 
@@ -587,7 +587,7 @@ export function cleanupSessionObservations(sessionId: string): void {
 /**
  * Delete user baseline (for GDPR compliance)
  */
-export async function deleteUserBaseline(userId: string): Promise<void> {
+async function deleteUserBaseline(userId: string): Promise<void> {
   // Remove from cache
   userBaselines.delete(userId);
 
@@ -606,7 +606,7 @@ export async function deleteUserBaseline(userId: string): Promise<void> {
 /**
  * Load baselines for multiple users (for batch operations)
  */
-export async function loadBaselinesForUsers(
+async function loadBaselinesForUsers(
   userIds: string[]
 ): Promise<Map<string, UserListeningBaseline>> {
   const results = new Map<string, UserListeningBaseline>();
@@ -661,7 +661,7 @@ export async function loadBaselinesForUsers(
 /**
  * Get all users with baselines (for analytics/admin)
  */
-export async function getAllBaselineUserIds(limit = 1000): Promise<string[]> {
+async function getAllBaselineUserIds(limit = 1000): Promise<string[]> {
   const db = getFirestore();
   if (!db) return Array.from(userBaselines.keys());
 
@@ -682,7 +682,7 @@ export async function getAllBaselineUserIds(limit = 1000): Promise<string[]> {
 /**
  * Clear in-memory cache (useful for testing)
  */
-export function clearCache(): void {
+function clearCache(): void {
   userBaselines.clear();
   sessionObservations.clear();
   log.debug('Cleared human listening memory cache');

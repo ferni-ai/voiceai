@@ -356,11 +356,11 @@ export async function saveAvoidanceState(
   await saveToFirestore(userId, 'avoidance', data);
 }
 
-export async function loadAvoidanceState(userId: string): Promise<AvoidancePersistenceData | null> {
+async function loadAvoidanceState(userId: string): Promise<AvoidancePersistenceData | null> {
   return loadFromFirestore<AvoidancePersistenceData>(userId, 'avoidance');
 }
 
-export async function saveBreakthroughState(
+async function saveBreakthroughState(
   userId: string,
   data: BreakthroughPersistenceData
 ): Promise<void> {
@@ -373,16 +373,11 @@ export async function saveBreakthroughState(
   await saveToFirestore(userId, 'breakthrough', trimmedData);
 }
 
-export async function loadBreakthroughState(
-  userId: string
-): Promise<BreakthroughPersistenceData | null> {
+async function loadBreakthroughState(userId: string): Promise<BreakthroughPersistenceData | null> {
   return loadFromFirestore<BreakthroughPersistenceData>(userId, 'breakthrough');
 }
 
-export async function saveTrajectoryState(
-  userId: string,
-  data: TrajectoryPersistenceData
-): Promise<void> {
+async function saveTrajectoryState(userId: string, data: TrajectoryPersistenceData): Promise<void> {
   // Trim history
   const trimmedData = {
     ...data,
@@ -391,13 +386,11 @@ export async function saveTrajectoryState(
   await saveToFirestore(userId, 'trajectory', trimmedData);
 }
 
-export async function loadTrajectoryState(
-  userId: string
-): Promise<TrajectoryPersistenceData | null> {
+async function loadTrajectoryState(userId: string): Promise<TrajectoryPersistenceData | null> {
   return loadFromFirestore<TrajectoryPersistenceData>(userId, 'trajectory');
 }
 
-export async function saveConversationPrepState(
+async function saveConversationPrepState(
   userId: string,
   data: ConversationPrepPersistenceData
 ): Promise<void> {
@@ -410,26 +403,26 @@ export async function saveConversationPrepState(
   await saveToFirestore(userId, 'conversation_prep', trimmedData);
 }
 
-export async function loadConversationPrepState(
+async function loadConversationPrepState(
   userId: string
 ): Promise<ConversationPrepPersistenceData | null> {
   return loadFromFirestore<ConversationPrepPersistenceData>(userId, 'conversation_prep');
 }
 
-export async function saveCognitiveFingerprintState(
+async function saveCognitiveFingerprintState(
   userId: string,
   data: CognitiveFingerprintPersistenceData
 ): Promise<void> {
   await saveToFirestore(userId, 'cognitive_fingerprint', data);
 }
 
-export async function loadCognitiveFingerprintState(
+async function loadCognitiveFingerprintState(
   userId: string
 ): Promise<CognitiveFingerprintPersistenceData | null> {
   return loadFromFirestore<CognitiveFingerprintPersistenceData>(userId, 'cognitive_fingerprint');
 }
 
-export async function saveRippleState(userId: string, data: RipplePersistenceData): Promise<void> {
+async function saveRippleState(userId: string, data: RipplePersistenceData): Promise<void> {
   // Trim event history
   const trimmedData = {
     ...data,
@@ -438,22 +431,19 @@ export async function saveRippleState(userId: string, data: RipplePersistenceDat
   await saveToFirestore(userId, 'ripple', trimmedData);
 }
 
-export async function loadRippleState(userId: string): Promise<RipplePersistenceData | null> {
+async function loadRippleState(userId: string): Promise<RipplePersistenceData | null> {
   return loadFromFirestore<RipplePersistenceData>(userId, 'ripple');
 }
 
-export async function saveLifePhaseState(
-  userId: string,
-  data: LifePhasePersistenceData
-): Promise<void> {
+async function saveLifePhaseState(userId: string, data: LifePhasePersistenceData): Promise<void> {
   await saveToFirestore(userId, 'life_phase', data);
 }
 
-export async function loadLifePhaseState(userId: string): Promise<LifePhasePersistenceData | null> {
+async function loadLifePhaseState(userId: string): Promise<LifePhasePersistenceData | null> {
   return loadFromFirestore<LifePhasePersistenceData>(userId, 'life_phase');
 }
 
-export async function saveInterventionTimingState(
+async function saveInterventionTimingState(
   userId: string,
   data: InterventionTimingPersistenceData
 ): Promise<void> {
@@ -465,7 +455,7 @@ export async function saveInterventionTimingState(
   await saveToFirestore(userId, 'intervention_timing', trimmedData);
 }
 
-export async function loadInterventionTimingState(
+async function loadInterventionTimingState(
   userId: string
 ): Promise<InterventionTimingPersistenceData | null> {
   return loadFromFirestore<InterventionTimingPersistenceData>(userId, 'intervention_timing');
@@ -530,7 +520,7 @@ export async function flushSuperhumanState(
   log.debug({ userId }, '🧠 Flushed superhuman predictive state');
 }
 
-export async function flushAllDirtySuperhumanUsers(
+async function flushAllDirtySuperhumanUsers(
   getters: Parameters<typeof flushSuperhumanState>[1]
 ): Promise<{ flushed: number; errors: number }> {
   const now = Date.now();

@@ -36,7 +36,7 @@ const VERBOSE_TELEMETRY = process.env.DEV_TELEMETRY_VERBOSE === 'true';
 // TYPES
 // ============================================================================
 
-export interface SpanData {
+interface SpanData {
   spanId: string;
   name: string;
   parentSpanId?: string;
@@ -47,7 +47,7 @@ export interface SpanData {
   metadata?: Record<string, unknown>;
 }
 
-export interface TurnTrace {
+interface TurnTrace {
   traceId: string;
   sessionId: string;
   turnNumber: number;
@@ -58,7 +58,7 @@ export interface TurnTrace {
   metrics: TurnMetrics;
 }
 
-export interface TurnMetrics {
+interface TurnMetrics {
   sttLatencyMs?: number;
   sttConfidence?: number;
   llmLatencyMs?: number;
@@ -72,7 +72,7 @@ export interface TurnMetrics {
   totalTurnMs?: number;
 }
 
-export interface Span {
+interface Span {
   end: (metadata?: Record<string, unknown>) => void;
   error: (err: Error, metadata?: Record<string, unknown>) => void;
   addMetadata: (data: Record<string, unknown>) => void;
@@ -339,28 +339,28 @@ export function createTurnTrace(sessionId: string): Trace {
 /**
  * Get active trace by ID
  */
-export function getActiveTrace(traceId: string): TurnTrace | undefined {
+function getActiveTrace(traceId: string): TurnTrace | undefined {
   return activeTraces.get(traceId);
 }
 
 /**
  * Get all active traces for a session
  */
-export function getSessionTraces(sessionId: string): TurnTrace[] {
+function getSessionTraces(sessionId: string): TurnTrace[] {
   return Array.from(activeTraces.values()).filter((t) => t.sessionId === sessionId);
 }
 
 /**
  * Clear turn counter for session (call on disconnect)
  */
-export function clearSessionTurnCounter(sessionId: string): void {
+function clearSessionTurnCounter(sessionId: string): void {
   turnCounter.delete(sessionId);
 }
 
 /**
  * Wrap an async function with automatic span tracking
  */
-export async function withSpan<T>(
+async function withSpan<T>(
   trace: Trace,
   spanName: string,
   fn: () => Promise<T>,
@@ -381,7 +381,7 @@ export async function withSpan<T>(
 /**
  * Create a timing wrapper for any async function
  */
-export async function timed<T>(
+async function timed<T>(
   name: string,
   fn: () => Promise<T>,
   onComplete?: (durationMs: number, result: T) => void
@@ -485,7 +485,7 @@ export function logPipelineStageWithSession(
 // AUDIO PIPELINE LOGGING
 // ============================================================================
 
-export interface AudioMetrics {
+interface AudioMetrics {
   framesReceived: number;
   framesProcessed: number;
   framesDropped: number;
@@ -496,7 +496,7 @@ export interface AudioMetrics {
 
 const sessionAudioMetrics = new Map<string, AudioMetrics>();
 
-export function recordAudioFrame(
+function recordAudioFrame(
   sessionId: string,
   type: 'received' | 'processed' | 'dropped',
   processingMs?: number
@@ -529,7 +529,7 @@ export function recordAudioFrame(
   if (type === 'dropped') metrics.framesDropped++;
 }
 
-export function recordBufferEvent(sessionId: string, type: 'underrun' | 'overrun'): void {
+function recordBufferEvent(sessionId: string, type: 'underrun' | 'overrun'): void {
   if (!DEV_TELEMETRY_ENABLED) return;
 
   const metrics = sessionAudioMetrics.get(sessionId);
@@ -545,11 +545,11 @@ export function recordBufferEvent(sessionId: string, type: 'underrun' | 'overrun
   }
 }
 
-export function getAudioMetrics(sessionId: string): AudioMetrics | undefined {
+function getAudioMetrics(sessionId: string): AudioMetrics | undefined {
   return sessionAudioMetrics.get(sessionId);
 }
 
-export function clearAudioMetrics(sessionId: string): void {
+function clearAudioMetrics(sessionId: string): void {
   sessionAudioMetrics.delete(sessionId);
 }
 
