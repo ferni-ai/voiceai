@@ -33,7 +33,9 @@ const MAX_DELAY_SAMPLES = 64;
 const FOCUS_CONE_DEG = 16;
 
 export function seatAzimuthForPersona(personaId: string): number {
-  return PERSONA_SEAT_AZIMUTH_DEG[personaId] ?? 0;
+  return Object.hasOwn(PERSONA_SEAT_AZIMUTH_DEG, personaId)
+    ? (PERSONA_SEAT_AZIMUTH_DEG[personaId] ?? 0)
+    : 0;
 }
 
 /**

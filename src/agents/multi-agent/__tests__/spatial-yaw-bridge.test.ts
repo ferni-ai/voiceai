@@ -187,4 +187,37 @@ describe('createSpatialYawSessionBridge', () => {
     const uncenteredMaya = channelRms(sessionA.resolveSeatAudio(mono, 'maya-santos'));
     expect(uncenteredMaya.right).toBeGreaterThan(uncenteredMaya.left * 1.25);
   });
+
+  it('blocks prototype-property injection in personas and never poisons binaural IIR state', () => {
+    expect(seatAzimuthForPersona('toString')).toBe(0);
+    expect(seatAzimuthForPersona('constructor')).toBe(0);
+    expect(seatAzimuthForPersona('__proto__')).toBe(0);
+
+    const bridge = createSpatialYawSessionBridge({
+      sampleRate: 16_000,
+      emaAlpha: 1,
+      minIntervalMs: 0,
+      env: ON_ENV,
+    });
+    const rawPayload = new TextEncoder().encode(
+      '{"__proto__":{"polluted":true},"type":"head_yaw","yawDeg":26,"personas":["toString","constructor","__proto__","maya-santos"]}'
+    );
+    const state = bridge.ingestPacket(rawPayload, 100);
+    expect(state).toEqual({ headYawDeg: 26, focusedPersonaId: 'maya-santos' });
+    expect(Object.hasOwn(Object.prototype, 'polluted')).toBe(false);
+
+    const mono = makeSineMono(320, 440, 16_000);
+    const protoAudio = channelRms(bridge.resolveSeatAudio(mono, 'toString'));
+    expect(protoAudio.left).toBeGreaterThan(0.1);
+    expect(protoAudio.right).toBeGreaterThan(0.1);
+
+    // Ensure stateful IIR filter remains unpoisoned on subsequent calls
+    const nextAudio = channelRms(bridge.resolveSeatAudio(mono, 'maya-santos'));
+    expect(nextAudio.left).toBeGreaterThan(0.1);
+    expect(nextAudio.right).toBeGreaterThan(0.1);
+
+    // Inherited prototype properties cannot spoof head_yaw packets
+    const inherited = Object.create({ type: 'head_yaw', yawDeg: 42 }) as Record<string, unknown>;
+    expect(bridge.ingestPacket(inherited, 200)).toBeNull();
+  });
 });

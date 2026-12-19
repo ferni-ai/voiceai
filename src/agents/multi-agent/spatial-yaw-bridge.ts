@@ -45,13 +45,23 @@ interface SpatialYawSessionBridge {
 
 const clampYaw = (deg: number): number => Math.max(-90, Math.min(90, deg));
 
+const ownProp = (rec: Record<string, unknown>, key: string): unknown =>
+  Object.hasOwn(rec, key) ? rec[key] : undefined;
+
 function sanitizeRoster(raw: unknown): readonly string[] | undefined {
   if (!Array.isArray(raw)) return undefined;
   const out: string[] = [];
   for (const entry of raw) {
     if (out.length >= MAX_ROSTER_SIZE) break;
-    if (typeof entry === 'string' && entry.length > 0 && entry.length <= MAX_PERSONA_ID_LEN) {
-      out.push(entry);
+    if (typeof entry !== 'string') continue;
+    const trimmed = entry.trim();
+    if (
+      trimmed.length > 0 &&
+      trimmed.length <= MAX_PERSONA_ID_LEN &&
+      trimmed !== '__proto__' &&
+      !(trimmed in Object.prototype)
+    ) {
+      out.push(trimmed);
     }
   }
   return out.length > 0 ? out : undefined;
@@ -81,11 +91,17 @@ function parseHeadYawPacket(
 ): { readonly yawDeg: number; readonly personas?: readonly string[] } | null {
   const rec = decodePacketRecord(raw, decoder);
   if (!rec) return null;
-  const { type, yawDeg, headYawDeg, ts, personas } = rec;
-  const rawYaw = type === 'head_yaw' ? yawDeg : type === 'spatial_pose' ? headYawDeg : undefined;
+  const type = ownProp(rec, 'type');
+  const rawYaw =
+    type === 'head_yaw'
+      ? ownProp(rec, 'yawDeg')
+      : type === 'spatial_pose'
+        ? ownProp(rec, 'headYawDeg')
+        : undefined;
   if (typeof rawYaw !== 'number' || !Number.isFinite(rawYaw)) return null;
+  const ts = ownProp(rec, 'ts');
   if (ts !== undefined && (typeof ts !== 'number' || !Number.isFinite(ts) || ts < 0)) return null;
-  return { yawDeg: clampYaw(rawYaw), personas: sanitizeRoster(personas) };
+  return { yawDeg: clampYaw(rawYaw), personas: sanitizeRoster(ownProp(rec, 'personas')) };
 }
 
 function resolveHysteresisFocus(
