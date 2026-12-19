@@ -75,7 +75,6 @@
       .gate-first-paint__footer a { color: var(--color-text-secondary); text-decoration: underline; }
     </style>
     <link rel="stylesheet" href="/design-system/components.css" />
-    <link rel="stylesheet" href="/design-system/app-components.css" />
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1.0, viewport-fit=cover"
@@ -226,7 +225,7 @@
        STATUS ISLAND - Apple Dynamic Island inspired
        All status indicators live here, NEVER causes layout shift
        ================================================================ -->
-    <div class="status-island" id="statusIsland">
+    <div class="status-island" id="statusIsland" role="status" aria-live="polite" aria-atomic="true">
       <!-- Message Toast -->
       <div id="messageContainer" class="status-pill">
         <p id="messageText"></p>
@@ -381,28 +380,6 @@
     <script>
       (function () {
         'use strict';
-
-        // ========================================
-        // TIME OF DAY AWARENESS
-        // ========================================
-        function updateAmbientWarmth() {
-          const hour = new Date().getHours();
-          let warmth = 0;
-
-          // Morning (6-10): slight warmth
-          if (hour >= 6 && hour < 10) warmth = 0.3;
-          // Day (10-17): neutral
-          else if (hour >= 10 && hour < 17) warmth = 0;
-          // Evening (17-21): warm golden hour
-          else if (hour >= 17 && hour < 21) warmth = 0.6;
-          // Night (21-6): cool
-          else warmth = -0.2;
-
-          document.documentElement.style.setProperty('--ambient-warmth', warmth);
-        }
-
-        updateAmbientWarmth();
-        setInterval(updateAmbientWarmth, 60000); // Update every minute
 
         // ========================================
         // MAGNETIC BUTTON EFFECT
