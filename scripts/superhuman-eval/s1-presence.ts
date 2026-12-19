@@ -192,17 +192,17 @@ function predictEotCut(item: EotCase): boolean {
 
 function decideOverlapHoldFloor(item: OverlapCase): boolean {
   const decision = classifyOverlap({
-    overlapDurationMs: item.kind === 'backchannel' ? 280 : 620,
-    energyDb: item.energyDb,
-    vadConfidence: item.kind === 'background_noise' ? 0.2 : 0.85,
-    primarySpeakerSimilarity: item.primarySpeakerSim,
     transcript:
       item.kind === 'backchannel'
         ? 'mm-hmm'
         : item.kind === 'genuine_interrupt'
           ? 'wait hold on stop'
           : '',
-    agentSpeaking: true,
+    agentSpokenText: 'Sure, let me walk through your Thursday schedule.',
+    overlapDurationMs: item.kind === 'backchannel' ? 280 : 620,
+    vadSpeechProb: item.kind === 'background_noise' ? 0.2 : 0.85,
+    snrDb: item.kind === 'background_noise' ? 1 : Math.max(4, item.energyDb + 25),
+    primarySpeakerScore: item.primarySpeakerSim,
     sessionId: `s1-${item.id}`,
   });
   return !decision.shouldInterrupt;

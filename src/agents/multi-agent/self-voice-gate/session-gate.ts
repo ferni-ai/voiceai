@@ -7,9 +7,10 @@
  * @module agents/multi-agent/self-voice-gate/session-gate
  */
 import { getJobContext } from '@livekit/agents';
-import type { AudioFrame } from '@livekit/rtc-node';
+import { AudioFrame } from '@livekit/rtc-node';
 import { agentAudible } from '../../../utils/playing-through.js';
 import { getLogger } from '../../../utils/safe-logger.js';
+import { clearEchoSuppression, markEchoSuppressed } from '../../shared/echo-suppression-state.js';
 import type { LiveCallBehaviorsInput } from '../live-call-behaviors.js';
 import { chainAudioSource, type Queued } from '../resume-buffer.js';
 import {
@@ -140,13 +141,11 @@ function frameRmsDb(samples: Int16Array): number {
 function frameZcr(samples: Int16Array, sampleRate = 16_000): number {
   if (samples.length < 2) return 0;
   // Band-limit >20 kHz mic frames (e.g. 48 kHz WebRTC) to 16 kHz via zero-alloc boxcar decimation
-  // so 8–24 kHz breath hiss doesn't inflate ZCR, then express on the 48 kHz-normalized scale
-  // (`f_eff / 24_000`) calibrated for `duplex-fast-yield.ts` across both 16 kHz and 48 kHz inputs.
+  // so 8-24 kHz breath hiss doesn't inflate ZCR, returning true 16 kHz ZCR for both 16 kHz and 48 kHz.
   const effectiveSr = sampleRate > 0 ? sampleRate : 16_000;
   const step = effectiveSr > 20_000 ? Math.max(1, Math.round(effectiveSr / 16_000)) : 1;
   const decimatedLen = Math.floor(samples.length / step);
   if (decimatedLen < 2) return 0;
-  const decimatedSr = effectiveSr / step;
   let crossings = 0;
   let prev = 0;
   for (let i = 0; i < decimatedLen; i++) {
@@ -156,8 +155,7 @@ function frameZcr(samples: Int16Array, sampleRate = 16_000): number {
     if (i > 0 && prev >= 0 !== sum >= 0) crossings += 1;
     prev = sum;
   }
-  const raw = crossings / (decimatedLen - 1);
-  return raw * (decimatedSr / 48_000);
+  return crossings / (decimatedLen - 1);
 }
 
 const sessionIdsBySession = new WeakMap<object, string>();
@@ -224,23 +222,30 @@ function maybeForwardMicToSidecar(
     .catch(() => {});
 }
 
-function feedPlaneMicFrame(session: object, plane: HumanAudioPlane, frame: AudioFrame): void {
+function feedPlaneMicFrame(session: object, plane: HumanAudioPlane, frame: AudioFrame): boolean {
   const at = now();
   const agentActivity = agentAudible(session as { agentState?: string }) ? 1 : 0;
   const res = plane.ingestMicFrame(frame, at, agentActivity);
+  const suppressed = agentActivity > 0 && res.wouldSuppress && !res.isDoubleTalk;
+  markEchoSuppressed(session, suppressed, at);
   const actuator = bargeInActuators.get(session);
   const frameDurationMs =
     frame.sampleRate > 0 ? (frame.samplesPerChannel * 1000) / frame.sampleRate : 20;
   const cleanedSamples = res.report?.cleanedPcm ?? res.cleanedFrame.data;
-  const rmsDb = frameRmsDb(cleanedSamples);
+  const rawMicRmsDb = frameRmsDb(frame.data);
+  const cleanedRmsDb = frameRmsDb(cleanedSamples);
+  // Physics invariant: an echo canceller can only remove echo from the mic — it can never
+  // create caller speech out of a silent microphone (`0 - W * ref` ghost NLMS artifact).
+  const rmsDb = Math.min(rawMicRmsDb, cleanedRmsDb);
   // v39: Use raw non-echo frame.data for ZCR so SubbandAec FFT overlap-add doesn't smooth
   // crisp unvoiced consonant onsets ("W-/s-") on real barge-ins; rmsDb still uses cleanedSamples.
   const zcrSamples = res.wouldSuppress ? cleanedSamples : frame.data;
   const zcr = frameZcr(zcrSamples, frame.sampleRate);
   // Crisp frame-level energy for multi-burst duplex barge-in (no 120 ms hangover blurring inter-word pauses).
-  const actuatorVoiceActivity = rmsDb >= -38;
+  const actuatorVoiceActivity = rawMicRmsDb >= -38 && cleanedRmsDb >= -38;
   const hasVoiceActivity =
-    actuatorVoiceActivity || (res.report ? res.report.silenceMs <= 120 : false);
+    actuatorVoiceActivity ||
+    (rawMicRmsDb >= -42 && (res.report ? res.report.silenceMs <= 120 : false));
   const isSecondarySpeaker = res.report?.isSecondarySpeaker ?? false;
   if (actuator && frame.sampleRate > 0) {
     actuator.onMicFrame({
@@ -254,47 +259,54 @@ function feedPlaneMicFrame(session: object, plane: HumanAudioPlane, frame: Audio
       nowMs: at,
     });
   }
+  const cleanedSr = res.cleanedFrame.sampleRate;
   feedRoomVoiceprintFrame(session, cleanedSamples, {
     isSecondarySpeaker,
     hasVoiceActivity,
     frameDurationMs,
-    sampleRate: frame.sampleRate,
+    sampleRate: cleanedSr,
     nowMs: at,
   });
   feedAcousticSceneFrame(session, cleanedSamples, {
     hasVoiceActivity,
     frameDurationMs,
-    sampleRate: frame.sampleRate,
+    sampleRate: cleanedSr,
   });
   feedFrontierV5Frame(session, res.report, res.vapProjection?.pShift ?? 0, agentActivity > 0, at);
   maybeDispatchAcousticReflex(session, res.report?.sceneEvent, at);
   maybeForwardMicToSidecar(session, res.report);
+  return suppressed;
 }
 
-/** Every inbound mic frame (agent-setup.ts): the backchannel gets it as before, then the gate. */
+/** Every inbound mic frame (agent-setup.ts): Rust AEC gates single-talk echo before backchannel/prosody. */
 export function micFrameTap(
   session: object,
   frame: AudioFrame,
   backchannel: { processAudioFrame: (frame: AudioFrame) => void } | null | undefined
-): void {
-  backchannel?.processAudioFrame(frame);
+): AudioFrame {
+  let suppressed = false;
   const plane = humanPlanes.get(session);
   if (plane) {
     try {
-      feedPlaneMicFrame(session, plane, frame);
+      suppressed = feedPlaneMicFrame(session, plane, frame);
     } catch (error) {
       log.warn({ error: String(error) }, 'human-audio-plane mic tap failed');
     }
   }
+  if (!suppressed) backchannel?.processAudioFrame(frame);
   const state = states.get(session);
-  if (!state) return;
-  try {
-    state.clock ??= new MediaClock(frame.sampleRate);
-    const at = state.clock.stamp(frame.samplesPerChannel, now());
-    state.gate.pushMic(frame.data, at, frame.channels, frame.sampleRate);
-  } catch (error) {
-    log.warn({ sessionId: state.sessionId, error: String(error) }, 'self-voice mic tap failed');
+  if (state) {
+    try {
+      state.clock ??= new MediaClock(frame.sampleRate);
+      const at = state.clock.stamp(frame.samplesPerChannel, now());
+      state.gate.pushMic(frame.data, at, frame.channels, frame.sampleRate);
+    } catch (error) {
+      log.warn({ sessionId: state.sessionId, error: String(error) }, 'self-voice mic tap failed');
+    }
   }
+  return suppressed
+    ? AudioFrame.create(frame.sampleRate, frame.channels, frame.samplesPerChannel)
+    : frame;
 }
 
 /** The backchannel clips play from the same phone speaker: they are reference too. */
@@ -436,7 +448,10 @@ function installHumanAudioPlaneForSession(input: LiveCallBehaviorsInput, env: En
     void maybeStartSessionMediaPlane(input.sessionId, env);
     const sid = input.sessionId;
     if (plane || rustMediaPlaneOn(env)) {
-      input.cleanupFunctions.push(() => cleanupSessionFrontierRuntime(sid));
+      input.cleanupFunctions.push(() => {
+        clearEchoSuppression(input.session);
+        cleanupSessionFrontierRuntime(sid);
+      });
     }
   }
 }
