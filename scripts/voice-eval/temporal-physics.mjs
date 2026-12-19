@@ -117,6 +117,11 @@ export function scoreTemporalPhysics(trace = {}) {
     const entScore = Math.max(0, Math.min(100, ((paceCorrelation + 0.2) / 0.95) * 100));
     components.push(entScore);
   }
+  if (loudnessCorrelation !== null) {
+    // Include loudness entrainment honestly so inverted loudness (-0.83) is penalized, not hidden.
+    const loudScore = Math.max(0, Math.min(100, ((loudnessCorrelation + 0.2) / 0.95) * 100));
+    components.push(loudScore);
+  }
 
   const compositeScore =
     components.length > 0
