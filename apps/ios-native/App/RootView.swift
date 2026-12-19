@@ -217,6 +217,13 @@ struct UpdateRequiredView: View {
                 .font(FerniType.bodyLarge)
                 .foregroundStyle(FerniColor.textSecondary)
                 .multilineTextAlignment(.center)
+            Link(destination: Self.appStoreURL) {
+                Label("Update in App Store", systemImage: "arrow.down.app")
+                    .font(FerniType.button)
+                    .frame(minHeight: 44)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(FerniColor.accent)
             Link(destination: URL(string: "tel:988")!) {
                 Label("Need help now? Call 988", systemImage: "phone")
             }
@@ -228,6 +235,8 @@ struct UpdateRequiredView: View {
         .background(FerniColor.background)
         .interactiveDismissDisabled()
     }
+
+    static let appStoreURL = URL(string: "https://apps.apple.com")!
 }
 
 /// Help from the Home Screen's "Get help now", over whatever is on screen:
