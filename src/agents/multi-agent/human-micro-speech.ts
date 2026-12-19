@@ -81,7 +81,7 @@ function resolveMicroTexture(
       : 'Keep phrasing completely natural and spoken (plain commas, never em-dashes).';
   if (mood === 'playful') {
     return livingTexture
-      ? `Genuinely funny moment: open with a brief audible chuckle using [laughter] followed by a space and capitalized word (never put a comma after [laughter], and never reuse the same opening phrase twice in a call). ${repairBeat}`
+      ? `Genuinely funny moment: open with a brief audible chuckle using [laughter] followed by a space and capitalized word (never put a comma after [laughter], and jump straight into your reaction without stock filler interjections like "Oh,", "Yeah,", or "Hmm,"). ${repairBeat}`
       : 'Genuinely funny moment: a brief natural [laughter] tag is welcome if it fits organically.';
   }
   if (mood === 'heavy') {
