@@ -17,7 +17,7 @@ import {
   generateMusicInsights,
   getConversationalInsight,
   getGameSuggestion,
-} from '../../services/games/game-insights.js';
+} from '../../services/games/index.js';
 import type { GameMemory } from '../../types/user-profile.js';
 import { getClientIp } from '../../utils/client-ip.js';
 import { createLogger } from '../../utils/safe-logger.js';

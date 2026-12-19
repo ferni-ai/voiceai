@@ -17,7 +17,7 @@
 
 import { speakerCheckStrict } from '../../services/voice/speaker-change-evidence.js';
 import { getSpeakerChangeDetector } from '../../services/voice/voice-speaker-change.js';
-import { convertI16ToF32 } from '../../speech/audio-prosody/native-analyzer.js';
+import { convertI16ToF32 } from '../../speech/audio-prosody/index.js';
 import { isAgentSpeaking } from '../shared/response-orchestrator.js';
 import type { UserData } from '../shared/types.js';
 

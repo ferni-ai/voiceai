@@ -20,9 +20,8 @@
  */
 
 import { flagOn } from '../../config/env-flag.js';
-import { eventState } from '../../understanding/temporal/event-state.js';
+import { eventState, sentenceTense } from '../../understanding/index.js';
 import { resolveTimes, warmTemporalParser } from '../../understanding/temporal/resolve-time.js';
-import { sentenceTense } from '../../understanding/temporal/tense.js';
 // localDayKey: the caller's YYYY-MM-DD from the shared per-zone formatter (UTC for no or an
 // unknown zone), not a new Intl.DateTimeFormat on every hello.
 import { localDayKey, targetDateAhead } from '../../utils/calendar-days.js';

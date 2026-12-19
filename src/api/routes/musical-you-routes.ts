@@ -27,14 +27,12 @@ import {
   generateTimeMachine,
   getMusicalYouProfile,
   recordGameResult,
-  // Daily challenges
   getDailyChallenge,
   getUpcomingChallenges,
   getUserChallengeProgress,
   startDailyChallenge,
   completeDailyChallenge,
   getUserChallengeStats,
-  // Social
   sendMusicChallenge,
   getUserChallenges,
   getChallenge,
@@ -47,7 +45,6 @@ import {
   describeTasteMatch,
   otherUserHasEngaged,
   getUserSocialStats,
-  // Cards
   generateDNACard,
   generateDesertIslandCard,
   generateGameVictoryCard,
@@ -56,13 +53,11 @@ import {
   generateMusicalDNASVG,
   generateDesertIslandSVG,
   generateVictorySVG,
-  // Spotify
   syncSpotifyLibrary,
   getSpotifyLibrary,
   hasEnoughPlayableContent,
   getOurSongsPlaylist,
   addOurSong,
-  // Apple Music
   generateAppleMusicToken,
   syncAppleMusicLibrary,
   getAppleMusicLibrary,
@@ -70,14 +65,11 @@ import {
   analyzeAppleMusicTaste,
   getHeavyRotationTracks,
   getRecentlyPlayedTracks,
+  type DesertIslandPicks,
+  type MusicalDNACardData,
+  type DesertIslandCardData,
+  type GameVictoryCardData,
 } from '../../services/musical-you/index.js';
-
-import type {
-  DesertIslandPicks,
-  MusicalDNACardData,
-  DesertIslandCardData,
-  GameVictoryCardData,
-} from '../../services/musical-you/types.js';
 
 const log = createLogger({ module: 'MusicalYouAPI' });
 

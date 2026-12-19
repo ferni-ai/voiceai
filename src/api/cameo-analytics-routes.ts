@@ -13,8 +13,8 @@ import {
   getUserPreferences,
   type CameoPreferences,
   type PersonaEngagementStats,
-} from '../services/cameo/cameo-analytics.js';
-import type { CameoPersonaId } from '../services/cameo/index.js';
+  type CameoPersonaId,
+} from '../services/cameo/index.js';
 import { createLogger } from '../utils/safe-logger.js';
 import { requireAdmin, requireAuth, type AuthContext } from './auth-middleware.js';
 import { sendError, sendJSON } from './helpers.js';

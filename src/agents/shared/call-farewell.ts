@@ -33,7 +33,7 @@
 import { voice } from '@livekit/agents';
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
-import { crisisRiskThisCall } from '../../services/safety/crisis-call-risk.js';
+import { crisisRiskThisCall } from '../../services/safety/index.js';
 import { goodbyeReadGate } from './goodbye-read.js';
 import { isSessionClosing } from './session-closing-tracker.js';
 import { farewellRisk } from './farewell-risk.js';

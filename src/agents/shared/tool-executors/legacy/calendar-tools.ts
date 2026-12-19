@@ -10,7 +10,7 @@ import {
   findFreeTimeSlots,
   getEventsForDay,
   isConnected,
-} from '../../../../services/calendar/calendar-service.js';
+} from '../../../../services/calendar/index.js';
 import type { ToolExecutionContext } from '../types.js';
 import { handled, type LegacyDispatchResult } from './shared-helpers.js';
 

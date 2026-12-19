@@ -6,7 +6,7 @@
  * @module @ferni/superhuman/orchestrator/signal-emitter
  */
 
-import { humanizationSignalEmitter } from '../../../services/humanization/humanization-signal-emitter.js';
+import { humanizationSignalEmitter } from '../../../services/humanization/index.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import type { BetterThanHumanInsight, PrioritizedAction } from '../types.js';
 

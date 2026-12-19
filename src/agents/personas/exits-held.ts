@@ -20,7 +20,7 @@
  *
  * @module agents/personas/exits-held
  */
-import { crisisRiskNoted } from '../../services/safety/crisis-call-risk.js';
+import { crisisRiskNoted } from '../../services/safety/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'ExitsHeld' });

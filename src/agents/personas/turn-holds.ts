@@ -8,7 +8,7 @@
  * @module agents/personas/turn-holds
  */
 
-import { crisisRiskThisCall } from '../../services/safety/crisis-call-risk.js';
+import { crisisRiskThisCall } from '../../services/safety/index.js';
 import { troubleOpening, troublesTalkEnabled, troubleTurn } from './troubles-talk.js';
 import { candorEnabled, supportHeld } from './turn-candor.js';
 import { regexSignals, type TurnSignals } from './turn-extras.js';

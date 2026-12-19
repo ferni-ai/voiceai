@@ -11,7 +11,7 @@ import {
   generateQuestion,
   type QuestionContext,
 } from '../../intelligence/coaching/dynamic-questions.js';
-import { getCoachingQuestion } from '../../intelligence/coaching-questions.js';
+import { getCoachingQuestion } from '../../intelligence/index.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import {
   MUSIC_OFFERINGS,

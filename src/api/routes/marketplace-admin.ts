@@ -1,29 +1,18 @@
 /**
- * Marketplace Admin API Routes
- *
- * Admin endpoints for reviewing and moderating marketplace submissions.
- *
- * Routes:
- * - GET /api/admin/marketplace/queue - Get items pending review (NEW - uses review-queue system)
- * - POST /api/admin/marketplace/review/:id/assign - Assign reviewer (NEW)
- * - POST /api/admin/marketplace/review/:id/decide - Submit review decision (NEW)
- * - GET /api/admin/marketplace/review/:itemId/history - Get review history (NEW)
- * - GET /api/admin/marketplace/item/:id - Get item details
- * - POST /api/admin/marketplace/item/:id/approve - Approve an item (LEGACY)
- * - POST /api/admin/marketplace/item/:id/reject - Reject an item (LEGACY)
- * - POST /api/admin/marketplace/item/:id/suspend - Suspend an item
- * - GET /api/admin/marketplace/reviews/pending - Get reviews pending moderation
- * - POST /api/admin/marketplace/reviews/:id/moderate - Moderate a review
- * - GET /api/admin/marketplace/stats - Get marketplace statistics
+ * Marketplace Admin API Routes — admin endpoints for reviewing and moderating
+ * marketplace submissions, review queue assignments, moderation, and stats.
  */
 
 import type { IncomingMessage, ServerResponse } from 'http';
-import { getAgent, getTool, listAgents, listTools } from '../../marketplace/index.js';
 import {
+  getAgent,
+  getTool,
+  listAgents,
+  listTools,
   getPendingReviews,
   getReviewStats,
   moderateReview,
-} from '../../marketplace/reviews/index.js';
+} from '../../marketplace/index.js';
 import {
   assignReviewer,
   getOpenSubmission,

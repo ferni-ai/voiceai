@@ -7,7 +7,7 @@
  * @module tests/utils/calendar-test-utils
  */
 
-import type { CalendarEvent, DayOverview, TimeSlot } from '../../services/calendar/types.js';
+import type { CalendarEvent, DayOverview, TimeSlot } from '../../services/calendar/index.js';
 
 // ============================================================================
 // TYPES
