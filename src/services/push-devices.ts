@@ -19,6 +19,7 @@ import { createHash } from 'node:crypto';
 import type { Firestore } from '@google-cloud/firestore';
 import { flagOn, type Env } from '../config/env-flag.js';
 import { getFirestoreDb } from '../utils/firestore-utils.js';
+import { cleanForFirestore } from '../utils/safe-firestore.js';
 
 export const PUSH_DEVICES_COLLECTION = 'push_devices';
 const PUSH_FCM_DEVICES_COLLECTION = 'push_fcm_devices';
@@ -201,7 +202,7 @@ export async function registerDevice(
     userId,
     updatedAt: (opts.now ?? new Date()).toISOString(),
   };
-  await db.collection(collection).doc(deviceDocId(device.token)).set(record);
+  await db.collection(collection).doc(deviceDocId(device.token)).set(cleanForFirestore(record));
 
   const extra = (await deviceDocs(userId, db, collection)).slice(MAX_DEVICES_PER_USER);
   await deleteDocs(
