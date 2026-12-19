@@ -1,16 +1,5 @@
 /**
- * DORA Metrics Service
- *
- * Tracks DevOps Research and Assessment (DORA) metrics:
- * 1. Deployment Frequency - How often code is deployed to production
- * 2. Lead Time for Changes - Time from commit to production
- * 3. Mean Time to Recovery (MTTR) - Time to restore service after an incident
- * 4. Change Failure Rate - Percentage of deployments causing failures
- *
- * Data is persisted to Firestore (`dora_deployments`, `dora_incidents`) and can be populated via:
- * - Webhook from GitHub Actions / Cloud Build
- * - Manual API calls
- * - CLI commands
+ * DORA Metrics Service — tracks Deployment Frequency, Lead Time, MTTR, and CFR (persisted to Firestore).
  */
 
 import {
@@ -22,6 +11,7 @@ import {
   persistDoraDoc,
 } from '../stores/dora-store.js';
 import { getLogger } from '../../utils/safe-logger.js';
+import { getDistributedMetricsStore } from '../observability/distributed-metrics-store.js';
 
 const logger = getLogger().child({ service: 'dora-metrics' });
 
@@ -376,6 +366,10 @@ class DORAMetricsService {
     this.data.deployments.push(newDeployment);
     this.data.lastUpdated = new Date().toISOString();
     this.trackWrite(persistDoraDoc(DORA_DEPLOYMENTS_COLLECTION, newDeployment));
+    getDistributedMetricsStore().incrementCounter(
+      'dora',
+      deployment.success ? 'deployments_ok' : 'deployments_failed'
+    );
 
     logger.info(
       {
@@ -400,6 +394,7 @@ class DORAMetricsService {
     this.data.incidents.push(newIncident);
     this.data.lastUpdated = new Date().toISOString();
     this.trackWrite(persistDoraDoc(DORA_INCIDENTS_COLLECTION, newIncident));
+    getDistributedMetricsStore().incrementCounter('dora', `incidents_${incident.severity}`);
 
     logger.info(
       {
