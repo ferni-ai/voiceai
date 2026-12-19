@@ -426,7 +426,7 @@ Backend                                    Frontend
 addCrossPersonaInsight()                  
         │                                 
         ▼                                 
-insightsBroadcast.publishInsight()        
+getInsightsBroadcast().publishInsight()   
         │                                 
         ▼                                 
 InsightsWebSocket                         

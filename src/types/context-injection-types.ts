@@ -25,4 +25,6 @@ export interface ContextInjection {
   content: string;
   /** Priority (higher = more important) */
   priority: number;
+  /** Optional source identifier */
+  source?: string;
 }

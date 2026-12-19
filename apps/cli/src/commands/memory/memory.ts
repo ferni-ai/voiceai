@@ -126,7 +126,7 @@ async function executeTool(fn: string, args: Record<string, unknown>): Promise<{
       }),
     });
 
-    const data = await response.json();
+    const data = (await response.json()) as { success: boolean; result?: unknown; error?: string };
     return { success: data.success, result: data.result, error: data.error };
   } catch (error) {
     return { success: false, error: `API error: ${error}` };
@@ -162,7 +162,7 @@ async function apiRequest(endpoint: string, method = 'GET', body?: unknown): Pro
       : `${API_BASE_URL}${endpoint}`;
 
     const response = await fetch(url, options);
-    const data = await response.json();
+    const data = (await response.json()) as { error?: string };
 
     if (!response.ok) {
       return { success: false, error: data.error || `HTTP ${response.status}` };

@@ -1,7 +1,7 @@
 {
   "name": "Ferni",
   "tagline": "The friend who actually listens",
-  "description": "Six brilliant minds who remember what matters to you, hear what you're not saying, and show up at 2am with the same presence as noon. Better than human.",
+  "description": "Six brilliant minds who remember what matters to you, hear what you're not saying, and show up at 2am with the same presence as noon.",
   "url": "https://ferni.ai",
   "appUrl": "https://app.ferni.ai",
   "phone": "1 (888) 598-3952",
@@ -9,7 +9,7 @@
   "email": "hello@ferni.ai",
 
   "brand": {
-    "promise": "Better than human.",
+    "promise": "A friend who actually listens.",
     "voice": "warm, grounded, wise, present, human",
     "forbiddenWords": [
       "chatbot",
@@ -28,7 +28,7 @@
     "headline": "Better than",
     "headlineAccent": "human.",
     "subhead": "Finally, someone who actually listens.",
-    "subheadLine2": "And remembers everything.",
+    "subheadLine2": "And remembers what matters.",
     "cta": {
       "primary": {
         "text": "Meet Ferni",
@@ -65,7 +65,7 @@
       "id": "team",
       "title": "Six Perspectives",
       "tagline": "Six perspectives, one conversation, no referrals.",
-      "description": "Life coach, researcher, communicator, habit expert, planner, and sage—all working together, all aware of your story."
+      "description": "Friend and guide, researcher, communicator, habit expert, planner, and sage—all working together, all aware of your story."
     },
     {
       "id": "understanding",
@@ -164,7 +164,7 @@
   "faq": [
     {
       "question": "Is Ferni really free?",
-      "answer": "Yes! Ferni is completely free to use. We believe everyone deserves access to quality life coaching. It's free while we're in early access."
+      "answer": "Yes! Ferni is completely free to use. We believe everyone deserves someone to talk to. It's free while we're in early access."
     },
     {
       "question": "How does the phone calling work?",
@@ -176,7 +176,7 @@
     },
     {
       "question": "Who are the AI specialists?",
-      "answer": "Our team includes Ferni (your main life coach), Nayan (wisdom & mentorship), Peter (research & discovery), Alex (communications), Maya (habits & routines), and Jordan (event planning). Each brings unique expertise to help you."
+      "answer": "Our team includes Ferni (your friend and guide), Nayan (wisdom & mentorship), Peter (research & discovery), Alex (communications), Maya (habits & routines), and Jordan (event planning). Each brings unique expertise to help you."
     },
     {
       "question": "What can I talk to Ferni about?",
@@ -184,7 +184,7 @@
     },
     {
       "question": "How is this different from a friend or therapist?",
-      "answer": "Your therapist has other patients. Your friend has their own problems. Ferni is always available, remembers everything, never judges, and brings six specialized perspectives. We fill the gaps when your people can't be there."
+      "answer": "Ferni isn't a replacement for the people in your life or for professional help. He's there at any hour, remembers what matters (and you can correct it), never judges, and brings six specialized perspectives. He fills the gaps when your people can't be there."
     }
   ],
 
@@ -278,10 +278,10 @@
   },
 
   "seo": {
-    "title": "Ferni - Your AI Life Coach | Better Than Human",
+    "title": "Ferni - A Friend Who Actually Listens",
     "description": "Meet Ferni: six brilliant AI minds who remember what matters to you, hear what you're not saying, and show up at 2am with the same presence as noon. Free while in early access.",
     "keywords": [
-      "AI life coach",
+      "AI voice companion",
       "personal coach",
       "mental wellness",
       "life guidance",

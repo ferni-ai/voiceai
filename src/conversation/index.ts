@@ -40,7 +40,7 @@
 // Import reset functions for local use
 import { resetActiveListeningEngine as _resetActiveListening } from './active-listening.js';
 import { resetConversationRhythmTracker as _resetConversationRhythm } from './conversation-rhythm.js';
-import { resetConversationalMemory as _resetConversationalMemory } from './conversational-memory/index.js';
+import { resetConversationalMemory as _resetConversationalMemory } from '../memory/conversational/index.js';
 import { resetEmotionalArcTracker as _resetEmotionalArc } from './emotional-arc.js';
 import { resetConversationHumanizer as _resetHumanizer } from './humanizer/index.js';
 import { resetInterruptionHandler as _resetInterruption } from './interruption-handler.js';
@@ -165,7 +165,7 @@ export {
   type QuotedMemory,
   type TopicChange,
   type UserStatement,
-} from './conversational-memory/index.js';
+} from '../memory/conversational/index.js';
 
 // Question Patterns (diverse question types for natural conversation)
 export {

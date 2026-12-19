@@ -26,9 +26,7 @@ import {
   type ContextInjection,
   createStandardInjection,
   createHighInjection,
-  registerContextBuilder,
 } from '../index.js';
-import { BuilderCategory } from '../core/categories.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { EdgeCache } from '../../../services/cache/edge-cache.js';
 import { cleanForFirestore } from '../../../utils/firestore-utils.js';
@@ -473,13 +471,5 @@ async function learnTemporalPatternInternal(
 // ============================================================================
 // REGISTRATION
 // ============================================================================
-
-registerContextBuilder({
-  name: 'temporal-intelligence',
-  description: 'Surfaces temporal awareness: time patterns, upcoming dates (Better Than Human)',
-  priority: 25, // Early in pipeline for awareness
-  category: BuilderCategory.HUMANIZING,
-  build: buildTemporalIntelligenceContext,
-});
 
 export { learnTemporalPatternInternal as learnTemporalPattern };

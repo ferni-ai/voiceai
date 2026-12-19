@@ -54,7 +54,7 @@ const SessionSchema = z.object({
 const StartSessionSchema = z.object({
   userId: UserIdSchema,
   personaId: z.string().default('ferni').describe('Initial persona to use'),
-  metadata: z.record(z.unknown()).optional().describe('Additional session metadata'),
+  metadata: z.record(z.string(), z.unknown()).optional().describe('Additional session metadata'),
 });
 
 // Conversation-related schemas
@@ -75,8 +75,7 @@ const HealthCheckSchema = z.object({
   status: z.enum(['healthy', 'degraded', 'unhealthy']),
   version: z.string(),
   timestamp: z.string().datetime(),
-  services: z.record(
-    z.object({
+  services: z.record(z.string(), z.object({
       status: z.enum(['up', 'down', 'degraded']),
       latencyMs: z.number().optional(),
     })
@@ -88,7 +87,7 @@ const ApiErrorSchema = z.object({
   error: z.object({
     code: z.string().describe('Error code for programmatic handling'),
     message: z.string().describe('Human-readable error message'),
-    details: z.record(z.unknown()).optional().describe('Additional error details'),
+    details: z.record(z.string(), z.unknown()).optional().describe('Additional error details'),
   }),
 });
 

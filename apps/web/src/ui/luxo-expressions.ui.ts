@@ -103,9 +103,9 @@ export function initLuxoExpressions(): void {
 
   // Find eye elements (may be in SVG or as separate divs)
   eyeElements = {
-    left: avatarElement.querySelector('.eye-left .eye-white') as HTMLElement,
-    right: avatarElement.querySelector('.eye-right .eye-white') as HTMLElement,
-    group: avatarElement.querySelector('.eyes-group') as HTMLElement,
+    left: avatarElement.querySelector('.eye-left .eye-white'),
+    right: avatarElement.querySelector('.eye-right .eye-white'),
+    group: avatarElement.querySelector('.eyes-group'),
   };
 
   // Ensure CSS is loaded

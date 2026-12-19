@@ -16,6 +16,7 @@
  */
 import type { voice } from '@livekit/agents';
 import { getLogger } from '../../utils/safe-logger.js';
+import { resolveDirectOutputQueueMs } from './direct-rust-webrtc-output.js';
 
 const log = getLogger();
 
@@ -26,14 +27,14 @@ export function outputQueueMs(
   env: Record<string, string | undefined> = process.env
 ): number | undefined {
   const raw = env.OUTPUT_QUEUE_MS?.trim();
-  if (!raw) return undefined;
+  if (!raw) return resolveDirectOutputQueueMs(undefined, env);
   const ms = Number(raw);
   const { min, max } = OUTPUT_QUEUE_MS_RANGE;
   if (!Number.isInteger(ms) || ms < min || ms > max) {
     log.warn({ value: raw, min, max }, 'OUTPUT_QUEUE_MS ignored: not a whole ms in range');
-    return undefined;
+    return resolveDirectOutputQueueMs(undefined, env);
   }
-  return ms;
+  return resolveDirectOutputQueueMs(ms, env);
 }
 
 /** session.start() fields for the room output: none unless OUTPUT_QUEUE_MS is set. */

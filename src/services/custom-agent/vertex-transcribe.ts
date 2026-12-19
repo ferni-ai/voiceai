@@ -221,26 +221,32 @@ export async function measureAudioTokens(audio: Buffer, mimeType: string): Promi
 }
 
 /**
- * transcribeWithVertex when JOURNAL_TRANSCRIBE_VERTEX is on; null, with no
- * call, when it is off. The clip is measured and charged to the shared audio
- * budget first (transcribe-budget.ts): null when it can't be measured, and
+ * transcribeWithVertex, measured and charged to the shared audio budget first
+ * (transcribe-budget.ts): null when the clip can't be measured, and
  * ClipTooLongError or TranscribeBudgetSpentError thrown for the caller to answer.
  */
+export async function transcribeWithinBudget(
+  audio: Buffer,
+  mimeType: string
+): Promise<string | null> {
+  const tokens = await measureAudioTokens(audio, mimeType);
+  if (tokens === null) {
+    log.warn(
+      { bytes: audio.byteLength, mimeType },
+      'Clip refused: its length could not be measured'
+    );
+    return null;
+  }
+  await chargeAudioBudget(tokens);
+  return transcribeWithVertex(audio, mimeType);
+}
+
+/** transcribeWithinBudget when JOURNAL_TRANSCRIBE_VERTEX is on; null, with no call, when it is off. */
 export async function vertexJournalFallback(
   audio: ArrayBuffer,
   mimeType: string,
   env: Env = process.env
 ): Promise<string | null> {
   if (!flagOn('JOURNAL_TRANSCRIBE_VERTEX', env)) return null;
-  const buffer = Buffer.from(audio);
-  const tokens = await measureAudioTokens(buffer, mimeType);
-  if (tokens === null) {
-    log.warn(
-      { bytes: buffer.byteLength, mimeType },
-      'Journal clip refused: its length could not be measured'
-    );
-    return null;
-  }
-  await chargeAudioBudget(tokens);
-  return transcribeWithVertex(buffer, mimeType);
+  return transcribeWithinBudget(Buffer.from(audio), mimeType);
 }

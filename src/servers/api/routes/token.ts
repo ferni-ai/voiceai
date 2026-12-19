@@ -1,9 +1,5 @@
-/**
- * Token Routes
- *
- * LiveKit token generation and demo session handling.
- * Uses shared rate limiting from src/servers/token/demo-rate-limit.ts
- */
+/** Token Routes — LiveKit token generation and demo session handling (demo-rate-limit.ts). */
+import { attachTraceparentToMetadata } from '../../../observability/tracing/http-trace-context.js';
 
 import { getProfileStore } from '../../../memory/profile-store.js';
 import { isValidTimeZone } from '../../../agents/shared/time-context.js';
@@ -263,12 +259,11 @@ export async function handleTokenRoutes(
         { room: roomName, persona: personaId, city: demoGeoData.city },
         '🚀 Dispatching agent'
       );
-      // Failures are logged at error inside createRoomWithAgent; the client learns via agent_dispatched.
       const dispatch = await createRoomWithAgent(
         roomName,
-        demoRoomMetadata,
-        DEMO_CONFIG.sessionDurationMinutes * 60 + 30, // emptyTimeout in seconds + buffer
-        2 // visitor + agent
+        attachTraceparentToMetadata(demoRoomMetadata),
+        DEMO_CONFIG.sessionDurationMinutes * 60 + 30,
+        2
       );
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -557,8 +552,7 @@ export async function handleTokenRoutes(
 
       // Create room and dispatch agent (createRoomWithAgent handles both — no double-dispatch)
       log.info({ room, persona_id: selectedPersona }, '🎯 Dispatching agent with persona');
-      // Failures are logged at error inside createRoomWithAgent; the client learns via agent_dispatched.
-      const dispatch = await createRoomWithAgent(room, roomMetadata);
+      const dispatch = await createRoomWithAgent(room, attachTraceparentToMetadata(roomMetadata));
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(

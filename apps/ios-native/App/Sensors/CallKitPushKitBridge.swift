@@ -1,3 +1,4 @@
+#if FERNI_SENSOR_PACK
 import CallKit
 import Foundation
 import PushKit
@@ -121,3 +122,4 @@ extension CallKitPushKitBridge: PKPushRegistryDelegate {
         }
     }
 }
+#endif

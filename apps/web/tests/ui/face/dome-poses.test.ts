@@ -213,19 +213,15 @@ describe('dome depth', () => {
   });
 });
 
-describe('C4 polish: rim and inset', () => {
+describe('C4 polish: inset', () => {
   afterEach(() => {
     document.body.innerHTML = '';
   });
 
-  it('the overlay sits 1px past the head and the rim is a soft persona-colour line', () => {
+  it('the overlay sits 1px past the head, so the cutout edge leaves no hairline', () => {
     const css = read('src/styles/inline-styles.css');
     const overlay = /\n\.avatar-lid-overlay \{([^}]*)\}/.exec(css)?.[1];
     expect(overlay).toMatch(/inset:\s*-1px;/);
-    const rim = /\.avatar-lid-overlay \.lid-rim \{([^}]*)\}/.exec(css)?.[1];
-    expect(rim).toMatch(/stroke:\s*var\(--persona-primary\);/);
-    expect(rim).toMatch(/stroke-width:\s*1px;/);
-    expect(rim).toMatch(/opacity:\s*0?\.35;/);
   });
 
   it('no CSS transition on d fights the GSAP dome tween', () => {
@@ -241,18 +237,13 @@ describe('C4 polish: rim and inset', () => {
     expect(injected).not.toMatch(/\.avatar-lid-overlay\s*\{/);
   });
 
-  it('the rendered overlay has the rim circle and starts on the neutral cubic domes', async () => {
+  it('the rendered overlay has no rim and starts on the neutral cubic domes', async () => {
     document.body.innerHTML = '<div id="coach"><div id="coachAvatar"></div></div>';
     const { gsap } = await import('gsap');
     (window as unknown as { gsap: typeof gsap }).gsap = gsap;
     const { initFerniExpressions } = await import('../../../src/ui/ferni-expressions.ui.js');
     initFerniExpressions();
-    const rim = document.querySelector('.avatar-lid-overlay circle.lid-rim');
-    expect(rim?.getAttribute('cx')).toBe('50');
-    expect(rim?.getAttribute('cy')).toBe('50');
-    expect(rim?.getAttribute('r')).toBe('49.5');
-    expect(rim?.getAttribute('fill')).toBe('none');
-    expect(rim?.getAttribute('vector-effect')).toBe('non-scaling-stroke');
+    expect(document.querySelector('.avatar-lid-overlay circle')).toBeNull();
     const neutral = domePaths(DOME_POSES.neutral);
     expect(document.querySelector('.avatar-lid-overlay .lid-top')?.getAttribute('d')).toBe(
       neutral.top
