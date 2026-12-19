@@ -209,7 +209,7 @@ function feedPlaneMicFrame(
   // v52/v53: Combine phase-domain Rust SubbandAec with Opus-phase-immune 10 ms log-envelope
   // GateV0 (locked lag + echo gain + 150 ms tail, failing open at p=1 on clean calls and p>=0.73
   // on double-talk >=6 dB above predicted echo).
-  const gateEcho = plane.flags.rustSubbandAec && gateP !== undefined && gateP < 0.25;
+  const gateEcho = plane.flags.rustSubbandAec && gateP !== undefined && gateP < 0.35;
   const suppressed = (res.wouldSuppress || gateEcho) && !res.isDoubleTalk;
   markEchoSuppressed(session, suppressed, at);
   const actuator = bargeInActuators.get(session);
