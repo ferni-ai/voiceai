@@ -1847,8 +1847,8 @@ export async function setupPersonaAgent(config: AgentSetupConfig): Promise<Agent
                     import('@livekit/rtc-node').AudioFrame
                   >) {
                     if (audioProcessingCancelled) break;
-                    micFrameTap(session, frame, liveBackchannel);
-                    if (processorOpen) controller.enqueue(frame);
+                    const gatedFrame = micFrameTap(session, frame, liveBackchannel);
+                    if (processorOpen) controller.enqueue(gatedFrame);
                   }
                   if (processorOpen) controller.close();
                 } catch (audioFrameError) {

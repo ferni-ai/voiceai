@@ -46,6 +46,40 @@ export function rustAcousticEotOn(env: Env = process.env): boolean {
   return flagOn('RUST_ACOUSTIC_EOT', env);
 }
 
+const PIPELINE_SAMPLE_RATE = 16_000;
+
+/**
+ * Resample inbound mono PCM to the 16 kHz cadence required by Rust `NativeSessionAudioPipeline`
+ * (`SubbandAec`, `AudioProcessor`, `AcousticPerception`, `VocalEntrainer`, `NativeSpeakerVerifier`).
+ * Uses a 3-tap anti-aliased decimation for 48 kHz WebRTC frames and linear interpolation otherwise.
+ */
+export function resamplePcmTo16k(samples: Int16Array, sampleRate: number): Int16Array {
+  if (samples.length === 0 || sampleRate <= 0 || sampleRate === PIPELINE_SAMPLE_RATE) {
+    return samples;
+  }
+  if (sampleRate === 48_000) {
+    const outLen = Math.floor(samples.length / 3);
+    const out = new Int16Array(outLen);
+    for (let i = 0; i < outLen; i++) {
+      const b = i * 3;
+      out[i] = Math.round(((samples[b] ?? 0) + (samples[b + 1] ?? 0) + (samples[b + 2] ?? 0)) / 3);
+    }
+    return out;
+  }
+  const ratio = sampleRate / PIPELINE_SAMPLE_RATE;
+  const outLen = Math.max(1, Math.round(samples.length / ratio));
+  const out = new Int16Array(outLen);
+  const last = samples.length - 1;
+  for (let i = 0; i < outLen; i++) {
+    const pos = i * ratio;
+    const idx = Math.min(Math.floor(pos), last);
+    const next = Math.min(idx + 1, last);
+    const frac = pos - idx;
+    out[i] = Math.round((samples[idx] ?? 0) * (1 - frac) + (samples[next] ?? 0) * frac);
+  }
+  return out;
+}
+
 /**
  * Per-session low-level acoustic perception engine combining Rust AEC, prosody/inhale/scene
  * extraction, live speaker verification, and audio-native EOT evaluation.
@@ -60,6 +94,22 @@ export class RustHumanPerceptionSession {
   private lastSpeakerScore = 1.0;
   private lastIsSecondary = false;
   private speakerEnrolled = false;
+  private speakerVerifyInFlight = false;
+  private speakerResetEpoch = 0;
+  private eotEvalInFlight = false;
+  private pendingEot: {
+    opts: {
+      textEotProb?: number;
+      webrtcRttMs?: number;
+      webrtcJitterMs?: number;
+      isSip?: boolean;
+      trailingPcm?: Float32Array;
+    };
+    waiters: Array<{
+      resolve: (v: AcousticEotEvaluation) => void;
+      reject: (e: unknown) => void;
+    }>;
+  } | null = null;
   private lastReport: PerceptionFrameReport | null = null;
 
   constructor(options: HumanPerceptionOptions = {}) {
@@ -113,6 +163,39 @@ export class RustHumanPerceptionSession {
   resetTurn(): void {
     this.pipeline?.resetTurn();
     this.eotPcmRing.reset();
+    // v37: Clear partial speaker buffer and stale secondary latch between turns so
+    // silence+consonant onset frames never blind acoustic barge-in on the next reply.
+    this.speakerBufOffset = 0;
+    this.lastIsSecondary = false;
+    this.speakerResetEpoch += 1;
+  }
+
+  private fallbackFrameReport(samples: Int16Array, sampleRate: number): PerceptionFrameReport {
+    if (this.acousticEot) this.eotPcmRing.pushInt16(samples, sampleRate);
+    const fallback: PerceptionFrameReport = {
+      cleanedPcm: samples,
+      pGenuine: 1.0,
+      echoReturnLossDb: 0,
+      lagMs: null,
+      isDoubleTalk: false,
+      wouldSuppress: false,
+      terminalF0SlopeHzPerS: 0,
+      energyTrendDbPerS: 0,
+      finalSyllableLengthening: 1.0,
+      glottalCreakIndex: 0,
+      hasTrailingInhale: false,
+      silenceMs: 0,
+      voicedMs: 0,
+      micProximityScore: 0.7,
+      noiseFloorDb: -60,
+      sceneEvent: null,
+      entrainment: DEFAULT_ENTRAINMENT,
+      primarySpeakerScore: this.lastSpeakerScore,
+      isSecondarySpeaker: this.lastIsSecondary,
+      speakerEnrolled: this.speakerEnrolled,
+    };
+    this.lastReport = fallback;
+    return fallback;
   }
 
   /** Ingest one inbound mono mic frame and update all low-level sensors in one hop. */
@@ -121,40 +204,19 @@ export class RustHumanPerceptionSession {
     timestampMs: number,
     sampleRate = 16_000
   ): PerceptionFrameReport {
-    if (!this.pipeline) {
-      if (this.acousticEot) this.eotPcmRing.pushInt16(samples, sampleRate);
-      const fallback: PerceptionFrameReport = {
-        cleanedPcm: samples,
-        pGenuine: 1.0,
-        echoReturnLossDb: 0,
-        lagMs: null,
-        isDoubleTalk: false,
-        wouldSuppress: false,
-        terminalF0SlopeHzPerS: 0,
-        energyTrendDbPerS: 0,
-        finalSyllableLengthening: 1.0,
-        glottalCreakIndex: 0,
-        hasTrailingInhale: false,
-        silenceMs: 0,
-        voicedMs: 0,
-        micProximityScore: 0.7,
-        noiseFloorDb: -60,
-        sceneEvent: null,
-        entrainment: DEFAULT_ENTRAINMENT,
-        primarySpeakerScore: this.lastSpeakerScore,
-        isSecondarySpeaker: this.lastIsSecondary,
-        speakerEnrolled: this.speakerEnrolled,
-      };
-      this.lastReport = fallback;
-      return fallback;
-    }
+    if (!this.pipeline) return this.fallbackFrameReport(samples, sampleRate);
 
-    const r = this.pipeline.processMicFrame(samples, timestampMs);
+    const pcm16k = resamplePcmTo16k(samples, sampleRate);
+    const r = this.pipeline.processMicFrame(pcm16k, timestampMs);
 
-    // Feed echo-cleaned genuine speech chunks into 500 ms speaker verification & 8 s EOT ring
+    // v37/v50: Only feed actively voiced 16 kHz frames into EOT ring and speakerBuffer.
     if (!r.wouldSuppress && r.cleanedPcm.length > 0) {
-      if (this.acousticEot) this.eotPcmRing.pushInt16(r.cleanedPcm, sampleRate);
-      if (this.speakerVerifier) {
+      if (this.acousticEot) this.eotPcmRing.pushInt16(r.cleanedPcm, PIPELINE_SAMPLE_RATE);
+      if (
+        this.speakerVerifier &&
+        r.perception.silenceMs <= 40 &&
+        r.entrainment.callerEnergyDb >= -38
+      ) {
         this.appendForSpeakerVerification(r.cleanedPcm, !r.isDoubleTalk && r.pGenuine > 0.85);
       }
     }
@@ -211,15 +273,52 @@ export class RustHumanPerceptionSession {
       srcOff += take;
 
       if (this.speakerBufOffset >= this.speakerBuffer.length) {
-        if (!this.speakerEnrolled && cleanPrimaryCandidate) {
-          this.speakerEnrolled = this.speakerVerifier.enrollFrame(this.speakerBuffer);
-        } else if (this.speakerEnrolled) {
-          const scored = this.speakerVerifier.scoreFrame(this.speakerBuffer);
-          this.lastSpeakerScore = scored.primarySpeakerScore;
-          this.lastIsSecondary = scored.isSecondarySpeaker;
-          this.speakerEnrolled = scored.enrolled;
-        }
+        const snapshot = new Int16Array(this.speakerBuffer);
         this.speakerBufOffset = 0;
+        const verifier = this.speakerVerifier;
+        if (!this.speakerEnrolled && cleanPrimaryCandidate) {
+          if (typeof verifier.enrollFrameAsync === 'function') {
+            if (!this.speakerVerifyInFlight) {
+              this.speakerVerifyInFlight = true;
+              const epoch = this.speakerResetEpoch;
+              void verifier
+                .enrollFrameAsync(snapshot)
+                .then((enrolled) => {
+                  if (epoch === this.speakerResetEpoch) this.speakerEnrolled = enrolled;
+                })
+                .catch(() => {})
+                .finally(() => {
+                  this.speakerVerifyInFlight = false;
+                });
+            }
+          } else {
+            this.speakerEnrolled = verifier.enrollFrame(snapshot);
+          }
+        } else if (this.speakerEnrolled) {
+          if (typeof verifier.scoreFrameAsync === 'function') {
+            if (!this.speakerVerifyInFlight) {
+              this.speakerVerifyInFlight = true;
+              const epoch = this.speakerResetEpoch;
+              void verifier
+                .scoreFrameAsync(snapshot)
+                .then((scored) => {
+                  if (epoch !== this.speakerResetEpoch) return;
+                  this.lastSpeakerScore = scored.primarySpeakerScore;
+                  this.lastIsSecondary = scored.isSecondarySpeaker;
+                  this.speakerEnrolled = scored.enrolled;
+                })
+                .catch(() => {})
+                .finally(() => {
+                  this.speakerVerifyInFlight = false;
+                });
+            }
+          } else {
+            const scored = verifier.scoreFrame(snapshot);
+            this.lastSpeakerScore = scored.primarySpeakerScore;
+            this.lastIsSecondary = scored.isSecondarySpeaker;
+            this.speakerEnrolled = scored.enrolled;
+          }
+        }
       }
     }
   }
@@ -253,7 +352,10 @@ export class RustHumanPerceptionSession {
     return mapEotDecision(d);
   }
 
-  /** Run acoustic + Smart-Turn v3.2 ONNX EOT off the Node.js event loop (libuv worker pool). */
+  /**
+   * Run acoustic + Smart-Turn v3.2 ONNX EOT off the Node.js event loop (libuv worker pool)
+   * with single-flight latest-wins coalescing so concurrent callers never stack ONNX jobs.
+   */
   async evaluateEndOfTurnAsync(
     opts: {
       textEotProb?: number;
@@ -267,11 +369,56 @@ export class RustHumanPerceptionSession {
     if (!this.acousticEot || !rep || typeof this.acousticEot.evaluateAsync !== 'function') {
       return this.evaluateEndOfTurn(opts);
     }
-    const d = await this.acousticEot.evaluateAsync(
-      buildEotInput(rep, opts),
-      opts.trailingPcm ?? this.eotPcmRing.snapshot()
+    if (this.eotEvalInFlight) {
+      return new Promise<AcousticEotEvaluation>((resolve, reject) => {
+        if (this.pendingEot) {
+          this.pendingEot.opts = opts;
+          this.pendingEot.waiters.push({ resolve, reject });
+        } else {
+          this.pendingEot = { opts, waiters: [{ resolve, reject }] };
+        }
+      });
+    }
+    return this.executeSingleEotAsync(opts);
+  }
+
+  private async executeSingleEotAsync(opts: {
+    textEotProb?: number;
+    webrtcRttMs?: number;
+    webrtcJitterMs?: number;
+    isSip?: boolean;
+    trailingPcm?: Float32Array;
+  }): Promise<AcousticEotEvaluation> {
+    const { acousticEot } = this;
+    const rep = this.lastReport;
+    if (!acousticEot || !rep || typeof acousticEot.evaluateAsync !== 'function') {
+      return this.evaluateEndOfTurn(opts);
+    }
+    this.eotEvalInFlight = true;
+    try {
+      const d = await acousticEot.evaluateAsync(
+        buildEotInput(rep, opts),
+        opts.trailingPcm ?? this.eotPcmRing.snapshot()
+      );
+      return mapEotDecision(d);
+    } finally {
+      this.eotEvalInFlight = false;
+      this.drainPendingEot();
+    }
+  }
+
+  private drainPendingEot(): void {
+    const queued = this.pendingEot;
+    if (!queued) return;
+    this.pendingEot = null;
+    void this.executeSingleEotAsync(queued.opts).then(
+      (res) => {
+        for (const w of queued.waiters) w.resolve(res);
+      },
+      (err: unknown) => {
+        for (const w of queued.waiters) w.reject(err);
+      }
     );
-    return mapEotDecision(d);
   }
 
   /**
