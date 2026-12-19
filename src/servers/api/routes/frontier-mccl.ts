@@ -12,6 +12,7 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import { flagOn } from '../../../config/env-flag.js';
 import { parseJsonBodySafe } from '../../../utils/ddos-protection.js';
+import { handleBeyond2030FciRoutes } from './beyond2030-fci.js';
 import {
   MEMORY_CHANNELS,
   evaluateHumanAgency,
@@ -199,6 +200,7 @@ export async function handleFrontierMcclRoutes(
   res: ServerResponse,
   subPath: string
 ): Promise<boolean> {
+  if (subPath === 'fci-confounder') return handleBeyond2030FciRoutes(req, res, subPath);
   if (req.method !== 'POST' || subPath !== 'mccl-agency') {
     return false;
   }
