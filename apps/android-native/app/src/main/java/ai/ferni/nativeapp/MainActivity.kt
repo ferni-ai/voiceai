@@ -264,8 +264,12 @@ class MainActivity : ComponentActivity() {
                 viewModel.queueAction(FerniCallNotification.ACTION_HANG_UP)
             incoming?.action == FerniCallNotification.ACTION_TOGGLE_MUTE ->
                 viewModel.queueAction(FerniCallNotification.ACTION_TOGGLE_MUTE)
-            incoming?.getBooleanExtra(FerniQuickSettingsTileService.EXTRA_START_TALK, false) == true ->
+            incoming?.action == ai.ferni.nativeapp.platform.FerniCoachingRingNotification.ACTION_DECLINE_RING ->
+                ai.ferni.nativeapp.platform.FerniCoachingRingNotification.cancel(applicationContext)
+            incoming?.getBooleanExtra(FerniQuickSettingsTileService.EXTRA_START_TALK, false) == true -> {
+                ai.ferni.nativeapp.platform.FerniCoachingRingNotification.cancel(applicationContext)
                 viewModel.queueAction(FerniQuickSettingsTileService.ACTION_QUICK_TALK)
+            }
         }
         setIntent(Intent(this, MainActivity::class.java))
     }
