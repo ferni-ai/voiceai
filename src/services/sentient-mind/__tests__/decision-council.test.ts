@@ -142,11 +142,17 @@ describe('Sentient Mind S3 — Test-Time-Compute Decision Council & L5 Plans', (
     expect(result.sycophancyBlocked).toBe(true);
     expect(result.recommendedOption?.id).toBe('pilot-sprint');
     expect(result.voiceBrief).toContain('pilot');
-    expect(store.has('bogle_users/u_founder/frontier_cognitive/deliberations')).toBe(true);
-    expect(store.has('bogle_users/u_founder/frontier_cognitive/state')).toBe(true);
+    const delibDoc = store.get('bogle_users/u_founder/frontier_cognitive/deliberations') as {
+      items: Array<{ id: string; recommendedOptionId: string; sycophancyBlocked: boolean }>;
+    };
+    expect(delibDoc.items[0]?.id).toBe(result.deliberationId);
+    expect(delibDoc.items[0]?.recommendedOptionId).toBe('pilot-sprint');
+    expect(delibDoc.items[0]?.sycophancyBlocked).toBe(true);
+    // Caller-supplied topic/option text must never be written into cognitive-state model directives
+    expect(store.has('bogle_users/u_founder/frontier_cognitive/state')).toBe(false);
   });
 
-  it('fails closed on safetyHold and minor-held accounts with zero Firestore writes', async () => {
+  it('fails closed on server-side minor/care hold with zero Firestore writes', async () => {
     vi.spyOn(bgHold, 'backgroundHeld').mockImplementation(async (uid) => uid === 'u_minor');
     const { db, store } = createMockFirestore();
 
@@ -171,10 +177,6 @@ describe('Sentient Mind S3 — Test-Time-Compute Decision Council & L5 Plans', (
         },
       ],
     };
-
-    const held = await runDecisionCouncil('u_adult', { ...base, safetyHold: true }, db);
-    expect(held.suppressed).toBe(true);
-    expect(held.persisted).toBe(false);
 
     const minor = await runDecisionCouncil('u_minor', base, db);
     expect(minor.suppressed).toBe(true);

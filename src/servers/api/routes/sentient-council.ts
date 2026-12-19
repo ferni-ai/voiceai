@@ -74,8 +74,6 @@ function parseCouncilInput(body: Record<string, unknown>): DecisionCouncilInput 
     if (!parsed) return null;
     options.push(parsed);
   }
-  if (body.safetyHold !== undefined && typeof body.safetyHold !== 'boolean') return null;
-
   return {
     topic: body.topic,
     domain: body.domain,
@@ -86,7 +84,6 @@ function parseCouncilInput(body: Record<string, unknown>): DecisionCouncilInput 
     domainRegretRate: body.domainRegretRate,
     horizonDays: body.horizonDays,
     options,
-    ...(body.safetyHold !== undefined ? { safetyHold: body.safetyHold } : {}),
   };
 }
 

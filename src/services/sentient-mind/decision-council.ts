@@ -1,25 +1,21 @@
 /**
- * Sentient Mind S3 — Test-Time-Compute Decision Council & L5 Execution Blueprint
+ * Sentient Mind S3 — Test-Time-Compute Decision Council & Reversible Plan Blueprint
  *
- * Composes merged `evaluateEpistemicAntiSycophancy` (#5512), `solveLifeParetoFrontier`
- * (#5520), and `cognitive-store` (#5495) to run multi-perspective background
- * deliberation on high-stakes life decisions: ranks options by regret-adjusted
- * expected value and reversibility, produces a steel-manned counter-argument,
- * builds a reversible L5 ActionGate execution plan + 20-second voice brief, and
- * persists the deliberation + decision rule under `bogle_users/{uid}/frontier_cognitive/`.
+ * Composes merged `evaluateEpistemicAntiSycophancy` (#5512) and
+ * `solveLifeParetoFrontier` (#5520) to run multi-perspective deliberation on
+ * high-stakes life decisions: ranks options by regret-adjusted expected value
+ * and reversibility, produces a steel-manned counter-argument, returns a
+ * reversible execution plan + 20-second voice brief, and persists the
+ * deliberation record under `bogle_users/{uid}/frontier_cognitive/deliberations`
+ * (never injecting caller-supplied text into cognitive-state model directives).
  *
- * Strictly fail-closed on minor-held accounts (`backgroundHeld`) and `safetyHold`.
+ * Strictly fail-closed on server-verified minor/care holds (`backgroundHeld`).
  *
  * @module services/sentient-mind/decision-council
  */
 
 import type { Firestore } from '@google-cloud/firestore';
-import {
-  isValidUserId,
-  loadUserCognitiveState,
-  saveUserCognitiveState,
-  type DecisionRuleEntry,
-} from '../cognitive-loop/index.js';
+import { isValidUserId } from '../cognitive-loop/index.js';
 import { evaluateEpistemicAntiSycophancy } from '../epistemic-repair/index.js';
 import { solveLifeParetoFrontier, type LifeParetoInput } from '../life-pareto/index.js';
 import { cleanForFirestore, getFirestoreDb } from '../../utils/firestore-utils.js';
@@ -51,7 +47,6 @@ export interface DecisionCouncilInput {
   readonly horizonDays: 30 | 90 | 365;
   readonly options: readonly CouncilOptionInput[];
   readonly paretoInput?: LifeParetoInput;
-  readonly safetyHold?: boolean;
   readonly nowIso?: string;
 }
 
@@ -115,7 +110,7 @@ export async function runDecisionCouncil(
   input: DecisionCouncilInput,
   dbOverride?: Firestore | null
 ): Promise<DecisionCouncilResult> {
-  if (input.safetyHold === true || !isValidUserId(userId) || (await backgroundHeld(userId))) {
+  if (!isValidUserId(userId) || (await backgroundHeld(userId))) {
     return {
       persisted: false,
       suppressed: true,
@@ -207,22 +202,8 @@ export async function runDecisionCouncil(
     { merge: true }
   );
 
-  const state = await loadUserCognitiveState(userId, db);
-  const rule: DecisionRuleEntry = {
-    id: deliberationId,
-    domain,
-    lesson: voiceBrief.slice(0, 220),
-    horizonDays: input.horizonDays,
-    regretRisk: Number(clamp(input.domainRegretRate, 0, 1).toFixed(3)),
-  };
-  const nextRules = [...state.decisionRules.filter((r) => r.id !== rule.id), rule].slice(-24);
-  const saved = await saveUserCognitiveState(
-    { ...state, updatedAtIso: nowIso, decisionRules: nextRules },
-    db
-  );
-
   return {
-    persisted: saved.persisted,
+    persisted: true,
     suppressed: false,
     deliberationId,
     sycophancyBlocked: epistemic.sycophancyBlocked,
