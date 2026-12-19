@@ -85,7 +85,7 @@ function buildWatch(
 
   const svg = createSvgElement('svg');
   svg.setAttribute('viewBox', '0 0 60 60');
-  setStyles(svg as unknown as HTMLElement, {
+  setStyles(svg, {
     width: '60px',
     height: '60px',
   });
@@ -623,7 +623,7 @@ function buildTablet(
   // THE GRAPH - Full size, centered
   const svg = createSvgElement('svg');
   svg.setAttribute('viewBox', '0 0 500 380'); // Even larger viewBox for full-width
-  setStyles(svg as unknown as HTMLElement, {
+  setStyles(svg, {
     width: '100%',
     maxWidth: '600px',
     height: 'auto',

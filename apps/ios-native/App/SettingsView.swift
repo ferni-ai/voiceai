@@ -14,9 +14,17 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             List {
+                if PlayArcadeFlag.isOn() {
+                    Section {
+                        NavigationLink("Play & rituals") { PlayArcadeView(onDismissSheet: { dismiss() }) }
+                    }
+                }
                 Section {
                     NavigationLink("Your team") { TeamScreen(team: model.team) { dismiss() } }
                     NavigationLink("What Ferni remembers") { MemoryScreen(memory: model.memory, lock: model.memoryLock) }
+                    if model.sensorConsent.isHubAvailable {
+                        NavigationLink("Device sharing") { SensorPackSettingsView(store: model.sensorConsent) }
+                    }
                     SoundsToggle()
                 }
                 AccountSection(account: model.account, signOut: model.signOut, signingIn: $signingIn)

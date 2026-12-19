@@ -75,17 +75,21 @@ jobs:
           npm ci --no-audit --no-fund
           npm run build:prod
 
-      # The specs need only @playwright/test, so this installs it alone, at
-      # the image's version, instead of the whole pnpm workspace.
+      # The specs need only @playwright/test and @axe-core/playwright (the
+      # accessibility spec), so this installs those alone, Playwright at the
+      # image's version and axe at the locked one, instead of the whole pnpm
+      # workspace.
       - name: Install Playwright
         run: |
           locked=$(grep -m1 -oE "^  '@playwright/test@[0-9.]+'" pnpm-lock.yaml | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')
           if [ "$locked" != "$PLAYWRIGHT_VERSION" ]; then
             echo "::warning::pnpm-lock.yaml has @playwright/test $locked but this job runs $PLAYWRIGHT_VERSION. Move the image, PLAYWRIGHT_VERSION, CHROMIUM in the spec and the screenshots together."
           fi
-          npm install --no-audit --no-fund --prefix "$RUNNER_TEMP/pw" "@playwright/test@$PLAYWRIGHT_VERSION"
-          mkdir -p node_modules/@playwright
+          axe=$(grep -m1 -oE "^  '@axe-core/playwright@[0-9.]+'" pnpm-lock.yaml | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')
+          npm install --no-audit --no-fund --prefix "$RUNNER_TEMP/pw" "@playwright/test@$PLAYWRIGHT_VERSION" "@axe-core/playwright@$axe"
+          mkdir -p node_modules/@playwright node_modules/@axe-core
           ln -s "$RUNNER_TEMP/pw/node_modules/@playwright/test" node_modules/@playwright/test
+          ln -s "$RUNNER_TEMP/pw/node_modules/@axe-core/playwright" node_modules/@axe-core/playwright
           echo "$RUNNER_TEMP/pw/node_modules/.bin" >> "$GITHUB_PATH"
 
       - name: Check light and dark mode

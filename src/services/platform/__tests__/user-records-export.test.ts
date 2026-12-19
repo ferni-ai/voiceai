@@ -627,6 +627,27 @@ describe('morning brief item ledger (brief_item_ledger)', () => {
   });
 });
 
+describe('frontier cognitive state (FRONTIER_COGNITIVE_LOOP)', () => {
+  it('exports bogle_users/{uid}/frontier_cognitive with the stored coaching state', async () => {
+    expect(EXPORTED_STORES.bogle_users).toContain('frontier_cognitive');
+    expect(WITHHELD_STORES).not.toHaveProperty('frontier_cognitive');
+    const stored = {
+      schemaVersion: 1,
+      playbooks: [
+        { id: 'pb-1', trigger: 'late coffee', rule: 'Herbal tea after 2pm.', confidence: 0.8 },
+      ],
+      cautions: ['Keep it short on a heavy day.'],
+      lastSleepRunIso: '2026-12-17T03:00:00.000Z',
+    };
+    const out = await exportUserRecords(
+      'u-1',
+      undefined,
+      storedDb({ 'bogle_users/u-1/frontier_cognitive/state': stored })
+    );
+    expect(out['bogle_users/{uid}/frontier_cognitive']).toEqual([{ id: 'state', ...stored }]);
+  });
+});
+
 describe('booking preferences (BOOKING_PREFS)', () => {
   it('exports bogle_users/{uid}/booking_prefs with every field and who said it', async () => {
     const stored = {

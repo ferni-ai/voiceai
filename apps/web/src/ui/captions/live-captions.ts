@@ -30,7 +30,7 @@ import { t } from '../../i18n/index.js';
 import { appState } from '../../state/app.state.js';
 import { isCaptionsBreathEnabled, isCaptionsHeardEnabled } from './captions-flag.js';
 import { markHeard } from './heard-check.js';
-import { heardTurn, type HeardTurn } from './heard-turn.js';
+import { heardTurn } from './heard-turn.js';
 import {
   CAPTIONS_CALL_CLASS,
   injectBreathStyles,
@@ -348,7 +348,7 @@ class LiveCaptions {
 
   /** `grew`: the newest utterance only gained words, so reveal just those. */
   private render(grew: boolean): void {
-    const root = this.mount();
+    this.mount();
     const viewport = this.viewport;
     if (!viewport) return;
     const turn = this.heard ? heardTurn(this.entries) : null;
