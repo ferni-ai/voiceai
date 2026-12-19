@@ -48,6 +48,11 @@ private class LiveKitVoiceRoomClient(private val appContext: Context) : VoiceRoo
     }
 
     override suspend fun setMicrophoneEnabled(enabled: Boolean) { room?.localParticipant?.setMicrophoneEnabled(enabled) }
+    override suspend fun publishLossyData(data: ByteArray, topic: String) {
+        room?.localParticipant
+            ?.publishData(data, io.livekit.android.room.track.DataPublishReliability.LOSSY, topic)
+            ?.getOrThrow()
+    }
     override suspend fun disconnect() { releaseResources() }
 
     private fun releaseResources() {
