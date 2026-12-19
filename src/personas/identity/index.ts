@@ -12,8 +12,11 @@ export {
   CANONICAL_IDS,
   CANONICAL_TO_FRONTEND,
   DISPLAY_NAMES,
+  FINANCIAL_LEGENDS,
   fromFrontend,
   FRONTEND_TO_CANONICAL,
+  getDisplayName,
+  historyDisplayName,
   isCanonicalId,
   isKnownId,
   isSamePersona,
@@ -25,3 +28,19 @@ export {
   type CanonicalPersonaId,
   type FrontendPersonaId,
 } from '../persona-ids.js';
+
+// Voice Registry - single source of truth for voice IDs and persona ID normalization
+export {
+  getAliasesForPersona,
+  getAllPersonaIds,
+  getCanonicalPersonaId,
+  getCanonicalPersonaId as normalizePersonaId,
+  getFrontendPersonaId,
+  getPersonaDisplayName,
+  getVoiceEntry,
+  getVoiceId,
+  initializeVoiceRegistry,
+  isKnownPersona,
+  isVoiceRegistryInitialized,
+  resetVoiceRegistry,
+} from '../voice-registry.js';

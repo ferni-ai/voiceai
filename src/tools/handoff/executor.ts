@@ -19,7 +19,7 @@ import {
   getCanonicalPersonaId,
   getPersonaDisplayName,
   getVoiceId,
-} from '../../personas/voice-registry.js';
+} from '../../personas/identity/index.js';
 import type { AgentId } from '../../services/agent-bus.js';
 import { checkHandoffUnlocked } from './handoff-unlock-check.js';
 import { handoffNotConfirmed } from './unconfirmed-handoff.js';

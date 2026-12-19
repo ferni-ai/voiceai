@@ -10,7 +10,7 @@
  * @module agents/multi-agent/specialist-tools
  */
 import { getMaxTools, isTeammateTool } from '../../config/tool-config.js';
-import { getCanonicalPersonaId } from '../../personas/voice-registry.js';
+import { getCanonicalPersonaId } from '../../personas/identity/index.js';
 import type { ToolContext, ToolDomain } from '../../tools/registry/types.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { DEFAULT_INITIAL_TOOL_LIMIT, resolveInitialToolLimit } from './initial-tools.js';
