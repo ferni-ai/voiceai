@@ -3,7 +3,7 @@
 This guide explains how to create new AI agents for the Ferni voice platform.
 
 > **Updated December 2024**: We now use a bundle-based system that auto-discovers agents.
-> See also: [AGENT-MANAGEMENT.md](./AGENT-MANAGEMENT.md) for the full management guide.
+> See also: [personas CLAUDE.md](../../src/personas/CLAUDE.md) for the full management guide.
 
 ## Quick Start
 
@@ -377,4 +377,4 @@ If you have agents defined in the old `PersonaConfig` format:
 4. Move system prompt to `identity/system-prompt.md`
 5. Validate: `npm run agents validate`
 
-See [AGENT-MANAGEMENT.md](./AGENT-MANAGEMENT.md) for more details.
+See [personas CLAUDE.md](../../src/personas/CLAUDE.md) for more details.

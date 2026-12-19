@@ -255,7 +255,7 @@ async function buildHumanPersonalityContext(
 
 ### Phase 4: Deploy & Validate
 
-See **[DEPLOYMENT-PLAN.md](./DEPLOYMENT-PLAN.md)** for complete rollout plan.
+See **[personality-deployment-plan.md](./personality-deployment-plan.md)** for complete rollout plan.
 
 ### Phase 5: Integration
 
