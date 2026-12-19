@@ -9,7 +9,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { VOICE_IDS, isValidVoiceId } from '../../../config/voice-ids.js';
-import { getSpeculativeTTS, speculateTTS, warmupTTSVoice } from '../speculative-tts.js';
+import { getSpeculativeTTS } from '../speculative-tts.js';
 
 const mockFetch = vi.fn();
 
@@ -39,8 +39,6 @@ describe('speculative TTS voice resolution', () => {
     });
     vi.stubGlobal('fetch', mockFetch);
     vi.stubEnv('CARTESIA_API_KEY', 'test-api-key');
-    // These cover the engine when enabled; the flag defaults off.
-    vi.stubEnv('SPECULATIVE_TTS', 'on');
     // Empty overrides fall through to the VOICE_IDS defaults.
     for (const name of PERSONA_ENV_OVERRIDES) vi.stubEnv(name, '');
     getSpeculativeTTS().clearCache();
@@ -52,7 +50,10 @@ describe('speculative TTS voice resolution', () => {
   });
 
   it('sends the persona UUID, not the hyphenated persona id', async () => {
-    await speculateTTS('session-pj', 'peter-john', { emotion: 'sad', intent: 'venting' });
+    await getSpeculativeTTS().speculate('session-pj', 'peter-john', {
+      emotion: 'sad',
+      intent: 'venting',
+    });
 
     const ids = sentVoiceIds();
     expect(ids.length).toBeGreaterThan(0);
@@ -60,7 +61,7 @@ describe('speculative TTS voice resolution', () => {
   });
 
   it('resolves every hyphenated persona to a valid UUID on warmup', async () => {
-    await warmupTTSVoice('maya-santos', ['neutral']);
+    await getSpeculativeTTS().warmupVoice('maya-santos', ['neutral']);
 
     const ids = sentVoiceIds();
     expect(ids.length).toBeGreaterThan(0);
@@ -68,7 +69,7 @@ describe('speculative TTS voice resolution', () => {
   });
 
   it('passes an already-resolved UUID through unchanged', async () => {
-    await warmupTTSVoice(VOICE_IDS.JOHN_BOGLE, ['neutral']);
+    await getSpeculativeTTS().warmupVoice(VOICE_IDS.JOHN_BOGLE, ['neutral']);
 
     const ids = sentVoiceIds();
     expect(ids.length).toBeGreaterThan(0);
@@ -79,8 +80,11 @@ describe('speculative TTS voice resolution', () => {
     vi.stubEnv('FERNI_VOICE_ID', 'ferni-voice');
     expect(isValidVoiceId('ferni-voice')).toBe(false);
 
-    await speculateTTS('session-bad', 'ferni', { emotion: 'sad', intent: 'venting' });
-    await warmupTTSVoice('ferni', ['neutral']);
+    await getSpeculativeTTS().speculate('session-bad', 'ferni', {
+      emotion: 'sad',
+      intent: 'venting',
+    });
+    await getSpeculativeTTS().warmupVoice('ferni', ['neutral']);
 
     expect(mockFetch).not.toHaveBeenCalled();
   });

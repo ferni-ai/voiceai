@@ -10,12 +10,11 @@
  * 3. Streaming: Start TTS on first LLM chunk, don't wait for complete response
  * 4. Cache: Keep frequently used phrases in audio form
  *
- * Off by default; SPECULATIVE_TTS=on runs the warmup and pre-renders. The live
- * reply path (gateway TTS) never reads this cache (0 hits on dev, 2026-10-11).
+ * Retired from the live call path: gateway TTS never reads this cache.
+ * The underlying engine class remains testable via getSpeculativeTTS().
  * @module agents/shared/performance/speculative-tts
  */
 
-import { flagOn } from '../../config/env-flag.js';
 import { createLogger, replyForLog } from '../../utils/safe-logger.js';
 // 🦀 Rust-accelerated word counting
 import { countWordsRust, isTokenCountingAvailable } from '../../memory/rust-accelerator.js';
@@ -847,25 +846,23 @@ export function getSpeculativeTTS(config?: SpeculativeTTSConfig): SpeculativeTTS
 // CONVENIENCE FUNCTIONS
 // ============================================================================
 
-/** Warm up TTS cache for a voice with emotion variants (not with SPECULATIVE_TTS=off). */
-export async function warmupTTSVoice(voiceId: string, emotions?: string[]): Promise<void> {
-  if (!flagOn('SPECULATIVE_TTS')) return;
-  await getSpeculativeTTS().warmupVoice(voiceId, emotions);
+/** Warm up TTS cache for a voice (no-op: SPECULATIVE_TTS retired). */
+export async function warmupTTSVoice(_voiceId: string, _emotions?: string[]): Promise<void> {
+  return Promise.resolve();
 }
 
-/** Start speculative TTS generation (not with SPECULATIVE_TTS=off). */
+/** Start speculative TTS generation (no-op: SPECULATIVE_TTS retired). */
 export async function speculateTTS(
-  sessionId: string,
-  voiceId: string,
-  context: {
+  _sessionId: string,
+  _voiceId: string,
+  _context: {
     emotion?: string;
     intent?: string;
     topic?: string;
     distressLevel?: number;
   }
 ): Promise<void> {
-  if (!flagOn('SPECULATIVE_TTS')) return;
-  await getSpeculativeTTS().speculate(sessionId, voiceId, context);
+  return Promise.resolve();
 }
 
 /**
@@ -888,18 +885,6 @@ export function streamTTSWithSpeculation(
   emotion?: string
 ): AsyncGenerator<ArrayBuffer> {
   return getSpeculativeTTS().streamTTS(textStream, voiceId, emotion);
-}
-
-/** Branch prediction for TTS, emotion-aware (not with SPECULATIVE_TTS=off). */
-export async function branchPredictTTS(
-  sessionId: string,
-  voiceId: string,
-  prefix: string,
-  continuations: string[],
-  emotion?: string
-): Promise<void> {
-  if (!flagOn('SPECULATIVE_TTS')) return;
-  await getSpeculativeTTS().branchPredict(sessionId, voiceId, prefix, continuations, emotion);
 }
 
 /**

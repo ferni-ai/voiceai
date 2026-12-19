@@ -27,10 +27,7 @@ vi.mock('../../../config/voice-ids.js', async (importOriginal) => {
 // Now import the module
 import {
   getSpeculativeTTS,
-  warmupTTSVoice,
-  speculateTTS,
   getTTSWithSpeculation,
-  branchPredictTTS,
   getSpeculativeTTSMetrics,
 } from '../speculative-tts.js';
 
@@ -51,8 +48,6 @@ describe('SpeculativeTTS', () => {
 
     // Set API key for tests
     vi.stubEnv('CARTESIA_API_KEY', 'test-api-key');
-    // These cover the engine when enabled; the flag defaults off.
-    vi.stubEnv('SPECULATIVE_TTS', 'on');
   });
 
   afterEach(() => {
@@ -159,7 +154,7 @@ describe('SpeculativeTTS', () => {
 
   describe('speculateTTS', () => {
     it('should start speculative generation based on emotion context', async () => {
-      await speculateTTS('session-123', 'ferni', {
+      await getSpeculativeTTS().speculate('session-123', 'ferni', {
         emotion: 'sad',
         intent: 'venting',
       });
@@ -175,7 +170,7 @@ describe('SpeculativeTTS', () => {
     });
 
     it('should prioritize distress responses when distressLevel is high', async () => {
-      await speculateTTS('session-456', 'ferni', {
+      await getSpeculativeTTS().speculate('session-456', 'ferni', {
         distressLevel: 7, // High distress
       });
 
@@ -188,7 +183,7 @@ describe('SpeculativeTTS', () => {
     });
 
     it('should speculate based on intent', async () => {
-      await speculateTTS('session-789', 'ferni', {
+      await getSpeculativeTTS().speculate('session-789', 'ferni', {
         intent: 'celebrating',
       });
 
@@ -202,7 +197,7 @@ describe('SpeculativeTTS', () => {
 
   describe('branchPredictTTS', () => {
     it('should pre-generate multiple possible continuations', async () => {
-      await branchPredictTTS(
+      await getSpeculativeTTS().branchPredict(
         'session-abc',
         'ferni',
         'I think that ',
@@ -219,7 +214,13 @@ describe('SpeculativeTTS', () => {
     });
 
     it('should include emotion in branch cache keys', async () => {
-      await branchPredictTTS('session-def', 'ferni', 'Hello, ', ['how are you?'], 'warm');
+      await getSpeculativeTTS().branchPredict(
+        'session-def',
+        'ferni',
+        'Hello, ',
+        ['how are you?'],
+        'warm'
+      );
 
       await new Promise<void>((resolve) => {
         setTimeout(resolve, 50);
@@ -235,7 +236,7 @@ describe('SpeculativeTTS', () => {
 
   describe('warmupTTSVoice', () => {
     it('should pre-generate common phrases for a voice', async () => {
-      await warmupTTSVoice('ferni', ['neutral', 'warm']);
+      await getSpeculativeTTS().warmupVoice('ferni', ['neutral', 'warm']);
 
       // Should have made many API calls for warmup phrases
       // (3 emotions × multiple phrases)
@@ -243,7 +244,7 @@ describe('SpeculativeTTS', () => {
     });
 
     it('should use default emotions when not specified', async () => {
-      await warmupTTSVoice('peter-john');
+      await getSpeculativeTTS().warmupVoice('peter-john');
 
       // Should warm up with COMMON_EMOTIONS
       expect(mockFetch).toHaveBeenCalled();
