@@ -39,10 +39,10 @@ const log = createLogger({ module: 'after-call-checkin' });
 
 export const CHECKIN_QUESTION =
   "It's Ferni. Did that call feel like talking with someone who knows you? Anything feel off? Just reply here, I read every one.";
-export const MIN_USER_TURNS = 4;
-export const RATE_LIMIT_MS = 20 * 60 * 60 * 1000;
+const MIN_USER_TURNS = 4;
+const RATE_LIMIT_MS = 20 * 60 * 60 * 1000;
 
-export type SkipReason =
+type SkipReason =
   | 'not-member-call'
   | 'short-call'
   | 'recently-sent'
@@ -68,7 +68,7 @@ export function isMemberCall(userId: string): boolean {
 }
 
 /** The skip reasons that need no reads: whose call it was and how long it ran. */
-export function callerSkipReason(userId: string, userTurns: number): SkipReason | null {
+function callerSkipReason(userId: string, userTurns: number): SkipReason | null {
   if (!isMemberCall(userId)) return 'not-member-call';
   if (userTurns < MIN_USER_TURNS) return 'short-call';
   return null;
@@ -125,7 +125,7 @@ export async function runAfterCallCheckin(
   return { sent: false, reason };
 }
 
-export const firestoreCheckinStore: CheckinStore = firestoreTextStore;
+const firestoreCheckinStore: CheckinStore = firestoreTextStore;
 
 function defaultDeps(): CheckinDeps {
   return { ...defaultTextDeps(), resolveFlags: async (userId) => resolveCallerFlags(userId) };

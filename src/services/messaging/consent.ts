@@ -47,12 +47,12 @@ import { inboundKeyword, type InboundKeyword } from './sms-keywords.js';
 
 const log = createLogger({ module: 'messaging-consent' });
 
-export const CONSENT = 'consent';
+const CONSENT = 'consent';
 const CALL_OPT_OUTS = 'call_opt_outs';
 const HISTORY_MAX = 20;
 
 export type { ConsentBlock, ConsentChannel };
-export type ConsentState = 'opted-in' | 'opted-out' | 'unknown';
+type ConsentState = 'opted-in' | 'opted-out' | 'unknown';
 /** Where a change came from; short codes only, never message text. */
 export type ConsentSource =
   'inbound-sms' | 'voice-call' | 'legacy-store' | 'owner-undo' | 'admin-undo';
@@ -122,7 +122,7 @@ export async function readConsent(
 }
 
 /** How long a possible opt-out ("please cancel") holds proactive texts at most. */
-export const SMS_PAUSE_MAX_MS = 7 * 24 * 60 * 60 * 1000;
+const SMS_PAUSE_MAX_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** True while consent/{hash}.smsPause holds texts: set less than 7 days ago and not yet over. */
 export function smsPaused(doc: Record<string, unknown> | undefined, now: Date): boolean {
@@ -139,7 +139,7 @@ function unpaused(doc: Record<string, unknown> | undefined): Record<string, unkn
 }
 
 /** Every channel in one transaction, so a STOP for texts and calls never lands half-written. */
-export async function writeConsent(
+async function writeConsent(
   hash: string,
   channels: readonly ConsentChannel[],
   state: Exclude<ConsentState, 'unknown'>,

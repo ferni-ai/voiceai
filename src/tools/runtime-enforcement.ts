@@ -21,7 +21,7 @@ const log = getLogger();
 // TYPES
 // ============================================================================
 
-export interface ToolCallContext {
+interface ToolCallContext {
   personaId: string;
   sessionId: string;
   toolName: string;
@@ -29,7 +29,7 @@ export interface ToolCallContext {
   timestamp: number;
 }
 
-export interface ToolCallMetrics {
+interface ToolCallMetrics {
   personaId: string;
   toolName: string;
   callCount: number;
@@ -239,7 +239,7 @@ function recordToolCall(
 /**
  * Get metrics for a persona's tool usage
  */
-export function getPersonaToolMetrics(personaId: string): ToolCallMetrics[] {
+function getPersonaToolMetrics(personaId: string): ToolCallMetrics[] {
   const metrics: ToolCallMetrics[] = [];
   for (const [key, value] of toolCallMetrics) {
     if (key.startsWith(`${personaId}:`)) {
@@ -252,14 +252,14 @@ export function getPersonaToolMetrics(personaId: string): ToolCallMetrics[] {
 /**
  * Get all tool metrics
  */
-export function getAllToolMetrics(): ToolCallMetrics[] {
+function getAllToolMetrics(): ToolCallMetrics[] {
   return Array.from(toolCallMetrics.values());
 }
 
 /**
  * Clear metrics (for testing)
  */
-export function clearToolMetrics(): void {
+function clearToolMetrics(): void {
   toolCallMetrics.clear();
 }
 
@@ -314,7 +314,7 @@ function recordViolation(
 /**
  * Get recent violations
  */
-export function getRecentViolations(): DomainViolation[] {
+function getRecentViolations(): DomainViolation[] {
   return [...recentViolations];
 }
 
@@ -416,7 +416,7 @@ export function validateToolCall(
 /**
  * Wrap a tool's execute function with enforcement
  */
-export function wrapToolWithEnforcement<T extends (...args: unknown[]) => Promise<unknown>>(
+function wrapToolWithEnforcement<T extends (...args: unknown[]) => Promise<unknown>>(
   toolName: string,
   execute: T,
   personaId: string

@@ -126,7 +126,7 @@ function filenameToDisplayName(filename: string): string {
 /**
  * Load a single command from a markdown file
  */
-export async function loadCommand(filePath: string): Promise<BundleCommand | null> {
+async function loadCommand(filePath: string): Promise<BundleCommand | null> {
   try {
     const content = await readFile(filePath, 'utf-8');
     const { frontmatter, body } = parseFrontmatter(content);
@@ -155,7 +155,7 @@ export async function loadCommand(filePath: string): Promise<BundleCommand | nul
 /**
  * Load all commands from a commands directory
  */
-export async function loadCommands(commandsDir: string): Promise<BundleCommand[]> {
+async function loadCommands(commandsDir: string): Promise<BundleCommand[]> {
   const commands: BundleCommand[] = [];
 
   try {
@@ -300,7 +300,7 @@ export async function getCommands(
 /**
  * Clear command cache for a bundle
  */
-export function clearCommandCache(bundlePath?: string): void {
+function clearCommandCache(bundlePath?: string): void {
   if (bundlePath) {
     commandCache.delete(bundlePath);
   } else {
@@ -311,10 +311,7 @@ export function clearCommandCache(bundlePath?: string): void {
 /**
  * Find a command by ID
  */
-export async function findCommand(
-  bundlePath: string,
-  commandId: string
-): Promise<BundleCommand | null> {
+async function findCommand(bundlePath: string, commandId: string): Promise<BundleCommand | null> {
   const commands = await getCommands(bundlePath);
   return commands.find((c) => c.id === commandId) || null;
 }

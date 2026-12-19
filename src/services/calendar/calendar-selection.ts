@@ -73,7 +73,7 @@ function getProviderAdapter(provider: CalendarProvider) {
 /**
  * Get available calendars from a provider
  */
-export async function getAvailableCalendars(
+async function getAvailableCalendars(
   userId: string,
   provider: CalendarProvider
 ): Promise<SelectedCalendar[]> {
@@ -207,7 +207,7 @@ export async function updateSelectedCalendars(
 /**
  * Get calendar IDs that are enabled for sync
  */
-export async function getEnabledCalendarIds(
+async function getEnabledCalendarIds(
   userId: string,
   provider: CalendarProvider
 ): Promise<string[]> {
@@ -218,7 +218,7 @@ export async function getEnabledCalendarIds(
 /**
  * Check if a specific calendar is enabled for sync
  */
-export async function isCalendarEnabled(
+async function isCalendarEnabled(
   userId: string,
   provider: CalendarProvider,
   calendarId: string
@@ -235,7 +235,7 @@ export async function isCalendarEnabled(
 /**
  * Get a summary of calendar selection for all providers
  */
-export async function getCalendarSelectionSummary(userId: string): Promise<{
+async function getCalendarSelectionSummary(userId: string): Promise<{
   google: { total: number; enabled: number };
   apple: { total: number; enabled: number };
   outlook: { total: number; enabled: number };

@@ -25,7 +25,7 @@ const log = createLogger({ module: 'CORS' });
 /**
  * Production allowed origins (strict)
  */
-export const PRODUCTION_ORIGINS = [
+const PRODUCTION_ORIGINS = [
   'https://ferni.ai',
   'https://www.ferni.ai',
   'https://app.ferni.ai',
@@ -37,7 +37,7 @@ export const PRODUCTION_ORIGINS = [
 /**
  * Development allowed origins
  */
-export const DEVELOPMENT_ORIGINS = [
+const DEVELOPMENT_ORIGINS = [
   'http://localhost:3004',
   'http://localhost:3002',
   'http://localhost:8080',
@@ -50,7 +50,7 @@ export const DEVELOPMENT_ORIGINS = [
 /**
  * Default allowed origins based on environment
  */
-export const DEFAULT_ORIGINS =
+const DEFAULT_ORIGINS =
   process.env.NODE_ENV === 'production'
     ? PRODUCTION_ORIGINS
     : [...DEVELOPMENT_ORIGINS, ...PRODUCTION_ORIGINS];
@@ -179,7 +179,7 @@ export function handleCorsPreflightRequest(req: IncomingMessage, res: ServerResp
 /**
  * Create CORS middleware
  */
-export function corsMiddleware(config?: Partial<CorsConfig>) {
+function corsMiddleware(config?: Partial<CorsConfig>) {
   return (req: IncomingMessage, res: ServerResponse): boolean => {
     setCorsHeaders(req, res, config);
     return handleCorsPreflightRequest(req, res);

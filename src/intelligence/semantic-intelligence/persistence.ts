@@ -484,7 +484,7 @@ export async function getRecentExecutions(userId: string): Promise<RecentExecuti
  * Preload semantic intelligence data for a user
  * Call this at session start for best performance
  */
-export async function preloadUserData(userId: string): Promise<void> {
+async function preloadUserData(userId: string): Promise<void> {
   log.debug({ userId }, 'Preloading semantic intelligence data');
 
   // Load all data in parallel
@@ -498,7 +498,7 @@ export async function preloadUserData(userId: string): Promise<void> {
 /**
  * Clear cache for a user (e.g., on session end)
  */
-export function clearUserCache(userId: string): void {
+function clearUserCache(userId: string): void {
   memoryCache.delete(userId);
   log.debug({ userId }, 'Cleared semantic intelligence cache');
 }
@@ -506,7 +506,7 @@ export function clearUserCache(userId: string): void {
 /**
  * Get cache statistics
  */
-export function getCacheStats(): {
+function getCacheStats(): {
   userCount: number;
   totalRecords: number;
   totalPatterns: number;
@@ -546,7 +546,7 @@ export function resetForTesting(): void {
  * Full reset for testing (use sparingly)
  * Resets everything including Firestore instance
  */
-export function fullResetForTesting(): void {
+function fullResetForTesting(): void {
   memoryCache.clear();
   firestoreInstance = null;
   initAttempted = false;

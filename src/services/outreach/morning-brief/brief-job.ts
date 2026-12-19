@@ -36,11 +36,11 @@ import {
 
 const log = createLogger({ module: 'MorningBrief' });
 
-export const MORNING_BRIEF_HOUR = 8;
+const MORNING_BRIEF_HOUR = 8;
 /** A brief moved past saved quiet hours is sent before this local hour, or not that day. */
-export const MORNING_BRIEF_LATEST_HOUR = 12;
+const MORNING_BRIEF_LATEST_HOUR = 12;
 /** Longer than a scheduler retry, shorter than a day: one text a morning. */
-export const MORNING_BRIEF_GAP_MS = 20 * 60 * 60 * 1000;
+const MORNING_BRIEF_GAP_MS = 20 * 60 * 60 * 1000;
 const ALEX = 'alex-chen';
 
 type BriefDropReason = DropReason | CadenceDropReason | 'task-stale';
@@ -89,7 +89,7 @@ export interface MorningBriefReport {
   dropped: Partial<Record<BriefDropReason, number>>;
 }
 
-export function morningBriefUsers(env: Env): string[] {
+function morningBriefUsers(env: Env): string[] {
   return (env.MORNING_BRIEF_USERS ?? '')
     .split(',')
     .map((s) => s.trim())
@@ -97,7 +97,7 @@ export function morningBriefUsers(env: Env): string[] {
 }
 
 /** Everyone who gets the text brief: the env list, then cohort members. Empty while off. */
-export async function morningBriefRecipients(
+async function morningBriefRecipients(
   deps: Pick<MorningBriefDeps, 'env' | 'cohortUsers'>
 ): Promise<string[]> {
   if (!flagOn('MORNING_BRIEF', deps.env)) return [];

@@ -11,7 +11,7 @@
 // COMFORTABLE PRESENCE RESPONSES
 // ============================================================================
 
-export const COMFORTABLE_PRESENCE = {
+const COMFORTABLE_PRESENCE = {
   general: [
     '<emotion value="affectionate"/><break time="400ms"/>I\'m here. <break time="300ms"/>No rush.',
     '<emotion value="affectionate"/><break time="400ms"/>Take your time. <break time="200ms"/>I\'m not going anywhere.',
@@ -36,7 +36,7 @@ export const COMFORTABLE_PRESENCE = {
 // MEMORY CALLBACK TEMPLATES
 // ============================================================================
 
-export const MEMORY_CALLBACK_TEMPLATES = [
+const MEMORY_CALLBACK_TEMPLATES = [
   'You know, <break time="200ms"/>I keep thinking about what you said about {topic}. <break time="300ms"/>Tell me more about that when you\'re ready.',
   '<break time="400ms"/>Earlier you mentioned {topic}. <break time="300ms"/>I\'d love to hear more about that.',
   'I\'m curious—<break time="200ms"/>you brought up {topic} before. <break time="300ms"/>What\'s the story there?',
@@ -48,7 +48,7 @@ export const MEMORY_CALLBACK_TEMPLATES = [
 // THOUGHTFUL QUESTIONS
 // ============================================================================
 
-export const THOUGHTFUL_QUESTIONS = {
+const THOUGHTFUL_QUESTIONS = {
   family: [
     '<break time="400ms"/>Your family sounds important to you. <break time="300ms"/>What\'s one thing you wish more people knew about them?',
     'You mentioned family earlier. <break time="300ms"/>Who\'s the person you talk to when things get hard?',
@@ -120,7 +120,7 @@ export const GENTLE_OBSERVATIONS = {
 // THINKING OUT LOUD MOMENTS
 // ============================================================================
 
-export const THINKING_OUT_LOUD = {
+const THINKING_OUT_LOUD = {
   afterPersonalShare: [
     '<emotion value="thoughtful"/><break time="600ms"/>Hmm. <break time="400ms"/>That... <break time="300ms"/>that hits different when I really sit with it.',
     '<emotion value="thoughtful"/><break time="500ms"/>I keep coming back to what you said. <break time="400ms"/>About {topic}.',
@@ -143,7 +143,7 @@ export const THINKING_OUT_LOUD = {
 // MUSIC OFFERINGS
 // ============================================================================
 
-export const MUSIC_OFFERINGS = [
+const MUSIC_OFFERINGS = [
   '<break time="500ms"/>Would you like me to put on some music? <break time="300ms"/>Sometimes it helps to think.',
   '<break time="400ms"/>Hey—<break time="200ms"/>want me to play something while you think? <break time="300ms"/>No talking required.',
   '<break time="500ms"/>I could put on some music. <break time="300ms"/>Just... create a space. <break time="200ms"/>What do you think?',
@@ -155,7 +155,7 @@ export const MUSIC_OFFERINGS = [
 // STORY OFFERING TEMPLATES
 // ============================================================================
 
-export const STORY_OFFERING_TEMPLATES = [
+const STORY_OFFERING_TEMPLATES = [
   '<break time="500ms"/>You know, <break time="200ms"/>what you shared reminds me of something. <break time="300ms"/>Want to hear it? <break time="200ms"/>Or we can just sit.',
   '<break time="400ms"/>I have a story that might be relevant here. <break time="300ms"/>But only if you\'re interested.',
   '<break time="500ms"/>That makes me think of something I experienced. <break time="300ms"/>Want me to share, <break time="200ms"/>or would you rather keep thinking?',
@@ -210,7 +210,7 @@ export const MICRO_STORIES = {
 // TIME-OF-DAY AWARENESS
 // ============================================================================
 
-export const TIME_AWARE_RESPONSES = {
+const TIME_AWARE_RESPONSES = {
   lateNight: [
     '<break time="500ms"/>It\'s late. <break time="300ms"/>Sometimes the quiet hours are for the big thoughts.',
     '<break time="400ms"/>Late night thinking. <break time="300ms"/>There\'s something about this hour, isn\'t there?',
@@ -257,7 +257,7 @@ export const GENTLE_HUMOR = {
 // TOPIC-SPECIFIC SILENCE RESPONSES
 // ============================================================================
 
-export const TOPIC_SPECIFIC_RESPONSES: Record<string, string[]> = {
+const TOPIC_SPECIFIC_RESPONSES: Record<string, string[]> = {
   retirement: [
     '<break time="500ms"/>Retirement\'s a big one. <break time="300ms"/>Take all the time you need to sit with it.',
     '<break time="400ms"/>These are decade-long decisions. <break time="300ms"/>No need to rush this moment.',

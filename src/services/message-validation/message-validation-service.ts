@@ -77,7 +77,7 @@ export interface MessageAnalysis {
   waitReason?: string;
 }
 
-export type MessageTone =
+type MessageTone =
   | 'neutral'
   | 'professional'
   | 'friendly'
@@ -90,14 +90,14 @@ export type MessageTone =
   | 'urgent'
   | 'demanding';
 
-export interface MessageSignal {
+interface MessageSignal {
   type: SignalType;
   severity: 'low' | 'medium' | 'high';
   description: string;
   excerpt?: string;
 }
 
-export type SignalType =
+type SignalType =
   | 'all-caps'
   | 'exclamation-heavy'
   | 'accusatory-language'
@@ -114,7 +114,7 @@ export type SignalType =
   | 'financial-discussion'
   | 'legal-implications';
 
-export interface ValidationResult {
+interface ValidationResult {
   approved: boolean;
   message: string;
   suggestions?: string[];
@@ -633,7 +633,7 @@ export async function discardDraft(userId: string, draftId: string): Promise<boo
 /**
  * Mark a draft as sent
  */
-export async function markDraftSent(userId: string, draftId: string): Promise<void> {
+async function markDraftSent(userId: string, draftId: string): Promise<void> {
   const draft = await getDraft(userId, draftId);
   if (!draft) return;
 
@@ -650,7 +650,7 @@ export async function markDraftSent(userId: string, draftId: string): Promise<vo
 /**
  * Check if a draft is ready for review
  */
-export async function isReadyForReview(userId: string, draftId: string): Promise<boolean> {
+async function isReadyForReview(userId: string, draftId: string): Promise<boolean> {
   const draft = await getDraft(userId, draftId);
   if (!draft) return false;
 

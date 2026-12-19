@@ -228,7 +228,7 @@ export function setRequestSecurityHeaders(req: IncomingMessage, res: ServerRespo
 /**
  * Create security headers middleware
  */
-export function securityHeadersMiddleware(config?: SecurityHeadersConfig) {
+function securityHeadersMiddleware(config?: SecurityHeadersConfig) {
   return (res: ServerResponse): void => {
     setSecurityHeaders(res, config);
   };
@@ -237,7 +237,7 @@ export function securityHeadersMiddleware(config?: SecurityHeadersConfig) {
 /**
  * Stricter CSP for API routes (no script execution)
  */
-export const API_CSP_DIRECTIVES: Record<string, string[]> = {
+const API_CSP_DIRECTIVES: Record<string, string[]> = {
   'default-src': ["'none'"],
   'frame-ancestors': ["'none'"],
 };
@@ -245,7 +245,7 @@ export const API_CSP_DIRECTIVES: Record<string, string[]> = {
 /**
  * Set API-specific security headers (stricter CSP)
  */
-export function setApiSecurityHeaders(res: ServerResponse): void {
+function setApiSecurityHeaders(res: ServerResponse): void {
   setSecurityHeaders(res, {
     cspDirectives: API_CSP_DIRECTIVES,
     frameOptionsValue: 'DENY',
@@ -255,7 +255,7 @@ export function setApiSecurityHeaders(res: ServerResponse): void {
 /**
  * Validate and log security header configuration
  */
-export function validateSecurityConfig(): void {
+function validateSecurityConfig(): void {
   const inProduction = isProduction();
 
   if (inProduction) {

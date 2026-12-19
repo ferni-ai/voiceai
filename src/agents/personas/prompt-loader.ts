@@ -659,7 +659,7 @@ async function loadSystemPromptForTTS(
  * Load only the function calling instructions (for injection).
  * Uses the new base + specialty pattern automatically.
  */
-export async function loadFunctionCallingPrompt(personaId: string): Promise<string | null> {
+async function loadFunctionCallingPrompt(personaId: string): Promise<string | null> {
   return loadFunctionCallingWithBase(bundleDirFor(personaId));
 }
 
@@ -689,7 +689,7 @@ export async function loadDirectorsNotes(personaId: string): Promise<string | nu
  * Load "Better Than Human" shared modules.
  * Exported for testing and validation.
  */
-export async function loadBetterThanHuman(): Promise<string | null> {
+async function loadBetterThanHuman(): Promise<string | null> {
   return loadBetterThanHumanModules();
 }
 
@@ -718,7 +718,7 @@ export function getCachedPrompt(personaId: string): string {
  * Preload prompts for all personas into cache.
  * Call this at app startup for sync access later.
  */
-export async function preloadPrompts(): Promise<void> {
+async function preloadPrompts(): Promise<void> {
   const personaIds = Object.keys(FALLBACK_PROMPTS);
   await Promise.all(
     personaIds.map(async (personaId) => {
@@ -888,7 +888,7 @@ Never claim capabilities you don't have. Be honest.${antiReasoningRules}`;
  * Get model base instructions synchronously (from cache).
  * Call loadModelBaseInstructions() first to populate cache.
  */
-export function getModelBaseInstructionsCached(): string | null {
+function getModelBaseInstructionsCached(): string | null {
   return modelBaseInstructionsCache;
 }
 

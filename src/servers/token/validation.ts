@@ -67,7 +67,7 @@ export function sanitizeReturnUrl(returnUrl: string | undefined | null, fallback
 /**
  * Validate that an ID is safe (prevents injection attacks)
  */
-export function isValidId(id: unknown): id is string {
+function isValidId(id: unknown): id is string {
   if (!id || typeof id !== 'string') return false;
   return SAFE_ID_PATTERN.test(id);
 }
@@ -75,7 +75,7 @@ export function isValidId(id: unknown): id is string {
 /**
  * Send 400 error for invalid input
  */
-export function sendInvalidIdError(res: ServerResponse, field: string): void {
+function sendInvalidIdError(res: ServerResponse, field: string): void {
   res.writeHead(400, { 'Content-Type': 'application/json' });
   res.end(
     JSON.stringify({
@@ -88,9 +88,7 @@ export function sendInvalidIdError(res: ServerResponse, field: string): void {
 /**
  * Validate multiple IDs, returning the first invalid one or null if all valid
  */
-export function validateIds(
-  ids: Record<string, unknown>
-): { field: string; value: unknown } | null {
+function validateIds(ids: Record<string, unknown>): { field: string; value: unknown } | null {
   for (const [field, value] of Object.entries(ids)) {
     if (value !== undefined && value !== null && !isValidId(value)) {
       return { field, value };
@@ -102,10 +100,7 @@ export function validateIds(
 /**
  * Validate required fields are present
  */
-export function validateRequired(
-  fields: Record<string, unknown>,
-  required: string[]
-): string | null {
+function validateRequired(fields: Record<string, unknown>, required: string[]): string | null {
   for (const field of required) {
     if (!fields[field]) {
       return field;
@@ -117,7 +112,7 @@ export function validateRequired(
 /**
  * Send 400 error for missing required field
  */
-export function sendMissingFieldError(res: ServerResponse, field: string): void {
+function sendMissingFieldError(res: ServerResponse, field: string): void {
   res.writeHead(400, { 'Content-Type': 'application/json' });
   res.end(
     JSON.stringify({

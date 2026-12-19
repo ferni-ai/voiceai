@@ -216,7 +216,7 @@ export function hasEnhancedDescription(toolId: string): boolean {
 /**
  * Get all tools with enhanced descriptions
  */
-export function getEnhancedToolIds(): string[] {
+function getEnhancedToolIds(): string[] {
   const enhanced = loadEnhancedConfig();
   return Object.keys(enhanced.enhanced);
 }
@@ -224,7 +224,7 @@ export function getEnhancedToolIds(): string[] {
 /**
  * Checks if a tool has a centralized description
  */
-export function hasToolDescription(toolId: string): boolean {
+function hasToolDescription(toolId: string): boolean {
   const config = loadConfig();
   return toolId in config.tools;
 }
@@ -232,7 +232,7 @@ export function hasToolDescription(toolId: string): boolean {
 /**
  * Gets all tool IDs that have centralized descriptions
  */
-export function getRegisteredToolIds(): string[] {
+function getRegisteredToolIds(): string[] {
   const config = loadConfig();
   return Object.keys(config.tools);
 }
@@ -241,7 +241,7 @@ export function getRegisteredToolIds(): string[] {
  * Updates a tool description at runtime (for testing/debugging)
  * Note: This does NOT persist to the JSON file
  */
-export function setToolDescription(toolId: string, description: string): void {
+function setToolDescription(toolId: string, description: string): void {
   const config = loadConfig();
   if (!config.tools[toolId]) {
     config.tools[toolId] = { description, parameters: {} };
@@ -253,7 +253,7 @@ export function setToolDescription(toolId: string, description: string): void {
 /**
  * Reloads the config from disk (useful if JSON was updated)
  */
-export function reloadToolDescriptions(): void {
+function reloadToolDescriptions(): void {
   cachedConfig = null;
   loadConfig();
   log.info('Tool descriptions reloaded from disk');
@@ -272,7 +272,7 @@ export function reloadToolDescriptions(): void {
  * 2. Add them to tool-descriptions.json
  * 3. Update code to use getToolDescription()
  */
-export function extractInlineDescription(description: string, toolId: string): void {
+function extractInlineDescription(description: string, toolId: string): void {
   log.info({ toolId, description }, 'Extracted inline description for migration');
 }
 

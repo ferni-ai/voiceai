@@ -23,7 +23,7 @@ const log = getLogger();
 /**
  * Schedulable item types that should sync to calendar
  */
-export type SchedulableItemType =
+type SchedulableItemType =
   | 'reminder'
   | 'scheduled_text'
   | 'scheduled_email'
@@ -90,7 +90,7 @@ export interface CalendarBridgeResult {
 /**
  * Information about a scheduling conflict
  */
-export interface ConflictInfo {
+interface ConflictInfo {
   eventId: string;
   eventTitle: string;
   startTime: Date;
@@ -401,7 +401,7 @@ export async function updateCalendarSyncedItem(
 /**
  * Detect scheduling conflicts for a proposed time slot
  */
-export async function detectConflicts(
+async function detectConflicts(
   userId: string,
   startTime: Date,
   endTime: Date
@@ -461,7 +461,7 @@ export async function detectConflicts(
 /**
  * Find the next available slot that doesn't conflict
  */
-export async function findNonConflictingSlot(
+async function findNonConflictingSlot(
   userId: string,
   preferredTime: Date,
   durationMinutes: number,

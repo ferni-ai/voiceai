@@ -25,7 +25,7 @@ import { sendJSON } from './helpers.js';
 const log = createLogger({ module: 'journal-transcribe-limits' });
 
 const MINUTE_MS = 60_000;
-export const HOUR_MS = 60 * MINUTE_MS;
+const HOUR_MS = 60 * MINUTE_MS;
 
 /** Calls per key per window. An IP is an IPv4 address or an IPv6 /64 (rate-limit-ip-key.ts). */
 export const TRANSCRIBE_LIMITS = {
@@ -37,10 +37,10 @@ export const TRANSCRIBE_LIMITS = {
   anon: { perMinute: 10, perHour: 20 },
 } as const;
 
-export const DEFAULT_ANON_MAX_PER_HOUR = 200;
-export const ANON_POOL_KEY = 'expensive:journal-transcribe:anon-pool';
-export const DEFAULT_GLOBAL_MAX_PER_HOUR = 2000;
-export const GLOBAL_BREAKER_KEY = 'expensive:journal-transcribe:global';
+const DEFAULT_ANON_MAX_PER_HOUR = 200;
+const ANON_POOL_KEY = 'expensive:journal-transcribe:anon-pool';
+const DEFAULT_GLOBAL_MAX_PER_HOUR = 2000;
+const GLOBAL_BREAKER_KEY = 'expensive:journal-transcribe:global';
 
 /** `env[name]` as a positive whole number, or `fallback` when unset or anything else. */
 function positiveIntEnv(env: NodeJS.ProcessEnv, name: string, fallback: number): number {

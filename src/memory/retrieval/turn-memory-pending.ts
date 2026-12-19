@@ -34,19 +34,19 @@ import type { HybridSearchResult } from './hybrid-search.js';
 const log = createLogger({ module: 'TurnMemoryPending' });
 
 /** Caller turns a pending pick stays eligible for. */
-export const PENDING_RECALL_TURNS = 2;
+const PENDING_RECALL_TURNS = 2;
 
 /** Fewest words a turn needs before the background judge runs. */
-export const MIN_JUDGED_WORDS = 4;
+const MIN_JUDGED_WORDS = 4;
 
 /** Lowest best-candidate cosine at which the background judge runs. */
-export const MIN_JUDGED_TOP_COSINE = 0.5;
+const MIN_JUDGED_TOP_COSINE = 0.5;
 
 /** Sessions with pending recall kept in memory; the oldest goes first. */
 const MAX_SESSIONS = 500;
 
 /** A background judge still out after this long is let go; its answer would be stale. */
-export const BACKGROUND_JUDGE_TIMEOUT_MS = 10_000;
+const BACKGROUND_JUDGE_TIMEOUT_MS = 10_000;
 
 /** The judge's verdict as candidate indexes: kept (older sides removed) and older sides. */
 export interface JudgeVerdict {

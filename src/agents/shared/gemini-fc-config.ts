@@ -44,7 +44,7 @@ export type GeminiFCMode = 'AUTO' | 'ANY' | 'NONE';
  * - 'turn-by-turn': Dynamically inject tools based on each turn's intent
  * - 'hybrid': Start with essentials, add domain tools as needed, don't remove
  */
-export type ToolInjectionStrategy = 'static' | 'turn-by-turn' | 'hybrid';
+type ToolInjectionStrategy = 'static' | 'turn-by-turn' | 'hybrid';
 
 /**
  * Gemini function calling configuration
@@ -147,7 +147,7 @@ let cachedConfig: GeminiFCConfiguration | null = null;
  * - GEMINI_DEBUG_TOOLS: Log tool selection decisions (true/false)
  * - GEMINI_TOOL_METRICS: Emit tool metrics (true/false)
  */
-export function loadGeminiFCConfig(): GeminiFCConfiguration {
+function loadGeminiFCConfig(): GeminiFCConfiguration {
   if (cachedConfig) {
     return cachedConfig;
   }
@@ -266,21 +266,21 @@ export function isNativeFCEnabled(): boolean {
 /**
  * JSON fallback was removed. Always false.
  */
-export function isJsonFallbackEnabled(): boolean {
+function isJsonFallbackEnabled(): boolean {
   return false;
 }
 
 /**
  * Check if turn-by-turn optimization is enabled
  */
-export function isTurnOptimizationEnabled(): boolean {
+function isTurnOptimizationEnabled(): boolean {
   return getGeminiFCConfig().enableTurnOptimization;
 }
 
 /**
  * Get the function calling mode
  */
-export function getFCMode(): GeminiFCMode {
+function getFCMode(): GeminiFCMode {
   return getGeminiFCConfig().fcMode;
 }
 
@@ -313,7 +313,7 @@ function shouldUseNativePromptsInternal(config: GeminiFCConfiguration): boolean 
  * The user can override this by setting GEMINI_NATIVE_PROMPTS=false explicitly
  * if they want to keep JSON prompts as a fallback teaching mechanism.
  */
-export function shouldUseNativePrompts(): boolean {
+function shouldUseNativePrompts(): boolean {
   return shouldUseNativePromptsInternal(getGeminiFCConfig());
 }
 
@@ -324,7 +324,7 @@ export function shouldUseNativePrompts(): boolean {
 /**
  * Preset configurations for common use cases
  */
-export const GeminiFCPresets = {
+const GeminiFCPresets = {
   /**
    * Native mode — default for VOICE_PIPELINE=gemini-live
    */

@@ -19,18 +19,18 @@ import type { Firestore } from '@google-cloud/firestore';
 import { APP_URL } from '../../config/api-urls.js';
 import { getFirestoreDb } from '../../utils/firestore-utils.js';
 
-export const ANSWER_CARDS_COLLECTION = 'answer_cards';
+const ANSWER_CARDS_COLLECTION = 'answer_cards';
 export const ANSWER_CARD_KEEP_MS = 90 * 24 * 60 * 60 * 1000;
 
-export type AnswerCardKind = 'answer' | 'recommendation';
+type AnswerCardKind = 'answer' | 'recommendation';
 
-export interface AnswerCardSource {
+interface AnswerCardSource {
   title: string;
   url: string;
 }
 
 /** The one checked pick on a recommendation card. */
-export interface AnswerCardPick {
+interface AnswerCardPick {
   kind: 'video' | 'book' | 'place' | 'product';
   title: string;
   by: string;

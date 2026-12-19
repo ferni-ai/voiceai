@@ -25,7 +25,7 @@ const log = createLogger({ module: 'PromptAssembler' });
 // TYPES
 // ============================================================================
 
-export interface AssemblyContext {
+interface AssemblyContext {
   /** User's relationship stage with the persona */
   relationshipStage?: string;
   /** Current emotional state detected */
@@ -58,7 +58,7 @@ export interface AssemblyContext {
   openThreads?: string[];
 }
 
-export interface AssembledPrompt {
+interface AssembledPrompt {
   /** The full assembled system prompt */
   prompt: string;
   /** Token count estimate */
@@ -468,7 +468,7 @@ Don't wait to be asked. Your job is to:
  * @param context - Runtime context for dynamic injection
  * @returns Assembled prompt with metadata
  */
-export async function assemblePrompt(
+async function assemblePrompt(
   personaId: string,
   context: AssemblyContext = {}
 ): Promise<AssembledPrompt> {
@@ -696,7 +696,7 @@ export async function getStaticPrompt(personaId: string): Promise<string> {
 /**
  * Clear the assembly cache (for testing or hot reload)
  */
-export function clearAssemblyCache(): void {
+function clearAssemblyCache(): void {
   assemblyCache.clear();
 }
 

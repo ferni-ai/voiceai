@@ -26,12 +26,12 @@ const log = getLogger().child({ module: 'FamilyMessages' });
 /**
  * Message type - voice or text
  */
-export type FamilyMessageType = 'voice' | 'text';
+type FamilyMessageType = 'voice' | 'text';
 
 /**
  * Message status
  */
-export type FamilyMessageStatus = 'pending' | 'delivered' | 'expired' | 'deleted';
+type FamilyMessageStatus = 'pending' | 'delivered' | 'expired' | 'deleted';
 
 /**
  * A message from a family caller to their sponsor
@@ -175,7 +175,7 @@ export async function createFamilyMessage(data: CreateFamilyMessageData): Promis
 /**
  * Get a family message by ID.
  */
-export async function getFamilyMessage(id: string): Promise<FamilyMessage | null> {
+async function getFamilyMessage(id: string): Promise<FamilyMessage | null> {
   const db = getFirestore();
   if (!db) return null;
 
@@ -234,7 +234,7 @@ export async function getPendingMessages(userId: string): Promise<FamilyMessage[
 /**
  * Get all messages for a user (delivered and pending).
  */
-export async function getAllMessages(userId: string, limit = 50): Promise<FamilyMessage[]> {
+async function getAllMessages(userId: string, limit = 50): Promise<FamilyMessage[]> {
   const db = getFirestore();
   if (!db) return [];
 
@@ -281,7 +281,7 @@ export async function getMessagesByIdentity(
 /**
  * Mark a message as delivered.
  */
-export async function markMessageDelivered(id: string): Promise<void> {
+async function markMessageDelivered(id: string): Promise<void> {
   const db = getFirestore();
   if (!db) return;
 
@@ -322,7 +322,7 @@ export async function markMessagesDelivered(ids: string[]): Promise<void> {
 /**
  * Delete a message.
  */
-export async function deleteFamilyMessage(id: string): Promise<void> {
+async function deleteFamilyMessage(id: string): Promise<void> {
   const db = getFirestore();
   if (!db) return;
 
@@ -343,7 +343,7 @@ export async function deleteFamilyMessage(id: string): Promise<void> {
 /**
  * Clean up expired messages.
  */
-export async function cleanupExpiredMessages(): Promise<number> {
+async function cleanupExpiredMessages(): Promise<number> {
   const db = getFirestore();
   if (!db) return 0;
 

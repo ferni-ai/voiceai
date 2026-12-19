@@ -114,7 +114,7 @@ function getDateRange(daysBack = 7): { startDate: string; endDate: string } {
 /**
  * Get sleep data for a date range
  */
-export async function getSleepData(
+async function getSleepData(
   userId: string,
   startDate?: string,
   endDate?: string
@@ -185,7 +185,7 @@ export async function getSleepSummary(
 /**
  * Get readiness data for a date range
  */
-export async function getReadinessData(
+async function getReadinessData(
   userId: string,
   startDate?: string,
   endDate?: string
@@ -259,7 +259,7 @@ export async function getReadinessSummary(
 /**
  * Get activity data for a date range
  */
-export async function getActivityData(
+async function getActivityData(
   userId: string,
   startDate?: string,
   endDate?: string
@@ -331,7 +331,7 @@ export async function getActivitySummary(
 /**
  * Get heart rate data for a date range
  */
-export async function getHeartRateData(
+async function getHeartRateData(
   userId: string,
   startDate?: string,
   endDate?: string
@@ -353,10 +353,7 @@ export async function getHeartRateData(
 /**
  * Get resting heart rate average
  */
-export async function getRestingHeartRate(
-  userId: string,
-  date?: string
-): Promise<OuraResult<number>> {
+async function getRestingHeartRate(userId: string, date?: string): Promise<OuraResult<number>> {
   const targetDate = date || formatDate(new Date());
   const result = await getHeartRateData(userId, targetDate, targetDate);
 

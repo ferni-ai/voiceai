@@ -630,11 +630,11 @@ export async function safeSay(
 // CIRCUIT BREAKER STATUS
 // ============================================================================
 
-export function isCircuitOpen(session: object): boolean {
+function isCircuitOpen(session: object): boolean {
   return guardFor(session).failureTracker.shouldSkip();
 }
 
-export function getFailureStats(session: object): {
+function getFailureStats(session: object): {
   count: number;
   threshold: number;
   isOpen: boolean;
@@ -656,7 +656,7 @@ export function resetCircuitBreaker(session: object): void {
 // DIAGNOSTICS: Full status report
 // ============================================================================
 
-export interface SafeGenerateReplyStatus {
+interface SafeGenerateReplyStatus {
   circuitBreaker: {
     isOpen: boolean;
     failureCount: number;
@@ -681,7 +681,7 @@ export interface SafeGenerateReplyStatus {
  * Get full status report for diagnostics.
  * Useful for debugging why generateReply calls might be failing.
  */
-export function getFullStatus(session: object): SafeGenerateReplyStatus {
+function getFullStatus(session: object): SafeGenerateReplyStatus {
   const now = Date.now();
   const { failureTracker, inProgress, currentContext, lastCallTime } = guardFor(session);
   return {
@@ -710,7 +710,7 @@ export function getFullStatus(session: object): SafeGenerateReplyStatus {
  * Check if it's safe to call generateReply right now.
  * Returns null if safe, or an error message if not.
  */
-export function canGenerateReply(session: object): string | null {
+function canGenerateReply(session: object): string | null {
   const { failureTracker, inProgress, currentContext, lastCallTime } = guardFor(session);
   if (failureTracker.shouldSkip()) {
     return 'Circuit breaker is open';
@@ -729,7 +729,7 @@ export function canGenerateReply(session: object): string | null {
  * Force unlock the mutex (use only in emergency/cleanup scenarios).
  * WARNING: This could cause race conditions if called while a generateReply is actually in progress.
  */
-export function forceUnlockMutex(session: object): void {
+function forceUnlockMutex(session: object): void {
   const guard = guardFor(session);
   if (guard.inProgress) {
     logger.warn(
@@ -764,7 +764,7 @@ export function forceUnlockMutex(session: object): void {
  * );
  * ```
  */
-export function behavioralInstruction(situation: string, instruction: string): string {
+function behavioralInstruction(situation: string, instruction: string): string {
   return `[SITUATION: ${situation}]\n[DO: ${instruction}]`;
 }
 
@@ -789,7 +789,7 @@ export function formatToolResult(toolName: string, result: string): string {
  * CRITICAL: Do NOT use conversational text like "Speak naturally" - Gemini echoes it!
  * Use only structured [BRACKET] format.
  */
-export function stageDirection(context: string | string[]): string {
+function stageDirection(context: string | string[]): string {
   const content = Array.isArray(context) ? context.join('\n') : context;
   // STRUCTURED format only - no conversational phrases that could be echoed
   return `${content}\n[OUTPUT: plain text only]`;

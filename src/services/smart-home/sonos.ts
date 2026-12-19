@@ -157,7 +157,7 @@ export interface SonosGroup {
   coordinatorId: string;
 }
 
-export interface SonosPlayer {
+interface SonosPlayer {
   id: string;
   name: string;
   icon: string;
@@ -396,7 +396,7 @@ export async function getGroups(
 /**
  * Get all players in a household
  */
-export async function getPlayers(
+async function getPlayers(
   credentials: SonosCredentials,
   householdId: string
 ): Promise<SonosPlayer[]> {
@@ -437,17 +437,14 @@ export async function skipToNext(credentials: SonosCredentials, groupId: string)
 /**
  * Skip to previous track
  */
-export async function skipToPrevious(
-  credentials: SonosCredentials,
-  groupId: string
-): Promise<void> {
+async function skipToPrevious(credentials: SonosCredentials, groupId: string): Promise<void> {
   await sonosRequest(credentials, `/groups/${groupId}/playback/skipToPreviousTrack`, 'POST');
 }
 
 /**
  * Get current playback status
  */
-export async function getPlaybackStatus(
+async function getPlaybackStatus(
   credentials: SonosCredentials,
   groupId: string
 ): Promise<{
@@ -510,7 +507,7 @@ export async function getCurrentTrack(
 /**
  * Get group volume
  */
-export async function getGroupVolume(
+async function getGroupVolume(
   credentials: SonosCredentials,
   groupId: string
 ): Promise<{
@@ -551,7 +548,7 @@ export async function setGroupMute(
 /**
  * Adjust volume relative (positive to increase, negative to decrease)
  */
-export async function adjustVolume(
+async function adjustVolume(
   credentials: SonosCredentials,
   groupId: string,
   delta: number
@@ -700,7 +697,7 @@ export async function playVibeMusic(
 /**
  * Generate OAuth authorization URL
  */
-export function getAuthorizationUrl(clientId: string, redirectUri: string, state: string): string {
+function getAuthorizationUrl(clientId: string, redirectUri: string, state: string): string {
   const params = new URLSearchParams({
     client_id: clientId,
     response_type: 'code',
@@ -715,7 +712,7 @@ export function getAuthorizationUrl(clientId: string, redirectUri: string, state
 /**
  * Exchange authorization code for tokens
  */
-export async function exchangeCodeForTokens(
+async function exchangeCodeForTokens(
   code: string,
   clientId: string,
   clientSecret: string,
@@ -755,7 +752,7 @@ export async function exchangeCodeForTokens(
 /**
  * Refresh access token
  */
-export async function refreshAccessToken(
+async function refreshAccessToken(
   refreshToken: string,
   clientId: string,
   clientSecret: string

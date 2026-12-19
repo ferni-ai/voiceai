@@ -34,9 +34,9 @@
  */
 
 /** text: an explicit self-report (strong); keyword, length, prosody: weak. */
-export type CueSource = 'text' | 'keyword' | 'length' | 'prosody';
+type CueSource = 'text' | 'keyword' | 'length' | 'prosody';
 
-export interface Cue {
+interface Cue {
   /** -1 (low) .. +1 (upbeat). Prosody always 0: no valence weight until calibrated. */
   valence: number;
   /** -1 (flat) .. +1 (lively). */
@@ -50,7 +50,7 @@ export interface Cue {
   why: string;
 }
 
-export type LedgerState = 'low' | 'excited' | 'mixed' | undefined;
+type LedgerState = 'low' | 'excited' | 'mixed' | undefined;
 
 export interface LedgerVoice {
   arousal?: number;
@@ -224,7 +224,7 @@ export interface LedgerOptions {
 }
 
 /** What one caller turn says about their energy. */
-export function readTurn(
+function readTurn(
   text: string,
   turn: number,
   baseline: number | undefined,
