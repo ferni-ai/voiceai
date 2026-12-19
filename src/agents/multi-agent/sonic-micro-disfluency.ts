@@ -32,7 +32,7 @@ const TARGET_FILLED_PER_100W = 2.8;
 const HEAVY_OR_CRISIS_RE =
   /\b(?:died|passed away|funeral|grief|hospital|cancer|depressed|panic attack|crying|heartbroken|divorce|fired|laid off|terrible news|bad news|emergency|exhausted|overwhelmed|stressed|rough day|hard week)\b/i;
 const PLAYFUL_CUE_RE =
-  /\b(?:haha+|heh|lol|hilarious|funny|laugh|ridiculous|chaos|gremlin|plotting|mastermind|dead in the eye|knocked|spilled|chewed|biscuit|plot twist|absurd|no way)\b/i;
+  /\b(?:haha+|heh|lol|hilarious|funny|laugh|ridiculous|chaos|gremlin|plotting|mastermind|dead in the eye|right in the eye|looked me|on purpose|chose violence|knocked|spilled|chewed|biscuit|plot twist|absurd|no way)\b/i;
 const CLOSING_RE =
   /\b(?:bye(?:-bye)?|goodbye|good ?night|talk (?:to you )?(?:soon|later)|take care|gotta go|got to go|catch you later|let you go)\b/i;
 const ALREADY_FILLED_RE = /\b(?:uh|um|uhm|erm|er)\b/i;
@@ -223,9 +223,33 @@ function applyOpeningMicroTexture(
   const leadSpace = text.slice(0, text.length - trimmedRaw.length);
   const tagMatch = LEADING_TAG_PREFIX_RE.exec(trimmedRaw);
   if (tagMatch) {
-    // v38: Still deduplicate stock openers ("Oh,", "Oh man,") that follow [laughter] / <emotion>.
+    // v38/v50: Deduplicate stock openers behind leading tags; if the leading tag is only
+    // an SSML prosody tag (`<emotion>`/`<speed>`) rather than `[laughter]`, still allow
+    // budgeted micro-texture on the spoken body.
+    const leadingTag = tagMatch[1];
     const dedupedBody = dedupeRepeatedStockOpener(tagMatch[2], state);
-    return `${leadSpace}${tagMatch[1]}${dedupedBody}`;
+    if (
+      leadingTag.trimStart().startsWith('<') &&
+      !CLOSING_RE.test(dedupedBody) &&
+      countWords(dedupedBody) >= 3
+    ) {
+      const taggedInput: TextureInput = {
+        sessionId,
+        leadSpace: `${leadSpace}${leadingTag}`,
+        trimmed: dedupedBody,
+        callerWords,
+        personaId,
+        state,
+        env,
+      };
+      return (
+        maybeLaughter(taggedInput) ??
+        maybeThinkingBeat(taggedInput) ??
+        maybeSelfRepair(taggedInput) ??
+        `${leadSpace}${leadingTag}${dedupedBody}`
+      );
+    }
+    return `${leadSpace}${leadingTag}${dedupedBody}`;
   }
   if (trimmedRaw.startsWith('<') || trimmedRaw.startsWith('[')) return text;
   if (CLOSING_RE.test(trimmedRaw) || countWords(trimmedRaw) < 3) return text;
