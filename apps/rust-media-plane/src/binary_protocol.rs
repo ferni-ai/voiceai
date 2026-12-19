@@ -87,7 +87,7 @@ impl RustBargeInDetector {
             self.reset();
             return (false, 0, 0);
         }
-        if rms_db < MIN_VOICE_RMS_DB {
+        if !rms_db.is_finite() || rms_db < MIN_VOICE_RMS_DB {
             self.quiet_gap_ms = self.quiet_gap_ms.saturating_add(frame_ms);
             if self.in_burst && self.quiet_gap_ms >= MULTI_BURST_MIN_GAP_MS {
                 if self.current_burst_ms >= FIRST_BURST_MIN_MS {
@@ -106,7 +106,7 @@ impl RustBargeInDetector {
         self.in_burst = true;
         self.current_burst_ms = self.current_burst_ms.saturating_add(frame_ms);
         self.total_voiced_ms = self.total_voiced_ms.saturating_add(frame_ms);
-        if rms_db >= ASSERTIVE_RMS_DB && zcr >= ASSERTIVE_MIN_ZCR {
+        if rms_db >= ASSERTIVE_RMS_DB && zcr.is_finite() && zcr >= ASSERTIVE_MIN_ZCR {
             self.assertive_voiced_ms = self.assertive_voiced_ms.saturating_add(frame_ms);
         }
 
