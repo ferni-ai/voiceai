@@ -14,7 +14,7 @@ import {
   buildSemanticIntelligenceContext,
   formatSemanticIntelligenceContext,
   getSemanticIntelligenceSummary,
-} from '../../../services/superhuman/semantic-intelligence/index.js';
+} from '../../../services/superhuman/index.js';
 import {
   getInsightsToSurface,
   markInsightSurfaced,

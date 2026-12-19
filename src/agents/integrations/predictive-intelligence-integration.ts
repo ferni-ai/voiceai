@@ -46,10 +46,7 @@ import {
   recordObservation,
   type PatternType,
 } from '../../services/superhuman/predictive-coaching.js';
-import {
-  getSuperhumanObservations,
-  type SuperhumanObservationsEngine,
-} from '../../services/superhuman/observations.js';
+import { getSuperhumanObservations, type SuperhumanObservationsEngine } from '../../services/superhuman/index.js';
 import {
   detectPatternsInTranscript,
   type PatternType as CoachingPatternType,

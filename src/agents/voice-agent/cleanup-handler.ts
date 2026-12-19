@@ -35,7 +35,7 @@ import {
   cleanupProsodyBridge,
   persistOnSessionEnd as saveHumanizationState,
 } from '../../conversation/humanization/index.js';
-import { cleanupSpeechSession } from '../../speech/session-cleanup.js';
+import { cleanupSpeechSession } from '../../speech/index.js';
 // 🌊 Naturalness Engine - voice pattern persistence
 import { persistNaturalnessData } from '../../speech/naturalness/index.js';
 import { resetSessionConversationManager } from '../../services/conversation-manager.js';
@@ -54,13 +54,13 @@ import { logGcPressureSummary } from '../../utils/performance-metrics.js';
 // Better-than-human API services cleanup
 import { clearEmotionalArc } from '../../intelligence/context-builders/emotional/advanced-voice-emotion.js';
 // Session analytics collection - emotional arc, commitments, insights
-import { getEmotionalArcTracker } from '../../conversation/emotional-arc.js';
+import { getEmotionalArcTracker } from '../../conversation/index.js';
 import { getInsightsForPersona } from '../../services/cross-persona-insights.js';
 import type {
   EmotionalMoment,
   SessionInsight,
 } from '../../services/session/session-summary.js';
-import { commitmentKeeper } from '../../services/superhuman/commitment-keeper.js';
+import { commitmentKeeper } from '../../services/superhuman/index.js';
 
 // NEW: Unified Intelligence System (Levels 2-5) cleanup
 import { cleanupIntelligenceSession } from '../integrations/unified-intelligence-integration.js';

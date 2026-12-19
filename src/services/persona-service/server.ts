@@ -15,7 +15,7 @@ import '../../personas/roster/index.js'; // and consented clones' voice ids
 import express from 'express';
 import { getLogger } from '../../utils/safe-logger.js';
 import { errorFields } from '../../utils/error-class.js';
-import { AgentRegistry } from '../../personas/registry/unified-registry.js';
+import { AgentRegistry } from '../../personas/index.js';
 
 const log = getLogger().child({ module: 'persona-service' });
 

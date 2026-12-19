@@ -20,7 +20,7 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
-import { getPersonaDisplayName, getVoiceId } from '../../personas/voice-registry.js';
+import { getPersonaDisplayName, getVoiceId } from '../../personas/index.js';
 import { generatePersonaVoice } from './voice-call.js';
 import {
   generateCallMessage,

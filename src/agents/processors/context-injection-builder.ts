@@ -12,7 +12,7 @@
  * - Response guidance, humanizing, state & dynamics (via context-injection/guidance-and-dynamics.ts)
  */
 
-import type { ContextUserData } from '../../intelligence/context-builders/index.js';
+import type { ContextUserData } from '../../intelligence/index.js';
 import { diag } from '../../services/diagnostic-logger.js';
 import type {
   BundleRuntimeContext,

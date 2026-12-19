@@ -17,7 +17,7 @@ import {
   detectMismatch,
   type MismatchResult,
 } from '../../intelligence/detectors/voice-mismatch.js';
-import type { VoiceEmotionResult } from '../../speech/audio-prosody.js';
+import type { VoiceEmotionResult } from '../../speech/index.js';
 
 export interface ProsodyAffectInput {
   /** Pitch variance relative to caller baseline (1.0 = normal, < 0.65 = flat/drained, > 1.4 = tense). */

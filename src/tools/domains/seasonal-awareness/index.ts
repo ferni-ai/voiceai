@@ -12,8 +12,7 @@ import type { ToolDefinition, ToolContext, Tool } from '../../registry/types.js'
 import { llm } from '@livekit/agents';
 import { z } from 'zod';
 import { getLogger } from '../../../utils/safe-logger.js';
-import { seasonalAwareness } from '../../../services/superhuman/seasonal-awareness.js';
-import { seasonalPlanningIntelligence } from '../../../services/superhuman/seasonal-planning-intelligence.js';
+import { seasonalAwareness, seasonalPlanningIntelligence } from '../../../services/superhuman/index.js';
 
 const log = getLogger();
 

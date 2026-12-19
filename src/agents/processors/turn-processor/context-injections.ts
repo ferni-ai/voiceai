@@ -7,7 +7,7 @@
  * - Tier 3 (OPTIONAL): Run with aggressive timeout, nice-to-have
  */
 
-import type { ContextUserData } from '../../../intelligence/context-builders/index.js';
+import type { ContextUserData } from '../../../intelligence/index.js';
 import type {
   BundleRuntimeContext,
   ContextInjection,

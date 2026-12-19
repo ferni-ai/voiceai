@@ -83,10 +83,12 @@ import { getSuperhuman } from '../../superhuman/superhuman-integration.js';
 // Better Than Human: Milestone Calendar Sync
 import { buildMilestoneCalendarContext } from '../../../../services/milestones/milestone-calendar-sync.js';
 // Cross-Domain: Milestone ↔ Calendar Coordination
-import { getCoordinationContext } from '../../../../services/superhuman/milestone-calendar-coordinator.js';
+import {
+  getCoordinationContext,
+  buildLifeTrajectoryContext,
+} from '../../../../services/superhuman/index.js';
 
 // V5 Superhuman Persona Intelligence - Life Trajectory Simulator
-import { buildLifeTrajectoryContext } from '../../../../services/superhuman/index.js';
 
 // Import submodules
 import {

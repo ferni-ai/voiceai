@@ -37,11 +37,7 @@ import {
   hasPreferenceContent,
   type ExtractedPreference,
 } from '../../intelligence/preference-extractor.js';
-import {
-  extractMemorableMoments,
-  mergeMemorableMoments,
-  type SilenceContext,
-} from '../../personas/meaningful-silence.js';
+import { extractMemorableMoments, mergeMemorableMoments, type SilenceContext } from '../../personas/index.js';
 import type { PersonaConfig } from '../../personas/types.js';
 import type { ConversationManager } from '../../services/conversation-manager.js';
 import { diag } from '../../services/diagnostic-logger.js';
@@ -51,12 +47,8 @@ import {
   recordCacheAttempt,
   recordLatency,
 } from '../../services/voice/voice-humanization-metrics.js';
-import { getHumanListeningPipeline } from '../../speech/human-listening-pipeline.js';
+import { getHumanListeningPipeline, processPartialTranscript as processSesamePartial, startNewTurn as startSesameTurn, getAnticipationPipeline } from '../../speech/index.js';
 import { getResponseAnticipationService } from '../../speech/response-anticipation.js';
-import {
-  processPartialTranscript as processSesamePartial,
-  startNewTurn as startSesameTurn,
-} from '../../speech/sesame-inspired/index.js';
 import {
   addAvoidTopic,
   addFavoriteTeam,
@@ -113,7 +105,6 @@ import {
   type VoiceProsodyCue,
 } from '../../intelligence/triggers/index.js';
 // Unified Anticipation Pipeline - "Better Than Human" anticipation during speech
-import { getAnticipationPipeline } from '../../speech/anticipation/index.js';
 // Speech Orchestrator integration for micro-reactions
 import { isOrchestratorEnabled } from '../integrations/speech-orchestrator-integration.js';
 // Speech coordination for centralized speech management

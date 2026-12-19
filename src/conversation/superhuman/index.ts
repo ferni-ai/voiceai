@@ -284,7 +284,7 @@ import { clearEvolvingJokes } from './evolving-jokes.js';
 import { clearLinguisticMirroring } from './linguistic-mirroring.js';
 import { clearMetaRelationship, clearSomaticPresence } from './meta-relationship.js';
 import { clearDelightEngines } from './spontaneous-delight.js';
-import { clearSuperhumanObservations } from '../../services/superhuman/observations.js';
+import { clearSuperhumanObservations } from '../../services/superhuman/index.js';
 import { clearTeamCoherence } from './team-coherence.js';
 import { clearTemporalEmotional } from './temporal-emotional.js';
 import { clearVulnerabilityStates, resetSessionVulnerability } from './vulnerability-matching.js';

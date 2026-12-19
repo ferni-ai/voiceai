@@ -20,10 +20,12 @@ import {
 import type { HumanListeningContext, HumanListeningResult, QuickAnalysisResult } from './types.js';
 
 // Text-based analyzers for quick analyze and LLM context
-import { getEngagementScorer } from '../../conversation/engagement-scoring.js';
-import { getCognitiveLoadDetector } from '../../intelligence/cognitive-load.js';
-import { getHedgingDetector } from '../../intelligence/hedging-detection.js';
-import { getSelfSoothingDetector } from '../../intelligence/self-soothing-detection.js';
+import { getEngagementScorer } from '../../conversation/index.js';
+import {
+  getCognitiveLoadDetector,
+  getHedgingDetector,
+  getSelfSoothingDetector,
+} from '../../intelligence/index.js';
 
 const log = getLogger().child({ module: 'HumanListeningPipeline' });
 

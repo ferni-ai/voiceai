@@ -24,7 +24,7 @@ import {
   getBreathPauseDetector,
   getLiveBackchannelingService,
   type LiveBackchannelContext,
-} from '../../speech/live-backchanneling/index.js';
+} from '../../speech/index.js';
 import { getLogger, replyForLog } from '../../utils/safe-logger.js';
 import { trackBackchannelEvent } from './speech-metrics-integration.js';
 // Speech coordination for centralized speech management

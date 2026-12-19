@@ -14,7 +14,7 @@ import {
   getVoiceBiomarkerPipeline,
   mapProsodyToVoiceFeatures,
 } from '../../speech/voice-biomarkers/index.js';
-import type { VoiceEmotionResult } from '../../speech/audio-prosody/index.js';
+import type { VoiceEmotionResult } from '../../speech/index.js';
 import type { UserData } from '../shared/types.js';
 
 const LIVE_ANALYSIS_INTERVAL_MS = 2500;

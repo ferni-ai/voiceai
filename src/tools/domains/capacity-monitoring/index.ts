@@ -10,8 +10,7 @@ import type { ToolDefinition, ToolContext, ToolDomain } from '../../registry/typ
 import { llm } from '@livekit/agents';
 import { z } from 'zod';
 import { getLogger } from '../../../utils/safe-logger.js';
-import { capacityGuardian } from '../../../services/superhuman/capacity-guardian.js';
-import { energyWaveMapping } from '../../../services/superhuman/energy-wave-mapping.js';
+import { capacityGuardian, energyWaveMapping } from '../../../services/superhuman/index.js';
 
 const log = getLogger();
 

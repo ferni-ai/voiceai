@@ -9,7 +9,7 @@
  */
 
 import { SILENCE_HANDLER_MIN_MS } from '../../config/timeouts.js';
-import type { getActiveListeningEngine } from '../../conversation/active-listening/index.js';
+import type { getActiveListeningEngine } from '../../conversation/index.js';
 import { analyzeSilence } from '../../intelligence/index.js';
 import type { ConversationManager } from '../../services/conversation-manager.js';
 import { diag } from '../../services/diagnostic-logger.js';

@@ -26,7 +26,7 @@ import {
 } from '../../../services/cross-persona-insights.js';
 
 // Pattern recognition imports
-import { getPatternToSurface } from '../../../services/superhuman/pattern-mirror.js';
+import { getPatternToSurface } from '../../../services/superhuman/index.js';
 // ============================================================================
 // SUPPORT TOOLS
 // ============================================================================

@@ -21,51 +21,30 @@ import {
   getHumorCalibration,
   removeHumorCalibration,
   type HumorPreferences,
-} from '../../intelligence/humor-calibration.js';
-
-import {
   getStoryPreference,
   removeStoryPreference,
   type StoryPreferences,
-} from '../../intelligence/story-preference.js';
-
-import {
   getCommunicationMirroring,
   removeCommunicationMirroring,
-} from '../../intelligence/communication-mirroring.js';
-
-import {
   getEmotionalMemory,
   removeEmotionalMemory,
   type EmotionalMoment,
-} from '../../intelligence/emotional-memory.js';
-
-import {
   getVoicePaceAdapter,
   removeVoicePaceAdapter,
   type LearnedPacePreferences,
-} from '../../intelligence/voice-pace-adapter.js';
-
-import {
   getResponseQualityTracker,
   removeResponseQualityTracker,
   type LearnedResponsePreferences,
   type ResponseSignal,
-} from '../../intelligence/response-quality-tracker.js';
-
-import {
   getConversationPatternAnalyzer,
   removeConversationPatternAnalyzer,
   type ConversationSession,
   type LearnedConversationPatterns,
-} from '../../intelligence/tracking/conversation-patterns.js';
-
-import {
   getCrossSessionThreader,
   removeCrossSessionThreader,
   type OpenThread,
   type PromisedFollowUp,
-} from '../../intelligence/cross-session-threader.js';
+} from '../../intelligence/index.js';
 
 // 🌟 Better Than Human capabilities
 import {

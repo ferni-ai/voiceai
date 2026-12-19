@@ -7,7 +7,7 @@
  */
 
 import { log } from '@livekit/agents';
-import type { EmotionalCheckIn } from '../../intelligence/tracking/emotional-memory.js';
+import type { EmotionalCheckIn } from '../../intelligence/index.js';
 import { callStartPassageCheck, remembered } from '../../memory/index.js';
 import { diag } from '../../services/diagnostic-logger.js';
 import type { SessionServices } from '../../services/types.js';

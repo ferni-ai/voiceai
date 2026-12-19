@@ -19,7 +19,7 @@
  * @module agents/voice-agent/commitment-follow-up-gate
  */
 
-import { loadUserCommitments } from '../../services/superhuman/commitment-keeper.js';
+import { loadUserCommitments } from '../../services/superhuman/index.js';
 import { toOpenCommitment } from '../../services/superhuman/commitment-follow-up.js';
 import {
   lastAsked,

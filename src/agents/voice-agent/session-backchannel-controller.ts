@@ -16,7 +16,7 @@ import {
   BACKCHANNEL_TRIGGER_MS,
   SILENCE_FOR_BACKCHANNEL_MS,
 } from '../../config/timeouts.js';
-import type { getActiveListeningEngine } from '../../conversation/active-listening/index.js';
+import type { getActiveListeningEngine } from '../../conversation/index.js';
 import type { ConversationManager } from '../../services/conversation-manager.js';
 import { diag } from '../../services/diagnostic-logger.js';
 import { fireAndForget } from '../../utils/safe-fire-and-forget.js';

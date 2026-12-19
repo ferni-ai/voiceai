@@ -11,7 +11,7 @@ import { getLogger } from '../../utils/safe-logger.js';
 import { enhanceOutboundMessage, type OutboundSsmlOptions } from '../outreach/outbound-ssml.js';
 
 // Voice registry for consistent voice ID resolution
-import { getPersonaDisplayName, getVoiceId } from '../../personas/voice-registry.js';
+import { getPersonaDisplayName, getVoiceId } from '../../personas/index.js';
 import { CARTESIA_MODEL, CARTESIA_API_VERSION } from '../../config/voice-ids.js';
 import { personaCallRefusal, personaE164, type PersonaCallParty } from './persona-call-refusal.js';
 

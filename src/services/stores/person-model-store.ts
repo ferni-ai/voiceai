@@ -22,7 +22,7 @@ import {
   memoryOneStoreMode,
   type RawCanonicalFactDoc,
 } from '../../memory/recall/one-store-reader.js';
-import { loadRecallSnapshot } from '../../memory/recall/session-recall.js';
+import { loadRecallSnapshot } from '../../memory/index.js';
 import { isErasedOrErasing } from '../../utils/erasing-mark.js';
 import { createLogger } from '../../utils/safe-logger.js';
 

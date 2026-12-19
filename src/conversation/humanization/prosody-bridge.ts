@@ -15,7 +15,7 @@
  * @module @ferni/humanization/prosody-bridge
  */
 
-import type { ProsodyFeatures, VoiceEmotionResult } from '../../speech/audio-prosody.js';
+import type { ProsodyFeatures, VoiceEmotionResult } from '../../speech/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { getAmbientAwarenessEngine, type AmbientDetectionResult } from './ambient-awareness.js';
 import { getBreathingSyncEngine, type BreathPattern } from './breathing-sync.js';

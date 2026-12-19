@@ -20,7 +20,7 @@
 
 import { EventEmitter } from 'events';
 import { v4 as uuidv4 } from 'uuid';
-import { getPersonaDisplayName, getVoiceId } from '../../personas/voice-registry.js';
+import { getPersonaDisplayName, getVoiceId } from '../../personas/index.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import { getUserPreferences, type CameoPreferences } from './cameo-analytics.js';
 import { getCameoGreeting, getCameoHandback, getPersonaColor } from './cameo-content.js';

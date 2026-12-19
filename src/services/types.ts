@@ -19,8 +19,8 @@
  */
 
 import type { ContextManager, PromptContext } from '../context/index.js';
-import type { OpenThread } from '../intelligence/cross-session-threader.js';
 import type {
+  OpenThread,
   CommunicationMirroringEngine,
   ConversationAnalysis,
   ConversationPatternAnalyzer,
@@ -30,18 +30,16 @@ import type {
   EmotionalMemoryEngine,
   EmotionResult,
   FinancialJourneyTracker,
-  // Human-level interaction engines
   HumorCalibrationEngine,
   IntentResult,
   ProactiveInsightEngine,
   ResponseQualityTracker,
   StoryPreferenceEngine,
-  // Superhuman Memory
   SuperhumanContext,
   UserLearningEngine,
   VoicePaceAdapter,
+  InsightGenerationResult,
 } from '../intelligence/index.js';
-import type { InsightGenerationResult } from '../intelligence/proactive-insight-engine.js';
 import type { FirestoreVectorStore } from '../memory/firestore-vector-store.js';
 import type { ConversationHistoryTracker, MemoryStore, VectorStore } from '../memory/index.js';
 import type { SpeechContext } from '../speech/index.js';

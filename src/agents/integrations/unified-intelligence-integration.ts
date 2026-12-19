@@ -30,6 +30,18 @@ import {
 import {
   buildSuperhumanContext,
   formatSuperhumanContextForPrompt,
+  findDormantDreams,
+  loadUserDreams,
+  buildDreamContext,
+  type Dream,
+  type DreamReminder,
+  getRecentLetter,
+  buildFutureSelfContext,
+  type FutureSelfLetter,
+  checkAndRecordMilestones,
+  acknowledgeMilestone,
+  buildMilestoneContext,
+  type RelationshipMilestone,
 } from '../../services/superhuman/index.js';
 // "Better Than Human" - User Knowledge System
 import {
@@ -52,26 +64,8 @@ import {
   type EmotionalArc,
 } from '../../services/superhuman/semantic-intelligence/emotional-trajectories.js';
 // "Better Than Human" - Dream Keeper (Never Forget Aspirations)
-import {
-  findDormantDreams,
-  loadUserDreams,
-  buildDreamContext,
-  type Dream,
-  type DreamReminder,
-} from '../../services/superhuman/dream-keeper.js';
 // "Better Than Human" - Future Self (Letters from Your Future)
-import {
-  getRecentLetter,
-  buildFutureSelfContext,
-  type FutureSelfLetter,
-} from '../../services/superhuman/future-self.js';
 // "Better Than Human" - Relationship Milestones (Journey Together)
-import {
-  checkAndRecordMilestones,
-  acknowledgeMilestone,
-  buildMilestoneContext,
-  type RelationshipMilestone,
-} from '../../services/superhuman/relationship-milestones.js';
 // Note: VoiceEmotionState type simplified in TurnIntelligenceInput interface
 
 const log = createLogger({ module: 'unified-intelligence' });

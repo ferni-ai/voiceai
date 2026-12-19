@@ -12,7 +12,7 @@
  * @module agents/shared/final-transcript-observer
  */
 
-import { getSessionAudioProsodyAnalyzer } from '../../speech/audio-prosody/index.js';
+import { getSessionAudioProsodyAnalyzer } from '../../speech/index.js';
 import { trackEmotionDetection } from '../integrations/speech-metrics-integration.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import {

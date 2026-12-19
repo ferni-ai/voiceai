@@ -24,7 +24,7 @@ import {
   recordTurnPredictionAccuracy,
   withTiming,
   type MetricsSnapshot,
-} from '../../speech/metrics/index.js';
+} from '../../speech/index.js';
 import { getLogger } from '../../utils/safe-logger.js';
 
 const log = getLogger().child({ module: 'SpeechMetricsIntegration' });

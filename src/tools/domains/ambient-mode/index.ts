@@ -23,8 +23,10 @@ import { quietHoursWriter } from './quiet-hours-port.js';
 import { getToolDescription } from '../../utils/tool-descriptions.js';
 
 // Superhuman services for "Better Than Human" awareness
-import { buildSeasonalContext } from '../../../services/superhuman/seasonal-awareness.js';
-import { buildEnergyWaveContext } from '../../../services/superhuman/energy-wave-mapping.js';
+import {
+  buildSeasonalContext,
+  buildEnergyWaveContext,
+} from '../../../services/superhuman/index.js';
 
 const log = getLogger();
 

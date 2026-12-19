@@ -26,7 +26,7 @@
  */
 
 import type { StoredFact } from '../../memory/dynamic/fact-supersession.js';
-import { contentWords } from '../../memory/recall/session-recall.js';
+import { contentWords } from '../../memory/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { memoryHeld, userHeld } from '../../utils/minor-care.js';
 import { contrastWith } from './correction-repair.js';

@@ -13,9 +13,7 @@ import type { ToolDefinition, ToolContext, Tool } from '../../registry/types.js'
 import { llm } from '@livekit/agents';
 import { z } from 'zod';
 import { getLogger } from '../../../utils/safe-logger.js';
-import {
-  contemplativeIntelligence,
-} from '../../../services/superhuman/contemplative-intelligence.js';
+import { contemplativeIntelligence } from '../../../services/superhuman/index.js';
 
 const log = getLogger();
 

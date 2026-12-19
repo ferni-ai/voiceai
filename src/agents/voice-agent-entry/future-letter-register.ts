@@ -6,11 +6,7 @@
  *
  * @module agents/voice-agent-entry/future-letter-register
  */
-import {
-  forgottenInProcess,
-  forgottenTopicsOrNull,
-  isForgotten,
-} from '../../memory/recall/forget.js';
+import { forgottenInProcess, forgottenTopicsOrNull, isForgotten } from '../../memory/index.js';
 import { createFutureLetterStore } from '../../services/stores/future-letter-store.js';
 import { setFutureLetterPorts } from '../../tools/domains/engagement/future-letters.js';
 import { getFirestoreDb } from '../../utils/firestore-utils.js';

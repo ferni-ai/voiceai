@@ -181,7 +181,7 @@ export const ambientMode = {
 // CONTEXT BUILDER INTEGRATION
 // ============================================================================
 
-import type { ContextInjection } from '../../intelligence/context-builders/core/types.js';
+import type { ContextInjection } from '../../intelligence/index.js';
 
 /**
  * Build ambient awareness context injection

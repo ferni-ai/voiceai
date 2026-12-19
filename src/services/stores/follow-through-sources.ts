@@ -27,8 +27,12 @@ import { firestoreCommitmentStore, toOpenCommitment } from '../superhuman/commit
 import { judgedRowText, singleWriterFor } from '../superhuman/commitment-single-writer.js';
 import { hasSecret } from '../superhuman/commitment-span-guard.js';
 import { readCallSummaries } from '../../memory/storage/call-summaries.js';
-import { forgottenTopicsOrNull } from '../../memory/recall/forget.js';
-import { CALLER_PROVENANCE, isForgotten, undisputed } from '../../memory/recall/session-recall.js';
+import {
+  forgottenTopicsOrNull,
+  CALLER_PROVENANCE,
+  isForgotten,
+  undisputed,
+} from '../../memory/index.js';
 import { isValidTimeZone } from '../../utils/time-zone.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
