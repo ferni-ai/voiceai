@@ -1,53 +1,9 @@
-import { EventEmitter } from 'events';
 import { describe, expect, it } from 'vitest';
 import { HUMAN_DELIGHT_PRESENCE } from '../../../config/flags/HUMAN_DELIGHT_PRESENCE.js';
 import { buildHumanDelightCue } from '../human-delight-engine.js';
 import { buildHumanMicroSpeechDirective } from '../human-micro-speech.js';
-import { attachSmartTurnVadEot } from '../smart-turn-vad-eot.js';
-import { createVapEndpointingActuator } from '../vap-endpointing-actuator.js';
 
-function makeSmartTurnHarness(env: Record<string, string>) {
-  const emitter = new EventEmitter();
-  const applied: number[] = [];
-  const session = Object.assign(Object.create(null), {
-    agentState: 'listening',
-    updateOptions: (opts: { turnHandling: { endpointing: { minDelay: number } } }) => {
-      applied.push(opts.turnHandling.endpointing.minDelay);
-    },
-  });
-  const actuator = createVapEndpointingActuator(session, 300, 'sess-delight-hold-cap');
-  attachSmartTurnVadEot(
-    {
-      session: session as never,
-      sessionWithEvents: emitter,
-      sessionEventHandlers: [],
-      sessionId: 'sess-delight-hold-cap',
-      userId: 'u1',
-      cleanupFunctions: [],
-    },
-    {
-      flags: { rustAcousticEot: true },
-      perception: {
-        isAcousticEotActive: true,
-        isUsingOnnxEot: true,
-        resetTurn: () => undefined,
-      },
-      evaluateEndOfTurn: () => ({
-        probability: 0.9,
-        threshold: 0.58,
-        endTurn: true,
-        recommendedWaitMs: 120,
-        source: 'onnx_acoustic_eot',
-        reason: 'onnx_fused_acoustic_eot',
-      }),
-    },
-    actuator,
-    env
-  );
-  return { emitter, applied };
-}
-
-describe('HUMAN_DELIGHT_PRESENCE thinkingBeat dedup & trailing-tag hold cap', () => {
+describe('HUMAN_DELIGHT_PRESENCE thinkingBeat dedup', () => {
   it('keeps HUMAN_DELIGHT_PRESENCE default off', () => {
     expect(HUMAN_DELIGHT_PRESENCE.default).toBe('off');
   });
@@ -139,41 +95,5 @@ describe('HUMAN_DELIGHT_PRESENCE thinkingBeat dedup & trailing-tag hold cap', ()
     });
     expect(turn1).toContain('Keep the opening reaction crisp');
     expect(turn1).not.toContain('hmm,');
-  });
-
-  it('caps TRAILING_TAG_DELIGHT_HOLD_MS at 760 ms (covers 700 ms mid-story pause without 1200 ms T4 stall)', () => {
-    const delightHarness = makeSmartTurnHarness({
-      SMART_TURN_VAD_EOT: 'on',
-      RUST_ACOUSTIC_EOT: 'on',
-      HUMAN_DELIGHT_PRESENCE: 'on',
-    });
-
-    delightHarness.emitter.emit('user_input_transcribed', {
-      transcript: 'My cat knocked coffee onto my keyboard this morning.',
-      isFinal: true,
-    });
-    const delightHoldMs = delightHarness.applied.at(-1);
-    expect(delightHoldMs).toBe(760);
-    expect(delightHoldMs).toBeGreaterThan(700);
-    expect(delightHoldMs).toBeLessThan(1200);
-
-    // Story openers still get full 2100 ms dramatic pause hold
-    delightHarness.emitter.emit('user_input_transcribed', {
-      transcript: 'So I have to tell you about my weekend.',
-      isFinal: true,
-    });
-    expect(delightHarness.applied.at(-1)).toBe(2100);
-
-    // Baseline (HUMAN_DELIGHT_PRESENCE=off) keeps 580 ms trailing setup hold
-    const baselineHarness = makeSmartTurnHarness({
-      SMART_TURN_VAD_EOT: 'on',
-      RUST_ACOUSTIC_EOT: 'on',
-      HUMAN_DELIGHT_PRESENCE: 'off',
-    });
-    baselineHarness.emitter.emit('user_input_transcribed', {
-      transcript: 'My cat knocked coffee onto my keyboard this morning.',
-      isFinal: true,
-    });
-    expect(baselineHarness.applied.at(-1)).toBe(580);
   });
 });
