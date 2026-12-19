@@ -19,6 +19,15 @@ import { requireAdmin } from './auth-middleware.js';
 
 const log = createLogger({ module: 'SessionAnalyticsAPI' });
 
+async function dispatchOutcomeLoopScore(
+  req: IncomingMessage,
+  res: ServerResponse
+): Promise<boolean> {
+  const { handleFrontierOutcomeLoopRoute } =
+    await import('../servers/api/routes/frontier-outcome-loop.js');
+  return handleFrontierOutcomeLoopRoute(req, res);
+}
+
 /**
  * Handle session analytics routes
  */
@@ -42,6 +51,9 @@ export async function handleSessionAnalyticsRoutes(
   if (!auth) return true;
 
   try {
+    if (pathname === '/api/admin/analytics/outcome-loop-score' && req.method === 'POST') {
+      return await dispatchOutcomeLoopScore(req, res);
+    }
     // GET /api/admin/analytics/sessions - Get recent sessions
     if (pathname === '/api/admin/analytics/sessions' && req.method === 'GET') {
       const url = new URL(req.url ?? '', `http://${req.headers.host}`);
