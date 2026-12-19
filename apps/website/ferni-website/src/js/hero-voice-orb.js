@@ -20,8 +20,8 @@
   // Sentence start times (seconds) in ferni-hello.mp3, measured from its pauses.
   const CUES = [
     { start: 0, text: "Hi, I'm Ferni." },
-    { start: 1.25, text: "I'm here whenever you want to talk, about anything at all." },
-    { start: 4.55, text: 'Tap talk to Ferni now and say hello back.' },
+    { start: 1.3, text: "I'm here whenever you want to talk, about anything at all." },
+    { start: 4.35, text: 'Tap talk to Ferni now and say hello back.' },
   ];
 
   let context = null;
