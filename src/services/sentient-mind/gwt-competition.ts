@@ -147,7 +147,7 @@ function collectSpecialistProposals(input: GwtCompetitionInput): WorkspacePropos
     });
   }
 
-  // 4. Prospective-goal specialist: highest-priority unexpired user intention
+  // 4. Prospective-goal specialist: fixed server-authored cue only (never copies stored prompt text)
   const active = activeIntentions
     .filter((i) => {
       const exp = Date.parse(i.expiresAtIso);
@@ -159,10 +159,11 @@ function collectSpecialistProposals(input: GwtCompetitionInput): WorkspacePropos
     proposals.push({
       id: `goal-${cleanText(topGoal.id, 40)}`,
       specialist: 'goal',
-      summary: cleanText(topGoal.prompt, 200),
+      summary:
+        'An active upcoming follow-through thread is open; check in gently if it fits naturally.',
       salience: clamp01(topGoal.priority),
       urgency: 0.72,
-      cueKeywords: topGoal.cueKeywords.slice(0, 5),
+      cueKeywords: [],
       createdAtIso: nowIso,
     });
   }
@@ -268,7 +269,7 @@ export function formatGlobalWorkspacePrompt(
     lines.push(`Background note: ${cleanText(secondary.summary, 140)}`);
   }
   lines.push(
-    'Use naturally only if it fits the moment; never announce background sensor tracking.'
+    "Use naturally only if it fits the moment; don't bring up background context unprompted, and answer honestly if asked."
   );
   return lines.join('\n');
 }

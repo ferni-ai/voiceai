@@ -17,6 +17,7 @@
 
 import type { Firestore } from '@google-cloud/firestore';
 import { flagOn, type Env } from '../../config/env-flag.js';
+import { getAmbientPreferences } from '../ambient-mode/ambient-state-manager.js';
 import type { AmbientSyncRequest } from '../ambient-mode/types.js';
 import {
   isValidUserId,
@@ -133,6 +134,9 @@ export async function loadGlobalWorkspaceContinuity(
 ): Promise<string> {
   if (!flagOn('SENTIENT_GWT_CONTINUOUS_MIND', env)) return '';
   if (!isValidUserId(userId) || (await backgroundHeld(userId))) return '';
+
+  const prefs = await getAmbientPreferences(userId);
+  if (prefs?.enabled !== true) return '';
 
   const db = dbOverride === undefined ? getFirestoreDb() : dbOverride;
   if (!db) return '';
