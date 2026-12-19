@@ -156,27 +156,27 @@ export class GateV0 {
     return 1 / (1 + Math.exp(-(residual - MARGIN_DB + 1.5) / 1.5));
   }
 
-  /** Lock onto a lag three searches agree on; switch or unlock only on clear evidence. */
+  /** Lock onto a lag searches agree on (2 hits on initial greeting lock, 3 to switch); unlock only on clear evidence. */
   private trackLag(h: number): void {
-    const best = this.correlate(h);
+    const best = this.correlate(h, WIN);
     if (best < 0) return; // too little of Ferni to judge: hold
     const bestC = this.corr[best];
     if (this.lag < 0) {
-      if (bestC >= 0.5 && this.confirm(best)) this.lock(best, bestC, h);
+      if (bestC >= 0.55 && this.confirm(best, 2)) this.lock(best, bestC, h, WIN);
       return;
     }
     const current = this.corr[this.lag];
     this.lockConf = 0.7 * this.lockConf + 0.3 * current;
     if (best !== this.lag && bestC > current + 0.1) {
-      if (this.confirm(best)) {
+      if (this.confirm(best, 3)) {
         this.lag = best;
-        const est = this.estimateGainDb(best, h);
+        const est = this.estimateGainDb(best, h, WIN);
         if (est !== null) this.gainDb = est;
       }
     } else {
       this.candidateRuns = 0;
       if (current >= 0.75) {
-        const est = this.estimateGainDb(this.lag, h);
+        const est = this.estimateGainDb(this.lag, h, WIN);
         if (est !== null) this.gainDb = 0.7 * this.gainDb + 0.3 * est;
       }
     }
@@ -187,16 +187,16 @@ export class GateV0 {
     }
   }
 
-  /** Three searches in a row agree (within 20 ms) on `lag`. */
-  private confirm(lag: number): boolean {
+  /** `needed` searches in a row agree (within 20 ms) on `lag`. */
+  private confirm(lag: number, needed = 3): boolean {
     this.candidateRuns = Math.abs(lag - this.candidate) <= 2 ? this.candidateRuns + 1 : 1;
     this.candidate = lag;
-    return this.candidateRuns >= 3;
+    return this.candidateRuns >= needed;
   }
 
-  /** Pearson correlation of the log envelopes over 1 s per lag, into `corr`: the best lag, or -1. */
-  private correlate(h: number): number {
-    const first = h - WIN + 1;
+  /** Pearson correlation of the log envelopes over `win` hops per lag, into `corr`: the best lag, or -1. */
+  private correlate(h: number, win = WIN): number {
+    const first = h - win + 1;
     let mSum = 0;
     let mSq = 0;
     let active = 0;
@@ -206,8 +206,8 @@ export class GateV0 {
       mSq += m * m;
       if (this.refAt(k) > ACTIVE_DB) active++;
     }
-    const mVar = mSq - (mSum * mSum) / WIN;
-    if (active < 0.2 * WIN || mVar < 1) return -1; // too little of Ferni or the mic to judge
+    const mVar = mSq - (mSum * mSum) / win;
+    if (active < 0.2 * win || mVar < 1) return -1; // too little of Ferni or the mic to judge
     let best = 0;
     for (let d = 0; d <= Math.min(MAX_LAG, first); d++) {
       let rSum = 0;
@@ -219,17 +219,17 @@ export class GateV0 {
         rSq += r * r;
         mr += r * this.micDb[k % HIST];
       }
-      const rVar = rSq - (rSum * rSum) / WIN;
-      this.corr[d] = rVar < 1 ? 0 : (mr - (mSum * rSum) / WIN) / Math.sqrt(mVar * rVar);
+      const rVar = rSq - (rSum * rSum) / win;
+      this.corr[d] = rVar < 1 ? 0 : (mr - (mSum * rSum) / win) / Math.sqrt(mVar * rVar);
       if (this.corr[d] > this.corr[best]) best = d;
     }
     return best;
   }
 
   /** Median (p50) echo gain across active hops: immune to single-hop drops, jitter spread, and brief double-talk. */
-  private estimateGainDb(lag: number, h: number): number | null {
+  private estimateGainDb(lag: number, h: number, win = WIN): number | null {
     let n = 0;
-    for (let k = h - WIN + 1; k <= h; k++) {
+    for (let k = h - win + 1; k <= h; k++) {
       const r = this.refAt(k - lag);
       const m = this.micDb[k % HIST];
       if (r > ACTIVE_DB && m > FLOOR_DB + 5) {
@@ -243,8 +243,8 @@ export class GateV0 {
   }
 
   /** Lock, initializing echo gain from the lower quartile of (mic - reference) in the window. */
-  private lock(lag: number, conf: number, h: number): void {
-    this.gainDb = this.estimateGainDb(lag, h) ?? -18;
+  private lock(lag: number, conf: number, h: number, win = WIN): void {
+    this.gainDb = this.estimateGainDb(lag, h, win) ?? -18;
     this.lag = lag;
     this.lockConf = conf;
     this.candidateRuns = 0;

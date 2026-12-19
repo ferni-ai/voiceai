@@ -10,7 +10,12 @@ import { getJobContext } from '@livekit/agents';
 import { AudioFrame } from '@livekit/rtc-node';
 import { agentAudible } from '../../../utils/playing-through.js';
 import { getLogger } from '../../../utils/safe-logger.js';
-import { clearEchoSuppression, markEchoSuppressed } from '../../shared/echo-suppression-state.js';
+import {
+  clearEchoSuppression,
+  markEchoSuppressed,
+  markWave2MicActive,
+  registerPreWave2MicTap,
+} from '../../shared/echo-suppression-state.js';
 import type { LiveCallBehaviorsInput } from '../live-call-behaviors.js';
 import { chainAudioSource, type Queued } from '../resume-buffer.js';
 import {
@@ -20,6 +25,7 @@ import {
 import { GateV0 } from './gate-v0.js';
 import { MediaClock } from './media-clock.js';
 import {
+  forwardMicToSidecar,
   frameRmsDb,
   frameZcr,
   markPlayoutClockRefActive,
@@ -30,7 +36,6 @@ import { createHumanAudioPlane, type HumanAudioPlane } from '../human-audio-plan
 import {
   buildSessionAudioDirectPart,
   cleanupSessionFrontierRuntime,
-  getSessionMediaPlaneClient,
   maybeStartSessionMediaPlane,
   recordSessionAcousticReflexCue,
   resolveSessionExpressiveDirective,
@@ -174,29 +179,6 @@ function maybeDispatchAcousticReflex(
   );
 }
 
-function maybeForwardMicToSidecar(
-  session: object,
-  report: {
-    readonly cleanedPcm: Int16Array;
-    readonly terminalF0SlopeHzPerS: number;
-    readonly energyTrendDbPerS: number;
-    readonly finalSyllableLengthening: number;
-    readonly hasTrailingInhale: boolean;
-  } | null
-): void {
-  const sid = states.get(session)?.sessionId ?? sessionIdsBySession.get(session);
-  const sidecar = sid ? getSessionMediaPlaneClient(sid) : null;
-  if (!sidecar || !report) return;
-  void sidecar
-    .pushMicPcm(report.cleanedPcm, {
-      terminalF0SlopeHzPerS: report.terminalF0SlopeHzPerS,
-      energyTrendDbPerS: report.energyTrendDbPerS,
-      finalSyllableLengthening: report.finalSyllableLengthening,
-      hasTrailingInhale: report.hasTrailingInhale,
-    })
-    .catch(() => {});
-}
-
 function feedPlaneMicFrame(
   session: object,
   plane: HumanAudioPlane,
@@ -258,12 +240,14 @@ function feedPlaneMicFrame(
   });
   feedFrontierV5Frame(session, res.report, res.vapProjection?.pShift ?? 0, agentActivity > 0, at);
   maybeDispatchAcousticReflex(session, res.report?.sceneEvent, at);
-  maybeForwardMicToSidecar(session, res.report);
+  forwardMicToSidecar(
+    states.get(session)?.sessionId ?? sessionIdsBySession.get(session),
+    res.report
+  );
   return suppressed;
 }
 
-/** Every inbound mic frame (agent-setup.ts): Rust AEC gates single-talk echo before backchannel/prosody. */
-export function micFrameTap(
+function processMicTapFrame(
   session: object,
   frame: AudioFrame,
   backchannel: { processAudioFrame: (frame: AudioFrame) => void } | null | undefined
@@ -294,6 +278,16 @@ export function micFrameTap(
   return suppressed
     ? AudioFrame.create(frame.sampleRate, frame.channels, frame.samplesPerChannel)
     : frame;
+}
+
+/** Every inbound mic frame (agent-setup.ts): Rust AEC + GateV0 gate single-talk echo before backchannel/prosody. */
+export function micFrameTap(
+  session: object,
+  frame: AudioFrame,
+  backchannel: { processAudioFrame: (frame: AudioFrame) => void } | null | undefined
+): AudioFrame {
+  markWave2MicActive(session);
+  return processMicTapFrame(session, frame, backchannel);
 }
 
 /** The backchannel clips play from the same phone speaker: they are reference too. */
@@ -478,6 +472,11 @@ export function installSelfVoiceGate(input: LiveCallBehaviorsInput, env: Env = p
       }
     };
     tapRoom();
+    if (plane && needsPlayoutRef) {
+      registerPreWave2MicTap(session, (frame) => {
+        processMicTapFrame(session, frame, null);
+      });
+    }
     const events = input.sessionWithEvents as { on: (event: string, h: () => void) => void };
     for (const event of ['speech_created', 'agent_state_changed', 'user_state_changed']) {
       events.on(event, tapRoom);
