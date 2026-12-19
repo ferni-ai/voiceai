@@ -71,13 +71,12 @@ fun ComplianceSupportDialog(
 
     fun openExternal(action: String, uri: String) {
         launchNotice = ComplianceActionLauncher.launch(uri) {
+            // Call startActivity directly without resolveActivity: on Android 11+ (targetSdk 36)
+            // package visibility hides handlers from resolveActivity without <queries>, while
+            // startActivity launches normally and throws ActivityNotFoundException if absent.
             val intent = Intent(action, Uri.parse(uri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            if (intent.resolveActivity(context.packageManager) == null) {
-                false
-            } else {
-                context.startActivity(intent)
-                true
-            }
+            context.startActivity(intent)
+            true
         }
     }
 
