@@ -34,6 +34,7 @@ class AndroidEncryptedAuthPushTest {
         val registered = mutableListOf<Triple<String, String, String>>()
         val unregistered = mutableListOf<Pair<String, String>>()
         var registerSucceeds = true
+        var unregisterSucceeds = true
 
         override suspend fun register(
             bearerToken: String,
@@ -48,6 +49,7 @@ class AndroidEncryptedAuthPushTest {
         }
 
         override suspend fun unregister(bearerToken: String, fcmToken: String): Boolean {
+            if (!unregisterSucceeds) return false
             unregistered.add(bearerToken to fcmToken)
             return true
         }
@@ -114,7 +116,7 @@ class AndroidEncryptedAuthPushTest {
         assertEquals(1, api.registered.size)
 
         // Crisis immediately unregisters and blocks subsequent registration.
-        registrar.onCrisis("bearer-1")
+        assertTrue(registrar.onCrisis("bearer-1"))
         assertEquals(listOf("bearer-1" to sampleFcmToken), api.unregistered)
         assertNull(registrar.registeredToken)
         assertFalse(registrar.syncToken(sampleFcmToken, "bearer-1", "uid-1", hadCrisis = true))
@@ -123,8 +125,57 @@ class AndroidEncryptedAuthPushTest {
         // After recovery, re-register then sign out unregisters cleanly.
         assertTrue(registrar.syncToken(sampleFcmToken, "bearer-2", "uid-2", hadCrisis = false))
         assertEquals(2, api.registered.size)
-        registrar.onSignOut("bearer-2")
+        assertTrue(registrar.onSignOut("bearer-2"))
         assertEquals(2, api.unregistered.size)
         assertNull(registrar.registeredUid)
+    }
+
+    /** #5702 F2: process restart preserves bound token in encrypted vault so sign-out still DELETEs on server. */
+    @Test
+    fun processRestartThenSignOutDeletesPersistedBindingOnServer() = runBlocking {
+        val rawStore = MemoryStore()
+        val vault = EncryptedAuthTokenVault(ReversibleFakeCipher(), rawStore)
+        val api = FakePushApi()
+
+        val firstProcess = AndroidPushRegistrar(api = api, enabled = true, bindingStore = vault)
+        assertTrue(firstProcess.syncToken(sampleFcmToken, "bearer-1", "uid-1", hadCrisis = false))
+        assertEquals(1, api.registered.size)
+        // Stored token in backing prefs is ciphertext, never plaintext.
+        assertFalse(rawStore.read(EncryptedAuthTokenVault.KEY_PUSH_BOUND_TOKEN).orEmpty().contains(sampleFcmToken))
+
+        // Simulate cold process restart with a fresh registrar reading the same vault.
+        val restartedProcess = AndroidPushRegistrar(api = api, enabled = true, bindingStore = vault)
+        assertEquals(sampleFcmToken, restartedProcess.registeredToken)
+        assertTrue(restartedProcess.onSignOut("bearer-1"))
+        assertEquals(listOf("bearer-1" to sampleFcmToken), api.unregistered)
+        assertNull(vault.readBoundToken())
+        assertNull(vault.readPendingUnbindToken())
+    }
+
+    /** #5702 F2: failed offline DELETE retains encrypted pending unbind and retries until server confirms removal. */
+    @Test
+    fun failedDeletePersistsPendingUnbindAndRetriesUntilConfirmed() = runBlocking {
+        val rawStore = MemoryStore()
+        val vault = EncryptedAuthTokenVault(ReversibleFakeCipher(), rawStore)
+        val api = FakePushApi()
+
+        val registrar = AndroidPushRegistrar(api = api, enabled = true, bindingStore = vault)
+        assertTrue(registrar.syncToken(sampleFcmToken, "bearer-1", "uid-1", hadCrisis = false))
+
+        // Offline DELETE fails -> pending unbind stays encrypted on disk.
+        api.unregisterSucceeds = false
+        assertFalse(registrar.onSignOut("bearer-1"))
+        assertTrue(registrar.hasPendingUnbind)
+        assertEquals(sampleFcmToken, vault.readPendingUnbindToken())
+        assertTrue(api.unregistered.isEmpty())
+
+        // Even after restart, once network recovers, retryPendingUnbind removes the server binding.
+        api.unregisterSucceeds = true
+        val afterRestart = AndroidPushRegistrar(api = api, enabled = true, bindingStore = vault)
+        assertTrue(afterRestart.hasPendingUnbind)
+        assertTrue(afterRestart.retryPendingUnbind("bearer-1"))
+        assertFalse(afterRestart.hasPendingUnbind)
+        assertEquals(listOf("bearer-1" to sampleFcmToken), api.unregistered)
+        assertNull(vault.readPendingUnbindToken())
     }
 }

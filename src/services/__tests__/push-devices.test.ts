@@ -48,20 +48,30 @@ describe('parseDeviceRegistration', () => {
   };
 
   it('accepts an iOS registration and lowercases the token', () => {
-    const parsed = parseDeviceRegistration(valid);
+    const parsed = parseDeviceRegistration(valid, {});
     expect(parsed).toEqual({ ok: true, device: { ...phone(1) } });
   });
 
-  it('accepts an iOS Live Activity push-to-start token', () => {
-    const parsed = parseDeviceRegistration({ ...valid, tokenKind: 'live_activity_start' });
+  it('rejects Android FCM and iOS live_activity_start when PUSH_MULTI_TOKEN_KINDS is off (default)', () => {
+    expect(parseDeviceRegistration(validAndroid, {}).ok).toBe(false);
+    expect(parseDeviceRegistration({ ...valid, tokenKind: 'live_activity_start' }, {}).ok).toBe(
+      false
+    );
+  });
+
+  it('accepts an iOS Live Activity push-to-start token when PUSH_MULTI_TOKEN_KINDS=on', () => {
+    const parsed = parseDeviceRegistration(
+      { ...valid, tokenKind: 'live_activity_start' },
+      { PUSH_MULTI_TOKEN_KINDS: 'on' }
+    );
     expect(parsed).toEqual({
       ok: true,
       device: { ...phone(1), tokenKind: 'live_activity_start' },
     });
   });
 
-  it('accepts an Android FCM registration while preserving token case', () => {
-    const parsed = parseDeviceRegistration(validAndroid);
+  it('accepts an Android FCM registration while preserving token case when PUSH_MULTI_TOKEN_KINDS=on', () => {
+    const parsed = parseDeviceRegistration(validAndroid, { PUSH_MULTI_TOKEN_KINDS: 'on' });
     expect(parsed).toEqual({
       ok: true,
       device: { ...validAndroid, tokenKind: 'fcm' },
@@ -85,7 +95,7 @@ describe('parseDeviceRegistration', () => {
     ['an app version with markup', { ...valid, appVersion: '<script>' }],
     ['no body', null],
   ])('rejects %s', (_label, body) => {
-    expect(parseDeviceRegistration(body).ok).toBe(false);
+    expect(parseDeviceRegistration(body, { PUSH_MULTI_TOKEN_KINDS: 'on' }).ok).toBe(false);
   });
 });
 

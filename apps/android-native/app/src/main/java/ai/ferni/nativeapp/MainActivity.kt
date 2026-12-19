@@ -108,6 +108,7 @@ class CompanionViewModel : ViewModel() {
     private var ritualJob: Job? = null
     private var pushSyncJob: Job? = null
     private var latestFcmToken: String? = null
+    private var lastSignedInBearer: String? = null
     private var authVault: EncryptedAuthTokenVault? = null
     private var echoPersistence: EchoDotsBestPersistence = InMemoryEchoDotsPersistence()
     private val pushRegistrar = AndroidPushRegistrar(
@@ -133,12 +134,13 @@ class CompanionViewModel : ViewModel() {
         if (appContext != null) return
         val app = context.applicationContext
         appContext = app
-        if (!BuildConfig.COMPANION_SHELL_ENABLED) return
-        echoPersistence = SharedPrefsEchoDotsPersistence(app)
+        if (BuildConfig.COMPANION_SHELL_ENABLED) echoPersistence = SharedPrefsEchoDotsPersistence(app)
+        if (!BuildConfig.COMPANION_SHELL_ENABLED && !BuildConfig.ANDROID_SUPERPOWERS_ENABLED) return
         authVault = AndroidSessionVaultFactory.create(app).also { vault ->
+            pushRegistrar.attachBindingStore(vault)
             if (authSession == null) vault.restoreToken()?.let { restored ->
                 if (authStore.signInWithToken(restored)) {
-                    authSession = authStore.session
+                    lastSignedInBearer = restored; authSession = authStore.session
                     refreshPlayAndRituals(); syncPushRegistration()
                 } else vault.clear()
             }
@@ -165,7 +167,8 @@ class CompanionViewModel : ViewModel() {
         ritualJob?.cancel(); ritualJob = null
         if (authStore.signInWithToken(token)) {
             if (prevUid != null && prevUid != authStore.session?.uid) endVoiceCall()
-            authSession = authStore.session; authVault?.saveToken(token)
+            lastSignedInBearer = token.trim(); authSession = authStore.session
+            authVault?.saveToken(token)
             authNotice = null; talkNotice = null
             refreshPlayAndRituals(); syncPushRegistration()
         } else {
@@ -177,7 +180,8 @@ class CompanionViewModel : ViewModel() {
         playRefreshJob?.cancel(); playRefreshJob = null
         ritualJob?.cancel(); ritualJob = null
         pushSyncJob?.cancel(); pushSyncJob = null
-        val previousBearer = authVault?.restoreToken()
+        val previousBearer = authVault?.restoreToken() ?: lastSignedInBearer
+        lastSignedInBearer = null
         endVoiceCall(); authVault?.clear(); authStore.signOut()
         authSession = null; authNotice = null
         viewModelScope.launch { pushRegistrar.onSignOut(previousBearer) }
@@ -186,13 +190,15 @@ class CompanionViewModel : ViewModel() {
     private fun syncPushRegistration() {
         pushSyncJob?.cancel()
         pushSyncJob = viewModelScope.launch {
-            pushRegistrar.syncToken(latestFcmToken, bearerTokenProvider(), authSession?.uid, controller.state.hadCrisis)
+            val bearer = bearerTokenProvider()
+            pushRegistrar.retryPendingUnbind(bearer)
+            pushRegistrar.syncToken(latestFcmToken, bearer, authSession?.uid, controller.state.hadCrisis)
         }
     }
 
     private fun unregisterPushForCrisis() {
         pushSyncJob?.cancel()
-        pushSyncJob = viewModelScope.launch { pushRegistrar.onCrisis(bearerTokenProvider()) }
+        pushSyncJob = viewModelScope.launch { pushRegistrar.onCrisis(bearerTokenProvider() ?: lastSignedInBearer) }
     }
 
     fun refreshPlayAndRituals() {

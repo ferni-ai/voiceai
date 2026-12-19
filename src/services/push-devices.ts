@@ -16,6 +16,7 @@
  */
 import { createHash } from 'node:crypto';
 import type { Firestore } from '@google-cloud/firestore';
+import { flagOn, type Env } from '../config/env-flag.js';
 import { getFirestoreDb } from '../utils/firestore-utils.js';
 
 export const PUSH_DEVICES_COLLECTION = 'push_devices';
@@ -51,11 +52,16 @@ const APP_VERSION = /^[0-9A-Za-z.+() -]{1,32}$/;
 
 /** The body of POST /api/push/devices, or the reason it isn't one. */
 export function parseDeviceRegistration(
-  body: unknown
+  body: unknown,
+  env: Env = process.env
 ): { ok: true; device: DeviceRegistration } | { ok: false; error: string } {
   const b = (body ?? {}) as Record<string, unknown>;
-  if (b.platform !== 'ios' && b.platform !== 'android') {
-    return { ok: false, error: "platform must be 'ios' or 'android'" };
+  const multiKind = flagOn('PUSH_MULTI_TOKEN_KINDS', env);
+  if (b.platform !== 'ios' && !(multiKind && b.platform === 'android')) {
+    return {
+      ok: false,
+      error: multiKind ? "platform must be 'ios' or 'android'" : "platform must be 'ios'",
+    };
   }
   if (typeof b.bundleId !== 'string' || !BUNDLE_ID.test(b.bundleId)) {
     return { ok: false, error: 'bundleId is required' };
@@ -73,8 +79,17 @@ export function parseDeviceRegistration(
       return { ok: false, error: 'token must be the APNs device token in hex' };
     }
     const rawKind = b.tokenKind;
-    if (rawKind !== undefined && rawKind !== 'apns' && rawKind !== 'live_activity_start') {
-      return { ok: false, error: "tokenKind for iOS must be 'apns' or 'live_activity_start'" };
+    if (
+      rawKind !== undefined &&
+      rawKind !== 'apns' &&
+      !(multiKind && rawKind === 'live_activity_start')
+    ) {
+      return {
+        ok: false,
+        error: multiKind
+          ? "tokenKind for iOS must be 'apns' or 'live_activity_start'"
+          : "tokenKind for iOS must be 'apns'",
+      };
     }
     const device: DeviceRegistration = {
       platform: 'ios',
