@@ -53,3 +53,15 @@ export {
   type VapProjectionOptions,
   type VapProjectionReport,
 } from './rust-vap-projection.js';
+
+export {
+  createInitialHysteresis,
+  createInitialSpeakerTempo,
+  evaluateAdaptiveEouPolicy,
+  updateSpeakerTempo,
+  type AdaptiveEouDecision,
+  type AdaptiveEouInput,
+  type AdaptiveEouPolicyConfig,
+  type EouHysteresisState,
+  type SpeakerTempoState,
+} from './adaptive-eou-policy.js';
