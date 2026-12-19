@@ -20,3 +20,6 @@ base64 = "0.22"
 lto = true
 opt-level = 3
 codegen-units = 1
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }

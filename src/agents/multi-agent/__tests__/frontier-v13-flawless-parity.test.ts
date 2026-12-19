@@ -73,12 +73,12 @@ describe('Frontier v13 Story-Opener Hold, Zero-Step-On Valley & Reversible Inter
     });
     expect(applied.at(-1)).toBe(2100);
 
-    // 2. Confident finished non-setup turn -> 100 ms fast commit!
+    // 2. Confident finished non-setup turn -> 60 ms fast commit!
     emitter.emit('user_input_transcribed', {
       transcript: 'She looked me dead in the eye.',
       isFinal: true,
     });
-    expect(applied.at(-1)).toBe(100);
+    expect(applied.at(-1)).toBe(60);
   });
 
   it('E2E 2: enforces 270/310 ms breath-valley backchannel ceiling and arms reversible interim speculation safely', () => {
@@ -112,13 +112,14 @@ describe('Frontier v13 Story-Opener Hold, Zero-Step-On Valley & Reversible Inter
     expect(res.leadMs).toBe(280);
     tracker.abort(true);
 
-    // Playful turn gives explicit concrete [laughter] guidance
+    // Playful turn gives explicit concrete [laughter] guidance without sticky stock openers
     const playful = buildHumanMicroSpeechDirective({
       personaId: 'ferni',
       transcript: 'My cat knocked my coffee off the desk on purpose.',
       turnIndex: 2,
       env: { LIVING_SONIC_TEXTURE: 'on', HUMAN_DELIGHT_PRESENCE: 'on' },
     });
-    expect(playful?.cue).toContain('[laughter] Oh man,');
+    expect(playful?.cue).toContain('[laughter]');
+    expect(playful?.cue).not.toContain('Oh man');
   });
 });
