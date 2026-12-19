@@ -96,7 +96,11 @@ export async function handleWearablesRoutes(
 ): Promise<boolean> {
   if (!pathname.startsWith('/wearables')) return false;
   if (await handleFrontierMrtRoutes(req, res, pathname)) return true;
-  if (await handlePostFrontierTdaRoutes(req, res, pathname)) return true;
+  if (
+    pathname === '/wearables/post-frontier/life-cycles' ||
+    pathname === '/wearables/post-frontier/conformal-interval'
+  )
+    return handlePostFrontierTdaRoutes(req, res, pathname);
 
   // GET /wearables/status — all provider connection statuses
   if (pathname === '/wearables/status') {

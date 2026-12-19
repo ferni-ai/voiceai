@@ -5,7 +5,7 @@ export const POST_FRONTIER_TDA_CONFORMAL = {
   default: 'off',
   owner: 'intelligence',
   kind: 'experiment',
-  expires: '2027-06-30',
+  expires: '2027-06-01',
   issue: '#5487',
   context:
     'Post-Frontier P2: exact Z2 Vietoris-Rips H1 life-cycle detector and Gibbs & Candes Adaptive Conformal Inference uncertainty calibration.',
