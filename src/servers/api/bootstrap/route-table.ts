@@ -11,6 +11,7 @@ import { dispatchCoreRoutes } from './core-routes.js';
 import { dispatchVoiceAndLifeRoutes } from './voice-and-life-routes.js';
 import { dispatchFeatureRoutes } from './feature-routes.js';
 import { dispatchCommerceAndAdminRoutes } from './commerce-admin-routes.js';
+import { handleFrontierOutcomeAttributionRoute } from '../routes/frontier-outcome-attribution.js';
 import { handleRouteError } from './route-helpers.js';
 
 /**
@@ -27,6 +28,7 @@ export async function dispatchApiRoutes(
   if (await dispatchPlatformRoutes(req, res, pathname, parsedUrl)) return true;
 
   try {
+    if (await handleFrontierOutcomeAttributionRoute(req, res, pathname)) return true;
     if (await dispatchCoreRoutes(req, res, pathname, parsedUrl)) return true;
     if (await dispatchVoiceAndLifeRoutes(req, res, pathname, parsedUrl)) return true;
     if (await dispatchFeatureRoutes(req, res, pathname, parsedUrl)) return true;
