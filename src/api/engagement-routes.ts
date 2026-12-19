@@ -63,6 +63,7 @@ import {
 } from './follow-through-upcoming-route.js';
 import { handleOnIt, isOnItRoute } from './on-it-route.js';
 import { handleKeepsakes, isKeepsakesRoute } from './keepsakes-route.js';
+import { handleHomeRoute, isHomeRoute } from './home/home-route.js';
 
 // Route prefixes handled by this module (for early bailout)
 const ENGAGEMENT_ROUTE_PREFIXES = [
@@ -114,6 +115,8 @@ function isEngagementRoute(pathname: string): boolean {
   if (isOnItRoute(pathname)) return true;
   // And for keepsakes (KEEPSAKE_ARTIFACTS)
   if (isKeepsakesRoute(pathname)) return true;
+  // And for the native Home Screen greeting (API_HOME)
+  if (isHomeRoute(pathname)) return true;
   return ENGAGEMENT_ROUTE_PREFIXES.some((prefix) => pathname.startsWith(prefix));
 }
 
@@ -194,6 +197,11 @@ export async function handleEngagementRoutes(
 
   // Keepsake artifacts: "What shifted today" cards & monthly becoming letters (keepsakes-route.ts)
   if (await handleKeepsakes(req, res, pathname)) {
+    return true;
+  }
+
+  // Home Screen greeting for native apps (home/home-route.ts, behind API_HOME)
+  if (await handleHomeRoute(req, res, pathname)) {
     return true;
   }
 
