@@ -13,6 +13,7 @@ import {
 } from '../services/analytics/user-analytics.js';
 import { getLogger } from '../utils/safe-logger.js';
 import { requireAdmin } from './auth-middleware.js';
+import { handleFrontierKvCachePlanRoute } from '../servers/api/routes/frontier-kv-cache-planner.js';
 
 const log = getLogger().child({ module: 'user-analytics-routes' });
 
@@ -56,6 +57,12 @@ export async function handleAnalyticsRoutes(
   // data: admins only. The health check carries none and stays public.
   // requireAdmin has already answered 401/403 when it returns null.
   if (pathname !== '/api/analytics/health' && !(await requireAdmin(req, res))) {
+    return true;
+  }
+
+  // POST /api/analytics/kv-cache-plan - Admin KV-cache prefix stability planner
+  if (pathname === '/api/analytics/kv-cache-plan' && req.method === 'POST') {
+    await handleFrontierKvCachePlanRoute(req, res);
     return true;
   }
 
