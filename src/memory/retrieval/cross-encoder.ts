@@ -124,22 +124,13 @@ export interface CrossEncoderMetrics {
 // CROSS-ENCODER PROVIDER INTERFACE
 // ============================================================================
 
-/**
- * Abstract interface for cross-encoder implementations.
- * Allows swapping between local models and API-based services.
- */
+/** Abstract interface for cross-encoder implementations (local ONNX or API-based). */
 export interface CrossEncoderProvider {
-  /** Initialize/load the model */
   initialize(): Promise<void>;
-  /** Check if model is loaded */
   isLoaded(): boolean;
-  /** Score a single query-document pair */
   score(query: string, document: string): Promise<number>;
-  /** Score multiple query-document pairs */
   scoreBatch(query: string, documents: string[]): Promise<number[]>;
-  /** Get provider name */
   getName(): string;
-  /** Unload model to free resources */
   unload(): Promise<void>;
 }
 
@@ -190,7 +181,10 @@ Relevance score (0-100):`;
       const score = parseInt(responseText, 10);
 
       if (isNaN(score)) {
-        log.debug({ responseTextLen: responseText.length }, 'Invalid score response, defaulting to 50');
+        log.debug(
+          { responseTextLen: responseText.length },
+          'Invalid score response, defaulting to 50'
+        );
         return 0.5;
       }
 
@@ -203,12 +197,14 @@ Relevance score (0-100):`;
   }
 
   async scoreBatch(query: string, documents: string[]): Promise<number[]> {
-    // Gemini API doesn't have native batching, run sequentially
-    // (Consider parallel calls with rate limiting for production)
-    const scores: number[] = [];
-    for (const doc of documents) {
-      const score = await this.score(query, doc);
-      scores.push(score);
+    const CONCURRENCY = 4;
+    const scores = new Array<number>(documents.length);
+    for (let i = 0; i < documents.length; i += CONCURRENCY) {
+      const slice = documents.slice(i, i + CONCURRENCY);
+      const batch = await Promise.all(slice.map((doc) => this.score(query, doc)));
+      batch.forEach((s, offset) => {
+        scores[i + offset] = s;
+      });
     }
     return scores;
   }
@@ -223,47 +219,47 @@ Relevance score (0-100):`;
 // LOCAL CROSS-ENCODER (ONNX-based)
 // ============================================================================
 
-/**
- * Local cross-encoder using ONNX Runtime.
- * Not implemented: score/scoreBatch throw. Use GeminiCrossEncoder (getReranker() default)
- * or HeuristicCrossEncoder when no API key. See docs/audits/SRC-ISSUES-AUDIT.md.
- */
+/** Local cross-encoder backed by quantized ONNX via @huggingface/transformers. */
 export class LocalCrossEncoder implements CrossEncoderProvider {
-  private session: unknown = null;
-  private tokenizer: unknown = null;
+  private handle: import('./local-cross-encoder.js').LocalOnnxRerankerHandle | null = null;
+  private initPromise: Promise<void> | null = null;
   private modelPath: string;
-  private maxLength: number;
-
   constructor(options: CrossEncoderOptions = {}) {
     this.modelPath = options.model || 'cross-encoder/ms-marco-MiniLM-L-6-v2';
-    this.maxLength = options.maxLength || 512;
   }
-
   getName(): string {
     return this.modelPath;
   }
-
   async initialize(): Promise<void> {
-    // Local ONNX path not implemented. getReranker() uses GeminiCrossEncoder or HeuristicCrossEncoder.
-    log.info('Local cross-encoder not implemented, use GeminiCrossEncoder (getReranker default)');
-    throw new Error('Local ONNX cross-encoder not implemented');
+    if (this.handle) return;
+    this.initPromise ??= (async () => {
+      try {
+        const { createLocalOnnxReranker } = await import('./local-cross-encoder.js');
+        this.handle = await createLocalOnnxReranker(this.modelPath);
+      } finally {
+        this.initPromise = null;
+      }
+    })();
+    return this.initPromise;
   }
 
   isLoaded(): boolean {
-    return this.session !== null && this.tokenizer !== null;
+    return this.handle !== null;
   }
 
-  async score(_query: string, _document: string): Promise<number> {
-    throw new Error('Local cross-encoder not implemented');
+  async score(query: string, document: string): Promise<number> {
+    if (!this.handle) await this.initialize();
+    return this.handle!.score(query, document);
   }
 
-  async scoreBatch(_query: string, _documents: string[]): Promise<number[]> {
-    throw new Error('Local cross-encoder not implemented');
+  async scoreBatch(query: string, documents: string[]): Promise<number[]> {
+    if (!this.handle) await this.initialize();
+    return this.handle!.scoreBatch(query, documents);
   }
 
   async unload(): Promise<void> {
-    this.session = null;
-    this.tokenizer = null;
+    this.handle?.unload();
+    this.handle = null;
   }
 }
 

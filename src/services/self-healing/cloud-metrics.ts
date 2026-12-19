@@ -19,21 +19,28 @@
  * 3. Set GOOGLE_APPLICATION_CREDENTIALS or run on GCP
  */
 
+import { flagOn, type Env } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { registerInterval, clearNamedInterval, hasInterval } from '../../utils/interval-manager.js';
+import { FIELD_VALUE, OTHER } from '../analytics/bq-fields.js';
 import type { CircuitState } from './circuit-breaker.js';
 
 const log = createLogger({ module: 'cloud-metrics' });
-
-// ============================================================================
-// TYPES
-// ============================================================================
 
 export interface MetricPoint {
   name: string;
   value: number;
   labels: Record<string, string>;
   timestamp?: Date;
+}
+
+export interface CanaryProbeMetricInput {
+  readonly env: string;
+  readonly passed: boolean;
+  readonly failReason?: string | null;
+  readonly turn1G2gMs?: number | null;
+  readonly bargeInMs?: number | null;
+  readonly traceId?: string;
 }
 
 export interface MetricsConfig {
@@ -52,10 +59,6 @@ interface MetricBuffer {
   lastFlush: number;
 }
 
-// ============================================================================
-// CONFIGURATION
-// ============================================================================
-
 const DEFAULT_CONFIG: MetricsConfig = {
   projectId: process.env.GCP_PROJECT_ID || process.env.GOOGLE_CLOUD_PROJECT,
   enabled: process.env.NODE_ENV === 'production',
@@ -71,22 +74,13 @@ const metricBuffer: MetricBuffer = {
   lastFlush: Date.now(),
 };
 
-// Export interval name for managed interval
 const CLOUD_METRICS_EXPORT_INTERVAL = 'cloud-metrics-export';
-
-// ============================================================================
-// METRIC STATE MAPPING
-// ============================================================================
 
 const STATE_VALUES: Record<CircuitState, number> = {
   closed: 0,
   half_open: 1,
   open: 2,
 };
-
-// ============================================================================
-// CLOUD MONITORING CLIENT
-// ============================================================================
 
 let monitoringClient: MonitoringClient | null = null;
 
@@ -121,7 +115,12 @@ async function getMonitoringClient(): Promise<MonitoringClient | null> {
   try {
     // Dynamic import to avoid loading in non-GCP environments
     const { MetricServiceClient } = await import('@google-cloud/monitoring');
-    monitoringClient = new MetricServiceClient() as unknown as MonitoringClient;
+    const created = new MetricServiceClient();
+    monitoringClient ??= {
+      createTimeSeries: async (request) => {
+        await created.createTimeSeries(request);
+      },
+    };
     log.info({ projectId: config.projectId }, 'Cloud Monitoring client initialized');
     return monitoringClient;
   } catch (error) {
@@ -187,7 +186,11 @@ export function recordCircuitState(
     if (stats.totalFailures !== undefined) {
       recordMetric('circuit_breaker/failures', stats.totalFailures, labels);
     }
-    if (stats.totalRequests && stats.totalSuccesses !== undefined) {
+    if (
+      stats.totalRequests !== undefined &&
+      stats.totalRequests > 0 &&
+      stats.totalSuccesses !== undefined
+    ) {
       const successRate = (stats.totalSuccesses / stats.totalRequests) * 100;
       recordMetric('circuit_breaker/success_rate', successRate, labels);
     }
@@ -235,9 +238,114 @@ export function recordHttpRequest(
   }
 }
 
+function allowlistedLabel(
+  field: string,
+  value: string | null | undefined,
+  fallback: string
+): string {
+  const trimmed = typeof value === 'string' ? value.trim() : '';
+  return trimmed ? (FIELD_VALUE[field] ?? (() => OTHER))(trimmed) : fallback;
+}
+
+const isNonNegativeFinite = (n: number | null | undefined): n is number =>
+  typeof n === 'number' && Number.isFinite(n) && n >= 0;
+
+/**
+ * Record zero-PII synthetic voice canary gauges (`voice_canary/{pass,turn1_g2g_ms,barge_in_ms}`).
+ * Strictly a no-op when CANARY_METRICS_EXPORT=off.
+ */
+export function recordCanaryProbeMetric(
+  sample: CanaryProbeMetricInput,
+  env: Env = process.env
+): number {
+  if (!flagOn('CANARY_METRICS_EXPORT', env)) return 0;
+  const envLabel = allowlistedLabel('env', sample.env.toLowerCase(), OTHER);
+  const failReason = allowlistedLabel(
+    'fail_reason',
+    sample.failReason,
+    sample.passed ? 'none' : OTHER
+  );
+  const traceId = allowlistedLabel('trace_id', sample.traceId, OTHER);
+
+  if (!config.enabled) {
+    log.debug(
+      { env: envLabel, passed: sample.passed, failReason },
+      'Canary metrics skipped (export disabled)'
+    );
+    return 0;
+  }
+
+  let recorded = 1;
+  recordMetric('voice_canary/pass', sample.passed ? 1 : 0, {
+    env: envLabel,
+    fail_reason: failReason,
+  });
+  if (isNonNegativeFinite(sample.turn1G2gMs)) {
+    recordMetric('voice_canary/turn1_g2g_ms', Math.round(sample.turn1G2gMs), { env: envLabel });
+    recorded += 1;
+  }
+  if (isNonNegativeFinite(sample.bargeInMs)) {
+    recordMetric('voice_canary/barge_in_ms', Math.round(sample.bargeInMs), { env: envLabel });
+    recorded += 1;
+  }
+  log.info(
+    {
+      env: envLabel,
+      passed: sample.passed,
+      failReason,
+      recordedCount: recorded,
+      ...(traceId !== OTHER ? { traceId } : {}),
+    },
+    'Canary probe metrics recorded'
+  );
+  return recorded;
+}
+
 // ============================================================================
 // METRIC EXPORT
 // ============================================================================
+
+function buildTimeSeries(
+  pointsToExport: MetricPoint[],
+  projectId: string,
+  metricPrefix: string
+): TimeSeriesData[] {
+  const grouped = new Map<string, MetricPoint[]>();
+  for (const point of pointsToExport) {
+    const key = `${point.name}:${JSON.stringify(point.labels)}`;
+    const bucket = grouped.get(key);
+    if (bucket) bucket.push(point);
+    else grouped.set(key, [point]);
+  }
+
+  const timeSeries: TimeSeriesData[] = [];
+  for (const points of grouped.values()) {
+    const lastPoint = points.at(-1);
+    if (lastPoint === undefined) continue;
+
+    const endTime = lastPoint.timestamp ?? new Date();
+    const seconds = Math.floor(endTime.getTime() / 1000);
+    const nanos = (endTime.getTime() % 1000) * 1000000;
+    const isCounter =
+      lastPoint.name.includes('/requests') ||
+      lastPoint.name.includes('/failures') ||
+      lastPoint.name.includes('/retries') ||
+      lastPoint.name.includes('/state_changes');
+    const value = isCounter ? points.reduce((sum, p) => sum + p.value, 0) : lastPoint.value;
+
+    timeSeries.push({
+      metric: { type: `${metricPrefix}/${lastPoint.name}`, labels: lastPoint.labels },
+      resource: { type: 'global', labels: { project_id: projectId } },
+      points: [
+        {
+          interval: { endTime: { seconds, nanos } },
+          value: Number.isInteger(value) ? { int64Value: String(value) } : { doubleValue: value },
+        },
+      ],
+    });
+  }
+  return timeSeries;
+}
 
 /**
  * Flush buffered metrics to Cloud Monitoring
@@ -248,8 +356,8 @@ export async function flushMetrics(): Promise<number> {
   }
 
   const client = await getMonitoringClient();
-  if (!client) {
-    // Clear buffer if we can't export
+  const { projectId } = config;
+  if (!client || projectId === undefined || projectId === '') {
     const count = metricBuffer.points.length;
     metricBuffer.points = [];
     metricBuffer.lastFlush = Date.now();
@@ -261,71 +369,18 @@ export async function flushMetrics(): Promise<number> {
   metricBuffer.lastFlush = Date.now();
 
   try {
-    // Group points by metric name
-    const grouped = new Map<string, MetricPoint[]>();
-    for (const point of pointsToExport) {
-      const key = `${point.name}:${JSON.stringify(point.labels)}`;
-      if (!grouped.has(key)) {
-        grouped.set(key, []);
-      }
-      grouped.get(key)!.push(point);
-    }
-
-    // Create time series for each group
-    const timeSeries: TimeSeriesData[] = [];
-
-    for (const [, points] of grouped) {
-      if (points.length === 0) continue;
-
-      const lastPoint = points[points.length - 1];
-      const endTime = lastPoint.timestamp || new Date();
-      const seconds = Math.floor(endTime.getTime() / 1000);
-      const nanos = (endTime.getTime() % 1000) * 1000000;
-
-      // Aggregate value (sum for counters, latest for gauges)
-      const isCounter =
-        lastPoint.name.includes('/requests') ||
-        lastPoint.name.includes('/failures') ||
-        lastPoint.name.includes('/retries') ||
-        lastPoint.name.includes('/state_changes');
-
-      const value = isCounter ? points.reduce((sum, p) => sum + p.value, 0) : lastPoint.value;
-
-      timeSeries.push({
-        metric: {
-          type: `${config.metricPrefix}/${lastPoint.name}`,
-          labels: lastPoint.labels,
-        },
-        resource: {
-          type: 'global',
-          labels: {
-            project_id: config.projectId!,
-          },
-        },
-        points: [
-          {
-            interval: { endTime: { seconds, nanos } },
-            value: Number.isInteger(value) ? { int64Value: String(value) } : { doubleValue: value },
-          },
-        ],
-      });
-    }
-
+    const prefix = config.metricPrefix ?? 'custom.googleapis.com/ferni';
+    const timeSeries = buildTimeSeries(pointsToExport, projectId, prefix);
     if (timeSeries.length > 0) {
-      await client.createTimeSeries({
-        name: `projects/${config.projectId}`,
-        timeSeries,
-      });
+      await client.createTimeSeries({ name: `projects/${projectId}`, timeSeries });
       log.debug({ count: timeSeries.length }, 'Metrics exported to Cloud Monitoring');
     }
-
     return pointsToExport.length;
   } catch (error) {
     log.warn(
       { error: String(error), pointCount: pointsToExport.length },
       'Failed to export metrics'
     );
-    // Re-add points to buffer for retry (limited)
     if (metricBuffer.points.length < 500) {
       metricBuffer.points.push(...pointsToExport.slice(0, 100));
     }
@@ -360,7 +415,7 @@ export function startMetricsExport(): void {
     return;
   }
 
-  const intervalMs = config.exportIntervalMs || 60000;
+  const intervalMs = config.exportIntervalMs ?? 60000;
   registerInterval(
     CLOUD_METRICS_EXPORT_INTERVAL,
     () => {

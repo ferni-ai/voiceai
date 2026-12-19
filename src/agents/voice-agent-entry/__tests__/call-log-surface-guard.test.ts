@@ -35,6 +35,10 @@ const SURFACE = [
   'src/services/outreach/call-result-watch.ts',
   'src/services/outreach/owner-room.ts',
   'src/services/outreach/call-transcript-intelligence.ts',
+  // #4469: how earlier calls ended, read for the next call, its signature, and its context lines.
+  'src/services/outreach/prior-calls.ts',
+  'src/agents/voice-agent-entry/on-behalf-signed-context.ts',
+  'src/intelligence/context-builders/external/prior-call-lines.ts',
   'src/intelligence/context-builders/external/inbound-call-context.ts',
   'src/intelligence/context-builders/external/outbound-call-context.ts',
   'src/intelligence/context-builders/external/proactive-session-context.ts',
@@ -78,6 +82,10 @@ const SURFACE = [
   // Ferni's own lines pass here, and a TTS error can echo one: lengths and error classes only.
   'src/speech/coordination/speech-coordinator.ts',
   'src/speech/coordination/session-integration.ts',
+  // A routine's or workflow's actions: the message it speaks, a reminder's text and a music or
+  // custom-action query are what its owner wrote, so each is a length.
+  'src/api/life-automation-routes.ts',
+  'src/services/workflows/action-executor.ts',
   // Every tool call's arguments and output pass this: names and sizes only (#4442).
   'src/agents/voice-agent/tool-tracking-handler.ts',
   // #4392: what the person said they'd do, their commitments, and Ferni's handoff line.
@@ -123,6 +131,13 @@ const REQUIRED = [
   // Ferni's own lines pass here, and a TTS error can echo one (#4448): lengths, error classes.
   'src/speech/coordination/speech-coordinator.ts',
   'src/speech/coordination/session-integration.ts',
+  // #4469 (owner, 11-29): the next call knows how earlier ones ended, never what anyone said.
+  'src/services/outreach/prior-calls.ts',
+  'src/agents/voice-agent-entry/on-behalf-signed-context.ts',
+  'src/intelligence/context-builders/external/prior-call-lines.ts',
+  // A routine's spoken message, reminder text and queries: lengths only.
+  'src/api/life-automation-routes.ts',
+  'src/services/workflows/action-executor.ts',
 ];
 
 /**
@@ -239,6 +254,29 @@ describe('the call and turn logs', () => {
     expect(offences(path, planted, EXEMPT)).not.toEqual([]);
   });
 
+  // A routine's or workflow's actions log what their owner wrote as lengths. Each plant puts the
+  // words back in one action's log line, in both copies of the action runner, and must be caught.
+  const PLANTS: Array<[string, string, string]> = [
+    ['the spoken message', 'sent, messageLength }', 'sent, message: params.message }'],
+    ['the reminder text', '{ userId, messageLength }', '{ userId, message: params.message }'],
+    ['the music query', '{ userId, queryLength, room', '{ userId, query, room'],
+    ['the custom query', 'integration, queryLength }', 'integration, query: params.query }'],
+  ];
+  const RUNNERS = [
+    'src/api/life-automation-routes.ts',
+    'src/services/workflows/action-executor.ts',
+  ];
+  it.each(RUNNERS.flatMap((path) => PLANTS.map(([what, from, to]) => [what, path, from, to])))(
+    '%s put back in %s is caught',
+    (_, path, from, to) => {
+      const src = readFileSync(path, 'utf8');
+      const planted = src.replace(from, to);
+      expect(planted).not.toBe(src);
+      expect(offences(path, src, EXEMPT)).toEqual([]);
+      expect(offences(path, planted, EXEMPT)).not.toEqual([]);
+    }
+  );
+
   it('a whole tool event put back in the tool logs is caught (#4442)', () => {
     const tracker = 'src/agents/voice-agent/tool-tracking-handler.ts';
     const trackerSrc = readFileSync(tracker, 'utf8');
@@ -249,6 +287,35 @@ describe('the call and turn logs', () => {
     expect(whole).not.toBe(trackerSrc);
     expect(offences(tracker, trackerSrc, EXEMPT)).toEqual([]);
     expect(offences(tracker, whole, EXEMPT).some((o) => o.includes('event'))).toBe(true);
+  });
+
+  // #4469: reading earlier calls logs a call id and a count. Each plant logs what a call was for,
+  // what the person called said, or the entries whole, and must be caught.
+  const PRIOR = 'src/services/outreach/prior-calls.ts';
+  const COUNTED = '{ callId: dispatch.callId, lastCalls: lastCalls.length }';
+  it.each([
+    [
+      'the purpose in a field',
+      COUNTED,
+      '{ callId: dispatch.callId, asked: lastCallOf(results[0] ?? {})[0]?.ownerPurpose }',
+    ],
+    ['the entries whole', COUNTED, '{ callId: dispatch.callId, lastCalls }'],
+    [
+      'the outcome text in a field',
+      COUNTED,
+      '{ callId: dispatch.callId, said: results[0]?.outcome?.message }',
+    ],
+    [
+      'the purpose in the message',
+      "lastCalls.length }, 'ON_BEHALF_PRIOR_CALLS')",
+      'lastCalls.length }, `ON_BEHALF_PRIOR_CALLS: ${lastCalls[0]?.ownerPurpose}`)',
+    ],
+  ])('the earlier-calls read logs a count, never content: %s is caught', (_, from, to) => {
+    const src = readFileSync(PRIOR, 'utf8');
+    const planted = src.replace(from, to);
+    expect(planted).not.toBe(src);
+    expect(offences(PRIOR, src, EXEMPT)).toEqual([]);
+    expect(offences(PRIOR, planted, EXEMPT)).not.toEqual([]);
   });
 
   it('keeps covering every file a leak was fixed in', () => {

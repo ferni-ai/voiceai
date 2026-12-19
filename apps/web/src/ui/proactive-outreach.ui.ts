@@ -296,7 +296,7 @@ function injectStyles(): void {
       left: var(--space-md, 16px);
       width: 24px;
       height: 24px;
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
     }
 
     .proactive-outreach__icon svg {

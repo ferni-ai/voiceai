@@ -34,6 +34,12 @@ export type EmptyStateType =
   | 'music-dashboard'
   | 'activity';
 
+export interface EmptyStateOptions {
+  compact?: boolean;
+  actionLabel?: string;
+  onAction?: () => void;
+}
+
 interface EmptyStateConfig {
   icon: string;
   headline: string;
@@ -178,6 +184,26 @@ const EMPTY_STATE_STYLES = `
     border-radius: var(--radius-full, 9999px);
   }
 
+  .ferni-empty-state__action {
+    margin-top: var(--space-2);
+    min-height: var(--tap-target-min, 44px);
+    padding: var(--space-2) var(--space-6);
+    border: none;
+    border-radius: var(--radius-full);
+    background: var(--color-accent-primary);
+    color: var(--color-text-on-accent);
+    font-family: var(--font-body);
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-semibold);
+    cursor: pointer;
+    transition: opacity var(--duration-fast) var(--ease-standard);
+  }
+
+  .ferni-empty-state__action:hover,
+  .ferni-empty-state__action:focus-visible {
+    opacity: 0.9;
+  }
+
   /* Compact variant */
   .ferni-empty-state--compact {
     padding: var(--space-4, 16px);
@@ -263,8 +289,15 @@ function resolveContent(type: EmptyStateType): EmptyStateConfig {
  * const emptyState = createEmptyState('growth-journal');
  * container.appendChild(emptyState);
  */
-export function createEmptyState(type: EmptyStateType, compact = false): HTMLElement {
+export function createEmptyState(
+  type: EmptyStateType,
+  compactOrOptions: boolean | EmptyStateOptions = false
+): HTMLElement {
   injectStyles();
+
+  const opts: EmptyStateOptions =
+    typeof compactOrOptions === 'boolean' ? { compact: compactOrOptions } : compactOrOptions;
+  const compact = Boolean(opts.compact);
 
   const config = resolveContent(type);
   const container = document.createElement('div');
@@ -295,6 +328,16 @@ export function createEmptyState(type: EmptyStateType, compact = false): HTMLEle
     encouragement.className = 'ferni-empty-state__encouragement';
     encouragement.textContent = config.encouragement;
     container.appendChild(encouragement);
+  }
+
+  // Action button (optional)
+  if (opts.actionLabel && opts.onAction) {
+    const actionBtn = document.createElement('button');
+    actionBtn.type = 'button';
+    actionBtn.className = 'ferni-empty-state__action';
+    actionBtn.textContent = opts.actionLabel;
+    actionBtn.addEventListener('click', opts.onAction);
+    container.appendChild(actionBtn);
   }
 
   return container;

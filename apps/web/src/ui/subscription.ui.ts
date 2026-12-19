@@ -1,31 +1,10 @@
 /**
- * Subscription UI - Founders Fund Experience
- *
- * Philosophy: "We're not selling a product. We're inviting you to build something with us."
- *
- * FOUNDERS FUND PRINCIPLES:
- *   - "Chip in" not "subscribe"
- *   - Features are thank-you perks, not unlocks
- *   - Free is celebrated, not a limitation
- *   - No pressure, no guilt, no urgency
- *
- * DESIGN PRINCIPLES:
- *   - Centered floating modal (per brand guidelines)
- *   - Warm, human language (not corporate)
- *   - Show impact: "X Founders keep Ferni free for Y people"
- *   - Graceful limits without shame
- *
- * ACCESSIBILITY (WCAG AA):
- *   - Full keyboard navigation (Tab, Shift+Tab, Enter, Escape)
- *   - Focus trap within modal
- *   - ARIA labels and roles for screen readers
- *   - Color contrast 4.5:1 minimum
- *   - Respects prefers-reduced-motion
- *   - Focus indicators visible
+ * Subscription UI - Founders Fund Experience (WCAG AA modal with focus trap & reduced motion).
  */
 
 import { DURATION, EASING, STAGGER } from '../config/animation-constants.js';
 import { t } from '../i18n/index.js';
+import { getFirebaseUid } from '../services/firebase-auth.service.js';
 import { modalCoordinator } from '../services/modal-coordinator.service.js';
 import { isPaywallOn, recordPaywallFlag } from '../services/paywall.service.js';
 import { teamUnlockService } from '../services/team-unlock.service.js';
@@ -457,7 +436,8 @@ function shouldBypassSubscription(userId: string): boolean {
 }
 
 export async function loadStatus(): Promise<SubscriptionStatus | null> {
-  const deviceId = appState.getState().deviceId;
+  const state = appState.getState();
+  const deviceId = state.deviceId;
   if (!deviceId) return null;
 
   // Check for admin bypass
@@ -474,12 +454,19 @@ export async function loadStatus(): Promise<SubscriptionStatus | null> {
         atLimit: false,
       },
       canUpgrade: false,
-    } as SubscriptionStatus;
+    };
 
     // FIX: Sync tier to team unlock service for bypass users
     teamUnlockService.setTier('partner');
 
     return status;
+  }
+
+  // Skip calling /subscription/status when not signed in (stops 401 log spam on anonymous loads)
+  const signedInUid = state.firebaseUid || getFirebaseUid();
+  if (!signedInUid) {
+    log.debug('Skipping subscription status fetch while signed out');
+    return null;
   }
 
   try {
@@ -1100,7 +1087,7 @@ function injectStyles(): void {
       font-weight: 600;
       letter-spacing: 0.1em;
       text-transform: uppercase;
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
       margin-bottom: var(--space-2, 8px);
     }
     
@@ -1128,7 +1115,7 @@ function injectStyles(): void {
       padding: var(--space-4, 16px);
       background: var(--persona-tint, rgba(74, 103, 65, 0.1));
       border-radius: var(--radius-full, 9999px);
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
     }
     
     .limit-icon svg {
@@ -1263,7 +1250,7 @@ function injectStyles(): void {
       width: 16px;
       height: 16px;
       min-width: 16px;
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
       flex-shrink: 0;
     }
     
@@ -1274,7 +1261,7 @@ function injectStyles(): void {
       padding: var(--space-3, 12px) var(--space-4, 16px);
       border: 2px solid var(--persona-primary, #4a6741);
       background: transparent;
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
       font-size: 1rem;
       font-weight: 600;
       border-radius: var(--radius-lg, 12px);
@@ -1423,7 +1410,7 @@ function injectStyles(): void {
         var(--persona-tint, rgba(74, 103, 65, 0.05)) 100%
       );
       border-radius: var(--radius-full, 9999px);
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
       margin-bottom: var(--space-4, 16px);
       animation: celebration-pulse 2s ease-in-out infinite;
     }
@@ -1593,7 +1580,7 @@ function injectStyles(): void {
       }
       
       .subscription-eyebrow {
-        color: var(--persona-primary, #6a8a61);
+        color: var(--color-accent-text);
       }
       
       .subscription-close {

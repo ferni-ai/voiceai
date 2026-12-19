@@ -377,19 +377,19 @@ export class AgentOrchestrator {
     const talk = isSwappable(currentAgent) ? talkThroughFor(currentAgent, this.sessionId) : null;
     const swap = singleSessionHandoffs() && isSwappable(currentAgent) ? currentAgent : null;
     const spawnNext = async () => {
-      const { preBriefing, summary } = await briefFromDesk(desk, this.userId, request);
+      const b = await briefFromDesk(desk, this.userId, request, currentAgent);
       const briefed = await briefing; // bounded (handoff-brief.ts), and mostly done by now
       const agent = await this.spawnAgent(request.targetPersonaId, {
         room: this.room,
         userParticipant: this.userParticipant,
-        conversationSummary: withBrief(briefed, summary),
+        conversationSummary: withBrief(briefed, b.summary),
         recentMessages: request.recentMessages,
         userName: request.userName,
         isHandoff: true,
         previousPersonaId,
         callSession: swap?.session,
       });
-      return { newAgent: agent, briefed, preBriefing };
+      return { newAgent: agent, briefed, preBriefing: b.preBriefing };
     };
     // HANDOFF_FAST_ARRIVAL: the teammate is set up while the goodbye plays (handoff-fast-arrival.ts)
     const fast = swap !== null && handoffFastArrival();
@@ -435,7 +435,7 @@ export class AgentOrchestrator {
           newAgentId: newAgent.id,
           personaId: request.targetPersonaId,
           durationMs: Date.now() - step3Start,
-          hadPreBriefing: desk ? !deskIsEmpty(desk) : !!preBriefing, // HANDOFF_DESK: briefed by the desk
+          hadPreBriefing: !!preBriefing || (desk ? !deskIsEmpty(desk) : false), // live pre_briefings or desk
         },
         '🎭 [HANDOFF STEP 3/5] ✅ New agent spawned'
       );

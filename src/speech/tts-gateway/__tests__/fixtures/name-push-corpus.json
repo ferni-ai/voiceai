@@ -37,15 +37,13 @@
     "Hey, morning. "
    ],
    "tts.on.whole": [
-    "Hey Sam. ",
-    "Morning. "
+    "Hey Sam. Morning. "
    ],
    "gate.hello.on.whole": [
     "Hey Sam. Morning."
    ],
    "call.hello.on.whole": [
-    "Hey Sam. ",
-    "Morning. "
+    "Hey Sam. Morning. "
    ],
    "gate.midcall.on.whole": [
     "Morning."
@@ -54,8 +52,7 @@
     "Morning. "
    ],
    "tts.on.words": [
-    "Hey Sam. ",
-    "Morning. "
+    "Hey Sam. Morning. "
    ],
    "gate.hello.on.words": [
     "Hey",
@@ -63,8 +60,7 @@
     ", morning."
    ],
    "call.hello.on.words": [
-    "Hey Sam. ",
-    "Morning. "
+    "Hey Sam. Morning. "
    ],
    "gate.midcall.on.words": [
     "Hey",
@@ -115,15 +111,13 @@
     "Hey, still up? "
    ],
    "tts.on.whole": [
-    "Hey Sam. ",
-    "Still up? "
+    "Hey Sam. Still up? "
    ],
    "gate.hello.on.whole": [
     "Hey Sam. Still up?"
    ],
    "call.hello.on.whole": [
-    "Hey Sam. ",
-    "Still up? "
+    "Hey Sam. Still up? "
    ],
    "gate.midcall.on.whole": [
     "Still up?"
@@ -132,8 +126,7 @@
     "Still up? "
    ],
    "tts.on.words": [
-    "Hey Sam. ",
-    "Still up? "
+    "Hey Sam. Still up? "
    ],
    "gate.hello.on.words": [
     "Hey",
@@ -142,8 +135,7 @@
     " up?"
    ],
    "call.hello.on.words": [
-    "Hey Sam. ",
-    "Still up? "
+    "Hey Sam. Still up? "
    ],
    "gate.midcall.on.words": [
     "Hey",
@@ -195,15 +187,13 @@
     "Hey, what's up? "
    ],
    "tts.on.whole": [
-    "Hey Sam. ",
-    "What's up? "
+    "Hey Sam. What's up? "
    ],
    "gate.hello.on.whole": [
     "Hey Sam. What's up?"
    ],
    "call.hello.on.whole": [
-    "Hey Sam. ",
-    "What's up? "
+    "Hey Sam. What's up? "
    ],
    "gate.midcall.on.whole": [
     "What's up?"
@@ -212,8 +202,7 @@
     "What's up? "
    ],
    "tts.on.words": [
-    "Hey Sam. ",
-    "What's up? "
+    "Hey Sam. What's up? "
    ],
    "gate.hello.on.words": [
     "Hey",
@@ -222,8 +211,7 @@
     " up?"
    ],
    "call.hello.on.words": [
-    "Hey Sam. ",
-    "What's up? "
+    "Hey Sam. What's up? "
    ],
    "gate.midcall.on.words": [
     "Hey",
@@ -297,15 +285,13 @@
     "Hey, did that keyboard survive the afternoon or are we still looking at rice? "
    ],
    "tts.on.whole": [
-    "Hey Sam. ",
-    "Did that keyboard survive the afternoon or are we still looking at rice? "
+    "Hey Sam. Did that keyboard survive the afternoon or are we still looking at rice? "
    ],
    "gate.hello.on.whole": [
     "Hey Sam. Did that keyboard survive the afternoon or are we still looking at rice?"
    ],
    "call.hello.on.whole": [
-    "Hey Sam. ",
-    "Did that keyboard survive the afternoon or are we still looking at rice? "
+    "Hey Sam. Did that keyboard survive the afternoon or are we still looking at rice? "
    ],
    "gate.midcall.on.whole": [
     "Did that keyboard survive the afternoon or are we still looking at rice?"
@@ -314,8 +300,7 @@
     "Did that keyboard survive the afternoon or are we still looking at rice? "
    ],
    "tts.on.words": [
-    "Hey Sam. ",
-    "Did that keyboard survive the afternoon or are we still looking at rice? "
+    "Hey Sam. Did that keyboard survive the afternoon or are we still looking at rice? "
    ],
    "gate.hello.on.words": [
     "Hey",
@@ -335,8 +320,7 @@
     " rice?"
    ],
    "call.hello.on.words": [
-    "Hey Sam. ",
-    "Did that keyboard survive the afternoon or are we still looking at rice? "
+    "Hey Sam. Did that keyboard survive the afternoon or are we still looking at rice? "
    ],
    "gate.midcall.on.words": [
     "Hey",
@@ -666,15 +650,13 @@
     "Hey, what are you up to this evening? "
    ],
    "tts.on.whole": [
-    "Hey Sam. ",
-    "What are you up to this evening? "
+    "Hey Sam. What are you up to this evening? "
    ],
    "gate.hello.on.whole": [
     "Hey Sam. What are you up to this evening?"
    ],
    "call.hello.on.whole": [
-    "Hey Sam. ",
-    "What are you up to this evening? "
+    "Hey Sam. What are you up to this evening? "
    ],
    "gate.midcall.on.whole": [
     "What are you up to this evening?"
@@ -683,8 +665,7 @@
     "What are you up to this evening? "
    ],
    "tts.on.words": [
-    "Hey Sam. ",
-    "What are you up to this evening? "
+    "Hey Sam. What are you up to this evening? "
    ],
    "gate.hello.on.words": [
     "Hey",
@@ -698,8 +679,7 @@
     " evening?"
    ],
    "call.hello.on.words": [
-    "Hey Sam. ",
-    "What are you up to this evening? "
+    "Hey Sam. What are you up to this evening? "
    ],
    "gate.midcall.on.words": [
     "Hey",
@@ -768,17 +748,13 @@
     "How's it going? "
    ],
    "tts.on.whole": [
-    "Hey Sam. ",
-    "Afternoon. ",
-    "How's it going? "
+    "Hey Sam. Afternoon. How's it going? "
    ],
    "gate.hello.on.whole": [
     "Hey Sam. Afternoon.<break time=\"80ms\"/> How's it going?"
    ],
    "call.hello.on.whole": [
-    "Hey Sam. ",
-    "Afternoon. ",
-    "How's it going? "
+    "Hey Sam. Afternoon. How's it going? "
    ],
    "gate.midcall.on.whole": [
     "Afternoon.<break time=\"80ms\"/> How's it going?"
@@ -788,9 +764,7 @@
     "How's it going? "
    ],
    "tts.on.words": [
-    "Hey Sam. ",
-    "Afternoon. ",
-    "How's it going? "
+    "Hey Sam. Afternoon. How's it going? "
    ],
    "gate.hello.on.words": [
     "Hey",
@@ -802,9 +776,7 @@
     " going?"
    ],
    "call.hello.on.words": [
-    "Hey Sam. ",
-    "Afternoon. ",
-    "How's it going? "
+    "Hey Sam. Afternoon. How's it going? "
    ],
    "gate.midcall.on.words": [
     "Hey",
@@ -1015,15 +987,13 @@
   "name": "Sam",
   "main": {
    "tts.off.whole": [
-    "Morning, Sam. ",
-    "How'd those back-to-back cleanings go? "
+    "Morning, Sam. How'd those back-to-back cleanings go? "
    ],
    "gate.hello.off.whole": [
     "Morning, Sam.<break time=\"80ms\"/> How'd those back-to-back cleanings go?"
    ],
    "call.hello.off.whole": [
-    "Morning, Sam. ",
-    "How'd those back-to-back cleanings go? "
+    "Morning, Sam. How'd those back-to-back cleanings go? "
    ],
    "gate.midcall.off.whole": [
     "Morning.<break time=\"80ms\"/> How'd those back-to-back cleanings go?"
@@ -1033,8 +1003,7 @@
     "How'd those back-to-back cleanings go? "
    ],
    "tts.off.words": [
-    "Morning, Sam. ",
-    "How'd those back-to-back cleanings go? "
+    "Morning, Sam. How'd those back-to-back cleanings go? "
    ],
    "gate.hello.off.words": [
     "Morning,",
@@ -1047,8 +1016,7 @@
     " go?"
    ],
    "call.hello.off.words": [
-    "Morning, Sam. ",
-    "How'd those back-to-back cleanings go? "
+    "Morning, Sam. How'd those back-to-back cleanings go? "
    ],
    "gate.midcall.off.words": [
     "Morning",
@@ -1065,17 +1033,13 @@
     "How'd those back-to-back cleanings go? "
    ],
    "tts.on.whole": [
-    "Hey Sam. ",
-    "Morning. ",
-    "How'd those back-to-back cleanings go? "
+    "Hey Sam. Morning. How'd those back-to-back cleanings go? "
    ],
    "gate.hello.on.whole": [
     "Morning, Sam.<break time=\"80ms\"/> How'd those back-to-back cleanings go?"
    ],
    "call.hello.on.whole": [
-    "Hey Sam. ",
-    "Morning. ",
-    "How'd those back-to-back cleanings go? "
+    "Hey Sam. Morning. How'd those back-to-back cleanings go? "
    ],
    "gate.midcall.on.whole": [
     "Morning.<break time=\"80ms\"/> How'd those back-to-back cleanings go?"
@@ -1085,9 +1049,7 @@
     "How'd those back-to-back cleanings go? "
    ],
    "tts.on.words": [
-    "Hey Sam. ",
-    "Morning. ",
-    "How'd those back-to-back cleanings go? "
+    "Hey Sam. Morning. How'd those back-to-back cleanings go? "
    ],
    "gate.hello.on.words": [
     "Morning,",
@@ -1100,9 +1062,7 @@
     " go?"
    ],
    "call.hello.on.words": [
-    "Hey Sam. ",
-    "Morning. ",
-    "How'd those back-to-back cleanings go? "
+    "Hey Sam. Morning. How'd those back-to-back cleanings go? "
    ],
    "gate.midcall.on.words": [
     "Morning",
@@ -1184,16 +1144,14 @@
     "Good afternoon, how are you holding up today? "
    ],
    "tts.on.whole": [
-    "Hi Sam. ",
-    "It's Ferni. ",
+    "Hi Sam. It's Ferni. ",
     "Good afternoon, how are you holding up today? "
    ],
    "gate.hello.on.whole": [
     "Hi Sam. It's Ferni.<break time=\"80ms\"/> Good afternoon, how are you holding up today?"
    ],
    "call.hello.on.whole": [
-    "Hi Sam. ",
-    "It's Ferni. ",
+    "Hi Sam. It's Ferni. ",
     "Good afternoon, how are you holding up today? "
    ],
    "gate.midcall.on.whole": [
@@ -1204,8 +1162,7 @@
     "Good afternoon, how are you holding up today? "
    ],
    "tts.on.words": [
-    "Hi Sam. ",
-    "It's Ferni. ",
+    "Hi Sam. It's Ferni. ",
     "Good afternoon, how are you holding up today? "
    ],
    "gate.hello.on.words": [
@@ -1224,8 +1181,7 @@
     " today?"
    ],
    "call.hello.on.words": [
-    "Hi Sam. ",
-    "It's Ferni. ",
+    "Hi Sam. It's Ferni. ",
     "Good afternoon, how are you holding up today? "
    ],
    "gate.midcall.on.words": [
@@ -1253,15 +1209,13 @@
   "name": "Sam",
   "main": {
    "tts.off.whole": [
-    "Hey Sam. ",
-    "Heard you've got a question about a stock. "
+    "Hey Sam. Heard you've got a question about a stock. "
    ],
    "gate.hello.off.whole": [
     "Hey Sam.<break time=\"80ms\"/> Heard you've got a question about a stock."
    ],
    "call.hello.off.whole": [
-    "Hey Sam. ",
-    "Heard you've got a question about a stock. "
+    "Hey Sam. Heard you've got a question about a stock. "
    ],
    "gate.midcall.off.whole": [
     "<Break time=\"80ms\"/> Heard you've got a question about a stock."
@@ -1270,8 +1224,7 @@
     "Heard you've got a question about a stock. "
    ],
    "tts.off.words": [
-    "Hey Sam. ",
-    "Heard you've got a question about a stock. "
+    "Hey Sam. Heard you've got a question about a stock. "
    ],
    "gate.hello.off.words": [
     "Hey",
@@ -1287,8 +1240,7 @@
     " stock."
    ],
    "call.hello.off.words": [
-    "Hey Sam. ",
-    "Heard you've got a question about a stock. "
+    "Hey Sam. Heard you've got a question about a stock. "
    ],
    "gate.midcall.off.words": [
     "Hey",
@@ -1308,15 +1260,13 @@
     "Heard you've got a question about a stock. "
    ],
    "tts.on.whole": [
-    "Hey Sam. ",
-    "Heard you've got a question about a stock. "
+    "Hey Sam. Heard you've got a question about a stock. "
    ],
    "gate.hello.on.whole": [
     "Hey Sam.<break time=\"80ms\"/> Heard you've got a question about a stock."
    ],
    "call.hello.on.whole": [
-    "Hey Sam. ",
-    "Heard you've got a question about a stock. "
+    "Hey Sam. Heard you've got a question about a stock. "
    ],
    "gate.midcall.on.whole": [
     "<Break time=\"80ms\"/> Heard you've got a question about a stock."
@@ -1325,8 +1275,7 @@
     "Heard you've got a question about a stock. "
    ],
    "tts.on.words": [
-    "Hey Sam. ",
-    "Heard you've got a question about a stock. "
+    "Hey Sam. Heard you've got a question about a stock. "
    ],
    "gate.hello.on.words": [
     "Hey",
@@ -1342,8 +1291,7 @@
     " stock."
    ],
    "call.hello.on.words": [
-    "Hey Sam. ",
-    "Heard you've got a question about a stock. "
+    "Hey Sam. Heard you've got a question about a stock. "
    ],
    "gate.midcall.on.words": [
     "Hey",
@@ -1406,15 +1354,13 @@
     "Hey, up late tonight? "
    ],
    "tts.on.whole": [
-    "Hey Sam. ",
-    "Up late tonight? "
+    "Hey Sam. Up late tonight? "
    ],
    "gate.hello.on.whole": [
     "Hey Sam. Up late tonight?"
    ],
    "call.hello.on.whole": [
-    "Hey Sam. ",
-    "Up late tonight? "
+    "Hey Sam. Up late tonight? "
    ],
    "gate.midcall.on.whole": [
     "Up late tonight?"
@@ -1423,8 +1369,7 @@
     "Up late tonight? "
    ],
    "tts.on.words": [
-    "Hey Sam. ",
-    "Up late tonight? "
+    "Hey Sam. Up late tonight? "
    ],
    "gate.hello.on.words": [
     "Hey",
@@ -1434,8 +1379,7 @@
     " tonight?"
    ],
    "call.hello.on.words": [
-    "Hey Sam. ",
-    "Up late tonight? "
+    "Hey Sam. Up late tonight? "
    ],
    "gate.midcall.on.words": [
     "Hey",
@@ -1494,15 +1438,13 @@
     "Hey, how's that keyboard holding up? "
    ],
    "tts.on.whole": [
-    "Hey Sam. ",
-    "How's that keyboard holding up? "
+    "Hey Sam. How's that keyboard holding up? "
    ],
    "gate.hello.on.whole": [
     "Hey Sam. How's that keyboard holding up?"
    ],
    "call.hello.on.whole": [
-    "Hey Sam. ",
-    "How's that keyboard holding up? "
+    "Hey Sam. How's that keyboard holding up? "
    ],
    "gate.midcall.on.whole": [
     "How's that keyboard holding up?"
@@ -1511,8 +1453,7 @@
     "How's that keyboard holding up? "
    ],
    "tts.on.words": [
-    "Hey Sam. ",
-    "How's that keyboard holding up? "
+    "Hey Sam. How's that keyboard holding up? "
    ],
    "gate.hello.on.words": [
     "Hey",
@@ -1524,8 +1465,7 @@
     " up?"
    ],
    "call.hello.on.words": [
-    "Hey Sam. ",
-    "How's that keyboard holding up? "
+    "Hey Sam. How's that keyboard holding up? "
    ],
    "gate.midcall.on.words": [
     "Hey",
@@ -1582,15 +1522,13 @@
     "Hey, back again already? "
    ],
    "tts.on.whole": [
-    "Hey Sam. ",
-    "Back again already? "
+    "Hey Sam. Back again already? "
    ],
    "gate.hello.on.whole": [
     "Hey Sam. Back again already?"
    ],
    "call.hello.on.whole": [
-    "Hey Sam. ",
-    "Back again already? "
+    "Hey Sam. Back again already? "
    ],
    "gate.midcall.on.whole": [
     "Back again already?"
@@ -1599,8 +1537,7 @@
     "Back again already? "
    ],
    "tts.on.words": [
-    "Hey Sam. ",
-    "Back again already? "
+    "Hey Sam. Back again already? "
    ],
    "gate.hello.on.words": [
     "Hey",
@@ -1610,8 +1547,7 @@
     " already?"
    ],
    "call.hello.on.words": [
-    "Hey Sam. ",
-    "Back again already? "
+    "Hey Sam. Back again already? "
    ],
    "gate.midcall.on.words": [
     "Hey",
@@ -3056,15 +2992,15 @@
   "name": "Sam",
   "main": {
    "tts.off.whole": [
-    "Man, Sam. ",
-    "Is it the same thing as last time, or something new? "
+    "Man, Sam. Is it the same thing as last time, ",
+    "or something new? "
    ],
    "gate.hello.off.whole": [
     "Man, Sam.<break time=\"80ms\"/> Is it the same thing as last time, or something new?"
    ],
    "call.hello.off.whole": [
-    "Man, Sam. ",
-    "Is it the same thing as last time, or something new? "
+    "Man, Sam. Is it the same thing as last time, ",
+    "or something new? "
    ],
    "gate.midcall.off.whole": [
     "Man.<break time=\"80ms\"/> Is it the same thing as last time, or something new?"
@@ -3074,8 +3010,8 @@
     "Is it the same thing as last time, or something new? "
    ],
    "tts.off.words": [
-    "Man, Sam. ",
-    "Is it the same thing as last time, or something new? "
+    "Man, Sam. Is it the same thing as last time, ",
+    "or something new? "
    ],
    "gate.hello.off.words": [
     "Man,",
@@ -3094,8 +3030,8 @@
     " new?"
    ],
    "call.hello.off.words": [
-    "Man, Sam. ",
-    "Is it the same thing as last time, or something new? "
+    "Man, Sam. Is it the same thing as last time, ",
+    "or something new? "
    ],
    "gate.midcall.off.words": [
     "Man",
@@ -3118,15 +3054,15 @@
     "Is it the same thing as last time, or something new? "
    ],
    "tts.on.whole": [
-    "Man, Sam. ",
-    "Is it the same thing as last time, or something new? "
+    "Man, Sam. Is it the same thing as last time, ",
+    "or something new? "
    ],
    "gate.hello.on.whole": [
     "Man, Sam.<break time=\"80ms\"/> Is it the same thing as last time, or something new?"
    ],
    "call.hello.on.whole": [
-    "Man, Sam. ",
-    "Is it the same thing as last time, or something new? "
+    "Man, Sam. Is it the same thing as last time, ",
+    "or something new? "
    ],
    "gate.midcall.on.whole": [
     "Man.<break time=\"80ms\"/> Is it the same thing as last time, or something new?"
@@ -3136,8 +3072,8 @@
     "Is it the same thing as last time, or something new? "
    ],
    "tts.on.words": [
-    "Man, Sam. ",
-    "Is it the same thing as last time, or something new? "
+    "Man, Sam. Is it the same thing as last time, ",
+    "or something new? "
    ],
    "gate.hello.on.words": [
     "Man,",
@@ -3156,8 +3092,8 @@
     " new?"
    ],
    "call.hello.on.words": [
-    "Man, Sam. ",
-    "Is it the same thing as last time, or something new? "
+    "Man, Sam. Is it the same thing as last time, ",
+    "or something new? "
    ],
    "gate.midcall.on.words": [
     "Man",
@@ -3695,16 +3631,14 @@
     "How's it going? "
    ],
    "tts.on.whole": [
-    "Hi Sam. ",
-    "It's Ferni. ",
+    "Hi Sam. It's Ferni. ",
     "How's it going? "
    ],
    "gate.hello.on.whole": [
     "Hi Sam. It's Ferni.<break time=\"80ms\"/> How's it going?"
    ],
    "call.hello.on.whole": [
-    "Hi Sam. ",
-    "It's Ferni. ",
+    "Hi Sam. It's Ferni. ",
     "How's it going? "
    ],
    "gate.midcall.on.whole": [
@@ -3715,8 +3649,7 @@
     "How's it going? "
    ],
    "tts.on.words": [
-    "Hi Sam. ",
-    "It's Ferni. ",
+    "Hi Sam. It's Ferni. ",
     "How's it going? "
    ],
    "gate.hello.on.words": [
@@ -3730,8 +3663,7 @@
     " going?"
    ],
    "call.hello.on.words": [
-    "Hi Sam. ",
-    "It's Ferni. ",
+    "Hi Sam. It's Ferni. ",
     "How's it going? "
    ],
    "gate.midcall.on.words": [
@@ -3809,15 +3741,15 @@
     "good morning, how are you doing today? "
    ],
    "tts.on.whole": [
-    "Hi Sam. ",
-    "It's Ferni, good morning, how are you doing today? "
+    "Hi Sam. It's Ferni, ",
+    "good morning, how are you doing today? "
    ],
    "gate.hello.on.whole": [
     "Hi Sam. It's Ferni, good morning, how are you doing today?"
    ],
    "call.hello.on.whole": [
-    "Hi Sam. ",
-    "It's Ferni, good morning, how are you doing today? "
+    "Hi Sam. It's Ferni, ",
+    "good morning, how are you doing today? "
    ],
    "gate.midcall.on.whole": [
     "It's Ferni, good morning, how are you doing today?"
@@ -3827,8 +3759,8 @@
     "how are you doing today? "
    ],
    "tts.on.words": [
-    "Hi Sam. ",
-    "It's Ferni, good morning, how are you doing today? "
+    "Hi Sam. It's Ferni, ",
+    "good morning, how are you doing today? "
    ],
    "gate.hello.on.words": [
     "Hi",
@@ -3844,8 +3776,8 @@
     " today?"
    ],
    "call.hello.on.words": [
-    "Hi Sam. ",
-    "It's Ferni, good morning, how are you doing today? "
+    "Hi Sam. It's Ferni, ",
+    "good morning, how are you doing today? "
    ],
    "gate.midcall.on.words": [
     "Hi",
@@ -3870,15 +3802,13 @@
   "name": "Sam",
   "main": {
    "tts.off.whole": [
-    "Hey Sam. ",
-    "You've got a question about a stock? "
+    "Hey Sam. You've got a question about a stock? "
    ],
    "gate.hello.off.whole": [
     "Hey Sam.<break time=\"80ms\"/> You've got a question about a stock?"
    ],
    "call.hello.off.whole": [
-    "Hey Sam. ",
-    "You've got a question about a stock? "
+    "Hey Sam. You've got a question about a stock? "
    ],
    "gate.midcall.off.whole": [
     "<Break time=\"80ms\"/> You've got a question about a stock?"
@@ -3887,8 +3817,7 @@
     "You've got a question about a stock? "
    ],
    "tts.off.words": [
-    "Hey Sam. ",
-    "You've got a question about a stock? "
+    "Hey Sam. You've got a question about a stock? "
    ],
    "gate.hello.off.words": [
     "Hey",
@@ -3903,8 +3832,7 @@
     " stock?"
    ],
    "call.hello.off.words": [
-    "Hey Sam. ",
-    "You've got a question about a stock? "
+    "Hey Sam. You've got a question about a stock? "
    ],
    "gate.midcall.off.words": [
     "Hey",
@@ -3923,15 +3851,13 @@
     "You've got a question about a stock? "
    ],
    "tts.on.whole": [
-    "Hey Sam. ",
-    "You've got a question about a stock? "
+    "Hey Sam. You've got a question about a stock? "
    ],
    "gate.hello.on.whole": [
     "Hey Sam.<break time=\"80ms\"/> You've got a question about a stock?"
    ],
    "call.hello.on.whole": [
-    "Hey Sam. ",
-    "You've got a question about a stock? "
+    "Hey Sam. You've got a question about a stock? "
    ],
    "gate.midcall.on.whole": [
     "<Break time=\"80ms\"/> You've got a question about a stock?"
@@ -3940,8 +3866,7 @@
     "You've got a question about a stock? "
    ],
    "tts.on.words": [
-    "Hey Sam. ",
-    "You've got a question about a stock? "
+    "Hey Sam. You've got a question about a stock? "
    ],
    "gate.hello.on.words": [
     "Hey",
@@ -3956,8 +3881,7 @@
     " stock?"
    ],
    "call.hello.on.words": [
-    "Hey Sam. ",
-    "You've got a question about a stock? "
+    "Hey Sam. You've got a question about a stock? "
    ],
    "gate.midcall.on.words": [
     "Hey",
@@ -4116,8 +4040,7 @@
   "name": "Sam",
   "main": {
    "tts.off.whole": [
-    "Oh, Anna. ",
-    "Got it. ",
+    "Oh, Anna. Got it. ",
     "I will keep that tucked away. ",
     "Denver's a great spot, though I imagine a move like that's a pretty big shift. ",
     "Is she hiking out there too? "
@@ -4126,8 +4049,7 @@
     "Oh, Anna.<break time=\"80ms\"/> Got it.<break time=\"80ms\"/> I will keep that tucked away.<break time=\"80ms\"/> Denver's a great spot, though I imagine a move like that's a pretty big shift.<break time=\"80ms\"/> Is she hiking out there too?"
    ],
    "call.hello.off.whole": [
-    "Oh, Anna. ",
-    "Got it. ",
+    "Oh, Anna. Got it. ",
     "I will keep that tucked away. ",
     "Denver's a great spot, though I imagine a move like that's a pretty big shift. ",
     "Is she hiking out there too? "
@@ -4136,15 +4058,13 @@
     "Oh, Anna.<break time=\"80ms\"/> Got it.<break time=\"80ms\"/> I will keep that tucked away.<break time=\"80ms\"/> Denver's a great spot, though I imagine a move like that's a pretty big shift.<break time=\"80ms\"/> Is she hiking out there too?"
    ],
    "call.midcall.off.whole": [
-    "Oh, Anna. ",
-    "Got it. ",
+    "Oh, Anna. Got it. ",
     "I will keep that tucked away. ",
     "Denver's a great spot, though I imagine a move like that's a pretty big shift. ",
     "Is she hiking out there too? "
    ],
    "tts.off.words": [
-    "Oh, Anna. ",
-    "Got it. ",
+    "Oh, Anna. Got it. ",
     "I will keep that tucked away. ",
     "Denver's a great spot, though I imagine a move like that's a pretty big shift. ",
     "Is she hiking out there too? "
@@ -4187,8 +4107,7 @@
     " too?"
    ],
    "call.hello.off.words": [
-    "Oh, Anna. ",
-    "Got it. ",
+    "Oh, Anna. Got it. ",
     "I will keep that tucked away. ",
     "Denver's a great spot, though I imagine a move like that's a pretty big shift. ",
     "Is she hiking out there too? "
@@ -4231,15 +4150,13 @@
     " too?"
    ],
    "call.midcall.off.words": [
-    "Oh, Anna. ",
-    "Got it. ",
+    "Oh, Anna. Got it. ",
     "I will keep that tucked away. ",
     "Denver's a great spot, though I imagine a move like that's a pretty big shift. ",
     "Is she hiking out there too? "
    ],
    "tts.on.whole": [
-    "Oh, Anna. ",
-    "Got it. ",
+    "Oh, Anna. Got it. ",
     "I will keep that tucked away. ",
     "Denver's a great spot, though I imagine a move like that's a pretty big shift. ",
     "Is she hiking out there too? "
@@ -4248,8 +4165,7 @@
     "Oh, Anna.<break time=\"80ms\"/> Got it.<break time=\"80ms\"/> I will keep that tucked away.<break time=\"80ms\"/> Denver's a great spot, though I imagine a move like that's a pretty big shift.<break time=\"80ms\"/> Is she hiking out there too?"
    ],
    "call.hello.on.whole": [
-    "Oh, Anna. ",
-    "Got it. ",
+    "Oh, Anna. Got it. ",
     "I will keep that tucked away. ",
     "Denver's a great spot, though I imagine a move like that's a pretty big shift. ",
     "Is she hiking out there too? "
@@ -4258,15 +4174,13 @@
     "Oh, Anna.<break time=\"80ms\"/> Got it.<break time=\"80ms\"/> I will keep that tucked away.<break time=\"80ms\"/> Denver's a great spot, though I imagine a move like that's a pretty big shift.<break time=\"80ms\"/> Is she hiking out there too?"
    ],
    "call.midcall.on.whole": [
-    "Oh, Anna. ",
-    "Got it. ",
+    "Oh, Anna. Got it. ",
     "I will keep that tucked away. ",
     "Denver's a great spot, though I imagine a move like that's a pretty big shift. ",
     "Is she hiking out there too? "
    ],
    "tts.on.words": [
-    "Oh, Anna. ",
-    "Got it. ",
+    "Oh, Anna. Got it. ",
     "I will keep that tucked away. ",
     "Denver's a great spot, though I imagine a move like that's a pretty big shift. ",
     "Is she hiking out there too? "
@@ -4309,8 +4223,7 @@
     " too?"
    ],
    "call.hello.on.words": [
-    "Oh, Anna. ",
-    "Got it. ",
+    "Oh, Anna. Got it. ",
     "I will keep that tucked away. ",
     "Denver's a great spot, though I imagine a move like that's a pretty big shift. ",
     "Is she hiking out there too? "
@@ -4353,8 +4266,7 @@
     " too?"
    ],
    "call.midcall.on.words": [
-    "Oh, Anna. ",
-    "Got it. ",
+    "Oh, Anna. Got it. ",
     "I will keep that tucked away. ",
     "Denver's a great spot, though I imagine a move like that's a pretty big shift. ",
     "Is she hiking out there too? "
@@ -7598,26 +7510,22 @@
   "name": "Seth",
   "main": {
    "tts.off.whole": [
-    "Oh hey Seth, ",
-    "how was the run? "
+    "Oh hey Seth, how was the run? "
    ],
    "gate.hello.off.whole": [
     "Oh hey Seth, how was the run?"
    ],
    "call.hello.off.whole": [
-    "Oh hey Seth, ",
-    "how was the run? "
+    "Oh hey Seth, how was the run? "
    ],
    "gate.midcall.off.whole": [
     "Oh hey Seth, how was the run?"
    ],
    "call.midcall.off.whole": [
-    "Oh hey Seth, ",
-    "how was the run? "
+    "Oh hey Seth, how was the run? "
    ],
    "tts.off.words": [
-    "Oh hey Seth, ",
-    "how was the run? "
+    "Oh hey Seth, how was the run? "
    ],
    "gate.hello.off.words": [
     "Oh",
@@ -7629,8 +7537,7 @@
     " run?"
    ],
    "call.hello.off.words": [
-    "Oh hey Seth, ",
-    "how was the run? "
+    "Oh hey Seth, how was the run? "
    ],
    "gate.midcall.off.words": [
     "Oh",
@@ -7642,30 +7549,25 @@
     " run?"
    ],
    "call.midcall.off.words": [
-    "Oh hey Seth, ",
-    "how was the run? "
+    "Oh hey Seth, how was the run? "
    ],
    "tts.on.whole": [
-    "Oh hey Seth, ",
-    "how was the run? "
+    "Oh hey Seth, how was the run? "
    ],
    "gate.hello.on.whole": [
     "Oh hey Seth, how was the run?"
    ],
    "call.hello.on.whole": [
-    "Oh hey Seth, ",
-    "how was the run? "
+    "Oh hey Seth, how was the run? "
    ],
    "gate.midcall.on.whole": [
     "Oh hey Seth, how was the run?"
    ],
    "call.midcall.on.whole": [
-    "Oh hey Seth, ",
-    "how was the run? "
+    "Oh hey Seth, how was the run? "
    ],
    "tts.on.words": [
-    "Oh hey Seth, ",
-    "how was the run? "
+    "Oh hey Seth, how was the run? "
    ],
    "gate.hello.on.words": [
     "Oh",
@@ -7677,8 +7579,7 @@
     " run?"
    ],
    "call.hello.on.words": [
-    "Oh hey Seth, ",
-    "how was the run? "
+    "Oh hey Seth, how was the run? "
    ],
    "gate.midcall.on.words": [
     "Oh",
@@ -7690,8 +7591,7 @@
     " run?"
    ],
    "call.midcall.on.words": [
-    "Oh hey Seth, ",
-    "how was the run? "
+    "Oh hey Seth, how was the run? "
    ]
   }
  },
@@ -7750,9 +7650,7 @@
     "Seth. Morning. How'd you sleep?"
    ],
    "call.hello.on.whole": [
-    "Seth. ",
-    "Morning. ",
-    "How'd you sleep? "
+    "Seth. Morning. How'd you sleep? "
    ],
    "gate.midcall.on.whole": [
     "Morning. How'd you sleep?"
@@ -7773,9 +7671,7 @@
     " sleep?"
    ],
    "call.hello.on.words": [
-    "Seth. ",
-    "Morning. ",
-    "How'd you sleep? "
+    "Seth. Morning. How'd you sleep? "
    ],
    "gate.midcall.on.words": [
     "Morning.",
@@ -7966,26 +7862,22 @@
   "name": "Sam",
   "main": {
    "tts.off.whole": [
-    "Ah, hey Sam, ",
-    "good to hear you. "
+    "Ah, hey Sam, good to hear you. "
    ],
    "gate.hello.off.whole": [
     "Ah, hey Sam, good to hear you."
    ],
    "call.hello.off.whole": [
-    "Ah, hey Sam, ",
-    "good to hear you. "
+    "Ah, hey Sam, good to hear you. "
    ],
    "gate.midcall.off.whole": [
     "Ah, hey Sam, good to hear you."
    ],
    "call.midcall.off.whole": [
-    "Ah, hey Sam, ",
-    "good to hear you. "
+    "Ah, hey Sam, good to hear you. "
    ],
    "tts.off.words": [
-    "Ah, hey Sam, ",
-    "good to hear you. "
+    "Ah, hey Sam, good to hear you. "
    ],
    "gate.hello.off.words": [
     "Ah,",
@@ -7997,8 +7889,7 @@
     " you."
    ],
    "call.hello.off.words": [
-    "Ah, hey Sam, ",
-    "good to hear you. "
+    "Ah, hey Sam, good to hear you. "
    ],
    "gate.midcall.off.words": [
     "Ah",
@@ -8010,30 +7901,25 @@
     " you."
    ],
    "call.midcall.off.words": [
-    "Ah, hey Sam, ",
-    "good to hear you. "
+    "Ah, hey Sam, good to hear you. "
    ],
    "tts.on.whole": [
-    "Ah, hey Sam, ",
-    "good to hear you. "
+    "Ah, hey Sam, good to hear you. "
    ],
    "gate.hello.on.whole": [
     "Ah, hey Sam, good to hear you."
    ],
    "call.hello.on.whole": [
-    "Ah, hey Sam, ",
-    "good to hear you. "
+    "Ah, hey Sam, good to hear you. "
    ],
    "gate.midcall.on.whole": [
     "Ah, hey Sam, good to hear you."
    ],
    "call.midcall.on.whole": [
-    "Ah, hey Sam, ",
-    "good to hear you. "
+    "Ah, hey Sam, good to hear you. "
    ],
    "tts.on.words": [
-    "Ah, hey Sam, ",
-    "good to hear you. "
+    "Ah, hey Sam, good to hear you. "
    ],
    "gate.hello.on.words": [
     "Ah,",
@@ -8045,8 +7931,7 @@
     " you."
    ],
    "call.hello.on.words": [
-    "Ah, hey Sam, ",
-    "good to hear you. "
+    "Ah, hey Sam, good to hear you. "
    ],
    "gate.midcall.on.words": [
     "Ah",
@@ -8058,8 +7943,7 @@
     " you."
    ],
    "call.midcall.on.words": [
-    "Ah, hey Sam, ",
-    "good to hear you. "
+    "Ah, hey Sam, good to hear you. "
    ]
   }
  },
@@ -8118,9 +8002,7 @@
     "Sam. Morning. How'd you sleep?"
    ],
    "call.hello.on.whole": [
-    "Sam. ",
-    "Morning. ",
-    "How'd you sleep? "
+    "Sam. Morning. How'd you sleep? "
    ],
    "gate.midcall.on.whole": [
     "Morning. How'd you sleep?"
@@ -8141,9 +8023,7 @@
     " sleep?"
    ],
    "call.hello.on.words": [
-    "Sam. ",
-    "Morning. ",
-    "How'd you sleep? "
+    "Sam. Morning. How'd you sleep? "
    ],
    "gate.midcall.on.words": [
     "Morning.",
@@ -8460,26 +8340,22 @@
   "name": "Sam",
   "main": {
    "tts.off.whole": [
-    "Okay hey Sam, ",
-    "what's up? "
+    "Okay hey Sam, what's up? "
    ],
    "gate.hello.off.whole": [
     "Okay hey Sam, what's up?"
    ],
    "call.hello.off.whole": [
-    "Okay hey Sam, ",
-    "what's up? "
+    "Okay hey Sam, what's up? "
    ],
    "gate.midcall.off.whole": [
     "Okay hey Sam, what's up?"
    ],
    "call.midcall.off.whole": [
-    "Okay hey Sam, ",
-    "what's up? "
+    "Okay hey Sam, what's up? "
    ],
    "tts.off.words": [
-    "Okay hey Sam, ",
-    "what's up? "
+    "Okay hey Sam, what's up? "
    ],
    "gate.hello.off.words": [
     "Okay",
@@ -8489,8 +8365,7 @@
     " up?"
    ],
    "call.hello.off.words": [
-    "Okay hey Sam, ",
-    "what's up? "
+    "Okay hey Sam, what's up? "
    ],
    "gate.midcall.off.words": [
     "Okay",
@@ -8500,30 +8375,25 @@
     " up?"
    ],
    "call.midcall.off.words": [
-    "Okay hey Sam, ",
-    "what's up? "
+    "Okay hey Sam, what's up? "
    ],
    "tts.on.whole": [
-    "Okay hey Sam, ",
-    "what's up? "
+    "Okay hey Sam, what's up? "
    ],
    "gate.hello.on.whole": [
     "Okay hey Sam, what's up?"
    ],
    "call.hello.on.whole": [
-    "Okay hey Sam, ",
-    "what's up? "
+    "Okay hey Sam, what's up? "
    ],
    "gate.midcall.on.whole": [
     "Okay hey Sam, what's up?"
    ],
    "call.midcall.on.whole": [
-    "Okay hey Sam, ",
-    "what's up? "
+    "Okay hey Sam, what's up? "
    ],
    "tts.on.words": [
-    "Okay hey Sam, ",
-    "what's up? "
+    "Okay hey Sam, what's up? "
    ],
    "gate.hello.on.words": [
     "Okay",
@@ -8533,8 +8403,7 @@
     " up?"
    ],
    "call.hello.on.words": [
-    "Okay hey Sam, ",
-    "what's up? "
+    "Okay hey Sam, what's up? "
    ],
    "gate.midcall.on.words": [
     "Okay",
@@ -8544,8 +8413,7 @@
     " up?"
    ],
    "call.midcall.on.words": [
-    "Okay hey Sam, ",
-    "what's up? "
+    "Okay hey Sam, what's up? "
    ]
   }
  },

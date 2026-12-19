@@ -165,7 +165,6 @@ export async function createShareableContext(params: {
     {
       id,
       type: params.type,
-      fromName: params.fromName,
       toUserId: params.toUserId,
     },
     '🔗 Created shareable family context'

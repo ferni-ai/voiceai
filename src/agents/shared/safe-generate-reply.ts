@@ -25,6 +25,7 @@
 
 import type { voice } from '@livekit/agents';
 import { getLogger } from '../../utils/safe-logger.js';
+import { errorFields } from '../../utils/error-class.js';
 import { coordinatedSay } from '../../speech/coordination/index.js';
 import { generateReply as gatewayGenerateReply } from './generate-reply-gateway.js';
 import { sayInOwnWords } from '../../speech/direction/index.js';
@@ -357,10 +358,9 @@ async function executeWithTimeout(
   // the SDK's internal timeout (~5s), but we've already handled the timeout case.
   // Without this, every timeout triggers multiple "unhandled rejection" crash analytics.
   replyPromise.catch((err) => {
-    // Swallow silently - we already handled the timeout case
-    // This is expected when our pre-emptive timeout fires first
+    // Swallow: expected when our pre-emptive timeout fires first (already handled).
     logger.debug(
-      { error: err instanceof Error ? err.message : String(err) },
+      errorFields(err),
       '🔇 Swallowed dangling generateReply rejection (expected after pre-emptive timeout)'
     );
   });
@@ -392,7 +392,7 @@ function speakFallback(
     logger.debug({ context, fallbackLen: fallbackMessage.length }, '🔄 Used fallback');
     return { success: false, usedFallback: true, error: errorMessage };
   } catch (fallbackError) {
-    logger.error({ error: String(fallbackError), context }, 'Fallback failed');
+    logger.error({ ...errorFields(fallbackError), context }, 'Fallback failed');
     return { success: false, usedFallback: false, error: errorMessage };
   }
 }
@@ -535,7 +535,7 @@ export async function safeGenerateReply(
       // Gateway failed but fallback was spoken - still record as partial failure
       failureTracker.recordFailure();
       logger.debug(
-        { context, error: result.error, instructionChars: instructions.length },
+        { context, instructionChars: instructions.length }, // the gateway logs the error class itself
         '🔄 generateReply failed, used fallback'
       );
       return {
@@ -553,7 +553,7 @@ export async function safeGenerateReply(
     const errorMessage = error instanceof Error ? error.message : String(error);
     logger.warn(
       {
-        error: errorMessage,
+        ...errorFields(error),
         context,
         instructionChars: instructions.length,
         estimatedTokens: contextSize.estimatedTokens,
@@ -621,7 +621,7 @@ export async function safeSay(
     await Promise.race([sayPromise, timeoutPromise]);
     return true;
   } catch (error) {
-    logger.warn({ error: String(error), context }, 'safeSay() failed');
+    logger.warn({ ...errorFields(error), context }, 'safeSay() failed');
     return false;
   }
 }

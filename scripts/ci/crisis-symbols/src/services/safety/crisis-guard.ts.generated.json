@@ -1,0 +1,33 @@
+{
+  "exported": [
+    "CRISIS_SEVERITY",
+    "CrisisDetectionOptions",
+    "CrisisGuardResult",
+    "CrisisSubject",
+    "VoiceEmotionContext",
+    "buildCrisisGuidance",
+    "guardFromDetection",
+    "guardPreResponse",
+    "sessionSeverityOf"
+  ],
+  "screened": [
+    "CRISIS_SEVERITY",
+    "CrisisDetectionOptions",
+    "CrisisGuardResult",
+    "CrisisSubject",
+    "buildCrisisGuidance",
+    "guardFromDetection",
+    "guardPreResponse",
+    "sessionSeverityOf"
+  ],
+  "previouslyScreened": [
+    "CRISIS_SEVERITY",
+    "CrisisDetectionOptions",
+    "CrisisGuardResult",
+    "CrisisSubject",
+    "buildCrisisGuidance",
+    "guardFromDetection",
+    "guardPreResponse",
+    "sessionSeverityOf"
+  ]
+}

@@ -80,7 +80,7 @@ import {
   getVoiceEmotionAdjustment,
   fromVoiceEmotionResult,
   type VoicePersonalityAdjustment,
-} from './voice-emotion-personality.js';
+} from '../../shared/voice-emotion-personality.js';
 
 // NEW: Memory Callbacks
 import { memoryPersonalityBridge, type MemoryCallback } from '../../shared/memory-personality-bridge.js';
@@ -755,7 +755,7 @@ export function applyPersonalityToResponse(
 // ============================================================================
 
 import { clearNoticingState } from '../../shared/realtime-noticing.js';
-import { clearSessionVariety } from './dynamic-personality.js';
+import { getSessionVarietyTracker } from '../../../services/session-variety-tracker.js';
 import { clearCache as clearLLMCache } from './llm-expression-generator.js';
 
 /**
@@ -763,7 +763,7 @@ import { clearCache as clearLLMCache } from './llm-expression-generator.js';
  */
 export function cleanupPersonalitySession(sessionId: string): void {
   clearNoticingState(sessionId);
-  clearSessionVariety(sessionId);
+  getSessionVarietyTracker().clearSession(sessionId);
   clearLLMCache(sessionId);
   log.debug({ sessionId }, 'Cleaned up personality session');
 }

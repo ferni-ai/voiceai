@@ -13,32 +13,13 @@ import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import unitConfig from '../../../vitest.config.unit';
+import { unitShardStep } from '../unit-shard-step';
 
 const ROOT = join(__dirname, '../../..');
 const CI_YML = join(ROOT, '.github/workflows/ci.yml');
 const STEP = 'Run the scripts/ci ratchets';
 const IF = "env.FULL_SUITE != 'true' && matrix.shard == 1";
 const RUN = 'pnpm exec vitest run --config vitest.config.unit.ts scripts/ci/';
-
-/** The named step of the test-unit-shard job, as its lines. Throws if the job or step is missing. */
-export function unitShardStep(yml: string, name: string): string[] {
-  const lines = yml.split('\n');
-  const job = lines.findIndex((l) => l === '  test-unit-shard:');
-  if (job === -1) throw new Error('no test-unit-shard job in ci.yml');
-  const jobEnd = lines.findIndex((l, i) => i > job && /^ {2}[\w-]+:\s*$/.test(l));
-  const body = lines.slice(job, jobEnd === -1 ? undefined : jobEnd);
-  const at = body.findIndex((l) => l.trim() === `- name: ${name}`);
-  if (at === -1) throw new Error(`no "${name}" step in the test-unit-shard job`);
-  const indent = body[at]!.indexOf('- ');
-  const end = body.findIndex(
-    (l, i) =>
-      i > at &&
-      l.trim() !== '' &&
-      !l.trimStart().startsWith('#') &&
-      (l.indexOf('- ') === indent || l.search(/\S/) < indent)
-  );
-  return body.slice(at, end === -1 ? undefined : end).filter((l) => !/^\s*#/.test(l));
-}
 
 /** Why the step would not run the ratchets on every PR, or undefined when it does. */
 export function stepGap(step: string[]): string | undefined {

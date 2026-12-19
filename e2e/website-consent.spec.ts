@@ -117,6 +117,29 @@ test.describe('ferni.ai consent and content', () => {
     await expect(page.locator('#cookieBanner.is-visible')).toHaveCount(0);
   });
 
+  test('makes no visitor id and calls no landing AI before Accept', async ({ context, page }) => {
+    await watch(context);
+    const landingCalls: string[] = [];
+    context.on('request', (request) => {
+      const url = request.url();
+      if (/\/api\/landing\/(optimize|ai\/|chat-greeting|track)/.test(url)) {
+        landingCalls.push(url);
+      }
+    });
+    await page.goto(`${SITE}/`, { waitUntil: 'load' });
+    await page.mouse.wheel(0, 3000);
+    await page.waitForTimeout(4000);
+
+    expect(landingCalls).toEqual([]);
+    expect(await page.evaluate(() => localStorage.getItem('ferni_visitor_id'))).toBeNull();
+
+    await choose(page, 'Accept');
+    await page.reload({ waitUntil: 'load' });
+    await expect
+      .poll(() => page.evaluate(() => localStorage.getItem('ferni_visitor_id')))
+      .toMatch(/^fv_/);
+  });
+
   test('sends nothing after Decline, on this page or the next', async ({ context, page }) => {
     const { hits, idRequests } = await watch(context);
     await page.goto(`${SITE}/`, { waitUntil: 'load' });

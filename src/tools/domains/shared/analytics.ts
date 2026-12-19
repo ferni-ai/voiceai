@@ -1,30 +1,19 @@
 /**
  * Tool Usage Analytics
  *
- * Tracks tool usage for monitoring, debugging, and optimization.
- * Designed to be lightweight and non-blocking.
- *
- * PERSISTENCE: Uses Firestore for analytics storage with in-memory caching.
- *
- * USAGE:
- *   import { trackToolUsage, getToolMetrics } from '../shared/analytics.js';
- *
- *   execute: async (params, { ctx: toolCtx }) => {
- *     const tracker = trackToolUsage('logExercise', 'health');
- *     try {
- *       // ... tool logic
- *       tracker.success();
- *     } catch (error) {
- *       tracker.error(error);
- *       throw error;
- *     }
- *   }
+ * Lightweight, non-blocking tool usage tracking persisted to Firestore with
+ * in-memory caching.
  */
 
-import { FieldValue, type Firestore, type Query } from 'firebase-admin/firestore';
+import { errorFields } from '../../../utils/error-class.js';
 import { getLogger } from '../../../utils/safe-logger.js';
 import { cleanForFirestore } from '../../../utils/firestore-utils.js';
-import { getAdminFirestore } from '../../../utils/firebase-admin-app.js';
+import {
+  FieldValue,
+  getAdminFirestore,
+  type Firestore,
+  type Query,
+} from '../../../utils/firebase-admin-app.js';
 
 // ============================================================================
 // FIRESTORE SETUP
@@ -153,20 +142,20 @@ export function trackToolUsage(
 } {
   const startTime = Date.now();
 
-  const recordEvent = (success: boolean, errorMsg?: string, metadata?: Record<string, unknown>) => {
+  const recordEvent = (ok: boolean, err?: Error | string, meta?: Record<string, unknown>): void => {
+    const errorMsg = err instanceof Error ? err.message : err;
     const event: ToolUsageEvent = {
       toolId,
       domain,
-      success,
+      success: ok,
       durationMs: Date.now() - startTime,
       timestamp: new Date(),
       userId: options?.userId,
       agentId: options?.agentId,
       error: errorMsg,
-      metadata: { ...options?.metadata, ...metadata },
+      metadata: { ...options?.metadata, ...meta },
     };
 
-    // Store event
     usageStore.push(event);
 
     // Trim if too large
@@ -175,14 +164,14 @@ export function trackToolUsage(
     }
 
     // Log for observability
-    if (success) {
+    if (ok) {
       getLogger().debug(
         { toolId, domain, durationMs: event.durationMs },
         'Tool executed successfully'
       );
     } else {
       getLogger().warn(
-        { toolId, domain, durationMs: event.durationMs, error: errorMsg },
+        { toolId, domain, durationMs: event.durationMs, ...errorFields(err) },
         'Tool execution failed'
       );
     }
@@ -196,8 +185,7 @@ export function trackToolUsage(
       recordEvent(true, undefined, metadata);
     },
     error: (error: Error | string, metadata?: Record<string, unknown>) => {
-      const errorMsg = error instanceof Error ? error.message : error;
-      recordEvent(false, errorMsg, metadata);
+      recordEvent(false, error, metadata);
     },
   };
 }
@@ -243,7 +231,7 @@ export function trackToolError(
   };
   usageStore.push(event);
 
-  getLogger().warn({ toolId, domain, error }, 'Tool error tracked');
+  getLogger().warn({ toolId, domain, ...errorFields(error) }, 'Tool error tracked');
 }
 
 // ============================================================================

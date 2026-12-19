@@ -25,6 +25,8 @@ export interface Run {
 type PromptLoader = typeof import('../../src/agents/personas/prompt-loader.js');
 type TurnStyle = typeof import('../../src/agents/personas/turn-style.js');
 type TurnShape = typeof import('../../src/agents/personas/turn-shape.js');
+type Composer = typeof import('../../src/agents/multi-agent/agent-instructions.js');
+type Providers = typeof import('../../src/agents/model-provider/factory.js');
 
 /** This tree's root. */
 export const HERE_ROOT = fileURLToPath(new URL('../..', import.meta.url));
@@ -70,7 +72,8 @@ export interface Prompting {
 /**
  * Ferni's system instruction (base instructions + the character prompt) and the
  * per-turn reminder, from the code under `root`: `current` is the single style
- * reminder, `shaped` the per-turn shape (turn-shape.ts, the live default).
+ * reminder, `shaped` the per-turn shape (turn-shape.ts, the live default). The
+ * live call's composeAgentInstructions joins the two prompts, with its provider's modules.
  */
 export async function promptingFor(root: string, variant: Variant): Promise<Prompting> {
   process.env.PROMPT_MODE = 'character';
@@ -78,7 +81,11 @@ export async function promptingFor(root: string, variant: Variant): Promise<Prom
   const loader = (await import(`${personas}/prompt-loader.js`)) as PromptLoader;
   const persona = await loader.loadSystemPrompt('ferni', 'voice_agent');
   const base = await loader.loadModelBaseInstructions();
-  const system = `${base.trim()}\n\n---\n\n${persona}`;
+  const agents = `${personas}/..`;
+  const composer = (await import(`${agents}/multi-agent/agent-instructions.js`)) as Composer;
+  const providers = (await import(`${agents}/model-provider/factory.js`)) as Providers;
+  const modules = providers.getModelProvider().getPromptModules();
+  const system = composer.composeAgentInstructions(persona, base, modules);
   if (variant === 'current') {
     const { TURN_STYLE_REMINDER } = (await import(`${personas}/turn-style.js`)) as TurnStyle;
     return { system, reminder: () => TURN_STYLE_REMINDER };

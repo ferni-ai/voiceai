@@ -29,6 +29,7 @@ import {
   type CallerMove,
 } from './caller-move.js';
 import { playfulLine, playfulOpen, SUBSTANCE_FIRST } from './ferni-playful.js';
+import { GREETED_BACK } from './greeted-back.js';
 import { biasShapeOdds, NEUTRAL_STYLE, scaled, type StyleProfile } from './style-profile.js';
 import { stanceFor } from './turn-candor.js';
 import {
@@ -300,6 +301,16 @@ const FIT_THE_MOMENT =
 /** FIT_THE_MOMENT without its fixed length rule, for TURN_LENGTH=learned (the length line says it). */
 const FIT_THE_MOMENT_LEARNED = FIT_THE_MOMENT.replace(/ Most replies are .*$/, '');
 
+/**
+ * The note for a hello back (#4535) or a question about him, shared by both shape paths.
+ * A call with crisis risk is shaped as before.
+ */
+function helloOrAboutYou(sig: TurnSignals): string | undefined {
+  if (sig.greetedBack && !sig.crisisRisk) return GREETED_BACK;
+  if (sig.move === 'about_ferni' && !sig.selfBrief) return ABOUT_YOU;
+  return undefined;
+}
+
 function modelChosenShape(
   userText: string,
   rng: () => number,
@@ -316,7 +327,8 @@ function modelChosenShape(
   // 2.87 -> 2.63, replies grew 17 -> 24 words and question endings 13% -> 21%
   // (dev A/B, 15 calls per arm, judge.mjs, 2026-10-10).
   const parts = [registerFor(sig)];
-  if (move === 'about_ferni' && !sig.selfBrief) parts.push(ABOUT_YOU);
+  const opener = helloOrAboutYou(sig);
+  if (opener) parts.push(opener);
   else if (sig.answered) parts.push(TAKE_UP_ANSWER);
   else if (
     move === 'share' &&
@@ -394,7 +406,8 @@ export function turnShapeFor(
   // The shape goes last, nearest the reply: first, behind the register lines,
   // it was diluted (replay: 5% of replies 6 words or fewer).
   const parts = [registerFor(sig)];
-  if (move === 'about_ferni' && !sig.selfBrief) parts.push(ABOUT_YOU);
+  const opener = helloOrAboutYou(sig);
+  if (opener) parts.push(opener);
   else if (sig.answered) parts.push(TAKE_UP_ANSWER);
   // Not while they're venting: a friend stays with them instead of telling a story.
   else if (

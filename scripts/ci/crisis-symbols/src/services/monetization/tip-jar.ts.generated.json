@@ -1,0 +1,22 @@
+{
+  "exported": [
+    "TIP_PROMPTS",
+    "complete",
+    "create",
+    "getConfig",
+    "getStats",
+    "getThankYou",
+    "loadStats",
+    "shouldOffer",
+    "tipJar"
+  ],
+  "screened": ["TIP_PROMPTS", "complete", "getThankYou", "loadStats", "shouldOffer", "tipJar"],
+  "previouslyScreened": [
+    "TIP_PROMPTS",
+    "complete",
+    "getThankYou",
+    "loadStats",
+    "shouldOffer",
+    "tipJar"
+  ]
+}

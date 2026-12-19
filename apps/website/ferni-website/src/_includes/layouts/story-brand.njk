@@ -29,7 +29,7 @@
      below-the-fold sections, JS-added states or the hidden waitlist modal.
      media="print" + onload swaps them in once loaded; they keep their place
      in the cascade. Sheets that style the hero (pixar-animations,
-     better-than-human .reveal, ferni-showcase avatar) stay blocking. #}
+     better-than-human.css .reveal, ferni-showcase avatar) stay blocking. #}
   <link rel="stylesheet" href="/css/landing-intelligence.css?v=20251224" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="/css/ai-copy-magic.css?v=20251224" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="/css/ai-storytelling.css?v=20251224" media="print" onload="this.media='all'">
@@ -40,6 +40,7 @@
   <link rel="stylesheet" href="/css/better-than-human.css?v=20260103">
   <link rel="stylesheet" href="/css/ferni-eq.css?v=20251231" media="print" onload="this.media='all'">
   <link rel="stylesheet" href="/css/ferni-showcase.css?v=20251230">
+  <link rel="stylesheet" href="/css/two-am-calm.css?v=20261216">
   <link rel="stylesheet" href="/css/waitlist-modal.css?v=20251225" media="print" onload="this.media='all'">
   {# Every rule in this file sits inside @media (prefers-color-scheme: dark). #}
   <link rel="stylesheet" href="/css/dark-mode-surfaces.css?v=20261011" media="(prefers-color-scheme: dark)">
@@ -112,7 +113,7 @@
       {
         "@type": "SoftwareApplication",
         "@id": "https://ferni.ai/#product",
-        "name": "Ferni AI Life Coach",
+        "name": "Ferni",
         "applicationCategory": "HealthApplication",
         "operatingSystem": "Web, iOS, Android",
         "offers": [
@@ -123,7 +124,7 @@
             "priceCurrency": "USD"
           }
         ],
-        "description": "Six AI specialists who actually listen, remember everything, and help you grow. Available 24/7 via voice, text, or app."
+        "description": "Six AI specialists who actually listen, remember what matters, and help you grow. Available 24/7 via voice, text, or app."
       },
       {
         "@type": "FAQPage",
@@ -150,7 +151,7 @@
             "name": "How does the phone call feature work?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Just call {{ site.phone }} from any phone—no app needed. For now, each phone call starts fresh. To have Ferni remember you from one conversation to the next, talk in the app while you're signed in."
+              "text": "Call {{ site.phone }} from any phone in the US, no app needed. For now, each phone call starts fresh. To have Ferni remember you from one conversation to the next, talk in the app while you're signed in."
             }
           },
           {
@@ -195,6 +196,9 @@
     </div>
   </div>
   
+  {# ====== VISIT MEMORY (counts a visit once per session, after consent; read by the scripts below) ====== #}
+  <script defer src="/js/visit-memory.js"></script>
+
   {# ====== ANIMATION SYSTEM ====== #}
   <script defer src="/js/landing-animations.js"></script>
   <script defer src="/js/memory-story-animations.js"></script>
@@ -206,7 +210,7 @@
   {# ====== FERNI AWAKENING SEQUENCE (Cinematic Intro) ====== #}
   <script defer src="/js/ferni-awakens.js"></script>
   
-  {# ====== FERNI EQ SYSTEM (Superhuman Emotional Intelligence) ====== #}
+  {# ====== FERNI EQ SYSTEM (emotional attunement) ====== #}
   <script defer src="/js/better-than-human.js"></script>
   <script defer src="/js/ferni-sentience.js"></script>
   <script defer src="/js/ferni-sounds.js"></script>
@@ -238,7 +242,7 @@
   {# Time-aware hero, adaptive CTAs, hover insights, persona voices #}
   <script defer src="/js/ai-copy-magic.js"></script>
   
-  {# ====== AI STORYTELLING - Superhuman narrative generation ====== #}
+  {# ====== AI STORYTELLING - narrative generation ====== #}
   {# Memory timeline, showcase chat, use case voices, journey stories #}
   <script defer src="/js/ai-storytelling.js"></script>
   
@@ -292,33 +296,6 @@
           scrollIndicator.style.opacity = scrolled ? '0' : '1';
         }
       }, { passive: true });
-    }
-    
-    // ========== MOBILE MENU ==========
-    const mobileToggle = document.getElementById('mobileMenuToggle');
-    const mobileMenu = document.getElementById('mobileMenu');
-    const mobileClose = document.querySelector('.mobile-menu__close');
-    
-    if (mobileToggle && mobileMenu) {
-      mobileToggle.addEventListener('click', () => {
-        mobileMenu.classList.add('is-open');
-        document.body.style.overflow = 'hidden';
-      });
-      
-      if (mobileClose) {
-        mobileClose.addEventListener('click', () => {
-          mobileMenu.classList.remove('is-open');
-          document.body.style.overflow = '';
-        });
-      }
-      
-      // Close on link click
-      mobileMenu.querySelectorAll('a').forEach(link => {
-        link.addEventListener('click', () => {
-          mobileMenu.classList.remove('is-open');
-          document.body.style.overflow = '';
-        });
-      });
     }
     
     // ========== MOBILE CTA VISIBILITY ==========
@@ -512,5 +489,6 @@
     
   })();
   </script>
+  <script defer src="/js/mobile-menu.js"></script>
 </body>
 </html>

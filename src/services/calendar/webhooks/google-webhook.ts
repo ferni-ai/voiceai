@@ -16,6 +16,7 @@
  * @module calendar/webhooks/google-webhook
  */
 
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { getLogger } from '../../../utils/safe-logger.js';
 import type { Firestore as FirestoreType } from '@google-cloud/firestore';
 import { googleCalendarProvider } from '../providers/google-provider.js';
@@ -25,9 +26,12 @@ import { getFirestoreDatabase } from '../../../config/environment.js';
 
 const log = getLogger();
 
-// ============================================================================
-// FIRESTORE SETUP
-// ============================================================================
+function timingSafeMatch(provided: string | undefined, expected: string | undefined): boolean {
+  if (!provided || !expected) return false;
+  const a = Buffer.from(provided, 'utf8');
+  const b = Buffer.from(expected, 'utf8');
+  return a.length === b.length && timingSafeEqual(a, b);
+}
 
 let db: FirestoreType | null = null;
 // FIX: Promise-based singleton to prevent race condition
@@ -56,10 +60,6 @@ async function initializeFirestore(): Promise<FirestoreType | null> {
   }
 }
 
-// ============================================================================
-// TYPES
-// ============================================================================
-
 export interface WatchChannel {
   id: string;
   resourceId: string;
@@ -67,6 +67,7 @@ export interface WatchChannel {
   expiration: number;
   userId: string;
   calendarId: string;
+  token?: string;
   createdAt: string;
 }
 
@@ -132,8 +133,9 @@ export async function createWatchChannel(
       return null;
     }
 
-    // Generate unique channel ID
+    // Generate unique channel ID and unguessable verification token
     const channelId = `ferni_${userId}_${Date.now()}`;
+    const channelToken = randomBytes(24).toString('hex');
 
     // Create watch request
     const response = await fetch(
@@ -148,7 +150,7 @@ export async function createWatchChannel(
           id: channelId,
           type: 'web_hook',
           address: getWebhookUrl(),
-          token: userId, // We use userId as token for identification
+          token: channelToken,
           params: {
             ttl: '2592000', // 30 days in seconds
           },
@@ -176,6 +178,7 @@ export async function createWatchChannel(
       expiration: parseInt(data.expiration, 10),
       userId,
       calendarId,
+      token: channelToken,
       createdAt: new Date().toISOString(),
     };
 
@@ -283,24 +286,39 @@ export async function renewExpiringChannels(): Promise<number> {
   }
 }
 
-// ============================================================================
-// WEBHOOK HANDLER
-// ============================================================================
-
 /**
  * Handle incoming webhook notification from Google
  */
-export async function handleWebhookNotification(
-  notification: WebhookNotification
-): Promise<{ success: boolean; synced?: number }> {
-  log.debug({ notification }, 'Received Google Calendar webhook');
+export async function handleWebhookNotification(notification: WebhookNotification): Promise<{
+  success: boolean;
+  synced?: number;
+  reason?: 'unauthorized' | 'unknown_channel' | 'error';
+}> {
+  log.debug(
+    { channelId: notification.channelId, resourceState: notification.resourceState },
+    'Received Google Calendar webhook'
+  );
 
-  // Verify we have a valid channel
+  if (!notification.channelToken || !notification.resourceId) {
+    log.warn({ channelId: notification.channelId }, 'Google webhook missing auth headers');
+    return { success: false, reason: 'unauthorized' };
+  }
+
   const channel = await getWatchChannel(notification.channelId);
-
   if (!channel) {
     log.warn({ channelId: notification.channelId }, 'Unknown webhook channel');
-    return { success: false };
+    return { success: false, reason: 'unknown_channel' };
+  }
+
+  const expectedToken = channel.token !== undefined ? channel.token : channel.userId;
+  if (!timingSafeMatch(notification.channelToken, expectedToken)) {
+    log.warn({ channelId: notification.channelId }, 'Google webhook channel token mismatch');
+    return { success: false, reason: 'unauthorized' };
+  }
+
+  if (!timingSafeMatch(notification.resourceId, channel.resourceId)) {
+    log.warn({ channelId: notification.channelId }, 'Google webhook resource ID mismatch');
+    return { success: false, reason: 'unauthorized' };
   }
 
   // Handle sync state (initial notification)
@@ -312,7 +330,6 @@ export async function handleWebhookNotification(
   // Handle exists state (actual change notification)
   if (notification.resourceState === 'exists') {
     try {
-      // Fetch updated events and import to unified calendar
       const now = new Date();
       const endDate = new Date(now);
       endDate.setDate(now.getDate() + 30);
@@ -324,27 +341,18 @@ export async function handleWebhookNotification(
         channel.calendarId
       );
 
-      // Import to unified store
       await importEventsFromProvider(channel.userId, 'google', events);
-
       log.info(
         { userId: channel.userId, eventCount: events.length },
         '📡 Synced events from Google webhook'
       );
 
-      // ================================================================
-      // BETTER THAN HUMAN: Check for commitment conflicts
-      // ================================================================
-      // When calendar changes, check if any commitments are now at risk
       try {
         const { onCalendarChange } =
           await import('../../superhuman/commitment-calendar-integration.js');
-
-        // Check each new/updated event for conflicts with commitments
-        // onCalendarChange will fetch commitments automatically
         for (const event of events) {
           const conflicts = await onCalendarChange(channel.userId, {
-            type: 'created', // Treat all as potential new conflicts
+            type: 'created',
             event: {
               id: event.id,
               title: event.title,
@@ -353,7 +361,6 @@ export async function handleWebhookNotification(
               isAllDay: event.isAllDay,
             },
           });
-
           if (conflicts.length > 0) {
             log.info(
               { userId: channel.userId, eventTitle: event.title, conflictCount: conflicts.length },
@@ -361,13 +368,7 @@ export async function handleWebhookNotification(
             );
           }
         }
-
-        log.debug(
-          { userId: channel.userId, eventsChecked: events.length },
-          '📡 Checked events for commitment conflicts'
-        );
       } catch (conflictError) {
-        // Don't fail the sync if conflict detection fails
         log.warn(
           { error: String(conflictError), userId: channel.userId },
           'Failed to check commitment conflicts (non-fatal)'
@@ -377,7 +378,7 @@ export async function handleWebhookNotification(
       return { success: true, synced: events.length };
     } catch (error) {
       log.error({ error: String(error), userId: channel.userId }, 'Error processing webhook');
-      return { success: false };
+      return { success: false, reason: 'error' };
     }
   }
 
@@ -390,10 +391,6 @@ export async function handleWebhookNotification(
 
   return { success: true };
 }
-
-// ============================================================================
-// STORAGE HELPERS
-// ============================================================================
 
 async function storeWatchChannel(channel: WatchChannel): Promise<void> {
   const firestore = await getFirestore();

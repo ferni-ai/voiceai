@@ -772,7 +772,7 @@ function injectStyles(): void {
     /* ========================================================================
        MOBILE - Hide progress indicator on mobile devices
        Too intrusive and conflicts with mobile bottom sheet trigger button.
-       Users can still access stage info via the settings menu.
+       People can still access stage info via the settings menu.
        ======================================================================== */
     @media (max-width: 768px) {
       .progress-indicator {

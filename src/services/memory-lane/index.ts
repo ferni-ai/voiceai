@@ -45,3 +45,6 @@ export {
   captureCelebration,
   captureConversationMoment,
 } from './real-time-collector.js';
+
+// Encapsulated public type re-exports
+export type { MemoryHighlight, ProactiveSurfaceableMemory, SurfacingReason } from './types.js';
