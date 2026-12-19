@@ -1,0 +1,38 @@
+{
+  "exported": [
+    "clearResonanceUser",
+    "detectEngagement",
+    "flushResonanceProfile",
+    "getCachedResonance",
+    "loadResonanceProfile",
+    "prewarmResonanceCache",
+    "recordResonanceEvent",
+    "recordUserTopicMention",
+    "recordVulnerabilityResponse",
+    "sharedPersonalityResonanceStore"
+  ],
+  "screened": [
+    "clearResonanceUser",
+    "detectEngagement",
+    "flushResonanceProfile",
+    "getCachedResonance",
+    "loadResonanceProfile",
+    "prewarmResonanceCache",
+    "recordResonanceEvent",
+    "recordUserTopicMention",
+    "recordVulnerabilityResponse",
+    "sharedPersonalityResonanceStore"
+  ],
+  "previouslyScreened": [
+    "clearResonanceUser",
+    "detectEngagement",
+    "flushResonanceProfile",
+    "getCachedResonance",
+    "loadResonanceProfile",
+    "prewarmResonanceCache",
+    "recordResonanceEvent",
+    "recordUserTopicMention",
+    "recordVulnerabilityResponse",
+    "sharedPersonalityResonanceStore"
+  ]
+}

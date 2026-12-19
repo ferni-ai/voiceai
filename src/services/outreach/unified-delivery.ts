@@ -16,7 +16,7 @@ import { getDisplayName } from '../../personas/persona-ids.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { cleanForFirestore } from '../../utils/firestore-utils.js';
 import { resolveFirebaseProjectId } from '../../utils/firebase-admin-app.js';
-import { getEmailSender } from '../email-transport/index.js';
+import * as gatedDelivery from './delivery/index.js';
 import type { GeneratedContent, OutreachType } from './llm-content-generator.js';
 import { heldSender } from './checkin-replies.js';
 
@@ -124,8 +124,10 @@ export async function getChannelStatus(): Promise<ChannelStatus> {
       reason: creds.twilio?.accountSid ? undefined : 'Twilio credentials not configured',
     },
     email: {
-      available: getEmailSender().isConfigured(),
-      reason: getEmailSender().isConfigured() ? undefined : 'Email transport not configured',
+      available: gatedDelivery.getAppEmailTransportInfo().configured,
+      reason: gatedDelivery.getAppEmailTransportInfo().configured
+        ? undefined
+        : 'Email transport not configured',
     },
     voice_call: {
       available: !!creds.twilio?.accountSid && !!creds.twilio?.authToken,
@@ -215,35 +217,30 @@ async function deliverSMS(
     return { success: false, channel: 'sms', error: 'Not sent: held' };
 
   const creds = await loadCredentials();
-  if (!creds.twilio) {
-    return { success: false, channel: 'sms', error: 'Twilio not configured' };
-  }
+  if (!creds.twilio) return { success: false, channel: 'sms', error: 'Twilio not configured' };
 
   try {
-    const twilio = await import('twilio');
-    const client = twilio.default(creds.twilio.accountSid, creds.twilio.authToken);
-
-    const message = await client.messages.create({
-      body: content.text,
-      from: creds.twilio.phoneNumber,
+    const sent = await gatedDelivery.sendGatedTwilioMessage({
       to: phone,
+      body: content.text,
+      credentials: creds.twilio,
+      userId,
     });
-
-    await recordDelivery(userId, 'sms', message.sid, outreachType, triggerId);
-
-    log.info({ userId, messageSid: message.sid }, 'SMS delivered');
-    return { success: true, channel: 'sms', messageId: message.sid };
+    if (!sent.ok) {
+      log.error({ error: sent.error, blocked: sent.blocked, userId }, 'SMS delivery failed');
+      return { success: false, channel: 'sms', error: sent.error || 'SMS delivery failed' };
+    }
+    const messageSid = sent.sid || `sms-${Date.now()}`;
+    await recordDelivery(userId, 'sms', messageSid, outreachType, triggerId);
+    log.info({ userId, messageSid }, 'SMS delivered');
+    return { success: true, channel: 'sms', messageId: messageSid };
   } catch (error) {
     log.error({ error: String(error), userId }, 'SMS delivery failed');
     return { success: false, channel: 'sms', error: String(error) };
   }
 }
 
-/**
- * Deliver via Email through the app transport (the ferni.ai Workspace mailbox).
- * Outreach is mail they can opt out of: 'bulk', with the preferences page as
- * List-Unsubscribe.
- */
+/** Deliver via Email through the app transport (bulk outreach with List-Unsubscribe). */
 async function deliverEmail(
   userId: string,
   email: string | undefined,
@@ -251,25 +248,23 @@ async function deliverEmail(
   outreachType: OutreachType,
   triggerId?: string
 ): Promise<DeliveryResult> {
-  if (!email) {
-    return { success: false, channel: 'email', error: 'No email address provided' };
-  }
-
-  const mail = getEmailSender();
-  if (!mail.isConfigured()) {
+  if (!email) return { success: false, channel: 'email', error: 'No email address provided' };
+  if (!gatedDelivery.getAppEmailTransportInfo().configured) {
     return { success: false, channel: 'email', error: 'Email transport not configured' };
   }
-
-  const sent = await mail.send({
-    to: email,
-    replyTo: 'hello@ferni.ai',
-    subject: content.subject || 'A message from Ferni',
-    text: content.text,
-    html: content.htmlBody || `<p>${content.text}</p>`,
-    kind: 'bulk',
-    unsubscribe: { url: `https://app.ferni.ai/preferences?user=${encodeURIComponent(userId)}` },
-    tags: [outreachType, 'ferni-outreach'],
-  });
+  const sent = await gatedDelivery.sendGatedAppEmail(
+    {
+      to: email,
+      replyTo: 'hello@ferni.ai',
+      subject: content.subject || 'A message from Ferni',
+      text: content.text,
+      html: content.htmlBody || `<p>${content.text}</p>`,
+      kind: 'bulk',
+      unsubscribe: { url: `https://app.ferni.ai/preferences?user=${encodeURIComponent(userId)}` },
+      tags: [outreachType, 'ferni-outreach'],
+    },
+    { userId }
+  );
   if (!sent.ok) {
     log.error({ provider: sent.provider, status: sent.status, error: sent.error, userId }, 'Email delivery failed'); // prettier-ignore
     return { success: false, channel: 'email', error: sent.error ?? 'Email send failed' };

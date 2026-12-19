@@ -270,7 +270,7 @@ describe('a crisis text survives every write after the screen', () => {
   });
 });
 
-// TEXT_SHOWN_ON (crisis-flag-homes.ts): SMS_REPLY on never lowers a crisis text's answer. Every
+// TEXT_SHOWN_ON (crisis-homes/crisis-home.TEXT_SHOWN_ON.ts): SMS_REPLY on never lowers a crisis text's answer. Every
 // flag it needs to act is on in both runs; only SMS_REPLY changes.
 describe('SMS_REPLY never lowers a crisis text at the real route', () => {
   const answer = async (body: string, smsReply: 'off' | 'on') => {

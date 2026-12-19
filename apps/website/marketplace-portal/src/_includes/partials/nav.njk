@@ -8,7 +8,7 @@
         <ellipse cx="64" cy="48" rx="7" ry="10" fill="white"/>
       </svg>
       <span>Ferni</span>
-      <span class="nav-badge">Marketplace</span>
+      <span class="nav-badge">Preview</span>
     </a>
     
     <div class="nav-search">
@@ -16,9 +16,9 @@
     </div>
     
     <ul class="nav-links">
-      <li><a href="/" {% if page.url == '/' %}class="active"{% endif %}>Browse</a></li>
+      <li><a href="/" {% if page.url == '/' %}class="active"{% endif %}>Preview</a></li>
       <li><a href="/pages/categories/" {% if '/categories/' in page.url %}class="active"{% endif %}>Categories</a></li>
-      <li><a href="{{ site.appUrl }}" class="nav-cta-link">My Team</a></li>
+      <li><a href="{{ site.appUrl }}" class="nav-cta-link">Core Team</a></li>
     </ul>
     
     <div class="nav-cta">

@@ -119,7 +119,7 @@
  *   than those in WORDS. One misspelt word is tried (MISSPELT) and the empty one; a reply
  *   keyed on any other exact string, or on another case or spacing of a word, is not seen;
  * - any call no line here resembles. NOT_YET_COVERED (services/safety/__tests__/
- *   crisis-flag-homes.ts) names the crisis-lane flags no call shows yet.
+ *   crisis-homes/crisis-home.NOT_YET_COVERED.ts) names the crisis-lane flags no call shows yet.
  *
  * The grid is split over four files for CI time (vitest shards by file, and in one file it ran
  * ~17 min under coverage): this one, -base-on and -base-live (every flag's words on top of every

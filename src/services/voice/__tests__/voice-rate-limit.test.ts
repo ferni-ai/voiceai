@@ -397,20 +397,58 @@ describe('VoiceRateLimit', () => {
       expect(headers['Retry-After']).toBeDefined();
     });
 
-    it('should use anonymous user when no userId provided', () => {
-      const middleware = createRateLimitMiddleware('status');
-
-      const req = {
-        headers: { 'x-forwarded-for': getUniqueIP() },
-      };
-      const res = {
+    it('should isolate distinct IPs when no userId provided', () => {
+      const middleware = createRateLimitMiddleware('verify', { maxRequests: 2 });
+      const ipA = getUniqueIP();
+      const ipB = getUniqueIP();
+      const makeRes = () => ({
         setHeader: vi.fn(),
         status: vi.fn().mockReturnValue({ json: vi.fn() }),
-      };
+      });
 
-      // Should not throw
-      const allowed = middleware(req, res);
-      expect(allowed).toBe(true);
+      expect(middleware({ headers: { 'x-forwarded-for': ipA } }, makeRes())).toBe(true);
+      expect(middleware({ headers: { 'x-forwarded-for': ipA } }, makeRes())).toBe(true);
+      expect(middleware({ headers: { 'x-forwarded-for': ipA } }, makeRes())).toBe(false);
+
+      // A second unauthenticated caller on a different IP is unaffected.
+      expect(middleware({ headers: { 'x-forwarded-for': ipB } }, makeRes())).toBe(true);
+    });
+
+    it.each(['anonymous', 'unknown', 'default', '   '])(
+      'should treat placeholder userId %j as unauthenticated and isolate by IP',
+      (placeholder) => {
+        const middleware = createRateLimitMiddleware('verify', { maxRequests: 1 });
+        const ipA = getUniqueIP();
+        const ipB = getUniqueIP();
+        const makeRes = () => ({
+          setHeader: vi.fn(),
+          status: vi.fn().mockReturnValue({ json: vi.fn() }),
+        });
+
+        expect(
+          middleware({ userId: placeholder, headers: { 'x-forwarded-for': ipA } }, makeRes())
+        ).toBe(true);
+        expect(
+          middleware({ userId: placeholder, headers: { 'x-forwarded-for': ipA } }, makeRes())
+        ).toBe(false);
+        expect(
+          middleware({ userId: placeholder, headers: { 'x-forwarded-for': ipB } }, makeRes())
+        ).toBe(true);
+      }
+    );
+
+    it('should not collapse missing/unresolvable IP into a shared ip:unknown bucket', () => {
+      const middleware = createRateLimitMiddleware('verify', { maxRequests: 1 });
+      const makeRes = () => ({
+        setHeader: vi.fn(),
+        status: vi.fn().mockReturnValue({ json: vi.fn() }),
+      });
+
+      // Without an IP or real userId, consecutive requests get unique per-request keys
+      // rather than sharing an 'ip:unknown' or 'unknown' IP bucket.
+      for (let i = 0; i < 5; i++) {
+        expect(middleware({ headers: {} }, makeRes())).toBe(true);
+      }
     });
   });
 });

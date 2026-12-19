@@ -20,27 +20,24 @@ vi.mock('../auth-middleware.js', () => ({
 }));
 
 const latency = vi.hoisted(() => ({ down: true }));
-// gcloud: by default not on the box, so every billing lookup fails. A test can set the
-// `budgets list` JSON, and then the project has a (fictional) billing account.
-const gcloud = vi.hoisted(() => ({ budgets: null as string | null }));
-vi.mock('child_process', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('child_process')>()),
-  execFile: vi.fn(
-    (_cmd: string, args: string[], cb: (e: Error | null, out?: { stdout: string }) => void) => {
-      if (gcloud.budgets === null) return cb(new Error('gcloud: not found'));
-      if (args[1] === 'projects') return cb(null, { stdout: 'billingAccounts/000000-TEST01\n' });
-      if (args[1] === 'budgets') return cb(null, { stdout: gcloud.budgets });
-      return cb(new Error(`unexpected gcloud call: ${args.join(' ')}`));
+// Cloud Billing REST API mock: by default ADC fails, so every billing lookup falls back.
+const billing = vi.hoisted(() => ({ budgets: null as unknown[] | null }));
+// outbound-guard: own-refusing-mock (billing auth throws or returns a test token without network)
+vi.mock('google-auth-library', () => ({
+  GoogleAuth: class {
+    async getClient() {
+      if (billing.budgets === null) throw new Error('ADC unavailable');
+      return { getAccessToken: async () => ({ token: 'test-billing-token' }) };
     }
-  ),
+  },
 }));
 
-vi.mock('../../services/analytics/latency-tracker.js', () => ({
-  getAverageLatency: () => {
+vi.mock('../../services/analytics/bq-admin-reader.js', () => ({
+  readConversationCountsFromBq: vi.fn(async () => null),
+  readVoiceAgentOpsMetricsFromBq: async () => {
     if (latency.down) throw new Error('latency store down');
-    return 420;
+    return { latencyMs: { p50: 420, p95: 800, p99: 1200 }, turnCount: 10, canaryErrorRate: null };
   },
-  getLatencySummary: () => ({ services: [] }),
 }));
 vi.mock('../../services/admin-activity.js', () => ({
   getActivityByType: vi.fn(async () => []),
@@ -145,13 +142,29 @@ describe('operations budget (OP5)', () => {
 
   /** The budget route on a fresh module (the budget is cached for 5 minutes). */
   async function budgetFrom(budgets: unknown[]) {
-    gcloud.budgets = JSON.stringify(budgets);
+    billing.budgets = budgets;
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('/billingInfo')) {
+        return new Response(
+          JSON.stringify({ billingAccountName: 'billingAccounts/000000-TEST01' }),
+          {
+            status: 200,
+          }
+        );
+      }
+      if (url.includes('/budgets')) {
+        return new Response(JSON.stringify({ budgets: billing.budgets }), { status: 200 });
+      }
+      return new Response('not found', { status: 404 });
+    });
     vi.resetModules();
     try {
       const { handleAdminOperationsRoutes } = await import('../v1/admin/operations.js');
       return (await get(handleAdminOperationsRoutes, '/api/v1/admin/operations/budget')).json;
     } finally {
-      gcloud.budgets = null;
+      fetchSpy.mockRestore();
+      billing.budgets = null;
       vi.resetModules();
     }
   }
@@ -193,5 +206,59 @@ describe('analytics summary (BM2)', () => {
     expect(status).toBe(503);
     expect(json).toEqual({ success: false, error: 'Analytics store unavailable' });
     expect(analytics.getAnalyticsSummary).not.toHaveBeenCalled();
+  });
+});
+
+describe('health checks (no latency tracker)', () => {
+  it('dashboard health reports each service from its config and invents no latency', async () => {
+    vi.stubEnv('LIVEKIT_URL', 'wss://livekit.example.invalid');
+    vi.stubEnv('GOOGLE_API_KEY', '');
+    vi.stubEnv('CARTESIA_API_KEY', '');
+    try {
+      const { handleAdminDashboardRoutes } = await import('../v1/admin/dashboard.js');
+      const { status, json } = await get(
+        handleAdminDashboardRoutes,
+        '/api/v1/admin/dashboard/health'
+      );
+      expect(status).toBe(200);
+      expect(json.status).toBe('degraded');
+      expect(json.services).toEqual([
+        { name: 'LiveKit', status: 'healthy' },
+        { name: 'Gemini', status: 'degraded' },
+        { name: 'Cartesia', status: 'degraded' },
+        { name: 'Firestore', status: 'healthy' },
+      ]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('diagnostics health reports each service from its config and invents no latency', async () => {
+    vi.stubEnv('LIVEKIT_URL', 'wss://livekit.example.invalid');
+    vi.stubEnv('GOOGLE_API_KEY', '');
+    vi.stubEnv('CARTESIA_API_KEY', 'configured');
+    vi.stubEnv('FIREBASE_PROJECT_ID', '');
+    vi.stubEnv('GOOGLE_CLOUD_PROJECT', '');
+    vi.stubEnv('REDIS_URL', '');
+    try {
+      const { handleAdminDiagnosticsRoutes } = await import('../v1/admin/diagnostics.js');
+      const { status, json } = await get(
+        handleAdminDiagnosticsRoutes,
+        '/api/v1/admin/diagnostics/health'
+      );
+      expect(status).toBe(200);
+      expect(json.status).toBe('degraded');
+      const services = json.services as Array<Record<string, unknown>>;
+      expect(
+        services.map(({ name, status: s, details, latency }) => ({ name, s, details, latency }))
+      ).toEqual([
+        { name: 'LiveKit', s: 'healthy', details: 'Configured', latency: undefined },
+        { name: 'Gemini', s: 'degraded', details: 'Not configured', latency: undefined },
+        { name: 'Cartesia', s: 'healthy', details: 'TTS available', latency: undefined },
+        { name: 'Firestore', s: 'degraded', details: 'Not configured', latency: undefined },
+      ]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

@@ -1,0 +1,5 @@
+{
+  "exported": ["EASING_RULES_OFF", "easingRules", "needsPlainRead"],
+  "screened": ["EASING_RULES_OFF", "easingRules", "needsPlainRead"],
+  "previouslyScreened": ["EASING_RULES_OFF", "easingRules", "needsPlainRead"]
+}

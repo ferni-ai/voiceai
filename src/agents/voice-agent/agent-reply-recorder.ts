@@ -15,11 +15,13 @@
  */
 
 import { voice, type llm } from '@livekit/agents';
+import { flagOn } from '../../config/env-flag.js';
 import {
   recordAdviceGiven,
   recordAgentResponse,
 } from '../../conversation/advanced-humanization-integration.js';
 import type { SessionServices } from '../../services/index.js';
+import { trackAfterCallWork } from '../../services/session/after-call-tasks.js';
 import { detectAdvice } from '../../services/superhuman/semantic-intelligence/advice-detector.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { stripSSML } from '../../utils/text-utils.js';
@@ -146,7 +148,7 @@ export async function recordCommittedAgentReply(
   // A teammate's first line on a handoff is their hello, never a record of the caller
   // (ARRIVAL_LINE_GROUNDED): out of the summary, the after-call extraction and the life ledger.
   if (heldOutOfMemory(sessionId, text)) return false;
-  await recordAgentTurn(sessionId, services, text);
+  recordAgentTurn(sessionId, services, text);
 
   log.debug(
     { sessionId, chars: text.length, interrupted: message.interrupted, ...signals },
@@ -171,15 +173,27 @@ export function registerAgentReplyRecorder(session: ReplySession, ctx: AgentRepl
   recordingSessions.add(session);
 
   // What the agent says about itself, kept for the next call (life-ledger.ts).
-  const userId = ctx.services?.userId;
-  const ledger = isMemberIdentity(userId)
-    ? createLedgerRecorder(userId, { sessionId: ctx.sessionId })
-    : null;
+  const drainOn = flagOn('LIFE_LEDGER_DRAIN');
+  const resolveMemberId = (): string | undefined => {
+    const id = drainOn ? (ctx.services?.userId ?? ctx.userData.userId) : ctx.services?.userId;
+    return isMemberIdentity(id) ? id : undefined;
+  };
+  let ledger = (() => {
+    const id = resolveMemberId();
+    return id ? createLedgerRecorder(id, { sessionId: ctx.sessionId }) : null;
+  })();
+  const ensureLedger = (): ReturnType<typeof createLedgerRecorder> | null => {
+    if (ledger || !drainOn) return ledger;
+    const id = resolveMemberId();
+    if (id) ledger = createLedgerRecorder(id, { sessionId: ctx.sessionId });
+    return ledger;
+  };
   session.on(voice.AgentSessionEventTypes.ConversationItemAdded, (event) => {
     recordCommittedAgentReply(ctx, event.item)
       .then((recorded) => {
         const text = recorded ? ctx.userData.lastAgentResponse : undefined;
-        if (ledger && text) ledger.add(ctx.userData.personaId ?? 'ferni', text);
+        const active = ensureLedger();
+        if (active && text) active.add(ctx.userData.personaId ?? 'ferni', text);
       })
       .catch((error) => {
         log.warn(
@@ -188,6 +202,13 @@ export function registerAgentReplyRecorder(session: ReplySession, ctx: AgentRepl
         );
       });
   });
-  if (ledger) session.on(voice.AgentSessionEventTypes.Close, () => void ledger.flush());
+  if (ledger || drainOn) {
+    session.on(voice.AgentSessionEventTypes.Close, () => {
+      const active = ensureLedger();
+      if (!active) return;
+      if (drainOn) trackAfterCallWork('life-ledger', active.flush(), ctx.sessionId);
+      else void active.flush();
+    });
+  }
   return true;
 }

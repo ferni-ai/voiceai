@@ -69,7 +69,11 @@ export const callConfirm: ConfirmSpec = {
     }
     if (!raw) return `Nothing was dialed: I don't have a number for ${who}. Ask the caller for it.`;
     const number = checkDialableNumber(raw);
-    if (!number.ok) return `Nothing was dialed: ${number.reason}.`;
+    if (!number.ok) {
+      // The caller hears which number was refused; the shared reason never holds it (#5117).
+      const which = number.emergency ? '' : ` ("${raw}")`;
+      return `Nothing was dialed: ${number.reason}${which}.`;
+    }
     // The owner's call-now to family (CALL_NOW_OWNER_OVERRIDE) replaces a call set for later.
     const { alreadySetReply, pendingCallTo, wantsCallNow } = await import('./call-on-behalf.js');
     const resolvedContact = { name, phone: number.e164, relationship };

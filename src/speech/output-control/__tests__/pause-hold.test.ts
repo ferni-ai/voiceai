@@ -6,6 +6,7 @@ import {
   hesitantCommit,
   pauseHoldConfig,
   pauseHoldWaitMs,
+  updatePauseHoldEotHint,
   waitForPauseHold,
 } from '../pause-hold.js';
 import { createFirstAudioObserver } from '../../tts-gateway/first-audio-observer.js';
@@ -214,5 +215,84 @@ describe('attachPauseHold', () => {
     s.emit('agent_state_changed', { newState: 'listening' });
     // A tool call's follow-up reply: no caller turn is pending, so no wait.
     expect(await heldFor('b-1')).toBe(0);
+  });
+
+  it('releases hesitant commits immediately when Rust VAP signals acoustic turn completion', async () => {
+    const s = session();
+    detach = attachPauseHold(s, 'v-1', ON, false, () => true);
+    turn(s, 'Tell me three gift ideas for my sister.', Date.now(), 650);
+    expect(await heldFor('v-1')).toBe(0);
+  });
+
+  it('holds first audio even without an armed hesitant commit if the caller resumed speaking', async () => {
+    const s = session();
+    detach = attachPauseHold(s, 'resume-unarmed', ON);
+    // Quick commit (leadMs 150 < 400): st.armed is null.
+    turn(s, 'Oh, and Biscuit chewed up my phone charger this morning.', Date.now(), 150);
+    // Caller resumes speaking ("So, that was fun.") before first audio arrives.
+    s.emit('user_state_changed', { newState: 'speaking' });
+    let done = false;
+    const p = waitForPauseHold('resume-unarmed').then(() => {
+      done = true;
+    });
+    await vi.advanceTimersByTimeAsync(350);
+    expect(done).toBe(false);
+    s.emit('user_state_changed', { newState: 'listening', createdAt: Date.now() });
+    await vi.advanceTimersByTimeAsync(50);
+    await p;
+    expect(done).toBe(true);
+  });
+
+  it('does not let an end_turn EOT hint release an armed hold while the caller is speaking', async () => {
+    const s = session();
+    detach = attachPauseHold(s, 'eot-speaking', ON);
+    const stoppedAt = Date.now();
+    turn(s, 'Oh, and Biscuit chewed up my phone charger this morning.', stoppedAt, 650);
+    s.emit('user_state_changed', { newState: 'speaking' });
+    let done = false;
+    const p = waitForPauseHold('eot-speaking').then(() => {
+      done = true;
+    });
+    await vi.advanceTimersByTimeAsync(100);
+    // Optimistic EOT end_turn hint arrives while caller is actively speaking -> must stay held!
+    updatePauseHoldEotHint('eot-speaking', {
+      action: 'end_turn',
+      recommendedWaitMs: 0,
+      probability: 0.85,
+      recordedAt: Date.now(),
+    });
+    await vi.advanceTimersByTimeAsync(300);
+    expect(done).toBe(false);
+    // Once caller stops, a fresh end_turn hint releases it.
+    s.emit('user_state_changed', { newState: 'listening', createdAt: Date.now() });
+    updatePauseHoldEotHint('eot-speaking', {
+      action: 'end_turn',
+      recommendedWaitMs: 0,
+      probability: 0.9,
+      recordedAt: Date.now(),
+    });
+    await vi.advanceTimersByTimeAsync(50);
+    await p;
+    expect(done).toBe(true);
+  });
+
+  it('wakes up and resolves immediately when detached during an active hold', async () => {
+    const s = session();
+    const cleanup = attachPauseHold(s, 'detach-mid-hold', ON);
+    expect(cleanup).not.toBeNull();
+    turn(s, 'Oh, and Biscuit chewed up my phone charger this morning.', Date.now(), 150);
+    s.emit('user_state_changed', { newState: 'speaking' });
+    const start = Date.now();
+    let done = false;
+    const p = waitForPauseHold('detach-mid-hold').then(() => {
+      done = true;
+    });
+    await vi.advanceTimersByTimeAsync(25);
+    expect(done).toBe(false);
+    cleanup?.();
+    await p;
+    expect(done).toBe(true);
+    expect(Date.now() - start).toBe(25);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

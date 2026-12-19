@@ -106,7 +106,7 @@ function extractEndpointsFromFile(filePath: string): ApiEndpoint[] {
 
   // Pattern 1: Extract from JSDoc comments (Routes: - GET /api/...)
   const routeCommentRegex = /\* - (GET|POST|PUT|DELETE|PATCH) (\/api\/[^\s-]+)(?:\s+-\s+(.+))?/g;
-  let match;
+  let match: RegExpExecArray | null;
   while ((match = routeCommentRegex.exec(content)) !== null) {
     endpoints.push({
       method: match[1],
@@ -121,15 +121,9 @@ function extractEndpointsFromFile(filePath: string): ApiEndpoint[] {
   const codePatternRegex =
     /pathname\s*===?\s*['"`](\/api\/[^'"`]+)['"`]\s*&&\s*req\.method\s*===?\s*['"`](GET|POST|PUT|DELETE|PATCH)['"`]/g;
   while ((match = codePatternRegex.exec(content)) !== null) {
-    // Don't add duplicates
-    const exists = endpoints.some((e) => e.path === match[1] && e.method === match[2]);
-    if (!exists) {
-      endpoints.push({
-        method: match[2],
-        path: match[1],
-        category,
-        file: fileName,
-      });
+    const [, path, method] = match;
+    if (!endpoints.some((e) => e.path === path && e.method === method)) {
+      endpoints.push({ method, path, category, file: fileName });
     }
   }
 
@@ -137,14 +131,9 @@ function extractEndpointsFromFile(filePath: string): ApiEndpoint[] {
   const altPatternRegex =
     /req\.method\s*===?\s*['"`](GET|POST|PUT|DELETE|PATCH)['"`]\s*&&\s*pathname\s*===?\s*['"`](\/api\/[^'"`]+)['"`]/g;
   while ((match = altPatternRegex.exec(content)) !== null) {
-    const exists = endpoints.some((e) => e.path === match[2] && e.method === match[1]);
-    if (!exists) {
-      endpoints.push({
-        method: match[1],
-        path: match[2],
-        category,
-        file: fileName,
-      });
+    const [, method, path] = match;
+    if (!endpoints.some((e) => e.path === path && e.method === method)) {
+      endpoints.push({ method, path, category, file: fileName });
     }
   }
 

@@ -44,6 +44,9 @@ on:
 
 # One run per PR: a new push cancels the PR's running one. Every other run (push,
 # merge queue, schedule) gets its own group and always finishes.
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -312,6 +315,7 @@ jobs:
   test-summary:
     name: Test Summary
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     needs:
       - unit-tests
       - integration-tests

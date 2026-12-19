@@ -35,10 +35,14 @@ const log = getLogger().child({ module: 'CartesiaContext' });
  */
 const sessionContextIds = new Map<string, string>();
 
-/**
- * Current active session ID (for single-session usage patterns)
- */
-let activeSessionId: string | null = null;
+function resolveSessionId(sessionId?: string): string | null {
+  if (sessionId) return sessionId;
+  if (sessionContextIds.size === 1) {
+    const only = sessionContextIds.keys().next().value;
+    return only ?? null;
+  }
+  return null;
+}
 
 // ============================================================================
 // CONTEXT ID MANAGEMENT
@@ -65,7 +69,6 @@ export function generateContextId(): string {
 export function setSessionContextId(sessionId: string, contextId?: string): string {
   const id = contextId ?? generateContextId();
   sessionContextIds.set(sessionId, id);
-  activeSessionId = sessionId;
 
   log.debug({ sessionId, contextId: id }, 'Session context ID set for Cartesia prosody continuity');
 
@@ -75,11 +78,11 @@ export function setSessionContextId(sessionId: string, contextId?: string): stri
 /**
  * Get the context ID for a specific session.
  *
- * @param sessionId - Session to get context ID for (uses active session if not provided)
- * @returns The context ID, or null if no context set
+ * @param sessionId - Session to get context ID for
+ * @returns The context ID, or null if no context set (or ambiguous across multiple sessions)
  */
 export function getSessionContextId(sessionId?: string): string | null {
-  const sid = sessionId ?? activeSessionId;
+  const sid = resolveSessionId(sessionId);
   if (!sid) return null;
   return sessionContextIds.get(sid) ?? null;
 }
@@ -87,18 +90,13 @@ export function getSessionContextId(sessionId?: string): string | null {
 /**
  * Clear the context ID for a session (call at session end).
  *
- * @param sessionId - Session to clear (uses active session if not provided)
+ * @param sessionId - Session to clear
  */
 export function clearSessionContextId(sessionId?: string): void {
-  const sid = sessionId ?? activeSessionId;
+  const sid = resolveSessionId(sessionId);
 
   if (sid) {
     sessionContextIds.delete(sid);
-
-    if (activeSessionId === sid) {
-      activeSessionId = null;
-    }
-
     log.debug({ sessionId: sid }, 'Session context ID cleared');
   }
 }
@@ -182,6 +180,5 @@ export function getActiveContextCount(): number {
 export function clearAllContexts(): void {
   const count = sessionContextIds.size;
   sessionContextIds.clear();
-  activeSessionId = null;
   log.info({ clearedCount: count }, 'All Cartesia session contexts cleared');
 }

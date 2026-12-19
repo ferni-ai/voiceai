@@ -14,7 +14,7 @@
  * @module services/scheduling/due-items
  */
 
-import type { DocumentReference, Firestore } from 'firebase-admin/firestore';
+import type { DocumentReference, Firestore } from '@google-cloud/firestore';
 
 export interface DueItem {
   id: string;

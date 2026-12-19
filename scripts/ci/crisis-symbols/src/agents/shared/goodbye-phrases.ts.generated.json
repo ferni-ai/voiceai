@@ -1,0 +1,26 @@
+{
+  "exported": [
+    "LEAVING",
+    "callerAsksToHangUp",
+    "callerSaysGoodbye",
+    "callerSignsOff",
+    "ferniSaysGoodbye",
+    "leavingNow"
+  ],
+  "screened": [
+    "LEAVING",
+    "callerAsksToHangUp",
+    "callerSaysGoodbye",
+    "callerSignsOff",
+    "ferniSaysGoodbye",
+    "leavingNow"
+  ],
+  "previouslyScreened": [
+    "LEAVING",
+    "callerAsksToHangUp",
+    "callerSaysGoodbye",
+    "callerSignsOff",
+    "ferniSaysGoodbye",
+    "leavingNow"
+  ]
+}

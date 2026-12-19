@@ -81,7 +81,7 @@ export default defineConfig(({ mode }) => {
         './src/ui/coach.ui.ts',
         './src/ui/controls.ui.ts',
         './src/ui/waveform.ui.ts',
-        './src/services/livekit.service.ts',
+        './src/services/connection.service.ts',
       ],
     },
     server: {
@@ -171,7 +171,6 @@ export default defineConfig(({ mode }) => {
             // Vendor libraries - separate chunks for parallel loading
             if (id.includes('node_modules')) {
               if (id.includes('@tsparticles')) return 'vendor-particles';
-              if (id.includes('livekit-client')) return 'vendor-rtc';
               // Only lazy screens use Firestore. In the catch-all below, every
               // visitor downloaded it with the entry. It imports @firebase/app
               // (in vendor); nothing in vendor imports it, so no chunk cycle.

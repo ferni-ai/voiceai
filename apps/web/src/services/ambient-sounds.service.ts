@@ -11,6 +11,7 @@
  * - Auto-pauses during Ferni speech
  */
 
+import { getSharedAudioContext } from './shared-audio-context.js';
 import { createLogger } from '../utils/logger.js';
 
 const log = createLogger('AmbientSounds');
@@ -111,8 +112,7 @@ function ensureAudioContext(): AudioContext | null {
   if (audioContext) return audioContext;
 
   try {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-member-access
-    audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
+    audioContext = getSharedAudioContext();
     gainNode = audioContext.createGain();
     gainNode.connect(audioContext.destination);
     gainNode.gain.value = masterVolume;
@@ -375,12 +375,17 @@ export function dispose(): void {
     currentAudio = null;
   }
 
-  if (audioContext) {
-    void audioContext.close();
-    audioContext = null;
+  // Detach local nodes without closing the tab-wide shared AudioContext,
+  // which sibling services (earcons, SFX, visualizers) continue to use.
+  if (gainNode) {
+    try {
+      gainNode.disconnect();
+    } catch {
+      /* already disconnected */
+    }
+    gainNode = null;
   }
-
-  gainNode = null;
+  audioContext = null;
   isPlaying = false;
   currentPack = 'none';
 

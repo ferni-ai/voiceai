@@ -84,7 +84,7 @@ async function persistConversationStateToFirestore(
 
     const { userId } = manager;
     const path = `${USERS_COLLECTION}/${userId}/${CONVERSATION_STATE_DOC}/latest`;
-    const { FieldValue } = await import('firebase-admin/firestore');
+    const { FieldValue } = await import('@google-cloud/firestore');
 
     const data = manager.toJSON();
 
@@ -165,7 +165,7 @@ async function archiveConversationState(manager: ConversationStateManager): Prom
     const { userId } = manager;
     const { sessionId } = manager;
     const archivePath = `${USERS_COLLECTION}/${userId}/${CONVERSATION_STATE_DOC}/archive/${sessionId}`;
-    const { FieldValue } = await import('firebase-admin/firestore');
+    const { FieldValue } = await import('@google-cloud/firestore');
 
     const data = manager.toJSON();
 

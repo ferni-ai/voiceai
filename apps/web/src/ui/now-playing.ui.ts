@@ -781,7 +781,7 @@ class NowPlayingUI {
       }
 
       .now-playing__btn--skip:hover {
-        color: var(--persona-primary);
+        color: var(--color-accent-text);
       }
 
       .now-playing__btn--history:hover {

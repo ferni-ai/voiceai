@@ -21,13 +21,11 @@ import type {
   InsideJoke,
 } from '../../../types/human-memory.js';
 import {
-  registerContextBuilder,
   createHintInjection,
   createStandardInjection,
   type ContextBuilderInput,
   type ContextInjection,
 } from '../index.js';
-import { BuilderCategory } from '../core/categories.js';
 
 const log = createLogger({ module: 'human-memory-context' });
 
@@ -608,14 +606,6 @@ async function buildHumanMemoryContext(input: ContextBuilderInput): Promise<Cont
 // ============================================================================
 // REGISTER BUILDER
 // ============================================================================
-
-registerContextBuilder({
-  name: 'human_memory',
-  description: 'Surfaces human-centric memory: dates, comfort patterns, growth, inside jokes',
-  priority: 80, // High priority - this is core to "better than human"
-  category: BuilderCategory.MEMORY,
-  build: buildHumanMemoryContext,
-});
 
 // ============================================================================
 // EXPORTS
