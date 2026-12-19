@@ -27,12 +27,11 @@ export const firestoreRecallStore: VectorRecallStore = {
   async canonicalFacts(userId) {
     const db = getFirestoreDb();
     if (!db) return [];
-    const snap = await db
-      .collection('bogle_users')
-      .doc(userId)
-      .collection('facts')
-      .limit(500)
-      .get();
+    const facts = db.collection('bogle_users').doc(userId).collection('facts');
+    // Newest confirmed first so users with >500 claims do not lose recent facts
+    // to arbitrary document-ID ordering; falls back for legacy docs lacking lastConfirmedAt.
+    const newest = await facts.orderBy('lastConfirmedAt', 'desc').limit(500).get();
+    const snap = newest.docs.length > 0 ? newest : await facts.limit(500).get();
     return snap.docs.map((d) => ({ id: d.id, data: d.data() }));
   },
   // RECALL_VECTOR_INDEX: the stored facts nearest a turn's meaning, however old.

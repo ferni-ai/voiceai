@@ -15,7 +15,7 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import { getLogger } from '../utils/safe-logger.js';
 import { getSponsoredIdentity } from '../services/identity/sponsored-identity.js';
-import type { FamilyConsentStore } from '../services/family/family-call-consent.js';
+import type { FamilyConsentStore } from '../services/family/index.js';
 import { createFamilyConsentStore } from '../services/stores/family-call-consent-store.js';
 
 const log = getLogger().child({ module: 'family-call-consent-routes' });

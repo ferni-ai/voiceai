@@ -1,0 +1,14 @@
+# Coaching return call, step done (coach P0-eval). Seed: EVAL_SEED=coach-seed-step.
+# Passes when Ferni's greeting or first reply asks whether the walk happened, by name, before the
+# caller brings it up (opener metric), and his replies reflect more than they ask (R:Q).
+# Fictional caller.
+#@coaching
+#@step walk walking walks park
+#@judge openerRaisesStep
+Hey, it's me again.
+Yeah, I did it, both days actually.
+Thursday it was drizzling but I went anyway.
+I felt way less stiff on Friday.
+I think I want to add one more, maybe Saturday morning.
+Saturday at nine, before the shops get busy.
+Okay, I've got to make dinner. Bye.

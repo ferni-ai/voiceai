@@ -54,12 +54,12 @@ export type ThinkingOfYouTrigger =
 
 export type OutreachChannel = 'sms' | 'email' | 'voice_message' | 'push';
 
-export type PersonaId = 'ferni' | 'maya' | 'peter' | 'alex' | 'jordan' | 'nayan';
+type ThinkingOfYouPersonaId = 'ferni' | 'maya' | 'peter' | 'alex' | 'jordan' | 'nayan';
 
 export interface ThinkingOfYouOutreach {
   id: string;
   userId: string;
-  personaId: PersonaId;
+  personaId: ThinkingOfYouPersonaId;
   trigger: ThinkingOfYouTrigger;
   channel: OutreachChannel;
 
@@ -134,7 +134,7 @@ interface PersonaVoice {
   toneDescription: string;
 }
 
-const PERSONA_VOICES: Record<PersonaId, PersonaVoice> = {
+const PERSONA_VOICES: Record<ThinkingOfYouPersonaId, PersonaVoice> = {
   ferni: {
     signaturePhrases: ['Hey!', 'Just thinking about you', 'No agenda', 'How are you really doing?'],
     openers: ['Hey', 'Just thinking about you', 'No agenda - just wanted to say'],
@@ -333,13 +333,11 @@ export class ThinkingOfYouEngine {
   // OUTREACH DECISION
   // ==========================================================================
 
-  /**
-   * Decide whether to reach out and what to say
-   */
+  /** Decide whether to reach out and what to say */
   shouldReachOut(context: UserOutreachContext): {
     shouldSend: boolean;
     trigger?: ThinkingOfYouTrigger;
-    persona?: PersonaId;
+    persona?: ThinkingOfYouPersonaId;
     reason?: string;
   } {
     // Rate limiting
@@ -449,12 +447,13 @@ export class ThinkingOfYouEngine {
     return lightTriggers[Math.floor(Math.random() * lightTriggers.length)];
   }
 
-  /**
-   * Select the best persona for this outreach
-   */
-  private selectPersona(trigger: ThinkingOfYouTrigger, context: UserOutreachContext): PersonaId {
+  /** Select the best persona for this outreach */
+  private selectPersona(
+    trigger: ThinkingOfYouTrigger,
+    context: UserOutreachContext
+  ): ThinkingOfYouPersonaId {
     // Default mapping - Ferni handles most care-based outreach
-    const triggerPersonaMap: Record<ThinkingOfYouTrigger, PersonaId> = {
+    const triggerPersonaMap: Record<ThinkingOfYouTrigger, ThinkingOfYouPersonaId> = {
       random_kindness: 'ferni',
       relevant_content: 'peter',
       anniversary: 'ferni',
@@ -512,7 +511,7 @@ export class ThinkingOfYouEngine {
   ): {
     shouldSend: boolean;
     trigger?: ThinkingOfYouTrigger;
-    persona?: PersonaId;
+    persona?: ThinkingOfYouPersonaId;
     reason?: string;
     learnedPattern?: string;
   } {
@@ -611,7 +610,7 @@ export class ThinkingOfYouEngine {
    */
   generateMessage(
     trigger: ThinkingOfYouTrigger,
-    _persona: PersonaId,
+    _persona: ThinkingOfYouPersonaId,
     context: UserOutreachContext
   ): string {
     const templates = TEMPLATES[trigger];
@@ -632,7 +631,7 @@ export class ThinkingOfYouEngine {
    */
   async generateDynamicMessage(
     trigger: ThinkingOfYouTrigger,
-    persona: PersonaId,
+    persona: ThinkingOfYouPersonaId,
     context: UserOutreachContext
   ): Promise<string> {
     try {
@@ -720,7 +719,7 @@ export class ThinkingOfYouEngine {
   createOutreach(
     userId: string,
     trigger: ThinkingOfYouTrigger,
-    persona: PersonaId,
+    persona: ThinkingOfYouPersonaId,
     context: UserOutreachContext,
     scheduledFor: Date = new Date()
   ): ThinkingOfYouOutreach {

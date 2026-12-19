@@ -1,11 +1,4 @@
-/**
- * Admin Portal Event Handlers
- *
- * Centralized event handling for admin section interactions.
- * Wires up buttons, toggles, and forms to the v1 API.
- *
- * @module AdminEvents
- */
+/** Admin Portal Event Handlers - wires buttons, toggles, and forms to the v1 API. */
 
 import { createLogger } from '../utils/logger.js';
 import { toast } from '../ui/whisper.ui.js';
@@ -15,12 +8,7 @@ import { previewAgentVoice } from './admin-voice-preview.js';
 import { unavailableReason } from '../utils/unavailable.js';
 
 export { previewAgentVoice };
-
 const log = createLogger('AdminEvents');
-
-// ============================================================================
-// FLAG HANDLERS
-// ============================================================================
 
 export async function toggleFlag(flagId: string, enabled: boolean): Promise<boolean> {
   log.debug({ flagId, enabled }, 'Toggling flag');
@@ -542,7 +530,10 @@ export async function runQuickAction(action: string): Promise<void> {
     case 'run-suite':
       toast.info('Running EvalOps...');
       try {
-        const response = await adminFetch('/api/evalops/run-suite', { method: 'POST' });
+        const response = await adminFetch('/api/evalops/run-suite', {
+          method: 'POST',
+          body: JSON.stringify({ persona_id: 'ferni' }),
+        });
         const result = response.ok ? ((await response.json()) as { dry_run?: boolean }) : null;
         if (!result) toast.error(`EvalOps did not run: ${unavailableReason(response.status)}`);
         else if (result.dry_run) toast.warning('Dry run: nothing evaluated');
@@ -661,8 +652,8 @@ export async function runQuickVoiceCheck(): Promise<void> {
     const response = await adminFetch('/api/evalops/quick-check', {
       method: 'POST',
       body: JSON.stringify({
-        personaId: 'ferni',
-        text: 'Hello, how are you today?',
+        response: 'Hello, how are you today?',
+        persona_id: 'ferni',
       }),
     });
     
@@ -835,27 +826,36 @@ export async function openCreateAgentModal(): Promise<void> {
       }
       
       toast.info('Creating agent...');
-      
-      // Note: This creates config only - actual persona bundle needs to be created separately
+
+      const selectedTemplate = AGENT_TEMPLATES[template];
       try {
-        const response = await adminFetch(`/api/v1/admin/agents/${id}`, {
-          method: 'PUT',
+        const response = await adminFetch('/api/v1/admin/agents/create-from-template', {
+          method: 'POST',
           body: JSON.stringify({
+            id,
             name,
             subtitle,
             template,
+            personality: selectedTemplate?.personality ?? '',
             colors: { primary, secondary },
             initials: name.slice(0, 2).toUpperCase(),
+            voiceStyle: selectedTemplate?.voiceStyle ?? 'neutral',
           }),
         });
-        
+
         if (response.ok) {
-          toast.success('Agent config created');
-          toast.info('Create persona bundle in /personas');
+          const result = (await response.json().catch(() => ({}))) as { bundlePath?: string };
+          toast.success(`Agent "${name}" created`);
+          if (result.bundlePath) {
+            toast.info(`Bundle scaffolded at: ${result.bundlePath}`);
+          } else {
+            toast.info('Create persona bundle in /personas');
+          }
           modal.remove();
           window.location.reload();
         } else {
-          toast.error("Couldn't create agent");
+          const error = (await response.json().catch(() => ({}))) as { error?: string };
+          toast.error(error.error ?? "Couldn't create agent");
         }
       } catch (error) {
         log.error({ error }, 'Failed to create agent');
@@ -942,14 +942,7 @@ export function showConfirmDialog(
   });
 }
 
-// ============================================================================
-// GLOBAL EVENT DELEGATION
-// ============================================================================
-
-/**
- * Initialize admin event delegation
- * Call this after rendering admin portal
- */
+/** Initialize admin event delegation after rendering the admin portal. */
 export function initAdminEvents(): void {
   const portal = document.getElementById('adminPortal');
   if (!portal) return;
@@ -1027,7 +1020,7 @@ async function handleAdminClick(e: Event): Promise<void> {
   const quickAction = target.closest('[data-action]');
   if (quickAction) {
     const action = quickAction.getAttribute('data-action');
-    if (action && !['edit', 'preview-voice', 'toggle'].includes(action)) {
+    if (action && !['edit', 'preview-voice', 'toggle', 'retry-section'].includes(action)) {
       e.preventDefault();
       await runQuickAction(action);
       return;

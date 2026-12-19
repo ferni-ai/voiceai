@@ -15,10 +15,9 @@
  * @module HumanListeningMemory
  */
 
-import { FieldPath, type Firestore } from 'firebase-admin/firestore';
 import { getLogger } from '../../utils/safe-logger.js';
 import { cleanForFirestore } from '../../utils/firestore-utils.js';
-import { getAdminFirestore } from '../../utils/firebase-admin-app.js';
+import { FieldPath, getAdminFirestore, type Firestore } from '../../utils/firebase-admin-app.js';
 
 const log = getLogger().child({ module: 'HumanListeningMemory' });
 

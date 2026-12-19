@@ -5,12 +5,12 @@ The iPhone app's minimum build and its crisis-mode switch. Public: no auth, no u
 ## Response (200)
 
 ```json
-{ "minimumBuild": 1234, "message": "A newer Ferni is out. Please update.", "crisisMode": true }
+{ "minimumBuild": "2026121605.35", "message": "A newer Ferni is out. Please update.", "crisisMode": true }
 ```
 
 | Field | Type | Meaning |
 |---|---|---|
-| `minimumBuild` | integer or `null` | Builds below this should ask the person to update. `null`: no minimum. |
+| `minimumBuild` | integer, dotted build string, or `null` | Builds below this (compared component-by-component, e.g. `2026121605.2 < 2026121605.10`) should ask the person to update. `null`: no minimum. |
 | `message` | string or `null` | Optional one-line text for that prompt. |
 | `crisisMode` | boolean | Whether the app's crisis mode is on (988 up front on the call screen, a calm goodbye, no celebration, reacting only to the server's crisis signals). `true` unless switched off. |
 
@@ -18,11 +18,11 @@ Values come from the environment of the API server, read on each request:
 
 | Env var | Accepted | Otherwise |
 |---|---|---|
-| `IOS_MIN_BUILD` | a positive whole number, at most 9 digits (`"1234"`; surrounding spaces ok) | `null` |
+| `IOS_MIN_BUILD` | 1–3 dot-separated ASCII integers of 1–10 digits each (`"1234"`, `"2026121605"`, `"2026121605.35"`; surrounding spaces ok, at least one positive component). Single integers return as JSON numbers; dotted builds return as canonical strings so `.10` and `.1` do not collide as floats. | `null` |
 | `IOS_MIN_BUILD_MESSAGE` | any text; control characters and runs of whitespace become one space; cut at 280 characters | `null` if blank |
 | `IOS_CRISIS_MODE` | `off` (surrounding spaces and any case ok) makes `crisisMode` `false` | `true` |
 
-Unset, empty, `0`, negative, decimal, `1e3`, hex or any other malformed value reads as
+Unset, empty, `0`, `0.0`, negative, more than 3 components, more than 10 digits in a component, `1e3`, hex or any other malformed value reads as
 `null`. The route never answers an error for bad config.
 
 The fields are independent: a message with no valid minimum is returned as is, and

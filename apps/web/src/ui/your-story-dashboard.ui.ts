@@ -29,6 +29,7 @@ import { buildDemoBanner, buildHeader, buildSections } from './your-story/sectio
 import { injectYourStoryStyles } from './your-story/styles.js';
 import { pruneEmptySections } from './your-story-layout.js';
 import { buildYourStoryStatus, type YourStoryStatus } from './your-story-status.js';
+import { buildPanelCrossLinksElement } from './panel-cross-links.js';
 
 const log = createLogger('YourStoryDashboard');
 const { trackedTimeout, clearAll: _clearAllTimeouts } = createTimeoutTracker();
@@ -174,6 +175,9 @@ class YourStoryUI {
     }
     content.appendChild(buildSections(data));
     this.renderVisualizations(data);
+    content.appendChild(
+      buildPanelCrossLinksElement(['hub', 'known', 'trust'], () => this.hide())
+    );
 
     void this.fetchActionsData();
   }

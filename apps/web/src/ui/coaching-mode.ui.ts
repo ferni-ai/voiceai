@@ -782,7 +782,7 @@ async function handleStartSession(): Promise<void> {
   await openTalkToTwin(currentAgent.id, coachingPrompt);
 }
 
-function buildCoachingPrompt(topic: CoachingTopic | undefined): string {
+function buildCoachingPrompt(_topic: CoachingTopic | undefined): string {
   let prompt = `[COACHING SESSION]\n`;
   prompt += `Topic: ${sessionData.topic}\n`;
   if (sessionData.context) {

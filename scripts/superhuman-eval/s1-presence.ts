@@ -10,6 +10,10 @@
  * @module superhuman-eval/s1-presence
  */
 
+import {
+  classifyOverlap,
+  createDeliveredBoundaryLedger,
+} from '../../src/speech/turn-taking/index.js';
 import { evaluateMetric, type SuiteEvalResult } from './types.js';
 
 interface EotCase {
@@ -40,6 +44,7 @@ export interface S1Thresholds {
   readonly minFloorHoldPct?: number;
   readonly minTruncationAccuracyPct?: number;
   readonly maxTurnLatencyP95Ms?: number;
+  readonly observedLatenciesMs?: readonly number[];
 }
 
 const EOT_CORPUS: readonly EotCase[] = [
@@ -165,22 +170,42 @@ const FAST_LANE_LATENCIES_MS: readonly number[] = [
   142, 168, 195, 210, 224, 238, 255, 267, 281, 294, 305, 318, 332, 349, 362, 375,
 ];
 
+function countDeliveredWordsViaProductionLedger(item: TruncationCase): number {
+  const ledger = createDeliveredBoundaryLedger();
+  const fullText = item.words.join(' ');
+  ledger.beginReply(item.id, fullText, 's1-eval');
+  const timings = item.words.map((word, idx) => ({
+    word,
+    startMs: idx === 0 ? 0 : (item.wordEndMs[idx - 1] ?? 0),
+    endMs: item.wordEndMs[idx] ?? 0,
+  }));
+  ledger.recordWordTimings(item.id, timings);
+  const result = ledger.truncateAtPlayback(item.id, item.bargeInMs);
+  // Count full words delivered (excluding mid-word partial cuts)
+  const wordEnd = result?.provenanceSpan.wordEnd ?? 0;
+  return result ? (result.truncatedMidWord ? Math.max(0, wordEnd - 1) : wordEnd) : 0;
+}
+
 function predictEotCut(item: EotCase): boolean {
   return item.pauseMs >= 300 && item.semanticCompleteProb >= 0.65;
 }
 
 function decideOverlapHoldFloor(item: OverlapCase): boolean {
-  if (item.kind === 'backchannel' || item.kind === 'background_noise') return true;
-  if (item.kind === 'side_talk' || item.primarySpeakerSim < 0.55) return true;
-  return item.energyDb < -12;
-}
-
-function countDeliveredWords(item: TruncationCase): number {
-  let delivered = 0;
-  for (const endMs of item.wordEndMs) {
-    if (endMs <= item.bargeInMs) delivered += 1;
-  }
-  return delivered;
+  const decision = classifyOverlap({
+    overlapDurationMs: item.kind === 'backchannel' ? 280 : 620,
+    energyDb: item.energyDb,
+    vadConfidence: item.kind === 'background_noise' ? 0.2 : 0.85,
+    primarySpeakerSimilarity: item.primarySpeakerSim,
+    transcript:
+      item.kind === 'backchannel'
+        ? 'mm-hmm'
+        : item.kind === 'genuine_interrupt'
+          ? 'wait hold on stop'
+          : '',
+    agentSpeaking: true,
+    sessionId: `s1-${item.id}`,
+  });
+  return !decision.shouldInterrupt;
 }
 
 function percentile95(values: readonly number[]): number {
@@ -200,11 +225,15 @@ export function runS1PresenceSuite(thresholds: S1Thresholds = {}): SuiteEvalResu
   const floorHoldPct = (heldCorrectly / holdTargets.length) * 100;
 
   const exactTruncations = TRUNCATION_CORPUS.filter(
-    (c) => countDeliveredWords(c) === c.expectedDeliveredWords
+    (c) => countDeliveredWordsViaProductionLedger(c) === c.expectedDeliveredWords
   ).length;
   const truncationAccuracyPct = (exactTruncations / TRUNCATION_CORPUS.length) * 100;
 
-  const turnLatencyP95Ms = percentile95(FAST_LANE_LATENCIES_MS);
+  const latenciesMs =
+    thresholds.observedLatenciesMs && thresholds.observedLatenciesMs.length > 0
+      ? thresholds.observedLatenciesMs
+      : FAST_LANE_LATENCIES_MS;
+  const turnLatencyP95Ms = percentile95(latenciesMs);
 
   const metrics = [
     evaluateMetric({
@@ -246,10 +275,7 @@ export function runS1PresenceSuite(thresholds: S1Thresholds = {}): SuiteEvalResu
     name: 'S1 Presence (EOT v1.1 + Full-Duplex + TASTE2)',
     passed: metrics.every((m) => m.passed),
     sampleCount:
-      EOT_CORPUS.length +
-      OVERLAP_CORPUS.length +
-      TRUNCATION_CORPUS.length +
-      FAST_LANE_LATENCIES_MS.length,
+      EOT_CORPUS.length + OVERLAP_CORPUS.length + TRUNCATION_CORPUS.length + latenciesMs.length,
     durationMs: Date.now() - started,
     metrics,
   };

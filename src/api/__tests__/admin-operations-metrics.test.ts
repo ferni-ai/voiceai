@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../auth-middleware.js', () => ({
   rateLimit: vi.fn(() => false),
   requireAuth: vi.fn(async () => ({ userId: 'admin-1' })),
+  requireAdmin: vi.fn(async () => ({ userId: 'admin-1', isAdmin: true })),
 }));
 
 type Series = Record<string, unknown>;

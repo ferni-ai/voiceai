@@ -469,16 +469,15 @@ export class DJController extends EventEmitter {
     // Already ducking - just update reason if different
     if (currentState === 'ducking') {
       if (this._state.duckReason !== reason) {
+        const prevReason = this._state.duckReason;
         this._state.duckReason = reason;
-        log.debug({ reason, prevReason: this._state.duckReason }, 'Duck reason updated');
+        log.debug({ reason, prevReason }, 'Duck reason updated');
       }
       return;
     }
 
     // Can only duck from playing or fading state
-    if (currentState !== 'playing' && currentState !== 'fading') {
-      return;
-    }
+    if (currentState !== 'playing' && currentState !== 'fading') return;
 
     this._state.duckReason = reason;
     this.transitionTo('ducking', 'handleDuck');

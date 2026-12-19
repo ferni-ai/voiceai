@@ -11,6 +11,7 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import { flagOn, type Env } from '../config/env-flag.js';
 import { DONE_DAYS, buildOnIt } from '../services/on-it/on-it.js';
+import { summarizeOwnerReportsForOnIt } from '../services/owner-reports/index.js';
 import { errorClass } from '../utils/error-class.js';
 import { createLogger } from '../utils/safe-logger.js';
 import { requireAuth } from './auth-middleware.js';
@@ -46,13 +47,19 @@ export async function handleOnIt(
   try {
     const deps = await (opts.deps ?? firestoreOnItDeps)();
     const since = new Date(now.getTime() - DONE_DAYS * 86_400_000);
-    const [live, changed, errands, forgotten] = await Promise.all([
+    const dayAgo = new Date(now.getTime() - 86_400_000);
+    const [live, changed, errands, forgotten, reports] = await Promise.all([
       deps.live(userId),
       deps.changed(userId, since, now),
       deps.openErrands(userId),
       deps.forgottenMatcher(userId),
+      deps.ownerReports ? deps.ownerReports(userId, dayAgo, now) : Promise.resolve(null),
     ]);
-    sendJSON(res, buildOnIt({ userId, live, changed, errands, forgotten, now }));
+    const view = buildOnIt({ userId, live, changed, errands, forgotten, now });
+    sendJSON(
+      res,
+      reports ? { ...view, ownerReports: summarizeOwnerReportsForOnIt(reports, now) } : view
+    );
   } catch (error) {
     // The class only: a store error's message can quote the person's item text.
     log.error({ error: errorClass(error), userId }, "Could not read what Ferni's on");

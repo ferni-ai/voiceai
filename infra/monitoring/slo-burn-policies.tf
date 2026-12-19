@@ -46,7 +46,7 @@ variable "ui_service_name" {
 variable "notification_channels" {
   description = "Cloud Monitoring notification channel resource names for SLO alerts"
   type        = list(string)
-  default     = []
+  default     = ["projects/johnb-2025/notificationChannels/497418305396229287"]
 }
 
 variable "alerts_enabled" {

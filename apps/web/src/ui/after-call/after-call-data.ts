@@ -36,6 +36,8 @@ export interface AfterCallData {
   shouldPollFacts?: boolean;
   /** A commitment made during this call, if any. */
   nextStep: string | null;
+  /** Server ID of the commitment in `nextStep`, when available for Mark done / Let go actions. */
+  nextStepId?: string | null;
 }
 
 interface CognitiveMemory {
@@ -44,6 +46,7 @@ interface CognitiveMemory {
 }
 
 interface CommitmentItem {
+  id?: unknown;
   description?: unknown;
   createdAt?: unknown;
 }
@@ -63,8 +66,11 @@ export function memoriesFromCall(memories: unknown, callStartedAt: number): stri
     .map((m) => m.content);
 }
 
-/** The newest commitment created at or after the call start. */
-export function commitmentFromCall(items: unknown, callStartedAt: number): string | null {
+/** The newest commitment created at or after the call start (description + optional id). */
+export function commitmentDetailFromCall(
+  items: unknown,
+  callStartedAt: number
+): { id: string | null; description: string } | null {
   if (!Array.isArray(items)) return null;
   const fromCall = (items as CommitmentItem[])
     .filter(
@@ -75,7 +81,16 @@ export function commitmentFromCall(items: unknown, callStartedAt: number): strin
     )
     .sort((a, b) => (b.createdAt as number) - (a.createdAt as number));
   const newest = fromCall[0];
-  return newest ? (newest.description as string).trim() : null;
+  if (!newest) return null;
+  return {
+    id: isNonEmptyString(newest.id) ? newest.id.trim() : null,
+    description: (newest.description as string).trim(),
+  };
+}
+
+/** The newest commitment created at or after the call start. */
+export function commitmentFromCall(items: unknown, callStartedAt: number): string | null {
+  return commitmentDetailFromCall(items, callStartedAt)?.description ?? null;
 }
 
 function dedupe(items: string[]): string[] {
@@ -106,7 +121,11 @@ export async function loadAfterCallData(
       log.warn('After-call memories fetch failed', { error: String(error) });
       return null;
     }),
-    apiGet<{ items?: unknown }>('/api/commitments', { status: 'active', limit: '10' }).catch(
+    apiGet<{ items?: unknown }>('/api/commitments', {
+      status: 'active',
+      limit: '10',
+      fresh: '1',
+    }).catch(
       (error: unknown) => {
         log.warn('After-call commitments fetch failed', { error: String(error) });
         return null;
@@ -119,9 +138,11 @@ export async function loadAfterCallData(
 
   const saved = memoriesRes?.ok ? memoriesFromCall(memoriesRes.data?.memories, callStartedAt) : [];
   const insights = callInsights.filter(isNonEmptyString).map((s) => s.trim());
-  const nextStep = commitmentsRes?.ok
-    ? commitmentFromCall(commitmentsRes.data?.items, callStartedAt)
+  const nextStepDetail = commitmentsRes?.ok
+    ? commitmentDetailFromCall(commitmentsRes.data?.items, callStartedAt)
     : null;
+  const nextStep = nextStepDetail?.description ?? null;
+  const nextStepId = nextStepDetail?.id ?? null;
 
   const nextKey = nextStep?.toLowerCase();
   const factKeys = new Set<string>();
@@ -146,5 +167,6 @@ export async function loadAfterCallData(
     ...(rememberedFacts.length > 0 && { rememberedFacts }),
     ...(shouldPollFacts && { shouldPollFacts: true }),
     nextStep,
+    ...(nextStepId && { nextStepId }),
   };
 }

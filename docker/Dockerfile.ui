@@ -34,7 +34,7 @@ ARG BASE_REGISTRY=
 
 # LiveKit agents SDK version - update this when upgrading @livekit/agents packages
 # Check latest: https://www.npmjs.com/package/@livekit/agents
-ARG LIVEKIT_AGENTS_VERSION=1.0.31
+ARG LIVEKIT_AGENTS_VERSION=1.11.1
 
 # ============================================================================
 # Stage 1: Workspace dependencies (pnpm), shared by the backend and frontend
@@ -44,7 +44,7 @@ ARG LIVEKIT_AGENTS_VERSION=1.0.31
 # apps/web/package-lock.json, a second lockfile nothing kept in sync: when a
 # PR added a dev dependency to apps/web/package.json (archunit, #392), npm ci
 # refused and every UI deploy from main failed.
-FROM ${BASE_REGISTRY}node:${NODE_VERSION}-slim AS workspace-deps
+FROM ${BASE_REGISTRY}node:${NODE_VERSION}-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS workspace-deps
 
 # Install git and enable pnpm
 RUN apt-get update && apt-get install -y --no-install-recommends git \
@@ -158,9 +158,14 @@ ENV VITE_TOAST_REGION=$VITE_TOAST_REGION
 # Calm one-hero idle screen (apps/web/src/config/calm-idle.ts); off unless exactly "true".
 ARG VITE_CALM_IDLE=""
 ENV VITE_CALM_IDLE=$VITE_CALM_IDLE
+ARG VITE_MENU_REGROUP=""
+ENV VITE_MENU_REGROUP=$VITE_MENU_REGROUP
 # Reconnect / End call prompt (apps/web/src/config/agent-drop-prompt-flag.ts); off unless exactly "true".
 ARG VITE_AGENT_DROP_PROMPT=""
 ENV VITE_AGENT_DROP_PROMPT=$VITE_AGENT_DROP_PROMPT
+# Leave a call room Ferni has been gone from (apps/web/src/config/empty-room-hangup-flag.ts); off unless "true".
+ARG VITE_EMPTY_ROOM_HANGUP=""
+ENV VITE_EMPTY_ROOM_HANGUP=$VITE_EMPTY_ROOM_HANGUP
 # After-call card, no streaks, report a reply: each ON unless "false".
 ARG VITE_AFTER_CALL_CARD=""
 ARG VITE_NO_STREAKS=""
@@ -184,13 +189,16 @@ ARG VITE_EXPRESSION_ARBITER=""
 ARG VITE_REPLY_TONE=""
 ARG VITE_SOUND_DIRECTOR=""
 ARG VITE_IDLE_LIFE=""
+ARG VITE_SIDEKICK_ACTING=""
+ARG VITE_READABLE_CAPS=""
 ENV VITE_NATURAL_BLINK=$VITE_NATURAL_BLINK VITE_LID_BLEND=$VITE_LID_BLEND VITE_GAZE=$VITE_GAZE \
     VITE_LISTEN_NODS=$VITE_LISTEN_NODS VITE_SPRING_BODY=$VITE_SPRING_BODY \
     VITE_WEIGHTED_EASING=$VITE_WEIGHTED_EASING VITE_SPEECH_BEATS=$VITE_SPEECH_BEATS \
     VITE_THINKING_GLANCE=$VITE_THINKING_GLANCE VITE_TURN_GESTURES=$VITE_TURN_GESTURES \
     VITE_FACE_ENGINE=$VITE_FACE_ENGINE VITE_EXPRESSION_ARBITER=$VITE_EXPRESSION_ARBITER \
     VITE_REPLY_TONE=$VITE_REPLY_TONE VITE_SOUND_DIRECTOR=$VITE_SOUND_DIRECTOR \
-    VITE_IDLE_LIFE=$VITE_IDLE_LIFE
+    VITE_IDLE_LIFE=$VITE_IDLE_LIFE VITE_SIDEKICK_ACTING=$VITE_SIDEKICK_ACTING \
+    VITE_READABLE_CAPS=$VITE_READABLE_CAPS
 # Product switches (each off by default when unset, so prod stays unchanged until opted in).
 ARG VITE_CALL_ROOM=""
 ARG VITE_CLIENT_TIMING_SEND=""
@@ -223,7 +231,7 @@ RUN pnpm run build
 # ============================================================================
 # Stage 4: Production Server
 # ============================================================================
-FROM ${BASE_REGISTRY}node:${NODE_VERSION}-slim AS production
+FROM ${BASE_REGISTRY}node:${NODE_VERSION}-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS production
 
 WORKDIR /app
 
@@ -309,6 +317,11 @@ ENV NODE_ENV=production
 ENV PORT=8080
 # Cloud Run reaches the container from outside it; only development defaults to loopback.
 ENV API_LISTEN_HOST=0.0.0.0
+
+# Run as non-root user in production
+RUN useradd --system --uid 1001 --create-home ferni && \
+    chown -R ferni:ferni /app /models
+USER ferni
 
 EXPOSE 8080
 

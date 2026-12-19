@@ -32,7 +32,7 @@ import {
   shouldAttemptReconnection,
 } from './openai-health-monitor.js';
 // Response Orchestrator - coordinate with SDK state tracking
-import { onGenerationStarted, onGenerationComplete } from './response-orchestrator.js';
+import { onGenerationStarted, onGenerationComplete } from './response-orchestrator-state.js';
 import {
   resolveSpeculativeExecution,
   cancelSpeculativeExecution,
@@ -65,7 +65,6 @@ import {
   getSessionLatencyStats,
   isSessionReady,
   markSessionReady,
-  markSessionNotReady,
   waitForSessionReady,
   isSessionActive,
   resetSessionState,
@@ -123,7 +122,6 @@ export {
   getSessionLatencyStats,
   isSessionReady,
   markSessionReady,
-  markSessionNotReady,
   waitForSessionReady,
   isSessionActive,
   resetSessionState,

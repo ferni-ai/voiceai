@@ -306,6 +306,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      id-token: write
 
     steps:
       - name: Checkout
@@ -362,8 +363,12 @@ jobs:
           VITE_WEB_AUDIO_START_WATCH: ${{ vars.VITE_WEB_AUDIO_START_WATCH }}
           # Calm one-hero idle screen (apps/web/src/config/calm-idle.ts); off unless exactly "true".
           VITE_CALM_IDLE: ${{ vars.VITE_CALM_IDLE }}
+          # Menu in five groups named for what they hold (apps/web/src/config/menu-regroup-flag.ts); off unless exactly "true".
+          VITE_MENU_REGROUP: ${{ vars.VITE_MENU_REGROUP }}
           # Reconnect / End call prompt when Ferni's side drops (apps/web/src/config/agent-drop-prompt-flag.ts); off unless exactly "true".
           VITE_AGENT_DROP_PROMPT: ${{ vars.VITE_AGENT_DROP_PROMPT }}
+          # Leave a call room Ferni has been gone from for 3 minutes (apps/web/src/config/empty-room-hangup-flag.ts); off unless exactly "true".
+          VITE_EMPTY_ROOM_HANGUP: ${{ vars.VITE_EMPTY_ROOM_HANGUP }}
           # After-call recap card (apps/web/src/ui/after-call/after-call-flag.ts): ON unless "false".
           VITE_AFTER_CALL_CARD: ${{ vars.VITE_AFTER_CALL_CARD }}
           # No streak counts (apps/web/src/config/no-streaks.ts): ON unless "false".
@@ -390,6 +395,8 @@ jobs:
           VITE_REPLY_TONE: ${{ vars.VITE_REPLY_TONE }}
           VITE_SOUND_DIRECTOR: ${{ vars.VITE_SOUND_DIRECTOR }}
           VITE_IDLE_LIFE: ${{ vars.VITE_IDLE_LIFE }}
+          VITE_SIDEKICK_ACTING: ${{ vars.VITE_SIDEKICK_ACTING }}
+          VITE_READABLE_CAPS: ${{ vars.VITE_READABLE_CAPS }}
           # Product switches (each off by default when unset, so prod stays unchanged until opted in).
           VITE_CALL_ROOM: ${{ vars.VITE_CALL_ROOM }}
           VITE_CLIENT_TIMING_SEND: ${{ vars.VITE_CLIENT_TIMING_SEND }}
@@ -416,7 +423,8 @@ jobs:
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
-          credentials_json: ${{ secrets.GCP_SA_KEY }}
+          workload_identity_provider: projects/1031920444452/locations/global/workloadIdentityPools/github-pool/providers/ferni-voiceai-deploy
+          service_account: github-deploy@johnb-2025.iam.gserviceaccount.com
 
       - name: Forward-only guard
         id: guard
@@ -677,6 +685,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      id-token: write
 
     steps:
       - name: Checkout
@@ -727,7 +736,8 @@ jobs:
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
-          credentials_json: ${{ secrets.GCP_SA_KEY }}
+          workload_identity_provider: projects/1031920444452/locations/global/workloadIdentityPools/github-pool/providers/ferni-voiceai-deploy
+          service_account: github-deploy@johnb-2025.iam.gserviceaccount.com
 
       - name: Forward-only guard
         id: guard

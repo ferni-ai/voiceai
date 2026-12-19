@@ -175,6 +175,18 @@ function main(argv: readonly string[]): void {
   const profile: GateProfile = rawProfile === 'superhuman' ? 'superhuman' : 'cutover';
   const inputIdx = argv.indexOf('--input');
   const inputPath = inputIdx >= 0 ? argv[inputIdx + 1] : undefined;
+  const requireLiveInput = argv.includes('--require-live-input');
+
+  if (requireLiveInput && !inputPath) {
+    throw new Error(
+      '--require-live-input requires --input <metrics.json>; offline --self-check uses synthetic constants and is not valid for production release gating'
+    );
+  }
+  if (!inputPath) {
+    console.warn(
+      '⚠️  superhuman-release-gate: running offline synthetic --self-check (schema/rule wiring check only; pass --input <metrics.json> --require-live-input for real gating)'
+    );
+  }
 
   const verdict = inputPath
     ? evaluateReleaseGate(

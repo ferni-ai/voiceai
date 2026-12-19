@@ -8,7 +8,7 @@
  * so each agent sounds distinctly different (pacing, pauses, energy).
  */
 
-import type { ConversationPhase } from '../../intelligence/state/conversation.js';
+import type { ConversationPhase } from '../../intelligence/index.js';
 import type { EmotionResult } from '../../intelligence/detectors/emotion.js';
 import type { SpeechCharacteristics } from '../../personas/types.js';
 
