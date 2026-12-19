@@ -24,6 +24,7 @@ import { getDORAMetricsService } from '../services/analytics/dora-metrics.js';
 import { createLogger } from '../utils/safe-logger.js';
 import { rateLimit, requireAdmin } from './auth-middleware.js';
 import { handleCorsPreflightIfNeeded, parseBody, sendError, sendJSON } from './helpers.js';
+import { handleFrontierSlsaVerifyRoute } from '../servers/api/routes/frontier-slsa-verifier.js';
 import {
   RecordDeploymentSchema,
   RecordIncidentSchema,
@@ -72,6 +73,11 @@ export async function handleDORARoutes(
   const doraService = getDORAMetricsService();
 
   try {
+    // POST /api/dora/slsa-verify
+    if (pathname === '/api/dora/slsa-verify' && method === 'POST') {
+      return handleFrontierSlsaVerifyRoute(req, res);
+    }
+
     // GET /api/dora/metrics
     if (pathname === '/api/dora/metrics' && method === 'GET') {
       const metrics = doraService.getMetrics();
