@@ -14,6 +14,7 @@ import {
 } from '../../memory/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { classifyToolAutonomy } from './autonomy-metadata.js';
+import { isToolResultEnvelope, type ToolResultEnvelope } from './capability-contract.js';
 import { isOutreachGateNonSentReply } from '../domains/communication/outreach/outreach-confirm-family.js';
 import type { Tool, ToolContext, ToolDefinition } from './types.js';
 
@@ -172,8 +173,14 @@ const FAILED_OR_PENDING_TEXT_PREFIX =
 const FAILED_OR_PENDING_TEXT_PHRASE =
   /\b(?:not connected|isn't connected|aren't connected|couldn't save|could not save|failed to save|not saved|did not save|didn't save|wasn't saved|nothing was saved|nothing was sent|needs? confirmation|please confirm|say yes|before i (?:call|send|text|email)|no saved (?:number|contact|email)|not found|test account)\b/i;
 
+function unwrapEnvelopeData(result: unknown): unknown {
+  const envelope: ToolResultEnvelope | null = isToolResultEnvelope(result) ? result : null;
+  return envelope ? envelope.data : result;
+}
+
 function isFailedOrPending(result: unknown): boolean {
   if (result === null || result === undefined || result instanceof Error) return true;
+  if (isToolResultEnvelope(result)) return result.status !== 'ok';
   if (isOutreachGateNonSentReply(result)) return true;
   if (typeof result === 'string') {
     const trimmed = result.trim();
@@ -198,16 +205,18 @@ function isFailedOrPending(result: unknown): boolean {
 }
 
 function buildPayload(
-  def: Pick<ToolDefinition, 'id' | 'domain' | 'tags'>,
+  def: Pick<ToolDefinition, 'id' | 'domain' | 'tags' | 'contract'>,
   args: unknown,
   result: unknown,
   sessionId?: string
 ): ToolActionOntologyPayload | null {
   if (isFailedOrPending(result)) return null;
-  const spec = TOOL_WRITEBACK_SPECS[def.id];
+  const spec = def.contract?.ontologyBinding ?? TOOL_WRITEBACK_SPECS[def.id];
   if (!spec) return null;
+  const unwrapped = unwrapEnvelopeData(result);
   const argRec = args && typeof args === 'object' ? (args as Record<string, unknown>) : null;
-  const resRec = result && typeof result === 'object' ? (result as Record<string, unknown>) : null;
+  const resRec =
+    unwrapped && typeof unwrapped === 'object' ? (unwrapped as Record<string, unknown>) : null;
   const entityName =
     firstNonEmpty(argRec, spec.nameFields) ?? firstNonEmpty(resRec, spec.nameFields);
   if (!entityName) return null;
@@ -228,7 +237,7 @@ function buildPayload(
 }
 
 export function withOntologyWriteback(def: ToolDefinition): ToolDefinition {
-  if (!(def.id in TOOL_WRITEBACK_SPECS)) return def;
+  if (!def.contract?.ontologyBinding && !(def.id in TOOL_WRITEBACK_SPECS)) return def;
   return {
     ...def,
     create: (ctx: ToolContext): Tool => {

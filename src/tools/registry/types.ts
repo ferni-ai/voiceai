@@ -1,16 +1,7 @@
 /**
- * Tool Registry Types
- *
- * Core types for the domain-based tool registry system.
- * This enables agent-agnostic tool organization where tools are
- * registered by capability/domain rather than by persona.
- *
- * DESIGN PRINCIPLES:
- * 1. Tools are registered by WHAT they do, not WHO uses them
- * 2. Agents select tools by domain in their manifest
- * 3. No agent-specific code in tool implementations
- * 4. Tools are composable and reusable across agents
+ * Tool Registry Types — domain-based, agent-agnostic tool registry contracts.
  */
+import type { CapabilityContract } from './capability-contract.js';
 
 // ============================================================================
 // TOOL DOMAINS
@@ -671,6 +662,7 @@ export interface ToolDefinition {
     | 'T2_EXTERNAL_COMM_OR_WRITE'
     | 'T3_IRREVERSIBLE_OR_FINANCIAL';
   reversible?: boolean;
+  contract?: CapabilityContract;
   since?: string;
 }
 

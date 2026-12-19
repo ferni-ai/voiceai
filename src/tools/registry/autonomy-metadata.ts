@@ -44,10 +44,20 @@ function projectDomain(raw: string): OntologyDomain {
 
 /** Deterministic L1-L5 + T0-T3 + OntologyDomain classifier for any ToolDefinition. */
 export function classifyToolAutonomy(
-  def: Pick<ToolDefinition, 'id' | 'domain' | 'tags'>
+  def: Pick<ToolDefinition, 'id' | 'domain' | 'tags' | 'contract'>
 ): ToolAutonomyProfile {
-  const ontologyDomain = projectDomain(def.domain);
+  const ontologyDomain = def.contract?.ontologyDomain ?? projectDomain(def.domain);
   const id = def.id;
+
+  if (def.contract) {
+    return {
+      toolId: id,
+      autonomyLevel: def.contract.autonomyCeiling,
+      actionTier: def.contract.riskTier,
+      reversible: def.contract.reversible,
+      ontologyDomain,
+    };
+  }
 
   let actionTier: ActionTier;
   if (T3_PATTERN.test(id)) actionTier = 'T3_IRREVERSIBLE_OR_FINANCIAL';
