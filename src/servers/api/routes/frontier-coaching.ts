@@ -35,6 +35,7 @@ import {
   parseQuestionCandidates,
   parseSnapshot,
 } from './frontier-coaching-validators.js';
+import { handleHorizon0PredictionContractsRoutes } from './horizon0-prediction-contracts.js';
 
 function sendJson(res: ServerResponse, statusCode: number, data: unknown): void {
   res.writeHead(statusCode, { 'Content-Type': 'application/json' });
@@ -46,6 +47,9 @@ export async function handleFrontierCoachingRoutes(
   res: ServerResponse,
   pathname: string
 ): Promise<boolean> {
+  if (pathname === '/api/frontier/coaching/prediction-contracts') {
+    return handleHorizon0PredictionContractsRoutes(req, res, pathname);
+  }
   if (pathname !== '/api/frontier/coaching/state' && pathname !== '/api/frontier/coaching/uplift') {
     return false;
   }
