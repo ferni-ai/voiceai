@@ -1,5 +1,6 @@
 package ai.ferni.nativeapp.domain
 
+import ai.ferni.nativeapp.BuildConfig
 import ai.ferni.nativeapp.platform.HttpFrontierCoachingClient
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
@@ -168,5 +169,33 @@ class FrontierCoachingDomainTest {
         assertNull(HttpFrontierCoachingClient("http://ferni.example").postJson("/api/vibe/epistemic-check", "{}", token))
         assertNull(HttpFrontierCoachingClient("https://ferni.example").postJson("//evil.example/x", "{}", token))
         assertNull(HttpFrontierCoachingClient("https://ferni.example").postJson("/api/vibe/epistemic-check", "{}", "bad\r\ntok"))
+    }
+
+    @Test
+    fun `studio flag defaults off and sample preview labels do not claim personal telemetry`() = runBlocking {
+        assertFalse(BuildConfig.FRONTIER_COACHING_STUDIO_ENABLED)
+
+        assertTrue(FrontierCoachingCopy.PLAYBOOK_BADGE.contains("Interactive Preview", ignoreCase = true))
+        assertTrue(FrontierCoachingCopy.PLAYBOOK_BADGE.contains("Sample", ignoreCase = true))
+        assertTrue(FrontierCoachingCopy.PLAYBOOK_DESCRIPTION.contains("sample", ignoreCase = true))
+        assertTrue(FrontierCoachingCopy.PLAYBOOK_DESCRIPTION.contains("not your personal", ignoreCase = true))
+        assertTrue(FrontierCoachingCopy.PLAYBOOK_BUTTON.contains("sample", ignoreCase = true))
+
+        assertTrue(FrontierCoachingCopy.CAUSAL_BADGE.contains("Sample Simulation", ignoreCase = true))
+        assertTrue(FrontierCoachingCopy.CAUSAL_DESCRIPTION.contains("example", ignoreCase = true))
+        assertTrue(FrontierCoachingCopy.CAUSAL_DESCRIPTION.contains("not your personal", ignoreCase = true))
+        assertTrue(FrontierCoachingCopy.CAUSAL_BUTTON.contains("sample", ignoreCase = true))
+
+        val store = FrontierCoachingStore(FakeFrontierClient { _, _ -> 500 to "{}" })
+        store.refreshMorningPlaybook(token, hadCrisis = false)
+        store.runCounterfactual(8.0, 1.0, token, hadCrisis = false)
+        val pbNotice = store.state.playbookNotice!!
+        val causalNotice = store.state.causalNotice!!
+        assertTrue(pbNotice.contains("sample", ignoreCase = true))
+        assertTrue(pbNotice.contains("preview", ignoreCase = true))
+        assertFalse(pbNotice.contains("your morning playbook", ignoreCase = true))
+        assertTrue(causalNotice.contains("sample", ignoreCase = true))
+        assertTrue(causalNotice.contains("preview", ignoreCase = true))
+        assertFalse(causalNotice.contains("your personal causal simulation", ignoreCase = true))
     }
 }

@@ -7,6 +7,24 @@ import java.util.Locale
 
 enum class FrontierEngineStatus { IDLE, LOADING, READY, UNAVAILABLE, FAILED }
 
+/** Truthful copy constants pinning Interactive Preview / Sample Simulation labels for sample-backed tools. */
+object FrontierCoachingCopy {
+    const val STUDIO_SUBTITLE =
+        "Interactive previews for playbooks and what-if simulations, plus session decision notes and rehearsals."
+    const val PLAYBOOK_BADGE = "Interactive Preview · Sample Scenario"
+    const val PLAYBOOK_DESCRIPTION =
+        "Runs on sample morning episodes to preview playbook distillation — not your personal calls, health, or memory data."
+    const val PLAYBOOK_BUTTON = "Preview sample playbook"
+    const val PLAYBOOK_ERROR_FALLBACK = "Couldn't load the sample morning playbook preview right now."
+    const val PLAYBOOK_PARSE_ERROR = "Couldn't read the sample morning playbook preview."
+    const val CAUSAL_BADGE = "Sample Simulation · Example Data"
+    const val CAUSAL_DESCRIPTION =
+        "Simulates your slider choices against an example baseline day — not your personal telemetry."
+    const val CAUSAL_BUTTON = "Run sample simulation"
+    const val CAUSAL_ERROR_FALLBACK = "Couldn't run the sample habit simulation preview right now."
+    const val WISDOM_SESSION_NOTE = "Capsules stay in memory for this session only."
+}
+
 data class PersonalPlaybookItem(
     val playbookId: String,
     val triggerLabel: String,
@@ -129,12 +147,12 @@ class FrontierCoachingStore(
             val body = """{"prior":{"expectedDist":{"calm":0.6,"focused":0.4},"expectedMean":0.5,"expectedStd":0.2},"episodes":[{"id":"morning-focus-1","triggerKey":"morning_start","triggerLabel":"First hour of the day","steps":["Name one priority before opening messages","Take two slow breaths before your first call"],"toneUsed":"warm_direct","outcome":0.82,"observedDist":{"calm":0.2,"focused":0.8},"explicitImportance":0.75,"timestampMs":${ts - 86_400_000L}},{"id":"morning-focus-2","triggerKey":"morning_start","triggerLabel":"First hour of the day","steps":["Name one priority before opening messages","Protect a 45-minute deep block"],"toneUsed":"warm_direct","outcome":0.78,"observedDist":{"calm":0.25,"focused":0.75},"explicitImportance":0.75,"timestampMs":$ts}],"minPlaybookSupport":2}"""
             val res = safeCall { client.postJson("/api/twin/sleep-consolidation", body, token) }
             if (generation != gen || playbookSeq != seq) return
-            val (status, msg) = classifyHttp(res, "Couldn't refresh your morning playbook right now.")
+            val (status, msg) = classifyHttp(res, FrontierCoachingCopy.PLAYBOOK_ERROR_FALLBACK)
             if (status != FrontierEngineStatus.READY) {
                 emit(state.copy(playbookStatus = status, playbookNotice = msg)); return
             }
             val parsed = parsePlaybook(res!!.second)
-            if (parsed == null) emit(state.copy(playbookStatus = FrontierEngineStatus.FAILED, playbookNotice = "Couldn't read your morning playbook."))
+            if (parsed == null) emit(state.copy(playbookStatus = FrontierEngineStatus.FAILED, playbookNotice = FrontierCoachingCopy.PLAYBOOK_PARSE_ERROR))
             else emit(state.copy(playbookStatus = FrontierEngineStatus.READY, playbook = parsed, playbookNotice = null))
         } finally {
             if (generation == gen && playbookSeq == seq && state.playbookStatus == FrontierEngineStatus.LOADING) {
@@ -156,7 +174,7 @@ class FrontierCoachingStore(
             val body = """{"graph":{"variables":["sleep_hours","late_meetings","energy","focus"],"parents":{"sleep_hours":[],"late_meetings":[],"energy":["sleep_hours","late_meetings"],"focus":["energy","late_meetings"]}},"observations":[{"sleep_hours":6.0,"late_meetings":3.0,"energy":4.8,"focus":5.0},{"sleep_hours":7.5,"late_meetings":1.0,"energy":7.8,"focus":8.0},{"sleep_hours":8.0,"late_meetings":0.0,"energy":8.6,"focus":8.7},{"sleep_hours":5.5,"late_meetings":4.0,"energy":3.9,"focus":4.1},{"sleep_hours":7.0,"late_meetings":2.0,"energy":6.7,"focus":6.9},{"sleep_hours":8.2,"late_meetings":1.0,"energy":8.4,"focus":8.5}],"targetVariable":"focus","observedDay":{"sleep_hours":6.5,"late_meetings":3.0,"energy":5.6,"focus":5.8},"interventions":{"sleep_hours":${fmt(sleep)},"late_meetings":${fmt(meetings)}}}"""
             val res = safeCall { client.postJson("/api/ambient-mode/scm/analyze", body, token) }
             if (generation != gen || causalSeq != seq) return
-            val (status, msg) = classifyHttp(res, "Couldn't run your personal causal simulation right now.")
+            val (status, msg) = classifyHttp(res, FrontierCoachingCopy.CAUSAL_ERROR_FALLBACK)
             if (status != FrontierEngineStatus.READY) {
                 emit(state.copy(causalStatus = status, causalNotice = msg)); return
             }

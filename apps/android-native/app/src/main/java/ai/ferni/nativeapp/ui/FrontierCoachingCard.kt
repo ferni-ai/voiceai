@@ -2,6 +2,7 @@ package ai.ferni.nativeapp.ui
 
 import ai.ferni.nativeapp.BuildConfig
 import ai.ferni.nativeapp.domain.DecisionCapsuleDraft
+import ai.ferni.nativeapp.domain.FrontierCoachingCopy
 import ai.ferni.nativeapp.domain.FrontierCoachingStore
 import ai.ferni.nativeapp.domain.FrontierCoachingUiState
 import ai.ferni.nativeapp.domain.RehearsalStyle
@@ -50,7 +51,7 @@ private enum class CoachingTab(val label: String) {
 
 /**
  * Interactive Frontier Coaching Studio card embedded in `Your World` (`#5382`),
- * strictly gated behind `BuildConfig.COMPANION_SHELL_ENABLED` and crisis suppression.
+ * strictly gated behind `BuildConfig.FRONTIER_COACHING_STUDIO_ENABLED` (default off) and crisis suppression.
  */
 @Composable
 fun FrontierCoachingStudioCard(
@@ -60,7 +61,7 @@ fun FrontierCoachingStudioCard(
     onStartVoiceRehearsal: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (!BuildConfig.COMPANION_SHELL_ENABLED || hadCrisis) return
+    if (!BuildConfig.FRONTIER_COACHING_STUDIO_ENABLED || hadCrisis) return
 
     val scope = rememberCoroutineScope()
     var uiState by remember(uid) { mutableStateOf(FrontierCoachingUiState()) }
@@ -100,7 +101,7 @@ fun FrontierCoachingStudioCard(
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Coaching studio", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
             Text(
-                "Playbooks, what-if experiments, past lessons, and honest rehearsals.",
+                FrontierCoachingCopy.STUDIO_SUBTITLE,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -118,6 +119,8 @@ fun FrontierCoachingStudioCard(
             }
             when (selectedTab) {
                 CoachingTab.PLAYBOOK -> {
+                    Text(FrontierCoachingCopy.PLAYBOOK_BADGE, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Text(FrontierCoachingCopy.PLAYBOOK_DESCRIPTION, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     uiState.playbookNotice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     uiState.playbook?.nextDayBrief?.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
                     uiState.playbook?.playbooks?.forEach { pb ->
@@ -128,9 +131,11 @@ fun FrontierCoachingStudioCard(
                         onClick = { runTask { store.refreshMorningPlaybook(safeBearerToken(), hadCrisis) } },
                         enabled = !uiState.isLoading,
                         modifier = Modifier.fillMaxWidth(),
-                    ) { Text(if (uiState.isLoading) "Distilling…" else "Refresh morning playbook") }
+                    ) { Text(if (uiState.isLoading) "Running preview…" else FrontierCoachingCopy.PLAYBOOK_BUTTON) }
                 }
                 CoachingTab.CAUSAL -> {
+                    Text(FrontierCoachingCopy.CAUSAL_BADGE, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Text(FrontierCoachingCopy.CAUSAL_DESCRIPTION, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("Sleep: ${String.format(Locale.US, "%.1f", sleepHours)}h", style = MaterialTheme.typography.bodySmall)
                     Slider(
                         value = sleepHours, onValueChange = { sleepHours = it }, valueRange = 5.5f..9.5f, steps = 7,
@@ -162,9 +167,10 @@ fun FrontierCoachingStudioCard(
                         onClick = { runTask { store.runCounterfactual(sleepHours.toDouble(), lateMeetings.toDouble(), safeBearerToken(), hadCrisis) } },
                         enabled = !uiState.isLoading,
                         modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Run what-if check") }
+                    ) { Text(FrontierCoachingCopy.CAUSAL_BUTTON) }
                 }
                 CoachingTab.WISDOM -> {
+                    Text(FrontierCoachingCopy.WISDOM_SESSION_NOTE, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     OutlinedTextField(
                         value = ruleDraft, onValueChange = { ruleDraft = it },
                         label = { Text("Your rule for future you") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
