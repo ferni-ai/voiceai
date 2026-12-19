@@ -356,7 +356,7 @@ async function callLLMForAnalysis(prompt: string): Promise<ConversationInsights>
  * She mentioned her knee is still bothering her but she's staying positive.
  * She asked if you could visit next month and wanted me to tell you she loves you."
  */
-export function generateFriendlyReport(
+function generateFriendlyReport(
   insights: ConversationInsights,
   contactName: string,
   relationship?: string
@@ -473,7 +473,7 @@ export async function analyzeCompletedCall(
  * This should be called from the voice agent when it receives
  * transcription events during an on-behalf call.
  */
-export function onTranscriptEvent(
+function onTranscriptEvent(
   callId: string,
   participantIdentity: string,
   text: string,

@@ -60,7 +60,7 @@ export function recordQuery(options: {
 /**
  * Get current metrics
  */
-export function getQueryMetrics(): DataLayerMetrics {
+function getQueryMetrics(): DataLayerMetrics {
   return {
     cacheHitRate: metrics.totalQueries > 0 ? metrics.cacheHits / metrics.totalQueries : 0,
     avgQueryLatencyMs: metrics.totalQueries > 0 ? metrics.totalLatencyMs / metrics.totalQueries : 0,
@@ -242,7 +242,7 @@ export async function getDiagnostics(): Promise<{
 /**
  * Log health status periodically
  */
-export async function logHealthStatus(): Promise<void> {
+async function logHealthStatus(): Promise<void> {
   const health = await getDataLayerHealth();
 
   const logLevel = health.status === 'healthy' ? 'info' : 'warn';

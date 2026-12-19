@@ -33,7 +33,7 @@ function isNonEmptyString(value: unknown): value is string {
 }
 
 /** Narrows an unknown item to `ExtractedEntity` — requires a non-empty `name`. */
-export function isValidEntity(entity: unknown): entity is ExtractedEntity {
+function isValidEntity(entity: unknown): entity is ExtractedEntity {
   if (entity === null || typeof entity !== 'object') return false;
   return isNonEmptyString((entity as ExtractedEntity).name);
 }
@@ -51,7 +51,7 @@ export function isValidFact(fact: unknown): fact is ExtractedFact {
 }
 
 /** Narrows an unknown item to `ExtractedRelationship` — requires `source` and `target`. */
-export function isValidRelationship(rel: unknown): rel is ExtractedRelationship {
+function isValidRelationship(rel: unknown): rel is ExtractedRelationship {
   if (rel === null || typeof rel !== 'object') return false;
   const r = rel as ExtractedRelationship;
   return isNonEmptyString(r.source) && isNonEmptyString(r.target);

@@ -50,7 +50,7 @@ const SHAPE_DESCRIPTIONS: Record<QuestionShape, string> = {
   open_question: 'an open question',
 };
 
-export function isQuestionShape(value: unknown): value is QuestionShape {
+function isQuestionShape(value: unknown): value is QuestionShape {
   return typeof value === 'string' && (QUESTION_SHAPES as readonly string[]).includes(value);
 }
 
@@ -133,7 +133,7 @@ const SAFE_CONTEXTS = new Set<string>([
 ]);
 
 /** A conversation-phase label, or 'conversation'. */
-export function safeContext(context: string | undefined | null): string {
+function safeContext(context: string | undefined | null): string {
   const key = (context ?? '').trim().toLowerCase();
   return SAFE_CONTEXTS.has(key) ? key : 'conversation';
 }

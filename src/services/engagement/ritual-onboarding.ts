@@ -37,7 +37,7 @@ function getFirestore(): FirebaseFirestore.Firestore | null {
 // TYPES
 // ============================================================================
 
-export interface OnboardingState {
+interface OnboardingState {
   userId: string;
   conversationCount: number;
   ritualsIntroduced: string[]; // ritual IDs that have been mentioned
@@ -46,7 +46,7 @@ export interface OnboardingState {
   lastOnboardingConversation: number; // conversation count when last mentioned
 }
 
-export interface OnboardingPrompt {
+interface OnboardingPrompt {
   personaId: string;
   ritualId: string;
   ritualName: string;

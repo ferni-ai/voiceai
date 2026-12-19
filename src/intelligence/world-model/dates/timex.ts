@@ -53,7 +53,7 @@ const FLOATING: Record<string, [number, number, number]> = {
 
 const pad = (n: number): string => String(n).padStart(2, '0');
 const at = (day: string): number => Date.parse(`${day}T00:00:00Z`);
-export const addDays = (day: string, n: number): string =>
+const addDays = (day: string, n: number): string =>
   new Date(at(day) + n * DAY_MS).toISOString().slice(0, 10);
 export const daysBetween = (from: string, to: string): number =>
   Math.round((at(to) - at(from)) / DAY_MS);
@@ -203,7 +203,7 @@ const RELATIVE: Record<string, number> = {
 }; // prettier-ignore
 
 /** Lower case, no filler: "On the 14th!" -> "14th", "this coming Friday" -> "this friday". */
-export function normaliseWhen(when: string): string {
+function normaliseWhen(when: string): string {
   return when
     .toLowerCase()
     .replace(/[’`]/g, "'")

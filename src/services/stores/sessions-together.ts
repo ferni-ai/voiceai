@@ -36,7 +36,7 @@ export interface SessionsTogether {
 }
 
 /** How long a call without an end can still be the live one. */
-export const IN_PROGRESS_WINDOW_MS = 6 * 60 * 60 * 1000;
+const IN_PROGRESS_WINDOW_MS = 6 * 60 * 60 * 1000;
 
 function toMs(value: unknown): number | undefined {
   if (value == null) return undefined;
@@ -75,7 +75,7 @@ export function calendarDay(ms: number, timeZone?: string): string {
 }
 
 /** Started within the window and not ended: the call happening now. */
-export function isInProgressCall(call: StoredCall, now = Date.now()): boolean {
+function isInProgressCall(call: StoredCall, now = Date.now()): boolean {
   const start = toMs(call.startedAt);
   return (
     toMs(call.endedAt) === undefined && start !== undefined && now - start <= IN_PROGRESS_WINDOW_MS

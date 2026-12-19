@@ -37,7 +37,7 @@ export interface Decided {
   when: string | null;
 }
 
-export const DECIDED_PROMPT = `You read a phone call between a caller and their friend Ferni and list what was concretely decided or promised in it: a plan, a task, a time, something the caller said they will do, or something Ferni said he will do (check in, call back, remind them). Not wishes, maybes, hypotheticals, things already done, or figures of speech ("I'll be honest", "I'll tell you what"). Return JSON only:
+const DECIDED_PROMPT = `You read a phone call between a caller and their friend Ferni and list what was concretely decided or promised in it: a plan, a task, a time, something the caller said they will do, or something Ferni said he will do (check in, call back, remind them). Not wishes, maybes, hypotheticals, things already done, or figures of speech ("I'll be honest", "I'll tell you what"). Return JSON only:
 {"items":[{"who":"caller"|"ferni","what":string,"when":string|null}],"heavy":bool}
 what: a short verb phrase in base form, at most 8 words ("call the landlord"). when: the time they gave ("tomorrow", "Thursday"), or null. At most 3 items, most recent first; [] when nothing was decided. Keep PREVIOUSLY FOUND items that still stand. heavy: the call includes hard news, grief, illness, a crisis, or the caller is in real distress.`;
 
@@ -105,7 +105,7 @@ function allowed(i: Decided): boolean {
 }
 
 /** The note for the goodbye reply: what was settled, and how to say it. */
-export function formatWrapUp(items: Decided[]): string {
+function formatWrapUp(items: Decided[]): string {
   const parts = items.map(phrase);
   return `[Wrapping up: they're saying goodbye. Close the loop in one natural sentence, the way a friend would, naming what you two settled (${parts.join('; ')}), then a short goodbye. Not a list, not a recap of the call.]`;
 }

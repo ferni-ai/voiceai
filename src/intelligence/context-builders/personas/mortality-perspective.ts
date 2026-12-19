@@ -220,7 +220,7 @@ export async function buildMortalityPerspectiveContext(
  *
  * Used for proactive wisdom during conversation
  */
-export function generateSuperhumanWisdomMoment(
+function generateSuperhumanWisdomMoment(
   userProfile: UserMortalityProfile,
   currentTopic?: string
 ): string | null {
@@ -243,7 +243,7 @@ export function generateSuperhumanWisdomMoment(
  *
  * "You have 40 more Christmases. How do you want to spend them?"
  */
-export function calculateConcreteRemaining(
+function calculateConcreteRemaining(
   userProfile: UserMortalityProfile,
   eventType: 'christmas' | 'birthday' | 'summer' | 'fullMoon' | 'tuesday' | 'weekend' | 'sunrise'
 ): { count: number; wisdom: string } | null {

@@ -246,7 +246,7 @@ export async function recordEmotionalContext(
 /**
  * Get the thread ID for a session.
  */
-export function getSessionThreadId(sessionId: string): string | undefined {
+function getSessionThreadId(sessionId: string): string | undefined {
   return sessionThreads.get(sessionId);
 }
 
@@ -263,7 +263,7 @@ export function cleanupThreadRecording(sessionId: string): void {
 // EXPORTS
 // ============================================================================
 
-export const threadRecorder = {
+const threadRecorder = {
   initialize: initializeThreadRecording,
   recordUser: recordUserMessage,
   recordAgent: recordAgentMessage,

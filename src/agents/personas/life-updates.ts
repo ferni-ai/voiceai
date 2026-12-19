@@ -46,7 +46,7 @@ export interface LifeUpdateStore {
 }
 
 /** Writes what happened since, from dated facts; injected so tests need no model. */
-export type DevelopmentWriter = (personaName: string, facts: string[]) => Promise<string[]>;
+type DevelopmentWriter = (personaName: string, facts: string[]) => Promise<string[]>;
 
 export interface LifeUpdateDeps {
   store?: LifeUpdateStore;
@@ -115,7 +115,7 @@ export function updateDocId(u: LifeUpdate): string {
   return `${u.personaId}_${createHash('sha1').update(u.update.toLowerCase()).digest('hex').slice(0, 16)}`;
 }
 
-export const firestoreLifeUpdateStore: LifeUpdateStore = {
+const firestoreLifeUpdateStore: LifeUpdateStore = {
   async save(userId, updates) {
     const { getFirestoreDb } = await import('../../utils/firestore-utils.js');
     const db = getFirestoreDb();

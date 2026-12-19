@@ -134,7 +134,7 @@ async function ecobeeRequest<T>(
 /**
  * Get all thermostats for user
  */
-export async function getThermostats(userId: string): Promise<EcobeeResult<EcobeeThermostat[]>> {
+async function getThermostats(userId: string): Promise<EcobeeResult<EcobeeThermostat[]>> {
   const selection: EcobeeSelection = {
     selectionType: 'registered',
     includeRuntime: true,
@@ -547,7 +547,7 @@ export async function getSensorReadings(
 /**
  * Get sensor reading by name
  */
-export async function getSensorByName(
+async function getSensorByName(
   userId: string,
   sensorName: string
 ): Promise<EcobeeResult<SensorReading>> {

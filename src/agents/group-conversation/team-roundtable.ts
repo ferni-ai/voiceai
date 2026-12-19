@@ -105,7 +105,7 @@ export interface ResponseContext {
   suggestedResponseType?: AgentMessage['type'];
 }
 
-export interface TeamRoundtableResult {
+interface TeamRoundtableResult {
   /** The team roundtable instance */
   roundtable: TeamRoundtable;
 
@@ -624,9 +624,7 @@ export class TeamRoundtable extends EventEmitter {
 /**
  * Create and start a team roundtable
  */
-export async function createTeamRoundtable(
-  config: TeamRoundtableConfig
-): Promise<TeamRoundtableResult> {
+async function createTeamRoundtable(config: TeamRoundtableConfig): Promise<TeamRoundtableResult> {
   const roundtable = new TeamRoundtable(config);
   await roundtable.start();
 

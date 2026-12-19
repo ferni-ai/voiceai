@@ -46,7 +46,7 @@ export const ASKED_NO_DETAIL =
   "They asked about you: say you're doing well, in a sentence, without a new story of your day, then ask them something about theirs.";
 
 /** How many of the caller's earlier calls a detail may not come back from. */
-export const RECENT_CALLS = 3;
+const RECENT_CALLS = 3;
 /** Callers whose recent calls are kept in this process (the oldest go first). */
 const MAX_CALLERS = 500;
 
@@ -95,7 +95,7 @@ const knownCaller = (userId?: string): userId is string => isMemberIdentity(user
  * Start a call's record: the list this call's detail ids go in, and the ids
  * from the caller's last RECENT_CALLS calls.
  */
-export function startCallRecord(userId?: string): { used: string[]; recent: Set<string> } {
+function startCallRecord(userId?: string): { used: string[]; recent: Set<string> } {
   const used: string[] = [];
   if (!knownCaller(userId)) return { used, recent: new Set() };
   const calls = byCaller.get(userId) ?? [];

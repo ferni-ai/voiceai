@@ -48,7 +48,7 @@ export const RINGING_HAND_OVER = `You're trying their phone now, and you'll be o
 export const TRYING_PHONE = `You're trying their phone now, as a separate call with you on it, live. Tell them in a few words you're trying their phone. ${NOT_YET}`;
 
 /** Said at the next pause in the app call when the phone wasn't answered. */
-export function notAnsweredLine(outcome: DialOutcome): string {
+function notAnsweredLine(outcome: DialOutcome): string {
   const what =
     outcome === 'failed'
       ? "you tried to ring their phone like they asked, but the call couldn't get through"
@@ -88,7 +88,7 @@ export interface CallRun {
  * The app call's conversation in the caller's memory store (session-manager
  * persists each turn there). Undefined while memory is held, or before it starts.
  */
-export function conversationOf(userData: unknown): string | undefined {
+function conversationOf(userData: unknown): string | undefined {
   const id = (userData as { services?: { realtimeConversationId?: unknown } } | undefined)?.services
     ?.realtimeConversationId;
   return typeof id === 'string' && id ? id : undefined;

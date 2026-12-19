@@ -724,7 +724,7 @@ export function getSurfacingEngine(): ProactiveSurfacingEngine {
 /**
  * Queue content for surfacing
  */
-export async function queueForSurfacing(
+async function queueForSurfacing(
   content: Omit<SurfaceContent, 'id' | 'createdAt' | 'status'>
 ): Promise<string> {
   const engine = getSurfacingEngine();
@@ -734,7 +734,7 @@ export async function queueForSurfacing(
 /**
  * Process surfacing queue and get next content to surface
  */
-export async function getNextSurfacing(userId: string): Promise<SurfaceContent | null> {
+async function getNextSurfacing(userId: string): Promise<SurfaceContent | null> {
   const engine = getSurfacingEngine();
   return engine.processQueue(userId);
 }
@@ -742,7 +742,7 @@ export async function getNextSurfacing(userId: string): Promise<SurfaceContent |
 /**
  * Generate and queue surfacing suggestions
  */
-export async function generateAndQueueSuggestions(userId: string): Promise<number> {
+async function generateAndQueueSuggestions(userId: string): Promise<number> {
   const engine = getSurfacingEngine();
   const suggestions = await engine.generateSuggestions(userId);
 

@@ -49,7 +49,7 @@ export function toolRetrievalMode(
 }
 
 /** Never left to retrieval: handoffs and every safety tool. */
-export const CORE_DOMAINS = ['handoff', 'crisis', 'trauma-support', 'human-transfer'] as const;
+const CORE_DOMAINS = ['handoff', 'crisis', 'trauma-support', 'human-transfer'] as const;
 export const CORE_TOOLS = [
   // Date, time, location: reached for before many requests, any topic (dev shadow 2026-09-29).
   'getCurrentContext',
@@ -122,7 +122,7 @@ export interface LiveChoice {
  * Key for matching a transcript to its precomputed embedding: final
  * transcripts gain punctuation and casing the interim one lacked.
  */
-export const matchKey = (s: string): string =>
+const matchKey = (s: string): string =>
   s
     .toLowerCase()
     .replace(/['\u2019]/g, '')

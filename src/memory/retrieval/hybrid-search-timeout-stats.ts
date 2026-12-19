@@ -33,13 +33,13 @@ import { turnMemoryRerankOn } from './turn-memory-rerank.js';
 const log = createLogger({ module: 'HybridSearchTimeout' });
 
 /** Time left after the leg deadline for fusion (measured 0 ms) before the race ends. */
-export const LEG_DEADLINE_MARGIN_MS = 50;
+const LEG_DEADLINE_MARGIN_MS = 50;
 
 let hybridSearchAttempts = 0;
 let hybridSearchTimeouts = 0;
 
 /** Record one hybrid-search attempt (call before starting the search). */
-export function recordHybridSearchAttempt(): void {
+function recordHybridSearchAttempt(): void {
   hybridSearchAttempts++;
 }
 

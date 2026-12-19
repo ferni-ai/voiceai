@@ -293,7 +293,7 @@ function recordTelemetrySnapshot(
 /**
  * Process a turn for any persona's "Better Than Human" personality
  */
-export async function processSharedPersonalityTurn(
+async function processSharedPersonalityTurn(
   input: SharedPersonalityTurnInput
 ): Promise<SharedPersonalityTurnResult> {
   const { personaId, sessionId, userId, turnCount } = input;
@@ -728,7 +728,7 @@ export async function processSharedPersonalityTurn(
 /**
  * Apply personality result to response text
  */
-export function applySharedPersonalityToResponse(
+function applySharedPersonalityToResponse(
   rawResponse: string,
   result: SharedPersonalityTurnResult
 ): string {

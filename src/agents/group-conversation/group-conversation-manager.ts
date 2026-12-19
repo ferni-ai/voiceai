@@ -78,7 +78,7 @@ export interface GroupConversationConfig {
   onUtterance?: (utterance: AttributedUtterance) => void;
 }
 
-export interface GroupConversationManagerResult {
+interface GroupConversationManagerResult {
   /** The group conversation instance */
   conversation: GroupConversation;
 
@@ -591,7 +591,7 @@ Rules:
 /**
  * Create and start a group conversation
  */
-export async function createGroupConversation(
+async function createGroupConversation(
   config: GroupConversationConfig
 ): Promise<GroupConversationManagerResult> {
   const manager = new GroupConversationManager(config);

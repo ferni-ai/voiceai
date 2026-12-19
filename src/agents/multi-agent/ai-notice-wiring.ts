@@ -45,7 +45,7 @@ import { isSessionClosing } from '../shared/session-closing-tracker.js';
 const log = createLogger({ module: 'ai-notice-wiring' });
 
 /** The pause after a reply before the notice, so a caller about to answer goes first. */
-export const NOTICE_BEAT_MS = 800;
+const NOTICE_BEAT_MS = 800;
 /** With crisis risk on the call, how long past due the notice may wait (placeholder for counsel). */
 const RISK_DEFER_CAP_MS = 30 * 60 * 1000;
 /** Past that cap, how many caller turns in a row must have had no crisis read. */
@@ -59,7 +59,7 @@ interface SpeechHandleLike {
   interrupt: (force?: boolean) => unknown;
 }
 
-export interface NoticeSession {
+interface NoticeSession {
   on: (event: string, fn: (ev: never) => void) => unknown;
   off: (event: string, fn: (ev: never) => void) => unknown;
   say: (text: string, options?: { allowInterruptions?: boolean }) => SpeechHandleLike;

@@ -107,7 +107,7 @@ export async function searchWeb(query: string): Promise<string> {
 /**
  * Search Wikipedia for information
  */
-export async function searchWikipedia(query: string): Promise<string> {
+async function searchWikipedia(query: string): Promise<string> {
   try {
     // First, search for the article
     const searchUrl =
@@ -186,7 +186,7 @@ export async function defineTerm(term: string): Promise<string> {
 /**
  * Search for recipes using DuckDuckGo
  */
-export async function searchRecipes(dish: string): Promise<string> {
+async function searchRecipes(dish: string): Promise<string> {
   try {
     // Use DuckDuckGo to search for recipes
     const response = await fetch(

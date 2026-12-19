@@ -43,7 +43,7 @@ import {
 
 const log = createLogger({ module: 'RepairCheck' });
 
-export function repairModeEnabled(env: Record<string, string | undefined> = process.env): boolean {
+function repairModeEnabled(env: Record<string, string | undefined> = process.env): boolean {
   return env.REPAIR_MODE === 'on';
 }
 
@@ -178,7 +178,7 @@ interface MessageView {
 }
 
 /** The caller's names and their family's, from the session's profile. */
-export function knownNames(session: object): string[] {
+function knownNames(session: object): string[] {
   const data = (session as { userData?: unknown }).userData as
     | {
         userName?: string;

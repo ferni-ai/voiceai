@@ -12,10 +12,10 @@
  */
 
 /** Firestore allows at most this many values in one array-contains-any. */
-export const MAX_ANY_VALUES = 10;
+const MAX_ANY_VALUES = 10;
 
 /** The array filter's values to match: deduplicated, capped; empty means no filter. */
-export function anyValues(value: readonly unknown[]): unknown[] {
+function anyValues(value: readonly unknown[]): unknown[] {
   return [...new Set(value)].slice(0, MAX_ANY_VALUES);
 }
 

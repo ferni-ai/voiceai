@@ -142,7 +142,7 @@ export function getTokenExpiry(): number {
 /**
  * Refresh access token if needed
  */
-export async function refreshTokenIfNeeded(): Promise<void> {
+async function refreshTokenIfNeeded(): Promise<void> {
   const refreshToken = getRefreshToken();
   if (!refreshToken || !SPOTIFY_CLIENT_ID || !SPOTIFY_CLIENT_SECRET) {
     return; // Not configured
@@ -260,7 +260,7 @@ export function startAutoRefresh(): void {
 /**
  * Stop auto-refresh (for graceful shutdown)
  */
-export function stopAutoRefresh(): void {
+function stopAutoRefresh(): void {
   if (autoRefreshInterval) {
     clearNamedInterval('spotify-auto-refresh');
     autoRefreshInterval = null;

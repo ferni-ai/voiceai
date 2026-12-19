@@ -145,7 +145,7 @@ export interface Turn {
  * is a thread Ferni asked about first ("how did the interview go?"), which isn't stored
  * again from that call; the earlier call's summary that raised it still holds it.
  */
-export function callerWords(turns: readonly Turn[]): string[] {
+function callerWords(turns: readonly Turn[]): string[] {
   const raised: string[] = [];
   const said: string[] = [];
   const known = (w: string, list: string[]) => list.some((x) => sameWord(w, x));
@@ -202,7 +202,7 @@ function fromTheirSide(item: string, said: readonly string[], raised: readonly s
  * teammate's "Ferni told me you're weighing the offer"). A label the model chose for
  * their own talk ("cooking" for a risotto story) is not.
  */
-export function raisedByAssistant(item: string, turns: readonly Turn[]): boolean {
+function raisedByAssistant(item: string, turns: readonly Turn[]): boolean {
   const raised = turns.filter((t) => t.role !== 'user').flatMap((t) => topicWordsOf(t.content));
   return fromTheirSide(item, callerWords(turns), raised);
 }

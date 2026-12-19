@@ -66,7 +66,7 @@ const MAX_DISPUTED = 5;
 /** Nor this many summary items. */
 const MAX_DISPUTED_ITEMS = 8;
 /** Summary fields whose string items recall serves. */
-export const SUMMARY_ITEM_FIELDS = [
+const SUMMARY_ITEM_FIELDS = [
   'followUpItems',
   'keyPoints',
   'mainTopics',
@@ -102,7 +102,7 @@ export type DisputeResult =
   | { kind: 'too-broad'; matched: number }
   | { kind: 'nothing' };
 
-export interface StoredSummaryRef {
+interface StoredSummaryRef {
   id: string;
   data: Record<string, unknown>;
 }

@@ -37,7 +37,7 @@ const RUST_COUNTING_AVAILABLE = isTokenCountingAvailable();
 // TYPES
 // ============================================================================
 
-export type LandingResult =
+type LandingResult =
   | 'landed' // User engaged, resonated
   | 'partial' // Some connection, not full
   | 'missed' // Didn't resonate
@@ -81,7 +81,7 @@ interface LandingAssessment {
   suggestion?: SelfAwarenessSuggestion;
 }
 
-export interface SelfAwarenessSuggestion {
+interface SelfAwarenessSuggestion {
   type:
     | 'acknowledge_miss' // "That didn't quite land, did it?"
     | 'check_in' // "Am I being helpful?"

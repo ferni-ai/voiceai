@@ -331,7 +331,7 @@ export async function handleGetThreads(
 // POST /api/conversations/threads - Create/update thread
 // ============================================================================
 
-export async function handleCreateThread(
+async function handleCreateThread(
   req: IncomingMessage,
   res: ServerResponse,
   _parsedUrl: URL
@@ -386,7 +386,7 @@ export async function handleCreateThread(
 // PATCH /api/conversations/threads/:id
 // ============================================================================
 
-export async function handleUpdateThread(
+async function handleUpdateThread(
   req: IncomingMessage,
   res: ServerResponse,
   _parsedUrl: URL,

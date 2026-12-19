@@ -33,7 +33,7 @@ export const CALL_GAME_TYPES = [
   'riddle',
   'other',
 ] as const;
-export type CallGameType = (typeof CALL_GAME_TYPES)[number];
+type CallGameType = (typeof CALL_GAME_TYPES)[number];
 
 /** Items kept (questions asked, guesses, dilemmas, story lines); the oldest go first. */
 export const MAX_USED_ITEMS = 50;
@@ -49,7 +49,7 @@ export const GAME_IDLE_TURNS = 4;
 const NOTE_RECENT_ITEMS = 6;
 const NOTE_ITEM_CHARS = 60;
 
-export const DEFAULT_PLAYERS = ['caller', 'Ferni'] as const;
+const DEFAULT_PLAYERS = ['caller', 'Ferni'] as const;
 
 export interface CallGame {
   readonly type: CallGameType;

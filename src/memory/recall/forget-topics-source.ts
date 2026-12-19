@@ -24,7 +24,7 @@ export const TOPICS_TTL_MS = 15_000;
 /** A reader waits this long for a read, then falls back. */
 export const READ_TIMEOUT_MS = 300;
 export const BACKOFF_MIN_MS = 1_000;
-export const BACKOFF_MAX_MS = 60_000;
+const BACKOFF_MAX_MS = 60_000;
 
 interface Entry {
   inflight?: Promise<string[] | null>;
@@ -97,7 +97,7 @@ export function readTopics(userId: string, force = false): Promise<string[] | nu
 }
 
 /** The last topics read for the caller, however old; undefined when none was ever read. */
-export function lastKnownTopics(userId: string): string[] | undefined {
+function lastKnownTopics(userId: string): string[] | undefined {
   return entries.get(userId)?.topics;
 }
 

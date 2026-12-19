@@ -147,7 +147,7 @@ export function guestOnCall(sessionId: string | undefined, env: Env = process.en
 }
 
 /** Updates the room from the caller's words. Returns the guests now present. */
-export function updateRoom(sessionId: string, words: string, owner?: string): string[] {
+function updateRoom(sessionId: string, words: string, owner?: string): string[] {
   const { arrived, left, unnamed } = guestChanges(words, owner);
   const room = rooms.get(sessionId) ?? new Set<string>();
   const before = room.size;
@@ -220,7 +220,7 @@ interface SessionUser {
 }
 
 /** The sessionId of this AgentSession, if known. */
-export function sessionIdOf(session: object): string | undefined {
+function sessionIdOf(session: object): string | undefined {
   return (session as { userData?: SessionUser }).userData?.services?.sessionId;
 }
 

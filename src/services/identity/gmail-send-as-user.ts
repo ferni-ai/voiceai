@@ -37,7 +37,7 @@ const log = createLogger({ module: 'GmailSendAsUser' });
 
 export const GMAIL_SEND_SCOPE = 'https://www.googleapis.com/auth/gmail.send';
 /** Everything the consent screen asks for. openid/email are non-sensitive. */
-export const GMAIL_SEND_SCOPES = ['openid', 'email', GMAIL_SEND_SCOPE] as const;
+const GMAIL_SEND_SCOPES = ['openid', 'email', GMAIL_SEND_SCOPE] as const;
 
 interface GmailSendTokens {
   access_token: string;
@@ -60,7 +60,7 @@ const store = createPersistenceStore<{ encrypted: string; updated_at: number }>(
 const short = (userId: string) => userId.substring(0, 8);
 
 /** The same redirect the calendar connect uses: the callback is shared (routes/gmail-send.ts). */
-export function gmailSendRedirectUri(): string {
+function gmailSendRedirectUri(): string {
   return googleCalendarRedirectUri('https://app.ferni.ai/auth/google/callback');
 }
 

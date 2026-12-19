@@ -54,7 +54,7 @@ const log = createLogger({ module: 'FerniState' });
 /** Where Ferni lives (Wyoming). */
 export const FERNI_HOME_TZ = 'America/Denver';
 
-export function ferniStateEnabled(env: Record<string, string | undefined> = process.env): boolean {
+function ferniStateEnabled(env: Record<string, string | undefined> = process.env): boolean {
   return env.FERNI_STATE === 'on';
 }
 
@@ -96,7 +96,7 @@ export interface FerniState {
 }
 
 /** The small hours, when being tired is just true. */
-export function isLate(hour: number): boolean {
+function isLate(hour: number): boolean {
   return hour >= 23 || hour < 5;
 }
 

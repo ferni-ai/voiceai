@@ -24,8 +24,8 @@ import type { SessionEndOptions } from './session-end-watch.js';
 const log = createLogger({ module: 'demo-call-cap' });
 
 export const DEMO_DEFAULT_MINUTES = 3;
-export const DEMO_MIN_MINUTES = 1;
-export const DEMO_MAX_MINUTES = 10;
+const DEMO_MIN_MINUTES = 1;
+const DEMO_MAX_MINUTES = 10;
 export const DEMO_WARNING_LEAD_MS = 30_000;
 /** Time for the goodbye to be spoken before the call closes. */
 export const DEMO_GOODBYE_LEAD_MS = 15_000;

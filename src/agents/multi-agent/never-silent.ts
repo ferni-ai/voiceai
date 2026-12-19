@@ -40,7 +40,7 @@ import { ReadableStream } from 'node:stream/web';
 import { agentAudible } from '../../utils/playing-through.js';
 
 export type NeverSilentMode = 'off' | 'shadow' | 'on';
-export type SilenceReason = 'abandoned' | 'hang';
+type SilenceReason = 'abandoned' | 'hang';
 
 export function neverSilentMode(
   env: Record<string, string | undefined> = process.env
@@ -52,7 +52,7 @@ export function neverSilentMode(
 /** From the caller's committed turn to the fallback when nothing was heard. */
 export const NEVER_SILENT_HANG_MS = 5000;
 /** Longest a running tool holds the clock. */
-export const NEVER_SILENT_TOOL_HOLD_MS = 15_000;
+const NEVER_SILENT_TOOL_HOLD_MS = 15_000;
 /** Longest pre-rendered line kept (about 6 s of 24 kHz audio). */
 const MAX_PRERENDER_SAMPLES = 24_000 * 6;
 /** Least voice a pre-rendered line must carry to be played instead of live TTS. */

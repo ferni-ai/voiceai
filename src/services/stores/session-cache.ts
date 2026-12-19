@@ -384,7 +384,7 @@ export function getUserDataCache(): SessionCache {
 /**
  * Initialize all session caches
  */
-export async function initializeSessionCaches(): Promise<void> {
+async function initializeSessionCaches(): Promise<void> {
   const caches = [getProductivityCache(), getContextCache(), getUserDataCache()];
 
   await Promise.all(caches.map(async (c) => c.initialize()));
@@ -433,7 +433,7 @@ export function getAllCacheStats(): {
 /**
  * Shutdown all session caches
  */
-export async function shutdownSessionCaches(): Promise<void> {
+async function shutdownSessionCaches(): Promise<void> {
   const caches = [productivityCache, contextCache, userDataCache].filter(Boolean) as SessionCache[];
 
   await Promise.all(caches.map(async (c) => c.shutdown()));

@@ -11,7 +11,7 @@
  */
 
 /** Separate conversations a chapter must come up in before Ferni names it. */
-export const MIN_CHAPTER_CONVERSATIONS = 2;
+const MIN_CHAPTER_CONVERSATIONS = 2;
 /** Days without a mention after which a chapter is over, whether or not it was closed. */
 export const CHAPTER_FADE_DAYS = 30;
 
@@ -43,7 +43,7 @@ export function chapterConversationKey(
 }
 
 /** Record that a chapter came up in a conversation. Returns true if it was a new one. */
-export function recordChapterConversation(
+function recordChapterConversation(
   chapter: ChapterActivity & { conversationCount: number },
   conversationId: string | undefined,
   now = Date.now()

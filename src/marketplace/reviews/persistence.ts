@@ -443,13 +443,13 @@ export async function getReviewsStore(): Promise<ReviewsStore> {
 /**
  * Reset the store (for testing)
  */
-export function resetReviewsStore(): void {
+function resetReviewsStore(): void {
   storeInstance = null;
 }
 
 /**
  * Create an in-memory store (for testing)
  */
-export function createInMemoryReviewsStore(): InMemoryReviewsStore {
+function createInMemoryReviewsStore(): InMemoryReviewsStore {
   return new InMemoryReviewsStore();
 }

@@ -68,8 +68,7 @@ const isFailure = (i: Item): boolean =>
   i.type === 'function_call_output' && (i.isError === true || FAILED.test(i.output ?? ''));
 
 /** Caller turns since the last failed tool result (Infinity: none failed). */
-export const lastFailureAt = (items: readonly Item[]): number =>
-  items.map(isFailure).lastIndexOf(true);
+const lastFailureAt = (items: readonly Item[]): number => items.map(isFailure).lastIndexOf(true);
 
 /**
  * The failed tool call's id: the key of its failure window. Its position moves
@@ -105,7 +104,7 @@ export function asksAboutInternals(said: string): boolean {
  * caller didn't bring up ("my database at work crashed") outside a question
  * about him. Unframed (no failure, no technical question), only "my <term>".
  */
-export function inventedTerm(items: readonly Item[], framed = true): string | undefined {
+function inventedTerm(items: readonly Item[], framed = true): string | undefined {
   const callers = items.filter((i) => isUser(i) && !asksAboutInternals(i.textContent ?? ''));
   const told = [...outputs(items).map((o) => o.output), ...callers.map((i) => i.textContent)]
     .join(' ')

@@ -10,8 +10,8 @@
  */
 import type { Firestore } from '@google-cloud/firestore';
 
-export const REPLY_REPORTS_PER_DAY = 20;
-export const QUOTA_COLLECTION = 'reply_report_quota';
+const REPLY_REPORTS_PER_DAY = 20;
+const QUOTA_COLLECTION = 'reply_report_quota';
 
 function utcDay(now: number): string {
   return new Date(now).toISOString().slice(0, 10);

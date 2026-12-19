@@ -176,7 +176,7 @@ export async function buildIntegratedContext(
  * Quick function to get just the combined prompt context.
  * Combines: Awareness Facts + Behavioral Directive + Tool Guidance
  */
-export async function getPromptContext(input: ContextBuilderInput): Promise<string> {
+async function getPromptContext(input: ContextBuilderInput): Promise<string> {
   const result = await buildIntegratedContext(input);
 
   const parts: string[] = [];
@@ -202,7 +202,7 @@ export async function getPromptContext(input: ContextBuilderInput): Promise<stri
 /**
  * Quick function for system prompt injection
  */
-export async function getSystemPromptContext(input: ContextBuilderInput): Promise<string> {
+async function getSystemPromptContext(input: ContextBuilderInput): Promise<string> {
   const result = await buildIntegratedContext(input);
   return result.compactDirective || result.behavioralDirective;
 }

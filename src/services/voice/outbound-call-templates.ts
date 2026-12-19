@@ -472,7 +472,7 @@ export function generateThinkingOfYouCall(name: string, personaId = 'ferni'): Ge
 /**
  * Quick helper to generate a check-in call
  */
-export function generateCheckInCall(
+function generateCheckInCall(
   name: string,
   personaId = 'ferni',
   daysSinceContact?: number
@@ -489,7 +489,7 @@ export function generateCheckInCall(
 /**
  * Quick helper to generate an appointment confirmation call
  */
-export function generateAppointmentConfirmationCall(
+function generateAppointmentConfirmationCall(
   name: string,
   appointment: string,
   time?: string,

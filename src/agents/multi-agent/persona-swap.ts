@@ -121,7 +121,7 @@ export function conversationSoFar<T>(
  * Ferni hands her own lines back as hers). Copies the messages it changes
  * (copy() shares them with the outgoing agent).
  */
-export function markWhoSpoke(
+function markWhoSpoke(
   talk: llm.ChatContext,
   personaId: string,
   nextPersonaId?: string
@@ -237,7 +237,7 @@ function currentAgentOf<T>(session: voice.AgentSession<T>): unknown {
 }
 
 /** Rejects if `transition` hasn't finished within `timeoutMs` */
-export async function within(transition: Promise<unknown>, timeoutMs: number): Promise<void> {
+async function within(transition: Promise<unknown>, timeoutMs: number): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(

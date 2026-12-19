@@ -42,9 +42,9 @@ export type ContinueReason = 'crisis_hold' | 'caller_spoke';
 export type HoldReason = 'caller_speaking' | 'checking';
 
 /** Interim transcripts are looked at for a hold no more than once per this. */
-export const HOLD_RESEND_MS = 500;
+const HOLD_RESEND_MS = 500;
 /** While a goodbye that said more waits on its crisis read, the app is held this often. */
-export const CHECK_STEP_MS = 1_000;
+const CHECK_STEP_MS = 1_000;
 /** How long after the end crisis risk is still logged CRISIS_AFTER_END. */
 export const AFTER_END_WATCH_MS = 30_000;
 

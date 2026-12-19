@@ -297,7 +297,7 @@ export function translateContextToSignals(
 /**
  * Translate multiple context injections into aggregated signals
  */
-export function translateContextsToSignals(
+function translateContextsToSignals(
   contexts: Array<{ content: string; source?: string; priority?: number }>
 ): BehavioralSignals[] {
   return contexts.map((ctx) => {
@@ -324,7 +324,7 @@ import type { ContextBuilderInput, ContextInjection } from '../core/types.js';
  * This allows gradual migration - the legacy builder still works,
  * but its output is also translated to behavioral signals.
  */
-export function wrapLegacyBuilder(
+function wrapLegacyBuilder(
   legacyBuild: (input: ContextBuilderInput) => Promise<ContextInjection[]>,
   builderName: string
 ): (input: ContextBuilderInput) => Promise<BehavioralSignals[]> {

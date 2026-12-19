@@ -82,7 +82,7 @@ function words(text: string): Set<string> {
 }
 
 /** Shares a content word with the follow-up ("did you ring your mom?" ~ "call mom"). */
-export function mentions(text: string, f: FollowUp): boolean {
+function mentions(text: string, f: FollowUp): boolean {
   const theirs = words(f.text);
   return [...words(text)].some((w) => theirs.has(w));
 }
@@ -92,7 +92,7 @@ export function answersIt(reply: string, f: FollowUp): boolean {
   return mentions(reply, f) || words(reply).size === 0;
 }
 
-export function eventFor(verdict: NonNullable<ReplyVerdict>, now: Date): FollowUpEvent {
+function eventFor(verdict: NonNullable<ReplyVerdict>, now: Date): FollowUpEvent {
   if (verdict === 'replan')
     return { type: 'replan', dueAt: new Date(now.getTime() + DAY_MS).toISOString() };
   return { type: verdict };

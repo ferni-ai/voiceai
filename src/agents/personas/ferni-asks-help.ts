@@ -26,7 +26,7 @@ import { isMemberIdentity } from '../../services/identity/member-identity.js';
 import { LIFE_THREADS, type LifeThread } from './ferni-life-threads.js';
 import { priorCallsOf } from './personal-beats.js';
 
-export function ferniAsksHelpOn(env: Record<string, string | undefined> = process.env): boolean {
+function ferniAsksHelpOn(env: Record<string, string | undefined> = process.env): boolean {
   return flagOn('FERNI_ASKS_HELP', env);
 }
 
@@ -203,7 +203,7 @@ const HAND =
  * asked, so it waits for a reply that did. Unasked, the offer comes back once
  * more at most (MAX_OFFERS).
  */
-export function askedFor(reply: string, help: HelpAsk): boolean {
+function askedFor(reply: string, help: HelpAsk): boolean {
   // "The plant has a new leaf. How was your day?" names the plant but asks about them.
   const sentences = reply.match(/[^.!?]+[.!?]*/g) ?? [];
   return sentences.some(

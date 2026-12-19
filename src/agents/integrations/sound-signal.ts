@@ -24,7 +24,7 @@ import type { DataMessageSender } from '../shared/data-message-envelope.js';
 import { LAUGH_CLIP } from './backchannel-policy.js';
 import type { PlayClipFn } from './backchannel-signal.js';
 
-export const SOUND_PLAYED = 'sound_played';
+const SOUND_PLAYED = 'sound_played';
 
 /** 'breath' covers the snore and the morning yawn; 'sigh' is reserved (the sigh takes have no trigger yet). */
 export type SoundKind = 'laugh' | 'mm-hmm' | 'hum' | 'opener' | 'breath' | 'sigh';
@@ -42,9 +42,7 @@ export function soundLabel(text: string): string {
     .slice(0, 64);
 }
 
-export function clientSignalsV2Enabled(
-  env: Record<string, string | undefined> = process.env
-): boolean {
+function clientSignalsV2Enabled(env: Record<string, string | undefined> = process.env): boolean {
   return flagOn('CLIENT_SIGNALS_V2', env);
 }
 

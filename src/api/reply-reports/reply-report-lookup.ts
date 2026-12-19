@@ -34,9 +34,9 @@ export interface ReplyLocator {
 }
 
 /** A stored turn can be written up to this long before the reply finished on screen. */
-export const MATCH_BEFORE_MS = 120_000;
+const MATCH_BEFORE_MS = 120_000;
 /** …or this long after (clock skew, slow persistence). */
-export const MATCH_AFTER_MS = 60_000;
+const MATCH_AFTER_MS = 60_000;
 /** Share of on-screen words a turn must contain to count as the same reply. */
 const HINT_MATCH_MIN = 0.6;
 

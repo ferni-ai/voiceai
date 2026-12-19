@@ -458,7 +458,7 @@ export function getCachedAudioForPersona(text: string, personaId: string): Array
 /**
  * Check if a phrase is cached.
  */
-export function isPhraseCached(text: string, voiceId: string): boolean {
+function isPhraseCached(text: string, voiceId: string): boolean {
   if (!warmupComplete) return false;
   const key = getCacheKey(text, voiceId);
   return audioCache.has(key);
@@ -467,7 +467,7 @@ export function isPhraseCached(text: string, voiceId: string): boolean {
 /**
  * Get cache metrics for monitoring.
  */
-export function getConversationalCacheMetrics(): CacheMetrics & {
+function getConversationalCacheMetrics(): CacheMetrics & {
   cacheSize: number;
   hitRate: number;
 } {

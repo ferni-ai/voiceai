@@ -57,7 +57,7 @@ export interface HabitRecommendation {
   suggestedTime?: string;
 }
 
-export interface HabitCompletionWithContext {
+interface HabitCompletionWithContext {
   habitId: string;
   completedAt: Date;
   calendarContext: {
@@ -474,7 +474,7 @@ export async function getHabitCalendarContextForBuilder(userId: string): Promise
 // EXPORTS
 // ============================================================================
 
-export const habitCalendarIntegration = {
+const habitCalendarIntegration = {
   getInsights: getHabitCalendarInsights,
   getTomorrowRecommendations: getTomorrowHabitRecommendations,
   buildContext: buildHabitCalendarContext,

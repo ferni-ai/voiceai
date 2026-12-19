@@ -138,7 +138,7 @@ export function openLoopWords(doc: { id: string; text: string }): string | undef
 }
 
 /** The open-loops record an open loop's copy was made from (open-loops.ts), or undefined. */
-export function openLoopPath(userId: string, doc: { id: string }): string | undefined {
+function openLoopPath(userId: string, doc: { id: string }): string | undefined {
   const at = doc.id.indexOf('_open_loop_');
   if (at < 0) return undefined;
   const id = doc.id.slice(at + '_open_loop_'.length);
@@ -149,7 +149,7 @@ export function openLoopPath(userId: string, doc: { id: string }): string | unde
 const LOOP_LABELS = new Set(['id', 'userId', 'type', 'status', 'emotionAtCreation']);
 
 /** Every string in a stored loop but its labels (content, context, the person, the topic...). */
-export function loopRecordText(record: Record<string, unknown>): string {
+function loopRecordText(record: Record<string, unknown>): string {
   return Object.entries(record)
     .filter(([k]) => !LOOP_LABELS.has(k))
     .flatMap(([, v]) => (Array.isArray(v) ? v : [v]))

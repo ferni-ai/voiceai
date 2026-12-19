@@ -25,12 +25,12 @@ import { agentAudible, effectiveAgentState } from '../../utils/playing-through.j
 export const TURN_KEEPER_GRACE_MS = 2500;
 const MIN_WORDS = 3;
 /** A reply cut off within this much speaking time didn't answer anything. */
-export const MIN_ANSWER_SPEAKING_MS = 1500;
+const MIN_ANSWER_SPEAKING_MS = 1500;
 /**
  * With `spokeCountsAsAnswer`: Ferni speaking this long after the caller's
  * final, with no caller speech over it, answered it.
  */
-export const SPOKE_ANSWER_MS = 700;
+const SPOKE_ANSWER_MS = 700;
 
 interface ChatItemLike {
   id?: string;

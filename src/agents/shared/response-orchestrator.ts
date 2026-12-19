@@ -45,7 +45,7 @@ export {
   getStats,
 };
 
-export interface ProactiveOptions extends Omit<GatewayOptions, 'instructions'> {
+interface ProactiveOptions extends Omit<GatewayOptions, 'instructions'> {
   /** Context for this proactive trigger (e.g., 'silence', 'check-in') */
   context: string;
   /** Instructions for the LLM */
@@ -58,7 +58,7 @@ export interface ProactiveOptions extends Omit<GatewayOptions, 'instructions'> {
  * This is the ONLY way proactive systems should trigger responses.
  * It checks canTriggerProactive() and then uses the gateway.
  */
-export async function triggerProactiveResponse(
+async function triggerProactiveResponse(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   session: voice.AgentSession<any>,
   sessionId: string,

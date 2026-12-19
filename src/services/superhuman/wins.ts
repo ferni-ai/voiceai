@@ -50,7 +50,7 @@ export function isWinsOn(env: Record<string, string | undefined> = process.env):
 const MAX_TEXT = 140;
 const MIN_WORDS = 3;
 /** Older than this and "you did it" is old news. */
-export const WIN_FRESH_DAYS = 14;
+const WIN_FRESH_DAYS = 14;
 const DAY_MS = 86_400_000;
 
 /** The win for a completed commitment document, or null when it has nothing to name. */
@@ -94,7 +94,7 @@ function asWin(id: string, d: Record<string, unknown>): Win | null {
   };
 }
 
-export const firestoreWinStore: WinStore = {
+const firestoreWinStore: WinStore = {
   async commitment(userId, commitmentId) {
     const snap = await userDoc(userId)?.collection('commitments').doc(commitmentId).get();
     return snap?.exists ? (snap.data() ?? null) : null;

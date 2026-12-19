@@ -23,15 +23,8 @@ export function datesThatMatterOn(env: Record<string, string | undefined> = proc
   return flagOn('DATES_THAT_MATTER', env);
 }
 
-export const DATE_KINDS = [
-  'birthday',
-  'anniversary',
-  'memorial',
-  'medical',
-  'event',
-  'deadline',
-] as const;
-export type DateKind = (typeof DATE_KINDS)[number];
+const DATE_KINDS = ['birthday', 'anniversary', 'memorial', 'medical', 'event', 'deadline'] as const;
+type DateKind = (typeof DATE_KINDS)[number];
 const YEARLY_KINDS: ReadonlySet<DateKind> = new Set(['birthday', 'anniversary', 'memorial']);
 
 /** "birthday" or "her birthday" is the kind itself; "birthday party" is something on it. */

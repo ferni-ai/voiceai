@@ -45,7 +45,7 @@ export interface SECFiling {
   documentUrl: string;
 }
 
-export interface InsiderTransaction {
+interface InsiderTransaction {
   filingDate: string;
   transactionDate: string;
   ownerName: string;
@@ -63,7 +63,7 @@ export interface InsiderTransaction {
   documentUrl: string;
 }
 
-export interface CompanyInfo {
+interface CompanyInfo {
   cik: string;
   name: string;
   ticker?: string;
@@ -79,7 +79,7 @@ export interface CompanyInfo {
   };
 }
 
-export interface InstitutionalHolding {
+interface InstitutionalHolding {
   filingDate: string;
   quarterEnd: string;
   managerName: string;
@@ -346,7 +346,7 @@ function getFormDescription(form: string): string {
  *
  * "Better than Human" - Track insider buying/selling patterns
  */
-export async function getInsiderTransactions(
+async function getInsiderTransactions(
   tickerOrCik: string,
   options: {
     limit?: number;
@@ -478,7 +478,7 @@ export async function getInsiderTradingSummary(
  *
  * "Better than Human" - See what the big money is doing
  */
-export async function getInstitutionalHolders(
+async function getInstitutionalHolders(
   tickerOrCik: string,
   limit = 10
 ): Promise<SECResult<InstitutionalHolding[]>> {
@@ -518,7 +518,7 @@ export async function getInstitutionalHolders(
 /**
  * Search SEC filings by keyword
  */
-export async function searchFilings(
+async function searchFilings(
   query: string,
   options: {
     forms?: string[];
