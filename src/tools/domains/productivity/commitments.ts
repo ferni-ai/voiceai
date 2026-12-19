@@ -13,6 +13,7 @@ import { z } from 'zod';
 import { llm } from '@livekit/agents';
 import type { ToolDefinition, ToolContext, Tool } from '../../registry/types.js';
 import { getLogger } from '../../../utils/safe-logger.js';
+import { parseNaturalTime, userTimeZone } from '../../../services/scheduling/reminder-scheduler.js';
 import { judgeCommitment } from '../../../utils/commitment-quality.js';
 import { MINOR_CARE_NOT_SAVED, writeHeld } from '../../../utils/minor-care.js';
 import {
@@ -103,8 +104,6 @@ const recordCommitmentDef: ToolDefinition = {
         // Parse target date if provided
         let targetDateMs: number | undefined;
         if (targetDate) {
-          const { parseNaturalTime, userTimeZone } =
-            await import('../../../services/scheduling/reminder-scheduler.js');
           const parsed = parseNaturalTime(targetDate, userTimeZone(ctx));
           if (parsed) {
             targetDateMs = parsed.getTime();
