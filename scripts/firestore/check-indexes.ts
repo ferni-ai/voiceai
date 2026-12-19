@@ -26,11 +26,13 @@
  *   npx tsx scripts/firestore/check-indexes.ts --database ferni-dev   # dev; default '(default)'
  *   npx tsx scripts/firestore/check-indexes.ts --prod-json <file>  # a saved listing
  *   npx tsx scripts/firestore/check-indexes.ts --allow-undeclared  # prod-only indexes don't fail
+ *   npx tsx scripts/firestore/check-indexes.ts --print-create      # also print the gcloud create line per missing index
  */
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { createCommand, missingIndexes } from './index-create-command.js';
 import { databaseOf, diffIndexes, type ListedIndex } from './index-needs.js';
 
 function arg(name: string): string | undefined {
@@ -39,11 +41,11 @@ function arg(name: string): string | undefined {
 }
 
 const database = arg('--database') ?? '(default)';
+const project = arg('--project') ?? 'johnb-2025';
 
 function prodIndexes(): ListedIndex[] {
   const saved = arg('--prod-json');
   if (saved) return JSON.parse(readFileSync(saved, 'utf8')) as ListedIndex[];
-  const project = arg('--project') ?? 'johnb-2025';
   const out = execFileSync(
     'gcloud',
     [
@@ -83,6 +85,12 @@ console.log(`declared ${declared.length}, ${database} ${prod.length}`);
 section(`MISSING in ${database} (declared, not deployed)`, diff.missing);
 section(`NOT READY in ${database}`, diff.notReady);
 section(`in ${database}, NOT DECLARED (add them to firestore.indexes.json)`, diff.undeclared);
+
+if (process.argv.includes('--print-create')) {
+  // One index at a time, never `firebase deploy --force` (docs/runbooks/firestore-indexes.md).
+  const create = missingIndexes(declared, prod).map((i) => createCommand(i, project, database));
+  section(`gcloud create commands for ${database} (run each, then re-run this check)`, create);
+}
 
 const allowUndeclared = process.argv.includes('--allow-undeclared');
 const failures =
