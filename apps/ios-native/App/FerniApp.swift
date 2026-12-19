@@ -104,11 +104,10 @@ final class AppModel {
     let callRemembered: CallRemembered
     let memoryLock = MemoryLock()
     let homeLine: HomeLineStore
-    let nextSteps: NextSteps
+    let nextSteps: NextSteps; let sensorConsent: SensorPackConsentStore
     let companionWorld: CompanionWorldStore; let companionStory: CompanionStoryStore
     let connectInvite = ConnectInviteController(); var connectSheetURL: IdentifiableURL?
-    let onIt: OnItStore
-    let keepsakes: KeepsakesStore
+    let onIt: OnItStore; let keepsakes: KeepsakesStore
     let closedLoops: ClosedLoopsStore
     let homeCardsEnabled: Bool
     let teamSpotlight = TeamSpotlight()
@@ -246,7 +245,7 @@ final class AppModel {
     /// them), and the app says so (critic L3).
     func afterDeletion(uid: String?) {
         if let uid {
-            consent.forget(uid: uid)
+            consent.forget(uid: uid); sensorConsent.forget(uid: uid)
             CheckInAsk().forget(uid: uid)
             PlayDelightCleanup.forget(uid: uid)
         }
@@ -324,10 +323,7 @@ final class AppModel {
     /// The next call's sounds start fresh, and its crisis mark clear. Never
     /// during a call: Talk there starts nothing, so it mustn't reset this one.
     private func newCallFeedback() {
-        if !call.isActive {
-            feedback.newCall()
-            connectInvite.resetForCall()
-        }
+        if !call.isActive { feedback.newCall(); connectInvite.resetForCall() }
     }
 
     /// "I agree, let's talk": the call starts at once ("Calling…"); the
@@ -381,7 +377,7 @@ final class AppModel {
             return
         }
         if let uid {
-            consent.forget(uid: uid)
+            consent.forget(uid: uid); sensorConsent.forget(uid: uid)
             PlayDelightCleanup.forget(uid: uid)
         }
         forgetPerson()
@@ -389,7 +385,7 @@ final class AppModel {
 
     /// Every per-person store follows the signed-in account.
     func accountChanged(from old: String?, to uid: String?) {
-        consent.use(uid: uid)
+        consent.use(uid: uid); sensorConsent.use(uid: uid)
         // At launch and on every change: the token is bound to this person only if they said yes.
         Task { await push.reconcile(uid: uid) }
         guard old != nil, old != uid else { return } // first launch keeps what's loading
@@ -447,7 +443,7 @@ final class AppModel {
         team = TeamStore(api: api)
         memory = MemoryStore(api: api)
         callRemembered = CallRemembered(api: api)
-        nextSteps = NextSteps(api: api)
+        nextSteps = NextSteps(api: api); sensorConsent = SensorPackConsentStore.live(api: api)
         homeLine = HomeLineStore(api: api)
         companionWorld = CompanionWorldStore(api: api)
         companionStory = CompanionStoryStore(api: api)
@@ -488,10 +484,6 @@ final class AppModel {
         feedback.isSomeoneSpeaking = { [call] in (call.avatar.pose == .speaking, call.isUserSpeaking) }
         call.onEmotionalSignal = { [feedback] signal in
             feedback.playEmotional(signal.trigger, explicitGroundingOptIn: signal.explicitGroundingOptIn)
-        }
-        call.onConnectInvite = { [connectInvite] json in
-            guard ConnectChipFlag.isOn() else { return }
-            connectInvite.receive(json: json, hadCrisis: CrisisMarker.latestCallHadCrisis)
         }
         installSystemHandlers()
         Self.shared = self

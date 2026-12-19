@@ -32,8 +32,10 @@ import {
   recordVocalBiomarkerObservation,
   removeVocalBiomarkerSidecar,
   vocalBiomarkerSidecarOn,
+  type OpeningVocalRead,
   type VocalBiomarkerReading,
 } from '../../intelligence/voice-biomarkers/index.js';
+import { recordOpeningVocalObservation } from './frontier-voice-runtime.js';
 import {
   createFirestoreVocalBaselinePort,
   saveVocalBaseline,
@@ -111,6 +113,8 @@ export interface BackgroundTurnVoice {
   summary: Pick<BackgroundVoiceEmotion, 'primary' | 'confidence' | 'arousal' | 'valence'>;
   /** Optional 5-15s caller-relative vocal biomarker deltas when VOCAL_BIOMARKER_SIDECAR=on. */
   biomarkers?: VocalBiomarkerReading;
+  /** Optional Turn-1 longitudinal baseline shift when LONGITUDINAL_ACOUSTIC_MEMORY=on. */
+  openingVocalRead?: OpeningVocalRead;
 }
 
 export interface BackgroundTurnVoiceOptions {
@@ -118,6 +122,84 @@ export interface BackgroundTurnVoiceOptions {
   userId?: string;
   textValence?: number;
   nowMs?: number;
+}
+
+function recordTurnBiomarkers(
+  sessionId: string,
+  userId: string | undefined,
+  p: ProsodyFeatures,
+  valence: number,
+  opts: BackgroundTurnVoiceOptions | undefined,
+  env: Env,
+  out: BackgroundTurnVoice
+): void {
+  const obs = {
+    timestampMs: opts?.nowMs ?? Date.now(),
+    voicedMs: Math.max(0, p.utteranceDuration * Math.max(0, Math.min(1, p.speakingRatio))),
+    pitchHz: p.pitchMean,
+    energyDb: p.energyMean,
+    speechRateWps: p.speechRate > 0 ? p.speechRate / 1.5 : undefined,
+    jitter: p.jitter,
+    shimmer: p.shimmer,
+    breathiness: p.breathiness,
+    hnrDb: p.hnrDb,
+    f0TremorDepth: p.f0TremorDepth,
+    spectralTiltDb: p.spectralTiltDb,
+    textValence: opts?.textValence,
+    vocalValence: valence,
+    paralinguisticEvents: p.paralinguisticEvents?.map((e) => e.kind),
+  };
+  const biomarkers = recordVocalBiomarkerObservation(sessionId, obs, userId, env);
+  const cachedBaseline = userId
+    ? (getCachedVocalBaseline(userId) ?? getVocalBiomarkerSidecar(sessionId, userId).getBaseline())
+    : null;
+  const openingRead = recordOpeningVocalObservation(sessionId, obs, cachedBaseline, env);
+  if (openingRead) out.openingVocalRead = openingRead;
+  if (!biomarkers) return;
+
+  out.biomarkers = biomarkers;
+  log.debug(
+    { windowMs: biomarkers.windowMs, observationCount: biomarkers.observationCount },
+    'Recorded background vocal biomarker reading'
+  );
+  if (userId) {
+    const latestBaseline = getVocalBiomarkerSidecar(sessionId, userId).getBaseline();
+    if (latestBaseline) {
+      void saveVocalBaseline(userId, latestBaseline).catch((error: unknown) => {
+        log.warn({ error: String(error) }, 'Failed to persist rolling vocal baseline');
+      });
+    }
+  }
+}
+
+function hydrateSessionBaseline(sessionId: string, userId: string): void {
+  if (hydratedSessions.has(sessionId)) return;
+  if (hydratedSessions.size >= 500) hydratedSessions.clear();
+  hydratedSessions.add(sessionId);
+  const cached = getCachedVocalBaseline(userId);
+  if (cached) {
+    getCallerProsodyTracker(sessionId).seedBaseline({
+      pitchSt: cached.pitchSt,
+      energyDb: cached.energyDb,
+      rate: cached.speechRateWps ?? undefined,
+    });
+    return;
+  }
+  const port = createFirestoreVocalBaselinePort();
+  void port
+    .load(userId)
+    .then((persisted) => {
+      if (!persisted) return;
+      getCallerProsodyTracker(sessionId).seedBaseline({
+        pitchSt: persisted.pitchSt,
+        energyDb: persisted.energyDb,
+        rate: persisted.speechRateWps ?? undefined,
+      });
+      getVocalBiomarkerSidecar(sessionId, userId).seedBaseline(persisted);
+    })
+    .catch((error: unknown) => {
+      log.warn({ error: String(error) }, 'Failed to hydrate persisted vocal baseline');
+    });
 }
 
 /**
@@ -142,71 +224,8 @@ export function backgroundTurnVoice(
   if (vocalBiomarkerSidecarOn(env) && result?.prosody) {
     const sessionId = opts?.sessionId ?? 'background-turn';
     const userId = opts?.userId;
-    if (userId && !hydratedSessions.has(sessionId)) {
-      if (hydratedSessions.size >= 500) hydratedSessions.clear();
-      hydratedSessions.add(sessionId);
-      const cached = getCachedVocalBaseline(userId);
-      if (cached) {
-        getCallerProsodyTracker(sessionId).seedBaseline({
-          pitchSt: cached.pitchSt,
-          energyDb: cached.energyDb,
-          rate: cached.speechRateWps ?? undefined,
-        });
-      } else {
-        const port = createFirestoreVocalBaselinePort();
-        void port
-          .load(userId)
-          .then((persisted) => {
-            if (!persisted) return;
-            getCallerProsodyTracker(sessionId).seedBaseline({
-              pitchSt: persisted.pitchSt,
-              energyDb: persisted.energyDb,
-              rate: persisted.speechRateWps ?? undefined,
-            });
-            getVocalBiomarkerSidecar(sessionId, userId).seedBaseline(persisted);
-          })
-          .catch((error: unknown) => {
-            log.warn({ error: String(error) }, 'Failed to hydrate persisted vocal baseline');
-          });
-      }
-    }
-    const p = result.prosody;
-    const biomarkers = recordVocalBiomarkerObservation(
-      sessionId,
-      {
-        timestampMs: opts?.nowMs ?? Date.now(),
-        voicedMs: Math.max(0, p.utteranceDuration * Math.max(0, Math.min(1, p.speakingRatio))),
-        pitchHz: p.pitchMean,
-        energyDb: p.energyMean,
-        speechRateWps: p.speechRate > 0 ? p.speechRate / 1.5 : undefined,
-        jitter: p.jitter,
-        shimmer: p.shimmer,
-        breathiness: p.breathiness,
-        hnrDb: p.hnrDb,
-        f0TremorDepth: p.f0TremorDepth,
-        spectralTiltDb: p.spectralTiltDb,
-        textValence: opts?.textValence,
-        vocalValence: valence,
-        paralinguisticEvents: p.paralinguisticEvents?.map((e) => e.kind),
-      },
-      userId,
-      env
-    );
-    if (biomarkers) {
-      out.biomarkers = biomarkers;
-      log.debug(
-        { windowMs: biomarkers.windowMs, observationCount: biomarkers.observationCount },
-        'Recorded background vocal biomarker reading'
-      );
-      if (userId) {
-        const latestBaseline = getVocalBiomarkerSidecar(sessionId, userId).getBaseline();
-        if (latestBaseline) {
-          void saveVocalBaseline(userId, latestBaseline).catch((error: unknown) => {
-            log.warn({ error: String(error) }, 'Failed to persist rolling vocal baseline');
-          });
-        }
-      }
-    }
+    if (userId) hydrateSessionBaseline(sessionId, userId);
+    recordTurnBiomarkers(sessionId, userId, result.prosody, valence, opts, env, out);
   }
   return out;
 }

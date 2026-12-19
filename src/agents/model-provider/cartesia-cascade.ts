@@ -11,6 +11,7 @@ import { dirname, join } from 'node:path';
 import { ThinkingLevel } from '@google/genai';
 import * as cartesia from '@livekit/agents-plugin-cartesia';
 import * as google from '@livekit/agents-plugin-google';
+import { flagOn, type Env } from '../../config/env-flag.js';
 import { geminiBillingLabels, labelLlmChat } from '../../config/gemini-billing-labels.js';
 import { geminiLocation, vertexBaseUrl } from '../../config/vertex-endpoint.js';
 import { withTraceparentHttpOptions } from '../../observability/tracing/outbound-trace-headers.js';
@@ -35,8 +36,6 @@ import type {
 } from './types.js';
 
 const log = createLogger({ module: 'CartesiaCascadeProvider' });
-
-type Env = Record<string, string | undefined>;
 
 export interface CascadeLLMOptions {
   model: string;
@@ -88,7 +87,7 @@ export function phoneAudioMode(env: Env = process.env): boolean {
  * thinking pauses (dev, 2026-10-04).
  */
 export const INK_TURN_PROFILES: Record<
-  'balanced' | 'responsive' | 'preemptive' | 'patient',
+  'balanced' | 'responsive' | 'preemptive' | 'frontier' | 'patient',
   InkTurnDetection
 > = {
   balanced: { startThreshold: 0.8, eagerEndThreshold: 0.6, endThreshold: 0.3, endTimeoutMs: 5600 },
@@ -98,41 +97,41 @@ export const INK_TURN_PROFILES: Record<
     endThreshold: 0.3,
     endTimeoutMs: 4500,
   },
-  // Opt-in preemptive-lead profile: keeps 0.3 endThreshold, raises eagerEndThreshold to 0.68 (< start 0.75).
   preemptive: {
     startThreshold: 0.75,
     eagerEndThreshold: 0.68,
     endThreshold: 0.3,
     endTimeoutMs: 4500,
   },
+  // v33 Frontier sub-1s profile: fires eager-end early (0.72 < 0.78) inside Ink-2's 0.05-0.50 contract.
+  frontier: {
+    startThreshold: 0.78,
+    eagerEndThreshold: 0.72,
+    endThreshold: 0.48,
+    endTimeoutMs: 4200,
+  },
   patient: { startThreshold: 0.8, eagerEndThreshold: 0.3, endThreshold: 0.1, endTimeoutMs: 8000 },
 };
 
 /**
- * CASCADE_TURN_PROFILE: responsive (default), balanced, preemptive or patient.
- * CASCADE_TURN_EAGER overrides the eager-end threshold alone: LiveKit starts
- * its preemptive reply on ink-2's eager end, which at 0.6 came only ~170 ms
- * before the turn ended (dev, 2026-09-30), so it saved little. Ink ends a turn
- * when its speech probability falls below a threshold, so a HIGHER eager value
- * fires earlier. It must stay strictly between the end and start thresholds:
- * ink closes the socket on anything else (1008 "Invalid turn thresholds"),
- * which left every dev call deaf when 0.35 was tried. Out-of-range values are
- * ignored.
- *
- * CASCADE_TURN_END overrides the end threshold the same way: below the eager
- * threshold and inside ink's accepted 0.05-0.5 (0.51 or 0.04 close the socket
- * with 1008, a deaf call; probed 2026-10-11). In stt turn detection ink alone
- * decides when the caller has finished, so this is the knob for "Ferni talks
- * over my pauses": LiveKit's max endpointing delay is never consulted in this
- * mode. Lower waits longer before taking the turn. The offline bakeoff
- * (scripts/audio-eval/ink-turn-sweep.ts, 2026-10-11) keeps 0.3: 0.45 ended
- * turns ~150 ms sooner but took 17% of 0.5-1 s mid-thought pauses (6.7% at 0.3).
+ * CASCADE_TURN_PROFILE: responsive (default), balanced, preemptive, frontier, or patient.
+ * CASCADE_TURN_EAGER must stay strictly between endThreshold and startThreshold (else Ink closes 1008).
+ * CASCADE_TURN_END must stay inside 0.05-0.50 and below eagerEndThreshold.
  */
 export function inkTurnProfile(env: Env = process.env): InkTurnDetection {
-  const name = (env.CASCADE_TURN_PROFILE || 'responsive').toLowerCase();
+  const autoFrontier =
+    !env.CASCADE_TURN_PROFILE &&
+    flagOn('SMART_TURN_VAD_EOT', env) &&
+    (flagOn('PREEMPTIVE_SUBSECOND_BRIDGE', env) || flagOn('SPECULATIVE_PREWARM_ACTUATOR', env));
+  const name = (
+    env.CASCADE_TURN_PROFILE || (autoFrontier ? 'frontier' : 'responsive')
+  ).toLowerCase();
   const base =
     INK_TURN_PROFILES[name as keyof typeof INK_TURN_PROFILES] ?? INK_TURN_PROFILES.responsive;
-  const profile = withEndOverride(base, env.CASCADE_TURN_END);
+  const endOverride =
+    env.CASCADE_TURN_END ??
+    (!autoFrontier && flagOn('SMART_TURN_VAD_EOT', env) ? '0.45' : undefined);
+  const profile = withEndOverride(base, endOverride);
   if (env.CASCADE_TURN_EAGER === undefined || env.CASCADE_TURN_EAGER === '') return profile;
   const eager = Number(env.CASCADE_TURN_EAGER);
   if (eager > profile.endThreshold && eager < profile.startThreshold) {
@@ -448,13 +447,13 @@ export class CartesiaCascadeProvider implements ModelProvider {
   }
 
   /**
-   * ink-2 decides when the caller has finished (it emits turn start/end) from
-   * what was said, not just silence. The VAD path ends a turn after a fixed
-   * silence (endpointing 150-450ms), so a thinking pause can end it early.
-   * CASCADE_TURN_DETECTION=vad restores the silence timer.
+   * ink-2 decides turn end unless CASCADE_TURN_DETECTION=vad or SMART_TURN_VAD_EOT=on
+   * hands endpointing to Silero VAD + Rust Smart-Turn v3.2 ONNX + 50 Hz VAP.
    */
   getSessionTurnDetection(): AgentSessionTurnDetection {
-    return process.env.CASCADE_TURN_DETECTION === 'vad' ? 'vad' : 'stt';
+    return process.env.CASCADE_TURN_DETECTION === 'vad' || flagOn('SMART_TURN_VAD_EOT')
+      ? 'vad'
+      : 'stt';
   }
 
   needsPrewarm(): boolean {

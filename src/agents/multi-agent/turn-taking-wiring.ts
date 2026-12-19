@@ -26,7 +26,11 @@ import {
   type OverlapSignal,
 } from '../../speech/turn-taking/index.js';
 import { registerLocalEotRunner } from '../shared/turn-patience.js';
-import { ResumeBufferOutput } from './resume-buffer.js';
+import { findResumeBuffer } from './resume-buffer.js';
+import {
+  getSessionEndpointingActuator,
+  getSessionHumanAudioPlane,
+} from './self-voice-gate/session-gate.js';
 import { setMultimodalEotHoldHint } from './unfinished-turn.js';
 
 const VAD_HANGOVER_MS = 350;
@@ -35,10 +39,15 @@ const finiteTs = (v: unknown): number | undefined =>
 
 export function overlapArbiterForSession(
   sessionId: string,
-  env: Env = process.env
+  env: Env = process.env,
+  session?: object
 ): ((signal: OverlapSignal) => OverlapArbiterDecision) | undefined {
   if (!fullDuplexOverlapArbiterOn(env)) return undefined;
-  return (signal) => classifyOverlap({ ...signal, sessionId });
+  return (signal) => {
+    const plane = session ? getSessionHumanAudioPlane(session) : undefined;
+    if (plane) return plane.arbitrateOverlap({ ...signal, sessionId });
+    return classifyOverlap({ ...signal, sessionId });
+  };
 }
 
 export function overlapHoldFloorForSession(
@@ -48,8 +57,10 @@ export function overlapHoldFloorForSession(
   if (!fullDuplexOverlapArbiterOn(env)) return undefined;
   return (decision) => {
     if (decision.shouldInterrupt || decision.classification === 'genuine_interrupt') return;
-    const audio = (session as { output?: { audio?: unknown } }).output?.audio;
-    if (audio instanceof ResumeBufferOutput) audio.holdFloorForOverlap(decision.classification);
+    const audio = (
+      session as { output?: { audio?: import('@livekit/agents').voice.AudioOutput | null } }
+    ).output?.audio;
+    findResumeBuffer(audio)?.holdFloorForOverlap(decision.classification);
   };
 }
 
@@ -63,11 +74,10 @@ export function boundaryRecorderForSession(
     const ledger = getDeliveredBoundaryLedger(session) ?? getSessionBoundaryLedger(sessionId);
     const replyId = ledger?.latestReplyId();
     if (!ledger || !replyId) return;
-    const audio = (session as { output?: { audio?: unknown } }).output?.audio;
-    ledger.recordInterruptBoundary(
-      replyId,
-      audio instanceof ResumeBufferOutput ? audio.deliveredPlaybackMs() : undefined
-    );
+    const audio = (
+      session as { output?: { audio?: import('@livekit/agents').voice.AudioOutput | null } }
+    ).output?.audio;
+    ledger.recordInterruptBoundary(replyId, findResumeBuffer(audio)?.deliveredPlaybackMs());
   };
 }
 
@@ -135,6 +145,12 @@ function buildEotHandlers(
         const recordedAt = Date.now();
         setMultimodalEotHoldHint(opts.session, { transcript: clean, action: d.action, recommendedWaitMs: d.recommendedWaitMs, recordedAt }); // prettier-ignore
         updatePauseHoldEotHint(opts.sessionId, { action: d.action, recommendedWaitMs: d.recommendedWaitMs, probability: d.probability, recordedAt }); // prettier-ignore
+        const acoustic = getSessionHumanAudioPlane(opts.session)?.evaluateEndOfTurn({
+          textEotProb: d.probability,
+        });
+        if (acoustic) {
+          getSessionEndpointingActuator(opts.session)?.onAcousticEot(acoustic);
+        }
         opts.onEotDecision?.(d);
       })
       .catch(() => undefined);
