@@ -94,10 +94,8 @@
 
     root.setAttribute('data-time', timeOfDay);
 
-    // Subtle warmth adjustment for night visits
+    // Slower breath at night
     if (timeOfDay === 'night') {
-      root.style.setProperty('--warmth-filter', 'sepia(5%) saturate(95%)');
-      // Slower breath at night
       root.style.setProperty('--eq-breath-normal', `${EQ.breath.calm}ms`);
     }
 
@@ -689,13 +687,9 @@
   // ═══════════════════════════════════════════════════════════════════════════
 
   function initVisitorMemory() {
-    const hasVisited = localStorage.getItem('ferni_visited');
-    const visitCount = parseInt(localStorage.getItem('ferni_visit_count') || '0', 10) + 1;
+    const visitCount = window.FerniVisits?.count() ?? 1;
 
-    localStorage.setItem('ferni_visited', 'true');
-    localStorage.setItem('ferni_visit_count', visitCount.toString());
-
-    if (hasVisited) {
+    if (visitCount > 1) {
       document.documentElement.setAttribute('data-returning', 'true');
 
       // Could use this to show subtle "welcome back" elements
@@ -1013,21 +1007,6 @@
       greeting: window.ferniGreeting,
       timeOfDay: window.ferniTimeOfDay,
     };
-
-    // Console branding for developers who open devtools: printed on purpose.
-    /* eslint-disable no-console */
-    console.log('%c🌿 Ferni', 'color: #4a6741; font-size: 24px; font-weight: bold;');
-    console.log('%cMaking AI human.', 'color: #5c544a; font-size: 14px;');
-    console.log('%c5 Superhuman Capabilities Active:', 'color: #756a5e; font-size: 11px;');
-    console.log('%c  1. Micro-Expressions (subliminal trust)', 'color: #756a5e; font-size: 10px;');
-    console.log(
-      '%c  2. Active Listening (empathetic presence)',
-      'color: #756a5e; font-size: 10px;'
-    );
-    console.log('%c  3. Breath Sync (neural mirroring)', 'color: #756a5e; font-size: 10px;');
-    console.log('%c  4. Concern Detection (guardian presence)', 'color: #756a5e; font-size: 10px;');
-    console.log('%c  5. Anticipation (reading the future)', 'color: #756a5e; font-size: 10px;');
-    /* eslint-enable no-console */
   }
 
   // Start when DOM is ready

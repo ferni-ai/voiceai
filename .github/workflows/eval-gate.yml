@@ -81,9 +81,24 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ env.NODE_VERSION }}
-      - name: Install dependencies
+          cache: 'pnpm'
+      - name: Restore node_modules cache
+        id: nm-cache
         if: steps.paths.outputs.run == 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            node_modules
+            apps/*/node_modules
+            packages/*/node_modules
+          key: node-modules-${{ hashFiles('pnpm-lock.yaml') }}
+          fail-on-cache-miss: false
+      - name: Install dependencies (cache miss)
+        if: steps.paths.outputs.run == 'true' && steps.nm-cache.outputs.cache-hit != 'true'
         run: pnpm install --frozen-lockfile
+      - name: Refresh generated lists (cache hit)
+        if: steps.paths.outputs.run == 'true' && steps.nm-cache.outputs.cache-hit == 'true'
+        run: pnpm gen:lists
 
       - name: Absolute floors (golden recall, crisis guard)
         if: steps.paths.outputs.run == 'true'
@@ -180,9 +195,24 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ env.NODE_VERSION }}
-      - name: Install dependencies
+          cache: 'pnpm'
+      - name: Restore node_modules cache
+        id: nm-cache
         if: steps.decide.outputs.suites != ''
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            node_modules
+            apps/*/node_modules
+            packages/*/node_modules
+          key: node-modules-${{ hashFiles('pnpm-lock.yaml') }}
+          fail-on-cache-miss: false
+      - name: Install dependencies (cache miss)
+        if: steps.decide.outputs.suites != '' && steps.nm-cache.outputs.cache-hit != 'true'
         run: pnpm install --frozen-lockfile
+      - name: Refresh generated lists (cache hit)
+        if: steps.decide.outputs.suites != '' && steps.nm-cache.outputs.cache-hit == 'true'
+        run: pnpm gen:lists
 
       - name: Authenticate to Google Cloud (Workload Identity Federation)
         if: steps.decide.outputs.suites != ''

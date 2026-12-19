@@ -26,6 +26,8 @@ public protocol VoiceRoom: AnyObject, Sendable {
     func setMicrophone(enabled: Bool) async throws
     /// A reliable data message to the agent (e.g. user_interrupt).
     func send(_ data: Data) async throws
+    /// A lossy, topic-scoped telemetry message (e.g. `ferni.audio_telemetry`).
+    func sendLossy(_ data: Data, topic: String) async throws
     func disconnect() async
     /// Start measuring the caller's mic (after echo cancellation) for the
     /// local duck. Rooms that never start it never measure anything.
@@ -38,6 +40,9 @@ public protocol VoiceRoom: AnyObject, Sendable {
 
 /// Rooms without a mic level or a volume (test rooms) never duck.
 public extension VoiceRoom {
+    func sendLossy(_ data: Data, topic: String) async throws {
+        try await send(data)
+    }
     func startMicLevel() {}
     var micLevelDB: Float? { nil }
     func setAgentGain(_ gain: Double) {}

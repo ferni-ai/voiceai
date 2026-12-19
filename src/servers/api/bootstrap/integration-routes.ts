@@ -33,6 +33,7 @@ import {
   handleWearablesRoutes,
 } from '../routes/index.js';
 import { toParsedQueryUrl } from './route-helpers.js';
+import { handleFrontierCoachingRoutes } from '../routes/frontier-coaching.js';
 
 async function dispatchOAuthRoutes(
   req: http.IncomingMessage,
@@ -87,6 +88,9 @@ async function dispatchDeviceAndSmartHomeRoutes(
   }
   if (pathname.startsWith('/api/bth')) {
     if (await handleBTHIntelligenceRoutes(req, res)) return true;
+  }
+  if (pathname.startsWith('/api/frontier/coaching')) {
+    if (await handleFrontierCoachingRoutes(req, res, pathname)) return true;
   }
   return false;
 }

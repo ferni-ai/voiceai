@@ -20,6 +20,8 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>FerniLivingCraft</key>
+	<string>$(IOS_LIVING_CRAFT)</string>
 	<key>FerniWatchStandaloneLTE</key>
 	<string>$(IOS_SENSOR_PACK)</string>
 	<key>WKApplication</key>

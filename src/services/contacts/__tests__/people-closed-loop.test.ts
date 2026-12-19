@@ -37,21 +37,31 @@ const makeDocRef = (path: string) => ({
   },
 });
 
-const makeCol = (path: string) => {
+/** A query over the docs right under `path`, as Firestore runs it: document-id order, limit, startAfter. */
+const makeQuery = (path: string, after?: string, max?: number) => {
   const query = {
     where: () => query,
-    limit: () => query,
+    limit: (n: number) => makeQuery(path, after, n),
+    startAfter: (snap: { id: string }) => makeQuery(path, snap.id, max),
     get: async () => {
       if (state.failRelationshipsDelete && path.endsWith('/relationships')) {
         throw new Error('relationships sub-store unavailable');
       }
       const depth = path.split('/').length + 1;
-      const docs = [...state.docs.entries()]
+      const all = [...state.docs.entries()]
         .filter(([p]) => p.startsWith(`${path}/`) && p.split('/').length === depth)
-        .map(([p, d]) => ({ id: p.split('/').pop()!, ref: makeDocRef(p), data: () => d }));
+        .map(([p, d]) => ({ id: p.split('/').pop()!, ref: makeDocRef(p), data: () => d }))
+        .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+        .filter((d) => after === undefined || d.id > after);
+      const docs = max === undefined ? all : all.slice(0, max);
       return { docs, size: docs.length, empty: docs.length === 0 };
     },
   };
+  return query;
+};
+
+const makeCol = (path: string) => {
+  const query = makeQuery(path);
   return {
     ...query,
     doc: (id: string) => ({
@@ -225,7 +235,7 @@ describe('People closed loop: voice-mention merge & deletion cascade', () => {
     expect(state.docs.has(`users/${uid}/relationships/r-m`)).toBe(false);
   });
 
-  it('removePerson stays non-fatal if a secondary memory sub-store fails', async () => {
+  it('removePerson stays non-fatal if a secondary memory sub-store fails, and says it did not finish', async () => {
     state.failRelationshipsDelete = true;
     state.keptContacts = [
       {
@@ -245,7 +255,9 @@ describe('People closed loop: voice-mention merge & deletion cascade', () => {
     state.docs.set(`contact_relationships/rel-alex`, { userId: uid, name: 'Clara' });
 
     const result = await removePerson(uid, 'rel-alex');
-    expect(result).toMatchObject({ relationships: 1, userRelationships: 0 });
+    // no throw, but not a success either: the contact stays so asking again can finish
+    expect(result).toMatchObject({ complete: false, relationships: 0, userRelationships: 0 });
+    expect(state.docs.has('contact_relationships/rel-alex')).toBe(true);
   });
 
   it('listPeople fails closed and returns no voice-mentioned people when forgottenTopicsOrNull returns null', async () => {
@@ -279,5 +291,102 @@ describe('People closed loop: voice-mention merge & deletion cascade', () => {
       retractedByUser: true,
       epistemicState: 'retracted',
     });
+  });
+});
+
+describe('removing someone whose memories run past one page of a store', () => {
+  const uid = 'u-many';
+  const nina: ContactRelationship = {
+    id: 'rel-nina',
+    userId: uid,
+    contactId: 'rel-nina',
+    name: 'Nina',
+    relationship: 'friend',
+    firstInteraction: new Date('2026-01-01T00:00:00.000Z'),
+    interactionCount: 1,
+    topics: [],
+    recentContext: [],
+    createdAt: new Date('2026-01-01T00:00:00.000Z'),
+    updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+  };
+  const facts = `bogle_users/${uid}/facts`;
+  const dynamic = `bogle_users/${uid}/dynamic_facts`;
+  const relationships = `users/${uid}/relationships`;
+  const aboutNina = {
+    canonical: {
+      v: FACT_VERSION,
+      subjectId: 'person:nina',
+      attribute: 'relation',
+      value: 'friend',
+    },
+    dynamic: { entityName: 'Nina', key: 'relationship', value: 'friend' },
+    relationship: { name: 'Nina', relation: 'friend' },
+  };
+
+  beforeEach(() => {
+    state.docs.clear();
+    state.keptContacts = [nina];
+    state.savedContacts = [];
+    state.failRelationshipsDelete = false;
+    state.docs.set('contact_relationships/rel-nina', { userId: uid, name: 'Nina' });
+  });
+
+  /** Nina's doc first and last in document-id order, with `filler` other people between. */
+  function firstAndLast(path: string, doc: Data, filler: number, other: (n: number) => Data) {
+    state.docs.set(`${path}/a-nina`, { ...doc });
+    for (let n = 0; n < filler; n++) {
+      state.docs.set(`${path}/b${String(n).padStart(4, '0')}`, other(n));
+    }
+    state.docs.set(`${path}/z-nina`, { ...doc });
+  }
+
+  it('R3: forgets her at positions 1 and 502 of every store and says it finished', async () => {
+    firstAndLast(facts, aboutNina.canonical, 500, (n) => ({
+      v: FACT_VERSION,
+      subjectId: `person:p${n}`,
+      attribute: 'relation',
+      value: 'coworker',
+    }));
+    firstAndLast(dynamic, aboutNina.dynamic, 500, (n) => ({
+      entityName: `P${n}`,
+      key: 'relationship',
+      value: 'coworker',
+    }));
+    firstAndLast(relationships, aboutNina.relationship, 200, (n) => ({ name: `P${n}` }));
+
+    const result = await removePerson(uid, 'rel-nina');
+
+    expect(result).toMatchObject({
+      relationships: 1,
+      canonicalFacts: 2,
+      dynamicFacts: 2,
+      userRelationships: 2,
+      complete: true,
+    });
+    for (const id of ['a-nina', 'z-nina']) {
+      expect(state.docs.get(`${facts}/${id}`)).toMatchObject({ epistemicState: 'retracted' });
+      expect(typeof state.docs.get(`${dynamic}/${id}`)?.forgottenAt).toBe('string');
+      expect(state.docs.has(`${relationships}/${id}`)).toBe(false);
+    }
+    expect(state.docs.get(`${facts}/b0000`)).not.toHaveProperty('forgottenAt');
+    expect(state.docs.has('contact_relationships/rel-nina')).toBe(false);
+  });
+
+  it('R4: a scan stopped by its cap says so and keeps her contact record for a retry', async () => {
+    for (const id of ['a-nina', 'b-nina', 'c-nina']) {
+      state.docs.set(`${facts}/${id}`, { ...aboutNina.canonical });
+    }
+
+    const partial = await removePerson(uid, 'rel-nina', 2);
+
+    expect(partial).toMatchObject({ complete: false, relationships: 0, canonicalFacts: 2 });
+    expect(state.docs.get(`${facts}/c-nina`)).not.toHaveProperty('forgottenAt');
+    expect(state.docs.has('contact_relationships/rel-nina')).toBe(true);
+
+    // asked again with room to finish: she is still found, and the rest goes
+    const retried = await removePerson(uid, 'rel-nina');
+    expect(retried).toMatchObject({ complete: true, relationships: 1, canonicalFacts: 1 });
+    expect(state.docs.get(`${facts}/c-nina`)).toMatchObject({ epistemicState: 'retracted' });
+    expect(state.docs.has('contact_relationships/rel-nina')).toBe(false);
   });
 });

@@ -53,7 +53,7 @@ interface SmartHomeCallbacks {
 let container: HTMLElement | null = null;
 let styleElement: HTMLStyleElement | null = null;
 let callbacks: SmartHomeCallbacks = {};
-let isLoading = false;
+let _isLoading = false;
 let currentSetupFlow: 'ecobee' | 'hue' | 'lifx' | 'sonos' | null = null;
 let setupStep = 0;
 
@@ -64,7 +64,7 @@ let hueUsername = '';
 // Sonos state (OAuth flow) - check URL params for pending/completion status
 // sonosAuthPending is set when user starts OAuth, but when they return,
 // the URL params tell us the result. We clean this up on page load.
-let sonosAuthPending = false;
+let _sonosAuthPending = false;
 
 // Check if we're returning from Sonos OAuth
 function checkSonosOAuthReturn(): 'success' | 'error' | null {
@@ -80,7 +80,7 @@ function checkSonosOAuthReturn(): 'success' | 'error' | null {
     newUrl.searchParams.delete('reason');
     window.history.replaceState({}, '', newUrl);
 
-    sonosAuthPending = false;
+    _sonosAuthPending = false;
     return smartHomeStatus === 'success' ? 'success' : 'error';
   }
   return null;
@@ -1447,7 +1447,7 @@ function renderSuccessState(
 // ============================================================================
 
 async function connectEcobee(_apiKey: string): Promise<void> {
-  isLoading = true;
+  _isLoading = true;
   renderLoadingState();
 
   try {
@@ -1484,13 +1484,13 @@ async function connectEcobee(_apiKey: string): Promise<void> {
       },
     });
 
-    isLoading = false;
+    _isLoading = false;
     renderEcobeeWaitingState();
   } catch (error) {
     toast.error(t('smarthome.ecobeeSetup.connectFailed'));
     setupStep = 1;
     renderSetupStep();
-    isLoading = false;
+    _isLoading = false;
   }
 }
 
@@ -1542,7 +1542,7 @@ function renderEcobeeWaitingState(): void {
 }
 
 async function pairHueBridge(): Promise<void> {
-  isLoading = true;
+  _isLoading = true;
   renderLoadingState();
 
   try {
@@ -1589,12 +1589,12 @@ async function pairHueBridge(): Promise<void> {
     setupStep = 1;
     renderSetupStep();
   } finally {
-    isLoading = false;
+    _isLoading = false;
   }
 }
 
 async function connectLifx(token: string): Promise<void> {
-  isLoading = true;
+  _isLoading = true;
   renderLoadingState();
 
   try {
@@ -1625,7 +1625,7 @@ async function connectLifx(token: string): Promise<void> {
     setupStep = 1;
     renderSetupStep();
   } finally {
-    isLoading = false;
+    _isLoading = false;
   }
 }
 
@@ -1639,7 +1639,7 @@ async function startSonosOAuth(): Promise<void> {
     });
 
     if (response.ok && response.data?.authUrl) {
-      sonosAuthPending = true;
+      _sonosAuthPending = true;
       // Redirect to Sonos OAuth
       window.location.href = response.data.authUrl;
     } else {
@@ -1651,7 +1651,7 @@ async function startSonosOAuth(): Promise<void> {
 }
 
 async function disconnectIntegration(integration: string): Promise<void> {
-  isLoading = true;
+  _isLoading = true;
   renderLoadingState();
 
   try {
@@ -1671,7 +1671,7 @@ async function disconnectIntegration(integration: string): Promise<void> {
     toast.error(t('calendar.providers.disconnectError'));
     loadAndRenderStatus();
   } finally {
-    isLoading = false;
+    _isLoading = false;
   }
 }
 
@@ -1693,7 +1693,7 @@ const NOT_CONNECTED: IntegrationStatus = {
 };
 
 async function loadAndRenderStatus(): Promise<void> {
-  isLoading = true;
+  _isLoading = true;
   renderLoadingState();
 
   // Failsafe timeout - never spin for more than 15 seconds total
@@ -1707,7 +1707,7 @@ async function loadAndRenderStatus(): Promise<void> {
   } catch {
     renderMainView(NOT_CONNECTED);
   } finally {
-    isLoading = false;
+    _isLoading = false;
   }
 }
 
