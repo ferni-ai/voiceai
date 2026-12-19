@@ -7,7 +7,9 @@
  * @module calendar-settings/provider-actions
  */
 
+import { t } from '../../i18n/index.js';
 import { apiGet, apiPost } from '../../utils/api.js';
+import { toast } from '../whisper.ui.js';
 import {
   getCalendarAccountId,
   type CalendarProvidersStatus,
@@ -168,7 +170,14 @@ export function bindCalendarActionListeners(
       input.addEventListener('change', (e) => {
         const checkbox = e.target as HTMLInputElement;
         const setting = checkbox.dataset.setting;
-        if (setting) void saveNotificationPreference(setting, checkbox.checked);
+        if (!setting) return;
+        const desired = checkbox.checked;
+        void saveNotificationPreference(setting, desired).then((saved) => {
+          if (!saved) {
+            checkbox.checked = !desired;
+            toast.error(t('toasts.couldNotSave'));
+          }
+        });
       });
     });
 

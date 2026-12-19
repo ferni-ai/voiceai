@@ -387,7 +387,10 @@ class CalendarSelectionUI {
       const selectedIds = Array.from(checkboxes).map((cb) => cb.value);
 
       const userId = this.getUserId();
-      const res = await apiPost(`/api/calendar/${this.currentProvider}/calendars/select`, { user_id: userId, calendar_ids: selectedIds });
+      const res = await apiPost(`/api/calendar/${this.currentProvider}/calendars/select`, {
+        user_id: userId,
+        calendar_ids: selectedIds,
+      });
       if (!res.ok) throw new Error(res.error || 'Failed to save calendar selection');
       this.hide();
     } catch (error) {

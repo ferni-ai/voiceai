@@ -8290,6 +8290,7 @@
     }
   },
   "commandPalette": {
+    "noMatches": "Nothing matches that yet",
     "commands": {
       "callFerni": {
         "label": "Talk to Ferni",

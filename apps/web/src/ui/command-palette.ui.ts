@@ -206,7 +206,7 @@ function renderResults(): void {
   if (filteredCommands.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'command-palette__empty';
-    empty.textContent = t('marketplace.noMatches');
+    empty.textContent = t('commandPalette.noMatches');
     resultsContainer.appendChild(empty);
     updateSelection();
     return;

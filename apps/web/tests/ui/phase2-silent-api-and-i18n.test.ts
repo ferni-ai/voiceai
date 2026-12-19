@@ -15,6 +15,7 @@ vi.mock('../../src/utils/api.js', async (importOriginal) => {
 });
 
 import {
+  bindCalendarActionListeners,
   postProviderAction,
   saveNotificationPreference,
 } from '../../src/ui/calendar-settings/provider-actions.js';
@@ -25,6 +26,8 @@ import {
   initCommandPalette,
   open as openCommandPalette,
 } from '../../src/ui/command-palette.ui.js';
+import { toast } from '../../src/ui/whisper.ui.js';
+import { setLocale } from '../../src/i18n/index.js';
 
 describe('Phase 2 silent API mutation guards & localized command palette', () => {
   beforeEach(() => {
@@ -33,7 +36,8 @@ describe('Phase 2 silent API mutation guards & localized command palette', () =>
     apiPostMock.mockReset();
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    await setLocale('en-US', { reload: false });
     disposeCommandPalette();
     document.body.innerHTML = '';
     vi.restoreAllMocks();
@@ -47,12 +51,41 @@ describe('Phase 2 silent API mutation guards & localized command palette', () =>
     await expect(postProviderAction('google', 'sync')).resolves.toBeUndefined();
   });
 
-  it('saveNotificationPreference returns false on { ok: false } and true on { ok: true }', async () => {
+  it('saveNotificationPreference returns false on { ok: false } and reverts checkbox + shows toast on change', async () => {
     apiPostMock.mockResolvedValueOnce({ ok: false, status: 500, error: 'DB unavailable' });
     expect(await saveNotificationPreference('dailyDigest', true)).toBe(false);
 
     apiPostMock.mockResolvedValueOnce({ ok: true, status: 200, data: {} });
     expect(await saveNotificationPreference('dailyDigest', true)).toBe(true);
+
+    const toastErr = vi.spyOn(toast, 'error').mockImplementation(() => '');
+    apiGetMock.mockResolvedValueOnce({ ok: false, status: 404 });
+    apiPostMock.mockResolvedValueOnce({ ok: false, status: 503, error: 'Save failed' });
+
+    const wrapper = document.createElement('div');
+    wrapper.innerHTML =
+      '<label class="calendar-settings__toggle"><input type="checkbox" data-setting="dailyDigest" /></label>';
+    const noop = async () => {};
+    bindCalendarActionListeners(wrapper, {
+      onConnectGoogle: noop,
+      onDisconnectGoogle: noop,
+      onSyncGoogle: noop,
+      onConnectApple: () => {},
+      onDisconnectApple: noop,
+      onSyncApple: noop,
+      onConnectOutlook: noop,
+      onDisconnectOutlook: noop,
+      onSyncOutlook: noop,
+      onSelectCalendar: () => {},
+      onShowConflicts: () => {},
+    });
+
+    const checkbox = wrapper.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    checkbox.checked = true;
+    checkbox.dispatchEvent(new Event('change'));
+
+    await vi.waitFor(() => expect(toastErr).toHaveBeenCalled());
+    expect(checkbox.checked).toBe(false);
   });
 
   it('VideoSettingsUI skips onVideoToggle callback when /api/video/enable returns { ok: false }', async () => {
@@ -105,7 +138,8 @@ describe('Phase 2 silent API mutation guards & localized command palette', () =>
     ui.destroy();
   });
 
-  it('CommandPalette renders localized empty state when filter matches nothing', () => {
+  it('CommandPalette renders localized empty state for commandPalette.noMatches across locales', async () => {
+    await setLocale('de', { reload: false });
     initCommandPalette({ commands: [] });
     openCommandPalette();
     const input = document.querySelector<HTMLInputElement>('.command-palette__input');
@@ -114,6 +148,6 @@ describe('Phase 2 silent API mutation guards & localized command palette', () =>
     input!.dispatchEvent(new Event('input'));
 
     const empty = document.querySelector('.command-palette__empty');
-    expect(empty?.textContent?.trim().length).toBeGreaterThan(0);
+    expect(empty?.textContent).toBe('Noch keine Treffer');
   });
 });

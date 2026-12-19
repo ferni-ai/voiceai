@@ -312,7 +312,8 @@ class VideoSettingsUI {
   }
 
   private bindControls(): void {
-    this.wrapper?.querySelector('[data-action="toggle-video"]')?.addEventListener('click', async () => {
+    const videoBtn = this.wrapper?.querySelector('[data-action="toggle-video"]');
+    videoBtn?.addEventListener('click', async () => {
       const next = !this.state?.isVideoEnabled;
       const res = await apiPost(next ? '/api/video/enable' : '/api/video/disable', {});
       if (res.ok) this.callbacks.onVideoToggle?.(next);
@@ -320,9 +321,11 @@ class VideoSettingsUI {
       await this.loadState();
     });
 
-    this.wrapper?.querySelector('[data-action="toggle-screen"]')?.addEventListener('click', async () => {
+    const screenBtn = this.wrapper?.querySelector('[data-action="toggle-screen"]');
+    screenBtn?.addEventListener('click', async () => {
       const next = !this.state?.isScreenSharing;
-      const res = await apiPost(next ? '/api/video/screen-share/start' : '/api/video/screen-share/stop', {});
+      const endpoint = next ? '/api/video/screen-share/start' : '/api/video/screen-share/stop';
+      const res = await apiPost(endpoint, {});
       if (res.ok) this.callbacks.onScreenShareToggle?.(next);
       else log.warn('Screen share toggle failed:', res.error);
       await this.loadState();
@@ -337,7 +340,8 @@ class VideoSettingsUI {
       });
     });
 
-    this.wrapper?.querySelector('[data-setting="quality"]')?.addEventListener('change', async (e) => {
+    const qualityEl = this.wrapper?.querySelector('[data-setting="quality"]');
+    qualityEl?.addEventListener('change', async (e) => {
       const quality = (e.target as HTMLSelectElement).value;
       const res = await apiPost('/api/video/config', { videoQuality: quality });
       if (!res.ok) log.warn('Video quality update failed:', res.error);
