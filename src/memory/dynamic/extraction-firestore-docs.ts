@@ -8,7 +8,7 @@
  */
 
 import { createHash } from 'node:crypto';
-import { cleanForFirestore } from '../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../utils/document-sanitize.js';
 import type { FallbackLogger } from '../../utils/safe-logger.js';
 import type { DeepExtractionJob, ExtractionResult } from './deep-extraction-worker.js';
 import { sanitizeExtractionResult } from './extraction-vector-docs.js';

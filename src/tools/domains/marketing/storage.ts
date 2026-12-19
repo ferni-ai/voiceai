@@ -6,7 +6,7 @@
  */
 
 import { getLogger } from '../../../utils/safe-logger.js';
-import { cleanForFirestore } from '../../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../../utils/document-sanitize.js';
 import { encryptData, decryptData } from '../../../utils/token-encryption.js';
 
 // Helper to get Firestore instance

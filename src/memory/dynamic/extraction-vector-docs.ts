@@ -13,7 +13,7 @@
  * @module memory/dynamic/extraction-vector-docs
  */
 
-import { sanitizeFirestoreDocId } from '../../utils/firestore-utils.js';
+import { sanitizeFirestoreDocId } from '../../utils/document-sanitize.js';
 import { isCallerName } from '../domain/person-key.js';
 import { entityHygieneOn, isPersonaSubject } from '../entity-hygiene.js';
 import { peopleOf } from '../recall/people.js';

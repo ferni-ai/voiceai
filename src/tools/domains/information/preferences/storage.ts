@@ -7,7 +7,7 @@
 
 import { isRequireFixMemoryEnabled } from '../../../../config/require-fix-memory-flag.js';
 import { getAdminFirestore } from '../../../../utils/firebase-admin-app.js';
-import { cleanForFirestore } from '../../../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../../../utils/document-sanitize.js';
 import { getLogger } from '../../../../utils/safe-logger.js';
 import type {
   UserInfoPreferences,

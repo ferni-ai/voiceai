@@ -16,7 +16,7 @@ import { getProfileStore, type MemoryStore } from '../../memory/profile-store.js
 import { getGCPProjectId, getFirestoreDatabase } from '../../config/environment.js';
 import { cosineSimilarity } from '../../memory/embeddings.js';
 import type { ConversationSummary, UserProfile, VoiceSketch } from '../../types/user-profile.js';
-import { removeUndefined, cleanForFirestore } from '../../utils/firestore-utils.js';
+import { removeUndefined, cleanForFirestore } from '../../utils/document-sanitize.js';
 import { sharedFirestore } from '../../utils/shared-firestore.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import { lifeMoments } from '../../utils/teammate-talk.js';

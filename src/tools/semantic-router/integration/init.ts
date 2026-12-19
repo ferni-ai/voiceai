@@ -56,7 +56,7 @@ import {
   quickWarmup as warmIntelligentRouter,
 } from '../advanced/intelligent/cache-warming.js';
 import { initializeIntelligentRouter } from './intelligent-router-integration.js';
-import { cleanForFirestore } from '../../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../../utils/document-sanitize.js';
 
 const log = createLogger({ module: 'semantic-router:init' });
 

@@ -37,7 +37,7 @@ import type {
   FeedbackRecord,
   FeedbackSummary,
 } from '../../types/optimization-types.js';
-import { cleanForFirestore } from '../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../utils/document-sanitize.js';
 
 export interface ConversationContext {
   userId: string;

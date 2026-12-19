@@ -22,7 +22,7 @@
 
 import { createLogger } from '../../utils/safe-logger.js';
 import { createPersistenceStore, type PersistenceStore } from '../persistence/index.js';
-import { cleanForFirestore } from '../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../utils/document-sanitize.js';
 import { withoutHeld } from './held-window.js';
 import { average, calculateStdDev, calculateVarianceScore } from './voice-prosody-math.js';
 

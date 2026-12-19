@@ -13,7 +13,7 @@ import type { CalendarProvider, SelectedCalendar } from './types.js';
 import { googleCalendarProvider } from './providers/google-provider.js';
 import { appleCalendarProvider } from './providers/apple-provider.js';
 import { outlookCalendarProvider } from './providers/outlook-provider.js';
-import { cleanForFirestore } from '../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../utils/document-sanitize.js';
 import { getFirestoreDatabase } from '../../config/environment.js';
 
 const log = getLogger();

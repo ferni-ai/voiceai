@@ -18,7 +18,7 @@ import { llm } from '@livekit/agents';
 import { getLogger } from '../../../utils/safe-logger.js';
 import { z } from 'zod';
 import { getToolDescription } from '../../utils/tool-descriptions.js';
-import { cleanForFirestore } from '../../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../../utils/document-sanitize.js';
 import { forgottenFor, withoutForgottenLines } from './recent-context-forget.js';
 import { historyInTimeframe } from './recent-context-window.js';
 import { captureReminder } from './quick-capture-reminder.js';

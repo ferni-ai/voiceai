@@ -20,7 +20,7 @@ import { getLogger } from '../../../utils/safe-logger.js';
 import type { Firestore as FirestoreType } from '@google-cloud/firestore';
 import { outlookCalendarProvider } from '../providers/outlook-provider.js';
 import { importEventsFromProvider } from '../unified-calendar-store.js';
-import { cleanForFirestore } from '../../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../../utils/document-sanitize.js';
 
 const log = getLogger();
 

@@ -12,7 +12,7 @@
 
 import { createHash } from 'crypto';
 import { getLogger } from '../../utils/safe-logger.js';
-import { removeUndefined, cleanForFirestore } from '../../utils/firestore-utils.js';
+import { removeUndefined, cleanForFirestore } from '../../utils/document-sanitize.js';
 import { sharedFirestore } from '../../utils/shared-firestore.js';
 import type { FirestoreVectorStore } from '../firestore-vector-store.js';
 import type { VectorStore } from '../vector-store.js';

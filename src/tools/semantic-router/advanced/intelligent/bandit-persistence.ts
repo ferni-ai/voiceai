@@ -14,7 +14,7 @@
 
 import { createLogger } from '../../../../utils/safe-logger.js';
 import type { ToolArm, BanditConfig } from './bandit-optimizer.js';
-import { cleanForFirestore } from '../../../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../../../utils/document-sanitize.js';
 import { storedBanditEvent } from '../../persistence/stored-without-words.js';
 
 const log = createLogger({ module: 'bandit-persistence' });

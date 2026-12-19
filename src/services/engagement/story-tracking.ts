@@ -10,7 +10,7 @@
 import { getProfileStore } from '../../memory/profile-store.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import type { PersonaRelationshipStage } from '../../types/user-profile.js';
-import { cleanForFirestore } from '../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../utils/document-sanitize.js';
 
 const logger = getLogger().child({ service: 'StoryTracking' });
 

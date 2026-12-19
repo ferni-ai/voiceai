@@ -8,7 +8,7 @@
  */
 
 import { v4 as uuidv4 } from 'uuid';
-import { cleanForFirestore } from '../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../utils/document-sanitize.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { embed } from '../embeddings.js';
 import { cosineSimilarity } from '../rust-accelerator.js';

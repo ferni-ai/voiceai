@@ -14,7 +14,7 @@
  */
 
 import { getLogger } from '../../utils/safe-logger.js';
-import { removeUndefined, cleanForFirestore } from '../../utils/firestore-utils.js';
+import { removeUndefined, cleanForFirestore } from '../../utils/document-sanitize.js';
 import { getCommunityInsights } from './community-insights.js';
 
 // ============================================================================

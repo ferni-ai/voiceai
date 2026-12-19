@@ -36,7 +36,7 @@ import {
   recordEffectivenessAnalytics,
   type UserEffectivenessAnalysis,
 } from './effectiveness-calculator.js';
-import { cleanForFirestore } from '../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../utils/document-sanitize.js';
 import type {
   UserTriggerProfile,
   SignificantDate,

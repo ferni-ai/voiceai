@@ -18,7 +18,7 @@ import { createLogger } from '../../../utils/safe-logger.js';
 import type { RedisCache } from '../../../memory/index.js';
 import { getRedisCacheAsync } from '../../../memory/redis-cache.js';
 import type { EmbeddingVector } from '../types.js';
-import { cleanForFirestore } from '../../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../../utils/document-sanitize.js';
 
 const log = createLogger({ module: 'semantic-router:redis-cache' });
 

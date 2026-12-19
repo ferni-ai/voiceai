@@ -28,7 +28,7 @@ import { routeUserInput, createSemanticRouter } from '../router.js';
 import type { SemanticRouterResult } from '../types.js';
 import type { TurnRouterResult, RoutingContext } from './turn-processor-integration.js';
 import { autoExecuteHeld } from './auto-execute-hold.js';
-import { cleanForFirestore } from '../../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../../utils/document-sanitize.js';
 
 const log = createLogger({ module: 'intelligent-router-integration' });
 

@@ -7,7 +7,7 @@
 
 import { flagOn } from '../../../../config/env-flag.js';
 import { getLogger } from '../../../../utils/safe-logger.js';
-import { removeUndefined } from '../../../../utils/firestore-utils.js';
+import { removeUndefined } from '../../../../utils/document-sanitize.js';
 import type { Relationship, GiftRecord, ImportantDate } from './types.js';
 
 const log = getLogger();

@@ -17,7 +17,7 @@ import { getLogger } from '../../../utils/safe-logger.js';
 import type { Firestore as FirestoreType } from '@google-cloud/firestore';
 import { appleCalendarProvider } from '../providers/apple-provider.js';
 import { importEventsFromProvider } from '../unified-calendar-store.js';
-import { cleanForFirestore } from '../../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../../utils/document-sanitize.js';
 import { getFirestoreDatabase } from '../../../config/environment.js';
 
 const log = getLogger();

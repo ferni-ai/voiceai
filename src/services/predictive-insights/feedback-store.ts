@@ -14,7 +14,7 @@
  * cross-system analytics.
  */
 
-import { removeUndefined } from '../../utils/firestore-utils.js';
+import { removeUndefined } from '../../utils/document-sanitize.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { createFeedbackPrompt } from '../feedback/index.js';
 import { FieldValue, getAdminFirestore } from '../../utils/firebase-admin-app.js';

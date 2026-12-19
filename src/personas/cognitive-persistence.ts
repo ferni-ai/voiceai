@@ -16,7 +16,7 @@ import type { Firestore as FirestoreType } from '@google-cloud/firestore';
 import { getFirestoreDatabase, getGCPProjectId } from '../config/environment.js';
 import { createLogger } from '../utils/safe-logger.js';
 import type { ReasoningStyle } from './cognitive-types.js';
-import { cleanForFirestore } from '../utils/firestore-utils.js';
+import { cleanForFirestore } from '../utils/document-sanitize.js';
 
 const log = createLogger({ module: 'CognitivePersistence' });
 

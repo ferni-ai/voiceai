@@ -9,7 +9,7 @@
  */
 
 import { createLogger } from '../../../utils/safe-logger.js';
-import { cleanForFirestore } from '../../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../../utils/document-sanitize.js';
 import { ownerWritesBlocked } from '../../../services/identity/owner-write-gate.js';
 import type {
   LifeCoachingProfile,

@@ -40,7 +40,7 @@ interface StoredEvent {
 // ============================================================================
 
 import type { Firestore as FirestoreType } from '@google-cloud/firestore';
-import { cleanForFirestore } from '../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../utils/document-sanitize.js';
 import { getFirestoreDatabase } from '../../config/environment.js';
 
 let db: FirestoreType | null = null;

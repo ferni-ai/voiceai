@@ -17,7 +17,7 @@
 
 import { v4 as uuidv4 } from 'uuid';
 import { createLogger } from '../../../utils/safe-logger.js';
-import { cleanForFirestore } from '../../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../../utils/document-sanitize.js';
 import type { Thread, ThreadSession, ThreadStatus } from '../types.js';
 
 const log = createLogger({ module: 'ThreadStore' });

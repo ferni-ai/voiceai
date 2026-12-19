@@ -10,7 +10,7 @@
  * Falls back to in-memory storage when Firestore is unavailable.
  */
 
-import { removeUndefined, cleanForFirestore } from '../../utils/firestore-utils.js';
+import { removeUndefined, cleanForFirestore } from '../../utils/document-sanitize.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import type { CreativeDNA, CreativeInsight, CreativeJourneyStats } from './creative-dna.js';
 

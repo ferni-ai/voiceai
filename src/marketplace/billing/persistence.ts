@@ -10,7 +10,7 @@
  * - marketplace_revenue_shares/{publisherId_period} - Revenue share calculations
  */
 
-import { removeUndefined, cleanForFirestore } from '../../utils/firestore-utils.js';
+import { removeUndefined, cleanForFirestore } from '../../utils/document-sanitize.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import type { MarketplaceId, UserId } from '../schema/types.js';
 import type { RevenueShare, UsageMetrics, UsageRecord } from './index.js';

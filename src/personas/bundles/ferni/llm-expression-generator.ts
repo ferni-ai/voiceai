@@ -21,7 +21,7 @@
 
 import type { ThemeCategory } from '../../../services/session-variety-tracker.js';
 import { createLogger, replyForLog } from '../../../utils/safe-logger.js';
-import { cleanForFirestore } from '../../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../../utils/document-sanitize.js';
 import { TEMP_CREATIVE, MAX_TOKENS_LONG } from '../../../config/gemini-config.js';
 
 // Pre-import these modules to avoid slow dynamic imports in hot path

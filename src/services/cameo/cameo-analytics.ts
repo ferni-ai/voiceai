@@ -12,7 +12,7 @@
 import { getAdminFirestore } from '../../utils/firebase-admin-app.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import type { CameoPersonaId, CameoTriggerType } from './types.js';
-import { cleanForFirestore } from '../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../utils/document-sanitize.js';
 
 const log = createLogger({ module: 'CameoAnalytics' });
 

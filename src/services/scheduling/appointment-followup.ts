@@ -16,7 +16,7 @@ import { EventEmitter } from 'events';
 
 import { getAdminFirestore } from '../../utils/firebase-admin-app.js';
 
-import { removeUndefined } from '../../utils/firestore-utils.js';
+import { removeUndefined } from '../../utils/document-sanitize.js';
 import { clearNamedInterval, registerInterval } from '../../utils/interval-manager.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import { getAgentBus } from '../agent-bus.js';

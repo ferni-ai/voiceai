@@ -11,7 +11,7 @@
 
 import { getLogger } from '../../utils/safe-logger.js';
 import type { ConversationSummary, KeyMoment, EmotionalPattern } from '../../types/user-profile.js';
-import { cleanForFirestore } from '../../utils/firestore-utils.js';
+import { cleanForFirestore } from '../../utils/document-sanitize.js';
 import { rememberedMemories } from './remembered-memories.js';
 
 const log = getLogger();
