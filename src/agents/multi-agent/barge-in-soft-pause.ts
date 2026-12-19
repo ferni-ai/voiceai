@@ -30,9 +30,12 @@
  */
 import { voice } from '@livekit/agents';
 import { flagOn } from '../../config/env-flag.js';
+import { errorFields } from '../../utils/error-class.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import { setPlayoutHeld } from '../shared/playout-hold.js';
+import { noteBargeIn } from '../shared/turn-receipt-session.js';
 import { holdBypassedFor } from './crisis-hold-bypass.js';
+import { drainOutputQueueBeforeClear } from './duplex-fast-yield.js';
 import { speechPausedForCaller } from './interruption-config.js';
 import type { LiveCallBehaviorsInput } from './live-call-behaviors.js';
 import { ensureResumeBuffer, findResumeBuffer } from './resume-buffer.js';
@@ -118,6 +121,30 @@ export function currentReplyInterruptible(session: unknown): boolean {
     }
   )?._activity?.currentSpeech;
   return speech?.allowInterruptions === true && speech.interrupted !== true;
+}
+
+/**
+ * Interrupt the active reply and drain its hardware audio queue only after
+ * `session.interrupt()` succeeds on an interruptible reply. Draining before
+ * `session.interrupt()` pauses/drops `ResumeBufferOutput` on non-interruptible
+ * greetings when speakerphone echo triggers the sustained-speech fast path,
+ * causing `session.interrupt()` to throw and deadlocking the greeting forever.
+ */
+export function interruptFastPathReply(
+  session: LiveCallBehaviorsInput['session'],
+  sessionId: string,
+  env: Env = process.env
+): boolean {
+  const canDrain = currentReplyInterruptible(session);
+  try {
+    session.interrupt();
+  } catch (error) {
+    log.warn({ sessionId, ...errorFields(error) }, 'barge-in fast path: interrupt failed');
+    return false;
+  }
+  noteBargeIn(session, 'fastpath');
+  if (canDrain) drainOutputQueueBeforeClear(session.output?.audio, env, true);
+  return true;
 }
 
 /**
