@@ -7,7 +7,7 @@
  */
 
 import { getLogger } from '../../utils/safe-logger.js';
-import { fallbackCallSummary } from '../memory/call-summary-fallback.js';
+import { fallbackCallSummary } from '../memory/index.js';
 
 /**
  * Execute a promise with a timeout

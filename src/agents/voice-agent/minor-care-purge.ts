@@ -14,7 +14,7 @@ import {
   purgeMusicLearning,
   setMusicHeldWindow,
   withoutHeldMusicMemories,
-} from '../../audio/music-learning-persistence.js';
+} from '../../audio/index.js';
 import {
   forgetReadMoments,
   scrubHeldSince,

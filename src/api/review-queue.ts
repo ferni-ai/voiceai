@@ -17,7 +17,7 @@
 
 import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { getAgent, getTool } from '../marketplace/index.js';
-import type { AgentManifest, ToolManifest } from '../marketplace/schema/types.js';
+import type { AgentManifest, ToolManifest } from '../marketplace/schema/index.js';
 import { manifestContentHash, matchesCurrentContent } from './review-content-hash.js';
 import { removeUndefined, cleanForFirestore } from '../utils/firestore-utils.js';
 import { getLogger } from '../utils/safe-logger.js';

@@ -307,3 +307,5 @@ export {
 
 // Putting the tools' record back after a swap that never happened
 export { handoffUndone } from './unconfirmed-handoff.js';
+export { getToolContextForHandoff } from './session-state.js';
+export { withoutSharedHandoffs } from './handoff-availability.js';

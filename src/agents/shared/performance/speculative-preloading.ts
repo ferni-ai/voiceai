@@ -15,7 +15,7 @@ import {
   preloadPersonaInsights,
   type PersonaInsights,
 } from '../../../intelligence/context-builders/persona-insights-cache.js';
-import { preloadAllBundles } from '../../../personas/bundles/preloader.js';
+import { preloadAllBundles } from '../../../personas/bundles/index.js';
 import { warmHandoffCaches } from '../../../services/session-warmup.js';
 
 const log = getLogger();

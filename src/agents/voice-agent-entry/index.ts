@@ -57,12 +57,12 @@ import {
 } from '../shared/generate-reply-gateway.js';
 
 // Architecture violation fix: inject generateReply into semantic router
-import { setGenerateReplyFunction } from '../../tools/semantic-router/integration/transcript-integration.js';
+import { setGenerateReplyFunction } from '../../tools/semantic-router/index.js';
 
 import { getModelProvider } from '../model-provider/index.js';
 
 // Inject model provider into personas layer (architecture violation fix)
-import { configureModelProvider } from '../../personas/bundles/model-provider-config.js';
+import { configureModelProvider } from '../../personas/bundles/index.js';
 
 // Submodule imports
 import { applyCallOrigin, finishCallTypeContexts, finishOnce, parseJobMetadata, setupCallTypeContexts } from './metadata-parser.js';

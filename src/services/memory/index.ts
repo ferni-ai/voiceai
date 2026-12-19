@@ -135,3 +135,9 @@ export {
 
 // Encapsulated public type re-exports
 export type { VoiceSimilarityResult } from './voice-memory.js';
+export {
+  getConversationContextForAPI,
+  getConversationsWithTurnsForAPI,
+  getUserMemoryForAPI,
+} from './realtime-memory.js';
+export { fallbackCallSummary } from './call-summary-fallback.js';

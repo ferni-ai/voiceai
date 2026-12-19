@@ -14,3 +14,11 @@ export type * from './tool-types.js';
 export type * from './agent-types.js';
 export type * from './installation-types.js';
 export type * from './listing-types.js';
+export type {
+  AgentManifest,
+  MarketplaceId,
+  PermissionScope,
+  ToolManifest,
+  TrustLevel,
+  UserId,
+} from './types.js';

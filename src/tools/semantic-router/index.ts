@@ -351,3 +351,4 @@ export type {
   IntentCluster,
   AnomalyDetectorConfig,
 } from './defense/index.js';
+export { setGenerateReplyFunction } from './integration/transcript-integration.js';

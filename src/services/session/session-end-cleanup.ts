@@ -34,7 +34,7 @@ import type { UserProfile } from '../../types/user-profile.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import { cleanupIntelligenceEngines } from '../intelligence-persistence.js';
 import * as realtimeMemory from '../memory/realtime-memory.js';
-import { onSessionEndUnified } from '../trust-systems/unified-persistence.js';
+import { onSessionEndUnified } from '../trust-systems/index.js';
 import type { SessionServices } from '../types.js';
 import type { ConversationSummary } from './summarization.js';
 import { isMemberIdentity } from '../identity/member-identity.js';
