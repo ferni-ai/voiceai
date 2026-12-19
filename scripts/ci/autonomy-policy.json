@@ -179,6 +179,7 @@
         "src/intelligence/data-capture/index.ts",
         "src/intelligence/deep-understanding/persistence.ts",
         "src/intelligence/pondering/pondering-opener.ts",
+        "src/services/sentient-mind/counterfactual-selfplay.ts",
         "src/intelligence/predictive/embeddings/embedding-persistence.ts",
         "src/intelligence/predictive/persistence.ts",
         "src/intelligence/predictive/superhuman-persistence.ts",
