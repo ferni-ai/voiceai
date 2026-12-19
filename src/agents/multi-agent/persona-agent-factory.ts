@@ -42,6 +42,7 @@ import { roomOutputOptions } from './room-output-options.js';
 import { markCallStageSoon } from '../../services/analytics/call-start-stages.js';
 import { sessionRecording } from '../shared/session-recording.js';
 import { hearGroupCall } from '../group-conversation/group-hearing.js';
+import { preattachGroupMix } from '../group-conversation/group-mix-preattach.js';
 
 const log = getLogger();
 
@@ -238,6 +239,7 @@ export function createPersonaAgentFactory(factoryConfig: PersonaAgentFactoryConf
       mark('session_start_call');
       // Phone: AGC + high-pass; web: BVC under WEB_NOISE_CANCEL (room-input-options.ts).
       const input = await roomInputOptions(context.userParticipant, sessionId);
+      preattachGroupMix(agentSetup.session, context.room, context.userParticipant, sessionId);
       await agentSetup.session.start({
         room: context.room,
         agent: agentSetup.agent,
