@@ -11,7 +11,7 @@ import {
 } from '../../../memory/index.js';
 import { sharedHeldStrict } from '../../../services/outreach/minor-care-shared-hold.js';
 import { profileOnceLoaded } from '../../../services/session/deferred-profile.js';
-import type { SessionServices } from '../../../services/types.js';
+import type { SessionServices } from '../../../services/index.js';
 import { getUserPreferences } from '../../../tools/domains/information/preferences/index.js';
 import { getFirestoreDb } from '../../../utils/firestore-utils.js';
 import { userHeld } from '../../../utils/minor-care.js';

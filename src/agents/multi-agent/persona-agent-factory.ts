@@ -9,7 +9,7 @@
 
 import type { JobContext } from '@livekit/agents';
 import { diag } from '../../services/diagnostic-logger.js';
-import type { SessionServices } from '../../services/types.js';
+import type { SessionServices } from '../../services/index.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import { getPersonaAsyncCached } from '../shared/handoff/cached-modules.js';
 import type { UserData } from '../shared/types.js';

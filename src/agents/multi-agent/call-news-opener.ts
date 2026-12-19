@@ -48,7 +48,7 @@ import {
   screenCallerParts,
 } from '../../services/outreach/caller-text.js';
 import { crisisRiskThisCall } from '../../services/safety/index.js';
-import { isHeavyMoment } from '../../speech/adaptive-ssml/heavy-moment.js';
+import { isHeavyMoment } from '../../speech/adaptive-ssml/index.js';
 import { calendarDaysSince, daysAgoInWords } from '../../utils/calendar-days.js';
 import { getFirestoreDb } from '../../utils/firestore-utils.js';
 import { createLogger } from '../../utils/safe-logger.js';

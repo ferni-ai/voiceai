@@ -18,8 +18,8 @@ import {
   CHIEF_OF_STAFF_ID,
   type ChiefOfStaffTool,
 } from '../../config/alex-chief-of-staff-flag.js';
-import { getCanonicalPersonaId } from '../../personas/voice-registry.js';
-import type { ToolContext, ToolDomain } from '../../tools/registry/types.js';
+import { getCanonicalPersonaId } from '../../personas/index.js';
+import type { ToolContext, ToolDomain } from '../../tools/registry/index.js';
 import { withRegistryTools } from './registry-tools.js';
 
 /** Each chief-of-staff tool and the domain it is registered in. */
