@@ -15,6 +15,7 @@ import { createLogger } from '../utils/safe-logger.js';
 import { handleCorsPreflightIfNeeded, sendJSON, sendError, parseBody } from './helpers.js';
 import { requireAdmin } from './auth-middleware.js';
 import { getEmbeddingCache } from '../memory/index.js';
+import { handleFrontierSemanticEouRoute } from '../servers/api/routes/frontier-semantic-eou.js';
 
 const log = createLogger({ module: 'CacheAPI' });
 
@@ -45,6 +46,11 @@ export async function handleCacheRoutes(
   if (!auth) return true;
 
   try {
+    // POST /api/debug/cache/eou-arbiter - Learned semantic + acoustic EOU arbiter
+    if (pathname === '/api/debug/cache/eou-arbiter' && req.method === 'POST') {
+      return handleFrontierSemanticEouRoute(req, res);
+    }
+
     // GET /api/debug/cache/stats - Get all cache statistics
     if (pathname === '/api/debug/cache/stats' && req.method === 'GET') {
       const stats = await getCacheStats();
