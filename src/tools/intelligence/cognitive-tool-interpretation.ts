@@ -9,7 +9,9 @@
  */
 
 import { getLogger } from '../../utils/safe-logger.js';
-import { getCognitiveProfile, type ReasoningStyle, type CognitiveProfile } from '../../personas/index.js';
+import type { ReasoningStyle, CognitiveProfile } from '../../personas/index.js';
+import { getCognitiveProfile } from '../../personas/cognitive-profiles.js';
+
 // ============================================================================
 // TYPES
 // ============================================================================

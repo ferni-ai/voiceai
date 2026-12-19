@@ -18,7 +18,7 @@
  * ```
  */
 
-import { isStrictCoach as isCoach } from '../../personas/index.js';
+import { isStrictCoach as isCoach } from '../../personas/identity/index.js';
 import { getLogger } from '../../utils/safe-logger.js';
 
 const log = getLogger();

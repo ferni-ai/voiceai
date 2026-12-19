@@ -15,7 +15,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { getLogger } from '../../utils/safe-logger.js';
-import { cosineSimilarity } from '../../memory/index.js';
+import { cosineSimilarity } from '../../memory/rust-accelerator.js';
 
 const log = getLogger();
 

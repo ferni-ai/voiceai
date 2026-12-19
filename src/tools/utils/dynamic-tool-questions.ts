@@ -10,11 +10,14 @@
  */
 
 import { getLogger } from '../../utils/safe-logger.js';
-import {
-  getCognitiveDifferentiation,
-  type CognitiveDifferentiation,
-} from '../../personas/index.js';
+import { getCognitiveDifferentiation } from '../../personas/cognitive-differentiation.js';
+import type { CognitiveDifferentiation } from '../../personas/index.js';
+
 const log = getLogger();
+
+// ============================================================================
+// TYPES
+// ============================================================================
 
 export type QuestionDomain =
   | 'stories'

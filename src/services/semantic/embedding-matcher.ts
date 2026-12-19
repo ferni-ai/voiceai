@@ -17,7 +17,7 @@
 import { embedTexts } from '../../config/gemini-embeddings.js';
 import { createLogger } from '../../utils/safe-logger.js';
 // Centralized similarity operations - uses SIMD-ready implementation from rust-accelerator
-import { cosineSimilarity } from '../../memory/index.js';
+import { cosineSimilarity } from '../../memory/rust-accelerator.js';
 
 const log = createLogger({ module: 'EmbeddingMatcher' });
 

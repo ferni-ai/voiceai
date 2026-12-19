@@ -20,14 +20,14 @@ import {
   getMemoryConsolidator,
   getMemoryDecayManager,
   getMemoryDeduplicator,
-  readEntities,
-  findDuplicatesLSH,
   type DecayingMemory,
   type MemoryItem,
   type MemoryMetrics,
   type MetricAlert,
   type PruneResult,
+  readEntities,
 } from '../../memory/index.js';
+import { findDuplicatesLSH } from '../../memory/lsh-deduplication.js';
 import {
   findDuplicatesLsh as findDuplicatesLshRust,
   getRustInfo,
