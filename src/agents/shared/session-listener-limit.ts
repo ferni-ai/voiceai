@@ -13,9 +13,11 @@
  * @module agents/shared/session-listener-limit
  */
 
-export const AGENT_SESSION_MAX_LISTENERS = 32;
+export const AGENT_SESSION_MAX_LISTENERS = 48;
 
-export function limitSessionListeners<T extends { setMaxListeners(n: number): unknown }>(session: T): T {
+export function limitSessionListeners<T extends { setMaxListeners(n: number): unknown }>(
+  session: T
+): T {
   session.setMaxListeners(AGENT_SESSION_MAX_LISTENERS);
   return session;
 }
