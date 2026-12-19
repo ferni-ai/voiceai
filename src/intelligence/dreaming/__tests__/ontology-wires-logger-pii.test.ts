@@ -178,7 +178,11 @@ describe('Phase 0 PR 0.3 — Zero-PII Logger-Spy Coverage (>= 1 hit per logger m
     await applyNightlyStyleProfileHook(
       'uid-sam-pii',
       { replyLength: 1.2, source: 'nightly_dream' },
-      { baseProfile: { replyLength: 1, laugh: 1, opinion: 1, filler: 1 }, hook: async () => {} },
+      {
+        safety: { minorHeld: false, activeCrisis: false, guardReadable: true },
+        baseProfile: { replyLength: 1, laugh: 1, opinion: 1, filler: 1 },
+        hook: async () => {},
+      },
       env
     );
 
