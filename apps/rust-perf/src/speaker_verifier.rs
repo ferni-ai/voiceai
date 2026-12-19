@@ -218,8 +218,10 @@ impl SpeakerVerifier {
             .build();
         match builder
             .with_optimization_level(ort::session::builder::GraphOptimizationLevel::Level3)
-            .and_then(|b| b.with_intra_threads(2))
-            .and_then(|b| b.with_inter_threads(1))
+            .and_then(|b| b.with_intra_threads(crate::ort_threads::intra_op_threads()))
+            .and_then(|b| b.with_inter_threads(crate::ort_threads::inter_op_threads()))
+            .and_then(|b| b.with_intra_op_spinning(false))
+            .and_then(|b| b.with_inter_op_spinning(false))
             .and_then(|b| b.with_memory_pattern(false))
             .and_then(|b| b.with_execution_providers([cpu]))
             .and_then(|b| b.commit_from_file(trimmed))

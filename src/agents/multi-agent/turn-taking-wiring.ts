@@ -115,6 +115,25 @@ export interface TurnTakingExperimentOptions {
   readonly onEotDecision?: (decision: EotDecision) => void;
 }
 
+function dispatchAcousticEot(session: object, textEotProb: number, canApply: () => boolean): void {
+  const plane = getSessionHumanAudioPlane(session);
+  if (!plane) return;
+  const applyAcoustic = (
+    acoustic: ReturnType<NonNullable<typeof plane>['evaluateEndOfTurn']>
+  ): void => {
+    if (!canApply()) return;
+    getSessionEndpointingActuator(session)?.onAcousticEot(acoustic);
+  };
+  if (typeof plane.evaluateEndOfTurnAsync === 'function') {
+    void plane
+      .evaluateEndOfTurnAsync({ textEotProb })
+      .then(applyAcoustic)
+      .catch(() => undefined);
+    return;
+  }
+  applyAcoustic(plane.evaluateEndOfTurn({ textEotProb }));
+}
+
 function buildEotHandlers(
   opts: TurnTakingExperimentOptions,
   unlabel: (t: string) => string,
@@ -123,7 +142,7 @@ function buildEotHandlers(
   now: () => number
 ): Array<{ event: string; handler: (...args: unknown[]) => void }> {
   const channel: 'web' | 'sip' = opts.phone ? 'sip' : 'web';
-  const evaluateTurn = (transcript: string): void => {
+  const evaluateTurn = (transcript: string, runAcoustic: boolean): void => {
     const clean = transcript.trim();
     if (!clean) return;
     const voicedMs =
@@ -146,20 +165,12 @@ function buildEotHandlers(
         const recordedAt = Date.now();
         setMultimodalEotHoldHint(opts.session, { transcript: clean, action: d.action, recommendedWaitMs: d.recommendedWaitMs, recordedAt }); // prettier-ignore
         updatePauseHoldEotHint(opts.sessionId, { action: d.action, recommendedWaitMs: d.recommendedWaitMs, probability: d.probability, recordedAt }); // prettier-ignore
-        const plane = getSessionHumanAudioPlane(opts.session);
-        const applyAcoustic = (
-          acoustic: ReturnType<NonNullable<typeof plane>['evaluateEndOfTurn']>
-        ): void => {
-          if (seq !== st.evalSeq || isSmartTurnHoldActive(opts.sessionId)) return;
-          getSessionEndpointingActuator(opts.session)?.onAcousticEot(acoustic);
-        };
-        if (plane && typeof plane.evaluateEndOfTurnAsync === 'function') {
-          void plane
-            .evaluateEndOfTurnAsync({ textEotProb: d.probability })
-            .then(applyAcoustic)
-            .catch(() => undefined);
-        } else if (plane) {
-          applyAcoustic(plane.evaluateEndOfTurn({ textEotProb: d.probability }));
+        if (runAcoustic) {
+          dispatchAcousticEot(
+            opts.session,
+            d.probability,
+            () => seq === st.evalSeq && !isSmartTurnHoldActive(opts.sessionId)
+          );
         }
         opts.onEotDecision?.(d);
       })
@@ -196,7 +207,7 @@ function buildEotHandlers(
     const wasSpeaking = st.callerSpeaking;
     st.callerSpeaking = false;
     st.speechEndedAt = speechTs ?? (createdTs !== undefined ? Math.max(0, createdTs - VAD_HANGOVER_MS) : ts); // prettier-ignore
-    if (wasSpeaking && st.lastTranscript) evaluateTurn(st.lastTranscript);
+    if (wasSpeaking && st.lastTranscript) evaluateTurn(st.lastTranscript, true);
   };
   const onAgent = (ev: unknown): void => {
     if ((ev as { newState?: string })?.newState !== 'speaking') return;
@@ -210,7 +221,9 @@ function buildEotHandlers(
     if (!clean) return;
     const changed = clean !== st.lastTranscript;
     st.lastTranscript = clean;
-    if (t.isFinal || changed || clean !== st.lastEvaluated) evaluateTurn(clean);
+    if (t.isFinal || changed || clean !== st.lastEvaluated) {
+      evaluateTurn(clean, Boolean(t.isFinal) || !st.callerSpeaking);
+    }
     if (changed) st.lastTokenAt = now();
   };
   return [
