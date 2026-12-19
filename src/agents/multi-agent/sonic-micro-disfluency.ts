@@ -63,6 +63,7 @@ interface SessionProsodyState {
   lastFilledTurn: number;
   lastLaughTurn: number;
   lastRepairTurn: number;
+  usedStockOpeners: Set<string>;
 }
 
 const sessionStates = new Map<string, SessionProsodyState>();
@@ -83,6 +84,7 @@ function getSessionState(sessionId: string): SessionProsodyState {
       lastFilledTurn: -Infinity,
       lastLaughTurn: -Infinity,
       lastRepairTurn: -Infinity,
+      usedStockOpeners: new Set<string>(),
     };
     sessionStates.set(sessionId, st);
   }
@@ -177,6 +179,19 @@ function maybeSelfRepair({ leadSpace, trimmed, state }: TextureInput): string | 
   return `${leadSpace}I mean, ${lowerContinuation(trimmed)}`;
 }
 
+function dedupeRepeatedStockOpener(trimmed: string, state: SessionProsodyState): string {
+  const match = REACTION_OPENER_RE.exec(trimmed);
+  if (!match) return trimmed;
+  const openerKey = match[1].toLowerCase().trim();
+  const rest = match[3].trimStart();
+  if (!rest) return trimmed;
+  if (state.usedStockOpeners.has(openerKey)) {
+    return rest.charAt(0).toUpperCase() + rest.slice(1);
+  }
+  state.usedStockOpeners.add(openerKey);
+  return trimmed;
+}
+
 function applyOpeningMicroTexture(
   text: string,
   callerWords: string,
@@ -184,18 +199,25 @@ function applyOpeningMicroTexture(
   state: SessionProsodyState,
   env: Env
 ): string {
-  const trimmed = text.trimStart();
-  if (!trimmed || trimmed.startsWith('<') || trimmed.startsWith('[')) return text;
-  if (CLOSING_RE.test(trimmed) || countWords(trimmed) < 3) return text;
+  const trimmedRaw = text.trimStart();
+  if (!trimmedRaw || trimmedRaw.startsWith('<') || trimmedRaw.startsWith('[')) return text;
+  if (CLOSING_RE.test(trimmedRaw) || countWords(trimmedRaw) < 3) return text;
+  const leadSpace = text.slice(0, text.length - trimmedRaw.length);
+  const trimmed = dedupeRepeatedStockOpener(trimmedRaw, state);
   const input: TextureInput = {
-    leadSpace: text.slice(0, text.length - trimmed.length),
+    leadSpace,
     trimmed,
     callerWords,
     personaId,
     state,
     env,
   };
-  return maybeLaughter(input) ?? maybeThinkingBeat(input) ?? maybeSelfRepair(input) ?? text;
+  return (
+    maybeLaughter(input) ??
+    maybeThinkingBeat(input) ??
+    maybeSelfRepair(input) ??
+    `${leadSpace}${trimmed}`
+  );
 }
 
 function replaceChunkText(chunk: ReplyChunk, nextText: string): ReplyChunk {
