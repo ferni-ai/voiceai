@@ -56,7 +56,7 @@ export function computeDeliveredWordBoundary(
 }
 
 export interface FastFlushMixerLike {
-  immediateYieldFlush: () => void;
+  immediateYieldFlush: (env?: Env) => void;
   setDeepDuck: () => void;
 }
 
@@ -136,7 +136,7 @@ export function executeFastBargeInFlush(
   const fast = duplexFastBargeInFlushOn(env);
   const flushed = Boolean(fast && mixer);
   if (flushed && mixer) {
-    mixer.immediateYieldFlush();
+    mixer.immediateYieldFlush(env);
   }
   try {
     session.interrupt?.(fast ? { force: true } : undefined);
