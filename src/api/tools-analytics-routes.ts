@@ -17,6 +17,7 @@ import { toolUsageAnalytics } from '../services/analytics/tool-usage-analytics.j
 import { createLogger } from '../utils/safe-logger.js';
 import { rateLimit, requireAdmin } from './auth-middleware.js';
 import { handleCorsPreflightIfNeeded, sendError, sendJSON } from './helpers.js';
+import { handleMcpPolicyVerifyRoute } from '../servers/api/routes/frontier-mcp-policy.js';
 
 const log = createLogger({ module: 'ToolsAnalyticsAPI' });
 
@@ -102,6 +103,11 @@ export async function handleToolsAnalyticsRoutes(
   const method = req.method || 'GET';
 
   try {
+    // POST /api/tools/mcp-policy-verify - Verify MCP tool contract & ActionGate policy
+    if (pathname === '/api/tools/mcp-policy-verify' && method === 'POST') {
+      return await handleMcpPolicyVerifyRoute(req, res);
+    }
+
     // GET /api/tools/analytics - Full analytics snapshot for dashboard
     if (pathname === '/api/tools/analytics' && method === 'GET') {
       const allStats = toolUsageAnalytics.getAllStats();
