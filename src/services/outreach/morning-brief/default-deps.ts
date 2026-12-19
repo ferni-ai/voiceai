@@ -157,21 +157,91 @@ interface RankedTask {
   readonly activityMs: number;
 }
 
+const dueOrLast = (t: RankedTask): number => t.dueMs ?? Infinity;
+const isFutureDue = (t: RankedTask, nowMs: number): boolean => t.dueMs !== null && t.dueMs >= nowMs;
+const isOverdue = (t: RankedTask, nowMs: number): boolean => t.dueMs !== null && t.dueMs < nowMs;
+
+/** Two tasks both due soon: soonest due first, then the more recently updated. */
+function compareDueSoon(a: RankedTask, b: RankedTask): number {
+  const dueDiff = dueOrLast(a) - dueOrLast(b);
+  return dueDiff !== 0 ? dueDiff : b.activityMs - a.activityMs;
+}
+
+/** Equally recent, neither due soon: future before overdue, then soonest future, then latest overdue. */
+function compareByDueSide(a: RankedTask, b: RankedTask, nowMs: number): number {
+  const aFuture = isFutureDue(a, nowMs);
+  if (aFuture !== isFutureDue(b, nowMs)) return aFuture ? -1 : 1;
+  if (aFuture) return dueOrLast(a) - dueOrLast(b);
+  if (isOverdue(a, nowMs) && isOverdue(b, nowMs)) {
+    return (b.dueMs ?? -Infinity) - (a.dueMs ?? -Infinity);
+  }
+  return 0;
+}
+
 function compareRankedTasks(a: RankedTask, b: RankedTask, nowMs: number): number {
   if (a.isDueSoon !== b.isDueSoon) return a.isDueSoon ? -1 : 1;
-  if (a.isDueSoon && b.isDueSoon) {
-    const dueDiff = (a.dueMs ?? Infinity) - (b.dueMs ?? Infinity);
-    return dueDiff !== 0 ? dueDiff : b.activityMs - a.activityMs;
-  }
+  if (a.isDueSoon) return compareDueSoon(a, b);
   if (b.activityMs !== a.activityMs) return b.activityMs - a.activityMs;
-  const aFuture = a.dueMs !== null && a.dueMs >= nowMs;
-  const bFuture = b.dueMs !== null && b.dueMs >= nowMs;
-  if (aFuture !== bFuture) return aFuture ? -1 : 1;
-  if (aFuture && bFuture) return (a.dueMs ?? Infinity) - (b.dueMs ?? Infinity);
-  const aOverdue = a.dueMs !== null && a.dueMs < nowMs;
-  const bOverdue = b.dueMs !== null && b.dueMs < nowMs;
-  if (aOverdue && bOverdue) return (b.dueMs ?? -Infinity) - (a.dueMs ?? -Infinity);
-  return 0;
+  return compareByDueSide(a, b, nowMs);
+}
+
+/** The windows a task is judged against, read once per run. */
+interface TaskWindows {
+  readonly now: Date;
+  readonly nowMs: number;
+  readonly overdueCutoffMs: number;
+  readonly undatedTtlMs: number;
+  readonly zone: string;
+}
+
+const isOpenTitledTask = (
+  t: Record<string, unknown>
+): t is Record<string, unknown> & { title: string } =>
+  (t.status === 'pending' || t.status === 'in_progress') &&
+  typeof t.title === 'string' &&
+  t.title.trim() !== '';
+
+function isSnoozed(t: Record<string, unknown>, nowMs: number): boolean {
+  const snoozedMs = parseMs(t.snoozedUntil);
+  return snoozedMs !== null && snoozedMs > nowMs;
+}
+
+/** The later of updatedAt and createdAt, whichever parse; null when neither does. */
+function latestActivityMs(t: Record<string, unknown>): number | null {
+  const updatedMs = parseMs(t.updatedAt);
+  const createdMs = parseMs(t.createdAt);
+  return updatedMs !== null && createdMs !== null
+    ? Math.max(updatedMs, createdMs)
+    : (updatedMs ?? createdMs);
+}
+
+/** Dated: more than the overdue cutoff past due. Undated: last touched longer ago than its TTL. */
+function isPastWindow(dueMs: number | null, activityMs: number | null, w: TaskWindows): boolean {
+  if (dueMs !== null) return w.nowMs - dueMs > w.overdueCutoffMs;
+  return activityMs !== null && w.nowMs - activityMs > w.undatedTtlMs;
+}
+
+const isDueSoonAt = (dueMs: number | null, w: TaskWindows): boolean =>
+  dueMs !== null &&
+  (sameLocalDay(new Date(dueMs), w.now, w.zone) ||
+    (dueMs >= w.nowMs && dueMs <= w.nowMs + UPCOMING_WINDOW_MS));
+
+/** 'skip' when not an open task with a title, 'stale' when dismissed, snoozed or past its window. */
+function rankOpenTask(t: Record<string, unknown>, w: TaskWindows): RankedTask | 'skip' | 'stale' {
+  if (!isOpenTitledTask(t)) return 'skip';
+  if (isDismissed(t) || isSnoozed(t, w.nowMs)) return 'stale';
+  const dueMs = parseMs(t.dueDate);
+  const activityMs = latestActivityMs(t);
+  if (isPastWindow(dueMs, activityMs, w)) return 'stale';
+  return {
+    item: {
+      text: t.title,
+      ref: { store: 'tasks', ref: String(t.id), version: str(t.updatedAt) ?? '', ...kindsOf(t) },
+    },
+    isDueSoon: isDueSoonAt(dueMs, w),
+    dueMs,
+    activityMs: activityMs ?? 0,
+  };
 }
 
 /**
@@ -188,65 +258,21 @@ function partitionOpenTaskItems(
   const data = user.productivityData as { tasks?: unknown } | undefined;
   const tasks = Array.isArray(data?.tasks) ? (data.tasks as Array<Record<string, unknown>>) : [];
   const nowMs = now.getTime();
-  const overdueCutoffMs =
-    positiveDays(env.TASK_OVERDUE_CUTOFF_DAYS, DEFAULT_TASK_OVERDUE_CUTOFF_DAYS) * DAY_MS;
-  const undatedTtlMs =
-    positiveDays(env.TASK_UNDATED_TTL_DAYS, DEFAULT_TASK_UNDATED_TTL_DAYS) * DAY_MS;
-  const effectiveZone = zone ?? 'UTC';
+  const w: TaskWindows = {
+    now,
+    nowMs,
+    overdueCutoffMs:
+      positiveDays(env.TASK_OVERDUE_CUTOFF_DAYS, DEFAULT_TASK_OVERDUE_CUTOFF_DAYS) * DAY_MS,
+    undatedTtlMs: positiveDays(env.TASK_UNDATED_TTL_DAYS, DEFAULT_TASK_UNDATED_TTL_DAYS) * DAY_MS,
+    zone: zone ?? 'UTC',
+  };
   const ranked: RankedTask[] = [];
   let staleCount = 0;
-
   for (const t of tasks) {
-    if (
-      (t.status !== 'pending' && t.status !== 'in_progress') ||
-      typeof t.title !== 'string' ||
-      t.title.trim() === ''
-    ) {
-      continue;
-    }
-    if (isDismissed(t)) {
-      staleCount++;
-      continue;
-    }
-    const snoozedMs = parseMs(t.snoozedUntil);
-    if (snoozedMs !== null && snoozedMs > nowMs) {
-      staleCount++;
-      continue;
-    }
-    const dueMs = parseMs(t.dueDate);
-    const updatedMs = parseMs(t.updatedAt);
-    const createdMs = parseMs(t.createdAt);
-    const activityMs =
-      updatedMs !== null && createdMs !== null
-        ? Math.max(updatedMs, createdMs)
-        : (updatedMs ?? createdMs);
-
-    if (dueMs !== null) {
-      if (nowMs - dueMs > overdueCutoffMs) {
-        staleCount++;
-        continue;
-      }
-    } else if (activityMs !== null && nowMs - activityMs > undatedTtlMs) {
-      staleCount++;
-      continue;
-    }
-
-    const isDueSoon =
-      dueMs !== null &&
-      (sameLocalDay(new Date(dueMs), now, effectiveZone) ||
-        (dueMs >= nowMs && dueMs <= nowMs + UPCOMING_WINDOW_MS));
-
-    ranked.push({
-      item: {
-        text: t.title,
-        ref: { store: 'tasks', ref: String(t.id), version: str(t.updatedAt) ?? '', ...kindsOf(t) },
-      },
-      isDueSoon,
-      dueMs,
-      activityMs: activityMs ?? 0,
-    });
+    const r = rankOpenTask(t, w);
+    if (r === 'stale') staleCount++;
+    else if (r !== 'skip') ranked.push(r);
   }
-
   ranked.sort((a, b) => compareRankedTasks(a, b, nowMs));
   return { items: ranked.map((r) => r.item), staleCount };
 }
