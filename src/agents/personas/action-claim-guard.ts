@@ -79,6 +79,7 @@ import { kindsRunThisTurn, offerFor, promisedAction, reportsBack } from './actio
 import { firestoreCallRecords, type CallRecords } from '../../services/outreach/call-status.js';
 import { sessionIdIn, turnHoldTimer } from '../../speech/output-control/turn-timing.js';
 import { contentOf, type ReplyChunk as Chunk } from './reply-chunks.js';
+import { canSkipActionHoldOnFastBanter } from './fast-lane-compact-reminder.js';
 
 const log = createLogger({ module: 'ActionClaimGuard' });
 
@@ -230,16 +231,18 @@ async function checkActionClaims<T>(
   if (stream === null || stream === undefined) return stream;
   if (!actionClaimGuardEnabled(env)) return withAnnouncedCheckLog(stream, tools, env);
   const reader = (stream as unknown as ReadableStream<Chunk>).getReader();
-  const { done, failed, awaiting, elsewhere, held, heldWhen }: SeenActions = callActions(chatCtx);
+  const seen: SeenActions = callActions(chatCtx);
+  const { done, failed, awaiting, elsewhere, held, heldWhen } = seen;
   const grounded = flagOn('GROUNDED_CLAIMS', env); // claims stand only on a tool's run
-  // A plain yes to the read-back: the tool sends on its next call, so the claim may stand.
-  const yesTurn = isClearYes(lastCallerWords(chatCtx));
+  const latestWords = lastCallerWords(chatCtx);
+  const yesTurn = isClearYes(latestWords);
   const toolNames = Object.keys(tools.functionTools ?? {});
   const open = new Set<ClaimKind>(toolNames.flatMap(kindsOfTool));
   if (toolNames.some(isLookupTool)) open.add('lookup');
-  // Only a calendar create can make "on your calendar" false here; other bookings are not held (#1547).
   const calendarCreateOpen = toolNames.some(isCalendarCreate);
-  const hold = !actionClaimStreamEnabled(env) || actionInPlay(chatCtx);
+  const hold =
+    !actionClaimStreamEnabled(env) ||
+    (actionInPlay(chatCtx) && !canSkipActionHoldOnFastBanter(chatCtx, seen, latestWords, env));
   const isEmergency = emergencyCheck(chatCtx);
   // A story of how a call went that no result came back from (call-narration.ts).
   const callRan = [done, awaiting, failed, held].some((kinds) => kinds.has('call'));

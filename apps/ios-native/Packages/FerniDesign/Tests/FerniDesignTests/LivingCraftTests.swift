@@ -1,5 +1,7 @@
+import CoreTransferable
 import Foundation
 import simd
+import UniformTypeIdentifiers
 import XCTest
 @testable import FerniDesign
 
@@ -123,5 +125,37 @@ final class LivingCraftTests: XCTestCase {
 
         let empty = LivingPostcardView.shareText(title: " ", excerpt: "", dateLabel: "")
         XCTAssertEqual(empty, "")
+    }
+
+    @MainActor
+    func testLivingPostcardExportRendersValidPNGAndRejectsBlankContent() async throws {
+        XCTAssertNil(LivingPostcardExport.renderPNG(title: " ", excerpt: "", dateLabel: ""))
+
+        let png = LivingPostcardExport.renderPNG(
+            title: "Morning walk",
+            excerpt: "You noticed how calm the trees felt.",
+            dateLabel: "Dec 18",
+            persona: .ferni,
+            scale: 2.0
+        )
+        XCTAssertNotNil(png, "Valid postcard should render PNG data")
+        let signature: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]
+        if let png {
+            XCTAssertGreaterThan(png.count, 100)
+            XCTAssertEqual(Array(png.prefix(8)), signature, "Rendered postcard must start with valid PNG header")
+        }
+
+        let item = LivingPostcardShareItem(title: "Note", excerpt: "Keep going.", dateLabel: "Dec 18")
+        XCTAssertEqual(item.fallbackText, "Note\n\nKeep going.\n\n— Dec 18")
+        let exportedPNG = try await item.exported(as: .png)
+        XCTAssertEqual(Array(exportedPNG.prefix(8)), signature, "Transferable PNG export must produce valid PNG bytes")
+
+        let blankItem = LivingPostcardShareItem(title: "  ", excerpt: "", dateLabel: "")
+        do {
+            _ = try await blankItem.exported(as: .png)
+            XCTFail("Blank keepsake must fail closed on PNG export")
+        } catch {
+            // CoreTransferable wraps thrown DataRepresentation errors on iOS 26.
+        }
     }
 }

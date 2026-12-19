@@ -28,6 +28,9 @@ function scripted(file: string): string[] {
 
 const pieces = [
   ...scripted(join(SRC, 'agents/shared/warm-greeting.ts')),
+  ...scripted(join(SRC, 'agents/shared/warm-greeting-building-blocks.ts')),
+  ...scripted(join(SRC, 'agents/shared/warm-greeting-ferni.ts')),
+  ...scripted(join(SRC, 'agents/shared/warm-greeting-nayan.ts')),
   ...scripted(join(SRC, 'agents/shared/legend-greetings.ts')),
   ...readdirSync(join(SRC, 'personas/bundles')).flatMap((p) => {
     try {

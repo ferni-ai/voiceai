@@ -12,9 +12,27 @@
 //! 3. WebRTC transport jitter/RTT compensation so cellular latency never triggers talk-over.
 
 #[cfg(feature = "napi")]
+use crate::whisper_mel::{compute_whisper_log_mel_80x800, WHISPER_N_FRAMES, WHISPER_N_MELS};
+#[cfg(feature = "napi")]
 use napi::bindgen_prelude::*;
 #[cfg(feature = "napi")]
 use napi_derive::napi;
+#[cfg(feature = "napi")]
+use std::collections::HashMap;
+#[cfg(feature = "napi")]
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc, Mutex, OnceLock,
+};
+
+#[cfg(feature = "napi")]
+type SharedOnnxSession = Arc<Mutex<ort::session::Session>>;
+
+#[cfg(feature = "napi")]
+fn shared_eot_sessions() -> &'static Mutex<HashMap<String, SharedOnnxSession>> {
+    static CACHE: OnceLock<Mutex<HashMap<String, SharedOnnxSession>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
 
 #[derive(Clone, Debug)]
 pub struct AcousticEotInput {
@@ -45,11 +63,14 @@ pub struct AcousticEotDecision {
     pub reason: &'static str,
 }
 
+#[derive(Clone)]
 pub struct AcousticEotEngine {
     threshold: f32,
     sip_threshold: f32,
     #[cfg(feature = "napi")]
-    onnx_session: Option<ort::session::Session>,
+    onnx_session: Option<SharedOnnxSession>,
+    #[cfg(feature = "napi")]
+    onnx_expects_mel_3d: Arc<AtomicBool>,
     using_onnx: bool,
 }
 
@@ -68,28 +89,48 @@ impl AcousticEotEngine {
             sip_threshold: sip_threshold.clamp(0.30, 0.92),
             #[cfg(feature = "napi")]
             onnx_session,
+            #[cfg(feature = "napi")]
+            onnx_expects_mel_3d: Arc::new(AtomicBool::new(true)),
             using_onnx,
         }
     }
 
     #[cfg(feature = "napi")]
-    fn try_load_onnx(path: Option<&str>) -> (Option<ort::session::Session>, bool) {
+    fn try_load_onnx(path: Option<&str>) -> (Option<SharedOnnxSession>, bool) {
         let Some(p) = path else {
             return (None, false);
         };
-        if p.trim().is_empty() || !std::path::Path::new(p).exists() {
+        let trimmed = p.trim();
+        if trimmed.is_empty() || !std::path::Path::new(trimmed).exists() {
             return (None, false);
+        }
+        if let Ok(cache) = shared_eot_sessions().lock() {
+            if let Some(existing) = cache.get(trimmed) {
+                return (Some(Arc::clone(existing)), true);
+            }
         }
         let builder = match ort::session::Session::builder() {
             Ok(b) => b,
             Err(_) => return (None, false),
         };
+        let cpu = ort::execution_providers::CPUExecutionProvider::default()
+            .with_arena_allocator(false)
+            .build();
         match builder
             .with_optimization_level(ort::session::builder::GraphOptimizationLevel::Level3)
             .and_then(|b| b.with_intra_threads(2))
-            .and_then(|b| b.commit_from_file(p))
+            .and_then(|b| b.with_inter_threads(1))
+            .and_then(|b| b.with_memory_pattern(false))
+            .and_then(|b| b.with_execution_providers([cpu]))
+            .and_then(|b| b.commit_from_file(trimmed))
         {
-            Ok(session) => (Some(session), true),
+            Ok(session) => {
+                let shared = Arc::new(Mutex::new(session));
+                if let Ok(mut cache) = shared_eot_sessions().lock() {
+                    cache.insert(trimmed.to_string(), Arc::clone(&shared));
+                }
+                (Some(shared), true)
+            }
             Err(_) => (None, false),
         }
     }
@@ -187,31 +228,61 @@ impl AcousticEotEngine {
         let mut prob = score.clamp(0.02, 0.98);
         let mut source: &'static str = "prosodic_acoustic_eot";
 
-        // Optional ONNX acoustic EOT inference (e.g. Smart Turn v2/v3)
+        // Optional ONNX acoustic EOT inference:
+        // Smart-Turn v3.x expects `[1, 80, 800]` Whisper log-Mel spectrogram; legacy v2 expects `[1, N]` PCM.
         #[cfg(feature = "napi")]
-        if let (Some(ref mut session), Some(pcm)) = (&mut self.onnx_session, trailing_pcm) {
+        if let (Some(ref shared_session), Some(pcm)) = (&self.onnx_session, trailing_pcm) {
             if pcm.len() >= 1600 {
-                if let Ok(tensor) = ort::value::Tensor::from_array((
-                    vec![1i64, pcm.len() as i64],
-                    pcm.to_vec().into_boxed_slice(),
-                )) {
-                    if let Ok(outputs) = session.run(ort::inputs![tensor]) {
-                        if let Some((_, val)) = outputs.iter().next() {
-                            if let Ok((_, data)) = val.try_extract_tensor::<f32>() {
-                                if let Some(&raw) = data.last() {
-                                    let onnx_p = if (0.0..=1.0).contains(&raw) {
-                                        raw
-                                    } else {
-                                        1.0 / (1.0 + (-raw).exp())
-                                    };
-                                    // Fuse 65% ONNX acoustic model + 35% explicit prosodic cues
-                                    prob = (0.65 * onnx_p + 0.35 * prob).clamp(0.02, 0.98);
-                                    source = "onnx_acoustic_eot";
-                                    reason = "onnx_fused_acoustic_eot";
+                let mut raw_prob: Option<f32> = None;
+                let expects_mel = self.onnx_expects_mel_3d.load(Ordering::Relaxed);
+                if expects_mel {
+                    let mel = compute_whisper_log_mel_80x800(pcm);
+                    if let Ok(tensor) = ort::value::Tensor::from_array((
+                        vec![1i64, WHISPER_N_MELS as i64, WHISPER_N_FRAMES as i64],
+                        mel.into_boxed_slice(),
+                    )) {
+                        if let Ok(mut session) = shared_session.lock() {
+                            match session.run(ort::inputs![tensor]) {
+                                Ok(outputs) => {
+                                    if let Some((_, val)) = outputs.iter().next() {
+                                        if let Ok((_, data)) = val.try_extract_tensor::<f32>() {
+                                            raw_prob = data.last().copied();
+                                        }
+                                    }
+                                }
+                                Err(_) => {
+                                    self.onnx_expects_mel_3d.store(false, Ordering::Relaxed);
                                 }
                             }
                         }
                     }
+                }
+                if raw_prob.is_none() && !self.onnx_expects_mel_3d.load(Ordering::Relaxed) {
+                    if let Ok(tensor) = ort::value::Tensor::from_array((
+                        vec![1i64, pcm.len() as i64],
+                        pcm.to_vec().into_boxed_slice(),
+                    )) {
+                        if let Ok(mut session) = shared_session.lock() {
+                            if let Ok(outputs) = session.run(ort::inputs![tensor]) {
+                                if let Some((_, val)) = outputs.iter().next() {
+                                    if let Ok((_, data)) = val.try_extract_tensor::<f32>() {
+                                        raw_prob = data.last().copied();
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if let Some(raw) = raw_prob {
+                    let onnx_p = if (0.0..=1.0).contains(&raw) {
+                        raw
+                    } else {
+                        1.0 / (1.0 + (-raw).exp())
+                    };
+                    // Fuse 65% ONNX acoustic model + 35% explicit prosodic cues
+                    prob = (0.65 * onnx_p + 0.35 * prob).clamp(0.02, 0.98);
+                    source = "onnx_acoustic_eot";
+                    reason = "onnx_fused_acoustic_eot";
                 }
             }
         }
@@ -288,6 +359,54 @@ pub struct NativeAcousticEot {
 }
 
 #[cfg(feature = "napi")]
+pub struct AcousticEotTask {
+    engine: AcousticEotEngine,
+    input: AcousticEotInput,
+    trailing_pcm: Option<Vec<f32>>,
+}
+
+#[cfg(feature = "napi")]
+#[napi]
+impl Task for AcousticEotTask {
+    type Output = AcousticEotDecision;
+    type JsValue = NativeAcousticEotDecision;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        Ok(self
+            .engine
+            .evaluate(&self.input, self.trailing_pcm.as_deref()))
+    }
+
+    fn resolve(&mut self, _env: Env, d: Self::Output) -> Result<Self::JsValue> {
+        Ok(NativeAcousticEotDecision {
+            probability: d.probability as f64,
+            threshold: d.threshold as f64,
+            end_turn: d.end_turn,
+            recommended_wait_ms: d.recommended_wait_ms,
+            source: d.source.to_string(),
+            reason: d.reason.to_string(),
+        })
+    }
+}
+
+#[cfg(feature = "napi")]
+fn to_rust_eot_input(input: NativeAcousticEotInput) -> AcousticEotInput {
+    AcousticEotInput {
+        terminal_f0_slope_hz_per_s: input.terminal_f0_slope_hz_per_s as f32,
+        energy_trend_db_per_s: input.energy_trend_db_per_s as f32,
+        final_syllable_lengthening: input.final_syllable_lengthening as f32,
+        glottal_creak_index: input.glottal_creak_index as f32,
+        has_trailing_inhale: input.has_trailing_inhale,
+        silence_ms: input.silence_ms as f32,
+        voiced_ms: input.voiced_ms as f32,
+        text_eot_prob: input.text_eot_prob.map(|v| v as f32),
+        webrtc_rtt_ms: input.webrtc_rtt_ms.map(|v| v as f32),
+        webrtc_jitter_ms: input.webrtc_jitter_ms.map(|v| v as f32),
+        is_sip: input.is_sip.unwrap_or(false),
+    }
+}
+
+#[cfg(feature = "napi")]
 #[napi]
 impl NativeAcousticEot {
     #[napi(constructor)]
@@ -311,19 +430,7 @@ impl NativeAcousticEot {
         input: NativeAcousticEotInput,
         trailing_pcm: Option<Float32Array>,
     ) -> NativeAcousticEotDecision {
-        let rust_in = AcousticEotInput {
-            terminal_f0_slope_hz_per_s: input.terminal_f0_slope_hz_per_s as f32,
-            energy_trend_db_per_s: input.energy_trend_db_per_s as f32,
-            final_syllable_lengthening: input.final_syllable_lengthening as f32,
-            glottal_creak_index: input.glottal_creak_index as f32,
-            has_trailing_inhale: input.has_trailing_inhale,
-            silence_ms: input.silence_ms as f32,
-            voiced_ms: input.voiced_ms as f32,
-            text_eot_prob: input.text_eot_prob.map(|v| v as f32),
-            webrtc_rtt_ms: input.webrtc_rtt_ms.map(|v| v as f32),
-            webrtc_jitter_ms: input.webrtc_jitter_ms.map(|v| v as f32),
-            is_sip: input.is_sip.unwrap_or(false),
-        };
+        let rust_in = to_rust_eot_input(input);
         let d = self
             .inner
             .evaluate(&rust_in, trailing_pcm.as_ref().map(|a| a.as_ref()));
@@ -335,6 +442,20 @@ impl NativeAcousticEot {
             source: d.source.to_string(),
             reason: d.reason.to_string(),
         }
+    }
+
+    /// Run Whisper Mel + Smart-Turn v3.2 ONNX inference on the libuv worker pool (0 ms main-loop stall).
+    #[napi]
+    pub fn evaluate_async(
+        &self,
+        input: NativeAcousticEotInput,
+        trailing_pcm: Option<Float32Array>,
+    ) -> AsyncTask<AcousticEotTask> {
+        AsyncTask::new(AcousticEotTask {
+            engine: self.inner.clone(),
+            input: to_rust_eot_input(input),
+            trailing_pcm: trailing_pcm.map(|a| a.as_ref().to_vec()),
+        })
     }
 
     #[napi]

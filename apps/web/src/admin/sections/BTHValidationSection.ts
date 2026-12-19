@@ -47,7 +47,7 @@ const log = createLogger('BTHValidationSection');
  */
 function escapeHtml(str: unknown): string {
   if (str === null || str === undefined) return '';
-  const s = String(str);
+  const s = typeof str === 'string' ? str : typeof str === 'number' || typeof str === 'boolean' ? String(str) : JSON.stringify(str);
   return s
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')

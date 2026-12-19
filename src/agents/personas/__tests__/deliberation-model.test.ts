@@ -12,8 +12,8 @@ vi.mock('../../../config/gemini-config.js', async (importOriginal) => ({
   getGeminiClient: async () => ({ models: { generateContent } }),
 }));
 
-import { geminiThink } from '../deliberation.js';
-import { deliberationModel } from '../deliberation-model.js';
+import { Deliberator, geminiThink } from '../deliberation.js';
+import { deliberationModel, deliberationTimeoutMs } from '../deliberation-model.js';
 
 describe('deliberationModel, DELIBERATION_DEEP off', () => {
   it('is gemini-3.5-flash at LOW with 1024 + 300 output, as before', () => {
@@ -106,5 +106,45 @@ describe('geminiThink sends the chosen model', () => {
       maxOutputTokens,
       responseMimeType: 'application/json',
     });
+  });
+});
+
+describe('deliberationTimeoutMs', () => {
+  it('is 15s off, 45s on, and an env wait on the deep path only, never under 15s', () => {
+    expect(deliberationTimeoutMs({})).toBe(15_000);
+    expect(deliberationTimeoutMs({ DELIBERATION_DEEP_TIMEOUT_MS: '90000' })).toBe(15_000);
+    const on = { DELIBERATION_DEEP: 'on' };
+    expect(deliberationTimeoutMs(on)).toBe(45_000);
+    expect(deliberationTimeoutMs({ ...on, DELIBERATION_DEEP_TIMEOUT_MS: '90000' })).toBe(90_000);
+    expect(deliberationTimeoutMs({ ...on, DELIBERATION_DEEP_TIMEOUT_MS: '500' })).toBe(15_000);
+    expect(deliberationTimeoutMs({ ...on, DELIBERATION_DEEP_TIMEOUT_MS: 'soon' })).toBe(45_000);
+  });
+});
+
+describe('the deliberator waits for a deep thought', () => {
+  const WEIGHTY =
+    "I got the offer in Denver, it's more money and the job I always said I wanted, but my mom just moved in with us and I keep putting off telling her.";
+  const exchange = [
+    { speaker: 'user' as const, text: WEIGHTY },
+    { speaker: 'ferni' as const, text: 'Huh, Denver.' },
+  ];
+  const slow = async (deep: boolean, waitMs: number): Promise<number> => {
+    vi.useFakeTimers();
+    try {
+      if (deep) vi.stubEnv('DELIBERATION_DEEP', 'on');
+      const d = new Deliberator({ sessionId: 's', think: async () => new Promise(() => {}) });
+      void d.observe(exchange, null);
+      await vi.advanceTimersByTimeAsync(waitMs);
+      return d.summary().failed;
+    } finally {
+      vi.unstubAllEnvs();
+      vi.useRealTimers();
+    }
+  };
+
+  it('aborts at 15s off, but lets a deep thought run past 15s and aborts it at 45s', async () => {
+    expect(await slow(false, 16_000)).toBe(1);
+    expect(await slow(true, 16_000)).toBe(0);
+    expect(await slow(true, 46_000)).toBe(1);
   });
 });

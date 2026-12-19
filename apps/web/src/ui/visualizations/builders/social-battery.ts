@@ -66,7 +66,7 @@ function buildWatch(container: HTMLElement, data: SocialBatteryData): Visualizat
 
   const svg = createSvgElement('svg');
   svg.setAttribute('viewBox', `0 0 ${size} ${size}`);
-  setStyles(svg as unknown as HTMLElement, {
+  setStyles(svg, {
     width: '100px',
     height: '100px',
   });
@@ -149,7 +149,7 @@ function buildMobile(container: HTMLElement, data: SocialBatteryData): Visualiza
 
   const svg = createSvgElement('svg');
   svg.setAttribute('viewBox', `0 0 ${batteryWidth} ${batteryHeight + capHeight}`);
-  setStyles(svg as unknown as HTMLElement, {
+  setStyles(svg, {
     width: `${batteryWidth}px`,
     height: `${batteryHeight + capHeight}px`,
   });
@@ -315,7 +315,7 @@ function buildDesktop(container: HTMLElement, data: SocialBatteryData): Visualiz
 
   const svg = createSvgElement('svg');
   svg.setAttribute('viewBox', `0 0 ${size} ${size}`);
-  setStyles(svg as unknown as HTMLElement, {
+  setStyles(svg, {
     width: '140px',
     height: '140px',
   });

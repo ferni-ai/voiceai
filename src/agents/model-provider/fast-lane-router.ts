@@ -125,7 +125,9 @@ export function extractFastLaneFeatures(
   let memory = 0;
   let distress = 0;
   let highStakes = 0;
-  let emotional = 0;
+  let hardEmotional = 0;
+  let softEmotional = 0;
+  let joyfulContext = 0;
   let reasoning = 0;
   let correction = 0;
   const entities = new Set<string>();
@@ -139,7 +141,9 @@ export function extractFastLaneFeatures(
     if (lex.MEMORY_WORDS.has(w)) memory++;
     if (lex.DISTRESS_WORDS.has(w) && !isNegated(tokens, i)) distress++;
     if (lex.HIGH_STAKES_WORDS.has(w)) highStakes++;
-    if (lex.EMOTIONAL_WORDS.has(w)) emotional++;
+    if (lex.JOYFUL_CONTEXT_WORDS.has(w) && !isNegated(tokens, i)) joyfulContext++;
+    if (lex.SOFT_EMOTIONAL_WORDS.has(w)) softEmotional++;
+    else if (lex.EMOTIONAL_WORDS.has(w)) hardEmotional++;
     if (lex.REASONING_WORDS.has(w)) reasoning++;
 
     if (i > 0) {
@@ -148,7 +152,7 @@ export function extractFastLaneFeatures(
       if (lex.TOOL_DOMAIN_BIGRAMS.has(bi)) toolNoun++;
       if (lex.MEMORY_BIGRAMS.has(bi)) memory++;
       if (lex.DISTRESS_BIGRAMS.has(bi) && !isNegated(tokens, i - 1)) distress++;
-      if (lex.EMOTIONAL_BIGRAMS.has(bi)) emotional++;
+      if (lex.EMOTIONAL_BIGRAMS.has(bi)) hardEmotional++;
       if (lex.REASONING_BIGRAMS.has(bi)) reasoning++;
       if (lex.CORRECTION_BIGRAMS.has(bi)) correction++;
     }
@@ -184,6 +188,14 @@ export function extractFastLaneFeatures(
   const clauses = trimmed
     .split(/[,;:.!?]+|\b(?:and|but|because|however|although|while)\b/i)
     .filter((s) => s.trim().length > 0).length;
+
+  const joyfulSoftCry =
+    softEmotional > 0 &&
+    hardEmotional === 0 &&
+    distress === 0 &&
+    highStakes === 0 &&
+    joyfulContext > 0;
+  const emotional = hardEmotional + (joyfulSoftCry ? 0 : softEmotional);
 
   return {
     tokenCountNorm: Math.min(n, 48) / 48,

@@ -42,6 +42,14 @@ describe('CaptionFilter', () => {
     expect(run(['Well,', ' I think so, yes.'])).toBe('Well, I think so, yes.');
     expect(run(['One, two, three.'])).toBe('One, two, three.');
   });
+
+  it('cleans orphan leading comma after stripped [laughter] or emotion tag', () => {
+    expect(run(['[laughter], again. That cat has a real talent.'])).toBe(
+      'Again. That cat has a real talent.'
+    );
+    expect(run(['[laughter]', ', again.'])).toBe('Again.');
+    expect(run(['<emotion value="amused"/>, oh man.'])).toBe('Oh man.');
+  });
 });
 
 describe('filterCaptionStream', () => {

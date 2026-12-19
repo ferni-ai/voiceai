@@ -29,7 +29,7 @@ import { llmContextCacheEnabled } from '../../config/llm-context-cache-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { getExplicitCacheTarget } from './explicit-cache-llm.js';
 import { prewarmExplicitContextCache } from './explicit-cache-registry.js';
-import { FastLaneLLM } from './fast-lane.js';
+import { FastLaneLLM, fastLaneZeroToolsEnabled } from './fast-lane.js';
 import { prewarmSharedDeclarations } from './gemini-declarations.js';
 import { HedgedLLM } from './hedged-llm.js';
 import {
@@ -246,8 +246,19 @@ export async function warmPromptCache(
     const s = session as SessionView | undefined;
     const agent = s?.currentAgent;
     if (s === undefined || agent === undefined) return null;
-    const models = modelsToWarm(agent.llm ?? s.llm, env);
+    const rootModel = agent.llm ?? s.llm;
     const toolCtx = await turnTools(s, agent);
+    if (rootModel instanceof FastLaneLLM && fastLaneZeroToolsEnabled(env)) {
+      const emptyTools = new llm.ToolContext({});
+      const fastModels = modelsToWarm(rootModel.fast, env);
+      const mainModels = modelsToWarm(rootModel.main, env);
+      await Promise.all([
+        ...fastModels.map(async (m) => warmOne(m, agent, emptyTools, timeoutMs, env)),
+        ...mainModels.map(async (m) => warmOne(m, agent, toolCtx, timeoutMs, env)),
+      ]);
+      return toolContent(toolCtx);
+    }
+    const models = modelsToWarm(rootModel, env);
     await Promise.all(models.map(async (m) => warmOne(m, agent, toolCtx, timeoutMs, env)));
     return toolContent(toolCtx);
   } catch (error) {
