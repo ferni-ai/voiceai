@@ -23,6 +23,14 @@ import {
   cacheWarmPrimaryEnabled,
 } from '../model-provider/prefix-cache.js';
 import type { PromptModuleConfig } from '../model-provider/types.js';
+import {
+  assertPrefixInvariance,
+  compilePrefixStableContext,
+  computeStablePrefixHash,
+  SENTIENT_SUFFIX_MARKER,
+  type CompiledTurnPrefix,
+  type PrefixInvarianceCheck,
+} from './turn-context-header.js';
 
 type Env = Record<string, string | undefined>;
 
@@ -52,8 +60,21 @@ export function composeAgentInstructions(
   }
   if (stableBase && stablePrefixEnabled(env) && modelBaseInstructions.startsWith(stableBase)) {
     const callSpecific = modelBaseInstructions.slice(stableBase.length).trim();
-    const head = `${stableBase.trim()}\n\n---\n\n${personaPrompt}`;
-    return callSpecific ? `${head}\n\n${callSpecific}` : head;
+    const rawHead = `${stableBase.trim()}\n\n---\n\n${personaPrompt}`;
+    const compiledHead: CompiledTurnPrefix = compilePrefixStableContext(rawHead);
+    const dynamicParts = [compiledHead.dynamicSuffix, callSpecific].filter(Boolean);
+    const assembled =
+      dynamicParts.length > 0
+        ? `${compiledHead.staticPrefix}\n\n${dynamicParts.join('\n\n')}`
+        : compiledHead.staticPrefix;
+    const expectedHash = computeStablePrefixHash(compiledHead.staticPrefix);
+    const check: PrefixInvarianceCheck = assertPrefixInvariance(expectedHash, compiledHead.prompt, {
+      strict: true,
+      turnLabel: personaPrompt.includes(SENTIENT_SUFFIX_MARKER)
+        ? 'composeAgentInstructions:sentient'
+        : 'composeAgentInstructions',
+    });
+    return check.invariant ? assembled : assembled;
   }
   return `${base}\n\n---\n\n${personaPrompt}`;
 }
