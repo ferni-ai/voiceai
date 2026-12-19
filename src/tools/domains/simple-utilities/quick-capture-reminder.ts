@@ -14,7 +14,9 @@ import { formatStoredLocalTime } from '../../../utils/time-zone.js';
 import { asksToRepeat, NO_REPEAT_YET } from '../../utils/honest-schedule.js';
 import { recordReminderPromise } from '../../../services/superhuman/semantic-intelligence/promise-keeper.js';
 import { parseNaturalTime, userTimeZone } from '../../../services/scheduling/reminder-scheduler.js';
-import { createGatedReminder } from '../../../services/actions/index.js';
+import { createGatedReminder, type ActionSafetyState } from '../../../services/actions/index.js';
+import { onPlacedCall, verifiedCallerId } from '../../../services/identity/verified-caller.js';
+import { callSessionData } from '../../utils/call-session-data.js';
 import type { ToolContext } from '../../registry/types.js';
 import {
   ownerMessageNotDelivered,
@@ -48,13 +50,25 @@ export async function captureReminder(
     const when = thought.match(/\b(?:at|by|tomorrow|next|in)\b[\w\s:]*/i)?.[0];
     const scheduledFor = parseNaturalTime(when ?? 'tomorrow at 9am', userTimeZone(ctx));
     if (scheduledFor && ctx.userId) {
-      const reminder = await createGatedReminder({
-        userId: ctx.userId,
-        message: footer ? `${thought}\n\n${footer}` : thought,
-        scheduledFor,
-        deliveryMethod: 'voice_message',
-        deliveryAddress: '',
-      });
+      const call = callSessionData(opts);
+      const verifiedOwner =
+        decision.outcome !== 'unverified_allowed' &&
+        verifiedCallerId(call) === ctx.userId &&
+        !onPlacedCall(call);
+      const safety: ActionSafetyState = {
+        speakerVerified: verifiedOwner,
+        actorKind: verifiedOwner ? 'owner' : 'unverified',
+      };
+      const reminder = await createGatedReminder(
+        {
+          userId: ctx.userId,
+          message: footer ? `${thought}\n\n${footer}` : thought,
+          scheduledFor,
+          deliveryMethod: 'voice_message',
+          deliveryAddress: '',
+        },
+        { safety }
+      );
       // "I'll remind you" is a promise the delivery job keeps or misses
       await recordReminderPromise(ctx.userId, reminder);
       const at = formatStoredLocalTime(scheduledFor, userTimeZone(ctx));

@@ -6,7 +6,7 @@
  */
 
 import { randomBytes } from 'node:crypto';
-import type { Env } from '../../config/env-flag.js';
+import { flagOn, type Env } from '../../config/env-flag.js';
 import { evaluateVoiceShield } from '../../security/voice-shield/index.js';
 import type {
   createReminder as rawCreateReminder,
@@ -302,22 +302,43 @@ export function getUnifiedActionGate(): UnifiedActionGate {
   return defaultGateHolder.instance;
 }
 
+export function isUnifiedActionGateEnabled(env?: Env): boolean {
+  return flagOn('UNIFIED_ACTION_GATE', env);
+}
+
+export interface ReminderGateOptions {
+  readonly safety?: ActionSafetyState;
+  readonly gate?: UnifiedActionGate;
+  readonly env?: Env;
+}
+
+const DEFAULT_REMINDER_SAFETY: ActionSafetyState = {
+  speakerVerified: false,
+  actorKind: 'unverified',
+};
+
 const loadReminderScheduler = async () => import('../scheduling/reminder-scheduler.js');
 
 /** Routes reminder creation through UnifiedActionGate (T1 reversible local action). */
 export async function createGatedReminder(
-  params: Parameters<typeof rawCreateReminder>[0]
+  params: Parameters<typeof rawCreateReminder>[0],
+  options?: ReminderGateOptions
 ): Promise<ScheduledReminder> {
-  const result = await getUnifiedActionGate().authorizeAndExecute(
+  if (!isUnifiedActionGateEnabled(options?.env)) {
+    const { createReminder } = await loadReminderScheduler();
+    return createReminder(params);
+  }
+  const gate = options?.gate ?? getUnifiedActionGate();
+  const result = await gate.authorizeAndExecute(
     {
       userId: params.userId,
-      kind: 'scheduleReminder',
+      kind: 'create_reminder',
       channel: 'reminder',
       payload: {
         deliveryMethod: params.deliveryMethod,
         scheduledFor: params.scheduledFor.toISOString(),
       },
-      safety: { speakerVerified: true, actorKind: 'owner' },
+      safety: options?.safety ?? DEFAULT_REMINDER_SAFETY,
     },
     undefined,
     async () => {
@@ -332,14 +353,23 @@ export async function createGatedReminder(
 }
 
 /** Routes reminder cancellation through UnifiedActionGate (T1 reversible local action). */
-export async function cancelGatedReminder(userId: string, reminderId: string): Promise<boolean> {
-  const result = await getUnifiedActionGate().authorizeAndExecute(
+export async function cancelGatedReminder(
+  userId: string,
+  reminderId: string,
+  options?: ReminderGateOptions
+): Promise<boolean> {
+  if (!isUnifiedActionGateEnabled(options?.env)) {
+    const { cancelReminder } = await loadReminderScheduler();
+    return cancelReminder(reminderId);
+  }
+  const gate = options?.gate ?? getUnifiedActionGate();
+  const result = await gate.authorizeAndExecute(
     {
       userId,
       kind: 'cancelReminder',
       channel: 'reminder',
       payload: { reminderId },
-      safety: { speakerVerified: true, actorKind: 'owner' },
+      safety: options?.safety ?? DEFAULT_REMINDER_SAFETY,
     },
     undefined,
     async () => {

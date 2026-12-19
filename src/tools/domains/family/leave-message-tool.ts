@@ -341,19 +341,27 @@ Parameters:
         const sponsorContact = await getUserContactInfo(callContext.sponsorUserId);
         const sponsorTimezone = sponsorContact?.timezone || 'Etc/UTC';
 
-        const reminder = await createGatedReminder({
-          userId: callContext.sponsorUserId,
-          message: reminderMessage,
-          context: `Reminder from ${identity.displayName} (${identity.relationship})`,
-          scheduledFor: parsedTime,
-          timezone: sponsorTimezone,
-          deliveryMethod: 'voice_message', // Ferni will deliver it verbally
-          deliveryAddress: '', // Not needed for voice delivery
-          createdBy: 'ferni',
-          sourceIdentityId: callContext.sponsoredIdentityId,
-          sourceIdentityName: identity.displayName,
-          sourceRelationship: identity.relationship,
-        });
+        const reminder = await createGatedReminder(
+          {
+            userId: callContext.sponsorUserId,
+            message: reminderMessage,
+            context: `Reminder from ${identity.displayName} (${identity.relationship})`,
+            scheduledFor: parsedTime,
+            timezone: sponsorTimezone,
+            deliveryMethod: 'voice_message', // Ferni will deliver it verbally
+            deliveryAddress: '', // Not needed for voice delivery
+            createdBy: 'ferni',
+            sourceIdentityId: callContext.sponsoredIdentityId,
+            sourceIdentityName: identity.displayName,
+            sourceRelationship: identity.relationship,
+          },
+          {
+            safety: {
+              speakerVerified: false,
+              actorKind: 'guest',
+            },
+          }
+        );
 
         log.info(
           {

@@ -6,6 +6,8 @@
  * @module agents/shared/tool-executors/types
  */
 
+import type { ActionSafetyState } from '../../../services/actions/index.js';
+
 /** Context for tool execution */
 export interface ToolExecutionContext {
   userId?: string;
@@ -16,6 +18,8 @@ export interface ToolExecutionContext {
    * the shared hold; utils/minor-care.ts only sees holds made in its own process).
    */
   held?: boolean;
+  /** Caller safety state propagated to UnifiedActionGate when available. */
+  safety?: ActionSafetyState;
   /** User's IP-detected location (for weather, local content) */
   userLocation?: {
     city?: string;

@@ -4,19 +4,19 @@
  * @module services/actions/action-gate-bridge
  */
 
-import { flagOn, type Env } from '../../config/env-flag.js';
+import type { Env } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import type { CalendarEvent, CreateEventInput } from '../calendar/calendar-service.js';
 import { computeActionHash, hashPrefix, type ConfirmationMethod } from './action-hash.js';
-import { getUnifiedActionGate, type UnifiedActionGate } from './action-gate.js';
+import {
+  getUnifiedActionGate,
+  isUnifiedActionGateEnabled,
+  type UnifiedActionGate,
+} from './action-gate.js';
 import type { ActionReasonCode, ActionSafetyState } from './action-policy.js';
 import { classifyActionTier, type ActionChannel, type ActionTier } from './action-tiers.js';
-
 const log = createLogger({ module: 'action-gate-bridge' });
-
-export function isUnifiedActionGateEnabled(env?: Env): boolean {
-  return flagOn('UNIFIED_ACTION_GATE', env);
-}
+export { isUnifiedActionGateEnabled };
 
 interface OutboundBridgeInput {
   readonly toolId: string;

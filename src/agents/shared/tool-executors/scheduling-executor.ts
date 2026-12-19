@@ -19,7 +19,7 @@ import {
   getPendingReminders,
   parseNaturalTime,
 } from '../../../services/scheduling/reminder-scheduler.js';
-import { cancelGatedReminder } from '../../../services/actions/index.js';
+import { cancelGatedReminder, type ActionSafetyState } from '../../../services/actions/index.js';
 import type { DomainExecutor, ToolExecutionContext } from './types.js';
 import { saveContact } from './save-contact.js';
 import { WHERE_TO_ADD_NUMBER } from '../../../tools/shared/where-to-add-number.js';
@@ -447,37 +447,35 @@ async function execute(
         return "You don't have any scheduled items to cancel.";
       }
 
-      // If only one, cancel it
+      const cancelOpts = {
+        safety: {
+          speakerVerified: false,
+          actorKind: 'unverified' as const,
+          ...ctx.safety,
+          ...(ctx.held === true ? { minorHeld: true } : {}),
+        } satisfies ActionSafetyState,
+      };
       if (pending.length === 1) {
-        const cancelled = await cancelGatedReminder(userId, pending[0].id);
-        if (cancelled) {
+        if (await cancelGatedReminder(userId, pending[0].id, cancelOpts)) {
           return `Done! I cancelled: "${pending[0].message.slice(0, 50)}..."`;
         }
         return 'I had trouble canceling that. Try again?';
       }
-
-      // Try to match by number or content
       if (which) {
         const num = parseInt(which);
         if (!isNaN(num) && num >= 1 && num <= pending.length) {
           const item = pending[num - 1];
-          const cancelled = await cancelGatedReminder(userId, item.id);
-          if (cancelled) {
+          if (await cancelGatedReminder(userId, item.id, cancelOpts)) {
             return `Cancelled #${num}: "${item.message.slice(0, 50)}..."`;
           }
         }
-
-        // Try matching by content
         const match = pending.find(
           (r) =>
             r.message.toLowerCase().includes(which.toLowerCase()) ||
             r.deliveryMethod.includes(which.toLowerCase())
         );
-        if (match) {
-          const cancelled = await cancelGatedReminder(userId, match.id);
-          if (cancelled) {
-            return `Cancelled: "${match.message.slice(0, 50)}..."`;
-          }
+        if (match && (await cancelGatedReminder(userId, match.id, cancelOpts))) {
+          return `Cancelled: "${match.message.slice(0, 50)}..."`;
         }
       }
 
