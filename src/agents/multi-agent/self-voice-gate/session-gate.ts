@@ -139,13 +139,25 @@ function frameRmsDb(samples: Int16Array): number {
 
 function frameZcr(samples: Int16Array, sampleRate = 16_000): number {
   if (samples.length < 2) return 0;
+  // Band-limit >20 kHz mic frames (e.g. 48 kHz WebRTC) to 16 kHz via zero-alloc boxcar decimation
+  // so 8–24 kHz breath hiss doesn't inflate ZCR, then express on the 48 kHz-normalized scale
+  // (`f_eff / 24_000`) calibrated for `duplex-fast-yield.ts` across both 16 kHz and 48 kHz inputs.
+  const effectiveSr = sampleRate > 0 ? sampleRate : 16_000;
+  const step = effectiveSr > 20_000 ? Math.max(1, Math.round(effectiveSr / 16_000)) : 1;
+  const decimatedLen = Math.floor(samples.length / step);
+  if (decimatedLen < 2) return 0;
+  const decimatedSr = effectiveSr / step;
   let crossings = 0;
-  for (let i = 1; i < samples.length; i++) {
-    if (samples[i - 1] >= 0 !== samples[i] >= 0) crossings += 1;
+  let prev = 0;
+  for (let i = 0; i < decimatedLen; i++) {
+    let sum = 0;
+    const base = i * step;
+    for (let k = 0; k < step; k++) sum += samples[base + k] ?? 0;
+    if (i > 0 && prev >= 0 !== sum >= 0) crossings += 1;
+    prev = sum;
   }
-  const raw = crossings / (samples.length - 1);
-  // Normalize to 16 kHz raw-equivalent ZCR (matching duplex-fast-yield.ts & Rust binary_protocol.rs).
-  return sampleRate > 0 ? raw * (sampleRate / 16_000) : raw;
+  const raw = crossings / (decimatedLen - 1);
+  return raw * (decimatedSr / 48_000);
 }
 
 const sessionIdsBySession = new WeakMap<object, string>();

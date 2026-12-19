@@ -60,6 +60,8 @@ export class RustHumanPerceptionSession {
   private lastSpeakerScore = 1.0;
   private lastIsSecondary = false;
   private speakerEnrolled = false;
+  private speakerVerifyInFlight = false;
+  private speakerResetEpoch = 0;
   private lastReport: PerceptionFrameReport | null = null;
 
   constructor(options: HumanPerceptionOptions = {}) {
@@ -117,6 +119,7 @@ export class RustHumanPerceptionSession {
     // silence+consonant onset frames never blind acoustic barge-in on the next reply.
     this.speakerBufOffset = 0;
     this.lastIsSecondary = false;
+    this.speakerResetEpoch += 1;
   }
 
   private fallbackFrameReport(samples: Int16Array, sampleRate: number): PerceptionFrameReport {
@@ -221,15 +224,52 @@ export class RustHumanPerceptionSession {
       srcOff += take;
 
       if (this.speakerBufOffset >= this.speakerBuffer.length) {
-        if (!this.speakerEnrolled && cleanPrimaryCandidate) {
-          this.speakerEnrolled = this.speakerVerifier.enrollFrame(this.speakerBuffer);
-        } else if (this.speakerEnrolled) {
-          const scored = this.speakerVerifier.scoreFrame(this.speakerBuffer);
-          this.lastSpeakerScore = scored.primarySpeakerScore;
-          this.lastIsSecondary = scored.isSecondarySpeaker;
-          this.speakerEnrolled = scored.enrolled;
-        }
+        const snapshot = new Int16Array(this.speakerBuffer);
         this.speakerBufOffset = 0;
+        const verifier = this.speakerVerifier;
+        if (!this.speakerEnrolled && cleanPrimaryCandidate) {
+          if (typeof verifier.enrollFrameAsync === 'function') {
+            if (!this.speakerVerifyInFlight) {
+              this.speakerVerifyInFlight = true;
+              const epoch = this.speakerResetEpoch;
+              void verifier
+                .enrollFrameAsync(snapshot)
+                .then((enrolled) => {
+                  if (epoch === this.speakerResetEpoch) this.speakerEnrolled = enrolled;
+                })
+                .catch(() => {})
+                .finally(() => {
+                  this.speakerVerifyInFlight = false;
+                });
+            }
+          } else {
+            this.speakerEnrolled = verifier.enrollFrame(snapshot);
+          }
+        } else if (this.speakerEnrolled) {
+          if (typeof verifier.scoreFrameAsync === 'function') {
+            if (!this.speakerVerifyInFlight) {
+              this.speakerVerifyInFlight = true;
+              const epoch = this.speakerResetEpoch;
+              void verifier
+                .scoreFrameAsync(snapshot)
+                .then((scored) => {
+                  if (epoch !== this.speakerResetEpoch) return;
+                  this.lastSpeakerScore = scored.primarySpeakerScore;
+                  this.lastIsSecondary = scored.isSecondarySpeaker;
+                  this.speakerEnrolled = scored.enrolled;
+                })
+                .catch(() => {})
+                .finally(() => {
+                  this.speakerVerifyInFlight = false;
+                });
+            }
+          } else {
+            const scored = verifier.scoreFrame(snapshot);
+            this.lastSpeakerScore = scored.primarySpeakerScore;
+            this.lastIsSecondary = scored.isSecondarySpeaker;
+            this.speakerEnrolled = scored.enrolled;
+          }
+        }
       }
     }
   }

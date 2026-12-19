@@ -3,7 +3,7 @@
  *
  * Captures the session's initial `endpointing.minDelay` baseline (never inflating to 420/450 ms on
  * `speaking`), pre-tightens to `min(60 ms, baseline)` on complete punctuated non-setup statements
- * once stable (`>= 70 ms`), VAP-ready (`>= 0.62`), VAD-ended (`user_state_changed: 'listening'`),
+ * once stable (`>= 50 ms`), VAP-ready (`>= 0.56`), VAD-ended (`user_state_changed: 'listening'`),
  * or finalized, restores baseline on mid-turn continuation, and strictly holds trailing-tag setup
  * clauses (`isTrailingTagSetupClause`) on BOTH interims and mid-story finals (`380 ms` + `650 ms`
  * `PAUSE_HOLD`) until a complete (`>= 3` word) sentence-final punchline arrives.
@@ -37,8 +37,8 @@ const PRE_FINAL_MIN_DELAY_MS = 60;
 const TRAILING_TAG_HOLD_DELAY_MS = 380;
 const MIN_STABLE_WORDS = 4;
 const MIN_POST_HOLD_PUNCHLINE_WORDS = 3;
-const STABILITY_WINDOW_MS = 70;
-const VAP_READY_PROB = 0.62;
+const STABILITY_WINDOW_MS = 50;
+const VAP_READY_PROB = 0.56;
 const TERMINAL_PUNCT_RE = /[.?!]["')\]]*$/;
 const DANGLING_CONNECTIVE_RE =
   /\b(?:and|but|so|or|because|though|although|like|um|uh|well|actually|wait|mean|that|which|when|if)[.,!?]*$/i;

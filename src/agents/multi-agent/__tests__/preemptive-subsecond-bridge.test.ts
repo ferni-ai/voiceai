@@ -168,7 +168,7 @@ describe('preemptive-subsecond-bridge latency & punchline regression fixes', () 
       reason: 'continuation_after_tighten',
     });
 
-    // T2 sentence 2 finishes, repeats only 4 ms later (< 70 ms), then VAD ends -> immediate 60 ms pre-tighten
+    // T2 sentence 2 finishes, repeats only 4 ms later (< 50 ms), then VAD ends -> immediate 60 ms pre-tighten
     h.setNow(11_147);
     h.emitter.emit('user_input_transcribed', {
       transcript: 'Work was just a lot. My manager moved a big deadline up to Friday.',
@@ -314,7 +314,7 @@ describe('preemptive-subsecond-bridge latency & punchline regression fixes', () 
     h.detach?.();
   });
 
-  it('releases a 3-word sentence-final post-hold punchline ("That was fun.") on stability or isFinal while preserving v26 VAP threshold', () => {
+  it('releases a 3-word sentence-final post-hold punchline ("That was fun.") on v46 stability (50 ms) or isFinal while preserving v46 VAP threshold (0.56)', () => {
     const h = makeBridgeHarness({ initialMinDelay: 300 });
 
     // Standalone 3-word utterance without a prior hold stays below MIN_STABLE_WORDS (4)
@@ -338,7 +338,7 @@ describe('preemptive-subsecond-bridge latency & punchline regression fixes', () 
     });
     expect(h.evals.at(-1)?.action).toBe('wait');
 
-    h.setNow(11_080);
+    h.setNow(11_055);
     h.emitter.emit('user_input_transcribed', {
       transcript: 'That was fun.',
       isFinal: false,
@@ -350,10 +350,10 @@ describe('preemptive-subsecond-bridge latency & punchline regression fixes', () 
     });
     expect(h.appliedDelays).toEqual([380, 60]);
 
-    // v26 VAP threshold (0.62) pre-tightens cleanly on a fresh turn
+    // v46 VAP threshold (0.56) pre-tightens cleanly on a fresh turn
     h.emitter.emit('agent_state_changed', { newState: 'speaking' });
     h.emitter.emit('agent_state_changed', { newState: 'listening' });
-    h.setRust({ hasTrailingInhale: false, vapEndProb: 0.65 });
+    h.setRust({ hasTrailingInhale: false, vapEndProb: 0.58 });
     h.setNow(12_000);
     h.emitter.emit('user_input_transcribed', {
       transcript: 'My week was pretty busy.',
