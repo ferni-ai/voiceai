@@ -5,6 +5,11 @@ name: Voice Telemetry & Intelligent CI Gate
 on:
   pull_request:
     branches: [main]
+    paths:
+      - 'src/speech/**'
+      - 'src/agents/**'
+      - 'scripts/ci/**'
+      - '.github/workflows/**'
   merge_group:
     types: [checks_requested]
     branches: [main]
