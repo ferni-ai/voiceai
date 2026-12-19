@@ -14,6 +14,11 @@ import { requireAuth } from '../../../api/auth-middleware.js';
 import { flagOn } from '../../../config/env-flag.js';
 import { parseJsonBodySafe } from '../../../utils/ddos-protection.js';
 import {
+  getOutcomeMemoryAttributionEngine,
+  type OutcomeAttributionEvent,
+  type OutcomeValence,
+} from '../../../services/outcomes/memory-attribution.js';
+import {
   evaluateProspectiveTriggers,
   runSpreadingActivation,
   surfaceRelevantLessons,
@@ -30,6 +35,58 @@ function sendJson(res: ServerResponse, statusCode: number, data: unknown): void 
   res.end(JSON.stringify(data));
 }
 
+const VALID_VALENCES = new Set<OutcomeValence>(['helpful', 'neutral', 'unhelpful', 'retracted']);
+
+function parseOutcomeAttribution(body: Record<string, unknown>): OutcomeAttributionEvent | null {
+  if (typeof body.outcomeId !== 'string' || !body.outcomeId.trim()) return null;
+  if (!Array.isArray(body.memoryIds) || body.memoryIds.some((id) => typeof id !== 'string')) {
+    return null;
+  }
+  if (typeof body.valence !== 'string' || !VALID_VALENCES.has(body.valence as OutcomeValence)) {
+    return null;
+  }
+  if (
+    body.signalStrength !== undefined &&
+    (typeof body.signalStrength !== 'number' || !Number.isFinite(body.signalStrength))
+  ) {
+    return null;
+  }
+  return {
+    outcomeId: body.outcomeId,
+    memoryIds: body.memoryIds as string[],
+    valence: body.valence as OutcomeValence,
+    ...(body.signalStrength !== undefined ? { signalStrength: body.signalStrength } : {}),
+  };
+}
+
+function handleOutcomeAttribution(res: ServerResponse, body: Record<string, unknown>): boolean {
+  const event = parseOutcomeAttribution(body);
+  if (!event) {
+    sendJson(res, 400, { error: 'Invalid outcome attribution payload' });
+    return true;
+  }
+  const engine = getOutcomeMemoryAttributionEngine();
+  const updated = engine.recordOutcome(event);
+  const reranked = Array.isArray(body.candidates)
+    ? engine.rerankMemories(
+        body.candidates.filter(
+          (c): c is { memoryId: string; baseScore: number } =>
+            typeof c === 'object' &&
+            c !== null &&
+            typeof (c as { memoryId?: unknown }).memoryId === 'string' &&
+            typeof (c as { baseScore?: unknown }).baseScore === 'number'
+        )
+      )
+    : undefined;
+  sendJson(res, 200, {
+    success: true,
+    updated,
+    ...(reranked ? { reranked } : {}),
+    summary: engine.getSummary(),
+  });
+  return true;
+}
+
 export async function handleFrontierWisdomRoutes(
   req: IncomingMessage,
   res: ServerResponse,
@@ -37,7 +94,8 @@ export async function handleFrontierWisdomRoutes(
 ): Promise<boolean> {
   if (
     pathname !== '/api/frontier/wisdom/spread' &&
-    pathname !== '/api/frontier/wisdom/prospective'
+    pathname !== '/api/frontier/wisdom/prospective' &&
+    pathname !== '/api/frontier/wisdom/outcome-attribution'
   ) {
     return false;
   }
@@ -57,6 +115,10 @@ export async function handleFrontierWisdomRoutes(
     return true;
   }
   const body = parsed as Record<string, unknown>;
+
+  if (pathname === '/api/frontier/wisdom/outcome-attribution') {
+    return handleOutcomeAttribution(res, body);
+  }
 
   if (pathname === '/api/frontier/wisdom/spread') {
     if (
