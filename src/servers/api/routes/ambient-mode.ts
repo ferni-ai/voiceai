@@ -26,6 +26,7 @@ import {
 import { getVerifiedUserId as getUserId } from '../request-identity.js';
 import { handleAmbientSurfacesRoutes, handlePublicMetaWebhookRoutes } from './ambient-surfaces.js';
 import { handleFrontierParetoRoutes } from './frontier-pareto.js';
+import { handleHorizon0SealedMediationRoutes } from './horizon0-sealed-mediation.js';
 import { handleFrontierScmRoutes } from './frontier-scm.js';
 
 const log = createLogger({ module: 'ambient-mode-routes' });
@@ -98,6 +99,9 @@ export async function handleAmbientModeRoutes(
     return true;
   }
 
+  if (pathname === '/api/ambient-mode/horizon0/sealed-mediation') {
+    return handleHorizon0SealedMediationRoutes(req, res, pathname, userId);
+  }
   if (await handleAmbientSurfacesRoutes(req, res, pathname, userId)) return true;
   if (await handleFrontierScmRoutes(req, res, pathname)) return true;
   if (await handleFrontierParetoRoutes(req, res, pathname)) return true;
