@@ -192,7 +192,7 @@ class ProductivityStore {
 
   deleteTask(taskId: string): void {
     const ownerId = this.memory.tasks.delete(taskId);
-    if (ownerId) this.markDirty(ownerId);
+    if (ownerId !== undefined) this.markDirty(ownerId);
   }
 
   // Bills
@@ -375,7 +375,7 @@ class ProductivityStore {
 
   deleteEnhancedHabit(habitId: string): boolean {
     const ownerId = this.memory.enhancedHabits.delete(habitId);
-    if (!ownerId) return false;
+    if (ownerId === undefined) return false;
     this.markDirty(ownerId);
     return true;
   }
