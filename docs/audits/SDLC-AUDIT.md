@@ -338,8 +338,8 @@ Track these metrics monthly:
 
 ## Related Documents
 
-- [CLEAN-ARCHITECTURE.md](CLEAN-ARCHITECTURE.md)
-- [MIGRATION-TODOS.md](MIGRATION-TODOS.md)
-- [BACKLOG.md](../BACKLOG.md)
-- [security/SECURITY-CHECKLIST.md](security/SECURITY-CHECKLIST.md)
+- [CLEAN-ARCHITECTURE.md](../architecture/CLEAN-ARCHITECTURE.md)
+- `MIGRATION-TODOS.md` (completed)
+- `BACKLOG.md` (tracked in GitHub Issues)
+- [security/SECURITY-CHECKLIST.md](../security/SECURITY-CHECKLIST.md)
 

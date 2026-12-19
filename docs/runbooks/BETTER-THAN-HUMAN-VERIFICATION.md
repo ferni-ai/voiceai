@@ -20,7 +20,8 @@ The "Better Than Human" awareness system injects context into the LLM at session
 ### 1. Deploy
 
 ```bash
-ferni deploy gce
+# Deploy voice agent to LiveKit Cloud (see docs/runbooks/deploy.md)
+lk agent deploy --project ferni-dev --config livekit.toml
 ```
 
 ### 2. Watch Logs

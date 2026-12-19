@@ -13,7 +13,7 @@ System and code quality audits for the Ferni AI project.
 |-------|-------|--------------|
 | [DESIGN-SYSTEM-AUDIT.md](./DESIGN-SYSTEM-AUDIT.md) | Design token consolidation status | Dec 2024 |
 | [UI-SPACING-AUDIT.md](./UI-SPACING-AUDIT.md) | UI spacing consistency | Dec 2024 |
-| [UI-COMPLIANCE-AUDIT.md](./UI-COMPLIANCE-AUDIT.md) | Brand compliance | Dec 2024 |
+| `UI-COMPLIANCE-AUDIT.md` (retired) | Brand compliance | Dec 2024 |
 | ADMIN-UI-AUDIT.md (archived: `git show docs-archive-2026-10-18:docs/audits/ADMIN-UI-AUDIT.md`) | Admin interface review | Dec 2024 |
 | MARKETPLACE-UI-AUDIT.md (archived: `git show docs-archive-2026-10-18:docs/audits/MARKETPLACE-UI-AUDIT.md`) | Marketplace UI | Dec 2024 |
 
@@ -37,7 +37,7 @@ System and code quality audits for the Ferni AI project.
 | [VOICE-AGENT-AUDIT.md](./VOICE-AGENT-AUDIT.md) | Voice agent review | Dec 2024 |
 | VOICE-AGENT-ENTRY-GAPS.md (archived: `git show docs-archive-2026-10-18:docs/audits/VOICE-AGENT-ENTRY-GAPS.md`) | Voice agent gaps | Dec 2024 |
 | AGENT-TRANSFER-AUDIT.md (archived: `git show docs-archive-2026-10-18:docs/audits/AGENT-TRANSFER-AUDIT.md`) | Agent handoff system | Dec 2024 |
-| [AGENT-TRANSFER-BUGS-GAPS.md](./AGENT-TRANSFER-BUGS-GAPS.md) | Transfer issues | Dec 2024 |
+| `AGENT-TRANSFER-BUGS-GAPS.md` (retired) | Transfer issues | Dec 2024 |
 | HANDOFF-E2E-AUDIT.md (archived: `git show docs-archive-2026-10-18:docs/audits/HANDOFF-E2E-AUDIT.md`) | E2E handoff testing | Dec 2024 |
 | HANDOFF-TRANSFER-FIX-PLAN.md (archived: `git show docs-archive-2026-10-18:docs/audits/HANDOFF-TRANSFER-FIX-PLAN.md`) | Fix plan | Dec 2024 |
 
@@ -63,10 +63,10 @@ System and code quality audits for the Ferni AI project.
 ### Domain & System Audits
 | Audit | Focus | Last Updated |
 |-------|-------|--------------|
-| [HEALTH-HOME-WELLNESS-AUDIT.md](./HEALTH-HOME-WELLNESS-AUDIT.md) | Health/home domain structure ✅ | Dec 2024 |
+| [HEALTH-HOME-WELLNESS-AUDIT.md](../../src/tools/domains/HEALTH-HOME-WELLNESS-AUDIT.md) | Health/home domain structure ✅ | Dec 2024 |
 | PERSONAS-AUDIT-REPORT.md (archived: `git show docs-archive-2026-10-18:docs/audits/PERSONAS-AUDIT-REPORT.md`) | Persona system cleanup | Dec 2024 |
 | [TOOLS-CODEBASE-AUDIT.md](./TOOLS-CODEBASE-AUDIT.md) | Tool exports & structure | Dec 2024 |
-| [IOS-BETTER-THAN-HUMAN-AUDIT.md](./IOS-BETTER-THAN-HUMAN-AUDIT.md) | iOS BTH implementation | Dec 2024 |
+| `IOS-BETTER-THAN-HUMAN-AUDIT.md` (superseded by `apps/ios-native/CLAUDE.md`) | iOS BTH implementation | Dec 2024 |
 
 ---
 
@@ -85,7 +85,7 @@ These audits have been resolved and moved to [archive/completed-audits/](../arch
 
 ## Related
 
-- [status/TECH-DEBT.md](../status/TECH-DEBT.md) - Auto-generated tech debt report
+- [archive/TECH-DEBT.md](../archive/TECH-DEBT.md) - Auto-generated tech debt report
 - status/SYSTEM-HEALTH-REPORT.md (archived: `git show docs-archive-2026-10-18:docs/status/SYSTEM-HEALTH-REPORT.md`) - System health tracking
 
 ## Running Audits
