@@ -135,7 +135,7 @@ export class DuplexMixerOutput extends voice.AudioOutput {
     this.targetGain = 0.0;
     this.currentGain = 0.0;
     this.plane.setOverlapState('confirmed_interrupt');
-    drainOutputQueueBeforeClear(this.inner);
+    drainOutputQueueBeforeClear(this.inner, process.env, true);
     this.inner.clearBuffer();
   }
 
