@@ -198,6 +198,8 @@ interface MicBargeInObservation {
   readonly pGenuine: number;
   /** RMS level (dBFS) of echo-cleaned mic frame; silence (~-80 dBFS) must never trigger barge-in. */
   readonly rmsDb: number;
+  /** Optional zero-crossing rate (`[0, 1]`) for sub-300 ms assertive high-ZCR floor-take discrimination. */
+  readonly zcr?: number;
   /** True only when acoustic perception / VAD sees active caller voice (not silence). */
   readonly hasVoiceActivity: boolean;
   readonly wouldSuppress: boolean;
@@ -279,7 +281,7 @@ export function createMicBargeInActuator(
       maybeApplyDeepDuck(mixer, ducked, speechAccumMs);
       const tuning = plane.telemetry.getCurrentTuning();
       const fallbackConfirmMs = resolveBargeInConfirmMs(MIN_INTERRUPT_CONFIRM_MS, tuning);
-      const v = evaluateAcousticYieldConfirm({ tracker, frameDurationMs: obs.frameDurationMs, speechAccumMs, fallbackConfirmMs, tuning }); // prettier-ignore
+      const v = evaluateAcousticYieldConfirm({ tracker, frameDurationMs: obs.frameDurationMs, speechAccumMs, fallbackConfirmMs, tuning, features: { rmsDb: obs.rmsDb, zcr: obs.zcr } }); // prettier-ignore
       if (
         !v.shouldYield ||
         obs.nowMs - lastInterruptAt < INTERRUPT_COOLDOWN_MS ||
