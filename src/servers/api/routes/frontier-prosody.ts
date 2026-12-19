@@ -73,7 +73,8 @@ export async function handleFrontierProsodyRoutes(
   res: ServerResponse,
   pathname: string
 ): Promise<boolean> {
-  if (await handleBeyond2030ValueDriftRoutes(req, res, pathname)) return true;
+  if (pathname === '/api/ambient-mode/value-drift')
+    return handleBeyond2030ValueDriftRoutes(req, res, pathname);
   if (pathname !== '/api/ambient-mode/prosody-affect') return false;
   if (!flagOn('FRONTIER_PROSODY_INCONGRUENCE')) return false;
 

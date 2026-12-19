@@ -5,7 +5,7 @@ export const BEYOND2030_VALUE_DRIFT = {
   default: 'off',
   owner: 'intelligence',
   kind: 'experiment',
-  expires: '2027-06-30',
+  expires: '2027-06-01',
   issue: '#5487',
   context:
     'Beyond-2030 B5: Rawlsian reflective equilibrium comparing stated values, revealed time shares, and experienced fulfillment via chi-squared null-calibrated Jensen-Shannon divergence.',
