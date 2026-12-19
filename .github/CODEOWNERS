@@ -225,6 +225,7 @@
 /src/intelligence/data-capture/index.ts @sethdford
 /src/intelligence/deep-understanding/persistence.ts @sethdford
 /src/intelligence/pondering/pondering-opener.ts @sethdford
+/src/services/sentient-mind/decision-council.ts @sethdford
 /src/intelligence/predictive/embeddings/embedding-persistence.ts @sethdford
 /src/intelligence/predictive/persistence.ts @sethdford
 /src/intelligence/predictive/superhuman-persistence.ts @sethdford
