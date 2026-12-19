@@ -137,7 +137,7 @@ describe('Frontier v17 — Sub-Second Fast-Lane Compact Reminder, Zero-Step-On V
       env: { HUMAN_DELIGHT_PRESENCE: 'on' },
     });
     expect(ferniCue).toContain('hmm,');
-    expect(ferniCue).toContain('16-28 spoken words');
+    expect(ferniCue).toContain('honoring the turn length budget.');
 
     const mayaCue = buildHumanDelightCue({
       personaId: 'maya-santos',
@@ -147,7 +147,7 @@ describe('Frontier v17 — Sub-Second Fast-Lane Compact Reminder, Zero-Step-On V
       env: { HUMAN_DELIGHT_PRESENCE: 'on' },
     });
     expect(mayaCue).toContain('Wait, no way');
-    expect(mayaCue).toContain('hmm,');
+    expect(mayaCue).toContain('matching the turn length budget.');
 
     // Heavy mood still stays null (never force levity)
     expect(

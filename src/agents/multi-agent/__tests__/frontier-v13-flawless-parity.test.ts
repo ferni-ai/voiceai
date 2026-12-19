@@ -112,13 +112,15 @@ describe('Frontier v13 Story-Opener Hold, Zero-Step-On Valley & Reversible Inter
     expect(res.leadMs).toBe(280);
     tracker.abort(true);
 
-    // Playful turn gives explicit concrete [laughter] guidance
+    // Playful turn gives explicit concrete [laughter] guidance without sticky stock opener
     const playful = buildHumanMicroSpeechDirective({
       personaId: 'ferni',
       transcript: 'My cat knocked my coffee off the desk on purpose.',
       turnIndex: 2,
       env: { LIVING_SONIC_TEXTURE: 'on', HUMAN_DELIGHT_PRESENCE: 'on' },
     });
-    expect(playful?.cue).toContain('[laughter] Oh man,');
+    expect(playful?.cue).toContain('[laughter] followed by a space and capitalized word');
+    expect(playful?.cue).toContain('never put a comma after [laughter]');
+    expect(playful?.cue).not.toContain('Oh man,');
   });
 });
