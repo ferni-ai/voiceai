@@ -156,3 +156,11 @@ export type { ExplainedMemory, MemoryItem, ReferenceStyle } from './interfaces/i
 export type { RememberedFact } from './recall/memory-control.js';
 export type { RecallSnapshot } from './recall/session-recall.js';
 export type { RedisCache } from './redis-cache.js';
+export {
+  queryBiTemporalFacts,
+  upsertBiTemporalFact,
+  type BiTemporalFact,
+  type BiTemporalQuery,
+  type FactProvenance,
+  type IncomingFactInput,
+} from './bitemporal-supersession.js';

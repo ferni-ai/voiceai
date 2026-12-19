@@ -16,6 +16,7 @@ import { requireAuth } from '../../../api/auth-middleware.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { handleFrontierOntologyRoutes } from './frontier-ontology.js';
 import { handleFrontierMcclRoutes } from './frontier-mccl.js';
+import { handleFrontierBiTemporalMemoryRoutes } from './frontier-bitemporal-memory.js';
 
 const log = createLogger({ module: 'BTH-API' });
 
@@ -52,6 +53,7 @@ async function dispatchFrontierBthRoutes(
   subPath: string
 ): Promise<boolean> {
   if (await handleFrontierOntologyRoutes(req, res, subPath)) return true;
+  if (await handleFrontierBiTemporalMemoryRoutes(req, res, subPath)) return true;
   return handleFrontierMcclRoutes(req, res, subPath);
 }
 
