@@ -20,6 +20,7 @@ import {
 } from '../../../services/causal-mrt/index.js';
 import { parseJsonBodySafe } from '../../../utils/ddos-protection.js';
 import { getVerifiedUserId } from '../request-identity.js';
+import { handleHorizon0VocalBiomarkersRoutes } from './horizon0-vocal-biomarkers.js';
 
 const MAX_RECORDS = 500;
 
@@ -95,6 +96,9 @@ export async function handleFrontierMrtRoutes(
   res: ServerResponse,
   pathname: string
 ): Promise<boolean> {
+  if (pathname === '/wearables/horizon0/vocal-biomarkers') {
+    return handleHorizon0VocalBiomarkersRoutes(req, res, pathname);
+  }
   if (pathname !== '/wearables/causal-mrt') return false;
   if (!flagOn('FRONTIER_MRT_WCLS')) return false;
 
