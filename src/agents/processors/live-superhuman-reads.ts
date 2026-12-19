@@ -19,7 +19,9 @@
  * @module agents/processors/live-superhuman-reads
  */
 
+import { flagOn } from '../../config/env-flag.js';
 import type { RecallTriggerResult } from '../../intelligence/triggers/recall-trigger-engine.js';
+import { claimProactiveSlot, peekProactiveSlot } from '../../memory/index.js';
 import type { JoyAmplificationResult, JoyMemoryPool } from '../../memory/index.js';
 import type { LiveSuperhumanContext } from './live-superhuman-injections.js';
 
@@ -145,16 +147,21 @@ async function loadEmotionalTrajectoryAsync(
 }
 
 /**
- * Load recall triggers (Phase 10)
- * Detects anniversaries, pattern matches, commitment reminders, relationship gaps
+ * Load recall triggers (Phase 10, S5).
+ * With PROACTIVE_BUDGET on, a surfacing trigger takes the call's one proactive slot
+ * (PROACTIVE_PER_CALL_MAX = 1) and records the engine's per-trigger cooldown. Off, the
+ * read is unchanged: no slot, and no cooldown recorded.
  */
 async function loadRecallTriggersAsync(
   ctx: LiveSuperhumanContext
 ): Promise<RecallTriggerResult | null> {
   try {
-    const { detectRecallTriggers } =
-      await import('../../intelligence/triggers/recall-trigger-engine.js');
-    const result = await detectRecallTriggers({
+    const budgetOn = flagOn('PROACTIVE_BUDGET');
+    if (budgetOn && ctx.sessionId && peekProactiveSlot(ctx.sessionId) !== undefined) {
+      return null;
+    }
+    const mod = await import('../../intelligence/triggers/recall-trigger-engine.js');
+    const result = await mod.detectRecallTriggers({
       userId: ctx.userId,
       sessionId: ctx.sessionId,
       transcript: ctx.userText,
@@ -163,6 +170,10 @@ async function loadRecallTriggersAsync(
       mentionedEntities: ctx.analysis.topics?.detected || [],
       turnNumber: ctx.turnCount,
     });
+    if (budgetOn && result?.shouldSurface && result.bestTrigger) {
+      if (ctx.sessionId && !claimProactiveSlot(ctx.sessionId, 'recall-trigger').ok) return null;
+      mod.recordTriggerSurfaced(result.bestTrigger.id);
+    }
     return result;
   } catch {
     return null;
