@@ -23,6 +23,7 @@ import {
 } from '../../../services/life-pareto/index.js';
 import type { CausalGraphSpec, DailyObservation } from '../../../services/personal-scm/index.js';
 import { parseJsonBodySafe } from '../../../utils/ddos-protection.js';
+import { handleBeyond2030HysteresisRoutes } from './beyond2030-hysteresis.js';
 
 const MAX_VARIABLES = 16;
 const MAX_OBSERVATIONS = 365;
@@ -185,6 +186,7 @@ export async function handleFrontierParetoRoutes(
   res: ServerResponse,
   pathname: string
 ): Promise<boolean> {
+  if (await handleBeyond2030HysteresisRoutes(req, res, pathname)) return true;
   if (pathname !== '/api/ambient-mode/life-pareto') return false;
   if (!flagOn('FRONTIER_PARETO_PRECOMPILER')) return false;
 
