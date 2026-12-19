@@ -418,6 +418,7 @@ jobs:
           # Android app links (apps/web/scripts/asset-links.ts): the signing
           # SHA-256 fingerprint(s), comma separated. Unset serves [] as before.
           ANDROID_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
+          ANDROID_NATIVE_CERT_SHA256: ${{ vars.ANDROID_NATIVE_CERT_SHA256 }}
 
       # Authenticate only after dependency installation and frontend build complete.
       - name: Authenticate to Google Cloud
