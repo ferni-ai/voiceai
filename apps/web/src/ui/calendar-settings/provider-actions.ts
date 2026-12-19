@@ -97,15 +97,19 @@ export async function loadNotificationPreferences(wrapper: HTMLElement | null): 
   }
 }
 
-export async function saveNotificationPreference(setting: string, enabled: boolean): Promise<void> {
+export async function saveNotificationPreference(
+  setting: string,
+  enabled: boolean
+): Promise<boolean> {
   try {
-    await apiPost('/api/calendar/notification-preferences', {
+    const res = await apiPost('/api/calendar/notification-preferences', {
       userId: getCalendarAccountId(),
       setting,
       enabled,
     });
+    return res.ok;
   } catch {
-    // Silently fail - will try again on next toggle
+    return false;
   }
 }
 
@@ -113,7 +117,8 @@ export async function postProviderAction(
   provider: 'google' | 'apple' | 'outlook',
   action: 'disconnect' | 'sync'
 ): Promise<void> {
-  await apiPost(`/calendar/${provider}/${action}`, { user_id: getCalendarAccountId() });
+  const res = await apiPost(`/calendar/${provider}/${action}`, { user_id: getCalendarAccountId() });
+  if (!res.ok) throw new Error(res.error || `Failed to ${action} ${provider} calendar`);
 }
 
 export interface CalendarActionHandlers {
