@@ -40,7 +40,7 @@ const GCS_BASE_URL = GCS_BUCKET ? `https://storage.googleapis.com/${GCS_BUCKET}`
 // TYPES
 // ============================================================================
 
-export type AnsweredBy =
+type AnsweredBy =
   | 'human'
   | 'machine_start'
   | 'machine_end_beep'
@@ -65,7 +65,7 @@ export interface CallRouting {
   reason: string;
 }
 
-export interface VoicemailContext {
+interface VoicemailContext {
   recipientName: string;
   personaId: string;
   purpose: string;
@@ -111,7 +111,7 @@ const VOICEMAIL_TEMPLATES = {
     `So proud of you. Call me back when you can - I want to hear all about it!`,
 };
 
-export type VoicemailTemplate = keyof typeof VOICEMAIL_TEMPLATES;
+type VoicemailTemplate = keyof typeof VOICEMAIL_TEMPLATES;
 
 // ============================================================================
 // MAIN SERVICE
@@ -239,7 +239,7 @@ export function routeBasedOnDetection(
 /**
  * Generate a voicemail message with persona voice
  */
-export async function generateVoicemailAudio(
+async function generateVoicemailAudio(
   template: VoicemailTemplate,
   context: VoicemailContext
 ): Promise<{ audioUrl: string; message: string } | null> {
@@ -273,7 +273,7 @@ export async function generateVoicemailAudio(
 /**
  * Generate enhanced voicemail with call template
  */
-export async function generateSmartVoicemail(
+async function generateSmartVoicemail(
   templateType: CallTemplateType,
   context: CallContext
 ): Promise<{ audioUrl: string; message: string } | null> {

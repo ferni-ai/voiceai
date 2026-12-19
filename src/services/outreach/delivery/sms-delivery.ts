@@ -127,7 +127,7 @@ export function isSMSDeliveryAvailable(): boolean {
 /**
  * Get Twilio client for webhook handling
  */
-export function getTwilioClient(): Twilio.Twilio | null {
+function getTwilioClient(): Twilio.Twilio | null {
   return twilioClient;
 }
 
@@ -440,7 +440,7 @@ export function getDeliveryRecord(messageSid: string): DeliveryRecord | undefine
 /**
  * Get all delivery records for a user
  */
-export function getUserDeliveryRecords(userId: string): DeliveryRecord[] {
+function getUserDeliveryRecords(userId: string): DeliveryRecord[] {
   return Array.from(deliveryRecords.values()).filter((r) => r.userId === userId);
 }
 
@@ -451,7 +451,7 @@ export function getUserDeliveryRecords(userId: string): DeliveryRecord[] {
 /**
  * Cancel pending retry
  */
-export function cancelPendingRetry(outreachId: string): boolean {
+function cancelPendingRetry(outreachId: string): boolean {
   const timeout = pendingRetries.get(outreachId);
   if (timeout) {
     clearTimeout(timeout);
@@ -464,7 +464,7 @@ export function cancelPendingRetry(outreachId: string): boolean {
 /**
  * Clear old delivery records
  */
-export function clearOldRecords(maxAgeHours = RECORD_TTL_HOURS): number {
+function clearOldRecords(maxAgeHours = RECORD_TTL_HOURS): number {
   const cutoff = new Date(Date.now() - maxAgeHours * 60 * 60 * 1000);
 
   let cleared = 0;
@@ -526,7 +526,7 @@ function runRecordCleanup(): void {
 /**
  * Shutdown SMS delivery
  */
-export function shutdownSMSDelivery(): void {
+function shutdownSMSDelivery(): void {
   // Stop cleanup interval
   if (cleanupInterval) {
     clearInterval(cleanupInterval);

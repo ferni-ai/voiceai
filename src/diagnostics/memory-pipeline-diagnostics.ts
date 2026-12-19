@@ -178,7 +178,7 @@ export function diagnosticUserTurnAnalyzed(
 // LEARNING ENGINE
 // ============================================================================
 
-export function diagnosticKeyMomentCaptured(
+function diagnosticKeyMomentCaptured(
   sessionId: string,
   moment: { type: string; summary: string }
 ): void {
@@ -195,7 +195,7 @@ export function diagnosticKeyMomentCaptured(
   );
 }
 
-export function diagnosticEmotionalPatternDetected(
+function diagnosticEmotionalPatternDetected(
   sessionId: string,
   emotion: string,
   intensity: number
@@ -210,7 +210,7 @@ export function diagnosticEmotionalPatternDetected(
   log.debug({ sessionId, emotion, intensity }, '🔬 [DIAG] Emotional pattern detected');
 }
 
-export function diagnosticSmallDetailExtracted(
+function diagnosticSmallDetailExtracted(
   sessionId: string,
   detail: { type: string; value: string }
 ): void {
@@ -352,7 +352,7 @@ export function diagnosticError(sessionId: string, component: string, error: str
 // DIAGNOSTIC API
 // ============================================================================
 
-export function getDiagnosticSummary(): {
+function getDiagnosticSummary(): {
   enabled: boolean;
   activeSessions: number;
   sessions: DiagnosticSession[];
@@ -364,6 +364,6 @@ export function getDiagnosticSummary(): {
   };
 }
 
-export function isMemoryDiagnosticsEnabled(): boolean {
+function isMemoryDiagnosticsEnabled(): boolean {
   return ENABLED;
 }

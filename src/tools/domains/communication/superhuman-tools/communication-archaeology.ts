@@ -36,7 +36,7 @@ const MAX_EVENTS_TO_SURFACE = 5;
  * Record a communication event the user mentioned.
  * These are conversations they TELL us about, not ones we have with them.
  */
-export async function recordCommunicationEvent(
+async function recordCommunicationEvent(
   userId: string,
   event: Omit<CommunicationEvent, 'id' | 'mentionedAt'>
 ): Promise<CommunicationEvent> {
@@ -73,7 +73,7 @@ export async function recordCommunicationEvent(
 /**
  * Get communication history with a specific contact.
  */
-export async function getConversationHistory(
+async function getConversationHistory(
   userId: string,
   contactName: string,
   options?: { limit?: number; topic?: string }
@@ -113,7 +113,7 @@ export async function getConversationHistory(
 /**
  * Get all recent communication events for a user.
  */
-export async function getRecentCommunicationEvents(
+async function getRecentCommunicationEvents(
   userId: string,
   options?: { limit?: number; daysBack?: number }
 ): Promise<CommunicationEvent[]> {
@@ -146,7 +146,7 @@ export async function getRecentCommunicationEvents(
 /**
  * Update a contact's communication profile based on new data.
  */
-export async function updateContactProfile(
+async function updateContactProfile(
   userId: string,
   contactName: string,
   update: Partial<Omit<ContactCommunicationProfile, 'contactId' | 'userId' | 'name'>>
@@ -229,7 +229,7 @@ export async function getContactProfile(
 /**
  * Detect communication patterns mentioned in a transcript.
  */
-export function detectCommunicationMention(
+function detectCommunicationMention(
   transcript: string,
   context?: { currentTopic?: string }
 ): {
@@ -316,7 +316,7 @@ export function detectCommunicationMention(
 /**
  * Learn from a mentioned conversation outcome.
  */
-export async function learnFromConversationOutcome(
+async function learnFromConversationOutcome(
   userId: string,
   contactName: string,
   outcome: {

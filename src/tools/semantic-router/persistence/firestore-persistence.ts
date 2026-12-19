@@ -160,14 +160,14 @@ export async function loadUserProfile(userId: string): Promise<PersistedUserProf
   return loadUserProfileWith(firestoreInstance, userId);
 }
 
-export async function recordToolOutcome(
+async function recordToolOutcome(
   userId: string,
   outcome: { toolId: string; success: boolean; latencyMs: number; domain?: string }
 ): Promise<void> {
   return recordToolOutcomeWith(firestoreInstance, cleanForFirestore, userId, outcome);
 }
 
-export async function updateDomainAffinity(
+async function updateDomainAffinity(
   userId: string,
   domain: string,
   update: Partial<Omit<DomainAffinity, 'domain'>>
@@ -175,15 +175,15 @@ export async function updateDomainAffinity(
   return updateDomainAffinityWith(firestoreInstance, cleanForFirestore, userId, domain, update);
 }
 
-export async function excludeTool(userId: string, toolId: string): Promise<void> {
+async function excludeTool(userId: string, toolId: string): Promise<void> {
   return excludeToolWith(firestoreInstance, cleanForFirestore, userId, toolId);
 }
 
-export async function unexcludeTool(userId: string, toolId: string): Promise<void> {
+async function unexcludeTool(userId: string, toolId: string): Promise<void> {
   return unexcludeToolWith(firestoreInstance, cleanForFirestore, userId, toolId);
 }
 
-export async function updatePersonaPreference(
+async function updatePersonaPreference(
   userId: string,
   personaId: string,
   update: Partial<Omit<PersonaToolPreference, 'personaId'>>
@@ -197,14 +197,14 @@ export async function updatePersonaPreference(
   );
 }
 
-export async function updateLearningPreferences(
+async function updateLearningPreferences(
   userId: string,
   preferences: Partial<LearningPreferences>
 ): Promise<void> {
   return updateLearningPreferencesWith(firestoreInstance, cleanForFirestore, userId, preferences);
 }
 
-export async function getEffectiveToolBoosts(
+async function getEffectiveToolBoosts(
   userId: string,
   context?: { personaId?: string; domain?: string }
 ): Promise<Record<string, number>> {
@@ -215,7 +215,7 @@ export async function createUserProfile(userId: string): Promise<PersistedUserPr
   return createUserProfileWith(firestoreInstance, cleanForFirestore, userId);
 }
 
-export async function migrateUserProfile(userId: string): Promise<PersistedUserProfile | null> {
+async function migrateUserProfile(userId: string): Promise<PersistedUserProfile | null> {
   return migrateUserProfileWith(firestoreInstance, cleanForFirestore, userId);
 }
 

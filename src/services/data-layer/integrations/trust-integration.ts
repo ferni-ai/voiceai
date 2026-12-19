@@ -758,7 +758,7 @@ interface CuriosityMentionForIndex {
  * Index a curiosity mention for semantic search
  * "You mentioned Sam a few weeks ago. How are they?"
  */
-export function indexCuriosityMention(
+function indexCuriosityMention(
   userId: string,
   mention: CuriosityMentionForIndex,
   changeType: ChangeType = 'update'
@@ -797,7 +797,7 @@ export function indexCuriosityMention(
 /**
  * Remove curiosity mention from semantic index (e.g., after follow-up)
  */
-export function deindexCuriosityMention(userId: string, mentionId: string): void {
+function deindexCuriosityMention(userId: string, mentionId: string): void {
   onStoreChange({
     storeType: 'trust' as StoreType,
     changeType: 'delete',
@@ -827,7 +827,7 @@ interface BetweenSessionThinkingForIndex {
  * Index a between-session thinking moment
  * "I've been thinking about what you said..."
  */
-export function indexBetweenSessionThinking(
+function indexBetweenSessionThinking(
   userId: string,
   thinking: BetweenSessionThinkingForIndex,
   changeType: ChangeType = 'update'
@@ -864,7 +864,7 @@ export function indexBetweenSessionThinking(
 /**
  * Remove between-session thinking from semantic index
  */
-export function deindexBetweenSessionThinking(userId: string, thinkingId: string): void {
+function deindexBetweenSessionThinking(userId: string, thinkingId: string): void {
   onStoreChange({
     storeType: 'trust' as StoreType,
     changeType: 'delete',
@@ -893,7 +893,7 @@ interface PersonaGrowthForIndex {
  * Index a persona growth moment
  * "You've changed how I think about this"
  */
-export function indexPersonaGrowth(
+function indexPersonaGrowth(
   userId: string,
   growth: PersonaGrowthForIndex,
   changeType: ChangeType = 'update'
@@ -927,7 +927,7 @@ export function indexPersonaGrowth(
 /**
  * Remove persona growth from semantic index
  */
-export function deindexPersonaGrowth(userId: string, growthId: string): void {
+function deindexPersonaGrowth(userId: string, growthId: string): void {
   onStoreChange({
     storeType: 'trust' as StoreType,
     changeType: 'delete',

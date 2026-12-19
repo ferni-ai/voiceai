@@ -249,7 +249,7 @@ function getCompletionRate(habitId: string, logs: HabitLogData[], days = 30): nu
 // TOOL DEFINITIONS
 // ============================================================================
 
-export const addHabitDef: ToolDefinition = {
+const addHabitDef: ToolDefinition = {
   id: 'addHabit',
   name: 'Add Habit',
   description: 'Create a new habit to track',
@@ -326,7 +326,7 @@ export const addHabitDef: ToolDefinition = {
   },
 };
 
-export const logHabitDef: ToolDefinition = {
+const logHabitDef: ToolDefinition = {
   id: 'logHabit',
   name: 'Log Habit',
   description: 'Mark a habit as done for today',
@@ -390,7 +390,7 @@ export const logHabitDef: ToolDefinition = {
   },
 };
 
-export const getHabitStatsDef: ToolDefinition = {
+const getHabitStatsDef: ToolDefinition = {
   id: 'getHabitStats',
   name: 'Get Habit Stats',
   description: 'Show habit statistics and streaks',
@@ -458,7 +458,7 @@ export const getHabitStatsDef: ToolDefinition = {
   },
 };
 
-export const getDueHabitsDef: ToolDefinition = {
+const getDueHabitsDef: ToolDefinition = {
   id: 'getDueHabits',
   name: 'Get Due Habits',
   description: 'Show which habits still need to be done today',
@@ -519,7 +519,7 @@ export const getDueHabitsDef: ToolDefinition = {
   },
 };
 
-export const getTendencyAdviceDef: ToolDefinition = {
+const getTendencyAdviceDef: ToolDefinition = {
   id: 'getTendencyAdvice',
   name: 'Get Tendency Advice',
   description: 'Get habit advice based on Four Tendencies personality framework',
@@ -569,7 +569,7 @@ export const getTendencyAdviceDef: ToolDefinition = {
   },
 };
 
-export const getLifeDomainsDef: ToolDefinition = {
+const getLifeDomainsDef: ToolDefinition = {
   id: 'getLifeDomains',
   name: 'Get Life Domains',
   description: 'Show life domains for organizing habits',

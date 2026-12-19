@@ -26,7 +26,7 @@ export interface TrackedTopic {
   resolved?: boolean;
 }
 
-export interface TopicTrackingContext {
+interface TopicTrackingContext {
   userId: string;
   personaId: string;
 }
@@ -357,11 +357,7 @@ export async function getTopicForProactiveMemory(
 /**
  * Load topics from user profile (for initialization)
  */
-export function loadTopicsFromProfile(
-  userId: string,
-  personaId: string,
-  topics: TrackedTopic[]
-): void {
+function loadTopicsFromProfile(userId: string, personaId: string, topics: TrackedTopic[]): void {
   const key = getKey(userId, personaId);
   topicHistory.set(
     key,
@@ -375,7 +371,7 @@ export function loadTopicsFromProfile(
 /**
  * Get all topics for saving to profile
  */
-export function getTopicsForSaving(userId: string, personaId: string): TrackedTopic[] {
+function getTopicsForSaving(userId: string, personaId: string): TrackedTopic[] {
   const key = getKey(userId, personaId);
   return topicHistory.get(key) || [];
 }
@@ -383,7 +379,7 @@ export function getTopicsForSaving(userId: string, personaId: string): TrackedTo
 /**
  * Clear topic history
  */
-export async function clearTopicHistory(userId: string, personaId?: string): Promise<void> {
+async function clearTopicHistory(userId: string, personaId?: string): Promise<void> {
   if (personaId) {
     const key = getKey(userId, personaId);
     topicHistory.delete(key);
@@ -403,7 +399,7 @@ export async function clearTopicHistory(userId: string, personaId?: string): Pro
 /**
  * Force immediate persistence (for graceful shutdown)
  */
-export async function flushTopicPersistence(): Promise<void> {
+async function flushTopicPersistence(): Promise<void> {
   if (persistenceTimer) {
     clearTimeout(persistenceTimer);
     persistenceTimer = null;
@@ -414,7 +410,7 @@ export async function flushTopicPersistence(): Promise<void> {
 /**
  * Get cache statistics for monitoring.
  */
-export function getTopicTrackingStats(): { users: number; entries: number } {
+function getTopicTrackingStats(): { users: number; entries: number } {
   const users = new Set<string>();
   let entries = 0;
   for (const [key, topics] of topicHistory) {
@@ -441,7 +437,7 @@ export function clearAllTopicHistory(): void {
 /**
  * Register with SessionDataManager (call during initialization).
  */
-export async function registerTopicTrackingWithSessionManager(): Promise<void> {
+async function registerTopicTrackingWithSessionManager(): Promise<void> {
   try {
     const { getSessionDataManager } = await import('./session-data-manager.js');
     getSessionDataManager().registerService({

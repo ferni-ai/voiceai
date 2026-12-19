@@ -49,7 +49,7 @@ interface SchedulePracticeRequest {
  *
  * Returns smart time slot suggestions based on calendar free time.
  */
-export async function handleTimeSuggestions(
+async function handleTimeSuggestions(
   req: IncomingMessage,
   res: ServerResponse,
   parsedUrl: URL
@@ -99,7 +99,7 @@ export async function handleTimeSuggestions(
  *
  * Creates a practice with optional calendar events.
  */
-export async function handleSchedulePractice(
+async function handleSchedulePractice(
   req: IncomingMessage,
   res: ServerResponse,
   parsedUrl: URL
@@ -175,7 +175,7 @@ export async function handleSchedulePractice(
  *
  * Removes calendar events for a practice (keeps the practice itself).
  */
-export async function handleDeletePracticeCalendar(
+async function handleDeletePracticeCalendar(
   req: IncomingMessage,
   res: ServerResponse,
   parsedUrl: URL,
@@ -220,7 +220,7 @@ export async function handleDeletePracticeCalendar(
  *
  * Returns pre-practice briefings for upcoming practices.
  */
-export async function handlePracticeBriefings(
+async function handlePracticeBriefings(
   req: IncomingMessage,
   res: ServerResponse,
   parsedUrl: URL
@@ -263,7 +263,7 @@ export async function handlePracticeBriefings(
  *
  * Returns practice suggestions based on calendar patterns.
  */
-export async function handlePatternSuggestions(
+async function handlePatternSuggestions(
   req: IncomingMessage,
   res: ServerResponse,
   parsedUrl: URL
@@ -301,7 +301,7 @@ export async function handlePatternSuggestions(
  *
  * Returns all practices for the user.
  */
-export async function handleGetPractices(
+async function handleGetPractices(
   req: IncomingMessage,
   res: ServerResponse,
   parsedUrl: URL

@@ -25,7 +25,7 @@ export const BRAND_TEXT_PRIMARY = '#2C2520';
 /**
  * Paper Cream - Background color
  */
-export const BRAND_BACKGROUND = '#FFFDFB';
+const BRAND_BACKGROUND = '#FFFDFB';
 
 // ============================================================================
 // PERSONA COLORS
@@ -35,7 +35,7 @@ export const BRAND_BACKGROUND = '#FFFDFB';
  * Persona primary colors for server-side use (emails, notifications, API responses)
  * These should match design-system/tokens/colors.json → personas
  */
-export const PERSONA_COLORS = {
+const PERSONA_COLORS = {
   ferni: '#4a6741', // Sage green
   'maya-santos': '#a67a6a', // Warm terracotta
   'alex-chen': '#5a6b8a', // Professional blue
@@ -47,7 +47,7 @@ export const PERSONA_COLORS = {
 /**
  * Persona secondary colors (darker variant for gradients)
  */
-export const PERSONA_SECONDARY_COLORS = {
+const PERSONA_SECONDARY_COLORS = {
   ferni: '#3d5a35',
   'maya-santos': '#8a635a',
   'alex-chen': '#4a5a73',
@@ -59,7 +59,7 @@ export const PERSONA_SECONDARY_COLORS = {
 /**
  * Persona glow colors (with alpha for effects)
  */
-export const PERSONA_GLOW_COLORS = {
+const PERSONA_GLOW_COLORS = {
   ferni: 'rgba(74, 103, 65, 0.5)',
   'maya-santos': 'rgba(166, 122, 106, 0.5)',
   'alex-chen': 'rgba(90, 107, 138, 0.5)',
@@ -101,7 +101,7 @@ export function getPersonaGlowColor(personaId: string): string {
 // STATUS COLORS
 // ============================================================================
 
-export const STATUS_COLORS = {
+const STATUS_COLORS = {
   success: '#4a6741', // Ferni green for positive states
   warning: '#b8956a', // Nayan gold for warnings
   error: '#c4856a', // Jordan coral for errors

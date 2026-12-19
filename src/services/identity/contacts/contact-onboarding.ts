@@ -283,7 +283,7 @@ export async function completeOnboarding(
 /**
  * Mark that we've asked for contact info (to avoid repeated prompts)
  */
-export async function markAskedForContact(userId: string): Promise<void> {
+async function markAskedForContact(userId: string): Promise<void> {
   const state = await getOnboardingState(userId);
   state.hasAskedForContact = true;
   state.lastPromptTime = new Date();
@@ -297,7 +297,7 @@ export async function markAskedForContact(userId: string): Promise<void> {
 /**
  * Determine if we should prompt for contact info
  */
-export async function shouldPromptForContact(userId: string, turnCount: number): Promise<boolean> {
+async function shouldPromptForContact(userId: string, turnCount: number): Promise<boolean> {
   const state = await getOnboardingState(userId);
 
   // Already have contact info
@@ -330,7 +330,7 @@ export async function shouldPromptForContact(userId: string, turnCount: number):
  * - Opt-in feeling, no pressure
  * - Warm, not transactional
  */
-export function getContactPrompt(
+function getContactPrompt(
   context: 'commitment' | 'goal' | 'reminder' | 'general' | 'emotional' | 'celebration'
 ): string {
   const prompts: Record<string, string[]> = {
@@ -397,9 +397,7 @@ export function getContactPrompt(
  * Get a warm Ferni-style opener to the phone ask based on conversation flow
  * This makes the ask feel natural, not like a system prompt
  */
-export function getPhoneAskOpener(
-  relationshipStage: 'new' | 'building' | 'established' | 'deep'
-): string {
+function getPhoneAskOpener(relationshipStage: 'new' | 'building' | 'established' | 'deep'): string {
   const openers: Record<string, string[]> = {
     new: ['Oh, one thing -', 'Hey, random question -', 'By the way -'],
     building: [
@@ -430,7 +428,7 @@ export function getPhoneAskOpener(
  * Not: "Your preferences have been saved to our database"
  * Yes: "I'm really glad we can stay connected"
  */
-export function getConfirmationMessage(contactInfo: UserContactInfo): string {
+function getConfirmationMessage(contactInfo: UserContactInfo): string {
   // Simple, warm confirmations
   const warmConfirmations = [
     "Got it. I'm really glad we can stay connected now.",
@@ -472,7 +470,7 @@ export function getConfirmationMessage(contactInfo: UserContactInfo): string {
  * Process a user message for contact info and onboarding
  * Call this from the voice agent on each user turn
  */
-export async function processMessageForOnboarding(
+async function processMessageForOnboarding(
   userId: string,
   message: string,
   turnCount: number

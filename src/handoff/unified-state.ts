@@ -204,7 +204,7 @@ export function getHandoffState(sessionId: string): InternalSessionState {
 /**
  * Get immutable snapshot of session state.
  */
-export function getHandoffSnapshot(sessionId: string): HandoffStateSnapshot {
+function getHandoffSnapshot(sessionId: string): HandoffStateSnapshot {
   const state = getHandoffState(sessionId);
   return createSnapshot(state);
 }
@@ -299,7 +299,7 @@ const SESSION_DRAINING_WINDOW_MS = 3000;
  *
  * The draining window prevents "Cannot call waitForPlayout from inside function tool" errors.
  */
-export function isSessionDraining(sessionId: string): boolean {
+function isSessionDraining(sessionId: string): boolean {
   const state = getHandoffState(sessionId);
 
   // If handoff is actively in progress, we're not "draining" yet
@@ -523,7 +523,7 @@ export function recordToolExecution(sessionId: string, record: ToolExecutionReco
 /**
  * Record a routing query for handoff context transfer.
  */
-export function recordRoutingHistory(
+function recordRoutingHistory(
   sessionId: string,
   query: string,
   matches: Array<{ toolId: string; confidence: number }>
@@ -545,7 +545,7 @@ export function recordRoutingHistory(
 /**
  * Get tool execution context for handoff.
  */
-export function getToolContext(sessionId: string): ToolExecutionContext {
+function getToolContext(sessionId: string): ToolExecutionContext {
   return getHandoffState(sessionId).toolExecutionContext;
 }
 
@@ -601,7 +601,7 @@ export function markPersonaMet(sessionId: string, personaId: string, topic?: str
 /**
  * Get per-persona meeting count.
  */
-export function getPersonaMeetingCount(sessionId: string, personaId: string): number {
+function getPersonaMeetingCount(sessionId: string, personaId: string): number {
   const normalized = normalizeAgentIdSync(personaId);
   return getHandoffState(sessionId).perPersonaMeetingCount.get(normalized) || 0;
 }
@@ -640,7 +640,7 @@ function emitStateChange(
 /**
  * Subscribe to state changes for a session.
  */
-export function onStateChange(sessionId: string, listener: StateChangeListener): () => void {
+function onStateChange(sessionId: string, listener: StateChangeListener): () => void {
   const state = getHandoffState(sessionId);
   state.events.on('change', listener);
   return () => state.events.off('change', listener);
@@ -649,7 +649,7 @@ export function onStateChange(sessionId: string, listener: StateChangeListener):
 /**
  * Subscribe to global state changes (all sessions).
  */
-export function onGlobalStateChange(listener: StateChangeListener): () => void {
+function onGlobalStateChange(listener: StateChangeListener): () => void {
   globalEvents.on('change', listener);
   return () => globalEvents.off('change', listener);
 }
@@ -738,23 +738,23 @@ registerInterval(
 /**
  * @deprecated Use getHandoffQueueState instead
  */
-export const getHandoffSessionState = getHandoffQueueState;
+const getHandoffSessionState = getHandoffQueueState;
 
 /**
  * @deprecated Use clearSession instead
  */
-export const clearHandoffSessionState = clearSession;
+const clearHandoffSessionState = clearSession;
 
 /**
  * @deprecated Use markHandoffStarted instead
  */
-export function startHandoffInProgress(sessionId: string, targetPersonaId: string): void {
+function startHandoffInProgress(sessionId: string, targetPersonaId: string): void {
   markHandoffStarted(sessionId, targetPersonaId);
 }
 
 /**
  * @deprecated Use markHandoffCompleted instead
  */
-export function endHandoffInProgress(sessionId: string): void {
+function endHandoffInProgress(sessionId: string): void {
   markHandoffCompleted(sessionId, true);
 }

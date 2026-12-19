@@ -126,7 +126,7 @@ export async function saveLifeAutomationData<T extends object>(
 /**
  * Delete data for a specific life automation domain
  */
-export async function deleteLifeAutomationData(
+async function deleteLifeAutomationData(
   userId: string,
   domain: LifeAutomationDomain
 ): Promise<FirestoreOperationResult<void>> {
@@ -159,7 +159,7 @@ export function isFirestoreAvailable(): boolean {
 /**
  * Batch save multiple domains at once (for migrations or bulk updates)
  */
-export async function batchSaveLifeAutomationData(
+async function batchSaveLifeAutomationData(
   userId: string,
   domains: Array<{ domain: LifeAutomationDomain; data: object }>
 ): Promise<FirestoreOperationResult<void>> {
@@ -191,7 +191,7 @@ export async function batchSaveLifeAutomationData(
 /**
  * Get all life automation data for a user (for exports or migrations)
  */
-export async function getAllLifeAutomationData(
+async function getAllLifeAutomationData(
   userId: string
 ): Promise<Record<LifeAutomationDomain, unknown>> {
   const db = getFirestoreDb();
@@ -235,7 +235,7 @@ export async function getAllLifeAutomationData(
  * Migrate data from in-memory storage to Firestore
  * Used during the transition from Map-based to Firestore-based storage
  */
-export async function migrateToFirestore<T extends object>(
+async function migrateToFirestore<T extends object>(
   userId: string,
   domain: LifeAutomationDomain,
   inMemoryData: T
@@ -261,7 +261,7 @@ export async function migrateToFirestore<T extends object>(
 /**
  * Check if user has any life automation data in Firestore
  */
-export async function hasLifeAutomationData(userId: string): Promise<boolean> {
+async function hasLifeAutomationData(userId: string): Promise<boolean> {
   const db = getFirestoreDb();
   if (!db) {
     return false;

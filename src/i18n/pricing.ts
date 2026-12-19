@@ -15,7 +15,7 @@ import { type SupportedLocale, DEFAULT_LOCALE } from './types.js';
 
 export type CurrencyCode = 'USD' | 'EUR' | 'GBP' | 'JPY' | 'KRW' | 'CNY' | 'TWD' | 'SAR' | 'ILS';
 
-export interface CurrencyConfig {
+interface CurrencyConfig {
   code: CurrencyCode;
   symbol: string;
   symbolPosition: 'before' | 'after';
@@ -24,7 +24,7 @@ export interface CurrencyConfig {
   decimalSeparator: string;
 }
 
-export interface TierPricing {
+interface TierPricing {
   /** Price in the currency's smallest unit (cents, yen, etc.) */
   amountInSmallestUnit: number;
   /** Human-readable formatted price */
@@ -43,7 +43,7 @@ export interface LocalePricing {
 // CURRENCY CONFIGURATIONS
 // ============================================================================
 
-export const CURRENCY_CONFIG: Record<CurrencyCode, CurrencyConfig> = {
+const CURRENCY_CONFIG: Record<CurrencyCode, CurrencyConfig> = {
   USD: {
     code: 'USD',
     symbol: '$',
@@ -167,7 +167,7 @@ const TIER_PRICING: Record<CurrencyCode, { friend: number; partner: number }> = 
  *
  * Note: Set these via environment variables in production
  */
-export interface StripePriceIds {
+interface StripePriceIds {
   friend: string;
   partner: string;
 }
@@ -292,7 +292,7 @@ export function getStripePriceId(
 /**
  * Get all Stripe price IDs for a currency
  */
-export function getStripePriceIdsForCurrency(currency: CurrencyCode): StripePriceIds {
+function getStripePriceIdsForCurrency(currency: CurrencyCode): StripePriceIds {
   return DEFAULT_STRIPE_PRICE_IDS[currency];
 }
 
@@ -332,7 +332,7 @@ export function detectCurrencyFromHeader(acceptLanguage: string | undefined): Cu
 // EXPORTS
 // ============================================================================
 
-export const pricing = {
+const pricing = {
   formatPrice,
   getPricingForLocale,
   getCurrencyForLocale,

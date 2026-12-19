@@ -25,7 +25,7 @@ export type GameType =
  * Future game types (not yet implemented)
  * These are defined separately to allow type-safe feature flags
  */
-export type FutureGameType =
+type FutureGameType =
   | 'song-dedication' // Dedicate a song to someone
   | 'music-trivia'; // Music knowledge questions (requires trivia database)
 
@@ -34,7 +34,7 @@ export type FutureGameType =
  */
 export type AllGameTypes = GameType | FutureGameType;
 
-export type GameStatus = 'idle' | 'active' | 'paused' | 'completed';
+type GameStatus = 'idle' | 'active' | 'paused' | 'completed';
 
 // ============================================================================
 // GAME STATE
@@ -97,7 +97,7 @@ export interface NameThatTuneData {
   playedSongs: string[];
 }
 
-export interface NameThatTuneConfig {
+interface NameThatTuneConfig {
   /** Number of rounds */
   rounds: number;
   /** Difficulty: easy (full 30s), medium (15s), hard (5s) */
@@ -233,7 +233,7 @@ export interface MoodDJChallengeData {
 // SONG DEDICATION
 // ============================================================================
 
-export interface SongDedicationData {
+interface SongDedicationData {
   /** Who the song is for */
   dedicateTo: string | null;
   /** Relationship to the person */
@@ -254,7 +254,7 @@ export interface SongDedicationData {
 // MUSIC TRIVIA
 // ============================================================================
 
-export interface MusicTriviaData {
+interface MusicTriviaData {
   /** Current question */
   currentQuestion: {
     question: string;

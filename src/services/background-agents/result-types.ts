@@ -117,7 +117,7 @@ export type BackgroundResult = z.infer<typeof BackgroundResultSchema>;
 /**
  * On-behalf call result (existing functionality, now unified)
  */
-export const CallResultSchema = BackgroundResultSchema.extend({
+const CallResultSchema = BackgroundResultSchema.extend({
   type: z.literal('on_behalf_call'),
   callSpecific: z
     .object({
@@ -135,7 +135,7 @@ export type CallResult = z.infer<typeof CallResultSchema>;
 /**
  * Research task result (Peter's specialty)
  */
-export const ResearchResultSchema = BackgroundResultSchema.extend({
+const ResearchResultSchema = BackgroundResultSchema.extend({
   type: z.literal('research_complete'),
   researchSpecific: z
     .object({
@@ -159,7 +159,7 @@ export type ResearchResult = z.infer<typeof ResearchResultSchema>;
 /**
  * Reservation result (Jordan's specialty)
  */
-export const ReservationResultSchema = BackgroundResultSchema.extend({
+const ReservationResultSchema = BackgroundResultSchema.extend({
   type: z.literal('reservation_made'),
   reservationSpecific: z
     .object({
@@ -178,7 +178,7 @@ export type ReservationResult = z.infer<typeof ReservationResultSchema>;
 /**
  * Follow-up sent result (Alex's specialty)
  */
-export const FollowUpResultSchema = BackgroundResultSchema.extend({
+const FollowUpResultSchema = BackgroundResultSchema.extend({
   type: z.literal('follow_up_sent'),
   followUpSpecific: z
     .object({
@@ -197,7 +197,7 @@ export type FollowUpResult = z.infer<typeof FollowUpResultSchema>;
 /**
  * Commitment check result (Maya's specialty)
  */
-export const CommitmentCheckResultSchema = BackgroundResultSchema.extend({
+const CommitmentCheckResultSchema = BackgroundResultSchema.extend({
   type: z.literal('commitment_check'),
   commitmentSpecific: z
     .object({

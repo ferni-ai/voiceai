@@ -33,7 +33,7 @@ export function isProduction(): boolean {
 /**
  * Check if we're running in development mode.
  */
-export function isDevelopment(): boolean {
+function isDevelopment(): boolean {
   return !isProduction();
 }
 
@@ -45,7 +45,7 @@ export function isDevelopment(): boolean {
  * Core security headers applied to all responses.
  * These protect against XSS, clickjacking, MIME sniffing, and more.
  */
-export function getSecurityHeaders(): Record<string, string> {
+function getSecurityHeaders(): Record<string, string> {
   const headers: Record<string, string> = {
     // Prevent clickjacking - don't allow embedding in frames
     'X-Frame-Options': 'DENY',
@@ -195,7 +195,7 @@ export { isOriginAllowed, getAllowedOrigins, getCorsOrigin };
 /**
  * Get all headers for an API response (security + CORS).
  */
-export function getResponseHeaders(origin?: string): Record<string, string> {
+function getResponseHeaders(origin?: string): Record<string, string> {
   return {
     ...getAPISecurityHeaders(),
     ...getCorsHeaders(origin),
@@ -212,7 +212,7 @@ export function getResponseHeaders(origin?: string): Record<string, string> {
  *
  * @throws Error if critical security config is missing in production
  */
-export function validateProductionSecurity(): void {
+function validateProductionSecurity(): void {
   if (!isProduction()) {
     log.info('Development mode - skipping production security validation');
     return;
@@ -248,7 +248,7 @@ export function validateProductionSecurity(): void {
 /**
  * Maximum request body sizes by type.
  */
-export const REQUEST_SIZE_LIMITS = {
+const REQUEST_SIZE_LIMITS = {
   /** Standard JSON API requests */
   json: 1024 * 1024, // 1MB
 
@@ -265,7 +265,7 @@ export const REQUEST_SIZE_LIMITS = {
 /**
  * Check if request body size is within limits.
  */
-export function isRequestSizeAllowed(
+function isRequestSizeAllowed(
   contentLength: number | undefined,
   type: keyof typeof REQUEST_SIZE_LIMITS = 'json'
 ): boolean {

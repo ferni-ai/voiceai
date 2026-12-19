@@ -15,7 +15,7 @@ import type { StoredMemory, RecallQuery } from '../../memory/unified-store/types
 /**
  * Memory query interface for tools
  */
-export interface MemoryQuery {
+interface MemoryQuery {
   /** Natural language query */
   query?: string;
 
@@ -44,7 +44,7 @@ export interface MemoryQuery {
 /**
  * Memory result for tools
  */
-export interface MemoryResult {
+interface MemoryResult {
   /** Retrieved memories */
   memories: StoredMemory[];
 
@@ -61,7 +61,7 @@ export interface MemoryResult {
 /**
  * Memory capture request
  */
-export interface MemoryCaptureRequest {
+interface MemoryCaptureRequest {
   /** Content to capture */
   content: string;
 
@@ -159,7 +159,7 @@ export interface MemoryAwareToolContext {
 /**
  * User context summary for quick tool decisions
  */
-export interface UserContextSummary {
+interface UserContextSummary {
   /** Active commitments count */
   activeCommitments: number;
 
@@ -183,7 +183,7 @@ export interface UserContextSummary {
 /**
  * Configuration for memory-aware tools
  */
-export interface MemoryAwareToolConfig {
+interface MemoryAwareToolConfig {
   /** Whether to auto-capture tool usage as memories */
   autoCaptureUsage: boolean;
 
@@ -200,7 +200,7 @@ export interface MemoryAwareToolConfig {
 /**
  * Default memory-aware tool config
  */
-export const DEFAULT_MEMORY_AWARE_CONFIG: MemoryAwareToolConfig = {
+const DEFAULT_MEMORY_AWARE_CONFIG: MemoryAwareToolConfig = {
   autoCaptureUsage: true,
   surfaceRelevantMemories: true,
   maxSurfacedMemories: 3,
@@ -210,7 +210,7 @@ export const DEFAULT_MEMORY_AWARE_CONFIG: MemoryAwareToolConfig = {
 /**
  * Tool execution with memory context
  */
-export interface MemoryAwareToolExecution<TInput, TOutput> {
+interface MemoryAwareToolExecution<TInput, TOutput> {
   /** Tool name */
   toolName: string;
 

@@ -16,10 +16,10 @@
  */
 import { isValidGameType } from '../../services/social/game-types.js';
 
-export const MAX_SCORE = 100_000;
-export const MAX_TIME_MS = 60 * 60 * 1000;
-export const MAX_QUESTIONS = 100;
-export const MAX_COUNT = 1_000_000;
+const MAX_SCORE = 100_000;
+const MAX_TIME_MS = 60 * 60 * 1000;
+const MAX_QUESTIONS = 100;
+const MAX_COUNT = 1_000_000;
 const CHALLENGE_TYPES: readonly unknown[] = ['score-beat', 'speed-beat', 'taste-match'];
 
 const inRange = (value: unknown, max: number): value is number =>
@@ -33,7 +33,7 @@ export const isOptionalTime = (value: unknown): value is number | undefined =>
   value === undefined || inRange(value, MAX_TIME_MS);
 
 /** An optional whole number from 0 to `max`. */
-export const isOptionalCount = (value: unknown, max = MAX_COUNT): boolean =>
+const isOptionalCount = (value: unknown, max = MAX_COUNT): boolean =>
   value === undefined || (Number.isInteger(value) && inRange(value, max));
 
 /**

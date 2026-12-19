@@ -25,7 +25,7 @@ const logger = createLogger({ module: 'SuperhumanPersistence' });
 /**
  * Complete superhuman data for a user
  */
-export interface SuperhumanUserData {
+interface SuperhumanUserData {
   userId: string;
   memories: SuperhumanMemoryData[];
   patterns: SuperhumanPatternData[];
@@ -50,7 +50,7 @@ export interface SuperhumanStore {
 /**
  * Convert engine exports to persistence format
  */
-export function convertMemoriesToPersistence(
+function convertMemoriesToPersistence(
   memories: Array<{
     id: string;
     type: string;
@@ -81,7 +81,7 @@ export function convertMemoriesToPersistence(
 /**
  * Convert pattern data to persistence format
  */
-export function convertPatternsToPersistence(
+function convertPatternsToPersistence(
   patterns: Array<{
     type: string;
     description: string;
@@ -102,7 +102,7 @@ export function convertPatternsToPersistence(
 /**
  * Convert learning data to persistence format
  */
-export function convertLearningToPersistence(learning: {
+function convertLearningToPersistence(learning: {
   topicTransitions: Array<{ from: string; to: string; count: number }>;
   baseline: {
     avgValence: number;
@@ -207,7 +207,7 @@ export async function loadSuperhumanData(
 /**
  * Save superhuman data at session end
  */
-export async function saveSuperhumanData(
+async function saveSuperhumanData(
   userId: string,
   sessionId: string,
   store: SuperhumanStore

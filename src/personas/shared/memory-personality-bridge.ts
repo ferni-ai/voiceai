@@ -55,7 +55,7 @@ export interface MemoryCallback {
   createdAt: Date;
 }
 
-export interface MemoryPersonalityContext {
+interface MemoryPersonalityContext {
   /** Pending callbacks for this user */
   pendingCallbacks: MemoryCallback[];
 
@@ -241,7 +241,7 @@ export function createComfortCallback(pattern: string, context: string): MemoryC
 /**
  * Add a callback for a user
  */
-export function addCallback(userId: string, callback: MemoryCallback): void {
+function addCallback(userId: string, callback: MemoryCallback): void {
   const existing = userCallbacks.get(userId) || [];
   existing.push(callback);
   userCallbacks.set(userId, existing);
@@ -318,7 +318,7 @@ export function markDelivered(userId: string, callback: MemoryCallback): void {
 /**
  * Get pending callbacks count
  */
-export function getPendingCount(userId: string): number {
+function getPendingCount(userId: string): number {
   const callbacks = userCallbacks.get(userId) || [];
   return callbacks.filter((cb) => !cb.delivered).length;
 }
@@ -326,7 +326,7 @@ export function getPendingCount(userId: string): number {
 /**
  * Clear all callbacks for a user
  */
-export function clearCallbacks(userId: string): void {
+function clearCallbacks(userId: string): void {
   userCallbacks.delete(userId);
   recentlyDelivered.delete(userId);
 }
@@ -364,7 +364,7 @@ export function callbackToExpression(callback: MemoryCallback): {
 /**
  * Get memory callbacks as personality context
  */
-export function getMemoryPersonalityContext(userId: string): MemoryPersonalityContext {
+function getMemoryPersonalityContext(userId: string): MemoryPersonalityContext {
   const callbacks = userCallbacks.get(userId) || [];
 
   return {

@@ -24,7 +24,7 @@ const log = createLogger({ module: 'CloudRunWorker' });
 // TYPES
 // ============================================================================
 
-export interface PubSubPushMessage {
+interface PubSubPushMessage {
   message: {
     data: string; // Base64 encoded
     attributes?: Record<string, string>;
@@ -34,7 +34,7 @@ export interface PubSubPushMessage {
   subscription: string;
 }
 
-export interface WorkerResponse {
+interface WorkerResponse {
   success: boolean;
   messageId?: string;
   error?: string;
@@ -52,7 +52,7 @@ const messageHandlers = new Map<string, MessageHandler>();
 /**
  * Register a message handler
  */
-export function registerHandler(messageType: string, handler: MessageHandler): void {
+function registerHandler(messageType: string, handler: MessageHandler): void {
   messageHandlers.set(messageType, handler);
   log.debug({ messageType }, 'Handler registered');
 }
@@ -60,7 +60,7 @@ export function registerHandler(messageType: string, handler: MessageHandler): v
 /**
  * Initialize default handlers
  */
-export async function initializeDefaultHandlers(): Promise<void> {
+async function initializeDefaultHandlers(): Promise<void> {
   // Embedding handlers
   registerHandler('embedding:generate', async (msg) => {
     log.debug({ type: msg.type, data: msg.data }, 'Processing embedding:generate');
@@ -125,7 +125,7 @@ export async function initializeDefaultHandlers(): Promise<void> {
  * app.listen(process.env.PORT || 8080);
  * ```
  */
-export async function handlePubSubPush(
+async function handlePubSubPush(
   req: { body: PubSubPushMessage },
   res: { status: (code: number) => { json: (data: WorkerResponse) => void } }
 ): Promise<void> {

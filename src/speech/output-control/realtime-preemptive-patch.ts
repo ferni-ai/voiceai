@@ -36,7 +36,7 @@ const log = getLogger().child({ module: 'RealtimePreemptivePatch' });
 /**
  * Partial transcript event from RealtimeModel
  */
-export interface PartialTranscriptEvent {
+interface PartialTranscriptEvent {
   itemId: string;
   transcript: string;
   isFinal: boolean;
@@ -45,7 +45,7 @@ export interface PartialTranscriptEvent {
 /**
  * Preemptive action to take
  */
-export interface PreemptiveAction {
+interface PreemptiveAction {
   /** Type of action */
   type: 'cache_hit' | 'context_prepared' | 'anticipation_ready' | 'none';
   /** Anticipated response if available */
@@ -61,7 +61,7 @@ export interface PreemptiveAction {
 /**
  * Callback for when preemptive action is ready
  */
-export type PreemptiveCallback = (action: PreemptiveAction) => void;
+type PreemptiveCallback = (action: PreemptiveAction) => void;
 
 // ============================================================================
 // CONFIGURATION
@@ -89,7 +89,7 @@ const CONFIG = {
 // PREEMPTIVE PROCESSOR
 // ============================================================================
 
-export class RealtimePreemptiveProcessor {
+class RealtimePreemptiveProcessor {
   private sessionId: string;
   private lastProcessedTranscript = '';
   private lastProcessedTime = 0;
@@ -382,7 +382,7 @@ export class RealtimePreemptiveProcessor {
  * );
  * ```
  */
-export function hookRealtimePreemptive(
+function hookRealtimePreemptive(
   sessionId: string,
   session: unknown, // voice.AgentSession - avoid importing
   callback?: PreemptiveCallback
@@ -424,7 +424,7 @@ const realtimePreemptiveRegistry = createSessionRegistry(
 
 registerGlobalRegistry(realtimePreemptiveRegistry);
 
-export function getRealtimePreemptiveProcessor(sessionId: string): RealtimePreemptiveProcessor {
+function getRealtimePreemptiveProcessor(sessionId: string): RealtimePreemptiveProcessor {
   return realtimePreemptiveRegistry.get(sessionId);
 }
 
@@ -433,6 +433,6 @@ export function resetRealtimePreemptiveProcessor(sessionId: string): void {
   log.debug({ sessionId }, '⚡ Realtime preemptive processor reset');
 }
 
-export function getActiveRealtimePreemptiveCount(): number {
+function getActiveRealtimePreemptiveCount(): number {
   return realtimePreemptiveRegistry.getActiveCount();
 }

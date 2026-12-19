@@ -69,7 +69,7 @@ function listDataToList(data: ShoppingListData, userId: string): ShoppingList {
 // TYPES
 // ============================================================================
 
-export type ListType = 'groceries' | 'household' | 'pharmacy' | 'hardware' | 'gifts' | 'other';
+type ListType = 'groceries' | 'household' | 'pharmacy' | 'hardware' | 'gifts' | 'other';
 
 export interface ShoppingItem {
   id: string;
@@ -137,7 +137,7 @@ function getShoppingCacheStats(): { users: number; entries: number } {
 /**
  * Register with SessionDataManager for proper lifecycle cleanup
  */
-export async function registerShoppingWithSessionManager(): Promise<void> {
+async function registerShoppingWithSessionManager(): Promise<void> {
   try {
     const { getSessionDataManager } = await import('../../../services/session-data-manager.js');
     getSessionDataManager().registerService({
@@ -342,7 +342,7 @@ function formatItemForSpeech(item: ShoppingItem): string {
 // CORE FUNCTIONS
 // ============================================================================
 
-export function addToList(params: { userId: string; items: string[]; listType?: ListType }): {
+function addToList(params: { userId: string; items: string[]; listType?: ListType }): {
   list: ShoppingList;
   addedItems: ShoppingItem[];
 } {
@@ -384,11 +384,7 @@ export function addToList(params: { userId: string; items: string[]; listType?: 
   return { list, addedItems };
 }
 
-export function checkOffItem(
-  userId: string,
-  itemName: string,
-  listType?: ListType
-): ShoppingItem | null {
+function checkOffItem(userId: string, itemName: string, listType?: ListType): ShoppingItem | null {
   const list = getOrCreateList(userId, listType || 'groceries');
   const item = list.items.find(
     (i) => i.name.toLowerCase().includes(itemName.toLowerCase()) && !i.isChecked
@@ -405,7 +401,7 @@ export function checkOffItem(
   return null;
 }
 
-export function removeItem(userId: string, itemName: string, listType?: ListType): boolean {
+function removeItem(userId: string, itemName: string, listType?: ListType): boolean {
   const list = getOrCreateList(userId, listType || 'groceries');
   const index = list.items.findIndex((i) => i.name.toLowerCase().includes(itemName.toLowerCase()));
 
@@ -420,7 +416,7 @@ export function removeItem(userId: string, itemName: string, listType?: ListType
   return false;
 }
 
-export function clearCheckedItems(userId: string, listType?: ListType): number {
+function clearCheckedItems(userId: string, listType?: ListType): number {
   const list = getOrCreateList(userId, listType || 'groceries');
   const originalCount = list.items.length;
   list.items = list.items.filter((i) => !i.isChecked);
@@ -431,7 +427,7 @@ export function clearCheckedItems(userId: string, listType?: ListType): number {
   return originalCount - list.items.length;
 }
 
-export function clearList(userId: string, listType?: ListType): void {
+function clearList(userId: string, listType?: ListType): void {
   const list = getOrCreateList(userId, listType || 'groceries');
   list.items = [];
   list.updatedAt = new Date();

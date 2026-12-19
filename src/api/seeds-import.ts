@@ -31,10 +31,10 @@ import { createLogger } from '../utils/safe-logger.js';
 const log = createLogger({ module: 'SeedsImport' });
 
 /** Most seeds a browser balance can bring over. */
-export const IMPORT_CAP = 1000;
+const IMPORT_CAP = 1000;
 /** A browser balance this large came from the dev "unlock all"; it imports nothing. */
-export const DEV_BALANCE = 10_000;
-export const IMPORT_KEY = 'import:local';
+const DEV_BALANCE = 10_000;
+const IMPORT_KEY = 'import:local';
 /** More owned ids than the catalog has items is not a real browser. */
 const MAX_OWNED_IDS = 100;
 
@@ -44,7 +44,7 @@ export function serverLedgerEnabled(): boolean {
 }
 
 /** Seeds a browser balance is worth on import. */
-export function importAmount(balance: number): number {
+function importAmount(balance: number): number {
   if (!(balance > 0) || balance >= DEV_BALANCE) return 0;
   return Math.min(Math.floor(balance), IMPORT_CAP);
 }
@@ -65,7 +65,7 @@ async function planOf(uid: string): Promise<unknown> {
   }
 }
 
-export interface ImportBody {
+interface ImportBody {
   imported: number;
   granted: string[];
   /** Real items the caller's plan may not have (or every item, when it couldn't be read). */

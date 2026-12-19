@@ -18,7 +18,7 @@ export interface ContactEntity {
   address?: string;
 }
 
-export interface PersonEntity {
+interface PersonEntity {
   type: 'person';
   name: string;
   relationship?: string;
@@ -26,7 +26,7 @@ export interface PersonEntity {
   context: string; // What was said about them
 }
 
-export interface DateEntity {
+interface DateEntity {
   type: 'date';
   label: string; // "mom's birthday", "anniversary"
   month?: number;
@@ -35,7 +35,7 @@ export interface DateEntity {
   recurring: boolean;
 }
 
-export interface FactEntity {
+interface FactEntity {
   type: 'fact';
   category: 'preference' | 'history' | 'trait' | 'situation';
   content: string;
@@ -60,14 +60,14 @@ export type DataIntent =
 // STORAGE ROUTING
 // ============================================================================
 
-export type StorageTarget =
+type StorageTarget =
   | 'contacts' // Phone numbers, emails, people
   | 'memory' // Facts, preferences, stories
   | 'profile' // Personal details
   | 'relationships' // Social network
   | 'calendar'; // Dates, events
 
-export interface StorageAction {
+interface StorageAction {
   target: StorageTarget;
   action: 'create' | 'update' | 'query' | 'skip';
   reason?: string; // Why this action was chosen

@@ -580,7 +580,7 @@ export async function updateProfile(
 /**
  * Check if a profile needs re-enrollment.
  */
-export function needsReEnrollment(profile: VoiceProfile): {
+function needsReEnrollment(profile: VoiceProfile): {
   needed: boolean;
   reasons: string[];
 } {

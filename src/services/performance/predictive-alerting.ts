@@ -21,7 +21,7 @@ const log = createLogger({ module: 'PredictiveAlerting' });
 // CONFIGURATION
 // ============================================================================
 
-export interface PredictiveConfig {
+interface PredictiveConfig {
   // How far ahead to look (ms)
   predictionHorizonMs: number;
 
@@ -103,7 +103,7 @@ let isRunning = false;
 /**
  * Register a metric to track for predictive alerting
  */
-export function registerMetric(
+function registerMetric(
   name: string,
   threshold: number,
   thresholdType: 'upper' | 'lower' = 'upper',
@@ -366,7 +366,7 @@ async function runPredictions(): Promise<void> {
 // LIFECYCLE
 // ============================================================================
 
-export function startPredictiveAlerting(userConfig?: Partial<PredictiveConfig>): void {
+function startPredictiveAlerting(userConfig?: Partial<PredictiveConfig>): void {
   if (isRunning) {
     log.warn('Predictive alerting already running');
     return;
@@ -409,7 +409,7 @@ export function startPredictiveAlerting(userConfig?: Partial<PredictiveConfig>):
   log.info('🔮 Predictive alerting started');
 }
 
-export function stopPredictiveAlerting(): void {
+function stopPredictiveAlerting(): void {
   if (!isRunning) return;
 
   clearNamedInterval(PREDICTION_INTERVAL_NAME);
@@ -422,7 +422,7 @@ export function stopPredictiveAlerting(): void {
 // API
 // ============================================================================
 
-export function getPredictions(): Prediction[] {
+function getPredictions(): Prediction[] {
   const predictions: Prediction[] = [];
 
   for (const series of metrics.values()) {
@@ -435,6 +435,6 @@ export function getPredictions(): Prediction[] {
   return predictions;
 }
 
-export function getMetricHistory(name: string): DataPoint[] {
+function getMetricHistory(name: string): DataPoint[] {
   return metrics.get(name)?.data || [];
 }

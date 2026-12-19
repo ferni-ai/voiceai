@@ -25,7 +25,7 @@ const log = createLogger({ module: 'MemoryLifecycle' });
 // TYPES
 // ============================================================================
 
-export interface ConsolidationSummary {
+interface ConsolidationSummary {
   consolidated: number;
   processed: number;
   groups: number;
@@ -38,7 +38,7 @@ export interface DecayResult {
   durationMs: number;
 }
 
-export interface MaintenanceResult {
+interface MaintenanceResult {
   consolidation: ConsolidationSummary;
   decay: DecayResult;
   graphPruned: number;
@@ -102,7 +102,7 @@ async function loadUserMemories(userId: string): Promise<MemoryItem[]> {
  * 3. Consolidates each group into a richer representation
  * 4. Persists the consolidated memories
  */
-export async function consolidateUserMemories(userId: string): Promise<ConsolidationSummary> {
+async function consolidateUserMemories(userId: string): Promise<ConsolidationSummary> {
   const startTime = Date.now();
   const consolidator = getMemoryConsolidator();
 
@@ -286,7 +286,7 @@ export async function applyMemoryDecay(userId: string): Promise<DecayResult> {
  * Removes connections that have fallen below a threshold strength,
  * keeping the graph focused on meaningful relationships.
  */
-export async function pruneMemoryGraph(userId: string): Promise<number> {
+async function pruneMemoryGraph(userId: string): Promise<number> {
   const db = getFirestoreDb();
   if (!db) return 0;
 
@@ -327,7 +327,7 @@ export async function pruneMemoryGraph(userId: string): Promise<number> {
  * 2. Decay application
  * 3. Graph pruning
  */
-export async function runMemoryMaintenance(userId: string): Promise<MaintenanceResult> {
+async function runMemoryMaintenance(userId: string): Promise<MaintenanceResult> {
   const startTime = Date.now();
 
   log.info({ userId }, '🧠 Starting memory maintenance');

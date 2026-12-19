@@ -86,7 +86,7 @@ export interface EmotionalWeightResult {
 // CONFIGURATION
 // ============================================================================
 
-export interface EmotionalWeightConfig {
+interface EmotionalWeightConfig {
   /** Base weight when no signals available */
   baseWeight: number;
   /** Maximum weight multiplier from any single factor */
@@ -123,7 +123,7 @@ let config: EmotionalWeightConfig = { ...DEFAULT_CONFIG };
 /**
  * Update configuration
  */
-export function setEmotionalWeightConfig(newConfig: Partial<EmotionalWeightConfig>): void {
+function setEmotionalWeightConfig(newConfig: Partial<EmotionalWeightConfig>): void {
   config = {
     ...config,
     ...newConfig,
@@ -137,7 +137,7 @@ export function setEmotionalWeightConfig(newConfig: Partial<EmotionalWeightConfi
 /**
  * Get current configuration
  */
-export function getEmotionalWeightConfig(): EmotionalWeightConfig {
+function getEmotionalWeightConfig(): EmotionalWeightConfig {
   return { ...config };
 }
 
@@ -454,16 +454,14 @@ function calculateContentIntensity(content: string): number {
 /**
  * Calculate emotional weight for multiple memories
  */
-export function calculateBatchEmotionalWeight(
-  inputs: EmotionalWeightInput[]
-): EmotionalWeightResult[] {
+function calculateBatchEmotionalWeight(inputs: EmotionalWeightInput[]): EmotionalWeightResult[] {
   return inputs.map((input) => calculateEmotionalWeight(input));
 }
 
 /**
  * Get average emotional weight for a set of memories
  */
-export function getAverageEmotionalWeight(results: EmotionalWeightResult[]): number {
+function getAverageEmotionalWeight(results: EmotionalWeightResult[]): number {
   if (results.length === 0) return config.baseWeight;
   return results.reduce((sum, r) => sum + r.weight, 0) / results.length;
 }
@@ -471,7 +469,7 @@ export function getAverageEmotionalWeight(results: EmotionalWeightResult[]): num
 /**
  * Find highest emotional weight memories
  */
-export function findHighestEmotionalWeight(
+function findHighestEmotionalWeight(
   results: Array<{ result: EmotionalWeightResult; id: string }>,
   limit = 5
 ): Array<{ result: EmotionalWeightResult; id: string }> {

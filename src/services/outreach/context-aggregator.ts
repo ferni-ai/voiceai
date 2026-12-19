@@ -112,7 +112,7 @@ export interface ConversationSummary {
   keyMoments: string[];
 }
 
-export interface TopicMemory {
+interface TopicMemory {
   topic: string;
   lastMentioned: Date;
   timesDiscussed: number;
@@ -141,7 +141,7 @@ export interface Commitment {
 
 export type EmotionalState = 'thriving' | 'good' | 'stable' | 'struggling' | 'crisis';
 
-export interface EmotionRecord {
+interface EmotionRecord {
   date: Date;
   state: EmotionalState;
   trigger?: string;
@@ -167,7 +167,7 @@ export interface LifeEvent {
   followUpSent?: boolean;
 }
 
-export interface Anniversary {
+interface Anniversary {
   type: 'relationship_start' | 'milestone' | 'personal' | 'other';
   description: string;
   date: Date; // Month/day only matters
@@ -201,7 +201,7 @@ export interface Goal {
   lastUpdated: Date;
 }
 
-export interface Streak {
+interface Streak {
   id: string;
   habit: string;
   currentDays: number;
@@ -249,7 +249,7 @@ export function getUserContext(userId: string): UserLifeContext {
 /**
  * Load user context from Firestore (async)
  */
-export async function loadUserContextFromFirestore(userId: string): Promise<UserLifeContext> {
+async function loadUserContextFromFirestore(userId: string): Promise<UserLifeContext> {
   const firestoreContext = await loadContextFromFirestore(userId);
   if (firestoreContext) {
     // Merge with any existing in-memory context

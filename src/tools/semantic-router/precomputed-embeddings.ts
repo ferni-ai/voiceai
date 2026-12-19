@@ -23,7 +23,7 @@ const log = getLogger();
 // TYPES
 // ============================================================================
 
-export interface ToolEmbedding {
+interface ToolEmbedding {
   toolId: string;
   domain: string;
   text: string;
@@ -155,7 +155,7 @@ export function areEmbeddingsLoaded(): boolean {
 /**
  * Get embedding for a tool (fast O(1) lookup)
  */
-export async function getToolEmbedding(toolId: string): Promise<number[] | null> {
+async function getToolEmbedding(toolId: string): Promise<number[] | null> {
   await loadPrecomputedEmbeddings();
   const state = getEmbeddingsState();
   return state.embeddingMap.get(toolId.toLowerCase()) || null;
@@ -164,7 +164,7 @@ export async function getToolEmbedding(toolId: string): Promise<number[] | null>
 /**
  * Get embedding synchronously (must be loaded first)
  */
-export function getToolEmbeddingSync(toolId: string): number[] | null {
+function getToolEmbeddingSync(toolId: string): number[] | null {
   const state = getEmbeddingsState();
   return state.embeddingMap.get(toolId.toLowerCase()) || null;
 }
@@ -172,7 +172,7 @@ export function getToolEmbeddingSync(toolId: string): number[] | null {
 /**
  * Get all tool embeddings (for batch operations)
  */
-export async function getAllToolEmbeddings(): Promise<Map<string, number[]>> {
+async function getAllToolEmbeddings(): Promise<Map<string, number[]>> {
   await loadPrecomputedEmbeddings();
   return getEmbeddingsState().embeddingMap;
 }
@@ -183,7 +183,7 @@ export { cosineSimilarity };
 /**
  * Find most similar tools to a query embedding
  */
-export async function findSimilarTools(
+async function findSimilarTools(
   queryEmbedding: number[],
   options: {
     topK?: number;
@@ -295,7 +295,7 @@ export async function semanticSearchTools(
 /**
  * Get embedding stats
  */
-export async function getEmbeddingsStats(): Promise<{
+async function getEmbeddingsStats(): Promise<{
   totalTools: number;
   dimension: number;
   model: string;

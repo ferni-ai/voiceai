@@ -9,13 +9,13 @@
  */
 import { getFirestoreDb } from '../../utils/firestore-utils.js';
 
-export const RETURNING_CALLERS = 'returning_callers';
+const RETURNING_CALLERS = 'returning_callers';
 /** Pending-erase markers: a "forget me" whose tombstone couldn't be stored yet. */
-export const RETURNING_CALLER_ERASURES = 'returning_caller_erasures';
+const RETURNING_CALLER_ERASURES = 'returning_caller_erasures';
 
 export const TTL_MS = 30 * 24 * 60 * 60 * 1000;
 /** Wrong names stated for a record, across every call: at this many it is never surfaced again. */
-export const MAX_NAME_GUESSES = 3;
+const MAX_NAME_GUESSES = 3;
 
 /** The only fields a record may hold. */
 export const RETURNING_CALLER_FIELDS = [
@@ -132,7 +132,7 @@ export function expiryOf(data: Record<string, unknown>): Date | undefined {
 }
 
 /** A stored doc that hasn't expired (TTL deletion can lag). */
-export function isLive(data: Record<string, unknown> | null, now: Date): boolean {
+function isLive(data: Record<string, unknown> | null, now: Date): boolean {
   return !!data && (expiryOf(data)?.getTime() ?? Infinity) > now.getTime();
 }
 
@@ -149,10 +149,7 @@ export function deniedNow(data: Record<string, unknown> | null, now: Date): bool
 }
 
 /** A stored record with one more wrong name counted, held until `until`. */
-export function withDenial(
-  stored: Record<string, unknown> | null,
-  until: Date
-): StoredReturningCaller {
+function withDenial(stored: Record<string, unknown> | null, until: Date): StoredReturningCaller {
   const before = typeof stored?.failedGuesses === 'number' ? stored.failedGuesses : 0;
   return toStoredRecord({ ...stored, deniedUntil: until, failedGuesses: before + 1 });
 }

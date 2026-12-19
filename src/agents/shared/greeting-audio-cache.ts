@@ -225,7 +225,7 @@ function getCacheKey(text: string, voiceId: string): string {
  *
  * @returns Number of greetings successfully cached
  */
-export async function prewarmGreetingAudio(): Promise<number> {
+async function prewarmGreetingAudio(): Promise<number> {
   const startTime = Date.now();
   let cachedCount = 0;
 
@@ -309,7 +309,7 @@ export function getCachedGreetingAudio(text: string, voiceId: string): ArrayBuff
 /**
  * Check if a greeting is likely cached (for decision making).
  */
-export function isGreetingCached(text: string, voiceId: string): boolean {
+function isGreetingCached(text: string, voiceId: string): boolean {
   if (!warmupComplete) return false;
   const key = getCacheKey(text, voiceId);
   return greetingCache.has(key);
@@ -318,7 +318,7 @@ export function isGreetingCached(text: string, voiceId: string): boolean {
 /**
  * Get cache metrics for monitoring.
  */
-export function getGreetingCacheMetrics() {
+function getGreetingCacheMetrics() {
   return {
     ...metrics,
     cacheSize: greetingCache.size,
@@ -332,7 +332,7 @@ export function getGreetingCacheMetrics() {
 /**
  * Clear the cache (for testing or memory pressure).
  */
-export function clearGreetingCache(): void {
+function clearGreetingCache(): void {
   greetingCache.clear();
   lruOrder.length = 0;
   warmupComplete = false;
@@ -380,7 +380,7 @@ export function* splitCachedAudioIntoFrames(
  * This can be used directly with LiveKit's audio publishing.
  * Returns null if greeting is not cached.
  */
-export function getCachedGreetingAudioStream(
+function getCachedGreetingAudioStream(
   text: string,
   voiceId: string
 ): ReadableStream<AudioFrame> | null {

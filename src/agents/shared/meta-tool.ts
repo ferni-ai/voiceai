@@ -37,7 +37,7 @@ const log = createLogger({ module: 'MetaTool' });
 /**
  * Gemini function declaration format
  */
-export interface GeminiFunctionDeclaration {
+interface GeminiFunctionDeclaration {
   name: string;
   description: string;
   parameters: {
@@ -57,7 +57,7 @@ export interface GeminiFunctionDeclaration {
 /**
  * Tool catalog entry for prompt injection
  */
-export interface ToolCatalogEntry {
+interface ToolCatalogEntry {
   name: string;
   description: string;
   domain?: string;
@@ -76,7 +76,7 @@ export interface ToolCatalogEntry {
  * @param toolCatalog - Array of available tool names
  * @returns Gemini-compatible function declaration
  */
-export function getMetaToolDeclaration(toolCatalog: string[]): GeminiFunctionDeclaration {
+function getMetaToolDeclaration(toolCatalog: string[]): GeminiFunctionDeclaration {
   // Build description with available tools
   const toolList = toolCatalog.slice(0, 100).join(', '); // Cap for context size
   const moreCount = toolCatalog.length > 100 ? ` (and ${toolCatalog.length - 100} more)` : '';
@@ -122,7 +122,7 @@ Pass the exact tool name and appropriate arguments.`,
  * @param tools - Map of tool name to tool definition
  * @returns Markdown-formatted tool catalog
  */
-export function generateToolCatalog(
+function generateToolCatalog(
   tools: Record<
     string,
     {
@@ -317,7 +317,7 @@ export function unwrapMetaToolCall(
  * This replaces the detailed JSON function calling format with simpler
  * instructions for using the executeTool wrapper.
  */
-export function getMetaToolPromptInstructions(): string {
+function getMetaToolPromptInstructions(): string {
   return `## Tool Execution
 
 When user requests an action that requires a tool, use \`executeTool\`:

@@ -30,7 +30,7 @@ const COLLECTION = 'apology_records';
 // APOLOGY PATTERNS
 // ============================================================================
 
-export type ApologyStyle =
+type ApologyStyle =
   | 'emotional' // "I'm so sorry, I feel terrible"
   | 'action' // "Here's what I'll do differently"
   | 'explanation' // "Let me explain what happened"
@@ -77,7 +77,7 @@ const APOLOGY_STYLE_PATTERNS: Record<ApologyStyle, RegExp[]> = {
 /**
  * Detect the apology style(s) in a message.
  */
-export function detectApologyStyle(message: string): ApologyStyle[] {
+function detectApologyStyle(message: string): ApologyStyle[] {
   const styles: ApologyStyle[] = [];
 
   for (const [style, patterns] of Object.entries(APOLOGY_STYLE_PATTERNS)) {
@@ -105,7 +105,7 @@ export function detectApologyStyle(message: string): ApologyStyle[] {
 /**
  * Record an apology and its outcome.
  */
-export async function recordApology(
+async function recordApology(
   userId: string,
   record: Omit<ApologyRecord, 'id' | 'recordedAt'>
 ): Promise<ApologyRecord> {
@@ -147,10 +147,7 @@ export async function recordApology(
 /**
  * Get apology history with a specific contact.
  */
-export async function getApologyHistory(
-  userId: string,
-  contactName: string
-): Promise<ApologyRecord[]> {
+async function getApologyHistory(userId: string, contactName: string): Promise<ApologyRecord[]> {
   try {
     const db = getFirestoreDb();
     if (!db) return [];
@@ -174,7 +171,7 @@ export async function getApologyHistory(
 /**
  * Get all apology records for a user.
  */
-export async function getAllApologyRecords(userId: string): Promise<ApologyRecord[]> {
+async function getAllApologyRecords(userId: string): Promise<ApologyRecord[]> {
   try {
     const db = getFirestoreDb();
     if (!db) return [];
@@ -321,10 +318,7 @@ export async function analyzeApologyEffectiveness(
 /**
  * Get quick recommendation for an apology to a specific person.
  */
-export async function getApologyRecommendation(
-  userId: string,
-  contactName: string
-): Promise<string> {
+async function getApologyRecommendation(userId: string, contactName: string): Promise<string> {
   const profile = await analyzeApologyEffectiveness(userId, contactName);
 
   if (!profile || profile.totalApologies < 2) {

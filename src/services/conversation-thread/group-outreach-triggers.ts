@@ -94,7 +94,7 @@ const GROUP_TOPICS: Array<{ pattern: RegExp; personas: PersonaId[]; reason: stri
 // DECISION LOGIC
 // ============================================================================
 
-export interface GroupOutreachDecision {
+interface GroupOutreachDecision {
   shouldUseGroup: boolean;
   personas: PersonaId[];
   reason: string;
@@ -109,7 +109,7 @@ export interface GroupOutreachDecision {
  * @param context - Additional context (topic, achievement, etc.)
  * @returns Decision about whether to use group outreach
  */
-export function shouldTriggerGroupOutreach(
+function shouldTriggerGroupOutreach(
   userId: string,
   triggerType: OutreachTriggerType,
   context: {
@@ -205,7 +205,7 @@ export function shouldTriggerGroupOutreach(
  * @param context - Additional context
  * @returns Result of the outreach attempt
  */
-export async function triggerGroupOutreach(
+async function triggerGroupOutreach(
   userId: string,
   triggerType: OutreachTriggerType,
   context: {
@@ -364,7 +364,7 @@ export async function onReconnectionOpportunity(
 /**
  * Called when predictive coaching detects a pattern worth discussing.
  */
-export async function onPredictivePattern(
+async function onPredictivePattern(
   userId: string,
   pattern: {
     patternDescription: string;
@@ -388,7 +388,7 @@ export async function onPredictivePattern(
 /**
  * Called when emotional trajectory shows significant distress.
  */
-export async function onEmotionalDistress(
+async function onEmotionalDistress(
   userId: string,
   signal: {
     emotion: string;

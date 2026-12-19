@@ -86,7 +86,7 @@ export type PrecursorSignal =
   | 'health_concern_signals'; // Health worry emerging
 
 /** A single precursor observation */
-export interface PrecursorObservation {
+interface PrecursorObservation {
   signal: PrecursorSignal;
   value: number; // Normalized 0-1 (0.5 = baseline)
   baseline: number; // Their typical value
@@ -97,7 +97,7 @@ export interface PrecursorObservation {
 }
 
 /** A learned precursor pattern */
-export interface PrecursorPattern {
+interface PrecursorPattern {
   /** The trajectory this pattern predicts */
   trajectory: EmotionalTrajectory;
   /** Signals that precede this trajectory */
@@ -215,7 +215,7 @@ const userProfiles = new Map<string, UserTrajectoryProfile>();
  * @param value - Observed value (0-1, 0.5 = neutral)
  * @param source - Where this observation came from
  */
-export function recordPrecursorObservation(
+function recordPrecursorObservation(
   userId: string,
   signal: PrecursorSignal,
   value: number,
@@ -287,7 +287,7 @@ export function recordPrecursorObservation(
  * @param severity - How severe (0-1)
  * @param duration - How long it lasted (ms)
  */
-export function recordTrajectoryEvent(
+function recordTrajectoryEvent(
   userId: string,
   trajectory: EmotionalTrajectory,
   severity: number,
@@ -347,7 +347,7 @@ export function recordTrajectoryEvent(
  * @param userId - User ID
  * @param analysis - Conversation analysis results
  */
-export function recordConversationSignals(
+function recordConversationSignals(
   userId: string,
   analysis: {
     emotionalValence?: number; // -1 to 1
@@ -444,7 +444,7 @@ export function recordConversationSignals(
  * @param userId - User ID
  * @returns Predicted trajectories sorted by probability
  */
-export function predictTrajectories(userId: string): TrajectoryPrediction[] {
+function predictTrajectories(userId: string): TrajectoryPrediction[] {
   const profile = userProfiles.get(userId);
   if (!profile) return [];
 
@@ -480,7 +480,7 @@ export function predictTrajectories(userId: string): TrajectoryPrediction[] {
  * @param userId - User ID
  * @returns Trajectories that need attention
  */
-export function getTrajectoryAlerts(userId: string): TrajectoryPrediction[] {
+function getTrajectoryAlerts(userId: string): TrajectoryPrediction[] {
   return predictTrajectories(userId).filter(
     (p) => p.severity === 'warning' || p.severity === 'alert'
   );
@@ -493,7 +493,7 @@ export function getTrajectoryAlerts(userId: string): TrajectoryPrediction[] {
  * @param trajectory - Which trajectory to predict
  * @returns Prediction for that trajectory
  */
-export function predictSpecificTrajectory(
+function predictSpecificTrajectory(
   userId: string,
   trajectory: EmotionalTrajectory
 ): TrajectoryPrediction | null {

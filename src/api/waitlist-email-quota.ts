@@ -33,10 +33,10 @@ import { createLogger } from '../utils/safe-logger.js';
 
 const log = createLogger({ module: 'waitlist-email-quota' });
 
-export const EMAIL_QUOTA_COLLECTION = 'ops_email_quota';
+const EMAIL_QUOTA_COLLECTION = 'ops_email_quota';
 export type WaitlistEmailBucket = 'public' | 'signupNotice' | 'adminNotice' | 'approved';
-export const DEFAULT_WAITLIST_EMAIL_DAILY_LIMIT = 200;
-export const DEFAULT_WAITLIST_ADMIN_NOTICE_DAILY_LIMIT = 100;
+const DEFAULT_WAITLIST_EMAIL_DAILY_LIMIT = 200;
+const DEFAULT_WAITLIST_ADMIN_NOTICE_DAILY_LIMIT = 100;
 
 function positiveIntOr(raw: string | undefined, fallback: number): number {
   const n = Number.parseInt(raw ?? '', 10);
@@ -44,7 +44,7 @@ function positiveIntOr(raw: string | undefined, fallback: number): number {
 }
 
 /** Recipients a bucket may send to in a UTC day (Infinity: counted, not capped). */
-export function waitlistEmailDailyLimit(bucket: WaitlistEmailBucket): number {
+function waitlistEmailDailyLimit(bucket: WaitlistEmailBucket): number {
   if (bucket === 'approved') return Number.POSITIVE_INFINITY;
   if (bucket === 'adminNotice' || bucket === 'signupNotice') {
     return positiveIntOr(process.env.WAITLIST_ADMIN_NOTICE_DAILY_LIMIT, DEFAULT_WAITLIST_ADMIN_NOTICE_DAILY_LIMIT); // prettier-ignore
@@ -52,7 +52,7 @@ export function waitlistEmailDailyLimit(bucket: WaitlistEmailBucket): number {
   return positiveIntOr(process.env.WAITLIST_EMAIL_DAILY_LIMIT, DEFAULT_WAITLIST_EMAIL_DAILY_LIMIT);
 }
 
-export interface QuotaTake {
+interface QuotaTake {
   ok: boolean;
   /** Recipients already counted in this bucket today, before this take. */
   used: number;
@@ -60,7 +60,7 @@ export interface QuotaTake {
 }
 
 /** Count `recipients` against the bucket's cap today; `ok: false` (nothing counted) when they don't fit. */
-export async function takeWaitlistEmailQuota(
+async function takeWaitlistEmailQuota(
   db: Firestore,
   bucket: WaitlistEmailBucket,
   recipients: number,

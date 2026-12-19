@@ -15,7 +15,7 @@ export type { UserData } from '../shared/types.js';
 /**
  * Persona switch request from frontend
  */
-export interface PersonaSwitchRequest {
+interface PersonaSwitchRequest {
   personaId: string;
   reason?: string;
   preserveContext?: boolean;
@@ -24,7 +24,7 @@ export interface PersonaSwitchRequest {
 /**
  * Session context passed between handlers
  */
-export interface SessionContext {
+interface SessionContext {
   sessionId: string;
   userId?: string;
   userName?: string;
@@ -37,7 +37,7 @@ export interface SessionContext {
 /**
  * Speech event data from TTS
  */
-export interface SpeechEvent {
+interface SpeechEvent {
   text: string;
   isFinal?: boolean;
   transcriptionId?: string;
@@ -46,7 +46,7 @@ export interface SpeechEvent {
 /**
  * Data message sent to frontend
  */
-export interface DataMessage {
+interface DataMessage {
   type: string;
   payload: Record<string, unknown>;
   timestamp: number;

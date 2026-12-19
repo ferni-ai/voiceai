@@ -42,7 +42,7 @@ const log = getLogger();
 /**
  * The reason we're asking this question - agent MUST know this
  */
-export interface QuestionIntent {
+interface QuestionIntent {
   /** What we're trying to understand */
   seekingToUnderstand: string;
   /** Why NOW is the right time to ask */
@@ -257,7 +257,7 @@ function hashContent(text: string): string {
 /**
  * Clear session question history
  */
-export function clearQuestionHistory(sessionId: string): void {
+function clearQuestionHistory(sessionId: string): void {
   questionHistory.delete(sessionId);
 }
 
@@ -637,7 +637,7 @@ export async function generateQuestion(
 /**
  * Convenience function: Get a silence-breaking question
  */
-export async function getSilenceQuestion(
+async function getSilenceQuestion(
   context: QuestionContext,
   options?: GenerateQuestionOptions
 ): Promise<GeneratedQuestion> {
@@ -658,7 +658,7 @@ export async function getSilenceQuestion(
 /**
  * Convenience function: Get a checking-in question
  */
-export async function getCheckInQuestion(
+async function getCheckInQuestion(
   context: QuestionContext,
   options?: GenerateQuestionOptions
 ): Promise<GeneratedQuestion> {
@@ -682,7 +682,7 @@ export async function getDeepeningQuestion(
 /**
  * Get available question types for a persona
  */
-export function getPersonaQuestionCapabilities(personaId: string): {
+function getPersonaQuestionCapabilities(personaId: string): {
   preferredTypes: QuestionType[];
   avoidTypes: QuestionType[];
   voiceStyle: string;

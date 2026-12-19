@@ -179,7 +179,7 @@ export const designExperiment = llm.tool({
   },
 });
 
-export const recordExperimentData = llm.tool({
+const recordExperimentData = llm.tool({
   description: 'Record a data point for your active experiment.',
   parameters: z.object({
     value: z.number().describe('Your measurement for today'),
@@ -351,7 +351,7 @@ export const analyzeExperiment = llm.tool({
 // BAYESIAN BELIEF UPDATER
 // ============================================================================
 
-export const createBelief = llm.tool({
+const createBelief = llm.tool({
   description:
     'Track a belief and update it with evidence over time. See how your confidence should change based on new information.',
   parameters: z.object({
@@ -423,7 +423,7 @@ export const createBelief = llm.tool({
   },
 });
 
-export const updateBelief = llm.tool({
+const updateBelief = llm.tool({
   description:
     'Update a belief with new evidence. Uses Bayesian reasoning to calculate your new rational probability.',
   parameters: z.object({
@@ -559,7 +559,7 @@ export const updateBelief = llm.tool({
 // HYPOTHESIS TRACKER
 // ============================================================================
 
-export const trackHypothesis = llm.tool({
+const trackHypothesis = llm.tool({
   description: 'Track a hypothesis about your life. Build a record of what you test and learn.',
   parameters: z.object({
     hypothesis: z.string().describe('Your hypothesis'),
@@ -632,7 +632,7 @@ export const trackHypothesis = llm.tool({
   },
 });
 
-export const updateHypothesis = llm.tool({
+const updateHypothesis = llm.tool({
   description: 'Update a hypothesis with evidence or conclusion.',
   parameters: z.object({
     hypothesisKeyword: z.string().describe('Keyword to find the hypothesis'),
@@ -710,7 +710,7 @@ export const updateHypothesis = llm.tool({
 // CONFOUND DETECTOR
 // ============================================================================
 
-export const detectConfounds = llm.tool({
+const detectConfounds = llm.tool({
   description:
     "Find potential confounding variables in a correlation you observed. Don't be fooled by spurious relationships.",
   parameters: z.object({
@@ -875,7 +875,7 @@ export const detectConfounds = llm.tool({
 // EFFECT SIZE CALCULATOR
 // ============================================================================
 
-export const calculateEffectSize = llm.tool({
+const calculateEffectSize = llm.tool({
   description:
     'Calculate whether a change you made actually matters. Raw numbers can be deceiving - effect size tells the truth.',
   parameters: z.object({
