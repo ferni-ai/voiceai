@@ -21,7 +21,7 @@ const log = createLogger({ module: 'RippleEmbeddingSpace' });
 // TYPES
 // ============================================================================
 
-export interface DomainEmbedding {
+interface DomainEmbedding {
   domain: LifeDomain;
 
   // Semantic position
@@ -35,7 +35,7 @@ export interface DomainEmbedding {
   emotionalAssociation: number; // -1 to 1
 }
 
-export interface InfluenceVector {
+interface InfluenceVector {
   from: LifeDomain;
   to: LifeDomain;
 
@@ -49,7 +49,7 @@ export interface InfluenceVector {
   exampleDescriptions: string[];
 }
 
-export interface DomainEmbeddingSpace {
+interface DomainEmbeddingSpace {
   userId: string;
 
   // Domain positions
@@ -62,7 +62,7 @@ export interface DomainEmbeddingSpace {
   lastUpdated: number;
 }
 
-export interface RipplePathPrediction {
+interface RipplePathPrediction {
   event: { domain: LifeDomain; eventType: EventType; magnitude: number };
   predictedPath: Array<{
     domain: LifeDomain;
@@ -78,7 +78,7 @@ export interface RipplePathPrediction {
   }>;
 }
 
-export interface DomainCluster {
+interface DomainCluster {
   name: string;
   domains: LifeDomain[];
   centroid: number[];
@@ -119,7 +119,7 @@ const DOMAIN_DESCRIPTIONS: Record<LifeDomain, string> = {
 /**
  * Initialize domain embedding space for a user
  */
-export async function initializeDomainSpace(userId: string): Promise<DomainEmbeddingSpace> {
+async function initializeDomainSpace(userId: string): Promise<DomainEmbeddingSpace> {
   const domains = new Map<LifeDomain, DomainEmbedding>();
 
   // Generate base embeddings for all domains
@@ -160,7 +160,7 @@ export async function initializeDomainSpace(userId: string): Promise<DomainEmbed
 /**
  * Update a domain's current state embedding
  */
-export async function updateDomainState(
+async function updateDomainState(
   userId: string,
   domain: LifeDomain,
   update: {
@@ -209,7 +209,7 @@ export async function updateDomainState(
 /**
  * Record an observed influence between domains
  */
-export async function recordDomainInfluence(
+async function recordDomainInfluence(
   userId: string,
   observation: {
     from: LifeDomain;
@@ -263,7 +263,7 @@ export async function recordDomainInfluence(
 /**
  * Predict ripple path for an event using embedding similarity
  */
-export async function predictRipplePath(
+async function predictRipplePath(
   userId: string,
   event: { domain: LifeDomain; eventType: EventType; magnitude: number; description: string }
 ): Promise<RipplePathPrediction> {
@@ -359,7 +359,7 @@ export async function predictRipplePath(
 /**
  * Find domain clusters that tend to move together
  */
-export function findDomainClusters(userId: string): DomainCluster[] {
+function findDomainClusters(userId: string): DomainCluster[] {
   const space = userDomainSpaces.get(userId);
   if (!space) return [];
 
@@ -419,7 +419,7 @@ export function findDomainClusters(userId: string): DomainCluster[] {
 /**
  * Get semantic distance between two domains for this user
  */
-export function getDomainDistance(
+function getDomainDistance(
   userId: string,
   domainA: LifeDomain,
   domainB: LifeDomain
@@ -438,7 +438,7 @@ export function getDomainDistance(
 /**
  * Find domains that are semantically close to a topic
  */
-export async function findRelatedDomains(
+async function findRelatedDomains(
   userId: string,
   topic: string,
   k = 3
@@ -516,10 +516,7 @@ function calculateCentroid(embeddings: number[][]): number[] {
 /**
  * Build ripple embedding space context for LLM
  */
-export async function buildRippleSpaceContext(
-  userId: string,
-  currentTopic?: string
-): Promise<string> {
+async function buildRippleSpaceContext(userId: string, currentTopic?: string): Promise<string> {
   const space = userDomainSpaces.get(userId);
   if (!space) return '';
 
@@ -564,7 +561,7 @@ export async function buildRippleSpaceContext(
 // PERSISTENCE (Hydration & Export)
 // ============================================================================
 
-export interface RippleSpacePersistenceData {
+interface RippleSpacePersistenceData {
   domains: Array<{
     domain: LifeDomain;
     coreEmbedding: number[];
@@ -581,7 +578,7 @@ export interface RippleSpacePersistenceData {
 /**
  * Get current state for persistence
  */
-export function getStateForPersistence(userId: string): RippleSpacePersistenceData | null {
+function getStateForPersistence(userId: string): RippleSpacePersistenceData | null {
   const space = userDomainSpaces.get(userId);
   if (!space) return null;
 
@@ -608,7 +605,7 @@ export function getStateForPersistence(userId: string): RippleSpacePersistenceDa
 /**
  * Hydrate from persisted data
  */
-export function hydrateFromPersistence(userId: string, data: RippleSpacePersistenceData): void {
+function hydrateFromPersistence(userId: string, data: RippleSpacePersistenceData): void {
   if (!data.domains || data.domains.length === 0) return;
 
   const domains = new Map<LifeDomain, DomainEmbedding>();
@@ -637,7 +634,7 @@ export function hydrateFromPersistence(userId: string, data: RippleSpacePersiste
 /**
  * Clear user data (for cleanup)
  */
-export function clearUserData(userId: string): void {
+function clearUserData(userId: string): void {
   userDomainSpaces.delete(userId);
 }
 

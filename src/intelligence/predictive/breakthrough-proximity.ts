@@ -48,7 +48,7 @@ export type BreakthroughType =
   | 'identity_evolution'; // Evolving sense of self
 
 /** Indicators that a breakthrough is approaching */
-export interface BreakthroughIndicator {
+interface BreakthroughIndicator {
   type: IndicatorType;
   strength: number; // 0-1
   timestamp: number;
@@ -73,14 +73,14 @@ export type IndicatorType =
   | 'silence_processing'; // Processing silences
 
 /** What's blocking the breakthrough */
-export interface BreakthroughBlockage {
+interface BreakthroughBlockage {
   type: BlockageType;
   strength: number; // 0-1, how strong the block is
   description: string;
   addressingStrategy: string;
 }
 
-export type BlockageType =
+type BlockageType =
   | 'fear_of_change' // Scared of what insight means
   | 'identity_threat' // Insight threatens self-image
   | 'grief_avoidance' // Would have to feel loss
@@ -225,7 +225,7 @@ const userProfiles = new Map<string, UserBreakthroughProfile>();
  * @param indicator - The observed indicator
  * @param topic - Topic this relates to
  */
-export function recordIndicator(
+function recordIndicator(
   userId: string,
   indicator: Omit<BreakthroughIndicator, 'timestamp' | 'topic'>,
   topic: string
@@ -287,7 +287,7 @@ export function recordIndicator(
  * @param topic - Topic this relates to
  * @param blockage - The observed blockage
  */
-export function recordBlockage(
+function recordBlockage(
   userId: string,
   topic: string,
   blockage: Omit<BreakthroughBlockage, 'addressingStrategy'>
@@ -328,7 +328,7 @@ export function recordBlockage(
  * @param type - Type of breakthrough
  * @param catalyst - What triggered it
  */
-export function recordBreakthrough(
+function recordBreakthrough(
   userId: string,
   topic: string,
   type: BreakthroughType,
@@ -385,7 +385,7 @@ export function recordBreakthrough(
  * @param topic - Topic to assess
  * @returns Breakthrough proximity assessment
  */
-export function assessProximity(userId: string, topic: string): BreakthroughProximity | null {
+function assessProximity(userId: string, topic: string): BreakthroughProximity | null {
   const profile = userProfiles.get(userId);
   if (!profile) return null;
 
@@ -498,7 +498,7 @@ export function assessProximity(userId: string, topic: string): BreakthroughProx
  * @param userId - User ID
  * @returns All proximity assessments sorted by probability
  */
-export function getAllBreakthroughAssessments(userId: string): BreakthroughProximity[] {
+function getAllBreakthroughAssessments(userId: string): BreakthroughProximity[] {
   const profile = userProfiles.get(userId);
   if (!profile) return [];
 
@@ -523,7 +523,7 @@ export function getAllBreakthroughAssessments(userId: string): BreakthroughProxi
  * @param userId - User ID
  * @returns High-probability breakthrough assessments
  */
-export function getImminentBreakthroughs(userId: string): BreakthroughProximity[] {
+function getImminentBreakthroughs(userId: string): BreakthroughProximity[] {
   return getAllBreakthroughAssessments(userId).filter(
     (a) => a.proximity === 'imminent' || a.proximity === 'threshold'
   );

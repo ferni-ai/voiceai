@@ -21,7 +21,7 @@ const log = createLogger({ module: 'BreakthroughEmbeddings' });
 // TYPES
 // ============================================================================
 
-export interface BreakthroughEmbedding {
+interface BreakthroughEmbedding {
   id: string;
   userId: string;
 
@@ -62,7 +62,7 @@ export interface BreakthroughEmbedding {
   actionsTaken?: string[];
 }
 
-export interface BreakthroughMatch {
+interface BreakthroughMatch {
   breakthrough: BreakthroughEmbedding;
   overallSimilarity: number;
   indicatorSimilarity: number;
@@ -72,7 +72,7 @@ export interface BreakthroughMatch {
   guidanceFromPast: string;
 }
 
-export interface BreakthroughPrediction {
+interface BreakthroughPrediction {
   readiness: number; // 0-1
   likelyType: BreakthroughType;
   optimalCatalysts: Array<{
@@ -97,7 +97,7 @@ const userBreakthroughLibrary = new Map<string, BreakthroughEmbedding[]>();
 /**
  * Record a breakthrough with embeddings
  */
-export async function recordBreakthroughWithEmbeddings(
+async function recordBreakthroughWithEmbeddings(
   userId: string,
   breakthrough: {
     topic: string;
@@ -151,7 +151,7 @@ export async function recordBreakthroughWithEmbeddings(
 /**
  * Find similar past breakthroughs
  */
-export async function findSimilarBreakthroughs(
+async function findSimilarBreakthroughs(
   userId: string,
   currentState: {
     topic: string;
@@ -213,7 +213,7 @@ export async function findSimilarBreakthroughs(
 /**
  * Predict breakthrough readiness
  */
-export async function predictBreakthroughReadiness(
+async function predictBreakthroughReadiness(
   userId: string,
   currentState: Parameters<typeof findSimilarBreakthroughs>[1]
 ): Promise<BreakthroughPrediction | null> {
@@ -270,7 +270,7 @@ export async function predictBreakthroughReadiness(
 /**
  * Get breakthrough catalyst that worked best for this user
  */
-export function getOptimalCatalysts(userId: string): Array<{
+function getOptimalCatalysts(userId: string): Array<{
   type: string;
   successRate: number;
   averageImpact: number;
@@ -302,7 +302,7 @@ export function getOptimalCatalysts(userId: string): Array<{
 /**
  * Get breakthrough patterns by topic similarity
  */
-export async function getBreakthroughsByTopic(
+async function getBreakthroughsByTopic(
   userId: string,
   topic: string,
   k = 5
@@ -402,7 +402,7 @@ function generateRecommendation(
 /**
  * Build breakthrough pattern context for LLM
  */
-export async function buildBreakthroughEmbeddingContext(
+async function buildBreakthroughEmbeddingContext(
   userId: string,
   currentState: Parameters<typeof findSimilarBreakthroughs>[1]
 ): Promise<string> {
@@ -440,14 +440,14 @@ export async function buildBreakthroughEmbeddingContext(
 // PERSISTENCE (Hydration & Export)
 // ============================================================================
 
-export interface BreakthroughPersistenceData {
+interface BreakthroughPersistenceData {
   breakthroughs: BreakthroughEmbedding[];
 }
 
 /**
  * Get current state for persistence
  */
-export function getStateForPersistence(userId: string): BreakthroughPersistenceData {
+function getStateForPersistence(userId: string): BreakthroughPersistenceData {
   return {
     breakthroughs: userBreakthroughLibrary.get(userId) || [],
   };
@@ -456,7 +456,7 @@ export function getStateForPersistence(userId: string): BreakthroughPersistenceD
 /**
  * Hydrate from persisted data
  */
-export function hydrateFromPersistence(userId: string, data: BreakthroughPersistenceData): void {
+function hydrateFromPersistence(userId: string, data: BreakthroughPersistenceData): void {
   if (data.breakthroughs && data.breakthroughs.length > 0) {
     userBreakthroughLibrary.set(userId, data.breakthroughs);
     log.debug({ userId, count: data.breakthroughs.length }, '💧 Hydrated breakthrough embeddings');
@@ -466,7 +466,7 @@ export function hydrateFromPersistence(userId: string, data: BreakthroughPersist
 /**
  * Clear user data (for cleanup)
  */
-export function clearUserData(userId: string): void {
+function clearUserData(userId: string): void {
   userBreakthroughLibrary.delete(userId);
 }
 

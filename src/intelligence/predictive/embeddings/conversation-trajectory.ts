@@ -21,7 +21,7 @@ const log = createLogger({ module: 'ConversationTrajectory' });
 // TYPES
 // ============================================================================
 
-export interface TurnEmbedding {
+interface TurnEmbedding {
   turnNumber: number;
   timestamp: number;
   embedding: number[];
@@ -31,7 +31,7 @@ export interface TurnEmbedding {
   topicDepth: number; // 0-1, surface to deep
 }
 
-export interface ConversationTrajectory {
+interface ConversationTrajectory {
   sessionId: string;
   userId: string;
   startTime: number;
@@ -58,7 +58,7 @@ export interface ConversationTrajectory {
   }>;
 }
 
-export interface TrajectoryAnalysis {
+interface TrajectoryAnalysis {
   pattern: 'linear' | 'spiral' | 'wandering' | 'deepening' | 'circling' | 'avoiding';
   depth: 'surface' | 'moderate' | 'deep';
   coherence: 'scattered' | 'moderate' | 'focused';
@@ -79,7 +79,7 @@ const activeTrajectories = new Map<string, ConversationTrajectory>();
 /**
  * Start tracking a conversation trajectory
  */
-export function startTrajectory(sessionId: string, userId: string): ConversationTrajectory {
+function startTrajectory(sessionId: string, userId: string): ConversationTrajectory {
   const trajectory: ConversationTrajectory = {
     sessionId,
     userId,
@@ -105,7 +105,7 @@ export function startTrajectory(sessionId: string, userId: string): Conversation
 /**
  * Record a turn and update trajectory
  */
-export async function recordTurn(
+async function recordTurn(
   sessionId: string,
   turn: {
     text: string;
@@ -145,14 +145,14 @@ export async function recordTurn(
 /**
  * Get current trajectory state
  */
-export function getTrajectory(sessionId: string): ConversationTrajectory | null {
+function getTrajectory(sessionId: string): ConversationTrajectory | null {
   return activeTrajectories.get(sessionId) || null;
 }
 
 /**
  * Analyze the trajectory pattern
  */
-export function analyzeTrajectory(sessionId: string): TrajectoryAnalysis | null {
+function analyzeTrajectory(sessionId: string): TrajectoryAnalysis | null {
   const trajectory = activeTrajectories.get(sessionId);
   if (!trajectory || trajectory.turns.length < 3) return null;
 
@@ -221,7 +221,7 @@ export function analyzeTrajectory(sessionId: string): TrajectoryAnalysis | null 
 /**
  * Check if conversation is approaching avoided territory
  */
-export async function checkAvoidanceApproach(
+async function checkAvoidanceApproach(
   sessionId: string,
   avoidedTopicEmbeddings: number[][]
 ): Promise<{
@@ -287,11 +287,7 @@ export async function checkAvoidanceApproach(
 /**
  * Get semantic distance between two points in conversation
  */
-export function getSemanticDistance(
-  sessionId: string,
-  turnA: number,
-  turnB: number
-): number | null {
+function getSemanticDistance(sessionId: string, turnA: number, turnB: number): number | null {
   const trajectory = activeTrajectories.get(sessionId);
   if (!trajectory) return null;
 
@@ -306,7 +302,7 @@ export function getSemanticDistance(
 /**
  * End trajectory tracking
  */
-export function endTrajectory(sessionId: string): ConversationTrajectory | null {
+function endTrajectory(sessionId: string): ConversationTrajectory | null {
   const trajectory = activeTrajectories.get(sessionId);
   activeTrajectories.delete(sessionId);
 
@@ -585,7 +581,7 @@ function generateRecommendations(
 /**
  * Build conversation trajectory context for LLM
  */
-export function buildTrajectoryContext(sessionId: string): string {
+function buildTrajectoryContext(sessionId: string): string {
   const analysis = analyzeTrajectory(sessionId);
   const trajectory = getTrajectory(sessionId);
 

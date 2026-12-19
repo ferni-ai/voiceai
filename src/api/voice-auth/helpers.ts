@@ -34,8 +34,8 @@ const log = getLogger().child({ module: 'VoiceAuthHelpers' });
 // In-memory fallback storage (used when Redis unavailable)
 // ============================================================================
 
-export const enrollmentSessionsMemory = new Map<string, EnrollmentSession>();
-export const continuousAuthenticatorsMemory = new Map<string, ContinuousAuthenticator>();
+const enrollmentSessionsMemory = new Map<string, EnrollmentSession>();
+const continuousAuthenticatorsMemory = new Map<string, ContinuousAuthenticator>();
 
 // ============================================================================
 // Session Storage (Redis with in-memory fallback)
@@ -62,10 +62,7 @@ export async function getEnrollmentSession(sessionId: string): Promise<Enrollmen
 /**
  * Store enrollment session in Redis and memory
  */
-export async function setEnrollmentSession(
-  sessionId: string,
-  session: EnrollmentSession
-): Promise<void> {
+async function setEnrollmentSession(sessionId: string, session: EnrollmentSession): Promise<void> {
   enrollmentSessionsMemory.set(sessionId, session);
 
   const redis = getRedisCache();
@@ -81,7 +78,7 @@ export async function setEnrollmentSession(
 /**
  * Delete enrollment session from Redis and memory
  */
-export async function deleteEnrollmentSession(sessionId: string): Promise<void> {
+async function deleteEnrollmentSession(sessionId: string): Promise<void> {
   enrollmentSessionsMemory.delete(sessionId);
 
   const redis = getRedisCache();
@@ -123,7 +120,7 @@ export async function getContinuousAuthenticator(
 /**
  * Store continuous authenticator in Redis and memory
  */
-export async function setContinuousAuthenticator(
+async function setContinuousAuthenticator(
   userId: string,
   authenticator: ContinuousAuthenticator
 ): Promise<void> {
@@ -146,7 +143,7 @@ export async function setContinuousAuthenticator(
 /**
  * Delete continuous authenticator from Redis and memory
  */
-export async function deleteContinuousAuthenticator(userId: string): Promise<void> {
+async function deleteContinuousAuthenticator(userId: string): Promise<void> {
   continuousAuthenticatorsMemory.delete(userId);
 
   const redis = getRedisCache();
@@ -195,7 +192,7 @@ export const continuousAuthenticators = {
  * 1 MB for the 3 s the web records, so the 1 MB default would refuse some real
  * samples. 4 MB holds about 12 s.
  */
-export const VOICE_AUTH_MAX_BODY_BYTES = 4 * 1024 * 1024;
+const VOICE_AUTH_MAX_BODY_BYTES = 4 * 1024 * 1024;
 
 /**
  * Parse JSON body from request ({} when unreadable). A body over the cap has

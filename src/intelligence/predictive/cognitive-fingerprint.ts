@@ -50,7 +50,7 @@ export type StressResponse =
   | 'express'; // Processes through expressing
 
 /** Learning/growth styles */
-export type LearningStyle =
+type LearningStyle =
   | 'conceptual' // Needs to understand why
   | 'experiential' // Learns by doing
   | 'social' // Learns through others
@@ -59,7 +59,7 @@ export type LearningStyle =
   | 'exploratory'; // Learns through discovery
 
 /** How they signal readiness for growth */
-export type ReadinessSignal =
+type ReadinessSignal =
   | 'asking_questions' // Starts asking more questions
   | 'future_talk' // Talks about future differently
   | 'past_acceptance' // More accepting of past
@@ -184,7 +184,7 @@ export interface CognitiveFingerprint {
 }
 
 /** Observation for learning fingerprint */
-export interface FingerprintObservation {
+interface FingerprintObservation {
   type: ObservationType;
   value: string | number;
   context?: string;
@@ -192,7 +192,7 @@ export interface FingerprintObservation {
   timestamp: number;
 }
 
-export type ObservationType =
+type ObservationType =
   | 'decision_made'
   | 'stress_response'
   | 'change_velocity'
@@ -236,7 +236,7 @@ const observations = new Map<string, FingerprintObservation[]>();
  * @param userId - User ID
  * @param observation - What was observed
  */
-export function recordObservation(
+function recordObservation(
   userId: string,
   observation: Omit<FingerprintObservation, 'timestamp'>
 ): void {
@@ -272,7 +272,7 @@ export function recordObservation(
 /**
  * Record a decision-making observation
  */
-export function recordDecision(
+function recordDecision(
   userId: string,
   decision: {
     style: DecisionStyle;
@@ -296,7 +296,7 @@ export function recordDecision(
 /**
  * Record a stress response observation
  */
-export function recordStressResponse(
+function recordStressResponse(
   userId: string,
   response: {
     style: StressResponse;
@@ -320,7 +320,7 @@ export function recordStressResponse(
 /**
  * Record a change/growth observation
  */
-export function recordChangeEvent(
+function recordChangeEvent(
   userId: string,
   event: {
     type: 'insight' | 'action' | 'integration';
@@ -360,7 +360,7 @@ export function recordChangeEvent(
 /**
  * Record a conversation effectiveness observation
  */
-export function recordConversationEffectiveness(
+function recordConversationEffectiveness(
   userId: string,
   data: {
     dayOfWeek: number;
@@ -385,7 +385,7 @@ export function recordConversationEffectiveness(
 /**
  * Record a vulnerability moment
  */
-export function recordVulnerabilityMoment(
+function recordVulnerabilityMoment(
   userId: string,
   data: {
     style: 'direct' | 'indirect' | 'physical' | 'deflected';
@@ -416,7 +416,7 @@ export function recordVulnerabilityMoment(
  * @param userId - User ID
  * @returns Cognitive fingerprint
  */
-export function getFingerprint(userId: string): CognitiveFingerprint | null {
+function getFingerprint(userId: string): CognitiveFingerprint | null {
   return fingerprints.get(userId) || null;
 }
 
@@ -427,7 +427,7 @@ export function getFingerprint(userId: string): CognitiveFingerprint | null {
  * @param aspect - Which aspect to get
  * @returns Aspect value with confidence, or null if unreliable
  */
-export function getFingerprintAspect<K extends keyof CognitiveFingerprint>(
+function getFingerprintAspect<K extends keyof CognitiveFingerprint>(
   userId: string,
   aspect: K
 ): { value: CognitiveFingerprint[K]; confidence: number } | null {
@@ -454,7 +454,7 @@ export function getFingerprintAspect<K extends keyof CognitiveFingerprint>(
  * @param userId - User ID
  * @returns Adjustments to apply to predictions
  */
-export function getPredictionAdjustments(userId: string): {
+function getPredictionAdjustments(userId: string): {
   emotionalVelocity: number;
   changeReadiness: number;
   vulnerabilityOpenness: number;

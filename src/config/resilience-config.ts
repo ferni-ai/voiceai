@@ -27,7 +27,7 @@ export const MAX_RETRIES = parseInt(process.env.MAX_RETRIES || '3', 10);
  * Use for: Payment processing, user data persistence
  * Default: 5
  */
-export const MAX_RETRIES_CRITICAL = parseInt(process.env.MAX_RETRIES_CRITICAL || '5', 10);
+const MAX_RETRIES_CRITICAL = parseInt(process.env.MAX_RETRIES_CRITICAL || '5', 10);
 
 /**
  * Maximum retries for non-critical operations
@@ -73,19 +73,19 @@ export const HTTP_TIMEOUT_SHORT_MS = parseInt(process.env.HTTP_TIMEOUT_SHORT_MS 
  * Use for: File uploads, large data transfers
  * Default: 60000ms (60s)
  */
-export const HTTP_TIMEOUT_LONG_MS = parseInt(process.env.HTTP_TIMEOUT_LONG_MS || '60000', 10);
+const HTTP_TIMEOUT_LONG_MS = parseInt(process.env.HTTP_TIMEOUT_LONG_MS || '60000', 10);
 
 /**
  * WebSocket connection timeout (ms)
  * Default: 30000ms (30s)
  */
-export const WS_TIMEOUT_MS = parseInt(process.env.WS_TIMEOUT_MS || '30000', 10);
+const WS_TIMEOUT_MS = parseInt(process.env.WS_TIMEOUT_MS || '30000', 10);
 
 /**
  * Database operation timeout (ms)
  * Default: 5000ms (5s)
  */
-export const DB_TIMEOUT_MS = parseInt(process.env.DB_TIMEOUT_MS || '5000', 10);
+const DB_TIMEOUT_MS = parseInt(process.env.DB_TIMEOUT_MS || '5000', 10);
 
 // ============================================================================
 // BATCH SIZE CONFIGURATION
@@ -96,7 +96,7 @@ export const DB_TIMEOUT_MS = parseInt(process.env.DB_TIMEOUT_MS || '5000', 10);
  * Use for: Memory maintenance, parallel processing
  * Default: 10
  */
-export const BATCH_SIZE_SMALL = parseInt(process.env.BATCH_SIZE_SMALL || '10', 10);
+const BATCH_SIZE_SMALL = parseInt(process.env.BATCH_SIZE_SMALL || '10', 10);
 
 /**
  * Medium batch size for standard operations
@@ -110,14 +110,14 @@ export const BATCH_SIZE_MEDIUM = parseInt(process.env.BATCH_SIZE_MEDIUM || '50',
  * Use for: Data migration, backfills, exports
  * Default: 100
  */
-export const BATCH_SIZE_LARGE = parseInt(process.env.BATCH_SIZE_LARGE || '100', 10);
+const BATCH_SIZE_LARGE = parseInt(process.env.BATCH_SIZE_LARGE || '100', 10);
 
 /**
  * Extra large batch size for massive operations
  * Use for: Full data exports, Firestore sync
  * Default: 500
  */
-export const BATCH_SIZE_XLARGE = parseInt(process.env.BATCH_SIZE_XLARGE || '500', 10);
+const BATCH_SIZE_XLARGE = parseInt(process.env.BATCH_SIZE_XLARGE || '500', 10);
 
 // ============================================================================
 // CACHE TTL CONFIGURATION (in milliseconds)
@@ -128,38 +128,35 @@ export const BATCH_SIZE_XLARGE = parseInt(process.env.BATCH_SIZE_XLARGE || '500'
  * Use for: Real-time data, fast-changing state
  * Default: 5000ms (5s)
  */
-export const CACHE_TTL_VERY_SHORT_MS = parseInt(process.env.CACHE_TTL_VERY_SHORT_MS || '5000', 10);
+const CACHE_TTL_VERY_SHORT_MS = parseInt(process.env.CACHE_TTL_VERY_SHORT_MS || '5000', 10);
 
 /**
  * Short cache TTL (ms)
  * Use for: Session data, frequent lookups
  * Default: 30000ms (30s)
  */
-export const CACHE_TTL_SHORT_MS = parseInt(process.env.CACHE_TTL_SHORT_MS || '30000', 10);
+const CACHE_TTL_SHORT_MS = parseInt(process.env.CACHE_TTL_SHORT_MS || '30000', 10);
 
 /**
  * Medium cache TTL (ms)
  * Use for: User preferences, configuration
  * Default: 300000ms (5 minutes)
  */
-export const CACHE_TTL_MEDIUM_MS = parseInt(process.env.CACHE_TTL_MEDIUM_MS || '300000', 10);
+const CACHE_TTL_MEDIUM_MS = parseInt(process.env.CACHE_TTL_MEDIUM_MS || '300000', 10);
 
 /**
  * Long cache TTL (ms)
  * Use for: Static data, expensive computations
  * Default: 3600000ms (1 hour)
  */
-export const CACHE_TTL_LONG_MS = parseInt(process.env.CACHE_TTL_LONG_MS || '3600000', 10);
+const CACHE_TTL_LONG_MS = parseInt(process.env.CACHE_TTL_LONG_MS || '3600000', 10);
 
 /**
  * Very long cache TTL (ms)
  * Use for: Near-static data, embeddings
  * Default: 86400000ms (24 hours)
  */
-export const CACHE_TTL_VERY_LONG_MS = parseInt(
-  process.env.CACHE_TTL_VERY_LONG_MS || '86400000',
-  10
-);
+const CACHE_TTL_VERY_LONG_MS = parseInt(process.env.CACHE_TTL_VERY_LONG_MS || '86400000', 10);
 
 // ============================================================================
 // RATE LIMIT CONFIGURATION
@@ -169,19 +166,19 @@ export const CACHE_TTL_VERY_LONG_MS = parseInt(
  * Default rate limit window (ms)
  * Default: 60000ms (1 minute)
  */
-export const RATE_LIMIT_WINDOW_MS = parseInt(process.env.RATE_LIMIT_WINDOW_MS || '60000', 10);
+const RATE_LIMIT_WINDOW_MS = parseInt(process.env.RATE_LIMIT_WINDOW_MS || '60000', 10);
 
 /**
  * Default max requests per window
  * Default: 60
  */
-export const RATE_LIMIT_MAX_REQUESTS = parseInt(process.env.RATE_LIMIT_MAX_REQUESTS || '60', 10);
+const RATE_LIMIT_MAX_REQUESTS = parseInt(process.env.RATE_LIMIT_MAX_REQUESTS || '60', 10);
 
 /**
  * Strict rate limit max requests (for expensive operations)
  * Default: 10
  */
-export const RATE_LIMIT_STRICT_MAX = parseInt(process.env.RATE_LIMIT_STRICT_MAX || '10', 10);
+const RATE_LIMIT_STRICT_MAX = parseInt(process.env.RATE_LIMIT_STRICT_MAX || '10', 10);
 
 // ============================================================================
 // CIRCUIT BREAKER CONFIGURATION

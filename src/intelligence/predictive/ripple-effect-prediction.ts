@@ -47,7 +47,7 @@ export type LifeDomain =
   | 'self_care';
 
 /** Event that can trigger ripples */
-export interface DomainEvent {
+interface DomainEvent {
   domain: LifeDomain;
   eventType: EventType;
   magnitude: number; // -1 (very negative) to 1 (very positive)
@@ -126,7 +126,7 @@ export interface RipplePrediction {
   };
 }
 
-export type RippleEffect =
+type RippleEffect =
   | 'increased_stress'
   | 'decreased_stress'
   | 'time_reduction'
@@ -252,7 +252,7 @@ const userProfiles = new Map<string, UserRippleProfile>();
  * @param event - The event that occurred
  * @returns Ripple prediction
  */
-export function recordDomainEvent(
+function recordDomainEvent(
   userId: string,
   event: Omit<DomainEvent, 'timestamp'>
 ): RipplePrediction {
@@ -300,7 +300,7 @@ export function recordDomainEvent(
  * @param sourceEvent - Original event
  * @param observedEffect - What actually happened
  */
-export function recordObservedRipple(
+function recordObservedRipple(
   userId: string,
   sourceEvent: DomainEvent,
   observedEffect: {
@@ -373,7 +373,7 @@ export function recordObservedRipple(
  * @param domain - Domain to update
  * @param health - New health value (0-1)
  */
-export function updateDomainHealth(userId: string, domain: LifeDomain, health: number): void {
+function updateDomainHealth(userId: string, domain: LifeDomain, health: number): void {
   const profile = getOrCreateProfile(userId);
 
   const state = profile.domainStates.get(domain);
@@ -499,7 +499,7 @@ function predictRipples(profile: UserRippleProfile, event: DomainEvent): RippleP
  * @param userId - User ID
  * @returns Current state and active ripples
  */
-export function getRippleStatus(userId: string): {
+function getRippleStatus(userId: string): {
   domainStates: Array<{ domain: LifeDomain; health: number; trend: string }>;
   activeRipples: RipplePrediction[];
   overallRisk: 'low' | 'moderate' | 'high';
@@ -557,7 +557,7 @@ export function getRippleStatus(userId: string): {
  * @param hypotheticalEvent - Event to simulate
  * @returns What would happen
  */
-export function simulateRipples(
+function simulateRipples(
   userId: string,
   hypotheticalEvent: Omit<DomainEvent, 'timestamp'>
 ): RipplePrediction {

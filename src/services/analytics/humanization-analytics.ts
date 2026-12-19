@@ -36,7 +36,7 @@ function getFirestore(): FirebaseFirestore.Firestore | null {
 // TYPES
 // ============================================================================
 
-export interface HumanizationEvent {
+interface HumanizationEvent {
   timestamp: number;
   sessionId: string;
   personaId: string;
@@ -45,7 +45,7 @@ export interface HumanizationEvent {
   featureDetails: Record<string, unknown>;
 }
 
-export type HumanizationFeatureType =
+type HumanizationFeatureType =
   | 'disfluency'
   | 'hedging'
   | 'backchannel'
@@ -57,7 +57,7 @@ export type HumanizationFeatureType =
   | 'thinking_phrase'
   | 'self_correction';
 
-export interface EngagementSignal {
+interface EngagementSignal {
   timestamp: number;
   sessionId: string;
   personaId: string;
@@ -66,7 +66,7 @@ export interface EngagementSignal {
   value: number | string;
 }
 
-export type EngagementSignalType =
+type EngagementSignalType =
   | 'response_length' // User's response length (longer = more engaged)
   | 'response_time' // How quickly user responded
   | 'sentiment_shift' // Change in user sentiment
@@ -78,7 +78,7 @@ export type EngagementSignalType =
   | 'session_duration' // Total session length
   | 'return_rate'; // Did user return for another session?
 
-export interface HumanizationMetrics {
+interface HumanizationMetrics {
   personaId: string;
   totalSessions: number;
   totalTurns: number;
@@ -87,7 +87,7 @@ export interface HumanizationMetrics {
   lastUpdated: number;
 }
 
-export interface FeatureEngagementCorrelation {
+interface FeatureEngagementCorrelation {
   featureType: HumanizationFeatureType;
   engagementSignal: EngagementSignalType;
   correlationScore: number; // -1 to 1 (negative = bad, positive = good)
@@ -95,7 +95,7 @@ export interface FeatureEngagementCorrelation {
   confidence: number; // 0 to 1
 }
 
-export interface SessionAnalytics {
+interface SessionAnalytics {
   sessionId: string;
   personaId: string;
   startTime: number;
@@ -105,7 +105,7 @@ export interface SessionAnalytics {
   summary?: SessionSummary;
 }
 
-export interface SessionSummary {
+interface SessionSummary {
   totalTurns: number;
   averageResponseLength: number;
   sentimentTrend: 'improving' | 'stable' | 'declining' | 'volatile';
@@ -598,7 +598,7 @@ class HumanizationAnalyticsService {
 // ADDITIONAL TYPES
 // ============================================================================
 
-export interface ParameterRecommendation {
+interface ParameterRecommendation {
   featureType: HumanizationFeatureType;
   recommendation: 'increase' | 'decrease' | 'maintain';
   currentUsage: number;
@@ -607,7 +607,7 @@ export interface ParameterRecommendation {
   confidence: number;
 }
 
-export interface EvolutionLearningSignal {
+interface EvolutionLearningSignal {
   personaId: string;
   signalType: string;
   timestamp: number;
@@ -632,13 +632,13 @@ export function getHumanizationAnalytics(): HumanizationAnalyticsService {
   return analyticsInstance;
 }
 
-export async function initializeHumanizationAnalytics(): Promise<HumanizationAnalyticsService> {
+async function initializeHumanizationAnalytics(): Promise<HumanizationAnalyticsService> {
   const analytics = getHumanizationAnalytics();
   await analytics.initialize();
   return analytics;
 }
 
-export function resetHumanizationAnalytics(): void {
+function resetHumanizationAnalytics(): void {
   if (analyticsInstance) {
     analyticsInstance.reset();
   }

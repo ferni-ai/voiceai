@@ -21,7 +21,7 @@ const log = createLogger({ module: 'predictive-handoff' });
 // Types (PersonaId imported from insight-action-bridge)
 // ============================================================================
 
-export interface TriggerPattern {
+interface TriggerPattern {
   type: 'keyword' | 'topic' | 'emotion' | 'intent' | 'frequency' | 'combination';
   value: string | string[];
   weight: number;
@@ -29,7 +29,7 @@ export interface TriggerPattern {
   timeWindowMinutes?: number;
 }
 
-export interface HandoffTrigger {
+interface HandoffTrigger {
   id: string;
   name: string;
   description: string;
@@ -41,7 +41,7 @@ export interface HandoffTrigger {
   enabled: boolean;
 }
 
-export interface PredictedHandoff {
+interface PredictedHandoff {
   id: string;
   userId: string;
   sessionId: string;
@@ -69,7 +69,7 @@ export interface PreBriefing {
   used: boolean;
 }
 
-export interface ConversationContext {
+interface ConversationContext {
   userId: string;
   sessionId: string;
   currentPersona: PersonaId;
@@ -84,7 +84,7 @@ export interface ConversationContext {
 // Handoff Triggers
 // ============================================================================
 
-export const HANDOFF_TRIGGERS: HandoffTrigger[] = [
+const HANDOFF_TRIGGERS: HandoffTrigger[] = [
   // Peter-John (Financial)
   {
     id: 'financial_concerns',
@@ -561,7 +561,7 @@ function generateBriefingContext(trigger: HandoffTrigger, context: ConversationC
 /**
  * Store a pre-briefing for a persona
  */
-export async function storePreBriefing(
+async function storePreBriefing(
   userId: string,
   targetPersona: PersonaId,
   context: string,

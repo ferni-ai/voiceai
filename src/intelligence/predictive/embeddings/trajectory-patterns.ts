@@ -21,7 +21,7 @@ const log = createLogger({ module: 'TrajectoryPatterns' });
 // TYPES
 // ============================================================================
 
-export interface TrajectoryPattern {
+interface TrajectoryPattern {
   id: string;
   userId: string;
 
@@ -56,7 +56,7 @@ export interface TrajectoryPattern {
   helpfulInterventions?: string[];
 }
 
-export interface PatternMatch {
+interface PatternMatch {
   pattern: TrajectoryPattern;
   overallSimilarity: number;
   precursorSimilarity: number;
@@ -65,7 +65,7 @@ export interface PatternMatch {
   implication: string;
 }
 
-export interface TrajectoryPrediction {
+interface TrajectoryPrediction {
   likelyTrajectory: EmotionalTrajectory;
   probability: number;
   expectedOnset: string; // "within 2-3 days"
@@ -74,7 +74,7 @@ export interface TrajectoryPrediction {
   preventiveActions: string[];
 }
 
-export interface CurrentSignalState {
+interface CurrentSignalState {
   signals: Array<{ signal: PrecursorSignal; value: number }>;
   contextDescription: string;
   lifeDomains: string[];
@@ -94,7 +94,7 @@ const userPatternLibrary = new Map<string, TrajectoryPattern[]>();
 /**
  * Record a trajectory pattern after it completes
  */
-export async function recordTrajectoryPattern(
+async function recordTrajectoryPattern(
   userId: string,
   pattern: Omit<
     TrajectoryPattern,
@@ -137,7 +137,7 @@ export async function recordTrajectoryPattern(
 /**
  * Find similar patterns from history
  */
-export async function findSimilarPatterns(
+async function findSimilarPatterns(
   userId: string,
   currentState: CurrentSignalState,
   k = 5
@@ -194,7 +194,7 @@ export async function findSimilarPatterns(
 /**
  * Predict trajectory based on pattern matching
  */
-export async function predictTrajectoryFromPatterns(
+async function predictTrajectoryFromPatterns(
   userId: string,
   currentState: CurrentSignalState
 ): Promise<TrajectoryPrediction | null> {
@@ -258,7 +258,7 @@ export async function predictTrajectoryFromPatterns(
 /**
  * Learn from trajectory outcome
  */
-export async function recordTrajectoryOutcome(
+async function recordTrajectoryOutcome(
   userId: string,
   patternId: string,
   outcome: {
@@ -287,7 +287,7 @@ export async function recordTrajectoryOutcome(
 /**
  * Get trajectory pattern statistics
  */
-export function getTrajectoryStats(userId: string): {
+function getTrajectoryStats(userId: string): {
   totalPatterns: number;
   byTrajectory: Record<string, number>;
   avgSeverity: number;
@@ -380,7 +380,7 @@ function formatOnset(daysFromNow: number): string {
 /**
  * Build trajectory pattern context for LLM
  */
-export async function buildTrajectoryPatternContext(
+async function buildTrajectoryPatternContext(
   userId: string,
   currentState: CurrentSignalState
 ): Promise<string> {
@@ -417,14 +417,14 @@ export async function buildTrajectoryPatternContext(
 // PERSISTENCE (Hydration & Export)
 // ============================================================================
 
-export interface TrajectoryPatternsPersistenceData {
+interface TrajectoryPatternsPersistenceData {
   patterns: TrajectoryPattern[];
 }
 
 /**
  * Get current state for persistence
  */
-export function getStateForPersistence(userId: string): TrajectoryPatternsPersistenceData {
+function getStateForPersistence(userId: string): TrajectoryPatternsPersistenceData {
   return {
     patterns: userPatternLibrary.get(userId) || [],
   };
@@ -433,10 +433,7 @@ export function getStateForPersistence(userId: string): TrajectoryPatternsPersis
 /**
  * Hydrate from persisted data
  */
-export function hydrateFromPersistence(
-  userId: string,
-  data: TrajectoryPatternsPersistenceData
-): void {
+function hydrateFromPersistence(userId: string, data: TrajectoryPatternsPersistenceData): void {
   if (data.patterns && data.patterns.length > 0) {
     userPatternLibrary.set(userId, data.patterns);
     log.debug({ userId, count: data.patterns.length }, '💧 Hydrated trajectory patterns');
@@ -446,7 +443,7 @@ export function hydrateFromPersistence(
 /**
  * Clear user data (for cleanup)
  */
-export function clearUserData(userId: string): void {
+function clearUserData(userId: string): void {
   userPatternLibrary.delete(userId);
 }
 

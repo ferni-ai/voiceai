@@ -23,7 +23,7 @@ const log = createLogger({ module: 'SemanticAvoidance' });
 // TYPES
 // ============================================================================
 
-export interface AvoidanceEmbedding {
+interface AvoidanceEmbedding {
   topic: string;
   embedding: number[];
   deflectionPatterns: string[];
@@ -32,7 +32,7 @@ export interface AvoidanceEmbedding {
   lastDeflection: number;
 }
 
-export interface SemanticAvoidanceCluster {
+interface SemanticAvoidanceCluster {
   id: string;
   label: string;
   themes: string[];
@@ -42,14 +42,14 @@ export interface SemanticAvoidanceCluster {
   emotionalWeight: number;
 }
 
-export interface RelatedAvoidance {
+interface RelatedAvoidance {
   topic: string;
   similarity: number;
   sharedThemes: string[];
   emotionalSimilarity: number;
 }
 
-export interface SemanticApproachStrategy {
+interface SemanticApproachStrategy {
   avoidedCluster: SemanticAvoidanceCluster;
   approachTopics: Array<{
     topic: string;
@@ -94,7 +94,7 @@ const ABSTRACT_THEMES = [
 /**
  * Record an avoided topic with its embedding
  */
-export async function recordAvoidanceWithEmbedding(
+async function recordAvoidanceWithEmbedding(
   userId: string,
   topic: string,
   context: {
@@ -142,7 +142,7 @@ export async function recordAvoidanceWithEmbedding(
 /**
  * Find semantically related avoided topics
  */
-export async function findRelatedAvoidances(
+async function findRelatedAvoidances(
   userId: string,
   topic: string,
   minSimilarity = 0.6
@@ -180,7 +180,7 @@ export async function findRelatedAvoidances(
 /**
  * Check if current topic is semantically close to any avoided topics
  */
-export async function isNearAvoidedTerritory(
+async function isNearAvoidedTerritory(
   userId: string,
   currentTopic: string,
   currentContext: string,
@@ -225,7 +225,7 @@ export async function isNearAvoidedTerritory(
 /**
  * Get semantic approach strategy for avoided cluster
  */
-export async function getSemanticApproachStrategy(
+async function getSemanticApproachStrategy(
   userId: string,
   targetTopic: string
 ): Promise<SemanticApproachStrategy | null> {
@@ -299,7 +299,7 @@ export async function getSemanticApproachStrategy(
 /**
  * Detect if conversation is circling an avoided topic semantically
  */
-export async function detectSemanticCircling(
+async function detectSemanticCircling(
   userId: string,
   recentTurnEmbeddings: number[][]
 ): Promise<{
@@ -617,7 +617,7 @@ function calculateTrend(values: number[]): number {
 /**
  * Build semantic avoidance context for LLM
  */
-export function buildSemanticAvoidanceContext(userId: string): string {
+function buildSemanticAvoidanceContext(userId: string): string {
   const clusters = userAvoidanceClusters.get(userId) || [];
   const embeddings = userAvoidanceEmbeddings.get(userId) || [];
 
@@ -658,7 +658,7 @@ export function buildSemanticAvoidanceContext(userId: string): string {
 // PERSISTENCE (Hydration & Export)
 // ============================================================================
 
-export interface SemanticAvoidancePersistenceData {
+interface SemanticAvoidancePersistenceData {
   embeddings: AvoidanceEmbedding[];
   clusters: SemanticAvoidanceCluster[];
 }
@@ -666,7 +666,7 @@ export interface SemanticAvoidancePersistenceData {
 /**
  * Get current state for persistence
  */
-export function getStateForPersistence(userId: string): SemanticAvoidancePersistenceData {
+function getStateForPersistence(userId: string): SemanticAvoidancePersistenceData {
   return {
     embeddings: userAvoidanceEmbeddings.get(userId) || [],
     clusters: userAvoidanceClusters.get(userId) || [],
@@ -676,10 +676,7 @@ export function getStateForPersistence(userId: string): SemanticAvoidancePersist
 /**
  * Hydrate from persisted data
  */
-export function hydrateFromPersistence(
-  userId: string,
-  data: SemanticAvoidancePersistenceData
-): void {
+function hydrateFromPersistence(userId: string, data: SemanticAvoidancePersistenceData): void {
   if (data.embeddings && data.embeddings.length > 0) {
     userAvoidanceEmbeddings.set(userId, data.embeddings);
     log.debug({ userId, count: data.embeddings.length }, '💧 Hydrated avoidance embeddings');
@@ -693,7 +690,7 @@ export function hydrateFromPersistence(
 /**
  * Clear user data (for cleanup)
  */
-export function clearUserData(userId: string): void {
+function clearUserData(userId: string): void {
   userAvoidanceEmbeddings.delete(userId);
   userAvoidanceClusters.delete(userId);
 }
