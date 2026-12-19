@@ -353,9 +353,9 @@ class ConnectionService {
    * getLastFailure() says why. Aborting `signal` cancels the attempt and closes any room it opened.
    */
   async connect(options: { signal?: AbortSignal; tapAt?: number } = {}): Promise<boolean> {
-    if (this.room?.state === 'connected' || this.room?.state === 'connecting') {
-      log.warn('Already connected or connecting');
-      return this.room.state === 'connected';
+    if (this.room?.state === 'connected') {
+      log.warn('Already connected');
+      return true;
     }
 
     const { signal, tapAt = performance.now() } = options;

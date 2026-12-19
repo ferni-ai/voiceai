@@ -1646,7 +1646,7 @@ class VoiceAIApp {
           }
         },
         onCreativeYouClick: () => {
-          const userId = appState.get('firebaseUid') || appState.get('deviceId') || 'anonymous';
+          const userId = appState.get('deviceId') || 'anonymous';
           void openCreativeYouDashboard(userId);
         },
         onDiscoverAgentsClick: () => void openMarketplace(),
@@ -1799,7 +1799,7 @@ class VoiceAIApp {
     if (urlParams.get('garden') === 'true') {
       // Wait for UI to initialize, then open Ferni Fund modal
       setTimeout(() => {
-        const userId = appState.get('firebaseUid') || appState.get('deviceId');
+        const userId = appState.get('deviceId');
         if (userId) void openFerniFund(userId);
         // Clean up the URL without reload
         window.history.replaceState({}, '', window.location.pathname);
@@ -1902,7 +1902,7 @@ class VoiceAIApp {
     // 🌱 Garden Widget - Plant seed flow integration
     this.addTrackedListener(window, 'ferni:open-plant-seed', ((e: CustomEvent) => {
       const detail = e.detail as { type: 'one-time' | 'monthly' } | undefined;
-      const userId = appState.get('firebaseUid') || appState.get('deviceId');
+      const userId = appState.get('deviceId');
       if (userId) {
         log.debug('Plant seed requested', { type: detail?.type });
         void openFerniFund(userId);
@@ -2327,12 +2327,12 @@ class VoiceAIApp {
    * - Apple: Shows instructions (must cancel through iOS Settings)
    */
   private async openBillingPortal(): Promise<void> {
-    const userId = appState.get('firebaseUid') || appState.get('deviceId');
-    if (!userId) {
+    const deviceId = appState.get('deviceId');
+    if (!deviceId) {
       toast.error(t('app.connectFirstToManage'));
       return;
     }
-    await openManageSubscription(userId, {
+    await openManageSubscription(deviceId, {
       onUpgrade: () => showUpgradeModal(),
       onClose: () => log.debug('Subscription management closed'),
     });
