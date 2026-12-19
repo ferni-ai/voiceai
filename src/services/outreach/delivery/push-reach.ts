@@ -23,17 +23,11 @@ export async function hasPushDevice(userId: string): Promise<boolean> {
     const db = getFirestoreDb();
     if (!db) return true;
     const [devices, subs] = await Promise.all([
-      db.collection(PUSH_DEVICES_COLLECTION).where('userId', '==', userId).get(),
+      db.collection(PUSH_DEVICES_COLLECTION).where('userId', '==', userId).limit(1).get(),
       db.collection('bogle_users').doc(userId).collection('push_subscriptions').doc('data').get(),
     ]);
-    const hasDeliverableDevice = devices.docs.some((doc) => {
-      const data = doc.data() as { platform?: unknown; tokenKind?: unknown } | undefined;
-      return (
-        data?.platform === 'ios' && (data.tokenKind === undefined || data.tokenKind === 'apns')
-      );
-    });
     const list: unknown = subs.exists ? subs.data()?.subscriptions : undefined;
-    return hasDeliverableDevice || (Array.isArray(list) && list.length > 0);
+    return !devices.empty || (Array.isArray(list) && list.length > 0);
   } catch (error) {
     log.warn({ userId, error: String(error) }, 'Push devices unreadable: trying the push');
     return true;

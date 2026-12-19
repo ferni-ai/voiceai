@@ -1,18 +1,12 @@
 package ai.ferni.nativeapp.platform
 
-import ai.ferni.nativeapp.domain.AndroidPushDeviceApi
+import ai.ferni.nativeapp.domain.EncryptedAuthTokenVault
 import ai.ferni.nativeapp.domain.KeyValueStringStore
 import ai.ferni.nativeapp.domain.SecretCipher
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.withContext
-import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 import java.nio.charset.StandardCharsets
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -101,71 +95,9 @@ class SharedPrefsStringStore(context: Context) : KeyValueStringStore {
 
 /** Factory wiring hardware-backed Android Keystore AES-256-GCM to private SharedPreferences. */
 object AndroidSessionVaultFactory {
-    fun create(context: Context): ai.ferni.nativeapp.domain.EncryptedAuthTokenVault =
-        ai.ferni.nativeapp.domain.EncryptedAuthTokenVault(
+    fun create(context: Context): EncryptedAuthTokenVault =
+        EncryptedAuthTokenVault(
             cipher = AndroidKeystoreSecretCipher(),
             store = SharedPrefsStringStore(context),
         )
-}
-
-/** HTTPS-only client for `POST|DELETE /api/push/devices` with `platform = "android"`. */
-class HttpAndroidPushDeviceApi(
-    private val baseUrl: String,
-) : AndroidPushDeviceApi {
-    override suspend fun register(
-        bearerToken: String,
-        fcmToken: String,
-        bundleId: String,
-        environment: String,
-        appVersion: String,
-    ): Boolean {
-        val payload = JSONObject().apply {
-            put("platform", "android")
-            put("tokenKind", "fcm")
-            put("token", fcmToken)
-            put("bundleId", bundleId)
-            put("environment", environment)
-            put("appVersion", appVersion)
-        }
-        return send("POST", bearerToken, payload)
-    }
-
-    override suspend fun unregister(bearerToken: String, fcmToken: String): Boolean {
-        val payload = JSONObject().apply { put("token", fcmToken) }
-        return send("DELETE", bearerToken, payload)
-    }
-
-    private suspend fun send(method: String, bearerToken: String, payload: JSONObject): Boolean =
-        withContext(Dispatchers.IO) {
-            val cleanBase = baseUrl.trimEnd('/')
-            if (!cleanBase.startsWith("https://")) return@withContext false
-            val connection = (URL("$cleanBase/api/push/devices").openConnection() as HttpURLConnection).apply {
-                requestMethod = method
-                connectTimeout = TIMEOUT_MS
-                readTimeout = TIMEOUT_MS
-                instanceFollowRedirects = false
-                doOutput = true
-                setRequestProperty("Accept", "application/json")
-                setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                setRequestProperty("Authorization", "Bearer ${bearerToken.trim()}")
-            }
-            val cancelHandle = coroutineContext[Job]?.invokeOnCompletion { cause ->
-                if (cause != null) runCatching { connection.disconnect() }
-            }
-            try {
-                connection.outputStream.use { out ->
-                    out.write(payload.toString().toByteArray(StandardCharsets.UTF_8))
-                }
-                connection.responseCode in 200..299
-            } catch (_: Exception) {
-                false
-            } finally {
-                cancelHandle?.dispose()
-                connection.disconnect()
-            }
-        }
-
-    companion object {
-        private const val TIMEOUT_MS = 10_000
-    }
 }

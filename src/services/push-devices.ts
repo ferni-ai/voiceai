@@ -16,7 +16,6 @@
  */
 import { createHash } from 'node:crypto';
 import type { Firestore } from '@google-cloud/firestore';
-import { flagOn, type Env } from '../config/env-flag.js';
 import { getFirestoreDb } from '../utils/firestore-utils.js';
 
 export const PUSH_DEVICES_COLLECTION = 'push_devices';
@@ -24,15 +23,11 @@ export const PUSH_DEVICES_COLLECTION = 'push_devices';
 export const MAX_DEVICES_PER_USER = 10;
 
 export type ApnsEnvironment = 'sandbox' | 'production';
-type PushPlatform = 'ios' | 'android';
-type PushTokenKind = 'apns' | 'fcm' | 'live_activity_start';
 
 export interface PushDevice {
   userId: string;
-  platform: PushPlatform;
+  platform: 'ios';
   token: string;
-  /** Omitted on legacy iOS APNs registrations (treated as 'apns'). */
-  tokenKind?: PushTokenKind;
   bundleId: string;
   environment: ApnsEnvironment;
   appVersion: string;
@@ -43,26 +38,18 @@ export interface PushDevice {
 export type DeviceRegistration = Omit<PushDevice, 'userId' | 'updatedAt'>;
 
 // APNs tokens are 32 bytes today (64 hex digits); Apple says not to assume a fixed length.
-const APNS_HEX_TOKEN = /^[0-9a-f]{64,200}$/;
-const APNS_HEX_ANY_CASE = /^[0-9a-fA-F]{64,200}$/;
-// FCM registration tokens are opaque case-sensitive strings (typically 140-180 chars of URL-safe + ':').
-const FCM_TOKEN = /^[A-Za-z0-9:_-]{80,400}$/;
+const TOKEN = /^[0-9a-f]{64,200}$/;
 const BUNDLE_ID = /^[A-Za-z0-9][A-Za-z0-9.-]{0,154}$/;
 const APP_VERSION = /^[0-9A-Za-z.+() -]{1,32}$/;
 
 /** The body of POST /api/push/devices, or the reason it isn't one. */
 export function parseDeviceRegistration(
-  body: unknown,
-  env: Env = process.env
+  body: unknown
 ): { ok: true; device: DeviceRegistration } | { ok: false; error: string } {
   const b = (body ?? {}) as Record<string, unknown>;
-  const multiKind = flagOn('PUSH_MULTI_TOKEN_KINDS', env);
-  if (b.platform !== 'ios' && !(multiKind && b.platform === 'android')) {
-    return {
-      ok: false,
-      error: multiKind ? "platform must be 'ios' or 'android'" : "platform must be 'ios'",
-    };
-  }
+  if (b.platform !== 'ios') return { ok: false, error: "platform must be 'ios'" };
+  const token = typeof b.token === 'string' ? b.token.toLowerCase() : '';
+  if (!TOKEN.test(token)) return { ok: false, error: 'token must be the APNs device token in hex' };
   if (typeof b.bundleId !== 'string' || !BUNDLE_ID.test(b.bundleId)) {
     return { ok: false, error: 'bundleId is required' };
   }
@@ -72,49 +59,11 @@ export function parseDeviceRegistration(
   if (typeof b.appVersion !== 'string' || !APP_VERSION.test(b.appVersion)) {
     return { ok: false, error: 'appVersion is required' };
   }
-
-  if (b.platform === 'ios') {
-    const token = typeof b.token === 'string' ? b.token.toLowerCase() : '';
-    if (!APNS_HEX_TOKEN.test(token)) {
-      return { ok: false, error: 'token must be the APNs device token in hex' };
-    }
-    const rawKind = b.tokenKind;
-    if (
-      rawKind !== undefined &&
-      rawKind !== 'apns' &&
-      !(multiKind && rawKind === 'live_activity_start')
-    ) {
-      return {
-        ok: false,
-        error: multiKind
-          ? "tokenKind for iOS must be 'apns' or 'live_activity_start'"
-          : "tokenKind for iOS must be 'apns'",
-      };
-    }
-    const device: DeviceRegistration = {
-      platform: 'ios',
-      token,
-      ...(rawKind ? { tokenKind: rawKind } : {}),
-      bundleId: b.bundleId,
-      environment: b.environment,
-      appVersion: b.appVersion,
-    };
-    return { ok: true, device };
-  }
-
-  const fcmToken = typeof b.token === 'string' ? b.token : '';
-  if (!FCM_TOKEN.test(fcmToken)) {
-    return { ok: false, error: 'token must be a valid FCM registration token' };
-  }
-  if (b.tokenKind !== undefined && b.tokenKind !== 'fcm') {
-    return { ok: false, error: "tokenKind for Android must be 'fcm'" };
-  }
   return {
     ok: true,
     device: {
-      platform: 'android',
-      token: fcmToken,
-      tokenKind: 'fcm',
+      platform: 'ios',
+      token,
       bundleId: b.bundleId,
       environment: b.environment,
       appVersion: b.appVersion,
@@ -124,8 +73,7 @@ export function parseDeviceRegistration(
 
 /** Document id for a token: tokens aren't logged or used as ids. */
 export function deviceDocId(token: string): string {
-  const canonical = APNS_HEX_ANY_CASE.test(token) ? token.toLowerCase() : token;
-  return createHash('sha256').update(canonical).digest('hex');
+  return createHash('sha256').update(token.toLowerCase()).digest('hex');
 }
 
 function database(db?: Firestore): Firestore {

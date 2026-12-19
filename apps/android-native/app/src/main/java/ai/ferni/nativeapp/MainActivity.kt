@@ -3,7 +3,6 @@ package ai.ferni.nativeapp
 import ai.ferni.nativeapp.domain.AndroidAuthSession
 import ai.ferni.nativeapp.domain.AndroidAuthSessionStore
 import ai.ferni.nativeapp.domain.AndroidCallNotificationSpec
-import ai.ferni.nativeapp.domain.AndroidPushRegistrar
 import ai.ferni.nativeapp.domain.AvatarExpression
 import ai.ferni.nativeapp.domain.CallPhase
 import ai.ferni.nativeapp.domain.CompanionController
@@ -21,7 +20,6 @@ import ai.ferni.nativeapp.platform.FerniCallForegroundService
 import ai.ferni.nativeapp.platform.FerniCallNotification
 import ai.ferni.nativeapp.platform.FerniHaptics
 import ai.ferni.nativeapp.platform.FerniQuickSettingsTileService
-import ai.ferni.nativeapp.platform.HttpAndroidPushDeviceApi
 import ai.ferni.nativeapp.platform.HttpPlayRitualsClient
 import ai.ferni.nativeapp.platform.HttpVoiceTokenClient
 import ai.ferni.nativeapp.platform.InternalIntentAuth
@@ -106,16 +104,8 @@ class CompanionViewModel : ViewModel() {
     private var callJob: Job? = null
     private var playRefreshJob: Job? = null
     private var ritualJob: Job? = null
-    private var pushSyncJob: Job? = null
-    private var latestFcmToken: String? = null
-    private var lastSignedInBearer: String? = null
     private var authVault: EncryptedAuthTokenVault? = null
     private var echoPersistence: EchoDotsBestPersistence = InMemoryEchoDotsPersistence()
-    private val pushRegistrar = AndroidPushRegistrar(
-        api = HttpAndroidPushDeviceApi(BuildConfig.FERNI_API_BASE_URL),
-        enabled = BuildConfig.ANDROID_SUPERPOWERS_ENABLED,
-        appVersion = BuildConfig.VERSION_NAME,
-    )
     private val playStore = PlayAndRitualsStore(
         api = HttpPlayRitualsClient(BuildConfig.FERNI_API_BASE_URL),
         onStateChanged = { playState = it },
@@ -137,11 +127,10 @@ class CompanionViewModel : ViewModel() {
         if (BuildConfig.COMPANION_SHELL_ENABLED) echoPersistence = SharedPrefsEchoDotsPersistence(app)
         if (!BuildConfig.COMPANION_SHELL_ENABLED && !BuildConfig.ANDROID_SUPERPOWERS_ENABLED) return
         authVault = AndroidSessionVaultFactory.create(app).also { vault ->
-            pushRegistrar.attachBindingStore(vault)
             if (authSession == null) vault.restoreToken()?.let { restored ->
                 if (authStore.signInWithToken(restored)) {
-                    lastSignedInBearer = restored; authSession = authStore.session
-                    refreshPlayAndRituals(); syncPushRegistration()
+                    authSession = authStore.session
+                    refreshPlayAndRituals()
                 } else vault.clear()
             }
         }
@@ -149,7 +138,7 @@ class CompanionViewModel : ViewModel() {
 
     fun syncState() {
         uiState = controller.state
-        if (uiState.hadCrisis) { playStore.reset(); unregisterPushForCrisis() }
+        if (uiState.hadCrisis) playStore.reset()
         syncCallService(uiState)
     }
 
@@ -159,7 +148,6 @@ class CompanionViewModel : ViewModel() {
 
     fun echoDotsBestStreak(): Int = echoPersistence.bestStreak(authSession?.uid)
     fun recordEchoDotsBest(streak: Int) { echoPersistence.recordBest(authSession?.uid, streak) }
-    fun onFcmTokenReceived(token: String) { latestFcmToken = token.trim().ifEmpty { null }; syncPushRegistration() }
 
     fun signInWithToken(token: String) {
         val prevUid = authSession?.uid
@@ -167,10 +155,10 @@ class CompanionViewModel : ViewModel() {
         ritualJob?.cancel(); ritualJob = null
         if (authStore.signInWithToken(token)) {
             if (prevUid != null && prevUid != authStore.session?.uid) endVoiceCall()
-            lastSignedInBearer = token.trim(); authSession = authStore.session
+            authSession = authStore.session
             authVault?.saveToken(token)
             authNotice = null; talkNotice = null
-            refreshPlayAndRituals(); syncPushRegistration()
+            refreshPlayAndRituals()
         } else {
             authNotice = "Enter a valid Ferni session token to connect."
         }
@@ -179,26 +167,8 @@ class CompanionViewModel : ViewModel() {
     fun signOut() {
         playRefreshJob?.cancel(); playRefreshJob = null
         ritualJob?.cancel(); ritualJob = null
-        pushSyncJob?.cancel(); pushSyncJob = null
-        val previousBearer = authVault?.restoreToken() ?: lastSignedInBearer
-        lastSignedInBearer = null
         endVoiceCall(); authVault?.clear(); authStore.signOut()
         authSession = null; authNotice = null
-        viewModelScope.launch { pushRegistrar.onSignOut(previousBearer) }
-    }
-
-    private fun syncPushRegistration() {
-        pushSyncJob?.cancel()
-        pushSyncJob = viewModelScope.launch {
-            val bearer = bearerTokenProvider()
-            pushRegistrar.retryPendingUnbind(bearer)
-            pushRegistrar.syncToken(latestFcmToken, bearer, authSession?.uid, controller.state.hadCrisis)
-        }
-    }
-
-    private fun unregisterPushForCrisis() {
-        pushSyncJob?.cancel()
-        pushSyncJob = viewModelScope.launch { pushRegistrar.onCrisis(bearerTokenProvider() ?: lastSignedInBearer) }
     }
 
     fun refreshPlayAndRituals() {
@@ -228,10 +198,7 @@ class CompanionViewModel : ViewModel() {
             roomFactory = { LiveKitVoiceRoomFactory.create(app) },
             onUpdate = { nextState, notice ->
                 uiState = nextState
-                if (nextState.hadCrisis) {
-                    playStore.reset()
-                    unregisterPushForCrisis()
-                }
+                if (nextState.hadCrisis) playStore.reset()
                 if (notice != null || !nextState.phase.isActive) talkNotice = notice
                 syncCallService(nextState)
             },
