@@ -61,7 +61,9 @@ export function buildHumanDelightCue(input: DelightCueInput): string | null {
   const quirk = PERSONA_DELIGHT_QUIRK[input.personaId ?? 'ferni'] ?? PERSONA_DELIGHT_QUIRK.ferni;
   const celebratory = CELEBRATION_RE.test(input.transcript);
   const thinkingBeat =
-    'Let one organic thinking beat ("hmm," "um," or "uh,") slip in naturally when reacting, and give the thought 16-28 spoken words to breathe.';
+    input.turnIndex <= 1
+      ? 'Keep the opening reaction crisp and unforced, matching the turn length budget.'
+      : 'Let one organic thinking beat ("hmm," "um," or "uh,") slip in naturally when reacting, honoring the turn length budget.';
   if (celebratory) {
     return `Human delight: ${quirk} Share genuine joy over the specific detail they just shared. ${thinkingBeat}`;
   }

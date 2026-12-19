@@ -41,17 +41,34 @@ pub struct DirectWebRtcTransport {
 
 impl DirectWebRtcTransport {
     pub fn new(config: DirectWebRtcOutputConfig) -> Self {
-        let clamped_ms = config.queue_size_ms.clamp(20, 400) as usize;
-        let max_queued_samples =
-            (config.sample_rate as usize * config.channels as usize * clamped_ms) / 1000;
+        let safe_sr = config.sample_rate.clamp(8_000, 192_000);
+        let safe_ch = config.channels.clamp(1, 8);
+        let clamped_ms = config.queue_size_ms.clamp(20, 400);
+        let max_queued_samples = (safe_sr as usize)
+            .saturating_mul(safe_ch as usize)
+            .saturating_mul(clamped_ms as usize)
+            / 1000;
+        let normalized = DirectWebRtcOutputConfig {
+            sample_rate: safe_sr,
+            channels: safe_ch,
+            queue_size_ms: clamped_ms,
+        };
         Self {
-            config,
+            config: normalized,
             max_queued_samples: max_queued_samples.max(480),
             pending_samples: VecDeque::with_capacity(4800),
             frames_published: 0,
             frames_cleared: 0,
             hard_cuts: 0,
         }
+    }
+
+    pub fn max_queued_samples(&self) -> usize {
+        self.max_queued_samples
+    }
+
+    pub fn pending_len(&self) -> usize {
+        self.pending_samples.len()
     }
 
     pub fn queued_ms(&self) -> f64 {

@@ -73,12 +73,12 @@ describe('Frontier v13 Story-Opener Hold, Zero-Step-On Valley & Reversible Inter
     });
     expect(applied.at(-1)).toBe(2100);
 
-    // 2. Confident finished non-setup turn -> 100 ms fast commit!
+    // 2. Confident finished non-setup turn -> 60 ms fast commit!
     emitter.emit('user_input_transcribed', {
       transcript: 'She looked me dead in the eye.',
       isFinal: true,
     });
-    expect(applied.at(-1)).toBe(100);
+    expect(applied.at(-1)).toBe(60);
   });
 
   it('E2E 2: enforces 270/310 ms breath-valley backchannel ceiling and arms reversible interim speculation safely', () => {

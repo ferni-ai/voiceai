@@ -143,17 +143,17 @@ export function fastYieldMinWords(
 /**
  * Two-rule acoustic barge-in physics for `DUPLEX_FAST_YIELD=on`:
  * - Single-burst backchannels ("Mm-hmm" 460 ms, "Yeah" 420 ms, "Uh-huh" 552 ms) stay below
- *   `SINGLE_BURST_CONFIRM_MS` (600 ms) and survive 100%.
- * - Multi-burst floor takes ("Wait, [280 ms] sorry...", "No, [200 ms] hold on...") bridge
+ *   `SINGLE_BURST_CONFIRM_MS` (620 ms) and survive 100%.
+ * - Multi-burst floor takes ("Wait, [100 ms] sorry...", "No, [100 ms] hold on...") bridge
  *   inter-word pauses up to `MULTI_BURST_MAX_GAP_MS` (440 ms) and yield as soon as Burst 2
- *   reaches `SECOND_BURST_MIN_MS` (100 ms) with cumulative voiced >= `MULTI_BURST_VOICED_MS` (320 ms).
+ *   reaches `SECOND_BURST_MIN_MS` (40 ms) with cumulative voiced >= `MULTI_BURST_VOICED_MS` (280 ms).
  */
-const SINGLE_BURST_CONFIRM_MS = 660;
-const FIRST_BURST_MIN_MS = 140;
+const SINGLE_BURST_CONFIRM_MS = 620;
+const FIRST_BURST_MIN_MS = 120;
 const MULTI_BURST_MIN_GAP_MS = 120;
 const MULTI_BURST_MAX_GAP_MS = 440;
-const SECOND_BURST_MIN_MS = 60;
-const MULTI_BURST_VOICED_MS = 380;
+const SECOND_BURST_MIN_MS = 40;
+const MULTI_BURST_VOICED_MS = 300;
 
 interface FastYieldAcousticVerdict {
   readonly shouldYield: boolean;
