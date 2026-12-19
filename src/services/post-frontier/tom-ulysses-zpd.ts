@@ -2,7 +2,8 @@
  * Post-Frontier P3 — Intra-Personal Ulysses Contracts, Recursive Level-k
  * Theory of Mind & Zone of Proximal Development (ZPD) Dynamic Scaffolding
  *
- * Pure L3 domain module composing `evaluateHumanAgency` from `mccl-agency`.
+ * Pure L3 domain library (exposed via flag-gated HTTP routes only; no live
+ * voice-loop caller is wired in this PR) composing `evaluateHumanAgency`.
  * Zero Firestore, vendor SDK, or env-flag imports.
  *
  * @module services/post-frontier/tom-ulysses-zpd
