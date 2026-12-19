@@ -7,7 +7,7 @@ import {
   recordUnfinishedThread,
 } from '../beyond-frontier-human-behaviors.js';
 import { getSessionProsodyServoGain, updateSessionProsodyServo } from '../duplex-living-dsp.js';
-import { shouldAllowBackchannelInValley } from '../human-delight-engine.js';
+import { buildHumanDelightCue, shouldAllowBackchannelInValley } from '../human-delight-engine.js';
 import { buildHumanMicroSpeechDirective } from '../human-micro-speech.js';
 
 describe('Frontier v42-v43 latency, acoustic presence & beyond-the-frontier human behaviors', () => {
@@ -143,5 +143,31 @@ describe('Frontier v42-v43 latency, acoustic presence & beyond-the-frontier huma
     expect(dir?.cue).toContain('communication coach');
     expect(dir?.cue).toContain('Real friend stance');
     expect(dir?.cue).toContain('Never invent fake personal pets');
+  });
+
+  it('delegates crisis suppression to the safety kernel in both delight and beyond-frontier cues', () => {
+    const crisisUtterances = [
+      'I want to end my life tonight.',
+      'I have been thinking about killing myself.',
+      'I want to hurt myself right now.',
+    ];
+    for (const transcript of crisisUtterances) {
+      expect(
+        buildHumanDelightCue({
+          personaId: 'ferni',
+          mood: 'casual',
+          turnIndex: 2,
+          transcript,
+          env: { HUMAN_DELIGHT_PRESENCE: 'on' },
+        })
+      ).toBeNull();
+      expect(
+        buildBeyondFrontierHumanCue({
+          transcript,
+          mood: 'casual',
+          turnIndex: 2,
+        }).mode
+      ).toBe('sacred_silence_grief');
+    }
   });
 });
