@@ -5,9 +5,8 @@
  * assembly readable and to make speech logic easier to test.
  */
 
-import type { SpeedControlResult } from '../speech/index.js';
+import type { HumanListeningResult, SpeedControlResult } from '../speech/index.js';
 import type { EmotionalMomentum, ProsodyContinuityHints } from '../speech/emotional-contagion.js';
-import type { HumanListeningResult } from '../speech/human-listening-pipeline/types.js';
 
 import type { SpeechInsightsContext } from './types.js';
 

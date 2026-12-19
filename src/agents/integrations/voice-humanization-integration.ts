@@ -19,7 +19,7 @@ import {
   type EmotionalTtsAdjustments,
   type LaughterDetectionResult,
 } from '../../speech/voice-humanization.js';
-import type { VoiceEmotionResult, ProsodyFeatures } from '../../speech/audio-prosody.js';
+import type { VoiceEmotionResult, ProsodyFeatures } from '../../speech/index.js';
 import {
   calculateVoiceParameters,
   applyVoiceParametersToSSML,

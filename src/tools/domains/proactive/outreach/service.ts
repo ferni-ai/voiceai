@@ -30,11 +30,8 @@ import {
 } from '../../../../services/scheduling/reminder-scheduler.js';
 import { sendEmail } from '../../../../services/communication-service.js';
 import { callWithPersonaVoice } from '../../../../services/voice/voice-call.js';
-import {
-  getPersonaDisplayName,
-  getCanonicalPersonaId,
-} from '../../../../personas/voice-registry.js';
-import { recordOutcome } from '../../../../services/contacts/optimal-timing.js';
+import { getPersonaDisplayName, getCanonicalPersonaId } from '../../../../personas/index.js';
+import { recordOutcome } from '../../../../services/contacts/index.js';
 import { cleanForFirestore } from '../../../../utils/firestore-utils.js';
 import { getCallUserPort } from './call-user-port.js';
 

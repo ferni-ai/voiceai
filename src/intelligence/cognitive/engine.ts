@@ -17,7 +17,7 @@ import { createLogger } from '../../utils/safe-logger.js';
 import {
   getCognitiveDifferentiation,
   type CognitiveDifferentiation,
-} from '../../personas/cognitive-differentiation.js';
+} from '../../personas/index.js';
 import type { PersonaId } from '../../personas/types.js';
 import type {
   CognitiveProfile,

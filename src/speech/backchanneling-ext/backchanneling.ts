@@ -7,8 +7,8 @@
  * NOW USES PERSONA-SPECIFIC BACKCHANNELS for distinct personalities!
  */
 
-import type { EmotionResult } from '../../intelligence/detectors/emotion.js';
-import { getEnhancedBackchannel } from '../../personas/theatrical.js';
+import type { EmotionResult } from '../../intelligence/index.js';
+import { getEnhancedBackchannel } from '../../personas/index.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import type { TopicWeight } from '../speech-context.js';
 

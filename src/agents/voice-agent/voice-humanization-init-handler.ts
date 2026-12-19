@@ -29,7 +29,7 @@ import { getEnhancedTurnPredictor } from '../../speech/enhanced-turn-prediction.
 import { getMultiSignalLaughterDetector } from '../../speech/multi-signal-laughter.js';
 import { getWordTimingRhythmService } from '../../speech/word-timing-rhythm.js';
 import { getResponseAnticipationService } from '../../speech/response-anticipation.js';
-import { getFFTAnalyzer } from '../../speech/fft-analyzer.js';
+import { getFFTAnalyzer } from '../../speech/index.js';
 import {
   getBreathPauseDetector,
   getLiveBackchannelingService,

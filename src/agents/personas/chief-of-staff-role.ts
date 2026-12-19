@@ -19,7 +19,7 @@ import {
   alexChiefOfStaffEnabled,
   CHIEF_OF_STAFF_ID,
 } from '../../config/alex-chief-of-staff-flag.js';
-import { getCanonicalPersonaId } from '../../personas/voice-registry.js';
+import { getCanonicalPersonaId } from '../../personas/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'chief-of-staff-role' });

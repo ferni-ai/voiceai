@@ -33,7 +33,7 @@ import {
 } from '../../services/humanizing-state.js';
 import type { SessionServices } from '../../services/index.js';
 import type { SpeechContext } from '../../speech/types/index.js';
-import { getDJController } from '../../audio/dj-controller.js';
+import { getDJController } from '../../audio/index.js';
 import type { UserData } from '../shared/types.js';
 import { weaveProactiveIntoGreeting } from '../shared/utilities-integration.js';
 import { getProactiveContext, type ProactiveContext } from './greeting-proactive-context.js';

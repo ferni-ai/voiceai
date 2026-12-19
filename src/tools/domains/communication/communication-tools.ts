@@ -54,7 +54,7 @@ import {
 const CARTESIA_API_KEY = process.env.CARTESIA_API_KEY || '';
 
 // Import voice registry for consistent voice ID resolution
-import { getVoiceId } from '../../../personas/voice-registry.js';
+import { getVoiceId } from '../../../personas/index.js';
 import { getToolDescription } from '../../utils/tool-descriptions.js';
 import { getUserName } from '../../utils/tool-helpers.js';
 import { makePhoneCall } from './phone-call.js';

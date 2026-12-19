@@ -24,7 +24,7 @@ import type { llm } from '@livekit/agents';
 
 import { accountName, nameSaidOnCall } from './caller-name-known.js';
 import { flagOn, type Env } from '../../config/env-flag.js';
-import { getPersonaDisplayName } from '../../personas/voice-registry.js';
+import { getPersonaDisplayName } from '../../personas/index.js';
 import { leavingNow } from '../shared/call-farewell.js';
 import { NAME_PLACEMENT_RULE } from './name-gate.js';
 import { noRecordWording } from './earlier-call-honest.js';

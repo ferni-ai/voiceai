@@ -13,13 +13,13 @@ import {
   isCoreTeamMember,
   isTeamMemberUnlocked,
 } from '../../intelligence/context-builders/team/team-availability.js';
-import { isCoach } from '../../personas/persona-ids.js';
+import { isCoach } from '../../personas/index.js';
 import { isSeth, sethTeammateOpen } from '../../config/seth-teammate.js';
 import {
   getCanonicalPersonaId,
   getPersonaDisplayName,
   isKnownPersona,
-} from '../../personas/voice-registry.js';
+} from '../../personas/index.js';
 import { isFullTeamUnlocked } from '../../services/team-unlocks.js';
 import type { UserProfile } from '../../types/user-profile.js';
 import { getLogger } from '../../utils/safe-logger.js';

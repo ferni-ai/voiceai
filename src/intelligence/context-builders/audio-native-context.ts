@@ -10,7 +10,7 @@
  * Use: buildAudioNativeContextForLLM() with Higgs biomarkers and/or voice emotion/prosody.
  */
 
-import type { ProsodyFeatures } from '../../speech/audio-prosody/types.js';
+import type { ProsodyFeatures } from '../../speech/index.js';
 import type { VoiceState } from '../../speech/voice-biomarkers/types.js';
 
 /** Full or minimal voice emotion (e.g. from userData.voiceEmotion or ctx.voiceEmotion) */

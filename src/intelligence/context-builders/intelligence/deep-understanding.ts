@@ -23,7 +23,7 @@
  * @module intelligence/context-builders/intelligence/deep-understanding
  */
 
-import type { VoiceEmotionResult } from '../../../speech/audio-prosody.js';
+import type { VoiceEmotionResult } from '../../../speech/index.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 
 // Import all intelligence systems
