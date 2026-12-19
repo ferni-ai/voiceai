@@ -184,3 +184,12 @@ export interface MusicKitType {
   };
 }
 
+// ============================================================================
+// STYLE TOKEN TYPES
+// ============================================================================
+
+export interface MusicDashboardCssTokens {
+  spinDuration: string;
+}
+
+
