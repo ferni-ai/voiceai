@@ -15,8 +15,7 @@
  * All colors imported from design-system tokens.
  */
 
-/* Import design tokens - SINGLE SOURCE OF TRUTH */
-@import './_tokens.css';
+/* Design tokens (/css/_tokens.css) are linked directly in each layout head to avoid @import waterfall. */
 @import './sections/persona-quiz.css';
 
 /* ============================================

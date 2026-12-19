@@ -61,12 +61,21 @@ test.describe('ferni.ai hero', () => {
 
   test('leads with talking to Ferni, with no signup', async ({ context, page }) => {
     await keepOffProdApi(context);
+    let appNavAttempted = false;
+    await context.route('https://app.ferni.ai/**', async (route) => {
+      appNavAttempted = true;
+      await route.fulfill({ status: 200, contentType: 'text/html', body: '<html><body>App</body></html>' });
+    });
     await page.goto(`${SITE}/`, { waitUntil: 'load' });
 
     const talk = page.locator('.hero__cta a.btn--primary');
     await expect(talk).toHaveText(/Talk to Ferni now/);
     await expect(talk).toHaveAttribute('href', 'https://app.ferni.ai');
     await expect(page.locator('.hero')).toContainText('Free, no account needed');
+
+    await talk.click();
+    await expect.poll(() => appNavAttempted, { timeout: 3000 }).toBe(true);
+    await expect(page.locator('#waitlistModal')).toBeHidden();
   });
 
   test('plays the hello and sends only the greeting', async ({ context, page }) => {

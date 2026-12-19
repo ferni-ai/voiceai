@@ -152,18 +152,16 @@ module.exports = function (eleventyConfig) {
   // Downloads - DMG, installers, etc.
   eleventyConfig.addPassthroughCopy({'src/downloads': 'downloads'});
 
-  // SEO files
-  eleventyConfig.addPassthroughCopy('robots.txt');
+  // SEO files: robots.txt and sitemap.xml are generated from src/*.njk.
   // IndexNow key (public by design): blog-publish-check.yml submits new posts with it
   eleventyConfig.addPassthroughCopy('indexnow-key.txt');
-  eleventyConfig.addPassthroughCopy('sitemap.xml');
 
   // UCP agent profile (Shopify catalog search), served at /.well-known/ucp/agent-profile.json
   // by a firebase.json rewrite: hosting's ignore list drops dotfiles like .well-known/.
   eleventyConfig.addPassthroughCopy('ucp/agent-profile.json');
 
-  // PWA files
-  eleventyConfig.addPassthroughCopy('manifest.json');
+  // PWA files (source of truth lives in src/manifest.json)
+  eleventyConfig.addPassthroughCopy({'src/manifest.json': 'manifest.json'});
   eleventyConfig.addPassthroughCopy('sw.js');
 
   // Watch for changes

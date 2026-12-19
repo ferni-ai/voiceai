@@ -175,7 +175,7 @@
       "answer": "Absolutely. Your conversations are encrypted and private. We never sell your data or share it with third parties. You can also request to delete all your data at any time."
     },
     {
-      "question": "Who are the AI specialists?",
+      "question": "Who are the specialists?",
       "answer": "Our team includes Ferni (your friend and guide), Nayan (wisdom & mentorship), Peter (research & discovery), Alex (communications), Maya (habits & routines), and Jordan (event planning). Each brings unique expertise to help you."
     },
     {
@@ -268,7 +268,7 @@
   "copy": {
     "footer": {
       "tagline": "Someone who actually understands.",
-      "copyright": "© 2025 Ferni AI. All rights reserved."
+      "copyright": "© 2026 Ferni. All rights reserved."
     },
     "comparison": {
       "therapist": "Your therapist has other patients. We're always here.",
@@ -279,14 +279,14 @@
 
   "seo": {
     "title": "Ferni - A Friend Who Actually Listens",
-    "description": "Meet Ferni: six brilliant AI minds who remember what matters to you, hear what you're not saying, and show up at 2am with the same presence as noon. Free while in early access.",
+    "description": "Meet Ferni: six specialists who remember what matters to you, hear what you're not saying, and show up at 2am with the same presence as noon.",
     "keywords": [
-      "AI voice companion",
+      "voice companion",
       "personal coach",
       "mental wellness",
       "life guidance",
-      "AI companion"
+      "conversational companion"
     ],
-    "ogImage": "/images/og/ferni-og.jpg"
+    "ogImage": "/images/og-image.jpg"
   }
 }
