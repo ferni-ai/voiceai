@@ -12,6 +12,7 @@ import { parse as parseUrl } from 'url';
 import { createLogger } from '../utils/safe-logger.js';
 import { ownerEmail } from '../config/owner-email.js';
 import { requireAdmin } from './auth-middleware.js';
+import { handleFrontierDurableWorkflowRoute } from '../servers/api/routes/frontier-durable-workflow.js';
 
 const log = createLogger({ module: 'AdminAPI' });
 
@@ -50,6 +51,10 @@ export async function handleAdminRoutes(
 
     case path === '/api/admin/trigger-report' && method === 'POST':
       await handleTriggerReport(res);
+      return true;
+
+    case path === '/api/admin/frontier/durable-workflow' && method === 'POST':
+      await handleFrontierDurableWorkflowRoute(req, res);
       return true;
 
     default:
