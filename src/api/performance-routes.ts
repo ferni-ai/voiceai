@@ -75,6 +75,15 @@ const BASE_PATH = '/api/performance';
 // ROUTE HANDLER
 // ============================================================================
 
+async function dispatchDistributedStateAudit(
+  req: IncomingMessage,
+  res: ServerResponse
+): Promise<boolean> {
+  const { handleFrontierDistStateAuditRoute } =
+    await import('../servers/api/routes/frontier-dist-state-audit.js');
+  return handleFrontierDistStateAuditRoute(req, res);
+}
+
 /**
  * Handle all performance monitoring routes
  * @returns true if the request was handled
@@ -110,6 +119,9 @@ export async function handlePerformanceRoutes(
   const subPath = pathname.slice(BASE_PATH.length) || '/';
 
   try {
+    if (subPath === '/distributed-state-audit' && method === 'POST') {
+      return await dispatchDistributedStateAudit(req, res);
+    }
     // ========================================================================
     // FULL PERFORMANCE REPORT
     // ========================================================================
