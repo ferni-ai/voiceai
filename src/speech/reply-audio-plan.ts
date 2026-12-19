@@ -72,11 +72,11 @@ export const PLAN_TTL_MS = 10_000;
 /** Opening length caps (ms): a director bug must not put seconds before every reply. */
 export const MAX_OPENING_MS: Readonly<Record<NonverbalKind, number>> = { breath: 600, sigh: 1200 };
 export const MAX_PLANNED_SESSIONS = 256;
-export const MIN_TEMPO = 0.8;
-export const MAX_TEMPO = 1.25;
+const MIN_TEMPO = 0.8;
+const MAX_TEMPO = 1.25;
 /** Plausible speaking pitch; the Rust renderer ignores anything else. */
-export const MIN_F0_HZ = 50;
-export const MAX_F0_HZ = 400;
+const MIN_F0_HZ = 50;
+const MAX_F0_HZ = 400;
 /** Comedic beat silence bounds (ms) for EXPRESSIVE_REGISTERS dry-contrast pivots. */
 export const COMEDIC_BEAT_MIN_MS = 380;
 export const COMEDIC_BEAT_MAX_MS = 500;

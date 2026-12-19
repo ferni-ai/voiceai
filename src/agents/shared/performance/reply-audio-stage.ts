@@ -70,7 +70,7 @@ export const BREATH_TO_SPEECH_GAP_MS = 60;
 /** Frame size for the opening clip (the TTS frame size isn't known before speech). */
 const LEAD_FRAME_MS = 20;
 /** Cartesia's output rate: the opening's rate when the caller doesn't say. */
-export const DEFAULT_OUTPUT_SAMPLE_RATE = 24000;
+const DEFAULT_OUTPUT_SAMPLE_RATE = 24000;
 /** Crossfade from the last stretched sample into unstretched audio if the stretcher fails. */
 export const TEMPO_FAILOVER_FADE_MS = 5;
 
@@ -130,7 +130,7 @@ async function loadNative(): Promise<ReplyAudioNative | null> {
 
 let seedCounter = (Date.now() >>> 0) ^ 0x5eed;
 
-export function float32ToInt16(samples: Float32Array): Int16Array {
+function float32ToInt16(samples: Float32Array): Int16Array {
   const out = new Int16Array(samples.length);
   for (let i = 0; i < samples.length; i++) {
     const s = Math.max(-1, Math.min(1, samples[i]));
@@ -139,7 +139,7 @@ export function float32ToInt16(samples: Float32Array): Int16Array {
   return out;
 }
 
-export function int16ToFloat32(samples: Int16Array): Float32Array {
+function int16ToFloat32(samples: Int16Array): Float32Array {
   const out = new Float32Array(samples.length);
   for (let i = 0; i < samples.length; i++) out[i] = samples[i] / 32768;
   return out;
@@ -473,7 +473,7 @@ export async function applyReplyAudioStage(
 }
 
 /** For tests: forget the cached native module. */
-export function resetReplyAudioNativeForTests(): void {
+function resetReplyAudioNativeForTests(): void {
   nativeModule = null;
   nativeLoadAttempted = false;
 }

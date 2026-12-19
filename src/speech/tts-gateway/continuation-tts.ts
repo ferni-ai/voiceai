@@ -63,7 +63,7 @@ const MIN_EXPIRED_FIRST_CHUNK = 4;
  * How long the first piece may wait for a clause break once the model's text
  * starts arriving, before it goes out cut at a word boundary instead.
  */
-export const FIRST_CHUNK_WAIT_MS = 90;
+const FIRST_CHUNK_WAIT_MS = 90;
 
 /**
  * Tags that move the context from `from` to `to`. Inline tags persist on a
@@ -71,11 +71,11 @@ export const FIRST_CHUNK_WAIT_MS = 90;
  * changes, including an explicit return to 1 (which prosodyTags would skip).
  */
 /** A reply's relative speed on the session base, within Cartesia's 0.6-1.5. */
-export function scaleSpeed(base: number, relative: number): number {
+function scaleSpeed(base: number, relative: number): number {
   return Math.round(Math.min(1.5, Math.max(0.6, base * relative)) * 100) / 100;
 }
 
-export function voiceStateTags(from: VoiceState, to: VoiceState): string {
+function voiceStateTags(from: VoiceState, to: VoiceState): string {
   let tags = '';
   if (to.speed !== from.speed) tags += `<speed ratio="${to.speed}"/>`;
   if (to.volume !== from.volume) tags += `<volume ratio="${to.volume}"/>`;
@@ -92,7 +92,7 @@ const MIN_CHUNK = 15;
  * reply break up between sentences (2026-10-04). Sonic already pauses at a
  * full stop. CASCADE_SENTENCE_BREAK_MS turns it on for listening tests.
  */
-export const DEFAULT_SENTENCE_BREAK_MS = 0;
+const DEFAULT_SENTENCE_BREAK_MS = 0;
 export function sentenceBreakMs(env: Record<string, string | undefined> = process.env): number {
   const raw = env.CASCADE_SENTENCE_BREAK_MS;
   const ms = raw === undefined || raw === '' ? NaN : Number(raw);

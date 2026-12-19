@@ -254,7 +254,7 @@ export async function loadActiveThread(userId: string): Promise<ConversationThre
 /**
  * Load recent threads for a user.
  */
-export async function loadRecentThreads(userId: string, limit = 10): Promise<ConversationThread[]> {
+async function loadRecentThreads(userId: string, limit = 10): Promise<ConversationThread[]> {
   const db = getFirestoreDb();
   if (!db) {
     return [];
@@ -451,11 +451,7 @@ function firestoreToMessage(data: FirestoreMessage): ThreadMessage {
 /**
  * Mark a thread as closed in Firestore.
  */
-export async function closeThread(
-  userId: string,
-  threadId: string,
-  reason?: string
-): Promise<boolean> {
+async function closeThread(userId: string, threadId: string, reason?: string): Promise<boolean> {
   const db = getFirestoreDb();
   if (!db) {
     return false;
@@ -482,7 +478,7 @@ export async function closeThread(
 /**
  * Delete old threads (for cleanup jobs).
  */
-export async function deleteOldThreads(userId: string, olderThanDays: number): Promise<number> {
+async function deleteOldThreads(userId: string, olderThanDays: number): Promise<number> {
   const db = getFirestoreDb();
   if (!db) {
     return 0;
@@ -522,7 +518,7 @@ export async function deleteOldThreads(userId: string, olderThanDays: number): P
 // EXPORTS
 // ============================================================================
 
-export const threadPersistence = {
+const threadPersistence = {
   saveThread,
   loadThread,
   loadActiveThread,

@@ -46,10 +46,10 @@ import { executeWithProgressiveFeedback } from '../../execution/index.js';
 /** A caller waits on this in silence after the lead-in, so it gives up early. */
 export const WEB_SEARCH_TIMEOUT_MS = 6000;
 /** Naming sources may add this much at most; past it the answer goes without names. */
-export const SOURCE_RESOLVE_MS = 1000;
-export const MAX_SPOKEN_SENTENCES = 3;
-export const MAX_ANSWER_CHARS = 500;
-export const MAX_SOURCE_NAMES = 2;
+const SOURCE_RESOLVE_MS = 1000;
+const MAX_SPOKEN_SENTENCES = 3;
+const MAX_ANSWER_CHARS = 500;
+const MAX_SOURCE_NAMES = 2;
 
 export const PERSON_KEY = 'web-search:person';
 export const DAY_KEY = 'web-search:day';
@@ -197,7 +197,7 @@ export function sourceNameFromUrl(url: string): string | null {
 }
 
 /** Up to two distinct source names, resolving grounding redirects within SOURCE_RESOLVE_MS. */
-export async function sourceNames(found: GroundedAnswer): Promise<string[]> {
+async function sourceNames(found: GroundedAnswer): Promise<string[]> {
   const urls = await Promise.all(
     found.sources.map(async (s) => {
       if (hostOf(s.url) !== REDIRECT_HOST) return s.url;

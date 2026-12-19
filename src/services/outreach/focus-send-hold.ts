@@ -44,7 +44,7 @@ type Hold = NonNullable<PolicyCtx['focus']>;
 type UserDoc = Record<string, unknown> | undefined;
 
 /** Texts Ferni starts on its own: a Focus hold holds them. */
-export const FERNI_STARTED_TEXTS: ReadonlySet<TextKind> = new Set<TextKind>([
+const FERNI_STARTED_TEXTS: ReadonlySet<TextKind> = new Set<TextKind>([
   'checkin',
   'follow-up',
   'proactive',
@@ -55,7 +55,7 @@ export const FERNI_STARTED_TEXTS: ReadonlySet<TextKind> = new Set<TextKind>([
 export type PushOrigin = 'ferni' | 'reminder';
 
 /** FOCUS_HOLD for this person (their cohort or override, else the env); never throws. */
-export type FocusFlag = (userId: string) => Promise<boolean>;
+type FocusFlag = (userId: string) => Promise<boolean>;
 const focusFlag: FocusFlag = async (userId) => personFlagOn(userId, 'FOCUS_HOLD');
 
 const textOrigin = (kind: TextKind): PushOrigin | undefined =>
@@ -68,7 +68,7 @@ function holds(hold: Hold | undefined, origin: PushOrigin | undefined): hold is 
 }
 
 /** The live hold saved on a bogle_users doc (messagingPrefs.focus), if any. */
-export function focusInDoc(doc: UserDoc, now: Date): Hold | undefined {
+function focusInDoc(doc: UserDoc, now: Date): Hold | undefined {
   const prefs = doc?.messagingPrefs;
   const raw =
     typeof prefs === 'object' && prefs !== null ? (prefs as { focus?: unknown }).focus : undefined;
@@ -80,7 +80,7 @@ export function focusInDoc(doc: UserDoc, now: Date): Hold | undefined {
  * and zone the policy's quiet-hours gate reads (prefs.ts; a window under 4 h or
  * over 16 h, the default 21:00 to 08:00), in both US coasts when the zone is unknown.
  */
-export function afterQuietHours(doc: UserDoc, at: Date): Date {
+function afterQuietHours(doc: UserDoc, at: Date): Date {
   const prefs = prefsFromDoc(doc);
   const w = parseQuietWindow(prefs.quietStart, prefs.quietEnd);
   const span = w ? (w.endMin - w.startMin + 1440) % 1440 : 0;

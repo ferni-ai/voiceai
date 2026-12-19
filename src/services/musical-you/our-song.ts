@@ -60,7 +60,7 @@ export interface OurSong {
   userNote?: string;
 }
 
-export type OurSongContext =
+type OurSongContext =
   | 'meaningful-conversation'
   | 'user-designated'
   | 'milestone-moment'
@@ -80,13 +80,13 @@ export type EmotionalTone =
   | 'peaceful'
   | 'bittersweet';
 
-export interface SongTrigger {
+interface SongTrigger {
   type: 'mood' | 'topic' | 'time' | 'milestone' | 'keyword';
   value: string;
   weight: number; // 0-1, how strongly this should trigger
 }
 
-export interface OurSongCollection {
+interface OurSongCollection {
   userId: string;
   songs: OurSong[];
   firstSongAt?: Date;
@@ -159,7 +159,7 @@ export function getOurSongs(userId: string): OurSong[] {
 /**
  * Get "Our Songs" collection with stats
  */
-export function getOurSongsCollection(userId: string): OurSongCollection {
+function getOurSongsCollection(userId: string): OurSongCollection {
   return getOrCreateCollection(userId);
 }
 

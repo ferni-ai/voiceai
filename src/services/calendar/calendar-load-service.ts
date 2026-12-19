@@ -468,14 +468,14 @@ export async function recordBurnoutPattern(
 /**
  * Get all burnout patterns for a user (for analytics/debugging)
  */
-export async function getAllBurnoutPatterns(userId: string): Promise<HistoricalBurnoutPattern[]> {
+async function getAllBurnoutPatterns(userId: string): Promise<HistoricalBurnoutPattern[]> {
   return getStoredBurnoutPatterns(userId);
 }
 
 /**
  * Delete a burnout pattern (if user believes it was incorrectly recorded)
  */
-export async function deleteBurnoutPattern(userId: string, docId: string): Promise<boolean> {
+async function deleteBurnoutPattern(userId: string, docId: string): Promise<boolean> {
   const firestore = await getFirestore();
   if (!firestore) return false;
 
@@ -492,7 +492,7 @@ export async function deleteBurnoutPattern(userId: string, docId: string): Promi
 /**
  * Clear all burnout patterns for a user
  */
-export async function clearAllBurnoutPatterns(userId: string): Promise<number> {
+async function clearAllBurnoutPatterns(userId: string): Promise<number> {
   const firestore = await getFirestore();
   if (!firestore) return 0;
 
@@ -606,7 +606,7 @@ export async function getCalendarLoadSummary(userId: string): Promise<string> {
 // EXPORTS
 // ============================================================================
 
-export const calendarLoadService = {
+const calendarLoadService = {
   getLoadFactors: getCalendarLoadFactors,
   getBurnoutFactors: getCalendarBurnoutRiskFactors,
   matchHistoricalPattern: matchHistoricalBurnoutPattern,

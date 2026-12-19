@@ -161,21 +161,21 @@ class RateLimiter {
 // ============================================================================
 
 /** Rate limiter for sync operations (100/min per user) */
-export const syncLimiter = new RateLimiter({
+const syncLimiter = new RateLimiter({
   prefix: 'calendar:sync',
   maxRequests: 100,
   windowMs: 60 * 1000, // 1 minute
 });
 
 /** Rate limiter for credential operations (30/min per user) */
-export const credentialLimiter = new RateLimiter({
+const credentialLimiter = new RateLimiter({
   prefix: 'calendar:credentials',
   maxRequests: 30,
   windowMs: 60 * 1000, // 1 minute
 });
 
 /** Global rate limiter (1000/min across all users) */
-export const globalLimiter = new RateLimiter({
+const globalLimiter = new RateLimiter({
   prefix: 'calendar:global',
   maxRequests: 1000,
   windowMs: 60 * 1000, // 1 minute
@@ -267,7 +267,7 @@ export function getCalendarRateLimitStatus(userId: string): {
 /**
  * Reset rate limits for a user (admin operation)
  */
-export function resetCalendarRateLimits(userId: string): void {
+function resetCalendarRateLimits(userId: string): void {
   syncLimiter.reset(userId);
   credentialLimiter.reset(userId);
   log.info({ userId }, 'Reset calendar rate limits');

@@ -260,7 +260,7 @@ export function markAudioStarted(sessionIdOrTurnId: string): void {
 /**
  * Mark when speculative context building completes (WS1).
  */
-export function markSpeculativeContextBuilt(sessionIdOrTurnId: string): void {
+function markSpeculativeContextBuilt(sessionIdOrTurnId: string): void {
   const timeline = getTimeline(sessionIdOrTurnId);
   if (!timeline) return;
 
@@ -271,7 +271,7 @@ export function markSpeculativeContextBuilt(sessionIdOrTurnId: string): void {
 /**
  * Record the VAD endpointing threshold used for this turn (WS2).
  */
-export function recordVADThreshold(sessionIdOrTurnId: string, ms: number): void {
+function recordVADThreshold(sessionIdOrTurnId: string, ms: number): void {
   const timeline = getTimeline(sessionIdOrTurnId);
   if (!timeline) return;
 
@@ -281,7 +281,7 @@ export function recordVADThreshold(sessionIdOrTurnId: string, ms: number): void 
 /**
  * Record prompt metrics after compression (WS3).
  */
-export function recordPromptMetrics(
+function recordPromptMetrics(
   sessionIdOrTurnId: string,
   metrics: { tokenCount: number; compressionRatio?: number }
 ): void {
@@ -297,7 +297,7 @@ export function recordPromptMetrics(
 /**
  * Record how long an individual context builder took (WS1/WS5).
  */
-export function recordContextBuilderTiming(
+function recordContextBuilderTiming(
   sessionIdOrTurnId: string,
   builderName: string,
   durationMs: number
@@ -426,7 +426,7 @@ export function getLatencyStats(): {
 /**
  * Get all completed timelines (for detailed dashboard analysis).
  */
-export function getCompletedTimelines(): readonly LatencyTimeline[] {
+function getCompletedTimelines(): readonly LatencyTimeline[] {
   return completedTimelines;
 }
 

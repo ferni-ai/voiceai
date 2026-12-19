@@ -5,24 +5,24 @@
 export const DAILY_TEXT_CAP = 3;
 export const DAILY_TEXT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
-export const MESSAGE_KINDS = [
+const MESSAGE_KINDS = [
   ...['reminder', 'morning-brief', 'check-in', 'post-call-check-in', 'follow-up', 'proactive'],
   ...['on-behalf', 'commitment-nudge', 'reply', 'digest', 'transactional'],
 ] as const;
 export type MessageKind = (typeof MESSAGE_KINDS)[number];
 
 export type Channel = 'sms' | 'push' | 'in_app' | 'call';
-export type Consent = 'in' | 'out' | 'unknown';
-export type RequestedBy = 'user' | 'ferni';
+type Consent = 'in' | 'out' | 'unknown';
+type RequestedBy = 'user' | 'ferni';
 
 /** Why it decided so: outreach_events' codes (PR 1875) where the meaning is the same. */
-export const REASON_CODES = [
+const REASON_CODES = [
   ...['ok', 'requested-time', 'no-verified-phone', 'needs-consent', 'no-anchor', 'bad-channel'],
   ...['opted-out', 'sms-off', 'crisis-quiet', 'quiet-hours', 'outside-window', 'no-timezone'],
   ...['over-budget', 'duplicate', 'recently-sent', 'transactional-rate', 'reply-rate'],
   ...['requested-rate', 'too-many-destinations', 'focus-hold'],
 ] as const;
-export type ReasonCode = (typeof REASON_CODES)[number];
+type ReasonCode = (typeof REASON_CODES)[number];
 
 /**
  * Provenance contract: the policy is pure and can't check where an intent came from. The

@@ -23,7 +23,7 @@ import {
 } from '../journal/journal-ports.js';
 
 /** The most entries one read returns. */
-export const JOURNAL_READ_LIMIT = 500;
+const JOURNAL_READ_LIMIT = 500;
 
 export function journalCollectionPath(uid: string): string {
   return `bogle_users/${uid}/journal`;
@@ -35,10 +35,7 @@ function journalCollection(uid: string) {
   return db.collection(journalCollectionPath(uid));
 }
 
-export async function addJournalEntry(
-  uid: string,
-  entry: NewJournalEntry
-): Promise<StoredJournalEntry> {
+async function addJournalEntry(uid: string, entry: NewJournalEntry): Promise<StoredJournalEntry> {
   const id = entry.id ?? `journal_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
   const createdAt = entry.createdAt ?? new Date();
   const stored: StoredJournalEntry = { ...entry, id, createdAt, updatedAt: createdAt };
@@ -58,7 +55,7 @@ export async function listJournalEntries(uid: string): Promise<StoredJournalEntr
 }
 
 /** True when the entry existed in the store. */
-export async function deleteJournalEntry(uid: string, id: string): Promise<boolean> {
+async function deleteJournalEntry(uid: string, id: string): Promise<boolean> {
   const ref = journalCollection(uid).doc(id);
   const snap = await ref.get();
   if (!snap.exists) return false;
@@ -67,7 +64,7 @@ export async function deleteJournalEntry(uid: string, id: string): Promise<boole
 }
 
 /** Entries still in an agent's old `memories.journalEntries` array, tagged with that agent. */
-export function legacyArrayEntries(agent: CustomAgent): StoredJournalEntry[] {
+function legacyArrayEntries(agent: CustomAgent): StoredJournalEntry[] {
   const items = (agent.memories?.journalEntries ?? []) as unknown as Array<Record<string, unknown>>;
   return items
     .filter((item) => typeof item?.id === 'string')
@@ -75,7 +72,7 @@ export function legacyArrayEntries(agent: CustomAgent): StoredJournalEntry[] {
 }
 
 /** Store entries win over array copies with the same id; newest first. */
-export function mergeJournalEntries(...lists: StoredJournalEntry[][]): StoredJournalEntry[] {
+function mergeJournalEntries(...lists: StoredJournalEntry[][]): StoredJournalEntry[] {
   const byId = new Map<string, StoredJournalEntry>();
   for (const entry of lists.flat()) if (!byId.has(entry.id)) byId.set(entry.id, entry);
   return [...byId.values()].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());

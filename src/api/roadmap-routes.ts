@@ -44,7 +44,7 @@ const log = createLogger({ module: 'RoadmapAPI' });
 // TYPES
 // =============================================================================
 
-export interface RoadmapVote {
+interface RoadmapVote {
   id: string;
   userId: string;
   featureId: string;
@@ -54,7 +54,7 @@ export interface RoadmapVote {
   updatedAt: Date;
 }
 
-export interface RoadmapSuggestion {
+interface RoadmapSuggestion {
   id: string;
   userId: string;
   title: string;
@@ -73,7 +73,7 @@ export interface RoadmapSuggestion {
 import { type UserSeeds } from '../services/seed-economy.js';
 export type { UserSeeds };
 
-export interface FeatureStats {
+interface FeatureStats {
   featureId: string;
   totalSeeds: number;
   uniqueVoters: number;
@@ -134,7 +134,7 @@ function getFirestore(): Firestore | null {
 // =============================================================================
 
 /** Ritual streak milestones and their seeds. */
-export function getAvailableStreakRewards(): Array<{ milestone: number; seeds: number }> {
+function getAvailableStreakRewards(): Array<{ milestone: number; seeds: number }> {
   return Object.entries(RITUAL_STREAK_REWARDS).map(([milestone, seeds]) => ({
     milestone: Number(milestone),
     seeds,

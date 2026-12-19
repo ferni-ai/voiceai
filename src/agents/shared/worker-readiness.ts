@@ -22,7 +22,7 @@ const log = createLogger({ module: 'worker-readiness' });
 // TYPES
 // ============================================================================
 
-export interface WorkerStatus {
+interface WorkerStatus {
   id: string;
   ready: boolean;
   startedAt: number;
@@ -79,7 +79,7 @@ const HEARTBEAT_TIMEOUT_MS = 30_000; // 30 seconds
 /**
  * Register a new worker process
  */
-export function registerWorker(workerId: string, processId: number): void {
+function registerWorker(workerId: string, processId: number): void {
   const worker: WorkerStatus = {
     id: workerId,
     ready: false,
@@ -120,7 +120,7 @@ export function markWorkerReady(workerId: string): void {
 /**
  * Record a heartbeat from a worker
  */
-export function workerHeartbeat(workerId: string): void {
+function workerHeartbeat(workerId: string): void {
   const worker = workers.get(workerId);
   if (worker) {
     worker.lastHeartbeat = Date.now();
@@ -130,7 +130,7 @@ export function workerHeartbeat(workerId: string): void {
 /**
  * Mark a worker as failed/errored
  */
-export function markWorkerFailed(workerId: string, error: string): void {
+function markWorkerFailed(workerId: string, error: string): void {
   const worker = workers.get(workerId);
   if (worker) {
     worker.ready = false;
@@ -142,7 +142,7 @@ export function markWorkerFailed(workerId: string, error: string): void {
 /**
  * Unregister a worker (shutdown/crash)
  */
-export function unregisterWorker(workerId: string): void {
+function unregisterWorker(workerId: string): void {
   workers.delete(workerId);
   log.info({ workerId }, 'Worker unregistered');
 }
@@ -281,7 +281,7 @@ export function getReadinessState(): ReadinessState {
 /**
  * Simple ready check for deploy scripts
  */
-export function isReady(): boolean {
+function isReady(): boolean {
   return getReadinessState().ready;
 }
 
@@ -330,6 +330,6 @@ export function signalWorkerAcceptingJobs(): void {
 /**
  * Get the main worker ID for this process
  */
-export function getMainWorkerId(): string {
+function getMainWorkerId(): string {
   return mainWorkerId;
 }

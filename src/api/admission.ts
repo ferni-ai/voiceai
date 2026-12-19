@@ -43,7 +43,7 @@ const log = createLogger({ module: 'Admission' });
  * Admin addresses: never blocked. Exact strings. The owner's own address is not
  * here: it comes from OWNER_EMAIL (a secret; this repo is public), see isAdminEmail.
  */
-export const ADMIN_BYPASS_EMAILS: readonly string[] = ['noreply@ferni.ai', 'admin@ferni.ai'];
+const ADMIN_BYPASS_EMAILS: readonly string[] = ['noreply@ferni.ai', 'admin@ferni.ai'];
 
 /** An admin address, or the owner's (OWNER_EMAIL, Gmail dots folded). False for no email. */
 export function isAdminEmail(
@@ -54,10 +54,10 @@ export function isAdminEmail(
   return ADMIN_BYPASS_EMAILS.includes(email) || isOwnerEmail(email, env);
 }
 
-export const ADMISSION_COHORT = 'friends-and-family';
-export const ADMISSION_CACHE_TTL_MS = 60_000;
+const ADMISSION_COHORT = 'friends-and-family';
+const ADMISSION_CACHE_TTL_MS = 60_000;
 
-export type AdmissionReason =
+type AdmissionReason =
   | 'gate-off'
   | 'admin'
   | 'waitlist-approved'
@@ -229,7 +229,7 @@ export async function activeGrantAdmits(
 }
 
 /** What a refused caller sees: warm, the same on every route. */
-export function notAdmittedBody(reason: AdmissionReason): Record<string, unknown> {
+function notAdmittedBody(reason: AdmissionReason): Record<string, unknown> {
   return reason === 'check-failed'
     ? { error: 'admission_unavailable', retryable: true, message: "We couldn't check your spot just now. Try again in a moment." } // prettier-ignore
     : { error: 'not_admitted', status: 'pending', waitlisted: true, message: "You're on the list. We'll let you know as soon as your spot opens up." }; // prettier-ignore

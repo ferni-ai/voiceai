@@ -50,7 +50,7 @@ export const NO_REPEAT_MS = 60_000;
  * caller's last pause, up to ~2 s of end-of-turn wait, the opener ~0.12 s after
  * commit. Earlier than that, the caller spoke between them.
  */
-export const SAME_SOUND_MS = 2_500;
+const SAME_SOUND_MS = 2_500;
 
 /** Per kind, per rolling minute. */
 export const SOUND_BUDGET_PER_MIN: Readonly<Record<ConductedSound, number>> = {
@@ -72,9 +72,9 @@ export const SOUND_BUDGET_PER_MIN: Readonly<Record<ConductedSound, number>> = {
   tool_ack: 3,
 };
 
-export type SoundReason = 'ok' | 'turn_edge' | 'same_sound' | 'repeat' | 'budget';
+type SoundReason = 'ok' | 'turn_edge' | 'same_sound' | 'repeat' | 'budget';
 
-export interface SoundRequest {
+interface SoundRequest {
   kind: ConductedSound;
   /** The clip's own text or label (never caller words). */
   clip: string;
@@ -82,7 +82,7 @@ export interface SoundRequest {
   at: number;
 }
 
-export interface SoundDecision {
+interface SoundDecision {
   allow: boolean;
   reason: SoundReason;
   /** Since the last sound the conductor allowed and that played; null before the first. */

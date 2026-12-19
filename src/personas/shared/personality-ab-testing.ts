@@ -70,7 +70,7 @@ export interface EngagementMetrics {
   breakthroughMoments: number;
 }
 
-export interface VariantAssignment {
+interface VariantAssignment {
   userId: string;
   experimentId: string;
   variant: ExperimentVariant;
@@ -87,7 +87,7 @@ export interface ExperimentResults {
   significance: StatisticalSignificance;
 }
 
-export interface AggregatedMetrics {
+interface AggregatedMetrics {
   sessions: number;
   avgTurnCount: number;
   avgSessionDurationMs: number;
@@ -98,7 +98,7 @@ export interface AggregatedMetrics {
   avgVulnerabilityRate: number;
 }
 
-export interface StatisticalSignificance {
+interface StatisticalSignificance {
   turnCountDelta: number;
   sessionDurationDelta: number;
   positiveResponseDelta: number;
@@ -568,7 +568,7 @@ ${!sig.isSignificant && results.controlCount < 30 ? '⚠️  Need more data (min
  * Initialize the default personality system experiment
  * Call this at startup to create the main A/B test
  */
-export function initializeDefaultExperiment(): Experiment {
+function initializeDefaultExperiment(): Experiment {
   const existingExperiment = getExperiment('personality_system_v1');
   if (existingExperiment) {
     return existingExperiment;

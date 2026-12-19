@@ -23,28 +23,28 @@ const log = createLogger({ module: 'PersonaOutreachFormatter' });
 // TYPES
 // ============================================================================
 
-export interface OutreachVoiceProfile {
+interface OutreachVoiceProfile {
   tone: string;
   energy: string;
   style: string;
   formality: string;
 }
 
-export interface SignaturePhrases {
+interface SignaturePhrases {
   greeting: string[];
   thinking_of_you: string[];
   check_in: string[];
   closing: string[];
 }
 
-export interface EmojiUsage {
+interface EmojiUsage {
   frequency: 'minimal' | 'moderate' | 'professional' | 'none';
   preferred: string[];
   avoid: string[];
   max_per_message: number;
 }
 
-export interface ChannelStyle {
+interface ChannelStyle {
   length: string;
   tone: string;
   sentences?: [number, number];
@@ -57,7 +57,7 @@ export interface ChannelStyle {
   always_include?: string;
 }
 
-export interface RelationshipAdaptation {
+interface RelationshipAdaptation {
   formality: string;
   permission_seeking?: boolean;
   opening_style: string;
@@ -94,7 +94,7 @@ export interface OutreachVoiceConfig {
 
 type OutreachFormatterStage = 'new' | 'building' | 'established' | 'deep';
 export type { OutreachFormatterStage as RelationshipStage };
-export type OutreachChannel = 'sms' | 'email' | 'call' | 'voicemail' | 'push';
+type OutreachChannel = 'sms' | 'email' | 'call' | 'voicemail' | 'push';
 export interface FormatContext {
   userName?: string;
   userNickname?: string;
@@ -592,7 +592,7 @@ export function personaSpecializesIn(personaId: string, topic: string): boolean 
 // EXPORTS
 // ============================================================================
 
-export const personaOutreachFormatter = {
+const personaOutreachFormatter = {
   loadConfig: loadOutreachVoiceConfig,
   getConfig: getOutreachVoiceConfig,
   getGreeting: getPersonaGreeting,

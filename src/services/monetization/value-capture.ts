@@ -274,7 +274,7 @@ export async function detect(params: {
 /**
  * Get the value capture prompt for an event
  */
-export function getPrompt(event: ValueEvent): string {
+function getPrompt(event: ValueEvent): string {
   const prompts = VALUE_CAPTURE_PROMPTS[event.type];
   return prompts[Math.floor(Math.random() * prompts.length)];
 }
@@ -370,7 +370,7 @@ export async function recordContribution(params: {
 /**
  * Get a thank you message for value contribution
  */
-export function getThankYou(): string {
+function getThankYou(): string {
   const messages = THANK_YOU_MESSAGES.valueCapture;
   return messages[Math.floor(Math.random() * messages.length)];
 }
@@ -378,7 +378,7 @@ export function getThankYou(): string {
 /**
  * Get user's value events (for history/display)
  */
-export async function getUserEvents(userId: string): Promise<ValueEvent[]> {
+async function getUserEvents(userId: string): Promise<ValueEvent[]> {
   const data = await getUserValueCapture(userId);
 
   return data.events.map((e) => ({
@@ -401,7 +401,7 @@ export async function getUserEvents(userId: string): Promise<ValueEvent[]> {
 /**
  * Get value capture statistics
  */
-export function getStats(): {
+function getStats(): {
   totalValueCapturedCents: number;
   contributionCount: number;
   averageContributionCents: number;
@@ -426,7 +426,7 @@ export function getStats(): {
  * Should we show the value capture prompt?
  * Only show if we haven't recently, and the event seems significant
  */
-export function shouldShow(params: {
+function shouldShow(params: {
   event: ValueEvent;
   recentValuePromptCount: number;
   conversationTurnCount: number;

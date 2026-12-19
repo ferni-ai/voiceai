@@ -16,7 +16,7 @@ import { flagOn } from '../../config/env-flag.js';
 import { getFirestoreDatabase } from '../../config/environment.js';
 
 /** Why scheduleOutreach refused: sends to other people later wait for the founder's opt-in. */
-export const SCHEDULING_PAUSED =
+const SCHEDULING_PAUSED =
   'messages to other people at a later time are paused for now, so nothing was scheduled';
 
 const log = createLogger({ module: 'ScheduledMultiOutreach' });
@@ -222,7 +222,7 @@ export async function getPendingOutreach(userId: string): Promise<ScheduledOutre
 /**
  * Get all scheduled outreach for a user (for UI display)
  */
-export async function getScheduledOutreach(
+async function getScheduledOutreach(
   userId: string,
   options: {
     status?: ScheduledOutreach['status'];
@@ -373,7 +373,7 @@ export async function incrementRetry(
 /**
  * Cancel a scheduled outreach
  */
-export async function cancelScheduledOutreach(
+async function cancelScheduledOutreach(
   userId: string,
   outreachId: string
 ): Promise<boolean> {
@@ -405,7 +405,7 @@ export async function cancelScheduledOutreach(
  * Delete old completed/failed/cancelled outreach records
  * Called by cleanup jobs
  */
-export async function cleanupOldOutreach(
+async function cleanupOldOutreach(
   userId: string,
   olderThanDays = 30
 ): Promise<number> {

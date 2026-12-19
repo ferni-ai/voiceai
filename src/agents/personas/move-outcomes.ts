@@ -16,7 +16,7 @@ import { moveOutcomesEnabled, takeMoveLog, type MoveLog, type ReplyLength } from
 const log = createLogger({ module: 'move-outcomes' });
 
 /** What the caller did on the turn after a reply. */
-export interface NextTurn {
+interface NextTurn {
   /** Their next turn's words over their median turn so far (1 = as usual). */
   lenRatio: number;
   disclosure: 0 | 1;
@@ -52,8 +52,8 @@ export interface MoveOutcomeRecord {
  * learner reads it directly. laugh_along and an observed laugh aren't drawn,
  * so carry no tag; pushback is the candor lines' knob (CANDOR=on).
  */
-export type W3Knob = 'replyLength' | 'laugh' | 'opinion' | 'filler' | 'pushback';
-export interface Move {
+type W3Knob = 'replyLength' | 'laugh' | 'opinion' | 'filler' | 'pushback';
+interface Move {
   id: string;
   w3Knob?: W3Knob;
 }
@@ -69,7 +69,7 @@ const W3_KNOB: Record<string, W3Knob> = {
 };
 const tagged = (id: string): Move => (W3_KNOB[id] ? { id, w3Knob: W3_KNOB[id] } : { id });
 
-export const EARLY_HANGUP_SEC = 90;
+const EARLY_HANGUP_SEC = 90;
 const MAX_TURNS = 400; // about a two-hour call: a record stays small
 
 const bit = (b: boolean): 0 | 1 => (b ? 1 : 0);
@@ -129,7 +129,7 @@ export interface MoveOutcomeStore {
   save: (userId: string, sessionId: string, record: MoveOutcomeRecord) => Promise<void>;
 }
 
-export const firestoreMoveOutcomeStore: MoveOutcomeStore = {
+const firestoreMoveOutcomeStore: MoveOutcomeStore = {
   async save(userId, sessionId, record) {
     const { getFirestoreDb } = await import('../../utils/firestore-utils.js');
     const db = getFirestoreDb();

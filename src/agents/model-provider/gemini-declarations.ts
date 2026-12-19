@@ -45,7 +45,7 @@ export interface FunctionDeclaration {
 export type DeclarationConverter = (toolCtx: llm.ToolContext) => FunctionDeclaration[];
 
 /** Tool sets one process keeps converted; a set is ~8k tokens of JSON. */
-export const DEFAULT_MAX_TOOL_SETS = 32;
+const DEFAULT_MAX_TOOL_SETS = 32;
 
 const schemaIds = new WeakMap<object, number>();
 let nextSchemaId = 1;
@@ -68,7 +68,7 @@ function schemaKey(parameters: unknown): string | number {
  * in for a content hash without serializing it on every request; a rebuilt
  * schema gets a new id and is converted again.
  */
-export function toolSetSignature(toolCtx: llm.ToolContext): string {
+function toolSetSignature(toolCtx: llm.ToolContext): string {
   return JSON.stringify(
     llm
       .sortedToolEntries(toolCtx)
@@ -127,7 +127,7 @@ export class DeclarationCache {
 }
 
 /** Essential tools first, each group in the plugin's (name) order. */
-export function essentialFirst(declarations: FunctionDeclaration[]): FunctionDeclaration[] {
+function essentialFirst(declarations: FunctionDeclaration[]): FunctionDeclaration[] {
   const essential = declarations.filter((d) => isEssentialTool(d.name));
   return [...essential, ...declarations.filter((d) => !isEssentialTool(d.name))];
 }
@@ -137,7 +137,7 @@ export function essentialFirst(declarations: FunctionDeclaration[]): FunctionDec
  * tools are appended (tool-updater.ts), so a load leaves the earlier
  * declarations as they were, a prefix of the new ones.
  */
-export function inArrivalOrder(
+function inArrivalOrder(
   declarations: FunctionDeclaration[],
   toolCtx: llm.ToolContext
 ): FunctionDeclaration[] {

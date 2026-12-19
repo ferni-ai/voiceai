@@ -46,14 +46,14 @@ import { singleSessionHandoffs } from './persona-swap.js';
 
 const log = getLogger();
 
-export function handoffTalkThrough(env: Env = process.env): boolean {
+function handoffTalkThrough(env: Env = process.env): boolean {
   return flagOn('HANDOFF_TALK_THROUGH', env);
 }
 
 /** The longest the swap waits for a caller who talks over the goodbye */
-export const LISTEN_MAX_MS = 6_000;
+const LISTEN_MAX_MS = 6_000;
 /** After the caller stops: time for the STT's final transcript before the swap */
-export const FINAL_GRACE_MS = 1_000;
+const FINAL_GRACE_MS = 1_000;
 const POLL_MS = 25;
 
 interface CallSession {
@@ -254,7 +254,7 @@ async function carry(agent: unknown, words: string): Promise<void> {
   await a.updateChatCtx(talk);
 }
 
-export const ARRIVAL_ANSWER =
+const ARRIVAL_ANSWER =
   "{from} has just handed this call to you. The caller's last words were said while {from} was handing them over, so nobody has answered them yet. Open in your own voice with a quick hello, then answer or acknowledge exactly what they said. Don't ask them to repeat it. Two short sentences at most.";
 
 async function answerOnArrival(
