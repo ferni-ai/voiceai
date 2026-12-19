@@ -2,8 +2,8 @@
  * Post-Frontier P6 API Route (mounted inside `frontier-evals.ts` after `requireAdmin`):
  * - POST /api/intelligent-routing/frontier-evals/post-frontier-proof
  *
- * Executes the deterministic 7-pillar quantitative benchmark proving all
- * Post-Frontier (2028-2030) pillars beat 2026-2027 baselines.
+ * Executes the live 7-engine quantitative benchmark invoking production
+ * intelligence engines on seeded held-out datasets against honest baselines.
  * Flag-gated behind `POST_FRONTIER_PROOF_SUITE` (default `off`).
  *
  * @module servers/api/routes/post-frontier-proof
