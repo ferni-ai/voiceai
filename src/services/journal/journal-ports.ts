@@ -89,7 +89,7 @@ export function journalOneStoreOn(): boolean {
 }
 
 /** A Firestore Timestamp, Date, ISO string or millis as a Date (epoch 0 when unreadable). */
-export function toDate(value: unknown): Date {
+function toDate(value: unknown): Date {
   if (value instanceof Date) return value;
   const ts = value as { toDate?: () => Date } | null | undefined;
   if (typeof ts?.toDate === 'function') return ts.toDate();
@@ -118,7 +118,7 @@ export function toStoredEntry(id: string, data: Record<string, unknown>): Stored
   return entry;
 }
 
-export function toUnifiedEntry(uid: string, entry: StoredJournalEntry): UnifiedJournalEntry {
+function toUnifiedEntry(uid: string, entry: StoredJournalEntry): UnifiedJournalEntry {
   const mood = entry.mood ? normalizeMood(entry.mood) : undefined;
   const source = SOURCES.find((s) => s === entry.source) ?? 'digital_twin';
   return {
@@ -130,7 +130,7 @@ export function toUnifiedEntry(uid: string, entry: StoredJournalEntry): UnifiedJ
 }
 
 /** Keeps only the stored fields (no userId: the path names the owner). */
-export function fromUnifiedEntry(entry: UnifiedJournalEntry): NewJournalEntry {
+function fromUnifiedEntry(entry: UnifiedJournalEntry): NewJournalEntry {
   return toStoredEntry(entry.id, { ...entry, mood: entry.mood?.id });
 }
 

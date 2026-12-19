@@ -77,7 +77,7 @@ export interface Opening {
 
 const HORIZON_MS = 8 * 24 * 60 * 60_000;
 
-export function isQuietHoursFromPrefs(): boolean {
+function isQuietHoursFromPrefs(): boolean {
   return flagOn('QUIET_HOURS_FROM_PREFS');
 }
 
@@ -147,7 +147,7 @@ export function openingWith(at: Date, own: (t: Date) => Date, saved?: ZonedQuiet
 }
 
 /** The process's own time zone: what `Date#getHours()` reads. */
-export function serverTimezone(): string {
+function serverTimezone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
 
@@ -217,7 +217,7 @@ export function isUserQuiet(user: QuietHoursUser | undefined, now = new Date()):
 }
 
 /** The user's doc, or undefined when it can't be read (the defaults then apply). */
-export async function loadQuietHoursUser(userId: string): Promise<QuietHoursUser | undefined> {
+async function loadQuietHoursUser(userId: string): Promise<QuietHoursUser | undefined> {
   try {
     const { getFirestoreDb } = await import('../superhuman/firestore-utils.js');
     const doc = await getFirestoreDb()?.collection('bogle_users').doc(userId).get();

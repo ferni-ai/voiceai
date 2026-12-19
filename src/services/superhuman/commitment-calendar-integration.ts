@@ -195,7 +195,7 @@ export async function validateCommitmentFeasibility(
 /**
  * Find available time slots for a commitment
  */
-export async function findTimeForCommitment(
+async function findTimeForCommitment(
   userId: string,
   commitment: Commitment | { duration?: number; preferredTime?: string }
 ): Promise<TimeSlot[]> {
@@ -287,7 +287,7 @@ export async function createCalendarBlocksForCommitment(
 /**
  * Check if a new calendar event conflicts with existing commitments
  */
-export async function checkCommitmentConflicts(
+async function checkCommitmentConflicts(
   userId: string,
   newEvent: Partial<CalendarEvent>,
   commitments: Commitment[]
@@ -599,7 +599,7 @@ export async function buildCommitmentCalendarContext(
 // EXPORTS
 // ============================================================================
 
-export const commitmentCalendarIntegration = {
+const commitmentCalendarIntegration = {
   validateFeasibility: validateCommitmentFeasibility,
   findTime: findTimeForCommitment,
   createBlocks: createCalendarBlocksForCommitment,

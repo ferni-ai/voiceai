@@ -36,7 +36,7 @@ const log = createLogger({ module: 'CalendarBusyDetection' });
 // TYPES
 // ============================================================================
 
-export interface BusySlot {
+interface BusySlot {
   start: Date;
   end: Date;
   eventTitle?: string;
@@ -388,14 +388,14 @@ function detectRecurringPatterns(events: CalendarEvent[]): NeverDuringRule[] {
 /**
  * Clear cached profile for a user
  */
-export function clearBusyProfileCache(userId: string): void {
+function clearBusyProfileCache(userId: string): void {
   busyProfileCache.delete(userId);
 }
 
 /**
  * Clear all cached profiles
  */
-export function clearAllBusyProfileCaches(): void {
+function clearAllBusyProfileCaches(): void {
   busyProfileCache.clear();
 }
 

@@ -170,7 +170,7 @@ export const COHORT_FLAGS = [
   'DATES_IN_HELLO',
   ...MEMORY_COHORT_FLAGS, // memory-cohort-flags.ts says when each is read
 ] as const;
-export type CohortFlag = (typeof COHORT_FLAGS)[number];
+type CohortFlag = (typeof COHORT_FLAGS)[number];
 const ALLOWED: ReadonlySet<string> = new Set(COHORT_FLAGS);
 const ON_OFF: readonly string[] = ['on', 'off'];
 /** The flags that are not on/off switches, and the values they may take. */
@@ -190,7 +190,7 @@ export function cohortFlagValues(flag: string): readonly string[] {
  * builds on itself). WORLD_MODEL_TEMPORAL also needs AFTER_CALL_EXTRACTION,
  * which is the agent's own (it is read after the call and feeds commitments).
  */
-export const COHORT_FLAG_NEEDS: Partial<Record<CohortFlag, CohortFlag[]>> = {
+const COHORT_FLAG_NEEDS: Partial<Record<CohortFlag, CohortFlag[]>> = {
   RECALL_EPISODES: ['SEMANTIC_RECALL'],
   RECALL_VECTOR_INDEX: ['SEMANTIC_RECALL'],
   WORLD_FACTS_IN_CALL: ['WORLD_MODEL_TEMPORAL'],
@@ -230,7 +230,7 @@ export function oneCallPerProcess(env: Record<string, string | undefined> = proc
  * cohort, and independent between cohorts so two rollouts don't pick the
  * same people.
  */
-export function sampleBucket(cohortId: string, userId: string): number {
+function sampleBucket(cohortId: string, userId: string): number {
   const h = createHash('sha256').update(`${cohortId}:${userId}`).digest();
   return (h.readUInt32BE(0) / 2 ** 32) * 100;
 }

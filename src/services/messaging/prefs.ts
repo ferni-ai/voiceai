@@ -20,9 +20,9 @@ import { getFirestoreDb } from '../superhuman/firestore-utils.js';
 
 const log = createLogger({ module: 'messaging-prefs' });
 
-export const PREFS_SOURCES = ['panel', 'text', 'voice'] as const;
+const PREFS_SOURCES = ['panel', 'text', 'voice'] as const;
 export type PrefsSource = (typeof PREFS_SOURCES)[number];
-export type PrefsChannel = 'sms' | 'email' | 'push';
+type PrefsChannel = 'sms' | 'email' | 'push';
 const CHANNELS: readonly PrefsChannel[] = ['sms', 'email', 'push'];
 
 /** Local "HH:MM" times in the person's zone; an end before the start wraps midnight. */
@@ -58,7 +58,7 @@ export const DEFAULT_PREFS: MessagingPrefs = {
 };
 
 /** The design's cap: 3 Ferni-started texts per person per day. */
-export const MAX_PER_DAY = 3;
+const MAX_PER_DAY = 3;
 
 function toHhmm(v: unknown): string | undefined {
   const m = typeof v === 'string' ? /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(v.trim()) : null;

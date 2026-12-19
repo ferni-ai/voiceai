@@ -105,18 +105,14 @@ function getSessionState(sessionId: string) {
 /**
  * Record that a topic was explained to the user
  */
-export function recordTopicExplained(sessionId: string, topic: string): void {
+function recordTopicExplained(sessionId: string, topic: string): void {
   getSessionState(sessionId).explainedTopics.add(topic);
 }
 
 /**
  * Record detected user expertise on a topic
  */
-export function recordUserExpertise(
-  sessionId: string,
-  topic: string,
-  level: 'expert' | 'novice'
-): void {
+function recordUserExpertise(sessionId: string, topic: string, level: 'expert' | 'novice'): void {
   const state = getSessionState(sessionId);
   if (level === 'expert') {
     state.userExpertiseAreas.add(topic);
@@ -347,7 +343,7 @@ export function formatCognitiveHandoffForPrompt(context: CognitiveHandoffContext
 /**
  * Clear cognitive state for a session
  */
-export function clearSessionCognitiveState(sessionId: string): void {
+function clearSessionCognitiveState(sessionId: string): void {
   sessionCognitiveState.delete(sessionId);
   getLogger().debug({ sessionId }, 'Cleared session cognitive state');
 }

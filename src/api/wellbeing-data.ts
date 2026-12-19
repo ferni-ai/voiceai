@@ -24,7 +24,7 @@ import {
 } from '../services/wellbeing-tracking/state-model.js';
 
 /** Longest window any wellbeing route reads (the "quarter" trend). */
-export const MAX_WELLBEING_DAYS = 90;
+const MAX_WELLBEING_DAYS = 90;
 
 export interface WellbeingData {
   profile: WellbeingProfile | null;
@@ -48,13 +48,13 @@ const PANEL_FIELDS = {
 type PanelField = keyof typeof PANEL_FIELDS;
 
 /** When a field last came up, how often, and which way it is going (null: not enough history). */
-export interface PanelFieldInfo {
+interface PanelFieldInfo {
   asOf: string;
   observations: number;
   direction: Direction | null;
 }
 
-export interface DashboardCurrentState {
+interface DashboardCurrentState {
   mood: number | null;
   energy: number | null;
   anxiety: number | null;

@@ -101,7 +101,7 @@ export function generateWarmGreeting(personaId: string, ctx?: GreetingContext): 
 }
 
 /** Pre-warm a greeting during agent initialization. */
-export function prewarmGreeting(personaId: string): void {
+function prewarmGreeting(personaId: string): void {
   const greeting = generateWarmGreeting(personaId);
   warmGreetingCache = {
     greeting,
@@ -140,7 +140,7 @@ export function clearWarmGreeting(): void {
 }
 
 /** Check if we have a valid warm greeting. */
-export function hasWarmGreeting(personaId?: string): boolean {
+function hasWarmGreeting(personaId?: string): boolean {
   return getWarmGreeting(personaId) !== null;
 }
 
@@ -160,7 +160,7 @@ export function prewarmGreetingsForAllPersonas(): void {
 }
 
 /** Get pre-cached greeting for any persona (falls back to on-demand generation). */
-export function getPrewarmedGreetingForPersona(personaId: string): string {
+function getPrewarmedGreetingForPersona(personaId: string): string {
   return allPersonaGreetingsCache.get(personaId) ?? generateWarmGreeting(personaId);
 }
 

@@ -23,9 +23,7 @@ import { isMemberIdentity } from '../../services/identity/member-identity.js';
 
 const log = createLogger({ module: 'friendship-anniversary' });
 
-export function friendCelebrationsOn(
-  env: Record<string, string | undefined> = process.env
-): boolean {
+function friendCelebrationsOn(env: Record<string, string | undefined> = process.env): boolean {
   return flagOn('FRIEND_CELEBRATIONS', env);
 }
 
@@ -37,7 +35,7 @@ export interface Anniversary {
 }
 
 /** Calls before a first-call anniversary means anything. */
-export const MIN_CALLS = 4;
+const MIN_CALLS = 4;
 /** Days after the milestone it can still be said. */
 const WINDOW_DAYS = 6;
 const MONTHS: ReadonlyArray<[number, string]> = [
@@ -109,7 +107,7 @@ export interface AnniversaryStore {
 const celebrations = (userId: string) =>
   getFirestoreDb()?.collection('bogle_users').doc(userId).collection('celebrations');
 
-export const firestoreAnniversaryStore: AnniversaryStore = {
+const firestoreAnniversaryStore: AnniversaryStore = {
   async said(userId) {
     const col = celebrations(userId);
     if (!col) return new Set();

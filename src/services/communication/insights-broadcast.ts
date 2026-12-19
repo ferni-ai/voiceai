@@ -32,7 +32,7 @@ export interface InsightBroadcastEvent {
   scanDuration?: number;
 }
 
-export type InsightBroadcastListener = (event: InsightBroadcastEvent) => void;
+type InsightBroadcastListener = (event: InsightBroadcastEvent) => void;
 
 // ============================================================================
 // INSIGHTS BROADCAST CLASS
@@ -280,10 +280,10 @@ export function stopInsightMonitoring(userId: string): void {
   getInsightsBroadcast().stopMonitoring(userId);
 }
 
-export async function triggerInsightScan(userId: string): Promise<CrossPersonaInsight[]> {
+async function triggerInsightScan(userId: string): Promise<CrossPersonaInsight[]> {
   return getInsightsBroadcast().triggerScan(userId);
 }
 
-export function subscribeToInsights(listener: InsightBroadcastListener): () => void {
+function subscribeToInsights(listener: InsightBroadcastListener): () => void {
   return getInsightsBroadcast().subscribe(listener);
 }

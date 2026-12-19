@@ -55,7 +55,7 @@ export function isProactiveChannelsOn(): boolean {
   return process.env.PROACTIVE_CHANNELS === 'on';
 }
 
-export function proactiveChannelsUsers(): string[] {
+function proactiveChannelsUsers(): string[] {
   return (process.env.PROACTIVE_CHANNELS_USERS ?? '')
     .split(',')
     .map((s) => s.trim())
@@ -74,7 +74,7 @@ export async function proactiveUserIds(): Promise<string[]> {
  * People who get only pondered notes: OUTREACH_PONDERED_NOTES on through their
  * own cohort flags, and not already among `proactive`. Empty while the run is off.
  */
-export async function ponderedNotesOnlyUserIds(proactive: readonly string[]): Promise<string[]> {
+async function ponderedNotesOnlyUserIds(proactive: readonly string[]): Promise<string[]> {
   if (!isProactiveChannelsOn()) return [];
   const handled = new Set(proactive);
   return (await usersWithFlag(PONDERED_NOTES_FLAG)).filter((u) => !handled.has(u));
@@ -105,7 +105,7 @@ export interface ProactiveDeps {
   canCall?: () => boolean;
 }
 
-export interface UserTickResult {
+interface UserTickResult {
   userId: string;
   /** held: a trigger is waiting (quiet hours, caps, snooze) and goes out on a later run. */
   status: 'sent' | 'idle' | 'held' | 'skipped' | 'dry_run' | 'error';

@@ -29,7 +29,7 @@ const MAX_ENCODED_KEY_CHARS = 400;
  * A voice turn waits on this check, so a hot document's contention must not stall it:
  * past this, or after three transaction attempts, the check fails closed.
  */
-export const FIRESTORE_LIMIT_TIMEOUT_MS = 1500;
+const FIRESTORE_LIMIT_TIMEOUT_MS = 1500;
 const MAX_TRANSACTION_ATTEMPTS = 3;
 
 /**
@@ -50,7 +50,7 @@ export function wantsFirestoreSharedLimits(env: NodeJS.ProcessEnv = process.env)
  * The document id for a key's window. encodeURIComponent turns `/` (not allowed in an
  * id) and `@` into escapes, so the `@` before the window start can't collide with a key.
  */
-export function rateLimitDocId(key: string, windowStart: number): string {
+function rateLimitDocId(key: string, windowStart: number): string {
   const encoded = encodeURIComponent(key);
   const id =
     encoded.length <= MAX_ENCODED_KEY_CHARS
@@ -68,7 +68,7 @@ const windowStartOf = (now: number, windowMs: number): number =>
  * stored count isn't a finite number (a corrupt count is never read as 0). Throws on
  * any Firestore error; the caller fails closed.
  */
-export async function countInFirestore(
+async function countInFirestore(
   key: string,
   maxRequests: number,
   windowMs: number,

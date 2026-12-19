@@ -25,7 +25,7 @@ export const GENERAL_INFO_NOTE =
   'General info, not personal advice (no personal medical or investment advice): say so briefly in your own words if you pass it on.';
 
 export const MAX_TITLE_CHARS = 80;
-export const MAX_SUMMARY_CHARS = 140;
+const MAX_SUMMARY_CHARS = 140;
 
 // Whole words only: "pain" must not fire on "Spain", "loan" not on "Sloane".
 const SENSITIVE =
@@ -105,14 +105,14 @@ export function hostOf(url: string): string {
   }
 }
 
-export interface WebDataSource {
+interface WebDataSource {
   id: string;
   title: string;
   host: string;
 }
 
 /** Sources as the minimal structure the model sees: no answer text, no links. */
-export function webDataPayload(
+function webDataPayload(
   topic: string,
   result: GroundedAnswer
 ): { note: string; topic: string; sources: WebDataSource[] } {

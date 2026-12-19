@@ -21,7 +21,7 @@ const log = createLogger({ module: 'CommitmentsAPI' });
 // GET /api/commitments - List commitments
 // ============================================================================
 
-export async function handleGetCommitments(
+async function handleGetCommitments(
   req: IncomingMessage,
   res: ServerResponse,
   parsedUrl: URL
@@ -90,7 +90,7 @@ export async function handleGetCommitments(
 // PATCH /api/commitments/:id - Update commitment
 // ============================================================================
 
-export async function handleUpdateCommitment(
+async function handleUpdateCommitment(
   req: IncomingMessage,
   res: ServerResponse,
   parsedUrl: URL,
@@ -164,7 +164,7 @@ const CLOSE_ROUTE = /^\/api\/commitments\/([A-Za-z0-9_-]{1,200})\/(complete|dism
  * active commitment; 500 when a write fails, never a success that didn't land
  * (a retry of the same close finishes the follow-up step).
  */
-export async function handleCloseCommitment(
+async function handleCloseCommitment(
   req: IncomingMessage,
   res: ServerResponse,
   parsedUrl: URL,

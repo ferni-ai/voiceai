@@ -19,7 +19,7 @@
 
 import { flagOn, type Env } from '../../config/env-flag.js';
 
-export function hourOnceEnabled(env: Env = process.env): boolean {
+function hourOnceEnabled(env: Env = process.env): boolean {
   return flagOn('HOUR_ONCE', env);
 }
 
@@ -57,7 +57,7 @@ export function mentionsTheHour(text: string): boolean {
   return HOUR_TALK.test(text.trim());
 }
 
-export function asksTheTime(words: string): boolean {
+function asksTheTime(words: string): boolean {
   return ASKS_TIME.test(words);
 }
 
@@ -73,7 +73,7 @@ const textOf = (item: ChatItemView): string =>
   (Array.isArray(item.content) ? item.content.filter((c) => typeof c === 'string').join(' ') : '');
 
 /** True when Ferni or the caller has already mentioned the hour on this call. */
-export function hourAlreadySaid(items: readonly unknown[]): boolean {
+function hourAlreadySaid(items: readonly unknown[]): boolean {
   return (items as ChatItemView[]).some(
     (item) =>
       item?.type === 'message' &&

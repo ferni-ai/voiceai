@@ -32,7 +32,7 @@ const log = createLogger({ module: 'HandoffDiagnostics' });
  * GET /api/diagnostics/handoffs
  * Returns handoff metrics summary for the specified time window.
  */
-export async function getHandoffMetrics(req: Request, res: Response): Promise<void> {
+async function getHandoffMetrics(req: Request, res: Response): Promise<void> {
   try {
     const windowMinutes = parseInt(req.query['window'] as string) || 60;
     const summary = handoffMetrics.getSummary(windowMinutes);
@@ -58,7 +58,7 @@ export async function getHandoffMetrics(req: Request, res: Response): Promise<vo
  * GET /api/diagnostics/handoffs/recent
  * Returns recent handoff traces (both successful and failed).
  */
-export async function getRecentHandoffs(req: Request, res: Response): Promise<void> {
+async function getRecentHandoffs(req: Request, res: Response): Promise<void> {
   try {
     const limit = Math.min(parseInt(req.query['limit'] as string) || 50, 200);
     const windowMinutes = parseInt(req.query['window'] as string) || 60;
@@ -96,7 +96,7 @@ export async function getRecentHandoffs(req: Request, res: Response): Promise<vo
  * GET /api/diagnostics/handoffs/failures
  * Returns recent handoff failures with detailed error information.
  */
-export async function getHandoffFailures(req: Request, res: Response): Promise<void> {
+async function getHandoffFailures(req: Request, res: Response): Promise<void> {
   try {
     const limit = Math.min(parseInt(req.query['limit'] as string) || 50, 200);
     const windowMinutes = parseInt(req.query['window'] as string) || 60;
@@ -131,7 +131,7 @@ export async function getHandoffFailures(req: Request, res: Response): Promise<v
  * GET /api/diagnostics/handoffs/in-progress
  * Returns currently in-progress handoffs.
  */
-export async function getInProgressHandoffs(req: Request, res: Response): Promise<void> {
+async function getInProgressHandoffs(req: Request, res: Response): Promise<void> {
   try {
     const inProgress = handoffMetrics.getInProgressHandoffs();
 
@@ -158,7 +158,7 @@ export async function getInProgressHandoffs(req: Request, res: Response): Promis
  * GET /api/diagnostics/handoffs/:traceId
  * Returns a specific handoff trace by ID.
  */
-export async function getHandoffTrace(req: Request, res: Response): Promise<void> {
+async function getHandoffTrace(req: Request, res: Response): Promise<void> {
   try {
     const traceId = paramString(req.params['traceId']);
     if (!traceId) {
@@ -335,7 +335,7 @@ export async function handleDiagnosticsRoutes(
  * NOTE: For raw HTTP servers (like ui-server.js), use handleDiagnosticsRoutes()
  * instead, which includes built-in admin authentication.
  */
-export function setupHandoffDiagnosticsRoutes(app: {
+function setupHandoffDiagnosticsRoutes(app: {
   get: (path: string, handler: (req: Request, res: Response) => void | Promise<void>) => void;
 }): void {
   // WARNING: When using Express, add your own auth middleware!
@@ -397,7 +397,7 @@ export function clearDashboardCache(): void {
 /**
  * Handler for the dashboard page.
  */
-export function getDashboardPage(_req: Request, res: Response): void {
+function getDashboardPage(_req: Request, res: Response): void {
   res.setHeader('Content-Type', 'text/html');
   res.setHeader('Cache-Control', 'public, max-age=300'); // 5 min cache
   res.send(getDashboardHtml());

@@ -19,9 +19,9 @@ const log = createLogger({ module: 'PredictionDrivenOutreach' });
 // TYPES
 // ============================================================================
 
-export type OutreachChannel = 'voice_call' | 'push' | 'sms' | 'email' | 'app_insight';
+type OutreachChannel = 'voice_call' | 'push' | 'sms' | 'email' | 'app_insight';
 
-export type PredictionTriggerType =
+type PredictionTriggerType =
   | 'burnout_approaching'
   | 'energy_declining'
   | 'mood_downturn'
@@ -335,7 +335,7 @@ export async function evaluatePredictionDrivenOutreach(
  * Enhance the Thinking-of-You decision with ML predictions.
  * Call this before the standard shouldReachOut() method.
  */
-export async function enhanceOutreachWithPredictions(
+async function enhanceOutreachWithPredictions(
   userId: string,
   profile?: UserProfile
 ): Promise<{

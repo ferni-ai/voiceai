@@ -130,14 +130,14 @@ export async function onSessionEnd(sessionId: string): Promise<{
 /**
  * Get current session state
  */
-export function getSessionState(sessionId: string): SessionDataState | undefined {
+function getSessionState(sessionId: string): SessionDataState | undefined {
   return activeSessions.get(sessionId);
 }
 
 /**
  * Get all active sessions for a user
  */
-export function getUserSessions(userId: string): string[] {
+function getUserSessions(userId: string): string[] {
   const sessions: string[] = [];
   for (const [sessionId, state] of activeSessions.entries()) {
     if (state.userId === userId) {
@@ -167,7 +167,7 @@ export function getSessionMetrics(): {
 /**
  * Flush all sessions (call during graceful shutdown)
  */
-export async function flushAllSessions(): Promise<{
+async function flushAllSessions(): Promise<{
   sessionsFlushed: number;
   totalChanges: number;
   errors: number;
@@ -214,7 +214,7 @@ export async function flushAllSessions(): Promise<{
 /**
  * Register shutdown handler
  */
-export function registerShutdownHandler(): void {
+function registerShutdownHandler(): void {
   // Handle graceful shutdown
   const shutdown = async (): Promise<void> => {
     log.info('🛑 Shutdown signal received, flushing data layer...');

@@ -34,7 +34,7 @@ const log = createLogger({ module: 'phone-goodbye' });
 
 export const END_CALL = 'endCall';
 
-export const END_CALL_DESCRIPTION =
+const END_CALL_DESCRIPTION =
   'Hang up this phone call. Use it only once the caller has clearly wrapped up ' +
   '("okay bye", "that\'s all", "talk soon") and you have said a short, real goodbye in your reply. ' +
   'Never hang up mid-conversation, after a pause, or when they might have more to say. ' +
@@ -67,7 +67,7 @@ export function holdEndCallForCrisis(
 }
 
 /** PHONE_GOODBYE=on, true or 1 (flagOn). */
-export function phoneGoodbyeEnabled(env: Env = process.env): boolean {
+function phoneGoodbyeEnabled(env: Env = process.env): boolean {
   return flagOn('PHONE_GOODBYE', env);
 }
 
@@ -86,7 +86,7 @@ export const STILL_TALKING =
   'The caller is still talking, so the call stays open. Listen and answer them; do not end it.';
 
 /** The endCall tool for a phone call in `roomName`, session `sessionId`. */
-export function createEndCallTool(
+function createEndCallTool(
   roomName: string,
   hangUp: HangUp = deleteRoom,
   sessionId?: string,

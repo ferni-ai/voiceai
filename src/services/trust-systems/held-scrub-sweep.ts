@@ -28,9 +28,9 @@ import { getTrustDb } from './trust-doc.js';
 const log = createLogger({ module: 'minor-care-held-scrub-sweep' });
 
 /** A window this young may still be in its purge's own scrub. */
-export const SWEEP_MIN_AGE_MS = 60 * 60 * 1000;
-export const PAGE = 50;
-export const MAX = 200;
+const SWEEP_MIN_AGE_MS = 60 * 60 * 1000;
+const PAGE = 50;
+const MAX = 200;
 
 export interface SweepOptions {
   now?: number;

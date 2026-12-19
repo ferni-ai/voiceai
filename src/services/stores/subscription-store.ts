@@ -31,7 +31,7 @@ const subscriptionStorage = new Map<string, UserSubscriptionData>();
 // TYPES
 // ============================================================================
 
-export type SubscriptionStatus = 'active' | 'paused' | 'cancelled' | 'trial' | 'past_due';
+type SubscriptionStatus = 'active' | 'paused' | 'cancelled' | 'trial' | 'past_due';
 export type SubscriptionFrequency = 'weekly' | 'monthly' | 'quarterly' | 'annual' | 'custom';
 export type SubscriptionCategory =
   | 'streaming'
@@ -50,7 +50,7 @@ export type SubscriptionCategory =
   | 'membership'
   | 'other';
 
-export type DetectionSource = 'plaid' | 'manual' | 'email' | 'receipt';
+type DetectionSource = 'plaid' | 'manual' | 'email' | 'receipt';
 
 export interface Subscription {
   id: string;
@@ -95,7 +95,7 @@ export interface Subscription {
   updatedAt: string;
 }
 
-export interface SubscriptionPayment {
+interface SubscriptionPayment {
   id: string;
   subscriptionId: string;
   userId: string;
@@ -108,7 +108,7 @@ export interface SubscriptionPayment {
   createdAt: string;
 }
 
-export interface SubscriptionAlert {
+interface SubscriptionAlert {
   id: string;
   subscriptionId: string;
   userId: string;
@@ -281,7 +281,7 @@ export async function addSubscription(
 /**
  * Update a subscription
  */
-export async function updateSubscription(
+async function updateSubscription(
   userId: string,
   subscriptionId: string,
   updates: Partial<Subscription>
@@ -322,7 +322,7 @@ export async function cancelSubscription(
 /**
  * Get active subscriptions
  */
-export async function getActiveSubscriptions(userId: string): Promise<Subscription[]> {
+async function getActiveSubscriptions(userId: string): Promise<Subscription[]> {
   const data = await getSubscriptionData(userId);
   return data.subscriptions.filter((s) => s.status === 'active' || s.status === 'trial');
 }
@@ -330,7 +330,7 @@ export async function getActiveSubscriptions(userId: string): Promise<Subscripti
 /**
  * Get subscriptions by category
  */
-export async function getSubscriptionsByCategory(
+async function getSubscriptionsByCategory(
   userId: string,
   category: SubscriptionCategory
 ): Promise<Subscription[]> {
@@ -360,7 +360,7 @@ export async function getUpcomingRenewals(userId: string, daysAhead = 7): Promis
 /**
  * Record a subscription payment
  */
-export async function recordPayment(
+async function recordPayment(
   userId: string,
   payment: Omit<SubscriptionPayment, 'id' | 'userId' | 'createdAt'>
 ): Promise<SubscriptionPayment> {
@@ -392,7 +392,7 @@ export async function recordPayment(
 /**
  * Get payment history for a subscription
  */
-export async function getPaymentHistory(
+async function getPaymentHistory(
   userId: string,
   subscriptionId: string
 ): Promise<SubscriptionPayment[]> {
@@ -409,7 +409,7 @@ export async function getPaymentHistory(
 /**
  * Create an alert
  */
-export async function createAlert(
+async function createAlert(
   userId: string,
   alert: Omit<SubscriptionAlert, 'id' | 'userId' | 'acknowledged' | 'createdAt'>
 ): Promise<SubscriptionAlert> {
@@ -431,7 +431,7 @@ export async function createAlert(
 /**
  * Get unacknowledged alerts
  */
-export async function getUnacknowledgedAlerts(userId: string): Promise<SubscriptionAlert[]> {
+async function getUnacknowledgedAlerts(userId: string): Promise<SubscriptionAlert[]> {
   const data = await getSubscriptionData(userId);
   return data.alerts.filter((a) => !a.acknowledged);
 }
@@ -439,7 +439,7 @@ export async function getUnacknowledgedAlerts(userId: string): Promise<Subscript
 /**
  * Acknowledge an alert
  */
-export async function acknowledgeAlert(userId: string, alertId: string): Promise<boolean> {
+async function acknowledgeAlert(userId: string, alertId: string): Promise<boolean> {
   const data = await getSubscriptionData(userId);
   const alert = data.alerts.find((a) => a.id === alertId);
 
@@ -567,7 +567,7 @@ export async function getSubscriptionSummary(userId: string): Promise<Subscripti
 /**
  * Migrate in-memory data to Firestore (for existing users)
  */
-export async function migrateUserToFirestore(userId: string): Promise<boolean> {
+async function migrateUserToFirestore(userId: string): Promise<boolean> {
   const inMemoryData = subscriptionStorage.get(userId);
   if (!inMemoryData) {
     return false; // No data to migrate

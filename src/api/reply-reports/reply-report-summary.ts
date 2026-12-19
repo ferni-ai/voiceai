@@ -19,8 +19,8 @@ import { REPLY_REPORT_REASONS, type ReplyReportReason } from './reply-report-inp
 
 const log = createLogger({ module: 'ReplyReportSummary' });
 
-export const SUMMARY_WINDOW_MS = 24 * 60 * 60 * 1000;
-export const REPLY_REPORTS_ALERT_KEY = 'reply-reports:daily';
+const SUMMARY_WINDOW_MS = 24 * 60 * 60 * 1000;
+const REPLY_REPORTS_ALERT_KEY = 'reply-reports:daily';
 
 export interface ReplyReportSummary {
   since: string;
@@ -29,7 +29,7 @@ export interface ReplyReportSummary {
   byReason: Record<ReplyReportReason, number>;
 }
 
-export async function summarizeReplyReports(
+async function summarizeReplyReports(
   db: Firestore,
   now: number = Date.now()
 ): Promise<ReplyReportSummary> {

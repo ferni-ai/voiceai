@@ -83,7 +83,7 @@ const ALERT_COOLDOWN_MS = 5 * 60 * 1000; // 5 minutes between alerts
 /**
  * Record a failed indexing operation
  */
-export function recordIndexError(entityType: string, userId: string, error: string): void {
+function recordIndexError(entityType: string, userId: string, error: string): void {
   metrics.totalOperations++;
   metrics.failedOperations++;
   metrics.lastOperationAt = Date.now();
@@ -159,14 +159,14 @@ async function checkAndSendAlert(): Promise<void> {
 /**
  * Get recent errors for diagnostics
  */
-export function getRecentErrors(): Array<{ entityType: string; error: string; timestamp: number }> {
+function getRecentErrors(): Array<{ entityType: string; error: string; timestamp: number }> {
   return [...recentErrors];
 }
 
 /**
  * Record index freshness for a user
  */
-export function recordUserIndexFreshness(userId: string): void {
+function recordUserIndexFreshness(userId: string): void {
   freshnessMetrics.lastIndexedAt.set(userId, Date.now());
 }
 
@@ -207,7 +207,7 @@ export function getIndexMetrics(): IndexMetricsSummary {
   };
 }
 
-export interface FreshnessSummary {
+interface FreshnessSummary {
   usersTracked: number;
   oldestIndexMs: number;
   newestIndexMs: number;
@@ -219,7 +219,7 @@ export interface FreshnessSummary {
  * Get index freshness metrics
  * @param staleThresholdMs - Consider index stale after this many ms (default 1 hour)
  */
-export function getFreshnessMetrics(staleThresholdMs = 3600_000): FreshnessSummary {
+function getFreshnessMetrics(staleThresholdMs = 3600_000): FreshnessSummary {
   const now = Date.now();
   const ages: number[] = [];
   const staleUsers: string[] = [];
@@ -245,7 +245,7 @@ export function getFreshnessMetrics(staleThresholdMs = 3600_000): FreshnessSumma
 // INDEX SIZE MONITORING
 // ============================================================================
 
-export interface IndexSizeMetrics {
+interface IndexSizeMetrics {
   estimatedDocuments: number;
   documentsPerUser: Record<string, number>;
   largestUsers: Array<{ userId: string; count: number }>;
@@ -255,7 +255,7 @@ export interface IndexSizeMetrics {
  * Get estimated index size metrics
  * Note: This is an estimate based on tracked operations, not actual store queries
  */
-export function getIndexSizeEstimate(): IndexSizeMetrics {
+function getIndexSizeEstimate(): IndexSizeMetrics {
   // This would need to query the actual vector store for accurate counts
   // For now, we track based on operations
   const userCounts = new Map<string, number>();
@@ -401,7 +401,7 @@ export function resetMetrics(): void {
 /**
  * Record a cleanup run
  */
-export function recordCleanupRun(params: {
+function recordCleanupRun(params: {
   documentsDeleted: number;
   durationMs: number;
   success: boolean;
@@ -412,7 +412,7 @@ export function recordCleanupRun(params: {
 /**
  * Record a cleanup error
  */
-export function recordCleanupError(error: string): void {
+function recordCleanupError(error: string): void {
   log.error({ error }, '🧹 TTL cleanup error');
 }
 
@@ -496,7 +496,7 @@ export function exportPrometheusMetrics(): string {
  * Export metrics for external monitoring (e.g., Prometheus)
  * @deprecated Use exportPrometheusMetrics instead
  */
-export function exportMetricsForPrometheus(): string {
+function exportMetricsForPrometheus(): string {
   const m = getIndexMetrics();
   const f = getFreshnessMetrics();
 

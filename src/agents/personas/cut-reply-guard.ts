@@ -34,7 +34,7 @@ type Chunk = llm.ChatChunk | string | object;
 type Model = (request: llm.ChatContext, lane?: ReplyLane) => Promise<ReadableStream<Chunk> | null>;
 
 /** Opening words compared with the cut reply's. */
-export const OPENING_WORDS = 8;
+const OPENING_WORDS = 8;
 /** Shared-word share (Jaccard) at or above which two openings are the same line. */
 const NEAR = 0.8;
 /** This many identical opening words are the same line, whatever follows. */
@@ -75,7 +75,7 @@ export function isNearCopy(reply: string, cut: string): boolean {
  * The reply with any copied cut mark removed, wherever it falls. Text is held only
  * from a "[" until its "]" (at most LONGEST_MARK characters); everything else passes.
  */
-export function dropCutMarks(reply: ReadableStream<Chunk>): ReadableStream<Chunk> {
+function dropCutMarks(reply: ReadableStream<Chunk>): ReadableStream<Chunk> {
   const reader = reply.getReader();
   return new ReadableStream<Chunk>({
     async start(controller) {
@@ -128,7 +128,7 @@ export function dropCutMarks(reply: ReadableStream<Chunk>): ReadableStream<Chunk
  * The reply passed through chunk for chunk, as it arrives; once it has ended, a
  * near-copy of `cut` is logged (CUT_REPLY_REPEATED, word counts only).
  */
-export function logNearCopy(
+function logNearCopy(
   reply: ReadableStream<Chunk>,
   cut: string,
   sessionId?: string

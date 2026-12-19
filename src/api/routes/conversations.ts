@@ -109,7 +109,7 @@ async function rememberedHistory<H extends { sessions: SessionText[]; insightCou
 }
 
 /** The session summary the web app's conversation tracker sends on hang-up. */
-export interface RecordConversationBody {
+interface RecordConversationBody {
   session: {
     personaId: string;
     personaName: string;
@@ -132,9 +132,7 @@ function toStringList(value: unknown): string[] {
 }
 
 /** Validate the client body; returns null when it isn't a usable session summary. */
-export function parseRecordConversationBody(
-  body: unknown
-): RecordConversationBody['session'] | null {
+function parseRecordConversationBody(body: unknown): RecordConversationBody['session'] | null {
   const session = (body as { session?: unknown } | null)?.session as
     Record<string, unknown> | undefined;
   if (!session || typeof session !== 'object') return null;
@@ -161,10 +159,7 @@ export function parseRecordConversationBody(
  * Writes require verified auth: the query-param / header user ID fallback that
  * reads accept would let anyone write into another user's history.
  */
-export async function handleRecordConversation(
-  req: IncomingMessage,
-  res: ServerResponse
-): Promise<void> {
+async function handleRecordConversation(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const auth = await optionalAuthAsync(req);
   if (!auth) {
     sendError(res, API_ERRORS.AUTH_REQUIRED, 401);

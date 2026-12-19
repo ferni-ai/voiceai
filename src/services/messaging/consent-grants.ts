@@ -46,8 +46,8 @@ import { normalizeSms } from './sms-keywords.js';
 
 const log = createLogger({ module: 'messaging-consent-grants' });
 
-export const FRIENDS_AND_FAMILY = 'friends-and-family';
-export const CONSENT_ASK_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+const FRIENDS_AND_FAMILY = 'friends-and-family';
+const CONSENT_ASK_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 const YES_WORDS: ReadonlySet<string> = new Set(['yes', 'y', 'ok', 'sure']);
 
 /**
@@ -72,7 +72,7 @@ interface ConsentAsk {
 }
 
 /** A YES counts only while the ask is the last text to that number, and this recent. */
-export const YES_WINDOW_MS = 48 * 60 * 60 * 1000;
+const YES_WINDOW_MS = 48 * 60 * 60 * 1000;
 const MESSAGE_SID = /^[A-Za-z0-9]{10,64}$/;
 /** The texts sent to a phone (feature_checkins), newest not guaranteed first. */
 export type TextsToPhone = (hash: string) => Promise<StoredCheckin[]>;

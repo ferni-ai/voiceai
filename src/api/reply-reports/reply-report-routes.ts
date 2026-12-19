@@ -25,10 +25,10 @@ import { takeReplyReportQuota } from './reply-report-quota.js';
 
 const log = createLogger({ module: 'ReplyReports' });
 
-export const REPLY_REPORTS_PATH = '/api/reports';
-export const REPLY_REPORTS_COLLECTION = 'reply_reports';
+const REPLY_REPORTS_PATH = '/api/reports';
+const REPLY_REPORTS_COLLECTION = 'reply_reports';
 
-export interface ReplyReportCaller {
+interface ReplyReportCaller {
   userId: string;
   isAnonymous?: boolean;
 }

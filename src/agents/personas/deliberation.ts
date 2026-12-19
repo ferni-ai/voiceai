@@ -56,7 +56,7 @@ export function deliberationEnabled(env: Env = process.env): boolean {
   return env.DELIBERATION === 'on';
 }
 
-export type ThoughtKind = 'insight' | 'question' | 'connection' | 'reframe';
+type ThoughtKind = 'insight' | 'question' | 'connection' | 'reframe';
 
 export interface Thought {
   kind: ThoughtKind;
@@ -158,7 +158,7 @@ export type ThinkFn = (
   signal: AbortSignal
 ) => Promise<{ text: string; usage?: Usage }>;
 
-export interface Usage {
+interface Usage {
   promptTokenCount?: number;
   candidatesTokenCount?: number;
   thoughtsTokenCount?: number;
@@ -190,7 +190,7 @@ export function buildDeliberationPrompt(
 }
 
 /** The caller's last turn: their lines just before Ferni's latest reply. */
-export function lastCallerTurn(lines: Line[]): string {
+function lastCallerTurn(lines: Line[]): string {
   let i = lines.length - 1;
   while (i >= 0 && lines[i].speaker === 'ferni') i--;
   const said: string[] = [];

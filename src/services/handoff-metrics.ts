@@ -22,14 +22,14 @@ import { getLogger } from '../utils/safe-logger.js';
 // TYPES
 // ============================================================================
 
-export type HandoffSource =
+type HandoffSource =
   | 'ui_click' // User clicked persona in UI
   | 'voice_request' // Voice command to switch
   | 'tool_call' // LLM called handoff tool
   | 'auto_routing' // System auto-routed based on topic
   | 'return_to_coach'; // Returning to coordinator
 
-export type HandoffFailureReason =
+type HandoffFailureReason =
   | 'tool_not_found' // Handoff tool not in registry
   | 'persona_not_found' // Persona not registered
   | 'no_listeners' // No voiceSwitch listeners registered
@@ -42,7 +42,7 @@ export type HandoffFailureReason =
   | 'team_locked' // Team member not yet unlocked for user
   | 'unknown'; // Unknown error
 
-export type HandoffPhase =
+type HandoffPhase =
   | 'initiated' // Handoff request received
   | 'validated' // Target validated, about to execute
   | 'event_emitted' // voiceSwitch event emitted
@@ -52,7 +52,7 @@ export type HandoffPhase =
   | 'completed' // Fully complete
   | 'failed'; // Failed at some phase
 
-export interface HandoffTrace {
+interface HandoffTrace {
   id: string;
   sessionId: string;
   fromAgent: string;
@@ -80,7 +80,7 @@ export interface HandoffTrace {
   availableTools?: string[];
 }
 
-export interface HandoffMetricsSummary {
+interface HandoffMetricsSummary {
   // Totals
   totalAttempts: number;
   totalSuccesses: number;
@@ -502,7 +502,7 @@ export const handoffMetrics = new HandoffMetricsService();
  * Start tracking a handoff from the executor.
  * Convenience wrapper with common defaults.
  */
-export function trackHandoffStart(
+function trackHandoffStart(
   fromAgent: string,
   toAgent: string,
   source: HandoffSource = 'tool_call',
@@ -514,7 +514,7 @@ export function trackHandoffStart(
 /**
  * Record a phase update.
  */
-export function trackHandoffPhase(
+function trackHandoffPhase(
   traceId: string,
   phase: HandoffPhase,
   context?: Record<string, unknown>
@@ -525,14 +525,14 @@ export function trackHandoffPhase(
 /**
  * Record handoff success.
  */
-export function trackHandoffSuccess(traceId: string): void {
+function trackHandoffSuccess(traceId: string): void {
   handoffMetrics.completeHandoff(traceId);
 }
 
 /**
  * Record handoff failure.
  */
-export function trackHandoffFailure(
+function trackHandoffFailure(
   traceId: string,
   reason: HandoffFailureReason,
   errorMessage?: string,

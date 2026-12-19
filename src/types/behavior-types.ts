@@ -29,8 +29,8 @@ export type BehaviorMode =
 /**
  * Speech pacing options
  */
-export type PacingSpeed = 'slower' | 'normal' | 'faster';
-export type PauseDuration = 'shorter' | 'normal' | 'longer';
+type PacingSpeed = 'slower' | 'normal' | 'faster';
+type PauseDuration = 'shorter' | 'normal' | 'longer';
 
 /**
  * Processing types that affect how Ferni shows thinking
@@ -155,7 +155,7 @@ export interface BehaviorDetectionContext {
 /**
  * Arguments for shiftMode function
  */
-export interface ShiftModeArgs {
+interface ShiftModeArgs {
   mode: BehaviorMode;
   reason?: string;
 }
@@ -163,7 +163,7 @@ export interface ShiftModeArgs {
 /**
  * Arguments for adjustPacing function
  */
-export interface AdjustPacingArgs {
+interface AdjustPacingArgs {
   speed: PacingSpeed;
   pauses?: PauseDuration;
   reason?: string;
@@ -172,7 +172,7 @@ export interface AdjustPacingArgs {
 /**
  * Arguments for processing function
  */
-export interface ProcessingArgs {
+interface ProcessingArgs {
   type: ProcessingType;
   weight?: ProcessingWeight;
   reason?: string;
@@ -181,7 +181,7 @@ export interface ProcessingArgs {
 /**
  * Arguments for holdSpace function
  */
-export interface HoldSpaceArgs {
+interface HoldSpaceArgs {
   duration: SilenceDuration;
   reason?: string;
 }
@@ -189,7 +189,7 @@ export interface HoldSpaceArgs {
 /**
  * Arguments for expressPresence function
  */
-export interface ExpressPresenceArgs {
+interface ExpressPresenceArgs {
   type: PresenceExpression;
   intensity?: 'subtle' | 'visible';
 }
@@ -309,7 +309,7 @@ export const DEFAULT_BEHAVIOR_STATE: BehaviorState = {
 // SILENCE DURATIONS (in ms)
 // ============================================================================
 
-export const SILENCE_DURATIONS: Record<SilenceDuration, number> = {
+const SILENCE_DURATIONS: Record<SilenceDuration, number> = {
   brief: 3000, // 3 seconds
   medium: 5000, // 5 seconds
   extended: 8000, // 8 seconds
@@ -319,13 +319,13 @@ export const SILENCE_DURATIONS: Record<SilenceDuration, number> = {
 // PACING MULTIPLIERS
 // ============================================================================
 
-export const PACING_MULTIPLIERS: Record<PacingSpeed, number> = {
+const PACING_MULTIPLIERS: Record<PacingSpeed, number> = {
   slower: 1.3, // 30% slower
   normal: 1.0,
   faster: 0.8, // 20% faster
 };
 
-export const PAUSE_MULTIPLIERS: Record<PauseDuration, number> = {
+const PAUSE_MULTIPLIERS: Record<PauseDuration, number> = {
   shorter: 0.6, // 40% shorter
   normal: 1.0,
   longer: 1.5, // 50% longer

@@ -22,13 +22,13 @@ import { voiceMedianF0Hz } from '../../../config/voice-capabilities.js';
 import type { ReplyAudioPlan } from '../../reply-audio-plan.js';
 import { readValence } from './emotion.js';
 
-export const LONG_SENTENCE_WORDS = 16;
-export const LONG_USER_TURN_WORDS = 25;
+const LONG_SENTENCE_WORDS = 16;
+const LONG_USER_TURN_WORDS = 25;
 /** The first sentence is read for a late breath for at most this many characters. */
 export const FIRST_SENTENCE_WATCH_CHARS = 200;
 /** At most one sigh in any 4 consecutive replies, one breath in any 3. */
-export const SIGH_EVERY = 4;
-export const BREATH_EVERY = 3;
+const SIGH_EVERY = 4;
+const BREATH_EVERY = 3;
 /** Intensities stay in 0.5-0.7: audible, never louder than the speech after them. */
 const SIGH_INTENSITY = 0.6;
 const BREATH_INTENSITY = 0.5;

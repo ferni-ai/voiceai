@@ -109,7 +109,7 @@ export interface ScheduledCall {
  * - Emotional emphasis
  * - Conversational rhythm
  */
-export function enhanceSSMLForCall(ssml: string, personaId: string): string {
+function enhanceSSMLForCall(ssml: string, personaId: string): string {
   if (handoff.handoffEnabled() && ssml.includes('<voice name="')) return ssml; // a retry's row
   let enhanced = ssml;
 
@@ -579,13 +579,13 @@ export interface ConversationalCallService {
   handleMachineDetection?: (callId: string, answeredBy?: string) => Promise<string | void>;
 }
 
-export interface StatusCallbackData {
+interface StatusCallbackData {
   callSid?: string;
   duration?: number;
   answeredBy?: string;
 }
 
-export interface CallSummaryUpdate {
+interface CallSummaryUpdate {
   conversationSummary?: string;
   followUpActions?: string[];
   userMood?: string;

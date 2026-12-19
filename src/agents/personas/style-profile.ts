@@ -36,10 +36,10 @@ export const NEUTRAL_STYLE: Readonly<StyleProfile> = Object.freeze({
   filler: 1,
 });
 
-export const MIN_MULTIPLIER = 0.5;
-export const MAX_MULTIPLIER = 1.5;
+const MIN_MULTIPLIER = 0.5;
+const MAX_MULTIPLIER = 1.5;
 
-export function isStyleProfileOn(env: Record<string, string | undefined> = process.env): boolean {
+function isStyleProfileOn(env: Record<string, string | undefined> = process.env): boolean {
   return env.STYLE_PROFILE === 'on';
 }
 

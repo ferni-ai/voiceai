@@ -1067,7 +1067,7 @@ export function getRecentSnapshots(userId: string, limit = 20): WellbeingSnapsho
 /**
  * Get active alerts for a user.
  */
-export function getActiveAlerts(userId: string): WellbeingAlert[] {
+function getActiveAlerts(userId: string): WellbeingAlert[] {
   const profile = profiles.get(userId);
   return profile?.alerts.filter((a) => a.status === 'active') || [];
 }
@@ -1075,7 +1075,7 @@ export function getActiveAlerts(userId: string): WellbeingAlert[] {
 /**
  * Acknowledge an alert.
  */
-export function acknowledgeAlert(userId: string, alertId: string): void {
+function acknowledgeAlert(userId: string, alertId: string): void {
   const profile = profiles.get(userId);
   if (!profile) return;
 
@@ -1088,7 +1088,7 @@ export function acknowledgeAlert(userId: string, alertId: string): void {
 /**
  * Resolve an alert.
  */
-export function resolveAlert(userId: string, alertId: string): void {
+function resolveAlert(userId: string, alertId: string): void {
   const profile = profiles.get(userId);
   if (!profile) return;
 
@@ -1102,7 +1102,7 @@ export function resolveAlert(userId: string, alertId: string): void {
 /**
  * Get a summary for display.
  */
-export function getWellbeingSummary(userId: string): WellbeingSummary | null {
+function getWellbeingSummary(userId: string): WellbeingSummary | null {
   const profile = profiles.get(userId);
   if (!profile || profile.totalSnapshots < 3) return null;
 
@@ -1193,7 +1193,7 @@ function calculateDaysTracked(profile: WellbeingProfile): number {
 // TYPES
 // ============================================================================
 
-export interface WellbeingSummary {
+interface WellbeingSummary {
   overallScore: number;
   trend: 'improving' | 'stable' | 'declining';
   keyInsights: string[];

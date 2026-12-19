@@ -16,13 +16,13 @@
  */
 import type { WellbeingDimensions, WellbeingSnapshot } from './index.js';
 
-export const HALF_LIFE_DAYS = 7;
-export const DIRECTION_MIN_OBSERVATIONS = 3;
-export const DIRECTION_MIN_SPAN_DAYS = 5;
+const HALF_LIFE_DAYS = 7;
+const DIRECTION_MIN_OBSERVATIONS = 3;
+const DIRECTION_MIN_SPAN_DAYS = 5;
 /** Change across the observed span, on the 0-1 scale, that counts as rising or falling. */
-export const DIRECTION_MIN_CHANGE = 0.1;
+const DIRECTION_MIN_CHANGE = 0.1;
 /** Used when a snapshot carries no confidence for the field. */
-export const DEFAULT_CONFIDENCE = 0.5;
+const DEFAULT_CONFIDENCE = 0.5;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
