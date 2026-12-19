@@ -53,14 +53,10 @@ public final class MemoryLock {
     }
 
     /// Show what Ferni remembers, once the owner confirms.
+    /// When the device has no passcode, `isLocked` is already false so this succeeds
+    /// without permanently disabling `isEnabled` (restoring a passcode re-engages the lock).
     @discardableResult
     public func unlock() async -> Bool {
-        if isEnabled, check.method() == nil {
-            isEnabled = false
-            isUnlocked = true
-            defaults.set(false, forKey: Self.key)
-            return true
-        }
         guard isLocked else { return true }
         isUnlocked = await check.confirm(reason: String(localized: "See what Ferni remembers"))
         return isUnlocked

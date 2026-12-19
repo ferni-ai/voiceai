@@ -206,6 +206,7 @@ struct TeamScreen: View {
 /// This build is too old to keep using: say so plainly, and keep help close.
 struct UpdateRequiredView: View {
     let message: String?
+    var destination: FerniConfig.UpdateDestination = FerniConfig.updateDestination()
 
     var body: some View {
         VStack(spacing: FerniSpace.rest) {
@@ -213,12 +214,12 @@ struct UpdateRequiredView: View {
             Text("Time for an update")
                 .font(FerniType.greeting)
                 .foregroundStyle(FerniColor.textPrimary)
-            Text(message ?? String(localized: "This version of Ferni is out of date. Update Ferni from the App Store to keep talking."))
+            Text(message ?? String(localized: "This version of Ferni is out of date. Update Ferni to keep talking."))
                 .font(FerniType.bodyLarge)
                 .foregroundStyle(FerniColor.textSecondary)
                 .multilineTextAlignment(.center)
-            Link(destination: Self.appStoreURL) {
-                Label("Update in App Store", systemImage: "arrow.down.app")
+            Link(destination: destination.url) {
+                Label(destination.title, systemImage: "arrow.down.app")
                     .font(FerniType.button)
                     .frame(minHeight: 44)
             }
@@ -235,8 +236,6 @@ struct UpdateRequiredView: View {
         .background(FerniColor.background)
         .interactiveDismissDisabled()
     }
-
-    static let appStoreURL = URL(string: "https://apps.apple.com")!
 }
 
 /// Help from the Home Screen's "Get help now", over whatever is on screen:
