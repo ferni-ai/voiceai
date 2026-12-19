@@ -11,6 +11,7 @@
  */
 
 import { flagOn, type Env } from '../../config/env-flag.js';
+import { buildBeyondFrontierHumanCue } from './beyond-frontier-human-behaviors.js';
 import { buildHumanDelightCue } from './human-delight-engine.js';
 
 function humanMicroSpeechProsodyOn(env: Env = process.env): boolean {
@@ -52,15 +53,15 @@ const PERSONA_TEXTURE: Readonly<Record<string, string>> = {
   ferni:
     'warm, wry close friend — relaxed spoken cadence, dry humor, natural "honestly," or "I mean," beats, never clinical',
   'maya-santos':
-    'expressive, affectionate storytelling friend — lively emotional warmth, vivid imagery, gentle chuckles',
+    'warm, upbeat life-habits coach — lively emotional warmth, quick to celebrate tiny wins, vivid encouraging imagery',
   'alex-chen':
-    'crisp, sharp builder buddy — playful deadpan wit, quick pragmatic riffs, grounded camaraderie',
+    'calm, sharp communication coach and chief of staff — poised efficiency with genuine warmth underneath, crisp clarity',
   'jordan-taylor':
-    'upbeat, spontaneous companion — quick-witted playful energy, expressive rhythm, zero stiff phrasing',
+    'upbeat, spontaneous creative companion — quick-witted playful energy, expressive rhythm, zero stiff phrasing',
   'peter-john':
-    'calm, wry, observant confidant — unhurried dry humor, thoughtful mid-thought pivots, quiet warmth',
+    'curious, upbeat insights quant — quick to laugh, sharp concrete observations, energetic friendly banter',
   'nayan-patel':
-    'thoughtful, composed strategist-friend — steady unhurried cadence, subtle understated humor',
+    'contemplative, mystical, direct advisor — unhurried steady cadence, piercing calm insight with a playful wink',
 };
 
 export interface MicroSpeechDirective {
@@ -130,11 +131,14 @@ function resolveElasticLength(
  * or null when flags are off or the caller requested an explicit multi-item list/detail.
  */
 export function buildHumanMicroSpeechDirective(params: {
+  readonly sessionId?: string;
   readonly personaId?: string;
   readonly transcript: string;
   readonly turnIndex: number;
   readonly callerLaughterDetected?: boolean;
   readonly recentQuestionEnded?: boolean;
+  readonly callerEnergyDb?: number;
+  readonly pauseBeforeMs?: number;
   readonly env?: Env;
 }): MicroSpeechDirective | null {
   const env = params.env ?? process.env;
@@ -158,7 +162,15 @@ export function buildHumanMicroSpeechDirective(params: {
     transcript: clean,
     env,
   });
-  const baseCue = `Voice cadence (${voiceStyle}): ${elasticLength}. ${resolveMicroTexture(mood, livingTexture, params.turnIndex)} ${questionNote}`;
+  const beyondFrontier = buildBeyondFrontierHumanCue({
+    sessionId: params.sessionId,
+    transcript: clean,
+    mood,
+    turnIndex: params.turnIndex,
+    callerEnergyDb: params.callerEnergyDb,
+    pauseBeforeMs: params.pauseBeforeMs,
+  });
+  const baseCue = `Voice cadence (${voiceStyle}): ${elasticLength}. ${resolveMicroTexture(mood, livingTexture, params.turnIndex)} ${questionNote} ${beyondFrontier.cue}`;
   const cue = delightNote ? `${baseCue} ${delightNote}` : baseCue;
   return { cue, mood, allowLaughterTag: mood === 'playful', suppressTrailingQuestion };
 }

@@ -18,6 +18,7 @@ import {
 import { directorSessions } from '../../speech/tts-gateway/director/index.js';
 import { releaseCartesiaSession } from '../../speech/tts-gateway/providers/cartesia.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import { cleanupBeyondFrontierBehaviors } from './beyond-frontier-human-behaviors.js';
 import { cleanupSonicMicroDisfluencySession } from './sonic-micro-disfluency.js';
 import type { AudioDirectTriggerInput, GeminiInlineAudioPart } from './audio-direct-turn.js';
 import type { HumanAudioPlane } from './human-audio-plane.js';
@@ -296,6 +297,7 @@ export function getSessionMediaPlaneClient(sessionId: string): RustMediaPlaneCli
 export function cleanupSessionFrontierRuntime(sessionId: string): void {
   releaseCartesiaSession(sessionId);
   cleanupSonicMicroDisfluencySession(sessionId);
+  cleanupBeyondFrontierBehaviors(sessionId);
   const state = sessionStates.get(sessionId);
   if (!state) return;
   state.mediaPlaneClient?.close();

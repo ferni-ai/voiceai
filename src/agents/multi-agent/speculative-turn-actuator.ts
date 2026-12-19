@@ -58,6 +58,7 @@ function syncSessionRhythmCue(params: {
     return false;
   }
   const micro = buildHumanMicroSpeechDirective({
+    sessionId: params.sessionId,
     personaId: params.personaId,
     transcript: params.clean,
     turnIndex: params.turnIndex ?? 1,

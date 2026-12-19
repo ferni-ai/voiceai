@@ -30,12 +30,12 @@ const prosodyServoRmsBySession = new Map<string, number>();
 const microBackchannelCache = new Map<string, Int16Array>();
 
 const SERVO_BASELINE_RMS_DB = -24;
-const SERVO_MIN_GAIN_DB = -3.5;
-const SERVO_MAX_GAIN_DB = 2.0;
+const SERVO_MIN_GAIN_DB = -5.0;
+const SERVO_MAX_GAIN_DB = 3.5;
 
 /**
- * v28: Closed-loop caller loudness servo (positive-slope EMA relative to -24 dBFS).
- * Ensures Ferni matches a soft whisper or animated room voice (`loudnessCorrelation > 0`).
+ * v28/v42: Closed-loop caller loudness servo (positive-slope EMA relative to -24 dBFS).
+ * Ensures Ferni smoothly converges toward a soft whisper or animated room voice (`loudnessCorrelation > 0`).
  */
 export function updateSessionProsodyServo(sessionId: string, callerRmsDb: number): number {
   if (!Number.isFinite(callerRmsDb) || callerRmsDb < -52) {
@@ -43,7 +43,7 @@ export function updateSessionProsodyServo(sessionId: string, callerRmsDb: number
   }
   const clamped = Math.max(-48, Math.min(-6, callerRmsDb));
   const prev = prosodyServoRmsBySession.get(sessionId);
-  const ema = prev === undefined ? clamped : prev * 0.78 + clamped * 0.22;
+  const ema = prev === undefined ? clamped : prev * 0.65 + clamped * 0.35;
   prosodyServoRmsBySession.set(sessionId, ema);
   return getSessionProsodyServoGain(sessionId);
 }
@@ -55,7 +55,7 @@ export function getSessionProsodyServoGain(sessionId: string | undefined): numbe
   if (ema === undefined) return 1.0;
   const gainDb = Math.max(
     SERVO_MIN_GAIN_DB,
-    Math.min(SERVO_MAX_GAIN_DB, (ema - SERVO_BASELINE_RMS_DB) * 0.28)
+    Math.min(SERVO_MAX_GAIN_DB, (ema - SERVO_BASELINE_RMS_DB) * 0.45)
   );
   return Math.pow(10, gainDb / 20);
 }

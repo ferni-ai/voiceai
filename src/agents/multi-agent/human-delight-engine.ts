@@ -25,23 +25,23 @@ const CELEBRATION_RE =
 const GRIEF_OR_LOSS_RE =
   /\b(?:died|passed away|funeral|grief|grieving|cancer|hospital|put down|lost my|heartbroken|crying|suicide|kill myself)\b/i;
 
-const MAX_SAFE_BC_PAUSE_MS = 310;
-const OPEN_CLAUSE_MAX_BC_PAUSE_MS = 270;
+const MAX_SAFE_BC_PAUSE_MS = 420;
+const OPEN_CLAUSE_MAX_BC_PAUSE_MS = 430;
 const PHRASE_BOUNDARY_RE = /[.!?,;:]["')\]]*\s*$/;
 
 const PERSONA_DELIGHT_QUIRK: Readonly<Record<string, string>> = {
   ferni:
     'Add a touch of cozy mischief or a vivid little image — tease lightly when absurd, celebrate wholeheartedly on wins, and take a real opinionated friend stance.',
   'maya-santos':
-    'Lean into bright, warm storytelling — react with genuine delight ("Wait, no way," or "Aww,") and savor the human moment.',
+    'Lean into bright, warm life-habits coaching energy — quick to celebrate wins ("Wait, no way," or "Aww,") and savor the human moment.',
   'alex-chen':
-    'Use crisp, understated deadpan humor and sharp camaraderie — short punchy wit with genuine warmth underneath.',
+    'Use poised, calm communication-coach clarity with genuine warmth underneath — crisp supportive wit without rushing.',
   'jordan-taylor':
     'Bring playful creative spark — drop a quick unexpected metaphor or joyful riff that makes the caller grin.',
   'peter-john':
-    'Offer calm, wry perspective — dry observant wit delivered unhurriedly like a favorite mentor over coffee.',
+    'Bring upbeat, curious insights energy — quick to laugh at absurd patterns, sharp concrete takes with friendly warmth.',
   'nayan-patel':
-    'Bring poised, quietly witty charm — an insightful observation with a light playful twist.',
+    'Bring contemplative, mystical, direct charm — unhurried piercing insight with a light playful wink.',
 };
 
 export interface DelightCueInput {
