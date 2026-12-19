@@ -148,16 +148,31 @@ export function fastYieldMinWords(
  *   inter-word pauses up to `MULTI_BURST_MAX_GAP_MS` (440 ms) and yield as soon as Burst 2
  *   reaches `SECOND_BURST_MIN_MS` (40 ms) with cumulative voiced >= `MULTI_BURST_VOICED_MS` (280 ms).
  */
-const SINGLE_BURST_CONFIRM_MS = 620;
+const SINGLE_BURST_CONFIRM_MS = 720;
+const ASSERTIVE_CONFIRM_MS = 220;
+const ASSERTIVE_RMS_DB = -18;
+const ASSERTIVE_MIN_ZCR = 0.045;
+// v37 16 kHz WAV-calibrated consonant/fricative floor-take discrimination:
+// live backchannels (Mm-hmm/Yeah/Uh-huh) stay <= 20 ms above 0.08 ZCR, while real interrupts
+// ("Wait, sorry...") deliver 80 ms of 0.18-0.29 ZCR right in the first 80 ms.
+const CONSONANT_RMS_DB = -30;
+const CONSONANT_MIN_ZCR = 0.08;
+const CONSONANT_CONFIRM_MS = 60;
+const CONSONANT_MIN_VOICED_MS = 220;
 const FIRST_BURST_MIN_MS = 120;
 const MULTI_BURST_MIN_GAP_MS = 120;
 const MULTI_BURST_MAX_GAP_MS = 440;
 const SECOND_BURST_MIN_MS = 40;
 const MULTI_BURST_VOICED_MS = 300;
 
+export interface FastYieldAcousticFeatures {
+  readonly rmsDb?: number;
+  readonly zcr?: number;
+}
+
 interface FastYieldAcousticVerdict {
   readonly shouldYield: boolean;
-  readonly reason: 'multi_burst' | 'sustained' | 'none';
+  readonly reason: 'assertive_floor_take' | 'multi_burst' | 'sustained' | 'none';
   readonly burstCount: number;
   readonly totalVoicedMs: number;
   readonly confirmMs: number;
@@ -168,23 +183,114 @@ interface FastYieldAcousticTracker {
   readonly observeQuiet: (frameDurationMs: number) => boolean;
   readonly observeSpeech: (
     frameDurationMs: number,
-    tuning: { readonly bargeInMinSpeechMs: number; readonly route?: string }
+    tuning: { readonly bargeInMinSpeechMs: number; readonly route?: string },
+    features?: FastYieldAcousticFeatures
   ) => FastYieldAcousticVerdict;
 }
 
-/** Stateful multi-burst + sustained acoustic barge-in tracker for `createMicBargeInActuator`. */
+function isAssertiveFloorTakeFrame(
+  route: string | undefined,
+  features?: FastYieldAcousticFeatures
+): boolean {
+  if (route === 'speakerphone' || !features) return false;
+  const { rmsDb, zcr } = features;
+  return (
+    typeof rmsDb === 'number' &&
+    Number.isFinite(rmsDb) &&
+    rmsDb >= ASSERTIVE_RMS_DB &&
+    typeof zcr === 'number' &&
+    Number.isFinite(zcr) &&
+    zcr >= ASSERTIVE_MIN_ZCR
+  );
+}
+
+function isCrispConsonantFrame(
+  route: string | undefined,
+  features?: FastYieldAcousticFeatures
+): boolean {
+  if (route === 'speakerphone' || !features) return false;
+  const { rmsDb, zcr } = features;
+  return (
+    typeof rmsDb === 'number' &&
+    Number.isFinite(rmsDb) &&
+    rmsDb >= CONSONANT_RMS_DB &&
+    typeof zcr === 'number' &&
+    Number.isFinite(zcr) &&
+    zcr >= CONSONANT_MIN_ZCR
+  );
+}
+
+function buildSpeechVerdict(params: {
+  readonly burstCount: number;
+  readonly currentBurstMs: number;
+  readonly totalVoicedMs: number;
+  readonly assertiveVoicedMs: number;
+  readonly consonantVoicedMs: number;
+  readonly confirmMs: number;
+}): FastYieldAcousticVerdict {
+  const {
+    burstCount,
+    currentBurstMs,
+    totalVoicedMs,
+    assertiveVoicedMs,
+    consonantVoicedMs,
+    confirmMs,
+  } = params;
+  const consonantFloorTake =
+    consonantVoicedMs >= CONSONANT_CONFIRM_MS && totalVoicedMs >= CONSONANT_MIN_VOICED_MS;
+  if (assertiveVoicedMs >= ASSERTIVE_CONFIRM_MS || consonantFloorTake) {
+    return {
+      shouldYield: true,
+      reason: 'assertive_floor_take',
+      burstCount: Math.max(1, burstCount + 1),
+      totalVoicedMs,
+      confirmMs: consonantFloorTake ? CONSONANT_MIN_VOICED_MS : ASSERTIVE_CONFIRM_MS,
+    };
+  }
+  if (
+    burstCount >= 1 &&
+    currentBurstMs >= SECOND_BURST_MIN_MS &&
+    totalVoicedMs >= MULTI_BURST_VOICED_MS
+  ) {
+    return {
+      shouldYield: true,
+      reason: 'multi_burst',
+      burstCount: burstCount + 1,
+      totalVoicedMs,
+      confirmMs,
+    };
+  }
+  if (totalVoicedMs >= confirmMs) {
+    return {
+      shouldYield: true,
+      reason: 'sustained',
+      burstCount: Math.max(1, burstCount + 1),
+      totalVoicedMs,
+      confirmMs,
+    };
+  }
+  return {
+    shouldYield: false,
+    reason: 'none',
+    burstCount: burstCount + 1,
+    totalVoicedMs,
+    confirmMs,
+  };
+}
+
+/** Stateful multi-burst + assertive high-ZCR + sustained acoustic barge-in tracker. */
 export function createFastYieldAcousticTracker(): FastYieldAcousticTracker {
   let burstCount = 0;
   let currentBurstMs = 0;
   let totalVoicedMs = 0;
+  let assertiveVoicedMs = 0;
+  let consonantVoicedMs = 0;
   let quietGapMs = 0;
   let inBurst = false;
 
   const reset = (): void => {
-    burstCount = 0;
-    currentBurstMs = 0;
-    totalVoicedMs = 0;
-    quietGapMs = 0;
+    [burstCount, currentBurstMs, totalVoicedMs, assertiveVoicedMs, consonantVoicedMs, quietGapMs] =
+      [0, 0, 0, 0, 0, 0];
     inBurst = false;
   };
 
@@ -203,46 +309,29 @@ export function createFastYieldAcousticTracker(): FastYieldAcousticTracker {
       }
       return false;
     },
-    observeSpeech(frameDurationMs, tuning): FastYieldAcousticVerdict {
+    observeSpeech(frameDurationMs, tuning, features): FastYieldAcousticVerdict {
       quietGapMs = 0;
       inBurst = true;
       currentBurstMs += frameDurationMs;
       totalVoicedMs += frameDurationMs;
-
+      if (isAssertiveFloorTakeFrame(tuning.route, features)) {
+        assertiveVoicedMs += frameDurationMs;
+      }
+      if (isCrispConsonantFrame(tuning.route, features)) {
+        consonantVoicedMs += frameDurationMs;
+      }
       const confirmMs =
         tuning.route === 'speakerphone'
           ? Math.max(SINGLE_BURST_CONFIRM_MS, tuning.bargeInMinSpeechMs)
           : SINGLE_BURST_CONFIRM_MS;
-
-      const multiBurstYield =
-        burstCount >= 1 &&
-        currentBurstMs >= SECOND_BURST_MIN_MS &&
-        totalVoicedMs >= MULTI_BURST_VOICED_MS;
-      if (multiBurstYield) {
-        return {
-          shouldYield: true,
-          reason: 'multi_burst',
-          burstCount: burstCount + 1,
-          totalVoicedMs,
-          confirmMs,
-        };
-      }
-      if (totalVoicedMs >= confirmMs) {
-        return {
-          shouldYield: true,
-          reason: 'sustained',
-          burstCount: Math.max(1, burstCount + 1),
-          totalVoicedMs,
-          confirmMs,
-        };
-      }
-      return {
-        shouldYield: false,
-        reason: 'none',
-        burstCount: burstCount + 1,
+      return buildSpeechVerdict({
+        burstCount,
+        currentBurstMs,
         totalVoicedMs,
+        assertiveVoicedMs,
+        consonantVoicedMs,
         confirmMs,
-      };
+      });
     },
   };
 }
@@ -254,10 +343,11 @@ export function evaluateAcousticYieldConfirm(params: {
   readonly speechAccumMs: number;
   readonly fallbackConfirmMs: number;
   readonly tuning: { readonly bargeInMinSpeechMs: number; readonly route?: string };
+  readonly features?: FastYieldAcousticFeatures;
   readonly env?: Env;
 }): FastYieldAcousticVerdict {
   if (duplexFastYieldOn(params.env)) {
-    return params.tracker.observeSpeech(params.frameDurationMs, params.tuning);
+    return params.tracker.observeSpeech(params.frameDurationMs, params.tuning, params.features);
   }
   return {
     shouldYield: params.speechAccumMs >= params.fallbackConfirmMs,

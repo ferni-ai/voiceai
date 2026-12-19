@@ -2,6 +2,7 @@
 
 import { voice } from '@livekit/agents';
 import { AudioFrame } from '@livekit/rtc-node';
+import type { Env } from '../../config/env-flag.js';
 import { agentAudible } from '../../utils/playing-through.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { currentReplyInterruptible } from './barge-in-soft-pause.js';
@@ -51,6 +52,7 @@ interface LiveSessionLike {
 export class DuplexMixerOutput extends voice.AudioOutput {
   private currentGain = 1.0;
   private targetGain = 1.0;
+  private yieldedAtMs = 0;
   constructor(
     private readonly inner: voice.AudioOutput,
     private readonly plane: HumanAudioPlane,
@@ -94,6 +96,11 @@ export class DuplexMixerOutput extends voice.AudioOutput {
 
   async captureFrame(frame: AudioFrame): Promise<void> {
     await super.captureFrame(frame);
+    if (this.yieldedAtMs > 0 && Date.now() - this.yieldedAtMs >= 500) {
+      this.targetGain = 1.0;
+      this.currentGain = 1.0;
+      this.yieldedAtMs = 0;
+    }
     const shaped = this.applyEnvelope(polishSpeculativeSonicOnset(this.sessionId, frame));
     this.plane.pushReferenceFrame(shaped);
     await this.inner.captureFrame(shaped);
@@ -120,6 +127,7 @@ export class DuplexMixerOutput extends voice.AudioOutput {
     resetSpeculativeSonicTurn(this.sessionId);
     this.targetGain = 1.0;
     this.currentGain = 1.0;
+    this.yieldedAtMs = 0;
     this.plane.setOverlapState('confirmed_interrupt');
     drainOutputQueueBeforeClear(this.inner);
     this.inner.clearBuffer();
@@ -134,8 +142,9 @@ export class DuplexMixerOutput extends voice.AudioOutput {
     resetSpeculativeSonicTurn(this.sessionId);
     this.targetGain = 0.0;
     this.currentGain = 0.0;
+    this.yieldedAtMs = Date.now();
     this.plane.setOverlapState('confirmed_interrupt');
-    drainOutputQueueBeforeClear(this.inner);
+    drainOutputQueueBeforeClear(this.inner, process.env, true);
     this.inner.clearBuffer();
   }
 
@@ -158,6 +167,7 @@ export class DuplexMixerOutput extends voice.AudioOutput {
   onPlaybackFinished(ev: voice.PlaybackFinishedEvent): void {
     this.targetGain = 1.0;
     this.currentGain = 1.0;
+    this.yieldedAtMs = 0;
     super.onPlaybackFinished(ev);
   }
 }
@@ -198,6 +208,8 @@ interface MicBargeInObservation {
   readonly pGenuine: number;
   /** RMS level (dBFS) of echo-cleaned mic frame; silence (~-80 dBFS) must never trigger barge-in. */
   readonly rmsDb: number;
+  /** Optional zero-crossing rate (`[0, 1]`) for sub-300 ms assertive high-ZCR floor-take discrimination. */
+  readonly zcr?: number;
   /** True only when acoustic perception / VAD sees active caller voice (not silence). */
   readonly hasVoiceActivity: boolean;
   readonly wouldSuppress: boolean;
@@ -233,7 +245,8 @@ function maybeTrackCallerProsody(sessionId: string | undefined, obs: MicBargeInO
 export function createMicBargeInActuator(
   session: LiveSessionLike,
   plane: HumanAudioPlane,
-  sessionId?: string
+  sessionId?: string,
+  env: Env = process.env
 ): MicBargeInActuator {
   let speechAccumMs = 0;
   let quietAccumMs = 0;
@@ -262,7 +275,7 @@ export function createMicBargeInActuator(
         return 'clear';
       }
       if (!isPrimaryCallerSpeech(obs, plane)) {
-        const expired = duplexFastYieldOn()
+        const expired = duplexFastYieldOn(env)
           ? tracker.observeQuiet(obs.frameDurationMs)
           : (quietAccumMs += obs.frameDurationMs) >= QUIET_RELEASE_MS;
         if (expired) reset();
@@ -276,10 +289,10 @@ export function createMicBargeInActuator(
         setDuck('ducked');
       }
       const mixer = findDuplexMixerOutput(session.output?.audio);
-      maybeApplyDeepDuck(mixer, ducked, speechAccumMs);
+      maybeApplyDeepDuck(mixer, ducked, speechAccumMs, env);
       const tuning = plane.telemetry.getCurrentTuning();
-      const fallbackConfirmMs = resolveBargeInConfirmMs(MIN_INTERRUPT_CONFIRM_MS, tuning);
-      const v = evaluateAcousticYieldConfirm({ tracker, frameDurationMs: obs.frameDurationMs, speechAccumMs, fallbackConfirmMs, tuning }); // prettier-ignore
+      const fallbackConfirmMs = resolveBargeInConfirmMs(MIN_INTERRUPT_CONFIRM_MS, tuning, env);
+      const v = evaluateAcousticYieldConfirm({ tracker, frameDurationMs: obs.frameDurationMs, speechAccumMs, fallbackConfirmMs, tuning, features: { rmsDb: obs.rmsDb, zcr: obs.zcr }, env }); // prettier-ignore
       if (
         !v.shouldYield ||
         obs.nowMs - lastInterruptAt < INTERRUPT_COOLDOWN_MS ||
@@ -290,7 +303,7 @@ export function createMicBargeInActuator(
       tracker.reset();
       plane.setOverlapState('confirmed_interrupt');
       setDuck('yield');
-      const res = executeFastBargeInFlush(mixer, session);
+      const res = executeFastBargeInFlush(mixer, session, env);
       if (!res.interrupted) return 'clear';
       log.info({ sessionId, confirmMs: v.confirmMs, reason: v.reason, burstCount: v.burstCount, voicedMs: v.totalVoicedMs, flushed: res.flushed, route: tuning.route }, 'DUPLEX_ACOUSTIC_BARGE_IN_YIELD'); // prettier-ignore
       return 'interrupted';
