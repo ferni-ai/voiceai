@@ -18,6 +18,11 @@
     const heroFerni = document.getElementById('heroFerni');
     if (!heroFerni) return;
 
+    if (reducedMotion) {
+      heroFerni.classList.remove('is-speaking');
+      return;
+    }
+
     const helloBtn = document.querySelector('[data-hero-hello]');
     if (helloBtn) {
       const syncSpeaking = () => {
@@ -31,7 +36,7 @@
     }
 
     const eyes = heroFerni.querySelector('.eyes-group');
-    if (!eyes || reducedMotion) return;
+    if (!eyes) return;
     document.addEventListener(
       'pointermove',
       (event) => {
@@ -92,7 +97,11 @@
       resetBtn(btn, 'loading');
       const el = new Audio(SILENCE);
       activeAudio = el;
-      el.play().catch(() => {});
+      el.play().catch((err) => {
+        // The unlock is best effort; the real play() below reports a failure.
+        // eslint-disable-next-line no-console -- report in the browser console
+        console.debug('[sota-showcase] audio unlock refused', err);
+      });
 
       try {
         let url = cache.get(personaId);
@@ -113,7 +122,9 @@
         });
         resetBtn(btn, 'playing');
         await el.play();
-      } catch {
+      } catch (err) {
+        // eslint-disable-next-line no-console -- report failures in the browser console
+        console.debug('[sota-showcase] voice audition playback failed', err);
         if (activeBtn === btn) {
           activeAudio = null;
           activeBtn = null;
