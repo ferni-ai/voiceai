@@ -67,14 +67,14 @@ flowchart LR
 
 | Path | What it is | How it ships |
 |---|---|---|
-| `src/` | LiveKit voice agent (`src/agent.ts`, cascade in `src/agents/model-provider/`) and UI/API server (`src/servers/api/index.ts`) | Agent: LiveKit Cloud (`lk agent deploy`). API server: Cloud Run `john-bogle-ui` via CI |
+| `src/` | LiveKit voice agent (`src/agent.ts`, cascade in `src/agents/model-provider/`) and UI/API server (`src/servers/api/index.ts`) | Agent: LiveKit Cloud via `/deploy-agent` ([docs/runbooks/deploy.md](./docs/runbooks/deploy.md)). API server: Cloud Run `john-bogle-ui` via CI |
 | `apps/web/` | Web app (Vite, TypeScript, Living Window Avatar) | Firebase Hosting (`app.ferni.ai`), automatic from `main` |
 | `apps/ios-native/` | Native iOS 26 / iPadOS / watchOS app (Swift 6, Metal Alive renderer, Live Activities, App Intents) | XcodeGen + `.github/workflows/build-apps.yml` + `ios-testflight.yml` |
 | `apps/android-native/` | Native Android app (Kotlin, Jetpack Compose, LiveKit Android SDK) | Gradle + `.github/workflows/android-native.yml` |
 | `apps/android-twa/` | Android Trusted Web Activity wrapper over `app.ferni.ai` | `.github/workflows/android-twa.yml` |
 | `apps/website/` | Four Eleventy portals: `ferni-website` (`ferni.ai`), `developers-portal`, `design-system-portal`, `marketplace-portal` | Firebase Hosting (`ferni-landing`, `ferni-developers`, `ferni-design-system`, `ferni-marketplace`) |
 | `apps/cli/` | `ferni` CLI for dev, quality ratchets, flags, and ops | Run from the repo (`pnpm tsx apps/cli/...`) |
-| `apps/async/` | Background async workers | Cloud Run worker workflow (`.github/workflows/deploy-worker.yml`) |
+| `apps/async/` | Background async workers | Cloud Run via `ferni deploy async` ([docs/runbooks/deploy.md](./docs/runbooks/deploy.md)) |
 | `design-system/` | Source design tokens (`design-system/tokens/*.json`, Zen Garden &amp; Night Ink) synced via `pnpm tokens:sync` | Synced into web, website portals, and mobile consumers |
 | `docker/` &amp; `infra/` | `Dockerfile.agent`, `Dockerfile.ui`, Cloud Scheduler, Cloud Armor, and GCP config | Built by CI / GCP deploy runbooks |
 | `scripts/` | Build, CI gates, Firestore dev tools, and live-call voice evals (`scripts/voice-eval/`) | Run locally and in GitHub Actions |

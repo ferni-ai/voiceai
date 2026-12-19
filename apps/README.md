@@ -12,7 +12,7 @@ Client applications, web portals, and platform tooling under `apps/`. For repo-w
 | `apps/android-twa/` | Android Trusted Web Activity (`ai.ferni.app`) | Bubblewrap / Gradle TWA over `app.ferni.ai` | `.github/workflows/android-twa.yml` |
 | `apps/website/` | Marketing &amp; docs portals (`ferni.ai`, `developers.`, `design.`, `marketplace.`) | Eleventy + shared design tokens | `deploy-firebase.yml`, `deploy-{developers,design-system-site,marketplace}.yml` |
 | `apps/cli/` | Internal `ferni` CLI | TypeScript (`tsx`) | Run from repo root |
-| `apps/async/` | Background async workers | TypeScript, Cloud Run | `.github/workflows/deploy-worker.yml` |
+| `apps/async/` | Background async workers | TypeScript, Cloud Run | `ferni deploy async` ([docs/runbooks/deploy.md](../docs/runbooks/deploy.md)) |
 
 Additional experimental or supporting folders (`apps/macos-menubar/`, `apps/rust-audio/`, `apps/rust-perf/`, `apps/vscode-extension/`, `apps/figma-plugin/`, `apps/sonata/`) are outside the primary client path — check each folder's own notes before working in them.
 
