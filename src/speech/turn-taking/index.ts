@@ -53,3 +53,5 @@ export {
   type VapProjectionOptions,
   type VapProjectionReport,
 } from './rust-vap-projection.js';
+
+export { warmNativePerceptionModels } from './native-perception-warmup.js';

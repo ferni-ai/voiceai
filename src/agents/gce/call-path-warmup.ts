@@ -117,6 +117,16 @@ export async function warmRtcNative(
   }
 }
 
+async function warmNativePerception(): Promise<boolean> {
+  try {
+    const { warmNativePerceptionModels } = await import('../../speech/turn-taking/index.js');
+    await warmNativePerceptionModels();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Import the call path's and the turn build's dynamic imports and the native
  * audio module, and load the bundle voices. Never throws.
@@ -167,6 +177,9 @@ export async function warmCallPath(
     failed++;
   }
   if (!(await warmRtcNative())) failed++;
+  // Pre-warm process-wide Rust ONNX caches (ECAPA-TDNN + Smart-Turn v3.2 + VAP) before Call #1
+  // so the first live call never pays ~1.1 s synchronous ORT session compilation on the main loop.
+  if (!(await warmNativePerception())) failed++;
   // Bundle voices, before the call path's first getVoiceId would settle for the
   // hardcoded fallbacks (voice-registry.ts).
   try {

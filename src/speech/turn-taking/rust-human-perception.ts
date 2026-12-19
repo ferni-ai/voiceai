@@ -62,6 +62,20 @@ export class RustHumanPerceptionSession {
   private speakerEnrolled = false;
   private speakerVerifyInFlight = false;
   private speakerResetEpoch = 0;
+  private eotEvalInFlight = false;
+  private pendingEot: {
+    opts: {
+      textEotProb?: number;
+      webrtcRttMs?: number;
+      webrtcJitterMs?: number;
+      isSip?: boolean;
+      trailingPcm?: Float32Array;
+    };
+    waiters: Array<{
+      resolve: (v: AcousticEotEvaluation) => void;
+      reject: (e: unknown) => void;
+    }>;
+  } | null = null;
   private lastReport: PerceptionFrameReport | null = null;
 
   constructor(options: HumanPerceptionOptions = {}) {
@@ -303,7 +317,10 @@ export class RustHumanPerceptionSession {
     return mapEotDecision(d);
   }
 
-  /** Run acoustic + Smart-Turn v3.2 ONNX EOT off the Node.js event loop (libuv worker pool). */
+  /**
+   * Run acoustic + Smart-Turn v3.2 ONNX EOT off the Node.js event loop (libuv worker pool)
+   * with single-flight latest-wins coalescing so concurrent callers never stack ONNX jobs.
+   */
   async evaluateEndOfTurnAsync(
     opts: {
       textEotProb?: number;
@@ -317,11 +334,56 @@ export class RustHumanPerceptionSession {
     if (!this.acousticEot || !rep || typeof this.acousticEot.evaluateAsync !== 'function') {
       return this.evaluateEndOfTurn(opts);
     }
-    const d = await this.acousticEot.evaluateAsync(
-      buildEotInput(rep, opts),
-      opts.trailingPcm ?? this.eotPcmRing.snapshot()
+    if (this.eotEvalInFlight) {
+      return new Promise<AcousticEotEvaluation>((resolve, reject) => {
+        if (this.pendingEot) {
+          this.pendingEot.opts = opts;
+          this.pendingEot.waiters.push({ resolve, reject });
+        } else {
+          this.pendingEot = { opts, waiters: [{ resolve, reject }] };
+        }
+      });
+    }
+    return this.executeSingleEotAsync(opts);
+  }
+
+  private async executeSingleEotAsync(opts: {
+    textEotProb?: number;
+    webrtcRttMs?: number;
+    webrtcJitterMs?: number;
+    isSip?: boolean;
+    trailingPcm?: Float32Array;
+  }): Promise<AcousticEotEvaluation> {
+    const { acousticEot } = this;
+    const rep = this.lastReport;
+    if (!acousticEot || !rep || typeof acousticEot.evaluateAsync !== 'function') {
+      return this.evaluateEndOfTurn(opts);
+    }
+    this.eotEvalInFlight = true;
+    try {
+      const d = await acousticEot.evaluateAsync(
+        buildEotInput(rep, opts),
+        opts.trailingPcm ?? this.eotPcmRing.snapshot()
+      );
+      return mapEotDecision(d);
+    } finally {
+      this.eotEvalInFlight = false;
+      this.drainPendingEot();
+    }
+  }
+
+  private drainPendingEot(): void {
+    const queued = this.pendingEot;
+    if (!queued) return;
+    this.pendingEot = null;
+    void this.executeSingleEotAsync(queued.opts).then(
+      (res) => {
+        for (const w of queued.waiters) w.resolve(res);
+      },
+      (err: unknown) => {
+        for (const w of queued.waiters) w.reject(err);
+      }
     );
-    return mapEotDecision(d);
   }
 
   /**
