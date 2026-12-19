@@ -15,14 +15,7 @@
  * Types of voice biomarkers we can detect
  */
 export type BiomarkerType =
-  | 'stress'
-  | 'fatigue'
-  | 'anxiety'
-  | 'sadness'
-  | 'excitement'
-  | 'calm'
-  | 'pain'
-  | 'cognitive-load';
+  'stress' | 'fatigue' | 'anxiety' | 'sadness' | 'excitement' | 'calm' | 'pain' | 'cognitive-load';
 
 /**
  * A detected biomarker
@@ -142,7 +135,7 @@ export interface IVoiceBiomarkerPipeline {
   /**
    * Analyze voice features and detect biomarkers
    */
-  analyze(features: VoiceFeatures): Promise<VoiceState>;
+  analyze(features: VoiceFeatures, userId?: string): Promise<VoiceState>;
 
   /**
    * Get intervention recommendation based on state

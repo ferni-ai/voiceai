@@ -50,7 +50,13 @@ const SCREEN_TICK_MS = 250;
 export interface SipApi {
   createRoom: (name: string) => Promise<void>;
   dispatchAgent: (room: string, metadata: string) => Promise<void>;
-  dial: (trunkId: string, phone: string, room: string, callId: string) => Promise<void>;
+  dial: (
+    trunkId: string,
+    phone: string,
+    room: string,
+    callId: string,
+    userId?: string
+  ) => Promise<void>;
   /** The phone agent's line-screen verdict in this room, once it has one. */
   answeredBy?: (room: string) => Promise<string | undefined>;
   hangUp?: (room: string) => Promise<void>;
@@ -97,7 +103,7 @@ export function outcomeOf(error: unknown): CallOutcome {
 }
 
 async function livekitSip(): Promise<SipApi> {
-  const { AgentDispatchClient, RoomServiceClient, SipClient } = await import('livekit-server-sdk');
+  const { AgentDispatchClient, RoomServiceClient } = await import('livekit-server-sdk');
   const url = process.env.LIVEKIT_URL ?? '';
   const key = process.env.LIVEKIT_API_KEY ?? '';
   const secret = process.env.LIVEKIT_API_SECRET ?? '';
@@ -107,21 +113,34 @@ async function livekitSip(): Promise<SipApi> {
       await new RoomServiceClient(url, key, secret).createRoom({
         name,
         emptyTimeout: 300,
-        maxParticipants: 2,
+        maxParticipants: 6,
       });
     },
     async dispatchAgent(room, metadata) {
       await new AgentDispatchClient(url, key, secret).createDispatch(room, agentName, { metadata });
     },
-    async dial(trunkId, phone, room, callId) {
-      await new SipClient(url, key, secret).createSipParticipant(trunkId, phone, room, {
-        participantIdentity: `phone_${callId}`,
-        participantName: 'You',
-        playDialtone: false,
-        ringingTimeout: RING_SECONDS,
-        waitUntilAnswered: true,
-        timeout: RING_SECONDS + 10,
-      });
+    async dial(trunkId, phone, room, callId, userId) {
+      const { dialGatedSipParticipant } = await import('../delivery/index.js');
+      await dialGatedSipParticipant(
+        {
+          livekitUrl: url,
+          livekitApiKey: key,
+          livekitApiSecret: secret,
+          trunkId,
+          phone,
+          roomName: room,
+          userId: userId ?? 'self-call',
+          options: {
+            participantIdentity: `phone_${callId}`,
+            participantName: 'You',
+            playDialtone: false,
+            ringingTimeout: RING_SECONDS,
+            waitUntilAnswered: true,
+            timeout: RING_SECONDS + 10,
+          },
+        },
+        { toolId: 'callUser' }
+      );
     },
     async answeredBy(room) {
       const people = await new RoomServiceClient(url, key, secret).listParticipants(room);
@@ -173,7 +192,7 @@ export async function placeSelfCall(
     await api.createRoom(room);
     const signed = signDispatch(selfCallDispatch(userId, callId, trigger, personaId), secret);
     await api.dispatchAgent(room, JSON.stringify(signed));
-    await api.dial(trunkId, phone, room, callId);
+    await api.dial(trunkId, phone, room, callId, userId);
     if (trigger.callMove && (await screened(api, room)) !== 'answered') {
       log.info({ userId, callId }, 'Moved call: no person on the line; hung up');
       return 'no_answer';

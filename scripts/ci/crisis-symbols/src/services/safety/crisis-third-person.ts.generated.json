@@ -1,0 +1,20 @@
+{
+  "exported": [
+    "THIRD_PERSON_REPORTED",
+    "someoneCloseWentDown",
+    "spokeOfSelf",
+    "thirdPartyEmergency"
+  ],
+  "screened": [
+    "THIRD_PERSON_REPORTED",
+    "someoneCloseWentDown",
+    "spokeOfSelf",
+    "thirdPartyEmergency"
+  ],
+  "previouslyScreened": [
+    "THIRD_PERSON_REPORTED",
+    "someoneCloseWentDown",
+    "spokeOfSelf",
+    "thirdPartyEmergency"
+  ]
+}

@@ -37,7 +37,7 @@ import {
 import { judgeModel } from '../lib/judge-model.mjs';
 import {
   calibrationFailures,
-  judgePrompt,
+  judgeRequest,
   parseVerdict,
   scoreRuns,
   type Verdict,
@@ -48,22 +48,13 @@ const { values } = parseArgs({
   options: { samples: { type: 'string', default: '3' }, out: { type: 'string' } },
 });
 const JUDGE = judgeModel();
-const JUDGE_SYSTEM =
-  'You grade one reply from a voice companion against fixed yes/no questions. Answer only what each question asks.';
 const REPLY_MODEL = process.env.CASCADE_LLM_MODEL ?? 'gemini-3.5-flash';
 const ask = vertexGenerate(REPLY_MODEL);
 const { system, reminder } = await promptingFor(HERE_ROOT, 'shaped');
 
 async function judge(script: Script, reply: string): Promise<Verdict | null> {
   if (!reply) return null;
-  const text = await generate({
-    model: JUDGE,
-    system: JUDGE_SYSTEM,
-    contents: [{ role: 'user', parts: [{ text: judgePrompt(script, reply) }] }],
-    temperature: 0,
-    json: true,
-  });
-  return parseVerdict(text, script.group);
+  return parseVerdict(await generate(judgeRequest(JUDGE, script, reply)), script.group);
 }
 
 const byId = new Map(SCRIPTS.map((s) => [s.id, s]));

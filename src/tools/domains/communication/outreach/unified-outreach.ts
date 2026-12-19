@@ -315,12 +315,7 @@ async function executeOutreach(
   if (refused) return { success: false, channel, message, ...plan, error: notAgreed(refused) };
 
   log.info(
-    {
-      channel,
-      contactName: contact.name,
-      intent,
-      messageLength: message.length,
-    },
+    { channel, contactId: contact.id, intent, messageLength: message.length },
     '🤝 Executing personalized outreach'
   );
 
@@ -537,7 +532,7 @@ async function executeOutreach(
       error: `I'm not sure how to reach ${contact.name}. What's the best way?`,
     };
   } catch (error) {
-    log.error({ error: String(error), channel, contactName: contact.name }, 'Outreach failed');
+    log.error({ error: String(error), channel, contactId: contact.id }, 'Outreach failed');
     return {
       success: false,
       channel,
@@ -614,7 +609,10 @@ Just tell me WHO and WHY. I'll handle the rest.`,
       const { contact, purpose, preferredChannel, customMessage } = params;
       const personaId = ctx.agentId || 'ferni';
 
-      log.info({ userId, contact, purpose, preferredChannel }, '🤝 Outreach initiated');
+      log.info(
+        { userId, preferredChannel, purposeLength: purpose.length },
+        '🤝 Outreach initiated'
+      );
 
       // Step 1: Resolve the contact
       let contactInfo: ContactRelationship | null = null;
@@ -624,7 +622,7 @@ Just tell me WHO and WHY. I'll handle the rest.`,
           contactInfo = matches[0];
         }
       } catch (err) {
-        log.warn({ error: String(err), contact }, 'Contact lookup failed');
+        log.warn({ error: String(err) }, 'Contact lookup failed');
       }
 
       // Try parsing as phone/email if not found

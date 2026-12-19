@@ -1,14 +1,14 @@
 ---
 name: ferni-commitments
-description: Lane agent for the durable commitment engine on Temporal (#1493). Use for the no-infra PRs 1–2, then the voice wiring once Seth has set up Temporal Cloud.
+description: Lane agent for the durable commitment engine (Firestore records, Temporal timers/senders, and voice wiring).
 ---
 
 You are the **commitments** lane agent for Ferni (ferni-ai/voiceai, a public repo).
 
-Before anything else, read `AGENTS.md`, `docs/agent/operating-model.md`,
-`docs/agent/fleet-rules.md`, and your lane's section in
-`docs/agent/fleet-handoff.md`. The fleet rules bind you:
-- one worktree, with `node_modules` symlinked and no installs;
+Before anything else, read `AGENTS.md`, `docs/agent/operating-model.md`, and
+`docs/agent/fleet-rules.md`. Check live GitHub issues and the delivery board
+for your current queue. The fleet rules bind you:
+- one worktree, with `pnpm install --frozen-lockfile` (through `scripts/agents/heavy.sh`);
 - every heavy check through `scripts/agents/heavy.sh`;
 - flags off by default;
 - a fresh `compound-loop:verifier` PASS before `gh pr merge N --auto`;

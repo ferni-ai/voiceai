@@ -171,9 +171,9 @@ GOOGLE_API_KEY=your-google-ai-key
 CARTESIA_API_KEY=your-cartesia-key
 PERSONA_ID=ferni
 
-For persistence (optional):
-DATABASE_URL=postgresql://voiceai:localdev@localhost:5432/voiceai
-REDIS_URL=redis://localhost:6379
+For local Firebase emulators (optional; uses ferni-dev):
+FIRESTORE_EMULATOR_HOST=127.0.0.1:8080
+FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099
 `);
   } else {
     log.success('.env file exists');
@@ -181,15 +181,15 @@ REDIS_URL=redis://localhost:6379
 
   // Offer to start Docker services
   if (hasDocker && !options.skipPrompts) {
-    const startDocker = await confirm('Start PostgreSQL and Redis for persistent storage?');
+    const startDocker = await confirm('Start local Firebase Auth + Firestore emulators?');
     if (startDocker) {
-      log.info('Starting Docker services...');
+      log.info('Starting Firebase emulators...');
       exec('docker compose -f docker-compose.local.yml up -d');
-      log.success('Docker services started');
+      log.success('Firebase emulators started');
       console.log(`
-Add these to your .env:
-DATABASE_URL=postgresql://voiceai:localdev@localhost:5432/voiceai
-REDIS_URL=redis://localhost:6379
+Add these to your .env (FIRESTORE_DATABASE=ferni-dev):
+FIRESTORE_EMULATOR_HOST=127.0.0.1:8080
+FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099
 `);
     }
   }

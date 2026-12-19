@@ -26,6 +26,7 @@ import { getToolDescription } from '../../utils/tool-descriptions.js';
 import { syncMedicationToCalendar } from '../../../services/calendar/calendar-bridge.js';
 import { runContextTimeZone, userTimeZone } from '../../../utils/caller-time-zone.js';
 import { WallClock, wallTimeIn } from '../../../utils/time-zone.js';
+import { toolCallerId } from '../../registry/per-caller-tool.js';
 // Bridge functions for persistence
 function medDataToMed(data: MedicationData, userId: string): Medication {
   return {
@@ -499,8 +500,7 @@ export function createMedicationTools() {
         pillCount: z.number().optional().describe('Current pill count for refill tracking'),
       }),
       execute: async ({ name, dosage, frequency, instructions, purpose, pillCount }, { ctx }) => {
-        const userData = ctx?.userData as { userId?: string } | undefined;
-        const userId = userData?.userId || 'default';
+        const userId = toolCallerId({ ctx });
 
         await ensureUserMedsLoaded(userId);
         const med = await addMedication({
@@ -542,8 +542,7 @@ export function createMedicationTools() {
         notes: z.string().optional().describe('Any notes'),
       }),
       execute: async ({ medicationName, notes }, { ctx }) => {
-        const userData = ctx?.userData as { userId?: string } | undefined;
-        const userId = userData?.userId || 'default';
+        const userId = toolCallerId({ ctx });
 
         await ensureUserMedsLoaded(userId);
         const userMeds = getUserMedications(userId);
@@ -604,8 +603,7 @@ export function createMedicationTools() {
         reason: z.string().optional().describe('Why skipping'),
       }),
       execute: async ({ medicationName, reason }, { ctx }) => {
-        const userData = ctx?.userData as { userId?: string } | undefined;
-        const userId = userData?.userId || 'default';
+        const userId = toolCallerId({ ctx });
 
         await ensureUserMedsLoaded(userId);
         const userMeds = getUserMedications(userId);
@@ -649,8 +647,7 @@ export function createMedicationTools() {
       description: getToolDescription('getMedicationSchedule'),
       parameters: z.object({}),
       execute: async (_, { ctx }) => {
-        const userData = ctx?.userData as { userId?: string } | undefined;
-        const userId = userData?.userId || 'default';
+        const userId = toolCallerId({ ctx });
 
         await ensureUserMedsLoaded(userId);
         const userMeds = getUserMedications(userId);
@@ -706,8 +703,7 @@ export function createMedicationTools() {
       description: getToolDescription('getAllMedications'),
       parameters: z.object({}),
       execute: async (_, { ctx }) => {
-        const userData = ctx?.userData as { userId?: string } | undefined;
-        const userId = userData?.userId || 'default';
+        const userId = toolCallerId({ ctx });
 
         await ensureUserMedsLoaded(userId);
         const userMeds = getUserMedications(userId);
@@ -745,8 +741,7 @@ export function createMedicationTools() {
         newCount: z.number().describe('New pill count'),
       }),
       execute: async ({ medicationName, newCount }, { ctx }) => {
-        const userData = ctx?.userData as { userId?: string } | undefined;
-        const userId = userData?.userId || 'default';
+        const userId = toolCallerId({ ctx });
 
         await ensureUserMedsLoaded(userId);
         const userMeds = getUserMedications(userId);
@@ -782,8 +777,7 @@ export function createMedicationTools() {
           return `Are you sure you want to stop tracking "${medicationName}"? This should only be done if you've stopped taking this medication. Say "yes, stop tracking" to confirm.`;
         }
 
-        const userData = ctx?.userData as { userId?: string } | undefined;
-        const userId = userData?.userId || 'default';
+        const userId = toolCallerId({ ctx });
 
         await ensureUserMedsLoaded(userId);
         const userMeds = getUserMedications(userId);
@@ -811,8 +805,7 @@ export function createMedicationTools() {
       description: getToolDescription('medicationCheckIn'),
       parameters: z.object({}),
       execute: async (_, { ctx }) => {
-        const userData = ctx?.userData as { userId?: string } | undefined;
-        const userId = userData?.userId || 'default';
+        const userId = toolCallerId({ ctx });
 
         await ensureUserMedsLoaded(userId);
         const due = getDueDoses(userId);

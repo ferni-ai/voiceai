@@ -90,7 +90,7 @@ export class TurnTakingEngine extends EventEmitter {
     // Update participant
     participant.speakingState = 'speaking';
 
-    log.debug({ participantId, name: participant.name }, 'Speaking started');
+    log.debug({ participantId }, 'Speaking started');
     this.emit('speaker_changed', { speakerId: participantId });
   }
 
@@ -114,7 +114,7 @@ export class TurnTakingEngine extends EventEmitter {
     // Start silence timer
     this.startSilenceTimer();
 
-    log.debug({ participantId, name: participant.name }, 'Speaking ended');
+    log.debug({ participantId }, 'Speaking ended');
     this.emit('speaker_changed', { speakerId: null });
   }
 

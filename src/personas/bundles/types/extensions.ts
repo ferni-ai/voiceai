@@ -366,13 +366,13 @@ export interface DifficultMomentResponse {
 // ============================================================================
 
 export interface BundleRelationshipStages {
-  stages: Record<string, RelationshipStage>;
+  stages: Record<string, BundleRelationshipStageConfig>;
   progression_triggers: Record<string, ProgressionTrigger>;
   regression_triggers?: Record<string, RegressionTrigger>;
   stage_transition_announcements?: Record<string, string | null>;
 }
 
-export interface RelationshipStage {
+interface BundleRelationshipStageConfig {
   turn_threshold: number;
   session_threshold?: number;
   warmth_multiplier: number;
@@ -389,7 +389,7 @@ export interface RelationshipStage {
   unlocked_features?: string[];
   phrases?: Record<string, string[]>;
 }
-
+export type { BundleRelationshipStageConfig as RelationshipStage };
 export interface ProgressionTrigger {
   turn_bonus: number;
   description: string;

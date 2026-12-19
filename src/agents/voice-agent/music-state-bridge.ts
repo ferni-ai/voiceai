@@ -6,8 +6,7 @@
  * forwarded for a NEW track, so after a resume the controller stayed 'paused' and the app
  * was never told the music was playing again.
  */
-import type { DJCommand, DJControllerState } from '../../audio/dj-controller.js';
-import type { MusicState, MusicTrack } from '../../audio/music-player.js';
+import type { DJCommand, DJControllerState, MusicState, MusicTrack } from '../../audio/index.js';
 
 export function djCommandFor(
   state: MusicState,

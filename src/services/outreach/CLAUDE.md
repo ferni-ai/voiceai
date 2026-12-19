@@ -69,7 +69,6 @@ The outreach module handles Ferni's ability to reach out to people proactively:
 | `session-integration.ts` | Session integration |
 | `context-aggregator.ts` | Context aggregation |
 | `conversation-context-bridge.ts` | Conversation context bridge |
-| `conversation-extractor.ts` | Conversation data extraction |
 
 ### Onboarding & Engagement
 | File | Purpose |

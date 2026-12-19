@@ -13,7 +13,10 @@
 
 import { IN_DANGER_NOW } from '../services/safety/crisis-guard-replies.js';
 
-export type DialCheck = { ok: true; e164: string; spoken: string } | { ok: false; reason: string };
+/** A refusal's reason never holds the number it was given, so a log or stored error that
+ * carries it can't carry the number. A spoken reply that needs the number adds it itself. */
+export type DialCheck =
+  { ok: true; e164: string; spoken: string } | { ok: false; reason: string; emergency: boolean };
 
 const EMERGENCY_NUMBERS = new Set(['911', '112', '999', '000', '988', '933']);
 
@@ -45,14 +48,18 @@ export function emergencyDialRefusal(raw: string): string | null {
  */
 export function checkDialableNumber(raw: string): DialCheck {
   const emergency = emergencyDialRefusal(raw);
-  if (emergency) return { ok: false, reason: emergency };
+  if (emergency) return { ok: false, reason: emergency, emergency: true };
   const digits = raw.replace(/\D/g, '');
   const national = digits.length === 11 && digits.startsWith('1') ? digits.slice(1) : digits;
   if (national.length !== 10 || !/^[2-9]\d{2}/.test(national) || /^[2-9]11/.test(national)) {
-    return { ok: false, reason: `"${raw}" isn't a valid US phone number` };
+    return { ok: false, reason: "that isn't a valid US phone number", emergency: false };
   }
   if (national.startsWith('900') || national.slice(3, 6) === '976') {
-    return { ok: false, reason: `"${raw}" is a premium-rate number, which I won't dial` };
+    return {
+      ok: false,
+      reason: "that's a premium-rate number, which I won't dial",
+      emergency: false,
+    };
   }
   const spoken = `${national.slice(0, 3)}-${national.slice(3, 6)}-${national.slice(6)}`;
   return { ok: true, e164: `+1${national}`, spoken };

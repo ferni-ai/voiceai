@@ -154,7 +154,6 @@ const DEVELOPER_API_KNOWN = new Set([
   'src/cli/commands/test-agents.ts',
   'src/config/gemini-config.ts',
   'src/memory/vectors/embeddings.ts',
-  'src/services/gtm/content-generator.ts',
   'src/services/self-healing/health-monitors.ts',
 ]);
 

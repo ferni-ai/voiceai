@@ -47,11 +47,10 @@
   // ============================================================================
 
   function getVisitorId() {
+    // No visitor id, and so no landing API calls, until the visitor accepts cookies.
+    if (localStorage.getItem('ferni_cookies') !== 'accepted') return null;
     let visitorId = localStorage.getItem('ferni_visitor_id');
-    if (!visitorId) {
-      visitorId = 'fv_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
-      localStorage.setItem('ferni_visitor_id', visitorId);
-    }
+    if (!visitorId) localStorage.setItem('ferni_visitor_id', (visitorId = 'fv_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10)));
     return visitorId;
   }
 
@@ -64,7 +63,7 @@
   // ============================================================================
 
   async function fetchOptimization(behaviorSignals) {
-    try {
+    try { if (!state.visitorId) return { timeContent: await fetchTimeContent() }; // before consent: no id, no signals
       const response = await fetch(CONFIG.apiBase + '/optimize', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -107,7 +106,7 @@
   }
 
   async function fetchChatGreeting(section, timeOnPage, scrollDepth) {
-    try {
+    try { if (!state.visitorId) throw new Error('No visitor id before cookie consent');
       const response = await fetch(CONFIG.apiBase + '/chat-greeting', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -125,7 +124,7 @@
   async function trackBehavior(signals, isEnd = false) {
     if (!CONFIG.enableTracking) return;
 
-    try {
+    try { if (!state.visitorId) throw new Error('No visitor id before cookie consent');
       const endpoint = isEnd ? '/track/end' : '/track';
       await fetch(CONFIG.apiBase + endpoint, {
         method: 'POST',
@@ -182,13 +181,10 @@
 
     // Apply hero overrides
     if (content.hero) {
-      const tagline = document.querySelector('.hero__tagline');
+      // The tagline is the brand line and never changes (award plan Q8).
       const headline = document.querySelector('.hero__headline');
       const subhead = document.querySelector('.hero__subhead');
 
-      if (tagline && content.hero.tagline) {
-        tagline.textContent = content.hero.tagline;
-      }
       if (headline && content.hero.headline) {
         headline.innerHTML = content.hero.headline;
       }
@@ -265,13 +261,10 @@
 
     // Apply hero override
     if (experience.heroOverride) {
-      const tagline = document.querySelector('.hero__tagline');
+      // The tagline is the brand line and never changes (award plan Q8).
       const headline = document.querySelector('.hero__headline');
       const subhead = document.querySelector('.hero__subhead');
 
-      if (tagline && experience.heroOverride.tagline) {
-        tagline.textContent = experience.heroOverride.tagline;
-      }
       if (headline && experience.heroOverride.headline) {
         headline.innerHTML = experience.heroOverride.headline;
       }
@@ -341,12 +334,8 @@
   function applyGeneratedVariant(variant) {
     if (!variant || !variant.content) return;
 
-    const { tagline, headline, subhead, ctaText, ctaStyle } = variant.content;
-
-    if (tagline) {
-      const el = document.querySelector('.hero__tagline');
-      if (el) el.textContent = tagline;
-    }
+    // The tagline is the brand line and never changes (award plan Q8).
+    const { headline, subhead, ctaText, ctaStyle } = variant.content;
 
     if (headline) {
       const el = document.querySelector('.hero__headline');
@@ -395,8 +384,7 @@
     state.startTime = Date.now();
 
     // Check if returning visitor (simple check based on previous visit count)
-    const visitCount = parseInt(localStorage.getItem('ferni_visit_count') || '0', 10) + 1;
-    localStorage.setItem('ferni_visit_count', String(visitCount));
+    const visitCount = window.FerniVisits?.count() ?? 1;
     state.visitCount = visitCount;
     state.isReturning = visitCount > 1;
 

@@ -228,7 +228,7 @@ describe('Domain Bridge - Integration Scenarios', () => {
     });
 
     it('maps handoff_maya_implicit with default persona', () => {
-      expect(getDomainToolId('handoff_maya_implicit')).toBe('handoff');
+      expect(getDomainToolId('handoff_maya_implicit')).toBe('handoffToMaya');
 
       // Always routes to maya for habit coaching
       const args = { topic: 'morning routine' };

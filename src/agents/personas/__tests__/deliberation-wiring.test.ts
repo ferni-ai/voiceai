@@ -76,11 +76,11 @@ describe('deliberation on the live call', () => {
     const req = generateContent.mock.calls[0]![0] as {
       model: string;
       contents: Array<{ parts: Array<{ text: string }> }>;
-      config: { thinkingConfig: { thinkingBudget: number } };
+      config: { thinkingConfig: { thinkingBudget?: number; thinkingLevel?: string } };
     };
     const prompt = req.contents[0].parts[0].text;
     expect(req.model).toBe('gemini-3.5-flash');
-    expect(req.config.thinkingConfig.thinkingBudget).toBeGreaterThan(0);
+    expect(req.config.thinkingConfig).toEqual({ thinkingLevel: 'LOW' });
     expect(prompt).toContain('lent him money in May');
     expect(prompt).toContain('Alex: My brother wants me to co-sign');
     expect(prompt).not.toContain(TURN_CONTEXT_HEADER);

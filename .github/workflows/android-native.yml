@@ -1,0 +1,60 @@
+name: Android native app (Kotlin/Compose)
+
+on:
+  pull_request:
+    paths:
+      - 'apps/android-native/**'
+      - '.github/workflows/android-native.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'apps/android-native/**'
+      - '.github/workflows/android-native.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-native-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build-and-test:
+    name: Android native unit tests & debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: apps/android-native
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Validate the Gradle wrapper
+        uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: 'platforms;android-36 build-tools;36.0.0'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          validate-wrappers: true
+
+      - name: Run unit tests & build debug APK (flag-off + flag-on)
+        run: |
+          ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleDebug
+          test -s app/build/outputs/apk/debug/app-debug.apk
+          ./gradlew --no-daemon --stacktrace -PferniCompanionShell=true assembleDebug
+          test -s app/build/outputs/apk/debug/app-debug.apk
+          ./gradlew --no-daemon --stacktrace -PferniAndroidSuperpowers=true assembleDebug
+          test -s app/build/outputs/apk/debug/app-debug.apk
