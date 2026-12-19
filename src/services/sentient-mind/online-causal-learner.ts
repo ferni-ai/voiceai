@@ -1,11 +1,5 @@
 /**
- * Sentient Mind S1 — Online Causal Outcome Learner & Rollout Control Plane
- *
- * Updates `bogle_users/{uid}/frontier_cognitive/state` and `online_outcomes`
- * via online inverse-propensity EMA + WCLS excursion estimation (#5521), and
- * evaluates rollout status across live `FLAG_MANIFEST` flags with Human-Agency
- * (#5524) promotion gates. Fail-closed on minor-held accounts (`backgroundHeld`).
- *
+ * Sentient Mind S1 — Online Causal Outcome Learner & Rollout Control Plane.
  * @module services/sentient-mind/online-causal-learner
  */
 
@@ -63,9 +57,6 @@ interface RolloutPromotionGateInput {
 interface FlagRolloutEntry {
   readonly name: string;
   readonly stage: 'off' | 'shadow' | 'canary' | 'live';
-  readonly rawValue: string;
-  readonly owner: string;
-  readonly expires: string;
 }
 
 interface FrontierRolloutStatus {
@@ -79,53 +70,36 @@ interface FrontierRolloutStatus {
   };
 }
 
-function clamp(v: number, min: number, max: number): number {
-  return Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : min;
-}
-
-function round4(v: number): number {
-  return Number(v.toFixed(4));
-}
+const clamp = (v: number, min: number, max: number): number =>
+  Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : min;
+const round4 = (v: number): number => Number(v.toFixed(4));
 
 function classifyStage(raw: string | undefined): 'off' | 'shadow' | 'canary' | 'live' {
-  const normalized = (raw ?? '').trim().toLowerCase();
-  if (!normalized || normalized === 'off' || normalized === 'false' || normalized === '0') {
-    return 'off';
-  }
-  if (normalized === 'shadow') return 'shadow';
-  if (normalized === 'canary' || normalized === 'dev') return 'canary';
+  const n = (raw ?? '').trim().toLowerCase();
+  if (!n || n === 'off' || n === 'false' || n === '0') return 'off';
+  if (n === 'shadow') return 'shadow';
+  if (n === 'canary' || n === 'dev') return 'canary';
   return 'live';
 }
 
-/**
- * Updates per-user cognitive beliefs and persisted MRT outcome history from a
- * real completed interaction outcome. Fails closed on minor-held accounts.
- */
+function emptyOutcome(skippedMinorHold: boolean): OnlineCausalOutcomeResult {
+  return {
+    persisted: false,
+    skippedMinorHold,
+    sampleCount: 0,
+    updatedStyleUplift: 0,
+    wclsExcursionEffect: null,
+  };
+}
+
 export async function recordOnlineCausalOutcome(
   userId: string,
   input: OnlineCausalOutcomeInput,
   dbOverride?: Firestore | null
 ): Promise<OnlineCausalOutcomeResult> {
-  if (!isValidUserId(userId) || (await backgroundHeld(userId))) {
-    return {
-      persisted: false,
-      skippedMinorHold: true,
-      sampleCount: 0,
-      updatedStyleUplift: 0,
-      wclsExcursionEffect: null,
-    };
-  }
-
+  if (!isValidUserId(userId) || (await backgroundHeld(userId))) return emptyOutcome(true);
   const db = dbOverride === undefined ? getFirestoreDb() : dbOverride;
-  if (!db) {
-    return {
-      persisted: false,
-      skippedMinorHold: false,
-      sampleCount: 0,
-      updatedStyleUplift: 0,
-      wclsExcursionEffect: null,
-    };
-  }
+  if (!db) return emptyOutcome(false);
 
   const nowIso = input.nowIso ?? new Date().toISOString();
   const propensity = clamp(input.propensity, 0.05, 0.95);
@@ -252,9 +226,6 @@ export function evaluateFrontierRolloutStatus(
     flags.push({
       name,
       stage,
-      rawValue,
-      owner: spec.owner,
-      expires: 'expires' in spec && typeof spec.expires === 'string' ? spec.expires : 'none',
     });
   }
   flags.sort((a, b) => a.name.localeCompare(b.name));
@@ -288,5 +259,29 @@ export function evaluateFrontierRolloutStatus(
       reasons,
       agencyScore,
     },
+  };
+}
+
+/** Loads persisted online outcomes for a user to compute live rollout promotion gates. */
+export async function loadStoredRolloutGateInput(
+  userId: string,
+  dbOverride?: Firestore | null
+): Promise<RolloutPromotionGateInput | undefined> {
+  if (!isValidUserId(userId)) return undefined;
+  const db = dbOverride === undefined ? getFirestoreDb() : dbOverride;
+  if (!db) return undefined;
+  const snap = await db
+    .collection(ROOT_COLLECTION)
+    .doc(userId)
+    .collection(SUB_COLLECTION)
+    .doc(OUTCOMES_DOC_ID)
+    .get();
+  if (!snap.exists) return { shadowSamples: 0, wclsExcursionEffect: 0 };
+  const raw = snap.data() as Record<string, unknown> | undefined;
+  const records = Array.isArray(raw?.records) ? (raw.records as readonly MrtDecisionRecord[]) : [];
+  const wcls = estimateWclsExcursionEffect(records);
+  return {
+    shadowSamples: records.length,
+    wclsExcursionEffect: wcls.eligibleCount > 0 ? round4(wcls.marginalExcursionEffect) : 0,
   };
 }

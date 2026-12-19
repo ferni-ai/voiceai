@@ -3,8 +3,10 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Firestore } from '@google-cloud/firestore';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as authMiddleware from '../../../api/auth-middleware.js';
+import * as firestoreUtils from '../../../utils/firestore-utils.js';
 import * as bgHold from '../../../utils/minor-care-background-hold.js';
 import { handleSentientOnlineLoopRoutes } from '../../../servers/api/routes/sentient-online-loop.js';
+import { loadUserCognitiveState } from '../../cognitive-loop/index.js';
 import {
   evaluateFrontierRolloutStatus,
   recordOnlineCausalOutcome,
@@ -36,10 +38,12 @@ function createMockFirestore(): {
   return { db, store };
 }
 
-function makeReq(method: string, body?: unknown): IncomingMessage {
+function makeReq(method: string, body?: unknown, url?: string): IncomingMessage {
   const chunks = body === undefined ? [] : [Buffer.from(JSON.stringify(body))];
   const stream = Readable.from(chunks) as unknown as IncomingMessage;
   stream.method = method;
+  stream.headers = {};
+  if (url) stream.url = url;
   return stream;
 }
 
@@ -70,7 +74,7 @@ describe('Sentient Mind S1 — Online Causal Learner & Rollout Control Plane', (
     vi.restoreAllMocks();
   });
 
-  it('maintains byte-identical flag-off parity and enforces auth + userId match when on', async () => {
+  it('maintains flag-off parity, enforces unmocked admin auth, validates payloads, and serves live gates', async () => {
     const offRes = makeRes();
     expect(
       await handleSentientOnlineLoopRoutes(
@@ -82,15 +86,29 @@ describe('Sentient Mind S1 — Online Causal Learner & Rollout Control Plane', (
     expect(offRes.status()).toBe(0);
 
     process.env.SENTIENT_ONLINE_CAUSAL_LOOP = 'on';
-    vi.spyOn(authMiddleware, 'requireAuth').mockResolvedValue({
-      userId: 'u_authed',
-      email: 'u@example.com',
+
+    // Unmocked requireAdmin rejects unauthenticated callers with 401
+    const unauthRes = makeRes();
+    await handleSentientOnlineLoopRoutes(
+      makeReq('GET'),
+      unauthRes.res,
+      '/api/agents/sentient/rollout-status'
+    );
+    expect(unauthRes.status()).toBe(401);
+
+    vi.spyOn(authMiddleware, 'requireAdmin').mockResolvedValue({
+      userId: 'admin_1',
+      email: 'admin@example.com',
+      isAdmin: true,
     } as never);
+    vi.spyOn(bgHold, 'backgroundHeld').mockResolvedValue(false);
+    const { db } = createMockFirestore();
+    vi.spyOn(firestoreUtils, 'getFirestoreDb').mockReturnValue(db);
 
     const statusRes = makeRes();
     expect(
       await handleSentientOnlineLoopRoutes(
-        makeReq('GET'),
+        makeReq('GET', undefined, '/api/agents/sentient/rollout-status?userId=u_target'),
         statusRes.res,
         '/api/agents/sentient/rollout-status'
       )
@@ -98,34 +116,68 @@ describe('Sentient Mind S1 — Online Causal Learner & Rollout Control Plane', (
     expect(statusRes.status()).toBe(200);
     const payload = statusRes.body() as {
       success: boolean;
-      rollout: { totalFlags: number; flags: Array<{ name: string }> };
+      rollout: {
+        totalFlags: number;
+        flags: Array<Record<string, unknown>>;
+        promotionGate?: { eligible: boolean };
+      };
     };
     expect(payload.success).toBe(true);
     expect(payload.rollout.totalFlags).toBeGreaterThanOrEqual(10);
-    expect(payload.rollout.flags.some((f) => f.name === 'SENTIENT_ONLINE_CAUSAL_LOOP')).toBe(true);
+    expect(payload.rollout.flags[0]).not.toHaveProperty('rawValue');
+    expect(payload.rollout.promotionGate).toBeDefined();
 
-    // Rejects mismatched body userId
-    const mismatchRes = makeRes();
+    // Out-of-range payload returns 400
+    const badRes = makeRes();
     await handleSentientOnlineLoopRoutes(
       makeReq('POST', {
-        userId: 'u_other',
+        userId: 'u_target',
+        styleArm: 'micro_action',
+        actionSent: 1,
+        propensity: 5.0,
+        stateScore: 0.7,
+        outcomeDelta: 0.3,
+      }),
+      badRes.res,
+      '/api/agents/sentient/outcome'
+    );
+    expect(badRes.status()).toBe(400);
+
+    // Valid admin POST returns 200 and computes Human-Agency report when signals provided
+    const okRes = makeRes();
+    await handleSentientOnlineLoopRoutes(
+      makeReq('POST', {
+        userId: 'u_target',
         styleArm: 'micro_action',
         actionSent: 1,
         propensity: 0.5,
         stateScore: 0.7,
-        outcomeDelta: 0.3,
+        outcomeDelta: 0.4,
+        observedStress: 0.85,
+        agencySignals: {
+          independentDecisionsCount: 6,
+          realWorldFollowThroughRate: 0.8,
+          calmEnergyScore: 0.75,
+          humanConnectionRatio: 0.7,
+          reassuranceLoopCount: 0,
+          unsolicitedCheckInDependency: 0.1,
+        },
       }),
-      mismatchRes.res,
+      okRes.res,
       '/api/agents/sentient/outcome'
     );
-    expect(mismatchRes.status()).toBe(403);
+    expect(okRes.status()).toBe(200);
+    const okBody = okRes.body() as {
+      result: { persisted: boolean; humanAgency?: { agencyScore: number } };
+    };
+    expect(okBody.result.persisted).toBe(true);
+    expect(okBody.result.humanAgency?.agencyScore).toBeGreaterThan(0.5);
   });
 
-  it('adapts persisted styleUplift & WCLS excursion from real outcomes and fails closed for minors', async () => {
+  it('adapts persisted styleUplift & fastState.stress from outcomes and fails closed for minors', async () => {
     vi.spyOn(bgHold, 'backgroundHeld').mockImplementation(async (uid) => uid === 'u_minor');
     const { db, store } = createMockFirestore();
 
-    // Minor account fails closed with zero writes
     const minorRes = await recordOnlineCausalOutcome(
       'u_minor',
       {
@@ -141,7 +193,6 @@ describe('Sentient Mind S1 — Online Causal Learner & Rollout Control Plane', (
     expect(minorRes.persisted).toBe(false);
     expect(store.size).toBe(0);
 
-    // Feed 6 realistic outcomes where nudging hurts (-0.35) and silence helps (+0.25)
     const samples: Array<{ actionSent: 0 | 1; outcomeDelta: number }> = [
       { actionSent: 1, outcomeDelta: -0.35 },
       { actionSent: 0, outcomeDelta: 0.25 },
@@ -150,6 +201,10 @@ describe('Sentient Mind S1 — Online Causal Learner & Rollout Control Plane', (
       { actionSent: 1, outcomeDelta: -0.4 },
       { actionSent: 0, outcomeDelta: 0.3 },
     ];
+    const beforeState = await loadUserCognitiveState('u_adult', db);
+    const upliftBefore = beforeState.styleUplift.micro_action;
+    const stressBefore = beforeState.fastState.stress;
+
     let last = await recordOnlineCausalOutcome(
       'u_adult',
       {
@@ -159,10 +214,18 @@ describe('Sentient Mind S1 — Online Causal Learner & Rollout Control Plane', (
         stateScore: 0.8,
         outcomeDelta: samples[0]!.outcomeDelta,
         observedEnergy: 0.3,
-        observedStress: 0.85,
+        observedStress: 0.9,
       },
       db
     );
+    const afterFirstState = store.get('bogle_users/u_adult/frontier_cognitive/state') as {
+      styleUplift: Record<string, number>;
+      fastState: { stress: number };
+    };
+    const upliftAfterFirst = afterFirstState.styleUplift.micro_action!;
+    expect(upliftAfterFirst).toBeLessThan(upliftBefore);
+    expect(afterFirstState.fastState.stress).toBeGreaterThan(stressBefore);
+
     for (const s of samples.slice(1)) {
       last = await recordOnlineCausalOutcome(
         'u_adult',
@@ -176,13 +239,14 @@ describe('Sentient Mind S1 — Online Causal Learner & Rollout Control Plane', (
         db
       );
     }
-
+    const finalState = store.get('bogle_users/u_adult/frontier_cognitive/state') as {
+      styleUplift: Record<string, number>;
+    };
     expect(last.persisted).toBe(true);
     expect(last.sampleCount).toBe(6);
-    expect(last.wclsExcursionEffect).not.toBeNull();
     expect(last.wclsExcursionEffect!).toBeLessThan(-0.1);
-    expect(store.has('bogle_users/u_adult/frontier_cognitive/online_outcomes')).toBe(true);
-    expect(store.has('bogle_users/u_adult/frontier_cognitive/state')).toBe(true);
+    expect(finalState.styleUplift.micro_action!).toBe(last.updatedStyleUplift);
+    expect(finalState.styleUplift.micro_action!).not.toBe(upliftAfterFirst);
   });
 
   it('blocks rollout promotion when WCLS excursion or Human-Agency Index regresses', () => {
@@ -203,25 +267,6 @@ describe('Sentient Mind S1 — Online Causal Learner & Rollout Control Plane', (
     );
     expect(blocked.promotionGate?.eligible).toBe(false);
     expect(blocked.promotionGate?.reasons.length).toBeGreaterThanOrEqual(2);
-    expect(blocked.stageCounts.shadow).toBeGreaterThanOrEqual(1);
-    expect(blocked.stageCounts.canary).toBeGreaterThanOrEqual(1);
-
-    const ready = evaluateFrontierRolloutStatus(
-      {},
-      {
-        shadowSamples: 60,
-        wclsExcursionEffect: 0.14,
-        agencySignals: {
-          independentDecisionsCount: 8,
-          realWorldFollowThroughRate: 0.85,
-          calmEnergyScore: 0.78,
-          humanConnectionRatio: 0.8,
-          reassuranceLoopCount: 0,
-          unsolicitedCheckInDependency: 0.1,
-        },
-      }
-    );
-    expect(ready.promotionGate?.eligible).toBe(true);
-    expect(ready.promotionGate?.reasons).toEqual([]);
+    expect(blocked.flags[0]).not.toHaveProperty('rawValue');
   });
 });

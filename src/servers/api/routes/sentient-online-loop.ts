@@ -1,22 +1,24 @@
 /**
- * Sentient Mind S1 API Routes:
- * - POST /api/agents/sentient/outcome        — records a completed interaction
- *   outcome for online causal adaptation & WCLS calibration.
- * - GET  /api/agents/sentient/rollout-status — returns unified shadow/canary/live
- *   rollout status across all FRONTIER_* and SENTIENT_* flags in FLAG_MANIFEST.
+ * Sentient Mind S1 Internal Admin API Routes:
+ * - POST /api/agents/sentient/outcome        — internal server/admin ingestion of
+ *   server-observed interaction outcomes for online causal adaptation & WCLS.
+ * - GET  /api/agents/sentient/rollout-status — admin rollout control plane across
+ *   FRONTIER_* and SENTIENT_* flags with live promotion-gate computation.
  *
- * Authenticated via `requireAuth`, bounded via `parseJsonBodySafe`, and gated
- * behind `SENTIENT_ONLINE_CAUSAL_LOOP` (byte-identical off behavior).
+ * Strictly admin-gated via `requireAdmin`, bounded via `parseJsonBodySafe`, and
+ * flag-gated behind `SENTIENT_ONLINE_CAUSAL_LOOP` (byte-identical off behavior).
  *
  * @module servers/api/routes/sentient-online-loop
  */
 
 import type { IncomingMessage, ServerResponse } from 'http';
-import { requireAuth } from '../../../api/auth-middleware.js';
+import { requireAdmin } from '../../../api/auth-middleware.js';
 import { flagOn } from '../../../config/env-flag.js';
 import type { CoachingStyleArm } from '../../../services/cognitive-loop/index.js';
+import type { HumanAgencySignals } from '../../../services/mccl-agency/index.js';
 import {
   evaluateFrontierRolloutStatus,
+  loadStoredRolloutGateInput,
   recordOnlineCausalOutcome,
   type OnlineCausalOutcomeInput,
 } from '../../../services/sentient-mind/online-causal-learner.js';
@@ -42,6 +44,30 @@ function isFiniteNum(v: unknown): v is number {
   return typeof v === 'number' && Number.isFinite(v);
 }
 
+function parseAgencySignals(raw: unknown): HumanAgencySignals | null | undefined {
+  if (raw === undefined) return undefined;
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
+  const a = raw as Record<string, unknown>;
+  if (
+    !isFiniteNum(a.independentDecisionsCount) ||
+    !isFiniteNum(a.realWorldFollowThroughRate) ||
+    !isFiniteNum(a.calmEnergyScore) ||
+    !isFiniteNum(a.humanConnectionRatio) ||
+    !isFiniteNum(a.reassuranceLoopCount) ||
+    !isFiniteNum(a.unsolicitedCheckInDependency)
+  ) {
+    return null;
+  }
+  return {
+    independentDecisionsCount: a.independentDecisionsCount,
+    realWorldFollowThroughRate: a.realWorldFollowThroughRate,
+    calmEnergyScore: a.calmEnergyScore,
+    humanConnectionRatio: a.humanConnectionRatio,
+    reassuranceLoopCount: a.reassuranceLoopCount,
+    unsolicitedCheckInDependency: a.unsolicitedCheckInDependency,
+  };
+}
+
 function parseOutcomeInput(body: Record<string, unknown>): OnlineCausalOutcomeInput | null {
   if (typeof body.styleArm !== 'string' || !VALID_STYLES.has(body.styleArm)) return null;
   if (body.actionSent !== 0 && body.actionSent !== 1) return null;
@@ -57,6 +83,8 @@ function parseOutcomeInput(body: Record<string, unknown>): OnlineCausalOutcomeIn
   if (body.observedCognitiveLoad !== undefined && !isFiniteNum(body.observedCognitiveLoad)) {
     return null;
   }
+  const agencySignals = parseAgencySignals(body.agencySignals);
+  if (agencySignals === null) return null;
 
   return {
     styleArm: body.styleArm as CoachingStyleArm,
@@ -69,6 +97,7 @@ function parseOutcomeInput(body: Record<string, unknown>): OnlineCausalOutcomeIn
     ...(body.observedCognitiveLoad !== undefined
       ? { observedCognitiveLoad: body.observedCognitiveLoad }
       : {}),
+    ...(agencySignals ? { agencySignals } : {}),
   };
 }
 
@@ -80,15 +109,21 @@ export async function handleSentientOnlineLoopRoutes(
   if (pathname !== OUTCOME_PATH && pathname !== ROLLOUT_PATH) return false;
   if (!flagOn('SENTIENT_ONLINE_CAUSAL_LOOP')) return false;
 
-  const user = await requireAuth(req, res);
-  if (!user) return true;
+  const admin = await requireAdmin(req, res);
+  if (!admin) return true;
 
   if (pathname === ROLLOUT_PATH) {
     if (req.method !== 'GET') {
       sendJson(res, 405, { error: 'Method not allowed' });
       return true;
     }
-    sendJson(res, 200, { success: true, rollout: evaluateFrontierRolloutStatus() });
+    const urlObj = new URL(req.url ?? ROLLOUT_PATH, 'http://localhost');
+    const targetUserId = urlObj.searchParams.get('userId') ?? admin.userId;
+    const gateInput = await loadStoredRolloutGateInput(targetUserId);
+    sendJson(res, 200, {
+      success: true,
+      rollout: evaluateFrontierRolloutStatus(process.env, gateInput),
+    });
     return true;
   }
 
@@ -104,10 +139,8 @@ export async function handleSentientOnlineLoopRoutes(
   }
 
   const rec = parsed as Record<string, unknown>;
-  if (rec.userId !== undefined && rec.userId !== user.userId) {
-    sendJson(res, 403, { error: 'Forbidden: userId mismatch' });
-    return true;
-  }
+  const targetUserId =
+    typeof rec.userId === 'string' && rec.userId.trim() ? rec.userId.trim() : admin.userId;
 
   const input = parseOutcomeInput(rec);
   if (!input) {
@@ -115,7 +148,7 @@ export async function handleSentientOnlineLoopRoutes(
     return true;
   }
 
-  const result = await recordOnlineCausalOutcome(user.userId, input);
+  const result = await recordOnlineCausalOutcome(targetUserId, input);
   sendJson(res, 200, { success: true, result });
   return true;
 }
