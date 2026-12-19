@@ -1,15 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  computeBrierError,
+  type CallerReaction,
+  type PredictionOutcome,
+} from '../../../memory/ontology/index.js';
+import type { CalibratablePrediction } from '../brier-calibration.js';
+import {
   buildSentientTurnDirective,
   calibrateUserOutcomePolicy,
 } from '../closed-loop-orchestrator.js';
-import type {
-  CrisisReadDb,
-  ResolvedOutcomeRecord,
-  SentientCalibrationSnapshot,
-  SentientTurnDirectiveResult,
-  SentientTurnInput,
-} from '../sentient-types.js';
+
+type TurnInput = Parameters<typeof buildSentientTurnDirective>[0];
+type CrisisReadDb = NonNullable<TurnInput['db']>;
 
 const ENABLED_ENV = { SENTIENT_CLOSED_LOOP_ENGINE: 'on' } as const;
 const NOW = new Date('2026-12-19T12:00:00.000Z');
@@ -36,12 +38,36 @@ function makeMockDb(opts: {
   return db;
 }
 
+function mkResolvedPrediction(
+  confidence: number,
+  realizedScore: 0 | 1,
+  framingHint: string,
+  callerReaction: CallerReaction,
+  dependencyDrift?: number
+): CalibratablePrediction {
+  const outcome: PredictionOutcome = {
+    resolvedAt: NOW.toISOString(),
+    outcome: realizedScore === 1 ? 'confirmed' : 'falsified',
+    realizedScore,
+    brierError: computeBrierError(confidence, realizedScore),
+    evidenceClaimIds: [],
+    evidenceSessionId: null,
+    callerReaction,
+  };
+  return { confidence, domain: 'career', intervention: { framingHint }, dependencyDrift, outcome };
+}
+
 describe('SENTIENT_CLOSED_LOOP_ENGINE flag & fail-closed safety gate', () => {
   it('returns null with zero DB or hold reads when flag is off', async () => {
     const collectionSpy = vi.fn();
     const holdSpy = vi.fn(NOT_HELD);
     const db: CrisisReadDb = { collection: collectionSpy };
-    const base: SentientTurnInput = { userId: 'u-off', db, backgroundHoldReader: holdSpy };
+    const base: TurnInput = {
+      safetyHold: false,
+      userId: 'u-off',
+      db,
+      backgroundHoldReader: holdSpy,
+    };
 
     expect(await buildSentientTurnDirective({ ...base, env: {} })).toBeNull();
     expect(
@@ -58,25 +84,38 @@ describe('SENTIENT_CLOSED_LOOP_ENGINE flag & fail-closed safety gate', () => {
       ],
     });
     const cleanDb = makeMockDb({});
-    const ok: SentientTurnInput = {
+    const ok: TurnInput = {
+      safetyHold: false,
       userId: 'u-ok',
       db: cleanDb,
       backgroundHoldReader: NOT_HELD,
       now: NOW,
       env: ENABLED_ENV,
     };
-    const cases: SentientTurnInput[] = [
+    const cases: TurnInput[] = [
+      { ...ok, safetyHold: true },
       { ...ok, userId: 'u-crisis', db: crisisDb },
       { ...ok, userId: 'u-held', backgroundHoldReader: async () => true },
-      { userId: 'u-noreader', db: cleanDb, now: NOW, env: ENABLED_ENV },
+      { safetyHold: false, userId: 'u-noreader', db: cleanDb, now: NOW, env: ENABLED_ENV },
       { ...ok, userId: 'u-throw', db: makeMockDb({ throwOnRead: true }) },
       { ...ok, userId: 'u-nulldb', db: null },
-      { userId: 'u-nodb', backgroundHoldReader: NOT_HELD, now: NOW, env: ENABLED_ENV },
-      { db: cleanDb, backgroundHoldReader: NOT_HELD, now: NOW, env: ENABLED_ENV },
+      {
+        safetyHold: false,
+        userId: 'u-nodb',
+        backgroundHoldReader: NOT_HELD,
+        now: NOW,
+        env: ENABLED_ENV,
+      },
+      {
+        safetyHold: false,
+        db: cleanDb,
+        backgroundHoldReader: NOT_HELD,
+        now: NOW,
+        env: ENABLED_ENV,
+      },
       { ...ok, userId: '   ' },
       {
         ...ok,
-        safetyHold: false,
         prosody: {
           pitchVarianceRatio: 1,
           speechRateRatio: 1,
@@ -113,30 +152,20 @@ describe('SENTIENT_CLOSED_LOOP_ENGINE flag & fail-closed safety gate', () => {
 });
 
 describe('closed-loop policy adaptation, rupture repair, anti-sycophancy & latency budget', () => {
-  it('downweights failed/dependency-drifting arms after outcome attribution and adapts the next turn directive', async () => {
-    const mk = (
-      predictedProb: number,
-      realizedOutcome: 0 | 1,
-      styleArm: ResolvedOutcomeRecord['styleArm'],
-      realizedUplift: number,
-      dependencyDrift?: number
-    ): ResolvedOutcomeRecord => ({
-      predictedProb,
-      realizedOutcome,
-      styleArm,
-      domain: 'career',
-      realizedUplift,
-      dependencyDrift,
-    });
-    const records: ResolvedOutcomeRecord[] = [
-      ...Array.from({ length: 6 }, () => mk(0.92, 0, 'direct_reframe', -0.65)),
-      ...Array.from({ length: 4 }, () => mk(0.7, 1, 'warm_validation', 0.1, 0.8)),
-      ...Array.from({ length: 6 }, () => mk(0.8, 1, 'socratic_question', 0.6)),
+  it('downweights failed/dependency-drifting arms from OntologyPrediction outcomes and adapts the next turn directive', async () => {
+    const predictions: CalibratablePrediction[] = [
+      ...Array.from({ length: 6 }, () =>
+        mkResolvedPrediction(0.92, 0, 'Use direct_reframe', 'too_much')
+      ),
+      ...Array.from({ length: 4 }, () =>
+        mkResolvedPrediction(0.7, 1, 'Use warm validation', 'neutral', 0.8)
+      ),
+      ...Array.from({ length: 6 }, () =>
+        mkResolvedPrediction(0.8, 1, 'Ask socratic_question', 'helpful')
+      ),
     ];
 
-    const snapshot: SentientCalibrationSnapshot = calibrateUserOutcomePolicy(records, {
-      nowIso: NOW.toISOString(),
-    });
+    const snapshot = calibrateUserOutcomePolicy(predictions, { nowIso: NOW.toISOString() });
     expect(JSON.parse(JSON.stringify(snapshot))).toEqual(snapshot);
     expect(snapshot.styleWeights.direct_reframe).toBeLessThan(0.85);
     expect(snapshot.styleWeights.warm_validation).toBeLessThan(0.85);
@@ -144,7 +173,8 @@ describe('closed-loop policy adaptation, rupture repair, anti-sycophancy & laten
     expect(snapshot.downweightedArms).toContain('direct_reframe');
 
     const t0 = performance.now();
-    const res: SentientTurnDirectiveResult | null = await buildSentientTurnDirective({
+    const res = await buildSentientTurnDirective({
+      safetyHold: false,
       domain: 'career',
       rawConfidence: 0.92,
       calibrationSnapshot: snapshot,
@@ -190,6 +220,7 @@ describe('closed-loop policy adaptation, rupture repair, anti-sycophancy & laten
 
   it('triggers Safran-Muran alliance rupture repair on vocal incongruence and withdrawal', async () => {
     const res = await buildSentientTurnDirective({
+      safetyHold: false,
       domain: 'relationships',
       userId: 'u-rupture',
       db: makeMockDb({}),

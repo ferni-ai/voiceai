@@ -1,13 +1,6 @@
 /**
- * Frontier 2027 Cognitive Loop API Routes:
- * - POST /api/agents/cognitive-loop/directive    — loads per-user Firestore cognitive
- *   state and builds a live voice coaching turn directive.
- * - POST /api/agents/cognitive-loop/consolidate  — runs overnight sleep-time
- *   consolidation and persists updated state under bogle_users/{uid}/frontier_cognitive/state.
- *
- * Authenticated via `requireAuth` (never trusts a caller-supplied userId),
- * bounded via `parseJsonBodySafe`, and flag-gated behind `FRONTIER_COGNITIVE_LOOP`.
- *
+ * Frontier 2027 Cognitive Loop API Routes (`/api/agents/cognitive-loop/{directive,consolidate}`).
+ * Authenticated via `requireAuth`, bounded via `parseJsonBodySafe`, flag-gated (`FRONTIER_COGNITIVE_LOOP`).
  * @module servers/api/routes/frontier-loop
  */
 
@@ -28,7 +21,13 @@ import {
   type OvernightConsolidationInput,
   type ProspectiveIntentionEntry,
 } from '../../../services/cognitive-loop/index.js';
+import {
+  buildSentientTurnDirective,
+  calibrateUserOutcomePolicy,
+  loadUserOntologyPredictions,
+} from '../../../services/sentient-loop/closed-loop-orchestrator.js';
 import { parseJsonBodySafe } from '../../../utils/ddos-protection.js';
+import { getFirestoreDb } from '../../../utils/firestore-utils.js';
 
 const MAX_UTTERANCE_LEN = 2000;
 const MAX_BATCH_ITEMS = 16;
@@ -40,15 +39,12 @@ const VALID_STYLES: ReadonlySet<string> = new Set<CoachingStyleArm>([
   'warm_validation',
   'intentional_silence',
 ]);
-
-function sendJson(res: ServerResponse, statusCode: number, data: unknown): void {
+const sendJson = (res: ServerResponse, statusCode: number, data: unknown): void => {
   res.writeHead(statusCode, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify(data));
-}
-
-function asFiniteNumber(val: unknown): number | undefined {
-  return typeof val === 'number' && Number.isFinite(val) ? val : undefined;
-}
+};
+const asFiniteNumber = (val: unknown): number | undefined =>
+  typeof val === 'number' && Number.isFinite(val) ? val : undefined;
 
 function parseStyleFeedback(raw: unknown): Partial<Record<CoachingStyleArm, number>> | undefined {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return undefined;
@@ -228,7 +224,21 @@ export async function handleFrontierLoopRoutes(
       nowIso: typeof body.nowIso === 'string' ? body.nowIso.slice(0, 40) : undefined,
     };
     const directive = buildFrontierTurnDirective(state, cue);
-    sendJson(res, 200, { success: true, directive });
+    const db = flagOn('SENTIENT_CLOSED_LOOP_ENGINE') ? getFirestoreDb() : null;
+    const snap = db
+      ? calibrateUserOutcomePolicy(await loadUserOntologyPredictions(db, auth.userId), {
+          nowIso: cue.nowIso,
+        })
+      : null;
+    const sentient = await buildSentientTurnDirective({
+      safetyHold: body.safetyHold === true,
+      domain: cue.domain,
+      calibrationSnapshot: snap,
+      userId: auth.userId,
+      db,
+    });
+    if (sentient && !sentient.suppressed) directive.promptDirective += ` ${sentient.directive}`;
+    sendJson(res, 200, { success: true, directive, ...(sentient ? { sentient } : {}) });
     return true;
   }
 

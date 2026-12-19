@@ -1,183 +1,199 @@
 /**
  * Closed-Loop Sentient Continuity & Epistemic Outcome Calibration Orchestrator.
- * Composes canonical epistemic, rupture, prosody, agency, and fail-closed safety modules
- * with rolling Brier/BSS/ECE calibration (`<= 80` token KV-cache-safe suffix directive).
  * @module services/sentient-loop/closed-loop-orchestrator
  */
-
-import { flagOn } from '../../config/env-flag.js';
-import { backgroundHeld } from '../../utils/minor-care-background-hold.js';
+import type { Firestore } from '@google-cloud/firestore';
+import { flagOn, type Env } from '../../config/env-flag.js';
+import {
+  firestoreOntologyPredictionStore,
+  type CallerReaction,
+} from '../../memory/ontology/index.js';
+import {
+  backgroundHeld,
+  type BackgroundHoldReader,
+} from '../../utils/minor-care-background-hold.js';
 import type { CoachingStyleArm } from '../cognitive-loop/index.js';
 import {
   assessAllianceRupture,
   evaluateEpistemicAntiSycophancy,
   type AllianceTurnSignal,
+  type EpistemicCheckInput,
 } from '../epistemic-repair/index.js';
 import { CRISIS_QUIET_DAYS, hadCrisisWithin } from '../human-transfer/crisis-signals.js';
-import { evaluateHumanAgency } from '../mccl-agency/index.js';
-import { analyzeProsodyIncongruence } from '../prosody-affect/index.js';
+import { evaluateHumanAgency, type HumanAgencySignals } from '../mccl-agency/index.js';
+import { analyzeProsodyIncongruence, type ProsodyAffectInput } from '../prosody-affect/index.js';
 import {
   calibrateByDomain,
   computeDomainCalibration,
   normalizeDomainKey,
+  resolveRealizedScore,
   shrinkConfidence,
+  type CalibratablePrediction,
   type DomainCalibrationMetrics,
+  type EpistemicPosture,
 } from './brier-calibration.js';
-import type {
-  CalibratePolicyOptions,
-  ResolvedOutcomeRecord,
-  SentientCalibrationSnapshot,
-  SentientTurnDirectiveResult,
-  SentientTurnInput,
-} from './sentient-types.js';
 
-const BASE_WEIGHTS: Record<CoachingStyleArm, number> = {
+type StyleWeights = Record<CoachingStyleArm, number>;
+interface TurnSignals {
+  readonly ruptureRepairActive: boolean;
+  readonly sycophancyBlocked: boolean;
+  readonly agencyFramingElevated: boolean;
+}
+interface SentientSnapshot {
+  readonly schemaVersion: 1;
+  readonly updatedAtIso: string;
+  readonly totalOutcomes: number;
+  readonly overall: DomainCalibrationMetrics;
+  readonly domains: Record<string, DomainCalibrationMetrics>;
+  readonly styleWeights: StyleWeights;
+  readonly downweightedArms: readonly CoachingStyleArm[];
+  readonly dependencyDriftDetected: boolean;
+}
+interface SentientTurnInput {
+  readonly safetyHold: boolean;
+  readonly domain?: string;
+  readonly rawConfidence?: number;
+  readonly calibrationSnapshot?: SentientSnapshot | null;
+  readonly epistemicCheck?: EpistemicCheckInput;
+  readonly allianceSignal?: AllianceTurnSignal;
+  readonly prosody?: ProsodyAffectInput;
+  readonly agencySignals?: HumanAgencySignals;
+  readonly userId?: string;
+  readonly db?: Pick<FirebaseFirestore.Firestore, 'collection'> | null;
+  readonly backgroundHoldReader?: BackgroundHoldReader;
+  readonly now?: Date;
+  readonly env?: Env;
+}
+type TurnResult =
+  | {
+      readonly suppressed: true;
+      readonly reason: 'crisis_or_minor_hold';
+      readonly directive: null;
+      readonly estimatedTokens: 0;
+    }
+  | (TurnSignals & {
+      readonly suppressed: false;
+      readonly reason: null;
+      readonly directive: string;
+      readonly estimatedTokens: number;
+      readonly domain: string;
+      readonly epistemicPosture: EpistemicPosture;
+      readonly effectiveConfidence: number;
+      readonly selectedStyleArm: CoachingStyleArm;
+      readonly downweightedArms: readonly CoachingStyleArm[];
+    });
+
+const BASE_W: StyleWeights = {
   socratic_question: 1,
   direct_reframe: 1,
   micro_action: 1,
   warm_validation: 1,
   intentional_silence: 0.9,
 };
-const STYLE_ARMS = Object.keys(BASE_WEIGHTS) as CoachingStyleArm[];
-const DOWNWEIGHT_CUTOFF = 0.85;
-const MAX_SUFFIX_WORDS = 56;
-const MAX_SUFFIX_TOKENS = 80;
-
+const ARMS = Object.keys(BASE_W) as CoachingStyleArm[];
+const RX_UPLIFT: Record<CallerReaction, number> = {
+  helpful: 0.6,
+  neutral: 0,
+  unhelpful: -0.5,
+  too_much: -0.7,
+};
 const clamp = (v: number, lo: number, hi: number): number =>
   Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : lo;
 const round4 = (v: number): number => (Number.isFinite(v) ? Number(v.toFixed(4)) + 0 : 0);
 
-function capSuffix(segments: readonly string[]): { directive: string; estimatedTokens: number } {
-  const raw = `[SENTIENT_SUFFIX] ${segments.filter((s) => s.trim().length > 0).join(' ')}`.trim();
-  const words = raw.split(/\s+/).filter(Boolean).slice(0, MAX_SUFFIX_WORDS);
-  const directive = words.join(' ');
-  return { directive, estimatedTokens: Math.min(MAX_SUFFIX_TOKENS, Math.ceil(words.length * 1.3)) };
-}
-
 async function isSafetySuppressed(input: SentientTurnInput): Promise<boolean> {
-  if (
-    input.safetyHold === true ||
-    input.prosody?.safetyHold === true ||
-    input.agencySignals?.safetyHold === true
-  ) {
-    return true;
-  }
+  if (input.safetyHold || input.prosody?.safetyHold || input.agencySignals?.safetyHold) return true;
   const uid = input.userId?.trim();
   if (!uid || !input.db) return true;
   try {
-    const checks = [
-      backgroundHeld(uid, input.backgroundHoldReader),
-      hadCrisisWithin(input.db, uid, CRISIS_QUIET_DAYS, input.now ?? new Date()),
-    ];
-    return (await Promise.all(checks)).some(Boolean);
+    const h = backgroundHeld(uid, input.backgroundHoldReader);
+    const c = hadCrisisWithin(input.db, uid, CRISIS_QUIET_DAYS, input.now ?? new Date());
+    return (await Promise.all([h, c])).some(Boolean);
   } catch {
     return true;
   }
 }
 
-function selectStyleArm(
-  weights: Record<CoachingStyleArm, number>,
-  pause: boolean
-): CoachingStyleArm {
-  if (pause) {
-    return weights.warm_validation > weights.intentional_silence + 0.1
-      ? 'warm_validation'
-      : 'intentional_silence';
-  }
-  return STYLE_ARMS.filter((a) => a !== 'intentional_silence').reduce((best, arm) =>
-    weights[arm] > weights[best] ? arm : best
-  );
-}
-
-function resolveAllianceSignal(
-  explicit: AllianceTurnSignal | undefined,
-  prosody: ReturnType<typeof analyzeProsodyIncongruence> | null
+function mergeAlliance(
+  ex: AllianceTurnSignal | undefined,
+  p: ReturnType<typeof analyzeProsodyIncongruence> | null
 ): AllianceTurnSignal | null {
-  if (!prosody || (!prosody.maskingDetected && prosody.incongruenceScore < 0.45)) {
-    return explicit ?? null;
-  }
-  const lenRatio = prosody.maskingDetected ? 0.35 : 0.65;
-  const curt = clamp(Math.max(0.6, prosody.incongruenceScore), 0, 1);
-  const warmth = -clamp(prosody.incongruenceScore, 0, 1);
-  if (!explicit) {
-    return {
-      replyLengthRatio: lenRatio,
-      recentBargeIns: 0,
-      curtPolitenessScore: curt,
-      ignoredSuggestions: 0,
-      warmthDelta: warmth,
-    };
-  }
+  if (!p || (!p.maskingDetected && p.incongruenceScore < 0.45)) return ex ?? null;
+  const base = ex ?? {
+    replyLengthRatio: 1,
+    recentBargeIns: 0,
+    curtPolitenessScore: 0,
+    ignoredSuggestions: 0,
+    warmthDelta: 0,
+  };
+  const inc = p.incongruenceScore;
   return {
-    replyLengthRatio: Math.min(explicit.replyLengthRatio, lenRatio),
-    recentBargeIns: explicit.recentBargeIns,
-    curtPolitenessScore: Math.max(explicit.curtPolitenessScore, prosody.incongruenceScore),
-    ignoredSuggestions: explicit.ignoredSuggestions,
-    warmthDelta: Math.min(explicit.warmthDelta, warmth),
+    ...base,
+    replyLengthRatio: Math.min(base.replyLengthRatio, p.maskingDetected ? 0.35 : 0.65),
+    curtPolitenessScore: Math.max(base.curtPolitenessScore, Math.max(0.6, inc)),
+    warmthDelta: Math.min(base.warmthDelta, -clamp(inc, 0, 1)),
   };
 }
 
-interface TurnSignals {
-  ruptureRepairActive: boolean;
-  sycophancyBlocked: boolean;
-  agencyFramingElevated: boolean;
-}
-
-function evaluateTurnSignals(input: SentientTurnInput, domain: string): TurnSignals {
+function evaluateSignals(input: SentientTurnInput, domain: string): TurnSignals {
   const prosody = input.prosody ? analyzeProsodyIncongruence(input.prosody) : null;
-  const allianceIn = resolveAllianceSignal(input.allianceSignal, prosody);
-  const ruptureRepairActive = Boolean(
-    (allianceIn && assessAllianceRupture(allianceIn).ruptureDetected) || prosody?.maskingDetected
-  );
-  const sycophancyBlocked = Boolean(
-    input.epistemicCheck &&
-    evaluateEpistemicAntiSycophancy({
-      ...input.epistemicCheck,
-      domainLabel: input.epistemicCheck.domainLabel ?? domain,
-    }).sycophancyBlocked
-  );
+  const alliance = mergeAlliance(input.allianceSignal, prosody);
   const agency = input.agencySignals ? evaluateHumanAgency(input.agencySignals) : null;
-  const agencyFramingElevated =
-    Boolean(agency && (agency.dependencyRisk >= 0.4 || agency.shouldEncourageHumanConnection)) ||
-    input.calibrationSnapshot?.dependencyDriftDetected === true;
-  return { ruptureRepairActive, sycophancyBlocked, agencyFramingElevated };
+  const ep = input.epistemicCheck
+    ? evaluateEpistemicAntiSycophancy({
+        ...input.epistemicCheck,
+        domainLabel: input.epistemicCheck.domainLabel ?? domain,
+      })
+    : null;
+  return {
+    ruptureRepairActive: Boolean(
+      (alliance && assessAllianceRupture(alliance).ruptureDetected) || prosody?.maskingDetected
+    ),
+    sycophancyBlocked: ep?.sycophancyBlocked === true,
+    agencyFramingElevated:
+      Boolean(agency && (agency.dependencyRisk >= 0.4 || agency.shouldEncourageHumanConnection)) ||
+      input.calibrationSnapshot?.dependencyDriftDetected === true,
+  };
 }
 
-function buildSegments(
-  metrics: DomainCalibrationMetrics,
-  signals: TurnSignals,
-  selectedStyleArm: CoachingStyleArm,
-  downweightedArms: readonly CoachingStyleArm[]
-): string[] {
-  const segments: string[] = [];
-  if (signals.ruptureRepairActive) {
-    segments.push('Repair alliance: pause advice, own friction lightly, ask what matters now.');
-  }
-  if (signals.sycophancyBlocked) {
-    segments.push('Anti-sycophancy: do not validate blind spots; offer one gentle counterfactual.');
-  }
-  const capPct = Math.round(metrics.confidenceCap * 100);
-  if (metrics.epistemicPosture === 'humble_inquiry') {
-    segments.push(`Humility (${metrics.domain}, cap ${capPct}%): past overconfidence—ask first.`);
-  } else if (metrics.evidenceStatus === 'insufficient_evidence') {
-    segments.push(`Tentative (${metrics.domain}, cap ${capPct}%): sparse history—hold lightly.`);
-  }
-  if (!signals.ruptureRepairActive) {
-    const avoid = downweightedArms[0] ? ` Avoid ${downweightedArms[0].replace(/_/g, ' ')}.` : '';
-    segments.push(`Style: ${selectedStyleArm.replace(/_/g, ' ')}.${avoid}`);
-  }
-  segments.push(
-    signals.agencyFramingElevated
+function buildDirective(
+  m: DomainCalibrationMetrics,
+  s: TurnSignals,
+  arm: CoachingStyleArm,
+  down: readonly CoachingStyleArm[]
+): { directive: string; estimatedTokens: number } {
+  const cap = Math.round(m.confidenceCap * 100);
+  const posture =
+    m.epistemicPosture === 'humble_inquiry'
+      ? `Humility (${m.domain}, cap ${cap}%): past overconfidence—ask first.`
+      : m.evidenceStatus === 'insufficient_evidence'
+        ? `Tentative (${m.domain}, cap ${cap}%): sparse history—hold lightly.`
+        : '';
+  const avoid = down[0] ? ` Avoid ${down[0].replace(/_/g, ' ')}.` : '';
+  const segs = [
+    s.ruptureRepairActive
+      ? 'Repair alliance: pause advice, own friction lightly, ask what matters now.'
+      : '',
+    s.sycophancyBlocked
+      ? 'Anti-sycophancy: do not validate blind spots; offer one gentle counterfactual.'
+      : '',
+    posture,
+    !s.ruptureRepairActive ? `Style: ${arm.replace(/_/g, ' ')}.${avoid}` : '',
+    s.agencyFramingElevated
       ? 'Agency: reflect choices back to the user and favor offline autonomy over reassurance.'
-      : 'Agency: keep decision ownership with the user.'
-  );
-  return segments;
+      : 'Agency: keep decision ownership with the user.',
+  ].filter(Boolean);
+  const words = `[SENTIENT_SUFFIX] ${segs.join(' ')}`.split(/\s+/).filter(Boolean).slice(0, 56);
+  return {
+    directive: words.join(' '),
+    estimatedTokens: Math.min(80, Math.ceil(words.length * 1.3)),
+  };
 }
 
 /** Builds a <= 80 token KV-cache-safe suffix directive; returns null when off, fails closed on hold. */
 export async function buildSentientTurnDirective(
   input: SentientTurnInput
-): Promise<SentientTurnDirectiveResult | null> {
+): Promise<TurnResult | null> {
   if (!flagOn('SENTIENT_CLOSED_LOOP_ENGINE', input.env)) return null;
   if (await isSafetySuppressed(input)) {
     return {
@@ -188,87 +204,93 @@ export async function buildSentientTurnDirective(
     };
   }
   const domain = normalizeDomainKey(input.domain);
-  const metrics =
-    input.calibrationSnapshot?.domains[domain] ?? computeDomainCalibration([], { domain });
-  const signals = evaluateTurnSignals(input, domain);
-  const weights = input.calibrationSnapshot?.styleWeights ?? BASE_WEIGHTS;
-  const downweightedArms = input.calibrationSnapshot?.downweightedArms ?? [];
-  const selectedStyleArm = selectStyleArm(weights, signals.ruptureRepairActive);
-  const { directive, estimatedTokens } = capSuffix(
-    buildSegments(metrics, signals, selectedStyleArm, downweightedArms)
-  );
+  const m = input.calibrationSnapshot?.domains[domain] ?? computeDomainCalibration([], { domain });
+  const signals = evaluateSignals(input, domain);
+  const w = input.calibrationSnapshot?.styleWeights ?? BASE_W;
+  const down = input.calibrationSnapshot?.downweightedArms ?? [];
+  const arm: CoachingStyleArm = signals.ruptureRepairActive
+    ? w.warm_validation > w.intentional_silence + 0.1
+      ? 'warm_validation'
+      : 'intentional_silence'
+    : ARMS.filter((a) => a !== 'intentional_silence').reduce((b, a) => (w[a] > w[b] ? a : b));
   return {
     suppressed: false,
     reason: null,
-    directive,
-    estimatedTokens,
+    ...buildDirective(m, signals, arm, down),
     domain,
-    epistemicPosture: metrics.epistemicPosture,
-    effectiveConfidence: shrinkConfidence(input.rawConfidence ?? 0.75, metrics),
-    selectedStyleArm,
-    downweightedArms,
+    epistemicPosture: m.epistemicPosture,
+    effectiveConfidence: shrinkConfidence(input.rawConfidence ?? 0.75, m),
+    selectedStyleArm: arm,
+    downweightedArms: down,
     ...signals,
   };
 }
 
-function recordUplift(r: ResolvedOutcomeRecord): number {
-  return typeof r.realizedUplift === 'number' && Number.isFinite(r.realizedUplift)
-    ? clamp(r.realizedUplift, -1, 1)
-    : r.realizedOutcome === 1
-      ? 0.5
-      : -0.5;
+function collectStats(
+  preds: readonly CalibratablePrediction[]
+): Map<CoachingStyleArm, [number, number, number]> {
+  const stats = new Map<CoachingStyleArm, [number, number, number]>();
+  for (const pred of preds) {
+    const hint = (pred.intervention?.framingHint ?? '').toLowerCase();
+    const arm =
+      pred.styleArm && pred.styleArm in BASE_W
+        ? pred.styleArm
+        : (ARMS.find((a) => hint.includes(a) || hint.includes(a.replace(/_/g, ' '))) ?? null);
+    const y = resolveRealizedScore(pred);
+    if (!arm || y === null) continue;
+    const rx = pred.outcome?.callerReaction;
+    const u = rx ? RX_UPLIFT[rx] : (y - 0.5) * 1.2;
+    const d = typeof pred.dependencyDrift === 'number' ? clamp(pred.dependencyDrift, 0, 1) : 0;
+    const [n, su, sd] = stats.get(arm) ?? [0, 0, 0];
+    stats.set(arm, [n + 1, su + u, sd + d]);
+  }
+  return stats;
 }
 
-function updateStyleWeights(
-  records: readonly ResolvedOutcomeRecord[],
-  prior: Record<CoachingStyleArm, number>
-): Pick<
-  SentientCalibrationSnapshot,
-  'styleWeights' | 'downweightedArms' | 'dependencyDriftDetected'
-> {
-  const styleWeights: Record<CoachingStyleArm, number> = { ...prior };
-  const stats = new Map<CoachingStyleArm, { n: number; uplift: number; drift: number }>();
-  for (const r of records) {
-    if (!(r.styleArm in styleWeights)) continue;
-    const d = typeof r.dependencyDrift === 'number' ? clamp(r.dependencyDrift, 0, 1) : 0;
-    const prev = stats.get(r.styleArm) ?? { n: 0, uplift: 0, drift: 0 };
-    stats.set(r.styleArm, {
-      n: prev.n + 1,
-      uplift: prev.uplift + recordUplift(r),
-      drift: prev.drift + d,
-    });
-  }
-  let dependencyDriftDetected = false;
-  for (const [arm, s] of stats.entries()) {
-    const meanU = s.uplift / s.n;
-    const meanD = s.drift / s.n;
-    if (meanD >= 0.35) dependencyDriftDetected = true;
-    const adj = (meanU < 0 ? 0.45 * meanU : 0.2 * meanU) - (meanD > 0.2 ? 0.4 * (meanD - 0.2) : 0);
-    styleWeights[arm] = round4(clamp(styleWeights[arm] + adj, 0.1, 1.5));
-  }
-  const downweightedArms = STYLE_ARMS.filter(
-    (arm) => arm !== 'intentional_silence' && styleWeights[arm] < DOWNWEIGHT_CUTOFF
-  ).sort((a, b) => styleWeights[a] - styleWeights[b]);
-  return { styleWeights, downweightedArms, dependencyDriftDetected };
-}
-
-/** Pure nightly outcome calibrator producing a JSON-serializable per-user policy snapshot. */
+/** Pure nightly outcome calibrator over canonical `OntologyPrediction` records. */
 export function calibrateUserOutcomePolicy(
-  records: readonly ResolvedOutcomeRecord[],
-  options: CalibratePolicyOptions = {}
-): SentientCalibrationSnapshot {
-  const pairs = records.map((r) => ({
-    predictedProb: r.predictedProb,
-    realizedOutcome: r.realizedOutcome,
-    domain: normalizeDomainKey(r.domain),
-  }));
-  const overall = computeDomainCalibration(pairs, { domain: 'overall', ...options });
+  predictions: readonly CalibratablePrediction[],
+  opts: {
+    priorSnapshot?: SentientSnapshot | null;
+    nowIso?: string;
+    minSamples?: number;
+    maxWindowSize?: number;
+  } = {}
+): SentientSnapshot {
+  const w: StyleWeights = { ...(opts.priorSnapshot?.styleWeights ?? BASE_W) };
+  let dependencyDriftDetected = false;
+  for (const [arm, [n, su, sd]] of collectStats(predictions).entries()) {
+    const u = su / n;
+    const d = sd / n;
+    if (d >= 0.35) dependencyDriftDetected = true;
+    const adj = (u < 0 ? 0.45 * u : 0.2 * u) - (d > 0.2 ? 0.4 * (d - 0.2) : 0);
+    w[arm] = round4(clamp(w[arm] + adj, 0.1, 1.5));
+  }
+  const overall = computeDomainCalibration(predictions, { domain: 'overall', ...opts });
+  const downweightedArms = ARMS.filter((a) => a !== 'intentional_silence' && w[a] < 0.85).sort(
+    (a, b) => w[a] - w[b]
+  );
   return {
     schemaVersion: 1,
-    updatedAtIso: options.nowIso ?? new Date().toISOString(),
+    updatedAtIso: opts.nowIso ?? new Date().toISOString(),
     totalOutcomes: overall.sampleCount,
     overall,
-    domains: calibrateByDomain(pairs, options),
-    ...updateStyleWeights(records, options.priorSnapshot?.styleWeights ?? BASE_WEIGHTS),
+    domains: calibrateByDomain(predictions, opts),
+    styleWeights: w,
+    downweightedArms,
+    dependencyDriftDetected,
   };
+}
+
+/** Loads resolved `OntologyPrediction`s from Firestore (`bogle_users/{uid}/ontology_predictions`). */
+export async function loadUserOntologyPredictions(
+  db: Firestore | null,
+  userId: string
+): Promise<readonly CalibratablePrediction[]> {
+  if (!db) return [];
+  try {
+    return await firestoreOntologyPredictionStore(db).listByUser(userId, { limit: 200 });
+  } catch {
+    return [];
+  }
 }
