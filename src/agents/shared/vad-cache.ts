@@ -16,13 +16,13 @@ const pendingLoads = new Map<number, Promise<VadInstance>>();
 
 /**
  * Default multi-agent silence threshold (matches call-session.ts).
- * When `SMART_TURN_VAD_EOT=on`, Smart-Turn v3.2 + trailing setup holds own pause patience,
- * so Silero's raw hangover tightens from 350 ms to 220 ms (-130 ms reply latency floor).
+ * When `SMART_TURN_VAD_EOT=on`, tighten Silero's raw hangover from 350 ms to 300 ms
+ * (fast without triggering mid-sentence micro-pause `vad_end` chatter).
  */
 export function defaultVadMinSilenceMs(): number {
   const explicit = Number(process.env.VAD_MIN_SILENCE_MS);
   if (explicit > 0) return explicit;
-  return process.env.SMART_TURN_VAD_EOT === 'on' ? 220 : 350;
+  return process.env.SMART_TURN_VAD_EOT === 'on' ? 300 : 350;
 }
 
 /** Load (or reuse) a Silero VAD instance for `minSilenceDuration` ms. */

@@ -53,7 +53,7 @@ describe('Frontier v42-v43 latency, acoustic presence & beyond-the-frontier huma
     ).toBe(false);
   });
 
-  it('tightens default Silero VAD hangover from 350 ms to 220 ms when SMART_TURN_VAD_EOT=on', () => {
+  it('tightens default Silero VAD hangover from 350 ms to 300 ms when SMART_TURN_VAD_EOT=on', () => {
     const prevVad = process.env.VAD_MIN_SILENCE_MS;
     const prevSmart = process.env.SMART_TURN_VAD_EOT;
     try {
@@ -61,7 +61,7 @@ describe('Frontier v42-v43 latency, acoustic presence & beyond-the-frontier huma
       process.env.SMART_TURN_VAD_EOT = 'off';
       expect(defaultVadMinSilenceMs()).toBe(350);
       process.env.SMART_TURN_VAD_EOT = 'on';
-      expect(defaultVadMinSilenceMs()).toBe(220);
+      expect(defaultVadMinSilenceMs()).toBe(300);
       process.env.VAD_MIN_SILENCE_MS = '280';
       expect(defaultVadMinSilenceMs()).toBe(280);
     } finally {
