@@ -1,11 +1,13 @@
 package ai.ferni.nativeapp.domain
 
 import ai.ferni.nativeapp.platform.CallAudioRouter
+import ai.ferni.nativeapp.ui.ComplianceActionLauncher
 import ai.ferni.nativeapp.ui.ComplianceLinks
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -154,5 +156,33 @@ class AndroidShipReadinessTest {
         }
         assertTrue(ComplianceLinks.PRIVACY_POLICY_URL.contains("/privacy"))
         assertTrue(ComplianceLinks.DELETE_ACCOUNT_URL.contains("/delete-account"))
+    }
+
+    @Test
+    fun failedCall988ShowsInlineFallbackKeeping988Visible() {
+        val noHandler = ComplianceActionLauncher.launch(ComplianceLinks.CALL_988_URI) { false }
+        assertEquals(ComplianceActionLauncher.CALL_988_FALLBACK, noHandler)
+        assertTrue(noHandler?.contains("988") == true)
+
+        val securityDenied = ComplianceActionLauncher.launch(ComplianceLinks.CALL_988_URI) {
+            throw SecurityException("No dialer permission")
+        }
+        assertEquals(ComplianceActionLauncher.CALL_988_FALLBACK, securityDenied)
+
+        assertNull(ComplianceActionLauncher.launch(ComplianceLinks.CALL_988_URI) { true })
+    }
+
+    @Test
+    fun failedText988ShowsInlineFallbackKeeping988Visible() {
+        val noHandler = ComplianceActionLauncher.launch(ComplianceLinks.TEXT_988_URI) { false }
+        assertEquals(ComplianceActionLauncher.TEXT_988_FALLBACK, noHandler)
+        assertTrue(noHandler?.contains("988") == true)
+
+        val missingApp = ComplianceActionLauncher.launch(ComplianceLinks.TEXT_988_URI) {
+            throw IllegalStateException("No SMS activity found")
+        }
+        assertEquals(ComplianceActionLauncher.TEXT_988_FALLBACK, missingApp)
+
+        assertNull(ComplianceActionLauncher.launch(ComplianceLinks.TEXT_988_URI) { true })
     }
 }
