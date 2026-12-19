@@ -41,7 +41,7 @@ const log = createLogger({ module: 'function-call-format' });
  * {"fn":"getNews","args":{"topic":"technology"}}
  * {"fn":"handoffToMaya","args":{"reason":"User wants habit coaching"}}
  */
-export interface FunctionCallFormat {
+interface FunctionCallFormat {
   /** Tool name (camelCase, must match registered tool) */
   fn: string;
   /** Tool arguments (key-value pairs) */
@@ -54,18 +54,18 @@ export interface FunctionCallFormat {
  * Matches: {"fn":"toolName","args":{...}}
  * Also handles whitespace variations and markdown code blocks.
  */
-export const JSON_FUNCTION_CALL_PATTERN =
+const JSON_FUNCTION_CALL_PATTERN =
   /\{\s*"?fn"?\s*:\s*"(\w+)"\s*,\s*"?args"?\s*:\s*(\{[^}]*\})\s*\}/i;
 
 /**
  * Looser pattern for split/chunked JSON (streaming context).
  */
-export const JSON_FUNCTION_CALL_LOOSE_PATTERN = /"fn"\s*:\s*"(\w+)".*"args"\s*:\s*(\{[^}]*\})/is;
+const JSON_FUNCTION_CALL_LOOSE_PATTERN = /"fn"\s*:\s*"(\w+)".*"args"\s*:\s*(\{[^}]*\})/is;
 
 /**
  * Pattern for JSON wrapped in markdown code blocks.
  */
-export const MARKDOWN_WRAPPED_JSON_PATTERN = /```(?:json)?\s*\n?\s*(\{[\s\S]*?\})\s*\n?\s*```/i;
+const MARKDOWN_WRAPPED_JSON_PATTERN = /```(?:json)?\s*\n?\s*(\{[\s\S]*?\})\s*\n?\s*```/i;
 
 // ============================================================================
 // TOOL REGISTRY (for validation)
@@ -267,7 +267,7 @@ export function isRegisteredTool(fn: string): boolean {
  *
  * @returns Error message if invalid, null if valid
  */
-export function validateFunctionCall(call: unknown): string | null {
+function validateFunctionCall(call: unknown): string | null {
   if (!call || typeof call !== 'object') {
     return 'Function call must be an object';
   }
@@ -348,7 +348,7 @@ export function parseAndValidateFunctionCall(text: string): FunctionCallFormat |
  *
  * Use this to ensure consistent formatting in prompts.
  */
-export function formatToolExample(fn: string, args: Record<string, string>): string {
+function formatToolExample(fn: string, args: Record<string, string>): string {
   return JSON.stringify({ fn, args });
 }
 
@@ -363,7 +363,7 @@ export function formatToolExample(fn: string, args: Record<string, string>): str
  * // {"fn":"playMusic","args":{"query":"search term"}}
  * // ```
  */
-export function generateToolDoc(
+function generateToolDoc(
   fn: string,
   description: string,
   exampleArgs: Record<string, string>

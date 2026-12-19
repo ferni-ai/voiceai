@@ -54,7 +54,7 @@ export const PACKET_HEADER =
 export type Source = 'caller-said' | 'noticed' | 'unconfirmed' | 'i-said' | 'thread' | 'my-news';
 
 /** The coach's rule for what they said they'd do (commitment-follow-up.ts). */
-export const PROMISE_RULE =
+const PROMISE_RULE =
   "Early in the call, unless you already asked or they're not up for it, ask how one went, by name, once, like a friend rooting for them; skip anything that sounded offhand.";
 
 export interface KnownFact {
@@ -68,7 +68,7 @@ export interface KnownFact {
   superseded?: boolean;
 }
 
-export interface Commitment {
+interface Commitment {
   id?: string;
   text: string;
   /** 'me' = the persona promised; 'you' = the caller said they would. */
@@ -76,7 +76,7 @@ export interface Commitment {
   dueAt?: string; // ISO, when known
 }
 
-export interface UntrustedItem {
+interface UntrustedItem {
   source: string; // 'web', 'tool:searchWeb', ...
   text: string;
 }
@@ -121,7 +121,7 @@ export interface PacketInput {
   timeZone?: string;
 }
 
-export type LineDropReason = 'budget' | 'superseded' | 'irrelevant';
+type LineDropReason = 'budget' | 'superseded' | 'irrelevant';
 
 export interface SectionAccount {
   name: SectionName;
@@ -146,7 +146,7 @@ export interface ContextPacket {
   accounting: PacketAccounting;
 }
 
-export const estimateTokens = (chars: number): number => Math.ceil(chars / 4);
+const estimateTokens = (chars: number): number => Math.ceil(chars / 4);
 
 /** Every line is one line: an injector's newline must never start a heading of its own. */
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
@@ -173,12 +173,7 @@ export function formatDate(iso: string | undefined, now: number, timeZone = 'UTC
 }
 
 /** "(you told me/Maya on Oct 10)" when who heard it is known, else "(you said on Oct 10)". */
-export function provenanceLabel(
-  fact: KnownFact,
-  persona: string,
-  now: number,
-  tz?: string
-): string {
+function provenanceLabel(fact: KnownFact, persona: string, now: number, tz?: string): string {
   const date = formatDate(fact.at, now, tz);
   const on = date ? ` on ${date}` : '';
   const byOther = fact.learnedBy && fact.learnedBy !== persona ? fact.learnedBy : null;

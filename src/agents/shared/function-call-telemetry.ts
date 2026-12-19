@@ -40,7 +40,7 @@ const isDev = process.env.NODE_ENV === 'development' || process.env.DEV_TELEMETR
 // TYPES
 // ============================================================================
 
-export interface FunctionCallEvent {
+interface FunctionCallEvent {
   /** Event type */
   type:
     | 'priming_applied'
@@ -62,7 +62,7 @@ export interface FunctionCallEvent {
   metadata?: Record<string, unknown>;
 }
 
-export interface TelemetrySession {
+interface TelemetrySession {
   /** Session ID */
   sessionId: string;
   /** Session start time */
@@ -345,7 +345,7 @@ export function logFallbackUsed(sessionId: string, fn: string, reason: string): 
 /**
  * Log session summary metrics.
  */
-export function logSessionSummary(sessionId: string): void {
+function logSessionSummary(sessionId: string): void {
   const session = sessions.get(sessionId);
   if (!session) return;
 
@@ -480,7 +480,7 @@ const recentOutcomes: ToolCallOutcome[] = [];
 /**
  * Record a tool call outcome for health metrics.
  */
-export function recordToolCallOutcome(
+function recordToolCallOutcome(
   sessionId: string,
   success: boolean,
   leaked: boolean,
@@ -507,7 +507,7 @@ export function recordToolCallOutcome(
  *
  * @returns FunctionCallHealth metrics
  */
-export function getFunctionCallHealth(): FunctionCallHealth {
+function getFunctionCallHealth(): FunctionCallHealth {
   const now = Date.now();
 
   if (recentOutcomes.length === 0) {

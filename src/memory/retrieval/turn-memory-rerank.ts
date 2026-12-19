@@ -64,19 +64,19 @@ import {
 const log = createLogger({ module: 'TurnMemoryRerank' });
 
 /** How far the best memory's cosine must clear the runner-up's for stage 1 to send it. */
-export const MIN_RUNNER_UP_MARGIN = 0.04;
+const MIN_RUNNER_UP_MARGIN = 0.04;
 
 /** Lowest cosine a candidate needs to reach the judge. */
-export const MIN_JUDGE_COSINE = 0.45;
+const MIN_JUDGE_COSINE = 0.45;
 
 /** Most candidates the judge reads. The per-turn search returns at most 10. */
-export const MAX_JUDGE_CANDIDATES = 12;
+const MAX_JUDGE_CANDIDATES = 12;
 
 /** Lowest judge confidence that keeps a memory. */
 export const MIN_JUDGE_CONFIDENCE = 0.5;
 
 /** Judge timeout when TURN_MEMORY_RERANK_TIMEOUT_MS is unset. 0 means no judge call. */
-export const DEFAULT_JUDGE_TIMEOUT_MS = 0;
+const DEFAULT_JUDGE_TIMEOUT_MS = 0;
 
 /** Asks the model one question and returns its raw reply. */
 export type TurnMemoryJudge = (prompt: string) => Promise<string>;
@@ -100,7 +100,7 @@ export function turnMemoryJudgeTimeoutMs(env: Env = process.env): number {
 }
 
 /** Stage 1: the best memory if it clears the floor and the runner-up, otherwise nothing. Input is best first. */
-export function runnerUpGate<T extends { score: number }>(ranked: T[]): T[] {
+function runnerUpGate<T extends { score: number }>(ranked: T[]): T[] {
   const [best, next] = ranked;
   if (!best || best.score < MIN_TURN_MEMORY_COSINE) return [];
   return best.score - (next?.score ?? 0) >= MIN_RUNNER_UP_MARGIN ? [best] : [];
@@ -114,7 +114,7 @@ function savedOn(result: HybridSearchResult): string | undefined {
 }
 
 /** The judge's question: the turn, then each candidate numbered from 1, with its saved date when known. */
-export function judgePrompt(turn: string, candidates: HybridSearchResult[]): string {
+function judgePrompt(turn: string, candidates: HybridSearchResult[]): string {
   const lines = candidates.map((c, i) => {
     const date = savedOn(c);
     return `${i + 1}. ${date ? `[${date}] ` : ''}${c.text.replace(/\s+/g, ' ').slice(0, 300)}`;

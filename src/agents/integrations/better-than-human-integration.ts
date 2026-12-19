@@ -299,7 +299,7 @@ export function recordSilenceOutcomeFromResponse(
  * Detect receptivity at conversation start
  * Called from audio-processor.ts when voice emotion is analyzed
  */
-export function detectVoiceReceptivity(input: VoiceAnalysisInput): ReceptivityScore {
+function detectVoiceReceptivity(input: VoiceAnalysisInput): ReceptivityScore {
   return detectReceptivity({
     energy: input.energy,
     stressLevel: input.stressLevel,
@@ -353,7 +353,7 @@ export function processVoiceProsody(
 /**
  * Record timing learning after conversation
  */
-export async function recordConversationTiming(
+async function recordConversationTiming(
   userId: string,
   data: {
     receptivityScore: number;
@@ -378,7 +378,7 @@ export async function recordConversationTiming(
  * Check if now is a good time for a topic type
  * conversationType: 'deep' | 'gentle' | 'challenging' | 'celebration'
  */
-export function checkTopicTiming(
+function checkTopicTiming(
   userId: string,
   conversationType: 'deep' | 'gentle' | 'challenging' | 'celebration'
 ): { isGoodTime: boolean; confidence: number; reason: string } {
@@ -647,7 +647,7 @@ const pendingResponseChecks = new Map<string, PendingResonanceResponse>();
  * Get the pending resonance response for a session (if any)
  * Returns the capability we asked about and clears it
  */
-export function getPendingResonanceCheck(sessionId: string): PendingResonanceResponse | null {
+function getPendingResonanceCheck(sessionId: string): PendingResonanceResponse | null {
   const pending = pendingResponseChecks.get(sessionId);
   if (pending) {
     pendingResponseChecks.delete(sessionId);
