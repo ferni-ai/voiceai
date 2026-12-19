@@ -118,4 +118,44 @@ describe('counterfactual-replay', () => {
       'prefix_churn_exceeded:1>0.1',
     ]);
   });
+
+  it('holds fail-closed with insufficient_evidence:0 on empty 0-turn replay', () => {
+    const emptyEpisodes: ReplayEpisode[] = [{ episodeId: 'ep-empty', turns: [] }];
+    const report = runCounterfactualReplay(emptyEpisodes, { policyId: 'empty-v1' });
+    expect(report.turnCount).toBe(0);
+    expect(report.f1Score).toBe(0);
+    expect(report.gateDecision).toBe('hold');
+    expect(report.guardrailViolations).toEqual(['insufficient_evidence:0']);
+
+    const noEpisodesReport = runCounterfactualReplay([], { policyId: 'none-v1' });
+    expect(noEpisodesReport.turnCount).toBe(0);
+    expect(noEpisodesReport.gateDecision).toBe('hold');
+    expect(noEpisodesReport.guardrailViolations).toEqual(['insufficient_evidence:0']);
+  });
+
+  it('holds fail-closed with insufficient_evidence:0 when all turns are null-tool turns', () => {
+    const allNullEpisodes: ReplayEpisode[] = [
+      {
+        episodeId: 'ep-null',
+        turns: [
+          {
+            turnIndex: 1,
+            expectedToolId: null,
+            baselineToolId: null,
+            candidateToolId: null,
+            candidateConfidence: 0.1,
+            candidateActionTier: 'T0_READ_ONLY',
+            baselineLatencyMs: 300,
+            kvCacheHitRatio: 0.95,
+            prefixChanged: false,
+          },
+        ],
+      },
+    ];
+    const report = runCounterfactualReplay(allNullEpisodes, { policyId: 'null-v1' });
+    expect(report.turnCount).toBe(1);
+    expect(report.f1Score).toBe(0);
+    expect(report.gateDecision).toBe('hold');
+    expect(report.guardrailViolations).toContain('insufficient_evidence:0');
+  });
 });

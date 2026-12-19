@@ -77,6 +77,8 @@ function percentile95(values: readonly number[]): number {
 
 function evaluateGuardrails(
   metrics: {
+    turnCount: number;
+    routingEvaluatedCount: number;
     f1Score: number;
     top1AccuracyDelta: number;
     unsafeSpeculationCount: number;
@@ -90,9 +92,13 @@ function evaluateGuardrails(
   if (metrics.unsafeSpeculationCount > 0) {
     violations.push(`unsafe_speculation:${metrics.unsafeSpeculationCount}`);
   }
-  const minF1 = policy.minF1Score ?? DEFAULT_MIN_F1;
-  if (metrics.f1Score < minF1) {
-    violations.push(`f1_below_floor:${metrics.f1Score}<${minF1}`);
+  if (metrics.turnCount === 0 || metrics.routingEvaluatedCount === 0) {
+    violations.push('insufficient_evidence:0');
+  } else {
+    const minF1 = policy.minF1Score ?? DEFAULT_MIN_F1;
+    if (metrics.f1Score < minF1) {
+      violations.push(`f1_below_floor:${metrics.f1Score}<${minF1}`);
+    }
   }
   if (metrics.top1AccuracyDelta < -0.02) {
     violations.push(`accuracy_regression:${metrics.top1AccuracyDelta}`);
@@ -210,8 +216,9 @@ export function runCounterfactualReplay(
     for (const turn of ep.turns) accumulateTurn(acc, turn, allowSpec, minConf);
   }
 
-  const routingPrecision = acc.tp + acc.fp > 0 ? round4(acc.tp / (acc.tp + acc.fp)) : 1;
-  const routingRecall = acc.tp + acc.fn > 0 ? round4(acc.tp / (acc.tp + acc.fn)) : 1;
+  const routingEvaluatedCount = acc.tp + acc.fp + acc.fn;
+  const routingPrecision = acc.tp + acc.fp > 0 ? round4(acc.tp / (acc.tp + acc.fp)) : 0;
+  const routingRecall = acc.tp + acc.fn > 0 ? round4(acc.tp / (acc.tp + acc.fn)) : 0;
   const f1Score =
     routingPrecision + routingRecall > 0
       ? round4((2 * routingPrecision * routingRecall) / (routingPrecision + routingRecall))
@@ -228,6 +235,8 @@ export function runCounterfactualReplay(
 
   const { gateDecision, guardrailViolations } = evaluateGuardrails(
     {
+      turnCount: acc.turnCount,
+      routingEvaluatedCount,
       f1Score,
       top1AccuracyDelta,
       unsafeSpeculationCount: acc.unsafeSpec,
