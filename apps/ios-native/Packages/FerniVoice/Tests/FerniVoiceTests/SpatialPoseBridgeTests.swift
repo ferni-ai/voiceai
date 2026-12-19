@@ -93,4 +93,13 @@ final class SpatialPoseBridgeTests: XCTestCase {
         XCTAssertFalse(session.startAirPodsSpatialPose(enabled: true, bundle: Bundle(for: Self.self)))
         await session.end()
     }
+
+    func testSpatialPoseFlagDefaultsOffAndIgnoresLivingCraft() {
+        XCTAssertFalse(SpatialPoseFlag.isOn(info: nil))
+        XCTAssertFalse(SpatialPoseFlag.isOn(info: [:]))
+        XCTAssertFalse(SpatialPoseFlag.isOn(info: ["FerniLivingCraft": "YES"]))
+        XCTAssertFalse(SpatialPoseFlag.isOn(info: ["FerniSpatialPose": "NO"]))
+        XCTAssertTrue(SpatialPoseFlag.isOn(info: ["FerniSpatialPose": "YES"]))
+        XCTAssertTrue(SpatialPoseFlag.isOn(info: ["FerniSpatialPose": true]))
+    }
 }

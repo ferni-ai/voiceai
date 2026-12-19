@@ -47,14 +47,14 @@ struct CallAvatar: View {
         }
         .onChange(of: call.phase) { _, phase in
             if phase == .live {
-                call.startAirPodsSpatialPose(enabled: LivingCraftFlag.isOn())
+                call.startAirPodsSpatialPose(enabled: SpatialPoseFlag.isOn())
             } else {
                 call.stopAirPodsSpatialPose()
             }
         }
         .onChange(of: crisis) { _, isCrisis in
             if isCrisis {
-                Task { await call.recenterSpatialPose(enabled: LivingCraftFlag.isOn()) }
+                Task { await call.recenterSpatialPose(enabled: SpatialPoseFlag.isOn()) }
             }
         }
     }

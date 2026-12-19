@@ -2,6 +2,25 @@ import FerniKit
 import Foundation
 import os
 
+/// Dedicated off-by-default feature flag for AirPods head-yaw spatial audio bridging (`IOS_SPATIAL_POSE`).
+/// Reads `FerniSpatialPose` from `Info.plist` so visual polish flags (like `FerniLivingCraft`)
+/// never implicitly enable head-motion streaming.
+public enum SpatialPoseFlag {
+    public static let infoKey = "FerniSpatialPose"
+
+    public static func isOn(info: [String: Any]? = Bundle.main.infoDictionary) -> Bool {
+        guard let raw = info?[infoKey] else { return false }
+        if let flag = raw as? Bool { return flag }
+        if let str = raw as? String {
+            switch str.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+            case "yes", "true", "1", "on": return true
+            default: return false
+            }
+        }
+        return false
+    }
+}
+
 @MainActor
 private enum SpatialPoseSessionStore {
     #if canImport(CoreMotion) && os(iOS)
