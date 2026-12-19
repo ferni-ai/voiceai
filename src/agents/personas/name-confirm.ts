@@ -19,7 +19,7 @@
  * @module agents/personas/name-confirm
  */
 
-import { getPersonaDisplayName } from '../../personas/voice-registry.js';
+import { getPersonaDisplayName } from '../../personas/index.js';
 import { isClearYes } from '../../tools/domains/communication/outreach/outreach-confirm.js';
 
 export type PendingKind = 'rename' | 'either';

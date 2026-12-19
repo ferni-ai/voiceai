@@ -17,7 +17,7 @@ import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import { processAudioStream } from '../voice-agent/audio-processor.js';
 import { z } from 'zod';
 
-import type { ToolContext } from '../../tools/registry/types.js';
+import type { ToolContext } from '../../tools/registry/index.js';
 import type { UserProfile } from '../../types/user-profile.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import {

@@ -15,7 +15,7 @@
 
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { toCanonical } from '../../personas/persona-ids.js';
-import { getPersonaPronouns, type PersonaPronouns } from '../../personas/persona-pronouns.js';
+import { getPersonaPronouns, type PersonaPronouns } from '../../personas/index.js';
 import { getPersonaDisplayName } from '../../personas/voice-registry.js';
 import { CHARACTER_FILE, readBundleFile } from './character-spark.js';
 

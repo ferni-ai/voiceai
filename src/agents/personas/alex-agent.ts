@@ -11,7 +11,7 @@ import { llm } from '@livekit/agents';
 import { z } from 'zod';
 
 import { createLogger } from '../../utils/safe-logger.js';
-import type { ToolContext } from '../../tools/registry/types.js';
+import type { ToolContext } from '../../tools/registry/index.js';
 import { gateLegacyTool, wrapLegacyRuns } from '../../tools/registry/outbound-gate.js';
 import {
   CALL_REMINDER_SPEC,

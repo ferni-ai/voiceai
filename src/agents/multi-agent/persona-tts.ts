@@ -5,9 +5,9 @@
  */
 import { voice } from '@livekit/agents';
 import { warmPersonaReactions } from '../shared/conversational-audio-cache.js';
-import { getPersonaDisplayName, getVoiceId } from '../../personas/voice-registry.js';
+import { getPersonaDisplayName, getVoiceId } from '../../personas/index.js';
 import * as voiceManagerModule from '../../speech/voice-manager.js';
-import { resolveVoiceId } from '../../tools/handoff/voice-id-resolver.js';
+import { resolveVoiceId } from '../../tools/handoff/index.js';
 import { getLogger } from '../../utils/safe-logger.js';
 
 const log = getLogger();

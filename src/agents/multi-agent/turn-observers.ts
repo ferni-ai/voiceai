@@ -8,7 +8,7 @@
 import { voice } from '@livekit/agents';
 import { getLogger } from '../../utils/safe-logger.js';
 import type { TurnToolRetrieval } from '../../tools/retrieval/turn-tool-retrieval.js';
-import type { PersonaId } from '../../personas/types.js';
+import type { PersonaId } from '../../personas/index.js';
 import type { SpeakerLog } from '../personas/director-persona.js';
 import { installTurnReading } from '../personas/turn-reading-shadow.js';
 import { assistantTranscriptHandler } from './assistant-transcript.js';

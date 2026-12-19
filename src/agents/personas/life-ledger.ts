@@ -27,7 +27,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { getDisplayName, isKnownId } from '../../personas/persona-ids.js';
-import { getPersonaPronouns, type PersonaPronouns } from '../../personas/persona-pronouns.js';
+import { getPersonaPronouns, type PersonaPronouns } from '../../personas/index.js';
 import { selfRecallEnabled } from './self-recall.js';
 import { writeHeld } from '../../utils/minor-care.js';
 import { createLogger } from '../../utils/safe-logger.js';
