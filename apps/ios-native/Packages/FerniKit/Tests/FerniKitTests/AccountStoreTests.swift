@@ -16,6 +16,7 @@ final class AccountStoreTests: XCTestCase {
         /// Phone numbers that already have their own Ferni account.
         var phoneAccounts: [String: String] = [:]
         var sendError: Error?
+        var signOutError: Error?
         private(set) var anonymousCalls = 0
         private(set) var linked: [String] = []
         private(set) var codesSent: [String] = []
@@ -64,6 +65,7 @@ final class AccountStoreTests: XCTestCase {
         }
         func signOut() async throws {
             signOuts += 1
+            if let signOutError { throw signOutError }
             existing = nil
         }
     }
@@ -416,5 +418,27 @@ final class AccountStoreTests: XCTestCase {
         mine["BUNDLE_ID"] = "com.sethdford.ferni"
         XCTAssertNil(FerniFirebase.problem(config: mine, bundleID: "com.sethdford.ferni"))
         XCTAssertEqual(FerniFirebase.problem(config: nil, bundleID: "com.sethdford.ferni"), .missingConfig)
+    }
+
+    func testSignOutReturnsWhetherSignOutSucceeded() async {
+        let backend = FakeBackend()
+        let account = store(backend)
+        await account.start()
+        let beforeUID = account.user?.uid
+
+        backend.signOutError = URLError(.notConnectedToInternet)
+        let failed = await account.signOut()
+        XCTAssertFalse(failed)
+        XCTAssertEqual(account.user?.uid, beforeUID)
+        XCTAssertNotNil(account.notice)
+
+        backend.signOutError = nil
+        let succeeded = await account.signOut()
+        XCTAssertTrue(succeeded)
+        XCTAssertNotEqual(account.user?.uid, beforeUID)
+
+        let noBackend = AccountStore(backend: nil)
+        let skipped = await noBackend.signOut()
+        XCTAssertFalse(skipped)
     }
 }

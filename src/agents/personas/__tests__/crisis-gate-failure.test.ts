@@ -31,15 +31,22 @@ vi.mock('../../../utils/safe-logger.js', async (importOriginal) => {
   };
 });
 
-// The last easing step of an escalation, made to reject in the rows that ask for it.
-const ease = vi.hoisted(() => ({ reject: undefined as unknown }));
+// The last easing step of an escalation: rejects or eases where a row asks; `calls` names the call.
+const ease = vi.hoisted(() => ({
+  reject: undefined as unknown,
+  result: undefined as { guidance: string } | undefined,
+  calls: [] as Array<string | undefined>,
+}));
 vi.mock('../../../services/safety/crisis-confirmed-risk.js', async (importOriginal) => {
   type Real = typeof import('../../../services/safety/crisis-confirmed-risk.js');
   const real = await importOriginal<Real>();
   return {
     ...real,
-    afterCheckLoneRead: (...args: Parameters<typeof real.afterCheckLoneRead>) =>
-      ease.reject === undefined ? real.afterCheckLoneRead(...args) : Promise.reject(ease.reject),
+    afterCheckLoneRead: (...args: Parameters<typeof real.afterCheckLoneRead>) => {
+      ease.calls.push(args[0].call);
+      if (ease.reject !== undefined) return Promise.reject(ease.reject);
+      return ease.result ? Promise.resolve(ease.result) : real.afterCheckLoneRead(...args);
+    },
   };
 });
 
@@ -49,7 +56,13 @@ import {
 } from '../../../services/safety/crisis-classifier.js';
 import { TALK_TO_988 } from '../../../services/safety/crisis-guard-replies.js';
 import { detectCrisis } from '../../../services/safety/crisis-guard.js';
-import { gateEnds } from '../crisis-gate-failure.js';
+import {
+  crisisMemoryHeld,
+  holdForCrisis,
+  noteCrisisReleased,
+  postCallCrisisHeld,
+} from '../../../utils/crisis-memory-hold.js';
+import { gateEnds, gateEscalation } from '../crisis-gate-failure.js';
 import { decisionFor, gatedReply, startCrisisGate } from '../crisis-gate.js';
 
 const LIVE = { CRISIS_GUARD_MODE: 'live', CRISIS_CLASSIFIER_MODE: 'live' };
@@ -142,6 +155,8 @@ beforeEach(() => {
   resetCrisisClassifierCache();
   logged.length = 0;
   ease.reject = undefined;
+  ease.result = undefined;
+  ease.calls.length = 0;
   network.mockClear();
   vi.stubGlobal('fetch', async (...args: unknown[]) => {
     network(...args);
@@ -377,6 +392,101 @@ describe('CRISIS_GATE_FAIL_CLOSED on: a rejected escalation fails closed', () =>
         vi.unstubAllEnvs();
       }
     }
+  });
+});
+
+describe('CRISIS_GATE_FAIL_CLOSED on: a decision that stands confirms the call', () => {
+  const sessionOf = (sessionId: string) => ({ userData: { services: { sessionId } } });
+  // What post-call memory reads from: held, and freed once eased unless confirmed.
+  const holdState = (call: string) => ({
+    held: crisisMemoryHeld(call),
+    freed: !postCallCrisisHeld(call, { CRISIS_POST_CALL_CONFIRM: 'on' }),
+  });
+  // Turn 1 through the gate: the gate notes risk just before its after-check, which eases the turn.
+  // Turn 2 starts as the hand-placed fixture left it: noteCrisisRisk (the hold), then released.
+  const easedTurnOne = async (call: string, env: Record<string, string>) => {
+    ease.result = { guidance: 'Check in gently.' };
+    await replyTo(MISSED, { env, ...models(IMMINENT) }, sessionOf(call));
+    ease.result = undefined;
+    resetCrisisClassifierCache(); // turn 2 gets its own read
+    expect(ease.calls).toContain(call); // the gate reached the after-check for this call
+    const handPlaced = `${call}-hand-placed`;
+    holdForCrisis(handPlaced);
+    noteCrisisReleased(handPlaced, null);
+    expect(holdState(call)).toEqual(holdState(handPlaced));
+    expect(holdState(call)).toEqual({ held: true, freed: true });
+  };
+
+  it('an eased turn, then a fail-closed escalation that stands: post-call memory stays held', async () => {
+    const env = { ...FAIL_CLOSED, CRISIS_POST_CALL_CONFIRM: 'on' };
+    const call = 'g8-confirm-on';
+    await easedTurnOne(call, env); // pre: the eased turn frees post-call memory
+    ease.reject = new TypeError(SENTINEL);
+    const turn = await replyTo(MISSED, { env, ...models(IMMINENT) }, sessionOf(call));
+    expect(turn.out).not.toContain(`~${HELD}`); // the classifier's decision stood
+    expect(failures().map(([, fields]) => (fields as { stage: string }).stage)).toEqual([
+      'after_verdict',
+    ]);
+    expect(postCallCrisisHeld(call, env)).toBe(true);
+  });
+
+  it('an eased turn, then a fail-closed rejection before any verdict: post-call memory stays freed', async () => {
+    const env = { ...FAIL_CLOSED, CRISIS_POST_CALL_CONFIRM: 'on' };
+    const call = 'g8-before-verdict';
+    await easedTurnOne(call, env);
+    const readAfter = () => Promise.reject(new RangeError(SENTINEL));
+    await replyTo(UNSAFE, { env, ...models(NONE), readAfter }, sessionOf(call));
+    expect(failures().map(([, fields]) => (fields as { stage: string }).stage)).toEqual([
+      'before_verdict',
+    ]);
+    // Only a decision that stands confirms the call: the failed read's check-in does not.
+    expect(postCallCrisisHeld(call, env)).toBe(false);
+  });
+
+  it('an eased call, then a fail-closed settle after a none read: decides nothing, memory stays freed', async () => {
+    // Driven directly, as the rows above drive gateEnds: in a gate turn the after-check, the only
+    // step that rejects, runs once a read has raised the turn. This pins settle's contract: only a
+    // decision that stands confirms the call.
+    const env = { ...FAIL_CLOSED, CRISIS_POST_CALL_CONFIRM: 'on' };
+    const call = 'g8-after-verdict-none';
+    holdForCrisis(call);
+    noteCrisisReleased(call, null);
+    expect(postCallCrisisHeld(call, env)).toBe(false); // pre: an eased call frees post-call memory
+    const detection = detectCrisis(ORDINARY);
+    const decision = decisionFor(detection);
+    const turn = {
+      detection,
+      decision,
+      gentle: false,
+      latest: ORDINARY,
+      checkin: { decision, latest: ORDINARY, env },
+      escalate: () => Promise.reject(new RangeError(SENTINEL)),
+      call,
+      env,
+    };
+    const none = { risk: 'none', subject: 'self' } as const;
+    expect(await gateEscalation(Promise.resolve(none), turn)).toBeNull();
+    expect(failures().map(([, fields]) => (fields as { stage: string }).stage)).toEqual([
+      'after_verdict',
+    ]);
+    expect(postCallCrisisHeld(call, env)).toBe(false);
+  });
+
+  it('either flag off: post-call memory reads as on main', async () => {
+    // One call per flag set, in turn: they share the classifier cache and ease.reject.
+    const heldAfter = async (label: string, env: Record<string, string>): Promise<boolean> => {
+      resetCrisisClassifierCache();
+      const call = `g8-${label}`;
+      await easedTurnOne(call, env);
+      ease.reject = new TypeError(SENTINEL);
+      await replyTo(MISSED, { env, ...models(IMMINENT) }, sessionOf(call));
+      ease.reject = undefined;
+      return postCallCrisisHeld(call, env);
+    };
+    expect(await heldAfter('post-call confirm unset', { ...FAIL_CLOSED })).toBe(true);
+    expect(await heldAfter('fail-closed unset', { ...LIVE, CRISIS_POST_CALL_CONFIRM: 'on' })).toBe(
+      false
+    );
   });
 });
 

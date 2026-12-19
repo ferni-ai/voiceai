@@ -896,3 +896,37 @@ export declare class NativePreSttProcessor {
   /** Full reset (call when starting a new session) */
   reset(): void
 }
+export interface NativeDuplexMixerConfig {
+  sampleRate?: number
+  channels?: number
+  roomAirEnabled?: boolean
+  uncertainDuckGain?: number
+  rampMs?: number
+  musicDuckGain?: number
+}
+export interface NativeMixFrameResult {
+  pcm: Int16Array
+  channels: number
+  sampleRate: number
+  deliveredSpeechMs: number
+  queuedSpeechMs: number
+  speechGain: number
+  musicGain: number
+  interruptFadeComplete: boolean
+  overlapState: string
+}
+export declare class NativeDuplexMixer {
+  constructor(config?: NativeDuplexMixerConfig | undefined | null)
+  beginReply(): void
+  pushSpeech(samples: Int16Array): void
+  pushOverlay(samples: Int16Array): void
+  triggerNonverbalOverlay(kind: string, durationMs: number, intensity: number, speakerF0Hz?: number | undefined | null): boolean
+  pushMusic(samples: Int16Array): void
+  /** "clear" | "uncertain_overlap" | "confirmed_interrupt" */
+  setOverlapState(state: string): void
+  setCallerActivity(rms: number): void
+  setEntrainmentGainDb(gainDb: number): void
+  setPan(pan: number): void
+  setRoomAirEnabled(enabled: boolean): void
+  renderFrame(samplesPerChannel: number): NativeMixFrameResult
+}

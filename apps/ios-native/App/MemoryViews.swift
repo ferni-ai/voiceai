@@ -135,32 +135,46 @@ private struct OnDeviceSearch: ViewModifier {
     }
 }
 
-/// Everything Ferni remembers, grouped, each note forgettable (UX spec §5).
-struct MemoryScreen: View {
-    let memory: MemoryStore
+/// Shared gate for every screen showing a person's memories or personal history:
+/// owns both the locked state (with auto-unlock on arrival) and the app-switcher shield.
+struct MemoryLockGate<Content: View>: View {
+    let title: String
     let lock: MemoryLock
+    @ViewBuilder let content: () -> Content
     @Environment(\.scenePhase) private var scenePhase
-    @State private var query = ""
-    @State private var search = NoteSearch(ranker: OnDeviceNoteRanker())
 
     var body: some View {
         Group {
             if lock.isLocked {
                 // Locked: nothing is fetched or shown until the phone's owner confirms.
                 ContentUnavailableView {
-                    Label("What Ferni remembers is locked", systemImage: "lock")
+                    Label("\(title) is locked", systemImage: "lock")
                 } actions: {
-                    Button("Unlock with \(lock.method ?? String(localized: "passcode"))") { Task { await lock.unlock() } }
+                    Button("Unlock with \(lock.method ?? String(localized: "passcode"))") { Task { _ = await lock.unlock() } }
                         .buttonStyle(.borderedProminent)
                         .tint(FerniColor.accent)
                 }
-                .task { await lock.unlock() }
+                .task { _ = await lock.unlock() }
             } else {
-                notes
+                content()
             }
         }
-        // The app switcher's snapshot never shows the notes when the lock is on.
+        // The app switcher's snapshot never shows personal content when the lock is on.
         .overlay { if lock.isEnabled && scenePhase != .active { Rectangle().fill(.regularMaterial).ignoresSafeArea() } }
+    }
+}
+
+/// Everything Ferni remembers, grouped, each note forgettable (UX spec §5).
+struct MemoryScreen: View {
+    let memory: MemoryStore
+    let lock: MemoryLock
+    @State private var query = ""
+    @State private var search = NoteSearch(ranker: OnDeviceNoteRanker())
+
+    var body: some View {
+        MemoryLockGate(title: String(localized: "What Ferni remembers"), lock: lock) {
+            notes
+        }
         .navigationTitle("What Ferni remembers")
         .navigationBarTitleDisplayMode(.inline)
     }

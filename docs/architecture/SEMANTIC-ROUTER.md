@@ -67,7 +67,7 @@ src/tools/semantic-router/
 ├── types.ts                     # TypeScript types
 ├── config.ts                    # Feature flags, thresholds
 ├── registry.ts                  # Semantic tool registry
-├── domain-bridge.ts             # Semantic → domain tool mapping
+├── domain-bridge/               # Semantic → domain tool mapping (index.ts)
 ├── matcher.ts                   # Multi-layer matching
 │
 ├── tool-definitions/            # Semantic tool definitions by category
@@ -345,7 +345,7 @@ if (userCorrected) {
 ## Related Documentation
 
 - Tool Development: `src/tools/CLAUDE.md`
-- Domain Bridge: `src/tools/semantic-router/domain-bridge.ts`
+- Domain Bridge: `src/tools/semantic-router/domain-bridge/index.ts`
 - Voice Integration: `docs/architecture/FUNCTION-CALLING-SYSTEM.md`
 - Tool Loading: `docs/architecture/TOOL-LOADING-SYSTEM.md`
 

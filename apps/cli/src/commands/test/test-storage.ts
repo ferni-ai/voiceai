@@ -30,8 +30,8 @@ async function testPostgreSQL(): Promise<boolean> {
   }
   
   try {
-    const { getPostgresStore, resetPostgresStore } = await import('../src/memory/postgres-store.js');
-    const { createUserProfile } = await import('../src/types/user-profile.js');
+    const { getPostgresStore, resetPostgresStore } = await import('../../../../../src/memory/postgres-store.js');
+    const { createUserProfile } = await import('../../../../../src/types/user-profile.js');
     
     console.log('  Connecting to PostgreSQL...');
     const store = getPostgresStore();
@@ -83,7 +83,7 @@ async function testRedis(): Promise<boolean> {
   }
   
   try {
-    const { getRedisCache, resetRedisCache } = await import('../src/memory/redis-cache.js');
+    const { getRedisCache, resetRedisCache } = await import('../../../../../src/memory/redis-cache.js');
     
     console.log('  Connecting to Redis...');
     const cache = getRedisCache();
@@ -99,7 +99,7 @@ async function testRedis(): Promise<boolean> {
     console.log(`  ${GREEN}✓ Set${NC}`);
     
     console.log('  Testing get...');
-    const retrieved = await cache.get(testKey);
+    const retrieved = await cache.get<{ message: string; timestamp: number }>(testKey);
     if (!retrieved || retrieved.message !== 'Hello Redis') {
       throw new Error('Retrieved value mismatch');
     }
@@ -134,8 +134,8 @@ async function testFirestore(): Promise<boolean> {
   }
   
   try {
-    const { getFirestoreStore, resetFirestoreStore } = await import('../src/memory/firestore-store.js');
-    const { createUserProfile } = await import('../src/types/user-profile.js');
+    const { getFirestoreStore, resetFirestoreStore } = await import('../../../../../src/memory/firestore-store.js');
+    const { createUserProfile } = await import('../../../../../src/types/user-profile.js');
     
     console.log(`  Connecting to Firestore (project: ${project})...`);
     const store = getFirestoreStore();
@@ -181,7 +181,7 @@ async function testAutoDetection(): Promise<boolean> {
   console.log(`\n${CYAN}━━━ Auto-Detection ━━━${NC}`);
   
   try {
-    const { detectStoreType, createStore } = await import('../src/memory/index.js');
+    const { detectStoreType, createStore } = await import('../../../../../src/memory/index.js');
     
     const detected = detectStoreType();
     console.log(`  Detected store type: ${detected}`);
@@ -191,7 +191,7 @@ async function testAutoDetection(): Promise<boolean> {
     console.log(`  ${GREEN}✓ Store created: ${detected}${NC}`);
     
     // Quick test
-    const { createUserProfile } = await import('../src/types/user-profile.js');
+    const { createUserProfile } = await import('../../../../../src/types/user-profile.js');
     const testUserId = `auto-test-${Date.now()}`;
     const profile = createUserProfile(testUserId);
     profile.name = 'Auto-Detect Test';

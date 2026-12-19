@@ -7,10 +7,10 @@
 
   "hero": {
     "eyebrow": "Meet Ferni",
-    "headline": "Better than",
-    "headlineAccent": "human.",
+    "headline": "A friend who",
+    "headlineAccent": "actually listens.",
     "subhead": "Finally, someone who actually listens.",
-    "subheadLine2": "And remembers everything.",
+    "subheadLine2": "And remembers what matters.",
     "cta": {
       "primary": "Meet Ferni",
       "secondary": "Call Ferni",
@@ -32,7 +32,7 @@
     "team": {
       "title": "Six Perspectives",
       "tagline": "Six perspectives, one conversation, no referrals.",
-      "description": "Life coach, researcher, communicator, habit expert, planner, and sage—all working together, all aware of your story."
+      "description": "Friend and guide, researcher, communicator, habit expert, planner, and sage—all working together, all aware of your story."
     },
     "understanding": {
       "title": "True Understanding",
@@ -91,9 +91,9 @@
       "cta": "Talk to Ferni",
       "features": [
         "Unlimited conversations",
-        "Talk to Ferni (Life Coach)",
+        "Talk to Ferni (Friend & Guide)",
         "Voice & text",
-        "Full memory — I remember everything"
+        "Memory you can see and correct"
       ]
     },
     "foundingMember": {
@@ -142,7 +142,7 @@
       },
       {
         "question": "Who are the AI specialists?",
-        "answer": "Our team includes Ferni (your main life coach), Nayan (wisdom & mentorship), Peter (research & discovery), Alex (communications), Maya (habits & routines), and Jordan (event planning). Each brings unique expertise to help you."
+        "answer": "Our team includes Ferni (your friend and guide), Nayan (wisdom & mentorship), Peter (research & discovery), Alex (communications), Maya (habits & routines), and Jordan (event planning). Each brings unique expertise to help you."
       },
       {
         "question": "What can I talk to Ferni about?",
@@ -150,7 +150,7 @@
       },
       {
         "question": "How is this different from a friend or therapist?",
-        "answer": "Your therapist has other patients. Your friend has their own problems. Ferni is always available, remembers everything, never judges, and brings six specialized perspectives. We fill the gaps when your people can't be there."
+        "answer": "Ferni isn't a replacement for the people in your life or for professional help. He's there at any hour, remembers what matters (and you can correct it), never judges, and brings six specialized perspectives. He fills the gaps when your people can't be there."
       }
     ]
   },

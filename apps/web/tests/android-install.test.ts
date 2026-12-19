@@ -128,10 +128,7 @@ describe('asset links', () => {
   });
 
   it('signs a universal APK and refuses one whose key assetlinks would not list', () => {
-    const workflow = readFileSync(
-      resolve(WEB, '../../.github/workflows/android-twa.yml'),
-      'utf8'
-    );
+    const workflow = readFileSync(resolve(WEB, '../../.github/workflows/android-twa.yml'), 'utf8');
     const step = workflow.slice(workflow.indexOf('- name: Universal APK'));
     expect(step).toMatch(/ANDROID_CERT_SHA256: \$\{\{ vars\.ANDROID_CERT_SHA256 \}\}/);
     expect(step).toMatch(/BUNDLETOOL_SHA256: [0-9a-f]{64}\n/);
@@ -189,5 +186,63 @@ describe('web manifest (what the Android app installs from)', () => {
     expect(html).toContain('<meta name="apple-mobile-web-app-title" content="Ferni" />');
     expect(html).toContain('<meta name="application-name" content="Ferni" />');
     expect(html).toContain('<link rel="manifest" href="/manifest.json" />');
+  });
+
+  it('declares launcher shortcuts with valid icons and no "AI" in copy', () => {
+    const raw = manifest as typeof manifest & {
+      shortcuts?: Array<{
+        name: string;
+        short_name: string;
+        url: string;
+        icons?: ManifestIcon[];
+      }>;
+    };
+    expect(raw.shortcuts?.length).toBeGreaterThanOrEqual(2);
+    for (const shortcut of raw.shortcuts ?? []) {
+      expect(shortcut.url.startsWith('/')).toBe(true);
+      expect(`${shortcut.name} ${shortcut.short_name}`).not.toMatch(/\bAI\b/i);
+      for (const icon of shortcut.icons ?? []) {
+        expect(existsSync(resolve(WEB, 'public', icon.src.replace(/^\//, ''))), icon.src).toBe(
+          true
+        );
+      }
+    }
+  });
+});
+
+describe('android TWA install surface (#2295)', () => {
+  const TWA = resolve(WEB, '../android-twa');
+
+  it('provides a Material You monochrome adaptive icon layer', () => {
+    const adaptiveIcon = readFileSync(
+      resolve(TWA, 'app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml'),
+      'utf8'
+    );
+    expect(adaptiveIcon).toContain('<monochrome android:drawable="@drawable/ic_monochrome" />');
+    const monochrome = readFileSync(
+      resolve(TWA, 'app/src/main/res/drawable/ic_monochrome.xml'),
+      'utf8'
+    );
+    expect(monochrome).toContain('android:viewportWidth="108"');
+    expect(monochrome).toContain('android:fillType="evenOdd"');
+  });
+
+  it('wires matching launcher shortcuts across twa-manifest.json, build.gradle, and vector drawables', () => {
+    const twaManifest = JSON.parse(readFileSync(resolve(TWA, 'twa-manifest.json'), 'utf8')) as {
+      shortcuts: Array<{ name: string; short_name: string; url: string; icon: string }>;
+    };
+    const gradle = readFileSync(resolve(TWA, 'app/build.gradle'), 'utf8');
+    expect(twaManifest.shortcuts.length).toBeGreaterThanOrEqual(2);
+    for (const shortcut of twaManifest.shortcuts) {
+      expect(shortcut.url.startsWith('https://app.ferni.ai/')).toBe(true);
+      expect(`${shortcut.name} ${shortcut.short_name}`).not.toMatch(/\bAI\b/i);
+      expect(gradle).toContain(shortcut.icon);
+      expect(existsSync(resolve(TWA, `app/src/main/res/drawable/${shortcut.icon}.xml`))).toBe(true);
+    }
+  });
+
+  it('enables Android predictive back gesture in AndroidManifest.xml', () => {
+    const androidManifest = readFileSync(resolve(TWA, 'app/src/main/AndroidManifest.xml'), 'utf8');
+    expect(androidManifest).toContain('android:enableOnBackInvokedCallback="true"');
   });
 });

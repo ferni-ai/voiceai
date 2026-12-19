@@ -23,7 +23,8 @@ export const FLAGS_DISABLE_TO_EOT = {
   DISABLE_VAD: { default: 'off', owner: 'voice', kind: 'config' },
   // Ferni rests calm and lifts on bright words (director/emotion-lift.ts)
   EMOTION_LIFT: { default: 'off', owner: 'voice', kind: 'experiment' },
-  ENABLE_EMBEDDING_WORKER: { default: 'off', owner: 'platform', kind: 'experiment' },
+  // prettier-ignore
+  ENABLE_EMBEDDING_WORKER: { default: 'off', owner: 'platform', kind: 'experiment', expires: '2027-05-31', issue: '#4639', context: 'Extended ahead of 2027-01-15 flag-expiry lock while embedding worker rollout completes.' },
   ENABLE_INTELLIGENT_ROUTING: { default: 'on', owner: 'tools', kind: 'kill-switch' },
   ENABLE_PROFILING: { default: 'off', owner: 'voice', kind: 'config' },
   ENDPOINT_FAST_FINISHED: { default: 'off', owner: 'voice', kind: 'experiment' },
@@ -45,7 +46,8 @@ export const FLAGS_PUBSUB_TO_REQUIRE = {
   RECENT_CALL_RESTRAINT: { default: 'on', owner: 'voice', kind: 'kill-switch' },
   // on: a reminder saved to the app's inbox also gets a push (reminder-reach.ts)
   REMINDER_IN_APP_PUSH: { default: 'off', owner: 'outreach', kind: 'experiment' },
-  REMINDER_SCHEDULER_IN_PROCESS: { default: 'off', owner: 'platform', kind: 'experiment' },
+  // prettier-ignore
+  REMINDER_SCHEDULER_IN_PROCESS: { default: 'off', owner: 'platform', kind: 'experiment', expires: '2027-05-31', issue: '#4639', context: 'Extended ahead of 2027-01-15 flag-expiry lock while reminder scheduler migration finishes.' },
   // on: reminders go by text to the verified phone, via guarded-text (reminder-sms-flag.ts, reminder-reach.ts)
   REMINDER_SMS_DEFAULT: { default: 'off', owner: 'outreach', kind: 'experiment' },
   // on: setReminder saves only a time the caller said, and a new time for the same thing moves it (reminder-time-heard.ts)
@@ -102,10 +104,10 @@ export const FLAGS_STYLE_TO_TOOL = {
 export const FLAGS_USE_TO_VOICE = {
   USE_NATIVE_AUDIO: { default: 'on', owner: 'platform', kind: 'kill-switch' },
   USE_PRE_STT_PROCESSING: { default: 'on', owner: 'platform', kind: 'kill-switch' },
-  // SERVICE_MODE=remote also turns it on
-  USE_RUNTIME: { default: 'off', owner: 'platform', kind: 'experiment' },
-  USE_SMART_CONTEXT_ROUTING: { default: 'off', owner: 'voice', kind: 'experiment' },
-  USE_SONATA_STT: { default: 'off', owner: 'voice', kind: 'experiment' },
+  // prettier-ignore
+  USE_SMART_CONTEXT_ROUTING: { default: 'off', owner: 'voice', kind: 'experiment', expires: '2027-05-31', issue: '#4639', context: 'Pending crisis-lane retirement PR (callers in process-turn.ts, session-init-handler.ts, cleanup-handler.ts); extended ahead of 2027-01-15 lock.' },
+  // prettier-ignore
+  USE_SONATA_STT: { default: 'off', owner: 'voice', kind: 'experiment', expires: '2027-05-31', issue: '#4639', context: 'Queued for retirement in RETIREMENT_CANDIDATE_MANIFEST (superseded by Cartesia Ink-2 cascade); extended ahead of 2027-01-15 lock.' },
   USE_TOOL_GATEWAY: { default: 'on', owner: 'voice', kind: 'kill-switch' },
   USE_TTS_GATEWAY: { default: 'on', owner: 'voice', kind: 'kill-switch' },
   // readers disagree: on in memory and Gemini config, off in Gemini Live and Gemma
@@ -114,7 +116,7 @@ export const FLAGS_USE_TO_VOICE = {
   // not the user id's shape (identity/verified-caller.ts)
   VERIFIED_CALLER_ALLOWANCE: { default: 'off', owner: 'platform', kind: 'experiment' },
   VERTEX_KEEPALIVE: { default: 'off', owner: 'voice', kind: 'experiment' },
-  VITEST: { default: 'off', owner: 'tools', kind: 'experiment' },
+  VITEST: { default: 'off', owner: 'tools', kind: 'config' },
   VOCAL_BURSTS: { default: 'off', owner: 'voice', kind: 'experiment' },
   VOICED_PRESENCE: { default: 'off', owner: 'voice', kind: 'experiment' },
   VOICEMAIL_DETECT: { default: 'off', owner: 'voice', kind: 'experiment' },

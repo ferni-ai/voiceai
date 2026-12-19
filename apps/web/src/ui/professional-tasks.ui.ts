@@ -858,7 +858,7 @@ async function handleAddDomain(): Promise<void> {
       }
     };
 
-    await updateCustomAgent(currentAgent.id, updates as Parameters<typeof updateCustomAgent>[1]);
+    await updateCustomAgent(currentAgent.id, updates);
     toast.success(t('toasts.domainAdded'));
     await openProfessionalTasks(currentAgent.id);
   } catch (err) {
@@ -960,7 +960,7 @@ async function handleEditDomain(e: Event): Promise<void> {
       }
     };
 
-    await updateCustomAgent(currentAgent.id, updates as Parameters<typeof updateCustomAgent>[1]);
+    await updateCustomAgent(currentAgent.id, updates);
     toast.success(t('toasts.domainUpdated'));
     await openProfessionalTasks(currentAgent.id);
   } catch (err) {
@@ -991,7 +991,7 @@ async function handleDeleteDomain(e: Event): Promise<void> {
       }
     };
 
-    await updateCustomAgent(currentAgent.id, updates as Parameters<typeof updateCustomAgent>[1]);
+    await updateCustomAgent(currentAgent.id, updates);
     toast.success(t('toasts.domainRemoved'));
     await openProfessionalTasks(currentAgent.id);
   } catch (err) {

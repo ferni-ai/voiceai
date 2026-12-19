@@ -1,3 +1,4 @@
+#if FERNI_SENSOR_PACK
 import AppIntents
 import Foundation
 
@@ -23,3 +24,4 @@ public struct ActionButtonVoiceMemoIntent: AppIntent {
 public extension Notification.Name {
     static let ferniActionButtonMemoRequested = Notification.Name("com.sethdford.ferni.actionButtonMemoRequested")
 }
+#endif

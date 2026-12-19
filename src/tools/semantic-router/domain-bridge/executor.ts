@@ -15,9 +15,13 @@ import type { ToolExecutionContext, ToolExecutionResult } from '../types.js';
 import type { ToolMapping } from './types.js';
 import { generateFallbackResponse, getCrisisFallbackResponse } from './fallbacks.js';
 import { callerIdFor } from '../../../services/identity/call-caller-id.js';
+import { safetyFailureWords } from '../../../services/safety/index.js';
 import { routedFailure } from './routed-failure.js';
 
 const log = createLogger({ module: 'domain-bridge' });
+
+/** A routed result. A safety tool's failure also carries its words to speak, 988 line kept. */
+export type RoutedToolResult = ToolExecutionResult & { spokenFailure?: string };
 
 // Empty service registry for semantic routing execution: throws on get() since no services are available.
 const EMPTY_SERVICES: ServiceRegistry = {
@@ -129,7 +133,7 @@ function formatExecutionResult(
   semanticToolId: string,
   domainToolId: string,
   isCrisis: boolean
-): ToolExecutionResult {
+): RoutedToolResult {
   // Domain tools return strings, convert to ToolExecutionResult
   if (typeof result === 'string') {
     if (isCrisis && result.trim().length === 0) {
@@ -146,6 +150,19 @@ function formatExecutionResult(
     return {
       success: true,
       naturalResponse: result,
+      speakImmediately: true,
+      data: { result },
+    };
+  }
+
+  // A safety tool's typed failure says its fallback words, 988 line included (#4744).
+  const safetyWords = safetyFailureWords(result);
+  if (safetyWords !== undefined) {
+    return {
+      success: false,
+      error: safetyWords,
+      naturalResponse: safetyWords,
+      spokenFailure: safetyWords,
       speakImmediately: true,
       data: { result },
     };
@@ -189,7 +206,7 @@ export async function executeDomainTool(
   args: Record<string, unknown>,
   context: Omit<ToolExecutionContext, 'originalText' | 'confidence'>,
   toolMappings: Record<string, ToolMapping>
-): Promise<ToolExecutionResult> {
+): Promise<RoutedToolResult> {
   const isCrisis = targetsCrisisTool(semanticToolId);
   const mapping = toolMappings[semanticToolId];
 
