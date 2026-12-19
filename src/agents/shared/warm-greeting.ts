@@ -7,7 +7,7 @@
  * @module agents/shared/warm-greeting
  */
 
-import type { CanonicalPersonaId } from '../../personas/persona-ids.js';
+import type { CanonicalPersonaId } from '../../personas/index.js';
 import { LEGEND_INSTANT_GREETINGS } from './legend-greetings.js';
 import { pick, type GreetingContext } from './warm-greeting-building-blocks.js';
 import { buildDynamicFerniGreeting } from './warm-greeting-ferni.js';

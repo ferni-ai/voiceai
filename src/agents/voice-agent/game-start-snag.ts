@@ -10,8 +10,7 @@
  * @module voice-agent/game-start-snag
  */
 
-import type { GameType } from '../../services/games/types.js';
-import type { TextGameType } from '../../services/games/text-game-types.js';
+import type { GameType, TextGameType } from '../../services/games/index.js';
 import { sayInOwnWords } from '../../speech/direction/index.js';
 
 /** The picker's names (apps/web gamePicker.* in en-US), keyed by the engine's game ids. */
