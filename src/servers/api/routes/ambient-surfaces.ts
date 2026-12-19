@@ -52,6 +52,7 @@ import {
 } from '../../../speech/multimodal/index.js';
 import { getDb } from '../../../utils/safe-firestore.js';
 import { createLogger } from '../../../utils/safe-logger.js';
+import { handleFrontierProsodyRoutes } from './frontier-prosody.js';
 import {
   resolveServerLinkedJiraHost,
   verifyServerMessagingApproval,
@@ -452,5 +453,6 @@ export async function handleAmbientSurfacesRoutes(
   if (await handleVisionRoutes(req, res, pathname)) return true;
   if (await handleMessagingRoutes(req, res, pathname, userId, deps)) return true;
   if (await handleWorkplaceRoutes(req, res, pathname, userId, deps)) return true;
+  if (await handleFrontierProsodyRoutes(req, res, pathname)) return true;
   return false;
 }
