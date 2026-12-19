@@ -26,6 +26,7 @@ import {
 import { createLogger } from '../utils/safe-logger.js';
 import { requireAdmin } from './auth-middleware.js';
 import { handleCorsPreflightIfNeeded, sendJSON, sendError } from './helpers.js';
+import { handleFrontierAudioMosRoute } from '../servers/api/routes/frontier-audio-mos.js';
 
 const log = createLogger({ module: 'DebugAPI' });
 
@@ -52,6 +53,11 @@ export async function handleDebugRoutes(
   if (!auth) return true;
 
   try {
+    // POST /api/debug/audio-mos-correlate - Perceptual audio MOS + RTP telemetry correlator
+    if (pathname === '/api/debug/audio-mos-correlate' && req.method === 'POST') {
+      return handleFrontierAudioMosRoute(req, res);
+    }
+
     // GET /api/debug/triggers - Get trigger analytics
     if (pathname === '/api/debug/triggers' && req.method === 'GET') {
       const analytics = getTriggerAnalytics();
