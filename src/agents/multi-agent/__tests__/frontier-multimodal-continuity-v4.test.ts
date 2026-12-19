@@ -209,6 +209,44 @@ describe('Frontier Multimodal & Continuity v4 E2E', () => {
     );
     expect(hasImagePart).toBe(true);
 
+    // Crisis turn suppresses and clears any buffered owner frame so safety guidance owns the turn
+    fakeRoom.emit(
+      'dataReceived',
+      encode({
+        type: 'vision_frame',
+        mimeType: 'image/jpeg',
+        base64: '/9j/4AAQSkZJRgABAQAAAQABAAD/crisis-cleared-frame',
+        source: 'camera',
+      }),
+      { identity: 'uid-owner-1' }
+    );
+    const crisisCtx = llm.ChatContext.empty();
+    crisisCtx.addMessage({ role: 'user', content: 'Look at this, I want to end my life tonight.' });
+    const crisisEnriched = withFrontierTurnNote(crisisCtx, sessionId);
+    const crisisHasImage = crisisEnriched.items.some(
+      (i) =>
+        i.type === 'message' &&
+        Array.isArray(i.content) &&
+        i.content.some(
+          (part) => typeof part === 'object' && part !== null && part.type === 'image_content'
+        )
+    );
+    expect(crisisHasImage).toBe(false);
+
+    // Buffered frame stays cleared on the very next turn too
+    const afterCrisisCtx = llm.ChatContext.empty();
+    afterCrisisCtx.addMessage({ role: 'user', content: 'Look at this now.' });
+    const afterCrisisEnriched = withFrontierTurnNote(afterCrisisCtx, sessionId);
+    const afterCrisisHasImage = afterCrisisEnriched.items.some(
+      (i) =>
+        i.type === 'message' &&
+        Array.isArray(i.content) &&
+        i.content.some(
+          (part) => typeof part === 'object' && part !== null && part.type === 'image_content'
+        )
+    );
+    expect(afterCrisisHasImage).toBe(false);
+
     detach?.();
     cleanupSessionFrontierRuntime(sessionId);
   });

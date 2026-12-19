@@ -15,6 +15,7 @@
 import { getJobContext, llm } from '@livekit/agents';
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import { detectCrisis } from '../safety/crisis-guard.js';
 import type { LiveCallBehaviorsInput } from './live-call-behaviors.js';
 
 const log = createLogger({ module: 'LiveVisionContext' });
@@ -125,7 +126,12 @@ export function consumeSessionVisionImage(
   transcript = '',
   nowMs = Date.now()
 ): { readonly image: llm.ImageContent; readonly note: string } | null {
-  const frame = visionBySessionId.get(sessionId)?.latest;
+  const state = visionBySessionId.get(sessionId);
+  if (transcript && detectCrisis(transcript).isCrisis) {
+    if (state) state.latest = null;
+    return null;
+  }
+  const frame = state?.latest;
   if (!frame || nowMs - frame.capturedAtMs > MAX_FRAME_AGE_MS) return null;
   if (frame.consumed && !hasVisualIntent(transcript)) return null;
 
