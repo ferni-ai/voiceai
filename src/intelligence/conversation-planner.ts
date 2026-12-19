@@ -57,9 +57,9 @@ export interface ConversationPlan {
   updatedAt: Date;
 }
 
-export type GoalSource = ConversationGoal['source'];
-export type GoalPriority = ConversationGoal['priority'];
-export type GoalStatus = ConversationGoal['status'];
+type GoalSource = ConversationGoal['source'];
+type GoalPriority = ConversationGoal['priority'];
+type GoalStatus = ConversationGoal['status'];
 
 /** Result type for operations that can fail (e.g., persistence) */
 export type PlanResult<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -123,7 +123,7 @@ export function createPlan(sessionId: string, userId: string): ConversationPlan 
 /**
  * Add a goal to the plan.
  */
-export function addGoal(
+function addGoal(
   plan: ConversationPlan,
   description: string,
   options?: { priority?: GoalPriority; source?: GoalSource }
@@ -155,7 +155,7 @@ export function updateGoalProgress(plan: ConversationPlan, goalId: string, progr
 /**
  * Mark a goal as complete.
  */
-export function markGoalAchieved(plan: ConversationPlan, goalId: string): void {
+function markGoalAchieved(plan: ConversationPlan, goalId: string): void {
   const goal = plan.goals.find((g) => g.id === goalId);
   if (!goal) return;
   goal.status = 'achieved';
@@ -207,7 +207,7 @@ export function detectImplicitGoals(
 /**
  * Format the plan as a context injection string for the LLM.
  */
-export function buildPlanContext(plan: ConversationPlan): string {
+function buildPlanContext(plan: ConversationPlan): string {
   const parts: string[] = [];
 
   if (plan.sessionIntent) {
@@ -246,7 +246,7 @@ export function buildPlanContext(plan: ConversationPlan): string {
 /**
  * Generate a session summary.
  */
-export function getSessionSummary(plan: ConversationPlan): {
+function getSessionSummary(plan: ConversationPlan): {
   goalsSet: number;
   goalsAchieved: number;
   topicsCovered: string[];

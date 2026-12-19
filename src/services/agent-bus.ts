@@ -47,7 +47,7 @@ export interface AgentMessage {
   sessionId?: string;
 }
 
-export interface AgentMessagePayload {
+interface AgentMessagePayload {
   // For tool_request
   toolName?: string;
   toolParams?: Record<string, unknown>;
@@ -798,7 +798,7 @@ export function ferniNotifyTeamUserContext(
 /**
  * Jordan requests investment strategy from Jack (for retirement/long-term goals)
  */
-export async function jordanRequestJackInvestmentStrategy(
+async function jordanRequestJackInvestmentStrategy(
   goalId: string,
   goalName: string,
   targetAmount: number,
@@ -825,7 +825,7 @@ export async function jordanRequestJackInvestmentStrategy(
 /**
  * Jordan requests stock research from Peter (for specific investment ideas)
  */
-export async function jordanRequestPeterResearch(
+async function jordanRequestPeterResearch(
   topic: string,
   context: string,
   userId?: string
@@ -846,7 +846,7 @@ export async function jordanRequestPeterResearch(
 /**
  * Jordan shares retirement goal with Jack
  */
-export function jordanShareRetirementWithJack(
+function jordanShareRetirementWithJack(
   retirementPlan: {
     currentAge: number;
     targetAge: number;
@@ -875,7 +875,7 @@ export function jordanShareRetirementWithJack(
 /**
  * Maya requests Alex to schedule financial review
  */
-export async function mayaRequestAlexFinancialReview(
+async function mayaRequestAlexFinancialReview(
   reviewType: 'budget_check' | 'savings_review' | 'subscription_audit' | 'quarterly_review',
   frequency: 'once' | 'weekly' | 'monthly' | 'quarterly',
   userId?: string
@@ -904,7 +904,7 @@ export async function mayaRequestAlexFinancialReview(
 /**
  * Alex shares appointment cost with Maya (for budget tracking)
  */
-export function alexShareAppointmentCostWithMaya(
+function alexShareAppointmentCostWithMaya(
   appointmentId: string,
   appointmentName: string,
   estimatedCost: number,
@@ -931,7 +931,7 @@ export function alexShareAppointmentCostWithMaya(
 /**
  * Maya notifies Alex of budget constraint
  */
-export function mayaNotifyAlexBudgetConstraint(
+function mayaNotifyAlexBudgetConstraint(
   milestoneId: string,
   remainingBudget: number,
   message: string,
@@ -954,7 +954,7 @@ export function mayaNotifyAlexBudgetConstraint(
 /**
  * Alex notifies Maya of recurring expense
  */
-export function alexNotifyMayaRecurringExpense(
+function alexNotifyMayaRecurringExpense(
   expenseName: string,
   amount: number,
   frequency: 'daily' | 'weekly' | 'monthly' | 'yearly',

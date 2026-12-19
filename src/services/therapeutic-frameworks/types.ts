@@ -86,7 +86,7 @@ export interface CommittedAction {
 /**
  * A defusion technique for handling difficult thoughts.
  */
-export interface DefusionTechnique {
+interface DefusionTechnique {
   id: string;
   name: string;
   description: string;
@@ -111,7 +111,7 @@ export interface DefusionTechnique {
 /**
  * DBT's four skill modules.
  */
-export type DBTModule =
+type DBTModule =
   | 'mindfulness' // Present awareness
   | 'distress_tolerance' // Surviving crisis without making worse
   | 'emotion_regulation' // Understanding and managing emotions
@@ -120,7 +120,7 @@ export type DBTModule =
 /**
  * A specific DBT skill.
  */
-export interface DBTSkill {
+interface DBTSkill {
   id: string;
   name: string;
   module: DBTModule;
@@ -145,7 +145,7 @@ export interface DBTSkill {
 /**
  * DBT's TIPP skills for crisis.
  */
-export const TIPP_SKILL: DBTSkill = {
+const TIPP_SKILL: DBTSkill = {
   id: 'tipp',
   name: 'TIPP',
   module: 'distress_tolerance',
@@ -174,7 +174,7 @@ Can you try that?`,
 /**
  * DBT's STOP skill for when you're about to do something impulsive.
  */
-export const STOP_SKILL: DBTSkill = {
+const STOP_SKILL: DBTSkill = {
   id: 'stop',
   name: 'STOP',
   module: 'distress_tolerance',
@@ -207,7 +207,7 @@ Now we can proceed mindfully. What do you actually want to happen here?`,
 /**
  * Core spirit of Motivational Interviewing.
  */
-export type MISpirit =
+type MISpirit =
   | 'partnership' // Collaboration, not confrontation
   | 'acceptance' // Respect autonomy, affirm strengths
   | 'compassion' // Prioritize their wellbeing
@@ -216,7 +216,7 @@ export type MISpirit =
 /**
  * OARS: Core skills of MI.
  */
-export interface OARSSkills {
+interface OARSSkills {
   openQuestions: string[];
   affirmations: string[];
   reflections: string[];
@@ -253,7 +253,7 @@ export interface ChangeTalkInstance {
  * Cognitive restructuring process.
  * Already partially implemented in cognitive-intelligence.
  */
-export interface CognitiveRestructuring {
+interface CognitiveRestructuring {
   automaticThought: string;
   emotion: string;
   emotionIntensity: number;
@@ -275,7 +275,7 @@ export interface CognitiveRestructuring {
 /**
  * Behavioral activation for low mood.
  */
-export interface BehavioralActivation {
+interface BehavioralActivation {
   /** Values-aligned activities to try */
   activities: PleasantActivity[];
 
@@ -286,7 +286,7 @@ export interface BehavioralActivation {
   moodOverTime: MoodEntry[];
 }
 
-export interface PleasantActivity {
+interface PleasantActivity {
   activity: string;
   domain: ValueDomain;
   effort: 'low' | 'medium' | 'high';
@@ -294,7 +294,7 @@ export interface PleasantActivity {
   outdoors: boolean;
 }
 
-export interface ActivityLogEntry {
+interface ActivityLogEntry {
   activity: string;
   timestamp: Date;
   moodBefore: number;
@@ -317,7 +317,7 @@ export interface MoodEntry {
 /**
  * A user's therapeutic profile - what we've learned about what helps them.
  */
-export interface TherapeuticProfile {
+interface TherapeuticProfile {
   userId: string;
 
   // ACT
@@ -352,7 +352,7 @@ export interface TherapeuticProfile {
 // CONFIGURATION
 // ============================================================================
 
-export interface TherapeuticFrameworksConfig {
+interface TherapeuticFrameworksConfig {
   /** Enable ACT values work */
   enableACT: boolean;
 

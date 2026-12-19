@@ -8,7 +8,7 @@ import type { CallLaunch } from '../../types/call-launch.js';
 /**
  * Extended request with parsed URL and body
  */
-export interface ExtendedServerRequest extends IncomingMessage {
+interface ExtendedServerRequest extends IncomingMessage {
   parsedUrl?: URL;
   query?: Record<string, string | string[] | undefined>;
   body?: unknown;
@@ -18,7 +18,7 @@ export interface ExtendedServerRequest extends IncomingMessage {
 /**
  * Extended response with helper methods
  */
-export interface ExtendedServerResponse extends HttpServerResponse {
+interface ExtendedServerResponse extends HttpServerResponse {
   json?: (data: unknown, statusCode?: number) => void;
   error?: (message: string, statusCode?: number) => void;
 }
@@ -26,7 +26,7 @@ export interface ExtendedServerResponse extends HttpServerResponse {
 /**
  * Route handler function signature
  */
-export type RouteHandler = (
+type RouteHandler = (
   req: ExtendedServerRequest,
   res: ExtendedServerResponse
 ) => Promise<boolean | void> | boolean | void;
@@ -34,7 +34,7 @@ export type RouteHandler = (
 /**
  * Route definition
  */
-export interface Route {
+interface Route {
   pattern: string | RegExp;
   methods?: string[];
   handler: RouteHandler;
@@ -44,7 +44,7 @@ export interface Route {
 /**
  * Server configuration
  */
-export interface ServerConfig {
+interface ServerConfig {
   port: number;
   name: string;
   cors?: CorsConfig;
@@ -65,7 +65,7 @@ export interface CorsConfig {
 /**
  * OAuth state data
  */
-export interface OAuthStateData {
+interface OAuthStateData {
   device_id?: string;
   user_id?: string;
   return_url?: string;
@@ -108,7 +108,7 @@ export interface RateLimitResult {
 /**
  * Encrypted data payload
  */
-export interface EncryptedPayload {
+interface EncryptedPayload {
   encrypted: true;
   iv: string;
   authTag: string;

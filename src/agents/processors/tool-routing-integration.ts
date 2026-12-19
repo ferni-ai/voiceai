@@ -41,7 +41,7 @@ export interface FTISRoutingContext extends AutoExecuteGate {
 }
 
 /** @deprecated Use FTISRoutingContext instead. */
-export type FTISV2RoutingContext = FTISRoutingContext;
+type FTISV2RoutingContext = FTISRoutingContext;
 
 export interface FTISRoutingResult {
   attempted: boolean;
@@ -64,7 +64,7 @@ export interface FTISRoutingResult {
 }
 
 /** @deprecated Use FTISRoutingResult instead. */
-export type FTISV2RoutingResult = FTISRoutingResult;
+type FTISV2RoutingResult = FTISRoutingResult;
 
 // ============================================================================
 // FTIS ROUTING IMPLEMENTATION
@@ -364,12 +364,12 @@ export function buildFTISToolHint(
 }
 
 /** @deprecated Use buildFTISToolHint instead. */
-export const buildFTISV2ToolHint = buildFTISToolHint;
+const buildFTISV2ToolHint = buildFTISToolHint;
 
 /**
  * Build tool response guidance (still useful for formatting responses).
  */
-export function buildFTISToolResponseGuidance(params: {
+function buildFTISToolResponseGuidance(params: {
   toolId: string;
   result: string;
   success: boolean;
@@ -417,12 +417,12 @@ export function buildFTISToolResponseGuidance(params: {
 }
 
 /** @deprecated Use buildFTISToolResponseGuidance instead. */
-export const buildFTISV2ToolResponseGuidance = buildFTISToolResponseGuidance;
+const buildFTISV2ToolResponseGuidance = buildFTISToolResponseGuidance;
 
 /**
  * Get FTIS instructions for the LLM (simplified, tool-free).
  */
-export async function getFTISInstructions(): Promise<string> {
+async function getFTISInstructions(): Promise<string> {
   return `# Automatic Tool Execution
 
 Tools execute automatically based on what the user says.
@@ -437,7 +437,7 @@ Never output JSON. Never try to call tools. Just be conversational.`;
 /**
  * @deprecated Use runFTISRouting() instead. Kept for backward compatibility.
  */
-export const runFTISV2Routing = runFTISRouting;
+const runFTISV2Routing = runFTISRouting;
 
 /**
  * Build tool response instructions for generateReply.
@@ -507,7 +507,7 @@ DO NOT read this context aloud. Just respond naturally.`;
 /**
  * @deprecated Use buildToolResponseInstructions() instead.
  */
-export function buildFTISToolSystemPrompt(params: {
+function buildFTISToolSystemPrompt(params: {
   toolId: string;
   result: string;
   success: boolean;

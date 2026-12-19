@@ -24,7 +24,7 @@ const log = createLogger({ module: 'JoyAmplification' });
 /**
  * Joy amplification candidate
  */
-export interface JoyMemory {
+interface JoyMemory {
   /** Memory ID */
   id: string;
   /** Memory content */
@@ -89,7 +89,7 @@ export interface JoyMemoryPool {
 // CONFIGURATION
 // ============================================================================
 
-export interface JoyAmplificationConfig {
+interface JoyAmplificationConfig {
   /** Minimum valence threshold to trigger amplification (-1 to 0) */
   triggerValenceThreshold: number;
   /** Minimum negative emotion intensity to trigger */
@@ -135,14 +135,14 @@ let config: JoyAmplificationConfig = { ...DEFAULT_CONFIG };
 /**
  * Update configuration
  */
-export function setJoyAmplificationConfig(newConfig: Partial<JoyAmplificationConfig>): void {
+function setJoyAmplificationConfig(newConfig: Partial<JoyAmplificationConfig>): void {
   config = { ...config, ...newConfig };
 }
 
 /**
  * Get current configuration
  */
-export function getJoyAmplificationConfig(): JoyAmplificationConfig {
+function getJoyAmplificationConfig(): JoyAmplificationConfig {
   return { ...config };
 }
 
@@ -159,7 +159,7 @@ const memorySurfaceCounts = new Map<string, Map<string, number>>();
 /**
  * Record that a joy memory was surfaced
  */
-export function recordJoyMemorySurfaced(userId: string, sessionId: string, memoryId: string): void {
+function recordJoyMemorySurfaced(userId: string, sessionId: string, memoryId: string): void {
   // Update last amplification time
   lastAmplificationByUser.set(userId, Date.now());
 
@@ -178,7 +178,7 @@ export function recordJoyMemorySurfaced(userId: string, sessionId: string, memor
 /**
  * Clear surface counts for a session
  */
-export function clearSessionSurfaceCounts(userId: string, sessionId: string): void {
+function clearSessionSurfaceCounts(userId: string, sessionId: string): void {
   const sessionKey = `${userId}_${sessionId}`;
   memorySurfaceCounts.delete(sessionKey);
 }
@@ -437,7 +437,7 @@ function generateDeliveryPhrase(memory: JoyMemory, currentState: CurrentStateInp
 /**
  * Build a joy memory pool from tagged memories
  */
-export function buildJoyMemoryPool(
+function buildJoyMemoryPool(
   userId: string,
   taggedMemories: Array<{
     id: string;
@@ -469,7 +469,7 @@ export function buildJoyMemoryPool(
 /**
  * Add a new memory to the joy pool if it qualifies
  */
-export function addToJoyPoolIfQualifies(
+function addToJoyPoolIfQualifies(
   pool: JoyMemoryPool,
   memory: {
     id: string;
@@ -595,7 +595,7 @@ function formatTimeAgo(date: Date): string {
 /**
  * Get joy amplification stats for observability
  */
-export function getJoyAmplificationStats(): {
+function getJoyAmplificationStats(): {
   usersWithRecentAmplification: number;
   activeSessionCounts: number;
   config: JoyAmplificationConfig;

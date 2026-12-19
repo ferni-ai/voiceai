@@ -23,7 +23,7 @@ export type GardenHealth = 'thriving' | 'growing' | 'needs-water';
 /**
  * Contribution frequency
  */
-export type ContributionType = 'one-time' | 'monthly';
+type ContributionType = 'one-time' | 'monthly';
 
 // =============================================================================
 // GARDEN STATUS (Public Fund State)
@@ -171,7 +171,7 @@ export interface StartMonthlyRequest {
 /**
  * Request to update monthly amount
  */
-export interface UpdateMonthlyRequest {
+interface UpdateMonthlyRequest {
   /** New monthly amount */
   newAmount: number;
 }
@@ -193,7 +193,7 @@ export interface SubscriptionResponse {
 /**
  * State for the Garden widget component
  */
-export interface GardenWidgetState {
+interface GardenWidgetState {
   /** Current garden status (public data) */
   garden: GardenStatus | null;
 
@@ -213,7 +213,7 @@ export interface GardenWidgetState {
 /**
  * State for the Plant a Seed flow
  */
-export interface PlantSeedFlowState {
+interface PlantSeedFlowState {
   /** Current step in the flow */
   step: 'amount' | 'payment' | 'confirmation';
 
@@ -237,12 +237,12 @@ export interface PlantSeedFlowState {
 /**
  * Suggested one-time amounts
  */
-export const SUGGESTED_AMOUNTS = [3, 5, 10, 25] as const;
+const SUGGESTED_AMOUNTS = [3, 5, 10, 25] as const;
 
 /**
  * Thresholds for gardener status
  */
-export const STATUS_THRESHOLDS = {
+const STATUS_THRESHOLDS = {
   seedling: { min: 1, max: 10 },
   gardener: { min: 11, max: 49 },
   groveKeeper: { min: 50, max: Infinity },
@@ -251,7 +251,7 @@ export const STATUS_THRESHOLDS = {
 /**
  * Monthly thresholds for instant status
  */
-export const MONTHLY_STATUS_THRESHOLDS = {
+const MONTHLY_STATUS_THRESHOLDS = {
   gardener: 5, // $5+/month = Gardener
   groveKeeper: 25, // $25+/month = Grove Keeper
 } as const;
@@ -259,7 +259,7 @@ export const MONTHLY_STATUS_THRESHOLDS = {
 /**
  * Garden health thresholds (percentage)
  */
-export const HEALTH_THRESHOLDS = {
+const HEALTH_THRESHOLDS = {
   thriving: 100,
   growing: 50,
   needsWater: 0,
@@ -317,7 +317,7 @@ export function calculateGardenHealth(percentFunded: number): GardenHealth {
 /**
  * Get display text for gardener status
  */
-export function getStatusDisplayName(status: GardenerStatus): string {
+function getStatusDisplayName(status: GardenerStatus): string {
   switch (status) {
     case 'grove-keeper':
       return 'Grove Keeper';
@@ -331,7 +331,7 @@ export function getStatusDisplayName(status: GardenerStatus): string {
 /**
  * Get message based on garden health
  */
-export function getHealthMessage(
+function getHealthMessage(
   health: GardenHealth,
   gardenersCount: number,
   percentFunded: number

@@ -24,7 +24,7 @@ const log = createLogger({ module: 'awareness-metrics' });
 // TYPES
 // ============================================================================
 
-export interface MomentumMetrics {
+interface MomentumMetrics {
   /** Session ID */
   sessionId: string;
   /** Persona ID */
@@ -48,7 +48,7 @@ export interface MomentumMetrics {
   maxTopicDepth: number;
 }
 
-export interface ThinkingTimeMetrics {
+interface ThinkingTimeMetrics {
   /** Total thinking calculations */
   totalCalculations: number;
   /** Average opening pause (ms) */
@@ -63,7 +63,7 @@ export interface ThinkingTimeMetrics {
   slowSpeechTriggers: number;
 }
 
-export interface TangentMetrics {
+interface TangentMetrics {
   /** Total tangent decisions */
   totalDecisions: number;
   /** Tangents suggested */
@@ -80,7 +80,7 @@ export interface TangentMetrics {
   relationshipBlocks: number;
 }
 
-export interface SelfAwarenessMetrics {
+interface SelfAwarenessMetrics {
   /** Total assessments */
   totalAssessments: number;
   /** Landing rate (responses that landed) */
@@ -95,7 +95,7 @@ export interface SelfAwarenessMetrics {
   selfAwarePromptsGenerated: number;
 }
 
-export interface AwarenessSessionMetrics {
+interface AwarenessSessionMetrics {
   sessionId: string;
   personaId: string;
   startTime: Date;
@@ -342,14 +342,14 @@ export function recordSelfAwarePrompt(sessionId: string, personaId: string): voi
 /**
  * Get metrics for a session
  */
-export function getAwarenessMetrics(sessionId: string): AwarenessSessionMetrics | undefined {
+function getAwarenessMetrics(sessionId: string): AwarenessSessionMetrics | undefined {
   return sessionMetrics.get(sessionId);
 }
 
 /**
  * Get summary across all sessions
  */
-export function getAwarenessSummary(): {
+function getAwarenessSummary(): {
   totalSessions: number;
   avgLandingRate: number;
   avgPeaksPerSession: number;
@@ -420,13 +420,13 @@ export function getAwarenessSummary(): {
 /**
  * Reset metrics for a session
  */
-export function resetAwarenessMetrics(sessionId: string): void {
+function resetAwarenessMetrics(sessionId: string): void {
   sessionMetrics.delete(sessionId);
 }
 
 /**
  * Reset all metrics
  */
-export function resetAllAwarenessMetrics(): void {
+function resetAllAwarenessMetrics(): void {
   sessionMetrics.clear();
 }

@@ -19,7 +19,7 @@
 /**
  * Type of custom agent
  */
-export type CustomAgentType = 'legacy' | 'mentor' | 'twin' | 'fictional' | 'professional';
+type CustomAgentType = 'legacy' | 'mentor' | 'twin' | 'fictional' | 'professional';
 
 /**
  * Agent status
@@ -29,12 +29,12 @@ export type CustomAgentStatus = 'draft' | 'active' | 'paused' | 'archived';
 /**
  * Voice status
  */
-export type VoiceStatus = 'pending' | 'processing' | 'ready' | 'failed';
+type VoiceStatus = 'pending' | 'processing' | 'ready' | 'failed';
 
 /**
  * Privacy setting
  */
-export type PrivacySetting = 'private' | 'shared' | 'marketplace';
+type PrivacySetting = 'private' | 'shared' | 'marketplace';
 
 /**
  * Memory type
@@ -90,7 +90,7 @@ export interface CustomAgentVoice {
 /**
  * Personality configuration for API/CRUD operations
  */
-export interface CustomAgentPersonality {
+interface CustomAgentPersonality {
   /** Warmth level (0-1) */
   warmth: number;
 
@@ -174,7 +174,7 @@ export interface CustomAgentMemory {
 /**
  * Behavior configuration for API/CRUD operations
  */
-export interface CustomAgentBehaviors {
+interface CustomAgentBehaviors {
   /** Greeting phrases */
   greetings: string[];
 
@@ -288,12 +288,12 @@ export interface CreateCustomAgentRequest {
 /**
  * Update custom agent request
  */
-export type UpdateCustomAgentRequest = Partial<Omit<CustomAgent, 'id' | 'userId' | 'createdAt'>>;
+type UpdateCustomAgentRequest = Partial<Omit<CustomAgent, 'id' | 'userId' | 'createdAt'>>;
 
 /**
  * Add memory request
  */
-export interface AddMemoryRequest {
+interface AddMemoryRequest {
   type: MemoryType;
   content: string;
   audioUrl?: string;
@@ -317,5 +317,5 @@ export interface VoiceUploadResponse {
 // ============================================================================
 
 // Alias exports for compatibility
-export type AgentType = CustomAgentType;
-export type AgentStatus = CustomAgentStatus;
+type AgentType = CustomAgentType;
+type AgentStatus = CustomAgentStatus;

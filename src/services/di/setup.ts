@@ -466,7 +466,7 @@ export async function resolveAgentBus() {
 /**
  * Resolve CognitiveMemory from container
  */
-export async function resolveCognitiveMemory() {
+async function resolveCognitiveMemory() {
   const container = getContainer();
   return container.resolve(Tokens.CognitiveMemory);
 }
@@ -474,7 +474,7 @@ export async function resolveCognitiveMemory() {
 /**
  * Resolve VoiceMemory from container
  */
-export async function resolveVoiceMemory() {
+async function resolveVoiceMemory() {
   const container = getContainer();
   return container.resolve(Tokens.VoiceMemory);
 }
@@ -482,7 +482,7 @@ export async function resolveVoiceMemory() {
 /**
  * Resolve UnifiedMemory from container
  */
-export async function resolveUnifiedMemory() {
+async function resolveUnifiedMemory() {
   const container = getContainer();
   return container.resolve(Tokens.UnifiedMemory);
 }
@@ -490,7 +490,7 @@ export async function resolveUnifiedMemory() {
 /**
  * Resolve LearnedMemories from container
  */
-export async function resolveLearnedMemories() {
+async function resolveLearnedMemories() {
   const container = getContainer();
   return container.resolve(Tokens.LearnedMemories);
 }
@@ -507,7 +507,7 @@ export async function resolvePersonaRegistry() {
  * Resolve TTS Gateway from container
  * Returns null if gateway is disabled (USE_TTS_GATEWAY != 'true')
  */
-export async function resolveTTSGateway() {
+async function resolveTTSGateway() {
   const container = getContainer();
   return container.resolve(Tokens.TTSGateway);
 }
@@ -515,7 +515,7 @@ export async function resolveTTSGateway() {
 /**
  * Resolve TTS Cache from container
  */
-export async function resolveTTSCache() {
+async function resolveTTSCache() {
   const container = getContainer();
   return container.resolve(Tokens.TTSCache);
 }
@@ -523,7 +523,7 @@ export async function resolveTTSCache() {
 /**
  * Resolve SessionHealthMonitor from container
  */
-export async function resolveSessionHealthMonitor() {
+async function resolveSessionHealthMonitor() {
   const container = getContainer();
   return container.resolve(Tokens.SessionHealthMonitor);
 }
@@ -531,7 +531,7 @@ export async function resolveSessionHealthMonitor() {
 /**
  * Resolve ParallelToolExecutor from container
  */
-export async function resolveParallelToolExecutor() {
+async function resolveParallelToolExecutor() {
   const container = getContainer();
   return container.resolve(Tokens.ParallelToolExecutor);
 }
@@ -539,7 +539,7 @@ export async function resolveParallelToolExecutor() {
 /**
  * Resolve ContextPruner from container
  */
-export async function resolveContextPruner() {
+async function resolveContextPruner() {
   const container = getContainer();
   return container.resolve(Tokens.ContextPruner);
 }

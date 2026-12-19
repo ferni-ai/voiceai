@@ -26,7 +26,7 @@ import type {
 // SERIALIZATION HELPERS
 // ============================================================================
 
-export function serializeEvent(event: Event): PersistedEvent {
+function serializeEvent(event: Event): PersistedEvent {
   return {
     ...event,
     date: event.date.toISOString(),
@@ -38,7 +38,7 @@ export function serializeEvent(event: Event): PersistedEvent {
   };
 }
 
-export function deserializeEvent(data: PersistedEvent): Event {
+function deserializeEvent(data: PersistedEvent): Event {
   return {
     ...data,
     date: new Date(data.date),
@@ -50,7 +50,7 @@ export function deserializeEvent(data: PersistedEvent): Event {
   };
 }
 
-export function serializePurchase(purchase: MajorPurchase): PersistedMajorPurchase {
+function serializePurchase(purchase: MajorPurchase): PersistedMajorPurchase {
   return {
     ...purchase,
     targetDate: purchase.targetDate?.toISOString(),
@@ -58,7 +58,7 @@ export function serializePurchase(purchase: MajorPurchase): PersistedMajorPurcha
   };
 }
 
-export function deserializePurchase(data: PersistedMajorPurchase): MajorPurchase {
+function deserializePurchase(data: PersistedMajorPurchase): MajorPurchase {
   return {
     ...data,
     targetDate: data.targetDate ? new Date(data.targetDate) : undefined,
@@ -66,7 +66,7 @@ export function deserializePurchase(data: PersistedMajorPurchase): MajorPurchase
   };
 }
 
-export function serializeVacation(vacation: Vacation): PersistedVacation {
+function serializeVacation(vacation: Vacation): PersistedVacation {
   return {
     ...vacation,
     startDate: vacation.startDate?.toISOString(),
@@ -83,7 +83,7 @@ export function serializeVacation(vacation: Vacation): PersistedVacation {
   };
 }
 
-export function deserializeVacation(data: PersistedVacation): Vacation {
+function deserializeVacation(data: PersistedVacation): Vacation {
   return {
     ...data,
     startDate: data.startDate ? new Date(data.startDate) : undefined,
@@ -100,7 +100,7 @@ export function deserializeVacation(data: PersistedVacation): Vacation {
   };
 }
 
-export function serializeAnnualPlan(plan: AnnualPlan): PersistedAnnualPlan {
+function serializeAnnualPlan(plan: AnnualPlan): PersistedAnnualPlan {
   return {
     ...plan,
     createdAt: plan.createdAt.toISOString(),
@@ -111,7 +111,7 @@ export function serializeAnnualPlan(plan: AnnualPlan): PersistedAnnualPlan {
   };
 }
 
-export function deserializeAnnualPlan(data: PersistedAnnualPlan): AnnualPlan {
+function deserializeAnnualPlan(data: PersistedAnnualPlan): AnnualPlan {
   return {
     ...data,
     createdAt: new Date(data.createdAt),
@@ -173,7 +173,7 @@ function storesFromData(data: UserEventPlanningData | null): EventPlanningStores
  * A `userId` anywhere else (args, `opts.userId`) is never read: the model
  * could choose it.
  */
-export function eventPlanningCaller(opts: unknown): string | undefined {
+function eventPlanningCaller(opts: unknown): string | undefined {
   const id = (opts as { ctx?: { userData?: { userId?: unknown } } } | undefined)?.ctx?.userData
     ?.userId;
   return typeof id === 'string' && isMemberIdentity(id.trim()) ? id.trim() : undefined;
@@ -218,7 +218,7 @@ export function saveCaller(userId: string | undefined, stores: EventPlanningStor
 
 let persistence: PersistenceStore<UserEventPlanningData> | null = null;
 
-export function getPersistence(): PersistenceStore<UserEventPlanningData> {
+function getPersistence(): PersistenceStore<UserEventPlanningData> {
   if (!persistence) {
     persistence = createPersistenceStore<UserEventPlanningData>({
       collection: 'event_planning',

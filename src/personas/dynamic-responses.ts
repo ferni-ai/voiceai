@@ -30,7 +30,7 @@ export interface PersonaVoiceTraits {
   directness: number; // 0-1
 }
 
-export type ResponseCategory =
+type ResponseCategory =
   | 'backchannel_neutral'
   | 'backchannel_engaged'
   | 'backchannel_empathetic'
@@ -61,7 +61,7 @@ interface ResponseVariant {
 /**
  * Extract voice traits from persona config
  */
-export function extractVoiceTraits(persona: PersonaConfig): PersonaVoiceTraits {
+function extractVoiceTraits(persona: PersonaConfig): PersonaVoiceTraits {
   const personality = (persona.personality || {}) as {
     warmth?: number;
     energy?: number;
@@ -358,7 +358,7 @@ function getUsageCount(sessionId: string, category: string, text: string): numbe
 /**
  * Clear session usage tracking
  */
-export function clearSessionUsage(sessionId: string): void {
+function clearSessionUsage(sessionId: string): void {
   for (const key of usageTracking.keys()) {
     if (key.startsWith(`${sessionId}:`)) {
       usageTracking.delete(key);
@@ -373,7 +373,7 @@ export function clearSessionUsage(sessionId: string): void {
 /**
  * Get a dynamic backchannel for a persona
  */
-export function getDynamicBackchannel(
+function getDynamicBackchannel(
   persona: PersonaConfig,
   sessionId: string,
   type: 'neutral' | 'engaged' | 'empathetic' | 'thinking' = 'neutral'
@@ -406,7 +406,7 @@ export function getDynamicBackchannel(
 /**
  * Get a dynamic comfort phrase for a persona
  */
-export function getDynamicComfortPhrase(persona: PersonaConfig, sessionId: string): string {
+function getDynamicComfortPhrase(persona: PersonaConfig, sessionId: string): string {
   const traits = extractVoiceTraits(persona);
   const eligible = getEligibleVariants(COMFORT_VARIANTS, traits);
 
@@ -432,7 +432,7 @@ export function getDynamicComfortPhrase(persona: PersonaConfig, sessionId: strin
 /**
  * Get a dynamic acknowledgment for a persona
  */
-export function getDynamicAcknowledgment(persona: PersonaConfig, sessionId: string): string {
+function getDynamicAcknowledgment(persona: PersonaConfig, sessionId: string): string {
   const traits = extractVoiceTraits(persona);
   const eligible = getEligibleVariants(ACKNOWLEDGMENT_VARIANTS, traits);
 
@@ -457,7 +457,7 @@ export function getDynamicAcknowledgment(persona: PersonaConfig, sessionId: stri
 /**
  * Get a dynamic thinking sound for a persona
  */
-export function getDynamicThinkingSound(persona: PersonaConfig, sessionId: string): string {
+function getDynamicThinkingSound(persona: PersonaConfig, sessionId: string): string {
   return getDynamicBackchannel(persona, sessionId, 'thinking');
 }
 
@@ -469,7 +469,7 @@ export function getDynamicThinkingSound(persona: PersonaConfig, sessionId: strin
  * Get a dynamic silence presence phrase for a persona
  * Used when offering warm presence during silence
  */
-export function getDynamicSilencePresence(persona: PersonaConfig, sessionId: string): string {
+function getDynamicSilencePresence(persona: PersonaConfig, sessionId: string): string {
   const traits = extractVoiceTraits(persona);
   const eligible = getEligibleVariants(SILENCE_PRESENCE_VARIANTS, traits);
 
@@ -495,7 +495,7 @@ export function getDynamicSilencePresence(persona: PersonaConfig, sessionId: str
  * Get a dynamic silence question for a persona
  * Used when asking a thoughtful question during silence
  */
-export function getDynamicSilenceQuestion(persona: PersonaConfig, sessionId: string): string {
+function getDynamicSilenceQuestion(persona: PersonaConfig, sessionId: string): string {
   const traits = extractVoiceTraits(persona);
   const eligible = getEligibleVariants(SILENCE_QUESTION_VARIANTS, traits);
 
@@ -521,7 +521,7 @@ export function getDynamicSilenceQuestion(persona: PersonaConfig, sessionId: str
  * Get a dynamic silence observation for a persona
  * Used when sharing a gentle observation during silence
  */
-export function getDynamicSilenceObservation(persona: PersonaConfig, sessionId: string): string {
+function getDynamicSilenceObservation(persona: PersonaConfig, sessionId: string): string {
   const traits = extractVoiceTraits(persona);
   const eligible = getEligibleVariants(SILENCE_OBSERVATION_VARIANTS, traits);
 
@@ -639,10 +639,7 @@ const PERSONA_EXCLUSIVE_PHRASES: Record<string, string[]> = {
 /**
  * Get a persona-exclusive phrase (their signature lines)
  */
-export function getPersonaExclusivePhrase(
-  persona: PersonaConfig,
-  sessionId: string
-): string | null {
+function getPersonaExclusivePhrase(persona: PersonaConfig, sessionId: string): string | null {
   const personaId = persona.identity?.id;
   if (!personaId) return null;
 
@@ -687,7 +684,7 @@ export const PERSONA_TRAIT_PROFILES: Record<string, PersonaVoiceTraits> = {
  * Get a dynamic backchannel using just personaId
  * This is the main entry point for integration with other systems
  */
-export function getDynamicBackchannelByPersonaId(
+function getDynamicBackchannelByPersonaId(
   personaId: string,
   sessionId: string,
   type: 'neutral' | 'engaged' | 'empathetic' | 'thinking' = 'neutral'
@@ -729,7 +726,7 @@ export function getDynamicBackchannelByPersonaId(
 /**
  * Map emotion/topic context to backchannel type
  */
-export function mapContextToBackchannelType(context: {
+function mapContextToBackchannelType(context: {
   topicSeriousness?: 'serious' | 'casual' | 'emotional';
   userEmotion?: string;
   userJustSharedSomethingPersonal?: boolean;

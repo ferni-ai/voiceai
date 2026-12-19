@@ -42,7 +42,7 @@ export type VideoMode = 'avatar' | 'video' | 'hybrid' | 'screen-share';
 /**
  * Session participant (for group sessions)
  */
-export interface VideoParticipant {
+interface VideoParticipant {
   id: string;
   displayName: string;
   isVideoEnabled: boolean;
@@ -112,7 +112,7 @@ export interface VideoCapabilities {
 /**
  * Video session events
  */
-export type VideoSessionEvent =
+type VideoSessionEvent =
   | { type: 'video_enabled'; trackId: string }
   | { type: 'video_disabled' }
   | { type: 'screen_share_started'; trackId: string }
@@ -128,7 +128,7 @@ export type VideoSessionEvent =
 /**
  * Video session event callback
  */
-export type VideoSessionEventCallback = (event: VideoSessionEvent) => void;
+type VideoSessionEventCallback = (event: VideoSessionEvent) => void;
 
 // ============================================================================
 // RECORDING
@@ -137,7 +137,7 @@ export type VideoSessionEventCallback = (event: VideoSessionEvent) => void;
 /**
  * Recording metadata
  */
-export interface RecordingMetadata {
+interface RecordingMetadata {
   id: string;
   sessionId: string;
   userId: string;
@@ -159,7 +159,7 @@ export interface RecordingMetadata {
 /**
  * API request to enable video
  */
-export interface EnableVideoRequest {
+interface EnableVideoRequest {
   userId: string;
   sessionId: string;
   quality?: 'low' | 'medium' | 'high' | 'auto';
@@ -168,7 +168,7 @@ export interface EnableVideoRequest {
 /**
  * API response for video operations
  */
-export interface VideoOperationResponse {
+interface VideoOperationResponse {
   success: boolean;
   trackId?: string;
   error?: string;
@@ -177,7 +177,7 @@ export interface VideoOperationResponse {
 /**
  * API request to start screen sharing
  */
-export interface StartScreenShareRequest {
+interface StartScreenShareRequest {
   userId: string;
   sessionId: string;
   shareAudio?: boolean;
@@ -186,7 +186,7 @@ export interface StartScreenShareRequest {
 /**
  * API request to start recording
  */
-export interface StartRecordingRequest {
+interface StartRecordingRequest {
   userId: string;
   sessionId: string;
   includeVideo?: boolean;
@@ -196,7 +196,7 @@ export interface StartRecordingRequest {
 /**
  * API response for recording operations
  */
-export interface RecordingResponse {
+interface RecordingResponse {
   success: boolean;
   recordingId?: string;
   url?: string;
@@ -227,7 +227,7 @@ export interface GroupSessionConfig extends VideoSessionConfig {
 /**
  * Group session state
  */
-export interface GroupSessionState extends VideoSessionState {
+interface GroupSessionState extends VideoSessionState {
   /** Session host user ID */
   hostUserId: string;
 

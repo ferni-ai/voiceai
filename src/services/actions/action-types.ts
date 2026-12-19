@@ -84,7 +84,7 @@ export interface UberRidePayload {
 /**
  * Lyft ride types
  */
-export type LyftRideType = 'lyft' | 'lyft_plus' | 'lyft_lux' | 'lyft_lux_suv' | 'lyft_shared';
+type LyftRideType = 'lyft' | 'lyft_plus' | 'lyft_lux' | 'lyft_lux_suv' | 'lyft_shared';
 
 /**
  * Lyft ride action payload
@@ -129,7 +129,7 @@ export interface GroceryOrderPayload {
 /**
  * Email action payload
  */
-export interface EmailPayload {
+interface EmailPayload {
   to: string | string[];
   cc?: string[];
   bcc?: string[];
@@ -148,7 +148,7 @@ export interface EmailPayload {
 /**
  * SMS action payload
  */
-export interface SmsPayload {
+interface SmsPayload {
   to: string;
   body: string;
   mediaUrls?: string[];
@@ -158,7 +158,7 @@ export interface SmsPayload {
 /**
  * Calendar event action payload
  */
-export interface CalendarEventPayload {
+interface CalendarEventPayload {
   title: string;
   description?: string;
   location?: string;
@@ -176,7 +176,7 @@ export interface CalendarEventPayload {
 /**
  * Generic custom action payload
  */
-export interface CustomActionPayload {
+interface CustomActionPayload {
   actionName: string;
   data: Record<string, unknown>;
 }
@@ -273,7 +273,7 @@ export interface ActionConfirmationDetails {
 /**
  * User's confirmation response
  */
-export interface ActionConfirmation {
+interface ActionConfirmation {
   actionId: string;
   confirmed: boolean;
   modifiedPayload?: Partial<ActionPayload>;
@@ -298,7 +298,7 @@ export interface ActionExecutionContext {
 /**
  * Action executor function signature
  */
-export type ActionExecutor<T extends ActionPayload = ActionPayload> = (
+type ActionExecutor<T extends ActionPayload = ActionPayload> = (
   action: Action<T>,
   context: ActionExecutionContext
 ) => Promise<ActionResult>;

@@ -101,7 +101,7 @@ export interface MemoryHighlight {
 /**
  * Record of a user's reaction to a memory
  */
-export interface MemoryReactionRecord {
+interface MemoryReactionRecord {
   reaction: MemoryReaction;
   reactedAt: Date;
   context?: string; // Where they reacted (browse, conversation, notification)
@@ -241,7 +241,7 @@ export interface MemoryQueryResult {
 /**
  * Options for the timeline view
  */
-export interface TimelineQueryOptions {
+interface TimelineQueryOptions {
   limit?: number;
   cursor?: string;
   groupBy?: 'month' | 'year';
@@ -250,7 +250,7 @@ export interface TimelineQueryOptions {
 /**
  * A grouped timeline entry
  */
-export interface TimelineGroup {
+interface TimelineGroup {
   label: string; // "January 2025", "2024"
   startDate: Date;
   endDate: Date;
@@ -261,7 +261,7 @@ export interface TimelineGroup {
 /**
  * Result of a timeline query
  */
-export interface TimelineQueryResult {
+interface TimelineQueryResult {
   groups: TimelineGroup[];
   totalMemories: number;
   hasMore: boolean;
@@ -275,7 +275,7 @@ export interface TimelineQueryResult {
 /**
  * Response for GET /api/memories/highlights
  */
-export interface HighlightsResponse {
+interface HighlightsResponse {
   memories: MemoryHighlightDTO[];
   hasMore: boolean;
 }
@@ -283,7 +283,7 @@ export interface HighlightsResponse {
 /**
  * Response for GET /api/memories/on-this-day
  */
-export interface OnThisDayResponse {
+interface OnThisDayResponse {
   memories: MemoryHighlightDTO[];
   today: {
     month: number;
@@ -296,7 +296,7 @@ export interface OnThisDayResponse {
 /**
  * Response for GET /api/memories/timeline
  */
-export interface TimelineResponse {
+interface TimelineResponse {
   groups: Array<{
     label: string;
     memories: MemoryHighlightDTO[];
@@ -310,7 +310,7 @@ export interface TimelineResponse {
 /**
  * DTO for memory highlights sent to frontend
  */
-export interface MemoryHighlightDTO {
+interface MemoryHighlightDTO {
   id: string;
   content: string;
   title?: string;
@@ -332,7 +332,7 @@ export interface MemoryHighlightDTO {
 /**
  * Context for proactive surfacing during conversation
  */
-export interface ProactiveSurfacingContext {
+interface ProactiveSurfacingContext {
   userId: string;
   sessionId: string;
   currentTopic?: string;
@@ -370,7 +370,7 @@ export type SurfacingReason =
 /**
  * Firestore collection: bogle_users/{userId}/memory_highlights/{memoryId}
  */
-export interface FirestoreMemoryHighlight {
+interface FirestoreMemoryHighlight {
   id: string;
   userId: string;
   content: string;
@@ -400,7 +400,7 @@ export interface FirestoreMemoryHighlight {
 }
 
 // Type for Firestore Timestamp (used in FirestoreMemoryHighlight)
-export interface FirestoreTimestamp {
+interface FirestoreTimestamp {
   toDate(): Date;
   seconds: number;
   nanoseconds: number;

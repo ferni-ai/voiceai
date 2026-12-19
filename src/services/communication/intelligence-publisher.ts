@@ -62,14 +62,14 @@ export interface KeyMomentPayload {
   emotionIntensity: number;
 }
 
-export interface TrustRecordingPayload {
+interface TrustRecordingPayload {
   personaId: string;
   signalType: 'boundary_respected' | 'vulnerability_shared' | 'growth_noted' | 'callback_made';
   context: string;
   confidence: number;
 }
 
-export interface ResponseQualityPayload {
+interface ResponseQualityPayload {
   personaId: string;
   userMessage: string;
   agentResponse: string;
@@ -82,14 +82,14 @@ export interface OutreachExtractionPayload {
   message: string;
 }
 
-export interface ToolUsagePayload {
+interface ToolUsagePayload {
   toolId: string;
   durationMs?: number;
   success: boolean;
   error?: string;
 }
 
-export interface ProfileSavePayload {
+interface ProfileSavePayload {
   updatedFields: string[];
   profileData: Record<string, unknown>;
 }
@@ -279,7 +279,7 @@ export function publishKeyMoment(
 /**
  * Publish trust recording event (fire-and-forget).
  */
-export function publishTrustRecording(
+function publishTrustRecording(
   userId: string,
   sessionId: string,
   payload: TrustRecordingPayload
@@ -293,7 +293,7 @@ export function publishTrustRecording(
 /**
  * Publish response quality event (fire-and-forget).
  */
-export function publishResponseQuality(
+function publishResponseQuality(
   userId: string,
   sessionId: string,
   payload: ResponseQualityPayload
@@ -322,11 +322,7 @@ export function publishOutreachExtraction(
 /**
  * Publish tool usage event (fire-and-forget).
  */
-export function publishToolUsage(
-  userId: string,
-  sessionId: string,
-  payload: ToolUsagePayload
-): void {
+function publishToolUsage(userId: string, sessionId: string, payload: ToolUsagePayload): void {
   safeFireAndForget(
     async () => publishIntelligenceEvent({ type: 'tool_usage', userId, sessionId, payload }),
     { context: 'publish-tool-usage' }
@@ -336,11 +332,7 @@ export function publishToolUsage(
 /**
  * Publish profile save event (fire-and-forget).
  */
-export function publishProfileSave(
-  userId: string,
-  sessionId: string,
-  payload: ProfileSavePayload
-): void {
+function publishProfileSave(userId: string, sessionId: string, payload: ProfileSavePayload): void {
   safeFireAndForget(
     async () => publishIntelligenceEvent({ type: 'profile_save', userId, sessionId, payload }),
     { context: 'publish-profile-save' }

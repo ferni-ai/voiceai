@@ -18,7 +18,7 @@ export type GroupSessionType = 'family' | 'couple' | 'team' | 'peer_support';
 /**
  * Session status
  */
-export type GroupSessionStatus = 'waiting' | 'active' | 'paused' | 'ended';
+type GroupSessionStatus = 'waiting' | 'active' | 'paused' | 'ended';
 
 /**
  * Participant roles
@@ -76,7 +76,7 @@ export interface GroupParticipant {
 /**
  * Waiting room entry
  */
-export interface WaitingRoomEntry {
+interface WaitingRoomEntry {
   userId: string;
   displayName: string;
   requestedAt: Date;
@@ -151,7 +151,7 @@ export interface GroupSession {
 /**
  * Request to create a group session
  */
-export interface CreateGroupSessionRequest {
+interface CreateGroupSessionRequest {
   hostUserId: string;
   type: GroupSessionType;
   config?: Partial<GroupSessionConfig>;
@@ -160,7 +160,7 @@ export interface CreateGroupSessionRequest {
 /**
  * Response for session creation
  */
-export interface CreateGroupSessionResponse {
+interface CreateGroupSessionResponse {
   success: boolean;
   session?: GroupSession;
   joinLink?: string;
@@ -170,7 +170,7 @@ export interface CreateGroupSessionResponse {
 /**
  * Request to join a session
  */
-export interface JoinGroupSessionRequest {
+interface JoinGroupSessionRequest {
   sessionId: string;
   userId: string;
   displayName: string;
@@ -179,7 +179,7 @@ export interface JoinGroupSessionRequest {
 /**
  * Response for join request
  */
-export interface JoinGroupSessionResponse {
+interface JoinGroupSessionResponse {
   success: boolean;
   needsApproval: boolean;
   session?: GroupSession;
@@ -193,7 +193,7 @@ export interface JoinGroupSessionResponse {
 /**
  * Group session events
  */
-export type GroupSessionEvent =
+type GroupSessionEvent =
   | { type: 'session_created'; session: GroupSession }
   | { type: 'session_started'; sessionId: string }
   | { type: 'session_ended'; sessionId: string }
@@ -211,7 +211,7 @@ export type GroupSessionEvent =
 /**
  * Event callback
  */
-export type GroupSessionEventCallback = (event: GroupSessionEvent) => void;
+type GroupSessionEventCallback = (event: GroupSessionEvent) => void;
 
 // ============================================================================
 // FOLLOW-UP TYPES
@@ -220,7 +220,7 @@ export type GroupSessionEventCallback = (event: GroupSessionEvent) => void;
 /**
  * Individual follow-up after group session
  */
-export interface IndividualFollowUp {
+interface IndividualFollowUp {
   userId: string;
   sessionId: string;
   summary: string;
@@ -234,7 +234,7 @@ export interface IndividualFollowUp {
 /**
  * Group follow-up (shared with all)
  */
-export interface GroupFollowUp {
+interface GroupFollowUp {
   sessionId: string;
   summary: string;
   sharedInsights: string[];
@@ -250,7 +250,7 @@ export interface GroupFollowUp {
 /**
  * Facilitation guidance for Ferni during group sessions
  */
-export interface FacilitationGuidance {
+interface FacilitationGuidance {
   /** Current phase of the session */
   phase: 'opening' | 'exploration' | 'deepening' | 'action_planning' | 'closing';
 

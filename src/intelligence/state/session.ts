@@ -88,20 +88,20 @@ export interface PatternState {
   reportedActions: Map<string, ActionData>;
 }
 
-export interface PatternData {
+interface PatternData {
   type: string;
   occurrences: number;
   lastSeen: Date;
   confidence: number;
 }
 
-export interface IntentionData {
+interface IntentionData {
   intention: string;
   statedAt: Date;
   turnNumber: number;
 }
 
-export interface ActionData {
+interface ActionData {
   action: string;
   reportedAt: Date;
   turnNumber: number;
@@ -587,7 +587,7 @@ export function updateSessionFlowState(
  * Deep human system state for session.
  * Tracks active modes, energy levels, speech imperfections, and laughter.
  */
-export interface DeepHumanState {
+interface DeepHumanState {
   // Secret Mode state
   activeSecretMode: string | null;
   secretModeActivatedTurn: number;
@@ -624,7 +624,7 @@ const DEEP_HUMAN_STATE_KEY = 'deep-human';
 /**
  * Get deep human state for session
  */
-export function getDeepHumanState(sessionId: string): DeepHumanState {
+function getDeepHumanState(sessionId: string): DeepHumanState {
   let state = getCustomState<DeepHumanState>(sessionId, DEEP_HUMAN_STATE_KEY);
   if (!state) {
     state = {
@@ -660,10 +660,7 @@ export function getDeepHumanState(sessionId: string): DeepHumanState {
 /**
  * Update deep human state
  */
-export function updateDeepHumanState(
-  sessionId: string,
-  updates: Partial<DeepHumanState>
-): DeepHumanState {
+function updateDeepHumanState(sessionId: string, updates: Partial<DeepHumanState>): DeepHumanState {
   const state = getDeepHumanState(sessionId);
   Object.assign(state, updates);
   return state;
@@ -672,11 +669,7 @@ export function updateDeepHumanState(
 /**
  * Set active secret mode
  */
-export function setActiveSecretMode(
-  sessionId: string,
-  mode: string | null,
-  turnCount: number
-): void {
+function setActiveSecretMode(sessionId: string, mode: string | null, turnCount: number): void {
   updateDeepHumanState(sessionId, {
     activeSecretMode: mode,
     secretModeActivatedTurn: mode ? turnCount : -1,
@@ -686,14 +679,14 @@ export function setActiveSecretMode(
 /**
  * Get active secret mode
  */
-export function getActiveSecretMode(sessionId: string): string | null {
+function getActiveSecretMode(sessionId: string): string | null {
   return getDeepHumanState(sessionId).activeSecretMode;
 }
 
 /**
  * Update energy level
  */
-export function updateEnergyLevel(
+function updateEnergyLevel(
   sessionId: string,
   energy: DeepHumanState['detectedUserEnergy'],
   turnCount: number
@@ -709,7 +702,7 @@ export function updateEnergyLevel(
 /**
  * Record speech imperfection usage
  */
-export function recordSpeechImperfection(sessionId: string, type: string, turnCount: number): void {
+function recordSpeechImperfection(sessionId: string, type: string, turnCount: number): void {
   const state = getDeepHumanState(sessionId);
   const typesUsed = [...state.speechTypesUsed, type];
   updateDeepHumanState(sessionId, {
@@ -722,7 +715,7 @@ export function recordSpeechImperfection(sessionId: string, type: string, turnCo
 /**
  * Record laughter usage
  */
-export function recordLaughter(sessionId: string, type: string, turnCount: number): void {
+function recordLaughter(sessionId: string, type: string, turnCount: number): void {
   const state = getDeepHumanState(sessionId);
   const typesUsed = [...state.laughTypesUsed, type];
   updateDeepHumanState(sessionId, {

@@ -25,7 +25,7 @@ const log = createLogger({ module: 'AdvancedHumanizationLoader' });
 // TYPES
 // ============================================================================
 
-export interface SubtextResponses {
+interface SubtextResponses {
   description?: string;
   deflection?: string[];
   minimizing?: string[];
@@ -33,7 +33,7 @@ export interface SubtextResponses {
   seeking_permission?: string[];
 }
 
-export interface EmotionalAftercare {
+interface EmotionalAftercare {
   transition_phrases?: {
     holding?: string[];
     integrating?: string[];
@@ -47,25 +47,25 @@ export interface HopeInjection {
   reframing?: string[];
 }
 
-export interface EnergyRegulation {
+interface EnergyRegulation {
   matching_low?: string[];
   leading_up?: string[];
   grounding?: string[];
 }
 
-export interface MicroAffirmations {
+interface MicroAffirmations {
   acknowledgments?: string[];
   validations?: string[];
   encouragements?: string[];
 }
 
-export interface ParadoxicalInterventions {
+interface ParadoxicalInterventions {
   paradoxical_questions?: string[];
   meta_observations?: string[];
   normalize_inaction?: string[];
 }
 
-export interface UsageRules {
+interface UsageRules {
   subtext_min_relationship?: string;
   aftercare_trigger_threshold?: number;
   energy_immediate?: boolean;
@@ -170,7 +170,7 @@ function pickRandom<T>(items: T[] | undefined): T | undefined {
  * @param subtextType - The type of subtext detected
  * @returns A persona-specific subtext response, or undefined
  */
-export function getSubtextResponse(
+function getSubtextResponse(
   humanization: AdvancedHumanization | null,
   subtextType: 'deflection' | 'minimizing' | 'testing_waters' | 'seeking_permission'
 ): string | undefined {
@@ -185,7 +185,7 @@ export function getSubtextResponse(
  * @param aftercareType - The type of aftercare needed
  * @returns A persona-specific aftercare phrase, or undefined
  */
-export function getAftercarePhraseResponse(
+function getAftercarePhraseResponse(
   humanization: AdvancedHumanization | null,
   aftercareType: 'holding' | 'integrating' | 'grounding'
 ): string | undefined {
@@ -199,7 +199,7 @@ export function getAftercarePhraseResponse(
  * @param humanization - The loaded humanization content
  * @returns A persona-specific check-in question, or undefined
  */
-export function getAftercareCheckIn(humanization: AdvancedHumanization | null): string | undefined {
+function getAftercareCheckIn(humanization: AdvancedHumanization | null): string | undefined {
   if (!humanization?.emotional_aftercare?.check_in_questions) return undefined;
   return pickRandom(humanization.emotional_aftercare.check_in_questions);
 }
@@ -211,7 +211,7 @@ export function getAftercareCheckIn(humanization: AdvancedHumanization | null): 
  * @param hopeType - The type of hope to inject
  * @returns A persona-specific hope phrase, or undefined
  */
-export function getHopeInjection(
+function getHopeInjection(
   humanization: AdvancedHumanization | null,
   hopeType: 'possibility_anchors' | 'reframing'
 ): string | undefined {
@@ -226,7 +226,7 @@ export function getHopeInjection(
  * @param energyType - The energy regulation approach
  * @returns A persona-specific energy response, or undefined
  */
-export function getEnergyRegulation(
+function getEnergyRegulation(
   humanization: AdvancedHumanization | null,
   energyType: 'matching_low' | 'leading_up' | 'grounding'
 ): string | undefined {
@@ -241,7 +241,7 @@ export function getEnergyRegulation(
  * @param affirmationType - The type of affirmation
  * @returns A persona-specific affirmation, or undefined
  */
-export function getMicroAffirmation(
+function getMicroAffirmation(
   humanization: AdvancedHumanization | null,
   affirmationType: 'acknowledgments' | 'validations' | 'encouragements'
 ): string | undefined {
@@ -256,7 +256,7 @@ export function getMicroAffirmation(
  * @param interventionType - The type of paradoxical intervention
  * @returns A persona-specific paradoxical phrase, or undefined
  */
-export function getParadoxicalIntervention(
+function getParadoxicalIntervention(
   humanization: AdvancedHumanization | null,
   interventionType: 'paradoxical_questions' | 'meta_observations' | 'normalize_inaction'
 ): string | undefined {

@@ -39,7 +39,7 @@ const log = createLogger({ module: 'ceo-proactive-triggers' });
 // TYPES
 // ============================================================================
 
-export type CEOTriggerType =
+type CEOTriggerType =
   | 'energy_downtrend' // Energy dropping over several days
   | 'energy_crash' // Sudden energy drop (≤3)
   | 'stale_blocker' // Blocker unresolved 14+ days
@@ -70,7 +70,7 @@ export interface CEOTriggerAnalysis {
 // CONFIGURATION
 // ============================================================================
 
-export const TRIGGER_CONFIG = {
+const TRIGGER_CONFIG = {
   // Energy thresholds
   ENERGY_LOW_THRESHOLD: 4,
   ENERGY_CRASH_THRESHOLD: 3,
@@ -304,7 +304,7 @@ async function buildUserContextForOutreach(
 /**
  * Trigger a proactive outbound call based on CEO coaching patterns.
  */
-export async function triggerProactiveOutreach(
+async function triggerProactiveOutreach(
   userId: string,
   phoneNumber: string,
   trigger: CEOTrigger,
@@ -378,7 +378,7 @@ export async function triggerProactiveOutreach(
  * Process all users for CEO coaching triggers.
  * Intended to be called by a Cloud Scheduler job (e.g., daily at 9 AM).
  */
-export async function processCEOTriggersBatch(
+async function processCEOTriggersBatch(
   getUserIds: () => Promise<string[]>,
   getUserPhone: (userId: string) => Promise<string | null>,
   getUserName: (userId: string) => Promise<string | undefined>

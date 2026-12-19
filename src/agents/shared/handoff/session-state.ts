@@ -66,7 +66,7 @@ const log = getLogger();
 /**
  * @deprecated Use getHandoffQueueState instead
  */
-export function hasPendingHandoffs(sessionId: string): boolean {
+function hasPendingHandoffs(sessionId: string): boolean {
   const state = getHandoffQueueState(sessionId);
   return state.pendingHandoffs.length > 0;
 }
@@ -74,7 +74,7 @@ export function hasPendingHandoffs(sessionId: string): boolean {
 /**
  * @deprecated Use getHandoffQueueState instead
  */
-export function getPendingHandoffCount(sessionId: string): number {
+function getPendingHandoffCount(sessionId: string): number {
   const state = getHandoffQueueState(sessionId);
   return state.pendingHandoffs.length;
 }
@@ -82,7 +82,7 @@ export function getPendingHandoffCount(sessionId: string): number {
 /**
  * @deprecated Use clearSession + loop instead
  */
-export function clearPendingHandoffs(sessionId: string): void {
+function clearPendingHandoffs(sessionId: string): void {
   log.warn({ sessionId }, 'clearPendingHandoffs is deprecated');
   // Note: In the unified module, clearing session clears everything
   // If you just want to clear pending handoffs, access state directly
@@ -91,7 +91,7 @@ export function clearPendingHandoffs(sessionId: string): void {
 /**
  * Get handoff state summary for debugging.
  */
-export function getHandoffStateSummary(sessionId: string): {
+function getHandoffStateSummary(sessionId: string): {
   isInProgress: boolean;
   pendingCount: number;
   targetPersonaId: string | null;
@@ -111,7 +111,7 @@ export function getHandoffStateSummary(sessionId: string): {
 /**
  * Get all active handoff sessions (for debugging/monitoring).
  */
-export function getActiveHandoffSessions(): string[] {
+function getActiveHandoffSessions(): string[] {
   log.warn('getActiveHandoffSessions is deprecated - use unified handoff module instead');
   // This is no longer easily accessible from the unified module
   // Return empty for backward compatibility
@@ -126,11 +126,7 @@ export function getActiveHandoffSessions(): string[] {
 /**
  * @deprecated Progress heartbeat is now managed by the unified module
  */
-export function startProgressHeartbeat(
-  sessionId: string,
-  callback: () => void,
-  intervalMs = 2000
-): void {
+function startProgressHeartbeat(sessionId: string, callback: () => void, intervalMs = 2000): void {
   const interval = setInterval(callback, intervalMs);
   setProgressInterval(sessionId, interval);
 }
@@ -138,7 +134,7 @@ export function startProgressHeartbeat(
 /**
  * @deprecated Use clearSession instead
  */
-export function stopProgressHeartbeat(sessionId: string): void {
+function stopProgressHeartbeat(sessionId: string): void {
   // Progress interval is cleared when handoff completes
   log.warn({ sessionId }, 'stopProgressHeartbeat is deprecated');
 }
@@ -146,7 +142,7 @@ export function stopProgressHeartbeat(sessionId: string): void {
 /**
  * Get persona info for handoff (used by progress reporting).
  */
-export function getHandoffPersonaInfo(sessionId: string): {
+function getHandoffPersonaInfo(sessionId: string): {
   targetPersonaId: string | null;
   previousPersonaId: string | null;
 } {
@@ -160,7 +156,7 @@ export function getHandoffPersonaInfo(sessionId: string): {
 /**
  * Progress info type for handoff status reporting.
  */
-export interface HandoffProgressInfo {
+interface HandoffProgressInfo {
   isInProgress: boolean;
   targetPersonaId: string | null;
   previousPersonaId: string | null;

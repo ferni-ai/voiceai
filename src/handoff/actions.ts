@@ -39,11 +39,7 @@ const log = getLogger();
  * @param context - Optional handoff context
  * @returns Whether handoff was started (false if rate-limited or already in progress)
  */
-export function startHandoff(
-  sessionId: string,
-  targetAgentId: string,
-  context?: HandoffContext
-): boolean {
+function startHandoff(sessionId: string, targetAgentId: string, context?: HandoffContext): boolean {
   if (!isHandoffAllowed(sessionId)) {
     log.warn(
       { sessionId, targetAgentId },
@@ -80,7 +76,7 @@ export function completeHandoff(
 /**
  * Abort the current handoff.
  */
-export function abortHandoff(sessionId: string, reason: string): void {
+function abortHandoff(sessionId: string, reason: string): void {
   markHandoffCompleted(sessionId, false, { reason, success: false });
 }
 
@@ -97,7 +93,7 @@ export function abortHandoff(sessionId: string, reason: string): void {
  * @param context - Optional context
  * @returns Whether the request was accepted (either started or queued)
  */
-export function requestHandoff(
+function requestHandoff(
   sessionId: string,
   targetAgentId: string,
   reason: string,
@@ -122,7 +118,7 @@ export function requestHandoff(
 /**
  * Process the next queued handoff (if any).
  */
-export function processNextQueuedHandoff(sessionId: string): boolean {
+function processNextQueuedHandoff(sessionId: string): boolean {
   const pending = dequeueHandoff(sessionId);
   if (!pending) return false;
 
@@ -141,7 +137,7 @@ export function processNextQueuedHandoff(sessionId: string): boolean {
  * @param onTimeout - Callback when timeout occurs
  * @param timeoutMs - Timeout in milliseconds (default: HANDOFF_TIMEOUT_MS)
  */
-export function setupHandoffTimeout(
+function setupHandoffTimeout(
   sessionId: string,
   onTimeout: () => void,
   timeoutMs: number = HANDOFF_TIMEOUT_MS
@@ -162,7 +158,7 @@ export function setupHandoffTimeout(
  * @param onHeartbeat - Callback on each heartbeat
  * @param intervalMs - Interval in milliseconds
  */
-export function setupProgressHeartbeat(
+function setupProgressHeartbeat(
   sessionId: string,
   onHeartbeat: () => void,
   intervalMs: number = PROGRESS_HEARTBEAT_INTERVAL_MS
@@ -217,6 +213,6 @@ export async function executeHandoff(
 /**
  * Cleanup session state on disconnect.
  */
-export function cleanupHandoffSession(sessionId: string): void {
+function cleanupHandoffSession(sessionId: string): void {
   clearSession(sessionId);
 }
