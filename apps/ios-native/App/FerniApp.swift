@@ -105,6 +105,8 @@ final class AppModel {
     let memoryLock = MemoryLock()
     let homeLine: HomeLineStore
     let nextSteps: NextSteps
+    let companionWorld: CompanionWorldStore
+    let companionStory: CompanionStoryStore
     let onIt: OnItStore
     let keepsakes: KeepsakesStore
     let closedLoops: ClosedLoopsStore
@@ -401,6 +403,8 @@ final class AppModel {
         memory.reset()
         memoryLock.reset()
         homeLine.reset()
+        companionWorld.reset()
+        companionStory.reset()
         onIt.reset()
         keepsakes.reset()
         closedLoops.reset()
@@ -442,6 +446,8 @@ final class AppModel {
         callRemembered = CallRemembered(api: api)
         nextSteps = NextSteps(api: api)
         homeLine = HomeLineStore(api: api)
+        companionWorld = CompanionWorldStore(api: api)
+        companionStory = CompanionStoryStore(api: api)
         minimumBuild = MinimumBuild(api: api, currentBuild: Bundle.main.infoDictionary?["CFBundleVersion"] as? String)
         #if DEBUG
         let apnsEnvironment = "sandbox"
