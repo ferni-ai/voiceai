@@ -18,6 +18,7 @@ import { readVoiceAgentOpsMetricsFromBq } from '../../../services/analytics/bq-a
 import { createLogger } from '../../../utils/safe-logger.js';
 import { rateLimit, requireAdmin } from '../../auth-middleware.js';
 import { handleCorsPreflightIfNeeded, sendError, sendJSON } from '../../helpers.js';
+import { handleFrontierSlsaPinRoute } from '../../frontier-slsa-pin.js';
 
 const log = createLogger({ module: 'AdminOperationsAPI' });
 
@@ -151,6 +152,8 @@ export async function handleAdminOperationsRoutes(
   const fresh = parsedUrl.searchParams.get('fresh') === '1';
 
   try {
+    if (await handleFrontierSlsaPinRoute(req, res, pathname)) return true;
+
     // ========================================================================
     // ALL OPERATIONS DATA
     // ========================================================================
