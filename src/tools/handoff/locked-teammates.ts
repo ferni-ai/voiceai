@@ -36,7 +36,7 @@
 import { llm } from '@livekit/agents';
 import { z } from 'zod';
 import { teamMemberIdOf } from '../../intelligence/context-builders/team/team-availability.js';
-import { ALIAS_TO_CANONICAL, isCoach } from '../../personas/persona-ids.js';
+import { ALIAS_TO_CANONICAL, isCoach } from '../../personas/index.js';
 import {
   personaSlipGuardEnabled,
   TEAMMATES_ARE_COLLEAGUES,

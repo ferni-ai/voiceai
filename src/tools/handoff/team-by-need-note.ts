@@ -20,7 +20,7 @@
  */
 
 import { isTeamByNeedEnabled } from '../../config/team-by-need-flag.js';
-import { ALIAS_TO_CANONICAL } from '../../personas/persona-ids.js';
+import { ALIAS_TO_CANONICAL } from '../../personas/index.js';
 import { chiefOfStaffWhen } from './chief-of-staff-note.js';
 import { withPronouns } from './teammate-pronouns.js';
 

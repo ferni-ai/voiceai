@@ -33,10 +33,7 @@ import { callMeMovesToPhone, callMovingToPhone } from './call-me-moves-to-phone.
 import { getCallUserPort } from './call-user-port.js';
 import { SAVED_NOT_VERIFIED } from './service.js';
 import { ownerMessageTool } from './owner-message-policy.js';
-import {
-  getPersonaDisplayName,
-  getCanonicalPersonaId,
-} from '../../../../personas/voice-registry.js';
+import { getPersonaDisplayName, getCanonicalPersonaId } from '../../../../personas/index.js';
 import { cleanForFirestore } from '../../../../utils/firestore-utils.js';
 
 const log = createLogger({ module: 'proactive-outreach' });

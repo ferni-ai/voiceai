@@ -14,10 +14,7 @@
 
 import { llm } from '@livekit/agents';
 import { z } from 'zod';
-import {
-  getMayaNotificationService,
-  type MayaNotificationType,
-} from '../../../services/engagement/engagement-notification-service.js';
+import { getMayaNotificationService, type MayaNotificationType } from '../../../services/index.js';
 import { getLogger } from '../../../utils/safe-logger.js';
 import { lengthsOf } from '../../../utils/reply-for-log.js';
 import { getToolDescription } from '../../utils/tool-descriptions.js';
