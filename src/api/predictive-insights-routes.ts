@@ -18,6 +18,7 @@ import { cleanForFirestore } from '../utils/firestore-utils.js';
 import { getLogger } from '../utils/safe-logger.js';
 import { requireAuth } from './auth-middleware.js';
 import { parseBody, sendJSON, sendError } from './helpers.js';
+import { handleOutcomeAttributionRequest } from './frontier-outcome-attributor.js';
 
 const log = getLogger().child({ module: 'PredictiveInsightsAPI' });
 
@@ -247,8 +248,9 @@ export async function handlePredictiveInsightsRequest(
   const isDismiss = path === '/api/insights/dismiss' && method === 'POST';
   const isFeedback = path === '/api/insights/feedback' && method === 'POST';
   const isSummary = path === '/api/insights/summary' && method === 'GET';
+  const isAttribution = path === '/api/insights/outcome-attribution' && method === 'POST';
 
-  if (!isPredictions && !isDismiss && !isFeedback && !isSummary) {
+  if (!isPredictions && !isDismiss && !isFeedback && !isSummary && !isAttribution) {
     return false;
   }
 
@@ -270,6 +272,11 @@ export async function handlePredictiveInsightsRequest(
 
   if (isFeedback) {
     await handleInsightFeedback(req, res, userId);
+    return true;
+  }
+
+  if (isAttribution) {
+    await handleOutcomeAttributionRequest(req, res);
     return true;
   }
 
