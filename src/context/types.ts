@@ -18,7 +18,7 @@ import type { PersonaId, SessionId } from '../types/branded.js';
 
 // These are re-exported from their source modules for convenience
 export type { ConversationState, PhaseGuidance } from '../intelligence/state/conversation.js';
-export type { EmotionResult } from '../intelligence/detectors/emotion.js';
+export type { EmotionResult } from '../intelligence/detectors/index.js';
 
 // ============================================================================
 // SPEECH INSIGHTS

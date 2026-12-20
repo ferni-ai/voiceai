@@ -12,10 +12,7 @@ import { resolveActingUser } from '../acting-user.js';
 import { validateBody, UpdatePredictionActualsSchema } from '../validators.js';
 import { API_ERRORS } from '../error-messages.js';
 import type { AnyRecord } from './types.js';
-import {
-  averageRealAccuracy,
-  withHonestScore,
-} from '../../services/engagement/prediction-scoring.js';
+import { averageRealAccuracy, withHonestScore } from '../../services/engagement/index.js';
 
 const log = createLogger({ module: 'PredictionsAPI' });
 
@@ -34,7 +31,7 @@ export async function handleGetPredictions(
     const limitParam = parsedUrl.searchParams.get('limit');
     const limit = limitParam ? Math.min(Math.max(1, parseInt(limitParam, 10) || 20), 100) : 20;
 
-    const { getEngagementStore } = await import('../../services/engagement/engagement-store.js');
+    const { getEngagementStore } = await import('../../services/engagement/index.js');
     const store = await getEngagementStore();
     // A resolution whose actuals matched no predicted metric was never really
     // scored (see prediction-scoring.ts): it comes back open, not as a 0% miss.
@@ -97,7 +94,7 @@ export async function handleUpdatePredictionActuals(
     const userId = await resolveActingUser(req, res, body.userId);
     if (!userId) return;
 
-    const { getEngagementStore } = await import('../../services/engagement/engagement-store.js');
+    const { getEngagementStore } = await import('../../services/engagement/index.js');
     const store = await getEngagementStore();
     const result = await store.updatePredictionActuals(userId, predictionId, body.actuals);
 

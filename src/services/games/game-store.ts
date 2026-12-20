@@ -44,7 +44,7 @@ export async function loadGameMemory(userId: string): Promise<GameMemory> {
   }
 
   try {
-    const { getEngagementStore } = await import('../engagement/engagement-store.js');
+    const { getEngagementStore } = await import('../engagement/index.js');
     const store = await getEngagementStore();
     const profile = await store.getProfile(userId);
     fromStorage.add(userId);
@@ -77,7 +77,7 @@ export async function loadMusicMemory(userId: string): Promise<MusicMemory | nul
   }
 
   try {
-    const { getEngagementStore } = await import('../engagement/engagement-store.js');
+    const { getEngagementStore } = await import('../engagement/index.js');
     const store = await getEngagementStore();
     const profile = await store.getProfile(userId);
     fromStorage.add(userId);
@@ -159,7 +159,7 @@ async function flushDirtyUsers(): Promise<void> {
   log.debug({ count: usersToSave.length }, '🎮 Flushing game memory to Firestore');
 
   try {
-    const { getEngagementStore } = await import('../engagement/engagement-store.js');
+    const { getEngagementStore } = await import('../engagement/index.js');
     const store = await getEngagementStore();
 
     for (const userId of usersToSave) {
@@ -212,7 +212,7 @@ export async function forceSaveGameMemory(userId: string): Promise<void> {
   }
 
   try {
-    const { getEngagementStore } = await import('../engagement/engagement-store.js');
+    const { getEngagementStore } = await import('../engagement/index.js');
     const store = await getEngagementStore();
     const profile = await store.getProfile(userId);
 

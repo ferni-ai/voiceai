@@ -9,7 +9,7 @@
  */
 
 import { getLogger } from '../../utils/safe-logger.js';
-import { awardDailyConversation } from '../seeds/earn.js';
+import { awardDailyConversation } from '../seeds/index.js';
 import { getAdminFirestore, type Firestore } from '../../utils/firebase-admin-app.js';
 
 /**

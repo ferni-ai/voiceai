@@ -23,7 +23,7 @@ import { errorFields } from '../utils/error-class.js';
 import {
   getCommunityInsights,
   saveCommunityInsightsToFirestore,
-} from '../intelligence/collective/community-insights.js';
+} from '../intelligence/collective/index.js';
 // cleanForFirestore removed - not used in this worker
 import {
   getAgentEvolution,

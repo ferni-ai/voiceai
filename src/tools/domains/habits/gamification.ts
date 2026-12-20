@@ -16,7 +16,7 @@ import {
   getGamificationStore,
   type GamificationProfile,
   type EarnedBadge,
-} from '../../../services/engagement/gamification-store.js';
+} from '../../../services/engagement/index.js';
 import { BADGE_DEFINITIONS, TITLE_PROGRESSION } from './gamification-constants.js';
 
 import { getToolDescription } from '../../utils/tool-descriptions.js';

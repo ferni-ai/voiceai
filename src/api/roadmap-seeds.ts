@@ -15,7 +15,7 @@ import {
   InsufficientSeedsError,
   prepareSeeds,
   STARTER_SEEDS,
-} from '../services/seeds/ledger.js';
+} from '../services/seeds/index.js';
 
 export const SUGGESTION_COST = 5;
 export const UNVOTE_REFUND_PERCENT = 0.5;

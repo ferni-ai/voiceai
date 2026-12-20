@@ -59,7 +59,7 @@ interface WeeklySummaryData {
 async function aggregateWeeklySummary(userId: string): Promise<WeeklySummaryData | null> {
   try {
     // Load data from engagement store
-    const { getEngagementStore } = await import('../../../services/engagement/engagement-store.js');
+    const { getEngagementStore } = await import('../../../services/engagement/index.js');
     const store = await getEngagementStore();
 
     const profile = await store.getProfile(userId);

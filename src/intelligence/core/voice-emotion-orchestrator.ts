@@ -23,7 +23,7 @@ import {
   formatDistressForPrompt,
   getDistressCategory,
   type DistressLevel,
-} from '../detectors/distress.js';
+} from '../detectors/index.js';
 import {
   SessionStateManager,
   updateEmotionalTrajectory,
