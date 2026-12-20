@@ -13,8 +13,16 @@
  * @module agents/integrations/backchannel-policy
  */
 
+import type { Env } from '../../config/env-flag.js';
 import { isHeavyMoment } from '../../speech/adaptive-ssml/heavy-moment.js';
 import { callerLaughed } from '../personas/turn-extras.js';
+import {
+  DEFAULT_BACKCHANNEL_POLICY,
+  DEFAULT_NEUTRAL_POOL,
+  DEFAULT_SOFT_POOL,
+  personaBackchannelProfile,
+  type BackchannelPolicyShape,
+} from './persona-backchannel-profiles.js';
 
 export interface BackchannelMoment {
   /** Completed user turns so far in the session. */
@@ -34,24 +42,14 @@ export interface BackchannelMoment {
   heavy?: boolean;
 }
 
-export const BACKCHANNEL_POLICY = {
-  minTurns: 1,
-  minSpeakingMs: 2500,
-  minIntervalMs: 5000,
-  /** Right after the agent stops, a pause is the user taking the floor. */
-  agentGraceMs: 1500,
-  probability: 0.6,
-  emotionalProbability: 0.4,
-  /** On a heavy moment: at least this far apart, unjittered. */
-  heavyMinIntervalMs: 7000,
-} as const;
+export const BACKCHANNEL_POLICY = DEFAULT_BACKCHANNEL_POLICY;
 
 export type BackchannelDecision = { play: true } | { play: false; reason: string };
 
 export function decideBackchannel(
   m: BackchannelMoment,
   random: () => number = Math.random,
-  policy: typeof BACKCHANNEL_POLICY = BACKCHANNEL_POLICY
+  policy: BackchannelPolicyShape = BACKCHANNEL_POLICY
 ): BackchannelDecision {
   if (m.agentSpeaking) return { play: false, reason: 'agent_speaking' };
   if (m.turnCount < policy.minTurns) return { play: false, reason: 'first_turn' };
@@ -70,20 +68,24 @@ export function decideBackchannel(
 }
 
 /** Clips suited to mid-speech listening (no words that claim the floor). */
-const NEUTRAL = ['Mm-hmm', 'Mhm', 'Yeah', 'Right', 'Mm'];
-const SOFT = ['Mm', 'Mhm', 'Mm-hmm'];
+const NEUTRAL = DEFAULT_NEUTRAL_POOL;
+const SOFT = DEFAULT_SOFT_POOL;
 
-/** Pick a clip text, avoiding the last one used. */
+/** Pick a clip text, avoiding the last one used (persona-aware when TEAM_VOICES=on). */
 export function pickBackchannel(
   emotional: boolean,
   last: string | null,
-  random: () => number = Math.random
+  random: () => number = Math.random,
+  personaId?: string,
+  env: Env = process.env
 ): string {
-  const pool = (emotional ? SOFT : NEUTRAL).filter((p) => p !== last);
+  const profile = personaBackchannelProfile(personaId, env);
+  const base = emotional ? profile.soft : profile.neutral;
+  const pool = base.filter((p) => p !== last);
   return pool[Math.floor(random() * pool.length)] ?? pool[0];
 }
 
-export { NEUTRAL as NEUTRAL_BACKCHANNELS, SOFT as SOFT_BACKCHANNELS };
+export { NEUTRAL as NEUTRAL_BACKCHANNELS, SOFT as SOFT_BACKCHANNELS, personaBackchannelProfile };
 
 /** The pre-rendered laugh, in the persona's voice (conversational-audio-cache.ts). */
 export const LAUGH_CLIP = '[laughter]';
