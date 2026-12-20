@@ -180,8 +180,7 @@ export async function warmCallPath(
     }
   }
   try {
-    const { isNativeAudioAvailable } =
-      await import('../../speech/audio-prosody/native-analyzer.js');
+    const { isNativeAudioAvailable } = await import('../../speech/audio-prosody/index.js');
     isNativeAudioAvailable();
   } catch {
     failed++;

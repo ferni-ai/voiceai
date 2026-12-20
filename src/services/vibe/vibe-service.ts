@@ -23,7 +23,7 @@ import {
 } from '../../tools/domains/smart-home/smart-home.js';
 import { getThermostatStatus, setTemperature, setClimateMode } from '../identity/ecobee-api.js';
 import { isEcobeeConfigured } from '../identity/ecobee-auth.js';
-import { getUserSmartHomeCredentials } from '../smart-home/user-credentials.js';
+import { getUserSmartHomeCredentials } from '../smart-home/index.js';
 import * as sonosService from '../smart-home/sonos.js';
 
 const log = createLogger({ module: 'vibe-service' });

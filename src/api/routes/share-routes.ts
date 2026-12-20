@@ -22,7 +22,7 @@ import {
   generateCardSVG,
   getCardDimensions,
   type CardData,
-} from '../../services/sharing/card-generator.js';
+} from '../../services/sharing/index.js';
 import { sendSVG } from './share-svg-response.js';
 import { cleanForFirestore, getFirestoreDb } from '../../utils/firestore-utils.js';
 import { createLogger } from '../../utils/safe-logger.js';

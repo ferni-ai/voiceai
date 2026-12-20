@@ -28,7 +28,7 @@ export async function handleMemoryConsolidation(res: ServerResponse): Promise<vo
 
     // MINOR_CARE: registers the hold reader the job asks first; without it every user is skipped
     await import('../../services/outreach/minor-care-background-read.js');
-    const { MemoryConsolidationJob } = await import('../../tasks/scheduled/memory-jobs.js');
+    const { MemoryConsolidationJob } = await import('../../tasks/index.js');
 
     const job = new MemoryConsolidationJob();
     const result = await job.run({
@@ -88,7 +88,7 @@ export async function handleMemoryDecay(res: ServerResponse): Promise<void> {
 
     // MINOR_CARE: registers the hold reader the job asks first; without it every user is skipped
     await import('../../services/outreach/minor-care-background-read.js');
-    const { MemoryDecayJob } = await import('../../tasks/scheduled/memory-jobs.js');
+    const { MemoryDecayJob } = await import('../../tasks/index.js');
 
     const job = new MemoryDecayJob();
     const result = await job.run({
@@ -135,7 +135,7 @@ export async function handleMemoryDeduplication(res: ServerResponse): Promise<vo
 
     // MINOR_CARE: registers the hold reader the job asks first; without it every user is skipped
     await import('../../services/outreach/minor-care-background-read.js');
-    const { MemoryDeduplicationJob } = await import('../../tasks/scheduled/memory-jobs.js');
+    const { MemoryDeduplicationJob } = await import('../../tasks/index.js');
 
     const job = new MemoryDeduplicationJob();
     const result = await job.run({
@@ -180,7 +180,7 @@ export async function handleMemoryHealthCheck(res: ServerResponse): Promise<void
   try {
     log.info('Running memory health check job (Cloud Scheduler)');
 
-    const { MemoryHealthCheckJob } = await import('../../tasks/scheduled/memory-jobs.js');
+    const { MemoryHealthCheckJob } = await import('../../tasks/index.js');
 
     const job = new MemoryHealthCheckJob();
     const result = await job.run({

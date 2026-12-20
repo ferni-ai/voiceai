@@ -8,7 +8,7 @@
 import { hostCalendarDaysBetween } from '../../utils/calendar-days.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import { thanksgivingDay } from '../../utils/us-holidays.js';
-import { loadPersonaBehaviors } from '../persona/persona-behavior-manager.js';
+import { loadPersonaBehaviors } from '../persona/index.js';
 
 const _logger = getLogger().child({ service: 'CulturalAwareness' }); // Reserved for future debug logging
 

@@ -23,7 +23,7 @@ import {
   type HumeEmotionResult,
   type HumeEmotionTimeline,
   type HumeEmotionPoint,
-} from '../../../services/emotion-analysis/hume.js';
+} from '../../../services/emotion-analysis/index.js';
 import { type ContextBuilder, type ContextBuilderInput, type ContextInjection } from '../index.js';
 
 const log = createLogger({ module: 'context:advanced-voice-emotion' });

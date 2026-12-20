@@ -8,8 +8,8 @@
  */
 
 import type { PersonaId } from '../../../personas/types.js';
-import { getOrCreateThread } from '../../../services/conversation-thread/thread-manager.js';
-import { buildAgentContext } from '../../../services/conversation-thread/thread-manager.js';
+import { getOrCreateThread } from '../../../services/conversation-thread/index.js';
+import { buildAgentContext } from '../../../services/conversation-thread/index.js';
 
 export interface ThreadContextResult {
   content: string;

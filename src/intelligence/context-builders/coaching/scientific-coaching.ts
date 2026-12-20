@@ -216,7 +216,7 @@ export async function buildScientificCoachingContext(
     if (enableNudges && shouldOfferNudge(userMessage, topic, conversationPhase)) {
       try {
         const { selectNudges, getNudgeContextInjection } =
-          await import('../../../services/behavioral-economics/nudge-engine.js');
+          await import('../../../services/behavioral-economics/index.js');
 
         const goalType = inferGoalType(topic, userMessage);
         const stage = inferChangeStage(userMessage);

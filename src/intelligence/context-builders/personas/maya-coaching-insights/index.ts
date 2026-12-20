@@ -11,7 +11,7 @@
  */
 
 import { loadBriefingStores } from '../briefing-stores.js';
-import { getHabitCalendarContextForBuilder } from '../../../../services/habits/habit-calendar-integration.js';
+import { getHabitCalendarContextForBuilder } from '../../../../services/habits/index.js';
 import { createLogger } from '../../../../utils/safe-logger.js';
 import { takeHandoffArrival } from '../../../../tools/handoff/index.js';
 import {

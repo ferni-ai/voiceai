@@ -549,8 +549,7 @@ export async function updateCommitmentStatus(
  */
 async function triggerCommitmentCelebration(userId: string, commitment: Commitment): Promise<void> {
   try {
-    const { onCommitmentMilestone } =
-      await import('../conversation-thread/group-outreach-triggers.js');
+    const { onCommitmentMilestone } = await import('../conversation-thread/index.js');
     await onCommitmentMilestone(userId, {
       commitmentText: commitment.summary,
       completionRate: 1, // Completed = 100%

@@ -19,7 +19,7 @@ import {
   discardDraft,
   getTimeUntilReview,
   formatAnalysisForSpeech,
-} from '../../../services/message-validation/message-validation-service.js';
+} from '../../../services/message-validation/index.js';
 import { getLogger } from '../../../utils/safe-logger.js';
 import type { ToolDefinition, Tool, ToolContext } from '../../registry/types.js';
 

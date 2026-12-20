@@ -22,7 +22,7 @@ export async function handleKnowledgeGraphInsights(res: ServerResponse): Promise
 
     // MINOR_CARE: registers the hold reader the job asks first; without it every user is skipped
     await import('../../services/outreach/minor-care-background-read.js');
-    const { InsightGenerationJob } = await import('../../tasks/scheduled/knowledge-graph-jobs.js');
+    const { InsightGenerationJob } = await import('../../tasks/index.js');
 
     const job = new InsightGenerationJob();
     const result = await job.run({
@@ -65,7 +65,7 @@ export async function handleKnowledgeGraphConsolidation(res: ServerResponse): Pr
 
     // MINOR_CARE: registers the hold reader the job asks first; without it every user is skipped
     await import('../../services/outreach/minor-care-background-read.js');
-    const { ConsolidationJob } = await import('../../tasks/scheduled/knowledge-graph-jobs.js');
+    const { ConsolidationJob } = await import('../../tasks/index.js');
 
     const job = new ConsolidationJob();
     const result = await job.run({
@@ -159,7 +159,7 @@ export async function handleKnowledgeGraphThreadMaintenance(res: ServerResponse)
 
     // MINOR_CARE: registers the hold reader the job asks first; without it every user is skipped
     await import('../../services/outreach/minor-care-background-read.js');
-    const { ThreadMaintenanceJob } = await import('../../tasks/scheduled/knowledge-graph-jobs.js');
+    const { ThreadMaintenanceJob } = await import('../../tasks/index.js');
 
     const job = new ThreadMaintenanceJob();
     const result = await job.run({
@@ -202,7 +202,7 @@ export async function handleKnowledgeGraphEntityDecay(res: ServerResponse): Prom
 
     // MINOR_CARE: registers the hold reader the job asks first; without it every user is skipped
     await import('../../services/outreach/minor-care-background-read.js');
-    const { EntityDecayJob } = await import('../../tasks/scheduled/knowledge-graph-jobs.js');
+    const { EntityDecayJob } = await import('../../tasks/index.js');
 
     const job = new EntityDecayJob();
     const result = await job.run({

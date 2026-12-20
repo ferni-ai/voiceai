@@ -23,7 +23,7 @@ import {
   type PersonaId,
   type TeamStatusSummary,
 } from '../../../services/cross-persona-insights.js';
-import { budgetStatusLabel } from '../../../services/cross-persona/financial-health-status.js';
+import { budgetStatusLabel } from '../../../services/cross-persona/index.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import {
   BuilderCategory,

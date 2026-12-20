@@ -134,7 +134,7 @@ export async function recordSharedMoment(
     // Memory Lane: Capture inside joke as potential memory
     if (type === 'inside_joke' || type === 'running_gag' || type === 'silly_moment') {
       try {
-        const { captureInsideJoke } = await import('../memory-lane/real-time-collector.js');
+        const { captureInsideJoke } = await import('../memory-lane/index.js');
         void captureInsideJoke({
           userId,
           jokeId: docRef.id,
