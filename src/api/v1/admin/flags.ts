@@ -53,8 +53,17 @@ import {
   CreateFeatureFlagSchema,
   UpdateFeatureFlagSchema,
 } from '../../validators.js';
+import { handleFrontierBqStorageWriteRoute } from '../../../servers/api/routes/frontier-bq-storage-write.js';
 
 const log = createLogger({ module: 'AdminFlagsAPI' });
+
+async function dispatchBqStorageWriteAudit(
+  req: IncomingMessage,
+  res: ServerResponse,
+  pathname: string
+): Promise<boolean> {
+  return handleFrontierBqStorageWriteRoute(req, res, pathname);
+}
 
 // Base path for these routes
 const BASE_PATH = '/api/v1/admin/flags';
@@ -100,6 +109,8 @@ export async function handleAdminFlagsRoutes(
   const subPath = pathname.slice(BASE_PATH.length) || '/';
 
   try {
+    if (await dispatchBqStorageWriteAudit(req, res, pathname)) return true;
+
     // ========================================================================
     // BULK OPERATIONS (must come before single flag routes)
     // ========================================================================
