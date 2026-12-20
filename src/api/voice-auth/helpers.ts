@@ -13,7 +13,7 @@ import { detectSpoofing } from '../../services/voice/voice-antispoofing.js';
 import { logLivenessFail, logSpoofDetected } from '../../services/voice/voice-audit-log.js';
 import { checkLiveness } from '../../services/voice/voice-liveness.js';
 import { checkRateLimit } from '../../services/voice/voice-rate-limit.js';
-import { getRedisCache } from '../../memory/index.js';
+import { getRedisCache } from '../../memory/storage/redis-cache/index.js';
 import { BodyTooLargeError } from '../bounded-body.js';
 import { parseBody as parseBodyHelper } from '../helpers.js';
 import { getClientIp } from '../../utils/client-ip.js';
