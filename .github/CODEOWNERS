@@ -185,6 +185,8 @@
 # screen, and the crisis content crisis modules read (phrase-match, helplines...).
 /src/agents/group-conversation/roundtable-turns.ts @sethdford
 /src/agents/multi-agent/agent-setup.ts @sethdford
+/src/agents/multi-agent/beyond-frontier-human-behaviors.ts @sethdford
+/src/agents/multi-agent/human-delight-engine.ts @sethdford
 /src/agents/multi-agent/micro-checkin-hook.ts @sethdford
 /src/agents/multi-agent/first-turn-defer.ts @sethdford
 /src/agents/multi-agent/prediction-check-in.ts @sethdford
@@ -261,6 +263,8 @@
 /src/services/outreach/proactive-channels/pondered-triggers.ts @sethdford
 /src/services/outreach/proactive-channels/triggers.ts @sethdford
 /src/services/persistence/index.ts @sethdford
+/src/services/sentient-calibration/calibration-store.ts @sethdford
+/src/services/sentient-loop/closed-loop-orchestrator.ts @sethdford
 /src/services/session/after-call-tasks.ts @sethdford
 /src/services/session/session-lifecycle-hooks.ts @sethdford
 /src/services/session/session-manager.ts @sethdford
