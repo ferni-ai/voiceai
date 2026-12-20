@@ -24,6 +24,16 @@ const log = getLogger();
 // ROUTE HANDLER
 // ============================================================================
 
+async function dispatchEvalFlywheelGate(
+  req: IncomingMessage,
+  res: ServerResponse
+): Promise<boolean> {
+  if (!(await requireAdmin(req, res))) return true;
+  const { handleFrontierEvalFlywheelRoute } =
+    await import('../servers/api/routes/frontier-eval-flywheel.js');
+  return handleFrontierEvalFlywheelRoute(req, res);
+}
+
 /**
  * Handle LLM content metrics routes
  */
@@ -41,6 +51,10 @@ export async function handleLLMContentRoutes(
   res.setHeader('Content-Type', 'application/json');
 
   try {
+    if (pathname === '/api/llm-content/eval-flywheel-gate' && req.method === 'POST') {
+      return await dispatchEvalFlywheelGate(req, res);
+    }
+
     if (req.method === 'GET' && !(await requireAdmin(req, res))) return true;
 
     // GET /api/llm-content/metrics - Detailed metrics (admin only)
