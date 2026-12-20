@@ -720,4 +720,257 @@ describe('Human Assistant E2E — Live Outcomes, Multi-Party Rooms & Voiceprints
       vi.resetModules();
     }
   });
+
+  it('E2E 4d: reuses one per-process verified speaker model across trackers without re-hashing', async () => {
+    vi.resetModules();
+    const modelPath = '/models/ecapa-verified.onnx';
+    let verifyCalls = 0;
+    let cached: { readonly ok: true; readonly path: string } | null = null;
+    const ctorPaths: Array<string | undefined> = [];
+
+    vi.doMock('../../../services/voice/speaker-embedding-worker.js', () => ({
+      checkSpeakerModelConfig: () => null,
+      getCachedVerifiedSpeakerModel: () => cached,
+      getVerifiedSpeakerModel: async () => {
+        verifyCalls += 1;
+        cached = { ok: true, path: modelPath };
+        return cached;
+      },
+    }));
+
+    const fakeNativeMod = {
+      NativeMultiSpeakerDiarizer: class {
+        readonly usingOnnx = true;
+        constructor(_threshold?: number, onnxModelPath?: string) {
+          ctorPaths.push(onnxModelPath);
+        }
+        enrollNamed = () => true;
+        processWindow = () => ({
+          activeSpeaker: 'SPEAKER_00',
+          secondarySpeaker: null,
+          overlapDetected: false,
+          confidence: 0.95,
+          speakerCount: 1,
+        });
+        reset = () => {};
+      },
+    };
+
+    try {
+      const bridge = await import('../multi-speaker-overlap-bridge.js');
+      const env: Record<string, string | undefined> = { SPEAKER_MODEL_PATH: modelPath };
+
+      // First tracker verifies once off the main thread
+      const t1 = await bridge.tryCreateNativeMultiSpeakerTrackerAsync(env, fakeNativeMod);
+      expect(t1).not.toBeNull();
+      expect(verifyCalls).toBe(1);
+
+      // Second tracker reuses cached verification synchronously without re-hashing
+      const t2 = bridge.tryCreateNativeMultiSpeakerTracker(undefined, env, fakeNativeMod);
+      expect(t2).not.toBeNull();
+      expect(verifyCalls).toBe(1);
+      expect(ctorPaths).toEqual([modelPath, modelPath]);
+    } finally {
+      vi.doUnmock('../../../services/voice/speaker-embedding-worker.js');
+      vi.resetModules();
+    }
+  });
+
+  it('E2E 4e: native diarizer reporting usingOnnx=false returns null, warns once, and reports no overlap', async () => {
+    vi.resetModules();
+    const warnSpy = vi.fn();
+    const modelPath = '/models/ecapa-corrupt.onnx';
+
+    vi.doMock('../../../utils/safe-logger.js', async (importOriginal) => {
+      const actual = await importOriginal<typeof import('../../../utils/safe-logger.js')>();
+      return {
+        ...actual,
+        createLogger: (ctx: Record<string, unknown> = {}) => {
+          const base = actual.createLogger(ctx);
+          return { ...base, warn: warnSpy };
+        },
+      };
+    });
+    vi.doMock('../../../services/voice/speaker-embedding-worker.js', () => ({
+      checkSpeakerModelConfig: () => null,
+      getCachedVerifiedSpeakerModel: () => ({ ok: true, path: modelPath }),
+      getVerifiedSpeakerModel: async () => ({ ok: true, path: modelPath }),
+    }));
+
+    const dspFallbackNativeMod = {
+      NativeMultiSpeakerDiarizer: class {
+        readonly usingOnnx = false;
+        enrollNamed = () => true;
+        processWindow = () => ({
+          activeSpeaker: 'Mom',
+          secondarySpeaker: 'Owner',
+          overlapDetected: true,
+          confidence: 0.9,
+          speakerCount: 2,
+        });
+        reset = () => {};
+      },
+    };
+
+    try {
+      const bridge = await import('../multi-speaker-overlap-bridge.js');
+      const env: Record<string, string | undefined> = { SPEAKER_MODEL_PATH: modelPath };
+
+      const t1 = await bridge.tryCreateNativeMultiSpeakerTrackerAsync(env, dspFallbackNativeMod);
+      const t2 = bridge.tryCreateNativeMultiSpeakerTracker(undefined, env, dspFallbackNativeMod);
+      expect(t1).toBeNull();
+      expect(t2).toBeNull();
+      expect(
+        bridge.stepThrottledOverlap(t1, () => new Float32Array(320), 1000, {
+          lastOverlapAt: -Infinity,
+        })
+      ).toBeNull();
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.doUnmock('../../../services/voice/speaker-embedding-worker.js');
+      vi.doUnmock('../../../utils/safe-logger.js');
+      vi.resetModules();
+    }
+  });
+
+  it('E2E 4f: MULTI_SPEAKER_ROOM_CHANGE logs only when speaker count changes', async () => {
+    vi.resetModules();
+    const infoSpy = vi.fn();
+
+    vi.doMock('../../../utils/safe-logger.js', async (importOriginal) => {
+      const actual = await importOriginal<typeof import('../../../utils/safe-logger.js')>();
+      return {
+        ...actual,
+        createLogger: (ctx: Record<string, unknown> = {}) => {
+          const base = actual.createLogger(ctx);
+          return { ...base, info: infoSpy };
+        },
+      };
+    });
+
+    try {
+      const trackerMod = await import('../room-voiceprint-tracker.js');
+      const bridgeMod = await import('../multi-speaker-overlap-bridge.js');
+      const roomChangeLogs = () =>
+        infoSpy.mock.calls.filter((call) => call[1] === 'MULTI_SPEAKER_ROOM_CHANGE');
+
+      const frames = [
+        {
+          activeSpeaker: 'Mom',
+          secondarySpeaker: 'Owner',
+          overlapDetected: true,
+          confidence: 0.9,
+          speakerCount: 2,
+        },
+        {
+          activeSpeaker: 'Mom',
+          secondarySpeaker: 'Owner',
+          overlapDetected: true,
+          confidence: 0.9,
+          speakerCount: 2,
+        },
+        {
+          activeSpeaker: 'Mom',
+          secondarySpeaker: 'Owner',
+          overlapDetected: true,
+          confidence: 0.9,
+          speakerCount: 2,
+        },
+        {
+          activeSpeaker: 'Dad',
+          secondarySpeaker: 'Mom',
+          overlapDetected: true,
+          confidence: 0.9,
+          speakerCount: 3,
+        },
+        {
+          activeSpeaker: 'SPEAKER_00',
+          secondarySpeaker: null,
+          overlapDetected: false,
+          confidence: 0.95,
+          speakerCount: 1,
+        },
+        {
+          activeSpeaker: 'Mom',
+          secondarySpeaker: 'Owner',
+          overlapDetected: true,
+          confidence: 0.9,
+          speakerCount: 2,
+        },
+      ];
+      let frameIdx = 0;
+      const stubTracker = bridgeMod.tryCreateNativeMultiSpeakerTracker({
+        enrollNamed: () => true,
+        processWindow: () => frames[Math.min(frameIdx++, frames.length - 1)]!,
+        reset: () => {},
+        usingOnnx: true,
+      });
+      expect(stubTracker).not.toBeNull();
+
+      const session = {};
+      const sessionId = 'sess-vp-room-change-log';
+      const detach = trackerMod.installRoomVoiceprintTracker(
+        session,
+        sessionId,
+        'uid-owner-1',
+        { ...process.env, VOICEPRINT_ROOM_ATTRIBUTION: 'on' },
+        stubTracker
+      );
+      expect(detach).not.toBeNull();
+
+      // Fill ring with 1s of audio (50 frames of 320 samples) without VAD so step starts on first voiced frame
+      const pcm = makeTonePcm(150, 320);
+      for (let i = 0; i < 50; i++) {
+        trackerMod.feedRoomVoiceprintFrame(session, pcm, {
+          isSecondarySpeaker: false,
+          hasVoiceActivity: false,
+          frameDurationMs: 20,
+          nowMs: i * 20,
+        });
+      }
+
+      // 3 overlap frames at count=2 -> 1 log
+      for (let step = 0; step < 3; step++) {
+        trackerMod.feedRoomVoiceprintFrame(session, pcm, {
+          isSecondarySpeaker: false,
+          hasVoiceActivity: true,
+          frameDurationMs: 20,
+          nowMs: 2000 + step * 700,
+        });
+      }
+      expect(roomChangeLogs()).toHaveLength(1);
+
+      // Count changes to 3 -> 2 logs
+      trackerMod.feedRoomVoiceprintFrame(session, pcm, {
+        isSecondarySpeaker: false,
+        hasVoiceActivity: true,
+        frameDurationMs: 20,
+        nowMs: 4100,
+      });
+      expect(roomChangeLogs()).toHaveLength(2);
+
+      // Drop to 1 speaker (no overlap) -> still 2 logs
+      trackerMod.feedRoomVoiceprintFrame(session, pcm, {
+        isSecondarySpeaker: false,
+        hasVoiceActivity: true,
+        frameDurationMs: 20,
+        nowMs: 4800,
+      });
+      expect(roomChangeLogs()).toHaveLength(2);
+
+      // Return to 2 speakers (overlap) -> 3 logs
+      trackerMod.feedRoomVoiceprintFrame(session, pcm, {
+        isSecondarySpeaker: false,
+        hasVoiceActivity: true,
+        frameDurationMs: 20,
+        nowMs: 5500,
+      });
+      expect(roomChangeLogs()).toHaveLength(3);
+
+      detach?.();
+    } finally {
+      vi.doUnmock('../../../utils/safe-logger.js');
+      vi.resetModules();
+    }
+  });
 });

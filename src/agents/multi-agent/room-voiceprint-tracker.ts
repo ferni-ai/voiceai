@@ -8,6 +8,8 @@ import {
   type SpeakerEmbedding,
 } from '../../services/voice-memory-enhanced.js';
 // eslint-disable-next-line no-restricted-imports -- ESM NodeNext has no path aliases
+import { checkSpeakerModelConfig } from '../../services/voice/speaker-embedding-worker.js';
+// eslint-disable-next-line no-restricted-imports -- ESM NodeNext has no path aliases
 import { identifyHouseholdSpeaker } from '../../services/voice/voice-household.js';
 import { registerRoomVoiceprintEnroller } from '../../tools/registry/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
@@ -17,6 +19,7 @@ import {
   readRingWindow,
   stepThrottledOverlap,
   tryCreateNativeMultiSpeakerTracker,
+  tryCreateNativeMultiSpeakerTrackerAsync,
   type MultiSpeakerOverlapTracker,
 } from './multi-speaker-overlap-bridge.js';
 import { loadPersistedHouseholdGallery, persistEnrolledVoiceprint } from './voiceprint-sync.js';
@@ -49,7 +52,7 @@ interface TrackerState {
   writePos: number;
   filled: number;
   readonly gallery: EnrolledVoiceprint[];
-  readonly overlapTracker: MultiSpeakerOverlapTracker | null;
+  overlapTracker: MultiSpeakerOverlapTracker | null;
   activeSpeaker: ActiveRoomSpeaker | null;
   secondaryStreakMs: number;
   primaryStreakMs: number;
@@ -79,6 +82,10 @@ export function installRoomVoiceprintTracker(
   overlapTracker?: MultiSpeakerOverlapTracker | null
 ): (() => void) | null {
   if (!flagOn('VOICEPRINT_ROOM_ATTRIBUTION', env)) return null;
+  const initialOverlapTracker =
+    overlapTracker !== undefined
+      ? overlapTracker
+      : tryCreateNativeMultiSpeakerTracker(undefined, env);
   const state: TrackerState = {
     sessionId,
     userId,
@@ -86,10 +93,7 @@ export function installRoomVoiceprintTracker(
     writePos: 0,
     filled: 0,
     gallery: [],
-    overlapTracker:
-      overlapTracker !== undefined
-        ? overlapTracker
-        : tryCreateNativeMultiSpeakerTracker(undefined, env),
+    overlapTracker: initialOverlapTracker,
     activeSpeaker: null,
     secondaryStreakMs: 0,
     primaryStreakMs: 0,
@@ -100,6 +104,20 @@ export function installRoomVoiceprintTracker(
   };
   trackersBySessionId.set(sessionId, state);
   sessionIdBySessionObj.set(session, sessionId);
+  if (
+    overlapTracker === undefined &&
+    state.overlapTracker === null &&
+    checkSpeakerModelConfig(env) === null
+  ) {
+    void tryCreateNativeMultiSpeakerTrackerAsync(env).then((resolved) => {
+      if (!resolved) return;
+      if (trackersBySessionId.get(sessionId) !== state) {
+        resolved.reset();
+        return;
+      }
+      state.overlapTracker = resolved;
+    });
+  }
   if (userId) {
     void loadPersistedHouseholdGallery(userId).then((saved) => {
       for (const e of saved) {
