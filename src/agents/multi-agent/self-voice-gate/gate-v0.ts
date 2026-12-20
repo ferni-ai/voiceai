@@ -39,6 +39,7 @@ export class GateV0 {
   private readonly micDb = new Float32Array(HIST).fill(FLOOR_DB);
   private readonly pRing = new Float32Array(WIN).fill(1);
   private readonly corr = new Float32Array(MAX_LAG + 1);
+  private readonly gainBuf = new Float32Array(WIN);
   private hop = 0;
   private acc = 0;
   private accN = 0;
@@ -49,6 +50,7 @@ export class GateV0 {
   private candidateRuns = 0;
   private lowRuns = 0;
   private lockConf = 0;
+  private peakLockConf = 0;
   private gainDb = 0;
   private failed = false;
 
@@ -83,6 +85,11 @@ export class GateV0 {
   /** p of the newest hop (1 before any). */
   lastP(): number {
     return this.hop ? this.pRing[(this.hop - 1) % WIN] : 1;
+  }
+
+  /** True only when locked onto a real echo path with high correlation (prevents clean-call false locks). */
+  isConfidentLock(): boolean {
+    return this.lag >= 0 && !this.failed && (this.lockConf >= 0.55 || this.peakLockConf >= 0.72);
   }
 
   /** The last ~1 s, for the shadow log. */
@@ -128,10 +135,10 @@ export class GateV0 {
     return max;
   }
 
-  /** The echo's reference level: the loudest hop within 10 ms of the lag, its tail -3 dB a hop. */
+  /** The echo's reference level: the loudest hop within ±20 ms of the lag (WebRTC jitter), tail -3 dB/hop. */
   private echoRef(h: number): number {
     let max = FLOOR_DB;
-    for (let k = -1; k <= TAIL; k++) {
+    for (let k = -2; k <= TAIL; k++) {
       max = Math.max(max, this.refAt(h - this.lag - k) - Math.max(0, k - 1) * 3);
     }
     return max;
@@ -146,46 +153,63 @@ export class GateV0 {
     // Ferni silent at the lag for the whole echo tail: speech on the mic is the caller's.
     if (this.refMax(h - this.lag, TAIL + 1) < ACTIVE_DB) return mic > noise + 10 ? 0.95 : 0.05;
     const residual = mic - toDb(fromDb(this.gainDb + this.echoRef(h)) + fromDb(noise));
-    // Only Ferni talking: learn the gain against the exact lag, so it isn't biased low.
+    // Symmetric residual band rejects both packet-drop lows and double-talk highs (no downward jitter bias).
     const exact = this.refAt(h - this.lag);
-    if (exact > ACTIVE_DB && residual < MARGIN_DB / 2) {
+    if (exact > ACTIVE_DB && Math.abs(residual) < MARGIN_DB / 2) {
       this.gainDb += 0.02 * (mic - exact - this.gainDb);
     }
     // ~0.05 at the predicted echo, 0.73 at the 6 dB margin, 0.95 at 9 dB over it.
     return 1 / (1 + Math.exp(-(residual - MARGIN_DB + 1.5) / 1.5));
   }
 
-  /** Lock onto a lag three searches agree on; switch or unlock only on clear evidence. */
+  /** Lock onto a lag searches agree on (2 hits on initial greeting lock, 3 to switch); unlock only on clear evidence. */
   private trackLag(h: number): void {
-    const best = this.correlate(h);
+    const best = this.correlate(h, WIN);
     if (best < 0) return; // too little of Ferni to judge: hold
     const bestC = this.corr[best];
     if (this.lag < 0) {
-      if (bestC >= 0.5 && this.confirm(best)) this.lock(best, bestC, h);
+      if (bestC >= 0.62) {
+        const needed = bestC >= 0.68 ? 2 : 3;
+        if (this.confirm(best, needed)) this.lock(best, bestC, h, WIN);
+      } else {
+        this.candidateRuns = 0;
+      }
       return;
     }
     const current = this.corr[this.lag];
     this.lockConf = 0.7 * this.lockConf + 0.3 * current;
+    if (this.lockConf > this.peakLockConf) this.peakLockConf = this.lockConf;
     if (best !== this.lag && bestC > current + 0.1) {
-      if (this.confirm(best)) this.lag = best;
-    } else this.candidateRuns = 0;
-    this.lowRuns = current < 0.2 ? this.lowRuns + 1 : 0;
-    if (this.lowRuns >= 20) {
-      this.lag = -1; // ~2 s without the echo: search again
+      if (this.confirm(best, 3)) {
+        this.lag = best;
+        const est = this.estimateGainDb(best, h, WIN);
+        if (est !== null) this.gainDb = est;
+      }
+    } else {
+      this.candidateRuns = 0;
+      if (current >= 0.75) {
+        const est = this.estimateGainDb(this.lag, h, WIN);
+        if (est !== null) this.gainDb = 0.7 * this.gainDb + 0.3 * est;
+      }
+    }
+    this.lowRuns = current < 0.25 ? this.lowRuns + 1 : 0;
+    if (this.lowRuns >= 15) {
+      this.lag = -1; // ~1.5 s without the echo: search again
       this.lockConf = 0;
+      this.peakLockConf = 0;
     }
   }
 
-  /** Three searches in a row agree (within 20 ms) on `lag`. */
-  private confirm(lag: number): boolean {
+  /** `needed` searches in a row agree (within 20 ms) on `lag`. */
+  private confirm(lag: number, needed = 3): boolean {
     this.candidateRuns = Math.abs(lag - this.candidate) <= 2 ? this.candidateRuns + 1 : 1;
     this.candidate = lag;
-    return this.candidateRuns >= 3;
+    return this.candidateRuns >= needed;
   }
 
-  /** Pearson correlation of the log envelopes over 1 s per lag, into `corr`: the best lag, or -1. */
-  private correlate(h: number): number {
-    const first = h - WIN + 1;
+  /** Pearson correlation of the log envelopes over `win` hops per lag, into `corr`: the best lag, or -1. */
+  private correlate(h: number, win = WIN): number {
+    const first = h - win + 1;
     let mSum = 0;
     let mSq = 0;
     let active = 0;
@@ -195,8 +219,8 @@ export class GateV0 {
       mSq += m * m;
       if (this.refAt(k) > ACTIVE_DB) active++;
     }
-    const mVar = mSq - (mSum * mSum) / WIN;
-    if (active < 0.2 * WIN || mVar < 1) return -1; // too little of Ferni or the mic to judge
+    const mVar = mSq - (mSum * mSum) / win;
+    if (active < 0.2 * win || mVar < 1) return -1; // too little of Ferni or the mic to judge
     let best = 0;
     for (let d = 0; d <= Math.min(MAX_LAG, first); d++) {
       let rSum = 0;
@@ -208,22 +232,35 @@ export class GateV0 {
         rSq += r * r;
         mr += r * this.micDb[k % HIST];
       }
-      const rVar = rSq - (rSum * rSum) / WIN;
-      this.corr[d] = rVar < 1 ? 0 : (mr - (mSum * rSum) / WIN) / Math.sqrt(mVar * rVar);
+      const rVar = rSq - (rSum * rSum) / win;
+      this.corr[d] = rVar < 1 ? 0 : (mr - (mSum * rSum) / win) / Math.sqrt(mVar * rVar);
       if (this.corr[d] > this.corr[best]) best = d;
     }
     return best;
   }
 
-  /** Lock, starting the echo gain at the lowest (mic - reference) of the window: echo alone. */
-  private lock(lag: number, conf: number, h: number): void {
-    this.gainDb = 0;
-    for (let k = h - WIN + 1; k <= h; k++) {
+  /** Median (p50) echo gain across active hops: immune to single-hop drops, jitter spread, and brief double-talk. */
+  private estimateGainDb(lag: number, h: number, win = WIN): number | null {
+    let n = 0;
+    for (let k = h - win + 1; k <= h; k++) {
       const r = this.refAt(k - lag);
-      if (r > ACTIVE_DB) this.gainDb = Math.min(this.gainDb, this.micDb[k % HIST] - r);
+      const m = this.micDb[k % HIST];
+      if (r > ACTIVE_DB && m > FLOOR_DB + 5) {
+        this.gainBuf[n++] = Math.min(0, m - r);
+      }
     }
+    if (n < 5) return null;
+    const slice = this.gainBuf.subarray(0, n);
+    slice.sort();
+    return slice[Math.floor(n * 0.5)];
+  }
+
+  /** Lock, initializing echo gain from the median of (mic - reference) in the window. */
+  private lock(lag: number, conf: number, h: number, win = WIN): void {
+    this.gainDb = this.estimateGainDb(lag, h, win) ?? -18;
     this.lag = lag;
     this.lockConf = conf;
+    this.peakLockConf = conf;
     this.candidateRuns = 0;
     this.lowRuns = 0;
   }
