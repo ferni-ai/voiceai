@@ -194,7 +194,12 @@ export class GateV0 {
     const current = this.corr[this.lag];
     this.lockConf = 0.7 * this.lockConf + 0.3 * current;
     if (this.lockConf > this.peakLockConf) this.peakLockConf = this.lockConf;
-    if (best !== this.lag && bestC > current + 0.1 && this.isRealEcho(best, h, win)) {
+    if (
+      best !== this.lag &&
+      bestC >= 0.62 &&
+      bestC > current + 0.1 &&
+      this.isRealEcho(best, h, win)
+    ) {
       if (this.confirm(best, 3)) {
         this.lag = best;
         const est = this.estimateGainDb(best, h, win);
@@ -208,8 +213,8 @@ export class GateV0 {
       }
     }
     this.lowRuns = current < 0.25 ? this.lowRuns + 1 : 0;
-    if (this.lowRuns >= 15) {
-      this.lag = -1; // ~1.5 s without the echo: search again
+    if (this.lowRuns >= 20) {
+      this.lag = -1; // ~2 s without the echo: search again
       this.lockConf = 0;
       this.peakLockConf = 0;
     }
