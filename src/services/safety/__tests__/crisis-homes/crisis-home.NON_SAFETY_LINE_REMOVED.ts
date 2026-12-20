@@ -43,6 +43,16 @@ export const NON_SAFETY_LINE_REMOVED: Readonly<Record<string, readonly MemoryOnl
       ],
     },
   ],
+  // PREEMPTIVE_SUBSECOND_BRIDGE shortens TURN_OPENING_SOUND=early from 120 ms to 60 ms in
+  // turn-opening-sound.ts. It never changes a crisis reply or weakens CRISIS_NO_OPENING_SOUND.
+  PREEMPTIVE_SUBSECOND_BRIDGE: [
+    {
+      file: 'src/agents/integrations/__tests__/turn-opening-sound-crisis.test.ts',
+      rows: [
+        'PREEMPTIVE_SUBSECOND_BRIDGE on: opening sound stays suppressed on crisis turns, CRISIS_NO_OPENING_SOUND holds, and no crisis reply is cut',
+      ],
+    },
+  ],
 };
 
 export default NON_SAFETY_LINE_REMOVED;
