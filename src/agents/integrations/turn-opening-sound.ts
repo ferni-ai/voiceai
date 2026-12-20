@@ -66,8 +66,9 @@ export function earlyOpeningWaitMs(
   env: Record<string, string | undefined> = process.env
 ): number | null {
   if (env.TURN_OPENING_SOUND !== 'early') return null;
-  const ms = Number(env.TURN_OPENING_EARLY_MS ?? '120');
-  return Number.isFinite(ms) && ms >= 0 ? ms : 120;
+  const fallback = flagOn('PREEMPTIVE_SUBSECOND_BRIDGE', env) ? 60 : 120;
+  const ms = Number(env.TURN_OPENING_EARLY_MS ?? String(fallback));
+  return Number.isFinite(ms) && ms >= 0 ? ms : fallback;
 }
 
 const LAUGH = /\b(?:ha(?:ha)+|hah|lol|lmao)\b|\[laugh/i;
