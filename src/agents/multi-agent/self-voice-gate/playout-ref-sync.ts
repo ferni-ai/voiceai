@@ -14,6 +14,7 @@
  * @module agents/multi-agent/self-voice-gate/playout-ref-sync
  */
 import { AudioFrame } from '@livekit/rtc-node';
+import { getSessionMediaPlaneClient } from '../frontier-voice-runtime.js';
 import type { HumanAudioPlane } from '../human-audio-plane.js';
 import type { RefRing } from './reference-tap.js';
 
@@ -93,4 +94,27 @@ export function frameZcr(samples: Int16Array, sampleRate = 16_000): number {
     prev = sum;
   }
   return crossings / (decimatedLen - 1);
+}
+
+/** Forward cleaned 16 kHz mic PCM and prosodic features to the Rust media-plane sidecar if active. */
+export function forwardMicToSidecar(
+  sessionId: string | undefined,
+  report: {
+    readonly cleanedPcm: Int16Array;
+    readonly terminalF0SlopeHzPerS: number;
+    readonly energyTrendDbPerS: number;
+    readonly finalSyllableLengthening: number;
+    readonly hasTrailingInhale: boolean;
+  } | null
+): void {
+  const sidecar = sessionId ? getSessionMediaPlaneClient(sessionId) : null;
+  if (!sidecar || !report) return;
+  void sidecar
+    .pushMicPcm(report.cleanedPcm, {
+      terminalF0SlopeHzPerS: report.terminalF0SlopeHzPerS,
+      energyTrendDbPerS: report.energyTrendDbPerS,
+      finalSyllableLengthening: report.finalSyllableLengthening,
+      hasTrailingInhale: report.hasTrailingInhale,
+    })
+    .catch(() => {});
 }
