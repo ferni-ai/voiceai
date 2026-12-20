@@ -18,6 +18,7 @@ import type { URL } from 'url';
 import { readHumanListeningFromBq } from '../../../services/analytics/bq-admin-speech-readers.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { registerInterval } from '../../../utils/interval-manager.js';
+import { handleFrontierOtelTraceRoute } from '../../frontier-otel-trace.js';
 
 const log = createLogger({ module: 'HumanListeningAPI' });
 
@@ -136,6 +137,8 @@ export async function handleHumanListeningRoutes(
   res.setHeader('Content-Type', 'application/json');
 
   try {
+    if (await handleFrontierOtelTraceRoute(req, res, pathname)) return true;
+
     // GET /api/v1/admin/human-listening/metrics
     if (pathname === `${basePath}/metrics` && req.method === 'GET') {
       if (recentEvents.length > 0) {
