@@ -35,8 +35,17 @@ import {
   type PersonaModelConfig,
   type ToolConfig,
 } from '../../../services/model-config.js';
+import { handleFrontierKvCacheAuditRoute } from '../../../servers/api/routes/frontier-kv-cache.js';
 
 const log = createLogger({ module: 'AdminModelConfigAPI' });
+
+async function dispatchKvCachePrefixAudit(
+  req: IncomingMessage,
+  res: ServerResponse,
+  pathname: string
+): Promise<boolean> {
+  return handleFrontierKvCacheAuditRoute(req, res, pathname);
+}
 
 // Base path for these routes
 const BASE_PATH = '/api/v1/admin/model-config';
@@ -81,6 +90,8 @@ export async function handleAdminModelConfigRoutes(
   const subPath = pathname.slice(BASE_PATH.length) || '/';
 
   try {
+    if (await dispatchKvCachePrefixAudit(req, res, pathname)) return true;
+
     // =========================================================================
     // GET /api/v1/admin/model-config - Get full config store
     // =========================================================================
