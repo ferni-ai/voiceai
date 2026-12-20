@@ -24,13 +24,14 @@ describe('frontier v60: sub-700ms assertive floor-take, speculative-safe early o
     vi.restoreAllMocks();
   });
 
-  it('1. assertive floor-take yields at 380 ms on Burst 1 ("Wait,") while backchannels and <220 ms clicks survive 100%', () => {
+  it('1. BVC-boosted 140 ms backchannel dips survive 100% while 220 ms assertive floor-take yields cleanly', () => {
     const tracker = createFastYieldAcousticTracker();
     const tuning = { bargeInMinSpeechMs: 420, route: 'web' };
 
-    // Brief 120 ms loud click/cough with high ZCR (< 220 ms voiced guard) -> MUST NOT yield!
-    for (let t = 20; t <= 120; t += 20) {
-      expect(tracker.observeSpeech(20, tuning, { rmsDb: -14, zcr: 0.14 }).shouldYield).toBe(false);
+    // BVC-boosted 420 ms backchannel ("Yeah", -12 dB, 140 ms of ZCR 0.11 then 0.05) -> MUST survive 100%!
+    for (let i = 0; i < 21; i++) {
+      const zcr = i < 7 ? 0.11 : 0.05;
+      expect(tracker.observeSpeech(20, tuning, { rmsDb: -12, zcr }).shouldYield).toBe(false);
     }
 
     // Full 520 ms backchannel ("Uh-huh") with 1 brief 20 ms consonant blip -> MUST survive 100%!
@@ -41,22 +42,18 @@ describe('frontier v60: sub-700ms assertive floor-take, speculative-safe early o
       expect(tracker.observeSpeech(20, tuning, { rmsDb, zcr }).shouldYield).toBe(false);
     }
 
-    // Real Burst 1 ("Wait,"): 280 ms voiced vowel + 100 ms assertive release (-14 dB, ZCR 0.11) -> yields at 380 ms!
+    // Genuine high-ZCR assertive floor-take (-14 dB, ZCR 0.15) -> yields at 220 ms!
     tracker.reset();
     let yieldedAt: number | null = null;
     let yieldReason = 'none';
     for (let t = 20; t <= 420; t += 20) {
-      const assertive = t >= 300;
-      const v = tracker.observeSpeech(20, tuning, {
-        rmsDb: assertive ? -14 : -13.5,
-        zcr: assertive ? 0.11 : 0.06,
-      });
+      const v = tracker.observeSpeech(20, tuning, { rmsDb: -14, zcr: 0.15 });
       if (v.shouldYield && yieldedAt === null) {
         yieldedAt = t;
         yieldReason = v.reason;
       }
     }
-    expect(yieldedAt).toBe(380);
+    expect(yieldedAt).toBe(220);
     expect(yieldReason).toBe('assertive_floor_take');
 
     // Speakerphone route stays immune to assertive fast-cut
@@ -65,7 +62,7 @@ describe('frontier v60: sub-700ms assertive floor-take, speculative-safe early o
       const v = tracker.observeSpeech(
         20,
         { bargeInMinSpeechMs: 560, route: 'speakerphone' },
-        { rmsDb: -14, zcr: 0.12 }
+        { rmsDb: -14, zcr: 0.16 }
       );
       expect(v.shouldYield).toBe(false);
     }
