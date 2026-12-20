@@ -228,13 +228,29 @@ class CompanionViewModel : ViewModel() {
         viewModelScope.launch { session.end(notice = null) }
     }
 
+    private var headTracker: ai.ferni.nativeapp.platform.AndroidHeadTrackerBridge? = null
+
     private fun syncCallService(state: ai.ferni.nativeapp.domain.CompanionUiState) {
         val ctx = appContext ?: return
         val spec = AndroidCallNotificationSpec.build(BuildConfig.ANDROID_SUPERPOWERS_ENABLED, state.phase, "Ferni", state.isMuted)
         if (BuildConfig.ANDROID_SUPERPOWERS_ENABLED) FerniCallForegroundService.sync(ctx, spec) else FerniCallNotification.cancel(ctx)
+        val allowSpatial = BuildConfig.SPATIAL_POSE_ENABLED &&
+            BuildConfig.ANDROID_SUPERPOWERS_ENABLED &&
+            state.phase == CallPhase.LIVE &&
+            !state.hadCrisis
+        if (allowSpatial) {
+            val tracker = headTracker ?: ai.ferni.nativeapp.platform.AndroidHeadTrackerBridge(ctx).also { headTracker = it }
+            tracker.start(enabled = true) { yawRad ->
+                val session = voiceSession ?: return@start
+                viewModelScope.launch { session.sendHeadYawRad(yawRad, enabled = BuildConfig.SPATIAL_POSE_ENABLED) }
+            }
+        } else {
+            headTracker?.stop()
+        }
     }
 
     override fun onCleared() {
+        headTracker?.stop(); headTracker = null
         playRefreshJob?.cancel(); playRefreshJob = null
         ritualJob?.cancel(); ritualJob = null
         callJob?.cancel(); callJob = null

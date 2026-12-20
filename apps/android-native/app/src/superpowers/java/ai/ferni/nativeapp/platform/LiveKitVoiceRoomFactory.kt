@@ -9,6 +9,7 @@ import io.livekit.android.events.collect
 import io.livekit.android.room.Room
 import io.livekit.android.room.datastream.StreamBytesOptions
 import io.livekit.android.room.participant.Participant
+import io.livekit.android.room.track.DataPublishReliability
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -50,6 +51,7 @@ private class LiveKitVoiceRoomClient(private val appContext: Context) : VoiceRoo
     }
 
     override suspend fun setMicrophoneEnabled(enabled: Boolean) { room?.localParticipant?.setMicrophoneEnabled(enabled) }
+
     override suspend fun sendByteStream(
         data: ByteArray,
         topic: String,
@@ -77,6 +79,22 @@ private class LiveKitVoiceRoomClient(private val appContext: Context) : VoiceRoo
             runCatching { sender.close("write_failed") }
             throw t
         }
+    }
+
+    override suspend fun publishLossyData(data: ByteArray, topic: String) {
+        val activeRoom = room ?: return
+        val destinations = activeRoom.remoteParticipants.values
+            .filter { it.kind == Participant.Kind.AGENT }
+            .mapNotNull { it.identity }
+        if (destinations.isEmpty()) return
+        activeRoom.localParticipant
+            .publishData(
+                data = data,
+                reliability = DataPublishReliability.LOSSY,
+                topic = topic,
+                identities = destinations,
+            )
+            .getOrThrow()
     }
     override suspend fun disconnect() { releaseResources() }
 

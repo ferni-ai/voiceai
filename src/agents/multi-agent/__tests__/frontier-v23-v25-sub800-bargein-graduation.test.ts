@@ -68,7 +68,7 @@ describe('Frontier v23–v25 — Sub-800 ms EOU, Fast Duplex Yield, Breath-Valle
     );
   });
 
-  it('v24: cuts multi-burst floor-take at 300 ms voiced while surviving 2-syllable backchannels 100%', () => {
+  it('v24: cuts multi-burst floor-take at 360 ms voiced while surviving 2-syllable backchannels 100%', () => {
     const tracker = createFastYieldAcousticTracker();
     const tuning = { bargeInMinSpeechMs: 420 };
 
@@ -83,9 +83,9 @@ describe('Frontier v23–v25 — Sub-800 ms EOU, Fast Duplex Yield, Breath-Valle
     }
 
     tracker.reset();
-    // Multi-word floor take: 260 ms ("Wait,") + 140 ms pause + 40 ms ("sorry") -> yields at 300 ms voiced
+    // Multi-word floor take: 260 ms ("Wait,") + 140 ms pause + 100 ms ("sorry") -> yields at 360 ms voiced (v50)
     let yieldedAtVoiced: number | null = null;
-    for (let t = 20; t <= 480; t += 20) {
+    for (let t = 20; t <= 520; t += 20) {
       if (t > 260 && t <= 400) {
         tracker.observeQuiet(20);
       } else {

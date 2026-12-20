@@ -36,6 +36,7 @@ interface VoiceRoomClient {
         mimeType: String,
         attributes: Map<String, String> = emptyMap(),
     ): Boolean = false
+    suspend fun publishLossyData(data: ByteArray, topic: String = SpatialPoseGate.SPATIAL_POSE_TOPIC) = Unit
     suspend fun disconnect()
 }
 
@@ -216,6 +217,7 @@ class FerniVoiceSession(
     private var activeRoom: VoiceRoomClient? = null
     private var activeGeneration: Long = 0L
     private val visionGate = LiveVisionGate()
+    private val spatialGate = SpatialPoseGate()
 
     suspend fun start(personaId: String = "ferni", bearerToken: String?, timezone: String = "UTC"): Boolean {
         if (controller.state.phase.isActive) return false
@@ -226,6 +228,7 @@ class FerniVoiceSession(
 
         val generation = ++activeGeneration
         visionGate.reset()
+        spatialGate.reset()
         controller.startTalk()
         onUpdate(controller.state, null)
 
@@ -314,11 +317,32 @@ class FerniVoiceSession(
         }.getOrDefault(false)
     }
 
+    /** Send one rate-limited head-yaw packet over lossy LiveKit data channel; fails closed when off or in crisis. */
+    suspend fun sendHeadYawRad(yawRad: Double, enabled: Boolean): Boolean {
+        val state = controller.state
+        if (!enabled || state.hadCrisis || state.phase != CallPhase.LIVE) {
+            if (state.hadCrisis || state.phase != CallPhase.LIVE) spatialGate.reset()
+            return false
+        }
+        val room = activeRoom ?: return false
+        val packet = spatialGate.nextPacket(
+            yawRad = yawRad,
+            enabled = enabled,
+            hadCrisis = state.hadCrisis,
+            nowMs = clockMs(),
+        ) ?: return false
+        return runCatching {
+            room.publishLossyData(packet.toJsonBytes(), SpatialPoseGate.SPATIAL_POSE_TOPIC)
+            true
+        }.getOrDefault(false)
+    }
+
     suspend fun end(notice: String? = null) {
         val generation = ++activeGeneration
         val room = activeRoom
         activeRoom = null
         visionGate.reset()
+        spatialGate.reset()
         controller.endCall()
         onUpdate(controller.state, notice)
         if (room != null) withContext(NonCancellable) { runCatching { room.disconnect() } }
@@ -338,7 +362,14 @@ class FerniVoiceSession(
                 VoiceSignal.ConversationContinue -> controller.continueConversation()
                 VoiceSignal.Crisis -> {
                     visionGate.reset()
+                    val shouldRecenter = spatialGate.hasEmittedThisCall && controller.state.phase == CallPhase.LIVE
+                    val recenter = spatialGate.recenterPacket(clockMs())
                     controller.markCrisis()
+                    if (shouldRecenter) {
+                        runCatching {
+                            activeRoom?.publishLossyData(recenter.toJsonBytes(), SpatialPoseGate.SPATIAL_POSE_TOPIC)
+                        }
+                    }
                 }
                 is VoiceSignal.Expression -> controller.setExpression(signal.expression)
                 null -> Unit
@@ -347,6 +378,7 @@ class FerniVoiceSession(
                 val room = activeRoom
                 activeRoom = null
                 visionGate.reset()
+                spatialGate.reset()
                 controller.endCall()
                 onUpdate(controller.state, event.reason)
                 if (room != null) withContext(NonCancellable) { runCatching { room.disconnect() } }
@@ -361,6 +393,7 @@ class FerniVoiceSession(
         val room = activeRoom
         activeRoom = null
         visionGate.reset()
+        spatialGate.reset()
         controller.endCall()
         onUpdate(controller.state, notice)
         if (room != null) withContext(NonCancellable) { runCatching { room.disconnect() } }

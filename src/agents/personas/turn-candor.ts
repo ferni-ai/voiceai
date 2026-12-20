@@ -37,7 +37,7 @@ export const STANCE =
  * is in hospital costs a lot. Whole words only.
  */
 const HARD_NEWS =
-  /\b(?:hospital|icu|surgery|chemo|cancer|tumou?r|diagnos(?:ed|is)|biopsy|scan|heart|stroke|died|dead|dying|passed away|funeral|miscarr(?:y|iage|ied)|grie(?:f|ving)|lost (?:my|her|his|our|the baby)|laid off|got fired|divorce|broke up|breaking up|left me|cheat(?:ed|ing) on me)\b/i;
+  /\b(?:hospital|icu|surgery|chemo|cancer|tumou?r|diagnos(?:ed|is)|biopsy|scan|heart|stroke|died|dead(?!\s+(?:in the eye|serious|wrong|right|silent|quiet|still|battery|phone|laptop|set|certain|sure|center|end|giveaway|ringer|weight|heat|air|zone))|dying|passed away|funeral|miscarr(?:y|iage|ied)|grie(?:f|ving)|lost (?:my|her|his|our|the baby)|laid off|got fired|divorce|broke up|breaking up|left me|cheat(?:ed|ing) on me)\b/i;
 
 export function hardNews(text: string): boolean {
   return HARD_NEWS.test(text);
