@@ -125,10 +125,13 @@ function resolveFocusBlock(
   opts: VoipRingOptions,
   records: ReadonlyArray<{ data: VoipTokenRecord }>
 ): 'focus_active' | 'focus_unknown' | null {
-  if (opts.focusActive === true) return 'focus_active';
-  if (opts.focusActive === false) return null;
-  if (records.some((r) => r.data.focusActive === true)) return 'focus_active';
-  return records.some((r) => r.data.focusActive === false) ? null : 'focus_unknown';
+  if (opts.focusActive === true || records.some((r) => r.data.focusActive === true)) {
+    return 'focus_active';
+  }
+  if (opts.focusActive === false || records.some((r) => r.data.focusActive === false)) {
+    return null;
+  }
+  return 'focus_unknown';
 }
 
 /** Register or update an iOS PushKit VoIP token in isolated `push_voip_tokens`. */

@@ -269,6 +269,35 @@ describe('voip-ring-push (Wave F2C-1)', () => {
         }
       )
     ).toEqual({ sent: 0, reason: 'crisis_cooldown' });
+    // Device-reported Focus ON always overrides a trigger passing focusActive: false.
+    await registerVoipToken(
+      'uid-device-focus',
+      {
+        platform: 'ios',
+        token: 'd'.repeat(64),
+        bundleId: 'com.sethdford.ferni',
+        environment: 'production',
+        appVersion: '1.0.0',
+        optedIn: true,
+        focusActive: true,
+      },
+      db,
+      env
+    );
+    expect(
+      await sendVoipCoachingRing(
+        'uid-device-focus',
+        { focusActive: false },
+        {
+          db,
+          env,
+          config: TEST_CONFIG,
+          transport,
+          checkRecentCrisis: async () => false,
+          now: () => DAYTIME_MS,
+        }
+      )
+    ).toEqual({ sent: 0, reason: 'focus_active' });
     expect(transport).not.toHaveBeenCalled();
   });
 
