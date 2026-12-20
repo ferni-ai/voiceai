@@ -8,7 +8,8 @@
  * @module agents/personas/ledger-retraction
  */
 
-import { consistentWithBiography, lifeFactsOnly, notTheCallers } from './life-ledger.js';
+import { consistentWithBiography, lifeFactsOnly } from './life-ledger.js';
+import { notTheCallers } from './ledger-caller-names.js';
 
 export interface StoredFact {
   id: string;

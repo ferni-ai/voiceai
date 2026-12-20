@@ -5,13 +5,13 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   biographyCore,
   consistentWithBiography,
-  notTheCallers,
   createLedgerRecorder,
   lifeFactsOnly,
   selfMemoryEnabled,
   type LedgerFact,
   type LedgerStore,
 } from '../life-ledger.js';
+import { notTheCallers } from '../ledger-caller-names.js';
 
 /** What the extractor saved for one prod caller on 2026-10-10, in order. */
 const PROD_FACTS = [

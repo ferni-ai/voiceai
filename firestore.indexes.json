@@ -1949,6 +1949,14 @@
       ]
     },
     {
+      "collectionGroup": "persona_told",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "personaId", "order": "ASCENDING" },
+        { "fieldPath": "saidAt", "order": "DESCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "founder_stories",
       "queryScope": "COLLECTION",
       "fields": [

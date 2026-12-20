@@ -17,7 +17,8 @@
  */
 import { pathToFileURL } from 'node:url';
 import { getFirestoreDatabase } from '../../src/config/environment.js';
-import { firestoreCallerNames, personaDisplayName } from '../../src/agents/personas/life-ledger.js';
+import { personaDisplayName } from '../../src/agents/personas/life-ledger.js';
+import { firestoreCallerNames } from '../../src/agents/personas/ledger-caller-names.js';
 import { planRetractions, type StoredFact } from '../../src/agents/personas/ledger-retraction.js';
 
 export const DEV_DATABASE = 'ferni-dev';
