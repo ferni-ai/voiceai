@@ -235,7 +235,7 @@ export function fastYieldMinWords(
  *   reaches `SECOND_BURST_MIN_MS` (40 ms) with cumulative voiced >= `MULTI_BURST_VOICED_MS` (280 ms).
  */
 const SINGLE_BURST_CONFIRM_MS = 720;
-const ASSERTIVE_CONFIRM_MS = 100;
+const ASSERTIVE_CONFIRM_MS = 220;
 const ASSERTIVE_MIN_VOICED_MS = 220;
 const ASSERTIVE_RMS_DB = -18;
 const ASSERTIVE_MIN_ZCR = 0.1;
