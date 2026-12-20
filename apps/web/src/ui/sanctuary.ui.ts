@@ -49,9 +49,9 @@ const SANCTUARY_CSS_TOKENS: SanctuaryCssTokens = {
   cFerni: 'var(--color-ferni, #4a6741)',
   cFerni04: 'var(--color-accent-subtle, rgba(74, 103, 65, 0.04))',
   cDarkElevated: 'var(--color-bg-elevated, #352e28)',
-  cDarkSurface03: 'var(--color-tonal-surface1-background, rgba(245, 242, 237, 0.03))',
-  cDarkSurface04: 'var(--color-tonal-surface1-background, rgba(245, 242, 237, 0.04))',
-  cDarkBorder08: 'var(--color-border-subtle, rgba(215, 185, 145, 0.08))',
+  cDarkSurface03: 'rgba(245, 242, 237, 0.03)',
+  cDarkSurface04: 'rgba(245, 242, 237, 0.04)',
+  cDarkBorder08: 'rgba(215, 185, 145, 0.08)',
   cDarkGold08: 'rgba(212, 168, 74, 0.08)',
   cDarkGold20: 'rgba(212, 168, 74, 0.2)',
   shContent:
