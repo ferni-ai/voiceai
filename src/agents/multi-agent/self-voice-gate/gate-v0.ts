@@ -27,9 +27,15 @@ const HOP_MS = 10;
 // In hops: 800 ms of lag, 1 s of features, 150 ms of echo tail, rings of lag + window.
 const MAX_LAG = 80;
 const WIN = 100;
+const INIT_WIN = 50;
 const TAIL = 15;
 const HIST = 2 * WIN;
 const [FLOOR_DB, ACTIVE_DB, MARGIN_DB] = [-80, -50, 6];
+
+export interface GateV0Options {
+  /** Allow a strict 500 ms initial window (locks in ~600 ms inside the greeting on speakerphone). */
+  readonly fastInitialLock?: boolean;
+}
 
 const toDb = (ms: number): number => (ms > 1e-8 ? 10 * Math.log10(ms) : FLOOR_DB);
 const fromDb = (db: number): number => Math.pow(10, db / 10);
@@ -54,10 +60,15 @@ export class GateV0 {
   private gainDb = 0;
   private failed = false;
 
+  private readonly fastInitialLock: boolean;
+
   constructor(
     private readonly ref: ReferenceEnergy,
-    private readonly onError: (error: unknown) => void = () => undefined
-  ) {}
+    private readonly onError: (error: unknown) => void = () => undefined,
+    options: GateV0Options = {}
+  ) {
+    this.fastInitialLock = Boolean(options.fastInitialLock);
+  }
 
   /** Feed mic samples whose first sample's media time is `startMs`. Never throws. */
   pushMic(data: Int16Array, startMs: number, channels = 1, rate = 16_000): void {
@@ -89,7 +100,7 @@ export class GateV0 {
 
   /** True only when locked onto a real echo path with high correlation (prevents clean-call false locks). */
   isConfidentLock(): boolean {
-    return this.lag >= 0 && !this.failed && (this.lockConf >= 0.55 || this.peakLockConf >= 0.72);
+    return this.lag >= 0 && !this.failed && (this.lockConf >= 0.55 || this.peakLockConf >= 0.78);
   }
 
   /** The last ~1 s, for the shadow log. */
@@ -120,7 +131,10 @@ export class GateV0 {
     const h = this.hop++;
     this.micDb[h % HIST] = toDb(micMs);
     this.refDb[h % HIST] = toDb(this.ref.meanSquare(this.hopStartMs, HOP_MS));
-    if (h >= WIN && h % 10 === 0) this.trackLag(h); // every 100 ms
+    if (h % 10 === 0) {
+      if (h >= WIN) this.trackLag(h, WIN);
+      else if (this.fastInitialLock && this.lag < 0 && h >= INIT_WIN) this.trackLag(h, INIT_WIN);
+    }
     this.pRing[h % WIN] = this.score(h);
   }
 
@@ -162,15 +176,16 @@ export class GateV0 {
     return 1 / (1 + Math.exp(-(residual - MARGIN_DB + 1.5) / 1.5));
   }
 
-  /** Lock onto a lag searches agree on (2 hits on initial greeting lock, 3 to switch); unlock only on clear evidence. */
-  private trackLag(h: number): void {
-    const best = this.correlate(h, WIN);
+  /** Lock onto a lag searches agree on (2 hits on high-confidence echo, 3 otherwise); unlock on clear evidence. */
+  private trackLag(h: number, win = WIN): void {
+    const best = this.correlate(h, win);
     if (best < 0) return; // too little of Ferni to judge: hold
     const bestC = this.corr[best];
     if (this.lag < 0) {
-      if (bestC >= 0.62) {
-        const needed = bestC >= 0.68 ? 2 : 3;
-        if (this.confirm(best, needed)) this.lock(best, bestC, h, WIN);
+      const minCorr = win < WIN ? 0.75 : 0.62;
+      if (bestC >= minCorr && this.isRealEcho(best, h, win)) {
+        const needed = win < WIN || bestC >= 0.68 ? 2 : 3;
+        if (this.confirm(best, needed)) this.lock(best, bestC, h, win);
       } else {
         this.candidateRuns = 0;
       }
@@ -179,16 +194,16 @@ export class GateV0 {
     const current = this.corr[this.lag];
     this.lockConf = 0.7 * this.lockConf + 0.3 * current;
     if (this.lockConf > this.peakLockConf) this.peakLockConf = this.lockConf;
-    if (best !== this.lag && bestC > current + 0.1) {
+    if (best !== this.lag && bestC > current + 0.1 && this.isRealEcho(best, h, win)) {
       if (this.confirm(best, 3)) {
         this.lag = best;
-        const est = this.estimateGainDb(best, h, WIN);
+        const est = this.estimateGainDb(best, h, win);
         if (est !== null) this.gainDb = est;
       }
     } else {
       this.candidateRuns = 0;
       if (current >= 0.75) {
-        const est = this.estimateGainDb(this.lag, h, WIN);
+        const est = this.estimateGainDb(this.lag, h, win);
         if (est !== null) this.gainDb = 0.7 * this.gainDb + 0.3 * est;
       }
     }
@@ -198,6 +213,39 @@ export class GateV0 {
       this.lockConf = 0;
       this.peakLockConf = 0;
     }
+  }
+
+  /**
+   * Physics check rejecting clean-call single-hump coincidences:
+   * real speakerphone echo has mic energy above the local noise floor on >= 65% of Ferni's active
+   * reference hops, with an attenuated, stable echo gain (p75 - p25 <= 14 dB, p50 <= 0 dB).
+   */
+  private isRealEcho(lag: number, h: number, win: number): boolean {
+    const first = h - win + 1;
+    let noise = 0;
+    for (let k = first; k <= h; k++) noise = Math.min(noise, this.micDb[k % HIST]);
+    let refActive = 0;
+    let micCovered = 0;
+    let gainN = 0;
+    for (let k = first; k <= h; k++) {
+      const r = this.refAt(k - lag);
+      if (r <= ACTIVE_DB + 5) continue;
+      refActive++;
+      const m = this.micDb[k % HIST];
+      if (m > noise + 3) {
+        micCovered++;
+        this.gainBuf[gainN++] = m - r;
+      }
+    }
+    if (refActive < Math.max(8, Math.floor(0.2 * win))) return false;
+    const minCoverage = win < WIN ? 0.7 : 0.65;
+    if (micCovered / refActive < minCoverage || gainN < 5) return false;
+    const slice = this.gainBuf.subarray(0, gainN);
+    slice.sort();
+    const p25 = slice[Math.floor(gainN * 0.25)] ?? -80;
+    const p50 = slice[Math.floor(gainN * 0.5)] ?? -80;
+    const p75 = slice[Math.floor(gainN * 0.75)] ?? 0;
+    return p50 <= 0 && p75 - p25 <= 14;
   }
 
   /** `needed` searches in a row agree (within 20 ms) on `lag`. */
@@ -221,8 +269,9 @@ export class GateV0 {
     }
     const mVar = mSq - (mSum * mSum) / win;
     if (active < 0.2 * win || mVar < 1) return -1; // too little of Ferni or the mic to judge
+    const maxD = win < WIN ? Math.min(MAX_LAG, Math.max(first, h - 20)) : Math.min(MAX_LAG, first);
     let best = 0;
-    for (let d = 0; d <= Math.min(MAX_LAG, first); d++) {
+    for (let d = 0; d <= maxD; d++) {
       let rSum = 0;
       let rSq = 0;
       let mr = 0;

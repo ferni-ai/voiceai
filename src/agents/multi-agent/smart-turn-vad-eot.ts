@@ -29,6 +29,8 @@ const CONFIDENT_DELIGHT_MIN_DELAY_MS = 60;
 const HIGH_CONF_UNPUNCT_VAD_DELAY_MS = 100;
 const HIGH_CONF_UNPUNCT_HOLD_MS = 200;
 const HIGH_CONF_UNPUNCT_PROB = 0.86;
+const FAST_UNPUNCT_PROB = 0.78;
+const FINAL_PUNCT_MIN_ACOUSTIC_PROB = 0.35;
 const UNPUNCTUATED_VAD_HOLD_MS = 260;
 const TRAILING_SETUP_HOLD_MS = 580;
 const TRAILING_TAG_DELIGHT_HOLD_MS = 1200;
@@ -98,31 +100,37 @@ function resolveSmartTurnTiming(params: {
   readonly trigger: 'vad_end' | 'transcript';
   readonly unpunctuated: boolean;
   readonly acousticUnpunctEligible: boolean;
+  readonly finalPunctuatedComplete?: boolean;
   readonly delightOn: boolean;
   readonly speculativeOn?: boolean;
 }): { readonly tunedWaitMs: number; readonly effectiveEnd: boolean } {
   const { evaluation, trigger, unpunctuated, acousticUnpunctEligible, delightOn } = params;
   const fastCommit = delightOn || Boolean(params.speculativeOn);
   const completeFloor =
-    fastCommit && evaluation.probability >= 0.78
+    fastCommit && evaluation.probability >= 0.72
       ? CONFIDENT_DELIGHT_MIN_DELAY_MS
       : COMPLETE_TURN_MIN_DELAY_MS;
   const isUnpunctVad = trigger === 'vad_end' && unpunctuated;
+  const unpunctProbThreshold = fastCommit ? FAST_UNPUNCT_PROB : HIGH_CONF_UNPUNCT_PROB;
   const fastUnpunctCommit =
     isUnpunctVad &&
     acousticUnpunctEligible &&
     evaluation.endTurn &&
-    evaluation.probability >= HIGH_CONF_UNPUNCT_PROB;
+    evaluation.probability >= unpunctProbThreshold;
   const holdUnpunct = isUnpunctVad && !fastUnpunctCommit;
+  const finalPunctOverride =
+    Boolean(params.finalPunctuatedComplete) &&
+    evaluation.probability >= FINAL_PUNCT_MIN_ACOUSTIC_PROB;
+  const effectiveEnd = (evaluation.endTurn || finalPunctOverride) && !holdUnpunct;
   const endFloor = fastUnpunctCommit
     ? HIGH_CONF_UNPUNCT_VAD_DELAY_MS
     : holdUnpunct
       ? resolveUnpunctHoldMs(evaluation, fastCommit)
       : completeFloor;
-  const effectiveEnd = evaluation.endTurn && !holdUnpunct;
-  const tunedWaitMs = evaluation.endTurn
-    ? endFloor
-    : Math.max(evaluation.recommendedWaitMs, INCOMPLETE_HOLD_MIN_MS);
+  const tunedWaitMs =
+    evaluation.endTurn || finalPunctOverride
+      ? endFloor
+      : Math.max(evaluation.recommendedWaitMs, INCOMPLETE_HOLD_MIN_MS);
   return { tunedWaitMs, effectiveEnd };
 }
 
@@ -161,6 +169,7 @@ function applyEvaluationResult(params: {
   readonly trigger: 'vad_end' | 'transcript';
   readonly unpunctuated: boolean;
   readonly acousticUnpunctEligible: boolean;
+  readonly finalPunctuatedComplete?: boolean;
   readonly delightOn: boolean;
   readonly speculativeOn?: boolean;
   readonly nowMs: number;
@@ -305,6 +314,12 @@ function dispatchSmartTurnEval(params: {
     wordCount >= 4 &&
     !INCOMPLETE_CONNECTOR_RE.test(latestTranscript) &&
     !isIncompleteMidThoughtClause(latestTranscript);
+  const finalPunctuatedComplete =
+    trigger === 'transcript' &&
+    latestIsFinal &&
+    !unpunctuated &&
+    wordCount >= 4 &&
+    !INCOMPLETE_CONNECTOR_RE.test(latestTranscript);
   const finish = (evaluation: AcousticEotEvaluation): void => {
     if (seq !== params.getSeq()) return;
     applyEvaluationResult({
@@ -314,6 +329,7 @@ function dispatchSmartTurnEval(params: {
       trigger,
       unpunctuated,
       acousticUnpunctEligible,
+      finalPunctuatedComplete,
       delightOn,
       speculativeOn: params.speculativeOn,
       nowMs: Date.now(),

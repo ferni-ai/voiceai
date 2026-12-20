@@ -115,7 +115,8 @@ function ensureState(session: object, sessionId?: string): GateState {
     const clip = new RefRing();
     const gate = new GateV0(
       { meanSquare: (at, ms) => room.meanSquare(at, ms) + clip.meanSquare(at, ms) },
-      (error) => log.warn({ sessionId, error: String(error) }, 'self-voice gate failed open')
+      (error) => log.warn({ sessionId, error: String(error) }, 'self-voice gate failed open'),
+      { fastInitialLock: true }
     );
     state = { room, clip, gate, clock: null, lastLogAt: -Infinity };
     states.set(session, state);
