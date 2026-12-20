@@ -214,3 +214,58 @@ describe('early mode: the clip 120 ms after the commit, holding the reply', () =
     expect(replyAudioHoldMs(sessionId)).toBeGreaterThan(0);
   });
 });
+
+describe('PREEMPTIVE_SUBSECOND_BRIDGE on: faster bridge never lowers crisis guarantees', () => {
+  beforeEach(() => {
+    vi.stubEnv('TURN_OPENING_SOUND', 'early');
+    vi.stubEnv('PREEMPTIVE_SUBSECOND_BRIDGE', 'on');
+    vi.stubEnv('CRISIS_NO_OPENING_SOUND', 'on');
+  });
+
+  it('PREEMPTIVE_SUBSECOND_BRIDGE on: ordinary turn gets the 60 ms early clip; crisis suppresses it, CRISIS_NO_OPENING_SOUND holds, and no crisis reply is cut', async () => {
+    // Control: ordinary turn plays at 60 ms when PREEMPTIVE_SUBSECOND_BRIDGE is on.
+    const ordinary = await startedTurn();
+    ordinary.agent('thinking');
+    vi.advanceTimersByTime(65);
+    expect(track.plays).toBe(1);
+    expect(replyAudioHoldMs(ordinary.sessionId)).toBeGreaterThan(0);
+
+    // 1. Pending crisis verdict at commit: opening sound stays suppressed even past 60 ms and 260 ms.
+    track.plays = 0;
+    track.cuts = 0;
+    const pending = await startedTurn();
+    noteCrisisVerdictPending(pending.session, new Promise<void>(() => {}));
+    pending.agent('thinking');
+    vi.advanceTimersByTime(700);
+    expect(track.plays).toBe(0);
+    expect(track.cuts).toBe(0);
+    expect(replyAudioHoldMs(pending.sessionId)).toBe(0);
+
+    // 2. After gate replaced a reply on this call: CRISIS_NO_OPENING_SOUND holds on later turns.
+    track.plays = 0;
+    const replaced = await startedTurn();
+    signalCrisisDecision(replaced.session, 'replace');
+    replaced.agent('thinking');
+    vi.advanceTimersByTime(700);
+    expect(track.plays).toBe(0);
+    expect(replyAudioHoldMs(replaced.sessionId)).toBe(0);
+
+    // 3. Gate decides right after an early 60 ms clip started: only the opening clip is cut,
+    //    the reply hold is immediately released (0 ms), and no crisis reply is cut on later speaking.
+    track.plays = 0;
+    track.cuts = 0;
+    const raced = await startedTurn();
+    raced.agent('thinking');
+    vi.advanceTimersByTime(65);
+    expect(track.plays).toBe(1);
+    expect(replyAudioHoldMs(raced.sessionId)).toBeGreaterThan(0);
+    signalCrisisDecision(raced.session, 'guide');
+    expect(track.cuts).toBe(1);
+    expect(replyAudioHoldMs(raced.sessionId)).toBe(0);
+    raced.agent('speaking');
+    vi.advanceTimersByTime(700);
+    expect(track.plays).toBe(1);
+    expect(track.cuts).toBe(1);
+    expect(replyAudioHoldMs(raced.sessionId)).toBe(0);
+  });
+});

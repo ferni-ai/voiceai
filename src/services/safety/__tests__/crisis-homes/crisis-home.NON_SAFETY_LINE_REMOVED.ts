@@ -43,6 +43,16 @@ export const NON_SAFETY_LINE_REMOVED: Readonly<Record<string, readonly MemoryOnl
       ],
     },
   ],
+  // Shortens the early opening-sound fallback wait (120 ms -> 60 ms) and adds a 260 ms
+  // consecutive-turn fallback; only affects that non-safety opening clip, never crisis replies.
+  PREEMPTIVE_SUBSECOND_BRIDGE: [
+    {
+      file: 'src/agents/integrations/__tests__/turn-opening-sound-crisis.test.ts',
+      rows: [
+        'PREEMPTIVE_SUBSECOND_BRIDGE on: ordinary turn gets the 60 ms early clip; crisis suppresses it, CRISIS_NO_OPENING_SOUND holds, and no crisis reply is cut',
+      ],
+    },
+  ],
 };
 
 export default NON_SAFETY_LINE_REMOVED;
