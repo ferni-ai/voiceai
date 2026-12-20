@@ -8,8 +8,8 @@ import {
   getLLMSilenceInstructions,
   type LLMSilenceInstructions,
   type SilenceContext,
-} from '../../personas/meaningful-silence.js';
-import type { PersonaConfig } from '../../personas/types.js';
+} from '../../personas/index.js';
+import type { PersonaConfig } from '../../personas/index.js';
 
 /**
  * What Ferni is told when the caller has gone quiet (character mode). Plain,

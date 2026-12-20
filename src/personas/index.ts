@@ -482,17 +482,10 @@ export type {
 // NOTE: PREDICTIVE INTELLIGENCE removed - use src/intelligence/predictive/ instead
 
 // ============================================================================
-// MOMENT DETECTION
+// MOMENT DETECTION & PUBLIC RE-EXPORTS
 // ============================================================================
 
-export {
-  detectMoments,
-  detectPrimaryMoment,
-  getMomentPriority,
-  hasMoment,
-} from './moment-detection.js';
-
-export type { DetectedMoment, MomentDetectionContext } from './moment-detection.js';
+export * from './public-reexports.js';
 
 // ============================================================================
 // DEFAULT EXPORT

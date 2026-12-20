@@ -8,7 +8,7 @@
  * @module voice-agent/phases/handler-setup
  */
 
-import type { Persona } from '../../../personas/types.js';
+import type { Persona } from '../../../personas/index.js';
 import type { SessionServices } from '../../../services/types.js';
 
 // ============================================================================

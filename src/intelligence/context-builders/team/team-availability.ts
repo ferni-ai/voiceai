@@ -19,7 +19,7 @@ import {
   type TeamMemberId,
   type TeamUnlockState,
 } from '../../../services/team-unlocks.js';
-import { ALIAS_TO_CANONICAL } from '../../../personas/persona-ids.js';
+import { ALIAS_TO_CANONICAL } from '../../../personas/index.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import {
   createHintInjection,

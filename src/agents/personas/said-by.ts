@@ -9,7 +9,7 @@
 import type { llm } from '@livekit/agents';
 import { ReadableStream } from 'node:stream/web';
 import { flagOn } from '../../config/env-flag.js';
-import { getDisplayName, isKnownId } from '../../personas/persona-ids.js';
+import { getDisplayName, isKnownId } from '../../personas/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'SaidBy' });

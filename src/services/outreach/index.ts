@@ -35,7 +35,7 @@
  * ```
  */
 
-import { getDisplayName } from '../../personas/persona-ids.js';
+import { getDisplayName } from '../../personas/index.js';
 import { getLogger } from '../../utils/safe-logger.js';
 
 // Import sub-modules

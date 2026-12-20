@@ -8,7 +8,7 @@
  * @module api/outreach-history-route
  */
 import type { ServerResponse } from 'http';
-import { historyDisplayName, toCanonical } from '../personas/persona-ids.js';
+import { historyDisplayName, toCanonical } from '../personas/index.js';
 import {
   clampHistoryLimit,
   listOutreachHistory,

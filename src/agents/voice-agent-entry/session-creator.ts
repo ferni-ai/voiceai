@@ -1,5 +1,5 @@
 /** Agent session creation — builds LLM, TTS, VAD, tools, and AgentSession. */
-import type { PersonaConfig } from '../../personas/types.js';
+import type { PersonaConfig } from '../../personas/index.js';
 import { gateScriptedSay } from '../personas/scripted-name-gate.js';
 import { routeSayThroughModel } from '../shared/native-speech.js';
 import type { VoiceDeps } from '../voice-agent/phases/index.js';
