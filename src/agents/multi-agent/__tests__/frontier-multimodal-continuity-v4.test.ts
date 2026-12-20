@@ -385,7 +385,9 @@ describe('Frontier Multimodal & Continuity v4 E2E', () => {
       },
     });
     const flushStream = async (): Promise<void> => {
-      await new Promise((r) => setTimeout(r, 15));
+      await new Promise<void>((r) => {
+        setTimeout(r, 15);
+      });
     };
     const hasVisionImage = (ctx: llm.ChatContext): boolean =>
       ctx.items.some(
