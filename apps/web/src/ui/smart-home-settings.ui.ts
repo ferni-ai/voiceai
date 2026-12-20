@@ -35,7 +35,7 @@ import {
 import { toast } from './whisper.ui.js';
 
 const SMART_HOME_CSS_TOKENS: SmartHomeCssTokens = {
-  c1: 'var(--color-utility-backdrop, rgba(44, 37, 32, 0.75))',
+  c1: 'var(--smart-home-backdrop, rgba(44, 37, 32, 0.75))',
   c2: 'var(--color-bg-elevated, #FFFDFB)',
   c3: 'var(--color-border-subtle, rgba(44, 37, 32, 0.08))',
   c4: 'var(--shadow-xl, 0 8px 32px rgba(0, 0, 0, 0.12))',

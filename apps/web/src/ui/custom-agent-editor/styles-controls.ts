@@ -12,7 +12,7 @@ import type { EditorCssTokens } from './types.js';
 
 function part1(t: EditorCssTokens): string {
   return `      font-size: ${t.f8};
-      font-family: var(--font-body, inherit);
+      font-family: var(--agent-editor-font, inherit);
       transition: all ${DURATION.FAST}ms;
     }
     

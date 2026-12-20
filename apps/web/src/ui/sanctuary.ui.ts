@@ -47,7 +47,7 @@ const SANCTUARY_CSS_TOKENS: SanctuaryCssTokens = {
   cAccent15: 'var(--color-accent-glow, rgba(61, 90, 69, 0.15))',
   cAccentHover: 'var(--color-accent-hover, #4a6b52)',
   cFerni: 'var(--color-ferni, #4a6741)',
-  cFerni04: 'var(--color-accent-subtle, rgba(74, 103, 65, 0.04))',
+  cFerni04: 'var(--sanctuary-ferni-wash, rgba(74, 103, 65, 0.04))',
   cDarkElevated: 'var(--color-bg-elevated, #352e28)',
   cDarkSurface03: 'rgba(245, 242, 237, 0.03)',
   cDarkSurface04: 'rgba(245, 242, 237, 0.04)',

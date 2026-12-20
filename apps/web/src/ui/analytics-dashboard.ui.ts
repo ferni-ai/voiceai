@@ -45,7 +45,7 @@ export type {
 const { trackedTimeout } = createTimeoutTracker();
 
 const ANALYTICS_CSS_TOKENS: AnalyticsCssTokens = {
-  cBackdrop: 'var(--color-utility-backdrop, rgba(44, 37, 32, 0.75))',
+  cBackdrop: 'var(--analytics-backdrop, rgba(44, 37, 32, 0.75))',
   cBorderSubtle: 'var(--color-border-subtle, rgba(44, 37, 32, 0.05))',
   cShadow: 'var(--shadow-2xl, 0 24px 48px rgba(44, 37, 32, 0.15))',
   cPersonaTint: 'var(--persona-tint, rgba(45, 90, 61, 0.1))',
