@@ -20,7 +20,7 @@ import { getToolDescription } from '../../utils/tool-descriptions.js';
 /**
  * Calculate debt payoff timeline
  */
-export function calculateDebtPayoff(
+function calculateDebtPayoff(
   balance: number,
   interestRate: number,
   monthlyPayment: number
@@ -57,7 +57,7 @@ export function calculateDebtPayoff(
 /**
  * Calculate home affordability based on income
  */
-export function calculateHomeAffordability(
+function calculateHomeAffordability(
   annualIncome: number,
   monthlyDebts: number,
   downPayment: number,
@@ -94,7 +94,7 @@ export function calculateHomeAffordability(
 /**
  * Calculate 50/30/20 budget allocation
  */
-export function calculateBudgetAllocation(monthlyIncome: number): {
+function calculateBudgetAllocation(monthlyIncome: number): {
   needs: number;
   wants: number;
   savings: number;
@@ -109,7 +109,7 @@ export function calculateBudgetAllocation(monthlyIncome: number): {
 /**
  * Calculate CD ladder returns
  */
-export function calculateCDLadder(
+function calculateCDLadder(
   totalAmount: number,
   rates: number[] // Array of rates for each rung (1yr, 2yr, 3yr, etc.)
 ): {
@@ -137,7 +137,7 @@ export function calculateCDLadder(
 /**
  * Calculate FIRE number (Financial Independence, Retire Early)
  */
-export function calculateFIRENumber(
+function calculateFIRENumber(
   annualExpenses: number,
   withdrawalRate = 4
 ): {

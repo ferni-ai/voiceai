@@ -391,7 +391,7 @@ const CACHE_TTL_MS = 60 * 1000; // 1 minute
  *
  * @param forceRefresh - Force reload from bundles even if cached
  */
-export async function generateTeamConfigFromBundles(forceRefresh = false): Promise<TeamConfig> {
+async function generateTeamConfigFromBundles(forceRefresh = false): Promise<TeamConfig> {
   const now = Date.now();
 
   // Return cached if valid
@@ -556,7 +556,7 @@ function generateTaskRoutingFromBundles(
  * Clear the team config cache.
  * Call this when bundles are added/removed.
  */
-export function clearTeamConfigCache(): void {
+function clearTeamConfigCache(): void {
   cachedTeamConfig = null;
   cacheTimestamp = 0;
 }
@@ -565,7 +565,7 @@ export function clearTeamConfigCache(): void {
  * Get the team config - uses bundle-based generation as primary.
  * Falls back to hardcoded DEFAULT_TEAM_CONFIG if bundles fail.
  */
-export async function getTeamConfig(): Promise<TeamConfig> {
+async function getTeamConfig(): Promise<TeamConfig> {
   try {
     return await generateTeamConfigFromBundles();
   } catch (err) {
@@ -578,7 +578,7 @@ export async function getTeamConfig(): Promise<TeamConfig> {
  * Get handoff triggers for a persona from their bundle.
  * Returns empty array if no triggers defined.
  */
-export async function getHandoffTriggersForPersona(personaId: string): Promise<string[]> {
+async function getHandoffTriggersForPersona(personaId: string): Promise<string[]> {
   const result = await discoverAndLoadBundles();
 
   for (const bundle of result.bundles) {

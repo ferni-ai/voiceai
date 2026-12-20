@@ -51,7 +51,7 @@ export interface DailyBriefing {
 /**
  * Generate insights for a user's portfolio
  */
-export async function generatePortfolioInsights(
+async function generatePortfolioInsights(
   userId: string,
   portfolio: PortfolioHoldings
 ): Promise<QuantInsight[]> {
@@ -140,7 +140,7 @@ export async function generatePortfolioInsights(
 /**
  * Generate behavioral insights based on tracking data
  */
-export async function generateBehavioralInsights(
+async function generateBehavioralInsights(
   userId: string,
   tracking: BehavioralTracking
 ): Promise<QuantInsight[]> {
@@ -225,7 +225,7 @@ export async function generateBehavioralInsights(
 /**
  * Generate FIRE milestone insights
  */
-export async function generateFIREInsights(
+async function generateFIREInsights(
   userId: string,
   profile: FinancialProfile,
   currentSnapshot: FIRESnapshot,
@@ -312,7 +312,7 @@ export async function generateFIREInsights(
 /**
  * Generate economic condition insights
  */
-export async function generateEconomicInsights(userId: string): Promise<QuantInsight[]> {
+async function generateEconomicInsights(userId: string): Promise<QuantInsight[]> {
   const insights: QuantInsight[] = [];
   const firestore = getQuantFirestore();
 
@@ -478,7 +478,7 @@ function getTimeOfDay(): string {
 /**
  * Run all insight generators for a user
  */
-export async function generateAllInsights(userId: string): Promise<InsightGenerationResult> {
+async function generateAllInsights(userId: string): Promise<InsightGenerationResult> {
   const firestore = getQuantFirestore();
   const allInsights: QuantInsight[] = [];
   const errors: string[] = [];

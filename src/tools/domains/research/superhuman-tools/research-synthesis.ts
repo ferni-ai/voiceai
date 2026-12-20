@@ -206,7 +206,7 @@ function findRelevantResearch(query: string): ResearchEntry[] {
 // EVIDENCE QUALITY SCORER
 // ============================================================================
 
-export const scoreEvidenceQuality = llm.tool({
+const scoreEvidenceQuality = llm.tool({
   description:
     'Say how well-supported a claim or piece of advice is, from short built-in research notes. Gives key findings, limitations and how settled the evidence is. Not a live literature search; says when it has nothing on the topic.',
   parameters: z.object({
@@ -287,7 +287,7 @@ export const scoreEvidenceQuality = llm.tool({
 // RESEARCH PAPER SYNTHESIZER
 // ============================================================================
 
-export const synthesizeResearch = llm.tool({
+const synthesizeResearch = llm.tool({
   description:
     "Summarize what's generally known about a life topic from short built-in research notes: key findings, caveats and how settled the evidence is. Not a live literature search; says when it has nothing on the topic.",
   parameters: z.object({
@@ -390,7 +390,7 @@ export const synthesizeResearch = llm.tool({
 // COUNTER-ARGUMENT FINDER
 // ============================================================================
 
-export const findCounterArguments = llm.tool({
+const findCounterArguments = llm.tool({
   description:
     'Find the strongest arguments AGAINST something you believe. Combat confirmation bias by seeing the other side. No human friend will do this for you.',
   parameters: z.object({
@@ -542,7 +542,7 @@ export const findCounterArguments = llm.tool({
 // CLAIM VERIFICATION ENGINE
 // ============================================================================
 
-export const verifyClaim = llm.tool({
+const verifyClaim = llm.tool({
   description:
     'Check a piece of life advice against a few well-known myths and short built-in research notes. Not a live literature search; says when it cannot verify a claim.',
   parameters: z.object({
@@ -684,7 +684,7 @@ export const verifyClaim = llm.tool({
 // BASE RATE REMINDER
 // ============================================================================
 
-export const getBaseRate = llm.tool({
+const getBaseRate = llm.tool({
   description:
     'Give base-rate context for a few common scenarios (startups, resolutions, diets, habits, active investing). Quotes a figure only where a sourced one exists; otherwise describes the evidence and says when it has no data.',
   parameters: z.object({

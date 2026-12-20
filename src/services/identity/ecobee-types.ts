@@ -74,7 +74,7 @@ export interface EcobeeThermostat {
 /**
  * Current runtime state
  */
-export interface EcobeeRuntime {
+interface EcobeeRuntime {
   lastStatusModified: string;
   actualTemperature: number; // Fahrenheit * 10
   actualHumidity: number; // Percentage
@@ -86,7 +86,7 @@ export interface EcobeeRuntime {
 /**
  * Thermostat settings
  */
-export interface EcobeeSettings {
+interface EcobeeSettings {
   hvacMode: 'auto' | 'auxHeatOnly' | 'cool' | 'heat' | 'off';
   lastServiceDate: string;
   serviceRemindMe: boolean;
@@ -119,7 +119,7 @@ export interface EcobeeSensor {
 /**
  * Scheduled or running events (holds, vacations, etc.)
  */
-export interface EcobeeEvent {
+interface EcobeeEvent {
   type: string;
   name: string;
   running: boolean;
@@ -139,7 +139,7 @@ export interface EcobeeEvent {
 /**
  * Climate/comfort setting presets
  */
-export interface EcobeeClimate {
+interface EcobeeClimate {
   name: string;
   climateRef: string; // 'home', 'away', 'sleep'
   isOccupied: boolean;

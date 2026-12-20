@@ -33,7 +33,7 @@ export interface BrandSecret {
   personaSpecific?: string[]; // If set, only these personas trigger it
 }
 
-export type SecretType =
+type SecretType =
   | 'milestone'
   | 'time_magic'
   | 'seasonal'
@@ -44,7 +44,7 @@ export type SecretType =
   | 'easter_egg'
   | 'lore';
 
-export interface SecretTrigger {
+interface SecretTrigger {
   kind:
     | 'conversation_count'
     | 'time_of_day'
@@ -75,7 +75,7 @@ export interface SecretResult {
   response?: string;
 }
 
-export interface UserSecretState {
+interface UserSecretState {
   userId: string;
   triggeredSecrets: string[]; // Secret IDs that have been triggered
   achievements: Achievement[];

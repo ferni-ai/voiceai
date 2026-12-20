@@ -157,7 +157,7 @@ export function calculatePersonaRelationshipStage(
 /**
  * Create default relationship data for a new persona relationship
  */
-export function createDefaultRelationshipData(): PerPersonaRelationshipData {
+function createDefaultRelationshipData(): PerPersonaRelationshipData {
   return {
     conversationCount: 0,
     totalMinutes: 0,
@@ -173,7 +173,7 @@ export function createDefaultRelationshipData(): PerPersonaRelationshipData {
 /**
  * Update relationship data after a session
  */
-export function updatePersonaRelationshipData(
+function updatePersonaRelationshipData(
   existingData: PerPersonaRelationshipData | null,
   update: {
     minutesTalked?: number;
@@ -476,7 +476,7 @@ export function getMemoryCallbackPhrase(
  * Determine if a relationship transition should be announced
  * (Don't announce every time - only ~50% of the time to feel natural)
  */
-export function shouldAnnounceTransition(
+function shouldAnnounceTransition(
   oldStage: PersonaRelationshipStage,
   newStage: PersonaRelationshipStage
 ): boolean {
@@ -496,7 +496,7 @@ export function shouldAnnounceTransition(
 /**
  * Log relationship summary for debugging
  */
-export function logRelationshipSummary(profile: UserProfile | null, personaId: string): void {
+function logRelationshipSummary(profile: UserProfile | null, personaId: string): void {
   const stage = getPersonaRelationshipStage(profile, personaId);
   const data = getPersonaRelationshipData(profile, personaId);
 

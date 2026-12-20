@@ -20,7 +20,7 @@ const log = getLogger();
 /**
  * Check if music is currently playing (utility for external use)
  */
-export function isMusicCurrentlyPlaying(): boolean {
+function isMusicCurrentlyPlaying(): boolean {
   const player = getMusicPlayer();
   return player.isPlaying();
 }
@@ -28,7 +28,7 @@ export function isMusicCurrentlyPlaying(): boolean {
 /**
  * Get current track info if music is playing
  */
-export function getCurrentPlayingTrack(): MusicTrack | null {
+function getCurrentPlayingTrack(): MusicTrack | null {
   const player = getMusicPlayer();
   if (!player.isPlaying()) return null;
   const track = player.getCurrentTrack();
@@ -61,7 +61,7 @@ export interface DJPersonaStyle {
 
 // HUMANIZATION FIX: Reduced interjection frequencies by ~60%
 // Music should be enjoyed, not constantly commented on
-export const DJ_PERSONA_STYLES: Record<string, DJPersonaStyle> = {
+const DJ_PERSONA_STYLES: Record<string, DJPersonaStyle> = {
   ferni: {
     style: 'warm',
     interjectionFrequency: 0.12, // Reduced from 0.3
@@ -851,7 +851,7 @@ export function getCrossSessionMusicCallback(
 // SERVICE EXPORT
 // ============================================================================
 
-export const DJService = {
+const DJService = {
   getDJStyle,
   getSpontaneousMusicOffer,
   getQueueTeaser,

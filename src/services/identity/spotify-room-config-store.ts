@@ -309,10 +309,7 @@ export async function deleteRoom(userId: string, roomId: string): Promise<RoomRe
 /**
  * Set the default room
  */
-export async function setDefaultRoom(
-  userId: string,
-  roomId: string | null
-): Promise<RoomResult<void>> {
+async function setDefaultRoom(userId: string, roomId: string | null): Promise<RoomResult<void>> {
   try {
     const config = await loadUserConfig(userId);
 
@@ -342,7 +339,7 @@ export async function setDefaultRoom(
 /**
  * Create a room group
  */
-export async function createRoomGroup(
+async function createRoomGroup(
   userId: string,
   input: CreateRoomGroupInput
 ): Promise<RoomResult<SpotifyRoomGroup>> {
@@ -385,7 +382,7 @@ export async function createRoomGroup(
 /**
  * Delete a room group
  */
-export async function deleteRoomGroup(userId: string, groupId: string): Promise<RoomResult<void>> {
+async function deleteRoomGroup(userId: string, groupId: string): Promise<RoomResult<void>> {
   try {
     const config = await loadUserConfig(userId);
 
@@ -451,7 +448,7 @@ export async function findRoomByName(
 /**
  * Find a room group by name (case-insensitive, fuzzy)
  */
-export async function findRoomGroupByName(
+async function findRoomGroupByName(
   userId: string,
   groupName: string
 ): Promise<RoomResult<SpotifyRoomGroup & { roomIds: string[] }>> {

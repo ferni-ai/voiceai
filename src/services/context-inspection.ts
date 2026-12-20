@@ -19,7 +19,7 @@ const log = createLogger({ module: 'context-inspection' });
 // TYPES
 // ============================================================================
 
-export interface ContextInjectionRecord {
+interface ContextInjectionRecord {
   category: string;
   content: string;
   priority: number;
@@ -27,7 +27,7 @@ export interface ContextInjectionRecord {
   charCount: number;
 }
 
-export interface BuilderRecord {
+interface BuilderRecord {
   name: string;
   durationMs: number;
   injectionCount: number;
@@ -130,7 +130,7 @@ export function getSessionContext(sessionId: string): ContextInspectionData[] | 
 /**
  * Get the latest context for a session
  */
-export function getLatestSessionContext(sessionId: string): ContextInspectionData | null {
+function getLatestSessionContext(sessionId: string): ContextInspectionData | null {
   const history = sessionContexts.get(sessionId);
   return history?.[0] || null;
 }
@@ -220,7 +220,7 @@ export function getContextSummary(): {
 /**
  * Clear context history for a session
  */
-export function clearSessionContext(sessionId: string): void {
+function clearSessionContext(sessionId: string): void {
   sessionContexts.delete(sessionId);
 }
 

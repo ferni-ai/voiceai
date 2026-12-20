@@ -238,7 +238,7 @@ export async function executeWithParallelFallback(
  * @param options - Optional execution options
  * @returns Tool result
  */
-export async function executeToolSmart(
+async function executeToolSmart(
   toolId: string,
   args: Record<string, unknown>,
   executor: ToolExecutor,
@@ -374,7 +374,7 @@ const metrics = {
 /**
  * Get parallel execution metrics.
  */
-export function getParallelExecutionMetrics(): ParallelExecutionMetrics {
+function getParallelExecutionMetrics(): ParallelExecutionMetrics {
   return {
     totalExecutions: metrics.totalExecutions,
     successfulExecutions: metrics.successfulExecutions,
@@ -389,7 +389,7 @@ export function getParallelExecutionMetrics(): ParallelExecutionMetrics {
 /**
  * Reset metrics (for testing).
  */
-export function resetParallelExecutionMetrics(): void {
+function resetParallelExecutionMetrics(): void {
   metrics.totalExecutions = 0;
   metrics.successfulExecutions = 0;
   metrics.failedExecutions = 0;

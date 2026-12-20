@@ -46,7 +46,7 @@ type CallerData = {
  *
  * Priority: IP-detected city for this call, then this user's saved preference.
  */
-export function getCallerLocation(run: unknown): string | null {
+function getCallerLocation(run: unknown): string | null {
   const userData = (run as { ctx?: { userData?: CallerData } } | undefined)?.ctx?.userData;
   const detected = userData?.userLocation;
   if (detected?.city) {
@@ -159,7 +159,7 @@ export function getUserLocationPreference(userId: string): string | null {
  *
  * Note: Currently sync but kept with Promise return for future Firestore persistence
  */
-export function setUserLocationPreference(userId: string, location: string): boolean {
+function setUserLocationPreference(userId: string, location: string): boolean {
   // Normalize location (capitalize first letter of each word)
   const normalized = location
     .trim()
@@ -183,7 +183,7 @@ export function setUserLocationPreference(userId: string, location: string): boo
 /**
  * Clear user's location preference cache (useful for testing or explicit clear)
  */
-export function clearLocationCache(userId?: string): void {
+function clearLocationCache(userId?: string): void {
   if (userId) {
     locationCache.delete(userId);
     log.debug({ userId }, '📍 Cleared location cache for user');
@@ -196,7 +196,7 @@ export function clearLocationCache(userId?: string): void {
 /**
  * Check if a string looks like a location (not "current" or empty)
  */
-export function isValidLocation(location: string | undefined | null): boolean {
+function isValidLocation(location: string | undefined | null): boolean {
   if (!location) return false;
   const normalized = location.trim().toLowerCase();
   return (

@@ -33,7 +33,7 @@ export interface DeliveryResult {
   retryable?: boolean;
 }
 
-export interface PushPayload {
+interface PushPayload {
   title: string;
   body: string;
   icon?: string;
@@ -42,7 +42,7 @@ export interface PushPayload {
   actions?: Array<{ action: string; title: string }>;
 }
 
-export interface EmailPayload {
+interface EmailPayload {
   to: string;
   subject: string;
   text: string;
@@ -50,7 +50,7 @@ export interface EmailPayload {
   replyTo?: string;
 }
 
-export interface SmsPayload {
+interface SmsPayload {
   to: string;
   body: string;
   mediaUrl?: string;
@@ -292,7 +292,7 @@ export async function deliverSms(item: OutreachItem, phone: string): Promise<Del
  * Deliver via voice call using Cartesia TTS
  * @param personaId - Which persona's voice to use (default: 'ferni')
  */
-export async function deliverVoice(
+async function deliverVoice(
   item: OutreachItem,
   phone: string,
   personaId = 'ferni'

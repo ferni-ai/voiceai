@@ -66,14 +66,14 @@ export interface PersonalBaseline {
   emotionalProfiles: EmotionalVoiceProfile[];
 }
 
-export interface EmotionalVoiceProfile {
+interface EmotionalVoiceProfile {
   emotion: string;
   characteristics: Partial<VoiceCharacteristics>;
   sampleCount: number;
   confidence: number;
 }
 
-export interface VoiceSample {
+interface VoiceSample {
   timestamp: Date;
   characteristics: VoiceCharacteristics;
   detectedEmotion?: string;
@@ -90,7 +90,7 @@ export interface DeviationAnalysis {
   confidence: number;
 }
 
-export interface SignificantFactor {
+interface SignificantFactor {
   factor: keyof VoiceCharacteristics;
   baseline: number;
   current: number;
@@ -104,7 +104,7 @@ export interface VoiceEvolution {
   interpretation: string;
 }
 
-export interface VoiceChange {
+interface VoiceChange {
   factor: string;
   direction: 'increased' | 'decreased' | 'stable';
   magnitude: number;

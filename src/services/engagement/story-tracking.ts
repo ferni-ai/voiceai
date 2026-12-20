@@ -253,7 +253,7 @@ export function canTellStory(story: Story, relationshipStage: PersonaRelationshi
  * Story graph context trigger type
  * Used to match user context to recommended stories from bundle story graphs
  */
-export interface StoryGraphContextTrigger {
+interface StoryGraphContextTrigger {
   recommended_stories: string[];
   priority: 'high' | 'medium' | 'low';
   requires_trust?: boolean;
@@ -263,7 +263,7 @@ export interface StoryGraphContextTrigger {
 /**
  * Story graph configuration from bundle _story-graph.json
  */
-export interface StoryGraphConfig {
+interface StoryGraphConfig {
   context_triggers?: Record<string, StoryGraphContextTrigger>;
   story_timing_rules?: {
     minimum_turns_before_first_story?: number;
@@ -280,7 +280,7 @@ const storyGraphCache = new Map<string, StoryGraphConfig>();
 /**
  * Register a story graph for a persona (loaded from bundles)
  */
-export function registerStoryGraph(personaId: string, graph: StoryGraphConfig): void {
+function registerStoryGraph(personaId: string, graph: StoryGraphConfig): void {
   storyGraphCache.set(personaId, graph);
   logger.debug(
     { personaId, triggers: Object.keys(graph.context_triggers || {}).length },
@@ -580,7 +580,7 @@ export async function getStoryStats(
 /**
  * Force immediate persistence (for graceful shutdown)
  */
-export async function flushStoryPersistence(): Promise<void> {
+async function flushStoryPersistence(): Promise<void> {
   if (persistenceTimer) {
     clearTimeout(persistenceTimer);
     persistenceTimer = null;

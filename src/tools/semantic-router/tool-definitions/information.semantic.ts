@@ -332,7 +332,7 @@ export const searchTool: SemanticToolDefinition = {
 // SPORTS SCORES
 // ============================================================================
 
-export const sportsTool: SemanticToolDefinition = {
+const sportsTool: SemanticToolDefinition = {
   id: 'info_sports',
   name: 'Sports Scores',
   description: 'Get live sports scores, game schedules, and team standings.',
@@ -443,7 +443,7 @@ export const sportsTool: SemanticToolDefinition = {
 // STOCK MARKET
 // ============================================================================
 
-export const stockTool: SemanticToolDefinition = {
+const stockTool: SemanticToolDefinition = {
   id: 'info_stock',
   name: 'Stock Quote',
   description: 'Get stock prices, market updates, and financial data.',
@@ -529,7 +529,7 @@ export const stockTool: SemanticToolDefinition = {
 // PODCASTS
 // ============================================================================
 
-export const podcastTool: SemanticToolDefinition = {
+const podcastTool: SemanticToolDefinition = {
   id: 'info_podcast',
   name: 'Podcast Search',
   description: 'Search for podcasts, get recommendations, and find episodes.',
@@ -611,7 +611,7 @@ export const podcastTool: SemanticToolDefinition = {
 // RECIPES
 // ============================================================================
 
-export const recipeTool: SemanticToolDefinition = {
+const recipeTool: SemanticToolDefinition = {
   id: 'info_recipe',
   name: 'Recipe Search',
   description: 'Search for recipes and cooking instructions.',

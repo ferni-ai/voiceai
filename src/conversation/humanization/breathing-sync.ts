@@ -27,9 +27,9 @@ const logger = createLogger({ module: 'BreathingSync' });
 // TYPES
 // ============================================================================
 
-export type BreathPhase = 'inhale' | 'exhale' | 'pause' | 'unknown';
+type BreathPhase = 'inhale' | 'exhale' | 'pause' | 'unknown';
 
-export type BreathDepth = 'shallow' | 'normal' | 'deep';
+type BreathDepth = 'shallow' | 'normal' | 'deep';
 
 export interface BreathPattern {
   /** Breaths per minute */
@@ -545,7 +545,7 @@ export function resetBreathingSyncEngine(sessionId: string): void {
   }
 }
 
-export function resetAllBreathingSyncEngines(): void {
+function resetAllBreathingSyncEngines(): void {
   engines.clear();
 }
 

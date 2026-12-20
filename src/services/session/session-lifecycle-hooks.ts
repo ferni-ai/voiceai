@@ -235,7 +235,7 @@ export async function onSessionEnd(
 /**
  * Called when a user corrects something Ferni said
  */
-export async function onUserCorrection(
+async function onUserCorrection(
   userId: string,
   sessionId: string,
   originalStatement: string,
@@ -263,7 +263,7 @@ export async function onUserCorrection(
 /**
  * Called when a handoff occurs during a session
  */
-export async function onPersonaHandoff(
+async function onPersonaHandoff(
   userId: string,
   sessionId: string,
   fromPersona: string,
@@ -331,7 +331,7 @@ export async function updateEmotionalState(
 /**
  * Update voice biomarkers during session
  */
-export async function updateVoiceBiomarkers(
+async function updateVoiceBiomarkers(
   userId: string,
   biomarkers: {
     fatigue: number;
@@ -364,7 +364,7 @@ export async function updateVoiceBiomarkers(
 /**
  * Check if user is available for outreach
  */
-export async function isUserAvailableForOutreach(
+async function isUserAvailableForOutreach(
   userId: string
 ): Promise<{ available: boolean; reason?: string }> {
   try {

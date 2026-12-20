@@ -140,7 +140,7 @@ export function stopPeriodicSync(sessionId: string): void {
 /**
  * Trigger an immediate sync (e.g., before risky operation)
  */
-export async function triggerImmediateSync(sessionId: string): Promise<boolean> {
+async function triggerImmediateSync(sessionId: string): Promise<boolean> {
   const state = syncStates.get(sessionId);
 
   if (!state || !state.isActive) {
@@ -160,7 +160,7 @@ export async function triggerImmediateSync(sessionId: string): Promise<boolean> 
 /**
  * Get sync status for a session
  */
-export function getSyncStatus(sessionId: string): {
+function getSyncStatus(sessionId: string): {
   isActive: boolean;
   syncCount: number;
   lastSyncTime: number;
@@ -183,7 +183,7 @@ export function getSyncStatus(sessionId: string): {
 /**
  * Stop all active syncs (for shutdown)
  */
-export function stopAllPeriodicSyncs(): void {
+function stopAllPeriodicSyncs(): void {
   for (const [sessionId] of syncStates) {
     stopPeriodicSync(sessionId);
   }

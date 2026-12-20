@@ -40,13 +40,13 @@ const QUERY_DIETS = new Set([
 const PRIOR_RATING = 4.0;
 const PRIOR_REVIEWS = 50;
 
-export interface RestaurantPick {
+interface RestaurantPick {
   place: PlaceSearchResult;
   reasons: string[];
 }
 
 /** The Places text query: food words and a known diet. Drops emails, digits and punctuation. */
-export function placesQuery(craving: string | undefined, profile: FoodProfile): string {
+function placesQuery(craving: string | undefined, profile: FoodProfile): string {
   const words = (craving ?? '')
     .toLowerCase()
     .replace(/\S+@\S+/g, ' ')
@@ -71,7 +71,7 @@ function servesCuisine(place: PlaceSearchResult, cuisine: string): boolean {
 }
 
 /** The best fit, or undefined when nothing survives the caller's dislikes and budget. */
-export function pickRestaurant(
+function pickRestaurant(
   places: PlaceSearchResult[],
   profile: FoodProfile,
   maxPrice?: number
@@ -110,7 +110,7 @@ export function pickRestaurant(
 }
 
 /** Listing text as one short line of data: no control characters, quotes or markup. */
-export function asData(text: string, max = 80): string {
+function asData(text: string, max = 80): string {
   return text
     .replace(/\p{Cc}/gu, ' ')
     .replace(/["`<>{}[\]\\]/g, ' ')
@@ -120,7 +120,7 @@ export function asData(text: string, max = 80): string {
 }
 
 /** DoorDash's store search for this restaurant: its name and street line. The caller taps it. */
-export function doorDashLink(place: PlaceSearchResult): string {
+function doorDashLink(place: PlaceSearchResult): string {
   const street = place.address.split(',')[0] ?? '';
   const query = `${asData(place.name)} ${asData(street)}`.trim();
   return `https://www.doordash.com/search/store/${encodeURIComponent(query)}/`;

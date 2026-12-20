@@ -193,7 +193,7 @@ const FUNCTION_WORDS = new Set([
 /**
  * Estimate word timing from text and prosody
  */
-export function estimateWordTimings(text: string, prosody: ProsodyFeatures): WordTiming[] {
+function estimateWordTimings(text: string, prosody: ProsodyFeatures): WordTiming[] {
   const words = text
     .trim()
     .split(/\s+/)
@@ -275,10 +275,7 @@ function isStressedWord(word: string): boolean {
 /**
  * Analyze phrase rhythm from prosody and timing estimates
  */
-export function analyzePhseRhythm(
-  wordTimings: WordTiming[],
-  prosody: ProsodyFeatures
-): PhraseRhythm {
+function analyzePhseRhythm(wordTimings: WordTiming[], prosody: ProsodyFeatures): PhraseRhythm {
   if (wordTimings.length === 0) {
     return {
       avgWordDuration: CONFIG.AVG_WORD_DURATION_MS,
@@ -368,7 +365,7 @@ export function analyzePhseRhythm(
 /**
  * Generate SSML adjustments to match user's rhythm
  */
-export function generateRhythmSsml(
+function generateRhythmSsml(
   userRhythm: PhraseRhythm,
   personaDefaultPacing = 150 // WPM
 ): RhythmSsmlAdjustments {
@@ -566,6 +563,6 @@ export function resetWordTimingRhythmService(sessionId: string): void {
   log.debug({ sessionId }, '🎵 Word-timing rhythm service reset');
 }
 
-export function getActiveWordTimingCount(): number {
+function getActiveWordTimingCount(): number {
   return wordTimingRegistry.getActiveCount();
 }

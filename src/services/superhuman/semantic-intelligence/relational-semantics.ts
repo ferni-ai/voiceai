@@ -343,7 +343,7 @@ function updateInsights(node: RelationalNode): void {
 /**
  * Get all relational nodes for a user.
  */
-export async function getRelationalGraph(userId: string): Promise<{
+async function getRelationalGraph(userId: string): Promise<{
   nodes: RelationalNode[];
   edges: RelationalEdge[];
 }> {
@@ -356,7 +356,7 @@ export async function getRelationalGraph(userId: string): Promise<{
 /**
  * Get insights about a specific person.
  */
-export async function getPersonInsights(
+async function getPersonInsights(
   userId: string,
   personName: string
 ): Promise<RelationalNode | null> {
@@ -367,7 +367,7 @@ export async function getPersonInsights(
 /**
  * Get people associated with a specific emotion or topic.
  */
-export async function getPeopleByContext(
+async function getPeopleByContext(
   userId: string,
   context: {
     emotion?: string;
@@ -618,7 +618,7 @@ async function saveEdges(userId: string, edges: RelationalEdge[]): Promise<void>
 /**
  * Clear relational cache for a user.
  */
-export function clearRelationalCache(userId?: string): void {
+function clearRelationalCache(userId?: string): void {
   if (userId) {
     nodeCache.delete(userId);
     edgeCache.delete(userId);

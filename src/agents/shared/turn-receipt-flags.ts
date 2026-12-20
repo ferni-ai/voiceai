@@ -12,7 +12,7 @@ import { buildCommit, flagValue, type Env } from '../../config/effective-setting
 import type { FlagName } from '../../config/flag-manifest.js';
 
 /** Not manifest flags, so not here: TOOL_RETRIEVAL (tools.retrieval), CASCADE_TURN_EAGER (below). */
-export const RECEIPT_FLAGS = [
+const RECEIPT_FLAGS = [
   'ACTION_CLAIM_STREAM',
   'ACTION_CLAIM_GUARD',
   'HOUSE_FACTS',
@@ -49,10 +49,10 @@ export const RECEIPT_FLAGS = [
 ] as const satisfies readonly FlagName[];
 
 /** Numeric knobs read straight from env: shown only as a plain number. */
-export const RECEIPT_NUMBERS = ['CASCADE_TURN_EAGER'] as const;
+const RECEIPT_NUMBERS = ['CASCADE_TURN_EAGER'] as const;
 const NUMBER = /^\d{1,6}(?:\.\d{1,6})?$/;
 
-export function receiptFlags(env: Env = process.env): Record<string, string> {
+function receiptFlags(env: Env = process.env): Record<string, string> {
   const flags: Record<string, string> = {};
   for (const name of RECEIPT_FLAGS) flags[name] = flagValue(name, env);
   for (const name of RECEIPT_NUMBERS) {

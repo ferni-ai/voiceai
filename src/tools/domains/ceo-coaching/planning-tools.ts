@@ -36,7 +36,7 @@ const log = getLogger();
 // MANAGE PRIORITIES TOOL
 // ============================================================================
 
-export const managePrioritiesDef: ToolDefinition = {
+const managePrioritiesDef: ToolDefinition = {
   id: 'managePriorities',
   name: 'Manage Priorities',
   description: 'Add, view, complete, or reorder your priority stack',
@@ -164,7 +164,7 @@ export const managePrioritiesDef: ToolDefinition = {
 // TRACK BLOCKER TOOL
 // ============================================================================
 
-export const trackBlockerDef: ToolDefinition = {
+const trackBlockerDef: ToolDefinition = {
   id: 'trackBlocker',
   name: 'Track Blocker',
   description: 'Add or resolve blockers that are preventing progress',
@@ -267,7 +267,7 @@ export const trackBlockerDef: ToolDefinition = {
 // TRACK DECISION TOOL
 // ============================================================================
 
-export const trackDecisionDef: ToolDefinition = {
+const trackDecisionDef: ToolDefinition = {
   id: 'trackDecision',
   name: 'Track Decision',
   description: 'Track important decisions that need to be made or have been made',
@@ -366,7 +366,7 @@ export const trackDecisionDef: ToolDefinition = {
 // CAPTURE IDEA TOOL
 // ============================================================================
 
-export const captureIdeaDef: ToolDefinition = {
+const captureIdeaDef: ToolDefinition = {
   id: 'captureIdea',
   name: 'Capture Idea',
   description: 'Quickly capture an idea before it escapes',

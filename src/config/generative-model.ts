@@ -25,14 +25,14 @@ export interface GenerationConfig {
   thinkingConfig?: Record<string, unknown>;
 }
 
-export type GenerateRequest = string | { contents: unknown; generationConfig?: GenerationConfig };
+type GenerateRequest = string | { contents: unknown; generationConfig?: GenerationConfig };
 
-export interface UsageMetadata {
+interface UsageMetadata {
   promptTokenCount?: number;
   candidatesTokenCount?: number;
 }
 
-export interface GenerateResult {
+interface GenerateResult {
   response: { text(): string; usageMetadata?: UsageMetadata };
 }
 

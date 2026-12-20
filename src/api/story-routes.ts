@@ -33,7 +33,7 @@ const log = createLogger({ module: 'story-routes' });
 /**
  * Care moment types - emphasizing the narrative, not the transaction
  */
-export type CareMomentType =
+type CareMomentType =
   | 'called_for_you' // Made a call on their behalf
   | 'messaged_for_you' // Sent a text/email
   | 'remembered' // Followed up on something they mentioned
@@ -43,7 +43,7 @@ export type CareMomentType =
 /**
  * A care moment - a narrative-framed action
  */
-export interface CareMoment {
+interface CareMoment {
   id: string;
   type: CareMomentType;
   /** Human-readable narrative description */
@@ -63,7 +63,7 @@ export interface CareMoment {
 /**
  * Story actions response - care narrative, not transaction log
  */
-export interface StoryActionsResponse {
+interface StoryActionsResponse {
   /** Recent care moments */
   recentCare: CareMoment[];
   /** Ferni's promises, tallied as Trust & Growth does (promiseProgress); null: unreadable */
@@ -87,7 +87,7 @@ export interface StoryActionsResponse {
 /**
  * Story summary response - stats for dashboard cards
  */
-export interface StorySummaryResponse {
+interface StorySummaryResponse {
   /** Stats by action type */
   callsMade: number;
   messagesSent: number;

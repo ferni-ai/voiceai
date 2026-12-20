@@ -101,7 +101,7 @@ const MAX_EVENTS = 500;
 // RECORDING
 // ============================================================================
 
-export function recordPersonaLoad(event: Omit<PersonaLoadEvent, 'id' | 'timestamp'>): void {
+function recordPersonaLoad(event: Omit<PersonaLoadEvent, 'id' | 'timestamp'>): void {
   loadEvents.push({
     ...event,
     id: `load_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
@@ -115,7 +115,7 @@ export function recordPersonaLoad(event: Omit<PersonaLoadEvent, 'id' | 'timestam
   }
 }
 
-export function recordKnowledgeQuery(event: Omit<PersonaKnowledgeQuery, 'id' | 'timestamp'>): void {
+function recordKnowledgeQuery(event: Omit<PersonaKnowledgeQuery, 'id' | 'timestamp'>): void {
   knowledgeEvents.push({
     ...event,
     id: `kq_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
@@ -139,7 +139,7 @@ export function recordVoiceEvent(event: Omit<PersonaVoiceEvent, 'id' | 'timestam
   }
 }
 
-export function recordPersonaUsage(event: Omit<PersonaUsageEvent, 'id' | 'timestamp'>): void {
+function recordPersonaUsage(event: Omit<PersonaUsageEvent, 'id' | 'timestamp'>): void {
   usageEvents.push({
     ...event,
     id: `usage_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
@@ -153,7 +153,7 @@ export function recordPersonaUsage(event: Omit<PersonaUsageEvent, 'id' | 'timest
 // SNAPSHOT
 // ============================================================================
 
-export function getSnapshot(): PersonaHealthSnapshot {
+function getSnapshot(): PersonaHealthSnapshot {
   const now = Date.now();
   const recentLoads = loadEvents.filter((e) => e.timestamp > now - 60 * 60 * 1000);
   const recentKnowledge = knowledgeEvents.filter((e) => e.timestamp > now - 60 * 60 * 1000);

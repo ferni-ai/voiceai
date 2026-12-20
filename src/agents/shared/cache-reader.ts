@@ -31,7 +31,7 @@ const CACHE_MAX_AGE_MS = 10 * 60 * 1000;
  * Lightweight communication config for cache.
  * Only includes fields needed for greeting generation.
  */
-export interface CachedCommunicationConfig {
+interface CachedCommunicationConfig {
   greetingStyle:
     | 'warm-friend'
     | 'professional'
@@ -174,7 +174,7 @@ export function getSystemPrompt(personaId: string): string | null {
  * Get voice config from cache.
  * Returns null if cache miss.
  */
-export function getVoiceConfig(personaId: string): { voiceId: string; provider: string } | null {
+function getVoiceConfig(personaId: string): { voiceId: string; provider: string } | null {
   const config = getPersonaConfig(personaId);
   return config?.voice ?? null;
 }
@@ -182,7 +182,7 @@ export function getVoiceConfig(personaId: string): { voiceId: string; provider: 
 /**
  * Get all cached persona IDs.
  */
-export function getCachedPersonaIds(): string[] {
+function getCachedPersonaIds(): string[] {
   const cache = loadPersonaCache();
   return cache ? Object.keys(cache) : [];
 }

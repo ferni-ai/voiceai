@@ -36,7 +36,7 @@ export interface VoiceMessageResult {
   deliveryStatus: 'sent' | 'queued' | 'failed';
 }
 
-export interface VoiceGenerationOptions {
+interface VoiceGenerationOptions {
   voiceId?: string;
   stability?: number;
   similarityBoost?: number;
@@ -289,7 +289,7 @@ Script:`;
 // VOICE DELIVERY OPTIONS
 // ============================================================================
 
-export interface VoiceDeliveryOption {
+interface VoiceDeliveryOption {
   method: 'mms' | 'voicemail' | 'email_audio' | 'link';
   label: string;
   description: string;
@@ -339,7 +339,7 @@ export function getVoiceDeliveryOptions(contact: ContactRelationship): VoiceDeli
 // BATCH VOICE MESSAGES
 // ============================================================================
 
-export interface BatchVoiceRequest {
+interface BatchVoiceRequest {
   userId: string;
   contacts: Array<{
     contactId: string;
@@ -354,7 +354,7 @@ export interface BatchVoiceRequest {
   deliveryMethod: 'mms' | 'email_audio' | 'link';
 }
 
-export interface BatchVoiceResult {
+interface BatchVoiceResult {
   total: number;
   sent: number;
   failed: number;

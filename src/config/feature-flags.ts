@@ -676,7 +676,7 @@ export type OutreachFeature =
  * Currently disabled - being extracted to separate worker architecture
  * See: docs/architecture/OUTREACH-WORKER-ARCHITECTURE.md
  */
-export function isOutreachEnabled(): boolean {
+function isOutreachEnabled(): boolean {
   const flags = getFeatureFlags();
   return flags.outreach.enabled;
 }
@@ -703,7 +703,7 @@ export function isOutreachTriggerCreationEnabled(): boolean {
  * Check if outreach system should initialize on startup
  * Used by global-services.ts before initializing outreach engine
  */
-export function isOutreachSystemInitEnabled(): boolean {
+function isOutreachSystemInitEnabled(): boolean {
   const flags = getFeatureFlags();
   return flags.outreach.enabled && flags.outreach.systemInitialization;
 }
@@ -718,7 +718,7 @@ export type EasterEggFeature =
 /**
  * Check if easter eggs are enabled
  */
-export function isEasterEggsEnabled(): boolean {
+function isEasterEggsEnabled(): boolean {
   const flags = getFeatureFlags();
   return flags.easterEggs.enabled;
 }

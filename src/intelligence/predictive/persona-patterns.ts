@@ -66,7 +66,7 @@ export interface BehavioralPattern {
 /**
  * Concern configuration
  */
-export interface ConcernConfig {
+interface ConcernConfig {
   detection: string;
   response: string[];
   severity: 'low' | 'medium' | 'high';
@@ -76,7 +76,7 @@ export interface ConcernConfig {
 /**
  * Follow-up configuration
  */
-export interface FollowUpConfig {
+interface FollowUpConfig {
   timing: string;
   phrases: string[];
   minSessionsToSurface?: number;
@@ -614,6 +614,6 @@ export function clearPatternCache(): void {
 /**
  * Pre-warm pattern cache for a persona
  */
-export async function warmPatternCache(personaId: PersonaId): Promise<void> {
+async function warmPatternCache(personaId: PersonaId): Promise<void> {
   await loadPersonaPatterns(personaId);
 }

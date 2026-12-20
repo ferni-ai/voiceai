@@ -617,7 +617,7 @@ export function getDeliveryRecord(messageId: string): EmailDeliveryRecord | unde
 }
 
 /** Get all delivery records for a user */
-export function getUserDeliveryRecords(userId: string): EmailDeliveryRecord[] {
+function getUserDeliveryRecords(userId: string): EmailDeliveryRecord[] {
   return Array.from(deliveryRecords.values()).filter((r) => r.userId === userId);
 }
 
@@ -626,7 +626,7 @@ export function getUserDeliveryRecords(userId: string): EmailDeliveryRecord[] {
 // ============================================================================
 
 /** Cancel pending retry */
-export function cancelPendingRetry(outreachId: string): boolean {
+function cancelPendingRetry(outreachId: string): boolean {
   const timeout = pendingRetries.get(outreachId);
   if (timeout) {
     clearTimeout(timeout);
@@ -637,7 +637,7 @@ export function cancelPendingRetry(outreachId: string): boolean {
 }
 
 /** Clear old delivery records */
-export function clearOldRecords(maxAgeDays = 90): number {
+function clearOldRecords(maxAgeDays = 90): number {
   const cutoff = new Date();
   cutoff.setDate(cutoff.getDate() - maxAgeDays);
 
@@ -657,7 +657,7 @@ export function clearOldRecords(maxAgeDays = 90): number {
 }
 
 /** Shutdown email delivery */
-export function shutdownEmailDelivery(): void {
+function shutdownEmailDelivery(): void {
   for (const timeout of pendingRetries.values()) {
     clearTimeout(timeout);
   }

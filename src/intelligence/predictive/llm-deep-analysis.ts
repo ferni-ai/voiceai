@@ -64,7 +64,7 @@ export interface ConversationSummary {
   unresolvedThreads: string[];
 }
 
-export interface StatisticalPattern {
+interface StatisticalPattern {
   type: 'markov' | 'time-series' | 'fusion';
   description: string;
   confidence: number;
@@ -79,7 +79,7 @@ export interface UserContext {
   communicationStyle: string;
 }
 
-export type AnalysisGoal =
+type AnalysisGoal =
   | 'identify_unspoken_concerns' // What are they NOT saying?
   | 'predict_upcoming_challenge' // What challenge is coming?
   | 'find_breakthrough_opportunity' // Where could we make a difference?
@@ -473,7 +473,7 @@ export async function recordDeepAnalysisFeedback(
 // EXPORTS
 // ============================================================================
 
-export const deepAnalysis = {
+const deepAnalysis = {
   run: runDeepAnalysis,
   getLatest: getLatestDeepAnalysis,
   runBatch: runBatchDeepAnalysis,

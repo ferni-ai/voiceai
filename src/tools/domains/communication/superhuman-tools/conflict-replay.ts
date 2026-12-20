@@ -174,10 +174,7 @@ export async function recordConflict(
 /**
  * Get conflict history with a specific person.
  */
-export async function getConflictHistory(
-  userId: string,
-  contactName: string
-): Promise<ConflictRecord[]> {
+async function getConflictHistory(userId: string, contactName: string): Promise<ConflictRecord[]> {
   try {
     const db = getFirestoreDb();
     if (!db) return [];
@@ -201,7 +198,7 @@ export async function getConflictHistory(
 /**
  * Get all conflict records.
  */
-export async function getAllConflicts(userId: string): Promise<ConflictRecord[]> {
+async function getAllConflicts(userId: string): Promise<ConflictRecord[]> {
   try {
     const db = getFirestoreDb();
     if (!db) return [];
@@ -236,7 +233,7 @@ interface EscalationPoint {
 /**
  * Analyze a transcript for escalation points.
  */
-export function analyzeForEscalation(transcript: string): {
+function analyzeForEscalation(transcript: string): {
   escalationPoints: EscalationPoint[];
   deEscalationMoments: Array<{ phrase: string; effect: string }>;
   overallRisk: 'low' | 'medium' | 'high';
@@ -304,7 +301,7 @@ export function analyzeForEscalation(transcript: string): {
 /**
  * Reconstruct a conflict from a description with analysis.
  */
-export function reconstructConflict(
+function reconstructConflict(
   description: string,
   userPhrases: string[],
   otherPhrases: string[]
@@ -539,7 +536,7 @@ export async function buildConflictContext(userId: string, contactName?: string)
 /**
  * Generate a replay analysis prompt.
  */
-export function generateReplayPrompt(conflictSummary: string): string {
+function generateReplayPrompt(conflictSummary: string): string {
   return `Let's replay this conflict objectively. Tell me:
 
 1. **What happened** - Just the facts

@@ -40,7 +40,7 @@ export interface SessionHealth {
   lastCheckTime: number;
 }
 
-export interface HealthMonitorConfig {
+interface HealthMonitorConfig {
   /** Max consecutive leakages before triggering refresh */
   maxConsecutiveLeakages: number;
   /** Max turns without tool call before considering refresh */
@@ -225,7 +225,7 @@ export function shouldRefreshSession(sessionId: string): boolean {
  * @param sessionId - Session identifier
  * @returns Refresh reason or null
  */
-export function getRefreshReason(sessionId: string): string | null {
+function getRefreshReason(sessionId: string): string | null {
   const health = sessionHealthMap.get(sessionId);
   return health?.refreshReason ?? null;
 }
@@ -236,7 +236,7 @@ export function getRefreshReason(sessionId: string): string | null {
  * @param sessionId - Session identifier
  * @param reason - Reason for manual refresh
  */
-export async function triggerRefresh(sessionId: string, reason: string): Promise<boolean> {
+async function triggerRefresh(sessionId: string, reason: string): Promise<boolean> {
   const health = sessionHealthMap.get(sessionId);
   if (!health) return false;
 

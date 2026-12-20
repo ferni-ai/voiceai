@@ -35,14 +35,14 @@ export type RelationshipType = (typeof RELATIONSHIP_TYPES)[number];
  * only), 'supervised' (legacy, no longer offered: it is treated like 'full', and
  * nothing is sent to the sponsor).
  */
-export const ACCESS_LEVELS = ['full', 'limited', 'supervised'] as const;
+const ACCESS_LEVELS = ['full', 'limited', 'supervised'] as const;
 export type AccessLevel = (typeof ACCESS_LEVELS)[number];
 
 /**
  * 'active' (normal), 'pending' (self-registered, awaiting approval),
  * 'suspended' (temporarily off), 'revoked' (permanently off).
  */
-export const SPONSORED_IDENTITY_STATUSES = ['active', 'pending', 'suspended', 'revoked'] as const;
+const SPONSORED_IDENTITY_STATUSES = ['active', 'pending', 'suspended', 'revoked'] as const;
 export type SponsoredIdentityStatus = (typeof SPONSORED_IDENTITY_STATUSES)[number];
 
 /** The fields a sponsor may edit, and nothing else. */
@@ -58,8 +58,8 @@ export interface UpdateSponsoredIdentityData {
 }
 
 /** No caps existed anywhere before this; these are generous for a name and a note. */
-export const NAME_MAX_LENGTH = 80;
-export const NOTES_MAX_LENGTH = 2000;
+const NAME_MAX_LENGTH = 80;
+const NOTES_MAX_LENGTH = 2000;
 const PHONE_MAX_LENGTH = 32;
 const PERSONA_ID_MAX_LENGTH = 64;
 const MAX_ALLOWED_PERSONAS = 50;

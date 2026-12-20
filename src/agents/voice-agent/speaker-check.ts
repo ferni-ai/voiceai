@@ -27,8 +27,8 @@ import {
 } from '../../services/voice/voice-speaker-change.js';
 
 /** Data message type the web sends when the user answers the prompt. */
-export const SPEAKER_CHECK_REPLY_TYPE = 'speaker_check_reply';
-export const SPEAKER_CHECK_ANSWERS = ['still_me', 'someone_new'] as const;
+const SPEAKER_CHECK_REPLY_TYPE = 'speaker_check_reply';
+const SPEAKER_CHECK_ANSWERS = ['still_me', 'someone_new'] as const;
 export type SpeakerCheckAnswer = (typeof SPEAKER_CHECK_ANSWERS)[number];
 
 /** Speaker tag for a voice the user said is someone new. */
@@ -61,7 +61,7 @@ export function createSpeakerCheckGate(callStartedAt: number, threshold: number)
 }
 
 /** The `speaker_changed` data message the web's prompt reads. */
-export function buildSpeakerChangedMessage(event: SpeakerChangeEvent): Record<string, unknown> {
+function buildSpeakerChangedMessage(event: SpeakerChangeEvent): Record<string, unknown> {
   return {
     type: 'speaker_changed',
     previousSpeakerId: event.previousSpeakerId,

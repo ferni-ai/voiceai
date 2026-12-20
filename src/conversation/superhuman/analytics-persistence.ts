@@ -62,7 +62,7 @@ const COLLECTIONS = {
 // TYPES
 // ============================================================================
 
-export interface UsageDocument {
+interface UsageDocument {
   capability: SuperhumanCapability;
   actionType: string;
   userId: string;
@@ -76,7 +76,7 @@ export interface UsageDocument {
   createdAt: Timestamp;
 }
 
-export interface EffectivenessDocument {
+interface EffectivenessDocument {
   capability: SuperhumanCapability;
   userId: string;
   sessionId: string;
@@ -89,7 +89,7 @@ export interface EffectivenessDocument {
   userTranscript?: string;
 }
 
-export interface AggregateDocument {
+interface AggregateDocument {
   capability: SuperhumanCapability;
   totalUsage: number;
   appliedCount: number;

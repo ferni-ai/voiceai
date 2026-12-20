@@ -68,7 +68,7 @@ export interface SuperhumanInsight {
   crisisSignals?: boolean;
 }
 
-export interface AutomatedAction {
+interface AutomatedAction {
   type: ActionType;
   persona?: InsightBridgePersonaId;
   template?: string;
@@ -399,7 +399,7 @@ export const INSIGHT_ACTION_RULES: InsightActionRule[] = [
 /**
  * Evaluate an insight against all rules and return matching rules
  */
-export function evaluateInsight(insight: SuperhumanInsight): InsightActionRule[] {
+function evaluateInsight(insight: SuperhumanInsight): InsightActionRule[] {
   const matchingRules = INSIGHT_ACTION_RULES.filter((rule) => {
     if (!rule.enabled) return false;
     if (rule.insightType !== insight.capability) return false;
@@ -423,7 +423,7 @@ export function evaluateInsight(insight: SuperhumanInsight): InsightActionRule[]
 /**
  * Check if an action is on cooldown for a user
  */
-export async function isOnCooldown(
+async function isOnCooldown(
   userId: string,
   ruleId: string,
   cooldownHours: number
@@ -681,7 +681,7 @@ export async function processInsights(insights: SuperhumanInsight[]): Promise<Ac
 /**
  * Get action execution history for a user
  */
-export async function getActionHistory(userId: string, limit = 50): Promise<ActionExecution[]> {
+async function getActionHistory(userId: string, limit = 50): Promise<ActionExecution[]> {
   const db = getFirestoreDb();
   if (!db) return [];
 

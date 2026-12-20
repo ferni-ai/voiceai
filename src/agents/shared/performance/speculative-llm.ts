@@ -26,7 +26,7 @@ interface SpeculativeSession {
 const activeSessions = new Map<string, SpeculativeSession>();
 
 /** Calculate overlap ratio between partial and final transcript */
-export function calculateOverlap(partial: string, final_: string): number {
+function calculateOverlap(partial: string, final_: string): number {
   const p = partial.toLowerCase().trim();
   const f = final_.toLowerCase().trim();
   if (!p || !f) return 0;
@@ -41,7 +41,7 @@ export function calculateOverlap(partial: string, final_: string): number {
 }
 
 /** Start speculative LLM execution on a high-confidence partial transcript */
-export function startSpeculativeExecution(
+function startSpeculativeExecution(
   sessionId: string,
   partialTranscript: string,
   completionConfidence: number,
@@ -120,6 +120,6 @@ export function cancelSpeculativeExecution(sessionId: string): void {
 }
 
 /** Get stats for monitoring */
-export function getSpeculativeStats(): { activeCount: number } {
+function getSpeculativeStats(): { activeCount: number } {
   return { activeCount: activeSessions.size };
 }

@@ -554,7 +554,7 @@ export function registerBundleHumanization(
  * Get the humanizing config for a specific persona.
  * Merges the base config with any persona-specific overrides.
  */
-export function getPersonaHumanizingConfig(personaId: string): Readonly<HumanizingConfig> {
+function getPersonaHumanizingConfig(personaId: string): Readonly<HumanizingConfig> {
   const baseConfig = getHumanizingConfig();
   const personaOverrides = personaConfigs.get(personaId);
 
@@ -570,7 +570,7 @@ export function getPersonaHumanizingConfig(personaId: string): Readonly<Humanizi
 /**
  * Get context modifiers for a specific persona
  */
-export function getPersonaContextModifiers(personaId: string): {
+function getPersonaContextModifiers(personaId: string): {
   serious_topics_reduction?: number;
   personal_sharing_warmth_boost?: number;
   high_emotion_breathing_boost?: number;
@@ -588,7 +588,7 @@ export function getPersonaContextModifiers(personaId: string): {
 /**
  * Clear all persona-specific configs (for testing)
  */
-export function clearPersonaConfigs(): void {
+function clearPersonaConfigs(): void {
   personaConfigs.clear();
 }
 

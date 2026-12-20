@@ -251,7 +251,7 @@ export const habitHelpTool: SemanticToolDefinition = {
 // RESEARCH-BASED IMPLICIT HANDOFF (PETER)
 // ============================================================================
 
-export const researchHelpTool: SemanticToolDefinition = {
+const researchHelpTool: SemanticToolDefinition = {
   id: 'handoff_peter_implicit',
   name: 'Research Help (Peter)',
   description:
@@ -333,7 +333,7 @@ export const researchHelpTool: SemanticToolDefinition = {
 // COMMUNICATION-BASED IMPLICIT HANDOFF (ALEX)
 // ============================================================================
 
-export const communicationHelpTool: SemanticToolDefinition = {
+const communicationHelpTool: SemanticToolDefinition = {
   id: 'handoff_alex_implicit',
   name: 'Communication Help (Alex)',
   description:
@@ -418,7 +418,7 @@ export const communicationHelpTool: SemanticToolDefinition = {
 // PLANNING-BASED IMPLICIT HANDOFF (JORDAN)
 // ============================================================================
 
-export const planningHelpTool: SemanticToolDefinition = {
+const planningHelpTool: SemanticToolDefinition = {
   id: 'handoff_jordan_implicit',
   name: 'Planning Help (Jordan)',
   description: 'User wants help with events, planning, travel, or milestones - suggest Jordan',
@@ -501,7 +501,7 @@ export const planningHelpTool: SemanticToolDefinition = {
 // WISDOM-BASED IMPLICIT HANDOFF (NAYAN)
 // ============================================================================
 
-export const wisdomHelpTool: SemanticToolDefinition = {
+const wisdomHelpTool: SemanticToolDefinition = {
   id: 'handoff_nayan_implicit',
   name: 'Wisdom & Philosophy Help (Nayan)',
   description:

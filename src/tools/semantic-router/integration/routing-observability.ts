@@ -149,11 +149,7 @@ export function recordRoutingPathEvent(
  * Record when JSON workaround successfully executes a tool.
  * Called from tool-call-sanitizer when JSON function call is detected and executed.
  */
-export function recordJsonWorkaroundExecution(
-  sessionId: string,
-  userId: string,
-  toolId: string
-): void {
+function recordJsonWorkaroundExecution(sessionId: string, userId: string, toolId: string): void {
   recordRoutingPathEvent(sessionId, userId, 'json_fallback', toolId);
 
   // Log prominently so we can track JSON workaround usage
@@ -170,7 +166,7 @@ export function recordJsonWorkaroundExecution(
 /**
  * Get routing stats for a session
  */
-export function getSessionRoutingStats(sessionId: string): RoutingStats | null {
+function getSessionRoutingStats(sessionId: string): RoutingStats | null {
   return sessionStats.get(sessionId)?.stats || null;
 }
 
@@ -178,7 +174,7 @@ export function getSessionRoutingStats(sessionId: string): RoutingStats | null {
  * Get a human-readable summary of routing for a session.
  * This can be injected into agent context so Ferni understands her behavior.
  */
-export function getRoutingSummaryForAgent(sessionId: string): string {
+function getRoutingSummaryForAgent(sessionId: string): string {
   const session = sessionStats.get(sessionId);
   if (!session) {
     return 'No routing data available for this session.';
@@ -304,7 +300,7 @@ export function getAggregateRoutingStats(): AggregateStats {
 /**
  * Log aggregate stats (for ops monitoring)
  */
-export function logAggregateRoutingStats(): void {
+function logAggregateRoutingStats(): void {
   const stats = getAggregateRoutingStats();
 
   log.info(

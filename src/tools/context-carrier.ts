@@ -23,7 +23,7 @@ const log = createLogger({ module: 'ContextCarrier' });
 // TYPES
 // ============================================================================
 
-export interface ToolUsage {
+interface ToolUsage {
   toolId: string;
   timestamp: Date;
   result: 'success' | 'failure' | 'partial';
@@ -32,7 +32,7 @@ export interface ToolUsage {
   duration?: number;
 }
 
-export interface EmotionalPoint {
+interface EmotionalPoint {
   emotion: string;
   intensity: number; // 0-1
   timestamp: Date;
@@ -48,7 +48,7 @@ export interface PendingFollowUp {
   suggestedTool?: string;
 }
 
-export interface ContextCarrierState {
+interface ContextCarrierState {
   sessionId: string;
   userId: string;
   startedAt: Date;
@@ -76,7 +76,7 @@ export interface ContextCarrierState {
   toolData: Map<string, unknown>;
 }
 
-export interface ContextSnapshot {
+interface ContextSnapshot {
   surfacedMemoryCount: number;
   toolsUsedCount: number;
   topTopics: string[];

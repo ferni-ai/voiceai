@@ -162,7 +162,7 @@ function getPersonSpecificPositives(
 /**
  * Predict how a message will be received by a specific person.
  */
-export async function predictReception(
+async function predictReception(
   userId: string,
   message: string,
   contactName: string
@@ -252,7 +252,7 @@ export async function predictReception(
 /**
  * Predict reception without a specific contact (general patterns only).
  */
-export function predictGeneralReception(message: string): ReceptionPrediction {
+function predictGeneralReception(message: string): ReceptionPrediction {
   let score = 0.5;
   const warningFlags: string[] = [];
 
@@ -307,7 +307,7 @@ export function predictGeneralReception(message: string): ReceptionPrediction {
 /**
  * Generate a softened version of the message.
  */
-export function generateSoftenedVersion(message: string): string {
+function generateSoftenedVersion(message: string): string {
   let softened = message;
 
   // Apply softening alternatives
@@ -334,7 +334,7 @@ export function generateSoftenedVersion(message: string): string {
 /**
  * Generate alternative phrasings for a specific trigger phrase.
  */
-export function generateAlternatives(triggerPhrase: string): string[] {
+function generateAlternatives(triggerPhrase: string): string[] {
   const lower = triggerPhrase.toLowerCase();
   const alternatives: string[] = [];
 

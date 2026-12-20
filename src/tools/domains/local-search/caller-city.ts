@@ -45,12 +45,12 @@ export type SaveCityResult =
   | { status: 'lookup-failed' }
   | { status: 'failed' };
 
-export function placesLocationOn(env = process.env): boolean {
+function placesLocationOn(env = process.env): boolean {
   return flagOn('PLACES_LOCATION', env);
 }
 
 /** PLACES_NEEDS_LOCATION: a business search with no known place asks instead of searching. */
-export function placesNeedsLocationOn(env = process.env): boolean {
+function placesNeedsLocationOn(env = process.env): boolean {
   return flagOn('PLACES_NEEDS_LOCATION', env);
 }
 
@@ -114,7 +114,7 @@ export function callerCityMemoryOn(env = process.env): boolean {
 }
 
 /** A city or region name as the caller said it, or undefined for anything that is not one. */
-export function cityOnly(value: string | undefined): string | undefined {
+function cityOnly(value: string | undefined): string | undefined {
   const cleaned = value?.normalize('NFKC').replace(/\s+/g, ' ').trim();
   if (!cleaned || cleaned.length > MAX_CHARS || cleaned.split(' ').length > MAX_WORDS) {
     return undefined;
@@ -138,7 +138,7 @@ export function callerUserId(opts: unknown): string | undefined {
 }
 
 /** "Philadelphia, PA" for the caller's saved city; undefined when none is saved or the read fails. */
-export async function savedCallerLocation(userId: string): Promise<string | undefined> {
+async function savedCallerLocation(userId: string): Promise<string | undefined> {
   try {
     const { callerCity } = await getUserPreferences(userId);
     if (!callerCity?.city) return undefined;

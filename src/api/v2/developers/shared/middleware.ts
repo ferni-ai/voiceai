@@ -38,7 +38,7 @@ export interface AuthenticatedRequest extends IncomingMessage {
 }
 
 /** Route handler signature for v2 APIs */
-export type V2RouteHandler = (
+type V2RouteHandler = (
   req: AuthenticatedRequest,
   res: ServerResponse,
   params: RouteParams
@@ -149,7 +149,7 @@ export async function requirePublisherAuth(
  * Same as requirePublisherAuth but doesn't fail if no auth provided.
  * Useful for endpoints that work differently for authenticated users.
  */
-export async function optionalPublisherAuth(
+async function optionalPublisherAuth(
   req: AuthenticatedRequest,
   res: ServerResponse
 ): Promise<AuthContext | null> {
@@ -274,7 +274,7 @@ export function extractRouteParams(pathname: string, basePath: string): RoutePar
  *
  * Returns null if method doesn't match, params if it does.
  */
-export function matchRoute(
+function matchRoute(
   req: IncomingMessage,
   expectedMethod: string,
   pathname: string,

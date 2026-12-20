@@ -70,7 +70,7 @@ export interface ConversationSignals {
 
 // --- DEFAULT MODEL ---
 
-export function createDefaultModel(userId: string): UnifiedUserModel {
+function createDefaultModel(userId: string): UnifiedUserModel {
   const now = new Date();
   return {
     userId,
@@ -292,7 +292,7 @@ export async function saveUserModel(model: UnifiedUserModel): Promise<void> {
 
 // --- CONTEXT & RECOMMENDATION ---
 
-export function buildUserModelContext(model: UnifiedUserModel): string {
+function buildUserModelContext(model: UnifiedUserModel): string {
   const { communicationStyle, engagementPatterns, emotionalProfile, interests } = model;
   const pct = (n: number) => (n * 100).toFixed(0);
   const parts = [
@@ -314,7 +314,7 @@ export function buildUserModelContext(model: UnifiedUserModel): string {
 
 const PERSONA_IDS = ['ferni', 'peter', 'maya', 'jordan', 'alex', 'nayan'] as const;
 
-export function getPersonaRecommendation(model: UnifiedUserModel): string | null {
+function getPersonaRecommendation(model: UnifiedUserModel): string | null {
   const { personaAffinities, emotionalProfile } = model;
   if (Object.keys(personaAffinities).length === 0) return null;
 

@@ -54,7 +54,7 @@ export const QUERY_LIMITS = {
 /**
  * Cache TTLs for different memory types (in milliseconds)
  */
-export const CACHE_TTLS = {
+const CACHE_TTLS = {
   /** User profile - changes rarely */
   PROFILE: 5 * 60 * 1000, // 5 minutes
 
@@ -84,7 +84,7 @@ export const CACHE_TTLS = {
 /**
  * Batch sizes for bulk operations
  */
-export const BATCH_SIZES = {
+const BATCH_SIZES = {
   /** Firestore batch write limit */
   FIRESTORE_WRITE: 500,
 
@@ -126,10 +126,7 @@ export const MEMORY_TIMEOUTS = {
 /**
  * Get the appropriate limit for a query type
  */
-export function getQueryLimit(
-  queryType: keyof typeof QUERY_LIMITS,
-  requestedLimit?: number
-): number {
+function getQueryLimit(queryType: keyof typeof QUERY_LIMITS, requestedLimit?: number): number {
   const maxLimit = QUERY_LIMITS[queryType];
   if (requestedLimit === undefined) {
     return maxLimit;
@@ -140,7 +137,7 @@ export function getQueryLimit(
 /**
  * Get cache TTL for a data type
  */
-export function getCacheTTL(dataType: keyof typeof CACHE_TTLS): number {
+function getCacheTTL(dataType: keyof typeof CACHE_TTLS): number {
   return CACHE_TTLS[dataType];
 }
 

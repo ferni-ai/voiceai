@@ -31,7 +31,7 @@ const log = createLogger({ module: 'ObservationRecorder' });
 // SIMPLIFIED OBSERVATION INTERFACE
 // ============================================================================
 
-export interface SimpleObservation {
+interface SimpleObservation {
   /** Which persona is making the observation */
   personaId: PersonaId;
   /** Type of observation */
@@ -110,7 +110,7 @@ function recordConcern(
 /**
  * Record a pattern (recurring behavior or trend).
  */
-export function recordPattern(
+function recordPattern(
   userId: string,
   personaId: PersonaId,
   content: string,
@@ -130,7 +130,7 @@ export function recordPattern(
 /**
  * Record an opportunity (potential for growth/improvement).
  */
-export function recordOpportunity(
+function recordOpportunity(
   userId: string,
   personaId: PersonaId,
   content: string,
@@ -204,7 +204,7 @@ export const peter = {
 };
 
 /** Ferni's coaching observations */
-export const ferni = {
+const ferni = {
   concern: (userId: string, content: string, confidence: number, topics?: string[]) =>
     recordConcern(userId, 'ferni', content, confidence, topics),
   pattern: (userId: string, content: string, confidence: number, topics?: string[]) =>

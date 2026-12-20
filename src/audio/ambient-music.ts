@@ -110,7 +110,7 @@ const AMBIENT_SEARCH_QUERIES = [
  *
  * Cache invalidates after 30 minutes to pick up new tracks and handle Spotify reconnections
  */
-export async function fetchSpotifyAmbientTracks(): Promise<MusicTrack[]> {
+async function fetchSpotifyAmbientTracks(): Promise<MusicTrack[]> {
   // Check if cache is valid
   const now = Date.now();
   const cacheValid =
@@ -164,7 +164,7 @@ export async function fetchSpotifyAmbientTracks(): Promise<MusicTrack[]> {
  * Clear the ambient tracks cache
  * Call this when Spotify connection state changes (disconnect/reconnect)
  */
-export function clearAmbientTracksCache(): void {
+function clearAmbientTracksCache(): void {
   cachedSpotifyAmbientTracks = null;
   cacheTimestamp = null;
   getLogger().debug('🎵 Cleared ambient tracks cache');
@@ -186,7 +186,7 @@ export function getAmbientTracks(): MusicTrack[] {
 /**
  * Async version that fetches Spotify tracks if needed
  */
-export async function getAmbientTracksAsync(): Promise<MusicTrack[]> {
+async function getAmbientTracksAsync(): Promise<MusicTrack[]> {
   const envTracks = getEnvAmbientTracks();
   const builtInTracks = BUILT_IN_AMBIENT_TRACKS.filter((t) => t.previewUrl);
 

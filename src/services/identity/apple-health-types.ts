@@ -64,7 +64,7 @@ export interface AppleHealthActivityData {
   appleMoveMinutes: number;
 }
 
-export interface AppleHealthStepsData {
+interface AppleHealthStepsData {
   startDate: string;
   endDate: string;
   value: number;
@@ -86,14 +86,14 @@ export interface AppleHealthWorkoutData {
 // HEART DATA
 // ============================================================================
 
-export interface AppleHealthHeartRateData {
+interface AppleHealthHeartRateData {
   startDate: string;
   value: number; // bpm
   motionContext?: 'notSet' | 'sedentary' | 'active';
   sourceName: string;
 }
 
-export interface AppleHealthHrvData {
+interface AppleHealthHrvData {
   startDate: string;
   value: number; // ms (SDNN)
   sourceName: string;
@@ -137,7 +137,7 @@ export interface AppleHealthDailySummary {
   workouts?: { count: number; minutes: number } | null;
 }
 
-export interface AppleHealthWeekSummary {
+interface AppleHealthWeekSummary {
   startDate: string;
   endDate: string;
   averageSleepDuration: number;

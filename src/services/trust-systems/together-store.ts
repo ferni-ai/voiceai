@@ -26,9 +26,9 @@ import { isInvitation } from '../superhuman/semantic-intelligence/promise-kinds.
 
 const log = createLogger({ module: 'TogetherStore' });
 
-export const HEALTH_DOC = 'relationship_health';
-export const NOTES_DOC = 'insights_reports';
-export const TOGETHER_CACHE_MS = 5 * 60 * 1000;
+const HEALTH_DOC = 'relationship_health';
+const NOTES_DOC = 'insights_reports';
+const TOGETHER_CACHE_MS = 5 * 60 * 1000;
 const KIND = 'together/v1';
 const MAX_PROMISES = 50;
 
@@ -103,7 +103,7 @@ export async function loadFerniPromises(userId: string): Promise<PromiseRecord[]
 }
 
 /** Everything the together read is built from, for one user. */
-export async function loadTogetherSignals(userId: string): Promise<TogetherSignals> {
+async function loadTogetherSignals(userId: string): Promise<TogetherSignals> {
   const [timeline, events, promises] = await Promise.all([
     source<SentimentTimeline>(userId, TIMELINE_DOC),
     source<LifeEvent[]>(userId, LIFE_EVENTS_DOC),

@@ -145,7 +145,7 @@ export async function buildAlexSuperhumanContext(
  * Build quick superhuman context for ongoing turns.
  * Lightweight - only most actionable items.
  */
-export async function buildAlexQuickSuperhumanContext(userId: string): Promise<string> {
+async function buildAlexQuickSuperhumanContext(userId: string): Promise<string> {
   try {
     return await buildQuickCommunicationContext(userId);
   } catch (error) {
@@ -162,7 +162,7 @@ export async function buildAlexQuickSuperhumanContext(userId: string): Promise<s
  * End session and persist all tracked data.
  * Call when conversation ends.
  */
-export async function endSuperhumanSession(userId: string): Promise<void> {
+async function endSuperhumanSession(userId: string): Promise<void> {
   try {
     // Persist unsaid words data
     await unsaidWordsDetector.endSession(userId);
@@ -177,7 +177,7 @@ export async function endSuperhumanSession(userId: string): Promise<void> {
 // EXPORTS
 // ============================================================================
 
-export const alexSuperhumanContext = {
+const alexSuperhumanContext = {
   buildFull: buildAlexSuperhumanContext,
   buildQuick: buildAlexQuickSuperhumanContext,
   endSession: endSuperhumanSession,

@@ -90,7 +90,7 @@ function determineTrend(history: RelationshipTemperature['temperatureHistory']):
 /**
  * Update temperature for a contact based on new data.
  */
-export async function updateTemperature(
+async function updateTemperature(
   userId: string,
   contactName: string,
   sentiment: number,
@@ -224,7 +224,7 @@ export async function updateTemperature(
 /**
  * Get temperature for a specific contact.
  */
-export async function getTemperature(
+async function getTemperature(
   userId: string,
   contactName: string
 ): Promise<RelationshipTemperature | null> {
@@ -275,7 +275,7 @@ export async function getTemperature(
 /**
  * Get all relationships needing attention.
  */
-export async function getRelationshipsNeedingAttention(
+async function getRelationshipsNeedingAttention(
   userId: string
 ): Promise<RelationshipTemperature[]> {
   try {
@@ -407,7 +407,7 @@ export async function buildContactTemperatureContext(
 /**
  * Process a communication event and update temperatures.
  */
-export async function processEventForTemperature(
+async function processEventForTemperature(
   userId: string,
   event: CommunicationEvent
 ): Promise<void> {

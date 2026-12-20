@@ -42,7 +42,7 @@ export interface PresenceContext {
   sessionId?: string;
 }
 
-export type PresenceStyle =
+type PresenceStyle =
   | 'through_specificity' // Reference something they said
   | 'through_physicality' // Embodied language (not "sitting with")
   | 'through_noticing' // Observe what's happening
@@ -369,7 +369,7 @@ export function generatePresenceExpression(context: PresenceContext): string {
  * Generate a simple presence acknowledgment (minimal)
  * For when less is more
  */
-export function generateMinimalPresence(): string {
+function generateMinimalPresence(): string {
   const minimal = [
     '<break time="400ms"/>',
     '<break time="300ms"/>Mm.',
@@ -395,7 +395,7 @@ export function isSittingWithCliche(phrase: string): boolean {
 /**
  * Rewrite a "sitting with" phrase to something more dynamic
  */
-export function rewriteSittingWithPhrase(originalPhrase: string, context: PresenceContext): string {
+function rewriteSittingWithPhrase(originalPhrase: string, context: PresenceContext): string {
   if (!isSittingWithCliche(originalPhrase)) {
     return originalPhrase;
   }

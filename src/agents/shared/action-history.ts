@@ -19,7 +19,7 @@ const log = createLogger({ module: 'action-history' });
 // TYPES
 // ============================================================================
 
-export interface ActionRecord {
+interface ActionRecord {
   /** Tool/function that was executed */
   toolId: string;
   /** Arguments passed to the tool */
@@ -34,7 +34,7 @@ export interface ActionRecord {
   resultSummary?: string;
 }
 
-export interface ActionHistorySummary {
+interface ActionHistorySummary {
   /** Total actions executed in session */
   totalActions: number;
   /** Actions by tool type */
@@ -124,7 +124,7 @@ export function recordAction(
  * Check if a specific type of action was executed in this session.
  * Used for honest capability responses.
  */
-export function wasActionExecuted(
+function wasActionExecuted(
   sessionId: string,
   toolId: string,
   filter?: {
@@ -273,7 +273,7 @@ export function wasHighImpactActionExecuted(
 /**
  * Get summary of all actions in a session.
  */
-export function getActionSummary(sessionId: string): ActionHistorySummary {
+function getActionSummary(sessionId: string): ActionHistorySummary {
   const history = sessionHistory.get(sessionId) || [];
 
   const byTool: Record<string, number> = {};

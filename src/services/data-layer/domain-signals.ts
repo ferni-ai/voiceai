@@ -356,7 +356,7 @@ export function recordEmotionSignal(
 // WELLNESS SIGNALS
 // ============================================================================
 
-export interface WellnessSignalData {
+interface WellnessSignalData {
   type: 'mood_logged' | 'sleep_logged' | 'exercise_logged' | 'stress_detected' | 'energy_low';
   value?: string | number;
   trend?: 'improving' | 'declining' | 'stable';
@@ -365,7 +365,7 @@ export interface WellnessSignalData {
 /**
  * Record a wellness-related signal
  */
-export function recordWellnessSignal(userId: string, data: WellnessSignalData): void {
+function recordWellnessSignal(userId: string, data: WellnessSignalData): void {
   log.debug({ userId, type: data.type }, 'Recording wellness signal');
 
   let direction: DomainSignal['direction'] = 'changed';
@@ -402,7 +402,7 @@ export function recordWellnessSignal(userId: string, data: WellnessSignalData): 
 // RELATIONSHIP SIGNALS
 // ============================================================================
 
-export interface RelationshipSignalData {
+interface RelationshipSignalData {
   type: 'contact_added' | 'interaction_logged' | 'relationship_deepened' | 'conflict_detected';
   personName?: string;
   relationshipType?: string;
@@ -412,7 +412,7 @@ export interface RelationshipSignalData {
 /**
  * Record a relationship-related signal
  */
-export function recordRelationshipSignal(userId: string, data: RelationshipSignalData): void {
+function recordRelationshipSignal(userId: string, data: RelationshipSignalData): void {
   log.debug({ userId, type: data.type }, 'Recording relationship signal');
 
   let direction: DomainSignal['direction'] = 'changed';

@@ -103,7 +103,7 @@ export interface Routine {
   updatedAt: Date;
 }
 
-export interface RoutineCompletion {
+interface RoutineCompletion {
   id: string;
   routineId: string;
   userId: string;
@@ -389,7 +389,7 @@ export function createRoutine(params: {
   return routine;
 }
 
-export function startRoutine(routineId: string): {
+function startRoutine(routineId: string): {
   routine: Routine;
   currentStep: RoutineStep;
   stepsRemaining: number;
@@ -406,7 +406,7 @@ export function startRoutine(routineId: string): {
   };
 }
 
-export function completeRoutineStep(
+function completeRoutineStep(
   routineId: string,
   stepId: string,
   userId: string
@@ -467,7 +467,7 @@ export function completeRoutineStep(
   };
 }
 
-export function skipRoutineStep(routineId: string, stepId: string): RoutineStep | null {
+function skipRoutineStep(routineId: string, stepId: string): RoutineStep | null {
   const routine = routinesCache.get(routineId);
   if (!routine) return null;
 

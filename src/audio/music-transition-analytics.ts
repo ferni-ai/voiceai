@@ -175,7 +175,7 @@ export interface TransitionOverrides {
 /**
  * A/B Test analysis with statistical significance
  */
-export interface ABTestAnalysis {
+interface ABTestAnalysis {
   /** Test name */
   testName: string;
 
@@ -938,7 +938,7 @@ let persistenceInterval: NodeJS.Timeout | null = null;
 /**
  * Load analytics from Firestore on startup
  */
-export async function loadAnalyticsFromFirestore(): Promise<void> {
+async function loadAnalyticsFromFirestore(): Promise<void> {
   if (analyticsLoaded) return;
 
   try {
@@ -966,7 +966,7 @@ export async function loadAnalyticsFromFirestore(): Promise<void> {
  * Persist analytics aggregates to Firestore
  * We only save aggregated stats, not individual events (too expensive)
  */
-export async function persistAnalyticsToFirestore(): Promise<void> {
+async function persistAnalyticsToFirestore(): Promise<void> {
   try {
     const analytics = getTransitionAnalytics();
     const allStats = analytics.getAllStats();

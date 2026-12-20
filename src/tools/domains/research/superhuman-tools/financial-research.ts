@@ -29,7 +29,7 @@ const log = getLogger();
 
 const EDGAR_SEARCH_URL = 'https://www.sec.gov/edgar/search/';
 
-export const analyzeSECFiling = llm.tool({
+const analyzeSECFiling = llm.tool({
   description:
     "Explain how to read a company's SEC filings (10-K, 10-Q). Live filing text is not connected, so this points to EDGAR instead of summarizing a filing.",
   parameters: z.object({
@@ -57,7 +57,7 @@ export const analyzeSECFiling = llm.tool({
   },
 });
 
-export const trackInsiderTrading = llm.tool({
+const trackInsiderTrading = llm.tool({
   description:
     'Explain where to see insider buying and selling (SEC Form 4). Live insider data is not connected, so this points to EDGAR instead of listing trades.',
   parameters: z.object({
@@ -76,7 +76,7 @@ export const trackInsiderTrading = llm.tool({
   },
 });
 
-export const analyzeOptionsFlow = llm.tool({
+const analyzeOptionsFlow = llm.tool({
   description:
     'Explain how to read unusual options activity. Live options flow is not connected, so this says so instead of reporting where traders are positioned.',
   parameters: z.object({
@@ -99,7 +99,7 @@ export const analyzeOptionsFlow = llm.tool({
 // MACRO-PERSONAL BRIDGE
 // ============================================================================
 
-export const bridgeMacroToPersonal = llm.tool({
+const bridgeMacroToPersonal = llm.tool({
   description:
     'Connect macro economic events to YOUR personal finances. When the Fed raises rates, what should YOU do? Make macro relevant.',
   parameters: z.object({

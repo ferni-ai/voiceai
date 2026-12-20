@@ -31,12 +31,12 @@ export type ParticipantRole =
 /**
  * Current speaking state
  */
-export type SpeakingState = 'silent' | 'speaking' | 'listening';
+type SpeakingState = 'silent' | 'speaking' | 'listening';
 
 /**
  * Connection type for a participant
  */
-export type ParticipantConnection =
+type ParticipantConnection =
   | { type: 'webrtc'; identity: string } // User in browser
   | { type: 'agent'; personaId: string } // Ferni team member
   | { type: 'sip'; phoneNumber: string; callSid: string }; // External via phone
@@ -139,7 +139,7 @@ export interface GroupConversation {
 /**
  * Strategy for deciding who speaks next
  */
-export type TurnTakingStrategy =
+type TurnTakingStrategy =
   | 'round_robin' // Each participant gets a turn
   | 'raise_hand' // Participants request to speak
   | 'intelligent' // AI decides based on relevance
@@ -382,7 +382,7 @@ export interface RoundtableConfig {
 /**
  * State of a team roundtable session
  */
-export interface RoundtableState {
+interface RoundtableState {
   /** Active agents */
   activeAgents: Map<string, GroupParticipant>;
 
