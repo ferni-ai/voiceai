@@ -12,6 +12,7 @@ import type { IncomingMessage, ServerResponse } from 'http';
 import { createLogger } from '../utils/safe-logger.js';
 import { setCorsHeaders } from '../servers/shared/cors.js';
 import { requireAuth } from './auth-middleware.js';
+import { handleBiTemporalMemoryAudit } from './frontier-bitemporal-memory.js';
 
 const log = createLogger({ module: 'LifeContextRoutes' });
 
@@ -209,6 +210,11 @@ export async function handleLifeContextRoutes(
     if (pathname === '/api/life-context/refresh' && req.method === 'POST') {
       await refreshLifeContext(userId, res);
       return true;
+    }
+
+    // POST /api/life-context/bitemporal-audit
+    if (pathname === '/api/life-context/bitemporal-audit' && req.method === 'POST') {
+      return await handleBiTemporalMemoryAudit(req, res);
     }
 
     // Not found
