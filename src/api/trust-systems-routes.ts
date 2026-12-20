@@ -21,6 +21,7 @@ import { createLogger } from '../utils/safe-logger.js';
 import { rateLimit, requireAuth } from './auth-middleware.js';
 import { handleCorsPreflightIfNeeded, parseBody, sendJSON } from './helpers.js';
 import { handleTrustDashboardRoute } from './trust-dashboard-routes.js';
+import { handleFrontierRamHazardRoute } from './frontier-ram-hazard.js';
 
 // Trust Systems imports
 import {
@@ -116,6 +117,8 @@ export async function handleTrustSystemsRoutes(
   const validUserId = auth.userId;
 
   try {
+    if (await handleFrontierRamHazardRoute(req, res, pathname)) return true;
+
     // The dashboard's six reads come from what the voice agent persisted.
     if (await handleTrustDashboardRoute(pathname, method, validUserId, query, res)) return true;
 
