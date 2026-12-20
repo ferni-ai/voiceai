@@ -369,7 +369,8 @@ function createMicroDisfluencyStream(
         }
         pendingChunks.push(value);
         pendingText += text;
-        if (countWords(pendingText) >= 3 || pendingText.length >= 20) {
+        const spokenPending = pendingText.replace(/<[^>]+>|\[[^\]]*\]/g, ' ').trim();
+        if (countWords(pendingText) >= 3 || spokenPending.length >= 20) {
           flushPending(controller, true);
           return;
         }
