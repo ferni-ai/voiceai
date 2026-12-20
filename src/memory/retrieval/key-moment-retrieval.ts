@@ -259,7 +259,7 @@ export function getKeyMomentRetrieval(): KeyMomentRetrieval {
 /**
  * Reset for testing
  */
-export function resetKeyMomentRetrieval(): void {
+function resetKeyMomentRetrieval(): void {
   retrieval = null;
 }
 

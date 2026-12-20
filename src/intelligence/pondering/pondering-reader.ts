@@ -15,7 +15,7 @@ import { FieldValue, type DocumentReference, type Firestore } from '@google-clou
 import { isPonderingOn, type PonderFollowUp, type PonderNote } from './pondering.js';
 
 /** Older than this, a pondering result is stale. */
-export const MAX_AGE_DAYS = 14;
+const MAX_AGE_DAYS = 14;
 const DAY_MS = 86_400_000;
 
 /** A "why" question about a setback, which reads as prying. */

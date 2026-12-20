@@ -16,7 +16,7 @@ import type { ServerResponse } from 'http';
 import { sendError } from './helpers.js';
 
 /** The fields a person edits; who owns a contact, its scores and its history are the server's */
-export const EDITABLE_CONTACT_FIELDS = [
+const EDITABLE_CONTACT_FIELDS = [
   'name',
   'relationship',
   'email',

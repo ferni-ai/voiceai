@@ -17,7 +17,7 @@ interface Profile {
 }
 
 /** The identity diagnostics block: yes or no, and counts. */
-export function identityDiagnosticsText(
+function identityDiagnosticsText(
   userId: string | null | undefined,
   profile: Profile | null | undefined,
   diagnostics: Diagnostics

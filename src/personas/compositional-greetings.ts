@@ -479,6 +479,6 @@ export async function generateCompositionalGreeting(
 /**
  * Clear the atoms cache (useful for hot reload in development)
  */
-export function clearAtomsCache(): void {
+function clearAtomsCache(): void {
   atomsCache.clear();
 }

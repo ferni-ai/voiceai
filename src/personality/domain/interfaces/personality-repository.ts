@@ -209,4 +209,4 @@ export interface PersonalityRepository {
 /**
  * Type helper for repository implementations
  */
-export type PersonalityRepositoryImpl = PersonalityRepository;
+type PersonalityRepositoryImpl = PersonalityRepository;

@@ -28,7 +28,7 @@ import {
 import type { ContextInjection } from '../../types/context-injection-types.js';
 
 /** Retrieved memory is high-priority context. */
-export const RETRIEVED_PRIORITY = 80;
+const RETRIEVED_PRIORITY = 80;
 
 export function retrievalFilteredEnabled(env: Env = process.env): boolean {
   return flagOn('RETRIEVAL_FILTERED', env);

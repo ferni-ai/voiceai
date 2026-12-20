@@ -93,7 +93,7 @@ function claimRef(userId: string, milestoneId: string) {
  * 'sending' that old may or may not have gone out, so it is logged for review and never
  * re-sent; a claim with no state (or any other) counts as sent. Never double-send.
  */
-export const STALE_CLAIM_MS = 15 * 60 * 1000;
+const STALE_CLAIM_MS = 15 * 60 * 1000;
 
 const asMs = (v: unknown): number =>
   ((v as { toDate?: () => Date })?.toDate?.() ?? new Date(v as string)).getTime();

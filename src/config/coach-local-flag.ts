@@ -9,7 +9,7 @@
  */
 
 /** Env var that turns local coaching on (must be exactly 'on'). */
-export const COACH_LOCAL_ENV = 'COACH_LOCAL';
+const COACH_LOCAL_ENV = 'COACH_LOCAL';
 
 /** The tools that exist only while local coaching is on. */
 export const COACH_LOCAL_TOOLS: readonly string[] = ['pickRestaurant'];

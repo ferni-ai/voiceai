@@ -25,7 +25,7 @@ export interface SpeechModification {
   probability: number;
 }
 
-export type ModificationType =
+type ModificationType =
   | 'filler'
   | 'hedge'
   | 'thinking_aloud'

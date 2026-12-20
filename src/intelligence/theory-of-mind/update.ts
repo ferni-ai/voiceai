@@ -18,7 +18,7 @@ import {
   sensitivityKey,
 } from './types.js';
 
-export const ESTABLISHED_MOMENTS = 2;
+const ESTABLISHED_MOMENTS = 2;
 const MAX_MOMENTS = 6;
 const MAX_PATTERNS = 12;
 const MAX_TOLD = 30;

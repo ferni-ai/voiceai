@@ -37,7 +37,7 @@ export type PaceModifier = 'slow' | 'normal' | 'brisk';
 export type LengthModifier = 'brief' | 'moderate' | 'expansive' | 'conversational';
 
 /** Response depth guidance */
-export type DepthModifier = 'surface' | 'moderate' | 'deep';
+type DepthModifier = 'surface' | 'moderate' | 'deep';
 
 /** Emotional energy level */
 export type EnergyModifier = 'subdued' | 'calm' | 'warm' | 'elevated' | 'high';

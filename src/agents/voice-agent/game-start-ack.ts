@@ -20,7 +20,7 @@ export interface GameStartRequest {
 export type GameStartFailure = 'unknown_game' | 'start_failed';
 
 /** The request id to echo: only a short string; anything else (an older app) gets none. */
-export function requestIdOf(message: GameStartRequest): string | undefined {
+function requestIdOf(message: GameStartRequest): string | undefined {
   const { requestId } = message;
   return typeof requestId === 'string' && requestId.length > 0 && requestId.length <= 64
     ? requestId

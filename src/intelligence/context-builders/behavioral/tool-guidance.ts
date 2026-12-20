@@ -198,7 +198,7 @@ function categoryLabel(category: ToolCategory): string {
 /**
  * Compact tool list for system prompt
  */
-export function formatToolsCompact(tools: ToolAvailability[]): string {
+function formatToolsCompact(tools: ToolAvailability[]): string {
   const toolNames = tools.map((t) => t.toolName);
   return `[TOOLS: ${toolNames.join(', ')}]`;
 }

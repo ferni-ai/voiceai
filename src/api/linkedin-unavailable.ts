@@ -16,7 +16,7 @@ import { requireAuth } from './auth-middleware.js';
 import { sendError, sendJSON } from './helpers.js';
 
 /** Where the web shows "LinkedIn isn't available" (handleLinkedInCallback). */
-export const LINKEDIN_UNAVAILABLE_REDIRECT = '/settings?linkedin=unavailable';
+const LINKEDIN_UNAVAILABLE_REDIRECT = '/settings?linkedin=unavailable';
 
 function redirectUnavailable(res: ServerResponse): true {
   res.writeHead(302, { Location: LINKEDIN_UNAVAILABLE_REDIRECT });

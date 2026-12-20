@@ -24,7 +24,7 @@ import { validObservation } from './validate.js';
 const log = createLogger({ module: 'world-model:temporal' });
 
 /** One call rarely says more; a runaway extractor must not fan out judge calls. */
-export const MAX_OBSERVATIONS_PER_CALL = 24;
+const MAX_OBSERVATIONS_PER_CALL = 24;
 
 export interface IngestDeps {
   store?: WorldFactStore;

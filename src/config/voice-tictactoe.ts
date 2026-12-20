@@ -16,7 +16,7 @@
 
 import { flagOn } from './env-flag.js';
 
-export const VOICE_TICTACTOE_TOOLS: readonly string[] = [
+const VOICE_TICTACTOE_TOOLS: readonly string[] = [
   'startTextGame',
   'makeTextGameMove',
   'getTextGameBoard',

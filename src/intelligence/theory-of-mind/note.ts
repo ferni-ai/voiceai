@@ -28,7 +28,7 @@ const CLOSING =
   'Hunches from earlier calls, for you only: let them shape your reply; never name them.';
 
 /** Patterns Ferni should act on: established, confident, seen this half-year. */
-export function patternsToRespect(model: MindModel, now: Date): Pattern[] {
+function patternsToRespect(model: MindModel, now: Date): Pattern[] {
   return model.patterns
     .filter(
       (p) =>

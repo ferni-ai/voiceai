@@ -122,7 +122,7 @@ const REFERRAL_WORDS = [
  * The link a friend opens. The app redeems /grow/<code> (apps/web referral.service.ts);
  * ferni.ai/grow/ is the website, which has no such page, so nobody was ever referred.
  */
-export function referralLink(code: string): string {
+function referralLink(code: string): string {
   return `${APP_URL}/grow/${code}`;
 }
 

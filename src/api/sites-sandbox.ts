@@ -18,7 +18,7 @@ import { sendError } from './helpers.js';
  * script runs but cannot read the app's storage, cookies or sign-in, or call
  * the API as the visitor. No allow-same-origin: that would undo all of it.
  */
-export const USER_SITE_SANDBOX = 'sandbox allow-scripts allow-forms allow-popups';
+const USER_SITE_SANDBOX = 'sandbox allow-scripts allow-forms allow-popups';
 
 /**
  * Publishing puts content in front of other people, so it takes a real

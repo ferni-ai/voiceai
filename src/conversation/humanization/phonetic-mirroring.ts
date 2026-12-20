@@ -481,7 +481,7 @@ export function resetPhoneticMirroringEngine(sessionId: string): void {
   }
 }
 
-export function resetAllPhoneticMirroringEngines(): void {
+function resetAllPhoneticMirroringEngines(): void {
   engines.clear();
 }
 

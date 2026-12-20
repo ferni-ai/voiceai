@@ -34,7 +34,7 @@ const ENTRY_PATH = /^\/api\/journal\/chronicle\/entry\/([A-Za-z0-9_-]{1,128})$/;
 /** Firestore reserves ids like `__name__`; the SDK throws on them. */
 const RESERVED_ID = /^__.*__$/;
 /** The longest entry an edit keeps. */
-export const MAX_ENTRY_CHARS = 10_000;
+const MAX_ENTRY_CHARS = 10_000;
 
 /**
  * Fields that hold the entry's words or words drawn from them: addJournal kept

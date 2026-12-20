@@ -212,7 +212,7 @@ async function ensureSemanticRouterInitialized(): Promise<void> {
 /**
  * Reset initialization state (for testing)
  */
-export function resetToolHintsInitialization(): void {
+function resetToolHintsInitialization(): void {
   semanticRouterInitialized = false;
   initializationPromise = null;
 }

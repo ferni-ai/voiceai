@@ -61,7 +61,7 @@ const NOT_FOUND: ActionResult = { kind: 'not-found' };
 const DONE: ActionResult = { kind: 'done' };
 
 /** The caller's correction as a short, clean phrase, or why it isn't one. */
-export function cleanCorrection(value: unknown): string | { reason: string } {
+function cleanCorrection(value: unknown): string | { reason: string } {
   if (typeof value !== 'string') return { reason: 'value must be text' };
   const clean = value
     .replace(/\p{Cc}/gu, ' ')

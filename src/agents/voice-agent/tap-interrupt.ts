@@ -18,7 +18,7 @@ import { createLogger } from '../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'tap-interrupt' });
 
-export const TAP_INTERRUPT_MESSAGE = 'user_interrupt';
+const TAP_INTERRUPT_MESSAGE = 'user_interrupt';
 export const TAP_INTERRUPT_ATTRIBUTE = 'ferni.tap_interrupt';
 
 type Env = Record<string, string | undefined>;

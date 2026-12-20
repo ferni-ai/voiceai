@@ -63,7 +63,7 @@ export interface Storyline {
   updates: StorylineUpdate[];
 }
 
-export interface StorylineUpdate {
+interface StorylineUpdate {
   timestamp: Date;
   update: string;
 }

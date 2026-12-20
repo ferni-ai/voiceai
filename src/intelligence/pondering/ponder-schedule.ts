@@ -31,7 +31,7 @@ export const MIN_INCUBATION_MS = 2 * HOUR;
 /** How long before a frequent caller's usual next call the thought is ready. */
 export const READY_LEAD_MS = 30 * MINUTE;
 /** The night window, local time: [NIGHT_START_HOUR, NIGHT_START_HOUR + NIGHT_SPAN_MINUTES). */
-export const NIGHT_START_HOUR = 2;
+const NIGHT_START_HOUR = 2;
 export const NIGHT_SPAN_MINUTES = 180;
 /** Most callers pondered in one poll. */
 export const MAX_PER_POLL = 25;

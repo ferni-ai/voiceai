@@ -33,7 +33,7 @@ export const TEAMMATES_ARE_COLLEAGUES =
   "They're colleagues you can bring in for their specialty, not your friends or family.";
 
 /** The character-prompt addendum, in the persona bundle. */
-export const OWN_LIFE_FILE = 'identity/character-own-life.md';
+const OWN_LIFE_FILE = 'identity/character-own-life.md';
 
 const BUNDLES = join(dirname(fileURLToPath(import.meta.url)), 'bundles');
 

@@ -106,7 +106,7 @@ export const LEAN_ALWAYS_ON_TOOLS: Readonly<Record<string, string>> = {
 };
 
 /** Built with the session's handoffs (handoff-factory.ts), not registry tools. */
-export const LEAN_TEAM_TOOLS: readonly string[] = [
+const LEAN_TEAM_TOOLS: readonly string[] = [
   'softTeamIntro',
   'introduceMember',
   'meetTheTeam',

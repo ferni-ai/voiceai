@@ -165,4 +165,4 @@ export interface EmotionDetector {
 /**
  * Type helper for emotion detector implementations
  */
-export type EmotionDetectorImpl = EmotionDetector;
+type EmotionDetectorImpl = EmotionDetector;

@@ -18,7 +18,7 @@ import type { FastCaptureResult } from './dynamic/fast-capture.js';
 import { comparableId, nonAccountPrefixOf } from '../utils/synthetic-user.js';
 
 /** The session id prefix every on-behalf call session carries. */
-export const ON_BEHALF_USER_PREFIX = 'onbehalf:';
+const ON_BEHALF_USER_PREFIX = 'onbehalf:';
 
 /**
  * True for the pseudo-user of an on-behalf call session: nothing is remembered for it.

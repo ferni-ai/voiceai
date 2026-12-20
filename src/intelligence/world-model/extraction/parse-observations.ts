@@ -104,7 +104,7 @@ function withDetails(
 }
 
 /** Validates one raw item; undefined when it can't be trusted. */
-export function toObservation(raw: unknown, ctx: ParseContext): WorldObservation | undefined {
+function toObservation(raw: unknown, ctx: ParseContext): WorldObservation | undefined {
   if (typeof raw !== 'object' || raw === null) return undefined;
   const r = raw as Record<string, unknown>;
   const subjectKind = oneOf(r.subjectKind, SUBJECT_KINDS);

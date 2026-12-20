@@ -263,7 +263,7 @@ export async function buildPendingCallResultsContext(userId: string): Promise<st
  * Build context for ALL pending background results (not just calls).
  * This is the "WHILE YOU WERE AWAY" moment that makes Ferni superhuman.
  */
-export async function buildPendingBackgroundResultsContext(userId: string): Promise<string | null> {
+async function buildPendingBackgroundResultsContext(userId: string): Promise<string | null> {
   try {
     const { buildPendingResultsContext } =
       await import('../../../services/background-agents/index.js');

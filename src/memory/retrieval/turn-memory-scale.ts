@@ -40,7 +40,7 @@ import type { HybridSearchResult } from './hybrid-search.js';
 export const MIN_TURN_MEMORY_COSINE = 0.55;
 
 /** Most memories one turn gets with TURN_MEMORY_RRF_SCALE on, unless TURN_MEMORY_MAX_INJECT says. */
-export const DEFAULT_TURN_MEMORY_MAX_INJECT = 3;
+const DEFAULT_TURN_MEMORY_MAX_INJECT = 3;
 
 /** TURN_MEMORY_MAX_INJECT as a whole number from 1 to 5; unset or not a number gives the default. */
 export function turnMemoryMaxInject(env: Env = process.env): number {

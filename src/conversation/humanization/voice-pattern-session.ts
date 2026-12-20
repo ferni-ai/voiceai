@@ -30,9 +30,7 @@ const log = createLogger({ module: 'VoicePatternSession' });
 /** Sessions whose saved patterns failed to load: their save would overwrite real history. */
 const unsaveableSessions = new Set<string>();
 
-export function voicePatternEngineEnabled(
-  env: Record<string, string | undefined> = process.env
-): boolean {
+function voicePatternEngineEnabled(env: Record<string, string | undefined> = process.env): boolean {
   return env.VOICE_PATTERN_ENGINE !== 'off';
 }
 

@@ -34,7 +34,7 @@ export function entityHygieneOn(env: Env = process.env): boolean {
   return flagOn('ENTITY_HYGIENE', env);
 }
 
-export function entityRoleLabelsOn(env: Env = process.env): boolean {
+function entityRoleLabelsOn(env: Env = process.env): boolean {
   return flagOn('ENTITY_ROLE_LABELS', env);
 }
 

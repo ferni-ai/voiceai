@@ -12,7 +12,7 @@ import type { CallSummaryView } from '../intelligence/theory-of-mind/extract.js'
 import { firestoreMindStore } from '../memory/storage/mind-store.js';
 import { forgottenFilter } from './multi-agent/forgotten-filter.js';
 
-export const THEORY_OF_MIND_TASK = 'theory-of-mind';
+const THEORY_OF_MIND_TASK = 'theory-of-mind';
 
 registerAfterCallTask(
   THEORY_OF_MIND_TASK,

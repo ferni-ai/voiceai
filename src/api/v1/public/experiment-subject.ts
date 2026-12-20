@@ -21,7 +21,7 @@ const ANONYMOUS_VISITOR_ID = /^(anon|fv)_[A-Za-z0-9_]{1,64}$/;
 /** Experiment events one subject may send per minute. */
 export const EVENTS_PER_SUBJECT_PER_MINUTE = 60;
 
-export function isAnonymousVisitorId(id: string): boolean {
+function isAnonymousVisitorId(id: string): boolean {
   return ANONYMOUS_VISITOR_ID.test(id);
 }
 

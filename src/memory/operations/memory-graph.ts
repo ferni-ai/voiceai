@@ -473,6 +473,6 @@ export function getMemoryGraph(): MemoryGraph {
   return instance;
 }
 
-export function resetMemoryGraph(): void {
+function resetMemoryGraph(): void {
   instance = null;
 }

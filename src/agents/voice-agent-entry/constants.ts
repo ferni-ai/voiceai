@@ -25,8 +25,7 @@ export const USE_TOOL_GATEWAY = process.env.USE_TOOL_GATEWAY !== 'false';
 export const MULTI_AGENT_MODE = process.env.MULTI_AGENT_MODE !== 'false';
 
 /** Whether dev telemetry logging is enabled */
-export const IS_DEV =
-  process.env.NODE_ENV === 'development' || process.env.DEV_TELEMETRY === 'true';
+const IS_DEV = process.env.NODE_ENV === 'development' || process.env.DEV_TELEMETRY === 'true';
 
 // ============================================================================
 // DEV TELEMETRY

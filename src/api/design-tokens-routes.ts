@@ -254,7 +254,7 @@ async function getPersonaTokens(personaId: string): Promise<Record<string, unkno
 /**
  * Invalidate the token cache (call after token changes)
  */
-export function invalidateTokenCache(): void {
+function invalidateTokenCache(): void {
   tokenCache = null;
   tokenCacheTimestamp = 0;
   log.debug('Token cache invalidated');

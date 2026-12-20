@@ -37,7 +37,7 @@ export function resetApiKeyLinkCache(): void {
 }
 
 /** The account a key was minted by, or null for keys that never recorded one. */
-export function keyMintingUid(keyData: Record<string, unknown>): string | null {
+function keyMintingUid(keyData: Record<string, unknown>): string | null {
   for (const field of ['createdByUid', 'firebaseUid']) {
     const uid = keyData[field];
     if (typeof uid === 'string' && uid) return uid;

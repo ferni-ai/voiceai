@@ -341,7 +341,7 @@ export function detectFeedbackFromResponse(userResponse: string): Partial<MusicF
  * Simple feedback detection (backward compatible)
  * Returns basic wasPositive without confidence scoring
  */
-export function detectFeedbackSimple(userResponse: string): Partial<MusicFeedback> {
+function detectFeedbackSimple(userResponse: string): Partial<MusicFeedback> {
   const result = detectFeedbackFromResponse(userResponse);
   // Strip confidence for backward compatibility
   const { confidence: _, matchedCategories: __, ...basic } = result;

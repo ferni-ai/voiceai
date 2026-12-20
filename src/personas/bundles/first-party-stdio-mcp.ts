@@ -25,7 +25,7 @@ export interface FirstPartyStdioMCPServer {
   readonly env?: Readonly<Record<string, string>>;
 }
 
-export const FIRST_PARTY_STDIO_MCP_SERVERS: readonly FirstPartyStdioMCPServer[] = Object.freeze([]);
+const FIRST_PARTY_STDIO_MCP_SERVERS: readonly FirstPartyStdioMCPServer[] = Object.freeze([]);
 
 /** Look up a first-party stdio server by id; null when the id is not allowlisted. */
 export function findFirstPartyStdioServer(id: string): FirstPartyStdioMCPServer | null {

@@ -26,8 +26,7 @@ const HANDOFF = 'handoff';
 /** handoffToMaya, handoffToGrandmaRuth: the persona's name stays out of the row. */
 const bqToolName = (name: string): string => (/^handoffto/i.test(name) ? HANDOFF : name);
 
-export const turnMetricsBqEnabled = (env: Env = process.env): boolean =>
-  flagOn('TURN_METRICS_BQ', env);
+const turnMetricsBqEnabled = (env: Env = process.env): boolean => flagOn('TURN_METRICS_BQ', env);
 
 /** The tools offered to the model this turn: the only names tools_called may hold. */
 export function noteOfferedTools(names: Iterable<string>, env: Env = process.env): void {

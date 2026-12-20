@@ -24,7 +24,7 @@ import { isMemberIdentity } from '../../../services/identity/member-identity.js'
 const log = createLogger({ module: 'world-model:in-call' });
 
 /** Call start waits for nothing; past this the call goes on without the block. */
-export const LOAD_TIMEOUT_MS = 2_000;
+const LOAD_TIMEOUT_MS = 2_000;
 
 interface CallFacts {
   facts: TemporalFact[];

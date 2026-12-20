@@ -58,7 +58,7 @@ export interface SummarySnippet {
 export const FORGOTTEN_WAIT_MS = 5000;
 
 /** Snippet words per turn, in tokens: about two key points. */
-export const SUMMARY_TOKENS_PER_TURN = 70;
+const SUMMARY_TOKENS_PER_TURN = 70;
 const MAX_PER_TURN = 2;
 /** A key point this long is a paragraph, not a snippet. */
 const MAX_SNIPPET_CHARS = 240;

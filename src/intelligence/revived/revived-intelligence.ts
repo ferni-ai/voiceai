@@ -37,7 +37,7 @@ const SESSION_TTL_MS = 3 * 60 * 60 * 1000;
 const MAX_SESSIONS = 500;
 
 export const REVIVED_CATEGORY = 'revived_intelligence';
-export const REVIVED_HEADER = 'From earlier calls (what you know, not a topic to raise):';
+const REVIVED_HEADER = 'From earlier calls (what you know, not a topic to raise):';
 
 export interface RevivedConfig {
   on: boolean;

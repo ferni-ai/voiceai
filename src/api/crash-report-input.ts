@@ -17,7 +17,7 @@ import { parseBody, sendError } from './helpers.js';
 /** Largest body either route reads; past it the request is answered 413. */
 export const CRASH_REPORT_MAX_BODY_BYTES = 64 * 1024;
 /** Largest `customData`, measured as JSON. */
-export const CRASH_CUSTOM_DATA_MAX_CHARS = 4000;
+const CRASH_CUSTOM_DATA_MAX_CHARS = 4000;
 
 const text = (max: number) => z.string().transform((s) => s.slice(0, max));
 const optText = (max: number) =>

@@ -37,7 +37,7 @@ export const SAME_EVENT_DAYS = 3;
  * "job interview" / "interview" match, "wedding" / "honeymoon" and "surgery" /
  * "follow-up appointment" don't.
  */
-export const SIMILAR_WORDS = 0.5;
+const SIMILAR_WORDS = 0.5;
 
 /** How it went says nothing about what it was: "went well", "pretty good". Built on first use, not at import. */
 let outcome: Set<string> | undefined;

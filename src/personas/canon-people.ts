@@ -48,6 +48,6 @@ export function canonPersonIn(target: string, people: ReadonlySet<string>): stri
 }
 
 /** Test seam: forget the loaded names. */
-export function resetCanonPeopleForTest(): void {
+function resetCanonPeopleForTest(): void {
   cached = undefined;
 }

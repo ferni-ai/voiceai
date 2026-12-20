@@ -9,7 +9,7 @@
 
 import { tFor, type SupportedLocale } from '../../i18n/index.js';
 
-export const PERSONA_NAME = {
+const PERSONA_NAME = {
   ferni: 'Ferni',
   maya: 'Maya',
   peter: 'Peter',

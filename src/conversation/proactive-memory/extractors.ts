@@ -15,7 +15,7 @@ import type { ExtractedContent, ExtractedTimeReference } from './types.js';
 /**
  * Extract time reference from text
  */
-export function extractTimeReference(text: string): ExtractedTimeReference {
+function extractTimeReference(text: string): ExtractedTimeReference {
   const lowered = text.toLowerCase();
 
   // Specific day references

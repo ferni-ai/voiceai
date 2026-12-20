@@ -177,7 +177,7 @@ export function adjustScoreForUsage(
  * Call this periodically (e.g., daily) to decay unused memories.
  * This is a heavy operation - use sparingly.
  */
-export async function applyDecayForUser(_userId: string): Promise<void> {
+async function applyDecayForUser(_userId: string): Promise<void> {
   // Note: This would require a batch update of stored memories.
   // For now, decay is applied at retrieval time using calculateSignificanceDecay.
   // A background job could implement this later for true persistence.

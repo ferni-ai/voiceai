@@ -18,9 +18,7 @@
  */
 import { callMomentLine, callerTimeZoneFor } from '../operations/call-moment.js';
 
-export function extractionContextEnabled(
-  env: Record<string, string | undefined> = process.env
-): boolean {
+function extractionContextEnabled(env: Record<string, string | undefined> = process.env): boolean {
   return env.EXTRACTION_CONTEXT === 'on';
 }
 

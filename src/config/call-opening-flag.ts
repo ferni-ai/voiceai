@@ -14,7 +14,7 @@
  * @module config/call-opening-flag
  */
 
-export const CALL_OPENING_AMD_ENV = 'CALL_OPENING_AMD';
+const CALL_OPENING_AMD_ENV = 'CALL_OPENING_AMD';
 
 /** True only when CALL_OPENING_AMD is 'on' or 'true'. */
 export function isCallOpeningAmdEnabled(): boolean {

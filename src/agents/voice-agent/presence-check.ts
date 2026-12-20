@@ -138,7 +138,7 @@ export function armSilenceReply(
 }
 
 /** The caller spoke: any armed silence reply is no longer pending. */
-export function disarmSilenceReply(session: object): void {
+function disarmSilenceReply(session: object): void {
   const s = states.get(session);
   if (s) s.armed = undefined;
 }

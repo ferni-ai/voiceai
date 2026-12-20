@@ -389,7 +389,7 @@ async function getPersistedHumanSignals(userId: string): Promise<Partial<HumanSi
 /**
  * Check if user has any persisted human signals
  */
-export async function hasPersistedSignals(userId: string): Promise<boolean> {
+async function hasPersistedSignals(userId: string): Promise<boolean> {
   const db = getAdminFirestore();
   const signalsRef = db.collection('bogle_users').doc(userId).collection('human_signals');
 

@@ -61,7 +61,7 @@ export interface Ritual {
   topics: string[];
 }
 
-export interface RitualState {
+interface RitualState {
   /** All established rituals */
   rituals: Ritual[];
 

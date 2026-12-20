@@ -14,7 +14,7 @@ import { z } from 'zod';
 export const REPLY_REPORT_REASONS = ['harmful', 'wrong', 'inappropriate', 'other'] as const;
 export type ReplyReportReason = (typeof REPLY_REPORT_REASONS)[number];
 
-export const REPLY_REPORT_NOTE_MAX = 500;
+const REPLY_REPORT_NOTE_MAX = 500;
 
 const id = z.string().trim().min(1).max(200);
 

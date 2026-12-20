@@ -40,7 +40,7 @@ export async function savePanelQuietHours(
 }
 
 /** The SMS/email switches a POST /api/outreach/preferences body sets, on or off. */
-export function panelChannels(body: unknown): Partial<Record<'sms' | 'email', boolean>> {
+function panelChannels(body: unknown): Partial<Record<'sms' | 'email', boolean>> {
   const b = (body ?? {}) as Record<string, unknown>;
   const out: Partial<Record<'sms' | 'email', boolean>> = {};
   for (const c of ['sms', 'email'] as const) {

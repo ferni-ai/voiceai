@@ -467,7 +467,7 @@ export function resetAllHedgingDetectors(): void {
   hedgingDetectorRegistry.resetAll();
 }
 
-export function getActiveHedgingDetectorCount(): number {
+function getActiveHedgingDetectorCount(): number {
   return hedgingDetectorRegistry.getActiveCount();
 }
 

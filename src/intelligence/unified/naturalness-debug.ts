@@ -43,7 +43,7 @@ export interface NaturalnessReport {
   suggestions: string[];
 }
 
-export interface NaturalnessIssue {
+interface NaturalnessIssue {
   type: 'conflict' | 'missing' | 'performance' | 'quality';
   description: string;
   severity: 'low' | 'medium' | 'high';

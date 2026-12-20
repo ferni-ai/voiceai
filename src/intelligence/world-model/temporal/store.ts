@@ -16,7 +16,7 @@ import type { TemporalFact } from './types.js';
 /** Plenty for one person's world; a call reads them all at once. */
 export const MAX_OPEN_FACTS = 200;
 /** Facts raised on a call within one quiet window: a few a week at most. */
-export const MAX_RAISED_FACTS = 50;
+const MAX_RAISED_FACTS = 50;
 
 export interface WorldFactStore {
   listOpen(userId: string): Promise<TemporalFact[]>;

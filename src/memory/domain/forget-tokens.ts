@@ -16,7 +16,7 @@
  */
 
 /** Accents removed (NFKD), straight apostrophes, hyphens inside words joined; case kept. */
-export function foldCase(text: string): string {
+function foldCase(text: string): string {
   return text
     .normalize('NFKD')
     .replace(/\p{M}+/gu, '')

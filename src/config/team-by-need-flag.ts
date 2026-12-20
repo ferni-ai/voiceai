@@ -15,7 +15,7 @@
  * @module config/team-by-need-flag
  */
 
-export const TEAM_BY_NEED_ENV = 'TEAM_BY_NEED';
+const TEAM_BY_NEED_ENV = 'TEAM_BY_NEED';
 
 /** True only when TEAM_BY_NEED is 'on' or 'true'. */
 export function isTeamByNeedEnabled(env: NodeJS.ProcessEnv = process.env): boolean {

@@ -18,7 +18,7 @@ import { verifyFirebaseToken } from '../services/identity/firebase-auth.js';
 import { isOriginAllowed } from '../servers/shared/cors.js';
 import { nullIfUnavailable } from './verify-token-once.js';
 
-export const FRESH_SIGN_IN_MS = 5 * 60 * 1000;
+const FRESH_SIGN_IN_MS = 5 * 60 * 1000;
 
 export function isCsrfSafe(req: IncomingMessage): boolean {
   const type = req.headers['content-type'] ?? '';

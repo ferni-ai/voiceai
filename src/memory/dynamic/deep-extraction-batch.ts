@@ -44,7 +44,7 @@ export function mergeDeepExtractionJobs(jobs: readonly DeepExtractionJob[]): Dee
  * The job without the caller's questions when CALLER_ASSERTED_MEMORY is on
  * (caller-assertions.ts); null when nothing the caller asserted is left.
  */
-export function assertedJob(job: DeepExtractionJob): DeepExtractionJob | null {
+function assertedJob(job: DeepExtractionJob): DeepExtractionJob | null {
   if (!callerAssertedMemoryOn()) return job; // flag off: every job runs, as before
   const transcript = assertedLines(job.transcript.split('\n')).join('\n');
   if (transcript.length === 0) return null;

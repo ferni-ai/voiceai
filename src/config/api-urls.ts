@@ -12,7 +12,7 @@
 // ============================================================================
 
 /** Ollama API URL (local Gemma 3n) */
-export const OLLAMA_URL = process.env.OLLAMA_URL || 'http://127.0.0.1:11434';
+const OLLAMA_URL = process.env.OLLAMA_URL || 'http://127.0.0.1:11434';
 
 // ============================================================================
 // ADMIN / OPS (health checks, dashboards)

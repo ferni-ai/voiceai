@@ -143,7 +143,7 @@ const LIGHT =
 const NEGATED = /\b(not|n't|no|never|without|hardly|barely)\b/i;
 
 /** The whole call plainly went lightly; anything less keeps its details out. */
-export function wentLightly(doc: SummaryDoc): boolean {
+function wentLightly(doc: SummaryDoc): boolean {
   const arc = text(doc.emotionalArc);
   const all = [arc, ...strings(doc.keyPoints), ...strings(doc.questionsRemaining)].join('\n');
   return arc !== '' && LIGHT.test(arc) && !NEGATED.test(arc) && !HARD.test(all);

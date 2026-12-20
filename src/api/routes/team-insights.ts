@@ -281,6 +281,6 @@ export async function handleTeamInsightsRoutes(
 /**
  * Check if this is a team insights route
  */
-export function isTeamInsightsRoute(pathname: string): boolean {
+function isTeamInsightsRoute(pathname: string): boolean {
   return pathname.startsWith('/api/team-insights');
 }

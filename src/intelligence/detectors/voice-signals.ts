@@ -331,7 +331,7 @@ export function recordVoiceTurn(
 /**
  * Build signal context from session history
  */
-export function buildSignalContext(
+function buildSignalContext(
   sessionId: string,
   currentTranscript: string,
   options: {

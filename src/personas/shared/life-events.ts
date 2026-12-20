@@ -405,7 +405,7 @@ const typeMap: Record<UserProfileLifeEvent['type'], LifeEventType> = {
  * Convert a UserProfile LifeEvent to shared LifeEvent format
  * Used to bridge types between user profile storage and greeting generation
  */
-export function convertFromUserProfileEvent(event: UserProfileLifeEvent): LifeEvent {
+function convertFromUserProfileEvent(event: UserProfileLifeEvent): LifeEvent {
   return {
     id: event.id,
     type: typeMap[event.type] || 'custom',

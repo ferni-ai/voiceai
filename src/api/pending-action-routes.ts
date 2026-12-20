@@ -29,7 +29,7 @@ import { authCheckUnavailable, nullIfUnavailable } from './verify-token-once.js'
 const log = createLogger({ module: 'PendingActionRoutes' });
 
 const PREFIX = '/api/pending-actions/';
-export const FRESH_SIGN_IN_MS = 5 * 60 * 1000;
+const FRESH_SIGN_IN_MS = 5 * 60 * 1000;
 
 const NOT_FOUND = { status: 404, message: "Couldn't find that." };
 

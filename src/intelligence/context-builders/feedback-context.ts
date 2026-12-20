@@ -235,7 +235,7 @@ function buildContextString(summary: FeedbackContextResult['summary']): string {
  * This builder runs at priority 50 (after core context, before personalization)
  * and adds feedback-based context to help the agent adjust its approach.
  */
-export const feedbackContextBuilder = {
+const feedbackContextBuilder = {
   name: 'feedback',
   priority: 50,
   build: buildFeedbackContext,

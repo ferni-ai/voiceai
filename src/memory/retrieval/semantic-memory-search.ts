@@ -30,7 +30,7 @@ const log = createLogger({ module: 'SemanticMemorySearch' });
 // ============================================================================
 
 /** Collection name for memory embeddings */
-export const MEMORY_EMBEDDINGS_COLLECTION = 'memory_embeddings';
+const MEMORY_EMBEDDINGS_COLLECTION = 'memory_embeddings';
 
 /** Memory source types for filtering */
 export type MemorySourceType =

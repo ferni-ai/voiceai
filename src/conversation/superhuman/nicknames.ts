@@ -29,7 +29,7 @@ export interface UserNaming {
   nameUsageCount: number;
 }
 
-export type EndearmentLevel = 'none' | 'gentle' | 'warm' | 'affectionate';
+type EndearmentLevel = 'none' | 'gentle' | 'warm' | 'affectionate';
 
 export interface NamingContext {
   relationshipStage: 'stranger' | 'acquaintance' | 'friend' | 'trusted';

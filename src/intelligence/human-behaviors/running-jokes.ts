@@ -89,7 +89,7 @@ async function loadRunningJokesContent(personaId: string): Promise<RunningJokesC
  * Get a running joke callback if appropriate.
  * Now loads rich content from persona bundles with relationship-aware callbacks.
  */
-export async function getRunningJokeCallbackAsync(
+async function getRunningJokeCallbackAsync(
   profile: UserProfile | null,
   currentTopic: string,
   personaId = 'ferni'

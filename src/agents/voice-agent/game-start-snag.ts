@@ -38,7 +38,7 @@ const GAME_NAMES: Readonly<Record<GameType | TextGameType, string>> = {
 };
 
 /** The line for a game that didn't start; never the raw id. */
-export function gameStartSnag(gameType: unknown): string {
+function gameStartSnag(gameType: unknown): string {
   // Own keys only: "constructor" or "__proto__" must not read Object's built-ins
   const name =
     typeof gameType === 'string' && Object.hasOwn(GAME_NAMES, gameType)

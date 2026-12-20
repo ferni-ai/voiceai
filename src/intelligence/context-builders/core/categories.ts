@@ -392,7 +392,7 @@ export function getBuildersInCategory(category: BuilderCategory): string[] {
 /**
  * Get all categories with their builder counts
  */
-export function getCategorySummary(): Array<{ category: BuilderCategory; count: number }> {
+function getCategorySummary(): Array<{ category: BuilderCategory; count: number }> {
   const counts = new Map<BuilderCategory, number>();
 
   for (const category of Object.values(BUILDER_CATEGORIES)) {

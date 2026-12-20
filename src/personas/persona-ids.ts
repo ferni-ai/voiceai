@@ -67,7 +67,7 @@ export const CANONICAL_IDS = {
  */
 export const FINANCIAL_LEGENDS = ['john-bogle', 'joel-dickson'] as const;
 
-export type FinancialLegendsId = (typeof FINANCIAL_LEGENDS)[number];
+type FinancialLegendsId = (typeof FINANCIAL_LEGENDS)[number];
 
 export type CanonicalPersonaId = (typeof CANONICAL_IDS)[keyof typeof CANONICAL_IDS];
 

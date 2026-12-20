@@ -101,7 +101,7 @@ export function addPotentialMatches(sessionId: string, matches: PotentialLinkRes
 /**
  * Mark that linking has been offered.
  */
-export function markLinkingOffered(sessionId: string): void {
+function markLinkingOffered(sessionId: string): void {
   const context = accountLinkingContexts.get(sessionId);
   if (context) {
     context.linkingOffered = true;

@@ -29,7 +29,7 @@ import { sendError, sendJSON } from './helpers.js';
 
 const log = createLogger({ module: 'follow-through-upcoming-route' });
 
-export const FOLLOW_THROUGH_UPCOMING_PATH = '/api/follow-through/upcoming';
+const FOLLOW_THROUGH_UPCOMING_PATH = '/api/follow-through/upcoming';
 
 /** True when this path is the route and the flag is on; otherwise it's an unknown path. */
 export function isFollowThroughUpcomingRoute(pathname: string, env: Env = process.env): boolean {

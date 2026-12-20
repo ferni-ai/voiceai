@@ -24,7 +24,7 @@ import { getLogger } from '../../utils/safe-logger.js';
 export { dayOf, distinctDays } from '../../utils/conversation-day.js';
 
 /** Summaries read for streaks: more than a year of daily calls. */
-export const CONVERSATION_DAYS_LIMIT = 400;
+const CONVERSATION_DAYS_LIMIT = 400;
 
 export function streakFromSummariesEnabled(
   env: Record<string, string | undefined> = process.env

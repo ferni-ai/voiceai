@@ -15,7 +15,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 /** Written by the deploy-agent chain at the repo root; copied to the image's WORKDIR. */
-export const BUILD_SHA_FILE = '.build-sha';
+const BUILD_SHA_FILE = '.build-sha';
 
 const COMMIT = /^[0-9a-f]{7,40}$/;
 

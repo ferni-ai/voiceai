@@ -43,7 +43,7 @@ export function isMemoryViewPonderingOn(env: Env = process.env): boolean {
 /** Which store an item lives in, so an action reaches the right one. */
 export type KnownKind = 'fact' | 'world' | 'pattern' | 'sensitivity' | 'ponder';
 
-export interface KnownItem {
+interface KnownItem {
   /** Unique within its kind; [A-Za-z0-9_-] only, safe in a path. */
   id: string;
   kind: KnownKind;

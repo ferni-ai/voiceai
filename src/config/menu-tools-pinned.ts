@@ -76,7 +76,7 @@ export function activeMenuPinnedTools(env: Env = process.env): MenuPinnedTool[] 
   return MENU_PINNED_TOOLS.filter((name) => pinnedName(name, env));
 }
 
-export function menuToolsPinnedEnabled(env: Env = process.env): boolean {
+function menuToolsPinnedEnabled(env: Env = process.env): boolean {
   return flagOn('MENU_TOOLS_PINNED', env);
 }
 

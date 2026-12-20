@@ -37,7 +37,7 @@ const PRO_CLONE_VOICE_IDS: ReadonlySet<string> = new Set([
  * these for Ferni's voice. MEASURED 2026-10-03 via GET /voices/{id}. Only voices
  * whose fine-tunes were actually listed appear here.
  */
-export const PVC_FINE_TUNED_MODELS: Readonly<Record<string, readonly string[]>> = {
+const PVC_FINE_TUNED_MODELS: Readonly<Record<string, readonly string[]>> = {
   // Lester Nare (Pro) - V3 (Ferni)
   'ebaf7477-b6ae-417e-be54-19e6176777ea': ['sonic-3.6-2026-08-27', 'sonic-3.5-2026-05-04'],
 };

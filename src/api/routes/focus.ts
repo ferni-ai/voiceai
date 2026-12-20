@@ -23,7 +23,7 @@ import { parseBody, sendError, sendJSON } from '../helpers.js';
 
 const log = createLogger({ module: 'focus-route' });
 
-export const FOCUS_PATH = '/api/me/focus';
+const FOCUS_PATH = '/api/me/focus';
 
 /** Handles the route; false (nothing written) when it isn't this route or the flag is off for them. */
 export async function handleFocusRoute(

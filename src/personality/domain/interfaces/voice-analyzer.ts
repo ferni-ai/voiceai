@@ -201,4 +201,4 @@ export interface VoiceAnalyzer {
 /**
  * Type helper for voice analyzer implementations
  */
-export type VoiceAnalyzerImpl = VoiceAnalyzer;
+type VoiceAnalyzerImpl = VoiceAnalyzer;

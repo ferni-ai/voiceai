@@ -44,7 +44,7 @@ export const EMBEDDING_TASK = 'RETRIEVAL_DOCUMENT';
 /** The dynamic_facts vector index's size (firestore.indexes.json): text-embedding-005. */
 export const FACT_VECTOR_DIMENSION = 768;
 /** Stored facts asked for per turn, and how long a search may take before it is dropped. */
-export const NEAREST_K = 8;
+const NEAREST_K = 8;
 export const NEAREST_TIMEOUT_MS = 1500;
 
 /** The store, with the nearest stored facts to a vector (recall-firestore-store.ts). */
