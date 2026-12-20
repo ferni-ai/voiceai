@@ -363,9 +363,18 @@ export function setupSpeakerChangeDetection(
     const onDisconnected = (): void => {
       cleanupSpeakerCheckSession(sessionId);
     };
-    room.once('disconnected', onDisconnected);
+    const disconnectTarget = room as unknown as {
+      once?: (ev: string, fn: () => void) => void;
+      on?: (ev: string, fn: () => void) => void;
+      off?: (ev: string, fn: () => void) => void;
+    };
+    if (typeof disconnectTarget.once === 'function') {
+      disconnectTarget.once('disconnected', onDisconnected);
+    } else {
+      disconnectTarget.on?.('disconnected', onDisconnected);
+    }
     registerSpeakerCheckSession(sessionId, () => {
-      room.off('disconnected', onDisconnected);
+      disconnectTarget.off?.('disconnected', onDisconnected);
       speakerChangeDetector.off('speaker_changed', onSpeakerChanged);
       stopReplies();
     });

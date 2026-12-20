@@ -231,11 +231,9 @@ function createNotificationElement(data: ProactiveOutreachData): HTMLElement {
     .querySelector('.proactive-outreach__action--respond')
     ?.addEventListener('click', () => {
       // Start a conversation about this outreach
-      document.dispatchEvent(
-        new CustomEvent('ferni:outreach-respond', {
-          detail: { outreachId: data.id, type: data.type },
-        })
-      );
+      document.dispatchEvent(new CustomEvent('ferni:outreach-respond', {
+        detail: { outreachId: data.id, type: data.type },
+      }));
       dismissOutreach();
     });
 

@@ -200,7 +200,7 @@ const styles = `
   
   .speaker-change-indicator__btn:focus-visible,
   .speaker-change-indicator__dismiss:focus-visible {
-    outline: 2px solid var(--color-ferni, #4a6741);
+    outline: 2px solid var(--color-ferni);
     outline-offset: 2px;
     opacity: 1;
   }
