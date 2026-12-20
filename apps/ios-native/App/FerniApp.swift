@@ -387,7 +387,7 @@ final class AppModel {
     func accountChanged(from old: String?, to uid: String?) {
         consent.use(uid: uid); sensorConsent.use(uid: uid)
         // At launch and on every change: the token is bound to this person only if they said yes.
-        Task { await push.reconcile(uid: uid) }
+        Task { await push.reconcile(uid: uid); syncVoipCoachingRing(uid: uid) }
         guard old != nil, old != uid else { return } // first launch keeps what's loading
         forgetPerson()
         Task {

@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CoachingRingPolicyTest {
@@ -45,15 +46,35 @@ class CoachingRingPolicyTest {
     }
 
     @Test
-    fun `caller title sanitization strips unsafe or private coaching text to Ferni`() {
+    fun `caller title sanitization and push map parser strip unsafe text and reject non-ring pushes`() {
         assertEquals("Maya", CoachingRingRequest.sanitizeCallerTitle("Maya"))
         assertEquals("Ferni", CoachingRingRequest.sanitizeCallerTitle("Board prep: ask for $250k\nnow"))
         assertEquals("Ferni", CoachingRingRequest.sanitizeCallerTitle("   "))
         assertNull(CoachingRingRequest.create("   ", "Maya", "maya-santos"))
 
-        val created = CoachingRingRequest.create("ring-99", "Maya", "maya-santos")
-        assertNotNull(created)
-        assertEquals("Maya", created?.callerName)
-        assertEquals("maya-santos", created?.personaId)
+        assertNull(CoachingRingRequest.parse(mapOf("kind" to "alert", "ringId" to "ring-1")))
+        assertNull(CoachingRingRequest.parse(mapOf("kind" to "coaching_ring")))
+
+        val parsed = CoachingRingRequest.parse(
+            mapOf(
+                "kind" to "coaching_ring",
+                "ringId" to "ring-99",
+                "callerName" to "Maya",
+                "personaId" to "maya-santos",
+            ),
+        )
+        assertNotNull(parsed)
+        assertEquals("ring-99", parsed?.ringId)
+        assertEquals("Maya", parsed?.callerName)
+        assertEquals("maya-santos", parsed?.personaId)
+    }
+
+    @Test
+    fun `quiet hours window blocks 03 00 and 22 00 and allows daytime 08 00 and 14 00`() {
+        assertTrue(CoachingRingPolicy.isInQuietHours(3))
+        assertTrue(CoachingRingPolicy.isInQuietHours(22))
+        assertTrue(CoachingRingPolicy.isInQuietHours(7))
+        assertFalse(CoachingRingPolicy.isInQuietHours(8))
+        assertFalse(CoachingRingPolicy.isInQuietHours(14))
     }
 }

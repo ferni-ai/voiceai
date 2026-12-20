@@ -18,16 +18,26 @@ import android.os.Build
 import android.util.Log
 import androidx.core.content.ContextCompat
 
+import java.util.Calendar
+
 /**
  * Opt-in Android incoming coaching ring (`TELECOM_RING_ENABLED`, off by default).
  * Posts a lock-screen-safe `CATEGORY_CALL` incoming notification using Android 12+
  * `Notification.CallStyle.forIncomingCall` (with standard fallback on API 28-30).
- * Answer opens `MainActivity` with a nonce-signed quick-talk intent; Decline dismisses cleanly.
+ * Reads real OS Do Not Disturb / Focus status (`currentInterruptionFilter`) and local
+ * quiet-hours / opt-in preferences before ringing. Answer opens `MainActivity` with a
+ * nonce-signed quick-talk intent; Decline dismisses cleanly.
  */
 object FerniCoachingRingNotification {
     const val CHANNEL_ID: String = "ferni_coaching_ring"
     const val NOTIFICATION_ID: Int = 4120
+    const val ACTION_INCOMING_RING: String = "ai.ferni.nativeapp.action.INCOMING_COACHING_RING"
     const val ACTION_DECLINE_RING: String = "ai.ferni.nativeapp.action.DECLINE_COACHING_RING"
+    private const val PREFS_NAME: String = "ferni_coaching_ring"
+    private const val KEY_OPTED_IN: String = "opted_in"
+    private const val KEY_HAD_CRISIS: String = "had_crisis"
+    private const val KEY_QUIET_START: String = "quiet_start_hour"
+    private const val KEY_QUIET_END: String = "quiet_end_hour"
     private const val TAG: String = "FerniCoachingRing"
     private const val REQUEST_ANSWER: Int = 4121
     private const val REQUEST_DECLINE: Int = 4122
@@ -35,6 +45,38 @@ object FerniCoachingRingNotification {
     fun cancel(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         manager.cancel(NOTIFICATION_ID)
+    }
+
+    /** Real Android OS Focus / DND state; fails closed (`true`) if NotificationManager is unavailable. */
+    fun isDeviceFocusActive(context: Context): Boolean {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return true
+        return manager.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL
+    }
+
+    /** Entry point invoked by `FerniCoachingRingReceiver` and FCM push delivery. */
+    fun handleIncomingRingData(
+        context: Context,
+        data: Map<String, String>,
+        callActive: Boolean = false,
+        enabled: Boolean = BuildConfig.TELECOM_RING_ENABLED,
+    ): Boolean {
+        val request = CoachingRingRequest.parse(data) ?: return false
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val optedIn = prefs.getBoolean(KEY_OPTED_IN, false)
+        val hadCrisis = prefs.getBoolean(KEY_HAD_CRISIS, false)
+        val quietStart = prefs.getInt(KEY_QUIET_START, 22)
+        val quietEnd = prefs.getInt(KEY_QUIET_END, 8)
+        val localHour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        return showIfEligible(
+            context = context,
+            request = request,
+            optedIn = optedIn,
+            hadCrisis = hadCrisis,
+            focusActive = isDeviceFocusActive(context),
+            inQuietHours = CoachingRingPolicy.isInQuietHours(localHour, quietStart, quietEnd),
+            callActive = callActive,
+            enabled = enabled,
+        )
     }
 
     fun showIfEligible(

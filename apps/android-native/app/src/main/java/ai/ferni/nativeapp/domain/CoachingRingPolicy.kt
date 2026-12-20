@@ -24,6 +24,12 @@ data class CoachingRingRequest(
                 personaId = cleanPersona,
             )
         }
+
+        fun parse(data: Map<String, String>): CoachingRingRequest? {
+            if (data["kind"] != "coaching_ring") return null
+            val ringId = data["ringId"] ?: return null
+            return create(ringId = ringId, callerName = data["callerName"], personaId = data["personaId"])
+        }
     }
 }
 
@@ -39,6 +45,16 @@ enum class CoachingRingDecision {
 
 /** Pure fail-closed gate mirroring backend `voip-ring-push.ts` and iOS `CoachingRingPolicy`. */
 object CoachingRingPolicy {
+    fun isInQuietHours(localHour: Int, startHour: Int = 22, endHour: Int = 8): Boolean {
+        val hour = ((localHour % 24) + 24) % 24
+        if (startHour == endHour) return false
+        return if (startHour < endHour) {
+            hour in startHour until endHour
+        } else {
+            hour >= startHour || hour < endHour
+        }
+    }
+
     fun evaluate(
         enabled: Boolean,
         optedIn: Boolean,

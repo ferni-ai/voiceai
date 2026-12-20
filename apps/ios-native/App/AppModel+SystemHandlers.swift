@@ -20,6 +20,7 @@ extension AppModel {
             guard let self else { return }
             self.talk(to: self.team.chosen)
         }
+        syncVoipCoachingRing(uid: account.user?.uid)
         #if FERNI_SENSOR_PACK
         if let existing = Self.actionButtonObserver {
             NotificationCenter.default.removeObserver(existing)
@@ -34,6 +35,26 @@ extension AppModel {
         }
         #endif
     }
+
+    /// Synchronize opt-in PushKit VoIP token registration & CallKit incoming rings (`IOS_VOIP_CALLKIT_RING`).
+    /// Completely inert while `FerniVoipCallkitRing` is off or user has not opted in.
+    func syncVoipCoachingRing(uid: String?) {
+        #if canImport(CallKit) && canImport(PushKit) && os(iOS)
+        let key = ObjectIdentifier(self)
+        let bridge = Self.voipRingBridges[key] ?? CallKitPushKitBridge()
+        Self.voipRingBridges[key] = bridge
+        bridge.sync(
+            enabled: VoipCallkitRingFlag.isOn(),
+            optedIn: CoachingRingDeviceState.isOptedIn(),
+            api: uid != nil ? api : nil,
+            call: call
+        )
+        #endif
+    }
+
+    #if canImport(CallKit) && canImport(PushKit) && os(iOS)
+    private static var voipRingBridges: [ObjectIdentifier: CallKitPushKitBridge] = [:]
+    #endif
 
     #if FERNI_SENSOR_PACK
     private static var actionButtonObserver: (any NSObjectProtocol)?

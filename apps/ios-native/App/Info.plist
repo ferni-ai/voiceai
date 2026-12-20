@@ -58,6 +58,8 @@
 	<string>$(IOS_LOCAL_DUCK)</string>
 	<key>FerniSensorPack</key>
 	<string>$(IOS_SENSOR_PACK)</string>
+	<key>FerniVoipCallkitRing</key>
+	<string>$(IOS_VOIP_CALLKIT_RING)</string>
 	<key>FerniEmotionalHaptics</key>
 	<string>$(IOS_EMOTIONAL_HAPTICS)</string>
 	<key>FerniLivingCraft</key>

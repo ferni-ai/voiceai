@@ -1,5 +1,59 @@
 import FerniKit
 import Foundation
+#if canImport(Intents) && os(iOS)
+import Intents
+#endif
+
+/// Dedicated off-by-default flag for iOS PushKit VoIP + CallKit coaching rings (`IOS_VOIP_CALLKIT_RING`).
+public enum VoipCallkitRingFlag {
+    public static let infoKey = "FerniVoipCallkitRing"
+
+    public static func isOn(info: [String: Any]? = Bundle.main.infoDictionary) -> Bool {
+        guard let raw = info?[infoKey] else { return false }
+        if let flag = raw as? Bool { return flag }
+        if let str = raw as? String {
+            switch str.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+            case "yes", "true", "1", "on": return true
+            default: return false
+            }
+        }
+        return false
+    }
+}
+
+/// Reads real OS Focus state, stored quiet-hours preferences, and explicit opt-in state.
+/// Fails closed when Focus authorization is not granted or opt-in is unset.
+public enum CoachingRingDeviceState {
+    public static let optedInKey = "ferni.coachingRing.optedIn"
+    public static let quietStartHourKey = "ferni.coachingRing.quietStartHour"
+    public static let quietEndHourKey = "ferni.coachingRing.quietEndHour"
+
+    public static func isOptedIn(defaults: UserDefaults = .standard) -> Bool {
+        defaults.bool(forKey: optedInKey)
+    }
+
+    /// Reads iOS Focus status via `INFocusStatusCenter`. Fails closed (`true`) if Focus status is unavailable.
+    public static func isFocusActive() -> Bool {
+        #if canImport(Intents) && os(iOS)
+        guard INFocusStatusCenter.default.authorizationStatus == .authorized else { return true }
+        return INFocusStatusCenter.default.focusStatus.isFocused ?? true
+        #else
+        return true
+        #endif
+    }
+
+    public static func isInQuietHours(
+        now: Date = .now,
+        defaults: UserDefaults = .standard,
+        calendar: Calendar = .current
+    ) -> Bool {
+        let start = (defaults.object(forKey: quietStartHourKey) as? Int) ?? 22
+        let end = (defaults.object(forKey: quietEndHourKey) as? Int) ?? 8
+        let hour = calendar.component(.hour, from: now)
+        if start == end { return false }
+        return start < end ? (hour >= start && hour < end) : (hour >= start || hour < end)
+    }
+}
 
 /// Wire payload matching `POST /api/push/voip-tokens` (`src/services/voip-ring-push.ts`).
 public struct VoipTokenRegistrationPayload: Codable, Equatable, Sendable {
@@ -9,13 +63,15 @@ public struct VoipTokenRegistrationPayload: Codable, Equatable, Sendable {
     public let environment: String
     public let appVersion: String
     public let optedIn: Bool
+    public let focusActive: Bool?
 
     public init(
         token: String,
         bundleId: String,
         environment: String,
         appVersion: String,
-        optedIn: Bool
+        optedIn: Bool,
+        focusActive: Bool? = nil
     ) {
         self.platform = "ios"
         self.token = token.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -23,6 +79,38 @@ public struct VoipTokenRegistrationPayload: Codable, Equatable, Sendable {
         self.environment = environment
         self.appVersion = appVersion
         self.optedIn = optedIn
+        self.focusActive = focusActive
+    }
+}
+
+/// Uploads and removes PushKit VoIP device tokens via `POST` / `DELETE /api/push/voip-tokens`.
+public struct VoipTokenRegistrar: Sendable {
+    private struct UnregisterBody: Encodable, Sendable {
+        let token: String
+    }
+
+    public init() {}
+
+    @discardableResult
+    public func register(_ payload: VoipTokenRegistrationPayload, using api: FerniAPI) async -> Bool {
+        do {
+            _ = try await api.data("/api/push/voip-tokens", method: "POST", json: payload)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    @discardableResult
+    public func unregister(token: String, using api: FerniAPI) async -> Bool {
+        let normalized = token.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !normalized.isEmpty else { return false }
+        do {
+            _ = try await api.data("/api/push/voip-tokens", method: "DELETE", json: UnregisterBody(token: normalized))
+            return true
+        } catch {
+            return false
+        }
     }
 }
 
