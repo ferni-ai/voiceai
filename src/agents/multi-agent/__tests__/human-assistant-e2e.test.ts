@@ -11,6 +11,7 @@
  *    `rememberVoiceprint` tool via port, live gallery match, ChatContext cue, and consent lock.
  */
 import { EventEmitter } from 'node:events';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { llm } from '@livekit/agents';
 
@@ -19,6 +20,18 @@ const mockExtractEmbedding = vi.hoisted(() => vi.fn());
 const mockCompareEmbeddings = vi.hoisted(() => vi.fn());
 const mockIdentifyHousehold = vi.hoisted(() => vi.fn());
 const mockTriggerVoiceCallback = vi.hoisted(() => vi.fn());
+const mockLog = vi.hoisted(() => ({
+  info: vi.fn(),
+  warn: vi.fn(),
+  debug: vi.fn(),
+  error: vi.fn(),
+}));
+
+vi.mock('../../../utils/safe-logger.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../utils/safe-logger.js')>();
+  const logger = { ...mockLog, child: () => logger };
+  return { ...actual, createLogger: () => logger };
+});
 
 vi.mock('../../../services/outreach/delivery/index.js', () => ({
   dialGatedSipParticipant: mockDialGatedSip,
@@ -74,11 +87,37 @@ import {
   hasActiveGroupGuest,
   hearGroupCall,
 } from '../../group-conversation/group-hearing.js';
+// eslint-disable-next-line no-restricted-imports -- ESM NodeNext has no path aliases
+import { sha256Of } from '../../../services/voice/__tests__/speaker-model-fixture.js';
+
+const WAVEFORM_MODEL_PATH = join(
+  __dirname,
+  '../../../services/voice/__tests__/fixtures/waveform-contract.onnx'
+);
 
 function makePcmFrame(samples: number, amp = 8000): Int16Array {
   const buf = new Int16Array(samples);
   for (let i = 0; i < samples; i++) {
     buf[i] = Math.round(Math.sin((2 * Math.PI * 220 * i) / 16000) * amp);
+  }
+  return buf;
+}
+
+/** Orthogonal harmonic basis whose 64-sample period divides 192, 320, 16000, and 64000 evenly. */
+function makeOrthogonalVoiceFrame(samples: number, harmonic: 1 | 2, amp = 12000): Int16Array {
+  const buf = new Int16Array(samples);
+  for (let i = 0; i < samples; i++) {
+    buf[i] = Math.round(Math.sin((2 * Math.PI * harmonic * i) / 64) * amp);
+  }
+  return buf;
+}
+
+function makeMixedVoiceFrame(samples: number, amp = 12000): Int16Array {
+  const buf = new Int16Array(samples);
+  for (let i = 0; i < samples; i++) {
+    const a = Math.sin((2 * Math.PI * 1 * i) / 64);
+    const b = Math.sin((2 * Math.PI * 2 * i) / 64);
+    buf[i] = Math.round(0.5 * (a + b) * amp);
   }
   return buf;
 }
@@ -457,5 +496,198 @@ describe('Human Assistant E2E — Live Outcomes, Multi-Party Rooms & Voiceprints
     detach?.();
     release();
     cleanupSessionFrontierRuntime(sessionId);
+  });
+
+  it('E2E 3b: with ECAPA model and a different voice enrolled as Mom, the owner unlocks', async () => {
+    process.env.VOICEPRINT_ROOM_ATTRIBUTION = 'on';
+    process.env.SPEAKER_MODEL_PATH = WAVEFORM_MODEL_PATH;
+    process.env.SPEAKER_MODEL_SHA256 = sha256Of(WAVEFORM_MODEL_PATH);
+
+    const session = {};
+    const sessionId = 'sess-vp-diff-voice';
+    const release = noteLiveSession(session, sessionId, { name: 'room-vp-diff' });
+    const detach = installRoomVoiceprintTracker(session, sessionId, 'uid-owner-1', process.env);
+    expect(detach).not.toBeNull();
+
+    mockExtractEmbedding.mockResolvedValue({
+      embedding: [0.1, 0.9, 0.2],
+      confidence: 0.94,
+      method: 'ecapa-tdnn-onnx',
+    });
+    mockCompareEmbeddings.mockResolvedValue(0.3);
+    mockIdentifyHousehold.mockResolvedValue(null);
+
+    // Owner speaks first (voice 1) so SPEAKER_00 captures the owner's voiceprint in the diarizer.
+    for (let i = 0; i < 60; i++) {
+      feedRoomVoiceprintFrame(session, makeOrthogonalVoiceFrame(320, 1), {
+        isSecondarySpeaker: false,
+        hasVoiceActivity: true,
+        frameDurationMs: 20,
+        nowMs: i * 20,
+      });
+    }
+
+    // Mom speaks a distinct voice (voice 2) long enough to fill the 4s enroll ring, then enrolls.
+    for (let i = 0; i < 205; i++) {
+      feedRoomVoiceprintFrame(session, makeOrthogonalVoiceFrame(320, 2), {
+        isSecondarySpeaker: true,
+        hasVoiceActivity: true,
+        frameDurationMs: 20,
+        nowMs: 2000 + i * 20,
+      });
+    }
+    const rememberDef = groupTools.find((t) => t.id === 'rememberVoiceprint');
+    if (!rememberDef) throw new Error('rememberVoiceprint tool missing');
+    const rememberTool = rememberDef.create({
+      userId: 'uid-owner-1',
+      agentId: 'ferni',
+      agentDisplayName: 'Ferni',
+    }) as { execute: (args: unknown, opts: unknown) => Promise<string> };
+    await rememberTool.execute({ name: 'Mom', relationship: 'mom' }, { ctx: { session } });
+    expect(isVoiceprintNonOwnerActive(sessionId)).toBe(true);
+    expect(speakerIsAccountOwner(sessionId)).toBe(false);
+
+    // Owner resumes speaking alone (voice 1) for > 1.5s -> 1s overlap window is pure owner, unlocks.
+    for (let i = 0; i < 90; i++) {
+      feedRoomVoiceprintFrame(session, makeOrthogonalVoiceFrame(320, 1), {
+        isSecondarySpeaker: false,
+        hasVoiceActivity: true,
+        frameDurationMs: 20,
+        nowMs: 8000 + i * 20,
+      });
+    }
+    expect(getActiveRoomSpeaker(sessionId)?.isOwner).toBe(true);
+    expect(speakerIsAccountOwner(sessionId)).toBe(true);
+
+    detach?.();
+    release();
+    cleanupSessionFrontierRuntime(sessionId);
+  });
+
+  it('E2E 3c: real two-voice mix reports overlap, does not unlock owner, and throttles MULTI_SPEAKER_ROOM_CHANGE logs', async () => {
+    process.env.VOICEPRINT_ROOM_ATTRIBUTION = 'on';
+    process.env.SPEAKER_MODEL_PATH = WAVEFORM_MODEL_PATH;
+    process.env.SPEAKER_MODEL_SHA256 = sha256Of(WAVEFORM_MODEL_PATH);
+
+    const session = {};
+    const sessionId = 'sess-vp-overlap-mix';
+    const release = noteLiveSession(session, sessionId, { name: 'room-vp-mix' });
+    const detach = installRoomVoiceprintTracker(session, sessionId, 'uid-owner-1', process.env);
+    expect(detach).not.toBeNull();
+
+    mockExtractEmbedding.mockResolvedValue({
+      embedding: [0.1, 0.9, 0.2],
+      confidence: 0.94,
+      method: 'ecapa-tdnn-onnx',
+    });
+    mockCompareEmbeddings.mockResolvedValue(0.3);
+    mockIdentifyHousehold.mockResolvedValue(null);
+
+    // Owner speaks (voice 1), then Mom speaks (voice 2) for 4s to fill enroll ring and is enrolled.
+    for (let i = 0; i < 60; i++) {
+      feedRoomVoiceprintFrame(session, makeOrthogonalVoiceFrame(320, 1), {
+        isSecondarySpeaker: false,
+        hasVoiceActivity: true,
+        frameDurationMs: 20,
+        nowMs: i * 20,
+      });
+    }
+    for (let i = 0; i < 205; i++) {
+      feedRoomVoiceprintFrame(session, makeOrthogonalVoiceFrame(320, 2), {
+        isSecondarySpeaker: true,
+        hasVoiceActivity: true,
+        frameDurationMs: 20,
+        nowMs: 2000 + i * 20,
+      });
+    }
+    const rememberDef = groupTools.find((t) => t.id === 'rememberVoiceprint');
+    if (!rememberDef) throw new Error('rememberVoiceprint tool missing');
+    const rememberTool = rememberDef.create({
+      userId: 'uid-owner-1',
+      agentId: 'ferni',
+      agentDisplayName: 'Ferni',
+    }) as { execute: (args: unknown, opts: unknown) => Promise<string> };
+    await rememberTool.execute({ name: 'Mom', relationship: 'mom' }, { ctx: { session } });
+    expect(speakerIsAccountOwner(sessionId)).toBe(false);
+
+    mockLog.info.mockClear();
+
+    // Feed 2.4s (four 600ms overlap windows) of a real two-voice mix (owner + Mom together).
+    for (let i = 0; i < 120; i++) {
+      feedRoomVoiceprintFrame(session, makeMixedVoiceFrame(320), {
+        isSecondarySpeaker: false,
+        hasVoiceActivity: true,
+        frameDurationMs: 20,
+        nowMs: 8000 + i * 20,
+      });
+    }
+
+    // Overlap kept resetting the primary streak -> owner must NOT unlock.
+    expect(isVoiceprintNonOwnerActive(sessionId)).toBe(true);
+    expect(speakerIsAccountOwner(sessionId)).toBe(false);
+
+    // MULTI_SPEAKER_ROOM_CHANGE logged once (speakerCount stayed constant across all overlap ticks).
+    const roomChangeLogs = mockLog.info.mock.calls.filter(
+      (call) => call[1] === 'MULTI_SPEAKER_ROOM_CHANGE'
+    );
+    expect(roomChangeLogs).toHaveLength(1);
+    expect(roomChangeLogs[0]?.[0]).toEqual(expect.objectContaining({ overlapDetected: true }));
+    expect(
+      (roomChangeLogs[0]?.[0] as { speakerCount?: number })?.speakerCount
+    ).toBeGreaterThanOrEqual(2);
+
+    detach?.();
+    release();
+    cleanupSessionFrontierRuntime(sessionId);
+  });
+
+  it('E2E 3d: no model path reports no overlap, does not block owner unlock, and warns once per process', async () => {
+    delete process.env.SPEAKER_MODEL_PATH;
+    delete process.env.SPEAKER_MODEL_SHA256;
+    delete process.env.SPEAKER_MODEL_SHA;
+    process.env.VOICEPRINT_ROOM_ATTRIBUTION = 'on';
+
+    vi.resetModules();
+    mockLog.warn.mockClear();
+    mockLog.info.mockClear();
+
+    const freshTracker = await import('../room-voiceprint-tracker.js');
+    const s1 = {};
+    const s2 = {};
+    const d1 = freshTracker.installRoomVoiceprintTracker(
+      s1,
+      'sess-nomodel-1',
+      'uid-1',
+      process.env
+    );
+    const d2 = freshTracker.installRoomVoiceprintTracker(
+      s2,
+      'sess-nomodel-2',
+      'uid-2',
+      process.env
+    );
+    expect(d1).not.toBeNull();
+    expect(d2).not.toBeNull();
+
+    for (let i = 0; i < 75; i++) {
+      freshTracker.feedRoomVoiceprintFrame(s1, makeMixedVoiceFrame(320), {
+        isSecondarySpeaker: false,
+        hasVoiceActivity: true,
+        frameDurationMs: 20,
+        nowMs: i * 20,
+      });
+    }
+
+    const unavailableWarns = mockLog.warn.mock.calls.filter(
+      (call) => call[1] === 'MULTI_SPEAKER_DIARIZER_MODEL_UNAVAILABLE'
+    );
+    expect(unavailableWarns).toHaveLength(1);
+    const overlapLogs = mockLog.info.mock.calls.filter(
+      (call) => call[1] === 'MULTI_SPEAKER_ROOM_CHANGE'
+    );
+    expect(overlapLogs).toHaveLength(0);
+
+    d1?.();
+    d2?.();
   });
 });

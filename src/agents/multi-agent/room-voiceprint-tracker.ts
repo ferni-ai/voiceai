@@ -55,6 +55,7 @@ interface TrackerState {
   primaryStreakMs: number;
   lastIdentifyAt: number;
   lastOverlapAt: number;
+  lastLoggedSpeakerCount: number;
   identifying: boolean;
 }
 
@@ -84,12 +85,13 @@ export function installRoomVoiceprintTracker(
     writePos: 0,
     filled: 0,
     gallery: [],
-    overlapTracker: tryCreateNativeMultiSpeakerTracker(),
+    overlapTracker: tryCreateNativeMultiSpeakerTracker(undefined, env),
     activeSpeaker: null,
     secondaryStreakMs: 0,
     primaryStreakMs: 0,
     lastIdentifyAt: -Infinity,
     lastOverlapAt: -Infinity,
+    lastLoggedSpeakerCount: 0,
     identifying: false,
   };
   trackersBySessionId.set(sessionId, state);
@@ -269,7 +271,10 @@ export function feedRoomVoiceprintFrame(
         )
       : null;
   if (overlap?.secondSpeakerDetected) {
-    log.info({ sessionId: sid, ...overlap.frame }, 'MULTI_SPEAKER_ROOM_CHANGE');
+    if (overlap.frame.speakerCount !== state.lastLoggedSpeakerCount) {
+      state.lastLoggedSpeakerCount = overlap.frame.speakerCount;
+      log.info({ sessionId: sid, ...overlap.frame }, 'MULTI_SPEAKER_ROOM_CHANGE');
+    }
     if (overlap.roomCue) setSessionActiveSpeakerCue(sid, overlap.roomCue);
   }
   updateSpeakerStreaks(
