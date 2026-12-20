@@ -7,7 +7,7 @@
  * @module speech/adaptive-ssml/superhuman-voice/silence-presence
  */
 
-import type { PresenceLevel } from '../../../conversation/superhuman/presence-mode.js';
+import type { PresenceLevel } from '../../../conversation/index.js';
 
 // ============================================================================
 // CONFIGURATION

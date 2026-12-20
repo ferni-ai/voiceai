@@ -65,9 +65,9 @@ import { resetBackchanneling } from '../backchanneling/index.js';
 import { resetLiveBackchanneling } from '../live-backchanneling/index.js';
 
 // Conversation awareness trackers
-import { resetTangentState } from '../../conversation/mid-response-tangents.js';
-import { resetMomentumTracker } from '../../conversation/momentum-tracker.js';
-import { resetSelfAwarenessTracker } from '../../conversation/self-awareness-loop.js';
+import { resetTangentState } from '../../conversation/index.js';
+import { resetMomentumTracker } from '../../conversation/index.js';
+import { resetSelfAwarenessTracker } from '../../conversation/index.js';
 
 // Sesame-inspired prosody (state-of-the-art expressiveness)
 import {
