@@ -26,7 +26,7 @@ function liveVisionContextOn(env: Env = process.env): boolean {
 }
 
 /** LiveKit Byte Stream topic used by mobile/web clients for full-size (> 15 KiB) vision frames. */
-export const VISION_BYTE_STREAM_TOPIC = 'ferni.vision';
+const VISION_BYTE_STREAM_TOPIC = 'ferni.vision';
 
 const MIN_FRAME_INTERVAL_MS = 1000;
 const MAX_FRAME_AGE_MS = 15_000;
@@ -284,7 +284,8 @@ function isVisionRoom(val: unknown): val is VisionRoomLike {
 export function installLiveVisionContext(
   input: LiveCallBehaviorsInput,
   env: Env = process.env,
-  roomOverride?: VisionRoomLike
+  roomOverride?: VisionRoomLike,
+  onFrameIngested?: (accepted: boolean) => void
 ): (() => void) | null {
   if (!liveVisionContextOn(env)) return null;
   let room: VisionRoomLike | null = roomOverride ?? null;
@@ -316,17 +317,20 @@ export function installLiveVisionContext(
     }
     if (parsed.type !== 'vision_frame') return;
     if (typeof parsed.mimeType !== 'string' || typeof parsed.base64 !== 'string') return;
-    ingestSharedVisionFrame(input.sessionId, {
+    const accepted = ingestSharedVisionFrame(input.sessionId, {
       mimeType: parsed.mimeType,
       base64Data: parsed.base64,
       source: normalizeVisionSource(parsed.source),
       captionHint: typeof parsed.captionHint === 'string' ? parsed.captionHint : undefined,
       senderIdentity: participant?.identity,
     });
+    onFrameIngested?.(accepted);
   };
 
   const onByteStream: VisionByteStreamHandler = (reader, participantInfo) => {
-    void ingestVisionByteStream(input.sessionId, reader, participantInfo);
+    void ingestVisionByteStream(input.sessionId, reader, participantInfo).then((accepted) => {
+      onFrameIngested?.(accepted);
+    });
   };
 
   room?.on('dataReceived', onData);

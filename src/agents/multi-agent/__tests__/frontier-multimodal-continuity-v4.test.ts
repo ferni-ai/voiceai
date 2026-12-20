@@ -32,7 +32,7 @@ import {
   setSessionSpatialPose,
 } from '../duplex-living-dsp.js';
 import { cleanupSessionFrontierRuntime } from '../frontier-voice-runtime.js';
-import { installLiveVisionContext, VISION_BYTE_STREAM_TOPIC } from '../live-vision-context.js';
+import { installLiveVisionContext } from '../live-vision-context.js';
 import { installPreRingPrefetch } from '../pre-ring-prefetch.js';
 import { installSpeculativeTurnActuator } from '../speculative-turn-actuator.js';
 
@@ -147,6 +147,7 @@ describe('Frontier Multimodal & Continuity v4 E2E', () => {
     const fakeRoom = new EventEmitter();
     const sessionEmitter = new EventEmitter();
     const sessionId = 'sess-vision-1';
+    const ingested: boolean[] = [];
     const detach = installLiveVisionContext(
       {
         session: sessionEmitter as Parameters<typeof installLiveVisionContext>[0]['session'],
@@ -157,7 +158,8 @@ describe('Frontier Multimodal & Continuity v4 E2E', () => {
         cleanupFunctions: [],
       },
       process.env,
-      fakeRoom
+      fakeRoom,
+      (accepted) => ingested.push(accepted)
     );
     expect(detach).not.toBeNull();
 
@@ -220,7 +222,7 @@ describe('Frontier Multimodal & Continuity v4 E2E', () => {
           )
       );
 
-    // (a) Crisis turn clears buffer AND latches sticky suppression so a NEW frame afterwards is dropped.
+    // (a) Crisis turn clears buffer AND latches sticky suppression so a NEW frame afterwards is dropped at ingest.
     const nowSpy = vi.spyOn(Date, 'now');
     let clockMs = Date.now() + 2_000;
     nowSpy.mockImplementation(() => clockMs);
@@ -235,6 +237,7 @@ describe('Frontier Multimodal & Continuity v4 E2E', () => {
         }),
         { identity: 'uid-owner-1' }
       );
+      expect(ingested.at(-1)).toBe(true);
       const crisisCtx = llm.ChatContext.empty();
       crisisCtx.addMessage({
         role: 'user',
@@ -242,7 +245,7 @@ describe('Frontier Multimodal & Continuity v4 E2E', () => {
       });
       expect(hasVisionImage(withFrontierTurnNote(crisisCtx, sessionId))).toBe(false);
 
-      // New frame arrives after MIN_FRAME_INTERVAL_MS, followed by a non-crisis visual turn -> still suppressed.
+      // New frame arrives after MIN_FRAME_INTERVAL_MS -> dropped at ingest (returns false, never buffered).
       clockMs += 1_500;
       fakeRoom.emit(
         'dataReceived',
@@ -254,14 +257,16 @@ describe('Frontier Multimodal & Continuity v4 E2E', () => {
         }),
         { identity: 'uid-owner-1' }
       );
+      expect(ingested.at(-1)).toBe(false);
       const afterCrisisCtx = llm.ChatContext.empty();
       afterCrisisCtx.addMessage({ role: 'user', content: 'Look at this now.' });
       expect(hasVisionImage(withFrontierTurnNote(afterCrisisCtx, sessionId))).toBe(false);
 
       // (b) & (c) Call-level crisis hold (holdForCrisis) with zero crisis words in transcript blocks
-      // both an already-buffered frame and any new frame sent afterwards.
+      // both an already-buffered frame and drops any new frame at ingest without buffering.
       const heldSessionId = 'sess-vision-held-1';
       const heldRoom = new EventEmitter();
+      const heldIngested: boolean[] = [];
       const detachHeld = installLiveVisionContext(
         {
           session: new EventEmitter() as Parameters<typeof installLiveVisionContext>[0]['session'],
@@ -272,7 +277,8 @@ describe('Frontier Multimodal & Continuity v4 E2E', () => {
           cleanupFunctions: [],
         },
         process.env,
-        heldRoom
+        heldRoom,
+        (accepted) => heldIngested.push(accepted)
       );
       clockMs += 1_500;
       heldRoom.emit(
@@ -285,6 +291,7 @@ describe('Frontier Multimodal & Continuity v4 E2E', () => {
         }),
         { identity: 'uid-owner-2' }
       );
+      expect(heldIngested.at(-1)).toBe(true);
       holdForCrisis(heldSessionId);
       const heldCtx1 = llm.ChatContext.empty();
       heldCtx1.addMessage({ role: 'user', content: 'Look at this, which wine should I grab?' });
@@ -301,6 +308,7 @@ describe('Frontier Multimodal & Continuity v4 E2E', () => {
         }),
         { identity: 'uid-owner-2' }
       );
+      expect(heldIngested.at(-1)).toBe(false);
       const heldCtx2 = llm.ChatContext.empty();
       heldCtx2.addMessage({ role: 'user', content: 'Look at this one instead.' });
       expect(hasVisionImage(withFrontierTurnNote(heldCtx2, heldSessionId))).toBe(false);
@@ -347,6 +355,7 @@ describe('Frontier Multimodal & Continuity v4 E2E', () => {
       unregisterByteStreamHandler: unregisterSpy,
     });
     const sessionId = 'sess-vision-stream-1';
+    const streamIngested: boolean[] = [];
     const detach = installLiveVisionContext(
       {
         session: new EventEmitter() as Parameters<typeof installLiveVisionContext>[0]['session'],
@@ -357,10 +366,11 @@ describe('Frontier Multimodal & Continuity v4 E2E', () => {
         cleanupFunctions: [],
       },
       process.env,
-      fakeRoom
+      fakeRoom,
+      (accepted) => streamIngested.push(accepted)
     );
     expect(detach).not.toBeNull();
-    const handler = handlers.get(VISION_BYTE_STREAM_TOPIC);
+    const handler = handlers.get('ferni.vision');
     expect(handler).toBeDefined();
 
     const makeReader = (
@@ -441,13 +451,14 @@ describe('Frontier Multimodal & Continuity v4 E2E', () => {
       { identity: 'uid-owner-stream' }
     );
     await flushStream();
+    expect(streamIngested.at(-1)).toBe(true);
     const photoCtx = llm.ChatContext.empty();
     photoCtx.addMessage({ role: 'user', content: 'Can you read this?' });
     const enriched = withFrontierTurnNote(photoCtx, sessionId);
     expect(hasVisionImage(enriched)).toBe(true);
     expect(allNotes(enriched)).toContain('Shared photo from caller (grocery receipt)');
 
-    // Crisis hold blocks subsequent byte streams
+    // Crisis hold clears and drops subsequent byte streams at ingest without buffering
     holdForCrisis(sessionId);
     try {
       const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 2_000);
@@ -461,6 +472,7 @@ describe('Frontier Multimodal & Continuity v4 E2E', () => {
           { identity: 'uid-owner-stream' }
         );
         await flushStream();
+        expect(streamIngested.at(-1)).toBe(false);
         const heldCtx = llm.ChatContext.empty();
         heldCtx.addMessage({ role: 'user', content: 'Look at this now.' });
         expect(hasVisionImage(withFrontierTurnNote(heldCtx, sessionId))).toBe(false);
@@ -472,7 +484,7 @@ describe('Frontier Multimodal & Continuity v4 E2E', () => {
     }
 
     detach?.();
-    expect(unregisterSpy).toHaveBeenCalledWith(VISION_BYTE_STREAM_TOPIC);
+    expect(unregisterSpy).toHaveBeenCalledWith('ferni.vision');
     cleanupSessionFrontierRuntime(sessionId);
   });
 
