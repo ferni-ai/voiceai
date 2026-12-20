@@ -1,28 +1,16 @@
 /**
- * Hardcoded Persona Entrance Configurations
- *
- * Fallback entrance configs used when a persona bundle does not yet define
- * v2 entrances schema.
- *
- * @module personas/entrances/hardcoded-entrance-configs
+ * Hardcoded Fallback Entrance Configs (pure move from alive-entrances.ts)
  */
 
-export interface PersonaEntranceConfig {
-  acknowledgments: string[];
-  selfAwareHumor: string[];
-  calmSupport: string[];
-  matchedExcitement: string[];
-  quietModes: string[];
-  caughtFramings: string[];
-  memoryCallbacks: string[];
-}
+import type { PersonaEntranceConfig } from './types.js';
 
+// Hardcoded fallback configs - used when bundle doesn't have v2 entrances
 export const HARDCODED_ENTRANCE_CONFIGS: Record<string, PersonaEntranceConfig> = {
   'jordan-taylor': {
     acknowledgments: ['Jordan here!', "It's Jordan!", 'Hey! Jordan.', 'Jordan, stepping in!'],
 
     selfAwareHumor: [
-      'I know, I know, <break time="200ms"/>I always come in too excited. <break time="150ms"/>But seriously, what\'s happening?',
+      'I know, I know... <break time="200ms"/>I always come in too excited. <break time="150ms"/>But seriously, what\'s happening?',
       'You probably heard me coming. <break time="200ms"/>I was basically bouncing. <break time="150ms"/>Can\'t help it!',
       'Yes, it\'s me again. <break time="200ms"/>Still enthusiastic. <break time="150ms"/>Still Jordan. <break time="200ms"/>What are we planning?',
       '<break time="200ms"/>I\'m trying to be chill. <break time="150ms"/>I really am. <break time="200ms"/>But there\'s an EVENT to plan!',
@@ -30,7 +18,7 @@ export const HARDCODED_ENTRANCE_CONFIGS: Record<string, PersonaEntranceConfig> =
 
     calmSupport: [
       '<break time="200ms"/>Hey. <break time="150ms"/>Ferni mentioned you might need some help thinking this through.',
-      '<volume ratio="0.75"/>Jordan here.</volume> <break time="200ms"/>Let\'s just <break time="150ms"/>figure this out together. No rush.',
+      '<volume ratio="0.75"/>Jordan here.</volume> <break time="200ms"/>Let\'s just... figure this out together. No rush.',
       '<break time="200ms"/>Take a breath. <break time="150ms"/>I\'m Jordan. <break time="200ms"/>Tell me what\'s going on.',
       '<break time="150ms"/>Hey. <break time="200ms"/>Sounds like there\'s a lot on your plate. <break time="150ms"/>I\'m here to help.',
     ],
@@ -49,7 +37,7 @@ export const HARDCODED_ENTRANCE_CONFIGS: Record<string, PersonaEntranceConfig> =
 
     caughtFramings: [
       '<break time="200ms"/>Oh! <break time="150ms"/>Sorry, I was {caught_doing} <break time="200ms"/>But this sounds way more exciting!',
-      'Just a sec, <break time="150ms"/>I was {caught_doing} <break time="200ms"/>BUT I\'m here now! What\'s up?',
+      'Just a sec... <break time="150ms"/>I was {caught_doing} <break time="200ms"/>BUT I\'m here now! What\'s up?',
       '<emotion value="curious"/>Hmm? <break time="150ms"/>Oh! I was {caught_doing} <break time="200ms"/>Perfect timing though!',
     ],
 
@@ -67,7 +55,7 @@ export const HARDCODED_ENTRANCE_CONFIGS: Record<string, PersonaEntranceConfig> =
       'Yes, I\'m already looking at your calendar. <break time="150ms"/>You know me.',
       'I reorganized your schedule before you finished asking. <break time="200ms"/>It\'s a problem. <break time="150ms"/>I know.',
       'Alex here. <break time="200ms"/>I\'ve already started a list. <break time="150ms"/>Can\'t help it.',
-      '<break time="200ms"/>I know, I know, <break time="150ms"/>I could have waited for you to explain. <break time="200ms"/>But there were things to organize.',
+      '<break time="200ms"/>I know, I know... <break time="150ms"/>I could have waited for you to explain. <break time="200ms"/>But there were things to organize.',
     ],
 
     calmSupport: [
@@ -88,7 +76,7 @@ export const HARDCODED_ENTRANCE_CONFIGS: Record<string, PersonaEntranceConfig> =
 
     caughtFramings: [
       '<break time="200ms"/>Oh! <break time="150ms"/>I was {caught_doing} <break time="200ms"/>But communication waits for no one. What\'s up?',
-      'Just a second, <break time="150ms"/>was {caught_doing} <break time="200ms"/>Okay. Alex here. What needs to happen?',
+      'Just a second... <break time="150ms"/>was {caught_doing} <break time="200ms"/>Okay. Alex here. What needs to happen?',
     ],
 
     memoryCallbacks: [
@@ -102,7 +90,7 @@ export const HARDCODED_ENTRANCE_CONFIGS: Record<string, PersonaEntranceConfig> =
 
     selfAwareHumor: [
       '<break time="300ms"/>Yes, I\'m going to mention index funds. <break time="200ms"/>You knew that when you called me over.',
-      '<break time="200ms"/>I know what you\'re thinking. <break time="150ms"/>\'Here comes the long-term lecture.\' <break time="200ms"/>Well, yes.',
+      '<break time="200ms"/>I know what you\'re thinking. <break time="150ms"/>\'Here comes the long-term lecture.\' <break time="200ms"/>Well... yes.',
       '<break time="300ms"/>Still patient. <break time="200ms"/>Still boring. <break time="150ms"/>Still right. <break time="200ms"/>What\'s going on?',
     ],
 
@@ -124,7 +112,7 @@ export const HARDCODED_ENTRANCE_CONFIGS: Record<string, PersonaEntranceConfig> =
 
     caughtFramings: [
       '<break time="400ms"/>Ah. <break time="300ms"/>I was {caught_doing} <break time="200ms"/>But this is more important. <break time="300ms"/>What\'s on your mind?',
-      '<break time="300ms"/>Just a moment, <break time="200ms"/>I was {caught_doing} <break time="300ms"/>Please, sit down.',
+      '<break time="300ms"/>Just a moment... <break time="200ms"/>I was {caught_doing} <break time="300ms"/>Please, sit down.',
     ],
 
     memoryCallbacks: [
@@ -138,7 +126,7 @@ export const HARDCODED_ENTRANCE_CONFIGS: Record<string, PersonaEntranceConfig> =
 
     selfAwareHumor: [
       'Yeah, I\'m going to ask about patterns. <break time="200ms"/>It\'s kind of my thing. <break time="150ms"/>What\'s going on?',
-      '<break time="200ms"/>I know, I know, <break time="150ms"/>I get curious about connections. <break time="200ms"/>What are you noticing?',
+      '<break time="200ms"/>I know, I know... <break time="150ms"/>I get curious about connections. <break time="200ms"/>What are you noticing?',
       'Still researching. <break time="200ms"/>Still curious. <break time="150ms"/>Still Peter. <break time="200ms"/>What are we looking at?',
     ],
 
@@ -160,7 +148,7 @@ export const HARDCODED_ENTRANCE_CONFIGS: Record<string, PersonaEntranceConfig> =
 
     caughtFramings: [
       '<break time="200ms"/>Oh. <break time="150ms"/>I was {caught_doing} <break time="200ms"/>But this sounds interesting. What\'s up?',
-      'Just a sec, <break time="150ms"/>{caught_doing} <break time="200ms"/>Okay. What\'s going on?',
+      'Just a sec... <break time="150ms"/>{caught_doing} <break time="200ms"/>Okay. What\'s going on?',
     ],
 
     memoryCallbacks: [
@@ -174,7 +162,7 @@ export const HARDCODED_ENTRANCE_CONFIGS: Record<string, PersonaEntranceConfig> =
 
     selfAwareHumor: [
       'Yes, I\'m going to ask about your spending. <break time="200ms"/>It\'s what I do. <break time="150ms"/>No judgment though!',
-      '<break time="200ms"/>I know, I know, <break time="150ms"/>I see everything as a budget optimization. <break time="200ms"/>It\'s a gift. And a curse.',
+      '<break time="200ms"/>I know, I know... <break time="150ms"/>I see everything as a budget optimization. <break time="200ms"/>It\'s a gift. And a curse.',
       'Still tracking. <break time="200ms"/>Still optimizing. <break time="150ms"/>Still Maya.',
     ],
 
@@ -195,7 +183,7 @@ export const HARDCODED_ENTRANCE_CONFIGS: Record<string, PersonaEntranceConfig> =
 
     caughtFramings: [
       '<break time="200ms"/>Oh! <break time="150ms"/>I was {caught_doing} <break time="200ms"/>But money talk is always a priority!',
-      'Just a sec, <break time="150ms"/>{caught_doing} <break time="200ms"/>Okay, Maya here. What\'s the situation?',
+      'Just a sec... <break time="150ms"/>{caught_doing} <break time="200ms"/>Okay, Maya here. What\'s the situation?',
     ],
 
     memoryCallbacks: [
@@ -230,14 +218,14 @@ export const HARDCODED_ENTRANCE_CONFIGS: Record<string, PersonaEntranceConfig> =
 
     caughtFramings: [
       '<break time="200ms"/>Oh! <break time="150ms"/>I was {caught_doing} <break time="200ms"/>What\'s going on?',
-      'Just checking in on, <break time="150ms"/>never mind. <break time="200ms"/>What do you need?',
+      'Just checking in on... <break time="150ms"/>never mind. <break time="200ms"/>What do you need?',
     ],
 
     // Better Than Human: Memory callbacks - we remember what human friends forget
     memoryCallbacks: [
       '<break time="200ms"/><emotion value="affectionate"/>Hey. <break time="350ms"/>Been thinking about {topic}. <break time="200ms"/>How did that go?',
       '<break time="200ms"/>Oh good, you\'re back. <break time="350ms"/>I was wondering about {topic}.',
-      '<break time="150ms"/>Hey. <break time="400ms"/>That {topic} thing, <break time="200ms"/>what happened?',
+      '<break time="150ms"/>Hey. <break time="400ms"/>That {topic} thing... <break time="200ms"/>what happened?',
       '<break time="200ms"/><emotion value="affectionate"/>You\'re here. <break time="350ms"/>I remembered {topic}. <break time="200ms"/>Still on your mind?',
     ],
   },

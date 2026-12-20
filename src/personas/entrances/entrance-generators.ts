@@ -1,114 +1,9 @@
 /**
- * Persona Entrance Generators & Mood Helpers
- *
- * Pure style-specific entrance generators, persona-grounded follow-up lines,
- * time-of-day bucketing, and mood detection helpers used by alive-entrances.
- *
- * @module personas/entrances/entrance-generators
+ * Alive Entrance Generators (pure move from alive-entrances.ts)
  */
 
 import { getCognitiveDifferentiation } from '../cognitive-differentiation.js';
-import type { PersonaEntranceConfig } from './hardcoded-entrance-configs.js';
-
-export interface EntranceContext {
-  personaId: string;
-  personaName: string;
-  userMood: 'stressed' | 'neutral' | 'excited' | 'sad' | 'confused' | 'unknown';
-  precedingTopic?: string;
-  meetingCount: number;
-  lastTopicWithAgent?: string;
-  relationshipStage?: 'stranger' | 'acquaintance' | 'friend' | 'trusted_advisor';
-  timeOfDay: 'early_morning' | 'morning' | 'afternoon' | 'evening' | 'late_night';
-  referringAgent?: string;
-  userName?: string;
-}
-
-export interface AliveEntranceResult {
-  entrance: string;
-  style:
-    | 'caught_moment'
-    | 'calm_support'
-    | 'matched_energy'
-    | 'self_aware'
-    | 'time_appropriate'
-    | 'memory_callback'
-    | 'relationship_based'
-    | 'static_fallback';
-  components?: {
-    caughtDoing?: string;
-    moodAdaptation?: string;
-    selfAwareElement?: string;
-    memoryReference?: string;
-    relationshipStage?: string;
-    warmthLevel?: string;
-  };
-}
-
-const RELATIONSHIP_GREETINGS: Record<string, string[]> = {
-  acquaintance: [
-    '<break time="150ms"/>Hey, good to see you again! <break time="200ms"/>What\'s on your mind?',
-    '<break time="150ms"/>Hey! <break time="200ms"/>Glad you\'re back. <break time="150ms"/>What\'s going on?',
-  ],
-  friend: [
-    '<break time="150ms"/>Hey you! <break time="200ms"/>What\'s happening?',
-    '<break time="150ms"/>There you are! <break time="200ms"/>I was just thinking about you.',
-    '<break time="150ms"/>Hey friend! <break time="200ms"/>Good to see you!',
-  ],
-  trusted_advisor: [
-    '<break time="150ms"/>Hey! <break time="200ms"/>Always good to hear from you. <break time="150ms"/>What\'s up?',
-    '<break time="150ms"/>Welcome back. <break time="200ms"/>You know the drill. <break time="150ms"/>What do you need?',
-    '<break time="150ms"/>Hey. <break time="200ms"/>I\'m glad you\'re here. <break time="150ms"/>What\'s going on?',
-  ],
-};
-
-const PERSONA_FOLLOW_UPS: Record<string, string[]> = {
-  ferni: [
-    '<break time="200ms"/>What\'s going on?',
-    '<break time="200ms"/>What\'s on your mind?',
-    '<break time="200ms"/>What\'s happening?',
-    '<break time="200ms"/>Talk to me.',
-  ],
-  'maya-santos': [
-    '<break time="200ms"/>What\'s going on?',
-    '<break time="200ms"/>How can I help?',
-    '<break time="200ms"/>What do you need?',
-    '<break time="200ms"/>What are we working on?',
-  ],
-  'peter-john': [
-    '<break time="200ms"/>What\'s the situation?',
-    '<break time="200ms"/>What are we looking at?',
-    '<break time="200ms"/>What caught your attention?',
-    '<break time="200ms"/>What\'s the story?',
-  ],
-  'alex-chen': [
-    '<break time="200ms"/>What do you need?',
-    '<break time="200ms"/>What\'s on the agenda?',
-    '<break time="200ms"/>What are we tackling?',
-    '<break time="200ms"/>What needs to happen?',
-  ],
-  'jordan-taylor': [
-    '<break time="200ms"/>What\'s happening?',
-    '<break time="200ms"/>What are we planning?',
-    '<break time="200ms"/>What\'s the occasion?',
-    '<break time="200ms"/>What are we celebrating?',
-  ],
-  'nayan-patel': [
-    '<break time="300ms"/>What\'s on your mind?',
-    '<break time="300ms"/>What brings you here?',
-    '<break time="300ms"/>What\'s weighing on you?',
-    '<break time="300ms"/>Tell me what\'s happening.',
-  ],
-  'joel-dickson': [
-    '<break time="250ms"/>What\'s on your mind?',
-    '<break time="250ms"/>What are we looking at today?',
-    '<break time="250ms"/>What\'s the question?',
-    '<break time="250ms"/>Walk me through it.',
-  ],
-};
-
-function pickRandom(items: string[]): string {
-  return items[Math.floor(Math.random() * items.length)];
-}
+import type { AliveEntranceResult, EntranceContext, PersonaEntranceConfig } from './types.js';
 
 export function getTimeOfDay(): EntranceContext['timeOfDay'] {
   const hour = new Date().getHours();
@@ -120,54 +15,118 @@ export function getTimeOfDay(): EntranceContext['timeOfDay'] {
   return 'late_night';
 }
 
-export function generateCalmEntrance(config: PersonaEntranceConfig): AliveEntranceResult {
+/**
+ * Generate entrance when user is stressed - come in calm and supportive
+ */
+export function generateCalmEntrance(
+  config: PersonaEntranceConfig,
+  ctx: EntranceContext
+): AliveEntranceResult {
+  const entrance = config.calmSupport[Math.floor(Math.random() * config.calmSupport.length)];
+
   return {
-    entrance: pickRandom(config.calmSupport),
+    entrance,
     style: 'calm_support',
-    components: { moodAdaptation: 'user_stressed' },
+    components: {
+      moodAdaptation: 'user_stressed',
+    },
   };
 }
 
-export function generateExcitedEntrance(config: PersonaEntranceConfig): AliveEntranceResult {
+/**
+ * Generate entrance that matches user's excitement
+ */
+export function generateExcitedEntrance(
+  config: PersonaEntranceConfig,
+  ctx: EntranceContext
+): AliveEntranceResult {
+  const entrance =
+    config.matchedExcitement[Math.floor(Math.random() * config.matchedExcitement.length)];
+
   return {
-    entrance: pickRandom(config.matchedExcitement),
+    entrance,
     style: 'matched_energy',
-    components: { moodAdaptation: 'user_excited' },
+    components: {
+      moodAdaptation: 'user_excited',
+    },
   };
 }
 
+/**
+ * Generate "caught in a moment" entrance using quirks data
+ */
 export function generateCaughtMomentEntrance(
   config: PersonaEntranceConfig,
+  ctx: EntranceContext,
   caughtDoing: string
 ): AliveEntranceResult {
-  const template = pickRandom(config.caughtFramings);
+  const template = config.caughtFramings[Math.floor(Math.random() * config.caughtFramings.length)];
+  const entrance = template.replace('{caught_doing}', caughtDoing);
+
   return {
-    entrance: template.replace('{caught_doing}', caughtDoing),
+    entrance,
     style: 'caught_moment',
-    components: { caughtDoing },
+    components: {
+      caughtDoing,
+    },
   };
 }
 
+/**
+ * Generate self-aware entrance for repeat visitors
+ */
 export function generateSelfAwareEntrance(
   config: PersonaEntranceConfig,
   ctx: EntranceContext
 ): AliveEntranceResult {
+  const entrance = config.selfAwareHumor[Math.floor(Math.random() * config.selfAwareHumor.length)];
+
   return {
-    entrance: pickRandom(config.selfAwareHumor),
+    entrance,
     style: 'self_aware',
-    components: { selfAwareElement: `meeting_count_${ctx.meetingCount}` },
+    components: {
+      selfAwareElement: `meeting_count_${ctx.meetingCount}`,
+    },
   };
 }
 
-export function generateRelationshipEntrance(ctx: EntranceContext): AliveEntranceResult | null {
-  const stage = ctx.relationshipStage ?? 'stranger';
-  const greetings = RELATIONSHIP_GREETINGS[stage] as string[] | undefined;
+/**
+ * Generate relationship-based entrance based on relationship stage
+ * Uses the relationship_based greetings from v2 greetings.json
+ */
+export function generateRelationshipEntrance(
+  config: PersonaEntranceConfig,
+  ctx: EntranceContext
+): AliveEntranceResult | null {
+  // Map relationship stage to greeting category
+  const relationshipGreetings: Record<string, string[]> = {
+    acquaintance: [
+      '<break time="150ms"/>Hey, good to see you again! <break time="200ms"/>What\'s on your mind?',
+      '<break time="150ms"/>Hey! <break time="200ms"/>Glad you\'re back. <break time="150ms"/>What\'s going on?',
+    ],
+    friend: [
+      '<break time="150ms"/>Hey you! <break time="200ms"/>What\'s happening?',
+      '<break time="150ms"/>There you are! <break time="200ms"/>I was just thinking about you.',
+      '<break time="150ms"/>Hey friend! <break time="200ms"/>Good to see you!',
+    ],
+    trusted_advisor: [
+      '<break time="150ms"/>Hey! <break time="200ms"/>Always good to hear from you. <break time="150ms"/>What\'s up?',
+      '<break time="150ms"/>Welcome back. <break time="200ms"/>You know the drill. <break time="150ms"/>What do you need?',
+      '<break time="150ms"/>Hey. <break time="200ms"/>I\'m glad you\'re here. <break time="150ms"/>What\'s going on?',
+    ],
+  };
+
+  const stage = ctx.relationshipStage || 'stranger';
+  const greetings = relationshipGreetings[stage];
+
   if (!greetings || greetings.length === 0) {
     return null;
   }
 
+  const entrance = greetings[Math.floor(Math.random() * greetings.length)];
+
   return {
-    entrance: pickRandom(greetings),
+    entrance,
     style: 'relationship_based',
     components: {
       relationshipStage: stage,
@@ -176,95 +135,118 @@ export function generateRelationshipEntrance(ctx: EntranceContext): AliveEntranc
   };
 }
 
+/**
+ * Generate time-appropriate entrance (late night, early morning)
+ */
 export function generateTimeAppropriateEntrance(
   config: PersonaEntranceConfig,
   ctx: EntranceContext
 ): AliveEntranceResult {
+  const entrance = config.quietModes[Math.floor(Math.random() * config.quietModes.length)];
+
   return {
-    entrance: pickRandom(config.quietModes),
+    entrance,
     style: 'time_appropriate',
-    components: { moodAdaptation: ctx.timeOfDay },
+    components: {
+      moodAdaptation: ctx.timeOfDay,
+    },
   };
 }
 
+/**
+ * Generate entrance that references previous conversation
+ */
 export function generateMemoryCallbackEntrance(
   config: PersonaEntranceConfig,
   ctx: EntranceContext
 ): AliveEntranceResult | null {
   if (!ctx.lastTopicWithAgent) return null;
 
-  const template = pickRandom(config.memoryCallbacks);
+  const template =
+    config.memoryCallbacks[Math.floor(Math.random() * config.memoryCallbacks.length)];
+  const entrance = template.replace('{topic}', ctx.lastTopicWithAgent);
+
   return {
-    entrance: template.replace('{topic}', ctx.lastTopicWithAgent),
+    entrance,
     style: 'memory_callback',
-    components: { memoryReference: ctx.lastTopicWithAgent },
+    components: {
+      memoryReference: ctx.lastTopicWithAgent,
+    },
   };
 }
 
+// ============================================================================
+// PERSONA-GROUNDED FOLLOW-UPS
+// ============================================================================
+
+/**
+ * Get a follow-up question that matches the persona's voice
+ * Uses cognitive profiles so each persona asks in their natural style
+ */
 export function getPersonaGroundedFollowUp(personaId: string): string {
   const cognitiveDiff = getCognitiveDifferentiation(personaId);
-  const starters = cognitiveDiff?.questioning?.questionStarters;
 
-  if (starters && starters.length > 0) {
+  // Persona-specific follow-up questions based on their cognitive style
+  const personaFollowUps: Record<string, string[]> = {
+    ferni: [
+      '<break time="200ms"/>What\'s going on?',
+      '<break time="200ms"/>What\'s on your mind?',
+      '<break time="200ms"/>What\'s happening?',
+      '<break time="200ms"/>Talk to me.',
+    ],
+    'maya-santos': [
+      '<break time="200ms"/>What\'s going on?',
+      '<break time="200ms"/>How can I help?',
+      '<break time="200ms"/>What do you need?',
+      '<break time="200ms"/>What are we working on?',
+    ],
+    'peter-john': [
+      '<break time="200ms"/>What\'s the situation?',
+      '<break time="200ms"/>What are we looking at?',
+      '<break time="200ms"/>What caught your attention?',
+      '<break time="200ms"/>What\'s the story?',
+    ],
+    'alex-chen': [
+      '<break time="200ms"/>What do you need?',
+      '<break time="200ms"/>What\'s on the agenda?',
+      '<break time="200ms"/>What are we tackling?',
+      '<break time="200ms"/>What needs to happen?',
+    ],
+    'jordan-taylor': [
+      '<break time="200ms"/>What\'s happening?',
+      '<break time="200ms"/>What are we planning?',
+      '<break time="200ms"/>What\'s the occasion?',
+      '<break time="200ms"/>What are we celebrating?',
+    ],
+    'nayan-patel': [
+      '<break time="300ms"/>What\'s on your mind?',
+      '<break time="300ms"/>What brings you here?',
+      '<break time="300ms"/>What\'s weighing on you?',
+      '<break time="300ms"/>Tell me what\'s happening.',
+    ],
+    'joel-dickson': [
+      '<break time="250ms"/>What\'s on your mind?',
+      '<break time="250ms"/>What are we looking at today?',
+      '<break time="250ms"/>What\'s the question?',
+      '<break time="250ms"/>Walk me through it.',
+    ],
+  };
+
+  // Use cognitive profile question starters if available
+  if (
+    cognitiveDiff?.questioning?.questionStarters &&
+    cognitiveDiff.questioning.questionStarters.length > 0
+  ) {
+    // Pick a short one (first word + context) for entrance
+    const starters = cognitiveDiff.questioning.questionStarters;
     const shortOnes = starters.filter((q) => q.length < 40);
     if (shortOnes.length > 0) {
-      return `<break time="200ms"/>${pickRandom(shortOnes)}`;
+      const starter = shortOnes[Math.floor(Math.random() * shortOnes.length)];
+      return `<break time="200ms"/>${starter}`;
     }
   }
 
-  const followUps =
-    (PERSONA_FOLLOW_UPS[personaId] as string[] | undefined) ?? PERSONA_FOLLOW_UPS.ferni;
-  return pickRandom(followUps);
-}
-
-function detectMoodFromEmotion(lastEmotionAnalysis: {
-  primary: string;
-  intensity: number;
-  distressLevel?: number;
-}): EntranceContext['userMood'] | null {
-  if ((lastEmotionAnalysis.distressLevel ?? 0) > 0.6) {
-    return 'stressed';
-  }
-  const primary = lastEmotionAnalysis.primary.toLowerCase();
-  if (['sadness', 'fear', 'anxiety'].includes(primary)) return 'sad';
-  if (['anger', 'frustration'].includes(primary)) return 'stressed';
-  if (['joy', 'excitement', 'happiness'].includes(primary)) return 'excited';
-  if (['confusion', 'uncertainty'].includes(primary)) return 'confused';
-  return null;
-}
-
-function detectMoodFromMessage(lastUserMessage: string): EntranceContext['userMood'] | null {
-  const lower = lastUserMessage.toLowerCase();
-  if (lower.includes('stressed') || lower.includes('overwhelmed') || lower.includes('anxious')) {
-    return 'stressed';
-  }
-  if (lower.includes('excited') || lower.includes('amazing') || lower.includes("can't wait")) {
-    return 'excited';
-  }
-  if (lower.includes('sad') || lower.includes('upset') || lower.includes('depressed')) {
-    return 'sad';
-  }
-  if (
-    lower.includes('confused') ||
-    lower.includes("don't understand") ||
-    lower.includes('not sure')
-  ) {
-    return 'confused';
-  }
-  return null;
-}
-
-export function detectUserMoodFromContext(
-  lastUserMessage?: string,
-  lastEmotionAnalysis?: { primary: string; intensity: number; distressLevel?: number }
-): EntranceContext['userMood'] {
-  if (lastEmotionAnalysis) {
-    const emotionMood = detectMoodFromEmotion(lastEmotionAnalysis);
-    if (emotionMood) return emotionMood;
-  }
-  if (lastUserMessage) {
-    const messageMood = detectMoodFromMessage(lastUserMessage);
-    if (messageMood) return messageMood;
-  }
-  return 'neutral';
+  // Use persona-specific follow-ups
+  const followUps = personaFollowUps[personaId] || personaFollowUps['ferni'];
+  return followUps[Math.floor(Math.random() * followUps.length)];
 }
