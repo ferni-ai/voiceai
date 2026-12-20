@@ -91,6 +91,8 @@ targets:
         FerniLiveKitVision: $(LIVEKIT_VISION_TRACK)
         # IOS_VOIP_CALLKIT_RING: opt-in PushKit VoIP + CallKit coaching rings (off by default).
         FerniVoipCallkitRing: $(IOS_VOIP_CALLKIT_RING)
+        # IOS_SPATIAL_POSE: opt-in AirPods head-yaw spatial audio bridge (off by default).
+        FerniSpatialPose: $(IOS_SPATIAL_POSE)
         # Wave 1 (#5378) Done Reports & Keepsakes Home cards (off by default).
         FerniHomeCards: $(IOS_HOME_CARDS)
         # CarPlay (voice-based conversation, iOS 26.4) is built and tested but not
@@ -142,6 +144,7 @@ targets:
           - audio
         NSFaceIDUsageDescription: Ferni uses Face ID to keep what Ferni remembers just for you.
         NSMicrophoneUsageDescription: Ferni listens only while you're talking together, so you can talk out loud.
+        NSMotionUsageDescription: Ferni uses headphone motion only during a live call when spatial audio is on, so voices stay centered as you turn your head.
         # Camera, HealthKit, EventKit, Contacts, and Location usage descriptions return
         # with their respective Wave 3 lanes (#5381) once wired and consented.
         UISupportedInterfaceOrientations:
@@ -175,6 +178,7 @@ targets:
         IOS_LOCAL_DUCK: "NO"
         IOS_SENSOR_PACK: "NO"
         IOS_VOIP_CALLKIT_RING: "NO"
+        IOS_SPATIAL_POSE: "NO"
         IOS_HOME_CARDS: "NO"
         LIVEKIT_VISION_TRACK: "NO"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
