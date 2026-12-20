@@ -113,16 +113,12 @@ export interface ConnectionCallbacks {
   onAudioNotStarted?: () => (() => void) | undefined;
 }
 
-// ============================================================================
-// CONNECTION SERVICE
-// ============================================================================
-
-/**
- * LiveKit connection management service.
- */
+/** LiveKit connection management service. */
 class ConnectionService {
   private room: LiveKitRoom | null = null;
   private callbacks: ConnectionCallbacks = {};
+  private fallbackTrackIds = new WeakMap<object, number>();
+  private nextFallbackTrackId = 0;
   private cleanupFunctions: (() => void)[] = [];
   private qualityMonitorInterval: number | null = null;
   // Cache audio elements by participant to prevent duplicate creation
@@ -277,6 +273,14 @@ class ConnectionService {
    */
   isMusicTrack(trackId: string): boolean {
     return this.musicTrackIds.has(trackId);
+  }
+
+  private trackKeyFor(identity: string, track: { sid?: string; mediaStreamTrack?: { id?: string } }): string {
+    const known = track.sid !== undefined && track.sid !== '' ? track.sid : track.mediaStreamTrack?.id;
+    if (known !== undefined && known !== '') return `${identity}-${known}`;
+    let fallback = this.fallbackTrackIds.get(track);
+    if (fallback === undefined) this.fallbackTrackIds.set(track, (fallback = ++this.nextFallbackTrackId));
+    return `${identity}-anon-${fallback}`;
   }
 
   private handleTrackEnded(trackId: string): boolean {
@@ -704,8 +708,7 @@ class ConnectionService {
       participant: { identity: string }
     ) => {
       if (track.kind === 'audio') {
-        // Track SID + participant identity: one key per track (voice, BackgroundAudioPlayer music)
-        const trackKey = `${participant.identity}-${track.sid || track.mediaStreamTrack.id || 'unknown'}`;
+        const trackKey = this.trackKeyFor(participant.identity, track);
 
         // Check if we already have this specific track attached
         let audioEl = this.audioElements.get(trackKey);
@@ -840,7 +843,7 @@ class ConnectionService {
       participant: { identity: string; isLocal?: boolean }
     ) => {
       if (!participant.isLocal && track.kind === 'audio') {
-        const trackKey = `${participant.identity}-${track.sid || track.mediaStreamTrack?.id || 'unknown'}`;
+        const trackKey = this.trackKeyFor(participant.identity, track);
         const wasMusic = this.handleTrackEnded(trackKey);
         if (!wasMusic) this.callbacks.onAudioTrackEnd?.(participant.identity);
       }
