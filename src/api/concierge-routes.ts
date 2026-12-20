@@ -14,6 +14,7 @@ import type { IncomingMessage, ServerResponse } from 'http';
 import { createLogger } from '../utils/safe-logger.js';
 import { requireAuth, rateLimit } from './auth-middleware.js';
 import { handleCorsPreflightIfNeeded, sendJSON, sendError } from './helpers.js';
+import { handleDurableWorkflowVerify } from './frontier-durable-workflow.js';
 import { getTaskTracker } from '../services/concierge/index.js';
 
 const log = createLogger({ module: 'concierge-routes' });
@@ -46,6 +47,11 @@ export async function handleConciergeRoutes(
     // Authentication required for user endpoints
     const auth = await requireAuth(req, res);
     if (!auth) return true;
+
+    // POST /api/concierge/workflow-verify - Verify durable errand workflow state machine
+    if (pathname === '/api/concierge/workflow-verify' && req.method === 'POST') {
+      return await handleDurableWorkflowVerify(req, res);
+    }
 
     // GET /api/concierge/requests - List user's requests
     if (pathname === '/api/concierge/requests' && req.method === 'GET') {
