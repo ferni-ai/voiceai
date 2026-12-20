@@ -330,7 +330,7 @@ export async function migrateUserData(request: MigrationRequest): Promise<Migrat
 // EXPORTS
 // ============================================================================
 
-export const userMigration = {
+const userMigration = {
   migrate: migrateUserData,
   isAlreadyMigrated,
   getMigratedUid,

@@ -51,7 +51,7 @@ const refusedInCall = new WeakMap<object, Set<Refusal>>();
  * the model it already said so. Without a call session to key on, always
  * the full refusal: better repeated than lost.
  */
-export function refuseOnce(tool: Refusal, refusal: string, opts: unknown): string {
+function refuseOnce(tool: Refusal, refusal: string, opts: unknown): string {
   const key = callSessionData(opts);
   if (!key) return refusal;
   const said = refusedInCall.get(key) ?? new Set<Refusal>();

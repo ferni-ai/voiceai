@@ -634,7 +634,7 @@ export function extractStatesFromTurn(
 /**
  * Save user's Markov profile to Firestore
  */
-export async function saveUserProfile(userId: string): Promise<void> {
+async function saveUserProfile(userId: string): Promise<void> {
   const profile = userProfiles.get(userId);
   if (!profile) return;
 
@@ -667,7 +667,7 @@ function mapToObject<V>(map: Map<string, Map<string, V>>): Record<string, Record
  * Load user's Markov profile from memory
  * (Firestore loading happens async on first access)
  */
-export async function loadUserProfile(userId: string): Promise<UserPatternProfile | null> {
+async function loadUserProfile(userId: string): Promise<UserPatternProfile | null> {
   return userProfiles.get(userId) || null;
 }
 

@@ -73,7 +73,7 @@ export interface CascadeSTTCaller {
  * PHONE_AUDIO_MODE=on sends a phone caller's audio to ink at 8 kHz, its real
  * bandwidth, instead of upsampled to 16 kHz. Off by default.
  */
-export function phoneAudioMode(env: Env = process.env): boolean {
+function phoneAudioMode(env: Env = process.env): boolean {
   return env.PHONE_AUDIO_MODE === 'on';
 }
 
@@ -145,7 +145,7 @@ export function inkTurnProfile(env: Env = process.env): InkTurnDetection {
 }
 
 /** The turn-end thresholds ink accepts; anything else closes the stream. */
-export const INK_END_THRESHOLD_RANGE = [0.05, 0.5] as const;
+const INK_END_THRESHOLD_RANGE = [0.05, 0.5] as const;
 
 function withEndOverride(profile: InkTurnDetection, raw: string | undefined): InkTurnDetection {
   if (raw === undefined || raw === '') return profile;

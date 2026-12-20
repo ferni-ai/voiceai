@@ -39,7 +39,7 @@ const challenges = sharedRecords<Challenge>('social_challenges', {
 /** Open-challenge caps per sender and recipient, enforced in the create transaction. */
 const bounded = boundedChallenges(challenges, 'social_open_challenge_slots');
 /** Each user's slots document, for account deletion. */
-export const socialChallengeSlots = bounded.slots;
+const socialChallengeSlots = bounded.slots;
 
 const newest = (a: Challenge, b: Challenge) => b.createdAt.getTime() - a.createdAt.getTime();
 

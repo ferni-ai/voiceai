@@ -77,7 +77,7 @@ let wssInstance: WebSocketServer | null = null;
 /**
  * Get the WebSocket server instance (for combined upgrade handling)
  */
-export function getInsightsWebSocketServer(): WebSocketServer | null {
+function getInsightsWebSocketServer(): WebSocketServer | null {
   return wssInstance;
 }
 

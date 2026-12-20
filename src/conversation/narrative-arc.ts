@@ -603,11 +603,11 @@ export function resetAllNarrativeArcTrackers(): void {
   narrativeArcRegistry.resetAll();
 }
 
-export function hasNarrativeArcTracker(sessionId: string): boolean {
+function hasNarrativeArcTracker(sessionId: string): boolean {
   return narrativeArcRegistry.has(sessionId);
 }
 
-export function getActiveNarrativeArcCount(): number {
+function getActiveNarrativeArcCount(): number {
   return narrativeArcRegistry.getActiveCount();
 }
 

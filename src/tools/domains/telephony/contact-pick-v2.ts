@@ -66,7 +66,7 @@ const lower = (s: unknown): string => (typeof s === 'string' ? s.trim().toLocale
  * ("other" is the store default), or the same relationship and notes equal or naming the same
  * owner relation ("mother" / "User's mom"). "old coworker" and "plumber" are two people.
  */
-export function samePerson(phoneless: PickRow, phoned: PickRow): boolean {
+function samePerson(phoneless: PickRow, phoned: PickRow): boolean {
   const rel = (r: PickRow) => (lower(r.relationship) === 'other' ? '' : lower(r.relationship));
   if (!lower(phoneless.notes) && !rel(phoneless)) return true;
   if (rel(phoneless) !== rel(phoned)) return false;
@@ -136,7 +136,7 @@ function listNames(choices: readonly PickRow[]): string {
 }
 
 /** Score every candidate with a number; ring the single strongest, else ask. */
-export function pickScored<T extends PickRow>(
+function pickScored<T extends PickRow>(
   rows: ReadonlyArray<{ row: T; fromSearch: boolean }>,
   said: string
 ): ContactPick<T> {

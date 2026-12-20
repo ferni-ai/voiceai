@@ -306,7 +306,7 @@ export async function sendGuardedText(
 // Texts a member asks Ferni to send to someone else
 // ---------------------------------------------------------------------------
 /** The guards are safety, not a feature: ON_BEHALF_TEXT_GUARD=off restores the unguarded send (rollback only). */
-export function onBehalfGuardOn(env: Env = process.env): boolean {
+function onBehalfGuardOn(env: Env = process.env): boolean {
   return flagOn('ON_BEHALF_TEXT_GUARD', env);
 }
 

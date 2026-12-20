@@ -550,7 +550,7 @@ export function clearConversationalRepairEngine(sessionId: string): void {
   conversationalRepairRegistry.reset(sessionId);
 }
 
-export function getActiveConversationalRepairCount(): number {
+function getActiveConversationalRepairCount(): number {
   return conversationalRepairRegistry.getActiveCount();
 }
 

@@ -553,7 +553,7 @@ export function clearParadoxicalInterventionEngine(sessionId: string): void {
   paradoxicalInterventionRegistry.reset(sessionId);
 }
 
-export function getActiveParadoxicalInterventionCount(): number {
+function getActiveParadoxicalInterventionCount(): number {
   return paradoxicalInterventionRegistry.getActiveCount();
 }
 

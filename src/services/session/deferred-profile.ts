@@ -52,7 +52,7 @@ export async function deferredProfileSettled(services: object, capMs: number): P
 }
 
 /** Same rule session-manager uses once the profile is loaded. */
-export function isReturningProfile(profile: UserProfile | null | undefined): boolean {
+function isReturningProfile(profile: UserProfile | null | undefined): boolean {
   return (profile?.totalConversations ?? 0) > 0;
 }
 

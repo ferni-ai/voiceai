@@ -378,7 +378,7 @@ export function cachePersonaInsights(sessionId: string, insights: PersonaInsight
 /**
  * Invalidate cached insights for a persona
  */
-export function invalidatePersonaInsights(sessionId: string, personaId: string): void {
+function invalidatePersonaInsights(sessionId: string, personaId: string): void {
   const cache = getSessionCache(sessionId);
   cache.delete(personaId);
   log.debug({ sessionId, personaId }, 'Persona insights invalidated');

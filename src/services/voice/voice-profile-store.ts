@@ -27,7 +27,7 @@ import type { EmbeddingMethod } from './voice-match-trust.js';
 import { getAdminFirestore } from '../../utils/firebase-admin-app.js';
 
 /** One voice-index entry: enough to identify a speaker without loading samples. */
-export interface VoiceIndexEntry {
+interface VoiceIndexEntry {
   userId: string;
   centroid: number[];
   threshold: number;
@@ -557,7 +557,7 @@ export async function updateVoiceProfileIndex(profile: VoiceProfile): Promise<vo
 /**
  * Load voice profile index for fast identification.
  */
-export async function loadVoiceProfileIndex(): Promise<VoiceIndexEntry[]> {
+async function loadVoiceProfileIndex(): Promise<VoiceIndexEntry[]> {
   const db = getFirestoreInstance();
   if (!db) {
     // Return from memory cache

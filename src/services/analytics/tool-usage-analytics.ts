@@ -472,7 +472,7 @@ class ToolUsageAnalyticsService {
 let _instance: ToolUsageAnalyticsService | null = null;
 
 /** Get the ToolUsageAnalytics singleton (lazy-initialized on first access) */
-export function getToolUsageAnalytics(): ToolUsageAnalyticsService {
+function getToolUsageAnalytics(): ToolUsageAnalyticsService {
   if (!_instance) {
     _instance = new ToolUsageAnalyticsService();
   }

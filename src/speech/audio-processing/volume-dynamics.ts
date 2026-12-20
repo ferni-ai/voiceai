@@ -483,7 +483,7 @@ export function resetAllVolumeDynamicsTrackers(): void {
   volumeDynamicsRegistry.resetAll();
 }
 
-export function getActiveVolumeDynamicsCount(): number {
+function getActiveVolumeDynamicsCount(): number {
   return volumeDynamicsRegistry.getActiveCount();
 }
 

@@ -77,7 +77,7 @@ let broadcastUnsubscribe: (() => void) | null = null;
 /**
  * Get the WebSocket server instance (for combined upgrade handling)
  */
-export function getLifeContextWebSocketServer(): WebSocketServer | null {
+function getLifeContextWebSocketServer(): WebSocketServer | null {
   return wssInstance;
 }
 
@@ -507,7 +507,7 @@ function safeSend(ws: WebSocket, data: unknown): void {
 /**
  * Get current connection stats
  */
-export function getLifeContextWebSocketStats(): {
+function getLifeContextWebSocketStats(): {
   connectedClients: number;
   subscribedUsers: number;
   userCounts: Record<string, number>;

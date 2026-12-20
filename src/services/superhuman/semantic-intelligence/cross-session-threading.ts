@@ -418,14 +418,14 @@ function updateConnectionInsight(thread: SemanticThread): void {
 /**
  * Get all threads for a user.
  */
-export async function getThreads(userId: string): Promise<SemanticThread[]> {
+async function getThreads(userId: string): Promise<SemanticThread[]> {
   return threadCache.get(userId) || (await loadThreads(userId));
 }
 
 /**
  * Get threads relevant to current conversation.
  */
-export async function getRelevantThreads(
+async function getRelevantThreads(
   userId: string,
   context: {
     currentContent?: string;
@@ -498,7 +498,7 @@ export async function getUnconsciousConnections(userId: string): Promise<Semanti
 /**
  * Mark a thread as surfaced to user.
  */
-export async function markThreadSurfaced(
+async function markThreadSurfaced(
   userId: string,
   threadId: string,
   reaction?: 'resonated' | 'surprised' | 'dismissed' | 'explored'

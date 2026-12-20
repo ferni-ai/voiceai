@@ -601,7 +601,7 @@ export function clearSubtextDetectionEngine(sessionId: string): void {
   subtextDetectionRegistry.reset(sessionId);
 }
 
-export function getActiveSubtextDetectionCount(): number {
+function getActiveSubtextDetectionCount(): number {
   return subtextDetectionRegistry.getActiveCount();
 }
 

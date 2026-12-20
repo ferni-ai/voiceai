@@ -640,7 +640,7 @@ export function clearCuriosityEngine(userId: string): void {
   curiosityEngineRegistry.reset(userId);
 }
 
-export function getActiveCuriosityEngineCount(): number {
+function getActiveCuriosityEngineCount(): number {
   return curiosityEngineRegistry.getActiveCount();
 }
 

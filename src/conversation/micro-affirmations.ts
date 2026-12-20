@@ -93,7 +93,7 @@ async function loadBundleAffirmations(): Promise<BundleAffirmationContent | null
  * Get a bundle affirmation for a specific context
  * These are richer than the hardcoded ones and should be used for key moments
  */
-export async function getBundleAffirmation(
+async function getBundleAffirmation(
   context:
     | 'self_doubt'
     | 'overwhelm'
@@ -867,7 +867,7 @@ export function clearMicroAffirmationEngine(sessionId: string): void {
   microAffirmationRegistry.reset(sessionId);
 }
 
-export function getActiveMicroAffirmationCount(): number {
+function getActiveMicroAffirmationCount(): number {
   return microAffirmationRegistry.getActiveCount();
 }
 

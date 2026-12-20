@@ -59,7 +59,7 @@ let wssInstance: WebSocketServer | null = null;
 /**
  * Get the WebSocket server instance (for combined upgrade handling)
  */
-export function getUserEventsWebSocketServer(): WebSocketServer | null {
+function getUserEventsWebSocketServer(): WebSocketServer | null {
   return wssInstance;
 }
 

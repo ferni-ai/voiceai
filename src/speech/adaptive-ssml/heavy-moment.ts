@@ -148,7 +148,7 @@ const WIDER_LOSS: readonly RegExp[] = [
 const ER = /\bE\.?R\b/;
 
 /** Every pattern this check uses: the laughter blocks and the hard things above. */
-export const HEAVY_MOMENT_PATTERNS: readonly RegExp[] = [...BLOCK_LAUGHTER_PATTERNS, ...HEAVY];
+const HEAVY_MOMENT_PATTERNS: readonly RegExp[] = [...BLOCK_LAUGHTER_PATTERNS, ...HEAVY];
 
 /**
  * How many of the caller's latest turns count: hard news and the two turns

@@ -614,7 +614,7 @@ export function clearEmotionalAftercareEngine(sessionId: string): void {
   emotionalAftercareRegistry.reset(sessionId);
 }
 
-export function getActiveEmotionalAftercareCount(): number {
+function getActiveEmotionalAftercareCount(): number {
   return emotionalAftercareRegistry.getActiveCount();
 }
 

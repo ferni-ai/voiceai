@@ -601,7 +601,7 @@ export function clearEnergyRegulationEngine(sessionId: string): void {
   energyRegulationRegistry.reset(sessionId);
 }
 
-export function getActiveEnergyRegulationCount(): number {
+function getActiveEnergyRegulationCount(): number {
   return energyRegulationRegistry.getActiveCount();
 }
 

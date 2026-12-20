@@ -36,7 +36,7 @@ import { createLogger } from '../../../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'confirm-thread' });
 
-export function threadsPendingConfirmOn(env: Env = process.env): boolean {
+function threadsPendingConfirmOn(env: Env = process.env): boolean {
   return flagOn('THREADS_PENDING_CONFIRM', env);
 }
 

@@ -20,7 +20,7 @@
 
 import { roomDisconnectEndReason } from '../../../services/analytics/call-end-reason.js';
 
-export const EMPTY_ROOM_GRACE_MS = 5_000;
+const EMPTY_ROOM_GRACE_MS = 5_000;
 export const IDLE_MS = 10 * 60_000;
 export const MAX_CALL_MS = 3 * 60 * 60_000;
 

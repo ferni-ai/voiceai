@@ -662,7 +662,7 @@ export function clearHopeInjectionEngine(sessionId: string): void {
   hopeInjectionRegistry.reset(sessionId);
 }
 
-export function getActiveHopeInjectionCount(): number {
+function getActiveHopeInjectionCount(): number {
   return hopeInjectionRegistry.getActiveCount();
 }
 

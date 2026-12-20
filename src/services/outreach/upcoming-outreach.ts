@@ -57,7 +57,7 @@ export interface UpcomingDeps {
 
 /** Calls this late are dropped by the job, not placed (deferred-calls.ts LATE_AFTER_MS). */
 const LATE_AFTER_MS = 12 * 60 * 60 * 1000;
-export const MAX_UPCOMING = 20;
+const MAX_UPCOMING = 20;
 
 /**
  * A follow-up that may move: still open (a surfaced one was raised already, so reopening it

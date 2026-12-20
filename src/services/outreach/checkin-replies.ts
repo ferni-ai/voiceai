@@ -21,7 +21,7 @@ import { sharedHeld, sharedHeldStrict } from './minor-care-shared-hold.js';
 
 const log = createLogger({ module: 'checkin-replies' });
 
-export const REPLY_WINDOW_MS = 72 * 60 * 60 * 1000;
+const REPLY_WINDOW_MS = 72 * 60 * 60 * 1000;
 export const CHECKINS = 'feature_checkins';
 export const OPTOUTS = 'feature_checkin_optouts';
 const HASH_PURPOSE = 'after-call-checkin/phone/v1';

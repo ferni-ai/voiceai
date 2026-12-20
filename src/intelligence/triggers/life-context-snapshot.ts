@@ -311,7 +311,7 @@ export interface AggregatorConfig {
 /**
  * Default aggregator configuration
  */
-export const DEFAULT_AGGREGATOR_CONFIG: AggregatorConfig = {
+const DEFAULT_AGGREGATOR_CONFIG: AggregatorConfig = {
   analysisWindowDays: 7,
   minConfidence: 0.3,
   maxTriggers: 5,

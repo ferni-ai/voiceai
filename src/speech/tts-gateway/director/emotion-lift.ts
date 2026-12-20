@@ -110,7 +110,7 @@ const CAREFUL: ReadonlySet<DirectorEmotion | undefined> = new Set([
   'contemplative',
 ]);
 /** How many of the caller's turns a heavy one blocks the lift for: that turn and the next two. */
-export const LIFT_LOOKBACK = 3;
+const LIFT_LOOKBACK = 3;
 /** Cartesia's speed is never pushed past this, whatever FERNI_VOICE_SPEED says. */
 const SPEED_CEILING = 1.2;
 const SPEED_TAG = /<speed ratio="([\d.]+)"\s*\/>/g;

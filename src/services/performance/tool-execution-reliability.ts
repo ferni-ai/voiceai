@@ -41,7 +41,7 @@ export interface RetryConfig {
   nonRetryableErrors?: string[];
 }
 
-export interface CircuitBreakerConfig {
+interface CircuitBreakerConfig {
   /** Number of failures to open circuit */
   failureThreshold?: number;
   /** Time in ms to keep circuit open */
@@ -351,7 +351,7 @@ const SLOW_TIMEOUT_TOOLS = new Set([
  * Get timeout for a tool based on its expected duration
  * Exported for use in tool-dispatcher and other callers.
  */
-export function getTimeoutForTool(toolName: string): number {
+function getTimeoutForTool(toolName: string): number {
   const normalized = toolName.toLowerCase();
   if (FAST_TIMEOUT_TOOLS.has(normalized)) {
     return 10_000; // 10 seconds

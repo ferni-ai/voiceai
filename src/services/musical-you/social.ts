@@ -40,7 +40,7 @@ const challenges = sharedRecords<MusicChallenge>('musical_challenges', {
 /** Open-challenge caps per sender and recipient, enforced in the create transaction. */
 const bounded = boundedChallenges(challenges, 'musical_open_challenge_slots');
 /** Each user's slots document, for account deletion. */
-export const musicalChallengeSlots = bounded.slots;
+const musicalChallengeSlots = bounded.slots;
 const tasteMatches = new Map<string, TasteMatch>();
 
 // ============================================================================

@@ -60,7 +60,7 @@ export function signedClaim(
 }
 
 /** Eval callers' user ids (scripts/voice-eval/eval-dispatch.ts refuses to sign any other). */
-export const EVAL_USER_PREFIX = 'voice-eval-';
+const EVAL_USER_PREFIX = 'voice-eval-';
 
 /**
  * A voice-eval caller's user id, signed with EVAL_DISPATCH_SECRET. That key is

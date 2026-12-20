@@ -65,7 +65,7 @@ export function withoutLaughter(text: string): string {
 }
 
 /** The reply's opening without a written laugh; what follows starts with a capital. */
-export function withoutLeadingLaugh(text: string): string {
+function withoutLeadingLaugh(text: string): string {
   const m = LEADING_LAUGH.exec(text);
   if (!m || m[0].length === m[1].length) return text;
   const rest = text.slice(m[0].length);

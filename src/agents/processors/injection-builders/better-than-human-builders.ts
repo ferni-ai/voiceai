@@ -422,7 +422,7 @@ export async function buildHumanTransferInjections(
 // ============================================================================
 
 /** How long a turn waits for the crisis check under CALL_START_TRIM. */
-export const CRISIS_READ_BUDGET_MS = 150;
+const CRISIS_READ_BUDGET_MS = 150;
 
 /** `work`'s result, or `fallback` after `ms`; the timer is cleared either way. */
 async function withinBudget<T>(work: Promise<T>, fallback: T, ms: number): Promise<T> {

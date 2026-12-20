@@ -37,7 +37,7 @@ function placesApiKey(): string {
 /**
  * Check if Google Places API is configured
  */
-export function isGooglePlacesConfigured(): boolean {
+function isGooglePlacesConfigured(): boolean {
   return !!placesApiKey();
 }
 

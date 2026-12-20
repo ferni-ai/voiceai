@@ -564,7 +564,7 @@ export function clearRelationshipEventsEngine(userId: string): void {
   relationshipEventsRegistry.reset(userId);
 }
 
-export function getActiveRelationshipEventsCount(): number {
+function getActiveRelationshipEventsCount(): number {
   return relationshipEventsRegistry.getActiveCount();
 }
 

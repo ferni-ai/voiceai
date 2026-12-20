@@ -559,7 +559,7 @@ export async function embedBatchCached(texts: string[]): Promise<Result<number[]
  * Prefetch embeddings (non-blocking)
  * Returns immediately, computation happens in background
  */
-export function prefetchEmbeddings(texts: string[]): void {
+function prefetchEmbeddings(texts: string[]): void {
   // Fire and forget - don't block the caller
   getEmbeddingCache()
     .prefetch(texts)
@@ -629,7 +629,7 @@ export function precomputeUserMemoryEmbeddings(
 /**
  * Get cache statistics for monitoring
  */
-export function getEmbeddingCacheStats(): CacheStats {
+function getEmbeddingCacheStats(): CacheStats {
   return getEmbeddingCache().getStats();
 }
 

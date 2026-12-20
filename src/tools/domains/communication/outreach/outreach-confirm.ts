@@ -159,7 +159,7 @@ export function pendingFor(session: object | undefined): PendingAction | undefin
 }
 
 /** Whether the person on this call is known not to be the account owner (outreachConfirmListeners). */
-export function speakerIsNotOwner(session: object): boolean {
+function speakerIsNotOwner(session: object): boolean {
   return sessions.get(session)?.speakerIsOwner?.() === false;
 }
 

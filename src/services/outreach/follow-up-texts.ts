@@ -95,7 +95,7 @@ export interface FollowUpTextReport {
 }
 
 /** The run in PROMISE_JOB_RUN terms: a skip the sender will retry is held, the rest failed. */
-export function followUpJobCounts(r: FollowUpTextReport): PromiseJobCounts {
+function followUpJobCounts(r: FollowUpTextReport): PromiseJobCounts {
   const counts = { due: r.scanned, done: r.sent, failed: 0, held: 0, missed: r.expired };
   for (const [reason, n] of Object.entries(r.held)) {
     if (followUpTextOutcome(reason).outcome === 'held') counts.held += n;

@@ -15,7 +15,7 @@ import { ExportLimitError } from './bounded-reader.js';
 
 const log = createLogger({ module: 'export-rate-limit' });
 
-export const EXPORT_RATE = {
+const EXPORT_RATE = {
   /** Attempts per person per window */
   maxRequests: 3,
   windowMs: 10 * 60_000,

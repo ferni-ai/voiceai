@@ -89,7 +89,7 @@ export interface BqIds {
 }
 type Purpose = 'user' | 'session' | 'item';
 
-export const MAX_STRING = 64;
+const MAX_STRING = 64;
 export const MAX_LIST = 500;
 const HASH_HEX = 32;
 const FLUSH_ROWS = 50;

@@ -194,7 +194,7 @@ function daysAgo(ms: number): string {
  * target date is a rough guess ("by Thursday" is always a week out), so the
  * model reads the day from their words and today's date instead.
  */
-export function describeCommitment(c: OpenCommitment, now: number): string {
+function describeCommitment(c: OpenCommitment, now: number): string {
   const said = `"${c.statement}" (they said this ${daysAgo(now - c.createdAt)})`;
   return c.callNote ? `${said} ${c.callNote}` : said;
 }

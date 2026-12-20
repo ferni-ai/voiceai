@@ -91,7 +91,7 @@ export function selfCallDispatch(
 }
 
 /** How a dial that didn't connect ended, from the SIP status LiveKit reports. */
-export function outcomeOf(error: unknown): CallOutcome {
+function outcomeOf(error: unknown): CallOutcome {
   const meta = (error as { metadata?: Record<string, string> }).metadata ?? {};
   const status = Number(meta.sip_status_code ?? /\b([4-6]\d\d)\b/.exec(String(error))?.[1]);
   if (status === 486 || status === 600) return 'busy';

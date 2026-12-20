@@ -15,7 +15,7 @@ import type { Firestore, Transaction } from '@google-cloud/firestore';
 import { APP_URL } from '../../config/api-urls.js';
 import { getFirestoreDb } from '../../utils/firestore-utils.js';
 
-export const PENDING_ACTIONS_COLLECTION = 'pending_actions';
+const PENDING_ACTIONS_COLLECTION = 'pending_actions';
 export const PENDING_ACTION_TTL_MS = 5 * 60 * 1000;
 /** How long after the approval the action may run. */
 export const APPROVAL_USE_MS = 2 * 60 * 1000;

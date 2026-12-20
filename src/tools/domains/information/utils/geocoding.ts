@@ -127,7 +127,7 @@ export async function geocodeWithGoogle(location: string): Promise<GeocodingResu
  * Open-Meteo Geocoding (free fallback, ~200-500ms)
  * No API key required
  */
-export async function geocodeWithOpenMeteo(location: string): Promise<GeocodingResult | null> {
+async function geocodeWithOpenMeteo(location: string): Promise<GeocodingResult | null> {
   // Open-Meteo doesn't like "City, State" format - extract just the city name
   // "San Francisco, California" → "San Francisco"
   // "New York, New York" → "New York"

@@ -190,7 +190,7 @@ export const OWNED_ELSEWHERE: readonly OwnedStore[] = [
  * apple_signin_tokens/{uid} is left out on purpose: revokeAppleSignIn reads it after
  * this sweep to revoke the grant at Apple, then deletes it (account-routes.ts).
  */
-export const CREDENTIAL_STORES: readonly OwnedStore[] = [
+const CREDENTIAL_STORES: readonly OwnedStore[] = [
   ...byId(
     'apple_calendar_tokens',
     'apple_health_tokens',

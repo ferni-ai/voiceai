@@ -47,7 +47,7 @@ export interface LifecycleResult {
   durationMs: number;
 }
 
-export interface StoredMemoryDocument {
+interface StoredMemoryDocument {
   id: string;
   userId: string;
   content: string;
@@ -249,7 +249,7 @@ export async function reinforceMemory(
 /**
  * Save a consolidated memory
  */
-export async function saveConsolidatedMemory(
+async function saveConsolidatedMemory(
   userId: string,
   consolidated: ConsolidatedMemory
 ): Promise<boolean> {

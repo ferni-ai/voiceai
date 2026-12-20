@@ -38,7 +38,7 @@ import type { IntentManual, RetrievedTool } from './tool-retriever.js';
 
 const log = createLogger({ module: 'DenseToolIndex' });
 
-export const EMBEDDING_MODEL = 'text-embedding-005';
+const EMBEDDING_MODEL = 'text-embedding-005';
 const TOP_C = 3;
 const SPEC_WEIGHT = 0.3;
 const BUILD_BATCH = 100;
@@ -81,7 +81,7 @@ export function createVertexEmbedder(
 }
 
 /** The texts to embed: every example request, and each tool's name + description. */
-export function indexTexts(
+function indexTexts(
   manual: IntentManual
 ): Array<{ tool: string; kind: 'q' | 'spec'; text: string }> {
   const split = (n: string): string => n.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase();

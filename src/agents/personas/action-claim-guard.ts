@@ -87,7 +87,7 @@ const log = createLogger({ module: 'ActionClaimGuard' });
 const isCalendarCreate = (name: string): boolean =>
   /calendar/i.test(name) && kindsOfTool(name).includes('schedule');
 
-export function actionClaimGuardEnabled(env: Env = process.env): boolean {
+function actionClaimGuardEnabled(env: Env = process.env): boolean {
   return flagOn('ACTION_CLAIM_GUARD', env);
 }
 

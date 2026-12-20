@@ -85,7 +85,7 @@ export async function takeRoundtableTurn(
 }
 
 /** The call's session id from an agent session's userData (services.sessionId, else sessionId). */
-export function callSessionId(userData: unknown): string | undefined {
+function callSessionId(userData: unknown): string | undefined {
   const data = userData as { services?: { sessionId?: string }; sessionId?: string } | undefined;
   return data?.services?.sessionId ?? data?.sessionId;
 }
