@@ -95,7 +95,7 @@ describe('Frontier v23–v25 — Sub-800 ms EOU, Fast Duplex Yield, Breath-Valle
         }
       }
     }
-    expect(yieldedAtVoiced).toBe(360);
+    expect(yieldedAtVoiced).toBe(300);
   });
 
   it('v25: activates breath-valley backchannel on 1.4 s monologue clauses and validates Wave 0 Frontier flag graduations', () => {

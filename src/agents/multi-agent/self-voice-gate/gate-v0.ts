@@ -250,7 +250,12 @@ export class GateV0 {
     const p25 = slice[Math.floor(gainN * 0.25)] ?? -80;
     const p50 = slice[Math.floor(gainN * 0.5)] ?? -80;
     const p75 = slice[Math.floor(gainN * 0.75)] ?? 0;
-    return p50 <= 0 && p75 - p25 <= 14;
+    const coverage = micCovered / refActive;
+    // Classic attenuated speakerphone echo (p50 <= -5 dB): cleanly below direct caller mic loudness.
+    if (p50 <= -5) return p75 - p25 <= 18;
+    // Client/BVC AGC-boosted echo (-5 < p50 <= +12 dB) overlaps direct caller loudness, so require
+    // tight envelope correlation (>= 0.78) and high active coverage (>= 0.80) to keep 0 clean-call false locks.
+    return p50 <= 12 && p75 - p25 <= 22 && this.corr[lag] >= 0.78 && coverage >= 0.8;
   }
 
   /** `needed` searches in a row agree (within 20 ms) on `lag`. */
@@ -300,7 +305,7 @@ export class GateV0 {
       const r = this.refAt(k - lag);
       const m = this.micDb[k % HIST];
       if (r > ACTIVE_DB && m > FLOOR_DB + 5) {
-        this.gainBuf[n++] = Math.min(0, m - r);
+        this.gainBuf[n++] = Math.min(12, m - r);
       }
     }
     if (n < 5) return null;
