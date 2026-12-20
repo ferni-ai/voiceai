@@ -22,7 +22,7 @@ import { createLogger } from '../../utils/safe-logger.js';
 const log = createLogger({ module: 'GoogleRevocations' });
 
 export const GOOGLE_REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
-export const PENDING_REVOCATIONS = 'pending_revocations';
+const PENDING_REVOCATIONS = 'pending_revocations';
 const REVOKE_TIMEOUT_MS = 5_000;
 const GIVE_UP_AFTER_MS = 14 * 24 * 60 * 60 * 1000;
 const FIRST_RETRY_MS = 5 * 60 * 1000;

@@ -115,7 +115,7 @@ function isAgentEnabled(agentId: string): boolean {
 /**
  * Clear agent config cache (call when config changes)
  */
-export function clearAgentConfig(): void {
+function clearAgentConfig(): void {
   agentConfig = null;
 }
 import type { LoadedPersonaBundle, PersonaBundleManifest } from '../bundles/types.js';

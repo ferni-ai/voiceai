@@ -374,10 +374,7 @@ export function getCachedPersonaBundle(personaId: string): unknown | null {
 /**
  * Get or load persona bundle with caching
  */
-export async function getOrLoadPersonaBundle<T>(
-  personaId: string,
-  loadFn: () => Promise<T>
-): Promise<T> {
+async function getOrLoadPersonaBundle<T>(personaId: string, loadFn: () => Promise<T>): Promise<T> {
   return getPersonaBundleCache().getOrFetch(`bundle:${personaId}`, loadFn) as Promise<T>;
 }
 

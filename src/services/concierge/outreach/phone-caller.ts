@@ -319,6 +319,6 @@ export class PhoneCaller {
 }
 
 // Factory function
-export function createPhoneCaller(options: PhoneCallerOptions): PhoneCaller {
+function createPhoneCaller(options: PhoneCallerOptions): PhoneCaller {
   return new PhoneCaller(options);
 }

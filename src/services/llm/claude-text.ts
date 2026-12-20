@@ -25,7 +25,7 @@ import { CircuitOpenError, getCircuitBreaker } from '../../utils/circuit-breaker
 import { getLogger } from '../../utils/safe-logger.js';
 
 /** The background jobs that can be routed to Claude. */
-export const LLM_TASKS = ['summary', 'memory', 'outreach'] as const;
+const LLM_TASKS = ['summary', 'memory', 'outreach'] as const;
 export type LLMTask = (typeof LLM_TASKS)[number];
 
 const DEFAULT_MODEL = 'claude-sonnet-5-5';

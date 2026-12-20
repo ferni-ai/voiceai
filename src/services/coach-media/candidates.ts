@@ -77,7 +77,7 @@ export function spokenLength(seconds: number): string {
  * Grounding has no safeSearch, so videos.list's own signals gate every video:
  * never age-restricted, only public, and only embeddable.
  */
-export function isSafeVideo(v: YouTubeVideo): boolean {
+function isSafeVideo(v: YouTubeVideo): boolean {
   return !v.ageRestricted && v.privacyStatus === 'public' && v.embeddable === true;
 }
 

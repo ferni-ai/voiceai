@@ -51,7 +51,7 @@ export function encodeHeaderText(text: string): string {
     .join(`${CRLF} `);
 }
 
-export function formatAddress(addr: string, name?: string): string {
+function formatAddress(addr: string, name?: string): string {
   const a = address(addr);
   if (!name) return a;
   const display = ASCII.test(name)

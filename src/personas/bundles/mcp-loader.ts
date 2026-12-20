@@ -359,7 +359,7 @@ export function findServer(
 /**
  * Get all server IDs
  */
-export function getServerIds(config: BundleMCPConfig | null): string[] {
+function getServerIds(config: BundleMCPConfig | null): string[] {
   if (!config) return [];
   return config.servers.map((s) => s.id);
 }

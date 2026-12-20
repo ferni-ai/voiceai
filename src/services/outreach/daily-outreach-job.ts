@@ -301,7 +301,7 @@ export async function runDailyOutreachJob(
  * Reset weekly counters for all users
  * Should be called weekly (e.g., Sunday at midnight)
  */
-export function resetWeeklyOutreachCounters(): void {
+function resetWeeklyOutreachCounters(): void {
   const engine = getOutreachDecisionEngine();
   engine.resetWeeklyCounters();
   log.info('📊 Weekly outreach counters reset');

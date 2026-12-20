@@ -78,7 +78,7 @@ function zoneOffset(instant: Date, timeZone: string): number {
 }
 
 /** The instant the clock in `timeZone` shows this wall time. */
-export function instantOfWallClock(w: WallClock, timeZone: string): Date {
+function instantOfWallClock(w: WallClock, timeZone: string): Date {
   const guess = Date.UTC(w.year, w.month - 1, w.day, w.hour, w.minute);
   const first = guess - zoneOffset(new Date(guess), timeZone);
   // Re-check at the candidate: across a DST change the offset differs.

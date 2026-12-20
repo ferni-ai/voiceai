@@ -39,7 +39,7 @@ import {
 } from './on-it-copy.js';
 
 export const DONE_DAYS = 7;
-export const MAX_ROWS = 20;
+const MAX_ROWS = 20;
 
 /** One row as the app shows it. Mapped field by field, never a spread of a stored row. */
 export interface OnItRow {

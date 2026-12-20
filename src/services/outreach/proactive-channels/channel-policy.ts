@@ -91,7 +91,7 @@ function quietWindows(prefs: unknown): QuietWindow[] {
 }
 
 /** True during the user's quiet hours in their own time zone. */
-export function inQuietHours(prefs: unknown, timezone: string, now: Date): boolean {
+function inQuietHours(prefs: unknown, timezone: string, now: Date): boolean {
   const min = localMinutes(now, timezone);
   return quietWindows(prefs).some(({ startMin: s, endMin: e }) =>
     s <= e ? min >= s && min < e : min >= s || min < e

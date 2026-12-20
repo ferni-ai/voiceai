@@ -32,7 +32,7 @@ export const OVERDUE_MS = 7 * 24 * HOUR;
 export const backoffMs = (attempts: number): number =>
   Math.min(6 * HOUR * 2 ** (attempts - 1), 48 * HOUR);
 export const BUDGET_STATEMENTS = 24;
-export const BUDGET_MS = 60_000;
+const BUDGET_MS = 60_000;
 const BATCH = 500;
 const QUERY_URL = 'https://bigquery.googleapis.com/bigquery/v2/projects/johnb-2025/queries';
 

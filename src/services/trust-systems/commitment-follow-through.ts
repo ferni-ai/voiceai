@@ -28,7 +28,7 @@ const log = createLogger({ module: 'CommitmentFollowThrough' });
 /** An offer only counts if Ferni asks within this long. */
 const OFFER_TTL_MS = 10 * 60 * 1000;
 /** A reply this long after the question is no longer an answer to it. */
-export const ANSWER_WINDOW_MS = 30 * 60 * 1000;
+const ANSWER_WINDOW_MS = 30 * 60 * 1000;
 
 export type FollowUpOutcome = 'done' | 'not_done' | 'deflected' | 'unanswered';
 

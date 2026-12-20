@@ -13,7 +13,7 @@ import { topicOnlyQuery } from './topic-query.js';
 import { isMemberIdentity } from '../identity/member-identity.js';
 
 /** Preference categories that say what fits a coaching resource. */
-export const FIT_CATEGORIES = [
+const FIT_CATEGORIES = [
   'learning_goal',
   'skill_building',
   'exercise_routine',

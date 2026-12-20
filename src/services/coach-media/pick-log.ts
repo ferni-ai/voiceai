@@ -41,7 +41,7 @@ export interface PickRecord {
 }
 
 /** Picks read for taste. */
-export const TASTE_WINDOW = 50;
+const TASTE_WINDOW = 50;
 
 function picks(userId: string) {
   return getFirestoreDb()?.collection('bogle_users').doc(userId).collection('coach_media_picks');

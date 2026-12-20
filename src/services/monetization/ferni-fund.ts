@@ -379,7 +379,7 @@ export function hasContributed(userId: string): boolean {
 /**
  * Natural prompts for fund contribution opportunities
  */
-export const FUND_PROMPTS = {
+const FUND_PROMPTS = {
   /** When user expresses gratitude */
   userGrateful: [
     "I'm so glad I could help. If you ever want to pay it forward, the Ferni Fund helps others have conversations like ours. No pressure - your growth is thanks enough.",

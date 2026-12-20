@@ -110,7 +110,7 @@ export async function prepareMoreSeeds(
 }
 
 /** The balance an account has now (after this transaction's commits so far). */
-export function balanceOf(state: LedgerState): number {
+function balanceOf(state: LedgerState): number {
   return state.balance;
 }
 

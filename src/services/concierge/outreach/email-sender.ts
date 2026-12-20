@@ -279,6 +279,6 @@ Reply directly to respond to this request.`;
 }
 
 // Factory function
-export function createEmailSender(options: EmailSenderOptions): EmailSender {
+function createEmailSender(options: EmailSenderOptions): EmailSender {
   return new EmailSender(options);
 }

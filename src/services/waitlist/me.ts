@@ -30,7 +30,7 @@ export interface WaitlistMe {
   foundingWave: number | null;
 }
 
-export function meView(
+function meView(
   e: QueueEntry | null,
   position: number | null,
   settings: WaitlistSettings,

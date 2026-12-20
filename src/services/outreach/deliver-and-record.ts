@@ -30,7 +30,7 @@ export interface OrchestratedSend {
 }
 
 /** Sends that are alerts, not outreach: quiet hours never hold them. */
-export const URGENT_REASONS: ReadonlySet<string> = new Set(['family_checkin_urgent']);
+const URGENT_REASONS: ReadonlySet<string> = new Set(['family_checkin_urgent']);
 
 /** The attempt's channel: calls are stored as 'voice'. */
 function attemptChannel(channel: OrchestratedSend['channel']): OutreachAttemptEntity['channel'] {

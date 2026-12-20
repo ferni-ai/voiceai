@@ -54,7 +54,7 @@ async function ownVerifiedPhone(userId: string): Promise<string | undefined> {
   return resolveCheckinPhone(userId, doc, deps);
 }
 
-export function defaultOwnerCallOptInDeps(): OwnerCallOptInDeps {
+function defaultOwnerCallOptInDeps(): OwnerCallOptInDeps {
   return {
     verifiedPhone: ownVerifiedPhone,
     consent: defaultConsentDeps(),

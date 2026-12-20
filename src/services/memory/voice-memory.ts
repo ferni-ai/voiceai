@@ -87,10 +87,10 @@ export const VOICE_MISMATCH_THRESHOLD = 0.4;
 export const VOICE_MATCH_THRESHOLD = 0.75;
 
 /** Between mismatch and match, we're uncertain - don't challenge */
-export const VOICE_UNCERTAIN_THRESHOLD = 0.55;
+const VOICE_UNCERTAIN_THRESHOLD = 0.55;
 
 /** Minimum threshold for "your voice sounds familiar" suggestions */
-export const VOICE_SUGGEST_THRESHOLD = 0.6;
+const VOICE_SUGGEST_THRESHOLD = 0.6;
 
 // ============================================================================
 // AUDIO FEATURE EXTRACTION

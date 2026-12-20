@@ -12,7 +12,7 @@
  */
 import { getFirestoreDb } from '../../utils/firestore-utils.js';
 
-export function isSavedInterestsOn(env: Record<string, string | undefined> = process.env): boolean {
+function isSavedInterestsOn(env: Record<string, string | undefined> = process.env): boolean {
   return env.SAVED_INTERESTS === 'on';
 }
 

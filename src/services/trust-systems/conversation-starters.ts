@@ -85,14 +85,14 @@ export interface UpcomingEvent {
   userAnticipation?: 'excited' | 'nervous' | 'dreading' | 'neutral';
 }
 
-export interface GrowthPattern {
+interface GrowthPattern {
   id: string;
   type: string;
   description: string;
   reflectedYet: boolean;
 }
 
-export interface CallbackMoment {
+interface CallbackMoment {
   id: string;
   type: string;
   content: string;

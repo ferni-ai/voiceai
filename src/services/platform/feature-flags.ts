@@ -333,7 +333,7 @@ export async function resetToDefaults(): Promise<void> {
 /**
  * Initialize feature flags from Firestore
  */
-export async function initializeFeatureFlags(): Promise<void> {
+async function initializeFeatureFlags(): Promise<void> {
   if (cacheInitialized) return;
 
   try {

@@ -553,7 +553,7 @@ export function getOutreachDashboard(): {
 // EXPORTS
 // ============================================================================
 
-export const outreachAnalytics = {
+const outreachAnalytics = {
   recordEvent: recordOutreachEvent,
   recordResponse: recordOutreachResponse,
   getMetrics: getOutreachMetrics,

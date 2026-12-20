@@ -70,7 +70,7 @@ export interface ProactiveInsight {
   confidence: number; // 0-1
 }
 
-export interface InsightBatch {
+interface InsightBatch {
   userId: string;
   insights: ProactiveInsight[];
   fetchedAt: Date;
@@ -626,7 +626,7 @@ async function saveInsight(userId: string, insight: ProactiveInsight): Promise<v
 /**
  * Clear session-scoped data.
  */
-export function clearSessionInsights(userId: string): void {
+function clearSessionInsights(userId: string): void {
   surfacedThisSession.delete(userId);
 }
 

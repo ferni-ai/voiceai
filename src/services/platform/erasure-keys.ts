@@ -54,7 +54,7 @@ export const emailDocId = (email: string): string =>
   Buffer.from(email).toString('base64').replace(/[/+=]/g, '_');
 
 /** Firestore's limit on the values of an 'in' or 'array-contains-any' query */
-export const IN_LIMIT = 30;
+const IN_LIMIT = 30;
 
 export const chunks = <T>(values: readonly T[], size = IN_LIMIT): T[][] => {
   const out: T[][] = [];

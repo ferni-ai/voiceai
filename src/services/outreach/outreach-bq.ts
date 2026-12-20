@@ -16,7 +16,7 @@ type TextResult = { sent: boolean; reason?: TextSkip | OnBehalfSkip };
 
 // Compile-time: every code these producers can send is on its BigQuery allowlist (bq-fields.ts).
 type Covers<T, U> = [T] extends [U] ? true : never;
-export const ALLOWLIST_COVERS: true[] = [
+const ALLOWLIST_COVERS: true[] = [
   true satisfies Covers<TextSkip | OnBehalfSkip, BqEnum<'reason'>>,
   true satisfies Covers<TextKind | ProactiveTrigger['kind'], BqEnum<'kind'>>,
   true satisfies Covers<ProactiveChannel, BqEnum<'channel'>>,

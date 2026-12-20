@@ -16,7 +16,7 @@ import type { ProactiveDeps } from './proactive-tick.js';
 import { canPlaceCalls, placeSelfCall } from './self-call.js';
 
 /** Two proactive texts to one person or phone (overlapping runs, a shared number) at least this far apart. */
-export const PROACTIVE_TEXT_GAP_MS = 5 * 60 * 1000;
+const PROACTIVE_TEXT_GAP_MS = 5 * 60 * 1000;
 
 export function defaultProactiveDeps(): ProactiveDeps {
   return {

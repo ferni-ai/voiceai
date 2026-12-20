@@ -526,7 +526,7 @@ export async function notifyRollout(
   return getSlackNotifications().notifyRollout(featureId, status, details);
 }
 
-export async function notifyDeployment(
+async function notifyDeployment(
   service: string,
   status: 'started' | 'success' | 'failed',
   details: Parameters<SlackNotificationService['notifyDeployment']>[2]
@@ -534,7 +534,7 @@ export async function notifyDeployment(
   return getSlackNotifications().notifyDeployment(service, status, details);
 }
 
-export async function notifyIncident(
+async function notifyIncident(
   title: string,
   status: 'opened' | 'resolved',
   details: Parameters<SlackNotificationService['notifyIncident']>[2]
@@ -542,7 +542,7 @@ export async function notifyIncident(
   return getSlackNotifications().notifyIncident(title, status, details);
 }
 
-export async function notifyCrisisAlert(
+async function notifyCrisisAlert(
   details: Parameters<SlackNotificationService['notifyCrisisAlert']>[0]
 ): Promise<boolean> {
   return getSlackNotifications().notifyCrisisAlert(details);

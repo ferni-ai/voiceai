@@ -372,7 +372,7 @@ export function shouldInterruptForCalendar(context: AmbientCalendarContext): boo
 // EXPORTS
 // ============================================================================
 
-export const ambientCalendarAwareness = {
+const ambientCalendarAwareness = {
   getContext: getAmbientCalendarContext,
   generateInjection: generateAmbientContextInjection,
   generateSummary: generateAmbientSummaryForUser,

@@ -61,7 +61,7 @@ export function deliversOn(c: FerniCommitment, reply: string): boolean {
  * Mark the promises this reply follows through on. Returns the ids kept
  * (Ferni's promises) and asked (follow-ups on the user's commitments).
  */
-export async function recognizeFollowThrough(
+async function recognizeFollowThrough(
   userId: string,
   reply: string,
   now: Date = new Date()

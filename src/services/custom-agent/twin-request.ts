@@ -78,7 +78,7 @@ function lifeAndPeople(
  * The twin agent's profile, as talk-to-twin builds it (talk-to-twin.ui.ts buildTwinContext).
  * Its life events and people only under TWIN_CONVERSATION_V2.
  */
-export function twinProfileFromAgent(
+function twinProfileFromAgent(
   agent: CustomAgent,
   env: Env = process.env
 ): TwinResponseRequest['profile'] {

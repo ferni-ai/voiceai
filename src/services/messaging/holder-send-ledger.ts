@@ -21,7 +21,7 @@
 import { getFirestoreDb } from '../../utils/firestore-utils.js';
 
 export const HOLDER_SENDS = 'holder_verification_sends';
-export const SEND_GAP_MS = 10 * 60 * 1000;
+const SEND_GAP_MS = 10 * 60 * 1000;
 export const NUMBER_DAILY_CAP = 5;
 export const SPONSOR_DAILY_CAP = 20;
 

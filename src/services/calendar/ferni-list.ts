@@ -31,7 +31,7 @@ export function describeFerniList(
 }
 
 /** Ferni's list for the day, as "10:00 AM Lunch"; empty when there is nothing on it. */
-export async function ferniListToday(userId: string, now = new Date()): Promise<string> {
+async function ferniListToday(userId: string, now = new Date()): Promise<string> {
   return describeFerniList((await getDayOverview(userId, now)).events);
 }
 

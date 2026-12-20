@@ -31,7 +31,7 @@ import { createLogger } from '../../utils/safe-logger.js';
 const log = createLogger({ module: 'WsIdentity' });
 
 /** The non-secret subprotocol the server selects. */
-export const WS_PROTOCOL = 'ferni.v1';
+const WS_PROTOCOL = 'ferni.v1';
 const BEARER_PROTOCOL_PREFIX = 'bearer.';
 
 /**

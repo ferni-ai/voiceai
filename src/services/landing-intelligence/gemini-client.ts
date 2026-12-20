@@ -280,7 +280,7 @@ export function clearCache(): void {
   log.info('Cache cleared');
 }
 
-export function getCacheStats(): { size: number; keys: string[] } {
+function getCacheStats(): { size: number; keys: string[] } {
   return {
     size: responseCache.size,
     keys: Array.from(responseCache.keys()),

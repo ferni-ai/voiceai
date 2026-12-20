@@ -483,7 +483,7 @@ export function checkToolCache(
  * Check cache before executing a tool (async - includes L2 Redis lookup)
  * Use this for non-latency-critical paths where Redis lookup is acceptable
  */
-export async function checkToolCacheAsync(
+async function checkToolCacheAsync(
   sessionId: string,
   fn: string,
   args: Record<string, unknown>

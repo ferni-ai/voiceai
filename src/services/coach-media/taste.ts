@@ -18,7 +18,7 @@ import { plainTitle } from './pick-delivery.js';
 import type { Candidate } from './checked-pick.js';
 import type { PickRecord } from './pick-log.js';
 
-export const SHORT_SECONDS = 600;
+const SHORT_SECONDS = 600;
 
 export interface Taste {
   formats: Record<string, number>;

@@ -810,7 +810,7 @@ export function stopOpsOrchestrator(): void {
   log.info('Ops orchestrator stopped');
 }
 
-export function getOpsStatus(): OpsState & { config: OpsConfig } {
+function getOpsStatus(): OpsState & { config: OpsConfig } {
   return {
     ...state,
     config,
@@ -821,5 +821,5 @@ export function getOpsStatus(): OpsState & { config: OpsConfig } {
 // EXPORTS FOR INTEGRATION
 // ============================================================================
 
-export const recordLatency = recordLatencyInternal;
-export const recordRequest = recordRequestInternal;
+const recordLatency = recordLatencyInternal;
+const recordRequest = recordRequestInternal;

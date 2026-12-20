@@ -95,14 +95,14 @@ export interface ActiveUserContext {
   appBrowsingContext?: AppBrowsingContext;
 }
 
-export interface UnfinishedItem {
+interface UnfinishedItem {
   topic: string;
   context: string;
   detectedAt: Date;
   personaId?: string;
 }
 
-export interface AppBrowsingContext {
+interface AppBrowsingContext {
   /** Screens/features viewed recently */
   recentScreens: string[];
   /** Time spent on each screen (seconds) */

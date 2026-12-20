@@ -30,7 +30,7 @@
  */
 
 /** Characters no owner-written string keeps, except the joiners above. The `u` flag makes the property and astral ranges work. */
-export const UNSAFE_OWNER_CHARS = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\u{E0000}-\u{E007F}]/gu;
+const UNSAFE_OWNER_CHARS = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\u{E0000}-\u{E007F}]/gu;
 
 /** Format and tag characters, which are removed without leaving a space. */
 const INVISIBLE = /[\p{Cf}\u{E0000}-\u{E007F}]/u;

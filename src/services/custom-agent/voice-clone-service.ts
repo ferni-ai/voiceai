@@ -112,7 +112,7 @@ interface CartesiaVoiceCloneResponse {
 /**
  * Analyze audio file for voice cloning suitability
  */
-export async function analyzeAudio(audioBuffer: ArrayBuffer): Promise<AudioAnalysis> {
+async function analyzeAudio(audioBuffer: ArrayBuffer): Promise<AudioAnalysis> {
   // In production, this would use a proper audio analysis library
   // For now, we estimate based on file size and header info
 
