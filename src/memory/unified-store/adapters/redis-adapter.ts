@@ -115,10 +115,11 @@ export class RedisAdapter implements CacheStoreAdapter {
 
     try {
       // Dynamic import of redis (optional dependency)
-      let redis: { createClient: (options: { url: string | undefined }) => unknown } | null = null;
+      type RedisModule = { createClient: (options: { url: string | undefined }) => unknown };
+      let redis: RedisModule | null = null;
       try {
-        // @ts-expect-error - redis is an optional dependency
-        redis = await import('redis');
+        const redisPkg = 'redis';
+        redis = (await import(/* @vite-ignore */ redisPkg)) as RedisModule;
       } catch {
         log.warn('Redis module not available, using fallback');
         this.usingFallback = true;
