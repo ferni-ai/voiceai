@@ -35,17 +35,17 @@ import {
 import { toast } from './whisper.ui.js';
 
 const SMART_HOME_CSS_TOKENS: SmartHomeCssTokens = {
-  c1: 'rgba(44, 37, 32, 0.75)',
+  c1: 'var(--color-utility-backdrop, rgba(44, 37, 32, 0.75))',
   c2: 'var(--color-bg-elevated, #FFFDFB)',
   c3: 'var(--color-border-subtle, rgba(44, 37, 32, 0.08))',
-  c4: 'rgba(0, 0, 0, 0.12)',
+  c4: 'var(--shadow-xl, 0 8px 32px rgba(0, 0, 0, 0.12))',
   c5: 'var(--persona-tint, rgba(74, 103, 65, 0.1))',
   c6: 'var(--color-text-primary, #2C2520)',
   c7: 'var(--color-text-muted, #8A8178)',
   c8: 'var(--color-bg-hover, rgba(44, 37, 32, 0.05))',
   c9: 'var(--color-text-secondary, #5C5650)',
   c10: 'var(--color-bg-card, #FFFFFF)',
-  c11: 'rgba(0, 0, 0, 0.08)',
+  c11: 'var(--shadow-md, 0 4px 12px rgba(0, 0, 0, 0.08))',
   c12: 'var(--color-ferni, #4a6741)',
   c13: 'var(--persona-tint, rgba(74, 103, 65, 0.05))',
   c14: 'var(--color-bg-hover-strong, rgba(44, 37, 32, 0.1))',
