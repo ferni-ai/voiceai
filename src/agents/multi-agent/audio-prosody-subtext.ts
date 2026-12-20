@@ -184,7 +184,11 @@ export class AudioProsodySubtextTracker {
     }
   }
 
-  summarize(transcript: string, env: Env = process.env): ProsodySubtextProfile | null {
+  summarize(
+    transcript: string,
+    env: Env = process.env,
+    skipBaselineUpdate = false
+  ): ProsodySubtextProfile | null {
     if (!audioDirectProsodyVectorOn(env) || this.samples.length === 0) return null;
 
     const n = this.samples.length;
@@ -200,7 +204,9 @@ export class AudioProsodySubtextTracker {
     const scene = this.lastSceneEvent;
 
     const scalars = { energyDb, speechRateWps: rate, glottalCreak: creak };
-    const personalDelta = evaluatePersonalVocalDelta(this.userId, scalars, env);
+    const personalDelta = skipBaselineUpdate
+      ? null
+      : evaluatePersonalVocalDelta(this.userId, scalars, env);
 
     const { label, read } = classifyProsodyLabel({
       transcript,
@@ -214,12 +220,10 @@ export class AudioProsodySubtextTracker {
       personalDelta,
     });
 
-    // Fold only clean non-distressed turns into the caller's rolling baseline
+    // Fold only clean, non-distressed owner turns into the caller's rolling baseline
     const isDistressed =
-      scene === 'sniffle_or_cry' ||
-      label === 'incongruent_guarded' ||
-      (label === 'heavy_exhausted' && Boolean(personalDelta?.calibrated));
-    updatePersonalVocalBaseline(this.userId, scalars, isDistressed, env);
+      scene === 'sniffle_or_cry' || label === 'incongruent_guarded' || label === 'heavy_exhausted';
+    updatePersonalVocalBaseline(this.userId, scalars, skipBaselineUpdate || isDistressed, env);
 
     const summary =
       `Acoustic prosody (${label}: F0 slope ${f0Slope} Hz/s, creak ${creak}, ${energyDb} dBFS, ` +

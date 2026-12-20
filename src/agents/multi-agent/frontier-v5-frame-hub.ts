@@ -25,6 +25,7 @@ import {
   rustBreathValleyBackchannelOn,
 } from './breath-valley-backchannel.js';
 import { queueSessionMicroBackchannel } from './duplex-living-dsp.js';
+import { isVoiceprintNonOwnerActive } from './room-voiceprint-tracker.js';
 
 const log = createLogger({ module: 'FrontierV5FrameHub' });
 
@@ -149,7 +150,8 @@ export function commitSessionProsodyTurn(
 ): void {
   const hub = hubs.get(session);
   if (!hub) return;
-  const profile = hub.prosody?.summarize(transcript, env) ?? null;
+  const skipBaselineUpdate = isVoiceprintNonOwnerActive(hub.sessionId);
+  const profile = hub.prosody?.summarize(transcript, env, skipBaselineUpdate) ?? null;
   if (profile && profile.label !== 'neutral') {
     recordSessionProsodySubtext(hub.sessionId, profile.summary);
   }
