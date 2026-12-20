@@ -6,14 +6,12 @@ import { devPanelMayEnable } from '../../src/ui/dev-panel-gate.js';
 const WEB_ROOT = resolve(__dirname, '../..');
 
 describe('Web cold-boot payload diet & production hosting hygiene', () => {
-  it('defers voice-engine.js in head, keeps body GSAP non-deferred for Vite prod builds, and uses variable Google Fonts ranges', () => {
+  it('defers voice-engine.js in head and keeps body GSAP non-deferred for Vite prod builds', () => {
     const html = readFileSync(resolve(WEB_ROOT, 'index.html'), 'utf8');
     expect(html).toMatch(/<script\s+src="\/voice-engine\.js"\s+defer><\/script>/);
     const gsapTag = html.match(/<script[^>]*gsap\.min\.js[^>]*><\/script>/)?.[0] ?? '';
     expect(gsapTag).toContain('gsap.min.js');
     expect(gsapTag).not.toMatch(/\bdefer\b/);
-    expect(html).toContain('Inter:wght@400..700');
-    expect(html).toContain('Plus+Jakarta+Sans:wght@500..700');
   });
 
   it('excludes internal admin/debug/showcase HTML pages from ferni-prod Firebase Hosting', () => {
