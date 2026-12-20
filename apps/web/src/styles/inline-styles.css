@@ -11660,7 +11660,8 @@ body.ambient-aurora {
   .avatar-container {
     width: min(200px, 100%);
     height: 200px;
-    margin: var(--space-sm) 0;
+    /* Scale margin for larger halo expansion */
+    margin: 50px;
   }
 
   #avatarRing {
