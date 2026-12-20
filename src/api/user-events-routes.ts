@@ -17,6 +17,7 @@ import {
 } from '../services/user-events/index.js';
 import { createLogger } from '../utils/safe-logger.js';
 import { requireAuth } from './auth-middleware.js';
+import { handleKvPrefixCacheAudit } from './frontier-kv-cache.js';
 import { handleCorsPreflightIfNeeded, sendError, sendJSON } from './helpers.js';
 
 const log = createLogger({ module: 'UserEventsRoutes' });
@@ -99,6 +100,10 @@ export async function handleUserEventsRoutes(
     if (pathname === '/api/user-events/stream' && req.method === 'GET') {
       handleStream(req, res, auth.userId);
       return true;
+    }
+
+    if (pathname === '/api/user-events/kv-cache-audit' && req.method === 'POST') {
+      return await handleKvPrefixCacheAudit(req, res);
     }
 
     sendError(res, 'Not found', 404);
