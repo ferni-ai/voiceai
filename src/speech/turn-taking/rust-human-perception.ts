@@ -277,10 +277,10 @@ export class RustHumanPerceptionSession {
       return;
     }
     this.secondaryStreak += 1;
-    // Unmistakable secondary speaker (< 0.45) blocks immediately; marginal 0.45-0.62 dips
-    // (e.g. unvoiced "Wait, sorry..." fricative onset) require 2 consecutive windows so they
-    // never blind acoustic duplex barge-in.
-    this.lastIsSecondary = scored.primarySpeakerScore < 0.45 || this.secondaryStreak >= 2;
+    // Unmistakable secondary speaker (< 0.35) blocks immediately; marginal 0.35-0.62 dips
+    // (e.g. urgent "Wait, sorry..." floor-take onset) require 2 consecutive windows so they
+    // never blind acoustic duplex barge-in on a single caller.
+    this.lastIsSecondary = scored.primarySpeakerScore < 0.35 || this.secondaryStreak >= 2;
   }
 
   private appendForSpeakerVerification(pcm: Int16Array, cleanPrimaryCandidate: boolean): void {

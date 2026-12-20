@@ -227,8 +227,10 @@ export function attachTurnOpeningSound(
     cancel();
   };
   const playEarly = (thinkingAt: number, skipTurn: boolean): void => {
-    // Words already at TTS mean audio in ~120 ms: a clip would only delay it.
-    if (!early || skipTurn || early.replyTextSince(userStartedAt)) return;
+    // Words already at TTS *after* commit mean audio in ~120 ms: a clip would only delay it.
+    // Check from `thinkingAt` (not `userStartedAt`) so pre-commit speculative/preemptive tokens
+    // that arrived while the caller was still speaking never suppress TURN_OPENING_EARLY.
+    if (!early || skipTurn || early.replyTextSince(thinkingAt)) return;
     if (slowSoundBlocksEarly(session)) return; // one sound a turn (opening-sound-ledger.ts)
     // Not right after a backchannel either: "mm-hm ... Mm".
     if (Date.now() - clips.lastPlayedAt() < TURN_OPENING.afterBackchannelMs) return;
@@ -280,7 +282,8 @@ export function attachTurnOpeningSound(
         return;
       }
       // The reply's audio exists already; its playback is about to start.
-      if (replyAudioSince(userStartedAt)) return;
+      // In early mode, ignore pre-commit speculative frames produced before `thinkingAt`.
+      if (replyAudioSince(early ? thinkingAt : userStartedAt)) return;
       if (early) {
         playEarly(thinkingAt, skipTurn);
         return;
