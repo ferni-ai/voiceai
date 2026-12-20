@@ -28,6 +28,7 @@ import {
 } from '../../../services/experiments/web-experiments.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { parseBody, sendJSON } from '../../helpers.js';
+import { handleFrontierSeqExpRoute } from '../../frontier-sequential-experiment.js';
 
 const log = createLogger({ module: 'AdminExperimentsAPI' });
 
@@ -66,6 +67,8 @@ export async function handleAdminExperimentsRoutes(
   const method = req.method?.toUpperCase();
 
   try {
+    if (await handleFrontierSeqExpRoute(req, res, pathname)) return true;
+
     // GET /api/v1/admin/experiments - List all
     if (pathname === BASE_PATH && method === 'GET') {
       const experiments = await getWebExperiments();
