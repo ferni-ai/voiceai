@@ -13,6 +13,7 @@ import { errorClass } from '../../../utils/error-class.js';
 import { getFirestoreDb } from '../../../utils/firestore-utils.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { handleCorsPreflightIfNeeded, sendError, sendJSON } from '../../helpers.js';
+import { handleFrontierEvalGateRoute } from '../../frontier-eval-gate.js';
 import {
   FIRESTORE_SLOW,
   readSoulTotals,
@@ -60,6 +61,7 @@ export async function handleAdminSoulStatsRoutes(
   pathname: string,
   deps: AdminSoulStatsDeps = defaultDeps
 ): Promise<boolean> {
+  if (await handleFrontierEvalGateRoute(req, res, pathname)) return true;
   if (pathname !== STATS_PATH) return false;
   if (handleCorsPreflightIfNeeded(req, res)) return true;
   if (req.method !== 'GET') return (sendError(res, 'Method not allowed', 405), true);
