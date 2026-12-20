@@ -12,6 +12,7 @@ import {
 import { initializeLiveBackchanneling } from '../live-backchanneling-integration.js';
 import { PERSONA_BACKCHANNEL_PROFILES } from '../persona-backchannel-profiles.js';
 import { backchannelsFor } from '../../shared/reaction-clips.js';
+import { noteCrisisRisk, resetCrisisCallRisk } from '../../../services/safety/crisis-call-risk.js';
 
 function synthFrame(loud: boolean, tick: number): AudioFrame {
   const data = new Int16Array(160);
@@ -23,6 +24,7 @@ function synthFrame(loud: boolean, tick: number): AudioFrame {
 
 describe('personaBackchannelProfile & persona-native backchanneling', () => {
   afterEach(() => {
+    resetCrisisCallRisk();
     vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
@@ -107,5 +109,54 @@ describe('personaBackchannelProfile & persona-native backchanneling', () => {
     }
     bc.cleanup();
     expect(played).toEqual(['Got it']);
+  });
+
+  it('keeps default soft clips and 7000ms heavy spacing on crisis-risk calls even with TEAM_VOICES=on', () => {
+    vi.useFakeTimers({ now: 3_000_000 });
+    vi.stubEnv('TEAM_VOICES', 'on');
+    // Roll 0.3 for jitter & probability (< 0.4), then 0.99 for pool index so Maya's 'I hear you' would be picked if unguarded
+    const rolls = [0.3, 0.3, 0.99];
+    let rollIdx = 0;
+    vi.spyOn(Math, 'random').mockImplementation(() => rolls[rollIdx++ % rolls.length]);
+    const sessionId = 'maya-crisis-bc-test';
+    noteCrisisRisk(sessionId);
+
+    expect(
+      pickBackchannel(true, 'Mm', () => 0.99, 'maya-santos', { TEAM_VOICES: 'on' }, true)
+    ).toBe('Mm-hmm');
+
+    const played: string[] = [];
+    const bc = initializeLiveBackchanneling(sessionId, 'maya-santos', {} as never, () => false, {
+      playClip: (text) => (played.push(text), true),
+    });
+    bc.onNewTurn();
+    let tick = 0;
+    const run = (loud: boolean, ms: number): void => {
+      for (let i = 0; i < ms / 10; i++, tick++) {
+        vi.advanceTimersByTime(10);
+        bc.processAudioFrame(synthFrame(loud, tick));
+      }
+    };
+
+    // First pause: plays only from default SOFT_BACKCHANNELS (never Maya's 'I hear you')
+    run(true, 3000);
+    run(false, 350);
+    expect(played).toHaveLength(1);
+    expect(SOFT_BACKCHANNELS).toContain(played[0]);
+    expect(played[0]).not.toBe('I hear you');
+
+    // 6.6s later (< 7000ms default heavyMinIntervalMs): must NOT fire even though Maya's normal interval is 4.5s
+    run(true, 6200);
+    run(false, 350);
+    expect(played).toHaveLength(1);
+
+    // 1.0s more (> 7000ms total): plays a second default soft clip (reset roll sequence for pause #3)
+    rollIdx = 0;
+    run(true, 1000);
+    run(false, 350);
+    expect(played).toHaveLength(2);
+    expect(SOFT_BACKCHANNELS).toContain(played[1]);
+    expect(played[1]).not.toBe('I hear you');
+    bc.cleanup();
   });
 });

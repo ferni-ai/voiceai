@@ -72,7 +72,7 @@ export const PERSONA_BACKCHANNEL_PROFILES: Readonly<Record<string, PersonaBackch
       minIntervalMs: 4500,
       probability: 0.65,
       emotionalProbability: 0.45,
-      heavyMinIntervalMs: 6500,
+      heavyMinIntervalMs: 7000,
     },
     neutral: ['Mhm', 'Yeah', 'Okay', 'Mm-hmm', 'Right'],
     soft: ['Mm', 'Mhm', 'I hear you'],
@@ -96,7 +96,7 @@ export const PERSONA_BACKCHANNEL_PROFILES: Readonly<Record<string, PersonaBackch
       minIntervalMs: 4200,
       probability: 0.68,
       emotionalProbability: 0.44,
-      heavyMinIntervalMs: 6800,
+      heavyMinIntervalMs: 7000,
     },
     neutral: ['Uh-huh', 'Yeah', 'Oh!', 'Mm-hmm', 'Yes!'],
     soft: ['Mm', 'Mhm', 'Mm-hmm'],
@@ -141,13 +141,15 @@ export const PERSONA_BACKCHANNEL_PROFILES: Readonly<Record<string, PersonaBackch
 
 /**
  * Resolve a persona's backchannel cadence and clip pools.
- * Returns Ferni's default profile whenever `TEAM_VOICES` is off or persona is unknown.
+ * Returns Ferni's default profile whenever `heavy` (crisis/grave call) is true,
+ * `TEAM_VOICES` is off, or persona is unknown so crisis-risk calls stay unchanged.
  */
 export function personaBackchannelProfile(
   personaId?: string,
-  env: Env = process.env
+  env: Env = process.env,
+  heavy = false
 ): PersonaBackchannelProfile {
-  if (!personaId || !flagOn('TEAM_VOICES', env)) return DEFAULT_PROFILE;
+  if (heavy || !personaId || !flagOn('TEAM_VOICES', env)) return DEFAULT_PROFILE;
   const key = personaId.trim().toLowerCase();
   return PERSONA_BACKCHANNEL_PROFILES[key] ?? DEFAULT_PROFILE;
 }

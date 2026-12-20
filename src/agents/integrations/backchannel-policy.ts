@@ -71,15 +71,16 @@ export function decideBackchannel(
 const NEUTRAL = DEFAULT_NEUTRAL_POOL;
 const SOFT = DEFAULT_SOFT_POOL;
 
-/** Pick a clip text, avoiding the last one used (persona-aware when TEAM_VOICES=on). */
+/** Pick a clip text, avoiding the last one used (persona-aware when TEAM_VOICES=on, default on heavy/crisis). */
 export function pickBackchannel(
   emotional: boolean,
   last: string | null,
   random: () => number = Math.random,
   personaId?: string,
-  env: Env = process.env
+  env: Env = process.env,
+  heavy = false
 ): string {
-  const profile = personaBackchannelProfile(personaId, env);
+  const profile = personaBackchannelProfile(personaId, env, heavy);
   const base = emotional ? profile.soft : profile.neutral;
   const pool = base.filter((p) => p !== last);
   return pool[Math.floor(random() * pool.length)] ?? pool[0];

@@ -286,7 +286,7 @@ export function initializeLiveBackchanneling<T>(
       }
       return;
     }
-    const bcProfile = personaBackchannelProfile(state.personaId);
+    const bcProfile = personaBackchannelProfile(state.personaId, process.env, heavy);
     const decision = decideBackchannel(
       {
         turnCount: state.turnCount,
@@ -324,10 +324,12 @@ export function initializeLiveBackchanneling<T>(
       const tokens = soft ? bcProfile.soft : bcProfile.neutral;
       text = bag.play(fitting, tokens, takes, (t) => playClip(t, at));
     } else {
-      text = fitting ?? pickBackchannel(soft, lastClip, Math.random, state.personaId);
+      text =
+        fitting ??
+        pickBackchannel(soft, lastClip, Math.random, state.personaId, process.env, heavy);
       let played = playClip(text, at);
       if (!played && fitting !== null) {
-        text = pickBackchannel(soft, lastClip, Math.random, state.personaId);
+        text = pickBackchannel(soft, lastClip, Math.random, state.personaId, process.env, heavy);
         played = playClip(text, at);
       }
       if (!played) text = null;
