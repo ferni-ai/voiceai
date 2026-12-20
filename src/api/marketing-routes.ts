@@ -13,8 +13,17 @@ import { MarketingStorage } from '../tools/domains/marketing/storage.js';
 import { requireAdmin } from './auth-middleware.js';
 import { getLogger } from '../utils/safe-logger.js';
 import { createOAuthStateManager } from '../utils/ddos-protection.js';
+import { handleFrontierBiTemporalMemoryRoute } from '../servers/api/routes/frontier-bitemporal-memory.js';
 
 const log = getLogger();
+
+async function dispatchBitemporalMemory(
+  req: IncomingMessage,
+  res: ServerResponse,
+  pathname: string
+): Promise<boolean> {
+  return handleFrontierBiTemporalMemoryRoute(req, res, pathname);
+}
 
 // Centralized OAuth state management with automatic cleanup and memory limits
 const oauthStates = createOAuthStateManager<{ userId: string; platform: string }>(10 * 60 * 1000); // 10 minute expiry
@@ -44,6 +53,8 @@ export async function handleMarketingRoutes(
     const auth = await requireAdmin(req, res);
     if (!auth) return true;
   }
+
+  if (await dispatchBitemporalMemory(req, res, pathname)) return true;
 
   // ============================================================================
   // OAuth - Twitter
