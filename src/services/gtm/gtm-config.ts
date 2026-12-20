@@ -160,4 +160,4 @@ export const OPTIMAL_PUBLISH_TIMES = {
 /**
  * Days to skip posting (e.g., weekends for B2B)
  */
-export const SKIP_DAYS = process.env.GTM_SKIP_DAYS?.split(',').map(Number) || []; // e.g., [0, 6] for weekends
+const SKIP_DAYS = process.env.GTM_SKIP_DAYS?.split(',').map(Number) || []; // e.g., [0, 6] for weekends

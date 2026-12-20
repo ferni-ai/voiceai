@@ -36,7 +36,7 @@ import {
 // TYPES
 // ============================================================================
 
-export interface DailyBriefing {
+interface DailyBriefing {
   date: Date;
   weather?: WeatherInfo;
   tasks: TaskSummary;

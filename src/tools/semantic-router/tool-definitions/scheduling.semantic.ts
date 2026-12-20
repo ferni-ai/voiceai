@@ -651,7 +651,7 @@ export const saveContactInfoTool: SemanticToolDefinition = {
 // INTELLIGENT SCHEDULING: GET OPTIMAL SEND TIME
 // ============================================================================
 
-export const getOptimalSendTimeTool: SemanticToolDefinition = {
+const getOptimalSendTimeTool: SemanticToolDefinition = {
   id: 'scheduling_optimal_time',
   name: 'Get Optimal Send Time',
   description:
@@ -748,7 +748,7 @@ export const getOptimalSendTimeTool: SemanticToolDefinition = {
 // INTELLIGENT SCHEDULING: SCHEDULE AT BEST TIME
 // ============================================================================
 
-export const scheduleAtBestTimeTool: SemanticToolDefinition = {
+const scheduleAtBestTimeTool: SemanticToolDefinition = {
   id: 'scheduling_best_time',
   name: 'Schedule At Best Time',
   description: 'Remind the user (not the contact) to reach someone when they usually respond.',

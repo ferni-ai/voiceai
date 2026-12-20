@@ -30,7 +30,7 @@ const logger = createLogger({ module: 'VoicePrint' });
 // TYPES
 // ============================================================================
 
-export interface VoiceBaseline {
+interface VoiceBaseline {
   /** Average pitch in Hz */
   avgPitchHz: number;
   /** Pitch range [min, max] in Hz */
@@ -73,7 +73,7 @@ export interface VoiceDeviation {
   confidence: number;
 }
 
-export interface EmotionalSignature {
+interface EmotionalSignature {
   emotion: string;
   deviation: VoiceDeviation;
   sampleCount: number;
@@ -710,7 +710,7 @@ export function resetVoicePrintEngine(userId: string): void {
   }
 }
 
-export function resetAllVoicePrintEngines(): void {
+function resetAllVoicePrintEngines(): void {
   engines.clear();
 }
 

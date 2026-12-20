@@ -64,7 +64,7 @@ export interface TrackedPrediction {
 }
 
 /** Calibration statistics */
-export interface CalibrationStats {
+interface CalibrationStats {
   bucketStart: number; // e.g., 0.7 for 70-80% confidence
   bucketEnd: number;
   predictedPositive: number;
@@ -632,7 +632,7 @@ export function getReinforcementDataForPersistence(
 /**
  * Load reinforcement state from Firestore (async, called on first access)
  */
-export async function loadReinforcementFromFirestore(userId: string): Promise<void> {
+async function loadReinforcementFromFirestore(userId: string): Promise<void> {
   if (isUserLoaded(userId, 'reinforcement')) return;
 
   try {

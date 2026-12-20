@@ -35,7 +35,7 @@ export interface SanitizerStateSync {
 }
 
 /** Result from processing a chunk */
-export interface ProcessedChunkResult {
+interface ProcessedChunkResult {
   /** Text to emit (if any) */
   emit: string | null;
   /** Whether output should be suppressed */

@@ -48,7 +48,7 @@ export type ServiceId = string | symbol;
 /**
  * Interface for services that need cleanup
  */
-export interface Disposable {
+interface Disposable {
   dispose(): void | Promise<void>;
 }
 

@@ -71,7 +71,7 @@ interface CartesiaLocalizeRequest {
 }
 
 /** Cartesia's localizable accent id for each English accent (GET /accents, 2026-10-12). */
-export const ACCENT_TO_CARTESIA_ACCENT: Record<EnglishAccent, string> = {
+const ACCENT_TO_CARTESIA_ACCENT: Record<EnglishAccent, string> = {
   american: 'general-american',
   british: 'british',
   australian: 'australian',

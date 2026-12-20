@@ -529,7 +529,7 @@ export function resetAllEngagementScorers(): void {
   engagementScorerRegistry.resetAll();
 }
 
-export function getActiveEngagementScorerCount(): number {
+function getActiveEngagementScorerCount(): number {
   return engagementScorerRegistry.getActiveCount();
 }
 

@@ -64,7 +64,7 @@ export function getConfiguredProviders(): CalendarProviderAdapter[] {
 /**
  * Check if a provider is configured
  */
-export function isProviderConfigured(provider: CalendarProvider): boolean {
+function isProviderConfigured(provider: CalendarProvider): boolean {
   if (provider === 'ferni') return true; // Native is always "configured"
 
   const adapter = getProvider(provider);

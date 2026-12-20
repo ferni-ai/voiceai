@@ -502,7 +502,7 @@ export function getMemoryMonitor(): MemoryMonitor {
 /**
  * Start memory monitoring
  */
-export function startMemoryMonitoring(config?: Partial<MemoryMonitorConfig>): void {
+function startMemoryMonitoring(config?: Partial<MemoryMonitorConfig>): void {
   if (monitor) {
     monitor.stop();
   }
@@ -522,7 +522,7 @@ export function stopMemoryMonitoring(): void {
 /**
  * Get current memory metrics
  */
-export async function getMemoryMetrics(): Promise<MemoryMetrics> {
+async function getMemoryMetrics(): Promise<MemoryMetrics> {
   return getMemoryMonitor().getMetrics();
 }
 

@@ -864,7 +864,7 @@ function determineMatchPath(match: ToolMatch): 'pattern' | 'keyword' | 'embeddin
  * Human-readable description of each routing path.
  * Useful for logging and debugging.
  */
-export const ROUTING_PATH_DESCRIPTIONS: Record<RoutingPath, string> = {
+const ROUTING_PATH_DESCRIPTIONS: Record<RoutingPath, string> = {
   semantic_auto_execute: '🚀 Semantic Router auto-executed tool (LLM bypassed)',
   semantic_hint: '💡 Semantic Router hinted tool to LLM',
   semantic_confirm: '❓ Semantic Router requested user confirmation',
@@ -881,11 +881,7 @@ export const ROUTING_PATH_DESCRIPTIONS: Record<RoutingPath, string> = {
  * @param toolId - Optional tool ID if a tool was involved
  * @param confidence - Optional confidence score
  */
-export function getRoutingPathSummary(
-  path: RoutingPath,
-  toolId?: string,
-  confidence?: number
-): string {
+function getRoutingPathSummary(path: RoutingPath, toolId?: string, confidence?: number): string {
   const base = ROUTING_PATH_DESCRIPTIONS[path];
 
   if (toolId && confidence !== undefined) {

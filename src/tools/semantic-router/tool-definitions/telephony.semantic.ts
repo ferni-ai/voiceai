@@ -197,7 +197,7 @@ export const makeCallTool: SemanticToolDefinition = {
 // CONVERSATIONAL CALL (Ferni talks to someone)
 // ============================================================================
 
-export const conversationalCallTool: SemanticToolDefinition = {
+const conversationalCallTool: SemanticToolDefinition = {
   id: 'telephony_converse',
   name: 'Conversational Call',
   description:
@@ -399,7 +399,7 @@ export const conversationalCallTool: SemanticToolDefinition = {
 // CALL ON BEHALF (Agent handles full conversation)
 // ============================================================================
 
-export const callOnBehalfTool: SemanticToolDefinition = {
+const callOnBehalfTool: SemanticToolDefinition = {
   id: 'telephony_call_on_behalf',
   name: 'Call On Behalf',
   description:

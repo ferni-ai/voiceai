@@ -634,7 +634,7 @@ export function getCrossSessionVoiceEngine(
   return engines.get(userId)!;
 }
 
-export function resetCrossSessionVoiceEngine(userId: string): void {
+function resetCrossSessionVoiceEngine(userId: string): void {
   const engine = engines.get(userId);
   if (engine) {
     engine.reset();
@@ -642,7 +642,7 @@ export function resetCrossSessionVoiceEngine(userId: string): void {
   }
 }
 
-export function resetAllCrossSessionVoiceEngines(): void {
+function resetAllCrossSessionVoiceEngines(): void {
   engines.clear();
 }
 

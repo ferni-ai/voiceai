@@ -188,7 +188,7 @@ export const DISENGAGEMENT_PATTERNS = [
 /**
  * Single-word disengagement responses
  */
-export const DISENGAGEMENT_WORDS = new Set([
+const DISENGAGEMENT_WORDS = new Set([
   'yeah',
   'ok',
   'okay',

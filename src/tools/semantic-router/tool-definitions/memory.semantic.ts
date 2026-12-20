@@ -293,7 +293,7 @@ export const peopleMemoryTool: SemanticToolDefinition = {
 // SURFACE RELEVANT MEMORY (Better-Than-Human)
 // ============================================================================
 
-export const surfaceMemoryTool: SemanticToolDefinition = {
+const surfaceMemoryTool: SemanticToolDefinition = {
   id: 'memory_surface',
   name: 'Surface Relevant Memory',
   description:
@@ -395,7 +395,7 @@ export const surfaceMemoryTool: SemanticToolDefinition = {
 // PREDICT USER NEED (Better-Than-Human)
 // ============================================================================
 
-export const predictNeedTool: SemanticToolDefinition = {
+const predictNeedTool: SemanticToolDefinition = {
   id: 'memory_predict',
   name: 'Predict User Need',
   description:

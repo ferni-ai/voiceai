@@ -46,9 +46,9 @@ export type AmbientSound =
   | 'music' // Background music
   | 'nature'; // Birds, rain, etc.
 
-export type LocationType = 'home' | 'car' | 'public' | 'work' | 'outside' | 'unknown';
+type LocationType = 'home' | 'car' | 'public' | 'work' | 'outside' | 'unknown';
 
-export type PrivacyLevel = 'private' | 'semi_private' | 'public';
+type PrivacyLevel = 'private' | 'semi_private' | 'public';
 
 export interface AmbientAdaptation {
   /** Conversation implications */
@@ -738,7 +738,7 @@ export function resetAmbientAwarenessEngine(sessionId: string): void {
   }
 }
 
-export function resetAllAmbientAwarenessEngines(): void {
+function resetAllAmbientAwarenessEngines(): void {
   engines.clear();
 }
 

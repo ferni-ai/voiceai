@@ -138,7 +138,7 @@ function formatRestaurantResults(restaurants: Restaurant[], params: SearchParams
  * Since we don't have direct API access to OpenTable/Resy,
  * we help users make reservations by providing the info they need
  */
-export function getReservationHelp(
+function getReservationHelp(
   restaurantName: string,
   partySize: number,
   date: string,

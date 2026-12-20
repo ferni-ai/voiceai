@@ -29,7 +29,7 @@ const logger = getLogger().child({ service: 'dora-metrics' });
 // TYPES
 // ============================================================================
 
-export interface Deployment {
+interface Deployment {
   id: string;
   timestamp: string;
   commitSha: string;
@@ -44,7 +44,7 @@ export interface Deployment {
   metadata?: Record<string, unknown>;
 }
 
-export interface Incident {
+interface Incident {
   id: string;
   title: string;
   severity: 'critical' | 'major' | 'minor';
@@ -57,7 +57,7 @@ export interface Incident {
   affectedServices: string[];
 }
 
-export interface DORASnapshot {
+interface DORASnapshot {
   // Deployment Frequency
   deploymentsLast24h: number;
   deploymentsLast7d: number;

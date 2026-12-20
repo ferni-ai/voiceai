@@ -31,7 +31,7 @@ export type AcknowledgmentCategory =
   | 'remembering'; // Memory recall
 
 /** Tool-to-category mapping */
-export type ToolCategoryMap = Record<string, AcknowledgmentCategory>;
+type ToolCategoryMap = Record<string, AcknowledgmentCategory>;
 
 /** Persona acknowledgment set */
 export interface PersonaAcknowledgments {
@@ -621,7 +621,7 @@ function getPersonaAcknowledgments(personaId: string): PersonaAcknowledgments {
 /**
  * Preload persona bundle acknowledgments (call on session start)
  */
-export async function preloadPersonaAcknowledgments(personaId: string): Promise<void> {
+async function preloadPersonaAcknowledgments(personaId: string): Promise<void> {
   await loadPersonaBundleAcknowledgments(personaId);
 }
 

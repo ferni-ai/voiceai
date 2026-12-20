@@ -535,13 +535,13 @@ export function resetAmbientAwareness(sessionId: string): void {
   ambientAwarenessRegistry.reset(sessionId);
 }
 
-export function getActiveAmbientAwarenessCount(): number {
+function getActiveAmbientAwarenessCount(): number {
   return ambientAwarenessRegistry.getActiveCount();
 }
 
 /**
  * Reset all instances
  */
-export function resetAllAmbientAwareness(): void {
+function resetAllAmbientAwareness(): void {
   ambientAwarenessRegistry.resetAll();
 }

@@ -90,7 +90,7 @@ export type RetirementStyle =
   | 'encore-career' // New career/passion after "retirement"
   | 'flexible'; // Undecided, exploring options
 
-export type RetirementPhase =
+type RetirementPhase =
   | 'dreaming' // Just starting to think about it
   | 'planning' // Actively planning
   | 'accumulating' // Building retirement savings
@@ -135,7 +135,7 @@ export interface RetirementVisionItem {
   notes?: string;
 }
 
-export interface RetirementChecklistItem {
+interface RetirementChecklistItem {
   id: string;
   task: string;
   category: 'financial' | 'legal' | 'health' | 'lifestyle' | 'social';

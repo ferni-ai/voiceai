@@ -87,7 +87,7 @@ function getDeviceId(userId: string): string {
   return deviceId;
 }
 
-export function setDeviceId(userId: string, deviceId: string): void {
+function setDeviceId(userId: string, deviceId: string): void {
   deviceIds.set(userId, deviceId);
 }
 

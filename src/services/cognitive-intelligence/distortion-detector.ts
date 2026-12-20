@@ -62,7 +62,7 @@ export interface ConversationContext {
   previousDistortions?: DistortionDetection[];
 }
 
-export interface DistortionPattern {
+interface DistortionPattern {
   patterns: RegExp[];
   keywords: string[];
   contextClues: string[];

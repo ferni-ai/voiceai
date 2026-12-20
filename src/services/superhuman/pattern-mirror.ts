@@ -24,7 +24,7 @@ const log = createLogger({ module: 'PatternMirror' });
 // ============================================================================
 
 export type PatternCycle = 'weekly' | 'monthly' | 'seasonal' | 'annual';
-export type TopicFrequency = 'daily' | 'weekly' | 'often' | 'rare' | 'never';
+type TopicFrequency = 'daily' | 'weekly' | 'often' | 'rare' | 'never';
 
 export interface TopicEnergy {
   topic: string;

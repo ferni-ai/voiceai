@@ -260,7 +260,7 @@ export function activeItemsQuery(
  * Helper to audit a codebase for unsafe collection queries
  * Returns patterns that should be refactored
  */
-export function getUnsafePatterns(): string[] {
+function getUnsafePatterns(): string[] {
   return [
     '.collection(...).get() - Add .limit() or use safeQueryAll()',
     '.where(...).get() - Add .limit() to where queries',

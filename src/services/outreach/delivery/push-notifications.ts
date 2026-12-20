@@ -544,14 +544,14 @@ export function handlePushInteraction(
 /**
  * Get delivery record
  */
-export function getDeliveryRecord(messageId: string): PushDeliveryRecord | undefined {
+function getDeliveryRecord(messageId: string): PushDeliveryRecord | undefined {
   return deliveryRecords.get(messageId);
 }
 
 /**
  * Get user's push delivery history
  */
-export function getUserDeliveryRecords(userId: string, limit = 50): PushDeliveryRecord[] {
+function getUserDeliveryRecords(userId: string, limit = 50): PushDeliveryRecord[] {
   return Array.from(deliveryRecords.values())
     .filter((r) => r.userId === userId)
     .sort((a, b) => b.sentAt.getTime() - a.sentAt.getTime())
@@ -565,7 +565,7 @@ export function getUserDeliveryRecords(userId: string, limit = 50): PushDelivery
 /**
  * Clear old delivery records
  */
-export function clearOldRecords(maxAgeDays = 30): number {
+function clearOldRecords(maxAgeDays = 30): number {
   const cutoff = new Date();
   cutoff.setDate(cutoff.getDate() - maxAgeDays);
 

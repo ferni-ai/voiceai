@@ -129,7 +129,7 @@ function getAdaptiveThresholds(userId: string, profile?: UserProfile | null): Ad
  * @param wasCorrect - Whether the match decision was correct
  * @param profile - User profile (optional, for persistence)
  */
-export async function recordVoiceMatchFeedback(
+async function recordVoiceMatchFeedback(
   userId: string,
   matchScore: number,
   wasCorrect: boolean,

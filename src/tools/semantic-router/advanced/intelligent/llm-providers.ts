@@ -48,7 +48,7 @@ export interface LLMProviderConfig {
 /**
  * Tool selection result from LLM
  */
-export interface LLMToolSelectionResult {
+interface LLMToolSelectionResult {
   selectedToolId: string | null;
   reasoning: string;
   confidence: number;
@@ -59,7 +59,7 @@ export interface LLMToolSelectionResult {
 /**
  * ReAct reasoning result from LLM
  */
-export interface LLMReActResult {
+interface LLMReActResult {
   steps: Array<{
     type: 'thought' | 'action' | 'observation';
     content: string;
@@ -76,7 +76,7 @@ export interface LLMReActResult {
 /**
  * Plan creation result from LLM
  */
-export interface LLMPlanResult {
+interface LLMPlanResult {
   steps: Array<{
     description: string;
     toolId: string | null;

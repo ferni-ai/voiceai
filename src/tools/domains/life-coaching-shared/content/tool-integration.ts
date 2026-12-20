@@ -150,7 +150,7 @@ export function selectKeyFinding(research: DomainResearch | null): string {
 /**
  * Get expert attribution for credibility
  */
-export function getExpertAttribution(research: DomainResearch | null): string {
+function getExpertAttribution(research: DomainResearch | null): string {
   if (!research?.leadingExperts?.length) return '';
   const expert = research.leadingExperts[0];
   return `${expert.name} - ${expert.contribution}`;

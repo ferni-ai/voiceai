@@ -177,7 +177,7 @@ export const FATIGUE_RECOVERY_EVENTS = {
 /**
  * Events that increase fatigue
  */
-export const FATIGUE_INCREASE_EVENTS = {
+const FATIGUE_INCREASE_EVENTS = {
   heavy_topic: 0.08, // Emotionally heavy content
   long_response: 0.03, // Extended agent responses
   complex_explanation: 0.05, // Complex material is tiring
@@ -521,7 +521,7 @@ export function resetVocalFatigueEngine(sessionId: string): void {
   }
 }
 
-export function resetAllVocalFatigueEngines(): void {
+function resetAllVocalFatigueEngines(): void {
   engines.clear();
 }
 
