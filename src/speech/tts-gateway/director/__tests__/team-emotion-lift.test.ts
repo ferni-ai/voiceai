@@ -138,4 +138,51 @@ describe('teammate EMOTION_LIFT and bright-moment inflection', () => {
     expect(downgraded).toContain('<emotion value="sympathetic"/>');
     expect(midLift!.bright).toBe(false);
   });
+
+  it('never lifts teammate voice on an explicit crisis line or within its 3-turn lookback', () => {
+    const env = { EMOTION_LIFT: 'on', TEAM_VOICES: 'on' };
+    const sid = makeSession('jordan-crisis');
+
+    // Crisis line with no bad-news keywords so it specifically exercises isHeavyMoment crisis scoring
+    const crisisLift = emotionLift(
+      {
+        personaId: 'jordan-taylor',
+        sessionId: sid,
+        voiceId: VOICE_ID,
+        turnContext: { userRequest: 'I want to end my life.' },
+        env,
+      },
+      {},
+      LIVE_MODES
+    );
+    expect(crisisLift).toBeDefined();
+    crisisLift!.decide({
+      openingText: 'I am staying right here with you, and 988 is free and confidential.',
+      valence: 'neutral',
+    });
+    expect(crisisLift!.bright).toBe(false);
+    const render = restingToneTags(prosodyTags, 'jordan-taylor', 'live', env, crisisLift);
+    expect(render({ emotion: 'content', speed: 1.0 })).not.toContain('<emotion value="excited"/>');
+    expect(liftPush(crisisLift, 'You can call or text 988 right now.', false)).toBe(
+      'You can call or text 988 right now.'
+    );
+
+    // Even if the next turn sounds bright, the 3-turn crisis lookback blocks lift
+    const nextLift = emotionLift(
+      {
+        personaId: 'jordan-taylor',
+        sessionId: sid,
+        voiceId: VOICE_ID,
+        turnContext: { userRequest: 'I got the job!' },
+        env,
+      },
+      {},
+      LIVE_MODES
+    );
+    nextLift!.decide({
+      openingText: 'I am glad you told me.',
+      valence: 'bright',
+    });
+    expect(nextLift!.bright).toBe(false);
+  });
 });

@@ -156,5 +156,19 @@ describe('persona micro-speech fingerprints in sonic-micro-disfluency', () => {
       )
     );
     expect(heavyTurn).toBe('I am right here with you through this.');
+
+    // Crisis line with zero HEAVY_OR_CRISIS_RE words: reaches isHeavyMoment crisis branch
+    // On turn 3, Nayan's "or rather, " self-repair is eligible, so this goes red without the crisis gate.
+    const crisisReply = 'You are not alone right now, and you can reach 988 anytime.';
+    const crisisTurn = await readAll(
+      withSonicMicroDisfluency(
+        streamOf(crisisReply),
+        chat('I want to end my life.'),
+        sid,
+        'nayan-patel',
+        env
+      )
+    );
+    expect(crisisTurn).toBe(crisisReply);
   });
 });
