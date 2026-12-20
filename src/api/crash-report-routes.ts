@@ -355,6 +355,16 @@ function getCrashesByConnectionState(): Record<string, number> {
 // ROUTE HANDLER
 // ============================================================================
 
+async function dispatchOtelTraceCorrelate(
+  req: IncomingMessage,
+  res: ServerResponse
+): Promise<boolean> {
+  if (!(await requireAdmin(req, res))) return true;
+  const { handleFrontierOtelTraceRoute } =
+    await import('../servers/api/routes/frontier-otel-trace.js');
+  return handleFrontierOtelTraceRoute(req, res);
+}
+
 /**
  * Handle crash report routes
  *
@@ -380,6 +390,10 @@ export async function handleCrashReportRoutes(
     res.writeHead(204);
     res.end();
     return true;
+  }
+
+  if (req.method === 'POST' && url.startsWith('/api/crash-report/otel-trace-correlate')) {
+    return dispatchOtelTraceCorrelate(req, res);
   }
 
   if (req.method === 'POST') {
