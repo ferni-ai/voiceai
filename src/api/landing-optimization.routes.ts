@@ -28,8 +28,17 @@ import {
   startWebExperiment,
   type WebExperimentVariant,
 } from '../services/experiments/index.js';
+import { handleFrontierActionGateAuditRoute } from '../servers/api/routes/frontier-action-gate-audit.js';
 
 const log = createLogger({ module: 'LandingOptimizationHandler' });
+
+async function dispatchActionGatePolicyAudit(
+  req: IncomingMessage,
+  res: ServerResponse,
+  pathname: string
+): Promise<boolean> {
+  return handleFrontierActionGateAuditRoute(req, res, pathname);
+}
 
 // ============================================================================
 // HELPERS
@@ -123,6 +132,8 @@ export async function handleLandingOptimizationRoutes(
   const isAdmin = isAdminKey || !isScheduledJobPath;
 
   try {
+    if (await dispatchActionGatePolicyAudit(req, res, pathname)) return true;
+
     // ============================================================================
     // GET /api/landing/optimization/metrics - Get current metrics
     // ============================================================================
