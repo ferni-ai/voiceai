@@ -58,17 +58,6 @@ export interface EarningsData {
   surprisePercentage: number;
 }
 
-interface BalanceSheetData {
-  symbol: string;
-  fiscalDateEnding: string;
-  totalAssets: number;
-  totalLiabilities: number;
-  totalEquity: number;
-  cashAndEquivalents: number;
-  totalDebt: number;
-  debtToEquity: number;
-}
-
 export interface EconomicIndicator {
   name: string;
   value: number;

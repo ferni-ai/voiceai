@@ -50,11 +50,6 @@ function getNativeModule(): NativeAudioModule | null {
   }
 }
 
-/** Check if Rust acceleration is available for energy dynamics detection */
-function isNativeEnergyDynamicsAvailable(): boolean {
-  return getNativeModule() !== null;
-}
-
 const log = getLogger().child({ module: 'EnergyDynamics' });
 
 // ============================================================================
@@ -555,10 +550,6 @@ export function resetEnergyDynamicsTracker(sessionId: string): void {
 
 export function resetAllEnergyDynamicsTrackers(): void {
   energyDynamicsRegistry.resetAll();
-}
-
-function getActiveEnergyDynamicsCount(): number {
-  return energyDynamicsRegistry.getActiveCount();
 }
 
 export default EnergyDynamicsTracker;

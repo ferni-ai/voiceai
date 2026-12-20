@@ -50,11 +50,6 @@ function getNativeModule(): NativeAudioModule | null {
   }
 }
 
-/** Check if Rust acceleration is available for breath detection */
-function isNativeBreathDetectionAvailable(): boolean {
-  return getNativeModule() !== null;
-}
-
 const log = getLogger().child({ module: 'BreathDetection' });
 
 // ============================================================================
@@ -646,10 +641,6 @@ export function resetBreathDetector(sessionId: string): void {
 
 export function resetAllBreathDetectors(): void {
   breathDetectorRegistry.resetAll();
-}
-
-function getActiveBreathDetectorCount(): number {
-  return breathDetectorRegistry.getActiveCount();
 }
 
 export default BreathDetector;

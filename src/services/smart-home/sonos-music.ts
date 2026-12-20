@@ -86,23 +86,6 @@ export function isSonosAvailable(): boolean {
 // TYPES
 // ============================================================================
 
-interface SonosMusicService {
-  name: string;
-  imageUrl?: string;
-  id: string;
-}
-
-interface SonosSearchResult {
-  id: string;
-  name: string;
-  artist?: string;
-  album?: string;
-  imageUrl?: string;
-  type: 'track' | 'album' | 'playlist' | 'station';
-  serviceId: string;
-  serviceName: string;
-}
-
 export interface SonosPlayResult {
   success: boolean;
   message: string;

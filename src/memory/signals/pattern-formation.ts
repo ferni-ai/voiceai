@@ -54,13 +54,6 @@ export interface DetectedPattern {
   surfacedCount: number;
 }
 
-interface PatternCandidate {
-  memories: MemoryItem[];
-  type: PatternType;
-  similarity: number;
-  description: string;
-}
-
 export interface PatternFormationConfig {
   // Minimum occurrences to form a pattern
   minOccurrences: number;
