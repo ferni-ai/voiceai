@@ -6,13 +6,54 @@
  * - Tracks up to 4 concurrent/switching speakers (`SPEAKER_00..03` or enrolled voiceprints).
  * - Detects simultaneous multi-speaker overlap (e.g., two family members laughing or speaking
  *   at once) and formats a concise conversational room-awareness cue for the LLM.
+ * - Requires a SHA-256-verified ECAPA ONNX speaker model (`SPEAKER_MODEL_PATH` /
+ *   `SPEAKER_MODEL_SHA256`); if unavailable, warns once per process and disables overlap
+ *   detection so DSP fallback never locks out the account owner.
  *
  * @module agents/multi-agent/multi-speaker-overlap-bridge
  */
 
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import type { Env } from '../../config/env-flag.js';
+// eslint-disable-next-line no-restricted-imports -- ESM NodeNext has no path aliases
+import { PINNED_SPEAKER_MODEL_SHA256 } from '../../services/voice/speaker-embedding-worker.js';
+import { createLogger } from '../../utils/safe-logger.js';
 
 const require = createRequire(import.meta.url);
+const log = createLogger({ module: 'MultiSpeakerOverlapBridge' });
+
+let warnedModelUnavailable = false;
+
+function warnUnavailableOnce(reason: string): void {
+  if (warnedModelUnavailable) return;
+  warnedModelUnavailable = true;
+  log.warn({ reason }, 'Multi-speaker diarizer disabled: speaker model unavailable');
+}
+
+function resolveVerifiedSpeakerModelPath(
+  env: Env
+): { readonly ok: true; readonly path: string } | { readonly ok: false; readonly reason: string } {
+  const modelPath = env.SPEAKER_MODEL_PATH?.trim();
+  if (!modelPath) return { ok: false, reason: 'SPEAKER_MODEL_PATH is not set' };
+  if (!existsSync(modelPath)) return { ok: false, reason: `no model file at ${modelPath}` };
+  const expectedSha = (env.SPEAKER_MODEL_SHA256 ?? PINNED_SPEAKER_MODEL_SHA256)
+    .trim()
+    .toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(expectedSha)) {
+    return { ok: false, reason: 'SPEAKER_MODEL_SHA256 is not a sha256' };
+  }
+  try {
+    const actualSha = createHash('sha256').update(readFileSync(modelPath)).digest('hex');
+    if (actualSha !== expectedSha) {
+      return { ok: false, reason: 'SPEAKER_MODEL_PATH sha256 mismatch' };
+    }
+  } catch (err) {
+    return { ok: false, reason: `failed to read speaker model: ${String(err)}` };
+  }
+  return { ok: true, path: modelPath };
+}
 
 interface RustMultiSpeakerFrame {
   readonly activeSpeaker: string;
@@ -126,20 +167,36 @@ export function formatRoomSpeakerCue(speaker: {
   return "A second unrecognized voice is speaking on the shared mic (not the account owner) — acknowledge naturally if appropriate, do not overwrite the account owner's profile, and require the account owner before sending messages or placing calls.";
 }
 
-/** Instantiate a 4-speaker AOSC overlap tracker (native Rust when available, or injected diarizer). */
+/**
+ * Instantiate a 4-speaker AOSC overlap tracker (native Rust backed by the verified ECAPA ONNX
+ * model, or an injected diarizer in tests). Returns `null` and warns once per process when the
+ * model is missing, unverified, or fails to load so overlap never spuriously resets owner streaks.
+ */
 export function tryCreateNativeMultiSpeakerTracker(
-  injected?: RustMultiSpeakerDiarizerLike
+  injected?: RustMultiSpeakerDiarizerLike,
+  env: Env = process.env
 ): MultiSpeakerOverlapTracker | null {
   if (injected) return createMultiSpeakerOverlapTracker(injected);
+  const model = resolveVerifiedSpeakerModelPath(env);
+  if (!model.ok) {
+    warnUnavailableOnce(model.reason);
+    return null;
+  }
   try {
     const mod = require('@ferni/perf') as {
-      NativeMultiSpeakerDiarizer?: new () => RustMultiSpeakerDiarizerLike;
+      NativeMultiSpeakerDiarizer?: new (
+        assignThreshold?: number,
+        onnxModelPath?: string
+      ) => RustMultiSpeakerDiarizerLike;
     };
     if (typeof mod.NativeMultiSpeakerDiarizer === 'function') {
-      return createMultiSpeakerOverlapTracker(new mod.NativeMultiSpeakerDiarizer());
+      return createMultiSpeakerOverlapTracker(
+        new mod.NativeMultiSpeakerDiarizer(undefined, model.path)
+      );
     }
-  } catch {
-    // Optional native binding unavailable in pure JS test environments
+    warnUnavailableOnce('NativeMultiSpeakerDiarizer unavailable in @ferni/perf');
+  } catch (err) {
+    warnUnavailableOnce(`failed to load NativeMultiSpeakerDiarizer: ${String(err)}`);
   }
   return null;
 }
