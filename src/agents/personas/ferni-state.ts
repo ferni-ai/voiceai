@@ -1,30 +1,7 @@
 /**
- * Ferni's own state on a call (FERNI_STATE=on, off by default): how much
- * energy he has and a one-word mood, so he isn't the same at minute ten as at
- * minute one, or at 2am in Wyoming as at 2pm.
- *
- * Energy comes from his local hour (America/Denver), how long the call has
- * run, and a little contagion from the caller: how they sound (voiceEmotion
- * arousal), their mood, and how much they're saying. It shows up three ways,
- * all small: one line in the turn reminder (so his words match how he sounds,
- * and "you sound tired" gets a true answer), a slightly slower or quicker
- * pace through the Director (ferni-energy.ts), and, late at night, a single
- * offer to say he's fading a bit, at most once a call.
- *
- * When the caller needs him (hard news, a crisis, real distress) the state
- * goes neutral for the rest of the call: his tiredness never takes over then.
- *
- * He is also a well, curious friend about himself (ferni-self-share.ts): his
- * day holds one small, specific, good thing per call; he talks about himself
- * rarely (never in two replies running, never while they're telling him
- * something of theirs), lightly, and turns back to them with a question; and
- * a reply that sounded resigned or avoidant gets corrected on the next turn.
- * Dev call 2026-10-11: five replies about a tired man's chores ("It's just too
- * much effort") to a quiet caller, caller talk share 0.08.
- *
- * Replaces nothing live: conversation/humanization/vocal-fatigue.ts and
- * conversation/energy-regulation.ts had the idea but no live caller on the
- * cascade (vocal-fatigue only through humanizeResponse, which nothing calls).
+ * Ferni's (and teammates' when TEAM_VOICES=on) call state (FERNI_STATE=on, off by default):
+ * circadian energy, mood, canon day/thread detail, self-share budget, and fading offer.
+ * Goes neutral for the rest of the call whenever the caller needs support (hard news, crisis, distress).
  *
  * @module agents/personas/ferni-state
  */
@@ -40,13 +17,18 @@ import { wallTimeIn } from '../../utils/time-zone.js';
 import { TURN_CONTEXT_HEADER } from '../multi-agent/turn-intelligence.js';
 import { detectCrisis } from '../safety/crisis-guard.js';
 import { helpAskLine, newHelpAskState, type HelpAskState } from './ferni-asks-help.js';
-import { ferniThreadsOn, threadDetailFor } from './ferni-life-threads.js';
-import { dayDetailFor, isSelfShare, selfQuotes, soundsLow, turnsBack } from './ferni-self-share.js';
+import { isSelfShare, selfQuotes, soundsLow, turnsBack } from './ferni-self-share.js';
 import * as asked from './self-share-asked.js';
 import { callerVenting } from './turn-extras.js';
 import { hardNews } from './turn-candor.js';
 import { callerMove, taskTurn } from './turn-shape.js';
 import { callerTurn } from '../model-provider/fast-lane.js';
+import {
+  resolveDetailForPersona,
+  teamHelpResolverFor,
+  teamLivingStateOn,
+  teamTimeZoneFor,
+} from './team-life-canon.js';
 import { understandingFor } from './turn-understanding.js';
 
 const log = createLogger({ module: 'FerniState' });
@@ -277,7 +259,7 @@ interface CallState {
   /** Whether the last note asked for a short answer about him, no story (turn-shape.ts). */
   lastBrief?: boolean;
 }
-const calls = new WeakMap<object, CallState>();
+const calls = new WeakMap<object, Map<string, CallState>>();
 
 interface UserDataView {
   personaId?: string;
@@ -309,24 +291,13 @@ function ferniReplies(chatCtx: llm.ChatContext): string[] {
   return replies;
 }
 
-/** On for Ferni only (his home, his clock), when the flag is on. */
+/** On for Ferni (FERNI_STATE=on), and for teammates when TEAM_VOICES=on too. */
 function activeFor(userData: UserDataView, env?: Record<string, string | undefined>): boolean {
-  const ferni = userData.personaId === undefined || userData.personaId === 'ferni';
-  return ferni && ferniStateEnabled(env);
+  if (!ferniStateEnabled(env)) return false;
+  return (userData.personaId ?? 'ferni') === 'ferni' || teamLivingStateOn(userData.personaId, env);
 }
 
 const wordsIn = (text: string): number => text.split(/\s+/).filter(Boolean).length;
-
-/** His day this call: his thread's current beat (FERNI_THREADS), else a day detail. */
-function detailFor(
-  seed: string,
-  now: Date,
-  userId?: string,
-  env?: Record<string, string | undefined>
-) {
-  const caller = userId && userId !== 'anonymous' ? userId : seed;
-  return (ferniThreadsOn(env) && threadDetailFor(caller, now)) || dayDetailFor(seed);
-}
 
 function callFor(
   session: object,
@@ -334,20 +305,24 @@ function callFor(
   view: UserDataView,
   env?: Record<string, string | undefined>
 ): CallState {
-  let call = calls.get(session);
+  const personaId = view.personaId ?? 'ferni';
+  const byPersona = calls.get(session) ?? new Map<string, CallState>();
+  if (!calls.has(session)) calls.set(session, byPersona);
+  let call = byPersona.get(personaId);
   if (!call) {
     const seed = view.services?.sessionId ?? Math.random().toString(36).slice(2);
+    const detail = resolveDetailForPersona(personaId, seed, now, view.userId, env);
     call = {
       firstSeen: now.getTime(),
       needed: false,
       lastNote: '',
       lastSelf: '',
-      detail: detailFor(seed, now, view.userId, env),
+      detail,
       help: newHelpAskState(),
     };
     if (asked.selfShareWhenAskedOn(env))
-      call.asked = asked.askedRecordFor(seed, view.userId, call.detail);
-    calls.set(session, call);
+      call.asked = asked.askedRecordFor(seed, view.userId, detail);
+    byPersona.set(personaId, call);
   }
   return call;
 }
@@ -437,7 +412,15 @@ export function ferniStateTurn(
     },
   });
   const help = helpAskLine(
-    { ...self, detail: call.detail, replies, userId: userData.userId, userData, env: options.env },
+    {
+      ...self,
+      detail: call.detail,
+      replies,
+      userId: userData.userId,
+      userData,
+      env: options.env,
+      resolveHelp: teamHelpResolverFor(userData.personaId),
+    },
     call.help
   );
   call.lastNote = [WELL, energy].filter(Boolean).join(' ');
@@ -473,7 +456,7 @@ function stateNote(
 ): string {
   const { said, mood } = turn;
   const sessionId = userData.services?.sessionId;
-  const clock = userData.evalLocalTime ?? localClock(now);
+  const clock = userData.evalLocalTime ?? localClock(now, teamTimeZoneFor(userData.personaId));
   const minutes =
     (now.getTime() - (userData.services?.sessionStartTime ?? call.firstSeen)) / 60_000;
   const state = stateFor({
