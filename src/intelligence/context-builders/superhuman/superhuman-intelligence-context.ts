@@ -27,7 +27,7 @@ import { getRhythmIntelligence } from '../../../conversation/rhythm-intelligence
 import { getRelationalMemory } from '../../../services/superhuman/relational-memory/engine.js';
 import { getPatternConnector } from '../../deep-understanding/pattern-connector/engine.js';
 import { getStoryArcTracker } from '../../story-tracking/engine.js';
-import { getVoiceBiomarkerPipeline } from '../../../speech/voice-biomarkers/engine.js';
+import { getVoiceBiomarkerPipeline } from '../../../speech/voice-biomarkers/index.js';
 
 const log = createLogger({ module: 'SuperhumanIntelligenceContext' });
 

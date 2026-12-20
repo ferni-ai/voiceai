@@ -10,7 +10,7 @@ import { getDJController, isDJControllerInitialized } from '../../audio/index.js
 import { isExperimentalEnabled } from '../../config/feature-flags.js';
 import { getSessionFlags } from '../../config/voice-humanization-flags.js';
 import { getEmotionalArcTracker } from '../../conversation/index.js';
-import { getRealTimeAnalyzer, getSessionAudioProsodyAnalyzer } from '../../speech/audio-prosody.js';
+import { getRealTimeAnalyzer, getSessionAudioProsodyAnalyzer } from '../../speech/index.js';
 // Native Rust audio processing (zero-allocation)
 import {
   convertI16ToF32,
@@ -18,26 +18,26 @@ import {
   isNativeAudioAvailable,
   resetSessionUnifiedAnalyzer,
   type UnifiedAudioAnalyzer,
-} from '../../speech/audio-prosody/native-analyzer.js';
+} from '../../speech/audio-prosody/index.js';
 import {
   clearSession as clearGeminiSession,
   startEmotionStream,
 } from '../../services/emotion-analysis/hume.js';
 import { recordVoiceSample } from '../../services/trust-systems/index.js';
 import { recordLaughterDetection } from '../../services/voice/voice-humanization-metrics.js';
-import { getAmbientAwarenessService } from '../../speech/ambient-awareness.js';
-import type { VoiceEmotionResult } from '../../speech/audio-prosody/types.js';
-import { getEmotionModulation } from '../../speech/emotion-matching.js';
-import { getBreathPauseDetector } from '../../speech/live-backchanneling/index.js';
-import { getMultiSignalLaughterDetector } from '../../speech/multi-signal-laughter.js';
-import { getVoiceHumanizationService } from '../../speech/voice-humanization.js';
-import { getWordTimingRhythmService } from '../../speech/word-timing-rhythm.js';
+import { getAmbientAwarenessService } from '../../speech/index.js';
+import type { VoiceEmotionResult } from '../../speech/audio-prosody/index.js';
+import { getEmotionModulation } from '../../speech/index.js';
+import { getBreathPauseDetector } from '../../speech/index.js';
+import { getMultiSignalLaughterDetector } from '../../speech/index.js';
+import { getVoiceHumanizationService } from '../../speech/index.js';
+import { getWordTimingRhythmService } from '../../speech/index.js';
 import {
   initializePreSTTIntegration,
   type PreSTTIntegrationResult,
 } from '../integrations/pre-stt-audio-integration.js';
 import { getVoiceBiomarkerPipeline } from '../../speech/voice-biomarkers/index.js';
-import { mapProsodyToVoiceFeatures } from '../../speech/voice-biomarkers/prosody-mapper.js';
+import { mapProsodyToVoiceFeatures } from '../../speech/voice-biomarkers/index.js';
 import { trackEmotionDetection } from '../integrations/speech-metrics-integration.js';
 import { isOrchestratorEnabled } from '../integrations/speech-orchestrator-integration.js';
 import type { UserData } from '../shared/types.js';
