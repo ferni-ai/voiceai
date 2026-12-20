@@ -41,7 +41,7 @@ extension AppModel {
     func syncVoipCoachingRing(uid: String?) {
         #if canImport(CallKit) && canImport(PushKit) && os(iOS)
         let key = ObjectIdentifier(self)
-        let bridge = Self.voipRingBridges[key] ?? CallKitPushKitBridge()
+        let bridge = Self.voipRingBridges[key] ?? CoachingRingPushKitBridge()
         Self.voipRingBridges[key] = bridge
         bridge.sync(
             enabled: VoipCallkitRingFlag.isOn(),
@@ -52,8 +52,17 @@ extension AppModel {
         #endif
     }
 
+    /// Persist user opt-in for coaching rings, request Focus authorization on opt-in, and sync/unregister VoIP token.
+    func setVoipCoachingRingOptIn(_ optedIn: Bool) {
+        CoachingRingDeviceState.setOptedIn(optedIn)
+        if optedIn && VoipCallkitRingFlag.isOn() {
+            CoachingRingDeviceState.requestFocusAuthorizationIfNeeded()
+        }
+        syncVoipCoachingRing(uid: account.user?.uid)
+    }
+
     #if canImport(CallKit) && canImport(PushKit) && os(iOS)
-    private static var voipRingBridges: [ObjectIdentifier: CallKitPushKitBridge] = [:]
+    private static var voipRingBridges: [ObjectIdentifier: CoachingRingPushKitBridge] = [:]
     #endif
 
     #if FERNI_SENSOR_PACK

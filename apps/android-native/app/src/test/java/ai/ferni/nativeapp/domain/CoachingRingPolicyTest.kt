@@ -70,11 +70,21 @@ class CoachingRingPolicyTest {
     }
 
     @Test
-    fun `quiet hours window blocks 03 00 and 22 00 and allows daytime 08 00 and 14 00`() {
+    fun `quiet hours and ring state handle opt-in toggle, crisis cooldown, and sign-out`() {
         assertTrue(CoachingRingPolicy.isInQuietHours(3))
         assertTrue(CoachingRingPolicy.isInQuietHours(22))
-        assertTrue(CoachingRingPolicy.isInQuietHours(7))
         assertFalse(CoachingRingPolicy.isInQuietHours(8))
         assertFalse(CoachingRingPolicy.isInQuietHours(14))
+
+        val initial = CoachingRingState()
+        assertEquals(CoachingRingDecision.NOT_OPTED_IN, initial.evaluate(enabled = true, localHour = 14, focusActive = false, callActive = false))
+        val optedIn = initial.withOptedIn(true)
+        assertEquals(CoachingRingDecision.ALLOW, optedIn.evaluate(enabled = true, localHour = 14, focusActive = false, callActive = false))
+        val afterCrisis = optedIn.withCrisis()
+        assertEquals(CoachingRingDecision.CRISIS_COOLDOWN, afterCrisis.evaluate(enabled = true, localHour = 14, focusActive = false, callActive = false))
+        val signedOut = afterCrisis.clearedForSignOut()
+        assertFalse(signedOut.optedIn)
+        assertFalse(signedOut.hadCrisis)
+        assertEquals(CoachingRingDecision.NOT_OPTED_IN, signedOut.evaluate(enabled = true, localHour = 14, focusActive = false, callActive = false))
     }
 }

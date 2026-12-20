@@ -12,27 +12,30 @@ public enum VoipCallkitRingFlag {
         guard let raw = info?[infoKey] else { return false }
         if let flag = raw as? Bool { return flag }
         if let str = raw as? String {
-            switch str.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
-            case "yes", "true", "1", "on": return true
-            default: return false
-            }
+            return ["yes", "true", "1", "on"].contains(str.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
         }
         return false
     }
 }
 
-/// Reads real OS Focus state, stored quiet-hours preferences, and explicit opt-in state.
-/// Fails closed when Focus authorization is not granted or opt-in is unset.
+/// Real OS Focus state, stored quiet-hours preferences, and explicit opt-in state (fails closed).
 public enum CoachingRingDeviceState {
     public static let optedInKey = "ferni.coachingRing.optedIn"
     public static let quietStartHourKey = "ferni.coachingRing.quietStartHour"
     public static let quietEndHourKey = "ferni.coachingRing.quietEndHour"
 
-    public static func isOptedIn(defaults: UserDefaults = .standard) -> Bool {
-        defaults.bool(forKey: optedInKey)
+    public static func isOptedIn(defaults: UserDefaults = .standard) -> Bool { defaults.bool(forKey: optedInKey) }
+    public static func setOptedIn(_ optedIn: Bool, defaults: UserDefaults = .standard) { defaults.set(optedIn, forKey: optedInKey) }
+
+    /// Requests Focus authorization when opting in so `isFocusActive()` can read real OS Focus state.
+    public static func requestFocusAuthorizationIfNeeded() {
+        #if canImport(Intents) && os(iOS)
+        guard INFocusStatusCenter.default.authorizationStatus == .notDetermined else { return }
+        INFocusStatusCenter.default.requestAuthorization { _ in }
+        #endif
     }
 
-    /// Reads iOS Focus status via `INFocusStatusCenter`. Fails closed (`true`) if Focus status is unavailable.
+    /// Reads iOS Focus status via `INFocusStatusCenter`. Fails closed (`true`) if unavailable/unauthorized.
     public static func isFocusActive() -> Bool {
         #if canImport(Intents) && os(iOS)
         guard INFocusStatusCenter.default.authorizationStatus == .authorized else { return true }
@@ -42,11 +45,7 @@ public enum CoachingRingDeviceState {
         #endif
     }
 
-    public static func isInQuietHours(
-        now: Date = .now,
-        defaults: UserDefaults = .standard,
-        calendar: Calendar = .current
-    ) -> Bool {
+    public static func isInQuietHours(now: Date = .now, defaults: UserDefaults = .standard, calendar: Calendar = .current) -> Bool {
         let start = (defaults.object(forKey: quietStartHourKey) as? Int) ?? 22
         let end = (defaults.object(forKey: quietEndHourKey) as? Int) ?? 8
         let hour = calendar.component(.hour, from: now)
@@ -65,14 +64,7 @@ public struct VoipTokenRegistrationPayload: Codable, Equatable, Sendable {
     public let optedIn: Bool
     public let focusActive: Bool?
 
-    public init(
-        token: String,
-        bundleId: String,
-        environment: String,
-        appVersion: String,
-        optedIn: Bool,
-        focusActive: Bool? = nil
-    ) {
+    public init(token: String, bundleId: String, environment: String, appVersion: String, optedIn: Bool, focusActive: Bool? = nil) {
         self.platform = "ios"
         self.token = token.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         self.bundleId = bundleId
@@ -85,37 +77,23 @@ public struct VoipTokenRegistrationPayload: Codable, Equatable, Sendable {
 
 /// Uploads and removes PushKit VoIP device tokens via `POST` / `DELETE /api/push/voip-tokens`.
 public struct VoipTokenRegistrar: Sendable {
-    private struct UnregisterBody: Encodable, Sendable {
-        let token: String
-    }
-
+    private struct UnregisterBody: Encodable, Sendable { let token: String }
     public init() {}
 
     @discardableResult
     public func register(_ payload: VoipTokenRegistrationPayload, using api: FerniAPI) async -> Bool {
-        do {
-            _ = try await api.data("/api/push/voip-tokens", method: "POST", json: payload)
-            return true
-        } catch {
-            return false
-        }
+        (try? await api.data("/api/push/voip-tokens", method: "POST", json: payload)) != nil
     }
 
     @discardableResult
     public func unregister(token: String, using api: FerniAPI) async -> Bool {
         let normalized = token.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !normalized.isEmpty else { return false }
-        do {
-            _ = try await api.data("/api/push/voip-tokens", method: "DELETE", json: UnregisterBody(token: normalized))
-            return true
-        } catch {
-            return false
-        }
+        return (try? await api.data("/api/push/voip-tokens", method: "DELETE", json: UnregisterBody(token: normalized))) != nil
     }
 }
 
-/// Sanitized incoming coaching ring parsed from a PushKit VoIP payload.
-/// Keeps Lock Screen / CallKit caller titles strictly minimal and free of private coaching text.
+/// Sanitized incoming coaching ring parsed from a PushKit VoIP payload (zero PII on Lock Screen).
 public struct CoachingRingRequest: Equatable, Sendable {
     public let ringID: String
     public let callerName: String
@@ -128,46 +106,30 @@ public struct CoachingRingRequest: Equatable, Sendable {
         self.personaID = trimmedPersona.isEmpty ? "ferni" : trimmedPersona
     }
 
-    /// Parses an APNs PushKit payload dictionary sent by `voip-ring-push.ts`.
     public static func parse(payload: [AnyHashable: Any]) -> CoachingRingRequest? {
-        guard (payload["kind"] as? String) == "coaching_ring" else { return nil }
-        let ringID = (payload["ringId"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let ringID, !ringID.isEmpty else { return nil }
-        return CoachingRingRequest(
-            ringID: ringID,
-            callerName: payload["callerName"] as? String,
-            personaID: payload["personaId"] as? String
-        )
+        guard (payload["kind"] as? String) == "coaching_ring",
+              let ringID = (payload["ringId"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !ringID.isEmpty else { return nil }
+        return CoachingRingRequest(ringID: ringID, callerName: payload["callerName"] as? String, personaID: payload["personaId"] as? String)
     }
 
     public static func sanitizeCallerTitle(_ raw: String?) -> String {
         let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !trimmed.isEmpty, trimmed.count <= 28 else { return "Ferni" }
         let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: " .'-"))
-        guard trimmed.unicodeScalars.allSatisfy({ allowed.contains($0) }) else { return "Ferni" }
-        return trimmed
+        return trimmed.unicodeScalars.allSatisfy({ allowed.contains($0) }) ? trimmed : "Ferni"
     }
 }
 
 public enum CoachingRingDecision: Equatable, Sendable {
-    case allow
-    case flagOff
-    case notOptedIn
-    case crisisCooldown
-    case focusActive
-    case quietHours
-    case callActive
+    case allow, flagOff, notOptedIn, crisisCooldown, focusActive, quietHours, callActive
 }
 
 /// Pure fail-closed policy mirroring `src/services/voip-ring-push.ts` and Android `CoachingRingPolicy`.
 public enum CoachingRingPolicy: Sendable {
     public static func evaluate(
-        enabled: Bool,
-        optedIn: Bool,
-        hadCrisis: Bool,
-        focusActive: Bool = false,
-        inQuietHours: Bool = false,
-        callActive: Bool = false
+        enabled: Bool, optedIn: Bool, hadCrisis: Bool,
+        focusActive: Bool = false, inQuietHours: Bool = false, callActive: Bool = false
     ) -> CoachingRingDecision {
         guard enabled else { return .flagOff }
         guard optedIn else { return .notOptedIn }
@@ -180,55 +142,47 @@ public enum CoachingRingPolicy: Sendable {
 }
 
 /// Coordinates opt-in CallKit incoming coaching rings into `CallSession`.
-/// Never rings when flag is off, user has not opted in, a call is active, Focus/quiet hours are on,
-/// or a crisis occurred on this or the previous call.
 @MainActor
 public final class IncomingCoachingRingCoordinator {
     public private(set) var pendingRing: CoachingRingRequest?
-
     public init() {}
 
     @discardableResult
-    public func handleIncomingPayload(
-        _ payload: [AnyHashable: Any],
-        enabled: Bool,
-        optedIn: Bool,
-        focusActive: Bool = false,
-        inQuietHours: Bool = false,
-        call: CallSession
+    public func handleIncomingRequest(
+        _ request: CoachingRingRequest, enabled: Bool, optedIn: Bool,
+        focusActive: Bool = false, inQuietHours: Bool = false, call: CallSession
     ) -> CoachingRingRequest? {
-        let crisis = CrisisMarker.thisCall || CrisisMarker.latestCallHadCrisis
         let decision = CoachingRingPolicy.evaluate(
-            enabled: enabled,
-            optedIn: optedIn,
-            hadCrisis: crisis,
-            focusActive: focusActive,
-            inQuietHours: inQuietHours,
-            callActive: call.isActive
+            enabled: enabled, optedIn: optedIn,
+            hadCrisis: CrisisMarker.thisCall || CrisisMarker.latestCallHadCrisis,
+            focusActive: focusActive, inQuietHours: inQuietHours, callActive: call.isActive
         )
-        guard decision == .allow, let request = CoachingRingRequest.parse(payload: payload) else {
-            return nil
-        }
+        guard decision == .allow else { return nil }
         pendingRing = request
         return request
     }
 
-    /// Answer callback invoked by `CallKitPushKitBridge`: launches a live voice call for the ring's persona.
     @discardableResult
-    public func acceptPendingRing(
-        call: CallSession,
-        prepare: (@MainActor () async -> Bool)? = nil
-    ) -> Bool {
+    public func handleIncomingPayload(
+        _ payload: [AnyHashable: Any], enabled: Bool, optedIn: Bool,
+        focusActive: Bool = false, inQuietHours: Bool = false, call: CallSession
+    ) -> CoachingRingRequest? {
+        guard let request = CoachingRingRequest.parse(payload: payload) else { return nil }
+        return handleIncomingRequest(
+            request, enabled: enabled, optedIn: optedIn,
+            focusActive: focusActive, inQuietHours: inQuietHours, call: call
+        )
+    }
+
+    /// Answer callback invoked by `CoachingRingPushKitBridge`: launches a live voice call for the ring's persona.
+    @discardableResult
+    public func acceptPendingRing(call: CallSession, prepare: (@MainActor () async -> Bool)? = nil) -> Bool {
         guard let ring = pendingRing else { return false }
         pendingRing = nil
-        guard !CrisisMarker.thisCall, !CrisisMarker.latestCallHadCrisis, !call.isActive else {
-            return false
-        }
+        guard !CrisisMarker.thisCall, !CrisisMarker.latestCallHadCrisis, !call.isActive else { return false }
         call.start(personaID: ring.personaID, prepare: prepare)
         return true
     }
 
-    public func declinePendingRing() {
-        pendingRing = nil
-    }
+    public func declinePendingRing() { pendingRing = nil }
 }

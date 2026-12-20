@@ -72,3 +72,25 @@ object CoachingRingPolicy {
         else -> CoachingRingDecision.ALLOW
     }
 }
+
+/** Pure coaching-ring preference & crisis-cooldown state mirrored in Android SharedPreferences. */
+data class CoachingRingState(
+    val optedIn: Boolean = false,
+    val hadCrisis: Boolean = false,
+    val quietStartHour: Int = 22,
+    val quietEndHour: Int = 8,
+) {
+    fun withOptedIn(value: Boolean): CoachingRingState = copy(optedIn = value)
+    fun withCrisis(): CoachingRingState = copy(hadCrisis = true)
+    fun clearedForSignOut(): CoachingRingState = copy(optedIn = false, hadCrisis = false)
+
+    fun evaluate(enabled: Boolean, localHour: Int, focusActive: Boolean, callActive: Boolean): CoachingRingDecision =
+        CoachingRingPolicy.evaluate(
+            enabled = enabled,
+            optedIn = optedIn,
+            hadCrisis = hadCrisis,
+            focusActive = focusActive,
+            inQuietHours = CoachingRingPolicy.isInQuietHours(localHour, quietStartHour, quietEndHour),
+            callActive = callActive,
+        )
+}

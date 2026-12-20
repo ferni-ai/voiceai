@@ -5,6 +5,7 @@ import ai.ferni.nativeapp.MainActivity
 import ai.ferni.nativeapp.domain.CoachingRingDecision
 import ai.ferni.nativeapp.domain.CoachingRingPolicy
 import ai.ferni.nativeapp.domain.CoachingRingRequest
+import ai.ferni.nativeapp.domain.CoachingRingState
 import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
@@ -17,16 +18,14 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
 import androidx.core.content.ContextCompat
-
-import java.util.Calendar
+import java.time.LocalTime
 
 /**
  * Opt-in Android incoming coaching ring (`TELECOM_RING_ENABLED`, off by default).
  * Posts a lock-screen-safe `CATEGORY_CALL` incoming notification using Android 12+
  * `Notification.CallStyle.forIncomingCall` (with standard fallback on API 28-30).
- * Reads real OS Do Not Disturb / Focus status (`currentInterruptionFilter`) and local
- * quiet-hours / opt-in preferences before ringing. Answer opens `MainActivity` with a
- * nonce-signed quick-talk intent; Decline dismisses cleanly.
+ * Reads real OS Do Not Disturb / Focus status, persisted opt-in, crisis cooldown, and quiet hours.
+ * Answer opens `MainActivity` with a nonce-signed quick-talk intent; Decline dismisses silently via broadcast.
  */
 object FerniCoachingRingNotification {
     const val CHANNEL_ID: String = "ferni_coaching_ring"
@@ -42,9 +41,33 @@ object FerniCoachingRingNotification {
     private const val REQUEST_ANSWER: Int = 4121
     private const val REQUEST_DECLINE: Int = 4122
 
+    @Volatile
+    private var channelReady: Boolean = false
+
     fun cancel(context: Context) {
-        val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        manager.cancel(NOTIFICATION_ID)
+        context.getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
+    }
+
+    fun isOptedIn(context: Context): Boolean =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getBoolean(KEY_OPTED_IN, false)
+
+    fun setOptedIn(context: Context, optedIn: Boolean) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putBoolean(KEY_OPTED_IN, optedIn).apply()
+        if (!optedIn) cancel(context)
+    }
+
+    fun markCrisis(context: Context) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putBoolean(KEY_HAD_CRISIS, true).apply()
+        cancel(context)
+    }
+
+    fun clearForSignOut(context: Context) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_OPTED_IN, false)
+            .putBoolean(KEY_HAD_CRISIS, false)
+            .apply()
+        cancel(context)
     }
 
     /** Real Android OS Focus / DND state; fails closed (`true`) if NotificationManager is unavailable. */
@@ -53,7 +76,7 @@ object FerniCoachingRingNotification {
         return manager.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL
     }
 
-    /** Entry point invoked by `FerniCoachingRingReceiver` and FCM push delivery. */
+    /** Entry point invoked by `FerniCoachingRingReceiver` and FCM push delivery (#5702). */
     fun handleIncomingRingData(
         context: Context,
         data: Map<String, String>,
@@ -62,18 +85,19 @@ object FerniCoachingRingNotification {
     ): Boolean {
         val request = CoachingRingRequest.parse(data) ?: return false
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val optedIn = prefs.getBoolean(KEY_OPTED_IN, false)
-        val hadCrisis = prefs.getBoolean(KEY_HAD_CRISIS, false)
-        val quietStart = prefs.getInt(KEY_QUIET_START, 22)
-        val quietEnd = prefs.getInt(KEY_QUIET_END, 8)
-        val localHour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        val state = CoachingRingState(
+            optedIn = prefs.getBoolean(KEY_OPTED_IN, false),
+            hadCrisis = prefs.getBoolean(KEY_HAD_CRISIS, false),
+            quietStartHour = prefs.getInt(KEY_QUIET_START, 22),
+            quietEndHour = prefs.getInt(KEY_QUIET_END, 8),
+        )
         return showIfEligible(
             context = context,
             request = request,
-            optedIn = optedIn,
-            hadCrisis = hadCrisis,
+            optedIn = state.optedIn,
+            hadCrisis = state.hadCrisis,
             focusActive = isDeviceFocusActive(context),
-            inQuietHours = CoachingRingPolicy.isInQuietHours(localHour, quietStart, quietEnd),
+            inQuietHours = CoachingRingPolicy.isInQuietHours(LocalTime.now().hour, state.quietStartHour, state.quietEndHour),
             callActive = callActive,
             enabled = enabled,
         )
@@ -90,23 +114,14 @@ object FerniCoachingRingNotification {
         enabled: Boolean = BuildConfig.TELECOM_RING_ENABLED,
     ): Boolean {
         val decision = CoachingRingPolicy.evaluate(
-            enabled = enabled,
-            optedIn = optedIn,
-            hadCrisis = hadCrisis,
-            focusActive = focusActive,
-            inQuietHours = inQuietHours,
-            callActive = callActive,
+            enabled = enabled, optedIn = optedIn, hadCrisis = hadCrisis,
+            focusActive = focusActive, inQuietHours = inQuietHours, callActive = callActive,
         )
-        if (decision != CoachingRingDecision.ALLOW) {
-            cancel(context)
-            return false
-        }
+        if (decision != CoachingRingDecision.ALLOW) { cancel(context); return false }
         val manager = context.getSystemService(NotificationManager::class.java) ?: return false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            return false
-        }
+        ) return false
         ensureChannel(manager)
         return try {
             manager.notify(NOTIFICATION_ID, buildIncomingNotification(context, request))
@@ -123,42 +138,33 @@ object FerniCoachingRingNotification {
     private fun buildIncomingNotification(context: Context, request: CoachingRingRequest): Notification {
         val answerIntent = answerPendingIntent(context)
         val declineIntent = declinePendingIntent(context)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val caller = Person.Builder().setName(request.callerName).setImportant(true).build()
-            val callStyle = Notification.CallStyle.forIncomingCall(caller, declineIntent, answerIntent)
-            return Notification.Builder(context, CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-                .setContentTitle(request.callerName)
-                .setContentText("Scheduled check-in")
-                .setContentIntent(answerIntent)
-                .setCategory(Notification.CATEGORY_CALL)
-                .setAutoCancel(true)
-                .setStyle(callStyle)
-                .build()
-        }
-        return Notification.Builder(context, CHANNEL_ID)
+        val builder = Notification.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle(request.callerName)
             .setContentText("Scheduled check-in")
             .setContentIntent(answerIntent)
             .setCategory(Notification.CATEGORY_CALL)
             .setAutoCancel(true)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val caller = Person.Builder().setName(request.callerName).setImportant(true).build()
+            return builder.setStyle(Notification.CallStyle.forIncomingCall(caller, declineIntent, answerIntent)).build()
+        }
+        return builder
             .addAction(Notification.Action.Builder(null, "Answer", answerIntent).build())
             .addAction(Notification.Action.Builder(null, "Decline", declineIntent).build())
             .build()
     }
 
     private fun ensureChannel(manager: NotificationManager) {
-        if (manager.getNotificationChannel(CHANNEL_ID) != null) return
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            "Scheduled check-in calls",
-            NotificationManager.IMPORTANCE_HIGH,
-        ).apply {
-            description = "Opt-in incoming voice check-in rings from Ferni"
-            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        if (channelReady) return
+        if (manager.getNotificationChannel(CHANNEL_ID) == null) {
+            val channel = NotificationChannel(CHANNEL_ID, "Scheduled check-in calls", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Opt-in incoming voice check-in rings from Ferni"
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            }
+            manager.createNotificationChannel(channel)
         }
-        manager.createNotificationChannel(channel)
+        channelReady = true
     }
 
     private fun answerPendingIntent(context: Context): PendingIntent {
@@ -167,28 +173,15 @@ object FerniCoachingRingNotification {
                 action = FerniQuickSettingsTileService.ACTION_QUICK_TALK
                 putExtra(FerniQuickSettingsTileService.EXTRA_START_TALK, true)
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            }
+            },
         )
-        return PendingIntent.getActivity(
-            context,
-            REQUEST_ANSWER,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
+        return PendingIntent.getActivity(context, REQUEST_ANSWER, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
     private fun declinePendingIntent(context: Context): PendingIntent {
         val intent = InternalIntentAuth.sign(
-            Intent(context, MainActivity::class.java).apply {
-                action = ACTION_DECLINE_RING
-                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
-            }
+            Intent(context, FerniCoachingRingReceiver::class.java).apply { action = ACTION_DECLINE_RING },
         )
-        return PendingIntent.getActivity(
-            context,
-            REQUEST_DECLINE,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
+        return PendingIntent.getBroadcast(context, REQUEST_DECLINE, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 }

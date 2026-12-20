@@ -128,7 +128,10 @@ class CompanionViewModel : ViewModel() {
 
     fun syncState() {
         uiState = controller.state
-        if (uiState.hadCrisis) playStore.reset()
+        if (uiState.hadCrisis) {
+            playStore.reset()
+            appContext?.let { ai.ferni.nativeapp.platform.FerniCoachingRingNotification.markCrisis(it) }
+        }
         syncCallService(uiState)
     }
 
@@ -159,6 +162,7 @@ class CompanionViewModel : ViewModel() {
         ritualJob?.cancel(); ritualJob = null
         endVoiceCall()
         authStore.signOut()
+        appContext?.let { ai.ferni.nativeapp.platform.FerniCoachingRingNotification.clearForSignOut(it) }
         authSession = null
         authNotice = null
     }
@@ -190,7 +194,10 @@ class CompanionViewModel : ViewModel() {
             roomFactory = { LiveKitVoiceRoomFactory.create(app) },
             onUpdate = { nextState, notice ->
                 uiState = nextState
-                if (nextState.hadCrisis) playStore.reset()
+                if (nextState.hadCrisis) {
+                    playStore.reset()
+                    ai.ferni.nativeapp.platform.FerniCoachingRingNotification.markCrisis(app)
+                }
                 if (notice != null || !nextState.phase.isActive) talkNotice = notice
                 syncCallService(nextState)
             },
@@ -264,8 +271,6 @@ class MainActivity : ComponentActivity() {
                 viewModel.queueAction(FerniCallNotification.ACTION_HANG_UP)
             incoming?.action == FerniCallNotification.ACTION_TOGGLE_MUTE ->
                 viewModel.queueAction(FerniCallNotification.ACTION_TOGGLE_MUTE)
-            incoming?.action == ai.ferni.nativeapp.platform.FerniCoachingRingNotification.ACTION_DECLINE_RING ->
-                ai.ferni.nativeapp.platform.FerniCoachingRingNotification.cancel(applicationContext)
             incoming?.getBooleanExtra(FerniQuickSettingsTileService.EXTRA_START_TALK, false) == true -> {
                 ai.ferni.nativeapp.platform.FerniCoachingRingNotification.cancel(applicationContext)
                 viewModel.queueAction(FerniQuickSettingsTileService.ACTION_QUICK_TALK)

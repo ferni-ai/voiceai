@@ -11,11 +11,27 @@ private final class PushCompletionBox: @unchecked Sendable {
     func finish() { run() }
 }
 
+private final class DeclinedRingBox: @unchecked Sendable {
+    private let provider: CXProvider
+    private let uuid: UUID
+    private let finish: () -> Void
+    init(provider: CXProvider, uuid: UUID, finish: @escaping () -> Void) {
+        self.provider = provider; self.uuid = uuid; self.finish = finish
+    }
+    func endAndFinish() {
+        provider.reportCall(with: uuid, endedAt: Date(), reason: .declinedElsewhere)
+        finish()
+    }
+}
+
 /// Real PushKit + CallKit runtime bridge for opt-in incoming coaching rings (`IOS_VOIP_CALLKIT_RING`).
 /// Inert until BOTH `VoipCallkitRingFlag.isOn()` and user opt-in are true; uploads PushKit VoIP tokens
-/// to `POST /api/push/voip-tokens`, removes on invalidation/sign-out, and reports eligible rings to CallKit.
+/// to `POST /api/push/voip-tokens`, removes on opt-out/invalidation/sign-out, and complies with Apple's
+/// iOS 13+ PushKit contract (always calling `reportNewIncomingCall` before `completion()`, ending
+/// immediately when a local safety/Focus/quiet-hours gate declines the ring).
+/// Dogfood enablement pairs `IOS_VOIP_CALLKIT_RING=YES` with `voip` background mode and `aps-environment`.
 @MainActor
-public final class CallKitPushKitBridge: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
+public final class CoachingRingPushKitBridge: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
     private let coordinator = IncomingCoachingRingCoordinator()
     private let registrar = VoipTokenRegistrar()
     private let logger = Logger(subsystem: "com.sethdford.ferni", category: "voip-ring")
@@ -106,26 +122,42 @@ public final class CallKitPushKitBridge: NSObject, PKPushRegistryDelegate, CXPro
         for type: PKPushType, completion: @escaping () -> Void
     ) {
         guard type == .voIP else { completion(); return }
+        let parsed = CoachingRingRequest.parse(payload: payload.dictionaryPayload)
         let box = PushCompletionBox(completion)
         MainActor.assumeIsolated {
-            guard let call = self.callSession, let provider = self.provider,
-                  let request = self.coordinator.handleIncomingPayload(
-                      payload.dictionaryPayload, enabled: self.isEnabled, optedIn: self.isOptedIn,
-                      focusActive: CoachingRingDeviceState.isFocusActive(),
-                      inQuietHours: CoachingRingDeviceState.isInQuietHours(), call: call
-                  ) else { box.finish(); return }
+            guard let provider = self.provider else { box.finish(); return }
             let callUUID = UUID()
-            self.activeRingUUID = callUUID
-            let update = CXCallUpdate()
-            update.remoteHandle = CXHandle(type: .generic, value: request.callerName)
-            update.localizedCallerName = request.callerName
-            update.hasVideo = false
             let logger = self.logger
-            provider.reportNewIncomingCall(with: callUUID, update: update) { error in
-                if let error { logger.error("CallKit incoming ring report failed: \(error.localizedDescription, privacy: .public)") }
-                box.finish()
+            if let call = self.callSession, let parsed,
+               let accepted = self.coordinator.handleIncomingRequest(
+                   parsed, enabled: self.isEnabled, optedIn: self.isOptedIn,
+                   focusActive: CoachingRingDeviceState.isFocusActive(),
+                   inQuietHours: CoachingRingDeviceState.isInQuietHours(), call: call
+               ) {
+                self.activeRingUUID = callUUID
+                let update = Self.makeCallUpdate(title: accepted.callerName)
+                provider.reportNewIncomingCall(with: callUUID, update: update) { error in
+                    if let error { logger.error("CallKit incoming ring failed: \(error.localizedDescription, privacy: .public)") }
+                    box.finish()
+                }
+            } else {
+                // iOS 13+ PushKit terminates apps that omit reportNewIncomingCall on a .voIP push;
+                // report and immediately end when a local Focus, quiet-hours, or crisis gate declines.
+                let declined = DeclinedRingBox(provider: provider, uuid: callUUID, finish: { box.finish() })
+                let update = Self.makeCallUpdate(title: "Ferni")
+                provider.reportNewIncomingCall(with: callUUID, update: update) { _ in
+                    declined.endAndFinish()
+                }
             }
         }
+    }
+
+    private static func makeCallUpdate(title: String) -> CXCallUpdate {
+        let update = CXCallUpdate()
+        update.remoteHandle = CXHandle(type: .generic, value: title)
+        update.localizedCallerName = title
+        update.hasVideo = false
+        return update
     }
 
     nonisolated public func providerDidReset(_ provider: CXProvider) {
@@ -134,13 +166,14 @@ public final class CallKitPushKitBridge: NSObject, PKPushRegistryDelegate, CXPro
 
     nonisolated public func provider(_ provider: CXProvider, perform action: CXAnswerCallAction) {
         MainActor.assumeIsolated {
-            defer { action.fulfill() }
             if let call = self.callSession { _ = self.coordinator.acceptPendingRing(call: call) }
         }
+        action.fulfill()
     }
 
     nonisolated public func provider(_ provider: CXProvider, perform action: CXEndCallAction) {
-        MainActor.assumeIsolated { self.activeRingUUID = nil; self.coordinator.declinePendingRing(); action.fulfill() }
+        MainActor.assumeIsolated { self.activeRingUUID = nil; self.coordinator.declinePendingRing() }
+        action.fulfill()
     }
 }
 #endif
