@@ -29,7 +29,7 @@
 import { createHash } from 'node:crypto';
 import { flagOn } from '../../../config/env-flag.js';
 import { cohortFlagsEnabled, resolveCallerFlags } from '../../platform/cohort-flags.js';
-import { getFirestoreDb } from '../../superhuman/firestore-utils.js';
+import { getFirestoreDb } from '../../superhuman/index.js';
 import { CRISIS_QUIET_DAYS, hadCrisisWithin } from '../../human-transfer/crisis-signals.js';
 import { lastTalkedAt } from '../outreach-cadence.js';
 import {

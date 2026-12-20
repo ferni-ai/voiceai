@@ -6,7 +6,7 @@
  */
 
 import { createLogger } from '../../../utils/safe-logger.js';
-import { getFirestoreDb, cleanForFirestore } from '../../superhuman/firestore-utils.js';
+import { getFirestoreDb, cleanForFirestore } from '../../superhuman/index.js';
 import type {
   ConciergeRequest,
   ConciergeTarget,

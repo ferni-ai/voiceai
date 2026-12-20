@@ -9,7 +9,7 @@
  * @module services/outreach/proactive-channels/outreach-log
  */
 
-import { getFirestoreDb } from '../../superhuman/firestore-utils.js';
+import { getFirestoreDb } from '../../superhuman/index.js';
 import { reportOutreachLog } from '../outreach-bq.js';
 import type { TextSource } from './outreach-text.js';
 import type { ProactiveChannel, ProactiveTrigger } from './types.js';

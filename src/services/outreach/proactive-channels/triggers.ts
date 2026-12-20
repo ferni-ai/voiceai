@@ -31,7 +31,7 @@
 import { flagOn } from '../../../config/env-flag.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { forgetCheckOrClosed, forgottenCheck, type ForgottenCheck } from '../../../memory/index.js';
-import { getFirestoreDb } from '../../superhuman/firestore-utils.js';
+import { getFirestoreDb } from '../../superhuman/index.js';
 import { CRISIS_QUIET_DAYS, hadCrisisWithin } from '../../human-transfer/crisis-signals.js';
 import {
   commitmentTriggers,
