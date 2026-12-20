@@ -96,8 +96,8 @@ async function handleVoipRingTrigger(req: IncomingMessage, res: ServerResponse):
   const result = await sendVoipCoachingRing(body.userId, {
     callerName: typeof body.callerName === 'string' ? body.callerName : undefined,
     personaId: typeof body.personaId === 'string' ? body.personaId : undefined,
-    focusActive: body.focusActive === true,
-    inQuietHours: body.inQuietHours === true,
+    focusActive: typeof body.focusActive === 'boolean' ? body.focusActive : undefined,
+    inQuietHours: body.inQuietHours === true ? true : undefined,
   });
   sendJSON(res, { success: result.sent > 0, sent: result.sent, reason: result.reason });
 }

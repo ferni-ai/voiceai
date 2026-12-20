@@ -25,9 +25,9 @@ import {
   type ApnsTransport,
 } from './apns-sender.js';
 import { hadRecentCrisis } from './human-transfer/index.js';
+import { quietHoursOf, type QuietHoursUser } from './outreach/quiet-hours.js';
 
 const log = createLogger({ module: 'voip-ring-push' });
-
 const VOIP_TOKENS_COLLECTION = 'push_voip_tokens';
 const MAX_VOIP_DEVICES_PER_USER = 8;
 const VOIP_EXPIRATION_SECONDS = 30;
@@ -45,6 +45,7 @@ interface VoipTokenRecord {
   environment: ApnsEnvironment;
   appVersion: string;
   optedIn: boolean;
+  focusActive?: boolean;
   updatedAt: string;
 }
 
@@ -58,7 +59,12 @@ export interface VoipRingOptions {
 }
 
 type VoipBlockReason =
-  'flag_off' | 'not_opted_in' | 'focus_active' | 'quiet_hours' | 'crisis_cooldown';
+  | 'flag_off'
+  | 'not_opted_in'
+  | 'focus_active'
+  | 'focus_unknown'
+  | 'quiet_hours'
+  | 'crisis_cooldown';
 
 export interface VoipRingSendResult {
   readonly sent: number;
@@ -90,15 +96,12 @@ export function parseVoipTokenRegistration(
   const token = typeof b.token === 'string' ? b.token.toLowerCase() : '';
   if (!TOKEN_PATTERN.test(token))
     return { ok: false, error: 'token must be the PushKit VoIP token in hex' };
-  if (typeof b.bundleId !== 'string' || !BUNDLE_ID_PATTERN.test(b.bundleId)) {
+  if (typeof b.bundleId !== 'string' || !BUNDLE_ID_PATTERN.test(b.bundleId))
     return { ok: false, error: 'bundleId is required' };
-  }
-  if (b.environment !== 'sandbox' && b.environment !== 'production') {
+  if (b.environment !== 'sandbox' && b.environment !== 'production')
     return { ok: false, error: "environment must be 'sandbox' or 'production'" };
-  }
-  if (typeof b.appVersion !== 'string' || !APP_VERSION_PATTERN.test(b.appVersion)) {
+  if (typeof b.appVersion !== 'string' || !APP_VERSION_PATTERN.test(b.appVersion))
     return { ok: false, error: 'appVersion is required' };
-  }
   return {
     ok: true,
     registration: {
@@ -108,6 +111,7 @@ export function parseVoipTokenRegistration(
       environment: b.environment,
       appVersion: b.appVersion,
       optedIn: b.optedIn === true,
+      ...(typeof b.focusActive === 'boolean' ? { focusActive: b.focusActive } : {}),
     },
   };
 }
@@ -117,11 +121,14 @@ function sanitizeCallerTitle(raw?: string): string {
   return SAFE_CALLER_TITLE.test(trimmed) ? trimmed : 'Ferni';
 }
 
-function blockReason(opts: VoipRingOptions, hadCrisis: boolean): VoipBlockReason | null {
-  if (hadCrisis) return 'crisis_cooldown';
-  if (opts.focusActive) return 'focus_active';
-  if (opts.inQuietHours) return 'quiet_hours';
-  return null;
+function resolveFocusBlock(
+  opts: VoipRingOptions,
+  records: ReadonlyArray<{ data: VoipTokenRecord }>
+): 'focus_active' | 'focus_unknown' | null {
+  if (opts.focusActive === true) return 'focus_active';
+  if (opts.focusActive === false) return null;
+  if (records.some((r) => r.data.focusActive === true)) return 'focus_active';
+  return records.some((r) => r.data.focusActive === false) ? null : 'focus_unknown';
 }
 
 /** Register or update an iOS PushKit VoIP token in isolated `push_voip_tokens`. */
@@ -134,11 +141,7 @@ export async function registerVoipToken(
   if (!isVoipCallkitRingOn(env) || !db) return false;
   const col = db.collection(VOIP_TOKENS_COLLECTION);
   const id = tokenDocId(registration.token);
-  const record: VoipTokenRecord = {
-    ...registration,
-    userId,
-    updatedAt: new Date().toISOString(),
-  };
+  const record: VoipTokenRecord = { ...registration, userId, updatedAt: new Date().toISOString() };
   await col.doc(id).set(cleanForFirestore(record));
 
   const snap = await col.where('userId', '==', userId).get();
@@ -165,9 +168,7 @@ export async function unregisterVoipToken(
   if (!TOKEN_PATTERN.test(normalized)) return false;
   const ref = db.collection(VOIP_TOKENS_COLLECTION).doc(tokenDocId(normalized));
   const doc = await ref.get();
-  if (!doc.exists || (doc.data() as VoipTokenRecord | undefined)?.userId !== userId) {
-    return false;
-  }
+  if (!doc.exists || (doc.data() as VoipTokenRecord | undefined)?.userId !== userId) return false;
   await ref.delete();
   return true;
 }
@@ -192,14 +193,11 @@ async function defaultSignProviderJwt(config: ApnsConfig, nowSec: number): Promi
 }
 
 let sharedTransport: ApnsTransport | null = null;
-function getTransport(): ApnsTransport {
-  sharedTransport ??= http2Transport();
-  return sharedTransport;
-}
+const getTransport = (): ApnsTransport => (sharedTransport ??= http2Transport());
 
 /**
- * Send an opt-in APNs VoIP coaching ring (`apns-push-type: voip`) to all opted-in devices
- * for `userId`. Enforces flag, opt-in, crisis cooldown, Focus/DND, and quiet-hours gates.
+ * Send an opt-in APNs VoIP coaching ring (`apns-push-type: voip`) to opted-in devices for `userId`.
+ * Computes quiet hours server-side from `bogle_users/{userId}` and fails closed on unknown Focus.
  */
 export async function sendVoipCoachingRing(
   userId: string,
@@ -217,24 +215,33 @@ export async function sendVoipCoachingRing(
     .map((doc) => ({ doc, data: doc.data() as VoipTokenRecord }))
     .filter((entry) => entry.data.optedIn === true);
   if (records.length === 0) {
-    const anyRecords = snap.docs.length > 0;
-    return { sent: 0, reason: anyRecords ? 'not_opted_in' : 'no_devices' };
+    return { sent: 0, reason: snap.docs.length > 0 ? 'not_opted_in' : 'no_devices' };
   }
 
   const recentCrisis = deps.checkRecentCrisis
     ? await deps.checkRecentCrisis(userId)
     : (await hadRecentCrisis(userId, 7)).hasCrisis;
-  const blocked = blockReason(options, recentCrisis);
-  if (blocked) return { sent: 0, reason: blocked };
+  if (recentCrisis) return { sent: 0, reason: 'crisis_cooldown' };
+
+  const nowMs = deps.now ? deps.now() : Date.now();
+  const userDoc = await db.collection('bogle_users').doc(userId).get();
+  const userQuiet = quietHoursOf(
+    userDoc.exists ? (userDoc.data() as QuietHoursUser) : undefined,
+    new Date(nowMs)
+  ).quiet;
+  if (options.inQuietHours === true || userQuiet) return { sent: 0, reason: 'quiet_hours' };
+
+  const focusBlock = resolveFocusBlock(options, records);
+  if (focusBlock) return { sent: 0, reason: focusBlock };
 
   const config = deps.config !== undefined ? deps.config : apnsConfig(env);
   if (!config) return { sent: 0, reason: 'not_configured' };
 
-  const nowMs = deps.now ? deps.now() : Date.now();
   const nowSec = Math.floor(nowMs / 1000);
   const jwt = await (deps.signProviderJwt ?? defaultSignProviderJwt)(config, nowSec);
   const transport = deps.transport ?? getTransport();
-
+  const eligible =
+    options.focusActive === false ? records : records.filter((r) => r.data.focusActive === false);
   const payload = JSON.stringify({
     callerName: sanitizeCallerTitle(options.callerName),
     personaId: options.personaId?.trim() || 'ferni',
@@ -243,7 +250,7 @@ export async function sendVoipCoachingRing(
   });
 
   let sent = 0;
-  for (const { doc, data } of records) {
+  for (const { doc, data } of eligible) {
     try {
       const res = await transport({
         origin: APNS_ORIGINS[data.environment],

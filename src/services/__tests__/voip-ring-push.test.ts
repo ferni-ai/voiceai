@@ -57,6 +57,8 @@ function makeMemoryDb(): Firestore {
 }
 
 const VALID_TOKEN = 'a'.repeat(64);
+const DAYTIME_MS = Date.UTC(2026, 11, 19, 20, 0, 0); // 12:00 PST / 15:00 EST
+const NIGHT_3AM_PST_MS = Date.UTC(2026, 11, 19, 11, 0, 0); // 03:00 America/Los_Angeles
 const TEST_CONFIG: ApnsConfig = {
   p8: 'unused-in-mock',
   keyId: 'KEY123',
@@ -76,6 +78,7 @@ describe('voip-ring-push (Wave F2C-1)', () => {
         environment: 'production',
         appVersion: '1.0.0',
         optedIn: true,
+        focusActive: false,
       },
       db,
       {}
@@ -86,7 +89,7 @@ describe('voip-ring-push (Wave F2C-1)', () => {
     const res = await sendVoipCoachingRing(
       'uid-1',
       {},
-      { db, env: {}, config: TEST_CONFIG, transport }
+      { db, env: {}, config: TEST_CONFIG, transport, now: () => DAYTIME_MS }
     );
     expect(res).toEqual({ sent: 0, reason: 'flag_off' });
     expect(transport).not.toHaveBeenCalled();
@@ -103,11 +106,13 @@ describe('voip-ring-push (Wave F2C-1)', () => {
       environment: 'sandbox',
       appVersion: '1.0.0',
       optedIn: true,
+      focusActive: false,
     });
     expect(ok.ok).toBe(true);
     if (ok.ok) {
       expect(ok.registration.token).toBe(VALID_TOKEN);
       expect(ok.registration.optedIn).toBe(true);
+      expect(ok.registration.focusActive).toBe(false);
     }
 
     const db = makeMemoryDb();
@@ -121,6 +126,7 @@ describe('voip-ring-push (Wave F2C-1)', () => {
         environment: 'production',
         appVersion: '1.0.0',
         optedIn: true,
+        focusActive: false,
       },
       db,
       env
@@ -139,13 +145,14 @@ describe('voip-ring-push (Wave F2C-1)', () => {
         },
         checkRecentCrisis: async () => false,
         signProviderJwt: async () => 'mock-jwt',
+        now: () => DAYTIME_MS,
       }
     );
     expect(res).toEqual({ sent: 1, reason: 'sent' });
     expect((JSON.parse(sentBody) as { callerName: string }).callerName).toBe('Ferni');
   });
 
-  it('blocks rings on not_opted_in, focus_active, quiet_hours, and crisis_cooldown', async () => {
+  it('blocks rings on not_opted_in, server-computed 03:00 quiet hours, unknown/active Focus, and crisis_cooldown', async () => {
     const db = makeMemoryDb();
     const env = { IOS_VOIP_CALLKIT_RING: 'on' };
     const transport = vi.fn<ApnsTransport>();
@@ -164,9 +171,19 @@ describe('voip-ring-push (Wave F2C-1)', () => {
       env
     );
     expect(
-      await sendVoipCoachingRing('uid-optout', {}, { db, env, config: TEST_CONFIG, transport })
+      await sendVoipCoachingRing(
+        'uid-optout',
+        {},
+        { db, env, config: TEST_CONFIG, transport, now: () => DAYTIME_MS }
+      )
     ).toEqual({ sent: 0, reason: 'not_opted_in' });
 
+    await db
+      .collection('bogle_users')
+      .doc('uid-gates')
+      .set({
+        outreachPreferences: { timezone: 'America/Los_Angeles' },
+      });
     await registerVoipToken(
       'uid-gates',
       {
@@ -180,25 +197,76 @@ describe('voip-ring-push (Wave F2C-1)', () => {
       db,
       env
     );
+    // 03:00 local time with NO body flags is blocked server-side by user timezone quiet hours.
+    expect(
+      await sendVoipCoachingRing(
+        'uid-gates',
+        {},
+        {
+          db,
+          env,
+          config: TEST_CONFIG,
+          transport,
+          checkRecentCrisis: async () => false,
+          now: () => NIGHT_3AM_PST_MS,
+        }
+      )
+    ).toEqual({ sent: 0, reason: 'quiet_hours' });
+    // Daytime trigger with unknown Focus (omitted on device and trigger) fails closed.
+    expect(
+      await sendVoipCoachingRing(
+        'uid-gates',
+        {},
+        {
+          db,
+          env,
+          config: TEST_CONFIG,
+          transport,
+          checkRecentCrisis: async () => false,
+          now: () => DAYTIME_MS,
+        }
+      )
+    ).toEqual({ sent: 0, reason: 'focus_unknown' });
     expect(
       await sendVoipCoachingRing(
         'uid-gates',
         { focusActive: true },
-        { db, env, config: TEST_CONFIG, transport, checkRecentCrisis: async () => false }
+        {
+          db,
+          env,
+          config: TEST_CONFIG,
+          transport,
+          checkRecentCrisis: async () => false,
+          now: () => DAYTIME_MS,
+        }
       )
     ).toEqual({ sent: 0, reason: 'focus_active' });
     expect(
       await sendVoipCoachingRing(
         'uid-gates',
-        { inQuietHours: true },
-        { db, env, config: TEST_CONFIG, transport, checkRecentCrisis: async () => false }
+        { inQuietHours: true, focusActive: false },
+        {
+          db,
+          env,
+          config: TEST_CONFIG,
+          transport,
+          checkRecentCrisis: async () => false,
+          now: () => DAYTIME_MS,
+        }
       )
     ).toEqual({ sent: 0, reason: 'quiet_hours' });
     expect(
       await sendVoipCoachingRing(
         'uid-gates',
-        {},
-        { db, env, config: TEST_CONFIG, transport, checkRecentCrisis: async () => true }
+        { focusActive: false },
+        {
+          db,
+          env,
+          config: TEST_CONFIG,
+          transport,
+          checkRecentCrisis: async () => true,
+          now: () => DAYTIME_MS,
+        }
       )
     ).toEqual({ sent: 0, reason: 'crisis_cooldown' });
     expect(transport).not.toHaveBeenCalled();
@@ -217,6 +285,7 @@ describe('voip-ring-push (Wave F2C-1)', () => {
         environment: 'production',
         appVersion: '1.0.0',
         optedIn: true,
+        focusActive: false,
       },
       db,
       env
@@ -230,6 +299,7 @@ describe('voip-ring-push (Wave F2C-1)', () => {
         environment: 'sandbox',
         appVersion: '1.0.0',
         optedIn: true,
+        focusActive: false,
       },
       db,
       env
@@ -254,7 +324,7 @@ describe('voip-ring-push (Wave F2C-1)', () => {
         transport,
         checkRecentCrisis: async () => false,
         signProviderJwt: async () => 'mock-jwt',
-        now: () => 1_765_000_000_000,
+        now: () => DAYTIME_MS,
       }
     );
     expect(res).toEqual({ sent: 1, reason: 'sent' });
@@ -262,7 +332,7 @@ describe('voip-ring-push (Wave F2C-1)', () => {
     expect(calls[0]?.headers['apns-push-type']).toBe('voip');
     expect(calls[0]?.headers['apns-topic']).toBe('com.sethdford.ferni.voip');
     expect(calls[0]?.headers['apns-priority']).toBe('10');
-    expect(calls[0]?.headers['apns-expiration']).toBe(String(1_765_000_000 + 30));
+    expect(calls[0]?.headers['apns-expiration']).toBe(String(Math.floor(DAYTIME_MS / 1000) + 30));
 
     const payload = JSON.parse(calls[0]!.body) as Record<string, unknown>;
     expect(payload.callerName).toBe('Maya');
