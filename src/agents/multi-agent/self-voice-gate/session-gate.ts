@@ -190,11 +190,13 @@ function feedPlaneMicFrame(
   const at = now();
   const agentActivity = agentAudible(session as { agentState?: string }) ? 1 : 0;
   const res = plane.ingestMicFrame(frame, at, agentActivity);
-  // v52-v57: Combine phase-domain Rust SubbandAec with Opus-phase-immune 10 ms log-envelope
+  // v52-v59: Combine phase-domain Rust SubbandAec with Opus-phase-immune 10 ms log-envelope
   // GateV0 only when GateV0 holds a high-confidence echo lock (never suppresses clean calls).
+  // GateV0 already passes genuine caller double-talk via gateP >= 0.73 (+6 dB over predicted echo),
+  // so never let phase-domain NLMS's false isDoubleTalk on Opus-scrambled echo cancel gateEcho.
   const gateEcho =
     plane.flags.rustSubbandAec && gateConfidentLock && gateP !== undefined && gateP < 0.35;
-  const suppressed = (res.wouldSuppress || gateEcho) && !res.isDoubleTalk;
+  const suppressed = (res.wouldSuppress && !res.isDoubleTalk) || gateEcho;
   markEchoSuppressed(session, suppressed, at);
   const actuator = bargeInActuators.get(session);
   const frameDurationMs =
