@@ -260,6 +260,8 @@ interface CallState {
   lastBrief?: boolean;
 }
 const calls = new WeakMap<object, Map<string, CallState>>();
+/** Session-level neutral latch: once ANY persona sees crisis/hard-news/distress, every persona stays quiet after handoffs. */
+const neededSessions = new WeakSet<object>();
 
 interface UserDataView {
   personaId?: string;
@@ -397,8 +399,11 @@ export function ferniStateTurn(
   call.lastOwnStory = undefined;
   call.lastBrief = undefined;
   const mood = understandingFor(session, said)?.mood;
-  if (options.careful === true || callerNeedsHim(said, mood)) call.needed = true;
-  if (call.needed) return quiet();
+  if (options.careful === true || callerNeedsHim(said, mood)) {
+    call.needed = true;
+    neededSessions.add(session);
+  }
+  if (call.needed || neededSessions.has(session)) return quiet();
   const energy = stateNote(call, userData, { words: turns.map(wordsIn), said, mood }, now);
   const replies = ferniReplies(chatCtx);
   const self = selfShareFor({

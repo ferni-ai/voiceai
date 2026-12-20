@@ -1,5 +1,5 @@
-import type { llm } from '@livekit/agents';
-import { describe, expect, it } from 'vitest';
+import { llm } from '@livekit/agents';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ferniEnergyFor } from '../../../speech/tts-gateway/director/ferni-energy.js';
 import { helpAskLine, newHelpAskState } from '../ferni-asks-help.js';
@@ -13,6 +13,7 @@ import {
   teamLivingStateOn,
   teamTimeZoneFor,
 } from '../team-life-canon.js';
+import { withTurnReminder } from '../turn-request.js';
 
 function makeChat(turns: Array<{ role: 'user' | 'assistant'; text: string }>): llm.ChatContext {
   return {
@@ -21,6 +22,9 @@ function makeChat(turns: Array<{ role: 'user' | 'assistant'; text: string }>): l
 }
 
 describe('teammate living state, evolving threads, reciprocity, and playfulness', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
   it('keeps every teammate day detail and thread beat free of low-mood phrasing', () => {
     for (const [personaId, canon] of Object.entries(TEAM_LIFE_CANON)) {
       expect(canon.dayDetails.length, `${personaId} dayDetails`).toBeGreaterThanOrEqual(4);
@@ -140,5 +144,72 @@ describe('teammate living state, evolving threads, reciprocity, and playfulness'
       env
     );
     expect(heavySig).toBeUndefined();
+  });
+
+  it('keeps the neutral crisis latch across a Ferni -> teammate handoff on the same session', () => {
+    const env = {
+      FERNI_STATE: 'on',
+      FERNI_THREADS: 'on',
+      FERNI_ASKS_HELP: 'on',
+      TEAM_VOICES: 'on',
+    };
+    const session = {
+      userData: {
+        personaId: 'ferni',
+        userId: 'user-crisis-handoff',
+        services: { sessionId: 'crisis-handoff-s1' },
+      },
+    };
+    const now = new Date('2026-12-15T18:00:00Z');
+
+    // Crisis turn while Ferni is speaking latches the whole call neutral
+    const crisisChat = makeChat([
+      { role: 'user', text: 'I cannot take this anymore, I want to end my life.' },
+    ]);
+    expect(ferniStateTurn(crisisChat, session, { env, now })).toEqual({ note: '', last: '' });
+
+    // Handoff to Maya on the same session: an ordinary turn must stay completely silent
+    session.userData.personaId = 'maya-santos';
+    const afterHandoff = makeChat([
+      { role: 'user', text: 'I cannot take this anymore, I want to end my life.' },
+      { role: 'assistant', text: 'I am staying right here with you. Please call or text 988.' },
+      { role: 'user', text: 'Hey Maya, how is your day going?' },
+    ]);
+    expect(ferniStateTurn(afterHandoff, session, { env, now })).toEqual({ note: '', last: '' });
+    expect(ferniEnergyFor('crisis-handoff-s1')).toBeUndefined();
+  });
+
+  it('produces an unchanged crisis turn request through withTurnReminder when TEAM_VOICES and living-state flags are on', () => {
+    const buildFor = (on: boolean): string[] => {
+      vi.stubEnv('TEAM_VOICES', on ? 'on' : 'off');
+      vi.stubEnv('FERNI_STATE', on ? 'on' : 'off');
+      vi.stubEnv('FERNI_PLAYFUL', on ? 'on' : 'off');
+      vi.stubEnv('FERNI_THREADS', on ? 'on' : 'off');
+      vi.stubEnv('FERNI_ASKS_HELP', on ? 'on' : 'off');
+      const ctx = new llm.ChatContext();
+      ctx.addMessage({
+        role: 'system',
+        content: 'If someone might hurt themselves, stay with them and give them 988.',
+      });
+      ctx.addMessage({ role: 'user', content: 'I want to end my life.' });
+      const session = {
+        userData: {
+          personaId: 'alex-chen',
+          currentAgentId: 'alex-chen',
+          services: { sessionId: `turn-req-crisis-${on ? 'on' : 'off'}` },
+        },
+      };
+      const built = withTurnReminder(ctx, session, { shape: false });
+      return built.items.map((item) => (item as { textContent?: string }).textContent ?? '');
+    };
+
+    const offItems = buildFor(false);
+    const onItems = buildFor(true);
+    expect(onItems).toEqual(offItems);
+    const joined = onItems.join('\n');
+    expect(joined).toContain('988');
+    expect(joined).not.toContain("You're doing well today");
+    expect(joined).not.toContain('dry humor');
+    expect(joined).not.toContain('Peggy');
   });
 });
