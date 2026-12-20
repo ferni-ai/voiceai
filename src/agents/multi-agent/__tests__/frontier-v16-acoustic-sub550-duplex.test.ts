@@ -86,7 +86,7 @@ describe('Frontier v16 — Sub-750ms Multi-Burst Acoustic Barge-In & Soft-Pause 
         tracker.observeQuiet(20);
       }
     }
-    expect(yieldedAtMs).toBe(660);
+    expect(yieldedAtMs).toBe(640);
     expect(yieldReason).toBe('multi_burst');
   });
 
@@ -152,7 +152,7 @@ describe('Frontier v16 — Sub-750ms Multi-Burst Acoustic Barge-In & Soft-Pause 
         break;
       }
     }
-    expect(interruptedAt).toBe(660);
+    expect(interruptedAt).toBe(640);
     expect(interrupt).toHaveBeenCalledTimes(1);
     expect(interrupt).toHaveBeenCalledWith({ force: true });
   });

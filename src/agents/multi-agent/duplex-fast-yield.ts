@@ -163,14 +163,19 @@ function pauseAndFlushResumeNode(params: {
   readonly boundary?: HardFlushBoundaryContext;
 }): void {
   const { node, audioSource, dropCut, directOn, env, boundary } = params;
-  const downstreamSource =
-    dropCut && directOn
-      ? (audioSource ?? findChainAudioSource(asChainNode(node.nextInChain)))
-      : undefined;
+  const downstreamSource = dropCut
+    ? (audioSource ?? findChainAudioSource(asChainNode(node.nextInChain)))
+    : undefined;
   const preFlushQueuedMs = readPrePauseQueuedMs(downstreamSource);
   pauseResumeBufferNode(node, dropCut);
   if (dropCut && directOn) {
     flushDownstreamOnDropCut(downstreamSource, preFlushQueuedMs, env, boundary);
+  } else if (
+    dropCut &&
+    downstreamSource?.clearQueue &&
+    (downstreamSource.queuedDuration ?? 0) > 0
+  ) {
+    downstreamSource.clearQueue();
   }
 }
 
@@ -243,8 +248,8 @@ const CONSONANT_MIN_VOICED_MS = 220;
 const FIRST_BURST_MIN_MS = 180;
 const MULTI_BURST_MIN_GAP_MS = 120;
 const MULTI_BURST_MAX_GAP_MS = 440;
-const SECOND_BURST_MIN_MS = 40;
-const MULTI_BURST_VOICED_MS = 360;
+const SECOND_BURST_MIN_MS = 20;
+const MULTI_BURST_VOICED_MS = 300;
 
 export interface FastYieldAcousticFeatures {
   readonly rmsDb?: number;
