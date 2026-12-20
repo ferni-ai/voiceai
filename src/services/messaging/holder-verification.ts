@@ -83,7 +83,7 @@ export interface HolderVerificationDeps {
 }
 
 /** What one transaction decided: the patch to merge (none: no write), and its answer. */
-export interface HolderStep {
+interface HolderStep {
   patch?: Record<string, unknown>;
   ok: boolean;
 }

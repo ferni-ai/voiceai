@@ -28,7 +28,7 @@ export function maskPhoneNumber(phoneNumber: string | undefined): string | null 
   return digits.length <= 2 ? '**' : `**${digits.slice(-2)}`;
 }
 
-export interface PhoneAttestationClaims {
+interface PhoneAttestationClaims {
   callSid: string;
   from: string;
   to: string;

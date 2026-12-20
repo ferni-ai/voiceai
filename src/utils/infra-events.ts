@@ -82,7 +82,7 @@ export function onInfraEvent<T extends InfraEventName>(
 /**
  * Remove all listeners for an event (useful for testing).
  */
-export function clearInfraEventListeners(event?: InfraEventName): void {
+function clearInfraEventListeners(event?: InfraEventName): void {
   if (event) {
     listeners.delete(event);
   } else {

@@ -246,7 +246,7 @@ export function applyAdjustments(
 /**
  * Get top tools after memory-enhanced routing
  */
-export async function getMemoryEnhancedTopTools(
+async function getMemoryEnhancedTopTools(
   query: string,
   baseToolScores: Map<string, number>,
   memoryContext: ToolMemoryContext,

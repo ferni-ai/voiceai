@@ -322,10 +322,7 @@ function adjustSSMLPauses(text: string, multiplier: number): string {
 /**
  * Convert voice pace adapter data to our context format
  */
-export function fromVoicePaceData(
-  wpm?: number,
-  preferences?: LearnedPacePreferences
-): CurrentPaceContext {
+function fromVoicePaceData(wpm?: number, preferences?: LearnedPacePreferences): CurrentPaceContext {
   const context: CurrentPaceContext = {};
 
   if (wpm !== undefined) {
@@ -356,7 +353,7 @@ function categorizePace(wpm: number): PaceCategory {
 // EXPORTS
 // ============================================================================
 
-export const voicePacePersonality = {
+const voicePacePersonality = {
   getAdjustment: getPacePersonalityAdjustment,
   applyToExpression: applyPaceToExpression,
   adjustPauses: adjustSSMLPauses,

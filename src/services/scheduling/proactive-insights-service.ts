@@ -77,7 +77,7 @@ async function getActiveUsersForInsights(limit = 50): Promise<string[]> {
 // TYPES
 // ============================================================================
 
-export interface ProactiveInsight {
+interface ProactiveInsight {
   id: string;
   type: 'warning' | 'opportunity' | 'milestone' | 'pattern' | 'anomaly' | 'correlation';
   severity: 'low' | 'medium' | 'high';
@@ -90,7 +90,7 @@ export interface ProactiveInsight {
   delivered: boolean;
 }
 
-export interface InsightScanResult {
+interface InsightScanResult {
   userId: string;
   scanType: 'daily' | 'weekly' | 'monthly';
   timestamp: Date;

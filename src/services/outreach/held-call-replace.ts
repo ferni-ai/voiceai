@@ -73,7 +73,7 @@ export async function releaseHeldCall(userId: string, id: string): Promise<void>
  * minutes covers "it's ringing now or just rang" with room for a slow dial, but
  * a call-now a while after the held call rang is a new call and goes.
  */
-export const JUST_RANG_MS = 5 * 60 * 1000;
+const JUST_RANG_MS = 5 * 60 * 1000;
 
 const lastTen = (phone: unknown): string =>
   String(phone ?? '')

@@ -71,7 +71,7 @@ export interface DirectExecutionResult {
   bypassLLM: boolean;
 }
 
-export interface ArgumentExtractionResult {
+interface ArgumentExtractionResult {
   toolId: string;
   args: Record<string, unknown>;
   confidence: number;
@@ -87,7 +87,7 @@ export interface ArgumentExtractionResult {
  * Uses pattern matching and heuristics to infer arguments.
  * Falls back to empty args if uncertain.
  */
-export function extractArguments(
+function extractArguments(
   query: string,
   fineCategory: string,
   toolIds: string[]
@@ -947,7 +947,7 @@ export const DIRECT_EXECUTION_THRESHOLD = 0.85;
 /**
  * Check if classification confidence is high enough for direct execution.
  */
-export function shouldExecuteDirectly(classification: ClassificationResult): boolean {
+function shouldExecuteDirectly(classification: ClassificationResult): boolean {
   // Don't execute conversation category
   if (classification.fineCategory === 'conversation') {
     return false;

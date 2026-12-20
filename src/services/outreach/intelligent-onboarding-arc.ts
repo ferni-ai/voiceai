@@ -35,7 +35,7 @@ const log = createLogger({ module: 'IntelligentOnboardingArc' });
 // TYPES
 // ============================================================================
 
-export type OnboardingMilestone =
+type OnboardingMilestone =
   | 'signup'
   | 'first_conversation'
   | 'shared_concern'
@@ -220,7 +220,7 @@ export async function getOnboardingState(userId: string): Promise<OnboardingStat
 /**
  * Update onboarding state
  */
-export async function updateOnboardingState(
+async function updateOnboardingState(
   userId: string,
   updates: Partial<OnboardingState>
 ): Promise<void> {
@@ -253,7 +253,7 @@ export async function updateOnboardingState(
  *
  * Call this after each conversation to track progress and learn about user.
  */
-export async function recordConversation(
+async function recordConversation(
   userId: string,
   context?: {
     primaryConcern?: string;
@@ -600,7 +600,7 @@ export async function recordCheckInSent(
 /**
  * Record that user responded to a check-in
  */
-export async function recordCheckInResponse(userId: string): Promise<void> {
+async function recordCheckInResponse(userId: string): Promise<void> {
   const state = await getOnboardingState(userId);
   if (!state || state.checkInsSent.length === 0) return;
 
@@ -663,7 +663,7 @@ export async function getOnboardingProgress(userId: string): Promise<{
 // EXPORTS
 // ============================================================================
 
-export const intelligentOnboardingArc = {
+const intelligentOnboardingArc = {
   initialize: initializeOnboarding,
   getState: getOnboardingState,
   updateState: updateOnboardingState,

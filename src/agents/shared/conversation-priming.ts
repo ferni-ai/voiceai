@@ -270,7 +270,7 @@ export interface PruningResult {
   estimatedTokensAfter: number;
 }
 
-export const DEFAULT_PRUNING_CONFIG: ContextPruningConfig = {
+const DEFAULT_PRUNING_CONFIG: ContextPruningConfig = {
   maxTurns: 50,
   minRecentTurns: 10,
   preserveToolCalls: true,
@@ -493,7 +493,7 @@ export function shouldPruneContext(
  * @param primingCount - Number of priming turns that were added
  * @returns Turns with priming flags set
  */
-export function markPrimingTurns(turns: PrunableTurn[], primingCount: number): PrunableTurn[] {
+function markPrimingTurns(turns: PrunableTurn[], primingCount: number): PrunableTurn[] {
   // Priming turns are added after system prompt, so they're at indices 1 through primingCount
   return turns.map((turn, idx) => {
     // Skip system prompt (index 0)

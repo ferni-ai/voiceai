@@ -263,7 +263,7 @@ import { semanticSearch } from '../../memory/semantic-rag.js';
 /**
  * Execute a routed query
  */
-export async function executeRoutedQuery(
+async function executeRoutedQuery(
   userId: string,
   query: string
 ): Promise<{

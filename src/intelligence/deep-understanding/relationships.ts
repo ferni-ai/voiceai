@@ -34,7 +34,7 @@ export type RelationshipQuality =
   | 'distant' // Emotionally disconnected
   | 'unknown';
 
-export type DynamicType =
+type DynamicType =
   | 'competition' // Rivalry, comparison
   | 'alliance' // United front
   | 'conflict' // Active tension

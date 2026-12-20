@@ -244,7 +244,7 @@ export async function updateUserVoiceSketch(
 /**
  * Get voice sketch from user profile
  */
-export async function getUserVoiceSketch(userId: string): Promise<VoiceSketch | null> {
+async function getUserVoiceSketch(userId: string): Promise<VoiceSketch | null> {
   try {
     const store = await getProfileStore();
     const profile = await store.getProfile(userId);

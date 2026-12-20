@@ -823,7 +823,7 @@ function buildTriggerContext(
  * @param options - Optional configuration
  * @returns The best matched trigger or null
  */
-export async function checkTriggersHybrid(
+async function checkTriggersHybrid(
   triggers: Record<string, ProactiveTrigger> | undefined,
   context: TriggerContext,
   personaId: string,

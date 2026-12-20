@@ -22,6 +22,6 @@ export function deleteSession(sessionId: string): void {
   sessions.delete(sessionId);
 }
 
-export function hasSession(sessionId: string): boolean {
+function hasSession(sessionId: string): boolean {
   return sessions.has(sessionId);
 }

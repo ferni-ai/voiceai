@@ -19,7 +19,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const UPCOMING_DAYS = 30;
 const ACTIVITY_DAYS = 28;
 
-export interface RelationshipInsightView {
+interface RelationshipInsightView {
   id: string;
   type: 'nudge' | 'pattern' | 'milestone' | 'warning';
   title: string;

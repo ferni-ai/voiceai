@@ -28,7 +28,7 @@ type Db = FirebaseFirestore.Firestore;
 const PAGE = 300;
 const CHECKPOINT = ['migration_checkpoints', 'legacy_promise_outcomes'] as const;
 
-export const LEGACY_UNKNOWN_REASON = 'made before promise outcomes were tracked';
+const LEGACY_UNKNOWN_REASON = 'made before promise outcomes were tracked';
 
 export interface LegacyPassResult {
   scanned: number;

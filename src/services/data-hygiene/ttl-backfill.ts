@@ -27,7 +27,7 @@ const log = createLogger({ module: 'ttl-backfill' });
 /**
  * TTL settings by collection name (in days)
  */
-export const TTL_DAYS: Record<string, number> = {
+const TTL_DAYS: Record<string, number> = {
   // Core system collections
   superhuman_cache: 7, // 7 days
   sessions: 1, // 24 hours
@@ -68,7 +68,7 @@ interface BackfillConfig {
   ttlDays: number;
 }
 
-export const BACKFILL_CONFIGS: BackfillConfig[] = [
+const BACKFILL_CONFIGS: BackfillConfig[] = [
   // Core system
   {
     collection: 'superhuman_cache',

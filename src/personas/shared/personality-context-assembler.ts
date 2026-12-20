@@ -449,7 +449,7 @@ function mapRelationshipStage(
 // EXPORTS
 // ============================================================================
 
-export const sharedContextAssembler = {
+const sharedContextAssembler = {
   assemble: assemblePersonalityContext,
   getTimeOfDay,
   getSeason,

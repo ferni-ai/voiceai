@@ -379,7 +379,7 @@ function cleanupStaleUsers(): void {
 /**
  * Start automatic stale user cleanup
  */
-export function startStaleUserCleanup(): void {
+function startStaleUserCleanup(): void {
   if (cleanupInterval) return; // Already running
 
   cleanupInterval = setInterval(cleanupStaleUsers, STALE_USER_CHECK_INTERVAL_MS);
@@ -389,7 +389,7 @@ export function startStaleUserCleanup(): void {
 /**
  * Stop automatic stale user cleanup
  */
-export function stopStaleUserCleanup(): void {
+function stopStaleUserCleanup(): void {
   if (cleanupInterval) {
     clearInterval(cleanupInterval);
     cleanupInterval = null;

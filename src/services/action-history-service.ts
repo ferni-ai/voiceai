@@ -47,7 +47,7 @@ export function setActionHistoryService(impl: ActionHistoryService): void {
 /**
  * Get the current implementation, if any.
  */
-export function getActionHistoryService(): ActionHistoryService | null {
+function getActionHistoryService(): ActionHistoryService | null {
   return implementation;
 }
 

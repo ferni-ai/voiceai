@@ -144,7 +144,7 @@ export function getFirestoreHealthMetrics(): FirestoreHealthMetrics {
 /**
  * Check if there are critical fallbacks affecting data integrity.
  */
-export function hasCriticalFallbacks(): boolean {
+function hasCriticalFallbacks(): boolean {
   const criticalServices = Object.entries(SERVICE_IMPACT)
     .filter(([_, impact]) => impact === 'critical')
     .map(([service]) => service);
@@ -198,7 +198,7 @@ export function getHealthSummary(): {
 // RESET (for testing)
 // ============================================================================
 
-export function resetMetrics(): void {
+function resetMetrics(): void {
   fallbackEvents.length = 0;
   Object.keys(fallbackCounts).forEach((key) => delete fallbackCounts[key]);
   isFirestoreAvailable = true;

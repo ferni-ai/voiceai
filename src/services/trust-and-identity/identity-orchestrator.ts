@@ -106,7 +106,7 @@ export interface IdentityContext {
 /**
  * Session state for identity tracking
  */
-export interface IdentitySession {
+interface IdentitySession {
   userId: string;
   sessionId: string;
   startedAt: Date;
@@ -714,7 +714,7 @@ export function generateIdentityContextForLLM(context: IdentityContext): string 
 /**
  * Get a human-readable summary of identity status
  */
-export function getIdentitySummary(context: IdentityContext): string {
+function getIdentitySummary(context: IdentityContext): string {
   const parts: string[] = [];
 
   if (context.isNewUser) {

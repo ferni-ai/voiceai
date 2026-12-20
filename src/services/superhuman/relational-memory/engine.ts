@@ -52,7 +52,7 @@ function getOrCreate(userId: string): RelationalMemory {
 // ENGINE IMPLEMENTATION
 // ============================================================================
 
-export class RelationalMemoryEngine implements IRelationalMemory {
+class RelationalMemoryEngine implements IRelationalMemory {
   // ==========================================================================
   // JOKES
   // ==========================================================================
@@ -365,20 +365,20 @@ export function getRelationalMemory(): IRelationalMemory {
 /**
  * Create new instance (for testing)
  */
-export function createRelationalMemory(): IRelationalMemory {
+function createRelationalMemory(): IRelationalMemory {
   return new RelationalMemoryEngine();
 }
 
 /**
  * Reset singleton (for testing)
  */
-export function resetRelationalMemory(): void {
+function resetRelationalMemory(): void {
   instance = null;
 }
 
 /**
  * Clear user data (for testing)
  */
-export async function clearUserData(userId: string): Promise<void> {
+async function clearUserData(userId: string): Promise<void> {
   storage.delete(userId);
 }

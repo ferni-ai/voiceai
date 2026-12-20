@@ -520,7 +520,7 @@ export function resetAllCognitiveLoadDetectors(): void {
   cognitiveLoadRegistry.resetAll();
 }
 
-export function getActiveCognitiveLoadCount(): number {
+function getActiveCognitiveLoadCount(): number {
   return cognitiveLoadRegistry.getActiveCount();
 }
 

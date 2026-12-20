@@ -79,7 +79,7 @@ export function targetOf(args: Record<string, unknown>, plannedTo?: string): Tar
 }
 
 /** Two numbers or addresses must match; only without one on either side do names decide. */
-export function sameTarget(a: Target, b: Target): boolean {
+function sameTarget(a: Target, b: Target): boolean {
   if (a.address && b.address) return a.address === b.address;
   return a.name !== undefined && a.name === b.name;
 }

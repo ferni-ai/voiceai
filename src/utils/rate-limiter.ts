@@ -333,7 +333,7 @@ export function resetAllRateLimiters(): void {
  *   }
  * }
  */
-export function rateLimited(name: string, options: RateLimiterOptions) {
+function rateLimited(name: string, options: RateLimiterOptions) {
   return function (_target: unknown, _propertyKey: string, descriptor: PropertyDescriptor) {
     const originalMethod = descriptor.value;
 

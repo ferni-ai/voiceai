@@ -261,7 +261,7 @@ function shouldPreemptiveRestart(): { needed: boolean; reason?: string } {
 /**
  * Handle graceful shutdown - flush all pending data before exit
  */
-export async function gracefulShutdown(signal: string): Promise<void> {
+async function gracefulShutdown(signal: string): Promise<void> {
   if (isShuttingDown) {
     diag.warn('Shutdown already in progress, ignoring duplicate signal', { signal });
     return;
@@ -370,7 +370,7 @@ export async function gracefulShutdown(signal: string): Promise<void> {
  * IMPORTANT: This includes handlers for uncaughtException and unhandledRejection
  * to prevent the agent from silently "cutting out" when errors occur.
  */
-export function registerShutdownSignalHandlers(): void {
+function registerShutdownSignalHandlers(): void {
   // Log active thresholds for debugging
   process.stderr.write(
     `[shutdown-handler] Stability thresholds: ` +

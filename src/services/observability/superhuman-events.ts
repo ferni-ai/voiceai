@@ -62,7 +62,7 @@ export function emitSuperhumanActivation(
  * Get recent superhuman activation events
  * @param limit Max number of events to return (default: 50)
  */
-export function getSuperhumanActivationEvents(limit = 50): SuperhumanActivationEvent[] {
+function getSuperhumanActivationEvents(limit = 50): SuperhumanActivationEvent[] {
   return superhumanActivationEvents.slice(-limit);
 }
 

@@ -25,7 +25,7 @@ import { Timestamp, type DocumentData, type Firestore } from 'firebase-admin/fir
 import { personFlagOn } from '../../config/person-flag.js';
 
 /** The subset of a Firestore document the readers use. */
-export interface SummaryDoc {
+interface SummaryDoc {
   id: string;
   data: () => DocumentData;
 }

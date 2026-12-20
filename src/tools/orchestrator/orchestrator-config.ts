@@ -12,7 +12,7 @@ import type { OrchestratorConfig } from './orchestrator-types.js';
 // These domains are ALWAYS sent to the LLM - they don't rely on semantic matching
 // CRITICAL: Include all user-facing essentials, not just system domains!
 // Must stay in sync with ESSENTIAL_DOMAINS in registry/loader.ts
-export const BASE_ALWAYS_DOMAINS: ToolDomain[] = [
+const BASE_ALWAYS_DOMAINS: ToolDomain[] = [
   // Core system domains
   'memory',
   'handoff',
@@ -71,7 +71,7 @@ export const getDefaultConfig = (): OrchestratorConfig => {
 };
 
 // Keep a static default for cases where we can't read config
-export const DEFAULT_CONFIG: OrchestratorConfig = {
+const DEFAULT_CONFIG: OrchestratorConfig = {
   maxTools: 0, // 0 = unlimited, semantic router handles filtering
   semanticThreshold: 0.15,
   precomputeEmbeddings: true,

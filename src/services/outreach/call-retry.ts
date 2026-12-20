@@ -50,7 +50,7 @@ import { dropOldOffers, OFFER_KEEP_MS } from './call-retry-offer-store.js';
 
 const log = getLogger().child({ service: 'call-retry' });
 
-export interface CallRecipient {
+interface CallRecipient {
   name?: string;
   phone?: string;
   /** The recipient's own IANA zone, when known (never the requester's). */

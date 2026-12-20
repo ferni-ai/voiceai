@@ -756,7 +756,7 @@ export function stopWatchdog(): void {
   log.info('Watchdog stopped');
 }
 
-export function getWatchdogStatus(): WatchdogState & {
+function getWatchdogStatus(): WatchdogState & {
   isRunning: boolean;
   config: WatchdogConfig;
 } {
@@ -801,7 +801,7 @@ export function getHealthData(): WatchdogHealthData {
  * Manually trigger AI analysis of recent issues
  * Useful for debugging or on-demand diagnostics
  */
-export async function runAIDiagnostics(): Promise<DiagnosticResult | null> {
+async function runAIDiagnostics(): Promise<DiagnosticResult | null> {
   log.info('Running on-demand AI diagnostics...');
   return analyzeIssuesWithAI();
 }
@@ -809,7 +809,7 @@ export async function runAIDiagnostics(): Promise<DiagnosticResult | null> {
 /**
  * Log a custom issue for AI analysis
  */
-export function reportIssue(
+function reportIssue(
   type: IssueLog['type'],
   message: string,
   context?: Record<string, unknown>

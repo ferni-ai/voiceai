@@ -41,7 +41,7 @@ const log = createLogger({ module: 'tool-registry' });
  * or one anon: id per session when the call names nobody (trustedUserId). An anon:
  * or onbehalf: id is NOT here: it is the session's own id (it names this call).
  */
-export const PLACEHOLDER_USER_IDS: ReadonlySet<string> = new Set(['', ...PLACEHOLDER_IDS]);
+const PLACEHOLDER_USER_IDS: ReadonlySet<string> = new Set(['', ...PLACEHOLDER_IDS]);
 
 /**
  * True when `userId` is a real, individual user identity — a non-empty

@@ -34,7 +34,7 @@ export interface RetrieverOptions {
   candidateDocs: number;
 }
 
-export const DEFAULT_RETRIEVER_OPTIONS: RetrieverOptions = {
+const DEFAULT_RETRIEVER_OPTIONS: RetrieverOptions = {
   topC: 3,
   lambda: 0.05,
   bonusCap: 5,

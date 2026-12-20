@@ -243,7 +243,7 @@ export async function handleVoiceHumanizationRoutes(
 /**
  * Register voice humanization routes
  */
-export function registerVoiceHumanizationRoutes(router: Router): void {
+function registerVoiceHumanizationRoutes(router: Router): void {
   // GET /api/voice-humanization/metrics
   router.get('/voice-humanization/metrics', (_req: Request, res: Response) => {
     try {

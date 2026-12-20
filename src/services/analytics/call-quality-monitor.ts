@@ -108,7 +108,7 @@ export interface CallSession {
   events: CallEvent[];
 }
 
-export interface CallStageTimings {
+interface CallStageTimings {
   sessionStartMs?: number;
   firstAudioMs?: number;
   jobToFirstAudioMs?: number;

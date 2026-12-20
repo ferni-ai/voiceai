@@ -118,7 +118,7 @@ export interface TopicComfortLevel {
   emotionalIntensityAvg: number;
 }
 
-export interface BehavioralPattern {
+interface BehavioralPattern {
   pattern: string;
   frequency: 'rarely' | 'sometimes' | 'often' | 'consistently';
   firstObserved: Date;
@@ -126,7 +126,7 @@ export interface BehavioralPattern {
   occurrences: number;
 }
 
-export interface EmotionalPattern {
+interface EmotionalPattern {
   trigger: string;
   typicalResponse: string;
   intensityTrend: 'increasing' | 'stable' | 'decreasing';

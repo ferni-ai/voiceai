@@ -316,7 +316,7 @@ export function shouldVoiceOverrideMood(
 // EXPORTS
 // ============================================================================
 
-export const voiceEmotionEntrances = {
+const voiceEmotionEntrances = {
   getAdjustment: getVoiceEmotionEntranceAdjustment,
   applyToEntrance: applyVoiceAdjustmentToEntrance,
   shouldOverrideMood: shouldVoiceOverrideMood,

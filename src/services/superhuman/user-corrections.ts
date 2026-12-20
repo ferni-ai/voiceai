@@ -24,11 +24,11 @@ const log = getLogger().child({ module: 'user-corrections' });
 // TYPES
 // ============================================================================
 
-export interface UserCorrection extends UserCorrectionEntity {
+interface UserCorrection extends UserCorrectionEntity {
   id: string;
 }
 
-export interface CorrectionPattern {
+interface CorrectionPattern {
   category: string;
   correctionCount: number;
   lastCorrected: string;

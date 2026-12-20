@@ -9,7 +9,7 @@
  * The labels the voice, text and check-in writers use (emotional-state.ts's
  * primary and granular emotions, the prosody labels, the arc valence map).
  */
-export const EMOTION_LABELS: ReadonlySet<string> = new Set([
+const EMOTION_LABELS: ReadonlySet<string> = new Set([
   ...['joy', 'sadness', 'anger', 'fear', 'surprise', 'disgust', 'trust', 'anticipation'],
   ...['neutral', 'ecstatic', 'happy', 'content', 'hopeful', 'relieved', 'proud', 'grateful'],
   ...['devastated', 'sad', 'melancholy', 'disappointed', 'lonely', 'grief', 'furious'],

@@ -28,7 +28,7 @@ export function newAnonymousId(): string {
 }
 
 /** The anonymous id for this session's dispatch metadata: minted on first use, then reused */
-export function anonymousIdFor(metadata: object): string {
+function anonymousIdFor(metadata: object): string {
   const existing = minted.get(metadata);
   if (existing) return existing;
   const id = newAnonymousId();

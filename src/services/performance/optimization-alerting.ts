@@ -20,10 +20,10 @@ import { getLogger } from '../../utils/safe-logger.js';
 // TYPES
 // ============================================================================
 
-export type AlertSeverity = 'critical' | 'warning' | 'info';
-export type AlertChannel = 'slack' | 'cloud_monitoring' | 'email' | 'log';
+type AlertSeverity = 'critical' | 'warning' | 'info';
+type AlertChannel = 'slack' | 'cloud_monitoring' | 'email' | 'log';
 
-export interface Alert {
+interface Alert {
   id: string;
   severity: AlertSeverity;
   type: string;
@@ -35,7 +35,7 @@ export interface Alert {
   resolvedAt?: Date;
 }
 
-export interface AlertConfig {
+interface AlertConfig {
   /** Slack webhook URL */
   slackWebhookUrl?: string;
   /** Slack channel for alerts (optional, uses webhook default) */
@@ -54,7 +54,7 @@ export interface AlertConfig {
   enabled: boolean;
 }
 
-export interface AlertThresholds {
+interface AlertThresholds {
   /** Error rate threshold (0-1) */
   errorRate: number;
   /** Average latency threshold (ms) */

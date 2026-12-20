@@ -336,7 +336,7 @@ export function getPersonalizer(): ProfilePersonalizer {
 /**
  * Reset for testing
  */
-export function resetPersonalizer(): void {
+function resetPersonalizer(): void {
   personalizer = null;
 }
 

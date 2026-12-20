@@ -749,7 +749,7 @@ export function getVoicePresenceAnalytics(): VoicePresenceAnalytics {
   return analyticsInstance;
 }
 
-export function resetVoicePresenceAnalytics(): void {
+function resetVoicePresenceAnalytics(): void {
   analyticsInstance?.reset();
   analyticsInstance = null;
 }

@@ -72,7 +72,7 @@ const yahooChart: StockQuoteProvider = {
 };
 
 /** Providers in the order they are tried. Massive (MASSIVE_API_KEY) goes here later. */
-export const STOCK_QUOTE_PROVIDERS: readonly StockQuoteProvider[] = [yahooChart];
+const STOCK_QUOTE_PROVIDERS: readonly StockQuoteProvider[] = [yahooChart];
 
 export async function getStockQuote(
   symbol: string,

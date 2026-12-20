@@ -38,7 +38,7 @@ export interface ToolVersion {
   definition: ToolDefinitionSnapshot;
 }
 
-export interface ToolDefinitionSnapshot {
+interface ToolDefinitionSnapshot {
   id: string;
   name: string;
   description: string;
@@ -48,7 +48,7 @@ export interface ToolDefinitionSnapshot {
   parametersSchema: string;
 }
 
-export interface VersionChange {
+interface VersionChange {
   field: string;
   oldValue: string | undefined;
   newValue: string | undefined;

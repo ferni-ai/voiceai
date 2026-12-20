@@ -27,7 +27,7 @@ export interface WaitlistStore {
 }
 
 /** Firestore rejects undefined fields; drop them. */
-export function defined(data: Record<string, unknown>): Record<string, unknown> {
+function defined(data: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(data).filter(([, v]) => v !== undefined));
 }
 

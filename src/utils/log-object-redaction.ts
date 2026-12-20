@@ -71,7 +71,7 @@ export function maskDigits(digits: string): string {
 const VALUE_RUN = /(?:\+|%2[Bb])?\(?\d(?:[\d().-]| (?=[\d(]))*/g;
 
 /** Masks the phone numbers in a string that sits under a phone key. */
-export function maskPhoneValue(value: string, ctx: PhoneContext): string {
+function maskPhoneValue(value: string, ctx: PhoneContext): string {
   return value.replace(VALUE_RUN, (run) => {
     const plus = run[0] === '+' || run[0] === '%';
     // %2B is a URL-encoded "+": its 2 isn't a digit of the number

@@ -19,7 +19,7 @@ const log = getLogger().child({ module: 'user-analytics' });
 // TYPES
 // ============================================================================
 
-export interface DailyAnalytics {
+interface DailyAnalytics {
   date: string; // YYYY-MM-DD
   uniqueUsers: number;
   totalSessions: number;
@@ -35,7 +35,7 @@ export interface DailyAnalytics {
   updatedAt: Date;
 }
 
-export interface SessionRecord {
+interface SessionRecord {
   sessionId: string;
   odId: string;
   personaId: string;
@@ -47,7 +47,7 @@ export interface SessionRecord {
   toolsUsed: string[];
 }
 
-export interface UserStats {
+interface UserStats {
   visitorId: string;
   totalSessions: number;
   totalMinutes: number;
@@ -521,7 +521,7 @@ export function getCurrentConcurrent(): number {
 /**
  * Reset weekly/monthly counters (call from scheduled job)
  */
-export async function resetPeriodCounters(): Promise<void> {
+async function resetPeriodCounters(): Promise<void> {
   const now = new Date();
   const isWeekStart = now.getDay() === 0;
   const isMonthStart = now.getDate() === 1;

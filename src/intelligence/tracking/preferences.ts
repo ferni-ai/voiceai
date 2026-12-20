@@ -15,7 +15,7 @@ const log = createLogger({ module: 'preference-extractor' });
 // TYPES
 // ============================================================================
 
-export type PreferenceCategory =
+type PreferenceCategory =
   // Core preferences
   | 'sports_team'
   | 'stock_watchlist'

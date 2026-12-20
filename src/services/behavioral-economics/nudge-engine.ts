@@ -111,7 +111,7 @@ export async function clearUserNudgeData(userId: string): Promise<void> {
 // TYPES
 // ============================================================================
 
-export type NudgeType =
+type NudgeType =
   | 'default_setting' // Make good choice the default
   | 'social_proof' // Show what others do
   | 'commitment_device' // Pre-commitment to future action

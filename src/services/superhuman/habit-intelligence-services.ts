@@ -621,7 +621,7 @@ export async function getHabitAutopsies(userId: string): Promise<HabitAutopsy[]>
  * Build comprehensive coaching context for Maya
  * This aggregates all coaching services into a context injection
  */
-export async function buildMayaCoachingContext(userId: string): Promise<string> {
+async function buildMayaCoachingContext(userId: string): Promise<string> {
   const [
     frictionPoints,
     tendencyProfile,

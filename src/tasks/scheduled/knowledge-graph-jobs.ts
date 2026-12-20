@@ -460,7 +460,7 @@ export class EntityDecayJob extends ScheduledJob<EntityDecayConfig, EntityDecayR
 /**
  * Get all knowledge graph jobs
  */
-export function getKnowledgeGraphJobs(): ScheduledJob<BaseJobConfig, Record<string, unknown>>[] {
+function getKnowledgeGraphJobs(): ScheduledJob<BaseJobConfig, Record<string, unknown>>[] {
   return [
     new InsightGenerationJob(),
     new ConsolidationJob(),

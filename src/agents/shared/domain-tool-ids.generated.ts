@@ -708,4 +708,4 @@ export const DOMAIN_TOOL_IDS = [
   'zoomOut',
 ] as const;
 
-export type DomainToolId = (typeof DOMAIN_TOOL_IDS)[number];
+type DomainToolId = (typeof DOMAIN_TOOL_IDS)[number];

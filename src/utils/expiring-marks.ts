@@ -14,7 +14,7 @@
  */
 
 /** How long a contacts read counts before the store is read again */
-export const CONTACTS_READ_TTL_MS = 60_000;
+const CONTACTS_READ_TTL_MS = 60_000;
 
 export interface ExpiringMarks {
   has: (key: string) => boolean;

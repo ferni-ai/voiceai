@@ -619,7 +619,7 @@ export function resetAllSelfSoothingDetectors(): void {
   selfSoothingRegistry.resetAll();
 }
 
-export function getActiveSelfSoothingCount(): number {
+function getActiveSelfSoothingCount(): number {
   return selfSoothingRegistry.getActiveCount();
 }
 

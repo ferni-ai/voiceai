@@ -471,7 +471,7 @@ export async function startup(): Promise<AppConfig> {
 /**
  * Gracefully shut down the application
  */
-export async function shutdown(): Promise<void> {
+async function shutdown(): Promise<void> {
   if (!initialized) {
     return;
   }
@@ -599,14 +599,14 @@ export async function shutdown(): Promise<void> {
 /**
  * Check if application is initialized
  */
-export function isInitialized(): boolean {
+function isInitialized(): boolean {
   return initialized;
 }
 
 /**
  * Get memory system (for advanced usage)
  */
-export function getMemorySystem(): MemorySystemResult | null {
+function getMemorySystem(): MemorySystemResult | null {
   return memorySystem;
 }
 
@@ -616,7 +616,7 @@ export function getMemorySystem(): MemorySystemResult | null {
 
 let shutdownHandlersRegistered = false;
 
-export function registerShutdownHandlers(): void {
+function registerShutdownHandlers(): void {
   if (shutdownHandlersRegistered) return;
 
   // CRITICAL: Never register signal handlers in child processes!

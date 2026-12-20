@@ -86,7 +86,7 @@ export interface ExternalParticipantInfo {
   connectedAt?: Date;
 }
 
-export interface ConferenceCallResult {
+interface ConferenceCallResult {
   /** The conference call manager */
   conferenceCall: ConferenceCallManager;
 

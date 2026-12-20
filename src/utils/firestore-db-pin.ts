@@ -123,7 +123,7 @@ function captureStack(wrapper: (...a: never[]) => unknown): StackHolder {
 }
 
 /** The first frame below `wrapper` that is app code. */
-export function callerSite(wrapper: (...a: never[]) => unknown): string {
+function callerSite(wrapper: (...a: never[]) => unknown): string {
   return siteOf(captureStack(wrapper));
 }
 

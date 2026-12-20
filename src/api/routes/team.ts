@@ -689,7 +689,7 @@ function generateRecommendations(topic: string, participants: string[]): string[
 /**
  * GET /api/huddles - Get team huddles
  */
-export async function handleGetHuddles(
+async function handleGetHuddles(
   req: IncomingMessage,
   res: ServerResponse,
   parsedUrl: URL

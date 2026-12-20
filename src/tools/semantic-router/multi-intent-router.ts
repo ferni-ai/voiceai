@@ -301,7 +301,7 @@ export function getPriorityIntent(intents: DetectedIntent[]): DetectedIntent | n
 /**
  * Format intents for logging/debugging
  */
-export function formatIntentsForLog(result: MultiIntentResult): string {
+function formatIntentsForLog(result: MultiIntentResult): string {
   if (!result.isMultiIntent) {
     return result.intents[0]?.domain || 'unknown';
   }
