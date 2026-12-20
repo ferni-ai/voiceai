@@ -20,8 +20,17 @@ import { createLogger } from '../../../utils/safe-logger.js';
 import { rateLimit, requireAdmin } from '../../auth-middleware.js';
 import { handleCorsPreflightIfNeeded, sendError, sendJSON } from '../../helpers.js';
 import { recordActivity } from './dashboard.js';
+import { handleFrontierAudioMosRoute } from '../../../servers/api/routes/frontier-audio-mos.js';
 
 const log = createLogger({ module: 'AdminDiagnosticsAPI' });
+
+async function dispatchAudioMosCorrelator(
+  req: IncomingMessage,
+  res: ServerResponse,
+  pathname: string
+): Promise<boolean> {
+  return handleFrontierAudioMosRoute(req, res, pathname);
+}
 
 // Base path for these routes
 const BASE_PATH = '/api/v1/admin/diagnostics';
@@ -90,6 +99,8 @@ export async function handleAdminDiagnosticsRoutes(
   const subPath = pathname.slice(BASE_PATH.length) || '/';
 
   try {
+    if (await dispatchAudioMosCorrelator(req, res, pathname)) return true;
+
     // ========================================================================
     // SYSTEM HEALTH OVERVIEW
     // ========================================================================
