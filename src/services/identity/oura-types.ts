@@ -27,7 +27,7 @@ export interface OuraTokenResponse {
 // USER TYPES
 // ============================================================================
 
-export interface OuraUser {
+interface OuraUser {
   id: string;
   email: string;
   age: number;

@@ -645,7 +645,7 @@ export const toggleCheckinToolDef: ToolDefinition = {
 // EXPORTS
 // ============================================================================
 
-export function getToolDefinitions(): ToolDefinition[] {
+function getToolDefinitions(): ToolDefinition[] {
   return [
     scheduleFamilyCheckinToolDef,
     listFamilyCheckinsToolDef,

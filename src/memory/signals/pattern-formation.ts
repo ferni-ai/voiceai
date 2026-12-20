@@ -54,7 +54,7 @@ export interface DetectedPattern {
   surfacedCount: number;
 }
 
-export interface PatternCandidate {
+interface PatternCandidate {
   memories: MemoryItem[];
   type: PatternType;
   similarity: number;

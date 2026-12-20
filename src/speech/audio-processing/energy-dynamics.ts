@@ -51,7 +51,7 @@ function getNativeModule(): NativeAudioModule | null {
 }
 
 /** Check if Rust acceleration is available for energy dynamics detection */
-export function isNativeEnergyDynamicsAvailable(): boolean {
+function isNativeEnergyDynamicsAvailable(): boolean {
   return getNativeModule() !== null;
 }
 
@@ -557,7 +557,7 @@ export function resetAllEnergyDynamicsTrackers(): void {
   energyDynamicsRegistry.resetAll();
 }
 
-export function getActiveEnergyDynamicsCount(): number {
+function getActiveEnergyDynamicsCount(): number {
   return energyDynamicsRegistry.getActiveCount();
 }
 

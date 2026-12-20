@@ -528,6 +528,6 @@ export function resetMultiSignalLaughterDetector(sessionId: string): void {
   log.debug({ sessionId }, '😂 Multi-signal laughter detector reset');
 }
 
-export function getActiveLaughterDetectorCount(): number {
+function getActiveLaughterDetectorCount(): number {
   return laughterDetectorRegistry.getActiveCount();
 }

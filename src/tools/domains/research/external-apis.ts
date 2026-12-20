@@ -58,7 +58,7 @@ export interface EarningsData {
   surprisePercentage: number;
 }
 
-export interface BalanceSheetData {
+interface BalanceSheetData {
   symbol: string;
   fiscalDateEnding: string;
   totalAssets: number;

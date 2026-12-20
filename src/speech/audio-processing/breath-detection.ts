@@ -51,7 +51,7 @@ function getNativeModule(): NativeAudioModule | null {
 }
 
 /** Check if Rust acceleration is available for breath detection */
-export function isNativeBreathDetectionAvailable(): boolean {
+function isNativeBreathDetectionAvailable(): boolean {
   return getNativeModule() !== null;
 }
 
@@ -125,7 +125,7 @@ export interface BreathCharacteristics {
  * Breath detection configuration constants.
  * These can be tuned for different audio environments or sensitivity needs.
  */
-export const BREATH_DETECTION_CONFIG = {
+const BREATH_DETECTION_CONFIG = {
   // Window and analysis settings
   /** Window size in seconds for audio analysis */
   WINDOW_SIZE_SEC: 0.05, // 50ms windows
@@ -648,7 +648,7 @@ export function resetAllBreathDetectors(): void {
   breathDetectorRegistry.resetAll();
 }
 
-export function getActiveBreathDetectorCount(): number {
+function getActiveBreathDetectorCount(): number {
   return breathDetectorRegistry.getActiveCount();
 }
 

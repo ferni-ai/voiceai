@@ -86,13 +86,13 @@ export function isSonosAvailable(): boolean {
 // TYPES
 // ============================================================================
 
-export interface SonosMusicService {
+interface SonosMusicService {
   name: string;
   imageUrl?: string;
   id: string;
 }
 
-export interface SonosSearchResult {
+interface SonosSearchResult {
   id: string;
   name: string;
   artist?: string;

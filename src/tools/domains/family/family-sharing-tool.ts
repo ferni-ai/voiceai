@@ -299,6 +299,6 @@ Used when sponsor wants Ferni to check on how family is doing.`,
 // EXPORTS
 // ============================================================================
 
-export function getToolDefinitions(): ToolDefinition[] {
+function getToolDefinitions(): ToolDefinition[] {
   return [shareWithFamilyToolDef, requestCheckInToolDef];
 }
