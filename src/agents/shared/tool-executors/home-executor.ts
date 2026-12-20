@@ -17,7 +17,7 @@ import {
   getAllDevices,
   setLightsForVibe,
   type SmartDevice,
-} from '../../../tools/domains/smart-home/smart-home.js';
+} from '../../../tools/index.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import type { DomainExecutor, ToolExecutionContext } from './types.js';
 

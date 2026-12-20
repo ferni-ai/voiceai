@@ -8,7 +8,7 @@ import type { llm } from '@livekit/agents';
 
 import { createLogger } from '../../utils/safe-logger.js';
 import { TURN_CONTEXT_HEADER } from '../multi-agent/turn-intelligence.js';
-import { latestUserText } from '../../tools/retrieval/turn-tool-retrieval.js';
+import { latestUserText } from '../../tools/index.js';
 import { asAnswer } from './answer-turn.js';
 import { greetsBack } from './greeted-back.js';
 import { helloBackFor } from './hello-back.js';

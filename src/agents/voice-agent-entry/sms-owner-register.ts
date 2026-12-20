@@ -8,7 +8,7 @@
  *
  * @module agents/voice-agent-entry/sms-owner-register
  */
-import { registerSmsOwnerSessionCheck } from '../../tools/domains/simple-utilities/sms-reading-tools.js';
+import { registerSmsOwnerSessionCheck } from '../../tools/index.js';
 import { outboundPartiesFor } from '../shared/outbound-opener.js';
 import { phoneOnlyIdentity, sessionIsVerifiedOwner } from './caller-recognition.js';
 

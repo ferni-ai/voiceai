@@ -17,7 +17,7 @@
  */
 import { flagOn } from '../../config/env-flag.js';
 import { isCrisisText } from '../../intelligence/world-model/crisis-filter.js';
-import { predictionCheckInAsked } from '../../tools/dynamic-loader/prediction-topics.js';
+import { predictionCheckInAsked } from '../../tools/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { hardNews } from '../personas/turn-candor.js';
 import { callerVenting } from '../personas/turn-extras.js';

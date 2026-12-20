@@ -6,10 +6,7 @@
  *
  * @module services/outreach/call-user-adapter
  */
-import {
-  setCallUserPort,
-  type CallUserPort,
-} from '../../tools/domains/proactive/outreach/call-user-port.js';
+import { setCallUserPort, type CallUserPort } from '../../tools/index.js';
 import { getFirebaseUser } from '../identity/firebase-auth.js';
 import { setEngagementReachPort } from '../engagement/engagement-reach-port.js';
 import { userTimeZone } from '../../utils/caller-time-zone.js';

@@ -21,7 +21,7 @@ import {
   continueAmbientMusic,
   continueAsAskedOn,
   lastMusicRequest,
-} from '../../tools/domains/entertainment/ambient-play.js';
+} from '../../tools/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'MusicContinuation' });

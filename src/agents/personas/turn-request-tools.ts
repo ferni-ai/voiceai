@@ -9,11 +9,7 @@ import { TransformStream, type ReadableStream } from 'node:stream/web';
 
 import { staticCoreToolsEnabled } from '../../config/tool-config.js';
 import { getBargeInFastPath } from '../multi-agent/barge-in-fastpath.js';
-import {
-  getTurnToolRetrieval,
-  latestUserText,
-  toolRetrievalMode,
-} from '../../tools/retrieval/turn-tool-retrieval.js';
+import { getTurnToolRetrieval, latestUserText, toolRetrievalMode } from '../../tools/index.js';
 import {
   signalToolCallRequested,
   signalToolNames,
