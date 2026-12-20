@@ -1,9 +1,25 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const { infoSpy } = vi.hoisted(() => ({ infoSpy: vi.fn() }));
+
+vi.mock('../../utils/safe-logger.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../utils/safe-logger.js')>();
+  const fakeLogger = {
+    info: infoSpy,
+    debug: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+    child: () => fakeLogger,
+  };
+  return { ...actual, getLogger: () => fakeLogger };
+});
+
 import {
   clearEntranceConfigCache,
   detectUserMoodFromContext,
   generateAliveEntrance,
   getAliveEntrance,
+  getAliveEntranceForHandoff,
   HARDCODED_ENTRANCE_CONFIGS,
 } from '../alive-entrances.js';
 
@@ -43,5 +59,22 @@ describe('alive-entrances', () => {
     expect(Object.keys(HARDCODED_ENTRANCE_CONFIGS)).toContain('ferni');
     const fallback = await getAliveEntrance('nonexistent-persona-xyz', null, 'neutral');
     expect(fallback).toBe("Hello, I'm nonexistent-persona-xyz. What's going on?");
+  });
+
+  it('preserves explicit meetingCount: 0 instead of coercing to 1 (?? 1 vs || 1)', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.99);
+    infoSpy.mockClear();
+    await generateAliveEntrance(null, 'alex-chen', { userMood: 'neutral', meetingCount: 0 });
+    expect(infoSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ personaId: 'alex-chen', meetingCount: 0 }),
+      expect.stringContaining('Generated alive entrance')
+    );
+
+    infoSpy.mockClear();
+    await getAliveEntranceForHandoff('alex-chen', { userMood: 'neutral', meetingCount: 0 });
+    expect(infoSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ personaId: 'alex-chen', meetingCount: 0 }),
+      expect.stringContaining('Generated alive entrance')
+    );
   });
 });

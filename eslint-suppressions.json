@@ -465,11 +465,6 @@
       "count": 1
     }
   },
-  "src/personas/entrances/hardcoded-entrance-configs.ts": {
-    "ferni/no-spoken-ellipsis": {
-      "count": 13
-    }
-  },
   "src/personas/behaviors.ts": {
     "ferni/no-spoken-ellipsis": {
       "count": 12
