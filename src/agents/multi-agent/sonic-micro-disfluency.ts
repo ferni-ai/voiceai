@@ -21,14 +21,12 @@ import { isIncompleteMidThoughtClause } from '../../speech/turn-taking/index.js'
 import { mainLaneRequired } from '../model-provider/lane-request.js';
 import { callerCue, laughCapOn, recordLaugh } from '../personas/laugh-ledger.js';
 import { contentOf, hasToolCall, type ReplyChunk } from '../personas/reply-chunks.js';
+import { personaMicroSpeechProfile } from './persona-micro-speech-profiles.js';
 import { TURN_CONTEXT_HEADER } from './turn-context-header.js';
 
 const MAX_SESSIONS = 256;
 const MAX_LAUGHS_PER_SESSION = 3;
 const LAUGH_COOLDOWN_TURNS = 2;
-const FILLED_COOLDOWN_TURNS = 2;
-const REPAIR_COOLDOWN_TURNS = 2;
-const TARGET_FILLED_PER_100W = 2.8;
 
 const HEAVY_OR_CRISIS_RE =
   /\b(?:died|passed away|funeral|grief|hospital|cancer|depressed|panic attack|crying|heartbroken|divorce|fired|laid off|terrible news|bad news|emergency|exhausted|overwhelmed|stressed|rough day|hard week)\b/i;
@@ -39,7 +37,8 @@ const CLOSING_RE =
 const ALREADY_FILLED_RE = /\b(?:uh|um|uhm|erm|er)\b/i;
 const FILLED_PAUSE_GLOBAL_RE = /\b(?:uh|um|uhm|erm|er)\b/gi;
 const ALREADY_LAUGH_RE = /\[laughter\]|\b(?:haha+|ha|heh|hah)\b/i;
-const ALREADY_REPAIR_RE = /\b(?:i mean|wait,? no|or,? actually|well,? actually)\b/i;
+const ALREADY_REPAIR_RE =
+  /\b(?:i mean|wait,? (?:no|actually)|or,? (?:actually|rather)|well,? actually)\b/i;
 const INTERJECTION_OPENER_RE =
   /^(?:ugh+|ah+|aww+|oof|yikes|heh|haha+|whoa|huh|mm+|hmm+|oh\s+(?:no|man|wow|god|gosh|yeah|wait|boy|geez))\b/i;
 const REACTION_OPENER_RE =
@@ -47,15 +46,6 @@ const REACTION_OPENER_RE =
 const LEADING_TAG_PREFIX_RE = /^((?:\[[^\]]+\]|<[^>]+>)\s+)(.+)$/;
 const LOWERCASE_SAFE_RE =
   /^(That(?:'s|\b)|This\b|It(?:'s|\b)|She(?:'s|\b)|He(?:'s|\b)|They(?:'re|\b)|You(?:'re|\b)|We(?:'re|\b)|The\b|A\b|My\b|Your\b|There(?:'s|\b)|Here(?:'s|\b)|Honestly\b|Totally\b|Definitely\b|Sounds\b|Classic\b)/;
-
-const PERSONA_LAUGH_PREFIX: Readonly<Record<string, string>> = {
-  ferni: '[laughter] Heh, ',
-  'maya-santos': '[laughter] Haha, ',
-  'alex-chen': '[laughter] Heh, ',
-  'jordan-taylor': '[laughter] Haha, ',
-  'peter-john': '[laughter] Heh, ',
-  'nayan-patel': '[laughter] Heh, ',
-};
 
 interface SessionProsodyState {
   turns: number;
@@ -175,49 +165,65 @@ function maybeLaughter({
   state.laughCount += 1;
   state.lastLaughTurn = state.turns;
   if (laughCapOn(env)) recordLaugh(sessionId);
-  const prefix = PERSONA_LAUGH_PREFIX[personaId] ?? PERSONA_LAUGH_PREFIX.ferni;
-  return `${leadSpace}${prefix}${lowerContinuation(trimmed)}`;
+  const { laughPrefix } = personaMicroSpeechProfile(personaId, env);
+  return `${leadSpace}${laughPrefix}${lowerContinuation(trimmed)}`;
 }
 
 function maybeThinkingBeat({
   leadSpace,
   trimmed,
   callerWords,
+  personaId,
   state,
   env,
 }: TextureInput): string | null {
   if (isFragmentedCallerTurn(callerWords)) return null;
+  const profile = personaMicroSpeechProfile(personaId, env);
+  if (profile.fillers.length === 0 || profile.targetFilledPer100W <= 0) return null;
   const delightOrMicro =
     flagOn('HUMAN_DELIGHT_PRESENCE', env) ||
     flagOn('LIVING_SONIC_TEXTURE', env) ||
     flagOn('HUMAN_MICRO_SPEECH_PROSODY', env);
-  const cooldown = delightOrMicro ? 3 : FILLED_COOLDOWN_TURNS;
+  const cooldown = delightOrMicro
+    ? Math.max(3, profile.filledCooldownTurns)
+    : profile.filledCooldownTurns;
   const projectedRate = ((state.filledCount + 1) / Math.max(40, state.totalWords + 12)) * 100;
   const eligible =
     state.turns - state.lastFilledTurn >= cooldown &&
-    projectedRate <= TARGET_FILLED_PER_100W &&
+    projectedRate <= profile.targetFilledPer100W &&
     !ALREADY_FILLED_RE.test(trimmed) &&
     !ALREADY_REPAIR_RE.test(trimmed) &&
     !INTERJECTION_OPENER_RE.test(trimmed);
   if (!eligible) return null;
-  const filler = (state.filledCount + 1) % 2 === 1 ? 'um' : 'uh';
+  const filler = profile.fillers[state.filledCount % profile.fillers.length];
   const match = REACTION_OPENER_RE.exec(trimmed);
   if (match) return `${leadSpace}${match[1]}, ${filler}, ${lowerContinuation(match[3])}`;
   return `${leadSpace}${filler.charAt(0).toUpperCase() + filler.slice(1)}, ${lowerContinuation(trimmed)}`;
 }
 
-function maybeSelfRepair({ leadSpace, trimmed, callerWords, state }: TextureInput): string | null {
+function maybeSelfRepair({
+  leadSpace,
+  trimmed,
+  callerWords,
+  personaId,
+  state,
+  env,
+}: TextureInput): string | null {
   if (isFragmentedCallerTurn(callerWords)) return null;
+  const profile = personaMicroSpeechProfile(personaId, env);
+  if (profile.repairs.length === 0) return null;
   const eligible =
     state.turns >= 2 &&
-    state.turns - state.lastRepairTurn >= REPAIR_COOLDOWN_TURNS &&
+    state.turns - state.lastRepairTurn >= profile.repairCooldownTurns &&
     !ALREADY_REPAIR_RE.test(trimmed);
   if (!eligible) return null;
+  const repair = profile.repairs[state.repairCount % profile.repairs.length];
   state.repairCount += 1;
   state.lastRepairTurn = state.turns;
   const match = REACTION_OPENER_RE.exec(trimmed);
-  if (match) return `${leadSpace}${match[1]}, I mean, ${lowerContinuation(match[3])}`;
-  return `${leadSpace}I mean, ${lowerContinuation(trimmed)}`;
+  if (match) return `${leadSpace}${match[1]}, ${repair}${lowerContinuation(match[3])}`;
+  const capitalized = repair.charAt(0).toUpperCase() + repair.slice(1);
+  return `${leadSpace}${capitalized}${lowerContinuation(trimmed)}`;
 }
 
 function canonicalOpenerKey(raw: string): string {
