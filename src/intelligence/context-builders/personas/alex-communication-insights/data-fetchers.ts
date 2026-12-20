@@ -7,7 +7,7 @@
 import { createLogger } from '../../../../utils/safe-logger.js';
 import { getFinancialStore } from '../../../../services/stores/financial-store.js';
 import { getProductivityStore } from '../../../../services/stores/productivity-store.js';
-import { getGamificationStore } from '../../../../services/engagement/gamification-store.js';
+import { getGamificationStore } from '../../../../services/index.js';
 import type {
   UserStateSnapshot,
   UpcomingPriority,

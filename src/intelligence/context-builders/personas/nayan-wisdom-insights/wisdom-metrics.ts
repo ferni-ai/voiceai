@@ -11,7 +11,7 @@
  * @module intelligence/context-builders/nayan-wisdom-insights/wisdom-metrics
  */
 
-import { getGamificationStore } from '../../../../services/engagement/gamification-store.js';
+import { getGamificationStore } from '../../../../services/index.js';
 import type { LifeSynthesis, ValuesAlignment, WisdomMetrics } from './types.js';
 
 // ============================================================================

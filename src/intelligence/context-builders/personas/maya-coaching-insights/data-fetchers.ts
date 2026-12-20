@@ -7,7 +7,7 @@
 import { createLogger } from '../../../../utils/safe-logger.js';
 import { getProductivityStore } from '../../../../services/stores/productivity-store.js';
 import { getFinancialStore } from '../../../../services/stores/financial-store.js';
-import { getGamificationStore } from '../../../../services/engagement/gamification-store.js';
+import { getGamificationStore } from '../../../../services/index.js';
 import { oldestFirst } from '../mood-log-order.js';
 import type { HabitHealthSummary, MoodIntelligence, MemoryInsights } from './types.js';
 
