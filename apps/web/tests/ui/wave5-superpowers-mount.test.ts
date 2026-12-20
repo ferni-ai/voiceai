@@ -12,24 +12,36 @@ vi.mock('../../src/utils/api.js', async (importOriginal) => {
   };
 });
 
-import { mountOnItDoneReportsSection } from '../../src/ui/on-it-done-reports.ui.js';
-import { mountKeepsakesSection } from '../../src/ui/keepsakes-panel.ui.js';
+import {
+  mountOnItDoneReportsSection,
+  ON_IT_PANEL_STORAGE_KEY,
+} from '../../src/ui/on-it-done-reports.ui.js';
+import {
+  KEEPSAKES_PANEL_STORAGE_KEY,
+  mountKeepsakesSection,
+} from '../../src/ui/keepsakes-panel.ui.js';
 
 describe('Wave 5 mounted superpowers in Your Day Hub & Our Story', () => {
   beforeEach(() => {
     document.body.innerHTML = '';
+    localStorage.clear();
     apiGetMock.mockReset();
   });
 
   afterEach(() => {
     document.body.innerHTML = '';
+    localStorage.clear();
     vi.restoreAllMocks();
   });
 
-  it('mounts "Ferni\'s on it" card into Your Day Hub when /api/on-it returns items, and no-ops on 404', async () => {
+  it('skips /api/on-it when flag is off, mounts card when enabled, and no-ops on 404', async () => {
     const hub = document.createElement('div');
     document.body.appendChild(hub);
 
+    expect(await mountOnItDoneReportsSection(hub)).toBe(false);
+    expect(apiGetMock).not.toHaveBeenCalled();
+
+    localStorage.setItem(ON_IT_PANEL_STORAGE_KEY, 'true');
     apiGetMock.mockResolvedValueOnce({ ok: false, status: 404 });
     expect(await mountOnItDoneReportsSection(hub)).toBe(false);
     expect(hub.querySelector('[data-testid="on-it-done-reports-card"]')).toBeNull();
@@ -69,10 +81,14 @@ describe('Wave 5 mounted superpowers in Your Day Hub & Our Story', () => {
     );
   });
 
-  it('mounts Keepsakes cards & monthly letters into Our Story when /api/keepsakes returns items', async () => {
+  it('skips /api/keepsakes when flag is off and mounts Keepsakes cards & monthly letters when enabled', async () => {
     const story = document.createElement('div');
     document.body.appendChild(story);
 
+    expect(await mountKeepsakesSection(story)).toBe(false);
+    expect(apiGetMock).not.toHaveBeenCalled();
+
+    localStorage.setItem(KEEPSAKES_PANEL_STORAGE_KEY, 'true');
     apiGetMock.mockResolvedValueOnce({
       ok: true,
       status: 200,

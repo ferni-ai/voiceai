@@ -145,15 +145,29 @@ export function renderKeepsakesPanel(
   return container;
 }
 
+export const KEEPSAKES_PANEL_STORAGE_KEY = 'ferni:flag:keepsakes-panel';
+
+export function keepsakesPanelEnabled(): boolean {
+  try {
+    const override = localStorage.getItem(KEEPSAKES_PANEL_STORAGE_KEY);
+    if (override === 'true') return true;
+    if (override === 'false') return false;
+  } catch {
+    // Storage can throw in private mode; fall back to the build default.
+  }
+  return import.meta.env.VITE_KEEPSAKE_ARTIFACTS === 'true';
+}
+
 /**
  * Fetch GET /api/keepsakes and mount "What shifted today" cards + monthly
  * "Who you are becoming" letters inside `container` (Our Story).
- * Fails silently on 404 (KEEPSAKE_ARTIFACTS off) or empty payloads.
+ * Returns false without issuing a request when the flag is off (zero 404 noise).
  */
 export async function mountKeepsakesSection(
   container: Element,
   doc: Document = document
 ): Promise<boolean> {
+  if (!keepsakesPanelEnabled()) return false;
   try {
     const res = await apiGet<WebKeepsakesPayload>('/api/keepsakes');
     if (!res.ok || !res.data) return false;

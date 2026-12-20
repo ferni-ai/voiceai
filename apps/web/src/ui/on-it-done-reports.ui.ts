@@ -111,15 +111,29 @@ export function renderOnItDoneReportsCard(
   return card;
 }
 
+export const ON_IT_PANEL_STORAGE_KEY = 'ferni:flag:on-it-panel';
+
+export function onItPanelEnabled(): boolean {
+  try {
+    const override = localStorage.getItem(ON_IT_PANEL_STORAGE_KEY);
+    if (override === 'true') return true;
+    if (override === 'false') return false;
+  } catch {
+    // Storage can throw in private mode; fall back to the build default.
+  }
+  return import.meta.env.VITE_FERNI_ON_IT === 'true';
+}
+
 /**
  * Fetch GET /api/on-it and prepend the "Ferni's on it" card into `container`
- * when the signed-in caller has active Done Today / Needs You reports.
- * Fails silently on 404 (flag off) or empty payloads so Your Day Hub stays calm.
+ * when the feature flag is enabled and the signed-in caller has active reports.
+ * Returns false without issuing a request when the flag is off (zero 404 noise).
  */
 export async function mountOnItDoneReportsSection(
   container: Element,
   doc: Document = document
 ): Promise<boolean> {
+  if (!onItPanelEnabled()) return false;
   try {
     const res = await apiGet<{ ownerReports?: WebOnItReportsSummary }>('/api/on-it');
     if (!res.ok || !res.data?.ownerReports) return false;

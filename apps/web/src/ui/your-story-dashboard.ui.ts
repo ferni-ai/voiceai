@@ -175,11 +175,11 @@ class YourStoryUI {
     const keepsakesSlot = document.createElement('div');
     keepsakesSlot.className = 'your-story__keepsakes-slot';
     content.appendChild(keepsakesSlot);
-    void mountKeepsakesSection(keepsakesSlot);
     this.renderVisualizations(data);
     content.appendChild(buildPanelCrossLinksElement(['hub', 'known', 'trust'], () => this.hide()));
 
     void this.fetchActionsData();
+    void mountKeepsakesSection(keepsakesSlot);
   }
 
   private renderVisualizations(data: YourStoryData): void {
