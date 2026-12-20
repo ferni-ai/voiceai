@@ -30,24 +30,53 @@ export { CALL_SEQUENCES } from './call-sequences.js';
 const log = createLogger('CallAdapters');
 
 const VOICE_EMOTIONS: ReadonlySet<VoiceEmotion> = new Set([
-  'neutral', 'happy', 'sad', 'anxious', 'excited', 'frustrated', 'calm',
+  'neutral',
+  'happy',
+  'sad',
+  'anxious',
+  'excited',
+  'frustrated',
+  'calm',
 ]);
 const EXPRESSION_SET: ReadonlySet<string> = new Set(EMOTIONAL_EXPRESSIONS);
 const EXPRESSION_ALIASES: Readonly<Record<string, EmotionalExpression>> = {
-  resting: 'neutral', listening: 'attentive', speaking: 'neutral', calm: 'present', warm: 'warm',
+  resting: 'neutral',
+  listening: 'attentive',
+  speaking: 'neutral',
+  calm: 'present',
+  warm: 'warm',
 };
 const MICRO_EXPRESSIONS: ReadonlySet<string> = new Set([
-  'recognition', 'concern_flash', 'delight_flash', 'warmth_pulse',
-  'interest_flash', 'noticing', 'protective', 'curious_lean', 'memory_spark',
+  'recognition',
+  'concern_flash',
+  'delight_flash',
+  'warmth_pulse',
+  'interest_flash',
+  'noticing',
+  'protective',
+  'curious_lean',
+  'memory_spark',
 ]);
 const HAPTIC_MAP: Readonly<Record<string, HapticStyle>> = {
-  tap: 'light', softTap: 'light', soft: 'light', gentle: 'light', light: 'light',
-  medium: 'medium', heavy: 'heavy', success: 'success', celebration: 'success',
-  warmWelcome: 'medium', personaSignature: 'light',
+  tap: 'light',
+  softTap: 'light',
+  soft: 'light',
+  gentle: 'light',
+  light: 'light',
+  medium: 'medium',
+  heavy: 'heavy',
+  success: 'success',
+  celebration: 'success',
+  warmWelcome: 'medium',
+  personaSignature: 'light',
 };
 const EASING_MAP: Readonly<Record<string, string>> = {
-  spring: EASING.SPRING, springGentle: EASING.SPRING_GENTLE, gentle: EASING.GENTLE,
-  standard: EASING.STANDARD, expoOut: EASING.EXPO_OUT, anticipate: EASING.ANTICIPATE,
+  spring: EASING.SPRING,
+  springGentle: EASING.SPRING_GENTLE,
+  gentle: EASING.GENTLE,
+  standard: EASING.STANDARD,
+  expoOut: EASING.EXPO_OUT,
+  anticipate: EASING.ANTICIPATE,
 };
 
 function isVoiceEmotion(value: unknown): value is VoiceEmotion {
@@ -62,12 +91,14 @@ function resolveExpression(raw: unknown): EmotionalExpression | null {
 
 function toKeyframes(params: Readonly<Record<string, unknown>> | undefined): Keyframe[] | null {
   if (!params) return null;
-  const arr = (k: string): unknown[] | null => (Array.isArray(params[k]) ? (params[k] as unknown[]) : null);
+  const arr = (k: string): unknown[] | null =>
+    Array.isArray(params[k]) ? (params[k] as unknown[]) : null;
   const keys = ['opacity', 'translateY', 'scale', 'scaleX', 'scaleY'] as const;
   const cols = keys.map(arr);
   const steps = Math.max(0, ...cols.map((a) => a?.length ?? 0));
   if (steps === 0) return null;
-  const pick = (a: unknown[] | null | undefined, i: number): unknown => (a ? a[Math.min(i, a.length - 1)] : undefined);
+  const pick = (a: unknown[] | null | undefined, i: number): unknown =>
+    a ? a[Math.min(i, a.length - 1)] : undefined;
   const frames: Keyframe[] = [];
   for (let i = 0; i < steps; i++) {
     const frame: Keyframe = {};
@@ -90,7 +121,11 @@ function toKeyframes(params: Readonly<Record<string, unknown>> | undefined): Key
 
 function finishAnimation(anim: Animation | null): void {
   if (!anim) return;
-  try { anim.finish(); } catch { anim.cancel(); }
+  try {
+    anim.finish();
+  } catch {
+    anim.cancel();
+  }
 }
 
 function animateElement(
@@ -109,12 +144,30 @@ function animateElement(
   if (!anim) return Promise.resolve();
   track(anim);
   return new Promise<void>((resolve) => {
-    const done = (): void => { track(null); resolve(); };
-    const onAbort = (): void => { finishAnimation(anim); done(); };
+    const done = (): void => {
+      track(null);
+      resolve();
+    };
+    const onAbort = (): void => {
+      finishAnimation(anim);
+      done();
+    };
     signal.addEventListener('abort', onAbort, { once: true });
     anim.finished
-      .then(() => { signal.removeEventListener('abort', onAbort); done(); })
-      .catch(() => { signal.removeEventListener('abort', onAbort); done(); });
+      .then(() => {
+        signal.removeEventListener('abort', onAbort);
+        try {
+          if (el.isConnected && typeof anim.commitStyles === 'function') anim.commitStyles();
+        } catch {
+          // Element detached or style cannot be committed
+        }
+        anim.cancel();
+        done();
+      })
+      .catch(() => {
+        signal.removeEventListener('abort', onAbort);
+        done();
+      });
   });
 }
 
@@ -133,7 +186,11 @@ function createFaceAdapter(): ChannelAdapter {
       if (expr) {
         lastFace = expr;
         const hold = typeof cmd.params?.holdMs === 'number' ? cmd.params.holdMs : 0;
-        ferniExpressions.setExpression(expr, cmd.durationMs > 0 ? cmd.durationMs : DURATION.SLOW, hold);
+        ferniExpressions.setExpression(
+          expr,
+          cmd.durationMs > 0 ? cmd.durationMs : DURATION.SLOW,
+          hold
+        );
       }
       return Promise.resolve();
     },
@@ -149,7 +206,9 @@ function createMotionAdapter(id: 'body' | 'glow', getEl: () => HTMLElement | nul
     id,
     mount: () => getEl() !== null,
     play(cmd, signal) {
-      return animateElement(getEl(), cmd, signal, (next) => { anim = next; });
+      return animateElement(getEl(), cmd, signal, (next) => {
+        anim = next;
+      });
     },
     settle() {
       finishAnimation(anim);
@@ -165,11 +224,16 @@ function createColourAdapter(): ChannelAdapter {
     play(cmd) {
       const emotion = cmd.params?.emotion;
       if (isVoiceEmotion(emotion)) {
-        waveformUI.setEmotion(emotion, typeof cmd.params?.intensity === 'number' ? cmd.params.intensity : 0.7);
+        waveformUI.setEmotion(
+          emotion,
+          typeof cmd.params?.intensity === 'number' ? cmd.params.intensity : 0.7
+        );
       }
       return Promise.resolve();
     },
-    settle() { /* Colour stays at its settled emotion rather than snapping back. */ },
+    settle() {
+      /* Colour stays at its settled emotion rather than snapping back. */
+    },
   };
 }
 
@@ -184,7 +248,9 @@ function createCaptionAdapter(): ChannelAdapter {
       else messageUI.show(text, 'info', cmd.durationMs > 0 ? cmd.durationMs : 3000);
       return Promise.resolve();
     },
-    settle() { /* Captions expire on their own duration. */ },
+    settle() {
+      /* Captions expire on their own duration. */
+    },
   };
 }
 
@@ -207,7 +273,9 @@ function createSoundAdapter(): ChannelAdapter {
       }
       return Promise.resolve();
     },
-    settle() { /* Short earcons finish naturally. */ },
+    settle() {
+      /* Short earcons finish naturally. */
+    },
   };
 }
 
@@ -216,22 +284,26 @@ function createHapticAdapter(): ChannelAdapter {
     id: 'haptic',
     mount: () => true,
     play(cmd) {
-      const pattern = typeof cmd.params?.pattern === 'string' ? cmd.params.pattern : 'light';
-      delightService.haptic(HAPTIC_MAP[pattern] ?? 'light');
+      const raw = typeof cmd.params?.pattern === 'string' ? cmd.params.pattern : cmd.action;
+      delightService.haptic(HAPTIC_MAP[raw] ?? 'light');
       return Promise.resolve();
     },
-    settle() { /* Haptics are fire-and-forget. */ },
+    settle() {
+      /* Haptics are fire-and-forget. */
+    },
   };
 }
 
 export function createCallAdapters(): Readonly<Record<ChannelId, ChannelAdapter>> {
   const avatarEl = (): HTMLElement | null =>
     typeof document !== 'undefined'
-      ? (document.getElementById('ferniAvatar') ?? document.querySelector<HTMLElement>('.avatar-container'))
+      ? (document.getElementById('ferniAvatar') ??
+        document.querySelector<HTMLElement>('.avatar-container'))
       : null;
   const glowEl = (): HTMLElement | null =>
     typeof document !== 'undefined'
-      ? (document.querySelector<HTMLElement>('.avatar-glow-layer') ?? document.getElementById('ferniAvatar'))
+      ? (document.querySelector<HTMLElement>('.avatar-glow-layer') ??
+        document.getElementById('ferniAvatar'))
       : null;
 
   return {

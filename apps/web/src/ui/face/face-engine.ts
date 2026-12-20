@@ -55,12 +55,22 @@ function ensureRenderer(): FaceRenderer | null {
   return renderer;
 }
 
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
+
 function scheduleBlink(): void {
   clearTimeout(blinkTimer);
-  if (!held || NO_BLINK.has(held.id)) return;
+  if (!held || NO_BLINK.has(held.id) || prefersReducedMotion()) return;
   blinkTimer = setTimeout(
     () => {
-      renderer?.blink();
+      if (typeof document === 'undefined' || !document.hidden) {
+        renderer?.blink();
+      }
       scheduleBlink();
     },
     2600 + Math.random() * 3400

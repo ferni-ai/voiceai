@@ -152,8 +152,6 @@ function createHaloWaves(): void {
       border: 1.5px solid var(--persona-primary, #4a6741);
       opacity: 0;
       pointer-events: none;
-      transition: transform ${CONFIG.timing.transitionMs}ms ease-out,
-                  opacity ${CONFIG.timing.transitionMs}ms ease-out;
     `;
     waveContainer.appendChild(wave);
     haloWaves.push(wave);
