@@ -31,7 +31,7 @@ export const FAIL_CLOSED_DELIGHT_AND_LOOP: Readonly<Record<string, readonly Memo
     {
       file: 'src/services/safety/__tests__/crisis-delight-and-loop-fail-closed.test.ts',
       rows: [
-        'keeps crisis detection unchanged and bounds early opening wait with PREEMPTIVE_SUBSECOND_BRIDGE on',
+        'suppresses and cuts early opening sound on crisis turns with PREEMPTIVE_SUBSECOND_BRIDGE on',
       ],
     },
   ],

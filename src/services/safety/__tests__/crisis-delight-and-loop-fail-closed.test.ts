@@ -1,11 +1,19 @@
-import { describe, expect, it } from 'vitest';
+import { EventEmitter } from 'node:events';
+import { describe, expect, it, vi } from 'vitest';
 
 import { buildHumanDelightCue } from '../../../agents/multi-agent/human-delight-engine.js';
 import {
   buildBeyondFrontierHumanCue,
   cleanupBeyondFrontierBehaviors,
 } from '../../../agents/multi-agent/beyond-frontier-human-behaviors.js';
-import { earlyOpeningWaitMs } from '../../../agents/integrations/turn-opening-sound.js';
+import {
+  attachTurnOpeningSound,
+  earlyOpeningWaitMs,
+} from '../../../agents/integrations/turn-opening-sound.js';
+import {
+  noteCrisisVerdictPending,
+  signalCrisisDecision,
+} from '../../../agents/safety/crisis-gate-signal.js';
 import { buildSentientTurnDirective } from '../../sentient-loop/closed-loop-orchestrator.js';
 import { detectCrisis } from '../crisis-guard.js';
 
@@ -52,12 +60,86 @@ describe('Crisis fail-closed guards for delight, prosody, bridge, and sentient-l
     expect(held?.directive).toBeNull();
   });
 
-  it('keeps crisis detection unchanged and bounds early opening wait with PREEMPTIVE_SUBSECOND_BRIDGE on', () => {
-    const env = {
-      TURN_OPENING_SOUND: 'early',
-      PREEMPTIVE_SUBSECOND_BRIDGE: 'on',
-    };
-    expect(earlyOpeningWaitMs(env)).toBe(60);
-    expect(detectCrisis(CRISIS_LINE, undefined, { env }).isCrisis).toBe(true);
+  it('suppresses and cuts early opening sound on crisis turns with PREEMPTIVE_SUBSECOND_BRIDGE on', () => {
+    vi.useFakeTimers();
+    vi.stubEnv('TURN_OPENING_SOUND', 'early');
+    vi.stubEnv('PREEMPTIVE_SUBSECOND_BRIDGE', 'on');
+    vi.stubEnv('CRISIS_NO_OPENING_SOUND', 'on');
+    try {
+      const waitMs = earlyOpeningWaitMs();
+      expect(waitMs).toBe(60);
+
+      // 1. Pending crisis verdict at the halved 60 ms wait -> no opening sound plays.
+      const heldSession = new EventEmitter();
+      let heldPlays = 0;
+      const detachHeld = attachTurnOpeningSound(
+        heldSession,
+        {
+          playClip: () => {
+            heldPlays += 1;
+            return true;
+          },
+          lastPlayedAt: () => -10_000,
+          cancelFresh: () => true,
+        },
+        () => 'I had a really hard night and feel hopeless',
+        () => false,
+        { waitMs: waitMs!, replyTextSince: () => false, clipMs: () => 220, holdReply: () => {} }
+      );
+      noteCrisisVerdictPending(heldSession, new Promise<void>(() => {}));
+      heldSession.emit('user_state_changed', { newState: 'speaking' });
+      vi.advanceTimersByTime(1000);
+      heldSession.emit('user_state_changed', { newState: 'listening' });
+      heldSession.emit('agent_state_changed', { newState: 'thinking' });
+      vi.advanceTimersByTime(80);
+      expect(heldPlays).toBe(0);
+      detachHeld();
+
+      // 2. Late crisis decision arriving after the 60 ms opener -> opener is cut & reply hold released.
+      const cutSession = new EventEmitter();
+      let cutPlays = 0;
+      let cuts = 0;
+      let lastHold = -1;
+      const detachCut = attachTurnOpeningSound(
+        cutSession,
+        {
+          playClip: () => {
+            cutPlays += 1;
+            return true;
+          },
+          lastPlayedAt: () => -10_000,
+          cancelFresh: () => {
+            cuts += 1;
+            return true;
+          },
+        },
+        () => 'I had a really rough night and feel hopeless',
+        () => false,
+        {
+          waitMs: waitMs!,
+          replyTextSince: () => false,
+          clipMs: () => 220,
+          holdReply: (ms) => {
+            lastHold = ms;
+          },
+        }
+      );
+      cutSession.emit('user_state_changed', { newState: 'speaking' });
+      vi.advanceTimersByTime(1000);
+      cutSession.emit('user_state_changed', { newState: 'listening' });
+      cutSession.emit('agent_state_changed', { newState: 'thinking' });
+      vi.advanceTimersByTime(65);
+      expect(cutPlays).toBe(1);
+      expect(lastHold).toBe(220);
+
+      vi.advanceTimersByTime(40);
+      signalCrisisDecision(cutSession, 'replace');
+      expect(cuts).toBe(1);
+      expect(lastHold).toBe(0);
+      detachCut();
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllEnvs();
+    }
   });
 });
