@@ -80,11 +80,17 @@ vi.mock('../../../../services/outreach/delivery/push-notifications.js', () => ({
   isPushNotificationsAvailable: () => false,
   sendPushNotification: vi.fn(),
 }));
+const livekitFake = vi.hoisted(() => ({
+  participants: [{ identity: 'uid-owner-fixture' }],
+  sendData: vi.fn(async () => undefined),
+}));
+
 vi.mock('livekit-server-sdk', () => ({
   DataPacket_Kind: { RELIABLE: 0 },
   RoomServiceClient: class {
     listRooms = async () => [{ name: 'room' }];
-    sendData = async () => undefined;
+    listParticipants = async () => livekitFake.participants;
+    sendData = livekitFake.sendData;
   },
 }));
 
@@ -202,6 +208,8 @@ afterEach(() => {
   fake.state.docs = {};
   fake.state.updates = [];
   fake.state.delayMs = 0;
+  livekitFake.participants = [{ identity: USER }];
+  livekitFake.sendData.mockClear();
 });
 
 describe('CALL_REPORT_REACHES_YOU on', () => {
@@ -351,6 +359,28 @@ describe('CALL_REPORT_REACHES_YOU on', () => {
       timeoutMs: 150,
     });
     expect(offered?.content).toContain('she says hi');
+  });
+
+  it('a guest-only room skips the live UI push and leaves the result pending for the owner', async () => {
+    vi.stubEnv('CALL_REPORT_REACHES_YOU', 'on');
+    vi.stubEnv('LIVEKIT_URL', 'wss://example.invalid');
+    vi.stubEnv('LIVEKIT_API_KEY', 'key');
+    vi.stubEnv('LIVEKIT_API_SECRET', 'secret');
+    livekitFake.participants = [{ identity: 'guest-mom-1' }];
+
+    const result = await captureBackgroundResult({
+      userId: USER,
+      type: 'on_behalf_call',
+      status: 'success',
+      summary: 'Called Aunt Rosa - she says hi',
+      initiatedBy: 'ferni',
+      sessionId: 'room-live',
+      contactName: 'Aunt Rosa',
+    });
+
+    expect(livekitFake.sendData).not.toHaveBeenCalled();
+    expect(fake.state.updates.find((u) => u.id === result.id)).toBeUndefined();
+    expect((await getPendingResults(USER)).map((r) => r.id)).toContain(result.id);
   });
 
   it("a reply's real request marks it; a crisis-guided request never does", async () => {
