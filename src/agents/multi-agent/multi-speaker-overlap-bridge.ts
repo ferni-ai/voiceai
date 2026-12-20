@@ -10,9 +10,57 @@
  * @module agents/multi-agent/multi-speaker-overlap-bridge
  */
 
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import type { Env } from '../../config/env-flag.js';
+// eslint-disable-next-line no-restricted-imports -- ESM NodeNext has no path aliases
+import { PINNED_SPEAKER_MODEL_SHA256 } from '../../services/voice/speaker-embedding-worker.js';
+import { createLogger } from '../../utils/safe-logger.js';
 
 const require = createRequire(import.meta.url);
+const log = createLogger({ module: 'MultiSpeakerOverlapBridge' });
+
+let warnedModelUnavailable = false;
+const verifiedModelShaCache = new Map<string, boolean>();
+
+function warnModelUnavailableOnce(reason: string): void {
+  if (warnedModelUnavailable) return;
+  warnedModelUnavailable = true;
+  log.warn({ reason }, 'MULTI_SPEAKER_DIARIZER_MODEL_UNAVAILABLE');
+}
+
+/** Test helper: reset the once-per-process diarizer warning latch. */
+export function resetMultiSpeakerDiarizerWarningForTests(): void {
+  warnedModelUnavailable = false;
+}
+
+function resolveVerifiedSpeakerModelPath(
+  env: Env
+): { readonly modelPath: string } | { readonly reason: string } {
+  const modelPath = env.SPEAKER_MODEL_PATH?.trim();
+  if (!modelPath) return { reason: 'SPEAKER_MODEL_PATH is not set' };
+  if (!existsSync(modelPath)) return { reason: `no model file at ${modelPath}` };
+  const expectedSha = (
+    env.SPEAKER_MODEL_SHA256 ??
+    env.SPEAKER_MODEL_SHA ??
+    PINNED_SPEAKER_MODEL_SHA256
+  )
+    .trim()
+    .toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(expectedSha)) {
+    return { reason: 'SPEAKER_MODEL_SHA256 is not a sha256' };
+  }
+  const cacheKey = `${modelPath}\0${expectedSha}`;
+  let verified = verifiedModelShaCache.get(cacheKey);
+  if (verified === undefined) {
+    const actual = createHash('sha256').update(readFileSync(modelPath)).digest('hex');
+    verified = actual === expectedSha;
+    verifiedModelShaCache.set(cacheKey, verified);
+  }
+  if (!verified) return { reason: `speaker model sha256 mismatch for ${modelPath}` };
+  return { modelPath };
+}
 
 interface RustMultiSpeakerFrame {
   readonly activeSpeaker: string;
@@ -126,20 +174,45 @@ export function formatRoomSpeakerCue(speaker: {
   return "A second unrecognized voice is speaking on the shared mic (not the account owner) — acknowledge naturally if appropriate, do not overwrite the account owner's profile, and require the account owner before sending messages or placing calls.";
 }
 
-/** Instantiate a 4-speaker AOSC overlap tracker (native Rust when available, or injected diarizer). */
+/** Instantiate a 4-speaker AOSC overlap tracker backed by the verified ECAPA ONNX model. */
 export function tryCreateNativeMultiSpeakerTracker(
-  injected?: RustMultiSpeakerDiarizerLike
+  injected?: RustMultiSpeakerDiarizerLike,
+  env: Env = process.env
 ): MultiSpeakerOverlapTracker | null {
   if (injected) return createMultiSpeakerOverlapTracker(injected);
+  const resolved = resolveVerifiedSpeakerModelPath(env);
+  if ('reason' in resolved) {
+    warnModelUnavailableOnce(resolved.reason);
+    return null;
+  }
   try {
     const mod = require('@ferni/perf') as {
-      NativeMultiSpeakerDiarizer?: new () => RustMultiSpeakerDiarizerLike;
+      NativeMultiSpeakerDiarizer?: new (
+        assignThreshold?: number | null,
+        onnxModelPath?: string | null
+      ) => RustMultiSpeakerDiarizerLike;
+      NativeSpeakerVerifier?: new (
+        minEnrollMs?: number | null,
+        secondaryThreshold?: number | null,
+        onnxModelPath?: string | null
+      ) => { scoreFrame: (samples: Int16Array) => { usingOnnx: boolean } };
     };
-    if (typeof mod.NativeMultiSpeakerDiarizer === 'function') {
-      return createMultiSpeakerOverlapTracker(new mod.NativeMultiSpeakerDiarizer());
+    if (typeof mod.NativeMultiSpeakerDiarizer !== 'function') {
+      warnModelUnavailableOnce('NativeMultiSpeakerDiarizer binding unavailable');
+      return null;
     }
-  } catch {
-    // Optional native binding unavailable in pure JS test environments
+    if (typeof mod.NativeSpeakerVerifier === 'function') {
+      const probe = new mod.NativeSpeakerVerifier(2000, 0.62, resolved.modelPath);
+      if (!probe.scoreFrame(new Int16Array(512)).usingOnnx) {
+        warnModelUnavailableOnce(`ONNX speaker model failed to load: ${resolved.modelPath}`);
+        return null;
+      }
+    }
+    return createMultiSpeakerOverlapTracker(
+      new mod.NativeMultiSpeakerDiarizer(undefined, resolved.modelPath)
+    );
+  } catch (error) {
+    warnModelUnavailableOnce(`native diarizer unavailable: ${String(error)}`);
+    return null;
   }
-  return null;
 }
