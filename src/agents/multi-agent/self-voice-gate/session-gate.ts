@@ -212,7 +212,9 @@ function feedPlaneMicFrame(
   const zcrSamples = suppressed ? cleanedSamples : frame.data;
   const zcr = frameZcr(zcrSamples, frame.sampleRate);
   // Crisp frame-level energy for multi-burst duplex barge-in (no 120 ms hangover blurring inter-word pauses).
-  const actuatorVoiceActivity = rawMicRmsDb >= -38 && cleanedRmsDb >= -38;
+  // Also catch quiet unvoiced fricative onsets ("s-"/"sh-" in "Wait, sorry...") at -42..-38 dB when ZCR >= 0.14.
+  const crispFricativeOnset = rawMicRmsDb >= -42 && cleanedRmsDb >= -42 && zcr >= 0.14;
+  const actuatorVoiceActivity = (rawMicRmsDb >= -38 && cleanedRmsDb >= -38) || crispFricativeOnset;
   const hasVoiceActivity =
     actuatorVoiceActivity ||
     (rawMicRmsDb >= -42 && (res.report ? res.report.silenceMs <= 120 : false));
