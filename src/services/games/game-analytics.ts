@@ -154,7 +154,7 @@ async function incrementCounter(field: string, amount = 1): Promise<void> {
 /**
  * Load counters from Firestore on startup
  */
-export async function loadCountersFromFirestore(): Promise<void> {
+async function loadCountersFromFirestore(): Promise<void> {
   if (countersLoaded) return;
 
   const db = getFirestore();
@@ -194,7 +194,7 @@ export async function loadCountersFromFirestore(): Promise<void> {
 /**
  * Query events from Firestore
  */
-export async function queryEventsFromFirestore(
+async function queryEventsFromFirestore(
   filter: { userId?: string; gameType?: string; type?: GameEventType },
   limit = 100
 ): Promise<GameEvent[]> {

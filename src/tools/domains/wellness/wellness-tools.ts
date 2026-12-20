@@ -181,7 +181,7 @@ const REFRAMING_PERSPECTIVES = {
 /**
  * Respond to financial anxiety
  */
-export function respondToAnxiety(anxietyType: string): string {
+function respondToAnxiety(anxietyType: string): string {
   const response = ANXIETY_RESPONSES[anxietyType] || ANXIETY_RESPONSES['uncertain_future'];
 
   return [response.validation, '', response.perspective, '', response.jackWisdom].join('\n');
@@ -190,7 +190,7 @@ export function respondToAnxiety(anxietyType: string): string {
 /**
  * Provide encouragement based on where someone is in their journey
  */
-export function provideEncouragement(stage: keyof typeof ENCOURAGEMENT_MESSAGES): string {
+function provideEncouragement(stage: keyof typeof ENCOURAGEMENT_MESSAGES): string {
   const messages = ENCOURAGEMENT_MESSAGES[stage];
   return messages[Math.floor(Math.random() * messages.length)];
 }
@@ -198,7 +198,7 @@ export function provideEncouragement(stage: keyof typeof ENCOURAGEMENT_MESSAGES)
 /**
  * Reframe an unhealthy money belief
  */
-export function reframeBelief(beliefType: keyof typeof REFRAMING_PERSPECTIVES): string {
+function reframeBelief(beliefType: keyof typeof REFRAMING_PERSPECTIVES): string {
   const perspective = REFRAMING_PERSPECTIVES[beliefType];
 
   return [

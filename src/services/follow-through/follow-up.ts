@@ -87,7 +87,7 @@ export interface FollowUp {
 }
 
 export const EVENT_PRECISIONS = ['time', 'day', 'week', 'none'] as const;
-export type EventPrecision = (typeof EVENT_PRECISIONS)[number];
+type EventPrecision = (typeof EVENT_PRECISIONS)[number];
 export const ASK_TYPES = [
   'how-did-it-go',
   'how-is-it-going',
@@ -95,7 +95,7 @@ export const ASK_TYPES = [
   'how-do-you-feel',
   'tell-outcome',
 ] as const;
-export type AskType = (typeof ASK_TYPES)[number];
+type AskType = (typeof ASK_TYPES)[number];
 export const ASK_ANSWERS = [
   'done',
   'not-yet',
@@ -106,7 +106,7 @@ export const ASK_ANSWERS = [
   'cancelled',
   'none',
 ] as const;
-export type AskAnswer = (typeof ASK_ANSWERS)[number];
+type AskAnswer = (typeof ASK_ANSWERS)[number];
 export const VALENCES = ['good', 'bad', 'mixed'] as const;
 export type Valence = (typeof VALENCES)[number];
 

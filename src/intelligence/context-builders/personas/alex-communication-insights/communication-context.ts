@@ -20,7 +20,7 @@ const SCRIPTING_PATTERNS = ['how to say', 'what to say', 'script', 'word it', 'p
 // TOPIC CLASSIFICATION
 // ============================================================================
 
-export function classifyTopic(topic: string): {
+function classifyTopic(topic: string): {
   isDifficult: boolean;
   isBoundary: boolean;
   needsScripting: boolean;
@@ -44,7 +44,7 @@ export function classifyTopic(topic: string): {
 // EMOTIONAL STATE ANALYSIS
 // ============================================================================
 
-export function analyzeEmotionalStateForCommunication(emotionalState: string): string[] {
+function analyzeEmotionalStateForCommunication(emotionalState: string): string[] {
   const patterns: string[] = [];
   const emo = emotionalState.toLowerCase();
 

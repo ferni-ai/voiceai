@@ -393,7 +393,7 @@ export function getMusicCommentary(
 /**
  * Get music trivia question for the trivia game
  */
-export function getMusicTrivia(
+function getMusicTrivia(
   artistName?: string
 ): { question: string; answer: string; hint: string } | null {
   const artist = artistName ? findArtist(artistName) : randomItem(ARTIST_DATABASE);
@@ -424,7 +424,7 @@ export function getMusicTrivia(
 /**
  * Get investing lesson connected to music
  */
-export function getMusicInvestingWisdom(artistName?: string): string | null {
+function getMusicInvestingWisdom(artistName?: string): string | null {
   const artist = artistName ? findArtist(artistName) : randomItem(ARTIST_DATABASE);
 
   if (!artist || artist.investingWisdom.length === 0) {
@@ -444,6 +444,6 @@ export function hasArtistInfo(artistName: string): boolean {
 /**
  * Get all artist names we have info about (for logging/debugging)
  */
-export function getKnownArtists(): string[] {
+function getKnownArtists(): string[] {
   return ARTIST_DATABASE.map((a) => a.name);
 }

@@ -35,7 +35,7 @@ import { API_ERRORS } from './error-messages.js';
 import { parseBody, sendError, sendJSON } from './helpers.js';
 import { authCheckUnavailable, nullIfUnavailable } from './verify-token-once.js';
 
-export const MERGE_ANONYMOUS_PATH = '/api/identity/merge-anonymous';
+const MERGE_ANONYMOUS_PATH = '/api/identity/merge-anonymous';
 
 /** The anonymous sign-in must be this recent (auth_time or iat), in seconds. */
 const MAX_ANON_TOKEN_AGE_S = 60 * 60;
@@ -47,7 +47,7 @@ type Reason = 'already-merged' | 'not-anonymous' | 'same-account';
 const short = (uid: string): string => `${uid.substring(0, 8)}...`;
 
 /** True when the token's auth_time or iat falls within the last hour. */
-export function isFreshAnonToken(token: VerifiedToken, nowS = Date.now() / 1000): boolean {
+function isFreshAnonToken(token: VerifiedToken, nowS = Date.now() / 1000): boolean {
   const within = (t: unknown) =>
     typeof t === 'number' && t <= nowS + 60 && nowS - t <= MAX_ANON_TOKEN_AGE_S;
   return within(token.claims.auth_time) || within(token.claims.iat);

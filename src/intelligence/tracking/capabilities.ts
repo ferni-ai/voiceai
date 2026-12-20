@@ -224,7 +224,7 @@ export function onUserEngagedWithCapability(sessionKey: string, domain: string):
  * Called when a tool is used in a domain
  * (e.g., playMusic called after music capability surfaced)
  */
-export function onToolUsedInDomain(sessionKey: string, domain: string): void {
+function onToolUsedInDomain(sessionKey: string, domain: string): void {
   markCapabilityToolUsed(sessionKey, domain);
   log.debug({ sessionKey, domain }, '🔧 Tool used in domain');
 }
@@ -457,7 +457,7 @@ export async function loadPatterns(): Promise<void> {
 /**
  * Initialize the capability learning system
  */
-export async function initializeCapabilityLearning(): Promise<void> {
+async function initializeCapabilityLearning(): Promise<void> {
   await loadPatterns();
   log.info('🧠 Capability learning system initialized');
 }

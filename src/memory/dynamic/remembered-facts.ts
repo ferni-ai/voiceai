@@ -56,14 +56,14 @@ import { withFactEmbeddings, type FactEmbeddingDeps } from './fact-embeddings.js
 const log = createLogger({ module: 'RememberedFacts' });
 
 /** The caller themself, as the extractor names them; recall reads it as "they". */
-export const REMEMBERED_ENTITY = 'user';
-export const REMEMBERED_KEY = 'asked_to_remember';
+const REMEMBERED_ENTITY = 'user';
+const REMEMBERED_KEY = 'asked_to_remember';
 
 export function memoryToolsHonestOn(env: Env = process.env): boolean {
   return flagOn('MEMORY_TOOLS_HONEST', env);
 }
 
-export function rememberToRecallOn(env: Env = process.env): boolean {
+function rememberToRecallOn(env: Env = process.env): boolean {
   return flagOn('REMEMBER_TO_RECALL', env) || memoryToolsHonestOn(env);
 }
 

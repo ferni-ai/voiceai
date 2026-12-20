@@ -279,14 +279,14 @@ const metrics: IntegrationMetrics = {
 /**
  * Get integration metrics.
  */
-export function getIntegrationMetrics(): IntegrationMetrics {
+function getIntegrationMetrics(): IntegrationMetrics {
   return { ...metrics };
 }
 
 /**
  * Reset integration metrics.
  */
-export function resetIntegrationMetrics(): void {
+function resetIntegrationMetrics(): void {
   metrics.batchesFlushed = 0;
   metrics.embeddingsProcessed = 0;
   metrics.avgBatchSize = 0;
@@ -317,7 +317,7 @@ export function initializeWorkerIntegration(): void {
 /**
  * Check if integration is ready.
  */
-export function isWorkerIntegrationReady(): boolean {
+function isWorkerIntegrationReady(): boolean {
   return initialized && isFeatureEnabled('experimental.embeddingWorkerIntegration');
 }
 

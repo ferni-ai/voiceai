@@ -121,7 +121,7 @@ export async function setNotificationPreference(
 /**
  * Check if a specific notification type is enabled for a user
  */
-export async function isNotificationEnabled(
+async function isNotificationEnabled(
   userId: string,
   notificationType: keyof NotificationPreferences
 ): Promise<boolean> {
@@ -132,7 +132,7 @@ export async function isNotificationEnabled(
 /**
  * Set all notification preferences at once
  */
-export async function setNotificationPreferences(
+async function setNotificationPreferences(
   userId: string,
   preferences: Partial<NotificationPreferences>
 ): Promise<void> {

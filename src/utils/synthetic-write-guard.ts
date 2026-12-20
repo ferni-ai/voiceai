@@ -68,7 +68,7 @@ const log = createLogger({ module: 'synthetic-write-guard' });
 type Env = Readonly<Record<string, string | undefined>>;
 
 /** The one class PROD_EVAL_WRITES can let through, and the value that does it. */
-export const PROD_EVAL_WRITES_VALUE = 'voice-eval';
+const PROD_EVAL_WRITES_VALUE = 'voice-eval';
 const ALLOWABLE: SyntheticOwnerPrefix = 'voice-eval-';
 
 const USER_RECORD_ROOTS = new Set(['bogle_users', 'users']);
@@ -206,7 +206,7 @@ export function realFirestoreModules(): FirestoreModule[] {
 }
 
 /** The client class of every copy (realFirestoreModules). */
-export function realFirestoreClasses(): FirestoreClass[] {
+function realFirestoreClasses(): FirestoreClass[] {
   return realFirestoreModules().map((m) => m.Firestore);
 }
 
@@ -228,7 +228,7 @@ interface BatchWriteResponse {
  * One RPC through the guard: `send` forwards a request to the real client.
  * Exported for tests.
  */
-export async function guardedRequest(
+async function guardedRequest(
   method: string,
   request: unknown,
   send: Send,

@@ -105,7 +105,7 @@ export function logHumanizingResult(result: HumanizingResult, userMessage: strin
 /**
  * Log a simple one-line summary (less verbose)
  */
-export function logHumanizingSummary(result: HumanizingResult): void {
+function logHumanizingSummary(result: HumanizingResult): void {
   if (!DEBUG) return;
 
   log.debug(
@@ -124,7 +124,7 @@ export function logHumanizingSummary(result: HumanizingResult): void {
 /**
  * Validate that all humanizing systems are working
  */
-export function validateHumanizingResult(result: HumanizingResult): {
+function validateHumanizingResult(result: HumanizingResult): {
   valid: boolean;
   issues: string[];
 } {

@@ -129,7 +129,7 @@ function randomNormal(): number {
 /**
  * Select a variant using Thompson Sampling
  */
-export function selectVariantThompson(
+function selectVariantThompson(
   arms: BanditArm[],
   config: Omit<BanditConfig, 'experimentId'>
 ): BanditSelection {
@@ -174,7 +174,7 @@ export function selectVariantThompson(
 /**
  * Select variant with minimum exploration guarantee
  */
-export function selectVariantWithMinExploration(
+function selectVariantWithMinExploration(
   arms: BanditArm[],
   config: Omit<BanditConfig, 'experimentId'>
 ): BanditSelection {
@@ -288,7 +288,7 @@ export async function getArmStats(experimentId: string): Promise<BanditArm[]> {
 /**
  * Update arm statistics after a conversion
  */
-export async function recordArmOutcome(
+async function recordArmOutcome(
   experimentId: string,
   variantId: string,
   isConversion: boolean

@@ -15,7 +15,7 @@ export interface FirestoreDB {
   runTransaction: <T>(fn: (transaction: Transaction) => Promise<T>) => Promise<T>;
 }
 
-export interface CollectionRef {
+interface CollectionRef {
   doc: (id: string) => DocumentRef;
   get: () => Promise<QuerySnapshot>;
   orderBy: (field: string, direction?: 'asc' | 'desc') => CollectionRef;
@@ -23,7 +23,7 @@ export interface CollectionRef {
   where: (field: string, op: string, value: unknown) => CollectionRef;
 }
 
-export interface DocumentRef {
+interface DocumentRef {
   get: () => Promise<DocumentSnapshot>;
   set: (data: unknown, options?: { merge?: boolean }) => Promise<void>;
   update: (data: unknown) => Promise<void>;

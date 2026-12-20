@@ -278,7 +278,7 @@ interface CuriosityMentionEntity {
  * Track passing mentions for follow-up (Curiosity Memory)
  * "You mentioned Sam a few weeks ago. How are they?"
  */
-export const onCuriosityMentionChange = createDomainHook<CuriosityMentionEntity>({
+const onCuriosityMentionChange = createDomainHook<CuriosityMentionEntity>({
   storeType: 'trust',
   entityType: 'curiosity_mention',
   contentBuilder: (c) =>
@@ -338,7 +338,7 @@ interface PersonaGrowthEntity {
  * Track how personas grow and change over time (Mutual Growth)
  * "You've changed how I think about this"
  */
-export const onPersonaGrowthChange = createDomainHook<PersonaGrowthEntity>({
+const onPersonaGrowthChange = createDomainHook<PersonaGrowthEntity>({
   storeType: 'trust',
   entityType: 'persona_growth',
   contentBuilder: (p) =>

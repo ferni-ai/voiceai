@@ -15,8 +15,8 @@
  * @module services/identity/migration-flag
  */
 
-export const MIGRATED_TO = '_migratedTo';
-export const INCOMPLETE = '_migrationIncomplete';
+const MIGRATED_TO = '_migratedTo';
+const INCOMPLETE = '_migrationIncomplete';
 
 type Db = FirebaseFirestore.Firestore;
 type Data = Record<string, unknown> | undefined;

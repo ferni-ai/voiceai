@@ -68,7 +68,7 @@ export function instrumentCommitmentDetection(
 /**
  * Track when a commitment follow-up is shown to the user.
  */
-export function instrumentCommitmentFollowUp(
+function instrumentCommitmentFollowUp(
   userId: string,
   sessionId: string,
   commitmentId: string,
@@ -330,7 +330,7 @@ interface SuperhumanDetectionBatch {
  *
  * Useful for turn processing where multiple capabilities might trigger.
  */
-export function instrumentTurnDetections(
+function instrumentTurnDetections(
   userId: string,
   sessionId: string,
   transcript: string,

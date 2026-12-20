@@ -16,10 +16,10 @@ export interface WaitlistSettings {
 }
 
 export const SETTINGS_DOC = { collection: 'waitlist_settings', id: 'current' } as const;
-export const WAVE_HOUR_UTC = 17;
+const WAVE_HOUR_UTC = 17;
 export const SEAT_DAYS = 7;
 
-export const DEFAULT_SETTINGS: Readonly<WaitlistSettings> = {
+const DEFAULT_SETTINGS: Readonly<WaitlistSettings> = {
   waveSize: 100,
   cadence: 'Mon,Thu',
   paused: false,
@@ -30,7 +30,7 @@ export const DEFAULT_SETTINGS: Readonly<WaitlistSettings> = {
 const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
 /** Weekday numbers (0 = Sunday) in a cadence; empty when nothing in it is a day. */
-export function cadenceDays(cadence: string): number[] {
+function cadenceDays(cadence: string): number[] {
   return cadence
     .split(',')
     .map((d) => DAYS.indexOf(d.trim().slice(0, 3).toLowerCase()))

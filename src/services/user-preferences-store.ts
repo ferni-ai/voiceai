@@ -18,7 +18,7 @@ const log = createLogger({ module: 'UserPreferencesStore' });
 // TYPES
 // ============================================================================
 
-export interface StoredPreference extends ExtractedPreference {
+interface StoredPreference extends ExtractedPreference {
   /** When this preference was first detected */
   firstDetectedAt: Date;
   /** When this preference was last confirmed */
@@ -171,7 +171,7 @@ export async function getUserPreferences(userId: string): Promise<UserPreference
  * @param userId - User ID
  * @param category - Preference category to filter by
  */
-export async function getPreferencesByCategory(
+async function getPreferencesByCategory(
   userId: string,
   category: string
 ): Promise<StoredPreference[]> {
@@ -193,7 +193,7 @@ export async function getPreferencesByCategory(
  *
  * @param preferences - Preferences to format
  */
-export function formatPreferencesForPrompt(preferences: StoredPreference[]): string {
+function formatPreferencesForPrompt(preferences: StoredPreference[]): string {
   if (preferences.length === 0) return '';
 
   const lines = ['[USER PREFERENCES - Remember without being told]'];

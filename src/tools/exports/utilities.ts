@@ -73,13 +73,13 @@ import {
 import { getConversationState as _getConversationState } from '../../services/conversation-state.js';
 
 /** Quick helper to get suggested next tools for a session */
-export function getNextToolSuggestions(sessionId: string): string[] {
+function getNextToolSuggestions(sessionId: string): string[] {
   const state = _getConversationState(sessionId);
   return state.getToolExecutionData().suggestedNextTools;
 }
 
 /** Quick helper to check if conversation should wrap up */
-export function checkShouldWrapUp(sessionId: string): { should: boolean; reasons: string[] } {
+function checkShouldWrapUp(sessionId: string): { should: boolean; reasons: string[] } {
   const state = _getConversationState(sessionId);
   return {
     should: state.getFlowContext().suggestWrapUp,
@@ -88,7 +88,7 @@ export function checkShouldWrapUp(sessionId: string): { should: boolean; reasons
 }
 
 /** Quick helper to get emotional context */
-export function getSessionEmotionalContext(sessionId: string) {
+function getSessionEmotionalContext(sessionId: string) {
   const state = _getConversationState(sessionId);
   return state.getEmotionalContext();
 }

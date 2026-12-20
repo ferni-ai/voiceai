@@ -120,13 +120,13 @@ export function getModelProviderInfo(): ModelProviderInfo {
 /**
  * Check if model provider is configured
  */
-export function isModelProviderConfigured(): boolean {
+function isModelProviderConfigured(): boolean {
   return providerGetter !== null;
 }
 
 /**
  * Reset configuration (for testing)
  */
-export function resetModelProviderConfig(): void {
+function resetModelProviderConfig(): void {
   providerGetter = null;
 }

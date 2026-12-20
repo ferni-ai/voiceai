@@ -12,8 +12,8 @@ import { assertedLines } from '../../caller-assertions.js';
 
 const log = createLogger({ module: 'KnowledgeCaptureBatch' });
 
-export const KNOWLEDGE_CAPTURE_BATCH_TURNS = 4;
-export const KNOWLEDGE_CAPTURE_IDLE_MS = 30_000;
+const KNOWLEDGE_CAPTURE_BATCH_TURNS = 4;
+const KNOWLEDGE_CAPTURE_IDLE_MS = 30_000;
 
 /**
  * One capture covering several turns of a session, in turn order (latest

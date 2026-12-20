@@ -30,7 +30,7 @@ export interface NotificationResult {
   error?: string;
 }
 
-export interface UserNotificationPrefs {
+interface UserNotificationPrefs {
   userId: string;
   phone?: string;
   email?: string;
@@ -421,7 +421,7 @@ export async function notifyProgress(
 /**
  * Handle concierge events and trigger appropriate notifications
  */
-export function handleConciergeEvent(event: ConciergeEvent, request: ConciergeRequest): void {
+function handleConciergeEvent(event: ConciergeEvent, request: ConciergeRequest): void {
   switch (event.type) {
     case 'request_completed':
       // Always notify on completion

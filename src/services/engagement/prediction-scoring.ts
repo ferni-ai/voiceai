@@ -14,7 +14,7 @@
  */
 
 /** One metric's guess next to what happened, with how close it was (0-100). */
-export interface ScoredMetric {
+interface ScoredMetric {
   key: string;
   predicted: number;
   actual: number;
@@ -68,7 +68,7 @@ export function scorePrediction(
 }
 
 /** True when the stored accuracy came from actuals that match a predicted metric. */
-export function hasRealScore(p: ScorablePrediction): boolean {
+function hasRealScore(p: ScorablePrediction): boolean {
   if (typeof p.accuracy !== 'number' || !p.predictions || !p.actuals) return false;
   const predicted = p.predictions;
   return Object.keys(p.actuals).some((key) => typeof predicted[key] === 'number');

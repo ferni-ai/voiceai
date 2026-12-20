@@ -68,7 +68,7 @@ export const VOICE_MISMATCH_THRESHOLD = 0.4;
 export const VOICE_MATCH_THRESHOLD = 0.75;
 
 /** Between mismatch and match, we're uncertain */
-export const VOICE_UNCERTAIN_THRESHOLD = 0.55;
+const VOICE_UNCERTAIN_THRESHOLD = 0.55;
 
 // ============================================================================
 // CONTEXT STORAGE
@@ -112,7 +112,7 @@ export function clearVoiceMismatchContext(sessionId: string): void {
 /**
  * Mark that verification has been requested (to avoid asking multiple times).
  */
-export function markVerificationRequested(sessionId: string): void {
+function markVerificationRequested(sessionId: string): void {
   const context = voiceMismatchContexts.get(sessionId);
   if (context) {
     context.verificationRequested = true;

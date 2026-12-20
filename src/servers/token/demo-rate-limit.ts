@@ -34,7 +34,7 @@ const demoRateLimits = new Map<string, DemoRateLimitData>();
 /**
  * Cleanup old rate limit entries (call periodically)
  */
-export function cleanupOldRateLimits(): void {
+function cleanupOldRateLimits(): void {
   const now = Date.now();
   const dayAgo = now - 24 * 60 * 60 * 1000;
 
@@ -168,7 +168,7 @@ export function releaseDemoSession(ip: string): void {
 /**
  * Get demo statistics for monitoring
  */
-export function getDemoStats(): {
+function getDemoStats(): {
   totalIPs: number;
   activeSessions: number;
 } {

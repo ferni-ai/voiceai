@@ -42,7 +42,7 @@ const sessionRetryCounters = new WeakMap<object, number>();
  * @param attempt - Current attempt number (1-indexed)
  * @returns Delay in milliseconds
  */
-export function getRetryDelay(attempt: number): number {
+function getRetryDelay(attempt: number): number {
   return BASE_RETRY_DELAY_MS * Math.pow(2, attempt - 1);
 }
 
@@ -50,7 +50,7 @@ export function getRetryDelay(attempt: number): number {
  * Sleep for exponential backoff delay.
  * @param attempt - Current attempt number (1-indexed)
  */
-export async function sleepForRetry(attempt: number): Promise<void> {
+async function sleepForRetry(attempt: number): Promise<void> {
   const delay = getRetryDelay(attempt);
   await new Promise((resolve) => setTimeout(resolve, delay));
 }

@@ -75,7 +75,7 @@ export interface ComfortGatedBehavior {
 // COMFORT-GATED BEHAVIORS
 // ============================================================================
 
-export const COMFORT_GATED_BEHAVIORS: ComfortGatedBehavior[] = [
+const COMFORT_GATED_BEHAVIORS: ComfortGatedBehavior[] = [
   // Level 0.3+ (basic)
   {
     name: 'gentle_humor',
@@ -471,7 +471,7 @@ export function resetComfortProgressionEngine(sessionId: string, preserveBaseLev
   }
 }
 
-export function resetAllComfortProgressionEngines(): void {
+function resetAllComfortProgressionEngines(): void {
   engines.clear();
 }
 

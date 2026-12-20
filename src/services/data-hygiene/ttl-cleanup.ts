@@ -308,7 +308,7 @@ export async function runTTLCleanup(): Promise<CleanupResult> {
 /**
  * Calculate expiration date based on TTL days.
  */
-export function calculateExpiresAt(ttlDays: number): Date {
+function calculateExpiresAt(ttlDays: number): Date {
   const expiresAt = new Date();
   expiresAt.setDate(expiresAt.getDate() + ttlDays);
   return expiresAt;
@@ -320,7 +320,7 @@ export function calculateExpiresAt(ttlDays: number): Date {
  * Operational/transient data: 1 year (365 days)
  * System cache: 1-30 days
  */
-export const TTL_DAYS = {
+const TTL_DAYS = {
   // System collections
   SUPERHUMAN_CACHE: 7,
   SESSION: 1, // 24 hours
@@ -348,7 +348,7 @@ export const TTL_DAYS = {
 /**
  * Add TTL fields to a document before saving.
  */
-export function addTTLFields<T extends Record<string, unknown>>(
+function addTTLFields<T extends Record<string, unknown>>(
   doc: T,
   ttlDays: number
 ): T & { expiresAt: Date; createdAt: Date } {

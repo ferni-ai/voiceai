@@ -219,7 +219,7 @@ export async function createEventOnBehalf(
 /**
  * Execute an approved event creation
  */
-export async function executeApprovedEvent(
+async function executeApprovedEvent(
   userId: string,
   pendingActionId: string
 ): Promise<CalendarEventResult> {
@@ -389,7 +389,7 @@ export async function deleteEvent(
 // Exports
 // ============================================================================
 
-export const calendarOnBehalf = {
+const calendarOnBehalf = {
   createEvent: createEventOnBehalf,
   executeApproved: executeApprovedEvent,
   deleteEvent,

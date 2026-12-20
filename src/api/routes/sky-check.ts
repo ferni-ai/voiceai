@@ -26,7 +26,7 @@ interface WeatherInput {
 /**
  * POST /api/sky-check - Record emotional weather
  */
-export async function handleRecordSkyCheck(
+async function handleRecordSkyCheck(
   req: IncomingMessage,
   res: ServerResponse,
   parsedUrl: URL
@@ -104,7 +104,7 @@ export async function handleRecordSkyCheck(
 /**
  * GET /api/sky-check/history - Get weather history
  */
-export async function handleGetSkyCheckHistory(
+async function handleGetSkyCheckHistory(
   req: IncomingMessage,
   res: ServerResponse,
   parsedUrl: URL

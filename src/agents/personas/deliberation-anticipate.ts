@@ -33,7 +33,7 @@ export function deliberationMode(env: Env = process.env): DeliberationMode {
 export const MIND_NOTE_HEADER = '[HOW THEY ARE]';
 
 const REACTIONS = ['opens_up', 'engaged', 'neutral', 'brushes_off', 'defensive', 'hurt'] as const;
-export type Reaction = (typeof REACTIONS)[number];
+type Reaction = (typeof REACTIONS)[number];
 /** Reactions that mean the thought would land badly with this caller. */
 const LANDS_BADLY = new Set<Reaction>(['defensive', 'hurt']);
 
@@ -45,7 +45,7 @@ const BECAUSE = [
   'gentler',
   'more_honest',
 ] as const;
-export type Because = (typeof BECAUSE)[number];
+type Because = (typeof BECAUSE)[number];
 
 const KINDS = ['insight', 'question', 'connection', 'reframe'] as const;
 

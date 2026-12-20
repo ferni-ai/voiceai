@@ -161,7 +161,7 @@ export async function getMeetingPatterns(userId: string): Promise<MeetingPattern
  * Learn meeting patterns from calendar history
  * Should be called periodically (e.g., weekly) to update patterns
  */
-export async function learnMeetingPatterns(userId: string): Promise<MeetingPattern> {
+async function learnMeetingPatterns(userId: string): Promise<MeetingPattern> {
   log.info({ userId }, 'Learning meeting patterns from calendar history');
 
   try {
@@ -207,7 +207,7 @@ export async function learnMeetingPatterns(userId: string): Promise<MeetingPatte
 /**
  * Get optimal time suggestions for a new meeting
  */
-export async function getOptimalMeetingTimes(
+async function getOptimalMeetingTimes(
   userId: string,
   durationMinutes: number,
   meetingType?: 'oneOnOne' | 'teamMeeting' | 'clientCall' | 'standup' | 'general'
@@ -259,7 +259,7 @@ export async function getOptimalMeetingTimes(
 /**
  * Check if a proposed meeting time is optimal
  */
-export async function isOptimalMeetingTime(
+async function isOptimalMeetingTime(
   userId: string,
   dateTime: Date,
   durationMinutes: number

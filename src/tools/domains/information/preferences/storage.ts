@@ -175,14 +175,14 @@ async function preferencesForWrite(userId: string): Promise<UserInfoPreferences 
  * What an edit decides from the stored preferences: a change to write, or an
  * answer that needs no write ("already on your list").
  */
-export type PreferenceEdit = { update: PreferenceUpdate } | { done: PreferenceOperationResult };
+type PreferenceEdit = { update: PreferenceUpdate } | { done: PreferenceOperationResult };
 
 /**
  * Edit preferences from the stored document. The edit sees the fresh read, so
  * the field it changes is built from what is stored, not from this worker's
  * cache. If the read fails (Firestore on), nothing is written.
  */
-export async function editUserPreferences(
+async function editUserPreferences(
   userId: string,
   edit: (current: UserInfoPreferences) => PreferenceEdit
 ): Promise<PreferenceOperationResult> {
@@ -344,10 +344,7 @@ export async function saveLocation(
 /**
  * Get a saved location by name
  */
-export async function getSavedLocation(
-  userId: string,
-  name: string
-): Promise<LocationPreference | null> {
+async function getSavedLocation(userId: string, name: string): Promise<LocationPreference | null> {
   const prefs = await getUserPreferences(userId);
   const normalized = name.toLowerCase();
 

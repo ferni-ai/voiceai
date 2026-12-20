@@ -31,9 +31,9 @@ export type Moment = 'text-now' | 'next-call' | 'wait' | 'expire';
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
-export const UNDATED_EXPIRY_DAYS = 14;
-export const DATED_EXPIRY_DAYS = 2;
-export const LATE_TEXT_HOURS = 3;
+const UNDATED_EXPIRY_DAYS = 14;
+const DATED_EXPIRY_DAYS = 2;
+const LATE_TEXT_HOURS = 3;
 export const QUIET_START_HOUR = 21;
 export const QUIET_END_HOUR = 8;
 

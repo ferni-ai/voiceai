@@ -35,17 +35,17 @@ export interface HierarchicalClassifierConfig {
   numThreads?: number;
 }
 
-export interface DomainPrediction {
+interface DomainPrediction {
   domain: string;
   confidence: number;
 }
 
-export interface MetaToolPrediction {
+interface MetaToolPrediction {
   metaTool: string;
   confidence: number;
 }
 
-export interface HierarchicalPrediction {
+interface HierarchicalPrediction {
   domain: string;
   domainConfidence: number;
   metaTool: string;

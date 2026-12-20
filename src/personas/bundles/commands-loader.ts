@@ -53,7 +53,7 @@ export async function loadBundleCommands(bundlePath: string): Promise<BundleComm
 /**
  * Load commands for a persona by ID
  */
-export async function loadCommandsForPersona(personaId: string): Promise<BundleCommand[]> {
+async function loadCommandsForPersona(personaId: string): Promise<BundleCommand[]> {
   try {
     const { loadBundleById } = await import('./loader.js');
     const bundle = await loadBundleById(personaId);
@@ -117,7 +117,7 @@ export async function loadCommandsWithCache(
 /**
  * Clear command cache
  */
-export function clearCommandCache(personaId?: string): void {
+function clearCommandCache(personaId?: string): void {
   if (personaId) {
     commandCache.delete(personaId);
   } else {

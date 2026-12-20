@@ -242,7 +242,7 @@ export interface SuperhumanCapabilities {
 // SESSION STATE
 // ============================================================================
 
-export interface PersonaSession {
+interface PersonaSession {
   /** Turn count in current session */
   turnCount: number;
   /** First turn flag */
@@ -259,7 +259,7 @@ export interface PersonaSession {
 // PERFORMANCE TRACKING
 // ============================================================================
 
-export interface BuilderPerformance {
+interface BuilderPerformance {
   /** Builder name */
   name: string;
   /** Execution time in ms */

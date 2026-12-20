@@ -37,7 +37,7 @@ export type RunTransaction = <T>(
 export const storedPoints = (data: Record<string, unknown> | undefined): unknown[] =>
   Array.isArray(data?.dataPoints) ? data.dataPoints : [];
 
-export const EMOTION_SOURCES = ['voice', 'text', 'inferred'] as const;
+const EMOTION_SOURCES = ['voice', 'text', 'inferred'] as const;
 export type EmotionSource = (typeof EMOTION_SOURCES)[number];
 
 export interface StoredPoint {
@@ -49,9 +49,9 @@ export interface StoredPoint {
 }
 
 /** Points older than this are not kept (the in-memory window is the same). */
-export const RETENTION_MS = 30 * 24 * 3_600_000;
+const RETENTION_MS = 30 * 24 * 3_600_000;
 /** Newest points kept per person, so the document stays far under 1 MiB. */
-export const MAX_STORED_POINTS = 1000;
+const MAX_STORED_POINTS = 1000;
 
 /**
  * The point with only typed, bounded values; null when it can't be kept. A

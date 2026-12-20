@@ -70,7 +70,7 @@ export const DEFAULT_CONFIG = getDefaultConfig();
  *
  * Enable with: SEMANTIC_ROUTING_HYBRID=true (default: true)
  */
-export function isHybridModeEnabled(): boolean {
+function isHybridModeEnabled(): boolean {
   // Default to TRUE - hybrid mode is the best approach
   const envValue = process.env.SEMANTIC_ROUTING_HYBRID;
 
@@ -130,7 +130,7 @@ export function isJsonFallbackEnabled(): boolean {
  *
  * @returns Confidence threshold (0-1)
  */
-export function getHybridAutoExecuteThreshold(): number {
+function getHybridAutoExecuteThreshold(): number {
   const config = getDefaultConfig();
   return config.thresholds.autoExecute;
 }
@@ -141,7 +141,7 @@ export function getHybridAutoExecuteThreshold(): number {
  * @param confidence - Match confidence (0-1)
  * @returns Whether the match is confident enough to auto-execute
  */
-export function shouldAutoExecuteInHybridMode(confidence: number): boolean {
+function shouldAutoExecuteInHybridMode(confidence: number): boolean {
   if (!isHybridModeEnabled()) {
     // Not in hybrid mode, use normal threshold logic
     return confidence >= getDefaultConfig().thresholds.autoExecute;

@@ -18,7 +18,7 @@ import { withHonestScore } from './prediction-scoring.js';
 
 // Generic interface for LiveKit room-like objects
 // FIX AUDIT ISSUE: Export the interface so consumers can avoid `any` casts
-export interface LiveKitRoomLike {
+interface LiveKitRoomLike {
   localParticipant?: {
     publishData: (data: Uint8Array, options?: { reliable?: boolean }) => Promise<void>;
   };
@@ -28,7 +28,7 @@ export interface LiveKitRoomLike {
 // TYPES
 // ============================================================================
 
-export interface EngagementDataMessage {
+interface EngagementDataMessage {
   type: 'engagement';
   ritualStreaks: Array<{
     ritualId: string;
@@ -68,7 +68,7 @@ export interface EngagementDataMessage {
   timestamp: number;
 }
 
-export interface EngagementTriggerMessage {
+interface EngagementTriggerMessage {
   type: 'engagement_trigger';
   triggerType: string;
   personaId: string;

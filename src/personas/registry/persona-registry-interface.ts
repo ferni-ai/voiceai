@@ -291,7 +291,7 @@ export interface IPersonaRegistry {
 /**
  * Type guard for PersonaDefinition
  */
-export function isPersonaDefinition(obj: unknown): obj is PersonaDefinition {
+function isPersonaDefinition(obj: unknown): obj is PersonaDefinition {
   if (!obj || typeof obj !== 'object') return false;
   const persona = obj as Record<string, unknown>;
   return (
@@ -307,7 +307,7 @@ export function isPersonaDefinition(obj: unknown): obj is PersonaDefinition {
 /**
  * Type guard for RegisteredPersona
  */
-export function isRegisteredPersona(obj: unknown): obj is RegisteredPersona {
+function isRegisteredPersona(obj: unknown): obj is RegisteredPersona {
   if (!isPersonaDefinition(obj)) return false;
   // Cast through unknown to satisfy TypeScript's strict type checking
   const persona = obj as unknown as Record<string, unknown>;
@@ -328,7 +328,7 @@ export function isRegisteredPersona(obj: unknown): obj is RegisteredPersona {
  * Create a minimal persona definition.
  * Use this for quick registration of simple personas.
  */
-export function createPersonaDefinition(
+function createPersonaDefinition(
   id: string,
   name: string,
   description: string,

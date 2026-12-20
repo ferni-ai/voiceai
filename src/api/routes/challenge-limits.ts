@@ -6,7 +6,7 @@
  *
  * @module api/routes/challenge-limits
  */
-export const CHALLENGE_CREATES_PER_MINUTE = 20;
+const CHALLENGE_CREATES_PER_MINUTE = 20;
 
 /** rateLimit options for `userId` creating challenges under `prefix`. */
 export function challengeCreateLimit(prefix: string, userId: string) {
@@ -18,7 +18,7 @@ export function challengeCreateLimit(prefix: string, userId: string) {
   };
 }
 
-export const RESULTS_PER_MINUTE = 30;
+const RESULTS_PER_MINUTE = 30;
 
 /** rateLimit options for `userId` recording game results under `prefix`. */
 export function resultRecordLimit(prefix: string, userId: string) {

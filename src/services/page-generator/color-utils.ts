@@ -45,7 +45,7 @@ export function hexToRgba(hex: string, alpha: number): string {
 /**
  * Convert RGB to HSL
  */
-export function rgbToHsl(r: number, g: number, b: number): { h: number; s: number; l: number } {
+function rgbToHsl(r: number, g: number, b: number): { h: number; s: number; l: number } {
   r /= 255;
   g /= 255;
   b /= 255;
@@ -80,7 +80,7 @@ export function rgbToHsl(r: number, g: number, b: number): { h: number; s: numbe
 /**
  * Convert HSL to RGB
  */
-export function hslToRgb(h: number, s: number, l: number): { r: number; g: number; b: number } {
+function hslToRgb(h: number, s: number, l: number): { r: number; g: number; b: number } {
   h /= 360;
   s /= 100;
   l /= 100;
@@ -117,7 +117,7 @@ export function hslToRgb(h: number, s: number, l: number): { r: number; g: numbe
 /**
  * Convert RGB to hex string
  */
-export function rgbToHex(r: number, g: number, b: number): string {
+function rgbToHex(r: number, g: number, b: number): string {
   const toHex = (n: number) => {
     const hex = Math.max(0, Math.min(255, Math.round(n))).toString(16);
     return hex.length === 1 ? '0' + hex : hex;

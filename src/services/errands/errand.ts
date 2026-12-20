@@ -30,7 +30,7 @@ export const STEP_VERSIONS: readonly number[] = [1];
 /** What a line-type lookup said. Undefined on a candidate means nobody has looked yet. */
 export type LineType = 'landline' | 'mobile' | 'voip' | 'unknown';
 
-export type CandidateStatus =
+type CandidateStatus =
   | 'new'
   | 'lookup'
   | 'calling'
@@ -206,7 +206,7 @@ export const OUTWARD_KINDS = [
 ] as const;
 export type OutwardKind = (typeof OUTWARD_KINDS)[number];
 
-export type OwnerNotice =
+type OwnerNotice =
   | 'needs_owner'
   | 'failed'
   | 'follow_up'

@@ -18,16 +18,12 @@ import { llm } from '@livekit/agents';
 import { isAssistantActionsReal } from '../../config/assistant-actions-flag.js';
 import { flagOn } from '../../config/env-flag.js';
 
-export const QUICK_SHORTCUT_TOOLS: ReadonlySet<string> = new Set([
-  'quickCall',
-  'quickText',
-  'quickEmail',
-]);
+const QUICK_SHORTCUT_TOOLS: ReadonlySet<string> = new Set(['quickCall', 'quickText', 'quickEmail']);
 
 const decided = new WeakMap<object, boolean>();
 
 /** Whether this call's requests leave the shortcuts out; fixed at the call's first ask. */
-export function dropsQuickShortcuts(session: { readonly userData: unknown }): boolean {
+function dropsQuickShortcuts(session: { readonly userData: unknown }): boolean {
   const key = typeof session.userData === 'object' && session.userData ? session.userData : session;
   let drop = decided.get(key);
   if (drop === undefined) {

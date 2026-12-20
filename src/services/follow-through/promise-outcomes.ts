@@ -19,7 +19,7 @@ const log = createLogger({ module: 'PromiseOutcome' });
 export type PromiseKind =
   'deferred-call' | 'scheduled-outreach' | 'reminder' | 'follow-through-text' | 'on-behalf-call';
 
-export type OutcomeState = 'pending' | 'held' | 'done' | 'failed' | 'cancelled';
+type OutcomeState = 'pending' | 'held' | 'done' | 'failed' | 'cancelled';
 
 export const OUTCOME_REASONS = [
   'no-answer',
@@ -48,7 +48,7 @@ export const OUTCOME_REASONS = [
   'forgotten',
   'unknown',
 ] as const;
-export type OutcomeReason = (typeof OUTCOME_REASONS)[number];
+type OutcomeReason = (typeof OUTCOME_REASONS)[number];
 
 /** CallOutcome['status'] (tools/domains/telephony/types.ts), without importing a tool's types. */
 export type CallStatus =

@@ -23,18 +23,15 @@ export interface LearnedPattern {
   observationCount: number;
 }
 
-export async function getLearnedMemories(_userId: string): Promise<LearnedMemory[]> {
+async function getLearnedMemories(_userId: string): Promise<LearnedMemory[]> {
   return [];
 }
 
-export async function getLearnedPatterns(_userId: string): Promise<LearnedPattern[]> {
+async function getLearnedPatterns(_userId: string): Promise<LearnedPattern[]> {
   return [];
 }
 
-export async function saveLearnedMemory(
-  _userId: string,
-  _memory: Partial<LearnedMemory>
-): Promise<void> {
+async function saveLearnedMemory(_userId: string, _memory: Partial<LearnedMemory>): Promise<void> {
   // Stub - no-op
 }
 

@@ -152,7 +152,7 @@ export function getSessionDynamicsState(sessionId: string): SessionDynamicsState
 /**
  * Get phase behavior for current session
  */
-export function getSessionPhaseBehavior(sessionId: string): PhaseBehavior {
+function getSessionPhaseBehavior(sessionId: string): PhaseBehavior {
   return getSessionDynamicsEngine(sessionId).getPhaseBehavior();
 }
 
@@ -182,7 +182,7 @@ export function mapToLegacyPhase(
 /**
  * Get energy recommendation for current phase
  */
-export function getRecommendedEnergy(sessionId: string): number {
+function getRecommendedEnergy(sessionId: string): number {
   return getSessionDynamicsEngine(sessionId).getRecommendedEnergy();
 }
 

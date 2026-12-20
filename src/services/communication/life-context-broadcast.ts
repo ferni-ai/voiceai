@@ -33,7 +33,7 @@ export interface LifeContextBroadcastEvent {
   scanDuration?: number;
 }
 
-export type LifeContextBroadcastListener = (event: LifeContextBroadcastEvent) => void;
+type LifeContextBroadcastListener = (event: LifeContextBroadcastEvent) => void;
 
 // ============================================================================
 // LIFE CONTEXT BROADCAST CLASS
@@ -293,7 +293,7 @@ export async function triggerLifeContextScan(userId: string): Promise<LifeContex
   return lifeContextBroadcast.triggerScan(userId);
 }
 
-export function subscribeToLifeContext(listener: LifeContextBroadcastListener): () => void {
+function subscribeToLifeContext(listener: LifeContextBroadcastListener): () => void {
   return lifeContextBroadcast.subscribe(listener);
 }
 

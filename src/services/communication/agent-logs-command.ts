@@ -6,8 +6,8 @@
  * VM voiceai-agent-gce, which no longer runs. `lk agent logs` would also work,
  * but it tails forever, so it doesn't fit a one-shot command.
  */
-export const AGENT_LOG_PROJECT = 'johnb-2025';
-export const PROD_AGENT_ID = 'CA_GeFvEpsNXLSF';
+const AGENT_LOG_PROJECT = 'johnb-2025';
+const PROD_AGENT_ID = 'CA_GeFvEpsNXLSF';
 export const MAX_LOG_LINES = 50;
 
 /** Clamps a requested line count to 1..MAX_LOG_LINES; anything unusable gives 20. */

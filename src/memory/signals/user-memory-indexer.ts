@@ -332,7 +332,7 @@ export async function indexUserMemories(
  * - Never indexed before
  * - Last indexed more than 24 hours ago
  */
-export async function needsReindex(userId: string): Promise<boolean> {
+async function needsReindex(userId: string): Promise<boolean> {
   const status = indexingStatus.get(userId);
 
   if (!status) {
@@ -347,7 +347,7 @@ export async function needsReindex(userId: string): Promise<boolean> {
 /**
  * Get indexing status for a user.
  */
-export async function getIndexingStatus(userId: string): Promise<{
+async function getIndexingStatus(userId: string): Promise<{
   lastIndexed: Date | null;
   totalIndexed: number;
   categories: string[];

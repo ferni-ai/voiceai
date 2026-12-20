@@ -264,7 +264,7 @@ export async function getCognitiveDistortions(): Promise<
 /**
  * Get DBT skills modules
  */
-export async function getDBTSkills(): Promise<Array<{ module: string; [key: string]: unknown }>> {
+async function getDBTSkills(): Promise<Array<{ module: string; [key: string]: unknown }>> {
   const dbt = await getFramework('dbt');
   return (
     (dbt as Framework & { skillModules?: Array<{ module: string; [key: string]: unknown }> })
@@ -392,7 +392,7 @@ export async function getTendencyApproach(
 /**
  * Get combined context for a tool - research + persona methodology
  */
-export async function getToolContext(
+async function getToolContext(
   personaId: string,
   domain: string
 ): Promise<{
@@ -428,7 +428,7 @@ export async function getRandomInsight(domain: string): Promise<string | null> {
 /**
  * Get citation for a specific framework
  */
-export async function getCitation(frameworkId: string): Promise<string | null> {
+async function getCitation(frameworkId: string): Promise<string | null> {
   const framework = await getFramework(frameworkId);
 
   if (!framework || !framework.citations?.length) return null;

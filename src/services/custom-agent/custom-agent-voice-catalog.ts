@@ -16,9 +16,9 @@
  * @module services/custom-agent/custom-agent-voice-catalog
  */
 
-export type CatalogVoiceGender = 'female' | 'male';
-export type CatalogVoiceAge = 'young' | 'adult' | 'older';
-export type CatalogVoiceAccent = 'american' | 'british' | 'australian' | 'indian';
+type CatalogVoiceGender = 'female' | 'male';
+type CatalogVoiceAge = 'young' | 'adult' | 'older';
+type CatalogVoiceAccent = 'american' | 'british' | 'australian' | 'indian';
 
 export interface CatalogVoice {
   voiceId: string;

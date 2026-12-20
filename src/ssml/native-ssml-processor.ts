@@ -32,7 +32,7 @@ const log = getLogger().child({ module: 'NativeSsmlProcessor' });
  * Error thrown when native SSML module is unavailable.
  * Provides actionable instructions for building the module.
  */
-export class NativeSsmlUnavailableError extends Error {
+class NativeSsmlUnavailableError extends Error {
   readonly code = 'NATIVE_SSML_UNAVAILABLE';
   readonly buildInstructions: string;
 
@@ -61,7 +61,7 @@ This ensures consistent performance and prevents silent degradation.
 // ============================================================================
 
 /** SSML tag types */
-export type SsmlTagType =
+type SsmlTagType =
   | 'break'
   | 'emotion'
   | 'speed'
@@ -75,7 +75,7 @@ export type SsmlTagType =
   | 'unknown';
 
 /** Extracted SSML tag with its data */
-export interface ExtractedTag {
+interface ExtractedTag {
   /** Tag type */
   tagType: SsmlTagType;
   /** Full matched text */

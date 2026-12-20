@@ -454,7 +454,7 @@ export function resetActionEngine(): void {
 /**
  * Format action for voice response
  */
-export function formatActionForVoice(action: Action): string {
+function formatActionForVoice(action: Action): string {
   switch (action.status) {
     case 'pending_confirmation':
       return action.confirmationMessage;
@@ -478,7 +478,7 @@ export function formatActionForVoice(action: Action): string {
 /**
  * Check if a pending action needs attention
  */
-export function actionNeedsAttention(action: Action): boolean {
+function actionNeedsAttention(action: Action): boolean {
   if (action.status !== 'pending_confirmation') {
     return false;
   }

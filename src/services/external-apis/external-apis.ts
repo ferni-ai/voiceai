@@ -166,7 +166,7 @@ function getStockFallback(symbol: string): string {
  * Get major index overview
  * Uses resilient client - if circuit is open, fails gracefully
  */
-export async function getMarketOverview(): Promise<string> {
+async function getMarketOverview(): Promise<string> {
   const yahooClient = getYahooFinanceClient();
 
   // If circuit is open, return fallback immediately

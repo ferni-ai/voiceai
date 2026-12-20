@@ -74,7 +74,7 @@ export function getSessionContext(sessionId: string): ActionDispatchContext | un
 /**
  * Get context for a specific user (finds first matching session)
  */
-export function getContextByUserId(userId: string): ActionDispatchContext | undefined {
+function getContextByUserId(userId: string): ActionDispatchContext | undefined {
   for (const ctx of sessionContexts.values()) {
     if (ctx.userId === userId) {
       return ctx;
@@ -440,7 +440,7 @@ Don't dwell on it - move on naturally.`,
 // EXPORTS
 // ============================================================================
 
-export const actionEventDispatcher = {
+const actionEventDispatcher = {
   init: initActionDispatcher,
   clear: clearActionDispatcher,
   clearAll: clearAllActionDispatchers,

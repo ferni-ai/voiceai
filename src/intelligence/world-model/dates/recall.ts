@@ -54,14 +54,14 @@ import { daysBetween, nextOccurrence } from './timex.js';
 const log = createLogger({ module: 'dates-recall' });
 
 /** True when FRIEND_FOLLOWUPS=on. Off by default; needs DATES_THAT_MATTER to have stored dates. */
-export function friendFollowUpsOn(env: Record<string, string | undefined> = process.env): boolean {
+function friendFollowUpsOn(env: Record<string, string | undefined> = process.env): boolean {
   return flagOn('FRIEND_FOLLOWUPS', env);
 }
 
 /** A stored date, with the day it was last raised on a call. */
 export type RaisableDate = DateFact & { raisedOn?: string; raisedAs?: DateMoment };
 
-export type DateMoment = 'passed' | 'today' | 'soon';
+type DateMoment = 'passed' | 'today' | 'soon';
 
 export interface DueDate {
   id: string;

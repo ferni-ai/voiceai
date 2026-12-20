@@ -80,7 +80,7 @@ interface UtilitiesIntegrationResult {
  * await utilities.cleanup();
  * ```
  */
-export async function initializeUtilitiesIntegration(
+async function initializeUtilitiesIntegration(
   config: UtilitiesIntegrationConfig
 ): Promise<UtilitiesIntegrationResult> {
   const {
@@ -211,7 +211,7 @@ function createVoiceCallbackHandler(session: AgentSession, sessionId?: string) {
  * Check for proactive suggestions during conversation
  * Call this periodically during long conversations
  */
-export async function checkForProactiveSuggestions(
+async function checkForProactiveSuggestions(
   userId: string,
   turnCount: number,
   lastActivityMinutes: number

@@ -109,7 +109,7 @@ export async function safeUpdate<T extends DocumentData>(
  * });
  * ```
  */
-export async function safeAdd<T extends DocumentData>(
+async function safeAdd<T extends DocumentData>(
   collectionRef: CollectionReference<T>,
   data: T
 ): Promise<DocumentReference<T>> {
@@ -134,7 +134,7 @@ export async function safeAdd<T extends DocumentData>(
  * await batch.commit();
  * ```
  */
-export function createSafeBatch(db: Firestore) {
+function createSafeBatch(db: Firestore) {
   const batch = db.batch();
 
   return {
@@ -215,7 +215,7 @@ export function getDb(): Firestore | null {
  *
  * @deprecated Use getDb() instead
  */
-export async function getFirestoreInstance(): Promise<Firestore | null> {
+async function getFirestoreInstance(): Promise<Firestore | null> {
   return getDb();
 }
 

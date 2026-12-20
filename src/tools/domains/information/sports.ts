@@ -186,7 +186,7 @@ export async function getTeamScore(teamName: string): Promise<string> {
 /**
  * Get Phillies score specifically
  */
-export async function getPhilliesScore(): Promise<string> {
+async function getPhilliesScore(): Promise<string> {
   const data = await getSportScoreboard('mlb');
 
   if (!data) {
@@ -206,7 +206,7 @@ export async function getPhilliesScore(): Promise<string> {
 /**
  * Get Eagles score specifically
  */
-export async function getEaglesScore(): Promise<string> {
+async function getEaglesScore(): Promise<string> {
   const data = await getSportScoreboard('nfl');
 
   if (!data) {
@@ -227,7 +227,7 @@ export async function getEaglesScore(): Promise<string> {
 // TOOL DEFINITIONS
 // ============================================================================
 
-export function createSportsTools() {
+function createSportsTools() {
   return {
     getTeamScore: llm.tool({
       description: getToolDescription('getTeamScore'),

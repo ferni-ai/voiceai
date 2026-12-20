@@ -50,7 +50,7 @@ export const approval = (verb: ApprovalVerb, ...placeIds: string[]): Approval =>
 });
 
 /** Which owner yeses cover each outward kind: hanging up our own call rides on the yes to it. */
-export const COVERS: Readonly<Record<OutwardKind, readonly ApprovalVerb[]>> = {
+const COVERS: Readonly<Record<OutwardKind, readonly ApprovalVerb[]>> = {
   call: ['call', 'book'],
   text: ['text'],
   cancel_call: ['call', 'book'],
@@ -61,7 +61,7 @@ export const COVERS: Readonly<Record<OutwardKind, readonly ApprovalVerb[]>> = {
 
 export const cand = (e: Errand, placeId: string): Candidate | undefined =>
   e.candidates.find((c) => c.placeId === placeId);
-export const inFlight = (e: Errand): boolean => e.candidates.some((c) => c.status === 'calling');
+const inFlight = (e: Errand): boolean => e.candidates.some((c) => c.status === 'calling');
 
 export const set = (d: Draft, patch: Partial<Errand>): void => void (d.e = { ...d.e, ...patch });
 export const note = (d: Draft, text: string): void =>

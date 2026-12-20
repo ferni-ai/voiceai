@@ -103,7 +103,7 @@ async function getProfileCache(): Promise<RedisBackedCache<string, UserProfile>>
  * @param userId - The user ID to look up
  * @returns The cached profile or undefined if not cached
  */
-export async function getCachedProfile(userId: string): Promise<UserProfile | undefined> {
+async function getCachedProfile(userId: string): Promise<UserProfile | undefined> {
   try {
     const cache = await getProfileCache();
     const cached = await cache.getAsync(userId);
@@ -206,7 +206,7 @@ export async function getProfileWithCache(
 /**
  * Get cache metrics for observability
  */
-export function getProfileCacheMetrics(): {
+function getProfileCacheMetrics(): {
   hits: number;
   misses: number;
   hitRate: number;
@@ -227,7 +227,7 @@ export function getProfileCacheMetrics(): {
 /**
  * Reset the profile cache (for testing)
  */
-export function resetProfileCache(): void {
+function resetProfileCache(): void {
   if (profileCache) {
     profileCache.clear();
   }
