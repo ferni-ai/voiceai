@@ -25,11 +25,9 @@ private final class DeclinedRingBox: @unchecked Sendable {
 }
 
 /// Real PushKit + CallKit runtime bridge for opt-in incoming coaching rings (`IOS_VOIP_CALLKIT_RING`).
-/// Inert until BOTH `VoipCallkitRingFlag.isOn()` and user opt-in are true; uploads PushKit VoIP tokens
-/// to `POST /api/push/voip-tokens`, removes on opt-out/invalidation/sign-out, and complies with Apple's
-/// iOS 13+ PushKit contract (always calling `reportNewIncomingCall` before `completion()`, ending
-/// immediately when a local safety/Focus/quiet-hours gate declines the ring).
-/// Dogfood enablement pairs `IOS_VOIP_CALLKIT_RING=YES` with `voip` background mode and `aps-environment`.
+/// Inert until BOTH `VoipCallkitRingFlag.isOn()` and per-uid opt-in are true; unregisters before sign-out
+/// while the auth token is valid, complies with iOS 13+ PushKit reporting rules, and keeps CallKit and
+/// `CallSession` on one unified call lifecycle.
 @MainActor
 public final class CoachingRingPushKitBridge: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
     private let coordinator = IncomingCoachingRingCoordinator()
@@ -43,7 +41,7 @@ public final class CoachingRingPushKitBridge: NSObject, PKPushRegistryDelegate, 
     private var isEnabled = false
     private var isOptedIn = false
     private var lastHexToken: String?
-    private var activeRingUUID: UUID?
+    private var callEndWatcher: Task<Void, Never>?
 
     public override init() { super.init() }
 
@@ -81,6 +79,15 @@ public final class CoachingRingPushKitBridge: NSObject, PKPushRegistryDelegate, 
         if let existingToken = lastHexToken { uploadToken(existingToken, using: activeAPI) }
     }
 
+    /// Awaits `DELETE /api/push/voip-tokens` BEFORE Firebase sign-out invalidates the bearer token.
+    public func unbindBeforeSignOut(using api: FerniAPI) async {
+        registry?.desiredPushTypes = []
+        coordinator.declinePendingRing()
+        guard let token = lastHexToken else { return }
+        lastHexToken = nil
+        _ = await registrar.unregister(token: token, using: api)
+    }
+
     private func uploadToken(_ hexToken: String, using api: FerniAPI) {
         let bundleID = Bundle.main.bundleIdentifier ?? "com.sethdford.ferni"
         let version = (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "1.0.0"
@@ -95,6 +102,21 @@ public final class CoachingRingPushKitBridge: NSObject, PKPushRegistryDelegate, 
         )
         let registrar = self.registrar
         Task { _ = await registrar.register(payload, using: api) }
+    }
+
+    private func watchSessionEnd(call: CallSession, uuid: UUID) {
+        callEndWatcher?.cancel()
+        callEndWatcher = Task { @MainActor [weak self, weak call] in
+            while !Task.isCancelled, let self, let call, self.coordinator.activeCallUUID == uuid {
+                if !call.isActive {
+                    if let endedUUID = self.coordinator.consumeActiveCallUUIDForSessionEnd() {
+                        self.provider?.reportCall(with: endedUUID, endedAt: Date(), reason: .remoteEnded)
+                    }
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+        }
     }
 
     nonisolated public func pushRegistry(_ registry: PKPushRegistry, didUpdate pushCredentials: PKPushCredentials, for type: PKPushType) {
@@ -134,20 +156,15 @@ public final class CoachingRingPushKitBridge: NSObject, PKPushRegistryDelegate, 
                    focusActive: CoachingRingDeviceState.isFocusActive(),
                    inQuietHours: CoachingRingDeviceState.isInQuietHours(), call: call
                ) {
-                self.activeRingUUID = callUUID
                 let update = Self.makeCallUpdate(title: accepted.callerName)
                 provider.reportNewIncomingCall(with: callUUID, update: update) { error in
                     if let error { logger.error("CallKit incoming ring failed: \(error.localizedDescription, privacy: .public)") }
                     box.finish()
                 }
             } else {
-                // iOS 13+ PushKit terminates apps that omit reportNewIncomingCall on a .voIP push;
-                // report and immediately end when a local Focus, quiet-hours, or crisis gate declines.
                 let declined = DeclinedRingBox(provider: provider, uuid: callUUID, finish: { box.finish() })
                 let update = Self.makeCallUpdate(title: "Ferni")
-                provider.reportNewIncomingCall(with: callUUID, update: update) { _ in
-                    declined.endAndFinish()
-                }
+                provider.reportNewIncomingCall(with: callUUID, update: update) { _ in declined.endAndFinish() }
             }
         }
     }
@@ -161,18 +178,35 @@ public final class CoachingRingPushKitBridge: NSObject, PKPushRegistryDelegate, 
     }
 
     nonisolated public func providerDidReset(_ provider: CXProvider) {
-        MainActor.assumeIsolated { self.activeRingUUID = nil; self.coordinator.declinePendingRing() }
+        MainActor.assumeIsolated {
+            self.callEndWatcher?.cancel(); self.callEndWatcher = nil
+            let uuid = self.coordinator.activeCallUUID
+            let call = self.callSession
+            self.coordinator.declinePendingRing()
+            if let uuid {
+                Task { @MainActor in await self.coordinator.handleCallKitEnd(callUUID: uuid, call: call) }
+            }
+        }
     }
 
     nonisolated public func provider(_ provider: CXProvider, perform action: CXAnswerCallAction) {
-        MainActor.assumeIsolated {
-            if let call = self.callSession { _ = self.coordinator.acceptPendingRing(call: call) }
+        let uuid = action.callUUID
+        let accepted = MainActor.assumeIsolated { () -> Bool in
+            guard let call = self.callSession,
+                  self.coordinator.acceptPendingRing(callUUID: uuid, call: call) else { return false }
+            self.watchSessionEnd(call: call, uuid: uuid)
+            return true
         }
-        action.fulfill()
+        if accepted { action.fulfill() } else { action.fail() }
     }
 
     nonisolated public func provider(_ provider: CXProvider, perform action: CXEndCallAction) {
-        MainActor.assumeIsolated { self.activeRingUUID = nil; self.coordinator.declinePendingRing() }
+        let uuid = action.callUUID
+        MainActor.assumeIsolated {
+            self.callEndWatcher?.cancel(); self.callEndWatcher = nil
+            let call = self.callSession
+            Task { @MainActor in await self.coordinator.handleCallKitEnd(callUUID: uuid, call: call) }
+        }
         action.fulfill()
     }
 }

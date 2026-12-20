@@ -37,7 +37,7 @@ extension AppModel {
     }
 
     /// Synchronize opt-in PushKit VoIP token registration & CallKit incoming rings (`IOS_VOIP_CALLKIT_RING`).
-    /// Completely inert while `FerniVoipCallkitRing` is off or user has not opted in.
+    /// Completely inert while `FerniVoipCallkitRing` is off or this `uid` has not opted in.
     func syncVoipCoachingRing(uid: String?) {
         #if canImport(CallKit) && canImport(PushKit) && os(iOS)
         let key = ObjectIdentifier(self)
@@ -45,20 +45,33 @@ extension AppModel {
         Self.voipRingBridges[key] = bridge
         bridge.sync(
             enabled: VoipCallkitRingFlag.isOn(),
-            optedIn: CoachingRingDeviceState.isOptedIn(),
+            optedIn: CoachingRingDeviceState.isOptedIn(uid: uid),
             api: uid != nil ? api : nil,
             call: call
         )
         #endif
     }
 
-    /// Persist user opt-in for coaching rings, request Focus authorization on opt-in, and sync/unregister VoIP token.
-    func setVoipCoachingRingOptIn(_ optedIn: Bool) {
-        CoachingRingDeviceState.setOptedIn(optedIn)
+    /// Persist per-person opt-in for coaching rings, request Focus auth on opt-in, and sync/unregister token.
+    func setVoipCoachingRingOptIn(_ optedIn: Bool, uid: String) {
+        CoachingRingDeviceState.setOptedIn(optedIn, uid: uid)
         if optedIn && VoipCallkitRingFlag.isOn() {
             CoachingRingDeviceState.requestFocusAuthorizationIfNeeded()
         }
         syncVoipCoachingRing(uid: account.user?.uid)
+    }
+
+    func unbindVoipCoachingRingBeforeSignOut(uid: String) async {
+        #if canImport(CallKit) && canImport(PushKit) && os(iOS)
+        guard CoachingRingDeviceState.isOptedIn(uid: uid),
+              let bridge = Self.voipRingBridges[ObjectIdentifier(self)] else { return }
+        await bridge.unbindBeforeSignOut(using: api)
+        #endif
+    }
+
+    func forgetVoipCoachingRing(uid: String) {
+        CoachingRingDeviceState.forget(uid: uid)
+        syncVoipCoachingRing(uid: nil)
     }
 
     #if canImport(CallKit) && canImport(PushKit) && os(iOS)

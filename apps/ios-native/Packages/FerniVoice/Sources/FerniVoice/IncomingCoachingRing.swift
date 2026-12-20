@@ -18,14 +18,30 @@ public enum VoipCallkitRingFlag {
     }
 }
 
-/// Real OS Focus state, stored quiet-hours preferences, and explicit opt-in state (fails closed).
+/// Real OS Focus state, stored quiet-hours preferences, and per-person opt-in state (fails closed).
+/// Opt-in is strictly keyed per `uid` so another person signing in on the same phone never inherits it.
 public enum CoachingRingDeviceState {
-    public static let optedInKey = "ferni.coachingRing.optedIn"
+    public static let optedInKeyPrefix = "ferni.coachingRing.optedIn."
     public static let quietStartHourKey = "ferni.coachingRing.quietStartHour"
     public static let quietEndHourKey = "ferni.coachingRing.quietEndHour"
 
-    public static func isOptedIn(defaults: UserDefaults = .standard) -> Bool { defaults.bool(forKey: optedInKey) }
-    public static func setOptedIn(_ optedIn: Bool, defaults: UserDefaults = .standard) { defaults.set(optedIn, forKey: optedInKey) }
+    public static func optedInKey(for uid: String) -> String { "\(optedInKeyPrefix)\(uid)" }
+
+    public static func isOptedIn(uid: String?, defaults: UserDefaults = .standard) -> Bool {
+        guard let uid, !uid.isEmpty else { return false }
+        return defaults.bool(forKey: optedInKey(for: uid))
+    }
+
+    public static func setOptedIn(_ optedIn: Bool, uid: String?, defaults: UserDefaults = .standard) {
+        guard let uid, !uid.isEmpty else { return }
+        if optedIn { defaults.set(true, forKey: optedInKey(for: uid)) }
+        else { defaults.removeObject(forKey: optedInKey(for: uid)) }
+    }
+
+    public static func forget(uid: String, defaults: UserDefaults = .standard) {
+        guard !uid.isEmpty else { return }
+        defaults.removeObject(forKey: optedInKey(for: uid))
+    }
 
     /// Requests Focus authorization when opting in so `isFocusActive()` can read real OS Focus state.
     public static func requestFocusAuthorizationIfNeeded() {
@@ -125,7 +141,7 @@ public enum CoachingRingDecision: Equatable, Sendable {
     case allow, flagOff, notOptedIn, crisisCooldown, focusActive, quietHours, callActive
 }
 
-/// Pure fail-closed policy mirroring `src/services/voip-ring-push.ts` and Android `CoachingRingPolicy`.
+/// Pure fail-closed policy mirroring `src/services/voip-ring-push.ts`.
 public enum CoachingRingPolicy: Sendable {
     public static func evaluate(
         enabled: Bool, optedIn: Bool, hadCrisis: Bool,
@@ -141,10 +157,11 @@ public enum CoachingRingPolicy: Sendable {
     }
 }
 
-/// Coordinates opt-in CallKit incoming coaching rings into `CallSession`.
+/// Coordinates opt-in CallKit incoming coaching rings and their unified lifecycle with `CallSession`.
 @MainActor
 public final class IncomingCoachingRingCoordinator {
     public private(set) var pendingRing: CoachingRingRequest?
+    public private(set) var activeCallUUID: UUID?
     public init() {}
 
     @discardableResult
@@ -174,14 +191,37 @@ public final class IncomingCoachingRingCoordinator {
         )
     }
 
-    /// Answer callback invoked by `CoachingRingPushKitBridge`: launches a live voice call for the ring's persona.
+    /// Answer callback invoked by `CoachingRingPushKitBridge`: launches a live voice call and binds `callUUID`.
+    /// Returns `false` if a crisis or active call intervened since the push arrived (caller must fail the CallKit action).
     @discardableResult
-    public func acceptPendingRing(call: CallSession, prepare: (@MainActor () async -> Bool)? = nil) -> Bool {
+    public func acceptPendingRing(
+        callUUID: UUID = UUID(), call: CallSession, prepare: (@MainActor () async -> Bool)? = nil
+    ) -> Bool {
         guard let ring = pendingRing else { return false }
         pendingRing = nil
-        guard !CrisisMarker.thisCall, !CrisisMarker.latestCallHadCrisis, !call.isActive else { return false }
+        guard !CrisisMarker.thisCall, !CrisisMarker.latestCallHadCrisis, !call.isActive else {
+            activeCallUUID = nil
+            return false
+        }
+        activeCallUUID = callUUID
         call.start(personaID: ring.personaID, prepare: prepare)
         return true
+    }
+
+    /// Invoked when CallKit ends a ring or answered call: clears state and ends the linked `CallSession` if active.
+    public func handleCallKitEnd(callUUID: UUID, call: CallSession?) async {
+        let wasLinked = (activeCallUUID == callUUID)
+        if wasLinked { activeCallUUID = nil }
+        pendingRing = nil
+        if wasLinked, let call, call.isActive {
+            await call.end()
+        }
+    }
+
+    /// Invoked when `CallSession` ends first: returns the CallKit UUID to report ended (if any) and clears it.
+    public func consumeActiveCallUUIDForSessionEnd() -> UUID? {
+        defer { activeCallUUID = nil }
+        return activeCallUUID
     }
 
     public func declinePendingRing() { pendingRing = nil }

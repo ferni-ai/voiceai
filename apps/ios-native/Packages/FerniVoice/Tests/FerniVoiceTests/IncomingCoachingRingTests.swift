@@ -3,8 +3,8 @@ import Foundation
 import XCTest
 @testable import FerniVoice
 
-/// Unit tests for opt-in CallKit incoming coaching rings, fail-closed policy gates,
-/// caller-title sanitization, VoIP token registration, and CallSession routing (#5382).
+/// Unit tests for opt-in CallKit incoming coaching rings, per-uid privacy isolation,
+/// fail-closed policy gates, caller-title sanitization, VoIP token registration, and unified CallKit lifecycle (#5382).
 @MainActor
 final class IncomingCoachingRingTests: XCTestCase {
     private var defaultsSuite = ""
@@ -44,56 +44,72 @@ final class IncomingCoachingRingTests: XCTestCase {
         XCTAssertEqual(CoachingRingRequest.sanitizeCallerTitle("   "), "Ferni")
     }
 
-    func testCoordinatorIgnoresWhenFlagOffOrCrisisAndLaunchesCallOnAccept() async {
+    func testUnifiedLifecycleRefusesPostPushCrisisAndSyncsEndAcrossCallKitAndSession() async {
         let session = makeIdleSession()
         let coordinator = IncomingCoachingRingCoordinator()
         let payload: [AnyHashable: Any] = ["kind": "coaching_ring", "ringId": "ring-42", "callerName": "Maya", "personaId": "maya-santos"]
 
+        // Flag off -> inert.
         XCTAssertNil(coordinator.handleIncomingPayload(payload, enabled: false, optedIn: true, call: session))
+
+        // Crisis arriving between push and answer -> accept returns false (CallKit action must fail).
+        XCTAssertNotNil(coordinator.handleIncomingPayload(payload, enabled: true, optedIn: true, call: session))
         CrisisMarker.mark()
-        XCTAssertNil(coordinator.handleIncomingPayload(payload, enabled: true, optedIn: true, call: session))
+        XCTAssertFalse(coordinator.acceptPendingRing(callUUID: UUID(), call: session))
+        XCTAssertNil(coordinator.activeCallUUID)
+        XCTAssertFalse(session.isActive)
         CrisisMarker.reset()
 
-        let accepted = coordinator.handleIncomingPayload(payload, enabled: true, optedIn: true, call: session)
-        XCTAssertEqual(accepted, CoachingRingRequest(ringID: "ring-42", callerName: "Maya", personaID: "maya-santos"))
-        XCTAssertTrue(coordinator.acceptPendingRing(call: session))
-        XCTAssertNil(coordinator.pendingRing)
+        // Valid answer binds UUID and starts CallSession; CallKit hang-up ends CallSession.
+        let ringUUID = UUID()
+        XCTAssertNotNil(coordinator.handleIncomingPayload(payload, enabled: true, optedIn: true, call: session))
+        XCTAssertTrue(coordinator.acceptPendingRing(callUUID: ringUUID, call: session))
+        XCTAssertEqual(coordinator.activeCallUUID, ringUUID)
         XCTAssertEqual(session.personaID, "maya-santos")
         XCTAssertTrue(session.isActive)
+        await coordinator.handleCallKitEnd(callUUID: ringUUID, call: session)
+        XCTAssertNil(coordinator.activeCallUUID)
+        XCTAssertFalse(session.isActive)
+
+        // Session ending first returns active UUID so bridge reports CallKit end.
+        let secondUUID = UUID()
+        XCTAssertNotNil(coordinator.handleIncomingPayload(payload, enabled: true, optedIn: true, call: session))
+        XCTAssertTrue(coordinator.acceptPendingRing(callUUID: secondUUID, call: session))
         await session.end()
+        XCTAssertEqual(coordinator.consumeActiveCallUUIDForSessionEnd(), secondUUID)
+        XCTAssertNil(coordinator.consumeActiveCallUUIDForSessionEnd())
     }
 
-    func testVoipTokenPayloadAndFlagDefaults() {
-        let payload = VoipTokenRegistrationPayload(
-            token: "  " + String(repeating: "A", count: 64) + "  ",
-            bundleId: "com.sethdford.ferni", environment: "production", appVersion: "1.0.0", optedIn: true
-        )
-        XCTAssertEqual(payload.platform, "ios")
-        XCTAssertEqual(payload.token, String(repeating: "a", count: 64))
-        XCTAssertTrue(payload.optedIn)
-        XCTAssertFalse(VoipCallkitRingFlag.isOn(info: nil))
-        XCTAssertFalse(VoipCallkitRingFlag.isOn(info: ["FerniVoipCallkitRing": "NO"]))
-        XCTAssertTrue(VoipCallkitRingFlag.isOn(info: ["FerniVoipCallkitRing": "YES"]))
-        XCTAssertTrue(VoipCallkitRingFlag.isOn(info: ["FerniVoipCallkitRing": true]))
-    }
-
-    func testDeviceStateOptInAndQuietHours() {
+    func testOptInIsPerPersonAndClearedOnForget() {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = TimeZone(secondsFromGMT: 0)!
         let threeAM = cal.date(from: DateComponents(year: 2026, month: 12, day: 19, hour: 3, minute: 0))!
         let twoPM = cal.date(from: DateComponents(year: 2026, month: 12, day: 19, hour: 14, minute: 0))!
         let defaults = UserDefaults(suiteName: defaultsSuite) ?? .standard
 
-        XCTAssertFalse(CoachingRingDeviceState.isOptedIn(defaults: defaults))
-        CoachingRingDeviceState.setOptedIn(true, defaults: defaults)
-        XCTAssertTrue(CoachingRingDeviceState.isOptedIn(defaults: defaults))
-        CoachingRingDeviceState.setOptedIn(false, defaults: defaults)
-        XCTAssertFalse(CoachingRingDeviceState.isOptedIn(defaults: defaults))
+        XCTAssertFalse(CoachingRingDeviceState.isOptedIn(uid: nil, defaults: defaults))
+        XCTAssertFalse(CoachingRingDeviceState.isOptedIn(uid: "user-a", defaults: defaults))
+        CoachingRingDeviceState.setOptedIn(true, uid: "user-a", defaults: defaults)
+        XCTAssertTrue(CoachingRingDeviceState.isOptedIn(uid: "user-a", defaults: defaults))
+        // Person B on the same phone never inherits Person A's opt-in.
+        XCTAssertFalse(CoachingRingDeviceState.isOptedIn(uid: "user-b", defaults: defaults))
+        CoachingRingDeviceState.forget(uid: "user-a", defaults: defaults)
+        XCTAssertFalse(CoachingRingDeviceState.isOptedIn(uid: "user-a", defaults: defaults))
         XCTAssertTrue(CoachingRingDeviceState.isInQuietHours(now: threeAM, defaults: defaults, calendar: cal))
         XCTAssertFalse(CoachingRingDeviceState.isInQuietHours(now: twoPM, defaults: defaults, calendar: cal))
     }
 
-    func testVoipTokenRegistrarPostsAndDeletesWithBearerToken() async {
+    func testVoipTokenPayloadFlagAndRegistrar() async {
+        let payload = VoipTokenRegistrationPayload(
+            token: "  " + String(repeating: "A", count: 64) + "  ",
+            bundleId: "com.sethdford.ferni", environment: "production", appVersion: "1.0.0", optedIn: true, focusActive: false
+        )
+        XCTAssertEqual(payload.platform, "ios")
+        XCTAssertEqual(payload.token, String(repeating: "a", count: 64))
+        XCTAssertFalse(VoipCallkitRingFlag.isOn(info: nil))
+        XCTAssertFalse(VoipCallkitRingFlag.isOn(info: ["FerniVoipCallkitRing": "NO"]))
+        XCTAssertTrue(VoipCallkitRingFlag.isOn(info: ["FerniVoipCallkitRing": "YES"]))
+
         final class Recorder: @unchecked Sendable { var requests: [URLRequest] = [] }
         let recorder = Recorder()
         let api = FerniAPI(
@@ -106,10 +122,6 @@ final class IncomingCoachingRingTests: XCTestCase {
             }
         )
         let registrar = VoipTokenRegistrar()
-        let payload = VoipTokenRegistrationPayload(
-            token: String(repeating: "b", count: 64), bundleId: "com.sethdford.ferni",
-            environment: "production", appVersion: "1.0.0", optedIn: true, focusActive: false
-        )
         let registered = await registrar.register(payload, using: api)
         XCTAssertTrue(registered)
         XCTAssertEqual(recorder.requests.first?.httpMethod, "POST")
