@@ -25,50 +25,23 @@ function liveVisionContextOn(env: Env = process.env): boolean {
   return flagOn('LIVE_VISION_CONTEXT', env);
 }
 
-/** LiveKit Byte Stream topic used by mobile/web clients for full-size (> 15 KiB) vision frames. */
-const VISION_BYTE_STREAM_TOPIC = 'ferni.vision';
-
 const MIN_FRAME_INTERVAL_MS = 1000;
 const MAX_FRAME_AGE_MS = 15_000;
-const MAX_BASE64_LEN = 450_000; // ~337.5 KB JPEG cap
-const MAX_STREAM_BYTES = 337_500;
+const MAX_BASE64_LEN = 450_000; // ~330 KB JPEG cap
 const ALLOWED_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 const VISUAL_INTENT_RE =
   /\b(look\s+at\s+this|can\s+you\s+see|do\s+you\s+see|what\s+am\s+i\s+holding|what\s+is\s+this|read\s+this|which\s+one|on\s+my\s+screen|does\s+this\s+look|show\s+you|take\s+a\s+look)\b/i;
 
-type VisionSource = 'camera' | 'screen' | 'photo';
-
-function normalizeVisionSource(raw: unknown): VisionSource {
-  if (raw === 'screen') return 'screen';
-  if (raw === 'photo') return 'photo';
-  return 'camera';
-}
-
 interface SharedVisionFrame {
   readonly mimeType: string;
   readonly base64Data: string;
-  readonly source: VisionSource;
+  readonly source: 'camera' | 'screen';
   readonly captionHint?: string;
   readonly capturedAtMs: number;
   readonly fingerprint: number;
   consumed: boolean;
 }
-
-interface VisionByteStreamInfoLike {
-  readonly mimeType?: string;
-  readonly totalSize?: number;
-  readonly attributes?: Record<string, string>;
-}
-
-interface VisionByteStreamReaderLike extends AsyncIterable<Uint8Array> {
-  readonly info: VisionByteStreamInfoLike;
-}
-
-type VisionByteStreamHandler = (
-  reader: VisionByteStreamReaderLike,
-  participantInfo: { readonly identity?: string }
-) => void;
 
 interface VisionRoomLike {
   readonly on: (
@@ -79,8 +52,6 @@ interface VisionRoomLike {
     event: string,
     handler: (payload: Uint8Array, participant?: { identity?: string }) => void
   ) => unknown;
-  readonly registerByteStreamHandler?: (topic: string, handler: VisionByteStreamHandler) => unknown;
-  readonly unregisterByteStreamHandler?: (topic: string) => unknown;
 }
 
 interface VisionState {
@@ -88,18 +59,9 @@ interface VisionState {
   latest: SharedVisionFrame | null;
   lastAcceptedAtMs: number;
   crisisSuppressed: boolean;
-  expiryTimer: ReturnType<typeof setTimeout> | null;
 }
 
 const visionBySessionId = new Map<string, VisionState>();
-
-function clearStoredFrame(state: VisionState): void {
-  if (state.expiryTimer) {
-    clearTimeout(state.expiryTimer);
-    state.expiryTimer = null;
-  }
-  state.latest = null;
-}
 
 function fnv1a(str: string): number {
   let h = 0x811c9dc5;
@@ -115,13 +77,13 @@ function hasVisualIntent(transcript: string): boolean {
   return VISUAL_INTENT_RE.test(transcript);
 }
 
-/** Ingest one owner camera/screen/photo frame with throttle + dedupe. Returns true if accepted. */
+/** Ingest one owner camera/screen frame with throttle + dedupe. Returns true if accepted. */
 function ingestSharedVisionFrame(
   sessionId: string,
   frame: {
     readonly mimeType: string;
     readonly base64Data: string;
-    readonly source?: VisionSource;
+    readonly source?: 'camera' | 'screen';
     readonly captionHint?: string;
     readonly senderIdentity?: string;
     readonly nowMs?: number;
@@ -131,14 +93,13 @@ function ingestSharedVisionFrame(
   if (!state) return false;
   if (state.crisisSuppressed || crisisMemoryHeld(sessionId)) {
     state.crisisSuppressed = true;
-    clearStoredFrame(state);
+    state.latest = null;
     return false;
   }
-  if (state.ownerIdentity && frame.senderIdentity !== state.ownerIdentity) {
+  if (state.ownerIdentity && frame.senderIdentity && frame.senderIdentity !== state.ownerIdentity) {
     return false;
   }
-  const normalizedMime = frame.mimeType.trim().toLowerCase();
-  if (!ALLOWED_MIME.has(normalizedMime) || !frame.base64Data) return false;
+  if (!ALLOWED_MIME.has(frame.mimeType) || !frame.base64Data) return false;
   if (frame.base64Data.length > MAX_BASE64_LEN) return false;
 
   const nowMs = frame.nowMs ?? Date.now();
@@ -146,82 +107,21 @@ function ingestSharedVisionFrame(
   const fp = fnv1a(frame.base64Data);
   if (state.latest && state.latest.fingerprint === fp) return false;
 
-  clearStoredFrame(state);
-  const stored: SharedVisionFrame = {
-    mimeType: normalizedMime,
+  state.latest = {
+    mimeType: frame.mimeType,
     base64Data: frame.base64Data,
-    source: normalizeVisionSource(frame.source),
+    source: frame.source === 'screen' ? 'screen' : 'camera',
     captionHint: frame.captionHint?.trim().slice(0, 120),
     capturedAtMs: nowMs,
     fingerprint: fp,
     consumed: false,
   };
-  state.latest = stored;
   state.lastAcceptedAtMs = nowMs;
-  const timer = setTimeout(() => {
-    if (state.latest === stored) {
-      state.latest = null;
-      state.expiryTimer = null;
-    }
-  }, MAX_FRAME_AGE_MS);
-  timer.unref?.();
-  state.expiryTimer = timer;
   log.info(
-    { sessionId, source: stored.source, bytes: frame.base64Data.length },
+    { sessionId, source: state.latest.source, bytes: frame.base64Data.length },
     'LIVE_VISION_FRAME_INGESTED'
   );
   return true;
-}
-
-async function ingestVisionByteStream(
-  sessionId: string,
-  reader: VisionByteStreamReaderLike,
-  participantInfo?: { readonly identity?: string }
-): Promise<boolean> {
-  const state = visionBySessionId.get(sessionId);
-  if (!state) return false;
-  if (state.crisisSuppressed || crisisMemoryHeld(sessionId)) {
-    state.crisisSuppressed = true;
-    clearStoredFrame(state);
-    return false;
-  }
-  if (state.ownerIdentity && participantInfo?.identity !== state.ownerIdentity) {
-    return false;
-  }
-  const attrs = reader.info.attributes ?? {};
-  const mimeType = (reader.info.mimeType || attrs.mimeType || '').trim().toLowerCase();
-  if (!ALLOWED_MIME.has(mimeType)) return false;
-  if (typeof reader.info.totalSize === 'number' && reader.info.totalSize > MAX_STREAM_BYTES) {
-    return false;
-  }
-
-  const chunks: Uint8Array[] = [];
-  let totalBytes = 0;
-  try {
-    for await (const chunk of reader) {
-      if (state.crisisSuppressed || crisisMemoryHeld(sessionId)) {
-        state.crisisSuppressed = true;
-        clearStoredFrame(state);
-        return false;
-      }
-      totalBytes += chunk.byteLength;
-      if (totalBytes > MAX_STREAM_BYTES) return false;
-      chunks.push(chunk);
-    }
-  } catch (err) {
-    log.warn({ sessionId, err }, 'LIVE_VISION_STREAM_READ_FAILED');
-    return false;
-  }
-  if (totalBytes === 0) return false;
-
-  const base64Data = Buffer.concat(chunks, totalBytes).toString('base64');
-  return ingestSharedVisionFrame(sessionId, {
-    mimeType,
-    base64Data,
-    source: normalizeVisionSource(attrs.source),
-    captionHint: typeof attrs.captionHint === 'string' ? attrs.captionHint : undefined,
-    senderIdentity: participantInfo?.identity,
-  });
 }
 
 /**
@@ -241,16 +141,12 @@ export function consumeSessionVisionImage(
   ) {
     if (state) {
       state.crisisSuppressed = true;
-      clearStoredFrame(state);
+      state.latest = null;
     }
     return null;
   }
   const frame = state?.latest;
-  if (!frame) return null;
-  if (nowMs - frame.capturedAtMs > MAX_FRAME_AGE_MS) {
-    clearStoredFrame(state);
-    return null;
-  }
+  if (!frame || nowMs - frame.capturedAtMs > MAX_FRAME_AGE_MS) return null;
   if (frame.consumed && !hasVisualIntent(transcript)) return null;
 
   frame.consumed = true;
@@ -261,11 +157,7 @@ export function consumeSessionVisionImage(
     mimeType: frame.mimeType,
   });
   const hint = frame.captionHint ? ` (${frame.captionHint})` : '';
-  const prefix =
-    frame.source === 'photo'
-      ? 'Shared photo from caller'
-      : `Live ${frame.source} frame shared by caller`;
-  const note = `[${prefix}${hint} — look closely and answer naturally without saying "based on the image provided".]`;
+  const note = `[Live ${frame.source} frame shared by caller${hint} — look closely and answer naturally without saying "based on the image provided".]`;
   return { image, note };
 }
 
@@ -280,7 +172,7 @@ function isVisionRoom(val: unknown): val is VisionRoomLike {
   );
 }
 
-/** Attach live owner vision frame listeners (Byte Stream + data packet) on the active LiveKit room. */
+/** Attach live owner vision frame listener on the active LiveKit room. */
 export function installLiveVisionContext(
   input: LiveCallBehaviorsInput,
   env: Env = process.env,
@@ -302,7 +194,6 @@ export function installLiveVisionContext(
     latest: null,
     lastAcceptedAtMs: -Infinity,
     crisisSuppressed: crisisMemoryHeld(input.sessionId),
-    expiryTimer: null,
   };
   visionBySessionId.set(input.sessionId, state);
 
@@ -320,33 +211,16 @@ export function installLiveVisionContext(
     const accepted = ingestSharedVisionFrame(input.sessionId, {
       mimeType: parsed.mimeType,
       base64Data: parsed.base64,
-      source: normalizeVisionSource(parsed.source),
+      source: parsed.source === 'screen' ? 'screen' : 'camera',
       captionHint: typeof parsed.captionHint === 'string' ? parsed.captionHint : undefined,
       senderIdentity: participant?.identity,
     });
     onFrameIngested?.(accepted);
   };
 
-  const onByteStream: VisionByteStreamHandler = (reader, participantInfo) => {
-    void ingestVisionByteStream(input.sessionId, reader, participantInfo).then((accepted) => {
-      onFrameIngested?.(accepted);
-    });
-  };
-
   room?.on('dataReceived', onData);
-  try {
-    room?.registerByteStreamHandler?.(VISION_BYTE_STREAM_TOPIC, onByteStream);
-  } catch (err) {
-    log.warn({ sessionId: input.sessionId, err }, 'LIVE_VISION_BYTE_STREAM_REGISTER_FAILED');
-  }
   const detach = (): void => {
     room?.off('dataReceived', onData);
-    try {
-      room?.unregisterByteStreamHandler?.(VISION_BYTE_STREAM_TOPIC);
-    } catch (err) {
-      log.warn({ sessionId: input.sessionId, err }, 'LIVE_VISION_BYTE_STREAM_UNREGISTER_FAILED');
-    }
-    clearStoredFrame(state);
     if (visionBySessionId.get(input.sessionId) === state) {
       visionBySessionId.delete(input.sessionId);
     }
