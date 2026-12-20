@@ -37,6 +37,7 @@ interface Call {
   el: Element;
   frames: Keyframe[];
   options: KeyframeAnimationOptions;
+  animation: { cancel: ReturnType<typeof vi.fn>; commitStyles: ReturnType<typeof vi.fn> };
 }
 let calls: Call[] = [];
 
@@ -73,12 +74,14 @@ beforeEach(() => {
   calls = [];
   setReducedMotion(false);
   Element.prototype.animate = function (this: Element, frames, options) {
+    const animation = { cancel: vi.fn(), commitStyles: vi.fn() };
     calls.push({
       el: this,
       frames: frames as Keyframe[],
       options: options as KeyframeAnimationOptions,
+      animation,
     });
-    return { cancel: vi.fn() } as unknown as Animation;
+    return animation as unknown as Animation;
   };
 });
 
@@ -154,6 +157,22 @@ describe('welcomeFace switch on', () => {
     expect(lookCalls()[1]?.frames).toEqual([{ translate: '0px 0px' }]);
   });
 
+  it('keeps one glance at a time: each new glance takes over from where the last one is', () => {
+    const { slot, controls, talk } = mountGate();
+    enlivenWelcomeFace(slot, controls);
+    for (let i = 0; i < 5; i++) {
+      talk.dispatchEvent(new Event('pointerover', { bubbles: true }));
+      talk.dispatchEvent(new Event('pointerout', { bubbles: true }));
+    }
+    const glances = lookCalls();
+    expect(glances).toHaveLength(10);
+    for (const earlier of glances.slice(0, -1)) {
+      expect(earlier.animation.commitStyles).toHaveBeenCalledTimes(1);
+      expect(earlier.animation.cancel).toHaveBeenCalledTimes(1);
+    }
+    expect(glances.at(-1)!.animation.cancel).not.toHaveBeenCalled();
+  });
+
   it('looks at the button you tab to', () => {
     const { slot, controls, talk } = mountGate();
     enlivenWelcomeFace(slot, controls);
@@ -179,6 +198,18 @@ describe('welcomeFace switch on', () => {
     const after = eyeCalls().length;
     vi.advanceTimersByTime(30_000);
     expect(eyeCalls().length).toBe(after);
+  });
+});
+
+describe('welcome face stop', () => {
+  it('leaves no timer or glance running once stopped', () => {
+    localStorage.setItem(MOTION_FLAG_KEYS.welcomeFace, 'on');
+    const { slot, controls, talk } = mountGate();
+    const stop = enlivenWelcomeFace(slot, controls);
+    talk.dispatchEvent(new Event('pointerover', { bubbles: true }));
+    stop();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(lookCalls()[0]!.animation.cancel).toHaveBeenCalled();
   });
 });
 

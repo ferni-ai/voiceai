@@ -107,15 +107,21 @@ export function enlivenWelcomeFace(slot: HTMLElement, controls: HTMLElement): ()
     clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
   });
 
+  // One gaze at a time: the next glance starts where the last one is now, and replaces it.
+  // Offsets are in viewBox units (CSS px on an SVG element are user units), so they scale.
+  let gaze: Animation | undefined;
+  const endGaze = (): void => {
+    if (eyes.isConnected) gaze?.commitStyles();
+    gaze?.cancel();
+  };
   const look = (offset: { x: number; y: number }): void => {
     if (!avatarMotionAllowed('gazeShift') || typeof eyes.animate !== 'function') return;
-    animations.push(
-      eyes.animate([{ translate: `${offset.x}px ${offset.y}px` }], {
-        duration: DURATION.MODERATE,
-        easing: EASING.DECELERATE,
-        fill: 'forwards',
-      })
-    );
+    endGaze();
+    gaze = eyes.animate([{ translate: `${offset.x}px ${offset.y}px` }], {
+      duration: DURATION.MODERATE,
+      easing: EASING.DECELERATE,
+      fill: 'forwards',
+    });
     scheduler.cue();
   };
   const onEnter = (event: Event): void => {
@@ -133,8 +139,11 @@ export function enlivenWelcomeFace(slot: HTMLElement, controls: HTMLElement): ()
   controls.addEventListener('pointerout', onLeave);
   controls.addEventListener('focusout', onLeave);
 
+  let watch: ReturnType<typeof setTimeout> | undefined;
   const stop = (): void => {
+    clearTimeout(watch);
     scheduler.stop();
+    gaze?.cancel();
     for (const animation of animations.splice(0)) animation.cancel();
     controls.removeEventListener('pointerover', onEnter);
     controls.removeEventListener('focusin', onEnter);
@@ -143,9 +152,9 @@ export function enlivenWelcomeFace(slot: HTMLElement, controls: HTMLElement): ()
   };
   const watchGone = (): void => {
     if (!slot.isConnected) stop();
-    else setTimeout(watchGone, DURATION.ENTRANCE);
+    else watch = setTimeout(watchGone, DURATION.ENTRANCE);
   };
   scheduler.start();
-  setTimeout(watchGone, DURATION.ENTRANCE);
+  watch = setTimeout(watchGone, DURATION.ENTRANCE);
   return stop;
 }
