@@ -266,7 +266,7 @@ async function generateEnhancedBriefing(options: EnhancedBriefingOptions): Promi
 // TOOL DEFINITIONS
 // ============================================================================
 
-export const enhancedBriefingToolDefinitions: ToolDefinition[] = [
+const enhancedBriefingToolDefinitions: ToolDefinition[] = [
   {
     id: 'getSmartBriefing',
     name: 'Get Smart Briefing',

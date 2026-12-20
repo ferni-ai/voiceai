@@ -299,7 +299,7 @@ export function filterBuildersByTopic(
  * Check if a specific builder should run based on the filter result.
  * Convenience method for use in Promise.all blocks.
  */
-export function shouldRunBuilder(builder: BuilderName, filterResult: BuilderFilterResult): boolean {
+function shouldRunBuilder(builder: BuilderName, filterResult: BuilderFilterResult): boolean {
   return filterResult.run.has(builder);
 }
 

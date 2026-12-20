@@ -55,7 +55,7 @@ import { confirmNameNote, pendingOf, personaFirstNameOf, propose, settle } from 
 
 const log = createLogger({ module: 'NameCorrection' });
 
-export function nameCorrectionEnabled(env: Env = process.env): boolean {
+function nameCorrectionEnabled(env: Env = process.env): boolean {
   return flagOn('NAME_CORRECTION', env);
 }
 

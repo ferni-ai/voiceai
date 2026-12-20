@@ -297,14 +297,14 @@ export function updateCachedData(userId: string, data: UserHabitCoachData): void
 /**
  * Get cache statistics for monitoring.
  */
-export function getHabitCoachingStats(): { users: number; entries: number } {
+function getHabitCoachingStats(): { users: number; entries: number } {
   return { users: userCoachDataCache.size, entries: userCoachDataCache.size };
 }
 
 /**
  * Register with SessionDataManager (call during initialization).
  */
-export async function registerHabitCoachingWithSessionManager(): Promise<void> {
+async function registerHabitCoachingWithSessionManager(): Promise<void> {
   try {
     const { getSessionDataManager } = await import('../../services/session-data-manager.js');
     getSessionDataManager().registerService({

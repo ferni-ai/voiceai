@@ -427,7 +427,7 @@ export function recordGoalProgress(userId: string, goalId: string, currentValue:
 /**
  * Add a new goal to track
  */
-export function addGoalToTrack(userId: string, goal: Omit<GoalProgress, 'progressHistory'>): void {
+function addGoalToTrack(userId: string, goal: Omit<GoalProgress, 'progressHistory'>): void {
   let goals = userGoals.get(userId);
   if (!goals) {
     goals = new Map();
@@ -445,7 +445,7 @@ export function addGoalToTrack(userId: string, goal: Omit<GoalProgress, 'progres
 /**
  * Clear goal data for a user
  */
-export function clearGoalData(userId: string): void {
+function clearGoalData(userId: string): void {
   userGoals.delete(userId);
 }
 

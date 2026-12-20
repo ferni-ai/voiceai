@@ -341,7 +341,7 @@ export function predictTools(transcript: string, minConfidence = 0.7): Predictio
  *
  * @param predictions - Tool predictions from `predictTools`
  */
-export function preloadPredictedTools(predictions: PredictionResult[]): void {
+function preloadPredictedTools(predictions: PredictionResult[]): void {
   for (const prediction of predictions) {
     if (prediction.preloaded) continue;
 

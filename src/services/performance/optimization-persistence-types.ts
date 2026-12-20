@@ -16,7 +16,7 @@ export interface FirestoreDB {
   batch: () => WriteBatch;
 }
 
-export interface CollectionRef {
+interface CollectionRef {
   doc: (id?: string) => DocumentRef;
   get: () => Promise<QuerySnapshot>;
   orderBy: (field: string, direction?: 'asc' | 'desc') => CollectionRef;
@@ -25,7 +25,7 @@ export interface CollectionRef {
   add: (data: unknown) => Promise<DocumentRef>;
 }
 
-export interface DocumentRef {
+interface DocumentRef {
   get: () => Promise<DocumentSnapshot>;
   set: (data: unknown, options?: { merge?: boolean }) => Promise<void>;
   update: (data: unknown) => Promise<void>;

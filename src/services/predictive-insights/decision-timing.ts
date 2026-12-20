@@ -455,7 +455,7 @@ export function resolveDecision(
 /**
  * Get active decisions for a user
  */
-export function getActiveDecisions(userId: string): string[] {
+function getActiveDecisions(userId: string): string[] {
   const profile = userDecisionProfiles.get(userId);
   if (!profile) return [];
   return Array.from(profile.activeDecisions.values()).map((d) => d.topic);
@@ -464,7 +464,7 @@ export function getActiveDecisions(userId: string): string[] {
 /**
  * Clear decision data for a user
  */
-export function clearDecisionData(userId: string): void {
+function clearDecisionData(userId: string): void {
   userDecisionProfiles.delete(userId);
 }
 

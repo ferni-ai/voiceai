@@ -41,7 +41,7 @@ export const PERSONA_VOICE_LINES: Readonly<Record<string, string>> = {
 
 const PRECEDENCE = 'Where anything above says how to sound, sound like this instead.';
 
-export function personaVoiceOn(env: Env = process.env): boolean {
+function personaVoiceOn(env: Env = process.env): boolean {
   return flagOn('PERSONA_VOICE', env);
 }
 

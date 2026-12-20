@@ -43,7 +43,7 @@ export function backchannelTimingEnabled(
   return env.BACKCHANNEL_TIMING === 'on';
 }
 
-export const BACKCHANNEL_TIMING = {
+const BACKCHANNEL_TIMING = {
   /** Pause before a clip when the caller's partial ends a sentence. */
   phraseEndPauseMs: 260,
   /** ...and when it does not (mid-phrase, no punctuation, no partial yet). */

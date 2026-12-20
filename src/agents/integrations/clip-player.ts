@@ -71,7 +71,7 @@ export async function* pcmToFrames(pcm: ArrayBuffer): AsyncGenerator<AudioFrame>
 }
 
 /** How far ahead of real time paced silence runs: a cushion against timer jitter. */
-export const PACED_LEAD_MS = 60;
+const PACED_LEAD_MS = 60;
 
 /** CLIP_TRACK_PACED=on: feed the keep-alive silence in real time (see silence()). */
 export function clipTrackPaced(env: Record<string, string | undefined> = process.env): boolean {

@@ -11,7 +11,7 @@
  */
 
 /** Read-only tools a held caller may still use (lower case, exact names; no aliases). */
-export const READ_ONLY_WHEN_HELD: ReadonlySet<string> = new Set([
+const READ_ONLY_WHEN_HELD: ReadonlySet<string> = new Set([
   'recallfrommemory', // memory-executor: reads facts and the index
   'getweather', // information-executor: an outside forecast
   'gethabitstreak', // habits-executor: reads one habit doc

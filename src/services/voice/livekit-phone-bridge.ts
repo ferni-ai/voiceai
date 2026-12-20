@@ -217,7 +217,7 @@ export async function createPhoneBridgeParticipant(
 /**
  * Get an active bridge session
  */
-export function getBridgeSession(callSid: string): PhoneBridgeSession | undefined {
+function getBridgeSession(callSid: string): PhoneBridgeSession | undefined {
   return activeBridgeSessions.get(callSid);
 }
 
@@ -234,7 +234,7 @@ export async function cleanupBridgeSession(callSid: string): Promise<void> {
 /**
  * Clean up all bridge sessions
  */
-export async function cleanupAllBridgeSessions(): Promise<void> {
+async function cleanupAllBridgeSessions(): Promise<void> {
   for (const session of activeBridgeSessions.values()) {
     await session.cleanup();
   }

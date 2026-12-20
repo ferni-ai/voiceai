@@ -113,7 +113,7 @@ export async function getBirthdayInsights(userId: string): Promise<RelationshipI
 /**
  * Generate insights when a friend's team has played
  */
-export async function getTeamInsights(
+async function getTeamInsights(
   userId: string,
   teamUpdates: RelationshipTeamUpdate[]
 ): Promise<RelationshipInsight[]> {
@@ -468,9 +468,7 @@ export async function getAllRelationshipInsights(userId: string): Promise<Relati
 /**
  * Get the most important relationship insight
  */
-export async function getTopRelationshipInsight(
-  userId: string
-): Promise<RelationshipInsight | null> {
+async function getTopRelationshipInsight(userId: string): Promise<RelationshipInsight | null> {
   const insights = await getAllRelationshipInsights(userId);
   return insights[0] || null;
 }

@@ -33,7 +33,7 @@ const log = createLogger({ module: 'AnnouncedCheck' });
 
 type Chunk = llm.ChatChunk | string | object;
 
-export function announcedCheckLogEnabled(env: Env = process.env): boolean {
+function announcedCheckLogEnabled(env: Env = process.env): boolean {
   return flagOn('ANNOUNCED_CHECK_LOG', env);
 }
 

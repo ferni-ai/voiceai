@@ -59,7 +59,7 @@ export function listeningReply(
  * stance, no rough self-correction to dress up a monologue; a few words, an
  * easy question every other turn at most, or just company.
  */
-export function listeningShapeFor(
+function listeningShapeFor(
   userText: string,
   cues: Omit<ListeningCues, 'aboutFerni'>,
   scriptFree = false

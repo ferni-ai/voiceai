@@ -29,7 +29,7 @@ export function emptyToolOutputText(name: string): string {
   return `${name || 'The tool'} ran; no details returned.`;
 }
 
-export function toolOutputGuardEnabled(env: Record<string, string | undefined> = process.env) {
+function toolOutputGuardEnabled(env: Record<string, string | undefined> = process.env) {
   return flagOn('TOOL_EMPTY_RESULT_GUARD', env);
 }
 

@@ -52,7 +52,7 @@ import { isMemberIdentity } from '../../../services/identity/member-identity.js'
 // Brands like iPhone may stay in web text; registered tool names never do.
 useRegisteredToolNames(() => toolRegistry.getAllIds());
 
-export const FIND_COACHING_RESOURCES = 'findCoachingResources';
+const FIND_COACHING_RESOURCES = 'findCoachingResources';
 
 const DESCRIPTION =
   'Look up what actually helps with something they are working on (a stretch routine, a ' +
@@ -172,7 +172,7 @@ const findCoachingResourcesDefinition: ToolDefinition = {
     }),
 };
 
-export const COACHING_PICK = 'coachingPick';
+const COACHING_PICK = 'coachingPick';
 
 const PICK_DESCRIPTION =
   'After findCoachingResources gave one pick on this call: send it, only when they asked ' +

@@ -20,7 +20,7 @@ import type { CallerMove } from './turn-shape.js';
 
 const log = createLogger({ module: 'TurnUnderstanding' });
 
-export type Mood = 'venting' | 'tender' | 'bad_news' | 'funny' | 'surprise' | 'excited' | 'neutral';
+type Mood = 'venting' | 'tender' | 'bad_news' | 'funny' | 'surprise' | 'excited' | 'neutral';
 
 export interface Understanding {
   /** What the caller's turn does, in the turn-shape's terms. */

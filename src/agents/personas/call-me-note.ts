@@ -34,7 +34,7 @@ export function callerTurns(items: readonly llm.ChatItem[]): number {
 }
 
 /** Whether callUser was called earlier on this call. */
-export function calledUserThisCall(items: readonly llm.ChatItem[]): boolean {
+function calledUserThisCall(items: readonly llm.ChatItem[]): boolean {
   return items.some((item) => item.type === 'function_call' && item.name === 'callUser');
 }
 

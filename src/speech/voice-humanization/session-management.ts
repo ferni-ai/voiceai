@@ -63,13 +63,13 @@ export function getActiveVoiceHumanizationCount(): number {
 /**
  * Check if a session has an active voice humanization service
  */
-export function hasVoiceHumanization(sessionId: string): boolean {
+function hasVoiceHumanization(sessionId: string): boolean {
   return voiceHumanizationRegistry.has(sessionId);
 }
 
 /**
  * Get all active session IDs (for monitoring/debugging)
  */
-export function getActiveVoiceHumanizationSessionIds(): string[] {
+function getActiveVoiceHumanizationSessionIds(): string[] {
   return voiceHumanizationRegistry.getActiveSessionIds();
 }

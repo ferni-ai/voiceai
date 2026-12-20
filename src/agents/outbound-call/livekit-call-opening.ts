@@ -39,7 +39,7 @@ export const AFTER_OPENER_LISTEN_MS = 8_000;
 const OPENER_START_WAIT_MS = 3_000;
 
 /** The phone leg's identity, set by the orchestrator when it dials. */
-export const phoneIdentity = (callId: string) => `phone_${callId}`;
+const phoneIdentity = (callId: string) => `phone_${callId}`;
 
 interface CallingAgent {
   session: unknown;

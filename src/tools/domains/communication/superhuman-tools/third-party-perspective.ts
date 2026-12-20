@@ -279,7 +279,7 @@ function generatePathForward(
 /**
  * Generate questions to help see other perspectives.
  */
-export function generatePerspectiveQuestions(situation: string, otherName: string): string[] {
+function generatePerspectiveQuestions(situation: string, otherName: string): string[] {
   return [
     `If ${otherName} told this story, how would it be different?`,
     `What might ${otherName} be afraid of in this situation?`,
@@ -295,7 +295,7 @@ export function generatePerspectiveQuestions(situation: string, otherName: strin
 /**
  * Generate a reframe of the situation.
  */
-export function generateReframe(
+function generateReframe(
   currentFrame: string,
   otherName: string
 ): { reframe: string; insight: string } {

@@ -36,7 +36,7 @@ import { outputText } from './tool-output-text.js';
 
 export type ActionKind = 'call' | 'send' | 'ride' | 'schedule' | 'reminder' | 'save';
 /** In match order: a ride ("I've booked you an Uber") is read before a booking. */
-export const ACTION_KINDS: readonly ActionKind[] = [
+const ACTION_KINDS: readonly ActionKind[] = [
   'call',
   'send',
   'ride',

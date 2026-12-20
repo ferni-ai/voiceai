@@ -44,7 +44,7 @@ function chatContextToOllamaMessages(chatCtx: llm.ChatContext): OllamaMessage[] 
 // OLLAMA LLM ADAPTER (LiveKit-compatible)
 // =============================================================================
 
-export interface OllamaLLMAdapterConfig {
+interface OllamaLLMAdapterConfig {
   ollamaUrl: string;
   model: string;
   instructions?: string;

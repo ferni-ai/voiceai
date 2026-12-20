@@ -28,9 +28,9 @@ export function errorFields(error: unknown): { error: string; status: number | u
 }
 
 /** Longest message an error keeps in a log. */
-export const ERROR_TEXT_MAX = 120;
+const ERROR_TEXT_MAX = 120;
 /** Most stack frames, and characters, an error keeps in a log. */
-export const STACK_FRAMES_MAX = 12;
+const STACK_FRAMES_MAX = 12;
 export const STACK_MAX = 2_000;
 
 const QUOTE = /["'`“”‘’«»]/;

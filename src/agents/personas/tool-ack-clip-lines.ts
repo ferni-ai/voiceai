@@ -48,7 +48,7 @@ const MEMORY_SAVES: ReadonlySet<string> = new Set(['rememberAboutUser', 'remembe
 const ASKED_TO_SAVE =
   /\b(remember (?:that|this)|don'?t forget|keep (?:that|this|it) in mind|make a note|write (?:that|this) down)\b/i;
 
-export function toolAckClipOn(env: Env = process.env): boolean {
+function toolAckClipOn(env: Env = process.env): boolean {
   return flagOn('TOOL_ACK_CLIP', env);
 }
 

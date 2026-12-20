@@ -37,7 +37,7 @@ const log = createLogger({ module: 'CalendarBriefingJob' });
 const MORNING_BRIEFING_HOUR = 7;
 
 /** One claim per user, local day and kind; the push brief keeps its old doc id. */
-export type BriefingKind = 'calendar-morning' | 'morning-brief';
+type BriefingKind = 'calendar-morning' | 'morning-brief';
 
 export interface BriefingClaimStore {
   claim(userId: string, dateKey: string, kind?: BriefingKind): Promise<boolean>;
@@ -137,7 +137,7 @@ async function getAllUserIdsWithCalendar(): Promise<string[]> {
   }
 }
 
-export async function getUserTimezone(userId: string): Promise<string> {
+async function getUserTimezone(userId: string): Promise<string> {
   try {
     const contactInfo = await getUserContactInfo(userId);
     return contactInfo?.timezone ?? 'Etc/UTC';

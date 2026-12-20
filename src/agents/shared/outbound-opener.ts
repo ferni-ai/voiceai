@@ -84,7 +84,7 @@ interface AnswerWatchParticipant {
 }
 
 /** Time for the person who picked up to say "Hello?" before Ferni speaks. */
-export const ANSWER_GRACE_MS = 1200;
+const ANSWER_GRACE_MS = 1200;
 
 /** How long a dialed phone may ring before the opener is dropped. */
 const ANSWER_TIMEOUT_MS = 60_000;

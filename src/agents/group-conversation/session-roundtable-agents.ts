@@ -74,7 +74,7 @@ export function roundtableSystemPrompt(personaId: string, context: ResponseConte
     .join(' ');
 }
 
-export function roundtablePrompt(context: ResponseContext): string {
+function roundtablePrompt(context: ResponseContext): string {
   return [
     context.transcript ? `The conversation so far:\n${context.transcript}` : '',
     `${context.lastSpeaker === 'user' ? 'The person' : context.lastSpeaker} just said: "${context.lastUtterance}"`,

@@ -60,7 +60,7 @@ export interface AudioProcessingConfig {
   prosodyBatchSize?: number;
 }
 
-export interface FrameProcessingResult {
+interface FrameProcessingResult {
   /** Whether the frame was fully processed */
   processed: boolean;
   /** Which analyzers ran */

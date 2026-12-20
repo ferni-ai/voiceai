@@ -79,7 +79,7 @@ const activityOf = (agent: object): ActivityView | undefined =>
  * StopResponse or skipReply (ferni-agent.ts, handoff-talk-through.ts) and nothing
  * will decide it. One older than MAX_WAIT_MS is treated as stale too.
  */
-export function preemptiveInFlight(agent: object): boolean {
+function preemptiveInFlight(agent: object): boolean {
   const activity = activityOf(agent);
   const running = activity?._preemptiveGeneration;
   if (!running || !activity?._preemptiveGenerationCount) return false;

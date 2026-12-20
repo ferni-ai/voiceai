@@ -65,7 +65,7 @@ function firestoreStores(
 }
 
 /** An account id that belongs to one real person, not a placeholder, anonymous or eval id. */
-export function isOwnAccountId(userId: string): boolean {
+function isOwnAccountId(userId: string): boolean {
   return isPersonAccountId(userId) && isRealUserId(userId);
 }
 

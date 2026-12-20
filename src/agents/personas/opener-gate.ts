@@ -42,7 +42,7 @@ const TAG_PREFIX = /^(\s*(?:<[^>]+>\s*)*)/;
 // Not "well": it opens real content ("Well done!"), not only a reaction.
 const INTERJECTION = /^(?:oh+|ugh+|ha(?:ha)*|hah|yeah|yep|hmm+|mm+|ah+|aw+|wow|whoa)\b[\s,.!…-]*/i;
 /** FERNI_PLAYFUL: every reaction word Ferni opens with, so each one counts toward the limit. */
-export const PLAYFUL_INTERJECTION =
+const PLAYFUL_INTERJECTION =
   /^(?:o+h+|ugh+|ha(?:ha)*|hah|heh|yeah|yep|hmm+|mm+|ah+|aw+|wow+|whoa+|dude|man|huh|yikes|geez|jeez|gosh|dang|damn|boy|whew|phew)\b[\s,.!…-]*/i;
 
 /**

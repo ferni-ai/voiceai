@@ -26,8 +26,8 @@ export interface OutreachHistoryEntry {
   message?: string;
 }
 
-export const DEFAULT_HISTORY_LIMIT = 20;
-export const MAX_HISTORY_LIMIT = 50;
+const DEFAULT_HISTORY_LIMIT = 20;
+const MAX_HISTORY_LIMIT = 50;
 
 // 'unknown' (attempts from before deliver-and-record) still shows as sent: it was recorded.
 type Status = OutreachHistoryEntry['status'];

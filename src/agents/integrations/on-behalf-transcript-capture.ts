@@ -145,6 +145,6 @@ export function isOnBehalfCall(sessionId: string): boolean {
 /**
  * Get the call ID for an on-behalf session
  */
-export function getOnBehalfCallId(sessionId: string): string | undefined {
+function getOnBehalfCallId(sessionId: string): string | undefined {
   return sessionCallMap.get(sessionId);
 }

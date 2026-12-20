@@ -24,7 +24,7 @@ import { createLogger } from '../../utils/safe-logger.js';
 import type { PromptSection, SectionName } from './prompt-sections.js';
 import type { TurnReceipt } from './turn-receipt.js';
 
-export const TURN_INPUT_TOKENS_VERSION = 1;
+const TURN_INPUT_TOKENS_VERSION = 1;
 type ChatPart = 'persona' | 'context' | 'history';
 
 /** Which part of the input each prompt section (prompt-sections.ts) belongs to. */

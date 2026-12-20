@@ -43,7 +43,7 @@ const DONE: Record<(typeof REMEMBERED)[number], string> = {
 };
 
 /** The one line worth keeping from a call's quirks, or null. */
-export function quirkMemoryFact(events: readonly QuirkEvent[], saidAt: string): LedgerFact | null {
+function quirkMemoryFact(events: readonly QuirkEvent[], saidAt: string): LedgerFact | null {
   for (const kind of REMEMBERED) {
     const e = events.find((x) => x.kind === kind && x.landed);
     if (!e) continue;

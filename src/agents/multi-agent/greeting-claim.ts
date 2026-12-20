@@ -25,7 +25,7 @@ export function lineAsks(line: string, item: string): boolean {
 }
 
 /** The line asks about `topic` itself: a shared word that isn't a name or small talk. */
-export function asksAboutTopic(line: string, topic: string, userName?: string): boolean {
+function asksAboutTopic(line: string, topic: string, userName?: string): boolean {
   return line.includes('?') && sharedWords(topic, line, userName ? [userName] : []).length > 0;
 }
 

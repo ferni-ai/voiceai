@@ -26,7 +26,7 @@ import { getLogger } from '../../../utils/safe-logger.js';
 
 const log = getLogger();
 
-export const MOMENT_MESSAGE_TYPE = 'ferni_moment';
+const MOMENT_MESSAGE_TYPE = 'ferni_moment';
 /** Longest summary shown, in characters. */
 export const MAX_SUMMARY_CHARS = 60;
 
@@ -36,9 +36,7 @@ const ON_SCREEN = new Set(['personal', 'goal', 'preference']);
 const UNSAFE = /\S+@\S+\.\S+|https?:\/\/|www\.|(?:\d[\s().-]*){7,}/i;
 const EDGE = /^[\s"'“”‘’]+|[\s"'“”‘’.!,;:]+$/g;
 
-export function rememberMomentEnabled(
-  env: Record<string, string | undefined> = process.env
-): boolean {
+function rememberMomentEnabled(env: Record<string, string | undefined> = process.env): boolean {
   return env.REMEMBER_MOMENT?.trim().toLowerCase() === 'on';
 }
 

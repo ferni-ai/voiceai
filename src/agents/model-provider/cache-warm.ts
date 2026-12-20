@@ -78,7 +78,7 @@ interface SessionView {
  * What the model is sent for these tools: names, descriptions and schemas. A
  * domain re-offered as new tool objects with the same content is the same set.
  */
-export function toolContent(toolCtx: llm.ToolContext): string {
+function toolContent(toolCtx: llm.ToolContext): string {
   return JSON.stringify(
     llm
       .sortedToolEntries(toolCtx)

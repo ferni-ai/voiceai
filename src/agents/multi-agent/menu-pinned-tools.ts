@@ -15,7 +15,7 @@ import { getLogger } from '../../utils/safe-logger.js';
 import { withRegistryTools } from './registry-tools.js';
 
 /** Each pinned tool and the domain whose definition it must be. */
-export const MENU_PINNED_DOMAINS: Readonly<Record<MenuPinnedTool, ToolDomain>> = {
+const MENU_PINNED_DOMAINS: Readonly<Record<MenuPinnedTool, ToolDomain>> = {
   recordCommitment: 'productivity',
   getCommitments: 'productivity',
   completeCommitment: 'productivity',

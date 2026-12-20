@@ -13,7 +13,7 @@ import {
   isNativeAudioDspAvailable,
 } from '../audio-dsp/index.js';
 
-export function isNativeTremorDetectionAvailable(): boolean {
+function isNativeTremorDetectionAvailable(): boolean {
   return isNativeAudioDspAvailable();
 }
 
@@ -480,7 +480,7 @@ export function resetAllVoiceTremorDetectors(): void {
   voiceTremorRegistry.resetAll();
 }
 
-export function getActiveVoiceTremorCount(): number {
+function getActiveVoiceTremorCount(): number {
   return voiceTremorRegistry.getActiveCount();
 }
 

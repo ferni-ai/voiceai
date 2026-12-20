@@ -315,7 +315,7 @@ export async function generateDemoConversation(
 // DEMO SELECTION FOR PAGE SECTION
 // ============================================================================
 
-export function getDemoForSection(section: string): DemoConversation {
+function getDemoForSection(section: string): DemoConversation {
   const sectionDemoMap: Record<string, string> = {
     showcase: 'reading-between-lines',
     'memory-demo': 'quote-callback',
@@ -333,7 +333,7 @@ export function getDemoForSection(section: string): DemoConversation {
 // CONTEXTUAL DEMO (for use-case pages)
 // ============================================================================
 
-export async function generateUseCaseDemo(
+async function generateUseCaseDemo(
   useCase: 'career' | 'anxiety' | 'habits' | 'relationships' | 'decisions'
 ): Promise<DemoConversation> {
   const useCasePrompts: Record<string, string> = {

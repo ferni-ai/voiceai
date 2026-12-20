@@ -146,7 +146,7 @@ async function answerMachine(
  * beep detection, so the transcript is the extra evidence. A person who sounds like
  * a machine ("Hi, you've reached... oh hey, it's me") is answered instead.
  */
-export async function afterOpener(heard: FirstWords, ports: CallOpeningPorts): Promise<Answered> {
+async function afterOpener(heard: FirstWords, ports: CallOpeningPorts): Promise<Answered> {
   if (heard.category === 'machine-vm' && isRecordedGreeting(heard.transcript)) {
     await ports.leaveVoicemail();
     await ports.hangUp('voicemail_left');

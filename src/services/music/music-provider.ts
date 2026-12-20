@@ -311,7 +311,7 @@ export function mentionsSpotify(query: string): boolean {
  * Get the best music source for the user's intent (backward compatible)
  * @deprecated Use selectBestSource with MusicSourceConfig instead
  */
-export function getBestSource(
+function getBestSource(
   intent: MusicIntent,
   options: {
     spotifyLinked?: boolean;
@@ -396,7 +396,7 @@ export function formatPlaybackResult(result: PlayMusicResult, room?: string): st
 /**
  * Log music playback for analytics
  */
-export function logMusicPlay(
+function logMusicPlay(
   userId: string,
   track: MusicTrackInfo,
   intent: MusicIntent,

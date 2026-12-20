@@ -108,7 +108,7 @@ export function arrivalLineCut(
 }
 
 /** The caller's hour in words ("about 1 AM for them, late at night"), or undefined without a zone. */
-export function callerHourFact(now: Date, timeZone: string | undefined): string | undefined {
+function callerHourFact(now: Date, timeZone: string | undefined): string | undefined {
   const hour = callerHour(now, timeZone);
   if (hour === null) return undefined;
   const clock = `${hour % 12 || 12} ${hour < 12 ? 'AM' : 'PM'}`;

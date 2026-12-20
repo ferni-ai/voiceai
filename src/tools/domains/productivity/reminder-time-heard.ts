@@ -71,7 +71,7 @@ const NUMBERS: Record<string, number> = {
 };
 
 /** Lower-case words with numbers as digits and one word for each time of day. */
-export function timeWords(text: string): string[] {
+function timeWords(text: string): string[] {
   const lower = text
     .toLowerCase()
     .replace(/\b([ap])\.\s?m\b\.?/g, '$1m')
@@ -124,7 +124,7 @@ export function callerSaidTime(when: string | undefined, callerText: string): bo
 }
 
 /** The caller's latest messages in this call, or null with no chat history. */
-export function recentCallerText(runCtx: unknown): string | null {
+function recentCallerText(runCtx: unknown): string | null {
   const history = historyOf(runCtx);
   if (!history) return null;
   const said: string[] = [];

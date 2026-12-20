@@ -37,7 +37,7 @@ import { holdStepAwayForCrisis, STILL_HERE_LINE } from './step-away-crisis-hold.
 // ============================================================================
 
 /** Track active sessions for reconnection attempts */
-export const sessionObjects = new Map<string, voice.AgentSession>();
+const sessionObjects = new Map<string, voice.AgentSession>();
 
 /** Track reconnection attempts to prevent loops */
 const reconnectionAttempts = new Map<string, { count: number; lastAttempt: number }>();

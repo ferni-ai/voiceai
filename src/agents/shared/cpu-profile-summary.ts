@@ -32,7 +32,7 @@ export interface ProfileWindow {
   endUs: number;
 }
 
-export interface Ranked {
+interface Ranked {
   name: string;
   ms: number;
 }

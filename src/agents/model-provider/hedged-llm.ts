@@ -28,7 +28,7 @@ const log = createLogger({ module: 'HedgedLLM' });
 type ChatOptions = Parameters<llm.LLM['chat']>[0];
 
 /** A chunk that commits the reply: text or a tool call, not an empty delta. */
-export function isCommittingChunk(chunk: llm.ChatChunk): boolean {
+function isCommittingChunk(chunk: llm.ChatChunk): boolean {
   return Boolean(chunk.delta?.content?.trim() || chunk.delta?.toolCalls?.length);
 }
 

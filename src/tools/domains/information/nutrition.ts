@@ -274,7 +274,7 @@ function findCommonFood(query: string): NutritionData | null {
 /**
  * Get nutrition information for a food
  */
-export async function getNutritionInfo(food: string): Promise<string> {
+async function getNutritionInfo(food: string): Promise<string> {
   const log = getLogger();
   log.info({ food }, '🍎 Looking up nutrition');
 
@@ -311,7 +311,7 @@ export async function getNutritionInfo(food: string): Promise<string> {
 /**
  * Compare nutrition of two foods
  */
-export async function compareNutrition(food1: string, food2: string): Promise<string> {
+async function compareNutrition(food1: string, food2: string): Promise<string> {
   const log = getLogger();
   log.info({ food1, food2 }, '🍎 Comparing nutrition');
 

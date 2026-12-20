@@ -27,7 +27,7 @@ const log = getLogger();
 // FOCUS SESSION TOOL
 // ============================================================================
 
-export const focusSessionDef: ToolDefinition = {
+const focusSessionDef: ToolDefinition = {
   id: 'focusSession',
   name: 'Focus Session',
   description: 'Start or end a timed focus session for deep work',
@@ -171,7 +171,7 @@ export const focusSessionDef: ToolDefinition = {
 // DAILY REFLECTION TOOL
 // ============================================================================
 
-export const dailyReflectionDef: ToolDefinition = {
+const dailyReflectionDef: ToolDefinition = {
   id: 'dailyReflection',
   name: 'Daily Reflection',
   description: 'Guided end-of-day reflection to process the day and set up tomorrow',

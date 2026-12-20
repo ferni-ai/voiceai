@@ -69,7 +69,7 @@ const PUBLIC = [
   'endCall',
 ];
 
-export const PHONE_SAFE_TOOLS: ReadonlySet<string> = new Set([...PLAY, ...SUPPORT, ...PUBLIC]);
+const PHONE_SAFE_TOOLS: ReadonlySet<string> = new Set([...PLAY, ...SUPPORT, ...PUBLIC]);
 
 /** Open to a phone-only caller: an allowlisted tool, or a handoff to a teammate. */
 export function phoneSafeTool(name: string): boolean {

@@ -30,7 +30,7 @@ const unreadable = new Set<string>();
 export const holdHistoryUntilReloaded = (userId: string): void => void unreadable.add(userId);
 
 /** The stored timeline plus snapshots recorded here that it doesn't have yet. */
-export function mergeTimeline(
+function mergeTimeline(
   stored: SentimentTimeline,
   live: SentimentTimeline | null
 ): SentimentTimeline {
@@ -51,7 +51,7 @@ function eventKey(e: LifeEvent): string {
 }
 
 /** Stored events plus events recorded here that aren't stored yet. */
-export function mergeLifeEvents(stored: LifeEvent[], live: LifeEvent[]): LifeEvent[] {
+function mergeLifeEvents(stored: LifeEvent[], live: LifeEvent[]): LifeEvent[] {
   const known = new Set(stored.map(eventKey));
   return [...stored, ...live.filter((e) => !known.has(eventKey(e)))];
 }

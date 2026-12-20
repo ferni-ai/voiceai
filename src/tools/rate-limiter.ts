@@ -277,7 +277,7 @@ export async function withRateLimit<T>(
 /**
  * Execute with rate limiting, waiting if necessary
  */
-export async function withRateLimitWait<T>(
+async function withRateLimitWait<T>(
   service: string,
   fn: () => Promise<T>,
   timeoutMs = 5000
@@ -295,7 +295,7 @@ export async function withRateLimitWait<T>(
 /**
  * Check if a service is currently rate limited
  */
-export function isRateLimited(service: string): boolean {
+function isRateLimited(service: string): boolean {
   const limiter = getRateLimiter(service);
   return limiter.getState().isLimited;
 }

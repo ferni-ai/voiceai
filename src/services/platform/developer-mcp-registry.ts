@@ -101,7 +101,7 @@ function cacheServers(
 /**
  * Clear cache for a publisher (called when servers are updated via API)
  */
-export function clearServerCache(publisherId: string, personaId?: string): void {
+function clearServerCache(publisherId: string, personaId?: string): void {
   if (personaId) {
     serverCache.delete(getCacheKey(publisherId, personaId));
   } else {
@@ -284,7 +284,7 @@ async function decryptSecrets(secrets: Record<string, string>): Promise<Record<s
  * Convert DeveloperMCPServer type to MCPServerConfig
  * (for use when you already have the full server object)
  */
-export function serverToConfig(server: DeveloperMCPServer): MCPServerConfig {
+function serverToConfig(server: DeveloperMCPServer): MCPServerConfig {
   const config: MCPServerConfig = {
     name: server.name,
     transport: server.transport,

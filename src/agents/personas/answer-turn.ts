@@ -23,7 +23,7 @@ import { TURN_CONTEXT_HEADER } from '../multi-agent/turn-context-header.js';
 import type { TurnSignals } from './turn-extras.js';
 import { addresseeOf, answersWho, onlyGreets, onlyPleasantries } from './caller-greeting.js';
 
-export function answerTurnGuardEnabled(env: Env = process.env): boolean {
+function answerTurnGuardEnabled(env: Env = process.env): boolean {
   return flagOn('DIRECTOR_ANSWER_TURN_GUARD', env);
 }
 

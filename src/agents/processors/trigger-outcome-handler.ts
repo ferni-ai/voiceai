@@ -24,7 +24,7 @@ const log = createLogger({ module: 'TriggerOutcomeHandler' });
 // TYPES
 // ============================================================================
 
-export interface FiredTrigger {
+interface FiredTrigger {
   name: string;
   category: string;
   timestamp: number;

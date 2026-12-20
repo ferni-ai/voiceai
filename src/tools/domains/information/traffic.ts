@@ -414,12 +414,12 @@ interface SavedLocation {
 
 const defaultLocations: Record<string, SavedLocation> = {};
 
-export function setSavedLocation(userId: string, name: string, address: string): void {
+function setSavedLocation(userId: string, name: string, address: string): void {
   // In production, save to database
   defaultLocations[`${userId}:${name.toLowerCase()}`] = { name, address };
 }
 
-export function getSavedLocation(userId: string, name: string): SavedLocation | null {
+function getSavedLocation(userId: string, name: string): SavedLocation | null {
   return defaultLocations[`${userId}:${name.toLowerCase()}`] || null;
 }
 

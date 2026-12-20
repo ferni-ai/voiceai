@@ -66,7 +66,7 @@ export interface OutreachContext {
   suggestedTopics?: string[];
 }
 
-export interface OutreachResponse {
+interface OutreachResponse {
   /** The outreach this responds to */
   outreachId: string;
   /** How user responded */

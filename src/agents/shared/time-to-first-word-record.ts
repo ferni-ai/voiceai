@@ -122,7 +122,7 @@ const isEpochMs = (v: unknown): v is number =>
   typeof v === 'number' && v >= MIN_EPOCH_MS && v <= MAX_EPOCH_MS;
 
 /** A platform name from the allow-list, or undefined. Never free text. */
-export function knownPlatform(value: unknown): string | undefined {
+function knownPlatform(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
   const v = value.trim().toLowerCase();
   return PLATFORMS.has(v) ? v : undefined;

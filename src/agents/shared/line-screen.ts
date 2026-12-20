@@ -26,7 +26,7 @@ import {
 
 const log = getLogger().child({ module: 'line-screen' });
 
-export function isVoicemailDetectOn(): boolean {
+function isVoicemailDetectOn(): boolean {
   return process.env.VOICEMAIL_DETECT === 'on';
 }
 

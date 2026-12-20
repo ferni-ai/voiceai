@@ -30,7 +30,7 @@ import { PreSTTPresets, PreSTTProcessor } from '../shared/performance/pre-stt-tr
 const log = getLogger();
 
 /** The room input's audio rate unless the session sets another (LiveKit Agents default). */
-export const ROOM_INPUT_SAMPLE_RATE = 24_000;
+const ROOM_INPUT_SAMPLE_RATE = 24_000;
 
 function float32ToInt16(f32: Float32Array): Int16Array {
   const out = new Int16Array(f32.length);

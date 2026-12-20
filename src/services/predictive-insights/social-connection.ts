@@ -384,7 +384,7 @@ export function recordPersonMention(
 /**
  * Get tracked people for a user
  */
-export function getTrackedPeople(userId: string): Array<{
+function getTrackedPeople(userId: string): Array<{
   name: string;
   relationshipType: RelationshipType;
   mentionCount: number;
@@ -404,7 +404,7 @@ export function getTrackedPeople(userId: string): Array<{
 /**
  * Clear social data for a user
  */
-export function clearSocialData(userId: string): void {
+function clearSocialData(userId: string): void {
   userSocialGraphs.delete(userId);
 }
 

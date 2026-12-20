@@ -35,7 +35,7 @@ export interface PresenceTiming {
 }
 
 /** A few bars whistled or hummed in a short easy silence. */
-export const IDLE_TUNE: PresenceTiming = { minTurns: 3, quietMs: [4500, 7500], chance: 0.5 };
+const IDLE_TUNE: PresenceTiming = { minTurns: 3, quietMs: [4500, 7500], chance: 0.5 };
 /**
  * A snore in a long quiet: well past the whistle, before the 30 s inactivity
  * check-in, so a "you still there?" after it lands as the punchline.

@@ -263,7 +263,7 @@ export function reportUnfinishedTurnHolds(session: object, sessionId: string): v
  * after its decision moves. The floor is never changed while Ferni is
  * speaking (an overlapping caller's endpointing state stays untouched).
  */
-export const DEFAULT_FINISHED_MIN_MS = 150;
+const DEFAULT_FINISHED_MIN_MS = 150;
 const MIN_FINISHED_WORDS = 3;
 
 /** The endpointing floor for a turn whose latest words are `transcript`. */

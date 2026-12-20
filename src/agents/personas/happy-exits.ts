@@ -45,7 +45,7 @@ export function happyExitsEnabled(env: Env = process.env): boolean {
   return flagOn('HAPPY_EXITS', env);
 }
 
-export function shortGoodbyeEnabled(env: Env = process.env): boolean {
+function shortGoodbyeEnabled(env: Env = process.env): boolean {
   return flagOn('SHORT_GOODBYE', env);
 }
 

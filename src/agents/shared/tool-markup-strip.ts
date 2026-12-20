@@ -20,7 +20,7 @@ import { createLogger } from '../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'ToolMarkup' });
 
-export type CallForm = 'tag' | 'fence' | 'json' | 'api' | 'call' | 'label';
+type CallForm = 'tag' | 'fence' | 'json' | 'api' | 'call' | 'label';
 export interface StrippedCall {
   readonly tool: string;
   readonly form: CallForm;

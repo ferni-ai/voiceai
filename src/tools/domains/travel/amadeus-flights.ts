@@ -12,7 +12,7 @@ import type { CabinClass, FlightResult, LiveSearch } from './travel.js';
  * Production host. The Amadeus test host (test.api.amadeus.com) no longer
  * resolves, and keys from the retired self-service portal are refused.
  */
-export const AMADEUS_HOST = 'https://api.amadeus.com';
+const AMADEUS_HOST = 'https://api.amadeus.com';
 
 const TOKEN_TIMEOUT_MS = 10_000;
 const SEARCH_TIMEOUT_MS = 15_000;
@@ -60,7 +60,7 @@ export function formatLocalDate(date: Date): string {
 }
 
 /** Amadeus cabin names are ECONOMY, PREMIUM_ECONOMY, BUSINESS and FIRST. */
-export function amadeusCabin(cabin: CabinClass): string {
+function amadeusCabin(cabin: CabinClass): string {
   return cabin.toUpperCase();
 }
 

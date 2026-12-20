@@ -49,7 +49,7 @@ export const GOOD_NEWS_NOTE =
   'No advice, nothing about you, no logistics, and never a stock "glad to hear it". ' +
   'This one question stands even if a note above says no question.';
 
-export function goodNewsBiggerOn(env: Env = process.env): boolean {
+function goodNewsBiggerOn(env: Env = process.env): boolean {
   return flagOn('GOOD_NEWS_BIGGER', env);
 }
 

@@ -21,7 +21,7 @@ export type CallChannel = 'app' | 'phone';
 
 type Env = Record<string, string | undefined>;
 
-export function directorKnowsChannel(env: Env = process.env): boolean {
+function directorKnowsChannel(env: Env = process.env): boolean {
   return flagOn('DIRECTOR_KNOWS_CHANNEL', env);
 }
 

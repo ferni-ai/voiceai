@@ -25,12 +25,7 @@ const log = createLogger({ module: 'outbound-call-control' });
 
 export const END_CALL = 'endCall';
 
-export const CALL_DISPOSITIONS = [
-  'completed',
-  'voicemail_left',
-  'refused',
-  'wrong_number',
-] as const;
+const CALL_DISPOSITIONS = ['completed', 'voicemail_left', 'refused', 'wrong_number'] as const;
 /** How a call ended: what Ferni can say with endCall, or that nobody real picked up. */
 export type CallDisposition = (typeof CALL_DISPOSITIONS)[number] | 'unreachable';
 

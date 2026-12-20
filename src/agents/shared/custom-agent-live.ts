@@ -30,7 +30,7 @@ import { createLogger } from '../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'CustomAgentLive' });
 
-export function customAgentLiveEnabled(env: Env = process.env): boolean {
+function customAgentLiveEnabled(env: Env = process.env): boolean {
   return flagOn('CUSTOM_AGENT_LIVE', env);
 }
 

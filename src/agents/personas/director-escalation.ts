@@ -91,4 +91,4 @@ export function hardRuleFor(themes: NoteTheme[]): string {
 /** Added to the director's instructions when DIRECTOR_ESCALATE=on. */
 export const directorAddress = (c: Cast): string =>
   `Write to ${c.name} as "you" and call the caller by name or "they"; never "${c.p.object}" for ${c.name}. A quiet caller giving short answers is never a cue for ${c.name} to talk about ${self(c)}, explain or fill the silence: nudge ${c.p.object} toward shorter replies that leave them room.`;
-export const DIRECTOR_ADDRESS = directorAddress(FERNI_CAST);
+const DIRECTOR_ADDRESS = directorAddress(FERNI_CAST);

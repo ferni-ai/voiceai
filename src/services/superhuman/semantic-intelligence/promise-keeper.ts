@@ -275,10 +275,7 @@ export async function sweepOverduePromises(
  * Reading used to mark, so a web view or the per-turn superhuman build, whose
  * text no prompt reads, spent the one apology before any call could make it.
  */
-export async function getMissesToOwn(
-  userId: string,
-  now: Date = new Date()
-): Promise<FerniCommitment[]> {
+async function getMissesToOwn(userId: string, now: Date = new Date()): Promise<FerniCommitment[]> {
   return (await getAllCommitments(userId))
     .filter(
       (c) =>
@@ -313,7 +310,7 @@ export async function markMissesOffered(
 }
 
 /** A context hint to own a missed promise, warmly and once. Empty when there are none. */
-export function formatMissesForContext(misses: readonly FerniCommitment[]): string {
+function formatMissesForContext(misses: readonly FerniCommitment[]): string {
   if (misses.length === 0) return '';
   return [
     "PROMISES YOU DIDN'T KEEP - own it once, early, warmly and briefly (no excuses, no groveling):",

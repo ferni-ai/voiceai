@@ -18,7 +18,7 @@ import type { DataMessageSender } from '../shared/data-message-envelope.js';
 import { LAUGH_CLIP } from './backchannel-policy.js';
 import { soundLabel } from './sound-signal.js';
 
-export const BACKCHANNEL_PLAYED = 'backchannel_played';
+const BACKCHANNEL_PLAYED = 'backchannel_played';
 
 export type BackchannelKind = 'backchannel' | 'laugh';
 

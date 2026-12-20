@@ -15,7 +15,7 @@ import type { EarlyWarning, WarningSeverity, WarningType } from './early-warning
 const SEVERITY: Record<WarningSeverity, number> = { watch: 1, concern: 2, urgent: 3 };
 
 /** Tie order at equal severity, lowest first. Not WARNING_PATTERNS' order. */
-export const WARNING_PRIORITY: Record<WarningType, number> = {
+const WARNING_PRIORITY: Record<WarningType, number> = {
   crisis_risk: 0,
   hopelessness_pattern: 1,
   depression_risk: 2,
@@ -38,7 +38,7 @@ const NAMES: Record<WarningType, string> = {
 };
 
 /** One warning per type (its most severe): crisis_risk first, then the other types at their top severity. */
-export function selectWarningsToShow(active: readonly EarlyWarning[]): EarlyWarning[] {
+function selectWarningsToShow(active: readonly EarlyWarning[]): EarlyWarning[] {
   const byType = new Map<WarningType, EarlyWarning>();
   for (const w of active) {
     const seen = byType.get(w.type);

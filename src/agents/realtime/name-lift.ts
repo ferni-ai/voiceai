@@ -37,7 +37,7 @@ export function nameLiftEnabled(env: Record<string, string | undefined> = proces
 export type NameLiftSend = (type: string, payload: Record<string, unknown>) => Promise<void>;
 
 /** The data message: a humanization signal with the effect kind and nothing else. */
-export function nameLiftMessage(effect: NameLiftEffect): Record<string, unknown> {
+function nameLiftMessage(effect: NameLiftEffect): Record<string, unknown> {
   return { signalType: 'name_lift', effect, timestamp: Date.now() };
 }
 

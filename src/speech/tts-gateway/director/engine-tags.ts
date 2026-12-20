@@ -10,8 +10,8 @@ import type { SSMLProsodyConfig } from '../types.js';
 
 /** Leading inline tags continuation-tts puts on a push. */
 const LEAD_TAGS = /^((?:\s*<(?:speed|volume|emotion)\b[^>]*\/>)*)([\s\S]*)$/;
-export const SPEED_TAG = /<speed\s+ratio="([\d.]+)"\s*\/>/;
-export const VOLUME_TAG = /<volume\s+ratio="([\d.]+)"\s*\/>/;
+const SPEED_TAG = /<speed\s+ratio="([\d.]+)"\s*\/>/;
+const VOLUME_TAG = /<volume\s+ratio="([\d.]+)"\s*\/>/;
 const EMOTION_TAG = /<emotion\s+value="([a-z_]+)"\s*\/>/;
 /** Any emotion tag, anywhere in a push: stripped after the opening when emotion is live. */
 export const ANY_EMOTION_TAG = /<\/?emotion\b[^>]*>/gi;

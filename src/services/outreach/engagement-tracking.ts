@@ -57,7 +57,7 @@ export interface UserEngagementStats {
 /**
  * Record an engagement event
  */
-export async function recordEngagementEvent(event: EngagementEvent): Promise<void> {
+async function recordEngagementEvent(event: EngagementEvent): Promise<void> {
   try {
     const db = getFirestoreDb();
     if (!db) {
@@ -253,7 +253,7 @@ export async function getPreferredChannel(
 // EXPORTS
 // ============================================================================
 
-export const engagementTracking = {
+const engagementTracking = {
   recordEvent: recordEngagementEvent,
   getStats: getEngagementStats,
   getOptimalTime: getOptimalOutreachTime,

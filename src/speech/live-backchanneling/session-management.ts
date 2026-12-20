@@ -89,13 +89,13 @@ export function getActiveLiveBackchannelSessionCount(): number {
 /**
  * Check if a session has active live backchanneling
  */
-export function hasLiveBackchanneling(sessionId: string): boolean {
+function hasLiveBackchanneling(sessionId: string): boolean {
   return serviceRegistry.has(sessionId);
 }
 
 /**
  * Get all active session IDs (for monitoring)
  */
-export function getActiveLiveBackchannelSessionIds(): string[] {
+function getActiveLiveBackchannelSessionIds(): string[] {
   return serviceRegistry.getActiveSessionIds().filter((id) => id !== '__global__');
 }

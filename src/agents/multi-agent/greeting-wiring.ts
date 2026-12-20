@@ -26,7 +26,7 @@ interface StateEvents {
   off: (event: string, fn: (ev: { oldState?: string; newState?: string }) => void) => unknown;
 }
 
-export function wireAfterGreeting(env: Record<string, string | undefined> = process.env): boolean {
+function wireAfterGreeting(env: Record<string, string | undefined> = process.env): boolean {
   return env.GREETING_WIRE_AFTER === 'on';
 }
 

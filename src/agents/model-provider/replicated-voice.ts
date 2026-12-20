@@ -55,7 +55,7 @@ export interface VoiceSampleDeps {
   writeFile: (path: string, data: Buffer) => Promise<void>;
 }
 
-export type HandshakeResult = 'setupComplete' | 'rejected';
+type HandshakeResult = 'setupComplete' | 'rejected';
 export type Handshake = (opts: AllowlistOptions) => Promise<HandshakeResult>;
 
 export interface AllowlistOptions {

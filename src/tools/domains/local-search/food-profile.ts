@@ -25,7 +25,7 @@ export interface FoodProfile {
   allergies: string[];
 }
 
-export const EMPTY_FOOD_PROFILE: FoodProfile = { diet: [], likes: [], dislikes: [], allergies: [] };
+const EMPTY_FOOD_PROFILE: FoodProfile = { diet: [], likes: [], dislikes: [], allergies: [] };
 
 interface FoodDoc {
   likes?: unknown;
@@ -39,7 +39,7 @@ const strings = (value: unknown): string[] =>
     : [];
 
 /** The food doc's values, split by the category each was saved under. */
-export function foodProfileFromDoc(doc: FoodDoc | undefined, allergies: string[]): FoodProfile {
+function foodProfileFromDoc(doc: FoodDoc | undefined, allergies: string[]): FoodProfile {
   const likes = new Set(strings(doc?.likes));
   const dislikes = new Set(strings(doc?.dislikes));
   const ofCategory = (category: string): string[] =>
