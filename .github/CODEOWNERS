@@ -70,11 +70,13 @@
 /src/agents/integrations/tool-hum.ts @sethdford
 /src/agents/integrations/turn-opening-sound.ts @sethdford
 /src/agents/multi-agent/arrival-once.ts @sethdford
+/src/agents/multi-agent/beyond-frontier-human-behaviors.ts @sethdford
 /src/agents/multi-agent/call-capture-tool.ts @sethdford
 /src/agents/multi-agent/call-news-opener.ts @sethdford
 /src/agents/multi-agent/early-goodbye-call.ts @sethdford
 /src/agents/multi-agent/family-table.ts @sethdford
 /src/agents/multi-agent/handoff-failed-say-so.ts @sethdford
+/src/agents/multi-agent/human-delight-engine.ts @sethdford
 /src/agents/multi-agent/live-vision-context.ts @sethdford
 /src/agents/multi-agent/recall-note.ts @sethdford
 /src/agents/multi-agent/turn-intelligence.ts @sethdford
@@ -137,6 +139,8 @@
 /src/services/principal-alignment/human-referral.ts @sethdford
 /src/services/principal-alignment/index.ts @sethdford
 /src/services/principal-alignment/referral-resources.ts @sethdford
+/src/services/sentient-calibration/calibration-store.ts @sethdford
+/src/services/sentient-loop/closed-loop-orchestrator.ts @sethdford
 /src/services/superhuman/commitment-keeper.ts @sethdford
 /src/services/superhuman/validation/benchmark-runner.ts @sethdford
 /src/services/wellbeing-tracking/after-call.ts @sethdford
