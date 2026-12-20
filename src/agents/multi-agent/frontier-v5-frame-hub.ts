@@ -51,6 +51,7 @@ const hubs = new WeakMap<object, SessionV5Hub>();
 export function attachFrontierV5FrameHub(params: {
   readonly session: object;
   readonly sessionId: string;
+  readonly userId?: string;
   readonly personaId?: string;
   readonly onBreathValleyFire?: (token: string, offsetMs: number) => void;
   readonly env?: Env;
@@ -58,7 +59,7 @@ export function attachFrontierV5FrameHub(params: {
   const env = params.env ?? process.env;
   const hub: SessionV5Hub = {
     sessionId: params.sessionId,
-    prosody: audioDirectProsodyVectorOn(env) ? new AudioProsodySubtextTracker() : null,
+    prosody: audioDirectProsodyVectorOn(env) ? new AudioProsodySubtextTracker(params.userId) : null,
     breathValley: rustBreathValleyBackchannelOn(env)
       ? new BreathValleyBackchannelArbiter(params.personaId ?? 'ferni')
       : null,
