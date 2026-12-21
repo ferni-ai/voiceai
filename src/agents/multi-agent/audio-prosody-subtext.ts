@@ -197,7 +197,7 @@ export class AudioProsodySubtextTracker {
 
     const personalDelta = skipPersonalBaseline
       ? null
-      : evaluatePersonalVocalDelta(this.userId, { energyDb, speechRateWps: rate }, env);
+      : evaluatePersonalVocalDelta(this.userId, { energyDb, speechRateSps: rate }, env);
 
     const { label, read } = classifyProsodyLabel({
       transcript,
