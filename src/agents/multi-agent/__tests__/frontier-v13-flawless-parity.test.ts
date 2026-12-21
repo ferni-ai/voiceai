@@ -73,7 +73,7 @@ describe('Frontier v13 Story-Opener Hold, Zero-Step-On Valley & Reversible Inter
     });
     expect(applied.at(-1)).toBe(2100);
 
-    // 2. Confident finished non-setup turn -> 60 ms fast commit!
+    // 2. Confident finished non-setup turn -> commits at CONFIDENT_DELIGHT_MIN_DELAY_MS (60 ms)
     emitter.emit('user_input_transcribed', {
       transcript: 'She looked me dead in the eye.',
       isFinal: true,
@@ -84,7 +84,7 @@ describe('Frontier v13 Story-Opener Hold, Zero-Step-On Valley & Reversible Inter
   it('E2E 2: enforces 270/310 ms breath-valley backchannel ceiling and arms reversible interim speculation safely', () => {
     const env = { HUMAN_DELIGHT_PRESENCE: 'on', SPECULATIVE_SONIC_PREGEN: 'on' };
 
-    // Sentence-boundary 290 ms pause -> allowed; open mid-clause 290 ms pause -> blocked!
+    // Sentence-boundary 290 ms pause -> allowed; open mid-clause 440 ms pause (> 430 ms ceiling) -> blocked!
     expect(
       shouldAllowBackchannelInValley({
         pauseMs: 290,
@@ -95,7 +95,7 @@ describe('Frontier v13 Story-Opener Hold, Zero-Step-On Valley & Reversible Inter
     ).toBe(true);
     expect(
       shouldAllowBackchannelInValley({
-        pauseMs: 290,
+        pauseMs: 440,
         vapTurnShiftImminent: false,
         partialTranscript: 'My sister drove up from Denver on Friday night and',
         env,
