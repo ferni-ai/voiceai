@@ -31,7 +31,11 @@ import { groupHearingFor } from '../group-conversation/group-hearing.js';
 import { type PeopleSpeech, peopleSpeechFor } from '../group-conversation/people-speech.js';
 import { mixClock, RoomMixInput } from '../group-conversation/room-mix-input.js';
 import { labelTurn } from '../group-conversation/turn-label.js';
-import { isEchoSuppressedNow } from '../shared/echo-suppression-state.js';
+import {
+  hasEchoGateForSession,
+  isEchoSuppressedNow,
+  runPreWave2MicTap,
+} from '../shared/echo-suppression-state.js';
 import { sttWithFirstTurnFast } from './first-turn-fast.js';
 import { sttWithNameFix } from './name-mishear.js';
 
@@ -108,11 +112,13 @@ function labelGuestTurns<E extends Event>(
 /** `audio`, with silence of the same length in place of each frame while `apart()`. */
 function silentWhile(
   audio: ReadableStream<AudioFrame>,
-  apart: () => boolean
+  apart: () => boolean,
+  beforeCheck?: (frame: AudioFrame) => void
 ): ReadableStream<AudioFrame> {
   return audio.pipeThrough(
     new TransformStream<AudioFrame, AudioFrame>({
       transform(frame, controller) {
+        beforeCheck?.(frame);
         if (!apart()) return controller.enqueue(frame);
         const { sampleRate, channels, samplesPerChannel } = frame;
         controller.enqueue(AudioFrame.create(sampleRate, channels, samplesPerChannel)); // silence
@@ -197,13 +203,21 @@ export async function sttChain(
 ): Promise<ReadableStream<Event> | null> {
   const people = session && flagOn('GROUP_CALL') ? peopleSpeechFor(session) : undefined;
   if (!session || !people) {
-    const echoGated = session ? silentWhile(audio, () => isEchoSuppressedNow(session)) : audio;
+    const echoGated =
+      session && hasEchoGateForSession(session)
+        ? silentWhile(
+            audio,
+            () => isEchoSuppressedNow(session),
+            (frame) => runPreWave2MicTap(session, frame)
+          )
+        : audio;
     return sttWithNameFix(session, sttWithFirstTurnFast(session, echoGated, base));
   }
   const merging = { on: true };
   const heard = silentWhile(
     audio,
-    () => (merging.on && people.live) || isEchoSuppressedNow(session)
+    () => (merging.on && people.live) || isEchoSuppressedNow(session),
+    (frame) => runPreWave2MicTap(session, frame)
   );
   const events = await sttWithFirstTurnFast(session, heard, base);
   if (!events) return events;
