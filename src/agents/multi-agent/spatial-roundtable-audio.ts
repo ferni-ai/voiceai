@@ -20,9 +20,11 @@ const PERSONA_SEAT_AZIMUTH_DEG: Readonly<Record<string, number>> = {
   ferni: 0,
   'peter-john': -26,
   'maya-habits': 26,
+  'maya-santos': 26,
   'alex-chen': -42,
   'jordan-taylor': 42,
   'nayan-sharma': 14,
+  'nayan-patel': 14,
 };
 
 const HEAD_RADIUS_M = 0.0875;
@@ -31,7 +33,9 @@ const MAX_DELAY_SAMPLES = 64;
 const FOCUS_CONE_DEG = 16;
 
 export function seatAzimuthForPersona(personaId: string): number {
-  return PERSONA_SEAT_AZIMUTH_DEG[personaId] ?? 0;
+  return Object.hasOwn(PERSONA_SEAT_AZIMUTH_DEG, personaId)
+    ? (PERSONA_SEAT_AZIMUTH_DEG[personaId] ?? 0)
+    : 0;
 }
 
 /**
