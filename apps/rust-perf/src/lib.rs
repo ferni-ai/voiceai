@@ -45,6 +45,7 @@ pub mod humanization;
 pub mod acoustic_eot;
 pub mod group_mixer;
 pub mod multi_speaker_diarizer;
+pub mod ort_threads;
 pub mod whisper_mel;
 pub mod speaker_verifier;
 pub mod vap_engine;

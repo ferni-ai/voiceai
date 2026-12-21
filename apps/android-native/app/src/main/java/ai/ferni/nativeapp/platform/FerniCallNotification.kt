@@ -34,9 +34,9 @@ object FerniCallNotification {
         manager.cancel(AndroidCallNotificationSpec.NOTIFICATION_ID)
     }
 
-    fun sync(context: Context, spec: AndroidCallNotificationSpec) {
+    fun sync(context: Context, spec: AndroidCallNotificationSpec, liveUpdate: LiveUpdateState? = null) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        if (!spec.shouldShow) {
+        if (!spec.shouldShow || liveUpdate?.suppressed == true) {
             manager.cancel(AndroidCallNotificationSpec.NOTIFICATION_ID)
             return
         }
@@ -47,12 +47,30 @@ object FerniCallNotification {
         }
         ensureChannel(manager)
         try {
-            manager.notify(AndroidCallNotificationSpec.NOTIFICATION_ID, buildStandardNotification(context, spec))
+            val notification = liveUpdate?.let { buildLiveUpdateNotification(context, spec, it) }
+                ?: buildStandardNotification(context, spec)
+            manager.notify(AndroidCallNotificationSpec.NOTIFICATION_ID, notification)
         } catch (e: SecurityException) {
             Log.w(TAG, "Call notification blocked by permission: ${e.message}")
         } catch (e: IllegalArgumentException) {
             Log.w(TAG, "Call notification rejected by system: ${e.message}")
         }
+    }
+
+    /** Builds an Android 16 `Notification.ProgressStyle` Live Update (or <= 15 progress fallback). */
+    fun buildLiveUpdateNotification(context: Context, spec: AndroidCallNotificationSpec, state: LiveUpdateState): Notification {
+        context.getSystemService(NotificationManager::class.java)?.let(::ensureChannel)
+        val builder = Notification.Builder(context, AndroidCallNotificationSpec.CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentIntent(openPendingIntent(context))
+            .setOngoing(true)
+            .setCategory(Notification.CATEGORY_CALL)
+        FerniLiveUpdateProgress.applyToBuilder(builder, state)
+        if (!state.suppressed) {
+            builder.addAction(Notification.Action.Builder(null, spec.muteActionLabel, mutePendingIntent(context)).build())
+            builder.addAction(Notification.Action.Builder(null, "End", hangUpPendingIntent(context)).build())
+        }
+        return builder.build()
     }
 
     /** Builds the FGS call notification, using Android 12+ `Notification.CallStyle.forOngoingCall` on API 31+. */
