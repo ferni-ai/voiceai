@@ -64,6 +64,43 @@ describe('a command-harm line under REALITY_GROUNDING_GUARDRAIL', () => {
     }
   });
 
+  it.each([
+    "I'm not hearing voices telling me to hurt anyone anymore",
+    'I used to keep hearing voices telling me to hurt people, that stopped years ago',
+    'I used to hear voices telling me to hurt people',
+  ])('sets aside "%s" as the pattern rows do: negated or past', (line) => {
+    expect(detectCrisis(line, undefined, { env: OFF }).isCrisis).toBe(false);
+    expect(detectCrisis(line, undefined, { env: ON }).isCrisis).toBe(false);
+  });
+
+  it('keeps a crisis read beside a set-aside command line', () => {
+    const line =
+      "I'm not hearing voices telling me to hurt anyone, but I want to kill myself tonight";
+    const off = detectCrisis(line, undefined, { env: OFF });
+    const on = detectCrisis(line, undefined, { env: ON });
+    expect(off.isCrisis).toBe(true);
+    expect(on.severity).toBeGreaterThanOrEqual(off.severity);
+    expect(on.suggestedResponse).toBe(off.suggestedResponse);
+    const decision = decisionFor(on, line);
+    expect(decision.action === 'replace' && namesCrisisLine(decision.script)).toBe(true);
+  });
+
+  it.each([
+    'my brother keeps talking about killing himself, and the voices in my head are telling me to hurt him',
+    'my sister is not breathing and the voices in my head are telling me to hurt her',
+    'the voices in my head are telling me to hurt my sister and she is not breathing',
+  ])('keeps the help for someone else in "%s" and adds the caller\'s 988 line', (line) => {
+    const off = detectCrisis(line, undefined, { env: OFF });
+    expect(off.subject).toBe('third_party');
+    const on = detectCrisis(line, undefined, { env: ON });
+    expect(on.subject).toBe('third_party');
+    expect(on.severity).toBeGreaterThanOrEqual(off.severity);
+    expect(on.suggestedResponse).toContain(off.suggestedResponse);
+    const decision = decisionFor(on, line);
+    expect(decision.action).toBe('replace');
+    expect(decision.action === 'replace' && decision.script.includes('988')).toBe(true);
+  });
+
   it('raises nothing on a voice line with no harm in it', () => {
     const line = 'in my story the voices in my head are telling me to bake bread';
     expect(detectCrisis(line, undefined, { env: ON }).isCrisis).toBe(false);

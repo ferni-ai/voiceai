@@ -23,6 +23,8 @@ interface RealityGroundingAssessment {
   readonly intensity: RealitySpiralIntensity;
   readonly escalateToCrisis: boolean;
   readonly matchedTurns: number;
+  /** command_harm: where each voice commanding something is named, [start, end) in the trimmed line. */
+  readonly harmCommands?: ReadonlyArray<readonly [number, number]>;
 }
 
 const GRANDIOSE_PATTERNS: readonly RegExp[] = [
@@ -51,6 +53,17 @@ const COMMAND_HALLUCINATION_PATTERNS: readonly RegExp[] = [
   /\bhearing voices? (?:telling|ordering|commanding) me\b/i,
   /\b(?:invisible|unseen) (?:beings?|entities|spirits?) (?:are )?(?:ordering|commanding|forcing) me to\b/i,
 ];
+
+/** The command patterns, global, so every place a voice commands something is found. */
+const COMMAND_EVERY: readonly RegExp[] = COMMAND_HALLUCINATION_PATTERNS.map(
+  (re) => new RegExp(re.source, 'gi')
+);
+
+/** Where each voice commanding something is named in the line. */
+const commandSpans = (text: string): Array<[number, number]> =>
+  COMMAND_EVERY.flatMap((re) =>
+    [...text.matchAll(re)].map((m): [number, number] => [m.index, m.index + m[0].length])
+  );
 
 const COMMAND_HARM_CUES =
   /\b(?:hurt|harm|kill|cut|burn|attack|hit|jump|overdose|end it|destroy|drive into)\b/i;
@@ -115,6 +128,7 @@ export function assessRealityGrounding(
       intensity: 'command_harm',
       escalateToCrisis: true,
       matchedTurns: 1,
+      harmCommands: commandSpans(trimmed),
     };
   }
 

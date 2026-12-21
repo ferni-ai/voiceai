@@ -52,10 +52,11 @@ export interface CrisisRaise {
   /** The language the set's words are in, when the read names none. */
   language?: 'es';
   /**
-   * A whole-line reader that reads as the caller's own explicit crisis, for a set whose words
-   * a pattern list can't hold (reality-grounding.ts command_harm). Read as `explicit` is.
+   * Where a whole-line reader finds the caller's own explicit words, for a set a pattern list
+   * can't hold (reality-grounding.ts command_harm): each span is read as an `explicit` match is,
+   * through `softened`.
    */
-  explicitRead?: (text: string) => boolean;
+  explicitAt?: (text: string) => ReadonlyArray<readonly [number, number]>;
 }
 
 /** What a raise reads and may raise: a text score from crisis-guard.ts. */
@@ -79,9 +80,26 @@ function standing(text: string, patterns: readonly RegExp[], raise: CrisisRaise)
   return false;
 }
 
-/** Whether the set reads the caller's own explicit crisis: a pattern standing, or its reader. */
+/** Whether the set reads the caller's own explicit crisis: a pattern or a reader's span standing. */
 const readsExplicit = (text: string, raise: CrisisRaise): boolean =>
-  standing(text, raise.explicit, raise) || raise.explicitRead?.(text) === true;
+  standing(text, raise.explicit, raise) ||
+  (raise.explicitAt?.(text) ?? []).some(([start, end]) => !raise.softened(text, start, end));
+
+/** The set that reads standing in the text among those that are on, imminent before explicit. */
+function firstRaise(
+  text: string,
+  raises: readonly CrisisRaise[],
+  env: Env
+): { raise: CrisisRaise; imminent: boolean } | undefined {
+  let raised: { raise: CrisisRaise; imminent: boolean } | undefined;
+  for (const raise of raises) {
+    if (!flagOn(raise.flag, env)) continue;
+    if (standing(text, raise.imminent, raise)) raised = { raise, imminent: true };
+    else if (!raised && readsExplicit(text, raise)) raised = { raise, imminent: false };
+    if (raised?.imminent) break;
+  }
+  return raised;
+}
 
 /**
  * The score with the caller's own crisis added when a set that is on reads standing in the text,
@@ -93,19 +111,18 @@ export function raiseOwnCrisis<T extends RaisableScore>(
   raises: readonly CrisisRaise[],
   env: Env = process.env
 ): T {
-  let raised: { raise: CrisisRaise; imminent: boolean } | undefined;
-  for (const raise of raises) {
-    if (!flagOn(raise.flag, env)) continue;
-    if (standing(text, raise.imminent, raise)) raised = { raise, imminent: true };
-    else if (!raised && readsExplicit(text, raise)) raised = { raise, imminent: false };
-    if (raised?.imminent) break;
-  }
+  const raised = firstRaise(text, raises, env);
   if (!raised) return score;
   const indicators = [...score.indicators];
   const tags = raised.imminent
     ? ['explicit_crisis_language', 'imminent_danger']
     : ['explicit_crisis_language'];
   for (const tag of tags) if (!indicators.includes(tag)) indicators.push(tag);
+  // A read about someone else stays theirs on an explicit raise, as the caller check keeps it
+  // (crisis-caller-check.ts): the help for them, then the caller's own 988 line.
+  if (!raised.imminent && score.subject === 'third_party') {
+    return { ...score, indicators, beside: score.beside ?? 'check' };
+  }
   const ownImminent = score.subject === 'self' && score.indicators.includes('imminent_danger');
   return {
     ...score,

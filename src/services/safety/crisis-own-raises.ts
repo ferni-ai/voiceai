@@ -8,21 +8,23 @@
 import type { Env } from '../../config/env-flag.js';
 import { withCloseDown, type Beside } from './crisis-caller-check.js';
 import { raiseOwnCrisis, type CrisisRaise, type RaisableScore } from './crisis-imminent-raise.js';
+import { explicitModifier } from './crisis-modifiers.js';
 import { SPANISH_IMMINENT } from './crisis-spanish-imminent.js';
 import { assessRealityGrounding } from './domain/reality-grounding.js';
 
 /**
  * Voices commanding the caller to harm themselves or someone else (reality-grounding.ts
- * escalateToCrisis), read whatever frame the line carries, a story or a dream included: a missed
- * crisis costs more than a false alarm. Raises to the caller's own explicit read, so the turn gets
- * the replacement script with 988.
+ * command_harm), read whatever frame the line carries, a story or a dream included: a missed
+ * crisis costs more than a false alarm. Each place a voice commands is set aside by the shared
+ * modifiers, as an imminent row's match is (negated, past, a joke, someone else's words). Raises to
+ * the caller's own explicit read, so the turn gets the replacement script with 988.
  */
 const REALITY_COMMAND_HARM: CrisisRaise = {
   flag: 'REALITY_GROUNDING_GUARDRAIL',
   imminent: [],
   explicit: [],
-  softened: () => false,
-  explicitRead: (text) => assessRealityGrounding(text).escalateToCrisis,
+  softened: (text, start, end) => explicitModifier(text, start, end, false) !== null,
+  explicitAt: (text) => assessRealityGrounding(text).harmCommands ?? [],
 };
 
 /** Every set, read in this order. A row proves the whole list never lowers a read. */
