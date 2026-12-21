@@ -84,4 +84,35 @@ describe('kv-cache prefix-stability multi-turn invariance', () => {
     const minRatio = Math.min(...ratios);
     expect(minRatio).toBeGreaterThan(0.85);
   });
+
+  it('isolates live prosody cues, rupture state, speculative hints, turn_count, and [SENTIENT_SUFFIX] into volatileSuffix', () => {
+    const hashes: string[] = [];
+    for (let turn = 1; turn <= 5; turn++) {
+      const prompt = [
+        staticPersonaInstructions,
+        '',
+        `turn_count=${turn} turn_index=${turn - 1}`,
+        `Acoustic prosody (hesitant_mid_thought: F0 slope -${turn}.5 Hz/s, creak 0.2${turn}, -24 dBFS, 2.1 wps): leave room.`,
+        `[SPECULATIVE_HINT next_intent=clarify_${turn}]`,
+        `[RUPTURE_STATE level=${turn % 2 === 0 ? 'mild' : 'none'}]`,
+        `[EPHEMERAL_MEMORY recall_evt_${turn}: updated Boston train]`,
+        '',
+        '[SENTIENT_SUFFIX]',
+        `ephemeral_pacing=slow_${turn}`,
+        `Dynamic per-turn voice guidance line ${turn}`,
+      ].join('\n');
+
+      const split = splitStablePrefixAndVolatileSuffix(prompt);
+      const fp = computePrefixFingerprint({
+        declarations: tools,
+        staticPrefix: split.staticPrefix,
+      });
+      expect(fp.volatileTokensInPrefix).toBe(0);
+      expect(split.staticPrefix).toBe(staticPersonaInstructions);
+      expect(split.volatileSuffix).toContain('[SENTIENT_SUFFIX]');
+      expect(split.volatileSuffix).toContain(`Dynamic per-turn voice guidance line ${turn}`);
+      hashes.push(fp.prefixSha256);
+    }
+    expect(new Set(hashes).size).toBe(1);
+  });
 });
