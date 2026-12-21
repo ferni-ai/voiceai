@@ -27,10 +27,14 @@
 
 import '../utils/log-redaction-install.js'; // mask phone numbers in all logs, first
 import '../personas/roster/index.js'; // and consented clones' voice ids
+import { errandsEnabled } from '../config/errands-flag.js';
 import { createLogger } from '../utils/safe-logger.js';
+import { runErrandEffectCycle, wakeDueErrands } from '../services/errands/index.js';
 import { getPubSubClient } from '../services/pubsub/pubsub-client.js';
 import { registerMessagingConsent } from '../services/messaging/consent.js';
 import type { OutreachTriggerPayload } from '../services/outreach/trigger-publisher.js';
+import { firestoreEffectOutbox } from '../services/stores/errand-outbox.js';
+import { firestoreErrandStore } from '../services/stores/errand-store.js';
 // cleanForFirestore removed - not used in this worker
 
 const log = createLogger({ module: 'OutreachWorker' });
@@ -445,6 +449,24 @@ async function main(): Promise<void> {
       maxMessages: parseInt(process.env.OUTREACH_MAX_MESSAGES || '100', 10),
       dryRun: process.env.OUTREACH_DRY_RUN === 'true',
     });
+
+    if (errandsEnabled()) {
+      const store = firestoreErrandStore();
+      const outbox = firestoreEffectOutbox();
+      if (store && outbox) {
+        const wakeSummary = await wakeDueErrands({ store });
+        const effectSummary = await runErrandEffectCycle({
+          store,
+          outbox,
+          dispatch: async () => {
+            throw Object.assign(new Error('errand_dispatcher_not_configured'), {
+              neverSent: true,
+            });
+          },
+        });
+        log.info({ wakeSummary, effectSummary }, 'Durable errand tick completed');
+      }
+    }
 
     log.info({ result }, 'Outreach Worker completed');
     process.exit(result.failed > result.scheduled ? 1 : 0);
