@@ -19,9 +19,9 @@ import {
   type AllianceTurnSignal,
   type EpistemicCheckInput,
 } from '../epistemic-repair/index.js';
-import { CRISIS_QUIET_DAYS, hadCrisisWithin } from '../human-transfer/crisis-signals.js';
 import { evaluateHumanAgency, type HumanAgencySignals } from '../mccl-agency/index.js';
 import { analyzeProsodyIncongruence, type ProsodyAffectInput } from '../prosody-affect/index.js';
+import { holdsContentBack, readRecentCrisis } from '../safety/index.js';
 import {
   calibrateByDomain,
   computeDomainCalibration,
@@ -107,7 +107,10 @@ async function isSafetySuppressed(input: SentientTurnInput): Promise<boolean> {
   if (!uid || !input.db) return true;
   try {
     const h = backgroundHeld(uid, input.backgroundHoldReader);
-    const c = hadCrisisWithin(input.db, uid, CRISIS_QUIET_DAYS, input.now ?? new Date());
+    const c = readRecentCrisis(input.db, uid, {
+      mode: 'holdsContent',
+      now: input.now ?? new Date(),
+    }).then(holdsContentBack);
     return (await Promise.all([h, c])).some(Boolean);
   } catch {
     return true;
