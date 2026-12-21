@@ -397,6 +397,7 @@ jobs:
           VITE_IDLE_LIFE: ${{ vars.VITE_IDLE_LIFE }}
           VITE_SIDEKICK_ACTING: ${{ vars.VITE_SIDEKICK_ACTING }}
           VITE_READABLE_CAPS: ${{ vars.VITE_READABLE_CAPS }}
+          VITE_AUDIO_SPRING_PRESENCE: ${{ vars.VITE_AUDIO_SPRING_PRESENCE }}
           # Product switches (each off by default when unset, so prod stays unchanged until opted in).
           VITE_CALL_ROOM: ${{ vars.VITE_CALL_ROOM }}
           VITE_CLIENT_TIMING_SEND: ${{ vars.VITE_CLIENT_TIMING_SEND }}
