@@ -12,7 +12,7 @@
  */
 
 import { createLogger } from '../../../utils/safe-logger.js';
-import { embed, cosineSimilarity } from '../../../memory/embeddings.js';
+import { embed, cosineSimilarity } from '../../../memory/index.js';
 import { getFirestoreDb, cleanForFirestore } from '../firestore-utils.js';
 import type { EmotionalArc, EmotionalWaypoint, ArcPhase } from './types.js';
 import { arcForStorage } from './storage-shape.js';

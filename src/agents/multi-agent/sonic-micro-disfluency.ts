@@ -17,42 +17,35 @@ import {
 } from 'node:stream/web';
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { isHeavyMoment } from '../../speech/adaptive-ssml/index.js';
+import { isIncompleteMidThoughtClause } from '../../speech/turn-taking/index.js';
 import { mainLaneRequired } from '../model-provider/lane-request.js';
-import { callerCue, laughCapOn } from '../personas/laugh-ledger.js';
+import { callerCue, laughCapOn, recordLaugh } from '../personas/laugh-ledger.js';
 import { contentOf, hasToolCall, type ReplyChunk } from '../personas/reply-chunks.js';
+import { personaMicroSpeechProfile } from './persona-micro-speech-profiles.js';
 import { TURN_CONTEXT_HEADER } from './turn-context-header.js';
 
 const MAX_SESSIONS = 256;
 const MAX_LAUGHS_PER_SESSION = 3;
 const LAUGH_COOLDOWN_TURNS = 2;
-const FILLED_COOLDOWN_TURNS = 2;
-const REPAIR_COOLDOWN_TURNS = 2;
-const TARGET_FILLED_PER_100W = 2.8;
 
 const HEAVY_OR_CRISIS_RE =
   /\b(?:died|passed away|funeral|grief|hospital|cancer|depressed|panic attack|crying|heartbroken|divorce|fired|laid off|terrible news|bad news|emergency|exhausted|overwhelmed|stressed|rough day|hard week)\b/i;
 const PLAYFUL_CUE_RE =
-  /\b(?:haha+|heh|lol|hilarious|funny|laugh|ridiculous|chaos|gremlin|plotting|mastermind|dead in the eye|knocked|spilled|chewed|biscuit|plot twist|absurd|no way)\b/i;
+  /\b(?:haha+|heh|lol|hilarious|funny|laugh|ridiculous|chaos|gremlin|plotting|mastermind|dead in the eye|right in the eye|looked me|on purpose|chose violence|knocked|spilled|chewed|biscuit|plot twist|absurd|no way)\b/i;
 const CLOSING_RE =
   /\b(?:bye(?:-bye)?|goodbye|good ?night|talk (?:to you )?(?:soon|later)|take care|gotta go|got to go|catch you later|let you go)\b/i;
 const ALREADY_FILLED_RE = /\b(?:uh|um|uhm|erm|er)\b/i;
+const FILLED_PAUSE_GLOBAL_RE = /\b(?:uh|um|uhm|erm|er)\b/gi;
 const ALREADY_LAUGH_RE = /\[laughter\]|\b(?:haha+|ha|heh|hah)\b/i;
-const ALREADY_REPAIR_RE = /\b(?:i mean|wait,? no|or,? actually|well,? actually)\b/i;
+const ALREADY_REPAIR_RE =
+  /\b(?:i mean|wait,? (?:no|actually)|or,? (?:actually|rather)|well,? actually)\b/i;
 const INTERJECTION_OPENER_RE =
   /^(?:ugh+|ah+|aww+|oof|yikes|heh|haha+|whoa|huh|mm+|hmm+|oh\s+(?:no|man|wow|god|gosh|yeah|wait|boy|geez))\b/i;
 const REACTION_OPENER_RE =
-  /^(Oh(?:\s+(?:man|no|yeah))?|Wait|Honestly|Yeah|Well|Okay|Man|Whoa|Seriously|Nice)(,\s+)(.+)$/;
+  /^(Oh(?:\s+(?:man|no|yeah|boy|gosh))?|Wait|Honestly|Yeah|Yep|Well|Okay|Man|Whoa|Wow|Ugh+|Ah+|Aw+|Hmm+|Mm+|Seriously|Nice)(,\s+)(.+)$/;
+const LEADING_TAG_PREFIX_RE = /^((?:\[[^\]]+\]|<[^>]+>)\s+)(.+)$/;
 const LOWERCASE_SAFE_RE =
   /^(That(?:'s|\b)|This\b|It(?:'s|\b)|She(?:'s|\b)|He(?:'s|\b)|They(?:'re|\b)|You(?:'re|\b)|We(?:'re|\b)|The\b|A\b|My\b|Your\b|There(?:'s|\b)|Here(?:'s|\b)|Honestly\b|Totally\b|Definitely\b|Sounds\b|Classic\b)/;
-
-const PERSONA_LAUGH_PREFIX: Readonly<Record<string, string>> = {
-  ferni: '[laughter] Heh, ',
-  'maya-santos': '[laughter] Haha, ',
-  'alex-chen': '[laughter] Heh, ',
-  'jordan-taylor': '[laughter] Haha, ',
-  'peter-john': '[laughter] Heh, ',
-  'nayan-patel': '[laughter] Heh, ',
-};
 
 interface SessionProsodyState {
   turns: number;
@@ -67,6 +60,11 @@ interface SessionProsodyState {
 }
 
 const sessionStates = new Map<string, SessionProsodyState>();
+
+/** Clear per-session micro-disfluency state when a call closes. */
+export function cleanupSonicMicroDisfluencySession(sessionId: string): void {
+  sessionStates.delete(sessionId);
+}
 
 function getSessionState(sessionId: string): SessionProsodyState {
   let st = sessionStates.get(sessionId);
@@ -120,7 +118,26 @@ function countWords(text: string): number {
   return clean ? clean.split(/\s+/).length : 0;
 }
 
+function countFilledPauses(text: string): number {
+  const clean = text.replace(/<[^>]+>|\[[^\]]*\]/g, ' ');
+  return clean.match(FILLED_PAUSE_GLOBAL_RE)?.length ?? 0;
+}
+
+function isFragmentedCallerTurn(callerWords: string): boolean {
+  return countWords(callerWords) < 6 || isIncompleteMidThoughtClause(callerWords);
+}
+
+function recordStreamText(state: SessionProsodyState, text: string): void {
+  state.totalWords += countWords(text);
+  const filled = countFilledPauses(text);
+  if (filled > 0) {
+    state.filledCount += filled;
+    state.lastFilledTurn = state.turns;
+  }
+}
+
 interface TextureInput {
+  readonly sessionId: string;
   readonly leadSpace: string;
   readonly trimmed: string;
   readonly callerWords: string;
@@ -130,6 +147,7 @@ interface TextureInput {
 }
 
 function maybeLaughter({
+  sessionId,
   leadSpace,
   trimmed,
   callerWords,
@@ -146,43 +164,81 @@ function maybeLaughter({
   if (!eligible) return null;
   state.laughCount += 1;
   state.lastLaughTurn = state.turns;
-  const prefix = PERSONA_LAUGH_PREFIX[personaId] ?? PERSONA_LAUGH_PREFIX.ferni;
-  return `${leadSpace}${prefix}${lowerContinuation(trimmed)}`;
+  if (laughCapOn(env)) recordLaugh(sessionId);
+  const { laughPrefix } = personaMicroSpeechProfile(personaId, env);
+  return `${leadSpace}${laughPrefix}${lowerContinuation(trimmed)}`;
 }
 
-function maybeThinkingBeat({ leadSpace, trimmed, state }: TextureInput): string | null {
-  const currentRate = (state.filledCount / Math.max(25, state.totalWords)) * 100;
+function maybeThinkingBeat({
+  leadSpace,
+  trimmed,
+  callerWords,
+  personaId,
+  state,
+  env,
+}: TextureInput): string | null {
+  if (isFragmentedCallerTurn(callerWords)) return null;
+  const profile = personaMicroSpeechProfile(personaId, env);
+  if (profile.fillers.length === 0 || profile.targetFilledPer100W <= 0) return null;
+  const delightOrMicro =
+    flagOn('HUMAN_DELIGHT_PRESENCE', env) ||
+    flagOn('LIVING_SONIC_TEXTURE', env) ||
+    flagOn('HUMAN_MICRO_SPEECH_PROSODY', env);
+  const cooldown = delightOrMicro
+    ? Math.max(3, profile.filledCooldownTurns)
+    : profile.filledCooldownTurns;
+  const projectedRate = ((state.filledCount + 1) / Math.max(40, state.totalWords + 12)) * 100;
   const eligible =
-    state.turns - state.lastFilledTurn >= FILLED_COOLDOWN_TURNS &&
-    currentRate < TARGET_FILLED_PER_100W &&
+    state.turns - state.lastFilledTurn >= cooldown &&
+    projectedRate <= profile.targetFilledPer100W &&
     !ALREADY_FILLED_RE.test(trimmed) &&
+    !ALREADY_REPAIR_RE.test(trimmed) &&
     !INTERJECTION_OPENER_RE.test(trimmed);
   if (!eligible) return null;
-  state.filledCount += 1;
-  state.lastFilledTurn = state.turns;
-  const filler = state.filledCount % 2 === 1 ? 'um' : 'uh';
+  const filler = profile.fillers[state.filledCount % profile.fillers.length];
   const match = REACTION_OPENER_RE.exec(trimmed);
   if (match) return `${leadSpace}${match[1]}, ${filler}, ${lowerContinuation(match[3])}`;
   return `${leadSpace}${filler.charAt(0).toUpperCase() + filler.slice(1)}, ${lowerContinuation(trimmed)}`;
 }
 
-function maybeSelfRepair({ leadSpace, trimmed, state }: TextureInput): string | null {
+function maybeSelfRepair({
+  leadSpace,
+  trimmed,
+  callerWords,
+  personaId,
+  state,
+  env,
+}: TextureInput): string | null {
+  if (isFragmentedCallerTurn(callerWords)) return null;
+  const profile = personaMicroSpeechProfile(personaId, env);
+  if (profile.repairs.length === 0) return null;
   const eligible =
     state.turns >= 2 &&
-    state.turns - state.lastRepairTurn >= REPAIR_COOLDOWN_TURNS &&
+    state.turns - state.lastRepairTurn >= profile.repairCooldownTurns &&
     !ALREADY_REPAIR_RE.test(trimmed);
   if (!eligible) return null;
+  const repair = profile.repairs[state.repairCount % profile.repairs.length];
   state.repairCount += 1;
   state.lastRepairTurn = state.turns;
   const match = REACTION_OPENER_RE.exec(trimmed);
-  if (match) return `${leadSpace}${match[1]}, I mean, ${lowerContinuation(match[3])}`;
-  return `${leadSpace}I mean, ${lowerContinuation(trimmed)}`;
+  if (match) return `${leadSpace}${match[1]}, ${repair}${lowerContinuation(match[3])}`;
+  const capitalized = repair.charAt(0).toUpperCase() + repair.slice(1);
+  return `${leadSpace}${capitalized}${lowerContinuation(trimmed)}`;
+}
+
+function canonicalOpenerKey(raw: string): string {
+  const lower = raw.toLowerCase().trim();
+  if (/^oh(?:\s|$)/.test(lower)) return 'oh';
+  if (/^(?:hmm+|mm+)$/.test(lower)) return 'hmm';
+  if (/^(?:yeah|yep)$/.test(lower)) return 'yeah';
+  if (/^(?:ugh+|ah+|aw+|wow|whoa)$/.test(lower)) return 'interjection';
+  return lower;
 }
 
 function dedupeRepeatedStockOpener(trimmed: string, state: SessionProsodyState): string {
   const match = REACTION_OPENER_RE.exec(trimmed);
   if (!match) return trimmed;
-  const openerKey = match[1].toLowerCase().trim();
+  const openerKey = canonicalOpenerKey(match[1]);
   const rest = match[3].trimStart();
   if (!rest) return trimmed;
   if (state.usedStockOpeners.has(openerKey)) {
@@ -193,6 +249,7 @@ function dedupeRepeatedStockOpener(trimmed: string, state: SessionProsodyState):
 }
 
 function applyOpeningMicroTexture(
+  sessionId: string,
   text: string,
   callerWords: string,
   personaId: string,
@@ -200,11 +257,43 @@ function applyOpeningMicroTexture(
   env: Env
 ): string {
   const trimmedRaw = text.trimStart();
-  if (!trimmedRaw || trimmedRaw.startsWith('<') || trimmedRaw.startsWith('[')) return text;
-  if (CLOSING_RE.test(trimmedRaw) || countWords(trimmedRaw) < 3) return text;
+  if (!trimmedRaw) return text;
   const leadSpace = text.slice(0, text.length - trimmedRaw.length);
+  const tagMatch = LEADING_TAG_PREFIX_RE.exec(trimmedRaw);
+  if (tagMatch) {
+    // v38/v50: Deduplicate stock openers behind leading tags; if the leading tag is only
+    // an SSML prosody tag (`<emotion>`/`<speed>`) rather than `[laughter]`, still allow
+    // budgeted micro-texture on the spoken body.
+    const leadingTag = tagMatch[1];
+    const dedupedBody = dedupeRepeatedStockOpener(tagMatch[2], state);
+    if (
+      leadingTag.trimStart().startsWith('<') &&
+      !CLOSING_RE.test(dedupedBody) &&
+      countWords(dedupedBody) >= 3
+    ) {
+      const taggedInput: TextureInput = {
+        sessionId,
+        leadSpace: `${leadSpace}${leadingTag}`,
+        trimmed: dedupedBody,
+        callerWords,
+        personaId,
+        state,
+        env,
+      };
+      return (
+        maybeLaughter(taggedInput) ??
+        maybeThinkingBeat(taggedInput) ??
+        maybeSelfRepair(taggedInput) ??
+        `${leadSpace}${leadingTag}${dedupedBody}`
+      );
+    }
+    return `${leadSpace}${leadingTag}${dedupedBody}`;
+  }
+  if (trimmedRaw.startsWith('<') || trimmedRaw.startsWith('[')) return text;
+  if (CLOSING_RE.test(trimmedRaw) || countWords(trimmedRaw) < 3) return text;
   const trimmed = dedupeRepeatedStockOpener(trimmedRaw, state);
   const input: TextureInput = {
+    sessionId,
     leadSpace,
     trimmed,
     callerWords,
@@ -227,6 +316,7 @@ function replaceChunkText(chunk: ReplyChunk, nextText: string): ReplyChunk {
 }
 
 function createMicroDisfluencyStream(
+  sessionId: string,
   reader: ReadableStreamDefaultReader<ReplyChunk>,
   callerWords: string,
   personaId: string,
@@ -243,11 +333,18 @@ function createMicroDisfluencyStream(
   ): void => {
     if (pendingChunks.length === 0) return;
     if (applyTexture && pendingText.trim()) {
-      const updated = applyOpeningMicroTexture(pendingText, callerWords, personaId, state, env);
-      state.totalWords += countWords(updated);
+      const updated = applyOpeningMicroTexture(
+        sessionId,
+        pendingText,
+        callerWords,
+        personaId,
+        state,
+        env
+      );
+      recordStreamText(state, updated);
       controller.enqueue(replaceChunkText(pendingChunks[0], updated));
     } else {
-      state.totalWords += countWords(pendingText);
+      recordStreamText(state, pendingText);
       for (const c of pendingChunks) controller.enqueue(c);
     }
     pendingChunks = [];
@@ -272,13 +369,14 @@ function createMicroDisfluencyStream(
           return;
         }
         if (openingDone) {
-          state.totalWords += countWords(text);
+          recordStreamText(state, text);
           controller.enqueue(value);
           return;
         }
         pendingChunks.push(value);
         pendingText += text;
-        if (countWords(pendingText) >= 3 || pendingText.length >= 20) {
+        const spokenPending = pendingText.replace(/<[^>]+>|\[[^\]]*\]/g, ' ').trim();
+        if (countWords(pendingText) >= 3 || spokenPending.length >= 20) {
           flushPending(controller, true);
           return;
         }
@@ -320,5 +418,12 @@ export function withSonicMicroDisfluency<T>(
   }
   const state = getSessionState(sessionId);
   state.turns += 1;
-  return createMicroDisfluencyStream(stream.getReader(), callerWords, personaId, state, env) as T;
+  return createMicroDisfluencyStream(
+    sessionId,
+    stream.getReader(),
+    callerWords,
+    personaId,
+    state,
+    env
+  ) as T;
 }
