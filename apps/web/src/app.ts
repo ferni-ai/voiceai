@@ -171,7 +171,7 @@ import { LINKEDIN_ENABLED } from './config/linkedin.js';
 import { handleOAuthReturns } from './app/oauth-return.js';
 import { offerVoiceReenroll, shouldOfferVoiceReenroll } from './ui/voice-reenroll-card.ui.js';
 import { initVoiceIdBadge } from './ui/voice-id-badge.ui.js';
-import { initSpeakerChangeIndicator } from './ui/speaker-change-indicator.ui.js';
+import { hideSpeakerChangeIndicator, initSpeakerChangeIndicator } from './ui/speaker-change-indicator.ui.js';
 import { initServiceHealthUI } from './ui/service-health.ui.js';
 import {
   disposeTeamInsightsUI,
@@ -755,10 +755,9 @@ class VoiceAIApp {
     presenceUI.setSpeaking(false);
     presenceUI.setListening(false);
     connectionQualityUI.hide();
+    hideSpeakerChangeIndicator();
     transcriptUI.hide();
     onCallEnded(); // face back to neutral, quick actions back, after-call card once per call
-
-    // Clean up game board UI
     void import('./ui/game-board.ui.js')
       .then((m) => m.destroyGameBoard())
       .catch((e) => log.debug('Game board cleanup skipped', e));

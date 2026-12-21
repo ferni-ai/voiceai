@@ -39,6 +39,7 @@ type IndicatorState = 'hidden' | 'suspicious' | 'speaker_changed' | 'verifying';
 /** Animation duration for transitions (exported for consistency with design system) */
 export const ANIMATION_DURATION = 300;
 const AUTO_DISMISS_MS = 10000;
+const SPEAKER_PROMPT_DISMISS_MS = 15000;
 
 // ============================================================================
 // STATE
@@ -48,6 +49,7 @@ let container: HTMLElement | null = null;
 let currentState: IndicatorState = 'hidden';
 let dismissTimeout: ReturnType<typeof setTimeout> | null = null;
 let onVerifyCallback: ((confirmed: boolean) => void) | null = null;
+let isSubmitting = false;
 
 // ============================================================================
 // STYLES
@@ -196,8 +198,25 @@ const styles = `
     transition: opacity var(--duration-fast, 100ms) ease;
   }
   
+  .speaker-change-indicator__btn:focus-visible,
+  .speaker-change-indicator__dismiss:focus-visible {
+    outline: 2px solid var(--color-ferni);
+    outline-offset: 2px;
+    opacity: 1;
+  }
+
   .speaker-change-indicator:hover .speaker-change-indicator__dismiss {
     opacity: 1;
+  }
+
+  @media (hover: none), (pointer: coarse) {
+    .speaker-change-indicator__dismiss {
+      opacity: 1;
+      width: 28px;
+      height: 28px;
+      top: -8px;
+      right: -8px;
+    }
   }
   
   @media (prefers-reduced-motion: reduce) {
@@ -263,6 +282,7 @@ export function cleanupSpeakerChangeIndicator(): void {
   // Clear state
   container = null;
   currentState = 'hidden';
+  isSubmitting = false;
   if (dismissTimeout) {
     clearTimeout(dismissTimeout);
     dismissTimeout = null;
@@ -305,8 +325,9 @@ function showIndicator(state: IndicatorState, title: string, message: string): v
   if (!container) return;
 
   currentState = state;
-  
-  const icon = state === 'verifying' ? ICONS.loader : state === 'speaker_changed' ? ICONS.users : ICONS.user;
+
+  const icon =
+    state === 'verifying' ? ICONS.loader : state === 'speaker_changed' ? ICONS.users : ICONS.user;
   const stateClass = state === 'speaker_changed' ? 'changed' : state;
 
   container.className = `speaker-change-indicator speaker-change-indicator--${stateClass}`;
@@ -317,7 +338,9 @@ function showIndicator(state: IndicatorState, title: string, message: string): v
       <span class="speaker-change-indicator__title">${title}</span>
       <span class="speaker-change-indicator__message">${message}</span>
     </div>
-    ${state === 'speaker_changed' ? `
+    ${
+      state === 'speaker_changed'
+        ? `
       <div class="speaker-change-indicator__actions" role="group">
         <button class="speaker-change-indicator__btn speaker-change-indicator__btn--primary" data-action="yes">
           ${t('accessibility.yesItSMe')}
@@ -326,22 +349,30 @@ function showIndicator(state: IndicatorState, title: string, message: string): v
           ${t('accessibility.someoneNew')}
         </button>
       </div>
-    ` : ''}
+    `
+        : ''
+    }
   `;
 
   // Add event listeners
   container.querySelector('.speaker-change-indicator__dismiss')?.addEventListener('click', hide);
-  container.querySelector('[data-action="yes"]')?.addEventListener('click', () => void handleVerify(true));
-  container.querySelector('[data-action="new"]')?.addEventListener('click', () => void handleVerify(false));
+  container
+    .querySelector('[data-action="yes"]')
+    ?.addEventListener('click', () => void handleVerify(true));
+  container
+    .querySelector('[data-action="new"]')
+    ?.addEventListener('click', () => void handleVerify(false));
 
   // Show with animation
   requestAnimationFrame(() => {
     container?.classList.add('visible');
   });
 
-  // Auto-dismiss for non-critical states
+  // Auto-dismiss both suspicious and speaker_changed prompts so nothing stays pinned forever
   if (state === 'suspicious') {
-    scheduleAutoDismiss();
+    scheduleAutoDismiss(AUTO_DISMISS_MS);
+  } else if (state === 'speaker_changed') {
+    scheduleAutoDismiss(SPEAKER_PROMPT_DISMISS_MS);
   } else {
     clearAutoDismiss();
   }
@@ -360,7 +391,20 @@ function hide(): void {
 }
 
 async function handleVerify(isSameUser: boolean): Promise<void> {
-  const result = await sendSpeakerCheckReply(isSameUser ? 'still_me' : 'someone_new');
+  if (isSubmitting) return;
+  isSubmitting = true;
+  container
+    ?.querySelectorAll<HTMLButtonElement>('.speaker-change-indicator__btn')
+    .forEach((btn) => {
+      btn.disabled = true;
+    });
+
+  let result: 'sent' | 'no-call' | 'failed';
+  try {
+    result = await sendSpeakerCheckReply(isSameUser ? 'still_me' : 'someone_new');
+  } finally {
+    isSubmitting = false;
+  }
   if (result === 'no-call') {
     hide();
     return;
@@ -385,9 +429,9 @@ async function handleVerify(isSameUser: boolean): Promise<void> {
   }
 }
 
-function scheduleAutoDismiss(): void {
+function scheduleAutoDismiss(ms = AUTO_DISMISS_MS): void {
   clearAutoDismiss();
-  dismissTimeout = trackedTimeout(hide, AUTO_DISMISS_MS);
+  dismissTimeout = trackedTimeout(hide, ms);
 }
 
 function clearAutoDismiss(): void {
@@ -453,4 +497,3 @@ export const speakerChangeIndicator = {
 };
 
 export default speakerChangeIndicator;
-
