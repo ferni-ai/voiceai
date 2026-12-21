@@ -20,7 +20,6 @@ export {
   getCachedVocalBaseline,
   isVocalBaselineErased,
   ROLLING_BASELINE_WINDOW_DAYS,
-  updateRollingBaseline,
 } from './rolling-baseline.js';
 
 export {

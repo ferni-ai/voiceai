@@ -150,8 +150,8 @@ export function commitSessionProsodyTurn(
 ): void {
   const hub = hubs.get(session);
   if (!hub) return;
-  const skipBaselineUpdate = isVoiceprintNonOwnerActive(hub.sessionId);
-  const profile = hub.prosody?.summarize(transcript, env, skipBaselineUpdate) ?? null;
+  const skipPersonalBaseline = isVoiceprintNonOwnerActive(hub.sessionId);
+  const profile = hub.prosody?.summarize(transcript, env, skipPersonalBaseline) ?? null;
   if (profile && profile.label !== 'neutral') {
     recordSessionProsodySubtext(hub.sessionId, profile.summary);
   }

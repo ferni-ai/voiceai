@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  cacheVocalBaseline,
   clearCachedVocalBaseline,
   getCachedVocalBaseline,
   isVocalBaselineErased,
+  type VocalBaselineSnapshot,
 } from '../../../intelligence/voice-biomarkers/index.js';
 import { eraseVocalBaselineForUser } from '../../../services/stores/vocal-baseline-store.js';
 import type { PerceptionFrameReport } from '../../../speech/turn-taking/index.js';
@@ -17,6 +19,32 @@ import {
   feedFrontierV5Frame,
 } from '../frontier-v5-frame-hub.js';
 
+const ZERO_PCM = new Int16Array(320);
+
+function makeBaseline(opts: {
+  energyDb: number;
+  speechRateWps: number;
+  sampleCount?: number;
+  pitchSt?: number;
+  breathiness?: number;
+}): VocalBaselineSnapshot {
+  return {
+    schemaVersion: 1,
+    pitchSt: opts.pitchSt ?? 11.4,
+    energyDb: opts.energyDb,
+    speechRateWps: opts.speechRateWps,
+    jitter: 0.012,
+    shimmer: 0.028,
+    breathiness: opts.breathiness ?? 0.14,
+    hnrDb: 18,
+    spectralTiltDb: -2,
+    sampleCount: opts.sampleCount ?? 5,
+    windowDays: 30,
+    updatedAtMs: 1_700_000_000_000,
+    createdAtMs: 1_699_000_000_000,
+  };
+}
+
 function makeReport(opts: {
   energyDb: number;
   speechRate: number;
@@ -26,7 +54,7 @@ function makeReport(opts: {
   sceneEvent?: PerceptionFrameReport['sceneEvent'];
 }): PerceptionFrameReport {
   return {
-    cleanedPcm: new Int16Array(320),
+    cleanedPcm: ZERO_PCM,
     pGenuine: 0.96,
     echoReturnLossDb: 28,
     lagMs: 24,
@@ -63,9 +91,10 @@ const TEST_USERS = [
   'user-pvb-hub',
   'user-pvb-erased',
   'user-pvb-guest-skip',
+  'user-pvb-readonly',
 ];
 
-describe('PERSONAL_VOCAL_BASELINE (unified rolling per-user baseline)', () => {
+describe('PERSONAL_VOCAL_BASELINE (read-only consumer of rolling vocal baseline)', () => {
   afterEach(() => {
     for (const u of TEST_USERS) clearCachedVocalBaseline(u, false);
     clearSessionProsodySubtext('sess-pvb-e2e');
@@ -73,119 +102,118 @@ describe('PERSONAL_VOCAL_BASELINE (unified rolling per-user baseline)', () => {
 
   it('defaults off and leaves AudioProsodySubtextTracker behavior unchanged when off', () => {
     const envOff = { AUDIO_DIRECT_PROSODY_VECTOR: 'on' };
+    cacheVocalBaseline('user-pvb-off', makeBaseline({ energyDb: -12, speechRateWps: 3.5 }));
     const tracker = new AudioProsodySubtextTracker('user-pvb-off');
 
-    for (let i = 0; i < 3; i++) {
-      tracker.observeReport(makeReport({ energyDb: -12, speechRate: 3.5, creak: 0.1 }));
-      tracker.summarize('Tell me about the weekend plan', envOff);
-      tracker.resetTurn();
-    }
-    expect(getCachedVocalBaseline('user-pvb-off')).toBeUndefined();
-
-    // Without personal baseline, a drop to -19 dBFS / 2.5 wps stays neutral against population floors
+    // Without flag on, a drop to -19 dBFS / 2.5 wps stays neutral against population floors
     tracker.observeReport(makeReport({ energyDb: -19, speechRate: 2.5, creak: 0.28 }));
     const drop = tracker.summarize('Yeah work was long today', envOff);
     expect(drop?.label).toBe('neutral');
   });
 
-  it('catches personal energy and pace drops in an energetic caller without poisoning baseline', () => {
+  it('catches personal energy and pace drops in an energetic caller', () => {
     const envOn = {
       AUDIO_DIRECT_PROSODY_VECTOR: 'on',
       PERSONAL_VOCAL_BASELINE: 'on',
     };
+    cacheVocalBaseline('user-pvb-energetic', makeBaseline({ energyDb: -12, speechRateWps: 3.5 }));
     const tracker = new AudioProsodySubtextTracker('user-pvb-energetic');
 
-    // Calibrate 3 clean energetic turns (-12 dBFS, 3.5 wps, creak 0.10)
-    for (let i = 0; i < 3; i++) {
-      tracker.observeReport(makeReport({ energyDb: -12, speechRate: 3.5, creak: 0.1 }));
-      const p = tracker.summarize('Had a great morning walk before meetings', envOn);
-      expect(p?.label).toBe('neutral');
-      tracker.resetTurn();
-    }
-    expect(getCachedVocalBaseline('user-pvb-energetic')?.sampleCount).toBe(3);
-
-    // Turn 4: drops 7 dB and slows ~29% — above population floor (-26 dB / 2.3 wps),
-    // but clearly depleted relative to *their* own voice.
+    // Drops 7 dB and slows ~29%: above population floor (-26 dB / 2.3 wps),
+    // but clearly depleted relative to this caller's own voice.
     tracker.observeReport(makeReport({ energyDb: -19, speechRate: 2.5, creak: 0.28 }));
     const depleted = tracker.summarize('Yeah work was long today', envOn);
     expect(depleted?.label).toBe('heavy_exhausted');
     expect(depleted?.summary).toContain('without mentioning voice metrics or volume');
     tracker.resetTurn();
 
-    // Turn 5: dismissive "I'm fine" with rising F0 (+10) but -6 dB below personal baseline
+    // Dismissive "I'm fine" with rising F0 (+10) but -6 dB below personal baseline
     tracker.observeReport(makeReport({ energyDb: -18, speechRate: 3.2, creak: 0.12, f0Slope: 10 }));
     const guarded = tracker.summarize("I'm fine", envOn);
     expect(guarded?.label).toBe('incongruent_guarded');
     expect(guarded?.summary).toContain(
       'without interrogating or mentioning how their voice sounds'
     );
-
-    // Neither distressed turn poisoned the calibrated healthy baseline
-    const baseline = getCachedVocalBaseline('user-pvb-energetic');
-    expect(baseline?.sampleCount).toBe(3);
-    expect(baseline?.energyDb).toBeCloseTo(-12, 1);
   });
 
-  it('avoids false-positive fatigue reads on a naturally soft-spoken caller', () => {
+  it('avoids false-positive fatigue and guarded-delivery reads on a naturally soft-spoken caller', () => {
     const envOn = {
       AUDIO_DIRECT_PROSODY_VECTOR: 'on',
       PERSONAL_VOCAL_BASELINE: 'on',
     };
+    cacheVocalBaseline('user-pvb-soft', makeBaseline({ energyDb: -27, speechRateWps: 2.1 }));
     const tracker = new AudioProsodySubtextTracker('user-pvb-soft');
 
-    // Naturally soft, unhurried speaker (-27 dBFS, 2.1 wps, mild creak 0.26)
-    for (let i = 0; i < 3; i++) {
-      tracker.observeReport(makeReport({ energyDb: -27, speechRate: 2.1, creak: 0.26 }));
-      tracker.summarize('Reading a quiet book this evening', envOn);
-      tracker.resetTurn();
-    }
-    expect(getCachedVocalBaseline('user-pvb-soft')?.sampleCount).toBe(3);
-
-    // Turn 4 at their normal soft volume and pace (even at population creak threshold 0.36, delta +0.10 < 0.16)
+    // Normal soft volume and pace does not trigger population fatigue floor
     tracker.observeReport(makeReport({ energyDb: -27, speechRate: 2.1, creak: 0.36 }));
     const normal = tracker.summarize('Thinking about cooking pasta tonight', envOn);
     expect(normal?.label).toBe('neutral');
+    tracker.resetTurn();
+
+    // Routine "I'm fine" at their normal soft volume with lively rising F0 and low creak stays neutral
+    tracker.observeReport(makeReport({ energyDb: -27, speechRate: 2.1, creak: 0.12, f0Slope: 12 }));
+    const routineDismissive = tracker.summarize("I'm fine", envOn);
+    expect(routineDismissive?.label).toBe('neutral');
   });
 
-  it('respects GDPR account erasure via eraseVocalBaselineForUser and refuses post-erase writes', async () => {
+  it('never mutates pitchSt, breathiness, or sampleCount in the shared biomarker baseline', () => {
     const envOn = {
       AUDIO_DIRECT_PROSODY_VECTOR: 'on',
       PERSONAL_VOCAL_BASELINE: 'on',
     };
-    const tracker = new AudioProsodySubtextTracker('user-pvb-erased');
+    const seeded = makeBaseline({
+      energyDb: -14,
+      speechRateWps: 3.4,
+      sampleCount: 6,
+      pitchSt: 13.75,
+      breathiness: 0.09,
+    });
+    cacheVocalBaseline('user-pvb-readonly', seeded);
+    const tracker = new AudioProsodySubtextTracker('user-pvb-readonly');
 
-    for (let i = 0; i < 3; i++) {
-      tracker.observeReport(makeReport({ energyDb: -12, speechRate: 3.5, creak: 0.1 }));
-      tracker.summarize('Normal morning update', envOn);
-      tracker.resetTurn();
-    }
-    expect(getCachedVocalBaseline('user-pvb-erased')?.sampleCount).toBe(3);
+    tracker.observeReport(makeReport({ energyDb: -22, speechRate: 2.3, creak: 0.42 }));
+    tracker.summarize('Long day', envOn);
+    tracker.resetTurn();
 
-    // Erase account vocal baseline
+    tracker.observeReport(makeReport({ energyDb: -13, speechRate: 3.6, creak: 0.38 }));
+    tracker.summarize('Feeling better now', envOn);
+
+    const after = getCachedVocalBaseline('user-pvb-readonly');
+    expect(after).toEqual(seeded);
+    expect(after?.pitchSt).toBe(13.75);
+    expect(after?.breathiness).toBe(0.09);
+    expect(after?.sampleCount).toBe(6);
+  });
+
+  it('respects GDPR account erasure via eraseVocalBaselineForUser and stays empty after erase', async () => {
+    const envOn = {
+      AUDIO_DIRECT_PROSODY_VECTOR: 'on',
+      PERSONAL_VOCAL_BASELINE: 'on',
+    };
+    cacheVocalBaseline('user-pvb-erased', makeBaseline({ energyDb: -12, speechRateWps: 3.5 }));
+    expect(getCachedVocalBaseline('user-pvb-erased')?.sampleCount).toBe(5);
+
     await eraseVocalBaselineForUser('user-pvb-erased', null);
     expect(isVocalBaselineErased('user-pvb-erased')).toBe(true);
     expect(getCachedVocalBaseline('user-pvb-erased')).toBeUndefined();
 
-    // Live session after erase must NOT re-create the baseline or use erased state
+    const tracker = new AudioProsodySubtextTracker('user-pvb-erased');
     tracker.observeReport(makeReport({ energyDb: -19, speechRate: 2.5, creak: 0.28 }));
     const postEraseDrop = tracker.summarize('Yeah work was long today', envOn);
     expect(postEraseDrop?.label).toBe('neutral');
-    tracker.resetTurn();
-
-    tracker.observeReport(makeReport({ energyDb: -12, speechRate: 3.5, creak: 0.1 }));
-    tracker.summarize('Another clean turn after erase', envOn);
     expect(getCachedVocalBaseline('user-pvb-erased')).toBeUndefined();
   });
 
-  it('skips baseline updates when skipBaselineUpdate is true (non-owner on shared mic)', () => {
+  it('skips personal baseline when skipPersonalBaseline is true (non-owner on shared mic)', () => {
     const envOn = {
       AUDIO_DIRECT_PROSODY_VECTOR: 'on',
       PERSONAL_VOCAL_BASELINE: 'on',
     };
+    cacheVocalBaseline('user-pvb-guest-skip', makeBaseline({ energyDb: -12, speechRateWps: 3.5 }));
     const tracker = new AudioProsodySubtextTracker('user-pvb-guest-skip');
-    tracker.observeReport(makeReport({ energyDb: -12, speechRate: 3.5, creak: 0.1 }));
-    tracker.summarize('Guest speaking on shared mic', envOn, true);
-    expect(getCachedVocalBaseline('user-pvb-guest-skip')).toBeUndefined();
+    tracker.observeReport(makeReport({ energyDb: -19, speechRate: 2.5, creak: 0.28 }));
+    const guestTurn = tracker.summarize('Guest speaking on shared mic', envOn, true);
+    expect(guestTurn?.label).toBe('neutral');
   });
 
   it('wires end-to-end through attachFrontierV5FrameHub into consumeSessionProsodySubtext', () => {
@@ -193,6 +221,7 @@ describe('PERSONAL_VOCAL_BASELINE (unified rolling per-user baseline)', () => {
       AUDIO_DIRECT_PROSODY_VECTOR: 'on',
       PERSONAL_VOCAL_BASELINE: 'on',
     };
+    cacheVocalBaseline('user-pvb-hub', makeBaseline({ energyDb: -11, speechRateWps: 3.6 }));
     const session = {};
     const detach = attachFrontierV5FrameHub({
       session,
@@ -200,17 +229,6 @@ describe('PERSONAL_VOCAL_BASELINE (unified rolling per-user baseline)', () => {
       userId: 'user-pvb-hub',
       env: envOn,
     });
-
-    for (let i = 0; i < 3; i++) {
-      feedFrontierV5Frame(
-        session,
-        makeReport({ energyDb: -11, speechRate: 3.6, creak: 0.08 }),
-        0.1,
-        false,
-        i * 1000
-      );
-      commitSessionProsodyTurn(session, 'Feeling energized after that run', envOn);
-    }
 
     feedFrontierV5Frame(
       session,

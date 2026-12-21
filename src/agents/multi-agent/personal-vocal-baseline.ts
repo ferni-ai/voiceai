@@ -1,23 +1,24 @@
 /**
  * Per-User Personal Vocal Baseline Deltas (`PERSONAL_VOCAL_BASELINE`, off by default).
  *
- * Builds directly on the single per-caller rolling baseline store
- * (`intelligence/voice-biomarkers/rolling-baseline.ts`, which is cleared and blocked by
- * `eraseVocalBaselineForUser` on GDPR account erasure) so `AudioProsodySubtextTracker`
- * detects shifts relative to *this* caller's own voice rather than fixed population constants:
+ * Strictly read-only consumer of the single per-caller rolling baseline cache
+ * (`intelligence/voice-biomarkers/rolling-baseline.ts`, populated by the voice-biomarkers
+ * sidecar from real acoustic measurements and cleared/blocked by `eraseVocalBaselineForUser`
+ * on GDPR account erasure).
+ *
+ * Compares only the two matching scalar dimensions (`energyDb` and `speechRateWps`) so
+ * `AudioProsodySubtextTracker` detects shifts relative to *this* caller's own voice:
  * - Catches energy/pace drops in naturally energetic speakers that population floors miss.
- * - Avoids false-positive fatigue reads on naturally soft-spoken callers.
- * - Zero separate store, zero raw audio persistence, zero writes after erasure or on distressed/guest turns.
+ * - Avoids false-positive fatigue or guarded-delivery reads on naturally soft-spoken callers.
+ * - Never writes to or mutates the shared rolling baseline cache (`pitchSt`, `breathiness`,
+ *   `jitter`, `shimmer`, and `sampleCount` are untouched).
  *
  * @module agents/multi-agent/personal-vocal-baseline
  */
 
 import { flagOn, type Env } from '../../config/env-flag.js';
 import {
-  cacheVocalBaseline,
   getCachedVocalBaseline,
-  isVocalBaselineErased,
-  updateRollingBaseline,
   type VocalBaselineSnapshot,
 } from '../../intelligence/voice-biomarkers/index.js';
 
@@ -28,7 +29,6 @@ function personalVocalBaselineOn(env: Env = process.env): boolean {
 interface VocalTurnScalars {
   readonly energyDb: number;
   readonly speechRateWps: number;
-  readonly glottalCreak: number;
 }
 
 export interface PersonalBaselineDelta {
@@ -36,34 +36,28 @@ export interface PersonalBaselineDelta {
   readonly baseline: VocalBaselineSnapshot;
   readonly deltaEnergyDb: number;
   readonly speechRateRatio: number;
-  readonly deltaCreak: number;
   readonly personalEnergyDrop: boolean;
   readonly personalSlowdown: boolean;
-  readonly personalCreakRise: boolean;
   readonly isNaturallySoft: boolean;
 }
 
 const MIN_CALIBRATED_TURNS = 3;
 const ENERGY_DROP_DB = -5;
 const SLOWDOWN_RATIO = 0.78;
-const CREAK_RISE_DELTA = 0.16;
 const NATURALLY_SOFT_DB = -25;
-const TURN_VOICED_MS = 2000;
-const DEFAULT_PITCH_HZ = 150;
 
 function isValidScalars(s: VocalTurnScalars): boolean {
   return (
     Number.isFinite(s.energyDb) &&
     Number.isFinite(s.speechRateWps) &&
-    Number.isFinite(s.glottalCreak) &&
     s.energyDb > -80 &&
     s.energyDb <= 0
   );
 }
 
 /**
- * Compare one turn's acoustic scalars against the caller's rolling baseline snapshot
- * without mutating it. Returns `null` when flag is off, user is erased, or uncalibrated.
+ * Read-only comparison of one turn's `energyDb` and `speechRateWps` against the caller's
+ * rolling biomarker baseline. Returns `null` when flag is off, user is erased, or uncalibrated.
  */
 export function evaluatePersonalVocalDelta(
   userId: string | undefined,
@@ -80,51 +74,14 @@ export function evaluatePersonalVocalDelta(
     baseRate > 0.5 && sample.speechRateWps > 0
       ? Math.round((sample.speechRateWps / baseRate) * 100) / 100
       : 1;
-  const deltaCreak = Math.round((sample.glottalCreak - baseline.breathiness) * 100) / 100;
 
   return {
     calibrated: true,
     baseline,
     deltaEnergyDb,
     speechRateRatio,
-    deltaCreak,
     personalEnergyDrop: deltaEnergyDb <= ENERGY_DROP_DB,
     personalSlowdown: speechRateRatio <= SLOWDOWN_RATIO,
-    personalCreakRise: deltaCreak >= CREAK_RISE_DELTA,
     isNaturallySoft: baseline.energyDb <= NATURALLY_SOFT_DB,
   };
-}
-
-/**
- * Fold a clean owner turn into the shared rolling vocal baseline cache.
- * No-op when `PERSONAL_VOCAL_BASELINE` is off, `skipUpdate` is true, or user is erased.
- */
-export function updatePersonalVocalBaseline(
-  userId: string | undefined,
-  sample: VocalTurnScalars,
-  skipUpdate: boolean,
-  env: Env = process.env,
-  nowMs: number = Date.now()
-): void {
-  if (
-    !personalVocalBaselineOn(env) ||
-    !userId ||
-    skipUpdate ||
-    !isValidScalars(sample) ||
-    isVocalBaselineErased(userId)
-  ) {
-    return;
-  }
-  const existing = getCachedVocalBaseline(userId) ?? null;
-  const updated = updateRollingBaseline(existing, {
-    timestampMs: nowMs,
-    voicedMs: TURN_VOICED_MS,
-    pitchHz: DEFAULT_PITCH_HZ,
-    energyDb: sample.energyDb,
-    speechRateWps: sample.speechRateWps > 0 ? sample.speechRateWps : undefined,
-    jitter: existing?.jitter ?? 0.01,
-    shimmer: existing?.shimmer ?? 0.03,
-    breathiness: Math.max(0, Math.min(1, sample.glottalCreak)),
-  });
-  if (updated) cacheVocalBaseline(userId, updated);
 }

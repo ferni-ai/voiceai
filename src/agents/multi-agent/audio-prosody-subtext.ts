@@ -19,7 +19,6 @@ import { flagOn, type Env } from '../../config/env-flag.js';
 import type { AcousticSceneCue, PerceptionFrameReport } from '../../speech/turn-taking/index.js';
 import {
   evaluatePersonalVocalDelta,
-  updatePersonalVocalBaseline,
   type PersonalBaselineDelta,
 } from './personal-vocal-baseline.js';
 
@@ -71,36 +70,29 @@ interface ProsodySignals {
 function isGuardedDelivery(p: ProsodySignals): boolean {
   if (p.scene === 'sniffle_or_cry') return true;
   if (!DISMISSIVE_TEXT_RE.test(p.transcript.trim())) return false;
+  const flatOrFalling = p.f0Slope <= -12 || Math.abs(p.f0Slope) <= 6;
   if (p.personalDelta?.calibrated) {
-    if (
-      p.personalDelta.personalEnergyDrop ||
-      p.personalDelta.personalCreakRise ||
-      p.personalDelta.personalSlowdown
-    ) {
+    if (p.personalDelta.personalEnergyDrop || p.personalDelta.personalSlowdown) {
       return true;
     }
+    if (p.personalDelta.isNaturallySoft) {
+      return p.creak >= 0.32 || flatOrFalling;
+    }
   }
-  const flatOrFalling = p.f0Slope <= -12 || Math.abs(p.f0Slope) <= 6;
   return p.energyDb <= -26 || p.creak >= 0.32 || flatOrFalling;
 }
 
 function classifyPersonalDelta(
   delta: PersonalBaselineDelta
 ): { readonly label: ProsodySubtextProfile['label']; readonly read: string } | null {
-  const personalDepleted =
-    (delta.personalEnergyDrop && (delta.personalSlowdown || delta.personalCreakRise)) ||
-    (delta.personalSlowdown && delta.personalCreakRise);
-  if (personalDepleted) {
+  if (delta.personalEnergyDrop && delta.personalSlowdown) {
     return {
       label: 'heavy_exhausted',
-      read: 'noticeably lower energy and slower pacing than their usual voice — keep tone warm, calm, and unhurried without mentioning voice metrics or volume',
+      read: 'noticeably lower energy and slower pacing than their usual voice, keep tone warm, calm, and unhurried without mentioning voice metrics or volume',
     };
   }
   const withinSoftNormal =
-    delta.isNaturallySoft &&
-    !delta.personalEnergyDrop &&
-    !delta.personalSlowdown &&
-    !delta.personalCreakRise;
+    delta.isNaturallySoft && !delta.personalEnergyDrop && !delta.personalSlowdown;
   return withinSoftNormal
     ? { label: 'neutral', read: 'steady conversational vocal delivery' }
     : null;
@@ -113,7 +105,7 @@ function classifyProsodyLabel(p: ProsodySignals): {
   const delta = p.personalDelta?.calibrated ? p.personalDelta : null;
   if (isGuardedDelivery(p)) {
     const suffix = delta
-      ? ' — quieter or tighter than their usual voice; soften pace and respond gently without interrogating or mentioning how their voice sounds'
+      ? ', quieter or slower than their usual voice, soften pace and respond gently without interrogating or mentioning how their voice sounds'
       : ' — respond gently without interrogating';
     return {
       label: 'incongruent_guarded',
@@ -187,7 +179,7 @@ export class AudioProsodySubtextTracker {
   summarize(
     transcript: string,
     env: Env = process.env,
-    skipBaselineUpdate = false
+    skipPersonalBaseline = false
   ): ProsodySubtextProfile | null {
     if (!audioDirectProsodyVectorOn(env) || this.samples.length === 0) return null;
 
@@ -203,10 +195,9 @@ export class AudioProsodySubtextTracker {
     const trailingInhale = this.samples[n - 1]?.hasTrailingInhale ?? false;
     const scene = this.lastSceneEvent;
 
-    const scalars = { energyDb, speechRateWps: rate, glottalCreak: creak };
-    const personalDelta = skipBaselineUpdate
+    const personalDelta = skipPersonalBaseline
       ? null
-      : evaluatePersonalVocalDelta(this.userId, scalars, env);
+      : evaluatePersonalVocalDelta(this.userId, { energyDb, speechRateWps: rate }, env);
 
     const { label, read } = classifyProsodyLabel({
       transcript,
@@ -219,11 +210,6 @@ export class AudioProsodySubtextTracker {
       scene,
       personalDelta,
     });
-
-    // Fold only clean, non-distressed owner turns into the caller's rolling baseline
-    const isDistressed =
-      scene === 'sniffle_or_cry' || label === 'incongruent_guarded' || label === 'heavy_exhausted';
-    updatePersonalVocalBaseline(this.userId, scalars, skipBaselineUpdate || isDistressed, env);
 
     const summary =
       `Acoustic prosody (${label}: F0 slope ${f0Slope} Hz/s, creak ${creak}, ${energyDb} dBFS, ` +
