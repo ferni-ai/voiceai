@@ -94,7 +94,7 @@ import {
   resetCrisisClassifierCache,
   type CrisisGenerateFn,
 } from '../../../services/safety/crisis-classifier.js';
-import { recordCrisisEvent } from '../../../services/safety/index.js';
+import { recordCrisisEvent } from '../../../services/safety/adapters/index.js';
 import { bindSessionUser, heldAfter, resetMinorCare } from '../../../utils/minor-care.js';
 import { gatedReply } from '../../personas/crisis-gate.js';
 import { resetCrisisEventRecords } from '../crisis-event-record.js';

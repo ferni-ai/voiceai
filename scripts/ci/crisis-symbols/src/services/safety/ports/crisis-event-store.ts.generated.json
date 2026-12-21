@@ -1,0 +1,5 @@
+{
+  "exported": ["CrisisReader", "StoredCrisisEvent"],
+  "screened": ["CrisisReader", "StoredCrisisEvent"],
+  "previouslyScreened": ["CrisisReader", "StoredCrisisEvent"]
+}

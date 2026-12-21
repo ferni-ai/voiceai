@@ -273,6 +273,7 @@ export const LAYER_MAP: Record<string, string> = {
     'observability',
     'instrument.ts',
     'security/confidential-tee',
+    'services/safety/adapters',
   ]),
   ...under('src/speech', 'L1', ['tts-gateway', 'providers', 'sonata', 'tts']),
   ...under('src/memory', 'L1', ['storage', 'vectors', 'firestore-vector-store']),

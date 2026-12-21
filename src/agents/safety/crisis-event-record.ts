@@ -102,7 +102,7 @@ function recordOnce(session: unknown, reader: CrisisReader, kind?: CrisisEventKi
   const { crisisType, severity } = kind ?? { crisisType: 'suicidal_ideation', severity: 'high' };
   if (mode === 'shadow') return log.info({ ...at, severity }, 'Crisis event (shadow)');
   const event = { ...ids, userId: ids.userId, crisisType, severity, reader };
-  import('../../services/safety/index.js')
+  import('../../services/safety/adapters/index.js')
     .then(async ({ recordCrisisEvent }) => recordCrisisEvent({ ...event, resourcesProvided: true }))
     // recordCrisisEvent never throws; this is the module failing to load
     .catch(() => log.warn(at, 'Crisis event not recorded: safety module unavailable'));
