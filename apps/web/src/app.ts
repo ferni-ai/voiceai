@@ -138,10 +138,11 @@ import { initI18n, t } from './i18n/index.js';
 import { createConversationStarter, START_CONVERSATION_EVENTS } from './app/conversation-starter.js';
 import { bindPanelOpeners } from './app/panel-openers.js';
 import { openPanelFromUrl } from './services/notification-navigation.js';
-import { isPanelEventVisible, isPanelVisible } from './config/menu-visibility.js';
+import { isMenuActionVisible, isPanelEventVisible, isPanelVisible } from './config/menu-visibility.js';
 import { bindStaticDom } from './i18n/static-dom.js';
 import { bindLocaleRefresh } from './app/locale-refresh.js';
 import { installDialogFocus } from './utils/dialog-focus.js';
+import { installVisualViewportVars } from './utils/visual-viewport.js';
 import { tp } from './i18n/plural.js';
 // Demo data for testing without backend
 import {
@@ -425,6 +426,7 @@ class VoiceAIApp {
       bindStaticDom(); // index.html text marked with data-i18n
       bindLocaleRefresh(); // a no-reload language change finishes with a reload
       installDialogFocus(); // focus into, around and back out of every modal
+      this.registerLazyDisposer(installVisualViewportVars());
       checkReferralFromUrl(); // before the sign-in gate and the waitlist: a friend who waits keeps the code
       // Require sign-in, like iOS; await it so an existing session is restored
       const authState = await initializeAuth();
@@ -1174,11 +1176,9 @@ class VoiceAIApp {
       const { initMemoryLaneUI } = await import('./ui/memory-lane.ui.js');
       initMemoryLaneUI();
     });
-    // 📊 Pattern Insights - behavioral patterns visualization
-    this.deferredInit('PatternInsightsUI', 600, async () => {
-      const { initPatternInsightsUI } = await import('./ui/pattern-insights.ui.js');
-      initPatternInsightsUI();
-    });
+    if (isMenuActionVisible('patterns')) {
+      this.deferredInit('PatternInsightsUI', 600, async () => { (await import('./ui/pattern-insights.ui.js')).initPatternInsightsUI(); });
+    }
     // 💭 Check-in Badge - shows when Ferni is thinking of you
     this.deferredInit('CheckinBadgeUI', 700, async () => {
       const { initCheckinBadgeUI } = await import('./ui/checkin-badge.ui.js');
@@ -1210,11 +1210,9 @@ class VoiceAIApp {
         }
       }) as EventListener);
     });
-    // 🧠 Knowledge Quiz - "How Well Do You Know Me?" game
-    this.deferredInit('KnowledgeQuizUI', 800, async () => {
-      const { initKnowledgeQuizUI } = await import('./ui/knowledge-quiz.ui.js');
-      initKnowledgeQuizUI();
-    });
+    if (isMenuActionVisible('knowledge-quiz')) {
+      this.deferredInit('KnowledgeQuizUI', 800, async () => { (await import('./ui/knowledge-quiz.ui.js')).initKnowledgeQuizUI(); });
+    }
     // 📔 Growth Journal - auto-generated reflections on your journey
     this.deferredInit('GrowthJournalUI', 900, async () => { (await import('./ui/growth-journal.ui.js')).initGrowthJournalUI(); });
     this.deferredInit('YourPeopleUI', 400, async () => { (await import('./ui/your-people.ui.js')).initYourPeopleUI(); });
