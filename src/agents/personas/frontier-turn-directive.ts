@@ -4,7 +4,7 @@
  * Reads `bogle_users/{uid}/frontier_cognitive/state` once per call lazily via a
  * WeakMap (same zero-latency pattern as `style-profile.ts`): turn 1 starts the
  * read and returns `''`, subsequent turns compute `buildFrontierTurnDirective`
- * synchronously from the cached state.
+ * synchronously from the cached state. A user with no stored state gets no directive.
  *
  * Strictly off unless `FRONTIER_COGNITIVE_LOOP=on` (byte-identical off behavior),
  * fails closed for minor-held / safety-held sessions (`writeHeld`), and is
@@ -20,7 +20,7 @@ import { flagOn, type Env } from '../../config/env-flag.js';
 import {
   buildFrontierTurnDirective,
   isValidUserId,
-  loadUserCognitiveState,
+  loadStoredCognitiveState,
 } from '../../services/cognitive-loop/index.js';
 import { writeHeld } from '../../utils/minor-care.js';
 import { createLogger } from '../../utils/safe-logger.js';
@@ -28,7 +28,8 @@ import { createLogger } from '../../utils/safe-logger.js';
 const log = createLogger({ module: 'FrontierTurnDirective' });
 
 type CognitiveState = Parameters<typeof buildFrontierTurnDirective>[0];
-type SessionCacheEntry = { state: CognitiveState } | { loading: Promise<void> } | { failed: true };
+type SessionCacheEntry =
+  { state: CognitiveState } | { loading: Promise<void> } | { failed: true } | { absent: true };
 
 const sessionStates = new WeakMap<object, SessionCacheEntry>();
 
@@ -76,9 +77,11 @@ export function frontierTurnHint(
 
   const cached = sessionStates.get(session);
   if (!cached) {
-    const loading = loadUserCognitiveState(userId, opts?.dbOverride)
+    // Only a stored state steers a turn: a caller who never used the loop gets no directive
+    // (the default state would ask every ordinary turn for a two-minute next step).
+    const loading = loadStoredCognitiveState(userId, opts?.dbOverride)
       .then((state) => {
-        sessionStates.set(session, { state });
+        sessionStates.set(session, state ? { state } : { absent: true });
       })
       .catch((err: unknown) => {
         sessionStates.set(session, { failed: true });
@@ -91,7 +94,7 @@ export function frontierTurnHint(
     return '';
   }
 
-  if ('loading' in cached || 'failed' in cached) return '';
+  if (!('state' in cached)) return '';
 
   const directive = buildFrontierTurnDirective(cached.state, {
     utteranceText,

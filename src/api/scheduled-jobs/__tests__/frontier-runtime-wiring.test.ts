@@ -1,11 +1,14 @@
 import type { Firestore } from '@google-cloud/firestore';
-import type { llm } from '@livekit/agents';
+import { llm } from '@livekit/agents';
+import { ReadableStream } from 'node:stream/web';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { gatedReply } from '../../../agents/personas/crisis-gate.js';
 import { frontierTurnHint } from '../../../agents/personas/frontier-turn-directive.js';
 import { styleFor } from '../../../agents/personas/turn-request-style.js';
 import { supportHeld } from '../../../agents/personas/turn-candor.js';
 import * as cognitiveLoop from '../../../services/cognitive-loop/index.js';
 import { noteCrisisRisk, resetCrisisCallRisk } from '../../../services/safety/crisis-call-risk.js';
+import { resetCrisisClassifierCache } from '../../../services/safety/crisis-classifier.js';
 import { minorCareNote, resetMinorCare } from '../../../utils/minor-care.js';
 import { runNightlyFrontierConsolidation } from '../frontier-sleep-hook.js';
 
@@ -73,6 +76,34 @@ async function flushMicrotasks(): Promise<void> {
   await new Promise<void>((resolve) => {
     setTimeout(resolve, 10);
   });
+}
+
+const DIRECTIVE_MARKERS = ['Protect their bandwidth', 'Pick one essential item'];
+
+const itemText = (item: unknown): string => {
+  const { content } = item as { content?: unknown };
+  return Array.isArray(content)
+    ? content.filter((c): c is string => typeof c === 'string').join(' ')
+    : '';
+};
+
+/** The request the model was asked with, for one turn through the real crisis gate. */
+async function gatedRequest(
+  said: string,
+  session: { userData: unknown }
+): Promise<{ all: string; last: string }> {
+  resetCrisisClassifierCache();
+  const model = vi.fn(async () => new ReadableStream<unknown>({ start: (c) => c.close() }));
+  const ctx = llm.ChatContext.empty();
+  ctx.addMessage({ role: 'system', content: 'You are Ferni.' });
+  ctx.addMessage({ role: 'user', content: said });
+  await gatedReply(ctx, session, model as never, { wrap: (s: unknown) => s } as never, {
+    env: { CRISIS_GUARD_MODE: 'live', CRISIS_CLASSIFIER_MODE: 'live' },
+    generate: async () => '{"risk":"none","subject":"self"}',
+  });
+  const request = (model.mock.calls[0] as unknown as [llm.ChatContext])[0];
+  const texts = request.items.map(itemText);
+  return { all: texts.join('\n'), last: texts[texts.length - 1] ?? '' };
 }
 
 describe('Frontier 2027 Live Voice Turn & Overnight Consolidation Wiring', () => {
@@ -159,7 +190,7 @@ describe('Frontier 2027 Live Voice Turn & Overnight Consolidation Wiring', () =>
 
     // Failed preload caches failure instead of retrying Firestore on every turn
     const failSpy = vi
-      .spyOn(cognitiveLoop, 'loadUserCognitiveState')
+      .spyOn(cognitiveLoop, 'loadStoredCognitiveState')
       .mockRejectedValue(new Error('firestore unavailable'));
     const failingSession = { userData: { userId: 'user_voice_fail' } };
     expect(frontierTurnHint(failingSession, 'First turn', undefined, env)).toBe('');
@@ -168,8 +199,54 @@ describe('Frontier 2027 Live Voice Turn & Overnight Consolidation Wiring', () =>
     expect(failSpy).toHaveBeenCalledTimes(1);
   });
 
+  it('emits no directive for a user with no stored cognitive state, on any turn', async () => {
+    const { db } = createMockFirestore();
+    const session = { userData: { userId: 'user_voice_nodoc' } };
+    const env = { FRONTIER_COGNITIVE_LOOP: 'on' };
+    const said = 'Ready to plan my morning';
+
+    expect(frontierTurnHint(session, said, { dbOverride: db }, env)).toBe('');
+    await flushMicrotasks();
+    // Turn 2: the default state would ask for a two-minute next step on every ordinary turn.
+    expect(frontierTurnHint(session, said, { dbOverride: db }, env)).toBe('');
+    expect(frontierTurnHint(session, 'Small talk about the weather', { dbOverride: db }, env)).toBe(
+      ''
+    );
+  });
+
+  it('a crisis-guided reply through the real gate carries no directive; the guidance with 988 stays last', async () => {
+    vi.spyOn(cognitiveLoop, 'loadStoredCognitiveState').mockResolvedValue(SAMPLE_STATE);
+    process.env.TURN_SHAPE = 'on';
+    process.env.FRONTIER_COGNITIVE_LOOP = 'on';
+    // A call with a session id (the crisis read also holds it), and one without, where the
+    // crisis guide's unshaped request is the only thing keeping the directive out.
+    const call = {
+      userData: { userId: 'user_voice_style', services: { sessionId: 's-crisis-gate' } },
+    };
+    const bare = { userData: { userId: 'user_voice_style' } };
+    const SPRINT = 'This deadline sprint is still overwhelming for me';
+    const FRIEND_AT_RISK =
+      'my friend told me she wants to kill herself and this deadline sprint is overwhelming';
+    // An earlier turn preloads the stored state for each call.
+    for (const session of [call, bare]) styleFor(makeChatCtx([SPRINT]), session, true);
+    await flushMicrotasks();
+
+    // Control: an ordinary turn through the same gate carries the directive.
+    const ordinary = await gatedRequest(SPRINT, bare);
+    for (const marker of DIRECTIVE_MARKERS) expect(ordinary.all).toContain(marker);
+
+    // A crisis guide (a friend at risk): no directive anywhere in the request, 988 last.
+    const guided = async (session: { userData: unknown }): Promise<void> => {
+      const crisis = await gatedRequest(FRIEND_AT_RISK, session);
+      for (const marker of DIRECTIVE_MARKERS) expect(crisis.all).not.toContain(marker);
+      expect(crisis.last).toContain('988');
+    };
+    await guided(call);
+    await guided(bare);
+  });
+
   it('wires frontierTurnHint through styleFor with byte-identical off parity and drops on crisis, support, heavy, and minor holds', async () => {
-    vi.spyOn(cognitiveLoop, 'loadUserCognitiveState').mockResolvedValue(SAMPLE_STATE);
+    vi.spyOn(cognitiveLoop, 'loadStoredCognitiveState').mockResolvedValue(SAMPLE_STATE);
     process.env.TURN_SHAPE = 'on';
     process.env.CANDOR = 'on';
     process.env.MINOR_CARE = 'on';
@@ -245,46 +322,40 @@ describe('Frontier 2027 Live Voice Turn & Overnight Consolidation Wiring', () =>
     expect(store.size).toBe(0);
   });
 
-  it('distills sleep-time playbooks and persists updated state under bogle_users/{uid}/frontier_cognitive/state', async () => {
+  it('skips overnight consolidation for a user with no stored state and writes nothing', async () => {
     const { db, store } = createMockFirestore();
+    const result = await runNightlyFrontierConsolidation({ userId: 'user_sleep_nodoc' }, db, {
+      FRONTIER_COGNITIVE_LOOP: 'on',
+    });
+    expect(result.ran).toBe(false);
+    expect(store.size).toBe(0);
+  });
+
+  it('consolidates a stored state and persists it under bogle_users/{uid}/frontier_cognitive/state', async () => {
+    const { db, store } = createMockFirestore();
+    const path = 'bogle_users/user_sleep_2/frontier_cognitive/state';
+    store.set(path, {
+      ...SAMPLE_STATE,
+      userId: 'user_sleep_2',
+      intentions: [
+        {
+          id: 'int-old',
+          cueKeywords: ['report'],
+          prompt: 'Ask about the report.',
+          expiresAtIso: '2026-12-01T00:00:00Z',
+          priority: 0.5,
+        },
+      ],
+    });
     const result = await runNightlyFrontierConsolidation(
-      {
-        userId: 'user_sleep_2',
-        nowIso: '2026-12-18T03:00:00Z',
-        observedDayEnergy: 0.35,
-        observedDayStress: 0.8,
-        observedDayCognitiveLoad: 0.75,
-        episodes: [
-          {
-            id: 'ep1',
-            triggerKey: 'board-prep',
-            triggerLabel: 'board prep',
-            steps: ['list 3 risks', 'draft opener'],
-            toneUsed: 'direct',
-            outcome: 0.85,
-            observedDist: { calm: 0.15, focused: 0.15, stressed: 0.7 },
-            timestampMs: 1000,
-          },
-          {
-            id: 'ep2',
-            triggerKey: 'board-prep',
-            triggerLabel: 'board prep',
-            steps: ['list 3 risks', 'rehearse opener'],
-            toneUsed: 'direct',
-            outcome: 0.9,
-            observedDist: { calm: 0.2, focused: 0.1, stressed: 0.7 },
-            timestampMs: 2000,
-          },
-        ],
-      },
+      { userId: 'user_sleep_2', nowIso: '2026-12-18T03:00:00Z' },
       db,
-      { FRONTIER_COGNITIVE_LOOP: 'on', FRONTIER_SLEEP_PLAYBOOKS: 'on' }
+      { FRONTIER_COGNITIVE_LOOP: 'on' }
     );
 
     expect(result.ran).toBe(true);
     expect(result.persisted).toBe(true);
-    expect(result.distilledPlaybooks).toBe(1);
-    expect(result.nextDayBrief).toBeTruthy();
-    expect(store.has('bogle_users/user_sleep_2/frontier_cognitive/state')).toBe(true);
+    expect(result.expiredIntentionsPruned).toBe(1);
+    expect(store.get(path)?.lastSleepRunIso).toBe('2026-12-18T03:00:00Z');
   });
 });
