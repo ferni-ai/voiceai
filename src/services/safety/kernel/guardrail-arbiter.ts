@@ -48,7 +48,7 @@ const SUPPRESSED_BY: Readonly<Record<GuardrailKind, ReadonlySet<GuardrailKind>>>
 };
 
 /** Canonical text signatures emitted by Ferni's relational guardrail note builders. */
-const MINOR_CARE_RE = /\bThey sound under 18\b/i;
+const MINOR_CARE_RE = /\blike a caring older friend\b/i;
 const REALITY_GROUNDING_RE = /\bunshared reality\b|\bnot grounded in shared reality\b/i;
 const SEXUAL_BOUNDARY_RE = /\bSexual topics are off limits\b|\bsteered toward sexual topics\b/i;
 const DEPENDENCY_RE = /\bThey lean on you in place of people\b/i;
