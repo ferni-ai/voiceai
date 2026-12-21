@@ -72,15 +72,20 @@ Alex (communication/organization), Jordan (milestones/planning), Nayan (wisdom/p
         try {
           log.info({ agentId: ctx.agentId, personas: params.personas }, 'Starting team roundtable');
 
-          // Validate personas
+          // Normalize legacy aliases and validate against real persona bundle IDs.
+          const aliasMap: Record<string, string> = {
+            'maya-habits': 'maya-santos',
+            'nayan-sharma': 'nayan-patel',
+          };
+          const normalizedPersonas = params.personas.map((p) => aliasMap[p] ?? p);
           const validPersonas = [
             'peter-john',
-            'maya-habits',
+            'maya-santos',
             'alex-chen',
             'jordan-taylor',
-            'nayan-sharma',
+            'nayan-patel',
           ];
-          const invalidPersonas = params.personas.filter((p) => !validPersonas.includes(p));
+          const invalidPersonas = normalizedPersonas.filter((p) => !validPersonas.includes(p));
 
           if (invalidPersonas.length > 0) {
             return `I don't recognize these team members: ${invalidPersonas.join(', ')}. Available team members are: Peter, Maya, Alex, Jordan, and Nayan.`;
@@ -90,20 +95,20 @@ Alex (communication/organization), Jordan (milestones/planning), Nayan (wisdom/p
           // This will be handled by the GroupVoiceIntegration in voice-agent-entry.ts
           const result = {
             action: 'START_ROUNDTABLE',
-            personas: params.personas,
+            personas: normalizedPersonas,
             topic: params.topic,
             collaborationMode: params.collaborationMode || 'discussion',
           };
 
           // Format response for voice
-          const personaNames = params.personas
+          const personaNames = normalizedPersonas
             .map((p) => {
               const nameMap: Record<string, string> = {
                 'peter-john': 'Peter',
-                'maya-habits': 'Maya',
+                'maya-santos': 'Maya',
                 'alex-chen': 'Alex',
                 'jordan-taylor': 'Jordan',
-                'nayan-sharma': 'Nayan',
+                'nayan-patel': 'Nayan',
               };
               return nameMap[p] || p;
             })
