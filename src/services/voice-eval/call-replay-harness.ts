@@ -14,10 +14,10 @@ import { createFastYieldAcousticTracker } from '../../agents/multi-agent/duplex-
 import { classifyOverlap, type OverlapClass } from '../../speech/turn-taking/index.js';
 import type { VoiceEvalScorePayload } from './canary-gate-types.js';
 
-export type ReplayExpectedOutcome =
+type ReplayExpectedOutcome =
   'barge_in_yield' | 'hold_backchannel' | 'fire_backchannel' | 'hold_side_talk';
 
-export interface AcousticReplayFrame {
+interface AcousticReplayFrame {
   readonly durationMs: number;
   readonly agentSpeaking: boolean;
   readonly callerVoiced: boolean;
