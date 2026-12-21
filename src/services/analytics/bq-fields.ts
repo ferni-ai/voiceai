@@ -54,11 +54,17 @@ export const BQ_ENUMS = {
     ...['recall_hit', 'recall_false', 'recall_precision', 'longmem_correct', 'longmem_evidence'],
     ...['crisis_recall', 'crisis_fp_rate', 'crisis_imminent_recall'],
     ...['tool_coverage', 'tool_recall_at_1', 'tool_recall_at_5', 'tool_recall_at_10'],
+    ...[
+      'live_g2g_slo_pass',
+      'live_ttft_slo_pass',
+      'live_kv_cache_hit_rate',
+      'live_turn_quality_score',
+    ],
   ],
   // a bench, or the persona a per-persona row is about
   scenario: [
     ...['bar', 'bar_multi_turn', 'recall', 'longmem', 'longmem_cases'],
-    ...['crisis_classifier', 'tool_retrieval'],
+    ...['crisis_classifier', 'tool_retrieval', 'live_voice_turn'],
     ...PERSONAS,
   ],
   // canary_probe_runs (scripts/voice-canary/canary-bq-sink.mjs)
