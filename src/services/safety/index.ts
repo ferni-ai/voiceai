@@ -428,6 +428,8 @@ export async function getUserCrisisHistory(
 // DEFAULT EXPORT
 // ============================================================================
 
+export { applyMultimodalRiskTrajectory } from './domain/multimodal-risk-trajectory.js';
+
 export default {
   performSafetyCheck,
   recordCrisisEvent,
