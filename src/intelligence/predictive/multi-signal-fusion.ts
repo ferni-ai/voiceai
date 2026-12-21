@@ -26,10 +26,7 @@ import {
   type ObservableState,
 } from './markov-sequence-predictor.js';
 import { forecast, analyzeTrend, type Forecast } from './time-series-forecaster.js';
-import {
-  predictOptimalTiming,
-  type TimingPrediction,
-} from '../../services/trust-systems/outreach-timing-ml.js';
+import { predictOptimalTiming, type TimingPrediction } from '../../services/trust-systems/index.js';
 
 const log = createLogger({ module: 'MultiSignalFusion' });
 
