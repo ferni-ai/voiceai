@@ -32,6 +32,7 @@ import {
   installPersonaSpeakingAttribute,
   type PersonaAttributeRoom,
 } from './persona-speaking-attribute.js';
+import { defaultVadMinSilenceMs, getOrLoadCachedVAD } from '../shared/vad-cache.js';
 import type { createPersonaTTS } from './persona-tts.js';
 
 const log = getLogger();
@@ -77,11 +78,10 @@ export async function createCallSession(
   if (!DISABLE_VAD) {
     try {
       const vadLoadStart = Date.now();
-      const { VAD } = await import('@livekit/agents-plugin-silero');
-      // 350 ms of silence ends the caller's speech (Silero's default is 550).
-      // The barge-in fast path reads speech length from these state changes;
-      // with 550 ms a 0.45 s "uh-huh" looked like a second of talk-over.
-      vad = await VAD.load({ minSilenceDuration: Number(process.env.VAD_MIN_SILENCE_MS) || 350 });
+      const silero = await import('@livekit/agents-plugin-silero');
+      // 350 ms of silence ends the caller's speech (Silero's default is 550);
+      // reuses worker-level pre-warmed ONNX session via vad-cache.ts.
+      vad = await getOrLoadCachedVAD(silero, defaultVadMinSilenceMs());
       log.info(
         {
           personaId: persona.id,

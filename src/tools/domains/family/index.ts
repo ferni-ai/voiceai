@@ -168,7 +168,7 @@ const coachParentingChallengeDef: ToolDefinition = {
       }),
       execute: async ({ challenge, childAgeGroup, attempts, urgency }) => {
         getLogger().info(
-          { agentId: ctx.agentId, childAgeGroup, challenge },
+          { agentId: ctx.agentId, childAgeGroup, challengeLength: challenge.length },
           'Coaching parenting challenge'
         );
 
@@ -243,7 +243,7 @@ const navigateDisciplineDef: ToolDefinition = {
         currentApproach: z.string().optional().describe('Current approach if any'),
       }),
       execute: async ({ situation, childAge, currentApproach }) => {
-        getLogger().info({ agentId: ctx.agentId, situation }, 'Navigating discipline');
+        getLogger().info({ agentId: ctx.agentId, sitLen: situation.length }, 'Discipline');
 
         let response = `**Discipline Guidance**\n\n`;
         response += `**Situation:** ${situation}\n`;
@@ -425,7 +425,7 @@ const trackChildMilestoneDef: ToolDefinition = {
         reaction: z.string().optional().describe('Their reaction'),
       }),
       execute: async ({ childName, milestone, date, reaction }, { ctx: toolCtx }) => {
-        getLogger().info({ agentId: ctx.agentId, milestone }, 'Tracking child milestone');
+        getLogger().info({ agentId: ctx.agentId, msLen: milestone.length }, 'Tracking milestone');
 
         // Persist this milestone as a key moment
         persistKeyMoment(toolCtx as ToolCtxWithUserData, {
@@ -476,7 +476,7 @@ const celebrateFamilyMomentDef: ToolDefinition = {
         whyItMatters: z.string().optional().describe('Why this matters'),
       }),
       execute: async ({ moment, whoWasInvolved, whyItMatters }) => {
-        getLogger().info({ agentId: ctx.agentId, moment }, 'Celebrating family moment');
+        getLogger().info({ agentId: ctx.agentId, momLen: moment.length }, 'Celebrating moment');
 
         let response = `**✨ Family Moment**\n\n`;
         response += `**The moment:** ${moment}\n`;
@@ -689,7 +689,7 @@ const planFamilyMeetingDef: ToolDefinition = {
         goal: z.string().optional().describe('What you hope to accomplish'),
       }),
       execute: async ({ topic, attendees, goal }) => {
-        getLogger().info({ agentId: ctx.agentId, topic }, 'Planning family meeting');
+        getLogger().info({ agentId: ctx.agentId, topicLen: topic.length }, 'Family meeting');
 
         let response = `**Family Meeting Plan**\n\n`;
         response += `**Topic:** ${topic}\n`;
@@ -937,7 +937,7 @@ const discussValuesDef: ToolDefinition = {
         context: z.string().optional().describe('Why this is coming up'),
       }),
       execute: async ({ value, childAge, context }) => {
-        getLogger().info({ agentId: ctx.agentId, value }, 'Discussing values');
+        getLogger().info({ agentId: ctx.agentId, valLen: value.length }, 'Discussing values');
 
         let response = `**Teaching Values: ${value}**\n\n`;
         if (childAge) response += `**Child's age:** ${childAge}\n`;

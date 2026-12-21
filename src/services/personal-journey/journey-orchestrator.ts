@@ -60,7 +60,7 @@ const MOMENT_COOLDOWNS: Record<JourneyMomentType, number> = {
  * Relationship stage requirements (minimum)
  */
 const RELATIONSHIP_STAGES = ['new', 'building', 'established', 'deep'] as const;
-type RelationshipStage = (typeof RELATIONSHIP_STAGES)[number];
+type JourneyRelationshipStage = (typeof RELATIONSHIP_STAGES)[number];
 
 /**
  * Priority boost based on context
@@ -134,7 +134,7 @@ export function initializeDeliveryHistory(
 /**
  * Determine user's relationship stage based on rhythm data
  */
-function determineRelationshipStage(userId: string): RelationshipStage {
+function determineRelationshipStage(userId: string): JourneyRelationshipStage {
   const stats = getRhythmStats(userId);
 
   if (stats.totalConversations >= 50 && stats.daysKnown >= 90) {
@@ -166,8 +166,8 @@ function isInCooldown(userId: string, momentType: JourneyMomentType): boolean {
  * Check if relationship stage is sufficient
  */
 function hasRequiredRelationshipStage(
-  currentStage: RelationshipStage,
-  requiredStage?: RelationshipStage
+  currentStage: JourneyRelationshipStage,
+  requiredStage?: JourneyRelationshipStage
 ): boolean {
   if (!requiredStage) return true;
 
@@ -258,7 +258,7 @@ export function filterMoments(userId: string, moments: JourneyMoment[]): Journey
     if (
       !hasRequiredRelationshipStage(
         relationshipStage,
-        moment.requiresRelationshipStage as RelationshipStage
+        moment.requiresRelationshipStage as JourneyRelationshipStage
       )
     ) {
       log.debug('Moment filtered: insufficient relationship stage', {

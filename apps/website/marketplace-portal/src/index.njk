@@ -15,7 +15,7 @@ description: A garden of specialized AI coaches awaits. ADHD support, sobriety c
     </div>
     <h1>Find your people.</h1>
     <p class="hero-subtitle">
-      Beyond Ferni's core team, a garden of specialized AI coaches awaits. ADHD support, sobriety companions, sleep specialists, parenting guides—experts who understand your specific journey.
+      Ferni's six core personas are ready to talk now in <a href="{{ site.appUrl }}" style="color: var(--accent-primary); font-weight: 600;">app.ferni.ai</a>. Below is an early preview of specialist coaches we are building next—ADHD support, sobriety, sleep, parenting, and more. They are not yet available in the app.
     </p>
     
     <div class="hero-features">
@@ -79,9 +79,6 @@ description: A garden of specialized AI coaches awaits. ADHD support, sobriety c
               </g>
             </svg>
           </div>
-          <button class="voice-sample-btn" data-persona="eli" aria-label="Listen to Eli's voice">
-            <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-          </button>
         </div>
         <div class="preview-content">
           <h3>Eli</h3>
@@ -113,9 +110,6 @@ description: A garden of specialized AI coaches awaits. ADHD support, sobriety c
               </g>
             </svg>
           </div>
-          <button class="voice-sample-btn" data-persona="marcus" aria-label="Listen to Marcus's voice">
-            <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-          </button>
         </div>
         <div class="preview-content">
           <h3>Marcus</h3>
@@ -147,9 +141,6 @@ description: A garden of specialized AI coaches awaits. ADHD support, sobriety c
               </g>
             </svg>
           </div>
-          <button class="voice-sample-btn" data-persona="kenji" aria-label="Listen to Kenji's voice">
-            <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-          </button>
         </div>
         <div class="preview-content">
           <h3>Kenji</h3>
@@ -181,9 +172,6 @@ description: A garden of specialized AI coaches awaits. ADHD support, sobriety c
               </g>
             </svg>
           </div>
-          <button class="voice-sample-btn" data-persona="carmen" aria-label="Listen to Carmen's voice">
-            <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-          </button>
         </div>
         <div class="preview-content">
           <h3>Carmen</h3>
@@ -215,9 +203,6 @@ description: A garden of specialized AI coaches awaits. ADHD support, sobriety c
               </g>
             </svg>
           </div>
-          <button class="voice-sample-btn" data-persona="amara" aria-label="Listen to Amara's voice">
-            <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-          </button>
         </div>
         <div class="preview-content">
           <h3>Amara</h3>
@@ -249,9 +234,6 @@ description: A garden of specialized AI coaches awaits. ADHD support, sobriety c
               </g>
             </svg>
           </div>
-          <button class="voice-sample-btn" data-persona="sasha" aria-label="Listen to Sasha's voice">
-            <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-          </button>
         </div>
         <div class="preview-content">
           <h3>Sasha</h3>
@@ -265,7 +247,7 @@ description: A garden of specialized AI coaches awaits. ADHD support, sobriety c
 </section>
 
 <!-- Notify Me Section -->
-<section class="section section--notify">
+<section class="section section--notify" id="notify">
   <div class="container container-narrow">
     <div class="notify-card">
       <div class="notify-icon">{{ sprout(40) }}</div>
@@ -671,58 +653,6 @@ description: A garden of specialized AI coaches awaits. ADHD support, sobriety c
   transform: scaleY(0.75) scaleX(1.06); /* Happy on hover */
 }
 
-/* Voice Sample Button */
-.voice-sample-btn {
-  position: absolute;
-  bottom: -4px;
-  right: -4px;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: none;
-  border-radius: 50%;
-  background: var(--persona-color);
-  color: white;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
-  transition: all 0.2s ease;
-  z-index: 2;
-}
-
-.voice-sample-btn svg {
-  width: 10px;
-  height: 10px;
-  margin-left: 1px;
-}
-
-.voice-sample-btn:hover {
-  transform: scale(1.15);
-  box-shadow: 0 4px 12px var(--persona-glow);
-}
-
-.voice-sample-btn:active {
-  transform: scale(0.95);
-}
-
-.voice-sample-btn.playing {
-  background: var(--persona-secondary);
-}
-
-.voice-sample-btn.playing svg {
-  display: none;
-}
-
-.voice-sample-btn.playing::after {
-  content: '';
-  width: 8px;
-  height: 8px;
-  background: white;
-  border-radius: 2px;
-}
-
 .preview-content {
   flex: 1;
 }
@@ -946,21 +876,6 @@ description: A garden of specialized AI coaches awaits. ADHD support, sobriety c
 </style>
 
 <script>
-// Card click navigation - ensures anchor links work properly
-(function initCardNavigation() {
-  const cards = document.querySelectorAll('a.preview-card');
-  cards.forEach(card => {
-    card.addEventListener('click', (e) => {
-      // Don't navigate if clicking on the voice button
-      if (e.target.closest('.voice-sample-btn')) {
-        return;
-      }
-      // Navigate to the href
-      window.location.href = card.href;
-    });
-  });
-})();
-
 // Random blinking for avatars - makes them feel alive
 (function initAvatarAnimations() {
   const avatars = document.querySelectorAll('.avatar-orb');
@@ -985,89 +900,5 @@ description: A garden of specialized AI coaches awaits. ADHD support, sobriety c
 
   // Start after a short delay
   setTimeout(scheduleRandomBlinks, 1000);
-})();
-
-// Voice sample playback
-(function initVoiceSamples() {
-  const buttons = document.querySelectorAll('.voice-sample-btn');
-  let currentAudio = null;
-  let currentButton = null;
-
-  // Placeholder voice samples - replace with actual URLs when available
-  const voiceSamples = {
-    eli: null,
-    marcus: null,
-    kenji: null,
-    carmen: null,
-    amara: null,
-    sasha: null
-  };
-
-  buttons.forEach(btn => {
-    btn.addEventListener('click', async (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-
-      const persona = btn.dataset.persona;
-      const sampleUrl = voiceSamples[persona];
-
-      // Stop current audio if playing
-      if (currentAudio) {
-        currentAudio.pause();
-        currentAudio.currentTime = 0;
-        if (currentButton) {
-          currentButton.classList.remove('playing');
-        }
-      }
-
-      if (!sampleUrl) {
-        // Show coming soon tooltip
-        const tooltip = document.createElement('div');
-        tooltip.className = 'voice-tooltip';
-        tooltip.textContent = 'Voice sample coming soon!';
-        tooltip.style.cssText = `
-          position: absolute;
-          bottom: 100%;
-          left: 50%;
-          transform: translateX(-50%);
-          background: var(--text-primary);
-          color: var(--bg-primary);
-          padding: 6px 12px;
-          border-radius: 6px;
-          font-size: 12px;
-          white-space: nowrap;
-          z-index: 100;
-          animation: tooltipFade 2s forwards;
-        `;
-        btn.parentElement.appendChild(tooltip);
-        setTimeout(() => tooltip.remove(), 2000);
-        return;
-      }
-
-      // Play the audio
-      currentAudio = new Audio(sampleUrl);
-      currentButton = btn;
-      btn.classList.add('playing');
-
-      currentAudio.play();
-      currentAudio.onended = () => {
-        btn.classList.remove('playing');
-        currentAudio = null;
-        currentButton = null;
-      };
-    });
-  });
-
-  // Add tooltip animation
-  const style = document.createElement('style');
-  style.textContent = `
-    @keyframes tooltipFade {
-      0% { opacity: 0; transform: translateX(-50%) translateY(5px); }
-      15% { opacity: 1; transform: translateX(-50%) translateY(0); }
-      85% { opacity: 1; transform: translateX(-50%) translateY(0); }
-      100% { opacity: 0; transform: translateX(-50%) translateY(-5px); }
-    }
-  `;
-  document.head.appendChild(style);
 })();
 </script>

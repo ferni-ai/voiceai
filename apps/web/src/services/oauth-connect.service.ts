@@ -23,6 +23,7 @@ export type OAuthConnectProvider =
   | 'google_calendar'
   | 'microsoft_calendar'
   | 'apple_calendar'
+  | 'gmail_send'
   | 'oura'
   | 'garmin'
   | 'whoop'
@@ -32,6 +33,7 @@ const PROVIDER_NAMES: Record<OAuthConnectProvider, string> = {
   google_calendar: 'Google Calendar',
   microsoft_calendar: 'Outlook',
   apple_calendar: 'Apple Calendar',
+  gmail_send: 'Gmail',
   oura: 'Oura',
   garmin: 'Garmin',
   whoop: 'WHOOP',

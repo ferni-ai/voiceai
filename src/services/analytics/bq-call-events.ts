@@ -43,9 +43,12 @@ export function adoptCallerId(session: CallSession, userId?: string, env: Env = 
   if (!session.userId && userId && flagOn('BQ_CALL_USER_HASH', env)) session.userId = userId;
 }
 
-/** BQ_FLAGS_COLUMN_CAP: the first MAX_LIST sorted names, so more flags on than the column holds never refuses the row. */
-function fitColumn(names: string[], env: Env): string[] {
-  return flagOn('BQ_FLAGS_COLUMN_CAP', env) ? [...names].sort().slice(0, MAX_LIST) : names;
+/**
+ * The first MAX_LIST names, sorted, so more experiment flags on than the flags column holds
+ * still writes the row. Uncapped, a call with more than MAX_LIST flags on lost its whole row (#4402).
+ */
+function fitColumn(names: string[]): string[] {
+  return [...names].sort().slice(0, MAX_LIST);
 }
 
 export function emitCallEnd(
@@ -65,7 +68,7 @@ export function emitCallEnd(
       turns: typeof summary?.turns === 'number' ? summary.turns : null,
       first_response_ms: session.firstResponseTimeMs ?? null,
       interruptions: session.interruptionCount,
-      flags: fitColumn(Array.isArray(summary?.flags) ? summary.flags : onExperimentFlags(env), env),
+      flags: fitColumn(Array.isArray(summary?.flags) ? summary.flags : onExperimentFlags(env)),
     },
     { userId: session.userId, sessionId: session.callId },
     typeof summary?.bq === 'boolean' ? { ...env, BQ_EVENTS: summary.bq ? 'on' : 'off' } : env

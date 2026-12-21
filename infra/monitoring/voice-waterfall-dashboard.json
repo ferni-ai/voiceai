@@ -1,0 +1,357 @@
+{
+  "displayName": "Ferni Voice Glass-to-Glass Waterfall & Production SLOs",
+  "labels": {
+    "service": "ferni",
+    "component": "sre-slo-monitoring"
+  },
+  "mosaicLayout": {
+    "columns": 12,
+    "tiles": [
+      {
+        "xPos": 0,
+        "yPos": 0,
+        "width": 12,
+        "height": 4,
+        "widget": {
+          "title": "Glass-to-Glass Turn Latency (p50 / p95 / p99 vs 1400ms p95 Target & 2400ms SLO)",
+          "xyChart": {
+            "chartOptions": { "mode": "COLOR" },
+            "thresholds": [
+              { "label": "p95 Target (1400ms)", "value": 1400, "color": "YELLOW", "direction": "ABOVE" },
+              { "label": "SLO Budget Threshold (2400ms)", "value": 2400, "color": "RED", "direction": "ABOVE" }
+            ],
+            "yAxis": { "label": "Latency (ms)", "scale": "LINEAR" },
+            "dataSets": [
+              {
+                "legendTemplate": "G2G p50",
+                "plotType": "LINE",
+                "timeSeriesQuery": {
+                  "timeSeriesFilter": {
+                    "filter": "metric.type=\"custom.googleapis.com/ferni/voice_trace/g2g_ms\"",
+                    "aggregation": { "alignmentPeriod": "300s", "perSeriesAligner": "ALIGN_PERCENTILE_50", "crossSeriesReducer": "REDUCE_MEAN" }
+                  }
+                }
+              },
+              {
+                "legendTemplate": "G2G p95",
+                "plotType": "LINE",
+                "timeSeriesQuery": {
+                  "timeSeriesFilter": {
+                    "filter": "metric.type=\"custom.googleapis.com/ferni/voice_trace/g2g_ms\"",
+                    "aggregation": { "alignmentPeriod": "300s", "perSeriesAligner": "ALIGN_PERCENTILE_95", "crossSeriesReducer": "REDUCE_MEAN" }
+                  }
+                }
+              },
+              {
+                "legendTemplate": "G2G p99",
+                "plotType": "LINE",
+                "timeSeriesQuery": {
+                  "timeSeriesFilter": {
+                    "filter": "metric.type=\"custom.googleapis.com/ferni/voice_trace/g2g_ms\"",
+                    "aggregation": { "alignmentPeriod": "300s", "perSeriesAligner": "ALIGN_PERCENTILE_99", "crossSeriesReducer": "REDUCE_MEAN" }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "xPos": 0,
+        "yPos": 4,
+        "width": 4,
+        "height": 4,
+        "widget": {
+          "title": "Hop Breakdown — p50 (client_uplink, rust_dsp, vad_eot, stt, llm_ttft, tts_ttfb, client_playout)",
+          "xyChart": {
+            "chartOptions": { "mode": "COLOR" },
+            "yAxis": { "label": "ms", "scale": "LINEAR" },
+            "dataSets": [
+              {
+                "legendTemplate": "${metric.labels.hop} p50",
+                "plotType": "STACKED_AREA",
+                "timeSeriesQuery": {
+                  "timeSeriesFilter": {
+                    "filter": "metric.type=\"custom.googleapis.com/ferni/voice_trace/hop_latency_ms\" AND metric.labels.hop=one_of(\"client_uplink\",\"rust_dsp\",\"vad_eot\",\"stt\",\"llm_ttft\",\"tts_ttfb\",\"client_playout\")",
+                    "aggregation": {
+                      "alignmentPeriod": "300s",
+                      "perSeriesAligner": "ALIGN_PERCENTILE_50",
+                      "crossSeriesReducer": "REDUCE_MEAN",
+                      "groupByFields": ["metric.label.hop"]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "xPos": 4,
+        "yPos": 4,
+        "width": 4,
+        "height": 4,
+        "widget": {
+          "title": "Hop Breakdown — p95 (All 7 Voice Pipeline Hops)",
+          "xyChart": {
+            "chartOptions": { "mode": "COLOR" },
+            "yAxis": { "label": "ms", "scale": "LINEAR" },
+            "dataSets": [
+              {
+                "legendTemplate": "${metric.labels.hop} p95",
+                "plotType": "STACKED_AREA",
+                "timeSeriesQuery": {
+                  "timeSeriesFilter": {
+                    "filter": "metric.type=\"custom.googleapis.com/ferni/voice_trace/hop_latency_ms\" AND metric.labels.hop=one_of(\"client_uplink\",\"rust_dsp\",\"vad_eot\",\"stt\",\"llm_ttft\",\"tts_ttfb\",\"client_playout\")",
+                    "aggregation": {
+                      "alignmentPeriod": "300s",
+                      "perSeriesAligner": "ALIGN_PERCENTILE_95",
+                      "crossSeriesReducer": "REDUCE_MEAN",
+                      "groupByFields": ["metric.label.hop"]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "xPos": 8,
+        "yPos": 4,
+        "width": 4,
+        "height": 4,
+        "widget": {
+          "title": "Hop Breakdown — p99 (All 7 Voice Pipeline Hops)",
+          "xyChart": {
+            "chartOptions": { "mode": "COLOR" },
+            "yAxis": { "label": "ms", "scale": "LINEAR" },
+            "dataSets": [
+              {
+                "legendTemplate": "${metric.labels.hop} p99",
+                "plotType": "LINE",
+                "timeSeriesQuery": {
+                  "timeSeriesFilter": {
+                    "filter": "metric.type=\"custom.googleapis.com/ferni/voice_trace/hop_latency_ms\" AND metric.labels.hop=one_of(\"client_uplink\",\"rust_dsp\",\"vad_eot\",\"stt\",\"llm_ttft\",\"tts_ttfb\",\"client_playout\")",
+                    "aggregation": {
+                      "alignmentPeriod": "300s",
+                      "perSeriesAligner": "ALIGN_PERCENTILE_99",
+                      "crossSeriesReducer": "REDUCE_MEAN",
+                      "groupByFields": ["metric.label.hop"]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "xPos": 0,
+        "yPos": 8,
+        "width": 2,
+        "height": 3,
+        "widget": {
+          "title": "Budget % — G2G Latency",
+          "scorecard": {
+            "gaugeView": { "lowerBound": 0, "upperBound": 100 },
+            "thresholds": [
+              { "value": 25, "color": "RED", "direction": "BELOW" },
+              { "value": 50, "color": "YELLOW", "direction": "BELOW" }
+            ],
+            "timeSeriesQuery": {
+              "timeSeriesFilter": {
+                "filter": "metric.type=\"custom.googleapis.com/ferni/slo/remaining_budget_pct\" AND metric.labels.slo_id=\"voice_turn_g2g_latency\"",
+                "aggregation": { "alignmentPeriod": "300s", "perSeriesAligner": "ALIGN_MEAN" }
+              }
+            }
+          }
+        }
+      },
+      {
+        "xPos": 2,
+        "yPos": 8,
+        "width": 2,
+        "height": 3,
+        "widget": {
+          "title": "Budget % — Call Completion",
+          "scorecard": {
+            "gaugeView": { "lowerBound": 0, "upperBound": 100 },
+            "thresholds": [
+              { "value": 25, "color": "RED", "direction": "BELOW" },
+              { "value": 50, "color": "YELLOW", "direction": "BELOW" }
+            ],
+            "timeSeriesQuery": {
+              "timeSeriesFilter": {
+                "filter": "metric.type=\"custom.googleapis.com/ferni/slo/remaining_budget_pct\" AND metric.labels.slo_id=\"voice_call_completion\"",
+                "aggregation": { "alignmentPeriod": "300s", "perSeriesAligner": "ALIGN_MEAN" }
+              }
+            }
+          }
+        }
+      },
+      {
+        "xPos": 4,
+        "yPos": 8,
+        "width": 2,
+        "height": 3,
+        "widget": {
+          "title": "Budget % — TTS Gateway",
+          "scorecard": {
+            "gaugeView": { "lowerBound": 0, "upperBound": 100 },
+            "thresholds": [
+              { "value": 25, "color": "RED", "direction": "BELOW" },
+              { "value": 50, "color": "YELLOW", "direction": "BELOW" }
+            ],
+            "timeSeriesQuery": {
+              "timeSeriesFilter": {
+                "filter": "metric.type=\"custom.googleapis.com/ferni/slo/remaining_budget_pct\" AND metric.labels.slo_id=\"tts_gateway_reliability\"",
+                "aggregation": { "alignmentPeriod": "300s", "perSeriesAligner": "ALIGN_MEAN" }
+              }
+            }
+          }
+        }
+      },
+      {
+        "xPos": 6,
+        "yPos": 8,
+        "width": 2,
+        "height": 3,
+        "widget": {
+          "title": "Budget % — LLM Turn",
+          "scorecard": {
+            "gaugeView": { "lowerBound": 0, "upperBound": 100 },
+            "thresholds": [
+              { "value": 25, "color": "RED", "direction": "BELOW" },
+              { "value": 50, "color": "YELLOW", "direction": "BELOW" }
+            ],
+            "timeSeriesQuery": {
+              "timeSeriesFilter": {
+                "filter": "metric.type=\"custom.googleapis.com/ferni/slo/remaining_budget_pct\" AND metric.labels.slo_id=\"llm_turn_reliability\"",
+                "aggregation": { "alignmentPeriod": "300s", "perSeriesAligner": "ALIGN_MEAN" }
+              }
+            }
+          }
+        }
+      },
+      {
+        "xPos": 8,
+        "yPos": 8,
+        "width": 2,
+        "height": 3,
+        "widget": {
+          "title": "Budget % — Voice Canary",
+          "scorecard": {
+            "gaugeView": { "lowerBound": 0, "upperBound": 100 },
+            "thresholds": [
+              { "value": 25, "color": "RED", "direction": "BELOW" },
+              { "value": 50, "color": "YELLOW", "direction": "BELOW" }
+            ],
+            "timeSeriesQuery": {
+              "timeSeriesFilter": {
+                "filter": "metric.type=\"custom.googleapis.com/ferni/slo/remaining_budget_pct\" AND metric.labels.slo_id=\"synthetic_canary_health\"",
+                "aggregation": { "alignmentPeriod": "300s", "perSeriesAligner": "ALIGN_MEAN" }
+              }
+            }
+          }
+        }
+      },
+      {
+        "xPos": 10,
+        "yPos": 8,
+        "width": 2,
+        "height": 3,
+        "widget": {
+          "title": "Budget % — UI API",
+          "scorecard": {
+            "gaugeView": { "lowerBound": 0, "upperBound": 100 },
+            "thresholds": [
+              { "value": 25, "color": "RED", "direction": "BELOW" },
+              { "value": 50, "color": "YELLOW", "direction": "BELOW" }
+            ],
+            "timeSeriesQuery": {
+              "timeSeriesFilter": {
+                "filter": "metric.type=\"custom.googleapis.com/ferni/slo/remaining_budget_pct\" AND metric.labels.slo_id=\"ui_api_availability\"",
+                "aggregation": { "alignmentPeriod": "300s", "perSeriesAligner": "ALIGN_MEAN" }
+              }
+            }
+          }
+        }
+      },
+      {
+        "xPos": 0,
+        "yPos": 11,
+        "width": 6,
+        "height": 4,
+        "widget": {
+          "title": "24/7 Synthetic Voice Canary — Pass Rate & Turn-1 G2G / Barge-In Trendlines",
+          "xyChart": {
+            "chartOptions": { "mode": "COLOR" },
+            "thresholds": [
+              { "label": "Turn-1 G2G Ceiling (2200ms)", "value": 2200, "color": "RED", "direction": "ABOVE" },
+              { "label": "Barge-In Ceiling (500ms)", "value": 500, "color": "YELLOW", "direction": "ABOVE" }
+            ],
+            "yAxis": { "label": "Latency (ms)", "scale": "LINEAR" },
+            "dataSets": [
+              {
+                "legendTemplate": "Canary Turn-1 G2G (ms)",
+                "plotType": "LINE",
+                "timeSeriesQuery": {
+                  "timeSeriesFilter": {
+                    "filter": "metric.type=\"custom.googleapis.com/ferni/voice_canary/turn1_g2g_ms\"",
+                    "aggregation": { "alignmentPeriod": "900s", "perSeriesAligner": "ALIGN_MEAN" }
+                  }
+                }
+              },
+              {
+                "legendTemplate": "Canary Barge-In Stop (ms)",
+                "plotType": "LINE",
+                "timeSeriesQuery": {
+                  "timeSeriesFilter": {
+                    "filter": "metric.type=\"custom.googleapis.com/ferni/voice_canary/barge_in_ms\"",
+                    "aggregation": { "alignmentPeriod": "900s", "perSeriesAligner": "ALIGN_MEAN" }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "xPos": 6,
+        "yPos": 11,
+        "width": 6,
+        "height": 4,
+        "widget": {
+          "title": "24/7 Synthetic Canary Pass Trend & john-bogle-ui Cloud Run p95",
+          "xyChart": {
+            "chartOptions": { "mode": "COLOR" },
+            "yAxis": { "label": "Pass (0..1) / Latency (ms)", "scale": "LINEAR" },
+            "dataSets": [
+              {
+                "legendTemplate": "Canary Pass (0..1)",
+                "plotType": "LINE",
+                "timeSeriesQuery": {
+                  "timeSeriesFilter": {
+                    "filter": "metric.type=\"custom.googleapis.com/ferni/voice_canary/pass\"",
+                    "aggregation": { "alignmentPeriod": "900s", "perSeriesAligner": "ALIGN_MEAN" }
+                  }
+                }
+              },
+              {
+                "legendTemplate": "john-bogle-ui p95 (ms)",
+                "plotType": "LINE",
+                "timeSeriesQuery": {
+                  "timeSeriesFilter": {
+                    "filter": "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"john-bogle-ui\" AND metric.type=\"run.googleapis.com/request_latencies\"",
+                    "aggregation": { "alignmentPeriod": "300s", "perSeriesAligner": "ALIGN_DELTA", "crossSeriesReducer": "REDUCE_PERCENTILE_95" }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

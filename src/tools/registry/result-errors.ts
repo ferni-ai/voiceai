@@ -57,7 +57,8 @@ const EXEMPT_DOMAINS: ReadonlySet<string> = new Set([
 /** Support tools outside those domains (referral rings a support person). */
 const EXEMPT_IDS: ReadonlySet<string> = new Set(['sendSupportCall']);
 
-const exempt = (def: ToolDefinition): boolean =>
+/** True for a tool whose results are never changed: these domains and support ids. */
+export const isResultExempt = (def: ToolDefinition): boolean =>
   EXEMPT_IDS.has(def.id) ||
   EXEMPT_DOMAINS.has(def.domain) ||
   (def.additionalDomains ?? []).some((d) => EXEMPT_DOMAINS.has(d));
@@ -107,7 +108,7 @@ function wrapTool(t: unknown, toolId: string): unknown {
  * (read each time a tool is built). An exempt definition comes back as the same object.
  */
 export function withToolResultErrors(definition: ToolDefinition, env?: Env): ToolDefinition {
-  if (exempt(definition) || builtByRegister(definition)) return definition;
+  if (isResultExempt(definition) || builtByRegister(definition)) return definition;
   const build = definition.create;
   const create = (ctx: ToolContext): Tool => {
     const tool: unknown = build(ctx);

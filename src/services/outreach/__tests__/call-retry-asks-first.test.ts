@@ -11,25 +11,71 @@ import type { MissedCallOffers } from '../../../tools/domains/telephony/index.js
 
 let rows: Row[] = [];
 const initiateCall = vi.fn(async (_request: unknown) => 'onbehalf_retry');
+// offers: while set, Firestore refuses every read and write of the offers store.
+// nextQuery: the next query of the offers store fails, once.
+const broken = vi.hoisted(() => ({ offers: false, nextQuery: false }));
 
-/** The fake, plus `where('field', '==', v).get()` on a user's own subcollection. */
+/** The offers store when Firestore refuses: each call throws an error naming only the store. */
+function brokenOffers() {
+  const refuse = async (): Promise<never> => {
+    throw new Error('UNAVAILABLE: call_retry_offers');
+  };
+  return {
+    doc: () => ({ create: refuse, get: refuse, set: refuse, update: refuse }),
+    where: () => ({ get: refuse }),
+  };
+}
+
+// Every line the code logs, with its logger's service, so a row can read what a log carries.
+interface Logged {
+  service: unknown;
+  fields: Record<string, unknown>;
+  msg: string;
+}
+const logged = vi.hoisted(() => [] as Logged[]);
+vi.mock('../../../utils/safe-logger.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../../utils/safe-logger.js')>();
+  const recorder = (bindings: Record<string, unknown> = {}): unknown => {
+    const write = (fields: unknown, msg?: unknown): void => {
+      const text = typeof fields === 'string';
+      logged.push({
+        service: bindings.service,
+        fields: text ? {} : { ...(fields as Record<string, unknown>) },
+        msg: String(text ? fields : (msg ?? '')),
+      });
+    };
+    return {
+      ...Object.fromEntries(
+        ['trace', 'debug', 'info', 'warn', 'error', 'fatal'].map((l) => [l, write])
+      ),
+      child: (more: Record<string, unknown>) => recorder({ ...bindings, ...more }),
+    };
+  };
+  return { ...real, getLogger: () => recorder() };
+});
+
+/** The shared fake, with the offers store failing as `broken` says. */
 function firestore() {
   const db = fakeFirestore(rows);
+  const offersStore = <S extends object>(sub: S) => {
+    if (broken.offers) return brokenOffers();
+    if (!broken.nextQuery) return sub;
+    return {
+      ...sub,
+      where: () => ({
+        get: async (): Promise<never> => {
+          broken.nextQuery = false;
+          throw new Error('UNAVAILABLE: call_retry_offers');
+        },
+      }),
+    };
+  };
   const userDoc = (uid: string) => {
     const user = db.collection().doc(uid);
     return {
       ...user,
-      collection: (sub: string) => ({
-        ...user.collection(sub),
-        where: (field: string, _op: string, value: unknown) => ({
-          get: async () => {
-            const docs = rows
-              .filter((r) => r.userId === uid && r.collection === sub && r.data[field] === value)
-              .map((r) => ({ id: r.id, data: () => r.data }));
-            return { docs, size: docs.length, empty: docs.length === 0 };
-          },
-        }),
-      }),
+      collection: (sub: string) =>
+        sub === 'call_retry_offers' ? offersStore(user.collection(sub)) : user.collection(sub),
     };
   };
   return {
@@ -63,6 +109,7 @@ vi.mock('../../../tools/domains/telephony/index.js', async (importOriginal) => {
 });
 
 const retry = await import('../call-retry.js');
+const { takeOffer } = retry;
 const { installMissedCallOffersPort } = await import('../call-retry-offer.js');
 installMissedCallOffersPort();
 const { find: findCallRetryOffer, accept: acceptCallRetry } = port.installed!;
@@ -128,6 +175,7 @@ const THE_WORDS = {
 };
 
 const of = (collection: string) => rows.filter((r) => r.collection === collection);
+const DAY = 86_400_000;
 const offerRow = () => of('call_retry_offers')[0];
 const scheduledFor = () =>
   of('scheduled_outreach').map((r) => (r.data.scheduledFor as Date).toISOString());
@@ -150,6 +198,8 @@ afterAll(() => {
 });
 beforeEach(() => {
   rows = [];
+  broken.offers = false;
+  logged.length = 0;
   vi.clearAllMocks();
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
@@ -182,7 +232,7 @@ describe('ask first: nothing is scheduled until the owner says yes', () => {
       "Okay, I'll try Rosa again tomorrow around 10 AM Rosa's time."
     );
     expect(of('scheduled_outreach').map((r) => r.id)).toEqual(['retry_call-rosa-1']);
-    expect(offerRow().data.status).toBe('accepted');
+    expect(of('call_retry_offers')).toEqual([]); // used: deleted
     expect(await acceptCallRetry('user-sam', 'retry_call-rosa-1')).toMatch(
       /^Nothing was scheduled/
     );
@@ -219,27 +269,22 @@ describe('ask first: nothing is scheduled until the owner says yes', () => {
     expect(found.readBack).not.toMatch(/"|Scheduled|\bthem\b/);
   });
 
-  it('the offer carries expireAt, two days on, for a TTL policy; the yes restarts it', async () => {
+  it('the offer carries expireAt, six days on, for a TTL policy', async () => {
     flags('on');
     await retry.scheduleCallRetry(firstCall().call);
     const offered = offerRow().data;
     expect(offered.expireAt).toBeInstanceOf(Date);
-    expect((offered.expireAt as Date).getTime() - Number(offered.offeredAt)).toBe(48 * 3_600_000);
-    vi.setSystemTime(new Date(NOW.getTime() + 3_600_000));
-    await acceptCallRetry('user-sam', 'retry_call-rosa-1');
-    expect((offerRow().data.expireAt as Date).getTime()).toBe(NOW.getTime() + 49 * 3_600_000);
+    expect((offered.expireAt as Date).getTime() - Number(offered.offeredAt)).toBe(6 * DAY);
   });
 
-  it('a yes marks only an open offer; one already taken keeps its first yes', async () => {
+  it('a yes takes only an open offer, once; the second finds none', async () => {
     flags('on');
     await retry.scheduleCallRetry(firstCall().call);
     expect(offerRow().data.status).toBe('offered');
-    expect(await retry.markOfferAccepted('user-sam', 'retry_call-rosa-1', NOW)).toBe(true);
-    expect(offerRow().data).toMatchObject({ status: 'accepted', acceptedAt: NOW });
-    const later = new Date(NOW.getTime() + 3_600_000);
-    expect(await retry.markOfferAccepted('user-sam', 'retry_call-rosa-1', later)).toBe(false);
-    expect(offerRow().data.acceptedAt).toBe(NOW);
-    expect(await retry.markOfferAccepted('user-sam', 'retry_no-such-call', later)).toBe(false);
+    expect(await takeOffer('user-sam', 'retry_call-rosa-1')).toBe(true);
+    expect(of('call_retry_offers')).toEqual([]);
+    expect(await takeOffer('user-sam', 'retry_call-rosa-1')).toBe(false);
+    expect(await takeOffer('user-sam', 'retry_no-such-call')).toBe(false);
   });
 
   it("only a signed offer of the owner's own, and not a stale one, is accepted", async () => {
@@ -508,5 +553,122 @@ describe('flag off: main, unchanged', () => {
     flags('off');
     expect(await findCallRetryOffer('user-sam', 'Rosa')).toMatch(/is off/);
     expect(await acceptCallRetry('user-sam', 'retry_call-rosa-1')).toMatch(/is off/);
+  });
+});
+
+/** The lines the retry's own two modules log (call-retry.ts, call-retry-offer.ts). */
+const retryLogs = () =>
+  logged.filter((e) => e.service === 'call-retry' || e.service === 'call-retry-offer');
+/** The sorted field names of each retry log line with this message. */
+const keysOf = (msg: string) =>
+  retryLogs()
+    .filter((e) => e.msg === msg)
+    .map((e) => Object.keys(e.fields).sort());
+/** Who the first call was to and why: none of it may reach a retry log line. */
+const THEIR_WORDS = ['Rosa', NY, NY.slice(2), 'cake', 'bakery', 'her shift', 'Saturday'];
+const leaked = () =>
+  retryLogs().flatMap((e) => THEIR_WORDS.filter((w) => JSON.stringify(e).includes(w)));
+
+describe('the offer stores and logs no more than it needs', () => {
+  it('a stored offer holds exactly its five fields', async () => {
+    flags('on');
+    await retry.scheduleCallRetry(firstCall().call);
+    expect(Object.keys(offerRow().data).sort()).toEqual([
+      'contactName',
+      'expireAt',
+      'offeredAt',
+      'onBehalfDispatch',
+      'status',
+    ]);
+  });
+
+  it('the offer and schedule logs carry the call id and the hour, never who or why', async () => {
+    flags('on');
+    await retry.scheduleCallRetry(firstCall().call);
+    await acceptCallRetry('user-sam', 'retry_call-rosa-1');
+    expect(keysOf('Offered one retry for a missed call')).toEqual([['callId']]);
+    expect(keysOf('Scheduled one retry for a missed call')).toEqual([['callId', 'retryAt']]);
+    expect(leaked()).toEqual([]);
+  });
+
+  it('a failed offer write logs the call id and the error only', async () => {
+    flags('on');
+    broken.offers = true;
+    expect(await retry.scheduleCallRetry(firstCall().call)).toBeNull();
+    expect(of('call_retry_offers')).toHaveLength(0);
+    expect(keysOf('Retry not offered')).toEqual([['callId', 'error']]);
+    expect(leaked()).toEqual([]);
+  });
+
+  it('a failed offers read logs the error only, and the reply names no one', async () => {
+    flags('on');
+    await retry.scheduleCallRetry(firstCall().call);
+    broken.offers = true;
+    expect(await acceptCallRetry('user-sam', 'retry_call-rosa-1')).toBe(
+      "Nothing was scheduled: I couldn't check the missed calls just now."
+    );
+    expect(await findCallRetryOffer('user-sam', 'Rosa')).toBe(
+      "Nothing was scheduled: I couldn't check the missed calls just now."
+    );
+    expect(keysOf('Could not read retry offers')).toEqual([['error'], ['error']]);
+    expect(of('scheduled_outreach')).toHaveLength(0);
+    expect(leaked()).toEqual([]);
+  });
+});
+
+/**
+ * Owner, 2026-11-29: an offer's signed dispatch is deleted once used, or after 7 days at most:
+ * unused ones go at 6 days, so the TTL policy's up-to-a-day lag still keeps to 7.
+ * Deleted here by the code on any touch of the owner's offers; the TTL policy on expireAt is
+ * the backstop for an owner who never comes back.
+ */
+describe('an offer is deleted once used, or after 7 days at most', () => {
+  /** An offer of the owner's, offered `age` ago, holding the first call's signed dispatch. */
+  async function offerAged(age: number) {
+    vi.setSystemTime(new Date(NOW.getTime() - age));
+    await retry.scheduleCallRetry(firstCall().call);
+    vi.setSystemTime(NOW);
+    expect(of('call_retry_offers')).toHaveLength(1);
+  }
+
+  it('used: the yes deletes it, and the scheduled retry holds the only signed copy', async () => {
+    flags('on');
+    await offerAged(0);
+    const signed = offerRow().data.onBehalfDispatch;
+    await acceptCallRetry('user-sam', 'retry_call-rosa-1');
+    expect(of('call_retry_offers')).toEqual([]);
+    expect(of('scheduled_outreach')[0]?.data.target).toMatchObject({ onBehalfDispatch: signed });
+  });
+
+  it('6 days unused: gone at the next read of the offers', async () => {
+    flags('on');
+    await offerAged(6 * DAY);
+    expect(await findCallRetryOffer('user-sam', 'Rosa')).toMatch(/^Nothing was scheduled/);
+    expect(of('call_retry_offers')).toEqual([]);
+  });
+
+  it('6 days unused: gone at the next offer stored, which takes its place', async () => {
+    flags('on');
+    await offerAged(6 * DAY);
+    await retry.scheduleCallRetry(firstCall().call);
+    expect(of('call_retry_offers').map((r) => r.data.offeredAt)).toEqual([NOW.getTime()]);
+  });
+
+  it('a failed cleanup never costs the offer: stored with its expireAt, logged by code', async () => {
+    flags('on');
+    broken.nextQuery = true;
+    expect(await retry.scheduleCallRetry(firstCall().call)).toBeNull();
+    expect(broken.nextQuery).toBe(false); // the cleanup's query ran, and failed
+    expect(offerRow()).toMatchObject({ id: 'retry_call-rosa-1' });
+    expect(offerRow().data.expireAt).toEqual(new Date(NOW.getTime() + 6 * DAY));
+    expect(keysOf('Old offers not dropped')).toEqual([['code']]);
+    expect(leaked()).toEqual([]);
+  });
+
+  it('under 6 days unused: kept, though past the 2 days a yes is taken in', async () => {
+    flags('on');
+    await offerAged(6 * DAY - 60_000);
+    expect(await findCallRetryOffer('user-sam', 'Rosa')).toMatch(/^Nothing was scheduled/);
+    expect(offerRow()).toMatchObject({ id: 'retry_call-rosa-1' });
   });
 });

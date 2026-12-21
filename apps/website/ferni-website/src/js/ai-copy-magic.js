@@ -85,18 +85,11 @@
   }
 
   function getVisitorId() {
+    // No visitor id, and so no landing API calls, until the visitor accepts cookies.
+    if (localStorage.getItem('ferni_cookies') !== 'accepted') return null;
     let id = localStorage.getItem('ferni_visitor_id');
-    if (!id) {
-      id = 'fv_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
-      localStorage.setItem('ferni_visitor_id', id);
-    }
+    if (!id) localStorage.setItem('ferni_visitor_id', (id = 'fv_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10)));
     return id;
-  }
-
-  function getVisitCount() {
-    const count = parseInt(localStorage.getItem('ferni_visit_count') || '0', 10) + 1;
-    localStorage.setItem('ferni_visit_count', String(count));
-    return count;
   }
 
   function getTimeOfDay() {
@@ -133,7 +126,7 @@
   // ═══════════════════════════════════════════════════════════════════════════
   
   async function fetchAI(endpoint, body = {}) {
-    try {
+    try { if (!state.visitorId) throw new Error('No visitor id before cookie consent');
       const response = await fetch(`${CONFIG.aiApiBase}${endpoint}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -152,7 +145,7 @@
   }
 
   async function fetchOptimization() {
-    try {
+    try { if (!state.visitorId) throw new Error('No visitor id before cookie consent');
       const response = await fetch(`${CONFIG.apiBase}/optimize`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -185,70 +178,60 @@
   const HERO_VARIANTS = {
     // Late night visitors - empathetic, no judgment
     'late-night': {
-      tagline: "CAN'T SLEEP? NEITHER CAN I.",
       headline: "I'm here. <span class='hero__headline-accent'>Right now.</span>",
       subhead: 'No judgment about the hour. No tired sighs. Just presence when you need it most.',
       cta: 'Talk to me',
     },
     // Early risers - energizing, fresh start
     'early-morning': {
-      tagline: 'EARLY START? GOOD.',
       headline: "Let's make <span class='hero__headline-accent'>today count.</span>",
       subhead: 'Start your day with someone who remembers what you\'re working toward.',
       cta: 'Start your day',
     },
     // Regular morning - warm, inviting
     'morning': {
-      tagline: 'GOOD MORNING.',
       headline: "Ready when <span class='hero__headline-accent'>you are.</span>",
       subhead: 'What\'s on your mind? I\'ve got all the time in the world.',
       cta: 'Begin a conversation',
     },
     // Lunch break - quick, respectful of time
     'lunch': {
-      tagline: 'QUICK BREAK?',
       headline: "Let's make it <span class='hero__headline-accent'>count.</span>",
       subhead: 'Even a few minutes can shift your perspective.',
       cta: 'Quick check-in',
     },
     // Afternoon - focused, productive
     'afternoon': {
-      tagline: 'AFTERNOON CLARITY.',
       headline: "What's <span class='hero__headline-accent'>weighing on you?</span>",
       subhead: 'Sometimes the afternoon slump is really something unspoken. Let\'s explore it.',
       cta: 'Talk it through',
     },
     // Evening - reflective, wind-down
     'evening': {
-      tagline: 'HOW WAS YOUR DAY?',
       headline: "Ready to <span class='hero__headline-accent'>unpack it?</span>",
       subhead: 'End your day with someone who actually wants to hear about it.',
       cta: 'Reflect together',
     },
     // Night - calming, supportive
     'night': {
-      tagline: 'LATE NIGHT THOUGHTS?',
       headline: "I'm still <span class='hero__headline-accent'>here.</span>",
       subhead: 'The quiet hours often bring the realest conversations.',
       cta: 'Talk to me',
     },
     // Returning visitor - recognition, warmth
     'returning': {
-      tagline: 'WELCOME BACK.',
       headline: "Missed you. <span class='hero__headline-accent'>What's new?</span>",
       subhead: 'I still remember where we left off. Ready to pick up?',
       cta: 'Continue our conversation',
     },
     // Loyal visitor (3+ visits) - deep connection
     'loyal': {
-      tagline: 'HEY, YOU.',
       headline: "Ready to <span class='hero__headline-accent'>go deeper?</span>",
       subhead: 'You keep coming back. Let\'s figure out what\'s really drawing you here.',
       cta: 'Let\'s talk',
     },
     // Default - powerful brand statement
     'default': {
-      tagline: 'BETTER THAN HUMAN.',
       headline: "Finally, someone who <span class='hero__headline-accent'>gets it.</span>",
       subhead: 'Someone who remembers your whole story, hears what you\'re not saying, and shows up at 2am with the same presence as noon.',
       cta: 'Meet Ferni',
@@ -271,14 +254,13 @@
     
     const variant = HERO_VARIANTS[variantKey] || HERO_VARIANTS.default;
     
-    // Apply with animation
-    const tagline = document.querySelector('.hero__tagline, .hero__eyebrow, [class*="eyebrow"]');
+    // Apply with animation. The tagline is the brand line and never changes (award plan Q8).
     const headline = document.querySelector('.hero__headline, .hero__title, [class*="hero"] h1');
     const subhead = document.querySelector('.hero__subhead, .hero__subtitle, [class*="hero"] p');
     const ctaButton = document.querySelector('.hero__cta .btn--primary, .hero .btn--primary, [class*="hero"] .btn');
     
     // Fade out, update, fade in
-    const elements = [tagline, headline, subhead, ctaButton].filter(Boolean);
+    const elements = [headline, subhead, ctaButton].filter(Boolean);
     
     elements.forEach(el => {
       el.style.transition = 'opacity 0.3s ease';
@@ -287,7 +269,6 @@
     
     await new Promise(resolve => setTimeout(resolve, 300));
     
-    if (tagline) tagline.textContent = variant.tagline;
     if (headline) headline.innerHTML = variant.headline;
     if (subhead) subhead.textContent = variant.subhead;
     if (ctaButton) {
@@ -320,14 +301,13 @@
         log('AI-enhanced hero received:', enhanced);
         
         // Apply AI-generated copy with subtle transition
-        const tagline = document.querySelector('.hero__tagline, .hero__eyebrow, [class*="eyebrow"]');
         const headline = document.querySelector('.hero__headline, .hero__title, [class*="hero"] h1');
         const subhead = document.querySelector('.hero__subhead, .hero__subtitle, [class*="hero"] p');
         const ctaButton = document.querySelector('.hero__cta .btn--primary, .hero .btn--primary, [class*="hero"] .btn');
         
         // Smooth update
         const updateWithFade = async () => {
-          const elements = [tagline, headline, subhead, ctaButton].filter(Boolean);
+          const elements = [headline, subhead, ctaButton].filter(Boolean);
           
           elements.forEach(el => {
             el.style.transition = 'opacity 0.4s ease, transform 0.4s ease';
@@ -337,7 +317,6 @@
           
           await new Promise(resolve => setTimeout(resolve, 400));
           
-          if (tagline && enhanced.tagline) tagline.textContent = enhanced.tagline.toUpperCase();
           if (headline && enhanced.headline) headline.innerHTML = enhanced.headline;
           if (subhead && enhanced.subhead) subhead.textContent = enhanced.subhead;
           if (ctaButton && enhanced.ctaText) {
@@ -436,109 +415,71 @@
     },
   ];
 
-  const HUMAN_LIMITATIONS = [
-    // Coach
-    { who: 'Your coach', status: 'Asleep. Next session is Thursday.' },
-    { who: 'Your therapist', status: 'Costs $200/session. Can\'t afford another this week.' },
-    { who: 'Your mentor', status: 'Too busy. You feel guilty asking.' },
-    // Friends & Family
-    { who: 'Your best friend', status: 'Has their own problems. You don\'t want to burden them.' },
-    { who: 'Your partner', status: 'Sleeping next to you. Wouldn\'t understand anyway.' },
-    { who: 'Your mom', status: 'Would just worry. You can\'t put that on her.' },
-    { who: 'Your sibling', status: 'Lives far away. You\'ve drifted apart.' },
-    // Modern realities
-    { who: 'Your journal', status: 'Doesn\'t talk back. You need someone to hear you.' },
-    { who: 'The internet', status: 'Generic tips. No one knows your story.' },
-    { who: 'AI chatbots', status: 'Forgot everything you told them last week.' },
-  ];
-
-  const FERNI_RESPONSES = [
-    { says: '"I\'m here. Tell me what\'s on your mind."', sub: 'Same warmth at 3am as 3pm. Every time.' },
-    { says: '"I remember you mentioned something like this before..."', sub: 'I remember what matters, and you can see or change it.' },
-    { says: '"That sounds really heavy. Want to talk it through?"', sub: 'No judgment. No tired sighs. Just presence.' },
-    { says: '"I\'ve got all the time you need."', sub: 'No other patients. No session limits.' },
-    { says: '"You don\'t have to carry this alone."', sub: 'I\'m literally always here.' },
-  ];
-
-  let currentScenarioIndex = 0;
+  // One rotator for the 2am band (ferni-character.js no longer runs a second).
+  // Only the time and the thought change, in a fixed order, inside a box whose
+  // height is reserved in two-am-calm.css, so the page never jumps. The cards
+  // under it stay as written. A visible button pauses it (WCAG 2.2.2), and with
+  // reduced motion it does not rotate at all.
+  const ROTATE_MS = 12000;
+  let currentScenarioIndex = 1;
   let scenarioInterval = null;
 
   function init2AMMoment() {
     const section = document.querySelector('.two-am');
-    if (!section) return;
-    
-    // Start rotating scenarios
-    rotateScenario();
-    scenarioInterval = setInterval(rotateScenario, 12000); // Every 12 seconds
-    
+    if (!section || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    const pause = section.querySelector('.two-am__pause');
+    const play = () => {
+      if (!scenarioInterval) scenarioInterval = setInterval(rotateScenario, ROTATE_MS);
+    };
+    const stop = () => {
+      clearInterval(scenarioInterval);
+      scenarioInterval = null;
+    };
+    if (pause) {
+      pause.hidden = false;
+      pause.addEventListener('click', () => {
+        const paused = pause.getAttribute('aria-pressed') !== 'true';
+        pause.setAttribute('aria-pressed', String(paused));
+        // The label stays "Pause" and aria-pressed carries the state, so the
+        // visible text always matches the accessible name (WCAG 2.5.3).
+        if (paused) stop();
+        else play();
+      });
+    }
+    play();
+
     // Fetch AI-generated scenarios from backend (non-blocking enhancement)
     fetchAI2AMScenarios();
-    
+
     log('2AM Moment AI initialized');
   }
 
   function rotateScenario() {
     const timeEl = document.querySelector('.two-am__time');
     const thoughtEl = document.querySelector('.two-am__quote');
-    const limitationsEl = document.querySelector('.two-am__limitations');
-    const ferniSaysEl = document.querySelector('.two-am__ferni-says');
-    const ferniSubEl = document.querySelector('.two-am__ferni-sub');
-    
     if (!timeEl || !thoughtEl) return;
-    
-    // Pick scenario
+
     const scenario = LATE_NIGHT_SCENARIOS[currentScenarioIndex % LATE_NIGHT_SCENARIOS.length];
-    
-    // Pick 3 random limitations
-    const shuffledLimitations = [...HUMAN_LIMITATIONS].sort(() => Math.random() - 0.5).slice(0, 3);
-    
-    // Pick Ferni response
-    const ferniResponse = FERNI_RESPONSES[Math.floor(Math.random() * FERNI_RESPONSES.length)];
-    
-    // Fade out
-    const elements = [timeEl, thoughtEl, limitationsEl, ferniSaysEl, ferniSubEl].filter(Boolean);
-    elements.forEach(el => {
-      el.style.transition = 'opacity 0.5s ease, transform 0.5s ease';
+    const elements = [timeEl, thoughtEl];
+    elements.forEach((el) => {
+      el.style.transition = 'opacity 0.5s ease';
       el.style.opacity = '0';
-      el.style.transform = 'translateY(-8px)';
     });
-    
+
     setTimeout(() => {
-      // Update content
       timeEl.textContent = scenario.time;
       thoughtEl.textContent = scenario.thought;
-      
-      // Update limitations
-      if (limitationsEl) {
-        const limitEls = limitationsEl.querySelectorAll('.two-am__limit');
-        limitEls.forEach((el, i) => {
-          if (shuffledLimitations[i]) {
-            const whoEl = el.querySelector('.two-am__limit-who');
-            const statusEl = el.querySelector('.two-am__limit-status');
-            if (whoEl) whoEl.textContent = shuffledLimitations[i].who;
-            if (statusEl) statusEl.textContent = shuffledLimitations[i].status;
-          }
-        });
-      }
-      
-      // Update Ferni response
-      if (ferniSaysEl) ferniSaysEl.textContent = ferniResponse.says;
-      if (ferniSubEl) ferniSubEl.textContent = ferniResponse.sub;
-      
-      // Fade in
-      setTimeout(() => {
-        elements.forEach(el => {
-          el.style.opacity = '1';
-          el.style.transform = 'translateY(0)';
-        });
-      }, 50);
+      elements.forEach((el) => {
+        el.style.opacity = '1';
+      });
     }, 500);
-    
+
     currentScenarioIndex++;
   }
 
   async function fetchAI2AMScenarios() {
-    try {
+    try { if (!state.visitorId) throw new Error('No visitor id before cookie consent');
       const response = await fetch(`${CONFIG.aiApiBase}/late-night-scenario`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -550,7 +491,7 @@
       
       if (response.ok) {
         const aiScenario = await response.json();
-        if (aiScenario && aiScenario.thought) {
+        if (aiScenario && aiScenario.thought && String(aiScenario.thought).length <= 70) {
           // Add AI-generated scenario to the rotation
           LATE_NIGHT_SCENARIOS.unshift({
             time: aiScenario.time || '3:17 AM',
@@ -1072,7 +1013,7 @@
     
     // Get visitor info
     state.visitorId = getVisitorId();
-    state.visitCount = getVisitCount();
+    state.visitCount = window.FerniVisits?.count() ?? 1;
     state.isReturning = state.visitCount > 1;
     state.startTime = Date.now();
     

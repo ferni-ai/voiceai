@@ -19,7 +19,20 @@ const stubs = vi.hoisted(() => ({
   amdStarted: 0,
   hangUpCall: vi.fn(async (_sessionId: string, _disposition?: string) => true),
   noteCallProgress: vi.fn(async (_sessionId: string, _kind: string) => undefined),
+  /** Flags whose read throws (#4756); every other read is the real flagOn. */
+  throwingFlags: new Set<string>(),
 }));
+
+vi.mock('../../../config/env-flag.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../config/env-flag.js')>();
+  return {
+    ...actual,
+    flagOn: (...args: Parameters<typeof actual.flagOn>) => {
+      if (stubs.throwingFlags.has(args[0])) throw new Error(`flag read failed: ${args[0]}`);
+      return actual.flagOn(...args);
+    },
+  };
+});
 
 // CALL_LIVE_RELAY's writer (call-progress.ts has its own tests): which verdict notes what.
 vi.mock('../../../services/outreach/call-progress.js', () => ({
@@ -121,6 +134,7 @@ beforeEach(() => {
 
 afterEach(() => {
   forgetOnBehalfCallRoom(SESSION);
+  stubs.throwingFlags.clear();
   if (savedFlag === undefined) delete process.env.CALL_OPENING_AMD;
   else process.env.CALL_OPENING_AMD = savedFlag;
 });
@@ -301,6 +315,67 @@ describe('CALL_LIVE_RELAY: the verdict is noted for the owner call', () => {
       setTimeout(resolve, 20);
     });
     expect(stubs.noteCallProgress).not.toHaveBeenCalled();
+  });
+});
+
+describe('a voicemail flag read that throws counts as off (#4756)', () => {
+  const VOICEMAIL_FLAGS = ['CALL_VOICEMAIL_V2', 'CALL_VOICEMAIL_THEIR_WORDS'] as const;
+  const saved = VOICEMAIL_FLAGS.map((name) => process.env[name]);
+
+  beforeEach(() => {
+    process.env.CALL_OPENING_AMD = 'on';
+    stubs.verdict = { category: 'machine-vm', transcript: 'leave a message', delayMs: 900 };
+  });
+
+  afterEach(() => {
+    VOICEMAIL_FLAGS.forEach((name, i) => {
+      if (saved[i] === undefined) delete process.env[name];
+      else process.env[name] = saved[i];
+    });
+  });
+
+  const turnOn = (name: (typeof VOICEMAIL_FLAGS)[number]) => {
+    process.env[name] = 'on';
+  };
+
+  /** Opens the call, waits for it to hang up, and returns the voicemail asked for. */
+  async function voicemailLeft(): Promise<string> {
+    stubs.hangUpCall.mockClear();
+    const agent = callingAgent();
+    expect(openIfOnBehalfCall(SESSION, agent)).toBe(true);
+    await vi.waitFor(() =>
+      expect(stubs.hangUpCall).toHaveBeenCalledWith(SESSION, 'voicemail_left')
+    );
+    const [{ instructions }] = agent.session.generateReply.mock.calls[0] as unknown as [
+      { instructions: string },
+    ];
+    return instructions;
+  }
+
+  it("CALL_VOICEMAIL_THEIR_WORDS: the call still opens and leaves main's voicemail", async () => {
+    for (const name of VOICEMAIL_FLAGS) delete process.env[name];
+    const main = await voicemailLeft();
+    turnOn('CALL_VOICEMAIL_THEIR_WORDS');
+    const theirWords = await voicemailLeft();
+    expect(theirWords).not.toBe(main); // the flag shapes the message when it reads
+    stubs.throwingFlags.add('CALL_VOICEMAIL_THEIR_WORDS');
+    expect(await voicemailLeft()).toBe(main);
+  });
+
+  it('CALL_VOICEMAIL_V2: listens as with it off, and the other flag still reads', async () => {
+    turnOn('CALL_VOICEMAIL_V2');
+    turnOn('CALL_VOICEMAIL_THEIR_WORDS');
+    await voicemailLeft();
+    expect(stubs.amdOptions.at(-1)).toMatchObject({ idleTimeout: 6_000 }); // V2's wait
+    stubs.throwingFlags.add('CALL_VOICEMAIL_V2');
+    const instructions = await voicemailLeft();
+    expect(stubs.amdOptions.at(-1)).toMatchObject({ idleTimeout: 2_500 }); // main's wait
+    expect(instructions).toContain('passed on warmly');
+  });
+
+  it('both at once: the call still opens and leaves a voicemail', async () => {
+    stubs.throwingFlags.add('CALL_VOICEMAIL_V2').add('CALL_VOICEMAIL_THEIR_WORDS');
+    expect(await voicemailLeft()).toContain('This is a voicemail');
   });
 });
 

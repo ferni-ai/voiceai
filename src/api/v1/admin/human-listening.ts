@@ -15,9 +15,9 @@
 
 import type { IncomingMessage, ServerResponse } from 'http';
 import type { URL } from 'url';
+import { readHumanListeningFromBq } from '../../../services/analytics/bq-admin-speech-readers.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { registerInterval } from '../../../utils/interval-manager.js';
-import { cleanForFirestore } from '../../../utils/firestore-utils.js';
 
 const log = createLogger({ module: 'HumanListeningAPI' });
 
@@ -138,17 +138,62 @@ export async function handleHumanListeningRoutes(
   try {
     // GET /api/v1/admin/human-listening/metrics
     if (pathname === `${basePath}/metrics` && req.method === 'GET') {
-      const metrics = calculateMetrics();
+      if (recentEvents.length > 0) {
+        const metrics = calculateMetrics();
+        res.writeHead(200);
+        res.end(JSON.stringify({ ...metrics, hasRealData: true, dataSource: 'memory' }));
+        return true;
+      }
+      const bq = await readHumanListeningFromBq(WINDOW_HOURS);
+      if (bq) {
+        res.writeHead(200);
+        res.end(
+          JSON.stringify({
+            measured: true,
+            hasRealData: true,
+            dataSource: 'bigquery',
+            windowHours: bq.windowHours,
+            totalSessions: bq.totalSessions,
+            totalTurns: bq.totalTurns,
+            interruptionCount: bq.interruptionCount,
+            interruptionRate: bq.interruptionRate,
+            bargeInTurns: bq.bargeInTurns,
+            pauseHoldTurns: bq.pauseHoldTurns,
+            avgPauseHoldMs: bq.avgPauseHoldMs,
+            avgEouDelayMs: bq.avgEouDelayMs,
+            avgQualityScore: bq.avgQualityScore,
+          })
+        );
+        return true;
+      }
       res.writeHead(200);
-      res.end(JSON.stringify(metrics));
+      res.end(
+        JSON.stringify({
+          measured: false,
+          hasRealData: false,
+          dataSource: 'unavailable',
+          reason: NOTHING_RECORDED,
+        })
+      );
       return true;
     }
 
     // GET /api/v1/admin/human-listening/signals
     if (pathname === `${basePath}/signals` && req.method === 'GET') {
-      const signals = getRecentSignals(50);
+      if (recentEvents.length > 0) {
+        const signals = getRecentSignals(50);
+        res.writeHead(200);
+        res.end(JSON.stringify({ signals, hasRealData: true, dataSource: 'memory' }));
+        return true;
+      }
+      const bq = await readHumanListeningFromBq(WINDOW_HOURS);
+      if (bq) {
+        res.writeHead(200);
+        res.end(JSON.stringify({ signals: bq.signals, hasRealData: true, dataSource: 'bigquery' }));
+        return true;
+      }
       res.writeHead(200);
-      res.end(JSON.stringify(signals));
+      res.end(JSON.stringify({ signals: [], hasRealData: false, dataSource: 'unavailable' }));
       return true;
     }
 
@@ -156,7 +201,13 @@ export async function handleHumanListeningRoutes(
     if (pathname === `${basePath}/live` && req.method === 'GET') {
       const sessions = getLiveSessions();
       res.writeHead(200);
-      res.end(JSON.stringify(sessions));
+      res.end(
+        JSON.stringify({
+          sessions,
+          hasRealData: sessions.length > 0,
+          dataSource: sessions.length > 0 ? 'memory' : 'unavailable',
+        })
+      );
       return true;
     }
 

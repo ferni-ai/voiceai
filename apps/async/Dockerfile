@@ -6,7 +6,7 @@
 # async does this). That local build can see monorepo sources for the
 # daily-outreach bundle; the image only needs dist/ + production deps.
 
-FROM node:22-slim
+FROM node:22-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
 
 RUN apt-get update && apt-get install -y curl && rm -rf /var/lib/apt/lists/*
 RUN npm install -g pnpm@9

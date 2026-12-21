@@ -11,8 +11,8 @@ The Cross-Persona Intelligence System enables Ferni's team to collaborate like a
 | Document | Focus |
 |----------|-------|
 | **This document** | Team collaboration, handoffs, shared insights |
-| [SUPERHUMAN-INTELLIGENCE.md](./SUPERHUMAN-INTELLIGENCE.md) | 12 "better than human" capabilities |
-| [COGNITIVE-INTELLIGENCE-ARCHITECTURE.md](./COGNITIVE-INTELLIGENCE-ARCHITECTURE.md) | Individual persona thinking styles |
+| `SUPERHUMAN-INTELLIGENCE.md` (retired) | 12 "better than human" capabilities |
+| `COGNITIVE-INTELLIGENCE-ARCHITECTURE.md` (retired) | Individual persona thinking styles |
 | [src/services/superhuman/README.md](../../src/services/superhuman/README.md) | 10 superhuman services implementation |
 
 ---
@@ -426,7 +426,7 @@ Backend                                    Frontend
 addCrossPersonaInsight()                  
         │                                 
         ▼                                 
-insightsBroadcast.publishInsight()        
+getInsightsBroadcast().publishInsight()   
         │                                 
         ▼                                 
 InsightsWebSocket                         

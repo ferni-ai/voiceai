@@ -2,10 +2,16 @@
  * What a tool's own result means for FTIS direct execution (tool-executor.ts).
  *
  * A structured failure ({ success: false, error }, the ToolResult failure in
- * tools/utils/tool-wrapper.ts) is a failure: it goes back to the model with its error, which
- * formatResultForLLM marks FAILED, and it never bypasses the model. Before this, an object
- * result was read only for message/response/result/naturalResponse, so a failure without one of
- * those (setReminder's failed save) was spoken straight to the caller as "Done!".
+ * tools/utils/tool-wrapper.ts) is a failure, and it never bypasses the model. Before this, an
+ * object result was read only for message/response/result/naturalResponse, so a failure without
+ * one of those (setReminder's failed save) was spoken straight to the caller as "Done!".
+ *
+ * What happens next: both callers of runFTISRouting (turn-processor/process-turn.ts and
+ * voice-agent/transcript-handler.ts) speak a direct result only when bypassLLM is true and there
+ * is a tool result, so a failure says nothing here and the turn goes to the model as usual. The
+ * FTIS error itself is not passed to the model. If the model calls the tool again, that call's
+ * structured failure reaches it through the normal tool-result path (TOOL_RESULT_ERRORS, action
+ * claims, the handoff desk).
  */
 
 interface FtisOutcome {

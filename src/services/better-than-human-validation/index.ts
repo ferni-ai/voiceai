@@ -6,3 +6,8 @@
  */
 
 export { startBTHTelemetryIfEnabled, stopBTHTelemetry } from './telemetry-lifecycle.js';
+export {
+  instrumentCommitmentDetection,
+  instrumentEmotionalVocabulary,
+  instrumentVoiceBiomarkers,
+} from './instrumentation.js';

@@ -14,6 +14,7 @@
  */
 
 import { log, type llm } from '@livekit/agents';
+import { errorFields } from '../../utils/error-class.js';
 import {
   dispatchEmotionEvents,
   dispatchExpressionUpdate,
@@ -132,7 +133,7 @@ export async function dispatchTurnEmotionEvents(ctx: EventDispatchContext): Prom
 
     return 1;
   } catch (eqError) {
-    logger.debug({ error: String(eqError) }, 'Emotion event dispatch (non-critical)');
+    logger.debug(errorFields(eqError), 'Emotion event dispatch (non-critical)');
     return 0;
   }
 }
@@ -229,10 +230,7 @@ export async function dispatchTurnBehaviorEvents(ctx: EventDispatchContext): Pro
               });
             }
           } catch (emitError) {
-            logger.debug(
-              { error: String(emitError) },
-              'Failed to emit behavior signal (non-critical)'
-            );
+            logger.debug(errorFields(emitError), 'Failed to emit behavior signal (non-critical)');
           }
         }
       }
@@ -240,7 +238,7 @@ export async function dispatchTurnBehaviorEvents(ctx: EventDispatchContext): Pro
 
     return behaviorEvents.length;
   } catch (behaviorError) {
-    logger.debug({ error: String(behaviorError) }, 'Behavior event dispatch (non-critical)');
+    logger.debug(errorFields(behaviorError), 'Behavior event dispatch (non-critical)');
     return 0;
   }
 }

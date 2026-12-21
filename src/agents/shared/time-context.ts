@@ -49,12 +49,16 @@ export function timeContext(now: Date, callerTimeZone?: string): string {
   const rules =
     "Use this naturally; don't announce it unless asked. When you talk about your own day, keep it in step with this time of day.";
   if (!isValidTimeZone(callerTimeZone)) {
-    const date = formatInZone(now, 'UTC', {
-      weekday: 'long',
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-    });
+    // An instant that isn't a finite time wrote "Invalid Date" (toLocaleDateString); formatInZone
+    // throws for it, and this runs on the turn path.
+    const date = Number.isNaN(now.getTime())
+      ? 'Invalid Date'
+      : formatInZone(now, 'UTC', {
+          weekday: 'long',
+          year: 'numeric',
+          month: 'long',
+          day: 'numeric',
+        });
     return `
 ---
 

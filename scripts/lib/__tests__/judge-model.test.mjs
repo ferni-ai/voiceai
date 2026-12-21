@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { PROVIDERS } from '../../voice-eval/judge.mjs';
-import { JUDGE_FLASH, JUDGE_PRO, judgeModel } from '../judge-model.mjs';
+import { JUDGE_FLASH, JUDGE_MAX_OUTPUT_TOKENS, JUDGE_PRO, judgeModel } from '../judge-model.mjs';
 
 describe('judgeModel', () => {
   it('defaults to the Flash id when JUDGE_MODEL is unset or blank', () => {
@@ -43,5 +43,12 @@ describe('judgeModel', () => {
     expect(PROVIDERS.gemini.model({})).toBe(JUDGE_PRO);
     expect(PROVIDERS.gemini.model({ JUDGE_MODEL: 'flash' })).toBe(JUDGE_FLASH);
     expect(PROVIDERS.gemini.model({ JUDGE_MODEL: 'gemini-2.5-flash' })).toBe('gemini-2.5-flash');
+  });
+});
+
+describe('JUDGE_MAX_OUTPUT_TOKENS', () => {
+  it("leaves a judge room past generate()'s 400-token default, which cut its JSON off", () => {
+    // Thinking counts as output: at 400 the warmth judge answered `{` (2026-12-09).
+    expect(JUDGE_MAX_OUTPUT_TOKENS).toBeGreaterThanOrEqual(4000);
   });
 });

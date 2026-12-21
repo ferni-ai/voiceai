@@ -7,14 +7,20 @@
  * 3. Mean Time to Recovery (MTTR) - Time to restore service after an incident
  * 4. Change Failure Rate - Percentage of deployments causing failures
  *
- * Data is persisted to disk and can be populated via:
+ * Data is persisted to Firestore (`dora_deployments`, `dora_incidents`) and can be populated via:
  * - Webhook from GitHub Actions / Cloud Build
  * - Manual API calls
  * - CLI commands
  */
 
-import fs from 'fs';
-import path from 'path';
+import {
+  buildSampleDoraRecords,
+  clearDoraCollectionDocs,
+  DORA_DEPLOYMENTS_COLLECTION,
+  DORA_INCIDENTS_COLLECTION,
+  fetchDoraCollectionDocs,
+  persistDoraDoc,
+} from '../stores/dora-store.js';
 import { getLogger } from '../../utils/safe-logger.js';
 
 const logger = getLogger().child({ service: 'dora-metrics' });
@@ -100,9 +106,6 @@ interface DORAData {
 // CONFIGURATION
 // ============================================================================
 
-const DATA_DIR = path.join(process.cwd(), 'data');
-const DORA_FILE = path.join(DATA_DIR, 'dora-metrics.json');
-
 // DORA performance thresholds (based on State of DevOps Report)
 const THRESHOLDS = {
   deploymentFrequency: {
@@ -130,41 +133,6 @@ const THRESHOLDS = {
     // low: > 45%
   },
 };
-
-// ============================================================================
-// DATA PERSISTENCE
-// ============================================================================
-
-function ensureDataDir(): void {
-  if (!fs.existsSync(DATA_DIR)) {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-  }
-}
-
-function loadData(): DORAData {
-  ensureDataDir();
-
-  if (fs.existsSync(DORA_FILE)) {
-    try {
-      const content = fs.readFileSync(DORA_FILE, 'utf-8');
-      return JSON.parse(content);
-    } catch (error) {
-      logger.warn({ error }, 'Failed to load DORA data, starting fresh');
-    }
-  }
-
-  return {
-    deployments: [],
-    incidents: [],
-    lastUpdated: new Date().toISOString(),
-  };
-}
-
-function saveData(data: DORAData): void {
-  ensureDataDir();
-  data.lastUpdated = new Date().toISOString();
-  fs.writeFileSync(DORA_FILE, JSON.stringify(data, null, 2));
-}
 
 // ============================================================================
 // METRICS CALCULATION
@@ -334,16 +302,68 @@ function calculateMetrics(data: DORAData): DORASnapshot {
 
 class DORAMetricsService {
   private data: DORAData;
+  private pendingWrites = new Set<Promise<void>>();
+  private generation = 0;
+  private hydrationPromise: Promise<void>;
 
   constructor() {
-    this.data = loadData();
-    logger.info(
-      {
-        deployments: this.data.deployments.length,
-        incidents: this.data.incidents.length,
-      },
-      'DORA metrics service initialized'
-    );
+    this.data = {
+      deployments: [],
+      incidents: [],
+      lastUpdated: new Date().toISOString(),
+    };
+    this.hydrationPromise = this.hydrate().catch((error) => {
+      logger.warn({ error: String(error) }, 'Initial DORA Firestore hydration failed');
+    });
+    this.trackWrite(this.hydrationPromise);
+    logger.info('DORA metrics service initialized (Firestore-backed)');
+  }
+
+  private trackWrite(promise: Promise<void>): void {
+    const wrapped = promise
+      .catch((error) => {
+        logger.warn({ error: String(error) }, 'DORA Firestore sync failed');
+      })
+      .finally(() => {
+        this.pendingWrites.delete(wrapped);
+      });
+    this.pendingWrites.add(wrapped);
+  }
+
+  /** Wait for initial Firestore hydration to complete. */
+  async waitForHydration(): Promise<void> {
+    await this.hydrationPromise;
+  }
+
+  /** Hydrate local cache from Firestore `dora_deployments` and `dora_incidents` (newest first). */
+  async hydrate(): Promise<void> {
+    const startGen = this.generation;
+    const [deployments, incidents] = await Promise.all([
+      fetchDoraCollectionDocs<Deployment>(DORA_DEPLOYMENTS_COLLECTION, 'timestamp'),
+      fetchDoraCollectionDocs<Incident>(DORA_INCIDENTS_COLLECTION, 'startedAt'),
+    ]);
+    // Discard stale hydration if reset() ran while Firestore reads were in flight.
+    if (this.generation !== startGen) return;
+    if (deployments.length > 0 || incidents.length > 0) {
+      const depById = new Map(this.data.deployments.map((d) => [d.id, d]));
+      for (const d of deployments) {
+        if (!depById.has(d.id)) depById.set(d.id, d);
+      }
+      const incById = new Map(this.data.incidents.map((i) => [i.id, i]));
+      for (const i of incidents) {
+        if (!incById.has(i.id)) incById.set(i.id, i);
+      }
+      this.data.deployments = Array.from(depById.values());
+      this.data.incidents = Array.from(incById.values());
+      this.data.lastUpdated = new Date().toISOString();
+    }
+  }
+
+  /** Wait for all queued Firestore persistence writes to settle (useful in tests/shutdown). */
+  async flush(): Promise<void> {
+    while (this.pendingWrites.size > 0) {
+      await Promise.all([...this.pendingWrites]);
+    }
   }
 
   /**
@@ -354,7 +374,8 @@ class DORAMetricsService {
     const newDeployment: Deployment = { id, ...deployment };
 
     this.data.deployments.push(newDeployment);
-    saveData(this.data);
+    this.data.lastUpdated = new Date().toISOString();
+    this.trackWrite(persistDoraDoc(DORA_DEPLOYMENTS_COLLECTION, newDeployment));
 
     logger.info(
       {
@@ -377,7 +398,8 @@ class DORAMetricsService {
     const newIncident: Incident = { id, ...incident };
 
     this.data.incidents.push(newIncident);
-    saveData(this.data);
+    this.data.lastUpdated = new Date().toISOString();
+    this.trackWrite(persistDoraDoc(DORA_INCIDENTS_COLLECTION, newIncident));
 
     logger.info(
       {
@@ -410,7 +432,8 @@ class DORAMetricsService {
     const end = new Date(resolution.resolvedAt).getTime();
     incident.duration = Math.round((end - start) / 60000); // minutes
 
-    saveData(this.data);
+    this.data.lastUpdated = new Date().toISOString();
+    this.trackWrite(persistDoraDoc(DORA_INCIDENTS_COLLECTION, incident));
 
     logger.info(
       {
@@ -432,7 +455,8 @@ class DORAMetricsService {
 
     deployment.success = false;
     deployment.rollback = rollback;
-    saveData(this.data);
+    this.data.lastUpdated = new Date().toISOString();
+    this.trackWrite(persistDoraDoc(DORA_DEPLOYMENTS_COLLECTION, deployment));
 
     logger.info({ id: deploymentId, rollback }, 'Deployment marked as failed');
 
@@ -450,7 +474,7 @@ class DORAMetricsService {
    * Get recent deployments
    */
   getDeployments(limit = 20): Deployment[] {
-    return this.data.deployments
+    return [...this.data.deployments]
       .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
       .slice(0, limit);
   }
@@ -459,7 +483,7 @@ class DORAMetricsService {
    * Get recent incidents
    */
   getIncidents(limit = 20): Incident[] {
-    return this.data.incidents
+    return [...this.data.incidents]
       .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime())
       .slice(0, limit);
   }
@@ -477,79 +501,38 @@ class DORAMetricsService {
    * Delete all data (for testing)
    */
   reset(): void {
+    this.generation += 1;
     this.data = {
       deployments: [],
       incidents: [],
       lastUpdated: new Date().toISOString(),
     };
-    saveData(this.data);
+    this.trackWrite(
+      Promise.all([
+        clearDoraCollectionDocs(DORA_DEPLOYMENTS_COLLECTION),
+        clearDoraCollectionDocs(DORA_INCIDENTS_COLLECTION),
+      ]).then(() => undefined)
+    );
     logger.info('DORA metrics data reset');
   }
 
-  /**
-   * Seed with sample data (for demo/testing)
-   */
+  /** Seed with sample data (for demo/testing) */
   seedSampleData(): void {
-    const now = Date.now();
-    const day = 24 * 60 * 60 * 1000;
-    const hour = 60 * 60 * 1000;
-
-    // Generate 30 days of deployments
-    for (let i = 0; i < 45; i++) {
-      const daysAgo = Math.floor(Math.random() * 30);
-      const timestamp = new Date(now - daysAgo * day - Math.random() * day);
-      const success = Math.random() > 0.1; // 90% success rate
-
-      this.data.deployments.push({
-        id: `deploy_seed_${i}`,
-        timestamp: timestamp.toISOString(),
-        commitSha: Math.random().toString(36).slice(2, 10),
-        commitMessage: `feat: improvement ${i}`,
-        branch: 'main',
-        environment: 'production',
-        duration: Math.floor(Math.random() * 4 * 3600) + 1800, // 30min to 4.5hrs
-        success,
-        triggeredBy: 'ci',
-        rollback: !success && Math.random() > 0.5,
-      });
-    }
-
-    // Generate some incidents
-    const incidentTitles = [
-      'API latency spike',
-      'Database connection timeout',
-      'Voice agent disconnections',
-      'Memory leak detected',
-      'Rate limit exceeded',
-    ];
-
-    for (let i = 0; i < 5; i++) {
-      const daysAgo = Math.floor(Math.random() * 30);
-      const startedAt = new Date(now - daysAgo * day - Math.random() * day);
-      const duration = Math.floor(Math.random() * 120) + 5; // 5 to 125 minutes
-      const resolvedAt = new Date(startedAt.getTime() + duration * 60000);
-
-      this.data.incidents.push({
-        id: `incident_seed_${i}`,
-        title: incidentTitles[i % incidentTitles.length] ?? 'Unknown incident',
-        severity: ['critical', 'major', 'minor'][
-          Math.floor(Math.random() * 3)
-        ] as Incident['severity'],
-        startedAt: startedAt.toISOString(),
-        resolvedAt: resolvedAt.toISOString(),
-        duration,
-        affectedServices: ['voice-agent', 'ui-server'].slice(0, Math.floor(Math.random() * 2) + 1),
-        rootCause: 'Identified and fixed',
-        resolution: 'Deployed hotfix',
-      });
-    }
-
-    saveData(this.data);
+    const { deployments: seededDeployments, incidents: seededIncidents } = buildSampleDoraRecords<
+      Deployment,
+      Incident
+    >(Date.now());
+    this.data.deployments.push(...seededDeployments);
+    this.data.incidents.push(...seededIncidents);
+    this.data.lastUpdated = new Date().toISOString();
+    this.trackWrite(
+      Promise.all([
+        ...seededDeployments.map((d) => persistDoraDoc(DORA_DEPLOYMENTS_COLLECTION, d)),
+        ...seededIncidents.map((i) => persistDoraDoc(DORA_INCIDENTS_COLLECTION, i)),
+      ]).then(() => undefined)
+    );
     logger.info(
-      {
-        deployments: this.data.deployments.length,
-        incidents: this.data.incidents.length,
-      },
+      { deployments: this.data.deployments.length, incidents: this.data.incidents.length },
       'Sample DORA data seeded'
     );
   }

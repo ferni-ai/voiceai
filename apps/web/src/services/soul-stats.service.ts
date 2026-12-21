@@ -54,6 +54,17 @@ const STOP_STATUSES = new Set([400, 404, 413]);
 const noCounts = (): SoulCounts =>
   Object.fromEntries(SOUL_COUNT_KEYS.map((k) => [k, 0])) as SoulCounts;
 
+export const SOUL_STATS_STORAGE_KEY = 'ferni:flag:soul-stats';
+
+/** Opt-in gate: SOUL_STATS is off in prod unless explicitly enabled via localStorage flag. */
+export function isSoulStatsEnabled(): boolean {
+  try {
+    return localStorage.getItem(SOUL_STATS_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
 export interface SoulStatsDeps {
   /** The signed-in person's ID token, or null when nobody is signed in. */
   getToken: () => Promise<string | null>;
@@ -61,6 +72,8 @@ export interface SoulStatsDeps {
   setTimer: (send: () => void, ms: number) => void;
   /** Calls `send` whenever the page is hidden or unloaded. */
   onPageHide: (send: () => void) => void;
+  /** Optional opt-in check; defaults to enabled when omitted in custom test deps. */
+  isEnabled?: () => boolean;
 }
 
 function onPageHide(send: () => void): void {
@@ -76,6 +89,7 @@ const browserDeps: SoulStatsDeps = {
   fetch: (url, init) => fetch(url, init),
   setTimer: (send, ms) => void setTimeout(send, ms),
   onPageHide,
+  isEnabled: isSoulStatsEnabled,
 };
 
 export class SoulStatsService {
@@ -123,9 +137,15 @@ export class SoulStatsService {
     this.add(`name_lift_${effect}`);
   }
 
-  /** Sends what is pending: nothing when every count is 0, nobody is signed in, or once stopped. */
+  /** Sends what is pending: nothing when disabled, every count is 0, nobody is signed in, or once stopped. */
   async send(): Promise<void> {
-    if (this.stopped || SOUL_COUNT_KEYS.every((k) => this.pending[k] === 0)) return;
+    if (
+      this.stopped ||
+      !this.isEnabled() ||
+      SOUL_COUNT_KEYS.every((k) => this.pending[k] === 0)
+    ) {
+      return;
+    }
     // Taken before any await, so a timer send and a page-hide send never carry the same counts
     const counts = this.pending;
     this.pending = noCounts();
@@ -168,9 +188,13 @@ export class SoulStatsService {
     }
   }
 
+  private isEnabled(): boolean {
+    return this.deps.isEnabled ? this.deps.isEnabled() : true;
+  }
+
   private count(key: SoulCountKey): void {
     // The admin avatar lab plays the avatar for an admin, not for a person: it counts nothing
-    if (this.stopped || isAvatarLab()) return;
+    if (this.stopped || !this.isEnabled() || isAvatarLab()) return;
     this.pending[key] = Math.min(MAX_COUNT, this.pending[key] + 1);
     if (!this.listening) {
       this.listening = true;

@@ -16,4 +16,14 @@ final class WinTests: XCTestCase {
             XCTAssertTrue(AvatarView.winPlays(face, reduceMotion: false, personSpeaking: false), "\(face)")
         }
     }
+
+    /// #2868 item 46: celebratory spins and hops stay off during a crisis.
+    func testTheWinNeverPlaysDuringACrisis() {
+        for face in [AvatarExpression.cheering, .proud, .excited] {
+            XCTAssertFalse(
+                AvatarView.winPlays(face, reduceMotion: false, personSpeaking: false, crisisSuppressed: true),
+                "\(face) must not trigger a win celebration during a crisis"
+            )
+        }
+    }
 }

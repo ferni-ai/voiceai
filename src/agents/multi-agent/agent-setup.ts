@@ -69,6 +69,7 @@ import {
 } from './turn-intelligence.js';
 import { createMemoryRecall, memoryRecallMode, type RecallAgent } from './memory-recall-hook.js';
 import { attachMindNote, theoryOfMindMode } from './mind-note-hook.js';
+import { attachMicroCheckinHook, lifeOutcomeLedgerOn } from './micro-checkin-hook.js';
 import { startNameLift } from '../realtime/name-lift.js';
 import { sendRecall } from '../personas/context-packet/turn-packet.js';
 import { loadModelBaseInstructions, loadSystemPrompt } from '../personas/prompt-loader.js';
@@ -81,6 +82,7 @@ import {
   type EssentialToolSetInput,
 } from './essential-tool-set.js';
 import { attachSessionEventLog } from './session-event-log.js';
+import { interruptFastPathReply } from './barge-in-soft-pause.js';
 import { micFrameTap } from './self-voice-gate/session-gate.js';
 import { buildEmergencyToolset } from './emergency-toolset.js';
 import { warmupHandoffToolsForSession } from '../../tools/handoff/session-cache.js';
@@ -1072,16 +1074,6 @@ export async function setupPersonaAgent(config: AgentSetupConfig): Promise<Agent
       `\n🎯 TOOL CAP: ${toolCount} → ${cappedCount} tools (limit: ${effectiveLimit})\n` +
         `   Dropped: ${droppedCount} tools\n\n`
     );
-
-    // Write diagnostic log to file for debugging (stderr may not be captured)
-    try {
-      const fs = await import('node:fs');
-      const diagPath = '/tmp/ferni-tool-cap.log';
-      const diagEntry = `[${new Date().toISOString()}] ${persona.id}: ${toolCount} → ${cappedCount} tools (limit: ${effectiveLimit})\n`;
-      fs.appendFileSync(diagPath, diagEntry);
-    } catch {
-      // Non-critical
-    }
   }
 
   // Live tool retrieval sends each request only the tools its words point to;
@@ -1612,20 +1604,17 @@ export async function setupPersonaAgent(config: AgentSetupConfig): Promise<Agent
     });
   }
 
-  // What Ferni understands about the caller from earlier calls (THEORY_OF_MIND=on):
-  // added like recall, in the transcript's tick, never waited on (mind-note-hook.ts).
-  if (isMemberIdentity(userId) && theoryOfMindMode() && sessionWithEvents.on) {
-    const mind = attachMindNote(
-      sessionWithEvents as Parameters<typeof attachMindNote>[0],
-      agent as unknown as RecallAgent,
-      { userId }
-    );
-    forPersona(mind.detach);
+  // Theory of mind (THEORY_OF_MIND=on) and periodic outcome check-in (LIFE_OUTCOME_LEDGER=on).
+  if (isMemberIdentity(userId) && sessionWithEvents.on) {
+    const ev = sessionWithEvents as Parameters<typeof attachMindNote>[0];
+    const recallAgent = agent as unknown as RecallAgent;
+    if (theoryOfMindMode()) forPersona(attachMindNote(ev, recallAgent, { userId }).detach);
+    if (lifeOutcomeLedgerOn()) {
+      forPersona(attachMicroCheckinHook(ev, recallAgent, { userId, sessionId }).detach);
+    }
   }
 
-  // Built in the background on each final transcript and pushed between
-  // turns for the next reply: never in onUserTurnCompleted, where changing the
-  // chat context throws away the SDK's preemptive generation (turn-intelligence.ts).
+  // Built in the background on each final transcript and pushed between turns (turn-intelligence.ts).
   if (turnContextHook && sessionWithEvents.on) {
     forPersona(
       attachTurnContextPusher(
@@ -1637,7 +1626,6 @@ export async function setupPersonaAgent(config: AgentSetupConfig): Promise<Agent
     );
   }
 
-  // Track handler status
   const handlersStatus = {
     transcript: false,
     sessionState: false,
@@ -1645,11 +1633,7 @@ export async function setupPersonaAgent(config: AgentSetupConfig): Promise<Agent
     music: false,
   };
 
-  // =========================================================================
-  // ⚡ FAST-AGENT-JOIN: Handler wiring can be deferred for faster startup
-  // When deferHandlers=true, this function is returned for caller to invoke
-  // after the greeting is spoken (reduces critical path by ~500ms).
-  // =========================================================================
+  // Deferred handler wiring after greeting reduces critical path by ~500ms.
   const wireHandlersImpl = async (): Promise<void> => {
     // Wired once per call: read the persona and agent on the call now, not the first ones
     const onCall = personaOnCall(session, userData, persona);
@@ -1758,11 +1742,7 @@ export async function setupPersonaAgent(config: AgentSetupConfig): Promise<Agent
             emotionalArcTracker,
             {
               onInterrupt: () => {
-                try {
-                  session.interrupt();
-                } catch {
-                  // Session may already be closing/closed
-                }
+                interruptFastPathReply(session, sessionId);
               },
             }
           );
@@ -1863,8 +1843,8 @@ export async function setupPersonaAgent(config: AgentSetupConfig): Promise<Agent
                     import('@livekit/rtc-node').AudioFrame
                   >) {
                     if (audioProcessingCancelled) break;
-                    micFrameTap(session, frame, liveBackchannel);
-                    if (processorOpen) controller.enqueue(frame);
+                    const gatedFrame = micFrameTap(session, frame, liveBackchannel);
+                    if (processorOpen) controller.enqueue(gatedFrame);
                   }
                   if (processorOpen) controller.close();
                 } catch (audioFrameError) {

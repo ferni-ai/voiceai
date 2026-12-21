@@ -161,22 +161,29 @@ export async function sendVoiceMessageMMS(
       };
     }
 
-    // Send MMS via Twilio
-    const { Twilio } = await import('twilio');
-    const client = new Twilio(accountSid, authToken);
-
-    const message = await client.messages.create({
-      body: `Voice message from your friend`, // Simple intro text
-      from: fromNumber,
+    // Send MMS via ActionGate-wrapped Twilio gateway
+    const { sendGatedTwilioMessage } = await import('../gated-outbound.js');
+    const sent = await sendGatedTwilioMessage({
       to: request.contactPhone,
-      mediaUrl: [audioUrl],
+      body: 'Voice message from your friend',
+      mediaUrl: audioUrl,
+      credentials: { accountSid, authToken, phoneNumber: fromNumber },
+      userId: request.userId,
     });
 
-    log.info({ messageId: message.sid, to: request.contactPhone }, 'Voice message sent via MMS');
+    if (!sent.ok) {
+      return {
+        success: false,
+        error: sent.error || 'Failed to send voice message',
+        deliveryStatus: 'failed',
+      };
+    }
+
+    log.info({ messageId: sent.sid, to: request.contactPhone }, 'Voice message sent via MMS');
 
     return {
       success: true,
-      messageId: message.sid,
+      messageId: sent.sid,
       audioUrl,
       deliveryStatus: 'sent',
     };

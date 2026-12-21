@@ -103,17 +103,17 @@ async function validateTools(): Promise<CategoryResult> {
 
   try {
     // Import tool validation modules
-    const { autoRegisterAllDomains, initializeToolRegistry, ToolRegistry } = await import(
-      '../../../../../src/tools/registry/index.js'
+    const { autoRegisterAllDomains, initializeToolRegistry } = await import(
+      '../../../../../src/tools/registry/loader.js'
     );
+    const { toolRegistry } = await import('../../../../../src/tools/registry/index.js');
 
     // Initialize tool registry
     await autoRegisterAllDomains();
     await initializeToolRegistry();
-    const registry = ToolRegistry.getInstance();
 
     // Get all tools
-    const allTools = registry.getAll();
+    const allTools = toolRegistry.getAll();
     total = allTools.length;
 
     // Validate each tool has required properties

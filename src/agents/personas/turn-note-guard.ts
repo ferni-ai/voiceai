@@ -17,10 +17,12 @@
  * turn-reminder-unverified-safe-set.test.ts updated on purpose. Crisis guidance is added after
  * all this by gatedReply.
  *
- * withTurnReminder is synchronous, so the turn in flight is module state (guardedTurn sets it;
- * turn-notes-guarded.ts wraps the builders with `guarded`).
+ * withTurnReminder is synchronous, and AsyncLocalStorage scopes the turn in flight without
+ * mutable module-level state (guardedTurn enters a store; turn-notes-guarded.ts wraps the
+ * builders with `guarded`).
  */
 
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { llm } from '@livekit/agents';
 
 import type { createLogger } from '../../utils/safe-logger.js';
@@ -56,7 +58,7 @@ interface TurnState {
   /** What the SAFE notes built this turn: all an unverified turn keeps of its notes. */
   safeNotes: Set<string>;
 }
-let active: TurnState | undefined;
+const activeTurn = new AsyncLocalStorage<TurnState>();
 
 const errorName = (error: unknown): string => (error instanceof Error ? error.name : typeof error);
 
@@ -77,7 +79,7 @@ function textsOf(built: unknown): string[] {
 
 /** `build()`, or `fallback` when it throws. Outside guardedTurn it is just `build()`. */
 export function attempt<T>(name: string, build: () => T, fallback: T, marks: NoteMarks = {}): T {
-  const turn = active;
+  const turn = activeTurn.getStore();
   if (!turn) return build();
   const identity = marks.identity === true;
   if (marks.safe) safeBuilders.add(name);
@@ -115,7 +117,7 @@ export function guarded<F extends (...args: never[]) => unknown>(
  * notes built by a SAFE builder, and nothing else: no world facts, no context packet (#3091).
  */
 export function unverifiedReminder(notes: readonly string[]): string | undefined {
-  const turn = active;
+  const turn = activeTurn.getStore();
   if (!turn?.identityDropped) return undefined;
   const kept = notes.filter((note) => turn.safeNotes.has(note));
   return [UNVERIFIED_SPEAKER_NOTE, ...kept].join(' ');
@@ -145,7 +147,7 @@ export function requestSent(
   sessionId: string | undefined,
   turn: Parameters<typeof noteCallReportReached>[2]
 ): llm.ChatContext {
-  if (active?.identityDropped) return withoutReport(request);
+  if (activeTurn.getStore()?.identityDropped) return withoutReport(request);
   noteCallReportReached(sessionId, request, turn);
   return request;
 }
@@ -161,21 +163,26 @@ export function guardedTurn(
   request: llm.ChatContext,
   build: () => llm.ChatContext
 ): llm.ChatContext {
-  const outer = active;
-  active = { log, sessionId, dropped: 0, identityDropped: false, safeNotes: new Set() };
-  try {
-    return build();
-  } catch (error) {
-    log.warn({ sessionId, errorName: errorName(error) }, 'TURN_REMINDER_FAILED: default only');
+  const state: TurnState = {
+    log,
+    sessionId,
+    dropped: 0,
+    identityDropped: false,
+    safeNotes: new Set(),
+  };
+  return activeTurn.run(state, () => {
     try {
-      return withTurnStyleReminder(
-        withoutReport(withoutStaleTurnContext(request)),
-        UNVERIFIED_SPEAKER_NOTE
-      );
-    } catch {
-      return withoutReport(request); // never throws (turn-call-report.ts)
+      return build();
+    } catch (error) {
+      log.warn({ sessionId, errorName: errorName(error) }, 'TURN_REMINDER_FAILED: default only');
+      try {
+        return withTurnStyleReminder(
+          withoutReport(withoutStaleTurnContext(request)),
+          UNVERIFIED_SPEAKER_NOTE
+        );
+      } catch {
+        return withoutReport(request); // never throws (turn-call-report.ts)
+      }
     }
-  } finally {
-    active = outer;
-  }
+  });
 }

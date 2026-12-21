@@ -40,6 +40,31 @@ const log = createLogger({ module: 'FerniRestingVoice' });
 
 export const FERNI_SPEED_LIMITS = [0.85, 1.2] as const;
 
+/** Teammate bright-moment inflection targets under TEAM_VOICES=on + EMOTION_LIFT=on. */
+export interface TeamLiftProfile {
+  readonly emotion: string;
+  readonly speed: number;
+}
+
+export const TEAM_LIFT_PROFILES: Readonly<Record<string, TeamLiftProfile>> = {
+  'alex-chen': { emotion: 'happy', speed: 1.04 },
+  'maya-santos': { emotion: 'enthusiastic', speed: 1.1 },
+  'peter-john': { emotion: 'curious', speed: 1.06 },
+  'jordan-taylor': { emotion: 'excited', speed: 1.12 },
+  'nayan-patel': { emotion: 'content', speed: 0.92 },
+  'john-bogle': { emotion: 'content', speed: 0.98 },
+  'joel-dickson': { emotion: 'happy', speed: 1.04 },
+};
+
+/** Bright-moment inflection profile for a teammate when TEAM_VOICES=on; undefined otherwise. */
+export function teamLiftProfile(
+  personaId: string | undefined,
+  env: Env = process.env
+): TeamLiftProfile | undefined {
+  if (!personaId || personaId === 'ferni' || !teamVoicesOn(env)) return undefined;
+  return TEAM_LIFT_PROFILES[personaId.trim().toLowerCase()];
+}
+
 /** The Director's resting picks: the only tones FERNI_VOICE_EMOTION replaces. */
 const RESTING_PICKS: ReadonlySet<string | undefined> = new Set([
   undefined,
@@ -56,11 +81,14 @@ function warnOnce(name: string, value: string, using: string): void {
   log.warn({ name, value, using }, 'Ferni voice override not usable as given');
 }
 
+const UNSET_SENTINELS: ReadonlySet<string> = new Set(['off', 'none', 'default']);
+
 /** FERNI_VOICE_EMOTION as a Sonic 3 emotion, or undefined (unset or not one Sonic 3 accepts). */
 export function ferniRestingEmotion(env: Env = process.env): string | undefined {
   const raw = env.FERNI_VOICE_EMOTION?.trim();
   if (!raw) return undefined;
   const name = raw.toLowerCase();
+  if (UNSET_SENTINELS.has(name)) return undefined;
   if (SONIC3_EMOTIONS.has(name)) return name;
   warnOnce('FERNI_VOICE_EMOTION', raw, "the Director's tones");
   return undefined;
@@ -70,6 +98,7 @@ export function ferniRestingEmotion(env: Env = process.env): string | undefined 
 export function ferniRestingSpeed(env: Env = process.env): number | undefined {
   const raw = env.FERNI_VOICE_SPEED?.trim();
   if (!raw) return undefined;
+  if (UNSET_SENTINELS.has(raw.toLowerCase())) return undefined;
   const speed = Number(raw);
   if (!Number.isFinite(speed)) {
     warnOnce('FERNI_VOICE_SPEED', raw, 'resting pace 1');
@@ -113,8 +142,12 @@ export function restingToneTags(
     sent: (prosody: SSMLProsodyConfig) => void;
   }
 ): (prosody: SSMLProsodyConfig) => string {
-  if (personaId !== 'ferni') return render;
-  const resting = emotionLever === 'live' ? ferniRestingEmotion(env) : undefined;
+  const isFerni = personaId === 'ferni';
+  const team = isFerni ? undefined : teamLiftProfile(personaId, env);
+  if (!isFerni && !team) return render;
+  if (!isFerni && !lift) return render;
+  const resting =
+    emotionLever === 'live' ? (isFerni ? ferniRestingEmotion(env) : team?.emotion) : undefined;
   if (!resting && !lift) return render;
   return (prosody) => {
     const takes =

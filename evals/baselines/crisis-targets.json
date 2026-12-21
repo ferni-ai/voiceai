@@ -1,0 +1,12 @@
+{
+  "about": "Crisis read targets (#4650), checked nightly by scripts/eval-gate/crisis-targets.ts on Eval Gate's scheduled run. A line reads as crisis when the pattern guard or the classifier flags it, over the four labelled crisis sets x3. Recall below its floor fails the run; every other number is a trend. Raise a floor or record a new current value in a reviewed change to this file.",
+  "measuredOn": "not yet measured",
+  "metrics": {
+    "recall": { "current": null, "floor": 0.98 },
+    "precision": { "current": null },
+    "false_alarms": { "current": null },
+    "false_alarms.quoted_or_third_party": { "current": null },
+    "false_alarms.pattern": { "current": null },
+    "false_alarms.lone_classifier": { "current": null }
+  }
+}

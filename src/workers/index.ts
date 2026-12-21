@@ -38,6 +38,7 @@ export * from './predictions-worker.js';
 export * from './outreach-worker.js';
 
 import { createLogger } from '../utils/safe-logger.js';
+import { errorFields } from '../utils/error-class.js';
 import { resilienceMetrics } from '../services/observability/resilience-metrics.js';
 import { getAnalyticsWorker, startAnalyticsWorker } from './analytics-worker.js';
 import { getTrustWorker, startTrustWorker } from './trust-worker.js';
@@ -127,10 +128,7 @@ export async function startAllWorkers(timeoutMs = WORKER_STARTUP_TIMEOUT_MS): Pr
       log.info('Audio analysis worker pool initialized');
     } catch (audioPoolError) {
       // Non-critical - fallback to main thread analysis
-      log.debug(
-        { error: String(audioPoolError) },
-        'Audio analysis pool init skipped (non-critical)'
-      );
+      log.debug(errorFields(audioPoolError), 'Audio analysis pool init skipped (non-critical)');
     }
 
     // eslint-disable-next-line require-atomic-updates -- Variables only modified in this function
@@ -157,7 +155,7 @@ export async function startAllWorkers(timeoutMs = WORKER_STARTUP_TIMEOUT_MS): Pr
       String(error)
     );
 
-    log.error({ error: String(error), elapsedMs: elapsed }, 'Worker startup failed');
+    log.error({ ...errorFields(error), elapsedMs: elapsed }, 'Worker startup failed');
     throw error; // Re-throw to signal startup failure to caller
   }
 }

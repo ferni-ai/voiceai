@@ -27,7 +27,7 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const FILES = {
   functionCallingBase: 'src/personas/bundles/shared/function-calling-base.md',
   ferniSpecialty: 'src/personas/bundles/ferni/identity/function-calling-specialty.md',
-  sanitizer: 'src/agents/shared/tool-call-sanitizer.ts',
+  sanitizer: 'src/agents/shared/sanitizer/patterns.ts',
   executor: 'src/agents/shared/tool-dispatcher.ts',
   format: 'src/agents/shared/function-call-format.ts',
 };
@@ -42,6 +42,10 @@ const issues: ValidationResult[] = [];
 
 function readFile(relativePath: string): string {
   const fullPath = path.join(ROOT, relativePath);
+  if (!fs.existsSync(fullPath)) {
+    console.warn(`⚠️  Skipping missing legacy registry file: ${relativePath}`);
+    return '';
+  }
   return fs.readFileSync(fullPath, 'utf-8');
 }
 
@@ -222,4 +226,3 @@ function main() {
 }
 
 main();
-

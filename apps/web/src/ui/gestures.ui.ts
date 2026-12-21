@@ -154,8 +154,8 @@ function handleTouchStart(e: TouchEvent): void {
 
   // Check if a menu/panel is currently open
   activeMenu =
-    (document.querySelector('.settings-menu--visible .settings-menu__card') as HTMLElement) ||
-    (document.querySelector('.ferni-menu--visible .ferni-menu__panel') as HTMLElement);
+    (document.querySelector('.settings-menu--visible .settings-menu__card')) ||
+    (document.querySelector('.ferni-menu--visible .ferni-menu__panel'));
 
   // Show edge swipe feedback if in edge zone and menu is open
   if (isEdgeSwipe && activeMenu) {

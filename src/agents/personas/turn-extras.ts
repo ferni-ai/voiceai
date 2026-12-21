@@ -119,12 +119,16 @@ export interface TurnSignals {
   substance?: Substance;
   /** DIRECTOR_ANSWER_TURN_GUARD=on: they just answered his question (answer-turn.ts). */
   answered?: boolean;
+  /** GREETED_BACK_NOTE: they only said hello back to his question (greeted-back.ts). */
+  greetedBack?: boolean;
   /** QUIET_CALLER=on: their last turns were a few words each (quiet-caller.ts). */
   quiet?: boolean;
   /** FERNI_PLAYFUL=on and Ferni speaking (ferni-playful.ts). */
   playful?: boolean;
   /** FERNI_PLAYFUL: false when this call had its playful line too recently (ferni-playful-turn.ts). */
   playfulLine?: boolean;
+  /** Persona id owning the playful turn (team-life-canon.ts when TEAM_VOICES=on). */
+  playfulPersona?: string;
   /** TROUBLES_TALK=on: a trouble on this turn or just before it (troubles-talk.ts); unset when off. */
   trouble?: boolean;
   /** Crisis risk noted on this call (crisis-call-risk.ts, turn-holds.ts): no thinking aloud. */

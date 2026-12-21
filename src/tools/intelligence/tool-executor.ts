@@ -934,29 +934,6 @@ export async function executeDirectFromClassification(
   }
 }
 
-/**
- * Format execution result for injection into LLM context.
- */
-export function formatResultForLLM(result: DirectExecutionResult): string {
-  if (result.success) {
-    return [
-      `[TOOL_RESULT: ${result.toolId}]`,
-      `Status: SUCCESS`,
-      `Result: ${result.naturalResponse}`,
-      ``,
-      `[RESPOND NATURALLY to this result. Be brief and conversational.]`,
-    ].join('\n');
-  }
-
-  return [
-    `[TOOL_RESULT: ${result.toolId}]`,
-    `Status: FAILED`,
-    `Error: ${result.error || 'Unknown error'}`,
-    ``,
-    `[ACKNOWLEDGE warmly that something didn't work. Offer to help differently.]`,
-  ].join('\n');
-}
-
 // ============================================================================
 // CONFIDENCE THRESHOLD
 // ============================================================================
