@@ -11,9 +11,9 @@
  * 3. Runs Multi-Domain Life Pareto Solver & Tomorrow Pre-Compiler (#5520) -> 36h intention.
  * 4. Persists updated state to `bogle_users/{uid}/frontier_cognitive/state` (#5495).
  *
- * Stored inputs count only within the plan horizon (36h) after they were saved, and the
- * pre-compiled intention expires at the end of that horizon, so a plan posted once is not
- * replayed as tomorrow's move every night.
+ * Each stored input counts only within the plan horizon (36h) after its own save time, and
+ * the pre-compiled intention expires at the end of the plan's horizon, so a plan posted once
+ * is not replayed as tomorrow's move every night, and fresh MRT records don't revive it.
  *
  * Strictly fail-closed on minor-held accounts (`backgroundHeld`).
  *
@@ -22,7 +22,10 @@
 
 import type { Firestore } from '@google-cloud/firestore';
 import { flagOn, type Env } from '../../config/env-flag.js';
-import { estimateWclsExcursionEffect } from '../../services/causal-mrt/index.js';
+import {
+  estimateWclsExcursionEffect,
+  type MrtDecisionRecord,
+} from '../../services/causal-mrt/index.js';
 import {
   applyOvernightLoopConsolidation,
   isValidUserId,
@@ -51,6 +54,34 @@ interface NightlyBeyondUserResult {
   readonly nextDayBrief?: string;
 }
 
+type StoredNightlyInputs = Awaited<ReturnType<typeof loadNightlyBeyondInputs>>;
+
+/**
+ * Keeps each stored input only while its own save time is inside the plan horizon. An input
+ * past it describes a day that is over: replaying it would re-arm an old plan or pull the
+ * style estimate toward the same old records every night, and a fresh save of one input must
+ * not revive the other.
+ */
+function inputsWithinHorizon(
+  stored: StoredNightlyInputs,
+  nowIso: string
+): {
+  readonly mrtRecords: readonly MrtDecisionRecord[];
+  readonly pareto?: NonNullable<StoredNightlyInputs>['pareto'];
+} {
+  const nowMs = Date.parse(nowIso);
+  const withinHorizon = (savedAtIso: string): boolean => {
+    const savedAtMs = Date.parse(savedAtIso);
+    return Number.isFinite(savedAtMs) && nowMs - savedAtMs <= PLAN_HORIZON_MS;
+  };
+  const mrt = stored?.mrt;
+  const pareto = stored?.pareto;
+  return {
+    mrtRecords: mrt !== undefined && withinHorizon(mrt.savedAtIso) ? mrt.records : [],
+    ...(pareto !== undefined && withinHorizon(pareto.savedAtIso) ? { pareto } : {}),
+  };
+}
+
 async function runNightlyBeyondStackForUser(
   userId: string,
   db: Firestore,
@@ -61,14 +92,11 @@ async function runNightlyBeyondStackForUser(
     return { userId, ran: false, persisted: false };
   }
 
-  const stored = await loadNightlyBeyondInputs(userId, db);
-  if (!stored || (!stored.mrtRecords?.length && !stored.paretoInput)) {
-    return { userId, ran: false, persisted: false };
-  }
-  // Inputs past the horizon describe a day that is over: replaying them would re-arm an old
-  // plan and pull the style estimate toward the same old records every night.
-  const savedAtMs = Date.parse(stored.updatedAtIso ?? '');
-  if (!Number.isFinite(savedAtMs) || Date.parse(nowIso) - savedAtMs > PLAN_HORIZON_MS) {
+  const { mrtRecords, pareto } = inputsWithinHorizon(
+    await loadNightlyBeyondInputs(userId, db),
+    nowIso
+  );
+  if (mrtRecords.length === 0 && !pareto) {
     return { userId, ran: false, persisted: false };
   }
 
@@ -76,8 +104,8 @@ async function runNightlyBeyondStackForUser(
 
   const styleFeedback: Partial<Record<CoachingStyleArm, number>> = {};
   let causalExcursionEffect: number | undefined;
-  if (stored.mrtRecords && stored.mrtRecords.length > 0) {
-    const wcls = estimateWclsExcursionEffect(stored.mrtRecords);
+  if (mrtRecords.length > 0) {
+    const wcls = estimateWclsExcursionEffect(mrtRecords);
     if (wcls.eligibleCount > 0) {
       causalExcursionEffect = wcls.marginalExcursionEffect;
       if (wcls.marginalExcursionEffect <= -0.05) {
@@ -91,15 +119,15 @@ async function runNightlyBeyondStackForUser(
 
   const newIntentions: ProspectiveIntentionEntry[] = [];
   let tomorrowMoveLabel: string | undefined;
-  if (stored.paretoInput) {
-    const pareto = solveLifeParetoFrontier(stored.paretoInput);
-    if (pareto.recommendedMove) {
-      tomorrowMoveLabel = pareto.recommendedMove.label;
-      const expiresAtIso = new Date(savedAtMs + PLAN_HORIZON_MS).toISOString();
+  if (pareto) {
+    const solved = solveLifeParetoFrontier(pareto.input);
+    if (solved.recommendedMove) {
+      tomorrowMoveLabel = solved.recommendedMove.label;
+      const expiresAtIso = new Date(Date.parse(pareto.savedAtIso) + PLAN_HORIZON_MS).toISOString();
       newIntentions.push({
-        id: `pareto-${pareto.recommendedMove.id}`.slice(0, 64),
+        id: `pareto-${solved.recommendedMove.id}`.slice(0, 64),
         cueKeywords: ['tomorrow', 'schedule', 'morning', 'plan', 'energy'],
-        prompt: pareto.tomorrowBrief.slice(0, 240),
+        prompt: solved.tomorrowBrief.slice(0, 240),
         expiresAtIso,
         priority: 0.85,
       });

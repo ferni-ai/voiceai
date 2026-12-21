@@ -245,4 +245,28 @@ describe('Wire 3 — Nightly Beyond-Frontier Sleep-Time Stack (production store 
     expect((await runNightlyBeyondStackBatch(db, ON)).usersUpdated).toBe(1);
     expect(expiry()).toBe('2026-12-12T08:00:00.000Z');
   });
+
+  it('does not revive an expired plan when only fresh MRT records are saved', async () => {
+    vi.spyOn(bgHold, 'backgroundHeld').mockResolvedValue(false);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { db, store } = createMockFirestore(['u_mrt_late']);
+    vi.setSystemTime(new Date('2026-12-10T20:00:00Z'));
+    await saveNightlyBeyondInputs('u_mrt_late', { paretoInput: SAMPLE_PARETO_INPUT }, db);
+
+    // Past the plan's 36h horizon, the member posts MRT records only.
+    vi.setSystemTime(new Date('2026-12-12T10:00:00Z'));
+    await saveNightlyBeyondInputs('u_mrt_late', { mrtRecords: SAMPLE_MRT_RECORDS }, db);
+    vi.setSystemTime(new Date('2026-12-12T11:00:00Z'));
+    const batch = await runNightlyBeyondStackBatch(db, { FRONTIER_NIGHTLY_BEYOND_STACK: 'on' });
+
+    // The fresh records still calibrate style; the old plan stays dead.
+    const res = batch.results.find((r) => r.userId === 'u_mrt_late');
+    expect(res?.ran).toBe(true);
+    expect(res?.causalExcursionEffect).toBeLessThan(-0.05);
+    expect(res?.tomorrowMoveLabel).toBeUndefined();
+    const state = store.get('bogle_users/u_mrt_late/frontier_cognitive/state') as {
+      intentions: Array<{ id: string }>;
+    };
+    expect(state.intentions.map((i) => i.id)).not.toContain('pareto-drop-syncs');
+  });
 });

@@ -22,10 +22,15 @@ const SUB_COLLECTION = 'frontier_cognitive';
 const DOC_ID = 'nightly_inputs';
 const MAX_MRT_RECORDS = 128;
 
-interface NightlyBeyondInputsDoc {
+interface NightlyBeyondInputsPatch {
   readonly mrtRecords?: readonly MrtDecisionRecord[];
   readonly paretoInput?: LifeParetoInput;
-  readonly updatedAtIso?: string;
+}
+
+/** Each input comes back with its own save time: saving one input never refreshes the other. */
+interface NightlyBeyondInputs {
+  readonly mrt?: { readonly records: readonly MrtDecisionRecord[]; readonly savedAtIso: string };
+  readonly pareto?: { readonly input: LifeParetoInput; readonly savedAtIso: string };
 }
 
 /**
@@ -34,7 +39,7 @@ interface NightlyBeyondInputsDoc {
  */
 export async function saveNightlyBeyondInputs(
   userId: string,
-  patch: Pick<NightlyBeyondInputsDoc, 'mrtRecords' | 'paretoInput'>,
+  patch: NightlyBeyondInputsPatch,
   dbOverride?: Firestore | null
 ): Promise<boolean> {
   if (!isValidUserId(userId)) return false;
@@ -42,14 +47,14 @@ export async function saveNightlyBeyondInputs(
   if (!db) return false;
 
   const updatedAtIso = new Date().toISOString();
-  const payload: Record<string, unknown> = {
-    updatedAtIso,
-  };
+  const payload: Record<string, unknown> = {};
   if (patch.mrtRecords !== undefined) {
     payload.mrtRecords = patch.mrtRecords.slice(-MAX_MRT_RECORDS);
+    payload.mrtSavedAtIso = updatedAtIso;
   }
   if (patch.paretoInput !== undefined) {
     payload.paretoInput = patch.paretoInput;
+    payload.paretoSavedAtIso = updatedAtIso;
   }
 
   try {
@@ -75,12 +80,13 @@ export async function saveNightlyBeyondInputs(
 
 /**
  * Reads persisted per-user MRT decision records and Life Pareto plan for
- * `runNightlyBeyondStackBatch`. Returns `null` when absent or unavailable.
+ * `runNightlyBeyondStackBatch`, each with its own save time. An input with no
+ * readable save time is left out. Returns `null` when absent or unavailable.
  */
 export async function loadNightlyBeyondInputs(
   userId: string,
   dbOverride?: Firestore | null
-): Promise<NightlyBeyondInputsDoc | null> {
+): Promise<NightlyBeyondInputs | null> {
   if (!isValidUserId(userId)) return null;
   const db = dbOverride === undefined ? getFirestoreDb() : dbOverride;
   if (!db) return null;
@@ -97,13 +103,24 @@ export async function loadNightlyBeyondInputs(
     if (!raw || typeof raw !== 'object') return null;
     const rec = raw as Record<string, unknown>;
     return {
-      ...(Array.isArray(rec.mrtRecords)
-        ? { mrtRecords: rec.mrtRecords as readonly MrtDecisionRecord[] }
+      ...(Array.isArray(rec.mrtRecords) && typeof rec.mrtSavedAtIso === 'string'
+        ? {
+            mrt: {
+              records: rec.mrtRecords as readonly MrtDecisionRecord[],
+              savedAtIso: rec.mrtSavedAtIso,
+            },
+          }
         : {}),
-      ...(rec.paretoInput && typeof rec.paretoInput === 'object'
-        ? { paretoInput: rec.paretoInput as LifeParetoInput }
+      ...(typeof rec.paretoInput === 'object' &&
+      rec.paretoInput !== null &&
+      typeof rec.paretoSavedAtIso === 'string'
+        ? {
+            pareto: {
+              input: rec.paretoInput as LifeParetoInput,
+              savedAtIso: rec.paretoSavedAtIso,
+            },
+          }
         : {}),
-      ...(typeof rec.updatedAtIso === 'string' ? { updatedAtIso: rec.updatedAtIso } : {}),
     };
   } catch (err) {
     log.warn(
