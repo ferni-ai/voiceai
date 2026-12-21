@@ -176,7 +176,7 @@ export function evaluateAcousticReflex(
 ): AcousticReflexAction | null {
   if (!sceneKind || confidence < 0.58) return null;
   const sig = getPersonaAcousticSignature(personaId);
-  if (sceneKind === 'laughter') {
+  if (sceneKind === 'laughter' || sceneKind === 'laughter_burst') {
     return {
       kind: 'laughter',
       presenceBoostDb: sig.laughSmileBoostDb,
@@ -187,7 +187,7 @@ export function evaluateAcousticReflex(
       cueNote: sig.laughCue,
     };
   }
-  if (sceneKind === 'sigh') {
+  if (sceneKind === 'sigh' || sceneKind === 'sniffle_or_cry') {
     return {
       kind: 'sigh',
       presenceBoostDb: -0.4,
@@ -198,7 +198,7 @@ export function evaluateAcousticReflex(
       cueNote: sig.sighCue,
     };
   }
-  if (sceneKind === 'gasp') {
+  if (sceneKind === 'gasp' || sceneKind === 'pre_speech_inhale') {
     return {
       kind: 'gasp',
       presenceBoostDb: 1.2,

@@ -11,6 +11,10 @@
 
 import type { ServerResponse } from 'http';
 import { flagOn } from '../../config/env-flag.js';
+import {
+  runNightlyCalibrationBatch,
+  type NightlyCalibrationBatchResult,
+} from '../../services/sentient-calibration/nightly-calibration.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { runNightlyBeyondStackBatch } from './beyond-nightly-stack.js';
 import { sendJson } from './helpers.js';
@@ -50,6 +54,15 @@ export async function handleMemoryConsolidation(res: ServerResponse): Promise<vo
       }
     }
 
+    let sentientCalibration: NightlyCalibrationBatchResult | undefined;
+    if (flagOn('SENTIENT_NIGHTLY_CALIBRATION')) {
+      try {
+        sentientCalibration = await runNightlyCalibrationBatch({ maxUsers: 50 });
+      } catch (calErr) {
+        log.warn({ error: String(calErr) }, 'Nightly sentient calibration failed');
+      }
+    }
+
     const durationMs = Date.now() - startTime;
     log.info({ ...result, durationMs }, 'Memory consolidation job completed');
 
@@ -67,6 +80,7 @@ export async function handleMemoryConsolidation(res: ServerResponse): Promise<vo
         passComplete: result.passComplete,
         ...(beyondStackEnabled ? { beyondNightlyUsersUpdated } : {}),
       },
+      ...(sentientCalibration ? { sentientCalibration } : {}),
       durationMs,
       timestamp: new Date().toISOString(),
     });
