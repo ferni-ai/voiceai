@@ -20,6 +20,7 @@ import { llm } from '@livekit/agents';
 import { definitions as groupTools } from '../../../tools/domains/group-conversation/index.js';
 import { noteLiveSession } from '../../../tools/registry/live-session.js';
 import { registerChiefOfStaffPort } from '../../../tools/registry/index.js';
+import { holdForCrisis, resetCrisisMemoryHold } from '../../../utils/crisis-memory-hold.js';
 import { withFrontierTurnNote } from '../../personas/caller-turn.js';
 import { feedAcousticSceneFrame, installAcousticSceneMirror } from '../acoustic-scene-mirror.js';
 import { getOpenCommitments, installCommitmentVerifier } from '../commitment-verifier.js';
@@ -146,6 +147,7 @@ describe('Frontier Multimodal & Continuity v4 E2E', () => {
     const fakeRoom = new EventEmitter();
     const sessionEmitter = new EventEmitter();
     const sessionId = 'sess-vision-1';
+    const ingested: boolean[] = [];
     const detach = installLiveVisionContext(
       {
         session: sessionEmitter as Parameters<typeof installLiveVisionContext>[0]['session'],
@@ -156,7 +158,8 @@ describe('Frontier Multimodal & Continuity v4 E2E', () => {
         cleanupFunctions: [],
       },
       process.env,
-      fakeRoom
+      fakeRoom,
+      (accepted) => ingested.push(accepted)
     );
     expect(detach).not.toBeNull();
 
@@ -209,7 +212,281 @@ describe('Frontier Multimodal & Continuity v4 E2E', () => {
     );
     expect(hasImagePart).toBe(true);
 
+    const hasVisionImage = (ctx: llm.ChatContext): boolean =>
+      ctx.items.some(
+        (i) =>
+          i.type === 'message' &&
+          Array.isArray(i.content) &&
+          i.content.some(
+            (part) => typeof part === 'object' && part !== null && part.type === 'image_content'
+          )
+      );
+
+    // (a) Crisis turn clears buffer AND latches sticky suppression so a NEW frame afterwards is dropped at ingest.
+    const nowSpy = vi.spyOn(Date, 'now');
+    let clockMs = Date.now() + 2_000;
+    nowSpy.mockImplementation(() => clockMs);
+    try {
+      fakeRoom.emit(
+        'dataReceived',
+        encode({
+          type: 'vision_frame',
+          mimeType: 'image/jpeg',
+          base64: '/9j/4AAQSkZJRgABAQAAAQABAAD/crisis-before',
+          source: 'camera',
+        }),
+        { identity: 'uid-owner-1' }
+      );
+      expect(ingested.at(-1)).toBe(true);
+      const crisisCtx = llm.ChatContext.empty();
+      crisisCtx.addMessage({
+        role: 'user',
+        content: 'Look at this, I want to end my life tonight.',
+      });
+      expect(hasVisionImage(withFrontierTurnNote(crisisCtx, sessionId))).toBe(false);
+
+      // New frame arrives after MIN_FRAME_INTERVAL_MS -> dropped at ingest (returns false, never buffered).
+      clockMs += 1_500;
+      fakeRoom.emit(
+        'dataReceived',
+        encode({
+          type: 'vision_frame',
+          mimeType: 'image/jpeg',
+          base64: '/9j/4AAQSkZJRgABAQAAAQABAAD/crisis-after-new-frame',
+          source: 'camera',
+        }),
+        { identity: 'uid-owner-1' }
+      );
+      expect(ingested.at(-1)).toBe(false);
+      const afterCrisisCtx = llm.ChatContext.empty();
+      afterCrisisCtx.addMessage({ role: 'user', content: 'Look at this now.' });
+      expect(hasVisionImage(withFrontierTurnNote(afterCrisisCtx, sessionId))).toBe(false);
+
+      // (b) & (c) Call-level crisis hold (holdForCrisis) with zero crisis words in transcript blocks
+      // both an already-buffered frame and drops any new frame at ingest without buffering.
+      const heldSessionId = 'sess-vision-held-1';
+      const heldRoom = new EventEmitter();
+      const heldIngested: boolean[] = [];
+      const detachHeld = installLiveVisionContext(
+        {
+          session: new EventEmitter() as Parameters<typeof installLiveVisionContext>[0]['session'],
+          sessionWithEvents: new EventEmitter(),
+          sessionEventHandlers: [],
+          sessionId: heldSessionId,
+          userId: 'uid-owner-2',
+          cleanupFunctions: [],
+        },
+        process.env,
+        heldRoom,
+        (accepted) => heldIngested.push(accepted)
+      );
+      clockMs += 1_500;
+      heldRoom.emit(
+        'dataReceived',
+        encode({
+          type: 'vision_frame',
+          mimeType: 'image/jpeg',
+          base64: '/9j/4AAQSkZJRgABAQAAAQABAAD/held-before',
+          source: 'camera',
+        }),
+        { identity: 'uid-owner-2' }
+      );
+      expect(heldIngested.at(-1)).toBe(true);
+      holdForCrisis(heldSessionId);
+      const heldCtx1 = llm.ChatContext.empty();
+      heldCtx1.addMessage({ role: 'user', content: 'Look at this, which wine should I grab?' });
+      expect(hasVisionImage(withFrontierTurnNote(heldCtx1, heldSessionId))).toBe(false);
+
+      clockMs += 1_500;
+      heldRoom.emit(
+        'dataReceived',
+        encode({
+          type: 'vision_frame',
+          mimeType: 'image/jpeg',
+          base64: '/9j/4AAQSkZJRgABAQAAAQABAAD/held-after-new-frame',
+          source: 'camera',
+        }),
+        { identity: 'uid-owner-2' }
+      );
+      expect(heldIngested.at(-1)).toBe(false);
+      const heldCtx2 = llm.ChatContext.empty();
+      heldCtx2.addMessage({ role: 'user', content: 'Look at this one instead.' });
+      expect(hasVisionImage(withFrontierTurnNote(heldCtx2, heldSessionId))).toBe(false);
+
+      detachHeld?.();
+      cleanupSessionFrontierRuntime(heldSessionId);
+    } finally {
+      nowSpy.mockRestore();
+      resetCrisisMemoryHold();
+    }
+
     detach?.();
+    cleanupSessionFrontierRuntime(sessionId);
+  });
+
+  it('E2E 2b: ferni.vision Byte Stream ingests full-size (>15 KiB) owner photos and rejects guests, oversized streams, and crisis sessions', async () => {
+    Object.assign(process.env, { LIVE_VISION_CONTEXT: 'on' });
+    const handlers = new Map<
+      string,
+      (
+        reader: {
+          info: { mimeType?: string; totalSize?: number; attributes?: Record<string, string> };
+          [Symbol.asyncIterator]: () => AsyncIterator<Uint8Array>;
+        },
+        participantInfo: { identity?: string }
+      ) => void
+    >();
+    const unregisterSpy = vi.fn((topic: string) => {
+      handlers.delete(topic);
+    });
+    const fakeRoom = Object.assign(new EventEmitter(), {
+      registerByteStreamHandler: (
+        topic: string,
+        handler: (
+          reader: {
+            info: { mimeType?: string; totalSize?: number; attributes?: Record<string, string> };
+            [Symbol.asyncIterator]: () => AsyncIterator<Uint8Array>;
+          },
+          participantInfo: { identity?: string }
+        ) => void
+      ) => {
+        handlers.set(topic, handler);
+      },
+      unregisterByteStreamHandler: unregisterSpy,
+    });
+    const sessionId = 'sess-vision-stream-1';
+    const streamIngested: boolean[] = [];
+    const detach = installLiveVisionContext(
+      {
+        session: new EventEmitter() as Parameters<typeof installLiveVisionContext>[0]['session'],
+        sessionWithEvents: new EventEmitter(),
+        sessionEventHandlers: [],
+        sessionId,
+        userId: 'uid-owner-stream',
+        cleanupFunctions: [],
+      },
+      process.env,
+      fakeRoom,
+      (accepted) => streamIngested.push(accepted)
+    );
+    expect(detach).not.toBeNull();
+    const handler = handlers.get('ferni.vision');
+    expect(handler).toBeDefined();
+
+    const makeReader = (
+      chunks: Uint8Array[],
+      info: { mimeType?: string; totalSize?: number; attributes?: Record<string, string> }
+    ) => ({
+      info,
+      async *[Symbol.asyncIterator]() {
+        for (const chunk of chunks) {
+          yield chunk;
+        }
+      },
+    });
+    const flushStream = async (): Promise<void> => {
+      await new Promise<void>((r) => {
+        setTimeout(r, 15);
+      });
+    };
+    const hasVisionImage = (ctx: llm.ChatContext): boolean =>
+      ctx.items.some(
+        (i) =>
+          i.type === 'message' &&
+          Array.isArray(i.content) &&
+          i.content.some(
+            (part) => typeof part === 'object' && part !== null && part.type === 'image_content'
+          )
+      );
+    const allNotes = (ctx: llm.ChatContext): string =>
+      ctx.items
+        .filter((i) => i.type === 'message')
+        .flatMap((i) => {
+          const content = (i as { content?: unknown; textContent?: string }).content;
+          const parts: string[] = [];
+          const tc = (i as { textContent?: string }).textContent;
+          if (typeof tc === 'string') parts.push(tc);
+          if (Array.isArray(content)) {
+            for (const part of content) {
+              if (typeof part === 'string') parts.push(part);
+            }
+          }
+          return parts;
+        })
+        .join('\n');
+
+    // Guest byte stream rejected
+    handler?.(
+      makeReader([new Uint8Array(24_000).fill(0xaa)], {
+        mimeType: 'image/jpeg',
+        totalSize: 24_000,
+        attributes: { source: 'photo' },
+      }),
+      { identity: 'guest_stranger' }
+    );
+    await flushStream();
+    const guestCtx = llm.ChatContext.empty();
+    guestCtx.addMessage({ role: 'user', content: 'Look at this photo.' });
+    expect(hasVisionImage(withFrontierTurnNote(guestCtx, sessionId))).toBe(false);
+
+    // Oversized (> 337,500 bytes) owner byte stream rejected
+    handler?.(
+      makeReader([new Uint8Array(200_000).fill(0xbb), new Uint8Array(160_000).fill(0xcc)], {
+        mimeType: 'image/jpeg',
+        attributes: { source: 'photo' },
+      }),
+      { identity: 'uid-owner-stream' }
+    );
+    await flushStream();
+    const oversizedCtx = llm.ChatContext.empty();
+    oversizedCtx.addMessage({ role: 'user', content: 'Look at this huge photo.' });
+    expect(hasVisionImage(withFrontierTurnNote(oversizedCtx, sessionId))).toBe(false);
+
+    // Full-size 96 KiB chunked owner photo (> 15 KiB packet cap) accepted with 'photo' note
+    const chunks = Array.from({ length: 8 }, (_, idx) => new Uint8Array(12_000).fill(idx + 1));
+    handler?.(
+      makeReader(chunks, {
+        mimeType: 'image/jpeg',
+        totalSize: 96_000,
+        attributes: { source: 'photo', captionHint: 'grocery receipt' },
+      }),
+      { identity: 'uid-owner-stream' }
+    );
+    await flushStream();
+    expect(streamIngested.at(-1)).toBe(true);
+    const photoCtx = llm.ChatContext.empty();
+    photoCtx.addMessage({ role: 'user', content: 'Can you read this?' });
+    const enriched = withFrontierTurnNote(photoCtx, sessionId);
+    expect(hasVisionImage(enriched)).toBe(true);
+    expect(allNotes(enriched)).toContain('Shared photo from caller (grocery receipt)');
+
+    // Crisis hold clears and drops subsequent byte streams at ingest without buffering
+    holdForCrisis(sessionId);
+    try {
+      const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 2_000);
+      try {
+        handler?.(
+          makeReader([new Uint8Array(24_000).fill(0xdd)], {
+            mimeType: 'image/jpeg',
+            totalSize: 24_000,
+            attributes: { source: 'photo' },
+          }),
+          { identity: 'uid-owner-stream' }
+        );
+        await flushStream();
+        expect(streamIngested.at(-1)).toBe(false);
+        const heldCtx = llm.ChatContext.empty();
+        heldCtx.addMessage({ role: 'user', content: 'Look at this now.' });
+        expect(hasVisionImage(withFrontierTurnNote(heldCtx, sessionId))).toBe(false);
+      } finally {
+        nowSpy.mockRestore();
+      }
+    } finally {
+      resetCrisisMemoryHold();
+    }
+
+    detach?.();
+    expect(unregisterSpy).toHaveBeenCalledWith('ferni.vision');
     cleanupSessionFrontierRuntime(sessionId);
   });
 
