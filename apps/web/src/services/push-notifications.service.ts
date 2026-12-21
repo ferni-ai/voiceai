@@ -299,7 +299,8 @@ class PushNotificationsService {
     try {
       const subscription = await this.swRegistration.pushManager.getSubscription();
       if (subscription) {
-        await apiPost('/api/push/unsubscribe', { endpoint: subscription.endpoint });
+        const res = await apiPost('/api/push/unsubscribe', { endpoint: subscription.endpoint });
+        if (!res.ok) return false;
         await subscription.unsubscribe();
         this.subscription = null;
         return true;
@@ -331,7 +332,6 @@ class PushNotificationsService {
       badge: '/icons/badge-72.png',
       tag: notification.id ?? template.tag,
       data: { ...notification.data, notificationId: notification.id, type: notification.type },
-      // vibrate: notification.vibrate !== false ? [200, 100, 200] : undefined, // Not in NotificationOptions
       requireInteraction: notification.type === 'team_huddle',
     });
   }
