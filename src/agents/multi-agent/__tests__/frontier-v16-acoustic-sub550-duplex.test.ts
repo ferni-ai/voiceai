@@ -46,6 +46,7 @@ describe('Frontier v16 — Sub-750ms Multi-Burst Acoustic Barge-In & Soft-Pause 
   const savedFastFlush = process.env.DUPLEX_FAST_BARGE_IN_FLUSH;
 
   afterEach(() => {
+    vi.restoreAllMocks();
     if (savedFastYield === undefined) delete process.env.DUPLEX_FAST_YIELD;
     else process.env.DUPLEX_FAST_YIELD = savedFastYield;
     if (savedFastFlush === undefined) delete process.env.DUPLEX_FAST_BARGE_IN_FLUSH;
@@ -159,6 +160,9 @@ describe('Frontier v16 — Sub-750ms Multi-Burst Acoustic Barge-In & Soft-Pause 
 
   it('never resumes soft-pause over a still-speaking caller when DUPLEX_FAST_YIELD=on', () => {
     process.env.DUPLEX_FAST_YIELD = 'on';
+    // The confirm timer is armed for (pause start + confirmMs - now): hold the clock still,
+    // or a millisecond tick between the two reads arms it for 1199 ms and the find below misses it.
+    vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
     const timers: Array<{ fn: () => void; ms: number; cleared: boolean }> = [];
     const interrupt = vi.fn(() => true);
     const softLog = vi.fn();
