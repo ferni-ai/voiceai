@@ -1,6 +1,7 @@
 import type { Firestore } from '@google-cloud/firestore';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { saveNightlyBeyondInputs } from '../../../services/cognitive-loop/index.js';
+import { erasingMark } from '../../../utils/erasing-mark.js';
 import * as bgHold from '../../../utils/minor-care-background-hold.js';
 import { runNightlyBeyondStackBatch } from '../beyond-nightly-stack.js';
 
@@ -12,9 +13,28 @@ function createMockFirestore(userIds: string[] = []): {
   for (const id of userIds) {
     store.set(`bogle_users/${id}`, {});
   }
+  type Filter = (d: Record<string, unknown>) => boolean;
+  const query = (prefix: string, filters: Filter[] = []) => ({
+    where: (field: string, op: string, val: unknown) =>
+      query(prefix, [
+        ...filters,
+        (d) => (op === '>=' ? String(d[field] ?? '') >= String(val) : d[field] === val),
+      ]),
+    orderBy: () => query(prefix, filters),
+    limit: () => query(prefix, filters),
+    get: async () => ({
+      docs: [...store.entries()]
+        .filter(([path, d]) => {
+          const rest = path.slice(prefix.length + 1);
+          return path.startsWith(`${prefix}/`) && !rest.includes('/') && filters.every((f) => f(d));
+        })
+        .map(([path, d]) => ({ id: path.slice(prefix.length + 1), data: () => d })),
+    }),
+  });
   const makeDoc = (path: string) => ({
     collection: (sub: string) => ({
       doc: (id: string) => makeDoc(`${path}/${sub}/${id}`),
+      ...query(`${path}/${sub}`),
     }),
     get: async () => ({
       exists: store.has(path),
@@ -174,6 +194,44 @@ describe('Wire 3 — Nightly Beyond-Frontier Sleep-Time Stack (production store 
     expect(persisted.styleUplift.intentional_silence).toBeGreaterThan(
       persisted.styleUplift.micro_action
     );
+  });
+
+  it('skips a user with a crisis inside the quiet window, before any write, as calibration does', async () => {
+    vi.spyOn(bgHold, 'backgroundHeld').mockResolvedValue(false);
+    const { db, store } = createMockFirestore(['u_crisis_recent', 'u_adult_ok']);
+    const inputs = { mrtRecords: SAMPLE_MRT_RECORDS, paretoInput: SAMPLE_PARETO_INPUT };
+    await saveNightlyBeyondInputs('u_crisis_recent', inputs, db);
+    await saveNightlyBeyondInputs('u_adult_ok', inputs, db);
+    store.set('bogle_users/u_crisis_recent/crisis_signals/sig_1', {
+      timestamp: new Date(Date.now() - 24 * 3_600_000).toISOString(),
+      signals: { severity: 7 },
+      source: 'detector',
+    });
+
+    const batch = await runNightlyBeyondStackBatch(db, { FRONTIER_NIGHTLY_BEYOND_STACK: 'on' });
+    expect(batch.results.find((r) => r.userId === 'u_crisis_recent')?.ran).toBe(false);
+    expect(store.has('bogle_users/u_crisis_recent/frontier_cognitive/state')).toBe(false);
+    // The same batch still runs for an adult with no hold, so the skip is the crisis window's.
+    expect(batch.results.find((r) => r.userId === 'u_adult_ok')?.ran).toBe(true);
+    expect(store.has('bogle_users/u_adult_ok/frontier_cognitive/state')).toBe(true);
+  });
+
+  it('skips a user whose record carries the erasing mark, before any write, as calibration does', async () => {
+    vi.spyOn(bgHold, 'backgroundHeld').mockResolvedValue(false);
+    const { db, store } = createMockFirestore(['u_erasing', 'u_adult_ok']);
+    const inputs = { mrtRecords: SAMPLE_MRT_RECORDS, paretoInput: SAMPLE_PARETO_INPUT };
+    await saveNightlyBeyondInputs('u_erasing', inputs, db);
+    await saveNightlyBeyondInputs('u_adult_ok', inputs, db);
+    store.set('bogle_users/u_erasing', {
+      ...store.get('bogle_users/u_erasing'),
+      ...erasingMark(),
+    });
+
+    const batch = await runNightlyBeyondStackBatch(db, { FRONTIER_NIGHTLY_BEYOND_STACK: 'on' });
+    expect(batch.results.find((r) => r.userId === 'u_erasing')?.ran).toBe(false);
+    expect(store.has('bogle_users/u_erasing/frontier_cognitive/state')).toBe(false);
+    expect(batch.results.find((r) => r.userId === 'u_adult_ok')?.ran).toBe(true);
+    expect(store.has('bogle_users/u_adult_ok/frontier_cognitive/state')).toBe(true);
   });
 
   it('reaches a user with stored inputs even when they sort past maxUsers in bogle_users', async () => {

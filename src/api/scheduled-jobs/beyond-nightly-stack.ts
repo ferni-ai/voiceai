@@ -15,7 +15,7 @@
  * the pre-compiled intention expires at the end of the plan's horizon, so a plan posted once
  * is not replayed as tomorrow's move every night, and fresh MRT records don't revive it.
  *
- * Strictly fail-closed on minor-held accounts (`backgroundHeld`).
+ * Skips, before any read or write, everyone nightly calibration skips (`nightlyHoldReason`).
  *
  * @module api/scheduled-jobs/beyond-nightly-stack
  */
@@ -36,8 +36,8 @@ import {
   type ProspectiveIntentionEntry,
 } from '../../services/cognitive-loop/index.js';
 import { solveLifeParetoFrontier } from '../../services/life-pareto/index.js';
+import { nightlyHoldReason } from '../../services/sentient-calibration/calibration-store.js';
 import { getFirestoreDb } from '../../utils/firestore-utils.js';
-import { backgroundHeld } from '../../utils/minor-care-background-hold.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'BeyondNightlyStack' });
@@ -88,7 +88,10 @@ async function runNightlyBeyondStackForUser(
   env: Env,
   nowIso: string
 ): Promise<NightlyBeyondUserResult> {
-  if (!isValidUserId(userId) || (await backgroundHeld(userId))) {
+  if (
+    !isValidUserId(userId) ||
+    (await nightlyHoldReason(db, userId, { now: new Date(nowIso) })) !== null
+  ) {
     return { userId, ran: false, persisted: false };
   }
 
