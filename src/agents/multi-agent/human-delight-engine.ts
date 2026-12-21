@@ -14,10 +14,23 @@
  */
 
 import { flagOn, type Env } from '../../config/env-flag.js';
+import { isIncompleteMidThoughtClause } from '../../speech/turn-taking/index.js';
 import { detectCrisis } from '../safety/crisis-guard.js';
 
 function humanDelightPresenceOn(env: Env = process.env): boolean {
   return flagOn('HUMAN_DELIGHT_PRESENCE', env);
+}
+
+function microSpeechProsodyActive(env: Env): boolean {
+  return (
+    flagOn('LIVING_SONIC_TEXTURE', env) ||
+    flagOn('HUMAN_MICRO_SPEECH_PROSODY', env) ||
+    flagOn('SONIC_MICRO_DISFLUENCY', env)
+  );
+}
+
+function isSparseHesitationTurn(turnIndex: number): boolean {
+  return turnIndex === 2 || (turnIndex >= 5 && turnIndex % 3 === 2);
 }
 
 const CELEBRATION_RE =
@@ -70,17 +83,27 @@ export function buildHumanDelightCue(input: DelightCueInput): string | null {
 
   const quirk = PERSONA_DELIGHT_QUIRK[input.personaId ?? 'ferni'] ?? PERSONA_DELIGHT_QUIRK.ferni;
   const celebratory = CELEBRATION_RE.test(input.transcript);
+  const wordCount = input.transcript.trim().split(/\s+/).filter(Boolean).length;
+  if (
+    isIncompleteMidThoughtClause(input.transcript) ||
+    (input.turnIndex >= 2 && wordCount < 6 && !celebratory)
+  ) {
+    return null;
+  }
   const thinkingBeat =
     input.turnIndex <= 1
       ? 'Keep the opening reaction crisp and unforced, matching the turn length budget.'
-      : 'Let one organic thinking beat ("hmm," "um," or "uh,") slip in naturally when reacting, honoring the turn length budget.';
+      : microSpeechProsodyActive(env) || !isSparseHesitationTurn(input.turnIndex)
+        ? ''
+        : 'Let one organic thinking beat ("hmm," "um," or "uh,") slip in naturally when reacting, honoring the turn length budget.';
+  const beatSuffix = thinkingBeat ? ` ${thinkingBeat}` : '';
   if (celebratory) {
-    return `Human delight: ${quirk} Share genuine joy over the specific detail they just shared. ${thinkingBeat}`;
+    return `Human delight: ${quirk} Share genuine joy over the specific detail they just shared.${beatSuffix}`;
   }
   if (input.turnIndex >= 2) {
-    return `Human delight: ${quirk} Callback one concrete detail from what they told you so it feels like a real running conversation. ${thinkingBeat}`;
+    return `Human delight: ${quirk} Callback one concrete detail from what they told you so it feels like a real running conversation.${beatSuffix}`;
   }
-  return `Human delight: ${quirk} ${thinkingBeat}`;
+  return `Human delight: ${quirk}${beatSuffix}`;
 }
 
 export interface BackchannelValleyGuardInput {

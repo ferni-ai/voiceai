@@ -106,7 +106,7 @@ src/personas/bundles/{persona-id}/
 
 ## Links
 
-* [Agent Management Guide](../../guides/AGENT-MANAGEMENT.md)
+* [Creating Personas](../../guides/creating-personas.md)
 * [Persona CLAUDE.md](../../../src/personas/CLAUDE.md)
-* [Cognitive Intelligence Architecture](../COGNITIVE-INTELLIGENCE-ARCHITECTURE.md)
+* `COGNITIVE-INTELLIGENCE-ARCHITECTURE.md` (superseded by `ARCHITECTURE.md`)
 

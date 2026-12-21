@@ -151,8 +151,8 @@ function applyClosedLoopLoudnessFollowInPlace(pcm: Int16Array, sessionId: string
   const callerDb = prosodyServoRmsBySession.get(sessionId);
   if (callerDb === undefined || pcm.length === 0) return;
   let sumSq = 0;
-  for (let i = 0; i < pcm.length; i++) {
-    const s = (pcm[i] ?? 0) / 32768;
+  for (const sample of pcm) {
+    const s = sample / 32768;
     sumSq += s * s;
   }
   const rms = Math.sqrt(sumSq / pcm.length);
