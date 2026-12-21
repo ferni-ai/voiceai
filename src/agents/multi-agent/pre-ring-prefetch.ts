@@ -17,6 +17,10 @@ import { getUpcomingEvents, type CalendarEvent } from '../../services/scheduling
 import { createLogger } from '../../utils/safe-logger.js';
 import { hasActiveGroupGuest } from '../group-conversation/group-hearing.js';
 import { getOpenCommitments, type TrackedCommitment } from './commitment-verifier.js';
+import {
+  buildCrossDomainPatternHint,
+  crossDomainPatternHintOn,
+} from './cross-domain-pattern-hint.js';
 import type { LiveCallBehaviorsInput } from './live-call-behaviors.js';
 import { isVoiceprintNonOwnerActive } from './room-voiceprint-tracker.js';
 
@@ -35,37 +39,65 @@ const briefingsBySessionId = new Map<string, PrefetchEntry>();
 
 export interface PrefetchSources {
   readonly getEvents?: (userId: string) => CalendarEvent[];
+  readonly getDayEvents?: (userId: string) => CalendarEvent[];
   readonly getCommitments?: (userId: string) => TrackedCommitment[];
   readonly nowMs?: number;
 }
 
 /** Build a compact 1-2 line situational briefing from upcoming calendar + open commitments. */
-function buildPreRingBriefing(userId: string, sources: PrefetchSources = {}): string | null {
+function buildPreRingBriefing(
+  userId: string,
+  env: Env,
+  sources: PrefetchSources = {}
+): string | null {
   const nowMs = sources.nowMs ?? Date.now();
   const parts: string[] = [];
+  const includePrefetch = preRingPrefetchOn(env);
+  const allCommitments = (
+    sources.getCommitments ?? ((uid: string) => getOpenCommitments(uid, nowMs))
+  )(userId);
 
-  try {
-    const events = (sources.getEvents ?? ((uid: string) => getUpcomingEvents(uid, 3)))(userId)
-      .filter((e) => !e.cancelled && !e.isAllDay)
-      .slice(0, 2);
-    for (const ev of events) {
-      const startMs = ev.startTime instanceof Date ? ev.startTime.getTime() : Number(ev.startTime);
-      const mins = Math.max(1, Math.round((startMs - nowMs) / 60_000));
-      if (mins <= 180) {
-        parts.push(`Upcoming: "${ev.title.trim().slice(0, 60)}" in ~${mins} min`);
+  if (includePrefetch) {
+    try {
+      const events = (sources.getEvents ?? ((uid: string) => getUpcomingEvents(uid, 3)))(userId)
+        .filter((e) => !e.cancelled && !e.isAllDay)
+        .slice(0, 2);
+      for (const ev of events) {
+        const startMs =
+          ev.startTime instanceof Date ? ev.startTime.getTime() : Number(ev.startTime);
+        const mins = Math.max(1, Math.round((startMs - nowMs) / 60_000));
+        if (mins <= 180) {
+          parts.push(`Upcoming: "${ev.title.trim().slice(0, 60)}" in ~${mins} min`);
+        }
       }
+    } catch {
+      // Fail open if calendar store isn't available
     }
-  } catch {
-    // Fail open if calendar store isn't available
+
+    for (const c of allCommitments.slice(0, 2)) {
+      const tag = c.status === 'overdue' ? 'Overdue loop' : 'Open loop';
+      const who = c.owner === 'third_party' && c.counterparty ? ` (${c.counterparty})` : '';
+      parts.push(`${tag}${who}: ${c.summary.slice(0, 70)}`);
+    }
   }
 
-  const openCommitments = (
-    sources.getCommitments ?? ((uid: string) => getOpenCommitments(uid, nowMs))
-  )(userId).slice(0, 2);
-  for (const c of openCommitments) {
-    const tag = c.status === 'overdue' ? 'Overdue loop' : 'Open loop';
-    const who = c.owner === 'third_party' && c.counterparty ? ` (${c.counterparty})` : '';
-    parts.push(`${tag}${who}: ${c.summary.slice(0, 70)}`);
+  if (crossDomainPatternHintOn(env)) {
+    let events24h: CalendarEvent[] = [];
+    try {
+      const loadDay =
+        sources.getDayEvents ?? sources.getEvents ?? ((uid: string) => getUpcomingEvents(uid, 24));
+      events24h = loadDay(userId);
+    } catch {
+      // Fail open if calendar store isn't available
+    }
+    const hint = buildCrossDomainPatternHint({
+      userId,
+      events24h,
+      commitments: allCommitments,
+      nowMs,
+      env,
+    });
+    if (hint) parts.push(hint);
   }
 
   return parts.length > 0 ? parts.join(' | ') : null;
@@ -86,8 +118,8 @@ export function installPreRingPrefetch(
   env: Env = process.env,
   sources: PrefetchSources = {}
 ): (() => void) | null {
-  if (!preRingPrefetchOn(env) || !input.userId) return null;
-  const briefing = buildPreRingBriefing(input.userId, sources);
+  if ((!preRingPrefetchOn(env) && !crossDomainPatternHintOn(env)) || !input.userId) return null;
+  const briefing = buildPreRingBriefing(input.userId, env, sources);
   const entry: PrefetchEntry = { briefing, consumed: false };
   briefingsBySessionId.set(input.sessionId, entry);
   if (briefing) {
