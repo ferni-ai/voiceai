@@ -20,10 +20,7 @@ import type { CrisisSeverity, CrisisSignal, CrisisType } from './crisis-detectio
 
 const log = createLogger({ module: 'CrisisResponse' });
 
-// ============================================================================
 // TYPES
-// ============================================================================
-
 export interface CrisisResource {
   name: string;
   description: string;
@@ -35,41 +32,24 @@ export interface CrisisResource {
 }
 
 export interface CrisisResponseContent {
-  /** The empathetic opening (validation) */
   validation: string;
-  /** The offer to stay present */
   presence: string;
-  /** The warm resource introduction (if applicable) */
   resourceIntro?: string;
-  /** Primary resource to offer */
   primaryResource?: CrisisResource;
-  /** Additional resources */
   additionalResources?: CrisisResource[];
-  /** Follow-up question to keep engaged */
   followUp: string;
-  /** Full combined response text */
   fullResponse: string;
-  /** SSML version with appropriate pauses and tone */
   ssml: string;
 }
 
 export interface CrisisResponseContext {
-  /** The crisis signal being responded to */
   signal: CrisisSignal;
-
-  /** User's name (if known) */
   userName?: string;
-
-  /** Persona generating the response */
   personaId: string;
-
-  /** Whether this is the first crisis mention in session */
   isFirstMention: boolean;
 }
 
-// ============================================================================
 // CRISIS RESOURCES
-// ============================================================================
 
 export const CRISIS_RESOURCES: Record<CrisisType, CrisisResource[]> = {
   suicidal_ideation: [
@@ -230,14 +210,33 @@ export const CRISIS_RESOURCES: Record<CrisisType, CrisisResource[]> = {
     },
   ],
 
+  // 24/7 lines lead; ANAD and Alliance are active weekday helplines (NEDA retired its phone line in 2023, #4885).
   eating_disorder_crisis: [
     {
-      name: 'National Eating Disorders Association Helpline',
-      description: 'Support and treatment resources',
-      phone: '1-800-931-2237',
-      text: 'Text NEDA to 741741',
-      available: 'M-Th 11am-9pm, F 11am-5pm ET',
+      name: '988 Suicide & Crisis Lifeline',
+      description: 'Free, confidential 24/7 crisis support',
+      phone: '988',
+      text: 'Text 988',
+      available: '24/7',
+    },
+    {
+      name: 'Crisis Text Line',
+      description: 'Text with a trained crisis counselor',
+      text: 'Text HOME to 741741',
+      available: '24/7',
+    },
+    {
+      name: 'ANAD Eating Disorders Helpline',
+      description: 'Free eating disorder peer support and referrals',
+      phone: '1-888-375-7767',
+      available: 'M-F 10am-10pm ET',
       specialization: ['eating disorders', 'anorexia', 'bulimia', 'binge eating'],
+    },
+    {
+      name: 'National Alliance for Eating Disorders Helpline',
+      description: 'Licensed therapist support and referrals',
+      phone: '1-866-662-1235',
+      available: 'M-F 9am-7pm ET',
     },
   ],
 
@@ -252,9 +251,7 @@ export const CRISIS_RESOURCES: Record<CrisisType, CrisisResource[]> = {
   ],
 };
 
-// ============================================================================
 // VALIDATION PHRASES
-// ============================================================================
 
 /**
  * Empathetic validation phrases by crisis type

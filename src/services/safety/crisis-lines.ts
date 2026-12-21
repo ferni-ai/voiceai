@@ -45,8 +45,4 @@ export const CHILD_ABUSE_HOTLINE = line('Childhelp National Child Abuse Hotline'
 export const SUBSTANCE_HELPLINE = line('SAMHSA National Helpline', 'phone');
 export const MENTAL_HEALTH_HELPLINE = line('NAMI Helpline', 'phone');
 export const ELDERCARE_LOCATOR = line('Eldercare Locator', 'phone');
-export const EATING_DISORDER_HELPLINE = line(
-  'National Eating Disorders Association Helpline',
-  'phone',
-  'text'
-);
+export const EATING_DISORDER_HELPLINE = line('ANAD Eating Disorders Helpline', 'phone');

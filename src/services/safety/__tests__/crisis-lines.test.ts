@@ -41,6 +41,24 @@ describe('crisis lines', () => {
     expect(first).toMatchObject({ name: LINES.LIFELINE_988.name, phone: '988', available: '24/7' });
   });
 
+  it('lead eating-disorder crisis with 24/7 lines and never file 741741 under weekday hours (#4885)', () => {
+    const ed = CRISIS_RESOURCES.eating_disorder_crisis;
+    expect(ed[0]).toMatchObject({ name: LINES.LIFELINE_988.name, phone: '988', available: '24/7' });
+    const textRoutes = ed.filter((r) => r.text?.includes('741741'));
+    expect(textRoutes.length).toBeGreaterThan(0);
+    for (const r of textRoutes) {
+      expect(r.name).toBe(LINES.CRISIS_TEXT_LINE.name);
+      expect(r.available).toBe('24/7');
+    }
+    expect(LINES.EATING_DISORDER_HELPLINE).toMatchObject({
+      name: 'ANAD Eating Disorders Helpline',
+      phone: '1-888-375-7767',
+      available: 'M-F 10am-10pm ET',
+    });
+    expect(ed.some((r) => r.phone === '1-866-662-1235')).toBe(true);
+    expect(ed.some((r) => r.phone === '1-800-931-2237')).toBe(false);
+  });
+
   it('give each name and number one line, so a rewrite back to a reference is unambiguous', () => {
     const values = Object.values(LINES).flatMap((l) =>
       [l.name, l.phone, l.text, l.chat].filter((v): v is string => typeof v === 'string')
