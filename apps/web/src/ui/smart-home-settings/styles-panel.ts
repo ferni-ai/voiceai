@@ -44,7 +44,7 @@ function part1(t: SmartHomeCssTokens): string {
       background: ${t.c2};
       border: 1px solid ${t.c3};
       border-radius: var(--radius-xl, 20px);
-      box-shadow: var(--shadow-xl, 0 8px 32px ${t.c4});
+      box-shadow: ${t.c4};
       display: flex;
       flex-direction: column;
       transform: scale(0.95);
@@ -157,7 +157,7 @@ function part2(t: SmartHomeCssTokens): string {
 
     .smart-home-settings__card:hover {
       transform: translateY(-2px);
-      box-shadow: var(--shadow-md, 0 4px 12px ${t.c11});
+      box-shadow: ${t.c11};
     }
 
     .smart-home-settings__card--connected {

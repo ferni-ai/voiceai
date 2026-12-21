@@ -13,11 +13,11 @@ function part1(t: ChronicleCssTokens): string {
   return `    font-family: var(--font-narrative, 'EB Garamond', Georgia, serif);
     font-size: ${t.fs125};
     font-style: italic;
-    color: var(--color-text-secondary, ${t.cTextSecondary});
+    color: ${t.cTextSecondary};
     text-align: center;
     margin-bottom: var(--space-5, 20px);
     padding: var(--space-4, 16px);
-    background: var(--color-accent-subtle, ${t.cAccent05});
+    background: ${t.cAccent05};
     border-radius: var(--radius-lg, 12px);
   }
   
@@ -26,25 +26,25 @@ function part1(t: ChronicleCssTokens): string {
     width: 100%;
     min-height: 200px;
     padding: var(--space-4, 16px);
-    border: 2px solid var(--color-border-subtle, ${t.cBorder08});
+    border: 2px solid ${t.cBorder08};
     border-radius: var(--radius-lg, 12px);
     font-family: var(--font-body, Inter, sans-serif);
     font-size: ${t.fs1};
     line-height: 1.7;
-    color: var(--color-text-primary, ${t.cTextPrimary});
-    background: var(--color-background-elevated, ${t.cBgElevated});
+    color: ${t.cTextPrimary};
+    background: ${t.cBgElevated};
     resize: none;
     transition: border-color ${t.d02} ease, box-shadow ${t.d02} ease;
   }
   
   .chronicle-capture-textarea:focus {
     outline: none;
-    border-color: var(--color-accent, ${t.cAccent});
+    border-color: ${t.cAccent};
     box-shadow: var(--shadow-glow);
   }
   
   .chronicle-capture-textarea::placeholder {
-    color: var(--color-text-muted, ${t.cTextMuted});
+    color: ${t.cTextMuted};
   }
   
   .chronicle-capture-footer {
@@ -52,7 +52,7 @@ function part1(t: ChronicleCssTokens): string {
     justify-content: space-between;
     align-items: center;
     padding: var(--space-4, 16px) var(--space-6, 24px);
-    border-top: 1px solid var(--color-border-subtle, ${t.cBorder06});
+    border-top: 1px solid ${t.cBorder06};
   }
   
   .chronicle-capture-options {
@@ -66,9 +66,9 @@ function part1(t: ChronicleCssTokens): string {
     gap: var(--space-2, 8px);
     padding: var(--space-2, 8px) var(--space-4, 16px);
     background: transparent;
-    border: 1px solid var(--color-border-subtle, ${t.cBorder10});
+    border: 1px solid ${t.cBorder10};
     border-radius: var(--radius-full, 9999px);
-    color: var(--color-text-muted, ${t.cTextMuted});
+    color: ${t.cTextMuted};
     font-family: var(--font-body, Inter, sans-serif);
     font-size: ${t.fs085};
     cursor: pointer;
@@ -77,8 +77,8 @@ function part1(t: ChronicleCssTokens): string {
   
   .chronicle-voice-btn:hover,
   .chronicle-voice-btn:focus-visible {
-    border-color: var(--color-accent, ${t.cAccent});
-    color: var(--color-accent, ${t.cAccent});
+    border-color: ${t.cAccent};
+    color: ${t.cAccent};
   }
   
   .chronicle-save-btn {
@@ -87,8 +87,8 @@ function part1(t: ChronicleCssTokens): string {
     gap: var(--space-2, 8px);
     padding: var(--space-3, 12px) var(--space-5, 20px);
     background: linear-gradient(135deg, 
-      var(--color-accent, ${t.cAccent}), 
-      var(--persona-ferni, ${t.cFerni})
+      ${t.cAccent}, 
+      ${t.cFerni}
     );
     border: none;
     border-radius: var(--radius-full, 9999px);
@@ -122,7 +122,7 @@ function part2(t: ChronicleCssTokens): string {
   .chronicle-converse-panel {
     position: absolute;
     inset: 0;
-    background: var(--color-background-elevated, ${t.cBgElevated});
+    background: ${t.cBgElevated};
     display: flex;
     flex-direction: column;
     transform: translateX(100%); visibility: hidden; /* closed panels leave the tab order */
@@ -136,7 +136,7 @@ function part2(t: ChronicleCssTokens): string {
   
   .chronicle-converse-header {
     padding: var(--space-4, 16px) var(--space-6, 24px);
-    border-bottom: 1px solid var(--color-border-subtle, ${t.cBorder06});
+    border-bottom: 1px solid ${t.cBorder06};
     display: flex;
     align-items: center;
     gap: var(--space-3, 12px);
@@ -154,8 +154,8 @@ function part2(t: ChronicleCssTokens): string {
     height: 44px;
     border-radius: 50%;
     background: linear-gradient(135deg, 
-      var(--color-accent, ${t.cAccent}), 
-      var(--persona-ferni, ${t.cFerni})
+      ${t.cAccent}, 
+      ${t.cFerni}
     );
     display: flex;
     align-items: center;
@@ -167,14 +167,14 @@ function part2(t: ChronicleCssTokens): string {
     font-family: var(--font-display, 'Plus Jakarta Sans', sans-serif);
     font-size: ${t.fs1};
     font-weight: 600;
-    color: var(--color-text-primary, ${t.cTextPrimary});
+    color: ${t.cTextPrimary};
     margin: 0;
   }
   
   .chronicle-converse-info p {
     font-family: var(--font-body, Inter, sans-serif);
     font-size: ${t.fs075};
-    color: var(--color-text-muted, ${t.cTextMuted});
+    color: ${t.cTextMuted};
     margin: 2px 0 0;
   }
   
@@ -205,8 +205,8 @@ function part2(t: ChronicleCssTokens): string {
   .chronicle-chat-message.past-self {
     align-self: flex-start;
     background: linear-gradient(135deg,
-      var(--color-accent, ${t.cAccent}) 0%,
-      var(--persona-ferni, ${t.cFerni}) 100%
+      ${t.cAccent} 0%,
+      ${t.cFerni} 100%
     );
     color: white;
     border-bottom-left-radius: var(--radius-sm, 4px);
@@ -214,8 +214,8 @@ function part2(t: ChronicleCssTokens): string {
   
   .chronicle-chat-message.user {
     align-self: flex-end;
-    background: var(--color-background-subtle, ${t.cSubtle04});
-    color: var(--color-text-primary, ${t.cTextPrimary});
+    background: ${t.cSubtle04};
+    color: ${t.cTextPrimary};
     border-bottom-right-radius: var(--radius-sm, 4px);
   }
   

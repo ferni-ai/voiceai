@@ -21,8 +21,8 @@ function part1(t: ChronicleCssTokens): string {
     justify-content: center;
     margin-bottom: var(--space-3, 12px);
     background: linear-gradient(135deg, 
-      var(--color-accent, ${t.cAccent}), 
-      var(--persona-ferni, ${t.cFerni})
+      ${t.cAccent}, 
+      ${t.cFerni}
     );
     color: white;
   }
@@ -31,7 +31,7 @@ function part1(t: ChronicleCssTokens): string {
     font-family: var(--font-display, 'Plus Jakarta Sans', sans-serif);
     font-size: ${t.fs11};
     font-weight: 600;
-    color: var(--color-text-primary, ${t.cTextPrimary});
+    color: ${t.cTextPrimary};
     margin: 0 0 var(--space-1, 4px);
     position: relative;
   }
@@ -39,7 +39,7 @@ function part1(t: ChronicleCssTokens): string {
   .chronicle-action-description {
     font-family: var(--font-body, Inter, sans-serif);
     font-size: ${t.fs085};
-    color: var(--color-text-secondary, ${t.cTextSecondary});
+    color: ${t.cTextSecondary};
     line-height: 1.5;
     margin: 0;
     position: relative;
@@ -61,14 +61,14 @@ function part1(t: ChronicleCssTokens): string {
   }
   
   .chronicle-section-icon {
-    color: var(--color-accent, ${t.cAccent});
+    color: ${t.cAccent};
   }
   
   .chronicle-section-title {
     font-family: var(--font-display, 'Plus Jakarta Sans', sans-serif);
     font-size: ${t.fs09};
     font-weight: 600;
-    color: var(--color-text-primary, ${t.cTextPrimary});
+    color: ${t.cTextPrimary};
     text-transform: uppercase;
     letter-spacing: 0.05em;
     margin: 0;
@@ -82,9 +82,9 @@ function part1(t: ChronicleCssTokens): string {
   
   .chronicle-insight-card {
     padding: var(--space-4, 16px);
-    background: var(--color-background-subtle, ${t.cSubtle02});
+    background: ${t.cSubtle02};
     border-radius: var(--radius-lg, 12px);
-    border: 1px solid var(--color-border-subtle, ${t.cSubtle04});
+    border: 1px solid ${t.cBorderSubtle04};
   }
   
   .chronicle-insight-card.full-width {
@@ -99,22 +99,22 @@ function part1(t: ChronicleCssTokens): string {
     align-items: center;
     justify-content: center;
     margin-bottom: var(--space-2, 8px);
-    background: var(--color-accent-subtle, ${t.cAccent10});
-    color: var(--color-accent, ${t.cAccent});
+    background: ${t.cAccent10};
+    color: ${t.cAccent};
   }
   
   .chronicle-insight-title {
     font-family: var(--font-display, 'Plus Jakarta Sans', sans-serif);
     font-size: ${t.fs095};
     font-weight: 600;
-    color: var(--color-text-primary, ${t.cTextPrimary});
+    color: ${t.cTextPrimary};
     margin: 0 0 var(--space-1, 4px);
   }
   
   .chronicle-insight-description {
     font-family: var(--font-body, Inter, sans-serif);
     font-size: ${t.fs08};
-    color: var(--color-text-secondary, ${t.cTextSecondary});`;
+    color: ${t.cTextSecondary};`;
 }
 
 function part2(t: ChronicleCssTokens): string {
@@ -129,11 +129,11 @@ function part2(t: ChronicleCssTokens): string {
   .chronicle-memory-card {
     padding: var(--space-5, 20px);
     background: linear-gradient(135deg, 
-      var(--color-accent-subtle, ${t.cAccent08}),
-      var(--color-background-subtle, ${t.cSubtle02})
+      ${t.cAccent08},
+      ${t.cSubtle02}
     );
     border-radius: var(--radius-xl, 16px);
-    border-left: 3px solid var(--color-accent, ${t.cAccent});
+    border-left: 3px solid ${t.cAccent};
     position: relative;
   }
   
@@ -141,7 +141,7 @@ function part2(t: ChronicleCssTokens): string {
     position: absolute;
     top: var(--space-4, 16px);
     right: var(--space-4, 16px);
-    color: var(--color-accent, ${t.cAccent});
+    color: ${t.cAccent};
     opacity: 0.3;
   }
   
@@ -149,7 +149,7 @@ function part2(t: ChronicleCssTokens): string {
     font-family: var(--font-narrative, 'EB Garamond', Georgia, serif);
     font-size: ${t.fs11};
     font-style: italic;
-    color: var(--color-text-primary, ${t.cTextPrimary});
+    color: ${t.cTextPrimary};
     line-height: 1.6;
     margin: 0 0 var(--space-3, 12px);
   }
@@ -157,7 +157,7 @@ function part2(t: ChronicleCssTokens): string {
   .chronicle-memory-date {
     font-family: var(--font-body, Inter, sans-serif);
     font-size: ${t.fs075};
-    color: var(--color-text-muted, ${t.cTextMuted});
+    color: ${t.cTextMuted};
   }
   
   /* ========================================================================
@@ -167,7 +167,7 @@ function part2(t: ChronicleCssTokens): string {
   .chronicle-capture-panel {
     position: absolute;
     inset: 0;
-    background: var(--color-background-elevated, ${t.cBgElevated});
+    background: ${t.cBgElevated};
     display: flex;
     flex-direction: column;
     transform: translateX(100%); visibility: hidden; /* closed panels leave the tab order */
@@ -181,7 +181,7 @@ function part2(t: ChronicleCssTokens): string {
   
   .chronicle-capture-header {
     padding: var(--space-4, 16px) var(--space-6, 24px);
-    border-bottom: 1px solid var(--color-border-subtle, ${t.cBorder06});
+    border-bottom: 1px solid ${t.cBorder06};
     display: flex;
     align-items: center;
     gap: var(--space-3, 12px);
@@ -197,21 +197,21 @@ function part2(t: ChronicleCssTokens): string {
     display: flex;
     align-items: center;
     justify-content: center;
-    color: var(--color-text-muted, ${t.cTextMuted});
+    color: ${t.cTextMuted};
     transition: all ${t.d02} ease;
   }
   
   .chronicle-back-btn:hover,
   .chronicle-back-btn:focus-visible {
-    background: var(--color-background-subtle, ${t.cSubtle04});
-    color: var(--color-text-primary, ${t.cTextPrimary});
+    background: ${t.cSubtle04};
+    color: ${t.cTextPrimary};
   }
   
   .chronicle-capture-title {
     font-family: var(--font-display, 'Plus Jakarta Sans', sans-serif);
     font-size: ${t.fs11};
     font-weight: 600;
-    color: var(--color-text-primary, ${t.cTextPrimary});
+    color: ${t.cTextPrimary};
     margin: 0;
   }
   

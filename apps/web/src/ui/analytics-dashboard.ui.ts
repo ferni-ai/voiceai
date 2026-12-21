@@ -45,11 +45,11 @@ export type {
 const { trackedTimeout } = createTimeoutTracker();
 
 const ANALYTICS_CSS_TOKENS: AnalyticsCssTokens = {
-  cBackdrop: 'rgba(44, 37, 32, 0.75)',
-  cBorderSubtle: 'rgba(44, 37, 32, 0.05)',
-  cShadow: 'rgba(44, 37, 32, 0.15)',
-  cPersonaTint: 'rgba(45, 90, 61, 0.1)',
-  cBorderStrong: 'rgba(44, 37, 32, 0.1)',
+  cBackdrop: 'var(--analytics-backdrop, rgba(44, 37, 32, 0.75))',
+  cBorderSubtle: 'var(--color-border-subtle, rgba(44, 37, 32, 0.05))',
+  cShadow: 'var(--shadow-2xl, 0 24px 48px rgba(44, 37, 32, 0.15))',
+  cPersonaTint: 'var(--persona-tint, rgba(45, 90, 61, 0.1))',
+  cBorderStrong: 'var(--color-border-subtle, rgba(44, 37, 32, 0.1))',
   d0: '0ms',
   d1: '0.8s',
   fs1: '10px',
