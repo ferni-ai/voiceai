@@ -17,6 +17,7 @@
  */
 
 import { llm, type APIConnectOptions } from '@livekit/agents';
+import { flagOn } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { asksForTeammate } from '../../utils/teammate-talk.js';
 import { NO_NEW_WORDS_NOTE, TURN_CONTEXT_HEADER } from '../multi-agent/turn-context-header.js';
@@ -38,6 +39,14 @@ type Env = Record<string, string | undefined>;
 
 export function fastLaneEnabled(env: Env = process.env): boolean {
   return env.CASCADE_FAST_LANE === 'on';
+}
+
+/**
+ * FAST_LANE_ZERO_TOOLS=on: strip tool declarations on verified tool-free fast-lane
+ * chit-chat turns so flash-lite hits a dedicated 0-tool Vertex explicit cache (~250-350 ms faster TTFT).
+ */
+export function fastLaneZeroToolsEnabled(env: Env = process.env): boolean {
+  return flagOn('FAST_LANE_ZERO_TOOLS', env);
 }
 
 /** Whether these words may ask for something a tool does (a timer, a reminder, music). */
@@ -185,11 +194,23 @@ export class FastLaneLLM extends llm.LLM {
     const { lane, reason, score, scorerId } = routeWithScore(opts.chatCtx, this.scorer);
     // The last few item types show what kept a turn on the main model.
     const tail = items.slice(-4).map((i) => (i.type === 'message' ? i.role : i.type));
+    const zeroTools = lane === 'fast' && fastLaneZeroToolsEnabled();
     log.info(
-      { lane, reason, score: Math.round(score * 1000) / 1000, scorer: scorerId, tail },
+      {
+        lane,
+        reason,
+        score: Math.round(score * 1000) / 1000,
+        scorer: scorerId,
+        tail,
+        ...(zeroTools && { zeroTools: true }),
+      },
       'FAST_LANE'
     );
-    return new LaneStream(this, opts, lane === 'fast' ? this.fast : this.main);
+    const laneOpts: ChatOptions = zeroTools ? { ...opts, toolCtx: undefined } : opts;
+    if (zeroTools && 'geminiTools' in laneOpts) {
+      delete (laneOpts as Record<string, unknown>).geminiTools;
+    }
+    return new LaneStream(this, laneOpts, lane === 'fast' ? this.fast : this.main);
   }
 }
 
