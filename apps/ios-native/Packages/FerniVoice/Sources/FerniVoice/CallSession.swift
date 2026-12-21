@@ -56,7 +56,7 @@ public final class CallSession {
     private let audio: any CallAudio
     private let agentTimeout: Duration
     private let arrivingAfter: Duration
-    private var room: (any VoiceRoom)?
+    var room: (any VoiceRoom)?
     private let lifecycle: (any CallLifecycle)?
     private var callID: UUID?
     private var callBegan = ContinuousClock.now
@@ -80,6 +80,8 @@ public final class CallSession {
     private var agentHere = false
     private var callTask: Task<Void, Never>?
     private var eventsTask: Task<Void, Never>?
+    var conversationEnd = ConversationEndController()
+    var conversationEndTask: Task<Void, Never>?
     /// IOS_LOCAL_DUCK: Ferni ducks the moment the caller starts talking.
     /// Off, nothing below measures the mic or touches Ferni's volume.
     private let localDuck: Bool
@@ -151,6 +153,7 @@ public final class CallSession {
         startedAt = .now
         systemOwnsCall = false; systemAudioOn = false
         ducksThisCall = 0; inWhisperRegister = false
+        CrisisMarker.beginCall(); cancelPendingConversationEnd(reopenAvatar: false)
         phase = .connecting
         callTask = Task {
             // Hung up before this task ever ran: nothing to start (or show).
@@ -186,7 +189,8 @@ public final class CallSession {
     /// Hang up. Safe to call at any point, including while still connecting.
     public func end() async { await finish(byPerson: true) }
 
-    private func finish(byPerson: Bool) async {
+    func finish(byPerson: Bool) async {
+        cancelPendingConversationEnd(reopenAvatar: false)
         let hadCrisis = CrisisMarker.endCall() // a crisis call is never a good call (#2868 item 38)
         lastCallWasGood = byPerson && liveSince.map { now() - $0 >= .seconds(120) } == true && !hadCrisis
         liveSince = nil
@@ -499,7 +503,10 @@ public final class CallSession {
         }
     }
 
+    func isCurrentRoom(_ source: any VoiceRoom) -> Bool { room === source }
+
     private func leaveRoom() async {
+        cancelPendingConversationEnd(reopenAvatar: false)
         audioWatchdog?.cancel()
         audioWatchdog = nil
         eventsTask?.cancel()
@@ -518,6 +525,7 @@ public final class CallSession {
     }
 
     private func fail(_ problem: CallProblem) {
+        cancelPendingConversationEnd(reopenAvatar: false)
         logDucks()
         lastCallWasGood = false
         liveSince = nil
@@ -571,12 +579,13 @@ public final class CallSession {
             case nil: break
             }
             if CrisisMarker.isCrisisSignal(json) { CrisisMarker.mark() }
-            emitEmotionalSignal(from: json)
+            emitEmotionalSignal(from: json); handleConversationEnd(from: json, source: source)
             handle(AgentSignals.handoff(from: json))
             applyExpression(from: json)
         case .caption(let chunk):
             captions.apply(chunk, room: roomName)
         case .reconnecting:
+            cancelPendingConversationEnd(reopenAvatar: false)
             if phase == .live { phase = .reconnecting }
             avatar.send(.reconnecting)
         case .reconnected:
@@ -645,45 +654,6 @@ public final class CallSession {
             isOnHold = false
         } catch {
             log.error("Couldn't resume after an interruption: \(error.localizedDescription, privacy: .public)")
-        }
-    }
-}
-
-/// Why a call couldn't start or continue, with the words to show for it.
-public enum CallProblem: Equatable, Sendable {
-    case microphoneDenied
-    case notSignedIn
-    case offline
-    case server(Int)
-    case ferniDidNotJoin
-    case connectionLost
-    /// The call's sound never started (neither the system nor the app could start it).
-    case audioDidNotStart
-
-    init(_ error: Error) {
-        switch error as? FerniAPIError {
-        case .notSignedIn?: self = .notSignedIn
-        case .status(let code)?: self = code == 401 || code == 403 ? .notSignedIn : .server(code)
-        case .unreachable?, nil: self = .offline
-        }
-    }
-
-    public var message: String {
-        switch self {
-        case .microphoneDenied:
-            "Ferni can't hear you yet. Turn on the microphone in Settings."
-        case .notSignedIn:
-            "Ferni couldn't confirm it's you. Try again in a moment."
-        case .offline:
-            "Couldn't reach Ferni. Check your connection and try again."
-        case .server:
-            "Something went wrong on our side. Try again in a minute."
-        case .ferniDidNotJoin:
-            "Ferni couldn't join right now. Try again in a minute."
-        case .connectionLost:
-            "Lost the connection. Call back?"
-        case .audioDidNotStart:
-            "The sound didn't start. Try again in a moment."
         }
     }
 }

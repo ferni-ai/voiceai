@@ -97,7 +97,7 @@
 
     init() {
       // Check returning visitor
-      if (localStorage.getItem('ferni_visited')) {
+      if (window.FerniVisits?.isReturning()) {
         this.adjustSentiment('returnVisitor');
       }
 
@@ -892,20 +892,6 @@
       isMobile: () => MobileOptimization.isMobile,
       haptic: (type) => MobileOptimization.hapticFeedback(type),
     };
-
-    // Console banner for developers who open devtools: printed on purpose.
-    /* eslint-disable no-console */
-    console.log('%c🧠 Ferni Sentience loaded', 'color: #4a6741; font-weight: bold;');
-    console.log('%c5 New Capabilities Active:', 'color: #756a5e; font-size: 11px;');
-    console.log('%c  1. Sentiment Color Shifts', 'color: #756a5e; font-size: 10px;');
-    console.log('%c  2. Typing Cadence Mirroring', 'color: #756a5e; font-size: 10px;');
-    console.log('%c  3. Emotional Contagion', 'color: #756a5e; font-size: 10px;');
-    console.log('%c  4. Attention Awareness', 'color: #756a5e; font-size: 10px;');
-    console.log('%c  5. Predictive Presence', 'color: #756a5e; font-size: 10px;');
-    if (MobileOptimization.isMobile) {
-      console.log('%c  📱 Mobile optimizations active', 'color: #756a5e; font-size: 10px;');
-    }
-    /* eslint-enable no-console */
   }
 
   // Start when DOM is ready

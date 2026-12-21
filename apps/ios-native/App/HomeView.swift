@@ -70,6 +70,15 @@ struct HomeView: View {
                                     KeepsakeArtifactsView(payload: keepsakes)
                                 }
                             }
+                            if ClosedLoopsVisibility.shouldShow(
+                                memoryLockEnabled: model.memoryLock.isEnabled,
+                                inCall: inCall,
+                                hadCrisis: CrisisMarker.latestCallHadCrisis,
+                                hasActiveCapabilities: model.closedLoops.hasActiveCapabilities,
+                                hasContent: model.closedLoops.hasContent
+                            ) {
+                                ClosedLoopsCardView(store: model.closedLoops)
+                            }
                             if let prompt = SignInPrompt.shown(model.account.state) {
                                 SignInPromptView(prompt: prompt) { model.isSigningIn = true }
                             }

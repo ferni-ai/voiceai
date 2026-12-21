@@ -5,3 +5,4 @@
  * @module speech/output-control
  */
 export { pauseHoldHolding, updatePauseHoldEotHint } from './pause-hold.js';
+export { attachFalseStartGuard } from './false-start-guard.js';

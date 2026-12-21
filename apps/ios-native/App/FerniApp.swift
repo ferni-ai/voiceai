@@ -42,6 +42,7 @@ struct FerniApp: App {
                     await model.homeLine.refresh()
                     await model.refreshAppConfig()
                     await model.refreshHomeCards()
+                    await model.refreshClosedLoops()
                 }
                 .onChange(of: model.minimumBuild.crisisModeEnabled, initial: true) { _, enabled in
                     CrisisMarker.setEnabled(enabled)
@@ -103,9 +104,11 @@ final class AppModel {
     let callRemembered: CallRemembered
     let memoryLock = MemoryLock()
     let homeLine: HomeLineStore
-    let nextSteps: NextSteps
+    let nextSteps: NextSteps; let sensorConsent: SensorPackConsentStore
+    let companionWorld: CompanionWorldStore; let companionStory: CompanionStoryStore
     let onIt: OnItStore
     let keepsakes: KeepsakesStore
+    let closedLoops: ClosedLoopsStore
     let homeCardsEnabled: Bool
     let teamSpotlight = TeamSpotlight()
     /// Bumped when Ferni should wake on a return (Welcome).
@@ -138,14 +141,28 @@ final class AppModel {
         _ = await (onItFetch, keepsakesFetch)
     }
 
+    /// Negotiates `/api/capabilities` and refreshes closed-loop reminders and
+    /// milestones when Memory Lock is off and no recent crisis hold is active.
+    func refreshClosedLoops() async {
+        guard !memoryLock.isEnabled, !CrisisMarker.latestCallHadCrisis else {
+            closedLoops.reset()
+            return
+        }
+        await closedLoops.refresh()
+    }
+
     /// Toggling Memory Lock on immediately clears cached personal cards and
     /// invalidates in-flight fetches; unlocking refreshes when the flag is on.
     func memoryLockChanged(enabled: Bool) {
         if enabled {
             onIt.reset()
             keepsakes.reset()
+            closedLoops.reset()
         } else {
-            Task { await refreshHomeCards() }
+            Task {
+                await refreshHomeCards()
+                await refreshClosedLoops()
+            }
         }
     }
 
@@ -160,6 +177,7 @@ final class AppModel {
             Task {
                 await homeLine.refresh()
                 await refreshHomeCards()
+                await refreshClosedLoops()
                 await refreshAppConfig()
             }
         }
@@ -227,8 +245,9 @@ final class AppModel {
     /// them), and the app says so (critic L3).
     func afterDeletion(uid: String?) {
         if let uid {
-            consent.forget(uid: uid)
+            consent.forget(uid: uid); sensorConsent.forget(uid: uid)
             CheckInAsk().forget(uid: uid)
+            PlayDelightCleanup.forget(uid: uid); forgetVoipCoachingRing(uid: uid)
         }
         AccountDeletion.localKeys.forEach(UserDefaults.standard.removeObject(forKey:))
         forgetPerson()
@@ -347,31 +366,35 @@ final class AppModel {
         let uid = account.user?.uid
         let wasOptedIn = uid.map { push.hasOptedIn($0) } ?? false
         let previousRecipientTag = push.binding.owner == uid ? push.binding.recipientTag : nil
-        if let uid { await push.unbindBeforeSignOut(uid: uid) } // while still them
+        if let uid { await push.unbindBeforeSignOut(uid: uid); await unbindVoipCoachingRingBeforeSignOut(uid: uid) } // while still them
         let signedOut = await account.signOut()
         guard signedOut else {
             // #2868 item 1: failed sign-out keeps this person signed in, so keep their
             // consent, memory and push opt-in (including recipientTag) intact.
             if let uid, wasOptedIn, account.user?.uid == uid {
-                await push.restoreAfterFailedSignOut(uid: uid, recipientTag: previousRecipientTag)
+                await push.restoreAfterFailedSignOut(uid: uid, recipientTag: previousRecipientTag); syncVoipCoachingRing(uid: uid)
             }
             return
         }
-        if let uid { consent.forget(uid: uid) }
+        if let uid {
+            consent.forget(uid: uid); sensorConsent.forget(uid: uid)
+            PlayDelightCleanup.forget(uid: uid); forgetVoipCoachingRing(uid: uid)
+        }
         forgetPerson()
     }
 
     /// Every per-person store follows the signed-in account.
     func accountChanged(from old: String?, to uid: String?) {
-        consent.use(uid: uid)
+        consent.use(uid: uid); sensorConsent.use(uid: uid)
         // At launch and on every change: the token is bound to this person only if they said yes.
-        Task { await push.reconcile(uid: uid) }
+        Task { await push.reconcile(uid: uid); syncVoipCoachingRing(uid: uid) }
         guard old != nil, old != uid else { return } // first launch keeps what's loading
         forgetPerson()
         Task {
             await team.refresh()
             await homeLine.refresh()
             await refreshHomeCards()
+            await refreshClosedLoops()
         }
     }
 
@@ -379,10 +402,13 @@ final class AppModel {
         memory.reset()
         memoryLock.reset()
         homeLine.reset()
+        companionWorld.reset()
+        companionStory.reset()
         onIt.reset()
         keepsakes.reset()
+        closedLoops.reset()
         team.reset()
-        call.forgetPerson()
+        call.forgetPerson(); PlayDelightCleanup.clearWidget()
     }
 
     /// - Parameters:
@@ -399,7 +425,8 @@ final class AppModel {
          pushVault: (any PushVault)? = nil,
          consent: ConsentStore = ConsentStore(),
          homeCardsEnabled: Bool = HomeCardsFlag.isOn(),
-         onIt: OnItStore? = nil, keepsakes: KeepsakesStore? = nil) {
+         onIt: OnItStore? = nil, keepsakes: KeepsakesStore? = nil,
+         closedLoops: ClosedLoopsStore? = nil) {
         self.config = config
         self.consent = consent
         let backend: (any AuthBackend)? = authBackend ?? (firebaseReady ? FirebaseAuthBackend() : nil)
@@ -416,8 +443,10 @@ final class AppModel {
         team = TeamStore(api: api)
         memory = MemoryStore(api: api)
         callRemembered = CallRemembered(api: api)
-        nextSteps = NextSteps(api: api)
+        nextSteps = NextSteps(api: api); sensorConsent = SensorPackConsentStore.live(api: api)
         homeLine = HomeLineStore(api: api)
+        companionWorld = CompanionWorldStore(api: api)
+        companionStory = CompanionStoryStore(api: api)
         minimumBuild = MinimumBuild(api: api, currentBuild: Bundle.main.infoDictionary?["CFBundleVersion"] as? String)
         #if DEBUG
         let apnsEnvironment = "sandbox"
@@ -434,6 +463,7 @@ final class AppModel {
         self.feedback = feedback
         self.onIt = onIt ?? OnItStore(api: api)
         self.keepsakes = keepsakes ?? KeepsakesStore(api: api)
+        self.closedLoops = closedLoops ?? ClosedLoopsStore(api: api)
         self.homeCardsEnabled = homeCardsEnabled
         let level = AudioLevelMeter()
         let avatar = AvatarModel(play: { [feedback] in feedback.play($0) })
@@ -471,24 +501,5 @@ final class AppModel {
         #endif
         watchRemote = WatchRemote(model: self)
         watchRemote?.start()
-    }
-
-    /// Siri, Control Center, the Action button and notifications can launch
-    /// the app cold and arrive before any view appears (critic H6), so they're
-    /// wired as soon as the model exists, before the app finishes launching.
-    private func installSystemHandlers() {
-        EndCallIntent.end = { [weak self] in await self?.call.end() }
-        MuteCallIntent.mute = { [weak self] in await self?.call.muteFromLockScreen() }
-        TalkIntent.handler = { [weak self] personaID in self?.talk(to: personaID) }
-        TeamMemberQuery.met = { [weak self] in self?.team.unlocked ?? [PersonaRegistry.ferni.id] }
-        FerniAppDelegate.onToken = { [weak self] token in
-            guard let self else { return }
-            Task { await self.push.received(deviceToken: token, uid: self.account.user?.uid) }
-        }
-        FerniAppDelegate.onShortcut = { [weak self] type in self?.performShortcut(type) }
-        FerniAppDelegate.onTalk = { [weak self] in
-            guard let self else { return }
-            self.talk(to: self.team.chosen)
-        }
     }
 }

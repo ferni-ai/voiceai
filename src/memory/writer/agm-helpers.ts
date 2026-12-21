@@ -6,6 +6,7 @@
  * @module memory/writer/agm-helpers
  */
 import { type BeliefPosterior } from '../domain/belief.js';
+import { type FactDomain } from '../domain/fact-domain.js';
 import {
   buildProvenanceSpan,
   isValidProvenanceSpan,
@@ -51,6 +52,8 @@ export interface AgmAssertInput {
   readonly scope: readonly string[];
   readonly derivedFromIds: readonly string[];
   readonly sourceRefs?: readonly string[];
+  /** Life domain for the new claim; absent while FACT_DOMAIN is off. */
+  readonly domain?: FactDomain;
   readonly span: ProvenanceSpan;
   readonly gate: Exclude<DoubtMemDecision, { decision: 'reject' }>;
   readonly now: string;
@@ -272,5 +275,6 @@ export function makeClaimRecord(
     confirmationState: input.gate.confirmationState,
     retractedByUser: false,
     sourceRefs: unique(input.sourceRefs ?? []).slice(0, 32),
+    ...(input.domain === undefined ? {} : { domain: input.domain }),
   };
 }

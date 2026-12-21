@@ -29,7 +29,8 @@ import { llmContextCacheEnabled } from '../../config/llm-context-cache-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { getExplicitCacheTarget } from './explicit-cache-llm.js';
 import { prewarmExplicitContextCache } from './explicit-cache-registry.js';
-import { FastLaneLLM } from './fast-lane.js';
+import { FastLaneLLM, fastLaneZeroToolsEnabled } from './fast-lane.js';
+import { prewarmSharedDeclarations } from './gemini-declarations.js';
 import { HedgedLLM } from './hedged-llm.js';
 import {
   cacheWarmPrimaryEnabled,
@@ -41,8 +42,14 @@ import {
 
 const log = createLogger({ module: 'CacheWarm' });
 
-/** How long the tools must stay unchanged before a warm is sent. */
+/** How long mid-call tool changes must stay unchanged before re-warming. */
 export const WARM_SETTLE_MS = 750;
+/**
+ * Initial post-greeting settle delay: post-greeting tool expansion took ~16 ms on prod,
+ * so 200 ms absorbs it (>12x margin) while firing the prompt-cache / Vertex CachedContent
+ * warm 550 ms sooner so it completes before Turn 1 arrives.
+ */
+const INITIAL_WARM_SETTLE_MS = 200;
 
 /** Warms per agent at most: the greeting's plus a few mid-call tool changes. */
 const MAX_WARMS = 6;
@@ -239,8 +246,19 @@ export async function warmPromptCache(
     const s = session as SessionView | undefined;
     const agent = s?.currentAgent;
     if (s === undefined || agent === undefined) return null;
-    const models = modelsToWarm(agent.llm ?? s.llm, env);
+    const rootModel = agent.llm ?? s.llm;
     const toolCtx = await turnTools(s, agent);
+    if (rootModel instanceof FastLaneLLM && fastLaneZeroToolsEnabled(env)) {
+      const emptyTools = new llm.ToolContext({});
+      const fastModels = modelsToWarm(rootModel.fast, env);
+      const mainModels = modelsToWarm(rootModel.main, env);
+      await Promise.all([
+        ...fastModels.map(async (m) => warmOne(m, agent, emptyTools, timeoutMs, env)),
+        ...mainModels.map(async (m) => warmOne(m, agent, toolCtx, timeoutMs, env)),
+      ]);
+      return toolContent(toolCtx);
+    }
+    const models = modelsToWarm(rootModel, env);
     await Promise.all(models.map(async (m) => warmOne(m, agent, toolCtx, timeoutMs, env)));
     return toolContent(toolCtx);
   } catch (error) {
@@ -259,7 +277,7 @@ const armed = new WeakSet<object>();
 export function armPromptCacheWarm(
   session: unknown,
   env: Record<string, string | undefined> = process.env,
-  settleMs = WARM_SETTLE_MS
+  settleMs?: number
 ): void {
   if (!cacheWarmEnabled(env)) return;
   const s = session as SessionView | undefined;
@@ -267,6 +285,8 @@ export function armPromptCacheWarm(
   if (!s || !agent || armed.has(agent)) return;
   armed.add(agent);
 
+  const initialDelayMs = settleMs ?? INITIAL_WARM_SETTLE_MS;
+  const updateDelayMs = settleMs ?? WARM_SETTLE_MS;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let warmed: string | null = null;
   let warms = 0;
@@ -277,13 +297,13 @@ export function armPromptCacheWarm(
     warms += 1;
     warmed = (await warmPromptCache(s, env)) ?? warmed;
   };
-  const schedule = (): void => {
+  const schedule = (delayMs: number): void => {
     clearTimeout(timer);
     timer = setTimeout(() => {
       warmIfNew().catch((error: unknown) =>
         log.warn({ error: String(error) }, 'cache warm skipped')
       );
-    }, settleMs);
+    }, delayMs);
     timer.unref?.();
   };
 
@@ -292,8 +312,13 @@ export function armPromptCacheWarm(
     agent.updateTools = async (tools: never): Promise<void> => {
       const before = toolContent(agent.toolCtx);
       await update(tools);
-      if (toolContent(agent.toolCtx) !== before) schedule();
+      if (toolContent(agent.toolCtx) !== before) {
+        void prewarmSharedDeclarations(agent.toolCtx, env).catch((error: unknown) =>
+          log.warn({ error: String(error) }, 'declaration prewarm after tool update failed')
+        );
+        schedule(warms === 0 ? initialDelayMs : updateDelayMs);
+      }
     };
   }
-  schedule();
+  schedule(initialDelayMs);
 }

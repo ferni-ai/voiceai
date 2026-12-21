@@ -148,3 +148,11 @@ export {
   ingestToolActionToOntology,
   type ToolActionOntologyPayload,
 } from './ontology/use-cases/tool-action-ingest.js';
+
+// Encapsulated public type re-exports
+export type { JoyAmplificationResult, JoyMemoryPool } from './emotional/joy-amplification.js';
+export type { Entity, EntityType } from './entity-store/types.js';
+export type { ExplainedMemory, MemoryItem, ReferenceStyle } from './interfaces/index.js';
+export type { RememberedFact } from './recall/memory-control.js';
+export type { RecallSnapshot } from './recall/session-recall.js';
+export type { RedisCache } from './redis-cache.js';

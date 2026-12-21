@@ -40,7 +40,7 @@ import {
   type ReplyVerdict,
 } from '../../services/follow-through/index.js';
 import { firestoreFollowUpStore } from '../../services/stores/follow-through-store.js';
-import { forgottenInProcess, isForgotten } from '../../memory/recall/forget.js';
+import { forgottenInProcess, isForgotten } from '../../memory/index.js';
 import { loadOpenerPick } from '../../services/follow-through/opener-pick.js';
 import { createLogger } from '../../utils/safe-logger.js';
 

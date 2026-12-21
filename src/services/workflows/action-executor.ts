@@ -12,6 +12,23 @@
 
 import { createLogger, lengthsOf } from '../../utils/safe-logger.js';
 import type { WorkflowAction } from '../stores/workflow-store.js';
+import {
+  createInMemoryCheckpointStore,
+  durableWorkflowRunnerEnabled,
+  runDurableWorkflow,
+  type McpToolContract,
+} from './durable-step-runner.js';
+
+const DEFAULT_CHECKPOINTS = createInMemoryCheckpointStore();
+
+const ACTION_CONTRACTS: Readonly<Partial<Record<WorkflowAction['type'], McpToolContract>>> = {
+  speak_message: { toolName: 'speak_message', properties: { message: { type: 'string' } } },
+  send_email: {
+    toolName: 'send_email',
+    required: ['to', 'subject'],
+    properties: { to: { type: 'string' }, subject: { type: 'string' } },
+  },
+};
 
 const log = createLogger({ module: 'action-executor' });
 
@@ -73,10 +90,43 @@ function interpolateParams(
  * Execute a single workflow action
  * This is the REAL implementation that calls actual services.
  */
-export async function executeAction(
+async function runActionDurably(
   action: WorkflowAction,
   context: ExecutionContext
 ): Promise<ExecutionResult> {
+  const executionKey = `${context.workflowId ?? context.userId}:${context.executionId ?? 'run'}`;
+  const stepParams = interpolateParams(action.params, context.variables);
+  const stepId = `${action.type}:${action.id}`;
+  try {
+    const durable = await runDurableWorkflow({
+      executionKey,
+      checkpointStore: DEFAULT_CHECKPOINTS,
+      steps: [
+        {
+          id: stepId,
+          contract: ACTION_CONTRACTS[action.type],
+          params: stepParams,
+          maxAttempts: 2,
+          run: () => executeAction(action, context, true),
+        },
+      ],
+    });
+    if (durable.status === 'failed') {
+      return { success: false, error: durable.error ?? 'Durable workflow step failed' };
+    }
+    return (durable.outputs[stepId] as ExecutionResult) ?? { success: true };
+  } finally {
+    await DEFAULT_CHECKPOINTS.clear?.(executionKey);
+  }
+}
+
+export async function executeAction(
+  action: WorkflowAction,
+  context: ExecutionContext,
+  skipDurableWrapper = false
+): Promise<ExecutionResult> {
+  if (!skipDurableWrapper && durableWorkflowRunnerEnabled())
+    return runActionDurably(action, context);
   const { userId, variables } = context;
   const params = interpolateParams(action.params, variables);
   const { messageLength, queryLength } = lengthsOf(params);

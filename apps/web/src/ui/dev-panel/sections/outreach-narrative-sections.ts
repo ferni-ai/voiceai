@@ -45,7 +45,7 @@ function renderOutreachAndDashboardsSections(): string {
             <button aria-label="Thinking of You" class="dev-expression-btn dev-expression-btn--outreach" data-outreach="trigger-thinking" title="Thinking of you">${ICONS.messageCircle} Thinking of You</button>
             <button aria-label="Copy" class="dev-expression-btn dev-expression-btn--outreach" data-outreach="view-pending" title="View pending outreach">${ICONS.clipboard} Pending</button>
             <button aria-label="History" class="dev-expression-btn dev-expression-btn--outreach" data-outreach="view-history" title="View outreach history">${ICONS.scroll} History</button>
-            <button aria-label="Context" class="dev-expression-btn dev-expression-btn--outreach" data-outreach="view-context" title="View user context">${ICONS.brain} Context</button>
+            <button aria-label="Context" class="dev-expression-btn dev-expression-btn--outreach" data-outreach="view-context" title="View caller context">${ICONS.brain} Context</button>
             <button aria-label="Timing" class="dev-expression-btn dev-expression-btn--outreach" data-outreach="view-timing" title="View timing patterns">${ICONS.alarm} Timing</button>
           </div>
         </div>
@@ -72,7 +72,7 @@ function renderOutreachAndDashboardsSections(): string {
         </div>
 
         <div class="dev-subsection">
-          <span class="dev-label">Features & Tools</span>
+          <span class="dev-label">Capabilities & Tools</span>
           <div class="dev-dashboard-links">
             ${renderDashboardLinks(FEATURE_TOOL_LINKS)}
             <button aria-label="EvalOps" class="dev-dashboard-link" data-action="open-evalops" title="EvalOps Dashboard (Cmd+Shift+E)">${ICONS.target} EvalOps</button>
@@ -113,7 +113,7 @@ function renderNarrativeSection(): string {
             <button aria-label="Welcome Back" class="dev-expression-btn dev-expression-btn--narrative" data-beat="welcome_back" title="Welcome back">${ICONS.hand} Welcome Back</button>
             <button aria-label="Streak" class="dev-expression-btn dev-expression-btn--narrative" data-beat="streak_continues" title="Streak">${ICONS.flame} Streak</button>
             <button aria-label="Connected" class="dev-expression-btn dev-expression-btn--narrative" data-beat="connected" title="Connected">${ICONS.sparkles} Connected</button>
-            <button aria-label="Volume" class="dev-expression-btn dev-expression-btn--narrative" data-beat="user_starts_speaking" title="User speaking">${ICONS.speaker} User Speaks</button>
+            <button aria-label="Volume" class="dev-expression-btn dev-expression-btn--narrative" data-beat="user_starts_speaking" title="Caller speaking">${ICONS.speaker} Caller Speaks</button>
             <button aria-label="Thinking" class="dev-expression-btn dev-expression-btn--narrative" data-beat="thinking" title="Thinking">${ICONS.thinking} Thinking</button>
             <button aria-label="Ferni Speaks" class="dev-expression-btn dev-expression-btn--narrative" data-beat="ferni_starts_speaking" title="Ferni speaking">${ICONS.chat} Ferni Speaks</button>
             <button aria-label="Pause" class="dev-expression-btn dev-expression-btn--narrative" data-beat="long_pause" title="Long pause">${ICONS.pause} Long Pause</button>

@@ -595,46 +595,26 @@ export class ToolRegistry {
     return this.initialized;
   }
 
-  /**
-   * Mark registry as initialized
-   */
+  /** Mark registry as initialized. */
   markInitialized(): void {
     this.initialized = true;
     getLogger().info(this.getStats(), 'Tool registry initialized');
   }
 
-  /**
-   * Clear the registry (for testing)
-   */
+  /** Clear the registry (for testing). */
   clear(): void {
     this.tools.clear();
-    for (const set of this.domainIndex.values()) {
-      set.clear();
-    }
-    for (const set of this.categoryIndex.values()) {
-      set.clear();
-    }
+    for (const set of this.domainIndex.values()) set.clear();
+    for (const set of this.categoryIndex.values()) set.clear();
     this.tagIndex.clear();
     this.initialized = false;
   }
 }
 
-// ============================================================================
-// SINGLETON INSTANCE
-// ============================================================================
-
-/**
- * Global tool registry instance
- */
+/** Global tool registry instance. */
 export const toolRegistry = new ToolRegistry();
 
-// ============================================================================
-// CONVENIENCE FUNCTIONS
-// ============================================================================
-
-/**
- * Register a tool with the global registry
- */
+/** Register a tool with the global registry. */
 export function registerTool(definition: ToolDefinition): void {
   toolRegistry.register(definition);
 }
@@ -654,10 +634,18 @@ export function buildToolSet(spec: ToolSetSpec, ctx: ToolContext): ToolSetResult
   return toolRegistry.buildToolSet(spec, ctx);
 }
 // EXPORTS (the SDK port for result-errors.ts is installed by each live call)
+export { liveRoomFor, liveSessionFor } from './live-session.js';
 export { isResultExempt, setToolErrorPort, type ToolErrorPort } from './result-errors.js';
 export { setLateWriteResultPort } from './write-results.js';
 export { setDecisionJournalPort } from '../domains/decisions/journal-port.js';
 export { setToolOntologyWritebackPort } from './ontology-writeback.js';
+export { registerChiefOfStaffPort } from './chief-of-staff-port.js';
+export {
+  registerDtmfSender,
+  registerGroupCallDialer,
+  registerRoomVoiceprintEnroller,
+  type DtmfSendResult,
+} from './voiceprint-port.js';
 export {
   ALL_TOOL_DOMAINS,
   assertTool,

@@ -20,6 +20,7 @@ import type { AuthClient } from 'google-auth-library';
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { FIELD_VALUE, OTHER } from './bq-fields.js';
+import { selectBqWriteTransport } from './bq-storage-write-transport.js';
 
 const log = createLogger({ module: 'bq-events' });
 
@@ -375,7 +376,7 @@ function rejectInsertErrors(reply: InsertReply): void {
 /** Sends everything buffered, waiting at most `timeoutMs`. Failures are logged (rate-limited) and dropped. */
 export async function flushBqEvents(timeoutMs = 10_000): Promise<void> {
   const batches = drain();
-  const send = transport ?? insertAll;
+  const send = transport ?? selectBqWriteTransport(insertAll);
   const sends = batches.map(async ([table, rows]) => {
     if (inFlight >= MAX_IN_FLIGHT)
       return warnOnce('too many inserts in flight, rows dropped', { table }, rows.length);
@@ -425,7 +426,7 @@ export async function insertRowsOrThrow<K extends BqTable>(
     if (field) throw new Error(`row refused (${table}): ${field} is off its allowlist`);
     return b.row;
   });
-  const reply = await (transport ?? insertAll)(table, json);
+  const reply = await (transport ?? selectBqWriteTransport(insertAll, env))(table, json);
   const errors = reply?.insertErrors?.length ?? 0;
   if (errors)
     throw Object.assign(new Error(`${errors} rows rejected (${table})`), {

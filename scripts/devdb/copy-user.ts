@@ -162,6 +162,11 @@ export const EXCLUDED_SUBCOLLECTIONS: Readonly<Record<string, string>> = {
     'consent-gated prod life-outcome and cohort-attribution ledger (LIFE_OUTCOME_LEDGER): stays in prod',
   brief_item_ledger:
     'per-env morning-brief surfacing backoff ledger (store, refHash, count, time; no text); dev tracks its own sends',
+  calendar_trigger_dedupe:
+    'per-env pre-meeting push dedupe ledger (48h TTL); dev tracks its own triggers',
+  waiting_on: `${OTHERS}: pending follow-ups naming external recipients and email subjects`,
+  frontier_cognitive:
+    'derived Frontier 2027 cognitive beliefs, playbooks, and reminders (FRONTIER_COGNITIVE_LOOP): dev builds its own',
   family_checkin_schedules: SCHEDULING,
   meeting_followup_tasks: SCHEDULING,
   family_checkin_calls: `${OTHERS}: family members' phones`,

@@ -83,7 +83,13 @@ export const LAYER_MAP: Record<string, string> = {
   // L4: session and turn pipeline. Context builders assemble each turn's prompt from
   // every context, so they are pipeline steps, not a context of their own.
   'src/agents': 'L4',
-  ...under('src', 'L4', ['context', 'runtime', 'handoff', 'intelligence/context-builders']),
+  ...under('src', 'L4', [
+    'context',
+    'runtime',
+    'handoff',
+    'execution',
+    'intelligence/context-builders',
+  ]),
   ...under('src/services', 'L4', [
     'session',
     'di',
@@ -101,6 +107,11 @@ export const LAYER_MAP: Record<string, string> = {
     'connect-moments',
     'on-it',
     'activity',
+    'billing',
+    'gtm',
+    'experiments',
+    'coach-media',
+    'communication',
   ]),
   // Flags live in L4: an L3 import of a flag module is debt (have L4 pass the decision in).
   ...under('src/config', 'L4', [
@@ -291,6 +302,7 @@ export const LAYER_MAP: Record<string, string> = {
     'wearable-integration',
     'sensors',
     'finops',
+    'evalops',
   ]),
   ...under('src/utils', 'L1', [
     'firebase-admin-app.ts',

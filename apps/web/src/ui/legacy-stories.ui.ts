@@ -628,7 +628,7 @@ async function handleAddWisdom(): Promise<void> {
       }
     };
 
-    await updateCustomAgent(currentAgent.id, updates as Parameters<typeof updateCustomAgent>[1]);
+    await updateCustomAgent(currentAgent.id, updates);
     toast.success(t('toasts.wisdomCaptured'));
     
     // Refresh
@@ -654,7 +654,7 @@ async function handleAddStory(): Promise<void> {
       }
     };
 
-    await updateCustomAgent(currentAgent.id, updates as Parameters<typeof updateCustomAgent>[1]);
+    await updateCustomAgent(currentAgent.id, updates);
     toast.success(t('toasts.storySaved'));
     
     // Refresh
@@ -684,7 +684,7 @@ async function handleEditWisdom(index: number): Promise<void> {
 
     await updateCustomAgent(currentAgent.id, {
       memories: { ...currentAgent.memories, wisdom: updatedWisdom as unknown as typeof currentAgent.memories.wisdom }
-    } as Parameters<typeof updateCustomAgent>[1]);
+    });
     toast.success(t('toasts.updated'));
     await openLegacyStories(currentAgent.id);
   } catch (err) {
@@ -705,7 +705,7 @@ async function handleDeleteWisdom(index: number): Promise<void> {
 
     await updateCustomAgent(currentAgent.id, {
       memories: { ...currentAgent.memories, wisdom: updatedWisdom as unknown as typeof currentAgent.memories.wisdom }
-    } as Parameters<typeof updateCustomAgent>[1]);
+    });
     toast.success(t('toasts.deleted'));
     await openLegacyStories(currentAgent.id);
   } catch (err) {
@@ -731,7 +731,7 @@ async function handleEditStory(index: number): Promise<void> {
 
     await updateCustomAgent(currentAgent.id, {
       memories: { ...currentAgent.memories, stories: updatedStories as unknown as typeof currentAgent.memories.stories }
-    } as Parameters<typeof updateCustomAgent>[1]);
+    });
     toast.success(t('toasts.updated'));
     await openLegacyStories(currentAgent.id);
   } catch (err) {
@@ -752,7 +752,7 @@ async function handleDeleteStory(index: number): Promise<void> {
 
     await updateCustomAgent(currentAgent.id, {
       memories: { ...currentAgent.memories, stories: updatedStories as unknown as typeof currentAgent.memories.stories }
-    } as Parameters<typeof updateCustomAgent>[1]);
+    });
     toast.success(t('toasts.deleted'));
     await openLegacyStories(currentAgent.id);
   } catch (err) {
