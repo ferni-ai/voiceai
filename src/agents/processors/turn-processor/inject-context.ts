@@ -6,11 +6,16 @@
  */
 
 import type { llm } from '@livekit/agents';
+import { flagOn } from '../../../config/env-flag.js';
 import { withRevivedIntelligence } from '../../../intelligence/revived/revived-intelligence.js';
+import { createLogger } from '../../../utils/safe-logger.js';
 import { MAX_PUSHED_CONTEXT_CHARS } from '../../multi-agent/turn-context-header.js';
 import type { TurnProcessorResult } from '../types.js';
+import { compileContextInjections } from './context-compiler.js';
 import { memoryFreeExtra, withoutHeldMemory } from './crisis-memory-recall.js';
 import { isSafetyCategory, safetyExtra } from './safety-note.js';
+
+const log = createLogger({ module: 'ContextCompiler' });
 
 /**
  * Inject turn processing results into the LLM context
@@ -59,15 +64,40 @@ export function injectTurnContext(
 
   // Crisis or safety guidance is its own marked note, ahead of the rest: never
   // held for a later reply, and never cut from the pushed note (#2618, pushed-notes.ts).
-  const join = (list: typeof injections): string => list.map((inj) => inj.content).join('\n\n');
-  const safety = injections.filter((inj) => isSafetyCategory(inj.category));
-  const rest = injections.filter((inj) => !isSafetyCategory(inj.category));
+  const join = (list: readonly (typeof injections)[number][]): string =>
+    list.map((inj) => inj.content).join('\n\n');
+  let safety: readonly (typeof injections)[number][];
+  let rest: readonly (typeof injections)[number][];
+  if (flagOn('CONTEXT_COMPILER_BUDGET')) {
+    const compiled = compileContextInjections(injections);
+    safety = compiled.safety;
+    rest = compiled.kept;
+    if (compiled.stats.prunedCount > 0 || compiled.stats.dedupedCount > 0) {
+      log.debug(
+        {
+          sessionId: turn?.sessionId,
+          turnNumber: turn?.turnNumber,
+          keptCount: compiled.stats.keptCount,
+          prunedCount: compiled.stats.prunedCount,
+          dedupedCount: compiled.stats.dedupedCount,
+          keptChars: compiled.stats.keptChars,
+          savedChars: compiled.stats.savedChars,
+          keptCategories: compiled.stats.keptCategories,
+          prunedCategories: compiled.stats.prunedCategories,
+        },
+        'CONTEXT_COMPILER_BUDGETED'
+      );
+    }
+  } else {
+    safety = injections.filter((inj) => isSafetyCategory(inj.category));
+    rest = injections.filter((inj) => !isSafetyCategory(inj.category));
+  }
   const categories = safety.map((inj) => inj.category);
   if (safety.length > 0) {
     turnCtx.addMessage({ role: 'user', content: join(safety), extra: safetyExtra(categories) });
   }
   // The note keeps its text without recalled memory, for a crisis reply (CRISIS_NO_MEMORY_RECALL).
-  const memoryFree = memoryFreeExtra(rest, join);
+  const memoryFree = memoryFreeExtra([...rest], join);
   if (rest.length > 0) {
     turnCtx.addMessage({
       role: 'user',
