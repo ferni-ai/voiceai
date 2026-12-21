@@ -121,6 +121,16 @@ export default defineConfig(({ mode }) => {
             });
           },
         },
+        '/ws/user-events': {
+          target: uiServer,
+          ws: true,
+          changeOrigin: true,
+          configure: (proxy) => {
+            proxy.on('error', () => {
+              // Silently handle proxy errors - WS reconnects automatically
+            });
+          },
+        },
       },
     },
     build: {

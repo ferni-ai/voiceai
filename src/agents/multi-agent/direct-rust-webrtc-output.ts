@@ -24,6 +24,8 @@ const log = createLogger({ module: 'DirectRustWebRtcOutput' });
 
 /** Default bounded WebRTC output queue depth in ms when `DIRECT_RUST_WEBRTC_OUTPUT=on`. */
 const DIRECT_RUST_OUTPUT_QUEUE_MS = 80;
+/** Tighter duplex output queue cap (4 x 10 ms frames) when paired with `DUPLEX_FAST_YIELD=on`. */
+const DIRECT_RUST_DUPLEX_OUTPUT_QUEUE_MS = 40;
 
 export interface DirectClearableAudioSource {
   readonly queuedDuration?: number;
@@ -73,14 +75,22 @@ export function directRustWebRtcOutputOn(env: Env = process.env): boolean {
 
 /**
  * Resolve room audio output queue size in ms:
- * explicit `OUTPUT_QUEUE_MS` always wins; otherwise returns `80` when `DIRECT_RUST_WEBRTC_OUTPUT=on`.
+ * - When both `DIRECT_RUST_WEBRTC_OUTPUT=on` and `DUPLEX_FAST_YIELD=on`, caps the outbound queue
+ *   at 40 ms (4 x 10 ms WebRTC frames) so barge-in flush and first-audio delivery shave ~40 ms.
+ * - Otherwise explicit `OUTPUT_QUEUE_MS` always wins; unset returns `80` under `DIRECT_RUST_WEBRTC_OUTPUT=on`.
  */
 export function resolveDirectOutputQueueMs(
   explicitQueueMs: number | undefined,
   env: Env = process.env
 ): number | undefined {
+  const directOn = directRustWebRtcOutputOn(env);
+  if (directOn && flagOn('DUPLEX_FAST_YIELD', env)) {
+    return explicitQueueMs !== undefined
+      ? Math.min(explicitQueueMs, DIRECT_RUST_DUPLEX_OUTPUT_QUEUE_MS)
+      : DIRECT_RUST_DUPLEX_OUTPUT_QUEUE_MS;
+  }
   if (explicitQueueMs !== undefined) return explicitQueueMs;
-  return directRustWebRtcOutputOn(env) ? DIRECT_RUST_OUTPUT_QUEUE_MS : undefined;
+  return directOn ? DIRECT_RUST_OUTPUT_QUEUE_MS : undefined;
 }
 
 /**

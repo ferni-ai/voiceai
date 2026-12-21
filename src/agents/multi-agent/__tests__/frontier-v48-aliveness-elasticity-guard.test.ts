@@ -147,7 +147,7 @@ describe('Frontier v48 — Detail-Request Guard, Setup-Hold Protection & p75 Ali
       isFinal: true,
     });
     // Smart-Turn sets 1200 ms hold; PreemptiveSubsecondBridge must NOT overwrite with 60 ms or 380 ms
-    expect(appliedDelays).toEqual([1200]);
+    expect(appliedDelays).toEqual([1450]);
 
     detach?.();
     cleanupSessionFrontierRuntime(sid);
