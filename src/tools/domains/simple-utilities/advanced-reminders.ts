@@ -17,16 +17,14 @@ import { getLogger } from '../../../utils/safe-logger.js';
 import { getToolDescription } from '../../utils/tool-descriptions.js';
 import { trackCapabilityUsage } from './shortcuts-tools.js';
 import { cleanForFirestore } from '../../../utils/firestore-utils.js';
-import { createReminder, userTimeZone } from '../../../services/scheduling/reminder-scheduler.js';
+import { gatedCreateReminder } from '../../../services/actions/index.js';
+import { userTimeZone } from '../../../services/scheduling/reminder-scheduler.js';
 import { formatStoredLocalTime, WallClock } from '../../../utils/time-zone.js';
 import { trustedUserId } from '../../registry/user-id-guard.js';
 import { ownerMessageTool } from '../proactive/outreach/owner-message-policy.js';
 
 const log = getLogger();
-
-// ============================================================================
 // TYPES
-// ============================================================================
 
 export interface LocationReminder {
   id: string;
@@ -377,7 +375,7 @@ const recurringReminderDef: ToolDefinition = ownerMessageTool({
 
         // Nothing delivers from recurring_reminders, so only the first occurrence is a
         // real reminder (the store the delivery job fires); say exactly that.
-        await createReminder({
+        await gatedCreateReminder({
           userId,
           message,
           scheduledFor: new Date(nextOccurrence),

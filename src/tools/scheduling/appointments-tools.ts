@@ -12,7 +12,8 @@ import { lengthsOf } from '../../utils/reply-for-log.js';
 import { toolCallerId } from '../registry/per-caller-tool.js';
 import { z } from 'zod';
 import { validatePhone, sanitizePhoneForLog } from '../validation.js';
-import { parseNaturalTime, createReminder } from '../../services/scheduling/reminder-scheduler.js';
+import { gatedCreateReminder } from '../../services/actions/index.js';
+import { parseNaturalTime } from '../../services/scheduling/reminder-scheduler.js';
 import { runContextTimeZone } from '../../utils/caller-time-zone.js';
 import { formatStoredLocalTime } from '../../utils/time-zone.js';
 import { getAppointmentFollowUpService } from '../../services/scheduling/appointment-followup.js';
@@ -25,7 +26,6 @@ import {
   getUserAppointments,
 } from './appointment-core.js';
 import type { AppointmentType, AppointmentStatus, ScheduledAppointment } from './types.js';
-
 import { getToolDescription } from '../utils/tool-descriptions.js';
 
 export function createAppointmentTools() {
@@ -579,7 +579,7 @@ export function createAppointmentTools() {
         }
 
         try {
-          await createReminder({
+          await gatedCreateReminder({
             userId,
             message: `⏰ Reminder: ${appointmentDescription}`,
             subject: `Appointment Reminder: ${appointmentDescription}`,

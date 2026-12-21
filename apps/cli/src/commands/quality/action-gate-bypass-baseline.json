@@ -1,5 +1,5 @@
 {
-  "totalBypasses": 33,
+  "totalBypasses": 21,
   "files": {
     "src/agents/group-conversation/conference-call-manager.ts": [
       "mod:src/services/external-apis/twilio-sms.ts"
@@ -22,9 +22,6 @@
     "src/services/di/setup.ts": [
       "mod:src/services/scheduling/reminder-scheduler.ts"
     ],
-    "src/services/engagement/engagement-notification-service.ts": [
-      "sym:src/services/scheduling/reminder-scheduler.ts#createReminder"
-    ],
     "src/services/gmail/index.ts": [
       "mod:src/services/gmail/gmail-service.ts"
     ],
@@ -42,51 +39,22 @@
       "mod:src/services/outreach/delivery/sms-delivery.ts",
       "mod:src/services/outreach/sip-bridge.ts"
     ],
-    "src/services/outreach/user-contact.ts": [
-      "sym:src/services/scheduling/reminder-scheduler.ts#createReminder"
-    ],
     "src/services/outreach/webhooks/twilio-webhooks.ts": [
       "mod:src/services/outreach/delivery/sms-delivery.ts",
       "mod:src/services/outreach/sip-bridge.ts",
       "pkg:twilio"
     ],
-    "src/services/scheduling/reminder-scheduler.ts": [
-      "url:twilio-messages"
-    ],
-    "src/tools/domains/communication/communication-tools.ts": [
-      "sym:src/services/scheduling/reminder-scheduler.ts#cancelReminder",
-      "sym:src/services/scheduling/reminder-scheduler.ts#createReminder"
-    ],
     "src/tools/domains/family/leave-message-tool.ts": [
       "mod:src/services/scheduling/reminder-scheduler.ts"
     ],
-    "src/tools/domains/proactive/outreach/agent-to-user.ts": [
-      "sym:src/services/scheduling/reminder-scheduler.ts#createReminder"
-    ],
-    "src/tools/domains/proactive/outreach/service.ts": [
-      "sym:src/services/scheduling/reminder-scheduler.ts#createReminder"
-    ],
     "src/tools/domains/productivity/commitments.ts": [
       "mod:src/services/scheduling/reminder-scheduler.ts"
-    ],
-    "src/tools/domains/productivity/reminders.ts": [
-      "sym:src/services/scheduling/reminder-scheduler.ts#cancelReminder",
-      "sym:src/services/scheduling/reminder-scheduler.ts#createReminder"
-    ],
-    "src/tools/domains/scheduling/index.ts": [
-      "sym:src/services/scheduling/reminder-scheduler.ts#cancelReminder"
-    ],
-    "src/tools/domains/simple-utilities/advanced-reminders.ts": [
-      "sym:src/services/scheduling/reminder-scheduler.ts#createReminder"
     ],
     "src/tools/domains/simple-utilities/quick-capture-reminder.ts": [
       "mod:src/services/scheduling/reminder-scheduler.ts"
     ],
     "src/tools/domains/simple-utilities/sms-reading-tools.ts": [
       "pkg:twilio"
-    ],
-    "src/tools/scheduling/appointments-tools.ts": [
-      "sym:src/services/scheduling/reminder-scheduler.ts#createReminder"
     ]
   }
 }

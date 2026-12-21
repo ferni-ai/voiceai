@@ -16,9 +16,11 @@ import type { ToolResult } from '../../utils/tool-wrapper.js';
 import { getLogger } from '../../../utils/safe-logger.js';
 import { lengthsOf } from '../../../utils/reply-for-log.js';
 import {
-  createReminder,
+  gatedCancelReminder,
+  gatedCreateReminder as createReminder,
+} from '../../../services/actions/index.js';
+import {
   getPendingReminders,
-  cancelReminder,
   parseNaturalTime,
   userTimeZone,
   type ReminderDeliveryMethod,
@@ -97,7 +99,7 @@ async function afterReminderSaved(
   const cancelled =
     earlier !== undefined &&
     earlier.id !== reminder.id &&
-    (await step('cancel earlier', () => cancelReminder(earlier.id))) === true;
+    (await step('cancel earlier', () => gatedCancelReminder(earlier.id, ctx.userId))) === true;
   await step('remember', () =>
     rememberReminderSet(runCtx, { id: reminder.id, message, scheduledFor })
   );
@@ -364,7 +366,7 @@ const cancelReminderDef: ToolDefinition = {
           return `I couldn't find a reminder matching "${reminderQuery}". Say "what are my reminders" to see the list.`;
         }
 
-        const success = await cancelReminder(targetReminder.id);
+        const success = await gatedCancelReminder(targetReminder.id, ctx.userId);
         if (success) {
           log.info({ reminderId: targetReminder.id }, 'Reminder cancelled');
           return `Done! I cancelled the reminder: "${targetReminder.message}"`;

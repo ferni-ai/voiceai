@@ -6,12 +6,18 @@ const calMocks = vi.hoisted(() => ({
   deleteEvent: vi.fn(),
 }));
 
+const reminderMocks = vi.hoisted(() => ({
+  createReminder: vi.fn(),
+  cancelReminder: vi.fn(),
+}));
+
 const deliveryMocks = vi.hoisted(() => ({
   sendEmail: vi.fn(),
   sendSMS: vi.fn(),
 }));
 
 vi.mock('../../calendar/calendar-service.js', () => calMocks);
+vi.mock('../../scheduling/reminder-scheduler.js', () => reminderMocks);
 vi.mock('../../outreach/delivery/email-delivery.js', () => ({
   emailDelivery: {},
   isEmailDeliveryAvailable: () => true,
@@ -32,7 +38,13 @@ vi.mock('../../outreach/delivery/sms-delivery.js', () => ({
   shortenLinks: vi.fn(),
 }));
 
-import { gatedCalendarCreate, gatedCalendarDelete, gatedCalendarUpdate } from '../index.js';
+import {
+  gatedCalendarCreate,
+  gatedCalendarDelete,
+  gatedCalendarUpdate,
+  gatedCancelReminder,
+  gatedCreateReminder,
+} from '../index.js';
 import {
   dialGatedSipParticipant,
   initiateGatedTwilioCall,
@@ -51,6 +63,8 @@ describe('ActionGate-wrapped outbound gateways', () => {
     calMocks.createEvent.mockResolvedValue({ id: 'evt_1', title: 'Sync' });
     calMocks.updateEvent.mockResolvedValue({ id: 'evt_1', title: 'Updated' });
     calMocks.deleteEvent.mockResolvedValue(true);
+    reminderMocks.createReminder.mockResolvedValue({ id: 'rem_1', message: 'Hydrate' });
+    reminderMocks.cancelReminder.mockResolvedValue(true);
     deliveryMocks.sendEmail.mockResolvedValue({ success: true, messageId: 'msg_1' });
     deliveryMocks.sendSMS.mockResolvedValue({ success: true, messageSid: 'SM_1' });
   });
@@ -229,5 +243,41 @@ describe('ActionGate-wrapped outbound gateways', () => {
     );
     expect(res.ok).toBe(false);
     expect(res.error).toMatch(/Nothing was sent/i);
+  });
+
+  it('gates reminder creation and cancellation via gatedCreateReminder/gatedCancelReminder', async () => {
+    const input = {
+      userId: 'u-rem',
+      message: 'Call dentist',
+      scheduledFor: new Date('2026-12-22T15:00:00Z'),
+      deliveryMethod: 'sms' as const,
+      deliveryAddress: '+15550001111',
+    };
+
+    const passThrough = await gatedCreateReminder(input, { env: OFF });
+    expect(passThrough).toEqual({ id: 'rem_1', message: 'Hydrate' });
+    expect(await gatedCancelReminder('rem_1', 'u-rem', { env: OFF })).toBe(true);
+    expect(reminderMocks.createReminder).toHaveBeenCalledTimes(1);
+    expect(reminderMocks.cancelReminder).toHaveBeenCalledTimes(1);
+
+    const crisisSafety = {
+      speakerVerified: true,
+      actorKind: 'owner' as const,
+      activeCrisis: true,
+    };
+    await expect(gatedCreateReminder(input, { env: ON, safety: crisisSafety })).rejects.toThrow(
+      /Nothing was sent/i
+    );
+    expect(await gatedCancelReminder('rem_1', 'u-rem', { env: ON, safety: crisisSafety })).toBe(
+      false
+    );
+    expect(reminderMocks.createReminder).toHaveBeenCalledTimes(1);
+    expect(reminderMocks.cancelReminder).toHaveBeenCalledTimes(1);
+
+    const allowed = await gatedCreateReminder(input, { env: ON, confirmed: true });
+    expect(allowed).toEqual({ id: 'rem_1', message: 'Hydrate' });
+    expect(await gatedCancelReminder('rem_1', 'u-rem', { env: ON, confirmed: true })).toBe(true);
+    expect(reminderMocks.createReminder).toHaveBeenCalledTimes(2);
+    expect(reminderMocks.cancelReminder).toHaveBeenCalledTimes(2);
   });
 });

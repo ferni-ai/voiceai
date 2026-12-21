@@ -22,10 +22,8 @@ import { createLogger } from '../../../../utils/safe-logger.js';
 import type { ToolDefinition, ToolContext, Tool } from '../../../registry/types.js';
 
 // Services
-import {
-  createReminder,
-  type ReminderDeliveryMethod,
-} from '../../../../services/scheduling/reminder-scheduler.js';
+import { gatedCreateReminder as createReminder } from '../../../../services/actions/index.js';
+import type { ReminderDeliveryMethod } from '../../../../services/scheduling/reminder-scheduler.js';
 import { recordReminderPromise } from '../../../../services/superhuman/semantic-intelligence/promise-keeper.js';
 import { sendEmail } from '../../../../services/communication-service.js';
 import { callPlacedReply } from './call-placed-reply.js';

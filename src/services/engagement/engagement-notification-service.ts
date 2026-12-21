@@ -18,18 +18,15 @@
 import { getProfileStore } from '../../memory/profile-store.js';
 import { isTeamByNeedEnabled } from '../../config/team-by-need-flag.js';
 import { getLogger } from '../../utils/safe-logger.js';
-
 import { EventEmitter } from 'events';
 import { createPersistenceStore, type PersistenceStore } from '../persistence/index.js';
-import { createReminder, type ScheduledReminder } from '../scheduling/reminder-scheduler.js';
+import { gatedCreateReminder } from '../actions/index.js';
+import type { ScheduledReminder } from '../scheduling/reminder-scheduler.js';
 import { getProductivityStore } from '../stores/productivity-store.js';
 import { isUserBusy, getNextOutreachWindow } from '../scheduling/calendar-busy-detection.js';
 import { cleanForFirestore } from '../../utils/firestore-utils.js';
 import { verifiedAddressFor } from './engagement-reach-port.js';
-
-// ============================================================================
 // TYPES
-// ============================================================================
 
 export type MayaNotificationType =
   | 'habit_reminder'
@@ -304,7 +301,10 @@ class MayaNotificationService extends EventEmitter {
     const deliveryAddress = await verifiedAddressFor(request.userId, prefs.preferredMethod); // verified
 
     if (!deliveryAddress) {
-      getLogger().warn({ userId: request.userId }, 'No verified phone or email for Maya notification');
+      getLogger().warn(
+        { userId: request.userId },
+        'No verified phone or email for Maya notification'
+      );
       return null;
     }
 
@@ -324,7 +324,7 @@ class MayaNotificationService extends EventEmitter {
     const message = this.generateMessage(request);
 
     // Create the reminder
-    const reminder = await createReminder({
+    const reminder = await gatedCreateReminder({
       userId: request.userId,
       message,
       subject: this.getSubject(request.type),
