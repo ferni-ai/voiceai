@@ -62,6 +62,7 @@ overrides:
   'minimatch@>=9 <10': '^9.0.7'
   'minimatch@>=10 <11': '^10.2.3'
   'nanoid@>=3 <4': '^3.3.18'
+  'parse5@>=8 <8.1.1': '^8.1.1'
   'node-forge@>=1 <2': '^1.4.2'
   'follow-redirects@>=1 <2': '^1.16.2'
   'path-to-regexp@>=8 <9': '^8.4.0'
