@@ -25,6 +25,10 @@ import {
 } from '../../multi-agent/recall-note.js';
 import { sendGrowth } from '../persona-growth-note.js';
 import { forgottenCheckNow } from '../../../memory/recall/forget-every-reader.js';
+import { crisisRiskNoted, scoreCrisisLanguage } from '../../../services/safety/index.js';
+import { errorFields } from '../../../utils/error-class.js';
+import { crisisNoMemoryRecallOn } from '../../processors/turn-processor/crisis-memory-recall.js';
+import { sessionScope } from '../crisis-gate-words.js';
 
 import { forgottenInProcess } from '../../../memory/recall/forget.js';
 import {
@@ -40,6 +44,7 @@ import {
   type ContextPacket,
   type KnownFact,
   type PacketAccounting,
+  type Source,
 } from './context-packet.js';
 
 const log = createLogger({ module: 'ContextPacket' });
@@ -70,6 +75,17 @@ const opaque = (kind: string, key: string): string =>
 /** Facts the extractor was unsure of are labelled unconfirmed (recall drops those under 0.4). */
 const CONFIRMED_FROM = 0.6;
 
+/**
+ * "(you said)" only for what the caller gave in their own words (asked Ferni
+ * to remember, or corrected). The extractor also keeps what was "strongly
+ * implied" and rewords what was said, so its facts are what Ferni noticed:
+ * labelled "you said", the model quoted inferences back as the caller's words.
+ */
+function sourceOf(f: RecallFact): Source {
+  if (f.inTheirWords) return 'caller-said';
+  return f.confidence >= CONFIRMED_FROM ? 'noticed' : 'unconfirmed';
+}
+
 function factFromRecall(f: RecallFact, userName?: string): KnownFact {
   const subject = SELF.test(f.entity) ? userName || 'they' : f.entity;
   // Like formatRecall: a replaced fact still shows, marked as how things were.
@@ -77,7 +93,7 @@ function factFromRecall(f: RecallFact, userName?: string): KnownFact {
   return {
     id: opaque('fact', factId(f)),
     text: `${subject} ${f.key.replace(/_/g, ' ')}: ${f.value}${was}`,
-    source: f.confidence >= CONFIRMED_FROM ? 'caller-said' : 'unconfirmed',
+    source: sourceOf(f),
     at: f.extractedAt,
   };
 }
@@ -184,8 +200,30 @@ function localTime(now: number, timeZone: string | undefined): string | undefine
   }
 }
 
+/**
+ * CRISIS_NO_MEMORY_RECALL (#4478): the caller's remembered facts, and the rule on how to use
+ * them, stay out of the packet on a call with crisis risk noted or crisis words in this turn.
+ * Risk noted, not a read in flight: the reply gate starts this turn's read before the request
+ * is built, and every request with crisis guidance is built after its risk is noted
+ * (crisis-call-risk.ts crisisRiskNoted). Fails closed: no call id, or a check that throws.
+ */
+function memoryHeld(session: object, words: string): boolean {
+  if (!crisisNoMemoryRecallOn()) return false;
+  try {
+    const sessionId = sessionScope((session as { userData?: unknown }).userData);
+    return !sessionId || crisisRiskNoted(sessionId) || scoreCrisisLanguage(words).isCrisis;
+  } catch (error) {
+    log.warn(errorFields(error), 'Packet crisis check failed; holding remembered facts'); // never the words
+    return true;
+  }
+}
+
 export function turnPacket(session: object, p: TurnParts): ContextPacket {
-  const call = calls.get(session);
+  const held = memoryHeld(session, p.words);
+  const kept = calls.get(session);
+  const call = held ? undefined : kept;
+  if (held && kept?.facts.length)
+    log.info({ held: kept.facts.length }, 'CRISIS_PACKET_MEMORY_HELD');
   const persona = getDisplayName(p.personaId ?? 'ferni');
   // Topics they asked us to forget (forget.ts) are never said back, even from a pick made earlier.
   const userId = (session as { userData?: { userId?: string } }).userData?.userId;

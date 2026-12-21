@@ -43,9 +43,11 @@ export function asCrisisCallMe<T extends object>(request: T): T {
  */
 export const markedCrisisCallMe = (call: object): boolean => crisisCallMe.has(call);
 
-/** The call built from `from` (the scheduled record) keeps its mark, in this process only. */
+/** The call built from `from` (the scheduled record) keeps its marks, in this process only. */
 export function carryOwnCallMe(from: object, to: object): void {
   if (ownCallMe.has(from)) ownCallMe.add(to);
+  // A crisis call-me's failed dial is not retried (pending-call-handoff.ts)
+  if (crisisCallMe.has(from)) crisisCallMe.add(to);
 }
 
 /** This call must not ring: the account or the number is held, unless it is their own "call me". */

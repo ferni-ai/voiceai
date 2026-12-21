@@ -17,6 +17,7 @@
 import { performance } from 'node:perf_hooks';
 
 import { flagOn, type Env } from '../../config/env-flag.js';
+import { pipelineSpanStitcher } from '../../observability/tracing/pipeline-span-stitcher.js';
 import { onGatewayFirstAudio } from '../../speech/tts-gateway/first-audio-observer.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { registerTtfwRoom, unregisterTtfwRoom } from './time-to-first-word-caller.js';
@@ -85,7 +86,8 @@ class CallTtfw implements TtfwWatch {
     private readonly room: TtfwRoom,
     private readonly jobId: string,
     private readonly now: () => number,
-    private readonly graceMs: number
+    private readonly graceMs: number,
+    private readonly env?: Env
   ) {
     this.marks = { jobStart: now() };
     room.on('participantConnected', this.onParticipant);
@@ -102,6 +104,7 @@ class CallTtfw implements TtfwWatch {
   bindCaller(sessionId: string, participant: ParticipantLike): void {
     if (this.sessionId !== undefined || this.emitted) return;
     this.sessionId = sessionId;
+    pipelineSpanStitcher.bindSession(this.jobId, sessionId, this.env);
     const identity = participant.identity ?? '';
     const { agentJoined } = this.marks;
     this.marks.callerJoined =
@@ -148,6 +151,14 @@ class CallTtfw implements TtfwWatch {
     if (!this.emitted) {
       this.emitted = true;
       const record = computeTtfwRecord(this.marks, this.client);
+      pipelineSpanStitcher.recordCallLaunch({
+        jobId: this.jobId,
+        sessionId: this.sessionId,
+        platform: this.platform,
+        jobToFirstAudioMs: record.jobToFirstAudioMs,
+        ttfwMs: record.ttfwMs,
+        env: this.env,
+      });
       const id = this.sessionId ? { sessionId: this.sessionId } : { jobId: this.jobId };
       const platform = this.platform ? { platform: this.platform } : {};
       log.info({ ...id, ...platform, ...record }, 'Time to first word');
@@ -177,7 +188,8 @@ export function watchTimeToFirstWord(
     room,
     jobId,
     options.now ?? (() => performance.now()),
-    options.graceMs ?? GRACE_MS
+    options.graceMs ?? GRACE_MS,
+    options.env
   );
   registerTtfwRoom(room, watch);
   return watch;

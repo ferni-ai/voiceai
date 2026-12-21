@@ -1,0 +1,29 @@
+{
+  "exported": [
+    "SharedRuns",
+    "noteReadsDropped",
+    "perCallReads",
+    "readsLost",
+    "resetLostReads",
+    "roomFor",
+    "scopesOf"
+  ],
+  "screened": [
+    "SharedRuns",
+    "noteReadsDropped",
+    "perCallReads",
+    "readsLost",
+    "resetLostReads",
+    "roomFor",
+    "scopesOf"
+  ],
+  "previouslyScreened": [
+    "SharedRuns",
+    "noteReadsDropped",
+    "perCallReads",
+    "readsLost",
+    "resetLostReads",
+    "roomFor",
+    "scopesOf"
+  ]
+}

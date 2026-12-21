@@ -47,6 +47,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     @AppStorage("defaultPersonaId") private var defaultPersonaId = "ferni"
     
     func applicationDidFinishLaunching(_ notification: Notification) {
+        NativeLiveKitSession.registerPrivacyDefaults()
         NSApp.setActivationPolicy(.accessory)
         setupMenuBar()
         setupGlobalHotkey()
@@ -539,7 +540,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             title: "Ferni Voice",
             message: voiceManager.useCloudMode
                 ? "Switched to Cloud Mode (app.ferni.ai)"
-                : "Switched to Local Mode (localhost:3001)"
+                : "Switched to Local Mode (localhost:3002)"
         )
     }
     

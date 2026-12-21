@@ -29,11 +29,14 @@
 
 import { llm } from '@livekit/agents';
 import { z } from 'zod';
+import { flagOn } from '../../../config/env-flag.js';
 import { getLogger } from '../../../utils/safe-logger.js';
 import { createDomainExport } from '../../registry/loader.js';
+import { liveSessionIdOf } from '../../registry/live-session.js';
 import type { ToolContext, ToolDefinition, Tool } from '../../registry/types.js';
 
 import { registerNotifier } from '../../../services/concierge/index.js';
+import { placeConciergeBusinessCall } from '../../../services/concierge/outreach/live-call-bridge.js';
 
 // Superhuman calendar prep service
 import { buildCalendarPrepContext } from '../../../services/superhuman/calendar-prep-coaching.js';
@@ -82,8 +85,23 @@ const requestHotelQuotesDef: ToolDefinition = {
         rooms: z.number().optional().describe('Number of rooms needed'),
         roomType: z.string().optional().describe('Preferred room type'),
         maxBudget: z.number().optional().describe('Maximum budget per night'),
+        phoneNumber: z
+          .string()
+          .optional()
+          .describe('Hotel phone number (when live calling is enabled)'),
       }),
-      execute: async () => {
+      execute: async (args, opts) => {
+        if (flagOn('CONCIERGE_LIVE_CALLS')) {
+          const res = await placeConciergeBusinessCall({
+            userId: ctx.userId,
+            sessionId: liveSessionIdOf(opts) ?? ctx.sessionId ?? '',
+            businessName: `Hotel in ${args.destination}`,
+            phoneNumber: args.phoneNumber ?? '',
+            domain: 'hotel',
+            purpose: `Check room rates in ${args.destination} from ${args.checkIn} to ${args.checkOut}`,
+          });
+          return res.message;
+        }
         log.info(
           { userId: ctx.userId },
           'requestHotelQuotes: no way to call businesses, told the user'
@@ -118,8 +136,24 @@ const makeRestaurantReservationDef: ToolDefinition = {
         partySize: z.number().describe('Number of people'),
         dietaryRestrictions: z.array(z.string()).optional().describe('Any dietary needs'),
         occasion: z.string().optional().describe('Special occasion if any'),
+        phoneNumber: z
+          .string()
+          .optional()
+          .describe('Restaurant phone number (when live calling is enabled)'),
       }),
-      execute: async () => {
+      execute: async (args, opts) => {
+        if (flagOn('CONCIERGE_LIVE_CALLS')) {
+          const name = args.restaurantName || `${args.cuisine ?? 'Restaurant'} in ${args.location}`;
+          const res = await placeConciergeBusinessCall({
+            userId: ctx.userId,
+            sessionId: liveSessionIdOf(opts) ?? ctx.sessionId ?? '',
+            businessName: name,
+            phoneNumber: args.phoneNumber ?? '',
+            domain: 'restaurant',
+            purpose: `Book a table for ${args.partySize} on ${args.date}${args.time ? ` around ${args.time}` : ''}`,
+          });
+          return res.message;
+        }
         log.info(
           { userId: ctx.userId },
           'makeRestaurantReservation: no way to call businesses, told the user'
@@ -160,8 +194,23 @@ const scheduleAppointmentDef: ToolDefinition = {
           .enum(['morning', 'afternoon', 'evening', 'any'])
           .optional()
           .describe('Preferred time of day'),
+        phoneNumber: z
+          .string()
+          .optional()
+          .describe('Office phone number (when live calling is enabled)'),
       }),
-      execute: async () => {
+      execute: async (args, opts) => {
+        if (flagOn('CONCIERGE_LIVE_CALLS')) {
+          const res = await placeConciergeBusinessCall({
+            userId: ctx.userId,
+            sessionId: liveSessionIdOf(opts) ?? ctx.sessionId ?? '',
+            businessName: `${args.providerType} in ${args.location}`,
+            phoneNumber: args.phoneNumber ?? '',
+            domain: 'healthcare',
+            purpose: `Schedule a ${args.urgency ?? 'routine'} ${args.providerType} appointment${args.reason ? ` for ${args.reason}` : ''}`,
+          });
+          return res.message;
+        }
         log.info(
           { userId: ctx.userId },
           'scheduleHealthcareAppointment: no way to call businesses, told the user'
@@ -195,8 +244,23 @@ const getServiceQuotesDef: ToolDefinition = {
         location: z.string().describe('City or neighborhood'),
         preferredDate: z.string().optional().describe('Preferred date for service'),
         maxBudget: z.number().optional().describe('Maximum budget'),
+        phoneNumber: z
+          .string()
+          .optional()
+          .describe('Provider phone number (when live calling is enabled)'),
       }),
-      execute: async () => {
+      execute: async (args, opts) => {
+        if (flagOn('CONCIERGE_LIVE_CALLS')) {
+          const res = await placeConciergeBusinessCall({
+            userId: ctx.userId,
+            sessionId: liveSessionIdOf(opts) ?? ctx.sessionId ?? '',
+            businessName: `${args.serviceType} in ${args.location}`,
+            phoneNumber: args.phoneNumber ?? '',
+            domain: 'local_service',
+            purpose: `Request a quote for ${args.serviceType}: ${args.description}`,
+          });
+          return res.message;
+        }
         log.info(
           { userId: ctx.userId },
           'getServiceQuotes: no way to call businesses, told the user'

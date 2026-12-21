@@ -16,14 +16,33 @@ import { createLogger } from '../../utils/logger.js';
 import { REACTIONS } from '../contextual-feedback.ui.js';
 import { canOpenSupport, openSupport as openSupportFlow } from '../support/open-support.js';
 import { showConversationCost } from '../conversation-cost.ui.js';
-import { hideAfterCallCard, showAfterCallCard } from './after-call-card.ui.js';
+import {
+  hideAfterCallCard,
+  showAfterCallCard,
+  updateAfterCallRememberedFacts,
+} from './after-call-card.ui.js';
 import { loadAfterCallData } from './after-call-data.js';
 import { buildCallFeedbackRow } from './call-feedback.js';
 import { isAfterCallCardEnabled } from './after-call-flag.js';
+import { fetchCallRemembered, REMEMBERED_RETRY_DELAY_MS } from './call-remembered.js';
 import { addPushAsk } from './push-ask.js';
 import { buildReportLink } from '../report-reply/report-reply-entry.js';
 
 const log = createLogger('PostCall');
+
+export interface PostCallOptions {
+  /** Override the delay before retrying GET /api/memories/from-call (defaults to 4000ms). */
+  retryDelayMs?: number;
+}
+
+let activeRetryTimer: ReturnType<typeof setTimeout> | null = null;
+
+function cancelRememberedRetry(): void {
+  if (activeRetryTimer !== null) {
+    clearTimeout(activeRetryTimer);
+    activeRetryTimer = null;
+  }
+}
 
 function callStartedAt(startTime: string | undefined): number | null {
   if (!startTime) return null;
@@ -38,7 +57,39 @@ function openSupport(): void {
   );
 }
 
-export async function showPostCallCard(): Promise<void> {
+/**
+ * Facts are written asynchronously as the call wraps up (matching iOS RememberCard.load()).
+ * Poll GET /api/memories/from-call once more after `delayMs` if the initial check was empty,
+ * cancelling immediately if the card closes or a new call starts.
+ */
+function scheduleRememberedRetry(
+  card: HTMLElement,
+  startMs: number,
+  delayMs: number,
+  isCancelled: () => boolean
+): void {
+  cancelRememberedRetry();
+  const onClosed = (): void => {
+    cancelRememberedRetry();
+  };
+  document.addEventListener('ferni:after-call-card-closed', onClosed, { once: true });
+
+  activeRetryTimer = setTimeout(() => {
+    activeRetryTimer = null;
+    document.removeEventListener('ferni:after-call-card-closed', onClosed);
+    if (isCancelled() || !card.isConnected) return;
+    void fetchCallRemembered(startMs).then((res) => {
+      if (isCancelled() || !card.isConnected) return;
+      if (res.status === 'ok' && res.items.length > 0) {
+        updateAfterCallRememberedFacts(card, res.items);
+      }
+    });
+  }, delayMs);
+}
+
+export async function showPostCallCard(options: PostCallOptions = {}): Promise<void> {
+  cancelRememberedRetry();
+
   if (!isAfterCallCardEnabled()) {
     const costCard = await showConversationCost();
     addFeedbackRow(costCard);
@@ -51,13 +102,15 @@ export async function showPostCallCard(): Promise<void> {
   let newCallStarted = false;
   const onConnected = (): void => {
     newCallStarted = true;
+    cancelRememberedRetry();
     hideAfterCallCard(true);
   };
   document.addEventListener('ferni:connected', onConnected, { once: true });
 
   // The tracker keeps the last call's session until the next call starts.
   const session = conversationTracker.getCurrentSession();
-  const data = await loadAfterCallData(callStartedAt(session?.startTime), session?.insights ?? []);
+  const startMs = callStartedAt(session?.startTime);
+  const data = await loadAfterCallData(startMs, session?.insights ?? []);
   if (newCallStarted) return;
   const card = showAfterCallCard(data, {
     personaName: session?.personaName || 'Ferni',
@@ -68,6 +121,15 @@ export async function showPostCallCard(): Promise<void> {
   addReportLink(card, session?.personaName || 'Ferni');
   // One optional "check in about this?" when it applies (push-ask.ts); never blocks the card.
   void addPushAsk(card);
+
+  if (data.shouldPollFacts && startMs !== null) {
+    scheduleRememberedRetry(
+      card,
+      startMs,
+      options.retryDelayMs ?? REMEMBERED_RETRY_DELAY_MS,
+      () => newCallStarted
+    );
+  }
 }
 
 /** Store policy: a way to report what was said, right where the call ends. */

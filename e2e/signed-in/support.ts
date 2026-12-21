@@ -100,8 +100,18 @@ export async function openSettingsMenu(page: Page): Promise<void> {
   const trigger = menuTrigger(page);
   const viaSheet = await trigger.evaluate((el) => el.classList.contains('mobile-menu-trigger'));
   await trigger.click();
-  if (viaSheet) await page.locator('.mobile-bottom-sheet [data-action="settings"]').click();
+  if (viaSheet) await tapSheetAction(page, 'settings');
   await expect(page.locator('.settings-menu--visible')).toBeVisible();
+}
+
+/**
+ * Tap a row of the phone's quick-actions sheet and wait for the sheet to finish closing.
+ * Under the overlay host the sheet is a modal <dialog> that fades out, and until it is
+ * gone the page behind it is inert: focus and keys would not reach what the row opened.
+ */
+export async function tapSheetAction(page: Page, action: string): Promise<void> {
+  await page.locator(`.mobile-bottom-sheet__action[data-action="${action}"]`).click();
+  await expect(page.locator('dialog.mobile-bottom-sheet-dialog')).toHaveCount(0);
 }
 
 /** Wait until the signed-in home screen is usable. */

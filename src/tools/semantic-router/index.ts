@@ -22,7 +22,7 @@
  *
  * @example
  * ```typescript
- * import { createSemanticRouter, routeUserInput, getToolRegistry } from './semantic-router';
+ * import { routeUserInput, getToolRegistry } from './semantic-router';
  *
  * // Register tools
  * const registry = getToolRegistry();
@@ -55,20 +55,17 @@
 // Types
 export type {
   CachedEmbedding,
-  ConversationTurn,
   DetectedIntent,
   EmbeddingProvider,
   // Embeddings
   EmbeddingVector,
   MatchLayer,
-  RouterAction,
   // Analytics
   RoutingAnalyticsEvent,
   RoutingMetadata,
   // Configuration
   SemanticRouterConfig,
   // Routing results
-  SemanticRouterResult,
   // Holistic NLU context
   HolisticContextSummary,
   // Tool definition
@@ -78,7 +75,6 @@ export type {
   ToolCategory,
   // Execution
   ToolExecutionContext,
-  ToolExecutionResult,
   ToolMatch,
   UserProfileContext,
 } from './types.js';
@@ -109,11 +105,8 @@ export {
 
 // Router
 export {
-  createSemanticRouter,
-  mightNeedTool,
   resetSemanticRouter,
   routeUserInput,
-  SemanticRouter,
 } from './router.js';
 
 // Matching

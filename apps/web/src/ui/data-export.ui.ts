@@ -1,14 +1,4 @@
-/**
- * User Data Export UI
- *
- * GDPR-compliant data export functionality.
- * Allows users to download all their data.
- *
- * DESIGN PRINCIPLES:
- *   - Transparency about what data exists
- *   - Clear export options
- *   - Privacy-focused messaging
- */
+/** GDPR-compliant user data export UI. */
 
 import { t } from '../i18n/index.js';
 import { asModalDialog } from '../utils/accessibility.js';
@@ -52,7 +42,10 @@ class DataExportUI {
   private selectedCategories: Set<string> = new Set();
 
   initialize(): void {
-    if (this.panel) return;
+    if (this.panel) {
+      if (!this.panel.isConnected) document.body.appendChild(this.panel);
+      return;
+    }
     this.injectStyles();
     this.createPanel();
   }

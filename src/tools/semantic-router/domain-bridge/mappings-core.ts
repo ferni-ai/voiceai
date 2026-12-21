@@ -98,7 +98,7 @@ export const CORE_MAPPINGS: Record<string, ToolMapping> = {
     }),
   },
   handoff_maya_implicit: {
-    domainToolId: 'handoff',
+    domainToolId: 'handoffToMaya',
     transformArgs: (args) => ({
       targetPersona: 'maya',
       reason: args.reason || args.topic,
@@ -135,7 +135,7 @@ export const CORE_MAPPINGS: Record<string, ToolMapping> = {
   call_schedule: { domainToolId: 'scheduleCall', transformArgs: (args) => args },
   travel_plan: { domainToolId: 'planTrip', transformArgs: (args) => args },
   travel_ride: { domainToolId: 'getRide', transformArgs: (args) => args },
-  focus_start: { domainToolId: 'startFocusSession', transformArgs: (args) => args },
+  focus_start: { domainToolId: 'focusSession', transformArgs: (args) => args },
   food_plan: { domainToolId: 'mealPlan', transformArgs: (args) => args },
   food_order: { domainToolId: 'orderFood', transformArgs: (args) => args },
   games_play: { domainToolId: 'startGame', transformArgs: (args) => args },
@@ -164,7 +164,7 @@ export const CORE_MAPPINGS: Record<string, ToolMapping> = {
   spotify_pause: { domainToolId: 'musicControl', transformArgs: () => ({ action: 'pause' }) },
   spotify_skip: { domainToolId: 'musicControl', transformArgs: () => ({ action: 'skip' }) },
   entertainment_movie: {
-    domainToolId: 'recommendMovie',
+    domainToolId: 'getMovieInfo',
     transformArgs: (args) => ({ genre: args.genre, mood: args.mood }),
   },
   entertainment_tv: {
@@ -172,7 +172,7 @@ export const CORE_MAPPINGS: Record<string, ToolMapping> = {
     transformArgs: (args) => ({ genre: args.genre, mood: args.mood }),
   },
   entertainment_trending: {
-    domainToolId: 'getTrending',
+    domainToolId: 'getTrendingVideos',
     transformArgs: (args) => ({ category: args.category || 'all' }),
   },
   game_play: {
@@ -216,11 +216,11 @@ export const CORE_MAPPINGS: Record<string, ToolMapping> = {
     transformArgs: (args) => ({ timezone: args.timezone }),
   },
   info_sports: {
-    domainToolId: 'getTeamScore',
+    domainToolId: 'getSports',
     transformArgs: (args) => ({ teamName: args.team || '' }),
   },
   info_stock: {
-    domainToolId: 'getStockQuote',
+    domainToolId: 'analyzeStock',
     transformArgs: (args) => ({ symbol: args.symbol || '' }),
   },
   info_podcast: {
@@ -232,7 +232,7 @@ export const CORE_MAPPINGS: Record<string, ToolMapping> = {
     transformArgs: (args) => ({ dish: args.dish || '' }),
   },
   productivity_routines: {
-    domainToolId: 'startRoutine',
+    domainToolId: 'runRoutine',
     transformArgs: (args) => ({ routineType: args.routineType || 'morning' }),
   },
   traffic_commute: {
@@ -255,7 +255,7 @@ export const CORE_MAPPINGS: Record<string, ToolMapping> = {
     domainToolId: 'getSynonyms',
     transformArgs: (args) => ({ word: args.word }),
   },
-  dictionary_wotd: { domainToolId: 'getWordOfTheDay' },
+  dictionary_wotd: { domainToolId: 'wordOfDay' },
 
   // ==========================================================================
   // 📅 CALENDAR & SCHEDULING (15 tools)

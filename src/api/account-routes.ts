@@ -31,6 +31,7 @@ import {
   eraseWithSignInOff,
 } from '../services/identity/erasure-sign-in.js';
 import { eraseDevicesFor } from '../services/push-devices.js';
+import { eraseVoipTokensFor } from '../services/voip-ring-push.js';
 import { erasePushRecordsFor } from '../services/push-endpoint-owners.js';
 import { recordSecurityEvent } from '../services/security-events.js';
 import { createUserProfile } from '../types/user-profile.js';
@@ -42,6 +43,7 @@ import { parseBody, sendError, sendJSON } from './helpers.js';
 import { sendUserFacingError } from './user-facing-error.js';
 import { handleProcessingConsent } from './processing-consent-routes.js';
 import { handleCallCaptureConsent } from './call-capture-consent-routes.js';
+import { writeAccountName } from '../services/identity/account-name.js';
 
 // Alias for compatibility
 const sendJson = sendJSON;
@@ -200,6 +202,7 @@ async function handleGetAccount(
 const LINKED_RECORDS: ReadonlyArray<readonly [string, (userId: string) => Promise<unknown>]> = [
   ['push_subscriptions', erasePushRecordsFor],
   ['push_devices', eraseDevicesFor],
+  ['push_voip_tokens', eraseVoipTokensFor],
   ['oauth_link_states', deleteOAuthLinkStatesFor],
   ['connect_invites', deleteConnectInvitesFor],
   ['apple_transaction_owners', tombstoneTransactionOwnersFor],
@@ -392,7 +395,13 @@ async function handleUpdateProfile(
       }
     } else {
       // Update existing profile
-      if (name !== undefined) profile.name = name;
+      if (name !== undefined) {
+        writeAccountName(profile, name, {
+          source: 'settings',
+          sessionKind: 'api',
+          fields: ['name'],
+        });
+      }
       if (email !== undefined) {
         profile.contactInfo = { ...profile.contactInfo, email };
       }

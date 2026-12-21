@@ -43,7 +43,7 @@ vi.mock('../services/observability/index.js', () => ({
   memoryMetrics: {
     getSnapshot: vi.fn(),
   },
-  costMetrics: {
+  finops: {
     getSnapshot: vi.fn(),
   },
   errorMetrics: {
@@ -55,14 +55,14 @@ vi.mock('../services/observability/index.js', () => ({
 }));
 
 import { handleObservabilityRoutes } from '../api/observability-routes.js';
-import { requireAuth, requireAdmin } from '../api/auth-middleware.js';
+import { requireAdmin } from '../api/auth-middleware.js';
 import {
   observabilityHub,
   llmHealthMetrics,
   connectionHealthMetrics,
   uxQualityMetrics,
   memoryMetrics,
-  costMetrics,
+  finops,
   errorMetrics,
   personaMetrics,
 } from '../services/observability/index.js';
@@ -171,7 +171,7 @@ describe('Observability Routes', () => {
       satisfactionScore: 0.85,
     });
     vi.mocked(memoryMetrics.getSnapshot).mockReturnValue({ hitRate: 0.75, avgQueryTime: 50 });
-    vi.mocked(costMetrics.getSnapshot).mockReturnValue({ totalCost: 15.5, costPerRequest: 0.001 });
+    vi.mocked(finops.getSnapshot).mockReturnValue({ totalCost: 15.5, costPerRequest: 0.001 });
     vi.mocked(errorMetrics.getSnapshot).mockReturnValue({ totalErrors: 5, recoveryRate: 0.8 });
     vi.mocked(personaMetrics.getSnapshot).mockReturnValue({
       activePersonas: 3,
@@ -199,13 +199,13 @@ describe('Observability Routes', () => {
       expect(getWrittenData().status).toBe(204);
     });
 
-    it('should require auth for read operations', async () => {
+    it('should require admin auth for read operations', async () => {
       const req = createMockRequest({ url: '/api/observability' });
       const { res } = createMockResponse();
 
       await handleObservabilityRoutes(req, res, '/api/observability');
 
-      expect(requireAuth).toHaveBeenCalled();
+      expect(requireAdmin).toHaveBeenCalled();
     });
   });
 
@@ -302,7 +302,7 @@ describe('Observability Routes', () => {
       const handled = await handleObservabilityRoutes(req, res, '/api/observability/cost');
 
       expect(handled).toBe(true);
-      expect(costMetrics.getSnapshot).toHaveBeenCalled();
+      expect(finops.getSnapshot).toHaveBeenCalled();
       expect(getWrittenData().status).toBe(200);
       const data = JSON.parse(getWrittenData().body || '{}');
       expect(data.totalCost).toBe(15.5);

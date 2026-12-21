@@ -114,17 +114,19 @@ function selectChannel(trigger: OutreachTrigger, context: UserContext): 'push' |
 
 export function makeDeliveryDecision(
   trigger: OutreachTrigger,
-  context: UserContext
+  context: UserContext,
+  opts: { maxOutreachPerDay?: number } = {}
 ): DeliveryDecision {
   log.debug({ triggerId: trigger.id, userId: context.userId }, 'Making delivery decision');
 
   // Check fatigue - too many recent outreaches
-  if (context.recentOutreachCount >= MAX_OUTREACH_PER_DAY) {
+  const maxOutreachPerDay = opts.maxOutreachPerDay ?? MAX_OUTREACH_PER_DAY;
+  if (context.recentOutreachCount >= maxOutreachPerDay) {
     return {
       shouldDeliver: false,
       channel: 'none',
       delayMinutes: 0,
-      reason: 'Fatigue prevention: max daily outreach reached',
+      reason: `Fatigue prevention: daily outreach cap (${maxOutreachPerDay}) reached`,
     };
   }
 
@@ -172,4 +174,3 @@ export function makeDeliveryDecision(
     reason: `${trigger.type} via ${channel}${delayMinutes > 0 ? ` (delayed ${delayMinutes}m)` : ''}`,
   };
 }
-

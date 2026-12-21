@@ -15,7 +15,16 @@
 
 import type { Env } from '../../config/env-flag.js';
 import { isHeavyMoment } from '../../speech/adaptive-ssml/heavy-moment.js';
-import { ferniPlayfulOn, ferniSpeaking, playfulLineFits } from './ferni-playful.js';
+import { ferniPlayfulOn, playfulLineFits, playfulPersonaFor } from './ferni-playful.js';
+import {
+  createPlayfulFrictionSession,
+  devilsAdvocateEnabled,
+  PLAYFUL_FRICTION_LIMITS,
+  type PlayfulFrictionDecision,
+  type PlayfulFrictionInput,
+  type PlayfulFrictionSeed,
+  type PlayfulFrictionSession,
+} from './playful-friction.js';
 import { callerVenting, regexSignals, type TurnSignals } from './turn-extras.js';
 import { callerMove } from './turn-shape.js';
 
@@ -31,6 +40,8 @@ interface PlayState {
   sinceLine: number;
   /** Whether this turn got the line: the preemptive and final requests agree. */
   line?: boolean;
+  /** Per-session playful friction state (only created when DEVILS_ADVOCATE_MODE=on). */
+  friction?: PlayfulFrictionSession;
 }
 
 const states = new WeakMap<object, PlayState>();
@@ -59,6 +70,36 @@ function advance(s: PlayState, said: string): void {
   s.line = undefined;
 }
 
+interface PlayfulFrictionTurnOpts extends Omit<PlayfulFrictionInput, 'utterance'> {
+  readonly seed?: PlayfulFrictionSeed;
+  readonly onDecision?: (decision: PlayfulFrictionDecision) => void;
+}
+
+function stepPlayfulFriction(
+  s: PlayState,
+  said: string,
+  isHardTurn: boolean,
+  opts: PlayfulFrictionTurnOpts | undefined,
+  env: Env
+): void {
+  if (!devilsAdvocateEnabled(env)) return;
+  if (isHardTurn) {
+    s.friction?.recordHeavyTurn();
+    return;
+  }
+  if (!opts) return;
+  if (!s.friction) s.friction = createPlayfulFrictionSession(opts.seed);
+  const effectiveHeavyGap = Math.min(
+    s.sinceHard,
+    opts.turnsSinceHeavy ?? PLAYFUL_FRICTION_LIMITS.patternTeaseHeavyGapTurns
+  );
+  const decision = s.friction.evaluate(
+    { ...opts, utterance: said, turnsSinceHeavy: effectiveHeavyGap },
+    env
+  );
+  opts.onDecision?.(decision);
+}
+
 /**
  * The signals with `playful` set when the flag is on, Ferni is speaking and
  * nothing hard is in this turn or the CALM_TURNS before it; else as given.
@@ -68,17 +109,25 @@ export function withPlayful(
   session: object,
   said: string,
   signals: TurnSignals | undefined,
-  env: Env = process.env
+  env: Env = process.env,
+  frictionOpts?: PlayfulFrictionTurnOpts
 ): TurnSignals | undefined {
-  if (!ferniPlayfulOn(env) || !ferniSpeaking(session)) return signals;
+  const frictionOn = devilsAdvocateEnabled(env);
+  const playfulPersona = ferniPlayfulOn(env) ? playfulPersonaFor(session, env) : undefined;
+  const playfulActive = playfulPersona !== undefined;
+  if (!playfulActive && !frictionOn) return signals;
   const sig = signals ?? regexSignals(said, callerMove(said));
   const s = stateOf(session);
   advance(s, said);
-  if (hard(said, sig)) s.sinceHard = 0;
-  if (s.sinceHard <= CALM_TURNS) return signals;
+  const isHardTurn = hard(said, sig);
+  if (isHardTurn) s.sinceHard = 0;
+  stepPlayfulFriction(s, said, isHardTurn, frictionOpts, env);
+  if (!playfulActive || s.sinceHard <= CALM_TURNS) return signals;
   if (s.line === undefined) {
     s.line = s.sinceLine >= LINE_EVERY && playfulLineFits(sig);
     if (s.line) s.sinceLine = 0;
   }
-  return { ...sig, playful: true, playfulLine: s.line };
+  return playfulPersona === 'ferni'
+    ? { ...sig, playful: true, playfulLine: s.line }
+    : { ...sig, playful: true, playfulLine: s.line, playfulPersona };
 }

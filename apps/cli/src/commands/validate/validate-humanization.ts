@@ -17,7 +17,6 @@ import {
   CrossSessionVoiceEngine,
   DisfluencyEngine,
   EmotionalLeadingEngine,
-  getHumanizationOrchestrator,
   PhoneticMirroringEngine,
   resetAllHumanization,
   // Engines
@@ -28,7 +27,8 @@ import {
   VoicePrintEngine,
   // Types
   type VoiceSnapshot,
-} from '../../../../../src/conversation/humanization/index';
+} from '../../../../../src/conversation/humanization/index.js';
+import { getHumanizationOrchestrator } from '../../../../../src/conversation/humanization/orchestrator-registry.js';
 
 // ============================================================================
 // UTILITIES
@@ -518,16 +518,10 @@ async function validateOrchestrator(): Promise<ValidationResult> {
     // Test humanization
     const testResponse = 'I think you should take some time to reflect on this situation.';
     const humanized = orchestrator.humanize(testResponse, {
-      userMessage: 'What should I do?',
-      userWordCount: 4,
-      userEnergy: 'medium',
-      turnCount: 5,
-      sessionMinutes: 5,
-      comfortLevel: 0.4,
-      relationshipStage: 'acquaintance',
-      personaId: 'ferni',
-      recentTopics: [],
-      recentHumanizations: [],
+      userMessage: 'What should I do?', userWordCount: 4, userEnergy: 'medium',
+      responseComplexity: 0.5, isGivingAdvice: true, isEmotionalContent: false,
+      turnCount: 5, sessionMinutes: 5, comfortLevel: 0.4, relationshipStage: 'acquaintance',
+      personaId: 'ferni', recentTopics: [], recentHumanizations: [],
     });
 
     if (humanized.original === testResponse && humanized.text) {
@@ -541,16 +535,10 @@ async function validateOrchestrator(): Promise<ValidationResult> {
     // Test phase tracking
     for (let i = 0; i < 10; i++) {
       orchestrator.humanize('Response', {
-        userMessage: 'Message',
-        userWordCount: 1,
-        userEnergy: 'medium',
-        turnCount: i,
-        sessionMinutes: i,
-        comfortLevel: 0.4,
-        relationshipStage: 'acquaintance',
-        personaId: 'ferni',
-        recentTopics: [],
-        recentHumanizations: [],
+        userMessage: 'Message', userWordCount: 1, userEnergy: 'medium',
+        responseComplexity: 0.3, isGivingAdvice: false, isEmotionalContent: false,
+        turnCount: i, sessionMinutes: i, comfortLevel: 0.4, relationshipStage: 'acquaintance',
+        personaId: 'ferni', recentTopics: [], recentHumanizations: [],
       });
     }
 
@@ -662,17 +650,11 @@ async function validateE2EScenario(): Promise<ValidationResult> {
       orchestrator.recordUserMessage(turn.user);
 
       const humanized = orchestrator.humanize(turn.response, {
-        userMessage: turn.user,
-        userWordCount: turn.user.split(/\s+/).length,
-        userEnergy: turn.turn < 2 ? 'medium' : 'low',
-        turnCount: turn.turn,
-        sessionMinutes: turn.turn * 2,
-        comfortLevel: 0.3 + turn.turn * 0.08,
-        relationshipStage: 'acquaintance',
-        personaId: 'ferni',
-        recentTopics: ['work', 'stress'],
-        recentHumanizations: [],
-        isEmotionalContent: turn.turn >= 2,
+        userMessage: turn.user, userWordCount: turn.user.split(/\s+/).length,
+        userEnergy: turn.turn < 2 ? 'medium' : 'low', responseComplexity: 0.6, isGivingAdvice: false,
+        turnCount: turn.turn, sessionMinutes: turn.turn * 2, comfortLevel: 0.3 + turn.turn * 0.08,
+        relationshipStage: 'acquaintance', personaId: 'ferni',
+        recentTopics: ['work', 'stress'], recentHumanizations: [], isEmotionalContent: turn.turn >= 2,
       });
 
       if (!humanized.text || !humanized.ssml) {

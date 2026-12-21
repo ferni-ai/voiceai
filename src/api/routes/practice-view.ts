@@ -15,7 +15,9 @@
  */
 
 import type { IncomingMessage, ServerResponse } from 'http';
+import { getFirestoreDatabase } from '../../config/environment.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import { sharedFirestore, type Firestore } from '../../utils/shared-firestore.js';
 import {
   requireUserId,
   handleCorsPreflightIfNeeded,
@@ -196,11 +198,7 @@ async function loadHabits(userId: string, locale: SupportedLocale): Promise<Prac
   const habits: PracticeHabit[] = [];
 
   try {
-    const { Firestore } = await import('@google-cloud/firestore');
-    const db = new Firestore({
-      projectId: process.env.GOOGLE_CLOUD_PROJECT || process.env.GCLOUD_PROJECT,
-      databaseId: process.env.FIRESTORE_DATABASE || '(default)',
-    });
+    const db = await practiceDb();
 
     const snapshot = await db.collection('bogle_users').doc(userId).collection('habits').get();
     const today = new Date().toISOString().split('T')[0];
@@ -235,11 +233,7 @@ async function loadReminders(
   const remindersByDate = new Map<string, PracticeReminder[]>();
 
   try {
-    const { Firestore } = await import('@google-cloud/firestore');
-    const db = new Firestore({
-      projectId: process.env.GOOGLE_CLOUD_PROJECT || process.env.GCLOUD_PROJECT,
-      databaseId: process.env.FIRESTORE_DATABASE || '(default)',
-    });
+    const db = await practiceDb();
 
     const snapshot = await db
       .collection('bogle_users')
@@ -669,11 +663,10 @@ export async function handleCompleteIntention(
   }
 }
 
-async function practiceDb() {
-  const { Firestore } = await import('@google-cloud/firestore');
-  return new Firestore({
+async function practiceDb(): Promise<Firestore> {
+  return sharedFirestore({
     projectId: process.env.GOOGLE_CLOUD_PROJECT || process.env.GCLOUD_PROJECT,
-    databaseId: process.env.FIRESTORE_DATABASE || '(default)',
+    databaseId: getFirestoreDatabase(),
   });
 }
 

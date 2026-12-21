@@ -17,6 +17,7 @@ struct CallAvatar: View {
     var body: some View {
         let avatar = call.avatar
         let speaking = avatar.pose == .speaking
+        let crisis = CrisisMarker.thisCall || CrisisMarker.latestCallHadCrisis
         AvatarView(
             persona: WindowPersona(personaId: avatar.personaID),
             expression: avatar.expression,
@@ -25,8 +26,15 @@ struct CallAvatar: View {
             covered: covered,
             wake: wake,
             personSpeaking: call.isUserSpeaking,
+            crisisSuppressed: crisis,
             level: { [level = call.agentLevel] in level.level },
-            onCue: onCue
+            onCue: onCue,
+            isSuppressed: { CrisisMarker.thisCall || CrisisMarker.latestCallHadCrisis },
+            livingCraftEnabled: LivingCraftFlag.isOn(),
+            playDelightEnabled: FocusFilterPostureStore().playfulCuesAllowed(
+                playDelightEnabled: PlayArcadeFlag.isOn(),
+                hadCrisis: crisis
+            )
         )
         // AvatarView's own shape (Ferni, not his whole square) is the hit area
         // for this tap too; an outer shape here would replace it.
@@ -35,6 +43,18 @@ struct CallAvatar: View {
         .accessibilityActions {
             if speaking {
                 Button("Interrupt") { Task { await call.interrupt() } }
+            }
+        }
+        .onChange(of: call.phase) { _, phase in
+            if phase == .live {
+                call.startAirPodsSpatialPose(enabled: SpatialPoseFlag.isOn())
+            } else {
+                call.stopAirPodsSpatialPose()
+            }
+        }
+        .onChange(of: crisis) { _, isCrisis in
+            if isCrisis {
+                Task { await call.recenterSpatialPose(enabled: SpatialPoseFlag.isOn()) }
             }
         }
     }
@@ -284,10 +304,17 @@ struct CallMoreSheet: View {
                     Link(destination: URL(string: "sms:988")!) {
                         Label("Text 988", systemImage: "message")
                     }
+                    Link(destination: URL(string: "https://988lifeline.org/chat/")!) {
+                        Label("Chat with 988 online", systemImage: "bubble.left.and.bubble.right")
+                    }
                 } footer: {
                     Text("988 is the Suicide & Crisis Lifeline in the US, free and open all day and night.")
                 }
             }
+            .environment(\.openURL, OpenURLAction { url in
+                if CrisisMarker.isCrisisLine(url) { CrisisMarker.mark() }
+                return .systemAction
+            })
             .navigationTitle("More")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -295,6 +322,6 @@ struct CallMoreSheet: View {
             }
             .tint(FerniColor.accent)
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
     }
 }

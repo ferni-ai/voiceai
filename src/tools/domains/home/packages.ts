@@ -16,7 +16,7 @@ import { sanitizePlainText } from '../../validation.js';
 import { getLogger, generateId } from '../../utils/tool-helpers.js';
 
 import { getToolDescription } from '../../utils/tool-descriptions.js';
-import { packageDate, packageDateZone } from './package-dates.js';
+import { packageDate, packageDateZone, packageDay } from './package-dates.js';
 // ============================================================================
 // TYPES
 // ============================================================================
@@ -616,26 +616,14 @@ export function createPackageTools() {
         }
 
         const outForDelivery = active.filter((p) => p.status === 'out_for_delivery');
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        const tomorrow = new Date(today);
-        tomorrow.setDate(tomorrow.getDate() + 1);
-        const nextWeek = new Date(today);
-        nextWeek.setDate(nextWeek.getDate() + 7);
-
-        const expectedToday = active.filter((p) => {
-          if (!p.expectedDelivery) return false;
-          const exp = new Date(p.expectedDelivery);
-          exp.setHours(0, 0, 0, 0);
-          return exp.getTime() === today.getTime() && p.status !== 'out_for_delivery';
-        });
-
-        const expectedTomorrow = active.filter((p) => {
-          if (!p.expectedDelivery) return false;
-          const exp = new Date(p.expectedDelivery);
-          exp.setHours(0, 0, 0, 0);
-          return exp.getTime() === tomorrow.getTime();
-        });
+        // Today and tomorrow are the caller's days (#4727); the host's with no zone, as before.
+        const now = new Date();
+        const dayOf = (p: Package) =>
+          p.expectedDelivery ? packageDay(new Date(p.expectedDelivery), now, zone) : 'later';
+        const expectedToday = active.filter(
+          (p) => dayOf(p) === 'today' && p.status !== 'out_for_delivery'
+        );
+        const expectedTomorrow = active.filter((p) => dayOf(p) === 'tomorrow');
 
         let response = `📅 **Delivery Expectations**\n\n`;
 

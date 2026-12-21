@@ -1,0 +1,23 @@
+{
+  "exported": [
+    "MAX_ATTRIBUTE_CHARS",
+    "MAX_QUOTE_CHARS",
+    "MAX_SUBJECT_CHARS",
+    "MAX_VALUE_CHARS",
+    "validObservation"
+  ],
+  "screened": [
+    "MAX_ATTRIBUTE_CHARS",
+    "MAX_QUOTE_CHARS",
+    "MAX_SUBJECT_CHARS",
+    "MAX_VALUE_CHARS",
+    "validObservation"
+  ],
+  "previouslyScreened": [
+    "MAX_ATTRIBUTE_CHARS",
+    "MAX_QUOTE_CHARS",
+    "MAX_SUBJECT_CHARS",
+    "MAX_VALUE_CHARS",
+    "validObservation"
+  ]
+}

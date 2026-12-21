@@ -20,7 +20,9 @@ vi.mock('../../../utils/firebase-admin-app.js', () => {
   });
   return { getAdminFirestore: () => ref('') };
 });
-vi.mock('../index.js', () => ({ recordTrustSystemsData: vi.fn(async () => undefined) }));
+vi.mock('../trust-recording-handler.js', () => ({
+  recordTrustSystemsData: vi.fn(async () => undefined),
+}));
 vi.mock('../../../intelligence/index.js', () => ({
   analyzeUserEngagement: vi.fn(),
   recordResponseForLearning: vi.fn(),

@@ -21,10 +21,13 @@ vi.mock('../../utils/safe-logger.js', () => ({
 }));
 
 import {
+  COMEDIC_BEAT_MAX_MS,
+  COMEDIC_BEAT_MIN_MS,
   MAX_OPENING_MS,
   MAX_PLANNED_SESSIONS,
   PLAN_TTL_MS,
   clearReplyAudioPlan,
+  gateComedicBeatPlan,
   MAX_LISTENERS_PER_SESSION,
   getStage2Gates,
   mergeReplyAudioPlan,
@@ -263,5 +266,76 @@ describe("mergeReplyAudioPlan (the director's one update per reply)", () => {
     setReplyAudioPlan('m', 'r3', { tempo: 0.9 });
     mergeReplyAudioPlan('m', 'r4', { opening: { kind: 'breath', intensity: 0.5 } });
     expect(takeReplyAudioPlan('m', 'r4')).toEqual({ opening: { kind: 'breath', intensity: 0.5 } });
+  });
+});
+
+describe('comedicBeat in reply-audio-plan (EXPRESSIVE_REGISTERS)', () => {
+  afterEach(() => clearReplyAudioPlan('cb'));
+
+  it('clamps comedicBeat durationMs to [380, 500] and drops invalid entries', () => {
+    expect(normalizeReplyAudioPlan({ comedicBeat: { atWordIndex: 5, durationMs: 200 } })).toEqual({
+      comedicBeat: { atWordIndex: 5, durationMs: COMEDIC_BEAT_MIN_MS },
+    });
+    expect(normalizeReplyAudioPlan({ comedicBeat: { atWordIndex: 5, durationMs: 900 } })).toEqual({
+      comedicBeat: { atWordIndex: 5, durationMs: COMEDIC_BEAT_MAX_MS },
+    });
+    expect(
+      normalizeReplyAudioPlan({ comedicBeat: { atWordIndex: 0, durationMs: 420 } })
+    ).toBeUndefined();
+    expect(
+      normalizeReplyAudioPlan({ comedicBeat: { atWordIndex: 2.5, durationMs: 420 } })
+    ).toBeUndefined();
+    expect(
+      normalizeReplyAudioPlan({ comedicBeat: { atWordIndex: 3, durationMs: Number.NaN } })
+    ).toBeUndefined();
+  });
+
+  it('gateComedicBeatPlan stays off when EXPRESSIVE_REGISTERS=off (flag-off parity)', () => {
+    expect(
+      gateComedicBeatPlan(
+        { atWordIndex: 4, durationMs: 440 },
+        { state: 'none', sessionPlayfulness: 'lively' },
+        {}
+      )
+    ).toBeUndefined();
+    expect(
+      gateComedicBeatPlan(
+        { atWordIndex: 4, durationMs: 440 },
+        { state: 'none', sessionPlayfulness: 'lively' },
+        { EXPRESSIVE_REGISTERS: 'off' }
+      )
+    ).toBeUndefined();
+  });
+
+  it('Adversarial 1 (Heavy/Crisis Suppression): gateComedicBeatPlan blocks on non-none or heavyCallSticky', () => {
+    const env = { EXPRESSIVE_REGISTERS: 'on' };
+    const beat = { atWordIndex: 5, durationMs: 440 };
+    expect(gateComedicBeatPlan(beat, undefined, env)).toBeUndefined();
+    expect(
+      gateComedicBeatPlan(beat, { state: 'watch', sessionPlayfulness: 'unfiltered' }, env)
+    ).toBeUndefined();
+    expect(
+      gateComedicBeatPlan(beat, { state: 'acute', sessionPlayfulness: 'unfiltered' }, env)
+    ).toBeUndefined();
+    expect(
+      gateComedicBeatPlan(beat, { state: 'none', heavyCallSticky: true }, env)
+    ).toBeUndefined();
+    expect(
+      gateComedicBeatPlan(beat, { state: 'none', suppressPlayfulSounds: true }, env)
+    ).toBeUndefined();
+    expect(
+      gateComedicBeatPlan(beat, { state: 'none', sessionPlayfulness: 'quiet' }, env)
+    ).toBeUndefined();
+  });
+
+  it('gates and round-trips comedicBeat cleanly when EXPRESSIVE_REGISTERS=on and gate allows', () => {
+    const beat = gateComedicBeatPlan(
+      { atWordIndex: 5, durationMs: 445 },
+      { state: 'none', sessionPlayfulness: 'lively' },
+      { EXPRESSIVE_REGISTERS: 'on' }
+    );
+    expect(beat).toEqual({ atWordIndex: 5, durationMs: 445 });
+    setReplyAudioPlan('cb', 'r1', { tempo: 1.02, comedicBeat: beat });
+    expect(takeReplyAudioPlan('cb', 'r1')).toEqual({ tempo: 1.02, comedicBeat: beat });
   });
 });

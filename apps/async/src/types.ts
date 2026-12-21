@@ -85,10 +85,35 @@ export interface UserContext {
 // Service Types
 // ============================================================================
 
+export interface ChannelDispatchRequest {
+  trigger: OutreachTrigger;
+  channel: Exclude<DeliveryChannel, 'none'>;
+  delayMinutes: number;
+  reason: string;
+  recipient?: {
+    phone?: string;
+    email?: string;
+    pushTokens?: string[];
+  };
+}
+
+export interface ChannelDispatchResult {
+  status: 'delivered' | 'deferred' | 'skipped' | 'failed';
+  messageId?: string;
+  reason: string;
+}
+
+export interface ChannelTransport {
+  send(request: ChannelDispatchRequest): Promise<ChannelDispatchResult>;
+}
+
 export interface WorkerConfig {
   db: Firestore;
   projectId: string;
   dryRun?: boolean;
+  transport?: ChannelTransport;
+  env?: Record<string, string | undefined>;
+  fetchImpl?: typeof fetch;
 }
 
 export interface ProcessResult {

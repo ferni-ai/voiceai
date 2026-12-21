@@ -1,10 +1,4 @@
-/**
- * Behaviors installed on every live call's AgentSession: an interrupt trace,
- * the barge-in fast path, in-call timer alerts, the turn keeper, the hold on
- * unfinished turns and the barge-in judge.
- *
- * @module agents/multi-agent/live-call-behaviors
- */
+/** Behaviors installed on every live call's AgentSession. @module agents/multi-agent/live-call-behaviors */
 import { getJobContext, voice } from '@livekit/agents';
 import type { Room } from '@livekit/rtc-node';
 import { registerVoiceCallbackHandler } from '../../tools/domains/simple-utilities/voice-callbacks.js';
@@ -15,9 +9,11 @@ import { installCallRecallPort } from '../../services/outreach/call-recall.js';
 import { installGatedCallPort } from '../../services/outreach/gated-call-paths.js';
 import { installMissedCallOffersPort } from '../../services/outreach/call-retry-offer.js';
 import { installForgetFollowUpsPort } from '../../services/outreach/forget-follow-ups-adapter.js';
+import { installForgetOpenLoopsPort } from '../../services/superhuman/semantic-intelligence/index.js';
 import { installToolErrorPort } from './tool-error-adapter.js';
 import { flagOn } from '../../config/env-flag.js';
 import { getLogger } from '../../utils/safe-logger.js';
+import { errorFields } from '../../utils/error-class.js';
 import {
   createBargeInJudge,
   registerBargeInJudge,
@@ -32,6 +28,7 @@ import {
 } from './barge-in-fastpath.js';
 import {
   cancelHoldOnBackchannel,
+  interruptFastPathReply,
   liveCallSoftPause,
   onBargeInVerdict,
 } from './barge-in-soft-pause.js';
@@ -48,7 +45,12 @@ import {
   followThroughReplyListeners,
 } from './follow-through-opener.js';
 import { guestOnCall } from '../personas/room-guests.js';
+import { hasActiveGroupGuest } from '../group-conversation/group-hearing.js';
+import { recordSessionAssistantUpdate } from './frontier-voice-runtime.js';
+import { installHumanAssistantBehaviors } from './human-assistant-wiring.js';
+import { bindBreathValleyClipPlayer } from './frontier-v5-frame-hub.js';
 import { installNeverSilent } from './never-silent-install.js';
+import { isVoiceprintNonOwnerActive } from './room-voiceprint-tracker.js';
 import { installSelfVoiceGate, logSelfVoiceShadow } from './self-voice-gate/session-gate.js';
 import {
   installFinishedTurnEndpointing,
@@ -68,6 +70,12 @@ import { attachCallTimeline } from '../shared/call-timeline-session.js';
 import { attachCutReplyHistory } from '../shared/cut-reply-history.js';
 import { addRecallNote, type RecallAgent } from './recall-note.js';
 import { installLateWriteResultPort } from './late-write-result.js';
+import {
+  boundaryRecorderForSession,
+  installTurnTakingExperiments,
+  overlapArbiterForSession,
+  overlapHoldFloorForSession,
+} from './turn-taking-wiring.js';
 
 const log = getLogger();
 
@@ -88,7 +96,7 @@ export function installLiveCallBehaviors(input: LiveCallBehaviorsInput): void {
   const { session, sessionEventHandlers, cleanupFunctions, sessionId, userId } = input;
   // CALL_TIMELINE: the whole call in order, sounds and cut replies too (call-timeline.ts)
   cleanupFunctions.push(attachCallTimeline(session as never, { sessionId, userId }));
-  // CUT_REPLY_IN_HISTORY: a cut reply stays in the chat, marked (cut-reply-history.ts, #2422)
+  // CUT_REPLY_IN_HISTORY / TASTE2_BOUNDARY_TRUNCATION: cut reply & exact playback boundary
   cleanupFunctions.push(attachCutReplyHistory(session as never, { sessionId }));
   const sessionWithEvents = input.sessionWithEvents as {
     on: (event: string, handler: Handler) => void;
@@ -111,34 +119,28 @@ export function installLiveCallBehaviors(input: LiveCallBehaviorsInput): void {
         const src = await fs.readFile(file, 'utf8');
         log.info({ patched: src.includes('PREEMPTIVE_DECISION') }, 'LK_PATCH_CHECK');
       })
-      .catch((error: unknown) => log.warn({ error: String(error) }, 'LK_PATCH_CHECK failed'));
+      .catch((error: unknown) => log.warn(errorFields(error), 'LK_PATCH_CHECK failed'));
   }
 
   const unlabel = (t: string): string => stripTurnLabel(session, t); // GROUP_CALL turn labels
-  // Stop Ferni within ~a second of a clear interruption (barge-in-fastpath.ts);
-  // LiveKit's barge-in model still handles backchannels and short overlaps.
   if (process.env.BARGE_IN_FASTPATH !== 'off') {
-    // BARGE_IN_SOFT_PAUSE=on: pause first, cut only when confirmed (barge-in-soft-pause.ts).
     const softPause = liveCallSoftPause(input);
+    const classifyOverlap = overlapArbiterForSession(sessionId, process.env, session);
+    const onHoldFloor = overlapHoldFloorForSession(session);
+    const onInterruptBoundary = boundaryRecorderForSession(session, sessionId);
     const bargeIn = createBargeInFastPath({
-      interrupt: () => {
-        noteBargeIn(session, 'fastpath');
-        try {
-          session.interrupt();
-          return true;
-        } catch (error) {
-          log.warn({ sessionId, error: String(error) }, 'barge-in fast path: interrupt failed');
-          return false;
-        }
-      },
+      interrupt: () => interruptFastPathReply(session, sessionId),
       log: (fields) => {
         log.info({ sessionId, ...fields }, 'BARGE_IN_FASTPATH');
         logSelfVoiceShadow(session, 'fastpath'); // SELF_VOICE_GATE=shadow: was it Ferni's echo?
       },
       softPause,
+      classifyOverlap,
+      onHoldFloor,
+      onInterruptBoundary,
       unlabel,
     });
-    if (softPause) onBargeInVerdict(input, bargeIn.onOverlapDecision);
+    if (softPause || classifyOverlap) onBargeInVerdict(input, bargeIn.onOverlapDecision);
     cancelHoldOnBackchannel(input); // BARGE_IN_PAUSE_HOLD
     setBargeInFastPath(session, bargeIn);
     sessionWithEvents.on('user_input_transcribed', bargeIn.onTranscript);
@@ -168,6 +170,7 @@ export function installLiveCallBehaviors(input: LiveCallBehaviorsInput): void {
   installMissedCallOffersPort();
   // "Forget that" also closes open follow-ups about it (forget-follow-ups.ts).
   installForgetFollowUpsPort();
+  installForgetOpenLoopsPort();
   // TOOL_RESULT_ERRORS: a tool's { success: false } reaches the model as an error (result-errors.ts).
   installToolErrorPort();
   // LATE_WRITE_RESULT_KEPT: a write that lands after a barge-in still reaches the model.
@@ -179,12 +182,16 @@ export function installLiveCallBehaviors(input: LiveCallBehaviorsInput): void {
   cleanupFunctions.push(
     registerVoiceCallbackHandler(
       userId || sessionId,
-      createCallAlertSpeaker(session as never, { sessionId }),
+      createCallAlertSpeaker(session as never, {
+        sessionId,
+        onDropped: (cb) => recordSessionAssistantUpdate(sessionId, cb.message),
+      }),
       session
     )
   );
   // A call placed from this one reports back here by its real id (tools/registry/live-session.ts).
   cleanupFunctions.push(noteLiveSession(session, sessionId, jobRoom()));
+  installHumanAssistantBehaviors(input);
 
   // Answer a caller turn that was left hanging (turn-keeper.ts).
   if (process.env.TURN_KEEPER !== 'off') {
@@ -198,12 +205,12 @@ export function installLiveCallBehaviors(input: LiveCallBehaviorsInput): void {
             try {
               session.clearUserTurn();
             } catch (error) {
-              log.debug({ sessionId, error: String(error) }, 'turn keeper: clearUserTurn failed');
+              log.debug({ sessionId, ...errorFields(error) }, 'turn keeper: clearUserTurn failed');
             }
           }
           session.generateReply(userInput ? { userInput } : undefined);
         } catch (error) {
-          log.warn({ sessionId, error: String(error) }, 'turn keeper: generateReply failed');
+          log.warn({ sessionId, ...errorFields(error) }, 'turn keeper: generateReply failed');
         }
       },
       log: (fields) => log.info({ sessionId, ...fields }, 'TURN_KEEPER_RECOVERED'),
@@ -264,6 +271,7 @@ export function installLiveCallBehaviors(input: LiveCallBehaviorsInput): void {
       )
     );
   }
+  installTurnTakingExperiments(input, unlabel);
   // One backchannel list for the patched LiveKit and the barge-in fast path.
   installBackchannelHook();
   // Whether this call has crisis risk on record, for BACKCHANNEL_CRISIS_GUARD in the patched
@@ -324,15 +332,20 @@ function confirmNote(session: { currentAgent: unknown }, sessionId: string) {
     try {
       addRecallNote(session.currentAgent as RecallAgent, text);
     } catch (error) {
-      log.warn({ sessionId, error: String(error) }, 'OUTREACH_SERVER_CONFIRM: note not added');
+      log.warn({ sessionId, ...errorFields(error) }, 'OUTREACH_SERVER_CONFIRM: note not added');
     }
   };
 }
 
 /** Whether the person on the line is the account owner, whose yes may confirm a send. */
 export function speakerIsAccountOwner(sessionId: string): boolean {
-  // ROOM_GUESTS or NAME_GUEST_NAMES_OWNER: a guest is on the line, so the yes may be theirs.
-  if (guestOnCall(sessionId)) return false;
+  // ROOM_GUESTS, GROUP_CALL guest, or single-mic non-owner voiceprint: require the owner.
+  if (
+    guestOnCall(sessionId) ||
+    hasActiveGroupGuest(sessionId) ||
+    isVoiceprintNonOwnerActive(sessionId)
+  )
+    return false;
   return !outboundPartiesFor(sessionId) && sessionIsVerifiedOwner(sessionId);
 }
 
@@ -386,8 +399,12 @@ export async function startTurnSounds(input: TurnSoundsInput) {
     // The spoken backchannel path stays quiet while clips play (clip-mode.ts).
     const { noteUsesClips } = await import('../../speech/live-backchanneling/clip-mode.js');
     cleanupFunctions.push(noteUsesClips(sessionId));
-    const { attachTurnOpeningSound, earlyOpeningWaitMs, turnOpeningSoundEnabled } =
-      await import('../integrations/turn-opening-sound.js');
+    const {
+      attachTurnOpeningSound,
+      earlyConsecutiveSlowWaitMs,
+      earlyOpeningWaitMs,
+      turnOpeningSoundEnabled,
+    } = await import('../integrations/turn-opening-sound.js');
     const { replyAudioSince, replyTextSince, holdReplyAudio, clearReplyActivity } =
       await import('../../speech/output-control/reply-activity.js');
     const { forgetLaughs, noteTurnOpened } = await import('../personas/laugh-ledger.js');
@@ -410,7 +427,9 @@ export async function startTurnSounds(input: TurnSoundsInput) {
             // openerClip: the same clip, reported as 'opener' (CLIENT_SIGNALS_V2, sound-signal.ts).
             playClip: (text) => {
               const played = heard(clips.openerClip(text));
-              if (played) noteTurnOpened(sessionId);
+              if (played && !/^(?:mm+|mhm|mm-?hmm|uh-?huh|yeah|hm+)\b/i.test(text.trim())) {
+                noteTurnOpened(sessionId);
+              }
               return played;
             },
           },
@@ -427,6 +446,7 @@ export async function startTurnSounds(input: TurnSoundsInput) {
                 holdReply: (ms) => holdReplyAudio(sessionId, ms),
                 // PAUSE_HOLD: no "Mm" into the pause a held reply is waiting out.
                 replyHeld: () => pauseHoldHolding(sessionId),
+                consecutiveSlowWaitMs: earlyConsecutiveSlowWaitMs(),
                 sessionId,
               }
         )
@@ -447,6 +467,8 @@ export async function startTurnSounds(input: TurnSoundsInput) {
       const ackClips = { ...clips, playClip: (text: string) => heard(clips.toolAckClip(text)) };
       cleanupFunctions.push(attachToolAckClipToCall(session, sessionId, ackClips, input.personaId));
     }
+    // Bind Rust breath-valley backchannels directly to the live reaction clip player
+    bindBreathValleyClipPlayer(session, clips.live.playClip, clips.live.cancelClip);
     // A backchannel is a move too, on the reply whose answer it is heard in.
     const play = clips.playClip;
     return {

@@ -4,6 +4,8 @@
  * setReminder's failed save ({ success: false, error, code }) came back success: true,
  * bypassLLM: true and was spoken to the caller as "Done!". These rows drive the real path:
  * a reminder query through extractArguments, the domain bridge and the real setReminder tool.
+ * The FTIS error is not passed on to the model (see ftis-outcome.ts); these rows pin only that a
+ * failure is never spoken past it.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -41,7 +43,7 @@ vi.mock('../../registry/index.js', async () => {
 });
 
 import { ftisOutcome } from '../ftis-outcome.js';
-import { executeDirectFromClassification, formatResultForLLM } from '../tool-executor.js';
+import { executeDirectFromClassification } from '../tool-executor.js';
 
 const classification = {
   fineCategory: 'reminder_manage',
@@ -60,7 +62,8 @@ describe('FTIS direct execution: a reminder that fails to save', () => {
     saved.fail = false;
   });
 
-  it('a failed save is a failure for the model, never "Done!" spoken past it', async () => {
+  // Both runFTISRouting callers speak only when bypassLLM is true, so this turn goes to the model.
+  it('a failed save is a failure that never bypasses the model, never "Done!"', async () => {
     saved.fail = true;
 
     const result = await ask(QUERY);
@@ -70,9 +73,6 @@ describe('FTIS direct execution: a reminder that fails to save', () => {
     expect(result.bypassLLM).toBe(false);
     expect(result.naturalResponse).not.toMatch(/done/i);
     expect(result.error).toBe("I couldn't save that reminder, so nothing is set.");
-    const forModel = formatResultForLLM(result);
-    expect(forModel).toContain('Status: FAILED');
-    expect(forModel).toContain("I couldn't save that reminder, so nothing is set.");
   });
 
   it('a save that works is unchanged: spoken directly, reading back what was stored', async () => {

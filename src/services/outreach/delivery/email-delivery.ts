@@ -51,7 +51,7 @@ export interface EmailDeliveryResult {
   error?: string;
 }
 
-export interface EmailDeliveryRecord {
+interface EmailDeliveryRecord {
   messageId: string;
   userId: string;
   outreachId: string;

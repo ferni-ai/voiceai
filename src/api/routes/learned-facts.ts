@@ -9,7 +9,7 @@
  * @module api/routes/learned-facts
  */
 import { forgetRemembered, listRemembered } from '../../memory/recall/memory-control.js';
-import type { RememberedFact } from '../../memory/recall/memory-control.js';
+import type { RememberedFact } from '../../memory/index.js';
 import { firestoreMemoryControlStore as factStore } from '../../memory/storage/memory-control-store.js';
 import type { UIMemory } from './types.js';
 

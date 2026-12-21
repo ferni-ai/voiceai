@@ -19,6 +19,8 @@
  * @module agents/integrations/backchannel-pause-clock
  */
 
+import { flagOn } from '../../config/env-flag.js';
+
 /**
  * Frames older than this are not decided on: the caller may have resumed in
  * audio we have not read yet. Fresh frames sit within a few 10 ms frames of
@@ -43,6 +45,11 @@ export function backchannelAudioClockEnabled(
   return env.BACKCHANNEL_AUDIO_CLOCK === 'on';
 }
 
+/** BACKCHANNEL_QUIET_PAUSE=on: non-quiet frames clear an in-progress breath pause. */
+function backchannelQuietPauseEnabled(): boolean {
+  return flagOn('BACKCHANNEL_QUIET_PAUSE');
+}
+
 export interface PauseClockFrame {
   data: Int16Array | Uint8Array;
   sampleRate: number;
@@ -65,6 +72,11 @@ export class PauseClock {
   private talking = false;
   private speechStartMs: number | null = null;
   private pauseStartMs: number | null = null;
+  private readonly quietPause: boolean;
+
+  constructor(quietPause = backchannelQuietPauseEnabled()) {
+    this.quietPause = quietPause;
+  }
 
   /** Read one frame; `now` is the wall clock when it was handed to us. */
   push(frame: PauseClockFrame, thresholds: PauseThresholds, now = Date.now()): void {
@@ -83,8 +95,12 @@ export class PauseClock {
         this.speechStartMs = this.audioMs - this.loudRun * durMs;
       }
       this.pauseStartMs = null;
-    } else if (rms < thresholds.silence && this.talking && this.pauseStartMs === null) {
-      this.pauseStartMs = frameStart;
+    } else if (rms < thresholds.silence) {
+      if (this.talking && this.pauseStartMs === null) {
+        this.pauseStartMs = frameStart;
+      }
+    } else if (this.quietPause && this.pauseStartMs !== null) {
+      this.pauseStartMs = null;
     }
     if (this.pauseStartMs !== null && this.audioMs - this.pauseStartMs > TURN_END_MS) {
       this.talking = false;

@@ -10,7 +10,7 @@
  * and comes up too soon is dropped, not deferred.
  */
 import type { Mood } from './call-types.js';
-import type { WriteContext } from './conductor.js';
+import type { SuppressionFlags, WriteContext } from './conductor.js';
 import { upsetLike } from './conductor-mood.js';
 
 type Size = 'small' | 'big';
@@ -60,7 +60,13 @@ export class DelightLedger {
   }
 
   /** Ask time: the celebration a delight earns, or why it is not earned. */
-  ask({ size: asked, reason }: DelightAsk, mood: Mood, now: number): Verdict {
+  ask(
+    { size: asked, reason }: DelightAsk,
+    mood: Mood,
+    now: number,
+    suppression?: SuppressionFlags
+  ): Verdict {
+    if (suppression?.suppressCelebrations === true) return 'delight:suppressed';
     if (upsetLike(mood)) return `delight:mood=${mood}`;
     if (!reason || !this.rules.reasons.includes(reason)) {
       return `delight:reason=${reason ?? 'none'}`;
@@ -78,6 +84,7 @@ export class DelightLedger {
   admit(w: WriteContext): string | null {
     const size = sizeOf(w.sequenceId);
     if (!size) return null;
+    if (w.suppressCelebrations === true) return `delight:${w.sequenceId}:suppressed`;
     if (upsetLike(w.mood)) return `delight:${w.sequenceId}:mood=${w.mood}`;
     if (this.playing?.runId === w.runId) return null;
     if (this.refusedRun === w.runId) return `delight:${w.sequenceId}:gap`;
@@ -99,14 +106,23 @@ export class DelightLedger {
     return this.playing?.runId === w.runId && this.playing.size === 'big';
   }
 
-  /** A celebration playing or queued yields to upset or crisis. */
-  yieldsTo(mood: Mood, sequenceId: string): boolean {
-    return upsetLike(mood) && sizeOf(sequenceId) !== null;
+  /** A celebration playing or queued yields to upset, crisis, or celebration suppression. */
+  yieldsTo(mood: Mood, sequenceId: string, suppression?: SuppressionFlags): boolean {
+    return (
+      (upsetLike(mood) || suppression?.suppressCelebrations === true) && sizeOf(sequenceId) !== null
+    );
   }
 
   /** Upset or crisis forgets every earned celebration; the budget they used stays spent. */
   onMood(mood: Mood): void {
     if (!upsetLike(mood)) return;
+    this.waiting = [];
+    this.playing = null;
+  }
+
+  /** Celebration suppression forgets every earned celebration; the budget they used stays spent. */
+  onSuppression(suppression?: SuppressionFlags): void {
+    if (suppression?.suppressCelebrations !== true) return;
     this.waiting = [];
     this.playing = null;
   }

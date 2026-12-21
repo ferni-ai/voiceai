@@ -17,10 +17,10 @@ import {
   isValidForScheduling,
   type ParsedDateTime,
 } from './natural-date-parser.js';
+import { gatedCalendarCreate } from '../actions/index.js';
 import {
   isTimeSlotAvailable,
   getEventsForDay,
-  createEvent,
   findFreeTimeSlots,
   type CalendarEvent,
   type CreateEventInput,
@@ -355,7 +355,7 @@ export async function confirmEvent(pendingId: string): Promise<ConfirmEventResul
       description: pending.description,
     };
 
-    const createdEvent = await createEvent(pending.userId, eventInput);
+    const createdEvent = await gatedCalendarCreate(pending.userId, eventInput);
 
     // Clean up pending event
     pendingEvents.delete(pendingId);

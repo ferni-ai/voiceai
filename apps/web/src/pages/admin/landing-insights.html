@@ -485,12 +485,33 @@
     
     let allInsights = [];
 
+    async function getAuthHeaders() {
+      const headers = { 'Content-Type': 'application/json' };
+      try {
+        const fbUser = window.firebase?.auth?.()?.currentUser;
+        if (fbUser && typeof fbUser.getIdToken === 'function') {
+          const token = await fbUser.getIdToken();
+          if (token) {
+            headers['Authorization'] = `Bearer ${token}`;
+            return headers;
+          }
+        }
+      } catch (err) {
+        console.warn('Could not read Firebase ID token:', err);
+      }
+      const key = getAdminKey();
+      if (key) {
+        headers['X-Admin-Key'] = key;
+      }
+      return headers;
+    }
+
     async function fetchWithAuth(url, options = {}) {
+      const authHeaders = await getAuthHeaders();
       return fetch(url, {
         ...options,
         headers: {
-          'Content-Type': 'application/json',
-          'X-Admin-Key': getAdminKey(),
+          ...authHeaders,
           ...options.headers,
         },
       });

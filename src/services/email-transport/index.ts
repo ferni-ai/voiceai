@@ -19,12 +19,7 @@ import type { EmailSender } from '../../types/email-sender.js';
 import { createGmailSender, type GmailSenderDeps } from './gmail-sender.js';
 
 export { buildMimeMessage, toBase64Url } from './mime.js';
-export type {
-  EmailAttachment,
-  EmailSender,
-  EmailSendResult,
-  OutgoingEmail,
-} from '../../types/email-sender.js';
+export type { EmailAttachment, EmailSender } from '../../types/email-sender.js';
 
 export const DEFAULT_MAILER_SA = 'ferni-mailer@johnb-2025.iam.gserviceaccount.com';
 type Env = Record<string, string | undefined>;
