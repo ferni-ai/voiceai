@@ -88,7 +88,35 @@ export async function pushBackgroundResultToActiveSession(
         timestamp: Date.now(),
       })
     );
-    await roomService.sendData(targetRoom, dataBytes, livekitSdk.DataPacket_Kind.RELIABLE, {});
+    // Never broadcast private background results to group-call guests: target owner only.
+    const participants = await roomService.listParticipants(targetRoom).catch(() => []);
+    const ownerIdentities = participants
+      .map((p) => p.identity)
+      .filter(
+        (id) =>
+          Boolean(id) &&
+          !id.startsWith('guest-') &&
+          !id.startsWith('sip_') &&
+          !id.startsWith('agent-')
+      );
+    const sendOptions =
+      ownerIdentities.length > 0 ? { destinationIdentities: ownerIdentities } : undefined;
+    if (
+      !sendOptions &&
+      participants.some((p) => p.identity.startsWith('guest-') || p.identity.startsWith('sip_'))
+    ) {
+      log.warn(
+        { sessionId, targetRoom, resultId: result.id },
+        'Skipped room data push to protect guest privacy'
+      );
+      return false;
+    }
+    await roomService.sendData(
+      targetRoom,
+      dataBytes,
+      livekitSdk.DataPacket_Kind.RELIABLE,
+      sendOptions ?? {}
+    );
     log.info({ sessionId, targetRoom, resultId: result.id }, 'Sent result to active session');
     return true;
   } catch (error) {

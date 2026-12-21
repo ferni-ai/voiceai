@@ -68,7 +68,7 @@ const WEB_FILES = [
   'ui/connected-life-status.ts', // Connected Life's status checks
   'ui/vibe-controller.ui.ts',
   'ui/vibe-controller.api.ts',
-  'ui/practice-experience.ui.ts',
+  'ui/practice-experience/chat.ts',
   'ui/bth-analytics-api.ts',
   'ui/relationship-card/data.ts',
   'ui/relationship-card/actions.ts',
