@@ -10,7 +10,12 @@ import { getJobContext } from '@livekit/agents';
 import { AudioFrame } from '@livekit/rtc-node';
 import { agentAudible } from '../../../utils/playing-through.js';
 import { getLogger } from '../../../utils/safe-logger.js';
-import { clearEchoSuppression, markEchoSuppressed } from '../../shared/echo-suppression-state.js';
+import {
+  clearEchoSuppression,
+  markEchoSuppressed,
+  markWave2MicActive,
+  registerPreWave2MicTap,
+} from '../../shared/echo-suppression-state.js';
 import type { LiveCallBehaviorsInput } from '../live-call-behaviors.js';
 import { chainAudioSource, type Queued } from '../resume-buffer.js';
 import {
@@ -20,6 +25,7 @@ import {
 import { GateV0 } from './gate-v0.js';
 import { MediaClock } from './media-clock.js';
 import {
+  forwardMicToSidecar,
   frameRmsDb,
   frameZcr,
   markPlayoutClockRefActive,
@@ -30,7 +36,6 @@ import { createHumanAudioPlane, type HumanAudioPlane } from '../human-audio-plan
 import {
   buildSessionAudioDirectPart,
   cleanupSessionFrontierRuntime,
-  getSessionMediaPlaneClient,
   maybeStartSessionMediaPlane,
   recordSessionAcousticReflexCue,
   resolveSessionExpressiveDirective,
@@ -110,7 +115,8 @@ function ensureState(session: object, sessionId?: string): GateState {
     const clip = new RefRing();
     const gate = new GateV0(
       { meanSquare: (at, ms) => room.meanSquare(at, ms) + clip.meanSquare(at, ms) },
-      (error) => log.warn({ sessionId, error: String(error) }, 'self-voice gate failed open')
+      (error) => log.warn({ sessionId, error: String(error) }, 'self-voice gate failed open'),
+      { fastInitialLock: true }
     );
     state = { room, clip, gate, clock: null, lastLogAt: -Infinity };
     states.set(session, state);
@@ -174,43 +180,23 @@ function maybeDispatchAcousticReflex(
   );
 }
 
-function maybeForwardMicToSidecar(
-  session: object,
-  report: {
-    readonly cleanedPcm: Int16Array;
-    readonly terminalF0SlopeHzPerS: number;
-    readonly energyTrendDbPerS: number;
-    readonly finalSyllableLengthening: number;
-    readonly hasTrailingInhale: boolean;
-  } | null
-): void {
-  const sid = states.get(session)?.sessionId ?? sessionIdsBySession.get(session);
-  const sidecar = sid ? getSessionMediaPlaneClient(sid) : null;
-  if (!sidecar || !report) return;
-  void sidecar
-    .pushMicPcm(report.cleanedPcm, {
-      terminalF0SlopeHzPerS: report.terminalF0SlopeHzPerS,
-      energyTrendDbPerS: report.energyTrendDbPerS,
-      finalSyllableLengthening: report.finalSyllableLengthening,
-      hasTrailingInhale: report.hasTrailingInhale,
-    })
-    .catch(() => {});
-}
-
 function feedPlaneMicFrame(
   session: object,
   plane: HumanAudioPlane,
   frame: AudioFrame,
-  gateP?: number
+  gateP?: number,
+  gateConfidentLock = false
 ): boolean {
   const at = now();
   const agentActivity = agentAudible(session as { agentState?: string }) ? 1 : 0;
   const res = plane.ingestMicFrame(frame, at, agentActivity);
-  // v52/v53: Combine phase-domain Rust SubbandAec with Opus-phase-immune 10 ms log-envelope
-  // GateV0 (locked lag + echo gain + 150 ms tail, failing open at p=1 on clean calls and p>=0.73
-  // on double-talk >=6 dB above predicted echo).
-  const gateEcho = plane.flags.rustSubbandAec && gateP !== undefined && gateP < 0.35;
-  const suppressed = (res.wouldSuppress || gateEcho) && !res.isDoubleTalk;
+  // v52-v59: Combine phase-domain Rust SubbandAec with Opus-phase-immune 10 ms log-envelope
+  // GateV0 only when GateV0 holds a high-confidence echo lock (never suppresses clean calls).
+  // GateV0 already passes genuine caller double-talk via gateP >= 0.73 (+6 dB over predicted echo),
+  // so never let phase-domain NLMS's false isDoubleTalk on Opus-scrambled echo cancel gateEcho.
+  const gateEcho =
+    plane.flags.rustSubbandAec && gateConfidentLock && gateP !== undefined && gateP < 0.35;
+  const suppressed = (res.wouldSuppress && !res.isDoubleTalk) || gateEcho;
   markEchoSuppressed(session, suppressed, at);
   const actuator = bargeInActuators.get(session);
   const frameDurationMs =
@@ -226,7 +212,9 @@ function feedPlaneMicFrame(
   const zcrSamples = suppressed ? cleanedSamples : frame.data;
   const zcr = frameZcr(zcrSamples, frame.sampleRate);
   // Crisp frame-level energy for multi-burst duplex barge-in (no 120 ms hangover blurring inter-word pauses).
-  const actuatorVoiceActivity = rawMicRmsDb >= -38 && cleanedRmsDb >= -38;
+  // Also catch quiet unvoiced fricative onsets ("s-"/"sh-" in "Wait, sorry...") at -42..-38 dB when ZCR >= 0.14.
+  const crispFricativeOnset = rawMicRmsDb >= -42 && cleanedRmsDb >= -42 && zcr >= 0.14;
+  const actuatorVoiceActivity = (rawMicRmsDb >= -38 && cleanedRmsDb >= -38) || crispFricativeOnset;
   const hasVoiceActivity =
     actuatorVoiceActivity ||
     (rawMicRmsDb >= -42 && (res.report ? res.report.silenceMs <= 120 : false));
@@ -258,12 +246,14 @@ function feedPlaneMicFrame(
   });
   feedFrontierV5Frame(session, res.report, res.vapProjection?.pShift ?? 0, agentActivity > 0, at);
   maybeDispatchAcousticReflex(session, res.report?.sceneEvent, at);
-  maybeForwardMicToSidecar(session, res.report);
+  forwardMicToSidecar(
+    states.get(session)?.sessionId ?? sessionIdsBySession.get(session),
+    res.report
+  );
   return suppressed;
 }
 
-/** Every inbound mic frame (agent-setup.ts): Rust AEC gates single-talk echo before backchannel/prosody. */
-export function micFrameTap(
+function processMicTapFrame(
   session: object,
   frame: AudioFrame,
   backchannel: { processAudioFrame: (frame: AudioFrame) => void } | null | undefined
@@ -272,20 +262,24 @@ export function micFrameTap(
   const plane = humanPlanes.get(session);
   const state = states.get(session);
   let gateP: number | undefined;
+  let gateConfidentLock = false;
   if (state) {
     try {
-      state.clock ??= new MediaClock(frame.sampleRate);
+      if (!state.clock || state.clock.sampleRate !== frame.sampleRate) {
+        state.clock = new MediaClock(frame.sampleRate);
+      }
       const micStartMs = state.clock.stamp(frame.samplesPerChannel, now());
       if (plane) pushPlayoutReferenceForMicFrame(plane, state.room, state.clip, micStartMs, frame);
       state.gate.pushMic(frame.data, micStartMs, frame.channels, frame.sampleRate);
       gateP = state.gate.lastP();
+      gateConfidentLock = state.gate.isConfidentLock();
     } catch (error) {
       log.warn({ sessionId: state.sessionId, error: String(error) }, 'self-voice mic tap failed');
     }
   }
   if (plane) {
     try {
-      suppressed = feedPlaneMicFrame(session, plane, frame, gateP);
+      suppressed = feedPlaneMicFrame(session, plane, frame, gateP, gateConfidentLock);
     } catch (error) {
       log.warn({ error: String(error) }, 'human-audio-plane mic tap failed');
     }
@@ -294,6 +288,16 @@ export function micFrameTap(
   return suppressed
     ? AudioFrame.create(frame.sampleRate, frame.channels, frame.samplesPerChannel)
     : frame;
+}
+
+/** Every inbound mic frame (agent-setup.ts): Rust AEC + GateV0 gate single-talk echo before backchannel/prosody. */
+export function micFrameTap(
+  session: object,
+  frame: AudioFrame,
+  backchannel: { processAudioFrame: (frame: AudioFrame) => void } | null | undefined
+): AudioFrame {
+  markWave2MicActive(session);
+  return processMicTapFrame(session, frame, backchannel);
 }
 
 /** The backchannel clips play from the same phone speaker: they are reference too. */
@@ -478,6 +482,11 @@ export function installSelfVoiceGate(input: LiveCallBehaviorsInput, env: Env = p
       }
     };
     tapRoom();
+    if (plane && needsPlayoutRef) {
+      registerPreWave2MicTap(session, (frame) => {
+        processMicTapFrame(session, frame, null);
+      });
+    }
     const events = input.sessionWithEvents as { on: (event: string, h: () => void) => void };
     for (const event of ['speech_created', 'agent_state_changed', 'user_state_changed']) {
       events.on(event, tapRoom);

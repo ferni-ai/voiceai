@@ -302,6 +302,7 @@ const openPanelMethod = (fn: (m: PanelMethodsMod) => unknown): void => {
  */
 class VoiceAIApp {
   private isInitialized = false;
+  private isDisconnecting = false;
   private disposed = false;
   private audioCleanup: (() => void) | null = null;
   private callOrchestrator = createCallOrchestrator();
@@ -444,10 +445,10 @@ class VoiceAIApp {
         void requireAccessForRestoredSession(); // a reload must not skip the waitlist; no wait on start
       }
 
-      // Initialize visual storytelling service (fetches user's ambient preferences)
-      // This integrates sleep patterns, relationship metrics, and milestones
-      if (authState.uid) {
-        visualStorytellingService.init(authState.uid).catch((err) => {
+      // Re-read firebaseUid after sign-in gate so fresh logins initialize immediately
+      const activeUid = appState.get('firebaseUid') || authState.uid;
+      if (activeUid) {
+        visualStorytellingService.init(activeUid).catch((err) => {
           log.warn({ error: err }, 'Failed to initialize visual storytelling service');
         });
       }
@@ -542,15 +543,13 @@ class VoiceAIApp {
       }, 3000);
     }
 
-    // iOS CRITICAL: Create and resume AudioContext FIRST in user gesture
-    // This must happen synchronously at the start of the click handler
+    // iOS CRITICAL: Unlock AudioContext in user gesture, then close immediately so we never leak contexts
     try {
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (AudioCtx) {
         const tempCtx = new AudioCtx();
         await tempCtx.resume();
+        void tempCtx.close().catch(() => {});
       }
     } catch (e) {
       log.debug('AudioContext pre-init:', e);
@@ -731,17 +730,14 @@ class VoiceAIApp {
     log.info('🌅 Goodbye ceremony complete');
   }
 
-  /**
-   * Standard disconnect sequence.
-   *
-   * @param skipSound - If true, doesn't play disconnect sound (ceremony already played goodbye)
-   */
   private async performStandardDisconnect(skipSound = false): Promise<void> {
-    // Close the room first so hang-up is instant; nothing below may block it.
-    clearCallNotice();
-    this.callOrchestrator.onHangUp();
-    await connectionService.disconnect();
-    this.callOrchestrator.onConnectionState('disconnected');
+    if (this.isDisconnecting) return;
+    this.isDisconnecting = true;
+    try {
+      clearCallNotice();
+      this.callOrchestrator.onHangUp();
+      await connectionService.disconnect();
+      this.callOrchestrator.onConnectionState('disconnected');
 
     // Stop waveform visualization
     waveformUI.stop();
@@ -812,6 +808,9 @@ class VoiceAIApp {
 
     // Refresh proactive messages (conversation may have triggered new outreach)
     void import('./ui/proactive-messages.ui.js').then((m) => m.refreshProactiveMessages());
+    } finally {
+      this.isDisconnecting = false;
+    }
   }
 
   /**
@@ -1799,9 +1798,7 @@ class VoiceAIApp {
       // Wait for UI to initialize, then open Ferni Fund modal
       setTimeout(() => {
         const userId = appState.get('deviceId');
-        if (userId) {
-          void openFerniFund(userId);
-        }
+        if (userId) void openFerniFund(userId);
         // Clean up the URL without reload
         window.history.replaceState({}, '', window.location.pathname);
       }, 800);
@@ -1905,7 +1902,6 @@ class VoiceAIApp {
       const detail = e.detail as { type: 'one-time' | 'monthly' } | undefined;
       const userId = appState.get('deviceId');
       if (userId) {
-        // Open Ferni Fund modal - user can choose contribution type
         log.debug('Plant seed requested', { type: detail?.type });
         void openFerniFund(userId);
       }
@@ -2334,8 +2330,6 @@ class VoiceAIApp {
       toast.error(t('app.connectFirstToManage'));
       return;
     }
-
-    // Open the unified subscription management modal
     await openManageSubscription(deviceId, {
       onUpgrade: () => showUpgradeModal(),
       onClose: () => log.debug('Subscription management closed'),
@@ -2542,6 +2536,11 @@ class VoiceAIApp {
 
         // 🚀 Ferni EQ: Dispatch agent speech start
         dispatchAgentSpeechStart();
+      },
+
+      onConnectionQuality: (rttMs) => {
+        const quality = rttMs < 150 ? 'excellent' : rttMs < 350 ? 'good' : rttMs < 700 ? 'fair' : 'poor';
+        connectionQualityUI.setQuality(quality);
       },
 
       onAudioTrackEnd: (_participantId) => {
