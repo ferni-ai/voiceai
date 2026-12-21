@@ -435,7 +435,7 @@ export function recordPersonMention(
   network.metadata.lastUpdated = new Date();
 
   log.debug(
-    { userId, personName: person.name, role: person.specificRole },
+    { userId, personId: person.id, role: person.specificRole },
     '👤 Person mention recorded'
   );
 
@@ -580,10 +580,8 @@ export function detectUnspokenTension(
 
   network.unspokenTensions.push(tension);
 
-  log.info(
-    { userId, personName: mentionedPerson.name, topic: tension.topic },
-    '🔒 Unspoken tension detected'
-  );
+  // Not the topic either: it is what the user avoids raising with this person
+  log.info({ userId, personId: mentionedPerson.id }, '🔒 Unspoken tension detected');
 
   return tension;
 }

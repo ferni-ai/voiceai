@@ -23,6 +23,7 @@ import * as contact from './user-contact.js';
 import { panelView, savePanelQuietHours } from './messaging-prefs-route.js';
 import { handleCorsPreflightIfNeeded, parseBody } from './helpers.js';
 import type { UserProfile } from '../types/user-profile.js';
+import { SETTINGS_PREFERRED_NAME, writeAccountName } from '../services/identity/account-name.js';
 
 const log = getLogger().child({ module: 'user-routes' });
 
@@ -226,8 +227,7 @@ export async function handleUserRoutes(
 
       // Update name if provided and profile doesn't have one (or if provided is better)
       if (body?.name && (!profile.name || profile.name === 'User')) {
-        profile.name = body.name;
-        profile.preferredName = body.name;
+        writeAccountName(profile, body.name, { source: 'onboarding', sessionKind: 'api' });
         log.info({ userId, name: body.name }, '✨ Name set from onboarding');
       }
 
@@ -340,8 +340,7 @@ export async function handleUserRoutes(
 
       // Update name if provided
       if (body.userName && (!profile.name || profile.name === 'User')) {
-        profile.name = body.userName;
-        profile.preferredName = body.userName;
+        writeAccountName(profile, body.userName, { source: 'onboarding', sessionKind: 'api' });
         onboarding.userName = body.userName;
         log.info({ userId, name: body.userName }, '✨ Name set from onboarding step');
       }
@@ -716,7 +715,7 @@ export async function handleUserRoutes(
 
       // Update preferred name if provided
       if (body?.preferredName) {
-        profile.preferredName = body.preferredName;
+        writeAccountName(profile, body.preferredName, SETTINGS_PREFERRED_NAME);
       }
 
       // If timezone provided, also update timing preferences
@@ -746,36 +745,34 @@ export async function handleUserRoutes(
     return true;
   }
 
-  // ============================================================================
   // GET /api/user/contact - Get contact info
-  // ============================================================================
   if (route === '/contact' && method === 'GET') {
-    // Use authenticated userId
     const userId = authenticatedUserId;
-
     try {
       const store = await getStore();
-      const profile = await store.getProfile(userId);
-      const verifiedPhone = await contact.verifiedPhoneFor(auth);
-
+      const [profile, verifiedPhone, gmailSend] = await Promise.all([
+        store.getProfile(userId),
+        contact.verifiedPhoneFor(auth),
+        contact.gmailSendStatusFor(userId),
+      ]);
       if (!profile) {
         sendJson(res, 200, {
           success: true,
           contactInfo: verifiedPhone ? { verifiedPhone } : null,
+          gmailSend,
         });
         return true;
       }
-
       sendJson(res, 200, {
         success: true,
         contactInfo: {
-          // The signed-in owner's own details, so Staying in Touch shows what's saved
           phone: profile.contactInfo?.phone || undefined,
           email: profile.contactInfo?.email || undefined,
           preferredName: profile.preferredName,
           timezone: profile.contactInfo?.timezone,
           verifiedPhone,
         },
+        gmailSend,
       });
     } catch (error) {
       log.error({ error, userId }, 'Failed to get contact info');

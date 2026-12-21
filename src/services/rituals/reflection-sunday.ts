@@ -13,6 +13,7 @@
  * @module services/rituals/reflection-sunday
  */
 
+import { hostCalendarDaysBetween } from '../../utils/calendar-days.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'ReflectionSunday' });
@@ -358,8 +359,7 @@ function getUserState(userId: string): UserReflectionState {
  */
 export function getCurrentWeekNumber(): number {
   const now = new Date();
-  const start = new Date(now.getFullYear(), 0, 1);
-  const days = Math.floor((now.getTime() - start.getTime()) / (24 * 60 * 60 * 1000));
+  const days = hostCalendarDaysBetween(new Date(now.getFullYear(), 0, 1), now);
   return Math.ceil(days / 7);
 }
 
@@ -393,7 +393,7 @@ export function recordParticipation(
   userId: string,
   promptId: string,
   reflectionSummary?: string,
-  sharedPublicly: boolean = false
+  sharedPublicly = false
 ): void {
   const state = getUserState(userId);
 

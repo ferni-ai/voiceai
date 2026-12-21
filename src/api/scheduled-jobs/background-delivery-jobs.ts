@@ -78,9 +78,35 @@ export async function handleDeliverScheduledActions(
   res: ServerResponse
 ): Promise<void> {
   await run(res, 'deliver-scheduled-actions', async () => {
-    const { deliverDueScheduledActions } =
-      await import('../../services/workflows/scheduled-actions.js');
-    const actions = await deliverDueScheduledActions({ dryRun: isDryRun(req) });
+    const [{ deliverDueScheduledActions }, { buildFinishedWorkReport }, { tellOwnerDone }] =
+      await Promise.all([
+        import('../../services/workflows/scheduled-actions.js'),
+        import('../../services/owner-reports/index.js'),
+        import('../../services/outreach/owner-report-senders.js'),
+      ]);
+    const [{ setMeetingDossierPort }, dossierStore] = await Promise.all([
+      import('../../services/workflows/index.js'),
+      import('../../services/stores/l5-autonomy-store.js'),
+    ]);
+    setMeetingDossierPort({
+      loadInputs: dossierStore.loadStoredMeetingDossierInputs,
+      hasDedupe: dossierStore.hasCalendarTriggerDedupe,
+      markDedupe: dossierStore.recordCalendarTriggerDedupe,
+    });
+    const actions = await deliverDueScheduledActions({
+      dryRun: isDryRun(req),
+      onFinished: async (item) => {
+        await tellOwnerDone(
+          buildFinishedWorkReport({
+            kind: 'routine',
+            userId: item.userId,
+            executionId: item.id,
+            label: item.title,
+            status: item.status,
+          })
+        );
+      },
+    });
     // Proactive check-ins ride this per-minute job (PROACTIVE_CHANNELS=on,
     // allowlisted users only); a failure there must not hide the actions result.
     const { runProactiveChannelsTick } =
@@ -95,7 +121,39 @@ export async function handleDeliverScheduledActions(
     const proactive = await runProactiveChannelsTick(deps, {
       dryRun: isDryRun(req),
     }).catch((error: unknown) => ({ enabled: true, error: String(error) }));
-    return { ...actions, ...(proactive.enabled ? { proactive } : {}) };
+
+    // Process due durable workflow runs on the same per-minute tick when enabled.
+    let durableRunsProcessed = 0;
+    const {
+      getSharedDurableWorkflowRunner,
+      isDurableWorkflowEngineEnabled,
+      resolveRegisteredDurableHandlers,
+    } = await import('../../execution/index.js');
+    if (!isDryRun(req) && isDurableWorkflowEngineEnabled()) {
+      const runner = getSharedDurableWorkflowRunner();
+      const results = await runner
+        .processDueRuns(resolveRegisteredDurableHandlers, 10)
+        .catch(() => []);
+      durableRunsProcessed = results.length;
+      for (const r of results) {
+        if (r.run.status === 'completed' || r.run.status === 'failed') {
+          await tellOwnerDone(
+            buildFinishedWorkReport({
+              kind: 'routine',
+              userId: r.run.userId,
+              executionId: r.run.runId,
+              label: r.run.definitionId,
+              status: r.run.status === 'completed' ? 'completed' : 'failed',
+            })
+          ).catch(() => undefined);
+        }
+      }
+    }
+    return {
+      ...actions,
+      ...(durableRunsProcessed > 0 ? { durableRunsProcessed } : {}),
+      ...(proactive.enabled ? { proactive } : {}),
+    };
   });
 }
 
@@ -117,7 +175,15 @@ export async function handleExecuteScheduledOutreach(
       log.error({ error: String(error) }, 'Deferred calls run failed');
       return { error: String(error) };
     });
-    return { ...outreach, deferredCalls };
+    // CALL_RESULT_WATCHDOG: placed calls that never reported are told now. Off: no run, no key.
+    const { callResultWatchdogOn, sweepCallResultWatchdogs } =
+      await import('../../services/outreach/call-result-watchdog.js');
+    if (!callResultWatchdogOn()) return { ...outreach, deferredCalls };
+    const noReport = await sweepCallResultWatchdogs().catch((error: unknown) => {
+      log.error({ error: String(error) }, 'Call result watchdog run failed');
+      return { error: String(error) };
+    });
+    return { ...outreach, deferredCalls, noReport };
   });
 }
 
@@ -145,11 +211,13 @@ export async function handleCalendarBriefing(res: ServerResponse): Promise<void>
       { defaultMorningBriefDeps },
       { checkAndSendMorningBriefings },
       { isSavedQuietNow },
+      { compileOutreachMessage, isOutreachVoiceCompilerOn },
     ] = await Promise.all([
       import('../../services/outreach/morning-brief/brief-job.js'),
       import('../../services/outreach/morning-brief/default-deps.js'),
       import('../../tasks/scheduled/calendar-briefing-job.js'),
       import('../../services/outreach/quiet-hours.js'),
+      import('../../services/outreach/outreach-voice-compiler.js'),
     ]);
     const brief = await runMorningBriefs(await defaultMorningBriefDeps(), new Date()).catch(
       (error: unknown) => {
@@ -160,6 +228,15 @@ export async function handleCalendarBriefing(res: ServerResponse): Promise<void>
     const push = await checkAndSendMorningBriefings({
       skipUsers: brief.recipients,
       quietNow: isSavedQuietNow, // the menu's quiet hours (QUIET_HOURS_FROM_PREFS)
+      compileBody: isOutreachVoiceCompilerOn()
+        ? (draft) =>
+            compileOutreachMessage({
+              personaId: 'alex-chen',
+              channel: 'push',
+              surface: 'calendar-briefing-job',
+              draft,
+            }).text
+        : undefined,
     });
     return { ...push, morningBrief: brief.report };
   });

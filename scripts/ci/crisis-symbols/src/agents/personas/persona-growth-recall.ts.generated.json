@@ -1,0 +1,35 @@
+{
+  "exported": [
+    "GROWTH_AFTER_TURNS",
+    "GROWTH_SPACING_MS",
+    "GrowthRecall",
+    "growthOf",
+    "growthRecallFor",
+    "growthToOffer",
+    "onlyPersonaOnCall",
+    "personaGrowthEnabled",
+    "withGrowth"
+  ],
+  "screened": [
+    "GROWTH_AFTER_TURNS",
+    "GROWTH_SPACING_MS",
+    "GrowthRecall",
+    "growthOf",
+    "growthRecallFor",
+    "growthToOffer",
+    "onlyPersonaOnCall",
+    "personaGrowthEnabled",
+    "withGrowth"
+  ],
+  "previouslyScreened": [
+    "GROWTH_AFTER_TURNS",
+    "GROWTH_SPACING_MS",
+    "GrowthRecall",
+    "growthOf",
+    "growthRecallFor",
+    "growthToOffer",
+    "onlyPersonaOnCall",
+    "personaGrowthEnabled",
+    "withGrowth"
+  ]
+}

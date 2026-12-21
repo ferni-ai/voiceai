@@ -68,7 +68,7 @@ export const PERSONA_GLOW_COLORS = {
   'nayan-patel': 'rgba(184, 149, 106, 0.5)',
 } as const;
 
-export type PersonaId = keyof typeof PERSONA_COLORS;
+type BrandColorPersonaId = keyof typeof PERSONA_COLORS;
 
 // ============================================================================
 // HELPERS
@@ -78,21 +78,23 @@ export type PersonaId = keyof typeof PERSONA_COLORS;
  * Get persona primary color with fallback to Ferni
  */
 export function getPersonaColor(personaId: string): string {
-  return PERSONA_COLORS[personaId as PersonaId] || PERSONA_COLORS.ferni;
+  return PERSONA_COLORS[personaId as BrandColorPersonaId] || PERSONA_COLORS.ferni;
 }
 
 /**
  * Get persona secondary color with fallback to Ferni
  */
 export function getPersonaSecondaryColor(personaId: string): string {
-  return PERSONA_SECONDARY_COLORS[personaId as PersonaId] || PERSONA_SECONDARY_COLORS.ferni;
+  return (
+    PERSONA_SECONDARY_COLORS[personaId as BrandColorPersonaId] || PERSONA_SECONDARY_COLORS.ferni
+  );
 }
 
 /**
  * Get persona glow color with fallback to Ferni
  */
 export function getPersonaGlowColor(personaId: string): string {
-  return PERSONA_GLOW_COLORS[personaId as PersonaId] || PERSONA_GLOW_COLORS.ferni;
+  return PERSONA_GLOW_COLORS[personaId as BrandColorPersonaId] || PERSONA_GLOW_COLORS.ferni;
 }
 
 // ============================================================================

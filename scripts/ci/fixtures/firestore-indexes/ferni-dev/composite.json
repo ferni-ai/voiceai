@@ -2459,6 +2459,26 @@
     "density": "SPARSE_ALL",
     "fields": [
       {
+        "arrayConfig": "CONTAINS",
+        "fieldPath": "subjectKeys"
+      },
+      {
+        "fieldPath": "updatedAt",
+        "order": "DESCENDING"
+      },
+      {
+        "fieldPath": "__name__",
+        "order": "DESCENDING"
+      }
+    ],
+    "name": "projects/johnb-2025/databases/ferni-dev/collectionGroups/activity/indexes/CICAgPjC9ogK",
+    "queryScope": "COLLECTION",
+    "state": "READY"
+  },
+  {
+    "density": "SPARSE_ALL",
+    "fields": [
+      {
         "fieldPath": "publisherId",
         "order": "ASCENDING"
       },
@@ -2913,6 +2933,26 @@
     "density": "SPARSE_ALL",
     "fields": [
       {
+        "fieldPath": "capability",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "timestamp",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "__name__",
+        "order": "ASCENDING"
+      }
+    ],
+    "name": "projects/johnb-2025/databases/ferni-dev/collectionGroups/bth_production_events/indexes/CICAgPjC4pEK",
+    "queryScope": "COLLECTION",
+    "state": "READY"
+  },
+  {
+    "density": "SPARSE_ALL",
+    "fields": [
+      {
         "fieldPath": "contactName",
         "order": "ASCENDING"
       },
@@ -3133,6 +3173,30 @@
     "density": "SPARSE_ALL",
     "fields": [
       {
+        "arrayConfig": "CONTAINS",
+        "fieldPath": "subjectKeys"
+      },
+      {
+        "fieldPath": "state",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "updatedAt",
+        "order": "DESCENDING"
+      },
+      {
+        "fieldPath": "__name__",
+        "order": "DESCENDING"
+      }
+    ],
+    "name": "projects/johnb-2025/databases/ferni-dev/collectionGroups/activity/indexes/CICAgLiT25QK",
+    "queryScope": "COLLECTION",
+    "state": "READY"
+  },
+  {
+    "density": "SPARSE_ALL",
+    "fields": [
+      {
         "fieldPath": "status",
         "order": "ASCENDING"
       },
@@ -3225,6 +3289,26 @@
       }
     ],
     "name": "projects/johnb-2025/databases/ferni-dev/collectionGroups/vectors/indexes/CICAgOi36pgK",
+    "queryScope": "COLLECTION",
+    "state": "READY"
+  },
+  {
+    "density": "SPARSE_ALL",
+    "fields": [
+      {
+        "fieldPath": "status",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "seatExpiresAt",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "__name__",
+        "order": "ASCENDING"
+      }
+    ],
+    "name": "projects/johnb-2025/databases/ferni-dev/collectionGroups/waitlist/indexes/CICAgPi9-ZgK",
     "queryScope": "COLLECTION",
     "state": "READY"
   },
@@ -3329,6 +3413,26 @@
       }
     ],
     "name": "projects/johnb-2025/databases/ferni-dev/collectionGroups/userPatterns/indexes/CICAgNjpr5sK",
+    "queryScope": "COLLECTION",
+    "state": "READY"
+  },
+  {
+    "density": "SPARSE_ALL",
+    "fields": [
+      {
+        "fieldPath": "state",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "updatedAt",
+        "order": "DESCENDING"
+      },
+      {
+        "fieldPath": "__name__",
+        "order": "DESCENDING"
+      }
+    ],
+    "name": "projects/johnb-2025/databases/ferni-dev/collectionGroups/activity/indexes/CICAgISu1JsK",
     "queryScope": "COLLECTION",
     "state": "READY"
   },

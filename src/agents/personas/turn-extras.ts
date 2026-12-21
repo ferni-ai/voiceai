@@ -9,8 +9,8 @@
  *                   fillers were 0.4 per 100 words; people use 1-4.
  *   human texture   fillers, a laugh at something funny, a small opinion.
  *
- * Two are still off unless their env var is "on", so prod is unchanged until
- * one has been heard on dev:
+ * Three are still off unless their env var is "on", so prod is unchanged until
+ * one has been heard on dev (THANKS_TAKEN: thanks-taken.ts):
  *
  *   LAUGH_ALONG     when they laugh, laugh with them. Ferni laughed in 0 of 37
  *                   live replies; most laughter in conversation is shared, not
@@ -28,6 +28,7 @@ import { isHeavyMoment } from '../../speech/adaptive-ssml/heavy-moment.js';
 import { classifyBackchannelContext } from '../integrations/backchannel-context.js';
 import { mayNeedTool } from '../model-provider/fast-lane.js';
 import { NEUTRAL_STYLE, scaled, type StyleProfile } from './style-profile.js';
+import { callerThanked, THANKS_TAKEN_LINE } from './thanks-taken.js';
 import type { RecentTurns } from './turn-length.js';
 import type { Substance } from './turn-substance.js';
 import type { CallerMove, Shape } from './turn-shape.js';
@@ -118,12 +119,16 @@ export interface TurnSignals {
   substance?: Substance;
   /** DIRECTOR_ANSWER_TURN_GUARD=on: they just answered his question (answer-turn.ts). */
   answered?: boolean;
+  /** GREETED_BACK_NOTE: they only said hello back to his question (greeted-back.ts). */
+  greetedBack?: boolean;
   /** QUIET_CALLER=on: their last turns were a few words each (quiet-caller.ts). */
   quiet?: boolean;
   /** FERNI_PLAYFUL=on and Ferni speaking (ferni-playful.ts). */
   playful?: boolean;
   /** FERNI_PLAYFUL: false when this call had its playful line too recently (ferni-playful-turn.ts). */
   playfulLine?: boolean;
+  /** Persona id owning the playful turn (team-life-canon.ts when TEAM_VOICES=on). */
+  playfulPersona?: string;
   /** TROUBLES_TALK=on: a trouble on this turn or just before it (troubles-talk.ts); unset when off. */
   trouble?: boolean;
   /** Crisis risk noted on this call (crisis-call-risk.ts, turn-holds.ts): no thinking aloud. */
@@ -193,6 +198,12 @@ export function extrasFor(
   const out: Extras = { lines: [], fired: [] };
   // "lol my grandma passed" laughed, and is no moment to laugh along.
   const heavy = signals.heavy === true || isHeavyMoment([userText]);
+  // THANKS_TAKEN=on (#3877): take a mid-call thank-you instead of stepping past it. No draw.
+  // Not on a heavy turn: "my dad died last month. thanks, i'll be fine" is no thanks to take.
+  if (on(env, 'THANKS_TAKEN') && !signals.crisisRisk && !heavy && callerThanked(userText)) {
+    out.lines.push(THANKS_TAKEN_LINE);
+    out.fired.push('thanks_taken');
+  }
   // TROUBLES_TALK=on: not while they tell a trouble; a listener doesn't laugh at it (Jefferson).
   if (on(env, 'LAUGH_ALONG') && signals.laughed && !heavy && !signals.trouble) {
     out.lines.push(LAUGH_ALONG);

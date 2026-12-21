@@ -1,23 +1,4 @@
-/**
- * E2E Latency Tracker
- *
- * Tracks the complete timeline from user speech to agent response.
- * Helps diagnose whether latency issues are from:
- * - OpenAI/LLM (TTFB - time to first token)
- * - TTS (Cartesia)
- * - Our code (processing time)
- *
- * Timeline tracked:
- * 1. userSpeechEnded - When user stops speaking
- * 2. processingStarted - When we start processing the transcript
- * 3. llmRequestSent - When we call generateReply
- * 4. llmFirstToken - When we receive first LLM output (TTFB)
- * 5. llmComplete - When LLM finishes
- * 6. ttsFirstAudio - When TTS starts sending audio
- * 7. audioStarted - When audio actually starts playing
- *
- * @module agents/shared/e2e-latency-tracker
- */
+/** E2E Latency Tracker — tracks user speech -> processing -> LLM -> TTS -> audio latencies. @module agents/shared/e2e-latency-tracker */
 
 import { createLogger } from '../../utils/safe-logger.js';
 import { getAllFlagStatuses } from './performance/latency-feature-flags.js';
@@ -35,7 +16,7 @@ function getLog() {
 export interface LatencyTimeline {
   turnId: string;
   sessionId: string;
-  userTranscript?: string;
+  userTranscriptChars?: number;
 
   // Timestamps
   userSpeechEnded?: number;
@@ -74,39 +55,52 @@ export interface LatencyTimeline {
 // STORAGE
 // ============================================================================
 
-// Active timelines by turnId
 const activeTimelines = new Map<string, LatencyTimeline>();
-
-// Completed timelines (keep last 100 for analysis)
+const MAX_ACTIVE_TIMELINES = 500;
+const ACTIVE_TIMELINE_TTL_MS = 10 * 60_000;
 const completedTimelines: LatencyTimeline[] = [];
 const MAX_COMPLETED = 100;
-
-// Session to current turnId mapping
 const sessionTurnMap = new Map<string, string>();
 
-// ============================================================================
-// THRESHOLDS (ms)
-// ============================================================================
+function evictActive(id: string, sessionId: string): void {
+  activeTimelines.delete(id);
+  if (sessionTurnMap.get(sessionId) === id) sessionTurnMap.delete(sessionId);
+}
 
+function pruneActiveTimelines(now: number): void {
+  for (const [id, t] of activeTimelines) {
+    if (t.userSpeechEnded && now - t.userSpeechEnded > ACTIVE_TIMELINE_TTL_MS) evictActive(id, t.sessionId);
+  }
+  while (activeTimelines.size >= MAX_ACTIVE_TIMELINES) {
+    const oldest = activeTimelines.entries().next().value as [string, LatencyTimeline] | undefined;
+    if (!oldest) break;
+    evictActive(oldest[0], oldest[1].sessionId);
+  }
+}
+
+// Thresholds (ms)
 const THRESHOLDS = {
-  OPENAI_TTFB_SLOW: 2000, // OpenAI taking > 2s to first token is slow
-  OPENAI_TTFB_CRITICAL: 5000, // > 5s is critical
-  TTS_SLOW: 500, // TTS > 500ms is slow
-  PROCESSING_SLOW: 500, // Our processing > 500ms is slow
-  E2E_SLOW: 3000, // Total E2E > 3s is slow
-  E2E_CRITICAL: 6000, // > 6s is critical
+  OPENAI_TTFB_SLOW: 2000,
+  OPENAI_TTFB_CRITICAL: 5000,
+  TTS_SLOW: 500,
+  PROCESSING_SLOW: 500,
+  E2E_SLOW: 3000,
+  E2E_CRITICAL: 6000,
 };
-
-// ============================================================================
-// PUBLIC API
-// ============================================================================
 
 /**
  * Start tracking a new turn.
  * Call this when user speech ends or transcript is received.
  */
 export function startTurn(sessionId: string, userTranscript?: string): string {
-  const turnId = `turn-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const now = Date.now();
+  const previousTurnId = sessionTurnMap.get(sessionId);
+  if (previousTurnId) {
+    activeTimelines.delete(previousTurnId);
+  }
+  pruneActiveTimelines(now);
+
+  const turnId = `turn-${now}-${Math.random().toString(36).slice(2, 7)}`;
 
   // Capture which latency optimizations are active for this turn
   const flagStatuses = getAllFlagStatuses();
@@ -117,8 +111,8 @@ export function startTurn(sessionId: string, userTranscript?: string): string {
   const timeline: LatencyTimeline = {
     turnId,
     sessionId,
-    userTranscript: userTranscript?.slice(0, 100),
-    userSpeechEnded: Date.now(),
+    userTranscriptChars: userTranscript?.length ?? 0,
+    userSpeechEnded: now,
     activeOptimizations,
   };
 
@@ -467,6 +461,9 @@ function getTimeline(sessionIdOrTurnId: string): LatencyTimeline | null {
 function completeTurn(timeline: LatencyTimeline): void {
   // Remove from active
   activeTimelines.delete(timeline.turnId);
+  if (sessionTurnMap.get(timeline.sessionId) === timeline.turnId) {
+    sessionTurnMap.delete(timeline.sessionId);
+  }
 
   // Add to completed
   completedTimelines.push(timeline);
@@ -480,7 +477,7 @@ function completeTurn(timeline: LatencyTimeline): void {
   // Log comprehensive summary
   const summary = {
     turnId: timeline.turnId,
-    transcriptChars: timeline.userTranscript?.length ?? 0,
+    transcriptChars: timeline.userTranscriptChars ?? 0,
     e2eTotal: timeline.e2eTotal,
     llmTTFB: timeline.llmTTFB,
     llmTotal: timeline.llmTotal,

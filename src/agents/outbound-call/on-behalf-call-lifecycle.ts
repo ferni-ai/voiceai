@@ -32,6 +32,7 @@ import {
   screenedCallerText,
 } from '../../services/outreach/caller-text.js';
 import { isCallFollowthroughEnabled } from '../../services/outreach/call-retry.js';
+import { callReportHonestOn, noSummaryLine } from '../../services/outreach/call-report-honest.js';
 import {
   callbackMeansAskedOn,
   declinedWords,
@@ -273,10 +274,7 @@ export function buildCallOutcome(
       callId: call.callId,
       status: 'completed',
       objectiveAchieved: false,
-      outcome: withFlags(
-        `I talked with ${name}, but I couldn't put together a summary of the call.`,
-        flaggedLines(heard, name)
-      ),
+      outcome: withFlags(noSummaryLine(name), flaggedLines(heard, name)),
       summaryUnavailable: true,
     };
   }
@@ -284,10 +282,9 @@ export function buildCallOutcome(
   const { insights, friendlyReport } = analysis;
   const clean = (items: string[] | undefined) =>
     (items ?? []).map((item) => screenedCallerText(item, name, 200)).filter(Boolean);
-  const actionItems = [
-    ...clean(insights.messagesForUser).map((m) => `${name} said: ${m}`),
-    ...clean(insights.actionItems),
-  ];
+  // CALL_REPORT_HONEST: their words are told once, as `message`, not again as "Linda said: ..."
+  const said: string[] = callReportHonestOn() ? [] : clean(insights.messagesForUser);
+  const actionItems = [...said.map((m) => `${name} said: ${m}`), ...clean(insights.actionItems)];
   const outcome = screenedCallerText(friendlyReport || insights.summary, name, 500);
   // Screened again once joined: clean pieces can join into a link, a number or an instruction.
   const message = screenedCallerText(clean(insights.messagesForUser).join(' '), name, 200);

@@ -12,7 +12,7 @@
  * looser than our old 30 s patch: a socket the provider accepts and closes 11-29 s later
  * (quota, concurrency, auth), or a connect that hangs ~10 s, retries forever at attempt 1,
  * and the caller is left with a deaf agent and no alert. Our patch (STT_RETRY_MIN_UPTIME,
- * patches/@livekit__agents@1.9.3.patch, on by default) resets only after 60 s up.
+ * patches/@livekit__agents@1.11.1.patch, on by default) resets only after 60 s up.
  */
 import { APIConnectionError, stt } from '@livekit/agents';
 import { afterEach, describe, expect, it, vi } from 'vitest';

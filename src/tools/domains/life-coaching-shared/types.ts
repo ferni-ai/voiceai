@@ -155,17 +155,17 @@ export interface ResponseContext {
   userProfile?: LifeCoachingProfile;
   emotionalState?: EmotionalState;
   previousAttempts?: number; // For this specific issue
-  conversationHistory?: ConversationTurn[];
+  conversationHistory?: CoachingConversationTurn[];
   isFirstTimeWithTopic?: boolean;
   urgencyLevel?: 'low' | 'medium' | 'high' | 'crisis';
 }
 
-export interface ConversationTurn {
-  role: 'user' | 'assistant';
-  content: string;
+import type { ConversationTurn as KernelConversationTurn } from '../../../types/conversation-turn.js';
+export interface CoachingConversationTurn extends KernelConversationTurn {
   timestamp: Date;
   emotion?: EmotionalState;
 }
+export type { CoachingConversationTurn as ConversationTurn };
 
 /**
  * Response adaptation options

@@ -252,6 +252,25 @@ describe('a live call placed for someone', () => {
     expect(purpose!.content).not.toContain('own words');
   });
 
+  // CALL_VOICEMAIL_THEIR_WORDS: nothing uses the enriched message, so it isn't built.
+  it.each([
+    { value: undefined, runs: 1 },
+    { value: 'off', runs: 1 },
+    { value: 'on', runs: 0 },
+  ])('CALL_VOICEMAIL_THEIR_WORDS=$value: enriches $runs time(s) before dialing', async (row) => {
+    const saved = process.env.CALL_VOICEMAIL_THEIR_WORDS;
+    if (row.value === undefined) delete process.env.CALL_VOICEMAIL_THEIR_WORDS;
+    else process.env.CALL_VOICEMAIL_THEIR_WORDS = row.value;
+    try {
+      const inputs = await liveInputs('Sam', 'say good morning');
+      expect(enrich.outputs).toHaveLength(row.runs);
+      expect(inputs.prompt).toContain('"say good morning"'); // the call still goes
+    } finally {
+      if (saved === undefined) delete process.env.CALL_VOICEMAIL_THEIR_WORDS;
+      else process.env.CALL_VOICEMAIL_THEIR_WORDS = saved;
+    }
+  });
+
   it('logs no message text and no name while placing it', async () => {
     enrich.reply = "Hey Alex! It's Sam. Just wanted to say hello.";
     await liveInputs('Sam Rivera', 'say hello to Alex');

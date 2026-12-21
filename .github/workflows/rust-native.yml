@@ -6,6 +6,7 @@ on:
     paths:
       - 'apps/rust-perf/**'
       - 'apps/rust-audio/**'
+      - 'apps/rust-media-plane/**'
       - 'apps/sonata/**'
       - '.github/workflows/rust-native.yml'
       - 'scripts/cargo-test-napi.sh'
@@ -14,6 +15,7 @@ on:
     paths:
       - 'apps/rust-perf/**'
       - 'apps/rust-audio/**'
+      - 'apps/rust-media-plane/**'
       - 'apps/sonata/**'
       - '.github/workflows/rust-native.yml'
       - 'scripts/cargo-test-napi.sh'
@@ -24,6 +26,9 @@ env:
 
 # One run per PR: a new push cancels the PR's running one. Every other run (push,
 # merge queue, schedule) gets its own group and always finishes.
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -33,10 +38,11 @@ jobs:
   # RUST TESTS (Fast - runs on Linux only)
   # ============================================================================
   test:
-    if: ${{ vars.OPTIONAL_CI != 'off' }}
+    # Not OPTIONAL_CI-gated: workflow is already path-filtered to Rust crates,
+    # so Rust changes always compile and run unit tests on ubuntu-latest.
     name: Test Rust Crates
-    # optional: hosted only; re-enable VM via CI_RUNNER in Nov if wanted
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -76,6 +82,11 @@ jobs:
         run: scripts/cargo-test-napi.sh apps/rust-perf -- --test-threads=1
         timeout-minutes: 15
 
+      - name: Test rust-media-plane (unit + 45k formal property proofs)
+        working-directory: apps/rust-media-plane
+        run: cargo test -- --test-threads=1
+        timeout-minutes: 10
+
       # Sonata needs pre-built pocket-voice cdylibs that this job does not
       # build, so its tests cannot link here. Informational only.
       # Sonata: NAPI bindings for pocket-voice STT/TTS
@@ -94,6 +105,7 @@ jobs:
     name: Build ${{ matrix.target }}
     needs: test
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -202,6 +214,7 @@ jobs:
     name: Verify Node.js Integration
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -277,6 +290,19 @@ jobs:
               throw new Error('Invalid @ferni/perf library info');
             }
 
+            // The native classes index.js lists by hand construct and answer (index.d.ts shapes)
+            const eot = new perf.NativeAcousticEot();
+            const d = eot.evaluate({ terminalF0SlopeHzPerS: -40, energyTrendDbPerS: -8, finalSyllableLengthening: 1.4, glottalCreakIndex: 0.3, hasTrailingInhale: false, silenceMs: 600, voicedMs: 1800 });
+            if (typeof d.probability !== 'number' || typeof d.endTurn !== 'boolean' || typeof d.recommendedWaitMs !== 'number' || typeof eot.isUsingOnnx() !== 'boolean') {
+              throw new Error('@ferni/perf NativeAcousticEot: bad decision ' + JSON.stringify(d));
+            }
+            const sv = new perf.NativeSpeakerVerifier();
+            const r = sv.scoreFrame(new Int16Array(320));
+            if (typeof r.primarySpeakerScore !== 'number' || r.enrolled !== false || typeof sv.enrollFrame(new Int16Array(320)) !== 'boolean') {
+              throw new Error('@ferni/perf NativeSpeakerVerifier: bad result ' + JSON.stringify(r));
+            }
+            sv.reset();
+
             console.log('✅ @ferni/perf verified:', info.version, 'SIMD:', info.simdAvailable);
           "
 
@@ -310,6 +336,17 @@ jobs:
             if (!frame.every(Number.isFinite)) throw new Error('post-TTS produced non-finite samples');
             if (Math.max(...frame.map(Math.abs)) < 0.01) throw new Error('post-TTS produced silence');
 
+            // The duplex mixer plays queued speech, and a confirmed interrupt fades it out and empties the queue
+            const mix = new audio.NativeDuplexMixer({ sampleRate: 24000, channels: 1 });
+            mix.beginReply();
+            mix.pushSpeech(Int16Array.from({ length: 2400 }, (_, i) => Math.round(8000 * Math.sin(i / 10))));
+            const played = mix.renderFrame(480);
+            if (played.pcm.length !== 480 || played.deliveredSpeechMs <= 0) throw new Error('duplex mixer played nothing: ' + played.deliveredSpeechMs);
+            mix.setOverlapState('confirmed_interrupt');
+            let cut = played;
+            for (let i = 0; i < 12; i++) cut = mix.renderFrame(480);
+            if (!cut.interruptFadeComplete || cut.queuedSpeechMs !== 0) throw new Error('duplex mixer interrupt did not flush: ' + cut.queuedSpeechMs);
+
             console.log('✅ @ferni/audio verified: FFT fields, YIN at 512 samples =', yin.pitchHz.toFixed(1), 'Hz, post-TTS frame ok');
           "
 
@@ -317,3 +354,48 @@ jobs:
         run: pnpm vitest run src/speech/fft-analyzer/__tests__/native-fft-e2e.test.ts --reporter=verbose
         env:
           NODE_ENV: test
+
+  # ============================================================================
+  # PUBLISH (main only): the bindings every checkout fetches at install
+  # ============================================================================
+  # scripts/ci/native-bindings.ts `ensure` (postinstall, and CI's unit and integration
+  # jobs) downloads `<name>.<source hash>.<platform>.node` from the native-bindings
+  # release, so a fresh worktree needs no Rust build (#4649). Only bindings that built on
+  # both platforms and loaded in `verify` are published; a hash nobody published falls
+  # back to a local build. The job token writes release assets and nothing else.
+  publish:
+    if: ${{ vars.OPTIONAL_CI != 'off' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    name: Publish bindings for this source hash
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Download the built bindings
+        uses: actions/download-artifact@v8
+        with:
+          pattern: rust-{perf,audio}-*
+          path: built/
+          merge-multiple: true
+
+      - name: Upload them under this source hash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p staged
+          node --experimental-strip-types scripts/ci/native-bindings.ts stage staged built/*.node
+          gh release view native-bindings >/dev/null 2>&1 ||
+            gh release create native-bindings --prerelease --title "Native bindings" \
+              --notes "Prebuilt napi bindings by source hash, fetched by scripts/ci/native-bindings.ts. Written by rust-native.yml."
+          gh release upload native-bindings staged/* --clobber

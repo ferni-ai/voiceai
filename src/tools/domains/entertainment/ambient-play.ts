@@ -22,7 +22,7 @@
  */
 import { getMusicPlayer, isMusicAvailable, type MusicTrack } from '../../../audio/index.js';
 import { flagOn, type Env } from '../../../config/env-flag.js';
-import { searchItunes } from '../../../services/itunes.js';
+import { MUSIC_UNREACHABLE, searchItunes } from '../../../services/itunes.js';
 import { getLogger } from '../../../utils/safe-logger.js';
 import { honestPreviewNotice, musicHonestOn, NO_LINK_OFFER } from './music-honesty.js';
 import { ambientStartLine, startWithin } from './music-start.js';
@@ -131,6 +131,7 @@ export async function playAmbientMusic(query: string, spotifyLinked = false): Pr
   forThisSession();
 
   const searchResults = await searchItunes(query, 5);
+  if (searchResults.unavailable) return MUSIC_UNREACHABLE; // a failure, not a not-found (#4747)
   if (searchResults.resultCount === 0 || !searchResults.results.length) {
     log.warn({ query }, '🎧 No tracks found for ambient mode');
     return `Couldn't find any ${query} tracks. Want to try something else?`;

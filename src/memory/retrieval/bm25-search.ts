@@ -1,42 +1,11 @@
-/**
- * BM25 Keyword Search
- *
- * Implements BM25 (Best Matching 25) algorithm for keyword-based search.
- * Complements vector semantic search for exact name/term matching.
- *
- * BM25 Formula:
- * score(D, Q) = Σ IDF(qi) * (f(qi, D) * (k1 + 1)) / (f(qi, D) + k1 * (1 - b + b * |D|/avgdl))
- *
- * Where:
- * - f(qi, D) = term frequency of qi in D
- * - |D| = document length
- * - avgdl = average document length
- * - k1 = term saturation parameter (default: 1.5)
- * - b = length normalization parameter (default: 0.75)
- *
- * @module memory/retrieval/bm25-search
- */
-
+/** BM25 keyword search complementing vector search for exact term matching. @module memory/retrieval/bm25-search */
 import { createLogger } from '../../utils/safe-logger.js';
 import { tokenizeForQuery, tokenizeForIndex, calculateTermFrequency } from './tokenizer.js';
 
 const log = createLogger({ module: 'BM25Search' });
+const DEFAULT_K1 = 1.5;
+const DEFAULT_B = 0.75;
 
-// ============================================================================
-// CONSTANTS
-// ============================================================================
-
-/** Default BM25 parameters */
-const DEFAULT_K1 = 1.5; // Term saturation parameter
-const DEFAULT_B = 0.75; // Length normalization parameter
-
-// ============================================================================
-// TYPES
-// ============================================================================
-
-/**
- * BM25 search options
- */
 export interface BM25SearchOptions {
   /** Maximum results to return */
   topK?: number;
@@ -434,24 +403,29 @@ export async function searchEntitiesBM25(
 
     const snapshot = await firestoreQuery.get();
 
-    // Score results
+    // Score results using non-negative BM25+ IDF across the candidate snapshot
     const results: BM25SearchResult[] = [];
     const totalDocs = snapshot.size;
+    const docFreq = new Map<string, number>();
+    for (const doc of snapshot.docs) {
+      const seen = new Set<string>((doc.data().searchTokens as string[] | undefined) || []);
+      for (const token of queryTokens) {
+        if (seen.has(token)) docFreq.set(token, (docFreq.get(token) ?? 0) + 1);
+      }
+    }
 
     for (const doc of snapshot.docs) {
       const data = doc.data();
       const docTokens: string[] = data.searchTokens || [];
-
-      // Approximate BM25 scoring
       let score = 0;
       let matchedTerms = 0;
 
       for (const token of queryTokens) {
         if (docTokens.includes(token)) {
           matchedTerms++;
-          // Simple TF-IDF approximation
           const tf = docTokens.filter((t) => t === token).length;
-          const idf = Math.log(totalDocs / (1 + matchedTerms));
+          const df = docFreq.get(token) ?? 1;
+          const idf = Math.log(1 + (totalDocs - df + 0.5) / (df + 0.5));
           score += tf * idf;
         }
       }

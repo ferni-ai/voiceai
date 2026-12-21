@@ -17,6 +17,7 @@
  *
  * @module utils/crisis-memory-hold
  */
+import { flagOn } from '../config/env-flag.js';
 import { createLogger } from './safe-logger.js';
 
 const log = createLogger({ module: 'crisis-memory-hold' });
@@ -33,8 +34,26 @@ export const CRISIS_READ_WAIT = { startMs: 5000, settleMs: 10_000 };
 
 /** sessionId -> when it was held. Oldest first. */
 const held = new Map<string, number>();
+/** Sessions where crisis risk was confirmed (monotonic: never downgraded). */
+const confirmed = new Set<string>();
+/** Sessions where a lone unconfirmed crisis read was eased or released by the gate. */
+const released = new Set<string>();
 /** sessionId -> the turns a crisis read started for (crisisTurnKey). */
 const seen = new Map<string, string[]>();
+/** A caller turn the pusher named: its name, and the words its final segments gave it so far. */
+interface TurnNote {
+  key: string;
+  words: string;
+}
+/** CRISIS_HOLD_FOLLOWS_REPLY: sessionId -> its caller turns, newest last (callerTurnNoter). */
+const callerTurns = new Map<string, TurnNote[]>();
+/** A reply gate read: the caller turn it started in and the words it read (crisisTurnKey). */
+interface GateRead {
+  callerTurn: string;
+  words: string;
+}
+/** sessionId -> the reply gate's reads (personas/crisis-gate.ts), CRISIS_HOLD_FOLLOWS_REPLY. */
+const gateReads = new Map<string, GateRead[]>();
 /** sessionId -> its reads still running. */
 const reads = new Map<string, Set<Promise<void>>>();
 
@@ -69,6 +88,71 @@ export function crisisMemoryHeld(sessionId: string | undefined): boolean {
   return !!sessionId && live(held.get(sessionId));
 }
 
+function trimSet(set: Set<string>): void {
+  for (const id of set) {
+    if (set.size <= MAX_SESSIONS) return;
+    if (!live(held.get(id))) set.delete(id);
+  }
+}
+
+/**
+ * Mark crisis risk on this session as confirmed (pattern match, agreeing readers, stood
+ * escalation, or unsettled-read timeout). Monotonic: once confirmed, never downgraded.
+ */
+export function markCrisisConfirmed(sessionId: string | undefined): void {
+  if (!sessionId) return;
+  released.delete(sessionId);
+  confirmed.add(sessionId);
+  trimSet(confirmed);
+}
+
+/**
+ * Record that a lone unconfirmed crisis read on this session was eased or released by the
+ * gate. Ignored if risk was already confirmed on the call.
+ */
+function noteCrisisEasedOrReleased(sessionId: string | undefined): void {
+  if (!sessionId || confirmed.has(sessionId)) return;
+  released.add(sessionId);
+  trimSet(released);
+}
+
+/** Record a released or confirmed outcome on `sessionId` and return `result`. */
+export function noteCrisisReleased<T>(
+  sessionId: string | undefined,
+  result: T,
+  isConfirmed = false
+): T {
+  if (isConfirmed) markCrisisConfirmed(sessionId);
+  else noteCrisisEasedOrReleased(sessionId);
+  return result;
+}
+
+/**
+ * Whether post-call memory tasks are held due to crisis risk on this call.
+ *
+ * With CRISIS_POST_CALL_CONFIRM=off (default): identical to crisisMemoryHeld(sessionId).
+ * With CRISIS_POST_CALL_CONFIRM=on: a lone unconfirmed false-positive crisis read that the
+ * gate eased or released does not discard post-call tasks; confirmed crisis risk or any held
+ * session without an explicit ease/release stays fail-closed (true). Live-call crisis replies
+ * and live memoryHeld() remain untouched.
+ */
+export function postCallCrisisHeld(
+  sessionId: string | undefined,
+  env: Readonly<Record<string, string | undefined>> = process.env
+): boolean {
+  if (!crisisMemoryHeld(sessionId)) return false;
+  if (!flagOn('CRISIS_POST_CALL_CONFIRM', env)) return true;
+  if (!sessionId || confirmed.has(sessionId)) return true;
+  if (released.has(sessionId)) {
+    log.info(
+      { sessionId, held: false, confirmed: false, released: true },
+      'CRISIS_POST_CALL_RELEASED'
+    );
+    return false;
+  }
+  return true;
+}
+
 /** The sessions a crisis read holds now: a copy (write-hold.ts, for writes naming no session). */
 export function crisisHeldSessions(): string[] {
   return [...held].filter(([, at]) => live(at)).map(([id]) => id);
@@ -79,13 +163,77 @@ export function crisisReadingSessions(): string[] {
   return [...reads].filter(([, running]) => running.size > 0).map(([id]) => id);
 }
 
+function remember<T>(of: Map<string, T[]>, sessionId: string, item: T): void {
+  const turns = (of.get(sessionId) ?? []).concat(item).slice(-TURNS_KEPT);
+  of.delete(sessionId);
+  of.set(sessionId, turns);
+  trim(of);
+}
+
 /** A crisis read of these caller words started on this call (the turn's pattern read). */
 export function noteCrisisTurnRead(sessionId: string | undefined, words: string): void {
-  if (!sessionId) return;
-  const turns = (seen.get(sessionId) ?? []).concat(crisisTurnKey(words)).slice(-TURNS_KEPT);
-  seen.delete(sessionId);
-  seen.set(sessionId, turns);
-  trim(seen);
+  if (sessionId) remember(seen, sessionId, crisisTurnKey(words));
+}
+
+/**
+ * CRISIS_HOLD_FOLLOWS_REPLY on: notes the caller turn named `callerTurn`, the key the turn context
+ * pusher gives each caller turn (multi-agent/caller-turn-builder.ts, CALLER_TURN_KEY), with the
+ * words its final segments gave it so far (none until the first final). Called again as the turn
+ * gains words. Undefined when off or with no call: nothing noted.
+ */
+export function callerTurnNoter(
+  sessionId: string | undefined,
+  env: Readonly<Record<string, string | undefined>> = process.env
+): ((callerTurn: string, words?: string) => void) | undefined {
+  if (!sessionId || !flagOn('CRISIS_HOLD_FOLLOWS_REPLY', env)) return undefined;
+  return (callerTurn, words = '') => {
+    const note = { key: callerTurn, words: crisisTurnKey(words) };
+    const turns = (callerTurns.get(sessionId) ?? []).filter((t) => t.key !== callerTurn);
+    callerTurns.delete(sessionId);
+    callerTurns.set(sessionId, turns.concat(note).slice(-TURNS_KEPT));
+    trim(callerTurns);
+  };
+}
+
+/**
+ * The caller turn a reply gate read of `words` belongs to, or undefined (fail closed). The gate
+ * can note its read after the next turn has opened (an interim at reply start, a barge-in, a tool
+ * follow-up), so the turn open now is not necessarily the one it read: the read belongs to the one
+ * turn that has exactly these words. The turn open now counts as a candidate too while it has no
+ * final yet, since the gate reads a preflight before the first final. Two candidates (an exact
+ * repeat, or an earlier turn's late read beside a new turn that has not spoken) are
+ * indistinguishable, so no turn is named.
+ */
+function gateTurnOf(sessionId: string, words: string): string | undefined {
+  const turns = callerTurns.get(sessionId) ?? [];
+  const latest = turns[turns.length - 1];
+  if (!latest || !words) return undefined;
+  const same = turns.filter((t) => t.words === words);
+  const candidates = latest.words === '' ? new Set([...same, latest]) : new Set(same);
+  return candidates.size === 1 ? [...candidates][0].key : undefined;
+}
+
+/**
+ * CRISIS_HOLD_FOLLOWS_REPLY: the reply gate read these caller words, filed under the caller turn
+ * that has exactly these words (gateTurnOf); no such turn, or two, the read counts for no turn.
+ * Its escalation, when it
+ * has one, runs as one of the call's reads until it settles, registered here with the note, so a
+ * writer that finds the note also waits for it (replyGateTurnSettled). Flag off: nothing noted,
+ * so no other reader waits longer than on main. Returns the gate's turn.
+ */
+export function noteReplyGateTurn<G extends { escalation: Promise<unknown> | null }>(
+  sessionId: string | undefined,
+  words: string,
+  gate: G,
+  env: Readonly<Record<string, string | undefined>> = process.env
+): G {
+  if (!sessionId || !flagOn('CRISIS_HOLD_FOLLOWS_REPLY', env)) return gate;
+  const callerTurn = gateTurnOf(sessionId, crisisTurnKey(words));
+  if (callerTurn) remember(gateReads, sessionId, { callerTurn, words: crisisTurnKey(words) });
+  if (!gate.escalation) return gate;
+  const { end } = beginCrisisRead(sessionId, words);
+  gate.escalation.then(end, end);
+  return gate;
 }
 
 /** A classifier read of these words starts: running until `end()`, which its reader calls. */
@@ -135,7 +283,10 @@ export async function crisisReadsDone(sessionId: string, settleMs: number): Prom
   const done = await Promise.race([running.then(() => true), late]).finally(() =>
     clearTimeout(timer)
   );
-  if (!done) holdForCrisis(sessionId); // a read that never settled counts as risk
+  if (!done) {
+    holdForCrisis(sessionId); // a read that never settled counts as risk
+    markCrisisConfirmed(sessionId);
+  }
   return done || unread(sessionId, 'crisis reads did not settle');
 }
 
@@ -151,11 +302,44 @@ export async function crisisTurnSettled(
 ): Promise<boolean> {
   if (!sessionId) return false;
   const turn = crisisTurnKey(words);
-  for (let waited = 0; !readOf(sessionId, turn); waited += POLL_MS) {
+  return turnSettled(sessionId, () => readOf(sessionId, turn), wait);
+}
+
+/**
+ * crisisTurnSettled for the reply gate's read of this caller turn alone (noteReplyGateTurn): a
+ * read counts only when it was filed under this turn (`callerTurn`, gateTurnOf) and read exactly
+ * these words, so neither an earlier turn's read nor another engine's stands in for it. False
+ * when the gate read none within `startMs`, or with no turn named.
+ */
+export async function replyGateTurnSettled(
+  sessionId: string | undefined,
+  callerTurn: string | undefined,
+  words: string,
+  wait = CRISIS_READ_WAIT
+): Promise<boolean> {
+  if (!sessionId) return false;
+  if (!callerTurn) return unread(sessionId, 'no caller turn named');
+  const turn = crisisTurnKey(words);
+  const read = (r: GateRead): boolean => r.callerTurn === callerTurn && r.words === turn;
+  return turnSettled(sessionId, () => !!turn && !!gateReads.get(sessionId)?.some(read), wait);
+}
+
+/** Once `readStarted`, the call's reads settle and none held it; false past `startMs`. */
+async function turnSettled(
+  sessionId: string,
+  readStarted: () => boolean,
+  wait: typeof CRISIS_READ_WAIT
+): Promise<boolean> {
+  for (let waited = 0; !readStarted(); waited += POLL_MS) {
     if (waited >= wait.startMs) return unread(sessionId, 'no crisis read of the turn');
     await sleep(POLL_MS);
   }
-  if (!(await crisisReadsDone(sessionId, wait.settleMs))) return false;
+  return readsSettledClean(sessionId, wait.settleMs);
+}
+
+/** The call's running crisis reads settled within `settleMs` and none held the call. */
+export async function readsSettledClean(sessionId: string, settleMs: number): Promise<boolean> {
+  if (!(await crisisReadsDone(sessionId, settleMs))) return false;
   return !crisisMemoryHeld(sessionId) || unread(sessionId, 'a crisis read held the call');
 }
 
@@ -167,6 +351,10 @@ function unread(sessionId: string, why: string): false {
 /** Tests only. */
 export function resetCrisisMemoryHold(): void {
   held.clear();
+  confirmed.clear();
+  released.clear();
   seen.clear();
+  callerTurns.clear();
+  gateReads.clear();
   reads.clear();
 }

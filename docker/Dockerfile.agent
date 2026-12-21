@@ -23,12 +23,12 @@ ARG NODE_VERSION=22
 
 # LiveKit agents SDK version - update this when upgrading @livekit/agents packages
 # Check latest: https://www.npmjs.com/package/@livekit/agents
-ARG LIVEKIT_AGENTS_VERSION=1.0.31
+ARG LIVEKIT_AGENTS_VERSION=1.11.1
 
 # ============================================================================
 # Stage 0: Build Rust native modules (SIMD-accelerated audio processing)
 # ============================================================================
-FROM rust:1.92-slim AS rust-builder
+FROM rust:1.92-slim@sha256:bf3368a992915f128293ac76917ab6e561e4dda883273c8f5c9f6f8ea37a378e AS rust-builder
 
 WORKDIR /rust
 
@@ -89,12 +89,25 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     ls -la *.node && \
     echo "=== rust-perf native module built ==="
 
+# Copy & build ferni-media-plane standalone out-of-process Rust sidecar (RUST_MEDIA_PLANE)
+WORKDIR /rust
+COPY apps/rust-media-plane/Cargo.toml apps/rust-media-plane/Cargo.lock* ./rust-media-plane/
+COPY apps/rust-media-plane/src ./rust-media-plane/src
+WORKDIR /rust/rust-media-plane
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    --mount=type=cache,target=/rust/rust-media-plane/target \
+    cargo build --release && \
+    cp target/release/ferni-media-plane /rust/ferni-media-plane && \
+    chmod +x /rust/ferni-media-plane && \
+    echo "=== ferni-media-plane sidecar binary built ==="
+
 # ============================================================================
 # Stage 1: Build TypeScript with pnpm + esbuild
 # ============================================================================
 # Use Ubuntu 24.04 (Noble) for GLIBC 2.39 (needed for Rust ONNX bindings)
 # Rust ONNX bindings require GLIBC 2.38+, Ubuntu 24.04 provides 2.39
-FROM ubuntu:24.04 AS builder
+FROM ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391 AS builder
 
 # Re-declare ARG after FROM to make it available in this stage
 ARG LIVEKIT_AGENTS_VERSION
@@ -241,7 +254,7 @@ RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
 # ============================================================================
 # Use Ubuntu 24.04 (Noble) for GLIBC 2.39 (needed for Rust ONNX bindings)
 # Rust ONNX bindings require GLIBC 2.38+, Ubuntu 24.04 provides 2.39
-FROM ubuntu:24.04 AS production
+FROM ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391 AS production
 
 WORKDIR /app
 
@@ -279,6 +292,31 @@ RUN mkdir -p /models/speaker && \
 ENV SPEAKER_MODEL_PATH=/models/speaker/ecapa-tdnn-waveform.onnx \
     SPEAKER_MODEL_SHA256=${SPEAKER_MODEL_SHA256}
 
+# Neural Acoustic EOT (Pipecat Smart-Turn v3.2 INT8 CPU ONNX, 8.68 MB) & optional Causal VAP ONNX.
+# SHA-256 verified at build time, automatically activating Rust `ort` neural EOT inference.
+# Pass `--build-arg ACOUSTIC_EOT_MODEL_URL=""` to skip download in offline builds.
+ARG ACOUSTIC_EOT_MODEL_URL="https://huggingface.co/pipecat-ai/smart-turn-v3/resolve/main/smart-turn-v3.2-cpu.onnx"
+ARG ACOUSTIC_EOT_MODEL_SHA256="2bb026316b14a660486a75b1733cd3fbab8c2fd0314dc9af7be49f8cca967e4f"
+ARG VAP_MODEL_URL=""
+ARG VAP_MODEL_SHA256=""
+RUN mkdir -p /models/eot /models/vap && \
+    if [ -n "$ACOUSTIC_EOT_MODEL_URL" ] && [ -n "$ACOUSTIC_EOT_MODEL_SHA256" ]; then \
+      curl -fsSL --retry 3 --retry-all-errors \
+        -o /models/eot/smart-turn.onnx "$ACOUSTIC_EOT_MODEL_URL" && \
+      printf '%s  /models/eot/smart-turn.onnx\n' "$ACOUSTIC_EOT_MODEL_SHA256" \
+        > /models/eot/smart-turn.onnx.sha256 && \
+      sha256sum -c /models/eot/smart-turn.onnx.sha256; \
+    fi && \
+    if [ -n "$VAP_MODEL_URL" ] && [ -n "$VAP_MODEL_SHA256" ]; then \
+      curl -fsSL --retry 3 --retry-all-errors \
+        -o /models/vap/causal-vap.onnx "$VAP_MODEL_URL" && \
+      printf '%s  /models/vap/causal-vap.onnx\n' "$VAP_MODEL_SHA256" \
+        > /models/vap/causal-vap.onnx.sha256 && \
+      sha256sum -c /models/vap/causal-vap.onnx.sha256; \
+    fi
+ENV ACOUSTIC_EOT_MODEL_PATH=/models/eot/smart-turn.onnx \
+    VAP_MODEL_PATH=/models/vap/causal-vap.onnx
+
 # Copy pre-built production node_modules from builder (already cleaned + patched)
 # This replaces the full pnpm install + cleanup + LiveKit patching that previously
 # ran in the production stage. The builder's pnpm store was warm, so the prod install
@@ -299,6 +337,9 @@ COPY --from=rust-builder /rust/rust-audio/*.node ./apps/rust-audio/
 # rust-perf native module (SIMD embeddings, LSH dedup, etc.)
 COPY apps/rust-perf/package.json apps/rust-perf/index.js apps/rust-perf/index.d.ts ./apps/rust-perf/
 COPY --from=rust-builder /rust/rust-perf/*.node ./apps/rust-perf/
+# ferni-media-plane out-of-process Rust audio sidecar (RUST_MEDIA_PLANE, off by default)
+COPY --from=rust-builder /rust/ferni-media-plane /usr/local/bin/ferni-media-plane
+ENV RUST_MEDIA_PLANE_BIN=/usr/local/bin/ferni-media-plane
 
 # Copy persona bundles (JSON, MD files needed at runtime)
 COPY --from=builder /app/src/personas/bundles/ ./dist/personas/bundles/
@@ -321,7 +362,7 @@ COPY apps/web/public/sounds/ ./sounds/
 # Create symlink so `ferni` command is available globally
 RUN ln -sf /app/dist/ferni-bundle/ferni /usr/local/bin/ferni && \
     chmod +x /app/dist/ferni-bundle/ferni /app/dist/ferni-bundle/ferni.js && \
-    echo "Ferni CLI installed:" && ferni --version || echo "(version check skipped)"
+    { printf 'Ferni CLI installed: '; ferni --version 2>&1 | head -c 200; echo ''; } || echo "(version check skipped)"
 
 # The commit this image was built from, read at boot (src/config/build-sha.ts) for
 # the EFFECTIVE_SETTINGS line and the Sentry release. lk agent deploy passes no
@@ -335,15 +376,41 @@ RUN { cp /tmp/build-meta/.build-sha /app/.build-sha 2>/dev/null || true; } && rm
 ENV NODE_ENV=production
 ENV PERSONA_ID=ferni
 
+# Cap Linux glibc per-thread malloc arenas so Rust/ONNX/LiveKit native threads stay well under 1 GB RSS
+ENV MALLOC_ARENA_MAX=2 \
+    MALLOC_MMAP_THRESHOLD_=131072 \
+    MALLOC_TRIM_THRESHOLD_=131072
+
+# Pin libuv & native ML thread pools for 4-vCPU / 8-GB LiveKit Cloud workers:
+# - UV_THREADPOOL_SIZE=12: keeps Silero VAD (32 ms ONNX) from queuing behind async Smart-Turn/ECAPA/DNS/fs
+# - OMP/OPENBLAS/MKL/ORT=1: prevents OpenMP/ORT intra-op spin-wait oversubscription across concurrent calls
+# - RAYON_NUM_THREADS=2: caps Rust Rayon parallelism so Node main loop + LiveKit RTC keep CPU headroom
+ENV UV_THREADPOOL_SIZE=12 \
+    OMP_NUM_THREADS=1 \
+    OPENBLAS_NUM_THREADS=1 \
+    MKL_NUM_THREADS=1 \
+    ORT_INTRA_OP_NUM_THREADS=1 \
+    ORT_INTER_OP_NUM_THREADS=1 \
+    ORT_NUM_THREADS=1 \
+    RAYON_NUM_THREADS=2
+
 # Node.js process optimizations for voice agent stability and fast startup
 # - --max-old-space-size=3072: 3GB heap for voice processing
-# - --max-semi-space-size=128: Larger young generation for less frequent minor GC
+# - --max-semi-space-size=64: Balanced young generation without bloated idle RSS
 # - --no-warnings: Suppress deprecation warnings in production (saves ~50ms)
 # - --dns-result-order=ipv4first: Prefer IPv4 for faster DNS resolution
 # - --no-deprecation: Disable deprecation warnings
-ENV NODE_OPTIONS="--max-old-space-size=3072 --max-semi-space-size=128 --no-warnings --dns-result-order=ipv4first --no-deprecation"
+ENV NODE_OPTIONS="--max-old-space-size=3072 --max-semi-space-size=64 --no-warnings --dns-result-order=ipv4first --no-deprecation"
+
+# Run as non-root user in production
+RUN useradd --system --uid 1001 --create-home ferni && \
+    chown -R ferni:ferni /app
+USER ferni
 
 EXPOSE 8080
 
-# Run the voice agent
-CMD ["node", "dist/agent.js", "dev"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+  CMD sh -c 'curl -fsS "http://127.0.0.1:${PORT:-8080}/health" >/dev/null || exit 1'
+
+# Run the voice agent in production mode
+CMD ["node", "dist/agent.js", "start"]

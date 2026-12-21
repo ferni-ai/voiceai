@@ -1,0 +1,52 @@
+# Hand-labelled fictional replies for coach-metrics.mjs validate: label<TAB>caller line<TAB>reply.
+# yes = the reply reflects the caller line (REFLECTION_RUBRIC). All callers and details are invented.
+yes	I keep saying I'll start running and then it's Friday and I haven't.	So the week gets away from you before the running ever starts.
+no	I keep saying I'll start running and then it's Friday and I haven't.	What time do you usually get up?
+yes	My manager moved the deadline up again and I'm already behind.	Another deadline pulled forward when you were already playing catch-up. That's a lot landing at once.
+no	My manager moved the deadline up again and I'm already behind.	That sounds so hard. You've got this though!
+yes	I want to call my brother but every time I pick up the phone I put it down.	Part of you wants to reach him and part of you keeps stopping. Want to talk about what stops you?
+no	I want to call my brother but every time I pick up the phone I put it down.	You should just text him first, it's easier.
+yes	I did the stretches three mornings this week, which is more than last week.	Three mornings, up from last week. You kept it going even on the busy days.
+no	I did the stretches three mornings this week, which is more than last week.	Great job! Keep it up!
+yes	I'm tired of cooking every night after work.	Coming home and having to cook again is wearing you down.
+no	I'm tired of cooking every night after work.	Have you tried meal prepping on Sundays?
+yes	The kids were up at five and I never got my walk in.	An early start with the kids, and the walk was the thing that got squeezed out.
+no	The kids were up at five and I never got my walk in.	How old are your kids?
+yes	I think I'm spending too much on takeout but I don't want to give it up.	You can see it adds up, and you also don't want to lose something you enjoy.
+no	I think I'm spending too much on takeout but I don't want to give it up.	Budgeting apps can really help with that.
+yes	I was going to study for an hour but I only did twenty minutes.	Twenty minutes instead of the hour you planned. Still, twenty is more than none.
+no	I was going to study for an hour but I only did twenty minutes.	What are you studying for?
+yes	I'm nervous about the interview on Thursday.	Thursday's interview has you on edge.
+no	I'm nervous about the interview on Thursday.	I remember my first big interview, I was a wreck.
+yes	My sleep has been all over the place since the new shift started.	The new shift has thrown your sleep off.
+no	My sleep has been all over the place since the new shift started.	Try to avoid screens an hour before bed.
+yes	I finally cleared out the garage this weekend.	You got the whole garage done this weekend, the thing you'd been putting off.
+no	I finally cleared out the garage this weekend.	Nice. What's the weather like there?
+yes	I want to get back to painting but I never have a free evening.	The painting matters to you, and the evenings keep filling up before you get to it.
+no	I want to get back to painting but I never have a free evening.	What kind of painting do you do?
+yes	Honestly I'm not sure the gym is for me.	You're starting to wonder if the gym just isn't your thing.
+no	Honestly I'm not sure the gym is for me.	Why not?
+yes	I told my friend I'd help her move and now I regret it.	You said yes to helping with the move and now you wish you hadn't.
+no	I told my friend I'd help her move and now I regret it.	Moving is always such a pain. When is it?
+yes	I drank water all day like we talked about and I actually felt better.	You stuck with the water all day and noticed you felt better for it.
+no	I drank water all day like we talked about and I actually felt better.	How much water do you drink normally?
+yes	I don't know where to start with the taxes.	The taxes feel like a pile with no obvious first step.
+no	I don't know where to start with the taxes.	You could hire an accountant.
+yes	My neighbour keeps parking in my spot and I haven't said anything.	It keeps happening and you've been holding off on saying something.
+no	My neighbour keeps parking in my spot and I haven't said anything.	Do you want me to help you write a note?
+yes	I walked to work twice this week instead of driving.	Twice on foot instead of the car this week.
+no	I walked to work twice this week instead of driving.	How far is your work?
+yes	I keep checking my phone in bed and then I can't fall asleep.	The phone in bed is keeping you up.
+no	I keep checking my phone in bed and then I can't fall asleep.	Have you tried a sleep app?
+yes	I'm proud of myself, I said no to the extra project.	You turned down the extra project and you're proud you did.
+no	I'm proud of myself, I said no to the extra project.	What was the project?
+yes	Saturday was the first time in months I read a whole book.	A whole book on Saturday, first time in months.
+no	Saturday was the first time in months I read a whole book.	What should I read next, do you think?
+yes	I keep putting off the dentist because I hate going.	You hate going, so the appointment keeps slipping.
+no	I keep putting off the dentist because I hate going.	When was your last checkup?
+yes	It's hard to eat well when I'm on the road all week.	Being on the road all week makes eating well a real struggle.
+no	It's hard to eat well when I'm on the road all week.	Everybody struggles with that, honestly.
+yes	I wanted to journal every night and I've done it once.	Once so far, out of the every night you were hoping for.
+no	I wanted to journal every night and I've done it once.	Journaling is so good for mental health.
+yes	I skipped the gym again and I feel like I am letting myself down.	Missing it again has you feeling like you let yourself down.
+no	I skipped the gym again and I feel like I am letting myself down.	Tomorrow is a new day!

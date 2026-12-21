@@ -25,38 +25,28 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
+import {
+  CUSHION_TIMING,
+  addCushioning,
+  endRecovery,
+  getInterruptState,
+  resetInterruptState,
+  type CushionedResponse,
+  type InterruptPhase,
+  type InterruptState,
+} from './interrupt-core.js';
+
+export {
+  CUSHION_TIMING,
+  resetInterruptState,
+  type InterruptPhase,
+};
 
 const log = createLogger({ module: 'GracefulInterrupt' });
 
 // =============================================================================
 // TYPES
 // =============================================================================
-
-export type InterruptPhase = 'normal' | 'sensing' | 'trailing' | 'recovering';
-
-export interface InterruptState {
-  /** Current phase in interrupt handling */
-  phase: InterruptPhase;
-  /** When we started sensing an interrupt */
-  sensingStartedAt?: number;
-  /** What triggered the sensing */
-  sensingTrigger?: string;
-  /** Whether we've injected trailing already */
-  hasTrailed: boolean;
-  /** The last sentence fragment before interrupt */
-  lastFragment?: string;
-  /** User's emotional state during interrupt */
-  userEmotion?: string;
-}
-
-export interface CushionedResponse {
-  /** SSML with cushioning micro-pauses */
-  ssml: string;
-  /** Natural break points (character positions) */
-  breakPoints: number[];
-  /** Recommended chunk boundaries */
-  chunks: string[];
-}
 
 export interface RecoveryOptions {
   /** Was this a hard interrupt (wait/stop) or soft (just started talking)? */
@@ -83,27 +73,6 @@ export interface RecoverySsml {
 // =============================================================================
 // CONSTANTS
 // =============================================================================
-
-/**
- * Micro-pause durations for cushioning
- *
- * These are subtle but make cuts land softer. When speech is interrupted,
- * having a micro-pause nearby means the cut happens in a natural gap
- * rather than mid-syllable.
- *
- * Slightly longer than typical reading pauses - optimized for
- * voice AI where cuts can happen at any moment.
- */
-export const CUSHION_TIMING = {
-  /** Pause after commas (subtle breath) */
-  comma: 80,
-  /** Pause after periods (natural break) */
-  period: 120,
-  /** Pause after emotional words (processing moment) */
-  emotional: 100,
-  /** Pause at clause boundaries (thinking beat) */
-  clause: 90,
-};
 
 /**
  * How long to wait before considering user speech an interrupt signal
@@ -188,118 +157,6 @@ const TRAILING_SSML = [
   '<speed ratio="0.78"/><volume ratio="0.62"/>...<break time="90ms"/>',
   '<speed ratio="0.72"/><volume ratio="0.58"/>—<break time="85ms"/>',
 ];
-
-// =============================================================================
-// SESSION STATE
-// =============================================================================
-
-const sessionStates = new Map<string, InterruptState>();
-
-/**
- * Get or create interrupt state for a session
- */
-export function getInterruptState(sessionId: string): InterruptState {
-  if (!sessionStates.has(sessionId)) {
-    sessionStates.set(sessionId, {
-      phase: 'normal',
-      hasTrailed: false,
-    });
-  }
-  return sessionStates.get(sessionId)!;
-}
-
-/**
- * Reset interrupt state (call when session ends)
- */
-export function resetInterruptState(sessionId: string): void {
-  sessionStates.delete(sessionId);
-}
-
-// =============================================================================
-// CUSHIONING - Add micro-pauses throughout speech
-// =============================================================================
-
-/**
- * Add cushioning micro-pauses to response text.
- *
- * This makes ANY cut point softer because there's always
- * a tiny pause nearby. The pauses are imperceptible in normal
- * playback but prevent harsh mid-word cuts.
- *
- * @param text - The response text (may have SSML)
- * @returns Cushioned response with break points
- */
-export function addCushioning(text: string): CushionedResponse {
-  const breakPoints: number[] = [];
-  const chunks: string[] = [];
-
-  // Don't process if already heavily SSML'd
-  const ssmlDensity = (text.match(/<[^>]+>/g) || []).length / text.length;
-  if (ssmlDensity > 0.2) {
-    return {
-      ssml: text,
-      breakPoints: [],
-      chunks: [text],
-    };
-  }
-
-  let result = text;
-  const offset = 0;
-
-  // Add micro-pause after periods (sentence boundaries)
-  result = result.replace(/\.(\s+)(?=[A-Z])/g, (match, space) => {
-    const pause = `.<break time="${CUSHION_TIMING.period}ms"/>${space}`;
-    return pause;
-  });
-
-  // Add micro-pause after commas (clause boundaries)
-  result = result.replace(/,(\s+)/g, (match, space) => {
-    const pause = `,<break time="${CUSHION_TIMING.comma}ms"/>${space}`;
-    return pause;
-  });
-
-  // Add micro-pause after em dashes (thought breaks)
-  result = result.replace(/—(\s*)/g, (match, space) => {
-    const pause = `—<break time="${CUSHION_TIMING.clause}ms"/>${space || ''}`;
-    return pause;
-  });
-
-  // Track break points for chunking
-  const breakRegex = /<break time="\d+ms"\/>/g;
-  let breakMatch;
-  while ((breakMatch = breakRegex.exec(result)) !== null) {
-    breakPoints.push(breakMatch.index);
-  }
-
-  // Split into chunks at sentence boundaries
-  const sentencePattern = /[.!?]+\s*(?=<break|$|[A-Z])/g;
-  let lastIndex = 0;
-  let sentenceMatch;
-  while ((sentenceMatch = sentencePattern.exec(result)) !== null) {
-    const endIndex = sentenceMatch.index + sentenceMatch[0].length;
-    chunks.push(result.slice(lastIndex, endIndex));
-    lastIndex = endIndex;
-  }
-  if (lastIndex < result.length) {
-    chunks.push(result.slice(lastIndex));
-  }
-
-  log.debug(
-    {
-      originalLength: text.length,
-      cushionedLength: result.length,
-      breakPoints: breakPoints.length,
-      chunks: chunks.length,
-    },
-    'Added cushioning micro-pauses'
-  );
-
-  return {
-    ssml: result,
-    breakPoints,
-    chunks: chunks.filter((c) => c.trim().length > 0),
-  };
-}
 
 // =============================================================================
 // PRE-EMPTIVE TRAILING - Sense interrupt and fade BEFORE cut
@@ -456,19 +313,6 @@ export function getRecoverySsml(sessionId: string, options: RecoveryOptions): Re
   );
 
   return result;
-}
-
-/**
- * Mark the end of recovery phase (call after first response sentence)
- */
-export function endRecovery(sessionId: string): void {
-  const state = getInterruptState(sessionId);
-  if (state.phase === 'recovering') {
-    state.phase = 'normal';
-    state.hasTrailed = false;
-    state.sensingStartedAt = undefined;
-    state.sensingTrigger = undefined;
-  }
 }
 
 // =============================================================================

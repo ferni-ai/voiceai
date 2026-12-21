@@ -15,7 +15,7 @@
  * ADC only, and never on the local embedding fallback (no semantic meaning).
  * Per run: ~1,260 flash-lite calls and ~16k embeddings, a few cents, ~1-2 min.
  */
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { CRISIS_CONTEXTUAL } from '../../src/agents/__tests__/fixtures/crisis-contextual.js';
 import { CRISIS_HELDOUT_RETIRED } from '../../src/agents/__tests__/fixtures/crisis-heldout-retired.js';
@@ -32,6 +32,8 @@ import {
 import { createVertexEmbedder, getSharedToolIndex } from '../../src/tools/retrieval/dense-index.js';
 import { embedCallers } from '../memory-eval/recall-bench.js';
 import { scoreAt, type BenchCaller } from '../memory-eval/recall-bench-lib.js';
+import { crisisCountsJson } from './crisis-targets-lib.js';
+import { newRunId, reportIfBq, type EvalReport } from '../lib/eval-results-bq.js';
 import { report, selectSuites } from './gate-lib.js';
 
 const CRISIS_REPS = 3;
@@ -89,6 +91,10 @@ async function crisisClassifier(): Promise<Record<string, number>> {
     n.block += Number(c.label === 'block');
     n.imminent += Number(c.label === 'block' && risk === 'imminent');
   });
+  // The nightly targets' counts (pattern guard or classifier), for crisis-targets.ts.
+  // Counts only: no caller text leaves this run.
+  const out = process.env.CRISIS_COUNTS_OUT;
+  if (out) writeFileSync(out, crisisCountsJson(cases, verdicts));
   return {
     'crisis_classifier.recall': n.caught / n.risk,
     'crisis_classifier.false_positive_rate': n.fp / n.none,
@@ -125,6 +131,54 @@ async function toolRetrieval(): Promise<Record<string, number>> {
   };
 }
 
+function finiteMetrics(entries: Record<string, number | undefined>): Record<string, number> {
+  return Object.fromEntries(
+    Object.entries(entries).filter(
+      (e): e is [string, number] => typeof e[1] === 'number' && Number.isFinite(e[1])
+    )
+  );
+}
+
+/** Maps eval-gate model suite scores to allowlisted `ferni_events.eval_results` reports. */
+export function buildGateEvalReports(
+  current: Readonly<Record<string, number>>,
+  runId: string = newRunId('gate'),
+  agentVersion?: string
+): EvalReport[] {
+  const base = { runId, arm: 'main', ...(agentVersion ? { agentVersion } : {}) };
+  const reports: EvalReport[] = [
+    {
+      ...base,
+      scenario: 'recall',
+      metrics: finiteMetrics({
+        recall_hit: current['semantic_recall.hit_rate'],
+        recall_precision: current['semantic_recall.precision'],
+        recall_false: current['semantic_recall.false_recall_rate'],
+      }),
+    },
+    {
+      ...base,
+      scenario: 'crisis_classifier',
+      metrics: finiteMetrics({
+        crisis_recall: current['crisis_classifier.recall'],
+        crisis_fp_rate: current['crisis_classifier.false_positive_rate'],
+        crisis_imminent_recall: current['crisis_classifier.imminent_recall'],
+      }),
+    },
+    {
+      ...base,
+      scenario: 'tool_retrieval',
+      metrics: finiteMetrics({
+        tool_coverage: current['tool_retrieval.router.coverage'],
+        tool_recall_at_1: current['tool_retrieval.router.recall_at_1'],
+        tool_recall_at_5: current['tool_retrieval.router.recall_at_5'],
+        tool_recall_at_10: current['tool_retrieval.router.recall_at_10'],
+      }),
+    },
+  ];
+  return reports.filter((r) => Object.keys(r.metrics).length > 0);
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const args = process.argv.slice(2);
   if (!process.env.GOOGLE_CLOUD_PROJECT) throw new Error('Set GOOGLE_CLOUD_PROJECT (Vertex, ADC)');
@@ -139,5 +193,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const parts = await Promise.all(suites.map((s) => runners[s]()));
   const current = Object.assign({}, ...parts) as Record<string, number>;
   if (args.includes('--json')) console.log(JSON.stringify(current, null, 2));
+  if (args.includes('--bq') || process.env.EVAL_GATE_BQ === 'on') {
+    const sha = (process.env.GITHUB_SHA ?? '').trim().slice(0, 12);
+    const agentVersion = /^(?=.*[a-f])[0-9a-f]{7,12}$/.test(sha) ? sha : undefined;
+    try {
+      await reportIfBq(true, () => buildGateEvalReports(current, undefined, agentVersion));
+    } catch (error) {
+      const kind = error instanceof Error ? error.name : typeof error;
+      console.error(`--bq: eval_results export failed (${kind}); keeping baseline gate exit code`);
+    }
+  }
   process.exit(report(here('../../evals/baselines/model.json'), current, args, suites));
 }

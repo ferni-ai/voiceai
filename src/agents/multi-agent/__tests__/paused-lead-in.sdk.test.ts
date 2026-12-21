@@ -1,6 +1,6 @@
 /**
  * A look-up whose lead-in is paused by the caller's own last words comes back,
- * and the answer still plays (PAUSE_RESUME_WATCHDOG, patches/@livekit__agents@1.9.3.patch).
+ * and the answer still plays (PAUSE_RESUME_WATCHDOG, patches/@livekit__agents@1.11.1.patch).
  *
  * Prod canary 2026-10-21 11:39:03Z (voiceai-evidence/capability-sweep-2026-10-21/prod-canary,
  * lookups call): ink ended the turn while VAD was still in the caller's speech segment

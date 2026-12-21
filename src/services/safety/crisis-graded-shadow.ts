@@ -15,6 +15,7 @@
 
 import { setImmediate } from 'node:timers';
 
+import { errorFields } from '../../utils/error-class.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { crisisTurnOf } from './crisis-call-risk.js';
 import { turnVerdicts, type CrisisVerdict } from './crisis-classifier.js';
@@ -36,6 +37,7 @@ export type GradedResponseMode = 'off' | 'shadow';
 let liveWarned = false;
 
 /** A warning that can't throw: a logger failure never reaches a crisis decision. */
+/** A failure logs errorFields: the class and status, never a message (it can quote the call). */
 function warnQuietly(fields: Record<string, unknown>, message: string): void {
   try {
     log.warn(fields, message);
@@ -135,7 +137,7 @@ function gradeNow(input: GradeInput, now: number): void {
     expectReply(input, grade, now);
     log.info(gradeLine(input, grade), 'CRISIS_GRADE');
   } catch (error) {
-    warnQuietly({ error: String(error) }, 'CRISIS_GRADE failed');
+    warnQuietly(errorFields(error), 'CRISIS_GRADE failed');
   }
 }
 
@@ -150,7 +152,7 @@ export function shadowGrade(input: GradeInput, env: Env = process.env): void {
     const kept = { ...input, earlier: [...input.earlier], reads: input.reads && [...input.reads] };
     setImmediate(() => gradeNow(kept, now));
   } catch (error) {
-    warnQuietly({ error: String(error) }, 'CRISIS_GRADE failed');
+    warnQuietly(errorFields(error), 'CRISIS_GRADE failed');
   }
 }
 
@@ -181,7 +183,7 @@ export function noteSpokenLifeline(
       'CRISIS_LIFELINE_SPOKEN'
     );
   } catch (error) {
-    warnQuietly({ error: String(error) }, 'CRISIS_LIFELINE_SPOKEN failed');
+    warnQuietly(errorFields(error), 'CRISIS_LIFELINE_SPOKEN failed');
   }
 }
 
@@ -230,7 +232,7 @@ export function shadowPipelineGrade(
     const at = { main, detection, verdict, reads, priorRisk, screen, call, voice };
     shadowGrade({ source: 'pipeline', ...at, ...input }, env);
   };
-  graded().catch((error: unknown) => warnQuietly({ error: String(error) }, 'CRISIS_GRADE failed'));
+  graded().catch((error: unknown) => warnQuietly(errorFields(error), 'CRISIS_GRADE failed'));
 }
 
 /** For tests. */

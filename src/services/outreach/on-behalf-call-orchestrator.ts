@@ -16,15 +16,18 @@ import type {
   ResolvedContact,
 } from '../../tools/domains/telephony/types.js';
 import { registerOnBehalfCallInitiator } from '../../tools/domains/telephony/call-on-behalf.js';
+import { bindConciergeCallBridge } from './concierge-bridge.js';
 import { selectScript, buildCallScript } from '../../tools/domains/telephony/scripts/index.js';
 import {
   checkCallCompliance,
   generateComplianceScript,
 } from '../../tools/domains/telephony/compliance.js';
 import { callOpeningDialOptions } from '../../config/call-opening-flag.js';
+import { flagOn } from '../../config/env-flag.js';
 import { trackOutboundCall } from './outbound-call-tracker.js';
 import { noteDialled } from './dial-marker.js';
-import { onBehalfDispatchFor, signOnBehalfDispatch } from './on-behalf-dispatch.js';
+import { onBehalfDispatchFor, onBehalfRoom, signOnBehalfDispatch } from './on-behalf-dispatch.js';
+import { withPriorCalls } from './prior-calls.js';
 import { holdForCallHours } from './deferred-calls.js';
 import { assertNotOptedOut } from './first-dial-opt-out.js';
 import { awaitAgent, endCallWithNoAgent, isAgentNotJoined } from './agent-join.js';
@@ -171,23 +174,20 @@ class OnBehalfCallOrchestrator extends EventEmitter {
     // ==========================================================================
     let enrichedMessage: EnrichedMessage | undefined;
 
-    // Only enrich for personal calls with brief purposes
-    if (request.callType === 'personal' && this.shouldEnrichMessage(request.purpose)) {
+    // Only enrich for personal calls with brief purposes. CALL_VOICEMAIL_THEIR_WORDS: nothing reads
+    // it (the voicemail words the user's message itself), so no model call before dialing.
+    if (
+      request.callType === 'personal' &&
+      !flagOn('CALL_VOICEMAIL_THEIR_WORDS') &&
+      this.shouldEnrichMessage(request.purpose)
+    ) {
       log.info({ chars: request.purpose.length }, 'Enriching the message for delivery');
 
       const enrichmentContext: EnrichmentContext = {
         originalMessage: request.purpose,
-        relationship: {
-          contactName: contact.name,
-          relationship: contact.relationship || 'friend',
-        },
-        sender: {
-          userName: request.userName,
-        },
-        settings: {
-          isVoicemail: false,
-          maxLength: 'medium',
-        },
+        relationship: { contactName: contact.name, relationship: contact.relationship || 'friend' },
+        sender: { userName: request.userName },
+        settings: { isVoicemail: false, maxLength: 'medium' },
       };
 
       enrichedMessage = await enrichMessage(enrichmentContext);
@@ -202,7 +202,7 @@ class OnBehalfCallOrchestrator extends EventEmitter {
     }
 
     // The user's own request, relayed in the third person (outbound-call-context.ts); the enriched
-    // message ("Hey Alex! It's Sam...") is in their voice, so only the Twilio voicemail gets it.
+    // message ("Hey Alex! It's Sam...") is in their voice, so nothing on the call ever gets it.
     const { script: scriptTemplate, type: scriptType } = selectScript(contact, request.purpose);
 
     const script = buildCallScript(scriptTemplate, {
@@ -287,7 +287,7 @@ class OnBehalfCallOrchestrator extends EventEmitter {
     request: OnBehalfCallRequest,
     script: string
   ): Promise<string> {
-    const roomName = `onbehalf-${callId}`;
+    const roomName = onBehalfRoom(callId);
 
     // Store rich metadata for the agent
     const metadata = JSON.stringify({
@@ -353,12 +353,11 @@ class OnBehalfCallOrchestrator extends EventEmitter {
       // Determine agent name based on environment
       const agentName = process.env.AGENT_NAME || 'voice-agent';
 
-      // Dispatch the agent with full call context in metadata
+      // Dispatch the agent with full call context in metadata, signed whole (earlier calls too)
       // The agent will read this metadata and behave as an outbound caller
+      const dispatch = await withPriorCalls(onBehalfDispatchFor(callId, request, script));
       await agentDispatch.createDispatch(roomName, agentName, {
-        metadata: JSON.stringify(
-          signOnBehalfDispatch(onBehalfDispatchFor(callId, request, script))
-        ),
+        metadata: JSON.stringify(signOnBehalfDispatch(dispatch)),
       });
 
       log.info({ roomName, callId, agentName }, '✅ On-behalf agent dispatched successfully');
@@ -396,25 +395,25 @@ class OnBehalfCallOrchestrator extends EventEmitter {
     );
 
     try {
-      const { SipClient } = await import('livekit-server-sdk');
-      const sipClient = new SipClient(
-        this.config.livekitUrl,
-        this.config.livekitApiKey,
-        this.config.livekitApiSecret
-      );
-
-      // Create SIP participant - this makes LiveKit call out to the phone number
-      const sipParticipant = await sipClient.createSipParticipant(
-        this.config.sipTrunkId!,
-        e164Phone,
-        roomName,
+      const { dialGatedSipParticipant } = await import('./delivery/index.js');
+      const sipParticipant = await dialGatedSipParticipant(
         {
-          participantIdentity: `phone_${callId}`,
-          participantName: contact.name || 'Contact',
-          playDialtone: false, // Agent should speak, not dialtone
-          hidePhoneNumber: false,
-          ...callOpeningDialOptions(), // CALL_OPENING_AMD: ring until voicemail picks up
-        }
+          livekitUrl: this.config.livekitUrl,
+          livekitApiKey: this.config.livekitApiKey,
+          livekitApiSecret: this.config.livekitApiSecret,
+          trunkId: this.config.sipTrunkId!,
+          phone: e164Phone,
+          roomName,
+          userId: request.userId,
+          options: {
+            participantIdentity: `phone_${callId}`,
+            participantName: contact.name || 'Contact',
+            playDialtone: false, // Agent should speak, not dialtone
+            hidePhoneNumber: false,
+            ...callOpeningDialOptions(), // CALL_OPENING_AMD: ring until voicemail picks up
+          },
+        },
+        { toolId: 'callOnBehalf' }
       );
       noteDialled(request); // it rings now: a later throw never re-arms a held call (dial-marker.ts)
       log.info(
@@ -464,38 +463,37 @@ class OnBehalfCallOrchestrator extends EventEmitter {
       'Initiating Twilio call (fallback)'
     );
 
-    const response = await fetch(
-      `https://api.twilio.com/2010-04-01/Accounts/${this.config.twilioAccountSid}/Calls.json`,
+    const { initiateGatedTwilioCall } = await import('./delivery/index.js');
+    const { twilioAccountSid: accountSid, twilioAuthToken: authToken, twilioPhoneNumber: phoneNumber } = this.config; // prettier-ignore
+    const callRes = await initiateGatedTwilioCall(
       {
-        method: 'POST',
-        headers: {
-          Authorization: `Basic ${Buffer.from(`${this.config.twilioAccountSid}:${this.config.twilioAuthToken}`).toString('base64')}`,
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        body: new URLSearchParams({
-          To: e164Phone,
-          From: this.config.twilioPhoneNumber,
-          Twiml: twiml,
-          // Use the centralized Twilio webhook handler
+        to: e164Phone,
+        twiml,
+        credentials: { accountSid, authToken, phoneNumber },
+        userId: request.userId,
+        extraParams: {
           StatusCallback: `${this.config.webhookBaseUrl}/api/webhooks/call-status`,
           StatusCallbackEvent: ['initiated', 'ringing', 'answered', 'completed'].join(' '),
           StatusCallbackMethod: 'POST',
           MachineDetection: this.config.voicemailDetectionEnabled ? 'DetectMessageEnd' : 'Enable',
           MachineDetectionTimeout: '5',
           Timeout: this.config.maxRingSeconds.toString(),
-        }),
-      }
+        },
+      },
+      { toolId: 'callOnBehalf' }
     );
 
-    if (!response.ok) {
-      const error = await response.text();
-      throw new Error(`Twilio error: ${response.status} - ${error}`);
+    if (!callRes.ok) {
+      const msg = callRes.blocked
+        ? callRes.error || 'Blocked by ActionGate'
+        : `Twilio error: ${callRes.status} - ${callRes.error}`;
+      throw new Error(msg);
     }
     noteDialled(request); // Twilio accepted the call: it rings now (dial-marker.ts)
-    const data = (await response.json()) as { sid: string };
+    const callSid = callRes.sid || '';
 
     // Track the call so the webhook handler can link Twilio CallSid to our context
-    trackOutboundCall(data.sid, {
+    trackOutboundCall(callSid, {
       callId,
       userId: request.userId,
       contactName: request.resolvedContact?.name || 'Unknown',
@@ -506,7 +504,7 @@ class OnBehalfCallOrchestrator extends EventEmitter {
       startedAt: new Date().toISOString(),
     });
 
-    return { callSid: data.sid };
+    return { callSid };
   }
 
   private generateSipBridgeTwiml(roomName: string): string {
@@ -752,18 +750,16 @@ class OnBehalfCallOrchestrator extends EventEmitter {
   }
 }
 
-// ============================================================================
 // SINGLETON
-// ============================================================================
-
 let orchestratorInstance: OnBehalfCallOrchestrator | null = null;
-
 export function getOnBehalfCallOrchestrator(
   config?: Partial<OnBehalfCallConfig>
 ): OnBehalfCallOrchestrator {
   if (!orchestratorInstance) {
     orchestratorInstance = new OnBehalfCallOrchestrator(config);
-    registerOnBehalfCallInitiator(orchestratorInstance.initiateCall.bind(orchestratorInstance));
+    const init = orchestratorInstance.initiateCall.bind(orchestratorInstance);
+    registerOnBehalfCallInitiator(init);
+    bindConciergeCallBridge(init);
   }
   return orchestratorInstance;
 }

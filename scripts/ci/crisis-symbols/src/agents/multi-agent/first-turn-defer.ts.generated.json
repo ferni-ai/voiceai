@@ -1,0 +1,44 @@
+{
+  "exported": [
+    "FirstTurnDeferral",
+    "MAX_DEFER_MS",
+    "SESSION_END_WAIT_MS",
+    "SPEAKING_SETTLE_MS",
+    "deferFirstTurn",
+    "deferralForSession",
+    "firstTurnDeferEnabled",
+    "hadUserTurn",
+    "hasSafetySignal",
+    "noteUserTurn",
+    "resetTurnPipelineWarm",
+    "turnPipelineWarm"
+  ],
+  "screened": [
+    "FirstTurnDeferral",
+    "MAX_DEFER_MS",
+    "SESSION_END_WAIT_MS",
+    "SPEAKING_SETTLE_MS",
+    "deferFirstTurn",
+    "deferralForSession",
+    "firstTurnDeferEnabled",
+    "hadUserTurn",
+    "hasSafetySignal",
+    "noteUserTurn",
+    "resetTurnPipelineWarm",
+    "turnPipelineWarm"
+  ],
+  "previouslyScreened": [
+    "FirstTurnDeferral",
+    "MAX_DEFER_MS",
+    "SESSION_END_WAIT_MS",
+    "SPEAKING_SETTLE_MS",
+    "deferFirstTurn",
+    "deferralForSession",
+    "firstTurnDeferEnabled",
+    "hadUserTurn",
+    "hasSafetySignal",
+    "noteUserTurn",
+    "resetTurnPipelineWarm",
+    "turnPipelineWarm"
+  ]
+}

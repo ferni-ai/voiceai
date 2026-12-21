@@ -1,0 +1,29 @@
+{
+  "exported": [
+    "SAFETY_NOTE",
+    "addCrisisOverride",
+    "addSafetyNote",
+    "carriesCrisisOverride",
+    "carriesSafety",
+    "isSafetyCategory",
+    "safetyExtra"
+  ],
+  "screened": [
+    "SAFETY_NOTE",
+    "addCrisisOverride",
+    "addSafetyNote",
+    "carriesCrisisOverride",
+    "carriesSafety",
+    "isSafetyCategory",
+    "safetyExtra"
+  ],
+  "previouslyScreened": [
+    "SAFETY_NOTE",
+    "addCrisisOverride",
+    "addSafetyNote",
+    "carriesCrisisOverride",
+    "carriesSafety",
+    "isSafetyCategory",
+    "safetyExtra"
+  ]
+}

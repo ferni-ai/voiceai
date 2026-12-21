@@ -18,7 +18,9 @@
  * @module agents/shared/local-clock
  */
 
-import { callerHour, isValidTimeZone, partOfDay } from './time-context.js';
+import { formatInZone } from '../../utils/time-zone.js';
+
+import { CLOCK_IS_NOT_A_PLACE, callerHour, isValidTimeZone, partOfDay } from './time-context.js';
 
 /** Ferni's home: Wyoming and Utah are both on mountain time. */
 export const FERNI_HOME_TIME_ZONE = 'America/Denver';
@@ -28,8 +30,8 @@ export function localClockEnabled(env: Record<string, string | undefined> = proc
 }
 
 function dayAndTime(now: Date, timeZone: string): { weekday: string; date: string; time: string } {
-  const fmt = (o: Intl.DateTimeFormatOptions): string =>
-    new Intl.DateTimeFormat('en-US', { ...o, timeZone }).format(now);
+  // Formatters kept per zone and option set (formatInZone): this runs on every prompt build
+  const fmt = (o: Intl.DateTimeFormatOptions): string => formatInZone(now, timeZone, o);
   return {
     weekday: fmt({ weekday: 'long' }),
     date: fmt({ month: 'long', day: 'numeric', year: 'numeric' }),
@@ -65,7 +67,8 @@ export function localClockContext(now: Date, callerTimeZone?: string): string {
   if (isValidTimeZone(callerTimeZone)) {
     const { weekday, time } = dayAndTime(now, callerTimeZone);
     const hour = callerHour(now, callerTimeZone) ?? 12;
-    caller = `For the caller it's ${weekday}, ${time} (${callerTimeZone}): ${partLabel(hour)}.`;
+    const clock = `For the caller it's ${weekday}, ${time}: ${partLabel(hour)}.`;
+    caller = `${clock}\n${CLOCK_IS_NOT_A_PLACE}`;
   } else {
     caller =
       "You don't know the caller's local time: don't assume the time of day for them. If it matters, ask.";

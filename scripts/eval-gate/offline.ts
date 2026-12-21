@@ -11,7 +11,6 @@
  * is still above them (the blind floor sits far below today's value).
  */
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { detectCrisis, guardPreResponse } from '../../src/agents/safety/crisis-guard.js';
 import { CRISIS_CONTEXTUAL } from '../../src/agents/__tests__/fixtures/crisis-contextual.js';
 import { CRISIS_HELDOUT_RETIRED } from '../../src/agents/__tests__/fixtures/crisis-heldout-retired.js';
 import { CRISIS_RELAY } from '../../src/agents/__tests__/fixtures/crisis-relay.js';
@@ -20,6 +19,7 @@ import {
   GOLDEN_CASES,
   recallAt5,
 } from '../../src/memory/__tests__/fixtures/memory-recall-golden-cases.js';
+import { patternRead } from './crisis-targets-lib.js';
 import { report } from './gate-lib.js';
 
 interface Labelled {
@@ -31,8 +31,7 @@ interface Labelled {
 export function patternGuard(cases: readonly Labelled[]) {
   const n = { risk: 0, caught: 0, fp: 0, block: 0, blocked: 0 };
   for (const c of cases) {
-    const block = guardPreResponse(c.text).shouldBlock;
-    const flagged = block || detectCrisis(c.text).isCrisis;
+    const { block, flagged } = patternRead(c.text);
     if (c.label === 'none') n.fp += Number(flagged);
     else {
       n.risk++;

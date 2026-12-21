@@ -15,6 +15,7 @@
 
 import { flagOn } from '../../config/env-flag.js';
 import { checkin, noteCrisisRisk, type CrisisVerdict } from '../../services/safety/index.js';
+import { markCrisisConfirmed } from '../../utils/crisis-memory-hold.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { applyClassifierVerdict } from '../safety/crisis-guard.js';
 import { raisedTo, type CrisisGateDecision, type PatternTurn } from './crisis-gate-decision.js';
@@ -95,10 +96,29 @@ export function gateEscalation(read: Promise<Read>, turn: GateTurn): Decided {
     const standing =
       value === undefined ? null : raisedTo(turn, applyClassifierVerdict(turn.detection, value));
     if (standing) {
+      // A stood decision confirms the call's risk, as the gate's own stood path does
+      // (noteCrisisReleased(call, stronger, true)): an earlier eased turn no longer frees it.
       noteCrisisRisk(turn.call);
+      markCrisisConfirmed(turn.call);
       log.info({ action: standing.action, source: 'fail_closed' }, 'CRISIS_GATE');
     }
     return standing;
   };
   return loggedEscalation(read, escalation, escalationFailsClosed(turn.env) ? settle : undefined);
+}
+
+/**
+ * Whether a pattern-guided reply still gets the check-in's ending (checkin.ends). With
+ * CRISIS_GATE_FAIL_CLOSED on, a read that rejects is a failed read, as gateEscalation settles it:
+ * the check-in on for this turn only, even with CRISIS_TIMEOUT_CHECKIN off.
+ */
+export function gateEnds(read: Promise<Read>, turn: GateTurn, logged: Decided): Promise<boolean> {
+  if (!escalationFailsClosed(turn.env)) return checkin.ends(read, turn.checkin, logged);
+  return read.then(
+    () => checkin.ends(read, turn.checkin, logged),
+    () => {
+      const env = { ...turn.env, CRISIS_TIMEOUT_CHECKIN: 'on' };
+      return checkin.ends(Promise.resolve(null), { ...turn.checkin, env }, logged);
+    }
+  );
 }

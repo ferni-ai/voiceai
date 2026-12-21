@@ -3,7 +3,7 @@
  * optional replicated (custom) voice from a 10-20s sample.
  *
  * The last describe block runs the real, patched plugin code
- * (patches/@livekit__agents-plugin-google@1.9.3.patch). It fails on an
+ * (patches/@livekit__agents-plugin-google@1.11.1.patch). It fails on an
  * unpatched install, which is the point: an SDK upgrade that drops the patch
  * must break this test, not silently fall back to a prebuilt voice.
  */
@@ -62,6 +62,7 @@ describe('buildNativeAudioModelOptions', () => {
     expect(opts.inputAudioTranscription).toEqual({});
     expect(opts.outputAudioTranscription).toEqual({});
     expect(opts.voiceConfig).toBeUndefined();
+    expect(opts.toolBehavior).toBe('BLOCKING');
   });
 
   it('carries the replicated voice config through', () => {
@@ -176,6 +177,15 @@ describe('patched @livekit/agents-plugin-google', () => {
       _tools: undefined,
     });
     expect(config.speechConfig.voiceConfig).toEqual(voiceConfig);
+  });
+
+  it('keeps tool calls blocking on gemini-3.8-live, where 1.11 defaults to NON_BLOCKING', async () => {
+    const { RealtimeModel } = await loadRealtimeApi();
+    const { model, toolBehavior } = buildNativeAudioModelOptions({}, 'x');
+    expect(new RealtimeModel({ apiKey: 'test', model })._options.toolBehavior).toBe('NON_BLOCKING');
+    expect(new RealtimeModel({ apiKey: 'test', model, toolBehavior })._options.toolBehavior).toBe(
+      'BLOCKING'
+    );
   });
 
   it('still falls back to the prebuilt voice when no voiceConfig is given', async () => {

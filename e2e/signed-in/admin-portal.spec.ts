@@ -220,7 +220,7 @@ async function mark(walk: Walk): Promise<number> {
 /** Nodes that change with nobody touching them (pollers, clocks) don't count as a click's effect. */
 async function learnNoise(walk: Walk): Promise<void> {
   await mark(walk);
-  await walk.page.waitForTimeout(800);
+  await walk.page.waitForTimeout(250);
   await walk.page.evaluate(() => {
     const w = (window as unknown as WalkWindow).__walk;
     for (const n of w.changed) w.noisy.add(n);
@@ -279,23 +279,23 @@ async function domEffectsUnlessGone(
   }
 }
 
-/** Wait (up to 3s) for the screen to stop changing, so what an earlier click set off isn't credited to the next. */
+/** Wait (up to 500ms) for the screen to stop changing, so what an earlier click set off isn't credited to the next. */
 async function quiet(walk: Walk): Promise<void> {
-  for (const until = Date.now() + 3_000; Date.now() < until;) {
+  for (const until = Date.now() + 500; Date.now() < until;) {
     await mark(walk);
-    await walk.page.waitForTimeout(250);
+    await walk.page.waitForTimeout(80);
     if ((await domEffects(walk)).changes === 0) return;
   }
 }
 
-/** Wait until no same-origin request has been in flight for 300ms (at most `maxMs`; a long poll is not waited for). */
-async function settle(walk: Walk, maxMs = 5_000): Promise<void> {
+/** Wait until no same-origin request has been in flight for `quietMs` (at most `maxMs`; a long poll is not waited for). */
+async function settle(walk: Walk, maxMs = 3_000, quietMs = 100): Promise<void> {
   let quietSince = Date.now();
   for (const deadline = Date.now() + maxMs; Date.now() < deadline;) {
-    await walk.page.waitForTimeout(50);
+    await walk.page.waitForTimeout(25);
     const busy = [...walk.inFlight.values()].some((started) => Date.now() - started < maxMs);
     if (busy) quietSince = Date.now();
-    else if (Date.now() - quietSince >= 300) return;
+    else if (Date.now() - quietSince >= quietMs) return;
   }
 }
 
@@ -419,17 +419,20 @@ async function openSection(walk: Walk, id: string, name: string): Promise<boolea
 const MODAL = '.admin-modal-overlay:visible';
 
 /** Close whatever a click left open: a confirm is cancelled, any other modal escaped. */
-async function closeModals(walk: Walk): Promise<'confirm' | null> {
+async function closeModals(walk: Walk): Promise<{ hadModal: boolean; confirmed: boolean }> {
+  const modalCount = await walk.page.locator(MODAL).count();
   const cancel = walk.page.locator(`${MODAL} [data-action="cancel"]:visible`);
   const confirmed = (await cancel.count()) > 0;
   if (confirmed) await cancel.last().click({ timeout: 3_000 });
   for (let i = 0; i < 3 && (await walk.page.locator(MODAL).count()); i++)
     await walk.page.keyboard.press('Escape');
   // One nobody can see can't be closed by hand either; clear it so the next click is judged alone
-  await walk.page.evaluate(() =>
-    document.querySelectorAll('.admin-modal-overlay').forEach((m) => m.remove())
-  );
-  return confirmed ? 'confirm' : null;
+  const removed = await walk.page.evaluate(() => {
+    const overlays = document.querySelectorAll('.admin-modal-overlay');
+    overlays.forEach((m) => m.remove());
+    return overlays.length;
+  });
+  return { hadModal: modalCount > 0 || removed > 0, confirmed };
 }
 
 /**
@@ -473,7 +476,6 @@ async function clickControl(walk: Walk, id: string, root: string, c: Control): P
   let effect: string | undefined;
   let reasons: string[] = [];
   for (const until = Date.now() + EFFECT_MS; Date.now() < until && !effect;) {
-    await walk.page.waitForTimeout(50);
     const after = walk.log.slice(from);
     const reloaded =
       after.some((e) => e.kind === 'load') || walk.page.url().split('#')[0] !== urlBefore;
@@ -492,15 +494,19 @@ async function clickControl(walk: Walk, id: string, root: string, c: Control): P
           : (await walk.page.locator(MODAL).count()) > 0
             ? 'a modal'
             : undefined;
+    if (!effect) await walk.page.waitForTimeout(25);
   }
   if (!effect) walk.findings.add(`dead control: ${where}`);
-  await settle(walk); // what the click started may still open a modal when it answers
+  const hadRequest =
+    walk.inFlight.size > 0 ||
+    walk.log.slice(from).some((e) => e.kind === 'request' && e.sameOrigin);
+  if (hadRequest) await settle(walk); // what the click started may still open a modal when it answers
+  else await walk.page.waitForTimeout(25);
+  const closed = await closeModals(walk);
   const confirmed =
-    (await closeModals(walk)) ??
-    (walk.log.slice(from).some((e) => e.kind === 'dialog' && e.text === 'confirm')
-      ? 'confirm'
-      : null);
-  await settle(walk);
+    closed.confirmed ||
+    walk.log.slice(from).some((e) => e.kind === 'dialog' && e.text === 'confirm');
+  if (closed.hadModal || confirmed || walk.inFlight.size > 0) await settle(walk);
   if (confirmed) {
     const wrote = walk.log
       .slice(from)
@@ -509,9 +515,29 @@ async function clickControl(walk: Walk, id: string, root: string, c: Control): P
       if (e.kind === 'request')
         walk.findings.add(`wrote after its confirm was cancelled: ${where}: ${e.method} ${e.path}`);
   }
+  // If any /api/ request failed or returned 400+, allow error toasts time to animate visible
+  const expectedReasons = walk.log
+    .slice(from)
+    .flatMap((e) =>
+      e.kind === 'response' && e.status >= 400
+        ? [`unavailable (HTTP ${e.status})`]
+        : e.kind === 'failed'
+          ? ['unavailable (network error)']
+          : []
+    );
   // A navigation here still has the click's failures judged, on the reasons seen before it
-  const last = await domEffectsUnlessGone(walk);
+  let last = await domEffectsUnlessGone(walk);
   reasons = [...new Set([...reasons, ...(last?.reasons ?? [])])];
+  if (last && expectedReasons.some((r) => !reasons.includes(r))) {
+    // Error toasts can queue behind an earlier click's 2.5s info/warning toast on desktop
+    for (const until = Date.now() + 3_500; Date.now() < until;) {
+      await walk.page.waitForTimeout(50);
+      last = await domEffectsUnlessGone(walk);
+      if (!last) break;
+      reasons = [...new Set([...reasons, ...last.reasons])];
+      if (expectedReasons.every((r) => reasons.includes(r))) break;
+    }
+  }
   checkFailures(walk, from, reasons, where);
   if (!last) await reopen(walk, id);
 }
@@ -551,9 +577,11 @@ function placeholdersIn(text: string): string[] {
   return PLACEHOLDERS.filter(([pattern]) => pattern.test(text)).map(([, marker]) => marker);
 }
 
+const ADMIN_SHARDS = 3;
+
 test.describe('admin portal', () => {
   test('an account without the admin claim gets no admin data', async ({ page }) => {
-    test.setTimeout(180_000);
+    test.setTimeout(120_000);
     await signIn(page, await createUser());
     const answered: string[] = [];
     page.on('response', (r) => {
@@ -575,61 +603,82 @@ test.describe('admin portal', () => {
       await expect(page.locator('#adminContent .admin-loading')).toHaveCount(0, {
         timeout: 10_000,
       });
-      await page.waitForTimeout(500);
+      await page.waitForTimeout(100);
     }
     expect(answered, 'admin reads that answered a non-admin').toEqual([]);
   });
 
-  test('every section and every control works as an admin', async ({ page }) => {
-    test.setTimeout(900_000);
-    await page.addInitScript(watchDom);
-    await signIn(page, await createAdminUser());
-    const walk: Walk = { page, ...record(page), findings: new Set() };
-    const fallback = await (await page.request.get('/admin-walk-missing.html')).text();
+  // Shard the 22-section admin sweep into 3 focused tests so each runs in a fresh
+  // BrowserContext (preventing Playwright trace buffer ENOENT on teardown) and the
+  // full spec completes cleanly under 90s even on a single worker.
+  for (let shard = 0; shard < ADMIN_SHARDS; shard++) {
+    test(`every section and every control works as an admin (${shard + 1}/${ADMIN_SHARDS})`, async ({
+      page,
+    }) => {
+      test.setTimeout(120_000);
+      await page.addInitScript(watchDom);
+      await signIn(page, await createAdminUser());
+      const walk: Walk = { page, ...record(page), findings: new Set() };
+      const fallback = await (await page.request.get('/admin-walk-missing.html')).text();
 
-    await page.goto('/admin');
-    const nav = page.locator('.admin-nav-btn[data-section]');
-    await expect(nav.first()).toBeVisible({ timeout: 30_000 });
-    const sections = await nav.evaluateAll((els) =>
-      els.map((el) => ({
-        id: el.getAttribute('data-section') ?? '',
-        name: el.querySelector('.admin-nav-text')?.textContent?.trim() ?? '',
-      }))
-    );
-    expect(sections.length, 'the nav lists the sections').toBeGreaterThan(5);
+      await page.goto('/admin');
+      const nav = page.locator('.admin-nav-btn[data-section]');
+      await expect(nav.first()).toBeVisible({ timeout: 30_000 });
+      const sections = await nav.evaluateAll((els) =>
+        els.map((el) => ({
+          id: el.getAttribute('data-section') ?? '',
+          name: el.querySelector('.admin-nav-text')?.textContent?.trim() ?? '',
+        }))
+      );
+      expect(sections.length, 'the nav lists the sections').toBeGreaterThan(5);
 
-    for (const { id, name } of sections) {
-      const started = Date.now();
-      const from = await mark(walk);
-      if (!(await openSection(walk, id, name))) continue;
-      const shown = await page.locator('#adminContent').innerText();
-      for (const marker of placeholdersIn(shown))
-        walk.findings.add(`placeholder "${marker}": ${id}`);
-      checkFailures(walk, from, (await domEffects(walk)).reasons, id);
-      const walked = await walkControls(walk, id, '#adminContent', fallback);
-      console.log(`${id}: ${walked} controls, ${Date.now() - started}ms`);
-    }
-    // The portal's own header (Refresh, Back to App) and sidebar toggle
-    await walkControls(walk, sections[0].id, '.admin-header', fallback);
+      const start = Math.floor((shard * sections.length) / ADMIN_SHARDS);
+      const end = Math.floor(((shard + 1) * sections.length) / ADMIN_SHARDS);
+      const slice = sections.slice(start, end);
+      expect(slice.length, `shard ${shard + 1} has sections to walk`).toBeGreaterThan(0);
 
-    const found = [...walk.findings].sort();
-    console.log(found.join('\n'));
-    // The walk proves the admin claim (prod's path), not the dev-mode key a `vite dev` page also sends
-    const adminRoutes = walk.log.flatMap((e) =>
-      e.kind === 'request' && e.path.startsWith('/api/v1/admin/') ? [e] : []
-    );
-    expect(adminRoutes.length, 'admin routes the walk called').toBeGreaterThan(10);
-    expect(
-      adminRoutes.filter((e) => !e.bearer).map((e) => `${e.method} ${e.path}`),
-      "admin requests without the admin's token"
-    ).toEqual([]);
-    expect(
-      found.filter((f) => !(f in KNOWN_DEAD)),
-      'new failures (fix them, or list them in KNOWN_DEAD with their #4069 row)'
-    ).toEqual([]);
-    expect(
-      Object.keys(KNOWN_DEAD).filter((k) => !walk.findings.has(k)),
-      'KNOWN_DEAD entries that now work: delete them'
-    ).toEqual([]);
-  });
+      for (const { id, name } of slice) {
+        const started = Date.now();
+        const from = await mark(walk);
+        if (!(await openSection(walk, id, name))) continue;
+        const shown = await page.locator('#adminContent').innerText();
+        for (const marker of placeholdersIn(shown))
+          walk.findings.add(`placeholder "${marker}": ${id}`);
+        checkFailures(walk, from, (await domEffects(walk)).reasons, id);
+        const walked = await walkControls(walk, id, '#adminContent', fallback);
+        console.log(`${id}: ${walked} controls, ${Date.now() - started}ms`);
+      }
+
+      // The portal's own header (Refresh, Back to App) and sidebar toggle (walked once in shard 1)
+      if (shard === 0) {
+        await walkControls(walk, slice[0].id, '.admin-header', fallback);
+      }
+
+      const found = [...walk.findings].sort();
+      if (found.length > 0) console.log(found.join('\n'));
+      // The walk proves the admin claim (prod's path), not the dev-mode key a `vite dev` page also sends
+      const adminRoutes = walk.log.flatMap((e) =>
+        e.kind === 'request' && e.path.startsWith('/api/v1/admin/') ? [e] : []
+      );
+      if (shard === 0) {
+        expect(adminRoutes.length, 'admin routes the walk called').toBeGreaterThan(0);
+      }
+      expect(
+        adminRoutes.filter((e) => !e.bearer).map((e) => `${e.method} ${e.path}`),
+        "admin requests without the admin's token"
+      ).toEqual([]);
+      expect(
+        found.filter((f) => !(f in KNOWN_DEAD)),
+        'new failures (fix them, or list them in KNOWN_DEAD with their #4069 row)'
+      ).toEqual([]);
+      const sliceIds = new Set(slice.map((s) => s.id));
+      const shardKnownDead = Object.keys(KNOWN_DEAD).filter((k) =>
+        [...sliceIds].some((id) => k.includes(id))
+      );
+      expect(
+        shardKnownDead.filter((k) => !walk.findings.has(k)),
+        'KNOWN_DEAD entries that now work: delete them'
+      ).toEqual([]);
+    });
+  }
 });

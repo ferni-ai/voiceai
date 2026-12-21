@@ -34,6 +34,22 @@ Vector index: `--field-config=field-path=embedding,vector-config='{"dimension":7
 Field exemptions (`fieldOverrides` with `"indexes": []`):
 `gcloud firestore indexes fields update <field> --collection-group=<name> --disable-indexes --project=johnb-2025`.
 
+## After an index deploy, per database
+
+CI reads the checked-in listings and cannot see the database. A declared index that
+never deployed fails every query that needs it (#4609: 12 in prod, a week of errors).
+
+1. Run the deploy for the database (`firebase deploy --only firestore:<db>`, no `--force`;
+   answer no to deletions) or create the index with gcloud as above.
+2. Wait until each new index is `READY`, then refresh the listing (read-only):
+   `pnpm tsx scripts/ci/firestore-indexes-drift.ts --live --write-fixture --database '<db>'`.
+3. Commit the refreshed `scripts/ci/fixtures/firestore-indexes/<db>/` files and delete the
+   matching entries from `PENDING_INDEXES` in `scripts/ci/firestore-indexes-drift.ts`.
+   CI fails on a declared index that is neither in the listing nor pending, and on a pending
+   entry that is live.
+4. A flag that reads a new index lists in its flip checklist: "index READY in <db>"
+   (its entry is gone from `PENDING_INDEXES`).
+
 ## Rules of thumb
 
 - Declare the collection name the code queries (grep `.collection('x')` / `collectionGroup('x')`).

@@ -30,6 +30,9 @@ const trigger = { id: 't1', userId: 'u1', type: 'thinking_of_you', reason: 'r' }
 const NOW = new Date('2026-10-12T15:00:00Z');
 
 beforeEach(() => {
+  // With QUIET_HOURS_FROM_PREFS off the worker reads the host clock on purpose (UTC on the servers), so the
+  // rows pin the host zone: on an Auckland host 15:00Z is 04:00, inside 22:00 to 08:00 (#4712).
+  vi.stubEnv('TZ', 'UTC');
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
   userDoc = {

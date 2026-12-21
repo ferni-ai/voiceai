@@ -16,6 +16,7 @@ import type {
 import { getFirestoreVectorStore } from '../firestore-vector-store/index.js';
 import { cleanForFirestore } from '../../utils/firestore-utils.js';
 import { buildExtractionFirestoreWritePayloads, factDocId } from './extraction-firestore-docs.js';
+import { extractionValidity } from './fact-validity.js';
 import { withFactEmbeddings } from './fact-embeddings.js';
 import { buildExtractionVectorDocuments } from './extraction-vector-docs.js';
 import {
@@ -24,6 +25,7 @@ import {
 } from '../operations/memory-extraction-telemetry.js';
 import { createDeepExtractionBatcher } from './deep-extraction-batch.js';
 import { extractionMoment } from './extraction-moment.js';
+import { callerBackedFacts } from './refine-caller-backed.js';
 import { memoryHeld, userHeld } from '../../utils/minor-care.js';
 import { dualWriteFacts, mapDynamicFacts } from '../writer/facts-dual-write.js';
 import { personFlagOn } from '../../config/person-flag.js';
@@ -448,9 +450,7 @@ Extract relationships as JSON array:`;
   }> {
     try {
       const model = await this.getGeminiModel();
-      if (!model) {
-        return current;
-      }
+      if (!model) return current;
 
       const prompt = `${SELF_QUESTIONING_PROMPT}
 
@@ -477,7 +477,7 @@ Return refined extraction as JSON with: entities, facts, relationships arrays:`;
 
       return {
         entities: refined?.entities || current.entities,
-        facts: refined?.facts || current.facts,
+        facts: callerBackedFacts(current, refined?.facts || current.facts),
         relationships: refined?.relationships || current.relationships,
       };
     } catch (error) {
@@ -507,7 +507,7 @@ Return refined extraction as JSON with: entities, facts, relationships arrays:`;
       const payloads = buildExtractionFirestoreWritePayloads(
         userId,
         result,
-        job,
+        { ...job, validity: await extractionValidity(userId, job) },
         timestamp,
         this.log
       );
@@ -573,7 +573,6 @@ Return refined extraction as JSON with: entities, facts, relationships arrays:`;
         'Persisted extraction results to Firestore'
       );
 
-      // This is the critical missing piece - without this, context builders return empty
       await this.persistToVectorStore(userId, result, job, timestamp);
       const toFacts = () => mapDynamicFacts(written, job.sessionId, result.relationships);
       await dualWriteFacts(userId, 'dynamic_facts', toFacts, { getDb: () => db }); // never throws

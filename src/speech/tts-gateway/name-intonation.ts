@@ -76,6 +76,8 @@ const escapeName = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&
 export const WAIT = Symbol('wait');
 
 const capitalize = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+const lowerStart = (s: string): string =>
+  /^I(?![\p{L}])/u.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1);
 
 /** The greeting the reply opens on, WAIT while it may still be one, or undefined. */
 function openingGreeting(body: string, final: boolean): string | typeof WAIT | undefined {
@@ -195,11 +197,16 @@ export function fallingVocative(
   if (!parts) return text;
 
   const said = body.slice(0, greeting.length);
-  const hello = STRESSED.includes(greeting)
-    ? `Hey ${parts.name}. ${capitalize(said)}.`
-    : `${said} ${parts.name}.`;
-  const tail = parts.rest.trim() === '' ? parts.rest : ` ${capitalize(parts.rest.trimStart())}`;
-  return `${markup}${hello}${tail}`;
+  const trimmedRest = parts.rest.trimStart();
+  if (STRESSED.includes(greeting)) {
+    if (trimmedRest === '') return `${markup}Hey ${parts.name}. ${capitalize(said)}.${parts.rest}`;
+    if (/^[\p{L}]/u.test(trimmedRest)) {
+      return `${markup}Hey ${parts.name}. ${capitalize(said)}, ${lowerStart(trimmedRest)}`;
+    }
+    return `${markup}Hey ${parts.name}. ${capitalize(said)}. ${trimmedRest}`;
+  }
+  const tail = trimmedRest === '' ? parts.rest : ` ${capitalize(trimmedRest)}`;
+  return `${markup}${said} ${parts.name}.${tail}`;
 }
 
 /** NAME_FALLING_SPLIT's timing: when the reply's text first came, and the longest hold. */

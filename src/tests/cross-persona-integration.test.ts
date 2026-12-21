@@ -510,13 +510,14 @@ describe('Ferni Coordinator Intelligence', () => {
 describe('E2E Insight Flow', () => {
   it('should broadcast high-priority insights when added', async () => {
     const { addCrossPersonaInsight } = await import('../services/cross-persona-insights.js');
-    const { insightsBroadcast } = await import('../services/communication/insights-broadcast.js');
+    const { getInsightsBroadcast } =
+      await import('../services/communication/insights-broadcast.js');
 
     const userId = `e2e-test-${Date.now()}`;
     const broadcastEvents: unknown[] = [];
 
     // Subscribe to broadcast events
-    const unsubscribe = insightsBroadcast.subscribe((event) => {
+    const unsubscribe = getInsightsBroadcast().subscribe((event) => {
       broadcastEvents.push(event);
     });
 
@@ -550,12 +551,13 @@ describe('E2E Insight Flow', () => {
 
   it('should NOT broadcast low-priority insights', async () => {
     const { addCrossPersonaInsight } = await import('../services/cross-persona-insights.js');
-    const { insightsBroadcast } = await import('../services/communication/insights-broadcast.js');
+    const { getInsightsBroadcast } =
+      await import('../services/communication/insights-broadcast.js');
 
     const userId = `e2e-low-${Date.now()}`;
     const broadcastEvents: unknown[] = [];
 
-    const unsubscribe = insightsBroadcast.subscribe((event) => {
+    const unsubscribe = getInsightsBroadcast().subscribe((event) => {
       broadcastEvents.push(event);
     });
 
@@ -589,12 +591,13 @@ describe('E2E Insight Flow', () => {
 
   it('should broadcast proactive insights regardless of priority', async () => {
     const { addCrossPersonaInsight } = await import('../services/cross-persona-insights.js');
-    const { insightsBroadcast } = await import('../services/communication/insights-broadcast.js');
+    const { getInsightsBroadcast } =
+      await import('../services/communication/insights-broadcast.js');
 
     const userId = `e2e-proactive-${Date.now()}`;
     const broadcastEvents: unknown[] = [];
 
-    const unsubscribe = insightsBroadcast.subscribe((event) => {
+    const unsubscribe = getInsightsBroadcast().subscribe((event) => {
       broadcastEvents.push(event);
     });
 

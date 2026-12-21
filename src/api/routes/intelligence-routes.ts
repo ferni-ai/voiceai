@@ -12,7 +12,8 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import { createLogger } from '../../utils/safe-logger.js';
 import { parseBody, sendJSON, sendError, getUserId } from '../helpers.js';
-import { requireAuth } from '../auth-middleware.js';
+import { requireAdmin, requireAuth } from '../auth-middleware.js';
+import { verifySchedulerRequest } from '../scheduled-jobs/scheduler-auth.js';
 
 const log = createLogger({ module: 'intelligence-routes' });
 
@@ -408,13 +409,11 @@ async function handleUserCorrection(req: IncomingMessage, res: ServerResponse): 
  */
 async function handleBatchLearn(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
   try {
-    // Check for admin key (simple auth for cron jobs)
-    const authHeader = req.headers.authorization;
-    const adminKey = process.env.ADMIN_API_KEY;
-
-    if (!adminKey || authHeader !== `Bearer ${adminKey}`) {
-      sendError(res, 'Admin authorization required', 403);
-      return true;
+    // Allow Cloud Scheduler OIDC token OR authenticated admin (Firebase/API key)
+    const scheduler = await verifySchedulerRequest(req, '/api/intelligence/batch-learn');
+    if (!scheduler.ok) {
+      const admin = await requireAdmin(req, res);
+      if (!admin) return true;
     }
 
     const { runBatchLearning } =

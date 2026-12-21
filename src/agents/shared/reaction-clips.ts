@@ -103,3 +103,119 @@ export const BACKCHANNEL_TAKES: Readonly<
     Yeah: ['Yeahh.', 'Yeah,', 'Yeh.', 'Yeah...'],
   },
 };
+
+/**
+ * Real human-hummed 4-note Ferni motif spec (PERSONA_SIGNATURE_QUIRKS=on).
+ * Strictly voice-rendered / human-hummed (zero synthetic oscillator or beep paths),
+ * normalized to -20 dBFS, capped at max 1 play per 10 calls.
+ */
+export interface FerniMotifSpec {
+  readonly id: 'ferni-motif-4note';
+  readonly notes: readonly ['C4', 'D4', 'G4', 'E4'];
+  readonly targetRmsDbfs: -20;
+  readonly maxCallsInterval: 10;
+  readonly renderSource: 'human_hummed_voice';
+  readonly voicedTranscript: string;
+}
+
+export const FERNI_MOTIF_SPEC: FerniMotifSpec = {
+  id: 'ferni-motif-4note',
+  notes: ['C4', 'D4', 'G4', 'E4'],
+  targetRmsDbfs: -20,
+  maxCallsInterval: 10,
+  renderSource: 'human_hummed_voice',
+  voicedTranscript: '<speed ratio="0.82"/><volume ratio="0.65"/>Hmm, hm, hmmm, hmm.',
+};
+
+/**
+ * Organic voice-rendered persona thinking textures for >1.2s tool waits
+ * (PERSONA_SIGNATURE_QUIRKS=on). Zero synthetic tones or beeps.
+ */
+export interface PersonaThinkingTexture {
+  readonly personaId: string;
+  readonly renderSource: 'voice_rendered' | 'recorded_foley';
+  readonly targetRmsDbfs: number;
+  readonly maxCallsInterval: number;
+  readonly takes: readonly string[];
+}
+
+export const PERSONA_THINKING_TEXTURES: Readonly<Record<string, PersonaThinkingTexture>> = {
+  ferni: {
+    personaId: 'ferni',
+    renderSource: 'voice_rendered',
+    targetRmsDbfs: -20,
+    maxCallsInterval: 5,
+    takes: ['Mmm, hm.', '<volume ratio="0.7"/>Hmm, hang on.'],
+  },
+  'peter-john': {
+    personaId: 'peter-john',
+    renderSource: 'voice_rendered',
+    targetRmsDbfs: -21,
+    maxCallsInterval: 5,
+    takes: [
+      '<volume ratio="0.72"/>Hmm, carry that over, wait.',
+      '<volume ratio="0.72"/>Mm, let me check those two.',
+    ],
+  },
+  'alex-chen': {
+    personaId: 'alex-chen',
+    renderSource: 'voice_rendered',
+    targetRmsDbfs: -24,
+    maxCallsInterval: 5,
+    takes: ['<volume ratio="0.72"/>One sec.', '<volume ratio="0.7"/>Mm, looking.'],
+  },
+  'maya-santos': {
+    personaId: 'maya-santos',
+    renderSource: 'voice_rendered',
+    targetRmsDbfs: -20,
+    maxCallsInterval: 5,
+    takes: ["Okay, let's see.", '<volume ratio="0.8"/>Ooh, one second.'],
+  },
+  'jordan-taylor': {
+    personaId: 'jordan-taylor',
+    renderSource: 'voice_rendered',
+    targetRmsDbfs: -20,
+    maxCallsInterval: 5,
+    takes: ['<volume ratio="0.78"/>Ooh, hang on.', '<volume ratio="0.75"/>Mm, picturing this.'],
+  },
+  'nayan-patel': {
+    personaId: 'nayan-patel',
+    renderSource: 'voice_rendered',
+    targetRmsDbfs: -22,
+    maxCallsInterval: 5,
+    takes: [
+      '<emotion value="calm"/><volume ratio="0.68"/>Mm.',
+      '<emotion value="calm"/><volume ratio="0.68"/>Mmm.',
+    ],
+  },
+  'joel-dickson': {
+    personaId: 'joel-dickson',
+    renderSource: 'voice_rendered',
+    targetRmsDbfs: -21,
+    maxCallsInterval: 5,
+    takes: [
+      '<volume ratio="0.75"/>Huh, hold on a second.',
+      '<volume ratio="0.75"/>Let\'s see how that adds up.',
+    ],
+  },
+  'john-bogle': {
+    personaId: 'john-bogle',
+    renderSource: 'voice_rendered',
+    targetRmsDbfs: -22,
+    maxCallsInterval: 5,
+    takes: [
+      '<emotion value="calm"/><volume ratio="0.7"/>Now let\'s see.',
+      '<emotion value="calm"/><volume ratio="0.7"/>Mm, steady on.',
+    ],
+  },
+  seth: {
+    personaId: 'seth',
+    renderSource: 'voice_rendered',
+    targetRmsDbfs: -21,
+    maxCallsInterval: 5,
+    takes: [
+      '<volume ratio="0.75"/>Give me one second here.',
+      '<volume ratio="0.75"/>Hmm, pulling that up.',
+    ],
+  },
+};
