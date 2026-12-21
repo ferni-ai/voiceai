@@ -5,7 +5,7 @@
  * Needs the signed-in local stack (scripts/e2e/start-signed-in-stack.sh).
  */
 import { expect, test, type Page } from '@playwright/test';
-import { createUser, expectHome, menuTrigger, newPanel, shownDialogs, signIn, watchProblems } from './support';
+import { createUser, expectHome, menuTrigger, newPanel, shownDialogs, signIn, tapSheetAction, watchProblems } from './support';
 
 /** Meet Your Team: key 2 on a keyboard, the quick-actions sheet on a phone */
 async function openTeam(page: Page) {
@@ -13,7 +13,7 @@ async function openTeam(page: Page) {
   const viaSheet = await menuTrigger(page).evaluate((el) => el.classList.contains('mobile-menu-trigger'));
   if (viaSheet) {
     await menuTrigger(page).click();
-    await page.locator('.mobile-bottom-sheet [data-action="team"]').click();
+    await tapSheetAction(page, 'team');
   } else {
     // Shortcuts start a moment after the home screen: press until the panel opens
     await expect

@@ -1,5 +1,6 @@
 import FerniDesign
 import FerniKit
+import FerniVoice
 import SwiftUI
 
 /// Account and settings. Only what a person can use: no developer switches.
@@ -26,6 +27,9 @@ struct SettingsView: View {
                         NavigationLink("Device sharing") { SensorPackSettingsView(store: model.sensorConsent) }
                     }
                     SoundsToggle()
+                    if VoipCallkitRingFlag.isOn(), let uid = model.account.user?.uid {
+                        CoachingRingToggle(uid: uid)
+                    }
                 }
                 AccountSection(account: model.account, signOut: model.signOut, signingIn: $signingIn)
                 Section {
@@ -280,4 +284,23 @@ struct DeleteAccountView: View {
 private struct SoundsToggle: View {
     @AppStorage(CallFeedback.soundsKey) private var on = true
     var body: some View { Toggle("Call sounds", isOn: $on) }
+}
+
+/// Opt-in VoIP coaching rings, shown only when `IOS_VOIP_CALLKIT_RING` is enabled.
+private struct CoachingRingToggle: View {
+    @Environment(AppModel.self) private var model
+    let uid: String
+    @State private var on = false
+
+    var body: some View {
+        Toggle("Scheduled check-in rings", isOn: Binding(
+            get: { on },
+            set: { next in
+                on = next
+                model.setVoipCoachingRingOptIn(next, uid: uid)
+            }
+        ))
+        .onAppear { on = CoachingRingDeviceState.isOptedIn(uid: uid) }
+        .onChange(of: uid) { _, next in on = CoachingRingDeviceState.isOptedIn(uid: next) }
+    }
 }
