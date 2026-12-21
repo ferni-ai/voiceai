@@ -38,7 +38,7 @@ const log = createLogger('EvalOpsDashboard');
 const { trackedTimeout, clearAll: _clearAllTimeouts } = createTimeoutTracker();
 
 const EVALOPS_CSS_TOKENS: EvalOpsCssTokens = {
-  c1: 'rgba(44, 37, 32, 0.75)',
+  c1: 'var(--color-utility-backdrop, rgba(44, 37, 32, 0.75))',
   c2: 'var(--shadow-2xl, 0 25px 50px -12px rgba(0,0,0,0.25))',
   c3: 'var(--color-border, rgba(0,0,0,0.1))',
   c4: 'var(--color-background-hover, rgba(0,0,0,0.05))',

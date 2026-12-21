@@ -73,6 +73,7 @@ export interface SanctuaryCssTokens {
   cBgElevated: string;
   cWarm02: string;
   cWarm04: string;
+  cWarm04Hover: string;
   cWarm05: string;
   cWarm08: string;
   cWarm10: string;
