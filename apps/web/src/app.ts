@@ -1216,30 +1216,21 @@ class VoiceAIApp {
       initKnowledgeQuizUI();
     });
     // 📔 Growth Journal - auto-generated reflections on your journey
-    this.deferredInit('GrowthJournalUI', 900, async () => {
-      const { initGrowthJournalUI } = await import('./ui/growth-journal.ui.js');
-      initGrowthJournalUI();
-    });
+    this.deferredInit('GrowthJournalUI', 900, async () => { (await import('./ui/growth-journal.ui.js')).initGrowthJournalUI(); });
+    this.deferredInit('YourPeopleUI', 400, async () => { (await import('./ui/your-people.ui.js')).initYourPeopleUI(); });
 
-    // Relationship features - load after 400ms
-    this.deferredInit('YourPeopleUI', 400, async () => {
-      const { initYourPeopleUI } = await import('./ui/your-people.ui.js');
-      initYourPeopleUI();
-    });
-
-    // 📱 Mobile features - load after 200ms on mobile only
-    if (window.innerWidth <= 768) {
+    let mobileLoaded = false;
+    const loadMobileUI = (): void => {
+      if (mobileLoaded || this.disposed) return;
+      mobileLoaded = true;
       this.deferredInit('MobileDelights', 200, async () => {
         const { initMobileDelights, disposeMobileDelights } = await import('./ui/mobile-delights.ui.js');
         const { gesturesUI } = await import('./ui/gestures.ui.js');
         if (this.disposed) return;
         initMobileDelights({
-          onConnectRequest: () => {
-            if (appState.get('connection') === 'disconnected') void this.connect();
-          },
+          onConnectRequest: () => { if (appState.get('connection') === 'disconnected') void this.connect(); },
           onPersonaSwipe: (direction) => {
-            const persona =
-              direction === 'left' ? gesturesUI.getNextPersona() : gesturesUI.getPreviousPersona();
+            const persona = direction === 'left' ? gesturesUI.getNextPersona() : gesturesUI.getPreviousPersona();
             if (!persona) return;
             this.selectPersona(persona);
             soundUI.play('switch');
@@ -1253,6 +1244,13 @@ class VoiceAIApp {
         initMobileBottomSheet();
         this.registerLazyDisposer(disposeMobileBottomSheet);
       });
+    };
+    const mobileMq = window.matchMedia?.('(max-width: 768px)');
+    if (mobileMq ? mobileMq.matches : window.innerWidth <= 768) loadMobileUI();
+    else if (mobileMq) {
+      const onMatch = (e: MediaQueryListEvent): void => { if (e.matches) { loadMobileUI(); mobileMq.removeEventListener('change', onMatch); } };
+      mobileMq.addEventListener('change', onMatch);
+      this.registerLazyDisposer(() => mobileMq.removeEventListener('change', onMatch));
     }
 
     // 🌨️ Weather Effects - load after 1 second (purely decorative)
