@@ -26,7 +26,7 @@ function part1(t: AnalyticsCssTokens): string {
       .analytics__loading-spinner {
         width: 32px;
         height: 32px;
-        border: 3px solid var(--color-border-subtle, ${t.cBorderStrong});
+        border: 3px solid ${t.cBorderStrong};
         border-top-color: var(--color-accent-primary);
         border-radius: 50%;
         animation: analytics-spin ${t.d1} linear infinite;

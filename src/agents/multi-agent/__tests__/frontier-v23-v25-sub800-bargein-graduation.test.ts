@@ -68,7 +68,7 @@ describe('Frontier v23–v25 — Sub-800 ms EOU, Fast Duplex Yield, Breath-Valle
     );
   });
 
-  it('v24: cuts multi-burst floor-take at 360 ms voiced while surviving 2-syllable backchannels 100%', () => {
+  it('v24: cuts multi-burst floor-take at 280 ms voiced while surviving 2-syllable backchannels 100%', () => {
     const tracker = createFastYieldAcousticTracker();
     const tuning = { bargeInMinSpeechMs: 420 };
 
@@ -83,7 +83,8 @@ describe('Frontier v23–v25 — Sub-800 ms EOU, Fast Duplex Yield, Breath-Valle
     }
 
     tracker.reset();
-    // Multi-word floor take: 260 ms ("Wait,") + 140 ms pause + 100 ms ("sorry") -> yields at 360 ms voiced (v50)
+    // Multi-word floor take: 260 ms ("Wait,") + 140 ms pause + 100 ms ("sorry") -> yields at 280 ms voiced
+    // (v61, #5911: MULTI_BURST_VOICED_MS 260, so the first 20 ms frame of the second burst yields)
     let yieldedAtVoiced: number | null = null;
     for (let t = 20; t <= 520; t += 20) {
       if (t > 260 && t <= 400) {
@@ -95,7 +96,7 @@ describe('Frontier v23–v25 — Sub-800 ms EOU, Fast Duplex Yield, Breath-Valle
         }
       }
     }
-    expect(yieldedAtVoiced).toBe(300);
+    expect(yieldedAtVoiced).toBe(280);
   });
 
   it('v25: activates breath-valley backchannel on 1.4 s monologue clauses and validates Wave 0 Frontier flag graduations', () => {
