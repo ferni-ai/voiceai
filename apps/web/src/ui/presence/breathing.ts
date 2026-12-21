@@ -241,7 +241,7 @@ export function handleBreathSync(event: CustomEvent<{ rate: number; depth?: stri
 
   restartBreathingWithCustomDuration();
 
-  presenceLog.debug('🚀 Ferni EQ breath sync applied', {
+  presenceLog.debug('Ferni EQ breath sync applied', {
     rate,
     targetDuration: presenceState.customBreathDuration,
     depth,
@@ -254,5 +254,5 @@ export function handleBreathSync(event: CustomEvent<{ rate: number; depth?: stri
 export function resetBreathSync(): void {
   presenceState.customBreathDuration = 0;
   startBreathingAnimation();
-  presenceLog.debug('🚀 Ferni EQ breath sync reset to default');
+  presenceLog.debug('Ferni EQ breath sync reset to default');
 }
