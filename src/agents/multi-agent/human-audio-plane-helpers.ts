@@ -40,6 +40,8 @@ import {
   type DuplexOverlapState,
 } from './duplex-audio-output.js';
 import { rustSubbandAecOn, type RustSubbandAecBridge } from './self-voice-gate/rust-aec-bridge.js';
+import type { BinaryMediaPlaneClient } from './rust-media-plane-binary.js';
+import { rustDirectWebRtcMicLoopOn } from './rust-direct-webrtc-mic-loop.js';
 
 export interface HumanAudioPlaneFlags {
   readonly rustSubbandAec: boolean;
@@ -49,6 +51,7 @@ export interface HumanAudioPlaneFlags {
   readonly airpodsHeadMotion: boolean;
   readonly audioDirectTurn: boolean;
   readonly rustVapProjection: boolean;
+  readonly rustDirectWebRtcMicLoop: boolean;
 }
 
 export function resolveHumanAudioPlaneFlags(env: Env = process.env): HumanAudioPlaneFlags {
@@ -60,6 +63,7 @@ export function resolveHumanAudioPlaneFlags(env: Env = process.env): HumanAudioP
     airpodsHeadMotion: airpodsHeadMotionOn(env),
     audioDirectTurn: audioDirectTurnOn(env),
     rustVapProjection: rustVapProjectionOn(env),
+    rustDirectWebRtcMicLoop: rustDirectWebRtcMicLoopOn(env),
   };
 }
 
@@ -71,7 +75,8 @@ export function anyPlaneFlagEnabled(flags: HumanAudioPlaneFlags): boolean {
     flags.vocalEntrainment ||
     flags.airpodsHeadMotion ||
     flags.audioDirectTurn ||
-    flags.rustVapProjection
+    flags.rustVapProjection ||
+    flags.rustDirectWebRtcMicLoop
   );
 }
 
@@ -85,6 +90,8 @@ export interface HumanAudioPlaneOptions {
   readonly onFrameMixed?: (frame: AudioFrame) => void | Promise<void>;
   readonly onSpeculativeTurnShift?: (projection: VapProjectionReport) => void;
   readonly onBackchannelWindow?: (projection: VapProjectionReport) => void;
+  readonly binaryMediaPlaneClient?: Pick<BinaryMediaPlaneClient, 'pushMicPcm'> | null;
+  readonly onRustHardCut?: () => void;
   readonly perceptionOptions?: HumanPerceptionOptions;
   readonly vapOptions?: VapProjectionOptions;
   readonly mixerOptions?: Omit<
