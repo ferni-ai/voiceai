@@ -14,6 +14,7 @@ export { handleOAuthStartRoute } from './oauth-start.js';
 export { handleMusicRoutes } from './music.js';
 export { handleAgentRoutes } from './agents.js';
 export { handlePushRoutes } from './push.js';
+export { handleVoipRingRoutes } from './voip-ring.js';
 export { handleWebhookRoutes } from './webhooks.js';
 export { handleEcobeeRoutes } from './ecobee.js';
 export { handleSmartHomeRoutes } from './smart-home.js';

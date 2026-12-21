@@ -71,9 +71,17 @@ public final class LiveKitVoiceRoom: NSObject, VoiceRoom, RoomDelegate, @uncheck
     }
 
     public func sendLossy(_ data: Data, topic: String) async throws {
+        let destinations = room.remoteParticipants.values
+            .filter { $0.isAgent }
+            .compactMap(\.identity)
+        guard !destinations.isEmpty else { return }
         try await room.localParticipant.publish(
             data: data,
-            options: DataPublishOptions(topic: topic, reliable: false)
+            options: DataPublishOptions(
+                destinationIdentities: destinations,
+                topic: topic,
+                reliable: false
+            )
         )
     }
 

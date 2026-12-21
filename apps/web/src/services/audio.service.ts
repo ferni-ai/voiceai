@@ -72,13 +72,10 @@ class AudioService {
   private analyser: AnalyserNode | null = null;
   private animationFrame: number | null = null;
   private mediaSource: MediaElementAudioSourceNode | null = null;
-  /**
-   * FIX: Store MediaStreamSource to prevent garbage collection.
-   * Without this reference, the source gets GC'd and the analyser
-   * receives no audio data, causing all volume readings to be 0.
-   */
-  private mediaStreamSource: MediaStreamAudioSourceNode | null = null;
+  private mediaStreamSource: MediaStreamAudioSourceNode | null = null; // keeps analyser source alive
   private attachedElement: HTMLAudioElement | null = null;
+  private freqBuf: Uint8Array<ArrayBuffer> | null = null;
+  private timeBuf: Uint8Array<ArrayBuffer> | null = null;
   /** FIX BUG #59: Track currently playing handoff sound to prevent overlap */
   private currentHandoffSound: HTMLAudioElement | null = null;
   /** Prefer procedural sounds over MP3 files */
@@ -438,15 +435,14 @@ class AudioService {
     // The connection remains until the audio element is removed from DOM
   }
 
-  /**
-   * Get current audio volume (0-1).
-   * Uses frequency data for volume detection.
-   */
+  /** Get current audio volume (0-1) using frequency data. */
   getCurrentVolume(): number {
     if (!this.analyser) return 0;
 
-    // Use frequency data - more intuitive for volume
-    const dataArray = new Uint8Array(this.analyser.frequencyBinCount);
+    if (!this.freqBuf || this.freqBuf.length !== this.analyser.frequencyBinCount) {
+      this.freqBuf = new Uint8Array(this.analyser.frequencyBinCount);
+    }
+    const dataArray = this.freqBuf;
     this.analyser.getByteFrequencyData(dataArray);
 
     // Find max value in frequency bins (good for detecting any sound)
@@ -471,9 +467,11 @@ class AudioService {
   /** Gated time-domain RMS of the agent audio (0-1), or null with no analyser. */
   getRmsVolume(): number | null {
     if (!this.analyser) return null;
-    const samples = new Uint8Array(this.analyser.fftSize);
-    this.analyser.getByteTimeDomainData(samples);
-    return computeGatedRms(samples);
+    if (!this.timeBuf || this.timeBuf.length !== this.analyser.fftSize) {
+      this.timeBuf = new Uint8Array(this.analyser.fftSize);
+    }
+    this.analyser.getByteTimeDomainData(this.timeBuf);
+    return computeGatedRms(this.timeBuf);
   }
 
   /**

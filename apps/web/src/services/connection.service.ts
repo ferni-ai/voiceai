@@ -113,16 +113,12 @@ export interface ConnectionCallbacks {
   onAudioNotStarted?: () => (() => void) | undefined;
 }
 
-// ============================================================================
-// CONNECTION SERVICE
-// ============================================================================
-
-/**
- * LiveKit connection management service.
- */
+/** LiveKit connection management service. */
 class ConnectionService {
   private room: LiveKitRoom | null = null;
   private callbacks: ConnectionCallbacks = {};
+  private fallbackTrackIds = new WeakMap<object, number>();
+  private nextFallbackTrackId = 0;
   private cleanupFunctions: (() => void)[] = [];
   private qualityMonitorInterval: number | null = null;
   // Cache audio elements by participant to prevent duplicate creation
@@ -279,20 +275,29 @@ class ConnectionService {
     return this.musicTrackIds.has(trackId);
   }
 
-  /**
-   * Mark a track as ended (for cleanup).
-   */
-  private handleTrackEnded(trackId: string): void {
-    if (this.musicTrackIds.has(trackId)) {
+  private trackKeyFor(identity: string, track: { sid?: string; mediaStreamTrack?: { id?: string } }): string {
+    const known = track.sid !== undefined && track.sid !== '' ? track.sid : track.mediaStreamTrack?.id;
+    if (known !== undefined && known !== '') return `${identity}-${known}`;
+    let fallback = this.fallbackTrackIds.get(track);
+    if (fallback === undefined) this.fallbackTrackIds.set(track, (fallback = ++this.nextFallbackTrackId));
+    return `${identity}-anon-${fallback}`;
+  }
+
+  private handleTrackEnded(trackId: string): boolean {
+    const wasMusic = this.musicTrackIds.has(trackId);
+    if (wasMusic) {
       this.musicTrackIds.delete(trackId);
       this.callbacks.onMusicTrackEnd?.(trackId);
-      log.debug('🎚️ Music track ended', { trackId });
     }
-    if (this.voiceTrackId === trackId) {
-      this.voiceTrackId = null;
-    }
-    // Also clean from pending buffer
+    if (this.voiceTrackId === trackId) this.voiceTrackId = null;
     this.pendingMusicTracks.delete(trackId);
+    const audioEl = this.audioElements.get(trackId);
+    if (audioEl) {
+      audioEl.pause();
+      audioEl.remove();
+      this.audioElements.delete(trackId);
+    }
+    return wasMusic;
   }
 
   /**
@@ -703,8 +708,7 @@ class ConnectionService {
       participant: { identity: string }
     ) => {
       if (track.kind === 'audio') {
-        // Track SID + participant identity: one key per track (voice, BackgroundAudioPlayer music)
-        const trackKey = `${participant.identity}-${track.sid || track.mediaStreamTrack.id || Date.now()}`;
+        const trackKey = this.trackKeyFor(participant.identity, track);
 
         // Check if we already have this specific track attached
         let audioEl = this.audioElements.get(trackKey);
@@ -838,16 +842,10 @@ class ConnectionService {
       _publication: unknown,
       participant: { identity: string; isLocal?: boolean }
     ) => {
-      // Only care about remote audio tracks
       if (!participant.isLocal && track.kind === 'audio') {
-        // Try to identify the track
-        const trackKey = `${participant.identity}-${track.sid || track.mediaStreamTrack?.id || 'unknown'}`;
-
-        // Ends music, and frees voiceTrackId so a replacement voice track is played as voice
-        this.handleTrackEnded(trackKey);
-
-        // Fire the voice track end callback
-        this.callbacks.onAudioTrackEnd?.(participant.identity);
+        const trackKey = this.trackKeyFor(participant.identity, track);
+        const wasMusic = this.handleTrackEnded(trackKey);
+        if (!wasMusic) this.callbacks.onAudioTrackEnd?.(participant.identity);
       }
     };
     this.room.on('trackUnsubscribed', onTrackUnsubscribed);
