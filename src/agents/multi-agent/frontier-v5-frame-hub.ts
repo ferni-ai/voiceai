@@ -25,6 +25,7 @@ import {
   rustBreathValleyBackchannelOn,
 } from './breath-valley-backchannel.js';
 import { queueSessionMicroBackchannel } from './duplex-living-dsp.js';
+import { isVoiceprintNonOwnerActive } from './room-voiceprint-tracker.js';
 
 const log = createLogger({ module: 'FrontierV5FrameHub' });
 
@@ -51,6 +52,7 @@ const hubs = new WeakMap<object, SessionV5Hub>();
 export function attachFrontierV5FrameHub(params: {
   readonly session: object;
   readonly sessionId: string;
+  readonly userId?: string;
   readonly personaId?: string;
   readonly onBreathValleyFire?: (token: string, offsetMs: number) => void;
   readonly env?: Env;
@@ -58,7 +60,7 @@ export function attachFrontierV5FrameHub(params: {
   const env = params.env ?? process.env;
   const hub: SessionV5Hub = {
     sessionId: params.sessionId,
-    prosody: audioDirectProsodyVectorOn(env) ? new AudioProsodySubtextTracker() : null,
+    prosody: audioDirectProsodyVectorOn(env) ? new AudioProsodySubtextTracker(params.userId) : null,
     breathValley: rustBreathValleyBackchannelOn(env)
       ? new BreathValleyBackchannelArbiter(params.personaId ?? 'ferni')
       : null,
@@ -148,7 +150,8 @@ export function commitSessionProsodyTurn(
 ): void {
   const hub = hubs.get(session);
   if (!hub) return;
-  const profile = hub.prosody?.summarize(transcript, env) ?? null;
+  const skipPersonalBaseline = isVoiceprintNonOwnerActive(hub.sessionId);
+  const profile = hub.prosody?.summarize(transcript, env, skipPersonalBaseline) ?? null;
   if (profile && profile.label !== 'neutral') {
     recordSessionProsodySubtext(hub.sessionId, profile.summary);
   }

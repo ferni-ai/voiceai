@@ -82,6 +82,7 @@ import {
   type EssentialToolSetInput,
 } from './essential-tool-set.js';
 import { attachSessionEventLog } from './session-event-log.js';
+import { interruptFastPathReply } from './barge-in-soft-pause.js';
 import { micFrameTap } from './self-voice-gate/session-gate.js';
 import { buildEmergencyToolset } from './emergency-toolset.js';
 import { warmupHandoffToolsForSession } from '../../tools/handoff/session-cache.js';
@@ -1741,11 +1742,7 @@ export async function setupPersonaAgent(config: AgentSetupConfig): Promise<Agent
             emotionalArcTracker,
             {
               onInterrupt: () => {
-                try {
-                  session.interrupt();
-                } catch {
-                  // Session may already be closing/closed
-                }
+                interruptFastPathReply(session, sessionId);
               },
             }
           );
