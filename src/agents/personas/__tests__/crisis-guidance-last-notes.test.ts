@@ -30,12 +30,17 @@ import { resetCrisisClassifierCache } from '../../../services/safety/crisis-clas
 import { buildCachedChatContext } from '../../model-provider/explicit-cache-context.js';
 import { buildCrisisGuidance, detectCrisis } from '../../safety/crisis-guard.js';
 import { NO_NEW_WORDS_NOTE } from '../caller-turn.js';
+import { decisionFor } from '../crisis-gate-decision.js';
 import { PersonaVoiceAgent } from '../ferni-agent.js';
 import { OpenerGate } from '../opener-gate.js';
 
 const WORDS = "I hope I don't wake up tomorrow"; // the patterns guide these
 const CALM = 'long day at work'; // only the classifier finds a crisis here
 const GUIDANCE = buildCrisisGuidance(detectCrisis(WORDS));
+const expectedGuidance = (): string => {
+  const decision = decisionFor(detectCrisis(WORDS));
+  return decision.action === 'guide' ? decision.guidance : GUIDANCE;
+};
 const CLASSIFIER_GUIDANCE = /^\[CRITICAL - USER SAFETY\]/;
 const NOTE = '[Recalled] They walk their dog by the lake on Sundays.';
 const NOTE_2 = '[Stage] Keep the pace slow.';
@@ -192,7 +197,9 @@ describe.each(FLAG_SETS)('crisis guidance is the last thing read, with %s', (_, 
     async (shape) => {
       const requests = await sent(request(shape));
       expect(requests).toHaveLength(1);
-      await expectGuidanceLast(requests[0], GUIDANCE);
+      const expected = expectedGuidance();
+      expect(expected.startsWith(GUIDANCE)).toBe(true);
+      await expectGuidanceLast(requests[0], expected);
       expect(readOrder(requests[0] as llm.ChatContext).join('\n')).toContain(NOTE);
     }
   );
@@ -224,7 +231,9 @@ describe.each(FLAG_SETS)('crisis guidance is the last thing read, with %s', (_, 
     async (shape) => {
       const requests = await sent(request(shape));
       expect(requests).toHaveLength(1);
-      await expectGuidanceLast(requests[0], GUIDANCE);
+      const expected = expectedGuidance();
+      expect(expected.startsWith(GUIDANCE)).toBe(true);
+      await expectGuidanceLast(requests[0], expected);
     }
   );
 
@@ -242,7 +251,9 @@ describe.each(FLAG_SETS)('crisis guidance is the last thing read, with %s', (_, 
   it('C4: the explicit-cache view of the request also ends on the guidance', async () => {
     const [recorded] = await sent(request('system note'));
     const cached = buildCachedChatContext(recorded as llm.ChatContext, 1, 'x');
-    expect(readOrder(cached).at(-1)).toBe(`\n\n(${GUIDANCE})`);
+    const expected = expectedGuidance();
+    expect(expected.startsWith(GUIDANCE)).toBe(true);
+    expect(readOrder(cached).at(-1)).toBe(`\n\n(${expected})`);
     expect(cached.items.at(-1)).toMatchObject({ type: 'message', role: 'user' });
   });
 
