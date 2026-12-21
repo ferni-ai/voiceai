@@ -89,6 +89,8 @@ targets:
         # Wave 12 PR 12.1 feature flags (off by default).
         FerniSensorPack: $(IOS_SENSOR_PACK)
         FerniLiveKitVision: $(LIVEKIT_VISION_TRACK)
+        # IOS_VOIP_CALLKIT_RING: opt-in PushKit VoIP + CallKit coaching rings (off by default).
+        FerniVoipCallkitRing: $(IOS_VOIP_CALLKIT_RING)
         # IOS_SPATIAL_POSE: opt-in AirPods head-yaw spatial audio bridge (off by default).
         FerniSpatialPose: $(IOS_SPATIAL_POSE)
         # Wave 1 (#5378) Done Reports & Keepsakes Home cards (off by default).
@@ -175,6 +177,7 @@ targets:
         IOS_PLAY_DELIGHT: "NO"
         IOS_LOCAL_DUCK: "NO"
         IOS_SENSOR_PACK: "NO"
+        IOS_VOIP_CALLKIT_RING: "NO"
         IOS_SPATIAL_POSE: "NO"
         IOS_HOME_CARDS: "NO"
         LIVEKIT_VISION_TRACK: "NO"

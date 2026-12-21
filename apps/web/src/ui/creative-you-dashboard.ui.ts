@@ -41,7 +41,7 @@ const log = createLogger('CreativeYouDashboard');
 
 const CREATIVE_YOU_CSS_TOKENS: CreativeYouCssTokens = {
   mutedFallback: 'var(--color-text-muted, #9a8f85)',
-  backdrop: 'rgba(44, 37, 32, 0.75)',
+  backdrop: 'var(--color-utility-backdrop, rgba(44, 37, 32, 0.75))',
   personaSubtle: 'var(--persona-primary-subtle, rgba(74, 103, 65, 0.08))',
 };
 
