@@ -35,7 +35,7 @@ function part1(t: ChronicleCssTokens): string {
   .chronicle-backdrop {
     position: absolute;
     inset: 0;
-    background: var(--color-utility-backdrop, ${t.cBackdrop});
+    background: ${t.cBackdrop};
     backdrop-filter: blur(var(--glass-blur-heavy));
     -webkit-backdrop-filter: blur(var(--glass-blur-heavy));
   }
@@ -45,7 +45,7 @@ function part1(t: ChronicleCssTokens): string {
     width: 95vw;
     max-width: 720px;
     max-height: 90vh;
-    background: var(--color-background-elevated, ${t.cBgElevated});
+    background: ${t.cBgElevated};
     border-radius: var(--radius-2xl, 24px);
     box-shadow: var(--shadow-2xl);
     overflow: hidden;
@@ -65,7 +65,7 @@ function part1(t: ChronicleCssTokens): string {
   
   .chronicle-header {
     padding: var(--space-5, 20px) var(--space-6, 24px);
-    border-bottom: 1px solid var(--color-border-subtle, ${t.cBorder06});
+    border-bottom: 1px solid ${t.cBorder06};
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
@@ -81,7 +81,7 @@ function part1(t: ChronicleCssTokens): string {
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.1em;
-    color: var(--color-accent, ${t.cAccent});
+    color: ${t.cAccent};
     margin-bottom: var(--space-1, 4px);
   }
   
@@ -89,14 +89,14 @@ function part1(t: ChronicleCssTokens): string {
     font-family: var(--font-display, 'Plus Jakarta Sans', sans-serif);
     font-size: ${t.fs15};
     font-weight: 600;
-    color: var(--color-text-primary, ${t.cTextPrimary});
+    color: ${t.cTextPrimary};
     margin: 0 0 var(--space-1, 4px);
   }
   
   .chronicle-subtitle {
     font-family: var(--font-body, Inter, sans-serif);
     font-size: ${t.fs09};
-    color: var(--color-text-secondary, ${t.cTextSecondary});
+    color: ${t.cTextSecondary};
   }
   
   .chronicle-close {
@@ -109,17 +109,17 @@ function part1(t: ChronicleCssTokens): string {
     display: flex;
     align-items: center;
     justify-content: center;
-    color: var(--color-text-muted, ${t.cTextMuted});
+    color: ${t.cTextMuted};
     transition: all ${t.d02} ease;
   }
   
   .chronicle-close:hover,
   .chronicle-close:focus-visible {
-    background: var(--color-background-subtle, ${t.cSubtle04});`;
+    background: ${t.cSubtle04};`;
 }
 
 function part2(t: ChronicleCssTokens): string {
-  return `    color: var(--color-text-primary, ${t.cTextPrimary});
+  return `    color: ${t.cTextPrimary};
   }
   
   /* ========================================================================
@@ -148,33 +148,33 @@ function part2(t: ChronicleCssTokens): string {
     align-items: center;
     gap: var(--space-3, 12px);
     padding: var(--space-4, 16px);
-    background: var(--color-background-subtle, ${t.cSubtle02});
+    background: ${t.cSubtle02};
     border-radius: var(--radius-lg, 12px);
-    border: 1px solid var(--color-border-subtle, ${t.cSubtle04});
+    border: 1px solid ${t.cBorderSubtle04};
   }
   
   .chronicle-stat-icon {
     width: 40px;
     height: 40px;
     border-radius: var(--radius-md, 8px);
-    background: var(--color-accent-subtle, ${t.cAccent10});
+    background: ${t.cAccent10};
     display: flex;
     align-items: center;
     justify-content: center;
-    color: var(--color-accent, ${t.cAccent});
+    color: ${t.cAccent};
   }
   
   .chronicle-stat-value {
     font-family: var(--font-display, 'Plus Jakarta Sans', sans-serif);
     font-size: ${t.fs15};
     font-weight: 700;
-    color: var(--color-text-primary, ${t.cTextPrimary});
+    color: ${t.cTextPrimary};
   }
   
   .chronicle-stat-label {
     font-family: var(--font-body, Inter, sans-serif);
     font-size: ${t.fs075};
-    color: var(--color-text-muted, ${t.cTextMuted});
+    color: ${t.cTextMuted};
     text-transform: uppercase;
     letter-spacing: 0.05em;
   }
@@ -193,8 +193,8 @@ function part2(t: ChronicleCssTokens): string {
   .chronicle-action-card {
     position: relative;
     padding: var(--space-5, 20px);
-    background: var(--color-background-elevated, ${t.cBgElevated});
-    border: 1px solid var(--color-border-subtle, ${t.cBorder08});
+    background: ${t.cBgElevated};
+    border: 1px solid ${t.cBorder08};
     border-radius: var(--radius-xl, 16px);
     cursor: pointer;
     transition: all ${t.d03} ease;
@@ -206,7 +206,7 @@ function part2(t: ChronicleCssTokens): string {
     position: absolute;
     inset: 0;
     background: linear-gradient(135deg, 
-      var(--color-accent-subtle, ${t.cAccent05}), 
+      ${t.cAccent05}, 
       transparent
     );
     opacity: 0;
@@ -220,7 +220,7 @@ function part2(t: ChronicleCssTokens): string {
   
   .chronicle-action-card:hover,
   .chronicle-action-card:focus-visible {
-    border-color: var(--color-accent, ${t.cAccent});
+    border-color: ${t.cAccent};
     transform: translateY(-2px);
     box-shadow: var(--shadow-lg);
   }`;
