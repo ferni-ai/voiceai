@@ -9,7 +9,8 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { analyzeReferralNeed } from '../human-referral.js';
+import { crisisLines } from '../../safety/index.js';
+import { analyzeReferralNeed, getResources } from '../human-referral.js';
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -105,5 +106,24 @@ describe('a crisis phrase plus another trigger never loses 988 or the specific l
         }
       }
     }
+  });
+});
+
+describe('the eating-disorder referral is the crisis-lines entry (#4885)', () => {
+  it('names the same line and number as CRISIS_RESOURCES, never a closed one', () => {
+    const line = crisisLines.EATING_DISORDER_HELPLINE;
+    expect(getResources('eating_disorder_specialist')).toEqual([
+      {
+        name: line.name,
+        type: 'eating_disorder_specialist',
+        phone: line.phone,
+        description: line.description,
+      },
+    ]);
+  });
+  it('purging plus suicidality still lists 988 first, then that line', () => {
+    const r = refer("i keep making myself throw up and there's no point anymore").resources;
+    expect(r[0]?.phone).toBe('988');
+    expect(r.at(-1)?.phone).toBe(crisisLines.EATING_DISORDER_HELPLINE.phone);
   });
 });

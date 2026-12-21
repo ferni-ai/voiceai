@@ -13,6 +13,7 @@
 
 import { createLogger } from '../../utils/safe-logger.js';
 import { testWholeWords } from '../../utils/safety-whole-word.js';
+import { crisisLines } from '../safety/index.js';
 import type {
   HumanReferralResult,
   ReferralReason,
@@ -302,11 +303,10 @@ const REFERRAL_RESOURCES: Record<ReferralTarget, ReferralResource[]> = {
   ],
   eating_disorder_specialist: [
     {
-      name: 'National Eating Disorders Association Helpline',
+      name: crisisLines.EATING_DISORDER_HELPLINE.name,
       type: 'eating_disorder_specialist',
-      phone: '1-800-931-2237',
-      url: 'https://www.nationaleatingdisorders.org',
-      description: 'Support and resources for eating disorder recovery',
+      phone: crisisLines.EATING_DISORDER_HELPLINE.phone,
+      description: crisisLines.EATING_DISORDER_HELPLINE.description,
     },
   ],
   addiction_counselor: [

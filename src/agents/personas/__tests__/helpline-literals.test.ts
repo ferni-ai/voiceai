@@ -144,6 +144,18 @@ describe('every hotline literal in the tools and prompts is a house fact', () =>
     expect(missing).toEqual([]);
   });
 
+  it('no scanned file, nor the referral tables, prints a closed line (#4885)', () => {
+    // NEDA closed its helpline in 2023. human-referral.ts kept a copy after crisis-response.ts
+    // dropped it, so the referral folder is scanned for this row too (its sites are not hotlines).
+    const CLOSED = ['8009312237'];
+    const scanned = helplineLiterals(SRC, [...DIRS, 'services/principal-alignment']);
+    expect(scanned.some((l) => l.file.startsWith('services/principal-alignment/'))).toBe(true);
+    const closed = scanned
+      .filter((l) => l.kind === 'phone' && CLOSED.includes(l.value.replace(/\D/gu, '').slice(-10)))
+      .map((l) => `${l.file}: ${l.value}`);
+    expect(closed).toEqual([]);
+  });
+
   it('would notice a new literal (the check can fail)', () => {
     expect(covered({ file: 'x', kind: 'phone', value: '1-800-555-0100' })).toBe(false);
     expect(covered({ file: 'x', kind: 'short code', value: '55512' })).toBe(false);
