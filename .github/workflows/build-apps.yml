@@ -20,6 +20,8 @@ on:
     paths:
       - 'apps/ios-native/**'
       - '.github/workflows/build-apps.yml'
+  # Keep this workflow out of the required checks: with the paths filter below, a required
+  # check that never starts would stall every PR that skips it in the merge queue.
   pull_request:
     branches: [main]
     paths:
