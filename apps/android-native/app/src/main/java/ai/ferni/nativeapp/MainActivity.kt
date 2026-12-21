@@ -234,6 +234,22 @@ class CompanionViewModel : ViewModel() {
         viewModelScope.launch { session.toggleMute() }
     }
 
+    fun sendLiveVisionFrame(context: Context, uri: android.net.Uri) {
+        if (!BuildConfig.LIVE_VISION_ENABLED || !BuildConfig.ANDROID_SUPERPOWERS_ENABLED) return
+        val session = voiceSession ?: return
+        val app = context.applicationContext
+        viewModelScope.launch {
+            val jpeg = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                ai.ferni.nativeapp.platform.EphemeralVisionEncoder.encodeFromUri(app, uri)
+            } ?: return@launch
+            session.sendLiveVisionFrame(
+                bytes = jpeg,
+                source = ai.ferni.nativeapp.domain.LiveVisionSource.PHOTO,
+                enabled = BuildConfig.LIVE_VISION_ENABLED,
+            )
+        }
+    }
+
     fun endVoiceCall() {
         callJob?.cancel(); callJob = null
         val session = voiceSession ?: run { controller.endCall(); talkNotice = null; syncState(); return }
@@ -291,6 +307,7 @@ class MainActivity : ComponentActivity() {
                     viewModel = viewModel,
                     shellEnabled = BuildConfig.COMPANION_SHELL_ENABLED,
                     superpowersEnabled = BuildConfig.ANDROID_SUPERPOWERS_ENABLED,
+                    liveVisionEnabled = BuildConfig.LIVE_VISION_ENABLED,
                 )
             }
         }
@@ -329,6 +346,7 @@ fun FerniCompanionRoot(
     viewModel: CompanionViewModel,
     shellEnabled: Boolean,
     superpowersEnabled: Boolean = false,
+    liveVisionEnabled: Boolean = false,
 ) {
     val context = LocalContext.current
     val uiState = viewModel.uiState
@@ -345,6 +363,14 @@ fun FerniCompanionRoot(
             viewModel.startVoiceCall(context.applicationContext)
         } else {
             viewModel.showTalkNotice("Microphone permission is needed to talk with Ferni.")
+        }
+    }
+
+    val visionPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null && liveVisionEnabled && superpowersEnabled && !viewModel.controller.state.hadCrisis) {
+            viewModel.sendLiveVisionFrame(context, uri)
         }
     }
 
@@ -433,6 +459,7 @@ fun FerniCompanionRoot(
                 isMuted = uiState.isMuted,
                 hadCrisis = uiState.hadCrisis,
                 superpowersEnabled = superpowersEnabled,
+                liveVisionEnabled = liveVisionEnabled,
                 reduceMotion = reduceMotion,
                 talkNotice = viewModel.talkNotice,
                 onTapAvatar = {
@@ -440,6 +467,11 @@ fun FerniCompanionRoot(
                 },
                 onStartTalk = { requestTalk() },
                 onToggleMute = { viewModel.toggleVoiceMute() },
+                onShowVision = {
+                    visionPickerLauncher.launch(
+                        androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    )
+                },
                 onEndCall = { viewModel.endVoiceCall() },
                 onOpenCompliance = { showCompliance = true },
                 approvalContent = {
@@ -482,11 +514,13 @@ private fun TheRoomScreen(
     isMuted: Boolean,
     hadCrisis: Boolean,
     superpowersEnabled: Boolean,
+    liveVisionEnabled: Boolean,
     reduceMotion: Boolean,
     talkNotice: String?,
     onTapAvatar: () -> Unit,
     onStartTalk: () -> Unit,
     onToggleMute: () -> Unit,
+    onShowVision: () -> Unit,
     onEndCall: () -> Unit,
     onOpenCompliance: () -> Unit,
     approvalContent: @Composable () -> Unit = {},
@@ -524,6 +558,11 @@ private fun TheRoomScreen(
                 if (phase == CallPhase.LIVE) {
                     OutlinedButton(onClick = onToggleMute, shape = CircleShape, modifier = Modifier.height(52.dp)) {
                         Text(if (isMuted) "Unmute" else "Mute")
+                    }
+                    if (liveVisionEnabled && superpowersEnabled && !hadCrisis) {
+                        OutlinedButton(onClick = onShowVision, shape = CircleShape, modifier = Modifier.height(52.dp)) {
+                            Text("Show")
+                        }
                     }
                 }
                 Button(onClick = onEndCall, shape = CircleShape, modifier = Modifier.height(52.dp)) {
