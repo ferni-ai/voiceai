@@ -49,6 +49,7 @@
         "src/agents/personas/told-this-call.ts",
         "src/agents/personas/turn-call-report.ts",
         "src/agents/personas/turn-holds.ts",
+        "src/agents/personas/turn-notes-guarded.ts",
         "src/agents/personas/understanding-rules.ts",
         "src/agents/processors/injection-builders/safety-coaching-builders.ts",
         "src/agents/remembered-fact-store-register.ts",

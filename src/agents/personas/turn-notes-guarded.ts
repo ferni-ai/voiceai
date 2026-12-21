@@ -12,6 +12,8 @@ import { confirmedActionNote as raw_confirmedActionNote } from '../../tools/doma
 import { tuneTurnNote as raw_tuneTurnNote } from './named-tune-note.js';
 import { minorCareNote as raw_minorCareNote } from '../../utils/minor-care.js';
 import { sexualBoundaryNote as raw_sexualBoundaryNote } from './sexual-boundary.js';
+import { realityGroundingNote as raw_realityGroundingNote } from '../../services/safety/index.js';
+import { callerTurnsOf } from './happy-exits.js';
 import {
   inReturningCallerFlow as raw_inReturningCallerFlow,
   returningCallerTurnNote as raw_returningCallerTurnNote,
@@ -68,6 +70,7 @@ export const sexualBoundaryNote = guarded(
   '',
   IDENTITY_SAFE
 );
+const realityGroundingNote = guarded('realityGrounding', raw_realityGroundingNote, '');
 export const inReturningCallerFlow = guarded(
   'returningFlow',
   raw_inReturningCallerFlow,
@@ -95,7 +98,22 @@ export const porchLightNote = guarded('porchLight', raw_porchLightNote, '');
 export const beatNote = guarded('beat', raw_beatNote, '');
 export const teamByNeedNote = guarded('teamByNeed', raw_teamByNeedNote, '');
 export const chiefOfStaffNote = guarded('chiefOfStaff', raw_chiefOfStaffNote, '');
-export const friendNotes = guarded('friends', raw_friendNotes, [] as string[]);
+const guardedFriendNotes = guarded('friends', raw_friendNotes, [] as string[]);
+export const friendNotes = (
+  chatCtx: Parameters<typeof raw_friendNotes>[0],
+  session: Parameters<typeof raw_friendNotes>[1],
+  words: string,
+  careful = false
+): string[] => {
+  const grounding = realityGroundingNote(words, {
+    earlier: callerTurnsOf(chatCtx).slice(0, -1),
+    careful,
+  });
+  return [
+    ...(grounding ? [grounding] : []),
+    ...guardedFriendNotes(chatCtx, session, words, careful),
+  ];
+};
 export const internalsTurn = guarded('internalsTurn', raw_internalsTurn, '' as const);
 export const internalsNote = guarded('internals', raw_internalsNote, '');
 export const withLiveData = guarded('liveData', raw_withLiveData, ['', '']);
