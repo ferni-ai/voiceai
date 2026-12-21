@@ -13,15 +13,15 @@ import type { ContextInjection } from '../../../types/context-injection-types.js
 import { isSafetyCategory } from './safety-note.js';
 
 /** Default non-safety context injection budget (~600 tokens at ~4 chars/token). */
-export const DEFAULT_CONTEXT_BUDGET_CHARS = 2400;
+const DEFAULT_CONTEXT_BUDGET_CHARS = 2400;
 const SEPARATOR_CHARS = 2; // '\n\n'
 
-export interface ContextCompilerOptions {
+interface ContextCompilerOptions {
   /** Maximum total characters allowed for non-safety context injections. */
   readonly maxChars?: number;
 }
 
-export interface ContextCompilerStats {
+interface ContextCompilerStats {
   readonly totalInputCount: number;
   readonly safetyCount: number;
   readonly keptCount: number;
@@ -35,7 +35,7 @@ export interface ContextCompilerStats {
   readonly prunedCategories: readonly string[];
 }
 
-export interface CompiledContextResult {
+interface CompiledContextResult {
   /** Crisis and safety injections, strictly preserved in full and in original order. */
   readonly safety: readonly ContextInjection[];
   /** Deduplicated, priority-packed non-safety injections fitting within `budgetChars`. */
