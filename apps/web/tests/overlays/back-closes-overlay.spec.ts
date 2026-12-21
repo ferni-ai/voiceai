@@ -41,7 +41,7 @@ test.describe('back on a phone', () => {
   test('back closes the top panel first, then the one under it', async ({ page }) => {
     const home = await openHome(page);
     await page.locator('.mobile-menu-trigger').click();
-    await page.locator('.mobile-bottom-sheet [data-action="settings"]').click();
+    await page.locator('.mobile-bottom-sheet__action[data-action="settings"]').click();
     await expect(page.locator('.settings-menu--visible')).toBeInViewport({ ratio: 1 });
 
     await page.goBack();
