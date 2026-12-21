@@ -132,6 +132,37 @@ describe('GateV0', () => {
     expect(Math.min(...hopsOf(p, 4600, 6000))).toBe(1);
   });
 
+  it('resists single-hop WebRTC packet-drop outliers when locking echo gain', () => {
+    const ref = speechLike(6000, 6);
+    const ring = new RefRing();
+    const refHop = new Int16Array(HOP);
+    for (let h = 0; h < ref.length / HOP; h++) {
+      const slice = ref.subarray(h * HOP, h * HOP + HOP);
+      for (let i = 0; i < HOP; i++) refHop[i] = Math.round(slice[i] ?? 0);
+      ring.write(new AudioFrame(refHop, RATE, 1, HOP), T0 + h * 10);
+    }
+    const gate = new GateV0(ring);
+    const lagHops = 20; // 200 ms echo lag
+    const gain = Math.pow(10, -18 / 20);
+    const p: number[] = [];
+    for (let h = 0; h < ref.length / HOP; h++) {
+      const mic = new Int16Array(HOP);
+      // Drop 2 isolated 10 ms packets during the initial lock window (1000-1400 ms) —
+      // previously Math.min poisoned gainDb to -60 dB permanently.
+      const dropped = h === 105 || h === 118;
+      if (!dropped && h >= lagHops) {
+        const src = ref.subarray((h - lagHops) * HOP, (h - lagHops + 1) * HOP);
+        for (let i = 0; i < HOP; i++) mic[i] = Math.round((src[i] ?? 0) * gain);
+      }
+      gate.pushMic(mic, T0 + h * 10);
+      p.push(gate.lastP());
+    }
+    const win = gate.window();
+    expect(win.lagMs).toBe(200);
+    expect(win.wouldSuppress).toBe(true);
+    expect(mean(hopsOf(p, 3500, 5800))).toBeLessThan(0.15);
+  });
+
   it('costs well under 200 µs per 10 ms hop (median and mean)', () => {
     const ref = speechLike(20_000, 5);
     const ring = new RefRing();
