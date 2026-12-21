@@ -10,7 +10,11 @@ import { createRequire } from 'module';
 import { createLogger } from '../../utils/safe-logger.js';
 import { FrameBuffer } from '../sonata/frame-buffer.js';
 import { SONATA_SAMPLE_RATE } from '../sonata/voice-config.js';
-import type { TranscriptResult } from '../tts-gateway/types.js';
+
+interface TranscriptResult {
+  text: string;
+  latencyMs: number;
+}
 
 const require = createRequire(import.meta.url);
 const log = createLogger({ module: 'SonataSTT' });

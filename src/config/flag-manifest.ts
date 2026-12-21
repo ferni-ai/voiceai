@@ -317,7 +317,6 @@ const LEGACY_FLAG_MANIFEST = {
   SEMANTIC_ROUTER_WARMUP: { default: 'on', owner: 'tools', kind: 'config' },
   SEMANTIC_ROUTING_DEBUG: { default: 'off', owner: 'tools', kind: 'config' },
   ...FLAGS_SHORT_GOODBYE_TO_SMS,
-  SONATA_STT_ENABLE_VAD: { default: 'on', owner: 'voice', kind: 'kill-switch' },
   // on: every reply says the 988 crisis line as "nine eight eight" (safety/crisis-line-speech.ts)
   SPEAK_988_DIGITS: { default: 'on', owner: 'voice', kind: 'kill-switch' },
   ...FLAGS_SPECIALIST_TO_SPECULATIVE,

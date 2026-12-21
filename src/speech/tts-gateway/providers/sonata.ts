@@ -12,6 +12,7 @@ import type { ITTSProvider, SSMLProsodyConfig } from '../types.js';
 import {
   resolveVoicePath,
   SONATA_FRAME_SIZE,
+  SONATA_SAMPLE_RATE,
 } from '../../sonata/voice-config.js';
 
 const require = createRequire(import.meta.url);
@@ -97,7 +98,10 @@ export class SonataTTSProvider implements ITTSProvider {
       this.engine = null;
     }
 
-    log.info({ voiceId, voicePath, hfRepo: this.hfRepo }, 'Creating Sonata TTS engine');
+    log.info(
+      { voiceId, voicePath, hfRepo: this.hfRepo, sampleRate: SONATA_SAMPLE_RATE },
+      'Creating Sonata TTS engine'
+    );
     this.engine = native.SonataTTS.create(this.hfRepo, voicePath, this.nQ);
     this.currentVoiceId = voiceId;
     return this.engine;

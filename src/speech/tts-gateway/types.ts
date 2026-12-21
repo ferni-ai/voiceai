@@ -166,7 +166,7 @@ export interface HumanizationInfo {
 /**
  * Transcription result from STT-capable providers.
  */
-export interface TranscriptResult {
+interface TranscriptResult {
   text: string;
   biomarkers?: VoiceBiomarkers;
   latencyMs: number;
