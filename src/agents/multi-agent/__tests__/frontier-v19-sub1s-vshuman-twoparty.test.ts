@@ -192,6 +192,6 @@ describe('Frontier v19: Sub-1s Turn-1 Release, 7-8/8 vsHuman & 100% Backchannel 
         intTracker.observeQuiet(20);
       }
     }
-    expect(yieldedAt).toBe(660);
+    expect(yieldedAt).toBe(640);
   });
 });

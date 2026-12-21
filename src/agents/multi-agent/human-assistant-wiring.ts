@@ -45,7 +45,7 @@ import { installPreRingPrefetch } from './pre-ring-prefetch.js';
 import { installPreemptiveSubsecondBridge } from './preemptive-subsecond-bridge.js';
 import { installRoomVoiceprintTracker } from './room-voiceprint-tracker.js';
 import { installSpeculativeTurnActuator } from './speculative-turn-actuator.js';
-import { focusedPersonaForYaw } from './spatial-roundtable-audio.js';
+import { createSpatialYawSessionBridge } from './spatial-yaw-bridge.js';
 import {
   clearWarmTransfer,
   getActiveWarmTransfer,
@@ -194,22 +194,15 @@ export function installHumanAssistantBehaviors(input: LiveCallBehaviorsInput): v
     ?.personaId;
   const activePersona = sessionPersonaId ?? 'ferni';
   setSessionSpatialPose(input.sessionId, activePersona, 0);
+  const yawBridge = createSpatialYawSessionBridge({ activePersonas: [activePersona] });
   const onSpatialPose = (payload: Uint8Array): void => {
-    try {
-      const parsed = JSON.parse(new TextDecoder().decode(payload)) as {
-        type?: unknown;
-        headYawDeg?: unknown;
-        personas?: unknown;
-      };
-      if (parsed.type !== 'spatial_pose' || typeof parsed.headYawDeg !== 'number') return;
-      const roster = Array.isArray(parsed.personas)
-        ? parsed.personas.filter((p): p is string => typeof p === 'string')
-        : [activePersona];
-      const focused = focusedPersonaForYaw(parsed.headYawDeg, roster) ?? activePersona;
-      setSessionSpatialPose(input.sessionId, focused, parsed.headYawDeg);
-    } catch {
-      // Ignore non-JSON or unrelated room packets
-    }
+    const state = yawBridge.ingestPacket(payload);
+    if (!state) return;
+    setSessionSpatialPose(
+      input.sessionId,
+      state.focusedPersonaId ?? activePersona,
+      state.headYawDeg
+    );
   };
   const liveRoom = liveRoomFor(input.sessionId) as
     | {
@@ -218,10 +211,14 @@ export function installHumanAssistantBehaviors(input: LiveCallBehaviorsInput): v
       }
     | undefined;
   liveRoom?.on?.('dataReceived', onSpatialPose);
-  input.cleanupFunctions.push(() => liveRoom?.off?.('dataReceived', onSpatialPose));
+  input.cleanupFunctions.push(() => {
+    liveRoom?.off?.('dataReceived', onSpatialPose);
+    yawBridge.reset();
+  });
   const detachV5Hub = attachFrontierV5FrameHub({
     session: input.session,
     sessionId: input.sessionId,
+    userId: input.userId,
     personaId: activePersona,
   });
   input.cleanupFunctions.push(detachV5Hub);
