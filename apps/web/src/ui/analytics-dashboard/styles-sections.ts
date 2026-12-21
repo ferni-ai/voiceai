@@ -16,7 +16,7 @@ function part1(t: AnalyticsCssTokens): string {
          ======================================================================== */
       .analytics__insights {
         padding: var(--ma-rest, 21px) var(--ma-silence, 34px);
-        border-top: 1px solid var(--color-border-subtle, ${t.cBorderSubtle});
+        border-top: 1px solid ${t.cBorderSubtle};
       }
 
       .analytics__insights h3 {
@@ -40,7 +40,7 @@ function part1(t: AnalyticsCssTokens): string {
         padding: var(--space-3, 12px) 0;
         font-family: var(--font-body);
         font-size: var(--text-sm, 0.875rem);
-        border-bottom: 1px solid var(--color-border-subtle, ${t.cBorderSubtle});
+        border-bottom: 1px solid ${t.cBorderSubtle};
       }
 
       .analytics__insight-item:last-child {
@@ -60,7 +60,7 @@ function part1(t: AnalyticsCssTokens): string {
       }
 
       .analytics__insight-icon-wrapper--tip {
-        background: var(--persona-tint, ${t.cPersonaTint});
+        background: ${t.cPersonaTint};
         color: var(--color-semantic-warning);
       }
 
@@ -107,7 +107,7 @@ function part1(t: AnalyticsCssTokens): string {
         font-family: var(--font-body);
         font-size: var(--text-sm, 0.875rem);
         color: var(--color-text-secondary);
-        border-bottom: 1px solid var(--color-border-subtle, ${t.cBorderSubtle});
+        border-bottom: 1px solid ${t.cBorderSubtle};
       }
 
       .analytics__insights-list li:last-child {
@@ -166,7 +166,7 @@ function part2(t: AnalyticsCssTokens): string {
       }
 
       .analytics__grid-line {
-        stroke: var(--color-border-subtle, ${t.cBorderStrong});
+        stroke: ${t.cBorderStrong};
         stroke-dasharray: 4 4;
       }
 

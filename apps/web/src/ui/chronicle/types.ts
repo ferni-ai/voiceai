@@ -58,6 +58,7 @@ export interface ChronicleCssTokens {
   cBorder10: string;
   cSubtle02: string;
   cSubtle04: string;
+  cBorderSubtle04: string;
   cAccent: string;
   cAccent05: string;
   cAccent08: string;

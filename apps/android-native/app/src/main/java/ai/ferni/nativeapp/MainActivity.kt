@@ -14,6 +14,7 @@ import ai.ferni.nativeapp.domain.HapticCuePolicy
 import ai.ferni.nativeapp.domain.InMemoryEchoDotsPersistence
 import ai.ferni.nativeapp.domain.PlayAndRitualsStore
 import ai.ferni.nativeapp.domain.PlayAndRitualsUiState
+import ai.ferni.nativeapp.platform.AndroidTrustCoordinator
 import ai.ferni.nativeapp.platform.FerniCallForegroundService
 import ai.ferni.nativeapp.platform.FerniCallNotification
 import ai.ferni.nativeapp.platform.FerniHaptics
@@ -26,6 +27,8 @@ import ai.ferni.nativeapp.platform.SharedPrefsEchoDotsPersistence
 import ai.ferni.nativeapp.ui.FerniAvatar
 import ai.ferni.nativeapp.ui.FerniTheme
 import ai.ferni.nativeapp.ui.OurStoryScreen
+import ai.ferni.nativeapp.ui.PendingActionApprovalCard
+import ai.ferni.nativeapp.ui.TrustControlsCard
 import ai.ferni.nativeapp.ui.YourWorldScreen
 import android.Manifest
 import android.animation.ValueAnimator
@@ -103,13 +106,20 @@ class CompanionViewModel : ViewModel() {
     private var playRefreshJob: Job? = null
     private var ritualJob: Job? = null
     private var echoPersistence: EchoDotsBestPersistence = InMemoryEchoDotsPersistence()
+    val trust: AndroidTrustCoordinator = AndroidTrustCoordinator(
+        scope = viewModelScope,
+        baseUrl = BuildConfig.FERNI_API_BASE_URL,
+        currentUid = { authSession?.uid },
+        hadCrisis = { controller.state.hadCrisis },
+        bearerToken = { bearerTokenProvider() },
+    )
     private val playStore = PlayAndRitualsStore(
         api = HttpPlayRitualsClient(BuildConfig.FERNI_API_BASE_URL),
-        onStateChanged = { playState = it },
+        onStateChanged = { next -> playState = next; trust.syncWidgetSnapshot(next) },
     )
     private val authStore = AndroidAuthSessionStore(
         onResetPersonalData = { previousUid ->
-            playStore.reset()
+            playStore.reset(); trust.onAccountReset(previousUid)
             if (!previousUid.isNullOrBlank()) echoPersistence.forget(previousUid)
         },
     )
@@ -123,18 +133,26 @@ class CompanionViewModel : ViewModel() {
             if (BuildConfig.COMPANION_SHELL_ENABLED) {
                 echoPersistence = SharedPrefsEchoDotsPersistence(context.applicationContext)
             }
+            trust.attachAppContext(context.applicationContext)
         }
     }
 
     fun syncState() {
         uiState = controller.state
-        if (uiState.hadCrisis) playStore.reset()
+        if (uiState.hadCrisis) { playStore.reset(); trust.onCrisis() }
         syncCallService(uiState)
     }
 
     fun queueAction(action: String) { pendingAction = action }
     fun clearAction() { pendingAction = null }
     fun showTalkNotice(message: String?) { talkNotice = message }
+
+    fun handleApprovalDeepLink(action: String?, uriString: String?): Boolean {
+        if (!trust.handleDeepLink(action, uriString)) return false
+        controller.selectSurface(CompanionSurface.OUR_STORY)
+        syncState()
+        return true
+    }
 
     fun echoDotsBestStreak(): Int = echoPersistence.bestStreak(authSession?.uid)
     fun recordEchoDotsBest(streak: Int) { echoPersistence.recordBest(authSession?.uid, streak) }
@@ -144,8 +162,10 @@ class CompanionViewModel : ViewModel() {
         playRefreshJob?.cancel(); playRefreshJob = null
         ritualJob?.cancel(); ritualJob = null
         if (authStore.signInWithToken(token)) {
-            if (prevUid != null && prevUid != authStore.session?.uid) endVoiceCall()
+            val switched = prevUid != null && prevUid != authStore.session?.uid
+            if (switched) endVoiceCall()
             authSession = authStore.session
+            trust.onAccountSelected(authSession?.uid, lockIfChanged = switched)
             authNotice = null
             talkNotice = null
             refreshPlayAndRituals()
@@ -159,6 +179,7 @@ class CompanionViewModel : ViewModel() {
         ritualJob?.cancel(); ritualJob = null
         endVoiceCall()
         authStore.signOut()
+        trust.onAccountSelected(null, lockIfChanged = true)
         authSession = null
         authNotice = null
     }
@@ -190,7 +211,7 @@ class CompanionViewModel : ViewModel() {
             roomFactory = { LiveKitVoiceRoomFactory.create(app) },
             onUpdate = { nextState, notice ->
                 uiState = nextState
-                if (nextState.hadCrisis) playStore.reset()
+                if (nextState.hadCrisis) { playStore.reset(); trust.onCrisis() }
                 if (notice != null || !nextState.phase.isActive) talkNotice = notice
                 syncCallService(nextState)
             },
@@ -238,6 +259,7 @@ class CompanionViewModel : ViewModel() {
         playRefreshJob?.cancel(); playRefreshJob = null
         ritualJob?.cancel(); ritualJob = null
         callJob?.cancel(); callJob = null
+        trust.clearAll()
         val session = voiceSession; voiceSession = null
         appContext?.let { ctx ->
             FerniCallForegroundService.sync(ctx, AndroidCallNotificationSpec.build(BuildConfig.ANDROID_SUPERPOWERS_ENABLED, CallPhase.IDLE, "Ferni", false))
@@ -267,14 +289,22 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() { super.onResume(); viewModel.trust.onForegrounded() }
+    override fun onStop() { super.onStop(); viewModel.trust.onBackgrounded() }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         captureAuthenticIntent(intent)
     }
 
-    /** Only trusts intents signed with our per-process nonce, then clears the Activity intent to prevent replay. */
+    /** Routes flag-gated `/p/:id` approval deep links and internal intents signed with our per-process nonce, then clears the Activity intent. */
     private fun captureAuthenticIntent(incoming: Intent?) {
-        if (!BuildConfig.ANDROID_SUPERPOWERS_ENABLED || !InternalIntentAuth.isAuthentic(incoming)) return
+        if (!BuildConfig.ANDROID_SUPERPOWERS_ENABLED) return
+        if (viewModel.handleApprovalDeepLink(incoming?.action, incoming?.dataString)) {
+            setIntent(Intent(this, MainActivity::class.java))
+            return
+        }
+        if (!InternalIntentAuth.isAuthentic(incoming)) return
         when {
             incoming?.action == FerniCallNotification.ACTION_HANG_UP ->
                 viewModel.queueAction(FerniCallNotification.ACTION_HANG_UP)
@@ -389,6 +419,17 @@ fun FerniCompanionRoot(
                 onStartTalk = { requestTalk() },
                 onToggleMute = { viewModel.toggleVoiceMute() },
                 onEndCall = { viewModel.endVoiceCall() },
+                approvalContent = {
+                    if (!shellEnabled) {
+                        PendingActionApprovalCard(
+                            superpowersEnabled,
+                            uiState.hadCrisis,
+                            viewModel.trust.approvalState,
+                            { viewModel.trust.decidePendingAction(context, it) },
+                            { viewModel.trust.dismissPendingAction() },
+                        )
+                    }
+                },
                 modifier = mod,
             )
             CompanionSurface.OUR_STORY -> OurStoryScreen(
@@ -399,6 +440,12 @@ fun FerniCompanionRoot(
                 onSignInWithToken = { viewModel.signInWithToken(it) },
                 onSignOut = { viewModel.signOut() },
                 onRefresh = { viewModel.refreshPlayAndRituals() },
+                memoryLocked = superpowersEnabled && viewModel.trust.memoryLockEnabled && !viewModel.trust.memoryUnlocked,
+                onUnlockMemory = { viewModel.trust.unlockMemory(context) },
+                trustContent = {
+                    PendingActionApprovalCard(superpowersEnabled, uiState.hadCrisis, viewModel.trust.approvalState, { viewModel.trust.decidePendingAction(context, it) }, { viewModel.trust.dismissPendingAction() })
+                    TrustControlsCard(superpowersEnabled, uiState.hadCrisis, viewModel.authSession != null, viewModel.trust.memoryLockEnabled, viewModel.trust.healthOptIn, viewModel.trust.healthNotice, { viewModel.trust.toggleMemoryLock(context, it) }, { viewModel.trust.toggleHealthOptIn(it) }, { viewModel.trust.purgeHealthData() })
+                },
                 modifier = mod,
             )
         }
@@ -418,6 +465,7 @@ private fun TheRoomScreen(
     onStartTalk: () -> Unit,
     onToggleMute: () -> Unit,
     onEndCall: () -> Unit,
+    approvalContent: @Composable () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -425,6 +473,7 @@ private fun TheRoomScreen(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        approvalContent()
         FerniAvatar(
             expression = expression,
             reduceMotion = reduceMotion,
