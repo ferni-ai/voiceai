@@ -14,7 +14,6 @@ import { createLogger } from '../../utils/safe-logger.js';
 import { safeFireAndForget } from '../../utils/safe-fire-and-forget.js';
 import { cleanForFirestore } from '../../utils/firestore-utils.js';
 import { flagOn } from '../../config/env-flag.js';
-import { skipOnNonProdDatabase } from '../../config/environment.js';
 import { Timestamp } from 'firebase-admin/firestore';
 
 // ============================================================================
@@ -100,39 +99,12 @@ const log = createLogger({ module: 'IntelligencePublisher' });
 // CONFIGURATION
 // ============================================================================
 
-const PUBSUB_TOPIC = 'intelligence-events';
-const PUBSUB_ENABLED = process.env.INTELLIGENCE_PUBSUB_ENABLED === 'true';
-
-// Fallback to Firestore queue if Pub/Sub not configured
-const USE_FIRESTORE_QUEUE = !PUBSUB_ENABLED;
-
 /**
  * intelligence_queue had a producer and no consumer: the worker that drains it
  * runs as no service, so ~31K events sat "pending" (2026-10-18 audit). Nothing
  * is published unless INTELLIGENCE_QUEUE=on, and queued documents expire.
  */
 export const QUEUE_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
-
-// ============================================================================
-// PUB/SUB CLIENT (Lazy loaded)
-// ============================================================================
-
-let pubsubClient: unknown = null;
-let pubsubTopic: unknown = null;
-
-async function getPubSubTopic(): Promise<unknown> {
-  if (!PUBSUB_ENABLED) return null;
-  // The intelligence worker reads prod's (default) database: dev events would be
-  // processed against real people's data.
-  if (skipOnNonProdDatabase('intelligence-events publish')) return null;
-
-  if (!pubsubClient) {
-    const { PubSub } = await import('@google-cloud/pubsub');
-    pubsubClient = new PubSub();
-    pubsubTopic = (pubsubClient as { topic: (name: string) => unknown }).topic(PUBSUB_TOPIC);
-  }
-  return pubsubTopic;
-}
 
 // ============================================================================
 // FIRESTORE QUEUE (Fallback)
@@ -206,27 +178,8 @@ export async function publishIntelligenceEvent(params: {
     payload: params.payload,
   };
 
-  if (PUBSUB_ENABLED) {
-    try {
-      const topic = await getPubSubTopic();
-      if (topic) {
-        const messageBuffer = Buffer.from(JSON.stringify(event));
-        await (
-          topic as { publishMessage: (msg: { data: Buffer }) => Promise<string> }
-        ).publishMessage({ data: messageBuffer });
-        log.debug({ eventId: event.eventId, type: event.type }, 'Published to Pub/Sub');
-        return;
-      }
-    } catch (error) {
-      log.warn({ error: String(error) }, 'Pub/Sub publish failed, falling back to Firestore');
-    }
-  }
-
-  // Fallback to Firestore queue
-  if (USE_FIRESTORE_QUEUE) {
-    await queueToFirestore(event);
-    log.debug({ eventId: event.eventId, type: event.type }, 'Queued to Firestore');
-  }
+  await queueToFirestore(event);
+  log.debug({ eventId: event.eventId, type: event.type }, 'Queued to Firestore');
 }
 
 // ============================================================================
@@ -374,29 +327,6 @@ export async function publishIntelligenceEventsBatch(
     payload: e.payload,
   }));
 
-  if (PUBSUB_ENABLED) {
-    try {
-      const topic = await getPubSubTopic();
-      if (topic) {
-        await Promise.all(
-          formattedEvents.map(async (event) => {
-            const messageBuffer = Buffer.from(JSON.stringify(event));
-            return (
-              topic as { publishMessage: (msg: { data: Buffer }) => Promise<string> }
-            ).publishMessage({ data: messageBuffer });
-          })
-        );
-        log.debug({ count: events.length }, 'Published batch to Pub/Sub');
-        return;
-      }
-    } catch (error) {
-      log.warn({ error: String(error) }, 'Pub/Sub batch publish failed, falling back to Firestore');
-    }
-  }
-
-  // Fallback to Firestore queue
-  if (USE_FIRESTORE_QUEUE) {
-    await Promise.all(formattedEvents.map(queueToFirestore));
-    log.debug({ count: events.length }, 'Queued batch to Firestore');
-  }
+  await Promise.all(formattedEvents.map(queueToFirestore));
+  log.debug({ count: events.length }, 'Queued batch to Firestore');
 }
