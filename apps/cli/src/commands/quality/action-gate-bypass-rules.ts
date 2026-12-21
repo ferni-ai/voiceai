@@ -49,6 +49,9 @@ export const NON_SEND_RAW_EXPORTS: Readonly<Record<string, ReadonlySet<string>>>
   'src/services/external-apis/twilio-sms.ts': new Set([
     'sendGatedTwilioMessage',
     'initiateGatedTwilioCall',
+    'endGatedTwilioCall',
+    'createGatedTwilioSdkCall',
+    'listTwilioSdkMessages',
   ]),
   'src/services/outreach/delivery/email-delivery.ts': new Set([
     'isEmailDeliveryAvailable',

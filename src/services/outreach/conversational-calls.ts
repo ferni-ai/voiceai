@@ -276,33 +276,30 @@ async function initiateCall(
       return { success: false, callId: call.id, error: 'Twilio not configured' };
     }
 
-    // Create Twilio call with TwiML that:
-    // 1. Speaks the SSML message
-    // 2. Optionally waits for response
-    // 3. Handles voicemail detection
-    const twilio = await import('twilio');
-    const client = twilio.default(twilioSid, twilioToken);
-
     const twiml = buildCallTwiML(call, options);
-
-    // Create the call
-    const twilioCall = await client.calls.create({
-      to: call.phoneNumber,
-      from: twilioPhone,
-      twiml,
-      machineDetection: options.voicemailFallback ? 'DetectMessageEnd' : 'Enable',
-      machineDetectionTimeout: 3,
-      timeout: 30, // Ring for 30 seconds max
-      statusCallback: twilioCallbackUrl('/api/outreach/webhooks/twilio/conversational-call-status'),
-      statusCallbackEvent: ['initiated', 'ringing', 'answered', 'completed'],
+    const { createGatedTwilioSdkCall } = await import('../gated-outbound.js');
+    const gatedCall = await createGatedTwilioSdkCall({
+      userId: call.userId,
+      credentials: { accountSid: twilioSid, authToken: twilioToken, phoneNumber: twilioPhone },
+      callOptions: {
+        to: call.phoneNumber,
+        from: twilioPhone,
+        twiml,
+        machineDetection: options.voicemailFallback ? 'DetectMessageEnd' : 'Enable',
+        machineDetectionTimeout: 3,
+        timeout: 30,
+        statusCallback: twilioCallbackUrl(
+          '/api/outreach/webhooks/twilio/conversational-call-status'
+        ),
+        statusCallbackEvent: ['initiated', 'ringing', 'answered', 'completed'],
+      },
     });
-
-    await updateCallStatus(call.id, 'in_progress', {
-      twilioSid: twilioCall.sid,
-    });
-
+    if (!gatedCall.ok) {
+      return { success: false, callId: call.id, error: gatedCall.error ?? 'Blocked by ActionGate' };
+    }
+    await updateCallStatus(call.id, 'in_progress', { twilioSid: gatedCall.sid });
     log.info(
-      { userId: call.userId, callId: call.id, twilioSid: twilioCall.sid },
+      { userId: call.userId, callId: call.id, twilioSid: gatedCall.sid },
       'Outbound call initiated'
     );
 

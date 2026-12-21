@@ -8,11 +8,13 @@
  */
 
 export {
+  createGatedTwilioSdkCall,
   dialGatedSipParticipant,
   getAppEmailTransportInfo,
   initiateGatedTwilioCall,
   isEmailDeliveryAvailable,
   isTwilioSmsConfigured,
+  listTwilioSdkMessages,
   sendGatedAppEmail,
   sendGatedEmail,
   sendGatedTwilioMessage,

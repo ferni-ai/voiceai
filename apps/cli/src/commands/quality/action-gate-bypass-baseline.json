@@ -1,9 +1,6 @@
 {
-  "totalBypasses": 33,
+  "totalBypasses": 30,
   "files": {
-    "src/agents/group-conversation/conference-call-manager.ts": [
-      "mod:src/services/external-apis/twilio-sms.ts"
-    ],
     "src/agents/shared/tool-executors/productivity-time-bridge.ts": [
       "mod:src/services/scheduling/reminder-scheduler.ts"
     ],
@@ -30,9 +27,6 @@
     ],
     "src/services/index.ts": [
       "mod:src/services/scheduling/reminder-scheduler.ts"
-    ],
-    "src/services/outreach/conversational-calls.ts": [
-      "pkg:twilio"
     ],
     "src/services/outreach/delivery/delivery-tracker.ts": [
       "mod:src/services/scheduling/reminder-scheduler.ts"
@@ -81,9 +75,6 @@
     ],
     "src/tools/domains/simple-utilities/quick-capture-reminder.ts": [
       "mod:src/services/scheduling/reminder-scheduler.ts"
-    ],
-    "src/tools/domains/simple-utilities/sms-reading-tools.ts": [
-      "pkg:twilio"
     ],
     "src/tools/scheduling/appointments-tools.ts": [
       "sym:src/services/scheduling/reminder-scheduler.ts#createReminder"
