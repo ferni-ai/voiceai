@@ -135,16 +135,17 @@ class CompanionViewModel : ViewModel() {
         val app = context.applicationContext
         appContext = app
         if (BuildConfig.COMPANION_SHELL_ENABLED) echoPersistence = SharedPrefsEchoDotsPersistence(app)
-        if (!BuildConfig.COMPANION_SHELL_ENABLED && !BuildConfig.ANDROID_SUPERPOWERS_ENABLED) return
-        authVault = AndroidSessionVaultFactory.create(app).also { vault ->
-            if (authSession == null) vault.restoreToken()?.let { restored ->
-                if (authStore.signInWithToken(restored)) {
-                    authSession = authStore.session
-                    refreshPlayAndRituals()
-                } else vault.clear()
+        if (BuildConfig.COMPANION_SHELL_ENABLED || BuildConfig.ANDROID_SUPERPOWERS_ENABLED) {
+            authVault = AndroidSessionVaultFactory.create(app).also { vault ->
+                if (authSession == null) vault.restoreToken()?.let { restored ->
+                    if (authStore.signInWithToken(restored)) {
+                        authSession = authStore.session
+                        refreshPlayAndRituals()
+                    } else vault.clear()
+                }
             }
-            trust.attachAppContext(context.applicationContext)
         }
+        trust.attachAppContext(app)
     }
 
     fun syncState() {
