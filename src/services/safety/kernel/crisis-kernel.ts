@@ -150,14 +150,20 @@ export function mergeSafetyReads(primary: SafetyRead, secondary: SafetyRead): Sa
   const indicators = [...new Set([...winner.detection.indicators, ...other.detection.indicators])];
   const isCrisis = winner.detection.isCrisis || other.detection.isCrisis;
   const severity = Math.max(winner.detection.severity, other.detection.severity);
-  const subject: CrisisSubject =
-    isCrisis && (winner.subject === 'self' || other.subject === 'self') ? 'self' : winner.subject;
+  const subject: CrisisSubject | undefined =
+    winner.detection.isCrisis && other.detection.isCrisis
+      ? winner.detection.subject === 'self' || other.detection.subject === 'self'
+        ? 'self'
+        : (winner.detection.subject ?? other.detection.subject)
+      : winner.detection.isCrisis
+        ? winner.detection.subject
+        : other.detection.subject;
   const mergedDetection: CrisisDetectionResult = {
     ...winner.detection,
     isCrisis,
     severity,
     indicators,
-    subject,
+    ...(subject ? { subject } : {}),
     suggestedResponse: winner.detection.suggestedResponse ?? other.detection.suggestedResponse,
   };
   return readFromDetection(mergedDetection, {

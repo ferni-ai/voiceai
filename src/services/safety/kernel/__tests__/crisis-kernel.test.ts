@@ -82,6 +82,19 @@ describe('Single-owner crisis kernel (UNIFIED_CRISIS_KERNEL)', () => {
       none.detection
     );
     expect(downgraded).toBeNull();
+
+    const thirdPartyClassifier = readFromDetection(
+      {
+        isCrisis: true,
+        severity: 0.75,
+        indicators: ['classifier_crisis'],
+        subject: 'third_party',
+      },
+      { readAt: 'classifier' }
+    );
+    const mergedForThem = mergeSafetyReads(none, thirdPartyClassifier);
+    expect(mergedForThem.detection.subject).toBe('third_party');
+    expect(mergedForThem.subject).toBe('third_party');
   });
 
   it('tightens suppression mask fail-closed for minorHeld and delusionalSpiral holds', () => {
