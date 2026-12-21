@@ -123,6 +123,7 @@ const SAMPLE_PARETO_INPUT = {
 
 describe('Wire 3 — Nightly Beyond-Frontier Sleep-Time Stack (production store path)', () => {
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   });
 
@@ -192,5 +193,56 @@ describe('Wire 3 — Nightly Beyond-Frontier Sleep-Time Stack (production store 
     expect(store.has('bogle_users/u_a_first/frontier_cognitive/state')).toBe(false);
     expect(store.has('bogle_users/u_b_second/frontier_cognitive/state')).toBe(false);
     expect(store.has('bogle_users/u_z_last/frontier_cognitive/state')).toBe(true);
+  });
+
+  it('replays nothing from inputs saved past the plan horizon: no new or refreshed intention, no style change', async () => {
+    vi.spyOn(bgHold, 'backgroundHeld').mockResolvedValue(false);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const ON = { FRONTIER_NIGHTLY_BEYOND_STACK: 'on' };
+    const { db, store } = createMockFirestore(['u_ran_before', 'u_never_ran']);
+    const inputs = { mrtRecords: SAMPLE_MRT_RECORDS, paretoInput: SAMPLE_PARETO_INPUT };
+
+    vi.setSystemTime(new Date('2026-12-10T20:00:00Z'));
+    await saveNightlyBeyondInputs('u_ran_before', inputs, db);
+    vi.setSystemTime(new Date('2026-12-11T03:00:00Z'));
+    const first = await runNightlyBeyondStackBatch(db, ON);
+    expect(first.usersUpdated).toBe(1);
+    const statePath = 'bogle_users/u_ran_before/frontier_cognitive/state';
+    const afterFirst = structuredClone(store.get(statePath));
+    expect(afterFirst).toBeDefined();
+
+    vi.setSystemTime(new Date('2026-12-07T20:00:00Z'));
+    await saveNightlyBeyondInputs('u_never_ran', inputs, db);
+
+    // Three nights later both users' inputs are past the 36h horizon.
+    vi.setSystemTime(new Date('2026-12-13T03:00:00Z'));
+    const later = await runNightlyBeyondStackBatch(db, ON);
+    expect(later.usersUpdated).toBe(0);
+    expect(later.results.every((r) => !r.ran)).toBe(true);
+    expect(store.get(statePath)).toEqual(afterFirst);
+    expect(store.has('bogle_users/u_never_ran/frontier_cognitive/state')).toBe(false);
+  });
+
+  it('keeps the tomorrow intention expiring 36h after the plan was saved, however many nights run', async () => {
+    vi.spyOn(bgHold, 'backgroundHeld').mockResolvedValue(false);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const ON = { FRONTIER_NIGHTLY_BEYOND_STACK: 'on' };
+    const { db, store } = createMockFirestore(['u_plan']);
+    vi.setSystemTime(new Date('2026-12-10T20:00:00Z'));
+    await saveNightlyBeyondInputs('u_plan', { paretoInput: SAMPLE_PARETO_INPUT }, db);
+
+    const expiry = (): string | undefined =>
+      (
+        store.get('bogle_users/u_plan/frontier_cognitive/state') as
+          { intentions: Array<{ id: string; expiresAtIso: string }> } | undefined
+      )?.intentions.find((i) => i.id === 'pareto-drop-syncs')?.expiresAtIso;
+
+    vi.setSystemTime(new Date('2026-12-10T21:00:00Z'));
+    expect((await runNightlyBeyondStackBatch(db, ON)).usersUpdated).toBe(1);
+    expect(expiry()).toBe('2026-12-12T08:00:00.000Z');
+
+    vi.setSystemTime(new Date('2026-12-11T20:00:00Z'));
+    expect((await runNightlyBeyondStackBatch(db, ON)).usersUpdated).toBe(1);
+    expect(expiry()).toBe('2026-12-12T08:00:00.000Z');
   });
 });

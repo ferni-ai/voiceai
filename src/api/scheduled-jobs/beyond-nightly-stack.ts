@@ -11,6 +11,10 @@
  * 3. Runs Multi-Domain Life Pareto Solver & Tomorrow Pre-Compiler (#5520) -> 36h intention.
  * 4. Persists updated state to `bogle_users/{uid}/frontier_cognitive/state` (#5495).
  *
+ * Stored inputs count only within the plan horizon (36h) after they were saved, and the
+ * pre-compiled intention expires at the end of that horizon, so a plan posted once is not
+ * replayed as tomorrow's move every night.
+ *
  * Strictly fail-closed on minor-held accounts (`backgroundHeld`).
  *
  * @module api/scheduled-jobs/beyond-nightly-stack
@@ -35,6 +39,9 @@ import { createLogger } from '../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'BeyondNightlyStack' });
 
+/** How long saved inputs describe "tomorrow": the window they are used in and the plan's expiry. */
+const PLAN_HORIZON_MS = 36 * 3_600_000;
+
 interface NightlyBeyondUserResult {
   readonly userId: string;
   readonly ran: boolean;
@@ -56,6 +63,12 @@ async function runNightlyBeyondStackForUser(
 
   const stored = await loadNightlyBeyondInputs(userId, db);
   if (!stored || (!stored.mrtRecords?.length && !stored.paretoInput)) {
+    return { userId, ran: false, persisted: false };
+  }
+  // Inputs past the horizon describe a day that is over: replaying them would re-arm an old
+  // plan and pull the style estimate toward the same old records every night.
+  const savedAtMs = Date.parse(stored.updatedAtIso ?? '');
+  if (!Number.isFinite(savedAtMs) || Date.parse(nowIso) - savedAtMs > PLAN_HORIZON_MS) {
     return { userId, ran: false, persisted: false };
   }
 
@@ -82,9 +95,7 @@ async function runNightlyBeyondStackForUser(
     const pareto = solveLifeParetoFrontier(stored.paretoInput);
     if (pareto.recommendedMove) {
       tomorrowMoveLabel = pareto.recommendedMove.label;
-      const expiresAtIso = new Date(
-        (Date.parse(nowIso) || Date.now()) + 36 * 3_600_000
-      ).toISOString();
+      const expiresAtIso = new Date(savedAtMs + PLAN_HORIZON_MS).toISOString();
       newIntentions.push({
         id: `pareto-${pareto.recommendedMove.id}`.slice(0, 64),
         cueKeywords: ['tomorrow', 'schedule', 'morning', 'plan', 'energy'],
