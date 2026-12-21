@@ -457,6 +457,8 @@ fun FerniCompanionRoot(
                         FerniHaptics.play(context, EmotionalHapticCue.WARM_ACK, viewModel.hapticPolicy, superpowersEnabled, viewModel.controller.state.hadCrisis, reduceMotion)
                     }
                 },
+                bearerTokenProvider = viewModel.bearerTokenProvider,
+                onStartVoiceRehearsal = { requestTalk() },
                 modifier = mod,
             )
             CompanionSurface.THE_ROOM -> TheRoomScreen(
