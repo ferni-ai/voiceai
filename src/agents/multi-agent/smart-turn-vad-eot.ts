@@ -12,7 +12,11 @@
 
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { updatePauseHoldEotHint } from '../../speech/output-control/index.js';
-import type { AcousticEotEvaluation } from '../../speech/turn-taking/index.js';
+import {
+  isIncompleteMidThoughtClause,
+  MID_THOUGHT_HOLD_MS,
+  type AcousticEotEvaluation,
+} from '../../speech/turn-taking/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { isStoryOpenerClause, isTrailingTagSetupClause } from './human-micro-speech.js';
 import type { LiveCallBehaviorsInput } from './live-call-behaviors.js';
@@ -25,9 +29,11 @@ const CONFIDENT_DELIGHT_MIN_DELAY_MS = 60;
 const HIGH_CONF_UNPUNCT_VAD_DELAY_MS = 100;
 const HIGH_CONF_UNPUNCT_HOLD_MS = 200;
 const HIGH_CONF_UNPUNCT_PROB = 0.86;
+const FAST_UNPUNCT_PROB = 0.78;
+const FINAL_PUNCT_MIN_ACOUSTIC_PROB = 0.35;
 const UNPUNCTUATED_VAD_HOLD_MS = 260;
 const TRAILING_SETUP_HOLD_MS = 580;
-const TRAILING_TAG_DELIGHT_HOLD_MS = 1200;
+const TRAILING_TAG_DELIGHT_HOLD_MS = 1450;
 const STORY_OPENER_DELIGHT_HOLD_MS = 2100;
 const INCOMPLETE_HOLD_MIN_MS = 650;
 const TERMINAL_PUNCT_RE = /[.!?]\s*$/;
@@ -94,31 +100,37 @@ function resolveSmartTurnTiming(params: {
   readonly trigger: 'vad_end' | 'transcript';
   readonly unpunctuated: boolean;
   readonly acousticUnpunctEligible: boolean;
+  readonly finalPunctuatedComplete?: boolean;
   readonly delightOn: boolean;
   readonly speculativeOn?: boolean;
 }): { readonly tunedWaitMs: number; readonly effectiveEnd: boolean } {
   const { evaluation, trigger, unpunctuated, acousticUnpunctEligible, delightOn } = params;
   const fastCommit = delightOn || Boolean(params.speculativeOn);
   const completeFloor =
-    fastCommit && evaluation.probability >= 0.78
+    fastCommit && evaluation.probability >= 0.72
       ? CONFIDENT_DELIGHT_MIN_DELAY_MS
       : COMPLETE_TURN_MIN_DELAY_MS;
   const isUnpunctVad = trigger === 'vad_end' && unpunctuated;
+  const unpunctProbThreshold = fastCommit ? FAST_UNPUNCT_PROB : HIGH_CONF_UNPUNCT_PROB;
   const fastUnpunctCommit =
     isUnpunctVad &&
     acousticUnpunctEligible &&
     evaluation.endTurn &&
-    evaluation.probability >= HIGH_CONF_UNPUNCT_PROB;
+    evaluation.probability >= unpunctProbThreshold;
   const holdUnpunct = isUnpunctVad && !fastUnpunctCommit;
+  const finalPunctOverride =
+    Boolean(params.finalPunctuatedComplete) &&
+    evaluation.probability >= FINAL_PUNCT_MIN_ACOUSTIC_PROB;
+  const effectiveEnd = (evaluation.endTurn || finalPunctOverride) && !holdUnpunct;
   const endFloor = fastUnpunctCommit
     ? HIGH_CONF_UNPUNCT_VAD_DELAY_MS
     : holdUnpunct
       ? resolveUnpunctHoldMs(evaluation, fastCommit)
       : completeFloor;
-  const effectiveEnd = evaluation.endTurn && !holdUnpunct;
-  const tunedWaitMs = evaluation.endTurn
-    ? endFloor
-    : Math.max(evaluation.recommendedWaitMs, INCOMPLETE_HOLD_MIN_MS);
+  const tunedWaitMs =
+    evaluation.endTurn || finalPunctOverride
+      ? endFloor
+      : Math.max(evaluation.recommendedWaitMs, INCOMPLETE_HOLD_MIN_MS);
   return { tunedWaitMs, effectiveEnd };
 }
 
@@ -157,6 +169,7 @@ function applyEvaluationResult(params: {
   readonly trigger: 'vad_end' | 'transcript';
   readonly unpunctuated: boolean;
   readonly acousticUnpunctEligible: boolean;
+  readonly finalPunctuatedComplete?: boolean;
   readonly delightOn: boolean;
   readonly speculativeOn?: boolean;
   readonly nowMs: number;
@@ -194,18 +207,57 @@ function applyEvaluationResult(params: {
   );
 }
 
+interface EotDispatchFlightState {
+  inFlight: boolean;
+  pendingRun: (() => void) | null;
+}
+
+function scheduleAsyncEotEval(
+  flight: EotDispatchFlightState,
+  isCurrent: () => boolean,
+  plane: SmartTurnPlaneLike,
+  textEotProb: number | undefined,
+  finish: (evaluation: AcousticEotEvaluation) => void
+): void {
+  const startRun = (): void => {
+    if (!isCurrent()) return;
+    const evalAsync = plane.evaluateEndOfTurnAsync;
+    if (typeof evalAsync !== 'function') return;
+    flight.inFlight = true;
+    const onSettled = (): void => {
+      flight.inFlight = false;
+      const next = flight.pendingRun;
+      flight.pendingRun = null;
+      next?.();
+    };
+    void evalAsync.call(plane, { textEotProb }).then(
+      (evaluation) => {
+        finish(evaluation);
+        onSettled();
+      },
+      () => {
+        onSettled();
+      }
+    );
+  };
+  if (flight.inFlight) flight.pendingRun = startRun;
+  else startRun();
+}
+
 function dispatchSmartTurnEval(params: {
   readonly sessionId?: string;
   readonly plane: SmartTurnPlaneLike;
   readonly endpointActuator: VapEndpointingActuator;
   readonly latestTranscript: string;
   readonly latestIsFinal: boolean;
+  readonly vadEnded?: boolean;
   readonly trigger: 'vad_end' | 'transcript';
   readonly textEotProb?: number;
   readonly delightOn: boolean;
   readonly speculativeOn?: boolean;
   readonly getSeq: () => number;
   readonly nextSeq: () => number;
+  readonly flight: EotDispatchFlightState;
 }): void {
   const {
     sessionId,
@@ -216,9 +268,26 @@ function dispatchSmartTurnEval(params: {
     trigger,
     textEotProb,
     delightOn,
+    flight,
   } = params;
+  if (latestTranscript.length > 0 && isIncompleteMidThoughtClause(latestTranscript)) {
+    params.nextSeq();
+    flight.pendingRun = null;
+    const nowMs = Date.now();
+    recordSmartTurnHoldState(sessionId, false, MID_THOUGHT_HOLD_MS, nowMs);
+    applyHold({
+      sessionId,
+      endpointActuator,
+      waitMs: MID_THOUGHT_HOLD_MS,
+      reason: 'mid_thought_clause_hold',
+      trigger,
+      nowMs,
+    });
+    return;
+  }
   if (latestTranscript.length > 0 && isTrailingTagSetupClause(latestTranscript)) {
     params.nextSeq();
+    flight.pendingRun = null;
     const holdExtended = delightOn || Boolean(params.speculativeOn);
     const isStoryOpener = holdExtended && isStoryOpenerClause(latestTranscript);
     const waitMs = isStoryOpener
@@ -244,6 +313,13 @@ function dispatchSmartTurnEval(params: {
     latestIsFinal &&
     unpunctuated &&
     wordCount >= 4 &&
+    !INCOMPLETE_CONNECTOR_RE.test(latestTranscript) &&
+    !isIncompleteMidThoughtClause(latestTranscript);
+  const finalPunctuatedComplete =
+    trigger === 'transcript' &&
+    (latestIsFinal || Boolean(params.vadEnded)) &&
+    !unpunctuated &&
+    wordCount >= 4 &&
     !INCOMPLETE_CONNECTOR_RE.test(latestTranscript);
   const finish = (evaluation: AcousticEotEvaluation): void => {
     if (seq !== params.getSeq()) return;
@@ -254,16 +330,14 @@ function dispatchSmartTurnEval(params: {
       trigger,
       unpunctuated,
       acousticUnpunctEligible,
+      finalPunctuatedComplete,
       delightOn,
       speculativeOn: params.speculativeOn,
       nowMs: Date.now(),
     });
   };
   if (typeof plane.evaluateEndOfTurnAsync === 'function') {
-    void plane
-      .evaluateEndOfTurnAsync({ textEotProb })
-      .then(finish)
-      .catch(() => undefined);
+    scheduleAsyncEotEval(flight, () => seq === params.getSeq(), plane, textEotProb, finish);
   } else {
     finish(plane.evaluateEndOfTurn({ textEotProb }));
   }
@@ -304,13 +378,21 @@ export function attachSmartTurnVadEot(
 
   let latestTranscript = '';
   let latestIsFinal = false;
+  let userListening = false;
   let evalSeq = 0;
+  const flight: EotDispatchFlightState = { inFlight: false, pendingRun: null };
   const getSeq = (): number => evalSeq;
   const nextSeq = (): number => ++evalSeq;
 
   const onUserState = (ev: unknown): void => {
-    if ((ev as { newState?: string } | undefined)?.newState !== 'listening') return;
-    dispatchSmartTurnEval({ ...baseEval, latestTranscript, latestIsFinal, trigger: 'vad_end', getSeq, nextSeq }); // prettier-ignore
+    const st = (ev as { newState?: string } | undefined)?.newState;
+    if (st === 'speaking') {
+      userListening = false;
+      return;
+    }
+    if (st !== 'listening') return;
+    userListening = true;
+    dispatchSmartTurnEval({ ...baseEval, latestTranscript, latestIsFinal, vadEnded: true, trigger: 'vad_end', getSeq, nextSeq, flight }); // prettier-ignore
   };
   const onTranscript = (ev: unknown): void => {
     const t = (ev as { transcript?: string; isFinal?: boolean } | undefined) ?? {};
@@ -318,14 +400,24 @@ export function attachSmartTurnVadEot(
       latestTranscript = t.transcript.trim();
       latestIsFinal = Boolean(t.isFinal);
     }
-    if (!latestTranscript || (!isTrailingTagSetupClause(latestTranscript) && !t.isFinal)) return;
-    dispatchSmartTurnEval({ ...baseEval, latestTranscript, latestIsFinal, trigger: 'transcript', textEotProb: t.isFinal ? 0.82 : undefined, getSeq, nextSeq }); // prettier-ignore
+    const postVadPunct = userListening && TERMINAL_PUNCT_RE.test(latestTranscript);
+    if (
+      !latestTranscript ||
+      (!isTrailingTagSetupClause(latestTranscript) &&
+        !isIncompleteMidThoughtClause(latestTranscript) &&
+        !t.isFinal &&
+        !postVadPunct)
+    )
+      return;
+    dispatchSmartTurnEval({ ...baseEval, latestTranscript, latestIsFinal, vadEnded: userListening, trigger: 'transcript', textEotProb: t.isFinal || postVadPunct ? 0.82 : undefined, getSeq, nextSeq, flight }); // prettier-ignore
   };
   const onAgentState = (ev: unknown): void => {
     if ((ev as { newState?: string } | undefined)?.newState !== 'speaking') return;
     evalSeq += 1;
+    flight.pendingRun = null;
     latestTranscript = '';
     latestIsFinal = false;
+    userListening = false;
     plane.perception?.resetTurn();
     endpointActuator.restoreBaseDelay();
   };
