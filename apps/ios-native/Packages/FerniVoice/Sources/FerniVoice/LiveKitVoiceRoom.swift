@@ -85,6 +85,34 @@ public final class LiveKitVoiceRoom: NSObject, VoiceRoom, RoomDelegate, @uncheck
         )
     }
 
+    public func sendByteStream(
+        _ data: Data,
+        topic: String,
+        mimeType: String,
+        attributes: [String: String]
+    ) async throws -> Bool {
+        let destinations = room.remoteParticipants.values
+            .filter { $0.isAgent }
+            .compactMap(\.identity)
+        guard !destinations.isEmpty else { return false }
+        let options = StreamByteOptions(
+            topic: topic,
+            attributes: attributes,
+            destinationIdentities: destinations,
+            mimeType: mimeType,
+            totalSize: data.count
+        )
+        let writer = try await room.localParticipant.streamBytes(options: options)
+        do {
+            try await writer.write(data)
+            try await writer.close()
+            return true
+        } catch {
+            try? await writer.close(reason: "write_failed")
+            throw error
+        }
+    }
+
     public func startMicLevel() {
         guard measuringMic.withLock({ was in defer { was = true }; return !was }) else { return }
         AudioManager.shared.add(localAudioRenderer: micLevel)
