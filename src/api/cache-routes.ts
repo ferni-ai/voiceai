@@ -14,7 +14,7 @@ import type { IncomingMessage, ServerResponse } from 'http';
 import { createLogger } from '../utils/safe-logger.js';
 import { handleCorsPreflightIfNeeded, sendJSON, sendError, parseBody } from './helpers.js';
 import { requireAdmin } from './auth-middleware.js';
-import { getEmbeddingCache } from '../memory/embedding-cache.js';
+import { getEmbeddingCache } from '../memory/index.js';
 
 const log = createLogger({ module: 'CacheAPI' });
 

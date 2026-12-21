@@ -29,6 +29,8 @@ pub const OP_PUSH_SPEECH_PCM: u8 = 0x02;
 pub const OP_SET_OVERLAP: u8 = 0x03;
 pub const OP_RENDER_TICK: u8 = 0x04;
 pub const OP_PUSH_MIC_PCM: u8 = 0x05;
+pub const OP_STAGE_SPECULATIVE: u8 = 0x06;
+pub const OP_RESOLVE_SPECULATIVE: u8 = 0x07;
 pub const OP_SHUTDOWN: u8 = 0xFF;
 
 pub const EV_READY: u8 = 0x80;
@@ -281,8 +283,16 @@ pub fn serve_binary_io<R: Read, W: Write, T: LiveKitRtcTransport>(
                     .clamp(1.0, 200.0) as u16;
                 let (should_yield, bursts, voiced_ms) =
                     detector.observe_features(frame_ms, rms_db, zcr, agent_speaking);
-                if should_yield && auto_cut {
-                    session.set_overlap_fast(OverlapMode::ConfirmedInterrupt, true);
+                if !agent_speaking && rms_db >= MIN_VOICE_RMS_DB {
+                    let _ = session.observe_caller_prosody(rms_db, None);
+                } else if auto_cut {
+                    if should_yield {
+                        session.set_overlap_fast(OverlapMode::ConfirmedInterrupt, true);
+                    } else if voiced_ms >= 20 {
+                        session.set_overlap_fast(OverlapMode::UncertainOverlap, false);
+                    } else if voiced_ms == 0 {
+                        session.set_overlap_fast(OverlapMode::Clear, false);
+                    }
                 }
                 let mut rep = [0u8; 8];
                 rep[0] = if should_yield { 1 } else { 0 };
@@ -290,6 +300,38 @@ pub fn serve_binary_io<R: Read, W: Write, T: LiveKitRtcTransport>(
                 rep[2..4].copy_from_slice(&voiced_ms.to_le_bytes());
                 rep[4..8].copy_from_slice(&rms_db.to_le_bytes());
                 write_frame(&mut writer, EV_MIC_REPORT, &rep)?;
+            }
+            OP_STAGE_SPECULATIVE => {
+                let draft_hash = if payload.len() >= 8 {
+                    u64::from_le_bytes(payload[0..8].try_into().unwrap_or([0; 8]))
+                } else {
+                    0
+                };
+                let samples = if payload.len() > 8 {
+                    decode_i16_le(&payload[8..])
+                } else {
+                    Vec::new()
+                };
+                let staged_ms = session.stage_speculative_pcm(draft_hash, &samples);
+                let mut ack = [0u8; 5];
+                ack[0] = op;
+                ack[1..5].copy_from_slice(&(staged_ms as f32).to_le_bytes());
+                write_frame(&mut writer, EV_ACK, &ack)?;
+            }
+            OP_RESOLVE_SPECULATIVE => {
+                let commit = payload.first().copied().unwrap_or(0) != 0;
+                let expected = if payload.len() >= 9 {
+                    Some(u64::from_le_bytes(
+                        payload[1..9].try_into().unwrap_or([0; 8]),
+                    ))
+                } else {
+                    None
+                };
+                let committed_ms = session.resolve_speculative_pcm(commit, expected);
+                let mut ack = [0u8; 5];
+                ack[0] = op;
+                ack[1..5].copy_from_slice(&(committed_ms as f32).to_le_bytes());
+                write_frame(&mut writer, EV_ACK, &ack)?;
             }
             OP_SHUTDOWN => {
                 let mut ack = [0u8; 5];

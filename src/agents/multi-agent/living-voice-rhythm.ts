@@ -14,6 +14,7 @@
 
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import { lengthLearned } from '../personas/turn-length.js';
 import { setSessionRhythmCue } from './frontier-voice-runtime.js';
 import type { LiveCallBehaviorsInput } from './live-call-behaviors.js';
 
@@ -57,12 +58,19 @@ function countWords(text: string): number {
 }
 
 function updateRhythmCue(sessionId: string, state: RhythmState): void {
+  // When SPECULATIVE_PREWARM_ACTUATOR owns the per-turn micro-speech/delight rhythm slot,
+  // don't overwrite or clear it on conversation_item_added.
+  if (flagOn('SPECULATIVE_PREWARM_ACTUATOR')) return;
   if (state.agentWordsEma >= LONG_REPLY_WORD_THRESHOLD) {
     setSessionRhythmCue(
       sessionId,
       'Your last reply ran long — answer in 1 to 2 crisp, natural sentences (~12 to 22 words) and leave space for back-and-forth.'
     );
-  } else if (state.turnCount >= 1 && state.callerWordsEma <= SHORT_CALLER_WORD_THRESHOLD) {
+  } else if (
+    !lengthLearned() &&
+    state.turnCount >= 1 &&
+    state.callerWordsEma <= SHORT_CALLER_WORD_THRESHOLD
+  ) {
     setSessionRhythmCue(
       sessionId,
       'Match their quick conversational rhythm — keep your next reply tight, warm, and punchy (~10 to 20 words) unless they ask for detail.'
