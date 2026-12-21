@@ -7,6 +7,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { OpenCommitment } from '../../../services/superhuman/commitment-follow-up.js';
+import { localDayKey } from '../../../utils/calendar-days.js';
 
 const directedText = vi.fn(async (_sessionId: string, req: { fallback: string }) => ({
   text: req.fallback,
@@ -23,7 +24,7 @@ vi.mock('../../../services/outreach/call-status.js', () => ({
 
 const { directedGreeting, rememberCallerHistory, GREETING_DIRECTION, CHECK_IN_DIRECTION } =
   await import('../greeting-direction.js');
-const { SAME_DAY_DIRECTION, commitmentAhead, localYmd, namesDayAhead, openingRestraint } =
+const { SAME_DAY_DIRECTION, commitmentAhead, namesDayAhead, openingRestraint } =
   await import('../greeting-not-yet.js');
 
 /** Wednesday 2026-10-21, 18:13 in Tokyo, where the sweep's caller was. */
@@ -168,9 +169,9 @@ describe('namesDayAhead', () => {
 describe('the day is the caller’s', () => {
   it('reads today where the caller is', () => {
     const late = Date.parse('2026-10-21T20:00:00Z');
-    expect(localYmd(late, ZONE)).toBe('2026-10-22');
-    expect(localYmd(late, 'America/Los_Angeles')).toBe('2026-10-21');
-    expect(localYmd(late, 'Not/AZone')).toBe('2026-10-21');
+    expect(localDayKey(late, ZONE)).toBe('2026-10-22');
+    expect(localDayKey(late, 'America/Los_Angeles')).toBe('2026-10-21');
+    expect(localDayKey(late, 'Not/AZone')).toBe('2026-10-21');
   });
 
   it('a commitment is ahead until its date or named day comes', () => {

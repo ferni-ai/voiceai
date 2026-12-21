@@ -113,22 +113,30 @@ export async function expectRealLlmUtilsRefused(
 
 /**
  * Embeddings with a project configured and Vertex on (embeddings.ts:594-605): the first embed's
- * token builds an auth client (:577-579), which is refused, and the embed rejects. A fresh copy
- * of the module (the registry is reset here), because every row set the local provider on the
- * loaded one.
+ * token builds an auth client (:577-579), which is refused, and the embed rejects. It runs on
+ * the module the rows already loaded: clearing the provider makes the next embed pick again from
+ * the env above, and clearing it after drops the Vertex choice. It never resets the module
+ * registry: a reset mid-file hands the rows after it a fresh module graph that the file's resets
+ * and the local provider no longer reach (#4700).
  */
 export async function expectRealEmbeddingRefused(
   spy: GuardCounters,
-  loadFresh: () => Promise<{ embed: (text: string) => Promise<unknown> }>
+  loaded: {
+    setEmbeddingProvider: (provider: null) => void;
+    embed: (text: string) => Promise<unknown>;
+  }
 ): Promise<void> {
   vi.stubEnv('USE_VERTEX_AI', 'true');
   vi.stubEnv('GOOGLE_CLOUD_PROJECT', 'invented-project-id');
-  vi.resetModules();
-  const fresh = await loadFresh();
-  expect(spy.realSdk).toEqual([]);
-  await expect(fresh.embed('An invented line about a picnic.')).rejects.toThrow(
-    'no model client in this test (google-auth)'
-  );
-  expect(spy.realSdk).toEqual(['google-auth']);
+  loaded.setEmbeddingProvider(null);
+  try {
+    expect(spy.realSdk).toEqual([]);
+    await expect(loaded.embed('An invented line about a picnic.')).rejects.toThrow(
+      'no model client in this test (google-auth)'
+    );
+    expect(spy.realSdk).toEqual(['google-auth']);
+  } finally {
+    loaded.setEmbeddingProvider(null);
+  }
   clearGuardHits(spy);
 }

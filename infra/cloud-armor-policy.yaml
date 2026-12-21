@@ -1,12 +1,11 @@
-# Cloud Armor Security Policy for Ferni
+# Cloud Armor Security Policy for Ferni (john-bogle-ui)
 #
-# Deploy with:
-#   gcloud compute security-policies create ferni-ddos-policy --file-name=cloud-armor-policy.yaml
-#
-# Then attach to Cloud Run service:
-#   gcloud run services update ferni-ui --security-policy=ferni-ddos-policy
-#
-# Note: Cloud Armor for Cloud Run requires a Serverless NEG + External HTTP(S) Load Balancer
+# Cloud Armor cannot attach directly to a Cloud Run service; it attaches to the
+# Backend Service of an External Application Load Balancer backed by a Serverless NEG:
+#   1. gcloud compute security-policies import ferni-ddos-policy --source=infra/cloud-armor-policy.yaml --global
+#   2. gcloud compute network-endpoint-groups create ferni-ui-neg --region=us-central1 --network-endpoint-type=serverless --cloud-run-service=john-bogle-ui
+#   3. gcloud compute backend-services update ferni-ui-backend --global --security-policy=ferni-ddos-policy
+#   4. Restrict direct bypass: gcloud run services update john-bogle-ui --region=us-central1 --ingress=internal-and-cloud-load-balancing
 # See: https://cloud.google.com/armor/docs/cloud-armor-overview#cloud-armor-for-serverless-neg
 
 name: ferni-ddos-policy

@@ -55,12 +55,12 @@ import {
   decideEmotion,
   readValence,
   toStableEmotion,
+  type DirectorEmotion,
   type EmotionDecision,
   type EmotionInput,
-  type StableEmotion,
   type Valence,
 } from './emotion.js';
-import { ferniRestingSpeed } from './ferni-resting-voice.js';
+import { ferniRestingSpeed, teamLiftProfile } from './ferni-resting-voice.js';
 import { deliveryFromManifest } from './persona-delivery.js';
 import type { SSMLProsodyConfig } from '../types.js';
 import type { LeverModes } from './types.js';
@@ -104,7 +104,7 @@ const BENIGN =
 const STRONG_CARE =
   /\b(?:i'?m|i am) (?:so |really |truly )?sorry\b(?!,? (?:i'?m late|for the wait|to interrupt))|\b(?:sounds|must be|must have been|that's|that is) (?:so |really |incredibly )?(?:hard|awful|terrible|painful|scary|rough|heartbreaking)\b(?!\s+(?:question|call|choice|decision))/i;
 /** Replies that keep the Director's own pace and tone. */
-const CAREFUL: ReadonlySet<StableEmotion | undefined> = new Set([
+const CAREFUL: ReadonlySet<DirectorEmotion | undefined> = new Set([
   'sympathetic',
   'calm',
   'contemplative',
@@ -214,10 +214,11 @@ export class EmotionLift {
   /** The Director's own pace for this reply, without the lift (a downgrade's pace). */
   private ownSpeed = 1;
 
-  /** `speed`: FERNI_VOICE_SPEED, when set: the lifted pace and the cap. */
+  /** `speed`: FERNI_VOICE_SPEED or teammate lift cap, when set: the lifted pace and the cap. */
   constructor(
     private readonly context: LiftContext,
-    readonly speed?: number
+    readonly speed?: number,
+    private readonly personaId = 'ferni'
   ) {}
 
   /** How the reply reads: bright when lifted, else the Director's own reading. */
@@ -273,13 +274,16 @@ export class EmotionLift {
       : decision;
   }
 
-  /** The reply's pace: lifted at FERNI_VOICE_SPEED; any other reply exactly the Director's own. */
+  /** The reply's pace: lifted at FERNI_VOICE_SPEED or teammate lift speed; others at resting pace. */
   deliver(layers: DeliveryLayers, pacingLive: boolean): Delivery {
     const { speed } = this;
-    const own = layerDelivery({ ...layers, persona: undefined }, pacingLive);
+    const own = layerDelivery(
+      { ...layers, persona: this.personaId === 'ferni' ? undefined : layers.persona },
+      pacingLive
+    );
     this.ownSpeed = own.speed;
     if (speed === undefined || !this.bright) return own;
-    const persona = deliveryFromManifest('ferni', { default_speed: speed });
+    const persona = deliveryFromManifest(this.personaId, { default_speed: speed });
     return layerDelivery({ ...layers, persona }, pacingLive); // every push is capped (push, cap)
   }
 
@@ -380,14 +384,25 @@ export interface LiftOptions {
   env?: Env;
 }
 
-/** The lift for this reply: Ferni with EMOTION_LIFT on, else undefined. */
+function resolveLiftTarget(
+  personaId: string | undefined,
+  env: Env
+): { personaId: string; speed?: number } | undefined {
+  if (!flagOn('EMOTION_LIFT', env)) return undefined;
+  if (personaId === 'ferni') return { personaId: 'ferni', speed: ferniRestingSpeed(env) };
+  const team = teamLiftProfile(personaId, env);
+  return team && personaId ? { personaId, speed: team.speed } : undefined;
+}
+
+/** The lift for this reply: Ferni (or teammates when TEAM_VOICES=on) with EMOTION_LIFT on, else undefined. */
 export function emotionLift(
   opts: LiftOptions,
   cues: LiftContext['cues'],
   modes: LeverModes
 ): EmotionLift | undefined {
   const env = opts.env ?? process.env;
-  if (opts.personaId !== 'ferni' || !flagOn('EMOTION_LIFT', env)) return undefined;
+  const target = resolveLiftTarget(opts.personaId, env);
+  if (!target) return undefined;
   const said = opts.turnContext?.userRequest;
   const turns = opts.sessionId ? noteTurn(opts.sessionId, said) : [said];
   const honours = voiceHonorsProsodyTags(opts.voiceId);
@@ -405,7 +420,7 @@ export function emotionLift(
       callerTextIsThisTurn: opts.turnContext?.callerTurnFresh === true,
     },
   };
-  return new EmotionLift(context, ferniRestingSpeed(env));
+  return new EmotionLift(context, target.speed, target.personaId);
 }
 
 /** The reply's valence, lifted when EMOTION_LIFT is on. */

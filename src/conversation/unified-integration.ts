@@ -25,7 +25,7 @@ import {
   onSessionEnd as endHumanizationSession,
   recordComfortEvent,
   getSessionState,
-} from './humanization/voice-agent-integration.js';
+} from './humanization/index.js';
 
 // Advanced humanization (10 deep capabilities)
 import {

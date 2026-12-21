@@ -196,4 +196,74 @@ describe('conductor policy: motion, mood and character', () => {
     const pop = h.played.find((c) => c.action === 'pop');
     expect(pop?.params).toEqual({ scale: [1, 1.06, 1], translateY: [0, -8, 0] });
   });
+
+  it('suppressPlayfulSounds=true blocks playful sounds and faces even in neutral mood', async () => {
+    const h = character();
+    await h.arrive();
+    h.setContext({ suppressPlayfulSounds: true });
+    h.conductor.beat({ kind: 'delight', size: 'small', reason: 'achievement' });
+    h.conductor.beat({ kind: 'expression', name: 'doubleTake' });
+    await h.clock.advance(2000);
+    const t = h.trace();
+    expect(count(t, 'sound', 'play', 'celebration.small')).toBe(0);
+    expect(drops(t, 'sound:celebration.small:suppressed')).toBe(1);
+    expect(drops(t, 'face:doubleTake:suppressed')).toBe(1);
+  });
+
+  it('suppressCelebrations=true drops delight beats, positive/playful faces, and yields active celebrations', async () => {
+    const h = character();
+    await h.arrive();
+    h.setContext({ suppressCelebrations: true });
+    h.conductor.beat({ kind: 'delight', size: 'big', reason: 'breakthrough' });
+    h.conductor.beat({ kind: 'expression', name: 'happy' });
+    h.conductor.beat({ kind: 'expression', name: 'doubleTake' });
+    await h.clock.advance(2000);
+    const t = h.trace();
+    expect(drops(t, 'delight:suppressed')).toBe(1);
+    expect(count(t, 'glow', 'celebrate')).toBe(0);
+    expect(drops(t, 'face:happy:suppressed')).toBe(1);
+    expect(drops(t, 'face:doubleTake:suppressed')).toBe(1);
+
+    // Mid-celebration flip to suppressCelebrations=true yields the running celebration at 50ms.
+    const h2 = character();
+    await h2.arrive();
+    h2.conductor.beat({ kind: 'delight', size: 'big', reason: 'breakthrough' });
+    await h2.clock.advance(50);
+    const m = h2.mark();
+    h2.setContext({ suppressCelebrations: true });
+    await h2.clock.advance(4000);
+    const after = h2.since(m);
+    expect(count(after, 'policy', 'yield', 'celebration_big')).toBe(1);
+    expect(count(after, 'sound', 'play', 'celebration.big')).toBe(0);
+    expect(count(after, 'body', 'joyBounce')).toBe(0);
+
+    // Queued celebration behind a handoff is dropped when suppressCelebrations turns true.
+    const h3 = character();
+    await h3.arrive();
+    h3.go('handoff_out', { handoffTo: 'maya' });
+    h3.conductor.beat({ kind: 'delight', size: 'small', reason: 'achievement' });
+    const m3 = h3.mark();
+    h3.setContext({ suppressCelebrations: true });
+    await h3.clock.advance(5000);
+    const t3 = h3.since(m3);
+    expect(drops(t3, 'moment:celebration_small:suppressed')).toBe(1);
+    expect(count(t3, 'glow', 'celebrate')).toBe(0);
+  });
+
+  it('omitted and false suppression flags produce byte-identical traces (flag-off parity)', async () => {
+    const run = async (explicitFalse: boolean): Promise<string> => {
+      const h = character();
+      if (explicitFalse) {
+        h.setContext({ suppressPlayfulSounds: false, suppressCelebrations: false });
+      }
+      await h.arrive();
+      h.conductor.beat({ kind: 'delight', size: 'small', reason: 'achievement' });
+      h.conductor.beat({ kind: 'expression', name: 'happy' });
+      await h.clock.advance(2000);
+      h.go('ending');
+      await h.clock.advance(3000);
+      return JSON.stringify(h.trace());
+    };
+    expect(await run(true)).toBe(await run(false));
+  });
 });

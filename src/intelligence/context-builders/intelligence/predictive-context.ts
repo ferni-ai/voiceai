@@ -24,7 +24,6 @@ import {
   type PredictiveIntelligence,
 } from '../../../services/persona-content-loader.js';
 import {
-  registerContextBuilder,
   createStandardInjection,
   type ContextBuilderInput,
   type ContextInjection,
@@ -338,24 +337,5 @@ async function buildPredictiveContext(input: ContextBuilderInput): Promise<Conte
 
   return injections;
 }
-
-// ============================================================================
-// CLEANUP
-// ============================================================================
-
-export function cleanupPredictiveState(sessionId: string): void {
-  sessionState.delete(sessionId);
-}
-
-// ============================================================================
-// REGISTER
-// ============================================================================
-
-registerContextBuilder({
-  name: 'predictive_context',
-  description: 'Provides pattern recognition and proactive follow-ups',
-  priority: 50, // Mid-priority - intelligence layer
-  build: buildPredictiveContext,
-});
 
 export { buildPredictiveContext };

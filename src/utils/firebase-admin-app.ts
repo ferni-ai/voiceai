@@ -14,12 +14,31 @@
  */
 
 import { getApp, getApps, initializeApp, type App } from 'firebase-admin/app';
-import { getFirestore, type Firestore } from 'firebase-admin/firestore';
+import {
+  FieldPath,
+  FieldValue,
+  getFirestore,
+  Timestamp,
+  type DocumentReference,
+  type Firestore,
+  type Query,
+} from 'firebase-admin/firestore';
+import { getMessaging, type Messaging } from 'firebase-admin/messaging';
 import { getFirestoreDatabase } from '../config/environment.js';
 import { installFirestoreDbPin } from './firestore-db-pin.js';
 import { installSyntheticWriteGuard } from './synthetic-write-guard.js';
 
+export { FieldPath, FieldValue, Timestamp, type DocumentReference, type Firestore, type Query };
+
 const DEFAULT_APP_NAME = '[DEFAULT]';
+
+/**
+ * Whether any firebase-admin app has already been initialized in this process.
+ * Use when a caller wants to skip Firestore writes unless Firebase was already started.
+ */
+export function hasAdminApp(): boolean {
+  return getApps().length > 0;
+}
 
 /**
  * The GCP project to initialize with, or undefined to let Application Default
@@ -51,4 +70,9 @@ export function getAdminApp(): App {
  */
 export function getAdminFirestore(): Firestore {
   return getFirestore(getAdminApp(), getFirestoreDatabase());
+}
+
+/** Firebase Cloud Messaging on the default firebase-admin app (L1 adapter). */
+export function getAdminMessaging(): Messaging {
+  return getMessaging(getAdminApp());
 }

@@ -8,6 +8,8 @@ final class HelpLinksUITests: XCTestCase {
         let app = XCUIApplication.ferni(.settings)
         XCTAssertTrue(Screen.settings.ready(in: app).waitForExistence(timeout: 20))
         app.buttons["Help"].tap()
+        XCTAssertTrue(app.links["Chat with 988 online"].waitForExistence(timeout: 5)
+                      || app.buttons["Chat with 988 online"].exists)
         XCTAssertTrue(app.links["Find a helpline outside the US"].waitForExistence(timeout: 5)
                       || app.buttons["Find a helpline outside the US"].exists)
     }
@@ -45,6 +47,9 @@ final class HelpLinksUITests: XCTestCase {
         let text = app.descendants(matching: .any)["Text 988"].firstMatch
         XCTAssertTrue(text.waitForExistence(timeout: 5))
         XCTAssertTrue(app.descendants(matching: .any)["Get help now (988)"].firstMatch.exists)
+        let chat = app.descendants(matching: .any)["Chat with 988 online"].firstMatch
+        for _ in 0..<2 where !chat.exists { app.swipeUp() }
+        XCTAssertTrue(chat.exists)
     }
 
     /// "Get help now" from the Home Screen opens Help over whatever is up,

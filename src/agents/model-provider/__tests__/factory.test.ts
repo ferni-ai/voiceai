@@ -30,6 +30,7 @@ describe('ModelProviderFactory', () => {
     clearModelProvider();
     // Clear env vars
     delete process.env.VOICE_PIPELINE;
+    delete process.env.REALTIME_WITHOUT_CRISIS_GATE;
     delete process.env.GEMINI_USE_NATIVE_FC;
     resetGeminiFCConfig();
   });
@@ -37,6 +38,7 @@ describe('ModelProviderFactory', () => {
   afterEach(() => {
     clearModelProvider();
     delete process.env.VOICE_PIPELINE;
+    delete process.env.REALTIME_WITHOUT_CRISIS_GATE;
     delete process.env.GEMINI_USE_NATIVE_FC;
     resetGeminiFCConfig();
   });
@@ -53,6 +55,7 @@ describe('ModelProviderFactory', () => {
 
     it('should return GeminiNativeAudioProvider when VOICE_PIPELINE=gemini-native-audio', () => {
       process.env.VOICE_PIPELINE = 'gemini-native-audio';
+      process.env.REALTIME_WITHOUT_CRISIS_GATE = 'on';
       const provider = getModelProvider();
       expect(provider.id).toBe('gemini-native-audio');
       expect(provider).toBeInstanceOf(GeminiNativeAudioProvider);
@@ -60,6 +63,7 @@ describe('ModelProviderFactory', () => {
 
     it('should return GeminiLiveProvider only when VOICE_PIPELINE=gemini-live', () => {
       process.env.VOICE_PIPELINE = 'gemini-live';
+      process.env.REALTIME_WITHOUT_CRISIS_GATE = 'on';
       const provider = getModelProvider();
       expect(provider.id).toBe('gemini-live');
       expect(provider).toBeInstanceOf(GeminiLiveProvider);
@@ -67,6 +71,7 @@ describe('ModelProviderFactory', () => {
 
     it('should return OpenAIRealtimeProvider when VOICE_PIPELINE=openai-realtime', () => {
       process.env.VOICE_PIPELINE = 'openai-realtime';
+      process.env.REALTIME_WITHOUT_CRISIS_GATE = 'on';
       const provider = getModelProvider();
       expect(provider.id).toBe('openai-realtime');
       expect(provider).toBeInstanceOf(OpenAIRealtimeProvider);
@@ -150,6 +155,7 @@ describe('ModelProviderFactory', () => {
 
       // Next call should create new provider
       process.env.VOICE_PIPELINE = 'openai-realtime';
+      process.env.REALTIME_WITHOUT_CRISIS_GATE = 'on';
       const provider = getModelProvider();
       expect(provider.id).toBe('openai-realtime');
       expect(isTestInjectedProvider()).toBe(false);
@@ -158,12 +164,14 @@ describe('ModelProviderFactory', () => {
 
   describe('createProvider', () => {
     it('should create OpenAI provider', () => {
+      process.env.REALTIME_WITHOUT_CRISIS_GATE = 'on';
       const provider = createProvider('openai-realtime');
       expect(provider.id).toBe('openai-realtime');
       expect(provider).toBeInstanceOf(OpenAIRealtimeProvider);
     });
 
     it('should create Gemini provider', () => {
+      process.env.REALTIME_WITHOUT_CRISIS_GATE = 'on';
       const provider = createProvider('gemini-live');
       expect(provider.id).toBe('gemini-live');
       expect(provider).toBeInstanceOf(GeminiLiveProvider);

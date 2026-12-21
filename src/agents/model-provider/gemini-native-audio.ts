@@ -9,7 +9,7 @@
  * Custom voice: Gemini Live can replicate a voice from a 10-20s sample
  * (speech_config.voice_config.replicated_voice_config). LiveKit's Google
  * plugin hard-codes the prebuilt voice, so this relies on
- * patches/@livekit__agents-plugin-google@1.9.3.patch, which adds a
+ * patches/@livekit__agents-plugin-google@1.11.1.patch, which adds a
  * `voiceConfig` option. Replicated voices are allowlisted by Google ("select
  * customers") and require consent and rights for the sample.
  *
@@ -31,6 +31,11 @@
 
 import * as google from '@livekit/agents-plugin-google';
 import { createLogger } from '../../utils/safe-logger.js';
+import {
+  type AttachedAudioCrisisGovernor,
+  type AudioGovernorTrackBinding,
+  bindAudioCrisisGovernorToTrack,
+} from './persona-plex-provider.js';
 import {
   REPLICATED_VOICE_MIME,
   getPersonaVoiceSample,
@@ -64,6 +69,7 @@ export interface NativeAudioModelOptions {
   voiceConfig?: ReplicatedVoiceConfig;
   inputAudioTranscription: Record<string, never>;
   outputAudioTranscription: Record<string, never>;
+  toolBehavior: 'BLOCKING' | 'NON_BLOCKING';
 }
 
 /** Wrap a PCM sample in the Live API's replicated voice config. */
@@ -96,6 +102,9 @@ export function buildNativeAudioModelOptions(
     // Keep transcripts flowing: crisis shadow, per-turn metrics and memory read them.
     inputAudioTranscription: {},
     outputAudioTranscription: {},
+    // Default BLOCKING for backward compatibility; opt into Gemini 3.8+ async
+    // non-blocking tool calls via NATIVE_AUDIO_TOOL_BEHAVIOR=NON_BLOCKING.
+    toolBehavior: env.NATIVE_AUDIO_TOOL_BEHAVIOR === 'NON_BLOCKING' ? 'NON_BLOCKING' : 'BLOCKING',
   };
 }
 
@@ -145,7 +154,11 @@ export class GeminiNativeAudioProvider implements ModelProvider {
 
   async createLLMModel(config: LLMModelConfig): Promise<unknown> {
     const personaId = config.personaId ?? 'ferni';
-    const base = buildNativeAudioModelOptions(process.env, config.instructions ?? '', config.temperature);
+    const base = buildNativeAudioModelOptions(
+      process.env,
+      config.instructions ?? '',
+      config.temperature
+    );
     const voiceConfig = await this.resolveVoiceConfig(personaId, base);
     // The allowlisted project is only for the replicated voice. Without it, run in
     // the main project: this agent may have no Vertex access in the other one.
@@ -192,6 +205,13 @@ export class GeminiNativeAudioProvider implements ModelProvider {
       return undefined;
     }
     return toReplicatedVoiceConfig(sample);
+  }
+
+  /** Bind the track-level AudioCrisisGovernor + <100ms AudioCircuitBreaker to a call track. */
+  async attachAudioCrisisGovernor(
+    binding: AudioGovernorTrackBinding
+  ): Promise<AttachedAudioCrisisGovernor | null> {
+    return bindAudioCrisisGovernorToTrack(this.id, binding);
   }
 
   getSessionTurnDetection(): AgentSessionTurnDetection {

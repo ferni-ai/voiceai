@@ -90,11 +90,11 @@ describe('the talk button follows the picked teammate', () => {
   });
 });
 
-describe('the clock button under the talk button', () => {
+describe('the quick-door buttons under the talk button', () => {
   beforeEach(() => {
     localStorage.removeItem(RITUALS_SEEN_KEY);
     document.body.innerHTML = '<div class="controls-row"></div>';
-    engagementTriggerUI.initialize({ onEngagementClick: vi.fn() });
+    engagementTriggerUI.initialize({ onEngagementClick: vi.fn(), onInsightsClick: vi.fn() });
   });
   afterEach(() => {
     engagementTriggerUI.updateBadges({ ritualsdue: 0 });
@@ -103,33 +103,29 @@ describe('the clock button under the talk button', () => {
   });
 
   const button = (): HTMLElement => document.getElementById('engagementTriggerBtn')!;
+  const knowsButton = (): HTMLElement => document.getElementById('insightsTriggerBtn')!;
   const badgeShown = (): boolean =>
     document
       .getElementById('engagementBadge')!
       .classList.contains('engagement-trigger-btn__badge--visible');
 
-  it('is named for the panel it opens', () => {
-    expect(button().getAttribute('aria-label')).toBe("Open What I'm Noticing");
-    expect(button().getAttribute('title')).toBe(t('insights.whatNoticing'));
+  it('are named for Your Day and What Ferni Knows', () => {
+    expect(button().getAttribute('aria-label')).toBe('Open Your Day');
+    expect(button().getAttribute('title')).toBe(t('ui.yourDay'));
     expect(button().getAttribute('aria-label')).not.toMatch(/daily practice/i);
+
+    expect(knowsButton().getAttribute('aria-label')).toBe('Open What Ferni Knows');
+    expect(knowsButton().getAttribute('title')).toBe(t('ferniKnows.panelTitle'));
+    expect(knowsButton().getAttribute('aria-label')).not.toMatch(/team insights/i);
   });
 
-  it('clears its count once the panel has been opened, through a reload, until more come due', () => {
-    engagementTriggerUI.updateBadges({ ritualsdue: 1 });
-    expect(badgeShown()).toBe(true);
-
-    button().click();
-    expect(badgeShown()).toBe(false);
-
-    // A reload builds the button again and re-reads the same due ritual
-    engagementTriggerUI.destroy();
-    document.body.innerHTML = '<div class="controls-row"></div>';
-    engagementTriggerUI.initialize({ onEngagementClick: vi.fn() });
+  it('does not show a misleading ritualsdue badge when rituals are hidden', () => {
     engagementTriggerUI.updateBadges({ ritualsdue: 1 });
     expect(badgeShown()).toBe(false);
+    expect(document.getElementById('engagementBadge')?.textContent).toBe('');
 
-    engagementTriggerUI.updateBadges({ ritualsdue: 2 });
-    expect(badgeShown()).toBe(true);
+    engagementTriggerUI.updateBadges({ ritualsdue: 3 });
+    expect(badgeShown()).toBe(false);
   });
 });
 

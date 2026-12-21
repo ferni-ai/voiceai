@@ -18,6 +18,8 @@
  * @module agents/shared/local-clock
  */
 
+import { formatInZone } from '../../utils/time-zone.js';
+
 import { CLOCK_IS_NOT_A_PLACE, callerHour, isValidTimeZone, partOfDay } from './time-context.js';
 
 /** Ferni's home: Wyoming and Utah are both on mountain time. */
@@ -28,8 +30,8 @@ export function localClockEnabled(env: Record<string, string | undefined> = proc
 }
 
 function dayAndTime(now: Date, timeZone: string): { weekday: string; date: string; time: string } {
-  const fmt = (o: Intl.DateTimeFormatOptions): string =>
-    new Intl.DateTimeFormat('en-US', { ...o, timeZone }).format(now);
+  // Formatters kept per zone and option set (formatInZone): this runs on every prompt build
+  const fmt = (o: Intl.DateTimeFormatOptions): string => formatInZone(now, timeZone, o);
   return {
     weekday: fmt({ weekday: 'long' }),
     date: fmt({ month: 'long', day: 'numeric', year: 'numeric' }),

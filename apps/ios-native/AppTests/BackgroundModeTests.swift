@@ -7,4 +7,21 @@ final class BackgroundModeTests: XCTestCase {
     func testOnlyAudioRunsInTheBackground() {
         XCTAssertEqual(Bundle.main.object(forInfoDictionaryKey: "UIBackgroundModes") as? [String], ["audio"])
     }
+
+    /// #5377 / #5383: App Review hygiene — declare only permissions wired in the binary.
+    /// `NSMotionUsageDescription` is wired for opt-in AirPods spatial audio behind `IOS_SPATIAL_POSE` (off by default).
+    /// Camera, HealthKit, EventKit, Contacts, and Location return only when their Wave 3 lanes (#5381) ship.
+    func testOnlyActivePrivacyUsageDescriptionsAreDeclared() {
+        let keys = (Bundle.main.infoDictionary ?? [:]).keys.filter {
+            $0.hasPrefix("NS") && $0.hasSuffix("UsageDescription")
+        }
+        XCTAssertEqual(
+            Set(keys),
+            [
+                "NSMicrophoneUsageDescription",
+                "NSFaceIDUsageDescription",
+                "NSMotionUsageDescription",
+            ]
+        )
+    }
 }

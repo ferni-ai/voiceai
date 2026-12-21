@@ -58,20 +58,11 @@ const ALL_CORE_FLAGS: FeatureFlags = {
     followUpQuestions: true,
     speechNaturalization: true,
   },
-  debug: {
-    agent: true,
-    humanizing: true,
-    memory: true,
-    tools: true,
-    handoff: true,
-    audio: true,
-  },
+  debug: { agent: true, humanizing: true, memory: true, tools: true, handoff: true, audio: true, music: true, itunes: true },
   experimental: {
-    sessionContext: true,
-    abTesting: true,
-    voiceEmotionDetection: true,
-    crossSessionThreading: true,
-    proactiveInsights: true,
+    sessionContext: true, abTesting: true, voiceEmotionDetection: true, geminiEmotionAnalysis: true,
+    crossSessionThreading: true, proactiveInsights: true, nativeAudioProcessing: true,
+    embeddingWorkerIntegration: true, batchedSummarization: true, preSTTAudioProcessing: true,
   },
   audio: {
     musicEnabled: true,
@@ -107,6 +98,9 @@ const ALL_CORE_FLAGS: FeatureFlags = {
     legalAdmin: true,
     analytics: true,
   },
+  personalJourney: { enabled: true, rhythmAwareness: true, seasonalMemory: true, chapterDetection: true, communityWisdom: true, greetingEnhancement: true, rolloutPercent: 100 },
+  outreach: { enabled: true, triggerCreation: true, systemInitialization: true, triggerProcessing: true, delivery: true },
+  easterEggs: { enabled: true, holidayGreetings: true, seasonalMessages: true, achievements: true, randomMoments: true },
 };
 
 /**
@@ -143,6 +137,8 @@ const ALL_VOICE_FLAGS: VoiceHumanizationFlags = {
   rolloutPercentage: 100,
   enableVerboseLogging: true,
   enableMetrics: true,
+  enableLiveBackchanneling: true,
+  enableLLMBackchannels: true,
 };
 
 // ============================================================================

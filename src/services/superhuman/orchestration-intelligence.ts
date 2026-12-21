@@ -24,8 +24,8 @@ const log = createLogger({ module: 'orchestration-intelligence' });
 // TYPES
 // ============================================================================
 
-export type PersonaId = 'ferni' | 'maya' | 'peter' | 'alex' | 'jordan' | 'nayan';
-
+type OrchestrationPersonaId = 'ferni' | 'maya' | 'peter' | 'alex' | 'jordan' | 'nayan';
+export type { OrchestrationPersonaId as PersonaId };
 export type EmotionalState =
   | 'distressed'
   | 'anxious'
@@ -52,10 +52,10 @@ export type AllianceComponent = 'bond' | 'goals' | 'tasks';
 export type SessionDepth = 'surface' | 'moderate' | 'deep' | 'transformative';
 
 export interface PersonaRouting {
-  recommendedPersona: PersonaId;
+  recommendedPersona: OrchestrationPersonaId;
   confidence: number;
   reasoning: string;
-  alternativePersona?: PersonaId;
+  alternativePersona?: OrchestrationPersonaId;
   urgency: 'low' | 'medium' | 'high' | 'immediate';
 }
 
@@ -131,7 +131,7 @@ export interface SessionQuality {
   predictedImpact: number; // 0-10, predicted lasting impact
 
   // Meta
-  personasUsed: PersonaId[];
+  personasUsed: OrchestrationPersonaId[];
   totalDuration: number;
 }
 
@@ -155,7 +155,7 @@ export interface OrchestrationProfile {
 
   // Persona affinity
   personaAffinity: Record<
-    PersonaId,
+    OrchestrationPersonaId,
     {
       usageCount: number;
       satisfactionAvg: number;
@@ -184,7 +184,7 @@ export interface OrchestrationProfile {
  * Persona specializations and strengths.
  */
 const PERSONA_PROFILES: Record<
-  PersonaId,
+  OrchestrationPersonaId,
   {
     domains: TopicDomain[];
     emotionalStates: EmotionalState[];
@@ -241,7 +241,7 @@ const PERSONA_PROFILES: Record<
 export function routeToPersona(context: {
   emotionalState: EmotionalState;
   topicDomain: TopicDomain;
-  currentPersona: PersonaId;
+  currentPersona: OrchestrationPersonaId;
   conversationMomentum: number; // 0-10
   recentTopics: string[];
   urgency: boolean;
@@ -249,11 +249,11 @@ export function routeToPersona(context: {
   const { emotionalState, topicDomain, currentPersona, conversationMomentum, urgency } = context;
 
   // Score each persona
-  const scores: Array<{ persona: PersonaId; score: number; reasons: string[] }> = [];
+  const scores: Array<{ persona: OrchestrationPersonaId; score: number; reasons: string[] }> = [];
 
   for (const [persona, profile] of Object.entries(PERSONA_PROFILES) as [
-    PersonaId,
-    (typeof PERSONA_PROFILES)[PersonaId],
+    OrchestrationPersonaId,
+    (typeof PERSONA_PROFILES)[OrchestrationPersonaId],
   ][]) {
     let score = 0;
     const reasons: string[] = [];
@@ -313,8 +313,8 @@ export function routeToPersona(context: {
  * Determine optimal handoff timing based on conversation arc.
  */
 export function shouldHandoff(context: {
-  currentPersona: PersonaId;
-  recommendedPersona: PersonaId;
+  currentPersona: OrchestrationPersonaId;
+  recommendedPersona: OrchestrationPersonaId;
   conversationPhase: ConversationArc['currentPhase'];
   topicComplete: boolean;
   emotionalState: EmotionalState;
@@ -649,7 +649,7 @@ export function assessSessionQuality(session: {
   topicsDiscussed: string[];
   insightMoments: string[];
   decisionsReached: string[];
-  personasUsed: PersonaId[];
+  personasUsed: OrchestrationPersonaId[];
   engagementSignals: number; // 0-10
 }): SessionQuality {
   const {

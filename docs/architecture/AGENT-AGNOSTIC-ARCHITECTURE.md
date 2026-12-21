@@ -290,8 +290,8 @@ npx vitest run src/services/team-handler-registry/__tests__/integration.test.ts
 
 ## Related Documentation
 
-- [Tool Registry Documentation](./tools/README.md)
-- [Persona Architecture](./PERSONA-ARCHITECTURE-PLAN.md)
+- [Tool Registry Documentation](../../src/tools/CLAUDE.md)
+- Persona Architecture (archived plan)
 - [Handoff Architecture](./HANDOFF_ARCHITECTURE.md)
-- [Creating Personas](./creating-personas.md)
+- [Creating Personas](../guides/creating-personas.md)
 

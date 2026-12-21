@@ -9,7 +9,11 @@
  * every tool of a domain without checking `requiredServices`, so a definition
  * names the env vars it needs in `requiresEnv`, and the registry refuses to
  * register it while any is missing: no path can offer it. Each skipped tool is
- * logged once per process. With the key set the tool is registered as before.
+ * logged once per process, at debug (#4610): an unconfigured integration is an
+ * expected state, not a fault, and every call runs in a process of its own, so a
+ * line at info was one per tool per call, labelled ERROR by Cloud Logging like
+ * every line the agent writes to stderr. With the key set the tool is registered
+ * as before.
  * TOOL_REQUIRES_ENV=off registers every tool, as before.
  *
  * @module tools/registry/tool-availability
@@ -44,8 +48,8 @@ export function toolAvailable(
   if (missing.length === 0) return true;
   if (!logged.has(def.id)) {
     logged.add(def.id);
-    getLogger().info(
-      { toolId: def.id, domain: def.domain, missingEnv: missing },
+    getLogger().debug(
+      { code: 'TOOL_UNAVAILABLE', toolId: def.id, domain: def.domain, missingEnv: missing },
       'TOOL_UNAVAILABLE: required env not set, tool not offered'
     );
   }

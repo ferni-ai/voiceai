@@ -20,6 +20,8 @@
  * @module agents/multi-agent/turn-keeper
  */
 
+import { agentAudible, effectiveAgentState } from '../../utils/playing-through.js';
+
 export const TURN_KEEPER_GRACE_MS = 2500;
 const MIN_WORDS = 3;
 /** A reply cut off within this much speaking time didn't answer anything. */
@@ -101,7 +103,7 @@ export function createTurnKeeper(deps: {
   let talkedOver = false; // the caller spoke during Ferni's current speaking span
   const recovered = new Set<string>();
   const bothQuiet = (): boolean =>
-    deps.session.agentState === 'listening' && deps.session.userState === 'listening';
+    effectiveAgentState(deps.session) === 'listening' && deps.session.userState === 'listening';
 
   const check = (): void => {
     timer = undefined;
@@ -121,7 +123,7 @@ export function createTurnKeeper(deps: {
 
   return {
     onStateChange() {
-      const speaking = deps.session.agentState === 'speaking';
+      const speaking = agentAudible(deps.session);
       if (speaking && speakingSince === undefined) {
         speakingSince = now();
         talkedOver = false;

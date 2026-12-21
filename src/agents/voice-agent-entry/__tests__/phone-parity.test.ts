@@ -234,7 +234,6 @@ describe('a profile zone reaches a call only through phone-parity.ts', () => {
     'services/outreach/timing-intelligence.ts': 'outreach timing for the account',
     'services/outreach/proactive-channels/proactive-tick.ts':
       'between-call outreach to the account',
-    'services/outreach-admin.ts': 'the admin view of an account',
     'services/engagement/engagement-notification-service.ts': 'notifications to the account',
     'services/identity/contacts/contact-onboarding.ts': "the account's own onboarding",
     'services/world-awareness/session-integration.ts': 'its one caller passes no profile',

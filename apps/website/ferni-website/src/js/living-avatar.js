@@ -766,19 +766,13 @@
   // ============================================================================
   
   function checkReturningVisitor() {
-    const lastVisit = localStorage.getItem('ferni_last_visit');
-    const visitCount = parseInt(localStorage.getItem('ferni_visit_count') || '0', 10);
-    
-    if (lastVisit && visitCount > 1) {
-      // Returning visitor - show recognition
+    // visit-memory.js counts visits only after cookie consent, so this stores
+    // nothing of its own.
+    if (window.FerniVisits?.isReturning()) {
       setTimeout(() => {
         triggerExpression('recognition');
       }, 1500);
     }
-    
-    // Update visit tracking
-    localStorage.setItem('ferni_last_visit', Date.now().toString());
-    localStorage.setItem('ferni_visit_count', (visitCount + 1).toString());
   }
 
   // ============================================================================

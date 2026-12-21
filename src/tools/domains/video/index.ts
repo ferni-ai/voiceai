@@ -16,6 +16,7 @@ import { llm } from '@livekit/agents';
 import { createDomainExport } from '../../registry/loader.js';
 import type { ToolDefinition, ToolContext, Tool } from '../../registry/types.js';
 import { getLogger } from '../../../utils/safe-logger.js';
+import { lengthsOf } from '../../../utils/reply-for-log.js';
 
 // Import video services
 import {
@@ -111,7 +112,7 @@ const searchYouTubeTool: ToolDefinition = {
         const configError = checkApiConfigured();
         if (configError) return configError;
 
-        log.info({ query, duration, limit }, 'Searching YouTube');
+        log.info({ ...lengthsOf({ query }), duration, limit }, 'Searching YouTube');
 
         try {
           const result = await searchVideos(query, {
@@ -125,7 +126,7 @@ const searchYouTubeTool: ToolDefinition = {
 
           return formatVideoList(result.videos, limit);
         } catch (error) {
-          log.error({ error: String(error), query }, 'YouTube search failed');
+          log.error({ error: String(error), ...lengthsOf({ query }) }, 'YouTube search failed');
           return "Sorry, I couldn't search YouTube right now. Try again in a moment?";
         }
       },
@@ -163,7 +164,10 @@ const getVideoRecommendationsTool: ToolDefinition = {
         const configError = checkApiConfigured();
         if (configError) return configError;
 
-        log.info({ interests, duration, limit }, 'Getting video recommendations');
+        log.info(
+          { interestCount: interests.length, duration, limit },
+          'Getting video recommendations'
+        );
 
         try {
           const result = await getVideoRecommendations(interests, {
@@ -178,7 +182,10 @@ const getVideoRecommendationsTool: ToolDefinition = {
           const intro = `Based on your interest in ${interests.join(', ')}:`;
           return `${intro}\n${formatVideoList(result.videos, limit)}`;
         } catch (error) {
-          log.error({ error: String(error), interests }, 'Video recommendations failed');
+          log.error(
+            { error: String(error), interestCount: interests.length },
+            'Video recommendations failed'
+          );
           return "Sorry, I couldn't get recommendations right now. Try again?";
         }
       },
@@ -215,7 +222,7 @@ const getTrendingVideosTool: ToolDefinition = {
         const configError = checkApiConfigured();
         if (configError) return configError;
 
-        log.info({ category, limit }, 'Getting trending videos');
+        log.info({ ...lengthsOf({ category }), limit }, 'Getting trending videos');
 
         try {
           const result = await getTrendingVideos({ category, limit });
@@ -229,7 +236,10 @@ const getTrendingVideosTool: ToolDefinition = {
           const intro = category ? `Trending ${category} videos:` : "What's trending on YouTube:";
           return `${intro}\n${formatVideoList(result.videos, limit)}`;
         } catch (error) {
-          log.error({ error: String(error), category }, 'Trending videos fetch failed');
+          log.error(
+            { error: String(error), ...lengthsOf({ category }) },
+            'Trending videos fetch failed'
+          );
           return "Sorry, I couldn't get trending videos. Try again?";
         }
       },

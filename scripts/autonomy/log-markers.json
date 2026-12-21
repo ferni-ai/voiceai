@@ -167,7 +167,7 @@
       },
       {
         "marker": "UNFINISHED_TURN_HELD",
-        "emitter": "patches/@livekit__agents@1.9.3.patch",
+        "emitter": "patches/@livekit__agents@1.11.1.patch",
         "count": 2
       },
       {

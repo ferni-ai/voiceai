@@ -10,6 +10,8 @@
  * @module agents/voice-agent/dead-air
  */
 
+import { effectiveAgentState } from '../../utils/playing-through.js';
+
 export interface SessionStates {
   agentState?: string;
   userState?: string;
@@ -17,7 +19,8 @@ export interface SessionStates {
 
 export function isRealSilence(session: SessionStates | null | undefined): boolean {
   if (!session) return true; // no state to consult; defer to the other guards
-  const agentBusy = session.agentState !== undefined && session.agentState !== 'listening';
+  const state = effectiveAgentState(session);
+  const agentBusy = state !== undefined && state !== 'listening';
   const userTalking = session.userState === 'speaking';
   return !agentBusy && !userTalking;
 }

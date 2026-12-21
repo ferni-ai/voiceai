@@ -147,4 +147,128 @@ final class AvatarDirectorTests: XCTestCase {
             XCTAssertLessThanOrEqual(haptics.count, 1, "\(event)")
         }
     }
+
+    // MARK: ALIVE_GUEST_REACTIONS & BPM Gate Tests
+
+    func testGuestReactionsAndMusicBpmStrictFlagOffParity() {
+        var baseline = live()
+        var d = live()
+        XCTAssertFalse(d.aliveGuestReactionsEnabled, "ALIVE_GUEST_REACTIONS defaults off")
+
+        XCTAssertEqual(d.send(.musicBpm(124), now: ms(100)), [])
+        XCTAssertEqual(d.send(.guestMicroReact(.perk), now: ms(150)), [])
+        XCTAssertEqual(d.consumeSideEvent(["type": "guest_micro_react", "reaction": "mini_cheer"], now: ms(200)), [])
+        XCTAssertEqual(d.consumeSideEvent(["type": "music_bpm", "bpm": 124], now: ms(250)), [])
+        XCTAssertEqual(d.consumeAttributes(["music_bpm": "124", "guest_micro_react": "deadpan_blink"], now: ms(300)), [])
+        _ = baseline.tick(now: ms(300))
+
+        XCTAssertNil(d.musicBpm)
+        XCTAssertNil(d.guestReaction)
+        XCTAssertEqual(d.guestReactionSequence, 0)
+        XCTAssertEqual(d, baseline, "flag-off director state must match baseline")
+    }
+
+    func testConsumesSideEventsAndAttributesWhenEnabledAndUngated() {
+        var d = live()
+        d.aliveGuestReactionsEnabled = true
+
+        XCTAssertEqual(d.consumeSideEvent(["type": "music_bpm", "bpm": 124], now: ms(100)), [])
+        XCTAssertEqual(d.musicBpm, 124)
+
+        XCTAssertEqual(d.consumeSideEvent(["type": "guest_micro_react", "reaction": "deadpan_blink"], now: ms(200)), [])
+        XCTAssertEqual(d.guestReaction, .deadpanBlink)
+        XCTAssertEqual(d.guestReactionSequence, 1)
+
+        XCTAssertEqual(d.consumeAttributes(["music_bpm": "96", "guest_micro_react": "mini_cheer"], now: ms(300)), [])
+        XCTAssertEqual(d.musicBpm, 96)
+        XCTAssertEqual(d.guestReaction, .miniCheer)
+        XCTAssertEqual(d.guestReactionSequence, 2)
+
+        _ = d.send(.ended, now: ms(1000))
+        XCTAssertNil(d.musicBpm)
+        XCTAssertNil(d.guestReaction)
+    }
+
+    func testSpeechSuppressionReduceMotionAndCrisisFreezeSwayAndDropGuestReactions() {
+        // Adversarial 1 (Speech & Crisis Freeze)
+        func enabledWithBpm() -> AvatarDirector {
+            var d = live()
+            d.aliveGuestReactionsEnabled = true
+            _ = d.send(.musicBpm(124), now: ms(100))
+            _ = d.send(.guestMicroReact(.perk), now: ms(120))
+            XCTAssertEqual(d.musicBpm, 124)
+            XCTAssertEqual(d.guestReaction, .perk)
+            return d
+        }
+
+        // User speaking
+        var speaking = enabledWithBpm()
+        speaking.isUserSpeaking = true
+        XCTAssertNil(speaking.musicBpm, "sway target must snap to nil when user speaks")
+        XCTAssertNil(speaking.guestReaction)
+        let seqBefore = speaking.guestReactionSequence
+        _ = speaking.send(.guestMicroReact(.miniCheer), now: ms(200))
+        XCTAssertEqual(speaking.guestReactionSequence, seqBefore, "corner-guest reaction must be dropped during speech")
+
+        // suppressPlayfulSounds
+        var playfulSuppressed = enabledWithBpm()
+        playfulSuppressed.suppressPlayfulSounds = true
+        XCTAssertNil(playfulSuppressed.musicBpm)
+        XCTAssertNil(playfulSuppressed.guestReaction)
+        _ = playfulSuppressed.consumeSideEvent(["type": "guest_micro_react", "reaction": "perk"], now: ms(200))
+        XCTAssertNil(playfulSuppressed.guestReaction)
+
+        // suppressCelebrations
+        var celebrationSuppressed = enabledWithBpm()
+        celebrationSuppressed.suppressCelebrations = true
+        XCTAssertNil(celebrationSuppressed.musicBpm)
+        XCTAssertNil(celebrationSuppressed.guestReaction)
+        _ = celebrationSuppressed.consumeSideEvent(["type": "guest_micro_react", "reaction": "mini_cheer"], now: ms(200))
+        XCTAssertNil(celebrationSuppressed.guestReaction)
+
+        // reduceMotion
+        var reduced = enabledWithBpm()
+        reduced.reduceMotion = true
+        XCTAssertNil(reduced.musicBpm)
+        XCTAssertNil(reduced.guestReaction)
+        _ = reduced.consumeAttributes(["music_bpm": "120", "guest_micro_react": "perk"], now: ms(200))
+        XCTAssertNil(reduced.musicBpm)
+        XCTAssertNil(reduced.guestReaction)
+
+        // Every non-.none crisis state hard-blocks sway and reactions
+        for tier in CallCrisisState.allCases where tier != .none {
+            var crisis = enabledWithBpm()
+            crisis.crisisState = tier
+            XCTAssertFalse(crisis.allowsGuestReactions, "expected block for \(tier)")
+            XCTAssertNil(crisis.musicBpm, "expected nil bpm for \(tier)")
+            XCTAssertNil(crisis.guestReaction)
+            _ = crisis.consumeSideEvent(["type": "music_bpm", "bpm": 120], now: ms(200))
+            _ = crisis.consumeSideEvent(["type": "guest_micro_react", "reaction": "perk"], now: ms(210))
+            XCTAssertNil(crisis.musicBpm)
+            XCTAssertNil(crisis.guestReaction)
+        }
+    }
+
+    func testGarbageBpmBoundsAreRejectedCleanly() {
+        // Adversarial 2 (Garbage BPM Bounds)
+        var d = live()
+        d.aliveGuestReactionsEnabled = true
+
+        let garbageDoubles: [Double] = [0, -40, 49.9, 180.1, 9999, .nan, .infinity, -.infinity]
+        for bad in garbageDoubles {
+            _ = d.send(.musicBpm(bad), now: ms(100))
+            XCTAssertNil(d.musicBpm, "expected nil for \(bad)")
+        }
+
+        let garbageAttrs = ["0", "-40", "9999", "NaN", "Infinity", "-Infinity", "not-a-number", ""]
+        for raw in garbageAttrs {
+            _ = d.consumeAttributes(["music_bpm": raw], now: ms(200))
+            XCTAssertNil(d.musicBpm, "expected nil for attribute \(raw)")
+        }
+
+        _ = d.send(.musicBpm(50), now: ms(300))
+        XCTAssertEqual(d.musicBpm, 50)
+        _ = d.send(.musicBpm(180), now: ms(400))
+        XCTAssertEqual(d.musicBpm, 180)
+    }
 }

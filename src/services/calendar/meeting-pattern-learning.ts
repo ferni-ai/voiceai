@@ -18,9 +18,8 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
-import { cleanForFirestore } from '../../utils/firestore-utils.js';
+import { cleanForFirestore, getFirestoreDb } from '../../utils/firestore-utils.js';
 import type { CalendarEvent } from './types.js';
-import { getFirestoreDatabase } from '../../config/environment.js';
 
 const log = createLogger({ module: 'MeetingPatternLearning' });
 
@@ -113,25 +112,9 @@ const DEFAULT_PATTERNS: MeetingPattern = {
 // IN-MEMORY CACHE
 // ============================================================================
 
-const patternsCache: Map<string, MeetingPattern> = new Map();
+const patternsCache = new Map<string, MeetingPattern>();
 const CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes
-const cacheTimestamps: Map<string, number> = new Map();
-
-// ============================================================================
-// FIRESTORE ACCESS
-// ============================================================================
-
-async function getFirestore() {
-  try {
-    const { Firestore } = await import('@google-cloud/firestore');
-    return new Firestore({
-      projectId: process.env.GOOGLE_CLOUD_PROJECT || process.env.GCLOUD_PROJECT,
-      databaseId: getFirestoreDatabase(),
-    });
-  } catch {
-    return null;
-  }
-}
+const cacheTimestamps = new Map<string, number>();
 
 // ============================================================================
 // PUBLIC API
@@ -149,7 +132,7 @@ export async function getMeetingPatterns(userId: string): Promise<MeetingPattern
   }
 
   try {
-    const db = await getFirestore();
+    const db = getFirestoreDb();
     if (!db) {
       return { ...DEFAULT_PATTERNS };
     }
@@ -199,7 +182,7 @@ export async function learnMeetingPatterns(userId: string): Promise<MeetingPatte
     const patterns = analyzeEventPatterns(events);
 
     // Save to Firestore
-    const db = await getFirestore();
+    const db = getFirestoreDb();
     if (db) {
       const docRef = db
         .collection('users')
@@ -330,8 +313,8 @@ export async function isOptimalMeetingTime(
 
 function analyzeEventPatterns(events: CalendarEvent[]): MeetingPattern {
   // Count events by day and hour
-  const dayHourCounts: Map<string, DayTimeStats> = new Map();
-  const durationsByType: Map<string, number[]> = new Map();
+  const dayHourCounts = new Map<string, DayTimeStats>();
+  const durationsByType = new Map<string, number[]>();
 
   for (const event of events) {
     // Skip all-day events

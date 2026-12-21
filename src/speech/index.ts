@@ -774,34 +774,30 @@ export {
 // ============================================================================
 
 export {
-  // State management
-  getInterruptState,
   resetInterruptState,
-  // Core functions
-  addCushioning,
   senseInterrupt,
   getTrailingSsml,
   getRecoverySsml,
-  endRecovery,
-  // Main integration
   wrapWithInterruptAwareness,
-  // Speech wrapper (recommended for new code)
   wrapSpeechWithInterruptAwareness,
   createInterruptAwareTransform,
   markRecoveryComplete,
   isInRecoveryPhase,
-  // Constants
   CUSHION_TIMING,
   TRAILING_TRIGGERS,
-  // Types
   type InterruptPhase,
-  type InterruptState,
-  type CushionedResponse,
   type RecoveryOptions,
   type RecoverySsml,
   type InterruptContext,
   type WrappedSpeech,
 } from './graceful-interrupt/index.js';
+export {
+  getInterruptState,
+  addCushioning,
+  endRecovery,
+  type InterruptState,
+  type CushionedResponse,
+} from './graceful-interrupt/interrupt-core.js';
 
 // ============================================================================
 // TTS BULKHEAD (Session isolation for voice synthesis - SET-17)

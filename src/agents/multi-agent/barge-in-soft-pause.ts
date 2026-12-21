@@ -30,11 +30,15 @@
  */
 import { voice } from '@livekit/agents';
 import { flagOn } from '../../config/env-flag.js';
+import { errorFields } from '../../utils/error-class.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import { setPlayoutHeld } from '../shared/playout-hold.js';
+import { noteBargeIn } from '../shared/turn-receipt-session.js';
+import { holdBypassedFor } from './crisis-hold-bypass.js';
+import { drainOutputQueueBeforeClear } from './duplex-fast-yield.js';
 import { speechPausedForCaller } from './interruption-config.js';
 import type { LiveCallBehaviorsInput } from './live-call-behaviors.js';
-import { ensureResumeBuffer, ResumeBufferOutput } from './resume-buffer.js';
+import { ensureResumeBuffer, findResumeBuffer } from './resume-buffer.js';
 
 const log = getLogger();
 
@@ -120,6 +124,30 @@ export function currentReplyInterruptible(session: unknown): boolean {
 }
 
 /**
+ * Interrupt the active reply and drain its hardware audio queue only after
+ * `session.interrupt()` succeeds on an interruptible reply. Draining before
+ * `session.interrupt()` pauses/drops `ResumeBufferOutput` on non-interruptible
+ * greetings when speakerphone echo triggers the sustained-speech fast path,
+ * causing `session.interrupt()` to throw and deadlocking the greeting forever.
+ */
+export function interruptFastPathReply(
+  session: LiveCallBehaviorsInput['session'],
+  sessionId: string,
+  env: Env = process.env
+): boolean {
+  const canDrain = currentReplyInterruptible(session);
+  try {
+    session.interrupt();
+  } catch (error) {
+    log.warn({ sessionId, ...errorFields(error) }, 'barge-in fast path: interrupt failed');
+    return false;
+  }
+  noteBargeIn(session, 'fastpath');
+  if (canDrain) drainOutputQueueBeforeClear(session.output?.audio, env, true);
+  return true;
+}
+
+/**
  * The soft pause for a live call, on its session's audio output, or undefined
  * with the flag off. Keeps a resume buffer in front of the room output (as
  * NEVER_SILENT=on does; the room sets its output after this runs).
@@ -134,7 +162,10 @@ export function liveCallSoftPause(
     pause: () => {
       const audio = output.output.audio;
       if (!audio?.canPause || !currentReplyInterruptible(session)) return false;
-      audio.pause();
+      const resumeBuffer = findResumeBuffer(audio);
+      if (resumeBuffer)
+        resumeBuffer.pauseNow(); // sustained speech: never held
+      else audio.pause();
       setPlayoutHeld(session, true);
       return true;
     },
@@ -146,15 +177,19 @@ export function liveCallSoftPause(
       output.output.audio?.resume();
     },
     dropCut: () => {
-      const { audio } = output.output;
-      if (audio instanceof ResumeBufferOutput) audio.dropCutReply();
+      findResumeBuffer(output.output.audio)?.dropCutReply();
     },
     log: (fields) => log.info({ sessionId, ...fields }, 'BARGE_IN_SOFT_PAUSE'),
   });
   if (!soft) return undefined;
   const events = input.sessionWithEvents as { on: (event: string, handler: Handler) => void };
   const wrap = () =>
-    ensureResumeBuffer(output, (fields) => log.info({ sessionId, ...fields }, 'REPLY_RESUME'), env);
+    ensureResumeBuffer(
+      output,
+      (fields) => log.info({ sessionId, ...fields }, 'REPLY_RESUME'),
+      env,
+      holdBypassedFor(sessionId)
+    );
   // A session with no audio output can't pause: the fast path interrupts, as with the flag off.
   if (!wrap()) {
     soft.log?.({ event: 'no-output' });
@@ -176,4 +211,17 @@ export function onBargeInVerdict(
   const event = voice.AgentSessionEventTypes.OverlappingSpeech;
   events.on(event, handler as Handler);
   input.sessionEventHandlers.push({ event, handler: handler as Handler });
+}
+
+/**
+ * BARGE_IN_PAUSE_HOLD: a verdict that the overlap is a backchannel (isInterruption false) ends the
+ * held pause for good, so the reply plays straight on with no pause and no replay.
+ */
+export function cancelHoldOnBackchannel(input: LiveCallBehaviorsInput): void {
+  if (!flagOn('BARGE_IN_PAUSE_HOLD')) return;
+  const { session } = input;
+  onBargeInVerdict(input, (ev) => {
+    if ((ev as { isInterruption?: boolean })?.isInterruption !== false) return;
+    findResumeBuffer(session.output.audio)?.cancelHold();
+  });
 }

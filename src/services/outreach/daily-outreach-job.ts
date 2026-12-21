@@ -40,6 +40,7 @@ import {
   type ReengagementType,
 } from './reengagement-arc.js';
 import { recordOutreachEvent } from './outreach-analytics.js';
+import { outreachZone } from './outreach-local-time.js';
 
 const log = createLogger({ module: 'DailyOutreachJob' });
 
@@ -570,16 +571,15 @@ async function evaluateReengagementOutreach(
 
       engine.addTrigger(trigger);
 
-      // Record that we sent this re-engagement
+      // Record that we sent this re-engagement, and in analytics (in the person's zone, #4716)
       recordReengagementSent(profile.id, reengagement.type);
-
-      // Record in analytics
       recordOutreachEvent({
         id: reengagement.id,
         userId: profile.id,
         type: `reengagement_${reengagement.type}`,
         channel: 'push', // Default channel
         delivered: true,
+        timeZone: await outreachZone(profile.id),
       });
 
       result.sent++;

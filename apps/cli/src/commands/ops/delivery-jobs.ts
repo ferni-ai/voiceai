@@ -127,5 +127,15 @@ export function getDeliveryJobs(uiServerUrl: string): DeliverySchedulerJob[] {
       retryCount: 0,
       timeout: '280s',
     },
+    {
+      name: 'passive-sync',
+      description: 'Hourly passive wearable SensorFM encoding (SENSOR_FM_ENCODER)',
+      schedule: '25 * * * *',
+      timezone: 'Etc/UTC',
+      uri: `${uiServerUrl}/api/jobs/passive-sync`,
+      httpMethod: 'POST',
+      retryCount: 0,
+      timeout: '180s',
+    },
   ];
 }

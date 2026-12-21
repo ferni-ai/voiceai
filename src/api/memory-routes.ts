@@ -25,12 +25,11 @@ import {
   sendJSON,
   sendJSONCached,
 } from './helpers.js';
+import { verifySchedulerRequest } from './scheduled-jobs/scheduler-auth.js';
 
 const log = createLogger({ module: 'MemoryRoutes' });
-
-// ============================================================================
-// TYPES
-// ============================================================================
+const DEFAULT_MAINTENANCE_BATCH_LIMIT = 50;
+const MAX_MAINTENANCE_BATCH_LIMIT = 200;
 
 interface MemoryFeedbackInput {
   memoryId: string;
@@ -39,6 +38,12 @@ interface MemoryFeedbackInput {
   sessionId?: string;
   personaId?: string;
   timestamp?: string;
+}
+
+interface MaintenanceInput {
+  userId?: string;
+  dryRun?: boolean;
+  maxUsers?: number;
 }
 
 interface MemoryMetricsResponse {
@@ -51,11 +56,7 @@ interface MemoryMetricsResponse {
   surfacingMetrics: {
     totalSurfaced: number;
     avgConfidence: number;
-    timingBreakdown: {
-      immediate: number;
-      nextPause: number;
-      sessionEnd: number;
-    };
+    timingBreakdown: { immediate: number; nextPause: number; sessionEnd: number };
   };
   graphMetrics: {
     totalLinks: number;
@@ -66,55 +67,31 @@ interface MemoryMetricsResponse {
   lastUpdated: string;
 }
 
-// ============================================================================
-// ROUTE HANDLER
-// ============================================================================
-
 export async function handleMemoryRoutes(
   req: IncomingMessage,
   res: ServerResponse,
   pathname: string
 ): Promise<boolean> {
-  // Only handle /api/memory/* routes
-  if (!pathname.startsWith('/api/memory')) {
-    return false;
-  }
-
-  // Handle CORS preflight
-  if (handleCorsPreflightIfNeeded(req, res)) {
-    return true;
-  }
+  if (!pathname.startsWith('/api/memory')) return false;
+  if (handleCorsPreflightIfNeeded(req, res)) return true;
 
   try {
-    // POST /api/memory/feedback - Submit memory feedback
     if (pathname === '/api/memory/feedback' && req.method === 'POST') {
       return await handleFeedback(req, res);
     }
-
-    // GET /api/memory/metrics - Get memory system metrics
     if (pathname === '/api/memory/metrics' && req.method === 'GET') {
       return await handleMetrics(req, res);
     }
-
-    // GET /api/memory/metrics/:userId - Get user-specific metrics
     if (pathname.startsWith('/api/memory/metrics/') && req.method === 'GET') {
       const userId = pathname.split('/')[4];
-      if (userId) {
-        return await handleUserMetrics(req, res, userId);
-      }
+      if (userId) return await handleUserMetrics(req, res, userId);
     }
-
-    // GET /api/memory/health - Health check
     if (pathname === '/api/memory/health' && req.method === 'GET') {
       return await handleHealthCheck(req, res);
     }
-
-    // POST /api/memory/maintenance - Trigger maintenance for a user
     if (pathname === '/api/memory/maintenance' && req.method === 'POST') {
       return await handleMaintenanceTrigger(req, res);
     }
-
-    // Unknown route
     sendError(res, 'Not found', 404);
     return true;
   } catch (error) {
@@ -123,10 +100,6 @@ export async function handleMemoryRoutes(
     return true;
   }
 }
-
-// ============================================================================
-// HANDLERS
-// ============================================================================
 
 /**
  * POST /api/memory/feedback
@@ -186,21 +159,12 @@ async function handleFeedback(req: IncomingMessage, res: ServerResponse): Promis
   }
 }
 
-/**
- * GET /api/memory/metrics
- * Returns overall memory system metrics from real data
- */
 async function handleMetrics(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
-  // Require auth for metrics
   const auth = await requireAuth(req, res);
   if (!auth) return true;
 
   try {
-    // Collect real metrics from Firestore
-    const metrics = await collectRealMemoryMetrics();
-
-    // Cache for 5 minutes
-    sendJSONCached(res, metrics, 300);
+    sendJSONCached(res, await collectRealMemoryMetrics(), 300);
     return true;
   } catch (error) {
     log.error({ error: String(error) }, 'Failed to get memory metrics');
@@ -209,9 +173,6 @@ async function handleMetrics(req: IncomingMessage, res: ServerResponse): Promise
   }
 }
 
-/**
- * Collect real memory metrics from Firestore collections
- */
 async function collectRealMemoryMetrics(): Promise<MemoryMetricsResponse> {
   const metrics: MemoryMetricsResponse = {
     learningMetrics: {
@@ -223,17 +184,9 @@ async function collectRealMemoryMetrics(): Promise<MemoryMetricsResponse> {
     surfacingMetrics: {
       totalSurfaced: 0,
       avgConfidence: 0,
-      timingBreakdown: {
-        immediate: 0,
-        nextPause: 0,
-        sessionEnd: 0,
-      },
+      timingBreakdown: { immediate: 0, nextPause: 0, sessionEnd: 0 },
     },
-    graphMetrics: {
-      totalLinks: 0,
-      linksByType: {},
-      avgLinksPerMemory: 0,
-    },
+    graphMetrics: { totalLinks: 0, linksByType: {}, avgLinksPerMemory: 0 },
     healthStatus: 'healthy',
     lastUpdated: new Date().toISOString(),
   };
@@ -241,12 +194,10 @@ async function collectRealMemoryMetrics(): Promise<MemoryMetricsResponse> {
   const db = getFirestoreDb();
   const vectorStore = getFirestoreVectorStore();
 
-  // 1. Vector Store Metrics
   if (vectorStore) {
     try {
       const vectorStats = await vectorStore.getStats();
       metrics.surfacingMetrics.totalSurfaced = vectorStats.documentCount;
-      // Category breakdown can inform timing; null when Firestore was counted.
       const categories = vectorStats.byCategory ?? {};
       metrics.surfacingMetrics.timingBreakdown.immediate = categories['immediate'] || 0;
       metrics.surfacingMetrics.timingBreakdown.nextPause = categories['deferred'] || 0;
@@ -256,33 +207,24 @@ async function collectRealMemoryMetrics(): Promise<MemoryMetricsResponse> {
     }
   }
 
-  // 2. Deep Extraction Worker Stats
   try {
-    const worker = getDeepExtractionWorker();
-    const workerStats = worker.getStats();
-    // Use worker stats for graph metrics (entities/facts extracted)
-    metrics.graphMetrics.totalLinks =
-      workerStats.totalEntitiesExtracted + workerStats.totalFactsExtracted;
+    const workerStats = getDeepExtractionWorker().getStats();
+    const totalExtracted = workerStats.totalEntitiesExtracted + workerStats.totalFactsExtracted;
+    metrics.graphMetrics.totalLinks = totalExtracted;
     metrics.graphMetrics.linksByType = {
       entities: workerStats.totalEntitiesExtracted,
       facts: workerStats.totalFactsExtracted,
     };
     if (workerStats.completedJobs > 0) {
-      metrics.graphMetrics.avgLinksPerMemory =
-        (workerStats.totalEntitiesExtracted + workerStats.totalFactsExtracted) /
-        workerStats.completedJobs;
+      metrics.graphMetrics.avgLinksPerMemory = totalExtracted / workerStats.completedJobs;
     }
   } catch (error) {
     log.warn({ error: String(error) }, 'Failed to get deep extraction stats');
   }
 
-  // 3. Learning Metrics from Firestore (aggregate across users)
   if (db) {
     try {
-      // Query a sample of surfacing events for learning metrics
-      // Note: For production, this should use aggregate queries or pre-computed stats
       const usersSnapshot = await db.collection('bogle_users').limit(100).get();
-
       let totalEvents = 0;
       let helpfulCount = 0;
       let notHelpfulCount = 0;
@@ -294,20 +236,12 @@ async function collectRealMemoryMetrics(): Promise<MemoryMetricsResponse> {
           .orderBy('surfacedAt', 'desc')
           .limit(50)
           .get();
-
         for (const eventDoc of eventsSnapshot.docs) {
           const event = eventDoc.data();
           totalEvents++;
-
-          if (event.reaction === 'engaged' || event.reaction === 'grateful') {
-            helpfulCount++;
-          } else if (event.reaction === 'ignored' || event.reaction === 'negative') {
-            notHelpfulCount++;
-          }
-
-          if (typeof event.confidence === 'number') {
-            totalConfidence += event.confidence;
-          }
+          if (event.reaction === 'engaged' || event.reaction === 'grateful') helpfulCount++;
+          else if (event.reaction === 'ignored' || event.reaction === 'negative') notHelpfulCount++;
+          if (typeof event.confidence === 'number') totalConfidence += event.confidence;
         }
       }
 
@@ -321,46 +255,35 @@ async function collectRealMemoryMetrics(): Promise<MemoryMetricsResponse> {
     }
   }
 
-  // 4. Determine health status
   const hasVectorData = metrics.surfacingMetrics.totalSurfaced > 0;
   const hasExtractionData = metrics.graphMetrics.totalLinks > 0;
   const hasGoodHelpfulRate = metrics.learningMetrics.helpfulRate >= 0.5;
-
-  if (hasVectorData && hasExtractionData) {
-    metrics.healthStatus = hasGoodHelpfulRate ? 'healthy' : 'degraded';
-  } else if (hasVectorData || hasExtractionData) {
-    metrics.healthStatus = 'degraded';
-  } else {
-    metrics.healthStatus = 'unhealthy';
-  }
-
+  metrics.healthStatus =
+    hasVectorData && hasExtractionData
+      ? hasGoodHelpfulRate
+        ? 'healthy'
+        : 'degraded'
+      : hasVectorData || hasExtractionData
+        ? 'degraded'
+        : 'unhealthy';
   return metrics;
 }
 
-/**
- * GET /api/memory/metrics/:userId
- * Returns user-specific memory metrics
- */
 async function handleUserMetrics(
   req: IncomingMessage,
   res: ServerResponse,
   userId: string
 ): Promise<boolean> {
-  // Require auth and verify user access
   const auth = await requireAuth(req, res);
   if (!auth) return true;
-
-  // Only allow access to own metrics (or admin)
   if (auth.userId !== userId && !auth.isAdmin) {
     sendError(res, 'Forbidden', 403);
     return true;
   }
 
   try {
-    const unifiedMemory = getUnifiedMemoryService();
-    const health = await unifiedMemory.getHealth(userId);
-
-    const userMetrics = {
+    const health = await getUnifiedMemoryService().getHealth(userId);
+    sendJSON(res, {
       userId,
       memoryCount: health.totalMemories,
       recentMemoryCount: health.recentMemories,
@@ -368,9 +291,7 @@ async function handleUserMetrics(
       emotionalMemoryCount: health.emotionalMemories,
       commitmentCount: health.commitments,
       timestamp: new Date().toISOString(),
-    };
-
-    sendJSON(res, userMetrics);
+    });
     return true;
   } catch (error) {
     log.error({ error: String(error), userId }, 'Failed to get user memory metrics');
@@ -379,10 +300,6 @@ async function handleUserMetrics(
   }
 }
 
-/**
- * GET /api/memory/health
- * Quick health check for the memory system - actually verifies each component
- */
 async function handleHealthCheck(_req: IncomingMessage, res: ServerResponse): Promise<boolean> {
   const components: Record<string, 'up' | 'down' | 'degraded'> = {
     unifiedMemoryService: 'down',
@@ -392,13 +309,8 @@ async function handleHealthCheck(_req: IncomingMessage, res: ServerResponse): Pr
   };
 
   try {
-    // Check unified memory service
-    const unifiedMemory = getUnifiedMemoryService();
-    if (unifiedMemory) {
-      components.unifiedMemoryService = 'up';
-    }
+    if (getUnifiedMemoryService()) components.unifiedMemoryService = 'up';
 
-    // Check vector store
     const vectorStore = getFirestoreVectorStore();
     if (vectorStore) {
       try {
@@ -409,19 +321,15 @@ async function handleHealthCheck(_req: IncomingMessage, res: ServerResponse): Pr
       }
     }
 
-    // Check deep extraction worker
     try {
-      const worker = getDeepExtractionWorker();
-      components.deepExtractionWorker = worker.isRunning() ? 'up' : 'down';
+      components.deepExtractionWorker = getDeepExtractionWorker().isRunning() ? 'up' : 'down';
     } catch {
       components.deepExtractionWorker = 'down';
     }
 
-    // Check Firestore connection
     const db = getFirestoreDb();
     if (db) {
       try {
-        // Quick read to verify connection
         await db.collection('bogle_users').limit(1).get();
         components.firestore = 'up';
       } catch {
@@ -429,17 +337,14 @@ async function handleHealthCheck(_req: IncomingMessage, res: ServerResponse): Pr
       }
     }
 
-    // Determine overall status
-    const componentStatuses = Object.values(components);
-    const allUp = componentStatuses.every((s) => s === 'up');
-    const anyDown = componentStatuses.some((s) => s === 'down');
-    const status = allUp ? 'healthy' : anyDown ? 'unhealthy' : 'degraded';
+    const statuses = Object.values(components);
+    const status = statuses.every((s) => s === 'up')
+      ? 'healthy'
+      : statuses.some((s) => s === 'down')
+        ? 'unhealthy'
+        : 'degraded';
 
-    sendJSON(res, {
-      status,
-      components,
-      timestamp: new Date().toISOString(),
-    });
+    sendJSON(res, { status, components, timestamp: new Date().toISOString() });
     return true;
   } catch (error) {
     log.error({ error: String(error) }, 'Memory health check failed');
@@ -455,50 +360,127 @@ async function handleHealthCheck(_req: IncomingMessage, res: ServerResponse): Pr
 
 /**
  * POST /api/memory/maintenance
- * Triggers memory maintenance for a user (admin only)
+ * Triggers memory maintenance for a single user (admin) or across users (Cloud Scheduler OIDC / admin).
  */
 async function handleMaintenanceTrigger(
   req: IncomingMessage,
   res: ServerResponse
 ): Promise<boolean> {
-  // Require admin auth
-  const auth = await requireAuth(req, res);
-  if (!auth) return true;
+  const schedulerAuth = await verifySchedulerRequest(req, '/api/memory/maintenance');
+  if (!schedulerAuth.ok) {
+    const auth = await requireAuth(req, res);
+    if (!auth) return true;
+    if (!auth.isAdmin) {
+      sendError(res, 'Admin access required', 403);
+      return true;
+    }
+  }
 
-  if (!auth.isAdmin) {
-    sendError(res, 'Admin access required', 403);
+  const body = (await parseBody<MaintenanceInput>(req)) ?? {};
+  const dryRun = body.dryRun === true;
+  const unifiedMemory = getUnifiedMemoryService();
+
+  if (typeof body.userId === 'string' && body.userId.trim()) {
+    const userId = body.userId.trim();
+    if (dryRun) {
+      sendJSON(res, { success: true, mode: 'single', dryRun: true, userId });
+      return true;
+    }
+    try {
+      const result = await unifiedMemory.runMaintenance(userId);
+      log.info({ userId, result }, 'Memory maintenance triggered');
+      sendJSON(res, { success: true, userId, result });
+    } catch (error) {
+      log.error({ error: String(error), userId }, 'Memory maintenance failed');
+      sendError(res, 'Maintenance failed', 500);
+    }
     return true;
   }
 
-  const body = await parseBody<{ userId: string }>(req);
-  if (!body || !body.userId) {
-    sendError(res, 'User ID required', 400);
+  return runBatchMaintenance(
+    res,
+    unifiedMemory,
+    dryRun,
+    body.maxUsers,
+    schedulerAuth.ok ? schedulerAuth.caller : 'admin'
+  );
+}
+
+async function runBatchMaintenance(
+  res: ServerResponse,
+  unifiedMemory: ReturnType<typeof getUnifiedMemoryService>,
+  dryRun: boolean,
+  requestedMaxUsers: number | undefined,
+  caller: string
+): Promise<boolean> {
+  const db = getFirestoreDb();
+  if (!db) {
+    sendError(res, 'Firestore unavailable for batch maintenance', 503);
     return true;
   }
+
+  const limit =
+    typeof requestedMaxUsers === 'number' && Number.isFinite(requestedMaxUsers)
+      ? Math.min(Math.max(Math.floor(requestedMaxUsers), 1), MAX_MAINTENANCE_BATCH_LIMIT)
+      : DEFAULT_MAINTENANCE_BATCH_LIMIT;
 
   try {
-    const unifiedMemory = getUnifiedMemoryService();
-    const result = await unifiedMemory.runMaintenance(body.userId);
+    const usersSnap = await db.collection('bogle_users').limit(limit).get();
+    if (dryRun) {
+      sendJSON(res, {
+        success: true,
+        mode: 'batch',
+        dryRun: true,
+        usersFound: usersSnap.docs.length,
+        usersProcessed: 0,
+        usersFailed: 0,
+      });
+      return true;
+    }
 
-    log.info({ userId: body.userId, result }, 'Memory maintenance triggered');
+    let usersProcessed = 0;
+    let usersFailed = 0;
+    let memoriesDecayed = 0;
+    let memoriesArchived = 0;
+    let graphLinks = 0;
 
-    sendJSON(res, {
-      success: true,
-      userId: body.userId,
-      result,
-    });
+    for (const userDoc of usersSnap.docs) {
+      try {
+        const result = await unifiedMemory.runMaintenance(userDoc.id);
+        usersProcessed++;
+        memoriesDecayed += result.decay?.memoriesDecayed ?? 0;
+        memoriesArchived += result.decay?.memoriesArchived ?? 0;
+        graphLinks += result.graphLinks ?? 0;
+      } catch (error) {
+        usersFailed++;
+        log.error({ error: String(error), userId: userDoc.id }, 'Batch user maintenance failed');
+      }
+    }
+
+    const allFailed = usersSnap.docs.length > 0 && usersProcessed === 0;
+    log.info(
+      { caller, usersFound: usersSnap.docs.length, usersProcessed, usersFailed },
+      'Batch memory maintenance completed'
+    );
+    sendJSON(
+      res,
+      {
+        success: usersFailed === 0,
+        mode: 'batch',
+        dryRun: false,
+        usersFound: usersSnap.docs.length,
+        usersProcessed,
+        usersFailed,
+        totals: { memoriesDecayed, memoriesArchived, graphLinks },
+      },
+      allFailed ? 500 : 200
+    );
     return true;
   } catch (error) {
-    log.error({ error: String(error), userId: body.userId }, 'Memory maintenance failed');
+    log.error({ error: String(error) }, 'Batch memory maintenance failed');
     sendError(res, 'Maintenance failed', 500);
     return true;
   }
 }
 
-// ============================================================================
-// EXPORTS
-// ============================================================================
-
-export default {
-  handleMemoryRoutes,
-};
+export default { handleMemoryRoutes };

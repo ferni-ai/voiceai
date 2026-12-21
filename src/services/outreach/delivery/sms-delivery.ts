@@ -51,7 +51,7 @@ export interface SMSDeliveryResult {
   price?: number;
 }
 
-export interface DeliveryRecord {
+interface DeliveryRecord {
   messageSid: string;
   userId: string;
   outreachId: string;

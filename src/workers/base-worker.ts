@@ -15,6 +15,7 @@
 
 import type { EventPayload, EventType } from '../services/async-events/index.js';
 import { createLogger } from '../utils/safe-logger.js';
+import { errorFields } from '../utils/error-class.js';
 import { skipOnNonProdDatabase } from '../config/environment.js';
 
 // ============================================================================
@@ -86,7 +87,7 @@ export abstract class BaseWorker {
       this.running = true;
       await this.listen();
     } catch (error) {
-      this.log.error({ error: String(error) }, 'Failed to start worker');
+      this.log.error(errorFields(error), 'Failed to start worker');
       throw error;
     }
   }
@@ -103,7 +104,7 @@ export abstract class BaseWorker {
     try {
       await this.cleanup();
     } catch (error) {
-      this.log.warn({ error: String(error) }, 'Error during cleanup');
+      this.log.warn(errorFields(error), 'Error during cleanup');
     }
 
     this.log.info({ stats: this.stats }, 'Worker stopped');
@@ -194,12 +195,12 @@ export abstract class BaseWorker {
       });
 
       sub.on('error', (error) => {
-        this.log.error({ error: String(error) }, 'Subscription error');
+        this.log.error(errorFields(error), 'Subscription error');
       });
 
       this.log.info({ subscription: this.config.subscriptionName }, 'Listening for messages');
     } catch (error) {
-      this.log.warn({ error: String(error) }, 'Failed to connect to Pub/Sub');
+      this.log.warn(errorFields(error), 'Failed to connect to Pub/Sub');
     }
   }
 
@@ -234,7 +235,7 @@ export abstract class BaseWorker {
       this.stats.averageProcessingMs =
         this.processingTimes.reduce((a, b) => a + b, 0) / this.processingTimes.length;
     } catch (error) {
-      this.log.error({ error: String(error), messageId: message.id }, 'Failed to process message');
+      this.log.error({ ...errorFields(error), messageId: message.id }, 'Failed to process message');
       this.stats.messagesFailed++;
       message.nack();
     }
@@ -274,7 +275,7 @@ export abstract class LocalWorker extends BaseWorker {
           (this.stats.averageProcessingMs * (this.stats.messagesProcessed - 1) + duration) /
           this.stats.messagesProcessed;
       } catch (error) {
-        this.log.error({ error: String(error), type: payload.type }, 'Local processing failed');
+        this.log.error({ ...errorFields(error), type: payload.type }, 'Local processing failed');
         this.stats.messagesFailed++;
       }
     });

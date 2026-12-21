@@ -17,10 +17,52 @@ function speak(t: CallerProsodyTracker, ms: number, hz: number, db: number, endH
 }
 
 describe('CallerProsodyTracker', () => {
-  it('gives no reading until there is enough voice to judge', () => {
+  it('gives no reading until voiced duration clears the noise floor (<400ms)', () => {
     const t = new CallerProsodyTracker();
-    speak(t, 800, 180, -30);
-    expect(t.readTurn(4)).toBeUndefined();
+    speak(t, 250, 180, -30);
+    expect(t.readTurn(2)).toBeUndefined();
+  });
+
+  it('supports <1.5s turns with smooth confidence scaling up to 1.0 at >=1500ms', () => {
+    const tShort = new CallerProsodyTracker();
+    speak(tShort, 500, 180, -30);
+    const shortReading = tShort.readTurn(3);
+    expect(shortReading).toBeDefined();
+    expect(shortReading!.voicedMs).toBe(500);
+    expect(shortReading!.confidence).toBeGreaterThanOrEqual(0.25);
+    expect(shortReading!.confidence).toBeLessThan(0.5);
+
+    const tMed = new CallerProsodyTracker();
+    speak(tMed, 1100, 180, -30);
+    const medReading = tMed.readTurn(4);
+    expect(medReading).toBeDefined();
+    expect(medReading!.confidence).toBeGreaterThan(shortReading!.confidence!);
+    expect(medReading!.confidence).toBeLessThan(1);
+
+    const tFull = new CallerProsodyTracker();
+    speak(tFull, 1600, 180, -30);
+    const fullReading = tFull.readTurn(6);
+    expect(fullReading).toBeDefined();
+    expect(fullReading!.confidence).toBe(1);
+  });
+
+  it('weights short-turn baseline updates gently relative to full turns', () => {
+    const tShort = new CallerProsodyTracker();
+    tShort.seedBaseline({ pitchSt: 10, energyDb: -30, rate: 3 });
+    speak(tShort, 600, 220, -20);
+    tShort.readTurn(3);
+    speak(tShort, 500, 180, -30, 180, 10_000); // closes the 600ms turn into baseline
+
+    const tFull = new CallerProsodyTracker();
+    tFull.seedBaseline({ pitchSt: 10, energyDb: -30, rate: 3 });
+    speak(tFull, 2000, 220, -20);
+    tFull.readTurn(8);
+    speak(tFull, 500, 180, -30, 180, 10_000); // closes the 2000ms turn into baseline
+
+    const shortSnap = tShort.getBaselineSnapshot()!;
+    const fullSnap = tFull.getBaselineSnapshot()!;
+    expect(shortSnap.energyDb).toBeGreaterThan(-30);
+    expect(shortSnap.energyDb).toBeLessThan(fullSnap.energyDb);
   });
 
   it('ignores silence and unvoiced frames', () => {
@@ -62,7 +104,7 @@ describe('CallerProsodyTracker', () => {
     const t = new CallerProsodyTracker();
     speak(t, 2000, 180, -30);
     t.readTurn(5);
-    speak(t, 800, 180, -30, 180, 10_000);
-    expect(t.readTurn(3)).toBeUndefined();
+    speak(t, 250, 180, -30, 180, 10_000);
+    expect(t.readTurn(2)).toBeUndefined();
   });
 });

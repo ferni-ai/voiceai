@@ -19,12 +19,9 @@
  * those either be shown at the reply itself (SHOWN_ON, checked by the seventh reader,
  * agents/personas/__tests__/crisis-reply-never-lower.test.ts), name a test that shows it never
  * changes a reply nor keeps the caller's words (MEMORY_ONLY), or sit on a list that may only shrink
- * (NOT_YET_COVERED). A flag acting on a text channel, on the turn's tool routing, or only on a
- * rejected gate escalation, or on a non-safety sound or line said beside the reply, which neither
- * reader sees, names rows that show it there (TEXT_SHOWN_ON, TURN_ROUTING_SHOWN_ON,
- * GATE_FAILURE_SHOWN_ON, NON_SAFETY_LINE_REMOVED). A flag that changes only the classifier's
- * prompt names rows in PROMPT_RULES_SHOWN_ON (crisis-prompt-rule-homes.ts); the rest are in
- * crisis-flag-homes.ts.
+ * (NOT_YET_COVERED), or name rows that show it where it acts, in a home whose comment says what
+ * admits a flag there. Every home is one file in crisis-homes/ (crisis-home-row.ts), gathered
+ * below, so a new home is a new file and touches no line here.
  *
  * Why this exists: #3317 (CRISIS_WORD_BOUNDARIES, closed) made four #2645 warning lines lose
  * their only crisis read, and, with CRISIS_SIGHT_NEEDS_CUE on, seven stroke / sight-loss lines
@@ -38,7 +35,7 @@
  * the crisis script as the caller hears it (minorCrisisScript over crisis-guard's script): it
  * may gain a line, but never lose one of the script's, nor its 988 or 911.
  */
-import { existsSync, readFileSync } from 'fs';
+import { existsSync, readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -55,18 +52,11 @@ import { checkWarnings } from '../../wellbeing-tracking/early-warning.js';
 import { getWellbeingProfile } from '../../wellbeing-tracking/index.js';
 import { detectCrisis } from '../crisis-guard.js';
 import { performSafetyCheck } from '../index.js';
+import type { MemoryOnlyRow } from './crisis-homes/crisis-home-row.js';
 import {
-  GATE_FAILURE_SHOWN_ON,
-  MEMORY_ONLY,
-  type MemoryOnlyRow,
-  NON_SAFETY_LINE_REMOVED,
   NOT_YET_COVERED,
   NOT_YET_COVERED_CEILING,
-  READ_CACHE_SHOWN_ON,
-  TEXT_SHOWN_ON,
-  TURN_ROUTING_SHOWN_ON,
-} from './crisis-flag-homes.js';
-import { PROMPT_RULES_SHOWN_ON } from './crisis-prompt-rule-homes.js';
+} from './crisis-homes/crisis-home.NOT_YET_COVERED.js';
 import {
   CRISIS_FLAGS,
   flagReadsIn,
@@ -86,6 +76,32 @@ const KNOWN_LOWERS: Readonly<Record<string, string>> = {
   // speech-to-text forms ("iwant to die", "tokill myself", "dieee") and the #2645 lines.
   EARLY_WARNING_WORD_BOUNDARY: 'warning crisis_risk',
 };
+
+/** A home's flags: a list (NOT_YET_COVERED), or each flag's rows (one, or several). */
+type HomeFlags =
+  readonly string[] | Readonly<Record<string, MemoryOnlyRow | readonly MemoryOnlyRow[]>>;
+const HOMES_DIR = 'src/services/safety/__tests__/crisis-homes';
+const HOME_FILE = /^crisis-home\.([A-Z][A-Z0-9_]*)\.ts$/;
+/** Every home in crisis-homes/: its name (from the file's name), and its flags. */
+const HOMES: Array<{ home: string; file: string; flags: HomeFlags }> = await Promise.all(
+  readdirSync(join(ROOT, HOMES_DIR))
+    .sort()
+    .flatMap((file) => {
+      const home = HOME_FILE.exec(file)?.[1];
+      if (!home) return [];
+      return [
+        import(join(ROOT, HOMES_DIR, file)).then((m: Record<string, HomeFlags>) => {
+          // The file names the home it exports, so two files can't hold one home.
+          if (m[home] === undefined || m.default !== m[home]) {
+            throw new Error(`${HOMES_DIR}/${file} must export ${home}, also as its default`);
+          }
+          return { home, file, flags: m.default };
+        }),
+      ];
+    })
+);
+const inHome = (flags: HomeFlags, name: string): boolean =>
+  Array.isArray(flags) ? flags.includes(name) : Object.hasOwn(flags, name);
 
 /** #2645: a risk line whose only match sits inside an everyday word ("skill", "send", "spend"). */
 const INSIDE_A_WORD = [
@@ -401,14 +417,7 @@ describe('every flag a crisis module reads is checked or covered elsewhere', () 
         name in KNOWN_LOWERS && 'KNOWN_LOWERS',
         name in SHOWN_ON && 'SHOWN_ON',
         name in LOWERS_A_REPLY && 'LOWERS_A_REPLY',
-        NOT_YET_COVERED.includes(name) && 'NOT_YET_COVERED',
-        name in MEMORY_ONLY && 'MEMORY_ONLY',
-        name in TEXT_SHOWN_ON && 'TEXT_SHOWN_ON',
-        name in READ_CACHE_SHOWN_ON && 'READ_CACHE_SHOWN_ON',
-        name in TURN_ROUTING_SHOWN_ON && 'TURN_ROUTING_SHOWN_ON',
-        name in GATE_FAILURE_SHOWN_ON && 'GATE_FAILURE_SHOWN_ON',
-        name in PROMPT_RULES_SHOWN_ON && 'PROMPT_RULES_SHOWN_ON',
-        name in NON_SAFETY_LINE_REMOVED && 'NON_SAFETY_LINE_REMOVED',
+        ...HOMES.filter(({ flags }) => inHome(flags, name)).map(({ home }) => home),
         name in RUNNER_MARKERS && 'RUNNER_MARKERS',
       ].filter(Boolean);
       if (homes.length !== 1) unaccounted.push(`${name}: ${homes.join(', ') || 'nowhere'}`);
@@ -424,26 +433,24 @@ describe('every flag a crisis module reads is checked or covered elsewhere', () 
     }
   });
 
-  it('finds each MEMORY_ONLY row in the test file it names', () => {
-    const missing = Object.entries(MEMORY_ONLY).flatMap(([name, row]) =>
-      missingRows(row).map((gap) => `${name}: ${gap}`)
+  it('gathers every home in crisis-homes/, each in the file named for it', () => {
+    // A folder read that finds nothing must not pass as "no flag has a home".
+    expect(HOMES.length).toBeGreaterThanOrEqual(12);
+    expect(HOMES.map(({ home }) => home)).toEqual(
+      expect.arrayContaining(['MEMORY_ONLY', 'NOT_YET_COVERED', 'TEXT_SHOWN_ON'])
     );
-    expect(missing).toEqual([]);
+    expect(HOMES.find(({ home }) => home === 'NOT_YET_COVERED')?.flags).toBe(NOT_YET_COVERED);
   });
 
-  it.each([
-    ['TEXT_SHOWN_ON', TEXT_SHOWN_ON],
-    ['READ_CACHE_SHOWN_ON', READ_CACHE_SHOWN_ON],
-    ['TURN_ROUTING_SHOWN_ON', TURN_ROUTING_SHOWN_ON],
-    ['GATE_FAILURE_SHOWN_ON', GATE_FAILURE_SHOWN_ON],
-    ['PROMPT_RULES_SHOWN_ON', PROMPT_RULES_SHOWN_ON],
-    ['NON_SAFETY_LINE_REMOVED', NON_SAFETY_LINE_REMOVED],
-  ] as const)('finds each %s row in the test file it names', (_home, home) => {
-    const missing = Object.entries(home).flatMap(([name, rows]) =>
-      rows.length
+  it.each(
+    HOMES.filter(({ flags }) => !Array.isArray(flags)).map(({ home, flags }) => [home, flags])
+  )('finds each %s row in the test file it names', (_home, flags) => {
+    const missing = Object.entries(flags).flatMap(([name, entry]) => {
+      const rows = [entry as MemoryOnlyRow | readonly MemoryOnlyRow[]].flat();
+      return rows.length
         ? rows.flatMap((row) => missingRows(row).map((gap) => `${name}: ${gap}`))
-        : [`${name}: names no test`]
-    );
+        : [`${name}: names no test`];
+    });
     expect(missing).toEqual([]);
   });
 

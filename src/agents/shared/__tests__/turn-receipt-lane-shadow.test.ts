@@ -233,7 +233,7 @@ describe('TURN_RECEIPT prompt.laneShadow stays null for a held call', () => {
     expect(receipt(SHADOW, chat(), c).prompt.laneShadow).toBeNull();
   });
 
-  // MEMORY_ONLY row (crisis-flag-homes.ts): the model gets the same request, so no reply changes.
+  // MEMORY_ONLY row (crisis-homes/crisis-home.MEMORY_ONLY.ts): the model gets the same request, so no reply changes.
   it('the flag on leaves the request the model gets as it came: an open call logs, a guided one is quiet', () => {
     const openOn = said(CHAT);
     const openOff = said(CHAT);

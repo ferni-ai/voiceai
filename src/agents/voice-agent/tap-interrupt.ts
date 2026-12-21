@@ -13,6 +13,7 @@
  * @module voice-agent/tap-interrupt
  */
 import { ParticipantKind } from '@livekit/rtc-node';
+import { effectiveAgentState } from '../../utils/playing-through.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'tap-interrupt' });
@@ -113,7 +114,7 @@ export async function handleTapInterrupt(
     log.warn('Dropping user_interrupt: too many taps');
     return 'rate_limited';
   }
-  const state = session.agentState;
+  const state = effectiveAgentState(session); // a held barge-in pause still plays
   if (state !== 'speaking') {
     log.info({ state }, 'Tap to interrupt while Ferni was not speaking; nothing to stop');
     return 'not_speaking';

@@ -1,0 +1,32 @@
+{
+  "exported": [
+    "PONDERED_NOTES_FLAG",
+    "SOURCE_PREFIX",
+    "firstName",
+    "followUpsOf",
+    "itemId",
+    "loadSourceCalls",
+    "ponderedNotesOn",
+    "ponderedTriggers"
+  ],
+  "screened": [
+    "PONDERED_NOTES_FLAG",
+    "SOURCE_PREFIX",
+    "firstName",
+    "followUpsOf",
+    "itemId",
+    "loadSourceCalls",
+    "ponderedNotesOn",
+    "ponderedTriggers"
+  ],
+  "previouslyScreened": [
+    "PONDERED_NOTES_FLAG",
+    "SOURCE_PREFIX",
+    "firstName",
+    "followUpsOf",
+    "itemId",
+    "loadSourceCalls",
+    "ponderedNotesOn",
+    "ponderedTriggers"
+  ]
+}

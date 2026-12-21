@@ -11,7 +11,7 @@ declare global {
   interface Window {
     LiveKit: {
       Room: new (options?: Record<string, unknown>) => LiveKitRoom;
-      RoomEvent: typeof RoomEventEnum;
+      RoomEvent: RoomEventEnum;
       Track: { Kind: { Audio: string; Video: string } };
     };
   }
@@ -36,15 +36,15 @@ interface LiveKitRoom {
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
-const RoomEventEnum = {
-  Connected: 'connected',
-  Disconnected: 'disconnected',
-  ConnectionStateChanged: 'connectionStateChanged',
-  TrackSubscribed: 'trackSubscribed',
-  DataReceived: 'dataReceived',
-  ParticipantConnected: 'participantConnected',
-  ParticipantDisconnected: 'participantDisconnected',
-} as const;
+type RoomEventEnum = {
+  readonly Connected: 'connected';
+  readonly Disconnected: 'disconnected';
+  readonly ConnectionStateChanged: 'connectionStateChanged';
+  readonly TrackSubscribed: 'trackSubscribed';
+  readonly DataReceived: 'dataReceived';
+  readonly ParticipantConnected: 'participantConnected';
+  readonly ParticipantDisconnected: 'participantDisconnected';
+};
 
 // Get LiveKit from global (loaded via UMD script in index.html)
 const getLiveKit = () => {
@@ -61,6 +61,7 @@ import type { RoomState, TokenRequest } from '../types/livekit.js';
 import { createLogger } from '../utils/logger.js';
 import { agentAudioTrackKind } from './agent-audio-track.js';
 import { watchAgentDrop, type AgentLostReason } from './agent-drop-watch.js';
+import { watchEmptyRoom } from './empty-room-watch.js';
 import { watchCallAudio, type AudioStartDeps } from './audio-start-watch.js';
 import { clientTimingSender } from './client-timing.js';
 import {
@@ -70,7 +71,7 @@ import {
 } from './agent-presence.js';
 import { classifyConnectError, ConnectStepError, type ConnectFailure } from './connect-failure.js';
 import { reportDisconnect } from './disconnect-report.js';
-import { registerMicRestoreHandlers, type MicRoom } from './mic-restore.js';
+import { registerMicRestoreHandlers } from './mic-restore.js';
 import { fetchConnectionToken } from './token-fetch.service.js';
 import { attachLiveTranscription } from './live-transcription.service.js';
 import { reportPlayRejected } from './audio-play-blocked.js';
@@ -112,16 +113,12 @@ export interface ConnectionCallbacks {
   onAudioNotStarted?: () => (() => void) | undefined;
 }
 
-// ============================================================================
-// CONNECTION SERVICE
-// ============================================================================
-
-/**
- * LiveKit connection management service.
- */
+/** LiveKit connection management service. */
 class ConnectionService {
   private room: LiveKitRoom | null = null;
   private callbacks: ConnectionCallbacks = {};
+  private fallbackTrackIds = new WeakMap<object, number>();
+  private nextFallbackTrackId = 0;
   private cleanupFunctions: (() => void)[] = [];
   private qualityMonitorInterval: number | null = null;
   // Cache audio elements by participant to prevent duplicate creation
@@ -278,20 +275,29 @@ class ConnectionService {
     return this.musicTrackIds.has(trackId);
   }
 
-  /**
-   * Mark a track as ended (for cleanup).
-   */
-  private handleTrackEnded(trackId: string): void {
-    if (this.musicTrackIds.has(trackId)) {
+  private trackKeyFor(identity: string, track: { sid?: string; mediaStreamTrack?: { id?: string } }): string {
+    const known = track.sid !== undefined && track.sid !== '' ? track.sid : track.mediaStreamTrack?.id;
+    if (known !== undefined && known !== '') return `${identity}-${known}`;
+    let fallback = this.fallbackTrackIds.get(track);
+    if (fallback === undefined) this.fallbackTrackIds.set(track, (fallback = ++this.nextFallbackTrackId));
+    return `${identity}-anon-${fallback}`;
+  }
+
+  private handleTrackEnded(trackId: string): boolean {
+    const wasMusic = this.musicTrackIds.has(trackId);
+    if (wasMusic) {
       this.musicTrackIds.delete(trackId);
       this.callbacks.onMusicTrackEnd?.(trackId);
-      log.debug('🎚️ Music track ended', { trackId });
     }
-    if (this.voiceTrackId === trackId) {
-      this.voiceTrackId = null;
-    }
-    // Also clean from pending buffer
+    if (this.voiceTrackId === trackId) this.voiceTrackId = null;
     this.pendingMusicTracks.delete(trackId);
+    const audioEl = this.audioElements.get(trackId);
+    if (audioEl) {
+      audioEl.pause();
+      audioEl.remove();
+      this.audioElements.delete(trackId);
+    }
+    return wasMusic;
   }
 
   /**
@@ -515,16 +521,13 @@ class ConnectionService {
         const sessionId = tokenResponse.room || `session-${Date.now()}`;
         startSession(sessionId, tokenResponse.room || 'unknown', tokenResponse.username);
 
-        // Track the RTCPeerConnection for WebRTC diagnostics
-        // LiveKit's Room internally uses RTCPeerConnection - try to access it
-        const pc = (
+        const pm = (
           this.room as unknown as {
-            engine?: { pcManager?: { publisher?: { pc?: RTCPeerConnection } } };
+            engine?: { pcManager?: { publisher?: { pc?: RTCPeerConnection }; subscriber?: { pc?: RTCPeerConnection } } };
           }
-        ).engine?.pcManager?.publisher?.pc;
-        if (pc) {
-          trackPeerConnection(pc);
-          log.debug('📊 Tracking RTCPeerConnection for diagnostics');
+        ).engine?.pcManager;
+        if (pm?.publisher?.pc || pm?.subscriber?.pc) {
+          trackPeerConnection(pm.publisher?.pc ?? pm.subscriber!.pc!, pm.subscriber?.pc);
         }
       } catch (err) {
         log.debug({ error: String(err) }, 'Disconnect diagnostics not available');
@@ -666,14 +669,13 @@ class ConnectionService {
     });
 
     // 🔄 Re-enable the mic after reconnects, foregrounding and native resume (unless muted)
-    this.cleanupFunctions.push(registerMicRestoreHandlers(this.room as unknown as MicRoom));
-    // Ferni's side ended with the caller still here: offer to reconnect (flag-gated)
+    this.cleanupFunctions.push(registerMicRestoreHandlers(this.room));
+    // Ferni's side ended with the caller still here: offer to reconnect, and leave if he stays gone (flags)
     const onAgentLost = (reason: AgentLostReason): void => this.callbacks.onAgentLost?.(reason);
     const userHangingUp = (): boolean => this.isDisconnecting;
     this.cleanupFunctions.push(watchAgentDrop(this.room, { userHangingUp, onAgentLost }));
-
-    // Participant connected (agent joins)
-    // During connect(), waitForAgent reports the arrival instead (including an agent already here).
+    this.cleanupFunctions.push(watchEmptyRoom(this.room, { userHangingUp }));
+    // Agent joins. During connect(), waitForAgent reports the arrival (including an agent already here).
     const onParticipantConnected = (participant: { identity: string; isLocal?: boolean }) => {
       if (!participant.isLocal && !this.awaitingAgent) {
         this.callbacks.onAgentConnected?.(participant.identity);
@@ -706,8 +708,7 @@ class ConnectionService {
       participant: { identity: string }
     ) => {
       if (track.kind === 'audio') {
-        // Track SID + participant identity: one key per track (voice, BackgroundAudioPlayer music)
-        const trackKey = `${participant.identity}-${track.sid || track.mediaStreamTrack.id || Date.now()}`;
+        const trackKey = this.trackKeyFor(participant.identity, track);
 
         // Check if we already have this specific track attached
         let audioEl = this.audioElements.get(trackKey);
@@ -720,7 +721,7 @@ class ConnectionService {
 
         // Create new audio element via LiveKit's track.attach()
         // Each track gets its own audio element (voice and music play simultaneously)
-        audioEl = track.attach() as HTMLAudioElement;
+        audioEl = track.attach();
         this.audioElements.set(trackKey, audioEl);
 
         // 🎚️ Voice or music: by track name (agent-audio-track.ts); for unnamed tracks, by
@@ -841,16 +842,10 @@ class ConnectionService {
       _publication: unknown,
       participant: { identity: string; isLocal?: boolean }
     ) => {
-      // Only care about remote audio tracks
       if (!participant.isLocal && track.kind === 'audio') {
-        // Try to identify the track
-        const trackKey = `${participant.identity}-${track.sid || track.mediaStreamTrack?.id || 'unknown'}`;
-
-        // Ends music, and frees voiceTrackId so a replacement voice track is played as voice
-        this.handleTrackEnded(trackKey);
-
-        // Fire the voice track end callback
-        this.callbacks.onAudioTrackEnd?.(participant.identity);
+        const trackKey = this.trackKeyFor(participant.identity, track);
+        const wasMusic = this.handleTrackEnded(trackKey);
+        if (!wasMusic) this.callbacks.onAudioTrackEnd?.(participant.identity);
       }
     };
     this.room.on('trackUnsubscribed', onTrackUnsubscribed);
@@ -930,7 +925,7 @@ class ConnectionService {
     const onDisconnected = (reason?: unknown) => {
       const wasGraceful = this.isDisconnecting; // Check if we initiated the disconnect
       const details = {
-        reason: String(reason || 'unknown'),
+        reason: typeof reason === 'string' || typeof reason === 'number' ? String(reason) : reason ? JSON.stringify(reason) : 'unknown',
         wasGraceful,
         roomName: this.room?.name,
         roomState: this.room?.state,

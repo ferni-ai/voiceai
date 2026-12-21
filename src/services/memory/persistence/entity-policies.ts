@@ -14,7 +14,7 @@
  * @module services/memory/persistence/entity-policies
  */
 
-import type { EntityIndexingPolicy, IndexingPolicy } from '../../data-layer/types.js';
+import type { EntityIndexingPolicy, IndexingPolicy } from '../../../types/data-layer-kernel.js';
 
 // ============================================================================
 // PRODUCTIVITY POLICIES

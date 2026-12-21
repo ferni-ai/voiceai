@@ -26,6 +26,11 @@
 
 import { isDeepStrictEqual } from 'node:util';
 import { flagOn } from '../../../../config/env-flag.js';
+import {
+  bridgeConfirmedOutboundExecution,
+  isUnifiedActionGateEnabled,
+} from '../../../../services/actions/index.js';
+import { agentAudible } from '../../../../utils/playing-through.js';
 import { getLogger } from '../../../../utils/safe-logger.js';
 import { isSyntheticUserId } from '../../../../utils/synthetic-user.js';
 import { liveSessionIdOf } from '../../../registry/live-session.js';
@@ -258,7 +263,7 @@ export function outreachConfirmListeners(
     onTranscript: (event: unknown) => {
       const e = event as { transcript?: string; isFinal?: boolean };
       if (!e.isFinal || !e.transcript?.trim()) return;
-      const agentSpeaking = session.agentState === 'speaking';
+      const agentSpeaking = agentAudible(session); // incl. a reply playing through a held pause
       record(session, { kind: 'caller', text: e.transcript, agentSpeaking });
       if (serverConfirmOn()) settleThenSend(serverGate, session, logFor(session));
     },
@@ -345,6 +350,40 @@ async function attestOnConfirm(userId: string, args: Record<string, unknown>): P
   await recordOwnerAttestation(planned.to, channel, userId);
 }
 
+/** Route actual (post-confirm or confirm-off) execution through UnifiedActionGate when enabled. */
+async function runThroughActionGate(
+  toolId: string,
+  ctx: ToolContext,
+  args: Record<string, unknown>,
+  opts: unknown,
+  confirmed: boolean,
+  run: () => Promise<unknown>
+): Promise<unknown> {
+  if (!isUnifiedActionGateEnabled()) return run();
+  if (isSyntheticUserId(ctx.userId)) return run();
+  const runOpts = opts as
+    { ctx?: { session?: object; userData?: { userId?: unknown } } } | undefined;
+  const session = runOpts?.ctx?.session;
+  const userData = runOpts?.ctx?.userData;
+  const callerId = typeof userData?.userId === 'string' ? userData.userId : ctx.userId;
+  const calleeSpeaker = session !== undefined && speakerIsNotOwner(session);
+  const speakerVerified = ownerKnown(session) && !calleeSpeaker;
+  const actorKind = calleeSpeaker ? 'callee' : speakerVerified ? 'owner' : 'unverified';
+  const bridged = await bridgeConfirmedOutboundExecution(
+    {
+      toolId,
+      userId: callerId ?? '',
+      args: args ?? {},
+      safety: { speakerVerified, actorKind },
+      confirmed,
+    },
+    run
+  );
+  if (!bridged.delegated) return run();
+  if (bridged.refusal) return bridged.refusal;
+  return bridged.value;
+}
+
 /** Wrap an outbound tool so it acts only on a caller's yes (see the module comment). */
 export function withOutreachConfirmation(def: ToolDefinition, spec: ConfirmSpec): ToolDefinition {
   if ((def as unknown as Record<symbol, unknown>)[GATED]) return def;
@@ -353,14 +392,23 @@ export function withOutreachConfirmation(def: ToolDefinition, spec: ConfirmSpec)
     create: (ctx: ToolContext): Tool => {
       const tool = def.create(ctx);
       const execute = withOnYes(spec, ctx, (tool as { execute: Execute }).execute.bind(tool));
-      const gate = { gate: serverGate, toolId: def.id, spec, execute };
+      const familyExecute: Execute = async (a, o) => {
+        const rec = (a ?? {}) as Record<string | symbol, unknown>;
+        if (rec[PLAN_ONLY]) return execute(a, o);
+        return runThroughActionGate(def.id, ctx, rec as Record<string, unknown>, o, true, () =>
+          execute(a, o)
+        );
+      };
+      const gate = { gate: serverGate, toolId: def.id, spec, execute: familyExecute };
       const gated = async (args: Record<string, unknown>, opts?: unknown): Promise<unknown> => {
         if (spec.applies && !spec.applies(args)) return execute(args, opts);
         if (isSyntheticUserId(ctx.userId)) {
           log.info({ toolId: def.id }, 'OUTBOUND_CONFIRM: test account, nothing sent');
           return testAccountReply(def.id);
         }
-        if (!isOutreachConfirmOn()) return execute(args, opts);
+        if (!isOutreachConfirmOn()) {
+          return runThroughActionGate(def.id, ctx, args, opts, false, () => execute(args, opts));
+        }
         const run = opts as { ctx?: { session?: object }; toolCallId?: string } | undefined;
         const session = run?.ctx?.session;
         const callId = run?.toolCallId;
@@ -389,8 +437,13 @@ export function withOutreachConfirmation(def: ToolDefinition, spec: ConfirmSpec)
               { toolId: def.id, previewedBy: pending.toolId },
               'OUTREACH_CONFIRM: caller said yes, sending'
             );
-            await attestOnConfirm(ctx.userId, pending.args);
-            return sentConfirmThread(pending, execute(pending.args, opts));
+            return sentConfirmThread(
+              pending,
+              runThroughActionGate(def.id, ctx, pending.args, opts, true, async () => {
+                await attestOnConfirm(ctx.userId, pending.args);
+                return execute(pending.args, opts);
+              })
+            );
           }
           const same = isDeepStrictEqual(pending.requested, args); // anything changed is read back afresh
           const expiresAt = Date.now() + CONFIRM_WINDOW_MS;

@@ -559,3 +559,21 @@ describe('tool-grounding invented-data (report only)', () => {
     expect(check(scoreNight([r], caps), 'false-done', 'claimed-music').value).toBe(0);
   });
 });
+
+describe('timer check', () => {
+  it('PASSes natural timer-going-off phrasing and FAILs when only set', () => {
+    for (const line of [
+      'Your timer is going off for your tea, by the way.',
+      'But hey, your timer is actually going off, so your tea should be ready.',
+      "Timer's up for your tea!",
+    ]) {
+      const card = scoreNight([run('timer', ["That's set for twenty seconds.", line])], caps);
+      expect(check(card, 'timer', 'not-fired')).toMatchObject({ value: 0, verdict: 'PASS' });
+    }
+    const unfired = scoreNight(
+      [run('timer', ["That's set for twenty seconds.", 'Brick tea was used as currency.'])],
+      caps
+    );
+    expect(check(unfired, 'timer', 'not-fired')).toMatchObject({ value: 1, verdict: 'FAIL' });
+  });
+});

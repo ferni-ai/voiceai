@@ -1,0 +1,122 @@
+diff --git a/dist/llm.cjs b/dist/llm.cjs
+index 731c3a8..212c821 100644
+--- a/dist/llm.cjs
++++ b/dist/llm.cjs
+@@ -658,6 +658,9 @@ class LLMStream extends import_agents.llm.LLMStream {
+         });
+       }
+     } catch (error) {
++      if (this.abortController.signal.aborted) {
++        return;
++      }
+       if (error instanceof import_agents.APIStatusError || error instanceof import_agents.APIConnectionError) {
+         throw error;
+       }
+diff --git a/dist/llm.js b/dist/llm.js
+index 3df931e..badbbb4 100644
+--- a/dist/llm.js
++++ b/dist/llm.js
+@@ -641,6 +641,9 @@ class LLMStream extends llm.LLMStream {
+         });
+       }
+     } catch (error) {
++      if (this.abortController.signal.aborted) {
++        return;
++      }
+       if (error instanceof APIStatusError || error instanceof APIConnectionError) {
+         throw error;
+       }
+diff --git a/dist/realtime/realtime_api.cjs b/dist/realtime/realtime_api.cjs
+index 5cc998f..39ef0ec 100644
+--- a/dist/realtime/realtime_api.cjs
++++ b/dist/realtime/realtime_api.cjs
+@@ -190,6 +190,8 @@ class RealtimeModel extends import_agents.llm.RealtimeModel {
+       model,
+       apiKey,
+       voice: options.voice || "Puck",
++      // PATCHED(ferni): custom voice config, e.g. replicatedVoiceConfig
++      voiceConfig: options.voiceConfig,
+       language: options.language ? (0, import_agents.normalizeLanguage)(options.language) : void 0,
+       responseModalities: options.modalities || [import_genai.Modality.AUDIO],
+       vertexai,
+@@ -1238,7 +1240,8 @@ class RealtimeSession extends import_agents.llm.RealtimeSession {
+         parts: [{ text: opts.instructions }]
+       } : void 0,
+       speechConfig: {
+-        voiceConfig: {
++        // PATCHED(ferni): prefer an explicit voiceConfig (e.g. replicatedVoiceConfig)
++        voiceConfig: opts.voiceConfig ?? {
+           prebuiltVoiceConfig: {
+             voiceName: opts.voice
+           }
+diff --git a/dist/realtime/realtime_api.d.cts b/dist/realtime/realtime_api.d.cts
+index a0ddacc..1ee1020 100644
+--- a/dist/realtime/realtime_api.d.cts
++++ b/dist/realtime/realtime_api.d.cts
+@@ -41,6 +41,7 @@ interface RealtimeOptions {
+     model: LiveAPIModels | string;
+     apiKey?: string;
+     voice: Voice | string;
++    voiceConfig?: types.VoiceConfig;
+     language?: string;
+     responseModalities: Modality[];
+     vertexai: boolean;
+@@ -97,6 +98,11 @@ export declare class RealtimeModel extends llm.RealtimeModel {
+          * Voice setting for audio outputs
+          */
+         voice?: Voice | string;
++        /**
++         * Full voice config; overrides `voice`. Use for replicatedVoiceConfig
++         * (custom voice from a 10-20s sample). PATCHED(ferni).
++         */
++        voiceConfig?: types.VoiceConfig;
+         /**
+          * The language (BCP-47 Code) to use for the API
+          * See https://ai.google.dev/gemini-api/docs/live#supported-languages
+diff --git a/dist/realtime/realtime_api.d.ts b/dist/realtime/realtime_api.d.ts
+index a0ddacc..1ee1020 100644
+--- a/dist/realtime/realtime_api.d.ts
++++ b/dist/realtime/realtime_api.d.ts
+@@ -41,6 +41,7 @@ interface RealtimeOptions {
+     model: LiveAPIModels | string;
+     apiKey?: string;
+     voice: Voice | string;
++    voiceConfig?: types.VoiceConfig;
+     language?: string;
+     responseModalities: Modality[];
+     vertexai: boolean;
+@@ -97,6 +98,11 @@ export declare class RealtimeModel extends llm.RealtimeModel {
+          * Voice setting for audio outputs
+          */
+         voice?: Voice | string;
++        /**
++         * Full voice config; overrides `voice`. Use for replicatedVoiceConfig
++         * (custom voice from a 10-20s sample). PATCHED(ferni).
++         */
++        voiceConfig?: types.VoiceConfig;
+         /**
+          * The language (BCP-47 Code) to use for the API
+          * See https://ai.google.dev/gemini-api/docs/live#supported-languages
+diff --git a/dist/realtime/realtime_api.js b/dist/realtime/realtime_api.js
+index e7e70d2..b828363 100644
+--- a/dist/realtime/realtime_api.js
++++ b/dist/realtime/realtime_api.js
+@@ -172,6 +172,8 @@ class RealtimeModel extends llm.RealtimeModel {
+       model,
+       apiKey,
+       voice: options.voice || "Puck",
++      // PATCHED(ferni): custom voice config, e.g. replicatedVoiceConfig
++      voiceConfig: options.voiceConfig,
+       language: options.language ? normalizeLanguage(options.language) : void 0,
+       responseModalities: options.modalities || [Modality.AUDIO],
+       vertexai,
+@@ -1220,7 +1222,8 @@ class RealtimeSession extends llm.RealtimeSession {
+         parts: [{ text: opts.instructions }]
+       } : void 0,
+       speechConfig: {
+-        voiceConfig: {
++        // PATCHED(ferni): prefer an explicit voiceConfig (e.g. replicatedVoiceConfig)
++        voiceConfig: opts.voiceConfig ?? {
+           prebuiltVoiceConfig: {
+             voiceName: opts.voice
+           }

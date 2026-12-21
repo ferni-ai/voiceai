@@ -4,8 +4,9 @@
 #
 # A bare `lk agent deploy` from the repo root targets this file. It points at
 # the DEV project on purpose, so a deploy without flags cannot reach
-# production. The production agent record lives in livekit.prod.toml and must
-# be selected explicitly with `--config livekit.prod.toml`.
+# production. The production LiveKit Cloud agent record lives in
+# livekit.prod-cloud.toml and must be selected explicitly with
+# `--config livekit.prod-cloud.toml --project ferni-prod`.
 #
 # Deploying the voice agent to LiveKit Cloud (measured on ferni-dev, 2026-09-26):
 #   - lk builds ./Dockerfile; copy docker/Dockerfile.agent there first.
