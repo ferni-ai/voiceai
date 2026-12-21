@@ -20,7 +20,7 @@ import {
   isCoreTeamMember,
   isTeamMemberUnlocked,
 } from '../../intelligence/context-builders/team/team-availability.js';
-import { isCoach } from '../../personas/persona-ids.js';
+import { isStrictCoach as isCoach } from '../../personas/identity/index.js';
 import { isSeth, sethTeammateOpen } from '../../config/seth-teammate.js';
 import { isFullTeamUnlocked } from '../../services/team-unlocks.js';
 import type { UserProfile } from '../../types/user-profile.js';
