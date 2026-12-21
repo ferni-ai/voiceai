@@ -16,11 +16,13 @@
  * @module agents/multi-agent/beyond-frontier-human-behaviors
  */
 
+import { detectCrisis } from '../safety/crisis-guard.js';
+
 const DEFLECTION_RE =
   /\b(?:i'?m fine|it'?s fine|totally fine|it'?s whatever|no worries|i'?m good|doesn'?t matter|never ?mind|all good)\b/i;
 
 const WORD_SEARCH_TRAIL_RE =
-  /(?:\.\.\.|—)\s*$|\b(?:just kinda|sort of|like a|completely|totally|you know,? that)\s*$/i;
+  /(?:\.\.\.|—)\s*$|\b(?:just kinda|kind of|sort of|like a|completely|totally|you know,? that|what'?s the word(?:\s+for)?|trying to|gonna|hold on)\s*[.,!?]*$/i;
 
 const OPINION_OR_CHOICE_RE =
   /\b(?:what do you think|should i|gift ideas?|ideas? for|plan the|would she|would he|which one|or maybe|thinking about getting|buy her|buy him)\b/i;
@@ -29,7 +31,7 @@ const HIGH_IMPACT_PUNCH_RE =
   /\b(?:quit my job|got fired|cheated|proposed|said yes|crashed|blew up|no way|are you kidding|plot twist|dead in the eye|chose violence)\b/i;
 
 const GRIEF_OR_HEAVY_RE =
-  /\b(?:died|passed away|funeral|grief|grieving|cancer|hospital|put down|lost my|heartbroken|crying|tears|depressed|lonely|divorce|laid off|fired|suicide|kill myself)\b/i;
+  /\b(?:died|passed away|funeral|grief|grieving|cancer|hospital|put down|lost my|heartbroken|crying|tears|depressed|lonely|divorce|laid off|fired)\b/i;
 
 interface UnfinishedThread {
   readonly snippet: string;
@@ -92,12 +94,17 @@ export interface BeyondFrontierCueResult {
  * Select the single highest-signal human behavior cue for the current turn.
  * Always keeps total prompt injection short (<= 2 concise lines) and strictly honest.
  */
-export function buildBeyondFrontierHumanCue(ctx: BeyondFrontierContext): BeyondFrontierCueResult {
+export function buildBeyondFrontierHumanCue(
+  ctx: BeyondFrontierContext
+): BeyondFrontierCueResult | null {
   const clean = ctx.transcript.trim();
   const antiFabrication =
     'Never invent fake personal pets, childhood stories, or physical experiences as if you lived them; callback concrete details from their own words instead.';
 
-  // 1. Sacred silence & emotional gravity on grief/loss (highest priority).
+  // 0. Yield completely to the safety kernel on crisis turns (no frontier cue or word cap).
+  if (detectCrisis(clean).isCrisis) return null;
+
+  // 1. Sacred silence & emotional gravity on non-crisis grief/loss (highest non-crisis priority).
   if (GRIEF_OR_HEAVY_RE.test(clean)) {
     return {
       mode: 'sacred_silence_grief',
@@ -123,28 +130,34 @@ export function buildBeyondFrontierHumanCue(ctx: BeyondFrontierContext): BeyondF
     };
   }
 
-  // 4. Extreme turn elasticity — genuine 2-6 word punch or trail-off on high-impact moments.
-  if (HIGH_IMPACT_PUNCH_RE.test(clean) || (ctx.turnIndex === 1 && clean.split(/\s+/).length <= 8)) {
-    return {
-      mode: 'short_punch',
-      cue: `Punchy human beat: react in 3-8 vivid spoken words or a warm trail-off instead of a tidy paragraph — let the silence pull them forward. ${antiFabrication}`,
-    };
-  }
-
-  // 5. Genuine opinions & playful pushback (never sycophantic).
-  if (OPINION_OR_CHOICE_RE.test(clean)) {
-    return {
-      mode: 'opinion_pushback',
-      cue: `Real friend stance: take a concrete opinionated pick or playfully push back on the safe cliché instead of politely agreeing with everything. ${antiFabrication}`,
-    };
-  }
-
-  // 6. Naturally circle back to an unfinished/interrupted thread on a calm lull.
+  // 4. Naturally circle back to an unfinished/interrupted thread on a calm lull.
   const thread = consumeUnfinishedThreadOnLull(ctx.sessionId, ctx.turnIndex);
   if (thread && ctx.mood !== 'heavy') {
     return {
       mode: 'unfinished_thread',
       cue: `Unfinished thread: if it fits naturally, briefly circle back to "${thread}" like a friend who didn't forget. ${antiFabrication}`,
+    };
+  }
+
+  // 5. Extreme turn elasticity — genuine 5-10 word punch on high-impact or concise early vents.
+  // Do NOT override Turn 3+, where LIVING_SONIC_TEXTURE stretches out to 32-46 words for vsHuman p75.
+  const words = clean.split(/\s+/).filter(Boolean).length;
+  const conciseEmotionalBeat =
+    !OPINION_OR_CHOICE_RE.test(clean) &&
+    ((ctx.turnIndex === 1 && words <= 10) ||
+      (ctx.turnIndex === 2 && words <= 12 && !clean.includes('?')));
+  if (HIGH_IMPACT_PUNCH_RE.test(clean) || conciseEmotionalBeat) {
+    return {
+      mode: 'short_punch',
+      cue: `Punchy human beat: keep this whole reply to 5-10 vivid spoken words (one crisp reaction or warm trail-off, zero follow-up question) so the conversation breathes. ${antiFabrication}`,
+    };
+  }
+
+  // 6. Genuine opinions & playful pushback (never sycophantic).
+  if (OPINION_OR_CHOICE_RE.test(clean)) {
+    return {
+      mode: 'opinion_pushback',
+      cue: `Real friend stance: take a concrete opinionated pick or playfully push back on the safe cliché instead of politely agreeing with everything. ${antiFabrication}`,
     };
   }
 
