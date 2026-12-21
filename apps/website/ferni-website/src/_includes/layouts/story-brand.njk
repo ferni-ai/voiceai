@@ -22,6 +22,14 @@
   {# ====== STYLES (with cache-busting) ====== #}
   {# CRITICAL: tokens.css MUST come first - defines all CSS variables #}
   <link rel="stylesheet" href="/css/tokens.css?v=20261005">
+  {# Pages whose body uses Tailwind utilities (w-8, mx-auto, pt-32, ...) set
+     `tailwind: true` in front matter. Without the build those SVG icons fill
+     the viewport and the hero sits under the fixed nav (/give/, /contact/). #}
+  {% if tailwind %}
+  <link rel="stylesheet" href="/css/styles.css">
+  {# bg-white cards turn dark with the text in dark mode (see the file) #}
+  <link rel="stylesheet" href="/css/dark-mode-pages.css" media="(prefers-color-scheme: dark)">
+  {% endif %}
   <link rel="stylesheet" href="/css/story-brand.css?v=20261021">
   <link rel="stylesheet" href="/css/components.css?v=20251224">
   <link rel="stylesheet" href="/css/sections/footer.css?v=20251231">
