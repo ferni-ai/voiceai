@@ -29,7 +29,6 @@ import { handleTrustSystemsRoutes } from '../../../api/trust-systems-routes.js';
 import { handleSemanticIntelligenceRoutes } from '../routes/semantic-intelligence.js';
 import { handleMemoryRoutes } from '../../../api/memory-routes.js';
 import { handleActionRoutes } from '../../../api/action-routes.js';
-import { handleRelationshipRoutes } from '../../../api/routes/relationship.js';
 import { handlePasskeyRoutes } from '../../../api/passkey-routes.js';
 import { handleOutreachRoutes } from '../../../api/outreach.routes.js';
 import { handlePendingActionRoutes } from '../../../api/pending-action-routes.js';
@@ -177,12 +176,6 @@ async function dispatchApprovalsAndFeedbackRoutes(
     return true;
   }
   if (pathname.startsWith('/api/actions') && (await handleActionRoutes(req, res, pathname))) {
-    return true;
-  }
-  if (
-    (pathname === '/api/relationship/progress' || pathname === '/api/relationship/team-unlocks') &&
-    (await handleRelationshipRoutes(req, res, pathname, parsedUrl))
-  ) {
     return true;
   }
   if (await handlePasskeyRoutes(req, res, pathname)) return true;

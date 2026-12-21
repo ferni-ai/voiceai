@@ -12,7 +12,7 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
-import { embed, embedBatch, getEmbeddingProvider } from '../../memory/embeddings.js';
+import { embed, embedBatch, getEmbeddingProvider } from '../../memory/index.js';
 // Rust-accelerated batch operations for trigger matching (SIMD-accelerated for 5+ triggers)
 import { batchCosineSimilarityOptimized } from '../../memory/rust-accelerator.js';
 import type {

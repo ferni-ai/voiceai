@@ -39,6 +39,8 @@ import '../voice-agent-entry/family-circle-register.js';
 import '../voice-agent-entry/recent-texts-owner-register.js';
 // A caller's own cohort flags for code that runs after their call (config/person-flag.ts).
 import '../person-flag-register.js';
+// Finished workflows tell their owner (services/owner-reports, DONE_REPORTS).
+import '../../services/outreach/owner-report-register.js';
 // What a caller asks Ferni to remember, written where recall reads it (REMEMBER_TO_RECALL).
 import '../remembered-fact-store-register.js';
 

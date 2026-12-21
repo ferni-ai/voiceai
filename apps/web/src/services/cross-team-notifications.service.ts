@@ -11,7 +11,6 @@
  */
 
 import { showOutreach, type ProactiveOutreachData } from '../ui/proactive-outreach.ui.js';
-import { getApiHeadersAsync } from '../utils/api-helpers.js';
 import { apiGet } from '../utils/api.js';
 import { openAuthedWebSocket } from './authed-websocket.service.js';
 import { createLogger } from '../utils/logger.js';
@@ -275,14 +274,13 @@ function scheduleReconnect(userId: string): void {
  * Connect to the insights WebSocket for real-time updates
  */
 export async function connectToInsightsStream(userId: string): Promise<void> {
-  currentUserId = userId; // for reconnection
-
-  if (wsConnection && wsConnection.readyState === WebSocket.OPEN) {
-    log.debug('Already connected to insights stream');
+  currentUserId = userId;
+  // Firebase Hosting cannot proxy WebSockets to Cloud Run; use authenticated polling in prod
+  if (!import.meta.env.DEV && window.location.hostname !== 'localhost') {
+    startInsightsPolling(userId);
     return;
   }
-
-  // Clear any pending reconnect
+  if (wsConnection && wsConnection.readyState === WebSocket.OPEN) return;
   if (reconnectTimeout) {
     clearTimeout(reconnectTimeout);
     reconnectTimeout = null;

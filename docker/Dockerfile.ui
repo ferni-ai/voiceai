@@ -44,7 +44,7 @@ ARG LIVEKIT_AGENTS_VERSION=1.11.1
 # apps/web/package-lock.json, a second lockfile nothing kept in sync: when a
 # PR added a dev dependency to apps/web/package.json (archunit, #392), npm ci
 # refused and every UI deploy from main failed.
-FROM ${BASE_REGISTRY}node:${NODE_VERSION}-slim AS workspace-deps
+FROM ${BASE_REGISTRY}node:${NODE_VERSION}-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS workspace-deps
 
 # Install git and enable pnpm
 RUN apt-get update && apt-get install -y --no-install-recommends git \
@@ -190,13 +190,15 @@ ARG VITE_REPLY_TONE=""
 ARG VITE_SOUND_DIRECTOR=""
 ARG VITE_IDLE_LIFE=""
 ARG VITE_SIDEKICK_ACTING=""
+ARG VITE_READABLE_CAPS=""
 ENV VITE_NATURAL_BLINK=$VITE_NATURAL_BLINK VITE_LID_BLEND=$VITE_LID_BLEND VITE_GAZE=$VITE_GAZE \
     VITE_LISTEN_NODS=$VITE_LISTEN_NODS VITE_SPRING_BODY=$VITE_SPRING_BODY \
     VITE_WEIGHTED_EASING=$VITE_WEIGHTED_EASING VITE_SPEECH_BEATS=$VITE_SPEECH_BEATS \
     VITE_THINKING_GLANCE=$VITE_THINKING_GLANCE VITE_TURN_GESTURES=$VITE_TURN_GESTURES \
     VITE_FACE_ENGINE=$VITE_FACE_ENGINE VITE_EXPRESSION_ARBITER=$VITE_EXPRESSION_ARBITER \
     VITE_REPLY_TONE=$VITE_REPLY_TONE VITE_SOUND_DIRECTOR=$VITE_SOUND_DIRECTOR \
-    VITE_IDLE_LIFE=$VITE_IDLE_LIFE VITE_SIDEKICK_ACTING=$VITE_SIDEKICK_ACTING
+    VITE_IDLE_LIFE=$VITE_IDLE_LIFE VITE_SIDEKICK_ACTING=$VITE_SIDEKICK_ACTING \
+    VITE_READABLE_CAPS=$VITE_READABLE_CAPS
 # Product switches (each off by default when unset, so prod stays unchanged until opted in).
 ARG VITE_CALL_ROOM=""
 ARG VITE_CLIENT_TIMING_SEND=""
@@ -229,7 +231,7 @@ RUN pnpm run build
 # ============================================================================
 # Stage 4: Production Server
 # ============================================================================
-FROM ${BASE_REGISTRY}node:${NODE_VERSION}-slim AS production
+FROM ${BASE_REGISTRY}node:${NODE_VERSION}-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS production
 
 WORKDIR /app
 

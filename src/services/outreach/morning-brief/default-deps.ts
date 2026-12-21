@@ -23,9 +23,13 @@ import {
   firestoreCommitmentStore,
   toOpenCommitment,
 } from '../../superhuman/commitment-follow-up.js';
-import { forgottenTopicsOrNull } from '../../../memory/recall/forget.js';
-import { isForgotten } from '../../../memory/recall/session-recall.js';
-import { forgetCheckOrClosed, forgottenCheck, remembered } from '../../../memory/index.js';
+import {
+  forgottenTopicsOrNull,
+  isForgotten,
+  forgetCheckOrClosed,
+  forgottenCheck,
+  remembered,
+} from '../../../memory/index.js';
 import { usersWithFlag } from '../../platform/cohort-flags.js';
 import { storedTextForOwner } from '../../../tools/domains/proactive/outreach/index.js';
 import { judgedRowText, singleWriterFor } from '../../superhuman/commitment-single-writer.js';

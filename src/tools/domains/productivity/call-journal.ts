@@ -22,6 +22,7 @@
 import { llm } from '@livekit/agents';
 import { z } from 'zod';
 import { flagOn } from '../../../config/env-flag.js';
+import { recallRecentJournalHighlights, searchJournalEntries } from '../../../memory/index.js';
 import { getJournalService } from '../../../services/journal/index.js';
 import { sanitizePlainText } from '../../validation.js';
 import { OWN_NOTE_REFUSAL, refuseOwnNote } from '../../utils/own-note.js';
@@ -34,7 +35,8 @@ type NotesTools = ReturnType<typeof createNotesTools>;
 /** The longest entry a call saves: a short summary, not a transcript. */
 const MAX_ENTRY_CHARS = 1000;
 const HISTORY_COUNT = 5;
-const HISTORY_PREVIEW_CHARS = 140;
+const HISTORY_PREVIEW_CHARS = 240;
+const MAX_SEARCH_QUERY_CHARS = 200;
 
 const SAVED =
   'Saved to their journal. Confirm in one short, plain line that it is in their journal; do not read the entry back.';
@@ -120,12 +122,14 @@ export async function journalHistory(opts: { ctx?: unknown }): Promise<string> {
     const lines = entries.map((entry) => {
       const day = entry.createdAt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
       const words = entry.content.replace(/\s+/g, ' ').trim();
-      const cut = words.lastIndexOf(' ', HISTORY_PREVIEW_CHARS);
+      const budget = HISTORY_PREVIEW_CHARS - 1;
+      const cut = words.lastIndexOf(' ', budget);
       const preview =
         words.length > HISTORY_PREVIEW_CHARS
-          ? words.slice(0, cut > 0 ? cut : HISTORY_PREVIEW_CHARS)
+          ? `${words.slice(0, cut > 0 ? cut : budget).trimEnd()}…`
           : words;
-      return `${day}: ${preview}`;
+      const heading = entry.title?.trim() ? `${day} (${entry.title.trim()})` : day;
+      return `${heading}: ${preview}`;
     });
     return `Their latest journal entries, newest first:\n${lines.join('\n')}`;
   } catch (error) {
@@ -134,26 +138,64 @@ export async function journalHistory(opts: { ctx?: unknown }): Promise<string> {
   }
 }
 
+async function journalSearch(opts: { ctx?: unknown }, query?: string): Promise<string> {
+  const uid = callerUid(opts);
+  if (!uid) return NO_CALLER;
+  const cleaned =
+    typeof query === 'string' ? sanitizePlainText(query, MAX_SEARCH_QUERY_CHARS).trim() : '';
+  try {
+    if (!cleaned) {
+      const highlights = await recallRecentJournalHighlights(uid, undefined, 3);
+      if (highlights.length === 0) return 'No journal entries found for them.';
+      return `Their recent journal highlights:\n${highlights.map((h) => `- ${h.snippet}`).join('\n')}`;
+    }
+    const matches = await searchJournalEntries(uid, cleaned, HISTORY_COUNT);
+    if (matches.length === 0) return 'No journal entries found matching that topic.';
+    const lines = matches.map((match) => {
+      const ms = Date.parse(match.createdAt);
+      const day =
+        Number.isFinite(ms) && ms > 0
+          ? new Date(ms).toLocaleDateString('en-US', {
+              month: 'short',
+              day: 'numeric',
+              timeZone: 'UTC',
+            })
+          : 'recent';
+      const heading = match.title ? `${day} (${match.title})` : day;
+      return `${heading}: ${match.preview}`;
+    });
+    return `Matching journal entries, most relevant first:\n${lines.join('\n')}`;
+  } catch (error) {
+    getLogger().error({ error: String(error) }, 'Call journal search failed');
+    return "Their journal couldn't be reached right now. Say so plainly.";
+  }
+}
+
 const ENTRY_RULE =
   'What they asked to keep, as a short summary in their own voice and words. Never add anything they did not say.';
 
-/** `journal` with real write and history actions; start and prompt run the legacy tool. */
+/** `journal` with real write, history, and search actions; start and prompt run the legacy tool. */
 export function callJournalTool(legacy: NotesTools['startJournal']) {
   return llm.tool({
     description:
-      'Their journal. Use "write" when they ask to put something in their journal, or say "remember this" about their day or how they feel; save their own words. Use "history" when they ask what they wrote. Use "start" or "prompt" to begin a guided journaling moment.',
+      'Their journal. Use "write" when they ask to put something in their journal, or say "remember this" about their day or how they feel; save their own words. Use "history" when they ask what they wrote recently. Use "search" with a query when they ask to find or recall something specific from their journal. Use "start" or "prompt" to begin a guided journaling moment.',
     parameters: z.object({
-      action: z.enum(['start', 'write', 'prompt', 'history']).optional().default('start'),
+      action: z.enum(['start', 'write', 'prompt', 'history', 'search']).optional().default('start'),
       type: z
         .enum(['evening', 'morning', 'gratitude'])
         .optional()
         .default('evening')
         .describe('Type of journaling, for start and prompt'),
       entry: z.string().optional().describe(`For write: ${ENTRY_RULE}`),
+      query: z
+        .string()
+        .optional()
+        .describe('For search: topic, keyword, or phrase to search in their journal'),
     }),
-    execute: async ({ action, type, entry }, opts) => {
+    execute: async ({ action, type, entry, query }, opts) => {
       if (action === 'write') return saveCallJournalEntry(opts, entry ?? '', 'journal');
       if (action === 'history') return journalHistory(opts);
+      if (action === 'search') return journalSearch(opts, query);
       return legacy.execute({ type }, opts);
     },
   });

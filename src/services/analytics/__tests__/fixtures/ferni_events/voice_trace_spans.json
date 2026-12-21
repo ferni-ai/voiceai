@@ -1,0 +1,19 @@
+[
+  { "name": "event_ts", "type": "TIMESTAMP", "mode": "REQUIRED" },
+  { "name": "env", "type": "STRING" },
+  { "name": "user_hash", "type": "STRING" },
+  { "name": "session_hash", "type": "STRING" },
+  { "name": "trace_id", "type": "STRING", "mode": "REQUIRED" },
+  { "name": "span_id", "type": "STRING", "mode": "REQUIRED" },
+  { "name": "parent_span_id", "type": "STRING" },
+  { "name": "turn", "type": "INT64" },
+  { "name": "stage", "type": "STRING", "mode": "REQUIRED" },
+  { "name": "platform", "type": "STRING" },
+  { "name": "persona", "type": "STRING" },
+  { "name": "model", "type": "STRING" },
+  { "name": "duration_ms", "type": "INT64" },
+  { "name": "glass_to_glass_ms", "type": "INT64" },
+  { "name": "status", "type": "STRING" },
+  { "name": "error_code", "type": "STRING" },
+  { "name": "sampled_reason", "type": "STRING" }
+]

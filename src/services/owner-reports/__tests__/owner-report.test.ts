@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { REPORT_LINE_MAX, channelOrder, reportKey, reportLine } from '../index.js';
+import { channelOrder, reportKey, reportLine } from '../owner-report.js';
 
 describe('reportKey', () => {
   it('gives the same key for the same finished thing, so it is told once', () => {
@@ -42,7 +42,7 @@ describe('reportLine', () => {
 
   it('cuts a long line at a word and ends it with a full stop', () => {
     const line = reportLine(`${'word '.repeat(100)}end`);
-    expect(line.length).toBeLessThanOrEqual(REPORT_LINE_MAX);
+    expect(line.length).toBeLessThanOrEqual(300);
     expect(line.endsWith('word.')).toBe(true);
   });
 

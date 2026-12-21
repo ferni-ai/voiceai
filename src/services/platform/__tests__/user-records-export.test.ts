@@ -627,6 +627,27 @@ describe('morning brief item ledger (brief_item_ledger)', () => {
   });
 });
 
+describe('frontier cognitive state (FRONTIER_COGNITIVE_LOOP)', () => {
+  it('exports bogle_users/{uid}/frontier_cognitive with the stored coaching state', async () => {
+    expect(EXPORTED_STORES.bogle_users).toContain('frontier_cognitive');
+    expect(WITHHELD_STORES).not.toHaveProperty('frontier_cognitive');
+    const stored = {
+      schemaVersion: 1,
+      playbooks: [
+        { id: 'pb-1', trigger: 'late coffee', rule: 'Herbal tea after 2pm.', confidence: 0.8 },
+      ],
+      cautions: ['Keep it short on a heavy day.'],
+      lastSleepRunIso: '2026-12-17T03:00:00.000Z',
+    };
+    const out = await exportUserRecords(
+      'u-1',
+      undefined,
+      storedDb({ 'bogle_users/u-1/frontier_cognitive/state': stored })
+    );
+    expect(out['bogle_users/{uid}/frontier_cognitive']).toEqual([{ id: 'state', ...stored }]);
+  });
+});
+
 describe('booking preferences (BOOKING_PREFS)', () => {
   it('exports bogle_users/{uid}/booking_prefs with every field and who said it', async () => {
     const stored = {
@@ -688,5 +709,27 @@ describe('life outcome ledger (LIFE_OUTCOME_LEDGER)', () => {
     expect(out['bogle_users/{uid}/life_outcomes']).toEqual([
       { id: 'sleep_hrv_90d_2026-12-10', ...entry },
     ]);
+  });
+});
+
+describe('durable milestones (/api/milestones)', () => {
+  it('registers milestones in EXPORTED_STORES and KNOWN_USER_STORES and exports only the owner', async () => {
+    expect(EXPORTED_STORES.bogle_users).toContain('milestones');
+    expect(KNOWN_USER_STORES).toContain('bogle_users/{uid}/milestones');
+    const milestone = {
+      unlockedAt: '2026-12-10T12:00:00.000Z',
+      celebrated: true,
+      progress: 7,
+      updatedAt: '2026-12-10T12:05:00.000Z',
+    };
+    const out = await exportUserRecords(
+      'u-1',
+      undefined,
+      storedDb({
+        'bogle_users/u-1/milestones/week-together': milestone,
+        'bogle_users/u-2/milestones/week-together': { ...milestone, progress: 99 },
+      })
+    );
+    expect(out['bogle_users/{uid}/milestones']).toEqual([{ id: 'week-together', ...milestone }]);
   });
 });

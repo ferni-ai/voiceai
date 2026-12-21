@@ -20,7 +20,7 @@ import type { Server } from 'node:http';
 import { getLogger } from '../../utils/safe-logger.js';
 import { registerInterval, clearNamedInterval } from '../../utils/interval-manager.js';
 import {
-  insightsBroadcast,
+  getInsightsBroadcast,
   type InsightBroadcastEvent,
   startInsightMonitoring,
   stopInsightMonitoring,
@@ -108,7 +108,7 @@ export function initInsightsWebSocket(httpServer: Server): WebSocketServer {
   log.info('Insights WebSocket server initialized on /ws/insights');
 
   // Subscribe to broadcast events (store unsubscribe to prevent memory leak)
-  broadcastUnsubscribe = insightsBroadcast.subscribe((event: InsightBroadcastEvent) => {
+  broadcastUnsubscribe = getInsightsBroadcast().subscribe((event: InsightBroadcastEvent) => {
     broadcastToUser(event.userId, {
       type: 'event',
       // Clients read the same shape GET /api/team-insights returns.
@@ -317,7 +317,7 @@ async function handleScanRequest(ws: WebSocket, userId: string): Promise<void> {
   }
 
   try {
-    const insights = await insightsBroadcast.triggerScan(userId);
+    const insights = await getInsightsBroadcast().triggerScan(userId);
     const teamStatus = await generateTeamStatus(userId);
 
     safeSend(ws, {
@@ -343,6 +343,12 @@ async function handleScanRequest(ws: WebSocket, userId: string): Promise<void> {
 async function sendCurrentState(ws: WebSocket, userId: string): Promise<void> {
   try {
     const insights = getProactiveInsights(userId);
+    // Before the first await: the subscribe's first scan diffs against the known set, and
+    // these are about to reach the client, so the scan must not push them again as new.
+    getInsightsBroadcast().markKnown(
+      userId,
+      insights.map((i) => i.id)
+    );
     const teamStatus = await generateTeamStatus(userId);
 
     safeSend(ws, {
@@ -428,7 +434,7 @@ export function shutdownInsightsWebSocket(): void {
   }
 
   // Stop all monitoring
-  insightsBroadcast.shutdown();
+  getInsightsBroadcast().shutdown();
 
   // Close all connections
   clients.forEach((_info, ws) => {

@@ -270,14 +270,14 @@ gcloud logging read 'resource.type="cloud_run_revision" textPayload=~"memory"' \
 | assignment timed out | `pnpm ops:zombies:fix` |
 | High disconnect rate | Check network/LiveKit status |
 | High latency | Check LLM/TTS quotas |
-| Memory issues | Redeploy: `ferni deploy gce` |
+| Memory issues | Redeploy to LiveKit Cloud (see `docs/runbooks/deploy.md`) |
 | Persistent failures | Full redeploy with cleanup |
 
 ---
 
 ## Related Docs
 
-- [STABILITY-PLAN.md](../STABILITY-PLAN.md) - Crash prevention architecture
+- [STABILITY-PLAN.md](../plans/STABILITY-PLAN.md) - Crash prevention architecture
 - [VOICE-AGENT-STARTUP-ISSUES.md](./VOICE-AGENT-STARTUP-ISSUES.md) - Prewarm/startup issues
 - [RUNBOOK.md](../guides/RUNBOOK.md) - General operations guide
 - [VOICE-AGENT-AUDIT.md](../audits/VOICE-AGENT-AUDIT.md) - Known issues catalog

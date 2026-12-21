@@ -29,7 +29,7 @@ import { assignHandoffToolNames, specialtyOf } from './handoff-tool-naming.js';
 import { chiefOfStaffDescription } from './chief-of-staff-note.js';
 // FIX BUG #6: Import normalizeAgentIdSync for robust ID matching
 import { normalizeAgentIdSync } from '../../personas/agent-directory.js';
-import { isCoach } from '../../personas/persona-ids.js';
+import { isStrictCoach as isCoach } from '../../personas/identity/index.js';
 import { AgentRegistry, type Agent } from '../../personas/registry/unified-registry.js';
 import { TEAM_MEMBERS } from '../../services/team-unlocks.js';
 import type { UserProfile } from '../../types/user-profile.js';

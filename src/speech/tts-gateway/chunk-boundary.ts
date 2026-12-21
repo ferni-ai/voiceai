@@ -24,6 +24,7 @@ import {
   GENERAL_ABBREVIATIONS,
 } from '../../ssml/constants/common-abbreviations.js';
 import { isCommonWord, isWordName } from '../../utils/caller-name.js';
+import { isIncompleteShortOpening } from '../output-control/false-start-guard.js';
 
 /** Lowercase lookups, split by whether the abbreviation can ever end a sentence. */
 const TITLE_WORDS = new Set(TITLE_ABBREVIATIONS);
@@ -274,9 +275,11 @@ export function findFirstChunkEnd(buffer: string, minLength: number): number | n
     const prefix = buffer.slice(0, end);
     const afterSkipped = skippedEnd > 0 ? buffer.slice(skippedEnd, end) : prefix;
     // Count spoken characters only: leading tags would let "Oh, " through.
+    // Also hold <=2-word non-terminal openings ("Ugh, puppy, ") so they do not leak as false starts.
     if (
       spokenLength(prefix) >= minLength &&
       !isShortVocativeOpening(prefix) &&
+      !isIncompleteShortOpening(prefix) &&
       !(skippedEnd > 0 && isBareGreeting(afterSkipped))
     ) {
       candidates.push(end);

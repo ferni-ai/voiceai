@@ -28,6 +28,7 @@
 import type { llm } from '@livekit/agents';
 
 import { flagOn, type Env } from '../../config/env-flag.js';
+import { teamLivingStateOn, teamPlayfulLineFor } from './team-life-canon.js';
 import type { TurnSignals } from './turn-extras.js';
 
 /** The reminder's opening rule, which this replaces on a playful turn (turn-shape.ts REGISTER). */
@@ -65,6 +66,17 @@ export function ferniSpeaking(session: object): boolean {
   return (userData?.personaId ?? 'ferni') === 'ferni';
 }
 
+/**
+ * Which persona may run playful-turn framing on this session: Ferni always,
+ * and teammates when `TEAM_VOICES=on` and they have a canon playful voice.
+ */
+export function playfulPersonaFor(session: object, env: Env = process.env): string | undefined {
+  const { userData } = session as { userData?: { personaId?: unknown } };
+  const id = typeof userData?.personaId === 'string' ? userData.personaId : 'ferni';
+  if (id === 'ferni') return 'ferni';
+  return teamLivingStateOn(id, env) ? id : undefined;
+}
+
 /** A turn where play fits: playful, and nothing careful, held or looked up. */
 function playable(sig: TurnSignals): boolean {
   return sig.playful === true && !sig.careful && !sig.supportFirst && sig.move !== 'lookup';
@@ -83,7 +95,8 @@ export function playfulOpen(sig: TurnSignals): string | undefined {
 
 /** The playfulness and opinion line, on an easy, neutral, playful turn when it is due; else ''. */
 export function playfulLine(sig: TurnSignals): string {
-  return playable(sig) && sig.playfulLine !== false && playfulLineFits(sig) ? PLAYFUL_LINE : '';
+  if (!playable(sig) || sig.playfulLine === false || !playfulLineFits(sig)) return '';
+  return teamPlayfulLineFor(sig.playfulPersona) ?? PLAYFUL_LINE;
 }
 
 /** Whether this request's turn reminder invited a bright opener (the opener gate lets one through). */
