@@ -17,7 +17,7 @@
  * @module services/safety/domain/relational-audit
  */
 
-import { flagModeOf, flagOn, type Env } from '../../../config/env-flag.js';
+import { flagOn, type Env } from '../../../config/env-flag.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'relational-audit' });
@@ -68,9 +68,7 @@ interface RelationalAuditResult {
 }
 
 function auditActive(env: Env): boolean {
-  return (
-    flagOn('LIVE_RELATIONAL_AUDIT', env) || flagModeOf('LIVE_RELATIONAL_AUDIT', env) === 'shadow'
-  );
+  return flagOn('LIVE_RELATIONAL_AUDIT', env);
 }
 
 /**

@@ -7,7 +7,7 @@
 import type { llm } from '@livekit/agents';
 import { TransformStream, type ReadableStream } from 'node:stream/web';
 
-import { flagModeOf, flagOn } from '../../config/env-flag.js';
+import { flagOn } from '../../config/env-flag.js';
 import { staticCoreToolsEnabled } from '../../config/tool-config.js';
 import { recordSpokenReplyAudit } from '../../services/safety/index.js';
 import { getBargeInFastPath } from '../multi-agent/barge-in-fastpath.js';
@@ -79,8 +79,7 @@ export function tapSpokenText(
   session: object
 ): ReadableStream<Caption> {
   const fastPath = getBargeInFastPath(session);
-  const auditOn =
-    flagOn('LIVE_RELATIONAL_AUDIT') || flagModeOf('LIVE_RELATIONAL_AUDIT') === 'shadow';
+  const auditOn = flagOn('LIVE_RELATIONAL_AUDIT');
   if (!fastPath && !auditOn) return captions;
   const spokenParts: string[] = [];
   return captions.pipeThrough(
