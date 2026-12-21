@@ -1,7 +1,7 @@
 /**
  * Per-persona micro-speech fingerprints (`TEAM_VOICES=on`, off by default).
  *
- * Without this, `sonic-micro-disfluency.ts` gives every persona the exact same
+ * Without this, the micro-disfluency module (sonic-micro-disfluency.ts) gives every persona the same
  * filler cadence (`um`/`uh` at 2.8/100w) and `"I mean, "` repair phrasing.
  * Real people carry distinct speech habits:
  * - Alex Chen: clipped and precise — zero `"um"`/`"uh"` fillers, crisp `"or rather, "` repairs.

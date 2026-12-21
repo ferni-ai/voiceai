@@ -242,13 +242,11 @@ function part2(t: TeamInsightsCssTokens): string {
       display: flex;
       align-items: center;
       justify-content: center;
-      color: white;
-      box-shadow: `;
+      color: white;`;
 }
 
 function part3(t: TeamInsightsCssTokens): string {
-  return `        0 4px 20px ${t.c12},
-        inset 0 1px 0 ${t.c13};
+  return `      box-shadow: ${t.s4};
     }
     
     .team-insights-empty__central-avatar svg {`;
