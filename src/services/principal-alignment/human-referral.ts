@@ -13,7 +13,7 @@
 
 import { createLogger } from '../../utils/safe-logger.js';
 import { testWholeWords } from '../../utils/safety-whole-word.js';
-import { crisisLines } from '../safety/index.js';
+import { getCrisisResources } from '../safety/index.js';
 import type {
   HumanReferralResult,
   ReferralReason,
@@ -301,14 +301,14 @@ const REFERRAL_RESOURCES: Record<ReferralTarget, ReferralResource[]> = {
       available24x7: true,
     },
   ],
-  eating_disorder_specialist: [
-    {
-      name: crisisLines.EATING_DISORDER_HELPLINE.name,
+  eating_disorder_specialist: getCrisisResources('eating_disorder_crisis')
+    .filter((r) => r.available !== '24/7') // the 24/7 lines come with crisis_line
+    .map(({ name, phone, description }): ReferralResource => ({
+      name,
       type: 'eating_disorder_specialist',
-      phone: crisisLines.EATING_DISORDER_HELPLINE.phone,
-      description: crisisLines.EATING_DISORDER_HELPLINE.description,
-    },
-  ],
+      phone,
+      description,
+    })),
   addiction_counselor: [
     {
       name: 'SAMHSA National Helpline',

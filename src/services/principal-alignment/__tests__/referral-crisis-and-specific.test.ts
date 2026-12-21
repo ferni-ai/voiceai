@@ -65,7 +65,7 @@ describe('a single trigger reads exactly as before', () => {
   it.each([
     ['he hits me', ['domestic_violence_hotline']],
     ["i'm suicidal", ['crisis_line', 'crisis_line']],
-    ["i haven't eaten in days", ['eating_disorder_specialist']],
+    ["i haven't eaten in days", ['eating_disorder_specialist', 'eating_disorder_specialist']],
     ['i have chest pain', ['doctor']],
   ])('%j', (line, expected) => {
     expect(types(line)).toEqual(expected);
@@ -109,21 +109,30 @@ describe('a crisis phrase plus another trigger never loses 988 or the specific l
   });
 });
 
-describe('the eating-disorder referral is the crisis-lines entry (#4885)', () => {
-  it('names the same line and number as CRISIS_RESOURCES, never a closed one', () => {
-    const line = crisisLines.EATING_DISORDER_HELPLINE;
-    expect(getResources('eating_disorder_specialist')).toEqual([
-      {
-        name: line.name,
-        type: 'eating_disorder_specialist',
-        phone: line.phone,
-        description: line.description,
-      },
-    ]);
+describe('the eating-disorder referral reads the crisis kernel (#4885)', () => {
+  it('lists ANAD then the Alliance, as CRISIS_RESOURCES does, never a closed line', () => {
+    const anad = crisisLines.EATING_DISORDER_HELPLINE;
+    const r = getResources('eating_disorder_specialist');
+    expect(r.map((x) => x.phone)).toEqual([anad.phone, '1-866-662-1235']);
+    expect(r[0]).toEqual({
+      name: anad.name,
+      type: 'eating_disorder_specialist',
+      phone: anad.phone,
+      description: anad.description,
+    });
+    expect(r.every((x) => x.type === 'eating_disorder_specialist')).toBe(true);
   });
-  it('purging plus suicidality still lists 988 first, then that line', () => {
+  it('repeats neither 24/7 line the crisis-line referral already carries', () => {
+    const names = getResources('eating_disorder_specialist').map((x) => x.name);
+    expect(names).not.toContain(crisisLines.LIFELINE_988.name);
+    expect(names).not.toContain(crisisLines.CRISIS_TEXT_LINE.name);
+  });
+  it('purging plus suicidality still lists 988 first, then both eating-disorder lines', () => {
     const r = refer("i keep making myself throw up and there's no point anymore").resources;
     expect(r[0]?.phone).toBe('988');
-    expect(r.at(-1)?.phone).toBe(crisisLines.EATING_DISORDER_HELPLINE.phone);
+    expect(r.slice(-2).map((x) => x.name)).toEqual(
+      getResources('eating_disorder_specialist').map((x) => x.name)
+    );
+    expect(r.filter((x) => x.phone === '988')).toHaveLength(1);
   });
 });
