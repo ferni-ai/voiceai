@@ -202,8 +202,7 @@ function part2(t: WellbeingCssTokens): string {
     background: var(--color-bg-elevated, ${t.cBgElev});
     border-radius: var(--radius-xl, 16px);
     border: 1px solid var(--color-border-subtle, ${t.cInk08});
-    box-shadow: 
-      ${t.s2};
+    box-shadow: ${t.s2};
     /* Apple-style subtle transitions */
     transition: 
       transform ${t.t04} ${t.eGentle},
@@ -224,8 +223,7 @@ function part2(t: WellbeingCssTokens): string {
   .wellbeing-empty__dimension:hover {
     /* Apple-style lift - subtle, refined */
     transform: translateY(-2px) scale(1.02);
-    box-shadow: 
-      ${t.s3};
+    box-shadow: ${t.s3};
   }
   
   .wellbeing-empty__dimension-icon {

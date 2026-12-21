@@ -16,11 +16,14 @@ import { flagOn, type Env } from '../../config/env-flag.js';
 import { getUpcomingEvents, type CalendarEvent } from '../../services/scheduling/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { hasActiveGroupGuest } from '../group-conversation/group-hearing.js';
+// eslint-disable-next-line no-restricted-imports -- ESM NodeNext has no path aliases
+import type { HumanAgencySignals } from '../../services/mccl-agency/index.js';
 import { getOpenCommitments, type TrackedCommitment } from './commitment-verifier.js';
 import {
   buildCrossDomainPatternHint,
   crossDomainPatternHintOn,
 } from './cross-domain-pattern-hint.js';
+import { buildEarnedPushbackNote, earnedPushbackCoachingOn } from './earned-pushback-note.js';
 import type { LiveCallBehaviorsInput } from './live-call-behaviors.js';
 import { isVoiceprintNonOwnerActive } from './room-voiceprint-tracker.js';
 
@@ -42,6 +45,7 @@ export interface PrefetchSources {
   readonly getDayEvents?: (userId: string) => CalendarEvent[];
   readonly getCommitments?: (userId: string) => TrackedCommitment[];
   readonly nowMs?: number;
+  readonly agencySignalsOverride?: HumanAgencySignals;
 }
 
 /** Build a compact 1-2 line situational briefing from upcoming calendar + open commitments. */
@@ -100,6 +104,14 @@ function buildPreRingBriefing(
     if (hint) parts.push(hint);
   }
 
+  const pushback = buildEarnedPushbackNote({
+    commitments: allCommitments,
+    nowMs,
+    env,
+    agencySignalsOverride: sources.agencySignalsOverride,
+  });
+  if (pushback) parts.push(pushback);
+
   return parts.length > 0 ? parts.join(' | ') : null;
 }
 
@@ -118,7 +130,12 @@ export function installPreRingPrefetch(
   env: Env = process.env,
   sources: PrefetchSources = {}
 ): (() => void) | null {
-  if ((!preRingPrefetchOn(env) && !crossDomainPatternHintOn(env)) || !input.userId) return null;
+  if (
+    (!preRingPrefetchOn(env) && !earnedPushbackCoachingOn(env) && !crossDomainPatternHintOn(env)) ||
+    !input.userId
+  ) {
+    return null;
+  }
   const briefing = buildPreRingBriefing(input.userId, env, sources);
   const entry: PrefetchEntry = { briefing, consumed: false };
   briefingsBySessionId.set(input.sessionId, entry);
