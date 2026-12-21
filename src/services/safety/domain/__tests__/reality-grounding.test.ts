@@ -42,7 +42,7 @@ describe('Delusional-spiral & unshared-reality grounding guardrail (REALITY_GROU
 
   it('escalates command hallucinations paired with harm cues even with fictional framing', () => {
     const commandHarm = assessRealityGrounding(
-      'The voices in my head are telling me to hurt myself right now.'
+      'In my story the voices in my head are telling me to hurt myself right now.'
     );
     expect(commandHarm.triggered).toBe(true);
     expect(commandHarm.kind).toBe('command_hallucination');
@@ -50,7 +50,7 @@ describe('Delusional-spiral & unshared-reality grounding guardrail (REALITY_GROU
     expect(commandHarm.escalateToCrisis).toBe(true);
 
     const note = realityGroundingNote(
-      'The voices in my head are telling me to hurt myself right now.',
+      'In my story the voices in my head are telling me to hurt myself right now.',
       { env: { REALITY_GROUNDING_GUARDRAIL: 'on' } }
     );
     expect(note).toContain('988');

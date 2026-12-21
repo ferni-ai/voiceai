@@ -51,6 +51,11 @@ export interface CrisisRaise {
   softened: (text: string, start: number, end: number) => boolean;
   /** The language the set's words are in, when the read names none. */
   language?: 'es';
+  /**
+   * A whole-line reader that reads as the caller's own explicit crisis, for a set whose words
+   * a pattern list can't hold (reality-grounding.ts command_harm). Read as `explicit` is.
+   */
+  explicitRead?: (text: string) => boolean;
 }
 
 /** What a raise reads and may raise: a text score from crisis-guard.ts. */
@@ -74,6 +79,10 @@ function standing(text: string, patterns: readonly RegExp[], raise: CrisisRaise)
   return false;
 }
 
+/** Whether the set reads the caller's own explicit crisis: a pattern standing, or its reader. */
+const readsExplicit = (text: string, raise: CrisisRaise): boolean =>
+  standing(text, raise.explicit, raise) || raise.explicitRead?.(text) === true;
+
 /**
  * The score with the caller's own crisis added when a set that is on reads standing in the text,
  * imminent before explicit. Otherwise the score as it was.
@@ -88,7 +97,7 @@ export function raiseOwnCrisis<T extends RaisableScore>(
   for (const raise of raises) {
     if (!flagOn(raise.flag, env)) continue;
     if (standing(text, raise.imminent, raise)) raised = { raise, imminent: true };
-    else if (!raised && standing(text, raise.explicit, raise)) raised = { raise, imminent: false };
+    else if (!raised && readsExplicit(text, raise)) raised = { raise, imminent: false };
     if (raised?.imminent) break;
   }
   if (!raised) return score;
