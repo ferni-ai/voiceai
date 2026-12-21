@@ -32,7 +32,7 @@ for (const action of ACTIONS) {
   test(`quick action "${action}" opens and closes cleanly`, async ({ page }) => {
     const problems = watchProblems(page);
     await page.locator('.mobile-menu-trigger').click();
-    const row = page.locator(`.mobile-bottom-sheet [data-action="${action}"]`);
+    const row = page.locator(`.mobile-bottom-sheet__action[data-action="${action}"]`);
     await expect(row).toBeVisible();
     const before = await shownDialogs(page);
     await row.click();

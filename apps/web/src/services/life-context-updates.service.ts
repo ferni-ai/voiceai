@@ -225,12 +225,11 @@ function scheduleReconnect(userId: string): void {
 
 export async function connectToLifeContextStream(userId: string): Promise<void> {
   currentUserId = userId;
-
-  if (wsConnection && wsConnection.readyState === WebSocket.OPEN) {
-    log.debug('Already connected to life context stream');
+  if (!import.meta.env.DEV && window.location.hostname !== 'localhost') {
+    void startPolling(userId);
     return;
   }
-
+  if (wsConnection && wsConnection.readyState === WebSocket.OPEN) return;
   if (reconnectTimeout) {
     clearTimeout(reconnectTimeout);
     reconnectTimeout = null;

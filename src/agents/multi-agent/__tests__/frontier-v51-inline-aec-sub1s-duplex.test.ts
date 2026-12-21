@@ -26,6 +26,7 @@ afterEach(() => {
 
 describe('frontier v51: inline SubbandAec echo gate, 220ms VAD floor, and duplex talk-over', () => {
   it('1. sttChain silences frames during confirmed single-talk echo and passes clean speech untouched', async () => {
+    vi.stubEnv('RUST_SUBBAND_AEC', 'on');
     const session = { userData: {} };
     const loudPcm = new Int16Array(320).fill(9000);
     const frame1 = new AudioFrame(new Int16Array(loudPcm), 16_000, 1, 320);
