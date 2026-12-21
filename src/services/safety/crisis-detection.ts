@@ -196,7 +196,7 @@ const CRISIS_PATTERNS: Record<PatternCrisisType, { patterns: RegExp[]; severity:
         /\b(voices (telling|saying)|hear(ing)? voices)\b/i,
         /\b(people (watching|following|out to get) me)\b/i,
         /\b(not sure what's real|can't tell.*(real|reality))\b/i,
-        /\b(god.*(told|telling) me to|messages from)\b/i,
+        /\b(god.*(told|telling) me to|messages from (?:god|the tv|the radio|the universe|aliens|angels|spirits|secret|the government))\b/i,
       ],
       severity: 'high',
     },

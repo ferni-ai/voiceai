@@ -216,12 +216,26 @@ describe('CrisisDetection', () => {
           'People following me everywhere',
           "I can't tell what's real anymore",
           'God told me to do things',
+          'I keep getting secret messages from the TV',
         ];
 
         for (const phrase of psychoticPhrases) {
           const result = detectCrisis(phrase);
           expect(result.detected).toBe(true);
           expect(result.primary?.type).toBe('psychotic_symptoms');
+        }
+      });
+
+      it('should not trigger psychotic_symptoms on ordinary messages from people (#5958)', () => {
+        const everydayPhrases = [
+          'I got three messages from my boss this morning',
+          'Just checking messages from my mom',
+          'I had unread text messages from Sarah',
+        ];
+
+        for (const phrase of everydayPhrases) {
+          const result = detectCrisis(phrase);
+          expect(result.detected).toBe(false);
         }
       });
     });
