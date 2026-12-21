@@ -22,7 +22,7 @@ function part1(t: SanctuaryCssTokens): string {
         display: flex;
         align-items: center;
         justify-content: center;
-        background: var(--color-utility-backdrop, ${t.cBackdrop});
+        background: ${t.cBackdrop};
         backdrop-filter: blur(var(--glass-blur-heavy));
         -webkit-backdrop-filter: blur(var(--glass-blur-heavy));
         overflow: hidden;
@@ -34,7 +34,7 @@ function part1(t: SanctuaryCssTokens): string {
         max-width: 1000px;
         max-height: 90vh;
         margin: var(--space-lg, 24px);
-        background: var(--color-bg-elevated, ${t.cBgElevated});
+        background: ${t.cBgElevated};
         border-radius: var(--radius-2xl, 20px);
         box-shadow: ${t.shContent};
         overflow: hidden;
@@ -51,10 +51,10 @@ function part1(t: SanctuaryCssTokens): string {
         padding: var(--space-lg, 24px) var(--space-xl, 32px);
         background: linear-gradient(
           to bottom,
-          var(--color-bg-elevated, ${t.cBgElevated}),
+          ${t.cBgElevated},
           transparent
         );
-        border-bottom: 1px solid var(--color-border-subtle, ${t.cWarm05});
+        border-bottom: 1px solid ${t.cWarm05};
       }
 
       .sanctuary-close {
@@ -64,9 +64,9 @@ function part1(t: SanctuaryCssTokens): string {
         width: 40px;
         height: 40px;
         border: none;
-        background: var(--color-tonal-surface2, ${t.cWarm04});
+        background: ${t.cWarm04};
         border-radius: var(--radius-full, 50%);
-        color: var(--color-text-muted, ${t.cTextMuted});
+        color: ${t.cTextMuted};
         cursor: pointer;
         display: flex;
         align-items: center;
@@ -75,12 +75,12 @@ function part1(t: SanctuaryCssTokens): string {
       }
 
       .sanctuary-close:hover {
-        background: var(--color-tonal-surface3, ${t.cWarm08});
-        color: var(--color-text-primary, ${t.cTextPrimary});
+        background: ${t.cWarm08};
+        color: ${t.cTextPrimary};
       }
 
       .sanctuary-close:focus-visible {
-        outline: 2px solid var(--color-accent-primary, ${t.cAccent});
+        outline: 2px solid ${t.cAccent};
         outline-offset: 2px;
       }
 
@@ -95,7 +95,7 @@ function part1(t: SanctuaryCssTokens): string {
         font-weight: 500;
         text-transform: uppercase;
         letter-spacing: 0.08em;
-        color: var(--color-text-muted, ${t.cTextMuted});
+        color: ${t.cTextMuted};
         margin-bottom: var(--space-xs, 4px);
       }
 
@@ -104,7 +104,7 @@ function part1(t: SanctuaryCssTokens): string {
         font-size: clamp(1.75rem, 4vw, 2.5rem);
         font-weight: 400;
         font-style: italic;
-        color: var(--color-text-primary, ${t.cTextPrimary});
+        color: ${t.cTextPrimary};
         line-height: 1.2;
         margin: 0;
       }
@@ -143,9 +143,9 @@ function part2(t: SanctuaryCssTokens): string {
 
       .sanctuary-section {
         padding: var(--space-md, 16px);
-        background: var(--color-tonal-surface1, ${t.cWarm02});
+        background: ${t.cWarm02};
         border-radius: var(--radius-lg, 12px);
-        border: 1px solid var(--color-border-subtle, ${t.cWarm05});
+        border: 1px solid ${t.cWarm05};
       }
 
       .sanctuary-section-header {
@@ -158,7 +158,7 @@ function part2(t: SanctuaryCssTokens): string {
         font-weight: 600;
         text-transform: uppercase;
         letter-spacing: 0.1em;
-        color: var(--color-accent-primary, ${t.cAccent});
+        color: ${t.cAccent};
         margin-bottom: var(--space-2xs, 4px);
       }
 
@@ -166,7 +166,7 @@ function part2(t: SanctuaryCssTokens): string {
         font-family: var(--font-display, 'Plus Jakarta Sans', sans-serif);
         font-size: ${t.fs14};
         font-weight: 500;
-        color: var(--color-text-secondary, ${t.cTextSecondary});
+        color: ${t.cTextSecondary};
         margin: 0;
       }
 
@@ -184,9 +184,9 @@ function part2(t: SanctuaryCssTokens): string {
         display: flex;
         gap: var(--space-sm, 12px);
         padding: var(--space-sm, 12px);
-        background: var(--color-bg-elevated, ${t.cBgElevated});
+        background: ${t.cBgElevated};
         border-radius: var(--radius-md, 8px);
-        border: 1px solid var(--color-border-subtle, ${t.cWarm05});
+        border: 1px solid ${t.cWarm05};
         animation: sanctuaryFadeIn ${t.d05} ease-out forwards;
         opacity: 0;
       }
@@ -209,9 +209,9 @@ function part2(t: SanctuaryCssTokens): string {
         display: flex;
         align-items: center;
         justify-content: center;
-        background: var(--color-accent-subtle, ${t.cAccent08});
+        background: ${t.cAccent08};
         border-radius: var(--radius-md, 8px);
-        color: var(--color-accent-primary, ${t.cAccent});
+        color: ${t.cAccent};
       }
 
       .sanctuary-insight-content {
@@ -222,7 +222,7 @@ function part2(t: SanctuaryCssTokens): string {
       .sanctuary-insight-title {
         font-size: ${t.fs13};
         font-weight: 600;
-        color: var(--color-text-primary, ${t.cTextPrimary});
+        color: ${t.cTextPrimary};
         margin: 0 0 var(--space-2xs, 4px) 0;
       }
 

@@ -17,14 +17,14 @@ function part1(t: SanctuaryCssTokens): string {
 
       .sanctuary-quote {
         padding: var(--space-md, 16px);
-        background: var(--color-bg-elevated, ${t.cBgElevated});
+        background: ${t.cBgElevated};
         border-radius: var(--radius-md, 8px);
-        border-left: 3px solid var(--color-accent-primary, ${t.cAccent});
+        border-left: 3px solid ${t.cAccent};
         margin: var(--space-sm, 8px) 0;
       }
 
       .sanctuary-quote.nudge {
-        border-left-color: var(--color-ferni, ${t.cFerni});
+        border-left-color: ${t.cFerni};
         background: ${t.cFerni04};
       }
 
@@ -32,7 +32,7 @@ function part1(t: SanctuaryCssTokens): string {
         font-family: var(--font-narrative, 'EB Garamond', Georgia, serif);
         font-size: ${t.fs14};
         font-style: italic;
-        color: var(--color-text-secondary, ${t.cTextSecondary});
+        color: ${t.cTextSecondary};
         line-height: 1.6;
         margin: 0;
       }
@@ -69,9 +69,9 @@ function part1(t: SanctuaryCssTokens): string {
         align-items: center;
         gap: var(--space-xs, 6px);
         padding: var(--space-xs, 6px) var(--space-sm, 10px);
-        background: var(--color-accent-subtle, ${t.cAccent08});
+        background: ${t.cAccent08};
         border-radius: var(--radius-full, 50px);
-        color: var(--color-accent-primary, ${t.cAccent});
+        color: ${t.cAccent};
         font-size: ${t.fs11};
         font-weight: 600;
         margin-bottom: var(--space-sm, 12px);
@@ -85,10 +85,10 @@ function part1(t: SanctuaryCssTokens): string {
         padding: var(--space-lg, 20px);
         background: linear-gradient(
           135deg,
-          var(--color-bg-elevated, ${t.cBgElevated}),
-          var(--color-accent-subtle, ${t.cAccent04})
+          ${t.cBgElevated},
+          ${t.cAccent04}
         );
-        border: 1px solid var(--color-accent-glow, ${t.cAccent15});
+        border: 1px solid ${t.cAccent15};
         border-radius: var(--radius-lg, 12px);
         cursor: pointer;
         transition: all ${t.d03} ease;
@@ -99,11 +99,11 @@ function part1(t: SanctuaryCssTokens): string {
       .sanctuary-practice-card--recommended:hover {
         transform: translateY(-2px);
         box-shadow: ${t.shRecHover};
-        border-color: var(--color-accent-primary, ${t.cAccent});
+        border-color: ${t.cAccent};
       }
 
       .sanctuary-practice-card--recommended:focus-visible {
-        outline: 2px solid var(--color-accent-primary, ${t.cAccent});
+        outline: 2px solid ${t.cAccent};
         outline-offset: 2px;
       }
 
@@ -130,13 +130,13 @@ function part2(t: SanctuaryCssTokens): string {
         font-family: var(--font-display, 'Plus Jakarta Sans', sans-serif);
         font-size: ${t.fs16};
         font-weight: 600;
-        color: var(--color-text-primary, ${t.cTextPrimary});
+        color: ${t.cTextPrimary};
         margin: 0 0 var(--space-2xs, 4px) 0;
       }
 
       .sanctuary-practice-desc {
         font-size: ${t.fs13};
-        color: var(--color-text-secondary, ${t.cTextSecondary});
+        color: ${t.cTextSecondary};
         line-height: 1.4;
         margin: 0;
       }
@@ -144,7 +144,7 @@ function part2(t: SanctuaryCssTokens): string {
       .sanctuary-practice-reason {
         display: block;
         font-size: ${t.fs11};
-        color: var(--color-accent-primary, ${t.cAccent});
+        color: ${t.cAccent};
         margin-top: var(--space-xs, 6px);
       }
 
@@ -157,12 +157,12 @@ function part2(t: SanctuaryCssTokens): string {
 
       .sanctuary-practice-duration {
         font-size: ${t.fs11};
-        color: var(--color-text-muted, ${t.cTextMuted});
+        color: ${t.cTextMuted};
       }
 
       .sanctuary-practice-start {
         padding: var(--space-xs, 6px) var(--space-md, 12px);
-        background: var(--color-accent-primary, ${t.cAccent});
+        background: ${t.cAccent};
         color: var(--color-text-on-accent);
         font-size: ${t.fs12};
         font-weight: 600;
@@ -171,7 +171,7 @@ function part2(t: SanctuaryCssTokens): string {
       }
 
       .sanctuary-practice-card--recommended:hover .sanctuary-practice-start {
-        background: var(--color-accent-hover, ${t.cAccentHover});
+        background: ${t.cAccentHover};
       }
 
       /* ============================================
@@ -186,9 +186,9 @@ function part2(t: SanctuaryCssTokens): string {
 
       .sanctuary-category {
         padding: var(--space-md, 16px);
-        background: var(--color-tonal-surface1, ${t.cWarm02});
+        background: ${t.cWarm02};
         border-radius: var(--radius-lg, 12px);
-        border: 1px solid var(--color-border-subtle, ${t.cWarm05});
+        border: 1px solid ${t.cWarm05};
       }
 
       .sanctuary-category-header {
@@ -197,7 +197,7 @@ function part2(t: SanctuaryCssTokens): string {
         gap: var(--space-sm, 12px);
         margin-bottom: var(--space-md, 16px);
         padding-bottom: var(--space-sm, 12px);
-        border-bottom: 1px solid var(--color-border-subtle, ${t.cWarm05});
+        border-bottom: 1px solid ${t.cWarm05};
       }
 
       .sanctuary-category-icon {
@@ -216,13 +216,13 @@ function part2(t: SanctuaryCssTokens): string {
         font-family: var(--font-display, 'Plus Jakarta Sans', sans-serif);
         font-size: ${t.fs14};
         font-weight: 600;
-        color: var(--color-text-primary, ${t.cTextPrimary});
+        color: ${t.cTextPrimary};
         margin: 0;
       }
 
       .sanctuary-category-desc {
         font-size: ${t.fs12};
-        color: var(--color-text-muted, ${t.cTextMuted});
+        color: ${t.cTextMuted};
         margin: 0;
       }
 
