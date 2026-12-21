@@ -39,7 +39,7 @@ export function playPixarReaction(type: PixarReactionType): void {
 
   feedbackState.avatarContainer.classList.add(`react-${type}`);
 
-  feedbackLog.debug(`🎬 Pixar reaction: ${type}`);
+  feedbackLog.debug(`Pixar reaction: ${type}`);
 
   trackedTimeout(() => {
     feedbackState.avatarContainer?.classList.remove(`react-${type}`);
@@ -66,7 +66,7 @@ export function triggerReaction(reaction: ReactionType): void {
 
   coach.classList.add(`reaction-${reaction}`);
 
-  feedbackLog.debug(`🎭 Avatar reaction: ${reaction}`);
+  feedbackLog.debug(`Avatar reaction: ${reaction}`);
 
   trackedTimeout(() => {
     coach.classList.remove(`reaction-${reaction}`);
