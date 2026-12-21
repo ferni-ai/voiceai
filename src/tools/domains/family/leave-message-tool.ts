@@ -334,7 +334,8 @@ Parameters:
         }
 
         // Create the coordinated reminder through UnifiedActionGate
-        const { createGatedReminder } = await import('../../../services/actions/index.js');
+        const { createGatedReminder } =
+          await import('../../../services/scheduling/reminder-scheduler.js');
 
         // Get sponsor's timezone from their profile (fallback to UTC for international support)
         const { getUserContactInfo } = await import('../../../services/outreach/user-contact.js');

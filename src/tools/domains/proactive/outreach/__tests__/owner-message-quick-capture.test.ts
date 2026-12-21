@@ -28,6 +28,9 @@ vi.mock('../../../../../utils/safe-logger.js', async (orig) => {
 vi.mock('../../../../../services/scheduling/reminder-scheduler.js', async (orig) => ({
   ...(await orig<object>()),
   createReminder: edges.reminder,
+  // createGatedReminder calls createReminder inside the same module, which a module mock can't
+  // reach; with UNIFIED_ACTION_GATE off it is exactly createReminder, so route it to the same edge.
+  createGatedReminder: edges.reminder,
   startReminderScheduler: () => undefined,
 }));
 vi.mock('../../../../../services/superhuman/semantic-intelligence/promise-keeper.js', () => ({
