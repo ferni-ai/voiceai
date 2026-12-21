@@ -26,6 +26,7 @@
  * | soundDirector     | ferni:sound-director        | VITE_SOUND_DIRECTOR       |
  * | sidekickActing    | ferni:sidekick-acting       | VITE_SIDEKICK_ACTING      |
  * | readableCaps      | ferni:readable-caps         | VITE_READABLE_CAPS        |
+ * | audioSpringPresence | ferni:audio-spring-presence | VITE_AUDIO_SPRING_PRESENCE |
  *
  * This is the only place these switches are read
  * (tests/config/motion-flags.test.ts fails on a direct read anywhere else).
@@ -75,6 +76,10 @@ const SWITCHES = {
   readableCaps: {
     key: 'ferni:readable-caps',
     build: () => import.meta.env.VITE_READABLE_CAPS,
+  },
+  audioSpringPresence: {
+    key: 'ferni:audio-spring-presence',
+    build: () => import.meta.env.VITE_AUDIO_SPRING_PRESENCE,
   },
 } as const satisfies Record<string, { key: string; build: () => string | undefined }>;
 

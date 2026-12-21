@@ -12,6 +12,7 @@ import { breathingComposite } from '../avatar-motion/compositor.js';
 import { startAvatarGlowPulse } from '../avatar-motion/glow-layer.js';
 import { avatarMotionAllowed } from '../avatar-motion/motion-allowed.js';
 import { isCrisisFaceHeld } from '../face/crisis-face-hold.js';
+import { settleAudioSpringForHold } from './audio-spring-physics.js';
 import { getBreathingDuration, getCharacterParams, presenceLog, presenceState } from './state.js';
 
 /**
@@ -177,6 +178,7 @@ export function stopAttentiveLeanIn(): void {
 /** A crisis hold started: the listening lean eases back, and an idle move heading out turns back. */
 export function settleForHold(): void {
   stopAttentiveLeanIn();
+  settleAudioSpringForHold();
   const idle = presenceState.microIdleAnimation;
   if (idle && (idle.effect?.getComputedTiming().progress ?? 1) < 0.5) idle.reverse();
 }

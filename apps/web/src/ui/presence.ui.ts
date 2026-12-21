@@ -11,6 +11,12 @@
 import { disposeGaze, initGaze } from './avatar-motion/gaze.js';
 import { onCrisisHoldStart } from './face/crisis-face-hold.js';
 import {
+  disposeAudioSpringPresence,
+  initAudioSpringPresence,
+  onAudioSpringSpeakingChange,
+  updateAudioSpringVolume,
+} from './presence/audio-spring-physics.js';
+import {
   handleBreathSync,
   resetBreathSync,
   settleForHold,
@@ -95,6 +101,7 @@ export function initPresenceUI(): void {
   presenceState.stopSettleOnHold ??= onCrisisHoldStart(settleForHold);
 
   speakingSystem.init();
+  initAudioSpringPresence(presenceState.avatarContainer);
   presenceLog.debug('Three-layer speaking system initialized');
 
   document.addEventListener('ferni:breath-sync', handleBreathSync as EventListener);
@@ -103,7 +110,9 @@ export function initPresenceUI(): void {
 
 export function setVoiceVolume(volume: number): void {
   if (presenceState.isSpeaking && presenceState.voicePulseEnabled) {
-    speakingSystem.updateVolume(Math.max(0, Math.min(1, volume)));
+    const clamped = Math.max(0, Math.min(1, volume));
+    speakingSystem.updateVolume(clamped);
+    updateAudioSpringVolume(clamped);
   }
 }
 
@@ -145,6 +154,7 @@ export function setSpeaking(speaking: boolean): void {
     } else {
       speakingSystem.stop();
     }
+    onAudioSpringSpeakingChange(speaking);
 
     if (wasSpeaking && !speaking) {
       trackedTimeout(() => performBlink(), 200);
@@ -186,6 +196,7 @@ export function dispose(): void {
   disposeGaze();
   stopBlinking();
   stopMicroIdleMovements();
+  disposeAudioSpringPresence();
   presenceState.stopSettleOnHold?.();
   presenceState.stopSettleOnHold = null;
 
