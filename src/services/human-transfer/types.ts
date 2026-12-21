@@ -81,6 +81,7 @@ export interface EscalationDecision {
     dangerToOthers: boolean;
     domesticViolence: boolean;
     childSafety: boolean;
+    medicalEmergency?: boolean;
   };
 }
 

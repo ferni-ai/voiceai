@@ -56,7 +56,6 @@
   "src/services/human-transfer/escalation-classifier.ts#regex": 6,
   "src/services/human-transfer/escalation-classifier.ts#resource": 4,
   "src/services/human-transfer/escalation-classifier.ts#word": 2,
-  "src/services/human-transfer/index.ts#resource": 5,
   "src/services/human-transfer/sight-emergency.ts#regex": 2,
   "src/services/human-transfer/transfer-flow.ts#resource": 20,
   "src/services/human-transfer/transfer-flow.ts#word": 1,

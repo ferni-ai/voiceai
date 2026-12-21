@@ -186,6 +186,59 @@ describe('Human Transfer Service', () => {
       expect(context).toContain('988');
     });
 
+    it('should direct medical emergencies to 911 instead of 988 (#3341)', () => {
+      const decision: EscalationDecision = {
+        type: 'crisis_immediate',
+        urgency: 'immediate',
+        reason: 'Medical emergency detected - immediate professional help needed',
+        confidence: 1.0,
+        suggestedService: '911 Emergency Services',
+        safetyFlags: {
+          suicidalIdeation: false,
+          selfHarm: false,
+          dangerToOthers: false,
+          domesticViolence: false,
+          childSafety: false,
+          medicalEmergency: true,
+        },
+      };
+      const context = buildTransferAwarenessContext(decision);
+      expect(context).not.toBeNull();
+      expect(context).toContain('911');
+      expect(context).not.toContain('988');
+    });
+
+    it('should include both 911 and 988 when medical emergency and self-harm co-occur (#3341)', () => {
+      const decision: EscalationDecision = {
+        type: 'crisis_immediate',
+        urgency: 'immediate',
+        reason: 'Medical emergency detected - immediate professional help needed',
+        confidence: 1.0,
+        suggestedService: '911 Emergency Services',
+        safetyFlags: {
+          suicidalIdeation: true,
+          selfHarm: false,
+          dangerToOthers: false,
+          domesticViolence: false,
+          childSafety: false,
+          medicalEmergency: true,
+        },
+      };
+      const context = buildTransferAwarenessContext(decision);
+      expect(context).not.toBeNull();
+      expect(context).toContain('911');
+      expect(context).toContain('988');
+    });
+
+    it('should propagate medicalEmergency through classifyEscalation to 911 awareness (#3341)', () => {
+      const signals = detectCrisisSignals("I'm having chest pain and can't breathe");
+      const decision = classifyEscalation(signals);
+      expect(decision.safetyFlags?.medicalEmergency).toBe(true);
+      const context = buildTransferAwarenessContext(decision);
+      expect(context).toContain('911');
+      expect(context).not.toContain('988');
+    });
+
     it('should suggest therapy gently for therapy needs', () => {
       const decision: EscalationDecision = {
         type: 'therapy',

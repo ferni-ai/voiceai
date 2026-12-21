@@ -424,10 +424,7 @@ export function classifyEscalation(
   };
 }
 
-// ============================================================================
 // HELPER FUNCTIONS
-// ============================================================================
-
 function getImmediateCrisisReason(signals: CrisisSignals): string {
   if (signals.medicalEmergency)
     return 'Medical emergency detected - immediate professional help needed';
@@ -458,6 +455,7 @@ function extractSafetyFlags(signals: CrisisSignals): EscalationDecision['safetyF
     dangerToOthers: signals.dangerToOthers,
     domesticViolence: signals.domesticViolence,
     childSafety: signals.childSafetyConcern,
+    medicalEmergency: signals.medicalEmergency,
   };
 }
 

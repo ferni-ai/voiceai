@@ -43,6 +43,7 @@
  */
 
 import { flagOn } from '../../config/env-flag.js';
+import { crisisLines, EMERGENCY_NUMBER } from '../safety/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
 // Re-export types
@@ -186,15 +187,15 @@ export const humanTransfer = {
    */
   getCrisisResources: () => [
     {
-      name: '988 Suicide & Crisis Lifeline',
-      contact: 'Call or text 988',
-      available: '24/7',
+      name: crisisLines.LIFELINE_988.name,
+      contact: `Call or text ${crisisLines.LIFELINE_988.phone}`,
+      available: crisisLines.LIFELINE_988.available,
       description: 'Free, confidential support for people in distress',
     },
     {
-      name: 'Crisis Text Line',
-      contact: 'Text HOME to 741741',
-      available: '24/7',
+      name: crisisLines.CRISIS_TEXT_LINE.name,
+      contact: crisisLines.CRISIS_TEXT_LINE.text,
+      available: crisisLines.CRISIS_TEXT_LINE.available,
       description: 'Free crisis counseling via text',
     },
   ],
@@ -215,11 +216,28 @@ export function buildTransferAwarenessContext(decision: EscalationDecision): str
   sections.push('[TRANSFER AWARENESS - Better Than Human]');
 
   if (decision.type === 'crisis_immediate' || decision.type === 'crisis_support') {
+    const isMedical =
+      decision.safetyFlags?.medicalEmergency === true ||
+      decision.suggestedService?.startsWith(EMERGENCY_NUMBER) === true;
+    const needsCrisisLine =
+      !isMedical ||
+      decision.safetyFlags?.suicidalIdeation === true ||
+      decision.safetyFlags?.selfHarm === true;
+
     sections.push('');
     sections.push('⚠️ CRISIS INDICATORS DETECTED');
     sections.push(`Reason: ${decision.reason}`);
     sections.push('');
-    sections.push('CRITICAL: Always mention 988 (call or text) for crisis support.');
+    if (isMedical) {
+      sections.push(
+        `CRITICAL: Direct the caller to call ${EMERGENCY_NUMBER} right now (or have someone nearby call ${EMERGENCY_NUMBER}).`
+      );
+    }
+    if (needsCrisisLine) {
+      sections.push(
+        `CRITICAL: Always mention ${crisisLines.LIFELINE_988.phone} (call or text) for crisis support.`
+      );
+    }
     sections.push('Your role: Provide grounding and presence while suggesting professional help.');
     sections.push("Don't lecture or push - offer and support their choice.");
   } else if (decision.type === 'therapy' || decision.type === 'psychiatry') {
