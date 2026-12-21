@@ -217,6 +217,13 @@ describe('attachPauseHold', () => {
     expect(await heldFor('b-1')).toBe(0);
   });
 
+  it('releases hesitant commits immediately when Rust VAP signals acoustic turn completion', async () => {
+    const s = session();
+    detach = attachPauseHold(s, 'v-1', ON, false, () => true);
+    turn(s, 'Tell me three gift ideas for my sister.', Date.now(), 650);
+    expect(await heldFor('v-1')).toBe(0);
+  });
+
   it('holds first audio even without an armed hesitant commit if the caller resumed speaking', async () => {
     const s = session();
     detach = attachPauseHold(s, 'resume-unarmed', ON);

@@ -20,5 +20,22 @@ extension AppModel {
             guard let self else { return }
             self.talk(to: self.team.chosen)
         }
+        #if FERNI_SENSOR_PACK
+        if let existing = Self.actionButtonObserver {
+            NotificationCenter.default.removeObserver(existing)
+        }
+        Self.actionButtonObserver = NotificationCenter.default.addObserver(
+            forName: .ferniActionButtonMemoRequested, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, SensorPackGate.isSensorPackEnabled() else { return }
+                self.talk(to: self.team.chosen)
+            }
+        }
+        #endif
     }
+
+    #if FERNI_SENSOR_PACK
+    private static var actionButtonObserver: (any NSObjectProtocol)?
+    #endif
 }

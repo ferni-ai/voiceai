@@ -15,7 +15,7 @@
 
 import type { Env } from '../../config/env-flag.js';
 import { isHeavyMoment } from '../../speech/adaptive-ssml/heavy-moment.js';
-import { ferniPlayfulOn, ferniSpeaking, playfulLineFits } from './ferni-playful.js';
+import { ferniPlayfulOn, playfulLineFits, playfulPersonaFor } from './ferni-playful.js';
 import {
   createPlayfulFrictionSession,
   devilsAdvocateEnabled,
@@ -113,7 +113,8 @@ export function withPlayful(
   frictionOpts?: PlayfulFrictionTurnOpts
 ): TurnSignals | undefined {
   const frictionOn = devilsAdvocateEnabled(env);
-  const playfulActive = ferniPlayfulOn(env) && ferniSpeaking(session);
+  const playfulPersona = ferniPlayfulOn(env) ? playfulPersonaFor(session, env) : undefined;
+  const playfulActive = playfulPersona !== undefined;
   if (!playfulActive && !frictionOn) return signals;
   const sig = signals ?? regexSignals(said, callerMove(said));
   const s = stateOf(session);
@@ -126,5 +127,7 @@ export function withPlayful(
     s.line = s.sinceLine >= LINE_EVERY && playfulLineFits(sig);
     if (s.line) s.sinceLine = 0;
   }
-  return { ...sig, playful: true, playfulLine: s.line };
+  return playfulPersona === 'ferni'
+    ? { ...sig, playful: true, playfulLine: s.line }
+    : { ...sig, playful: true, playfulLine: s.line, playfulPersona };
 }
