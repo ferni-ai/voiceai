@@ -30,6 +30,12 @@ sealed class VoiceRoomEvent {
 interface VoiceRoomClient {
     suspend fun connect(url: String, token: String, onEvent: suspend (VoiceRoomEvent) -> Unit)
     suspend fun setMicrophoneEnabled(enabled: Boolean)
+    suspend fun sendByteStream(
+        data: ByteArray,
+        topic: String,
+        mimeType: String,
+        attributes: Map<String, String> = emptyMap(),
+    ): Boolean = false
     suspend fun publishLossyData(data: ByteArray, topic: String = SpatialPoseGate.SPATIAL_POSE_TOPIC) = Unit
     suspend fun disconnect()
 }
@@ -210,6 +216,7 @@ class FerniVoiceSession(
 ) {
     private var activeRoom: VoiceRoomClient? = null
     private var activeGeneration: Long = 0L
+    private val visionGate = LiveVisionGate()
     private val spatialGate = SpatialPoseGate()
 
     suspend fun start(personaId: String = "ferni", bearerToken: String?, timezone: String = "UTC"): Boolean {
@@ -220,6 +227,7 @@ class FerniVoiceSession(
         }
 
         val generation = ++activeGeneration
+        visionGate.reset()
         spatialGate.reset()
         controller.startTalk()
         onUpdate(controller.state, null)
@@ -276,6 +284,39 @@ class FerniVoiceSession(
         onUpdate(controller.state, null)
     }
 
+    /** Send one ephemeral visual frame over an agent-targeted Byte Stream (`ferni.vision`); fails closed when off, in crisis, not live, or no agent present. */
+    suspend fun sendLiveVisionFrame(
+        bytes: ByteArray,
+        mimeType: String = "image/jpeg",
+        source: LiveVisionSource = LiveVisionSource.PHOTO,
+        captionHint: String? = null,
+        enabled: Boolean,
+    ): Boolean {
+        val state = controller.state
+        if (!enabled || state.hadCrisis || state.phase != CallPhase.LIVE) {
+            if (state.hadCrisis || state.phase != CallPhase.LIVE) visionGate.reset()
+            return false
+        }
+        val room = activeRoom ?: return false
+        val frame = visionGate.prepareFrame(
+            bytes = bytes,
+            mimeType = mimeType,
+            source = source,
+            captionHint = captionHint,
+            enabled = enabled,
+            hadCrisis = state.hadCrisis,
+            nowMs = clockMs(),
+        ) ?: return false
+        return runCatching {
+            room.sendByteStream(
+                data = frame.bytes,
+                topic = LiveVisionGate.BYTE_STREAM_TOPIC,
+                mimeType = frame.mimeType,
+                attributes = frame.attributes(),
+            )
+        }.getOrDefault(false)
+    }
+
     /** Send one rate-limited head-yaw packet over lossy LiveKit data channel; fails closed when off or in crisis. */
     suspend fun sendHeadYawRad(yawRad: Double, enabled: Boolean): Boolean {
         val state = controller.state
@@ -300,6 +341,7 @@ class FerniVoiceSession(
         val generation = ++activeGeneration
         val room = activeRoom
         activeRoom = null
+        visionGate.reset()
         spatialGate.reset()
         controller.endCall()
         onUpdate(controller.state, notice)
@@ -319,6 +361,7 @@ class FerniVoiceSession(
                 VoiceSignal.ConversationEndHold -> controller.holdGoodbye(clockMs())
                 VoiceSignal.ConversationContinue -> controller.continueConversation()
                 VoiceSignal.Crisis -> {
+                    visionGate.reset()
                     val shouldRecenter = spatialGate.hasEmittedThisCall && controller.state.phase == CallPhase.LIVE
                     val recenter = spatialGate.recenterPacket(clockMs())
                     controller.markCrisis()
@@ -334,6 +377,7 @@ class FerniVoiceSession(
             is VoiceRoomEvent.Disconnected -> {
                 val room = activeRoom
                 activeRoom = null
+                visionGate.reset()
                 spatialGate.reset()
                 controller.endCall()
                 onUpdate(controller.state, event.reason)
@@ -348,6 +392,7 @@ class FerniVoiceSession(
         if (generation != activeGeneration) return
         val room = activeRoom
         activeRoom = null
+        visionGate.reset()
         spatialGate.reset()
         controller.endCall()
         onUpdate(controller.state, notice)

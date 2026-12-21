@@ -95,10 +95,10 @@ export function initPresenceUI(): void {
   presenceState.stopSettleOnHold ??= onCrisisHoldStart(settleForHold);
 
   speakingSystem.init();
-  presenceLog.debug('🔊 Three-layer speaking system initialized');
+  presenceLog.debug('Three-layer speaking system initialized');
 
   document.addEventListener('ferni:breath-sync', handleBreathSync as EventListener);
-  presenceLog.debug('🚀 Ferni EQ breath sync listener initialized');
+  presenceLog.debug('Ferni EQ breath sync listener initialized');
 }
 
 export function setVoiceVolume(volume: number): void {
