@@ -36,6 +36,7 @@
 		49961E1E4E6B791C493108B4 /* TalkButtonTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41A996E21805AFB3D97DF21F /* TalkButtonTests.swift */; };
 		4A50AB47CB1B846447DE63F9 /* handoff-to-maya.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = E92328610DDCDCDEFA3438D6 /* handoff-to-maya.mp3 */; };
 		4E1D8F2D04D189C0702BF65C /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94F50B2CC9B38F03C94B7E3D /* RootView.swift */; };
+		B10030014E1A9C0123456701 /* SensorPackSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10030014E1A9C0123456702 /* SensorPackSettingsView.swift */; };
 		50D08244B0F2A894686BA359 /* ContactsBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62C29872F07C613FD8D1923C /* ContactsBridge.swift */; };
 		530D2ABDB30F9793095C3168 /* FerniNotificationService.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = EA8AFC08D6F67B27B88547DC /* FerniNotificationService.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		58CE92EB04A747ACB439AC52 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = CEFE4784BAD14645AE3B2DF0 /* AppIcon.icon */; };
@@ -259,6 +260,7 @@
 		8E89091B5C3A80108F67BD0F /* TeamSpotlightTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamSpotlightTests.swift; sourceTree = "<group>"; };
 		90F94F51F9D61D01EEED1837 /* handoff-to-peter.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = "handoff-to-peter.mp3"; sourceTree = "<group>"; };
 		94F50B2CC9B38F03C94B7E3D /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		B10030014E1A9C0123456702 /* SensorPackSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SensorPackSettingsView.swift; sourceTree = "<group>"; };
 		974DF185A4FA58E1F08FD688 /* FerniApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FerniApp.swift; sourceTree = "<group>"; };
 		A10054004E1A9C0123456701 /* AppModel+SystemHandlers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppModel+SystemHandlers.swift"; sourceTree = "<group>"; };
 		9BD3D9DDFE0E010B045913FF /* CallCueTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallCueTests.swift; sourceTree = "<group>"; };
@@ -476,6 +478,7 @@
 				94F50B2CC9B38F03C94B7E3D /* RootView.swift */,
 				A7F2C941B3E84D1092C51E7B /* PlayArcadeView.swift */,
 				A7F2C941B3E84D1092C51E8B /* PlayRitualIntents.swift */,
+				B10030014E1A9C0123456702 /* SensorPackSettingsView.swift */,
 				41E550D3CF186D8D463FF66E /* SettingsView.swift */,
 				E1A0BAF754F74FF65D6ADCFC /* SignInView.swift */,
 				B7634ABC1059A12DE12D714D /* TeamSpotlight.swift */,
@@ -869,6 +872,7 @@
 				8008F255B971A496A174CC6F /* Notifications.swift in Sources */,
 				E67FBA51E487A86BF76A408A /* ReportSheet.swift in Sources */,
 				4E1D8F2D04D189C0702BF65C /* RootView.swift in Sources */,
+				B10030014E1A9C0123456701 /* SensorPackSettingsView.swift in Sources */,
 				31F632ADB54A7A847F84F5BC /* SensorPackGate.swift in Sources */,
 				A7F2C941B3E84D1092C51E7A /* PlayArcadeView.swift in Sources */,
 				A7F2C941B3E84D1092C51E8A /* PlayRitualIntents.swift in Sources */,
@@ -997,6 +1001,7 @@
 				IOS_HOME_CARDS = NO;
 				IOS_LOCAL_DUCK = NO;
 				IOS_SENSOR_PACK = NO;
+				IOS_SPATIAL_POSE = NO;
 				IOS_EMOTIONAL_HAPTICS = NO;
 				IOS_LIVING_CRAFT = NO;
 				IOS_PLAY_DELIGHT = NO;
@@ -1340,6 +1345,7 @@
 				IOS_HOME_CARDS = NO;
 				IOS_LOCAL_DUCK = NO;
 				IOS_SENSOR_PACK = NO;
+				IOS_SPATIAL_POSE = NO;
 				IOS_EMOTIONAL_HAPTICS = NO;
 				IOS_LIVING_CRAFT = NO;
 				IOS_PLAY_DELIGHT = NO;
