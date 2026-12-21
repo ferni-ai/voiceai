@@ -262,14 +262,13 @@ function scheduleReconnect(userId: string): void {
  * Connect to the insights WebSocket for real-time updates
  */
 export async function connectToInsightsStream(userId: string): Promise<void> {
-  currentUserId = userId; // for reconnection
-
-  if (wsConnection && wsConnection.readyState === WebSocket.OPEN) {
-    log.debug('Already connected to insights stream');
+  currentUserId = userId;
+  // Firebase Hosting cannot proxy WebSockets to Cloud Run; use authenticated polling in prod
+  if (!import.meta.env.DEV && window.location.hostname !== 'localhost') {
+    startInsightsPolling(userId);
     return;
   }
-
-  // Clear any pending reconnect
+  if (wsConnection && wsConnection.readyState === WebSocket.OPEN) return;
   if (reconnectTimeout) {
     clearTimeout(reconnectTimeout);
     reconnectTimeout = null;
