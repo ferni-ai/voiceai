@@ -149,7 +149,12 @@ class CompanionViewModel : ViewModel() {
 
     private val appLinkHandler = ai.ferni.nativeapp.domain.AndroidAppLinkHandler()
     fun handleAppLink(rawUri: String?, openInBrowser: (String) -> Boolean) =
-        appLinkHandler.handle(rawUri, openInBrowser)
+        appLinkHandler.handle(
+            rawUri = rawUri,
+            deferApprovalToNative = BuildConfig.ANDROID_SUPERPOWERS_ENABLED,
+            hadCrisis = controller.state.hadCrisis,
+            openInBrowser = openInBrowser,
+        )
 
     fun handleApprovalDeepLink(action: String?, uriString: String?): Boolean {
         if (!trust.handleDeepLink(action, uriString)) return false

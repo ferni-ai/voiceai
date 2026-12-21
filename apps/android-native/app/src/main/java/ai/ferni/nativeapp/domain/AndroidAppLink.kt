@@ -57,8 +57,16 @@ class AndroidAppLinkHandler {
     var lastHandledLink: AndroidAppLink? = null
         private set
 
-    fun handle(rawUri: String?, openInBrowser: (String) -> Boolean): AndroidAppLink? {
+    fun handle(
+        rawUri: String?,
+        deferApprovalToNative: Boolean = false,
+        hadCrisis: Boolean = false,
+        openInBrowser: (String) -> Boolean,
+    ): AndroidAppLink? {
         val parsed = AndroidAppLink.parse(rawUri) ?: return null
+        if (parsed is AndroidAppLink.Approval && (deferApprovalToNative || hadCrisis)) {
+            return null
+        }
         when (parsed) {
             is AndroidAppLink.Referral -> pendingReferralCode = parsed.code
             is AndroidAppLink.Approval -> pendingApprovalId = parsed.approvalId

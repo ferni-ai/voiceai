@@ -61,4 +61,38 @@ class AndroidAppLinkTest {
         assertNull(handler.pendingReferralCode)
         assertNull(handler.pendingApprovalId)
     }
+
+    @Test
+    fun refusesApprovalLinkWhenDeferredToNativeFlowOrDuringCrisisWithoutOpeningBrowser() {
+        val handler = AndroidAppLinkHandler()
+        val openedUrls = mutableListOf<String>()
+
+        // When native superpowers owns /p/ approvals (including when refused under crisis lock),
+        // handleAppLink must NEVER fall back to opening the approval URL in an external browser.
+        assertNull(
+            handler.handle(
+                rawUri = "https://app.ferni.ai/p/pending_99",
+                deferApprovalToNative = true,
+                hadCrisis = false,
+            ) { openedUrls += it; true }
+        )
+        assertNull(
+            handler.handle(
+                rawUri = "https://app.ferni.ai/p/pending_99",
+                deferApprovalToNative = false,
+                hadCrisis = true,
+            ) { openedUrls += it; true }
+        )
+        assertEquals(emptyList<String>(), openedUrls)
+        assertNull(handler.pendingApprovalId)
+
+        // Referral /grow/ links still route cleanly when superpowers is on
+        val referral = handler.handle(
+            rawUri = "https://app.ferni.ai/grow/k3j9x2-meadow",
+            deferApprovalToNative = true,
+            hadCrisis = false,
+        ) { openedUrls += it; true }
+        assertEquals(AndroidAppLink.Referral("k3j9x2-meadow"), referral)
+        assertEquals(listOf("https://app.ferni.ai/grow/k3j9x2-meadow"), openedUrls)
+    }
 }
