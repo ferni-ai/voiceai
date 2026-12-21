@@ -13,12 +13,8 @@ import { getLogger } from '../../../utils/safe-logger.js';
 import { formatStoredLocalTime } from '../../../utils/time-zone.js';
 import { asksToRepeat, NO_REPEAT_YET } from '../../utils/honest-schedule.js';
 import { recordReminderPromise } from '../../../services/superhuman/semantic-intelligence/promise-keeper.js';
-import {
-  createGatedReminder,
-  parseNaturalTime,
-  userTimeZone,
-} from '../../../services/scheduling/reminder-scheduler.js';
-import type { ActionSafetyState } from '../../../services/actions/index.js';
+import { parseNaturalTime, userTimeZone } from '../../../services/scheduling/reminder-scheduler.js';
+import { createGatedReminder, type ActionSafetyState } from '../../../services/actions/index.js';
 import { onPlacedCall, verifiedCallerId } from '../../../services/identity/verified-caller.js';
 import { callSessionData } from '../../utils/call-session-data.js';
 import type { ToolContext } from '../../registry/types.js';

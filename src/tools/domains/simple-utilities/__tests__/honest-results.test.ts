@@ -18,12 +18,6 @@ vi.mock('../../../../services/scheduling/reminder-scheduler.js', async (importOr
     created.push(params);
     return { id: 'rem-1', ...params };
   }),
-  // createGatedReminder calls createReminder inside the same module, which a module mock can't
-  // reach; with UNIFIED_ACTION_GATE off it is exactly createReminder, so stub it to the same edge.
-  createGatedReminder: vi.fn(async (params: Record<string, unknown>) => {
-    created.push(params);
-    return { id: 'rem-1', ...params };
-  }),
 }));
 vi.mock('../../../../services/superhuman/semantic-intelligence/promise-keeper.js', () => ({
   recordReminderPromise: vi.fn(async () => {}),

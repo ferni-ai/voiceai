@@ -16,11 +16,10 @@ import { createLogger } from '../../../utils/safe-logger.js';
 import { outboundFields } from '../../../utils/reply-for-log.js';
 import { userTimeZone } from '../../../utils/caller-time-zone.js';
 import {
-  cancelGatedReminder,
   getPendingReminders,
   parseNaturalTime,
 } from '../../../services/scheduling/reminder-scheduler.js';
-import type { ActionSafetyState } from '../../../services/actions/index.js';
+import { cancelGatedReminder, type ActionSafetyState } from '../../../services/actions/index.js';
 import type { DomainExecutor, ToolExecutionContext } from './types.js';
 import { saveContact } from './save-contact.js';
 import { WHERE_TO_ADD_NUMBER } from '../../../tools/shared/where-to-add-number.js';

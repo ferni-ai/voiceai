@@ -259,7 +259,10 @@ export const DECISIONS: readonly DomainDecision[] = [
     question: 'Who puts a reminder on the schedule?',
     owner: { module: 'src/services/scheduling/reminder-scheduler.ts', fn: 'createReminder', provisional: true, until: '#3958' },
     entry: null,
-    ownerPaths: ['src/services/scheduling/reminder-scheduler.ts'],
+    ownerPaths: [
+      'src/services/scheduling/reminder-scheduler.ts',
+      'src/services/actions/action-gate.ts',
+    ],
     target: 'one reminder writer the deliver-reminders job reads; every "later" tool calls it (assistant-core P2)',
     fingerprints: [{ name: 'second owner', pattern: /(?:create|schedule|set|save)\w*Reminder/, in: 'declarations' }],
   },

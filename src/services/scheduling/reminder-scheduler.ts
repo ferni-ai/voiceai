@@ -8,7 +8,6 @@
  * Scheduling: In-memory polling (production would use Cloud Tasks/Scheduler)
  */
 
-import type { Env } from '../../config/env-flag.js';
 import { clearNamedInterval, registerInterval } from '../../utils/interval-manager.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import {
@@ -24,12 +23,6 @@ import { cleanForFirestore } from '../../utils/firestore-utils.js';
 import { onReminderChange } from '../data-layer/hooks/index.js';
 import { sendEmail, sendSMS, textHeld } from '../communication-service.js';
 import { recordOutcome } from '../contacts/optimal-timing.js';
-import {
-  getUnifiedActionGate,
-  isUnifiedActionGateEnabled,
-  type UnifiedActionGate,
-} from '../actions/action-gate.js';
-import type { ActionSafetyState } from '../actions/action-policy.js';
 import { WallClock, zonedWallTimeToUtc } from '../../utils/time-zone.js';
 export { userTimeZone } from '../../utils/caller-time-zone.js';
 import { clockTime } from './clock-time.js';
@@ -476,71 +469,6 @@ export async function cancelReminder(reminderId: string): Promise<boolean> {
     return true;
   }
   return false;
-}
-
-// ============================================================================
-// GATED ENTRY POINTS (UnifiedActionGate, T1 reversible local action)
-// ============================================================================
-
-export interface ReminderGateOptions {
-  readonly safety?: ActionSafetyState;
-  readonly gate?: UnifiedActionGate;
-  readonly env?: Env;
-}
-
-/** A caller that says nothing about the speaker is never taken for the owner. */
-const DEFAULT_REMINDER_SAFETY: ActionSafetyState = {
-  speakerVerified: false,
-  actorKind: 'unverified',
-};
-
-/** createReminder, through UnifiedActionGate when UNIFIED_ACTION_GATE is on. */
-export async function createGatedReminder(
-  params: Parameters<typeof createReminder>[0],
-  options?: ReminderGateOptions
-): Promise<ScheduledReminder> {
-  if (!isUnifiedActionGateEnabled(options?.env)) return createReminder(params);
-  const gate = options?.gate ?? getUnifiedActionGate();
-  const result = await gate.authorizeAndExecute(
-    {
-      userId: params.userId,
-      kind: 'create_reminder',
-      channel: 'reminder',
-      payload: {
-        deliveryMethod: params.deliveryMethod,
-        scheduledFor: params.scheduledFor.toISOString(),
-      },
-      safety: options?.safety ?? DEFAULT_REMINDER_SAFETY,
-    },
-    undefined,
-    async () => createReminder(params)
-  );
-  if (!result.ok || !result.value) {
-    throw new Error(`ActionGate blocked reminder creation (${result.reasonCode})`);
-  }
-  return result.value;
-}
-
-/** cancelReminder, through UnifiedActionGate when UNIFIED_ACTION_GATE is on. */
-export async function cancelGatedReminder(
-  userId: string,
-  reminderId: string,
-  options?: ReminderGateOptions
-): Promise<boolean> {
-  if (!isUnifiedActionGateEnabled(options?.env)) return cancelReminder(reminderId);
-  const gate = options?.gate ?? getUnifiedActionGate();
-  const result = await gate.authorizeAndExecute(
-    {
-      userId,
-      kind: 'cancelReminder',
-      channel: 'reminder',
-      payload: { reminderId },
-      safety: options?.safety ?? DEFAULT_REMINDER_SAFETY,
-    },
-    undefined,
-    async () => cancelReminder(reminderId)
-  );
-  return result.ok && Boolean(result.value);
 }
 
 /**
