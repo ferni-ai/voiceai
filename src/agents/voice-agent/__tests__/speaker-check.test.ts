@@ -223,4 +223,14 @@ describe('SPEAKER_CHANGE_PROMPT flag gate and session teardown', () => {
     expect(publishData).not.toHaveBeenCalled();
     expect(getSpeakerChangeDetector(SESSION)).not.toBe(detector);
   });
+
+  it('registers one room disconnect listener and removes it on cleanupSpeakerCheckSession', () => {
+    const { room } = roomWithPublish();
+
+    setupSpeakerChangeDetection(SESSION, 'user-1', room);
+    expect(room.listenerCount('disconnected')).toBe(1);
+
+    cleanupSpeakerCheckSession(SESSION);
+    expect(room.listenerCount('disconnected')).toBe(0);
+  });
 });
