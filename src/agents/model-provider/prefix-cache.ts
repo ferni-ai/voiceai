@@ -15,6 +15,9 @@ import { createHash } from 'node:crypto';
 import { flagOn } from '../../config/env-flag.js';
 import { isEssentialTool } from '../../config/tool-config.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import { findVolatileTokens, splitVolatileContent } from './prefix-volatile-rules.js';
+
+export { findVolatileTokens };
 
 const log = createLogger({ module: 'PrefixCache' });
 
@@ -25,21 +28,6 @@ export interface PrefixToolDeclaration {
   description?: string;
   parameters?: unknown;
   parametersJsonSchema?: unknown;
-}
-
-type VolatileTokenCategory =
-  | 'iso_timestamp'
-  | 'epoch_ms'
-  | 'clock_time'
-  | 'calendar_date_banner'
-  | 'turn_id'
-  | 'uuid'
-  | 'live_metrics';
-
-interface VolatileTokenMatch {
-  readonly category: VolatileTokenCategory;
-  readonly index: number;
-  readonly length: number;
 }
 
 export interface PrefixSplitResult {
@@ -57,66 +45,8 @@ export interface PrefixFingerprint {
   readonly volatileTokensInPrefix: number;
 }
 
-const VOLATILE_PATTERNS: ReadonlyArray<{
-  readonly category: VolatileTokenCategory;
-  readonly pattern: RegExp;
-}> = [
-  {
-    category: 'iso_timestamp',
-    pattern: /\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?\b/g,
-  },
-  {
-    category: 'epoch_ms',
-    pattern: /\b(?:timestamp|epoch|nowMs|createdAt|updatedAt)\s*[:=]\s*\d{10,13}\b/gi,
-  },
-  { category: 'clock_time', pattern: /\b(?:1[0-2]|0?[1-9]):[0-5]\d\s*(?:AM|PM)\b/gi },
-  {
-    category: 'calendar_date_banner',
-    pattern: /\b(?:Today is|For the caller it's|Current Date & Time)\b/gi,
-  },
-  {
-    category: 'turn_id',
-    pattern:
-      /\b(?:turn[_-]?id|speech[_-]?id|request[_-]?id|session[_-]?id|call[_-]?id|trace[_-]?id|nonce|random[_-]?id)\s*[:=]\s*[A-Za-z0-9._-]{4,}\b/gi,
-  },
-  {
-    category: 'uuid',
-    pattern: /\b[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b/gi,
-  },
-  {
-    category: 'live_metrics',
-    pattern: /\[(?:TURN_METRICS|LIVE_METRICS|LIVE_CONTEXT|TURN_CONTEXT)\b/gi,
-  },
-];
-
-const VOLATILE_HEADING =
-  /^#{1,3}\s+(?:Current Date & Time|Who You(?:'re| Are) Talking To|Where They Are|Texts you sent them before this call|Your Notes On This Caller|What You Keep From This Call|Live Turn|Active Session|Turn (?:Context|State)|Live Metrics)\b/i;
-const TURN_CONTEXT_PREFIX = '[Background on what they said just above';
-
 export function cacheWarmPrimaryEnabled(env: Env = process.env): boolean {
   return flagOn('CACHE_WARM_PRIMARY', env);
-}
-
-/** Scan text for volatile tokens that would break prompt-prefix caching. Returns spans only (never raw text). */
-export function findVolatileTokens(text: string): VolatileTokenMatch[] {
-  if (!text) return [];
-  const matches: VolatileTokenMatch[] = [];
-  for (const { category, pattern } of VOLATILE_PATTERNS) {
-    pattern.lastIndex = 0;
-    let m: RegExpExecArray | null;
-    while ((m = pattern.exec(text)) !== null) {
-      matches.push({ category, index: m.index, length: m[0].length });
-    }
-  }
-  return matches.sort((a, b) => a.index - b.index);
-}
-
-function isVolatileBlock(block: string): boolean {
-  const trimmed = block.trim();
-  if (!trimmed) return false;
-  if (trimmed.startsWith(TURN_CONTEXT_PREFIX)) return true;
-  if (VOLATILE_HEADING.test(trimmed)) return true;
-  return false;
 }
 
 /**
@@ -124,76 +54,11 @@ function isVolatileBlock(block: string): boolean {
  * Preserves section order within each half while ensuring zero volatile tokens stay in staticPrefix.
  */
 export function splitStablePrefixAndVolatileSuffix(text: string): PrefixSplitResult {
-  const trimmed = text.trim();
-  if (!trimmed) return { staticPrefix: '', volatileSuffix: '', relocatedCount: 0 };
-
-  const blocks = trimmed.split(/\n{2,}/);
-  const staticBlocks: string[] = [];
-  const volatileBlocks: string[] = [];
-  const categories = new Set<VolatileTokenCategory>();
-  let relocatedCount = 0;
-  let inVolatileSection = false;
-
-  for (const rawBlock of blocks) {
-    const block = rawBlock.trim();
-    if (!block) continue;
-    if (block === '---') {
-      if (inVolatileSection) {
-        // Keep volatile tail sticky across section dividers so unheaded per-caller
-        // context after a volatile heading never leaks back into staticPrefix.
-        volatileBlocks.push(block);
-      } else if (staticBlocks.length > 0) {
-        staticBlocks.push(block);
-      }
-      continue;
-    }
-    if (isVolatileBlock(block)) {
-      if (staticBlocks[staticBlocks.length - 1] === '---') staticBlocks.pop();
-      inVolatileSection = true;
-      volatileBlocks.push(block);
-      relocatedCount += 1;
-      for (const m of findVolatileTokens(block)) categories.add(m.category);
-      continue;
-    }
-    if (inVolatileSection && !/^#{1,3}\s+/.test(block)) {
-      volatileBlocks.push(block);
-      continue;
-    }
-    inVolatileSection = false;
-
-    const blockMatches = findVolatileTokens(block);
-    if (blockMatches.length === 0) {
-      staticBlocks.push(block);
-      continue;
-    }
-    const keptLines: string[] = [];
-    const movedLines: string[] = [];
-    for (const line of block.split('\n')) {
-      const lineMatches = findVolatileTokens(line);
-      if (lineMatches.length > 0 || line.trim().startsWith(TURN_CONTEXT_PREFIX)) {
-        movedLines.push(line);
-        relocatedCount += lineMatches.length || 1;
-        for (const m of lineMatches) categories.add(m.category);
-      } else {
-        keptLines.push(line);
-      }
-    }
-    if (keptLines.length > 0) staticBlocks.push(keptLines.join('\n'));
-    if (movedLines.length > 0) volatileBlocks.push(movedLines.join('\n'));
-  }
-
+  const { staticPrefix, volatileSuffix, relocatedCount, categories } = splitVolatileContent(text);
   if (relocatedCount > 0) {
-    log.warn(
-      { relocatedCount, categories: [...categories].sort() },
-      'Relocated volatile tokens out of cacheable prefix'
-    );
+    log.warn({ relocatedCount, categories }, 'Relocated volatile tokens out of cacheable prefix');
   }
-
-  return {
-    staticPrefix: staticBlocks.join('\n\n').trim(),
-    volatileSuffix: volatileBlocks.join('\n\n').trim(),
-    relocatedCount,
-  };
+  return { staticPrefix, volatileSuffix, relocatedCount };
 }
 
 /** Assemble a prompt with immutable static rules + persona strictly ahead of any volatile suffix. */

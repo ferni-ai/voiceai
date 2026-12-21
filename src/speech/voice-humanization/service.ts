@@ -4,7 +4,7 @@
  * Main service class for voice humanization capabilities.
  */
 
-import type { EmotionalArc } from '../../conversation/emotional-arc.js';
+import type { EmotionalArc } from '../../conversation/index.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import type { ProsodyFeatures, VoiceEmotionResult } from '../audio-prosody.js';
 // 🦀 Rust-accelerated word counting

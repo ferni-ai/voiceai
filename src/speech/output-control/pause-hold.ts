@@ -1,47 +1,15 @@
 /**
- * Don't start a reply into a pause the caller may not be done with.
- *
- * Dev, 2026-10-12, long-day scenario (turn 4: "Oh, and Biscuit chewed up my
- * phone charger this morning." [700 ms pause] "So, that was fun."): ink-2
- * ended the turn in the pause in 10 of 10 calls. On today's path the reply's
- * audio came after the caller went on, so the SDK paused it unheard. With the
- * faster path (VERTEX_KEEPALIVE, TURN_OPENING_SOUND=early) the first audio
- * came 968-1056 ms after the caller stopped, the caller's voice reached the
- * agent at 1103-1230 ms, and Ferni was heard over them in 3 of 5 calls
- * ("Biscuit", "Of", ...).
- *
- * The syntax hold (unfinished-turn.ts) can't see this: the words are a whole
- * sentence. What differs is ink's hesitation. Ink's eager end comes as the
- * words finish; on a clear end the turn end follows quickly (eager to end p50
- * 229 ms, p75 383 ms, dev 10-09..12, n=450), while all 8 premature ends whose
- * reply was never spoken had waited 424-783 ms.
- *
- * PAUSE_HOLD=on: when ink ended the turn PAUSE_HOLD_LEAD_MS (400) or more
- * after the caller's words last changed, and they don't end in a question,
- * the reply is still generated at once but its first audio waits until the
- * caller has been quiet PAUSE_HOLD_MS (1300) since they stopped. If they go
- * on, the SDK sees them start while it is still "thinking" and drops the
- * reply for the new turn, unheard. A clear end, or a reply that is slower than
- * the window anyway, is not delayed. The wait never exceeds PAUSE_HOLD_MAX_MS.
- *
- * Phone callers, prod 2026-10-15..22: 41 of the 46 holds that hit the 2.5 s
- * cap were on the phone, none on synthetic calls. At 31 of 38 phone caps the
- * caller had been quiet 1.3 s or more by their last stop: the hold was waiting
- * on a "speaking" state that never ended, and at 7 of the 19 caps whose reply
- * played no caller words came during the hold or 2.5 s after it. Phone audio
- * reaches VAD raw apart from AGC + high-pass (pre-stt-frame-processor.ts),
- * with the room behind the caller in it; web and iOS audio has been cleaned
- * by the browser or the OS. PAUSE_HOLD_PHONE_CAP=on, phone only: "speaking"
- * that brings no new words within PHONE_HOLD.graceMs no longer counts as the
- * caller going on, and a hold with no new words ends by PHONE_HOLD.maxMs.
- * New words during the hold keep the full hold, so a caller who goes on
- * ("so I was thinking... um... maybe Thursday") is still waited for.
+ * Don't start a reply into a pause the caller may not be done with (`PAUSE_HOLD=on`).
+ * Holds first audio on hesitant non-question commits (`leadMs >= 400`) until quiet for
+ * `PAUSE_HOLD_MS` (1300 ms, capped at 2500 ms), with `PAUSE_HOLD_PHONE_CAP` for phone lines
+ * and early release via Rust VAP / `canReleaseCompleteFastSentence`.
  *
  * @module speech/output-control/pause-hold
  */
 
 import { flagOn } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import { canReleaseCompleteFastSentence } from './pause-hold-fast-release.js';
 
 const log = createLogger({ module: 'PauseHold' });
 
@@ -220,10 +188,21 @@ export function pauseHoldHolding(sessionId: string): boolean {
   return gates.get(sessionId)?.holding() ?? false;
 }
 
-async function sleep(ms: number): Promise<void> {
-  await new Promise<void>((resolve) => {
-    setTimeout(resolve, ms);
-  });
+async function sleep(ms: number, st: HoldState): Promise<void> {
+  if (st.detached) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let wake: (() => void) | undefined;
+  try {
+    await new Promise<void>((resolve) => {
+      wake = resolve;
+      st.waiters.add(resolve);
+      timer = setTimeout(resolve, ms);
+      timer.unref?.();
+    });
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+    if (wake !== undefined) st.waiters.delete(wake);
+  }
 }
 
 /**
@@ -263,6 +242,8 @@ interface HoldState {
   caller: boolean | undefined;
   /** PAUSE_HOLD_PHONE_CAP is on for this phone caller. */
   phone: boolean;
+  detached: boolean;
+  waiters: Set<() => void>;
 }
 
 /** How the session logs the caller. */
@@ -294,18 +275,40 @@ async function holdFirstAudio(
 ): Promise<void> {
   const start = Date.now();
   // eslint-disable-next-line no-await-in-loop -- polling the live session state
-  while (st.turnOpen && Date.now() - st.wordsAt < PRECOMMIT_WAIT_MS) await sleep(POLL_MS);
+  while (!st.detached && st.turnOpen && Date.now() - st.wordsAt < PRECOMMIT_WAIT_MS)
+    await sleep(POLL_MS, st);
+  if (st.detached) return;
   const turn = st.armed;
-  if (!turn) return;
+  if (!turn) {
+    // Even without an armed hesitant-commit hold, never start first audio while the caller is
+    // actively speaking (e.g. Turn 4 continuation arrived right before TTS first frame).
+    const speakingNow = (): boolean =>
+      st.phone
+        ? phoneCallerSpeaking(st.callerSpeaking, st.speakingSince, undefined, Date.now())
+        : st.callerSpeaking;
+    const capMs = st.phone ? Math.min(cfg.maxMs, PHONE_HOLD.maxMs) : cfg.maxMs;
+    if (st.agentSpeaking || !speakingNow()) return;
+    while (!st.detached && !st.agentSpeaking && speakingNow() && Date.now() - start < capMs) {
+      // eslint-disable-next-line no-await-in-loop -- polling live caller speech state
+      await sleep(POLL_MS, st);
+    }
+    if (st.detached) return;
+    log.info(
+      { sessionId, heldMs: Date.now() - start, reason: 'caller_speaking', ...callerFields(st) },
+      'PAUSE_HOLD_RELEASED'
+    );
+    return;
+  }
   const held: HeldReply = { stoppedAt: turn.stoppedAt, heldSince: start };
   const waitMs = (): number => waitNow(st, cfg, held, Date.now());
   let ms = waitMs();
-  while (ms > 0) {
+  while (!st.detached && ms > 0) {
     // eslint-disable-next-line no-await-in-loop -- polling the live session state
-    await sleep(Math.min(ms, POLL_MS));
+    await sleep(Math.min(ms, POLL_MS), st);
     held.stoppedAt = turn.stoppedAt;
     ms = waitMs();
   }
+  if (st.detached) return;
   const heldMs = Date.now() - start;
   const quietMs = Date.now() - turn.stoppedAt;
   st.releasedAt = Date.now();
@@ -320,7 +323,12 @@ async function holdFirstAudio(
 }
 
 /** At the commit: hold this turn's reply if ink hesitated (or live Multimodal EOT says hold). */
-function onCommit(st: HoldState, cfg: PauseHoldConfig, sessionId: string): void {
+function onCommit(
+  st: HoldState,
+  cfg: PauseHoldConfig,
+  sessionId: string,
+  acousticTurnComplete?: () => boolean
+): void {
   st.turnOpen = false;
   const now = Date.now();
   const leadMs = now - st.wordsAt;
@@ -332,11 +340,18 @@ function onCommit(st: HoldState, cfg: PauseHoldConfig, sessionId: string): void 
     hint?.action === 'hold_turn'
       ? Math.min(cfg.maxMs, Math.max(0, Math.round(hint.recommendedWaitMs)))
       : undefined;
+  const hesitant = hesitantCommit(st.words, leadMs, cfg);
+  const stopToCommitMs = stop === undefined ? null : now - stop;
+  const vapReleased =
+    hesitant &&
+    !hint &&
+    !st.callerSpeaking &&
+    (acousticTurnComplete?.() === true || canReleaseCompleteFastSentence(st.words, stopToCommitMs));
   const hold =
     stop !== undefined &&
     (hint
-      ? hint.action === 'hold_turn' && (eotSilenceMs ?? 0) > 0
-      : hesitantCommit(st.words, leadMs, cfg));
+      ? (hint.action === 'hold_turn' && (eotSilenceMs ?? 0) > 0) || (st.callerSpeaking && hesitant)
+      : hesitant && !vapReleased);
   st.armed =
     hold && stop !== undefined
       ? {
@@ -346,12 +361,12 @@ function onCommit(st: HoldState, cfg: PauseHoldConfig, sessionId: string): void 
           ...(eotSilenceMs !== undefined && { eotSilenceMs }),
         }
       : null;
-  const stopToCommitMs = stop === undefined ? null : now - stop;
   log.info(
     {
       sessionId,
       leadMs,
       hold,
+      ...(vapReleased ? { vapReleased: true } : {}),
       stopToCommitMs,
       ...(hint !== undefined && { eotAction: hint.action, eotWaitMs: eotSilenceMs ?? 0 }),
       ...callerFields(st),
@@ -367,7 +382,7 @@ function applyEotHintToState(
 ): void {
   st.eotHint = hint ?? undefined;
   if (!st.armed || !hint) return;
-  const release = hint.action === 'end_turn';
+  const release = hint.action === 'end_turn' && !st.callerSpeaking;
   st.armed.eotReleased = release;
   st.armed.eotSilenceMs = release
     ? 0
@@ -379,7 +394,8 @@ export function attachPauseHold(
   session: SessionEvents,
   sessionId: string,
   env: Env = process.env,
-  phone?: boolean
+  phone?: boolean,
+  acousticTurnComplete?: () => boolean
 ): (() => void) | null {
   const cfg = pauseHoldConfig(env);
   if (!cfg) return null;
@@ -395,6 +411,8 @@ export function attachPauseHold(
     releasedAt: undefined,
     caller: phone,
     phone: phoneHoldOn(phone, env),
+    detached: false,
+    waiters: new Set(),
   };
   const onTranscript = (ev: unknown): void => {
     const text = ((ev as { transcript?: string } | undefined)?.transcript ?? '').trim();
@@ -435,7 +453,9 @@ export function attachPauseHold(
     if (state === 'speaking') {
       st.armed = null;
       st.eotHint = undefined;
-    } else if (state === 'thinking' && st.turnOpen) onCommit(st, cfg, sessionId);
+    } else if (state === 'thinking' && st.turnOpen) {
+      onCommit(st, cfg, sessionId, acousticTurnComplete);
+    }
   };
   const gate: Gate = {
     wait: async () => holdFirstAudio(st, cfg, sessionId),
@@ -451,6 +471,9 @@ export function attachPauseHold(
   ];
   for (const [event, handler] of handlers) session.on(event, handler);
   return () => {
+    st.detached = true;
+    for (const wake of [...st.waiters]) wake();
+    st.waiters.clear();
     if (gates.get(sessionId) === gate) gates.delete(sessionId);
     for (const [event, handler] of handlers) session.off(event, handler);
   };

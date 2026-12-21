@@ -200,3 +200,45 @@ export function parsePatchReminderInput(
   }
   return { ok: true, patch };
 }
+
+/** Patch fields that change what is delivered or when (a re-arm when combined with pending). */
+const CONTENT_PATCH_FIELDS = [
+  'message',
+  'subject',
+  'context',
+  'scheduledFor',
+  'timezone',
+  'deliveryMethod',
+] as const;
+
+/**
+ * Checks a parsed web PATCH against the STORED reminder, which the body alone cannot see.
+ * Missing deliveryMethod/status default the same way reminder-scheduler's reminderFromDoc does.
+ * - Only in-app reminders are editable here. A pending reminder of any method may be cancelled.
+ * - Once the delivery job has taken a reminder (status no longer pending), it cannot be
+ *   re-armed (status pending) or have its content or time changed.
+ */
+export function checkPatchAgainstStored(
+  stored: Record<string, unknown>,
+  patch: Record<string, unknown>
+): { ok: true } | { ok: false; status: 403 | 409; error: string } {
+  const method =
+    typeof stored.deliveryMethod === 'string' && stored.deliveryMethod
+      ? stored.deliveryMethod
+      : 'in_app';
+  const status = typeof stored.status === 'string' && stored.status ? stored.status : 'pending';
+  const patchKeys = Object.keys(patch);
+  const cancelOnly = patchKeys.length === 1 && patch.status === 'cancelled';
+  if (method !== 'in_app' && !(cancelOnly && status === 'pending')) {
+    return { ok: false, status: 403, error: 'Only in-app reminders can be edited here' };
+  }
+  const rearmsOrEdits = patch.status === 'pending' || CONTENT_PATCH_FIELDS.some((f) => f in patch);
+  if (status !== 'pending' && rearmsOrEdits) {
+    return {
+      ok: false,
+      status: 409,
+      error: 'This reminder has already been picked up for delivery and can no longer be changed',
+    };
+  }
+  return { ok: true };
+}

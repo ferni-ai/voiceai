@@ -7,7 +7,7 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
-import type { StoredMemory } from '../../memory/unified-store/types.js';
+import type { StoredMemory } from '../../memory/index.js';
 import type { MemoryAwareToolContext, ToolMemoryContext } from './types.js';
 
 const log = createLogger({ module: 'MemoryRouterIntegration' });

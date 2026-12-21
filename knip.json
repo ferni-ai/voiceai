@@ -130,6 +130,7 @@
     // Wave 2 wiring PRs. Remove these entries once Wave 2 live callers are wired.
     "src/memory/ontology/domain/hyperedge.ts": ["exports", "types"],
     "src/memory/ontology/domain/relationship.ts": ["exports", "types"],
+    "src/memory/ontology/domain/topic.ts": ["exports"],
     "src/memory/ontology/domain/prediction.ts": ["exports", "types"],
     "src/memory/ontology/use-cases/graph-writer.ts": ["exports", "types"],
     "src/memory/ontology/use-cases/prediction-writer.ts": ["types"],

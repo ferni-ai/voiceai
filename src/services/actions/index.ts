@@ -17,6 +17,8 @@ export {
   isUnifiedActionGateEnabled,
 } from './action-gate-bridge.js';
 
+export { constantTimeEqualHex } from './action-hash.js';
+
 export type { ActionSafetyState } from './action-policy.js';
 
 export {

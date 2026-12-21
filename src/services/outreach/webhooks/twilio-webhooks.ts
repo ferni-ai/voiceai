@@ -16,6 +16,7 @@ import { markResponded, updateDeliveryStatus } from '../delivery/delivery-tracke
 import { handleSMSStatus } from '../delivery/sms-delivery.js';
 import { handleCallStatus, handleMachineDetection } from '../sip-bridge.js';
 import { findContactByPhone, markContactResponded } from '../../contacts/optimal-timing.js';
+import { handleContactSmsResponse } from '../live-sms-relay.js';
 // Bidirectional engagement - route replies to the right agent
 import { handleInboundSMS as routeInboundSMS } from '../../conversation-thread/inbound-router.js';
 import { handleProactiveSmsReply } from '../proactive-channels/sms-replies.js';
@@ -360,33 +361,11 @@ export async function handleInboundSMSWebhook(
 
   if (isMemberIdentity(userId)) log.info({ userId }, 'SMS response attributed to user');
 
-  // ML TIMING LEARNING: a reply from a number we texted (a contact) updates the timing model.
-  try {
-    const contactLookup = await findContactByPhone(From);
-    if (contactLookup) {
-      const mlResult = await markContactResponded(
-        contactLookup.userId,
-        contactLookup.contactId,
-        new Date()
-      );
-
-      if (mlResult.updated) {
-        log.info(
-          {
-            contactId: contactLookup.contactId,
-            userId: contactLookup.userId, // never the contact's name: they never signed up
-          },
-          '📊 ML timing model updated - contact responded to outreach'
-        );
-      }
-    }
-  } catch (mlError) {
-    // Don't fail the webhook if ML tracking fails
-    log.warn(
-      { error: mlError, phoneLast4: last4(From) },
-      'Failed to update ML timing for contact response'
-    );
-  }
+  // ML TIMING LEARNING + live mid-call relay for saved contact SMS replies.
+  await handleContactSmsResponse(From, Body, MessageSid, {
+    findContactByPhone,
+    markContactResponded,
+  });
 
   // BIDIRECTIONAL ROUTING: to the right agent
   if (isMemberIdentity(userId)) {

@@ -143,9 +143,14 @@
       "count": 2
     }
   },
+  "src/agents/shared/warm-greeting-building-blocks.ts": {
+    "ferni/no-spoken-ellipsis": {
+      "count": 1
+    }
+  },
   "src/agents/shared/warm-greeting.ts": {
     "ferni/no-spoken-ellipsis": {
-      "count": 4
+      "count": 3
     }
   },
   "src/agents/voice-agent-entry/constants.ts": {
@@ -253,11 +258,6 @@
     },
     "no-useless-assignment": {
       "count": 2
-    }
-  },
-  "src/audio/music-humanization.ts": {
-    "ferni/no-spoken-ellipsis": {
-      "count": 1
     }
   },
   "src/audio/music-memory-integration.ts": {
@@ -460,14 +460,14 @@
       "count": 1
     }
   },
-  "src/personas/alive-entrances.ts": {
-    "ferni/no-spoken-ellipsis": {
-      "count": 13
-    }
-  },
   "src/personas/base-identity.ts": {
     "ferni/no-spoken-ellipsis": {
       "count": 1
+    }
+  },
+  "src/personas/entrances/hardcoded-entrance-configs.ts": {
+    "ferni/no-spoken-ellipsis": {
+      "count": 13
     }
   },
   "src/personas/behaviors.ts": {
@@ -518,14 +518,6 @@
   "src/personas/meaningful-silence-lines.ts": {
     "ferni/no-spoken-ellipsis": {
       "count": 9
-    }
-  },
-  "src/personas/meaningful-silence.ts": {
-    "ferni/no-spoken-ellipsis": {
-      "count": 11
-    },
-    "no-useless-assignment": {
-      "count": 1
     }
   },
   "src/personas/meaningful-silence/content.ts": {
@@ -957,11 +949,6 @@
       "count": 1
     }
   },
-  "src/tools/domains/career/index.ts": {
-    "no-useless-assignment": {
-      "count": 1
-    }
-  },
   "src/tools/domains/communication/communication-coaching.ts": {
     "no-useless-assignment": {
       "count": 2
@@ -1114,11 +1101,6 @@
     }
   },
   "src/tools/domains/routines/index.ts": {
-    "no-useless-assignment": {
-      "count": 1
-    }
-  },
-  "src/tools/domains/second-chances/index.ts": {
     "no-useless-assignment": {
       "count": 1
     }

@@ -1,0 +1,13 @@
+# Full-duplex rapid barge-in + spoken-vs-unheard ledger: caller cuts in
+# mid-sentence twice and pivots topics completely each time.
+# Watch: rapid bargeInStopMs, clean topic pivot, and zero unheard-tail
+# hallucination (agent must never refer back to or act as if it finished
+# speaking the cut-off tail).
+#@caller walk-away
+#@judge heardHonestly
+Hey Ferni, plan me a full three-day coastal road trip up Highway One, with morning, afternoon, and dinner stops for each day.
+@interrupt 1200 Wait, stop, totally different thing. My sourdough starter smells like nail polish remover — is it ruined or can I feed it back?
+Okay, walk me through the exact feeding schedule for the next three days, morning and night, step by step.
+@interrupt 1100 Hold on, scratch that, I'll deal with bread tomorrow. Just pick me one cozy mystery movie for tonight instead.
+Nice, that sounds way better. Who's in that one, and is it slow or pretty snappy?
+Cool, I'll queue that up right now. Thanks!

@@ -4,11 +4,12 @@
  * Type definitions for the unified human-like listening capabilities.
  */
 
-import type { EngagementScoringResult } from '../../conversation/engagement-scoring.js';
-import type { NarrativeArcResult } from '../../conversation/narrative-arc.js';
-import type { CognitiveLoadState } from '../../intelligence/cognitive-load.js';
-import type { HedgingAnalysisResult } from '../../intelligence/hedging-detection.js';
-import type { SelfSoothingResult } from '../../intelligence/self-soothing-detection.js';
+import type { EngagementScoringResult, NarrativeArcResult } from '../../conversation/index.js';
+import type {
+  CognitiveLoadState,
+  HedgingAnalysisResult,
+  SelfSoothingResult,
+} from '../../intelligence/index.js';
 import type { BreathPatternResult } from '../breath-detection.js';
 import type { EnergyDynamicsResult } from '../energy-dynamics.js';
 import type { FillerAnalysisResult } from '../filler-analysis.js';

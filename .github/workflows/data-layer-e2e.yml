@@ -68,6 +68,7 @@ jobs:
             ^apps/web/src/services/cosmetics\.service\.ts$
             ^src/services/billing/stripe-subscription\.ts$
             ^src/api/garden-routes\.ts$
+            ^src/api/garden/
             ^src/api/roadmap-[^/]*\.ts$
             ^src/api/outreach[^/]*\.ts$
             ^src/services/outreach/outreach-history[^/]*\.ts$
@@ -127,7 +128,7 @@ jobs:
           java-version: '21'
 
       - name: Install Firebase CLI
-        run: npm install -g firebase-tools
+        run: npm install -g firebase-tools@15.10.0 --no-audit --no-fund
 
       - name: Start Firestore Emulator
         run: |
@@ -278,7 +279,7 @@ jobs:
           java-version: '21'
 
       - name: Install Firebase CLI
-        run: npm install -g firebase-tools
+        run: npm install -g firebase-tools@15.10.0 --no-audit --no-fund
 
       - name: Start Firestore Emulator
         run: |

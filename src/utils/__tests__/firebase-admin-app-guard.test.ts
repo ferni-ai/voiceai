@@ -153,7 +153,6 @@ const NOT_YET_MIGRATED_NEW_FIRESTORE = new Set([
   'src/memory/storage/firestore-store.ts',
   'src/memory/unified-store/graph/firestore-links.ts',
   'src/personas/cognitive-persistence.ts',
-  'src/services/analytics/outreach-analytics.ts',
   'src/services/analytics/tool-usage-analytics.ts',
   'src/services/books/reading-list-store.ts',
   'src/services/calendar/calendar-load-service.ts',
