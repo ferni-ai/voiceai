@@ -16,9 +16,11 @@ import { getTierPolicy, type ActionChannel, type ActionTier } from './action-tie
 export type ActorKind = 'owner' | 'callee' | 'unverified' | 'guest' | 'system';
 
 export interface ActionSafetyState {
+  readonly sessionId?: string;
   readonly minorHeld?: boolean;
   readonly erasing?: boolean;
   readonly activeCrisis?: boolean;
+  readonly delusionalSpiral?: boolean;
   readonly calleeSpeaker?: boolean;
   readonly speakerVerified?: boolean;
   readonly actorKind?: ActorKind;
@@ -39,6 +41,7 @@ export type ActionReasonCode =
   | 'BLOCKED_ERASING'
   | 'BLOCKED_MINOR_HELD'
   | 'BLOCKED_ACTIVE_CRISIS'
+  | 'BLOCKED_DELUSIONAL_SPIRAL'
   | 'BLOCKED_CALLEE_SPEAKER'
   | 'BLOCKED_UNVERIFIED_SPEAKER'
   | 'BLOCKED_CADV_INJECTION'
@@ -122,6 +125,9 @@ export function evaluateSafetyBlocks(
   }
   if (safety.activeCrisis === true) {
     return { blocked: true, reasonCode: 'BLOCKED_ACTIVE_CRISIS', actorKind };
+  }
+  if (safety.delusionalSpiral === true) {
+    return { blocked: true, reasonCode: 'BLOCKED_DELUSIONAL_SPIRAL', actorKind };
   }
   if (actorKind === 'callee') {
     return { blocked: true, reasonCode: 'BLOCKED_CALLEE_SPEAKER', actorKind };
