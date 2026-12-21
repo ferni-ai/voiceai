@@ -23,16 +23,19 @@ import type { VapEndpointingActuator } from './vap-endpointing-actuator.js';
 
 const log = createLogger({ module: 'VapPreEotSpeculator' });
 
-const PRE_EOT_MIN_DELAY_MS = 100;
+const PRE_EOT_MIN_DELAY_MS = 60;
 const PRE_EOT_PSHIFT_PUNCT = 0.65;
 const PRE_EOT_PSHIFT_INTERIM_PUNCT = 0.78;
+const PRE_EOT_PSHIFT_ACOUSTIC_UNPUNCT = 0.82;
 const MIN_WORDS_FOR_PRE_EOT = 3;
-const MIN_WORDS_FOR_INTERIM_PRE_EOT = 5;
+const MIN_WORDS_FOR_INTERIM_PRE_EOT = 4;
 const BC_VALLEY_MIN_PROB = 0.62;
 const BC_VALLEY_MAX_SHIFT = 0.55;
 const BC_VALLEY_TTL_MS = 320;
 const SHIFT_BLOCK_TTL_MS = 450;
 const TERMINAL_PUNCT_RE = /[.!?]\s*$/;
+const TRAILING_CONNECTOR_RE =
+  /\b(?:and|but|so|or|because|since|while|though|if|when|that|which|who|to|for|with|from|in|on|at|of|the|a|an|like|well|um|uh|just|really|actually)\s*$/i;
 
 export interface VapPreEotSpeculator {
   readonly observeTranscript: (transcript: string, isFinal?: boolean) => void;
@@ -53,6 +56,29 @@ export function isBackchannelBlockedByVap(sessionId: string, nowMs = Date.now())
 
 function vapPreEotSpeculationOn(env: Env = process.env): boolean {
   return flagOn('VAP_PRE_EOT_SPECULATION', env);
+}
+
+function evaluateSpeculativeShift(
+  transcript: string,
+  isFinal: boolean,
+  pShift: number
+): { readonly hasPunct: boolean; readonly eligible: boolean } {
+  const words = transcript ? transcript.split(/\s+/).filter(Boolean).length : 0;
+  const minWords = isFinal ? MIN_WORDS_FOR_PRE_EOT : MIN_WORDS_FOR_INTERIM_PRE_EOT;
+  if (words < minWords || isTrailingTagSetupClause(transcript)) {
+    return { hasPunct: false, eligible: false };
+  }
+  const hasPunct = TERMINAL_PUNCT_RE.test(transcript);
+  if (hasPunct) {
+    const minShift = isFinal ? PRE_EOT_PSHIFT_PUNCT : PRE_EOT_PSHIFT_INTERIM_PUNCT;
+    return { hasPunct: true, eligible: pShift >= minShift };
+  }
+  const acousticComplete =
+    isFinal &&
+    words >= MIN_WORDS_FOR_INTERIM_PRE_EOT &&
+    !TRAILING_CONNECTOR_RE.test(transcript) &&
+    pShift >= PRE_EOT_PSHIFT_ACOUSTIC_UNPUNCT;
+  return { hasPunct: false, eligible: acousticComplete };
 }
 
 /**
@@ -86,25 +112,22 @@ export function createVapPreEotSpeculator(params: {
         valleyExpiresAt = -Infinity;
       }
       if (speculatedThisTurn) return false;
-      const words = latestTranscript ? latestTranscript.split(/\s+/).filter(Boolean).length : 0;
-      const minWords = latestIsFinal ? MIN_WORDS_FOR_PRE_EOT : MIN_WORDS_FOR_INTERIM_PRE_EOT;
-      if (words < minWords) return false;
-      if (isTrailingTagSetupClause(latestTranscript)) return false;
-
-      // Require terminal punctuation so mid-sentence breaths never trigger a 100 ms false start.
-      if (!TERMINAL_PUNCT_RE.test(latestTranscript)) return false;
-      const minShift = latestIsFinal ? PRE_EOT_PSHIFT_PUNCT : PRE_EOT_PSHIFT_INTERIM_PUNCT;
-      if (proj.pShift < minShift) return false;
+      const { hasPunct, eligible } = evaluateSpeculativeShift(
+        latestTranscript,
+        latestIsFinal,
+        proj.pShift
+      );
+      if (!eligible) return false;
 
       speculatedThisTurn = true;
       valleyExpiresAt = -Infinity;
       endpointActuator.onAcousticEot({
         probability: proj.pShift,
-        threshold: PRE_EOT_PSHIFT_PUNCT,
+        threshold: hasPunct ? PRE_EOT_PSHIFT_PUNCT : PRE_EOT_PSHIFT_ACOUSTIC_UNPUNCT,
         endTurn: true,
         recommendedWaitMs: PRE_EOT_MIN_DELAY_MS,
         source: 'prosodic_acoustic_eot',
-        reason: 'vap_pre_eot_speculation',
+        reason: hasPunct ? 'vap_pre_eot_speculation' : 'vap_acoustic_unpunct_speculation',
       });
       if (sessionId) {
         updatePauseHoldEotHint(sessionId, {
@@ -116,7 +139,7 @@ export function createVapPreEotSpeculator(params: {
       }
       const pShift = Number(proj.pShift.toFixed(3));
       log.info(
-        { sessionId, pShift, hasPunct: true, minDelayMs: PRE_EOT_MIN_DELAY_MS },
+        { sessionId, pShift, hasPunct, minDelayMs: PRE_EOT_MIN_DELAY_MS },
         'VAP_PRE_EOT_SPECULATED'
       );
       return true;

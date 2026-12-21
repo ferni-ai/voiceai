@@ -381,6 +381,19 @@ ENV MALLOC_ARENA_MAX=2 \
     MALLOC_MMAP_THRESHOLD_=131072 \
     MALLOC_TRIM_THRESHOLD_=131072
 
+# Pin libuv & native ML thread pools for 4-vCPU / 8-GB LiveKit Cloud workers:
+# - UV_THREADPOOL_SIZE=12: keeps Silero VAD (32 ms ONNX) from queuing behind async Smart-Turn/ECAPA/DNS/fs
+# - OMP/OPENBLAS/MKL/ORT=1: prevents OpenMP/ORT intra-op spin-wait oversubscription across concurrent calls
+# - RAYON_NUM_THREADS=2: caps Rust Rayon parallelism so Node main loop + LiveKit RTC keep CPU headroom
+ENV UV_THREADPOOL_SIZE=12 \
+    OMP_NUM_THREADS=1 \
+    OPENBLAS_NUM_THREADS=1 \
+    MKL_NUM_THREADS=1 \
+    ORT_INTRA_OP_NUM_THREADS=1 \
+    ORT_INTER_OP_NUM_THREADS=1 \
+    ORT_NUM_THREADS=1 \
+    RAYON_NUM_THREADS=2
+
 # Node.js process optimizations for voice agent stability and fast startup
 # - --max-old-space-size=3072: 3GB heap for voice processing
 # - --max-semi-space-size=64: Balanced young generation without bloated idle RSS

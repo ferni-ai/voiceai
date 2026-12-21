@@ -36,6 +36,23 @@ const log = createLogger({ module: 'FirstTurnFast' });
 export const SILENCE_MS = 800;
 export const STABLE_MS = 500;
 export const MIN_SPEECH_MS = 1500;
+/** Complete punctuated Turn-1 fast path (cuts Ink-2's ~900-1,160 ms Turn-1 EOU to ~400 ms). */
+export const PUNCTUATED_SILENCE_MS = 380;
+export const PUNCTUATED_STABLE_MS = 200;
+export const PUNCTUATED_MIN_SPEECH_MS = 900;
+
+const TERMINAL_PUNCT_RE = /[.!?]\s*$/;
+const TRAILING_SETUP_RE =
+  /(?:this morning|last night|onto my \w+|all day|just now|a second ago|in the middle of|yesterday|earlier today)\.?$/i;
+const STORY_OPENER_RE =
+  /\b(?:have to tell you|gotta tell you|need to tell you|want to tell you|let me tell you|wait till you hear|guess what happened|you won't believe|so get this)\b/i;
+
+function isCompletePunctuatedTurn1(text: string): boolean {
+  const trimmed = text.trim();
+  if (!TERMINAL_PUNCT_RE.test(trimmed)) return false;
+  if (TRAILING_SETUP_RE.test(trimmed) || STORY_OPENER_RE.test(trimmed)) return false;
+  return words(trimmed).length >= 3;
+}
 
 type Event = stt.SpeechEvent | string;
 
@@ -116,13 +133,17 @@ export class FirstTurnGate {
     this.voice.push(samples, ms);
     const latest = this.latest;
     const text = latest?.text ?? '';
+    const fastPunct = isCompletePunctuatedTurn1(text);
+    const reqSilence = fastPunct ? PUNCTUATED_SILENCE_MS : SILENCE_MS;
+    const reqSpeech = fastPunct ? PUNCTUATED_MIN_SPEECH_MS : MIN_SPEECH_MS;
+    const reqStable = fastPunct ? PUNCTUATED_STABLE_MS : STABLE_MS;
     if (
       !latest ||
       this.state !== 'inTurn' ||
       !words(text).length ||
-      this.voice.silenceMs < SILENCE_MS ||
-      this.voice.speechMs < MIN_SPEECH_MS ||
-      this.now() - this.changedAt < STABLE_MS
+      this.voice.silenceMs < reqSilence ||
+      this.voice.speechMs < reqSpeech ||
+      this.now() - this.changedAt < reqStable
     ) {
       return [];
     }
@@ -151,7 +172,11 @@ export class FirstTurnGate {
       if (ev.type === T.END_OF_SPEECH) this.state = 'done';
       const alt = ev.alternatives?.[0];
       if (alt && alt.text !== this.latest?.text) {
-        if (words(alt.text).join(' ') !== words(this.latest?.text ?? '').join(' ')) {
+        const normWords = (t: string): string =>
+          words(t.replace(/[.!?]+$/g, ''))
+            .join(' ')
+            .toLowerCase();
+        if (normWords(alt.text) !== normWords(this.latest?.text ?? '')) {
           this.changedAt = this.now();
         }
         this.latest = alt;
