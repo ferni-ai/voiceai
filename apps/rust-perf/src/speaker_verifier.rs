@@ -195,6 +195,10 @@ impl SpeakerVerifier {
         }
     }
 
+    pub fn is_using_onnx(&self) -> bool {
+        self.using_onnx
+    }
+
     #[cfg(feature = "napi")]
     fn try_load_onnx(path: Option<&str>) -> (Option<SharedSpeakerOnnx>, bool) {
         let Some(p) = path else {

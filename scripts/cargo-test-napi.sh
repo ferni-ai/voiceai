@@ -25,4 +25,7 @@ case "$(uname -s)" in
   *) echo "unsupported OS: $(uname -s)" >&2; exit 2 ;;
 esac
 cd "$crate_dir"
-RUSTFLAGS="${RUSTFLAGS:-} $link" cargo test --release --lib --features napi/noop,napi-derive/noop,napi/dyn-symbols "$@"
+# Note: do NOT pass napi-derive/noop — it suppresses #[napi(object)] derives
+# (TypeName/ToNapiValue), which breaks `impl Task` return types. napi/noop +
+# napi/dyn-symbols already avoids module registration and unresolved symbols.
+RUSTFLAGS="${RUSTFLAGS:-} $link" cargo test --release --lib --features napi/noop,napi/dyn-symbols "$@"
