@@ -223,6 +223,9 @@ fun OurStoryScreen(
     onSignInWithToken: (String) -> Unit,
     onSignOut: () -> Unit,
     onRefresh: () -> Unit,
+    memoryLocked: Boolean = false,
+    onUnlockMemory: () -> Unit = {},
+    trustContent: @Composable () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -230,6 +233,7 @@ fun OurStoryScreen(
 
     SurfaceScaffoldColumn(CompanionSurface.OUR_STORY, modifier) {
         if (hadCrisis) { CalmCrisisCard(); return@SurfaceScaffoldColumn }
+        trustContent()
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Your Ferni session", style = MaterialTheme.typography.titleMedium)
@@ -249,6 +253,16 @@ fun OurStoryScreen(
                     Button(onClick = { val s = tokenDraft.trim(); tokenDraft = ""; onSignInWithToken(s) }, enabled = tokenDraft.trim().isNotEmpty()) { Text("Connect account") }
                 }
             }
+        }
+        if (memoryLocked) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Memories locked", style = MaterialTheme.typography.titleMedium)
+                    Text("Unlock with your fingerprint, face, or device PIN to view your keepsake postcards.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Button(onClick = onUnlockMemory) { Text("Unlock memories") }
+                }
+            }
+            return@SurfaceScaffoldColumn
         }
         val keepsakes = playState.keepsakes
         if (keepsakes == null || keepsakes.isEmpty) {
