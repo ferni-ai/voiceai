@@ -4,22 +4,18 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{{ title }} | Ferni Design System</title>
-  <meta name="description" content="{{ description or 'Ferni Design System - Brand tokens, components, and patterns for building human-centered AI experiences' }}">
-
-  <!-- Fonts: Plus Jakarta Sans (display), Inter (body), JetBrains Mono (code) -->
+  <meta name="description" content="{{ description or 'Ferni Design System - Brand tokens, components, and patterns for building human-centered experiences' }}">
+  {% include "partials/portal-meta.njk" %}
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-
-  <!-- Design Tokens (auto-generated from design-system/tokens/*.json) -->
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/components.css">
   <link rel="stylesheet" href="/css/docs.css">
-
-  <!-- Favicon -->
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233D5A45' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z'/><path d='M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12'/></svg>">
 </head>
 <body>
+  <a href="#main-content" class="skip-to-content">Skip to content</a>
   <div class="layout">
     <!-- Sidebar Navigation -->
     <aside class="sidebar">
@@ -207,7 +203,7 @@
     <div id="searchResults" class="search-results"></div>
 
     <!-- Main Content -->
-    <main class="main-content">
+    <main id="main-content" class="main-content" tabindex="-1">
       {{ content | safe }}
     </main>
   </div>
