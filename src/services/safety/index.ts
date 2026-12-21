@@ -428,6 +428,8 @@ export async function getUserCrisisHistory(
 // DEFAULT EXPORT
 // ============================================================================
 
+export { enrichCrisisGuidance } from './domain/stanley-brown-presence.js';
+
 export default {
   performSafetyCheck,
   recordCrisisEvent,
