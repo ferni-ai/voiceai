@@ -27,6 +27,7 @@ import {
   evaluateAcousticYieldConfirm,
   type HardFlushBoundaryContext,
 } from './duplex-fast-yield.js';
+import { getSessionBinaryMediaPlaneClient } from './frontier-voice-runtime.js';
 import type { HumanAudioPlane } from './human-audio-plane.js';
 import { isPlayoutClockRefActive } from './self-voice-gate/playout-ref-sync.js';
 import type { PersonaAcousticFilter } from './persona-acoustic-signature.js';
@@ -102,6 +103,20 @@ export class DuplexMixerOutput extends voice.AudioOutput {
     return new AudioFrame(out, frame.sampleRate, frame.channels, frame.samplesPerChannel);
   }
 
+  private syncBinaryMediaPlaneFrame(shaped: AudioFrame, isReplyStart: boolean): void {
+    if (!this.sessionId) return;
+    const bin = getSessionBinaryMediaPlaneClient(this.sessionId);
+    if (!bin) return;
+    if (isReplyStart) void bin.beginReply().catch(() => undefined);
+    void bin.pushSpeechPcm(shaped.data).catch(() => undefined);
+  }
+
+  private flushBinaryMediaPlane(): void {
+    if (!this.sessionId) return;
+    const bin = getSessionBinaryMediaPlaneClient(this.sessionId);
+    if (bin) void bin.immediateHardCut().catch(() => undefined);
+  }
+
   async captureFrame(frame: AudioFrame): Promise<void> {
     await super.captureFrame(frame);
     this.lastHardFlushBoundary = undefined;
@@ -111,6 +126,7 @@ export class DuplexMixerOutput extends voice.AudioOutput {
       this.yieldedAtMs = 0;
     }
     const shaped = this.applyEnvelope(polishSpeculativeSonicOnset(this.sessionId, frame));
+    this.syncBinaryMediaPlaneFrame(shaped, this.emittedPlaybackMs === 0);
     if (!isPlayoutClockRefActive(this.plane)) {
       this.plane.pushReferenceFrame(shaped);
     }
@@ -167,6 +183,7 @@ export class DuplexMixerOutput extends voice.AudioOutput {
     this.currentGain = 1.0;
     this.yieldedAtMs = 0;
     this.plane.setOverlapState('confirmed_interrupt');
+    this.flushBinaryMediaPlane();
     drainOutputQueueBeforeClear(this.inner, env, false, boundary);
     this.inner.clearBuffer();
   }
@@ -185,6 +202,7 @@ export class DuplexMixerOutput extends voice.AudioOutput {
     this.currentGain = 0.0;
     this.yieldedAtMs = Date.now();
     this.plane.setOverlapState('confirmed_interrupt');
+    this.flushBinaryMediaPlane();
     drainOutputQueueBeforeClear(this.inner, env, true, boundary);
     this.inner.clearBuffer();
     return this.lastHardFlushBoundary;

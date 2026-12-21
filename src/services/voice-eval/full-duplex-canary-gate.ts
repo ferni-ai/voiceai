@@ -3,6 +3,11 @@
  */
 
 import { aggregateCohort } from './canary-cohort-metrics.js';
+import {
+  replayAcousticCallTrace,
+  type AcousticReplayResult,
+  type AcousticReplayTrace,
+} from './call-replay-harness.js';
 import type {
   CanaryDecision,
   CanaryDiagnosticTag,
@@ -112,4 +117,29 @@ export function evaluateVoiceCanary(
     diagnosticTags,
     summaryMarkdown,
   };
+}
+
+export interface AcousticReplayCanaryResult {
+  readonly evaluation: VoiceCanaryEvaluation;
+  readonly baselineResults: readonly AcousticReplayResult[];
+  readonly candidateResults: readonly AcousticReplayResult[];
+}
+
+/**
+ * Deterministically replay baseline and candidate 20 ms acoustic call traces
+ * through the production voice arbiters and grade them via `evaluateVoiceCanary`.
+ */
+export function evaluateAcousticReplayCanary(
+  baselineTraces: readonly AcousticReplayTrace[],
+  candidateTraces: readonly AcousticReplayTrace[],
+  options: EvaluateVoiceCanaryOptions = {}
+): AcousticReplayCanaryResult {
+  const baselineResults = baselineTraces.map((trace) => replayAcousticCallTrace(trace));
+  const candidateResults = candidateTraces.map((trace) => replayAcousticCallTrace(trace));
+  const evaluation = evaluateVoiceCanary(
+    baselineResults.map((result) => result.scorePayload),
+    candidateResults.map((result) => result.scorePayload),
+    options
+  );
+  return { evaluation, baselineResults, candidateResults };
 }
