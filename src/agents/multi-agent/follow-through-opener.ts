@@ -48,6 +48,7 @@ import { recordCheckInOutcome } from '../../services/outcomes/index.js';
 import { flagOn } from '../../config/env-flag.js';
 import { forgottenInProcess, isForgotten } from '../../memory/index.js';
 import { loadOpenerPick } from '../../services/follow-through/opener-pick.js';
+import { writeHeld } from '../../utils/minor-care.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'FollowThroughOpener' });
@@ -258,7 +259,7 @@ export function followThroughReplyListeners(deps: {
       raisedFor.delete(deps.userId); // one answer only
       const f = raised.followUp;
       const verdict = closeFromReply(transcript);
-      const outcome = outcomeOf(transcript);
+      const outcome = outcomeOf(transcript, deps.userId, deps.sessionId);
       if ((!verdict && !outcome) || !answersIt(transcript, f) || !deps.isOwner()) {
         log.info({ verdict, kind: f.kind }, 'FOLLOW_THROUGH_REPLY_KEPT_OPEN');
         return;
@@ -278,9 +279,14 @@ export function followThroughReplyListeners(deps: {
   };
 }
 
-/** LIFE_OUTCOME_LEDGER: what happened (kept, partly, not yet), read from the answer; off, null. */
-function outcomeOf(transcript: string): CheckInOutcome | null {
-  return flagOn('LIFE_OUTCOME_LEDGER') ? checkInOutcome(transcript) : null;
+/**
+ * LIFE_OUTCOME_LEDGER: what happened (kept, partly, not yet), read from the answer. Off, or on a
+ * call whose memory writes are held (minor care, crisis hold): null, so their words are not kept
+ * and only the verdict closes the follow-up, as before.
+ */
+function outcomeOf(transcript: string, userId: string, sessionId?: string): CheckInOutcome | null {
+  if (!flagOn('LIFE_OUTCOME_LEDGER') || writeHeld(userId, sessionId)) return null;
+  return checkInOutcome(transcript);
 }
 
 /** Adds the answer to the saved follow-up when there is an outcome to record. */

@@ -7,12 +7,34 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeFirestore } from '../../../services/stores/__tests__/fake-firestore.js';
 
-const fake = vi.hoisted(() => ({ db: null as unknown, owner: true }));
+const fake = vi.hoisted(() => ({
+  db: null as unknown,
+  owner: true,
+  held: false,
+  ledger: [] as unknown[],
+}));
 vi.mock('../../../utils/firestore-utils.js', () => ({ getFirestoreDb: () => fake.db }));
 vi.mock('../../voice-agent-entry/caller-recognition.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   sessionIsVerifiedOwner: () => fake.owner,
 }));
+vi.mock('../../../utils/minor-care.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../../utils/minor-care.js')>();
+  return {
+    ...real,
+    writeHeld: (...a: Parameters<typeof real.writeHeld>) => fake.held || real.writeHeld(...a),
+  };
+});
+vi.mock('../../../services/outcomes/index.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../../services/outcomes/index.js')>();
+  return {
+    ...real,
+    recordCheckInOutcome: (...a: Parameters<typeof real.recordCheckInOutcome>) => {
+      fake.ledger.push(a[0]);
+      return real.recordCheckInOutcome(...a);
+    },
+  };
+});
 
 import type { FollowUp, FollowUpStore } from '../../../services/follow-through/index.js';
 import { followUp } from '../../../services/follow-through/__tests__/fixtures.js';
@@ -47,6 +69,8 @@ beforeEach(() => {
   const f = fakeFirestore();
   fake.db = f.db;
   fake.owner = true;
+  fake.held = false;
+  fake.ledger = [];
   docs = f.docs;
   store = createFollowUpStore(f.db);
   clearRaisedFollowUps();
@@ -380,5 +404,20 @@ describe('the check-in records whether it happened (LIFE_OUTCOME_LEDGER)', () =>
     await guest.ferni('Did you call grandma?');
     await guest.caller('yeah I did');
     expect(doc(g.id)?.asks).toBeUndefined();
+  });
+
+  it('on, held call (minor care or crisis hold): closes as before, keeps no words, records nothing', async () => {
+    vi.stubEnv('LIFE_OUTCOME_LEDGER', 'on');
+    fake.held = true;
+    const row = await ask('yeah I did, called her at 555-0142');
+    expect(row).toMatchObject({ status: 'done' });
+    expect(row?.asks).toBeUndefined();
+    expect(fake.ledger).toEqual([]);
+  });
+
+  it('on, not held: the ledger is asked to record the outcome', async () => {
+    vi.stubEnv('LIFE_OUTCOME_LEDGER', 'on');
+    await ask('yeah I did');
+    expect(fake.ledger).toEqual([expect.objectContaining({ outcome: 'kept', sessionId: 's1' })]);
   });
 });
