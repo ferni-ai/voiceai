@@ -79,6 +79,11 @@ const dials: string[] = [];
 vi.mock('livekit-server-sdk', () => ({
   RoomServiceClient: class {
     async createRoom() {}
+    // The phone agent's line screen: a person picked up (self-call.ts ANSWERED_BY)
+    async listParticipants() {
+      return [{ attributes: { 'ferni.answeredBy': 'human' } }];
+    }
+    async deleteRoom() {}
   },
   AgentDispatchClient: class {
     async createDispatch() {}
@@ -107,6 +112,8 @@ const { callUserAdapter } = await import('../call-user-adapter.js');
 const { dialGatedSipParticipant } = await import('../delivery/index.js');
 const { placeSelfCall } = await import('../proactive-channels/self-call.js');
 const { scheduleProactiveCall } = await import('../conversational-calls.js');
+const { movingToPhone } = await import('../live-agent-call.js');
+type PhoneMove = Parameters<typeof movingToPhone>[0];
 
 const PHONE = '+15555550123';
 const callMe = (phoneNumber: string) =>
@@ -264,5 +271,77 @@ describe("Ferni's own calls to the member's number keep both holds (UNIFIED_ACTI
     const worded = { ...checkIn, reason: 'user_requested_call' };
     expect(await placeSelfCall(member(), PHONE, worded)).toBe('failed');
     expect(dials).toEqual([]);
+  });
+});
+
+describe('a call moved to the phone keeps both holds unless it is their own call me (UNIFIED_ACTION_GATE=on)', () => {
+  const moveDial = {
+    kind: 'promise',
+    reason: 'Moving us to the phone.',
+    sourceId: 'call-1',
+  } as const;
+  const moved = { ...moveDial, callMove: true, movedFrom: 'app-call-1' };
+  // A member per row: the gate's per-member call budget never decides a row.
+  let rows = 0;
+  const member = (): string => `move-${(rows += 1)}`;
+  const callMeMove = async (userId: string): Promise<unknown> => {
+    const placed = await callUserAdapter.call({
+      userId,
+      phoneNumber: PHONE,
+      message: 'Moving us to the phone.',
+      personaId: 'ferni',
+      handover: { conversationId: 'app-call-1' },
+    });
+    return (placed as { dial?: Promise<unknown> }).dial;
+  };
+
+  it('their own "call me" moved to the phone rings on a crisis signal', async () => {
+    expect(await callMeMove(member())).toBe('answered');
+    expect(dials).toEqual([PHONE]);
+  });
+
+  it('and on a minor hold alone', async () => {
+    reads.crisis = false;
+    reads.minor = true;
+    expect(await callMeMove(member())).toBe('answered');
+    expect(dials).toEqual([PHONE]);
+  });
+
+  it('an unmarked call moved to their own number is held on a crisis signal', async () => {
+    const userId = member();
+    const move: PhoneMove = {
+      userId,
+      conversationId: 'app-call-1',
+    };
+    await movingToPhone(move, async () =>
+      scheduleProactiveCall({
+        userId,
+        phoneNumber: PHONE,
+        message: 'Moving us to the phone.',
+        ssml: '<speak>Moving us to the phone.</speak>',
+        reason: 'user_requested_call',
+        personaId: 'ferni',
+      })
+    );
+    expect(await move.dial).toBe('failed');
+    expect(dials).toEqual([]);
+  });
+
+  it('a move dial to their own number is held on a crisis signal', async () => {
+    expect(await placeSelfCall(member(), PHONE, moved)).toBe('failed');
+    expect(dials).toEqual([]);
+  });
+
+  it('and on a minor hold alone', async () => {
+    reads.crisis = false;
+    reads.minor = true;
+    expect(await placeSelfCall(member(), PHONE, moved)).toBe('failed');
+    expect(dials).toEqual([]);
+  });
+
+  it('with neither hold the same move dial rings', async () => {
+    reads.crisis = false;
+    expect(await placeSelfCall(member(), PHONE, moved)).toBe('answered');
+    expect(dials).toEqual([PHONE]);
   });
 });
