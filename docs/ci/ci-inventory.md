@@ -123,11 +123,11 @@ This document provides a complete inventory of all GitHub Actions workflows in t
 
 ### deploy-worker.yml
 
-**Purpose:** Deploy background workers
+**Purpose:** Build both worker images; deploy the Pub/Sub worker (manual)
 
 | Property | Value |
 |----------|-------|
-| Trigger | Manual |
+| Trigger | Push to main touching an image input; PR touching a Dockerfile or dependency input (not src/** or design-system/**); manual deploy |
 | Runner | ubuntu-latest |
 | Duration | ~8 min |
 
