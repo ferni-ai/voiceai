@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { CONSENT_SPEAKER_MATCH, speakerRefusal, type SpeakerPrint } from '../consent-speaker.js';
+import { speakerRefusal, type SpeakerPrint } from '../consent-speaker.js';
 import { sampleRefusal, type VoiceConsentRecord } from '../voice-consent-record.js';
 
+/** The rule under test: same speaker at cosine 0.6 or more. */
+const CONSENT_SPEAKER_MATCH = 0.6;
 const neural = (vector: number[]): SpeakerPrint => ({ vector, method: 'neural' });
 /** A unit vector at `cos` to [1, 0, 0]. */
 const at = (cos: number): SpeakerPrint => neural([cos, Math.sqrt(1 - cos * cos), 0]);

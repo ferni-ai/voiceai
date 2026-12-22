@@ -1,10 +1,15 @@
 /**
- * Decoding browser recordings for speaker prints, with the real ffmpeg (skipped where
- * it isn't installed; the UI server image installs it).
+ * Speaker prints of browser recordings: decoded by the real ffmpeg (skipped where it
+ * isn't installed; the UI server image installs it), embedded by the speaker model,
+ * which is stubbed here to see the samples it is handed.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
-import { describe, expect, it } from 'vitest';
-import { decodeToMono16k, speakerPrintOf } from '../speaker-print.js';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { extractSpeakerEmbedding } = vi.hoisted(() => ({ extractSpeakerEmbedding: vi.fn() }));
+vi.mock('../../voice-memory-enhanced.js', () => ({ extractSpeakerEmbedding }));
+
+const { speakerPrintOf } = await import('../speaker-print.js');
 
 const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
 
@@ -22,28 +27,40 @@ function tone(seconds: number, format: 'webm' | 'wav'): Buffer {
   );
 }
 
-describe.skipIf(!hasFfmpeg)('decodeToMono16k', () => {
-  it('decodes a webm/opus recording to 16 kHz mono samples', async () => {
-    const samples = await decodeToMono16k(tone(2, 'webm'));
-    expect(samples).not.toBeNull();
-    expect(samples!.length).toBeGreaterThan(16_000 * 1.9);
-    expect(samples!.length).toBeLessThan(16_000 * 2.1);
-    expect(Math.max(...samples!.slice(4000, 8000))).toBeGreaterThan(0.1); // lavfi's sine is at 1/8 full scale;
-  });
+/** The samples the model was handed on its last call. */
+const embedded = (): Float32Array => extractSpeakerEmbedding.mock.calls.at(-1)?.[0] as Float32Array;
 
-  it('keeps only the first 30 seconds', async () => {
-    const samples = await decodeToMono16k(tone(35, 'wav'));
-    expect(samples!.length).toBe(16_000 * 30);
-  });
-
-  it('gives null for audio it cannot read, and for a missing ffmpeg', async () => {
-    expect(await decodeToMono16k(Buffer.from('not audio at all'))).toBeNull();
-    expect(await decodeToMono16k(tone(1, 'wav'), 'ffmpeg-not-installed')).toBeNull();
+beforeEach(() => {
+  extractSpeakerEmbedding.mockReset();
+  extractSpeakerEmbedding.mockResolvedValue({
+    vector: new Float32Array([0.6, 0.8]),
+    method: 'neural',
+    confidence: 0.95,
+    timestamp: new Date(),
   });
 });
 
-describe('speakerPrintOf', () => {
-  it('resolves null, never rejects, for audio that cannot be printed', async () => {
+describe.skipIf(!hasFfmpeg)('speakerPrintOf', () => {
+  it('embeds a webm/opus recording as 16 kHz mono samples', async () => {
+    const print = await speakerPrintOf(tone(2, 'webm'));
+    expect(print?.method).toBe('neural');
+    expect(print?.vector[0]).toBeCloseTo(0.6);
+    expect(print?.vector[1]).toBeCloseTo(0.8);
+    const samples = embedded();
+    expect(samples.length).toBeGreaterThan(16_000 * 1.9);
+    expect(samples.length).toBeLessThan(16_000 * 2.1);
+    expect(Math.max(...samples.slice(4000, 8000))).toBeGreaterThan(0.1); // lavfi sine: 1/8 scale
+  });
+
+  it('embeds only the first 30 seconds', async () => {
+    await speakerPrintOf(tone(35, 'wav'));
+    expect(embedded().length).toBe(16_000 * 30);
+  });
+
+  it('resolves null, never rejects, for audio it cannot read or a model that throws', async () => {
     await expect(speakerPrintOf(Buffer.from('not audio at all'))).resolves.toBeNull();
+    expect(extractSpeakerEmbedding).not.toHaveBeenCalled();
+    extractSpeakerEmbedding.mockRejectedValueOnce(new Error('model gone'));
+    await expect(speakerPrintOf(tone(1, 'wav'))).resolves.toBeNull();
   });
 });

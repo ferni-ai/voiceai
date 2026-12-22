@@ -20,7 +20,7 @@ export interface SpeakerPrint {
  * enrollment floor (0.5) and below its default (0.7), because the consent and the
  * samples are separate recordings of different text; calibrate on dev before prod.
  */
-export const CONSENT_SPEAKER_MATCH = 0.6;
+const CONSENT_SPEAKER_MATCH = 0.6;
 
 export type SpeakerRefusal = 'speaker_check_unavailable' | 'speaker_mismatch';
 

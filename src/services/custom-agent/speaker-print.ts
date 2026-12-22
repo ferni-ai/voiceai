@@ -12,7 +12,8 @@
 
 import { spawn } from 'node:child_process';
 import { createLogger } from '../../utils/safe-logger.js';
-import { extractSpeakerEmbedding } from '../voice-memory/index.js';
+// eslint-disable-next-line no-restricted-imports -- ESM NodeNext has no path aliases
+import { extractSpeakerEmbedding } from '../voice-memory-enhanced.js';
 import type { SpeakerPrint } from './domain/consent-speaker.js';
 
 const log = createLogger({ module: 'SpeakerPrint' });
@@ -22,11 +23,11 @@ const MAX_SECONDS = 30;
 const DECODE_TIMEOUT_MS = 20_000;
 
 /** Decodes any audio ffmpeg reads into 16 kHz mono float samples, or null. */
-export function decodeToMono16k(audio: Buffer, ffmpeg = 'ffmpeg'): Promise<Float32Array | null> {
+function decodeToMono16k(audio: Buffer): Promise<Float32Array | null> {
   return new Promise((resolve) => {
     const args = ['-loglevel', 'error', '-i', 'pipe:0', '-t', String(MAX_SECONDS)];
     args.push('-ac', '1', '-ar', String(SAMPLE_RATE), '-f', 'f32le', 'pipe:1');
-    const child = spawn(ffmpeg, args, { stdio: ['pipe', 'pipe', 'pipe'] });
+    const child = spawn('ffmpeg', args, { stdio: ['pipe', 'pipe', 'pipe'] });
     const chunks: Buffer[] = [];
     let settled = false;
     const finish = (samples: Float32Array | null, why?: string): void => {
