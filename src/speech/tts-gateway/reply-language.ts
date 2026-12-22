@@ -69,7 +69,7 @@ export function inReplyLanguage<C extends object, P extends object>(
     provider: overriding(provider, {
       synthesize: withLanguage,
       synthesizeStreaming: withLanguage,
-      openReplyStream: (own) => (voiceId) => own(voiceId, language),
+      openReplyStream: (own) => (voiceId, _lang, sessionId) => own(voiceId, language, sessionId),
     }),
   };
 }

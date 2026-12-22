@@ -1,7 +1,9 @@
 import FerniDesign
 import FerniKit
 import FerniVoice
+import PhotosUI
 import SwiftUI
+import UIKit
 
 /// Ferni's face. While Ferni talks, a tap (or VoiceOver's "Interrupt") asks
 /// Ferni to stop; that is the avatar's only gesture.
@@ -17,6 +19,7 @@ struct CallAvatar: View {
     var body: some View {
         let avatar = call.avatar
         let speaking = avatar.pose == .speaking
+        let crisis = CrisisMarker.thisCall || CrisisMarker.latestCallHadCrisis
         AvatarView(
             persona: WindowPersona(personaId: avatar.personaID),
             expression: avatar.expression,
@@ -25,12 +28,16 @@ struct CallAvatar: View {
             covered: covered,
             wake: wake,
             personSpeaking: call.isUserSpeaking,
-            crisisSuppressed: CrisisMarker.thisCall || CrisisMarker.latestCallHadCrisis,
+            crisisSuppressed: crisis,
             level: { [level = call.agentLevel] in level.level },
             onCue: onCue,
             isSuppressed: { CrisisMarker.thisCall || CrisisMarker.latestCallHadCrisis },
             livingCraftEnabled: LivingCraftFlag.isOn(),
-            playDelightEnabled: PlayArcadeFlag.isOn()
+            playDelightEnabled: FocusFilterPostureStore().playfulCuesAllowed(
+                playDelightEnabled: PlayArcadeFlag.isOn(),
+                hadCrisis: crisis
+            ),
+            audioEnvelopeSpringEnabled: AudioEnvelopeSpringFlag.isOn()
         )
         // AvatarView's own shape (Ferni, not his whole square) is the hit area
         // for this tap too; an outer shape here would replace it.
@@ -39,6 +46,18 @@ struct CallAvatar: View {
         .accessibilityActions {
             if speaking {
                 Button("Interrupt") { Task { await call.interrupt() } }
+            }
+        }
+        .onChange(of: call.phase) { _, phase in
+            if phase == .live {
+                call.startAirPodsSpatialPose(enabled: SpatialPoseFlag.isOn())
+            } else {
+                call.stopAirPodsSpatialPose()
+            }
+        }
+        .onChange(of: crisis) { _, isCrisis in
+            if isCrisis {
+                Task { await call.recenterSpatialPose(enabled: SpatialPoseFlag.isOn()) }
             }
         }
     }
@@ -212,6 +231,14 @@ struct CallControls: View {
                     .accessibilityLabel([.live, .reconnecting, .rejoining].contains(call.phase) ? "End call" : "Cancel")
                     .keyboardShortcut(".", modifiers: .command)
 
+                    if SensorPackGate.isLiveKitVisionEnabled(),
+                       call.phase == .live,
+                       !CrisisMarker.thisCall,
+                       !CrisisMarker.latestCallHadCrisis {
+                        ShowFerniVisionButton(call: call)
+                            .glassEffectID("vision", in: glass)
+                    }
+
                     circle("ellipsis", muted: false, label: "More", action: more)
                         .glassEffectID("right", in: glass)
                 } else {
@@ -232,6 +259,9 @@ struct CallControls: View {
             }
         }
         .animation(.spring(response: 0.45, dampingFraction: 0.55), value: call.isActive)
+        .onChange(of: call.phase) { _, phase in
+            if phase != .live { call.stopLiveVision() }
+        }
         .padding(.horizontal, FerniSpace.rest)
         .padding(.bottom, FerniSpace.pause)
     }
@@ -255,6 +285,64 @@ struct CallControls: View {
         case .failed: String(localized: "Try again")
         default: String(localized: "Talk to \(PersonaRegistry.get(team.chosen).name)")
         }
+    }
+}
+
+/// Opt-in "Show Ferni" ephemeral visual picker (`LIVEKIT_VISION_TRACK`, off by default).
+/// Uses the out-of-process system `PhotosPicker` (zero extra Info.plist permission strings),
+/// scales the chosen frame strictly in memory to `<= 1024 px` JPEG (`<= 330 KB`), and sends
+/// it over the live room without ever saving to disk.
+private struct ShowFerniVisionButton: View {
+    let call: CallSession
+    @State private var selectedItem: PhotosPickerItem?
+
+    var body: some View {
+        PhotosPicker(selection: $selectedItem, matching: .images) {
+            Image(systemName: "eye.fill")
+                .font(.title2)
+                .foregroundStyle(FerniColor.textPrimary)
+                .frame(width: 60, height: 60)
+                .contentShape(.circle)
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .circle)
+        .accessibilityLabel("Show Ferni")
+        .accessibilityHint("Shares one photo in memory for this moment only")
+        .onChange(of: selectedItem) { _, item in
+            guard let item else { return }
+            selectedItem = nil
+            Task {
+                guard let raw = try? await item.loadTransferable(type: Data.self),
+                      let jpeg = Self.encodeEphemeralJPEG(from: raw) else { return }
+                await call.sendLiveVisionFrame(
+                    data: jpeg,
+                    mimeType: "image/jpeg",
+                    source: .photo,
+                    enabled: SensorPackGate.isLiveKitVisionEnabled()
+                )
+            }
+        }
+    }
+
+    private static func encodeEphemeralJPEG(from raw: Data) -> Data? {
+        guard let image = UIImage(data: raw) else { return nil }
+        let maxSide: CGFloat = 1024
+        let size = image.size
+        guard size.width > 0, size.height > 0 else { return nil }
+        let scale = min(1.0, maxSide / max(size.width, size.height))
+        let target = CGSize(width: (size.width * scale).rounded(), height: (size.height * scale).rounded())
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1.0
+        let rendered = UIGraphicsImageRenderer(size: target, format: format).image { _ in
+            image.draw(in: CGRect(origin: .zero, size: target))
+        }
+        if let high = rendered.jpegData(compressionQuality: 0.65), high.count <= 325_000 {
+            return high
+        }
+        if let compact = rendered.jpegData(compressionQuality: 0.42), compact.count <= 325_000 {
+            return compact
+        }
+        return nil
     }
 }
 

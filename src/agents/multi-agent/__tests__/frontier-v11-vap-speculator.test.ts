@@ -89,7 +89,7 @@ describe('Frontier v11 VAP Pre-EOT Speculator & 8/8 vsHuman Cadence', () => {
       isFinal: true,
     });
     expect(spec?.onSpeculativeTurnShift(vapProj(0.71, 0.1), Date.now())).toBe(true);
-    expect(appliedDelays.at(-1)).toBe(100);
+    expect(appliedDelays.at(-1)).toBe(60);
     emitter.emit('metrics_collected', {
       metrics: { type: 'eou_metrics', lastSpeakingTimeMs: Date.now() - 500 },
     });

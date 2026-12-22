@@ -205,7 +205,7 @@ describe('Frontier v18: Sub-1s Fast-Lane, Sonic-3.6 Micro-Prosody & Multi-Speake
     // High-confidence punctuated interim (>= 5 words, pShift >= 0.78) boosts pre-EOT early!
     spec?.observeTranscript('She looked me dead in the eye.', false);
     expect(spec?.onSpeculativeTurnShift(vapProj(0.82), 1200)).toBe(true);
-    expect(delays.at(-1)).toBe(100);
+    expect(delays.at(-1)).toBe(60);
   });
 
   it('E2E 3: SONIC_MICRO_DISFLUENCY adds organic thinking beats and Sonic-3.6 laughter with 0 caption leaks, failing closed on heavy turns', async () => {
