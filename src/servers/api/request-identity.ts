@@ -91,7 +91,9 @@ export async function bindVerifiedIdentity(
   if (auth?.isAdmin) {
     rememberVerifiedAdmin(req);
     const target = url.searchParams.get('userId') || req.headers['x-user-id'];
-    if (!target && uid) req.headers['x-firebase-uid'] = uid;
+    // The web app sends its own uid as x-user-id on every call, so an admin
+    // naming themself is acting as themself, not for a target.
+    if (uid && (!target || target === uid)) req.headers['x-firebase-uid'] = uid;
     return uid;
   }
 
