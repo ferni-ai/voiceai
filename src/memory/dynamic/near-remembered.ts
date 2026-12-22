@@ -14,7 +14,7 @@
 import { forgetTokens } from '../domain/forgotten.js';
 
 /** At most this many lines: enough to ask "which one?", few enough to say aloud. */
-export const MAX_NEAR = 3;
+const MAX_NEAR = 3;
 
 /** The extractor's and recall's names for the caller themself (session-recall.ts). */
 const SELF = /^(?:speaker|user|me)$/i;

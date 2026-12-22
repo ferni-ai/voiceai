@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_NEAR, nearRemembered, quotableLine } from '../near-remembered.js';
+import { nearRemembered, quotableLine } from '../near-remembered.js';
 
 const fact = (entityName: string, key: string, value: string) => ({
   data: { entityName, key, value },
@@ -20,9 +20,9 @@ describe('nearRemembered', () => {
     expect(nearRemembered(facts, ['the dog'])).toEqual(['Rex: species = dog']);
   });
 
-  it('at most MAX_NEAR lines, and none for words that say nothing', () => {
+  it('at most 3 lines, and none for words that say nothing', () => {
     const facts = ['a', 'b', 'c', 'd', 'e'].map((k) => fact('Mom', k, 'Florida'));
-    expect(nearRemembered(facts, ['Florida'])).toHaveLength(MAX_NEAR);
+    expect(nearRemembered(facts, ['Florida'])).toHaveLength(3);
     expect(nearRemembered(facts, ['that thing I said'])).toEqual([]);
   });
 
