@@ -18,7 +18,7 @@ import { createLogger } from '../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'ReplyToneSignal' });
 
-export const REPLY_TONE_MESSAGE = 'reply_tone';
+const REPLY_TONE_MESSAGE = 'reply_tone';
 
 export interface ReplyTone {
   emotion?: string;

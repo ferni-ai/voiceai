@@ -229,4 +229,92 @@ describe('frontier v52: playout-clock-synced Rust SubbandAec', () => {
     expect(seen[0]?.samplesPerChannel).toBe(320);
     expect(seen[0]?.data[0]).toBe(3333);
   });
+
+  it('4. Opus-phase-immune GateV0 envelope suppression silences phase-scrambled -18 dB speakerphone echo + tail and passes double-talk', async () => {
+    vi.useFakeTimers({ toFake: ['performance'] });
+    const roomSource = new FakeAudioSource();
+    const session: {
+      agentState: string;
+      output: { audio: unknown };
+      on: ReturnType<typeof vi.fn>;
+    } = {
+      agentState: 'speaking',
+      output: { audio: { nextInChain: { audioSource: roomSource } } },
+      on: vi.fn(),
+    };
+
+    installSelfVoiceGate(
+      {
+        session,
+        sessionWithEvents: session,
+        sessionId: 'sess-v53-opus-echo',
+        userId: 'user-v53',
+        sessionEventHandlers: [],
+        cleanupFunctions: [],
+      } as never,
+      { RUST_SUBBAND_AEC: 'on', RUST_ACOUSTIC_EOT: 'on' }
+    );
+
+    const plane = getSessionHumanAudioPlane(session);
+    expect(plane).toBeDefined();
+    if (!plane) return;
+    // Simulate Opus MDCT phase scrambling where phase-coherent NLMS fails open (wouldSuppress=false).
+    plane.ingestMicFrame = (f: AudioFrame) => ({
+      cleanedFrame: f,
+      report: null,
+      vapProjection: null,
+      pGenuine: 0.9,
+      isDoubleTalk: false,
+      wouldSuppress: false,
+    });
+
+    // Burst 2.8 s of modulated speech bursts ALL AT ONCE at t=0 (10x Sonic TTS speed).
+    let seed = 7;
+    const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
+    const hopAmps: number[] = [];
+    await Promise.all(
+      Array.from({ length: 280 }, (_, h) => {
+        const amp = h % 37 < 22 ? 5000 + 3500 * Math.sin(h * 0.6) : 0;
+        hopAmps.push(amp);
+        const ref = new Int16Array(160).map(() => Math.round(rand() * amp));
+        return roomSource.captureFrame(new AudioFrame(ref, 16_000, 1, 160));
+      })
+    );
+
+    const backchannel = { processAudioFrame: vi.fn() };
+    const echoDelayHops = 16; // 160 ms speakerphone lag
+    let suppressedEchoHops = 0;
+    let suppressedTailHops = 0;
+    let passedDoubleTalkHops = 0;
+
+    // Walk 310 hops (3.1 s):
+    // - Hops 160..220: pure phase-scrambled -18 dB echo (independent noise carrier!) -> MUST SUPPRESS
+    // - Hops 225..245: loud caller double-talk (+18 dB over echo) -> MUST PASS
+    // - Hops 280..295: post-speech echo tail (agentState='listening') -> MUST SUPPRESS
+    for (let h = 0; h < 310; h++) {
+      vi.advanceTimersByTime(10);
+      session.agentState = h < 280 ? 'speaking' : 'listening';
+      const delayedAmp = h >= echoDelayHops ? (hopAmps[h - echoDelayHops] ?? 0) : 0;
+      const isDoubleTalk = h >= 225 && h < 245;
+      const mic = new Int16Array(160).map((_, i) => {
+        // Phase-scrambled echo: same 10 ms envelope (-18 dB = /8) with fresh uncorrelated waveform!
+        const echoSample = rand() * (delayedAmp / 8);
+        const callerSample = isDoubleTalk
+          ? Math.sin((2 * Math.PI * 480 * (h * 160 + i)) / 16_000) * 11_000
+          : 0;
+        return Math.round(echoSample + callerSample + rand() * 15);
+      });
+      const inFrame = new AudioFrame(mic, 16_000, 1, 160);
+      const outFrame = micFrameTap(session, inFrame, backchannel);
+      const zeroed = outFrame !== inFrame && outFrame.data.every((s) => s === 0);
+
+      if (h >= 160 && h < 220 && delayedAmp > 0 && zeroed) suppressedEchoHops += 1;
+      if (isDoubleTalk && !zeroed) passedDoubleTalkHops += 1;
+      if (h >= 280 && h < 295 && delayedAmp > 0 && zeroed) suppressedTailHops += 1;
+    }
+
+    expect(suppressedEchoHops).toBeGreaterThanOrEqual(30);
+    expect(suppressedTailHops).toBeGreaterThanOrEqual(6);
+    expect(passedDoubleTalkHops).toBeGreaterThanOrEqual(18);
+  });
 });
