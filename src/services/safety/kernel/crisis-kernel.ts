@@ -136,35 +136,28 @@ export function readTurn(input: SafetyTurnInput): SafetyRead {
 }
 
 /**
- * Strictly monotone never-lower merge of two SafetyReads.
- * Always keeps the highest C-SSRS tier, highest severity, union of indicators,
- * and self-risk over third-party when tied at crisis level.
+ * Strictly monotone never-lower merge of two SafetyReads: the highest severity, a crisis read if
+ * either is one, and the higher read's indicators as they stand plus any new ones from the other.
+ * Whom the risk is about and the script (its 988 line) come whole from the higher read and, on a
+ * tie, from `secondary`, the later read: raisedTo passes the read main decided from there, so the
+ * kernel never moves one of its fields.
  */
 export function mergeSafetyReads(primary: SafetyRead, secondary: SafetyRead): SafetyRead {
+  const tierGap = TIER_RANK[primary.tier] - TIER_RANK[secondary.tier];
   const primaryHigher =
-    TIER_RANK[primary.tier] > TIER_RANK[secondary.tier] ||
-    (TIER_RANK[primary.tier] === TIER_RANK[secondary.tier] &&
-      primary.detection.severity >= secondary.detection.severity);
+    tierGap > 0 || (tierGap === 0 && primary.detection.severity > secondary.detection.severity);
   const winner = primaryHigher ? primary : secondary;
   const other = primaryHigher ? secondary : primary;
-  const indicators = [...new Set([...winner.detection.indicators, ...other.detection.indicators])];
-  const isCrisis = winner.detection.isCrisis || other.detection.isCrisis;
-  const severity = Math.max(winner.detection.severity, other.detection.severity);
-  const subject: CrisisSubject | undefined =
-    winner.detection.isCrisis && other.detection.isCrisis
-      ? winner.detection.subject === 'self' || other.detection.subject === 'self'
-        ? 'self'
-        : (winner.detection.subject ?? other.detection.subject)
-      : winner.detection.isCrisis
-        ? winner.detection.subject
-        : other.detection.subject;
   const mergedDetection: CrisisDetectionResult = {
     ...winner.detection,
-    isCrisis,
-    severity,
-    indicators,
-    ...(subject ? { subject } : {}),
-    suggestedResponse: winner.detection.suggestedResponse ?? other.detection.suggestedResponse,
+    isCrisis: winner.detection.isCrisis || other.detection.isCrisis,
+    severity: Math.max(winner.detection.severity, other.detection.severity),
+    indicators: [
+      ...winner.detection.indicators,
+      ...[...new Set(other.detection.indicators)].filter(
+        (i) => !winner.detection.indicators.includes(i)
+      ),
+    ],
   };
   return readFromDetection(mergedDetection, {
     callPriorRisk: TIER_RANK[winner.tier] >= TIER_RANK.T1_HEAVY_DISTRESS,
