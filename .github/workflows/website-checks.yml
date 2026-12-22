@@ -6,7 +6,8 @@ name: Website checks
 # comparison of every page (e2e/website-visual.spec.ts), which runs only here.
 # The style-diff job compares every page's computed colours with the base
 # branch's build and audits the dark-mode stylesheets
-# (e2e/website-style-diff.spec.ts).
+# (e2e/website-style-diff.spec.ts). Its differences are report-only; it fails
+# when the comparison didn't happen (scripts/ci/website-style-diff-gate.mjs).
 #
 # Everything runs in the Playwright image the approved screenshots were taken
 # in, so Chromium and the fonts match them. Run it by hand on a branch with
@@ -29,6 +30,7 @@ on:
       - 'e2e/night-ink-website.spec.ts'
       - 'e2e/built-site-server.ts'
       - 'e2e/website-style-diff-report.ts'
+      - 'scripts/ci/website-style-diff-gate.mjs'
       - 'e2e/website-night.ts'
       - 'e2e/__screenshots__/website-visual/**'
       - '.github/workflows/website-checks.yml'
@@ -122,11 +124,13 @@ jobs:
           path: e2e/__screenshots__/website-visual/
           retention-days: 14
 
-  # Report-only, except on a PR labelled theme:refactor, which must leave
-  # every light-mode computed colour unchanged. The label is read when the
-  # job runs, so after adding it, re-run the job.
+  # The differences are report-only: a website PR that means to look different
+  # shows them. The job fails when the comparison didn't happen (no report, or a
+  # built page that wasn't read), label or not, and on a PR labelled
+  # theme:refactor, which must leave every light-mode computed colour unchanged.
+  # The label is read when the job runs, so after adding it, re-run the job.
   style-diff:
-    name: Computed-style diff
+    name: Computed-style diff (report-only)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     container:
@@ -170,7 +174,7 @@ jobs:
           echo "$RUNNER_TEMP/pw/node_modules/.bin" >> "$GITHUB_PATH"
 
       # Writes the report and the job summary. A page that can't be read
-      # leaves this step red without failing the job.
+      # leaves this step red; the gate step below fails the job for it.
       - name: Compare computed styles with the base
         continue-on-error: true
         run: playwright test -c apps/website/ferni-website/playwright.style-diff.config.ts
@@ -183,31 +187,10 @@ jobs:
           path: apps/website/ferni-website/style-diff-report/
           retention-days: 14
 
-      - name: Require identical light mode on theme:refactor PRs
-        if: ${{ github.event_name == 'pull_request' }}
+      # Red when the report is missing or a page wasn't read, label or not; on a
+      # theme:refactor PR also when light mode changed. Labels are read on PRs only.
+      - name: Fail when the comparison didn't happen (or theme:refactor changes light mode)
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          LABELS_URL: ${{ github.api_url }}/repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/labels
-        run: |
-          node --input-type=module -e '
-            import { existsSync, readFileSync } from "node:fs";
-            const response = await fetch(process.env.LABELS_URL, {
-              headers: { authorization: `Bearer ${process.env.GITHUB_TOKEN}`, accept: "application/vnd.github+json" },
-            });
-            if (!response.ok) throw new Error(`labels: HTTP ${response.status}`);
-            const labels = (await response.json()).map((label) => label.name);
-            if (!labels.includes("theme:refactor")) process.exit(0);
-            const reportPath = "apps/website/ferni-website/style-diff-report/report.json";
-            if (!existsSync(reportPath)) {
-              console.log("::error::theme:refactor PR has no style-diff report; the comparison step failed before writing it. See its log.");
-              process.exit(1);
-            }
-            const report = JSON.parse(readFileSync(reportPath, "utf8"));
-            const light = report.totals.light;
-            const unread = report.pages.unread.length;
-            if (light.differences > 0 || unread > 0) {
-              console.log(`::error::theme:refactor PR changes light mode: ${light.differences} element differences on ${light.pagesWithDifferences} pages, ${unread} pages unread. See the job summary.`);
-              process.exit(1);
-            }
-            console.log("Light mode is identical on every page.");
-          '
+          LABELS_URL: ${{ github.event_name == 'pull_request' && format('{0}/repos/{1}/issues/{2}/labels', github.api_url, github.repository, github.event.pull_request.number) || '' }}
+        run: node scripts/ci/website-style-diff-gate.mjs apps/website/ferni-website/style-diff-report/report.json
