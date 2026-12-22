@@ -145,7 +145,7 @@ describe('website-checks.yml style-diff job', () => {
     expect(steps[gate]['continue-on-error']).toBeUndefined();
   });
 
-  it("keeps the gate step's exit code: no || true, || : or set +e", () => {
+  it("keeps the gate step's exit code (no error-swallowing suffix)", () => {
     const gate = steps.find((s) => s.run?.includes('scripts/ci/website-style-diff-gate.mjs'));
     expect(gate?.run).toBeDefined();
     expect(gate?.run).not.toMatch(/\|\|\s*(true|:)|set\s+\+e|;\s*exit\s+0/);
