@@ -231,11 +231,7 @@ export function createHumanAudioPlane(
     flags
   );
   const rustMicLoop = createRustDirectMicLoop({
-    client: options.binaryMediaPlaneClient ?? null,
-    onRustHardCut: () => {
-      mixer?.setOverlapState('confirmed_interrupt');
-      options.onRustHardCut?.();
-    },
+    getClient: options.getBinaryMediaPlaneClient,
     env: options.env,
   });
   const micDeps: MicDispatchDeps = {

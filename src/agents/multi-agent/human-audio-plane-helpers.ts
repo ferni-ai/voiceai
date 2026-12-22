@@ -90,8 +90,11 @@ export interface HumanAudioPlaneOptions {
   readonly onFrameMixed?: (frame: AudioFrame) => void | Promise<void>;
   readonly onSpeculativeTurnShift?: (projection: VapProjectionReport) => void;
   readonly onBackchannelWindow?: (projection: VapProjectionReport) => void;
-  readonly binaryMediaPlaneClient?: Pick<BinaryMediaPlaneClient, 'pushMicPcm'> | null;
-  readonly onRustHardCut?: () => void;
+  /**
+   * The session's binary Rust media-plane client; null until its sidecar has started.
+   * The sidecar starts after the plane is built, so the loop reads this per frame.
+   */
+  readonly getBinaryMediaPlaneClient?: () => Pick<BinaryMediaPlaneClient, 'pushMicPcm'> | null;
   readonly perceptionOptions?: HumanPerceptionOptions;
   readonly vapOptions?: VapProjectionOptions;
   readonly mixerOptions?: Omit<
