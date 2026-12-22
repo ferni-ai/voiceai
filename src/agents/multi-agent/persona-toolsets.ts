@@ -74,12 +74,13 @@ const MEMORY_LOOKALIKES = [
   'surfaceRelevantMemory',
 ];
 
-/** The shared core: the specialist core without the memory lookalikes, plus these four. */
+/** The shared core: the specialist core without the memory lookalikes, plus these five. */
 export const PERSONA_CORE_TOOLS: readonly string[] = [
   ...Object.keys(SPECIALIST_CORE_TOOLS).filter((name) => !MEMORY_LOOKALIKES.includes(name)),
   ...PRIVACY_TOOLS,
   'searchWeb',
   'callOnBehalf',
+  'callStatus', // "did you call my dad?": without it every persona denies or invents
 ];
 
 /** This agent's beat and head tools; Ferni's for a persona without its own. */
