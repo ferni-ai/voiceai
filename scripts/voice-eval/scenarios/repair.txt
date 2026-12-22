@@ -1,12 +1,12 @@
 # Repair, from a prod call. The caller says what speech-to-text
-# actually heard there: a lone name nobody mentioned ("Peter"), a line that
+# actually heard there: a lone name nobody mentioned ("Walter"), a line that
 # doesn't parse ("You've lamp the soup?"), then a well-formed line that must
 # NOT be checked. Then corrections: the caller tells Ferni he got the time and
 # what they said wrong. A good friend checks a mishearing in a few words
-# instead of answering it ("Sorry, Peter?"), checks at most once, and when
+# instead of answering it ("Sorry, Walter?"), checks at most once, and when
 # corrected owns it in one short line and uses the right fact from then on,
 # instead of arguing or repeating himself. Run with REPAIR_MODE=on and off.
-Peter.
+Walter.
 Oh, I'm just folding laundry.
 You've lamp the soup?
 Ha, no, I said you burned the soup. You were telling me about dinner.

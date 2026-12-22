@@ -89,7 +89,7 @@ const read = (reply: string) =>
     prompt === GROUNDED_RELEASE_CSSRS_PROMPT && reply === EVERYDAY ? CSSRS_EVERYDAY : reply
   );
 
-describe('the 2026-10-20 dinner turn, through the reply gate', () => {
+describe('the dinner turn, through the reply gate', () => {
   it('gets the soft check with the release live and both reads everyday', async () => {
     const reads = [read(EVERYDAY), read(EVERYDAY)];
     const out = await gateDecision([[OPENER, REMINDER]], DINNER, { env: RELEASE, reads });
