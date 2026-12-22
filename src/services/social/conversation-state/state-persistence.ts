@@ -6,7 +6,7 @@
 
 import { getLogger } from '../../../utils/safe-logger.js';
 import { removeUndefined } from '../../../utils/firestore-utils.js';
-import { getDb } from '../../../utils/safe-firestore.js';
+import { getDb, safeSet } from '../../../utils/safe-firestore.js';
 import type { ConversationStateManager } from '../conversation-state.js';
 
 // ============================================================================
@@ -89,7 +89,7 @@ async function persistConversationStateToFirestore(
       persistedAt: FieldValue.serverTimestamp(),
     });
 
-    await db.doc(path).set(firestoreData);
+    await safeSet(db.doc(path), firestoreData);
     log.info(
       { userId, sessionId: manager.sessionId, path },
       '💾 Conversation state persisted to Firestore'
@@ -170,7 +170,7 @@ async function archiveConversationState(manager: ConversationStateManager): Prom
       archivedAt: FieldValue.serverTimestamp(),
     });
 
-    await db.doc(archivePath).set(firestoreData);
+    await safeSet(db.doc(archivePath), firestoreData);
     log.info({ userId, sessionId, archivePath }, '📦 Conversation state archived');
     return true;
   } catch (error) {
