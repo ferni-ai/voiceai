@@ -151,31 +151,17 @@ describe('the upcoming item reader', () => {
   });
 });
 
-describe('Settings tab with markup in the saved quiet hours', () => {
-  it('keeps the server value inside its input when the panel redraws', async () => {
+describe('Quiet hours (Seth, 2026-12-22: one place)', () => {
+  it('are set in How I reach you, not with a second pair of times here', async () => {
+    const openContactSettings = vi.fn();
+    vi.doMock('../../src/ui/lazy-screens.js', () => ({ openContactSettings }));
     await open('settings');
-    apiGet.mockImplementation(async (url: string) =>
-      url === '/api/user/preferences'
-        ? {
-            ok: true,
-            status: 200,
-            data: {
-              success: true,
-              preferences: { quietHoursStart: BREAKOUT, quietHoursEnd: '07:00' },
-            },
-          }
-        : { ok: true, status: 200, data: { upcoming: [] } }
-    );
-    const { showNotificationSettings } = await import('../../src/ui/notification-settings.ui.js');
-    showNotificationSettings({ tab: 'settings' });
-    await flush();
-    // switching tabs redraws the settings tab from the values loaded above
-    panel().querySelector<HTMLElement>('[data-tab="upcoming"]')!.click();
-    panel().querySelector<HTMLElement>('[data-tab="settings"]')!.click();
 
-    expect(injected(panel())).toEqual([]);
-    expect(panel().querySelectorAll('input[type="time"]')).toHaveLength(2);
-    expect(panel().querySelector<HTMLInputElement>('#quiet-end')?.value).toBe('07:00');
+    expect(panel().querySelectorAll('input[type="time"]')).toHaveLength(0);
+    panel().querySelector<HTMLElement>('[data-action="open-quiet-hours"]')!.click();
+    await flush();
+    expect(openContactSettings).toHaveBeenCalledTimes(1);
+    expect(apiGet).not.toHaveBeenCalledWith('/api/user/preferences');
   });
 });
 

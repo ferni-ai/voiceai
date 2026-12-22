@@ -62,7 +62,7 @@ function createContainer(): HTMLElement {
   overlay.className = 'ferni-hub-overlay';
   overlay.innerHTML = `
     <div class="ferni-hub-backdrop"></div>
-    <div class="ferni-hub-panel" data-state="loading">
+    <div class="ferni-hub-panel" role="dialog" aria-modal="true" aria-labelledby="ferni-hub-title" data-state="loading">
       <header class="ferni-hub-header">
         <div class="ferni-hub-greeting">
           <span class="ferni-hub-wave">${SECTION_ICONS.hand}</span>
@@ -958,7 +958,8 @@ function addStyles(): void {
       .ferni-hub-panel {
         width: 100%;
         max-width: none;
-        max-height: 100vh;
+        max-height: 100dvh;
+        padding-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--keyboard-inset, 0px));
         border-radius: 0;
       }
 
