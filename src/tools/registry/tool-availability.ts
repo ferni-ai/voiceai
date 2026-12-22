@@ -23,7 +23,7 @@ import { flagOn, type Env } from '../../config/env-flag.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import type { ToolDefinition } from './types.js';
 
-export function toolRequiresEnvEnabled(env: Env = process.env): boolean {
+function toolRequiresEnvEnabled(env: Env = process.env): boolean {
   return flagOn('TOOL_REQUIRES_ENV', env);
 }
 

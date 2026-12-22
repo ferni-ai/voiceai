@@ -36,7 +36,7 @@ export interface Backend {
   transact<R>(fn: (tx: RawTx) => Promise<R>): Promise<R>;
 }
 
-export interface RawTx {
+interface RawTx {
   get(collection: string, id: string): Promise<Json | null>;
   set(collection: string, id: string, data: Json): void;
   remove(collection: string, id: string): void;
