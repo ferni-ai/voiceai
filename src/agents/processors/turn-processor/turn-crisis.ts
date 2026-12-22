@@ -49,7 +49,6 @@ import { startWhoRead } from '../../../services/safety/crisis-who.js'; // THIRD_
 import {
   abuseCallRisk,
   abuseOnlyRead,
-  applyMultimodalRiskTrajectory,
   blockedReadGuidance,
   noteMeansInHandShadow,
   resolveCrisisClassifierTimeoutMs,
@@ -189,12 +188,7 @@ export function startTurnCrisis(
     env: options.env, // CRISIS_MEANS_IN_HAND from this turn's env, not process.env
     ...(userData?.voiceCallerCheck === false ? { voiceCallerCheck: false } : {}),
   };
-  const found = applyMultimodalRiskTrajectory(detectCrisis(userText, voice, crisisOptions), {
-    currentText: userText,
-    recentTranscripts: userData?.recentTranscripts,
-    voiceEmotion: voice,
-    env: options.env,
-  });
+  const found = detectCrisis(userText, voice, crisisOptions);
   // CRISIS_MEANS_IN_HAND (#2697): log the tier and form any means form would give; no read changes.
   noteMeansInHandShadow(options.sessionId, found, {
     text: userText,
