@@ -187,6 +187,15 @@ export const SETTINGS_CONTROL_STYLES = `
         background: var(--color-background-secondary);
       }
 
+      .settings-menu__item--hero {
+        background: var(--color-background-secondary);
+        border: var(--space-px) solid var(--color-border-subtle);
+      }
+
+      .settings-menu__item--hero .settings-menu__icon {
+        color: var(--color-accent-primary);
+      }
+
       .settings-menu__text {
         display: flex;
         flex: 1;

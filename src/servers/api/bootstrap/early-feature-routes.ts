@@ -12,7 +12,6 @@ import { handleVisualStorytellingRoutes } from '../../../api/visual-storytelling
 import { handleShareRoutes } from '../../../api/routes/share-routes.js';
 import { handleCreativeYouRoutes } from '../../../api/routes/creative-you-routes.js';
 import { handleMusicalYouRoutes } from '../../../api/routes/musical-you-routes.js';
-import { handleGamesRoutes } from '../../../api/routes/games.js';
 import { runIsolatedRoute } from './route-helpers.js';
 
 async function dispatchShareAndCreativeRoutes(
@@ -31,9 +30,6 @@ async function dispatchShareAndCreativeRoutes(
   if (pathname.startsWith('/api/musical')) {
     const query = new URLSearchParams(parsedUrl.search || '');
     if (await handleMusicalYouRoutes(req, res, pathname, query)) return true;
-  }
-  if (pathname.startsWith('/api/games')) {
-    if (await handleGamesRoutes(req, res, pathname, parsedUrl)) return true;
   }
   return false;
 }

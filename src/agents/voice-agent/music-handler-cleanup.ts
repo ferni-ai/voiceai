@@ -42,6 +42,8 @@ export function createMusicHandlerCleanup(
     resetSessionDJController(sessionId);
     resetSessionDJTimingEngine(sessionId);
 
+    clearMusicFeedbackRecorder(sessionId);
+
     // The player (and any legacy non-session controller) may be shared by the process.
     // If the next call already took ownership, leave shared resources alone (see resetMusicPlayer).
     if (!isMusicPlayerOwnedBy(sessionId)) {
@@ -67,7 +69,6 @@ export function createMusicHandlerCleanup(
     musicPlayer.setOnMusicStateChangeCallback(() => {});
     musicPlayer.setOnTrackEndedCallback(() => {});
 
-    clearMusicFeedbackRecorder();
     resetMusicPlayer(sessionId).catch((err) =>
       log.warn({ error: String(err) }, 'Music player reset failed during cleanup')
     );

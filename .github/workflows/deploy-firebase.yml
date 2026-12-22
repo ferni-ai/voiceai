@@ -396,6 +396,9 @@ jobs:
           VITE_SOUND_DIRECTOR: ${{ vars.VITE_SOUND_DIRECTOR }}
           VITE_IDLE_LIFE: ${{ vars.VITE_IDLE_LIFE }}
           VITE_SIDEKICK_ACTING: ${{ vars.VITE_SIDEKICK_ACTING }}
+          VITE_READABLE_CAPS: ${{ vars.VITE_READABLE_CAPS }}
+          VITE_WELCOME_FACE: ${{ vars.VITE_WELCOME_FACE }}
+          VITE_MOOD_ACTING: ${{ vars.VITE_MOOD_ACTING }}
           # Product switches (each off by default when unset, so prod stays unchanged until opted in).
           VITE_CALL_ROOM: ${{ vars.VITE_CALL_ROOM }}
           VITE_CLIENT_TIMING_SEND: ${{ vars.VITE_CLIENT_TIMING_SEND }}
@@ -417,6 +420,7 @@ jobs:
           # Android app links (apps/web/scripts/asset-links.ts): the signing
           # SHA-256 fingerprint(s), comma separated. Unset serves [] as before.
           ANDROID_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
+          ANDROID_NATIVE_CERT_SHA256: ${{ vars.ANDROID_NATIVE_CERT_SHA256 }}
 
       # Authenticate only after dependency installation and frontend build complete.
       - name: Authenticate to Google Cloud

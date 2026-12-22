@@ -352,7 +352,9 @@
       "growthJournal": "Growth Journal",
       "knowledgeQuiz": "How Well Do You Know Me?",
       "soundEffects": "Sound Effects",
-      "sleepSchedule": "Sleep Schedule"
+      "sleepSchedule": "Sleep Schedule",
+      "yourDayHeroHint": "Promises, open threads, and reminders",
+      "whatFerniKnowsHeroHint": "Review, correct, or forget what I remember"
     },
     "quickAdd": {
       "person": "Someone new",
@@ -1437,6 +1439,12 @@
     "verifyToTurnOn": "Verify your number to turn texts or calls on.",
     "errorPhoneNotLinked": "That code worked, but I couldn't connect the number to your account just now. Try again in a bit?",
     "phoneChannelsOff": "Done. I won't text or call you now.",
+    "gmailSendTitle": "Send email as me (Gmail)",
+    "gmailSendConnectedDesc": "Connected as {email}. Ferni only sends an email after you confirm it.",
+    "gmailSendDesc": "Let Ferni send emails you approve from your own Gmail address instead of Ferni.",
+    "gmailSendDisconnect": "Disconnect",
+    "gmailSendConnect": "Connect Gmail",
+    "gmailSendDisconnected": "Disconnected Gmail sending.",
     "verify": {
       "sending": "Sending code...",
       "withCode": "Verify with code"
@@ -1831,6 +1839,8 @@
     "oneWordSong": "One Word Song",
     "openDailyPractice": "Open daily practice",
     "openWhatImNoticing": "Open What I'm Noticing",
+    "openYourDay": "Open Your Day",
+    "openWhatFerniKnows": "Open What Ferni Knows",
     "openInsights": "Open Insights",
     "openPredictions": "Open predictions",
     "openSettings": "Open settings",
@@ -11365,5 +11375,26 @@
       "tooManyTries": "That was the last try for this statement. Close this and start again.",
       "generic": "Something went wrong on our side. Try again in a minute."
     }
+  },
+  "homeReturnCue": {
+    "ariaLabel": "Your Day update",
+    "dismiss": "Dismiss",
+    "openYourDay": "Open Your Day",
+    "takeALook": "Take a look",
+    "backgroundResultOne": "Ferni finished something for you",
+    "backgroundResultMany": "Ferni finished {count} things for you",
+    "openPromiseOne": "You have 1 open promise",
+    "openPromiseMany": "You have {count} open promises",
+    "reminderOne": "You have 1 active reminder",
+    "reminderMany": "You have {count} active reminders",
+    "openThreadOne": "You have 1 open conversation",
+    "openThreadMany": "You have {count} open conversations"
+  },
+  "panelLinks": {
+    "eyebrow": "Where to next",
+    "seePromisesInYourDay": "See all promises in Your Day",
+    "reviewFactsInWhatFerniKnows": "Review & correct facts in What Ferni Knows",
+    "openYourStory": "Read Our Story So Far",
+    "openTrustDashboard": "Explore Trust & Growth"
   }
 }

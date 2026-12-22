@@ -161,7 +161,6 @@ describe('everyone else is refused and Twilio is never asked', () => {
       callType: 'personal',
       objective: '',
       script: '',
-      complianceScript: '',
       mustConfirm: [],
       mustNotDo: [],
       informationToGather: [],

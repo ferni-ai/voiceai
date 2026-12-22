@@ -15,6 +15,7 @@ interface ServerCapabilities {
   promisesPanel: boolean;
   memoryView: boolean;
   reminders: boolean;
+  milestones: boolean;
 }
 
 /** Current server-side capabilities derived from env on/off flags. */
@@ -23,6 +24,7 @@ function serverCapabilities(): ServerCapabilities {
     promisesPanel: flagOn('PROMISES_PANEL'),
     memoryView: flagOn('MEMORY_VIEW'),
     reminders: true,
+    milestones: true,
   };
 }
 

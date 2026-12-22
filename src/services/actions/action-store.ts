@@ -18,19 +18,18 @@ const log = createLogger({ module: 'action-store' });
 // ============================================================================
 
 export class ActionStore {
-  private actions: Map<string, Action> = new Map();
-  private userActions: Map<string, Set<string>> = new Map();
+  private actions = new Map<string, Action>();
+  private userActions = new Map<string, Set<string>>();
   private auditLog: ActionAuditEntry[] = [];
   private readonly maxAuditEntries = 10000;
   private cleanupInterval: ManagedInterval;
 
   constructor() {
     // Clean up expired actions periodically
-    this.cleanupInterval = createManagedInterval(
-      () => this.cleanupExpired(),
-      60000,
-      { unref: true, label: 'action-store-cleanup' }
-    );
+    this.cleanupInterval = createManagedInterval(() => this.cleanupExpired(), 60000, {
+      unref: true,
+      label: 'action-store-cleanup',
+    });
   }
 
   /**
@@ -332,8 +331,4 @@ export function getActionStore(): ActionStore {
     actionStoreInstance = new ActionStore();
   }
   return actionStoreInstance;
-}
-
-export function resetActionStore(): void {
-  actionStoreInstance = null;
 }

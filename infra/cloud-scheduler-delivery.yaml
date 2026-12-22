@@ -142,9 +142,23 @@ jobs:
     retryConfig:
       retryCount: 0
 
+  - name: monthly-becoming-letter
+    description: Monthly narrative letter for KEEPSAKE_ARTIFACTS cohort users
+    schedule: '0 14 1 * *'
+    timeZone: Etc/UTC
+    httpTarget:
+      uri: https://app.ferni.ai/api/jobs/monthly-becoming-letter
+      httpMethod: POST
+      headers:
+        Content-Type: application/json
+        X-CloudScheduler: 'true'
+      oidcToken:
+        serviceAccountEmail: scheduler-invoker@johnb-2025.iam.gserviceaccount.com
+        audience: https://app.ferni.ai/api/jobs/monthly-becoming-letter
+
   - name: daily-progress-note
-    description: Daily 7pm Done Reports progress note for DONE_REPORTS cohort users
-    schedule: '0 23 * * *'
+    description: Hourly check for per-user 7pm local Done Reports progress note (DONE_REPORTS)
+    schedule: '0 * * * *'
     timeZone: Etc/UTC
     httpTarget:
       uri: https://app.ferni.ai/api/jobs/daily-progress-note
@@ -155,5 +169,21 @@ jobs:
       oidcToken:
         serviceAccountEmail: scheduler-invoker@johnb-2025.iam.gserviceaccount.com
         audience: https://app.ferni.ai/api/jobs/daily-progress-note
+    retryConfig:
+      retryCount: 0
+
+  - name: passive-sync
+    description: Hourly passive wearable SensorFM encoding (SENSOR_FM_ENCODER)
+    schedule: '25 * * * *'
+    timeZone: Etc/UTC
+    httpTarget:
+      uri: https://app.ferni.ai/api/jobs/passive-sync
+      httpMethod: POST
+      headers:
+        Content-Type: application/json
+        X-CloudScheduler: 'true'
+      oidcToken:
+        serviceAccountEmail: scheduler-invoker@johnb-2025.iam.gserviceaccount.com
+        audience: https://app.ferni.ai/api/jobs/passive-sync
     retryConfig:
       retryCount: 0

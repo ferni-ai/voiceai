@@ -23,6 +23,7 @@ import {
   type UpcomingEvent,
 } from './trust-dashboard-data.js';
 import { renderHealthTab, renderInsightsTab, TOGETHER_STYLES } from './trust-dashboard-together.js';
+import { bindPanelCrossLinks, renderPanelCrossLinksHtml } from './panel-cross-links.js';
 import { TRUST_TAB_STYLES, wireTrustTabs } from './trust-dashboard-tabs.js';
 
 export { renderHealthTab, renderInsightsTab };
@@ -51,9 +52,7 @@ interface DashboardState {
   error: string | null;
 }
 
-// ============================================================================
 // STATE
-// ============================================================================
 
 const state: DashboardState = {
   activeTab: 'health',
@@ -73,9 +72,7 @@ let container: HTMLElement | null = null;
 let isInitialized = false;
 let insightsPeriod: NoticedPeriod = 'month';
 
-// ============================================================================
 // ICONS (Lucide)
-// ============================================================================
 
 const ICONS = {
   heart:
@@ -117,9 +114,7 @@ const ICONS = {
   book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>',
 };
 
-// ============================================================================
 // INITIALIZATION
-// ============================================================================
 
 export function initTrustDashboardUI(): void {
   if (isInitialized) return;
@@ -131,9 +126,7 @@ export function initTrustDashboardUI(): void {
   log.debug('Trust Dashboard UI initialized');
 }
 
-// ============================================================================
 // SHOW/HIDE
-// ============================================================================
 
 export async function showTrustDashboard(): Promise<void> {
   if (container) {
@@ -177,9 +170,7 @@ export function hideTrustDashboard(): void {
   }, DURATION.SLOW);
 }
 
-// ============================================================================
 // HTML GENERATION
-// ============================================================================
 
 const loadingHTML = (): string =>
   `<div class="content-loading"><div class="spinner"></div><p>${t('trustDashboard.loading')}</p></div>`;
@@ -232,14 +223,13 @@ function createDashboardHTML(): string {
           ${ICONS.refresh}
           <span>${t('trustDashboard.refresh')}</span>
         </button>
+        ${renderPanelCrossLinksHtml(['hub', 'known', 'your-story'], 'footer')}
       </footer>
     </div>
   `;
 }
 
-// ============================================================================
 // TAB CONTENT RENDERERS
-// ============================================================================
 
 export function renderTimelineTab(data: TimelineData | null): string {
   if (!data) {
@@ -466,10 +456,11 @@ function setupEventListeners(): void {
   // Tabs: a tablist (arrow keys, Home/End); a click selects and loads the tab
   wireTrustTabs(container, (tab) => void loadTabData(tab as DashboardState['activeTab']));
 
-  // Refresh button
+  // Refresh button & cross-panel navigation links
   container.querySelector('.refresh-btn')?.addEventListener('click', () => {
     loadTabData(state.activeTab);
   });
+  bindPanelCrossLinks(container, hideTrustDashboard);
 
   // Insights: this week / this month & Journal: Write in Chronicle
   container.querySelector('.trust-dashboard-content')?.addEventListener('click', (e) => {
@@ -745,6 +736,11 @@ ${TRUST_TAB_STYLES}
     
     /* Footer */
     .trust-dashboard-footer {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-3);
       padding: var(--space-4) var(--space-6);
       border-top: 1px solid var(--color-border);
     }

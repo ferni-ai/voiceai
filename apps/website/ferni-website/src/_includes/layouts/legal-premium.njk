@@ -10,6 +10,7 @@
 {% block head %}
 {# Nav styles from main site #}
 <link rel="stylesheet" href="/css/tokens.css">
+<link rel="stylesheet" href="/css/_tokens.css?v=20261219">
 <link rel="stylesheet" href="/css/story-brand.css">
 <link rel="stylesheet" href="/css/legal-premium.css">
 <link rel="stylesheet" href="/css/sections/footer.css">
@@ -262,6 +263,7 @@
 </nav>
 
 {# ========== SCRIPTS ========== #}
+<script defer src="/js/mobile-menu.js"></script>
 <script>
 // Reading Progress Bar
 const progressBar = document.querySelector('.legal-progress__bar');
@@ -348,39 +350,6 @@ window.addEventListener('scroll', () => {
 updateProgress();
 updateTocActive();
 updateTopBtn();
-
-// Mobile Menu Toggle
-const mobileMenuToggle = document.getElementById('mobileMenuToggle');
-const mobileMenu = document.getElementById('mobileMenu');
-const mobileMenuClose = mobileMenu?.querySelector('.mobile-menu__close');
-
-if (mobileMenuToggle && mobileMenu) {
-  mobileMenuToggle.addEventListener('click', () => {
-    mobileMenu.classList.add('is-open');
-    document.body.style.overflow = 'hidden';
-  });
-
-  mobileMenuClose?.addEventListener('click', () => {
-    mobileMenu.classList.remove('is-open');
-    document.body.style.overflow = '';
-  });
-
-  // Close on escape key
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && mobileMenu.classList.contains('is-open')) {
-      mobileMenu.classList.remove('is-open');
-      document.body.style.overflow = '';
-    }
-  });
-
-  // Close when clicking a link
-  mobileMenu.querySelectorAll('a').forEach(link => {
-    link.addEventListener('click', () => {
-      mobileMenu.classList.remove('is-open');
-      document.body.style.overflow = '';
-    });
-  });
-}
 
 // Nav scroll behavior - add background on scroll
 const nav = document.getElementById('nav');

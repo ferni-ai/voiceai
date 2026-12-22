@@ -437,18 +437,6 @@ async function getFirestore(): Promise<FirebaseFirestore.Firestore | null> {
   initAttempted = true;
 
   try {
-    const { getApps, initializeApp } = await import('firebase-admin/app');
-    if (getApps().length === 0) {
-      const projectId =
-        process.env.GCP_PROJECT_ID ||
-        process.env.FIREBASE_PROJECT_ID ||
-        process.env.GOOGLE_CLOUD_PROJECT;
-      if (projectId) {
-        initializeApp({ projectId });
-      } else {
-        initializeApp();
-      }
-    }
     firestoreInstance = (await import('../../utils/firebase-admin-app.js')).getAdminFirestore();
     log.info('Firebase initialized for voice pattern persistence');
     return firestoreInstance;
@@ -534,7 +522,7 @@ export async function saveVoicePatterns(patterns: VoicePatternData): Promise<boo
     }
 
     const path = `${USERS_COLLECTION}/${patterns.userId}/${HUMANIZATION_SUBCOLLECTION}/${VOICE_PATTERN_DOC}`;
-    const { FieldValue } = await import('firebase-admin/firestore');
+    const { FieldValue } = await import('../../utils/firebase-admin-app.js');
 
     await db.doc(path).set(
       removeUndefined({

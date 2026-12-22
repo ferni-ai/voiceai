@@ -215,8 +215,35 @@ jobs:
         id: cache-key
         run: echo "key=node-modules-${{ hashFiles('pnpm-lock.yaml') }}" >> $GITHUB_OUTPUT
 
-      - name: Setup Node.js and pnpm
+      - name: Restore node_modules cache
+        id: nm-cache
         if: steps.code.outputs.matched != 'false' || steps.voice-eval.outputs.matched == 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            node_modules
+            apps/*/node_modules
+            packages/*/node_modules
+          key: ${{ steps.cache-key.outputs.key }}
+          fail-on-cache-miss: false
+
+      - name: Setup pnpm (cache hit)
+        if: (steps.code.outputs.matched != 'false' || steps.voice-eval.outputs.matched == 'true') && steps.nm-cache.outputs.cache-hit == 'true'
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js (cache hit)
+        if: (steps.code.outputs.matched != 'false' || steps.voice-eval.outputs.matched == 'true') && steps.nm-cache.outputs.cache-hit == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'pnpm'
+
+      - name: Refresh generated lists (cache hit)
+        if: (steps.code.outputs.matched != 'false' || steps.voice-eval.outputs.matched == 'true') && steps.nm-cache.outputs.cache-hit == 'true'
+        run: pnpm gen:lists
+
+      - name: Setup Node.js and pnpm (cache miss)
+        if: (steps.code.outputs.matched != 'false' || steps.voice-eval.outputs.matched == 'true') && steps.nm-cache.outputs.cache-hit != 'true'
         uses: ./.github/actions/setup-node-pnpm
         with:
           frozen-lockfile: 'false'
@@ -283,7 +310,7 @@ jobs:
         run: node scripts/ci/unit-affected-count.mjs HEAD^1 || echo "sharded=true" >> "$GITHUB_OUTPUT"
 
       - name: Save node_modules cache
-        if: steps.code.outputs.matched != 'false' || steps.voice-eval.outputs.matched == 'true'
+        if: (steps.code.outputs.matched != 'false' || steps.voice-eval.outputs.matched == 'true') && steps.nm-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: |
@@ -512,15 +539,27 @@ jobs:
       # rust-native.yml already builds this target ("Linux x86_64 (production - GCE)"),
       # but its artifact never reaches this job. Debug build: compiles far faster than
       # --release and the tests only need the binding to load.
-      # Deliberately NOT continue-on-error — if the binding fails to build the tests
-      # fail anyway, and a silent build failure is the exact pattern this audit is
-      # unwinding.
+      - name: Fetch prebuilt native bindings
+        id: native-fetch
+        run: |
+          if node --experimental-strip-types scripts/ci/native-bindings.ts ensure --require; then
+            echo "needs_build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "needs_build=true" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          FERNI_FETCH_NATIVE: '1'
+          GH_TOKEN: ${{ github.token }}
+
+      # Only install Rust and restore multi-GB Cargo caches if no prebuilt release asset matched.
       # Pinned to a commit SHA, not @stable: that is a moving branch, so the
       # toolchain action could change under this workflow without review.
       - name: Setup Rust (for the @ferni/perf native binding)
+        if: steps.native-fetch.outputs.needs_build == 'true'
         uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable @ 2026-09-25
 
       - name: Cache cargo + native targets
+        if: steps.native-fetch.outputs.needs_build == 'true'
         uses: actions/cache@v6
         with:
           path: |
@@ -533,20 +572,8 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-native-
 
-      # The release asset for the crates' source hash (rust-native.yml publishes one on
-      # every push to main that changes a crate; only CI fetches, FERNI_FETCH_NATIVE=1),
-      # else a debug build with the toolchain above. Either way only the .node lands: napi's index.js and index.d.ts never
-      # overwrite the tracked ones (scripts/ci/native-bindings.ts, #4649).
-      # @ferni/sonata, the third napi package, has no binding anywhere and the suite
-      # passes without it (it needs pre-built pocket-voice cdylibs), so it isn't here.
-      #
-      # The binding statically links pyke's prebuilt libonnxruntime.a, which needs
-      # glibc >= 2.38 (__isoc23_strtol & co). On an Ubuntu 22.04 runner (glibc 2.35)
-      # it builds fine but every dlopen fails, and ~65 native tests fail in 1 ms
-      # (run 37171889352). All runners are Ubuntu 24.04 (glibc 2.39), the same as
-      # production. The check turns any mismatch into one clear failure with the real
-      # dlopen error, and fails if install changed a tracked file under apps/rust-*.
-      - name: Native bindings (release asset, else build)
+      - name: Native bindings (build fallback)
+        if: steps.native-fetch.outputs.needs_build == 'true'
         run: node --experimental-strip-types scripts/ci/native-bindings.ts ensure --build --require
         env:
           FERNI_FETCH_NATIVE: '1'
@@ -789,13 +816,26 @@ jobs:
         run: pnpm install --no-frozen-lockfile
 
       # memory-persistence loads the native vector accelerator (loadRustPerf
-      # throws without it); see the same steps in Unit Tests for why.
-      - name: Setup Rust (for the @ferni/perf native binding)
+      # throws without it); try prebuilt release asset first before installing Rust.
+      - name: Fetch prebuilt native bindings
+        id: native-fetch
         if: github.event_name != 'pull_request' && needs.setup.outputs.node != 'false'
+        run: |
+          if node --experimental-strip-types scripts/ci/native-bindings.ts ensure --require; then
+            echo "needs_build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "needs_build=true" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          FERNI_FETCH_NATIVE: '1'
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Setup Rust (for the @ferni/perf native binding)
+        if: github.event_name != 'pull_request' && needs.setup.outputs.node != 'false' && steps.native-fetch.outputs.needs_build == 'true'
         uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable @ 2026-09-25
 
       - name: Cache cargo + native targets
-        if: github.event_name != 'pull_request' && needs.setup.outputs.node != 'false'
+        if: github.event_name != 'pull_request' && needs.setup.outputs.node != 'false' && steps.native-fetch.outputs.needs_build == 'true'
         uses: actions/cache@v6
         with:
           path: |
@@ -808,10 +848,8 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-native-
 
-      # memory-persistence and speech-modules (the audio-prosody analyzer, no JS
-      # fallback) need both bindings; same steps as Unit Tests.
-      - name: Native bindings (release asset, else build)
-        if: github.event_name != 'pull_request' && needs.setup.outputs.node != 'false'
+      - name: Native bindings (build fallback)
+        if: github.event_name != 'pull_request' && needs.setup.outputs.node != 'false' && steps.native-fetch.outputs.needs_build == 'true'
         run: node --experimental-strip-types scripts/ci/native-bindings.ts ensure --build --require
         env:
           FERNI_FETCH_NATIVE: '1'
@@ -933,14 +971,26 @@ jobs:
         if: steps.changed.outputs.count != '0' && steps.nm-cache.outputs.cache-hit != 'true'
         run: pnpm install --no-frozen-lockfile
 
-      # Same native bindings as Integration Tests: memory-persistence and
-      # speech-modules load them, and a related run can select either.
-      - name: Setup Rust (for the @ferni/perf native binding)
+      # Same lazy native binding fetch as Integration Tests.
+      - name: Fetch prebuilt native bindings
+        id: native-fetch
         if: steps.changed.outputs.count != '0'
+        run: |
+          if node --experimental-strip-types scripts/ci/native-bindings.ts ensure --require; then
+            echo "needs_build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "needs_build=true" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          FERNI_FETCH_NATIVE: '1'
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Setup Rust (for the @ferni/perf native binding)
+        if: steps.changed.outputs.count != '0' && steps.native-fetch.outputs.needs_build == 'true'
         uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable @ 2026-09-25
 
       - name: Cache cargo + native targets
-        if: steps.changed.outputs.count != '0'
+        if: steps.changed.outputs.count != '0' && steps.native-fetch.outputs.needs_build == 'true'
         uses: actions/cache@v6
         with:
           path: |
@@ -953,8 +1003,8 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-native-
 
-      - name: Native bindings (release asset, else build)
-        if: steps.changed.outputs.count != '0'
+      - name: Native bindings (build fallback)
+        if: steps.changed.outputs.count != '0' && steps.native-fetch.outputs.needs_build == 'true'
         run: node --experimental-strip-types scripts/ci/native-bindings.ts ensure --build --require
         env:
           FERNI_FETCH_NATIVE: '1'
@@ -1292,11 +1342,14 @@ jobs:
       # hung to the job timeout 5 times in 7 days (2026-11-03 census) while depth-1/2 checkouts
       # in the other jobs never did. 50 covers a merge-queue head back to main for queueBase
       # (merge-base.ts); deeper than that, queueBase throws rather than measuring nothing.
+      # persist-credentials: false keeps the job token out of .git/config, so only the steps
+      # handed GH_TOKEN below can use it. Its git fetches are anonymous reads of a public repo.
       - name: Checkout
         uses: actions/checkout@v7
         timeout-minutes: 5
         with:
           fetch-depth: 50
+          persist-credentials: false
 
       # The Firestore database ratchet compares the allowlist with origin/main's, and queueBase
       # reads origin/main. fetch-depth: 0 used to create this ref; without it the ratchet fails.

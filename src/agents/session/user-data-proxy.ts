@@ -14,11 +14,11 @@
 
 import type { ConversationStateManager } from '../../services/conversation-state.js';
 import type { SessionServices } from '../../services/index.js';
-import type { SilenceAnalysis } from '../../intelligence/deep-understanding/silence.js';
+import type { SilenceAnalysis } from '../../intelligence/index.js';
 import type { LaughterDetectionResult } from '../../speech/voice-humanization.js';
 import type { EnglishAccent, VoicePreference } from '../../config/voice-accents.js';
 import type { VoiceEmotionResult } from '../../speech/audio-prosody.js';
-import type { VoiceEmotionModulation } from '../../speech/emotion-matching.js';
+import type { VoiceEmotionModulation } from '../../speech/index.js';
 import type { MoodState } from '../../intelligence/context-builders/personas/persona-mood.js';
 import type { UserBundleState } from '../../personas/bundles/index.js';
 import type { SessionStateManager } from './session-state.js';

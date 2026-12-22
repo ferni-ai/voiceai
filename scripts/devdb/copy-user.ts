@@ -162,6 +162,11 @@ export const EXCLUDED_SUBCOLLECTIONS: Readonly<Record<string, string>> = {
     'consent-gated prod life-outcome and cohort-attribution ledger (LIFE_OUTCOME_LEDGER): stays in prod',
   brief_item_ledger:
     'per-env morning-brief surfacing backoff ledger (store, refHash, count, time; no text); dev tracks its own sends',
+  calendar_trigger_dedupe:
+    'per-env pre-meeting push dedupe ledger (48h TTL); dev tracks its own triggers',
+  waiting_on: `${OTHERS}: pending follow-ups naming external recipients and email subjects`,
+  frontier_cognitive:
+    'derived Frontier 2027 cognitive beliefs, playbooks, and reminders (FRONTIER_COGNITIVE_LOOP): dev builds its own',
   family_checkin_schedules: SCHEDULING,
   meeting_followup_tasks: SCHEDULING,
   family_checkin_calls: `${OTHERS}: family members' phones`,
@@ -209,6 +214,8 @@ export const NOT_COPIED_SUBCOLLECTIONS: Readonly<Record<string, string>> = {
   action_items: `${OTHERS}: group_sessions/{id}/action_items, assigned and said by participants`,
   owner_reports:
     "the prod send claims for Ferni's done reports: a dev copy would make dev's daily note repeat prod's",
+  keepsake_cards: 'post-call What Shifted keepsake cards: personal prod reflections kept in prod',
+  becoming_letters: 'monthly Who You Are Becoming letters: personal prod reflections kept in prod',
 };
 
 /**
@@ -247,7 +254,7 @@ export const COPIED_SUBCOLLECTIONS: ReadonlySet<string> = new Set(
   ceo_blockers ceo_decisions ceo_energy ceo_focus_sessions ceo_gratitude ceo_ideas ceo_journal
   ceo_priorities ceo_reflections ceo_weekly_reviews ceo_wins coach_media_picks
   coaching_intelligence cognitive_learning commitment_checkins commitment_devices commitments
-  common_ground communication_debts communication_events communication_profiles
+  common_ground communication_debts communication_events communication_profiles decision_journal
   communication_style conflict_history
   consolidated_memories contemplative_practices contradiction_comfort conversation_patterns
   conversation_plans conversation_scores conversation_summaries conversation_threads

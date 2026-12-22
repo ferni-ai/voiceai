@@ -20,6 +20,7 @@ import {
   handleMusicRoutes,
   handleAgentRoutes,
   handlePushRoutes,
+  handleVoipRingRoutes,
   handleWebhookRoutes,
   handleEcobeeRoutes,
   handleSmartHomeRoutes,
@@ -33,6 +34,7 @@ import {
   handleWearablesRoutes,
 } from '../routes/index.js';
 import { toParsedQueryUrl } from './route-helpers.js';
+import { handleFrontierCoachingRoutes } from '../routes/frontier-coaching.js';
 
 async function dispatchOAuthRoutes(
   req: http.IncomingMessage,
@@ -88,6 +90,9 @@ async function dispatchDeviceAndSmartHomeRoutes(
   if (pathname.startsWith('/api/bth')) {
     if (await handleBTHIntelligenceRoutes(req, res)) return true;
   }
+  if (pathname.startsWith('/api/frontier/coaching')) {
+    if (await handleFrontierCoachingRoutes(req, res, pathname)) return true;
+  }
   return false;
 }
 
@@ -131,6 +136,9 @@ export async function dispatchIntegrationRoutes(
     (pathname.startsWith('/api/agents') || pathname === '/api/team/order') &&
     (await handleAgentRoutes(req, res, pathname))
   ) {
+    return true;
+  }
+  if (pathname.startsWith('/api/push/voip') && (await handleVoipRingRoutes(req, res, pathname))) {
     return true;
   }
   if (pathname.startsWith('/api/push') && (await handlePushRoutes(req, res, pathname))) {

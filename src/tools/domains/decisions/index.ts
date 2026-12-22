@@ -12,71 +12,16 @@
  *   Support: prepareSecondOpinionQuestions, reflectOnPastDecisions
  */
 
+import { randomUUID } from 'node:crypto';
 import { createDomainExport } from '../../registry/loader.js';
 import type { ToolDefinition, ToolContext, Tool } from '../../registry/types.js';
 import { llm } from '@livekit/agents';
 import { getLogger } from '../../../utils/safe-logger.js';
 import { z } from 'zod';
-
+import { DECISION_FRAMEWORKS } from './frameworks.js';
+import { getDecisionJournalPort } from './journal-port.js';
+import { formatOptionValueSection, optionValueParamsSchema } from './option-value-section.js';
 import { getToolDescription } from '../../utils/tool-descriptions.js';
-// ============================================================================
-// DECISION FRAMEWORKS
-// ============================================================================
-
-const DECISION_FRAMEWORKS = {
-  '10-10-10': {
-    name: '10-10-10 Rule',
-    description: 'Consider impact across time horizons',
-    questions: [
-      'How will you feel about this decision in 10 minutes?',
-      'How will you feel about this decision in 10 months?',
-      'How will you feel about this decision in 10 years?',
-    ],
-    insight: 'This helps distinguish between short-term discomfort and long-term regret.',
-  },
-  'regret-minimization': {
-    name: 'Regret Minimization Framework',
-    description: 'What will 80-year-old you think?',
-    questions: [
-      'Imagine yourself at 80, looking back on your life.',
-      'Which choice will you regret NOT making?',
-      'What would you tell your younger self to do?',
-    ],
-    insight:
-      "Jeff Bezos used this to decide to start Amazon. Our biggest regrets are usually things we didn't do.",
-  },
-  reversibility: {
-    name: 'Reversibility Test',
-    description: 'Is this a one-way door or two-way door?',
-    questions: [
-      "If this doesn't work out, can you reverse it or recover?",
-      "What's the cost of being wrong?",
-      'Is this a decision you can iterate on, or is it final?',
-    ],
-    insight:
-      'Two-way doors (reversible decisions) can be made quickly. One-way doors (irreversible) deserve more deliberation.',
-  },
-  'pre-mortem': {
-    name: 'Pre-Mortem Analysis',
-    description: 'Imagine it failed - why?',
-    questions: [
-      "It's one year from now and this decision was a disaster. What happened?",
-      'What are the most likely reasons for failure?',
-      'What warning signs might you have ignored?',
-    ],
-    insight: 'By imagining failure, you can often prevent it. This surfaces hidden risks.',
-  },
-  'values-first': {
-    name: 'Values-First Decision',
-    description: 'Start from what matters most',
-    questions: [
-      'What are your top 3-5 values relevant to this decision?',
-      'How does each option align with each value?',
-      'Which option best honors what you care about most?',
-    ],
-    insight: "When you're clear on values, many decisions become obvious.",
-  },
-};
 
 // ============================================================================
 // DECISION FRAMING TOOLS
@@ -355,26 +300,20 @@ const assessRiskDef: ToolDefinition = {
         decision: z.string().describe('The decision'),
         option: z.string().describe('Option being assessed'),
         identifiedRisks: z.array(z.string()).optional().describe('Risks they have identified'),
+        optionValue: optionValueParamsSchema
+          .optional()
+          .describe(
+            'Only pass when the caller explicitly stated concrete numbers in this conversation'
+          ),
       }),
-      execute: async ({ decision, option, identifiedRisks }) => {
+      execute: async ({ decision, option, identifiedRisks, optionValue }) => {
         getLogger().info({ agentId: ctx.agentId, option }, 'Assessing risk');
 
-        let response = `**Risk Assessment**\n\n`;
-        response += `**Decision:** ${decision}\n`;
-        response += `**Option:** ${option}\n\n`;
-
+        let response = `**Risk Assessment**\n\n**Decision:** ${decision}\n**Option:** ${option}\n\n`;
         if (identifiedRisks?.length) {
-          response += `**Identified risks:**\n`;
-          identifiedRisks.forEach((r) => (response += `- ${r}\n`));
-          response += `\n`;
+          response += `**Identified risks:**\n${identifiedRisks.map((r) => `- ${r}`).join('\n')}\n\n`;
         }
-
-        response += `---\n\n`;
-
-        response += `**Risk Analysis Framework:**\n\n`;
-
-        response += `**For each risk, consider:**\n\n`;
-
+        response += `---\n\n**Risk Analysis Framework:**\n\n**For each risk, consider:**\n\n`;
         response += `**1. Probability** - How likely is this risk?\n`;
         response += `- Almost certain (>90%)\n`;
         response += `- Likely (60-90%)\n`;
@@ -398,6 +337,7 @@ const assessRiskDef: ToolDefinition = {
         response += `- How long to recover if this goes wrong?\n`;
         response += `- What resources would recovery require?\n`;
         response += `- Is there a point of no return?\n\n`;
+        response += formatOptionValueSection(optionValue);
 
         response += `---\n\n`;
 
@@ -562,71 +502,118 @@ const prepareSecondOpinionQuestionsDef: ToolDefinition = {
   },
 };
 
+const logDecisionDef: ToolDefinition = {
+  id: 'logDecision',
+  name: 'Log Decision',
+  description: 'Persist a decision in the decision journal with a 30/90-day post-mortem date',
+  domain: 'decisions',
+  tags: ['decisions', 'journal', 'post-mortem', 'accountability'],
+  autonomyLevel: 'L2',
+  actionTier: 'T1_REVERSIBLE_LOCAL',
+  reversible: true,
+  create: (ctx: ToolContext): Tool =>
+    llm.tool({
+      description:
+        'Record a decision with rationale, expected outcome, and post-mortem review date.',
+      parameters: z.object({
+        decision: z.string(),
+        category: z
+          .enum([
+            'career',
+            'relationship',
+            'location',
+            'financial',
+            'education',
+            'health',
+            'family',
+            'life-direction',
+          ])
+          .optional(),
+        rationale: z.string().optional(),
+        expectedOutcome: z.string().optional(),
+        confidence: z.number().min(0).max(10).optional(),
+        reviewDays: z.number().int().min(7).max(365).optional(),
+      }),
+      execute: async ({
+        decision,
+        category,
+        rationale,
+        expectedOutcome,
+        confidence,
+        reviewDays,
+      }) => {
+        const now = new Date();
+        const days = reviewDays ?? 30;
+        const reviewAt = new Date(now.getTime() + days * 86_400_000).toISOString();
+        const id = `dec_${now.getTime()}_${randomUUID().slice(0, 8)}`;
+        const saved = await getDecisionJournalPort().save(ctx.userId, {
+          id,
+          decision: decision.trim(),
+          category: category ?? 'life-direction',
+          rationale: rationale?.trim() ?? null,
+          expectedOutcome: expectedOutcome?.trim() ?? null,
+          confidence: confidence ?? null,
+          status: 'active',
+          createdAt: now.toISOString(),
+          reviewAt,
+          outcome: null,
+        });
+        if (!saved) {
+          return {
+            success: false,
+            error: "I couldn't save that decision to your journal right now.",
+          };
+        }
+        return { success: true, decisionId: id, reviewDate: reviewAt.slice(0, 10) };
+      },
+    }),
+};
+
 const reflectOnPastDecisionsDef: ToolDefinition = {
   id: 'reflectOnPastDecisions',
   name: 'Reflect On Past Decisions',
-  description: 'Learn from previous decisions',
+  description:
+    'Review persisted decisions from the decision journal and record post-mortem learnings',
   domain: 'decisions',
-  tags: ['decisions', 'reflection', 'learning'],
-
-  create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+  tags: ['decisions', 'reflection', 'learning', 'post-mortem'],
+  autonomyLevel: 'L2',
+  actionTier: 'T1_REVERSIBLE_LOCAL',
+  create: (ctx: ToolContext): Tool =>
+    llm.tool({
       description: getToolDescription('reflectOnPastDecisions'),
       parameters: z.object({
-        currentDecision: z.string().optional().describe('Current decision being considered'),
-        pastDecision: z.string().optional().describe('Past decision to reflect on'),
+        currentDecision: z.string().optional(),
+        pastDecision: z.string().optional(),
+        decisionId: z.string().optional(),
         outcome: z.enum(['good', 'bad', 'mixed', 'unclear']).optional(),
+        lessonsLearned: z.string().optional(),
       }),
-      execute: async ({ currentDecision, pastDecision, outcome }) => {
-        getLogger().info({ agentId: ctx.agentId, outcome }, 'Reflecting on past decisions');
-
-        let response = `**Learning from Past Decisions**\n\n`;
-
-        if (currentDecision) {
-          response += `You're facing: ${currentDecision}\n\n`;
-          response += `Past decisions can teach us about how we decide.\n\n`;
+      execute: async ({ currentDecision, pastDecision, decisionId, outcome, lessonsLearned }) => {
+        const port = getDecisionJournalPort();
+        let outcomeNote = '';
+        if (decisionId && (outcome || lessonsLearned)) {
+          const updated = await port.recordOutcome(ctx.userId, decisionId, {
+            outcome,
+            lessonsLearned,
+          });
+          outcomeNote = updated
+            ? 'Recorded your post-mortem update.\n\n'
+            : "I couldn't find that saved decision to update, so nothing was changed.\n\n";
         }
-
-        response += `---\n\n`;
-
-        if (pastDecision) {
-          response += `**Reflecting on:** ${pastDecision}\n`;
-          if (outcome) response += `**How it turned out:** ${outcome}\n`;
-          response += `\n`;
-        }
-
-        response += `**Reflection Questions:**\n\n`;
-
-        response += `**About the process:**\n`;
-        response += `- How did you make that decision? (Gut? Analysis? Others' input?)\n`;
-        response += `- Did you have enough information?\n`;
-        response += `- Were you rushed or did you have time?\n`;
-        response += `- What influenced you most?\n\n`;
-
-        response += `**About the outcome:**\n`;
-        response += `- What went as expected? What surprised you?\n`;
-        response += `- What factors did you underestimate or overestimate?\n`;
-        response += `- Was the outcome due to the decision or other factors?\n\n`;
-
-        response += `**About you:**\n`;
-        response += `- What did this decision teach you about yourself?\n`;
-        response += `- Would you make the same choice again with the same information?\n`;
-        response += `- What would you do differently in the process?\n\n`;
-
-        response += `**Patterns to notice:**\n`;
-        response += `- Do you tend to decide too quickly or too slowly?\n`;
-        response += `- Do you rely too much on logic or emotion?\n`;
-        response += `- Do you listen to others too much or too little?\n`;
-        response += `- Do you avoid certain types of decisions?\n\n`;
-
-        response += `---\n\n`;
-        response += `**The goal isn't to avoid all bad decisions** - that's impossible. It's to learn from the process and improve your decision-making over time.\n\n`;
-        response += `What patterns do you notice in your past decisions?`;
-
-        return response;
+        const stored = await port.list(ctx.userId, 8);
+        const nowIso = new Date().toISOString();
+        const journal = stored.length
+          ? `**Decision Journal (${stored.length}):**\n${stored
+              .slice(0, 5)
+              .map(
+                (d) =>
+                  `- **${d.decision}** (${d.createdAt.slice(0, 10)})${d.outcome ? ` — ${d.outcome}` : ''}${d.status === 'active' && d.reviewAt <= nowIso ? ' [POST-MORTEM DUE]' : ''}`
+              )
+              .join('\n')}\n\n`
+          : '';
+        return `**Learning from Past Decisions**\n\n${outcomeNote}${journal}${currentDecision ? `Facing: ${currentDecision}\n\n` : ''}${pastDecision ? `Reflecting on: ${pastDecision}\n\n` : ''}**Post-Mortem:** What went as expected vs. surprised you, and what single rule will you carry forward?`;
       },
-    });
-  },
+    }),
 };
 
 // ============================================================================
@@ -643,7 +630,8 @@ const decisionsTools: ToolDefinition[] = [
   assessRiskDef,
   // Values
   checkValuesAlignmentDef,
-  // Support
+  // Journal & Support
+  logDecisionDef,
   prepareSecondOpinionQuestionsDef,
   reflectOnPastDecisionsDef,
 ];

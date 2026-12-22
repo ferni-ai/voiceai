@@ -41,6 +41,9 @@ import {
 
 const log = getLogger();
 
+/** Shared `llm.tool` factory for productivity-domain tool modules (keeps vendor SDK edge localized). */
+export const buildProductivityTool = llm.tool;
+
 // ============================================================================
 // SET REMINDER TOOL
 // ============================================================================

@@ -131,6 +131,28 @@ export { CALLER_PROVENANCE, contentWords, forgetTokens } from './recall/session-
 export { formatRecall, isForgotten, isForgottenPassage, loadRecallSnapshot, recallForTurn, undisputed, type RecallFact } from './recall/session-recall.js'; // prettier-ignore
 export { containsContactData, contactNumberRuns, foldContactText } from './domain/contact-data.js';
 export { peopleOf } from './recall/people.js';
+export { recallRecentJournalHighlights, searchJournalEntries } from './recall/journal-recall.js';
 export { isSensitiveThread } from './recall/sensitive.js';
 export * from './recall/opener-claim.js'; // and the call's proactive budget (PROACTIVE_BUDGET)
 export { couldBePerson, keepLetters, nameAsSaid, nameTokens, OWNER_LEAD, personKey, placeAfter, properNameAsSaid, relationWordNearest, relationWords } from './domain/index.js'; // prettier-ignore
+export {
+  firestoreOntologyEntityStore,
+  firestoreOntologyGraphStore,
+  ontologyCoreEnabled,
+  type BinaryPredicate,
+  type CoreEntityType,
+  type OntologyDomain,
+  type SensitivityTier,
+} from './ontology/index.js';
+export {
+  ingestToolActionToOntology,
+  type ToolActionOntologyPayload,
+} from './ontology/use-cases/tool-action-ingest.js';
+
+// Encapsulated public type re-exports
+export type { JoyAmplificationResult, JoyMemoryPool } from './emotional/joy-amplification.js';
+export type { Entity, EntityType } from './entity-store/types.js';
+export type { ExplainedMemory, MemoryItem, ReferenceStyle } from './interfaces/index.js';
+export type { RememberedFact } from './recall/memory-control.js';
+export type { RecallSnapshot } from './recall/session-recall.js';
+export type { RedisCache } from './redis-cache.js';

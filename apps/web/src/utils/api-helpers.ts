@@ -162,7 +162,7 @@ export function getApiFetchOptions(options?: RequestInit): RequestInit {
     ...options,
     headers: {
       ...getApiHeaders(),
-      ...((options?.headers as Record<string, string>) || {}),
+      ...((options?.headers) || {}),
     },
   };
 }
@@ -186,7 +186,7 @@ export async function apiFetch(
       ...options,
       headers: {
         ...headers,
-        ...((options?.headers as Record<string, string>) || {}),
+        ...((options?.headers) || {}),
       },
     },
     timeoutMs

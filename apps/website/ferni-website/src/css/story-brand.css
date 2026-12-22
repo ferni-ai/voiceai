@@ -15,8 +15,7 @@
  * All colors imported from design-system tokens.
  */
 
-/* Import design tokens - SINGLE SOURCE OF TRUTH */
-@import './_tokens.css';
+/* Design tokens (/css/_tokens.css) are linked directly in each layout head to avoid @import waterfall. */
 @import './sections/persona-quiz.css';
 
 /* ============================================
@@ -6523,38 +6522,6 @@ img[loading='lazy']:not([data-src]) {
    Adds personality, depth, and magic moments to the experience
    ============================================================================ */
 
-/* ===== 1. TIME-AWARE CONTENT ===== */
-
-/* Time-aware tagline styling */
-.hero__tagline.time-aware {
-  animation: tagline-fade-in 0.8s ease-out;
-}
-
-.tagline-soft {
-  opacity: 0.7;
-  font-weight: var(--font-weight-normal);
-}
-
-@keyframes tagline-fade-in {
-  from {
-    opacity: 0;
-    transform: translateY(-10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-/* Time of day body classes for potential theming */
-body[data-time-of-day='late-night'] {
-  /* Could adjust colors for late night visitors */
-}
-
-body[data-time-of-day='early-morning'] {
-  /* Could adjust for morning visitors */
-}
-
 /* ===== 2. ROTATING 2AM SCENARIOS ===== */
 
 .two-am__quote {
@@ -6787,10 +6754,6 @@ body[data-time-of-day='early-morning'] {
 
 /* ===== REDUCED MOTION ===== */
 @media (prefers-reduced-motion: reduce) {
-  .hero__tagline.time-aware {
-    animation: none;
-  }
-
   .two-am__quote {
     transition: none;
   }

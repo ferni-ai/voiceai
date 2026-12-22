@@ -69,6 +69,14 @@ export const FORGET_READERS: readonly ForgetReader[] = [
     check: 'always',
   },
   {
+    id: 'recall.journal',
+    file: 'src/memory/recall/journal-recall.ts',
+    site: 'forgottenTopicsOrNull',
+    reaches: 'tool',
+    check: 'always',
+    probe: 'src/memory/recall/__tests__/journal-recall.test.ts',
+  },
+  {
     id: 'vector.search',
     file: 'src/memory/firestore-vector-store/core.ts',
     site: 'withoutForgotten',
@@ -148,6 +156,20 @@ export const FORGET_READERS: readonly ForgetReader[] = [
   {
     id: 'outbound.briefCommitments',
     file: 'src/services/outreach/morning-brief/default-deps.ts',
+    site: 'forgottenTopicsOrNull',
+    reaches: 'outbound',
+    check: 'always',
+  },
+  {
+    id: 'outbound.dailyProgressNote',
+    file: 'src/api/scheduled-jobs/daily-progress-note-job.ts',
+    site: 'forgottenTopicsOrNull',
+    reaches: 'outbound',
+    check: 'always',
+  },
+  {
+    id: 'outbound.meetingDossier',
+    file: 'src/services/workflows/anticipatory-meeting-dossier.ts',
     site: 'forgottenTopicsOrNull',
     reaches: 'outbound',
     check: 'always',
@@ -616,6 +638,8 @@ export const NOT_A_READER: Readonly<Record<string, string>> = {
   'src/services/stores/conversation-summary-enrich.ts':
     'store helper behind web.conversations and web.conversationDetail; skips forgottenAt',
   'src/services/stores/follow-through-sources.ts': 'imports commitments, checking forget',
+  'src/services/stores/l5-autonomy-store.ts':
+    'store helper behind anticipatory meeting dossier; skips forgottenAt',
   'src/services/stores/person-model-store.ts':
     'call sheet store; its prompt reader is new (call-sheet)',
   'src/services/superhuman/after-call-commitments.ts': 'writes commitments, checking forget',

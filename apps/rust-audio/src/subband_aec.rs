@@ -179,6 +179,9 @@ pub struct SubbandAec {
     ref_ring: Vec<f32>,
     ref_write_pos: usize,
     ref_total_samples: usize,
+    /// Number of 10 ms mic hops elapsed since the last `push_reference_i16` call.
+    /// Prevents `ref_active` from latching permanently on the final tail of a finished reply.
+    hops_since_ref_push: usize,
 
     /// Pending mic samples not yet forming a full 160-sample hop
     mic_accum: Vec<f32>,
@@ -232,6 +235,7 @@ impl SubbandAec {
             ref_ring: vec![0.0; REF_RING_SAMPLES],
             ref_write_pos: 0,
             ref_total_samples: 0,
+            hops_since_ref_push: usize::MAX / 2,
             mic_accum: Vec::with_capacity(HOP_SIZE * 4),
             mic_window_buf: [0.0; FFT_SIZE],
             ola_tail: [0.0; FFT_SIZE],
@@ -265,6 +269,7 @@ impl SubbandAec {
         self.ref_ring.fill(0.0);
         self.ref_write_pos = 0;
         self.ref_total_samples = 0;
+        self.hops_since_ref_push = usize::MAX / 2;
         self.mic_accum.clear();
         self.mic_window_buf.fill(0.0);
         self.ola_tail.fill(0.0);
@@ -292,6 +297,7 @@ impl SubbandAec {
         if samples.is_empty() {
             return;
         }
+        self.hops_since_ref_push = 0;
         let sr = sample_rate.max(8000) as usize;
         if sr == SAMPLE_RATE {
             for &s in samples {
@@ -332,6 +338,11 @@ impl SubbandAec {
 
     /// Compute 10 ms reference energy ending `offset_hops` before `ref_write_pos`.
     fn ref_hop_db(&self, offset_hops: usize) -> f32 {
+        // Once outbound playout stops (> 120 ms without new reference audio), stop re-reading
+        // the loud tail of the prior reply so `ref_active` cleanly decays to false.
+        if self.hops_since_ref_push >= 12 {
+            return FLOOR_DB;
+        }
         let back = (offset_hops + 1) * HOP_SIZE;
         if self.ref_total_samples < back {
             return FLOOR_DB;
@@ -411,7 +422,8 @@ impl SubbandAec {
             }
         }
 
-        if best_corr >= 0.45 && best_lag >= 0 {
+        let mic_active = mic_mean > self.noise_floor_db + 6.0;
+        if mic_active && best_corr >= 0.55 && best_lag >= 0 {
             if (best_lag - self.candidate_lag).abs() <= 2 {
                 self.candidate_runs += 1;
             } else {
@@ -442,6 +454,7 @@ impl SubbandAec {
     ) -> ([f32; HOP_SIZE], f32, bool, bool) {
         let h = self.hop_count;
         self.hop_count += 1;
+        self.hops_since_ref_push = self.hops_since_ref_push.saturating_add(1);
 
         // Track 10 ms envelopes aligned to the current hop inside the batch
         let mic_ms = mic_hop.iter().map(|v| v * v).sum::<f32>() / HOP_SIZE as f32;
@@ -621,8 +634,12 @@ impl SubbandAec {
         } else if erle_db > 6.0 || (filter_trained && mean_coherence >= self.config.double_talk_threshold) {
             (0.22 * (1.0 - mean_coherence).max(0.05)).clamp(0.02, 0.22)
         } else {
-            // Unlocked or weak echo evidence -> conservative middle-high (fail open)
-            if self.lag_hops < 0 { 0.85 } else { 0.35 }
+            // Unlocked or zero echo-filter evidence -> fail open as genuine caller speech
+            if self.lag_hops < 0 || (!filter_trained && erle_db <= 3.0) {
+                0.85
+            } else {
+                0.35
+            }
         };
         self.p_genuine_smooth = 0.65 * self.p_genuine_smooth + 0.35 * p_instant;
 
@@ -917,5 +934,32 @@ mod tests {
         assert!(!res.would_suppress);
         assert!(res.p_genuine > 0.95);
         assert!((rms_i16(&res.cleaned_pcm) - rms_i16(&caller)).abs() < 0.01);
+    }
+
+    #[test]
+    fn fails_open_on_clean_headset_with_zero_echo() {
+        let mut aec = SubbandAec::new(SubbandAecConfig::default());
+        // Agent talks while headset caller is silent (no echo leaked into mic)
+        let silent = vec![0i16; 320];
+        for frame_idx in 0..80 {
+            let ref_frame = sine_i16(260.0, 0.5, 320, frame_idx * 320);
+            aec.push_reference_i16(&ref_frame, SAMPLE_RATE as u32);
+            aec.process_mic_i16(&silent);
+        }
+        // Caller interrupts cleanly while agent continues talking
+        let mut min_p = 1.0f32;
+        for frame_idx in 80..110 {
+            let offset = frame_idx * 320;
+            let ref_frame = sine_i16(260.0, 0.5, 320, offset);
+            let caller = sine_i16(880.0, 0.4, 320, offset);
+            aec.push_reference_i16(&ref_frame, SAMPLE_RATE as u32);
+            let res = aec.process_mic_i16(&caller);
+            assert!(!res.would_suppress, "Clean headset speech must never be suppressed");
+            min_p = min_p.min(res.p_genuine);
+        }
+        assert!(
+            min_p >= 0.75,
+            "Expected clean headset interruption to stay >= 0.75 p_genuine, got {min_p:.3}"
+        );
     }
 }
