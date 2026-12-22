@@ -3,9 +3,9 @@
  *
  * Fans each live `PerceptionFrameReport` from `session-gate.ts` into:
  * 1. Latest Rust turn-state (`hasTrailingInhale`, `vapEndProb`) for `PREEMPTIVE_SUBSECOND_BRIDGE`
- * 2. `BreathValleyBackchannelArbiter` (`RUST_BREATH_VALLEY_BACKCHANNEL`). With
- *    `LIVING_BACKCHANNEL_V2` on it draws from the call's valence pool (valenceOf) and stays
- *    silent while the call has crisis risk (crisisRiskThisCall): no breath token over a crisis.
+ * 2. `BreathValleyBackchannelArbiter` (`RUST_BREATH_VALLEY_BACKCHANNEL`). It stays silent while
+ *    the call has crisis risk (crisisRiskThisCall): no breath token over a crisis. With
+ *    `LIVING_BACKCHANNEL_V2` on it draws from the call's valence pool (valenceOf).
  * 3. `AudioProsodySubtextTracker` (`AUDIO_DIRECT_PROSODY_VECTOR`)
  *
  * WeakMap-keyed on the LiveKit `AgentSession` object so teardown is leak-free.
@@ -152,7 +152,7 @@ function feedBreathValley(
   agentSpeaking: boolean,
   nowMs: number
 ): void {
-  if (livingV2(hub) && crisisRiskThisCall(hub.sessionId)) {
+  if (crisisRiskThisCall(hub.sessionId)) {
     arbiter.reset(); // a token armed before the read never fires
     return;
   }

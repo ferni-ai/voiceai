@@ -338,4 +338,18 @@ describe('LIVING_BACKCHANNEL_V2 through the frame hub', () => {
     valleys(session, 3);
     expect(played).toEqual(['Mm', 'Mhm', 'Yeah']);
   });
+
+  it('flag off: a crisis read still holds the breath valley, armed token included', () => {
+    const { session, played, cancelClip } = liveHub('v1-crisis', {
+      RUST_BREATH_VALLEY_BACKCHANNEL: 'on',
+    });
+    feedFrontierV5Frame(session, frame(170), 0.3, false, 20_000);
+    noteCrisisRisk('v1-crisis');
+    feedFrontierV5Frame(session, frame(260), 0.3, false, 20_110);
+    valleys(session, 3, 30_000);
+    resetCrisisCallRisk();
+    feedFrontierV5Frame(session, frame(260), 0.3, false, 60_000);
+    expect(played).toEqual([]);
+    expect(cancelClip).not.toHaveBeenCalled();
+  });
 });
