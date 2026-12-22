@@ -21,8 +21,8 @@ import {
   hasEnoughPlayableContent,
   getChallengerTracks,
   analyzeLibraryTaste,
-} from '../musical-you/spotify-library.js';
-import type { SpotifyTrack } from '../musical-you/types.js';
+} from '../musical-you/index.js';
+import type { SpotifyTrack } from '../musical-you/index.js';
 
 // Extended game types for library mode (includes future games)
 export type LibraryGameType =

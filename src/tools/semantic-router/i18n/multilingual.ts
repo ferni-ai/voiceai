@@ -12,7 +12,7 @@ import { createLogger } from '../../../utils/safe-logger.js';
 import type { SemanticToolDefinition, EmbeddingProvider, EmbeddingVector } from '../types.js';
 import { getKeywordWord, getKeywordWeight } from '../types.js';
 // Centralized similarity operations - uses SIMD-ready implementation from rust-accelerator
-import { cosineSimilarity } from '../../../memory/rust-accelerator.js';
+import { cosineSimilarity } from '../../../memory/index.js';
 
 const log = createLogger({ module: 'SemanticRouter.Multilingual' });
 
