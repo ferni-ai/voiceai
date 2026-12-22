@@ -18,7 +18,7 @@
 import { getProfileStore } from '../../memory/profile-store.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import { getCanonicalPersonaId, getPersonaDisplayName } from '../../personas/voice-registry.js';
-import { createReminder } from '../scheduling/reminder-scheduler.js';
+import { gatedReminderCreate } from '../actions/index.js';
 import { cleanForFirestore } from '../../utils/firestore-utils.js';
 import { getFirebaseUser } from '../identity/firebase-auth.js';
 import { userReach } from './user-reach.js';
@@ -204,7 +204,7 @@ export async function scheduleText(
     const displayName = getPersonaDisplayName(canonicalId);
     const firstName = displayName.split(' ')[0];
 
-    const reminder = await createReminder({
+    const reminder = await gatedReminderCreate({
       userId,
       message: `${message}\n\n— ${firstName}`,
       scheduledFor,
@@ -257,7 +257,7 @@ export async function scheduleEmail(
     const displayName = getPersonaDisplayName(canonicalId);
     const firstName = displayName.split(' ')[0];
 
-    const reminder = await createReminder({
+    const reminder = await gatedReminderCreate({
       userId,
       message: `${message}\n\n— ${firstName}`,
       subject,
@@ -310,7 +310,7 @@ export async function scheduleCall(
     const displayName = getPersonaDisplayName(canonicalId);
     const firstName = displayName.split(' ')[0];
 
-    const reminder = await createReminder({
+    const reminder = await gatedReminderCreate({
       userId,
       message,
       scheduledFor,

@@ -6,6 +6,8 @@
  */
 
 import { randomBytes } from 'node:crypto';
+import { flagOn } from '../../config/env-flag.js';
+import type { ScheduledReminder } from '../scheduling/reminder-scheduler.js';
 import type { Env } from '../../config/env-flag.js';
 import { evaluateVoiceShield } from '../../security/voice-shield/index.js';
 import { ActionGateLedger, type PendingDraft } from './action-gate-store.js';
@@ -296,4 +298,69 @@ const defaultGateHolder: { instance: UnifiedActionGate | null } = { instance: nu
 export function getUnifiedActionGate(): UnifiedActionGate {
   if (!defaultGateHolder.instance) defaultGateHolder.instance = new UnifiedActionGate();
   return defaultGateHolder.instance;
+}
+
+type ReminderCreateParams = Parameters<
+  typeof import('../scheduling/reminder-scheduler.js').createReminder
+>[0];
+
+/**
+ * UnifiedActionGate-enforced wrapper for `createReminder`.
+ * When `UNIFIED_ACTION_GATE=on`, validates safety/rate-limit/audit policy on
+ * `channel: 'reminder'` before persisting; when off, delegates cleanly.
+ */
+export async function gatedReminderCreate(
+  params: ReminderCreateParams,
+  options?: { readonly safety?: ActionSafetyState; readonly env?: Env }
+): Promise<ScheduledReminder> {
+  const sched = await import('../scheduling/reminder-scheduler.js');
+  if (!flagOn('UNIFIED_ACTION_GATE', options?.env)) {
+    return sched.createReminder(params);
+  }
+  const res = await getUnifiedActionGate().authorizeAndExecute(
+    {
+      userId: params.userId,
+      kind: 'scheduleReminder',
+      channel: 'reminder',
+      payload: {
+        deliveryMethod: params.deliveryMethod,
+        scheduledFor: params.scheduledFor.toISOString(),
+        hasAddress: Boolean(params.deliveryAddress),
+      },
+      safety: options?.safety ?? { speakerVerified: true, actorKind: 'owner' },
+    },
+    undefined,
+    async () => sched.createReminder(params)
+  );
+  if (!res.ok || !res.value) {
+    throw new Error(`ActionGate blocked reminder creation (${res.reasonCode})`);
+  }
+  return res.value;
+}
+
+/**
+ * UnifiedActionGate-enforced wrapper for `cancelReminder`.
+ * Routes through `UnifiedActionGate` when `UNIFIED_ACTION_GATE=on`.
+ */
+export async function gatedReminderCancel(
+  reminderId: string,
+  userId = 'system',
+  options?: { readonly safety?: ActionSafetyState; readonly env?: Env }
+): Promise<boolean> {
+  const sched = await import('../scheduling/reminder-scheduler.js');
+  if (!flagOn('UNIFIED_ACTION_GATE', options?.env)) {
+    return sched.cancelReminder(reminderId);
+  }
+  const res = await getUnifiedActionGate().authorizeAndExecute(
+    {
+      userId,
+      kind: 'cancelReminder',
+      channel: 'reminder',
+      payload: { reminderId },
+      safety: options?.safety ?? { speakerVerified: true, actorKind: 'owner' },
+    },
+    undefined,
+    async () => sched.cancelReminder(reminderId)
+  );
+  return res.ok && res.value === true;
 }

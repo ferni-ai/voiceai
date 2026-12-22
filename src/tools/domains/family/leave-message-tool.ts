@@ -333,16 +333,15 @@ Parameters:
           };
         }
 
-        // Create the coordinated reminder
-        const { createReminder } =
-          await import('../../../services/scheduling/reminder-scheduler.js');
+        // Create the coordinated reminder via UnifiedActionGate
+        const { gatedReminderCreate } = await import('../../../services/actions/index.js');
 
         // Get sponsor's timezone from their profile (fallback to UTC for international support)
         const { getUserContactInfo } = await import('../../../services/outreach/user-contact.js');
         const sponsorContact = await getUserContactInfo(callContext.sponsorUserId);
         const sponsorTimezone = sponsorContact?.timezone || 'Etc/UTC';
 
-        const reminder = await createReminder({
+        const reminder = await gatedReminderCreate({
           userId: callContext.sponsorUserId,
           message: reminderMessage,
           context: `Reminder from ${identity.displayName} (${identity.relationship})`,

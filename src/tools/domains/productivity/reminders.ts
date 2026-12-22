@@ -15,10 +15,9 @@ import type { ToolDefinition, ToolContext, Tool } from '../../registry/types.js'
 import type { ToolResult } from '../../utils/tool-wrapper.js';
 import { getLogger } from '../../../utils/safe-logger.js';
 import { lengthsOf } from '../../../utils/reply-for-log.js';
+import { gatedReminderCancel, gatedReminderCreate } from '../../../services/actions/index.js';
 import {
-  createReminder,
   getPendingReminders,
-  cancelReminder,
   parseNaturalTime,
   userTimeZone,
   type ReminderDeliveryMethod,
@@ -63,7 +62,7 @@ const REMINDER_NOT_SAVED: ToolResult<never> = {
   code: 'NOT_SAVED',
 };
 
-type SavedReminder = Awaited<ReturnType<typeof createReminder>>;
+type SavedReminder = Awaited<ReturnType<typeof gatedReminderCreate>>;
 
 /**
  * The bookkeeping after a reminder is stored: the promise record, cancelling the earlier one a
@@ -97,7 +96,7 @@ async function afterReminderSaved(
   const cancelled =
     earlier !== undefined &&
     earlier.id !== reminder.id &&
-    (await step('cancel earlier', () => cancelReminder(earlier.id))) === true;
+    (await step('cancel earlier', () => gatedReminderCancel(earlier.id, reminder.userId))) === true;
   await step('remember', () =>
     rememberReminderSet(runCtx, { id: reminder.id, message, scheduledFor })
   );
@@ -232,7 +231,7 @@ const setReminderDef: ToolDefinition = {
         // Only the save itself decides "not saved": once it is stored, the reminder will fire.
         let reminder: SavedReminder;
         try {
-          reminder = await createReminder({
+          reminder = await gatedReminderCreate({
             userId: ctx.userId,
             message,
             scheduledFor,
@@ -364,7 +363,7 @@ const cancelReminderDef: ToolDefinition = {
           return `I couldn't find a reminder matching "${reminderQuery}". Say "what are my reminders" to see the list.`;
         }
 
-        const success = await cancelReminder(targetReminder.id);
+        const success = await gatedReminderCancel(targetReminder.id, ctx.userId);
         if (success) {
           log.info({ reminderId: targetReminder.id }, 'Reminder cancelled');
           return `Done! I cancelled the reminder: "${targetReminder.message}"`;
