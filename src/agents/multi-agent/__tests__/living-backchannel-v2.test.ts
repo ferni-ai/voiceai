@@ -7,10 +7,19 @@
  * - Shuffled-bag selection + 90s dedupe replaces linear [0,1,2,3] cycling
  * - Byte-identical flag-off parity
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { noteCrisisRisk, resetCrisisCallRisk } from '../../../services/safety/crisis-call-risk.js';
+import type { PerceptionFrameReport } from '../../../speech/turn-taking/index.js';
 import { pickContextualBackchannel } from '../../integrations/backchannel-context.js';
 import { backchannelsFor } from '../../shared/reaction-clips.js';
 import { BreathValleyBackchannelArbiter } from '../breath-valley-backchannel.js';
+import {
+  attachFrontierV5FrameHub,
+  bindBreathValleyClipPlayer,
+  commitSessionProsodyTurn,
+  feedFrontierV5Frame,
+  noteSessionCallerPartial,
+} from '../frontier-v5-frame-hub.js';
 
 const PERSONAS = [
   'ferni',
@@ -207,5 +216,126 @@ describe('LIVING_BACKCHANNEL_V2 breath-valley arbiter', () => {
     const afterWindow = fireOnce(arbiter, 105_000, 'neutral');
     expect(afterWindow).toBeTruthy();
     expect(afterWindow).not.toBe(seen[4]);
+  });
+});
+
+/**
+ * The live path: session-gate.ts feeds each Rust frame to the frame hub, and
+ * human-assistant-wiring.ts feeds it the caller's transcripts. The hub hands the arbiter the
+ * call's valence and holds every breath token while the call has crisis risk.
+ */
+describe('LIVING_BACKCHANNEL_V2 through the frame hub', () => {
+  const V2 = { RUST_BREATH_VALLEY_BACKCHANNEL: 'on', LIVING_BACKCHANNEL_V2: 'on' };
+  const FERNI_POOLS = {
+    neutral: ['Mm', 'Mhm', 'Mm-hmm', 'Yeah', 'Right'],
+    warm: ['Mm', 'Mhm', 'Aw', 'I hear you'],
+    heavy: ['Mm', 'Mhm', 'Mm-hmm', 'I hear you'],
+  };
+  let detach: (() => void) | undefined;
+
+  afterEach(() => {
+    detach?.();
+    detach = undefined;
+    resetCrisisCallRisk();
+  });
+
+  function liveHub(sessionId: string, env: Record<string, string>, session: object = {}) {
+    const played: string[] = [];
+    const cancelClip = vi.fn();
+    detach = attachFrontierV5FrameHub({ session, sessionId, personaId: 'ferni', env });
+    bindBreathValleyClipPlayer(
+      session,
+      (token) => {
+        played.push(token);
+        return true;
+      },
+      cancelClip
+    );
+    return { session, played, cancelClip };
+  }
+
+  const frame = (silenceMs: number) =>
+    ({ ...VALLEY_REPORT, silenceMs, sceneEvent: null }) as unknown as PerceptionFrameReport;
+
+  /** One breath valley: armed at 170 ms of silence, committed 110 ms later. */
+  function valley(session: object, at: number): void {
+    feedFrontierV5Frame(session, frame(170), 0.3, false, at);
+    feedFrontierV5Frame(session, frame(260), 0.3, false, at + 110);
+  }
+
+  function valleys(session: object, n: number, from = 20_000): void {
+    for (let i = 0; i < n; i++) valley(session, from + i * 10_000);
+  }
+
+  const sorted = (tokens: readonly string[]) => [...tokens].sort();
+
+  it('hard news in the last caller turn draws only from the heavy pool', () => {
+    const { session, played } = liveHub('v2-heavy', V2);
+    commitSessionProsodyTurn(session, 'my dad died last week');
+    valleys(session, 4);
+    expect(sorted(played)).toEqual(sorted(FERNI_POOLS.heavy));
+  });
+
+  it('hard news in the turn still in progress draws from the heavy pool', () => {
+    const { session, played } = liveHub('v2-heavy-partial', V2);
+    commitSessionProsodyTurn(session, 'so I booked the flight for monday');
+    noteSessionCallerPartial(session, 'my grandmother passed away on tuesday');
+    valleys(session, 4);
+    expect(sorted(played)).toEqual(sorted(FERNI_POOLS.heavy));
+  });
+
+  it('a tender turn draws from the warm pool, everyday talk from the neutral one', () => {
+    const tender = liveHub('v2-warm', V2);
+    commitSessionProsodyTurn(tender.session, 'she gave me a hug and I just teared up');
+    valleys(tender.session, 4);
+    expect(sorted(tender.played)).toEqual(sorted(FERNI_POOLS.warm));
+    detach?.();
+
+    const everyday = liveHub('v2-neutral', V2);
+    commitSessionProsodyTurn(everyday.session, 'so I booked the flight for monday');
+    valleys(everyday.session, 5);
+    expect(sorted(everyday.played)).toEqual(sorted(FERNI_POOLS.neutral));
+  });
+
+  it('crisis read: no breath token and no clip cancel over or after the 988 reply', () => {
+    const { session, played, cancelClip } = liveHub('v2-crisis', V2);
+    commitSessionProsodyTurn(session, 'so I booked the flight for monday');
+    noteCrisisRisk('v2-crisis');
+    valley(session, 20_000);
+    // Ferni gives the 988 line: agent speaking, the caller's mic quiet under it.
+    for (let at = 25_000; at < 29_000; at += 20) {
+      feedFrontierV5Frame(session, frame(at - 25_000), 0.1, true, at);
+    }
+    valleys(session, 3, 30_000);
+    expect(played).toEqual([]);
+    expect(cancelClip).not.toHaveBeenCalled();
+  });
+
+  it('crisis read: a token armed before the read never fires, even once the risk clears', () => {
+    const { session, played } = liveHub('v2-crisis-armed', V2);
+    feedFrontierV5Frame(session, frame(170), 0.3, false, 20_000);
+    noteCrisisRisk('v2-crisis-armed');
+    feedFrontierV5Frame(session, frame(200), 0.3, false, 20_060);
+    resetCrisisCallRisk();
+    feedFrontierV5Frame(session, frame(260), 0.3, false, 20_110);
+    expect(played).toEqual([]);
+  });
+
+  it('a call that has had a hard moment stays heavy past the lookback (HEAVY_CALL_STICKY)', () => {
+    const said = (textContent: string) => ({ type: 'message', role: 'user', textContent });
+    const everyday = ['so I booked the flight for monday', 'and the hotel too', 'it was fine'];
+    const session = { history: { items: ['my dad died last week', ...everyday].map(said) } };
+    const { played } = liveHub('v2-sticky', { ...V2, HEAVY_CALL_STICKY: 'on' }, session);
+    for (const turn of everyday) commitSessionProsodyTurn(session, turn);
+    valleys(session, 4);
+    expect(sorted(played)).toEqual(sorted(FERNI_POOLS.heavy));
+  });
+
+  it("flag off: the hub plays main's breath-valley tokens in main's order, valence unread", () => {
+    const { session, played } = liveHub('v2-off', { RUST_BREATH_VALLEY_BACKCHANNEL: 'on' });
+    commitSessionProsodyTurn(session, 'my dad died last week');
+    noteSessionCallerPartial(session, 'she gave me a hug and I just teared up');
+    valleys(session, 3);
+    expect(played).toEqual(['Mm', 'Mhm', 'Yeah']);
   });
 });
