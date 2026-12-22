@@ -1,0 +1,11 @@
+{
+ "normalizeName": [
+  "src/intelligence/mind/names.ts",
+  "src/memory/entity-store/migration.ts",
+  "src/services/trust-systems/curiosity-memory.ts"
+ ],
+ "isForgotten": [],
+ "hasContactData": [
+  "src/intelligence/person-model/util.ts"
+ ]
+}
