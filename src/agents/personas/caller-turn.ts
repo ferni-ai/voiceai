@@ -25,6 +25,7 @@ import {
   consumeSessionAudioDirectPart,
   getSessionAcousticSceneCue,
   getSessionActiveSpeakerCue,
+  getSessionNetworkPacingCue,
   getSessionRhythmCue,
 } from '../multi-agent/frontier-voice-runtime.js';
 import { consumeSessionProsodySubtext } from '../multi-agent/audio-prosody-subtext.js';
@@ -162,6 +163,7 @@ function collectFrontierDeveloperNotes(
   push('Acoustic reflex', consumeSessionAcousticReflexCue(sessionId));
   push('Conversational rhythm', getSessionRhythmCue(sessionId));
   push('Acoustic scene', getSessionAcousticSceneCue(sessionId));
+  push('Connection pacing', getSessionNetworkPacingCue(sessionId));
   push('Room speaker voiceprint', getSessionActiveSpeakerCue(sessionId));
   for (const update of consumeSessionAssistantUpdates(sessionId)) {
     devNotes.push(

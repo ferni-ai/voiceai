@@ -21,6 +21,7 @@ import {
   registerGroupCallDialer,
 } from '../../tools/registry/index.js';
 import { installAcousticSceneMirror } from './acoustic-scene-mirror.js';
+import { installAdaptiveMosPacing } from './adaptive-mos-pacing.js';
 import {
   bridgeWarmTransferLive,
   cancelSwarmSipLeg,
@@ -186,6 +187,7 @@ export function installHumanAssistantBehaviors(input: LiveCallBehaviorsInput): v
   installIvrHoldAssistant(input);
   installMidCallWhispers(input);
   installLivingVoiceRhythm(input);
+  installAdaptiveMosPacing(input);
   installLiveVisionContext(input);
   installCommitmentVerifier(input);
   installPreRingPrefetch(input);

@@ -38,6 +38,7 @@ interface SessionFrontierState {
   activeSpeakerCue: string | null;
   rhythmCue: string | null;
   acousticSceneCue: string | null;
+  networkPacingCue: string | null;
   mediaPlaneClient: RustMediaPlaneClient | null;
   binaryMediaPlaneClient: BinaryMediaPlaneClient | null;
 }
@@ -63,6 +64,7 @@ function ensureFrontierState(sessionId: string): SessionFrontierState {
       activeSpeakerCue: null,
       rhythmCue: null,
       acousticSceneCue: null,
+      networkPacingCue: null,
       mediaPlaneClient: null,
       binaryMediaPlaneClient: null,
     };
@@ -231,6 +233,16 @@ export function setSessionAcousticSceneCue(sessionId: string, cue: string | null
 /** Read the current acoustic scene mirror cue. */
 export function getSessionAcousticSceneCue(sessionId: string): string | null {
   return sessionStates.get(sessionId)?.acousticSceneCue ?? null;
+}
+
+/** Set or clear the closed-loop perceptual MOS network pacing cue (`ADAPTIVE_MOS_VOICE_PACING`). */
+export function setSessionNetworkPacingCue(sessionId: string, cue: string | null): void {
+  ensureFrontierState(sessionId).networkPacingCue = cue;
+}
+
+/** Read the current closed-loop perceptual MOS network pacing cue. */
+export function getSessionNetworkPacingCue(sessionId: string): string | null {
+  return sessionStates.get(sessionId)?.networkPacingCue ?? null;
 }
 
 /** Resolve the compiled `ferni-media-plane` sidecar binary path if installed. */
