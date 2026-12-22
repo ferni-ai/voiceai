@@ -9,6 +9,7 @@
 export const APPROVED_GATEWAY_FILES: ReadonlySet<string> = new Set([
   'src/services/actions/action-gate.ts',
   'src/services/actions/action-gate-bridge.ts',
+  'src/services/actions/reminder-gateway.ts',
   'src/services/email-transport/index.ts',
   'src/services/email-transport/gmail-sender.ts',
   'src/services/external-apis/twilio-sms.ts',

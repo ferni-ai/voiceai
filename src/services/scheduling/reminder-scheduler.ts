@@ -767,40 +767,28 @@ export async function sendVoiceMessage(voiceMessageId: string, toPhone: string):
   // If we have an audio URL, send via MMS
   if (voiceMessage.audioUrl) {
     try {
-      // Send MMS with audio attachment via Twilio
-      const accountSid = process.env.TWILIO_ACCOUNT_SID;
-      const authToken = process.env.TWILIO_AUTH_TOKEN;
-      const fromNumber = process.env.TWILIO_PHONE_NUMBER;
+      // Send MMS with audio attachment via gated Twilio gateway
+      const { sendGatedTwilioMessage } = await import('../gated-outbound.js');
+      const mmsResult = await sendGatedTwilioMessage({
+        to: e164Phone,
+        body: `🎤 Voice message from Alex`,
+        mediaUrl: voiceMessage.audioUrl,
+        userId: voiceMessage.userId,
+      });
 
-      if (accountSid && authToken && fromNumber) {
-        const auth = Buffer.from(`${accountSid}:${authToken}`).toString('base64');
-        const response = await fetch(
-          `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`,
-          {
-            method: 'POST',
-            headers: {
-              Authorization: `Basic ${auth}`,
-              'Content-Type': 'application/x-www-form-urlencoded',
-            },
-            body: new URLSearchParams({
-              To: e164Phone,
-              From: fromNumber,
-              Body: `🎤 Voice message from Alex`,
-              MediaUrl: voiceMessage.audioUrl,
-            }),
-          }
+      if (mmsResult.blocked) {
+        return mmsResult.error ?? 'Not sent: blocked by ActionGate';
+      }
+
+      if (mmsResult.ok) {
+        voiceMessage.status = 'sent';
+        voiceMessage.deliveredAt = new Date();
+        voiceMessageStore.set(voiceMessageId, voiceMessage);
+        getLogger().info(
+          { voiceMessageId, audioUrl: voiceMessage.audioUrl },
+          '🎤 Voice message sent via MMS'
         );
-
-        if (response.ok) {
-          voiceMessage.status = 'sent';
-          voiceMessage.deliveredAt = new Date();
-          voiceMessageStore.set(voiceMessageId, voiceMessage);
-          getLogger().info(
-            { voiceMessageId, audioUrl: voiceMessage.audioUrl },
-            '🎤 Voice message sent via MMS'
-          );
-          return "Voice message sent! They'll receive an audio message.";
-        }
+        return "Voice message sent! They'll receive an audio message.";
       }
     } catch (mmsError) {
       getLogger().warn({ error: String(mmsError) }, 'MMS send failed, falling back to SMS');

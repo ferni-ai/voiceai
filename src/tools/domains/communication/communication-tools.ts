@@ -31,9 +31,8 @@ import {
   sendEmail,
   sendSMS,
 } from '../../../services/communication-service.js';
+import { gatedCancelReminder, gatedCreateReminder } from '../../../services/actions/index.js';
 import {
-  cancelReminder,
-  createReminder,
   createVoiceMessage,
   getPendingReminders,
   parseNaturalTime,
@@ -296,7 +295,7 @@ async function scheduleReminderReal(params: {
   }
 
   try {
-    const reminder = await createReminder({
+    const reminder = await gatedCreateReminder({
       userId: params.userId,
       message: params.message,
       subject: `⏰ Reminder: ${params.message.slice(0, 50)}...`,
@@ -543,7 +542,7 @@ export function createCommunicationTools() {
         const mine = owner
           ? getPendingReminders(owner).find((r) => id && r.id.endsWith(id))
           : undefined;
-        const success = mine ? await cancelReminder(mine.id) : false;
+        const success = mine ? await gatedCancelReminder(mine.id, owner) : false;
 
         if (success) {
           return `Got it, I've cancelled that reminder.`;
@@ -735,7 +734,7 @@ export function createCommunicationTools() {
 
         if (userPhone) {
           const reminderTime = new Date(scheduledTime.getTime() - 15 * 60000); // 15 min before
-          const reminder = await createReminder({
+          const reminder = await gatedCreateReminder({
             userId,
             message: `Call with ${contact} in 15 minutes! Purpose: ${purpose}`,
             scheduledFor: reminderTime,

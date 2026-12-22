@@ -23,8 +23,8 @@
 
 import { getProfileStore } from '../../../../memory/profile-store.js';
 import { getLogger } from '../../../../utils/safe-logger.js';
+import { gatedCreateReminder as createReminder } from '../../../../services/actions/index.js';
 import {
-  createReminder,
   startReminderScheduler,
   type ReminderDeliveryMethod,
 } from '../../../../services/scheduling/reminder-scheduler.js';
