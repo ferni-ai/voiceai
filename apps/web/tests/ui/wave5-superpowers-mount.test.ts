@@ -20,6 +20,7 @@ import {
   KEEPSAKES_PANEL_STORAGE_KEY,
   mountKeepsakesSection,
 } from '../../src/ui/keepsakes-panel.ui.js';
+import { mountHubPanels } from '../../src/ui/hub-panels.ui.js';
 
 describe('Wave 5 mounted superpowers in Your Day Hub & Our Story', () => {
   beforeEach(() => {
@@ -119,5 +120,41 @@ describe('Wave 5 mounted superpowers in Your Day Hub & Our Story', () => {
     const panel = story.querySelector('[data-testid="keepsakes-panel"]');
     expect(panel?.textContent).toContain('Protecting deep work');
     expect(panel?.textContent).toContain('December: Steady Ground');
+  });
+
+  it('the hub mounts the on-it card through mountHubPanels, with no request while the flags are off', async () => {
+    const hub = document.createElement('div');
+    document.body.appendChild(hub);
+
+    mountHubPanels(hub, {});
+    await Promise.resolve();
+    expect(apiGetMock).not.toHaveBeenCalled();
+
+    localStorage.setItem(ON_IT_PANEL_STORAGE_KEY, 'true');
+    apiGetMock.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      data: {
+        ownerReports: {
+          doneToday: [
+            {
+              key: 'r1',
+              source: 'routine',
+              headline: 'Booked dentist checkup',
+              at: '2026-12-19T12:00:00Z',
+              told: 'app',
+            },
+          ],
+          needsYou: [],
+        },
+      },
+    });
+    mountHubPanels(hub, {});
+    await vi.waitFor(() =>
+      expect(hub.querySelector('[data-testid="on-it-done-reports-card"]')?.textContent).toContain(
+        'Booked dentist checkup'
+      )
+    );
+    expect(apiGetMock).toHaveBeenCalledTimes(1);
   });
 });

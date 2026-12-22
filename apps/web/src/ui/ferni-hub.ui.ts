@@ -5,8 +5,7 @@ import { DURATION, EASING } from '../config/animation-constants.js';
 import { soundUI } from './sound.ui.js';
 import { asModalDialog } from '../utils/accessibility.js';
 import { fetchHubData, type BackgroundResult, type HubLoad, type OpenThread, type TrackedItem } from './ferni-hub-data.js';
-import { bindHubProblem, renderHubEmpty, renderHubProblem } from './ferni-hub-states.js'; import { escapeHtml } from './trust-dashboard-data.js'; import { mountPromisesSection } from './hub-promises.ui.js';
-import { mountOnItDoneReportsSection } from './on-it-done-reports.ui.js'; import { bindTrackedActions, trackedActionsHtml } from './ferni-hub-tracked.js';
+import { bindHubProblem, renderHubEmpty, renderHubProblem } from './ferni-hub-states.js'; import { escapeHtml } from './trust-dashboard-data.js'; import { mountHubPanels } from './hub-panels.ui.js'; import { bindTrackedActions, trackedActionsHtml } from './ferni-hub-tracked.js';
 import { bindReminderActions, renderRemindersSection } from './hub-reminders.ui.js';
 import {
   PERSONA_ICONS,
@@ -152,8 +151,7 @@ function renderContent({ state, data }: HubLoad): void {
   content.innerHTML = sections.join('');
 
   attachCardListeners();
-  void mountOnItDoneReportsSection(content);
-  void mountPromisesSection(content, { onStartTalk: hide });
+  mountHubPanels(content, { onStartTalk: hide }); // ON_IT + PROMISES_PANEL panels (hub-panels.ui.ts)
 }
 
 function renderWhileYouWereAway(results: BackgroundResult[]): string {
