@@ -34,6 +34,7 @@ import { lastAgentWordsIn } from '../../tools/handoff/chief-of-staff-note.js';
 import { isAnswerTurn } from './answer-turn.js';
 import { packetReminder } from './context-packet/turn-packet.js';
 import { retrievedTools, withPinnedTools, withSameTurnTools } from './turn-request-tools.js';
+import { withCallerWordsLast } from './caller-words-last.js';
 import { getDirector } from './director-notes.js';
 import { exitsHeld } from './exits-held.js';
 import { isFirstCall } from './first-call-rapport.js';
@@ -276,7 +277,7 @@ function buildTurnReminder(
     // note above cancels it; none with crisis guidance or when they answered Ferni's question.
     !crisis && !answering ? safe.repairNoteFor(chatCtx, session, process.env, plain) : '',
   ].filter(Boolean);
-  const reminder = reminderText(session, words, turnNotes, held);
+  const reminder = withCallerWordsLast(reminderText(session, words, turnNotes, held), words);
   // What this request carries, for its TURN_RECEIPT (turn-receipt.ts): sizes and counts only.
   safe.noteReminder(session, {
     reminder,
