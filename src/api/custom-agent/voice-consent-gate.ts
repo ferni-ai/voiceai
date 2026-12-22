@@ -74,8 +74,13 @@ export async function refusedSamples(
   // The print costs a decode and a model run, so only for samples the consent allows
   if (!refusal && flagOn('TWIN_CONSENT_SPEAKER_MATCH')) {
     // Loaded only with the check on: the context's index pulls in the agent stores
-    const { speakerPrintOf } = await import('../../services/custom-agent/index.js');
-    const print = await speakerPrintOf(sample);
+    const print = await import('../../services/custom-agent/index.js').then(
+      ({ speakerPrintOf }) => speakerPrintOf(sample),
+      (error: unknown) => {
+        log.error({ error: String(error), userId }, 'Speaker check not loaded');
+        return null; // no print refuses the samples
+      }
+    );
     refusal = await store.sampleRefusal(userId, consentId, agentId, Date.now(), print);
   }
   if (!refusal) return false;

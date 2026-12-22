@@ -4,7 +4,7 @@
  */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
-import { decodeToMono16k } from '../speaker-print.js';
+import { decodeToMono16k, speakerPrintOf } from '../speaker-print.js';
 
 const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
 
@@ -39,5 +39,11 @@ describe.skipIf(!hasFfmpeg)('decodeToMono16k', () => {
   it('gives null for audio it cannot read, and for a missing ffmpeg', async () => {
     expect(await decodeToMono16k(Buffer.from('not audio at all'))).toBeNull();
     expect(await decodeToMono16k(tone(1, 'wav'), 'ffmpeg-not-installed')).toBeNull();
+  });
+});
+
+describe('speakerPrintOf', () => {
+  it('resolves null, never rejects, for audio that cannot be printed', async () => {
+    await expect(speakerPrintOf(Buffer.from('not audio at all'))).resolves.toBeNull();
   });
 });

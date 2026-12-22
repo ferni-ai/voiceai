@@ -58,16 +58,17 @@ export function decodeToMono16k(audio: Buffer, ffmpeg = 'ffmpeg'): Promise<Float
   });
 }
 
-/** The speaker print of `audio`, or null when it can't be decoded or embedded. */
+/** The speaker print of `audio`, or null when it can't be decoded or embedded. Never rejects. */
 export async function speakerPrintOf(audio: Buffer): Promise<SpeakerPrint | null> {
-  const samples = await decodeToMono16k(audio);
-  if (!samples) return null;
   try {
+    // A spawn that throws at once (no process slots) rejects here instead of resolving null
+    const samples = await decodeToMono16k(audio);
+    if (!samples) return null;
     const embedding = await extractSpeakerEmbedding(samples);
     if (!embedding) return null;
     return { vector: Array.from(embedding.vector), method: embedding.method };
   } catch (error) {
-    log.error({ error: String(error) }, 'Speaker print: embedding failed');
+    log.error({ error: String(error) }, 'Speaker print failed');
     return null;
   }
 }
