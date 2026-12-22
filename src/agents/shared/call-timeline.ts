@@ -23,7 +23,7 @@ type CallerKind = 'caller_final' | 'caller_state' | 'overlap' | 'barge_in';
 type SoundKind = 'backchannel' | 'opener_sound' | 'laugh' | 'sound' | 'clip_cut';
 type ReplyKind = 'ferni_reply' | 'pause_hold' | 'false_interruption';
 type CallKind = 'tool_call' | 'tool_result' | 'handoff' | 'call_end';
-type TimelineKind = CallerKind | SoundKind | ReplyKind | CallKind;
+export type TimelineKind = CallerKind | SoundKind | ReplyKind | CallKind;
 
 export interface TimelineEvent {
   seq: number;
@@ -56,9 +56,9 @@ export interface TimelineOptions {
   now?: () => number;
 }
 
-const MAX_EVENTS = 4_000;
+export const MAX_EVENTS = 4_000;
 export const CHUNK_EVENTS = 200; // 200 events with 2 KB texts stay under Firestore's 1 MiB doc
-const MAX_TEXT = 2_000;
+export const MAX_TEXT = 2_000;
 export const FLUSH_EVERY_MS = 60_000;
 
 /** bogle_users/{uid}/conversations/{conv}/timeline/{docId}, beside the turns. */
@@ -208,7 +208,7 @@ export class CallTimeline {
  * session keeps the call's sessionId, so the key also counts recorders, and each one
  * writes its own chunks instead of overwriting the first persona's.
  */
-function timelineDocId(key: string, name: string): string {
+export function timelineDocId(key: string, name: string): string {
   return `${key.replace(/[^\w.-]/g, '_')}.${name}`;
 }
 

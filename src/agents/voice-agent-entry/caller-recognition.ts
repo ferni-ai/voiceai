@@ -46,7 +46,7 @@ import {
   type SipParticipantLike,
 } from './sip-caller.js';
 
-type CallerStatus = 'known' | 'maybe' | 'stranger';
+export type CallerStatus = 'known' | 'maybe' | 'stranger';
 
 export interface CallerRecognition {
   status: CallerStatus;
@@ -57,7 +57,7 @@ export interface CallerRecognition {
   name?: string;
 }
 
-interface PhoneOwner {
+export interface PhoneOwner {
   userId: string;
   name?: string;
 }
@@ -84,7 +84,7 @@ export function callerRecognitionEnabled(env: Env = process.env): boolean {
 }
 
 /** Only a signed attestation A (the carrier vouches for the caller's right to the number) is a match. */
-function classifyCaller(
+export function classifyCaller(
   owner: PhoneOwner | null,
   signed: SipAttestation | null
 ): CallerStatus {
@@ -110,7 +110,7 @@ const firstName = (name: string | undefined): string | undefined =>
   name?.trim().split(/\s+/)[0] || undefined;
 
 /** Recognise a phone caller. Null for a participant that isn't a SIP caller. */
-async function recognizeCaller(
+export async function recognizeCaller(
   participant: SipParticipantLike,
   deps: RecognitionDeps,
   updates?: AttributeUpdates

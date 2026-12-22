@@ -42,7 +42,7 @@ import { onPlayoutHeldChange, playoutHeld } from './playout-hold.js';
 const log = createLogger({ module: 'CallAlerts' });
 
 /** Longest an alert waits for a pause before speaking anyway. */
-const QUIET_WAIT_MS = 20_000;
+export const QUIET_WAIT_MS = 20_000;
 /** Times an alert's reply is asked for: once, and once more if it was cut before it was heard. */
 export const MAX_ALERT_ATTEMPTS = 2;
 /** Playout before an alert counts as heard; one cut sooner is asked for again. */
@@ -55,7 +55,7 @@ export const REPLY_WAIT_MS = 30_000;
 const LATE_PLAY_WAIT_MS = 120_000;
 
 /** The parts of LiveKit's SpeechHandle the speaker watches. */
-interface AlertSpeech {
+export interface AlertSpeech {
   readonly interrupted: boolean;
   addDoneCallback: (fn: () => void) => void;
 }
@@ -94,7 +94,7 @@ const commitDelayMs = (s: AlertSession): number => s._activity?.endpointingOpts?
  * before (`callerStoppedAt()`), so a turn of theirs still to be committed has been;
  * or after `maxMs`, or when the call ends.
  */
-async function waitUntilQuiet(
+export async function waitUntilQuiet(
   session: AlertSession,
   maxMs = QUIET_WAIT_MS,
   settleMs = 0,
@@ -133,7 +133,7 @@ async function waitUntilQuiet(
  * the answer exists, and both read "listening", so a pause alone would put the retry
  * ahead of the answer.
  */
-async function waitForAnswer(
+export async function waitForAnswer(
   session: AlertSession,
   startMs = ANSWER_START_MS,
   maxMs = QUIET_WAIT_MS

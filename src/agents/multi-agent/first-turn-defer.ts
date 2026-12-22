@@ -52,10 +52,10 @@ import type { UserTurnHook } from './turn-intelligence.js';
 const log = createLogger({ module: 'FirstTurnDefer' });
 
 /** The longest turn 1's context waits for Ferni to speak. */
-const MAX_DEFER_MS = 6000;
+export const MAX_DEFER_MS = 6000;
 
 /** How long session end waits for released turn-1 work before cleanup goes on. */
-const SESSION_END_WAIT_MS = 3000;
+export const SESSION_END_WAIT_MS = 3000;
 
 /**
  * How long the reply plays before the held work starts, so its audio has
@@ -72,7 +72,7 @@ export const SPEAKING_SETTLE_MS = 600;
  * every call is a fresh process. (#1084's measurement.)
  */
 let pipelineWarm = false;
-const turnPipelineWarm = (): boolean => pipelineWarm;
+export const turnPipelineWarm = (): boolean => pipelineWarm;
 /** Tests: a fresh process. */
 export const resetTurnPipelineWarm = (): void => {
   pipelineWarm = false;
@@ -98,7 +98,7 @@ const pastFirstTurn = new WeakSet<object>();
 export const noteUserTurn = (session: object): void => {
   pastFirstTurn.add(session);
 };
-const hadUserTurn = (session: object): boolean => pastFirstTurn.has(session);
+export const hadUserTurn = (session: object): boolean => pastFirstTurn.has(session);
 
 /** Any crisis-guard signal at all in these words, with the caller's voice reading. */
 export function hasSafetySignal(text: string, voiceEmotion?: unknown): boolean {
