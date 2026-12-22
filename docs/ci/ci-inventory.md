@@ -39,7 +39,7 @@ This document provides a complete inventory of all GitHub Actions workflows in t
 - `test-agi-features` - AGI feature tests
 - `build` - Backend + design system + frontend
 - `security` - Dependency audit + secret scan
-- `quality-gates` - Blocking quality thresholds
+- `quality-gates` - Blocking quality gates: every entry of `scripts/ci/gates.json`, run by `pnpm gates` (locally too; `pnpm gates --pre-push` is the cheap part `.husky/pre-push` runs)
 - `validation` - Voice and integration validation
 - `frontend-quality` - Frontend-specific checks
 
