@@ -145,6 +145,17 @@ describe('website-checks.yml style-diff job', () => {
     expect(steps[gate]['continue-on-error']).toBeUndefined();
   });
 
+  it("keeps the gate step's exit code: no || true, || : or set +e", () => {
+    const gate = steps.find((s) => s.run?.includes('scripts/ci/website-style-diff-gate.mjs'));
+    expect(gate?.run).toBeDefined();
+    expect(gate?.run).not.toMatch(/\|\|\s*(true|:)|set\s+\+e|;\s*exit\s+0/);
+  });
+
+  it('runs the job on every event and lets it fail', () => {
+    expect(job.if, 'a job-level if can skip the gate').toBeUndefined();
+    expect(job['continue-on-error']).toBeUndefined();
+  });
+
   it('runs again when the gate script changes', () => {
     expect(workflow.on.pull_request.paths).toContain('scripts/ci/website-style-diff-gate.mjs');
   });
