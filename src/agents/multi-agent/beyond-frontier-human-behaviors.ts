@@ -53,7 +53,7 @@ export function recordUnfinishedThread(
 }
 
 /** Consume an unfinished thread once at least 2 turns have elapsed and the current turn is calm. */
-export function consumeUnfinishedThreadOnLull(
+function consumeUnfinishedThreadOnLull(
   sessionId: string | undefined,
   currentTurnIndex: number
 ): string | null {
