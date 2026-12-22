@@ -20,6 +20,7 @@ import {
   handleMusicRoutes,
   handleAgentRoutes,
   handlePushRoutes,
+  handleVoipRingRoutes,
   handleWebhookRoutes,
   handleEcobeeRoutes,
   handleSmartHomeRoutes,
@@ -135,6 +136,9 @@ export async function dispatchIntegrationRoutes(
     (pathname.startsWith('/api/agents') || pathname === '/api/team/order') &&
     (await handleAgentRoutes(req, res, pathname))
   ) {
+    return true;
+  }
+  if (pathname.startsWith('/api/push/voip') && (await handleVoipRingRoutes(req, res, pathname))) {
     return true;
   }
   if (pathname.startsWith('/api/push') && (await handlePushRoutes(req, res, pathname))) {

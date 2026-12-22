@@ -430,60 +430,24 @@ class ActivityUI {
   // ============================================================================
 
   /**
-   * Connect to the SSE stream for real-time action updates
+   * Poll authenticated actions while the panel is visible.
+   * Browser EventSource cannot attach Firebase Bearer headers (/api/actions/stream returns 401).
    */
   private connectSSE(): void {
-    // Don't connect if offline or already connected
-    if (!this.isOnline || this.eventSource) return;
-
-    try {
-      // Create EventSource with credentials for auth
-      this.eventSource = new EventSource('/api/actions/stream', {
-        withCredentials: true,
-      });
-
-      this.eventSource.addEventListener('connected', () => {
-        log.debug({}, 'SSE connected');
-        this.reconnectAttempts = 0;
-      });
-
-      this.eventSource.addEventListener('action_created', (e) => {
-        this.handleActionEvent('created', e);
-      });
-
-      this.eventSource.addEventListener('action_updated', (e) => {
-        this.handleActionEvent('updated', e);
-      });
-
-      this.eventSource.addEventListener('action_completed', (e) => {
-        this.handleActionEvent('completed', e);
-      });
-
-      this.eventSource.addEventListener('action_failed', (e) => {
-        this.handleActionEvent('failed', e);
-      });
-
-      this.eventSource.onerror = () => {
-        log.warn({}, 'SSE connection error');
-        this.handleSSEError();
-      };
-    } catch (error) {
-      log.error({ error: String(error) }, 'Failed to create EventSource');
-    }
+    if (!this.isOnline || this.reconnectTimeout !== null) return;
+    this.reconnectTimeout = window.setInterval(() => {
+      if (this.isVisible && this.isOnline) void this.loadActions();
+    }, 15_000);
   }
 
-  /**
-   * Disconnect from SSE stream
-   */
   private disconnectSSE(): void {
     if (this.reconnectTimeout !== null) {
-      clearTimeout(this.reconnectTimeout);
+      clearInterval(this.reconnectTimeout);
       this.reconnectTimeout = null;
     }
     if (this.eventSource) {
       this.eventSource.close();
       this.eventSource = null;
-      log.debug({}, 'SSE disconnected');
     }
   }
 
