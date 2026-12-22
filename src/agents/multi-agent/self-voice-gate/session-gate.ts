@@ -115,7 +115,8 @@ function ensureState(session: object, sessionId?: string): GateState {
     const clip = new RefRing();
     const gate = new GateV0(
       { meanSquare: (at, ms) => room.meanSquare(at, ms) + clip.meanSquare(at, ms) },
-      (error) => log.warn({ sessionId, error: String(error) }, 'self-voice gate failed open')
+      (error) => log.warn({ sessionId, error: String(error) }, 'self-voice gate failed open'),
+      { fastInitialLock: true }
     );
     state = { room, clip, gate, clock: null, lastLogAt: -Infinity };
     states.set(session, state);
@@ -183,16 +184,19 @@ function feedPlaneMicFrame(
   session: object,
   plane: HumanAudioPlane,
   frame: AudioFrame,
-  gateP?: number
+  gateP?: number,
+  gateConfidentLock = false
 ): boolean {
   const at = now();
   const agentActivity = agentAudible(session as { agentState?: string }) ? 1 : 0;
   const res = plane.ingestMicFrame(frame, at, agentActivity);
-  // v52/v53: Combine phase-domain Rust SubbandAec with Opus-phase-immune 10 ms log-envelope
-  // GateV0 (locked lag + echo gain + 150 ms tail, failing open at p=1 on clean calls and p>=0.73
-  // on double-talk >=6 dB above predicted echo).
-  const gateEcho = plane.flags.rustSubbandAec && gateP !== undefined && gateP < 0.35;
-  const suppressed = (res.wouldSuppress || gateEcho) && !res.isDoubleTalk;
+  // v52-v59: Combine phase-domain Rust SubbandAec with Opus-phase-immune 10 ms log-envelope
+  // GateV0 only when GateV0 holds a high-confidence echo lock (never suppresses clean calls).
+  // GateV0 already passes genuine caller double-talk via gateP >= 0.73 (+6 dB over predicted echo),
+  // so never let phase-domain NLMS's false isDoubleTalk on Opus-scrambled echo cancel gateEcho.
+  const gateEcho =
+    plane.flags.rustSubbandAec && gateConfidentLock && gateP !== undefined && gateP < 0.35;
+  const suppressed = (res.wouldSuppress && !res.isDoubleTalk) || gateEcho;
   markEchoSuppressed(session, suppressed, at);
   const actuator = bargeInActuators.get(session);
   const frameDurationMs =
@@ -208,7 +212,9 @@ function feedPlaneMicFrame(
   const zcrSamples = suppressed ? cleanedSamples : frame.data;
   const zcr = frameZcr(zcrSamples, frame.sampleRate);
   // Crisp frame-level energy for multi-burst duplex barge-in (no 120 ms hangover blurring inter-word pauses).
-  const actuatorVoiceActivity = rawMicRmsDb >= -38 && cleanedRmsDb >= -38;
+  // Also catch quiet unvoiced fricative onsets ("s-"/"sh-" in "Wait, sorry...") at -42..-38 dB when ZCR >= 0.14.
+  const crispFricativeOnset = rawMicRmsDb >= -42 && cleanedRmsDb >= -42 && zcr >= 0.14;
+  const actuatorVoiceActivity = (rawMicRmsDb >= -38 && cleanedRmsDb >= -38) || crispFricativeOnset;
   const hasVoiceActivity =
     actuatorVoiceActivity ||
     (rawMicRmsDb >= -42 && (res.report ? res.report.silenceMs <= 120 : false));
@@ -256,20 +262,24 @@ function processMicTapFrame(
   const plane = humanPlanes.get(session);
   const state = states.get(session);
   let gateP: number | undefined;
+  let gateConfidentLock = false;
   if (state) {
     try {
-      state.clock ??= new MediaClock(frame.sampleRate);
+      if (!state.clock || state.clock.sampleRate !== frame.sampleRate) {
+        state.clock = new MediaClock(frame.sampleRate);
+      }
       const micStartMs = state.clock.stamp(frame.samplesPerChannel, now());
       if (plane) pushPlayoutReferenceForMicFrame(plane, state.room, state.clip, micStartMs, frame);
       state.gate.pushMic(frame.data, micStartMs, frame.channels, frame.sampleRate);
       gateP = state.gate.lastP();
+      gateConfidentLock = state.gate.isConfidentLock();
     } catch (error) {
       log.warn({ sessionId: state.sessionId, error: String(error) }, 'self-voice mic tap failed');
     }
   }
   if (plane) {
     try {
-      suppressed = feedPlaneMicFrame(session, plane, frame, gateP);
+      suppressed = feedPlaneMicFrame(session, plane, frame, gateP, gateConfidentLock);
     } catch (error) {
       log.warn({ error: String(error) }, 'human-audio-plane mic tap failed');
     }

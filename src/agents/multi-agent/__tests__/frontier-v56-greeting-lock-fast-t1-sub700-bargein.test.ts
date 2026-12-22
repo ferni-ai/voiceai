@@ -121,9 +121,19 @@ describe('frontier v56: greeting echo lock, speaker hysteresis, and fast punctua
     // GateV0 MUST lock during the 1.4 s greeting and silence speakerphone echo BEFORE Wave 2 attaches!
     expect(zeroedInGreeting).toBeGreaterThanOrEqual(20);
 
-    // Once Wave 2 calls micFrameTap, handoff succeeds cleanly without throwing.
-    const quiet = new AudioFrame(new Int16Array(160), 16_000, 1, 160);
-    micFrameTap(session, quiet, null);
+    // Once Wave 2 attaches at 48 kHz (WebRTC native rate, vs 16 kHz sttChain), MediaClock MUST
+    // reset to 48 kHz instead of advancing 3x fast and breaking GateV0's echo alignment!
+    let suppressedAt48k = 0;
+    for (let h = 180; h < 200; h++) {
+      vi.advanceTimersByTime(10);
+      const delayedAmp = hopAmps[h - 14] ?? 0;
+      const mic48k = new Int16Array(480).map(() =>
+        Math.round(rand() * (delayedAmp / 8) + rand() * 15)
+      );
+      const out = micFrameTap(session, new AudioFrame(mic48k, 48_000, 1, 480), null);
+      if (delayedAmp > 0 && out.data.every((s) => s === 0)) suppressedAt48k += 1;
+    }
+    expect(suppressedAt48k).toBeGreaterThanOrEqual(8);
     clearEchoSuppression(session);
     expect(isEchoSuppressedNow(session)).toBe(false);
   });
