@@ -1,4 +1,28 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+// The gate reads the owner's account through live-safety.ts: a recent crisis, the background
+// minor hold and the user record (a missing record counts as erasing). Those sources are faked
+// here; the reader rules stay real. Ids in `records.users` have a record, none marked erasing.
+const records = vi.hoisted(() => ({ users: new Set<string>() }));
+vi.mock('../../services/human-transfer/crisis-signals.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../services/human-transfer/crisis-signals.js')>()),
+  hadCrisisWithin: vi.fn(async () => false),
+}));
+vi.mock('../../utils/minor-care-background-hold.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../utils/minor-care-background-hold.js')>()),
+  backgroundHeld: vi.fn(async () => false),
+}));
+vi.mock('../../utils/shared-firestore.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../utils/shared-firestore.js')>()),
+  sharedFirestore: () => ({
+    collection: () => ({
+      doc: (id: string) => ({
+        get: async () => ({ exists: records.users.has(id), data: () => ({}) }),
+      }),
+    }),
+  }),
+}));
+
 import { UnifiedActionGate } from '../../services/actions/action-gate.js';
 import type { ActionSafetyState } from '../../services/actions/index.js';
 import {
@@ -142,6 +166,11 @@ const refusedWith = (outbox: ReturnType<typeof makeOutbox>, reason: string): voi
   expect(outbox.failEffect).toHaveBeenCalledWith(lease, reason, NOW, { neverSent: true });
 
 describe('errand effects: the one executor', () => {
+  beforeEach(() => {
+    records.users.clear();
+    records.users.add('user_1');
+  });
+
   it('sends a call bound to a spoken yes when the gate is on and safety reads clean', async () => {
     const { summary, dispatch, outbox } = await tickOnce({ resolveSafety: OWNER_OK });
     expect(dispatch).toHaveBeenCalledTimes(1);
@@ -173,6 +202,13 @@ describe('errand effects: the one executor', () => {
     });
     expect(dispatch).not.toHaveBeenCalled();
     refusedWith(outbox, 'BLOCKED_ACTIVE_CRISIS');
+  });
+
+  it('refuses when the owner has no user record, as an erasure', async () => {
+    records.users.clear();
+    const { dispatch, outbox } = await tickOnce({ resolveSafety: OWNER_OK });
+    expect(dispatch).not.toHaveBeenCalled();
+    refusedWith(outbox, 'BLOCKED_ERASING');
   });
 
   it('never sends while the action gate is off', async () => {
