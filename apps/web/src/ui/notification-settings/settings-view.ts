@@ -10,7 +10,6 @@ import { isNoStreaksOn } from '../../config/no-streaks.js';
 import { t } from '../../i18n/index.js';
 import type { OutreachPreferences } from '../../services/outreach.service.js';
 import type { NotificationPreferences } from '../../services/push-notifications.service.js';
-import { escapeHtml } from '../../utils/escape-html.js';
 import { emailSwitchHtml, type EmailSwitch } from '../email-checkins-switch.js';
 import { ICONS } from './icons.js';
 import type { NotificationSettingsTab } from './types.js';
