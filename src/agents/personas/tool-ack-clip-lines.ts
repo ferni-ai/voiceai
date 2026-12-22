@@ -46,8 +46,21 @@ const CLIP_RECALL: ReadonlySet<string> = new Set([
 ]);
 const NEVER: ReadonlySet<string> = new Set(['gameState']);
 const MEMORY_SAVES: ReadonlySet<string> = new Set(['rememberAboutUser', 'rememberImportantFact']);
-/** A handoff, hang-up or crisis tool has its own words; a holding line never goes ahead of it. */
-const NOT_HELD = /^(handoff|transfer|endCall|hangUp)|crisis/i;
+/** A handoff, hang-up or safety tool has its own words; a holding line never goes ahead of it. */
+const NOT_HELD_PREFIX = /^(handoff|transfer|endCall|hangUp)/i;
+/** Safety tools by name: the kernel's routed ones (services/safety/crisis-tool-args.ts) and the rest. */
+const SAFETY_TOOLS: ReadonlySet<string> = new Set([
+  'provideCrisisResources',
+  'assessCrisis',
+  'detectCrisis',
+  'findCrisisResources',
+  'getCrisisResources',
+  'quickCrisisResources',
+  'createSafetyPlan',
+  'guideGroundingExercise',
+  'deEscalateAnxiety',
+  'findSafeResources',
+]);
 /** The caller asked to keep something, not "do you remember…". */
 const ASKED_TO_SAVE =
   /\b(remember (?:that|this)|don'?t forget|keep (?:that|this|it) in mind|make a note|write (?:that|this) down)\b/i;
@@ -75,7 +88,12 @@ export function ackKindFor(tool: string, words: string, asked: boolean): AckKind
 
 /** A tool outside the lists that TOOL_HOLDING_LINE may hold for. */
 export function mayHold(tool: string): boolean {
-  return !NEVER.has(tool) && !MEMORY_SAVES.has(tool) && !NOT_HELD.test(tool);
+  return (
+    !NEVER.has(tool) &&
+    !MEMORY_SAVES.has(tool) &&
+    !NOT_HELD_PREFIX.test(tool) &&
+    !SAFETY_TOOLS.has(tool)
+  );
 }
 
 /** Every line to render in each persona's voice; none with the flag off, holding lines only with TOOL_HOLDING_LINE. */

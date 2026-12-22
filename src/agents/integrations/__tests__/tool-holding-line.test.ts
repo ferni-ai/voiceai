@@ -98,7 +98,14 @@ describe('holdingLineFor', () => {
   });
 
   it('never on a handoff, hang-up, crisis, game or unasked memory tool', () => {
-    for (const tool of ['handoffToMaya', 'endCall', 'provideCrisisResources', 'gameState']) {
+    for (const tool of [
+      'handoffToMaya',
+      'endCall',
+      'provideCrisisResources',
+      'assessCrisis',
+      'createSafetyPlan',
+      'gameState',
+    ]) {
       expect(mayHold(tool), tool).toBe(false);
       expect(holdingLineFor(tool, ASKED, timed(tool, 2000), ON), tool).toBe(false);
     }
