@@ -34,4 +34,17 @@ describe('one theme picker', () => {
     expect(document.documentElement.getAttribute('data-theme')).toBe('zen');
     expect(localStorage.getItem('voiceai-theme')).toBe('zen');
   });
+
+  it('with the extras on, equipping a theme leaves light/dark to Look & feel', async () => {
+    vi.stubEnv('VITE_PERSONALIZE_EXTRAS', 'true');
+    localStorage.setItem('voiceai-theme', 'zen');
+    document.documentElement.setAttribute('data-theme', 'zen');
+    const cosmetics = await import('../../src/services/cosmetics.service.js');
+    cosmetics.initCosmeticsService();
+    for (const id of ['theme-midnight', 'theme-cozy', 'theme-forest', 'theme-default']) {
+      expect(cosmetics.equipCosmetic(id)).toBe(true);
+      expect(document.documentElement.getAttribute('data-theme')).toBe('zen');
+      expect(localStorage.getItem('voiceai-theme')).toBe('zen');
+    }
+  });
 });
