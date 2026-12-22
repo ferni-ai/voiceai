@@ -334,7 +334,6 @@ describe('on-behalf turn capture', () => {
       callType: 'personal',
       objective: call.purpose,
       script: '',
-      complianceScript: '',
       mustConfirm: [],
       mustNotDo: [],
       informationToGather: [],

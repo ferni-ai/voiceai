@@ -323,17 +323,20 @@ export const rememberImportantFactUnifiedDef: ToolDefinition = {
           metadata: { type, emotionalWeight, source: 'explicit_important' },
         });
 
-        if (result.success) {
-          log.debug({ memoryId: result.memoryId }, 'Important fact written');
-          const sessionId = getSessionId({ ctx: toolCtx }); // memory_saved, CLIENT_SIGNALS_V2
-          void announceMemorySaved({
-            sessionId,
-            userId,
-            id: result.memoryId,
-            fact,
-            category: type,
-          });
+        if (!result.success) {
+          log.warn({ userId, type }, 'Important fact write failed');
+          return "I couldn't save that to memory right now, so I won't pretend I wrote it down.";
         }
+
+        log.debug({ memoryId: result.memoryId }, 'Important fact written');
+        const sessionId = getSessionId({ ctx: toolCtx }); // memory_saved, CLIENT_SIGNALS_V2
+        void announceMemorySaved({
+          sessionId,
+          userId,
+          id: result.memoryId,
+          fact,
+          category: type,
+        });
 
         return importantReply(type);
       },
