@@ -62,7 +62,7 @@ export interface DatesDeps {
 }
 
 /** The call's dates, resolved against its date in the caller's timezone. */
-async function datesFromCall(
+export async function datesFromCall(
   ctx: Omit<DatesCall, 'userId'>,
   model: ExtractionLlm = llm
 ): Promise<DateObservation[]> {
