@@ -13,7 +13,7 @@ import {
 } from '../avatar-motion/expression-easing.js';
 import { resetFeelingPosture, tweenFeelingPosture } from '../avatar-motion/feeling-posture.js';
 import { resetLidPathOwner, tweenLidPaths } from '../avatar-motion/lid-path-owner.js';
-import { moodActing } from '../avatar-motion/mood-acting.js';
+import { moodActing } from '../avatar-motion/mood-acting-hook.js';
 import { domePaths, type DomePose } from '../face/dome-poses.js';
 import { handOffToFaceEngine } from '../face/face-engine.js';
 import { activeDomePoses } from '../face/readable-domes.js';

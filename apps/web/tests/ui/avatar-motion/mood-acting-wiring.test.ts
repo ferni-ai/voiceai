@@ -9,7 +9,7 @@ vi.mock('../../../src/utils/logger.js', () => ({
   createLogger: () => ({ info: vi.fn(), debug: vi.fn(), warn: vi.fn(), error: vi.fn() }),
 }));
 
-import { moodActing } from '../../../src/ui/avatar-motion/mood-acting.js';
+import { moodActing } from '../../../src/ui/avatar-motion/mood-acting-hook.js';
 
 describe('expression engine to mood acting', () => {
   it('hands each new expression to mood acting', async () => {

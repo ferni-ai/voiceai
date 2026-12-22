@@ -27,6 +27,7 @@ import {
   strengthScale,
 } from './mood-acts.js';
 import { avatarMotionAllowed } from './motion-allowed.js';
+import { setMoodActor } from './mood-acting-hook.js';
 import {
   isAtRest,
   squashScales,
@@ -208,8 +209,7 @@ function chosenScale(): number {
 let active: MoodActing | null = null;
 let activeHead: Element | null = null;
 
-/** The expression engine calls this; it does nothing until initMoodActing() starts. */
-export const moodActing: Pick<MoodActing, 'act'> = { act: (e) => active?.act(e) };
+export { moodActing } from './mood-acting-hook.js';
 
 /** Starts mood acting when the switch is on; returns whether it runs. */
 export function initMoodActing(): boolean {
@@ -236,11 +236,13 @@ export function initMoodActing(): boolean {
     caf: (id) => cancelAnimationFrame(id),
     schedule: (fn, ms) => void setTimeout(fn, ms),
   });
+  setMoodActor((e) => active?.act(e));
   log.info('Mood acting on', { scale });
   return true;
 }
 
 export function disposeMoodActing(): void {
+  setMoodActor(null);
   active?.dispose();
   active = null;
   activeHead = null;

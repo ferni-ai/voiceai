@@ -13,6 +13,7 @@ vi.mock('../../../src/utils/logger.js', () => ({
   createLogger: () => ({ info: vi.fn(), debug: vi.fn(), warn: vi.fn(), error: vi.fn() }),
 }));
 
+import { startMoodActing } from '../../../src/ui/avatar-motion/mood-acting-hook.js';
 import {
   createMoodActing,
   disposeMoodActing,
@@ -292,5 +293,22 @@ describe('initMoodActing', () => {
     moodActing.act('curious');
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(freshEyes.animate).toHaveBeenCalled();
+  });
+
+  it('loads and starts from the always-loaded hook only when the switch is on', async () => {
+    const eyes = stubAnimate(document.querySelector('.avatar-eyes')!);
+    stubAnimate(document.querySelector('.avatar-container')!);
+    startMoodActing();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    moodActing.act('curious');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(eyes.animate).not.toHaveBeenCalled();
+
+    localStorage.setItem(MOTION_FLAG_KEYS.moodActing, 'on');
+    startMoodActing();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    moodActing.act('curious');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(eyes.animate).toHaveBeenCalled();
   });
 });
