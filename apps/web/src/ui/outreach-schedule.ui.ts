@@ -271,7 +271,7 @@ const STYLES = `
   justify-content: center;
   font-size: 14px;
   font-weight: 600;
-  color: var(--persona-text, white);
+  color: var(--persona-on-primary, white);
   background: var(--persona-primary, var(--color-accent-primary));
 }
 
@@ -811,7 +811,7 @@ function addPreviewStyles(): void {
       display: flex;
       align-items: center;
       justify-content: center;
-      color: var(--persona-text, white);
+      color: var(--persona-on-primary, white);
       font-weight: 600;
       background: var(--persona-primary, var(--color-accent-primary));
     }

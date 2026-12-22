@@ -344,37 +344,9 @@
   }
 
   // ============================================
-  // LINK INTERCEPTION
+  // EXPLICIT TRIGGER ONLY (app.ferni.ai links navigate directly)
   // ============================================
 
-  function shouldInterceptLink(href) {
-    if (!href) return false;
-    return APP_URL_PATTERN.test(href);
-  }
-
-  function handleLinkClick(e) {
-    const link = e.target.closest('a[href]');
-    if (!link) return;
-
-    const href = link.getAttribute('href');
-
-    // Check if this links to the app
-    if (shouldInterceptLink(href)) {
-      // If user already joined, let them through
-      if (hasJoinedWaitlist()) {
-        // Track click-through
-        trackEvent('waitlist_bypass', 'click', 'already_joined');
-        return; // Allow navigation
-      }
-
-      // Otherwise, intercept and show modal
-      e.preventDefault();
-      e.stopPropagation();
-      openModal();
-    }
-  }
-
-  // Also handle buttons with js-open-waitlist class (explicit trigger)
   function handleExplicitTrigger(e) {
     const trigger = e.target.closest('.js-open-waitlist');
     if (trigger) {
@@ -440,8 +412,6 @@
     }
   });
 
-  // Intercept all app URL links
-  document.addEventListener('click', handleLinkClick, true);
   document.addEventListener('click', handleExplicitTrigger, true);
 
   // ============================================
