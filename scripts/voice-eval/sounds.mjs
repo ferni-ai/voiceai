@@ -232,9 +232,10 @@ function insertAt(turn, at, mark) {
 /**
  * Turns (humanness.turnsOf, with `snaps`) with Ferni's sounds woven in: inline
  * in the caller's turn when it played while they talked or in a short pause,
- * else a line of its own ({ who: 'sound' }) with what it played into.
+ * else a line of its own ({ who: 'sound' }) with what it played into. nameAt(t), if
+ * given, names whoever was speaking for the team at t (speakers.mjs).
  */
-export function weaveSounds(turns, run, { name = 'Ferni', readWav, speech } = {}) {
+export function weaveSounds(turns, run, { name = 'Ferni', nameAt, readWav, speech } = {}) {
   const caller = speech ? { speech, precise: true } : callerSpeechOf(run, readWav);
   const placed = placeSounds(run, { caller });
   const callerIvs = caller.speech;
@@ -243,6 +244,7 @@ export function weaveSounds(turns, run, { name = 'Ferni', readWav, speech } = {}
   const inline = new Map(); // user turn -> [{ at, mark }]
   const lines = [];
   for (const s of placed) {
+    const who = nameAt?.(s.t) ?? name; // after a handoff, the teammate's sound
     const owner =
       (s.place === 'pause' || s.place === 'mid-utterance') &&
       users.filter((u) => u.t <= s.t + 2000).pop();
@@ -253,9 +255,9 @@ export function weaveSounds(turns, run, { name = 'Ferni', readWav, speech } = {}
       const lag = Number.isFinite(end) ? Math.min(Math.max(done - end, 0), 2000) : 600;
       const over = s.place === 'mid-utterance' && s.precise ? 'over their words' : '';
       const list = inline.get(owner) ?? [];
-      list.push({ at: s.t + lag, mark: soundMark(s, name, over) });
+      list.push({ at: s.t + lag, mark: soundMark(s, who, over) });
       inline.set(owner, list);
-    } else lines.push({ who: 'sound', t: s.t, text: soundMark(s, name, contextOf(s, name)) });
+    } else lines.push({ who: 'sound', t: s.t, text: soundMark(s, who, contextOf(s, who)) });
   }
   // Ferni's captions come as each sentence ends: his turn starts at its first
   // speech after the turn before it was last captioned.
