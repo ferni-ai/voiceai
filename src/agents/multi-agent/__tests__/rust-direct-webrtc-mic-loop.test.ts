@@ -79,7 +79,9 @@ describe('rust-direct-webrtc-mic-loop', () => {
     expect(pushMicPcm).toHaveBeenCalledTimes(1);
 
     rejectFirst?.(new Error('sidecar closed'));
-    await new Promise((r) => setTimeout(r, 0));
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 0);
+    });
 
     loop.forwardMicPcm(new Int16Array(320), false);
     expect(pushMicPcm).toHaveBeenCalledTimes(2);
