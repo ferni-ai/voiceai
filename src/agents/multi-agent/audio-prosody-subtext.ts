@@ -17,6 +17,10 @@
 
 import { flagOn, type Env } from '../../config/env-flag.js';
 import type { AcousticSceneCue, PerceptionFrameReport } from '../../speech/turn-taking/index.js';
+import {
+  evaluatePersonalVocalDelta,
+  type PersonalBaselineDelta,
+} from './personal-vocal-baseline.js';
 
 export function audioDirectProsodyVectorOn(env: Env = process.env): boolean {
   return flagOn('AUDIO_DIRECT_PROSODY_VECTOR', env);
@@ -60,23 +64,52 @@ interface ProsodySignals {
   readonly prox: number;
   readonly trailingInhale: boolean;
   readonly scene: AcousticSceneCue['kind'] | null;
+  readonly personalDelta?: PersonalBaselineDelta | null;
 }
 
 function isGuardedDelivery(p: ProsodySignals): boolean {
   if (p.scene === 'sniffle_or_cry') return true;
   if (!DISMISSIVE_TEXT_RE.test(p.transcript.trim())) return false;
   const flatOrFalling = p.f0Slope <= -12 || Math.abs(p.f0Slope) <= 6;
+  if (p.personalDelta?.calibrated) {
+    if (p.personalDelta.personalEnergyDrop || p.personalDelta.personalSlowdown) {
+      return true;
+    }
+    if (p.personalDelta.isNaturallySoft) {
+      return p.creak >= 0.32 || flatOrFalling;
+    }
+  }
   return p.energyDb <= -26 || p.creak >= 0.32 || flatOrFalling;
+}
+
+function classifyPersonalDelta(
+  delta: PersonalBaselineDelta
+): { readonly label: ProsodySubtextProfile['label']; readonly read: string } | null {
+  if (delta.personalEnergyDrop && delta.personalSlowdown) {
+    return {
+      label: 'heavy_exhausted',
+      read: 'noticeably lower energy and slower pacing than their usual voice, keep tone warm, calm, and unhurried without mentioning voice metrics or volume',
+    };
+  }
+  const withinSoftNormal =
+    delta.isNaturallySoft && !delta.personalEnergyDrop && !delta.personalSlowdown;
+  return withinSoftNormal
+    ? { label: 'neutral', read: 'steady conversational vocal delivery' }
+    : null;
 }
 
 function classifyProsodyLabel(p: ProsodySignals): {
   readonly label: ProsodySubtextProfile['label'];
   readonly read: string;
 } {
+  const delta = p.personalDelta?.calibrated ? p.personalDelta : null;
   if (isGuardedDelivery(p)) {
+    const suffix = delta
+      ? ', quieter or slower than their usual voice, soften pace and respond gently without interrogating or mentioning how their voice sounds'
+      : ' — respond gently without interrogating';
     return {
       label: 'incongruent_guarded',
-      read: 'vocal delivery sounds tight, low-energy, or guarded despite brief/dismissive phrasing — respond gently without interrogating',
+      read: `vocal delivery sounds tight, low-energy, or guarded despite brief/dismissive phrasing${suffix}`,
     };
   }
   if (p.scene === 'laughter_burst' || (p.f0Slope >= 20 && p.rate >= 2.8)) {
@@ -85,6 +118,8 @@ function classifyProsodyLabel(p: ProsodySignals): {
       read: 'bright rising pitch / audible amusement in caller voice — match the playful warmth',
     };
   }
+  const personalRead = delta ? classifyPersonalDelta(delta) : null;
+  if (personalRead) return personalRead;
   const slow = p.rate > 0 && p.rate <= 2.3;
   if (p.creak >= 0.35 && slow && p.energyDb <= -26) {
     return {
@@ -115,6 +150,11 @@ export class AudioProsodySubtextTracker {
   private readonly samples: ProsodyWindowSample[] = [];
   private lastSceneEvent: AcousticSceneCue['kind'] | null = null;
   private readonly maxSamples = 64;
+  private readonly userId?: string;
+
+  constructor(userId?: string) {
+    this.userId = userId;
+  }
 
   observeReport(report: PerceptionFrameReport): void {
     if (report.wouldSuppress) return;
@@ -136,7 +176,11 @@ export class AudioProsodySubtextTracker {
     }
   }
 
-  summarize(transcript: string, env: Env = process.env): ProsodySubtextProfile | null {
+  summarize(
+    transcript: string,
+    env: Env = process.env,
+    skipPersonalBaseline = false
+  ): ProsodySubtextProfile | null {
     if (!audioDirectProsodyVectorOn(env) || this.samples.length === 0) return null;
 
     const n = this.samples.length;
@@ -151,6 +195,10 @@ export class AudioProsodySubtextTracker {
     const trailingInhale = this.samples[n - 1]?.hasTrailingInhale ?? false;
     const scene = this.lastSceneEvent;
 
+    const personalDelta = skipPersonalBaseline
+      ? null
+      : evaluatePersonalVocalDelta(this.userId, { energyDb, speechRateSps: rate }, env);
+
     const { label, read } = classifyProsodyLabel({
       transcript,
       f0Slope,
@@ -160,6 +208,7 @@ export class AudioProsodySubtextTracker {
       prox,
       trailingInhale,
       scene,
+      personalDelta,
     });
 
     const summary =

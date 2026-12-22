@@ -224,16 +224,19 @@ function normalizeState(
   };
 }
 
-export async function loadUserCognitiveState(
+/**
+ * The user's stored state, or null when nothing is stored (no database, no doc, or an
+ * unreadable doc). Callers that must not act for a user who never used the loop read this.
+ */
+export async function loadStoredCognitiveState(
   userId: string,
   dbOverride?: Firestore | null
-): Promise<UserCognitiveState> {
+): Promise<UserCognitiveState | null> {
   if (!isValidUserId(userId)) {
     throw new Error('Invalid userId for cognitive state store');
   }
-  const nowIso = new Date().toISOString();
   const db = dbOverride === undefined ? getFirestoreDb() : dbOverride;
-  if (!db) return createDefaultCognitiveState(userId, nowIso);
+  if (!db) return null;
 
   const snap = await db
     .collection('bogle_users')
@@ -242,10 +245,18 @@ export async function loadUserCognitiveState(
     .doc('state')
     .get();
 
-  if (!snap.exists) return createDefaultCognitiveState(userId, nowIso);
+  if (!snap.exists) return null;
   const data = snap.data();
-  if (!data || typeof data !== 'object') return createDefaultCognitiveState(userId, nowIso);
-  return normalizeState(userId, data as Record<string, unknown>, nowIso);
+  if (!data || typeof data !== 'object') return null;
+  return normalizeState(userId, data as Record<string, unknown>, new Date().toISOString());
+}
+
+export async function loadUserCognitiveState(
+  userId: string,
+  dbOverride?: Firestore | null
+): Promise<UserCognitiveState> {
+  const stored = await loadStoredCognitiveState(userId, dbOverride);
+  return stored ?? createDefaultCognitiveState(userId, new Date().toISOString());
 }
 
 export async function saveUserCognitiveState(

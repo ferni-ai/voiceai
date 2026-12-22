@@ -12,7 +12,7 @@
  */
 
 import { isGmailReadToolsOn } from '../config/gmail-read-tools.js';
-import { isCoach } from '../personas/persona-ids.js';
+import { isStrictCoach as isCoach } from '../personas/identity/index.js';
 import { getLogger } from '../utils/safe-logger.js';
 
 const log = getLogger();

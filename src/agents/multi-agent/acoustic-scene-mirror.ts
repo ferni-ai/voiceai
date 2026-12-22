@@ -78,13 +78,16 @@ function setScene(state: SceneState, next: AcousticSceneKind): void {
 
 function analyzeFrame(
   state: SceneState,
-  pcm16: Int16Array
+  pcm16: Int16Array,
+  sampleRate = 16_000
 ): { rmsDb: number; zcr: number; lowRatio: number } {
   let sumSq = 0;
   let lowSq = 0;
   let crossings = 0;
   let prev = 0;
-  const alpha = 0.11; // ~280 Hz low-pass @ 16 kHz for road/engine rumble
+  const sr = sampleRate > 0 ? sampleRate : 16_000;
+  // ~280 Hz single-pole low-pass invariant to sample rate (0.104 @ 16 kHz, 0.036 @ 48 kHz)
+  const alpha = 1 - Math.exp((-2 * Math.PI * 280) / sr);
 
   for (let i = 0; i < pcm16.length; i++) {
     const x = (pcm16[i] ?? 0) / 32768;
@@ -97,7 +100,8 @@ function analyzeFrame(
   const n = Math.max(1, pcm16.length);
   const rms = Math.sqrt(sumSq / n);
   const rmsDb = rms > 1e-6 ? 20 * Math.log10(rms) : -120;
-  const zcr = crossings / n;
+  // Normalize ZCR to 16 kHz equivalent so 48 kHz WebRTC frames keep exact whisper/driving thresholds.
+  const zcr = (crossings / n) * (sr / 16_000);
   const lowRatio = sumSq > 1e-9 ? lowSq / sumSq : 0;
   return { rmsDb, zcr, lowRatio };
 }
@@ -156,18 +160,22 @@ function updateLaughterAndNormal(
   }
 }
 
-/** Feed one echo-cleaned 16 kHz PCM frame into the live acoustic scene mirror. */
+/** Feed one echo-cleaned PCM frame into the live acoustic scene mirror (sample-rate aware). */
 export function feedAcousticSceneFrame(
   session: object,
   pcm16: Int16Array,
-  opts: { readonly hasVoiceActivity: boolean; readonly frameDurationMs: number }
+  opts: {
+    readonly hasVoiceActivity: boolean;
+    readonly frameDurationMs: number;
+    readonly sampleRate?: number;
+  }
 ): void {
   const sid = sessionIdBySession.get(session);
   if (!sid) return;
   const state = scenesBySessionId.get(sid);
   if (!state || pcm16.length === 0) return;
 
-  const { rmsDb, zcr, lowRatio } = analyzeFrame(state, pcm16);
+  const { rmsDb, zcr, lowRatio } = analyzeFrame(state, pcm16, opts.sampleRate);
   state.lastRmsDb = rmsDb;
   state.lastZcr = zcr;
   state.lastLowRatio = lowRatio;
