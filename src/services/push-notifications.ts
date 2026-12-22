@@ -37,7 +37,7 @@ export type NotificationType =
   | 'family_approval_request'
   | 'general';
 
-export interface PushSubscription {
+interface PushSubscription {
   endpoint: string;
   keys: {
     p256dh: string;
@@ -59,7 +59,7 @@ export interface PushNotificationPayload {
   personaId?: string;
 }
 
-export interface ScheduledNotification {
+interface ScheduledNotification {
   id: string;
   userId: string;
   payload: PushNotificationPayload;
