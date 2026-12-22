@@ -147,6 +147,15 @@ class CompanionViewModel : ViewModel() {
     fun clearAction() { pendingAction = null }
     fun showTalkNotice(message: String?) { talkNotice = message }
 
+    private val appLinkHandler = ai.ferni.nativeapp.domain.AndroidAppLinkHandler()
+    fun handleAppLink(rawUri: String?, openInBrowser: (String) -> Boolean) =
+        appLinkHandler.handle(
+            rawUri = rawUri,
+            deferApprovalToNative = BuildConfig.ANDROID_SUPERPOWERS_ENABLED,
+            hadCrisis = controller.state.hadCrisis,
+            openInBrowser = openInBrowser,
+        )
+
     fun handleApprovalDeepLink(action: String?, uriString: String?): Boolean {
         if (!trust.handleDeepLink(action, uriString)) return false
         controller.selectSurface(CompanionSurface.OUR_STORY)
@@ -293,7 +302,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         viewModel = ViewModelProvider(this)[CompanionViewModel::class.java]
         viewModel.attachAppContext(applicationContext)
-        if (savedInstanceState == null) captureAuthenticIntent(intent)
+        if (savedInstanceState == null) captureIncomingIntent(intent)
         setContent {
             FerniTheme {
                 FerniCompanionRoot(
@@ -311,7 +320,26 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        captureAuthenticIntent(intent)
+        captureIncomingIntent(intent)
+    }
+
+    private fun captureIncomingIntent(incoming: Intent?) {
+        if (BuildConfig.ANDROID_SUPERPOWERS_ENABLED &&
+            viewModel.handleApprovalDeepLink(incoming?.action, incoming?.dataString)
+        ) {
+            setIntent(Intent(this, MainActivity::class.java))
+            return
+        }
+        if (incoming?.action == Intent.ACTION_VIEW && incoming.dataString != null) {
+            val handled = viewModel.handleAppLink(incoming.dataString) { url ->
+                ai.ferni.nativeapp.platform.ExternalBrowserLauncher.openExcludingSelf(this, url)
+            }
+            if (handled != null) {
+                setIntent(Intent(this, MainActivity::class.java))
+                return
+            }
+        }
+        captureAuthenticIntent(incoming)
     }
 
     /** Routes flag-gated `/p/:id` approval deep links and internal intents signed with our per-process nonce, then clears the Activity intent. */
@@ -429,6 +457,8 @@ fun FerniCompanionRoot(
                         FerniHaptics.play(context, EmotionalHapticCue.WARM_ACK, viewModel.hapticPolicy, superpowersEnabled, viewModel.controller.state.hadCrisis, reduceMotion)
                     }
                 },
+                bearerTokenProvider = viewModel.bearerTokenProvider,
+                onStartVoiceRehearsal = { requestTalk() },
                 modifier = mod,
             )
             CompanionSurface.THE_ROOM -> TheRoomScreen(
