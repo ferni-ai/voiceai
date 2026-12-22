@@ -53,6 +53,10 @@ import {
   type ProsodyFeatures,
   type VoiceEmotionResult,
 } from '../../speech/audio-prosody/index.js';
+import {
+  computeAcousticAffectVector,
+  type AcousticAffectVector,
+} from '../../services/emotion-analysis/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'BackgroundVoiceEmotion' });
@@ -116,6 +120,8 @@ export interface BackgroundTurnVoice {
   biomarkers?: VocalBiomarkerReading;
   /** Optional Turn-1 longitudinal baseline shift when LONGITUDINAL_ACOUSTIC_MEMORY=on. */
   openingVocalRead?: OpeningVocalRead;
+  /** Optional baseline-calibrated acoustic affect vector when MULTIMODAL_AFFECT_ATTUNEMENT=on. */
+  acousticAffect?: AcousticAffectVector;
 }
 
 export interface BackgroundTurnVoiceOptions {
@@ -123,6 +129,7 @@ export interface BackgroundTurnVoiceOptions {
   userId?: string;
   textValence?: number;
   nowMs?: number;
+  crisisActive?: boolean;
 }
 
 function recordTurnBiomarkers(
@@ -227,6 +234,32 @@ export function backgroundTurnVoice(
     const userId = opts?.userId;
     if (userId) hydrateSessionBaseline(sessionId, userId);
     recordTurnBiomarkers(sessionId, userId, result.prosody, valence, opts, env, out);
+  }
+  if (flagOn('MULTIMODAL_AFFECT_ATTUNEMENT', env) && result?.prosody) {
+    const sessionId = opts?.sessionId ?? 'background-turn';
+    const p = result.prosody;
+    const tracked = getCallerProsodyTracker(sessionId).readTurn();
+    const voicedMs =
+      tracked?.voicedMs ??
+      Math.max(0, p.utteranceDuration * Math.max(0, Math.min(1, p.speakingRatio)));
+    const pitchRelSt =
+      tracked?.pitchRelSt ?? (p.pitchMean > 0 ? 12 * Math.log2(p.pitchMean / 165) : 0);
+    const energyRelDb = tracked?.energyRelDb ?? p.energyMean + 20;
+    const rateRel = tracked?.rateRel ?? (p.speechRate > 0 ? p.speechRate / 4.0 : 1);
+    const contourSlope = p.pitchContour === 'falling' ? -2 : p.pitchContour === 'rising' ? 2 : 0;
+    out.acousticAffect = computeAcousticAffectVector({
+      pitchRelSt,
+      energyRelDb,
+      rateRel,
+      pitchSlopeStPerS: tracked?.pitchSlopeStPerS ?? contourSlope,
+      voicedMs,
+      confidence: tracked?.confidence ?? confidence,
+      vocalValence: valence,
+      vocalArousal: arousal,
+      stressLevel: view.stressLevel,
+      textValence: opts?.textValence,
+      crisisActive: opts?.crisisActive,
+    });
   }
   return out;
 }
