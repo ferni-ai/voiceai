@@ -47,13 +47,29 @@ const ROW_TO_TITLE: Array<[string, string]> = [
   ['menu.items.wellbeingDashboard', 'wellbeing.stateOfMe'],
   ['menu.mobileSheet.actions.settings', 'menu.title'],
   ['menu.mobileSheet.actions.calendar', 'calendarView.whatsAhead'],
-  // 2026-12-21 sweep: these opened "Scheduled Outreach", "Your Year with Ferni",
-  // "Little things I remember" and "Trust & Growth" under a sentence-case menu
-  ['menu.items.outreachSchedule', 'outreachSchedule.title'],
-  ['menu.items.yourYear', 'yourYearWithFerni.title'],
-  ['ferniCare.whatIDoForYou', 'ferniCare.title'],
+  // 2026-12-21 sweep: this opened "Trust & Growth" under a sentence-case menu
   ['menu.items.trustDashboard', 'trustDashboard.trustGrowth'],
 ];
+
+/**
+ * Panels whose heading reads the menu row's own key, so the row and the panel
+ * share one name in every locale ("Scheduled Outreach", "Your Year with Ferni"
+ * and "Little things I remember" sat under other row names on 12-21).
+ */
+const HEADING_READS_ROW_KEY: Array<[string, string]> = [
+  ['ui/outreach-schedule.ui.ts', 'menu.items.outreachSchedule'],
+  ['ui/your-year-with-ferni/views.ts', 'menu.items.yourYear'],
+  ['ui/ferni-care/dashboard.ui.ts', 'ferniCare.whatIDoForYou'],
+];
+
+describe('panel headings that read their row key', () => {
+  it.each(HEADING_READS_ROW_KEY)('%s heads its panel with %s', (file, rowKey) => {
+    const source = readFileSync(join(__dirname, '..', 'src', file), 'utf8');
+    const headings = [...source.matchAll(/<h2[^>]*>(?:\s|\$\{ICONS\.\w+\})*\$\{t\('([^']+)'\)\}/g)].map((m) => m[1]);
+    expect(headings.length).toBeGreaterThan(0);
+    expect(new Set(headings)).toEqual(new Set([rowKey]));
+  });
+});
 
 describe.each(ENGLISH)('%s', (name) => {
   const locale = load(name);
