@@ -15,6 +15,18 @@ export function spatialRoundtableAudioOn(env: Env = process.env): boolean {
   return flagOn('SPATIAL_ROUNDTABLE_AUDIO', env);
 }
 
+export function rustSpatialRoundtableDspOn(env: Env = process.env): boolean {
+  return flagOn('RUST_SPATIAL_ROUNDTABLE_DSP', env);
+}
+
+interface RustSpatialClient {
+  readonly renderSpatialStereo: (
+    mono: Int16Array,
+    azimuthDeg: number,
+    headYawDeg?: number
+  ) => Promise<Int16Array>;
+}
+
 /** Default physical seat angles around the virtual table (degrees; - left, + right). */
 const PERSONA_SEAT_AZIMUTH_DEG: Readonly<Record<string, number>> = {
   ferni: 0,
@@ -128,5 +140,35 @@ export function createSpatialRoundtableMixer(sampleRate: number): BinauralSpatia
       }
       return stereo;
     },
+  };
+}
+
+/**
+ * Spatialize a mono PCM frame via the Rust binary media plane (`OP_SPATIAL_RENDER`)
+ * when `RUST_SPATIAL_ROUNDTABLE_DSP=on` and a sidecar client is attached; fails open
+ * to the local Woodworth fallback mixer on flag-off or IPC rejection.
+ */
+export async function spatializeRoundtableFrame(input: {
+  readonly mono: Int16Array;
+  readonly azimuthDeg: number;
+  readonly headYawDeg?: number;
+  readonly rustClient?: RustSpatialClient | null;
+  readonly fallback: BinauralSpatializer;
+  readonly env?: Env;
+}): Promise<{ readonly stereo: Int16Array; readonly engine: 'rust' | 'js' }> {
+  const yaw = input.headYawDeg ?? 0;
+  if (rustSpatialRoundtableDspOn(input.env) && input.rustClient) {
+    try {
+      const stereo = await input.rustClient.renderSpatialStereo(input.mono, input.azimuthDeg, yaw);
+      if (stereo.length === input.mono.length * 2) {
+        return { stereo, engine: 'rust' };
+      }
+    } catch {
+      // Fail open to deterministic local spatializer
+    }
+  }
+  return {
+    stereo: input.fallback.processMonoToStereo(input.mono, input.azimuthDeg, yaw),
+    engine: 'js',
   };
 }

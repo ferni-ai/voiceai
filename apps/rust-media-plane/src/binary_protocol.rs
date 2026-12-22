@@ -19,7 +19,7 @@
 
 use crate::{
     DirectWebRtcOutputConfig, DirectWebRtcTransport, LiveKitRtcTransport, MediaPlaneSession,
-    OverlapMode,
+    OverlapMode, RustBinauralSpatializer,
 };
 use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::time::Instant;
@@ -31,12 +31,14 @@ pub const OP_RENDER_TICK: u8 = 0x04;
 pub const OP_PUSH_MIC_PCM: u8 = 0x05;
 pub const OP_STAGE_SPECULATIVE: u8 = 0x06;
 pub const OP_RESOLVE_SPECULATIVE: u8 = 0x07;
+pub const OP_SPATIAL_RENDER: u8 = 0x09;
 pub const OP_SHUTDOWN: u8 = 0xFF;
 
 pub const EV_READY: u8 = 0x80;
 pub const EV_ACK: u8 = 0x81;
 pub const EV_MIX_TICK: u8 = 0x82;
 pub const EV_MIC_REPORT: u8 = 0x83;
+pub const EV_SPATIAL_PCM: u8 = 0x84;
 
 const SINGLE_BURST_CONFIRM_MS: u16 = 620;
 const ASSERTIVE_CONFIRM_MS: u16 = 220;
@@ -207,6 +209,7 @@ pub fn serve_binary_io<R: Read, W: Write, T: LiveKitRtcTransport>(
     mut session: MediaPlaneSession<T>,
 ) -> io::Result<()> {
     let mut detector = RustBargeInDetector::default();
+    let mut spatializer = RustBinauralSpatializer::new(session.sample_rate());
     let mut ready_payload = [0u8; 8];
     ready_payload[0..4].copy_from_slice(&session.sample_rate().to_le_bytes());
     ready_payload[4..8].copy_from_slice(&session.channels().to_le_bytes());
@@ -217,6 +220,7 @@ pub fn serve_binary_io<R: Read, W: Write, T: LiveKitRtcTransport>(
             OP_BEGIN_REPLY => {
                 session.begin_reply_fast();
                 detector.reset();
+                spatializer.reset();
                 let mut ack = [0u8; 5];
                 ack[0] = op;
                 write_frame(&mut writer, EV_ACK, &ack)?;
@@ -332,6 +336,21 @@ pub fn serve_binary_io<R: Read, W: Write, T: LiveKitRtcTransport>(
                 ack[0] = op;
                 ack[1..5].copy_from_slice(&(committed_ms as f32).to_le_bytes());
                 write_frame(&mut writer, EV_ACK, &ack)?;
+            }
+            OP_SPATIAL_RENDER => {
+                if payload.len() < 8 {
+                    write_frame(&mut writer, EV_SPATIAL_PCM, &[])?;
+                } else {
+                    let azimuth_deg = f32::from_le_bytes(payload[0..4].try_into().unwrap_or([0; 4]));
+                    let head_yaw_deg = f32::from_le_bytes(payload[4..8].try_into().unwrap_or([0; 4]));
+                    let mono = decode_i16_le(&payload[8..]);
+                    let stereo = spatializer.process_mono_to_stereo(&mono, azimuth_deg, head_yaw_deg);
+                    let mut out = Vec::with_capacity(stereo.len() * 2);
+                    for s in stereo {
+                        out.extend_from_slice(&s.to_le_bytes());
+                    }
+                    write_frame(&mut writer, EV_SPATIAL_PCM, &out)?;
+                }
             }
             OP_SHUTDOWN => {
                 let mut ack = [0u8; 5];
@@ -461,5 +480,35 @@ mod tests {
             }
         }
         assert_eq!(cut_at, Some(220));
+    }
+
+    #[test]
+    fn binary_spatial_render_opcode_emits_interleaved_binaural_stereo() {
+        let mut req_payload = Vec::new();
+        req_payload.extend_from_slice(&42.0_f32.to_le_bytes());
+        req_payload.extend_from_slice(&0.0_f32.to_le_bytes());
+        for i in 0..480 {
+            let s = (((i as f64) * 0.12).sin() * 14_000.0) as i16;
+            req_payload.extend_from_slice(&s.to_le_bytes());
+        }
+        let mut input = Vec::new();
+        input.extend_from_slice(&encode_cmd(OP_SPATIAL_RENDER, &req_payload));
+        input.extend_from_slice(&encode_cmd(OP_SHUTDOWN, &[]));
+
+        let mut output = Vec::new();
+        let transport = DirectWebRtcTransport::new(DirectWebRtcOutputConfig::default());
+        let session = MediaPlaneSession::new(transport, 24_000, 1);
+        serve_binary_io(Cursor::new(input), &mut output, session).unwrap();
+
+        let mut cur = Cursor::new(output);
+        let (op0, _) = read_frame(&mut cur).unwrap().unwrap();
+        assert_eq!(op0, EV_READY);
+        let (op1, p1) = read_frame(&mut cur).unwrap().unwrap();
+        assert_eq!(op1, EV_SPATIAL_PCM);
+        assert_eq!(p1.len(), 480 * 2 * 2);
+        let stereo = decode_i16_le(&p1);
+        let l_energy: f64 = stereo.iter().step_by(2).map(|&s| (s as f64).powi(2)).sum();
+        let r_energy: f64 = stereo.iter().skip(1).step_by(2).map(|&s| (s as f64).powi(2)).sum();
+        assert!(r_energy > l_energy * 1.8);
     }
 }

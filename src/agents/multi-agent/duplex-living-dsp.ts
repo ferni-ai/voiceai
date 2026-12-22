@@ -13,9 +13,12 @@ import { getSessionSceneGain } from './acoustic-scene-mirror.js';
 import { humanTurnRhythmOn, synthesizeSoftInhaleFallback } from './living-voice-rhythm.js';
 import {
   createSpatialRoundtableMixer,
+  rustSpatialRoundtableDspOn,
   seatAzimuthForPersona,
+  spatializeRoundtableFrame,
   spatialRoundtableAudioOn,
 } from './spatial-roundtable-audio.js';
+import type { BinaryMediaPlaneClient } from './rust-media-plane-binary.js';
 
 interface BreathQueue {
   readonly samples: Int16Array;
@@ -26,6 +29,8 @@ const pendingBreaths = new Map<string, BreathQueue>();
 const activePersonaBySession = new Map<string, string>();
 const activeHeadYawBySession = new Map<string, number>();
 const spatializerBySession = new Map<string, ReturnType<typeof createSpatialRoundtableMixer>>();
+const rustSpatialClientBySession = new Map<string, BinaryMediaPlaneClient>();
+const pendingRustStereoBySession = new Map<string, Int16Array>();
 const prosodyServoRmsBySession = new Map<string, number>();
 const outputLevelEmaBySession = new Map<string, number>();
 const microBackchannelCache = new Map<string, Int16Array>();
@@ -142,6 +147,27 @@ function applyStereoPanInPlace(pcm: Int16Array, sessionId: string): void {
   const mono = new Int16Array(frames);
   for (let i = 0; i < frames; i++) {
     mono[i] = Math.round(((pcm[i * 2] ?? 0) + (pcm[i * 2 + 1] ?? 0)) * 0.5);
+  }
+  const rustClient = rustSpatialClientBySession.get(sessionId);
+  if (rustSpatialRoundtableDspOn() && rustClient) {
+    const cached = pendingRustStereoBySession.get(sessionId);
+    if (cached && cached.length >= pcm.length) {
+      pcm.set(cached.subarray(0, pcm.length));
+      pendingRustStereoBySession.delete(sessionId);
+    } else {
+      const stereo = mixer.processMonoToStereo(mono, az, yaw);
+      pcm.set(stereo.subarray(0, pcm.length));
+    }
+    void spatializeRoundtableFrame({
+      mono,
+      azimuthDeg: az,
+      headYawDeg: yaw,
+      rustClient,
+      fallback: mixer,
+    }).then((res) => {
+      if (res.engine === 'rust') pendingRustStereoBySession.set(sessionId, res.stereo);
+    });
+    return;
   }
   const stereo = mixer.processMonoToStereo(mono, az, yaw);
   pcm.set(stereo.subarray(0, pcm.length));
