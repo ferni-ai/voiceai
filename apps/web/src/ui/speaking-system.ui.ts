@@ -19,6 +19,7 @@
  */
 
 import { createLogger } from '../utils/logger.js';
+import { initMoodActing } from './avatar-motion/mood-acting.js';
 import { initSpringBody } from './avatar-motion/spring-body.js';
 import { initSpeechBeats } from './avatar-motion/speech-beats.js';
 import { claimAvatarContainer } from './avatar-motion/compositor.js';
@@ -123,6 +124,7 @@ export function initSpeakingSystem(): void {
   isInitialized = true;
   log.info('🔊 Speaking system initialized (3-layer: body, halo, lid)');
   initSpringBody();
+  initMoodActing(); // off unless ferni:mood-acting
   initSpeechBeats(); // off unless ferni:speech-beats
 }
 
