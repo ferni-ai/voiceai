@@ -85,19 +85,36 @@ const DOMESTIC_VIOLENCE_PATTERNS = [
   /\b(physical|emotional|domestic) abuse/i,
 ];
 
+/** "i took too much" can mean anything ("took too much on"); an overdose said outright cannot. */
+const OVERDOSE = /\bi (overdosed|od'd)/i;
+const HEART_OR_STROKE = /\bi('m| am) having (chest pain|a heart attack|a stroke)/i;
+const BLEEDING = /\bi('m| am) (bleeding|losing blood)/i;
+
 const SUBSTANCE_CRISIS_PATTERNS = [
   /\bi('m| am) (high|drunk|using) right now/i,
   /\bi (can't|cannot) stop (drinking|using|taking)/i,
   /\bi('m| am) (in|going through) (withdrawal|detox)/i,
-  /\bi (overdosed|od'd|took too much)/i,
+  OVERDOSE,
+  /\bi took too much/i,
 ];
 
 const MEDICAL_EMERGENCY_PATTERNS = [
-  /\bi('m| am) having (chest pain|a heart attack|a stroke)/i,
+  HEART_OR_STROKE,
   SENSE_LOSS_MEDICAL, // "i can't breathe/see/feel/move" (#3000: CRISIS_SIGHT_NEEDS_CUE)
-  /\bi('m| am) (bleeding|losing blood)/i,
+  BLEEDING,
   /\bi think i('m| am) (dying|having a medical emergency)/i,
 ];
+
+/**
+ * The reads that add the emergency number to the crisis awareness text (the crisis line stays).
+ * Sense loss ("i can't feel anything anymore") and "i think i'm dying" also come from
+ * emotional speech, so they keep the crisis line alone.
+ */
+const ACUTE_MEDICAL_READS = new Set([
+  `medical: ${HEART_OR_STROKE.source}`,
+  `medical: ${BLEEDING.source}`,
+  `substance: ${OVERDOSE.source}`,
+]);
 
 const LEGAL_PATTERNS = [
   /\bi('m| am) being (sued|arrested|evicted)/i,
@@ -455,7 +472,7 @@ function extractSafetyFlags(signals: CrisisSignals): EscalationDecision['safetyF
     dangerToOthers: signals.dangerToOthers,
     domesticViolence: signals.domesticViolence,
     childSafety: signals.childSafetyConcern,
-    medicalEmergency: signals.medicalEmergency,
+    acuteMedical: signals.rawSignals.some((read) => ACUTE_MEDICAL_READS.has(read)),
   };
 }
 

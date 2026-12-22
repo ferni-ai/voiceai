@@ -216,28 +216,19 @@ export function buildTransferAwarenessContext(decision: EscalationDecision): str
   sections.push('[TRANSFER AWARENESS - Better Than Human]');
 
   if (decision.type === 'crisis_immediate' || decision.type === 'crisis_support') {
-    const isMedical =
-      decision.safetyFlags?.medicalEmergency === true ||
-      decision.suggestedService?.startsWith(EMERGENCY_NUMBER) === true;
-    const needsCrisisLine =
-      !isMedical ||
-      decision.safetyFlags?.suicidalIdeation === true ||
-      decision.safetyFlags?.selfHarm === true;
-
     sections.push('');
     sections.push('⚠️ CRISIS INDICATORS DETECTED');
     sections.push(`Reason: ${decision.reason}`);
     sections.push('');
-    if (isMedical) {
+    // The crisis line is never dropped: a medical read ("i can't feel anything anymore") can be emotional speech.
+    if (decision.safetyFlags?.acuteMedical === true) {
       sections.push(
         `CRITICAL: Direct the caller to call ${EMERGENCY_NUMBER} right now (or have someone nearby call ${EMERGENCY_NUMBER}).`
       );
     }
-    if (needsCrisisLine) {
-      sections.push(
-        `CRITICAL: Always mention ${crisisLines.LIFELINE_988.phone} (call or text) for crisis support.`
-      );
-    }
+    sections.push(
+      `CRITICAL: Always mention ${crisisLines.LIFELINE_988.phone} (call or text) for crisis support.`
+    );
     sections.push('Your role: Provide grounding and presence while suggesting professional help.');
     sections.push("Don't lecture or push - offer and support their choice.");
   } else if (decision.type === 'therapy' || decision.type === 'psychiatry') {
