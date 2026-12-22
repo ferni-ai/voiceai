@@ -99,11 +99,16 @@ struct RememberCard: View {
     }
 
     private func save(_ item: CallRemembered.Item) async {
-        if let fixed = await remembered.correct(item, to: draft) {
+        switch await remembered.applyCorrection(item, to: draft) {
+        case .updated(let fixed):
             items = items.map { $0.id == item.id ? fixed : $0 }
             editing = nil
             problem = nil
-        } else {
+        case .removed:
+            items.removeAll { $0.id == item.id }
+            editing = nil
+            problem = nil
+        case .failed:
             problem = String(localized: "Couldn't save that. Try again?")
         }
     }

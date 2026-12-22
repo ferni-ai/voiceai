@@ -130,12 +130,11 @@ describe('decision register', () => {
   });
 });
 
-describe('D1. eyelid caps are white (ivory in dark mode)', () => {
+describe('D1. the caps are cutouts in the page colour', () => {
   // The web side is lid-colour.test.ts. On iOS the canvas avatar clips its lids
-  // and draws no caps; the white/ivory domes ride the landing train in the Alive
-  // renderer. Make this a rule then: light caps #FFFFFF, dark caps #E6DFD4,
-  // never derived from the page, room or face colour.
-  it.todo('lid-caps-ios-alive: the Alive shader draws white caps (ivory in dark mode)');
+  // and draws no caps. Make this a rule when the Alive renderer draws them: the
+  // caps take the page colour, with no rim, never the face colour.
+  it.todo('lid-caps-ios-alive: the Alive shader draws cutout caps in the page colour');
 });
 
 describe('D2. no "AI" in user-facing strings', () => {
