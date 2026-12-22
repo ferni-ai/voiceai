@@ -5,6 +5,7 @@
  * Message shapes are the agent's (src/agents/integrations/backchannel-signal.ts,
  * src/agents/realtime/speech-state-dispatcher.ts).
  */
+import { moodActing } from '../../src/ui/avatar-motion/mood-acting-hook.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MOTION_FLAG_KEYS } from '../../src/config/motion-flags.js';
@@ -155,6 +156,12 @@ describe('listen nods kick the spring body', () => {
     send(laugh);
     vi.advanceTimersByTime(60);
     expect(kick.mock.calls).toEqual([['nod'], ['laugh']]);
+  });
+
+  it('a full nod also cues mood acting (a no-op unless it runs)', () => {
+    const cue = vi.spyOn(moodActing, 'cue');
+    send(listeningNod);
+    expect(cue).toHaveBeenCalledWith('nod');
   });
 
   it('spring body flag off: the kicks move nothing', () => {
