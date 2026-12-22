@@ -11,8 +11,9 @@
  *
  * @module memory/recall/fact-validity-recall
  */
-import type { Env } from '../../config/env-flag.js';
+import { flagOn, type Env } from '../../config/env-flag.js';
 import { eventState, sentenceTense, type EventState } from '../../understanding/index.js';
+import { resolveBiTemporalRecalls } from '../domain/index.js';
 import { memoryValidityOn } from '../dynamic/fact-validity.js';
 
 /** When a recalled fact started and stopped being true (ISO), with MEMORY_VALIDITY on. */
@@ -82,19 +83,28 @@ export interface TemporalRecallCandidate extends FactValidity {
   readonly id: string;
   /** Optional subject+attribute key (e.g. "user:employer") to collapse superseded duplicates. */
   readonly factKey?: string;
+  readonly value?: string;
   readonly updatedAtMs?: number;
+  readonly confidence?: number;
 }
 
 /**
  * Remove closed/superseded facts from a live recall list unless the caller is
  * asking about the past, and collapse duplicate factKeys to the freshest record.
+ * When `MEMORY_BI_TEMPORAL` is on, uses cardinality-aware bi-temporal resolution
+ * so multi-valued attributes and contested immutable facts are preserved.
  */
 export function filterSupersededRecalls<T extends TemporalRecallCandidate>(
   items: readonly T[],
   turnText: string,
-  now: number = Date.now()
+  now: number = Date.now(),
+  env: Env = process.env
 ): T[] {
   const pastQuery = asksAboutPast(turnText);
+  if (flagOn('MEMORY_BI_TEMPORAL', env)) {
+    return resolveBiTemporalRecalls(items, { pastQuery, now });
+  }
+
   const kept: T[] = [];
   const newestByKey = new Map<string, T>();
 
