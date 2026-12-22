@@ -216,7 +216,7 @@ export async function persistSocialGraph(userId: string): Promise<void> {
  * Save all pending real-time data for a user
  * Called every N turns or on important events
  */
-async function saveRealtimeData(
+export async function saveRealtimeData(
   userId: string,
   extractedDetails?: Array<{ type: string; value: string }>
 ): Promise<void> {
