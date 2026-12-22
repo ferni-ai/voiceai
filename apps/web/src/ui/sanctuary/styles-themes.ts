@@ -15,8 +15,8 @@ function part1(t: SanctuaryCssTokens): string {
         justify-content: space-between;
         gap: var(--space-md, 16px);
         padding: var(--space-sm, 12px) var(--space-md, 16px);
-        background: var(--color-bg-elevated, ${t.cBgElevated});
-        border: 1px solid var(--color-border-subtle, ${t.cWarm05});
+        background: ${t.cBgElevated};
+        border: 1px solid ${t.cWarm05};
         border-radius: var(--radius-md, 8px);
         cursor: pointer;
         text-align: left;
@@ -25,12 +25,12 @@ function part1(t: SanctuaryCssTokens): string {
       }
 
       .sanctuary-practice-item:hover {
-        background: var(--color-tonal-surfaceHover, ${t.cWarm04});
-        border-color: var(--color-border-medium, ${t.cWarm10});
+        background: ${t.cWarm04Hover};
+        border-color: ${t.cWarm10};
       }
 
       .sanctuary-practice-item:focus-visible {
-        outline: 2px solid var(--color-accent-primary, ${t.cAccent});
+        outline: 2px solid ${t.cAccent};
         outline-offset: 2px;
       }
 
@@ -43,7 +43,7 @@ function part1(t: SanctuaryCssTokens): string {
         display: block;
         font-size: ${t.fs14};
         font-weight: 500;
-        color: var(--color-text-primary, ${t.cTextPrimary});
+        color: ${t.cTextPrimary};
       }
 
       .sanctuary-practice-item-desc {
@@ -76,7 +76,7 @@ function part1(t: SanctuaryCssTokens): string {
         inset: 0;
         background: radial-gradient(
           ellipse at 30% 20%,
-          var(--color-accent-subtle, ${t.cAccent04}) 0%,
+          ${t.cAccent04} 0%,
           transparent 50%
         );
       }
@@ -95,7 +95,7 @@ function part2(t: SanctuaryCssTokens): string {
          ============================================ */
 
       [data-theme="midnight"] .sanctuary-content {
-        background: var(--color-bg-elevated, ${t.cDarkElevated});
+        background: ${t.cDarkElevated};
       }
 
       [data-theme="midnight"] .sanctuary-section {

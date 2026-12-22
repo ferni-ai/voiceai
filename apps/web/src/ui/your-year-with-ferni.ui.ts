@@ -120,6 +120,7 @@ export class YourYearWithFerni {
   private container: HTMLElement | null = null;
   private data: YearData | null = null;
   private isOpen = false;
+  private keydownHandler: ((e: KeyboardEvent) => void) | null = null;
 
   constructor() {
     this.cleanupOrphaned();
@@ -151,6 +152,10 @@ export class YourYearWithFerni {
     } else {
       this.createEmptyStateUI(loaded === 'error');
     }
+    this.keydownHandler = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') void this.close();
+    };
+    document.addEventListener('keydown', this.keydownHandler);
     await animateYourYearIn(this.container, MODAL_ANIMATION_DELAY_MS);
   }
 
@@ -204,6 +209,10 @@ export class YourYearWithFerni {
     const container = this.container;
     if (!this.isOpen || !container) return;
     this.isOpen = false; // before the await, so an overlapping close() bails out
+    if (this.keydownHandler) {
+      document.removeEventListener('keydown', this.keydownHandler);
+      this.keydownHandler = null;
+    }
     await animateYourYearOut(container);
     container.remove();
     if (this.container === container) this.container = null;

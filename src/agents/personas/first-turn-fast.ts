@@ -172,7 +172,11 @@ export class FirstTurnGate {
       if (ev.type === T.END_OF_SPEECH) this.state = 'done';
       const alt = ev.alternatives?.[0];
       if (alt && alt.text !== this.latest?.text) {
-        if (words(alt.text).join(' ') !== words(this.latest?.text ?? '').join(' ')) {
+        const normWords = (t: string): string =>
+          words(t.replace(/[.!?]+$/g, ''))
+            .join(' ')
+            .toLowerCase();
+        if (normWords(alt.text) !== normWords(this.latest?.text ?? '')) {
           this.changedAt = this.now();
         }
         this.latest = alt;

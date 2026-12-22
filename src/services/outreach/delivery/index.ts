@@ -240,6 +240,15 @@ export async function deliverOutreach(
       case 'call':
         log.info({ userId, personaId: persona }, 'Initiating proactive voice call');
         try {
+          try {
+            const { sendVoipCoachingRing } = await import('../../voip-ring-push.js');
+            const voipRing = await sendVoipCoachingRing(userId, { personaId: persona });
+            if (voipRing.sent > 0) {
+              return { success: true, channel };
+            }
+          } catch (voipErr) {
+            log.warn({ userId, error: String(voipErr) }, 'VoIP ring failed; falling back to call');
+          }
           const { makeConversationalCall, isConversationalCallingConfigured } =
             await import('../../voice/conversational-call-service.js');
           const callConfig = isConversationalCallingConfigured();

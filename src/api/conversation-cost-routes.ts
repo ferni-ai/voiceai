@@ -8,7 +8,6 @@
  */
 
 import type { IncomingMessage, ServerResponse } from 'http';
-import { z } from 'zod';
 import { createLogger } from '../utils/safe-logger.js';
 import { finops } from '../services/observability/finops.js';
 import { requireAuth } from './auth-middleware.js';
@@ -97,6 +96,74 @@ function calculateSuggestedTips(cost: number): ConversationCostResponse['suggest
  * GET /api/conversation/cost - Get cost for current/recent conversation
  * GET /api/conversation/cost?sessionId=xxx - Get cost for specific session
  */
+async function handleGetConversationCost(
+  req: IncomingMessage,
+  res: ServerResponse,
+  query: URLSearchParams
+): Promise<boolean> {
+  // SECURITY: the subject is the verified caller. A ?userId= / ?user_id=
+  // used to pick whose costs to return, with no auth at all.
+  const auth = await requireAuth(req, res);
+  if (!auth) return true;
+  const { userId } = auth;
+  const sessionId = query.get('sessionId') || query.get('session_id');
+
+  let sessionCost;
+  if (sessionId) {
+    sessionCost = finops.getSessionCost(sessionId);
+    // Someone else's session (or one with no recorded owner) is not found, not forbidden
+    if (sessionCost?.userId !== userId) {
+      sendError(res, 'Session not found', 404);
+      return true;
+    }
+  } else {
+    sessionCost = finops.getSessionCostByUserId(userId);
+  }
+
+  if (!sessionCost) {
+    // No session found - return zero cost (user might be checking before conversation)
+    sendJSON(res, {
+      sessionId: null,
+      totalCost: 0,
+      formattedCost: '$0.00',
+      durationMinutes: 0,
+      breakdown: { llm: 0, tts: 0, stt: 0, livekit: 0, infrastructure: 0 },
+      suggestedTips: { small: 0.5, medium: 1.0, large: 2.0 },
+      message: 'No conversation cost data available yet.',
+    } as ConversationCostResponse);
+    return true;
+  }
+
+  // Use trueCost (includes operating overhead) for user-facing display
+  // Fall back to totalCost * 2.5 if trueCost not yet calculated (session still active)
+  const displayCost = sessionCost.trueCost > 0 ? sessionCost.trueCost : sessionCost.totalCost * 2.5; // Approximate true cost for active sessions
+
+  // Build response
+  const response: ConversationCostResponse = {
+    sessionId: sessionCost.sessionId,
+    totalCost: Math.round(displayCost * 10000) / 10000, // Round to 4 decimal places
+    formattedCost:
+      displayCost < 0.01 ? `${(displayCost * 100).toFixed(2)}¢` : `$${displayCost.toFixed(2)}`,
+    durationMinutes: Math.round(sessionCost.durationMinutes * 10) / 10,
+    breakdown: {
+      llm: Math.round(sessionCost.costs.llm * 10000) / 10000,
+      tts: Math.round(sessionCost.costs.tts * 10000) / 10000,
+      stt: Math.round(sessionCost.costs.stt * 10000) / 10000,
+      livekit: Math.round(sessionCost.costs.livekit * 10000) / 10000,
+      infrastructure: Math.round(sessionCost.costs.infra * 10000) / 10000,
+    },
+    suggestedTips: calculateSuggestedTips(displayCost),
+    message: generateCostMessage(displayCost, sessionCost.durationMinutes),
+  };
+
+  log.debug(
+    { sessionId: sessionCost.sessionId, apiCost: sessionCost.totalCost, trueCost: displayCost },
+    'Cost fetched'
+  );
+  sendJSON(res, response);
+  return true;
+}
+
 export async function handleConversationCostRoutes(
   req: IncomingMessage,
   res: ServerResponse,
@@ -118,68 +185,7 @@ export async function handleConversationCostRoutes(
   try {
     // GET /api/conversation/cost
     if (pathname === '/api/conversation/cost' && req.method === 'GET') {
-      // SECURITY: the subject is the verified caller. A ?userId= / ?user_id=
-      // used to pick whose costs to return, with no auth at all.
-      const auth = await requireAuth(req, res);
-      if (!auth) return true;
-      const { userId } = auth;
-      const sessionId = query.get('sessionId') || query.get('session_id');
-
-      let sessionCost;
-      if (sessionId) {
-        sessionCost = finops.getSessionCost(sessionId);
-        // Someone else's session (or one with no recorded owner) is not found, not forbidden
-        if (sessionCost?.userId !== userId) {
-          sendError(res, 'Session not found', 404);
-          return true;
-        }
-      } else {
-        sessionCost = finops.getSessionCostByUserId(userId);
-      }
-
-      if (!sessionCost) {
-        // No session found - return zero cost (user might be checking before conversation)
-        sendJSON(res, {
-          sessionId: null,
-          totalCost: 0,
-          formattedCost: '$0.00',
-          durationMinutes: 0,
-          breakdown: { llm: 0, tts: 0, stt: 0, livekit: 0, infrastructure: 0 },
-          suggestedTips: { small: 0.5, medium: 1.0, large: 2.0 },
-          message: 'No conversation cost data available yet.',
-        } as ConversationCostResponse);
-        return true;
-      }
-
-      // Use trueCost (includes operating overhead) for user-facing display
-      // Fall back to totalCost * 2.5 if trueCost not yet calculated (session still active)
-      const displayCost =
-        sessionCost.trueCost > 0 ? sessionCost.trueCost : sessionCost.totalCost * 2.5; // Approximate true cost for active sessions
-
-      // Build response
-      const response: ConversationCostResponse = {
-        sessionId: sessionCost.sessionId,
-        totalCost: Math.round(displayCost * 10000) / 10000, // Round to 4 decimal places
-        formattedCost:
-          displayCost < 0.01 ? `${(displayCost * 100).toFixed(2)}¢` : `$${displayCost.toFixed(2)}`,
-        durationMinutes: Math.round(sessionCost.durationMinutes * 10) / 10,
-        breakdown: {
-          llm: Math.round(sessionCost.costs.llm * 10000) / 10000,
-          tts: Math.round(sessionCost.costs.tts * 10000) / 10000,
-          stt: Math.round(sessionCost.costs.stt * 10000) / 10000,
-          livekit: Math.round(sessionCost.costs.livekit * 10000) / 10000,
-          infrastructure: Math.round(sessionCost.costs.infra * 10000) / 10000,
-        },
-        suggestedTips: calculateSuggestedTips(displayCost),
-        message: generateCostMessage(displayCost, sessionCost.durationMinutes),
-      };
-
-      log.debug(
-        { sessionId: sessionCost.sessionId, apiCost: sessionCost.totalCost, trueCost: displayCost },
-        'Cost fetched'
-      );
-      sendJSON(res, response);
-      return true;
+      return await handleGetConversationCost(req, res, query);
     }
 
     // Route not found
