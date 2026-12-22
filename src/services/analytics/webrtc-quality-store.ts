@@ -10,6 +10,11 @@ import {
   estimatePerceptualMos,
   type PerceptualMosBand,
 } from './perceptual-audio-mos.js';
+import {
+  ensureWebRtcQualitySubscription,
+  publishWebRtcQualitySample,
+  type SyncedWebRtcQualitySample,
+} from './webrtc-quality-sync.js';
 
 const log = createLogger({ module: 'WebRtcQualityStore' });
 
@@ -111,7 +116,7 @@ export function recordWebRtcQualitySample(rtcStats?: {
     jitterBufferDelayMs,
   });
 
-  samples.push({
+  const sample: SyncedWebRtcQualitySample = {
     timestampMs: Date.now(),
     rttMs,
     jitterMs,
@@ -119,7 +124,14 @@ export function recordWebRtcQualitySample(rtcStats?: {
     concealmentRatio,
     jitterBufferDelayMs,
     estimatedMos,
-  });
+  };
+  appendSample(sample);
+  ensureWebRtcQualitySubscription(appendSample);
+  publishWebRtcQualitySample(sample);
+}
+
+function appendSample(sample: SyncedWebRtcQualitySample): void {
+  samples.push(sample);
   while (samples.length > MAX_SAMPLES) samples.shift();
 }
 
@@ -144,6 +156,7 @@ function mosOf(input: Parameters<typeof estimatePerceptualMos>[0]): number | und
 }
 
 export function getWebRtcQualitySummary(nowMs = Date.now()): WebRtcQualitySummary {
+  ensureWebRtcQualitySubscription(appendSample);
   const cutoff = nowMs - WINDOW_MS;
   const recent = samples.filter((s) => s.timestampMs >= cutoff);
   const rtts = recent.map((s) => s.rttMs).filter((v): v is number => v !== undefined);
