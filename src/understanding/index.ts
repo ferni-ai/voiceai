@@ -24,3 +24,4 @@ export {
   type SinglePassClassifierOptions,
   type SinglePassTurnClassification,
 } from './single-pass-classifier.js';
+export { projectTurnReadingToUnderstanding } from './domain/project-turn-reading.js';

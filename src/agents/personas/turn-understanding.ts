@@ -15,6 +15,7 @@
  * @module agents/personas/turn-understanding
  */
 
+import { flagOn, type Env } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import type { CallerMove } from './turn-shape.js';
 
@@ -50,14 +51,33 @@ export function understandingMode(
 
 /** Each call's understander, so the reply path can read what it understood. */
 const understanders = new WeakMap<object, TurnUnderstander>();
+/** Projected canonical L3 TurnReading per call when UNIFIED_TURN_UNDERSTANDING=on. */
+const unifiedReadings = new WeakMap<object, { text: string; result: Understanding }>();
 
 export function setTurnUnderstander(session: object, understander: TurnUnderstander | null): void {
   if (understander) understanders.set(session, understander);
   else understanders.delete(session);
 }
 
+/** Record a projected canonical L3 TurnReading for live turn shaping when UNIFIED_TURN_UNDERSTANDING=on. */
+export function setUnifiedTurnUnderstanding(
+  session: object,
+  text: string,
+  result: Understanding
+): void {
+  unifiedReadings.set(session, { text: text.trim(), result });
+}
+
 /** What the model understood of these words, or null when it has nothing for them yet. */
-export function understandingFor(session: object, text: string): Understanding | null {
+export function understandingFor(
+  session: object,
+  text: string,
+  env: Env = process.env
+): Understanding | null {
+  if (flagOn('UNIFIED_TURN_UNDERSTANDING', env)) {
+    const unified = unifiedReadings.get(session);
+    if (unified && unified.text === text.trim()) return unified.result;
+  }
   return understanders.get(session)?.forTurn(text)?.result ?? null;
 }
 
