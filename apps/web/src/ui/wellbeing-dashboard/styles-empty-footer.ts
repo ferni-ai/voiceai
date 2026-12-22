@@ -42,8 +42,7 @@ function part1(t: WellbeingCssTokens): string {
         ${t.cNyn05} 100%
       );
     border-radius: var(--radius-xl, 16px);
-    box-shadow: 
-      ${t.s4};
+    box-shadow: ${t.s4};
     animation: wellbeing-fade-in-up ${t.t06} ease-out both;
     animation-delay: ${t.t02};
     /* Shimmer overlay */

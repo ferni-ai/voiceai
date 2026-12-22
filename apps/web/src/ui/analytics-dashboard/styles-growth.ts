@@ -17,7 +17,7 @@ function part1(t: AnalyticsCssTokens): string {
          ======================================================================== */
       .analytics__growth-section {
         padding: var(--ma-rest, 21px) var(--ma-silence, 34px);
-        border-top: 1px solid var(--color-border-subtle, ${t.cBorderSubtle});
+        border-top: 1px solid ${t.cBorderSubtle};
       }
 
       .analytics__growth-section .analytics__section-header {
@@ -162,7 +162,7 @@ function part2(t: AnalyticsCssTokens): string {
         display: flex;
         align-items: center;
         justify-content: center;
-        background: var(--persona-tint, ${t.cPersonaTint});
+        background: ${t.cPersonaTint};
         color: var(--color-accent-primary);
         border-radius: var(--radius-md, 0.5rem);
       }
@@ -211,7 +211,7 @@ function part2(t: AnalyticsCssTokens): string {
         font-family: var(--font-body);
         font-size: var(--text-xs, 0.75rem);
         color: var(--color-accent-primary);
-        background: var(--persona-tint, ${t.cPersonaTint});
+        background: ${t.cPersonaTint};
         padding: var(--space-1, 4px) var(--space-2, 8px);
         border-radius: var(--radius-full, 9999px);
       }

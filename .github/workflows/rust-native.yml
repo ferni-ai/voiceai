@@ -38,9 +38,9 @@ jobs:
   # RUST TESTS (Fast - runs on Linux only)
   # ============================================================================
   test:
-    if: ${{ vars.OPTIONAL_CI != 'off' }}
+    # Not OPTIONAL_CI-gated: workflow is already path-filtered to Rust crates,
+    # so Rust changes always compile and run unit tests on ubuntu-latest.
     name: Test Rust Crates
-    # optional: hosted only; re-enable VM via CI_RUNNER in Nov if wanted
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
