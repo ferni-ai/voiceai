@@ -1,5 +1,5 @@
 import type { JobContext } from '@livekit/agents';
-import type { PersonaConfig } from '../../personas/types.js';
+import type { PersonaConfig } from '../../personas/identity/index.js';
 import { forwardCameoReveals } from '../voice-agent/cameo-reveal.js';
 
 export async function setupFrontendPublisher(

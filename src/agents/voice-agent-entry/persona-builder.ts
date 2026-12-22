@@ -9,7 +9,7 @@
  */
 
 import { timeContext } from '../shared/time-context.js';
-import type { PersonaConfig } from '../../personas/types.js';
+import type { PersonaConfig } from '../../personas/identity/index.js';
 import { DEFAULT_COMMUNICATION, buildDefaultIdentity, buildPersonaName } from './constants.js';
 import type { E2EDiagnostics } from './types.js';
 import { getPrewarmedResources, loadPersonaLocally } from '../voice-agent/phases/index.js';

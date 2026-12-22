@@ -10,7 +10,7 @@
  * @module services/conversation-thread/types
  */
 
-import type { PersonaId } from '../../personas/types.js';
+import type { PersonaId } from '../../personas/identity/index.js';
 
 // ============================================================================
 // CHANNEL TYPES

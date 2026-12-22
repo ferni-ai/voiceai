@@ -12,7 +12,7 @@
  * - Calendar context (upcoming events)
  */
 
-import type { PersonaConfig } from '../personas/types.js';
+import type { PersonaConfig } from '../personas/identity/index.js';
 import {
   generateContent,
   getContentWithFallback,

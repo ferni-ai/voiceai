@@ -10,7 +10,7 @@
 
 import { createLogger } from '../../utils/safe-logger.js';
 import { v4 as uuidv4 } from 'uuid';
-import type { PersonaId } from '../../personas/types.js';
+import type { PersonaId } from '../../personas/identity/index.js';
 import type { EngagementChannel, OutreachInitiation } from './types.js';
 import { getOrCreateThread, addMessage } from './thread-manager.js';
 import {

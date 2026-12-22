@@ -17,7 +17,7 @@
 import { createLogger } from '../../utils/safe-logger.js';
 // 🦀 Rust-accelerated word counting
 import { countWordsRust, isTokenCountingAvailable } from '../../memory/rust-accelerator.js';
-import type { VoiceEmotionResult } from '../../speech/audio-prosody.js';
+import type { VoiceEmotionResult } from '../../speech/index.js';
 
 const log = createLogger({ module: 'EnergyState' });
 const RUST_COUNTING_AVAILABLE = isTokenCountingAvailable();

@@ -19,7 +19,7 @@
  */
 
 import { getLogger } from '../../utils/safe-logger.js';
-import type { PrimaryEmotion } from '../detectors/emotion.js';
+import type { PrimaryEmotion } from '../index.js';
 
 // ============================================================================
 // TYPES

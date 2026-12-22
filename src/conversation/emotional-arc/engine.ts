@@ -7,9 +7,9 @@
  */
 
 import { seededPick } from '../utils/random-generator.js';
-import type { EmotionResult } from '../../intelligence/detectors/emotion.js';
+import type { EmotionResult } from '../../intelligence/index.js';
 import { humanizationSignalEmitter } from '../../services/humanization/humanization-signal-emitter.js';
-import type { VoiceEmotionResult } from '../../speech/audio-prosody.js';
+import type { VoiceEmotionResult } from '../../speech/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
 import type {

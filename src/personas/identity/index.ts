@@ -26,3 +26,11 @@ export {
   type CanonicalPersonaId,
   type FrontendPersonaId,
 } from '../persona-ids.js';
+
+export type {
+  Persona,
+  PersonaConfig,
+  PersonaId,
+  SpeechCharacteristics,
+  StoryConfig,
+} from '../types.js';

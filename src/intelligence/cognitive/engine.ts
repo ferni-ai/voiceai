@@ -18,7 +18,7 @@ import {
   getCognitiveDifferentiation,
   type CognitiveDifferentiation,
 } from '../../personas/cognitive-differentiation.js';
-import type { PersonaId } from '../../personas/types.js';
+import type { PersonaId } from '../../personas/identity/index.js';
 import type {
   CognitiveProfile,
   CognitiveContext,

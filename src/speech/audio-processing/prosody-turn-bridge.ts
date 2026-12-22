@@ -10,7 +10,7 @@
  */
 
 import { getLogger } from '../../utils/safe-logger.js';
-import type { ProsodyFeatures, VoiceEmotionResult } from '../audio-prosody.js';
+import type { ProsodyFeatures, VoiceEmotionResult } from '../index.js';
 import {
   getTurnPredictionService,
   type TurnPredictionContext,
