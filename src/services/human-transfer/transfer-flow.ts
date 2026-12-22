@@ -11,6 +11,7 @@
 
 import { createLogger } from '../../utils/safe-logger.js';
 import { classifyEscalation, detectCrisisSignals } from './escalation-classifier.js';
+import { withAcuteOverdose } from './acute-overdose.js';
 import { generateTransferSummary, generateMinimalSummary } from './context-summary.js';
 import type {
   EscalationType,
@@ -128,8 +129,7 @@ const THERAPY_PLATFORMS = {
  * Evaluate if transfer is needed based on conversation
  */
 export function evaluateTransferNeed(transcript: string): EscalationDecision {
-  const signals = detectCrisisSignals(transcript);
-  return classifyEscalation(signals);
+  return withAcuteOverdose(transcript, classifyEscalation(detectCrisisSignals(transcript)));
 }
 
 /**
