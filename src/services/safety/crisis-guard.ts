@@ -45,6 +45,7 @@ import {
   SEVERITY,
 } from './crisis-severity.js';
 import { thirdPartyEmergency } from './crisis-third-person.js';
+import { enrichCrisisGuidance } from './domain/stanley-brown-presence.js';
 import { whoGuidance } from './crisis-who-guidance.js';
 import {
   EXPLICIT_CRISIS_PATTERNS,
@@ -418,7 +419,7 @@ The user is worried that someone they know is at risk. Your response MUST:
 2. Help them think about how to check on the person directly and calmly
 3. Tell them they can call or text 988 on the person's behalf, and to call 911 if there is immediate danger
 4. Ask how THEY are holding up; supporting someone in crisis is hard
-5. NEVER treat the user as the one at risk unless they say so`;
+5. NEVER treat the user as the one at risk unless they say so${enrichCrisisGuidance(crisis, 6)}`;
   }
 
   const lines = [
@@ -444,7 +445,7 @@ The user is worried that someone they know is at risk. Your response MUST:
   return `${header}
 
 Your response MUST:
-${lines.join('\n')}
+${lines.join('\n')}${enrichCrisisGuidance(crisis, lines.length + 1)}
 
 You are their lifeline right now. Be fully present.`;
 }
@@ -493,8 +494,6 @@ export function guardPreResponse(
   return guardFromDetection(detectCrisis(userMessage, voiceEmotion, options));
 }
 
-// ============================================================================
 // EXPORTS
-// ============================================================================
 
 export default { detectCrisis, guardPreResponse, guardFromDetection, buildCrisisGuidance };

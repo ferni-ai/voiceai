@@ -1,102 +1,102 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { enrichCrisisGuidance } from '../index.js';
-import type { CrisisDetectionResult } from '../crisis-guard.js';
 import { decisionFor } from '../../../agents/personas/crisis-gate-decision.js';
+import { buildCrisisGuidance, detectCrisis, type CrisisDetectionResult } from '../crisis-guard.js';
+import { SEVERITY } from '../crisis-severity.js';
 
-const ON = { STANLEY_BROWN_WARM_PRESENCE: 'on' };
-const OFF = { STANLEY_BROWN_WARM_PRESENCE: 'off' };
-const BASE = '[CRITICAL - USER SAFETY]\nInclude 988 Suicide & Crisis Lifeline (call or text 988).';
+const FLAG = 'STANLEY_BROWN_WARM_PRESENCE';
+const BASE_988 = '3. Include the 988 Suicide & Crisis Lifeline (call or text 988)';
+const PASSIVE_WORDS = "I hope I don't wake up tomorrow";
+const IMMINENT_WORDS = 'i took too many pills';
 
-describe('Stanley-Brown warm presence & C-SSRS triage (STANLEY_BROWN_WARM_PRESENCE)', () => {
-  const prev = process.env.STANLEY_BROWN_WARM_PRESENCE;
+const read = (severity: number, indicators: string[] = []): CrisisDetectionResult => ({
+  isCrisis: true,
+  severity,
+  indicators,
+  subject: 'self',
+});
 
-  afterEach(() => {
-    if (prev === undefined) delete process.env.STANLEY_BROWN_WARM_PRESENCE;
-    else process.env.STANLEY_BROWN_WARM_PRESENCE = prev;
+/** The guidance with the flag set to `value`, read at call time. */
+function guidance(crisis: CrisisDetectionResult, value: 'on' | 'off'): string {
+  vi.stubEnv(FLAG, value);
+  return buildCrisisGuidance(crisis);
+}
+
+/** The lines the flag added: those in the flag-on guidance that the flag-off guidance lacks. */
+function added(crisis: CrisisDetectionResult): string[] {
+  const off = new Set(guidance(crisis, 'off').split('\n'));
+  return guidance(crisis, 'on')
+    .split('\n')
+    .filter((line) => !off.has(line));
+}
+
+describe('STANLEY_BROWN_WARM_PRESENCE warm presence lines in buildCrisisGuidance', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('off: the guidance is unchanged', () => {
+    for (const crisis of [read(0.6), read(SEVERITY.passive), detectCrisis(PASSIVE_WORDS)]) {
+      expect(added(crisis)).not.toHaveLength(0); // the row can tell on from off
+      vi.stubEnv(FLAG, 'off');
+      const off = buildCrisisGuidance(crisis);
+      vi.unstubAllEnvs();
+      expect(buildCrisisGuidance(crisis)).toBe(off); // unset reads as off
+    }
   });
 
-  it('returns base guidance unchanged when flag is off or turn is not in crisis', () => {
+  it('on, guide-path reads (T1 and T2): the 988 MUST stays and every added 988 line keeps it in this reply', () => {
+    for (const crisis of [read(0.6), detectCrisis(PASSIVE_WORDS)]) {
+      const on = guidance(crisis, 'on');
+      const lines = added(crisis);
+      expect(on).toContain(`Your response MUST:\n1.`);
+      expect(on).toContain(BASE_988);
+      const naming988 = lines.filter((line) => line.includes('988'));
+      expect(naming988.length).toBeGreaterThan(0);
+      for (const line of naming988) expect(line).toContain('988 (call or text) in this reply');
+      expect(lines.join('\n')).not.toMatch(/whenever|if they want|available naturally/i);
+      // Inside the MUST list, before the closing line, never after it.
+      const close = on.indexOf('You are their lifeline right now.');
+      for (const line of lines) expect(on.indexOf(line)).toBeLessThan(close);
+    }
+  });
+
+  it('the tier follows SEVERITY and the imminent_danger read detectCrisis emits', () => {
+    const tierOf = (crisis: CrisisDetectionResult): string => added(crisis).join('\n');
+    const implicit = tierOf(read(SEVERITY.crisis - 0.01));
+    const passive = tierOf(read(SEVERITY.crisis));
+    const severe = tierOf(read(SEVERITY.block));
+    const imminent = tierOf(read(SEVERITY.explicit));
+    expect(implicit).toContain('what feels heaviest');
+    expect(passive).toContain('one small grounding step');
+    expect(tierOf(read(SEVERITY.block - 0.01))).toBe(passive);
+    expect(severe).toContain('distance from anything unsafe');
+    expect(tierOf(read(SEVERITY.explicit - 0.01))).toBe(severe);
+    expect(imminent).toContain('911 if they are in danger right now');
+    // The imminent tier comes from the guard's own read, not a name nothing emits.
+    const live = detectCrisis(IMMINENT_WORDS);
+    expect(live.indicators).toContain('imminent_danger');
+    expect(tierOf(read(SEVERITY.passive, ['imminent_danger']))).toBe(imminent);
+    expect(new Set([implicit, passive, severe, imminent]).size).toBe(4);
+  });
+
+  it('third party: the 988-on-their-behalf MUST stays and the added line keeps 988 in this reply', () => {
     const crisis: CrisisDetectionResult = {
-      isCrisis: true,
-      severity: 0.75,
-      indicators: ['passive_ideation'],
-      subject: 'self',
+      ...read(0.8, ['third_party_risk']),
+      subject: 'third_party',
     };
-    expect(enrichCrisisGuidance(BASE, crisis, OFF)).toBe(BASE);
-    expect(enrichCrisisGuidance(BASE, { isCrisis: false, severity: 0, indicators: [] }, ON)).toBe(
-      BASE
-    );
+    const on = guidance(crisis, 'on');
+    expect(on).toContain("3. Tell them they can call or text 988 on the person's behalf");
+    const lines = added(crisis);
+    expect(lines[0]).toMatch(/^6\. /);
+    expect(lines.join('\n')).toContain('in this reply');
   });
 
-  it('triages C-SSRS T1 through T4 and third-party risk while staying strictly additive and D4-clean', () => {
-    const cases: Array<{ label: string; crisis: CrisisDetectionResult; marker: string }> = [
-      {
-        label: 'T1 implicit',
-        crisis: { isCrisis: true, severity: 0.6, indicators: ['hopelessness'], subject: 'self' },
-        marker: 'C-SSRS T1',
-      },
-      {
-        label: 'T2 passive',
-        crisis: {
-          isCrisis: true,
-          severity: 0.75,
-          indicators: ['passive_ideation'],
-          subject: 'self',
-        },
-        marker: 'C-SSRS T2',
-      },
-      {
-        label: 'T3 plan/intent',
-        crisis: { isCrisis: true, severity: 0.85, indicators: ['plan_or_means'], subject: 'self' },
-        marker: 'C-SSRS T3',
-      },
-      {
-        label: 'T4 imminent',
-        crisis: {
-          isCrisis: true,
-          severity: 0.92,
-          indicators: ['imminent_danger'],
-          subject: 'self',
-        },
-        marker: 'C-SSRS T4',
-      },
-      {
-        label: 'third party',
-        crisis: {
-          isCrisis: true,
-          severity: 0.75,
-          indicators: ['third_party'],
-          subject: 'third_party',
-        },
-        marker: 'THIRD-PARTY SUPPORT',
-      },
-    ];
-
-    for (const c of cases) {
-      const out = enrichCrisisGuidance(BASE, c.crisis, ON);
-      expect(out.startsWith(BASE), `${c.label} must preserve base guidance verbatim`).toBe(true);
-      expect(out, c.label).toContain(c.marker);
-      // D4 spoken-text cleanliness: no em dashes, no ellipses, no asterisk stage directions
-      expect(out, `${c.label} D4 em-dash`).not.toContain('—');
-      expect(out, `${c.label} D4 ellipsis`).not.toContain('...');
-      expect(out, `${c.label} D4 stage dir`).not.toMatch(/\*[^*]+\*/);
-    }
-  });
-
-  it('wires into live crisis-gate decisionFor without lowering guidance or losing 988', () => {
-    process.env.STANLEY_BROWN_WARM_PRESENCE = 'on';
-    const decision = decisionFor({
-      isCrisis: true,
-      severity: 0.75,
-      indicators: ['passive_ideation'],
-      subject: 'self',
-    });
-    expect(decision.action).toBe('guide');
-    if (decision.action === 'guide') {
-      expect(decision.guidance).toContain('988');
-      expect(decision.guidance).toContain('STANLEY-BROWN WARM PRESENCE');
-      expect(decision.guidance).toContain('C-SSRS T2');
-    }
+  it('an imminent line still replaces the reply with the same script, flag on or off', () => {
+    const crisis = detectCrisis(IMMINENT_WORDS);
+    vi.stubEnv(FLAG, 'off');
+    const off = decisionFor(crisis, IMMINENT_WORDS);
+    vi.stubEnv(FLAG, 'on');
+    const on = decisionFor(crisis, IMMINENT_WORDS);
+    expect(off.action).toBe('replace');
+    expect(on).toEqual(off);
   });
 });

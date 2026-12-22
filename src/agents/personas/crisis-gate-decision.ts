@@ -5,12 +5,7 @@
  * @module CrisisGateDecision
  */
 
-import {
-  disclosureGuidance,
-  enrichCrisisGuidance,
-  guideLineOf,
-  type GuideLine,
-} from '../../services/safety/index.js';
+import { disclosureGuidance, guideLineOf, type GuideLine } from '../../services/safety/index.js';
 import {
   buildCrisisGuidance,
   guardFromDetection,
@@ -42,18 +37,14 @@ export function decisionFor(crisis: CrisisDetectionResult, latest?: string): Cri
     return { action: 'replace', script: crisis.suggestedResponse, kind: crisisKindOf(crisis) };
   }
   if (crisis.isCrisis && crisis.subject === 'third_party') {
-    const guided = crisisGuide(
-      enrichCrisisGuidance(buildCrisisGuidance(crisis), crisis),
-      guideLineOf(crisis, false, latest)
-    );
+    const guided = crisisGuide(buildCrisisGuidance(crisis), guideLineOf(crisis, false, latest));
     return { ...guided, about: 'third_party' };
   }
   if (crisis.isCrisis) {
     const disclosure = disclosureGuidance(crisis);
-    const base = disclosure ?? buildCrisisGuidance(crisis);
     return own(
       crisisGuide(
-        disclosure ? base : enrichCrisisGuidance(base, crisis),
+        disclosure ?? buildCrisisGuidance(crisis),
         guideLineOf(crisis, disclosure !== null, latest)
       )
     );
