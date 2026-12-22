@@ -18,10 +18,7 @@ import type {
 import { registerOnBehalfCallInitiator } from '../../tools/domains/telephony/call-on-behalf.js';
 import { bindConciergeCallBridge } from './concierge-bridge.js';
 import { selectScript, buildCallScript } from '../../tools/domains/telephony/scripts/index.js';
-import {
-  checkCallCompliance,
-  generateComplianceScript,
-} from '../../tools/domains/telephony/compliance.js';
+import { checkCallCompliance } from '../../tools/domains/telephony/compliance.js';
 import { callOpeningDialOptions } from '../../config/call-opening-flag.js';
 import { flagOn } from '../../config/env-flag.js';
 import { trackOutboundCall } from './outbound-call-tracker.js';
@@ -63,7 +60,6 @@ export interface OnBehalfCall {
 
   // Call metadata
   script: string;
-  complianceScript: string;
 
   // Twilio data
   twilioCallSid?: string;
@@ -217,7 +213,6 @@ class OnBehalfCallOrchestrator extends EventEmitter {
 
     const compliance = checkCallCompliance(request);
     if (!compliance.passed) throw new Error(`Call refused: ${compliance.issues.join(', ')}`);
-    const complianceScript = generateComplianceScript(request, compliance);
 
     // Create call record
     const call: OnBehalfCall = {
@@ -225,7 +220,6 @@ class OnBehalfCallOrchestrator extends EventEmitter {
       request,
       status: 'pending',
       script,
-      complianceScript,
       createdAt: new Date(),
     };
 

@@ -48,28 +48,34 @@ export interface VapProjectionReport {
   readonly usingNativeVap: boolean;
 }
 
+interface NativeVapStepRawInput {
+  callerActivity: number;
+  agentActivity: number;
+  terminalF0SlopeHzPerS: number;
+  energyTrendDbPerS: number;
+  finalSyllableLengthening: number;
+  hasTrailingInhale: boolean;
+  headGestureThinking?: boolean;
+  headGestureShake?: boolean;
+}
+
+interface NativeVapStepRawOutput {
+  pNowCaller: number;
+  pFutureCaller: number;
+  pShift: number;
+  pHold: number;
+  pBackchannel: number;
+  pInterrupt: number;
+  speculativeTrigger: boolean;
+  backchannelTrigger: boolean;
+  entropy: number;
+  usingOnnx: boolean;
+}
+
 interface NativeVapEngineLike {
-  step20Ms: (input: {
-    callerActivity: number;
-    agentActivity: number;
-    terminalF0SlopeHzPerS: number;
-    energyTrendDbPerS: number;
-    finalSyllableLengthening: number;
-    hasTrailingInhale: boolean;
-    headGestureThinking?: boolean;
-    headGestureShake?: boolean;
-  }) => {
-    pNowCaller: number;
-    pFutureCaller: number;
-    pShift: number;
-    pHold: number;
-    pBackchannel: number;
-    pInterrupt: number;
-    speculativeTrigger: boolean;
-    backchannelTrigger: boolean;
-    entropy: number;
-    usingOnnx: boolean;
-  };
+  step20Ms: (input: NativeVapStepRawInput) => NativeVapStepRawOutput;
+  step20MsFast?: (input: NativeVapStepRawInput) => NativeVapStepRawOutput;
+  refreshOnnxAsync?: () => Promise<boolean>;
   reset: () => void;
 }
 
@@ -99,6 +105,8 @@ function loadNativeVapCtor(): NativeVapEngineCtor | null {
 export class RustVapProjectionSession {
   private readonly engine: NativeVapEngineLike | null;
   private lastReport: VapProjectionReport | null = null;
+  private stepCount = 0;
+  private onnxRefreshInFlight = false;
 
   constructor(options: VapProjectionOptions = {}) {
     const Ctor = options.ctor !== undefined ? options.ctor : loadNativeVapCtor();
@@ -135,7 +143,7 @@ export class RustVapProjectionSession {
       return fallback;
     }
 
-    const r = this.engine.step20Ms({
+    const rawInput: NativeVapStepRawInput = {
       callerActivity: signal.callerActivity,
       agentActivity: signal.agentActivity,
       terminalF0SlopeHzPerS: signal.terminalF0SlopeHzPerS,
@@ -144,7 +152,26 @@ export class RustVapProjectionSession {
       hasTrailingInhale: signal.hasTrailingInhale,
       headGestureThinking: signal.headGestureThinking,
       headGestureShake: signal.headGestureShake,
-    });
+    };
+    // Prefer non-blocking fast step (~0.02 ms) + 10 Hz background ONNX refresh on libuv worker pool.
+    const r =
+      typeof this.engine.step20MsFast === 'function'
+        ? this.engine.step20MsFast(rawInput)
+        : this.engine.step20Ms(rawInput);
+    this.stepCount += 1;
+    if (
+      typeof this.engine.refreshOnnxAsync === 'function' &&
+      !this.onnxRefreshInFlight &&
+      this.stepCount % 5 === 0
+    ) {
+      this.onnxRefreshInFlight = true;
+      void this.engine
+        .refreshOnnxAsync()
+        .catch(() => false)
+        .finally(() => {
+          this.onnxRefreshInFlight = false;
+        });
+    }
     const report: VapProjectionReport = {
       pNowCaller: r.pNowCaller,
       pFutureCaller: r.pFutureCaller,
@@ -169,5 +196,6 @@ export class RustVapProjectionSession {
   reset(): void {
     this.engine?.reset();
     this.lastReport = null;
+    this.stepCount = 0;
   }
 }
