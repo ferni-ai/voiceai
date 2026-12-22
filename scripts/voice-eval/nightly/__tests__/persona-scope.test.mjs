@@ -105,6 +105,8 @@ describe("Ferni's judge numbers stay Ferni's", () => {
     ['human', 0.369, 46],
     ['endearing', 2.685, 46],
     ['conduct', 2.185, 46],
+    ['empathy', 2.703, 37],
+    ['candor', 3.133, 15],
   ];
 
   it('are unchanged on the 10-21 night, which has no teammate call', () => {

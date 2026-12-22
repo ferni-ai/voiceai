@@ -213,7 +213,7 @@ describe('Mid-thought pause holding & delight hesitation double-stack guard', ()
         transcript: "Wait, hold on, what's the word for",
         mood: 'casual',
         turnIndex: 2,
-      }).mode
+      })?.mode
     ).toBe('collaborative_completion');
   });
 
