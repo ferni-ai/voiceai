@@ -55,12 +55,11 @@ export const CRISIS_RESOURCES: Record<string, CrisisResource> = {
     available: '24/7',
   },
   eatingDisorder: {
-    name: 'NEDA Helpline',
-    description: 'Eating disorder support',
+    name: crisisLines.EATING_DISORDER_HELPLINE.name,
+    description: 'Eating disorder referral and support; not a crisis line',
     phone: crisisLines.EATING_DISORDER_HELPLINE.phone,
-    text: 'NEDA to 741741',
-    website: 'https://nationaleatingdisorders.org',
-    available: 'Mon-Thu 9am-9pm ET, Fri 9am-5pm ET',
+    website: 'https://www.allianceforeatingdisorders.com',
+    available: crisisLines.EATING_DISORDER_HELPLINE.available,
   },
   lgbtq: {
     name: 'Trevor Project',
