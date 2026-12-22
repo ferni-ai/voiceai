@@ -9,8 +9,8 @@
  * can see what's available (creating aspiration).
  */
 
+import { isPersonalizeExtrasOn } from '../config/personalize-extras-flag.js';
 import { t } from '../i18n/index.js';
-import { setTheme, type ThemeName } from '../theme/index.js';
 import { createLogger } from '../utils/logger.js';
 import { purchaseOnServer, serverSeeds } from './seeds-ledger.service.js';
 
@@ -81,7 +81,7 @@ const DEFAULT_UI_THEMES: CosmeticItem[] = [
     requiredTier: 'free',
     isLimited: false,
     config: {
-      // No systemTheme: the default leaves light/dark to the person (Look & Feel or system)
+      // Light and dark are Look & feel's alone: no theme sets them (Seth, 2026-12-22)
     },
   },
 ];
@@ -162,7 +162,6 @@ const PREMIUM_UI_THEMES: CosmeticItem[] = [
     requiredTier: 'friend',
     isLimited: false,
     config: {
-      systemTheme: 'zen', // Light base
       accentHue: '120', // Green accent shift
     },
   },
@@ -175,9 +174,7 @@ const PREMIUM_UI_THEMES: CosmeticItem[] = [
     priceInSeeds: 300,
     requiredTier: 'friend',
     isLimited: false,
-    config: {
-      systemTheme: 'midnight', // Dark mode
-    },
+    config: {},
   },
   {
     id: 'theme-cozy',
@@ -189,7 +186,6 @@ const PREMIUM_UI_THEMES: CosmeticItem[] = [
     requiredTier: 'partner',
     isLimited: false,
     config: {
-      systemTheme: 'midnight', // Dark base
       accentHue: '35', // Warm amber shift
     },
   },
@@ -481,8 +477,6 @@ export function equipCosmetic(cosmeticId: string): boolean {
   // Save and apply
   saveCosmetics();
   applyEquippedCosmetics();
-  // Zen Garden chosen here means light (on load it leaves light/dark to Look & Feel)
-  if (cosmetic.type === 'ui-theme' && !cosmetic.config?.systemTheme) setTheme('zen');
   notifyListeners();
 
   log.info({ cosmeticId, type: cosmetic.type }, 'Cosmetic equipped');
@@ -534,13 +528,11 @@ export function onCosmeticsChange(listener: (cosmetics: UserCosmetics) => void):
 // COSMETIC APPLICATION
 // ============================================================================
 
-/**
- * Apply equipped cosmetics to the UI
- */
+/** Apply equipped cosmetics to the UI */
 function applyEquippedCosmetics(): void {
-  // Apply UI theme
+  // A UI theme only with the extras on; else light/dark is Look & feel's alone (12-22)
   const themeId = userCosmetics.equipped['ui-theme'];
-  if (themeId) {
+  if (themeId && isPersonalizeExtrasOn()) {
     const theme = COSMETICS_CATALOG.find((c) => c.id === themeId);
     if (theme?.config) {
       applyThemeConfig(theme.config);
@@ -641,19 +633,11 @@ function applySkinConfig(config: Record<string, string>): void {
 }
 
 /**
- * Apply a UI theme config
- * Integrates with the main theme system (zen/midnight) and applies any additional CSS overrides
+ * Apply a UI theme config: accent hue and CSS overrides only. Light and dark
+ * stay with Look & feel.
  */
 function applyThemeConfig(config: Record<string, string>): void {
   const root = document.documentElement;
-
-  // Apply system theme if specified (zen or midnight)
-  if (config.systemTheme) {
-    const themeName = config.systemTheme as ThemeName;
-    if (themeName === 'zen' || themeName === 'midnight') {
-      setTheme(themeName);
-    }
-  }
 
   // Apply accent hue shift if specified (for theme variations)
   if (config.accentHue) {
