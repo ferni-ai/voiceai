@@ -10,6 +10,7 @@ describe('isStandInSubject', () => {
       'unnamed entities',
       'Unnamed Entities',
       'an unnamed entity',
+      'the they',
       'Unknown person',
       'someone',
       'the item',
@@ -49,5 +50,13 @@ describe('isStandInSubject', () => {
 
   it('is false for a year', () => {
     for (const name of ['2020', '1999']) expect(isStandInSubject(name), name).toBe(false);
+  });
+});
+
+describe('isStandInSubject after an article', () => {
+  it('keeps a lone article that is a name, and the caller or a name after an article', () => {
+    for (const name of ['An', 'the we', 'The I', 'a Sam', 'The Beatles']) {
+      expect(isStandInSubject(name), name).toBe(false);
+    }
   });
 });

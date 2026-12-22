@@ -93,7 +93,7 @@ const CALLER_OWN = /^(?:i|me|my|myself|we|us|our|ourselves)$/i;
 const STAND_IN_NOUN =
   /^(?:entity|entities|person|people|individual|individuals|thing|things|item|items|one|ones|name|names|party|parties)$/;
 /** A leading article, skipped before the placeholder test: "an unnamed entity". */
-const ARTICLE = new Set(['a', 'an', 'the', 'some', 'any']);
+const LEADING_ARTICLE = /^(?:a|an|the|some|any)\s+(?=\S)/i;
 /** A year ("2020") is a time, not a stand-in. */
 const YEAR = /^(?:1[89]|20)\d\d$/;
 
@@ -107,10 +107,12 @@ const YEAR = /^(?:1[89]|20)\d\d$/;
  * Prod 2026-12-21: What Ferni Knows listed "They" and "unnamed entities" under People.
  */
 export function isStandInSubject(name: string): boolean {
-  const trimmed = name.trim();
+  // Skip a leading article only when a word follows it: "an unnamed entity", but "An" is a name
+  const raw = name.trim();
+  const trimmed = raw.replace(LEADING_ARTICLE, '');
   if (isCallerName(trimmed) || CALLER_OWN.test(trimmed) || YEAR.test(trimmed)) return false;
-  if (!trimmed || /^[\d\s.,:/#%$-]+$/.test(trimmed) || GENERIC.test(trimmed)) return true;
-  const words = wordsOf(trimmed).filter((w, i) => i > 0 || !ARTICLE.has(w));
+  if (!trimmed || /^[\d\s.,:/#%$-]+$/.test(trimmed) || GENERIC.test(raw)) return true;
+  const words = wordsOf(trimmed);
   const [first = '', second = ''] = words;
   if (words.length === 0) return true;
   if (words.length === 1) return NOT_A_NAME.has(first) || PLACEHOLDER.has(first);
