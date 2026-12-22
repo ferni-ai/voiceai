@@ -83,6 +83,7 @@
 /src/agents/personas/emergency-claim.ts @sethdford
 /src/agents/personas/emergency-correction.ts @sethdford
 /src/agents/personas/ferni-agent.ts @sethdford
+/src/agents/personas/frontier-turn-directive.ts @sethdford
 /src/agents/personas/grounded-addresses.ts @sethdford
 /src/agents/personas/honest-line.ts @sethdford
 /src/agents/personas/late-words.ts @sethdford
