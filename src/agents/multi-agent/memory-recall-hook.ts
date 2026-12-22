@@ -44,9 +44,16 @@ import {
   type RetrievalEmbedder,
   type SemanticIndex,
 } from '../../memory/recall/semantic-recall.js';
-import { recallIndexFor, turnLimits, type RecallIndexDeps } from '../../memory/index.js';
+import {
+  createSaidRecall,
+  recallEveryCallEnabled,
+  recallIndexFor,
+  turnLimits,
+  type RecallIndexDeps,
+  type SaidStore,
+} from '../../memory/index.js';
 import { skipsRecall } from '../processors/turn-processor/crisis-memory-recall.js';
-import { firestoreRecallStore } from './recall-firestore-store.js';
+import { firestoreRecallStore, saidStore } from './recall-firestore-store.js';
 import {
   formatLedger,
   loadLedger,
@@ -84,6 +91,7 @@ import { followThroughOpenerFor, type FollowThroughOpener } from './follow-throu
 import {
   createEpisodeRecall,
   recallEpisodesEnabled,
+  type EpisodeRecall,
   type EpisodeStore,
 } from '../../memory/recall/episodes.js';
 import { firestoreEpisodeStore } from '../../memory/storage/episode-store.js';
@@ -135,6 +143,7 @@ export interface MemoryRecallDeps extends RecallIndexDeps {
   /** RECALL_EPISODES=on (episodes.ts, needs semantic); read from the environment when not given. */
   episodes?: boolean;
   episodeStore?: EpisodeStore;
+  saidStore?: SaidStore; // every earlier call, both sides (RECALL_EVERY_CALL, in place of episodes)
   /** RECALL_SUMMARIES=on (call-summaries.ts); read from the environment when not given. */
   summaries?: boolean;
 }
@@ -215,15 +224,16 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
   const laterFollowUps = new Map<string, string>();
   const laterTold = new Map<string, LedgerFact>();
   // The caller's own words from earlier calls; indexed apart so the snapshot never waits.
-  const episodes =
-    semanticOn && (deps.episodes ?? recallEpisodesEnabled())
-      ? createEpisodeRecall({
-          userId: deps.userId,
-          before: new Date(started),
-          store: deps.episodeStore ?? firestoreEpisodeStore,
-          embed: deps.embed,
-        })
-      : undefined;
+  const { userId, embed } = deps;
+  const earlier = { userId, before: new Date(started), embed };
+  let episodes: EpisodeRecall | undefined;
+  if (semanticOn && recallEveryCallEnabled())
+    episodes = createSaidRecall({ ...earlier, store: deps.saidStore ?? saidStore() });
+  else if (semanticOn && (deps.episodes ?? recallEpisodesEnabled()))
+    episodes = createEpisodeRecall({
+      ...earlier,
+      store: deps.episodeStore ?? firestoreEpisodeStore,
+    });
   const personaId = deps.personaId ?? 'ferni';
   let peopleGiven = false;
   // FERNI_SELF_RECALL=on: asked about himself, what he told about it (self-recall.ts).

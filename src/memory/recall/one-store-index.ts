@@ -39,7 +39,7 @@ const sentenceId = (sentence: string): string =>
   createHash('sha256').update(sentence).digest('hex').slice(0, 32);
 
 /** A vector as int8, scaled to its largest number. Cosine is the same to about 0.001. */
-function toInt8(v: readonly number[]): Int8Array {
+export function toInt8(v: readonly number[]): Int8Array {
   const top = v.reduce((m, x) => Math.max(m, Math.abs(x)), 0);
   return Int8Array.from(v, (x) => (top === 0 ? 0 : Math.round((x / top) * 127)));
 }
