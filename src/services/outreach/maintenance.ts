@@ -111,7 +111,7 @@ export function resetWeeklyCounters(): void {
 /**
  * Prune old data from all services
  */
-export async function pruneOldData(): Promise<void> {
+async function pruneOldData(): Promise<void> {
   let totalPruned = 0;
 
   try {
@@ -212,7 +212,7 @@ export function pruneOutreachHistory(): void {
  * This fetches each user's calendar events and updates their timing
  * profile with busy periods, ensuring outreach avoids meeting times.
  */
-export async function syncAllCalendars(): Promise<{
+async function syncAllCalendars(): Promise<{
   synced: number;
   failed: number;
 }> {

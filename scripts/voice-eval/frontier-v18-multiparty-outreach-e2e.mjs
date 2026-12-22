@@ -63,10 +63,14 @@ room.on(RoomEvent.TrackSubscribed, async (track, pub) => {
 });
 
 room.registerTextStreamHandler('lk.transcription', async (reader, info) => {
-  const text = (await reader.readAll()).trim();
-  if (!text) return;
-  const who = info.identity === room.localParticipant?.identity ? 'user' : 'agent';
-  events.push({ t: now(), who, from: info.identity, text });
+  try {
+    const text = (await reader.readAll()).trim();
+    if (!text) return;
+    const who = info.identity === room.localParticipant?.identity ? 'user' : 'agent';
+    events.push({ t: now(), who, from: info.identity, text });
+  } catch {
+    // Ignore stream aborts when room disconnects at end of probe
+  }
 });
 
 await room.connect(url, token);
