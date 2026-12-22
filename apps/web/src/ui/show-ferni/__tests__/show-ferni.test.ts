@@ -5,13 +5,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../i18n/index.js', () => ({ t: (key: string) => key }));
-const conn = vi.hoisted(() => ({ room: null as unknown }));
+const conn = vi.hoisted(() => {
+  const state: { room: unknown } = { room: null };
+  return state;
+});
 vi.mock('../../../services/connection.service.js', () => ({
   connectionService: { getRoom: () => conn.room },
 }));
-const frames = vi.hoisted(() => ({
-  next: new Uint8Array([0xff, 0xd8, 1, 2]) as Uint8Array | null,
-}));
+const frames = vi.hoisted(() => {
+  const state: { next: Uint8Array | null } = { next: new Uint8Array([0xff, 0xd8, 1, 2]) };
+  return state;
+});
 vi.mock('../frame-sender.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../frame-sender.js')>()),
   captureFrame: () => Promise.resolve(frames.next),
