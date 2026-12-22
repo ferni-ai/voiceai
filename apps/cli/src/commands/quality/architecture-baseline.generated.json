@@ -285,8 +285,6 @@
   "src/services/engagement/engagement-notification-service.ts -> src/utils/firestore-utils.ts",
   "src/services/engagement/engagement-store.ts -> src/utils/firestore-utils.ts",
   "src/services/engagement/gamification-store.ts -> src/utils/firestore-utils.ts",
-  "src/services/engagement/ritual-onboarding.ts -> src/utils/firebase-admin-app.ts",
-  "src/services/engagement/ritual-onboarding.ts -> src/utils/firestore-utils.ts",
   "src/services/engagement/seed-economy.ts -> src/utils/firebase-admin-app.ts",
   "src/services/engagement/spontaneous-sharing.ts -> src/services/persistence/index.ts",
   "src/services/engagement/spontaneous-sharing.ts -> src/utils/firestore-utils.ts",
