@@ -490,7 +490,3 @@ export function resetEnhancedTurnPredictor(sessionId: string): void {
   enhancedTurnPredictorRegistry.reset(sessionId);
   log.debug({ sessionId }, '🎯 Enhanced turn predictor reset');
 }
-
-export function getActiveEnhancedTurnPredictorCount(): number {
-  return enhancedTurnPredictorRegistry.getActiveCount();
-}

@@ -41,6 +41,8 @@ const DUCK_ONSET_MS = 80;
 const QUIET_RELEASE_MS = 280;
 const GENUINE_SPEECH_THRESHOLD = 0.65;
 const MIN_VOICE_RMS_DB = -38;
+const MIN_FRICATIVE_RMS_DB = -42;
+const MIN_FRICATIVE_ZCR = 0.14;
 const MIN_INTERRUPT_CONFIRM_MS = 580;
 const INTERRUPT_COOLDOWN_MS = 600;
 const RAMP_MS = 20;
@@ -267,9 +269,12 @@ export interface MicBargeInActuator {
 function isPrimaryCallerSpeech(obs: MicBargeInObservation, plane: HumanAudioPlane): boolean {
   const tuning = plane.telemetry.getCurrentTuning();
   const turnedAway = plane.flags.airpodsHeadMotion && tuning.headGesture === 'turned_away';
+  const voicedLevel =
+    obs.rmsDb >= MIN_VOICE_RMS_DB ||
+    (obs.rmsDb >= MIN_FRICATIVE_RMS_DB && (obs.zcr ?? 0) >= MIN_FRICATIVE_ZCR);
   return (
     obs.hasVoiceActivity &&
-    obs.rmsDb >= MIN_VOICE_RMS_DB &&
+    voicedLevel &&
     !obs.wouldSuppress &&
     obs.pGenuine >= GENUINE_SPEECH_THRESHOLD &&
     !obs.isSecondarySpeaker &&

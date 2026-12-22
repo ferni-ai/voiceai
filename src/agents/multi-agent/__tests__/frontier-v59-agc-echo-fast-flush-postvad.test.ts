@@ -20,6 +20,12 @@ import {
 } from '../duplex-fast-yield.js';
 import { GateV0 } from '../self-voice-gate/gate-v0.js';
 import { RefRing } from '../self-voice-gate/reference-tap.js';
+import {
+  getSessionHumanAudioPlane,
+  installSelfVoiceGate,
+  micFrameTap,
+} from '../self-voice-gate/session-gate.js';
+import { isEchoSuppressedNow } from '../../shared/echo-suppression-state.js';
 import { attachSmartTurnVadEot } from '../smart-turn-vad-eot.js';
 
 const RATE = 16_000;
@@ -202,5 +208,94 @@ describe('frontier v59: AGC-boosted echo lock, direct dropCut queue drain, and p
       isFinal: false,
     });
     expect(applied.at(-1)).toEqual({ endTurn: false, waitMs: 1450 });
+  });
+
+  it('4. micFrameTap suppresses confident GateV0 echo even when Rust NLMS emits false isDoubleTalk on Opus-scrambled audio, while passing real double-talk', async () => {
+    vi.useFakeTimers({ toFake: ['performance'] });
+    try {
+      const emitter = new EventEmitter();
+      let queued = 0;
+      const roomSource = {
+        get queuedDuration(): number {
+          return queued;
+        },
+        captureFrame: vi.fn(async (f: AudioFrame) => {
+          queued += f.samplesPerChannel / f.sampleRate;
+        }),
+        clearQueue: vi.fn(() => {
+          queued = 0;
+        }),
+      };
+      const session = {
+        agentState: 'speaking',
+        output: { audio: { nextInChain: { audioSource: roomSource } } },
+      };
+      installSelfVoiceGate(
+        {
+          session: session as never,
+          sessionWithEvents: emitter as never,
+          sessionId: 'sess-v59b-gate-dt',
+          sessionEventHandlers: [],
+          cleanupFunctions: [],
+        } as never,
+        { HYBRID_NATIVE_AUDIO_PLANE: 'on', RUST_SUBBAND_AEC: 'on', SELF_VOICE_GATE: 'shadow' }
+      );
+      const plane = getSessionHumanAudioPlane(session);
+      expect(plane).toBeDefined();
+      if (!plane) return;
+
+      // Simulate Opus MDCT phase scrambling: phase-domain Rust SubbandAec emits isDoubleTalk=true
+      // even on pure speakerphone echo (low coherence).
+      plane.ingestMicFrame = (f: AudioFrame) => ({
+        cleanedFrame: f,
+        report: null,
+        vapProjection: null,
+        pGenuine: 0.9,
+        isDoubleTalk: true,
+        wouldSuppress: false,
+      });
+
+      const rand = seededRng(5901);
+      const lagHops = 14; // 140 ms lag
+      const echoGain = Math.pow(10, 4 / 20); // +4 dB AGC-boosted echo
+      const refHops: Int16Array[] = [];
+      await Promise.all(
+        Array.from({ length: 220 }, (_, h) => {
+          const amp = h % 24 < 18 ? 3000 + 1800 * Math.sin(h * 0.45) : 0;
+          const rBuf = new Int16Array(HOP).map(() => Math.round((rand() * 2 - 1) * amp));
+          refHops.push(rBuf);
+          return roomSource.captureFrame(new AudioFrame(rBuf, RATE, 1, HOP));
+        })
+      );
+
+      let suppressedAfterLock = 0;
+      let doubleTalkPassed = 0;
+      for (let h = 0; h < 220; h++) {
+        vi.advanceTimersByTime(10);
+        const isCallerDoubleTalk = h >= 175 && h < 195;
+        const mBuf = new Int16Array(HOP);
+        const src = h >= lagHops ? refHops[h - lagHops] : undefined;
+        for (let i = 0; i < HOP; i++) {
+          const echo = src ? (src[i] ?? 0) * echoGain : 0;
+          const caller = isCallerDoubleTalk ? (rand() * 2 - 1) * 26000 : 0;
+          mBuf[i] = Math.max(-32768, Math.min(32767, Math.round(echo + caller)));
+        }
+        const out = micFrameTap(session, new AudioFrame(mBuf, RATE, 1, HOP), null);
+        const zeroed = out.data.every((s) => s === 0);
+        if (h >= 110 && h < 170 && zeroed && isEchoSuppressedNow(session)) {
+          suppressedAfterLock += 1;
+        }
+        if (isCallerDoubleTalk && !zeroed && !isEchoSuppressedNow(session)) {
+          doubleTalkPassed += 1;
+        }
+      }
+
+      // Pure AGC-boosted echo MUST be suppressed despite Rust NLMS isDoubleTalk=true
+      expect(suppressedAfterLock).toBeGreaterThanOrEqual(35);
+      // Genuine caller double-talk (+12 dB over echo) MUST pass untouched via GateV0 gateP >= 0.73
+      expect(doubleTalkPassed).toBeGreaterThanOrEqual(15);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
