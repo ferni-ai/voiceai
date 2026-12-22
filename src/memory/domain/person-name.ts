@@ -87,19 +87,30 @@ export function nameAsSaid(word: string | undefined): string | null {
   return /^\p{Lu}/u.test(word) ? word : null;
 }
 
+/** The caller's own subjects: "I", "we", "our" (the caller's household). */
+const CALLER_OWN = /^(?:i|me|my|myself|we|us|our|ourselves)$/i;
+/** A noun that, after a placeholder, still names no one: "unnamed entities", "unknown person". */
+const STAND_IN_NOUN =
+  /^(?:entity|entities|person|people|individual|individuals|thing|things|item|items|one|ones|name|names|party|parties)$/;
+/** A year ("2020") is a time, not a stand-in. */
+const YEAR = /^(?:1[89]|20)\d\d$/;
+
 /**
  * Whether a fact's subject stands in for nobody in particular: a lone pronoun other than the
- * caller's own ("They", "He"), a placeholder ("Unnamed entities", "unknown person", "someone"),
- * a bare generic noun ("the item") or a number. Such a fact can't be about anyone the caller
- * could recognise. The caller's own names ("User", "I") are never stand-ins.
+ * caller's own ("They", "He"), a placeholder on its own or before a stand-in noun ("someone",
+ * "unnamed entities", "Unknown person"), a bare generic noun ("the item") or a number other
+ * than a year. Such a fact can't be about anyone the caller could recognise. The caller's own
+ * subjects ("User", "I", "we") and names that only start with a placeholder word
+ * ("Everybody Loves Raymond", "unknown mom") are never stand-ins.
  * Prod 2026-12-21: What Ferni Knows listed "They" and "unnamed entities" under People.
  */
 export function isStandInSubject(name: string): boolean {
   const trimmed = name.trim();
-  if (isCallerName(trimmed) || /^(?:i|my|myself)$/i.test(trimmed)) return false;
+  if (isCallerName(trimmed) || CALLER_OWN.test(trimmed) || YEAR.test(trimmed)) return false;
   if (!trimmed || /^[\d\s.,:/#%$-]+$/.test(trimmed) || GENERIC.test(trimmed)) return true;
   const words = wordsOf(trimmed);
+  const [first = '', second = ''] = words;
   if (words.length === 0) return true;
-  if (words.length === 1 && NOT_A_NAME.has(words[0] ?? '')) return true;
-  return PLACEHOLDER.has(words[0] ?? '') && !relationOf(trimmed);
+  if (words.length === 1) return NOT_A_NAME.has(first) || PLACEHOLDER.has(first);
+  return words.length === 2 && PLACEHOLDER.has(first) && STAND_IN_NOUN.test(second);
 }
