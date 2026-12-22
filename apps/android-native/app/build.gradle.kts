@@ -14,6 +14,8 @@ val liveVisionEnabled =
     (findProperty("ferniLiveVision") as? String)?.toBooleanStrictOrNull() ?: false
 val spatialPoseEnabled =
     (findProperty("ferniSpatialPose") as? String)?.toBooleanStrictOrNull() ?: false
+val audioEnvelopeSpringEnabled =
+    (findProperty("ferniAudioEnvelopeSpring") as? String)?.toBooleanStrictOrNull() ?: false
 
 android {
     namespace = "ai.ferni.nativeapp"
@@ -30,6 +32,7 @@ android {
         buildConfigField("boolean", "ANDROID_SUPERPOWERS_ENABLED", androidSuperpowersEnabled.toString())
         buildConfigField("boolean", "LIVE_VISION_ENABLED", liveVisionEnabled.toString())
         buildConfigField("boolean", "SPATIAL_POSE_ENABLED", spatialPoseEnabled.toString())
+        buildConfigField("boolean", "AUDIO_ENVELOPE_SPRING_ENABLED", audioEnvelopeSpringEnabled.toString())
     }
 
     if (androidSuperpowersEnabled) {

@@ -40,6 +40,12 @@ private class LiveKitVoiceRoomClient(private val appContext: Context) : VoiceRoo
                     is RoomEvent.Reconnecting -> onEvent(VoiceRoomEvent.Reconnecting)
                     is RoomEvent.Reconnected -> onEvent(VoiceRoomEvent.Reconnected)
                     is RoomEvent.DataReceived -> onEvent(VoiceRoomEvent.DataMessage(String(event.data, StandardCharsets.UTF_8)))
+                    // Sent on every server speaker update; an agent that stopped talking leaves the list (level 0).
+                    is RoomEvent.ActiveSpeakersChanged -> onEvent(
+                        VoiceRoomEvent.AgentAudioLevel(
+                            event.speakers.filter { it.kind == Participant.Kind.AGENT }.maxOfOrNull { it.audioLevel } ?: 0f
+                        )
+                    )
                     is RoomEvent.Disconnected -> { onEvent(VoiceRoomEvent.Disconnected()); releaseResources() }
                     else -> Unit
                 }

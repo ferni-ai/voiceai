@@ -24,6 +24,8 @@ sealed class VoiceRoomEvent {
     data object Reconnecting : VoiceRoomEvent()
     data object Reconnected : VoiceRoomEvent()
     data class DataMessage(val payload: String) : VoiceRoomEvent()
+    /** The agent's current speech level (`0..1`) as the LiveKit client reports it. */
+    data class AgentAudioLevel(val level: Float) : VoiceRoomEvent()
     data class Disconnected(val reason: String? = null) : VoiceRoomEvent()
 }
 
@@ -213,6 +215,8 @@ class FerniVoiceSession(
     private val roomFactory: () -> VoiceRoomClient,
     private val clockMs: () -> Long = { System.currentTimeMillis() },
     private val onUpdate: (CompanionUiState, String?) -> Unit = { _, _ -> },
+    /** The agent's speech level for the avatar; 0 whenever the call isn't live or had a crisis. */
+    private val onAgentLevel: (Float) -> Unit = {},
 ) {
     private var activeRoom: VoiceRoomClient? = null
     private var activeGeneration: Long = 0L
@@ -343,6 +347,7 @@ class FerniVoiceSession(
         activeRoom = null
         visionGate.reset()
         spatialGate.reset()
+        onAgentLevel(0f)
         controller.endCall()
         onUpdate(controller.state, notice)
         if (room != null) withContext(NonCancellable) { runCatching { room.disconnect() } }
@@ -362,6 +367,7 @@ class FerniVoiceSession(
                 VoiceSignal.ConversationContinue -> controller.continueConversation()
                 VoiceSignal.Crisis -> {
                     visionGate.reset()
+                    onAgentLevel(0f)
                     val shouldRecenter = spatialGate.hasEmittedThisCall && controller.state.phase == CallPhase.LIVE
                     val recenter = spatialGate.recenterPacket(clockMs())
                     controller.markCrisis()
@@ -374,11 +380,18 @@ class FerniVoiceSession(
                 is VoiceSignal.Expression -> controller.setExpression(signal.expression)
                 null -> Unit
             }
+            is VoiceRoomEvent.AgentAudioLevel -> {
+                val state = controller.state
+                val live = state.phase == CallPhase.LIVE && !state.hadCrisis && event.level.isFinite()
+                onAgentLevel(if (live) event.level.coerceIn(0f, 1f) else 0f)
+                return // a level tick changes no UI state, so skip onUpdate
+            }
             is VoiceRoomEvent.Disconnected -> {
                 val room = activeRoom
                 activeRoom = null
                 visionGate.reset()
                 spatialGate.reset()
+                onAgentLevel(0f)
                 controller.endCall()
                 onUpdate(controller.state, event.reason)
                 if (room != null) withContext(NonCancellable) { runCatching { room.disconnect() } }
@@ -394,6 +407,7 @@ class FerniVoiceSession(
         activeRoom = null
         visionGate.reset()
         spatialGate.reset()
+        onAgentLevel(0f)
         controller.endCall()
         onUpdate(controller.state, notice)
         if (room != null) withContext(NonCancellable) { runCatching { room.disconnect() } }

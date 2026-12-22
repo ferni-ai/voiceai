@@ -1,5 +1,6 @@
 package ai.ferni.nativeapp.ui
 
+import ai.ferni.nativeapp.domain.AudioPresence
 import ai.ferni.nativeapp.domain.AvatarExpression
 import android.animation.ValueAnimator
 import androidx.compose.animation.core.EaseInOutSine
@@ -19,6 +20,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -46,27 +49,29 @@ fun FerniAvatar(
     onTap: (() -> Unit)? = null,
     size: Dp = 180.dp,
     modifier: Modifier = Modifier,
-    voiceLevel: Float = 0f,
+    voiceLevel: () -> Float = { 0f },
     audioSpringEnabled: Boolean = false,
 ) {
     val isDark = LocalFerniDarkTheme.current
     val eyelidCap = if (isDark) FerniTokens.DarkEyelidCap else FerniTokens.LightEyelidCap
     val animateLiving = superpowersEnabled && !reduceMotion && !hadCrisis
-    val audioSpring = remember { FerniAudioSpring() }
+    // Voice presence (flag-gated): one spring step per display frame from the live agent level.
+    // The level is read inside the frame callback, so a level change never recomposes the avatar.
     val audioScaleDeltaState = remember { mutableFloatStateOf(0f) }
-
-    LaunchedEffect(voiceLevel, expression, reduceMotion, hadCrisis, audioSpringEnabled) {
-        audioScaleDeltaState.floatValue = if (audioSpringEnabled) {
-            audioSpring.step(
-                voiceLevel = voiceLevel,
-                dtSeconds = 1f / 60f,
-                isSpeaking = expression == AvatarExpression.SPEAKING,
-                reduceMotion = reduceMotion,
-                hadCrisis = hadCrisis,
-            )
-        } else {
-            audioSpring.reset()
-            0f
+    val presence = remember(audioSpringEnabled) { AudioPresence(enabled = audioSpringEnabled) }
+    val currentLevel = rememberUpdatedState(voiceLevel)
+    val speaking = rememberUpdatedState(expression == AvatarExpression.SPEAKING)
+    val motionOff = rememberUpdatedState(reduceMotion)
+    val held = rememberUpdatedState(hadCrisis)
+    if (presence.enabled) {
+        LaunchedEffect(presence) {
+            while (true) {
+                withFrameNanos { frameNanos ->
+                    audioScaleDeltaState.floatValue = presence.onFrame(
+                        frameNanos, currentLevel.value(), speaking.value, motionOff.value, held.value,
+                    )
+                }
+            }
         }
     }
 
