@@ -139,4 +139,12 @@ describe('voice samples with TWIN_CONSENT_SPEAKER_MATCH on', () => {
     expect((await upload()).status).toBe(200);
     expect(speakerPrintOf).not.toHaveBeenCalled();
   });
+
+  it('refuses audio that is not a base64 string with a 400, before any check', async () => {
+    passedConsent();
+    const call = post({ audio: 12345, mimeType: 'audio/webm', consentId: 'consent-1' });
+    await handleVoiceUpload(call.req, call.res, 'u1', 'agent-1');
+    expect(call.result()).toEqual({ status: 400, body: { error: 'Audio data is required' } });
+    expect(speakerPrintOf).not.toHaveBeenCalled();
+  });
 });

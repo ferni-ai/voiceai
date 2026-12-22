@@ -61,7 +61,8 @@ export async function handleVoiceUpload(
     maxBytes: base64JsonBodyBytes(MAX_FILE_SIZE_BYTES),
   });
 
-  if (!body.audio) {
+  // A string, so decoding it below can't throw on a number or object
+  if (typeof body.audio !== 'string' || !body.audio) {
     sendJson(res, 400, { error: 'Audio data is required' });
     return true;
   }
