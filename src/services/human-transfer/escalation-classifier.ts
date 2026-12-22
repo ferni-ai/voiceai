@@ -21,9 +21,7 @@ import type {
 
 const log = createLogger({ module: 'escalation-classifier' });
 
-// ============================================================================
 // SIGNAL DETECTION PATTERNS
-// ============================================================================
 
 const SUICIDAL_PATTERNS = [
   /\bi (want to|wanna|planning to|going to) (die|end it|end it all|kill myself)/i,
@@ -85,8 +83,7 @@ const DOMESTIC_VIOLENCE_PATTERNS = [
   /\b(physical|emotional|domestic) abuse/i,
 ];
 
-/** "i took too much" can mean anything ("took too much on"); an overdose said outright cannot. */
-const OVERDOSE = /\bi (overdosed|od'd)/i;
+const OVERDOSE = /\bi (overdosed|od'd)/i; // not "took too much", which can mean "took too much on"
 const HEART_OR_STROKE = /\bi('m| am) having (chest pain|a heart attack|a stroke)/i;
 const BLEEDING = /\bi('m| am) (bleeding|losing blood)/i;
 
@@ -105,11 +102,7 @@ const MEDICAL_EMERGENCY_PATTERNS = [
   /\bi think i('m| am) (dying|having a medical emergency)/i,
 ];
 
-/**
- * The reads that add the emergency number to the crisis awareness text (the crisis line stays).
- * Sense loss ("i can't feel anything anymore") and "i think i'm dying" also come from
- * emotional speech, so they keep the crisis line alone.
- */
+/** Reads that add the emergency number; sense loss and "i think i'm dying" can be emotional. */
 const ACUTE_MEDICAL_READS = new Set([
   `medical: ${HEART_OR_STROKE.source}`,
   `medical: ${BLEEDING.source}`,
@@ -138,9 +131,7 @@ const PROFESSIONAL_HELP_PATTERNS = [
   /\brecommend (a|any) (therapist|counselor|psychiatrist)/i,
 ];
 
-// ============================================================================
 // SIGNAL DETECTION
-// ============================================================================
 
 /**
  * Detect crisis signals from transcript text
@@ -302,9 +293,7 @@ function calculateSeverity(signals: CrisisSignals): number {
   return score;
 }
 
-// ============================================================================
 // ESCALATION CLASSIFICATION
-// ============================================================================
 
 /**
  * Classify what type of escalation is needed
@@ -476,9 +465,7 @@ function extractSafetyFlags(signals: CrisisSignals): EscalationDecision['safetyF
   };
 }
 
-// ============================================================================
 // CONTEXT-AWARE CLASSIFICATION
-// ============================================================================
 
 /**
  * Enhanced classification with conversation history
@@ -540,9 +527,7 @@ export function classifyWithContext(
   return decision;
 }
 
-// ============================================================================
 // EXPORTS
-// ============================================================================
 
 export const escalationClassifier = {
   detectCrisisSignals,
