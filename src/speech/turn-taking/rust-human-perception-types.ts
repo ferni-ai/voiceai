@@ -106,7 +106,7 @@ export interface NativePipelineLike {
   };
 }
 
-export interface NativeSpeakerVerifyResultLike {
+interface NativeSpeakerVerifyResultLike {
   primarySpeakerScore: number;
   isSecondarySpeaker: boolean;
   enrolled: boolean;

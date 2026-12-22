@@ -14,7 +14,7 @@ import { getFirestoreDb } from '../../utils/firestore-utils.js';
 
 const log = createLogger({ module: 'SendOnBehalf' });
 
-export type MessageChannel = 'sms' | 'email';
+type MessageChannel = 'sms' | 'email';
 
 export interface MessageHistory {
   id: string;
