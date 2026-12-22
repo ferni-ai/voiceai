@@ -1,6 +1,7 @@
 /** Inline detail renderer, session card helper, and detail styles for Conversation History. */
 
 import { STAGGER } from '../config/animation-constants.js';
+import { getPersona } from '../config/personas.js';
 import { formatDate as formatLocaleDate, t } from '../i18n/index.js';
 import { tp } from '../i18n/plural.js';
 import { apiGet } from '../utils/api.js';
@@ -46,6 +47,17 @@ export interface ConversationHistoryData {
   insightCount: number;
 }
 
+/**
+ * The persona to name as "Most connected with", by display name, or null when
+ * it says nothing: every session was with that one persona (a star on every
+ * card and "Most connected with ferni", the raw id, on app.ferni.ai 12-22).
+ */
+export function favoriteToShow(data: ConversationHistoryData): string | null {
+  const id = data.favoritePersona;
+  if (!id || data.sessions.every((s) => s.personaId === id)) return null;
+  return getPersona(id).name;
+}
+
 export interface ConversationSessionDetail {
   id: string;
   summary?: string;
@@ -86,7 +98,7 @@ export function renderHistorySessionCard(
   const delay = index * STAGGER.NORMAL;
   const formattedDate = formatHistoryDate(new Date(session.date));
   const insightPreview = session.insights[0] || session.highlights?.[0] || t('conversationHistory.noInsights');
-  const isFavorite = favoritePersona && session.personaName.toLowerCase() === favoritePersona.toLowerCase();
+  const isFavorite = !!favoritePersona && session.personaId === favoritePersona;
 
   return `
     <article class="history__session ${isFavorite ? 'history__session--favorite' : ''}" data-session="${escapeHistoryHtml(session.id)}" style="--session-delay: ${delay}ms">
