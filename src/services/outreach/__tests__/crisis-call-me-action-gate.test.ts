@@ -50,10 +50,10 @@ vi.mock('../user-reach.js', async (importOriginal) => ({
 
 // The gate's live readers: a crisis signal in the lookback; each row sets the minor hold and
 // the erasure mark. The user record links the verified phone, as linkPhoneToProfile writes it.
-const reads = vi.hoisted(() => ({ minor: false, erasing: false }));
+const reads = vi.hoisted(() => ({ crisis: true, minor: false, erasing: false }));
 vi.mock('../../human-transfer/crisis-signals.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  hadCrisisWithin: vi.fn(async () => true),
+  hadCrisisWithin: vi.fn(async () => reads.crisis),
 }));
 vi.mock('../../../utils/minor-care-background-hold.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -105,6 +105,8 @@ const ENV: Record<string, string> = {
 
 const { callUserAdapter } = await import('../call-user-adapter.js');
 const { dialGatedSipParticipant } = await import('../delivery/index.js');
+const { placeSelfCall } = await import('../proactive-channels/self-call.js');
+const { scheduleProactiveCall } = await import('../conversational-calls.js');
 
 const PHONE = '+15555550123';
 const callMe = (phoneNumber: string) =>
@@ -123,6 +125,7 @@ const outcome = async (): Promise<unknown> => {
 beforeEach(() => {
   calls.clear();
   dials.length = 0;
+  reads.crisis = true;
   reads.minor = false;
   reads.erasing = false;
   for (const [k, v] of Object.entries(ENV)) vi.stubEnv(k, v);
@@ -139,6 +142,18 @@ describe('a crisis hold on the action gate (UNIFIED_ACTION_GATE=on, no live sess
   it('so does one with a minor hold on the account as well', async () => {
     reads.minor = true;
     await callMe(PHONE);
+    expect(await outcome()).toBe('live_agent_answered');
+    expect(dials).toEqual([PHONE]);
+  });
+
+  it('their own "call me" from a crisis text still rings', async () => {
+    await callUserAdapter.call({
+      userId: 'member-uid',
+      phoneNumber: PHONE,
+      message: 'Calling like you asked.',
+      personaId: 'ferni',
+      crisis: true,
+    });
     expect(await outcome()).toBe('live_agent_answered');
     expect(dials).toEqual([PHONE]);
   });
@@ -190,6 +205,64 @@ describe('the SIP dial gateway decides by the number it dials (UNIFIED_ACTION_GA
   it('a caller claiming the exemption is never believed', async () => {
     const claimed = { speakerVerified: true, actorKind: 'owner', ownNumberCall: true } as const;
     expect(await dial('+15555550199', { toolId: 'callUser', safety: claimed })).toBe(CRISIS_HOLD);
+    expect(dials).toEqual([]);
+  });
+});
+
+describe("Ferni's own calls to the member's number keep both holds (UNIFIED_ACTION_GATE=on)", () => {
+  const checkIn = { kind: 'planned_checkin', reason: 'Checking in.', sourceId: 'tick-1' } as const;
+  // A member per row: the gate's per-member call budget never decides a row.
+  let rows = 0;
+  const member = (): string => `own-${(rows += 1)}`;
+
+  it('a scheduled check-in to their own number is held on a crisis signal', async () => {
+    vi.stubEnv('CALL_PROACTIVE_LIVE_AGENT', 'on');
+    await scheduleProactiveCall({
+      userId: member(),
+      phoneNumber: PHONE,
+      message: 'Just checking in.',
+      ssml: '<speak>Just checking in.</speak>',
+      reason: 'check_in',
+      personaId: 'ferni',
+    });
+    expect(await outcome()).toBe('live_agent_failed');
+    expect(dials).toEqual([]);
+  });
+
+  it('a scheduled call that only says it was asked for is held on a crisis signal', async () => {
+    await scheduleProactiveCall({
+      userId: member(),
+      phoneNumber: PHONE,
+      message: 'Calling like you asked.',
+      ssml: '<speak>Calling like you asked.</speak>',
+      reason: 'user_requested_call',
+      personaId: 'ferni',
+    });
+    expect(await outcome()).toBe('live_agent_failed');
+    expect(dials).toEqual([]);
+  });
+
+  it('a proactive check-in dial to their own number is held on a crisis signal', async () => {
+    expect(await placeSelfCall(member(), PHONE, checkIn)).toBe('failed');
+    expect(dials).toEqual([]);
+  });
+
+  it('and on a minor hold alone', async () => {
+    reads.crisis = false;
+    reads.minor = true;
+    expect(await placeSelfCall(member(), PHONE, checkIn)).toBe('failed');
+    expect(dials).toEqual([]);
+  });
+
+  it('with neither hold the same check-in rings', async () => {
+    reads.crisis = false;
+    expect(await placeSelfCall(member(), PHONE, checkIn)).toBe('answered');
+    expect(dials).toEqual([PHONE]);
+  });
+
+  it('a trigger naming the call as theirs in words is not believed', async () => {
+    const worded = { ...checkIn, reason: 'user_requested_call' };
+    expect(await placeSelfCall(member(), PHONE, worded)).toBe('failed');
     expect(dials).toEqual([]);
   });
 });
