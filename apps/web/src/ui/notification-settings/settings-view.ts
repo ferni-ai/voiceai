@@ -115,33 +115,15 @@ export function renderSettingsTabHtml(
         </div>
       </div>`}
 
-      <!-- Quiet Hours: Guardian Respects Boundaries (texts and calls too, so not tied to push) -->
+      <!-- Quiet hours live in one place, How I reach you, which also gates texts and calls -->
       <div class="notif-settings__group">
         <div class="notif-settings__section-header">
           <h3>${t('notificationSettings.quietHours')}</h3>
         </div>
         <p class="notif-settings__group-desc">
-          ${t('notificationSettings.quietHoursDesc')}
+          ${t('notificationSettings.quietHoursElsewhere', "Set the hours I stay quiet in How I reach you. They cover texts and calls too.")}
         </p>
-
-        <div class="notif-settings__time-row">
-          <div class="notif-settings__time-field">
-            <label for="quiet-start">${t('notificationSettings.from')}</label>
-            <input type="time" id="quiet-start" data-pref="quietHoursStart" value="${escapeHtml(localPrefs.quietHoursStart ? localPrefs.quietHoursStart : '22:00')}">
-          </div>
-          <div class="notif-settings__time-field">
-            <label for="quiet-end">${t('notificationSettings.to')}</label>
-            <input type="time" id="quiet-end" data-pref="quietHoursEnd" value="${escapeHtml(localPrefs.quietHoursEnd ? localPrefs.quietHoursEnd : '08:00')}">
-          </div>
-        </div>
-        
-        <div class="notif-settings__quiet-note">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="14" height="14">
-            <path d="M12 22c5.523 0 10-4.477 10-10S17.523 2 12 2 2 6.477 2 12s4.477 10 10 10z"/>
-            <path d="M12 6v6l4 2"/>
-          </svg>
-          <span>${t('notificationSettings.quietNote')}</span>
-        </div>
+        <button type="button" class="notif-settings__upcoming-btn" data-action="open-quiet-hours">${t('notificationSettings.openQuietHours', 'Set quiet hours')}</button>
       </div>
 
       <!-- Extended Reach Section -->
