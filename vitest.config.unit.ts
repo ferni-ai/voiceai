@@ -90,6 +90,10 @@ export default defineConfig({
     // like the lockfile), and non-code files under src/ that code reads from disk
     // at runtime (persona bundles, prompt and data files), and the scheduler yaml the
     // scheduler parity test reads from disk.
+    // apps/cli's generated ratchet baselines (*-baseline.generated.json) are not triggers.
+    // No unit test reads them, and the CI steps that do (Format ratchet, Architecture
+    // gate, Baselines only shrink, Mock paths resolve) run on every pull request. As
+    // triggers they sent every PR that regenerated one to all eight unit shards.
     forceRerunTriggers: [
       ...configDefaults.forceRerunTriggers,
       '**/src/tests/setup.ts',
@@ -98,7 +102,8 @@ export default defineConfig({
       '**/pnpm-lock.yaml',
       '**/pnpm-workspace.yaml',
       '**/tsconfig*.json',
-      '**/src/**/*.{md,json,yaml,yml,txt,csv}',
+      '**/src/**/*.{md,yaml,yml,txt,csv}',
+      '**/src/**/!(*-baseline.generated).json',
       '**/infra/cloud-scheduler-*.yaml',
     ],
   },

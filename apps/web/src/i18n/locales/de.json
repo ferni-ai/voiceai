@@ -8172,6 +8172,7 @@
     }
   },
   "commandPalette": {
+    "noMatches": "Noch keine Treffer",
     "commands": {
       "callFerni": {
         "label": "Mit Ferni sprechen",

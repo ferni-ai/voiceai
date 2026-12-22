@@ -13,7 +13,7 @@
 #           regressions (fix them; no override), and pushing the checked-out
 #           branch with uncommitted changes, which hides it from those checks
 #           (PUSH_UNCHECKED_OK="<reason>").
-#   Warns:  more than SIZE_WARN reviewable lines; behind origin/main.
+#   Warns:  more than SIZE_WARN reviewable lines; behind origin/main; new unused exports.
 # =============================================================================
 
 set -uo pipefail
@@ -121,6 +121,7 @@ while read -r _local_ref local_sha remote_ref _remote_sha; do
     else
       fail "quality ratchet regressed: see $ratchet_log"
     fi
+    bash scripts/ci/new-exports-check.sh "${log_prefix}-unused-exports.log" # warning only
   elif [[ "$local_sha" == "$(git rev-parse HEAD)" ]]; then
     if [[ -n "${PUSH_UNCHECKED_OK:-}" ]]; then
       warn "uncommitted changes, so architecture and ratchet checks skipped (PUSH_UNCHECKED_OK: $PUSH_UNCHECKED_OK)."
