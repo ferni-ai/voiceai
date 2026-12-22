@@ -13,12 +13,15 @@
 import { gateOutboundTool } from './outbound-gate.js';
 import { withOntologyWriteback } from './ontology-writeback.js';
 import { withToolResultErrors } from './result-errors.js';
+import { withToolTierPolicy } from './tool-tier-guard.js';
 import type { ToolDefinition } from './types.js';
 import { wrapCreateWithUserIdGuard } from './user-id-guard.js';
 import { keepLateWriteResults } from './write-results.js';
 
 export function registeredCreate(definition: ToolDefinition): ToolDefinition['create'] {
   return wrapCreateWithUserIdGuard(
-    keepLateWriteResults(withToolResultErrors(gateOutboundTool(withOntologyWriteback(definition))))
+    keepLateWriteResults(
+      withToolResultErrors(withToolTierPolicy(gateOutboundTool(withOntologyWriteback(definition))))
+    )
   );
 }
