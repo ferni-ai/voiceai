@@ -23,9 +23,15 @@ export function callerWordsLastOn(env: Env = process.env): boolean {
   return flagOn('CALLER_WORDS_LAST', env);
 }
 
-/** Their words, on one line, at most MAX_WORDS_CHARS, cut at a word from the front. */
+/**
+ * Their words, on one line, at most MAX_WORDS_CHARS, cut at a word from the front. Their double
+ * quotes become single ones, so the quote around their words ends where their words end.
+ */
 function lastWordsOf(words: string): string {
-  const flat = words.replace(/\s+/g, ' ').trim();
+  const flat = words
+    .replace(/\s+/g, ' ')
+    .replace(/["\u201c\u201d]/g, "'")
+    .trim();
   if (flat.length <= MAX_WORDS_CHARS) return flat;
   const tail = flat.slice(flat.length - MAX_WORDS_CHARS);
   const start = tail.indexOf(' ');
