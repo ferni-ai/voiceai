@@ -33,11 +33,13 @@ export type CallOutcome = Extract<
 
 /**
  * `callMove`: a "call me" moving an app call to the phone (live-agent-call.ts);
- * `movedFrom`: that app call's conversation id, when it has one.
+ * `movedFrom`: that app call's conversation id, when it has one;
+ * `crisisCallMe`: a crisis text's "call me" (held-call.ts), dialled past the action gate's crisis hold.
  */
 type DispatchTrigger = Pick<ProactiveTrigger, 'kind' | 'reason' | 'sourceId'> & {
   callMove?: boolean;
   movedFrom?: string;
+  crisisCallMe?: boolean;
 };
 
 /** The attribute the phone agent sets once its line screen knows who picked up (line-screen.ts). */
@@ -102,7 +104,8 @@ export function outcomeOf(error: unknown): CallOutcome {
   return 'failed';
 }
 
-async function livekitSip(): Promise<SipApi> {
+/** `crisisCallMe`: the dial carries a crisis text's "call me" mark (held-call.ts) to the action gate. */
+async function livekitSip(crisisCallMe = false): Promise<SipApi> {
   const { AgentDispatchClient, RoomServiceClient } = await import('livekit-server-sdk');
   const url = process.env.LIVEKIT_URL ?? '';
   const key = process.env.LIVEKIT_API_KEY ?? '';
@@ -139,7 +142,13 @@ async function livekitSip(): Promise<SipApi> {
             timeout: RING_SECONDS + 10,
           },
         },
-        { toolId: 'callUser' }
+        // delivery's own default (the owner), plus the crisis call-me mark when it has one
+        crisisCallMe
+          ? {
+              toolId: 'callUser',
+              safety: { speakerVerified: true, actorKind: 'owner', crisisCallMe },
+            }
+          : { toolId: 'callUser' }
       );
     },
     async answeredBy(room) {
@@ -187,7 +196,7 @@ export async function placeSelfCall(
   }
   const callId = randomUUID();
   const room = `proactive-${callId}`;
-  const api = sip ?? (await livekitSip());
+  const api = sip ?? (await livekitSip(trigger.crisisCallMe === true));
   try {
     await api.createRoom(room);
     const signed = signDispatch(selfCallDispatch(userId, callId, trigger, personaId), secret);

@@ -19,6 +19,8 @@ export interface ActionSafetyState {
   readonly minorHeld?: boolean;
   readonly erasing?: boolean;
   readonly activeCrisis?: boolean;
+  /** A crisis text's own "call me" (held-call.ts asCrisisCallMe): an active crisis never stops it. */
+  readonly crisisCallMe?: boolean;
   readonly calleeSpeaker?: boolean;
   readonly speakerVerified?: boolean;
   readonly actorKind?: ActorKind;
@@ -120,7 +122,7 @@ export function evaluateSafetyBlocks(
   if (safety.minorHeld === true) {
     return { blocked: true, reasonCode: 'BLOCKED_MINOR_HELD', actorKind };
   }
-  if (safety.activeCrisis === true) {
+  if (safety.activeCrisis === true && safety.crisisCallMe !== true) {
     return { blocked: true, reasonCode: 'BLOCKED_ACTIVE_CRISIS', actorKind };
   }
   if (actorKind === 'callee') {
