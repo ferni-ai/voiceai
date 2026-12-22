@@ -336,7 +336,6 @@
   "src/services/better-than-human-validation/types.ts",
   "src/services/billing/apple-iap.ts",
   "src/services/biometrics/__tests__/biometrics.test.ts",
-  "src/services/biometrics/index.ts",
   "src/services/biometrics/insights.ts",
   "src/services/brand/__tests__/sms-length.test.ts",
   "src/services/calendar/__tests__/ferni-list.test.ts",
