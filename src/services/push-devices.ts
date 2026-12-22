@@ -28,7 +28,7 @@ const PUSH_LIVE_ACTIVITY_TOKENS_COLLECTION = 'push_live_activity_tokens';
 /** Devices one person may have registered per collection; the oldest go first. */
 export const MAX_DEVICES_PER_USER = 10;
 
-export type ApnsEnvironment = 'sandbox' | 'production';
+type ApnsEnvironment = 'sandbox' | 'production';
 type PushPlatform = 'ios' | 'android';
 type PushTokenKind = 'apns' | 'fcm' | 'live_activity_start';
 

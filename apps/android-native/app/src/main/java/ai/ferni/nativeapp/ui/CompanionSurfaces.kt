@@ -70,10 +70,13 @@ fun YourWorldScreen(
     onEchoBestChanged: (Int) -> Unit,
     onSoftHaptic: () -> Unit,
     onCompleteRitual: (String) -> Unit,
+    bearerTokenProvider: suspend () -> String? = { null },
+    onStartVoiceRehearsal: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     SurfaceScaffoldColumn(CompanionSurface.YOUR_WORLD, modifier) {
         if (hadCrisis) { CalmCrisisCard(); return@SurfaceScaffoldColumn }
+        FrontierCoachingStudioCard(uid, hadCrisis, bearerTokenProvider, onStartVoiceRehearsal)
         EchoDotsBoardCard(uid, initialEchoBest, reduceMotion, onEchoBestChanged, onSoftHaptic)
         DailyRitualsSection(playState.rituals, playState.completingRitualId, playState.notice, onCompleteRitual)
     }

@@ -460,14 +460,14 @@
       "count": 1
     }
   },
-  "src/personas/alive-entrances.ts": {
-    "ferni/no-spoken-ellipsis": {
-      "count": 13
-    }
-  },
   "src/personas/base-identity.ts": {
     "ferni/no-spoken-ellipsis": {
       "count": 1
+    }
+  },
+  "src/personas/entrances/hardcoded-entrance-configs.ts": {
+    "ferni/no-spoken-ellipsis": {
+      "count": 13
     }
   },
   "src/personas/behaviors.ts": {
@@ -641,11 +641,6 @@
   "src/services/games/game-sounds.ts": {
     "no-useless-assignment": {
       "count": 1
-    }
-  },
-  "src/services/games/music-games.ts": {
-    "ferni/no-spoken-ellipsis": {
-      "count": 3
     }
   },
   "src/services/games/new-music-games.ts": {

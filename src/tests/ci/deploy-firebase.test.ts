@@ -265,9 +265,11 @@ describe('deploy-firebase.yml: path-based change detection and workflow_dispatch
   const script = detectStep.run ?? '';
 
   function runDetect(opts: {
-    event: 'push' | 'workflow_dispatch';
+    event: 'push' | 'workflow_dispatch' | 'workflow_run';
     target?: string;
     changedFiles?: string[];
+    /** head SHAs of green push CI runs on main, newest first (workflow_run only) */
+    greenRuns?: string[];
   }): Record<string, string> {
     const dir = makeTempDir('fb-detect-');
     const bin = join(dir, 'bin');
@@ -279,7 +281,23 @@ describe('deploy-firebase.yml: path-based change detection and workflow_dispatch
       files: (opts.changedFiles ?? []).map((filename) => ({ filename })),
     });
     writeFileSync(join(dir, 'compare.json'), payload);
-    writeFileSync(join(bin, 'gh'), `#!/usr/bin/env bash\ncat "${join(dir, 'compare.json')}"\n`);
+    const runs = JSON.stringify({
+      workflow_runs: (opts.greenRuns ?? []).map((head_sha) => ({ head_sha })),
+    });
+    writeFileSync(join(dir, 'runs.json'), runs);
+    // compare answers only from the expected base, so a wrong base shows as no files
+    writeFileSync(
+      join(bin, 'gh'),
+      [
+        '#!/usr/bin/env bash',
+        `case "$2" in`,
+        `  */actions/workflows/*) cat "${join(dir, 'runs.json')}" ;;`,
+        `  */compare/${'c'.repeat(40)}...*|*/compare/${'a'.repeat(40)}...*) cat "${join(dir, 'compare.json')}" ;;`,
+        `  *) echo '{"files":[]}' ;;`,
+        'esac',
+        '',
+      ].join('\n')
+    );
     chmodSync(join(bin, 'gh'), 0o755);
 
     const res = spawnSync('bash', [...RUNNER_BASH, '-c', script], {
@@ -290,7 +308,8 @@ describe('deploy-firebase.yml: path-based change detection and workflow_dispatch
         GH_TOKEN: 'test-token',
         EVENT: opts.event,
         TARGET: opts.target ?? '',
-        BEFORE_SHA: 'a'.repeat(40),
+        BEFORE_SHA: opts.event === 'push' ? 'a'.repeat(40) : '',
+        CI_WORKFLOW_ID: '123',
         SHA: 'b'.repeat(40),
       },
       encoding: 'utf8',
@@ -331,6 +350,25 @@ describe('deploy-firebase.yml: path-based change detection and workflow_dispatch
   it('fails open to deploy both targets when compare hits the 300-file API cap', () => {
     const many = Array.from({ length: 300 }, (_, i) => `docs/file-${i}.md`);
     expect(runDetect({ event: 'push', changedFiles: many })).toEqual({
+      app: 'true',
+      landing: 'true',
+    });
+  });
+
+  it('after push CI passes, diffs from the previous green push CI, not just the tip commit', () => {
+    // 12-21: the app change was deferred at push time, then the next green commit
+    // touched only backend files, so app.ferni.ai stayed on 12-19's build.
+    expect(
+      runDetect({
+        event: 'workflow_run',
+        greenRuns: ['b'.repeat(40), 'c'.repeat(40)],
+        changedFiles: ['apps/web/src/ui/your-year-with-ferni.ui.ts', 'src/api/helpers.ts'],
+      })
+    ).toEqual({ app: 'true', landing: 'false' });
+  });
+
+  it('after push CI passes with no earlier green run to compare against, deploys both', () => {
+    expect(runDetect({ event: 'workflow_run', greenRuns: ['b'.repeat(40)] })).toEqual({
       app: 'true',
       landing: 'true',
     });

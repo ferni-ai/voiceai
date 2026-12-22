@@ -17,7 +17,6 @@ import { createTimeoutTracker } from '../utils/tracked-timeout.js';
 import { emailSwitchState, mountEmailSwitch } from './email-checkins-switch.js';
 import {
   cancelUpcomingOutreach,
-  fetchServerQuietHours,
   fetchUpcomingOutreach,
   persistNotificationSettings,
   rescheduleUpcomingOutreach,
@@ -28,7 +27,6 @@ import {
   applyPrefInputChange,
   bindNotificationPanelEvents,
   createNotificationPanel,
-  syncQuietHoursInputs,
   updateDependentSections,
 } from './notification-settings/panel-actions.js';
 import {
@@ -129,7 +127,6 @@ class NotificationSettingsUI {
   private upcomingItems: ScheduledOutreach[] = [];
   private isLoadingUpcoming = false;
   private upcomingLoadFailed = false;
-  private quietHoursEdited = false;
   private email = emailSwitchState();
 
   initialize(): void {
@@ -155,18 +152,8 @@ class NotificationSettingsUI {
     this.panel.classList.add('notif-settings--visible');
 
     void this.loadUpcomingData();
-    this.quietHoursEdited = false;
-    void this.loadServerQuietHours();
     const email = (this.email = emailSwitchState());
     void mountEmailSwitch(email, ICONS.mail, () => (email === this.email ? this.panel : null));
-  }
-
-  private async loadServerQuietHours(): Promise<void> {
-    const prefs = await fetchServerQuietHours();
-    if (!prefs || !this.localPrefs || this.quietHoursEdited) return;
-    this.localPrefs.quietHoursStart = prefs.quietHoursStart;
-    this.localPrefs.quietHoursEnd = prefs.quietHoursEnd;
-    syncQuietHoursInputs(this.panel, prefs.quietHoursStart, prefs.quietHoursEnd);
   }
 
   hide(): void {
@@ -232,14 +219,13 @@ class NotificationSettingsUI {
 
   private handlePrefChange(input: HTMLInputElement): void {
     if (!this.localPrefs) return;
-    const { quietHoursEdited, enabledChanged } = applyPrefInputChange(this.localPrefs, input);
-    if (quietHoursEdited) this.quietHoursEdited = true;
+    const { enabledChanged } = applyPrefInputChange(this.localPrefs, input);
     if (enabledChanged && this.panel) updateDependentSections(this.panel, Boolean(this.localPrefs.enabled));
   }
 
   private save(): void {
     if (!this.localPrefs) return;
-    persistNotificationSettings(this.localPrefs, this.outreachPrefs, this.quietHoursEdited);
+    persistNotificationSettings(this.localPrefs, this.outreachPrefs);
     this.callbacks.onSave?.(this.localPrefs);
     this.hide();
   }
