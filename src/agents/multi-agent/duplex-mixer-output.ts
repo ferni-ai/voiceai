@@ -2,12 +2,16 @@
 
 import { voice } from '@livekit/agents';
 import { AudioFrame } from '@livekit/rtc-node';
+import type { Env } from '../../config/env-flag.js';
+import { getSessionBoundaryLedger } from '../../speech/turn-taking/index.js';
 import { agentAudible } from '../../utils/playing-through.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { currentReplyInterruptible } from './barge-in-soft-pause.js';
+import type { HardFlushBoundaryCommitResult } from './direct-rust-webrtc-output.js';
 import {
   applyLivingOutputOverlaysInPlace,
   livingSceneGainForSession,
+  updateSessionProsodyServo,
 } from './duplex-living-dsp.js';
 import {
   FAST_BARGE_IN_THRESHOLDS,
@@ -21,8 +25,10 @@ import {
   drainOutputQueueBeforeClear,
   duplexFastYieldOn,
   evaluateAcousticYieldConfirm,
+  type HardFlushBoundaryContext,
 } from './duplex-fast-yield.js';
 import type { HumanAudioPlane } from './human-audio-plane.js';
+import { isPlayoutClockRefActive } from './self-voice-gate/playout-ref-sync.js';
 import type { PersonaAcousticFilter } from './persona-acoustic-signature.js';
 import {
   polishSpeculativeSonicOnset,
@@ -35,9 +41,11 @@ const DUCK_ONSET_MS = 80;
 const QUIET_RELEASE_MS = 280;
 const GENUINE_SPEECH_THRESHOLD = 0.65;
 const MIN_VOICE_RMS_DB = -38;
+const MIN_FRICATIVE_RMS_DB = -42;
+const MIN_FRICATIVE_ZCR = 0.14;
 const MIN_INTERRUPT_CONFIRM_MS = 580;
 const INTERRUPT_COOLDOWN_MS = 600;
-const RAMP_MS = 40;
+const RAMP_MS = 20;
 const DUCK_LINEAR_GAIN = 0.398; // -8 dB
 
 interface LiveSessionLike {
@@ -50,6 +58,9 @@ interface LiveSessionLike {
 export class DuplexMixerOutput extends voice.AudioOutput {
   private currentGain = 1.0;
   private targetGain = 1.0;
+  private yieldedAtMs = 0;
+  private emittedPlaybackMs = 0;
+  private lastHardFlushBoundary: HardFlushBoundaryCommitResult | undefined;
   constructor(
     private readonly inner: voice.AudioOutput,
     private readonly plane: HumanAudioPlane,
@@ -93,9 +104,22 @@ export class DuplexMixerOutput extends voice.AudioOutput {
 
   async captureFrame(frame: AudioFrame): Promise<void> {
     await super.captureFrame(frame);
+    this.lastHardFlushBoundary = undefined;
+    if (this.yieldedAtMs > 0 && Date.now() - this.yieldedAtMs >= 500) {
+      this.targetGain = 1.0;
+      this.currentGain = 1.0;
+      this.yieldedAtMs = 0;
+    }
     const shaped = this.applyEnvelope(polishSpeculativeSonicOnset(this.sessionId, frame));
-    this.plane.pushReferenceFrame(shaped);
+    if (!isPlayoutClockRefActive(this.plane)) {
+      this.plane.pushReferenceFrame(shaped);
+    }
     await this.inner.captureFrame(shaped);
+    const frameDurationMs =
+      frame.sampleRate > 0 ? (frame.samplesPerChannel / frame.sampleRate) * 1000 : 0;
+    if (Number.isFinite(frameDurationMs) && frameDurationMs > 0) {
+      this.emittedPlaybackMs += frameDurationMs;
+    }
   }
 
   flush(): void {
@@ -115,12 +139,35 @@ export class DuplexMixerOutput extends voice.AudioOutput {
     this.inner.resume();
   }
 
-  clearBuffer(): void {
+  private flushBoundaryContext(): HardFlushBoundaryContext {
+    const ledger = getSessionBoundaryLedger(this.sessionId);
+    const emitted = this.emittedPlaybackMs;
+    return {
+      ...(ledger ? { ledger } : {}),
+      ...(this.sessionId !== undefined ? { sessionId: this.sessionId } : {}),
+      ...(emitted > 0 ? { emittedPlaybackMs: emitted } : {}),
+      onBoundaryCommitted: (result) => {
+        this.lastHardFlushBoundary = result;
+      },
+    };
+  }
+
+  getLastHardFlushBoundary(): HardFlushBoundaryCommitResult | undefined {
+    return this.lastHardFlushBoundary;
+  }
+
+  clearBuffer(env: Env = process.env): void {
     resetSpeculativeSonicTurn(this.sessionId);
+    const followUpCleanup =
+      this.emittedPlaybackMs === 0 && Boolean(this.lastHardFlushBoundary?.flushed);
+    const boundary = followUpCleanup ? undefined : this.flushBoundaryContext();
+    if (!followUpCleanup) this.lastHardFlushBoundary = undefined;
+    this.emittedPlaybackMs = 0;
     this.targetGain = 1.0;
     this.currentGain = 1.0;
+    this.yieldedAtMs = 0;
     this.plane.setOverlapState('confirmed_interrupt');
-    drainOutputQueueBeforeClear(this.inner);
+    drainOutputQueueBeforeClear(this.inner, env, false, boundary);
     this.inner.clearBuffer();
   }
   setOverlapTarget(mode: 'clear' | 'ducked' | 'yield'): void {
@@ -129,13 +176,18 @@ export class DuplexMixerOutput extends voice.AudioOutput {
   setDeepDuck(): void {
     this.targetGain = FAST_BARGE_IN_THRESHOLDS.deepDuckGain;
   }
-  immediateYieldFlush(): void {
+  immediateYieldFlush(env: Env = process.env): HardFlushBoundaryCommitResult | undefined {
     resetSpeculativeSonicTurn(this.sessionId);
+    const boundary = this.flushBoundaryContext();
+    this.lastHardFlushBoundary = undefined;
+    this.emittedPlaybackMs = 0;
     this.targetGain = 0.0;
     this.currentGain = 0.0;
+    this.yieldedAtMs = Date.now();
     this.plane.setOverlapState('confirmed_interrupt');
-    drainOutputQueueBeforeClear(this.inner);
+    drainOutputQueueBeforeClear(this.inner, env, true, boundary);
     this.inner.clearBuffer();
+    return this.lastHardFlushBoundary;
   }
 
   applyReflexBloom(presenceDb: number, warmthDb: number, durationMs: number): void {
@@ -155,8 +207,11 @@ export class DuplexMixerOutput extends voice.AudioOutput {
   }
 
   onPlaybackFinished(ev: voice.PlaybackFinishedEvent): void {
+    this.emittedPlaybackMs = 0;
+    this.lastHardFlushBoundary = undefined;
     this.targetGain = 1.0;
     this.currentGain = 1.0;
+    this.yieldedAtMs = 0;
     super.onPlaybackFinished(ev);
   }
 }
@@ -197,6 +252,8 @@ interface MicBargeInObservation {
   readonly pGenuine: number;
   /** RMS level (dBFS) of echo-cleaned mic frame; silence (~-80 dBFS) must never trigger barge-in. */
   readonly rmsDb: number;
+  /** Optional zero-crossing rate (`[0, 1]`) for sub-300 ms assertive high-ZCR floor-take discrimination. */
+  readonly zcr?: number;
   /** True only when acoustic perception / VAD sees active caller voice (not silence). */
   readonly hasVoiceActivity: boolean;
   readonly wouldSuppress: boolean;
@@ -212,9 +269,12 @@ export interface MicBargeInActuator {
 function isPrimaryCallerSpeech(obs: MicBargeInObservation, plane: HumanAudioPlane): boolean {
   const tuning = plane.telemetry.getCurrentTuning();
   const turnedAway = plane.flags.airpodsHeadMotion && tuning.headGesture === 'turned_away';
+  const voicedLevel =
+    obs.rmsDb >= MIN_VOICE_RMS_DB ||
+    (obs.rmsDb >= MIN_FRICATIVE_RMS_DB && (obs.zcr ?? 0) >= MIN_FRICATIVE_ZCR);
   return (
     obs.hasVoiceActivity &&
-    obs.rmsDb >= MIN_VOICE_RMS_DB &&
+    voicedLevel &&
     !obs.wouldSuppress &&
     obs.pGenuine >= GENUINE_SPEECH_THRESHOLD &&
     !obs.isSecondarySpeaker &&
@@ -222,11 +282,18 @@ function isPrimaryCallerSpeech(obs: MicBargeInObservation, plane: HumanAudioPlan
   );
 }
 
+function maybeTrackCallerProsody(sessionId: string | undefined, obs: MicBargeInObservation): void {
+  if (sessionId && obs.hasVoiceActivity && !obs.isSecondarySpeaker) {
+    updateSessionProsodyServo(sessionId, obs.rmsDb);
+  }
+}
+
 /** 50 Hz acoustic duck-then-yield barge-in actuator with optional fast buffer flush. */
 export function createMicBargeInActuator(
   session: LiveSessionLike,
   plane: HumanAudioPlane,
-  sessionId?: string
+  sessionId?: string,
+  env: Env = process.env
 ): MicBargeInActuator {
   let speechAccumMs = 0;
   let quietAccumMs = 0;
@@ -250,11 +317,12 @@ export function createMicBargeInActuator(
     reset,
     onMicFrame(obs: MicBargeInObservation): 'clear' | 'ducked' | 'interrupted' {
       if (!agentAudible(session)) {
+        maybeTrackCallerProsody(sessionId, obs);
         reset();
         return 'clear';
       }
       if (!isPrimaryCallerSpeech(obs, plane)) {
-        const expired = duplexFastYieldOn()
+        const expired = duplexFastYieldOn(env)
           ? tracker.observeQuiet(obs.frameDurationMs)
           : (quietAccumMs += obs.frameDurationMs) >= QUIET_RELEASE_MS;
         if (expired) reset();
@@ -268,10 +336,10 @@ export function createMicBargeInActuator(
         setDuck('ducked');
       }
       const mixer = findDuplexMixerOutput(session.output?.audio);
-      maybeApplyDeepDuck(mixer, ducked, speechAccumMs);
+      maybeApplyDeepDuck(mixer, ducked, speechAccumMs, env);
       const tuning = plane.telemetry.getCurrentTuning();
-      const fallbackConfirmMs = resolveBargeInConfirmMs(MIN_INTERRUPT_CONFIRM_MS, tuning);
-      const v = evaluateAcousticYieldConfirm({ tracker, frameDurationMs: obs.frameDurationMs, speechAccumMs, fallbackConfirmMs, tuning }); // prettier-ignore
+      const fallbackConfirmMs = resolveBargeInConfirmMs(MIN_INTERRUPT_CONFIRM_MS, tuning, env);
+      const v = evaluateAcousticYieldConfirm({ tracker, frameDurationMs: obs.frameDurationMs, speechAccumMs, fallbackConfirmMs, tuning, features: { rmsDb: obs.rmsDb, zcr: obs.zcr }, env }); // prettier-ignore
       if (
         !v.shouldYield ||
         obs.nowMs - lastInterruptAt < INTERRUPT_COOLDOWN_MS ||
@@ -282,7 +350,7 @@ export function createMicBargeInActuator(
       tracker.reset();
       plane.setOverlapState('confirmed_interrupt');
       setDuck('yield');
-      const res = executeFastBargeInFlush(mixer, session);
+      const res = executeFastBargeInFlush(mixer, session, env);
       if (!res.interrupted) return 'clear';
       log.info({ sessionId, confirmMs: v.confirmMs, reason: v.reason, burstCount: v.burstCount, voicedMs: v.totalVoicedMs, flushed: res.flushed, route: tuning.route }, 'DUPLEX_ACOUSTIC_BARGE_IN_YIELD'); // prettier-ignore
       return 'interrupted';

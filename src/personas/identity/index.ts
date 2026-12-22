@@ -18,6 +18,7 @@ export {
   getDisplayName,
   historyDisplayName,
   isCanonicalId,
+  isCoach as isStrictCoach,
   isKnownId,
   isSamePersona,
   isValidPersonaId,

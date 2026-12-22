@@ -152,7 +152,7 @@ impl GroupMixerEngine {
         for (gid, gpcm) in guest_ids.iter().zip(guest_pcms.iter()) {
             if gpcm.len() == len {
                 for (dst, &s) in accum.iter_mut().zip(gpcm.iter()) {
-                    *dst += s as i32;
+                    *dst = dst.saturating_add(s as i32);
                 }
             }
             let (voiced, _) = self.is_track_voiced(gid, gpcm);
@@ -367,5 +367,53 @@ mod tests {
         mixer.mix_frame(&sam, &[], &[], 1_000.0);
         mixer.mix_frame(&vec![0_i16; 160], &[], &[], 70_000.0);
         assert_eq!(mixer.dominant_speaker(0.0, 5_000.0), None);
+    }
+
+    #[test]
+    fn property_group_mixer_saturates_without_overflow_across_5000_frames() {
+        let mut mixer = GroupMixerEngine::new("owner".to_string());
+        let mut state: u64 = 0x6200_F123_2026_0007;
+        let mut next_u64 = || {
+            state = state.wrapping_add(0x9e3779b97f4a7c15);
+            let mut z = state;
+            z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb);
+            z ^ (z >> 31)
+        };
+        let ids = vec![
+            "g1".to_string(),
+            "g2".to_string(),
+            "g3".to_string(),
+            "g4".to_string(),
+        ];
+        for i in 0..5_000u64 {
+            let len = match next_u64() % 4 {
+                0 => 0,
+                1 => 1,
+                _ => 160,
+            };
+            let extreme = (i % 7) == 0;
+            let owner: Vec<i16> = if extreme {
+                vec![if i % 2 == 0 { i16::MAX } else { i16::MIN }; len]
+            } else {
+                (0..len).map(|_| next_u64() as i16).collect()
+            };
+            let g_count = (next_u64() % 5) as usize;
+            let mut guests: Vec<Vec<i16>> = Vec::with_capacity(g_count);
+            for g in 0..g_count {
+                let glen = if (next_u64() % 5) == 0 { 80 } else { len };
+                let pcm = if extreme {
+                    vec![if (i + g as u64) % 2 == 0 { i16::MAX } else { i16::MIN }; glen]
+                } else {
+                    (0..glen).map(|_| next_u64() as i16).collect()
+                };
+                guests.push(pcm);
+            }
+            let refs: Vec<&[i16]> = guests.iter().map(|v| v.as_slice()).collect();
+            let res = mixer.mix_frame(&owner, &ids[..g_count], &refs, (i * 10) as f64);
+            assert_eq!(res.mixed_pcm.len(), owner.len());
+            assert!(res.owner_rms.is_finite() && res.owner_rms >= 0.0);
+            assert_eq!(res.simultaneous, res.active_speakers.len() >= 2);
+        }
     }
 }
