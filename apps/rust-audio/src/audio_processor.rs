@@ -158,6 +158,8 @@ pub struct AudioProcessor {
     pitch_history: Vec<f32>,
     f0_contour: Vec<f32>,
     energy_history: Vec<f32>,
+    /// Active speech frame energy history (not evicted by end-of-turn silence).
+    speech_energy_history: Vec<f32>,
     /// Samples in the frame behind each energy_history entry.
     energy_history_samples: Vec<usize>,
     // Voice quality histories
@@ -220,6 +222,7 @@ impl AudioProcessor {
             pitch_history: Vec::with_capacity(cap),
             f0_contour: Vec::with_capacity(F0_CONTOUR_CAPACITY),
             energy_history: Vec::with_capacity(cap),
+            speech_energy_history: Vec::with_capacity(cap),
             energy_history_samples: Vec::with_capacity(cap),
             jitter_history: Vec::with_capacity(cap),
             shimmer_history: Vec::with_capacity(cap),
@@ -326,8 +329,13 @@ impl AudioProcessor {
                 - pitch_values.iter().cloned().fold(f32::MAX, f32::min)
         };
 
-        let energy_mean = FeatureExtractor::compute_mean(&self.energy_history);
-        let energy_variance = FeatureExtractor::compute_variance(&self.energy_history);
+        let energy_pool = if self.speech_energy_history.is_empty() {
+            self.energy_history.as_slice()
+        } else {
+            self.speech_energy_history.as_slice()
+        };
+        let energy_mean = FeatureExtractor::compute_mean(energy_pool);
+        let energy_variance = FeatureExtractor::compute_variance(energy_pool);
 
         let duration_ms =
             (self.total_samples as f32 / self.config.sample_rate as f32 * 1000.0) as u64;
@@ -379,6 +387,7 @@ impl AudioProcessor {
         self.pitch_history.clear();
         self.f0_contour.clear();
         self.energy_history.clear();
+        self.speech_energy_history.clear();
         self.energy_history_samples.clear();
         self.jitter_history.clear();
         self.shimmer_history.clear();
@@ -502,6 +511,10 @@ impl AudioProcessor {
                     cap,
                 );
             }
+        }
+
+        if features.energy.db > -50.0 || features.energy.is_speech {
+            Self::push_bounded(&mut self.speech_energy_history, features.energy.db, cap);
         }
 
         self.energy_history.push(features.energy.db);
@@ -891,6 +904,33 @@ mod tests {
         let full = processor.get_full_features();
         assert!(full.energy_mean > -100.0);
         assert!(full.duration_ms > 0);
+    }
+
+    #[test]
+    fn test_energy_mean_ignores_leading_and_trailing_silence() {
+        let mut processor = AudioProcessor::new(AudioProcessorConfig::default());
+        let silence = vec![0i16; 512];
+        let speech = generate_sine_i16(180.0, 16000, 512);
+        // 30 silent frames + 15 active speech frames + 30 silent frames
+        let mut ts = 0u64;
+        for _ in 0..30 {
+            let _ = processor.process_frame_i16(&silence, ts);
+            ts += 32;
+        }
+        for _ in 0..15 {
+            let _ = processor.process_frame_i16(&speech, ts);
+            ts += 32;
+        }
+        for _ in 0..30 {
+            let _ = processor.process_frame_i16(&silence, ts);
+            ts += 32;
+        }
+        let full = processor.get_full_features();
+        assert!(
+            full.energy_mean > -25.0,
+            "Active speech energy_mean should not be dragged into soft/whisper by silence, got {}",
+            full.energy_mean
+        );
     }
 
     #[test]

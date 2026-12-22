@@ -21,6 +21,10 @@ vi.mock('../../../../speech/coordination/index.js', async (importOriginal) => {
     ).SpeechPriority,
     coordinatedSay: vi.fn(say),
     coordinatedSayId: vi.fn(say),
+    routeSpeech: vi.fn(async (sessionId: string, line: string) => ({
+      accepted: true,
+      id: await say(sessionId, line),
+    })),
     dropQueuedSpeech: vi.fn(),
   };
 });
