@@ -37,6 +37,7 @@ overrides:
   '@google-cloud/firestore': '9.4.1'
   'fast-xml-parser@>=4 <4.5.4': '4.5.7'
   'websocket-driver@<0.8.2': '^0.8.2'
+  'parse5@>=8 <8.1.1': '8.1.1'
   'tar@>=7 <7.5.21': '7.5.22'
   're2js@>=2.2.0 <2.8.7': '2.8.7'
   '@fastify/busboy@>=3 <4': '^3.2.1'

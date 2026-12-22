@@ -124,7 +124,7 @@ const styles = `
   .ferni-care__header-top {
     display: flex;
     justify-content: space-between;
-    align-items: flex-start;
+    align-items: flex-start; gap: var(--space-3, 12px);
   }
   
   .ferni-care__eyebrow {

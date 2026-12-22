@@ -82,10 +82,13 @@ function toOtlpAttribute(key: string, value: string | number | boolean): OtlpKey
 
 export function serializeOtlpTracePayload(
   items: readonly QueuedSpan[],
-  serviceName = 'ferni-voice-agent'
+  serviceName = 'ferni-voice-agent',
+  gcpProjectId?: string
 ): OtlpExportPayload {
-  const toNano = (ms: number): string =>
-    String(Math.round((Number.isFinite(ms) && ms > 0 ? ms : 0) * 1_000_000));
+  const toNano = (ms: number): string => {
+    const safeMs = Number.isFinite(ms) && ms > 0 ? Math.trunc(ms) : 0;
+    return (BigInt(safeMs) * 1_000_000n).toString();
+  };
   const spans: OtlpSpanJson[] = items.map(({ span, sampledReason }) => ({
     traceId: span.traceId,
     spanId: span.spanId,
@@ -102,10 +105,16 @@ export function serializeOtlpTracePayload(
     ],
     status: { code: span.status === 'ok' ? 1 : 2 },
   }));
+  const resourceAttrs: OtlpKeyValue[] = [
+    { key: 'service.name', value: { stringValue: serviceName } },
+  ];
+  if (gcpProjectId !== undefined && gcpProjectId.trim().length > 0) {
+    resourceAttrs.push({ key: 'gcp.project_id', value: { stringValue: gcpProjectId.trim() } });
+  }
   return {
     resourceSpans: [
       {
-        resource: { attributes: [{ key: 'service.name', value: { stringValue: serviceName } }] },
+        resource: { attributes: resourceAttrs },
         scopeSpans: [{ scope: { name: 'ferni.observability.tracing', version: '1.0.0' }, spans }],
       },
     ],

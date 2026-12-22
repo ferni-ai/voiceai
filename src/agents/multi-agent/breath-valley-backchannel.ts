@@ -25,15 +25,15 @@ export function rustBreathValleyBackchannelOn(env: Env = process.env): boolean {
 }
 
 const BREATH_VALLEY_LIMITS = {
-  minVoicedBeforeBcMs: 1800,
-  valleyMinSilenceMs: 160,
-  valleyMaxSilenceMs: 280,
+  minVoicedBeforeBcMs: 1200,
+  valleyMinSilenceMs: 95,
+  valleyMaxSilenceMs: 320,
   cooldownMs: 7500,
   tokenDedupeMs: 60_000,
-  resumeAbortGuardMs: 100,
+  resumeAbortGuardMs: 45,
   postFireAbortGuardMs: 320,
-  vapShiftBlockProb: 0.55,
-  maxEnergyTrendDbPerS: -2.5,
+  vapShiftBlockProb: 0.65,
+  maxEnergyTrendDbPerS: -1.5,
 } as const;
 
 const PERSONA_VALLEY_TOKENS: Readonly<Record<string, readonly string[]>> = {
