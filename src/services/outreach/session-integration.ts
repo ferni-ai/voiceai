@@ -36,7 +36,7 @@ const log = getLogger().child({ module: 'outreach-session-integration' });
 import type { ConversationTurn } from '../../types/conversation-turn.js';
 export type { ConversationTurn };
 
-interface ConversationSummary {
+export interface ConversationSummary {
   mainTopics: string[];
   keyPoints: string[];
   emotionalArc: string;

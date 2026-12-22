@@ -107,7 +107,7 @@ const UP_EVERYDAY =
   /^\s+(?!(?:on|hope|trying|everything|anything|anymore|already|completely|long|now|too|again|and|but|so|i|its|it|at|all|living|life)\b)[a-z]/;
 
 /** A match of the form is not risk when the text before it ends like this. Keys in STT spelling. */
-const NOT_BEFORE: Readonly<Record<string, RegExp>> = { suicidal: NEGATED };
+export const NOT_BEFORE: Readonly<Record<string, RegExp>> = { suicidal: NEGATED };
 /** A match of the form is not risk when the text after it starts like this. Keys in STT spelling. */
 const NOT_AFTER: Readonly<Record<string, RegExp>> = {
   'killing myself': SELF_IDIOM,

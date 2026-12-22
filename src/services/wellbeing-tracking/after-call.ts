@@ -59,7 +59,7 @@ export interface WellbeingDeps {
   crisisRisk?: (sessionId: string) => boolean;
 }
 
-function wellbeingAfterCallOn(env: Record<string, string | undefined>): boolean {
+export function wellbeingAfterCallOn(env: Record<string, string | undefined>): boolean {
   return env.WELLBEING_AFTER_CALL === 'on';
 }
 
