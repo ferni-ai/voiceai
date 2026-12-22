@@ -179,6 +179,9 @@ pub struct SubbandAec {
     ref_ring: Vec<f32>,
     ref_write_pos: usize,
     ref_total_samples: usize,
+    /// Number of 10 ms mic hops elapsed since the last `push_reference_i16` call.
+    /// Prevents `ref_active` from latching permanently on the final tail of a finished reply.
+    hops_since_ref_push: usize,
 
     /// Pending mic samples not yet forming a full 160-sample hop
     mic_accum: Vec<f32>,
@@ -232,6 +235,7 @@ impl SubbandAec {
             ref_ring: vec![0.0; REF_RING_SAMPLES],
             ref_write_pos: 0,
             ref_total_samples: 0,
+            hops_since_ref_push: usize::MAX / 2,
             mic_accum: Vec::with_capacity(HOP_SIZE * 4),
             mic_window_buf: [0.0; FFT_SIZE],
             ola_tail: [0.0; FFT_SIZE],
@@ -265,6 +269,7 @@ impl SubbandAec {
         self.ref_ring.fill(0.0);
         self.ref_write_pos = 0;
         self.ref_total_samples = 0;
+        self.hops_since_ref_push = usize::MAX / 2;
         self.mic_accum.clear();
         self.mic_window_buf.fill(0.0);
         self.ola_tail.fill(0.0);
@@ -292,6 +297,7 @@ impl SubbandAec {
         if samples.is_empty() {
             return;
         }
+        self.hops_since_ref_push = 0;
         let sr = sample_rate.max(8000) as usize;
         if sr == SAMPLE_RATE {
             for &s in samples {
@@ -332,6 +338,11 @@ impl SubbandAec {
 
     /// Compute 10 ms reference energy ending `offset_hops` before `ref_write_pos`.
     fn ref_hop_db(&self, offset_hops: usize) -> f32 {
+        // Once outbound playout stops (> 120 ms without new reference audio), stop re-reading
+        // the loud tail of the prior reply so `ref_active` cleanly decays to false.
+        if self.hops_since_ref_push >= 12 {
+            return FLOOR_DB;
+        }
         let back = (offset_hops + 1) * HOP_SIZE;
         if self.ref_total_samples < back {
             return FLOOR_DB;
@@ -443,6 +454,7 @@ impl SubbandAec {
     ) -> ([f32; HOP_SIZE], f32, bool, bool) {
         let h = self.hop_count;
         self.hop_count += 1;
+        self.hops_since_ref_push = self.hops_since_ref_push.saturating_add(1);
 
         // Track 10 ms envelopes aligned to the current hop inside the batch
         let mic_ms = mic_hop.iter().map(|v| v * v).sum::<f32>() / HOP_SIZE as f32;

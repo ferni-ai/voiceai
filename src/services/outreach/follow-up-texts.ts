@@ -32,7 +32,7 @@ import {
   type FollowUpStore,
   type PromiseJobCounts,
 } from '../follow-through/index.js';
-import { isForgotten } from '../../memory/recall/session-recall.js';
+import { isForgotten } from '../../memory/index.js';
 import { countReason, logJobRun } from '../../utils/job-run.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { compileOutreachMessage, isOutreachVoiceCompilerOn } from './outreach-voice-compiler.js';
