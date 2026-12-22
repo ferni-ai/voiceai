@@ -191,11 +191,13 @@ class ProceduralSoundsService {
         window.AudioContext ||
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
 
-      this.audioContext = new AudioContextClass();
-
-      // Resume if suspended (browser autoplay policy)
-      if (this.audioContext.state === 'suspended') {
-        await this.audioContext.resume();
+      const ctx = new AudioContextClass();
+      this.audioContext = ctx;
+      // Resume if suspended (autoplay); routeTo may close it meanwhile for the director's context
+      if (ctx.state === 'suspended') {
+        await ctx.resume().catch((error: unknown) => {
+          if (this.audioContext === ctx) throw error;
+        });
       }
 
       this.initialized = true;
@@ -526,9 +528,7 @@ class ProceduralSoundsService {
   /** Clean up resources. */
   dispose(): void {
     if (this.audioContext) {
-      this.audioContext.close().catch(() => {
-        /* ignore */
-      });
+      this.audioContext.close().catch((error: unknown) => log.debug({ error }, 'Close failed'));
       this.audioContext = null;
     }
     this.output = null;
