@@ -7,7 +7,12 @@
  * @module intelligence/pondering/ponder-user
  */
 import type { Firestore } from '@google-cloud/firestore';
+import { flagOn } from '../../config/env-flag.js';
 import { CALLER_PROVENANCE, isForgotten } from '../../memory/index.js';
+import {
+  consolidateSleepDreams,
+  type SleepConsolidationResult,
+} from './domain/sleep-consolidation.js';
 import {
   isPonderingOn,
   ponder,
@@ -73,6 +78,7 @@ export function withoutDismissed(
 export interface PonderOutcome {
   status: 'off' | 'nothing' | 'stored' | 'dry-run';
   pondering?: Pondering;
+  sleepConsolidation?: SleepConsolidationResult;
 }
 
 /** The caller's recent calls, newest first, and when each ended. */
@@ -145,15 +151,37 @@ export async function ponderUser(
     dismissed,
     topics
   );
-  if (dryRun) return { status: 'dry-run', pondering };
+  const sleepConsolidation = flagOn('SLEEP_DREAM_CONSOLIDATION', env)
+    ? consolidateSleepDreams({
+        summaries,
+        today,
+        dismissed,
+        avoidedTopics: topics,
+        existing: pondering,
+      })
+    : undefined;
+  if (dryRun) {
+    return sleepConsolidation
+      ? { status: 'dry-run', pondering, sleepConsolidation }
+      : { status: 'dry-run', pondering };
+  }
   const ponderedAt = now.toISOString();
-  if (pondering.followUps.length === 0 && pondering.thinkingOf.length === 0) {
+  const hasRealizations = (sleepConsolidation?.realizations.length ?? 0) > 0;
+  if (pondering.followUps.length === 0 && pondering.thinkingOf.length === 0 && !hasRealizations) {
     await doc.set({ ponderedAt }, { merge: true });
     return { status: 'nothing' };
   }
   await doc.set(
-    { ...pondering, generatedAt: ponderedAt, ponderedAt, basedOn: summaries.map((s) => s.id) },
+    {
+      ...pondering,
+      ...(sleepConsolidation ? { sleepConsolidation } : {}),
+      generatedAt: ponderedAt,
+      ponderedAt,
+      basedOn: summaries.map((s) => s.id),
+    },
     { merge: true }
   );
-  return { status: 'stored', pondering };
+  return sleepConsolidation
+    ? { status: 'stored', pondering, sleepConsolidation }
+    : { status: 'stored', pondering };
 }
