@@ -75,6 +75,7 @@
 /src/agents/multi-agent/early-goodbye-call.ts @sethdford
 /src/agents/multi-agent/family-table.ts @sethdford
 /src/agents/multi-agent/handoff-failed-say-so.ts @sethdford
+/src/agents/multi-agent/live-vision-context.ts @sethdford
 /src/agents/multi-agent/recall-note.ts @sethdford
 /src/agents/multi-agent/turn-intelligence.ts @sethdford
 /src/agents/personas/action-claim-guard.ts @sethdford
@@ -82,6 +83,7 @@
 /src/agents/personas/emergency-claim.ts @sethdford
 /src/agents/personas/emergency-correction.ts @sethdford
 /src/agents/personas/ferni-agent.ts @sethdford
+/src/agents/personas/frontier-turn-directive.ts @sethdford
 /src/agents/personas/grounded-addresses.ts @sethdford
 /src/agents/personas/honest-line.ts @sethdford
 /src/agents/personas/late-words.ts @sethdford
@@ -291,6 +293,10 @@
 /src/tools/handoff/transfer-aliases.ts @sethdford
 /src/utils/phrase-match.ts @sethdford
 /src/utils/write-hold.ts @sethdford
+/src/agents/multi-agent/beyond-frontier-human-behaviors.ts @sethdford
+/src/agents/multi-agent/human-delight-engine.ts @sethdford
+/src/services/sentient-calibration/calibration-store.ts @sethdford
+/src/services/sentient-loop/closed-loop-orchestrator.ts @sethdford
 /scripts/crisis-eval/** @sethdford
 /apps/**/*crisis* @sethdford
 /apps/**/*Crisis* @sethdford

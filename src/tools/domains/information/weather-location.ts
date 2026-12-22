@@ -22,8 +22,7 @@ import type { ToolContext } from '../../registry/types.js';
 import { callerLocation, isUnspecifiedLocation } from '../../shared/caller-location.js';
 import { getUserPreferences } from './preferences/storage.js';
 
-export type WeatherLocationSource =
-  'asked' | 'saved-home' | 'profile' | 'call-ip' | 'profile-approximate';
+type WeatherLocationSource = 'asked' | 'saved-home' | 'profile' | 'call-ip' | 'profile-approximate';
 
 export interface WeatherLocation {
   location: string;

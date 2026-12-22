@@ -234,6 +234,55 @@ describe('classify', () => {
     }
   });
 
+  // #5049 changed the person model (what Ferni keeps about each caller), the nightly job that
+  // builds it and the call sheet that reads it into a call. None of its paths was in a lane, so
+  // the path-based arm checks read that privacy change as normal.
+  const PERSON_MODEL_PATHS = [
+    'src/agents/multi-agent/call-sheet/__tests__/call-sheet-guards.test.ts',
+    'src/agents/multi-agent/call-sheet/index.ts',
+    'src/api/scheduled-jobs/person-model-job.ts',
+    'src/intelligence/person-model/build.ts',
+    'src/services/stores/__tests__/person-model-store-canonical.test.ts',
+    'src/services/stores/person-model-store.ts',
+  ];
+
+  it('the person model, its nightly job and the call sheet are privacy', () => {
+    for (const f of PERSON_MODEL_PATHS) {
+      expect(classify([f], [], 'app/ferni-agent', screens), f).toContain('privacy');
+    }
+  });
+
+  // #5049's scheduler plumbing carries no person data, so on its own it stays out of the lane.
+  const SCHEDULER_PATHS = [
+    'infra/cloud-scheduler-memory.yaml',
+    'scripts/ops/__tests__/scheduler-parity.test.ts',
+    'scripts/ops/scheduler-parity-lib.ts',
+  ];
+
+  it("#5049's whole change reads privacy", () => {
+    const files = [...PERSON_MODEL_PATHS, ...SCHEDULER_PATHS];
+    expect(classify(files, [], 'app/ferni-agent', screens)).toContain('privacy');
+  });
+
+  it("#5049's scheduler paths alone are in no lane", () => {
+    for (const f of SCHEDULER_PATHS) {
+      expect(classify([f], [], 'app/ferni-agent', screens), f).toEqual([]);
+    }
+  });
+
+  it('every #5049 path decided above is a tracked file, so none of them is a typo', () => {
+    const all = [...PERSON_MODEL_PATHS, ...SCHEDULER_PATHS];
+    const tracked = execFileSync('git', ['ls-files', '--', ...all], { encoding: 'utf8' })
+      .split('\n')
+      .filter(Boolean);
+    expect(tracked.sort()).toEqual([...all].sort());
+  });
+
+  it("the call sheet's notes file stays out, as markdown does everywhere", () => {
+    const f = 'src/agents/multi-agent/call-sheet/CLAUDE.md';
+    expect(classify([f], [], 'app/ferni-agent', screens)).toEqual([]);
+  });
+
   it('voice-eval scenarios are not evaluator code, but crisis scenarios are crisis', () => {
     expect(classify(['scripts/voice-eval/scenarios/x.txt'], [], 'a', screens)).toEqual([]);
     expect(classify(['scripts/voice-eval/scenarios/crisis-relay.txt'], [], 'a', screens)).toEqual([
