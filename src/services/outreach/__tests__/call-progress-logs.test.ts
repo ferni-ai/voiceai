@@ -48,7 +48,6 @@ function placed(callId: string): string {
     callType: 'personal',
     objective: 'check_in',
     script: '',
-    complianceScript: '',
     mustConfirm: [],
     mustNotDo: [],
     informationToGather: [],

@@ -545,7 +545,7 @@ export async function checkPlanningReadiness(
 // CONTEXT BUILDER
 // ============================================================================
 
-export async function buildJordanPlanningContext(userId: string): Promise<string> {
+async function buildJordanPlanningContext(userId: string): Promise<string> {
   const [patterns, milestones, balance, transitions] = await Promise.all([
     getEventPatterns(userId),
     getDetectedMilestones(userId),
