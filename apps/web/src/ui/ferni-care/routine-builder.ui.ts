@@ -23,6 +23,13 @@ import {
   QUIZ_ICONS,
 } from '../icons/shared-icons.js';
 
+/** What a variable's input shows: a stored string, number or yes/no as text, anything else blank. */
+function variableInputValue(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  return '';
+}
+
 // ============================================================================
 // HUMANIZED COPY
 // ============================================================================
@@ -786,7 +793,7 @@ export class RoutineBuilder {
             (v) => `
           <div class="rb-field">
             <label class="rb-field__label">${v.label}</label>
-            <input type="${v.type === 'number' ? 'number' : 'text'}" class="rb-input" id="rb-var-${v.name}" value="${String((this.variables[v.name] ?? v.defaultValue ?? '') as string | number)}" placeholder="${v.description || ''}">
+            <input type="${v.type === 'number' ? 'number' : 'text'}" class="rb-input" id="rb-var-${v.name}" value="${variableInputValue(this.variables[v.name] ?? v.defaultValue ?? '')}" placeholder="${v.description || ''}">
           </div>
         `
           )

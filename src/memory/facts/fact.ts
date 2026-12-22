@@ -92,7 +92,7 @@ export interface FactV1 {
   readonly forgottenAt: string | null; readonly lastConfirmedAt: string;
   /** Life domain, stamped at write time while FACT_DOMAIN is on; absent on older facts. */
   readonly domain?: FactDomain;
-};
+}
 
 export interface OntologyClaim extends Omit<FactV1, 'v'> {
   readonly v: typeof FACT_VERSION;
