@@ -33,7 +33,7 @@ import { TransformStream } from 'node:stream/web';
 
 import { flagOn, type Env } from '../../config/env-flag.js';
 
-export const ELLIPSIS_BREAK_MS = 300;
+const ELLIPSIS_BREAK_MS = 300;
 
 const BREAK_TAG = String.raw`<break\b[^>]*>`;
 const ELLIPSIS = String.raw`\.{3,}|\.*…[.…]*`;
