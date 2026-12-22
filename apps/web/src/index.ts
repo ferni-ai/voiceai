@@ -5,6 +5,12 @@
  * It initializes the application when the DOM is ready.
  */
 
+// Alias deferred UMD voice-engine.js global before any service or animation module reads window.LiveKit
+if (typeof window !== 'undefined') {
+  const win = window as Window & { LivekitClient?: typeof window.LiveKit };
+  if (!win.LiveKit && win.LivekitClient) win.LiveKit = win.LivekitClient;
+}
+
 // Initialize GSAP plugins early (before any animations)
 import './utils/gsap-setup.js';
 import { isCaptionsV2Enabled } from './ui/captions/captions-flag.js';

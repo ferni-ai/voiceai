@@ -236,6 +236,7 @@ export function fastYieldMinWords(
  */
 const SINGLE_BURST_CONFIRM_MS = 720;
 const ASSERTIVE_CONFIRM_MS = 220;
+const ASSERTIVE_MIN_VOICED_MS = 220;
 const ASSERTIVE_RMS_DB = -18;
 const ASSERTIVE_MIN_ZCR = 0.1;
 // v37/v51 true 16 kHz ZCR consonant/fricative floor-take discrimination:
@@ -245,11 +246,11 @@ const CONSONANT_RMS_DB = -30;
 const CONSONANT_MIN_ZCR = 0.14;
 const CONSONANT_CONFIRM_MS = 60;
 const CONSONANT_MIN_VOICED_MS = 220;
-const FIRST_BURST_MIN_MS = 180;
+const FIRST_BURST_MIN_MS = 160;
 const MULTI_BURST_MIN_GAP_MS = 120;
 const MULTI_BURST_MAX_GAP_MS = 440;
-const SECOND_BURST_MIN_MS = 20;
-const MULTI_BURST_VOICED_MS = 300;
+const SECOND_BURST_MIN_MS = 10;
+const MULTI_BURST_VOICED_MS = 260;
 
 export interface FastYieldAcousticFeatures {
   readonly rmsDb?: number;
@@ -324,13 +325,15 @@ function buildSpeechVerdict(params: {
   } = params;
   const consonantFloorTake =
     consonantVoicedMs >= CONSONANT_CONFIRM_MS && totalVoicedMs >= CONSONANT_MIN_VOICED_MS;
-  if (assertiveVoicedMs >= ASSERTIVE_CONFIRM_MS || consonantFloorTake) {
+  const assertiveFloorTake =
+    assertiveVoicedMs >= ASSERTIVE_CONFIRM_MS && totalVoicedMs >= ASSERTIVE_MIN_VOICED_MS;
+  if (assertiveFloorTake || consonantFloorTake) {
     return {
       shouldYield: true,
       reason: 'assertive_floor_take',
       burstCount: Math.max(1, burstCount + 1),
       totalVoicedMs,
-      confirmMs: consonantFloorTake ? CONSONANT_MIN_VOICED_MS : ASSERTIVE_CONFIRM_MS,
+      confirmMs: consonantFloorTake ? CONSONANT_MIN_VOICED_MS : ASSERTIVE_MIN_VOICED_MS,
     };
   }
   if (

@@ -10,6 +10,12 @@ val companionShellEnabled =
     (findProperty("ferniCompanionShell") as? String)?.toBooleanStrictOrNull() ?: false
 val androidSuperpowersEnabled =
     (findProperty("ferniAndroidSuperpowers") as? String)?.toBooleanStrictOrNull() ?: false
+val frontierCoachingStudioEnabled =
+    (findProperty("ferniFrontierCoachingStudio") as? String)?.toBooleanStrictOrNull() ?: false
+val liveVisionEnabled =
+    (findProperty("ferniLiveVision") as? String)?.toBooleanStrictOrNull() ?: false
+val spatialPoseEnabled =
+    (findProperty("ferniSpatialPose") as? String)?.toBooleanStrictOrNull() ?: false
 
 android {
     namespace = "ai.ferni.nativeapp"
@@ -24,6 +30,9 @@ android {
         buildConfigField("String", "FERNI_API_BASE_URL", "\"https://app.ferni.ai\"")
         buildConfigField("boolean", "COMPANION_SHELL_ENABLED", companionShellEnabled.toString())
         buildConfigField("boolean", "ANDROID_SUPERPOWERS_ENABLED", androidSuperpowersEnabled.toString())
+        buildConfigField("boolean", "FRONTIER_COACHING_STUDIO_ENABLED", frontierCoachingStudioEnabled.toString())
+        buildConfigField("boolean", "LIVE_VISION_ENABLED", liveVisionEnabled.toString())
+        buildConfigField("boolean", "SPATIAL_POSE_ENABLED", spatialPoseEnabled.toString())
     }
 
     if (androidSuperpowersEnabled) {

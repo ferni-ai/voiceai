@@ -27,7 +27,7 @@ description: A friend you can call any hour, with a small team of specialists wh
     </a>
     
     {# Mobile hamburger #}
-    <button class="nav__hamburger" id="mobileMenuToggle" aria-label="Open menu">
+    <button type="button" class="nav__hamburger" id="mobileMenuToggle" aria-label="Open menu" aria-expanded="false" aria-controls="mobileMenu">
       <span></span>
       <span></span>
       <span></span>
@@ -597,7 +597,7 @@ description: A friend you can call any hour, with a small team of specialists wh
         <ul class="footer__links">
           <li><a href="/team/">Meet the Team</a></li>
           <li><a href="/capabilities/">Capabilities</a></li>
-          <li><a href="/blog/">Blog</a></li>
+          <li><a href="/help/">Help</a></li>
         </ul>
       </div>
       
@@ -645,138 +645,4 @@ description: A friend you can call any hour, with a small team of specialists wh
     </a>
   </div>
 </aside>
-
-<script>
-(function() {
-  'use strict';
-  
-  // ========== Nav scroll effect ==========
-  const nav = document.getElementById('nav');
-  const scrollIndicator = document.querySelector('.scroll-indicator');
-  
-  window.addEventListener('scroll', () => {
-    const scrolled = window.scrollY > 50;
-    nav.classList.toggle('is-scrolled', scrolled);
-    
-    // Hide scroll indicator after scrolling
-    if (scrollIndicator) {
-      scrollIndicator.style.opacity = scrolled ? '0' : '1';
-    }
-  });
-  
-  // ========== Reveal animations ==========
-  const reveals = document.querySelectorAll('.reveal, .content-grid');
-  const revealObserver = new IntersectionObserver((entries) => {
-    entries.forEach(entry => {
-      if (entry.isIntersecting) {
-        entry.target.classList.add('is-visible');
-      }
-    });
-  }, { threshold: 0.1, rootMargin: '0px 0px -50px 0px' });
-  reveals.forEach(el => revealObserver.observe(el));
-  
-  // ========== Smooth scroll for anchor links ==========
-  document.querySelectorAll('a[href^="#"]').forEach(a => {
-    a.addEventListener('click', e => {
-      const href = a.getAttribute('href');
-      if (href === '#') return;
-      e.preventDefault();
-      const target = document.querySelector(href);
-      if (target) {
-        target.scrollIntoView({ behavior: 'smooth' });
-        // Update active nav link
-        document.querySelectorAll('.nav__link').forEach(link => {
-          link.classList.toggle('is-active', link.getAttribute('href') === href);
-        });
-      }
-    });
-  });
-  
-  // ========== Mobile CTA visibility ==========
-  const mobileCta = document.getElementById('mobileCta');
-  const hero = document.querySelector('.hero');
-  const footer = document.querySelector('.footer');
-  
-  if (mobileCta && hero) {
-    const ctaObserver = new IntersectionObserver((entries) => {
-      entries.forEach(entry => {
-        // Show CTA when hero is out of view
-        if (entry.target === hero) {
-          mobileCta.classList.toggle('is-visible', !entry.isIntersecting);
-        }
-        // Hide CTA when footer is visible
-        if (entry.target === footer && entry.isIntersecting) {
-          mobileCta.classList.remove('is-visible');
-        }
-      });
-    }, { threshold: 0 });
-    
-    ctaObserver.observe(hero);
-    if (footer) ctaObserver.observe(footer);
-  }
-  
-  // ========== Animated stat counters ==========
-  const stats = document.querySelectorAll('.stat__value');
-  const animatedStats = new Map();
-  
-  function animateCounter(el, target, suffix = '') {
-    const duration = 2000;
-    const start = performance.now();
-    const startValue = 0;
-    
-    function update(now) {
-      const elapsed = now - start;
-      const progress = Math.min(elapsed / duration, 1);
-      
-      // Ease out cubic
-      const eased = 1 - Math.pow(1 - progress, 3);
-      const current = Math.floor(startValue + (target - startValue) * eased);
-      
-      el.textContent = current.toLocaleString() + suffix;
-      
-      if (progress < 1) {
-        requestAnimationFrame(update);
-      }
-    }
-    
-    requestAnimationFrame(update);
-  }
-  
-  const statObserver = new IntersectionObserver((entries) => {
-    entries.forEach(entry => {
-      if (entry.isIntersecting && !animatedStats.has(entry.target)) {
-        animatedStats.set(entry.target, true);
-        const text = entry.target.textContent;
-        
-        // Parse different stat formats
-        if (text === '∞') {
-          // Keep infinity as is
-        } else if (text.includes('/')) {
-          // Keep 24/7 as is
-        }
-      }
-    });
-  }, { threshold: 0.5 });
-  
-  stats.forEach(stat => statObserver.observe(stat));
-  
-  // ========== Active nav link on scroll ==========
-  const sections = document.querySelectorAll('section[id]');
-  const navLinks = document.querySelectorAll('.nav__link');
-  
-  const sectionObserver = new IntersectionObserver((entries) => {
-    entries.forEach(entry => {
-      if (entry.isIntersecting) {
-        const id = entry.target.id;
-        navLinks.forEach(link => {
-          link.classList.toggle('is-active', link.getAttribute('href') === '#' + id);
-        });
-      }
-    });
-  }, { threshold: 0.3, rootMargin: '-100px 0px -50% 0px' });
-  
-  sections.forEach(section => sectionObserver.observe(section));
-  
-})();
-</script>
 

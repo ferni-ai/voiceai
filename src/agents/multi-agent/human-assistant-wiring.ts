@@ -218,6 +218,7 @@ export function installHumanAssistantBehaviors(input: LiveCallBehaviorsInput): v
   const detachV5Hub = attachFrontierV5FrameHub({
     session: input.session,
     sessionId: input.sessionId,
+    userId: input.userId,
     personaId: activePersona,
   });
   input.cleanupFunctions.push(detachV5Hub);
