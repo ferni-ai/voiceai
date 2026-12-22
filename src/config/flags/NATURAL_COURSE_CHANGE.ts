@@ -1,8 +1,11 @@
 import type { FlagSpec } from '../flag-spec.js';
 
 /**
- * D4-clean (zero em dashes), persona-distinct, session-anti-repeat barge-in
- * yield phrasing when the caller interrupts or changes course mid-reply.
+ * Persona-distinct acknowledgments with no em dashes and no back-to-back
+ * repeat, for the start of an answer after the caller changed course
+ * mid-reply ("Oh, okay.", never a floor yield like "Go ahead.").
+ * Does nothing unless BARGE_IN_ACK_WORDS=on too: that flag decides whether any
+ * acknowledgment is added; this one only picks the phrase.
  * Off by default until verified on dev voice evals (#6075).
  */
 export const NATURAL_COURSE_CHANGE = {

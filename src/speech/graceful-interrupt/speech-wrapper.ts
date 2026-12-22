@@ -14,7 +14,7 @@
 import { flagOn } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { softenAfterInterrupt } from './barge-in-judge.js';
-import { pickCourseChangeYield } from './course-change-yields.js';
+import { pickCourseChangeAck } from './course-change-acks.js';
 import { addCushioning, endRecovery, getInterruptState } from './interrupt-core.js';
 
 const log = createLogger({ module: 'InterruptSpeechWrapper' });
@@ -226,7 +226,7 @@ export function getBargeInAcknowledgment(
     return '';
   }
   const phrase = flagOn('NATURAL_COURSE_CHANGE', env)
-    ? pickCourseChangeYield(personaId, interruptType, sessionId)
+    ? pickCourseChangeAck(personaId, interruptType, sessionId)
     : (() => {
         const personaAcks = BARGE_IN_ACKNOWLEDGMENTS[personaId] || BARGE_IN_ACKNOWLEDGMENTS.ferni;
         const pool = personaAcks[interruptType];
