@@ -86,6 +86,9 @@ export async function sendFrame(
     attributes: { source },
     destinationIdentities: [agentIdentity],
   });
-  await writer.write(bytes);
-  await writer.close();
+  try {
+    await writer.write(bytes);
+  } finally {
+    await writer.close(); // never leave a half-sent stream open
+  }
 }

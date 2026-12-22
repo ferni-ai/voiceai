@@ -419,6 +419,7 @@ jobs:
             --build-arg VITE_MENU_REGROUP="${{ vars.VITE_MENU_REGROUP }}" \
             --build-arg VITE_AGENT_DROP_PROMPT="${{ vars.VITE_AGENT_DROP_PROMPT }}" \
             --build-arg VITE_EMPTY_ROOM_HANGUP="${{ vars.VITE_EMPTY_ROOM_HANGUP }}" \
+            --build-arg VITE_SHOW_FERNI="${{ vars.VITE_SHOW_FERNI }}" \
             --build-arg VITE_AFTER_CALL_CARD="${{ vars.VITE_AFTER_CALL_CARD }}" \
             --build-arg VITE_NO_STREAKS="${{ vars.VITE_NO_STREAKS }}" \
             --build-arg VITE_REPORT_REPLY="${{ vars.VITE_REPORT_REPLY }}" \
