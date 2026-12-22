@@ -584,8 +584,12 @@ test.describe('admin portal', () => {
     test.setTimeout(120_000);
     // Signing in runs the app's own access check, which answers any signed-in account.
     // It must answer before the count starts: a count started earlier counts it, and fails.
+    // checkAccess retries a 429 or 5xx (access-check.ts), so wait for the answer it keeps.
     const accessCheck = page.waitForResponse(
-      (r) => new URL(r.url()).pathname === '/api/waitlist/check'
+      (r) =>
+        new URL(r.url()).pathname === '/api/waitlist/check' &&
+        r.status() !== 429 &&
+        r.status() < 500
     );
     await signIn(page, await createUser());
     expect((await accessCheck).status(), "the sign-in page's access check").toBeLessThan(400);
