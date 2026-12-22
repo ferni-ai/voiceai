@@ -23,6 +23,7 @@
 import { flagOn } from '../../config/env-flag.js';
 import { withTimeout } from '../../utils/async.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import type { FactVectorStore } from '../ports/fact-vector-store.js';
 import {
   factId,
   loadRecallSnapshot,
@@ -65,6 +66,8 @@ export interface VectorRecallStore extends RecallStore {
     queryVector: number[],
     k: number
   ) => Promise<Array<Record<string, unknown>>>;
+  /** The one store's own vectors (ONE_STORE_VECTORS); undefined without a database. */
+  factVectors?: () => FactVectorStore | undefined;
 }
 
 /** A fact as one line to embed: "Biscuit breed: golden retriever". */

@@ -7,8 +7,13 @@
 
 import type { VectorRecallStore } from '../../memory/recall/stored-fact-vectors.js';
 import { snapshotTopics } from '../../memory/recall/forget-every-reader.js';
-import { FACT_DOC_ID, oneStoreWholeRecallOn, WHOLE_STORE_FACTS } from '../../memory/index.js';
-import { getFirestoreDb } from '../../utils/firestore-utils.js';
+import {
+  FACT_DOC_ID,
+  firestoreFactVectorStore,
+  oneStoreWholeRecallOn,
+  WHOLE_STORE_FACTS,
+} from '../../memory/index.js';
+import { cleanForFirestore, getFirestoreDb } from '../../utils/firestore-utils.js';
 
 /** Reads the collections the live pipeline writes. Plain queries, but for nearest (a vector index). */
 export const firestoreRecallStore: VectorRecallStore = {
@@ -54,6 +59,10 @@ export const firestoreRecallStore: VectorRecallStore = {
       })
       .get();
     return snap.docs.map((d) => ({ ...d.data(), [FACT_DOC_ID]: d.id }));
+  },
+  factVectors() {
+    const db = getFirestoreDb();
+    return db ? firestoreFactVectorStore(db, cleanForFirestore) : undefined;
   },
   async summaries(userId) {
     const db = getFirestoreDb();
