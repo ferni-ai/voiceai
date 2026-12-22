@@ -49,7 +49,7 @@ import {
 import {
   getSuperhumanObservations,
   type SuperhumanObservationsEngine,
-} from '../../services/superhuman/observations.js';
+} from '../../services/superhuman/index.js';
 import {
   detectPatternsInTranscript,
   type PatternType as CoachingPatternType,

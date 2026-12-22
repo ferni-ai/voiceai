@@ -24,11 +24,8 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
-import type { ProsodyFeatures } from '../../speech/audio-prosody/types.js';
-import {
-  voiceCaptureEnhanced,
-  type VoiceCaptureInput,
-} from '../../memory/dynamic/voice-context-capture.js';
+import type { ProsodyFeatures } from '../../speech/audio-prosody/index.js';
+import { voiceCaptureEnhanced, type VoiceCaptureInput } from '../../memory/dynamic/index.js';
 
 const log = createLogger({ module: 'VoiceMemoryIntegration' });
 

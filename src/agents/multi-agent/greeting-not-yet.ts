@@ -20,7 +20,7 @@
  */
 
 import { flagOn } from '../../config/env-flag.js';
-import { eventState } from '../../understanding/temporal/event-state.js';
+import { eventState } from '../../understanding/temporal/index.js';
 import { resolveTimes, warmTemporalParser } from '../../understanding/temporal/resolve-time.js';
 import { sentenceTense } from '../../understanding/temporal/tense.js';
 // localDayKey: the caller's YYYY-MM-DD from the shared per-zone formatter (UTC for no or an
