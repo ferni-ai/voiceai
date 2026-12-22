@@ -36,6 +36,7 @@ import {
   type MemoryContext,
   type TurnRetrievalInput,
 } from '../../memory/retrieval/turn-memory-retrieval.js';
+import { rankMemoriesBySalience } from './memory/salience-supersession-ranker.js';
 import { turnMemoryPrompts } from './memory/turn-memory-time-labels.js';
 import {
   registerContextBuilder,
@@ -191,8 +192,14 @@ export async function buildMemoryRetrievalContext(
       return { injections, memoryContext, surfacedIds };
     }
 
+    // Re-rank by supersession-aware salience behind CONTEXT_SALIENCE_RANKING (off by default)
+    const rankedContext: MemoryContext = {
+      ...memoryContext,
+      memories: rankMemoriesBySalience(memoryContext.memories),
+    };
+
     // Create memory context injection (time labels: MEMORY_TIME_LABELS)
-    const prompts = turnMemoryPrompts(memoryContext, { sessionId, userId });
+    const prompts = turnMemoryPrompts(rankedContext, { sessionId, userId });
     if (prompts.memory) {
       const injection = createMemoryInjection(prompts.memory, config.injectionPriority);
       injections.push(injection);
