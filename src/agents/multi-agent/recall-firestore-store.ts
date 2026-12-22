@@ -7,6 +7,7 @@
 
 import type { VectorRecallStore } from '../../memory/recall/stored-fact-vectors.js';
 import { snapshotTopics } from '../../memory/recall/forget-every-reader.js';
+import { oneStoreWholeRecallOn, WHOLE_STORE_FACTS } from '../../memory/index.js';
 import { getFirestoreDb } from '../../utils/firestore-utils.js';
 
 /** Reads the collections the live pipeline writes. Plain queries, but for nearest (a vector index). */
@@ -30,8 +31,10 @@ export const firestoreRecallStore: VectorRecallStore = {
     const facts = db.collection('bogle_users').doc(userId).collection('facts');
     // Newest confirmed first so users with >500 claims do not lose recent facts
     // to arbitrary document-ID ordering; falls back for legacy docs lacking lastConfirmedAt.
-    const newest = await facts.orderBy('lastConfirmedAt', 'desc').limit(500).get();
-    const snap = newest.docs.length > 0 ? newest : await facts.limit(500).get();
+    // ONE_STORE_WHOLE_RECALL: every claim (up to 2,000), not the 500 last confirmed
+    const limit = oneStoreWholeRecallOn() ? WHOLE_STORE_FACTS : 500;
+    const newest = await facts.orderBy('lastConfirmedAt', 'desc').limit(limit).get();
+    const snap = newest.docs.length > 0 ? newest : await facts.limit(limit).get();
     return snap.docs.map((d) => ({ id: d.id, data: d.data() }));
   },
   // RECALL_VECTOR_INDEX: the stored facts nearest a turn's meaning, however old.
