@@ -275,7 +275,7 @@ export async function loadTimeSeriesState(
 // ============================================================================
 
 /** Save reinforcement learning state to Firestore */
-async function saveReinforcementState(
+export async function saveReinforcementState(
   userId: string,
   data: ReinforcementPersistenceData
 ): Promise<void> {
@@ -338,7 +338,7 @@ export async function loadReinforcementState(
 // ============================================================================
 
 /** Save community-wide patterns (aggregated, anonymous) */
-async function saveCommunityPatterns(data: MarkovPersistenceData): Promise<void> {
+export async function saveCommunityPatterns(data: MarkovPersistenceData): Promise<void> {
   const firestore = getFirestoreDb();
   if (!firestore) return;
 
@@ -358,7 +358,7 @@ async function saveCommunityPatterns(data: MarkovPersistenceData): Promise<void>
 }
 
 /** Load community-wide patterns */
-async function loadCommunityPatterns(): Promise<MarkovPersistenceData | null> {
+export async function loadCommunityPatterns(): Promise<MarkovPersistenceData | null> {
   const firestore = getFirestoreDb();
   if (!firestore) return null;
 
@@ -525,7 +525,7 @@ export async function shutdownPersistence(
 // EXPORTS
 // ============================================================================
 
-const predictiveMLPersistence = {
+export const predictiveMLPersistence = {
   // Markov
   saveMarkov: saveMarkovState,
   loadMarkov: loadMarkovState,

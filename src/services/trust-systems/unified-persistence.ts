@@ -274,7 +274,7 @@ export async function saveSystemData(
 /**
  * Get a specific system's data
  */
-async function getSystemData<T>(userId: string, systemName: string): Promise<T | null> {
+export async function getSystemData<T>(userId: string, systemName: string): Promise<T | null> {
   const profile = await loadUnifiedProfile(userId);
   if (!profile) return null;
 
@@ -284,14 +284,14 @@ async function getSystemData<T>(userId: string, systemName: string): Promise<T |
 /**
  * Get the entire unified profile
  */
-async function getUnifiedProfile(userId: string): Promise<UnifiedTrustProfile | null> {
+export async function getUnifiedProfile(userId: string): Promise<UnifiedTrustProfile | null> {
   return loadUnifiedProfile(userId);
 }
 
 /**
  * Check if a system has been modified since a given timestamp
  */
-function hasSystemChanged(userId: string, systemName: string, since: number): boolean {
+export function hasSystemChanged(userId: string, systemName: string, since: number): boolean {
   const profile = profileCache.get(userId);
   if (!profile) return false;
 
@@ -383,7 +383,7 @@ async function persistProfile(userId: string, profile: UnifiedTrustProfile): Pro
 /**
  * Migrate from old per-system collections to unified profile
  */
-async function migrateToUnifiedProfile(userId: string): Promise<boolean> {
+export async function migrateToUnifiedProfile(userId: string): Promise<boolean> {
   try {
     const firestore = await getFirestore();
     if (!firestore) return false;
