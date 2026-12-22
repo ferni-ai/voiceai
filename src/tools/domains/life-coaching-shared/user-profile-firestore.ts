@@ -23,17 +23,17 @@ export interface Firestore {
   collection: (path: string) => CollectionReference;
 }
 
-export interface CollectionReference {
+interface CollectionReference {
   doc: (id: string) => DocumentReference;
 }
 
-export interface DocumentReference {
+interface DocumentReference {
   collection: (path: string) => CollectionReference;
   get: () => Promise<DocumentSnapshot>;
   set: (data: unknown, options?: { merge?: boolean }) => Promise<void>;
 }
 
-export interface DocumentSnapshot {
+interface DocumentSnapshot {
   exists: boolean;
   data: () => Record<string, unknown> | undefined;
 }
