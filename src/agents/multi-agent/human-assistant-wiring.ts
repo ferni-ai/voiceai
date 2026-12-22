@@ -44,6 +44,7 @@ import { installMidCallWhispers } from './mid-call-whispers.js';
 import { installPreRingPrefetch } from './pre-ring-prefetch.js';
 import { installPreemptiveSubsecondBridge } from './preemptive-subsecond-bridge.js';
 import { installRoomVoiceprintTracker } from './room-voiceprint-tracker.js';
+import { installSentientCalibrationRuntime } from './sentient-calibration-runtime.js';
 import { installSpeculativeTurnActuator } from './speculative-turn-actuator.js';
 import { createSpatialYawSessionBridge } from './spatial-yaw-bridge.js';
 import {
@@ -189,6 +190,7 @@ export function installHumanAssistantBehaviors(input: LiveCallBehaviorsInput): v
   installLiveVisionContext(input);
   installCommitmentVerifier(input);
   installPreRingPrefetch(input);
+  installSentientCalibrationRuntime(input);
   installSpeculativeTurnActuator(input);
   const sessionPersonaId = (input.session.userData as { personaId?: string } | undefined)
     ?.personaId;

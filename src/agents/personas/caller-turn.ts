@@ -31,6 +31,7 @@ import { consumeSessionProsodySubtext } from '../multi-agent/audio-prosody-subte
 import { consumeSessionVisionImage } from '../multi-agent/live-vision-context.js';
 import { attachNativeAudioInToChatCtx } from '../model-provider/native-audio-in.js';
 import { consumePreRingBriefing } from '../multi-agent/pre-ring-prefetch.js';
+import { getSessionCalibrationCue } from '../multi-agent/sentient-calibration-runtime.js';
 import { NO_NEW_WORDS_NOTE } from '../multi-agent/turn-context-header.js';
 
 /** llmNode notes the caller's words each reply answers (reply-caller-turn.ts). */
@@ -162,6 +163,7 @@ function collectFrontierDeveloperNotes(
   push('Acoustic reflex', consumeSessionAcousticReflexCue(sessionId));
   push('Conversational rhythm', getSessionRhythmCue(sessionId));
   push('Acoustic scene', getSessionAcousticSceneCue(sessionId));
+  push('Personal calibration', getSessionCalibrationCue(sessionId));
   push('Room speaker voiceprint', getSessionActiveSpeakerCue(sessionId));
   for (const update of consumeSessionAssistantUpdates(sessionId)) {
     devNotes.push(
