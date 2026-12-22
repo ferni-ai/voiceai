@@ -294,11 +294,3 @@ Used when sponsor wants Ferni to check on how family is doing.`,
   tags: ['family', 'check-in', 'wellness'],
   create: (ctx: ToolContext) => llm.tool(createRequestCheckInTool(ctx)),
 };
-
-// ============================================================================
-// EXPORTS
-// ============================================================================
-
-export function getToolDefinitions(): ToolDefinition[] {
-  return [shareWithFamilyToolDef, requestCheckInToolDef];
-}
