@@ -186,6 +186,8 @@ export interface HelpTurn {
   userId?: string;
   userData: unknown;
   env?: Record<string, string | undefined>;
+  /** Optional persona-specific ask resolver (team-life-canon.ts). */
+  resolveHelp?: (userId: string, detail: string) => HelpAsk | undefined;
 }
 
 /** A request said without a question mark: "Help me name it." "Pick one for me." */
@@ -215,7 +217,9 @@ export function askedFor(reply: string, help: HelpAsk): boolean {
 export function helpAskLine(turn: HelpTurn, state: HelpAskState): string {
   if (!ferniAsksHelpOn(turn.env) || state.followed) return '';
   if (!turn.userId || !helpCall(turn.userId, priorCallsOf(turn.userData))) return '';
-  const help = callerAskFor(turn.userId, turn.detail);
+  const help = turn.resolveHelp
+    ? turn.resolveHelp(turn.userId, turn.detail)
+    : callerAskFor(turn.userId, turn.detail);
   if (!help) return '';
   // Only the reply that answered an offer: a later "How was the trip?" is about them.
   const answered = state.offeredAt.map((i) => turn.replies[i] ?? '');

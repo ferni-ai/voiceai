@@ -106,15 +106,19 @@ export interface NativePipelineLike {
   };
 }
 
+interface NativeSpeakerVerifyResultLike {
+  primarySpeakerScore: number;
+  isSecondarySpeaker: boolean;
+  enrolled: boolean;
+  enrolledMs: number;
+  usingOnnx: boolean;
+}
+
 export interface NativeSpeakerVerifierLike {
   enrollFrame: (samples: Int16Array) => boolean;
-  scoreFrame: (samples: Int16Array) => {
-    primarySpeakerScore: number;
-    isSecondarySpeaker: boolean;
-    enrolled: boolean;
-    enrolledMs: number;
-    usingOnnx: boolean;
-  };
+  enrollFrameAsync?: (samples: Int16Array) => Promise<boolean>;
+  scoreFrame: (samples: Int16Array) => NativeSpeakerVerifyResultLike;
+  scoreFrameAsync?: (samples: Int16Array) => Promise<NativeSpeakerVerifyResultLike>;
   reset: () => void;
 }
 
