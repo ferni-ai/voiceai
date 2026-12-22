@@ -265,4 +265,19 @@ describe('initMoodActing', () => {
       expect.objectContaining({ composite: 'add' })
     );
   });
+
+  it('binds to a rebuilt avatar instead of the detached one', async () => {
+    localStorage.setItem(MOTION_FLAG_KEYS.moodActing, 'on');
+    stubAnimate(document.querySelector('.avatar-container')!);
+    stubAnimate(document.querySelector('.avatar-eyes')!);
+    expect(initMoodActing()).toBe(true);
+    document.body.innerHTML =
+      '<div id="coach"><div class="avatar-container"><svg class="avatar-eyes"></svg></div></div>';
+    const freshEyes = stubAnimate(document.querySelector('.avatar-eyes')!);
+    stubAnimate(document.querySelector('.avatar-container')!);
+    expect(initMoodActing()).toBe(true);
+    moodActing.act('curious');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(freshEyes.animate).toHaveBeenCalled();
+  });
 });

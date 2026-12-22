@@ -10,7 +10,8 @@
  * held or under reduced motion (avatarMotionAllowed('moodPosture')).
  *
  * Off by default: the moodActing switch in config/motion-flags.ts. How much he
- * acts is ferni:mood-acting-strength (gentle, lively or bold; lively if unset).
+ * acts is ferni:mood-acting-strength (gentle, lively or bold; lively if unset),
+ * read once when it starts.
  *
  * @module ui/avatar-motion/mood-acting
  */
@@ -203,6 +204,7 @@ function chosenScale(): number {
 }
 
 let active: MoodActing | null = null;
+let activeHead: Element | null = null;
 
 /** The expression engine calls this; it does nothing until initMoodActing() starts. */
 export const moodActing: Pick<MoodActing, 'act'> = { act: (e) => active?.act(e) };
@@ -210,7 +212,9 @@ export const moodActing: Pick<MoodActing, 'act'> = { act: (e) => active?.act(e) 
 /** Starts mood acting when the switch is on; returns whether it runs. */
 export function initMoodActing(): boolean {
   if (!isMoodActingEnabled()) return false;
-  if (active) return true;
+  // A rebuilt avatar (hot reload, persona swap) needs a fresh binding.
+  if (active && activeHead?.isConnected) return true;
+  disposeMoodActing();
   const head =
     document.querySelector('#coach .avatar-container') ??
     document.querySelector('.avatar-container');
@@ -218,21 +222,24 @@ export function initMoodActing(): boolean {
     log.warn('Avatar not found or Web Animations unavailable; mood acting off');
     return false;
   }
+  const scale = chosenScale();
+  activeHead = head;
   active = createMoodActing({
     head,
     eyes: head.querySelector('.avatar-eyes'),
     allowed: () => avatarMotionAllowed('moodPosture'),
-    scale: chosenScale,
+    scale: () => scale,
     now: () => performance.now(),
     raf: (cb) => requestAnimationFrame(cb),
     caf: (id) => cancelAnimationFrame(id),
     schedule: (fn, ms) => void setTimeout(fn, ms),
   });
-  log.info('Mood acting on', { scale: chosenScale() });
+  log.info('Mood acting on', { scale });
   return true;
 }
 
 export function disposeMoodActing(): void {
   active?.dispose();
   active = null;
+  activeHead = null;
 }
