@@ -9,10 +9,15 @@
  * The tier comes from the guard's own read: SEVERITY (crisis-severity.ts) and the
  * 'imminent_danger' indicator detectCrisis emits.
  *
+ * A read that tells of someone hurting the caller (abuseTold, abuse-disclosure.ts) gets none of
+ * them: the trusted person, the one nearby or the one there tonight may be the person hurting
+ * them. That guidance names its own safe adults (minorAbuseGuidance) and keeps 988 as it is.
+ *
  * @module services/safety/domain/stanley-brown-presence
  */
 
 import { flagOn, type Env } from '../../../config/env-flag.js';
+import { abuseTold } from '../abuse-disclosure.js';
 import { SEVERITY } from '../crisis-severity.js';
 
 /** What the lines read from a detection (CrisisDetectionResult). */
@@ -55,14 +60,14 @@ function linesFor(read: WarmPresenceRead): readonly string[] {
 
 /**
  * The lines STANLEY_BROWN_WARM_PRESENCE adds to buildCrisisGuidance's MUST list for this read,
- * numbered from `next`, each after a newline; '' when the flag is off.
+ * numbered from `next`, each after a newline; '' when the flag is off or the read tells of abuse.
  */
 export function enrichCrisisGuidance(
   read: WarmPresenceRead,
   next: number,
   env: Env = process.env
 ): string {
-  if (!flagOn('STANLEY_BROWN_WARM_PRESENCE', env)) return '';
+  if (!flagOn('STANLEY_BROWN_WARM_PRESENCE', env) || abuseTold(read)) return '';
   return linesFor(read)
     .map((line, i) => `\n${next + i}. ${line}`)
     .join('');
