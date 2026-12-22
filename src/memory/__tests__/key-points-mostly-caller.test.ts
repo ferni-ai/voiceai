@@ -40,6 +40,12 @@ describe('KEY_POINTS_MOSTLY_CALLER', () => {
     }
   });
 
+  it("keeps a one-word point that is the caller's, as it does when off", () => {
+    expect(kept(['Boston'])).toEqual(['Boston']);
+    expect(kept(['Boston'], {})).toEqual(['Boston']);
+    expect(kept(['Career'])).toEqual([]);
+  });
+
   it('keeps out a point that is less than half theirs', () => {
     expect(kept(['Sister in Boston planning birthday dinner reservations'])).toEqual([]);
   });

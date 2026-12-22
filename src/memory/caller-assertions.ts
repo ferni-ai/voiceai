@@ -182,6 +182,7 @@ const MIN_OWN_WORDS = 2;
  */
 function mostlyBackedBy(item: string, said: readonly string[]): boolean {
   if (containsContactData(item)) return false;
+  if (backedBy(item, said)) return true; // all theirs, even one word ("Gardening")
   const words = [...new Set(topicWordsOf(item))];
   const own = words.filter((w) => said.some((s) => sameWord(w, s))).length;
   return own >= MIN_OWN_WORDS && own * 2 >= words.length;
