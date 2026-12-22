@@ -40,6 +40,58 @@ public struct HeadMotionReading: Sendable, Equatable {
     public let confidence: Double
 }
 
+/// Quantized, PII-free head-yaw packet matching the agent `spatial-yaw-bridge` contract.
+public struct HeadYawPacket: Sendable, Equatable, Codable {
+    public let type: String
+    public let yawDeg: Int
+    public let ts: Int
+
+    public init(yawDeg: Int, ts: Int) {
+        self.type = "head_yaw"
+        self.yawDeg = max(-90, min(90, yawDeg))
+        self.ts = max(0, ts)
+    }
+}
+
+/// Rate-limited (`>= 100 ms` & `>= 3 deg` delta) quantized head-yaw emitter for AirPods spatial focus.
+public struct HeadYawEmissionGate: Sendable {
+    public static let defaultMinIntervalSec: Double = 0.10
+    public static let defaultMinDeltaDeg: Int = 3
+
+    private let minIntervalSec: Double
+    private let minDeltaDeg: Int
+    private var lastEmitSec: Double?
+    private var lastYawDeg: Int?
+
+    public init(
+        minIntervalSec: Double = defaultMinIntervalSec,
+        minDeltaDeg: Int = defaultMinDeltaDeg
+    ) {
+        self.minIntervalSec = max(0.0, minIntervalSec)
+        self.minDeltaDeg = max(0, minDeltaDeg)
+    }
+
+    public mutating func reset() {
+        lastEmitSec = nil
+        lastYawDeg = nil
+    }
+
+    public mutating func nextPacket(
+        from reading: HeadMotionReading,
+        timestampSec: Double
+    ) -> HeadYawPacket? {
+        guard timestampSec.isFinite, timestampSec >= 0 else { return nil }
+        let clamped = max(-90, min(90, reading.relativeYawDeg))
+        if let prevSec = lastEmitSec, let prevYaw = lastYawDeg {
+            guard timestampSec - prevSec >= minIntervalSec else { return nil }
+            guard abs(clamped - prevYaw) >= minDeltaDeg else { return nil }
+        }
+        lastEmitSec = timestampSec
+        lastYawDeg = clamped
+        return HeadYawPacket(yawDeg: clamped, ts: Int((timestampSec * 1000.0).rounded()))
+    }
+}
+
 /// Real-time 6-DOF head-gesture classifier for AirPods Pro / Max / Beats Fit Pro.
 /// Zero external dependencies; runs purely on attitude samples so unit tests work on macOS & iOS.
 public struct HeadMotionDetector: Sendable {
@@ -183,14 +235,19 @@ public final class HeadphoneMotionMonitor: @unchecked Sendable {
         return q
     }()
     private var detector = HeadMotionDetector()
+    private var yawGate = HeadYawEmissionGate()
 
     public init() {}
 
     public var isAvailable: Bool { manager.isDeviceMotionAvailable }
 
-    public func start(onReading: @escaping @Sendable (HeadMotionReading) -> Void) {
+    public func start(
+        onReading: @escaping @Sendable (HeadMotionReading) -> Void,
+        onYawPacket: (@Sendable (HeadYawPacket) -> Void)? = nil
+    ) {
         guard manager.isDeviceMotionAvailable, !manager.isDeviceMotionActive else { return }
         detector.reset()
+        yawGate.reset()
         manager.startDeviceMotionUpdates(to: queue) { [weak self] motion, _ in
             guard let self, let motion else { return }
             let att = motion.attitude
@@ -203,12 +260,18 @@ public final class HeadphoneMotionMonitor: @unchecked Sendable {
                 )
             )
             onReading(reading)
+            if let onYawPacket,
+               let packet = self.yawGate.nextPacket(from: reading, timestampSec: motion.timestamp)
+            {
+                onYawPacket(packet)
+            }
         }
     }
 
     public func stop() {
         manager.stopDeviceMotionUpdates()
         detector.reset()
+        yawGate.reset()
     }
 }
 #endif

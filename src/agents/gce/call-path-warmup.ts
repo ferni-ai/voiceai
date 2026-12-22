@@ -48,6 +48,9 @@ export const CALL_PATH = [
   '../multi-agent/persona-agent-factory',
   '../multi-agent/agent-setup',
   '../multi-agent/turn-observers',
+  '../multi-agent/room-input-options',
+  '../multi-agent/preemptive-subsecond-bridge',
+  '../multi-agent/speculative-turn-actuator',
   '../model-provider/after-greeting',
 ];
 
@@ -118,6 +121,23 @@ export async function warmRtcNative(
 }
 
 /**
+ * Pre-load LiveKit's native Krisp BVC noise-cancellation binary before the first call so
+ * `WEB_NOISE_CANCEL=on` does not block the event loop for ~750 ms at t=1.4 s on call 1.
+ */
+export async function warmNoiseCancellation(
+  load: () => Promise<{ BackgroundVoiceCancellation?: () => unknown }> = async () =>
+    import('@livekit/noise-cancellation-node')
+): Promise<boolean> {
+  try {
+    const nc = await load();
+    nc.BackgroundVoiceCancellation?.();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Import the call path's and the turn build's dynamic imports and the native
  * audio module, and load the bundle voices. Never throws.
  */
@@ -167,6 +187,7 @@ export async function warmCallPath(
     failed++;
   }
   if (!(await warmRtcNative())) failed++;
+  await warmNoiseCancellation();
   // Bundle voices, before the call path's first getVoiceId would settle for the
   // hardcoded fallbacks (voice-registry.ts).
   try {
