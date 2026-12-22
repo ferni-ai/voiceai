@@ -268,6 +268,14 @@ describe('Human Transfer Service', () => {
         expect(text).toContain('911');
         expect(text).toContain('988');
       });
+
+      // Deliberate choice: breathlessness is a sense-loss read, which emotional speech also produces,
+      // so a suicidal line with it gets the crisis line and no 911.
+      it('deliberately keeps 988 and adds no 911: "I can\'t breathe and I want to die"', () => {
+        const text = awareness("I can't breathe and I want to die");
+        expect(text).toContain('988');
+        expect(text).not.toContain('911');
+      });
     });
 
     it('should suggest therapy gently for therapy needs', () => {
