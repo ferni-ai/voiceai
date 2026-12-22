@@ -14,6 +14,9 @@
  *
  * @module agents/shared/turn-receipt-timing
  */
+import { flagOn } from '../../config/env-flag.js';
+// eslint-disable-next-line no-restricted-imports -- ESM NodeNext has no path aliases
+import { getWebRtcQualitySummary } from '../../services/analytics/webrtc-quality-store.js';
 import type { GatewayHolds } from '../../speech/tts-gateway/first-audio-observer.js';
 import type { TurnHoldKind, TurnTimingKind } from '../../speech/output-control/turn-timing.js';
 import type { TurnSpanDurations } from '../../observability/tracing/outbound-trace-headers.js';
@@ -175,6 +178,56 @@ export interface ReceiptSpanSummary {
     readonly completion: number;
   } | null;
   readonly reply: { readonly interrupted: boolean } | null;
+  readonly tools?: {
+    readonly called?: readonly string[];
+    readonly errors?: number;
+    readonly execMs?: Readonly<Record<string, number>>;
+  };
+}
+
+function toolExecTotalMs(execMs: Readonly<Record<string, number>> | undefined): number | undefined {
+  if (!execMs) return undefined;
+  let total = 0;
+  let found = false;
+  for (const dur of Object.values(execMs)) {
+    if (typeof dur === 'number' && Number.isFinite(dur) && dur >= 0) {
+      total += dur;
+      found = true;
+    }
+  }
+  return found ? Math.round(total) : undefined;
+}
+
+function spanEnrichmentFields(
+  receipt: ReceiptSpanSummary,
+  env?: Record<string, string | undefined>
+): {
+  readonly toolExecMs?: number;
+  readonly cacheHitPct?: number;
+  readonly toolCount?: number;
+  readonly toolErrorCount?: number;
+  readonly perceptualMos?: number;
+  readonly rttMs?: number;
+  readonly packetLossBps?: number;
+} {
+  if (!flagOn('VOICE_TRACE_TOOL_MOS_SPANS', env)) return {};
+  const rtc = getWebRtcQualitySummary();
+  const toolExecMs = toolExecTotalMs(receipt.tools?.execMs);
+  const { tokens } = receipt;
+  const cacheHitPct =
+    tokens && tokens.prompt > 0
+      ? Math.min(100, Math.round((Math.max(0, tokens.promptCached) / tokens.prompt) * 100))
+      : undefined;
+  const loss = rtc.avgPacketLossRate;
+  return {
+    toolExecMs,
+    cacheHitPct,
+    toolCount: toolExecMs !== undefined ? (receipt.tools?.called?.length ?? 0) : undefined,
+    toolErrorCount: toolExecMs !== undefined ? (receipt.tools?.errors ?? 0) : undefined,
+    perceptualMos: rtc.avgEstimatedMos ?? undefined,
+    rttMs: rtc.p95RttMs ?? undefined,
+    packetLossBps: loss !== null ? Math.round(loss * 10_000) : undefined,
+  };
 }
 
 /** Stitch per-turn spans from a completed turn receipt (NOOP when VOICE_DISTRIBUTED_TRACING=off). */
@@ -184,16 +237,27 @@ export function stitchReceiptSpans(
   env?: Record<string, string | undefined>
 ): void {
   if (!isVoiceTracingEnabled(env)) return;
+  const baseDurations = turnSpanDurations(turn);
+  const extra = spanEnrichmentFields(receipt, env);
   pipelineSpanStitcher.stitchTurnSpans({
     sessionId: receipt.sessionId,
     turnSeq: receipt.turn,
-    durations: turnSpanDurations(turn),
+    durations:
+      extra.toolExecMs !== undefined
+        ? { ...baseDurations, toolExecMs: extra.toolExecMs }
+        : baseDurations,
     persona: receipt.personaId,
     platform: receipt.callerPath === 'unknown' ? undefined : receipt.callerPath,
     model: turn.llm?.metadata?.modelName ?? undefined,
     tokenCount:
       receipt.tokens !== null ? receipt.tokens.prompt + receipt.tokens.completion : undefined,
     cachedTokenCount: receipt.tokens?.promptCached ?? undefined,
+    cacheHitPct: extra.cacheHitPct,
+    toolCount: extra.toolCount,
+    toolErrorCount: extra.toolErrorCount,
+    perceptualMos: extra.perceptualMos,
+    rttMs: extra.rttMs,
+    packetLossBps: extra.packetLossBps,
     isPreemptive: receipt.preemptive === 'reused',
     isInterrupted: receipt.reply?.interrupted ?? false,
     env,

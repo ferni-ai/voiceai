@@ -25,6 +25,7 @@ export interface TurnSpanDurations {
   readonly vadEotMs?: number | null;
   readonly sttFinalMs?: number | null;
   readonly llmTtftMs?: number | null;
+  readonly toolExecMs?: number | null;
   readonly ttsTtfbMs?: number | null;
   readonly rustDspPostTtsMs?: number | null;
   readonly livekitWirePushMs?: number | null;
@@ -41,6 +42,12 @@ export interface TurnSpanStitchInput {
   readonly model?: string | null;
   readonly tokenCount?: number | null;
   readonly cachedTokenCount?: number | null;
+  readonly cacheHitPct?: number | null;
+  readonly toolCount?: number | null;
+  readonly toolErrorCount?: number | null;
+  readonly perceptualMos?: number | null;
+  readonly rttMs?: number | null;
+  readonly packetLossBps?: number | null;
   readonly isPreemptive?: boolean;
   readonly isInterrupted?: boolean;
   readonly rustTiming?: RustStageTimingDelta | null;
@@ -74,6 +81,7 @@ export function resolveTurnStages(
     ['vad_eot', clampNonNegativeMs(durations.vadEotMs)],
     ['stt_final', clampNonNegativeMs(durations.sttFinalMs)],
     ['llm_ttft', clampNonNegativeMs(durations.llmTtftMs)],
+    ['tool_exec', clampNonNegativeMs(durations.toolExecMs)],
     ['tts_ttfb', clampNonNegativeMs(durations.ttsTtfbMs)],
     [
       'rust_dsp_post_tts',
@@ -84,23 +92,49 @@ export function resolveTurnStages(
   ];
 }
 
+const opt = <T>(v: T | null | undefined): T | undefined => (v === null ? undefined : v);
+
+function stageSpecificAttributes(
+  kind: VoiceSpanKind,
+  input: TurnSpanStitchInput,
+  rust: RustStageTimingDelta | null
+): Record<string, string | number | boolean | undefined> {
+  if (kind === 'llm_ttft') {
+    return {
+      model: opt(input.model),
+      tokenCount: opt(input.tokenCount),
+      cachedTokenCount: opt(input.cachedTokenCount),
+      cacheHitPct: opt(input.cacheHitPct),
+    };
+  }
+  if (kind === 'tool_exec') {
+    return { toolCount: opt(input.toolCount), toolErrorCount: opt(input.toolErrorCount) };
+  }
+  if (kind === 'livekit_wire_push' || kind === 'stt_final') {
+    return {
+      perceptualMos: opt(input.perceptualMos),
+      rttMs: opt(input.rttMs),
+      packetLossBps: opt(input.packetLossBps),
+    };
+  }
+  if ((kind === 'rust_dsp_pre_stt' || kind === 'rust_dsp_post_tts') && rust) {
+    return { audioFrameCount: rust.frameCount };
+  }
+  return {};
+}
+
 export function buildTurnStageAttributes(
   kind: VoiceSpanKind,
   durationMs: number,
   input: TurnSpanStitchInput,
   rust: RustStageTimingDelta | null
 ): Record<string, string | number | boolean | undefined> {
-  const isLlm = kind === 'llm_ttft';
-  const isDsp = kind === 'rust_dsp_pre_stt' || kind === 'rust_dsp_post_tts';
   return {
     turnSeq: input.turnSeq,
     durationMs,
     persona: input.persona ?? undefined,
     platform: input.platform ?? undefined,
-    model: isLlm ? (input.model ?? undefined) : undefined,
-    tokenCount: isLlm ? (input.tokenCount ?? undefined) : undefined,
-    cachedTokenCount: isLlm ? (input.cachedTokenCount ?? undefined) : undefined,
-    audioFrameCount: isDsp && rust ? rust.frameCount : undefined,
+    ...stageSpecificAttributes(kind, input, rust),
     isPreemptive: input.isPreemptive,
     isInterrupted: input.isInterrupted,
   };

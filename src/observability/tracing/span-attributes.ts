@@ -9,6 +9,7 @@ export const VOICE_SPAN_KINDS = [
   'vad_eot',
   'stt_final',
   'llm_ttft',
+  'tool_exec',
   'tts_ttfb',
   'rust_dsp_post_tts',
   'livekit_wire_push',
@@ -64,6 +65,12 @@ export interface VoiceSpanAttributes {
   readonly audioFrameCount?: number;
   readonly tokenCount?: number;
   readonly cachedTokenCount?: number;
+  readonly cacheHitPct?: number;
+  readonly toolCount?: number;
+  readonly toolErrorCount?: number;
+  readonly perceptualMos?: number;
+  readonly rttMs?: number;
+  readonly packetLossBps?: number;
   readonly retryCount?: number;
   readonly jitterBufferMs?: number;
   readonly underrunCount?: number;
@@ -90,6 +97,12 @@ const NUMERIC_KEYS = new Set([
   'audioFrameCount',
   'tokenCount',
   'cachedTokenCount',
+  'cacheHitPct',
+  'toolCount',
+  'toolErrorCount',
+  'perceptualMos',
+  'rttMs',
+  'packetLossBps',
   'retryCount',
   'jitterBufferMs',
   'underrunCount',
