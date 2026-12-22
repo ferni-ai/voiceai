@@ -7,9 +7,14 @@
  * the user said at least one thing. Everything that says "N conversations",
  * "N days", a streak or a milestone reads it here.
  *
+ * The call record only starts in October 2026; earlier calls left just a summary
+ * (bogle_users/{uid}/summaries). Behind SESSIONS_BEFORE_CALL_RECORD, those older
+ * summaries count too, so "days together" starts at the real first call.
+ *
  * @module services/stores/sessions-together
  */
 
+import { flagOn } from '../../config/env-flag.js';
 import { getFirestoreDb } from '../../utils/firestore-utils.js';
 import { getLogger } from '../../utils/safe-logger.js';
 
@@ -108,6 +113,30 @@ export function summarizeSessions(
   };
 }
 
+/**
+ * Pure: add the calls that only left a summary, from before the first stored call (all of
+ * them when there is no stored call). Summaries after it are already counted as calls.
+ */
+export function withEarlierSummaries(
+  value: SessionsTogether,
+  summaryStarts: number[],
+  timeZone?: string
+): SessionsTogether {
+  const before = value.firstAt?.getTime() ?? Infinity;
+  const earlier = summaryStarts
+    .filter((ms) => Number.isFinite(ms) && ms < before)
+    .sort((a, b) => a - b);
+  if (earlier.length === 0) return value;
+  const days = [...new Set([...earlier.map((ms) => calendarDay(ms, timeZone)), ...value.days])];
+  return {
+    ...value,
+    count: value.count + earlier.length,
+    days,
+    firstAt: new Date(earlier[0]!),
+    lastAt: value.lastAt ?? new Date(earlier[earlier.length - 1]!),
+  };
+}
+
 /** Consecutive calendar days with a session, ending today or yesterday; 0 otherwise. */
 export function currentDayStreak(days: string[], now = new Date(), timeZone?: string): number {
   const set = new Set(days);
@@ -194,6 +223,23 @@ export async function getSessionsTogether(
     timeZone
   ).firstAt;
   if (first && (!value.firstAt || first < value.firstAt)) value.firstAt = first;
-  cache.set(key, { at: Date.now(), value });
-  return value;
+  const counted = flagOn('SESSIONS_BEFORE_CALL_RECORD')
+    ? withEarlierSummaries(value, await summaryStartsBefore(userId, value.firstAt), timeZone)
+    : value;
+  cache.set(key, { at: Date.now(), value: counted });
+  return counted;
+}
+
+/** When each call before the first stored one began, from its summary (ISO timestamp). */
+async function summaryStartsBefore(userId: string, firstCall?: Date): Promise<number[]> {
+  const db = getFirestoreDb();
+  if (!db) throw new Error('Firestore unavailable');
+  const summaries = db.collection('bogle_users').doc(userId).collection('summaries');
+  const query = firstCall ? summaries.where('timestamp', '<', firstCall.toISOString()) : summaries;
+  const snap = await query
+    .select('timestamp')
+    .orderBy('timestamp', 'asc')
+    .limit(MAX_CALLS_READ)
+    .get();
+  return snap.docs.map((d) => Date.parse(String(d.data().timestamp)));
 }
