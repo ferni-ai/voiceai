@@ -219,7 +219,7 @@ export function renderFullYearMarkup(
           <!-- Stats Grid -->
           <section class="your-year-stats">
             ${renderStatCard(t('yourYearWithFerni.statConversations'), data.stats.totalConversations.toString(), t('yourYearWithFerni.statTotal'))}
-            ${renderStatCard(t('yourYearWithFerni.statDreamsTracked'), data.stats.dreamsTracked.toString(), t('yourYearWithFerni.statGrowing'))}
+            ${data.stats.dreamsTracked > 0 ? renderStatCard(t('yourYearWithFerni.statDreamsTracked'), data.stats.dreamsTracked.toString(), t('yourYearWithFerni.statGrowing')) : ''}
           </section>
 
           <!-- Heat Map -->
