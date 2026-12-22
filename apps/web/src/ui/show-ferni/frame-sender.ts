@@ -48,6 +48,8 @@ export function fitWithin(width: number, height: number, max = MAX_FRAME_SIDE): 
   return [Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale))];
 }
 
+let canvas: HTMLCanvasElement | null = null;
+
 function toJpeg(canvas: HTMLCanvasElement, quality: number): Promise<Blob | null> {
   return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
 }
@@ -56,9 +58,9 @@ function toJpeg(canvas: HTMLCanvasElement, quality: number): Promise<Blob | null
 export async function captureFrame(video: HTMLVideoElement): Promise<Uint8Array | null> {
   if (!video.videoWidth || !video.videoHeight) return null;
   const [width, height] = fitWithin(video.videoWidth, video.videoHeight);
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
+  canvas ??= document.createElement('canvas'); // one canvas for the whole share, not one a frame
+  if (canvas.width !== width) canvas.width = width;
+  if (canvas.height !== height) canvas.height = height;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
   ctx.drawImage(video, 0, 0, width, height);
