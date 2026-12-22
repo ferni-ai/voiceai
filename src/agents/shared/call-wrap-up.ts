@@ -92,12 +92,12 @@ import {
 
 const log = createLogger({ module: 'call-wrap-up' });
 
-function callWrapUpEnabled(env: Env = process.env): boolean {
+export function callWrapUpEnabled(env: Env = process.env): boolean {
   return flagOn('CALL_WRAP_UP', env);
 }
 
 /** GOODBYE_ENDS_CALL: a goodbye ends the call without waiting on the model (default on). */
-function goodbyeEndsCallEnabled(env: Env = process.env): boolean {
+export function goodbyeEndsCallEnabled(env: Env = process.env): boolean {
   return flagOn('GOODBYE_ENDS_CALL', env);
 }
 
@@ -319,7 +319,7 @@ export const MOVED_END_MS = 300;
  * them talking on the phone, which must not reopen it. Crisis risk on the call
  * still holds it open; a minor-care hold doesn't, since they're with Ferni on the phone.
  */
-function attachPhoneMoveEnd(
+export function attachPhoneMoveEnd(
   session: object,
   call: Pick<WrapUpCall, 'sessionId' | 'roomName' | 'callerInRoom' | 'hangUp' | 'setTimer'>
 ): void {

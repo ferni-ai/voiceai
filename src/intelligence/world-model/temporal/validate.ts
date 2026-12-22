@@ -12,10 +12,10 @@
 import { isCrisisText } from '../crisis-filter.js';
 import { isDay, type SubjectKind, type WorldObservation } from './types.js';
 
-const MAX_SUBJECT_CHARS = 80;
-const MAX_ATTRIBUTE_CHARS = 40;
+export const MAX_SUBJECT_CHARS = 80;
+export const MAX_ATTRIBUTE_CHARS = 40;
 export const MAX_VALUE_CHARS = 200;
-const MAX_QUOTE_CHARS = 280;
+export const MAX_QUOTE_CHARS = 280;
 
 const KINDS: ReadonlySet<string> = new Set<SubjectKind>(['person', 'self', 'goal', 'situation']);
 const NOT_SOMEONE =
