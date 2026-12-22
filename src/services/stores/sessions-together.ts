@@ -224,10 +224,23 @@ export async function getSessionsTogether(
   ).firstAt;
   if (first && (!value.firstAt || first < value.firstAt)) value.firstAt = first;
   const counted = flagOn('SESSIONS_BEFORE_CALL_RECORD')
-    ? withEarlierSummaries(value, await summaryStartsBefore(userId, value.firstAt), timeZone)
+    ? withEarlierSummaries(value, await earlierStartsOrNone(userId, value.firstAt), timeZone)
     : value;
   cache.set(key, { at: Date.now(), value: counted });
   return counted;
+}
+
+/** The earlier summaries add to the count; if they can't be read, count the call record alone. */
+async function earlierStartsOrNone(userId: string, firstCall?: Date): Promise<number[]> {
+  try {
+    return await summaryStartsBefore(userId, firstCall);
+  } catch (error) {
+    getLogger().warn(
+      { error: error instanceof Error ? error.message : String(error) },
+      'Sessions together: earlier summaries unreadable, counting the call record only'
+    );
+    return [];
+  }
 }
 
 /** When each call before the first stored one began, from its summary (ISO timestamp). */

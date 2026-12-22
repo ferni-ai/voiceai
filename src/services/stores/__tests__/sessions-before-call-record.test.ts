@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const DAY = 24 * 60 * 60 * 1000;
 let calls: Array<Record<string, unknown>> = [];
 let summaries: string[] = [];
+let summariesFail = false;
 
 vi.mock('../../../utils/firestore-utils.js', () => ({
   getFirestoreDb: () => ({
@@ -21,11 +22,14 @@ vi.mock('../../../utils/firestore-utils.js', () => ({
               select: () => query,
               orderBy: () => query,
               limit: () => query,
-              get: async () => ({
-                docs: summaries
-                  .filter((t) => Date.parse(t) < before)
-                  .map((timestamp) => ({ data: () => ({ timestamp }) })),
-              }),
+              get: async () => {
+                if (summariesFail) throw new Error('read failed');
+                return {
+                  docs: summaries
+                    .filter((t) => Date.parse(t) < before)
+                    .map((timestamp) => ({ data: () => ({ timestamp }) })),
+                };
+              },
             };
             return query;
           }
@@ -52,6 +56,7 @@ const isoDaysAgo = (n: number) => new Date(Date.now() - n * DAY).toISOString();
 
 beforeEach(() => {
   clearSessionsTogetherCache();
+  summariesFail = false;
   calls = [callDaysAgo(70), callDaysAgo(10)];
   // Two calls from before the record, plus summaries of the two recorded calls
   summaries = [isoDaysAgo(360), isoDaysAgo(300), isoDaysAgo(70), isoDaysAgo(10)];
@@ -90,5 +95,11 @@ describe('sessions before the call record', () => {
     const together = await getSessionsTogether('u1');
     expect(together.count).toBe(2);
     expect(together.lastAt).toBeDefined();
+  });
+
+  it('counts the call record alone when the summaries cannot be read', async () => {
+    vi.stubEnv('SESSIONS_BEFORE_CALL_RECORD', 'on');
+    summariesFail = true;
+    expect((await getSessionsTogether('u1')).count).toBe(2);
   });
 });
