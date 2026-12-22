@@ -1004,11 +1004,6 @@
       "count": 1
     }
   },
-  "src/tools/domains/finance/financial-habits.ts": {
-    "no-useless-assignment": {
-      "count": 1
-    }
-  },
   "src/tools/domains/grief/index.ts": {
     "no-useless-assignment": {
       "count": 5
