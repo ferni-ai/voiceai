@@ -47,6 +47,12 @@ const ROW_TO_TITLE: Array<[string, string]> = [
   ['menu.items.wellbeingDashboard', 'wellbeing.stateOfMe'],
   ['menu.mobileSheet.actions.settings', 'menu.title'],
   ['menu.mobileSheet.actions.calendar', 'calendarView.whatsAhead'],
+  // 2026-12-21 sweep: these opened "Scheduled Outreach", "Your Year with Ferni",
+  // "Little things I remember" and "Trust & Growth" under a sentence-case menu
+  ['menu.items.outreachSchedule', 'outreachSchedule.title'],
+  ['menu.items.yourYear', 'yourYearWithFerni.title'],
+  ['ferniCare.whatIDoForYou', 'ferniCare.title'],
+  ['menu.items.trustDashboard', 'trustDashboard.trustGrowth'],
 ];
 
 describe.each(ENGLISH)('%s', (name) => {
