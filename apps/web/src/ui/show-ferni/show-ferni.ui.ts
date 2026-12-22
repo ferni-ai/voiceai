@@ -62,7 +62,9 @@ function buildPanel(source: FrameSource): { panel: HTMLElement; video: HTMLVideo
   panel.setAttribute('role', 'region');
   panel.setAttribute(
     'aria-label',
-    t(source === 'screen' ? 'showFerni.sharingScreen' : 'showFerni.sharingCamera')
+    t(source === 'screen' ? 'showFerni.sharingScreen' : 'showFerni.sharingCamera', {
+      name: 'Ferni',
+    })
   );
   const video = document.createElement('video');
   video.muted = true;
@@ -123,7 +125,7 @@ function showChooser(): void {
   row.id = CHOOSER_ID;
   row.className = 'show-ferni-chooser';
   row.setAttribute('role', 'group');
-  row.setAttribute('aria-label', t('showFerni.choose'));
+  row.setAttribute('aria-label', t('showFerni.choose', { name: 'Ferni' }));
   for (const source of ['camera', 'screen'] as const) {
     const pick = document.createElement('button');
     pick.type = 'button';

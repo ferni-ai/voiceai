@@ -11402,11 +11402,11 @@
   },
   "showFerni": {
     "button": "Show {name} something",
-    "choose": "What should Ferni see?",
+    "choose": "What should {name} see?",
     "camera": "Camera",
     "screen": "My screen",
     "stop": "Stop sharing",
-    "sharingCamera": "Ferni can see your camera",
-    "sharingScreen": "Ferni can see your screen"
+    "sharingCamera": "{name} can see your camera",
+    "sharingScreen": "{name} can see your screen"
   }
 }
