@@ -48,6 +48,13 @@ export interface ApnsAlert {
   recipient?: string;
 }
 
+interface ApnsLiveActivityStart {
+  attributesType: string;
+  attributes: Record<string, unknown>;
+  contentState: Record<string, unknown>;
+  alert?: { title: string; body: string };
+}
+
 export interface ApnsResult {
   ok: boolean;
   status: number;
@@ -148,26 +155,67 @@ export class ApnsSender {
 
   /** Send one alert to one device. Never throws: a failure is an ApnsResult. */
   async send(device: ApnsDevice, alert: ApnsAlert): Promise<ApnsResult> {
+    return this.post(
+      device,
+      {
+        'apns-topic': this.config.topic,
+        'apns-push-type': 'alert',
+        'apns-priority': '10',
+        'apns-expiration': String(Math.floor(this.now() / 1000) + 24 * 3600),
+      },
+      {
+        aps: {
+          alert: { title: alert.title, body: alert.body },
+          sound: 'default',
+          ...(alert.threadId && { 'thread-id': alert.threadId }),
+        },
+        ...(alert.recipient && { r: alert.recipient }),
+        ...(alert.data && { data: alert.data }),
+      }
+    );
+  }
+
+  /** Start a Live Activity remotely using an ActivityKit push-to-start token. Never throws. */
+  async sendLiveActivityStart(
+    device: ApnsDevice,
+    start: ApnsLiveActivityStart
+  ): Promise<ApnsResult> {
+    const nowSeconds = Math.floor(this.now() / 1000);
+    return this.post(
+      device,
+      {
+        'apns-topic': `${this.config.topic}.push-type.liveactivity`,
+        'apns-push-type': 'liveactivity',
+        'apns-priority': '10',
+        'apns-expiration': String(nowSeconds + 3600),
+      },
+      {
+        aps: {
+          timestamp: nowSeconds,
+          event: 'start',
+          'attributes-type': start.attributesType,
+          attributes: start.attributes,
+          'content-state': start.contentState,
+          ...(start.alert && { alert: start.alert }),
+        },
+      }
+    );
+  }
+
+  private async post(
+    device: ApnsDevice,
+    extraHeaders: Record<string, string>,
+    payload: Record<string, unknown>
+  ): Promise<ApnsResult> {
     try {
       const res = await this.transport({
         origin: this.origins[device.environment],
         path: `/3/device/${device.token}`,
         headers: {
           authorization: `bearer ${await this.bearer()}`,
-          'apns-topic': this.config.topic,
-          'apns-push-type': 'alert',
-          'apns-priority': '10',
-          'apns-expiration': String(Math.floor(this.now() / 1000) + 24 * 3600),
+          ...extraHeaders,
         },
-        body: JSON.stringify({
-          aps: {
-            alert: { title: alert.title, body: alert.body },
-            sound: 'default',
-            ...(alert.threadId && { 'thread-id': alert.threadId }),
-          },
-          ...(alert.recipient && { r: alert.recipient }),
-          ...(alert.data && { data: alert.data }),
-        }),
+        body: JSON.stringify(payload),
       });
       if (res.status === 200) return { ok: true, status: 200, dead: false };
       const reason = parseReason(res.body);

@@ -71,6 +71,21 @@ export function earlyOpeningWaitMs(
   return Number.isFinite(ms) && ms >= 0 ? ms : fallback;
 }
 
+/**
+ * Delay-aware fallback wait on consecutive turns under `PREEMPTIVE_SUBSECOND_BRIDGE=on`.
+ * Instead of unconditionally skipping every other turn (leaving alternating slow turns at
+ * 1.1-1.4 s), wait 260 ms after commit and only play a non-repeating clip if reply text and
+ * audio still have not arrived. Fast replies (<260 ms) stay completely clean.
+ */
+export function earlyConsecutiveSlowWaitMs(
+  env: Record<string, string | undefined> = process.env
+): number | undefined {
+  if (env.TURN_OPENING_SOUND !== 'early' || !flagOn('PREEMPTIVE_SUBSECOND_BRIDGE', env)) {
+    return undefined;
+  }
+  return 260;
+}
+
 const LAUGH = /\b(?:ha(?:ha)+|hah|lol|lmao)\b|\[laugh/i;
 const GRIEF = /\b(?:died|passed away|funeral|cancer|diagnos\w*|miscarriage|hospice)\b/i;
 const GOOD =
@@ -101,7 +116,7 @@ export function earlyOpeningClip(
           ? ['Oof', 'Mm']
           : question
             ? words.length > 4
-              ? ['Hmm']
+              ? ['Hmm', 'Mm']
               : []
             : ['Mm', 'Yeah'];
   return options.find((clip) => clip !== lastClip) ?? null;
@@ -135,6 +150,12 @@ export interface EarlyOpening {
    * out, and the reply comes up to ~2.5 s later, so the "Mm" reads as a cut-in, then dead air.
    */
   replyHeld?: () => boolean;
+  /**
+   * Optional delay-aware wait (ms) for a turn right after an opened turn: instead of skipping
+   * unconditionally, wait this long and play a non-repeating clip only if reply text and audio
+   * still have not arrived (keeps fast consecutive turns clean and slow ones sub-700 ms).
+   */
+  consecutiveSlowWaitMs?: number;
   /** Logged with each early clip and skip, so a night's logs can join them to the hold's lines. */
   sessionId?: string;
 }
@@ -226,9 +247,11 @@ export function attachTurnOpeningSound(
     userStartedAt = Date.now();
     cancel();
   };
-  const playEarly = (thinkingAt: number, skipTurn: boolean): void => {
-    // Words already at TTS mean audio in ~120 ms: a clip would only delay it.
-    if (!early || skipTurn || early.replyTextSince(userStartedAt)) return;
+  const playEarly = (thinkingAt: number, skipTurn: boolean, consecutiveFallback: boolean): void => {
+    // Words already at TTS *after* commit mean audio in ~120 ms: a clip would only delay it.
+    // Check from `thinkingAt` (not `userStartedAt`) so pre-commit speculative/preemptive tokens
+    // that arrived while the caller was still speaking never suppress TURN_OPENING_EARLY.
+    if (!early || (skipTurn && !consecutiveFallback) || early.replyTextSince(thinkingAt)) return;
     if (slowSoundBlocksEarly(session)) return; // one sound a turn (opening-sound-ledger.ts)
     // Not right after a backchannel either: "mm-hm ... Mm".
     if (Date.now() - clips.lastPlayedAt() < TURN_OPENING.afterBackchannelMs) return;
@@ -258,6 +281,7 @@ export function attachTurnOpeningSound(
         afterCommitMs: Date.now() - thinkingAt,
         clipMs,
         wireMs,
+        ...(consecutiveFallback ? { consecutiveFallback: true } : {}),
       },
       'TURN_OPENING_EARLY'
     );
@@ -269,9 +293,18 @@ export function attachTurnOpeningSound(
     // Early mode opens a caller's turn once: never again after a tool call.
     if (early && userStartedAt === lastThinkingTurn) return;
     lastThinkingTurn = userStartedAt;
-    // ...and a turn after one with a clip never gets one, however it ends.
+    // A turn after one with a clip normally skips; when consecutiveSlowWaitMs is set, wait
+    // longer and only play a non-repeating clip if the reply is still genuinely slow.
     const skipTurn = early !== undefined && playedLastTurn;
+    const consecutiveFallback =
+      skipTurn &&
+      typeof early?.consecutiveSlowWaitMs === 'number' &&
+      Number.isFinite(early.consecutiveSlowWaitMs) &&
+      early.consecutiveSlowWaitMs > 0;
     if (early) playedLastTurn = false;
+    const waitMs = consecutiveFallback
+      ? (early?.consecutiveSlowWaitMs ?? TURN_OPENING.waitMs)
+      : (early?.waitMs ?? TURN_OPENING.waitMs);
     timer = setTimeout(() => {
       timer = null;
       if (userSpeaking) return;
@@ -280,9 +313,10 @@ export function attachTurnOpeningSound(
         return;
       }
       // The reply's audio exists already; its playback is about to start.
-      if (replyAudioSince(userStartedAt)) return;
+      // In early mode, ignore pre-commit speculative frames produced before `thinkingAt`.
+      if (replyAudioSince(early ? thinkingAt : userStartedAt)) return;
       if (early) {
-        playEarly(thinkingAt, skipTurn);
+        playEarly(thinkingAt, skipTurn, consecutiveFallback);
         return;
       }
       const text = turnOpeningClip({
@@ -295,7 +329,7 @@ export function attachTurnOpeningSound(
       if (!playedLastTurn) return;
       openerPlayedAt = Date.now();
       log.info({ text: replyForLog(text) }, 'turn opening clip played');
-    }, early?.waitMs ?? TURN_OPENING.waitMs);
+    }, waitMs);
   };
   session.on('agent_state_changed', onState);
   session.on('user_state_changed', onUserState);

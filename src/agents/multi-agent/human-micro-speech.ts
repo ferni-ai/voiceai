@@ -186,7 +186,7 @@ export function buildHumanMicroSpeechDirective(params: {
   const wordCount = clean.split(/\s+/).filter(Boolean).length;
   const fragmented = wordCount < 6 || isIncompleteMidThoughtClause(clean);
   const allowHesitation = allowHesitationPromptOnTurn(params.turnIndex, clean, env);
-  const baseCue = `Voice cadence (${voiceStyle}): ${elasticLength}. ${resolveMicroTexture(mood, livingTexture, params.turnIndex, allowHesitation, fragmented)} ${questionNote} ${beyondFrontier.cue}`;
-  const cue = delightNote ? `${baseCue} ${delightNote}` : baseCue;
+  const baseCue = `Voice cadence (${voiceStyle}): ${elasticLength}. ${resolveMicroTexture(mood, livingTexture, params.turnIndex, allowHesitation, fragmented)} ${questionNote}`;
+  const cue = [baseCue, beyondFrontier?.cue, delightNote].filter(Boolean).join(' ');
   return { cue, mood, allowLaughterTag: mood === 'playful', suppressTrailingQuestion };
 }

@@ -62,8 +62,6 @@ export interface TeamInsightsCssTokens {
   c9: string;
   c10: string;
   c11: string;
-  c12: string;
-  c13: string;
   c14: string;
   c15: string;
   c16: string;
@@ -77,6 +75,7 @@ export interface TeamInsightsCssTokens {
   s1: string;
   s2: string;
   s3: string;
+  s4: string;
   d1: string;
   d2: string;
   d3: string;

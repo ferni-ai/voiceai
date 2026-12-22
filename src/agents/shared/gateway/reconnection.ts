@@ -6,11 +6,12 @@
  */
 
 import { voice } from '@livekit/agents';
+import { errorClass } from '../../../utils/error-class.js';
 import { getLogger } from '../../../utils/safe-logger.js';
 import {
-  coordinatedSay,
   coordinatedSayId,
   dropQueuedSpeech,
+  routeSpeech,
   SpeechPriority,
 } from '../../../speech/coordination/index.js';
 import { flagOn } from '../../../config/env-flag.js';
@@ -43,7 +44,7 @@ const sessionObjects = new Map<string, voice.AgentSession>();
 const reconnectionAttempts = new Map<string, { count: number; lastAttempt: number }>();
 const MAX_RECONNECTION_ATTEMPTS = 2;
 const RECONNECTION_COOLDOWN_MS = 30_000; // 30s between reconnection attempts
-/** Calls whose step-away exit was held and that have heard STILL_HERE_LINE (once per call). */
+/** Calls whose STILL_HERE_LINE was accepted: once per call, and a refused say is tried again. */
 const stillHereSaid = new Set<string>();
 
 /** Callbacks for session registration - set by main gateway to avoid circular imports */
@@ -263,15 +264,22 @@ export async function triggerGracefulExit(sessionId: string): Promise<void> {
 const neverDrop = () => ({ priority: SpeechPriority.CRISIS, maxAge: Number.POSITIVE_INFINITY });
 
 /** The step-away exit was held: Ferni stays, saying STILL_HERE_LINE once per call. */
-function stayOnTheLine(sessionId: string): void {
+async function stayOnTheLine(sessionId: string): Promise<void> {
   if (stillHereSaid.has(sessionId)) return;
+  // Marked while the say is pending, so a second hold cannot queue it twice
   stillHereSaid.add(sessionId);
+  let accepted = false;
   try {
-    coordinatedSay(sessionId, STILL_HERE_LINE, {
+    ({ accepted } = await routeSpeech(sessionId, STILL_HERE_LINE, {
+      source: 'direct',
       allowInterruptions: true,
       ...(flagOn('CRISIS_LINE_NEVER_DROP') && neverDrop()),
-    });
+    }));
   } catch (err) {
-    log.error({ error: String(err), sessionId }, '👋 [GATEWAY] Still-here line failed');
+    log.error({ error: errorClass(err), sessionId }, '👋 [GATEWAY] Still-here line failed');
+  }
+  if (!accepted) {
+    stillHereSaid.delete(sessionId); // the next hold of this call tries again (#4542)
+    log.warn({ sessionId }, '👋 [GATEWAY] Still-here line not accepted; the next hold retries it');
   }
 }
