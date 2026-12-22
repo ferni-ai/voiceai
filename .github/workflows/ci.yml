@@ -532,8 +532,8 @@ jobs:
 
       # Same gap outside scripts/ci: unit tests that walk the repo (readdirSync, globs,
       # git ls-files) guard files they never import. #5743 passed its PR, then failed
-      # 14 merge groups in 13 h on node-code-no-firebase-client.test.ts. ~80 files,
-      # ~90 s. Picked by scripts/ci/repo-scanner-tests.ts, pinned by its test.
+      # 14 merge groups in 13 h on node-code-no-firebase-client.test.ts. ~105 files,
+      # 30-90 s. Picked by scripts/ci/repo-scanner-tests.ts, pinned by its test.
       - name: Run the repo-scanning unit tests
         if: env.FULL_SUITE != 'true' && matrix.shard == 1
         run: node --experimental-strip-types scripts/ci/repo-scanner-tests.ts --run

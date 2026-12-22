@@ -12,7 +12,7 @@
  *
  * A test counts when its source both enumerates files and reaches past its own
  * folder to the repo root. scripts/ci/ and src/__tests__/decisions/ are left out:
- * ci.yml already runs both on every PR. About 80 files, ~90 s on one runner.
+ * ci.yml already runs both on every PR. About 105 files, 30-90 s on one runner.
  *
  * Usage: node --experimental-strip-types scripts/ci/repo-scanner-tests.ts [--run]
  *   prints the files, or with --run hands them to vitest (unit config).
@@ -22,12 +22,26 @@ import { readFileSync } from 'node:fs';
 
 /** Lists, walks or globs files. */
 const ENUMERATES = /readdirSync|globSync|readdir\(|ls-files|'git'|walk[A-Za-z]*\(/;
-/** Reaches the repo root, not just a fixture beside the test. */
-const REACHES_ROOT =
-  /process\.cwd\(\)|repoRoot|REPO_ROOT|\bROOT\b|\.\.\/\.\.\/\.\.|ls-files|rev-parse/;
+/**
+ * Reaches past the test's own folder (a root, src/, a parent two up, a cwd-relative source
+ * folder), not just a fixture beside the test. Verifier, 2026-12-22: `SRC = join(__dirname,
+ * '..', '..')` and `readdirSync('src/services/safety')` (a cwd-relative path) walk the tree as much as ROOT does.
+ */
+const REACHES_ROOT = new RegExp(
+  [
+    String.raw`process\.cwd\(\)`,
+    String.raw`repoRoot|REPO_ROOT|\bROOT\b|\bSRC\b`,
+    String.raw`\.\.\/\.\.`,
+    String.raw`__dirname,\s*['"]\.\.['"]`,
+    String.raw`ls-files|rev-parse`,
+    String.raw`['"](?:src|scripts|apps|packages|tests|docs|\.github)\/[\w@./-]*['"]`,
+  ].join('|')
+);
 /** Unit test files (vitest.config.unit.ts includes; vitest drops any it excludes). */
 const UNIT_TEST =
   /^(src\/.*__tests__\/.*\.test\.ts|scripts\/.*__tests__\/.*\.test\.(ts|mjs)|scripts\/.*\.test\.mjs)$/;
+/** What vitest.config.unit.ts excludes from those (emulator, integration, src/tests but voice-eval). */
+const NOT_UNIT = /\.emulator\.test\.|\.integration\.test\.ts$|^src\/tests\/(?!voice-eval\/)/;
 /** Run on every PR by their own ci.yml steps already. */
 const ALREADY_RUN = /^(scripts\/ci\/|src\/__tests__\/decisions\/)/;
 
@@ -39,7 +53,7 @@ export function isRepoScanner(source: string): boolean {
 /** The repo-scanning unit test files among `paths`, read through `read`. */
 export function repoScannerTests(paths: string[], read: (path: string) => string): string[] {
   return paths
-    .filter((p) => UNIT_TEST.test(p) && !ALREADY_RUN.test(p))
+    .filter((p) => UNIT_TEST.test(p) && !NOT_UNIT.test(p) && !ALREADY_RUN.test(p))
     .filter((p) => isRepoScanner(read(p)))
     .sort();
 }

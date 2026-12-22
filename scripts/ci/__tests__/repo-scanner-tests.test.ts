@@ -47,6 +47,28 @@ describe('repo-scanning unit tests', () => {
     expect(repoScannerTests([path], (p) => readFileSync(join(ROOT, p), 'utf8'))).toEqual([path]);
   });
 
+  it('picks walkers whose root is SRC, a parent two up, or a cwd-relative source folder', () => {
+    // The verifier's misses (2026-12-22): each walks source as text, none uses ROOT.
+    const paths = [
+      'src/services/safety/__tests__/crisis-guided-line-floor.test.ts',
+      'src/api/__tests__/typed-crisis-guidance-last.test.ts',
+      'src/api/__tests__/auth-guards-awaited.test.ts',
+    ];
+    expect(repoScannerTests(paths, (p) => readFileSync(join(ROOT, p), 'utf8'))).toEqual(
+      [...paths].sort()
+    );
+  });
+
+  it('leaves out what the unit config excludes', () => {
+    const scanner = 'readdirSync(ROOT)';
+    const paths = [
+      'src/a/__tests__/x.emulator.test.ts',
+      'src/a/__tests__/y.integration.test.ts',
+      'src/tests/__tests__/z.test.ts',
+    ];
+    expect(repoScannerTests(paths, () => scanner)).toEqual([]);
+  });
+
   it('ci.yml runs them on every pull request, on shard 1, never soft', () => {
     const step = unitShardStep(readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8'), STEP);
     const field = (key: string): string | undefined =>
