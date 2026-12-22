@@ -34,6 +34,7 @@
 
 import type { llm } from '@livekit/agents';
 
+import { flagOn } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { TURN_CONTEXT_HEADER } from '../multi-agent/turn-context-header.js';
 
@@ -203,8 +204,9 @@ export function correctionNotesFor(
   const earlier = carried.filter((c) => !said.startsWith(c)).reverse();
   if (correcting) log.info({ carried: carried.length }, 'CORRECTION_REPAIR');
   const friend = env.FRIEND_REPAIR === 'on';
+  const effectiveScriptFree = scriptFree || flagOn('DE_SCRIPTED_VOICE_CUES', env);
   return [
-    correcting ? correctionNote(said, friend, scriptFree) : '',
+    correcting ? correctionNote(said, friend, effectiveScriptFree) : '',
     earlier.length ? settledNote(earlier) : '',
   ]
     .filter(Boolean)
