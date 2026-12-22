@@ -30,7 +30,7 @@ export type WarningType =
 
 export type WarningSeverity = 'watch' | 'concern' | 'urgent';
 
-interface WarningSignal {
+export interface WarningSignal {
   signal: string;
   weight: number; // 0-1
   observation: string;
@@ -65,7 +65,7 @@ export interface EarlyWarning {
   wasAccurate?: boolean; // Feedback on past warnings
 }
 
-interface WarningPattern {
+export interface WarningPattern {
   type: WarningType;
   signals: Array<{
     signal: string;
@@ -85,7 +85,7 @@ export interface ConversationData {
   daysSinceLastSession?: number;
 }
 
-interface WarningHistory {
+export interface WarningHistory {
   userId: string;
   warnings: EarlyWarning[];
   lastChecked: Date;
@@ -652,7 +652,7 @@ export function checkWarnings(
 /**
  * Get active warnings for a user.
  */
-function getActiveWarnings(userId: string): EarlyWarning[] {
+export function getActiveWarnings(userId: string): EarlyWarning[] {
   const history = warningHistories.get(userId);
   if (!history) return [];
 
@@ -671,7 +671,11 @@ export function getWarningContextInjection(userId: string): string {
 /**
  * Record feedback on warning accuracy.
  */
-function recordWarningFeedback(userId: string, warningId: string, wasAccurate: boolean): void {
+export function recordWarningFeedback(
+  userId: string,
+  warningId: string,
+  wasAccurate: boolean
+): void {
   const history = warningHistories.get(userId);
   if (!history) return;
 
@@ -691,7 +695,7 @@ function recordWarningFeedback(userId: string, warningId: string, wasAccurate: b
 /**
  * Get crisis resources.
  */
-function getCrisisResources(): {
+export function getCrisisResources(): {
   hotlines: Array<{ name: string; number: string; country: string }>;
   text: Array<{ name: string; number: string; country: string }>;
   online: Array<{ name: string; url: string }>;
@@ -748,7 +752,7 @@ function selectRecommendations(all: string[], severity: WarningSeverity): string
 // EXPORTS
 // ============================================================================
 
-const earlyWarning = {
+export const earlyWarning = {
   check: checkWarnings,
   getActive: getActiveWarnings,
   getContextInjection: getWarningContextInjection,

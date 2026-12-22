@@ -53,7 +53,7 @@ import {
 const log = createLogger({ module: 'ResumeAfterDrop' });
 
 /** A call whose last turn is older than this is a new call, not a drop. */
-const RESUME_WINDOW_MS = 2 * 60_000;
+export const RESUME_WINDOW_MS = 2 * 60_000;
 /** How many of the dropped call's turns go back into the history. */
 export const RESTORED_TURNS = 12;
 /** Pods' clocks differ a little: a last turn this far "in the future" still counts. */
@@ -88,7 +88,9 @@ function callerLinesReadAsRisk(
   }
 }
 
-function resumeAfterDropMode(env: Record<string, string | undefined> = process.env): boolean {
+export function resumeAfterDropMode(
+  env: Record<string, string | undefined> = process.env
+): boolean {
   return flagOn('RESUME_AFTER_DROP', env);
 }
 
@@ -163,7 +165,7 @@ function speakable(text: string): string {
 }
 
 /** The system note after the restored turns, so the model never denies the drop. */
-function resumeNote(call: DroppedCall): string {
+export function resumeNote(call: DroppedCall): string {
   return (
     `[RESUMED CALL] The messages above are from this same call, before your side of the line ` +
     `dropped about ${call.secondsAgo} seconds ago. The caller was just put back through to you. ` +
@@ -183,7 +185,7 @@ export interface HistoryAgent {
 }
 
 /** Put the dropped call's turns, then the resume note, into the agent's history. */
-async function restoreDroppedTurns(agent: HistoryAgent, call: DroppedCall): Promise<void> {
+export async function restoreDroppedTurns(agent: HistoryAgent, call: DroppedCall): Promise<void> {
   await restoreTurns(agent, call.turns, resumeNote(call));
 }
 
@@ -236,7 +238,7 @@ async function movedTurns(
  * whether this call was moved from the app (it then is never read as a drop),
  * and how many turns went back.
  */
-async function restoreMovedTurns(
+export async function restoreMovedTurns(
   sessionId: string,
   agent: HistoryAgent | undefined,
   now: number = Date.now()
@@ -291,7 +293,7 @@ export function reconnectFallback(call: DroppedCall): string {
     : 'Sorry, I dropped for a second. Where were we?';
 }
 
-const RECONNECT_DIRECTION =
+export const RECONNECT_DIRECTION =
   'Your side of the call dropped for a few seconds and they were just put back through to you. Say sorry, you dropped for a second, then pick up where you left off in a few words, naming what they were last telling you. Use only the facts. One or two short sentences, no exclamation marks.';
 
 type GreetingUserData = Parameters<typeof directedGreeting>[2];

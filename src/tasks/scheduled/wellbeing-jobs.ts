@@ -144,7 +144,7 @@ async function generateANTReport(userId: string): Promise<ANTReport | null> {
 /**
  * Run weekly ANT reports for all users
  */
-async function runWeeklyANTReports(): Promise<{
+export async function runWeeklyANTReports(): Promise<{
   processed: number;
   reports: number;
   errors: number;
@@ -211,7 +211,7 @@ interface WarningCheckResult {
 /**
  * Run daily early warning checks for all users
  */
-async function runDailyWarningChecks(): Promise<{
+export async function runDailyWarningChecks(): Promise<{
   processed: number;
   warnings: number;
   urgent: number;
@@ -276,7 +276,7 @@ async function runDailyWarningChecks(): Promise<{
 /**
  * Aggregate wisdom patterns from population
  */
-async function runWisdomAggregation(): Promise<{
+export async function runWisdomAggregation(): Promise<{
   patternsDiscovered: number;
   insightsGenerated: number;
 }> {
@@ -310,7 +310,7 @@ async function runWisdomAggregation(): Promise<{
 /**
  * Send gentle nudges to users who haven't checked in
  */
-async function runCheckInNudges(): Promise<{
+export async function runCheckInNudges(): Promise<{
   eligible: number;
   nudged: number;
 }> {
@@ -546,7 +546,7 @@ async function triggerCheckInNudge(userId: string, daysSince: number): Promise<v
 /**
  * Run a specific job by name
  */
-async function runJob(jobName: string): Promise<unknown> {
+export async function runJob(jobName: string): Promise<unknown> {
   const job = JOBS[jobName];
   if (!job) {
     throw new Error(`Unknown job: ${jobName}`);
@@ -578,14 +578,14 @@ async function runJob(jobName: string): Promise<unknown> {
 /**
  * Get all job configurations
  */
-function getJobConfigs(): Record<string, JobConfig> {
+export function getJobConfigs(): Record<string, JobConfig> {
   return { ...JOBS };
 }
 
 /**
  * Enable/disable a job
  */
-function setJobEnabled(jobName: string, enabled: boolean): void {
+export function setJobEnabled(jobName: string, enabled: boolean): void {
   if (JOBS[jobName]) {
     JOBS[jobName].enabled = enabled;
     log.info({ jobName, enabled }, 'Job enabled state updated');
