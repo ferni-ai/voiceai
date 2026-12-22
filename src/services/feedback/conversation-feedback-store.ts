@@ -142,7 +142,7 @@ export async function recordFeedbackReaction(
 /**
  * Mark a feedback prompt as skipped (auto-hidden without response).
  */
-async function markFeedbackSkipped(
+export async function markFeedbackSkipped(
   feedbackId: string,
   userId: string
 ): Promise<{ ok: true } | { ok: false; reason: string }> {
@@ -359,7 +359,7 @@ export async function calculateUserFeedbackStats(
 // EXPORTS
 // ============================================================================
 
-const conversationFeedbackStore = {
+export const conversationFeedbackStore = {
   createPrompt: createFeedbackPrompt,
   recordReaction: recordFeedbackReaction,
   markSkipped: markFeedbackSkipped,
