@@ -2,117 +2,69 @@
  * Generate Reply Gateway
  *
  * SINGLE POINT OF ENTRY for all generateReply calls.
- *
- * This module solves multiple architectural problems:
- * 1. Session readiness - verifies Gemini is ready before accepting calls
- * 2. Consistent error handling - all calls go through same safeguards
- * 3. Queuing - prevents concurrent calls that overwhelm the API
- * 4. Observability - centralized logging for all LLM interactions
- *
- * NEVER call session.generateReply() directly anywhere else!
- * Always use: gateway.generateReply(session, options)
+ * Composes pre-execution safeguards, speech-aware timeout execution, error
+ * recovery, session prewarm, and backward-compatible gateway re-exports.
  *
  * @module generate-reply-gateway
  */
 
 import { voice } from '@livekit/agents';
+import { TOOL_RESPONSE_TIMEOUT_MS } from '../../config/timeouts.js';
 import { getLogger } from '../../utils/safe-logger.js';
-// E2E Latency tracking - diagnose OpenAI vs TTS vs our code
 import {
-  markLLMRequestSent,
-  markLLMFirstToken,
-  markLLMComplete,
   markAudioStarted,
+  markLLMComplete,
+  markLLMFirstToken,
+  markLLMRequestSent,
 } from './e2e-latency-tracker.js';
-// BETTER THAN HUMAN: Health monitoring for proactive connection management
 import {
-  recordSuccessfulRequest,
-  recordFailedRequest,
-  isConnectionHealthy,
-  shouldAttemptReconnection,
-} from './openai-health-monitor.js';
-// Response Orchestrator - coordinate with SDK state tracking
-import { onGenerationStarted, onGenerationComplete } from './response-orchestrator-state.js';
+  generateReplyBySessionId,
+  registerSessionForReconnection,
+  setReconnectionCallbacks,
+  unregisterSessionForReconnection,
+} from './gateway/reconnection.js';
+import { handleGenerateReplyError } from './gateway/reply-error-handler.js';
 import {
-  resolveSpeculativeExecution,
-  cancelSpeculativeExecution,
-} from './performance/speculative-llm.js';
+  checkCircuitBreakerAndConcurrency,
+  checkSyncEntryGuards,
+  clearActiveResponses,
+  needsActiveResponseClear,
+  waitForHighPriorityReadiness,
+} from './gateway/reply-safeguards.js';
+import { prewarmSession, prewarmSessionAsync } from './gateway/session-prewarm.js';
 import {
-  DEBOUNCE_MS_NORMAL,
-  DEBOUNCE_MS_LOW,
-  RECONNECT_DELAY_MS,
-  RECONNECT_TIMEOUT_MS,
-  GRACEFUL_EXIT_TTS_WAIT_MS,
-  DISCONNECT_DELAY_MS,
-  GATEWAY_BASE_TIMEOUT_MS,
-  GATEWAY_MIN_TIMEOUT_MS,
-  GATEWAY_MAX_TIMEOUT_MS,
-  GATEWAY_TTFB_BUFFER_MS,
-  ACTIVE_RESPONSE_COOLDOWN_MS,
-  WAIT_FOR_READY_MS,
-  INTERRUPT_GRACE_PERIOD_MS,
-  PREWARM_TIMEOUT_MS,
-  CIRCUIT_BREAKER_RESET_MS,
-  TOOL_RESPONSE_TIMEOUT_MS,
-  QUICK_ACK_DELAY_MS,
-} from '../../config/timeouts.js';
-import { extractLLMErrorDetails } from './gateway/error-analysis.js';
-import {
-  getSessionState,
+  cleanupSessionStateInternal,
+  clearPendingLowPriorityResponse,
   getAdaptiveTimeout,
-  recordTTFB,
-  startQuickAckTimer,
+  getGatewayStats,
   getSessionLatencyStats,
+  getSessionState,
+  getSessionStatesMap,
+  hasActiveResponsePending,
+  isSessionActive,
   isSessionReady,
   markSessionReady,
-  waitForSessionReady,
-  isSessionActive,
+  recordTTFB,
   resetSessionState,
-  getGatewayStats,
-  hasActiveResponsePending,
-  clearPendingLowPriorityResponse,
-  cleanupSessionStateInternal,
-  cancelledSessions,
-  getSessionStatesMap,
+  startQuickAckTimer,
+  waitForSessionReady,
 } from './gateway/session-state.js';
-import {
-  registerSessionForReconnection,
-  unregisterSessionForReconnection,
-  generateReplyBySessionId,
-  handleGeminiDeath,
-  triggerGracefulExit,
-  setReconnectionCallbacks,
-} from './gateway/reconnection.js';
-
-export { TOOL_RESPONSE_TIMEOUT_MS };
+import type { GatewayOptions, GatewayResult } from './gateway/types.js';
+import { recordSuccessfulRequest } from './openai-health-monitor.js';
+import { cancelSpeculativeExecution } from './performance/speculative-llm.js';
+import { onGenerationComplete, onGenerationStarted } from './response-orchestrator-state.js';
 
 const log = getLogger();
 
-// Wire reconnection callbacks (avoids circular imports)
 setReconnectionCallbacks({
   onSessionRegistered: () => {},
   onSessionUnregistered: () => {},
 });
 
-// ============================================================================
-// TYPES
-// ============================================================================
-
-import type { GatewayOptions, GatewayResult } from './gateway/types.js';
-import { sayInOwnWords } from '../../speech/direction/index.js';
+export { TOOL_RESPONSE_TIMEOUT_MS, prewarmSession, prewarmSessionAsync };
 export type { GatewayOptions, GatewayResult };
-
-/** Type alias for external consumers */
 export type GenerateReplyOptions = GatewayOptions;
 export type GenerateReplyResult = GatewayResult;
-
-/**
- * After this many consecutive failures, trigger graceful exit instead of leaving user in silence.
- * CRITICAL FIX: Reduced from 5 to 3 - user was stuck in silence for 14 min with 4 failures.
- */
-const GRACEFUL_EXIT_THRESHOLD = 3;
-
-// Re-exports from gateway modules for backward compatibility
 export {
   registerSessionForReconnection,
   unregisterSessionForReconnection,
@@ -130,37 +82,14 @@ export {
   clearPendingLowPriorityResponse,
 };
 
-/**
- * Clean up session state when session ends.
- * Composes internal cleanup with reconnection unregister and speculative execution cancel.
- */
+/** Clean up session state when session ends. */
 export function cleanupSessionState(sessionId: string): void {
   cleanupSessionStateInternal(sessionId);
   unregisterSessionForReconnection(sessionId);
   cancelSpeculativeExecution(sessionId);
 }
 
-
-// ============================================================================
-// MAIN: Generate Reply Gateway
-// ============================================================================
-
-/**
- * Centralized generateReply with all safeguards.
- *
- * @example
- * ```ts
- * const result = await generateReply(session, sessionId, {
- *   instructions: 'Respond naturally',
- *   context: 'silence-handler',
- *   fallbackMessage: "I'm here.",
- * });
- *
- * if (!result.success && result.sessionNotReady) {
- *   // Session not warmed up yet - expected during startup
- * }
- * ```
- */
+/** Centralized generateReply with all safeguards. */
 export async function generateReply(
   session: voice.AgentSession,
   sessionId: string,
@@ -173,378 +102,71 @@ export async function generateReply(
     priority = 'normal',
     waitForPlayout = true,
     fallbackMessage,
-    timeoutMs = 4000, // Reduced from 6000 for human-like response latency
+    timeoutMs = 4000,
   } = options;
 
   const startTime = Date.now();
   const state = getSessionState(sessionId);
   state.stats.totalCalls++;
 
-  // -------------------------------------------------------------------------
-  // SAFEGUARD 0: Debouncing (prevent rapid-fire calls)
-  // Priority-based: high skips, normal=300ms, low=500ms
-  // -------------------------------------------------------------------------
-  const timeSinceLastCall = state.lastCallAt ? Date.now() - state.lastCallAt : Infinity;
-  const debounceMs = priority === 'low' ? DEBOUNCE_MS_LOW : DEBOUNCE_MS_NORMAL;
-  if (timeSinceLastCall < debounceMs && priority !== 'high') {
-    state.stats.debouncedCalls++;
-    log.debug(
-      { sessionId, context, timeSinceLastCall, debounceMs, priority },
-      '⏸️ [GATEWAY] Debouncing rapid call'
-    );
-    return {
-      success: false,
-      usedFallback: false,
-      debounced: true,
-      error: `Debounced: ${timeSinceLastCall}ms < ${debounceMs}ms`,
-      latencyMs: Date.now() - startTime,
-    };
-  }
-  state.lastCallAt = Date.now();
+  const safeguardParams = {
+    session,
+    sessionId,
+    state,
+    context,
+    priority,
+    fallbackMessage,
+    startTime,
+  };
 
-  // -------------------------------------------------------------------------
-  // SAFEGUARD 0.5: Active response error cooldown (FIX Jan 2026)
-  // After receiving "conversation_already_has_active_response" errors,
-  // enforce a cooldown to prevent hammering OpenAI with 17+ rapid requests.
-  // -------------------------------------------------------------------------
-  // Cooldown after active_response error - see config/timeouts.js
-  const timeSinceActiveResponseError = state.lastActiveResponseErrorAt
-    ? Date.now() - state.lastActiveResponseErrorAt
-    : Infinity;
+  // Run synchronous fast-path guards without yielding a microtask before claiming
+  // the in-flight response flags, preventing same-tick concurrent calls from racing.
+  const entryBlocked = checkSyncEntryGuards(safeguardParams);
+  if (entryBlocked) return entryBlocked;
 
-  if (timeSinceActiveResponseError < ACTIVE_RESPONSE_COOLDOWN_MS) {
-    // During cooldown - only allow high priority requests (user spoke)
-    if (priority !== 'high') {
-      state.stats.debouncedCalls++;
-      log.debug(
-        {
-          sessionId,
-          context,
-          priority,
-          timeSinceError: timeSinceActiveResponseError,
-          errorCount: state.activeResponseErrorCount,
-        },
-        '🛑 [GATEWAY] Blocked during active_response cooldown'
-      );
-      return {
-        success: false,
-        usedFallback: false,
-        debounced: true,
-        error: `Active response cooldown: ${timeSinceActiveResponseError}ms < ${ACTIVE_RESPONSE_COOLDOWN_MS}ms`,
-        latencyMs: Date.now() - startTime,
-      };
-    }
-  } else {
-    // Cooldown expired - reset error count
-    if (state.activeResponseErrorCount > 0) {
-      log.debug(
-        { sessionId, previousErrorCount: state.activeResponseErrorCount },
-        '✅ [GATEWAY] Active response cooldown expired, resetting error count'
-      );
-      state.activeResponseErrorCount = 0;
-    }
-  }
-
-  // -------------------------------------------------------------------------
-  // SAFEGUARD 1: Session readiness check
-  // -------------------------------------------------------------------------
   if (!state.isReady) {
-    log.debug(
-      { sessionId, context, isReady: state.isReady },
-      '⏳ [GATEWAY] Session not ready - queueing or rejecting'
-    );
-
-    // For high priority (e.g., user spoke), wait briefly for readiness
-    if (priority === 'high') {
-      const ready = await waitForSessionReady(sessionId, WAIT_FOR_READY_MS);
-      if (!ready) {
-        log.warn({ sessionId, context }, '❌ [GATEWAY] Session not ready after wait');
-        if (fallbackMessage) {
-          try {
-            sayInOwnWords(sessionId, fallbackMessage, `fallback:${context}`, { allowInterruptions: true });
-          } catch {
-            /* ignore */
-          }
-        }
-        return {
-          success: false,
-          usedFallback: !!fallbackMessage,
-          sessionNotReady: true,
-          error: 'Session not ready',
-          latencyMs: Date.now() - startTime,
-        };
-      }
-    } else {
-      // Low/normal priority - skip if not ready
-      state.stats.skippedCalls++;
-      log.debug({ sessionId, context }, '⏭️ [GATEWAY] Skipping - session not ready');
-      return {
-        success: false,
-        usedFallback: false,
-        sessionNotReady: true,
-        skipped: true,
-        error: 'Session not ready (non-blocking skip)',
-        latencyMs: Date.now() - startTime,
-      };
-    }
+    const readyBlocked = await waitForHighPriorityReadiness(safeguardParams);
+    if (readyBlocked) return readyBlocked;
   }
 
-  // -------------------------------------------------------------------------
-  // SAFEGUARD 1.5: Connection health check (Better Than Human)
-  // -------------------------------------------------------------------------
-  if (!isConnectionHealthy(sessionId) && priority === 'high') {
-    log.warn(
-      { sessionId, context },
-      '🏥 [GATEWAY] Connection unhealthy - will attempt request anyway for high priority'
-    );
-    // Continue anyway for high-priority requests - the user spoke and we should try
-    // The health monitor will track the outcome
+  const breakerBlocked = checkCircuitBreakerAndConcurrency(safeguardParams);
+  if (breakerBlocked) return breakerBlocked;
+
+  if (needsActiveResponseClear(safeguardParams)) {
+    await clearActiveResponses(safeguardParams);
   }
 
-  // -------------------------------------------------------------------------
-  // SAFEGUARD 2: Circuit breaker with half-open recovery
-  // -------------------------------------------------------------------------
-  if (state.consecutiveFailures >= 3) {
-    // Track when circuit breaker first opened
-    if (!state.circuitBreakerOpenedAt) {
-      state.circuitBreakerOpenedAt = Date.now();
-    }
-
-    const timeSinceOpen = Date.now() - state.circuitBreakerOpenedAt;
-    const isHalfOpen = timeSinceOpen >= CIRCUIT_BREAKER_RESET_MS;
-
-    if (!isHalfOpen) {
-      const timeUntilRetryMs = CIRCUIT_BREAKER_RESET_MS - timeSinceOpen;
-      log.debug(
-        {
-          sessionId,
-          context,
-          failures: state.consecutiveFailures,
-          timeUntilRetryMs,
-          retrySec: Math.ceil(timeUntilRetryMs / 1000),
-        },
-        `⚡ [GATEWAY] Circuit breaker OPEN - ${context} paused (auto-resets in ${Math.ceil(timeUntilRetryMs / 1000)}s)`
-      );
-      if (fallbackMessage) {
-        try {
-          sayInOwnWords(sessionId, fallbackMessage, `fallback:${context}`, { allowInterruptions: true });
-        } catch {
-          /* ignore */
-        }
-      }
-      return {
-        success: false,
-        usedFallback: !!fallbackMessage,
-        error: 'Circuit breaker open',
-        latencyMs: Date.now() - startTime,
-      };
-    }
-
-    // Half-open: Allow ONE test call through
-    log.info(
-      { sessionId, context, timeSinceOpenMs: timeSinceOpen },
-      '🔄 [GATEWAY] Circuit breaker HALF-OPEN - allowing test call'
-    );
-  }
-
-  // -------------------------------------------------------------------------
-  // SAFEGUARD 3: Concurrent call limit
-  // -------------------------------------------------------------------------
-  if (state.pendingCallCount >= 2) {
-    log.warn(
-      { sessionId, context, pendingCalls: state.pendingCallCount },
-      '🚧 [GATEWAY] Too many pending calls - rejecting'
-    );
-    return {
-      success: false,
-      usedFallback: false,
-      error: 'Too many pending calls',
-      queuePosition: state.pendingCallCount,
-      latencyMs: Date.now() - startTime,
-    };
-  }
-
-  // -------------------------------------------------------------------------
-  // SAFEGUARD 3b: Silence response deduplication (Jan 2026)
-  // Prevents multiple silence responses from queueing up when Gemini is slow.
-  // When Gemini takes >5s to respond, multiple silence checks can queue up
-  // calls that all timeout together, causing cascading unhandled rejections.
-  // -------------------------------------------------------------------------
   const isSilenceContext = context.includes('silence');
-  if (isSilenceContext && state.pendingSilenceResponse) {
-    // Check for stale silence response (>15s = definitely stuck)
-    const silenceAge = state.pendingSilenceResponseAt
-      ? Date.now() - state.pendingSilenceResponseAt
-      : 0;
-    if (silenceAge < 15_000) {
-      log.debug(
-        { sessionId, context, silenceAgeMs: silenceAge },
-        '🤫 [GATEWAY] Silence response already pending - skipping duplicate'
-      );
-      return {
-        success: false,
-        usedFallback: false,
-        error: 'Silence response already pending',
-        skipped: true,
-        latencyMs: Date.now() - startTime,
-      };
-    }
-    // Stale silence response - clear it and allow new one
-    log.warn(
-      { sessionId, context, silenceAgeMs: silenceAge },
-      '🤫 [GATEWAY] Clearing stale silence response flag'
-    );
-    state.pendingSilenceResponse = false;
-    state.pendingSilenceResponseAt = undefined;
-  }
-
-  // -------------------------------------------------------------------------
-  // SAFEGUARD 4: Active response check (ANY priority)
-  // Prevents "conversation_already_has_active_response" errors from OpenAI
-  // FIX: This is a hard block - if a response is active, we MUST interrupt first
-  // -------------------------------------------------------------------------
-  if (state.hasActiveResponse) {
-    const timeSinceActive = state.activeResponseStartedAt
-      ? Date.now() - state.activeResponseStartedAt
-      : 0;
-
-    log.debug(
-      { sessionId, context, priority, timeSinceActive, activeContext: state.activeResponseContext },
-      '🛑 [GATEWAY] Active response detected - interrupting before new request'
-    );
-
-    try {
-      session.interrupt();
-      // FIX (Jan 2026): INCREASED from 350ms to 500ms to ensure OpenAI fully processes the interrupt
-      // OpenAI Realtime API takes significant time to clear the active response state
-      // Per OpenAI docs, must wait for response.done with status 'cancelled' before new response
-      // 350ms was still causing "conversation_already_has_active_response" errors
-      await new Promise((resolve) => setTimeout(resolve, 500));
-    } catch (interruptErr) {
-      log.debug(
-        { error: String(interruptErr) },
-        'Active response interrupt failed (non-critical, continuing anyway)'
-      );
-    }
-
-    // Clear the flag
-    state.hasActiveResponse = false;
-    state.activeResponseStartedAt = undefined;
-    state.activeResponseContext = undefined;
-  }
-
-  // -------------------------------------------------------------------------
-  // SAFEGUARD 4b: User interruption grace period
-  // After user interrupts, wait before creating new response to let OpenAI
-  // fully cancel the previous response
-  // -------------------------------------------------------------------------
-  if (state.userInterruptedAt) {
-    const timeSinceInterrupt = Date.now() - state.userInterruptedAt;
-    // FIX (Jan 2026): INCREASED from 300ms to 400ms to let OpenAI fully clear its state
-    // Per OpenAI docs, response.cancel triggers response.done with status 'cancelled'
-    // Must wait for that full cycle before creating new response
-    if (timeSinceInterrupt < INTERRUPT_GRACE_PERIOD_MS) {
-      const remainingMs = INTERRUPT_GRACE_PERIOD_MS - timeSinceInterrupt;
-      log.debug(
-        { sessionId, context, timeSinceInterrupt, remainingMs },
-        '⏳ [GATEWAY] User just interrupted - waiting for grace period'
-      );
-      await new Promise((resolve) => setTimeout(resolve, remainingMs));
-    }
-    // Clear the flag after grace period
-    state.userInterruptedAt = undefined;
-  }
-
-  // -------------------------------------------------------------------------
-  // SAFEGUARD 4c: Legacy low-priority response handling
-  // -------------------------------------------------------------------------
-  if (state.hasActiveLowPriorityResponse && priority !== 'low') {
-    // A backchannel or other low-priority response is still active
-    // Interrupt it before starting our new response
-    const timeSinceLowPriority = state.lowPriorityResponseStartedAt
-      ? Date.now() - state.lowPriorityResponseStartedAt
-      : 0;
-
-    log.debug(
-      { sessionId, context, priority, timeSinceLowPriority },
-      '🛑 [GATEWAY] Interrupting active low-priority response before new request'
-    );
-
-    try {
-      session.interrupt();
-      // FIX (Jan 2026): INCREASED from 300ms to 400ms to let OpenAI fully process the interrupt
-      // OpenAI Realtime needs significant time to clear active response state
-      // Per OpenAI docs, must wait for response.done with status 'cancelled'
-      await new Promise((resolve) => setTimeout(resolve, INTERRUPT_GRACE_PERIOD_MS));
-    } catch (interruptErr) {
-      log.debug(
-        { error: String(interruptErr) },
-        'Low-priority interrupt failed (non-critical, continuing anyway)'
-      );
-    }
-
-    // Clear the flag
-    state.hasActiveLowPriorityResponse = false;
-    state.lowPriorityResponseStartedAt = undefined;
-  }
-
-  // Store session reference for future interrupts
   state.activeSession = session;
-
-  // -------------------------------------------------------------------------
-  // EXECUTE: Call generateReply with proper error handling
-  // -------------------------------------------------------------------------
   state.pendingCallCount++;
-
-  // Mark this response as active (any priority)
   state.hasActiveResponse = true;
   state.activeResponseStartedAt = Date.now();
   state.activeResponseContext = context;
 
-  // Mark if this is a low-priority response that shouldn't block future calls
   if (priority === 'low' && !waitForPlayout) {
     state.hasActiveLowPriorityResponse = true;
     state.lowPriorityResponseStartedAt = Date.now();
   }
-
-  // Mark silence response as pending (deduplication)
   if (isSilenceContext) {
     state.pendingSilenceResponse = true;
     state.pendingSilenceResponseAt = Date.now();
   }
 
-  // -------------------------------------------------------------------------
-  // BETTER THAN HUMAN: Use adaptive timeout based on session latency history
-  // -------------------------------------------------------------------------
-  // CRITICAL FIX (Jan 2026): Tool response contexts need longer timeout!
-  // Tool responses require Gemini to:
-  //   1. Parse the tool result
-  //   2. Generate contextually appropriate response
-  //   3. Start streaming speech
-  // This takes significantly longer than normal conversational turns.
-  // Auto-detect tool context and enforce TOOL_RESPONSE_TIMEOUT_MS (10s) minimum.
   const isToolResponseContext =
     context.startsWith('json-tool-') ||
     context.startsWith('ftis-tool-') ||
     context.includes('tool-response');
-  let effectiveTimeoutMs: number;
-
+  const effectiveTimeoutMs = isToolResponseContext
+    ? Math.max(timeoutMs, TOOL_RESPONSE_TIMEOUT_MS)
+    : timeoutMs !== 4000
+      ? timeoutMs
+      : getAdaptiveTimeout(state);
   if (isToolResponseContext) {
-    // Tool responses: use at least TOOL_RESPONSE_TIMEOUT_MS, or caller's value if higher
-    effectiveTimeoutMs = Math.max(timeoutMs, TOOL_RESPONSE_TIMEOUT_MS);
     log.debug(
       { context, requestedTimeout: timeoutMs, effectiveTimeoutMs },
       '🔧 [GATEWAY] Using extended timeout for tool response context'
     );
-  } else if (timeoutMs !== 4000) {
-    // Caller specified a custom timeout - use it
-    effectiveTimeoutMs = timeoutMs;
-  } else {
-    // Default timeout - use adaptive based on session history
-    effectiveTimeoutMs = getAdaptiveTimeout(state);
   }
-
-  // Start quick acknowledgment timer (fires if LLM is slow)
   const quickAckTimerId = priority === 'high' ? startQuickAckTimer(sessionId, state) : null;
 
   try {
@@ -560,20 +182,13 @@ export async function generateReply(
       '🚀 [GATEWAY] Calling generateReply'
     );
 
-    // -------------------------------------------------------------------------
-    // SPEECH-AWARE TIMEOUT: Don't interrupt while agent is actively speaking
-    // -------------------------------------------------------------------------
-    // Track if speech has started - we shouldn't cut off mid-sentence
     let speechStarted = false;
     let firstTokenReceivedAt: number | undefined;
     let timeoutId: ReturnType<typeof setTimeout>;
 
-    // Listen for agent speaking event - this is our ACTUAL TTFB indicator
     const speakingHandler = (event: { newState: string }) => {
       if (event.newState === 'speaking') {
         speechStarted = true;
-
-        // BETTER THAN HUMAN: Cancel quick ack since we're about to speak
         if (quickAckTimerId) {
           clearTimeout(quickAckTimerId);
           state.quickAckSent = false;
@@ -582,19 +197,8 @@ export async function generateReply(
     };
     session.on(voice.AgentSessionEventTypes.AgentStateChanged, speakingHandler);
 
-    // Create our own timeout (fires before SDK's 15s timeout)
-    // CRITICAL: On timeout, only interrupt if agent hasn't started speaking
-    // FIX (Jan 2026): ALWAYS reject on timeout so the caller's fallback can kick in.
-    // The previous behavior silently returned when speechStarted was true, but that flag
-    // could be set by ANOTHER concurrent generation (e.g., PREFIX text playing while
-    // tool response is pending). This left the promise hanging forever.
     const timeoutPromise = new Promise<void>((resolve, reject) => {
       timeoutId = setTimeout(() => {
-        // Speech started: the model answered and the reply is still playing.
-        // With waitForPlayout this promise settles only when speech ends, so a
-        // reply longer than the timeout used to be logged as a dead model,
-        // play the fallback over it, and count toward reconnect and graceful
-        // exit (which ends the call). Resolve instead: the turn succeeded.
         if (speechStarted) {
           log.debug(
             { sessionId, context, effectiveTimeoutMs },
@@ -603,8 +207,6 @@ export async function generateReply(
           resolve();
           return;
         }
-
-        // No speech yet - safe to interrupt and fail fast
         try {
           session.interrupt();
           log.debug(
@@ -618,18 +220,12 @@ export async function generateReply(
       }, effectiveTimeoutMs);
     });
 
-    // 📊 E2E LATENCY: Mark LLM request sent
     markLLMRequestSent(sessionId, context);
     const requestSentAt = Date.now();
-
-    // Notify orchestrator that we're starting a generation
-    // This ensures proactive systems know we're handling a response
     onGenerationStarted(sessionId, context);
 
-    // The actual generateReply call
     const replyPromise = (async () => {
-      // FIX (Jan 2026): Add diagnostic logging for tool response debugging
-      const isToolResponse = context?.startsWith('json-tool-');
+      const isToolResponse = context.startsWith('json-tool-');
       if (isToolResponse) {
         log.info(
           { sessionId, context, instructionPreview: instructions.slice(0, 200), waitForPlayout },
@@ -638,17 +234,7 @@ export async function generateReply(
       }
 
       const handle = session.generateReply({ instructions, allowInterruptions });
-
-      // BETTER THAN HUMAN: Track actual TTFB by listening for first content
-      // We'll mark TTFB when speech starts (via the speakingHandler above)
-      // as that's when we actually have content ready to deliver
-
-      // Only call waitForPlayout when requested
-      // CRITICAL: Do NOT call waitForPlayout() at all when waitForPlayout is false
-      // because calling it from inside a function tool context creates a circular wait error
-      // (the SDK throws even if we just attach a catch handler)
       if (waitForPlayout) {
-        // Attach catch handler to prevent unhandled rejection when our timeout wins the race
         handle.waitForPlayout().catch((err: Error) => {
           log.debug(
             { error: err.message, context },
@@ -656,28 +242,22 @@ export async function generateReply(
           );
         });
         await handle.waitForPlayout();
-
         if (isToolResponse) {
           log.info(
             { sessionId, context, durationMs: Date.now() - requestSentAt },
             '✅ [GATEWAY] Tool response generateReply COMPLETED (with playout)'
           );
         }
-      } else {
-        // Without waitForPlayout, we just fire and return immediately
-        if (isToolResponse) {
-          log.info(
-            { sessionId, context },
-            '📤 [GATEWAY] Tool response generateReply FIRED (no playout wait)'
-          );
-        }
+      } else if (isToolResponse) {
+        log.info(
+          { sessionId, context },
+          '📤 [GATEWAY] Tool response generateReply FIRED (no playout wait)'
+        );
       }
 
-      // Record when we got the response
       firstTokenReceivedAt = Date.now();
     })();
 
-    // Attach catch handler to replyPromise too
     replyPromise.catch((err: Error) => {
       log.debug(
         { error: err.message, context },
@@ -688,40 +268,31 @@ export async function generateReply(
     try {
       await Promise.race([replyPromise, timeoutPromise]);
     } finally {
-      // Clean up event listener and timeout
       session.off(voice.AgentSessionEventTypes.AgentStateChanged, speakingHandler);
       clearTimeout(timeoutId!);
       if (quickAckTimerId) clearTimeout(quickAckTimerId);
     }
 
-    // 📊 E2E LATENCY: Mark LLM complete and audio started
     markLLMComplete(sessionId);
-    if (waitForPlayout) {
-      markAudioStarted(sessionId); // Audio played out
-    }
+    if (waitForPlayout) markAudioStarted(sessionId);
 
-    // BETTER THAN HUMAN: Record TTFB for adaptive timeout calculation
     if (firstTokenReceivedAt) {
       const ttfb = firstTokenReceivedAt - requestSentAt;
       recordTTFB(state, ttfb);
-      markLLMFirstToken(sessionId); // Update the latency tracker with actual time
-
+      markLLMFirstToken(sessionId);
       log.debug(
         { sessionId, ttfb, avgTTFB: state.avgTTFB, newAdaptiveTimeout: getAdaptiveTimeout(state) },
         '📊 [GATEWAY] TTFB recorded for adaptive timeout'
       );
     }
 
-    // SUCCESS! Reset circuit breaker
     const wasCircuitBreakerOpen = state.consecutiveFailures >= 3;
     state.consecutiveFailures = 0;
-    state.circuitBreakerOpenedAt = undefined; // Reset circuit breaker timer
+    state.circuitBreakerOpenedAt = undefined;
     state.lastSuccessAt = Date.now();
     state.stats.successfulCalls++;
 
     const latencyMs = Date.now() - startTime;
-
-    // BETTER THAN HUMAN: Record successful request for health monitoring
     recordSuccessfulRequest(sessionId, latencyMs);
 
     if (wasCircuitBreakerOpen) {
@@ -733,250 +304,33 @@ export async function generateReply(
       log.debug({ sessionId, context, latencyMs }, '✅ [GATEWAY] generateReply succeeded');
     }
 
-    // =========================================================================
-    // FIX (Jan 2026): Detect when LLM responded but no speech was produced
-    // This happens when OpenAI returns empty content or only a function call
-    // without follow-up speech. Log a warning to help diagnose "no audio" issues.
-    //
-    // IMPORTANT: We can ONLY detect this reliably when waitForPlayout is true!
-    // When waitForPlayout is false, the promise resolves immediately BEFORE
-    // speech starts, so speechStarted will always be false (false positive).
-    // =========================================================================
     const noSpeechProduced = waitForPlayout && !speechStarted && latencyMs < 500;
     if (noSpeechProduced) {
-      // Very fast completion without speech = likely empty response or function call only
       log.warn(
-        {
-          sessionId,
-          context,
-          latencyMs,
-          speechStarted,
-          waitForPlayout,
-        },
+        { sessionId, context, latencyMs, speechStarted, waitForPlayout },
         '⚠️ [GATEWAY] Fast response but no speech started - OpenAI may have returned empty/function-only'
       );
     }
 
-    // Notify orchestrator that generation completed successfully
     onGenerationComplete(sessionId);
-
-    return {
-      success: true,
-      usedFallback: false,
-      latencyMs,
-      // FIX (Jan 2026): Let callers know if no speech was produced so they can use fallback
-      noSpeechProduced,
-    };
+    return { success: true, usedFallback: false, latencyMs, noSpeechProduced };
   } catch (error) {
-    // Notify orchestrator that generation failed/completed
-    onGenerationComplete(sessionId);
-
-    state.stats.failedCalls++;
-    // FIX: Don't increment consecutive failures for low-priority requests (e.g., backchannels)
-    // This prevents optional operations from opening the circuit breaker
-    if (priority !== 'low') {
-      state.consecutiveFailures++;
-    }
-    const errorMessage = error instanceof Error ? error.message : String(error);
-    const latencyMs = Date.now() - startTime;
-
-    // 🔍 ENHANCED ERROR LOGGING: Extract LLM-specific error details
-    const errorDetails = extractLLMErrorDetails(error);
-
-    // FIX: Session draining errors are expected during handoffs - don't log as errors
-    // These occur when the old agent's operations try to run after handoff completes
-    if (errorDetails.errorType === 'session_draining') {
-      log.debug(
-        { sessionId, context, error: errorMessage, latencyMs },
-        '🔄 [GATEWAY] Session draining (post-handoff) - skipping gracefully'
-      );
-      // Reset failure count for this session - it's not a real failure
-      state.consecutiveFailures = Math.max(0, state.consecutiveFailures - 1);
-      return {
-        success: false,
-        usedFallback: false,
-        error: 'Session draining after handoff',
-        latencyMs,
-      };
-    }
-
-    // FIX (Jan 2026): Handle "conversation_already_has_active_response" errors specially
-    // This prevents hammering OpenAI with 17+ rapid requests when one response is active.
-    // Track the error and enter cooldown mode to prevent further requests.
-    if (errorDetails.errorType === 'active_response') {
-      state.activeResponseErrorCount++;
-      state.lastActiveResponseErrorAt = Date.now();
-
-      // Also mark hasActiveResponse=true since OpenAI told us one is active
-      state.hasActiveResponse = true;
-      state.activeResponseStartedAt = Date.now();
-      state.activeResponseContext = 'external-active';
-
-      // Only log the first few errors of a burst, not all 17
-      if (state.activeResponseErrorCount <= 2) {
-        log.warn(
-          { sessionId, context, errorCount: state.activeResponseErrorCount, latencyMs },
-          '🛑 [GATEWAY] OpenAI has active response - entering cooldown'
-        );
-      } else if (state.activeResponseErrorCount === 3) {
-        log.warn(
-          { sessionId, context, errorCount: state.activeResponseErrorCount },
-          '🛑 [GATEWAY] Multiple active_response errors - suppressing further logs'
-        );
-      }
-
-      // Don't count as consecutive failure since this is a race condition, not a real failure
-      state.consecutiveFailures = Math.max(0, state.consecutiveFailures - 1);
-
-      return {
-        success: false,
-        usedFallback: false,
-        error: 'Active response in progress (cooldown activated)',
-        latencyMs,
-      };
-    }
-
-    const logData = {
+    return handleGenerateReplyError({
+      error,
       sessionId,
+      state,
       context,
-      error: errorMessage,
-      ...errorDetails,
-      consecutiveFailures: state.consecutiveFailures,
-      latencyMs,
       priority,
-      stackPreview:
-        priority === 'low'
-          ? undefined
-          : error instanceof Error
-            ? error.stack?.slice(0, 500)
-            : undefined,
-    };
-    const logMessage = `${priority === 'low' ? '⏭️' : '🚨'} [GATEWAY] Gemini ${priority === 'low' ? 'low-priority skip' : 'error'}: ${errorDetails.errorType} - ${errorMessage.slice(0, 100)}`;
-
-    // FIX: Use debug level for low-priority failures (backchannels) - they're optional
-    if (priority === 'low') {
-      log.debug(logData, logMessage);
-    } else {
-      log.error(logData, logMessage);
-    }
-
-    // BETTER THAN HUMAN: Record failed request for health monitoring
-    recordFailedRequest(sessionId, errorDetails.errorType);
-
-    // BETTER THAN HUMAN: Check if health monitor recommends reconnection
-    if (shouldAttemptReconnection(sessionId) && !errorDetails.isLLMDead) {
-      log.info(
-        { sessionId, context },
-        '🏥 [GATEWAY] Health monitor recommends reconnection - triggering proactively'
-      );
-      // Will trigger reconnection via the existing path below
-    }
-
-    // 🔄 CRITICAL FIX: Proactive reconnection when LLM dies
-    // Don't wait for graceful exit threshold - try to reconnect immediately
-    if (errorDetails.isLLMDead && state.consecutiveFailures >= 2 && priority !== 'low') {
-      log.warn(
-        { sessionId, context, consecutiveFailures: state.consecutiveFailures },
-        '💀 [GATEWAY] Gemini appears dead - attempting proactive reconnection'
-      );
-
-      // Fire-and-forget reconnection attempt (don't block this response)
-      handleGeminiDeath(sessionId)
-        .then((reconnected) => {
-          if (reconnected) {
-            log.info({ sessionId }, '✅ [GATEWAY] Proactive reconnection succeeded');
-          }
-        })
-        .catch((err) => {
-          log.error({ error: String(err) }, 'Proactive reconnection failed');
-        });
-    }
-
-    // 🚨 GRACEFUL EXIT: Too many consecutive failures - Gemini is unrecoverable
-    // Rather than leaving user in silence, say goodbye and disconnect
-    if (state.consecutiveFailures >= GRACEFUL_EXIT_THRESHOLD) {
-      log.error(
-        {
-          sessionId,
-          context,
-          consecutiveFailures: state.consecutiveFailures,
-          threshold: GRACEFUL_EXIT_THRESHOLD,
-        },
-        '🚨 [GATEWAY] Too many failures - triggering graceful exit'
-      );
-
-      // Fire-and-forget graceful exit (don't block return)
-      triggerGracefulExit(sessionId).catch((err) => {
-        log.error({ error: String(err) }, 'Graceful exit failed');
-      });
-
-      return {
-        success: false,
-        usedFallback: false,
-        error: `Graceful exit triggered after ${state.consecutiveFailures} failures`,
-        latencyMs,
-      };
-    }
-
-    // If we were in half-open state and this call failed, reset the timer
-    if (state.circuitBreakerOpenedAt !== undefined && state.consecutiveFailures >= 3) {
-      state.circuitBreakerOpenedAt = Date.now(); // Restart the timer
-      log.warn(
-        { sessionId, context, error: errorMessage, latencyMs },
-        '⚡ [GATEWAY] Half-open test call failed - circuit breaker re-OPEN'
-      );
-    } else {
-      log.warn(
-        {
-          sessionId,
-          context,
-          error: errorMessage,
-          consecutiveFailures: state.consecutiveFailures,
-          latencyMs,
-        },
-        '❌ [GATEWAY] generateReply failed'
-      );
-    }
-    // Use fallback TTS
-    if (fallbackMessage) {
-      try {
-        sayInOwnWords(sessionId, fallbackMessage, `fallback:${context}`, { allowInterruptions: true });
-        return {
-          success: false,
-          usedFallback: true,
-          error: errorMessage,
-          latencyMs,
-        };
-      } catch {
-        /* ignore */
-      }
-    }
-
-    return {
-      success: false,
-      usedFallback: false,
-      error: errorMessage,
-      latencyMs,
-    };
+      fallbackMessage,
+      startTime,
+    });
   } finally {
     state.pendingCallCount--;
-
-    // Clear active response flag - response is no longer in progress
-    // FIX (Jan 2026): When waitForPlayout is false, we return success before OpenAI
-    // actually generates anything. Keep hasActiveResponse=true for a grace period
-    // to prevent competing response.create requests that OpenAI silently ignores.
     if (waitForPlayout) {
-      // We waited for playout - safe to clear immediately
       state.hasActiveResponse = false;
       state.activeResponseStartedAt = undefined;
       state.activeResponseContext = undefined;
     } else {
-      // Didn't wait for playout - keep flag set for 2 seconds to prevent
-      // rapid-fire response.create requests that flood OpenAI
-      // The flag will be cleared by:
-      // 1. This timeout (2s)
-      // 2. User starting to speak (clearPendingLowPriorityResponse)
-      // 3. Next generateReply call (which will interrupt first)
       const capturedSessionId = sessionId;
       setTimeout(() => {
         const currentState = getSessionStatesMap().get(capturedSessionId);
@@ -992,196 +346,13 @@ export async function generateReply(
       }, 2000);
     }
 
-    // Clear low-priority response flag if this was a low-priority call
-    // (either completed successfully or failed/timed out)
     if (priority === 'low') {
       state.hasActiveLowPriorityResponse = false;
       state.lowPriorityResponseStartedAt = undefined;
     }
-
-    // Clear silence response flag if this was a silence context
     if (isSilenceContext) {
       state.pendingSilenceResponse = false;
       state.pendingSilenceResponseAt = undefined;
     }
   }
-}
-
-// ============================================================================
-// HELPERS: For specific use cases
-// ============================================================================
-
-/**
- * Prewarm the session - marks session as ready on success.
- * SAFETY: Checks for session cancellation to prevent orphaned prewarms.
- *
- * EXPERIMENTAL: Skip actual generateReply call, just mark ready after short delay.
- * The first real user interaction will establish the Gemini connection.
- */
-export async function prewarmSession(
-  session: voice.AgentSession,
-  sessionId: string
-): Promise<boolean> {
-  const startTime = Date.now();
-
-  // SAFETY CHECK: Don't prewarm cancelled sessions
-  if (cancelledSessions.has(sessionId)) {
-    log.warn({ sessionId }, '⚠️ [GATEWAY] Prewarm aborted - session already cancelled');
-    return false;
-  }
-
-  // Determine prewarm mode:
-  // SKIP_PREWARM_GENERATEREPLY=false → Full prewarm (calls generateReply to establish connection)
-  // SKIP_PREWARM_GENERATEREPLY=true/unset → Quick mode (500ms delay, lazy connection)
-  const envValue = process.env.SKIP_PREWARM_GENERATEREPLY;
-  const SKIP_PREWARM_GENERATEREPLY = envValue !== 'false';
-
-  process.stderr.write(
-    `\n🔥 [PREWARM DEBUG] SKIP_PREWARM_GENERATEREPLY env="${envValue}" → mode=${SKIP_PREWARM_GENERATEREPLY ? 'QUICK' : 'FULL'}\n`
-  );
-
-  if (SKIP_PREWARM_GENERATEREPLY) {
-    log.info({ sessionId }, '🔥 [GATEWAY] Starting session prewarm (QUICK MODE)...');
-    // Just wait a minimal delay and mark ready
-    // The Gemini connection will be established lazily on first real message
-    await new Promise<void>((resolve) => {
-      setTimeout(resolve, 50); // Was 500ms - reduced for snappier response
-    });
-
-    if (cancelledSessions.has(sessionId)) {
-      log.warn({ sessionId }, '⚠️ [GATEWAY] Prewarm cancelled during delay');
-      return false;
-    }
-
-    markSessionReady(sessionId);
-    log.info(
-      { sessionId, durationMs: Date.now() - startTime },
-      '🔥 [GATEWAY] Prewarm complete (QUICK MODE - lazy connection)'
-    );
-    return true;
-  }
-
-  log.info({ sessionId }, '🔥 [GATEWAY] Starting FULL prewarm (establishing Gemini connection)...');
-  process.stderr.write(
-    `\n⚠️ [PREWARM DEBUG] FULL prewarm starting - Gemini will receive audio during this phase!\n`
-  );
-  process.stderr.write(`⚠️ [PREWARM DEBUG] Any audio picked up now will trigger Gemini response\n`);
-
-  let prewarmHandle: ReturnType<typeof session.generateReply> | null = null;
-  let timeoutId: ReturnType<typeof setTimeout> | null = null;
-
-  try {
-    // Call generateReply with minimal instruction to establish Gemini WebSocket
-    // Timeout set to 5s - if Gemini doesn't connect in 5s, use lazy connection
-    // This prevents blocking session startup while still attempting early connection
-    const timeoutPromise = new Promise<never>((_, reject) => {
-      timeoutId = setTimeout(() => {
-        // FIX: Interrupt the session to properly clean up the handle
-        // This prevents the WritableStream is closed error from LiveKit telemetry
-        if (prewarmHandle) {
-          try {
-            session.interrupt();
-            log.debug({ sessionId }, '🛑 [GATEWAY] Prewarm handle interrupted on timeout');
-          } catch (interruptErr) {
-            log.debug(
-              { error: String(interruptErr) },
-              '🔇 [GATEWAY] Prewarm interrupt failed (non-critical)'
-            );
-          }
-        }
-        reject(new Error(`Prewarm timeout (${PREWARM_TIMEOUT_MS / 1000}s)`));
-      }, PREWARM_TIMEOUT_MS);
-    });
-
-    const prewarmPromise = (async () => {
-      // Check cancellation before starting
-      if (cancelledSessions.has(sessionId)) {
-        throw new Error('Session cancelled during prewarm');
-      }
-
-      prewarmHandle = session.generateReply({
-        instructions: ' ',
-        allowInterruptions: true,
-      });
-
-      // Wait for generation_created event (implicit in waitForPlayout)
-      await prewarmHandle.waitForPlayout();
-    })();
-
-    // Attach catch handler to prevent unhandled rejection
-    prewarmPromise.catch((err: Error) => {
-      log.debug({ error: err.message }, '🔇 [GATEWAY] Swallowed prewarm rejection');
-    });
-
-    await Promise.race([prewarmPromise, timeoutPromise]);
-
-    // Clear timeout on success to prevent memory leak
-    if (timeoutId) {
-      clearTimeout(timeoutId);
-    }
-
-    // SAFETY CHECK: Don't mark as ready if session was cancelled during prewarm
-    if (cancelledSessions.has(sessionId)) {
-      log.warn(
-        { sessionId, durationMs: Date.now() - startTime },
-        '⚠️ [GATEWAY] Prewarm completed but session was cancelled - not marking ready'
-      );
-      return false;
-    }
-
-    // SUCCESS - Gemini connection is now established
-    markSessionReady(sessionId);
-    log.info(
-      { sessionId, durationMs: Date.now() - startTime },
-      '🔥 [GATEWAY] FULL prewarm complete - Gemini connection established'
-    );
-    return true;
-  } catch (error) {
-    // Clear timeout to prevent memory leak
-    if (timeoutId) {
-      clearTimeout(timeoutId);
-    }
-
-    const errorMsg = error instanceof Error ? error.message : String(error);
-    // Don't warn for cancellation - it's expected
-    if (errorMsg.includes('cancelled')) {
-      log.debug({ sessionId }, '🔇 [GATEWAY] Prewarm cancelled (session ended)');
-    } else if (errorMsg.includes('timeout')) {
-      // Timeout is expected when connection is slow - mark session ready for lazy connection
-      markSessionReady(sessionId);
-      log.info(
-        { sessionId, durationMs: Date.now() - startTime, error: errorMsg },
-        '⚠️ [GATEWAY] Prewarm timeout - session marked ready for lazy connection'
-      );
-    } else {
-      log.warn({ sessionId, error: errorMsg }, '⚠️ [GATEWAY] Prewarm failed');
-    }
-    return false;
-  }
-}
-
-/**
- * Fire-and-forget prewarm (for fast startup).
- * Marks session as ready in background when complete.
- * SAFETY: Won't prewarm cancelled sessions.
- */
-export function prewarmSessionAsync(session: voice.AgentSession, sessionId: string): void {
-  // SAFETY CHECK: Don't start async prewarm for cancelled sessions
-  if (cancelledSessions.has(sessionId)) {
-    log.debug({ sessionId }, '🔇 [GATEWAY] Skipping async prewarm - session cancelled');
-    return;
-  }
-
-  log.info({ sessionId }, '🔥 [GATEWAY] Starting async prewarm...');
-
-  prewarmSession(session, sessionId)
-    .then((success) => {
-      if (!success && !cancelledSessions.has(sessionId)) {
-        // Only warn if session wasn't cancelled
-        log.warn({ sessionId }, '⚠️ [GATEWAY] Async prewarm failed - session may be slow');
-      }
-    })
-    .catch((err) => {
-      log.debug({ error: String(err) }, '🔇 [GATEWAY] Async prewarm error');
-    });
 }
