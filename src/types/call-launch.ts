@@ -22,7 +22,7 @@ export const PRACTICE_PARTNERS = [
   'landlord',
   'someone',
 ] as const;
-export type PracticePartner = (typeof PRACTICE_PARTNERS)[number];
+type PracticePartner = (typeof PRACTICE_PARTNERS)[number];
 
 export type CallLaunch =
   /** A note the call was started from (iOS `note:<16 hex>`). */

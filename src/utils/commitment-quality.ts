@@ -193,7 +193,7 @@ export interface CommitmentContext {
   person?: string;
 }
 
-export type NotActionable = 'sign_off' | 'no_action';
+type NotActionable = 'sign_off' | 'no_action';
 export type CommitmentVerdict =
   { ok: true; statement: string } | { ok: false; reason: NotActionable };
 
