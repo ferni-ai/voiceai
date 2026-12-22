@@ -42,8 +42,7 @@ vi.mock('../../../utils/firestore-utils.js', () => ({
   }),
 }));
 
-const { getSessionsTogether, clearSessionsTogetherCache, withEarlierSummaries } =
-  await import('../sessions-together.js');
+const { getSessionsTogether, clearSessionsTogetherCache } = await import('../sessions-together.js');
 
 const callDaysAgo = (n: number) => {
   const start = new Date(Date.now() - n * DAY);
@@ -78,22 +77,18 @@ describe('sessions before the call record', () => {
     expect(Math.round((Date.now() - together.firstAt!.getTime()) / DAY)).toBe(70);
   });
 
-  it('does not count a summary of a call already in the record twice', () => {
-    const first = new Date(Date.now() - 70 * DAY);
-    const value = {
-      count: 2,
-      days: ['a', 'b'],
-      firstAt: first,
-      lastAt: new Date(),
-      inProgress: { count: 0, days: [] },
-    };
-    expect(withEarlierSummaries(value, [first.getTime(), Date.now()]).count).toBe(2);
+  it('does not count a summary of a call already in the record twice', async () => {
+    vi.stubEnv('SESSIONS_BEFORE_CALL_RECORD', 'on');
+    summaries = [isoDaysAgo(70), isoDaysAgo(10)];
+    expect((await getSessionsTogether('u1')).count).toBe(2);
   });
 
-  it('counts every summary when there is no call record yet', () => {
-    const empty = { count: 0, days: [], inProgress: { count: 0, days: [] } };
-    const out = withEarlierSummaries(empty, [Date.now() - 5 * DAY, Date.now() - 2 * DAY], 'UTC');
-    expect(out.count).toBe(2);
-    expect(out.lastAt).toBeDefined();
+  it('counts every summary when there is no call record yet', async () => {
+    vi.stubEnv('SESSIONS_BEFORE_CALL_RECORD', 'on');
+    calls = [];
+    summaries = [isoDaysAgo(5), isoDaysAgo(2)];
+    const together = await getSessionsTogether('u1');
+    expect(together.count).toBe(2);
+    expect(together.lastAt).toBeDefined();
   });
 });

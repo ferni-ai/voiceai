@@ -117,7 +117,7 @@ export function summarizeSessions(
  * Pure: add the calls that only left a summary, from before the first stored call (all of
  * them when there is no stored call). Summaries after it are already counted as calls.
  */
-export function withEarlierSummaries(
+function withEarlierSummaries(
   value: SessionsTogether,
   summaryStarts: number[],
   timeZone?: string
