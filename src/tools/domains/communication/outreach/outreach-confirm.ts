@@ -374,7 +374,7 @@ async function runThroughActionGate(
       toolId,
       userId: callerId ?? '',
       args: args ?? {},
-      sessionId: liveSessionIdOf(opts),
+      sessionId: [liveSessionIdOf(opts), ctx.sessionId],
       safety: { speakerVerified, actorKind },
       confirmed,
     },

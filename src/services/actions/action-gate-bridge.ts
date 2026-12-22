@@ -9,12 +9,12 @@ import { createLogger } from '../../utils/safe-logger.js';
 import type { CalendarEvent, CreateEventInput } from '../calendar/calendar-service.js';
 import { computeActionHash, hashPrefix, type ConfirmationMethod } from './action-hash.js';
 import { getUnifiedActionGate, type UnifiedActionGate } from './action-gate.js';
+import { DEFAULT_OWNER_SAFETY } from './action-policy.js';
 import type { ActionReasonCode, ActionSafetyState } from './action-policy.js';
 import { classifyActionTier, type ActionChannel, type ActionTier } from './action-tiers.js';
-import { liveSafetyState } from './live-safety.js';
+import { liveSafetyState, type OwnNumberCheck, type SessionIds } from './live-safety.js';
 
 const log = createLogger({ module: 'action-gate-bridge' });
-const DEFAULT_OWNER_SAFETY: ActionSafetyState = { speakerVerified: true, actorKind: 'owner' };
 
 export function isUnifiedActionGateEnabled(env?: Env): boolean {
   return flagOn('UNIFIED_ACTION_GATE', env);
@@ -24,8 +24,10 @@ interface OutboundBridgeInput {
   readonly toolId: string;
   readonly userId: string;
   readonly args: Readonly<Record<string, unknown>>;
-  /** The live call this runs on, if any: its holds are added to `safety` (live-safety.ts). */
-  readonly sessionId?: string;
+  /** The live call, the dialled number (never logged) and its own-number check: live-safety.ts */
+  readonly sessionId?: SessionIds;
+  readonly destination?: string;
+  readonly ownNumber?: OwnNumberCheck;
   readonly safety?: ActionSafetyState;
   readonly gate?: UnifiedActionGate;
   readonly env?: Env;
@@ -124,7 +126,7 @@ export async function bridgeOutboundToolCheck(
     kind: input.toolId,
     channel,
     payload: input.args,
-    safety: await liveSafetyState(input.userId, input.sessionId, input.safety),
+    safety: await liveSafetyState(input.userId, input.sessionId, input.safety, input),
   });
   log.info(
     {
@@ -168,7 +170,7 @@ export async function bridgeConfirmedOutboundExecution<T>(
     return { delegated: false, executed: false, refusal: null };
   const gate = input.gate ?? getUnifiedActionGate();
   const channel = inferChannel(input.toolId);
-  const safety = await liveSafetyState(input.userId, input.sessionId, input.safety);
+  const safety = await liveSafetyState(input.userId, input.sessionId, input.safety, input);
   const proposal = gate.propose({
     userId: input.userId,
     kind: input.toolId,
@@ -369,10 +371,7 @@ interface TrustLevelBridgeResult {
   readonly actionHash?: string;
 }
 
-/**
- * Unifies trust-level-system permission checks when UNIFIED_ACTION_GATE=on:
- * earned autonomy can never auto-bypass T2/T3 confirmation or safety hard blocks.
- */
+/** Trust-level checks (gate on): earned autonomy never skips T2/T3 confirmation or a hold. */
 export async function bridgeTrustLevelCheck(
   input: TrustLevelBridgeInput
 ): Promise<TrustLevelBridgeResult> {

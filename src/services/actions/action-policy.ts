@@ -19,8 +19,8 @@ export interface ActionSafetyState {
   readonly minorHeld?: boolean;
   readonly erasing?: boolean;
   readonly activeCrisis?: boolean;
-  /** A crisis text's own "call me" (held-call.ts asCrisisCallMe): an active crisis never stops it. */
-  readonly crisisCallMe?: boolean;
+  /** Set only by live-safety.ts: a callUser dial to the member's own verified number. */
+  readonly ownNumberCall?: boolean;
   readonly calleeSpeaker?: boolean;
   readonly speakerVerified?: boolean;
   readonly actorKind?: ActorKind;
@@ -28,6 +28,12 @@ export interface ActionSafetyState {
   readonly sasvTelemetry?: SasvTelemetry;
   readonly taintContext?: TaintContext;
 }
+
+/** The speaker the bridge gateways assume when their caller claims none. */
+export const DEFAULT_OWNER_SAFETY: ActionSafetyState = {
+  speakerVerified: true,
+  actorKind: 'owner',
+};
 
 export type ActionDecision = 'allow' | 'deny' | 'needs_confirmation' | 'duplicate';
 
@@ -119,10 +125,11 @@ export function evaluateSafetyBlocks(
   if (safety.erasing === true) {
     return { blocked: true, reasonCode: 'BLOCKED_ERASING', actorKind };
   }
-  if (safety.minorHeld === true) {
+  // A member's own "call me" still rings through a minor or crisis hold, never an erasure.
+  if (safety.minorHeld === true && safety.ownNumberCall !== true) {
     return { blocked: true, reasonCode: 'BLOCKED_MINOR_HELD', actorKind };
   }
-  if (safety.activeCrisis === true && safety.crisisCallMe !== true) {
+  if (safety.activeCrisis === true && safety.ownNumberCall !== true) {
     return { blocked: true, reasonCode: 'BLOCKED_ACTIVE_CRISIS', actorKind };
   }
   if (actorKind === 'callee') {

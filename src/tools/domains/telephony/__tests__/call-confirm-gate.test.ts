@@ -375,18 +375,18 @@ describe('calls on behalf wait for the caller', () => {
       expect(sip.createSipParticipant).toHaveBeenCalledTimes(1);
     });
 
-    it('an id the tools were built with, with no live call on it, is never read as the call', async () => {
+    it('a crisis read on the id the tools were built with holds, with no live call on it', async () => {
       const call = liveCall('user-1', undefined, {
-        sessionId: 'call-stale',
+        sessionId: 'call-crisis',
         owner: true,
         live: false,
       });
       expect(await call.call('callOnBehalf', MOM, 'c1')).toContain('NOT SENT YET');
       call.caller('Yes, go ahead.');
-      await call.call('callOnBehalf', MOM, 'c2');
-      // The holds are read for the account alone (live-safety.ts), not for a call that isn't on
-      expect(askedSessions.length).toBeGreaterThan(0);
-      expect(askedSessions.every((id) => id === undefined)).toBe(true);
+      // Holds only ever add: the built-with id's holds are read beside the live call's.
+      expect(await call.call('callOnBehalf', MOM, 'c2')).toBe(CRISIS_REFUSAL);
+      expect(dials()).toBe(0);
+      expect(askedSessions).toContainEqual([undefined, 'call-crisis']);
     });
   });
 });
