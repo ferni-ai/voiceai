@@ -6,6 +6,11 @@
  */
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import {
+  computeAcousticCoregulation,
+  type AcousticCoregulationInput,
+  type AcousticCoregulationPlan,
+} from './domain/acoustic-coregulation.js';
 import { isIncompleteMidThoughtClause, MID_THOUGHT_HOLD_MS } from './mid-thought-clause.js';
 
 const log = createLogger({ module: 'MultimodalEOT' });
@@ -22,6 +27,8 @@ export interface EotInput {
     readonly hasTrailingBreath?: boolean;
     readonly trailingFiller?: boolean;
   };
+  readonly coregulation?: AcousticCoregulationInput;
+  readonly env?: Env;
   readonly sessionId?: string;
 }
 
@@ -34,6 +41,7 @@ export interface EotDecision {
   readonly timedOut: boolean;
   readonly sipNoiseSuppressed: boolean;
   readonly reason: string;
+  readonly coregulationPlan?: AcousticCoregulationPlan;
 }
 
 export type MultimodalEotPredictor = (
@@ -296,17 +304,37 @@ export function createMultimodalEotEvaluator(
       const end = scored.probability >= threshold;
       const midThoughtHold = !end && isIncompleteMidThoughtClause(input.callerTranscript);
       const minWaitMs = midThoughtHold ? MID_THOUGHT_HOLD_MS : 300;
+      const coregOn = flagOn('ACOUSTIC_COREGULATION_V1', input.env ?? process.env);
+      const coregulationPlan = coregOn
+        ? computeAcousticCoregulation({
+            pitchSlopeHzPerS: input.waveformHints?.pitchSlopeHzPerS,
+            energyTrendDb: input.waveformHints?.energyTrendDb,
+            hasTrailingBreath: input.waveformHints?.hasTrailingBreath,
+            trailingFiller: input.waveformHints?.trailingFiller,
+            ...input.coregulation,
+          })
+        : undefined;
+      const baseWaitMs = Math.min(
+        1800,
+        Math.max(minWaitMs, Math.round((1 - scored.probability) * 1400))
+      );
+      const recommendedWaitMs = end
+        ? 0
+        : coregulationPlan?.phase === 'urgent_bypass'
+          ? 0
+          : coregulationPlan?.phase === 'reflective_hold'
+            ? Math.min(2400, Math.max(baseWaitMs, coregulationPlan.endpointPatienceMs))
+            : baseWaitMs;
       const decision: EotDecision = {
         action: end ? 'end_turn' : 'hold_turn',
         probability: scored.probability,
         threshold,
         source,
-        recommendedWaitMs: end
-          ? 0
-          : Math.min(1800, Math.max(minWaitMs, Math.round((1 - scored.probability) * 1400))),
+        recommendedWaitMs,
         timedOut: scored.timedOut,
         sipNoiseSuppressed: false,
         reason: scored.reason,
+        ...(coregulationPlan ? { coregulationPlan } : {}),
       };
       const fields = {
         sessionId: input.sessionId,
