@@ -121,6 +121,7 @@ function setup(opts: { scale?: number } = {}) {
     schedule: clock.schedule,
   });
   return {
+    headEl: head,
     headRec,
     eyesRec,
     clock,
@@ -155,6 +156,18 @@ describe('createMoodActing', () => {
     expect(Math.abs(last(headRec).r)).toBeLessThan(0.01);
     clock.advance(900);
     expect(last(headRec).r).toBeGreaterThan(MOOD_ACTS.curious.rotateDeg * 0.8);
+  });
+
+  it('still moves when the head had no size yet as it woke', () => {
+    const s = setup();
+    let height = 0;
+    const el = s.headEl;
+    el.getBoundingClientRect = () => ({ height, width: height }) as DOMRect;
+    s.acting.act('sad');
+    s.clock.advance(50);
+    height = SIZE;
+    s.clock.advance(4000);
+    expect(last(s.headRec).y).toBeGreaterThan(MOOD_ACTS.sad.y * SIZE * 0.9);
   });
 
   it('sadness sinks and joy hops before settling', () => {

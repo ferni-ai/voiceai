@@ -106,6 +106,8 @@ export function createMoodActing(deps: MoodActingDeps): MoodActing {
     const t = deps.now();
     const dt = (t - last) / 1000;
     last = t;
+    // Still laying out when it woke: measure again once the head has a size.
+    if (size === 0) size = deps.head.getBoundingClientRect().height;
     let resting = true;
     for (const c of all) {
       c.state = stepSpring(c.state, c.target, c.params, dt);
