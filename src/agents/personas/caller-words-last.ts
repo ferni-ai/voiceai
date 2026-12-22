@@ -9,8 +9,9 @@
  *
  * The reminder keeps its place and its form ("\n\n(...)"): the request measure, the fast lane and
  * the unverified-speaker check all read it there. Only its end changes. A crisis turn is never
- * changed: buildTurnReminder (turn-request.ts) skips this on a crisis-guided turn (shape: false)
- * and while an escalation is pending (held), the two ways the crisis gate reaches it.
+ * changed: buildTurnReminder (turn-request.ts) skips this on a crisis-guided turn (shape: false),
+ * while an escalation is pending (held), and on every later turn of a call with crisis risk noted
+ * (exits-held.ts). An unverified speaker's reminder is never changed either.
  *
  * @module agents/personas/caller-words-last
  */

@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { withCallerWordsLast } from '../caller-words-last.js';
 import { Director, setDirector } from '../director-notes.js';
 import { withTurnReminder } from '../turn-request.js';
+import { noteCrisisRisk, resetCrisisCallRisk } from '../../../services/safety/crisis-call-risk.js';
 
 const ON = { CALLER_WORDS_LAST: 'on' };
 const NOTES = '[Director: ask about the garden] Keep it short.';
@@ -62,6 +63,7 @@ describe('withTurnReminder with CALLER_WORDS_LAST', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
+    resetCrisisCallRisk();
   });
 
   const reminderOf = (options: Parameters<typeof withTurnReminder>[2] = {}): string => {
@@ -100,6 +102,17 @@ describe('withTurnReminder with CALLER_WORDS_LAST', () => {
       expect(on).toBe(off);
       expect(on).not.toContain('What you answer is what they just said');
     }
+  });
+
+  it('leaves a later plain turn alone once crisis risk is noted on the call', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    noteCrisisRisk('RM_words_last');
+    vi.stubEnv('CALLER_WORDS_LAST', 'off');
+    const off = reminderOf();
+    vi.stubEnv('CALLER_WORDS_LAST', 'on');
+    const on = reminderOf();
+    expect(on).toBe(off);
+    expect(on).not.toContain('What you answer is what they just said');
   });
 
   it('sends the reminder unchanged when off', () => {
