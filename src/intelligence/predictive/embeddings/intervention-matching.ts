@@ -21,7 +21,7 @@ const log = createLogger({ module: 'InterventionMatching' });
 // TYPES
 // ============================================================================
 
-interface SituationEmbedding {
+export interface SituationEmbedding {
   id: string;
   userId: string;
   timestamp: number;
@@ -51,7 +51,7 @@ interface SituationEmbedding {
   relationshipStage: string;
 }
 
-interface SituationMatch {
+export interface SituationMatch {
   situation: SituationEmbedding;
   similarity: number;
   emotionalMatch: number;
@@ -59,7 +59,7 @@ interface SituationMatch {
   successfulIntervention: boolean;
 }
 
-interface InterventionRecommendation {
+export interface InterventionRecommendation {
   intervention: InterventionType;
   confidence: number;
   successRate: number;
@@ -68,7 +68,7 @@ interface InterventionRecommendation {
   antiPatterns: string[];
 }
 
-interface CurrentSituation {
+export interface CurrentSituation {
   transcript: string;
   emotionalState: string;
   topic: string;
@@ -90,7 +90,7 @@ const userSituationLibrary = new Map<string, SituationEmbedding[]>();
 /**
  * Record a situation-intervention outcome
  */
-async function recordSituationOutcome(
+export async function recordSituationOutcome(
   userId: string,
   situation: {
     transcript: string;
@@ -160,7 +160,7 @@ async function recordSituationOutcome(
 /**
  * Find similar situations from history
  */
-async function findSimilarSituations(
+export async function findSimilarSituations(
   userId: string,
   currentSituation: CurrentSituation,
   k = 10
@@ -209,7 +209,7 @@ async function findSimilarSituations(
 /**
  * Get intervention recommendations based on similar situations
  */
-async function getInterventionRecommendations(
+export async function getInterventionRecommendations(
   userId: string,
   currentSituation: CurrentSituation,
   k = 5
@@ -287,7 +287,7 @@ async function getInterventionRecommendations(
 /**
  * Get the single best intervention for current situation
  */
-async function getBestIntervention(
+export async function getBestIntervention(
   userId: string,
   currentSituation: CurrentSituation
 ): Promise<InterventionRecommendation | null> {
@@ -298,7 +298,7 @@ async function getBestIntervention(
 /**
  * Get intervention success rate for a specific intervention
  */
-async function getInterventionSuccessRate(
+export async function getInterventionSuccessRate(
   userId: string,
   intervention: InterventionType,
   currentSituation: CurrentSituation
@@ -329,7 +329,7 @@ async function getInterventionSuccessRate(
 /**
  * Get situations where a specific intervention worked well
  */
-function getSuccessfulSituations(
+export function getSuccessfulSituations(
   userId: string,
   intervention: InterventionType,
   limit = 5
@@ -349,7 +349,7 @@ function getSuccessfulSituations(
 /**
  * Get intervention statistics for user
  */
-function getInterventionStats(userId: string): Record<
+export function getInterventionStats(userId: string): Record<
   string,
   {
     attempts: number;
@@ -541,7 +541,7 @@ function generateReasoning(
 /**
  * Build intervention matching context for LLM
  */
-async function buildInterventionMatchingContext(
+export async function buildInterventionMatchingContext(
   userId: string,
   currentSituation: CurrentSituation
 ): Promise<string> {
@@ -571,14 +571,14 @@ async function buildInterventionMatchingContext(
 // PERSISTENCE (Hydration & Export)
 // ============================================================================
 
-interface InterventionPersistenceData {
+export interface InterventionPersistenceData {
   situations: SituationEmbedding[];
 }
 
 /**
  * Get current state for persistence
  */
-function getStateForPersistence(userId: string): InterventionPersistenceData {
+export function getStateForPersistence(userId: string): InterventionPersistenceData {
   return {
     situations: userSituationLibrary.get(userId) || [],
   };
@@ -587,7 +587,7 @@ function getStateForPersistence(userId: string): InterventionPersistenceData {
 /**
  * Hydrate from persisted data
  */
-function hydrateFromPersistence(userId: string, data: InterventionPersistenceData): void {
+export function hydrateFromPersistence(userId: string, data: InterventionPersistenceData): void {
   if (data.situations && data.situations.length > 0) {
     userSituationLibrary.set(userId, data.situations);
     log.debug({ userId, count: data.situations.length }, '💧 Hydrated intervention situations');
@@ -597,7 +597,7 @@ function hydrateFromPersistence(userId: string, data: InterventionPersistenceDat
 /**
  * Clear user data (for cleanup)
  */
-function clearUserData(userId: string): void {
+export function clearUserData(userId: string): void {
   userSituationLibrary.delete(userId);
 }
 

@@ -21,7 +21,7 @@ const log = createLogger({ module: 'BreakthroughEmbeddings' });
 // TYPES
 // ============================================================================
 
-interface BreakthroughEmbedding {
+export interface BreakthroughEmbedding {
   id: string;
   userId: string;
 
@@ -62,7 +62,7 @@ interface BreakthroughEmbedding {
   actionsTaken?: string[];
 }
 
-interface BreakthroughMatch {
+export interface BreakthroughMatch {
   breakthrough: BreakthroughEmbedding;
   overallSimilarity: number;
   indicatorSimilarity: number;
@@ -72,7 +72,7 @@ interface BreakthroughMatch {
   guidanceFromPast: string;
 }
 
-interface BreakthroughPrediction {
+export interface BreakthroughPrediction {
   readiness: number; // 0-1
   likelyType: BreakthroughType;
   optimalCatalysts: Array<{
@@ -97,7 +97,7 @@ const userBreakthroughLibrary = new Map<string, BreakthroughEmbedding[]>();
 /**
  * Record a breakthrough with embeddings
  */
-async function recordBreakthroughWithEmbeddings(
+export async function recordBreakthroughWithEmbeddings(
   userId: string,
   breakthrough: {
     topic: string;
@@ -151,7 +151,7 @@ async function recordBreakthroughWithEmbeddings(
 /**
  * Find similar past breakthroughs
  */
-async function findSimilarBreakthroughs(
+export async function findSimilarBreakthroughs(
   userId: string,
   currentState: {
     topic: string;
@@ -213,7 +213,7 @@ async function findSimilarBreakthroughs(
 /**
  * Predict breakthrough readiness
  */
-async function predictBreakthroughReadiness(
+export async function predictBreakthroughReadiness(
   userId: string,
   currentState: Parameters<typeof findSimilarBreakthroughs>[1]
 ): Promise<BreakthroughPrediction | null> {
@@ -270,7 +270,7 @@ async function predictBreakthroughReadiness(
 /**
  * Get breakthrough catalyst that worked best for this user
  */
-function getOptimalCatalysts(userId: string): Array<{
+export function getOptimalCatalysts(userId: string): Array<{
   type: string;
   successRate: number;
   averageImpact: number;
@@ -302,7 +302,7 @@ function getOptimalCatalysts(userId: string): Array<{
 /**
  * Get breakthrough patterns by topic similarity
  */
-async function getBreakthroughsByTopic(
+export async function getBreakthroughsByTopic(
   userId: string,
   topic: string,
   k = 5
@@ -402,7 +402,7 @@ function generateRecommendation(
 /**
  * Build breakthrough pattern context for LLM
  */
-async function buildBreakthroughEmbeddingContext(
+export async function buildBreakthroughEmbeddingContext(
   userId: string,
   currentState: Parameters<typeof findSimilarBreakthroughs>[1]
 ): Promise<string> {
@@ -440,14 +440,14 @@ async function buildBreakthroughEmbeddingContext(
 // PERSISTENCE (Hydration & Export)
 // ============================================================================
 
-interface BreakthroughPersistenceData {
+export interface BreakthroughPersistenceData {
   breakthroughs: BreakthroughEmbedding[];
 }
 
 /**
  * Get current state for persistence
  */
-function getStateForPersistence(userId: string): BreakthroughPersistenceData {
+export function getStateForPersistence(userId: string): BreakthroughPersistenceData {
   return {
     breakthroughs: userBreakthroughLibrary.get(userId) || [],
   };
@@ -456,7 +456,7 @@ function getStateForPersistence(userId: string): BreakthroughPersistenceData {
 /**
  * Hydrate from persisted data
  */
-function hydrateFromPersistence(userId: string, data: BreakthroughPersistenceData): void {
+export function hydrateFromPersistence(userId: string, data: BreakthroughPersistenceData): void {
   if (data.breakthroughs && data.breakthroughs.length > 0) {
     userBreakthroughLibrary.set(userId, data.breakthroughs);
     log.debug({ userId, count: data.breakthroughs.length }, '💧 Hydrated breakthrough embeddings');
@@ -466,7 +466,7 @@ function hydrateFromPersistence(userId: string, data: BreakthroughPersistenceDat
 /**
  * Clear user data (for cleanup)
  */
-function clearUserData(userId: string): void {
+export function clearUserData(userId: string): void {
   userBreakthroughLibrary.delete(userId);
 }
 
