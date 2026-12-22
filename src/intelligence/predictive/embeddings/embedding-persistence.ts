@@ -169,14 +169,14 @@ const dirtyUsers = new Set<string>();
 /**
  * Mark a user's embedding data as dirty (needs persistence)
  */
-function markEmbeddingDirty(userId: string): void {
+export function markEmbeddingDirty(userId: string): void {
   dirtyUsers.add(userId);
 }
 
 /**
  * Check if user has dirty embedding data
  */
-function isEmbeddingDirty(userId: string): boolean {
+export function isEmbeddingDirty(userId: string): boolean {
   return dirtyUsers.has(userId);
 }
 
@@ -234,7 +234,7 @@ export async function saveSemanticAvoidance(
 /**
  * Save trajectory patterns
  */
-async function saveTrajectoryPatterns(
+export async function saveTrajectoryPatterns(
   userId: string,
   data: TrajectoryPersistenceData
 ): Promise<void> {
@@ -244,7 +244,7 @@ async function saveTrajectoryPatterns(
 /**
  * Save breakthrough embeddings
  */
-async function saveBreakthroughEmbeddings(
+export async function saveBreakthroughEmbeddings(
   userId: string,
   data: BreakthroughPersistenceData
 ): Promise<void> {
@@ -254,14 +254,17 @@ async function saveBreakthroughEmbeddings(
 /**
  * Save ripple embedding space
  */
-async function saveRippleSpace(userId: string, data: RippleSpacePersistenceData): Promise<void> {
+export async function saveRippleSpace(
+  userId: string,
+  data: RippleSpacePersistenceData
+): Promise<void> {
   await saveToFirestore(userId, 'ripple_space', data);
 }
 
 /**
  * Save intervention situations
  */
-async function saveInterventionSituations(
+export async function saveInterventionSituations(
   userId: string,
   data: InterventionPersistenceData
 ): Promise<void> {
@@ -271,7 +274,7 @@ async function saveInterventionSituations(
 /**
  * Save cognitive fingerprint
  */
-async function saveCognitiveFingerprint(
+export async function saveCognitiveFingerprint(
   userId: string,
   data: {
     fingerprint: unknown;
@@ -316,21 +319,25 @@ async function loadFromFirestore<T>(userId: string, docName: string): Promise<T 
 /**
  * Load semantic avoidance data
  */
-async function loadSemanticAvoidance(userId: string): Promise<AvoidancePersistenceData | null> {
+export async function loadSemanticAvoidance(
+  userId: string
+): Promise<AvoidancePersistenceData | null> {
   return loadFromFirestore<AvoidancePersistenceData>(userId, 'semantic_avoidance');
 }
 
 /**
  * Load trajectory patterns
  */
-async function loadTrajectoryPatterns(userId: string): Promise<TrajectoryPersistenceData | null> {
+export async function loadTrajectoryPatterns(
+  userId: string
+): Promise<TrajectoryPersistenceData | null> {
   return loadFromFirestore<TrajectoryPersistenceData>(userId, 'trajectory_patterns');
 }
 
 /**
  * Load breakthrough embeddings
  */
-async function loadBreakthroughEmbeddings(
+export async function loadBreakthroughEmbeddings(
   userId: string
 ): Promise<BreakthroughPersistenceData | null> {
   return loadFromFirestore<BreakthroughPersistenceData>(userId, 'breakthrough_embeddings');
@@ -339,14 +346,14 @@ async function loadBreakthroughEmbeddings(
 /**
  * Load ripple embedding space
  */
-async function loadRippleSpace(userId: string): Promise<RippleSpacePersistenceData | null> {
+export async function loadRippleSpace(userId: string): Promise<RippleSpacePersistenceData | null> {
   return loadFromFirestore<RippleSpacePersistenceData>(userId, 'ripple_space');
 }
 
 /**
  * Load intervention situations
  */
-async function loadInterventionSituations(
+export async function loadInterventionSituations(
   userId: string
 ): Promise<InterventionPersistenceData | null> {
   return loadFromFirestore<InterventionPersistenceData>(userId, 'intervention_situations');
@@ -355,7 +362,7 @@ async function loadInterventionSituations(
 /**
  * Load cognitive fingerprint
  */
-async function loadCognitiveFingerprint(userId: string): Promise<{
+export async function loadCognitiveFingerprint(userId: string): Promise<{
   fingerprint: unknown;
   interventionOutcomes: Array<{
     interventionType: string;
@@ -374,7 +381,7 @@ async function loadCognitiveFingerprint(userId: string): Promise<{
 /**
  * Load all embedding data for a user
  */
-async function loadAllEmbeddingData(userId: string): Promise<{
+export async function loadAllEmbeddingData(userId: string): Promise<{
   avoidance: AvoidancePersistenceData | null;
   trajectories: TrajectoryPersistenceData | null;
   breakthroughs: BreakthroughPersistenceData | null;
@@ -398,7 +405,7 @@ async function loadAllEmbeddingData(userId: string): Promise<{
 /**
  * Flush embedding state for a user - saves all in-memory data to Firestore
  */
-async function flushEmbeddingState(userId: string): Promise<void> {
+export async function flushEmbeddingState(userId: string): Promise<void> {
   log.debug({ userId }, '💾 Flushing embedding state to Firestore...');
 
   try {
@@ -470,7 +477,7 @@ async function flushEmbeddingState(userId: string): Promise<void> {
 /**
  * Flush all dirty users
  */
-async function flushAllDirtyEmbeddingUsers(): Promise<void> {
+export async function flushAllDirtyEmbeddingUsers(): Promise<void> {
   const users = Array.from(dirtyUsers);
 
   for (const userId of users) {
@@ -489,7 +496,7 @@ async function flushAllDirtyEmbeddingUsers(): Promise<void> {
 /**
  * Initialize embedding intelligence for a session
  */
-async function initializeEmbeddingSession(userId: string, sessionId: string): Promise<void> {
+export async function initializeEmbeddingSession(userId: string, sessionId: string): Promise<void> {
   log.debug({ userId, sessionId }, '🧠 Initializing embedding session...');
 
   const { conversationTrajectory } = await import('./conversation-trajectory.js');
@@ -603,7 +610,7 @@ async function initializeEmbeddingSession(userId: string, sessionId: string): Pr
 /**
  * Cleanup embedding intelligence for a session
  */
-async function cleanupEmbeddingSession(userId: string, sessionId: string): Promise<void> {
+export async function cleanupEmbeddingSession(userId: string, sessionId: string): Promise<void> {
   const { conversationTrajectory } = await import('./conversation-trajectory.js');
 
   // End trajectory tracking
