@@ -99,10 +99,17 @@ export async function startSharing(source: FrameSource): Promise<void> {
   const { panel, video } = buildPanel(source);
   video.srcObject = stream;
   document.querySelector('.controls')?.before(panel);
+  let sending = false; // one frame at a time: a slow send skips ticks instead of piling up
   const tick = (): void => {
-    sendCurrent(video, source).catch((error: unknown) =>
-      log.warn('Show Ferni frame not sent', { source, error: String(error) })
-    );
+    if (sending) return;
+    sending = true;
+    sendCurrent(video, source)
+      .catch((error: unknown) =>
+        log.warn('Show Ferni frame not sent', { source, error: String(error) })
+      )
+      .finally(() => {
+        sending = false;
+      });
   };
   share = { stream, timer: setInterval(tick, FRAME_INTERVAL_MS) };
   video.addEventListener('playing', tick, { once: true }); // first frame as soon as there is a picture

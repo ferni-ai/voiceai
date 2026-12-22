@@ -48,6 +48,7 @@ export function fitWithin(width: number, height: number, max = MAX_FRAME_SIDE): 
   return [Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale))];
 }
 
+// One canvas, reused: the share sends one frame at a time (show-ferni.ui.ts), so captures never overlap.
 let canvas: HTMLCanvasElement | null = null;
 
 function toJpeg(canvas: HTMLCanvasElement, quality: number): Promise<Blob | null> {

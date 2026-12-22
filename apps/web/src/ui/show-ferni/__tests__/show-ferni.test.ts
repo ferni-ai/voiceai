@@ -147,6 +147,30 @@ describe('Show Ferni in a call', () => {
     expect(room.sent).toHaveLength(0);
   });
 
+  it('sends one frame at a time: a tick during a slow send is skipped', async () => {
+    vi.useFakeTimers();
+    const room = fakeRoom();
+    let release: () => void = () => undefined;
+    let asked = 0;
+    const slow = room.localParticipant.streamBytes.bind(room.localParticipant);
+    room.localParticipant.streamBytes = (options) => {
+      asked++;
+      return new Promise((resolve) => {
+        release = () => resolve(slow(options));
+      });
+    };
+    conn.room = room;
+    const { stream } = fakeStream();
+    getUserMedia.mockResolvedValue(stream);
+    await ui.startSharing('camera');
+    await vi.advanceTimersByTimeAsync(ui.FRAME_INTERVAL_MS * 3);
+    expect(asked).toBe(1); // the first send is still waiting, so later ticks sent nothing
+    release();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(room.sent).toHaveLength(1);
+    vi.useRealTimers();
+  });
+
   it("ends when the browser's own Stop sharing ends the track", async () => {
     const { stream, track } = fakeStream();
     getUserMedia.mockResolvedValue(stream);
