@@ -22,6 +22,7 @@ import {
   type ReplayEpisode,
 } from '../../../services/frontier-evals/index.js';
 import { parseJsonBodySafe } from '../../../utils/ddos-protection.js';
+import { handlePostFrontierProofRoutes } from './post-frontier-proof.js';
 
 const VALID_PERSONA_SET: ReadonlySet<string> = new Set(ALL_EVAL_PERSONAS);
 const VALID_ACTION_TIERS: ReadonlySet<string> = new Set([
@@ -177,6 +178,8 @@ export async function handleFrontierEvalRoutes(
   res: ServerResponse,
   pathname: string
 ): Promise<boolean> {
+  if (pathname === '/api/intelligent-routing/frontier-evals/post-frontier-proof')
+    return handlePostFrontierProofRoutes(req, res, pathname);
   const isMain = pathname === '/api/intelligent-routing/frontier-evals';
   const isReplay = isReplayRoute(pathname);
   if (!isMain && !isReplay) return false;
