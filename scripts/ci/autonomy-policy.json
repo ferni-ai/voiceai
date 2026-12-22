@@ -193,6 +193,7 @@
         "src/personality/bridge/personality-bridge.ts",
         "src/personality/infrastructure/firestore-personality-repository.ts",
         "src/personas/shared/personality-resonance-store.ts",
+        "src/services/actions/live-safety.ts",
         "src/services/call-capture-consent.ts",
         "src/services/cognitive-intelligence/ant-tracker.ts",
         "src/services/conversation-thread/group-outreach.ts",
