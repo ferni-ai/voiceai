@@ -66,10 +66,39 @@ describe('flag off', () => {
     expect(openLoopCleanTextOn({ OPEN_LOOP_CLEAN_TEXT: 'on' })).toBe(true);
   });
 
-  it('keeps the old line, words as stored', () => {
-    expect(legacyFollowUpLine({ type: 'intention', content: 'i need to um' })).toBe(
-      'You mentioned you were going to i need to um. How did that go?'
-    );
+  it.each([
+    [
+      'intention',
+      'I need to um',
+      undefined,
+      'You mentioned you were going to i need to um. How did that go?',
+    ],
+    [
+      'commitment',
+      'I have to Bake',
+      undefined,
+      'You said you needed to i have to bake. Did you get to that?',
+    ],
+    [
+      'concern',
+      "I'm worried about Rain",
+      undefined,
+      "You were worried about i'm worried about rain. Has anything changed?",
+    ],
+    [
+      'question',
+      'ignored',
+      'tides',
+      'We never got back to your question about tides. Want to revisit that?',
+    ],
+    [
+      'question',
+      'ignored',
+      undefined,
+      'We never got back to your question about something. Want to revisit that?',
+    ],
+  ])('keeps the old %s line for %j (topic %s)', (type, content, relatedTopic, line) => {
+    expect(legacyFollowUpLine({ type, content, relatedTopic })).toBe(line);
   });
 });
 
