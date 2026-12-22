@@ -54,11 +54,11 @@ jobs:
         with:
           validate-wrappers: true
 
-      - name: Run unit tests & build debug APK (flag-off + flag-on)
+      - name: Run unit tests & build debug/release APKs (flag-off + flag-on)
         run: |
-          ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleDebug
+          ./gradlew --no-daemon --stacktrace testDebugUnitTest assembleDebug assembleRelease
           test -s app/build/outputs/apk/debug/app-debug.apk
-          ./gradlew --no-daemon --stacktrace -PferniCompanionShell=true assembleDebug
+          test -s app/build/outputs/apk/release/app-release-unsigned.apk
+          ./gradlew --no-daemon --stacktrace -PferniCompanionShell=true -PferniAndroidSuperpowers=true assembleDebug assembleRelease
           test -s app/build/outputs/apk/debug/app-debug.apk
-          ./gradlew --no-daemon --stacktrace -PferniAndroidSuperpowers=true assembleDebug
-          test -s app/build/outputs/apk/debug/app-debug.apk
+          test -s app/build/outputs/apk/release/app-release-unsigned.apk

@@ -34,6 +34,7 @@ import { lastAgentWordsIn } from '../../tools/handoff/chief-of-staff-note.js';
 import { isAnswerTurn } from './answer-turn.js';
 import { packetReminder } from './context-packet/turn-packet.js';
 import { retrievedTools, withPinnedTools, withSameTurnTools } from './turn-request-tools.js';
+import { withCallerWordsLast } from './caller-words-last.js';
 import { getDirector } from './director-notes.js';
 import { exitsHeld } from './exits-held.js';
 import { isFirstCall } from './first-call-rapport.js';
@@ -276,7 +277,7 @@ function buildTurnReminder(
     // note above cancels it; none with crisis guidance or when they answered Ferni's question.
     !crisis && !answering ? safe.repairNoteFor(chatCtx, session, process.env, plain) : '',
   ].filter(Boolean);
-  const reminder = reminderText(session, words, turnNotes, held);
+  const reminder = reminderText(session, words, turnNotes, held, held || !!options.held);
   // What this request carries, for its TURN_RECEIPT (turn-receipt.ts): sizes and counts only.
   safe.noteReminder(session, {
     reminder,
@@ -292,7 +293,13 @@ function buildTurnReminder(
  * The notes as one reminder, after the world facts (WORLD_FACTS_IN_CALL=on); with CONTEXT_PACKET=on
  * the packet carries the same notes. A dropped identity note: the unverified reminder instead.
  */
-function reminderText(session: object, words: string, turnNotes: string[], held: boolean): string {
+function reminderText(
+  session: object,
+  words: string,
+  turnNotes: string[],
+  held: boolean,
+  careful: boolean // crisis guidance, risk noted on the call, or an escalation: no CALLER_WORDS_LAST
+): string {
   // Where their life stands; off or held+CRISIS_NO_MEMORY_RECALL=on (#4646) omits them.
   const caller = callerOf(session);
   const lifeAt = {
@@ -311,9 +318,10 @@ function reminderText(session: object, words: string, turnNotes: string[], held:
   if (unverified !== undefined) return unverified;
   const joined = [...facts, ...turnNotes].filter(Boolean).join(' ');
   const compact = compactFastLaneReminder({ words, turnNotes, fullJoined: joined, held });
-  return packet
+  const text = packet
     ? attempt('packet', () => packetReminder(session, words, turnNotes, facts), compact)
     : compact;
+  return withCallerWordsLast(text, words, careful); // CALLER_WORDS_LAST=on: caller-words-last.ts
 }
 
 /** A note given twice, unless it pushes him into his internals (no-invented-internals.ts). */

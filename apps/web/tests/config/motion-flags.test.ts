@@ -37,6 +37,7 @@ const BUILD_NAMES: Record<MotionFlag, string> = {
   sidekickActing: 'VITE_SIDEKICK_ACTING',
   readableCaps: 'VITE_READABLE_CAPS',
   welcomeFace: 'VITE_WELCOME_FACE',
+  moodActing: 'VITE_MOOD_ACTING',
 };
 const FLAGS = Object.keys(BUILD_NAMES) as MotionFlag[];
 
