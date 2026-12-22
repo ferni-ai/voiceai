@@ -26,7 +26,7 @@ const log = createLogger({ module: 'MicroReactions' });
 export const MICRO_REACTIONS: Record<MicroReactionType, MicroReaction> = {
   gasp: {
     type: 'gasp',
-    ssml: '<emotion value="surprised"/><speed ratio="1.2"/>*sharp inhale*<break time="80ms"/>',
+    ssml: '<emotion value="surprised"/><speed ratio="1.2"/>Ah!<break time="80ms"/>',
     durationMs: 100,
     contexts: ['user_sharing_bad_news', 'user_making_realization'],
   },
