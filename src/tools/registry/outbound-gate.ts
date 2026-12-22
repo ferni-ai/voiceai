@@ -18,6 +18,7 @@
  * @module tools/registry/outbound-gate
  */
 
+import { flagOn } from '../../config/env-flag.js';
 import { isSyntheticUserId, namesNoAccount } from '../../utils/synthetic-user.js';
 import {
   bridgeOutboundToolCheck,
@@ -37,10 +38,47 @@ import {
   reachOutConfirm,
   sendBatchConfirm,
 } from '../domains/communication/outreach/outreach-confirm-specs.js';
+import { inviteConfirm } from '../domains/group-conversation/invite-confirm.js';
 import { callConfirm } from '../domains/telephony/call-confirm.js';
 import { retryCallConfirm } from '../domains/telephony/call-retry-tool.js';
 import { webhookConfirm } from '../domains/webhooks/webhook-confirm.js';
 import type { Tool, ToolContext, ToolDefinition } from './types.js';
+
+/** Spoken read-back for concierge business calls, active only when CONCIERGE_LIVE_CALLS=on. */
+const conciergeCallConfirm: ConfirmSpec = {
+  applies: () => flagOn('CONCIERGE_LIVE_CALLS'),
+  prepare: async (args) => {
+    const str = (k: string): string => (typeof args[k] === 'string' ? args[k].trim() : '');
+    const who =
+      str('restaurantName') ||
+      str('providerType') ||
+      str('serviceType') ||
+      (str('destination') && `a hotel in ${str('destination')}`) ||
+      'that business';
+    const phone = str('phoneNumber');
+    let ask = '';
+    if (typeof args.partySize === 'number' && str('date')) {
+      ask = `to book a table for ${args.partySize} on ${str('date')}${str('time') ? ` around ${str('time')}` : ''}`;
+    } else if (str('checkIn') && str('checkOut')) {
+      ask = `to check rates from ${str('checkIn')} to ${str('checkOut')}`;
+    } else if (str('description')) {
+      ask = `for a quote on ${str('description').slice(0, 100)}`;
+    } else if (str('reason')) {
+      ask = `to schedule an appointment for ${str('reason').slice(0, 100)}`;
+    } else if (str('providerType')) {
+      ask = `to schedule a ${str('providerType')} appointment`;
+    }
+    const target = phone ? `${who} at ${phone}` : who;
+    return { args, readBack: ask ? `call ${target} ${ask}` : `call ${target}` };
+  },
+};
+
+const CONCIERGE_CALL_TOOLS: ReadonlySet<string> = new Set([
+  'requesthotelquotes',
+  'makerestaurantreservation',
+  'schedulehealthcareappointment',
+  'getservicequotes',
+]);
 
 /** Tool id → what it reads back before acting. */
 export const OUTBOUND_TOOLS: Readonly<Record<string, ConfirmSpec>> = {
@@ -54,6 +92,8 @@ export const OUTBOUND_TOOLS: Readonly<Record<string, ConfirmSpec>> = {
   backgroundCall: argsConfirm('a call'),
   inviteFriendByCall: argsConfirm('a call'),
   sendSupportCall: argsConfirm('a call'),
+  // GROUP_CALL rings someone into this call (#3979); it asks only when it can dial
+  inviteParticipant: inviteConfirm,
   backgroundFollowUp: argsConfirm('an email'),
   postToTwitter: postConfirm('Twitter'),
   postToLinkedIn: postConfirm('LinkedIn'),
@@ -66,6 +106,40 @@ export const OUTBOUND_TOOLS: Readonly<Record<string, ConfirmSpec>> = {
   scheduleReminder: reminderConfirm,
   // The owner's own automations (IFTTT, Zapier, Home Assistant): they can open a garage or a lock
   triggerWebhook: webhookConfirm,
+  // Concierge live business outreach (gated whenever CONCIERGE_LIVE_CALLS=on)
+  requestHotelQuotes: conciergeCallConfirm,
+  makeRestaurantReservation: conciergeCallConfirm,
+  scheduleHealthcareAppointment: conciergeCallConfirm,
+  getServiceQuotes: conciergeCallConfirm,
+  // Workplace write tools always require spoken owner confirmation regardless of UNIFIED_ACTION_GATE
+  sendWorkplaceMessage: {
+    prepare: async (args) => {
+      const channel =
+        typeof args.channel === 'string' && args.channel.trim() ? args.channel.trim() : 'Slack';
+      const text =
+        typeof args.text === 'string' && args.text.trim() ? args.text.trim().slice(0, 140) : '';
+      const readBack = text
+        ? `post to Slack ${channel}: "${text}"`
+        : `post a message to Slack ${channel}`;
+      return { args, readBack };
+    },
+  },
+  createWorkplaceIssue: {
+    prepare: async (args) => {
+      const provider =
+        typeof args.provider === 'string' && args.provider.trim()
+          ? args.provider.trim()
+          : 'workplace';
+      const target =
+        typeof args.target === 'string' && args.target.trim() ? args.target.trim() : 'the project';
+      const title =
+        typeof args.title === 'string' && args.title.trim() ? args.title.trim().slice(0, 140) : '';
+      const readBack = title
+        ? `create a ${provider} issue in ${target}: "${title}"`
+        : `create a ${provider} issue in ${target}`;
+      return { args, readBack };
+    },
+  },
 };
 
 /**
@@ -318,7 +392,9 @@ export function outboundDispatchRefusal(
   if (!inDispatch && !inExtraGate && !isSetReminder) return null;
   const spec = Object.entries(OUTBOUND_TOOLS).find(([id]) => id.toLowerCase() === lower);
   const appliesSpec = spec?.[1] ?? (isSetReminder ? reminderConfirm : undefined);
-  if (appliesSpec?.applies && !appliesSpec.applies(args)) return null; // e.g. a reminder to the owner
+  if (appliesSpec?.applies && !CONCIERGE_CALL_TOOLS.has(lower) && !appliesSpec.applies(args)) {
+    return null; // e.g. a reminder to the owner
+  }
   if (isSyntheticUserId(userId)) return testAccountReply(fn);
   const noAccount = noAccountRefusal(userId); // with or without the confirm gate
   if (noAccount) return noAccount;

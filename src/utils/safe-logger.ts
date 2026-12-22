@@ -482,4 +482,4 @@ export function logPreview(
 // Default export for convenience
 export default safeLog;
 
-export { isFullLoggingEnabled, repliesForLog, replyForLog } from './reply-for-log.js';
+export { isFullLoggingEnabled, lengthsOf, repliesForLog, replyForLog } from './reply-for-log.js';

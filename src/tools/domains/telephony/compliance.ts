@@ -8,14 +8,17 @@
  * - A dialable number: a real US number, never an emergency or premium-rate one
  *   (the user's authorization is their spoken yes, outreach-confirm.ts)
  *
+ * It decides whether a call may be placed. The words the call says live
+ * elsewhere: the AI disclosure is the fixed opener (services/outreach/opening-line.ts);
+ * the pass-along line and the healthcare privacy note are in the call script
+ * (scripts/index.ts buildCallScript), which rides the signed dispatch.
+ *
  * @module tools/domains/telephony/compliance
  */
 
 import { getLogger } from '../../../utils/safe-logger.js';
 import type { OnBehalfCallRequest, CallType } from './types.js';
 import { checkDialableNumber } from '../../../utils/dialable-number.js';
-import { businessScript } from './scripts/business.js';
-import { personalScript } from './scripts/personal.js';
 
 export { checkDialableNumber, type DialCheck } from '../../../utils/dialable-number.js';
 
@@ -169,35 +172,6 @@ export function checkCallCompliance(
     requiredDisclosures: disclosures,
     warnings,
   };
-}
-
-/**
- * Generate the compliance-mandated script prefix for a call
- */
-export function generateComplianceScript(
-  request: OnBehalfCallRequest,
-  compliance: ComplianceCheck
-): string {
-  const parts: string[] = [];
-
-  // Greeting
-  parts.push(`Hi, my name is Ferni.`);
-
-  // Identity disclosure — Ferni calling on someone's behalf
-  parts.push(`I'm Ferni, calling on behalf of ${request.userName}.`);
-
-  // What Ferni does with the call: nothing is recorded, the details are passed on.
-  const passAlong = request.callType === 'personal' ? personalScript : businessScript;
-  if (passAlong.passAlongScript) {
-    parts.push(passAlong.passAlongScript.replaceAll('{userName}', request.userName));
-  }
-
-  // HIPAA disclosure (if applicable)
-  if (request.requiresHIPAA) {
-    parts.push(`${request.userName} has authorized me to call regarding their appointment.`);
-  }
-
-  return parts.join(' ');
 }
 
 /**

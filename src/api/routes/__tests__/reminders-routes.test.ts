@@ -50,8 +50,28 @@ const makeCol = (path: string) => {
   };
 };
 
+type TxRef = ReturnType<typeof makeDocRef>;
+
+// Writes are buffered and committed after the callback resolves, as Firestore does.
+const runTransaction = async <T>(
+  fn: (tx: {
+    get: (ref: TxRef) => ReturnType<TxRef['get']>;
+    update: (ref: TxRef, patch: Data) => void;
+  }) => Promise<T>
+): Promise<T> => {
+  const writes: Array<() => Promise<void>> = [];
+  const result = await fn({
+    get: (ref) => ref.get(),
+    update: (ref, patch) => {
+      writes.push(() => ref.update(patch));
+    },
+  });
+  await Promise.all(writes.map((write) => write()));
+  return result;
+};
+
 vi.mock('../../../utils/firestore-utils.js', () => ({
-  getFirestoreDb: () => ({ collection: (name: string) => makeCol(name) }),
+  getFirestoreDb: () => ({ collection: (name: string) => makeCol(name), runTransaction }),
   cleanForFirestore: (d: Data) =>
     Object.fromEntries(Object.entries(d).filter(([, v]) => v !== undefined)),
 }));
@@ -311,5 +331,70 @@ describe('Reminders CRUD API (/api/reminders)', () => {
       new URL('http://local/api/reminders/__reserved__')
     );
     expect(reservedDel.statusCode).toBe(400);
+  });
+});
+
+describe('Reminders PATCH checks the stored reminder', () => {
+  const uid = 'u-rem-2';
+  const id = 'reminder_stored_1';
+  const path = `bogle_users/${uid}/reminders/${id}`;
+
+  beforeEach(() => {
+    state.docs.clear();
+    state.auth = {
+      userId: uid,
+      firebaseUid: uid,
+      isAdmin: false,
+      isDevMode: false,
+      authMethod: 'firebase',
+    };
+  });
+
+  async function patch(body: Data): Promise<number> {
+    const res = makeRes();
+    await handleRemindersRoutes(
+      makeReq('PATCH', `/api/reminders/${id}`, body),
+      res as unknown as ServerResponse,
+      `/api/reminders/${id}`,
+      new URL(`http://local/api/reminders/${id}`)
+    );
+    return res.statusCode;
+  }
+
+  it('R1: refuses to edit or re-arm a call reminder that was already sent (403, unchanged)', async () => {
+    const stored = { message: 'Call mom', deliveryMethod: 'call', status: 'sent', userId: uid };
+    state.docs.set(path, { ...stored });
+    expect(await patch({ message: 'x', status: 'pending' })).toBe(403);
+    expect(state.docs.get(path)).toEqual(stored);
+  });
+
+  it('R2: refuses to re-arm an in-app reminder the delivery job is sending (409, unchanged)', async () => {
+    const stored = { message: 'Stretch', deliveryMethod: 'in_app', status: 'sending', userId: uid };
+    state.docs.set(path, { ...stored });
+    expect(await patch({ status: 'pending' })).toBe(409);
+    expect(await patch({ message: 'Stretch more' })).toBe(409);
+    expect(state.docs.get(path)).toEqual(stored);
+  });
+
+  it('R3: still edits a pending in-app reminder', async () => {
+    state.docs.set(path, { message: 'Stretch', deliveryMethod: 'in_app', status: 'pending' });
+    expect(await patch({ message: 'x' })).toBe(200);
+    expect(state.docs.get(path)?.message).toBe('x');
+  });
+
+  it('R4: still cancels a pending reminder of any delivery method, and nothing else on it', async () => {
+    state.docs.set(path, { message: 'Email me', deliveryMethod: 'email', status: 'pending' });
+    expect(await patch({ message: 'changed' })).toBe(403);
+    expect(await patch({ status: 'cancelled', message: 'changed' })).toBe(403);
+    expect(state.docs.get(path)?.message).toBe('Email me');
+    expect(await patch({ status: 'cancelled' })).toBe(200);
+    expect(state.docs.get(path)?.status).toBe('cancelled');
+  });
+
+  it('lets a delivered in-app reminder be marked completed, but not re-armed', async () => {
+    state.docs.set(path, { message: 'Water', deliveryMethod: 'in_app', status: 'delivered' });
+    expect(await patch({ status: 'pending' })).toBe(409);
+    expect(await patch({ status: 'completed' })).toBe(200);
+    expect(state.docs.get(path)?.status).toBe('completed');
   });
 });

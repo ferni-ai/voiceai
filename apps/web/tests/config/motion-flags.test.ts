@@ -35,6 +35,9 @@ const BUILD_NAMES: Record<MotionFlag, string> = {
   replyTone: 'VITE_REPLY_TONE',
   soundDirector: 'VITE_SOUND_DIRECTOR',
   sidekickActing: 'VITE_SIDEKICK_ACTING',
+  readableCaps: 'VITE_READABLE_CAPS',
+  welcomeFace: 'VITE_WELCOME_FACE',
+  moodActing: 'VITE_MOOD_ACTING',
 };
 const FLAGS = Object.keys(BUILD_NAMES) as MotionFlag[];
 
@@ -49,7 +52,7 @@ afterEach(() => {
 });
 
 describe('isMotionFlagOn', () => {
-  it('knows exactly the 14 switches', () => {
+  it('knows exactly the switches in its table', () => {
     expect(Object.keys(MOTION_FLAG_KEYS).sort()).toEqual([...FLAGS].sort());
   });
 
@@ -104,7 +107,7 @@ describe('isMotionFlagOn', () => {
 });
 
 describe('motion switch overrides', () => {
-  it('lists the 14 switches in table order', () => {
+  it('lists the switches in table order', () => {
     expect([...MOTION_FLAGS]).toEqual(FLAGS);
   });
 

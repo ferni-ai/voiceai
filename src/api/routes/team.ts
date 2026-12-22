@@ -11,7 +11,7 @@
  */
 
 import type { IncomingMessage, ServerResponse } from 'http';
-import { isCoach } from '../../personas/persona-ids.js';
+import { isStrictCoach as isCoach } from '../../personas/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { parseBody, requireUserId, sendJSON, sendJSONCached } from '../helpers.js';
 import type { AnyRecord } from './types.js';

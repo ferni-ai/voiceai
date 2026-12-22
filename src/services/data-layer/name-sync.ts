@@ -67,7 +67,7 @@ function extractNameFromContent(content: string): string | null {
  * @param profile - The user's profile (optional - will be loaded if not provided)
  * @returns The extracted name if found, null otherwise
  */
-async function syncNameFromMemories(
+export async function syncNameFromMemories(
   userId: string,
   profile?: UserProfile | null
 ): Promise<string | null> {
@@ -80,7 +80,7 @@ async function syncNameFromMemories(
   try {
     // If profile provided, check if name already set
     if (profile?.name) {
-      log.debug({ userId, name: profile.name }, 'Name already set in profile');
+      log.debug({ userId, nameLength: profile.name.length }, 'Name already set in profile');
       return profile.name;
     }
 
@@ -99,7 +99,7 @@ async function syncNameFromMemories(
 
       if (extractedName) {
         log.info(
-          { userId, extractedName, sourceLen: content.length },
+          { userId, nameLength: extractedName.length, sourceLen: content.length },
           '✅ Extracted name from memory, syncing to profile'
         );
 
@@ -133,6 +133,7 @@ export async function fixUserName(userId: string): Promise<boolean> {
 }
 
 export default {
+  syncNameFromMemories,
   extractNameFromContent,
   fixUserName,
 };

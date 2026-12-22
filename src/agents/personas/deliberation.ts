@@ -41,6 +41,7 @@ import {
   directorDirects,
   directsDeliberationSystem,
 } from './director-directs.js';
+import { deliberationModel, deliberationTimeoutMs } from './deliberation-model.js';
 import { hardNews } from './turn-candor.js';
 import { callerVenting } from './turn-extras.js';
 import { callerMove } from './turn-shape.js';
@@ -314,7 +315,10 @@ export class Deliberator {
     const started = Date.now();
     const controller = new globalThis.AbortController();
     this.activeController = controller;
-    const timer = setTimeout(() => controller.abort(), this.opts.timeoutMs ?? 15_000);
+    const timer = setTimeout(
+      () => controller.abort(),
+      this.opts.timeoutMs ?? deliberationTimeoutMs()
+    );
     try {
       const aborted = new Promise<never>((_, reject) => {
         controller.signal.addEventListener('abort', () => reject(new Error('timeout')));
@@ -440,10 +444,9 @@ export class Deliberator {
   }
 }
 
-/** Gemini 3.5 Flash with a thinking budget; '' when Gemini is not configured. */
+/** The deliberator's Gemini call (deliberation-model.ts picks it); '' when Gemini is not configured. */
 export function geminiThink(env: Env = process.env): ThinkFn {
-  const model = env.DELIBERATION_MODEL || 'gemini-3.5-flash';
-  const thinkingBudget = Number(env.DELIBERATION_THINKING_BUDGET) || 1024;
+  const { model, thinkingConfig, maxOutputTokens } = deliberationModel(env);
   return async (system, prompt, signal) => {
     const { getGeminiClient } = await import('../../config/gemini-config.js');
     const client = (await getGeminiClient()) as {
@@ -452,15 +455,13 @@ export function geminiThink(env: Env = process.env): ThinkFn {
       };
     } | null;
     if (!client) return { text: '' };
-    const isGemini25 = /^gemini-2\.5/.test(model.toLowerCase().replace(/^.*\//, ''));
-    const thinkingConfig = isGemini25 ? { thinkingBudget } : { thinkingLevel: 'LOW' };
     const response = await client.models.generateContent({
       model,
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
       config: {
         systemInstruction: system,
         temperature: 0.7,
-        maxOutputTokens: thinkingBudget + 300,
+        maxOutputTokens,
         responseMimeType: 'application/json',
         thinkingConfig,
         abortSignal: signal,

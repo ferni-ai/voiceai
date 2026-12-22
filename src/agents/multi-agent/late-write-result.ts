@@ -12,8 +12,18 @@
  * @module agents/multi-agent/late-write-result
  */
 import { llm, voice } from '@livekit/agents';
-import { setDecisionJournalPort, setLateWriteResultPort } from '../../tools/registry/index.js';
+import {
+  setDecisionJournalPort,
+  setLateWriteResultPort,
+  setToolOntologyWritebackPort,
+} from '../../tools/registry/index.js';
+import {
+  firestoreOntologyEntityStore,
+  firestoreOntologyGraphStore,
+  ingestToolActionToOntology,
+} from '../../memory/index.js';
 import { firestoreDecisionJournalPort } from '../../services/stores/decision-journal-store.js';
+import { getFirestoreDb } from '../../utils/firestore-utils.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'LateWriteResult' });
@@ -77,4 +87,14 @@ function keepLateWriteResult(opts: unknown, result: unknown): void {
 export function installLateWriteResultPort(): void {
   setLateWriteResultPort(keepLateWriteResult);
   setDecisionJournalPort(firestoreDecisionJournalPort);
+  setToolOntologyWritebackPort(async (uid, payload) => {
+    const db = getFirestoreDb();
+    if (!db) return;
+    await ingestToolActionToOntology(
+      firestoreOntologyEntityStore(db),
+      firestoreOntologyGraphStore(db),
+      uid,
+      payload
+    );
+  });
 }

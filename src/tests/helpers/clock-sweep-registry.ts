@@ -58,6 +58,9 @@ export const SWEPT: Record<string, SweptReader> = {
     load: () => import('../../personas/behaviors.js'),
   },
   'src/personas/behaviors.ts#getTimeContext': { load: () => import('../../personas/behaviors.js') },
+  'src/personas/entrances/entrance-generators.ts#getTimeOfDay': {
+    load: () => import('../../personas/entrances/entrance-generators.js'),
+  },
   'src/services/intelligence/cultural-awareness.ts#getUpcomingHolidayMention': {
     load: () => import('../../services/intelligence/cultural-awareness.js'),
   },
@@ -212,7 +215,6 @@ export const NOT_SWEPT: Record<string, string> = {
   'src/tools/domains/life-planning/event-planning.ts#createEventPlanningTools': TOOLS,
   'src/tools/domains/life-planning/life-firsts-tracker.ts#createLifeFirstsTools': TOOLS,
   'src/tools/domains/life-planning/milestone-proactive.ts#createMilestoneProactiveTools': TOOLS,
-  'src/tools/domains/proactive/coaching/proactive-coaching.ts#createProactiveCoachingTools': TOOLS,
   'src/tools/domains/research/insights-analysis.ts#createInsightsAnalysisTools': TOOLS,
   'src/tools/domains/research/quant-tools.ts#createPersistentQuantTools': TOOLS,
   'src/tools/domains/travel/travel.ts#createTravelTools': TOOLS,

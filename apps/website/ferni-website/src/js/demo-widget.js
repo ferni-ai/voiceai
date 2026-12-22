@@ -423,7 +423,7 @@
   
   function getPeekMessage() {
     const hour = new Date().getHours();
-    const visitCount = parseInt(localStorage.getItem('ferni_visit_count') || '0', 10);
+    const visitCount = window.FerniVisits?.count() ?? 1;
     
     // Returning visitor gets special messages
     if (visitCount > 2 && Math.random() < 0.4) {

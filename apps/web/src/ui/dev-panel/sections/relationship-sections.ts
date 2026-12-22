@@ -140,10 +140,10 @@ function renderMomentsAndMilestonesSections(): string {
 
 function renderProgressiveAndOutreachSections(): string {
   return `
-      <!-- Progressive Relationship Features -->
+      <!-- Progressive Relationship Capabilities -->
       <section class="dev-section">
-        <h3 class="dev-section__title">${ICONS.leaf} Progressive Features</h3>
-        <p class="dev-section__desc">Test relationship-building UI features</p>
+        <h3 class="dev-section__title">${ICONS.leaf} Progressive Capabilities</h3>
+        <p class="dev-section__desc">Test relationship-building UI capabilities</p>
 
         <div class="dev-subsection">
           <span class="dev-label">Trust Signals ("Ferni Noticed...")</span>

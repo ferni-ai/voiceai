@@ -69,6 +69,8 @@ export const EXPORTED_STORES: Readonly<Record<string, readonly string[]>> = {
     'follow_through',
     // legacy: no writer since memory v2 C5a; old docs are still exported
     'follow_up_actions',
+    // coaching state: playbooks, cautions, intentions, decision rules (cognitive-loop/cognitive-store.ts)
+    'frontier_cognitive',
     'future_self_letters',
     'human_memory',
     'human_signals',

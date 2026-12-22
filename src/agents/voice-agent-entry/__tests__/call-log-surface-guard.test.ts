@@ -81,6 +81,10 @@ const SURFACE = [
   // Ferni's own lines pass here, and a TTS error can echo one: lengths and error classes only.
   'src/speech/coordination/speech-coordinator.ts',
   'src/speech/coordination/session-integration.ts',
+  // A routine's or workflow's actions: the message it speaks, a reminder's text and a music or
+  // custom-action query are what its owner wrote, so each is a length.
+  'src/api/life-automation-routes.ts',
+  'src/services/workflows/action-executor.ts',
   // Every tool call's arguments and output pass this: names and sizes only (#4442).
   'src/agents/voice-agent/tool-tracking-handler.ts',
   // #4392: what the person said they'd do, their commitments, and Ferni's handoff line.
@@ -129,6 +133,9 @@ const REQUIRED = [
   'src/services/outreach/prior-calls.ts',
   'src/agents/voice-agent-entry/on-behalf-signed-context.ts',
   'src/intelligence/context-builders/external/prior-call-lines.ts',
+  // A routine's spoken message, reminder text and queries: lengths only.
+  'src/api/life-automation-routes.ts',
+  'src/services/workflows/action-executor.ts',
 ];
 
 /**
@@ -244,6 +251,29 @@ describe('the call and turn logs', () => {
     expect(planted).not.toBe(src);
     expect(offences(path, planted, EXEMPT)).not.toEqual([]);
   });
+
+  // A routine's or workflow's actions log what their owner wrote as lengths. Each plant puts the
+  // words back in one action's log line, in both copies of the action runner, and must be caught.
+  const PLANTS: Array<[string, string, string]> = [
+    ['the spoken message', 'sent, messageLength }', 'sent, message: params.message }'],
+    ['the reminder text', '{ userId, messageLength }', '{ userId, message: params.message }'],
+    ['the music query', '{ userId, queryLength, room', '{ userId, query, room'],
+    ['the custom query', 'integration, queryLength }', 'integration, query: params.query }'],
+  ];
+  const RUNNERS = [
+    'src/api/life-automation-routes.ts',
+    'src/services/workflows/action-executor.ts',
+  ];
+  it.each(RUNNERS.flatMap((path) => PLANTS.map(([what, from, to]) => [what, path, from, to])))(
+    '%s put back in %s is caught',
+    (_, path, from, to) => {
+      const src = readFileSync(path, 'utf8');
+      const planted = src.replace(from, to);
+      expect(planted).not.toBe(src);
+      expect(offences(path, src, EXEMPT)).toEqual([]);
+      expect(offences(path, planted, EXEMPT)).not.toEqual([]);
+    }
+  );
 
   it('a whole tool event put back in the tool logs is caught (#4442)', () => {
     const tracker = 'src/agents/voice-agent/tool-tracking-handler.ts';

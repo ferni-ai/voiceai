@@ -9,6 +9,7 @@ import type { InsideJokeRef } from '../../types/profile/inside-joke.js';
 import { insideJokesEnabled } from './inside-jokes-recall.js';
 import { jokeExpired, lineKey } from '../operations/inside-jokes.js';
 import { STOPWORDS, isForgotten } from '../domain/forgotten.js';
+import { inCallersWords } from '../domain/fact-source.js';
 // The shared forget matcher, re-exported for its existing importers.
 export { forgetTokens, isForgotten, isForgottenPassage, storedTopic } from '../domain/forgotten.js';
 import { MIN_WEIGHTED_OVERLAP, rareWordsEnabled, weighWords } from './rare-words.js';
@@ -27,6 +28,7 @@ import {
 import { peopleOf } from './people.js';
 import {
   asksAboutPast,
+  filterSupersededRecalls,
   isClosed,
   validityFields,
   validityMark,
@@ -58,6 +60,8 @@ export interface RecallFact extends FactValidity {
   temporalContext?: string;
   /** When a newer fact replaced it (fact-supersession.ts): how things were, not how they are. */
   supersededAt?: string;
+  /** Kept in the caller's own words (domain/fact-source.ts), not Ferni's reading of the call. */
+  inTheirWords?: true;
 }
 
 export interface RecallSnapshot {
@@ -157,14 +161,7 @@ function recency(extractedAt: string | undefined, now: number): number {
   return RECENCY_WEIGHT * Math.exp(-Math.max(0, now - t) / 86_400_000 / RECENCY_DAYS);
 }
 
-/**
- * The facts worth bringing to this turn, best first.
- *
- * A fact is relevant when the user names its entity, or shares content words
- * with it, or (with a blend) means something close to what they said. Facts
- * already surfaced this session are skipped so Ferni does not keep repeating
- * the same recollection.
- */
+/** The facts worth bringing to this turn, best first. */
 export function recallForTurn(
   snapshot: RecallSnapshot,
   userText: string,
@@ -179,7 +176,13 @@ export function recallForTurn(
   const activeSnapshot = snapshot.inCallOverlay
     ? applyInCallOverlay(snapshot, snapshot.inCallOverlay, userText, now)
     : snapshot;
-  if (activeSnapshot.ontologySnapshot || blend?.hybridRrf) {
+  // One filter for every return path below: closed facts stay only on past queries,
+  // and superseded duplicates collapse to the newest.
+  const past = asksAboutPast(userText);
+  const candidates = activeSnapshot.facts.map((fact) => ({ ...fact, fact, id: factId(fact) }));
+  const live = filterSupersededRecalls(candidates, userText, now);
+  const recallable: RecallSnapshot = { ...activeSnapshot, facts: live.map((c) => c.fact) };
+  if (recallable.ontologySnapshot || blend?.hybridRrf) {
     const opts: HybridRecallOptions = {
       surfaced,
       max,
@@ -189,16 +192,13 @@ export function recallForTurn(
       tokenBudget: RECALL_TOKENS_PER_TURN,
       now,
     };
-    const hybrid: HybridRecallResult = hybridRrfRecall(activeSnapshot, userText, opts);
+    const hybrid: HybridRecallResult = hybridRrfRecall(recallable, userText, opts);
     return hybrid.facts;
   }
   const words = contentWords(userText);
   const scored: Array<{ fact: RecallFact; score: number }> = [];
-  for (const fact of activeSnapshot.facts) {
-    const id = factId(fact);
-    if (surfaced.has(id)) continue;
-    // MEMORY_VALIDITY: no longer true, kept for a turn about how things were.
-    if (isClosed(fact, now) && !asksAboutPast(userText)) continue;
+  for (const { fact, id } of live) {
+    if (surfaced.has(id) || (!past && isClosed(fact, now))) continue;
     const named = !SELF_ENTITY.test(fact.entity) && mentions(userText, fact.entity);
     let overlap = 0;
     for (const w of contentWords(`${fact.entity} ${fact.key} ${fact.value}`)) {
@@ -447,6 +447,7 @@ export async function loadRecallSnapshot(
                 ? { temporalContext: d.temporalContext }
                 : {}),
               ...(typeof d.supersededAt === 'string' ? { supersededAt: d.supersededAt } : {}),
+              ...(inCallersWords(d.source) ? { inTheirWords: true as const } : {}),
               ...validityFields(d, env),
             }))
             .filter((f) => f.confidence >= MIN_RECALL_CONFIDENCE)

@@ -27,7 +27,7 @@ import { isValidTimeZone, wallTimeIn, zonedWallTimeToUtc } from '../../utils/tim
 import { isQuietHour } from '../follow-through/index.js';
 import { getFirestoreDb } from '../superhuman/firestore-utils.js';
 import { extendReminderPromise } from '../superhuman/semantic-intelligence/promise-keeper.js';
-import type { ScheduledReminder } from '../scheduling/reminder-scheduler.js';
+import type { ScheduledReminder } from '../scheduling/index.js';
 import {
   installReminderOwnNumber,
   installReminderTextGuard,

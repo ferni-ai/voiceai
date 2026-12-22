@@ -16,6 +16,7 @@
   <meta name="theme-color" content="#14110e" media="(prefers-color-scheme: dark)">
 
   {# ====== STYLES ====== #}
+  <link rel="stylesheet" href="/css/_tokens.css?v=20261219">
   <link rel="stylesheet" href="/css/story-brand.css?v=20251231b">
   <link rel="stylesheet" href="/css/blog-page.css?v=20251231b">
   <link rel="stylesheet" href="/css/sections/footer.css?v=20251231b">
@@ -120,32 +121,6 @@
       }, { passive: true });
     }
 
-    // Mobile menu
-    const mobileToggle = document.getElementById('mobileMenuToggle');
-    const mobileMenu = document.getElementById('mobileMenu');
-    const mobileClose = document.querySelector('.mobile-menu__close');
-
-    if (mobileToggle && mobileMenu) {
-      mobileToggle.addEventListener('click', () => {
-        mobileMenu.classList.add('is-open');
-        document.body.style.overflow = 'hidden';
-      });
-
-      if (mobileClose) {
-        mobileClose.addEventListener('click', () => {
-          mobileMenu.classList.remove('is-open');
-          document.body.style.overflow = '';
-        });
-      }
-
-      mobileMenu.querySelectorAll('a').forEach(link => {
-        link.addEventListener('click', () => {
-          mobileMenu.classList.remove('is-open');
-          document.body.style.overflow = '';
-        });
-      });
-    }
-
     // Reveal animations
     const revealElements = document.querySelectorAll('.reveal');
     const revealObserver = new IntersectionObserver((entries) => {
@@ -166,5 +141,6 @@
     });
   })();
   </script>
+  <script defer src="/js/mobile-menu.js"></script>
 </body>
 </html>

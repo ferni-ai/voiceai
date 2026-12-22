@@ -755,6 +755,19 @@ export function getIntelligentLoader(userId: string, sessionId: string): Intelli
 }
 
 /**
+ * Clean up loader for a session
+ */
+export function cleanupLoader(userId: string, sessionId: string): void {
+  const key = `${userId}_${sessionId}`;
+  const loader = activeLoaders.get(key);
+
+  if (loader) {
+    loader.clearCache();
+    activeLoaders.delete(key);
+  }
+}
+
+/**
  * Clean up all loaders (for shutdown)
  */
 export function cleanupAllLoaders(): void {

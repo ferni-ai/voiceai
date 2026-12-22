@@ -75,14 +75,28 @@ targets:
         CFBundleDisplayName: Ferni
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # Wave 2 (#5380) 3-surface Liquid Glass companion shell (off by default).
+        FerniCompanionShell: $(IOS_COMPANION_SHELL)
         FerniAPIBaseURL: $(FERNI_API_BASE_URL)
         # IOS_EMOTIONAL_HAPTICS: felt-presence CoreHaptics cues (off by default).
         FerniEmotionalHaptics: $(IOS_EMOTIONAL_HAPTICS)
+        # IOS_LIVING_CRAFT: tilt-parallax gaze, circadian shaders, dual-voice aura (off by default).
+        FerniLivingCraft: $(IOS_LIVING_CRAFT)
+        # IOS_PLAY_DELIGHT: Luxo quirks, Echo Dots, and Play & Rituals Arcade (off by default).
+        FerniPlayDelight: $(IOS_PLAY_DELIGHT)
         # IOS_LOCAL_DUCK: duck Ferni on local speech onset (FerniVoice LocalDuckController).
         FerniLocalDuck: $(IOS_LOCAL_DUCK)
         # Wave 12 PR 12.1 feature flags (off by default).
         FerniSensorPack: $(IOS_SENSOR_PACK)
         FerniLiveKitVision: $(LIVEKIT_VISION_TRACK)
+        # IOS_VOIP_CALLKIT_RING: opt-in PushKit VoIP + CallKit coaching rings (off by default).
+        FerniVoipCallkitRing: $(IOS_VOIP_CALLKIT_RING)
+        # IOS_SPATIAL_POSE: opt-in AirPods head-yaw spatial audio bridge (off by default).
+        FerniSpatialPose: $(IOS_SPATIAL_POSE)
+        # Wave 1 (#5378) Done Reports & Keepsakes Home cards (off by default).
+        FerniHomeCards: $(IOS_HOME_CARDS)
+        # IOS_AUDIO_ENVELOPE_SPRING: avatar scale follows the live voice level (off by default).
+        FerniAudioEnvelopeSpring: $(IOS_AUDIO_ENVELOPE_SPRING)
         # CarPlay (voice-based conversation, iOS 26.4) is built and tested but not
         # registered until Apple grants com.apple.developer.carplay-voice-based-conversation.
         # To ship it: add that entitlement above and, under UIApplicationSceneManifest,
@@ -132,6 +146,7 @@ targets:
           - audio
         NSFaceIDUsageDescription: Ferni uses Face ID to keep what Ferni remembers just for you.
         NSMicrophoneUsageDescription: Ferni listens only while you're talking together, so you can talk out loud.
+        NSMotionUsageDescription: Ferni uses headphone motion only during a live call when spatial audio is on, so voices stay centered as you turn your head.
         # Camera, HealthKit, EventKit, Contacts, and Location usage descriptions return
         # with their respective Wave 3 lanes (#5381) once wired and consented.
         UISupportedInterfaceOrientations:
@@ -157,10 +172,17 @@ targets:
         PRODUCT_NAME: Ferni
         PRODUCT_BUNDLE_IDENTIFIER: com.sethdford.ferni
         TARGETED_DEVICE_FAMILY: "1,2"
+        IOS_COMPANION_SHELL: "NO"
         FERNI_API_BASE_URL: "https://app.ferni.ai"
         IOS_EMOTIONAL_HAPTICS: "NO"
+        IOS_LIVING_CRAFT: "NO"
+        IOS_PLAY_DELIGHT: "NO"
         IOS_LOCAL_DUCK: "NO"
         IOS_SENSOR_PACK: "NO"
+        IOS_VOIP_CALLKIT_RING: "NO"
+        IOS_SPATIAL_POSE: "NO"
+        IOS_HOME_CARDS: "NO"
+        IOS_AUDIO_ENVELOPE_SPRING: "NO"
         LIVEKIT_VISION_TRACK: "NO"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
@@ -200,6 +222,7 @@ targets:
       - path: LiveActivity
         excludes:
           - Info.plist
+          - "*.entitlements"
       - path: Shared
     dependencies:
       - package: FerniDesign
@@ -209,11 +232,18 @@ targets:
         CFBundleDisplayName: Ferni
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        FerniLivingCraft: $(IOS_LIVING_CRAFT)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: LiveActivity/FerniLive.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.sethdford.ferni
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.sethdford.ferni.live
+        IOS_LIVING_CRAFT: "NO"
         TARGETED_DEVICE_FAMILY: "1,2"
 
   # Filters incoming APNs notifications against the signed-in account's recipientTag (CE-08).
@@ -272,11 +302,13 @@ targets:
         WKApplication: true
         WKCompanionAppBundleIdentifier: com.sethdford.ferni
         WKRunsIndependentlyOfCompanionApp: false
+        FerniLivingCraft: $(IOS_LIVING_CRAFT)
         FerniWatchStandaloneLTE: $(IOS_SENSOR_PACK)
         # Watch NSMicrophoneUsageDescription returns with Wave 3 standalone LTE capture (#5381).
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.sethdford.ferni.watchkitapp
+        IOS_LIVING_CRAFT: "NO"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
 
   FerniWatchWidgets:
