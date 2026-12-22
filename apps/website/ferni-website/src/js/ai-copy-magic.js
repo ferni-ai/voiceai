@@ -640,7 +640,7 @@
     hoverTooltip = document.createElement('div');
     hoverTooltip.className = 'ai-hover-insight';
     hoverTooltip.innerHTML = `
-      <div class="ai-hover-insight__avatar"><svg class="ferni-eyes-svg" viewBox="0 0 100 100"><ellipse cx="36" cy="50" rx="10" ry="12" fill="white"/><circle cx="33" cy="45" r="2.5" fill="white" opacity="0.9"/><ellipse cx="64" cy="50" rx="10" ry="12" fill="white"/><circle cx="61" cy="45" r="2.5" fill="white" opacity="0.9"/></svg></div>
+      <div class="ai-hover-insight__avatar"><svg class="ferni-eyes-svg" viewBox="0 0 100 100"><ellipse cx="36" cy="50" rx="10" ry="12" fill="white"/><ellipse cx="64" cy="50" rx="10" ry="12" fill="white"/></svg></div>
       <span class="ai-hover-insight__text"></span>
     `;
     document.body.appendChild(hoverTooltip);
