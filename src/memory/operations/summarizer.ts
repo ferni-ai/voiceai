@@ -376,7 +376,7 @@ ${INSIDE_JOKES_PROMPT_TAIL}`;
     const duration = durationOf(turns);
 
     // Each item the caller's own lines don't back is moved to assistantRaisedItems
-    const summary = caller.withCallerProvenance<ConversationSummary>(
+    const summary = caller.withModelSummaryProvenance<ConversationSummary>(
       {
         id: `summary_${sessionId}_${now.getTime()}`,
         sessionId,
