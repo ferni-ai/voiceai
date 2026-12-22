@@ -525,7 +525,6 @@
   "src/tools/domains/life-synthesis/__tests__/life-synthesis.test.ts",
   "src/tools/domains/life-synthesis/index.ts",
   "src/tools/domains/life-thesis/thesis-tools.ts",
-  "src/tools/domains/local-search/__tests__/caller-city.test.ts",
   "src/tools/domains/meal-planning/index.ts",
   "src/tools/domains/meaning/index.ts",
   "src/tools/domains/memory/__tests__/surface-memory-no-echo.test.ts",
