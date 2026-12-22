@@ -113,6 +113,38 @@ mod tests {
         }
     }
 
+    /// Every case in `spatial-js-reference.json`, which the TS test recomputes from the JS mixer.
+    #[test]
+    fn matches_the_js_mixer_sample_for_sample() {
+        let reference: serde_json::Value =
+            serde_json::from_str(include_str!("../spatial-js-reference.json")).unwrap();
+        let rate = reference["sampleRate"].as_u64().unwrap() as u32;
+        let frame = reference["frameSamples"].as_u64().unwrap() as usize;
+        let cases = reference["cases"].as_array().unwrap();
+        assert!(cases.len() >= 6);
+        for case in cases {
+            let az = case["azimuthDeg"].as_f64().unwrap() as f32;
+            let yaw = case["headYawDeg"].as_f64().unwrap() as f32;
+            let mut sp = RustBinauralSpatializer::new(rate);
+            let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+            for f in 0..case["frames"].as_u64().unwrap() as usize {
+                let mono: Vec<i16> = (0..frame)
+                    .map(|i| ((((f * frame + i) * 997) % 28_001) as i32 - 14_000) as i16)
+                    .collect();
+                for s in sp.process_mono_to_stereo(&mono, az, yaw) {
+                    for b in s.to_le_bytes() {
+                        hash = (hash ^ b as u64).wrapping_mul(0x0000_0100_0000_01b3);
+                    }
+                }
+            }
+            assert_eq!(
+                format!("{hash:016x}"),
+                case["fnv1a64"].as_str().unwrap(),
+                "az={az} yaw={yaw}"
+            );
+        }
+    }
+
     #[test]
     fn right_seat_delivers_higher_right_energy_and_yaw_recenters() {
         let mut sp = RustBinauralSpatializer::new(24_000);

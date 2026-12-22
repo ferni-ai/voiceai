@@ -293,6 +293,14 @@ export function getSessionMediaPlaneClient(sessionId: string): RustMediaPlaneCli
   return sessionStates.get(sessionId)?.mediaPlaneClient ?? null;
 }
 
+/**
+ * Return the session's binary-protocol Rust sidecar, if `RUST_MEDIA_PLANE_BINARY` started one.
+ * `cleanupSessionFrontierRuntime` closes it and drops it with the rest of the session state.
+ */
+export function getSessionBinaryMediaPlaneClient(sessionId: string): BinaryMediaPlaneClient | null {
+  return sessionStates.get(sessionId)?.binaryMediaPlaneClient ?? null;
+}
+
 /** Dispose all per-session frontier runtime state and stop any spawned Rust media-plane sidecar. */
 export function cleanupSessionFrontierRuntime(sessionId: string): void {
   releaseCartesiaSession(sessionId);

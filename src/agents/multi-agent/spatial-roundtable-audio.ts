@@ -143,10 +143,34 @@ export function createSpatialRoundtableMixer(sampleRate: number): BinauralSpatia
   };
 }
 
+/** The Rust render, or null when it throws or misses `budgetMs` (a late reply is ignored). */
+async function rustRenderWithinBudget(
+  client: RustSpatialClient,
+  mono: Int16Array,
+  azimuthDeg: number,
+  headYawDeg: number,
+  budgetMs: number | undefined
+): Promise<Int16Array | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const render = client.renderSpatialStereo(mono, azimuthDeg, headYawDeg).catch(() => null);
+    if (budgetMs === undefined) return await render;
+    const late = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), Math.max(0, budgetMs));
+    });
+    return await Promise.race([render, late]);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
- * Spatialize a mono PCM frame via the Rust binary media plane (`OP_SPATIAL_RENDER`)
- * when `RUST_SPATIAL_ROUNDTABLE_DSP=on` and a sidecar client is attached; fails open
- * to the local Woodworth fallback mixer on flag-off or IPC rejection.
+ * Spatialize one mono PCM frame via the Rust binary media plane (`OP_SPATIAL_RENDER`) when
+ * `RUST_SPATIAL_ROUNDTABLE_DSP=on` and a sidecar client is attached. When Rust throws, returns
+ * the wrong length or misses `budgetMs`, the local Woodworth mixer renders this same frame
+ * instead. Either way exactly one engine renders the frame.
  */
 export async function spatializeRoundtableFrame(input: {
   readonly mono: Int16Array;
@@ -154,18 +178,19 @@ export async function spatializeRoundtableFrame(input: {
   readonly headYawDeg?: number;
   readonly rustClient?: RustSpatialClient | null;
   readonly fallback: BinauralSpatializer;
+  readonly budgetMs?: number;
   readonly env?: Env;
 }): Promise<{ readonly stereo: Int16Array; readonly engine: 'rust' | 'js' }> {
   const yaw = input.headYawDeg ?? 0;
   if (rustSpatialRoundtableDspOn(input.env) && input.rustClient) {
-    try {
-      const stereo = await input.rustClient.renderSpatialStereo(input.mono, input.azimuthDeg, yaw);
-      if (stereo.length === input.mono.length * 2) {
-        return { stereo, engine: 'rust' };
-      }
-    } catch {
-      // Fail open to deterministic local spatializer
-    }
+    const stereo = await rustRenderWithinBudget(
+      input.rustClient,
+      input.mono,
+      input.azimuthDeg,
+      yaw,
+      input.budgetMs
+    );
+    if (stereo?.length === input.mono.length * 2) return { stereo, engine: 'rust' };
   }
   return {
     stereo: input.fallback.processMonoToStereo(input.mono, input.azimuthDeg, yaw),

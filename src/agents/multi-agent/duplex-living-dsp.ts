@@ -18,7 +18,7 @@ import {
   spatializeRoundtableFrame,
   spatialRoundtableAudioOn,
 } from './spatial-roundtable-audio.js';
-import type { BinaryMediaPlaneClient } from './rust-media-plane-binary.js';
+import { getSessionBinaryMediaPlaneClient } from './frontier-voice-runtime.js';
 
 interface BreathQueue {
   readonly samples: Int16Array;
@@ -29,8 +29,8 @@ const pendingBreaths = new Map<string, BreathQueue>();
 const activePersonaBySession = new Map<string, string>();
 const activeHeadYawBySession = new Map<string, number>();
 const spatializerBySession = new Map<string, ReturnType<typeof createSpatialRoundtableMixer>>();
-const rustSpatialClientBySession = new Map<string, BinaryMediaPlaneClient>();
-const pendingRustStereoBySession = new Map<string, Int16Array>();
+/** Sessions whose Rust spatial render missed once; they stay on the JS mixer for the call. */
+const rustSpatialMissedSessions = new Set<string>();
 const prosodyServoRmsBySession = new Map<string, number>();
 const outputLevelEmaBySession = new Map<string, number>();
 const microBackchannelCache = new Map<string, Int16Array>();
@@ -41,6 +41,8 @@ const SERVO_MAX_GAIN_DB = 3.5;
 const OUTPUT_LEVEL_TARGET_OFFSET_DB = -4.0;
 const OUTPUT_LEVEL_TRIM_MIN_DB = -8.0;
 const OUTPUT_LEVEL_TRIM_MAX_DB = 7.5;
+/** Rate both spatializers run at (the Rust sidecar is spawned at the same 24 kHz default). */
+const SPATIAL_SAMPLE_RATE = 24_000;
 
 /**
  * v28/v42/v46: Closed-loop caller loudness servo (positive-slope EMA relative to -24 dBFS).
@@ -131,16 +133,21 @@ function blendBreathInPlace(pcm: Int16Array, channels: number, sessionId: string
   if (breath.offset >= breath.samples.length) pendingBreaths.delete(sessionId);
 }
 
-function applyStereoPanInPlace(pcm: Int16Array, sessionId: string): void {
-  if (!spatialRoundtableAudioOn()) return;
+/**
+ * Pan this frame in place. Returns a promise only when the Rust sidecar renders it: the frame
+ * waits up to its own duration for Rust, else the JS mixer renders it. After one miss the
+ * session stays on the JS mixer, so the two engines' delay lines never alternate mid-call.
+ */
+function applyStereoPanInPlace(pcm: Int16Array, sessionId: string): Promise<void> | undefined {
+  if (!spatialRoundtableAudioOn()) return undefined;
   const persona = activePersonaBySession.get(sessionId);
-  if (!persona) return;
+  if (!persona) return undefined;
   const yaw = activeHeadYawBySession.get(sessionId) ?? 0;
   const az = seatAzimuthForPersona(persona);
-  if (Math.abs(az - yaw) < 1) return;
+  if (Math.abs(az - yaw) < 1) return undefined;
   let mixer = spatializerBySession.get(sessionId);
   if (!mixer) {
-    mixer = createSpatialRoundtableMixer(24_000);
+    mixer = createSpatialRoundtableMixer(SPATIAL_SAMPLE_RATE);
     spatializerBySession.set(sessionId, mixer);
   }
   const frames = Math.floor(pcm.length / 2);
@@ -148,29 +155,30 @@ function applyStereoPanInPlace(pcm: Int16Array, sessionId: string): void {
   for (let i = 0; i < frames; i++) {
     mono[i] = Math.round(((pcm[i * 2] ?? 0) + (pcm[i * 2 + 1] ?? 0)) * 0.5);
   }
-  const rustClient = rustSpatialClientBySession.get(sessionId);
-  if (rustSpatialRoundtableDspOn() && rustClient) {
-    const cached = pendingRustStereoBySession.get(sessionId);
-    if (cached && cached.length >= pcm.length) {
-      pcm.set(cached.subarray(0, pcm.length));
-      pendingRustStereoBySession.delete(sessionId);
-    } else {
-      const stereo = mixer.processMonoToStereo(mono, az, yaw);
-      pcm.set(stereo.subarray(0, pcm.length));
-    }
-    void spatializeRoundtableFrame({
+  const rustClient =
+    rustSpatialRoundtableDspOn() && !rustSpatialMissedSessions.has(sessionId)
+      ? getSessionBinaryMediaPlaneClient(sessionId)
+      : null;
+  if (rustClient) {
+    const sessionMixer = mixer;
+    return spatializeRoundtableFrame({
       mono,
       azimuthDeg: az,
       headYawDeg: yaw,
       rustClient,
-      fallback: mixer,
+      fallback: sessionMixer,
+      budgetMs: (frames / SPATIAL_SAMPLE_RATE) * 1000,
     }).then((res) => {
-      if (res.engine === 'rust') pendingRustStereoBySession.set(sessionId, res.stereo);
+      // A session cleared while the frame was waiting keeps no state behind.
+      if (res.engine === 'js' && spatializerBySession.get(sessionId) === sessionMixer) {
+        rustSpatialMissedSessions.add(sessionId);
+      }
+      pcm.set(res.stereo.subarray(0, pcm.length));
     });
-    return;
   }
   const stereo = mixer.processMonoToStereo(mono, az, yaw);
   pcm.set(stereo.subarray(0, pcm.length));
+  return undefined;
 }
 
 function applyClosedLoopLoudnessFollowInPlace(pcm: Int16Array, sessionId: string): void {
@@ -204,17 +212,18 @@ function applyClosedLoopLoudnessFollowInPlace(pcm: Int16Array, sessionId: string
 
 /**
  * Blend any queued micro-inhale cue, apply closed-loop loudness convergence, and apply
- * stereo equal-power seat panning in-place.
+ * stereo equal-power seat panning in-place. Returns a promise only while the Rust sidecar
+ * pans this frame; `pcm` holds the finished frame once it resolves.
  */
 export function applyLivingOutputOverlaysInPlace(
   pcm: Int16Array,
   channels: number,
   sessionId: string | undefined
-): void {
-  if (!sessionId) return;
+): Promise<void> | undefined {
+  if (!sessionId) return undefined;
   applyClosedLoopLoudnessFollowInPlace(pcm, sessionId);
   blendBreathInPlace(pcm, channels, sessionId);
-  if (channels === 2) applyStereoPanInPlace(pcm, sessionId);
+  return channels === 2 ? applyStereoPanInPlace(pcm, sessionId) : undefined;
 }
 
 export function clearLivingDspState(sessionId: string): void {
@@ -225,4 +234,5 @@ export function clearLivingDspState(sessionId: string): void {
   outputLevelEmaBySession.delete(sessionId);
   spatializerBySession.get(sessionId)?.reset();
   spatializerBySession.delete(sessionId);
+  rustSpatialMissedSessions.delete(sessionId);
 }
