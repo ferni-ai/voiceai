@@ -5,13 +5,14 @@
 
 import { EventEmitter } from 'node:events';
 import type { Room } from '@livekit/rtc-node';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { endHouseholdSession, getActiveSession } from '../../../services/voice/voice-household.js';
 import {
   getSpeakerChangeDetector,
   removeSpeakerChangeDetector,
 } from '../../../services/voice/voice-speaker-change.js';
 import {
+  cleanupSpeakerCheckSession,
   createSpeakerCheckGate,
   GUEST_SPEAKER_ID,
   listenForSpeakerCheckReplies,
@@ -20,6 +21,7 @@ import {
   SPEAKER_CHECK_MIN_INTERVAL_MS,
   SPEAKER_CHECK_QUIET_START_MS,
 } from '../speaker-check.js';
+import { setupSpeakerChangeDetection } from '../user-identification-handler.js';
 
 const SESSION = 'session-speaker-check-unit';
 
@@ -57,6 +59,14 @@ describe('createSpeakerCheckGate', () => {
     const later = START + SPEAKER_CHECK_QUIET_START_MS;
     expect(gate.shouldAsk(0.3, later)).toBe(false);
     expect(gate.shouldAsk(0.9, later + 1)).toBe(true);
+  });
+
+  it('suppressForCall silences all future prompts for the rest of the call', () => {
+    const gate = createSpeakerCheckGate(START, 0.6);
+    const first = START + SPEAKER_CHECK_QUIET_START_MS;
+    expect(gate.shouldAsk(0.9, first)).toBe(true);
+    gate.suppressForCall();
+    expect(gate.shouldAsk(0.99, first + SPEAKER_CHECK_MIN_INTERVAL_MS * 10)).toBe(false);
   });
 });
 
@@ -124,5 +134,103 @@ describe('listenForSpeakerCheckReplies', () => {
     });
 
     await expect.poll(() => getActiveSession(SESSION)?.currentUserId).toBe(GUEST_SPEAKER_ID);
+  });
+});
+
+describe('SPEAKER_CHANGE_PROMPT flag gate and session teardown', () => {
+  const prevFlag = process.env.SPEAKER_CHANGE_PROMPT;
+
+  afterEach(() => {
+    cleanupSpeakerCheckSession(SESSION);
+    if (prevFlag === undefined) delete process.env.SPEAKER_CHANGE_PROMPT;
+    else process.env.SPEAKER_CHANGE_PROMPT = prevFlag;
+    vi.restoreAllMocks();
+  });
+
+  function roomWithPublish(): { room: EventEmitter & Room; publishData: ReturnType<typeof vi.fn> } {
+    const publishData = vi.fn().mockResolvedValue(undefined);
+    const room = new EventEmitter() as EventEmitter & {
+      localParticipant: { identity: string; publishData: typeof publishData };
+    };
+    room.localParticipant = { identity: 'agent', publishData };
+    return { room: room as unknown as EventEmitter & Room, publishData };
+  }
+
+  it('suppresses speaker_changed prompt when SPEAKER_CHANGE_PROMPT is unset (default off)', () => {
+    delete process.env.SPEAKER_CHANGE_PROMPT;
+    let now = 1_000_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const { room, publishData } = roomWithPublish();
+
+    setupSpeakerChangeDetection(SESSION, 'user-1', room);
+    now += SPEAKER_CHECK_QUIET_START_MS + 1000;
+    getSpeakerChangeDetector(SESSION).emit('speaker_changed', {
+      previousSpeakerId: 'user-1',
+      currentSpeakerId: 'unknown',
+      confidence: 0.99,
+      isNewSpeaker: true,
+    });
+
+    expect(publishData).not.toHaveBeenCalled();
+  });
+
+  it('publishes speaker_changed prompt when SPEAKER_CHANGE_PROMPT=on and stops after cleanupSpeakerCheckSession', () => {
+    process.env.SPEAKER_CHANGE_PROMPT = 'on';
+    let now = 1_000_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const { room, publishData } = roomWithPublish();
+
+    setupSpeakerChangeDetection(SESSION, 'user-1', room);
+    const detector = getSpeakerChangeDetector(SESSION);
+    now += SPEAKER_CHECK_QUIET_START_MS + 1000;
+    detector.emit('speaker_changed', {
+      previousSpeakerId: 'user-1',
+      currentSpeakerId: 'unknown',
+      confidence: 0.99,
+      isNewSpeaker: true,
+    });
+    expect(publishData).toHaveBeenCalledTimes(1);
+
+    cleanupSpeakerCheckSession(SESSION);
+    now += SPEAKER_CHECK_MIN_INTERVAL_MS + 1000;
+    detector.emit('speaker_changed', {
+      previousSpeakerId: 'user-1',
+      currentSpeakerId: 'unknown-2',
+      confidence: 0.99,
+      isNewSpeaker: true,
+    });
+    expect(publishData).toHaveBeenCalledTimes(1);
+    expect(getSpeakerChangeDetector(SESSION)).not.toBe(detector);
+  });
+
+  it('automatically tears down speaker-check session when room disconnects', () => {
+    process.env.SPEAKER_CHANGE_PROMPT = 'on';
+    let now = 1_000_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const { room, publishData } = roomWithPublish();
+
+    setupSpeakerChangeDetection(SESSION, 'user-1', room);
+    const detector = getSpeakerChangeDetector(SESSION);
+    room.emit('disconnected');
+
+    now += SPEAKER_CHECK_QUIET_START_MS + 1000;
+    detector.emit('speaker_changed', {
+      previousSpeakerId: 'user-1',
+      currentSpeakerId: 'unknown',
+      confidence: 0.99,
+      isNewSpeaker: true,
+    });
+    expect(publishData).not.toHaveBeenCalled();
+    expect(getSpeakerChangeDetector(SESSION)).not.toBe(detector);
+  });
+
+  it('registers one room disconnect listener and removes it on cleanupSpeakerCheckSession', () => {
+    const { room } = roomWithPublish();
+
+    setupSpeakerChangeDetection(SESSION, 'user-1', room);
+    expect(room.listenerCount('disconnected')).toBe(1);
+
+    cleanupSpeakerCheckSession(SESSION);
+    expect(room.listenerCount('disconnected')).toBe(0);
   });
 });
