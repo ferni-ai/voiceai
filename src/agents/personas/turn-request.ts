@@ -277,7 +277,9 @@ function buildTurnReminder(
     // note above cancels it; none with crisis guidance or when they answered Ferni's question.
     !crisis && !answering ? safe.repairNoteFor(chatCtx, session, process.env, plain) : '',
   ].filter(Boolean);
-  const reminder = withCallerWordsLast(reminderText(session, words, turnNotes, held), words);
+  const built = reminderText(session, words, turnNotes, held);
+  // CALLER_WORDS_LAST=on: never beside crisis guidance or a pending escalation (caller-words-last.ts).
+  const reminder = crisis || options.held ? built : withCallerWordsLast(built, words);
   // What this request carries, for its TURN_RECEIPT (turn-receipt.ts): sizes and counts only.
   safe.noteReminder(session, {
     reminder,

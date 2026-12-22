@@ -31,6 +31,12 @@ describe('withCallerWordsLast', () => {
     expect(out.slice(NOTES.length).match(/"/g)).toHaveLength(2);
   });
 
+  it("folds their parentheses to commas, so the reminder's own stays closed", () => {
+    const out = withCallerWordsLast(NOTES, 'fine (mostly) okay)', ON);
+    expect(out).toContain('"fine ,mostly, okay,"');
+    expect(out.slice(NOTES.length)).not.toMatch(/[()]/);
+  });
+
   it('adds nothing when there is no reminder or no words', () => {
     expect(withCallerWordsLast('', 'my sister moved out', ON)).toBe('');
     expect(withCallerWordsLast(NOTES, '   ', ON)).toBe(NOTES);
@@ -48,9 +54,12 @@ describe('withCallerWordsLast', () => {
 });
 
 describe('withTurnReminder with CALLER_WORDS_LAST', () => {
-  afterEach(() => vi.unstubAllEnvs());
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
 
-  const reminderOf = (): string => {
+  const reminderOf = (options: Parameters<typeof withTurnReminder>[2] = {}): string => {
     const session = Object.assign(new EventEmitter(), {
       userData: { services: { sessionId: 'RM_words_last' } },
     });
@@ -59,7 +68,7 @@ describe('withTurnReminder with CALLER_WORDS_LAST', () => {
     setDirector(session, director);
     const chat = llm.ChatContext.empty();
     chat.addMessage({ role: 'user', content: 'my sister moved out today' });
-    const sent = withTurnReminder(chat, session);
+    const sent = withTurnReminder(chat, session, options);
     const last = sent.items.at(-1);
     const parts = last?.type === 'message' ? last.content : [];
     return parts.filter((p): p is string => typeof p === 'string').join('');
@@ -74,6 +83,18 @@ describe('withTurnReminder with CALLER_WORDS_LAST', () => {
       text.lastIndexOf('"my sister moved out today"')
     );
     expect(text.endsWith('without repeating it back.)')).toBe(true);
+  });
+
+  it('leaves a crisis-guided turn and a held escalation as they are when on', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.5); // the same draws for both builds
+    for (const options of [{ shape: false }, { held: Promise.resolve() }]) {
+      vi.stubEnv('CALLER_WORDS_LAST', 'off');
+      const off = reminderOf(options);
+      vi.stubEnv('CALLER_WORDS_LAST', 'on');
+      const on = reminderOf(options);
+      expect(on).toBe(off);
+      expect(on).not.toContain('What you answer is what they just said');
+    }
   });
 
   it('sends the reminder unchanged when off', () => {

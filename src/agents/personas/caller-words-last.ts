@@ -9,7 +9,8 @@
  *
  * The reminder keeps its place and its form ("\n\n(...)"): the request measure, the fast lane and
  * the unverified-speaker check all read it there. Only its end changes. A crisis turn is never
- * changed here, because the crisis gate builds its own reminder (crisis-gate.ts).
+ * changed: buildTurnReminder (turn-request.ts) skips this on a crisis-guided turn (shape: false)
+ * and while an escalation is pending (held), the two ways the crisis gate reaches it.
  *
  * @module agents/personas/caller-words-last
  */
@@ -25,12 +26,14 @@ function callerWordsLastOn(env: Env = process.env): boolean {
 
 /**
  * Their words, on one line, at most MAX_WORDS_CHARS, cut at a word from the front. Their double
- * quotes become single ones, so the quote around their words ends where their words end.
+ * quotes become single ones, so the quote around their words ends where their words end, and their
+ * parentheses become commas, so they can't close the reminder's own parenthesis early.
  */
 function lastWordsOf(words: string): string {
   const flat = words
     .replace(/\s+/g, ' ')
     .replace(/["\u201c\u201d\u201e\u00ab\u00bb\uff02]/g, "'")
+    .replace(/[()]/g, ',')
     .trim();
   if (flat.length <= MAX_WORDS_CHARS) return flat;
   const tail = flat.slice(flat.length - MAX_WORDS_CHARS);
