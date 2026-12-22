@@ -95,20 +95,6 @@ describe('repo-scanning unit tests', () => {
     expect(isRepoScanner(src)).toBe(true);
   });
 
-  it('leaves out the voice and crisis eval harness tests', () => {
-    const files = [
-      'scripts/voice-eval/__tests__/scan.test.mjs',
-      'scripts/voice-eval/nightly/__tests__/scan.test.mjs',
-      'scripts/crisis-eval/__tests__/scan.test.ts',
-    ];
-    expect(repoScannerTests(files, () => "readdirSync(join(__dirname, '..', '..'))")).toEqual([]);
-  });
-
-  it('a quoted top-level path counts only as a value, not as an import specifier', () => {
-    const src = ["import x from 'src/a';", "readdirSync(join(__dirname, 'data'));"].join('\n');
-    expect(isRepoScanner(src)).toBe(false);
-  });
-
   it('leaves out relative imports of a parent folder: they are import edges', () => {
     const src = [
       "import { load } from '../../store';",

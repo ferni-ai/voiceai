@@ -45,8 +45,6 @@ const UNIT_TEST =
 const UNIT_EXCLUDED = /\.(emulator|integration)\.test\.|\/e2e\/|^src\/tests\/(?!voice-eval\/)/;
 /** Run on every PR by their own ci.yml steps already. */
 const ALREADY_RUN = /^(scripts\/ci\/|src\/__tests__\/decisions\/)/;
-/** The voice and crisis eval harness tests stay with the eval lanes, not this pick. */
-const EVAL_HARNESS = /^scripts\/(voice|crisis)-eval\//;
 
 /** Does this test source read the repository as text? */
 export function isRepoScanner(source: string): boolean {
@@ -56,10 +54,7 @@ export function isRepoScanner(source: string): boolean {
 /** The repo-scanning unit test files among `paths`, read through `read`. */
 export function repoScannerTests(paths: string[], read: (path: string) => string): string[] {
   return paths
-    .filter(
-      (p) =>
-        UNIT_TEST.test(p) && !UNIT_EXCLUDED.test(p) && !ALREADY_RUN.test(p) && !EVAL_HARNESS.test(p)
-    )
+    .filter((p) => UNIT_TEST.test(p) && !UNIT_EXCLUDED.test(p) && !ALREADY_RUN.test(p))
     .filter((p) => isRepoScanner(read(p)))
     .sort();
 }
