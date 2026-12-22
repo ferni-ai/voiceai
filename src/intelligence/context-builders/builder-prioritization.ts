@@ -126,13 +126,7 @@ const INTENT_TO_BUILDERS: Record<string, string[]> = {
   ],
 
   // Handoff requests need team-related builders
-  handoff_request: [
-    'team-availability',
-    'team-dynamics',
-    'handoff',
-    'role-boundaries',
-    'ferni-coordinator-insights',
-  ],
+  handoff_request: ['team-dynamics', 'handoff', 'role-boundaries', 'ferni-coordinator-insights'],
 
   // Sharing feelings needs emotional and memory builders
   sharing_feelings: [
@@ -270,7 +264,6 @@ const PERSONA_BUILDERS: Record<string, string[]> = {
   ferni: [
     'ferni-personality',
     'ferni-coordinator-insights',
-    'team-availability',
     'team-dynamics',
     'handoff',
     'cameo-opportunities',

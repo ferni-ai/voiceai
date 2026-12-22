@@ -6,13 +6,33 @@
  * - Tracks up to 4 concurrent/switching speakers (`SPEAKER_00..03` or enrolled voiceprints).
  * - Detects simultaneous multi-speaker overlap (e.g., two family members laughing or speaking
  *   at once) and formats a concise conversational room-awareness cue for the LLM.
+ * - Requires a SHA-256-verified ECAPA ONNX speaker model (`SPEAKER_MODEL_PATH` /
+ *   `SPEAKER_MODEL_SHA256`); if unavailable, warns once per process and disables overlap
+ *   detection so DSP fallback never locks out the account owner.
  *
  * @module agents/multi-agent/multi-speaker-overlap-bridge
  */
 
 import { createRequire } from 'node:module';
+import type { Env } from '../../config/env-flag.js';
+// eslint-disable-next-line no-restricted-imports -- ESM NodeNext has no path aliases
+import {
+  checkSpeakerModelConfig,
+  getCachedVerifiedSpeakerModel,
+  getVerifiedSpeakerModel,
+} from '../../services/voice/speaker-embedding-worker.js';
+import { createLogger } from '../../utils/safe-logger.js';
 
 const require = createRequire(import.meta.url);
+const log = createLogger({ module: 'MultiSpeakerOverlapBridge' });
+
+let warnedModelUnavailable = false;
+
+function warnUnavailableOnce(reason: string): void {
+  if (warnedModelUnavailable) return;
+  warnedModelUnavailable = true;
+  log.warn({ reason }, 'Multi-speaker diarizer disabled: speaker model unavailable');
+}
 
 interface RustMultiSpeakerFrame {
   readonly activeSpeaker: string;
@@ -26,6 +46,46 @@ interface RustMultiSpeakerDiarizerLike {
   readonly enrollNamed: (label: string, pcmF32: Float32Array) => boolean;
   readonly processWindow: (pcmF32: Float32Array) => RustMultiSpeakerFrame;
   readonly reset: () => void;
+  readonly usingOnnx?: boolean;
+  readonly isUsingOnnx?: () => boolean;
+}
+
+export interface NativeMultiSpeakerModule {
+  readonly NativeMultiSpeakerDiarizer?: new (
+    assignThreshold?: number,
+    onnxModelPath?: string
+  ) => RustMultiSpeakerDiarizerLike;
+}
+
+function diarizerUsingOnnx(
+  diarizer: RustMultiSpeakerDiarizerLike,
+  requireSignal: boolean
+): boolean {
+  if (typeof diarizer.usingOnnx === 'boolean') return diarizer.usingOnnx;
+  if (typeof diarizer.isUsingOnnx === 'function') return diarizer.isUsingOnnx();
+  return !requireSignal;
+}
+
+function createFromNativeModule(
+  modelPath: string,
+  nativeModule?: NativeMultiSpeakerModule
+): MultiSpeakerOverlapTracker | null {
+  try {
+    const mod = nativeModule ?? (require('@ferni/perf') as NativeMultiSpeakerModule);
+    if (typeof mod.NativeMultiSpeakerDiarizer !== 'function') {
+      warnUnavailableOnce('NativeMultiSpeakerDiarizer unavailable in @ferni/perf');
+      return null;
+    }
+    const instance = new mod.NativeMultiSpeakerDiarizer(undefined, modelPath);
+    if (!diarizerUsingOnnx(instance, true)) {
+      warnUnavailableOnce('NativeMultiSpeakerDiarizer fell back to DSP (ONNX failed to load)');
+      return null;
+    }
+    return createMultiSpeakerOverlapTracker(instance);
+  } catch (err) {
+    warnUnavailableOnce(`failed to load NativeMultiSpeakerDiarizer: ${String(err)}`);
+    return null;
+  }
 }
 
 export interface OverlapStepResult {
@@ -126,20 +186,56 @@ export function formatRoomSpeakerCue(speaker: {
   return "A second unrecognized voice is speaking on the shared mic (not the account owner) — acknowledge naturally if appropriate, do not overwrite the account owner's profile, and require the account owner before sending messages or placing calls.";
 }
 
-/** Instantiate a 4-speaker AOSC overlap tracker (native Rust when available, or injected diarizer). */
+/**
+ * Synchronously instantiate a 4-speaker AOSC overlap tracker from an injected test diarizer
+ * or from the speaker-embedding worker's already-settled per-process verification cache.
+ * Never hashes the model file on the main thread; returns `null` and warns once per process
+ * when the model config is invalid, unavailable, or the native diarizer fell back to DSP.
+ */
 export function tryCreateNativeMultiSpeakerTracker(
-  injected?: RustMultiSpeakerDiarizerLike
+  injected?: RustMultiSpeakerDiarizerLike,
+  env: Env = process.env,
+  nativeModule?: NativeMultiSpeakerModule
 ): MultiSpeakerOverlapTracker | null {
-  if (injected) return createMultiSpeakerOverlapTracker(injected);
-  try {
-    const mod = require('@ferni/perf') as {
-      NativeMultiSpeakerDiarizer?: new () => RustMultiSpeakerDiarizerLike;
-    };
-    if (typeof mod.NativeMultiSpeakerDiarizer === 'function') {
-      return createMultiSpeakerOverlapTracker(new mod.NativeMultiSpeakerDiarizer());
+  if (injected) {
+    if (!diarizerUsingOnnx(injected, false)) {
+      warnUnavailableOnce('NativeMultiSpeakerDiarizer fell back to DSP (ONNX failed to load)');
+      return null;
     }
-  } catch {
-    // Optional native binding unavailable in pure JS test environments
+    return createMultiSpeakerOverlapTracker(injected);
   }
-  return null;
+  const configError = checkSpeakerModelConfig(env);
+  if (configError) {
+    warnUnavailableOnce(configError);
+    return null;
+  }
+  const cached = getCachedVerifiedSpeakerModel();
+  if (!cached) return null;
+  if (!cached.ok) {
+    warnUnavailableOnce(cached.reason);
+    return null;
+  }
+  if (cached.path !== env.SPEAKER_MODEL_PATH?.trim()) return null;
+  return createFromNativeModule(cached.path, nativeModule);
+}
+
+/**
+ * Verify the ECAPA speaker model once per process off the main thread via
+ * `speaker-embedding-worker`, then instantiate `NativeMultiSpeakerDiarizer` if ONNX loaded.
+ */
+export async function tryCreateNativeMultiSpeakerTrackerAsync(
+  env: Env = process.env,
+  nativeModule?: NativeMultiSpeakerModule
+): Promise<MultiSpeakerOverlapTracker | null> {
+  const configError = checkSpeakerModelConfig(env);
+  if (configError) {
+    warnUnavailableOnce(configError);
+    return null;
+  }
+  const verified = await getVerifiedSpeakerModel();
+  if (!verified.ok) {
+    warnUnavailableOnce(verified.reason);
+    return null;
+  }
+  return createFromNativeModule(verified.path, nativeModule);
 }

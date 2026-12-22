@@ -162,7 +162,7 @@ export function setupAvatarDropZoneWithCopy(
 ): void {
   feedbackState.dropZoneElement = document.getElementById('coach');
   if (!feedbackState.dropZoneElement) {
-    feedbackLog.warn('🍴 Drop zone element #coach not found');
+    feedbackLog.warn('Drop zone element #coach not found');
     return;
   }
 
@@ -205,7 +205,7 @@ export function setupAvatarDropZoneWithCopy(
     })();
   });
 
-  feedbackLog.debug('🍴 Avatar drop zone initialized');
+  feedbackLog.debug('Avatar drop zone initialized');
 }
 
 /**
