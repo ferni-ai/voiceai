@@ -17,7 +17,7 @@
 
 import type { JobContext, voice } from '@livekit/agents';
 import type { Room } from '@livekit/rtc-node';
-import type { SessionServices } from '../../../services/types.js';
+import type { SessionServices } from '../../../services/index.js';
 import type { UserData } from '../types.js';
 import { getLogger, replyForLog } from '../../../utils/safe-logger.js';
 import { diag } from '../../../services/diagnostic-logger.js';
@@ -29,10 +29,10 @@ import {
   type BanterContext,
   type CoordinatorConfig,
 } from '../../../tools/handoff/handoff-coordinator.js';
-import { resolveVoiceId } from '../../../tools/handoff/voice-id-resolver.js';
+import { resolveVoiceId } from '../../../tools/handoff/index.js';
 
 // Voice registry for persona display names and voice IDs
-import { getPersonaDisplayName, getVoiceId } from '../../../personas/voice-registry.js';
+import { getPersonaDisplayName, getVoiceId } from '../../../personas/index.js';
 
 // Intelligent banter system - context-aware handoff phrases
 // NOTE: We use fallback phrases (actual speech) with generateReply, NOT meta-instructions.

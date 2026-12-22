@@ -101,10 +101,10 @@ import {
 
 import { createTurnTrace } from '../../shared/dev-telemetry.js';
 
-import { initializeVoiceTracking, recordVoiceTurn } from '../../../intelligence/voice-signals.js';
+import { initializeVoiceTracking, recordVoiceTurn } from '../../../intelligence/index.js';
 import { analyzeAndPreload } from '../../shared/performance/speculative-preloading.js';
 
-import { recordMemoryResponse } from '../../../intelligence/memory-intelligence/turn-processor-integration.js';
+import { recordMemoryResponse } from '../../../intelligence/memory-intelligence/index.js';
 
 import {
   getNextResonanceCheck,

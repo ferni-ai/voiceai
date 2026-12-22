@@ -24,15 +24,15 @@ import {
 
 import { GEMINI_MODEL } from '../../config/gemini-config.js';
 import { asSessionVoice, spokenVoiceId, type SessionVoice } from './spoken-voice.js';
-import { getLinguisticMirroring } from '../../conversation/superhuman/linguistic-mirroring.js';
-import { finops } from '../../services/observability/finops.js';
+import { getLinguisticMirroring } from '../../conversation/superhuman/index.js';
+import { finops } from '../../services/observability/index.js';
 import { isKnownDevDatabase } from '../../config/firestore-database.js';
 import {
   crisisLineSpeechTransform,
   replyLanguage,
 } from '../../services/safety/crisis-line-speech.js';
 import { markTurnCheckpoint } from '../../services/performance/turn-profiler.js';
-import { createInterruptAwareTransform } from '../../speech/graceful-interrupt/speech-wrapper.js';
+import { createInterruptAwareTransform } from '../../speech/graceful-interrupt/index.js';
 import { spokenPunctuation } from '../../speech/output-control/spoken-punctuation.js';
 import { createLogger, replyForLog } from '../../utils/safe-logger.js';
 import { getModelProvider } from '../model-provider/index.js';

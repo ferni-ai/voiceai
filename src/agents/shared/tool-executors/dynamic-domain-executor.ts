@@ -14,7 +14,7 @@
  */
 
 import { createLogger } from '../../../utils/safe-logger.js';
-import { isTool } from '../../../tools/registry/types.js';
+import { isTool } from '../../../tools/registry/index.js';
 import type { DomainExecutor, ToolExecutionContext } from './types.js';
 
 const log = createLogger({ module: 'DynamicDomainExecutor' });

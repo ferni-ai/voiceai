@@ -20,7 +20,7 @@ import { crisisRiskNoted } from '../../services/safety/crisis-call-risk.js';
 import { reachesHelp } from '../../services/safety/index.js';
 import { TURN_CONTEXT_SAFETY } from '../multi-agent/pushed-notes.js';
 import { carriesSafety } from '../processors/turn-processor/safety-note.js';
-import { PROTECTED_TOOL_NAMES } from '../../tools/orchestrator/persona-tool-policy.js';
+import { PROTECTED_TOOL_NAMES } from '../../tools/orchestrator/index.js';
 
 /** How deep a decoded tool output is walked for its text; deeper holds the report. */
 const MAX_DEPTH = 8;

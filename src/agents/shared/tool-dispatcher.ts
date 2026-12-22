@@ -24,7 +24,7 @@ import {
   completeToolInFlight,
   registerToolInFlight,
 } from '../../intelligence/context-builders/awareness/system-state-awareness.js';
-import { getConversationState } from '../../services/conversation-state.js';
+import { getConversationState } from '../../services/index.js';
 import { heldWriter } from './held-tool-gate.js';
 import { isServiceHealthyFast } from '../../services/self-healing/index.js';
 import { isMetaToolCall, unwrapMetaToolCall } from './meta-tool.js';

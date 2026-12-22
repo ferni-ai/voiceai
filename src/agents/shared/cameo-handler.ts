@@ -18,7 +18,7 @@
 
 import type { JobContext, voice } from '@livekit/agents';
 import type { PersonaConfig } from '../../personas/types.js';
-import { getPersonaDisplayName, getVoiceId } from '../../personas/voice-registry.js';
+import { getPersonaDisplayName, getVoiceId } from '../../personas/index.js';
 import { CAMEO_TIMING } from '../../services/cameo/cameo-timing.js';
 import type { CameoDataMessage, CameoEvent } from '../../services/cameo/index.js';
 import { diag } from '../../services/diagnostic-logger.js';
@@ -27,7 +27,7 @@ import type { UserData } from './types.js';
 // Speech coordination for centralized speech management
 import { coordinatedSay } from '../../speech/coordination/index.js';
 // VOICE ID FIX: Use resolver for single source of truth
-import { resolveVoiceId } from '../../tools/handoff/voice-id-resolver.js';
+import { resolveVoiceId } from '../../tools/handoff/index.js';
 
 const logger = getLogger();
 

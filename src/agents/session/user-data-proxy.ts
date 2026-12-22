@@ -16,7 +16,7 @@ import type { ConversationStateManager } from '../../services/conversation-state
 import type { SessionServices } from '../../services/index.js';
 import type { SilenceAnalysis } from '../../intelligence/index.js';
 import type { LaughterDetectionResult } from '../../speech/voice-humanization.js';
-import type { EnglishAccent, VoicePreference } from '../../config/voice-accents.js';
+import type { EnglishAccent, VoicePreference } from '../../config/index.js';
 import type { VoiceEmotionResult } from '../../speech/audio-prosody.js';
 import type { VoiceEmotionModulation } from '../../speech/index.js';
 import type { MoodState } from '../../intelligence/context-builders/personas/persona-mood.js';

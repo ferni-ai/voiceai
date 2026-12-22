@@ -12,7 +12,7 @@
  * @module agents/shared/performance/adaptive-timing
  */
 
-import type { VoiceEmotionResult } from '../../../speech/audio-prosody.js';
+import type { VoiceEmotionResult } from '../../../speech/index.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { analyzeEndpoint, type VoiceFeatures } from '../vad-semantic-endpointer.js';
 import { getEmotionAdjustedTiming } from './emotion-adaptive-timing.js';
