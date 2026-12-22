@@ -7,7 +7,7 @@
 # Watch: TURN_RECEIPT reply.messages, "playout completed" text vs the TTS text.
 Hey Ferni. So where did you grow up? [[slnc 900]] Oh, and was it somewhere out west?
 Huh, cool. What was it like there as a kid?
-My buddy David is here too. Did you ever have a dog? [[slnc 1200]] David wants to know what kind.
+My buddy Owen is here too. Did you ever have a dog? [[slnc 1200]] Owen wants to know what kind.
 Ha. What's your favorite thing to do on a weekend?
 Do you like music? [[slnc 700]] Like, what bands?
 Nice. Have you ever been to a concert?
