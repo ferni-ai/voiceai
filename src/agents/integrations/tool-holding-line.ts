@@ -23,6 +23,7 @@ import { flagOn, type Env } from '../../config/env-flag.js';
 import { askedForTool, mayHold } from '../personas/tool-ack-clip-lines.js';
 import { watchToolRuns } from '../shared/turn-receipt-tool-timing.js';
 
+/** @internal Exported for tests: the slow-tool thresholds. */
 export const HOLDING = { slowMs: 600, minRuns: 3, keepRuns: 5, maxTools: 200 } as const;
 
 export interface ToolRunLedger {
@@ -30,6 +31,7 @@ export interface ToolRunLedger {
   runsSlow: (tool: string) => boolean;
 }
 
+/** @internal Exported for tests: a fresh ledger (the call path uses the worker one). */
 export function createToolRunLedger(): ToolRunLedger {
   const runs = new Map<string, number[]>();
   return {
