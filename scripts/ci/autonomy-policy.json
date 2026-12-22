@@ -98,6 +98,7 @@
         "src/services/superhuman/validation/benchmark-runner.ts",
         "src/services/wellbeing-tracking/after-call.ts",
         "src/services/outcomes/after-call-outcome.ts",
+        "src/services/outcomes/check-in-ledger.ts",
         "src/services/wellbeing-tracking/early-warning.ts",
         "src/services/wellbeing-tracking/warning-injection.ts",
         "src/speech/adaptive-ssml/heavy-moment.ts",
