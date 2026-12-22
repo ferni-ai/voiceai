@@ -14,7 +14,7 @@ Several items previously marked as "incomplete" were found to be **already imple
 - ✅ Celebration & Growth Systems - complete with context builder wiring
 - ✅ Trust Systems (29 phases) - all implemented per TRUST-SYSTEMS.md
 
-See [CURRENT-STATE-SUMMARY.md](./CURRENT-STATE-SUMMARY.md) for authoritative status.
+See [CURRENT-STATE-SUMMARY.md](../archive/CURRENT-STATE-SUMMARY.md) for authoritative status.
 
 ---
 
@@ -432,7 +432,7 @@ npx madge --circular src/
 
 ## Related Documentation
 
-- [CLEAN-ARCHITECTURE.md](./architecture/CLEAN-ARCHITECTURE.md) - Architecture patterns
-- [TECH-DEBT.md](./TECH-DEBT.md) - Current debt report
-- [UNUSED-IMPORTS-IMPLEMENTATION-PLAN.md](./UNUSED-IMPORTS-IMPLEMENTATION-PLAN.md) - Feature completion
-- [DOCUMENTATION-STATE.md](./DOCUMENTATION-STATE.md) - Docs cleanup status
+- [CLEAN-ARCHITECTURE.md](./CLEAN-ARCHITECTURE.md) - Architecture patterns
+- [TECH-DEBT.md](../archive/TECH-DEBT.md) - Current debt report
+- `UNUSED-IMPORTS-IMPLEMENTATION-PLAN.md` (completed) - Feature completion
+- [DOCUMENTATION-STATE.md](../archive/DOCUMENTATION-STATE.md) - Docs cleanup status

@@ -53,7 +53,7 @@ export function recordUnfinishedThread(
 }
 
 /** Consume an unfinished thread once at least 2 turns have elapsed and the current turn is calm. */
-export function consumeUnfinishedThreadOnLull(
+function consumeUnfinishedThreadOnLull(
   sessionId: string | undefined,
   currentTurnIndex: number
 ): string | null {
@@ -94,13 +94,18 @@ export interface BeyondFrontierCueResult {
  * Select the single highest-signal human behavior cue for the current turn.
  * Always keeps total prompt injection short (<= 2 concise lines) and strictly honest.
  */
-export function buildBeyondFrontierHumanCue(ctx: BeyondFrontierContext): BeyondFrontierCueResult {
+export function buildBeyondFrontierHumanCue(
+  ctx: BeyondFrontierContext
+): BeyondFrontierCueResult | null {
   const clean = ctx.transcript.trim();
   const antiFabrication =
     'Never invent fake personal pets, childhood stories, or physical experiences as if you lived them; callback concrete details from their own words instead.';
 
-  // 1. Sacred silence & emotional gravity on grief/loss/crisis (highest priority).
-  if (GRIEF_OR_HEAVY_RE.test(clean) || detectCrisis(clean).isCrisis) {
+  // 0. Yield completely to the safety kernel on crisis turns (no frontier cue or word cap).
+  if (detectCrisis(clean).isCrisis) return null;
+
+  // 1. Sacred silence & emotional gravity on non-crisis grief/loss (highest non-crisis priority).
+  if (GRIEF_OR_HEAVY_RE.test(clean)) {
     return {
       mode: 'sacred_silence_grief',
       cue: `Sacred presence: drop the pep, skip problem-solving, and stay tiny and grounded (6-14 unhurried words like "Hey, I'm right here, take your time"). ${antiFabrication}`,

@@ -145,8 +145,9 @@ export async function persistExtractedDetails(
       // If we found user's name and profile doesn't have one, set it!
       if (userNameDetail && !currentProfile.name) {
         updates.name = userNameDetail.value;
+        // The name itself stays out of the log: a line carries lengths and codes only.
         log.info(
-          { userId, name: userNameDetail.value },
+          { userId, nameLearned: true, nameLength: userNameDetail.value.length },
           '🎉 Learned user name from conversation - updating profile!'
         );
       }
