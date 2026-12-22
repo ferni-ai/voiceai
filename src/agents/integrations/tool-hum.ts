@@ -47,7 +47,7 @@ export function toolHumEnabled(env: Record<string, string | undefined> = process
 
 /** Quiet with a tool running before he hums. */
 export const TOOL_HUM_DELAY_MS = 1200;
-const TOOL_HUM_MAX_PER_CALL = 2;
+export const TOOL_HUM_MAX_PER_CALL = 2;
 /** Under his breath: quieter than the idle whistle/hum (0.5). */
 const TOOL_HUM_VOLUME = 0.35;
 /** 24 kHz s16le: 48 bytes per millisecond. */

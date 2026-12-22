@@ -46,7 +46,7 @@ import { callIsGrave, sessionIsGrave } from './presence-heavy.js';
 
 const log = createLogger({ module: 'TurnOpeningSound' });
 
-const TURN_OPENING = {
+export const TURN_OPENING = {
   /** Play only if the agent is still silent this long after the turn ends. */
   waitMs: 650,
   probability: 0.5,
