@@ -58,7 +58,7 @@ export interface ValueCaptureRecord {
   held?: boolean; // MINOR_CARE: detected while held: never stored with its type or estimate
 }
 
-interface UserFundData {
+export interface UserFundData {
   contributions: FundContributionRecord[];
   totalContributedCents: number;
   conversationsSponsored: number;
@@ -66,7 +66,7 @@ interface UserFundData {
   recurringFrequency?: 'weekly' | 'monthly';
 }
 
-interface FundContributionRecord {
+export interface FundContributionRecord {
   id: string;
   amountCents: number;
   message?: string;
@@ -86,7 +86,7 @@ export interface UserJourneyData {
   lastActivityAt: string;
 }
 
-interface OrganizationData {
+export interface OrganizationData {
   id: string;
   name: string;
   plan: 'starter' | 'growth' | 'enterprise';
@@ -106,7 +106,7 @@ interface OrganizationData {
   updatedAt: string;
 }
 
-interface GlobalFundStats {
+export interface GlobalFundStats {
   totalBalanceCents: number;
   totalContributedCents: number;
   totalContributors: number;
@@ -254,7 +254,7 @@ export async function saveValueEvent(userId: string, given: ValueCaptureRecord):
 // FERNI FUND PERSISTENCE
 // ============================================================================
 
-async function getUserFundData(userId: string): Promise<UserFundData> {
+export async function getUserFundData(userId: string): Promise<UserFundData> {
   if (!userFundStore) initMonetizationPersistence();
   const data = await userFundStore!.get(userId);
   return (
@@ -267,7 +267,7 @@ async function getUserFundData(userId: string): Promise<UserFundData> {
   );
 }
 
-async function saveFundContribution(
+export async function saveFundContribution(
   userId: string,
   contribution: FundContributionRecord
 ): Promise<void> {
@@ -284,7 +284,7 @@ async function saveFundContribution(
   await updateGlobalFundStats(contribution.amountCents, contribution.conversationsSponsored);
 }
 
-async function getGlobalFundStats(): Promise<GlobalFundStats> {
+export async function getGlobalFundStats(): Promise<GlobalFundStats> {
   if (!globalFundStore) initMonetizationPersistence();
   const data = await globalFundStore!.get('global');
   return (
@@ -407,18 +407,18 @@ function getCurrentSeasonId(): string {
 // ORGANIZATION PERSISTENCE
 // ============================================================================
 
-async function getOrganization(orgId: string): Promise<OrganizationData | null> {
+export async function getOrganization(orgId: string): Promise<OrganizationData | null> {
   if (!organizationStore) initMonetizationPersistence();
   return organizationStore!.get(orgId);
 }
 
-async function saveOrganization(org: OrganizationData): Promise<void> {
+export async function saveOrganization(org: OrganizationData): Promise<void> {
   if (!organizationStore) initMonetizationPersistence();
   org.updatedAt = new Date().toISOString();
   await organizationStore!.setImmediate(org.id, org);
 }
 
-async function createOrganization(params: {
+export async function createOrganization(params: {
   name: string;
   plan: 'starter' | 'growth' | 'enterprise';
   seatCount: number;
@@ -448,7 +448,7 @@ async function createOrganization(params: {
 // EXPORTS
 // ============================================================================
 
-const monetizationPersistence = {
+export const monetizationPersistence = {
   init: initMonetizationPersistence,
 
   // Tips
