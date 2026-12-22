@@ -92,6 +92,8 @@ const CALLER_OWN = /^(?:i|me|my|myself|we|us|our|ourselves)$/i;
 /** A noun that, after a placeholder, still names no one: "unnamed entities", "unknown person". */
 const STAND_IN_NOUN =
   /^(?:entity|entities|person|people|individual|individuals|thing|things|item|items|one|ones|name|names|party|parties)$/;
+/** A leading article, skipped before the placeholder test: "an unnamed entity". */
+const ARTICLE = new Set(['a', 'an', 'the', 'some', 'any']);
 /** A year ("2020") is a time, not a stand-in. */
 const YEAR = /^(?:1[89]|20)\d\d$/;
 
@@ -108,7 +110,7 @@ export function isStandInSubject(name: string): boolean {
   const trimmed = name.trim();
   if (isCallerName(trimmed) || CALLER_OWN.test(trimmed) || YEAR.test(trimmed)) return false;
   if (!trimmed || /^[\d\s.,:/#%$-]+$/.test(trimmed) || GENERIC.test(trimmed)) return true;
-  const words = wordsOf(trimmed);
+  const words = wordsOf(trimmed).filter((w, i) => i > 0 || !ARTICLE.has(w));
   const [first = '', second = ''] = words;
   if (words.length === 0) return true;
   if (words.length === 1) return NOT_A_NAME.has(first) || PLACEHOLDER.has(first);

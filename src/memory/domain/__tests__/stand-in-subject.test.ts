@@ -8,6 +8,8 @@ describe('isStandInSubject', () => {
       'he',
       'them',
       'unnamed entities',
+      'Unnamed Entities',
+      'an unnamed entity',
       'Unknown person',
       'someone',
       'the item',
