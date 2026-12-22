@@ -144,16 +144,6 @@ Verified" on a PR page is not verification; the evidence is that app's
 `RESULT_verifier=PASS sha=<head>` comment or its `lead-verify` status. CI typechecks it via `pnpm typecheck:memory-eval`
 (`tsconfig.scripts.json`).
 
-### dequeue-on-verifier-fail.yml (PR comments containing FAIL)
-
-**Purpose:** Take a PR out of the merge queue when it loses its verification while queued.
-The queue's Lead Verified run judges every PR in a group, so one queued PR with a later
-FAIL fails every group that holds it (#5834, 2026-12-21, about 7 hours). On a PR comment
-containing `FAIL`, it runs main's `lead-verified.ts` (report-only) for that PR and, only on an
-explicit NOT_VERIFIED verdict (never on an evaluator ERROR) for a queued PR, calls
-`dequeuePullRequest`. Off switch: repo variable `DEQUEUE_ON_VERIFIER_FAIL=off`. Only this job has a write
-token; it checks out main's `scripts/ci` only. Tests: `scripts/ci/__tests__/dequeue-on-verifier-fail.test.ts`.
-
 **How a verifier marks a PR verified.** Verify the PR's current head, then run (as the
 `ferni-verifier` app: the script mints its own token and refuses without one)
 `scripts/ci/post-lead-verify.sh <pr> <head-sha> pass|fail "<what you ran>"`. It refuses
@@ -180,6 +170,16 @@ from main). What stops a PR editing it is the main ruleset's required code-owner
 on `.github/workflows/` (on, checked 2026-10-29), and stale approvals are dismissed on
 push (on 2026-10-30), so a later workflow edit needs a fresh approval. `issue_comment` runs log a
 verdict but do not update the PR check, so re-run the check after a new verdict.
+
+### dequeue-on-verifier-fail.yml (PR comments containing FAIL)
+
+**Purpose:** Take a PR out of the merge queue when it loses its verification while queued.
+The queue's Lead Verified run judges every PR in a group, so one queued PR with a later
+FAIL fails every group that holds it (#5834, 2026-12-21, about 7 hours). On a PR comment
+containing `FAIL`, it runs main's `lead-verified.ts` (report-only) for that PR and, only on an
+explicit NOT_VERIFIED verdict (never on an evaluator ERROR) for a queued PR, calls
+`dequeuePullRequest`. Off switch: repo variable `DEQUEUE_ON_VERIFIER_FAIL=off`. Only this job has a write
+token; it checks out main's `scripts/ci` only. Tests: `scripts/ci/__tests__/dequeue-on-verifier-fail.test.ts`.
 
 ### autonomy-lanes.yml (reports until it is a required check)
 
