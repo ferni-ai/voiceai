@@ -9,6 +9,7 @@
  * can see what's available (creating aspiration).
  */
 
+import { isPersonalizeExtrasOn } from '../config/personalize-extras-flag.js';
 import { t } from '../i18n/index.js';
 import { setTheme, type ThemeName } from '../theme/index.js';
 import { createLogger } from '../utils/logger.js';
@@ -534,13 +535,11 @@ export function onCosmeticsChange(listener: (cosmetics: UserCosmetics) => void):
 // COSMETIC APPLICATION
 // ============================================================================
 
-/**
- * Apply equipped cosmetics to the UI
- */
+/** Apply equipped cosmetics to the UI */
 function applyEquippedCosmetics(): void {
-  // Apply UI theme
+  // A UI theme only with the extras on; else light/dark is Look & feel's alone (12-22)
   const themeId = userCosmetics.equipped['ui-theme'];
-  if (themeId) {
+  if (themeId && isPersonalizeExtrasOn()) {
     const theme = COSMETICS_CATALOG.find((c) => c.id === themeId);
     if (theme?.config) {
       applyThemeConfig(theme.config);
