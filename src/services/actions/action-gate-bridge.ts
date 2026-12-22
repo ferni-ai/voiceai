@@ -14,6 +14,7 @@ import { classifyActionTier, type ActionChannel, type ActionTier } from './actio
 import { liveSafetyState } from './live-safety.js';
 
 const log = createLogger({ module: 'action-gate-bridge' });
+const DEFAULT_OWNER_SAFETY: ActionSafetyState = { speakerVerified: true, actorKind: 'owner' };
 
 export function isUnifiedActionGateEnabled(env?: Env): boolean {
   return flagOn('UNIFIED_ACTION_GATE', env);
@@ -287,9 +288,9 @@ interface ActionEngineConfirmBridgeResult {
 }
 
 /** Prevents ActionEngine.confirmAction from mutating payload fields (anti-TOCTOU). */
-export function bridgeActionEngineConfirm(
+export async function bridgeActionEngineConfirm(
   input: ActionEngineConfirmBridgeInput
-): ActionEngineConfirmBridgeResult {
+): Promise<ActionEngineConfirmBridgeResult> {
   if (!isUnifiedActionGateEnabled(input.env)) return { delegated: false, allowed: true };
   const channel = inferChannel(input.actionType);
   const tier = classifyActionTier(input.actionType, channel);
@@ -336,7 +337,7 @@ export function bridgeActionEngineConfirm(
     kind: input.actionType,
     channel,
     payload: input.originalPayload,
-    safety: input.safety ?? { speakerVerified: true, actorKind: 'owner' },
+    safety: await liveSafetyState(input.userId, undefined, input.safety ?? DEFAULT_OWNER_SAFETY),
   });
   if (proposal.decision === 'deny') {
     return {
@@ -372,18 +373,19 @@ interface TrustLevelBridgeResult {
  * Unifies trust-level-system permission checks when UNIFIED_ACTION_GATE=on:
  * earned autonomy can never auto-bypass T2/T3 confirmation or safety hard blocks.
  */
-export function bridgeTrustLevelCheck(input: TrustLevelBridgeInput): TrustLevelBridgeResult {
+export async function bridgeTrustLevelCheck(
+  input: TrustLevelBridgeInput
+): Promise<TrustLevelBridgeResult> {
   if (!isUnifiedActionGateEnabled(input.env)) {
     return { delegated: false, requiresApproval: true, blocked: false };
   }
-  const gate = input.gate ?? getUnifiedActionGate();
   const channel = inferChannel(input.actionType);
-  const proposal = gate.propose({
+  const proposal = (input.gate ?? getUnifiedActionGate()).propose({
     userId: input.userId,
     kind: input.actionType,
     channel,
     payload: input.payload,
-    safety: input.safety ?? { speakerVerified: true, actorKind: 'owner' },
+    safety: await liveSafetyState(input.userId, undefined, input.safety ?? DEFAULT_OWNER_SAFETY),
   });
   log.info(
     {
@@ -412,7 +414,6 @@ interface CalendarGateOptions {
   readonly safety?: ActionSafetyState;
   readonly env?: Env;
 }
-const DEFAULT_CALENDAR_SAFETY: ActionSafetyState = { speakerVerified: true, actorKind: 'owner' };
 
 async function runCalendarGate<T>(
   toolId: string,
@@ -428,7 +429,7 @@ async function runCalendarGate<T>(
       userId,
       args,
       confirmed: gate?.confirmed ?? true,
-      safety: gate?.safety ?? DEFAULT_CALENDAR_SAFETY,
+      safety: gate?.safety ?? DEFAULT_OWNER_SAFETY,
       env: gate?.env,
     },
     execute

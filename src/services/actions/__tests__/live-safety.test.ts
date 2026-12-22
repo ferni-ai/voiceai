@@ -53,6 +53,12 @@ import { getToolDefinitions as crisisTools } from '../../../tools/domains/crisis
 import { getToolDefinitions as humanTransferTools } from '../../../tools/domains/human-transfer/index.js';
 import { OUTBOUND_TOOLS, outboundDispatchRefusal } from '../../../tools/registry/outbound-gate.js';
 import { CRISIS_QUIET_DAYS } from '../../human-transfer/crisis-signals.js';
+import {
+  bridgeActionEngineConfirm,
+  bridgeConfirmedOutboundExecution,
+  bridgeOutboundToolCheck,
+  bridgeTrustLevelCheck,
+} from '../action-gate-bridge.js';
 import { liveSafetyState } from '../live-safety.js';
 
 const OWNER = { speakerVerified: true, actorKind: 'owner' } as const;
@@ -75,7 +81,7 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
-describe('on a live call, the holds come from that call', () => {
+describe('on a live call, the holds on that call are added to the account holds', () => {
   it("the call's crisis read raises activeCrisis, for that call only", async () => {
     fakes.crisisRiskThisCall.mockImplementation((id: string) => id === 'call-crisis');
     const held = await liveSafetyState('user-1', 'call-crisis', OWNER);
@@ -89,12 +95,14 @@ describe('on a live call, the holds come from that call', () => {
     expect((await liveSafetyState('user-1', 'call-calm', OWNER)).minorHeld).toBe(false);
   });
 
-  it('a past crisis signal or background hold does not stand in for the call read', async () => {
+  it('a crisis signal in the lookback holds a call with no crisis read of its own', async () => {
     fakes.hadCrisisWithin.mockResolvedValue(true);
+    expect((await liveSafetyState('user-1', 'call-fresh', OWNER)).activeCrisis).toBe(true);
+  });
+
+  it('the background minor hold holds a call with no minor hold of its own', async () => {
     fakes.backgroundHeld.mockResolvedValue(true);
-    const state = await liveSafetyState('user-1', 'call-calm', OWNER);
-    expect(state.activeCrisis).toBe(false);
-    expect(state.minorHeld).toBe(false);
+    expect((await liveSafetyState('user-1', 'call-fresh', OWNER)).minorHeld).toBe(true);
   });
 });
 
@@ -113,9 +121,11 @@ describe('with no call, the holds come from the account', () => {
     expect((await liveSafetyState('user-calm', undefined, OWNER)).minorHeld).toBe(false);
   });
 
-  it('a blank session id counts as no call', async () => {
+  it('a blank session id counts as no call: no call reader is asked about it', async () => {
     fakes.hadCrisisWithin.mockResolvedValue(true);
     expect((await liveSafetyState('user-1', '  ', OWNER)).activeCrisis).toBe(true);
+    expect(fakes.crisisRiskThisCall).not.toHaveBeenCalled();
+    expect(fakes.minorHeld).not.toHaveBeenCalled();
   });
 
   it('actions with no call look back CRISIS_QUIET_DAYS = 14 days (owner call)', async () => {
@@ -185,6 +195,59 @@ describe('a reader that cannot answer holds the action', () => {
     const state = await liveSafetyState('user-1', undefined, OWNER);
     expect(state.activeCrisis).toBe(true);
     expect(state.minorHeld).toBe(true);
+  });
+});
+
+describe('every action gate entry point reads the live holds (UNIFIED_ACTION_GATE=on)', () => {
+  const env = { UNIFIED_ACTION_GATE: 'on' };
+  // The caller claims no hold at all; only the live readers can find one.
+  const NO_HOLDS = { ...OWNER, activeCrisis: false, minorHeld: false, erasing: false };
+  const send = { toolId: 'callOnBehalf', args: {}, confirmed: true, env };
+  const never = vi.fn(async () => 'sent');
+
+  it("a crisis read on the call refuses the call's outbound tools", async () => {
+    fakes.crisisRiskThisCall.mockImplementation((id: string) => id === 'call-crisis');
+    const base = { ...send, userId: 'user-1', sessionId: 'call-crisis', safety: NO_HOLDS };
+    expect((await bridgeOutboundToolCheck(base)).reasonCode).toBe('BLOCKED_ACTIVE_CRISIS');
+    const ran = await bridgeConfirmedOutboundExecution(base, never);
+    expect(ran).toMatchObject({ executed: false, reasonCode: 'BLOCKED_ACTIVE_CRISIS' });
+    expect(never).not.toHaveBeenCalled();
+  });
+
+  it('a crisis signal in the lookback refuses a fresh call, the action engine and the API', async () => {
+    fakes.hadCrisisWithin.mockResolvedValue(true);
+    const base = { ...send, userId: 'user-1', sessionId: 'call-fresh', safety: NO_HOLDS };
+    const ran = await bridgeConfirmedOutboundExecution(base, never);
+    expect(ran.reasonCode).toBe('BLOCKED_ACTIVE_CRISIS');
+    const payload = { to: 'someone@example.invalid' };
+    const engine = { actionId: 'a1', userId: 'user-1', actionType: 'send_email', env };
+    const confirmed = await bridgeActionEngineConfirm({ ...engine, originalPayload: payload });
+    expect(confirmed).toMatchObject({ allowed: false, reasonCode: 'BLOCKED_ACTIVE_CRISIS' });
+    const trust = await bridgeTrustLevelCheck({ ...engine, payload });
+    expect(trust).toMatchObject({ blocked: true, reasonCode: 'BLOCKED_ACTIVE_CRISIS' });
+    expect(never).not.toHaveBeenCalled();
+  });
+
+  it('the background minor hold refuses an action on a call', async () => {
+    fakes.backgroundHeld.mockResolvedValue(true);
+    const base = { ...send, userId: 'user-1', sessionId: 'call-fresh', safety: NO_HOLDS };
+    const ran = await bridgeConfirmedOutboundExecution(base, never);
+    expect(ran.reasonCode).toBe('BLOCKED_MINOR_HELD');
+    expect(never).not.toHaveBeenCalled();
+  });
+
+  it('a crisis the caller already knows of refuses, though no reader finds one', async () => {
+    const claimed = { ...NO_HOLDS, activeCrisis: true };
+    const base = { ...send, userId: 'user-1', sessionId: 'call-calm', safety: claimed };
+    const ran = await bridgeConfirmedOutboundExecution(base, never);
+    expect(ran.reasonCode).toBe('BLOCKED_ACTIVE_CRISIS');
+    expect(never).not.toHaveBeenCalled();
+  });
+
+  it('with no hold anywhere, the same confirmed call runs', async () => {
+    const base = { ...send, userId: 'user-1', sessionId: 'call-calm', safety: NO_HOLDS };
+    const ran = await bridgeConfirmedOutboundExecution(base, never);
+    expect(ran).toMatchObject({ executed: true, value: 'sent' });
   });
 });
 

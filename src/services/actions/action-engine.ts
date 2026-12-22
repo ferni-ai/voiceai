@@ -209,7 +209,7 @@ export class ActionEngine {
       this.store.update(actionId, { status: 'expired' });
       return { success: false, error: 'Action has expired. Please start again.' };
     }
-    const gated = bridgeActionEngineConfirm({
+    const gated = await bridgeActionEngineConfirm({
       actionId,
       userId: action.userId,
       actionType: action.type,

@@ -61,7 +61,11 @@ import { createCallOnBehalfTool } from '../call-on-behalf.js';
 import { checkDialableNumber } from '../compliance.js';
 import { getTelephonyToolDefinitions } from '../index.js';
 import { LOOK_ALIKES, saysDialItYourself } from '../../../../utils/__tests__/dial-refusal-words.js';
-import { crisisCalls } from '../../../../services/actions/__tests__/no-live-holds.js';
+import {
+  askedSessions,
+  crisisCalls,
+} from '../../../../services/actions/__tests__/no-live-holds.js';
+import { noteLiveSession } from '../../../registry/live-session.js';
 
 const fetchSpy = vi.fn(async () => new Response('{}'));
 const CALL_DR_LEE = { contactQuery: 'my doctor', purpose: 'reschedule my appointment' };
@@ -72,13 +76,17 @@ function registered(defs: ToolDefinition[]): ToolRegistry {
   return registry;
 }
 
+const releases: Array<() => void> = [];
+
+/** `sessionId` is the id the tools are built with; the call is live under it unless `live` is false. */
 function liveCall(
   userId = 'user-1',
   registry = registered(getTelephonyToolDefinitions()),
-  { sessionId, owner }: { sessionId?: string; owner?: boolean } = {}
+  { sessionId, owner, live = true }: { sessionId?: string; owner?: boolean; live?: boolean } = {}
 ) {
   const ctx: ToolContext = { userId, sessionId, agentId: 'ferni', agentDisplayName: 'Ferni' };
   const session = { agentState: 'listening' };
+  if (sessionId && live) releases.push(noteLiveSession(session, sessionId));
   const listeners = outreachConfirmListeners(session, owner ? () => true : undefined);
   return {
     session,
@@ -345,7 +353,11 @@ describe('calls on behalf wait for the caller', () => {
       vi.stubEnv('UNIFIED_ACTION_GATE', 'on');
       crisisCalls.add('call-crisis');
     });
-    afterEach(() => crisisCalls.clear());
+    afterEach(() => {
+      crisisCalls.clear();
+      askedSessions.length = 0;
+      releases.splice(0).forEach((release) => release());
+    });
 
     it('member call to own person during crisis is refused (owner decision)', async () => {
       const call = liveCall('user-1', undefined, { sessionId: 'call-crisis', owner: true });
@@ -361,6 +373,20 @@ describe('calls on behalf wait for the caller', () => {
       call.caller('Yes, go ahead.');
       expect(await call.call('callOnBehalf', MOM, 'c2')).not.toContain('Nothing was sent');
       expect(sip.createSipParticipant).toHaveBeenCalledTimes(1);
+    });
+
+    it('an id the tools were built with, with no live call on it, is never read as the call', async () => {
+      const call = liveCall('user-1', undefined, {
+        sessionId: 'call-stale',
+        owner: true,
+        live: false,
+      });
+      expect(await call.call('callOnBehalf', MOM, 'c1')).toContain('NOT SENT YET');
+      call.caller('Yes, go ahead.');
+      await call.call('callOnBehalf', MOM, 'c2');
+      // The holds are read for the account alone (live-safety.ts), not for a call that isn't on
+      expect(askedSessions.length).toBeGreaterThan(0);
+      expect(askedSessions.every((id) => id === undefined)).toBe(true);
     });
   });
 });

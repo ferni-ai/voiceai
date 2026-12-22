@@ -51,7 +51,7 @@ describe('ActionGate bridges & zero-PII logger-spy proofs', () => {
     });
     expect(out).toEqual({ delegated: false, refusal: null });
 
-    const eng = bridgeActionEngineConfirm({
+    const eng = await bridgeActionEngineConfirm({
       actionId: 'act_fictional_1',
       userId: 'user_fictional_01',
       actionType: 'send_sms',
@@ -61,7 +61,7 @@ describe('ActionGate bridges & zero-PII logger-spy proofs', () => {
     });
     expect(eng).toEqual({ delegated: false, allowed: true });
 
-    const trust = bridgeTrustLevelCheck({
+    const trust = await bridgeTrustLevelCheck({
       userId: 'user_fictional_01',
       actionType: 'send_email',
       payload: { to: 'morgan.fictional@example.invalid' },
@@ -91,7 +91,7 @@ describe('ActionGate bridges & zero-PII logger-spy proofs', () => {
     expect(calleeOut.refusal).toContain('only the account owner');
 
     // ActionEngine TOCTOU payload mutation blocked
-    const engBlocked = bridgeActionEngineConfirm({
+    const engBlocked = await bridgeActionEngineConfirm({
       actionId: 'act_fictional_toctou',
       userId: 'user_fictional_01',
       actionType: 'send_email',
@@ -107,7 +107,7 @@ describe('ActionGate bridges & zero-PII logger-spy proofs', () => {
     expect(engBlocked.reasonCode).toBe('BLOCKED_HASH_MISMATCH');
 
     // ActionEngine identical payload allowed
-    const engSame = bridgeActionEngineConfirm({
+    const engSame = await bridgeActionEngineConfirm({
       actionId: 'act_fictional_same',
       userId: 'user_fictional_01',
       actionType: 'send_email',
@@ -119,7 +119,7 @@ describe('ActionGate bridges & zero-PII logger-spy proofs', () => {
     expect(engSame.allowed).toBe(true);
 
     // Trust-level bridge refuses earned-autonomy auto-approval on T2 external writes
-    const trustRes = bridgeTrustLevelCheck({
+    const trustRes = await bridgeTrustLevelCheck({
       userId: 'user_fictional_01',
       actionType: 'send_email',
       payload: {
@@ -136,7 +136,7 @@ describe('ActionGate bridges & zero-PII logger-spy proofs', () => {
     expect(trustRes.tier).toBe('T2_EXTERNAL_COMM_OR_WRITE');
 
     // Active crisis blocks via trust-level bridge
-    const crisisRes = bridgeTrustLevelCheck({
+    const crisisRes = await bridgeTrustLevelCheck({
       userId: 'user_fictional_01',
       actionType: 'calendar_event',
       payload: { title: 'Meeting with Morgan Fictional' },

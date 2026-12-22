@@ -5,11 +5,14 @@
  * only ever adds to it: each hold a reader finds is set, none is cleared, and the
  * speaker is never taken to be a verified owner unless the caller says so.
  *
- * - On a live call (a session id): that call's crisis read (crisisRiskThisCall) and
- *   MINOR_CARE's hold on it (minorHeld).
- * - With no call: a crisis signal in the last ACTION_CRISIS_LOOKBACK_DAYS
- *   (hadCrisisWithin) and the background minor hold (backgroundHeld).
- * - Either way: the account's erasure mark (isErasedOrErasing on bogle_users/{uid}).
+ * - Always, for the account: a crisis signal in the last ACTION_CRISIS_LOOKBACK_DAYS
+ *   (hadCrisisWithin), the background minor hold (backgroundHeld) and the erasure mark
+ *   (isErasedOrErasing on the record erase-user-record.ts marks, USER_RECORDS_COLLECTION).
+ *   A missing record counts as erased: every member's record is written at their first
+ *   call or app visit (getOrCreateProfile), and the ids never stored (a callee on a call
+ *   placed for a member, an anonymous demo visitor) take no action of their own.
+ * - On a live call (a session id), as well: that call's crisis read (crisisRiskThisCall)
+ *   and MINOR_CARE's hold on it (minorHeld).
  *
  * A reader that throws, or answers anything but false, holds: the action is refused,
  * never sent. That is logged once per reader, with nothing about the user.
@@ -24,6 +27,7 @@ import { minorHeld } from '../../utils/minor-care.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { sharedFirestore } from '../../utils/shared-firestore.js';
 import { CRISIS_QUIET_DAYS, hadCrisisWithin } from '../human-transfer/crisis-signals.js';
+import { USER_RECORDS_COLLECTION } from '../platform/user-stores.js';
 import { crisisRiskThisCall } from '../safety/index.js';
 import type { ActionSafetyState } from './action-policy.js';
 
@@ -51,7 +55,7 @@ const readers: LiveSafetyReaders = {
   minorOnCall: (sessionId) => minorHeld(sessionId),
   minorInBackground: async (userId) => backgroundHeld(userId),
   erasing: async (userId) =>
-    isErasedOrErasing(await db().collection('bogle_users').doc(userId).get()),
+    isErasedOrErasing(await db().collection(USER_RECORDS_COLLECTION).doc(userId).get()),
 };
 
 const warned = new Set<keyof LiveSafetyReaders>();
@@ -78,15 +82,19 @@ export async function liveSafetyState(
   claimed: ActionSafetyState = UNVERIFIED
 ): Promise<ActionSafetyState> {
   const call = sessionId?.trim() || undefined;
-  const [crisis, minor, erasing] = await Promise.all([
-    call ? holds('crisisOnCall', call) : holds('crisisRecently', userId),
-    call ? holds('minorOnCall', call) : holds('minorInBackground', userId),
+  const onCall = async (name: 'crisisOnCall' | 'minorOnCall'): Promise<boolean> =>
+    call ? holds(name, call) : false;
+  const [crisisNow, crisisLately, minorNow, minorLately, erasing] = await Promise.all([
+    onCall('crisisOnCall'),
+    holds('crisisRecently', userId),
+    onCall('minorOnCall'),
+    holds('minorInBackground', userId),
     holds('erasing', userId),
   ]);
   return {
     ...claimed,
-    activeCrisis: claimed.activeCrisis === true || crisis,
-    minorHeld: claimed.minorHeld === true || minor,
+    activeCrisis: claimed.activeCrisis === true || crisisNow || crisisLately,
+    minorHeld: claimed.minorHeld === true || minorNow || minorLately,
     erasing: claimed.erasing === true || erasing,
   };
 }
