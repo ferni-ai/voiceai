@@ -19,7 +19,7 @@ import { flagOn, type Env } from '../../config/env-flag.js';
 /** Longer turns keep their last words: the end of what they said is what the reply answers. */
 const MAX_WORDS_CHARS = 400;
 
-export function callerWordsLastOn(env: Env = process.env): boolean {
+function callerWordsLastOn(env: Env = process.env): boolean {
   return flagOn('CALLER_WORDS_LAST', env);
 }
 
@@ -30,7 +30,7 @@ export function callerWordsLastOn(env: Env = process.env): boolean {
 function lastWordsOf(words: string): string {
   const flat = words
     .replace(/\s+/g, ' ')
-    .replace(/["\u201c\u201d]/g, "'")
+    .replace(/["\u201c\u201d\u201e\u00ab\u00bb\uff02]/g, "'")
     .trim();
   if (flat.length <= MAX_WORDS_CHARS) return flat;
   const tail = flat.slice(flat.length - MAX_WORDS_CHARS);
