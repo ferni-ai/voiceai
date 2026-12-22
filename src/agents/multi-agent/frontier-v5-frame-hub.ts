@@ -24,6 +24,8 @@ import {
   BreathValleyBackchannelArbiter,
   rustBreathValleyBackchannelOn,
 } from './breath-valley-backchannel.js';
+import { queueSessionMicroBackchannel } from './duplex-living-dsp.js';
+import { isVoiceprintNonOwnerActive } from './room-voiceprint-tracker.js';
 
 const log = createLogger({ module: 'FrontierV5FrameHub' });
 
@@ -50,6 +52,7 @@ const hubs = new WeakMap<object, SessionV5Hub>();
 export function attachFrontierV5FrameHub(params: {
   readonly session: object;
   readonly sessionId: string;
+  readonly userId?: string;
   readonly personaId?: string;
   readonly onBreathValleyFire?: (token: string, offsetMs: number) => void;
   readonly env?: Env;
@@ -57,7 +60,7 @@ export function attachFrontierV5FrameHub(params: {
   const env = params.env ?? process.env;
   const hub: SessionV5Hub = {
     sessionId: params.sessionId,
-    prosody: audioDirectProsodyVectorOn(env) ? new AudioProsodySubtextTracker() : null,
+    prosody: audioDirectProsodyVectorOn(env) ? new AudioProsodySubtextTracker(params.userId) : null,
     breathValley: rustBreathValleyBackchannelOn(env)
       ? new BreathValleyBackchannelArbiter(params.personaId ?? 'ferni')
       : null,
@@ -113,7 +116,13 @@ export function feedFrontierV5Frame(
         { sessionId: hub.sessionId, token: decision.token, offsetMs: decision.valleyOffsetMs },
         'RUST_BREATH_VALLEY_BC_FIRE'
       );
-      hub.onBreathValleyFire?.(decision.token, decision.valleyOffsetMs ?? 0);
+      if (hub.onBreathValleyFire) {
+        hub.onBreathValleyFire(decision.token, decision.valleyOffsetMs ?? 0);
+      } else {
+        const lower = decision.token.toLowerCase();
+        const kind = lower.includes('oh') ? 'oh' : lower.includes('yeah') ? 'yeah' : 'mhm';
+        queueSessionMicroBackchannel(hub.sessionId, kind);
+      }
     } else if (decision.action === 'abort_resumed') {
       hub.onBreathValleyAbort?.();
     }
@@ -141,7 +150,8 @@ export function commitSessionProsodyTurn(
 ): void {
   const hub = hubs.get(session);
   if (!hub) return;
-  const profile = hub.prosody?.summarize(transcript, env) ?? null;
+  const skipPersonalBaseline = isVoiceprintNonOwnerActive(hub.sessionId);
+  const profile = hub.prosody?.summarize(transcript, env, skipPersonalBaseline) ?? null;
   if (profile && profile.label !== 'neutral') {
     recordSessionProsodySubtext(hub.sessionId, profile.summary);
   }

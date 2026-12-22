@@ -8,6 +8,7 @@
 
 export {
   isValidUserId,
+  loadStoredCognitiveState,
   loadUserCognitiveState,
   saveUserCognitiveState,
   type CoachingStyleArm,
