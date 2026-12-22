@@ -6,6 +6,7 @@ import {
   diagnose,
   type Facts,
   type Failure,
+  hint,
   judge,
   namedPaths,
   signatures,
@@ -35,6 +36,7 @@ describe('signatures', () => {
       ' FAIL  src/a/__tests__/a.test.ts > a > b',
       '  ✘  21 [desktop] › e2e/signed-in/b.spec.ts:10:1 › offline notice (11.5s)',
       'src/c.ts(4,2): error TS2345: Argument of type',
+      '##[error]src/e.ts(1,1): error TS2614: Module has no exported member',
       '/home/runner/work/voiceai/voiceai/src/d.ts',
       '  12:3  error  Unexpected any  @typescript-eslint/no-explicit-any',
       '/home/runner/work/voiceai/voiceai/src/warn-only.ts',
@@ -50,8 +52,21 @@ describe('signatures', () => {
         'src/a/__tests__/a.test.ts',
         'src/c.ts',
         'src/d.ts',
+        'src/e.ts',
       ].sort()
     );
+  });
+
+  it("keeps a ratchet's own reason when the log names no file", () => {
+    const log =
+      '##[error]Process completed with exit code 1.\n❌ 1 new crisis reader(s) outside src/services/safety/:';
+    expect(hint(log)).toBe('❌ 1 new crisis reader(s) outside src/services/safety/:');
+    const d = diagnose(
+      facts({ failures: [{ ...fail('Quality Gates (Blocking)'), hint: hint(log) }] })
+    );
+    expect(d.why).toEqual([
+      'Quality Gates (Blocking): ❌ 1 new crisis reader(s) outside src/services/safety/:',
+    ]);
   });
 
   it('collects the files an assertion names', () => {

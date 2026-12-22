@@ -80,7 +80,8 @@ export function signatures(log: string): string[] {
   const out = new Set<string>();
   for (const m of log.matchAll(/FAIL\s+(\S+\.(?:test|spec)\.[cm]?[jt]s)/g)) out.add(m[1]!);
   for (const m of log.matchAll(/✘\s+\d+\s+\[[^\]]+\]\s+›\s+(\S+\.spec\.ts)/g)) out.add(m[1]!);
-  for (const m of log.matchAll(/^(\S+\.[cm]?tsx?)\(\d+,\d+\): error TS\d+/gm)) out.add(m[1]!);
+  for (const m of log.matchAll(/^(?:##\[error\])?([\w@./-]+\.[cm]?tsx?)\(\d+,\d+\): error TS\d+/gm))
+    out.add(m[1]!);
   for (const m of log.matchAll(/GHSA-[\w-]+/g)) out.add(`audit:${m[0]}`);
   if (/❌ \d+ regression\(s\)/.test(log)) out.add('ratchet:regression');
   // ESLint: a file path line, then "  12:3  error ..." lines under it.
@@ -99,6 +100,17 @@ export interface Failure {
   signatures: string[];
   /** Repo files the assertion messages name (a guard test lists the files it caught). */
   named: string[];
+  /** The log's own one-line reason (a ratchet's "❌ ..." line), when it names no file. */
+  hint?: string;
+}
+
+/** The first ratchet "❌" line, or the first error that isn't the generic exit line. */
+export function hint(log: string): string | undefined {
+  const lines = log.split('\n').map((l) => l.trim());
+  const line =
+    lines.find((l) => l.startsWith('❌')) ??
+    lines.find((l) => l.startsWith('##[error]') && !l.includes('Process completed with exit code'));
+  return line?.replace(/^##\[error\]/, '').slice(0, 160);
 }
 
 /** Repo paths named inside the log's assertion blocks. */
@@ -187,7 +199,10 @@ export function diagnose(f: Facts, systemic = new Set<string>()): Diagnosis {
     } else if (fail.cancelled) {
       found.push({ verdict: 'RERUN', why: `${fail.check} was cancelled` });
     } else if (fail.signatures.length === 0) {
-      found.push({ verdict: 'REAL_FAILURE', why: `${fail.check}: no known cause in the log` });
+      found.push({
+        verdict: 'REAL_FAILURE',
+        why: `${fail.check}: ${fail.hint ?? 'no known cause in the log'}`,
+      });
     } else {
       found.push(...fail.signatures.map((s) => judge(s, f, systemic, fail.named)));
     }
@@ -238,7 +253,9 @@ function jobLog(url: string): string {
   const job = /\/job\/(\d+)/.exec(url)?.[1];
   if (!job) return '';
   try {
-    return stripVTControlCharacters(text(['api', `repos/${repo}/actions/jobs/${job}/logs`]));
+    // Each line starts with a timestamp; drop it so line-anchored patterns match.
+    const raw = text(['api', `repos/${repo}/actions/jobs/${job}/logs`]);
+    return stripVTControlCharacters(raw).replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z ?/gm, '');
   } catch {
     return ''; // logs expire after 90 days; the check is then judged on its name alone
   }
@@ -274,6 +291,7 @@ function facts(n: number): Facts {
         cancelled: /: cancelled$/m.test(log) && sigs.length === 0,
         signatures: sigs,
         named: namedPaths(log),
+        hint: hint(log),
       });
     }
   }
