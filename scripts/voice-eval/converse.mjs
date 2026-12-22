@@ -77,38 +77,46 @@ room.on(RoomEvent.TrackSubscribed, async (track, pub, participant) => {
   const isMain = /roomio_audio|agent_audio|^[^:]+:$/.test(name) || !/background/.test(name);
   let open = null;
   let lastLoud = 0;
-  for await (const frame of new AudioStream(track, { sampleRate: 24000, numChannels: 1 })) {
-    if (phone && !answered(participant)) continue;
-    const pcm = new Int16Array(frame.data.buffer, frame.data.byteOffset, frame.data.length);
-    if (echo) echo.push(track.sid, pcm, frame.sampleRate);
-    if (rec.startT === null) rec.startT = now();
-    rec.bufs.push(Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength));
-    let peak = 0;
-    for (const s of pcm) peak = Math.max(peak, Math.abs(s));
-    const t = now();
-    if (peak > 500) {
-      if (open === null || t - lastLoud > 400) {
-        if (open !== null) rec.voice.push([open, lastLoud]);
-        open = t;
+  try {
+    for await (const frame of new AudioStream(track, { sampleRate: 24000, numChannels: 1 })) {
+      if (phone && !answered(participant)) continue;
+      const pcm = new Int16Array(frame.data.buffer, frame.data.byteOffset, frame.data.length);
+      if (echo) echo.push(track.sid, pcm, frame.sampleRate);
+      if (rec.startT === null) rec.startT = now();
+      rec.bufs.push(Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength));
+      let peak = 0;
+      for (const s of pcm) peak = Math.max(peak, Math.abs(s));
+      const t = now();
+      if (peak > 500) {
+        if (open === null || t - lastLoud > 400) {
+          if (open !== null) rec.voice.push([open, lastLoud]);
+          open = t;
+        }
+        lastLoud = t;
+        if (isMain) {
+          if (t - mainVoiceLastAt > 700) mainVoiceStartedAt = t;
+          mainVoiceLastAt = t;
+        }
+      } else if (open !== null && t - lastLoud > 400) {
+        rec.voice.push([open, lastLoud]);
+        open = null;
       }
-      lastLoud = t;
-      if (isMain) {
-        if (t - mainVoiceLastAt > 700) mainVoiceStartedAt = t;
-        mainVoiceLastAt = t;
-      }
-    } else if (open !== null && t - lastLoud > 400) {
-      rec.voice.push([open, lastLoud]);
-      open = null;
     }
+  } catch (err) {
+    if (!stop) throw err;
   }
   if (open !== null) rec.voice.push([open, lastLoud]);
 });
 
 room.registerTextStreamHandler('lk.transcription', async (reader, info) => {
-  const text = await reader.readAll();
-  const who = info.identity === room.localParticipant?.identity ? 'user' : 'agent';
-  // `from` tells which agent participant spoke, so a handoff shows up.
-  if (text.trim()) events.push({ t: now(), who, from: info.identity, text: text.trim() });
+  try {
+    const text = await reader.readAll();
+    const who = info.identity === room.localParticipant?.identity ? 'user' : 'agent';
+    // `from` tells which agent participant spoke, so a handoff shows up.
+    if (text.trim()) events.push({ t: now(), who, from: info.identity, text: text.trim() });
+  } catch (err) {
+    if (!stop) throw err;
+  }
 });
 
 room.on(RoomEvent.DataReceived, (payload, participant, _kind, topic) => {

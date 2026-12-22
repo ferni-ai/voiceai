@@ -8,6 +8,7 @@
 
 export {
   isValidUserId,
+  loadStoredCognitiveState,
   loadUserCognitiveState,
   saveUserCognitiveState,
   type CoachingStyleArm,
@@ -20,5 +21,6 @@ export {
   applyOvernightLoopConsolidation,
   buildFrontierTurnDirective,
   type LiveTurnCue,
+  type LowUpliftTurnTrace,
   type OvernightConsolidationInput,
 } from './live-loop.js';

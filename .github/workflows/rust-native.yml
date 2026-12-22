@@ -6,6 +6,7 @@ on:
     paths:
       - 'apps/rust-perf/**'
       - 'apps/rust-audio/**'
+      - 'apps/rust-media-plane/**'
       - 'apps/sonata/**'
       - '.github/workflows/rust-native.yml'
       - 'scripts/cargo-test-napi.sh'
@@ -14,6 +15,7 @@ on:
     paths:
       - 'apps/rust-perf/**'
       - 'apps/rust-audio/**'
+      - 'apps/rust-media-plane/**'
       - 'apps/sonata/**'
       - '.github/workflows/rust-native.yml'
       - 'scripts/cargo-test-napi.sh'
@@ -36,9 +38,9 @@ jobs:
   # RUST TESTS (Fast - runs on Linux only)
   # ============================================================================
   test:
-    if: ${{ vars.OPTIONAL_CI != 'off' }}
+    # Not OPTIONAL_CI-gated: workflow is already path-filtered to Rust crates,
+    # so Rust changes always compile and run unit tests on ubuntu-latest.
     name: Test Rust Crates
-    # optional: hosted only; re-enable VM via CI_RUNNER in Nov if wanted
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -79,6 +81,11 @@ jobs:
       - name: Test rust-perf
         run: scripts/cargo-test-napi.sh apps/rust-perf -- --test-threads=1
         timeout-minutes: 15
+
+      - name: Test rust-media-plane (unit + 45k formal property proofs)
+        working-directory: apps/rust-media-plane
+        run: cargo test -- --test-threads=1
+        timeout-minutes: 10
 
       # Sonata needs pre-built pocket-voice cdylibs that this job does not
       # build, so its tests cannot link here. Informational only.

@@ -7,6 +7,10 @@
  * @module services/cognitive-loop/live-loop
  */
 
+import {
+  runSleepTimeConsolidation,
+  type ConsolidationEpisode,
+} from '../sleep-consolidation/index.js';
 import type {
   CoachingStyleArm,
   CognitivePlaybookEntry,
@@ -14,6 +18,16 @@ import type {
   ProspectiveIntentionEntry,
   UserCognitiveState,
 } from './cognitive-store.js';
+
+export interface LowUpliftTurnTrace {
+  id: string;
+  trigger: string;
+  styleUsed: CoachingStyleArm;
+  upliftDelta: number;
+  bargeIn: boolean;
+  ruptureDetected: boolean;
+  highStress: boolean;
+}
 
 export interface LiveTurnCue {
   utteranceText: string;
@@ -44,11 +58,13 @@ export interface OvernightConsolidationInput {
   newCautions?: string[];
   newIntentions?: ProspectiveIntentionEntry[];
   newDecisionRules?: DecisionRuleEntry[];
+  lowUpliftTraces?: LowUpliftTurnTrace[];
 }
 
 export interface OvernightConsolidationResult {
   updatedState: UserCognitiveState;
   expiredIntentionsPruned: number;
+  distilledTrajectories: number;
   nextDayBrief: string;
 }
 
@@ -216,21 +232,56 @@ export function applyOvernightLoopConsolidation(
     cognitiveLoad: blend(state.fastState.cognitiveLoad, dayLoad, fastAlpha),
   };
 
+  const stt =
+    input.lowUpliftTraces && input.lowUpliftTraces.length > 0
+      ? runSleepTimeConsolidation(
+          input.lowUpliftTraces
+            .filter((t) => t.trigger.trim().length > 0)
+            .map((t, idx): ConsolidationEpisode => ({
+              id: t.id,
+              triggerKey: t.trigger,
+              triggerLabel: t.trigger.trim().slice(0, 100),
+              steps: [],
+              toneUsed: t.styleUsed,
+              outcome: clampSigned(t.upliftDelta),
+              observedDist: {
+                stressed: t.highStress ? 0.8 : 0.3,
+                steady: t.highStress ? 0.2 : 0.7,
+              },
+              timestampMs: nowMs + idx,
+              bargeIn: t.bargeIn,
+              ruptureDetected: t.ruptureDetected,
+              highStress: t.highStress,
+            })),
+          { expectedDist: { stressed: 0.25, steady: 0.75 } }
+        )
+      : null;
+
+  const sttPlaybooks: CognitivePlaybookEntry[] = (stt?.cautionLessons ?? []).map((lesson) => ({
+    id: `stt-${lesson.triggerKey}-${lesson.avoidTone}`.slice(0, 64),
+    trigger: lesson.triggerLabel,
+    rule: lesson.counterfactualRule,
+    confidence: lesson.confidence,
+  }));
+  const sttCautions = (stt?.cautionLessons ?? []).map((lesson) => lesson.lesson);
+
   const styleUplift: Record<CoachingStyleArm, number> = { ...state.styleUplift };
-  if (input.styleFeedback) {
-    for (const arm of Object.keys(styleUplift) as CoachingStyleArm[]) {
-      const obs = input.styleFeedback[arm];
-      if (typeof obs === 'number' && Number.isFinite(obs)) {
-        styleUplift[arm] = Number(clampSigned(0.75 * styleUplift[arm] + 0.25 * obs).toFixed(4));
-      }
+  const mergedStyleFeedback: Partial<Record<CoachingStyleArm, number>> = {
+    ...(stt?.styleFeedback as Partial<Record<CoachingStyleArm, number>> | undefined),
+    ...(input.styleFeedback ?? {}),
+  };
+  for (const arm of Object.keys(styleUplift) as CoachingStyleArm[]) {
+    const obs = mergedStyleFeedback[arm];
+    if (typeof obs === 'number' && Number.isFinite(obs)) {
+      styleUplift[arm] = Number(clampSigned(0.75 * styleUplift[arm] + 0.25 * obs).toFixed(4));
     }
   }
 
-  const playbooks = mergeById(state.playbooks, input.newPlaybooks)
+  const playbooks = mergeById(state.playbooks, [...sttPlaybooks, ...(input.newPlaybooks ?? [])])
     .sort((a, b) => b.confidence - a.confidence)
     .slice(0, 24);
 
-  const cautions = [...new Set([...state.cautions, ...(input.newCautions ?? [])])]
+  const cautions = [...new Set([...state.cautions, ...sttCautions, ...(input.newCautions ?? [])])]
     .filter((c) => c.trim().length > 0)
     .slice(0, 16);
 
@@ -274,6 +325,7 @@ export function applyOvernightLoopConsolidation(
       nextDayBrief,
     },
     expiredIntentionsPruned,
+    distilledTrajectories: stt?.cautionLessons.length ?? 0,
     nextDayBrief,
   };
 }
