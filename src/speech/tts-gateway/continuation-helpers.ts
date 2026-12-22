@@ -108,6 +108,9 @@ export function applyMidThoughtPivot(
     budgetCheck: pivot.opts.budgetCheck,
     isProVoiceClone: pivot.opts.isProVoiceClone,
     voiceId: pivot.opts.voiceId,
+    personaId: pivot.opts.personaId,
+    sessionKey: pivot.opts.sessionKey,
+    resolvePivotPrefix: pivot.opts.resolvePivotPrefix,
     env: pivot.opts.env,
   });
   if (!decision.approved) return null;

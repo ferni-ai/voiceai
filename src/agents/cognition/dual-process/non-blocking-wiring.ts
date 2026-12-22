@@ -8,6 +8,7 @@
  * @module agents/cognition/dual-process/non-blocking-wiring
  */
 import type { Env } from '../../../config/env-flag.js';
+import { resetSpontaneousSpeechSession } from '../../../speech/spontaneous/index.js';
 import { mindPacedSpeakingBridgeEnabled } from '../../model-provider/after-tool-hedge.js';
 import { AsyncToolDispatcher, nonBlockingAsyncToolsEnabled } from './async-tool-dispatcher.js';
 import { LOOP1_SAFETY_ABORT_EVENT } from './deliberator-v2.js';
@@ -18,6 +19,14 @@ const sessionBridges = new WeakMap<object, MindPacedBridge>();
 interface EventSubscribable {
   on?: (event: string, fn: (ev: unknown) => void) => unknown;
   off?: (event: string, fn: (ev: unknown) => void) => unknown;
+}
+
+function readSessionPersonaId(session: object): string | undefined {
+  try {
+    return (session as { userData?: { personaId?: string } }).userData?.personaId;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -48,7 +57,12 @@ export function installNonBlockingToolsAndBridge(input: {
   if (!asyncOn && !bridgeOn) return null;
 
   const dispatcher = asyncOn ? new AsyncToolDispatcher({ sessionId: input.sessionId }) : null;
-  const bridge = new MindPacedBridge({ sessionId: input.sessionId, dispatcher });
+  const bridge = new MindPacedBridge({
+    sessionId: input.sessionId,
+    dispatcher,
+    personaId: () => readSessionPersonaId(input.session),
+    env,
+  });
   sessionBridges.set(input.session, bridge);
 
   const emitter = input.session as EventSubscribable;
@@ -67,6 +81,7 @@ export function installNonBlockingToolsAndBridge(input: {
     emitter.off?.(LOOP1_SAFETY_ABORT_EVENT, onSafetyEvent);
     bridge.dispose();
     sessionBridges.delete(input.session);
+    resetSpontaneousSpeechSession(input.sessionId);
   });
 
   return { dispatcher, bridge: bridgeOn ? bridge : null };

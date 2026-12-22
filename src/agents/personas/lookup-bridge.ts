@@ -26,6 +26,11 @@
 
 import type { llm } from '@livekit/agents';
 import { ReadableStream } from 'node:stream/web';
+import { flagOn } from '../../config/env-flag.js';
+import {
+  allSpontaneousPhrasesForKind,
+  pickSpontaneousSpeech,
+} from '../../speech/spontaneous/index.js';
 import { lookupBridgeOn, msFromEnv } from '../model-provider/after-tool-hedge.js';
 import { callerTurn } from '../model-provider/fast-lane.js';
 import { createLogger } from '../../utils/safe-logger.js';
@@ -37,6 +42,11 @@ type Chunk = llm.ChatChunk | string | object;
 
 /** Neutral about what the result says: "found it" would clash with "no game last night". */
 export const BRIDGES = ['Okay, got it.', 'Alright.', 'Got it.', 'Okay.'] as const;
+
+const ALL_BRIDGE_PREFIXES: readonly string[] = [
+  ...BRIDGES,
+  ...allSpontaneousPhrasesForKind('lookup_bridge'),
+];
 
 /** Look-ups the lead-in list missed, given one under the flag. */
 export const EXTRA_LOOKUP_TOOLS: ReadonlySet<string> = new Set(['findBusiness']);
@@ -71,7 +81,23 @@ function answeredTool(request: llm.ChatContext): string | undefined {
 
 const nextBridge = new WeakMap<object, number>();
 
-function pickBridge(session: object): string {
+function sessionPersonaId(session: object): string | undefined {
+  try {
+    return (session as { userData?: { personaId?: string } }).userData?.personaId;
+  } catch {
+    return undefined;
+  }
+}
+
+function pickBridge(session: object, env: Env): string {
+  if (flagOn('HUMAN_SPONTANEOUS_SPEECH', env)) {
+    const spontaneous = pickSpontaneousSpeech({
+      kind: 'lookup_bridge',
+      personaId: sessionPersonaId(session),
+      sessionKey: session,
+    });
+    if (spontaneous) return spontaneous;
+  }
   const n = nextBridge.get(session) ?? 0;
   nextBridge.set(session, n + 1);
   return BRIDGES[n % BRIDGES.length];
@@ -110,7 +136,7 @@ export function withLookupBridge(
       timer = setTimeout(() => {
         if (decided || !open) return;
         decided = true;
-        controller.enqueue(`${pickBridge(session)} `);
+        controller.enqueue(`${pickBridge(session, env)} `);
         report(true);
       }, waitMs);
       try {
@@ -145,6 +171,6 @@ export function withLookupBridge(
 export function afterBridge(text: string, afterToolResult: boolean): string | undefined {
   if (!afterToolResult) return undefined;
   const t = text.trim();
-  const line = BRIDGES.find((l) => t === l || t.startsWith(`${l} `));
+  const line = ALL_BRIDGE_PREFIXES.find((l) => t === l || t.startsWith(`${l} `));
   return line === undefined ? undefined : t.slice(line.length).trim();
 }

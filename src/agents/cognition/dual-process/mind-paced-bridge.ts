@@ -9,6 +9,8 @@
  *
  * @module agents/cognition/dual-process/mind-paced-bridge
  */
+import { flagOn, type Env } from '../../../config/env-flag.js';
+import { pickSpontaneousSpeech } from '../../../speech/spontaneous/index.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { type AsyncToolDispatcher } from './async-tool-dispatcher.js';
 import type { CallbackFusionResult } from './tool-partition.js';
@@ -62,6 +64,8 @@ export class MindPacedBridge {
   private readonly turnLatencyBudgetMs: number;
   private readonly now: () => number;
   private readonly dispatcher: AsyncToolDispatcher | null;
+  private readonly personaId?: string | (() => string | undefined);
+  private readonly env?: Env;
 
   private currentTurn = 0;
   private callerSpeaking = false;
@@ -84,11 +88,28 @@ export class MindPacedBridge {
     readonly dispatcher?: AsyncToolDispatcher | null;
     readonly turnLatencyBudgetMs?: number;
     readonly now?: () => number;
+    readonly personaId?: string | (() => string | undefined);
+    readonly env?: Env;
   }) {
     this.sessionId = opts.sessionId;
     this.dispatcher = opts.dispatcher ?? null;
     this.turnLatencyBudgetMs = opts.turnLatencyBudgetMs ?? DEFAULT_TURN_LATENCY_BUDGET_MS;
     this.now = opts.now ?? Date.now;
+    this.personaId = opts.personaId;
+    this.env = opts.env;
+  }
+
+  private resolveConvFillPhrase(): string {
+    if (flagOn('HUMAN_SPONTANEOUS_SPEECH', this.env ?? process.env)) {
+      const persona = typeof this.personaId === 'function' ? this.personaId() : this.personaId;
+      const spontaneous = pickSpontaneousSpeech({
+        kind: 'mind_paced_bridge',
+        personaId: persona,
+        sessionKey: this.sessionId,
+      });
+      if (spontaneous) return spontaneous;
+    }
+    return CONVFILL_PHRASES[this.convFillCursor++ % CONVFILL_PHRASES.length]!;
   }
 
   /** Receives continuous background CoT/tool formulation segments without stalling speech. */
@@ -143,9 +164,7 @@ export class MindPacedBridge {
       this.counters.formulatedSegmentsDelivered++;
     } else {
       pacingMode = 'convfill_bridge';
-      utterance =
-        input.initialLeadIn?.trim() ||
-        CONVFILL_PHRASES[this.convFillCursor++ % CONVFILL_PHRASES.length]!;
+      utterance = input.initialLeadIn?.trim() || this.resolveConvFillPhrase();
       this.activeConvFill = true;
       this.counters.convFillBridgesEmitted++;
     }

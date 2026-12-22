@@ -16,6 +16,7 @@
  * @module agents/multi-agent/never-silent-tool-wait
  */
 import { flagOn, type Env } from '../../config/env-flag.js';
+import { pickSpontaneousSpeech } from '../../speech/spontaneous/index.js';
 import { agentAudible } from '../../utils/playing-through.js';
 import type { NeverSilentGuard } from './never-silent.js';
 
@@ -47,6 +48,11 @@ export function createToolWait(deps: {
   replyPaused?: () => boolean;
   /** Mind-Paced Speaking / async tool bridge already holds the conversational floor. */
   bridgeActive?: () => boolean;
+  /** Active persona ID for HUMAN_SPONTANEOUS_SPEECH; defaults to ferni. */
+  personaId?: () => string | undefined;
+  /** Session identity for per-call anti-repetition. */
+  sessionKey?: object | string;
+  env?: Env;
   log: (fields: Record<string, unknown>) => void;
   now?: () => number;
   setTimer?: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>;
@@ -68,6 +74,17 @@ export function createToolWait(deps: {
     timer = setTimer(fire, deps.waitMs);
   };
 
+  function resolveWaitLine(): string | null {
+    if (!flagOn('HUMAN_SPONTANEOUS_SPEECH', deps.env ?? process.env)) {
+      return STILL_WORKING_LINE;
+    }
+    return pickSpontaneousSpeech({
+      kind: 'tool_wait',
+      personaId: deps.personaId?.(),
+      sessionKey: deps.sessionKey ?? session,
+    });
+  }
+
   function fire(): void {
     timer = undefined;
     if (session.userState === 'speaking') return; // the caller went on
@@ -80,8 +97,10 @@ export function createToolWait(deps: {
     if (deps.stayQuiet?.()) return deps.log({ ...fields, skipped: 'stay_quiet' });
     deps.log(fields); // one line per wait: nothing re-arms it after this
     if (deps.mode !== 'on') return;
+    const line = resolveWaitLine();
+    if (!line) return;
     try {
-      session.say(STILL_WORKING_LINE, { allowInterruptions: true });
+      session.say(line, { allowInterruptions: true });
     } catch (error) {
       deps.log({ ...fields, sayFailed: String(error) });
     }

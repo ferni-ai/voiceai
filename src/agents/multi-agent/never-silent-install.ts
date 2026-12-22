@@ -20,6 +20,7 @@ import {
 } from './never-silent.js';
 import { createToolWait, toolWaitOn, withToolWait } from './never-silent-tool-wait.js';
 import { hasActiveMindPacedBridge } from '../cognition/dual-process/non-blocking-wiring.js';
+import { resetSpontaneousSpeechSession } from '../../speech/spontaneous/index.js';
 
 const log = getLogger();
 
@@ -35,6 +36,14 @@ function musicPlaying(): boolean {
 function sessionVoiceId(session: unknown): string | undefined {
   const { tts } = session as { tts?: { getVoiceId?: () => string } | null };
   return typeof tts?.getVoiceId === 'function' ? tts.getVoiceId() : undefined;
+}
+
+function sessionPersonaId(session: unknown): string | undefined {
+  try {
+    return (session as { userData?: { personaId?: string } } | null)?.userData?.personaId;
+  } catch {
+    return undefined;
+  }
 }
 
 export function installNeverSilent(
@@ -58,6 +67,9 @@ export function installNeverSilent(
     ? createToolWait({
         ...shared,
         bridgeActive: () => hasActiveMindPacedBridge(session),
+        personaId: () => sessionPersonaId(session),
+        sessionKey: sessionId,
+        env,
         waitMs: hangMs(env),
         log: (fields) => log.warn({ sessionId, ...fields }, 'NEVER_SILENT_FALLBACK'),
       })
@@ -104,5 +116,8 @@ export function installNeverSilent(
   for (const { event, handler } of handlers) events.on(event, handler);
   sessionEventHandlers.push(...(handlers as typeof sessionEventHandlers));
   cleanupFunctions.push(onToolCallRequested(session, () => guard.onToolsRequested()));
-  cleanupFunctions.push(() => guard.stop());
+  cleanupFunctions.push(() => {
+    guard.stop();
+    resetSpontaneousSpeechSession(sessionId);
+  });
 }

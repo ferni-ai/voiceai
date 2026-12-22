@@ -20,6 +20,7 @@ const MIN_INSIGHT_CONFIDENCE = 0.82;
 const CUT_PAUSE_MS = 180;
 const PIVOT_SPEED_RATIO = 1.07;
 const PIVOT_PREFIX = 'Wait—actually, ';
+const D4_CLEAN_PIVOT_PREFIX = 'Wait, actually, ';
 const AHA_DURATION_MS = 120;
 const AHA_LEAD_MS = 150;
 const MAX_PIVOTS_PER_CALL = 2;
@@ -91,6 +92,10 @@ export interface MidThoughtPivotEvaluationInput {
   readonly budgetCheck?: () => boolean;
   readonly isProVoiceClone?: boolean;
   readonly voiceId?: string;
+  readonly personaId?: string;
+  readonly sessionKey?: object | string;
+  /** Optional L4-injected spontaneous pivot resolver (keeps L1 decoupled from L3). */
+  readonly resolvePivotPrefix?: (personaId?: string, sessionKey?: object | string) => string | null;
   readonly env?: Env;
 }
 
@@ -104,6 +109,9 @@ export interface MidThoughtPivotOptions {
   readonly budgetCheck?: () => boolean;
   readonly isProVoiceClone?: boolean;
   readonly voiceId?: string;
+  readonly personaId?: string;
+  readonly sessionKey?: object | string;
+  readonly resolvePivotPrefix?: (personaId?: string, sessionKey?: object | string) => string | null;
   readonly onVisualCue?: (cue: AhaMicroLiftCue) => void;
   readonly now?: () => number;
   readonly env?: Env;
@@ -172,9 +180,20 @@ function sanitizePivotText(raw: unknown): string {
   return typeof raw === 'string' ? raw.replace(ANY_TAG, ' ').replace(/\s+/g, ' ').trim() : '';
 }
 
-function formatPivotPlainText(cleanText: string): string {
+function resolvePivotPrefixText(input: MidThoughtPivotEvaluationInput): string {
+  if (!flagOn('HUMAN_SPONTANEOUS_SPEECH', input.env ?? process.env)) {
+    return PIVOT_PREFIX;
+  }
+  const injected = input.resolvePivotPrefix?.(input.personaId, input.sessionKey);
+  if (typeof injected === 'string' && injected.trim().length > 0) {
+    return injected;
+  }
+  return D4_CLEAN_PIVOT_PREFIX;
+}
+
+function formatPivotPlainText(cleanText: string, prefix: string): string {
   const withoutPrefix = cleanText.replace(EXISTING_PIVOT_PREFIX, '').trim();
-  return `${PIVOT_PREFIX}${withoutPrefix.length > 0 ? withoutPrefix : cleanText}`;
+  return `${prefix}${withoutPrefix.length > 0 ? withoutPrefix : cleanText}`;
 }
 
 function resolveProsodySupport(
@@ -235,7 +254,7 @@ function buildApprovedDecision(
   input: MidThoughtPivotEvaluationInput
 ): MidThoughtPivotDecision {
   const honorsProsodyTags = resolveProsodySupport(input.isProVoiceClone, input.voiceId);
-  const plainText = formatPivotPlainText(validated.cleanBody);
+  const plainText = formatPivotPlainText(validated.cleanBody, resolvePivotPrefixText(input));
   const speedRatio = honorsProsodyTags ? PIVOT_SPEED_RATIO : null;
   const ttsText = honorsProsodyTags
     ? `<break time="${CUT_PAUSE_MS}ms"/><speed ratio="${PIVOT_SPEED_RATIO}"/>${plainText}`
