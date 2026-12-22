@@ -47,7 +47,7 @@ export function rememberOfferedTools(agent: object, tools: ReadonlyArray<[string
  * Give the agent the tools it was offered for a turn and called, so their history survives the
  * next chat-context update. Returns the names added.
  */
-export async function keepCalledTools(
+async function keepCalledTools(
   agent: ToolHolder | undefined,
   called: readonly string[]
 ): Promise<string[]> {

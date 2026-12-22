@@ -10,7 +10,7 @@
 import { llm, voice } from '@livekit/agents';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { keepCalledTools, rememberOfferedTools } from '../called-tools-stay.js';
+import { calledToolsListener, rememberOfferedTools } from '../called-tools-stay.js';
 import { startCall, turn } from './first-agent-call.js';
 
 afterEach(() => {
@@ -36,6 +36,14 @@ function historyWithCallStatus(): llm.ChatContext {
   chat.addMessage({ role: 'assistant', content: 'Yes, I reached him two days ago.' });
   chat.addMessage({ role: 'user', content: 'And the email you sent me yesterday?' });
   return chat;
+}
+
+/** The function_tools_executed listener, fired for these tool names on this agent's call. */
+async function executed(agent: voice.Agent, names: string[]): Promise<void> {
+  calledToolsListener({ currentAgent: agent })({ functionCalls: names.map((name) => ({ name })) });
+  await new Promise<void>((resolve) => {
+    setTimeout(resolve, 0);
+  });
 }
 
 const toolHistory = (agent: voice.Agent) =>
@@ -64,7 +72,7 @@ describe('TOOLS_CALLED_STAY', () => {
       ['callOnBehalf', tool('callOnBehalf')],
     ]);
 
-    expect(await keepCalledTools(agent as never, ['callStatus'])).toEqual(['callStatus']);
+    await executed(agent, ['callStatus']);
     await agent.updateChatCtx(historyWithCallStatus());
 
     expect(Object.keys(agent.toolCtx.functionTools).sort()).toEqual(['callStatus', 'searchWeb']);
@@ -80,7 +88,7 @@ describe('TOOLS_CALLED_STAY', () => {
       tools: { searchWeb: tool('searchWeb') },
     });
     rememberOfferedTools(agent, [['callStatus', tool('callStatus')]]);
-    expect(await keepCalledTools(agent as never, ['callStatus'])).toEqual([]);
+    await executed(agent, ['callStatus']);
     expect(Object.keys(agent.toolCtx.functionTools)).toEqual(['searchWeb']);
   });
 
