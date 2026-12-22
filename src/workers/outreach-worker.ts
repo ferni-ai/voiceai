@@ -29,7 +29,7 @@ import '../utils/log-redaction-install.js'; // mask phone numbers in all logs, f
 import '../personas/roster/index.js'; // and consented clones' voice ids
 import { errandsEnabled } from '../config/errands-flag.js';
 import { createLogger } from '../utils/safe-logger.js';
-import { runErrandEffectCycle, wakeDueErrands } from '../services/errands/index.js';
+import { runDurableErrandTick } from '../execution/errand-effects.js';
 import { getPubSubClient } from '../services/pubsub/pubsub-client.js';
 import { registerMessagingConsent } from '../services/messaging/consent.js';
 import type { OutreachTriggerPayload } from '../services/outreach/trigger-publisher.js';
@@ -454,8 +454,7 @@ async function main(): Promise<void> {
       const store = firestoreErrandStore();
       const outbox = firestoreEffectOutbox();
       if (store && outbox) {
-        const wakeSummary = await wakeDueErrands({ store });
-        const effectSummary = await runErrandEffectCycle({
+        const summary = await runDurableErrandTick({
           store,
           outbox,
           dispatch: async () => {
@@ -463,8 +462,10 @@ async function main(): Promise<void> {
               neverSent: true,
             });
           },
+          // No safety resolver is wired here yet, so every outward effect is refused.
+          resolveSafety: null,
         });
-        log.info({ wakeSummary, effectSummary }, 'Durable errand tick completed');
+        log.info({ summary }, 'Durable errand tick completed');
       }
     }
 

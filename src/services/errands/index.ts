@@ -37,4 +37,3 @@ export type {
   OutboxEffect,
 } from './ports.js';
 export { step, CURRENT_STEP_VERSION } from './step.js';
-export { runErrandEffectCycle, wakeDueErrands } from './errand-runner.js';
