@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   candidates,
   factSupersessionEnabled,
@@ -127,6 +127,41 @@ describe('supersedeNewFacts', () => {
 
   it('asks for replacements, not for additions', () => {
     expect(supersessionPrompt([northwind], [baker])).toMatch(/adds detail.*replaces nothing/s);
+  });
+});
+
+describe('supersedeNewFacts with BITEMPORAL_MEMORY_ENGINE on', () => {
+  beforeEach(() => vi.stubEnv('BITEMPORAL_MEMORY_ENGINE', 'on'));
+  afterEach(() => vi.unstubAllEnvs());
+
+  /** The ids marked superseded when the model replaces nothing. */
+  const markedWithoutModel = async (facts: StoredFact[]) => {
+    const { store, state } = memoryStore(facts);
+    const llm = vi.fn(async () => '[]');
+    await supersedeNewFacts('u', { store, llm, since: new Date('2026-10-01T00:00:00Z') });
+    expect(llm).toHaveBeenCalledTimes(1); // the older facts were candidates
+    return state.facts.filter((f) => f.supersededAt).map((f) => f.id);
+  };
+
+  it('closes the older value of a one-value key (home)', async () => {
+    const austin = fact('h1', 'User', 'home', 'Austin', '2026-08-01');
+    const denver = fact('h2', 'User', 'home', 'Denver', '2026-10-06');
+    expect(await markedWithoutModel([austin, denver])).toEqual(['h1']);
+  });
+
+  it('keeps every value of a key that holds several (siblings, likes)', async () => {
+    const anna = fact('s1', 'User', 'sibling', 'Anna', '2026-08-01');
+    const ben = fact('s2', 'User', 'sibling', 'Ben', '2026-10-06');
+    const pizza = fact('l1', 'User', 'likes', 'pizza', '2026-10-06');
+    const sushi = fact('l2', 'User', 'likes', 'sushi', '2026-10-07');
+    expect(await markedWithoutModel([anna, ben, pizza, sushi])).toEqual([]);
+  });
+
+  it('never closes a newer fact with another fact from the same call', async () => {
+    const austin = fact('h1', 'User', 'home', 'Austin', '2026-08-01');
+    const denver = fact('h2', 'User', 'home', 'Denver', '2026-10-06');
+    const boulder = fact('h3', 'User', 'home', 'Boulder', '2026-10-07');
+    expect(await markedWithoutModel([austin, denver, boulder])).toEqual(['h1']);
   });
 });
 

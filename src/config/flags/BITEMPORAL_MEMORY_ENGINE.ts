@@ -7,5 +7,5 @@ export const BITEMPORAL_MEMORY_ENGINE = {
   expires: '2027-05-31',
   issue: '#5189',
   context:
-    'Enables deterministic bi-temporal contradiction supersession and hybrid dense+BM25+temporal recall ranking in the unified memory ontology.',
+    'Adds a deterministic pass to fact supersession: a newer fact closes an older live fact with the same subject and a one-value key (home, employer). Recall is unchanged.',
 } as const satisfies FlagSpec;

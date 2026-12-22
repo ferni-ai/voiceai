@@ -30,6 +30,7 @@ import {
   supersedeContradictingClaims,
   type BiTemporalClaim,
 } from '../ontology/use-cases/bitemporal-recall.js';
+import { mapDynamicFact } from '../writer/facts-dual-write.js';
 import { closingTime } from './fact-validity.js';
 
 const log = createLogger({ module: 'fact-supersession' });
@@ -179,11 +180,17 @@ function closed(
   });
 }
 
+/** True for a key that holds one value at a time (home, employer), as the facts store reads it. */
+const singleValued = (f: StoredFact): boolean =>
+  mapDynamicFact({ entityName: f.entityName, key: f.key, value: f.value }, '', f.id).op ===
+  'update';
+
 /**
- * Reads the facts written since the last run against older ones and marks
- * those replaced. `since` stands in for a missing cursor (the first run):
- * facts from the call that just ended. `validity` (MEMORY_VALIDITY) also
- * closes each replaced fact. Returns how many were marked.
+ * BITEMPORAL_MEMORY_ENGINE: the older facts a newer one replaces without a
+ * reading, for keys that hold one value only. A key that can hold several
+ * (siblings, likes) is left to the model, and a newer fact is never marked:
+ * each is read against the older facts alone. The first newer fact to
+ * replace an older one closes it.
  */
 function deterministicBiTemporalMarks(
   newer: readonly StoredFact[],
@@ -200,19 +207,22 @@ function deterministicBiTemporalMarks(
     recordedAt: f.extractedAt,
     confidence: 1,
   });
-  let claims: readonly BiTemporalClaim[] = older.map(toClaim);
+  const claims = older.filter(singleValued).map(toClaim);
   const marks = new Map<string, string>();
-  for (const n of newer) {
-    const incoming = toClaim(n);
-    const out = supersedeContradictingClaims(claims, incoming, n.extractedAt);
-    claims = out.updatedClaims;
-    for (const id of out.supersededIds) {
-      marks.set(id, n.id);
-    }
+  const oldestFirst = [...newer].sort((a, b) => a.extractedAt.localeCompare(b.extractedAt));
+  for (const n of oldestFirst.filter(singleValued)) {
+    const { supersededIds } = supersedeContradictingClaims(claims, toClaim(n), n.extractedAt);
+    for (const id of supersededIds) if (!marks.has(id)) marks.set(id, n.id);
   }
   return [...marks].map(([id, by]) => ({ id, by }));
 }
 
+/**
+ * Reads the facts written since the last run against older ones and marks
+ * those replaced. `since` stands in for a missing cursor (the first run):
+ * facts from the call that just ended. `validity` (MEMORY_VALIDITY) also
+ * closes each replaced fact. Returns how many were marked.
+ */
 export async function supersedeNewFacts(
   userId: string,
   deps: {

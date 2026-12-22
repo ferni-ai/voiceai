@@ -16,11 +16,6 @@
 import type { RetrievalRole } from '../vectors/retrieval-embeddings.js';
 import { errorFields } from '../../utils/error-class.js';
 import { createLogger } from '../../utils/safe-logger.js';
-import {
-  bitemporalMemoryEnabled,
-  rankBiTemporalHybridRecall,
-  type BiTemporalClaim,
-} from '../ontology/use-cases/bitemporal-recall.js';
 
 const log = createLogger({ module: 'SemanticRecall' });
 
@@ -161,12 +156,11 @@ export function createSemanticIndex(
   nearest?: NearestItems
 ): SemanticIndex {
   const vectors = new Map<string, number[]>();
-  const itemTextById = new Map<string, string>(items.map((i) => [i.id, i.text]));
   let anchors: number[][] = [];
   let built = false;
   let searching = false;
   let turn = 0;
-  let latest: { turn: number; text: string; vector: number[] } | undefined;
+  let latest: { turn: number; vector: number[] } | undefined;
   let inFlight = false;
   let queued: { turn: number; text: string } | undefined;
   let lastObserved = '';
@@ -198,10 +192,7 @@ export function createSemanticIndex(
       .then(
         (found) => {
           for (const f of found)
-            if (f.vector?.length && !vectors.has(f.id)) {
-              vectors.set(f.id, f.vector);
-              itemTextById.set(f.id, f.text);
-            }
+            if (f.vector?.length && !vectors.has(f.id)) vectors.set(f.id, f.vector);
         },
         (error: unknown) => log.debug(errorFields(error), 'Nearest items not found')
       )
@@ -215,9 +206,7 @@ export function createSemanticIndex(
     embed([job.text], 'query')
       .then(
         ([vector]) => {
-          if (job.turn === turn && vector?.length) {
-            latest = { turn: job.turn, text: job.text, vector };
-          }
+          if (job.turn === turn && vector?.length) latest = { turn: job.turn, vector };
           if (vector?.length) search(vector);
         },
         (error: unknown) => log.debug(errorFields(error), 'Turn not embedded')
@@ -242,28 +231,7 @@ export function createSemanticIndex(
     },
     matches() {
       if (!latest || latest.turn !== turn || vectors.size === 0) return new Map();
-      const base = standouts(latest.vector, vectors, anchors);
-      if (!bitemporalMemoryEnabled() || base.size <= 1) return base;
-      const nowIso = new Date().toISOString();
-      const claims: BiTemporalClaim[] = [...base.keys()].map((id) => ({
-        id,
-        subjectKey: 'recall',
-        predicate: id,
-        value: itemTextById.get(id) ?? '',
-        text: itemTextById.get(id) ?? '',
-        validFrom: nowIso,
-        validTo: null,
-        recordedAt: nowIso,
-        confidence: 1,
-        embedding: vectors.get(id),
-      }));
-      const ranked = rankBiTemporalHybridRecall(claims, {
-        queryText: latest.text,
-        queryEmbedding: latest.vector,
-        asOfIso: nowIso,
-        limit: MAX_MATCHES,
-      });
-      return new Map(ranked.map((r) => [r.claim.id, base.get(r.claim.id) ?? r.score]));
+      return standouts(latest.vector, vectors, anchors);
     },
     awaitingTurn() {
       return vectors.size > 0 && latest?.turn !== turn;
