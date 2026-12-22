@@ -1,0 +1,72 @@
+name: Dequeue on verifier FAIL
+
+# A PR can enter the merge queue verified (often on a carry-forward PASS) and get a
+# verifier FAIL while it waits. The queue's Lead Verified check judges every PR in a group,
+# so from then on every group that holds it fails, and the queue ejects the verified PRs
+# behind it too. 2026-12-21: #5834 got a FAIL at 17:50Z, 27 minutes after it was queued,
+# and stayed queued until 00:59Z, failing every group it was in.
+# On a comment that may carry a FAIL, this re-runs main's evaluator for that PR. If the PR's
+# current head is no longer verified and the PR is in the queue, it is taken out.
+# issue_comment runs always use main's copy of this file and of scripts/ci; no PR code runs.
+on:
+  issue_comment:
+    types: [created, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dequeue-on-verifier-fail-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  dequeue:
+    name: Dequeue a PR that lost its verification
+    if: github.event.issue.pull_request && contains(github.event.comment.body, 'FAIL')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # dequeuePullRequest needs write access to the repository
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+      - name: Is the PR still verified?
+        id: verdict
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.issue.number }}
+          LEAD_VERIFIED_ENFORCE: '1'
+          LEAD_VERIFIED_AUTHORS: ferni-verifier[bot]
+        run: |
+          if node --experimental-strip-types scripts/ci/lead-verified.ts; then
+            echo "verified=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "verified=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Take it out of the merge queue
+        if: steps.verdict.outputs.verified == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+          NAME: ${{ github.event.repository.name }}
+          PR_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          read -r id entry < <(gh api graphql -F owner="$OWNER" -F name="$NAME" -F number="$PR_NUMBER" \
+            -f query='query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){id mergeQueueEntry{id}}}}' \
+            --jq '[.data.repository.pullRequest.id, (.data.repository.pullRequest.mergeQueueEntry.id // "none")] | @tsv')
+          if [ "$entry" = "none" ]; then
+            echo "::notice::PR #$PR_NUMBER is not verified on its head and is not in the merge queue; nothing to do."
+            exit 0
+          fi
+          gh api graphql -F id="$id" \
+            -f query='mutation($id:ID!){dequeuePullRequest(input:{id:$id}){clientMutationId}}' > /dev/null
+          echo "::warning::PR #$PR_NUMBER lost its verification while queued; taken out of the merge queue."
