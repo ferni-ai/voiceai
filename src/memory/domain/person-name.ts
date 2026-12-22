@@ -8,7 +8,7 @@
  * @module memory/domain/person-name
  */
 
-import { relationOf } from './person-key.js';
+import { isCallerName, relationOf } from './person-key.js';
 
 /** A word that only stands in for someone or something ("someone", "unknown"). */
 export const PLACEHOLDER = new Set(
@@ -85,4 +85,21 @@ export const CLAUSE_WORDS = new Set(
 export function nameAsSaid(word: string | undefined): string | null {
   if (!word || CLAUSE_WORDS.has(word.toLowerCase()) || !couldBePerson(word)) return null;
   return /^\p{Lu}/u.test(word) ? word : null;
+}
+
+/**
+ * Whether a fact's subject stands in for nobody in particular: a lone pronoun other than the
+ * caller's own ("They", "He"), a placeholder ("Unnamed entities", "unknown person", "someone"),
+ * a bare generic noun ("the item") or a number. Such a fact can't be about anyone the caller
+ * could recognise. The caller's own names ("User", "I") are never stand-ins.
+ * Prod 2026-12-21: What Ferni Knows listed "They" and "unnamed entities" under People.
+ */
+export function isStandInSubject(name: string): boolean {
+  const trimmed = name.trim();
+  if (isCallerName(trimmed) || /^(?:i|my|myself)$/i.test(trimmed)) return false;
+  if (!trimmed || /^[\d\s.,:/#%$-]+$/.test(trimmed) || GENERIC.test(trimmed)) return true;
+  const words = wordsOf(trimmed);
+  if (words.length === 0) return true;
+  if (words.length === 1 && NOT_A_NAME.has(words[0] ?? '')) return true;
+  return PLACEHOLDER.has(words[0] ?? '') && !relationOf(trimmed);
 }
