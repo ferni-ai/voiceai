@@ -38,44 +38,23 @@ describe('yielding advisory runs to main', () => {
     const runs = [
       run('Possible duplicates', 'pull_request'),
       run('AI Automation Suite', 'pull_request'),
-      run('AI Automation Suite', 'push', 'main'),
+      run('Possible duplicates', 'push', 'main'),
       run('CI', 'pull_request'),
       run('Lead Verified', 'pull_request'),
       run('Possible duplicates', 'schedule', 'main'),
     ];
     expect(advisoryRuns(runs).map((r) => `${r.name}/${r.event}`)).toEqual([
       'Possible duplicates/pull_request',
-      'AI Automation Suite/pull_request',
     ]);
   });
 
-  it('lists no workflow whose check main requires', () => {
-    // Required contexts from branch protection and the queue ruleset (2026-12-22).
-    const required = [
-      'Frontend Quality',
-      'Build & Test',
-      'Security Scan',
-      'Menu E2E',
-      'Lint & Type Check',
-      'Quality Gates (Blocking)',
-      'Unit Tests',
-      'Deploy & CI Config Tests',
-      'Lead Verified',
-      'Overlay Gallery (visual + contrast)',
-      'Integration Tests (1/3)',
-      'Integration Tests (2/3)',
-      'Integration Tests (3/3)',
-    ];
-    for (const name of ADVISORY) {
-      const file = name === 'Possible duplicates' ? 'semantic-duplicates.yml' : 'ai-automation.yml';
-      const yml = readFileSync(join(ROOT, '.github/workflows', file), 'utf8');
-      expect(yml).toContain(`name: ${name}`);
-      expect(yml).not.toContain('merge_group');
-      for (const check of required)
-        expect(yml).not.toMatch(
-          new RegExp(`^\\s+name: ${check.replace(/[()&]/g, '\\$&')}\\s*$`, 'm')
-        );
-    }
+  it('yields only Possible duplicates, an advisory workflow outside the queue', () => {
+    // AI Automation Suite posts the PR's AI review (operating model: every PR), so it stays.
+    expect(ADVISORY).toEqual(['Possible duplicates']);
+    const yml = readFileSync(join(ROOT, '.github/workflows/semantic-duplicates.yml'), 'utf8');
+    expect(yml).toContain('name: Possible duplicates');
+    expect(yml).toContain('Not a required check, never in the merge queue');
+    expect(yml).not.toMatch(/^\s*merge_group:/m);
   });
 
   it('runs in the 10-minute sweep, after the orphan cancel', () => {

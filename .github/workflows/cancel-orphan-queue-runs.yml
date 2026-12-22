@@ -4,7 +4,7 @@ name: Cancel Orphan Queue Runs
 # runs holding runners (2026-10-18: 9 of 10 running queue CI runs were orphans).
 # Every 10 minutes this cancels runs whose ref is gone
 # (scripts/ci/cancel-orphan-queue-runs.sh). Live queue runs are never touched.
-# The same sweep yields advisory PR runs when main's CI waits for a runner.
+# The same sweep cancels advisory Possible duplicates PR runs when main's CI waits for a runner.
 on:
   schedule:
     - cron: '4,14,24,34,44,54 * * * *'
@@ -44,7 +44,7 @@ jobs:
             scripts/ci/cancel-orphan-queue-runs.sh
           fi
       # Runners go first come, first served. When a main push or merge-queue job has
-      # waited 10+ min, cancel advisory PR runs (scripts/ci/yield-advisory-runs.ts).
+      # waited 10+ min, cancel Possible duplicates PR runs (scripts/ci/yield-advisory-runs.ts).
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '22'

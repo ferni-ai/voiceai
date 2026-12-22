@@ -10,8 +10,12 @@
  *
  * When a job of a push run on main, or of a merge-queue run, has waited longer than
  * YIELD_AFTER_MIN for a runner, this cancels queued and running pull_request runs of
- * the ADVISORY workflows below: none is a required check, and each only comments.
- * Required checks, the merge queue and main are never touched.
+ * the ADVISORY workflows below: not required, never in the queue, and a PR that loses
+ * one loses only an advisory comment until its next push. AI Automation Suite is left
+ * alone: it posts the PR's AI review, which the operating model promises every PR.
+ * Required checks, the merge queue and main are never touched. A job shows as queued
+ * only once the jobs it needs have finished (GitHub creates it then), so a waiting
+ * queued job means a runner shortage, not an unfinished dependency.
  *
  * Usage: node --experimental-strip-types scripts/ci/yield-advisory-runs.ts [--dry-run]
  * Env: GH_TOKEN, GITHUB_REPOSITORY, YIELD_AFTER_MIN (default 10).
@@ -19,7 +23,7 @@
 import { execFileSync } from 'node:child_process';
 
 /** Workflows that are advice only: not required, not in the queue, safe to cancel. */
-export const ADVISORY = ['Possible duplicates', 'AI Automation Suite'];
+export const ADVISORY = ['Possible duplicates'];
 
 export interface Run {
   id: number;
@@ -96,14 +100,21 @@ function main(): void {
     `${waiting.name} run ${waiting.id} (${waiting.event} on ${waiting.head_branch}) has waited ${after}+ min; ` +
       `yielding ${victims.length} advisory run(s)${dry ? ' (dry run)' : ''}.`
   );
+  let failed = 0;
   for (const run of victims) {
     console.log(`  ${run.name} run ${run.id} on ${run.head_branch}`);
     if (dry) continue;
     try {
       gh(`repos/${repo}/actions/runs/${run.id}/cancel`, { method: 'POST' });
     } catch (err) {
+      failed++;
       console.log(`  could not cancel ${run.id} (it may have just finished): ${String(err)}`);
     }
+  }
+  // One may finish between the listing and the cancel; every one failing means the
+  // token lost actions: write, and the sweep must go red rather than look done.
+  if (!dry && victims.length > 0 && failed === victims.length) {
+    throw new Error(`could not cancel any of ${victims.length} advisory run(s)`);
   }
 }
 
