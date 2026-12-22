@@ -3,99 +3,63 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const ROOT = process.cwd();
+const read = (file: string): string => fs.readFileSync(path.join(ROOT, file), 'utf8');
 
-interface SpringToken {
-  tension: number;
-  friction: number;
-  mass: number;
-}
+const SWIFT = 'apps/ios-native/Packages/FerniDesign/Sources/FerniDesign/Tokens/FerniPhysics.swift';
+const KOTLIN = 'apps/android-native/app/src/main/java/ai/ferni/nativeapp/ui/FerniPhysics.kt';
+const SWIFT_CALLER = 'apps/ios-native/Packages/FerniDesign/Sources/FerniDesign/Tokens/Room.swift';
+const KOTLIN_CALLER = 'apps/android-native/app/src/main/java/ai/ferni/nativeapp/ui/FerniAvatar.kt';
 
 interface PhysicsTokenFile {
-  physics: {
-    springs: Record<string, SpringToken | string>;
-  };
   fluidMotion: {
-    breathing: {
-      scale: [number, number];
-      duration: string;
-    };
-    morphing: {
-      duration: string;
-    };
+    breathing: { scale: [number, number]; duration: string };
+    morphing: { duration: string };
   };
 }
 
-function isSpringToken(value: SpringToken | string): value is SpringToken {
-  return typeof value === 'object' && value !== null && 'tension' in value;
+function seconds(raw: string): number {
+  return raw.endsWith('ms') ? Number.parseFloat(raw) / 1000 : Number.parseFloat(raw);
 }
 
-function parseSeconds(raw: string): number {
-  if (raw.endsWith('ms')) return Number.parseFloat(raw) / 1000;
-  return Number.parseFloat(raw);
+/** The names a generated file declares: Swift `static let`, Kotlin `const val` and `fun`. */
+function declared(source: string): string[] {
+  return [...source.matchAll(/(?:static let|const val|fun) (\w+)/g)].map((m) => m[1]);
 }
 
-describe('cross-platform native physics tokens', () => {
-  const physicsJson = JSON.parse(
-    fs.readFileSync(path.join(ROOT, 'design-system/tokens/physics.json'), 'utf8')
-  ) as PhysicsTokenFile;
-  const swiftSource = fs.readFileSync(
-    path.join(
-      ROOT,
-      'apps/ios-native/Packages/FerniDesign/Sources/FerniDesign/Tokens/FerniPhysics.swift'
-    ),
-    'utf8'
-  );
-  const kotlinSource = fs.readFileSync(
-    path.join(ROOT, 'apps/android-native/app/src/main/java/ai/ferni/nativeapp/ui/FerniPhysics.kt'),
-    'utf8'
-  );
+describe('native physics tokens', () => {
+  const physics = JSON.parse(read('design-system/tokens/physics.json')) as PhysicsTokenFile;
+  const swift = read(SWIFT);
+  const kotlin = read(KOTLIN);
 
-  it('syncs every spring token from design-system/tokens/physics.json into iOS Swift and Android Kotlin', () => {
-    const springEntries = Object.entries(physicsJson.physics.springs).filter(
-      (entry): entry is [string, SpringToken] => isSpringToken(entry[1])
-    );
-    expect(springEntries.length).toBeGreaterThanOrEqual(6);
+  it('carries the physics.json values into iOS and Android', () => {
+    const [min, max] = physics.fluidMotion.breathing.scale;
+    const breathMs = Math.round(seconds(physics.fluidMotion.breathing.duration) * 1000);
+    const handoff = seconds(physics.fluidMotion.morphing.duration);
 
-    for (const [name, spring] of springEntries) {
-      const swiftLine = `public static let ${name} = FerniSpringToken(tension: ${spring.tension}, friction: ${spring.friction}, mass: ${spring.mass})`;
-      const kotlinLine = `val ${name} = FerniSpringSpec(tension = ${spring.tension}f, friction = ${spring.friction}f, mass = ${spring.mass}f)`;
-      expect(swiftSource).toContain(swiftLine);
-      expect(kotlinSource).toContain(kotlinLine);
-    }
+    expect(swift).toContain(`handoffCrossfadeSeconds: Double = ${handoff}`);
+    expect(kotlin).toContain(`BREATH_MIN_SCALE: Float = ${min}f`);
+    expect(kotlin).toContain(`BREATH_MAX_SCALE: Float = ${max}f`);
+    expect(kotlin).toContain(`BREATH_DURATION_MS: Int = ${breathMs}`);
+    expect(kotlin).toContain('!reduceMotion && !hadCrisis');
   });
 
-  it('syncs breathing & crisis/reduce-motion living presence invariants across iOS and Android', () => {
-    const [scaleMin, scaleMax] = physicsJson.fluidMotion.breathing.scale;
-    const breathSeconds = parseSeconds(physicsJson.fluidMotion.breathing.duration);
-    const breathMs = Math.round(breathSeconds * 1000);
-    const handoffSeconds = parseSeconds(physicsJson.fluidMotion.morphing.duration);
+  it('writes no token without a caller in the app', () => {
+    const swiftNames = declared(swift);
+    const kotlinNames = declared(kotlin);
+    expect(swiftNames).toEqual(['handoffCrossfadeSeconds']);
+    expect(kotlinNames.length).toBe(4);
 
-    expect(swiftSource).toContain(`breathMinScale: Double = ${scaleMin}`);
-    expect(swiftSource).toContain(`breathMaxScale: Double = ${scaleMax}`);
-    expect(swiftSource).toContain(`breathDurationSeconds: Double = ${breathSeconds}`);
-    expect(swiftSource).toContain(`handoffCrossfadeSeconds: Double = ${handoffSeconds}`);
-    expect(swiftSource).toContain('!reduceMotion && !isCrisisHeld');
-
-    expect(kotlinSource).toContain(`BREATH_MIN_SCALE: Float = ${scaleMin}f`);
-    expect(kotlinSource).toContain(`BREATH_MAX_SCALE: Float = ${scaleMax}f`);
-    expect(kotlinSource).toContain(`BREATH_DURATION_MS: Int = ${breathMs}`);
-    expect(kotlinSource).toContain('!reduceMotion && !hadCrisis');
+    const swiftCaller = read(SWIFT_CALLER);
+    const kotlinCaller = read(KOTLIN_CALLER);
+    for (const name of swiftNames) expect(swiftCaller).toContain(`FerniPresencePhysics.${name}`);
+    for (const name of kotlinNames) expect(kotlinCaller).toContain(`FerniPresencePhysics.${name}`);
   });
 
-  it('wires real production iOS and Android UI callers to FerniPresencePhysics', () => {
-    const iosRoom = fs.readFileSync(
-      path.join(ROOT, 'apps/ios-native/Packages/FerniDesign/Sources/FerniDesign/Tokens/Room.swift'),
-      'utf8'
+  it('is generated by build:design-system, so tokens:drift compares it with the generator', () => {
+    const { scripts } = JSON.parse(read('package.json')) as { scripts: Record<string, string> };
+    expect(scripts['build:native-physics']).toBe(
+      'node design-system/generate-native-physics-tokens.js'
     );
-    const androidAvatar = fs.readFileSync(
-      path.join(ROOT, 'apps/android-native/app/src/main/java/ai/ferni/nativeapp/ui/FerniAvatar.kt'),
-      'utf8'
-    );
-
-    expect(iosRoom).toContain('FerniPresencePhysics.handoffCrossfadeSeconds');
-    expect(androidAvatar).toContain('FerniPresencePhysics.BREATH_MIN_SCALE');
-    expect(androidAvatar).toContain('FerniPresencePhysics.BREATH_MAX_SCALE');
-    expect(androidAvatar).toContain('FerniPresencePhysics.BREATH_DURATION_MS');
-    expect(androidAvatar).toContain('FerniPresencePhysics.allowsLivingPresence');
+    expect(scripts['build:design-system']).toContain('npm run build:native-physics');
   });
 });
