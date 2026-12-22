@@ -7,6 +7,7 @@ import type { llm } from '@livekit/agents';
 import { contextPacketEnabled } from '../../config/context-packet-flag.js';
 import { staticCoreToolsEnabled } from '../../config/tool-config.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import { arbitrateTurnNotes } from '../../services/safety/index.js';
 import { onlyPhoneSafeTools } from '../shared/phone-safe-tools.js';
 import { alsoSafe } from './phone-safe-also.js';
 import { ownerWritesBlocked } from '../../services/identity/owner-write-gate.js';
@@ -309,10 +310,11 @@ function reminderText(session: object, words: string, turnNotes: string[], held:
   // and gets only SAFE notes: no world facts or packet memories (turn-note-guard.ts, #3091).
   const unverified = unverifiedReminder(turnNotes);
   if (unverified !== undefined) return unverified;
-  const joined = [...facts, ...turnNotes].filter(Boolean).join(' ');
-  const compact = compactFastLaneReminder({ words, turnNotes, fullJoined: joined, held });
+  const resolved = arbitrateTurnNotes(turnNotes, { crisis: held });
+  const joined = [...facts, ...resolved].filter(Boolean).join(' ');
+  const compact = compactFastLaneReminder({ words, turnNotes: resolved, fullJoined: joined, held });
   return packet
-    ? attempt('packet', () => packetReminder(session, words, turnNotes, facts), compact)
+    ? attempt('packet', () => packetReminder(session, words, resolved, facts), compact)
     : compact;
 }
 

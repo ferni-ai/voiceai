@@ -428,6 +428,8 @@ export async function getUserCrisisHistory(
 // DEFAULT EXPORT
 // ============================================================================
 
+export { arbitrateTurnNotes } from './kernel/guardrail-arbiter.js';
+
 export default {
   performSafetyCheck,
   recordCrisisEvent,
