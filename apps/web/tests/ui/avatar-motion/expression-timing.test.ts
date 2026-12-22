@@ -43,14 +43,10 @@ function framesFor(ms: number): number {
   return Math.ceil(ms / 1000 / FRAME_S);
 }
 
-const numbers = (d: string | null): number[] =>
-  (d ?? '').match(/-?\d+(?:\.\d+)?/g)?.map(Number) ?? [];
+const numbers = (d: string | null): number[] => (d ?? '').match(/-?\d+(?:\.\d+)?/g)?.map(Number) ?? [];
 const lid = (which: 'top' | 'bottom'): SVGPathElement =>
   document.querySelector(`.avatar-lid-overlay .lid-${which}`) as SVGPathElement;
-const shown = (): number[] => [
-  ...numbers(lid('top').getAttribute('d')),
-  ...numbers(lid('bottom').getAttribute('d')),
-];
+const shown = (): number[] => [...numbers(lid('top').getAttribute('d')), ...numbers(lid('bottom').getAttribute('d'))];
 const target = (feeling: Feeling): number[] => {
   const p = domePaths(DOME_POSES[feeling]);
   return [...numbers(p.top), ...numbers(p.bottom)];
@@ -106,9 +102,7 @@ function transition(fx: Expressions, from: Feeling, to: Feeling) {
       })
     )
   );
-  const lastMove = samples.findLastIndex((s, f) =>
-    s.some((v, i) => v !== (samples[f - 1] ?? start)[i])
-  );
+  const lastMove = samples.findLastIndex((s, f) => s.some((v, i) => v !== (samples[f - 1] ?? start)[i]));
   const arrived = samples.at(-1)?.every((v, i) => Math.abs(v - (end[i] ?? NaN)) < 1e-6) ?? false;
   return { overshoot, arrived, durationMs: (lastMove + 1) * FRAME_S * 1000 };
 }

@@ -1,26 +1,26 @@
 /**
  * Speaking System UI - Three-Layer Animation System
- *
+ * 
  * "Three layers working in harmony to convey speech without a mouth"
- *
+ * 
  * LAYERS:
  * 1. Body Pulse (PRIMARY) - Avatar squash/stretch with voice volume
  * 2. Halo Pulse (AMBIENT) - Presence ring scales + secondary waves
  * 3. Lid Mouth (DETAIL) - Bottom lid opens with volume, from the current
  *    expression's shape (only under ferni:lid-blend, see avatar-motion/lid-blend.ts)
- *
+ * 
  * PHILOSOPHY:
  * Like Pixar's WALL-E and Luxo Jr., we don't need a literal mouth to
  * communicate. The whole body conveys the voice. Body pulse is PRIMARY,
  * halo is AMBIENT (peripheral awareness), lid is DETAIL (articulation).
- *
+ * 
  * @see design-system/docs/brand/SPEAKING-SYSTEM.md
  * @see design-system/tokens/animation.json → speakingSystem
  */
 
 import { createLogger } from '../utils/logger.js';
-import { startMoodActing } from './avatar-motion/mood-acting-hook.js';
 import { initSpringBody } from './avatar-motion/spring-body.js';
+import { startMoodActing } from './avatar-motion/mood-acting-hook.js';
 import { initSpeechBeats } from './avatar-motion/speech-beats.js';
 import { claimAvatarContainer } from './avatar-motion/compositor.js';
 import { avatarMotionAllowed } from './avatar-motion/motion-allowed.js';
@@ -41,26 +41,26 @@ const log = createLogger('SpeakingSystem');
 
 const CONFIG = {
   body: {
-    maxScaleY: 1.08, // +8% stretch when loud
-    minScaleX: 0.97, // -3% squash when loud (inverse)
-    squashRatio: 0.4, // Horizontal compression ratio
-    eyeSquintMax: 0.15, // Eyes squint 15% when speaking loud
+    maxScaleY: 1.08,       // +8% stretch when loud
+    minScaleX: 0.97,       // -3% squash when loud (inverse)
+    squashRatio: 0.4,      // Horizontal compression ratio
+    eyeSquintMax: 0.15,    // Eyes squint 15% when speaking loud
     smoothingAttack: 0.25, // Fast response to volume up
-    smoothingRelease: 0.08, // Slow decay for organic feel
+    smoothingRelease: 0.08 // Slow decay for organic feel
   },
   halo: {
-    maxScale: 1.015, // +1.5% scale at max volume
-    minOpacity: 0.3, // Idle opacity
-    maxOpacity: 0.5, // Speaking opacity
-    waveCount: 2, // Number of secondary waves
-    waveScaleIncrement: 0.04, // Each wave slightly larger
-    waveOpacityDecay: 0.5, // Each wave more transparent
+    maxScale: 1.015,       // +1.5% scale at max volume
+    minOpacity: 0.3,       // Idle opacity
+    maxOpacity: 0.5,       // Speaking opacity
+    waveCount: 2,          // Number of secondary waves
+    waveScaleIncrement: 0.04,  // Each wave slightly larger
+    waveOpacityDecay: 0.5      // Each wave more transparent
   },
   timing: {
     transitionMs: 80,
     phraseRhythmMs: 450,
-    wavePhaseOffsetMs: 100,
-  },
+    wavePhaseOffsetMs: 100
+  }
 };
 
 // ============================================================================
@@ -106,21 +106,21 @@ function prefersReducedMotion(): boolean {
  */
 export function initSpeakingSystem(): void {
   if (isInitialized) return;
-
+  
   avatarContainer = document.querySelector('.avatar-container');
   avatarRing = document.getElementById('avatarRing');
-
+  
   if (!avatarContainer || !avatarRing) {
     log.warn('Speaking system: Required elements not found');
     return;
   }
-
+  
   // Create halo wave elements
   createHaloWaves();
-
+  
   // Connect to lid elements (created by ferni-expressions.ui.ts)
   connectToLidOverlay();
-
+  
   isInitialized = true;
   log.info('🔊 Speaking system initialized (3-layer: body, halo, lid)');
   initSpringBody();
@@ -133,23 +133,23 @@ export function initSpeakingSystem(): void {
  */
 function createHaloWaves(): void {
   if (!avatarRing) return;
-
+  
   // Clean up existing waves
-  haloWaves.forEach((wave) => wave.remove());
+  haloWaves.forEach(wave => wave.remove());
   haloWaves = [];
-
+  
   // Create wave container
   const waveContainer = document.createElement('div');
   waveContainer.className = 'speaking-halo-waves';
   waveContainer.setAttribute('aria-hidden', 'true');
-
+  
   // Create secondary waves
   for (let i = 0; i < CONFIG.halo.waveCount; i++) {
     const wave = document.createElement('div');
     wave.className = `speaking-halo-wave speaking-halo-wave-${i + 1}`;
     wave.style.cssText = `
       position: absolute;
-      inset: -${10 + i * 6}px;
+      inset: -${10 + (i * 6)}px;
       border-radius: 50%;
       border: 1.5px solid var(--persona-primary, #4a6741);
       opacity: 0;
@@ -160,10 +160,10 @@ function createHaloWaves(): void {
     waveContainer.appendChild(wave);
     haloWaves.push(wave);
   }
-
+  
   // Insert waves before the ring
   avatarRing.parentElement?.insertBefore(waveContainer, avatarRing);
-
+  
   log.debug('Created halo wave elements:', haloWaves.length);
 }
 
@@ -195,10 +195,10 @@ export function startSpeaking(): void {
   if (!isInitialized) {
     initSpeakingSystem();
   }
-
+  
   isSpeaking = true;
   lidBlendOn = isLidBlendEnabled();
-
+  
   if (animationFrame === null && avatarMotionAllowed('voicePulse')) {
     beginLoop();
     log.debug('🔊 Speaking animation started');
@@ -219,7 +219,7 @@ function beginLoop(): void {
  */
 export function stopSpeaking(): void {
   isSpeaking = false;
-
+  
   // Let the animation naturally decay
   // The animateLoop will stop itself when volume reaches 0
 }
@@ -233,7 +233,7 @@ export function updateVolume(volume: number): void {
   // Under ferni:lid-blend the level is a gated RMS, so line noise reads as silence
   const level = lidBlendOn ? lidBlendLevel(volume) : volume;
   currentVolume = Math.max(0, Math.min(1, level));
-
+  
   // Auto-start if volume comes in while not speaking
   if (currentVolume > 0.05 && animationFrame === null && avatarMotionAllowed('voicePulse')) {
     isSpeaking = true;
@@ -253,17 +253,12 @@ function animateLoop(): void {
   // direction the volume moves, so drops mid-speech decay slowly.
   const targetVolume = isSpeaking ? currentVolume : 0;
   if (lidBlendOn) {
-    smoothedVolume = smoothByDirection(
-      smoothedVolume,
-      targetVolume,
-      CONFIG.body.smoothingAttack,
-      CONFIG.body.smoothingRelease
-    );
+    smoothedVolume = smoothByDirection(smoothedVolume, targetVolume, CONFIG.body.smoothingAttack, CONFIG.body.smoothingRelease);
   } else {
     const cfg = isSpeaking ? CONFIG.body.smoothingAttack : CONFIG.body.smoothingRelease;
     smoothedVolume += (targetVolume - smoothedVolume) * cfg;
   }
-
+  
   // If not speaking and volume near zero, stop
   if (!isSpeaking && smoothedVolume < 0.001) {
     smoothedVolume = 0;
@@ -272,7 +267,7 @@ function animateLoop(): void {
     log.debug('🔊 Speaking animation stopped');
     return;
   }
-
+  
   // Reduced motion or the crisis hold: the pulse eases to rest at the release
   // rate (no snap), then the loop stops, as nothing else here may move then.
   const pulsing = avatarMotionAllowed('voicePulse');
@@ -288,7 +283,7 @@ function animateLoop(): void {
   updateBodyPulse(pulseLevel);
   updateHaloPulse(pulseLevel);
   updateLidMouth(smoothedVolume);
-
+  
   // Continue loop
   animationFrame = requestAnimationFrame(animateLoop);
 }
@@ -303,18 +298,18 @@ function updateBodyPulse(volume: number): void {
     resetBody();
     return;
   }
-
+  
   // Calculate squash/stretch
   const stretchAmount = volume * (CONFIG.body.maxScaleY - 1);
   const squashAmount = stretchAmount * CONFIG.body.squashRatio;
-
+  
   const scaleY = 1 + stretchAmount;
   const scaleX = 1 - squashAmount;
-
+  
   // Apply transform
   avatarContainer.style.setProperty('--speaking-scale-x', String(scaleX));
   avatarContainer.style.setProperty('--speaking-scale-y', String(scaleY));
-
+  
   // Apply directly for immediate feedback
   avatarContainer.style.transform = `scaleX(${scaleX}) scaleY(${scaleY})`;
 }
@@ -329,20 +324,19 @@ function updateHaloPulse(volume: number): void {
     resetHalo();
     return;
   }
-
+  
   // Primary ring
-  const scale = 1 + volume * (CONFIG.halo.maxScale - 1);
-  const opacity =
-    CONFIG.halo.minOpacity + volume * (CONFIG.halo.maxOpacity - CONFIG.halo.minOpacity);
-
+  const scale = 1 + (volume * (CONFIG.halo.maxScale - 1));
+  const opacity = CONFIG.halo.minOpacity + (volume * (CONFIG.halo.maxOpacity - CONFIG.halo.minOpacity));
+  
   avatarRing.style.transform = `scale(${scale})`;
   avatarRing.style.opacity = String(opacity);
-
+  
   // Secondary waves (only visible when speaking)
   haloWaves.forEach((wave, i) => {
-    const waveScale = scale + (i + 1) * CONFIG.halo.waveScaleIncrement * volume;
+    const waveScale = scale + ((i + 1) * CONFIG.halo.waveScaleIncrement * volume);
     const waveOpacity = opacity * Math.pow(CONFIG.halo.waveOpacityDecay, i + 1) * volume;
-
+    
     wave.style.transform = `scale(${waveScale})`;
     wave.style.opacity = String(Math.max(0, waveOpacity));
   });
@@ -392,7 +386,7 @@ function resetHalo(): void {
     avatarRing.style.transform = '';
     avatarRing.style.opacity = String(CONFIG.halo.minOpacity);
   }
-  haloWaves.forEach((wave) => {
+  haloWaves.forEach(wave => {
     wave.style.transform = '';
     wave.style.opacity = '0';
   });
@@ -401,7 +395,7 @@ function resetHalo(): void {
 function resetAllLayers(): void {
   resetBody();
   resetHalo();
-
+  
   // Lids settle on the current expression, not on neutral
   if (lidBlendOn) settleLids();
 }
@@ -415,12 +409,8 @@ export const speakingSystem = {
   start: startSpeaking,
   stop: stopSpeaking,
   updateVolume,
-  get isActive() {
-    return isSpeaking;
-  },
-  get currentVolume() {
-    return smoothedVolume;
-  },
+  get isActive() { return isSpeaking; },
+  get currentVolume() { return smoothedVolume; }
 };
 
 export default speakingSystem;
