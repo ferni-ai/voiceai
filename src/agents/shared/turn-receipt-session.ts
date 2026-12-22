@@ -29,6 +29,7 @@ import {
 import { eotCallFrom } from './turn-receipt-eot.js';
 import { watchToolRuns } from './turn-receipt-tool-timing.js';
 import { noteOfferedTools, withTurnMetricsBq } from './turn-receipt-bq.js';
+import { withKvCacheGuard } from './kv-cache-guard.js';
 import { turnDetectionInUse } from './turn-patience.js';
 import { timelineFor } from './call-timeline.js';
 import { preemptiveCause } from './preemptive-cause.js';
@@ -71,8 +72,11 @@ interface EventSource {
  * emits a turn still open and stops listening.
  */
 export function attachTurnReceipts(session: EventSource, opts: TurnReceiptOptions): () => void {
-  // TURN_METRICS_BQ: each receipt also queues its turn_metrics row (turn-receipt-bq.ts)
-  const emit = withTurnMetricsBq(opts.emit ?? logReceipt, opts.userId, opts.env);
+  // TURN_METRICS_BQ + KV_CACHE_PREFIX_GUARD: queue BQ row & monitor warmed prefix hit rate
+  const emit = withKvCacheGuard(
+    withTurnMetricsBq(opts.emit ?? logReceipt, opts.userId, opts.env),
+    opts.env
+  );
   const tokensOn = turnTokenReceiptEnabled(opts.env);
   const rec = new TurnReceiptRecorder({
     handling: () => ({
