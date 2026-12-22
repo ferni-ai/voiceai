@@ -137,7 +137,7 @@ This document provides a complete inventory of all GitHub Actions workflows in t
 
 **Purpose:** Check that the exact code a PR merges was independently verified
 (rules: `scripts/ci/lead-verified.ts`, always run from main's copy, never the PR's).
-Runs on PRs, PR comments and merge_group. It fails when the head is NOT_VERIFIED or the
+Runs on PRs, PR comments that contain `RESULT_verifier`, and merge_group. It fails when the head is NOT_VERIFIED or the
 evidence can't be read (ERROR): on merge_group since 2026-10-25, and on PRs since
 2026-10-29, so an armed but unverified PR waits outside the queue instead of entering it,
 failing and ejecting every group behind it (one sweep that day armed 13 unverified PRs).
