@@ -21,12 +21,9 @@ import { registerInterval, clearNamedInterval } from '../../utils/interval-manag
 import { SlackNotificationService } from '../slack-notifications.js';
 import { cleanForFirestore } from '../../utils/firestore-utils.js';
 import { checkProviderStatuses, describeProviderIssue, healthServices } from './provider-status.js';
-
+import { runCanaryGraduationCycle } from '../platform/canary-graduation-controller.js';
 const log = createLogger({ module: 'OpsOrchestrator' });
-
-// ============================================================================
 // CONFIGURATION
-// ============================================================================
 
 export interface OpsConfig {
   // Health check intervals
@@ -789,6 +786,9 @@ export function startOpsOrchestrator(userConfig?: Partial<OpsConfig>): void {
     () => {
       checkExternalStatus().catch((e) =>
         log.error({ error: String(e) }, 'External status check failed')
+      );
+      runCanaryGraduationCycle().catch((e) =>
+        log.error({ error: String(e) }, 'Canary graduation cycle failed')
       );
     },
     config.externalStatusIntervalMs
