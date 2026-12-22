@@ -20,9 +20,10 @@
 
 import type { Room } from '@livekit/rtc-node';
 import { diag } from '../../services/diagnostic-logger.js';
-import { updateSessionSpeaker } from '../../services/voice/voice-household.js';
+import { endHouseholdSession, updateSessionSpeaker } from '../../services/voice/voice-household.js';
 import {
   getSpeakerChangeDetector,
+  removeSpeakerChangeDetector,
   type SpeakerChangeEvent,
 } from '../../services/voice/voice-speaker-change.js';
 
@@ -44,18 +45,48 @@ export const SPEAKER_CHECK_MIN_INTERVAL_MS = 10 * 60_000;
 export interface SpeakerCheckGate {
   /** True when this speaker change should prompt the user (and records the ask). */
   shouldAsk(confidence: number, now?: number): boolean;
+  /** Suppress further prompts for the remainder of this call (e.g. after "Yes, it's me"). */
+  suppressForCall(): void;
+}
+
+const sessionCleanups = new Map<string, () => void>();
+const sessionGates = new Map<string, SpeakerCheckGate>();
+
+/** Register per-session speaker-check teardown and gate handles for call cleanup. */
+export function registerSpeakerCheckSession(
+  sessionId: string,
+  cleanup: () => void,
+  gate?: SpeakerCheckGate
+): void {
+  sessionCleanups.get(sessionId)?.();
+  sessionCleanups.set(sessionId, cleanup);
+  if (gate) sessionGates.set(sessionId, gate);
+}
+
+/** Tear down per-session speaker-check listeners, detector timer, and household session on call end. */
+export function cleanupSpeakerCheckSession(sessionId: string): void {
+  sessionCleanups.get(sessionId)?.();
+  sessionCleanups.delete(sessionId);
+  sessionGates.delete(sessionId);
+  removeSpeakerChangeDetector(sessionId);
+  endHouseholdSession(sessionId);
 }
 
 /** Per-call gate for the "Someone new?" prompt. */
 export function createSpeakerCheckGate(callStartedAt: number, threshold: number): SpeakerCheckGate {
   let lastAskedAt: number | null = null;
+  let suppressed = false;
   return {
     shouldAsk(confidence, now = Date.now()) {
+      if (suppressed) return false;
       if (!(confidence > threshold)) return false;
       if (now - callStartedAt < SPEAKER_CHECK_QUIET_START_MS) return false;
       if (lastAskedAt !== null && now - lastAskedAt < SPEAKER_CHECK_MIN_INTERVAL_MS) return false;
       lastAskedAt = now;
       return true;
+    },
+    suppressForCall() {
+      suppressed = true;
     },
   };
 }
@@ -79,9 +110,11 @@ export function buildSpeakerChangedMessage(event: SpeakerChangeEvent): Record<st
 export function createSpeakerChangePrompter(
   room: Room,
   callStartedAt: number,
-  threshold: number
+  threshold: number,
+  sessionId?: string
 ): (event: SpeakerChangeEvent, now?: number) => boolean {
   const gate = createSpeakerCheckGate(callStartedAt, threshold);
+  if (sessionId) sessionGates.set(sessionId, gate);
   return (event, now) => {
     const participant = room.localParticipant;
     if (!participant) return false;
@@ -118,8 +151,11 @@ export async function applySpeakerCheckReply(
     answer === 'still_me' ? (primaryUserId ?? PRIMARY_SPEAKER_ID) : GUEST_SPEAKER_ID;
   const detector = getSpeakerChangeDetector(sessionId);
   detector.setCurrentSpeaker(speakerId);
-  // The voice it heard as new is the caller's: re-anchor so one tap stops the repeats
-  if (answer === 'still_me') detector.reanchorToRecentVoice();
+  // The voice it heard as new is the caller's: re-anchor and stop asking for the rest of this call
+  if (answer === 'still_me') {
+    detector.reanchorToRecentVoice();
+    sessionGates.get(sessionId)?.suppressForCall();
+  }
   await updateSessionSpeaker(sessionId, speakerId, 1);
   diag.session('👥 Speaker check answered', {
     answer,

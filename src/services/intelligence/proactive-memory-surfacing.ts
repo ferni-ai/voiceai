@@ -1,23 +1,17 @@
 /**
- * Proactive Memory Surfacing
- *
- * The crown jewel of "Better Than Human" memory. This service decides:
- * - WHEN to surface a memory (timing intelligence)
- * - WHAT to surface (relevance scoring with learning)
- * - HOW to phrase it (natural reference generation)
- * - WHETHER it landed well (feedback loop)
- *
- * Philosophy: A truly great friend doesn't just remember - they know
- * WHEN to bring something up, and HOW to say it so it lands.
- *
+ * Proactive Memory Surfacing — decides when, what, and how to surface a memory
+ * and closes the feedback loop on whether it landed well.
  * @module services/proactive-memory-surfacing
  */
 
-import type { ExplainedMemory, MemoryItem, ReferenceStyle } from '../../memory/index.js';
-import { loadFrontierMemoryBoosts } from './frontier-memory-reranker.js';
-import { getLearningEngine } from '../../memory/learning-engine.js';
+import {
+  getLearningEngine,
+  getNaturalReferenceGenerator,
+  type ExplainedMemory,
+  type MemoryItem,
+  type ReferenceStyle,
+} from '../../memory/index.js';
 import { getMemoryGraph } from '../../memory/memory-graph.js';
-import { getNaturalReferenceGenerator } from '../../memory/natural-reference-generator.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import {
   getUnifiedMemoryService,
@@ -26,8 +20,6 @@ import {
 } from '../unified-memory-service.js';
 
 const log = createLogger({ module: 'ProactiveMemorySurfacing' });
-
-// TYPES
 
 interface SurfacingContext {
   userId: string;
@@ -73,7 +65,9 @@ export interface SurfacingFeedback {
   followedUp?: boolean;
 }
 
+// ============================================================================
 // CONFIGURATION
+// ============================================================================
 
 interface SurfacingConfig {
   /** Minimum turns before proactive surfacing (default: 3) */
@@ -105,7 +99,9 @@ const DEFAULT_CONFIG: SurfacingConfig = {
   learningWeight: 0.1,
 };
 
+// ============================================================================
 // SESSION STATE
+// ============================================================================
 
 interface SessionState {
   surfaceCount: number;
@@ -393,35 +389,30 @@ Remember: Don't read this verbatim. Use it as inspiration for a natural callback
     context: SurfacingContext,
     memories: ExplainedMemory[]
   ): Promise<ExplainedMemory | null> {
+    // Get user learnings for personalized scoring
     const learnings = await this.learningEngine.getThresholds(context.userId);
     const sessionState = getSessionState(context.sessionId);
-    const strongIds = memories
-      .filter((m) => m.connectionStrength === 'strong')
-      .map((m) => m.item.id);
-    const seedIds = [
-      ...Array.from(sessionState.surfacedMemoryIds),
-      ...(strongIds.length > 0 ? strongIds : memories.slice(0, 1).map((m) => m.item.id)),
-    ];
-    const frontierBoosts = await loadFrontierMemoryBoosts(
-      () => this.memoryGraph.getLinks(context.userId),
-      seedIds,
-      memories
-    );
 
     let bestMemory: ExplainedMemory | null = null;
     let bestScore = 0;
 
     for (const explained of memories) {
-      if (sessionState.surfacedMemoryIds.has(explained.item.id)) continue;
+      // Skip already surfaced this session
+      if (sessionState.surfacedMemoryIds.has(explained.item.id)) {
+        continue;
+      }
+
+      // Calculate personalized score
       const baseScore =
         explained.connectionStrength === 'strong'
           ? 0.9
           : explained.connectionStrength === 'moderate'
             ? 0.6
             : 0.3;
+
+      // Apply learning modifier
       const learningModifier = learnings.minConfidence > 0.5 ? 1.2 : 1;
-      const finalScore =
-        baseScore * learningModifier * (frontierBoosts?.get(explained.item.id) ?? 1);
+      const finalScore = baseScore * learningModifier;
 
       if (finalScore > bestScore) {
         bestScore = finalScore;
