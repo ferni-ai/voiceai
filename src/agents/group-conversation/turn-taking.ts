@@ -8,7 +8,9 @@
  */
 
 import { EventEmitter } from 'events';
+import { flagOn, type Env } from '../../config/env-flag.js';
 import { getLogger } from '../../utils/safe-logger.js';
+import { chemistryScoreBoost, isHumanSideConversation } from './social-chemistry.js';
 import type { GroupConversation, GroupParticipant, TurnTakingConfig, TurnState } from './types.js';
 
 const log = getLogger();
@@ -51,14 +53,20 @@ export class TurnTakingEngine extends EventEmitter {
   private config: TurnTakingConfig;
   private state: TurnState;
   private conversation: GroupConversation;
+  private readonly env: Env;
   private silenceTimer: ReturnType<typeof setTimeout> | null = null;
   private lastActivity: number = Date.now();
 
-  constructor(conversation: GroupConversation, config?: Partial<TurnTakingConfig>) {
+  constructor(
+    conversation: GroupConversation,
+    config?: Partial<TurnTakingConfig>,
+    env: Env = process.env
+  ) {
     super();
 
     this.conversation = conversation;
     this.config = { ...DEFAULT_TURN_TAKING_CONFIG, ...config };
+    this.env = env;
 
     this.state = {
       currentSpeaker: null,
@@ -130,6 +138,15 @@ export class TurnTakingEngine extends EventEmitter {
     // Never interrupt a human or external person
     const currentSpeaker = this.getCurrentSpeaker();
     if (currentSpeaker && (currentSpeaker.type === 'human' || currentSpeaker.type === 'external')) {
+      return false;
+    }
+
+    // ROUNDTABLE_SOCIAL_CHEMISTRY: stay quietly out of active human-to-human side exchanges.
+    if (
+      flagOn('ROUNDTABLE_SOCIAL_CHEMISTRY', this.env) &&
+      isHumanSideConversation(this.conversation)
+    ) {
+      log.debug({ agentId }, 'Human side conversation active - yielding floor');
       return false;
     }
 
@@ -288,6 +305,10 @@ export class TurnTakingEngine extends EventEmitter {
       score += 5 - queuePosition; // Earlier in queue = higher score
     }
 
+    if (flagOn('ROUNDTABLE_SOCIAL_CHEMISTRY', this.env)) {
+      score += chemistryScoreBoost(agent, this.conversation);
+    }
+
     return score;
   }
 
@@ -368,7 +389,8 @@ export class TurnTakingEngine extends EventEmitter {
  */
 export function createTurnTakingEngine(
   conversation: GroupConversation,
-  config?: Partial<TurnTakingConfig>
+  config?: Partial<TurnTakingConfig>,
+  env?: Env
 ): TurnTakingEngine {
-  return new TurnTakingEngine(conversation, config);
+  return new TurnTakingEngine(conversation, config, env);
 }
