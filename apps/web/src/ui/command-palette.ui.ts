@@ -136,7 +136,7 @@ function createPalette(): HTMLElement {
         <span class="command-palette__search-icon">${PALETTE_ICONS.search}</span>
         <input
           type="text"
-          class="command-palette__input"
+          class="command-palette__input" data-focus-ring="inset"
           role="combobox"
           aria-expanded="true"
           aria-controls="${LISTBOX_ID}"
