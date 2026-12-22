@@ -16,6 +16,7 @@ import type { Plugin } from 'vite';
 
 export const ASSET_LINKS_PATH = '.well-known/assetlinks.json';
 export const DEFAULT_ANDROID_PACKAGE = 'ai.ferni.app';
+export const DEFAULT_ANDROID_NATIVE_PACKAGE = 'ai.ferni.nativeapp';
 
 const FINGERPRINT = /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/;
 const PACKAGE = /^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/;
@@ -23,6 +24,8 @@ const PACKAGE = /^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/;
 export interface AssetLinksEnv {
   ANDROID_CERT_SHA256?: string;
   ANDROID_PACKAGE_NAME?: string;
+  ANDROID_NATIVE_CERT_SHA256?: string;
+  ANDROID_NATIVE_PACKAGE_NAME?: string;
 }
 
 export interface AssetLinkStatement {
@@ -35,7 +38,10 @@ export interface AssetLinkStatement {
 }
 
 /** Parse and validate the fingerprints. Throws on a malformed value so a typo fails the build instead of shipping a file Android rejects. */
-export function parseFingerprints(raw: string | undefined): string[] {
+export function parseFingerprints(
+  raw: string | undefined,
+  envName = 'ANDROID_CERT_SHA256'
+): string[] {
   if (!raw || !raw.trim()) return [];
   const out: string[] = [];
   for (const part of raw.split(',')) {
@@ -43,7 +49,7 @@ export function parseFingerprints(raw: string | undefined): string[] {
     if (!fp) continue;
     if (!FINGERPRINT.test(fp)) {
       throw new Error(
-        `ANDROID_CERT_SHA256: "${part.trim()}" is not a SHA-256 fingerprint (32 hex pairs separated by colons)`
+        `${envName}: "${part.trim()}" is not a SHA-256 fingerprint (32 hex pairs separated by colons)`
       );
     }
     if (!out.includes(fp)) out.push(fp);
@@ -51,23 +57,50 @@ export function parseFingerprints(raw: string | undefined): string[] {
   return out;
 }
 
-export function buildAssetLinks(env: AssetLinksEnv): AssetLinkStatement[] {
-  const fingerprints = parseFingerprints(env.ANDROID_CERT_SHA256);
-  if (fingerprints.length === 0) return [];
-  const packageName = (env.ANDROID_PACKAGE_NAME || DEFAULT_ANDROID_PACKAGE).trim();
+function buildStatement(
+  rawFingerprints: string | undefined,
+  rawPackage: string | undefined,
+  defaultPackage: string,
+  fpEnvName: string,
+  pkgEnvName: string
+): AssetLinkStatement | null {
+  const fingerprints = parseFingerprints(rawFingerprints, fpEnvName);
+  if (fingerprints.length === 0) return null;
+  const packageName = (rawPackage || defaultPackage).trim();
   if (!PACKAGE.test(packageName)) {
-    throw new Error(`ANDROID_PACKAGE_NAME: "${packageName}" is not an Android package name`);
+    throw new Error(`${pkgEnvName}: "${packageName}" is not an Android package name`);
   }
-  return [
-    {
-      relation: ['delegate_permission/common.handle_all_urls'],
-      target: {
-        namespace: 'android_app',
-        package_name: packageName,
-        sha256_cert_fingerprints: fingerprints,
-      },
+  return {
+    relation: ['delegate_permission/common.handle_all_urls'],
+    target: {
+      namespace: 'android_app',
+      package_name: packageName,
+      sha256_cert_fingerprints: fingerprints,
     },
-  ];
+  };
+}
+
+export function buildAssetLinks(env: AssetLinksEnv): AssetLinkStatement[] {
+  const statements: AssetLinkStatement[] = [];
+  const twa = buildStatement(
+    env.ANDROID_CERT_SHA256,
+    env.ANDROID_PACKAGE_NAME,
+    DEFAULT_ANDROID_PACKAGE,
+    'ANDROID_CERT_SHA256',
+    'ANDROID_PACKAGE_NAME'
+  );
+  if (twa) statements.push(twa);
+
+  const nativeApp = buildStatement(
+    env.ANDROID_NATIVE_CERT_SHA256,
+    env.ANDROID_NATIVE_PACKAGE_NAME,
+    DEFAULT_ANDROID_NATIVE_PACKAGE,
+    'ANDROID_NATIVE_CERT_SHA256',
+    'ANDROID_NATIVE_PACKAGE_NAME'
+  );
+  if (nativeApp) statements.push(nativeApp);
+
+  return statements;
 }
 
 /** Vite plugin: emits dist/.well-known/assetlinks.json at build time from the environment. */

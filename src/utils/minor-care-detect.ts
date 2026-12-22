@@ -24,23 +24,39 @@ const AGE = `(\\d{1,2}|${Object.keys(WORD_AGES).join('|')})`;
 const AT_HEART = String.raw`(?!\s+at heart\b)`;
 /** Without "I'm", a past age: "16 years old when I had her", "Sixteen years old is when I started". */
 const NOT_PAST = String.raw`(?![\s,]+(?:when i|is when|was when|at heart)\b)`;
-/** A spoken or typed filler that closes a stated age: "im fifteen btw", "I'm 14 lol" (no punctuation from speech-to-text). */
-const FILLER = String.raw`(?:btw|tho|though|lol+|lmf?ao|tbh|rn|right now|ok(?:ay)?|yeah|honestly|actually|you know|please)\b`;
+/**
+ * A spoken or typed filler that closes a stated age: "im fifteen btw", "I'm 14 lol" (no punctuation from
+ * speech-to-text), "I'm only 14 by the way", "im 15 fyi", "I'm 16 just so you know" (#3281). Two
+ * kinds: the asides added for #3281 (ASIDE), after which someone else's belief does not count
+ * (NOT_BELIEVED), and the fillers that always closed an age, btw among them (FILLER_REST).
+ */
+const ASIDE = String.raw`(?:by the way|fyi|just so you know|for the record|(?:in case|if) you(?:'?re| are) wondering)\b`;
+const FILLER_REST = String.raw`(?:btw|tho|though|lol+|lmf?ao|tbh|rn|right now|ok(?:ay)?|yeah|honestly|actually|you know|please)\b`;
 /** "years old", "yrs old", "yo", "y/o": the age-word unit after a number ("15yo" has no space). */
 const OLD = String.raw`(?:(?:years?|yrs?)[\s-]*old|years?\s+of\s+age|y\/?o)\b`;
 /** What may follow a stated age: the end, a pause, "years old", or a joining word. Not a unit ("16 minutes"). */
-const AFTER_AGE = String.raw`(?=\s*(?:$|[.,!?;:]|${OLD}${AT_HEART}|and\b|but\b|so\b|now\b|${FILLER}))`;
+const AFTER_AGE_NO_ASIDE = String.raw`(?=\s*(?:$|[.,!?;:]|${OLD}${AT_HEART}|and\b|but\b|so\b|now\b|${FILLER_REST}))`;
+const AFTER_AGE = String.raw`(?:${AFTER_AGE_NO_ASIDE}|(?=\s*${ASIDE}))`;
 /** A unit after the number: "10 minutes late", "12 days sober", "15 years sober", "16 percent". */
 const UNIT = String.raw`(?:min(?:ute)?s?|h(?:ou)?rs?|days?|weeks?|wks?|months?|(?:years?|yrs?)(?!\s*old)|sec(?:ond)?s?|percent|per\s*cent|%|miles?|mi|km|kilomet(?:er|re)s?|met(?:er|re)s?|feet|foot|ft|inch(?:es)?|pounds?|lbs?|kilos?|kgs?|dollars?|bucks|cents?|points?|pts|times|pages?|steps|reps|laps|o'?clock|[ap]\.?m\b\.?|degrees?|people|sober|more|less|late|early|out\s+of|of|grand|hundred|thousand|k)\b`;
 const NO_UNIT = String.raw`(?!\s*-?\s*${UNIT})`;
 /** "I'm", not "I feel like I'm" or "as if I'm" (a joke or a comparison). */
 const ME = String.raw`(?<!\blike\s)(?<!\bas if\s)(?<!\bas though\s)\b(?:i'm|im|i am)\s+(?:only\s+|just\s+|still\s+)?`;
+/** A clear third-party subject: "she", "they", "my mom", "the nurse". */
+const SOMEONE = String.raw`(?:she|he|they|(?:the|this|that|my|his|her|their|our|your|some|a|an)\s+[a-z']+)`;
 /**
  * A stated age that is someone else's words: only a clear third-party subject right before
  * said/says/goes/told me ("she said I'm 14", "my mom goes I'm 14"). "I (just) said I'm 14" or an
  * unclear subject counts as the caller's own words.
  */
-const NOT_REPORTED = String.raw`(?<!\b(?:she|he|they|(?:the|this|that|my|his|her|their|our|your|some|a|an)\s+[a-z']+)\s+(?:said|says|goes|told me|tells me|keeps?\s+(?:saying|telling\s+(?:me|everyone|people|them)))[,:]?\s+(?:that\s+)?["“”']?)`;
+const NOT_REPORTED = String.raw`(?<!\b${SOMEONE}\s+(?:said|says|goes|told me|tells me|keeps?\s+(?:saying|telling\s+(?:me|everyone|people|them)))[,:]?\s+(?:that\s+)?["“”']?)`;
+/**
+ * Someone else's belief or guess, only where an aside closes the age: "he thinks im 14 by the way",
+ * "they guessed im 15 fyi". Otherwise it still counts: "my mom thinks im 14", "he thinks im turning
+ * 16 soon", "they guessed im 15 btw", "my dad thinks im 15 honestly". "I think im 14 by the way" is
+ * the caller's own.
+ */
+const NOT_BELIEVED = String.raw`(?<!\b${SOMEONE}\s+(?:thinks?|thought|guess(?:es|ed)?)[,:]?\s+(?:that\s+)?["“”']?)`;
 /** "I'm" in an age rule: the caller's own, unless clearly reported. */
 const ME_AGE = `${NOT_REPORTED}${ME}`;
 /** The start of what they said, after a filler: "um, 16 years old", "yeah, junior in high school". */
@@ -57,7 +73,10 @@ const RETRACTED =
 const ASKED_AGE = /\b(?:how old|your age|what age|age are you)\b/i;
 
 /** "I'm 16", "im 14, so": an age only with age words or as the answer to "how old are you?". */
-const AGE_NOW = new RegExp(`${ME_AGE}${AGE}${AFTER_AGE}`, 'gi');
+const AGE_NOW = new RegExp(
+  `${ME_AGE}${AGE}${AFTER_AGE_NO_ASIDE}|${NOT_BELIEVED}${ME_AGE}${AGE}(?=\\s*${ASIDE})`,
+  'gi'
+);
 /** "15yo son": someone else's age, not theirs. */
 const NOT_KIN = String.raw`(?!\s+(?:son|daughter|kid|child|boy|nephew|niece|grandson|granddaughter|brother|sister|stepson|stepdaughter)s?\b)`;
 /** "16 years old." or "15yo" at the start: their age, unless a past tense or a relative follows. */
@@ -66,14 +85,22 @@ const YEARS_OLD = new RegExp(String.raw`${LEAD}${AGE}[\s-]*${OLD}${NOT_PAST}${NO
 const A_YEARS_OLD = new RegExp(String.raw`${ME_AGE}a\s+${AGE}[\s-]*${OLD}${AT_HEART}`, 'gi');
 /** Speech-to-text runs clauses together: "im sixteen i just got my permit", "im seventeen my parents". */
 const RUN_ON = String.raw`(?:i|i'm|im|my)\b`;
-const ENDS = String.raw`$|[.,!?;:]|(?:so|but|now)\b|${FILLER}|${RUN_ON}`;
+const ENDS_NO_ASIDE = String.raw`$|[.,!?;:]|(?:so|but|now)\b|${FILLER_REST}|${RUN_ON}`;
+const ENDS = String.raw`${ENDS_NO_ASIDE}|${ASIDE}`;
 /**
  * "I'm 14", "im only 13.", "I'm just fifteen, so", "im fifteen btw", "I'm 16 and a half.": a present
  * age that ends its clause (10-17 only). "and a half" only when the clause ends after it, not "16 and
  * a half weeks pregnant".
  */
-const CLAUSE_END = String.raw`(?=\s*(?:${ENDS}|and\b(?!\s+a\s+half\b)|and\s+a\s+half\s*(?:${ENDS}|and\b)))`;
-const AGE_ENDS = new RegExp(`${ME_AGE}(?:like\\s+)?${AGE}${CLAUSE_END}`, 'gi');
+const clauseEnd = (ends: string): string =>
+  String.raw`(?=\s*(?:${ends}|and\b(?!\s+a\s+half\b)|and\s+a\s+half\s*(?:${ends}|and\b)))`;
+const CLAUSE_END = clauseEnd(ENDS);
+/** An aside closes the age, maybe after "and a half": "im 14 by the way", "I'm 12 and a half fyi". */
+const ASIDE_END = String.raw`(?=\s*(?:and\s+a\s+half\s*)?${ASIDE})`;
+const AGE_ENDS = new RegExp(
+  `${ME_AGE}(?:like\\s+)?${AGE}${clauseEnd(ENDS_NO_ASIDE)}|${NOT_BELIEVED}${ME_AGE}(?:like\\s+)?${AGE}${ASIDE_END}`,
+  'gi'
+);
 /** Ferni asked for a rating or an amount: "I'm 10." then answers that, not an age. */
 const ASKED_AMOUNT =
   /\b(?:scale|one to ten|1 to 10|1-10|rate|rating|out of (?:ten|10)|how (?:many|much|far|long|soon))\b/i;

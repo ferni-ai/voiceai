@@ -75,7 +75,6 @@
       .gate-first-paint__footer a { color: var(--color-text-secondary); text-decoration: underline; }
     </style>
     <link rel="stylesheet" href="/design-system/components.css" />
-    <link rel="stylesheet" href="/design-system/app-components.css" />
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1.0, viewport-fit=cover"
@@ -119,21 +118,17 @@
     <meta name="msapplication-TileImage" content="/icons/mstile-150x150.png" />
     <meta name="msapplication-TileColor" content="#4a6741" />
 
-    <!-- Open Graph / Social -->
+    <link rel="canonical" href="https://app.ferni.ai/" />
     <meta property="og:title" content="Ferni - A Friend Who Actually Listens" />
-    <meta
-      property="og:description"
-      content="Your personal life coaching team that listens, remembers, and grows with you."
-    />
-    <meta property="og:image" content="/icons/og-image.png" />
+    <meta property="og:url" content="https://app.ferni.ai/" />
+    <meta property="og:site_name" content="Ferni" />
+    <meta property="og:description" content="Your personal life coaching team that listens, remembers, and grows with you." />
+    <meta property="og:image" content="https://app.ferni.ai/icons/og-image.png" />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Ferni - A Friend Who Actually Listens" />
-    <meta
-      name="twitter:description"
-      content="Your personal life coaching team that listens, remembers, and grows with you."
-    />
-    <meta name="twitter:image" content="/icons/og-image.png" />
+    <meta name="twitter:description" content="Your personal life coaching team that listens, remembers, and grows with you." />
+    <meta name="twitter:image" content="https://app.ferni.ai/icons/og-image.png" />
 
     <!-- Preload critical assets -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -146,15 +141,8 @@
       rel="stylesheet"
     />
 
-    <!-- Voice Engine - Real-time communication SDK -->
-    <script src="/voice-engine.js"></script>
-    <script>
-      // Initialize voice engine
-      if (typeof LivekitClient !== 'undefined') {
-        window.LivekitClient = LivekitClient;
-        window.LiveKit = LivekitClient;
-      }
-    </script>
+    <!-- Voice Engine - Real-time communication SDK (deferred; aliased in src/index.ts before app boot) -->
+    <script src="/voice-engine.js" defer></script>
 
     <!-- Google Identity Services - One-Tap Sign-In -->
     <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -226,7 +214,7 @@
        STATUS ISLAND - Apple Dynamic Island inspired
        All status indicators live here, NEVER causes layout shift
        ================================================================ -->
-    <div class="status-island" id="statusIsland">
+    <div class="status-island" id="statusIsland" role="status" aria-live="polite" aria-atomic="true">
       <!-- Message Toast -->
       <div id="messageContainer" class="status-pill">
         <p id="messageText"></p>
@@ -383,28 +371,6 @@
         'use strict';
 
         // ========================================
-        // TIME OF DAY AWARENESS
-        // ========================================
-        function updateAmbientWarmth() {
-          const hour = new Date().getHours();
-          let warmth = 0;
-
-          // Morning (6-10): slight warmth
-          if (hour >= 6 && hour < 10) warmth = 0.3;
-          // Day (10-17): neutral
-          else if (hour >= 10 && hour < 17) warmth = 0;
-          // Evening (17-21): warm golden hour
-          else if (hour >= 17 && hour < 21) warmth = 0.6;
-          // Night (21-6): cool
-          else warmth = -0.2;
-
-          document.documentElement.style.setProperty('--ambient-warmth', warmth);
-        }
-
-        updateAmbientWarmth();
-        setInterval(updateAmbientWarmth, 60000); // Update every minute
-
-        // ========================================
         // MAGNETIC BUTTON EFFECT
         // ========================================
         function initMagneticButtons() {
@@ -515,7 +481,7 @@
 
     <!-- Immersive 3D Zen Landing Experience - DISABLED (using ferni-website landing page instead) -->
 
-    <!-- GSAP CDN -->
+    <!-- GSAP CDN (non-deferred at end of body so Vite prod hoisted module entry always finds window.gsap) -->
     <script
       src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"
       crossorigin="anonymous"
