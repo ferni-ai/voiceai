@@ -26,6 +26,7 @@
  * | soundDirector     | ferni:sound-director        | VITE_SOUND_DIRECTOR       |
  * | sidekickActing    | ferni:sidekick-acting       | VITE_SIDEKICK_ACTING      |
  * | readableCaps      | ferni:readable-caps         | VITE_READABLE_CAPS        |
+ * | welcomeFace       | ferni:welcome-face          | VITE_WELCOME_FACE         |
  * | moodActing        | ferni:mood-acting           | VITE_MOOD_ACTING          |
  *
  * This is the only place these switches are read
@@ -76,6 +77,10 @@ const SWITCHES = {
   readableCaps: {
     key: 'ferni:readable-caps',
     build: () => import.meta.env.VITE_READABLE_CAPS,
+  },
+  welcomeFace: {
+    key: 'ferni:welcome-face',
+    build: () => import.meta.env.VITE_WELCOME_FACE,
   },
   moodActing: { key: 'ferni:mood-acting', build: () => import.meta.env.VITE_MOOD_ACTING },
 } as const satisfies Record<string, { key: string; build: () => string | undefined }>;
