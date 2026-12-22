@@ -10,7 +10,8 @@
  *
  * --arm runs prod plus one arm's flags (ARMS) into ferni.<arm>.json; base (the default) is prod as
  * is, in ferni.json. A trailing digit (lt2, lt3) is the same arm drawn again with another seed,
- * for pooling several samples per moment (compare-arms.mjs).
+ * for pooling several samples per moment (compare-arms.mjs). --flags 'A=on B=off' names an arm's
+ * flags directly, for an arm not in ARMS (e.g. --arm weight --flags 'LIGHT_REPLY_WEIGHT=on').
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -35,12 +36,18 @@ const ARMS: Record<string, string> = {
   // Learned, plus room to answer when the turn needs substance (turn-substance.ts).
   adaptive: 'TURN_LENGTH=adaptive TURN_TEXTURE=learned',
 };
-const opts = parseArgs({ options: { out: { type: 'string' }, arm: { type: 'string' } } }).values;
+const opts = parseArgs({
+  options: { out: { type: 'string' }, arm: { type: 'string' }, flags: { type: 'string' } },
+}).values;
 const arm = (opts.arm as string | undefined) ?? 'base';
 const [, name, salt = ''] = arm.match(/^(.*?)(\d*)$/) ?? [];
-if (!(name in ARMS))
-  throw new Error(`--arm must be one of ${Object.keys(ARMS)} (optionally + digit)`);
-for (const [k, v] of ARMS[name]
+// --flags 'A=on B=adaptive': an arm of any name with these flags (a flag under test, or prod today).
+const flags = (opts.flags as string | undefined) ?? ARMS[name];
+if (flags === undefined)
+  throw new Error(
+    `--arm must be one of ${Object.keys(ARMS)} (optionally + digit), or come with --flags`
+  );
+for (const [k, v] of flags
   .split(' ')
   .filter(Boolean)
   .map((kv) => kv.split('=')))

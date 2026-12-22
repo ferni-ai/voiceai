@@ -51,6 +51,7 @@ import {
 } from './turn-length.js';
 import { quietLineFor } from './quiet-caller.js';
 import { shortAskLine } from './short-ask.js';
+import { lightFitLine } from './reply-weight.js';
 
 export { callerMove, opinionAsk, type CallerMove } from './caller-move.js';
 export type Shape = 'react' | 'one' | 'answer' | 'full';
@@ -365,7 +366,9 @@ function modelChosenShape(
     parts.push(ROUGH_FORMS[Math.floor(rng() * ROUGH_FORMS.length)]);
   const asks = rng() < 0.25 && !sig.selfStays; // SELF_SHARE_STAYS: no question allowance
   const extras = extrasFor(userText, move, 'answer', asks, rng, process.env, sig, style);
-  parts.push(...extras.lines, learn.length ? FIT_THE_MOMENT_LEARNED : FIT_THE_MOMENT);
+  const fit =
+    lightFitLine(learn.length) ?? (learn.length ? FIT_THE_MOMENT_LEARNED : FIT_THE_MOMENT);
+  parts.push(...extras.lines, fit); // LIGHT_REPLY_WEIGHT=on: reply-weight.ts
   // No longer than what they just told: carried by the learned length line when that is on.
   // Under TURN_LENGTH=adaptive, keep the troubles-talk length cap strictly on real troubles so
   // light/playful stories can breathe naturally into the 30-55 word human p75 range.
