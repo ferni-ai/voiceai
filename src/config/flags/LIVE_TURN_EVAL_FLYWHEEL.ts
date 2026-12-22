@@ -6,4 +6,5 @@ export const LIVE_TURN_EVAL_FLYWHEEL = {
   owner: 'voice',
   kind: 'experiment',
   expires: '2027-03-31',
+  issue: '#5999',
 } as const satisfies FlagSpec;
