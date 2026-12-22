@@ -12,14 +12,13 @@
  * @module services/safety/crisis-lines
  */
 import { CRISIS_RESOURCES, type CrisisResource } from './crisis-response.js';
+import { firstNamed } from './crisis-resources-for-read.js';
 
 type Field = 'phone' | 'text' | 'chat';
 type CrisisLine<F extends Field> = CrisisResource & Required<Pick<CrisisResource, F>>;
 
 function line<F extends Field>(name: string, ...fields: F[]): CrisisLine<F> {
-  const found = Object.values(CRISIS_RESOURCES)
-    .flat()
-    .find((r) => r.name === name);
+  const found = firstNamed(CRISIS_RESOURCES, name);
   if (!found) throw new Error(`CRISIS_RESOURCES has no "${name}"`);
   const missing = fields.filter((f) => !found[f]);
   if (missing.length > 0) {
