@@ -17,11 +17,7 @@ export {
   isUnifiedActionGateEnabled,
 } from './action-gate-bridge.js';
 
-export {
-  cancelGatedReminder,
-  createGatedReminder,
-  type ReminderGateOptions,
-} from './action-gate.js';
+export { cancelGatedReminder, createGatedReminder } from './action-gate.js';
 
 export { constantTimeEqualHex } from './action-hash.js';
 
