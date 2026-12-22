@@ -25,6 +25,10 @@ public struct AvatarView: View {
     let isSuppressed: @MainActor () -> Bool
     let livingCraftEnabled: Bool
     let playDelightEnabled: Bool
+    let musicBpm: Double?
+    let guestReaction: GuestReaction?
+    let guestReactionSequence: Int
+    let isRaining: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
@@ -60,7 +64,11 @@ public struct AvatarView: View {
         reading: Bool = false, onCue: ((KeyedCue) -> Void)? = nil,
         isSuppressed: @escaping @MainActor () -> Bool = { false },
         livingCraftEnabled: Bool = false,
-        playDelightEnabled: Bool = false
+        playDelightEnabled: Bool = false,
+        musicBpm: Double? = nil,
+        guestReaction: GuestReaction? = nil,
+        guestReactionSequence: Int = 0,
+        isRaining: Bool = false
     ) {
         self.persona = persona
         self.expression = expression
@@ -76,6 +84,10 @@ public struct AvatarView: View {
         self.isSuppressed = isSuppressed
         self.livingCraftEnabled = livingCraftEnabled
         self.playDelightEnabled = playDelightEnabled
+        self.musicBpm = musicBpm
+        self.guestReaction = guestReaction
+        self.guestReactionSequence = guestReactionSequence
+        self.isRaining = isRaining
     }
 
     private var currentlySuppressed: Bool { crisisSuppressed || isSuppressed() }
@@ -187,6 +199,11 @@ public struct AvatarView: View {
             .onChange(of: expression) { _, next in
                 if Self.winPlays(next, reduceMotion: reduceMotion, personSpeaking: personSpeaking, crisisSuppressed: currentlySuppressed) { rig.play(.win) }
             }
+            .onChange(of: guestReactionSequence) { _, _ in
+                if livingCraftEnabled, !currentlySuppressed, !reduceMotion, let reaction = guestReaction {
+                    _ = rig.reactGuest(reaction)
+                }
+            }
             .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
                 lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
             }
@@ -220,7 +237,9 @@ public struct AvatarView: View {
         rig.reading = reading
         rig.isUserSpeaking = personSpeaking
         rig.isSuppressed = suppressed
-        rig.guestReactionsEnabled = livingCraftEnabled && !suppressed && !reduceMotion
+        let guestAllowed = livingCraftEnabled && !suppressed && !reduceMotion
+        rig.guestReactionsEnabled = guestAllowed
+        rig.musicBpm = guestAllowed ? musicBpm : nil
         let dark = colorScheme == .dark
         rig.dark = dark
         let elapsed = date.timeIntervalSince(woke)
@@ -258,7 +277,7 @@ public struct AvatarView: View {
                 sessionPlayfulness: "subtle"
             )
             let atmosphere = AliveAtmosphere.resolve(
-                localHour: hour, isRaining: false, enabled: true, gate: gate, reduceMotion: reduceMotion
+                localHour: hour, isRaining: isRaining && !suppressed, enabled: true, gate: gate, reduceMotion: reduceMotion
             )
             u.applyLivingPresence(
                 tilt: suppressed ? .zero : tilt.current, atmosphere: atmosphere, enabled: true,

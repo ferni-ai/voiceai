@@ -163,6 +163,20 @@ jobs:
         working-directory: apps/ios-native
         run: scripts/ui-audit.sh gate "iPhone 17 Pro Max" "$SPM_DIR" "$RUNNER_TEMP"
 
+      # Compile-verify Dogfood flags separately in isolated DerivedData after the default audit.
+      - name: Build Dogfood configuration (compile check)
+        working-directory: apps/ios-native
+        run: |
+          xcodebuild build \
+            -project Ferni.xcodeproj \
+            -scheme Ferni \
+            -xcconfig Config/Dogfood.xcconfig \
+            -derivedDataPath "$RUNNER_TEMP/dogfood-dd" \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
+            -clonedSourcePackagesDirPath "$SPM_DIR" \
+            -skipPackagePluginValidation -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO
+
       # The iPad audit runs in its own job (audit-ipad below), beside this one.
 
       - name: Upload test results
