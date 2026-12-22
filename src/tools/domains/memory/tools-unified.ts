@@ -31,6 +31,7 @@ import { announceMemorySaved } from './memory-saved.js';
 import { importantReply, REMEMBERED, REMEMBERED_THIS_CALL } from './remember-results.js';
 import * as honest from './honest-memory.js'; // MEMORY_TOOLS_HONEST
 import { keyMomentMatching } from './surface-key-moment.js';
+import { callRecordsAnswer } from './recall-call-records.js';
 
 const log = getLogger();
 
@@ -80,6 +81,8 @@ export const recallFromMemoryUnifiedDef: ToolDefinition = {
         if (!userId) {
           return `I don't have specific memories about that yet. What's on your mind?`;
         }
+        const records = await callRecordsAnswer(topic, userId, toolCtx);
+        if (records) return records; // a call Ferni was asked to make: never memory (#5573)
 
         // Use unified memory service for search
         const result = await memoryService.search({
