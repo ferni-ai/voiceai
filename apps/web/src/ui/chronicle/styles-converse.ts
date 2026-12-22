@@ -10,8 +10,8 @@
 import type { ChronicleCssTokens } from './types.js';
 
 function part1(t: ChronicleCssTokens): string {
-  return `    background: var(--color-background-subtle, ${t.cSubtle04});
-    color: var(--color-text-muted, ${t.cTextMuted});
+  return `    background: ${t.cSubtle04};
+    color: ${t.cTextMuted};
   }
   
   .thinking-dots {
@@ -39,7 +39,7 @@ function part1(t: ChronicleCssTokens): string {
   
   .chronicle-converse-footer {
     padding: var(--space-4, 16px);
-    border-top: 1px solid var(--color-border-subtle, ${t.cBorder06});
+    border-top: 1px solid ${t.cBorder06};
   }
   
   .chronicle-chat-input-row {
@@ -51,12 +51,12 @@ function part1(t: ChronicleCssTokens): string {
   .chronicle-chat-input {
     flex: 1;
     padding: var(--space-3, 12px) var(--space-4, 16px);
-    border: 2px solid var(--color-border-subtle, ${t.cBorder08});
+    border: 2px solid ${t.cBorder08};
     border-radius: var(--radius-xl, 16px);
     font-family: var(--font-body, Inter, sans-serif);
     font-size: ${t.fs095};
-    color: var(--color-text-primary, ${t.cTextPrimary});
-    background: var(--color-background-elevated, ${t.cBgElevated});
+    color: ${t.cTextPrimary};
+    background: ${t.cBgElevated};
     resize: none;
     min-height: 48px;
     max-height: 120px;
@@ -65,14 +65,14 @@ function part1(t: ChronicleCssTokens): string {
   
   .chronicle-chat-input:focus {
     outline: none;
-    border-color: var(--color-accent, ${t.cAccent});
+    border-color: ${t.cAccent};
   }
   
   .chronicle-chat-send {
     width: 48px;
     height: 48px;
     border: none;
-    background: var(--color-accent, ${t.cAccent});
+    background: ${t.cAccent};
     color: var(--color-text-on-accent);
     border-radius: var(--radius-full, 9999px);
     cursor: pointer;
@@ -85,7 +85,7 @@ function part1(t: ChronicleCssTokens): string {
   
   .chronicle-chat-send:hover,
   .chronicle-chat-send:focus-visible {
-    background: var(--persona-ferni, ${t.cFerni});
+    background: ${t.cFerni};
     transform: scale(1.05);
   }
   
@@ -98,7 +98,7 @@ function part1(t: ChronicleCssTokens): string {
   .chronicle-chat-hint {
     font-family: var(--font-body, Inter, sans-serif);
     font-size: ${t.fs07};
-    color: var(--color-text-muted, ${t.cTextMuted});
+    color: ${t.cTextMuted};
     text-align: center;
     margin-top: var(--space-2, 8px);
   }
@@ -120,25 +120,25 @@ function part2(t: ChronicleCssTokens): string {
     height: 64px;
     margin: 0 auto var(--space-4, 16px);
     border-radius: var(--radius-xl, 16px);
-    background: var(--color-accent-subtle, ${t.cAccent10});
+    background: ${t.cAccent10};
     display: flex;
     align-items: center;
     justify-content: center;
-    color: var(--color-accent, ${t.cAccent});
+    color: ${t.cAccent};
   }
   
   .chronicle-empty-title {
     font-family: var(--font-display, 'Plus Jakarta Sans', sans-serif);
     font-size: ${t.fs125};
     font-weight: 600;
-    color: var(--color-text-primary, ${t.cTextPrimary});
+    color: ${t.cTextPrimary};
     margin: 0 0 var(--space-2, 8px);
   }
   
   .chronicle-empty-description {
     font-family: var(--font-body, Inter, sans-serif);
     font-size: ${t.fs095};
-    color: var(--color-text-secondary, ${t.cTextSecondary});
+    color: ${t.cTextSecondary};
     line-height: 1.6;
     max-width: 320px;
     margin: 0 auto;
@@ -160,8 +160,8 @@ function part2(t: ChronicleCssTokens): string {
   .chronicle-loading-spinner {
     width: 32px;
     height: 32px;
-    border: 2px solid var(--color-border-subtle, ${t.cBorder10});
-    border-top-color: var(--color-accent, ${t.cAccent});
+    border: 2px solid ${t.cBorder10};
+    border-top-color: ${t.cAccent};
     border-radius: 50%;
     animation: spin ${t.d08} linear infinite;
   }
