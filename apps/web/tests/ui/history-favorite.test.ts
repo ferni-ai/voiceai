@@ -43,6 +43,17 @@ describe('Most connected with', () => {
     ).toBe('Ferni');
   });
 
+  it('uses the server name for a persona the web app does not know', () => {
+    const data = { ...history([session('1', 'peter-lynch', 'Tom'), session('2', 'maya', 'Maya')]) };
+    expect(favoriteToShow({ ...data, favoritePersona: 'peter-lynch' })).toBe('Tom');
+  });
+
+  it('says nothing for a favourite with no session or no favourite at all', () => {
+    const data = history([session('1', 'maya', 'Maya'), session('2', 'alex-chen', 'Alex Chen')]);
+    expect(favoriteToShow({ ...data, favoritePersona: 'custom-agent-7' })).toBeNull();
+    expect(favoriteToShow({ ...data, favoritePersona: undefined })).toBeNull();
+  });
+
   it('stars a session by persona id, so a two-word name still matches', () => {
     const card = renderHistorySessionCard(
       session('3', 'alex-chen', 'Alex Chen'),

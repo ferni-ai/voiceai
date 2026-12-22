@@ -1,7 +1,6 @@
 /** Inline detail renderer, session card helper, and detail styles for Conversation History. */
 
 import { STAGGER } from '../config/animation-constants.js';
-import { getPersona } from '../config/personas.js';
 import { formatDate as formatLocaleDate, t } from '../i18n/index.js';
 import { tp } from '../i18n/plural.js';
 import { apiGet } from '../utils/api.js';
@@ -55,7 +54,10 @@ export interface ConversationHistoryData {
 export function favoriteToShow(data: ConversationHistoryData): string | null {
   const id = data.favoritePersona;
   if (!id || data.sessions.every((s) => s.personaId === id)) return null;
-  return getPersona(id).name;
+  // The server's own name for that persona, from a session with it. An id with
+  // no session (or no name) shows nothing rather than a fallback persona's name.
+  const name = data.sessions.find((s) => s.personaId === id)?.personaName.trim();
+  return name ? name : null;
 }
 
 export interface ConversationSessionDetail {
