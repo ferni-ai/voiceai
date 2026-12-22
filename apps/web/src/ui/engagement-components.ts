@@ -438,7 +438,7 @@ export const SHARED_STYLES = `
     position: absolute;
     inset: 0;
     background: var(--backdrop-menu);
-    /* Blur removed - cleaner look per user preference */
+    /* Blur removed - cleaner look */
     opacity: 0;
     transition: opacity var(--duration-normal, 200ms) var(--ease-gentle);
   }
@@ -1027,7 +1027,7 @@ export function createAnimationConfig(
   return {
     duration,
     easing,
-    fill: 'forwards' as FillMode,
+    fill: 'forwards',
   };
 }
 

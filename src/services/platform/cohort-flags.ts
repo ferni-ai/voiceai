@@ -157,6 +157,7 @@ export const COHORT_FLAGS = [
   // Read each time a quiet stretch is decided mid-call, never at boot (quiet-presence.ts);
   // needs the agent's LISTEN_FIRST=on.
   'QUIET_AFTER_QUESTION',
+  'DONE_REPORTS', // asked per person when work finishes (owner-report-senders.ts, personFlagOn)
   // Memory at the right moment (docs/plans/2026-10-31-right-moment-memory.md §5.6). The hello's
   // call news is read at the greeting build (callNewsFor). Not CALL_REPORT_REACHES_YOU: its
   // result-capture reads (unified-result-capture.ts) run outside the call.

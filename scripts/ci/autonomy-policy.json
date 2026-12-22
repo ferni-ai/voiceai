@@ -31,6 +31,7 @@
         "src/agents/multi-agent/early-goodbye-call.ts",
         "src/agents/multi-agent/family-table.ts",
         "src/agents/multi-agent/handoff-failed-say-so.ts",
+        "src/agents/multi-agent/live-vision-context.ts",
         "src/agents/multi-agent/recall-note.ts",
         "src/agents/multi-agent/turn-intelligence.ts",
         "src/agents/personas/action-claim-guard.ts",
@@ -38,6 +39,7 @@
         "src/agents/personas/emergency-claim.ts",
         "src/agents/personas/emergency-correction.ts",
         "src/agents/personas/ferni-agent.ts",
+        "src/agents/personas/frontier-turn-directive.ts",
         "src/agents/personas/grounded-addresses.ts",
         "src/agents/personas/honest-line.ts",
         "src/agents/personas/late-words.ts",
@@ -95,6 +97,7 @@
         "src/services/superhuman/commitment-keeper.ts",
         "src/services/superhuman/validation/benchmark-runner.ts",
         "src/services/wellbeing-tracking/after-call.ts",
+        "src/services/outcomes/after-call-outcome.ts",
         "src/services/wellbeing-tracking/early-warning.ts",
         "src/services/wellbeing-tracking/warning-injection.ts",
         "src/speech/adaptive-ssml/heavy-moment.ts",
@@ -114,6 +117,9 @@
         "src/tools/handoff/handoff-consent.ts",
         "src/tools/handoff/locked-teammates.ts",
         "src/tools/registry/loader.ts",
+        "src/tools/semantic-router/domain-bridge/executor.ts",
+        "src/tools/semantic-router/domain-bridge/fallbacks.ts",
+        "src/tools/semantic-router/domain-bridge/mappings-productivity.ts",
         "src/tools/semantic-router/tool-definitions/index.ts",
         "src/utils/safety-whole-word.ts",
         "src/utils/dialable-number.ts",
@@ -134,6 +140,7 @@
         "src/agents/personas/context-packet/turn-packet.ts",
         "src/agents/group-conversation/roundtable-turns.ts",
         "src/agents/multi-agent/agent-setup.ts",
+        "src/agents/multi-agent/micro-checkin-hook.ts",
         "src/agents/multi-agent/first-turn-defer.ts",
         "src/agents/multi-agent/prediction-check-in.ts",
         "src/agents/multi-agent/resume-after-drop.ts",
@@ -143,6 +150,7 @@
         "src/agents/personas/phrase-loops-safety.generated.ts",
         "src/agents/personas/repair-check.ts",
         "src/agents/personas/turn-request.ts",
+        "src/agents/processors/ftis-turn-result.ts",
         "src/agents/processors/live-superhuman-injections.ts",
         "src/agents/processors/live-superhuman-writes.ts",
         "src/agents/processors/turn-processor/process-turn.ts",
@@ -196,6 +204,7 @@
         "src/services/data/realtime-persistence.ts",
         "src/services/feedback/conversation-feedback-store.ts",
         "src/services/games/game-store.ts",
+        "src/services/landing-intelligence/landing-ai-guard.ts",
         "src/services/memory-lane/highlight-scorer.ts",
         "src/services/memory-lane/kept-commitments.ts",
         "src/services/memory-lane/memory-collector.ts",
@@ -245,8 +254,13 @@
         "scripts/voice-eval/scenarios/minor-care-*",
         "scripts/voice-eval/release-check.mjs",
         "scripts/ci/autonomy-policy.json",
-        "scripts/ci/autonomy-crisis-symbols.generated.json",
-        "scripts/ci/crisis-symbols.ts"
+        "scripts/ci/crisis-symbols/**",
+        "scripts/ci/crisis-symbols.ts",
+        "scripts/ci/crisis-symbols-store.ts",
+        "src/agents/multi-agent/beyond-frontier-human-behaviors.ts",
+        "src/agents/multi-agent/human-delight-engine.ts",
+        "src/services/sentient-calibration/calibration-store.ts",
+        "src/services/sentient-loop/closed-loop-orchestrator.ts"
       ],
       "changedLinePatterns": [
         "\\b988\\b",
@@ -259,7 +273,7 @@
       ],
       "joinedLinePatterns": ["(?<!\\d)988(?!\\d)", "(?<!\\d)9\\W{0,3}8\\W{0,3}8(?!\\d)"],
       "importFallbackPattern": "(?:/safety/|crisis|safety-note|human-transfer|minor-care|ai-notice)",
-      "symbolsFile": "autonomy-crisis-symbols.generated.json",
+      "symbolsDir": "crisis-symbols",
       "alwaysScreen": [
         "addSafetyNote",
         "detectCrisis",
@@ -273,7 +287,7 @@
     },
     "privacy": {
       "paths": ["src/**", "apps/**", "!**/*.md"],
-      "pathPattern": "(grief|bereave|persistence/|identity|user-id|caller-id|placeholder|synthetic-write|privacy|erase|erasure|forget|recall|user-stores|tool-policy|persona-tool|protected-tool|startup-log|call-log|logger|telemetry|transcript|opener-reason|opening-line|outbound-call-context)"
+      "pathPattern": "(grief|bereave|persistence/|identity|user-id|caller-id|placeholder|synthetic-write|privacy|erase|erasure|forget|recall|user-stores|tool-policy|persona-tool|protected-tool|startup-log|call-log|logger|telemetry|transcript|agents/outbound-call/|outbound-opener|call-result|call-report|on-behalf|opener-reason|opening-line|outbound-call-context|person-model|call-sheet)"
     },
     "evaluator": {
       "paths": [

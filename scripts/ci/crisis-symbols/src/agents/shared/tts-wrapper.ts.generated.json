@@ -1,0 +1,23 @@
+{
+  "exported": [
+    "TtsSessionContext",
+    "TtsWrapperOptions",
+    "clearInterruptFlags",
+    "extractTtsSessionContext",
+    "wrappedTtsNode"
+  ],
+  "screened": [
+    "TtsSessionContext",
+    "TtsWrapperOptions",
+    "clearInterruptFlags",
+    "extractTtsSessionContext",
+    "wrappedTtsNode"
+  ],
+  "previouslyScreened": [
+    "TtsSessionContext",
+    "TtsWrapperOptions",
+    "clearInterruptFlags",
+    "extractTtsSessionContext",
+    "wrappedTtsNode"
+  ]
+}

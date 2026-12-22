@@ -1,7 +1,8 @@
 /**
  * An error as a log may carry it: its class, never its message. A JSON parse
  * error quotes the input it choked on, which on call start is the caller's
- * dispatch (names, reasons, scripts).
+ * dispatch (names, reasons, scripts). Its stack frames are code locations and
+ * may go with it (errorFrames); its stack's first line is the message and may not.
  *
  * @module utils/error-class
  */
@@ -24,4 +25,35 @@ export function errorSummary(error: unknown): string {
 /** What a log line may carry of an error: its class and numeric status, never its message. */
 export function errorFields(error: unknown): { error: string; status: number | undefined } {
   return { error: errorClass(error), status: errorStatus(error) };
+}
+
+/** Longest message an error keeps in a log. */
+export const ERROR_TEXT_MAX = 120;
+/** Most stack frames, and characters, an error keeps in a log. */
+export const STACK_FRAMES_MAX = 12;
+export const STACK_MAX = 2_000;
+
+const QUOTE = /["'`“”‘’«»]/;
+export const REDACTED = '…[redacted]';
+
+/** The text up to its first quote character, capped; the rest never logged. */
+export function cutAtQuote(text: string, max = ERROR_TEXT_MAX): string {
+  const at = text.search(QUOTE);
+  const kept = at < 0 ? text : `${text.slice(0, at)}${REDACTED}`;
+  return kept.length > max ? `${kept.slice(0, max)}…` : kept;
+}
+
+/** A stack's frames (`at ...`), each cut: code locations, never its message line. */
+export function stackFrames(stack: string): string[] {
+  return stack
+    .split('\n')
+    .filter((l) => /^\s+at\s/.test(l))
+    .slice(0, STACK_FRAMES_MAX)
+    .map((l) => cutAtQuote(l, 300));
+}
+
+/** An error's stack frames only, for a log line that carries its class (errorFields), not its message. */
+export function errorFrames(error: unknown): string | undefined {
+  const stack = error instanceof Error ? error.stack : undefined;
+  return stack ? stackFrames(stack).join('\n').slice(0, STACK_MAX) : undefined;
 }

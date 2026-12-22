@@ -1,22 +1,17 @@
 /**
- * Proactive Memory Surfacing
- *
- * The crown jewel of "Better Than Human" memory. This service decides:
- * - WHEN to surface a memory (timing intelligence)
- * - WHAT to surface (relevance scoring with learning)
- * - HOW to phrase it (natural reference generation)
- * - WHETHER it landed well (feedback loop)
- *
- * Philosophy: A truly great friend doesn't just remember - they know
- * WHEN to bring something up, and HOW to say it so it lands.
- *
+ * Proactive Memory Surfacing — decides when, what, and how to surface a memory
+ * and closes the feedback loop on whether it landed well.
  * @module services/proactive-memory-surfacing
  */
 
-import type { ExplainedMemory, MemoryItem, ReferenceStyle } from '../../memory/interfaces/index.js';
-import { getLearningEngine } from '../../memory/learning-engine.js';
+import {
+  getLearningEngine,
+  getNaturalReferenceGenerator,
+  type ExplainedMemory,
+  type MemoryItem,
+  type ReferenceStyle,
+} from '../../memory/index.js';
 import { getMemoryGraph } from '../../memory/memory-graph.js';
-import { getNaturalReferenceGenerator } from '../../memory/natural-reference-generator.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import {
   getUnifiedMemoryService,
@@ -25,10 +20,6 @@ import {
 } from '../unified-memory-service.js';
 
 const log = createLogger({ module: 'ProactiveMemorySurfacing' });
-
-// ============================================================================
-// TYPES
-// ============================================================================
 
 interface SurfacingContext {
   userId: string;

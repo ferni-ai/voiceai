@@ -74,6 +74,7 @@ const PIPELINE_PROVIDERS = {
   'gemini-native-audio': ['livekit', 'vertex', 'cartesia'],
   'gemini-live': ['livekit', 'vertex', 'cartesia'],
   'openai-realtime': ['livekit', 'openai', 'cartesia'],
+  'persona-plex': ['livekit', 'vertex', 'cartesia'],
 } as const satisfies Record<ModelProviderIdSync, readonly ProviderId[]>;
 
 /** The self-healing health monitor (health-monitors.ts) that probes each provider. */

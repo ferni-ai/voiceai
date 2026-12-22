@@ -538,7 +538,7 @@ console.log(formatMetricsReport(sessionId));
 
 ## 🎙️ Voice Emotion → Personality Integration (NEW)
 
-The `voice-emotion-personality.ts` module dynamically adjusts expressions based on detected voice emotions.
+The shared `personas/shared/voice-emotion-personality.ts` module dynamically adjusts expressions based on detected voice emotions.
 
 ### How It Works
 
@@ -557,7 +557,7 @@ The `voice-emotion-personality.ts` module dynamically adjusts expressions based 
 - **Speech rate deviation** → Adjust expression pacing
 
 ```typescript
-import { getVoiceEmotionAdjustment, fromVoiceEmotionResult } from './voice-emotion-personality.js';
+import { getVoiceEmotionAdjustment, fromVoiceEmotionResult } from '../../shared/voice-emotion-personality.js';
 
 const voiceContext = fromVoiceEmotionResult(voiceAnalysis);
 const adjustment = getVoiceEmotionAdjustment(voiceContext);

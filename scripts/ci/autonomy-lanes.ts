@@ -6,7 +6,7 @@
  *
  * - crisis: a file under a crisis path (any author), or, in a loop PR, any changed file
  *   outside `loopAllowed` (default-deny, below), a changed line matching a crisis pattern,
- *   naming a screened crisis-module export (`symbolsFile`) or over 4000 characters (refused
+ *   naming a screened crisis-module export (`symbolsDir`) or over 4000 characters (refused
  *   unread), a binary file, or an import of a crisis module. A loop PR is one whose head branch
  *   starts with `loopBranchPrefix`: that's the anchor GitHub enforces, through a ruleset
  *   that lets the loop's app push only there (SETUP.md). Commit logins (`loopAuthors` as
@@ -47,6 +47,7 @@ import { execFileSync } from 'child_process';
 import { appendFileSync, readFileSync } from 'fs';
 import { dirname, join, posix } from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
+import { readSymbolsDir, unionOf } from './crisis-symbols-store.ts';
 import { gh, gitOps, pages, parseQueueRef, queueMembers, tableCell } from './lead-verified.ts';
 
 export type Lane = 'crisis' | 'privacy' | 'evaluator';
@@ -59,13 +60,16 @@ export type Policy = {
       /** Matched against a changed line joined up (see joinLine): 988 split across strings. */
       joinedLinePatterns: string[];
       importFallbackPattern: string;
-      /** Generated JSON beside the policy: crisis-module names, `exported` and `screened`. */
-      symbolsFile: string;
+      /**
+       * Generated folder beside the policy: crisis-module names, `exported` and `screened`,
+       * one file per owning module (crisis-symbols-store.ts).
+       */
+      symbolsDir: string;
       /** Exported names screened even though a non-crisis module exports them too. */
       alwaysScreen: string[];
       /** Reviewed names allowed to leave the screen after being screened. */
       unscreened: string[];
-      /** The screened names, filled by loadPolicy from symbolsFile. */
+      /** The screened names, filled by loadPolicy from symbolsDir. */
       symbols?: string[];
     };
     privacy: { paths: string[]; pathPattern: string };
@@ -117,10 +121,8 @@ export const POLICY_PATH = join(dirname(fileURLToPath(import.meta.url)), 'autono
 
 export function loadPolicy(path = POLICY_PATH): Policy {
   const policy = JSON.parse(readFileSync(path, 'utf8')) as Policy;
-  const symbols = join(dirname(path), policy.lanes.crisis.symbolsFile);
-  policy.lanes.crisis.symbols = (
-    JSON.parse(readFileSync(symbols, 'utf8')) as { screened: string[] }
-  ).screened;
+  const symbols = join(dirname(path), policy.lanes.crisis.symbolsDir);
+  policy.lanes.crisis.symbols = unionOf(readSymbolsDir(symbols)).screened;
   return policy;
 }
 

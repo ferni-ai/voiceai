@@ -38,6 +38,15 @@ import { superhumanTools } from '../../tools/domains/research/superhuman-tools/i
 // Conversation tools - wrap up, end conversation, graceful exit (from domains)
 import { createConversationTools } from '../../tools/domains/conversation/index.js';
 
+import { flagOn } from '../../config/env-flag.js';
+import {
+  formatPeterFinanceSummary,
+  PETER_FINANCE_SCRIPT_SHA256,
+  runPeterFinanceAnalysis,
+  verifyNumericProvenance,
+  type EphemeralPlaidSnapshot,
+  type PeterFinanceAnalysis,
+} from '../cognition/data-science-sandbox/index.js';
 import { getToolDescription } from '../../tools/utils/tool-descriptions.js';
 // ============================================================================
 // TYPES
@@ -192,6 +201,39 @@ function buildHandoffTools(): ToolSet {
   } as unknown as ToolSet;
 }
 
+function buildFinanceAnalystTools() {
+  return {
+    analyzeCashFlowRunway: llm.tool({
+      description:
+        'Compute ephemeral cash-flow projections, burn-rate math, and runway in the Nature PHA sandbox with zero transaction persistence.',
+      parameters: z.object({
+        liquidBalanceUsd: z.number(),
+        windowDays: z.number().int().min(1).max(90),
+        monthlyIncomeUsd: z.number().optional(),
+        transactions: z.array(
+          z.object({
+            date: z.string(),
+            amountUsd: z.number(),
+            pending: z.boolean().optional(),
+          })
+        ),
+      }),
+      execute: async (input): Promise<string> => {
+        const snapshot: EphemeralPlaidSnapshot = input;
+        const analysis: PeterFinanceAnalysis | null = await runPeterFinanceAnalysis(snapshot);
+        if (!analysis) {
+          return 'Cash-flow runway analysis is not available right now.';
+        }
+        const verified = verifyNumericProvenance(analysis.provenance, PETER_FINANCE_SCRIPT_SHA256);
+        if (!verified.valid) {
+          return 'Cash-flow runway analysis could not be verified.';
+        }
+        return formatPeterFinanceSummary(analysis);
+      },
+    }),
+  };
+}
+
 // ============================================================================
 // PETER AGENT
 // ============================================================================
@@ -202,7 +244,7 @@ function buildHandoffTools(): ToolSet {
  * Extends PersonaVoiceAgent for shared TTS processing.
  * Rich system prompt loaded from bundles/peter-john/identity/system-prompt.md
  */
-// @ts-ignore TS2417 - static create() has different signature than base Agent.create()
+// @ts-expect-error TS2417 - static create() has different signature than base Agent.create()
 export class PeterAgent extends PersonaVoiceAgent {
   private static systemPromptCache: string | null = null;
 
@@ -212,11 +254,15 @@ export class PeterAgent extends PersonaVoiceAgent {
     const handoffTools = buildHandoffTools();
 
     const conversationTools = createConversationTools();
+    const financeAnalystTools = flagOn('PHA_DATA_SCIENCE_SANDBOX')
+      ? buildFinanceAnalystTools()
+      : {};
     const allTools = {
       ...memoryTools,
       ...researchTools,
       ...handoffTools,
       ...conversationTools,
+      ...financeAnalystTools,
     } as unknown as ToolSet;
 
     // Pass tools to PersonaVoiceAgent (which passes to voice.Agent)

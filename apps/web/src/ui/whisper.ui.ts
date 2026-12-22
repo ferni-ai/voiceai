@@ -14,7 +14,7 @@
  */
 
 import { createLogger } from '../utils/logger.js';
-import { moments, resetMomentsManager } from './moments/index.js';
+import { getMomentsManager, resetMomentsManager } from './moments/manager.js';
 
 const log = createLogger('Whisper');
 
@@ -64,21 +64,24 @@ export function showWhisper(config: WhisperConfig): string {
     return '';
   }
   if (config.type === 'celebration') {
-    return moments.notice(config.reason ?? config.message, {
+    return getMomentsManager().notice(config.reason ?? config.message, {
       type: 'seeds',
       amount: config.amount,
       duration: config.duration,
     });
   }
-  return moments.whisper(config.message, { type: config.type ?? 'info', duration: config.duration });
+  return getMomentsManager().whisper(config.message, {
+    type: config.type ?? 'info',
+    duration: config.duration,
+  });
 }
 
 export function dismissWhisper(id?: string): void {
-  moments.dismiss(id);
+  getMomentsManager().dismiss(id);
 }
 
 export function dismissAll(): void {
-  moments.dismissAll();
+  getMomentsManager().dismissAll();
 }
 
 export function whisperInfo(message: string, duration?: number): string {

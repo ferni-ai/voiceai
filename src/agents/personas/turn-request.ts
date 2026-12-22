@@ -1,9 +1,6 @@
 /**
- * What a persona agent adds to each LLM request and caption stream, beyond the
- * stock LiveKit behaviour: the per-turn reminder (turn style plus the
- * director's notes), the tools (minus handoffs to locked teammates, cut to this
- * turn's pick when tool retrieval is on), and the spoken-text tap the barge-in
- * echo guard reads. Used by PersonaVoiceAgent in ferni-agent.ts.
+ * Per-turn LLM request & caption extensions for PersonaVoiceAgent: turn reminder,
+ * locked/retrieved tools, and spoken-text barge-in echo tap.
  */
 
 import type { llm } from '@livekit/agents';
@@ -47,6 +44,7 @@ import {
   worldFactLinesFor,
   worldFactsNoteFor,
 } from '../../intelligence/world-model/temporal/in-call-load.js';
+import { withoutHeldWorldFacts } from './crisis-world-facts.js';
 import { internalsIntentFor } from './internals-intent.js';
 import { pushesInternals, type InternalsTurn } from './no-invented-internals.js';
 import { getDeliberator } from './deliberation.js';
@@ -59,6 +57,10 @@ import { callerMove, rngFor } from './turn-shape.js';
 import { understandingFor } from './turn-understanding.js';
 import { getWrapUp } from './wrap-up.js';
 import { turnStyleReminderEnabled, withTurnStyleReminder } from './turn-style.js';
+import {
+  compactFastLaneReminder,
+  compactFastLaneTurnContext,
+} from './fast-lane-compact-reminder.js';
 import { callSeed, signalsFor } from './turn-request-style.js';
 import { scriptFreeOn } from './script-free.js';
 import * as safe from './turn-notes-guarded.js';
@@ -107,12 +109,8 @@ const userIdOf = (userData: unknown): string | undefined =>
   (userData as { userId?: string } | undefined)?.userId;
 
 /**
- * The request with this turn's notes. Never throws: when a note builder does, the turn gets
- * the request without that note (turn-notes-guarded.ts) rather than no reply at all. gatedReply
- * adds crisis guidance after this, so a guided turn keeps it (2026-10-29: an owner check threw
- * on a crisis turn, #2996). A dropped identity, owner or privacy note puts the unverified-speaker
- * default in its place, so a failure never reads as a verified caller (#3077), and that turn's
- * request carries no owner-only context: facts, memories, call report, owner notes (#3091).
+ * Request with this turn's notes (guardedTurn fails open; identity/privacy failures fall back
+ * to unverified-speaker notes with no owner-only context, #2996/#3077/#3091).
  */
 export function withTurnReminder(
   request: llm.ChatContext,
@@ -120,7 +118,14 @@ export function withTurnReminder(
   options: TurnReminderOptions = {}
 ): llm.ChatContext {
   const sessionId = sessionIdOf((session as { userData?: unknown }).userData);
-  return guardedTurn(log, sessionId, request, () => buildTurnReminder(request, session, options));
+  const built = guardedTurn(log, sessionId, request, () =>
+    buildTurnReminder(request, session, options)
+  );
+  return compactFastLaneTurnContext(
+    built,
+    callerWords(built),
+    exitsHeld(sessionId, options.shape === false)
+  );
 }
 
 type TurnReminderOptions = { shape?: boolean; closeLoop?: boolean; held?: Held; youth?: YouthNote };
@@ -271,7 +276,7 @@ function buildTurnReminder(
     // note above cancels it; none with crisis guidance or when they answered Ferni's question.
     !crisis && !answering ? safe.repairNoteFor(chatCtx, session, process.env, plain) : '',
   ].filter(Boolean);
-  const reminder = reminderText(session, words, turnNotes);
+  const reminder = reminderText(session, words, turnNotes, held);
   // What this request carries, for its TURN_RECEIPT (turn-receipt.ts): sizes and counts only.
   safe.noteReminder(session, {
     reminder,
@@ -287,9 +292,8 @@ function buildTurnReminder(
  * The notes as one reminder, after the world facts (WORLD_FACTS_IN_CALL=on); with CONTEXT_PACKET=on
  * the packet carries the same notes. A dropped identity note: the unverified reminder instead.
  */
-function reminderText(session: object, words: string, turnNotes: string[]): string {
-  // Where their life stands (in-call-load.ts); nothing when off. About the caller, so a failure
-  // counts as a dropped identity note.
+function reminderText(session: object, words: string, turnNotes: string[], held: boolean): string {
+  // Where their life stands; off or held+CRISIS_NO_MEMORY_RECALL=on (#4646) omits them.
   const caller = callerOf(session);
   const lifeAt = {
     now: Date.now(),
@@ -298,20 +302,18 @@ function reminderText(session: object, words: string, turnNotes: string[]): stri
     words,
   };
   const packet = contextPacketEnabled();
-  const facts = attempt(
-    'worldFacts',
-    () => (packet ? worldFactLinesFor(caller, lifeAt) : [worldFactsNoteFor(caller, lifeAt)]),
-    [] as string[],
-    IDENTITY
-  );
+  const world = (): string[] =>
+    packet ? worldFactLinesFor(caller, lifeAt) : [worldFactsNoteFor(caller, lifeAt)];
+  const facts = attempt('worldFacts', () => withoutHeldWorldFacts(world(), held), [], IDENTITY);
   // A dropped identity, owner or privacy note: until it can be built, the speaker is unverified,
   // and gets only SAFE notes: no world facts or packet memories (turn-note-guard.ts, #3091).
   const unverified = unverifiedReminder(turnNotes);
   if (unverified !== undefined) return unverified;
   const joined = [...facts, ...turnNotes].filter(Boolean).join(' ');
+  const compact = compactFastLaneReminder({ words, turnNotes, fullJoined: joined, held });
   return packet
-    ? attempt('packet', () => packetReminder(session, words, turnNotes, facts), joined)
-    : joined;
+    ? attempt('packet', () => packetReminder(session, words, turnNotes, facts), compact)
+    : compact;
 }
 
 /** A note given twice, unless it pushes him into his internals (no-invented-internals.ts). */
@@ -453,11 +455,7 @@ export async function toolsForTurn(
   return withoutQuickShortcuts(others ? picked : withoutThirdPartyTools(picked), session);
 }
 
-/**
- * Third-party tools leave the request and the agent itself (third-party-tools.ts),
- * unless changing the agent's tools would restart a realtime session: then the
- * tools refuse the call themselves (outbound-gate.ts).
- */
+/** Remove third-party tools unless updating agent tools would restart a realtime session. */
 async function withoutReachingOthers(
   toolCtx: llm.ToolContext,
   state: TurnToolsState
@@ -472,13 +470,7 @@ async function withoutReachingOthers(
   }
   return withoutThirdPartyTools(toolCtx);
 }
-
-/**
- * A caller known only by their phone number, or a session on no account (the
- * person on a call placed for a member): every tool not on the phone-safe
- * allowlist leaves the request and the agent itself, so a call to one can't
- * run (phone-safe-tools.ts). endCall, support and handoffs stay.
- */
+/** Restrict phone-only / unverified sessions to the phone-safe tool allowlist. */
 interface ToolHolder {
   readonly toolCtx: llm.ToolContext;
   updateTools(

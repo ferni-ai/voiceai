@@ -22,13 +22,37 @@ import {
   NOTABLE_QUIRKS,
   quirkAwarenessEnabled,
   quirkEvents,
+  recordQuirkOutcome,
   type QuirkEvent,
   type QuirkKind,
+  type QuirkOutcome,
 } from '../../services/session/quirk-log.js';
 import { flagOn } from '../../config/env-flag.js';
+import {
+  ambientRoomWinksEnabled,
+  peekEnvironmentTracker,
+  type AmbientRoomHint,
+} from '../../speech/ambient-reactivity/index.js';
+import {
+  InsideJokeLedger,
+  type InsideJokeEntry,
+  type InsideJokeHint,
+  type InsideJokeOntologyPort,
+  type QuirkGateSnapshot,
+} from '../../intelligence/quirks/index.js';
 import { callIsGrave } from '../integrations/presence-heavy.js';
 import { isHeavyMood } from '../integrations/presence-watcher.js';
+import {
+  applySpokenPlayfulnessOverride,
+  DEFAULT_PLAYFULNESS_LEVEL,
+  detectSpokenPlayfulnessOverride,
+  quirksAllowed,
+  type PlayfulGateSnapshot,
+  type PlayfulnessLevel,
+  type QuirkGateOptions,
+} from '../integrations/quirk-gate.js';
 import { toolHumEnabled } from '../integrations/tool-hum.js';
+import { DoorbellHoldController } from '../shared/turn-patience.js';
 import { callerLaughed, callerVenting } from './turn-extras.js';
 
 /** How long after a quirk the caller can still bring it up and get the note. */
@@ -81,10 +105,12 @@ interface Candidate {
  * or brought up by the caller within ASK_WINDOW_MS. Marks the ones that landed.
  */
 function candidatesFor(
+  sessionId: string | undefined,
   events: QuirkEvent[],
   since: number,
   words: string,
-  now: number
+  now: number,
+  env: Env
 ): Candidate[] {
   const laughed = callerLaughed(words);
   const out: Candidate[] = [];
@@ -93,8 +119,15 @@ function candidatesFor(
     // A snore waiting on its punchline outlives his check-in reply until the caller speaks
     const fresh = e.at > since || !!e.ownIt;
     const asked = MENTIONS[e.kind].test(words);
-    if (asked) e.landed = 'mentioned';
-    else if (fresh && laughed && e.kind !== 'laugh' && !e.landed) e.landed = 'laughed';
+    if (asked) {
+      e.landed = 'mentioned';
+      const outcome: QuirkOutcome = 'mentioned';
+      recordQuirkOutcome(sessionId, e.kind, outcome, env);
+    } else if (fresh && laughed && e.kind !== 'laugh' && !e.landed) {
+      e.landed = 'laughed';
+      const outcome: QuirkOutcome = 'laughed';
+      recordQuirkOutcome(sessionId, e.kind, outcome, env);
+    }
     if (fresh || asked) out.push({ e, asked });
   }
   return out;
@@ -164,11 +197,35 @@ function tailFor(asked: boolean, punchline: boolean, env: Env): string {
     : "They seem to be asking about it: own it playfully, say why if they want to know, and don't deny it or explain it away.";
 }
 
+interface QuirkCallbackInput {
+  readonly gate: QuirkGateSnapshot | null | undefined;
+  readonly callIndex: number;
+  readonly ledger?: InsideJokeLedger;
+  readonly entries?: readonly InsideJokeEntry[];
+  readonly ontologyPort?: InsideJokeOntologyPort;
+  readonly ownerKey?: string;
+  readonly lastCallbackCallIndex?: number | null;
+  readonly topicTags?: readonly string[];
+  readonly minorHeld?: boolean;
+}
+
 /** This turn: how the caller sounds (`careful` is a crisis turn, turn-request.ts), and when. */
 export interface QuirkTurn {
   mood?: string;
   careful?: boolean;
   now?: number;
+  /** Structural fail-closed gate snapshot for ambient room winks. */
+  gate?: PlayfulGateSnapshot | null;
+  /** Optional monotonic turn index for single-turn ambient hint expiry. */
+  turnIndex?: number;
+  /** Optional session doorbell hold controller synchronized on doorbell/speech/gate turns. */
+  doorbellHold?: DoorbellHoldController;
+  /**
+   * INSIDE_JOKE_CALLBACKS: the ledger and gate for an inside-joke hint. Not wired yet: no
+   * production caller passes it (turn-request.ts passes mood and careful only), so the flag
+   * changes nothing in a call until a follow-up PR wires it.
+   */
+  callback?: QuirkCallbackInput;
 }
 
 function upset(sessionId: string | undefined, words: string, turn: QuirkTurn): boolean {
@@ -178,6 +235,119 @@ function upset(sessionId: string | undefined, words: string, turn: QuirkTurn): b
     callerVenting(words) ||
     callIsGrave(sessionId, [words])
   );
+}
+
+function joinNotes(primary: string, ambient: string): string {
+  if (!primary) return ambient;
+  return ambient ? `${primary}\n${ambient}` : primary;
+}
+
+function ambientRoomNote(
+  sessionId: string | undefined,
+  words: string,
+  turn: QuirkTurn,
+  now: number,
+  env: Env
+): string {
+  if (!ambientRoomWinksEnabled(env)) return '';
+  const spokenOverride: PlayfulnessLevel | null = detectSpokenPlayfulnessOverride(words);
+  const effectiveGate: PlayfulGateSnapshot | null | undefined = turn.gate
+    ? applySpokenPlayfulnessOverride(
+        {
+          ...turn.gate,
+          sessionPlayfulness:
+            spokenOverride ?? turn.gate.sessionPlayfulness ?? DEFAULT_PLAYFULNESS_LEVEL,
+        },
+        words
+      )
+    : turn.gate;
+  const callerSpoke = words.trim() !== '';
+  const tracker = sessionId ? peekEnvironmentTracker(sessionId) : undefined;
+  const gateOptions: QuirkGateOptions = { minPlayfulness: 'subtle' };
+  if (!quirksAllowed(effectiveGate, gateOptions) || upset(sessionId, words, turn)) {
+    tracker?.clearRoomHint();
+    DoorbellHoldController.syncFromTurn(turn.doorbellHold, {
+      hint: null,
+      callerSpoke,
+      gate: effectiveGate,
+      now,
+      env,
+    });
+    return '';
+  }
+  const hint: AmbientRoomHint | null = tracker
+    ? tracker.consumeRoomHint({ now, turn: turn.turnIndex, gate: effectiveGate, env })
+    : null;
+  DoorbellHoldController.syncFromTurn(turn.doorbellHold, {
+    hint,
+    callerSpoke,
+    gate: effectiveGate,
+    now,
+    env,
+  });
+  return hint ? `[${hint.promptLine}]` : '';
+}
+
+function awarenessTurnNote(
+  sessionId: string | undefined,
+  chatCtx: llm.ChatContext,
+  words: string,
+  turn: QuirkTurn,
+  env: Env
+): string {
+  const now = turn.now ?? Date.now();
+  const ambient = ambientRoomNote(sessionId, words, turn, now, env);
+  if (!quirkAwarenessEnabled(env)) return ambient;
+  const events = quirkEvents(sessionId);
+  const candidates = candidatesFor(sessionId, events, lastReplyAt(chatCtx), words, now, env);
+  // The snore's punchline is for the caller's next turn only, used or not. A reply Ferni
+  // starts himself (a check-in, no caller words) leaves it for when they speak.
+  const spoke = words.trim() !== '';
+  const ownIt = spoke && events.some((x) => x.ownIt);
+  if (spoke) for (const x of events) x.ownIt = false;
+  const denied = notHimNote(events, candidates, words, { ...turn, now }, env);
+  if (denied || candidates.length === 0) return joinNotes(denied, ambient);
+  const { e, asked } = candidates.sort((a, b) => rank(a) - rank(b) || b.e.at - a.e.at)[0];
+  const why = e.reason ? ` (${e.reason})` : '';
+  const punchline = ownIt && e.kind === 'snore' && !asked && !upset(sessionId, words, turn);
+  const tail = tailFor(asked, punchline, env);
+  return joinNotes(`[${what(e)}${why}. ${tail}]`, ambient);
+}
+
+function callbackHintFor(
+  sessionId: string | undefined,
+  words: string,
+  turn: QuirkTurn
+): InsideJokeHint | null {
+  const input = turn.callback;
+  if (!input || upset(sessionId, words, turn)) return null;
+  if (detectSpokenPlayfulnessOverride(words) === 'quiet') return null;
+  const snapshot = input.gate;
+  if (!snapshot || input.minorHeld === true || snapshot.minorHeld === true) return null;
+  const playfulness: PlayfulnessLevel = snapshot.sessionPlayfulness ?? DEFAULT_PLAYFULNESS_LEVEL;
+  const effectiveGate: QuirkGateSnapshot = applySpokenPlayfulnessOverride(
+    { ...snapshot, sessionPlayfulness: playfulness },
+    words
+  );
+  if (!quirksAllowed(effectiveGate, { requireSoloOwner: true })) return null;
+  const ledger =
+    input.ledger ??
+    new InsideJokeLedger({
+      entries: input.entries,
+      lastCallbackCallIndex: input.lastCallbackCallIndex,
+      port: input.ontologyPort,
+      ownerKey: input.ownerKey,
+      gatePredicate: (gate) => quirksAllowed(gate, { requireSoloOwner: true }),
+    });
+  return ledger.selectHint({
+    gate: effectiveGate,
+    minorHeld: input.minorHeld,
+    nowMs: turn.now ?? Date.now(),
+    callIndex: input.callIndex,
+    lastCallbackCallIndex: input.lastCallbackCallIndex,
+    topicTags: input.topicTags,
+    utterance: words,
+  });
 }
 
 /**
@@ -192,20 +362,9 @@ export function quirkTurnNote(
   turn: QuirkTurn = {},
   env: Env = process.env
 ): string {
-  if (!quirkAwarenessEnabled(env)) return '';
-  const events = quirkEvents(sessionId);
-  const now = turn.now ?? Date.now();
-  const candidates = candidatesFor(events, lastReplyAt(chatCtx), words, now);
-  // The snore's punchline is for the caller's next turn only, used or not. A reply Ferni
-  // starts himself (a check-in, no caller words) leaves it for when they speak.
-  const spoke = words.trim() !== '';
-  const ownIt = spoke && events.some((x) => x.ownIt);
-  if (spoke) for (const x of events) x.ownIt = false;
-  const denied = notHimNote(events, candidates, words, { ...turn, now }, env);
-  if (denied || candidates.length === 0) return denied;
-  const { e, asked } = candidates.sort((a, b) => rank(a) - rank(b) || b.e.at - a.e.at)[0];
-  const why = e.reason ? ` (${e.reason})` : '';
-  const punchline = ownIt && e.kind === 'snore' && !asked && !upset(sessionId, words, turn);
-  const tail = tailFor(asked, punchline, env);
-  return `[${what(e)}${why}. ${tail}]`;
+  const baseNote = awarenessTurnNote(sessionId, chatCtx, words, turn, env);
+  if (!flagOn('INSIDE_JOKE_CALLBACKS', env)) return baseNote;
+  const hint = callbackHintFor(sessionId, words, turn);
+  if (!hint) return baseNote;
+  return baseNote ? `${baseNote}\n${hint.promptNote}` : hint.promptNote;
 }

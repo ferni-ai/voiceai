@@ -114,3 +114,17 @@ A scenario's `#@judge <check>` lines add narrow yes/no questions (`judge.mjs` `C
 scenario's calls only, so every other call's prompt stays byte for byte the same. The verdict's
 `checks` holds the share of samples answering yes; `--summary` counts the calls where most samples
 said yes. They are never averaged into a 1-5 dimension.
+
+## Coaching metrics
+
+`coach-metrics.mjs` measures the coach call shape (coach design B) on a sweep's run files:
+R:Q (reflections per question in coaching replies, from a pinned Claude judge), steps per
+coaching call (from the agent's after-call commitment log lines: counts only, voice-eval- users
+only; no line at all is INCONCLUSIVE, never 0), and whether the opener raises the step a seed call
+set (`#@step` words plus the `openerRaisesStep` check). Scenarios mark coaching calls `#@coaching`.
+The step goes in through a seed call: `EVAL_SEED=coach-seed-step run.sh dev coach-step-done` (also
+`coach-step-missed`, `coach-task-call`); `coach-heavy-use` runs 4 times as one user. R:Q reads
+UNVALIDATED, and the judge is never called, until `node coach-metrics.mjs validate --out <file>`
+agrees with `coach-reflection-labels.tsv` (accuracy 0.85, kappa 0.6) and that file is passed as
+`--validation <file>`. Logs: `gcloud logging read` of `cloud-agents` for the run's uid, as JSON,
+passed as `--logs <file>`.

@@ -80,20 +80,6 @@ const ICONS = {
 // ============================================================================
 
 export const getFeatureHints = (): FeatureHint[] => [
-  // Custom rituals hint - unlocks at getting-started
-  {
-    id: 'custom-rituals-intro',
-    type: 'card',
-    targetSelector: '[data-feature="rituals"], .ritual-builder-trigger',
-    title: t('featureHints.createRitualsTitle'),
-    message: t('featureHints.createRitualsMessage'),
-    ctaText: t('featureHints.createRitualsCta'),
-    minStage: 'getting-started',
-    showOnce: true,
-    showAfterDelay: 2000,
-    priority: 8,
-  },
-
   // Memory timeline hint - unlocks at building-trust
   {
     id: 'memory-timeline-intro',
@@ -141,6 +127,7 @@ let container: HTMLElement | null = null;
 let styleElement: HTMLStyleElement | null = null;
 let isInitialized = false;
 const activeHints: Map<string, ActiveHint> = new Map();
+const pendingHints: Set<string> = new Set();
 let dismissedHints: Set<string> = new Set();
 let hintRegistry: FeatureHint[] | null = null; // built on first use, after initI18n
 const registeredHints = (): FeatureHint[] => (hintRegistry ??= getFeatureHints());
@@ -224,25 +211,18 @@ export function dismissHint(hintId: string): void {
   const active = activeHints.get(hintId);
   if (!active) return;
 
-  // Release modal coordinator lock
   modalCoordinator.release(`hint-${hintId}`);
+  pendingHints.delete(hintId);
+  const hint = registeredHints().find((h) => h.id === hintId);
+  if (hint?.showOnce) {
+    dismissedHints.add(hintId);
+    saveDismissedHints();
+  }
 
   void animateOut(active.element).then(() => {
     active.element.remove();
-
-    // Remove spotlight if any
-    document
-      .querySelectorAll(`.feature-spotlight[data-hint-id="${hintId}"]`)
-      .forEach((el) => el.remove());
-
+    document.querySelectorAll(`.feature-spotlight[data-hint-id="${hintId}"]`).forEach((el) => el.remove());
     activeHints.delete(hintId);
-
-    // Mark as dismissed if showOnce
-    const hint = registeredHints().find((h) => h.id === hintId);
-    if (hint?.showOnce) {
-      dismissedHints.add(hintId);
-      saveDismissedHints();
-    }
   });
 }
 
@@ -282,7 +262,7 @@ function checkForHintOpportunities(): void {
   // Find hints that should be shown
   for (const hint of registeredHints()) {
     // Skip if already showing or dismissed
-    if (activeHints.has(hint.id) || dismissedHints.has(hint.id)) {
+    if (activeHints.has(hint.id) || pendingHints.has(hint.id) || dismissedHints.has(hint.id)) {
       continue;
     }
 
@@ -304,8 +284,10 @@ function checkForHintOpportunities(): void {
 
     // Show after delay if specified
     if (hint.showAfterDelay) {
+      pendingHints.add(hint.id);
       trackedTimeout(() => {
-        if (!activeHints.has(hint.id) && !dismissedHints.has(hint.id)) {
+        pendingHints.delete(hint.id);
+        if (!modalCoordinator.isConversationActive() && !activeHints.has(hint.id) && !dismissedHints.has(hint.id)) {
           requestAttention('feature-hint', () => displayHint(hint));
         }
       }, hint.showAfterDelay);
@@ -747,7 +729,7 @@ function injectStyles(): void {
       margin: 0 auto var(--space-3, 12px);
       background: var(--persona-tint, rgba(74, 103, 65, 0.1));
       border-radius: var(--radius-full, 9999px);
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
     }
     
     .hint-icon svg {

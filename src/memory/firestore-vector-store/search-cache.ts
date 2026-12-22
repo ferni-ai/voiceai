@@ -19,6 +19,21 @@ import type { VectorSearchResult, VectorFilter } from '../vector-store-interface
 
 const log = getLogger();
 
+/**
+ * Deterministic cache key for an embedding-only search (no query text).
+ *
+ * Replaces the constant `'[embedding]'` placeholder that caused every
+ * `searchByEmbedding` call for a user to exact-hit Turn 1's cached results
+ * and return an identical `topScore` on every turn of the call (#4845).
+ */
+export function embeddingCacheKey(embedding: readonly number[]): string {
+  const f32 = Float32Array.from(embedding);
+  const digest = createHash('sha256')
+    .update(Buffer.from(f32.buffer, f32.byteOffset, f32.byteLength))
+    .digest('hex');
+  return `[embedding:${digest}]`;
+}
+
 // ============================================================================
 // CONFIGURATION
 // ============================================================================

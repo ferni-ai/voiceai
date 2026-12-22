@@ -16,8 +16,8 @@ import type { URL } from 'url';
 import {
   generatePersonaEmailHTML,
   isEmailDeliveryAvailable,
-  sendEmail,
-} from '../services/outreach/delivery/email-delivery.js';
+  sendGatedEmail,
+} from '../services/outreach/delivery/index.js';
 import { cleanForFirestore } from '../utils/firestore-utils.js';
 import { getLogger } from '../utils/safe-logger.js';
 import {
@@ -249,7 +249,7 @@ async function sendShareInviteEmail(
     emailBody += `\n\nThis agent was created to preserve memories and continue meaningful conversations.`;
     emailBody += `\n\nClick the link below to accept this invitation and start your connection:`;
 
-    const result = await sendEmail({
+    const result = await sendGatedEmail({
       to: invite.email,
       subject: `${ownerName} invited you to meet ${agentName} on Ferni`,
       body: emailBody,

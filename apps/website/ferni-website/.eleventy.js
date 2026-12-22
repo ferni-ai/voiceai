@@ -115,12 +115,15 @@ module.exports = function (eleventyConfig) {
   
   // JS - including new hero-demo.js
   eleventyConfig.addPassthroughCopy({'src/js': 'js'});
+
+  // Self-hosted fonts (css/fonts.css): woff2 files and their OFL licences
+  eleventyConfig.addPassthroughCopy({'src/fonts': 'fonts'});
   
-  // Audio - voice samples for landing page demo
-  eleventyConfig.addPassthroughCopy({'src/audio': 'audio'});
-  
-  // Videos
-  eleventyConfig.addPassthroughCopy({'videos': 'videos'});
+  // Audio and video: the media files only. A folder copy also published the
+  // README and design notes kept next to them (.eleventyignore doesn't apply
+  // to passthrough copies).
+  eleventyConfig.addPassthroughCopy({'src/audio/*.{mp3,ogg,wav,webm}': 'audio'});
+  eleventyConfig.addPassthroughCopy('videos/**/*.{mp4,webm,vtt,jpg,png}');
 
   // Images - copy specific items (excluding large sequence folder - we use video instead)
   eleventyConfig.addPassthroughCopy('images/*.jpg');
@@ -128,7 +131,7 @@ module.exports = function (eleventyConfig) {
   eleventyConfig.addPassthroughCopy('images/*.svg');
   eleventyConfig.addPassthroughCopy('images/generated/hero/hero-zen-garden.jpg'); // the one generated image a page uses; drafts stay out
   eleventyConfig.addPassthroughCopy('images/avatars');
-  eleventyConfig.addPassthroughCopy('images/stock-lifestyle');
+  eleventyConfig.addPassthroughCopy('images/stock-lifestyle/*.{jpg,jpeg,png,webp,avif}');
   eleventyConfig.addPassthroughCopy('images/testimonials');
   eleventyConfig.addPassthroughCopy('images/sequence');
   eleventyConfig.addPassthroughCopy('images/blog');
@@ -149,18 +152,16 @@ module.exports = function (eleventyConfig) {
   // Downloads - DMG, installers, etc.
   eleventyConfig.addPassthroughCopy({'src/downloads': 'downloads'});
 
-  // SEO files
-  eleventyConfig.addPassthroughCopy('robots.txt');
+  // SEO files: robots.txt and sitemap.xml are generated from src/*.njk.
   // IndexNow key (public by design): blog-publish-check.yml submits new posts with it
   eleventyConfig.addPassthroughCopy('indexnow-key.txt');
-  eleventyConfig.addPassthroughCopy('sitemap.xml');
 
   // UCP agent profile (Shopify catalog search), served at /.well-known/ucp/agent-profile.json
   // by a firebase.json rewrite: hosting's ignore list drops dotfiles like .well-known/.
   eleventyConfig.addPassthroughCopy('ucp/agent-profile.json');
 
-  // PWA files
-  eleventyConfig.addPassthroughCopy('manifest.json');
+  // PWA files (source of truth lives in src/manifest.json)
+  eleventyConfig.addPassthroughCopy({'src/manifest.json': 'manifest.json'});
   eleventyConfig.addPassthroughCopy('sw.js');
 
   // Watch for changes

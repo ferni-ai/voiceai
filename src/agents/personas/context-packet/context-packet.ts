@@ -15,6 +15,7 @@
 
 import { WORLD_FACTS_RULE } from '../../../intelligence/world-model/temporal/in-call.js';
 import { formatInZone } from '../../../utils/time-zone.js';
+import { ontologyPacketLines, type OntologyTurnSignals } from '../ontology-signals.js';
 import { rankGuidance, type DroppedNote, type GuidanceNote } from './guidance-ranker.js';
 
 const HEADINGS = {
@@ -98,6 +99,8 @@ export interface PacketInput {
   memoryRule?: string;
   /** Their life now, each line one dated, labelled fact (world-model/temporal/in-call.ts). */
   life?: readonly string[];
+  /** ONTOLOGY_COMPOUNDING_WIRES=on: ego_v2 causal, BDI drift, and curiosity signals. */
+  ontologySignals?: OntologyTurnSignals;
   commitments?: Commitment[];
   guidance?: GuidanceNote[];
   /**
@@ -106,6 +109,8 @@ export interface PacketInput {
    * rules (turn-request.ts). They count against This turn's budget first.
    */
   turn?: readonly string[];
+  /** Provenance-tagged 1-line silent specialist whispers (SILENT_WHISPER_BUS). */
+  whispers?: readonly string[];
   /** This reply's shape (turn-shape.ts): the last line of This turn, outside the 3-note cap. */
   shape?: string;
   /** The team lines (who's available, misheard names, who helps with what); only when relevant. */
@@ -279,14 +284,19 @@ export function assembleContextPacket(input: PacketInput): ContextPacket {
     what_i_remember: withRule(input.memoryRule, facts(input.memories, 'what_i_remember')),
     your_life: withRule(
       WORLD_FACTS_RULE,
-      (input.life ?? []).map((text) => ({ text: bullet(text) }))
+      [...(input.life ?? []), ...ontologyPacketLines(input.ontologySignals)].map((text) => ({
+        text: bullet(text),
+      }))
     ),
     what_ive_promised: withRule(PROMISE_RULE, (input.commitments ?? []).map(promise)),
     this_turn: ranked.kept.map((n) => ({ text: bullet(n.text), id: n.id })),
     team: team?.relevant ? teamLines.map((text) => ({ text })) : [],
   };
-  // The turn's own notes are kept whole, in order; their room is taken first.
-  const turn = (input.turn ?? []).map(oneLine).filter(Boolean).map(bullet);
+  // The turn's own notes (and any silent specialist whispers) are kept whole, in order; their room is taken first.
+  const turn = [...(input.turn ?? []), ...(input.whispers ?? [])]
+    .map(oneLine)
+    .filter(Boolean)
+    .map(bullet);
   const turnRoom = turn.reduce((n, l) => n + l.length + 1, 0);
   // The reply's shape closes This turn, outside the note cap, its room kept next.
   const shape = opt(input.shape && oneLine(input.shape)).map((l) => ({ ...l, id: 'shape' }));

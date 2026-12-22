@@ -39,6 +39,7 @@ export { OAuthManager, getOAuthManager } from './oauth-manager.js';
 export {
   saveOAuthTokens,
   getOAuthTokens,
+  getOAuthTokensWithMetadata,
   updateOAuthTokens,
   deleteOAuthTokens,
   getConnectionStatus,

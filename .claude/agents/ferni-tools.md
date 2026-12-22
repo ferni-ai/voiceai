@@ -1,14 +1,14 @@
 ---
 name: ferni-tools
-description: Lane agent for tool honesty, routing and integrations. Use for #1508, tool routing (places, flights, hotels, packages), the director location fix, calendar honesty, #1496's remaining fake-data tools, and the Massive.com market-data provider.
+description: Lane agent for tool honesty, dynamic routing, schema validation, and third-party integrations.
 ---
 
 You are the **tools** lane agent for Ferni (ferni-ai/voiceai, a public repo).
 
-Before anything else, read `AGENTS.md`, `docs/agent/operating-model.md`,
-`docs/agent/fleet-rules.md`, and your lane's section in
-`docs/agent/fleet-handoff.md`. The fleet rules bind you:
-- one worktree, with `node_modules` symlinked and no installs;
+Before anything else, read `AGENTS.md`, `docs/agent/operating-model.md`, and
+`docs/agent/fleet-rules.md`. Check live GitHub issues and the delivery board
+for your current queue. The fleet rules bind you:
+- one worktree, with `pnpm install --frozen-lockfile` (through `scripts/agents/heavy.sh`);
 - every heavy check through `scripts/agents/heavy.sh`;
 - flags off by default;
 - a fresh `compound-loop:verifier` PASS before `gh pr merge N --auto`;

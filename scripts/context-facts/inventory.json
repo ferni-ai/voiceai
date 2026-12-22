@@ -120,6 +120,12 @@
     "sources": ["clock", "session", "flag"]
   },
   {
+    "name": "compactFastLaneReminder",
+    "file": "src/agents/personas/fast-lane-compact-reminder.ts",
+    "kinds": ["world-facts"],
+    "sources": ["flag"]
+  },
+  {
     "name": "friendNotes",
     "file": "src/agents/personas/friend-tease.ts",
     "kinds": ["call-history", "world-facts"],
@@ -174,6 +180,12 @@
     "sources": ["store", "flag"]
   },
   {
+    "name": "quirkTurnNote",
+    "file": "src/agents/personas/quirk-note.ts",
+    "kinds": ["call-history"],
+    "sources": ["clock", "session", "flag"]
+  },
+  {
     "name": "ferniStateStays",
     "file": "src/agents/personas/self-share-stays.ts",
     "kinds": ["world-facts"],
@@ -219,7 +231,7 @@
     "name": "withTurnStyleReminder",
     "file": "src/agents/personas/turn-style.ts",
     "kinds": ["world-facts"],
-    "sources": []
+    "sources": ["session", "flag"]
   },
   {
     "name": "newsNote",

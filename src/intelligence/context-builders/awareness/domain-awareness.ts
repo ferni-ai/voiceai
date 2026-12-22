@@ -19,22 +19,14 @@
  */
 
 import {
-  registerContextBuilder,
   createInjection,
   type ContextBuilder,
   type ContextBuilderInput,
   type ContextInjection,
 } from '../index.js';
-import { CANONICAL_IDS, isCoach } from '../../../personas/persona-ids.js';
+import { CANONICAL_IDS, isStrictCoach as isCoach } from '../../../personas/index.js';
 import { BuilderCategory } from '../core/categories.js';
 import { createLogger } from '../../../utils/safe-logger.js';
-
-// Import capability learning for optimization
-import {
-  getDomainEngagementRate,
-  getBestEmotionalContext,
-  trackSurfacedDomains,
-} from '../../capability-learning.js';
 
 const log = createLogger({ module: 'context:domain-fluency' });
 
@@ -1051,7 +1043,12 @@ ${Object.entries(TEAM_EXPERTISE)
  * - Domains with higher engagement rates get priority
  * - Domains that work better in certain emotional contexts get boosted
  */
-function detectRelevantDomains(input: ContextBuilderInput, personaId: string): DomainFluency[] {
+async function detectRelevantDomains(
+  input: ContextBuilderInput,
+  personaId: string
+): Promise<DomainFluency[]> {
+  const { getDomainEngagementRate, getBestEmotionalContext } =
+    await import('../../capability-learning.js');
   const { userText, analysis } = input;
   const text = userText?.toLowerCase() ?? '';
   const emotion = analysis?.emotion?.primary;
@@ -1125,7 +1122,7 @@ const domainFluencyBuilder: ContextBuilder = {
     const personaId = persona?.identity?.id || persona?.id || 'ferni';
 
     // Detect contextually relevant domains for this persona
-    const relevantDomains = detectRelevantDomains(input, personaId);
+    const relevantDomains = await detectRelevantDomains(input, personaId);
 
     // Build fluency context with persona-specific content
     const fluencyContext = buildDomainFluencyContext(input, relevantDomains, personaId);
@@ -1156,6 +1153,7 @@ const domainFluencyBuilder: ContextBuilder = {
 
     // Track surfaced domains for engagement detection in the next turn
     if (relevantDomains.length > 0) {
+      const { trackSurfacedDomains } = await import('../../capability-learning.js');
       trackSurfacedDomains(
         sessionKey,
         relevantDomains.map((d) => d.domain)
@@ -1174,6 +1172,3 @@ const domainFluencyBuilder: ContextBuilder = {
     return injections;
   },
 };
-
-// Register on module load
-registerContextBuilder(domainFluencyBuilder);

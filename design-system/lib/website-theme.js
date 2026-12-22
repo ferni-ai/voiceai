@@ -54,11 +54,13 @@ export function themeRoleGroups(semantic, colors, spacing = {}) {
     }
   );
   const personaRoles = [];
+  // A key list ("light": ["textOnLight", "primary"]) takes the first key the persona has.
+  const pickKey = (persona, keys) => [keys].flat().map((key) => persona[key]).find((value) => value !== undefined);
   for (const [personaId, persona] of Object.entries(colors.personas)) {
     if (personaId.startsWith('_')) continue;
     const shortId = personaId.split('-')[0];
     for (const [suffix, keys] of Object.entries(semantic.personaRoles.roles)) {
-      personaRoles.push({ name: `--color-${shortId}-${suffix}`, light: persona[keys.light], dark: persona[keys.dark] });
+      personaRoles.push({ name: `--color-${shortId}-${suffix}`, light: pickKey(persona, keys.light), dark: pickKey(persona, keys.dark) });
     }
   }
   groups.push({ label: semantic.personaRoles.label, roles: personaRoles });

@@ -271,7 +271,7 @@ const STYLES = `
   justify-content: center;
   font-size: 14px;
   font-weight: 600;
-  color: var(--persona-text, white);
+  color: var(--persona-on-primary, white);
   background: var(--persona-primary, var(--color-accent-primary));
 }
 
@@ -432,7 +432,7 @@ const STYLES = `
 
 .outreach-item-status.responded {
   background: var(--persona-glow, rgba(74, 103, 65, 0.1));
-  color: var(--persona-primary, #4a6741);
+  color: var(--color-accent-text);
 }
 
 .outreach-item-status.failed {
@@ -811,7 +811,7 @@ function addPreviewStyles(): void {
       display: flex;
       align-items: center;
       justify-content: center;
-      color: var(--persona-text, white);
+      color: var(--persona-on-primary, white);
       font-weight: 600;
       background: var(--persona-primary, var(--color-accent-primary));
     }

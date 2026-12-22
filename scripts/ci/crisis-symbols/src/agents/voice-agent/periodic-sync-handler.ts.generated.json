@@ -1,0 +1,23 @@
+{
+  "exported": [
+    "getSyncStatus",
+    "startPeriodicSync",
+    "stopAllPeriodicSyncs",
+    "stopPeriodicSync",
+    "triggerImmediateSync"
+  ],
+  "screened": [
+    "getSyncStatus",
+    "startPeriodicSync",
+    "stopAllPeriodicSyncs",
+    "stopPeriodicSync",
+    "triggerImmediateSync"
+  ],
+  "previouslyScreened": [
+    "getSyncStatus",
+    "startPeriodicSync",
+    "stopAllPeriodicSyncs",
+    "stopPeriodicSync",
+    "triggerImmediateSync"
+  ]
+}

@@ -14,6 +14,8 @@
 import {
   checkMemoryHealthAlerts,
   collectMemoryMetrics,
+  entityKind,
+  entityName,
   getFirestoreStore,
   getMemoryConsolidator,
   getMemoryDecayManager,
@@ -23,6 +25,7 @@ import {
   type MemoryMetrics,
   type MetricAlert,
   type PruneResult,
+  readEntities,
 } from '../../memory/index.js';
 import { findDuplicatesLSH } from '../../memory/lsh-deduplication.js';
 import {
@@ -89,20 +92,16 @@ async function getUserMemories(userId: string): Promise<MemoryItem[]> {
 
     const userRef = db.collection('bogle_users').doc(userId);
 
-    // 1. Dynamic entities (from deep extraction)
-    const entitiesSnap = await userRef
-      .collection('dynamic_entities')
-      .orderBy('importance', 'desc')
-      .limit(200)
-      .get();
-
-    for (const doc of entitiesSnap.docs) {
+    // 1. Dynamic entities (from deep extraction), newest first: no writer sets `importance`
+    const entityDocs = await readEntities(userRef.collection('dynamic_entities'), 200);
+    for (const doc of entityDocs) {
       const data = doc.data();
       const extractedAt = data.extractedAt ? new Date(data.extractedAt) : new Date();
-      const memoryType = data.type === 'person' ? ('person' as const) : ('event' as const);
+      const kind = entityKind(data.type);
+      const memoryType = kind === 'person' ? ('person' as const) : ('event' as const);
       memories.push({
         id: `entity_${doc.id}`,
-        content: `Entity: ${data.name} (${data.type || 'unknown'}) - ${JSON.stringify(data.attributes || {})}`,
+        content: `Entity: ${entityName(data)} (${kind || 'unknown'}) - ${JSON.stringify(data.attributes || {})}`,
         type: memoryType,
         timestamp: extractedAt,
         emotionalWeight: data.importance || 0.5,
@@ -191,7 +190,7 @@ async function getUserMemories(userId: string): Promise<MemoryItem[]> {
       {
         userId,
         total: memories.length,
-        entities: entitiesSnap.size,
+        entities: entityDocs.length,
         facts: factsSnap.size,
         promoted: promotedSnap.size,
         preferences: profile?.preferences ? Object.keys(profile.preferences).length : 0,

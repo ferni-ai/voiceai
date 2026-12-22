@@ -118,7 +118,7 @@ const CHECK_IN_TEMPLATES: CheckInTemplate[] = [
     condition: (state) => state.conversationCount >= 1,
     messageTemplates: [
       (state) =>
-        `Hey ${state.name || 'there'}! Just wanted to check in after our first chat. How are you feeling about everything? No pressure to respond - just thinking of you. 🌱`,
+        `Hey ${state.name || 'there'}! Wanted to check in after our first chat. How are you feeling about everything? No pressure to respond - thinking of you.`,
       (state) =>
         `${state.name || 'Hey'}! Yesterday was a great start. I've been thinking about what you shared. How are you doing today?`,
     ],
@@ -132,7 +132,7 @@ const CHECK_IN_TEMPLATES: CheckInTemplate[] = [
       (state) =>
         state.primaryConcern
           ? `Hey! That thing about ${state.primaryConcern} - I've been thinking about it. How did today go?`
-          : `Morning! How are you feeling today? Yesterday's conversation is still on my mind. 💚`,
+          : `Morning! How are you feeling today? Yesterday's conversation is still on my mind.`,
       () =>
         `Quick check-in: how did you sleep? Sometimes that first real conversation stirs things up. I'm here if you want to talk.`,
     ],
@@ -157,7 +157,7 @@ const CHECK_IN_TEMPLATES: CheckInTemplate[] = [
     priority: 'high',
     messageTemplates: [
       (state) =>
-        `${state.name || 'Hey'}! It's been about a week since we started talking. How are you feeling about things? I'd love to hear what's on your mind. 🌟`,
+        `${state.name || 'Hey'}! It's been about a week since we started talking. How are you feeling about things? I'd love to hear what's on your mind.`,
       () =>
         `One week! Time flies. I wanted to check in - what's been the biggest thing you've noticed since we started? Even small shifts count.`,
       (state) =>
@@ -172,7 +172,7 @@ const CHECK_IN_TEMPLATES: CheckInTemplate[] = [
     condition: (state) => state.engagementLevel !== 'silent',
     messageTemplates: [
       () =>
-        `Hey! Just a quick note to say I'm thinking about you. How's the momentum feeling? Anything you want to work through?`,
+        `Hey! Quick note to say I'm thinking about you. How's the momentum feeling? Anything you want to work through?`,
       (state) =>
         `${state.name || 'Hey'} - we're building something here. What's been on your mind lately?`,
     ],
@@ -184,11 +184,11 @@ const CHECK_IN_TEMPLATES: CheckInTemplate[] = [
     priority: 'high',
     messageTemplates: [
       (state) =>
-        `Two weeks, ${state.name || 'friend'}! 🎉 That's not nothing. Most people never start, but you did. I'm proud of you. How does it feel?`,
+        `Two weeks, ${state.name || 'friend'}! That's not nothing. Most people never start, but you did. I'm proud of you. How does it feel?`,
       () =>
-        `Two weeks of showing up for yourself. I wanted to mark the moment - you're doing the work, and it matters. What's next? 💚`,
+        `Two weeks of showing up for yourself. I wanted to mark the moment - you're doing the work, and it matters. What's next?`,
       (state) =>
-        `Hey ${state.name || 'there'} - it's been two weeks since we started this journey together. I've really enjoyed getting to know you. Here's to many more conversations.`,
+        `Hey ${state.name || 'there'} - it's been two weeks since we started talking. I've really enjoyed getting to know you. Here's to many more conversations.`,
     ],
     persona: 'ferni',
   },
@@ -199,10 +199,10 @@ const CHECK_IN_TEMPLATES: CheckInTemplate[] = [
     condition: (state) => state.engagementLevel === 'low' || state.engagementLevel === 'silent',
     messageTemplates: [
       (state) =>
-        `Hey ${state.name || 'friend'} - just a gentle nudge. I'm here whenever you're ready. No pressure, but I've been thinking about you. 💚`,
+        `Hey ${state.name || 'friend'} - a gentle nudge. I'm here whenever you're ready. No pressure, but I've been thinking about you.`,
       () =>
-        `Life gets busy, I know. Just wanted to let you know I'm still here. Whenever you want to talk, I'm ready.`,
-      () => `No agenda - just wanted to say hi and check in. Hope you're doing okay. 🌱`,
+        `Life gets busy, I know. Wanted to let you know I'm still here. Whenever you want to talk, I'm ready.`,
+      () => `No agenda - wanted to say hi and see how your week is going. Hope you're doing okay.`,
     ],
     persona: 'ferni',
   },
@@ -215,7 +215,7 @@ const CHECK_IN_TEMPLATES: CheckInTemplate[] = [
       (state) =>
         `${state.name || 'Hey'}! I noticed you dove deep into something today. That takes courage. How do you feel about it?`,
       () =>
-        `That conversation we just had? That was real work. I wanted to acknowledge it. You're doing great. 🌟`,
+        `That conversation we just had? That was real work. I wanted to acknowledge it. You're doing great.`,
     ],
     persona: 'ferni',
   },
@@ -249,7 +249,7 @@ export function initializeOnboarding(
   };
 
   onboardingStates.set(userId, state);
-  log.info({ userId, name: profile?.name }, '🚀 Onboarding arc initialized');
+  log.info({ userId, name: profile?.name }, 'Onboarding arc initialized');
 
   return state;
 }
@@ -331,7 +331,7 @@ export function recordCheckInSent(
   });
 
   onboardingStates.set(userId, state);
-  log.info({ userId, type }, '📬 Onboarding check-in recorded');
+  log.info({ userId, type }, 'Onboarding check-in recorded');
 }
 
 /**
@@ -386,7 +386,7 @@ export async function getPendingCheckIns(userId: string): Promise<ScheduledCheck
     state.arcComplete = true;
     state.arcCompletedAt = new Date();
     onboardingStates.set(userId, state);
-    log.info({ userId }, '🎉 Onboarding arc completed');
+    log.info({ userId }, 'Onboarding arc completed');
     return [];
   }
 
