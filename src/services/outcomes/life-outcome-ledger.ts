@@ -6,6 +6,10 @@ import { getDb, safeSet } from '../../utils/safe-firestore.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { bqEnv, bqHash } from '../analytics/bq-events.js';
 import {
+  buildCausalOutcomeBriefingNote,
+  synthesizeCausalOutcomePolicy,
+} from './causal-policy-adapter.js';
+import {
   DOMAIN_SET,
   HORIZON_SET,
   OUTCOME_DOMAINS,
@@ -167,6 +171,10 @@ export async function recordLifeOutcome(
       log.warn({ action: 'bq_row_refused', reason: built.refused }, 'BigQuery row refused');
     }
   }
+  const causalPolicy = flagOn('CAUSAL_OUTCOME_POLICY', env)
+    ? synthesizeCausalOutcomePolicy([validated.entry])
+    : null;
+  const causalNoteActive = buildCausalOutcomeBriefingNote([validated.entry], env) !== null;
   log.info(
     {
       action: 'recorded',
@@ -174,6 +182,14 @@ export async function recordLifeOutcome(
       horizonDays: validated.entry.horizonDays,
       source: validated.entry.source,
       bqEmitted,
+      ...(causalPolicy
+        ? {
+            causalCandorLevel: causalPolicy.candorLevel,
+            causalMomentumDomain: causalPolicy.momentumDomain,
+            causalFrictionDomain: causalPolicy.frictionDomain,
+            causalNoteActive,
+          }
+        : {}),
     },
     'Life outcome recorded'
   );
