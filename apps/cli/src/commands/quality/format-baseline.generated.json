@@ -399,7 +399,6 @@
   "src/services/platform/model-config.ts",
   "src/services/predictive-insights/data-collector.ts",
   "src/services/predictive-insights/types.ts",
-  "src/services/safety/__tests__/crisis-detection.test.ts",
   "src/services/safety/crisis-detection.ts",
   "src/services/self-healing/circuit-breaker.ts",
   "src/services/session/__tests__/turn-dedupe.test.ts",

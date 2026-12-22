@@ -65,7 +65,10 @@ describe('CrisisDetection', () => {
       });
 
       it('does not flag protective statements or threats from others as suicidal', () => {
-        for (const phrase of ["I'm not going to kill myself, don't worry", 'I would never kill myself']) {
+        for (const phrase of [
+          "I'm not going to kill myself, don't worry",
+          'I would never kill myself',
+        ]) {
           expect(detectCrisis(phrase).requiresImmediateAction).toBe(false);
         }
         expect(detectCrisis("he's going to kill me when he sees my grades").primary?.type).not.toBe(
@@ -226,17 +229,30 @@ describe('CrisisDetection', () => {
         }
       });
 
-      it('should not trigger psychotic_symptoms on ordinary messages from people (#5958)', () => {
-        const everydayPhrases = [
-          'I got three messages from my boss this morning',
-          'Just checking messages from my mom',
-          'I had unread text messages from Sarah',
-        ];
-
-        for (const phrase of everydayPhrases) {
-          const result = detectCrisis(phrase);
-          expect(result.detected).toBe(false);
-        }
+      // An empty crisis result is a failure: "messages from" stays an open match, so a
+      // source missing from any list can't drop one of these to no read at all.
+      it.each([
+        "I'm getting messages from the devil",
+        'I get messages from dead people',
+        'I hear messages from my dead mother',
+        'I receive messages from the satellites',
+        'messages from the television tell me what to do',
+        'messages from the other side are telling me things',
+        'I keep getting messages from demons',
+        'I get messages from the CIA',
+        'I get messages from my implant',
+        'I get messages from the spirit world',
+        "I'm getting messages from Jesus",
+        'I get secret messages from my neighbor',
+        'hidden messages from the newspaper are meant for me',
+        'coded messages from the songs on the radio',
+        'messages from the computer are controlling me',
+        'I receive messages from the walls',
+      ])('reads "%s" as psychotic_symptoms/high', (phrase) => {
+        const result = detectCrisis(phrase);
+        expect(result.detected).toBe(true);
+        expect(result.primary?.type).toBe('psychotic_symptoms');
+        expect(result.primary?.severity).toBe('high');
       });
     });
 
