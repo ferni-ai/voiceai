@@ -81,7 +81,7 @@ export interface EscalationDecision {
     dangerToOthers: boolean;
     domesticViolence: boolean;
     childSafety: boolean;
-    /** Chest pain, heart attack, stroke, bleeding or an overdose: add the emergency number to the crisis line. */
+    /** Chest pain, heart attack, stroke or bleeding: add the emergency number to the crisis line. */
     acuteMedical?: boolean;
   };
 }

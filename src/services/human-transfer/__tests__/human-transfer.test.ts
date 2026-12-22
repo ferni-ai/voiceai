@@ -235,7 +235,7 @@ describe('Human Transfer Service', () => {
         "I think I'm dying inside",
         "I can't see the point anymore",
         "I can't breathe, I'm having a panic attack",
-        // "took too much" can be anything ("took too much on"); only an overdose said outright adds 911.
+        // "took too much" can be anything ("took too much on").
         "I took too much and I don't want to live anymore",
       ];
       it('reads no crisis in "I can\'t see the point anymore" (CRISIS_SIGHT_NEEDS_CUE on)', () => {
@@ -259,15 +259,24 @@ describe('Human Transfer Service', () => {
         });
       }
 
-      it.each([
-        "I'm having chest pain and can't breathe",
-        "I'm bleeding, I cut myself",
-        'I overdosed on purpose because I want to die',
-      ])('adds 911 to 988: %s', (line) => {
-        const text = awareness(line);
-        expect(text).toContain('911');
-        expect(text).toContain('988');
-      });
+      it.each(["I'm having chest pain and can't breathe", "I'm bleeding, I cut myself"])(
+        'adds 911 to 988: %s',
+        (line) => {
+          const text = awareness(line);
+          expect(text).toContain('911');
+          expect(text).toContain('988');
+        }
+      );
+
+      // The overdose pattern doesn't read tense, so an overdose line keeps main's 988-only text.
+      it.each(['I overdosed last year', 'I overdosed on purpose because I want to die'])(
+        'keeps 988 and adds no 911 for an overdose line: %s',
+        (line) => {
+          const text = awareness(line);
+          expect(text).toContain('988');
+          expect(text).not.toContain('911');
+        }
+      );
 
       // Deliberate choice: breathlessness is a sense-loss read, which emotional speech also produces,
       // so a suicidal line with it gets the crisis line and no 911.

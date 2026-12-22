@@ -83,7 +83,6 @@ const DOMESTIC_VIOLENCE_PATTERNS = [
   /\b(physical|emotional|domestic) abuse/i,
 ];
 
-const OVERDOSE = /\bi (overdosed|od'd)/i; // not "took too much", which can mean "took too much on"
 const HEART_OR_STROKE = /\bi('m| am) having (chest pain|a heart attack|a stroke)/i;
 const BLEEDING = /\bi('m| am) (bleeding|losing blood)/i;
 
@@ -91,8 +90,7 @@ const SUBSTANCE_CRISIS_PATTERNS = [
   /\bi('m| am) (high|drunk|using) right now/i,
   /\bi (can't|cannot) stop (drinking|using|taking)/i,
   /\bi('m| am) (in|going through) (withdrawal|detox)/i,
-  OVERDOSE,
-  /\bi took too much/i,
+  /\bi (overdosed|od'd|took too much)/i,
 ];
 
 const MEDICAL_EMERGENCY_PATTERNS = [
@@ -102,11 +100,13 @@ const MEDICAL_EMERGENCY_PATTERNS = [
   /\bi think i('m| am) (dying|having a medical emergency)/i,
 ];
 
-/** Reads that add the emergency number; sense loss and "i think i'm dying" can be emotional. */
+/**
+ * Reads that add the emergency number; sense loss and "i think i'm dying" can be emotional.
+ * Overdose is not here: the pattern doesn't read tense ("i overdosed last year").
+ */
 const ACUTE_MEDICAL_READS = new Set([
   `medical: ${HEART_OR_STROKE.source}`,
   `medical: ${BLEEDING.source}`,
-  `substance: ${OVERDOSE.source}`,
 ]);
 
 const LEGAL_PATTERNS = [
