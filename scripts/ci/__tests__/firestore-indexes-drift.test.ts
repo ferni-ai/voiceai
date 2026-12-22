@@ -100,6 +100,7 @@ describe('firestore index drift', () => {
         'composite paradoxes (COLLECTION): status ASCENDING, recordedAt DESCENDING',
         'composite publisher_errors (COLLECTION): publisherId ASCENDING, timestamp DESCENDING',
         'composite publisher_usage (COLLECTION): publisherId ASCENDING, date ASCENDING',
+        'composite scheduled_calls (COLLECTION_GROUP): status ASCENDING, updatedAt ASCENDING',
         'composite scheduled_outreach (COLLECTION): status ASCENDING, updatedAt ASCENDING',
         'composite sessions (COLLECTION): userId ASCENDING, startTime DESCENDING',
         'composite visual_memories (COLLECTION): deletedAt ASCENDING, createdAt DESCENDING',
@@ -253,19 +254,19 @@ describe('firestore index drift', () => {
 describe('declared but not live (#4609)', () => {
   it('a declared composite the listing lacks and nothing pends fails, naming each one', () => {
     const drift = computeDrift(indexFile(), prod(), {}, []);
-    expect(drift.missing).toHaveLength(30);
+    expect(drift.missing).toHaveLength(31);
     const out = report('(default)', 'fixture', drift);
     expect(out.ok).toBe(false);
     expect(out.text).toContain(
       'x composite waitlist (COLLECTION): status ASCENDING, seatExpiresAt ASCENDING'
     );
-    expect(out.text).toContain('FAIL: 30 declared index(es) are not live in (default)');
+    expect(out.text).toContain('FAIL: 31 declared index(es) are not live in (default)');
   });
 
   it('the same gap on PENDING_INDEXES passes, in prod and in dev', () => {
     const p = computeDrift(indexFile(), prod(), {}, prodPending);
     expect([p.missing, p.stalePending]).toEqual([[], []]);
-    expect(p.pendingCreates).toHaveLength(30);
+    expect(p.pendingCreates).toHaveLength(31);
     expect(report('(default)', 'fixture', p).ok).toBe(true);
     const d = computeDrift(indexFile(), dev(), devAllow, devPending);
     expect([d.missing, d.stalePending]).toEqual([[], []]);
@@ -299,7 +300,7 @@ describe('declared but not live (#4609)', () => {
 
   it('a pending entry that is live by now fails as stale, so the list cannot outlive the gap', () => {
     const drift = computeDrift(indexFile(), deployed(prod(), '(default)'), {}, prodPending);
-    expect(drift.stalePending).toHaveLength(30);
+    expect(drift.stalePending).toHaveLength(31);
     const out = report('(default)', 'fixture', drift);
     expect(out.ok).toBe(false);
     expect(out.text).toContain('FAIL: update PENDING_INDEXES');

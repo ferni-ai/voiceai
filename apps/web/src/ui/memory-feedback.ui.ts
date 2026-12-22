@@ -19,11 +19,14 @@ import { createLogger } from '../utils/logger.js';
 import { toast } from './whisper.ui.js';
 import { t } from '../i18n/index.js';
 import * as bottomSlot from './bottom-feedback-slot.js';
+import { modalCoordinator } from '../services/modal-coordinator.service.js';
 
 const log = createLogger('MemoryFeedback');
 const SLOT_ID = 'memory-feedback';
 /** How long a prompt stays up, and how long it may wait for the bottom slot. */
 const PROMPT_LIFETIME_MS = 10_000;
+const MEMORY_FEEDBACK_COOLDOWN_MS = 5 * 60_000;
+const MAX_PROMPTS_PER_SESSION = 1;
 
 // ============================================================================
 // TYPES
@@ -66,6 +69,8 @@ export class MemoryFeedbackManager {
   private waitTimeout: ReturnType<typeof setTimeout> | null = null;
   private idCounter = 0;
   private styleElement: HTMLStyleElement | null = null;
+  private lastShownAt = 0;
+  private sessionCount = 0;
 
   constructor() {
     this.cleanupOrphanedElements();
@@ -74,9 +79,21 @@ export class MemoryFeedbackManager {
 
   /**
    * Show feedback prompt for a surfaced memory, once the bottom slot is free
-   * (one pill at a time; a newer memory replaces a waiting or showing one).
+   * (one pill at a time; never interrupts an active voice call, max once per session).
    */
   show(config: MemoryFeedbackConfig): void {
+    if (modalCoordinator.isConversationActive()) {
+      log.debug({ memoryId: config.memoryId }, 'Suppressing memory feedback during live call');
+      return;
+    }
+    const now = Date.now();
+    if (
+      this.sessionCount >= MAX_PROMPTS_PER_SESSION ||
+      (this.lastShownAt > 0 && now - this.lastShownAt < MEMORY_FEEDBACK_COOLDOWN_MS)
+    ) {
+      log.debug({ memoryId: config.memoryId }, 'Memory feedback rate-limited for session');
+      return;
+    }
     this.clearWaitTimeout();
     this.waitTimeout = setTimeout(() => {
       this.waitTimeout = null;
@@ -92,6 +109,12 @@ export class MemoryFeedbackManager {
 
   private present(config: MemoryFeedbackConfig): void {
     this.clearWaitTimeout();
+    if (modalCoordinator.isConversationActive()) {
+      bottomSlot.releaseBottomSlot(SLOT_ID);
+      return;
+    }
+    this.lastShownAt = Date.now();
+    this.sessionCount += 1;
     // Don't stack prompts - replace existing one
     if (this.activePrompt) {
       this.removePrompt();

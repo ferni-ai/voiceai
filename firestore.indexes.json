@@ -761,6 +761,14 @@
       ]
     },
     {
+      "collectionGroup": "scheduled_calls",
+      "queryScope": "COLLECTION_GROUP",
+      "fields": [
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "updatedAt", "order": "ASCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "family_checkin_schedules",
       "queryScope": "COLLECTION_GROUP",
       "fields": [
