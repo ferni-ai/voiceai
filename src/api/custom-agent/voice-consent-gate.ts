@@ -19,7 +19,6 @@ import { createLogger } from '../../utils/safe-logger.js';
 import { getFirestoreDb } from '../../utils/firestore-utils.js';
 import { firestoreVoiceConsentStore } from '../../services/stores/voice-consent-store.js';
 import type { VoiceConsentStore } from '../../services/custom-agent/index.js';
-import { speakerPrintOf } from '../../services/custom-agent/speaker-print.js';
 import { sendJson } from './helpers.js';
 
 const log = createLogger({ module: 'VoiceConsentGate' });
@@ -74,6 +73,8 @@ export async function refusedSamples(
   let refusal = await store.sampleRefusal(userId, consentId, agentId, Date.now());
   // The print costs a decode and a model run, so only for samples the consent allows
   if (!refusal && flagOn('TWIN_CONSENT_SPEAKER_MATCH')) {
+    // Loaded only with the check on: the context's index pulls in the agent stores
+    const { speakerPrintOf } = await import('../../services/custom-agent/index.js');
     const print = await speakerPrintOf(sample);
     refusal = await store.sampleRefusal(userId, consentId, agentId, Date.now(), print);
   }

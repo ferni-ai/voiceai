@@ -29,6 +29,7 @@ export {
 export { MAX_TRANSCRIBE_BYTES } from './vertex-transcribe.js';
 export type { VoiceConsentStore } from './ports/voice-consent-store.js';
 export { withTranscribeCaller } from './transcribe-budget.js';
+export { speakerPrintOf } from './speaker-print.js';
 
 /**
  * The voice consent use case wired for production: the account's display name from

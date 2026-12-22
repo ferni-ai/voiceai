@@ -18,7 +18,8 @@ const { getCustomAgent, updateAgentVoice, speakerPrintOf } = vi.hoisted(() => {
     speakerPrintOf: vi.fn(),
   };
 });
-vi.mock('../../../services/custom-agent/custom-agent-persistence-service.js', () => ({
+vi.mock('../../../services/custom-agent/custom-agent-persistence-service.js', async (real) => ({
+  ...(await real<object>()),
   getCustomAgent,
   updateAgentVoice,
 }));
