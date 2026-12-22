@@ -11,6 +11,7 @@ import { computeActionHash, hashPrefix, type ConfirmationMethod } from './action
 import { getUnifiedActionGate, type UnifiedActionGate } from './action-gate.js';
 import type { ActionReasonCode, ActionSafetyState } from './action-policy.js';
 import { classifyActionTier, type ActionChannel, type ActionTier } from './action-tiers.js';
+import { liveSafetyState } from './live-safety.js';
 
 const log = createLogger({ module: 'action-gate-bridge' });
 
@@ -22,6 +23,8 @@ interface OutboundBridgeInput {
   readonly toolId: string;
   readonly userId: string;
   readonly args: Readonly<Record<string, unknown>>;
+  /** The live call this runs on, if any: its holds are added to `safety` (live-safety.ts). */
+  readonly sessionId?: string;
   readonly safety?: ActionSafetyState;
   readonly gate?: UnifiedActionGate;
   readonly env?: Env;
@@ -110,18 +113,17 @@ const REASON_MESSAGES: Readonly<Partial<Record<ActionReasonCode, string>>> = {
     'Nothing was sent: I can only call, text or email someone after the caller confirms the exact details.',
 };
 
-export function bridgeOutboundToolCheck(input: OutboundBridgeInput): OutboundBridgeResult {
-  if (!isUnifiedActionGateEnabled(input.env)) {
-    return { delegated: false, refusal: null };
-  }
-  const gate = input.gate ?? getUnifiedActionGate();
+export async function bridgeOutboundToolCheck(
+  input: OutboundBridgeInput
+): Promise<OutboundBridgeResult> {
+  if (!isUnifiedActionGateEnabled(input.env)) return { delegated: false, refusal: null };
   const channel = inferChannel(input.toolId);
-  const proposal = gate.propose({
+  const proposal = (input.gate ?? getUnifiedActionGate()).propose({
     userId: input.userId,
     kind: input.toolId,
     channel,
     payload: input.args,
-    safety: input.safety ?? { speakerVerified: false, actorKind: 'unverified' },
+    safety: await liveSafetyState(input.userId, input.sessionId, input.safety),
   });
   log.info(
     {
@@ -134,12 +136,10 @@ export function bridgeOutboundToolCheck(input: OutboundBridgeInput): OutboundBri
     },
     'Outbound tool bridged to ActionGate'
   );
-  if (proposal.allowed) {
-    return { delegated: true, refusal: null, reasonCode: proposal.reasonCode, tier: proposal.tier };
-  }
-  const refusal =
-    REASON_MESSAGES[proposal.reasonCode] ??
-    'Nothing was sent: this action requires verified owner confirmation.';
+  const refusal = proposal.allowed
+    ? null
+    : (REASON_MESSAGES[proposal.reasonCode] ??
+      'Nothing was sent: this action requires verified owner confirmation.');
   return { delegated: true, refusal, reasonCode: proposal.reasonCode, tier: proposal.tier };
 }
 
@@ -167,7 +167,7 @@ export async function bridgeConfirmedOutboundExecution<T>(
     return { delegated: false, executed: false, refusal: null };
   const gate = input.gate ?? getUnifiedActionGate();
   const channel = inferChannel(input.toolId);
-  const safety = input.safety ?? { speakerVerified: false, actorKind: 'unverified' };
+  const safety = await liveSafetyState(input.userId, input.sessionId, input.safety);
   const proposal = gate.propose({
     userId: input.userId,
     kind: input.toolId,

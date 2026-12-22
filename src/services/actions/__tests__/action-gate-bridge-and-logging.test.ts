@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+vi.mock('../live-safety.js', () => import('./no-live-holds.js')); // no live holds
 
 const capturedLogs: Array<{ module: string; level: string; args: unknown[] }> = [];
 
@@ -39,10 +40,10 @@ describe('ActionGate bridges & zero-PII logger-spy proofs', () => {
     capturedLogs.length = 0;
   });
 
-  it('defaults UNIFIED_ACTION_GATE to off and leaves legacy paths byte-identical', () => {
+  it('defaults UNIFIED_ACTION_GATE to off and leaves legacy paths byte-identical', async () => {
     expect(isUnifiedActionGateEnabled({})).toBe(false);
 
-    const out = bridgeOutboundToolCheck({
+    const out = await bridgeOutboundToolCheck({
       toolId: 'reachOut',
       userId: 'user_fictional_01',
       args: { phoneNumber: '+15550199888', message: 'SECRET_MESSAGE_BODY_DO_NOT_LOG_9942' },
@@ -69,11 +70,11 @@ describe('ActionGate bridges & zero-PII logger-spy proofs', () => {
     expect(trust.delegated).toBe(false);
   });
 
-  it('enforces ActionGate policy across outbound, ActionEngine, and trust bridges when flag is on', () => {
+  it('enforces ActionGate policy across outbound, ActionEngine, and trust bridges when flag is on', async () => {
     const env = { UNIFIED_ACTION_GATE: 'on' };
     const gate = new UnifiedActionGate();
 
-    const calleeOut = bridgeOutboundToolCheck({
+    const calleeOut = await bridgeOutboundToolCheck({
       toolId: 'reachOut',
       userId: 'user_fictional_01',
       args: {
@@ -147,17 +148,15 @@ describe('ActionGate bridges & zero-PII logger-spy proofs', () => {
     expect(crisisRes.reasonCode).toBe('BLOCKED_ACTIVE_CRISIS');
 
     // outboundDispatchRefusal uses bridge when process.env flag is on
-    const prev = process.env.UNIFIED_ACTION_GATE;
-    process.env.UNIFIED_ACTION_GATE = 'on';
+    vi.stubEnv('UNIFIED_ACTION_GATE', 'on');
     try {
-      const refusal = outboundDispatchRefusal('reachOut', 'user_fictional_01', {
+      const refusal = await outboundDispatchRefusal('reachOut', 'user_fictional_01', {
         phoneNumber: '+15550199888',
         message: 'SECRET_MESSAGE_BODY_DO_NOT_LOG_9942',
       });
       expect(refusal).toContain('Nothing was sent');
     } finally {
-      if (prev === undefined) delete process.env.UNIFIED_ACTION_GATE;
-      else process.env.UNIFIED_ACTION_GATE = prev;
+      vi.unstubAllEnvs();
     }
 
     // Logger-spy proof: >= 1 log hit per logger module AND zero PII in logs or audit records

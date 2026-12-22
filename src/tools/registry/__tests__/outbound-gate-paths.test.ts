@@ -12,6 +12,10 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+vi.mock(
+  '../../../services/actions/live-safety.js',
+  () => import('../../../services/actions/__tests__/no-live-holds.js')
+); // no live holds
 import { resetMemoryTexts } from '../../../services/outreach/__tests__/memory-text-store.js';
 
 const edge = vi.hoisted(() => ({
@@ -178,9 +182,12 @@ describe('the Alex persona agent (legacy tool set) gets the gated tools', () => 
     const inApp = { message: 'pay rent', when: 'in 2 hours', deliveryMethod: 'in_app' };
     expect(await liveCall().run(setReminder(), inApp, 'c1')).not.toContain('NOT SENT YET');
     const legacy = { reminderText: 'pay rent', when: 'in 2 hours', contactMethod: 'sms' };
-    expect(outboundDispatchRefusal('scheduleReminder', 'user-1', legacy)).toBeNull();
+    expect(await outboundDispatchRefusal('scheduleReminder', 'user-1', legacy)).toBeNull();
     expect(
-      outboundDispatchRefusal('scheduleReminder', 'user-1', { ...legacy, contact: '2125550199' })
+      await outboundDispatchRefusal('scheduleReminder', 'user-1', {
+        ...legacy,
+        contact: '2125550199',
+      })
     ).toMatch(/^Nothing was sent/);
   });
 });
@@ -235,10 +242,12 @@ describe('the executor path refuses every outbound executor name', () => {
     openclawExecutor,
   ];
 
-  it.each(executors.map((e) => [e.domain, e] as const))('%s', (_domain, executor) => {
-    const unrefused = executor.handles.filter(
-      (name) => !NOT_OUTBOUND.has(name) && outboundDispatchRefusal(name, 'user-1') === null
+  it.each(executors.map((e) => [e.domain, e] as const))('%s', async (_domain, executor) => {
+    const outbound = executor.handles.filter((name) => !NOT_OUTBOUND.has(name));
+    const refusals = await Promise.all(
+      outbound.map((name) => outboundDispatchRefusal(name, 'user-1'))
     );
+    const unrefused = outbound.filter((_name, i) => refusals[i] === null);
     expect(unrefused, 'these reach someone: refuse them or classify them').toEqual([]);
   });
 });
