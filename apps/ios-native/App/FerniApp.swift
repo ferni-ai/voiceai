@@ -247,7 +247,7 @@ final class AppModel {
         if let uid {
             consent.forget(uid: uid); sensorConsent.forget(uid: uid)
             CheckInAsk().forget(uid: uid)
-            PlayDelightCleanup.forget(uid: uid)
+            PlayDelightCleanup.forget(uid: uid); forgetVoipCoachingRing(uid: uid)
         }
         AccountDeletion.localKeys.forEach(UserDefaults.standard.removeObject(forKey:))
         forgetPerson()
@@ -366,19 +366,19 @@ final class AppModel {
         let uid = account.user?.uid
         let wasOptedIn = uid.map { push.hasOptedIn($0) } ?? false
         let previousRecipientTag = push.binding.owner == uid ? push.binding.recipientTag : nil
-        if let uid { await push.unbindBeforeSignOut(uid: uid) } // while still them
+        if let uid { await push.unbindBeforeSignOut(uid: uid); await unbindVoipCoachingRingBeforeSignOut(uid: uid) } // while still them
         let signedOut = await account.signOut()
         guard signedOut else {
             // #2868 item 1: failed sign-out keeps this person signed in, so keep their
             // consent, memory and push opt-in (including recipientTag) intact.
             if let uid, wasOptedIn, account.user?.uid == uid {
-                await push.restoreAfterFailedSignOut(uid: uid, recipientTag: previousRecipientTag)
+                await push.restoreAfterFailedSignOut(uid: uid, recipientTag: previousRecipientTag); syncVoipCoachingRing(uid: uid)
             }
             return
         }
         if let uid {
             consent.forget(uid: uid); sensorConsent.forget(uid: uid)
-            PlayDelightCleanup.forget(uid: uid)
+            PlayDelightCleanup.forget(uid: uid); forgetVoipCoachingRing(uid: uid)
         }
         forgetPerson()
     }
@@ -387,7 +387,7 @@ final class AppModel {
     func accountChanged(from old: String?, to uid: String?) {
         consent.use(uid: uid); sensorConsent.use(uid: uid)
         // At launch and on every change: the token is bound to this person only if they said yes.
-        Task { await push.reconcile(uid: uid) }
+        Task { await push.reconcile(uid: uid); syncVoipCoachingRing(uid: uid) }
         guard old != nil, old != uid else { return } // first launch keeps what's loading
         forgetPerson()
         Task {
