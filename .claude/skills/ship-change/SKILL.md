@@ -59,7 +59,11 @@ instead of overriding. Only for a genuinely atomic change: push with
 - Remove the worktree: `git worktree remove .claude/worktrees/<slug>`.
 
 ## If CI is red
-Read the failing job's log (`gh run view <id> --log-failed`) before changing
-anything. If several PRs fail the same way, the cause is on main: look for an
+Ask the PR doctor first; it uses no runner:
+`node --experimental-strip-types scripts/ci/pr-doctor.ts <pr>` (or `--all`). It
+names the cause (OUTDATED, REGENERATE, REAL_FAILURE, RERUN, CONFLICT, or waiting
+on the verifier or a lane approval) and the one next step. An OUTDATED PR needs
+main merged in, not a code change. Then read the failing job's log
+(`gh run view <id> --log-failed`) before changing anything. If several PRs fail the same way, the cause is on main: look for an
 existing `ci-health` issue (or open one), fix it once in its own PR, and then
 update affected branches (see `AGENTS.md` rule 9 and `docs/agent/operating-model.md`).
