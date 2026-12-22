@@ -35,6 +35,10 @@ const BASE = argValue('--base', 'https://ferni-ui-dev-1031920444452.us-central1.
 const PROJECT = argValue('--project', 'johnb-2025');
 const KEEP = args.includes('--keep');
 const API_KEY = process.env.FIREBASE_WEB_API_KEY;
+if (process.platform !== 'darwin') {
+  console.error('Needs macOS: the consent and sample are spoken with `say` and `afconvert`');
+  process.exit(2);
+}
 if (!API_KEY) {
   console.error('FIREBASE_WEB_API_KEY is not set (the public web config apiKey)');
   process.exit(2);
@@ -103,6 +107,15 @@ try {
   });
   if (!idToken) throw new Error('sign-in failed');
 
+  // The web app saves a profile (bogle_users/{uid}) before anything else; without one the
+  // consent store reads the account as erased and refuses to write
+  const profile = await api('PUT', '/api/account/profile', { name: displayName });
+  note('profile saved', profile.status < 300, {
+    status: profile.status,
+    error: profile.json?.error,
+  });
+  if (profile.status >= 300) throw new Error('profile save failed');
+
   const created = await api('POST', '/api/custom-agents', {
     name: 'Grandpa Test',
     type: 'legacy',
@@ -122,7 +135,7 @@ try {
     error: started.json?.error,
     statementWords: started.json?.text?.split(/\s+/).length,
   });
-  if (!consentId) throw new Error('consent start failed');
+  if (!consentId || typeof started.json?.text !== 'string') throw new Error('consent start failed');
 
   const verified = await api(
     'POST',
