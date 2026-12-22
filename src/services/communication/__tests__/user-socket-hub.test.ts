@@ -28,7 +28,10 @@ let shutdown: (() => void) | null = null;
 
 afterEach(async () => {
   shutdown?.();
-  await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()));
+  await new Promise<void>((resolve) => {
+    if (server) server.close(() => resolve());
+    else resolve();
+  });
   server = null;
 });
 
@@ -54,7 +57,9 @@ async function start() {
   server = s;
   hub.init(s);
   shutdown = () => hub.shutdown(true);
-  await new Promise<void>((resolve) => s.listen(0, '127.0.0.1', resolve));
+  await new Promise<void>((resolve) => {
+    s.listen(0, '127.0.0.1', resolve);
+  });
   const url = `ws://127.0.0.1:${(s.address() as AddressInfo).port}/ws/test`;
   return { hub, calls, url };
 }
