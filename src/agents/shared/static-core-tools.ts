@@ -13,8 +13,8 @@ import {
   forbiddenToolsFor,
   withoutForbiddenTools,
 } from '../../tools/orchestrator/persona-tool-policy.js';
-import { isFindableTool } from '../../tools/dynamic-loader/findable-domains.js';
-import type { FoundTool, ToolPinner } from '../../tools/retrieval/find-tools-tool.js';
+import { isFindableTool } from '../../tools/index.js';
+import type { FoundTool, ToolPinner } from '../../tools/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { updateAgentTools } from './tool-updater.js';
 import type { UserData } from './types.js';

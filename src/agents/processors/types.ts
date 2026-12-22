@@ -18,7 +18,7 @@ import type { PersonaConfig } from '../../personas/types.js';
 import type { ConversationAnalysis, SessionServices } from '../../services/index.js';
 import type { UserData } from '../shared/types.js';
 import type { CrisisSubject } from '../safety/crisis-guard.js';
-import type { HolisticContextSummary } from '../../tools/semantic-router/types.js';
+import type { HolisticContextSummary } from '../../tools/index.js';
 // Import TrackedInjection from the feedback module (Phase 1 BTH)
 import type { TrackedInjection } from '../../intelligence/feedback/index.js';
 

@@ -13,7 +13,7 @@
  */
 import { llm } from '@livekit/agents';
 
-import { THIRD_PARTY_TOOLS } from '../../tools/registry/outbound-gate.js';
+import { THIRD_PARTY_TOOLS } from '../../tools/index.js';
 import { isSyntheticUserId } from '../../utils/synthetic-user.js';
 
 /** Whether this session's caller may be offered tools that reach other people. */
