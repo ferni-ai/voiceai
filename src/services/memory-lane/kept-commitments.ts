@@ -49,7 +49,7 @@ export function keptMemoryId(commitmentId: string): string {
  * Milliseconds from a number, a date string, a Date or a Firestore Timestamp.
  * Undefined for anything else, so an unparseable time never counts as kept.
  */
-function toMillis(value: unknown): number | undefined {
+export function toMillis(value: unknown): number | undefined {
   let ms: unknown = value;
   if (typeof value === 'string') ms = Date.parse(value);
   else if (value instanceof Date) ms = value.getTime();
