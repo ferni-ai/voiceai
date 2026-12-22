@@ -11,8 +11,8 @@
  * node-code-no-firebase-client.test.ts, ejecting the innocent PRs queued behind it.
  *
  * A test counts when its source both enumerates files and reaches past its own
- * folder to the repo root. scripts/ci/ and src/__tests__/decisions/ are left out:
- * ci.yml already runs both on every PR. About 105 files, 30-90 s on one runner.
+ * folder. scripts/ci/ and src/__tests__/decisions/ are left out: ci.yml already runs
+ * both on every PR. About 115 files.
  *
  * Usage: node --experimental-strip-types scripts/ci/repo-scanner-tests.ts [--run]
  *   prints the files, or with --run hands them to vitest (unit config).
@@ -23,25 +23,26 @@ import { readFileSync } from 'node:fs';
 /** Lists, walks or globs files. */
 const ENUMERATES = /readdirSync|globSync|readdir\(|ls-files|'git'|walk[A-Za-z]*\(/;
 /**
- * Reaches past the test's own folder (a root, src/, a parent two up, a cwd-relative source
- * folder), not just a fixture beside the test. Verifier, 2026-12-22: `SRC = join(__dirname,
- * '..', '..')` and `readdirSync('src/services/safety')` (a cwd-relative path) walk the tree as much as ROOT does.
+ * Reaches past the test's own folder, not just a fixture beside it: the repo root
+ * (cwd, ROOT, `../../..`, git), a parent of the test's folder (`join(__dirname, '..', …)`,
+ * `join(__dirname, '../..')`, `new URL('../bundles', import.meta.url)`, a SRC constant), or
+ * a top-level folder named as a cwd-relative value (`walk('src')`, `['src/services/safety']`).
+ * A relative import or `vi.mock('../../x')` alone doesn't count: it is an import edge.
  */
 const REACHES_ROOT = new RegExp(
   [
-    String.raw`process\.cwd\(\)`,
-    String.raw`repoRoot|REPO_ROOT|\bROOT\b|\bSRC\b`,
-    String.raw`\.\.\/\.\.`,
-    String.raw`__dirname,\s*['"]\.\.['"]`,
-    String.raw`ls-files|rev-parse`,
-    String.raw`['"](?:src|scripts|apps|packages|tests|docs|\.github)\/[\w@./-]*['"]`,
+    String.raw`process\.cwd\(\)|repoRoot|REPO_ROOT|\bROOT\b|\.\.\/\.\.\/\.\.|ls-files|rev-parse`,
+    String.raw`,\s*['"\x60]\.\.(?:['"\x60]|\/)`,
+    String.raw`new URL\(\s*['"\x60]\.\.\/`,
+    String.raw`\bSRC(?:_ROOT|_DIR)?\b`,
+    String.raw`[(\[,=]\s*['"\x60](?:src|scripts|apps|packages|\.github|e2e|design-system)(?:\/|['"\x60])`,
   ].join('|')
 );
-/** Unit test files (vitest.config.unit.ts includes; vitest drops any it excludes). */
+/** Unit test files (vitest.config.unit.ts includes). */
 const UNIT_TEST =
   /^(src\/.*__tests__\/.*\.test\.ts|scripts\/.*__tests__\/.*\.test\.(ts|mjs)|scripts\/.*\.test\.mjs)$/;
-/** What vitest.config.unit.ts excludes from those (emulator, integration, src/tests but voice-eval). */
-const NOT_UNIT = /\.emulator\.test\.|\.integration\.test\.ts$|^src\/tests\/(?!voice-eval\/)/;
+/** What vitest.config.unit.ts excludes from those; vitest would drop them anyway. */
+const UNIT_EXCLUDED = /\.(emulator|integration)\.test\.|\/e2e\/|^src\/tests\/(?!voice-eval\/)/;
 /** Run on every PR by their own ci.yml steps already. */
 const ALREADY_RUN = /^(scripts\/ci\/|src\/__tests__\/decisions\/)/;
 
@@ -53,7 +54,7 @@ export function isRepoScanner(source: string): boolean {
 /** The repo-scanning unit test files among `paths`, read through `read`. */
 export function repoScannerTests(paths: string[], read: (path: string) => string): string[] {
   return paths
-    .filter((p) => UNIT_TEST.test(p) && !NOT_UNIT.test(p) && !ALREADY_RUN.test(p))
+    .filter((p) => UNIT_TEST.test(p) && !UNIT_EXCLUDED.test(p) && !ALREADY_RUN.test(p))
     .filter((p) => isRepoScanner(read(p)))
     .sort();
 }
