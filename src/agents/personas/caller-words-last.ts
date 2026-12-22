@@ -42,15 +42,17 @@ function lastWordsOf(words: string): string {
 }
 
 /**
- * The reminder, ending on the caller's words. Unchanged when the flag is off, when there is no
- * reminder (nothing buries the words), or when there are no words (a tool round or a silence).
+ * The reminder, ending on the caller's words. Unchanged when the flag is off, on a `careful` turn
+ * (crisis guidance or a pending escalation), when there is no reminder (nothing buries the words),
+ * or when there are no words (a tool round or a silence).
  */
 export function withCallerWordsLast(
   reminder: string,
   words: string,
+  careful = false,
   env: Env = process.env
 ): string {
-  if (!reminder || !callerWordsLastOn(env)) return reminder;
+  if (careful || !reminder || !callerWordsLastOn(env)) return reminder;
   const said = lastWordsOf(words);
   if (!said) return reminder;
   return (
