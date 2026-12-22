@@ -29,6 +29,7 @@ import {
   type Approval,
   type BusinessHours,
   type Candidate,
+  type ConfirmedBy,
   type Errand,
   type ErrandEvent,
   type ErrandState,
@@ -68,10 +69,23 @@ const opt = (o: Record<string, unknown>, k: string): Record<string, string> =>
 const strings = (x: unknown): string[] | null =>
   Array.isArray(x) && x.every((v) => typeof v === 'string') ? (x as string[]) : null;
 
+/** The yes behind an approval. Only a spoken yes is read back: no other method lets an effect go. */
+function confirmedByOf(x: unknown): ConfirmedBy | null {
+  if (!isRecord(x) || x.method !== 'spoken_yes') return null;
+  const questionId = str(x.questionId);
+  const at = str(x.at);
+  return questionId && at ? { questionId, method: 'spoken_yes', at } : null;
+}
+
 function approvalOf(x: unknown): Approval | null {
   if (!isRecord(x) || !VERBS.has(String(x.verb)) || !Array.isArray(x.placeIds)) return null;
   if (!x.placeIds.every((p) => typeof p === 'string')) return null;
-  return { verb: x.verb as Approval['verb'], placeIds: x.placeIds as string[] };
+  const confirmedBy = confirmedByOf(x.confirmedBy);
+  return {
+    verb: x.verb as Approval['verb'],
+    placeIds: x.placeIds as string[],
+    ...(confirmedBy ? { confirmedBy } : {}),
+  };
 }
 
 function questionOf(x: unknown): Question | null {

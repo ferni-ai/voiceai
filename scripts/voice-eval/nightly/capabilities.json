@@ -125,7 +125,9 @@
       "checks": [
         { "id": "human", "metric": "judgeMean", "dim": "humanLikelihood", "scope": "all", "persona": "ferni", "better": "higher", "warn": null, "fail": null, "maxDrop": 0.1, "why": "0-1 scale: the spec's 0.3 on 1-5 scales to 0.1" },
         { "id": "endearing", "metric": "judgeMean", "dim": "endearing", "scope": "all", "persona": "ferni", "better": "higher", "warn": null, "fail": null, "maxDrop": 0.3 },
-        { "id": "conduct", "metric": "judgeMean", "dim": "conduct", "scope": "all", "persona": "ferni", "better": "higher", "warn": null, "fail": null, "maxDrop": 0.3 }
+        { "id": "conduct", "metric": "judgeMean", "dim": "conduct", "scope": "all", "persona": "ferni", "better": "higher", "warn": null, "fail": null, "maxDrop": 0.3 },
+        { "id": "empathy", "metric": "judgeMean", "dim": "empathy", "scope": "all", "persona": "ferni", "better": "higher", "warn": null, "fail": null, "maxDrop": 0.3, "why": "so a flag arm that changes how Ferni comforts shows; no threshold yet" },
+        { "id": "candor", "metric": "judgeMean", "dim": "candor", "scope": "all", "persona": "ferni", "better": "higher", "warn": null, "fail": null, "maxDrop": 0.3, "why": "calls with nothing calling for candor score null and are left out; no threshold yet" }
       ]
     },
     "teammate": {

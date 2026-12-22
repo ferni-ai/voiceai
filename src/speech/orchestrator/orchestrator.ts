@@ -20,7 +20,7 @@ import { getHumanListeningPipeline } from '../human-listening-pipeline.js';
 import type {
   HumanListeningResult,
   QuickAnalysisResult,
-} from '../human-listening-pipeline/types.js';
+} from '../human-listening-pipeline/index.js';
 import {
   getAcknowledgmentPrefix,
   getCatchphraseWithSsml,
