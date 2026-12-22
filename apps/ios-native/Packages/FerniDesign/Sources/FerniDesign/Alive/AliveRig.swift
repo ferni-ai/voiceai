@@ -40,7 +40,7 @@ public final class AliveRig {
     public var reading = false
     /// Feature gate mirroring ALIVE_GUEST_REACTIONS (off by default for strict parity).
     public var guestReactionsEnabled = false
-    /// Opt-in 2nd-order audio-envelope spring presence (off by default for strict parity).
+    /// Avatar scale follows the live voice level (`IOS_AUDIO_ENVELOPE_SPRING`, off by default).
     public var audioEnvelopeSpringEnabled = false
     /// True while the caller is actively speaking (damps musical sway and drops guest reactions).
     public var isUserSpeaking = false
@@ -87,7 +87,7 @@ public final class AliveRig {
     private var time = 0.0
     private var rng: SplitMix
     private var env = 0.0, lastOnset = -1.0
-    private var audioSpring = AudioEnvelopeSpring()
+    private(set) var audioSpring = AudioEnvelopeSpring()
     private var blink = 0.0, blinkFrom = 0.0, blinkPlan: [(at: Double, dur: Double, to: Double)] = [], blinkSeg: (at: Double, dur: Double, to: Double)?
     private var nextBlink = 2.5, nextSaccade = 0.0, nextNod = 0.0
     private var gazeTarget = SIMD2<Double>(0, 0)
@@ -373,7 +373,7 @@ public final class AliveRig {
                 isSpeaking: activity == .speaking,
                 reduceMotion: reduceMotion || still,
                 isSuppressed: isSuppressed
-            )
+            ).scaleDelta
             : 0
         stepMusicSway(dt, m: m)
         self[.scale].t = 1 + (face.scale - 1) * m + audioScaleDelta

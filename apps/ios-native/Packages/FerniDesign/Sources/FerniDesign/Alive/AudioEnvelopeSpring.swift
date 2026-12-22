@@ -1,33 +1,86 @@
 import Foundation
 
-/// Second-order damped spring solver that translates live voice RMS amplitude
-/// into organic living-presence scale modulation, synced with the `organic` spring
-/// in `design-system/tokens/physics.json` (stiffness = 200, damping = 22, mass = 1.2).
+/// Mirror of `IOS_AUDIO_ENVELOPE_SPRING` (off by default). Reads the
+/// `FerniAudioEnvelopeSpring` Info.plist key, the same way `LivingCraftFlag` does.
+public enum AudioEnvelopeSpringFlag: Sendable {
+    public static let infoKey = "FerniAudioEnvelopeSpring"
+
+    public static func isOn(_ info: [String: Any]? = Bundle.main.infoDictionary) -> Bool {
+        (info?[infoKey] as? String) == "YES" || (info?[infoKey] as? Bool) == true
+    }
+}
+
+/// Avatar voice presence driven by the live speech level: three damped springs
+/// (scale, glow, inhale) stepped at a fixed substep, the model web and Android use too.
 ///
-/// Strictly clamps to calm neutral (`0`) whenever Reduce Motion or Crisis /
-/// Suppression Hold is active.
+/// The constants are `physics.audioEnvelope` in `design-system/tokens/physics.json`;
+/// `src/config/__tests__/native-audio-envelope-spring.test.ts` fails if they drift.
+///
+/// Reduce Motion and the crisis/suppression hold return it to rest at once and
+/// report exactly zero.
 public struct AudioEnvelopeSpring: Equatable, Sendable {
-    public static let stiffness: Double = 200
-    public static let damping: Double = 22
-    public static let mass: Double = 1.2
+    public static let scaleStiffness: Double = 220
+    public static let scaleDamping: Double = 26
+    public static let glowStiffness: Double = 140
+    public static let glowDamping: Double = 22
+    public static let inhaleStiffness: Double = 180
+    public static let inhaleDamping: Double = 24
     public static let maxScaleDelta: Double = 0.032
     public static let inhaleImpulseVelocity: Double = 0.24
+    public static let substepSeconds: Double = 1.0 / 120.0
+    public static let maxDtSeconds: Double = 0.05
+    public static let settleEpsilon: Double = 0.0005
 
-    public private(set) var displacement: Double = 0
-    public private(set) var velocity: Double = 0
-    private var previousRms: Double = 0
+    /// One frame's output. `scaleDelta` is added to the avatar's scale.
+    public struct Snapshot: Equatable, Sendable {
+        public let scaleDelta: Double
+        public let glow: Double
+        public let inhale: Double
+        public let settled: Bool
+    }
+
+    struct Channel: Equatable, Sendable {
+        let stiffness: Double
+        let damping: Double
+        var position = 0.0
+        var velocity = 0.0
+        var target = 0.0
+
+        mutating func step(_ h: Double) {
+            let accel = -stiffness * (position - target) - damping * velocity
+            velocity += accel * h
+            position += velocity * h
+        }
+
+        var settled: Bool {
+            abs(position - target) < AudioEnvelopeSpring.settleEpsilon
+                && abs(velocity) < AudioEnvelopeSpring.settleEpsilon
+        }
+
+        mutating func rest() {
+            position = 0
+            velocity = 0
+            target = 0
+        }
+    }
+
+    private var scale = Channel(stiffness: scaleStiffness, damping: scaleDamping)
+    private var glow = Channel(stiffness: glowStiffness, damping: glowDamping)
+    private var inhale = Channel(stiffness: inhaleStiffness, damping: inhaleDamping)
+    private var speaking = false
 
     public init() {}
 
-    /// Reset to calm neutral rest state.
+    /// Back to calm neutral: every spring at rest, not speaking.
     public mutating func reset() {
-        displacement = 0
-        velocity = 0
-        previousRms = 0
+        scale.rest()
+        glow.rest()
+        inhale.rest()
+        speaking = false
     }
 
-    /// Advance the damped spring by `dt` seconds given gated RMS `voiceLevel` (`0...1`).
-    /// Returns the clamped scale delta in `[-maxScaleDelta, +maxScaleDelta]`.
+    /// Advance by `dt` seconds with the live `voiceLevel` (`0...1`; anything else counts as 0).
+    /// The inhale kicks once when speaking starts; when speaking stops every spring settles to 0.
     @discardableResult
     public mutating func step(
         voiceLevel: Double,
@@ -35,26 +88,36 @@ public struct AudioEnvelopeSpring: Equatable, Sendable {
         isSpeaking: Bool,
         reduceMotion: Bool,
         isSuppressed: Bool
-    ) -> Double {
+    ) -> Snapshot {
         if reduceMotion || isSuppressed {
             reset()
-            return 0
+            return snapshot
         }
-        let clampedDt = min(0.05, max(0, dt))
-        let rms = isSpeaking && voiceLevel.isFinite ? min(1, max(0, voiceLevel)) : 0
-        let target = rms * Self.maxScaleDelta
-
-        // Micro-inhale onset impulse on crisp speech attack
-        if isSpeaking && rms - previousRms > 0.14 && rms > 0.25 {
-            velocity += Self.inhaleImpulseVelocity * Self.maxScaleDelta
+        if isSpeaking != speaking {
+            speaking = isSpeaking
+            if isSpeaking { inhale.velocity += Self.inhaleImpulseVelocity }
         }
-        previousRms = rms
+        let level = speaking && voiceLevel.isFinite ? min(1, max(0, voiceLevel)) : 0
+        scale.target = level * Self.maxScaleDelta
+        glow.target = level
 
-        // Semi-implicit Euler integration of m*x'' + d*x' + k*(x - target) = 0
-        let accel = (-Self.stiffness * (displacement - target) - Self.damping * velocity) / Self.mass
-        velocity += accel * clampedDt
-        displacement += velocity * clampedDt
-        displacement = min(Self.maxScaleDelta, max(-Self.maxScaleDelta, displacement))
-        return displacement
+        var remaining = dt.isFinite ? min(Self.maxDtSeconds, max(0, dt)) : 0
+        while remaining > 0 {
+            let h = min(Self.substepSeconds, remaining)
+            scale.step(h)
+            glow.step(h)
+            inhale.step(h)
+            remaining -= h
+        }
+        return snapshot
+    }
+
+    public var snapshot: Snapshot {
+        Snapshot(
+            scaleDelta: min(Self.maxScaleDelta, max(-Self.maxScaleDelta, scale.position)),
+            glow: min(1, max(0, glow.position)),
+            inhale: min(1, max(0, inhale.position)),
+            settled: scale.settled && glow.settled && inhale.settled
+        )
     }
 }
