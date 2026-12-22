@@ -640,16 +640,3 @@ export const toggleCheckinToolDef: ToolDefinition = {
   tags: ['family', 'scheduling', 'calls', 'pause', 'resume'],
   create: (ctx: ToolContext) => llm.tool(createToggleCheckinTool(ctx)),
 };
-
-// ============================================================================
-// EXPORTS
-// ============================================================================
-
-export function getToolDefinitions(): ToolDefinition[] {
-  return [
-    scheduleFamilyCheckinToolDef,
-    listFamilyCheckinsToolDef,
-    getCheckinStatusToolDef,
-    toggleCheckinToolDef,
-  ];
-}

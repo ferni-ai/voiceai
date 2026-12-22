@@ -59,7 +59,9 @@ export type AvatarMotionKind =
   /** The speaking system's body squash and halo swell with Ferni's voice. */
   | 'voicePulse'
   /** Presence's idle moves between turns: small tilts, weight shifts and head turns. */
-  | 'idleMove';
+  | 'idleMove'
+  /** Mood acting: the head leaning, tilting, hopping or sinking with each mood. */
+  | 'moodPosture';
 
 /** The kinds that still play while the crisis face is held. */
 const CALM_DURING_HOLD: ReadonlySet<AvatarMotionKind> = new Set(['blink', 'drawCloser']);
