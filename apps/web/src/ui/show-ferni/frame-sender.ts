@@ -29,7 +29,7 @@ export interface FrameRoom {
       mimeType: string;
       totalSize: number;
       attributes: Record<string, string>;
-      destinationIdentities?: string[];
+      destinationIdentities: string[];
     }): Promise<ByteWriter>;
   };
 }
@@ -69,19 +69,19 @@ export async function captureFrame(video: HTMLVideoElement): Promise<Uint8Array 
   return null;
 }
 
-/** Send one JPEG frame to the room on the vision topic. */
+/** Send one JPEG frame on the vision topic, to the agent only (never the room at large). */
 export async function sendFrame(
   room: FrameRoom,
   bytes: Uint8Array,
   source: FrameSource,
-  agentIdentity?: string
+  agentIdentity: string
 ): Promise<void> {
   const writer = await room.localParticipant.streamBytes({
     topic: VISION_FRAME_TOPIC,
     mimeType: 'image/jpeg',
     totalSize: bytes.length,
     attributes: { source },
-    ...(agentIdentity && { destinationIdentities: [agentIdentity] }),
+    destinationIdentities: [agentIdentity],
   });
   await writer.write(bytes);
   await writer.close();

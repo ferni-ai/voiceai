@@ -69,13 +69,14 @@ describe('frame sender', () => {
 
   it('sends one JPEG on the vision topic with its source', async () => {
     const room = fakeRoom();
-    await sendFrame(room, new Uint8Array([1, 2, 3]), 'screen');
+    await sendFrame(room, new Uint8Array([1, 2, 3]), 'screen', 'agent-AJ_1');
     expect(room.sent).toHaveLength(1);
     expect(room.sent[0]?.options).toMatchObject({
       topic: VISION_FRAME_TOPIC,
       mimeType: 'image/jpeg',
       totalSize: 3,
       attributes: { source: 'screen' },
+      destinationIdentities: ['agent-AJ_1'],
     });
     expect(room.sent[0]?.closed).toBe(true);
   });
