@@ -2,10 +2,10 @@
  * When the caller denies something Ferni just brought up from memory, recall
  * stops serving it.
  *
- * Seth's prod call (2026-10-12): a dev call misheard him ("Night Owl's
+ * A prod call: an earlier call misheard the caller ("Night Owl's
  * contracts"), the summary kept "working late on contracts" and a follow-up
  * "How did the contract wrangling turn out?", and on the next call Peter asked
- * "How did those contracts end up looking?". Seth said "What contracts?". The
+ * "How did those contracts end up looking?". The caller said "What contracts?". The
  * false memory stayed, and was served again.
  *
  * Two shapes are read, each only against the reply just before it, and only
