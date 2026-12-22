@@ -419,50 +419,8 @@ export function calculateRemainingInstances(
   return calculations[eventType] || { count: 0, wisdom: '' };
 }
 
-// ============================================================================
-// SUPERHUMAN MOMENT GENERATOR
-// ============================================================================
-
-/**
- * Generate a superhuman mortality insight for Nayan
- *
- * Used in context injection to provide perspective
- */
-export function generateSuperhumanMortalityMoment(
-  lifeExpectancy: LifeExpectancyResult,
-  currentTopic?: string
-): string | null {
-  const { timeRemaining, context } = lifeExpectancy;
-
-  // Topic-specific moments
-  if (currentTopic?.toLowerCase().includes('procrastinat')) {
-    return `You have ${timeRemaining.tuesdays.toLocaleString()} Tuesdays left. Is "I'll do it later" really what you want to say ${Math.round(timeRemaining.tuesdays / 52)} years from now?`;
-  }
-
-  if (
-    currentTopic?.toLowerCase().includes('parent') ||
-    currentTopic?.toLowerCase().includes('family')
-  ) {
-    return `Time with family is countable. Finite. Knowable. What would you say if you knew exactly how many conversations were left?`;
-  }
-
-  if (currentTopic?.toLowerCase().includes('someday')) {
-    return `"Someday" does not exist. There are only ${timeRemaining.days.toLocaleString()} days. Today is one of them.`;
-  }
-
-  // Random profound moment
-  const moments = [
-    `You have ${timeRemaining.summers} more summers. Not infinite. Countable. How will you spend them?`,
-    `${timeRemaining.fullMoons} more full moons. The ancients tracked these. Do you even notice them?`,
-    context,
-  ];
-
-  return moments[Math.floor(Math.random() * moments.length)];
-}
-
 export default {
   calculateLifeExpectancy,
   generateMortalityPerspective,
   calculateRemainingInstances,
-  generateSuperhumanMortalityMoment,
 };
