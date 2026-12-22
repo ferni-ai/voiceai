@@ -333,28 +333,35 @@ Parameters:
           };
         }
 
-        // Create the coordinated reminder
-        const { createReminder } =
-          await import('../../../services/scheduling/reminder-scheduler.js');
+        // Create the coordinated reminder through UnifiedActionGate
+        const { createGatedReminder } = await import('../../../services/actions/index.js');
 
         // Get sponsor's timezone from their profile (fallback to UTC for international support)
         const { getUserContactInfo } = await import('../../../services/outreach/user-contact.js');
         const sponsorContact = await getUserContactInfo(callContext.sponsorUserId);
         const sponsorTimezone = sponsorContact?.timezone || 'Etc/UTC';
 
-        const reminder = await createReminder({
-          userId: callContext.sponsorUserId,
-          message: reminderMessage,
-          context: `Reminder from ${identity.displayName} (${identity.relationship})`,
-          scheduledFor: parsedTime,
-          timezone: sponsorTimezone,
-          deliveryMethod: 'voice_message', // Ferni will deliver it verbally
-          deliveryAddress: '', // Not needed for voice delivery
-          createdBy: 'ferni',
-          sourceIdentityId: callContext.sponsoredIdentityId,
-          sourceIdentityName: identity.displayName,
-          sourceRelationship: identity.relationship,
-        });
+        const reminder = await createGatedReminder(
+          {
+            userId: callContext.sponsorUserId,
+            message: reminderMessage,
+            context: `Reminder from ${identity.displayName} (${identity.relationship})`,
+            scheduledFor: parsedTime,
+            timezone: sponsorTimezone,
+            deliveryMethod: 'voice_message', // Ferni will deliver it verbally
+            deliveryAddress: '', // Not needed for voice delivery
+            createdBy: 'ferni',
+            sourceIdentityId: callContext.sponsoredIdentityId,
+            sourceIdentityName: identity.displayName,
+            sourceRelationship: identity.relationship,
+          },
+          {
+            safety: {
+              speakerVerified: false,
+              actorKind: 'guest',
+            },
+          }
+        );
 
         log.info(
           {

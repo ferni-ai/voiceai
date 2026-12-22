@@ -2,5 +2,5 @@
 ## Capabilities (call the owner through its entry; `pnpm quality:decisions` fails a second owner)
 | Capability | Question | Owner | Entry | Status | Owner paths | Second-owner fingerprints |
 | --- | --- | --- | --- | --- | --- | --- |
-| reminder-store | Who puts a reminder on the schedule? | `src/services/scheduling/reminder-scheduler.ts#createReminder` (L3 agency) | none yet (#3958) | provisional until #3958: one reminder writer the deliver-reminders job reads; every "later" tool calls it (assistant-core P2) | `src/services/scheduling/reminder-scheduler.ts` | `second owner: /(?:create\|schedule\|set\|save)\w*Reminder/` |
+| reminder-store | Who puts a reminder on the schedule? | `src/services/scheduling/reminder-scheduler.ts#createReminder` (L3 agency) | none yet (#3958) | provisional until #3958: one reminder writer the deliver-reminders job reads; every "later" tool calls it (assistant-core P2) | `src/services/scheduling/reminder-scheduler.ts`, `src/services/actions/action-gate.ts` | `second owner: /(?:create\|schedule\|set\|save)\w*Reminder/` |
 <!-- capabilities:end -->
