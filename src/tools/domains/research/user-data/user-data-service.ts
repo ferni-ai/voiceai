@@ -623,7 +623,7 @@ async function loadRiskEvents(userId: string): Promise<RiskEvent[]> {
   }
 }
 
-async function getUserCrisisHistory(userId: string): Promise<{
+export async function getUserCrisisHistory(userId: string): Promise<{
   totalEvents: number;
   panicSellCount: number;
   heldCount: number;
