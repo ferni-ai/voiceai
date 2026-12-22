@@ -149,8 +149,9 @@ Verified" on a PR page is not verification; the evidence is that app's
 **Purpose:** Take a PR out of the merge queue when it loses its verification while queued.
 The queue's Lead Verified run judges every PR in a group, so one queued PR with a later
 FAIL fails every group that holds it (#5834, 2026-12-21, about 7 hours). On a PR comment
-containing `FAIL`, it runs main's `lead-verified.ts` (enforced) for that PR and, if the head
-is not verified and the PR is queued, calls `dequeuePullRequest`. Only this job has a write
+containing `FAIL`, it runs main's `lead-verified.ts` (report-only) for that PR and, only on an
+explicit NOT_VERIFIED verdict (never on an evaluator ERROR) for a queued PR, calls
+`dequeuePullRequest`. Off switch: repo variable `DEQUEUE_ON_VERIFIER_FAIL=off`. Only this job has a write
 token; it checks out main's `scripts/ci` only. Tests: `scripts/ci/__tests__/dequeue-on-verifier-fail.test.ts`.
 
 **How a verifier marks a PR verified.** Verify the PR's current head, then run (as the

@@ -22,7 +22,8 @@ concurrency:
 jobs:
   dequeue:
     name: Dequeue a PR that lost its verification
-    if: github.event.issue.pull_request && contains(github.event.comment.body, 'FAIL')
+    # Off switch: repo variable DEQUEUE_ON_VERIFIER_FAIL=off.
+    if: github.event.issue.pull_request && contains(github.event.comment.body, 'FAIL') && vars.DEQUEUE_ON_VERIFIER_FAIL != 'off'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -44,13 +45,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.issue.number }}
-          LEAD_VERIFIED_ENFORCE: '1'
           LEAD_VERIFIED_AUTHORS: ferni-verifier[bot]
+        # Report-only run (no LEAD_VERIFIED_ENFORCE): an evaluator ERROR (a GitHub API hiccup,
+        # say) must never read as "not verified" and pull a verified PR out of the queue.
+        # Only an explicit NOT_VERIFIED verdict for this PR dequeues it.
         run: |
-          if node --experimental-strip-types scripts/ci/lead-verified.ts; then
-            echo "verified=true" >> "$GITHUB_OUTPUT"
-          else
+          out=$(node --experimental-strip-types scripts/ci/lead-verified.ts 2>&1) || true
+          printf '%s\n' "$out"
+          if printf '%s\n' "$out" | grep -Eq "PR #${PR_NUMBER} [0-9a-f]*: NOT_VERIFIED:"; then
             echo "verified=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "verified=unknown-or-true" >> "$GITHUB_OUTPUT"
           fi
       - name: Take it out of the merge queue
         if: steps.verdict.outputs.verified == 'false'
