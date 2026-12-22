@@ -222,7 +222,7 @@ describe('live duplex actuator loop (TurnBench 26 -> 85+)', () => {
     };
     const actuator = createVapEndpointingActuator(session, 500, 'sess-act-1');
 
-    // Pre-silence VAP speculative shift -> drops minDelay straight to 120 ms!
+    // Pre-silence VAP speculative shift -> drops minDelay straight to 80 ms!
     actuator.onSpeculativeTurnShift({
       pNowCaller: 0.25,
       pFutureCaller: 0.12,
@@ -236,7 +236,7 @@ describe('live duplex actuator loop (TurnBench 26 -> 85+)', () => {
       usingOnnx: false,
       usingNativeVap: true,
     });
-    expect(actuator.currentMinDelayMs()).toBe(120);
+    expect(actuator.currentMinDelayMs()).toBe(80);
 
     // Trailing inhale / AirPods tilt_thinking -> extends hold to 850 ms
     actuator.onAcousticEot({
@@ -252,7 +252,7 @@ describe('live duplex actuator loop (TurnBench 26 -> 85+)', () => {
     // Restores cleanly back to 500 ms when Ferni starts speaking
     actuator.restoreBaseDelay();
     expect(actuator.currentMinDelayMs()).toBe(500);
-    expect(updates).toEqual([120, 850, 500]);
+    expect(updates).toEqual([80, 850, 500]);
   });
 
   it('enables preemptive LLM+TTS when RUST_VAP_PROJECTION=on and remains off by default', () => {
