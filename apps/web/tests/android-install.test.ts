@@ -83,6 +83,34 @@ describe('asset links', () => {
     expect(() =>
       buildAssetLinks({ ANDROID_CERT_SHA256: FP_B, ANDROID_PACKAGE_NAME: 'ferni' })
     ).toThrow(/ANDROID_PACKAGE_NAME/);
+    expect(() => buildAssetLinks({ ANDROID_NATIVE_CERT_SHA256: 'BAD' })).toThrow(
+      /ANDROID_NATIVE_CERT_SHA256/
+    );
+    expect(() =>
+      buildAssetLinks({ ANDROID_NATIVE_CERT_SHA256: FP_B, ANDROID_NATIVE_PACKAGE_NAME: 'ferni' })
+    ).toThrow(/ANDROID_NATIVE_PACKAGE_NAME/);
+  });
+
+  it('emits Digital Asset Links for the native Android Compose app (ai.ferni.nativeapp) alongside TWA', () => {
+    const links = buildAssetLinks({
+      ANDROID_CERT_SHA256: FP_A,
+      ANDROID_NATIVE_CERT_SHA256: FP_B,
+    });
+    expect(links).toHaveLength(2);
+    expect(links[0]?.target.package_name).toBe(DEFAULT_ANDROID_PACKAGE);
+    expect(links[1]?.target.package_name).toBe('ai.ferni.nativeapp');
+    expect(links[1]?.target.sha256_cert_fingerprints).toEqual([FP_B]);
+
+    const gradle = readFileSync(resolve(WEB, '../android-native/app/build.gradle.kts'), 'utf8');
+    expect(gradle).toContain('applicationId = "ai.ferni.nativeapp"');
+    const androidManifest = readFileSync(
+      resolve(WEB, '../android-native/app/src/main/AndroidManifest.xml'),
+      'utf8'
+    );
+    expect(androidManifest).toContain('android:autoVerify="true"');
+    expect(androidManifest).toContain('android:host="app.ferni.ai"');
+    expect(androidManifest).toContain('android:pathPrefix="/p/"');
+    expect(androidManifest).toContain('android:pathPrefix="/grow/"');
   });
 
   it('the Vite plugin emits the file at /.well-known/assetlinks.json', () => {
@@ -104,6 +132,9 @@ describe('asset links', () => {
       'utf8'
     );
     expect(deploy).toMatch(/ANDROID_CERT_SHA256: \$\{\{ vars\.ANDROID_CERT_SHA256 \}\}/);
+    expect(deploy).toMatch(
+      /ANDROID_NATIVE_CERT_SHA256: \$\{\{ vars\.ANDROID_NATIVE_CERT_SHA256 \}\}/
+    );
 
     const twaManifest = JSON.parse(
       readFileSync(resolve(WEB, '../android-twa/twa-manifest.json'), 'utf8')

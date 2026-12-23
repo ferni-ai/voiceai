@@ -61,7 +61,7 @@ function createContainer(): HTMLElement {
   overlay.className = 'ferni-hub-overlay';
   overlay.innerHTML = `
     <div class="ferni-hub-backdrop"></div>
-    <div class="ferni-hub-panel" data-state="loading">
+    <div class="ferni-hub-panel" role="dialog" aria-modal="true" aria-labelledby="ferni-hub-title" data-state="loading">
       <header class="ferni-hub-header">
         <div class="ferni-hub-greeting">
           <span class="ferni-hub-wave">${SECTION_ICONS.hand}</span>
@@ -212,7 +212,7 @@ function renderOpenThreads(threads: OpenThread[]): string {
             <span class="ferni-hub-card-time">${timeAgo}</span>
           </div>
           <p class="ferni-hub-card-topic">${escapeHtml(thread.topic)}</p>
-          <p class="ferni-hub-card-preview">${escapeHtml(truncate(thread.lastMessage, 80))}</p>
+          ${thread.lastMessage ? `<p class="ferni-hub-card-preview">${escapeHtml(truncate(thread.lastMessage, 80))}</p>` : ''}
         </div>
         <span class="ferni-hub-continue-btn">Continue →</span>
       </div>
@@ -956,7 +956,8 @@ function addStyles(): void {
       .ferni-hub-panel {
         width: 100%;
         max-width: none;
-        max-height: 100vh;
+        max-height: 100dvh;
+        padding-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--keyboard-inset, 0px));
         border-radius: 0;
       }
 
@@ -969,14 +970,8 @@ function addStyles(): void {
   document.head.appendChild(style);
 }
 
-// ============================================================================
-// INITIALIZATION
-// ============================================================================
-
 export function init(): void {
   log.info('Ferni Hub initialized');
-
-  // Listen for keyboard shortcut
   window.addEventListener('keydown', (e) => {
     // Cmd/Ctrl + H to toggle hub
     if ((e.metaKey || e.ctrlKey) && e.key === 'h') {

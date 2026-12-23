@@ -19,6 +19,7 @@ import {
   type EvalPersonaId,
 } from '../../../services/frontier-evals/index.js';
 import { parseJsonBodySafe } from '../../../utils/ddos-protection.js';
+import { handlePostFrontierProofRoutes } from './post-frontier-proof.js';
 
 const VALID_PERSONA_SET: ReadonlySet<string> = new Set(ALL_EVAL_PERSONAS);
 
@@ -32,6 +33,8 @@ export async function handleFrontierEvalRoutes(
   res: ServerResponse,
   pathname: string
 ): Promise<boolean> {
+  if (pathname === '/api/intelligent-routing/frontier-evals/post-frontier-proof')
+    return handlePostFrontierProofRoutes(req, res, pathname);
   if (pathname !== '/api/intelligent-routing/frontier-evals') return false;
   if (!flagOn('FRONTIER_LONGITUDINAL_EVAL')) return false;
 

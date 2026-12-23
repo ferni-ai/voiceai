@@ -99,7 +99,7 @@ describe('Phone-to-Web identity ordering & verification backfill', () => {
 
     const result = await identifyUser({
       jobMetadata: JSON.stringify({ callType: 'inbound_phone' }),
-      room: { on: vi.fn(), off: vi.fn() } as unknown as Room,
+      room: { on: vi.fn(), once: vi.fn(), off: vi.fn() } as unknown as Room,
       sessionId: 'sess-phone-1',
     });
 
