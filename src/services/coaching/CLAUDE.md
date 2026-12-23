@@ -19,7 +19,7 @@ Coaching services power Ferni's ability to help users grow:
 coaching/
 ├── index.ts                       # Main exports (public L3:growth barrel)
 ├── domain/
-│   └── mi-change-talk.ts          # Pure MI DARN-CAT Change-Talk / Sustain-Talk / Discord engine
+│   └── mi-change-talk.ts          # MI note for the turn style, on therapeutic-frameworks' detectors
 │
 ├── # Goal & Progress
 ├── goal-tracking.ts               # Track user goals

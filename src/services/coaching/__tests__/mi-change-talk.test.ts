@@ -1,107 +1,57 @@
 /**
- * Behavioral & live-wiring tests for the hexagonal Motivational Interviewing (MI)
- * Change-Talk / Sustain-Talk / Ambivalence / Discord domain engine (Domain 5.3, #6027).
+ * The MI coaching note (#6027): read with therapeutic-frameworks' one pattern set, and its
+ * wiring into the turn style (MI_CHANGE_TALK_COACHING).
  */
 import { llm } from '@livekit/agents';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { styleFor } from '../../../agents/personas/turn-request-style.js';
+import { noteCrisisRisk, resetCrisisCallRisk } from '../../safety/crisis-call-risk.js';
 import { buildMiCoachingCue } from '../index.js';
 
 const D4_FORBIDDEN = /—|\.\.\.|\*[a-z][^*\n]{1,40}\*/i;
+const SUSTAIN_HINT = 'affirm their autonomy';
 
-describe('MI Change-Talk / Sustain-Talk domain engine (buildMiCoachingCue)', () => {
-  it('detects preparatory change talk (desire / need / reasons / ability) and evokes without lecturing', () => {
-    const cue = buildMiCoachingCue({
-      utterance: 'I really want to exercise more because it would really help my energy.',
-    });
-
-    expect(cue).not.toBeNull();
+describe('buildMiCoachingCue', () => {
+  it('evokes on change talk that is desire or reasons', () => {
+    const cue = buildMiCoachingCue({ utterance: 'I really want to exercise more for my health.' });
     expect(cue?.stance).toBe('change_talk');
     expect(cue?.strategy).toBe('evoke_change_talk');
-    expect(cue?.changeTalk).toContain('desire');
-    expect(cue?.changeTalk).toContain('reasons');
-    expect(cue?.sustainTalk).toEqual([]);
-    expect(cue?.hasDiscord).toBe(false);
+    expect(cue?.changeTalk).toEqual(expect.arrayContaining(['desire', 'reasons']));
     expect(cue?.hint).not.toMatch(D4_FORBIDDEN);
   });
 
-  it('detects mobilizing change talk (taking steps / commitment) and affirms agency', () => {
+  it('affirms change talk that is already commitment or a step taken', () => {
     const cue = buildMiCoachingCue({
-      utterance: 'I already started walking every morning and I decided to keep it up.',
+      utterance: 'I already started walking and I will keep it up.',
     });
-
-    expect(cue).not.toBeNull();
-    expect(cue?.stance).toBe('change_talk');
     expect(cue?.strategy).toBe('affirm_taking_steps');
-    expect(cue?.changeTalk).toContain('taking_steps');
-    expect(cue?.changeTalk).toContain('commitment');
+    expect(cue?.changeTalk).toEqual(expect.arrayContaining(['taking_steps', 'commitment']));
     expect(cue?.hint).not.toMatch(D4_FORBIDDEN);
   });
 
-  it('detects sustain talk and instructs empathic reflection without arguing for change', () => {
-    const cue = buildMiCoachingCue({
-      utterance: 'It never works and I always give up after two weeks anyway.',
-    });
-
-    expect(cue).not.toBeNull();
+  it('reflects sustain talk without arguing for change', () => {
+    const cue = buildMiCoachingCue({ utterance: 'Honestly nothing works, it is all the same.' });
     expect(cue?.stance).toBe('sustain_talk');
     expect(cue?.strategy).toBe('reflect_sustain_talk');
-    expect(cue?.sustainTalk).toContain('discouragement');
-    expect(cue?.hint).toMatch(/autonomy/i);
+    expect(cue?.hint).toContain(SUSTAIN_HINT);
     expect(cue?.hint).not.toMatch(D4_FORBIDDEN);
   });
 
-  it('detects single-turn and cross-turn ambivalence and chooses double-sided reflection', () => {
-    const singleTurn = buildMiCoachingCue({
-      utterance: "I really need to change my sleep schedule, but I just can't stick with it.",
-    });
-    expect(singleTurn?.stance).toBe('ambivalent');
-    expect(singleTurn?.strategy).toBe('double_sided_reflection');
-    expect(singleTurn?.changeTalk).toContain('need');
-    expect(singleTurn?.sustainTalk).toContain('doubt');
-    expect(singleTurn?.hint).not.toMatch(D4_FORBIDDEN);
-
-    const crossTurn = buildMiCoachingCue({
-      utterance: "Honestly it's just too hard and I don't have the energy.",
-      recentCallerTurns: ['I really want to build a calmer evening routine for my health.'],
-    });
-    expect(crossTurn?.stance).toBe('ambivalent');
-    expect(crossTurn?.strategy).toBe('double_sided_reflection');
-    expect(crossTurn?.changeTalk).toContain('desire');
-    expect(crossTurn?.sustainTalk).toContain('doubt');
+  it('gives no note on a mixed read, neutral talk, or empty words', () => {
+    expect(buildMiCoachingCue({ utterance: "I want to change but it's too hard." })).toBeNull();
+    expect(buildMiCoachingCue({ utterance: 'The weather is nice today.' })).toBeNull();
+    expect(buildMiCoachingCue({ utterance: '   ' })).toBeNull();
   });
 
-  it('prioritizes discord / reactance over everything else and drops fixing immediately', () => {
-    const cue = buildMiCoachingCue({
-      utterance: "Stop telling me what to do, I didn't ask for advice even if I want to change.",
-    });
-
-    expect(cue).not.toBeNull();
-    expect(cue?.stance).toBe('discord');
-    expect(cue?.strategy).toBe('roll_with_resistance');
-    expect(cue?.hasDiscord).toBe(true);
-    expect(cue?.hint).toMatch(/their choice/i);
-    expect(cue?.hint).not.toMatch(D4_FORBIDDEN);
-  });
-
-  it('returns null on neutral everyday conversation', () => {
-    expect(
-      buildMiCoachingCue({ utterance: 'The rain finally cleared up this afternoon.' })
-    ).toBeNull();
-    expect(buildMiCoachingCue({ utterance: 'hey' })).toBeNull();
-  });
-
-  it('strictly yields (returns null) whenever crisisActive is true', () => {
-    const cue = buildMiCoachingCue({
-      utterance: 'I really need to change things, it never works, stop telling me what to do.',
-      crisisActive: true,
-    });
-    expect(cue).toBeNull();
+  it('gives no note while crisis risk is active', () => {
+    const words = 'Honestly nothing works, it is all the same.';
+    expect(buildMiCoachingCue({ utterance: words })).not.toBeNull();
+    expect(buildMiCoachingCue({ utterance: words, crisisActive: true })).toBeNull();
   });
 });
 
-describe('MI_CHANGE_TALK_COACHING live wiring in turn-request-style.ts', () => {
+describe('MI_CHANGE_TALK_COACHING in turn-request-style.ts', () => {
   const prevMi = process.env.MI_CHANGE_TALK_COACHING;
   const prevShape = process.env.TURN_SHAPE;
 
@@ -110,48 +60,52 @@ describe('MI_CHANGE_TALK_COACHING live wiring in turn-request-style.ts', () => {
     else process.env.MI_CHANGE_TALK_COACHING = prevMi;
     if (prevShape === undefined) delete process.env.TURN_SHAPE;
     else process.env.TURN_SHAPE = prevShape;
+    resetCrisisCallRisk();
   });
 
-  function chatWith(turns: string[]): llm.ChatContext {
+  function chatWith(words: string): llm.ChatContext {
     const ctx = llm.ChatContext.empty();
-    for (const content of turns) {
-      ctx.addMessage({ role: 'user', content });
-    }
+    ctx.addMessage({ role: 'user', content: words });
     return ctx;
   }
 
-  it('leaves styleFor untouched when MI_CHANGE_TALK_COACHING is off (default)', () => {
+  const sustainChat = (): llm.ChatContext => chatWith("Honestly what's the point, it's too hard.");
+  const callSession = (sessionId: string): object => ({ userData: { services: { sessionId } } });
+
+  it('adds nothing when the flag is off (default)', () => {
     delete process.env.MI_CHANGE_TALK_COACHING;
     process.env.TURN_SHAPE = 'on';
-    const chat = chatWith([
-      "I really want to exercise more, but it's just too hard to stick with it.",
-    ]);
-
-    const res = styleFor(chat, {}, true);
-    expect(res.text).not.toContain('two-sided reflection');
+    expect(styleFor(sustainChat(), {}, true).text).not.toContain(SUSTAIN_HINT);
   });
 
-  it('appends the double-sided reflection cue when MI_CHANGE_TALK_COACHING is on', () => {
+  it('adds the note when the flag is on', () => {
     process.env.MI_CHANGE_TALK_COACHING = 'on';
     process.env.TURN_SHAPE = 'on';
-    const chat = chatWith([
-      "I really want to exercise more, but it's just too hard to stick with it.",
-    ]);
-
-    const res = styleFor(chat, {}, true);
-    expect(res.text).toContain('two-sided reflection');
-    expect(res.text).not.toMatch(D4_FORBIDDEN);
+    const { text } = styleFor(sustainChat(), {}, true);
+    expect(text).toContain(SUSTAIN_HINT);
+    expect(text).not.toMatch(D4_FORBIDDEN);
   });
 
-  it('never appends MI coaching notes on crisis turns (shape=false) or exitsHeld turns', () => {
+  it('adds nothing on a crisis reply (shape=false) or a held turn', () => {
     process.env.MI_CHANGE_TALK_COACHING = 'on';
     process.env.TURN_SHAPE = 'on';
-    const chat = chatWith(['I really want to change, but it never works and I always fail.']);
+    expect(styleFor(sustainChat(), {}, false).text).not.toContain(SUSTAIN_HINT);
+    expect(styleFor(sustainChat(), {}, true, {}, { exitsHeld: true }).text).not.toContain(
+      SUSTAIN_HINT
+    );
+  });
 
-    const crisisShapedOff = styleFor(chat, {}, false);
-    expect(crisisShapedOff.text).not.toContain('two-sided reflection');
-
-    const heldTurn = styleFor(chat, {}, true, {}, { exitsHeld: true });
-    expect(heldTurn.text).not.toContain('two-sided reflection');
+  it('adds nothing on a shaped turn once crisis risk is noted on the call ("what\'s the point")', () => {
+    process.env.MI_CHANGE_TALK_COACHING = 'on';
+    process.env.TURN_SHAPE = 'on';
+    // Same words, same shaping, no risk on this call: the note is there. (The 'mi_coaching'
+    // extra and the note come from the same cue; styleFor returns only the text.)
+    expect(styleFor(sustainChat(), callSession('mi-call-clear'), true).text).toContain(
+      SUSTAIN_HINT
+    );
+    noteCrisisRisk('mi-call-risk');
+    expect(styleFor(sustainChat(), callSession('mi-call-risk'), true).text).not.toContain(
+      SUSTAIN_HINT
+    );
   });
 });

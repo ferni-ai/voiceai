@@ -78,12 +78,8 @@ export function styleFor(
     : sized;
   const { turn, burst } = shapeFor(session, said, asked, shaped, plain);
   const miCue =
-    !plain && !exitsHeld && !troubled?.crisisRisk && flagOn('MI_CHANGE_TALK_COACHING')
-      ? buildMiCoachingCue({
-          utterance: said,
-          recentCallerTurns: callerTurnsOf(chatCtx).slice(0, -1),
-          crisisActive: Boolean(troubled?.crisisRisk),
-        })
+    !plain && !exitsHeld && flagOn('MI_CHANGE_TALK_COACHING')
+      ? buildMiCoachingCue({ utterance: said, crisisActive: Boolean(troubled?.crisisRisk) })
       : null;
   const shapedText = [turn.reminder, burst, miCue?.hint].filter(Boolean).join(' ');
   const shapedExtras = [
