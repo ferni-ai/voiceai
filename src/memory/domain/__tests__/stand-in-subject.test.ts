@@ -37,6 +37,7 @@ describe('isStandInSubject', () => {
       'Everybody Loves Raymond',
       'Unknown Mortal Orchestra',
       'Something Corporate',
+      'Unknown Person Records',
     ]) {
       expect(isStandInSubject(name), name).toBe(false);
     }
@@ -55,7 +56,7 @@ describe('isStandInSubject', () => {
 
 describe('isStandInSubject after an article', () => {
   it('keeps a lone article that is a name, and the caller or a name after an article', () => {
-    for (const name of ['An', 'the we', 'The I', 'a Sam', 'The Beatles']) {
+    for (const name of ['An', 'the we', 'The I', 'a Sam', 'The Beatles', 'the 2020']) {
       expect(isStandInSubject(name), name).toBe(false);
     }
   });

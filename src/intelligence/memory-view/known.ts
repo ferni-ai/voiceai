@@ -27,6 +27,13 @@ import { createLogger } from '../../utils/safe-logger.js';
 import type { TemporalFact } from '../world-model/temporal/types.js';
 import type { MindModel, Pattern } from '../theory-of-mind/types.js';
 import type { Pondering } from '../pondering/index.js';
+import {
+  knownPeopleOnlyOn,
+  namedDetail,
+  placeOfSubject,
+  readableDetail,
+  type EntityKinds,
+} from './known-people.js';
 
 const log = createLogger({ module: 'MemoryView' });
 
@@ -101,6 +108,8 @@ export interface KnownStore {
   summaryDays: (userId: string, ids: string[]) => Promise<Map<string, string>>;
   /** Topics the caller asked Ferni to forget (memory/recall/forget.ts). Throws if unreadable. */
   forgotten: (userId: string) => Promise<string[] | null>;
+  /** KNOWN_PEOPLE_ONLY: what the extractor said each subject is (known-people.ts). */
+  entityKinds?: (userId: string) => Promise<EntityKinds>;
 }
 
 const PREFERENCE =
@@ -168,11 +177,24 @@ function fromPonder(i: { text: string; basis: string; when?: string }, said?: st
   };
 }
 
-/** Facts and world facts: about someone else, a liking, or the caller's life now. */
-function fileLife(view: KnownView, item: KnownItem): void {
-  if (item.about !== undefined) view.people.push(item);
-  else if (item.kind === 'fact' && PREFERENCE.test(item.text)) view.preferences.push(item);
-  else view.lifeNow.push(item);
+/**
+ * Facts and world facts: about someone else, a liking, or the caller's life now. With
+ * `kinds` (KNOWN_PEOPLE_ONLY), only people go under People (known-people.ts).
+ */
+function fileLife(view: KnownView, item: KnownItem, kinds?: EntityKinds): void {
+  if (kinds && item.about !== undefined) {
+    const place = placeOfSubject(item.about, kinds);
+    if (place === 'hidden') return;
+    // A world fact's own subjectKind already said this is a person (fromWorld)
+    if (place === 'person' || item.kind === 'world')
+      view.people.push({ ...item, text: readableDetail(item.text) });
+    else view.lifeNow.push({ ...item, about: undefined, text: namedDetail(item.about, item.text) });
+    return;
+  }
+  const shown = kinds ? { ...item, text: readableDetail(item.text) } : item;
+  if (item.about !== undefined) view.people.push(shown);
+  else if (item.kind === 'fact' && PREFERENCE.test(shown.text)) view.preferences.push(shown);
+  else view.lifeNow.push(shown);
 }
 
 export interface KnownParts {
@@ -183,6 +205,8 @@ export interface KnownParts {
   summaryDays: Map<string, string>;
   /** Forgotten topics: matched exactly as the recall readers match them (isForgotten). */
   forgotten: readonly string[];
+  /** Set with KNOWN_PEOPLE_ONLY on: each subject's stored entity type. */
+  kinds?: EntityKinds;
 }
 
 type Kept = (text: string) => boolean;
@@ -225,7 +249,7 @@ export function buildKnownView(parts: KnownParts, now: Date, withPondering: bool
   // each reader matches (session-recall.ts, world ingest, ponder-user.ts).
   const kept = (text: string): boolean => !isForgotten(text, parts.forgotten);
   for (const f of parts.facts.filter((x) => kept(`${x.subject} ${x.detail}`))) {
-    fileLife(view, fromFact(f));
+    fileLife(view, fromFact(f), parts.kinds);
   }
   const earliest = new Date(now.getTime() - DATES_LOOKBACK_DAYS * DAY_MS)
     .toISOString()
@@ -236,7 +260,7 @@ export function buildKnownView(parts: KnownParts, now: Date, withPondering: bool
   );
   for (const w of current) {
     const item = fromWorld(w, kept);
-    if (item.day === undefined) fileLife(view, item);
+    if (item.day === undefined) fileLife(view, item, parts.kinds);
     else if (item.day >= earliest) view.dates.push(item);
   }
   view.dates.sort((a, b) => (a.day ?? '').localeCompare(b.day ?? ''));
@@ -275,6 +299,17 @@ async function readForgotten(store: KnownStore, userId: string): Promise<string[
   return topics;
 }
 
+/** Each subject's type with KNOWN_PEOPLE_ONLY on (none readable: names alone decide). */
+async function entityKindsFor(
+  store: KnownStore,
+  userId: string,
+  on: boolean
+): Promise<EntityKinds | undefined> {
+  if (!on) return undefined;
+  const none: EntityKinds = new Map<string, string>();
+  return store.entityKinds ? store.entityKinds(userId).catch(unread('entity kinds', none)) : none;
+}
+
 /**
  * The caller's view. The forgotten topics must be read or nothing is shown;
  * otherwise each source is read independently, one failing leaving its section empty.
@@ -287,13 +322,15 @@ export async function loadKnownView(
   const withPondering = isMemoryViewPonderingOn(env);
   // Read first and alone: if it fails, nothing else is read or returned.
   const forgotten = await readForgotten(store, userId);
-  const [facts, world, mind, pondering] = await Promise.all([
+  const peopleOnly = knownPeopleOnlyOn(env);
+  const [facts, world, mind, pondering, kinds] = await Promise.all([
     store.facts(userId),
     store.worldFacts(userId).catch(unread('world facts', [])),
     store.mindModel(userId).catch(unread('mind model', null)),
     withPondering
       ? store.pondering(userId).catch(unread('pondering', null))
       : Promise.resolve(null),
+    entityKindsFor(store, userId, peopleOnly),
   ]);
   const bases = [...(pondering?.followUps ?? []), ...(pondering?.thinkingOf ?? [])].map(
     (i) => i.basis
@@ -303,6 +340,6 @@ export async function loadKnownView(
         .summaryDays(userId, [...new Set(bases)])
         .catch(unread('summary days', new Map<string, string>()))
     : new Map<string, string>();
-  const parts = { facts, world, mind, pondering, summaryDays, forgotten };
+  const parts = { facts, world, mind, pondering, summaryDays, forgotten, kinds };
   return buildKnownView(parts, now, withPondering);
 }
