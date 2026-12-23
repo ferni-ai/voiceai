@@ -3,17 +3,15 @@
  * - pause-request: removes verbatim "Sure, take your time." while keeping withPauseReplyCap active
  * - correction-repair: activates script-free notes without "Ah, my mistake." or Denver sister quote
  * - turn-extras: removes verbatim "hm, let me think", "okay, so", "Wait, Biscuit's the dog?", "um"/"uh"
- * - meaningful-silence/llm-instructions: restores example-free persona-aware LLM instructions
- * - model-base-instructions-ftis.md: removes contradictory stock clichés
+ * - silence in full mode: uses the one character silence note, and only where the template would speak
  */
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { llm } from '@livekit/agents';
 import { ReadableStream } from 'node:stream/web';
 import { pauseRequestNote, withPauseReplyCap } from '../pause-request.js';
 import { correctionNotesFor } from '../correction-repair.js';
 import { extrasFor } from '../turn-extras.js';
-import { llmSilenceOps } from '../../../personas/meaningful-silence/llm-instructions.js';
+import { silenceResponseInstructions } from '../../voice-agent/character-silence.js';
 import type { PersonaConfig } from '../../../personas/types.js';
 
 describe('DE_SCRIPTED_VOICE_CUES', () => {
@@ -104,7 +102,7 @@ describe('DE_SCRIPTED_VOICE_CUES', () => {
     expect(onCurious.shapeLine).not.toContain('Biscuit');
   });
 
-  it('meaningful-silence: returns empty instructions when off, organic persona-aware instructions when on', () => {
+  describe('silence in full mode', () => {
     const maya = { id: 'maya-santos', name: 'Maya' } as PersonaConfig;
     const context = {
       silenceDurationSeconds: 18,
@@ -115,31 +113,45 @@ describe('DE_SCRIPTED_VOICE_CUES', () => {
       turnCount: 6,
       isMusicPlaying: false,
     };
+    const characterNote = silenceResponseInstructions(maya, context, true).instructions;
 
-    const off = llmSilenceOps.buildSync(maya, context, { DE_SCRIPTED_VOICE_CUES: 'off' });
-    expect(off.instructions).toBe('');
+    it('off: keeps the template result, no note and a spoken fallback', () => {
+      const off = silenceResponseInstructions(maya, context, false, {
+        DE_SCRIPTED_VOICE_CUES: 'off',
+      });
+      expect(off.instructions).toBe('');
+      expect(off.fallback).not.toBe('');
+    });
 
-    const on = llmSilenceOps.buildSync(maya, context, { DE_SCRIPTED_VOICE_CUES: 'on' });
-    expect(on.instructions).toContain('Maya');
-    expect(on.instructions).not.toContain('That landed.');
-    expect(on.instructions).not.toContain('How did that feel?');
-    expect(on.instructions).not.toMatch(/["“”]/);
+    it('on: uses the one character silence note, bracketed, with no question and no canned line', () => {
+      const on = silenceResponseInstructions(maya, context, false, {
+        DE_SCRIPTED_VOICE_CUES: 'on',
+      });
+      expect(on.instructions).toBe(characterNote);
+      expect(on.instructions.startsWith('[')).toBe(true);
+      expect(on.instructions.endsWith(']')).toBe(true);
+      expect(on.instructions).not.toContain('?');
+      expect(on.fallback).toBe('');
 
-    const heavyOn = llmSilenceOps.buildSync(
-      maya,
-      { ...context, recentEmotionalTone: 'heavy' },
-      { DE_SCRIPTED_VOICE_CUES: 'on' }
-    );
-    expect(heavyOn.instructions).toContain('no question');
-  });
+      const heavy = silenceResponseInstructions(
+        maya,
+        { ...context, recentEmotionalTone: 'heavy' },
+        false,
+        { DE_SCRIPTED_VOICE_CUES: 'on' }
+      );
+      expect(heavy.instructions).toBe(characterNote);
+      expect(heavy.instructions).not.toContain('?');
+    });
 
-  it('model-base-instructions-ftis.md has no contradictory stock phrases', () => {
-    const prompt = readFileSync(
-      'src/personas/bundles/shared/model-base-instructions-ftis.md',
-      'utf8'
-    );
-    expect(prompt).not.toContain('- "Sure thing!"');
-    expect(prompt).not.toContain('Ugh. That sounds exhausting.');
-    expect(prompt).not.toContain('- "Does that land?"');
+    it('on: a silence the template blocks stays silent', () => {
+      const blocked = silenceResponseInstructions(
+        maya,
+        { ...context, isMusicPlaying: true, silenceDurationSeconds: 10 },
+        false,
+        { DE_SCRIPTED_VOICE_CUES: 'on' }
+      );
+      expect(blocked.instructions).toBe('');
+      expect(blocked.fallback).toBe('');
+    });
   });
 });

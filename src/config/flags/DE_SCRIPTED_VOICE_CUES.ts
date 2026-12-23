@@ -2,8 +2,8 @@ import type { FlagSpec } from '../flag-spec.js';
 
 /**
  * Replaces verbatim stock example quotes in per-turn voice cues (pause-request,
- * correction-repair, turn-extras) and restores example-free, persona-aware organic
- * LLM instructions for meaningful silence instead of hardcoded TTS fallback lines.
+ * correction-repair, turn-extras), and in full mode gives meaningful silence the
+ * character-mode silence note instead of a hardcoded spoken fallback line.
  * Off by default until verified on dev voice evals (#6065).
  */
 export const DE_SCRIPTED_VOICE_CUES = {
