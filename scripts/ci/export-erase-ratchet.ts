@@ -20,10 +20,8 @@ import { dirname, join, relative, sep } from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { OWNED_ELSEWHERE as EXPORTED_ELSEWHERE } from '../../src/services/platform/user-records-owned-elsewhere.js';
 import {
-  CREDENTIAL_STORES,
-  DERIVED_COPIES,
-  ENTRIES_IN_OTHERS_DOCS,
   ERASED_STORES,
+  NEVER_EXPORTED,
   USER_RECORD_ROOTS,
   storeLabel,
 } from '../../src/services/platform/user-stores.js';
@@ -49,9 +47,7 @@ export function currentStores(): Stores {
       ...USER_RECORD_ROOTS.map((root) => `${root}/{uid}`),
       ...EXPORTED_ELSEWHERE.map(storeLabel),
     ]),
-    neverExported: new Set(
-      [...CREDENTIAL_STORES, ...ENTRIES_IN_OTHERS_DOCS, ...DERIVED_COPIES].map(storeLabel)
-    ),
+    neverExported: new Set(NEVER_EXPORTED.map(storeLabel)),
   };
 }
 

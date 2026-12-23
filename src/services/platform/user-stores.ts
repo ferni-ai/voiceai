@@ -190,7 +190,7 @@ export const OWNED_ELSEWHERE: readonly OwnedStore[] = [
  * apple_signin_tokens/{uid} is left out on purpose: revokeAppleSignIn reads it after
  * this sweep to revoke the grant at Apple, then deletes it (account-routes.ts).
  */
-export const CREDENTIAL_STORES: readonly OwnedStore[] = [
+const CREDENTIAL_STORES: readonly OwnedStore[] = [
   ...byId(
     'apple_calendar_tokens',
     'apple_health_tokens',
@@ -223,17 +223,24 @@ export const ENTRIES_IN_OTHERS_DOCS: readonly OwnedStore[] = [
  * last one), always erased. gdpr_exports/{exportId} holds a finished export for a day,
  * its payload inline or in a chunks subcollection that recursiveDelete takes with it.
  */
-export const DERIVED_COPIES: readonly OwnedStore[] = [
-  { collection: 'gdpr_exports', field: 'userId' },
+const DERIVED_COPIES: readonly OwnedStore[] = [{ collection: 'gdpr_exports', field: 'userId' }];
+
+/**
+ * Erased with the account but never exported, by kind: credentials, entries in other people's
+ * documents, copies made from the person's own data.
+ * @internal For the export and erase ratchet (scripts/ci/export-erase-ratchet.ts) only.
+ */
+export const NEVER_EXPORTED: readonly OwnedStore[] = [
+  ...CREDENTIAL_STORES,
+  ...ENTRIES_IN_OTHERS_DOCS,
+  ...DERIVED_COPIES,
 ];
 
 /** Every store account deletion must leave empty for the person */
 export const ERASED_STORES: readonly OwnedStore[] = [
   ...USER_RECORD_ROOTS.flatMap((root) => byId(root)),
   ...OWNED_ELSEWHERE,
-  ...CREDENTIAL_STORES,
-  ...ENTRIES_IN_OTHERS_DOCS,
-  ...DERIVED_COPIES,
+  ...NEVER_EXPORTED,
 ];
 
 /** A store's label, with the uid written as {uid} ("users/{uid}", "entities[userId]", "consent[grants.{uid}]") */
