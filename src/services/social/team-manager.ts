@@ -16,7 +16,7 @@ import type {
   TeamSharedContext,
   TeamRouting,
   TeamRole,
-} from '../../personas/team/package-types.js';
+} from '../../personas/index.js';
 
 // ============================================================================
 // TEAM MANAGER
