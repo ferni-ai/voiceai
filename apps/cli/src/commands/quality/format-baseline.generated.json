@@ -132,7 +132,6 @@
   "src/api/routes/__tests__/quiz-locale.test.ts",
   "src/api/routes/creative-you-routes.ts",
   "src/api/routes/marketplace-reviews.ts",
-  "src/api/routes/premium-routes.ts",
   "src/api/routes/quiz.ts",
   "src/api/routes/relationship.ts",
   "src/api/routes/rituals.ts",

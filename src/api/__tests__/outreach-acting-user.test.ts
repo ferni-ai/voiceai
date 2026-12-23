@@ -1,18 +1,15 @@
 /**
- * Outreach and premium writes act on the verified caller, never on a userId the
- * body names.
+ * Outreach writes act on the verified caller, never on a userId the body names.
  *
  * These routes took `body.userId` as given from any signed-in user, so user A could:
  * - point user B's outreach texts and emails at A's own phone (POST /api/outreach/contact),
  * - send B an SMS/email/call worded by A (POST /api/outreach/test/send),
  * - rewrite the context Ferni uses to message B (POST /api/outreach/context),
- * - register B for outreach (POST /api/outreach/register),
- * - overwrite B's premium preferences and "Our Song" list (POST /api/premium/*).
+ * - register B for outreach (POST /api/outreach/register).
  *
  * Each test sends a real HTTP request, with a Bearer token, through the REAL route
  * handler and the REAL auth middleware. Only Firebase token verification and the
- * outreach data/delivery services are mocked; premium uses its real in-memory store,
- * so "B's data is untouched" is read back from that store.
+ * outreach data/delivery services are mocked.
  */
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -62,22 +59,13 @@ vi.mock('../../services/trust-and-identity/verification-store.js', () => ({
 }));
 
 const { handleOutreachRoutes } = await import('../outreach.routes.js');
-const { handlePremiumRoutes } = await import('../routes/premium-routes.js');
-const { getUserPreferences } = await import('../../services/premium/premium-content.js');
-const { getOurSongs } = await import('../../services/musical-you/our-song.js');
 
 let server: Server;
 let base = '';
 beforeAll(async () => {
   server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
-    void (async () => {
-      if (url.pathname.startsWith('/api/premium/')) {
-        await handlePremiumRoutes(req, res, url.pathname, url.searchParams);
-      } else {
-        await handleOutreachRoutes(req, res, url.pathname, url);
-      }
-    })();
+    void handleOutreachRoutes(req, res, url.pathname, url);
   });
   await new Promise<void>((r) => {
     server.listen(0, '127.0.0.1', r);
@@ -151,44 +139,5 @@ describe.each(outreachWrites)('POST $path', ({ path, body, service }) => {
     const res = await post(path, { ...body, userId: 'uid-B' });
     expect(res.status).toBe(401);
     expect(service).not.toHaveBeenCalled();
-  });
-});
-
-describe('premium writes', () => {
-  it('refuses A overwriting B’s preferences and leaves B’s untouched', async () => {
-    const before = JSON.stringify(getUserPreferences('uid-B'));
-    const res = await post(
-      '/api/premium/preferences',
-      { userId: 'uid-B', favoriteTopics: ['hijacked'] },
-      'tok-A'
-    );
-    expect(res.status).toBe(403);
-    expect(JSON.stringify(getUserPreferences('uid-B'))).toBe(before);
-  });
-
-  it('saves the caller’s own preferences', async () => {
-    const res = await post('/api/premium/preferences', { favoriteTopics: ['sleep'] }, 'tok-A');
-    expect(res.status).toBe(200);
-    expect(getUserPreferences('uid-A').favoriteTopics).toEqual(['sleep']);
-  });
-
-  it('refuses A adding to B’s Our Song list; A’s own add lands on A', async () => {
-    const song = { trackName: 'Harvest Moon', artistName: 'Neil Young' };
-    const denied = await post('/api/premium/our-songs', { ...song, userId: 'uid-B' }, 'tok-A');
-    expect(denied.status).toBe(403);
-    expect(getOurSongs('uid-B')).toHaveLength(0);
-
-    const own = await post('/api/premium/our-songs', song, 'tok-A');
-    expect(own.status).toBe(200);
-    expect(getOurSongs('uid-A').map((s) => s.trackName)).toContain('Harvest Moon');
-  });
-
-  it.each([
-    ['/api/premium/engagement', { contentId: 'c1', contentType: 'video' }],
-    ['/api/premium/our-songs/designate', { trackName: 't', artistName: 'a' }],
-    ['/api/premium/our-songs/played', { songId: 's1' }],
-  ])('%s refuses a body naming another user', async (path, body) => {
-    const res = await post(path, { ...body, userId: 'uid-B' }, 'tok-A');
-    expect(res.status).toBe(403);
   });
 });
