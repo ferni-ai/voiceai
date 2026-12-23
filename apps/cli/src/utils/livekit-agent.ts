@@ -75,6 +75,8 @@ export function runLkAgent(
 ): LkResult {
   const result = spawnSync('lk', lkAgentArgs(subcommand, target, options.extra), {
     cwd: root,
+    // lk 3.0 wants a signed-in user; this keeps the project keys. Older versions ignore it.
+    env: { ...process.env, LIVEKIT_LEGACY_AUTH: '1' },
     encoding: 'utf-8',
     stdio: options.capture ? 'pipe' : 'inherit',
   });

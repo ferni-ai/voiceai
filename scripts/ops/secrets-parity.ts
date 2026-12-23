@@ -38,6 +38,9 @@ import {
 
 const isFlag = (name: string): boolean => Object.hasOwn(FLAG_MANIFEST, name);
 
+/** lk 3.0 wants a signed-in user; this keeps the project keys. Older versions ignore it. */
+const LK_ENV = { ...process.env, LIVEKIT_LEGACY_AUTH: '1' };
+
 type Target = { label: 'dev' | 'prod'; project?: string; config?: string };
 
 const lkArgs = (t: Target) => ['--project', t.project ?? '', '--config', t.config ?? ''];
@@ -50,7 +53,12 @@ const lkArgs = (t: Target) => ['--project', t.project ?? '', '--config', t.confi
 async function lkSecrets(t: Target, timeoutMs: number): Promise<Secrets> {
   try {
     const args = ['agent', 'secrets', ...lkArgs(t), '--json'];
-    const opts = { maxBuffer: 64 << 20, timeout: timeoutMs, killSignal: 'SIGKILL' as const };
+    const opts = {
+      env: LK_ENV,
+      maxBuffer: 64 << 20,
+      timeout: timeoutMs,
+      killSignal: 'SIGKILL' as const,
+    };
     const { stdout } = await promisify(execFile)('lk', args, opts);
     return parseSecrets(stdout);
   } catch {
@@ -65,6 +73,7 @@ async function lkSecrets(t: Target, timeoutMs: number): Promise<Secrets> {
 const IDLE_MS = 3000;
 function lkBoot(t: Target, collector: BootCollector, timeoutMs: number): Promise<void> {
   const child = spawn('lk', ['agent', 'logs', ...lkArgs(t)], {
+    env: LK_ENV,
     stdio: ['ignore', 'pipe', 'ignore'],
   });
   const lines = createInterface({ input: child.stdout });

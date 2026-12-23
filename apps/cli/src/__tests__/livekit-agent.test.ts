@@ -1,9 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   LIVEKIT_AGENTS,
   lkAgentArgs,
   parseAgentStatus,
   resolveAgentEnv,
+  runLkAgent,
 } from '../utils/livekit-agent.js';
 
 describe('resolveAgentEnv', () => {
@@ -61,5 +65,19 @@ describe('parseAgentStatus', () => {
     expect(
       parseAgentStatus('project does not match agent subdomain', 'CA_GeFvEpsNXLSF')
     ).toBeNull();
+  });
+});
+
+describe('runLkAgent', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('asks lk to use the project keys, which lk 3.0 refuses by default', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lk-legacy-auth-'));
+    writeFileSync(join(dir, 'lk'), '#!/bin/sh\necho "legacy=$LIVEKIT_LEGACY_AUTH"\n');
+    chmodSync(join(dir, 'lk'), 0o755);
+    vi.stubEnv('PATH', `${dir}:${process.env.PATH}`);
+    vi.stubEnv('LIVEKIT_LEGACY_AUTH', undefined);
+    const result = runLkAgent(dir, 'status', LIVEKIT_AGENTS.dev, { capture: true });
+    expect(result.output).toContain('legacy=1');
   });
 });

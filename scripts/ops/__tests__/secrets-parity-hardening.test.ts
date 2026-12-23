@@ -4,8 +4,8 @@
  * nobody compared, a newer boot only partly logged, a boot older than the last secret change,
  * and junk input. Plus the CLI reading the whole log backlog, against a fake `lk`.
  */
-import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -263,6 +263,27 @@ describe('the CLI reads the whole log backlog', () => {
       out = (err as { stdout: string }).stdout;
     }
     expect(out).toContain('Values differ (1): ARC_INSIGHT_ONCE (dev=on prod=off)');
+  }, 30_000);
+});
+
+describe('lk 3.0 and the project keys', () => {
+  it('sets LIVEKIT_LEGACY_AUTH for both the secrets and the logs call', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'secrets-parity-auth-'));
+    const calls = join(dir, 'calls');
+    writeFileSync(
+      join(dir, 'lk'),
+      `#!/bin/sh\necho "$2 legacy=$LIVEKIT_LEGACY_AUTH" >> '${calls}'\necho '{"secrets":[]}'\n`
+    );
+    chmodSync(join(dir, 'lk'), 0o755);
+    const script = fileURLToPath(new URL('../secrets-parity.ts', import.meta.url));
+    const targets = ['--dev-project', 'd', '--dev-config', 'x', '--prod-project', 'p'];
+    targets.push('--prod-config', 'y', '--log-timeout', '5');
+    const env = { ...process.env, PATH: `${dir}:${process.env.PATH}` };
+    delete env.LIVEKIT_LEGACY_AUTH;
+    // The fake lk logs no boot line, so the check itself can't pass; only the calls matter here.
+    spawnSync(process.execPath, ['--import', 'tsx', script, ...targets], { env, timeout: 25_000 });
+    const seen = new Set(readFileSync(calls, 'utf8').trim().split('\n'));
+    expect(seen).toEqual(new Set(['secrets legacy=1', 'logs legacy=1']));
   }, 30_000);
 });
 
