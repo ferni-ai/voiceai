@@ -282,6 +282,12 @@
     "sources": ["clock", "store"]
   },
   {
+    "name": "spendSurfacedRecall",
+    "file": "src/agents/processors/live-superhuman-reads.ts",
+    "kinds": ["memory"],
+    "sources": ["session", "store"]
+  },
+  {
     "name": "startLiveSuperhumanReads",
     "file": "src/agents/processors/live-superhuman-reads.ts",
     "kinds": ["memory"],
