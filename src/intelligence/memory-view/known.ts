@@ -183,11 +183,8 @@ function fromPonder(i: { text: string; basis: string; when?: string }, said?: st
  */
 function fileLife(view: KnownView, item: KnownItem, kinds?: EntityKinds): void {
   if (kinds && item.about !== undefined) {
-    const place = placeOfSubject(item.about, kinds);
-    if (place === 'hidden') return;
-    // A world fact's own subjectKind already said this is a person (fromWorld)
-    if (place === 'person' || item.kind === 'world')
-      view.people.push({ ...item, text: readableDetail(item.text) });
+    const place = placeOfSubject(item.about, kinds, item.kind === 'world');
+    if (place === 'person') view.people.push({ ...item, text: readableDetail(item.text) });
     else view.lifeNow.push({ ...item, about: undefined, text: namedDetail(item.about, item.text) });
     return;
   }

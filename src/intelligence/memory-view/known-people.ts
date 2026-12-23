@@ -8,8 +8,9 @@
  * With the flag on, a relation ("Mom", "my brother") is a person. Any other subject is filed
  * by what the extractor said it is (dynamic_entities' type: person, place, organization,
  * thing...); with no stored type, a capitalised name is a person. Anything else goes under
- * your life now, named ("Kites: flies them at the lake"). A subject that stands in for
- * nobody ("Them", "unknown item") is not shown at all.
+ * your life now, named ("Kites: flies them at the lake"). So does a subject that stands in
+ * for nobody ("Them", "unknown item"): recall can still use the fact, so the caller must be
+ * able to see and forget it here.
  * Nothing stored is changed: this is how the view reads it.
  *
  * Pure: no I/O.
@@ -26,13 +27,20 @@ export function knownPeopleOnlyOn(env: Env = process.env): boolean {
 /** Subject (lower-cased) → its stored entity type (lower-cased), as dynamic_entities has it. */
 export type EntityKinds = ReadonlyMap<string, string>;
 
-export type SubjectPlace = 'person' | 'thing' | 'hidden';
+export type SubjectPlace = 'person' | 'thing';
 
-/** Where a subject other than the caller belongs in the view. */
-export function placeOfSubject(subject: string, kinds: EntityKinds): SubjectPlace {
+/**
+ * Where a subject other than the caller belongs in the view. `saidPerson`: the fact's own
+ * store already says the subject is a person (a world fact's subjectKind).
+ */
+export function placeOfSubject(
+  subject: string,
+  kinds: EntityKinds,
+  saidPerson = false
+): SubjectPlace {
   const name = subject.trim();
-  if (isStandInSubject(name)) return 'hidden';
-  if (relationOf(name)) return 'person';
+  if (isStandInSubject(name)) return 'thing';
+  if (saidPerson || relationOf(name)) return 'person';
   const kind = kinds.get(name.toLowerCase());
   if (kind) return kind === 'person' ? 'person' : 'thing';
   return couldBePerson(name) && /^\p{Lu}/u.test(name) ? 'person' : 'thing';

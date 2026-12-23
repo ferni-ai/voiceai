@@ -1,6 +1,7 @@
 /**
- * KNOWN_PEOPLE_ONLY: People lists people. Things go under your life now, named; stand-ins
- * ("Them", "unknown item") are not shown; details read as words. Fixtures are fictional.
+ * KNOWN_PEOPLE_ONLY: People lists people. Things go under your life now, named, and so do
+ * stand-ins ("Them", "unknown item"), which the caller can still forget; details read as
+ * words. Fixtures are fictional.
  */
 import { describe, expect, it, vi } from 'vitest';
 import { buildKnownView, loadKnownView, type KnownFact, type KnownStore } from '../known.js';
@@ -43,16 +44,19 @@ describe('KNOWN_PEOPLE_ONLY', () => {
     ]);
   });
 
-  it('files things under your life now, named, and hides stand-ins', () => {
+  it('files things and stand-ins under your life now, named', () => {
     const view = buildKnownView({ ...parts, kinds }, NOW, false);
     expect(view.lifeNow.map((i) => i.text)).toEqual([
       'Canoe, color: green',
       'kites: flies them at the lake',
+      'Them: bringing the tent',
+      'unknown item: left on the porch',
       'Lanternbox, usage: plans garden beds',
     ]);
-    const shown = [...view.people, ...view.lifeNow].map((i) => i.id);
-    expect(shown).not.toContain('f3');
-    expect(shown).not.toContain('f4');
+    // Recall can still use a stand-in fact, so its row and id stay: forget reaches it by both
+    const shown = [...view.people, ...view.lifeNow];
+    expect(shown.map((i) => i.id).sort()).toEqual(facts.map((f) => f.id));
+    expect(shown.every((i) => i.kind === 'fact')).toBe(true);
   });
 
   it("words the caller's own facts, still filing a liking under preferences", () => {
@@ -132,7 +136,7 @@ describe('KNOWN_PEOPLE_ONLY through loadKnownView', () => {
       { now: NOW, env }
     );
     expect(view.people.map((p) => p.about)).toEqual(['Odessa', 'Cousin']);
-    expect(view.lifeNow).toHaveLength(3);
+    expect(view.lifeNow).toHaveLength(5);
   });
 });
 
@@ -143,7 +147,8 @@ describe('placeOfSubject', () => {
     expect(placeOfSubject('my brother', new Map([['my brother', 'concept']]))).toBe('person');
     expect(placeOfSubject('Odessa', new Map())).toBe('person');
     expect(placeOfSubject('Odessa', new Map([['odessa', 'place']]))).toBe('thing');
-    expect(placeOfSubject('Unknown person', new Map())).toBe('hidden');
+    expect(placeOfSubject('Unknown person', new Map())).toBe('thing');
+    expect(placeOfSubject('Them', new Map(), true)).toBe('thing');
   });
 });
 
