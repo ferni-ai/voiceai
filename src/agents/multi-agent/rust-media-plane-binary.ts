@@ -20,6 +20,7 @@ const OP_SET_OVERLAP = 0x03;
 const OP_RENDER_TICK = 0x04;
 const OP_PUSH_MIC_PCM = 0x05;
 const OP_TRANSPORT_STATS = 0x08;
+const OP_SPATIAL_RENDER = 0x09;
 const OP_SHUTDOWN = 0xff;
 
 interface BinaryFrame {
@@ -205,6 +206,23 @@ export class BinaryMediaPlaneClient {
       totalVoicedMs: p.readUInt16LE(2),
       rmsDb: p.readFloatLE(4),
     };
+  }
+
+  /** Spatialize mono PCM into interleaved binaural stereo via Rust `OP_SPATIAL_RENDER`. */
+  async renderSpatialStereo(
+    mono: Int16Array,
+    azimuthDeg: number,
+    headYawDeg = 0
+  ): Promise<Int16Array> {
+    const raw = int16ToBuffer(mono);
+    const req = Buffer.allocUnsafe(8 + raw.length);
+    req.writeFloatLE(azimuthDeg, 0);
+    req.writeFloatLE(headYawDeg, 4);
+    raw.copy(req, 8);
+    const res = await this.rpc(OP_SPATIAL_RENDER, req);
+    const p = res.payload;
+    if (p.length < 2) return new Int16Array(0);
+    return new Int16Array(p.buffer.slice(p.byteOffset, p.byteOffset + p.length));
   }
 
   /** Read direct Rust WebRTC transport queue & hard-cut counters (`OP_TRANSPORT_STATS`). */

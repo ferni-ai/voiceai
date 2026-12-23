@@ -9495,8 +9495,8 @@
   "yourYearWithFerni": {
     "eyebrow": "YOUR JOURNEY",
     "title": "This year together",
-    "subtitle": "{conversations}. {minutes}. Countless moments of growth.",
-    "subtitleNoMinutes": "{conversations}. Countless moments of growth.",
+    "subtitle": "{conversations} and {minutes} in the past year.",
+    "subtitleNoMinutes": "{conversations} in the past year.",
     "conversationCount": {
       "one": "{count} conversation",
       "other": "{count} conversations"

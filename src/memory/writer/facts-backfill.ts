@@ -9,10 +9,11 @@
  *
  * @module memory/writer/facts-backfill
  */
-import type { Env } from '../../config/env-flag.js';
+import { flagOn, type Env } from '../../config/env-flag.js';
 import { isMemberIdentity } from '../../services/identity/member-identity.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { factText, isForgotten } from '../domain/forgotten.js';
+import { namesakeRelations } from '../recall/people.js';
 import {
   mapDynamicFact,
   mapWorldFact,
@@ -75,16 +76,22 @@ function isRestrictedDoc(d: Record<string, unknown>): boolean {
   return sens === 'crisis_locked' || sens === 'crisis' || sens === 'minor_held';
 }
 
+/** Taken back by the caller or found wrong: never copied, not even as history. */
+const isWithdrawn = (d: Record<string, unknown>): boolean =>
+  typeof d.forgottenAt === 'string' ||
+  typeof d.correctedAt === 'string' ||
+  typeof d.disputedAt === 'string' ||
+  d.wrong === true;
+
+/** ONE_STORE_FIDELITY: a fact a newer one replaced was true until then, so it is kept as history. */
+function withItsEnd(d: Record<string, unknown>): Record<string, unknown> {
+  return typeof d.supersededAt === 'string' && typeof d.invalidAt !== 'string'
+    ? { ...d, invalidAt: d.supersededAt }
+    : d;
+}
+
 function isDynamicInactive(d: Record<string, unknown>, nowMs: number): boolean {
-  if (
-    typeof d.forgottenAt === 'string' ||
-    typeof d.correctedAt === 'string' ||
-    typeof d.disputedAt === 'string' ||
-    typeof d.supersededAt === 'string' ||
-    d.wrong === true
-  ) {
-    return true;
-  }
+  if (isWithdrawn(d) || typeof d.supersededAt === 'string') return true;
   if (typeof d.invalidAt === 'string') {
     const endMs = Date.parse(d.invalidAt);
     if (Number.isFinite(endMs) && endMs <= nowMs) return true;
@@ -130,6 +137,23 @@ function asWorldFactShape(id: string, d: Record<string, unknown>): WorldFactShap
     ...(typeof d.validAt === 'string' ? { validAt: d.validAt } : {}),
     ...(typeof d.invalidAt === 'string' ? { invalidAt: d.invalidAt } : {}),
   };
+}
+
+/** ONE_STORE_FIDELITY: what the caller's own people who share a persona's name are to them. */
+function namesakesIn(
+  docs: readonly BackfillDynamicRecord[],
+  nowMs: number,
+  env: Env
+): ReadonlyMap<string, string> {
+  if (!flagOn('ONE_STORE_FIDELITY', env)) return new Map();
+  const active = docs.filter((d) => !isRestrictedDoc(d.data) && !isDynamicInactive(d.data, nowMs));
+  const facts = active.map(({ data }) => ({
+    entity: String(data.entityName ?? ''),
+    key: String(data.key ?? ''),
+    value: String(data.value ?? ''),
+    confidence: 1,
+  }));
+  return namesakeRelations(facts, env);
 }
 
 function withBackfillKey(
@@ -202,13 +226,16 @@ export async function backfillUserFacts(
   let skippedUnmapped = 0;
   const proposals: FactProposal[] = [];
 
+  const keepsHistory = flagOn('ONE_STORE_FIDELITY', writeEnv);
+  const namesakes = namesakesIn(dynamicDocs, nowMs, writeEnv);
   for (const rec of dynamicDocs) {
     scanned++;
     if (isRestrictedDoc(rec.data)) {
       skippedCrisis++;
       continue;
     }
-    if (isDynamicInactive(rec.data, nowMs)) {
+    const data = keepsHistory ? withItsEnd(rec.data) : rec.data;
+    if (keepsHistory ? isWithdrawn(data) : isDynamicInactive(data, nowMs)) {
       skippedInactive++;
       continue;
     }
@@ -218,7 +245,12 @@ export async function backfillUserFacts(
       continue;
     }
     const sessionId = typeof rec.data.sessionId === 'string' ? rec.data.sessionId : 'backfill';
-    const mapped = mapDynamicFact(rec.data, sessionId, rec.id);
+    const relationship = namesakes.get(
+      String(rec.data.entityName ?? '')
+        .trim()
+        .toLowerCase()
+    );
+    const mapped = mapDynamicFact(data, sessionId, rec.id, relationship, writeEnv);
     const proposal = withBackfillKey(mapped, 'dynamic_facts', rec.id);
     if (!proposal) skippedUnmapped++;
     else proposals.push(proposal);

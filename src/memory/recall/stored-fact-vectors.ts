@@ -14,6 +14,9 @@
  * REMEMBER_TO_RECALL, MEMORY_TOOLS_HONEST or FORGET_EVERY_READER on, topics forgotten in this process
  * since count too: a fact remembered while a forget was reading lands unmarked.
  *
+ * With MEMORY_ONE_STORE=on a vector found is answered with what the one store holds for that
+ * document now (one-store-vectors.ts), so a retired fact is never found by meaning.
+ *
  * @module memory/recall/stored-fact-vectors
  */
 
@@ -28,7 +31,12 @@ import {
   type RecallStore,
 } from './session-recall.js';
 import { forgetEveryReaderEnabled } from './forget-every-reader.js';
-import { oneStoreWholeRecallOn } from './one-store-reader.js';
+import {
+  memoryOneStoreMode,
+  oneStoreWholeRecallOn,
+  type RawCanonicalFactDoc,
+} from './one-store-reader.js';
+import { claimsBySourceDoc, currentFactOf } from './one-store-vectors.js';
 import { forgottenInProcess } from './forget.js';
 import { defaultEmbeddingModel, type NearestItems, type RecallItem } from './semantic-recall.js';
 
@@ -132,6 +140,8 @@ export function createStoredVectors(
   const found: RecallFact[] = [];
   // One query at a time: a timed-out one still holds this until Firestore answers.
   let querying = false;
+  // MEMORY_ONE_STORE=on: the claims this call loaded, by the document each came from.
+  let claims: ReturnType<typeof claimsBySourceDoc> | undefined;
   let pooled: { from: RecallSnapshot; count: number; to: RecallSnapshot } | undefined;
   const modelName = model.catch((error: unknown) => {
     log.warn({ error: String(error) }, 'Embedding model unknown: stored vectors unused');
@@ -151,6 +161,51 @@ export function createStoredVectors(
     return out;
   };
 
+  /** The call's claims, noting the newest stored vectors under the text each claim reads as. */
+  const loadClaims = async (u: string): Promise<RawCanonicalFactDoc[]> => {
+    const [raw, docs] = await Promise.all([
+      base.canonicalFacts!(u),
+      base.facts(u).catch((error: unknown) => {
+        log.warn({ error: String(error) }, 'Stored vectors not read: facts embedded afresh');
+        return [];
+      }),
+    ]);
+    const byDoc = claimsBySourceDoc(raw);
+    if (memoryOneStoreMode() !== 'on') return raw;
+    claims = byDoc;
+    for (const d of docs) {
+      const vector = (await vectorsOf([d])).get(storedFactText(d));
+      const fact = vector && currentFactOf(d, byDoc, []);
+      if (fact) byText.set(factText(fact), vector);
+    }
+    return raw;
+  };
+
+  /** Facts found by meaning, as recall may use them, each with its vector. */
+  const usable = async (
+    docs: Array<Record<string, unknown>>,
+    forgotten: string[]
+  ): Promise<Array<{ fact: RecallFact; vector: number[] }>> => {
+    const vectors = await vectorsOf(docs);
+    if (claims) {
+      const byDoc = claims;
+      return docs.flatMap((d) => {
+        const vector = vectors.get(storedFactText(d));
+        const fact = vector && currentFactOf(d, byDoc, forgotten);
+        return fact ? [{ fact, vector }] : [];
+      });
+    }
+    // The same filters as the call's snapshot, with the topics it was loaded with.
+    const { facts } = await loadRecallSnapshot(
+      { facts: async () => docs, summaries: async () => [], forgotten: async () => forgotten },
+      userId
+    );
+    return facts.flatMap((fact) => {
+      const vector = vectors.get(factText(fact));
+      return vector ? [{ fact, vector }] : [];
+    });
+  };
+
   return {
     store: {
       async facts(u) {
@@ -159,7 +214,7 @@ export function createStoredVectors(
         return docs;
       },
       summaries: async (u) => base.summaries(u),
-      ...(base.canonicalFacts && { canonicalFacts: async (u: string) => base.canonicalFacts!(u) }),
+      ...(base.canonicalFacts && { canonicalFacts: loadClaims }),
       ...(forget && { forgotten: async (u: string) => (topics = await forget.call(base, u)) }),
     },
     async nearest(queryVector) {
@@ -170,21 +225,14 @@ export function createStoredVectors(
         querying = false;
       });
       const docs = await withTimeout(query, NEAREST_TIMEOUT_MS, 'Nearest facts');
-      const vectors = await vectorsOf(docs);
-      // The same filters as the call's snapshot, with the topics it was loaded with.
       const now = inCallForgets() ? [...forgotten, ...forgottenInProcess(userId)] : forgotten;
-      const { facts } = await loadRecallSnapshot(
-        { facts: async () => docs, summaries: async () => [], forgotten: async () => now },
-        userId
-      );
       const known = new Set(found.map(factId));
       const items: RecallItem[] = [];
-      for (const f of facts) {
-        const text = factText(f);
-        const vector = vectors.get(text);
-        if (!vector || known.has(factId(f))) continue;
-        found.push(f);
-        items.push({ id: factId(f), text, vector });
+      for (const { fact, vector } of await usable(docs, now)) {
+        if (known.has(factId(fact))) continue;
+        known.add(factId(fact));
+        found.push(fact);
+        items.push({ id: factId(fact), text: factText(fact), vector });
       }
       return items;
     },

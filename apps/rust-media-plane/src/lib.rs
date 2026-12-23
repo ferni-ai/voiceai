@@ -17,12 +17,14 @@ pub mod binary_protocol;
 #[cfg(any(test, kani))]
 mod formal_proofs;
 pub mod livekit_transport;
+pub mod spatial_dsp;
 pub use beyond_frontier::{
     BackchannelRamCache, ClosedLoopProsodyServo, SoftDuckHardFlushController,
     StagedSpeculativeRing,
 };
 pub use binary_protocol::serve_binary_stdio;
 pub use livekit_transport::{DirectWebRtcOutputConfig, DirectWebRtcTransport};
+pub use spatial_dsp::RustBinauralSpatializer;
 
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use ferni_perf::acoustic_eot::{AcousticEotEngine, AcousticEotInput};

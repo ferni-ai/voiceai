@@ -93,7 +93,6 @@
   "src/agents/voice-agent-entry/types.ts",
   "src/agents/voice-agent-entry/user-input-transcribed.ts",
   "src/agents/voice-agent/__tests__/identify-user-prefetch.test.ts",
-  "src/agents/voice-agent/anticipation-handler.ts",
   "src/agents/voice-agent/cleanup-handler.ts",
   "src/agents/voice-agent/dev-mode-sync.ts",
   "src/agents/voice-agent/human-turn-intelligence.ts",

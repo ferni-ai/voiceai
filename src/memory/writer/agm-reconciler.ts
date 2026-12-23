@@ -224,6 +224,10 @@ function buildSinglePeerTransition(
 const claimStart = (): ((c: OntologyClaim) => string | null) | undefined =>
   flagOn('ONE_STORE_FIDELITY') ? (c) => c.validFrom ?? c.learnedAt : undefined;
 
+/** By the clock: `now` on an input is when the fact was learned, which is before it ended. */
+const hasEnded = (validTo: string | null | undefined): validTo is string =>
+  typeof validTo === 'string' && Date.parse(validTo) <= Date.now();
+
 export function computeAgmAssert(input: AgmAssertInput): AgmTransition {
   const { span, gate, now, peers } = input;
   const key = valueKey(input.value);
@@ -278,6 +282,17 @@ export function computeAgmAssert(input: AgmAssertInput): AgmTransition {
     supersedesIds: promotedQuarantined.map((q) => q.id),
     derivedFromIds,
   });
+
+  // ONE_STORE_FIDELITY: a fact that had already ended when it arrives (a backfilled old job) is
+  // history: it is kept as it was and never retires what is true now
+  if (flagOn('ONE_STORE_FIDELITY') && hasEnded(input.validTo)) {
+    const past: OntologyClaim = {
+      ...baseClaim,
+      retiredAt: input.validTo,
+      epistemicState: 'superseded',
+    };
+    return { writes: [past], op: 'history', agmOp: 'EXP', fact: past, duplicate: false };
+  }
 
   if (isSingleValued(input.attribute) && input.validFrom !== null) {
     // ONE_STORE_FIDELITY: a claim with no validFrom started when it was learned, so an

@@ -9,12 +9,14 @@ import ai.ferni.nativeapp.domain.CompanionController
 import ai.ferni.nativeapp.domain.CompanionSurface
 import ai.ferni.nativeapp.domain.EchoDotsBestPersistence
 import ai.ferni.nativeapp.domain.EmotionalHapticCue
+import ai.ferni.nativeapp.domain.EncryptedAuthTokenVault
 import ai.ferni.nativeapp.domain.FerniVoiceSession
 import ai.ferni.nativeapp.domain.HapticCuePolicy
 import ai.ferni.nativeapp.domain.InMemoryEchoDotsPersistence
 import ai.ferni.nativeapp.domain.PlayAndRitualsStore
 import ai.ferni.nativeapp.domain.PlayAndRitualsUiState
 import ai.ferni.nativeapp.platform.AndroidCallAudioRouter
+import ai.ferni.nativeapp.platform.AndroidSessionVaultFactory
 import ai.ferni.nativeapp.platform.AndroidTrustCoordinator
 import ai.ferni.nativeapp.platform.FerniCallForegroundService
 import ai.ferni.nativeapp.platform.FerniCallNotification
@@ -110,6 +112,7 @@ class CompanionViewModel : ViewModel() {
     private var callJob: Job? = null
     private var playRefreshJob: Job? = null
     private var ritualJob: Job? = null
+    private var authVault: EncryptedAuthTokenVault? = null
     private var echoPersistence: EchoDotsBestPersistence = InMemoryEchoDotsPersistence()
     val trust: AndroidTrustCoordinator = AndroidTrustCoordinator(
         scope = viewModelScope,
@@ -133,13 +136,21 @@ class CompanionViewModel : ViewModel() {
     var bearerTokenProvider: suspend () -> String? = { authStore.bearerToken() }
 
     fun attachAppContext(context: Context) {
-        if (appContext == null) {
-            appContext = context.applicationContext
-            if (BuildConfig.COMPANION_SHELL_ENABLED) {
-                echoPersistence = SharedPrefsEchoDotsPersistence(context.applicationContext)
+        if (appContext != null) return
+        val app = context.applicationContext
+        appContext = app
+        if (BuildConfig.COMPANION_SHELL_ENABLED) echoPersistence = SharedPrefsEchoDotsPersistence(app)
+        if (BuildConfig.COMPANION_SHELL_ENABLED || BuildConfig.ANDROID_SUPERPOWERS_ENABLED) {
+            authVault = AndroidSessionVaultFactory.create(app).also { vault ->
+                if (authSession == null) vault.restoreToken()?.let { restored ->
+                    if (authStore.signInWithToken(restored)) {
+                        authSession = authStore.session
+                        refreshPlayAndRituals()
+                    } else vault.clear()
+                }
             }
-            trust.attachAppContext(context.applicationContext)
         }
+        trust.attachAppContext(app)
     }
 
     fun syncState() {
@@ -179,6 +190,7 @@ class CompanionViewModel : ViewModel() {
             val switched = prevUid != null && prevUid != authStore.session?.uid
             if (switched) endVoiceCall()
             authSession = authStore.session
+            authVault?.saveToken(token)
             trust.onAccountSelected(authSession?.uid, lockIfChanged = switched)
             authNotice = null
             talkNotice = null
@@ -192,6 +204,7 @@ class CompanionViewModel : ViewModel() {
         playRefreshJob?.cancel(); playRefreshJob = null
         ritualJob?.cancel(); ritualJob = null
         endVoiceCall()
+        authVault?.clear()
         authStore.signOut()
         trust.onAccountSelected(null, lockIfChanged = true)
         authSession = null
