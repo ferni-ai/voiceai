@@ -3,7 +3,8 @@
  * Export and erase ratchet: account deletion (user-stores.ts, ERASED_STORES) and the records
  * export (user-records-owned-elsewhere.ts) each keep a list of the stores outside a person's
  * two records. Every store deletion empties must be exported, never exported by kind (a
- * credential, an entry in someone else's document), or listed in
+ * credential, an entry in someone else's document, a copy made from the person's own data
+ * such as a finished export, which an export would only repeat), or listed in
  * export-unclassified-stores.generated.json. That list is shrink-only; each entry awaits a
  * field review for the export (tracked privately). An entry not in origin/main's copy fails,
  * like the Firestore database and crisis readers allowlists; reading main's copy fails closed.
@@ -20,6 +21,7 @@ import { fileURLToPath, pathToFileURL } from 'url';
 import { OWNED_ELSEWHERE as EXPORTED_ELSEWHERE } from '../../src/services/platform/user-records-owned-elsewhere.js';
 import {
   CREDENTIAL_STORES,
+  DERIVED_COPIES,
   ENTRIES_IN_OTHERS_DOCS,
   ERASED_STORES,
   USER_RECORD_ROOTS,
@@ -47,7 +49,9 @@ export function currentStores(): Stores {
       ...USER_RECORD_ROOTS.map((root) => `${root}/{uid}`),
       ...EXPORTED_ELSEWHERE.map(storeLabel),
     ]),
-    neverExported: new Set([...CREDENTIAL_STORES, ...ENTRIES_IN_OTHERS_DOCS].map(storeLabel)),
+    neverExported: new Set(
+      [...CREDENTIAL_STORES, ...ENTRIES_IN_OTHERS_DOCS, ...DERIVED_COPIES].map(storeLabel)
+    ),
   };
 }
 

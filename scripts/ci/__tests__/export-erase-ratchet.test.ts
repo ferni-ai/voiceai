@@ -39,6 +39,14 @@ describe('export and account deletion cover the same stores', () => {
     expect(list).not.toContain('pending_actions[userId]');
   });
 
+  it('never exports gdpr_exports by kind (an export would carry the last one), so it is not listed', () => {
+    const stores = currentStores();
+    expect(stores.erased.has('gdpr_exports[userId]')).toBe(true);
+    expect(stores.neverExported.has('gdpr_exports[userId]')).toBe(true);
+    expect(stores.exported.has('gdpr_exports[userId]')).toBe(false);
+    expect(list).not.toContain('gdpr_exports[userId]');
+  });
+
   it('fails a new erased store that is neither exported nor listed', () => {
     expect(mismatches(withStores({ erased: [NEW] }), list)).toEqual([
       `${NEW}: deletion empties it, but the export neither reads nor lists it.`,
