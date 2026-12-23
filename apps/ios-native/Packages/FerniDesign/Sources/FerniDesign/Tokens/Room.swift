@@ -26,7 +26,7 @@ public struct RoomBackground: View {
             light.tint.opacity(light.tintOpacity)
         }
         .ignoresSafeArea()
-        .animation(.easeInOut(duration: 0.4), value: persona) // handoff crossfade
+        .animation(.easeInOut(duration: FerniPresencePhysics.handoffCrossfadeSeconds), value: persona) // handoff crossfade
         .accessibilityHidden(true)
     }
 }

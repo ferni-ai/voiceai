@@ -6,9 +6,11 @@
  * @module execution/types
  */
 
-import type { UnifiedActionGate } from '../services/actions/action-gate.js';
-import type { ActionProposalRequest } from '../services/actions/action-gate-types.js';
-import type { ConfirmationToken } from '../services/actions/action-hash.js';
+import type {
+  ActionProposalRequest,
+  ConfirmationToken,
+  UnifiedActionGate,
+} from '../services/actions/index.js';
 
 type DurableRunStatus =
   'pending' | 'running' | 'waiting' | 'completed' | 'compensating' | 'compensated' | 'failed';
