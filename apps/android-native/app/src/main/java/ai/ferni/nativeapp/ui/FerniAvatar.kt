@@ -1,5 +1,6 @@
 package ai.ferni.nativeapp.ui
 
+import ai.ferni.nativeapp.domain.AudioPresence
 import ai.ferni.nativeapp.domain.AvatarExpression
 import android.animation.ValueAnimator
 import androidx.compose.animation.core.EaseInOutSine
@@ -15,9 +16,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -45,10 +49,31 @@ fun FerniAvatar(
     onTap: (() -> Unit)? = null,
     size: Dp = 180.dp,
     modifier: Modifier = Modifier,
+    voiceLevel: () -> Float = { 0f },
+    audioSpringEnabled: Boolean = false,
 ) {
     val isDark = LocalFerniDarkTheme.current
     val eyelidCap = if (isDark) FerniTokens.DarkEyelidCap else FerniTokens.LightEyelidCap
     val animateLiving = superpowersEnabled && !reduceMotion && !hadCrisis
+    // Voice presence (flag-gated): one spring step per display frame from the live agent level.
+    // The level is read inside the frame callback, so a level change never recomposes the avatar.
+    val audioScaleDeltaState = remember { mutableFloatStateOf(0f) }
+    val presence = remember(audioSpringEnabled) { AudioPresence(enabled = audioSpringEnabled) }
+    val currentLevel = rememberUpdatedState(voiceLevel)
+    val speaking = rememberUpdatedState(expression == AvatarExpression.SPEAKING)
+    val motionOff = rememberUpdatedState(reduceMotion)
+    val held = rememberUpdatedState(hadCrisis)
+    if (presence.enabled) {
+        LaunchedEffect(presence) {
+            while (true) {
+                withFrameNanos { frameNanos ->
+                    audioScaleDeltaState.floatValue = presence.onFrame(
+                        frameNanos, currentLevel.value(), speaking.value, motionOff.value, held.value,
+                    )
+                }
+            }
+        }
+    }
 
     val breathState: State<Float> = if (reduceMotion) {
         remember { mutableFloatStateOf(1f) }
@@ -113,7 +138,8 @@ fun FerniAvatar(
             .then(tapModifier)
             .semantics { contentDescription = "Ferni" },
     ) {
-        val radius = (this.size.minDimension / 2f) * (if (superpowersEnabled) 0.84f else 0.88f) * breathState.value
+        val liveScale = breathState.value + audioScaleDeltaState.floatValue
+        val radius = (this.size.minDimension / 2f) * (if (superpowersEnabled) 0.84f else 0.88f) * liveScale
         val center = Offset(this.size.width / 2f, this.size.height / 2f)
         val headBounds = Rect(center.x - radius, center.y - radius, center.x + radius, center.y + radius)
         val headClip = Path().apply { addOval(headBounds) }

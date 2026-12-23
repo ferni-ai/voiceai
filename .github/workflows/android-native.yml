@@ -4,11 +4,15 @@ on:
   pull_request:
     paths:
       - 'apps/android-native/**'
+      # The shared audio-envelope spring spec: AudioEnvelopeSpringTest checks the Kotlin constants against it.
+      - 'design-system/tokens/physics.json'
       - '.github/workflows/android-native.yml'
   push:
     branches: [main]
     paths:
       - 'apps/android-native/**'
+      # The shared audio-envelope spring spec: AudioEnvelopeSpringTest checks the Kotlin constants against it.
+      - 'design-system/tokens/physics.json'
       - '.github/workflows/android-native.yml'
 
 permissions:

@@ -206,4 +206,44 @@ class VoiceTransportTest {
         assertEquals(CallPhase.IDLE, controller.state.phase)
         assertNull(unusedRoom.connectedUrl)
     }
+
+    @Test
+    fun agentLevelReachesTheAvatarOnlyWhileLiveAndFallsToZeroOnCrisisAndHangUp() = runBlocking {
+        val controller = CompanionController()
+        val room = FakeRoomClient()
+        val levels = mutableListOf<Float>()
+        var updates = 0
+        val session = FerniVoiceSession(
+            controller = controller,
+            tokenClient = object : VoiceTokenClient {
+                override suspend fun fetchToken(personaId: String, bearerToken: String?, timezone: String) =
+                    VoiceCallToken("t", "wss://livekit.example.com", "android-7", agentDispatched = true)
+            },
+            roomFactory = { room },
+            onUpdate = { _, _ -> updates += 1 },
+            onAgentLevel = { levels += it },
+        )
+        assertTrue(session.start(bearerToken = "b"))
+        room.emit(VoiceRoomEvent.AgentAudioLevel(0.6f))
+        assertEquals("not live yet", listOf(0f), levels)
+
+        room.emit(VoiceRoomEvent.AgentJoined)
+        val updatesWhenLive = updates
+        levels.clear()
+        room.emit(VoiceRoomEvent.AgentAudioLevel(0.6f))
+        room.emit(VoiceRoomEvent.AgentAudioLevel(1.7f))
+        room.emit(VoiceRoomEvent.AgentAudioLevel(-0.2f))
+        room.emit(VoiceRoomEvent.AgentAudioLevel(Float.NaN))
+        assertEquals(listOf(0.6f, 1f, 0f, 0f), levels)
+        assertEquals("a level tick changes no call state", updatesWhenLive, updates)
+
+        levels.clear()
+        room.emit(VoiceRoomEvent.DataMessage("""{"type":"crisis_detected"}"""))
+        room.emit(VoiceRoomEvent.AgentAudioLevel(0.9f))
+        assertEquals("the crisis zeroes the level and keeps it at zero", listOf(0f, 0f), levels)
+
+        levels.clear()
+        room.emit(VoiceRoomEvent.Disconnected())
+        assertEquals(listOf(0f), levels)
+    }
 }

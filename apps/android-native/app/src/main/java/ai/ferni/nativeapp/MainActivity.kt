@@ -69,6 +69,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -101,6 +102,9 @@ class CompanionViewModel : ViewModel() {
     var authSession by mutableStateOf<AndroidAuthSession?>(null)
         private set
     var authNotice by mutableStateOf<String?>(null)
+        private set
+    /** The agent's live speech level (0..1), already 0 off-call and after a crisis. Read per frame, not per recomposition. */
+    var agentLevel by mutableFloatStateOf(0f)
         private set
     var playState by mutableStateOf(PlayAndRitualsUiState())
         private set
@@ -231,6 +235,7 @@ class CompanionViewModel : ViewModel() {
                 if (notice != null || !nextState.phase.isActive) talkNotice = notice
                 syncCallService(nextState)
             },
+            onAgentLevel = { agentLevel = it },
         ).also { voiceSession = it }
         callJob?.cancel()
         callJob = viewModelScope.launch {
@@ -492,6 +497,7 @@ fun FerniCompanionRoot(
                 liveVisionEnabled = liveVisionEnabled,
                 reduceMotion = reduceMotion,
                 talkNotice = viewModel.talkNotice,
+                agentLevel = { viewModel.agentLevel },
                 onTapAvatar = {
                     FerniHaptics.play(context, EmotionalHapticCue.SOFT_TAP, viewModel.hapticPolicy, superpowersEnabled, uiState.hadCrisis, reduceMotion)
                 },
@@ -547,6 +553,7 @@ private fun TheRoomScreen(
     liveVisionEnabled: Boolean,
     reduceMotion: Boolean,
     talkNotice: String?,
+    agentLevel: () -> Float,
     onTapAvatar: () -> Unit,
     onStartTalk: () -> Unit,
     onToggleMute: () -> Unit,
@@ -568,6 +575,8 @@ private fun TheRoomScreen(
             superpowersEnabled = superpowersEnabled,
             hadCrisis = hadCrisis,
             onTap = if (superpowersEnabled) onTapAvatar else null,
+            voiceLevel = agentLevel,
+            audioSpringEnabled = BuildConfig.AUDIO_ENVELOPE_SPRING_ENABLED,
         )
         Spacer(Modifier.height(24.dp))
         val headline = when {
