@@ -55,7 +55,7 @@ const ANSWER_FOR: Partial<Record<CheckInOutcome, Ask['answer']>> = {
   'not-yet': 'not-yet',
 };
 
-/** The follow-up with this check-in's answer added as one answered ask (asked from the opener). */
+/** The follow-up with this check-in's answer added as one answered ask (from the opener). */
 export function withCheckInAnswer(f: FollowUp, a: CheckInAnswer, now: Date): FollowUp {
   const at = now.toISOString();
   const answer = ANSWER_FOR[a.outcome];
@@ -70,5 +70,6 @@ export function withCheckInAnswer(f: FollowUp, a: CheckInAnswer, now: Date): Fol
     answeredAt: at,
     by: 'live',
   };
-  return { ...f, asks: [...(f.asks ?? []), ask] };
+  // updatedAt moves on so the store's lost-write check refuses a writer holding the older copy
+  return { ...f, asks: [...(f.asks ?? []), ask], updatedAt: at };
 }

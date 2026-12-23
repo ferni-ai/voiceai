@@ -75,4 +75,10 @@ describe('withCheckInAnswer: the answer is recorded on the follow-up', () => {
     const later = withCheckInAnswer(f, { outcome: 'not-yet', said: 'no', sessionId: 's1' }, NOW);
     expect(later.asks?.[1]).toMatchObject({ outcome: 'not-yet', answer: 'not-yet' });
   });
+
+  it('moves updatedAt on, so a writer holding the older copy cannot save over the answer', () => {
+    const f = followUp({ status: 'surfaced', updatedAt: '2026-10-01T00:00:00.000Z' });
+    const next = withCheckInAnswer(f, { outcome: 'partly', said: 'some', sessionId: 's1' }, NOW);
+    expect(next.updatedAt).toBe(NOW.toISOString());
+  });
 });
