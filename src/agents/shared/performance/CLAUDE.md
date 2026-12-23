@@ -10,7 +10,6 @@ This directory contains performance optimizations for voice agent operations. Ou
 
 | What | Where |
 |------|-------|
-| Parallel Execution | `parallel-executor.ts` |
 | TTS Caching | `cache-aware-tts.ts` |
 | Speculative Loading | `speculative-preloading.ts` |
 | Pre-STT Transform | `pre-stt-transform.ts` |
@@ -21,22 +20,7 @@ This directory contains performance optimizations for voice agent operations. Ou
 
 ## Optimization Categories
 
-### 1. Parallel Execution (`parallel-executor.ts`)
-
-Execute independent operations concurrently:
-
-```typescript
-import { ParallelExecutor } from './parallel-executor.js';
-
-const executor = new ParallelExecutor();
-const results = await executor.execute([
-  () => loadUserProfile(userId),
-  () => fetchRecentMessages(userId),
-  () => getWeatherData(location),
-]);
-```
-
-### 2. TTS Caching (`cache-aware-tts.ts`)
+### 1. TTS Caching (`cache-aware-tts.ts`)
 
 Cache common TTS responses to reduce latency:
 
@@ -49,7 +33,7 @@ const tts = new CacheAwareTTS(baseTTS, {
 });
 ```
 
-### 3. Speculative Preloading (`speculative-preloading.ts`)
+### 2. Speculative Preloading (`speculative-preloading.ts`)
 
 Preload likely-needed resources:
 
@@ -63,7 +47,7 @@ await speculativePreload({
 });
 ```
 
-### 4. Pre-STT Transform (`pre-stt-transform.ts`)
+### 3. Pre-STT Transform (`pre-stt-transform.ts`)
 
 Audio preprocessing before speech-to-text:
 
@@ -73,7 +57,7 @@ Audio preprocessing before speech-to-text:
 
 See `PRE-STT-TRANSFORM.md` for details.
 
-### 5. Greeting Audio Prewarm (`greeting-audio-prewarm.ts`)
+### 4. Greeting Audio Prewarm (`greeting-audio-prewarm.ts`)
 
 Pre-generate greeting audio during session init:
 
@@ -87,7 +71,7 @@ const greetingPromise = prewarmGreeting(persona, userName);
 const greetingAudio = await greetingPromise;
 ```
 
-### 6. Streaming TTS (`streaming-tts-transform.ts`)
+### 5. Streaming TTS (`streaming-tts-transform.ts`)
 
 Stream TTS output as it's generated:
 
@@ -152,7 +136,6 @@ const db = getFirestoreConnection();
 | `greeting-audio-prewarm.ts` | Greeting prewarming |
 | `integration.ts` | Integration utilities |
 | `optimized-audio-processing.ts` | Audio optimization |
-| `parallel-executor.ts` | Parallel execution |
 | `parallel-turn-executor.ts` | Turn-level parallelism |
 | `post-tts-transform.ts` | Post-TTS processing |
 | `pre-stt-transform.ts` | Pre-STT processing |

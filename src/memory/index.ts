@@ -131,6 +131,9 @@ export { CALLER_PROVENANCE, contentWords, forgetTokens } from './recall/session-
 export { formatRecall, isForgotten, isForgottenPassage, loadRecallSnapshot, recallForTurn, undisputed, type RecallFact } from './recall/session-recall.js'; // prettier-ignore
 export { containsContactData, contactNumberRuns, foldContactText } from './domain/contact-data.js';
 export { peopleOf } from './recall/people.js';
+export { turnLimits } from './recall/asked-recall.js';
+export { FACT_DOC_ID } from './recall/one-store-vectors.js';
+export { oneStoreWholeRecallOn, WHOLE_STORE_FACTS } from './recall/one-store-reader.js';
 export { recallRecentJournalHighlights, searchJournalEntries } from './recall/journal-recall.js';
 export { isSensitiveThread } from './recall/sensitive.js';
 export * from './recall/opener-claim.js'; // and the call's proactive budget (PROACTIVE_BUDGET)

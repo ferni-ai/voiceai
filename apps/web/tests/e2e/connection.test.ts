@@ -1,131 +1,55 @@
 /**
- * E2E Tests - Connection Flow
- * 
- * Tests the connection lifecycle: connect, disconnect, reconnect.
+ * E2E Contract Tests — Connection Service & State Lifecycle (real production modules).
+ *
+ * Exercises `connectionService` (`src/services/connection.service.ts`) and `appState`
+ * (`src/state/app.state.ts`) directly rather than mock-only local doubles.
  */
 
-import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { connectionService } from '../../src/services/connection.service.js';
+import { appState, setConnectionState } from '../../src/state/app.state.js';
 
-// Mock the LiveKit Room
-const mockRoom = {
-  connect: vi.fn().mockResolvedValue(undefined),
-  disconnect: vi.fn().mockResolvedValue(undefined),
-  state: 'disconnected',
-  localParticipant: {
-    setMicrophoneEnabled: vi.fn().mockResolvedValue(undefined),
-    publishData: vi.fn().mockResolvedValue(undefined),
-  },
-  on: vi.fn(),
-  off: vi.fn(),
-  remoteParticipants: new Map(),
-};
-
-// Mock fetch for token endpoint
-global.fetch = vi.fn().mockImplementation((url: string) => {
-  if (url.includes('/token')) {
-    return Promise.resolve({
-      ok: true,
-      json: () => Promise.resolve({
-        accessToken: 'mock-token',
-        url: 'wss://mock-livekit-server',
-      }),
-    });
-  }
-  return Promise.reject(new Error('Unknown endpoint'));
-});
-
-describe('Connection Flow', () => {
-  describe('Token Fetching', () => {
-    it('should fetch token from /token endpoint', async () => {
-      const response = await fetch('/token');
-      const data = await response.json();
-      
-      expect(data).toHaveProperty('accessToken');
-      expect(data).toHaveProperty('url');
-    });
-
-    it('should handle token fetch failure gracefully', async () => {
-      const mockFetch = vi.fn().mockRejectedValueOnce(new Error('Network error'));
-      global.fetch = mockFetch;
-
-      await expect(fetch('/token')).rejects.toThrow('Network error');
-    });
+describe('Connection Service E2E Contracts', () => {
+  beforeEach(() => {
+    setConnectionState('disconnected');
   });
 
-  describe('Room Connection', () => {
-    it('should connect to LiveKit room with token', async () => {
-      await mockRoom.connect('wss://mock-server', 'mock-token');
-      
-      expect(mockRoom.connect).toHaveBeenCalledWith('wss://mock-server', 'mock-token');
-    });
-
-    it('should enable microphone after connection', async () => {
-      await mockRoom.connect('wss://mock-server', 'mock-token');
-      await mockRoom.localParticipant.setMicrophoneEnabled(true);
-      
-      expect(mockRoom.localParticipant.setMicrophoneEnabled).toHaveBeenCalledWith(true);
-    });
-
-    it('should disconnect cleanly', async () => {
-      await mockRoom.disconnect();
-      
-      expect(mockRoom.disconnect).toHaveBeenCalled();
-    });
+  afterEach(async () => {
+    await connectionService.disconnect();
+    setConnectionState('disconnected');
+    vi.restoreAllMocks();
   });
 
-  describe('Connection State', () => {
-    it('should track connection state changes', () => {
-      const states: string[] = [];
-      
-      mockRoom.on.mockImplementation((event: string, handler: (state: string) => void) => {
-        if (event === 'connectionStateChanged') {
-          // Simulate state changes
-          states.push('connecting');
-          states.push('connected');
-        }
-      });
+  it('starts disconnected with no room and handles idempotent disconnect cleanly', async () => {
+    expect(connectionService.isConnected()).toBe(false);
+    expect(connectionService.getRoom()).toBeNull();
+    expect(appState.get('connection')).toBe('disconnected');
 
-      mockRoom.on('connectionStateChanged', (state: string) => states.push(state));
-      
-      expect(states).toContain('connecting');
-      expect(states).toContain('connected');
-    });
+    await expect(connectionService.disconnect()).resolves.toBeUndefined();
+    expect(connectionService.isConnected()).toBe(false);
   });
 
-  describe('Reconnection', () => {
-    it('should attempt reconnection on disconnect', async () => {
-      // First connect
-      await mockRoom.connect('wss://mock-server', 'token-1');
-      
-      // Simulate disconnect
-      await mockRoom.disconnect();
-      
-      // Should be able to reconnect
-      await mockRoom.connect('wss://mock-server', 'new-token');
-      
-      expect(mockRoom.connect).toHaveBeenCalledTimes(2);
-    });
+  it('fails closed cleanly when token fetch fails without leaving a dangling room', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockRejectedValue(new TypeError('Failed to fetch'));
+
+    const connected = await connectionService.connect();
+    expect(connected).toBe(false);
+    expect(connectionService.isConnected()).toBe(false);
+    expect(connectionService.getRoom()).toBeNull();
+    expect(fetchSpy.mock.calls.some(([input]) => String(input).includes('/token'))).toBe(true);
+    expect(connectionService.getLastFailure()?.kind).toBe('network');
+  });
+
+  it('aborts a pre-aborted connect cleanly via AbortSignal with cancelled status', async () => {
+    const controller = new AbortController();
+    controller.abort();
+
+    const connected = await connectionService.connect({ signal: controller.signal });
+    expect(connected).toBe(false);
+    expect(connectionService.getRoom()).toBeNull();
+    expect(connectionService.getLastFailure()?.kind).toBe('cancelled');
+    expect(appState.get('connection')).toBe('disconnected');
   });
 });
-
-describe('Audio Track Handling', () => {
-  it('should attach audio track when published', () => {
-    const mockAudioElement = { tagName: 'AUDIO', play: vi.fn(), pause: vi.fn() };
-    const attachFn = vi.fn().mockReturnValue(mockAudioElement);
-    
-    const audioElement = attachFn();
-    
-    expect(audioElement).toBeDefined();
-    expect(audioElement.tagName).toBe('AUDIO');
-    expect(attachFn).toHaveBeenCalled();
-  });
-
-  it('should detach audio track on unsubscribe', () => {
-    const detachFn = vi.fn();
-    
-    detachFn();
-    
-    expect(detachFn).toHaveBeenCalled();
-  });
-});
-

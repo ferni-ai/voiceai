@@ -9,11 +9,14 @@ import ai.ferni.nativeapp.domain.CompanionController
 import ai.ferni.nativeapp.domain.CompanionSurface
 import ai.ferni.nativeapp.domain.EchoDotsBestPersistence
 import ai.ferni.nativeapp.domain.EmotionalHapticCue
+import ai.ferni.nativeapp.domain.EncryptedAuthTokenVault
 import ai.ferni.nativeapp.domain.FerniVoiceSession
 import ai.ferni.nativeapp.domain.HapticCuePolicy
 import ai.ferni.nativeapp.domain.InMemoryEchoDotsPersistence
 import ai.ferni.nativeapp.domain.PlayAndRitualsStore
 import ai.ferni.nativeapp.domain.PlayAndRitualsUiState
+import ai.ferni.nativeapp.platform.AndroidCallAudioRouter
+import ai.ferni.nativeapp.platform.AndroidSessionVaultFactory
 import ai.ferni.nativeapp.platform.AndroidTrustCoordinator
 import ai.ferni.nativeapp.platform.FerniCallForegroundService
 import ai.ferni.nativeapp.platform.FerniCallNotification
@@ -24,6 +27,7 @@ import ai.ferni.nativeapp.platform.HttpVoiceTokenClient
 import ai.ferni.nativeapp.platform.InternalIntentAuth
 import ai.ferni.nativeapp.platform.LiveKitVoiceRoomFactory
 import ai.ferni.nativeapp.platform.SharedPrefsEchoDotsPersistence
+import ai.ferni.nativeapp.ui.ComplianceSupportDialog
 import ai.ferni.nativeapp.ui.FerniAvatar
 import ai.ferni.nativeapp.ui.FerniTheme
 import ai.ferni.nativeapp.ui.OurStoryScreen
@@ -35,6 +39,7 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -62,10 +67,12 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -105,6 +112,7 @@ class CompanionViewModel : ViewModel() {
     private var callJob: Job? = null
     private var playRefreshJob: Job? = null
     private var ritualJob: Job? = null
+    private var authVault: EncryptedAuthTokenVault? = null
     private var echoPersistence: EchoDotsBestPersistence = InMemoryEchoDotsPersistence()
     val trust: AndroidTrustCoordinator = AndroidTrustCoordinator(
         scope = viewModelScope,
@@ -128,13 +136,21 @@ class CompanionViewModel : ViewModel() {
     var bearerTokenProvider: suspend () -> String? = { authStore.bearerToken() }
 
     fun attachAppContext(context: Context) {
-        if (appContext == null) {
-            appContext = context.applicationContext
-            if (BuildConfig.COMPANION_SHELL_ENABLED) {
-                echoPersistence = SharedPrefsEchoDotsPersistence(context.applicationContext)
+        if (appContext != null) return
+        val app = context.applicationContext
+        appContext = app
+        if (BuildConfig.COMPANION_SHELL_ENABLED) echoPersistence = SharedPrefsEchoDotsPersistence(app)
+        if (BuildConfig.COMPANION_SHELL_ENABLED || BuildConfig.ANDROID_SUPERPOWERS_ENABLED) {
+            authVault = AndroidSessionVaultFactory.create(app).also { vault ->
+                if (authSession == null) vault.restoreToken()?.let { restored ->
+                    if (authStore.signInWithToken(restored)) {
+                        authSession = authStore.session
+                        refreshPlayAndRituals()
+                    } else vault.clear()
+                }
             }
-            trust.attachAppContext(context.applicationContext)
         }
+        trust.attachAppContext(app)
     }
 
     fun syncState() {
@@ -174,6 +190,7 @@ class CompanionViewModel : ViewModel() {
             val switched = prevUid != null && prevUid != authStore.session?.uid
             if (switched) endVoiceCall()
             authSession = authStore.session
+            authVault?.saveToken(token)
             trust.onAccountSelected(authSession?.uid, lockIfChanged = switched)
             authNotice = null
             talkNotice = null
@@ -187,6 +204,7 @@ class CompanionViewModel : ViewModel() {
         playRefreshJob?.cancel(); playRefreshJob = null
         ritualJob?.cancel(); ritualJob = null
         endVoiceCall()
+        authVault?.clear()
         authStore.signOut()
         trust.onAccountSelected(null, lockIfChanged = true)
         authSession = null
@@ -218,6 +236,8 @@ class CompanionViewModel : ViewModel() {
             controller = controller,
             tokenClient = HttpVoiceTokenClient(BuildConfig.FERNI_API_BASE_URL),
             roomFactory = { LiveKitVoiceRoomFactory.create(app) },
+            audioRouter = AndroidCallAudioRouter(app),
+            goodbyeScope = viewModelScope,
             onUpdate = { nextState, notice ->
                 uiState = nextState
                 if (nextState.hadCrisis) { playStore.reset(); trust.onCrisis() }
@@ -373,11 +393,14 @@ fun FerniCompanionRoot(
     val uiState = viewModel.uiState
     val incomingAction = viewModel.pendingAction
     val reduceMotion = !ValueAnimator.areAnimatorsEnabled()
+    var showCompliance by remember { mutableStateOf(false) }
 
-    val micPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        if (granted) {
+    val callPermissionsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+    ) { results ->
+        val micGranted = results[Manifest.permission.RECORD_AUDIO] == true ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (micGranted) {
             viewModel.startVoiceCall(context.applicationContext)
         } else {
             viewModel.showTalkNotice("Microphone permission is needed to talk with Ferni.")
@@ -397,10 +420,18 @@ fun FerniCompanionRoot(
         viewModel.controller.selectSurface(CompanionSurface.THE_ROOM)
         FerniHaptics.play(context, EmotionalHapticCue.SOFT_TAP, viewModel.hapticPolicy, true, viewModel.controller.state.hadCrisis, reduceMotion)
         val hasMic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        if (hasMic) {
+        val missing = buildList {
+            if (!hasMic) add(Manifest.permission.RECORD_AUDIO)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
+                add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+        if (missing.isEmpty()) {
             viewModel.startVoiceCall(context.applicationContext)
         } else {
-            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            callPermissionsLauncher.launch(missing.toTypedArray())
         }
         viewModel.syncState()
     }
@@ -418,6 +449,10 @@ fun FerniCompanionRoot(
 
     val showsNav = uiState.showsNavigation(shellEnabled)
     val surface = uiState.effectiveSurface(shellEnabled)
+
+    if (showCompliance) {
+        ComplianceSupportDialog(context = context, onDismiss = { showCompliance = false })
+    }
 
     Scaffold(
         bottomBar = {
@@ -481,6 +516,7 @@ fun FerniCompanionRoot(
                     )
                 },
                 onEndCall = { viewModel.endVoiceCall() },
+                onOpenCompliance = { showCompliance = true },
                 approvalContent = {
                     if (!shellEnabled) {
                         PendingActionApprovalCard(
@@ -529,6 +565,7 @@ private fun TheRoomScreen(
     onToggleMute: () -> Unit,
     onShowVision: () -> Unit,
     onEndCall: () -> Unit,
+    onOpenCompliance: () -> Unit,
     approvalContent: @Composable () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -579,6 +616,8 @@ private fun TheRoomScreen(
             Button(onClick = onStartTalk, shape = CircleShape, modifier = Modifier.fillMaxWidth(0.75f).height(56.dp)) {
                 Text("Talk with Ferni")
             }
+            Spacer(Modifier.height(8.dp))
+            TextButton(onClick = onOpenCompliance) { Text("Privacy & 988 support") }
         }
     }
 }

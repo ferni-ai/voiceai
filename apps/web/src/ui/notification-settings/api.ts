@@ -1,7 +1,7 @@
 /**
  * Notification Settings API & Persistence Helpers
  *
- * Server reads/writes for quiet hours, upcoming check-ins, preference saving,
+ * Server reads/writes for upcoming check-ins, preference saving,
  * and outreach reschedule/cancel actions.
  *
  * @module notification-settings/api
@@ -14,8 +14,7 @@ import {
   type NotificationPreferences,
 } from '../../services/push-notifications.service.js';
 import { applyPushPreference } from '../../services/push-preference.js';
-import { getUserTimezone } from '../../services/timezone.service.js';
-import { apiGet, apiPost } from '../../utils/api.js';
+import { apiGet } from '../../utils/api.js';
 import { createLogger } from '../../utils/logger.js';
 import { cancelUpcomingItem, moveUpcomingItem } from '../upcoming-outreach-actions.js';
 import { toUpcomingOutreachItem } from '../upcoming-outreach-item.js';
@@ -23,42 +22,6 @@ import { showRescheduleDialog } from './panel-actions.js';
 import type { ScheduledOutreach } from './types.js';
 
 const log = createLogger('NotifySettings');
-
-interface QuietHoursWindow {
-  quietHoursStart: string;
-  quietHoursEnd: string;
-}
-
-export async function fetchServerQuietHours(): Promise<QuietHoursWindow | null> {
-  try {
-    const response = await apiGet<{
-      success?: boolean;
-      preferences?: { quietHoursStart?: string; quietHoursEnd?: string };
-    }>('/api/user/preferences');
-    const prefs = response.ok && response.data?.success ? response.data.preferences : undefined;
-    if (!prefs?.quietHoursStart || !prefs.quietHoursEnd) return null;
-    return {
-      quietHoursStart: prefs.quietHoursStart,
-      quietHoursEnd: prefs.quietHoursEnd,
-    };
-  } catch (error) {
-    log.warn({ error }, 'Failed to load quiet hours from server');
-    return null;
-  }
-}
-
-async function saveServerQuietHours(start: string, end: string): Promise<void> {
-  try {
-    const response = await apiPost('/api/user/preferences', {
-      timezone: getUserTimezone(),
-      quietHoursStart: start,
-      quietHoursEnd: end,
-    });
-    if (!response.ok) log.warn({ error: response.error }, 'Failed to save quiet hours to server');
-  } catch (error) {
-    log.warn({ error }, 'Failed to save quiet hours to server');
-  }
-}
 
 export async function fetchUpcomingOutreach(): Promise<{
   items: ScheduledOutreach[];
@@ -85,18 +48,10 @@ export async function fetchUpcomingOutreach(): Promise<{
 
 export function persistNotificationSettings(
   localPrefs: NotificationPreferences,
-  outreachPrefs: OutreachPreferences | null,
-  quietHoursEdited: boolean
+  outreachPrefs: OutreachPreferences | null
 ): void {
   getPushNotificationsService().setPreferences(localPrefs);
   void applyPushPreference(localPrefs.enabled);
-
-  // Texts, calls and check-ins are sent by the server, in the user's own time zone.
-  // Only a window changed here: an unchanged (or never loaded) one would overwrite the saved one.
-  const { quietHoursStart, quietHoursEnd } = localPrefs;
-  if (quietHoursEdited && quietHoursStart && quietHoursEnd) {
-    void saveServerQuietHours(quietHoursStart, quietHoursEnd);
-  }
 
   if (outreachPrefs) {
     void outreachService.updatePreferences(outreachPrefs);

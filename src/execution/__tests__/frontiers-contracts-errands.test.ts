@@ -222,7 +222,7 @@ describe('Wave 10 PR 10.2: Per-Resource Frontiers, Executable Contracts & Errand
       errand,
       signal,
       stepContext,
-      dispatchEffect: async (effects) => ({ ok: true, data: { effectCount: effects.length } }),
+      dispatchEffect: async ({ effects }) => ({ ok: true, data: { effectCount: effects.length } }),
       verifyEffect: async () => ({ stateMatches: true, observedStateHash: 'errand-ok' }),
     });
 
