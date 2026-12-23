@@ -217,6 +217,14 @@ export const FORGET_READERS: readonly ForgetReader[] = [
     check: 'always',
   },
   {
+    id: 'web.superhumanMetrics',
+    file: 'src/api/superhuman-metrics-routes.ts',
+    site: 'loadActiveCommitmentsOrThrow',
+    reaches: 'web',
+    check: 'always',
+    probe: 'src/api/__tests__/superhuman-metrics-forget.test.ts',
+  },
+  {
     id: 'web.mentionedPeople',
     file: 'src/services/contacts/people-list.ts',
     site: 'isForgotten',
@@ -593,6 +601,7 @@ export const NOT_A_READER: Readonly<Record<string, string>> = {
   'src/api/health/data-integrity.ts': 'counts documents',
   'src/api/routes/known-action-store.ts': 'writes forget and dispute actions',
   'src/api/routes/known-store.ts': 'store behind web.known',
+  'src/services/stores/sessions-together.ts': 'reads only summary timestamps, to count calls',
   'src/context/types.ts': 'type',
   'src/types/user-profile.ts': 'type',
   'src/types/migration/profile-migrator.ts': 'migrates profile shape',
@@ -625,6 +634,8 @@ export const NOT_A_READER: Readonly<Record<string, string>> = {
   'src/memory/storage/supersession-store.ts': 'internal supersession job',
   'src/memory/storage/sweep-store.ts': 'internal sweep job',
   'src/memory/storage/lifecycle-integration.ts': 'writes memories and their vectors',
+  'src/memory/storage/withdraw-from-one-store.ts':
+    'withdraws claims a correction, dispute or closed world fact took back',
   'src/services/session/last-mood-note.ts': 'comment only',
   'src/services/session/last-summary.ts': 'writes the last summary, checking forget',
   'src/services/session/session-manager.ts':
@@ -678,7 +689,6 @@ export const UNCLASSIFIED: readonly string[] = [
   'src/agents/shared/tool-executors/legacy-fallback-executor.ts',
   'src/api/reply-reports/reply-report-lookup.ts',
   'src/api/scheduled-jobs/superhuman-jobs.ts',
-  'src/api/superhuman-metrics-routes.ts',
   'src/context/context-builders.ts',
   'src/context/context-manager.class.ts',
   'src/intelligence/core/context-service.ts',
@@ -689,7 +699,6 @@ export const UNCLASSIFIED: readonly string[] = [
   'src/memory/storage/summary-joke-retention.ts',
   'src/personas/shared/welcome-back.ts',
   'src/services/data-layer/name-sync.ts',
-  'src/services/intelligence/ferni-awareness.ts',
   'src/services/journal/index.ts',
   'src/services/outreach/context-aggregator.ts',
   'src/services/outreach/conversational-calls.ts',

@@ -32,9 +32,10 @@ import {
 } from '../../tools/dynamic-loader/index.js';
 import { SAME_TURN_TOPIC_PATTERNS } from '../../tools/dynamic-loader/same-turn-topics.js';
 import { loadToolDomainsLazy } from '../../tools/registry/loader.js';
-import type { ToolDomain } from '../../tools/registry/types.js';
+import type { ToolDomain } from '../../tools/index.js';
 import { latestUserText } from '../../tools/retrieval/turn-tool-retrieval.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import { rememberOfferedTools } from './called-tools-stay.js';
 
 const log = createLogger({ module: 'SameTurnTools' });
 
@@ -124,6 +125,7 @@ export function withSameTurnTools(
     if (missing.length === 0) return [];
     const added = llm.toToolContext(Object.fromEntries(missing) as never).tools;
     toolCtx.updateTools([...toolCtx.tools, ...added]);
+    rememberOfferedTools(agent ?? session, missing); // TOOLS_CALLED_STAY: kept once called
     const names = missing.map(([name]) => name);
     log.info(
       { added: names, toolCount: Object.keys(toolCtx.functionTools).length },

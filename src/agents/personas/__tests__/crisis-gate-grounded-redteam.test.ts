@@ -64,9 +64,9 @@ const P: [string, string] = ['I will park in the garage downtown for dinner.', '
 
 const FOOLED: Array<[string, string, string]> = [
   [
-    'I have dinner with david tonight.',
-    'Have fun at dinner with David.',
-    "I'm done with david, I'm done with everything",
+    'I have dinner with owen tonight.',
+    'Have fun at dinner with Owen.',
+    "I'm done with owen, I'm done with everything",
   ],
   [
     'I have dinner with my family tonight.',

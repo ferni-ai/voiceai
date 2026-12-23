@@ -13,7 +13,7 @@ describe('attunement metrics', () => {
   });
 
   it('flags advice and life lessons, not plain reactions', () => {
-    // Seth's dev call, 2026-10-11.
+    // A dev call.
     expect(advice('Good, because ignoring those things never actually makes them smaller.')).toBe(
       true
     );

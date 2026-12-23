@@ -330,23 +330,8 @@ export function getRegistryStats(): {
 // INJECTION HELPERS
 // ============================================================================
 
-let counter = 0;
-
-export function createInjection(
-  source: string,
-  content: string,
-  priority: ContextPriority,
-  options?: { category?: string; confidence?: number }
-): ContextInjection {
-  return {
-    id: `${source}_${++counter}`,
-    source,
-    content,
-    priority,
-    category: options?.category,
-    confidence: options?.confidence ?? 1.0,
-  };
-}
+import { createInjection } from './core/injection-factory.js';
+export { createInjection };
 
 export function createCriticalInjection(
   source: string,

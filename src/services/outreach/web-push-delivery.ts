@@ -10,7 +10,7 @@
  *
  * @module services/outreach/web-push-delivery
  */
-import { getDisplayName } from '../../personas/persona-ids.js';
+import { getDisplayName } from '../../personas/identity/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import type { PushNotificationPayload } from '../push-notifications.js';
 import { pushOriginOf, pushUnlessFocusHeld } from './focus-send-hold.js';

@@ -530,6 +530,16 @@ jobs:
         env:
           NODE_ENV: test
 
+      # Same gap outside scripts/ci: unit tests that walk the repo (readdirSync, globs,
+      # git ls-files) guard files they never import. #5743 passed its PR, then failed
+      # 14 merge groups in 13 h on node-code-no-firebase-client.test.ts. ~105 files,
+      # 30-90 s. Picked by scripts/ci/repo-scanner-tests.ts, pinned by its test.
+      - name: Run the repo-scanning unit tests
+        if: env.FULL_SUITE != 'true' && matrix.shard == 1
+        run: node --experimental-strip-types scripts/ci/repo-scanner-tests.ts --run
+        env:
+          NODE_ENV: test
+
       # 60 call sites use the THROWING loadRustPerf() (tryLoadRustPerf is documented
       # "for availability checks, not for actual operations"), so the accelerator is
       # genuinely required — skipping those tests would hide coverage, not fix it.
@@ -1451,6 +1461,13 @@ jobs:
         run: |
           pnpm gen:lists
           pnpm quality:mock-paths
+
+      # Report-only for now (#5088): a log call that passes error text (a caught error, its
+      # .message or .stack, or a variable built from one) instead of errorFields(error) can carry
+      # the caller's words into the logs. Prints each site and the totals. Fails only when the
+      # check's own must-trip control stops tripping, so a broken check never reads as clean. ~10 s.
+      - name: Raw error logs (report-only)
+        run: pnpm quality:raw-error-logs
 
       # Blocking: a test file this change adds, edits or moves may not gain a lint error, and a
       # new one must have none. The lint-coverage ratchet reads production files only and

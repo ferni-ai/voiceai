@@ -15,30 +15,16 @@
  * @module agents/personas/turn-understanding
  */
 
+import { flagOn, type Env } from '../../config/env-flag.js';
+import type { TurnMood, TurnUnderstanding } from '../../understanding/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import type { CallerMove } from './turn-shape.js';
 
 const log = createLogger({ module: 'TurnUnderstanding' });
 
-export type Mood = 'venting' | 'tender' | 'bad_news' | 'funny' | 'surprise' | 'excited' | 'neutral';
-
-export interface Understanding {
-  /** What the caller's turn does, in the turn-shape's terms. */
-  move: CallerMove;
-  /** Answering it well needs a tool (a timer, a reminder, music, a look-up, saving something). */
-  needsTool: boolean;
-  mood: Mood;
-  /** The caller laughed or is clearly joking. */
-  laughed: boolean;
-  /** A friend would laugh at this. */
-  laughFits: boolean;
-  /** Light enough that Ferni could ask their take on something small in his own life. */
-  adviceFits: boolean;
-  /** They are wrapping up the call. */
-  wantsToEnd: boolean;
-  /** A one-to-three word reaction a friend might make while listening, or null. */
-  reaction: string | null;
-}
+/** The contract is owned by L3:understanding (domain/understanding-contract.ts). */
+export type Understanding = TurnUnderstanding;
+export type Mood = TurnMood;
 
 /** off (default) | shadow (log only) | live (Ferni's turn shape and asides follow it). */
 export function understandingMode(
@@ -50,14 +36,33 @@ export function understandingMode(
 
 /** Each call's understander, so the reply path can read what it understood. */
 const understanders = new WeakMap<object, TurnUnderstander>();
+/** Projected canonical L3 TurnReading per call when UNIFIED_TURN_UNDERSTANDING=on. */
+const unifiedReadings = new WeakMap<object, { text: string; result: Understanding }>();
 
 export function setTurnUnderstander(session: object, understander: TurnUnderstander | null): void {
   if (understander) understanders.set(session, understander);
   else understanders.delete(session);
 }
 
+/** Record a projected canonical L3 TurnReading for live turn shaping when UNIFIED_TURN_UNDERSTANDING=on. */
+export function setUnifiedTurnUnderstanding(
+  session: object,
+  text: string,
+  result: Understanding
+): void {
+  unifiedReadings.set(session, { text: text.trim(), result });
+}
+
 /** What the model understood of these words, or null when it has nothing for them yet. */
-export function understandingFor(session: object, text: string): Understanding | null {
+export function understandingFor(
+  session: object,
+  text: string,
+  env: Env = process.env
+): Understanding | null {
+  if (flagOn('UNIFIED_TURN_UNDERSTANDING', env)) {
+    const unified = unifiedReadings.get(session);
+    if (unified && unified.text === text.trim()) return unified.result;
+  }
   return understanders.get(session)?.forTurn(text)?.result ?? null;
 }
 
@@ -111,8 +116,24 @@ reaction: what a close friend might murmur while still listening to something th
 
 export const UNDERSTANDING_PROMPT = understandingPrompt();
 
-const MOVES = new Set(['ack', 'lookup', 'request', 'about_ferni', 'share']);
-const MOODS = new Set(['venting', 'tender', 'bad_news', 'funny', 'surprise', 'excited', 'neutral']);
+// Keyed by the contract's unions, so a word added to or dropped from either fails to compile here.
+const MOVES = new Set(
+  Object.keys({ ack: 1, lookup: 1, request: 1, about_ferni: 1, share: 1 } satisfies Record<
+    CallerMove,
+    1
+  >)
+);
+const MOODS = new Set(
+  Object.keys({
+    venting: 1,
+    tender: 1,
+    bad_news: 1,
+    funny: 1,
+    surprise: 1,
+    excited: 1,
+    neutral: 1,
+  } satisfies Record<Mood, 1>)
+);
 
 /** The model's JSON, or null when it is not a usable understanding. */
 export function parseUnderstanding(reply: string): Understanding | null {
