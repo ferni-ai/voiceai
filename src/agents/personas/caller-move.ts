@@ -7,7 +7,10 @@
  * @module agents/personas/caller-move
  */
 
-export type CallerMove = 'request' | 'about_ferni' | 'ack' | 'share' | 'lookup';
+import type { TurnMove } from '../../understanding/index.js';
+
+/** The five moves; L3:understanding owns the words (domain/understanding-contract.ts). */
+export type CallerMove = TurnMove;
 
 /**
  * Things only a tool knows: weather, news, scores, travel times, places

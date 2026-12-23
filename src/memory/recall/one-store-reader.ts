@@ -8,7 +8,7 @@
  *
  * @module memory/recall/one-store-reader
  */
-import { flagModeOf, type Env } from '../../config/env-flag.js';
+import { flagModeOf, flagOn, type Env } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { factText, isForgotten } from '../domain/forgotten.js';
 import { toClaim, type OntologyClaim } from '../facts/fact.js';
@@ -20,6 +20,13 @@ const log = createLogger({ module: 'memory-one-store-reader' });
 
 const MIN_RECALL_CONFIDENCE = 0.4;
 const MAX_CANONICAL_FACTS = 300;
+/** ONE_STORE_WHOLE_RECALL: every current claim a person is likely to have. */
+export const WHOLE_STORE_FACTS = 2000;
+
+/** True when one-store recall reads the whole store (ONE_STORE_WHOLE_RECALL). */
+export function oneStoreWholeRecallOn(env: Env = process.env): boolean {
+  return flagOn('ONE_STORE_WHOLE_RECALL', env);
+}
 const SELF_ENTITY = /^(speaker|user|me|self)$/i;
 const OTHER_KV = /^([a-z0-9 _-]{1,40}):\s+(.+)$/i;
 
@@ -101,8 +108,11 @@ function isClaimRecallable(
 function claimToRecallFact(claim: OntologyClaim, env: Env = process.env): RecallFact {
   const entity = subjectIdToEntity(claim.subjectId);
   let key: string = claim.attribute;
-  let value: string = claim.value;
-  if (claim.attribute === 'other') {
+  let { value } = claim;
+  // ONE_STORE_FIDELITY: "you said" and events read as they do from dynamic_facts
+  const fidelity = flagOn('ONE_STORE_FIDELITY', env);
+  const isEvent = fidelity && claim.attribute === 'event_state';
+  if (claim.attribute === 'other' || isEvent) {
     const match = OTHER_KV.exec(claim.value);
     if (match) {
       key = match[1].trim().replace(/\s+/g, '_');
@@ -116,13 +126,16 @@ function claimToRecallFact(claim: OntologyClaim, env: Env = process.env): Recall
     },
     env
   );
+  const theirWords = fidelity && claim.provenance === 'user_said';
   return {
     entity,
     key,
     value,
     confidence: claim.confidence,
     extractedAt: claim.learnedAt,
+    ...(isEvent ? { factType: 'event' } : {}),
     ...(claim.retiredAt !== null ? { supersededAt: claim.retiredAt } : {}),
+    ...(theirWords ? { inTheirWords: true as const } : {}),
     ...validity,
   };
 }
@@ -136,7 +149,6 @@ export function readCanonicalRecallFacts(
   const env = opts.env ?? process.env;
   const nowMs = opts.nowMs ?? Date.now();
   const includeSuperseded = opts.includeSuperseded ?? false;
-  const maxFacts = opts.maxFacts ?? MAX_CANONICAL_FACTS;
 
   let skippedMalformedCount = 0;
   let excludedInactiveCount = 0;
@@ -167,8 +179,13 @@ export function readCanonicalRecallFacts(
     claims.push(claim);
   }
 
-  claims.sort((a, b) => b.lastConfirmedAt.localeCompare(a.lastConfirmedAt));
-  const facts = claims.slice(0, maxFacts).map((c) => claimToRecallFact(c, env));
+  // ONE_STORE_WHOLE_RECALL: newest learned first, as dynamic_facts orders by extractedAt; a
+  // re-confirm (a backfill's duplicate) no longer moves an old fact ahead of a new one
+  const whole = oneStoreWholeRecallOn(env);
+  const at = (c: OntologyClaim): string => (whole ? c.learnedAt : c.lastConfirmedAt);
+  claims.sort((a, b) => at(b).localeCompare(at(a)));
+  const cap = opts.maxFacts ?? (whole ? WHOLE_STORE_FACTS : MAX_CANONICAL_FACTS);
+  const facts = claims.slice(0, cap).map((c) => claimToRecallFact(c, env));
   return {
     facts,
     skippedMalformedCount,
