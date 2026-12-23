@@ -48,9 +48,12 @@ export async function buildTrustSystemsInjections(
 
     // Add celebration opportunity if detected
     if (trustContext.celebrationOpportunity) {
+      // The description holds the caller's own words: log its length, never the text.
+      const { win } = trustContext.celebrationOpportunity;
       diag.info('🎉 Small win celebration opportunity', {
-        type: trustContext.celebrationOpportunity.win.type,
-        description: trustContext.celebrationOpportunity.win.description,
+        type: win.type,
+        winId: win.id,
+        descriptionLength: win.description.length,
       });
       injections.push({
         category: 'celebration',
