@@ -21,6 +21,7 @@ import {
 } from './group-conversation-manager.js';
 import { createAgentParticipant } from './participant-registry.js';
 import { personaName } from './session-roundtable-agents.js';
+import { chemistryNudge } from './social-chemistry.js';
 import type {
   GroupParticipant,
   RoundtableConfig,
@@ -370,11 +371,10 @@ export class TeamRoundtable extends EventEmitter {
    * Select which agents should respond to a general query
    */
   private selectRespondingAgents(utterance: string): string[] {
-    // Score each agent's relevance
     const scores: Array<{ personaId: string; score: number }> = [];
-
     for (const personaId of this.agents.keys()) {
-      const score = this.calculateRelevance(personaId, utterance);
+      const score =
+        this.calculateRelevance(personaId, utterance) + chemistryNudge(personaId, utterance);
       scores.push({ personaId, score });
     }
 
