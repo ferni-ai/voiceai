@@ -151,6 +151,7 @@ export const LAYER_MAP: Record<string, string> = {
     'services/memory',
     'services/memory-lane',
     'services/visual-memory',
+    'services/voice-memory',
   ]),
   ...under('src', 'L3:understanding', ['intelligence', 'conversation']),
   'src/intelligence/topic-tracking': 'L3:understanding', // leaf entry for TopicTracker without L4 context-builders cycle

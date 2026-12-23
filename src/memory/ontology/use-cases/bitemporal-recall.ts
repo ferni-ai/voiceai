@@ -37,6 +37,15 @@ function normalizeValue(raw: string): string {
 }
 
 /**
+ * True when `incoming` can be what holds now in place of `claim`: it is still open and began no
+ * earlier. A closed claim ("worked at Acme 2015-2017") or one that began first ("worked at Acme
+ * in 2015") is history told today, never a change. An unreadable time never replaces.
+ */
+function replacesNow(claim: BiTemporalClaim, incoming: BiTemporalClaim): boolean {
+  return incoming.validTo === null && Date.parse(incoming.validFrom) >= Date.parse(claim.validFrom);
+}
+
+/**
  * Apply bi-temporal contradiction supersession: closes `validTo` on any currently
  * active claim sharing `(subjectKey, predicate)` whose normalized `value`
  * contradicts the incoming claim, while preserving full provenance history.
@@ -55,7 +64,7 @@ export function supersedeContradictingClaims(
     const isActive = claim.validTo === null;
     const contradicts = normalizeValue(claim.value) !== incomingNorm;
 
-    if (sameFactSlot && isActive && contradicts) {
+    if (sameFactSlot && isActive && contradicts && replacesNow(claim, incoming)) {
       supersededIds.push(claim.id);
       return {
         ...claim,

@@ -138,19 +138,24 @@ export function supersessionPrompt(
   ].join('\n');
 }
 
+/** The reply's JSON array, or null when the model gave no reading (no reply, or not an array). */
+function replyPairs(raw: string | null): unknown[] | null {
+  try {
+    const parsed: unknown = JSON.parse((raw ?? '').replace(/^```(?:json)?\s*|\s*```$/g, ''));
+    return Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The (older, newer) pairs a reply names, keeping only labels that exist. */
 export function parseSupersession(
   raw: string | null,
   newer: readonly StoredFact[],
   older: readonly StoredFact[]
 ): Array<{ id: string; by: string }> {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse((raw ?? '').replace(/^```(?:json)?\s*|\s*```$/g, ''));
-  } catch {
-    return [];
-  }
-  if (!Array.isArray(parsed)) return [];
+  const parsed = replyPairs(raw);
+  if (!parsed) return [];
   const index = (
     label: unknown,
     prefix: string,
@@ -186,11 +191,13 @@ const singleValued = (f: StoredFact): boolean =>
   'update';
 
 /**
- * BITEMPORAL_MEMORY_ENGINE: the older facts a newer one replaces without a
- * reading, for keys that hold one value only. A key that can hold several
- * (siblings, likes) is left to the model, and a newer fact is never marked:
- * each is read against the older facts alone. The first newer fact to
- * replace an older one closes it.
+ * BITEMPORAL_MEMORY_ENGINE: when the model gave no reading, the older facts a
+ * newer one replaces, for keys that hold one value only. A key that can hold
+ * several (siblings, likes) is left alone, and a newer fact is never marked:
+ * each is read against the older facts alone. A newer fact that is already
+ * closed, or began before the older one, replaces nothing
+ * (supersedeContradictingClaims). The first newer fact to replace an older
+ * one closes it.
  */
 function deterministicBiTemporalMarks(
   newer: readonly StoredFact[],
@@ -248,18 +255,13 @@ export async function supersedeNewFacts(
   );
   const latest = newer.reduce((m, f) => (f.extractedAt > m ? f.extractedAt : m), cursor);
   if (older.length > 0) {
-    const llmRead = parseSupersession(
-      await deps.llm(supersessionPrompt(newer, older)),
-      newer,
-      older
-    );
-    const merged = new Map(llmRead.map((m) => [m.id, m.by]));
-    if (bitemporalMemoryEnabled()) {
-      for (const m of deterministicBiTemporalMarks(newer, older)) {
-        if (!merged.has(m.id)) merged.set(m.id, m.by);
-      }
-    }
-    const read = [...merged].map(([id, by]) => ({ id, by }));
+    const reply = await deps.llm(supersessionPrompt(newer, older));
+    // A reply that leaves a fact out is a reading that keeps it open; the deterministic
+    // pass stands in only when there is no reading at all.
+    const read =
+      replyPairs(reply) === null && bitemporalMemoryEnabled()
+        ? deterministicBiTemporalMarks(newer, older)
+        : parseSupersession(reply, newer, older);
     const marks = deps.validity ? closed(read, [...newer, ...older]) : read;
     if (marks.length > 0) {
       await store.markSuperseded(userId, marks, (deps.now ?? new Date()).toISOString());

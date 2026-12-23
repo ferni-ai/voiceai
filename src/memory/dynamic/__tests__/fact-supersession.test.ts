@@ -134,14 +134,41 @@ describe('supersedeNewFacts with BITEMPORAL_MEMORY_ENGINE on', () => {
   beforeEach(() => vi.stubEnv('BITEMPORAL_MEMORY_ENGINE', 'on'));
   afterEach(() => vi.unstubAllEnvs());
 
-  /** The ids marked superseded when the model replaces nothing. */
-  const markedWithoutModel = async (facts: StoredFact[]) => {
+  /** The ids marked superseded for a model `reply`; by default the model gave no reading. */
+  const markedWithoutModel = async (facts: StoredFact[], reply: string | null = null) => {
     const { store, state } = memoryStore(facts);
-    const llm = vi.fn(async () => '[]');
+    const llm = vi.fn(async () => reply);
     await supersedeNewFacts('u', { store, llm, since: new Date('2026-10-01T00:00:00Z') });
     expect(llm).toHaveBeenCalledTimes(1); // the older facts were candidates
     return state.facts.filter((f) => f.supersededAt).map((f) => f.id);
   };
+
+  // The current employer, learned before this call, with no stated start.
+  const beacon = fact('e1', 'User', 'employer', 'Beacon', '2026-08-01');
+  const acme = fact('e2', 'User', 'employer', 'Acme', '2026-10-06');
+
+  it('a past job told today ("worked at Acme 2015-2017") keeps the current employer', async () => {
+    const closedPast = {
+      ...acme,
+      validAt: '2015-01-01T00:00:00.000Z',
+      invalidAt: '2017-12-31T00:00:00.000Z',
+    };
+    expect(await markedWithoutModel([beacon, closedPast])).toEqual([]);
+  });
+
+  it('a job anchored before the current one ("at Acme in 2015") keeps it', async () => {
+    const earlier = { ...acme, validAt: '2015-01-01T00:00:00.000Z' };
+    expect(await markedWithoutModel([beacon, earlier])).toEqual([]);
+  });
+
+  it('a job change closes the current employer; the same employer again keeps it', async () => {
+    expect(await markedWithoutModel([beacon, acme])).toEqual(['e1']);
+    expect(await markedWithoutModel([beacon, { ...acme, value: 'beacon' }])).toEqual([]);
+  });
+
+  it('never closes a fact the model read and left open', async () => {
+    expect(await markedWithoutModel([beacon, acme], '[]')).toEqual([]);
+  });
 
   it('closes the older value of a one-value key (home)', async () => {
     const austin = fact('h1', 'User', 'home', 'Austin', '2026-08-01');
