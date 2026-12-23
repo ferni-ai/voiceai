@@ -23,9 +23,9 @@ vi.mock('../../../utils/firestore-utils.js', () => ({ getFirestoreDb: () => h.fs
 vi.mock('../../../services/superhuman/firestore-utils.js', () => ({
   getFirestoreDb: () => h.fs.db,
 }));
-vi.mock('../../../services/human-transfer/crisis-signals.js', async (original) => ({
-  ...(await original<typeof import('../../../services/human-transfer/crisis-signals.js')>()),
-  hadCrisisWithin: async () => false,
+vi.mock('../../../services/safety/recent-crisis.js', async (original) => ({
+  ...(await original<typeof import('../../../services/safety/recent-crisis.js')>()),
+  readRecentCrisis: async () => ({ state: 'none' }),
 }));
 vi.mock('../../../services/platform/cohort-flags.js', async (original) => ({
   ...(await original<typeof import('../../../services/platform/cohort-flags.js')>()),

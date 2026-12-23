@@ -11,11 +11,14 @@
  */
 import { flagOn, type Env } from '../../config/env-flag.js';
 import type { DatesRecallDeps, DueDate } from '../../intelligence/index.js';
-import { hadRecentCrisis } from '../../intelligence/pondering/index.js';
 import { claimOpenerFollowUp } from '../../memory/index.js';
 import { isMemberIdentity } from '../../services/identity/member-identity.js';
 import { isUnverifiedUserId } from '../../services/identity/unverified-user-id.js';
-import { crisisRiskThisCall } from '../../services/safety/index.js';
+import {
+  crisisRiskThisCall,
+  holdsContentBack,
+  readRecentCrisis,
+} from '../../services/safety/index.js';
 import { userTimeZone } from '../../utils/caller-time-zone.js';
 import { getFirestoreDb } from '../../utils/firestore-utils.js';
 import { createLogger } from '../../utils/safe-logger.js';
@@ -140,6 +143,7 @@ const verifiedMember = (id: string | undefined): id is string =>
 
 /** The pondered ask's 14-day window; no database to read counts as a crisis. */
 async function crisisLately(userId: string): Promise<boolean> {
-  const db = getFirestoreDb();
-  return db ? hadRecentCrisis(db, userId) : true;
+  return holdsContentBack(
+    await readRecentCrisis(getFirestoreDb(), userId, { mode: 'holdsContent' })
+  );
 }

@@ -10,7 +10,7 @@
  */
 import type { IncomingMessage, ServerResponse } from 'http';
 import { flagOn } from '../../config/env-flag.js';
-import { hadRecentCrisis } from '../../intelligence/pondering/pondering-opener.js';
+import { holdsContentBack, readRecentCrisis } from '../../services/safety/index.js';
 import { parseSince, rememberedFromCall } from '../../memory/recall/call-remembered.js';
 import { listRemembered, type MemoryControlStore } from '../../memory/recall/memory-control.js';
 import { firestoreMemoryControlStore } from '../../memory/storage/memory-control-store.js';
@@ -33,7 +33,10 @@ export interface CallRememberedDeps {
 
 async function crisisFromFirestore(userId: string, now: Date): Promise<boolean> {
   const db = getFirestoreDb();
-  return db ? hadRecentCrisis(db, userId, now) : false;
+  // No database answers false, as before #4922; its second PR decides this case.
+  return db
+    ? holdsContentBack(await readRecentCrisis(db, userId, { mode: 'holdsContent', now }))
+    : false;
 }
 
 export async function handleCallRememberedRoute(

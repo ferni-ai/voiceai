@@ -16,7 +16,6 @@ import {
   type BackgroundHoldReader,
 } from '../../utils/minor-care-background-hold.js';
 import { safeSet } from '../../utils/safe-firestore.js';
-import { CRISIS_QUIET_DAYS, hadCrisisWithin } from '../human-transfer/crisis-signals.js';
 import {
   LIFE_OUTCOMES_COLLECTION,
   LIFE_OUTCOMES_SUBCOLLECTION,
@@ -25,6 +24,7 @@ import {
   OUTCOME_SOURCES,
   type StoredOutcomeEntry,
 } from '../outcomes/life-outcome-ledger.js';
+import { holdsContentBack, readRecentCrisis } from '../safety/index.js';
 import {
   CALIBRATION_HORIZONS,
   type MultiHorizonCalibrationSummary,
@@ -86,7 +86,8 @@ export async function nightlyHoldReason(
   opts: { readonly held?: BackgroundHoldReader; readonly now?: Date } = {}
 ): Promise<'minor_hold' | 'crisis_quiet_window' | 'erased' | null> {
   if (await backgroundHeld(userId, opts.held)) return 'minor_hold';
-  if (await hadCrisisWithin(db, userId, CRISIS_QUIET_DAYS, opts.now ?? new Date())) {
+  const now = opts.now ?? new Date();
+  if (holdsContentBack(await readRecentCrisis(db, userId, { mode: 'holdsContent', now }))) {
     return 'crisis_quiet_window';
   }
   try {

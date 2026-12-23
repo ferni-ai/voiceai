@@ -3,6 +3,7 @@
     "buildTransferAwarenessContext",
     "forgetRecentCrisis",
     "getCrisisHistory",
+    "hadRecentCrisis",
     "humanTransfer",
     "logCrisisSignal"
   ],
@@ -10,6 +11,7 @@
     "buildTransferAwarenessContext",
     "forgetRecentCrisis",
     "getCrisisHistory",
+    "hadRecentCrisis",
     "humanTransfer",
     "logCrisisSignal"
   ],
@@ -17,6 +19,7 @@
     "buildTransferAwarenessContext",
     "forgetRecentCrisis",
     "getCrisisHistory",
+    "hadRecentCrisis",
     "humanTransfer",
     "logCrisisSignal"
   ]
