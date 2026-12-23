@@ -38,12 +38,14 @@ function harness() {
     forgotten: async (u) => topics.get(u) ?? [],
     forget: async (u, id, _d, at) => {
       userFacts(u).set(id, { ...userFacts(u).get(id), forgottenAt: at });
+      return true;
     },
     correct: async (u, wrongIds, right, at) => {
       userFacts(u).set(right.id, right.data);
       for (const id of wrongIds) {
         userFacts(u).set(id, { ...userFacts(u).get(id), forgottenAt: at, correctedBy: right.id });
       }
+      return true;
     },
   };
   const world = createMemoryWorldFactStore();
