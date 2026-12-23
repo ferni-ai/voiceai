@@ -25,6 +25,7 @@ public struct AvatarView: View {
     let isSuppressed: @MainActor () -> Bool
     let livingCraftEnabled: Bool
     let playDelightEnabled: Bool
+    let audioEnvelopeSpringEnabled: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
@@ -60,7 +61,8 @@ public struct AvatarView: View {
         reading: Bool = false, onCue: ((KeyedCue) -> Void)? = nil,
         isSuppressed: @escaping @MainActor () -> Bool = { false },
         livingCraftEnabled: Bool = false,
-        playDelightEnabled: Bool = false
+        playDelightEnabled: Bool = false,
+        audioEnvelopeSpringEnabled: Bool = false
     ) {
         self.persona = persona
         self.expression = expression
@@ -76,6 +78,7 @@ public struct AvatarView: View {
         self.isSuppressed = isSuppressed
         self.livingCraftEnabled = livingCraftEnabled
         self.playDelightEnabled = playDelightEnabled
+        self.audioEnvelopeSpringEnabled = audioEnvelopeSpringEnabled
     }
 
     private var currentlySuppressed: Bool { crisisSuppressed || isSuppressed() }
@@ -221,6 +224,7 @@ public struct AvatarView: View {
         rig.isUserSpeaking = personSpeaking
         rig.isSuppressed = suppressed
         rig.guestReactionsEnabled = livingCraftEnabled && !suppressed && !reduceMotion
+        rig.audioEnvelopeSpringEnabled = audioEnvelopeSpringEnabled
         let dark = colorScheme == .dark
         rig.dark = dark
         let elapsed = date.timeIntervalSince(woke)

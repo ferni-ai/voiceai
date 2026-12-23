@@ -24,6 +24,7 @@ import {
   type ListenNods,
 } from '../ui/avatar-motion/listen-nods.js';
 import { avatarMotionAllowed } from '../ui/avatar-motion/motion-allowed.js';
+import { moodActing } from '../ui/avatar-motion/mood-acting-hook.js';
 import { springBody } from '../ui/avatar-motion/spring-body.js';
 import { ferniExpressions } from '../ui/ferni-expressions.ui.js';
 import { prefersReducedMotion } from '../utils/accessibility.js';
@@ -39,6 +40,7 @@ function listenNods(): ListenNods {
       const full = avatarMotionAllowed('fullNod');
       performMicroNod(full ? intensity : 'micro');
       if (full) springBody.kick('nod'); // no-op unless the spring body runs
+      if (full) moodActing.cue('nod'); // no-op unless mood acting runs
     },
     smile: () => {
       if (!avatarMotionAllowed('smile')) return;

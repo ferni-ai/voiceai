@@ -28,7 +28,6 @@ const OUTBOUND = {
   callType: 'personal' as const,
   objective: '',
   script: '',
-  complianceScript: '',
   mustConfirm: [],
   mustNotDo: [],
   informationToGather: [],
