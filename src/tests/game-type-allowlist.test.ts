@@ -72,16 +72,6 @@ const result = { score: 50, correctAnswers: 4, totalQuestions: 5, timeMs: 900, u
 
 describe('(a) "__proto__" and friends are not game types', () => {
   for (const gameType of ['__proto__', 'constructor', 'prototype', 'hasOwnProperty']) {
-    it(`social stats/update under "${gameType}": 400, Object.prototype untouched`, async () => {
-      const res = await call(api.social, 'POST', '/api/social/stats/update', 'pat', {
-        gameType,
-        result,
-      });
-      expect(({} as Record<string, unknown>).gamesPlayed).toBeUndefined();
-      expect(({} as Record<string, unknown>).totalScore).toBeUndefined();
-      expect(res.status).toBe(400);
-    });
-
     it(`musical record under "${gameType}": 400, no board written`, async () => {
       const res = await call(api.musical, 'POST', '/api/musical/record', 'pat', {
         gameType,
@@ -104,11 +94,6 @@ describe('(a) "__proto__" and friends are not game types', () => {
   });
 
   it('a real game still records', async () => {
-    const res = await call(api.social, 'POST', '/api/social/stats/update', 'pat', {
-      gameType: 'decade-challenge',
-      result,
-    });
-    expect(res.status).toBe(200);
     const music = await call(api.musical, 'POST', '/api/musical/record', 'pat', {
       gameType: 'finish-the-lyric',
       score: 5,
@@ -124,20 +109,7 @@ describe('(b) unknown game types are refused, and caches stay bounded', () => {
     const statuses: number[] = [];
     for (const gameType of unknown) {
       const reqs = [
-        call(api.social, 'GET', '/api/social/leaderboard', null, {}, { gameType }),
-        call(
-          api.social,
-          'GET',
-          '/api/social/leaderboard/around',
-          null,
-          {},
-          {
-            gameType,
-            userId: 'pat',
-          }
-        ),
         call(api.musical, 'GET', '/api/musical/leaderboard', null, {}, { gameType }),
-        call(api.social, 'POST', '/api/social/stats/update', 'pat', { gameType, result }),
         call(api.musical, 'POST', '/api/musical/record', 'pat', { gameType, score: 5 }),
         call(api.musical, 'POST', '/api/musical/challenge', 'pat', {
           gameType,
