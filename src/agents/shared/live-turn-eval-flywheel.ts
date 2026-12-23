@@ -12,6 +12,7 @@
  * @module agents/shared/live-turn-eval-flywheel
  */
 import { flagOn, type Env } from '../../config/env-flag.js';
+import { LIVE_EVAL_RUN_PREFIX } from '../../services/analytics/bq-eval-drift.js';
 import { emitEvent, type BqRow } from '../../services/analytics/bq-events.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import type { TurnReceipt } from './turn-receipt.js';
@@ -110,20 +111,25 @@ function scoreLiveTurnReceipt(receipt: TurnReceipt): LiveTurnEvalScores {
   return scores;
 }
 
-function buildLiveRunId(sessionId: string, now: Date): string {
+const UNKNOWN_BUILD = '000000';
+
+/**
+ * One run per UTC day and build. It carries no session part, so rows from one call can't be
+ * grouped apart from the rest of the day (eval_results is not in the account erase). The run id
+ * format is `live-YYYYMMDD-<6 hex>` (bq-fields), so the build's first 6 hex chars fill the tail.
+ */
+function buildLiveRunId(now: Date, agentVersion: string | null): string {
   const day = now.toISOString().slice(0, 10).replace(/-/g, '');
-  const hex = Math.floor(fnv1aUnit(`run:${day}:${sessionId}`) * 0x1000000)
-    .toString(16)
-    .padStart(6, '0');
-  return `live-${day}-${hex}`;
+  const build = /^[0-9a-f]{6}/i.exec(agentVersion ?? '')?.[0].toLowerCase() ?? UNKNOWN_BUILD;
+  return `${LIVE_EVAL_RUN_PREFIX}${day}-${build}`;
 }
 
 function liveTurnEvalRows(receipt: TurnReceipt, now: Date): Array<BqRow<'eval_results'>> {
   const scores = scoreLiveTurnReceipt(receipt);
-  const runId = buildLiveRunId(receipt.sessionId, now);
+  const agentVersion = receipt.commit ?? null;
+  const runId = buildLiveRunId(now, agentVersion);
   const scenario = receipt.personaId ?? LIVE_SCENARIO;
   const arm = receipt.latencyArm ?? 'live';
-  const agentVersion = receipt.commit ?? null;
   const flags = receipt.flags ? Object.keys(receipt.flags) : [];
 
   const entries = Object.entries(scores) as Array<[LiveEvalMetricName, number]>;

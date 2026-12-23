@@ -123,12 +123,46 @@ describe('live-turn-eval-flywheel', () => {
       live_turn_quality_score: 1,
     });
     for (const row of sent[0]?.rows ?? []) {
-      expect(row.run_id).toMatch(/^live-20261221-[0-9a-f]{6}$/);
+      expect(row.run_id).toBe('live-20261221-ae2ffd');
       expect(row.scenario).toBe('ferni');
       expect(row.arm).toBe('treatment');
       expect(row.agent_version).toBe('ae2ffd8');
       expect(row.metric).not.toBe('other');
     }
+  });
+
+  it('keys run_id on the day and build only, so two calls that day share one run', async () => {
+    const sent: Array<{ table: string; rows: Array<Record<string, unknown>> }> = [];
+    setBqTransportForTests(async (table, rows) => {
+      sent.push({ table, rows });
+    });
+    const env = {
+      BQ_EVENTS: 'on',
+      DEPLOY_ENV: 'prod',
+      LIVE_TURN_EVAL_FLYWHEEL: 'on',
+      LIVE_TURN_EVAL_SAMPLE_RATE: '1',
+    };
+    emitLiveTurnEval(
+      makeReceipt({ sessionId: 'sess-a', turn: 1 }),
+      env,
+      new Date('2026-12-21T01:00:00Z')
+    );
+    emitLiveTurnEval(
+      makeReceipt({ sessionId: 'sess-b', turn: 7 }),
+      env,
+      new Date('2026-12-21T23:00:00Z')
+    );
+    emitLiveTurnEval(
+      makeReceipt({ sessionId: 'sess-c', commit: null } as unknown as Partial<TurnReceipt>),
+      env,
+      new Date('2026-12-22T09:00:00Z')
+    );
+    await flushBqEvents();
+
+    const runIds = sent.flatMap((b) => b.rows.map((r) => r.run_id));
+    expect(runIds).toHaveLength(12);
+    expect(new Set(runIds.slice(0, 8))).toEqual(new Set(['live-20261221-ae2ffd']));
+    expect(new Set(runIds.slice(8))).toEqual(new Set(['live-20261222-000000']));
   });
 
   it('scores degraded turns low and skips absent optional metrics without NaN', async () => {
