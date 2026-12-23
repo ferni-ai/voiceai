@@ -175,15 +175,22 @@ export async function handleExecuteScheduledOutreach(
       log.error({ error: String(error) }, 'Deferred calls run failed');
       return { error: String(error) };
     });
+    // STUCK_CALL_SWEEP: scheduled_calls rows Twilio never reported on are settled. Off: no run, no key.
+    const { sweepStuckCalls } = await import('../../services/outreach/stuck-call-sweep.js');
+    const stuckCalls = await sweepStuckCalls().catch((error: unknown) => {
+      log.error({ error: String(error) }, 'Stuck call sweep failed');
+      return { error: String(error) };
+    });
+    const calls = { ...outreach, deferredCalls, ...(stuckCalls ? { stuckCalls } : {}) };
     // CALL_RESULT_WATCHDOG: placed calls that never reported are told now. Off: no run, no key.
     const { callResultWatchdogOn, sweepCallResultWatchdogs } =
       await import('../../services/outreach/call-result-watchdog.js');
-    if (!callResultWatchdogOn()) return { ...outreach, deferredCalls };
+    if (!callResultWatchdogOn()) return calls;
     const noReport = await sweepCallResultWatchdogs().catch((error: unknown) => {
       log.error({ error: String(error) }, 'Call result watchdog run failed');
       return { error: String(error) };
     });
-    return { ...outreach, deferredCalls, noReport };
+    return { ...calls, noReport };
   });
 }
 

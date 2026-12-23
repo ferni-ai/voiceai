@@ -1,7 +1,7 @@
 /**
  * Memory keeps what the caller asserts, not what they ask.
  *
- * Seth's prod call (2026-10-12): Peter asked "How did those contracts end
+ * A prod call: Peter asked "How did those contracts end
  * up?" (a mishearing from an earlier call), Seth said "What contracts?", and
  * the entity "Contracts" was stored a minute later from that very question.
  * The same call stored "Freddy (person)" from "How are you doing, Freddy?"

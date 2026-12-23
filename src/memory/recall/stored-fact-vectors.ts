@@ -28,6 +28,7 @@ import {
   type RecallStore,
 } from './session-recall.js';
 import { forgetEveryReaderEnabled } from './forget-every-reader.js';
+import { oneStoreWholeRecallOn } from './one-store-reader.js';
 import { forgottenInProcess } from './forget.js';
 import { defaultEmbeddingModel, type NearestItems, type RecallItem } from './semantic-recall.js';
 
@@ -45,6 +46,8 @@ export const EMBEDDING_TASK = 'RETRIEVAL_DOCUMENT';
 export const FACT_VECTOR_DIMENSION = 768;
 /** Stored facts asked for per turn, and how long a search may take before it is dropped. */
 export const NEAREST_K = 8;
+/** Facts embedded for the semantic index when the snapshot holds the whole store. */
+const EMBEDDED_FACTS = 300;
 export const NEAREST_TIMEOUT_MS = 1500;
 
 /** The store, with the nearest stored facts to a vector (recall-firestore-store.ts). */
@@ -102,7 +105,10 @@ export function factItems(
   userName: string | undefined,
   stored?: StoredVectors
 ): RecallItem[] {
-  return facts.map((f) => {
+  // ONE_STORE_WHOLE_RECALL: the snapshot can hold 2,000 facts; only the newest 300 are
+  // embedded for the semantic index (as before), the rest stay reachable by word match
+  const embedded = oneStoreWholeRecallOn() ? facts.slice(0, EMBEDDED_FACTS) : facts;
+  return embedded.map((f) => {
     // Stored as written, without the caller's name: a fact about them reads "they ...".
     const vector = stored?.vectorFor(factText(f));
     const item = { id: factId(f), text: factText(f, userName) };
@@ -152,8 +158,8 @@ export function createStoredVectors(
         for (const [text, v] of await vectorsOf(docs)) byText.set(text, v);
         return docs;
       },
-      summaries: (u) => base.summaries(u),
-      ...(base.canonicalFacts && { canonicalFacts: (u: string) => base.canonicalFacts!(u) }),
+      summaries: async (u) => base.summaries(u),
+      ...(base.canonicalFacts && { canonicalFacts: async (u: string) => base.canonicalFacts!(u) }),
       ...(forget && { forgotten: async (u: string) => (topics = await forget.call(base, u)) }),
     },
     async nearest(queryVector) {

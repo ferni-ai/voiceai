@@ -19,7 +19,7 @@ import {
   type ChiefOfStaffTool,
 } from '../../config/alex-chief-of-staff-flag.js';
 import { getCanonicalPersonaId } from '../../personas/identity/index.js';
-import type { ToolContext, ToolDomain } from '../../tools/registry/types.js';
+import type { ToolContext, ToolDomain } from '../../tools/index.js';
 import { withRegistryTools } from './registry-tools.js';
 
 /** Each chief-of-staff tool and the domain it is registered in. */

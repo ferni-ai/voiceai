@@ -156,7 +156,7 @@ async function main() {
   console.log('   const sipClient = new SipClient(url, key, secret);');
   console.log('   await sipClient.createSipParticipant(');
   console.log("     'your-trunk-id',    // From step 2");
-  console.log("     '+18012017497',     // Phone to dial");
+  console.log("     '+18015550142',     // Phone to dial");
   console.log("     'my-room',          // Room with agent");
   console.log('     { waitUntilAnswered: true }');
   console.log('   );');
