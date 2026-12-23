@@ -123,6 +123,14 @@ describe('every persona set, as offered', () => {
     for (const persona of PERSONAS) expect(subsets[persona], persona).toEqual(EXPECTED_SAFETY);
   });
 
+  // Dev 2026-12-15, the night PERSONA_TOOLSETS went on there: the set held callOnBehalf but not
+  // its read-only twin, so "did you get hold of my brother?" had no records to read and Ferni
+  // denied calls, emails and reminders the records held (nightly recall 0.68 -> 0.15).
+  it.each(PERSONAS)('%s: callStatus rides with callOnBehalf, never trimmed', (persona) => {
+    const set = offered(persona);
+    expect(set).toEqual(expect.arrayContaining(['callOnBehalf', 'callStatus']));
+  });
+
   it.each(PERSONAS)('%s: core and team tools are never trimmed; head goes first', (persona) => {
     const set = offered(persona);
     expect(set).toEqual(expect.arrayContaining([...PERSONA_CORE_TOOLS, ...MAX_TEAM]));

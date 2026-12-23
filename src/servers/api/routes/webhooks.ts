@@ -26,6 +26,7 @@ import { requireAuth } from '../../../api/auth-middleware.js';
 import { setCorsHeaders, handleCorsPreflightRequest } from '../../shared/cors.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { handleTwilioCallStatus } from './twilio-call-status.js';
+import { handleFrontierHybridMemoryRoutes } from './frontier-hybrid-memory.js';
 
 const log = createLogger({ module: 'webhook-routes' });
 
@@ -97,6 +98,10 @@ export async function handleWebhookRoutes(
   });
 
   if (handleCorsPreflightRequest(req, res)) {
+    return true;
+  }
+
+  if (await handleFrontierHybridMemoryRoutes(req, res, pathname)) {
     return true;
   }
 

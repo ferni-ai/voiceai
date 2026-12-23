@@ -628,19 +628,9 @@
       "count": 6
     }
   },
-  "src/services/engagement/team-engagement.ts": {
-    "ferni/no-spoken-ellipsis": {
-      "count": 4
-    }
-  },
   "src/services/games/game-sounds.ts": {
     "no-useless-assignment": {
       "count": 1
-    }
-  },
-  "src/services/games/music-games.ts": {
-    "ferni/no-spoken-ellipsis": {
-      "count": 3
     }
   },
   "src/services/games/new-music-games.ts": {

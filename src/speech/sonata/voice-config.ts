@@ -38,4 +38,3 @@ export function hasVoice(voiceId: string): boolean {
 
 /** Sonata audio format constants. */
 export const SONATA_FRAME_SIZE = 1920; // 80ms at 24kHz
-export const SONATA_CHANNELS = 1;

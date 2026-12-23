@@ -140,8 +140,6 @@
   "src/memory/knowledge-graph/proactive-surfacing.ts": 3,
   "src/memory/knowledge-graph/services/knowledge-capture.ts": 1,
   "src/memory/lifecycle/decay-manager.ts": 1,
-  "src/memory/lifecycle/preference-predictor.ts": 5,
-  "src/memory/lifecycle/scheduled-maintenance.ts": 5,
   "src/memory/recall/call-summaries.ts": 1,
   "src/memory/retrieval/bm25-search.ts": 3,
   "src/memory/retrieval/rank-fusion.ts": 1,

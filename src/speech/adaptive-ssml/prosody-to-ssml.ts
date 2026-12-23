@@ -9,7 +9,7 @@
  * @module speech/adaptive-ssml/prosody-to-ssml
  */
 
-import type { ProsodyFeatures, VoiceEmotionResult } from '../audio-prosody/types.js';
+import type { ProsodyFeatures, VoiceEmotionResult } from '../audio-prosody/index.js';
 
 // ============================================================================
 // TYPES
@@ -55,9 +55,7 @@ const HIGH_ENERGY_DB = -25;
  * Map detected voice emotion to Cartesia emotion tag.
  * Counter-mirrors anger (respond with calm) but mirrors positive/negative.
  */
-function mapEmotionToCartesia(
-  primary: string
-): { emotion: string; intensity: number } | undefined {
+function mapEmotionToCartesia(primary: string): { emotion: string; intensity: number } | undefined {
   switch (primary) {
     case 'sad':
     case 'sadness':
