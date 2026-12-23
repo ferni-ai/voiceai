@@ -75,18 +75,28 @@ export async function checkCalibrationEligibility(
   if (!db) return { ok: false, reason: 'db_unavailable' };
   if (!isValidCalibrationUserId(userId)) return { ok: false, reason: 'invalid_user_id' };
   if (opts.safetyHold === true) return { ok: false, reason: 'safety_hold' };
-  if (await backgroundHeld(userId, opts.held)) return { ok: false, reason: 'minor_hold' };
+  const hold = await nightlyHoldReason(db, userId, opts);
+  return hold === null ? { ok: true, db, userId } : { ok: false, reason: hold };
+}
+
+/** Holds every nightly per-user job checks before any read or write: minor, crisis, erasure. */
+export async function nightlyHoldReason(
+  db: Firestore,
+  userId: string,
+  opts: { readonly held?: BackgroundHoldReader; readonly now?: Date } = {}
+): Promise<'minor_hold' | 'crisis_quiet_window' | 'erased' | null> {
+  if (await backgroundHeld(userId, opts.held)) return 'minor_hold';
   const now = opts.now ?? new Date();
   if (holdsContentBack(await readRecentCrisis(db, userId, { mode: 'holdsContent', now }))) {
-    return { ok: false, reason: 'crisis_quiet_window' };
+    return 'crisis_quiet_window';
   }
   try {
     const snap = await db.collection(LIFE_OUTCOMES_COLLECTION).doc(userId).get();
-    if (isErasedOrErasing(snap)) return { ok: false, reason: 'erased' };
+    if (isErasedOrErasing(snap)) return 'erased';
   } catch {
-    return { ok: false, reason: 'erased' };
+    return 'erased';
   }
-  return { ok: true, db, userId };
+  return null;
 }
 
 function hasValidOutcomeShape(d: Record<string, unknown>): boolean {

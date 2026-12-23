@@ -74,12 +74,19 @@ const MEMORY_LOOKALIKES = [
   'surfaceRelevantMemory',
 ];
 
-/** The shared core: the specialist core without the memory lookalikes, plus these four. */
+/**
+ * The shared core: the specialist core without the memory lookalikes, plus the privacy tools,
+ * web search, on-behalf calls and callStatus. callStatus is the read-only half of callOnBehalf:
+ * "did you call my brother?" and, with RECALL_ACTIVITY, everything Ferni did for the owner. Left
+ * to the per-request topic tools it reached only requests with a call word in them (dev
+ * 2026-12-15: "did you get hold of my brother?" got none, and Ferni denied real calls).
+ */
 export const PERSONA_CORE_TOOLS: readonly string[] = [
   ...Object.keys(SPECIALIST_CORE_TOOLS).filter((name) => !MEMORY_LOOKALIKES.includes(name)),
   ...PRIVACY_TOOLS,
   'searchWeb',
   'callOnBehalf',
+  'callStatus',
 ];
 
 /** This agent's beat and head tools; Ferni's for a persona without its own. */

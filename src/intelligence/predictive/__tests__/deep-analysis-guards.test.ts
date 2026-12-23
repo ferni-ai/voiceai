@@ -29,7 +29,7 @@ import {
 import { getPredictiveIntelligenceContext } from '../index.js';
 
 const insight = (over: Record<string, unknown> = {}) => ({
-  observation: 'Talks about martial arts training most weeks',
+  observation: 'Talks about pottery class most weeks',
   significance: 'It is a steady thread worth asking about',
   confidence: 0.8,
   evidence: ['Session 2: training', 'Session 3: sparring limited'],
@@ -79,7 +79,7 @@ describe('labels', () => {
     expect(
       hasClinicalLabel('his desk is disorderly, he likes projectors and is avoiding traffic')
     ).toBe(false);
-    expect(hasClinicalLabel('Talks about martial arts training most weeks')).toBe(false);
+    expect(hasClinicalLabel('Talks about pottery class most weeks')).toBe(false);
   });
 });
 
@@ -123,7 +123,7 @@ describe('getPredictiveIntelligenceContext with a stored deep analysis', () => {
   it('says nothing about deep insights in a call', async () => {
     stored.doc = analysis;
     const text = await getPredictiveIntelligenceContext('u1');
-    expect(text).not.toContain('martial arts');
+    expect(text).not.toContain('pottery');
     expect(text).not.toContain('DEEP INTELLIGENCE');
   });
 });

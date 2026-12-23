@@ -656,25 +656,3 @@ function selectWeightedRandom<T>(arr: readonly T[]): T {
 // ============================================================================
 
 export { DEFAULT_ACKNOWLEDGMENTS, TOOL_CATEGORIES };
-
-/**
- * Should we even generate an acknowledgment?
- * INTELLIGENT: Based on estimated wait time and user preferences.
- */
-export function shouldAcknowledge(estimatedWaitMs: number, userId?: string): boolean {
-  // Always ack for longer waits
-  if (estimatedWaitMs > 2000) {
-    return true;
-  }
-
-  // For short waits, check user preference
-  const prefs = userId ? userPreferences.get(userId) : null;
-
-  // If user prefers short responses, they probably don't want filler
-  if (prefs?.lengthPreference === 'short' && estimatedWaitMs < 1000) {
-    return false;
-  }
-
-  // Default: ack for waits > 1 second
-  return estimatedWaitMs > 1000;
-}
