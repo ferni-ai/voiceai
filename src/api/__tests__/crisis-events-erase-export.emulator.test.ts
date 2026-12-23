@@ -12,7 +12,7 @@ import {
   countUserRecords,
   exportUserRecords,
 } from '../../services/platform/user-records-export.js';
-import { recordCrisisEvent } from '../../services/safety/index.js';
+import { recordCrisisEvent } from '../../services/safety/adapters/index.js';
 
 const firebaseUsers = vi.hoisted(
   () => new Map<string, { emailVerified: boolean; phoneNumber?: string }>()

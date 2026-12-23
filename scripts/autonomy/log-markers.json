@@ -300,7 +300,7 @@
       },
       {
         "marker": "Crisis event recorded",
-        "emitter": "src/services/safety/index.ts",
+        "emitter": "src/services/safety/adapters/firestore-crisis-store.ts",
         "count": 1
       },
       {

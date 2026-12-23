@@ -714,6 +714,8 @@ export const NEW_VARIABLE =
  * and warnings said once. agents/personas is not listed: see the header.
  */
 export const SAFETY_VARIABLES = [
+  'services/safety/adapters/firestore-crisis-store.ts: firestoreInitAttempted',
+  'services/safety/adapters/firestore-crisis-store.ts: firestoreInstance',
   'services/safety/crisis-adjudicator.ts: defaultGenerate',
   'services/safety/crisis-adjudicator.ts: liveAllowed',
   'services/safety/crisis-classifier-only-live.ts: defaultGenerate',
@@ -722,8 +724,6 @@ export const SAFETY_VARIABLES = [
   'services/safety/crisis-grounded-release.ts: defaultGenerates',
   'services/safety/crisis-grounded-release.ts: warnedNotLive',
   'services/safety/crisis-who.ts: defaultGenerate',
-  'services/safety/index.ts: firestoreInitAttempted',
-  'services/safety/index.ts: firestoreInstance',
 ];
 /** The production files under a folder of src: no test folder, no test file, no typings. */
 export const NOT_PRODUCTION = /^(?:__tests__|__mocks__|tests)$/;
