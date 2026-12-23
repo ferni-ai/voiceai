@@ -118,6 +118,11 @@ async function compose(
     return { outcome: 'after-crisis', sent, reminded };
   }
   if (decision.action !== 'send') return { outcome: decision.reason };
+  // The durable rate limit gates only an ordinary reply: a guide read's 988 reply, the crisis
+  // reply and the after-crisis reply above are never held back by it or by a store failure.
+  if (read.action !== 'guide' && !(await reads.reserveReply(userId))) {
+    return { outcome: 'rate-durable' };
+  }
   const [identity, recalled] = await Promise.all([
     reads.identity(persona),
     held ? { note: null, count: 0 } : reads.recall(userId, text),
