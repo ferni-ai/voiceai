@@ -3,8 +3,4 @@
  *
  * @module speech/spontaneous
  */
-export {
-  allSpontaneousPhrasesForKind,
-  pickSpontaneousSpeech,
-  resetSpontaneousSpeechSession,
-} from './domain/spontaneous-speech.js';
+export { resetSpontaneousSpeechSession, spontaneousLineOr } from './domain/spontaneous-speech.js';

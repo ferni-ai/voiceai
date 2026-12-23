@@ -2,33 +2,19 @@
  * Per-persona, D4-clean spontaneous micro-speech phrase banks for L3:expression.
  *
  * Every phrase avoids em dashes, en dashes, ellipses, stage directions, and
- * ALL-CAPS emphasis, and uses spoken contractions.
+ * ALL-CAPS emphasis, and uses spoken contractions. No phrase praises the
+ * caller's question: a filler that grades what they said reads as a script.
  *
  * @module speech/spontaneous/domain/persona-banks
  */
+import { isKnownId, toCanonical } from '../../../personas/identity/index.js';
 
-export type SpontaneousSpeechKind =
-  'tool_wait' | 'lookup_bridge' | 'mid_thought_pivot' | 'mind_paced_bridge';
+export type SpontaneousSpeechKind = 'tool_wait' | 'mind_paced_bridge';
 
 type SpontaneousPersonaId =
   'ferni' | 'maya-santos' | 'alex-chen' | 'jordan-taylor' | 'peter-john' | 'nayan-patel';
 
 type PersonaVoiceBank = Readonly<Record<SpontaneousSpeechKind, readonly string[]>>;
-
-const PERSONA_ALIASES: Readonly<Record<string, SpontaneousPersonaId>> = {
-  ferni: 'ferni',
-  maya: 'maya-santos',
-  'maya-santos': 'maya-santos',
-  alex: 'alex-chen',
-  'alex-chen': 'alex-chen',
-  jordan: 'jordan-taylor',
-  'jordan-taylor': 'jordan-taylor',
-  peter: 'peter-john',
-  'peter-john': 'peter-john',
-  pj: 'peter-john',
-  nayan: 'nayan-patel',
-  'nayan-patel': 'nayan-patel',
-};
 
 export const SPONTANEOUS_VOICE_BANKS: Readonly<Record<SpontaneousPersonaId, PersonaVoiceBank>> = {
   ferni: {
@@ -39,22 +25,9 @@ export const SPONTANEOUS_VOICE_BANKS: Readonly<Record<SpontaneousPersonaId, Pers
       'Almost got it for you.',
       'Still checking, one second.',
     ],
-    lookup_bridge: [
-      'Okay, got it here.',
-      'Alright, looking at it now.',
-      'Got it right in front of me.',
-      'Here we go.',
-      'Okay, I see it.',
-    ],
-    mid_thought_pivot: [
-      'Wait, actually, ',
-      'Oh, hold on, ',
-      'Actually, come to think of it, ',
-      'Wait a sec, ',
-    ],
     mind_paced_bridge: [
       'Okay, let me walk through that with you.',
-      'Good thought, give me just a beat to pull it together.',
+      'Give me just a beat to pull it together.',
       'Sure, let me line that up for you.',
       "Alright, I'm pulling the pieces together now.",
     ],
@@ -67,22 +40,9 @@ export const SPONTANEOUS_VOICE_BANKS: Readonly<Record<SpontaneousPersonaId, Pers
       'Give me one quiet second on this.',
       'Still loading that up for you.',
     ],
-    lookup_bridge: [
-      "Okay, I've got it here.",
-      'Alright, seeing it now.',
-      'Got it right here.',
-      'Okay, looking at it.',
-      'There it is.',
-    ],
-    mid_thought_pivot: [
-      'Oh, wait a moment, ',
-      'Actually, something else just came to mind, ',
-      'Hold on, ',
-      'Wait, let me catch that, ',
-    ],
     mind_paced_bridge: [
       'Let me take a second and sit with that.',
-      'Good question, let me gather the pieces gently.',
+      'Let me gather the pieces gently.',
       'I hear you, let me pull that together.',
       'Stay with me for just a beat while I check.',
     ],
@@ -95,22 +55,9 @@ export const SPONTANEOUS_VOICE_BANKS: Readonly<Record<SpontaneousPersonaId, Pers
       'One more second on that check.',
       'Taking a beat to come back.',
     ],
-    lookup_bridge: [
-      'Got the numbers.',
-      'Alright, have it.',
-      'Here it is.',
-      'Okay, pulled it up.',
-      'Got it.',
-    ],
-    mid_thought_pivot: [
-      'Hold on, sharper angle, ',
-      'Wait, scratch that, ',
-      'Actually, better read on this, ',
-      'One sec, ',
-    ],
     mind_paced_bridge: [
       'Let me map that out cleanly.',
-      'Good question, pulling the key pieces now.',
+      'Pulling the key pieces now.',
       'On it, give me a beat to line this up.',
       'Got it, walking straight into that.',
     ],
@@ -123,21 +70,8 @@ export const SPONTANEOUS_VOICE_BANKS: Readonly<Record<SpontaneousPersonaId, Pers
       'Working on it, right behind you.',
       'Almost popped up, one second.',
     ],
-    lookup_bridge: [
-      'Boom, got it.',
-      'Nice, looking right at it.',
-      'Alright, here we go.',
-      'Got it pulled up.',
-      'Awesome, I see it.',
-    ],
-    mid_thought_pivot: [
-      'Oh, wait, ',
-      'Hold up, actually, ',
-      'Ooh, quick switch, ',
-      'Wait a second, ',
-    ],
     mind_paced_bridge: [
-      'Love that question, let me pull it together.',
+      'Let me pull that together.',
       'On it, keep going if anything else pops up.',
       'Right with you, lining that up right now.',
       'Got you, give me just a quick beat.',
@@ -151,24 +85,11 @@ export const SPONTANEOUS_VOICE_BANKS: Readonly<Record<SpontaneousPersonaId, Pers
       'Still waiting on that, one moment.',
       'Nearly got it in hand.',
     ],
-    lookup_bridge: [
-      'Right then, got it.',
-      'Ah, here it is.',
-      'Alright, looking at it now.',
-      'Very good, I have it.',
-      'There we go.',
-    ],
-    mid_thought_pivot: [
-      'Actually, hold that thought, ',
-      'Wait now, ',
-      'Come to think of it, ',
-      'One moment, ',
-    ],
     mind_paced_bridge: [
-      'Fair question, let me gather my thoughts on that.',
+      'Let me gather my thoughts on that.',
       'Right, let me lay the pieces out properly.',
       'Give me just a beat to sort through that.',
-      'Good point, pulling that together now.',
+      'Pulling that together now.',
     ],
   },
   'nayan-patel': {
@@ -179,31 +100,23 @@ export const SPONTANEOUS_VOICE_BANKS: Readonly<Record<SpontaneousPersonaId, Pers
       'Still checking the details for you.',
       'Nearly through on this end.',
     ],
-    lookup_bridge: [
-      "Okay, I've got it right here.",
-      'Alright, it came through.',
-      'Got it right here.',
-      'Okay, I see what came back.',
-      'Here it is.',
-    ],
-    mid_thought_pivot: [
-      'Wait, let me refine that, ',
-      'Actually, one more angle, ',
-      'Hold on, ',
-      'Quick turn here, ',
-    ],
     mind_paced_bridge: [
       'Let me walk through the structure of that with you.',
-      'Good question, bringing the pieces together now.',
+      'Bringing the pieces together now.',
       'Sure, give me a quiet beat to line that up.',
       'Right, let me connect the dots on that.',
     ],
   },
 };
 
-/** Normalizes any raw persona slug or alias to a canonical SpontaneousPersonaId. */
-export function normalizeSpontaneousPersonaId(raw?: string | null): SpontaneousPersonaId {
-  if (!raw) return 'ferni';
-  const key = raw.trim().toLowerCase().replaceAll('_', '-');
-  return PERSONA_ALIASES[key] ?? 'ferni';
+const hasBank = (id: string): id is SpontaneousPersonaId =>
+  Object.hasOwn(SPONTANEOUS_VOICE_BANKS, id);
+
+/**
+ * The persona whose bank speaks: any id or alias the identity table knows, else Ferni's.
+ * isKnownId first, so an unknown id never reaches toCanonical's warning log (this stays pure).
+ */
+export function bankPersonaFor(raw?: string | null): SpontaneousPersonaId {
+  const canonical = raw && isKnownId(raw) ? toCanonical(raw) : 'ferni';
+  return hasBank(canonical) ? canonical : 'ferni';
 }

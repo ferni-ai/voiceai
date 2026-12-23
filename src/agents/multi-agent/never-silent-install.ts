@@ -19,8 +19,12 @@ import {
   type NeverSilentSession,
 } from './never-silent.js';
 import { createToolWait, toolWaitOn, withToolWait } from './never-silent-tool-wait.js';
-import { hasActiveMindPacedBridge } from '../cognition/dual-process/non-blocking-wiring.js';
+import {
+  hasActiveMindPacedBridge,
+  sessionPersonaId,
+} from '../cognition/dual-process/non-blocking-wiring.js';
 import { resetSpontaneousSpeechSession } from '../../speech/spontaneous/index.js';
+import { sessionIsGrave } from '../integrations/presence-heavy.js';
 
 const log = getLogger();
 
@@ -36,14 +40,6 @@ function musicPlaying(): boolean {
 function sessionVoiceId(session: unknown): string | undefined {
   const { tts } = session as { tts?: { getVoiceId?: () => string } | null };
   return typeof tts?.getVoiceId === 'function' ? tts.getVoiceId() : undefined;
-}
-
-function sessionPersonaId(session: unknown): string | undefined {
-  try {
-    return (session as { userData?: { personaId?: string } } | null)?.userData?.personaId;
-  } catch {
-    return undefined;
-  }
 }
 
 export function installNeverSilent(
@@ -68,6 +64,7 @@ export function installNeverSilent(
         ...shared,
         bridgeActive: () => hasActiveMindPacedBridge(session),
         personaId: () => sessionPersonaId(session),
+        grave: () => sessionIsGrave(session),
         sessionKey: sessionId,
         env,
         waitMs: hangMs(env),

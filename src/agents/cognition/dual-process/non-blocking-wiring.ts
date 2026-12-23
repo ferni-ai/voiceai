@@ -9,6 +9,7 @@
  */
 import type { Env } from '../../../config/env-flag.js';
 import { resetSpontaneousSpeechSession } from '../../../speech/spontaneous/index.js';
+import { sessionIsGrave } from '../../integrations/presence-heavy.js';
 import { mindPacedSpeakingBridgeEnabled } from '../../model-provider/after-tool-hedge.js';
 import { AsyncToolDispatcher, nonBlockingAsyncToolsEnabled } from './async-tool-dispatcher.js';
 import { LOOP1_SAFETY_ABORT_EVENT } from './deliberator-v2.js';
@@ -21,9 +22,13 @@ interface EventSubscribable {
   off?: (event: string, fn: (ev: unknown) => void) => unknown;
 }
 
-function readSessionPersonaId(session: object): string | undefined {
+/**
+ * The persona speaking on a live session, for persona-distinct filler lines. AgentSession's
+ * userData getter throws before userData is set, so that reads as no persona (Ferni's lines).
+ */
+export function sessionPersonaId(session: unknown): string | undefined {
   try {
-    return (session as { userData?: { personaId?: string } }).userData?.personaId;
+    return (session as { userData?: { personaId?: string } } | null)?.userData?.personaId;
   } catch {
     return undefined;
   }
@@ -60,7 +65,8 @@ export function installNonBlockingToolsAndBridge(input: {
   const bridge = new MindPacedBridge({
     sessionId: input.sessionId,
     dispatcher,
-    personaId: () => readSessionPersonaId(input.session),
+    personaId: () => sessionPersonaId(input.session),
+    grave: () => sessionIsGrave(input.session),
     env,
   });
   sessionBridges.set(input.session, bridge);

@@ -1,17 +1,16 @@
 /**
  * Pure L3:expression selector for persona-distinct, D4-clean, session-anti-repeat
- * spontaneous micro-speech (tool waits, post-lookup bridges, mind-paced bridges,
- * and mid-thought pivots).
+ * spontaneous micro-speech (tool waits and mind-paced bridges).
  *
  * Session-scoped Fisher-Yates bags guarantee no phrase repeats within a call
  * until the persona's full bank rotates, and never repeats back-to-back across
  * bag refills. Returns `null` when `grave` is true so casual fillers never play
- * during heavy moments.
+ * during heavy moments: each caller then keeps its own neutral line.
  *
  * @module speech/spontaneous/domain/spontaneous-speech
  */
 import {
-  normalizeSpontaneousPersonaId,
+  bankPersonaFor,
   SPONTANEOUS_VOICE_BANKS,
   type SpontaneousSpeechKind,
 } from './persona-banks.js';
@@ -73,11 +72,11 @@ function shuffleCopy(items: readonly string[], rng: () => number): string[] {
 /**
  * Picks a persona-distinct, D4-clean spontaneous micro-speech phrase without
  * repeating within the session until the persona's bank rotates.
- * Returns `null` when `grave` is true so callers stay quietly present.
+ * Returns `null` when `grave` is true.
  */
-export function pickSpontaneousSpeech(request: SpontaneousSpeechRequest): string | null {
+function pickSpontaneousSpeech(request: SpontaneousSpeechRequest): string | null {
   if (request.grave === true) return null;
-  const persona = normalizeSpontaneousPersonaId(request.personaId);
+  const persona = bankPersonaFor(request.personaId);
   const bank = SPONTANEOUS_VOICE_BANKS[persona][request.kind];
   const rng = request.rng ?? Math.random;
 
@@ -107,16 +106,29 @@ export function pickSpontaneousSpeech(request: SpontaneousSpeechRequest): string
   return chosen;
 }
 
+/** What a live caller passes: the persona and grave signal are read only when a line is due. */
+interface SpontaneousLineRequest extends Omit<SpontaneousSpeechRequest, 'personaId' | 'grave'> {
+  readonly personaId?: () => string | null | undefined;
+  /** Crisis risk or hard news on the call (sessionIsGrave): `fallback` instead of a filler. */
+  readonly grave?: () => boolean;
+}
+
 /**
- * Returns every distinct phrase across all personas for a given kind.
- * Used by history scrubbers (e.g. `afterBridge`) to strip past bridges cleanly.
+ * The persona's line, or the caller's own `fallback` when the call is grave or when reading
+ * the persona or the grave signal throws: a filler never costs the caller the line they
+ * would have heard without it, and never plays over a heavy moment.
  */
-export function allSpontaneousPhrasesForKind(kind: SpontaneousSpeechKind): readonly string[] {
-  const seen = new Set<string>();
-  for (const bank of Object.values(SPONTANEOUS_VOICE_BANKS)) {
-    for (const phrase of bank[kind]) seen.add(phrase);
+export function spontaneousLineOr(request: SpontaneousLineRequest, fallback: () => string): string {
+  try {
+    const picked = pickSpontaneousSpeech({
+      ...request,
+      personaId: request.personaId?.(),
+      grave: request.grave?.() ?? false,
+    });
+    return picked ?? fallback();
+  } catch {
+    return fallback();
   }
-  return [...seen];
 }
 
 /** Clears string-keyed session anti-repeat state when a call ends or in tests. */

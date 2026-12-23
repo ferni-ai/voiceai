@@ -10,7 +10,7 @@
  * @module agents/cognition/dual-process/mind-paced-bridge
  */
 import { flagOn, type Env } from '../../../config/env-flag.js';
-import { pickSpontaneousSpeech } from '../../../speech/spontaneous/index.js';
+import { spontaneousLineOr } from '../../../speech/spontaneous/index.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { type AsyncToolDispatcher } from './async-tool-dispatcher.js';
 import type { CallbackFusionResult } from './tool-partition.js';
@@ -65,6 +65,7 @@ export class MindPacedBridge {
   private readonly now: () => number;
   private readonly dispatcher: AsyncToolDispatcher | null;
   private readonly personaId?: string | (() => string | undefined);
+  private readonly grave?: () => boolean;
   private readonly env?: Env;
 
   private currentTurn = 0;
@@ -89,6 +90,8 @@ export class MindPacedBridge {
     readonly turnLatencyBudgetMs?: number;
     readonly now?: () => number;
     readonly personaId?: string | (() => string | undefined);
+    /** Crisis risk or hard news on the call (sessionIsGrave): main's bridge line, not a persona filler. */
+    readonly grave?: () => boolean;
     readonly env?: Env;
   }) {
     this.sessionId = opts.sessionId;
@@ -96,20 +99,25 @@ export class MindPacedBridge {
     this.turnLatencyBudgetMs = opts.turnLatencyBudgetMs ?? DEFAULT_TURN_LATENCY_BUDGET_MS;
     this.now = opts.now ?? Date.now;
     this.personaId = opts.personaId;
+    this.grave = opts.grave;
     this.env = opts.env;
   }
 
+  /** The persona bridge under HUMAN_SPONTANEOUS_SPEECH; main's line when off or grave. */
   private resolveConvFillPhrase(): string {
-    if (flagOn('HUMAN_SPONTANEOUS_SPEECH', this.env ?? process.env)) {
-      const persona = typeof this.personaId === 'function' ? this.personaId() : this.personaId;
-      const spontaneous = pickSpontaneousSpeech({
+    const mainLine = (): string =>
+      CONVFILL_PHRASES[this.convFillCursor++ % CONVFILL_PHRASES.length]!;
+    if (!flagOn('HUMAN_SPONTANEOUS_SPEECH', this.env ?? process.env)) return mainLine();
+    const persona = this.personaId;
+    return spontaneousLineOr(
+      {
         kind: 'mind_paced_bridge',
-        personaId: persona,
+        personaId: typeof persona === 'function' ? persona : () => persona,
         sessionKey: this.sessionId,
-      });
-      if (spontaneous) return spontaneous;
-    }
-    return CONVFILL_PHRASES[this.convFillCursor++ % CONVFILL_PHRASES.length]!;
+        grave: this.grave,
+      },
+      mainLine
+    );
   }
 
   /** Receives continuous background CoT/tool formulation segments without stalling speech. */

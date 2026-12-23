@@ -1,45 +1,31 @@
 /**
- * Behavioral & D4 voice-hygiene tests for HUMAN_SPONTANEOUS_SPEECH (#6060):
- * - Persona-distinct voice banks across all 6 personas and 4 speech kinds
- * - Zero D4 violations (no em dashes, en dashes, ellipses, stage directions, ALL-CAPS)
- * - Session-scoped anti-repetition across full bank rotation and refill boundary
- * - Grave-moment quiet presence (returns null)
- * - Live caller flag-off parity & flag-on wiring across tool-wait, lookup-bridge,
- *   mind-paced-bridge, and mid-thought-pivot
+ * HUMAN_SPONTANEOUS_SPEECH (#6060) selector: persona-distinct banks, D4 voice hygiene, no
+ * praise openers, session anti-repeat, persona ids through personas/identity, and the
+ * caller's own line whenever the call is grave or a read throws. The live callers' rows
+ * live with them (never-silent-tool-wait.test.ts, mind-paced-bridge-and-logging.test.ts).
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { llm } from '@livekit/agents';
-import { ReadableStream } from 'node:stream/web';
+import { describe, expect, it } from 'vitest';
+import { resetSpontaneousSpeechSession, spontaneousLineOr } from '../../index.js';
 import {
-  allSpontaneousPhrasesForKind,
-  pickSpontaneousSpeech,
-  resetSpontaneousSpeechSession,
-} from '../../index.js';
-import { createToolWait } from '../../../../agents/multi-agent/never-silent-tool-wait.js';
-import {
-  afterBridge,
-  BRIDGES,
-  withLookupBridge,
-} from '../../../../agents/personas/lookup-bridge.js';
-import { MindPacedBridge } from '../../../../agents/cognition/dual-process/mind-paced-bridge.js';
-import { evaluateMidThoughtPivot } from '../../../tts-gateway/mid-thought-pivot.js';
+  bankPersonaFor,
+  SPONTANEOUS_VOICE_BANKS,
+  type SpontaneousSpeechKind,
+} from '../persona-banks.js';
 
-const PERSONAS = [
-  'ferni',
-  'maya-santos',
-  'alex-chen',
-  'jordan-taylor',
-  'peter-john',
-  'nayan-patel',
-] as const;
+const KINDS: readonly SpontaneousSpeechKind[] = ['tool_wait', 'mind_paced_bridge'];
+const PERSONAS = Object.keys(SPONTANEOUS_VOICE_BANKS) as Array<
+  keyof typeof SPONTANEOUS_VOICE_BANKS
+>;
+const allPhrases = (kind: SpontaneousSpeechKind): string[] =>
+  PERSONAS.flatMap((p) => [...SPONTANEOUS_VOICE_BANKS[p][kind]]);
+const FALLBACK = 'the caller-owned line';
+const fallback = (): string => FALLBACK;
 
-const KINDS = ['tool_wait', 'lookup_bridge', 'mid_thought_pivot', 'mind_paced_bridge'] as const;
-
-describe('spontaneous micro-speech domain (HUMAN_SPONTANEOUS_SPEECH)', () => {
-  it('enforces D4 voice hygiene across every persona and kind (no em/en dashes, ellipses, stage directions, or ALL-CAPS)', () => {
+describe('spontaneous micro-speech banks', () => {
+  it('every phrase is D4-clean: no dashes, ellipses, stage directions or ALL-CAPS', () => {
     for (const kind of KINDS) {
-      const phrases = allSpontaneousPhrasesForKind(kind);
-      expect(phrases.length).toBeGreaterThanOrEqual(12);
+      const phrases = allPhrases(kind);
+      expect(phrases.length).toBeGreaterThanOrEqual(PERSONAS.length * 4);
       for (const phrase of phrases) {
         expect(phrase).not.toMatch(/[—–]/);
         expect(phrase).not.toContain('...');
@@ -49,213 +35,70 @@ describe('spontaneous micro-speech domain (HUMAN_SPONTANEOUS_SPEECH)', () => {
     }
   });
 
-  it('gives distinct personas genuinely distinct phrasing rather than one global bank', () => {
-    const firstChoices = new Map<string, string>();
-    for (const persona of PERSONAS) {
-      const phrase = pickSpontaneousSpeech({
-        kind: 'tool_wait',
-        personaId: persona,
-        sessionKey: `distinct-${persona}`,
-        rng: () => 0.1,
-      });
-      expect(phrase).toBeTruthy();
-      firstChoices.set(persona, phrase!);
-      resetSpontaneousSpeechSession(`distinct-${persona}`);
-    }
-    expect(new Set(firstChoices.values()).size).toBe(PERSONAS.length);
-  });
-
-  it('never repeats within a session until the bank rotates, and never repeats back-to-back on refill', () => {
-    const session = {};
-    const firstRound: string[] = [];
-    for (let i = 0; i < 5; i++) {
-      const phrase = pickSpontaneousSpeech({
-        kind: 'tool_wait',
-        personaId: 'ferni',
-        sessionKey: session,
-        rng: () => 0.42,
-      });
-      expect(phrase).toBeTruthy();
-      firstRound.push(phrase!);
-    }
-    expect(new Set(firstRound).size).toBe(5);
-
-    const sixth = pickSpontaneousSpeech({
-      kind: 'tool_wait',
-      personaId: 'ferni',
-      sessionKey: session,
-      rng: () => 0.42,
-    });
-    expect(sixth).toBeTruthy();
-    expect(sixth).not.toBe(firstRound[4]);
-  });
-
-  it('stays quietly present (returns null) when grave is true', () => {
+  it('no phrase grades what the caller said ("good question", "love that question")', () => {
+    const praise = /\b(good|great|fair|nice|love that)\s+(question|thought|point)\b/i;
     for (const kind of KINDS) {
-      expect(
-        pickSpontaneousSpeech({
-          kind,
-          personaId: 'maya-santos',
-          sessionKey: 'grave-session',
-          grave: true,
-        })
-      ).toBeNull();
+      expect(allPhrases(kind).filter((p) => praise.test(p))).toEqual([]);
     }
+  });
+
+  it('resolves persona ids and aliases through personas/identity, else Ferni', () => {
+    expect(bankPersonaFor('maya')).toBe('maya-santos');
+    expect(bankPersonaFor('Peter')).toBe('peter-john');
+    expect(bankPersonaFor('nayan-patel')).toBe('nayan-patel');
+    expect(bankPersonaFor('joel-dickson')).toBe('ferni'); // a known persona with no bank
+    expect(bankPersonaFor('not-a-persona')).toBe('ferni');
+    expect(bankPersonaFor(undefined)).toBe('ferni');
   });
 });
 
-describe('live caller wiring behind HUMAN_SPONTANEOUS_SPEECH', () => {
-  beforeEach(() => vi.useFakeTimers());
-  afterEach(() => vi.useRealTimers());
-
-  it('never-silent-tool-wait: keeps legacy line when flag off, speaks persona-distinct anti-repeat lines when flag on', () => {
-    const saidOff: string[] = [];
-    const waitOff = createToolWait({
-      session: {
-        agentState: 'thinking',
-        userState: 'listening',
-        say: (t) => saidOff.push(t),
-      },
-      mode: 'on',
-      waitMs: 500,
-      personaId: () => 'peter-john',
-      env: { HUMAN_SPONTANEOUS_SPEECH: 'off' },
-      log: () => undefined,
+describe('spontaneousLineOr', () => {
+  it('gives each persona its own phrasing rather than one global bank', () => {
+    const first = PERSONAS.map((persona) => {
+      const key = `distinct-${persona}`;
+      const line = spontaneousLineOr(
+        { kind: 'tool_wait', personaId: () => persona, sessionKey: key, rng: () => 0.1 },
+        fallback
+      );
+      resetSpontaneousSpeechSession(key);
+      return line;
     });
-    waitOff.start();
-    vi.advanceTimersByTime(500);
-    expect(saidOff).toEqual(['Still on it, one sec.']);
-
-    const saidOn: string[] = [];
-    const waitOn = createToolWait({
-      session: {
-        agentState: 'thinking',
-        userState: 'listening',
-        say: (t) => saidOn.push(t),
-      },
-      mode: 'on',
-      waitMs: 500,
-      personaId: () => 'peter-john',
-      sessionKey: 'tool-wait-pj',
-      env: { HUMAN_SPONTANEOUS_SPEECH: 'on' },
-      log: () => undefined,
-    });
-    waitOn.start();
-    vi.advanceTimersByTime(500);
-    waitOn.start();
-    vi.advanceTimersByTime(500);
-    expect(saidOn).toHaveLength(2);
-    expect(saidOn[0]).not.toBe('Still on it, one sec.');
-    expect(saidOn[0]).not.toBe(saidOn[1]);
-    expect(allSpontaneousPhrasesForKind('tool_wait')).toContain(saidOn[0]);
-    resetSpontaneousSpeechSession('tool-wait-pj');
+    expect(first).not.toContain(FALLBACK);
+    expect(new Set(first).size).toBe(PERSONAS.length);
   });
 
-  it('lookup-bridge: speaks persona bridge when flag on and afterBridge strips it cleanly', async () => {
-    vi.useRealTimers();
-    const ctx = llm.ChatContext.empty();
-    ctx.addMessage({ role: 'user', content: 'Check my flights' });
-    ctx.insert([
-      llm.FunctionCall.create({ callId: 'c1', name: 'getFlights', args: '{}' }),
-      llm.FunctionCallOutput.create({
-        callId: 'c1',
-        name: 'getFlights',
-        output: 'On time.',
-        isError: false,
-      }),
-    ]);
-    const slowStream = new ReadableStream<string>({
-      start(c) {
-        setTimeout(() => {
-          c.enqueue('Flight is on time.');
-          c.close();
-        }, 80);
-      },
-    });
-    const session = { userData: { personaId: 'jordan-taylor' } };
-    const wrapped = withLookupBridge(slowStream, ctx, session, {
-      LOOKUP_BRIDGE: 'on',
-      LOOKUP_BRIDGE_MS: '20',
-      HUMAN_SPONTANEOUS_SPEECH: 'on',
-    });
-    let full = '';
-    for await (const chunk of wrapped as unknown as AsyncIterable<string>) {
-      full += chunk;
+  it('never repeats within a session until the bank rotates, nor back-to-back on refill', () => {
+    const session = {};
+    const ask = (): string =>
+      spontaneousLineOr(
+        { kind: 'tool_wait', personaId: () => 'ferni', sessionKey: session, rng: () => 0.42 },
+        fallback
+      );
+    const round = Array.from({ length: SPONTANEOUS_VOICE_BANKS.ferni.tool_wait.length }, ask);
+    expect(new Set(round).size).toBe(round.length);
+    expect(ask()).not.toBe(round.at(-1));
+  });
+
+  it('a grave call gets the caller-owned line for every kind, never a filler', () => {
+    for (const kind of KINDS) {
+      const line = spontaneousLineOr(
+        { kind, personaId: () => 'maya-santos', sessionKey: 'grave-session', grave: () => true },
+        fallback
+      );
+      expect(line).toBe(FALLBACK);
     }
-    const prefix = full.replace(/ Flight is on time\.$/, '');
-    expect(allSpontaneousPhrasesForKind('lookup_bridge')).toContain(prefix);
-    expect(afterBridge(full, true)).toBe('Flight is on time.');
-    // Legacy bridges still strip as before.
-    expect(afterBridge(`${BRIDGES[0]} Flight is on time.`, true)).toBe('Flight is on time.');
+    const notGrave = spontaneousLineOr(
+      { kind: 'tool_wait', personaId: () => 'maya-santos', grave: () => false },
+      fallback
+    );
+    expect(SPONTANEOUS_VOICE_BANKS['maya-santos'].tool_wait).toContain(notGrave);
   });
 
-  it('mind-paced-bridge: keeps legacy em-dash phrases when flag off, emits D4-clean persona bridges when flag on', () => {
-    const offBridge = new MindPacedBridge({
-      sessionId: 'mp-off',
-      personaId: 'alex-chen',
-      env: { HUMAN_SPONTANEOUS_SPEECH: 'off' },
-    });
-    const offRes = offBridge.beginTurnArticulation({ turnNumber: 1 });
-    expect(offRes.utterance).toContain('—');
-
-    const onBridge = new MindPacedBridge({
-      sessionId: 'mp-on',
-      personaId: 'alex-chen',
-      env: { HUMAN_SPONTANEOUS_SPEECH: 'on' },
-    });
-    const first = onBridge.beginTurnArticulation({ turnNumber: 1 });
-    const second = onBridge.beginTurnArticulation({ turnNumber: 2 });
-    expect(first.utterance).not.toMatch(/[—–]/);
-    expect(second.utterance).not.toMatch(/[—–]/);
-    expect(first.utterance).not.toBe(second.utterance);
-    expect(allSpontaneousPhrasesForKind('mind_paced_bridge')).toContain(first.utterance);
-    resetSpontaneousSpeechSession('mp-on');
-  });
-
-  it('mid-thought-pivot: strips em dash when flag on and honors injected persona pivot prefix', () => {
-    const base = {
-      insight: {
-        insightId: 'ins-1',
-        pivotText: 'your dentist is at three today.',
-        confidence: 0.92,
-        arrivedAt: 1050,
-      },
-      gate: { state: 'none', sessionPlayfulness: 'subtle' },
-      push1StartedAt: 1000,
-      push2Flushed: false,
-      turnIndex: 1,
+  it('a persona or grave read that throws gets the caller-owned line', () => {
+    const boom = (): never => {
+      throw new Error('userData is not set');
     };
-
-    const off = evaluateMidThoughtPivot({
-      ...base,
-      env: { MID_THOUGHT_PIVOTS: 'on', HUMAN_SPONTANEOUS_SPEECH: 'off' },
-    });
-    expect(off.approved).toBe(true);
-    if (off.approved) expect(off.plainText).toBe('Wait—actually, your dentist is at three today.');
-
-    const onDefault = evaluateMidThoughtPivot({
-      ...base,
-      env: { MID_THOUGHT_PIVOTS: 'on', HUMAN_SPONTANEOUS_SPEECH: 'on' },
-    });
-    expect(onDefault.approved).toBe(true);
-    if (onDefault.approved) {
-      expect(onDefault.plainText).toBe('Wait, actually, your dentist is at three today.');
-      expect(onDefault.plainText).not.toMatch(/[—–]/);
-    }
-
-    const onInjected = evaluateMidThoughtPivot({
-      ...base,
-      personaId: 'alex-chen',
-      sessionKey: 'pivot-alex',
-      resolvePivotPrefix: (personaId, sessionKey) =>
-        pickSpontaneousSpeech({ kind: 'mid_thought_pivot', personaId, sessionKey, rng: () => 0 }),
-      env: { MID_THOUGHT_PIVOTS: 'on', HUMAN_SPONTANEOUS_SPEECH: 'on' },
-    });
-    expect(onInjected.approved).toBe(true);
-    if (onInjected.approved) {
-      expect(onInjected.plainText).not.toMatch(/[—–]/);
-      expect(onInjected.plainText).toContain('your dentist is at three today.');
-    }
-    resetSpontaneousSpeechSession('pivot-alex');
+    expect(spontaneousLineOr({ kind: 'tool_wait', grave: boom }, fallback)).toBe(FALLBACK);
+    expect(spontaneousLineOr({ kind: 'tool_wait', personaId: boom }, fallback)).toBe(FALLBACK);
   });
 });
