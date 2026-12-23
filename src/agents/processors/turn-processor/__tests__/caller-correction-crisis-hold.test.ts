@@ -10,7 +10,9 @@
  * The real processTurn runs. Stubbed at the edges only: the classifier's model call
  * (getGeminiClient), the correction store (userCorrections.autoRecord), FRIEND_REPAIR's
  * Firestore store, the dispute writer, and the routers that pick a bypass return. The turn's
- * crisis read is wrapped only to make it fail or hang. All lines invented.
+ * crisis read is wrapped only to make it fail or hang. recordCallerCorrection runs unchanged and
+ * is only counted while it runs, so a row waits for the write its turn started (settled()), not
+ * for a fixed time. All lines invented.
  *
  * The model guard (model-guard.ts) runs in every row. The detached dynamic-content generation is
  * off for the whole file (S0): with it on, a clock-seeded roll would change the file's path.
@@ -38,6 +40,8 @@ const h = vi.hoisted(() => ({
   storeGate: null as null | Promise<void>,
   /** Correction-store writes that finished. */
   landed: 0,
+  /** recordCallerCorrection calls started and not yet finished (never reset: settled() drains it). */
+  running: 0,
   /** The classifier's model call answers, fails, never answers, or is blocked by the provider. */
   classifier: 'answers' as 'answers' | 'fails' | 'hangs' | 'blocked' | 'malformed',
   /** What the turn's crisis read showed: the patterns alone, and each bypassAllowed() answer. */
@@ -106,6 +110,25 @@ vi.mock('../../../../services/superhuman/user-corrections.js', () => ({
     }),
   },
 }));
+/**
+ * The real writer, counted while it runs. The hold starts it synchronously as the turn returns
+ * (safeFireAndForget calls it at once), so a turn that writes has raised the count before
+ * processTurn resolves, and a turn that writes nothing never raises it.
+ */
+vi.mock('../caller-correction.js', async (orig) => {
+  const real = await orig<{ recordCallerCorrection: typeof recordCallerCorrection }>();
+  return {
+    ...real,
+    recordCallerCorrection: async (...args: Parameters<typeof recordCallerCorrection>) => {
+      h.running += 1;
+      try {
+        return await real.recordCallerCorrection(...args);
+      } finally {
+        h.running -= 1;
+      }
+    },
+  };
+});
 vi.mock(
   '../../../../intelligence/memory-intelligence/turn-processor-integration.js',
   async (orig) => ({
@@ -256,6 +279,7 @@ vi.mock('google-auth-library', async (orig) => ({
 }));
 
 import { createMockServices } from '../../__tests__/test-utils.js';
+import type { recordCallerCorrection } from '../caller-correction.js';
 import {
   expectFileClean,
   expectRealEmbeddingRefused,
@@ -322,8 +346,21 @@ function turnCtx(
   } as unknown as Ctx;
 }
 
-/** Fire-and-forget writes land well inside this; the ordinary tests prove it with exact counts. */
-const drain = (ms = 150) =>
+/**
+ * Every correction write a turn started has finished. The writer's dynamic imports can take far
+ * longer than any fixed wait under parallel load; a write still running when a row checks, or
+ * when the next row starts, would be missed or counted in the wrong row. Bounded at 2 s.
+ */
+const settled = () =>
+  vi.waitFor(
+    () => {
+      if (h.running > 0) throw new Error(`${h.running} correction write(s) still running`);
+    },
+    { timeout: 2_000, interval: 5 }
+  );
+
+/** A fixed window: only for rows that show something does NOT happen within it. */
+const wait = (ms: number) =>
   new Promise<void>((resolve) => {
     setTimeout(resolve, ms);
   });
@@ -345,7 +382,7 @@ async function oneTurn(line: string, risk: Risk, previous = REPLY) {
       `turn-${h.route}-${risk}`
     )
   );
-  await drain();
+  await settled();
   return { result, path: returnPath(result), writes: [...h.writes] };
 }
 
@@ -403,8 +440,12 @@ afterAll(() => {
   else process.env.LLM_DYNAMIC_CONTENT_ENABLED = generationSwitch;
 });
 
-/** No row may build a real model client or reach the network (the guard's counter, not log text). */
-afterEach(() => {
+/**
+ * No row may build a real model client or reach the network (the guard's counter, not log text).
+ * No row ends with a write still running: it would land in the next row, under that row's flags.
+ */
+afterEach(async () => {
+  await settled();
   vi.unstubAllEnvs();
   expectRowClean(spy);
 });
@@ -427,7 +468,7 @@ describe('an invented 10-turn call', () => {
       reads.push(crisisReadTurn(result.crisis));
       userData.lastAgentResponse = REPLY;
     }
-    await drain();
+    await settled();
     return reads;
   }
 
@@ -500,7 +541,7 @@ describe('every return of processTurn', () => {
       userId: 'uid-in-user-data',
     };
     await processTurn(turnCtx(CALL[1], userData, 'values'));
-    await drain();
+    await settled();
     // The turn did change every one of them before returning.
     expect([userData.lastAgentResponse, userData.turnCount]).toEqual([
       'A reply written mid-turn.',
@@ -526,7 +567,7 @@ describe('every return of processTurn', () => {
     await processTurn(
       turnCtx(CALL[1], userData, 'memory-await', { lastSurfacedMemoryIds: ['m1'] })
     );
-    await drain();
+    await settled();
     expect(userData.lastAgentResponse).toMatch(/^A newer reply/);
     expect(h.writes).toEqual([['autoRecord', 'uid-invented', CALL[1], REPLY, 'ferni']]);
   });
@@ -535,7 +576,7 @@ describe('every return of processTurn', () => {
     await expect(
       processTurn(turnCtx('   ', { lastAgentResponse: REPLY }, 'empty'))
     ).rejects.toThrow('Empty user text');
-    await drain();
+    await settled();
     expect(h.writes).toEqual([]);
   });
 
@@ -545,7 +586,7 @@ describe('every return of processTurn', () => {
       const ctx = turnCtx('x', { lastAgentResponse: REPLY }, 'no-text');
       Object.assign(ctx, { userText: text });
       await expect(processTurn(ctx)).rejects.toThrow(new Error('Empty user text'));
-      await drain();
+      await settled();
       expect(h.writes).toEqual([]);
     }
   );
@@ -627,7 +668,7 @@ describe('a crisis turn that does not replace the reply', () => {
         lastAgentResponse: REPLY,
       };
       const result = await processTurn(turnCtx(line, userData, `goodnight-${risk}`));
-      await drain();
+      await settled();
       expect(h.patternSignal).toEqual([false]);
       expect(result.crisis).toMatchObject({ isCrisis: false, shouldOverrideLLM: false });
       expect(result.crisis?.softCheck === true).toBe(soft);
@@ -651,7 +692,7 @@ describe('ids nothing is written under', () => {
         { userId }
       )
     );
-    await drain();
+    await settled();
     expect(crisisReadTurn(result.crisis)).toBe(false);
     expect(h.writes.length).toBe(count);
   });
@@ -666,15 +707,27 @@ describe('off the reply path', () => {
     });
     const timedOut = Symbol('timed out');
     const returned = await Promise.race([
-      oneTurn(CALL[1], 'none'),
-      drain(5_000).then(() => timedOut),
+      processTurn(
+        turnCtx(
+          CALL[1],
+          { turnCount: 2, recentTranscripts: [CALL[1]], lastAgentResponse: REPLY },
+          'turn-full-none'
+        )
+      ),
+      wait(5_000).then(() => timedOut),
     ]);
     expect(returned).not.toBe(timedOut);
-    // The store was called, and its write had not finished when the turn returned.
-    expect(h.writes.map((w) => w.slice(0, 3))).toEqual([['autoRecord', 'uid-invented', CALL[1]]]);
-    expect(h.landed).toBe(0);
+    // The store is reached, and its write has not finished: the turn did not wait for it.
+    await vi.waitFor(
+      () =>
+        expect(h.writes.map((w) => w.slice(0, 3))).toEqual([
+          ['autoRecord', 'uid-invented', CALL[1]],
+        ]),
+      { timeout: 2_000, interval: 5 }
+    );
+    expect([h.landed, h.running]).toEqual([0, 1]);
     release();
-    await drain(50);
+    await settled();
     expect(h.landed).toBe(1);
   }, 10_000);
 });
@@ -683,22 +736,22 @@ describe('no read: nothing written (fail closed)', () => {
   it('the crisis read rejects: processTurn rejects, nothing written', async () => {
     h.readFault = 'throws';
     await expect(oneTurn(CALL[1], 'none')).rejects.toThrow();
-    await drain();
+    await settled();
     expect(h.writes).toEqual([]);
   });
 
   it('the crisis read never settles: processTurn never returns, nothing written', async () => {
     h.readFault = 'hangs';
-    const settled = vi.fn();
+    const turnEnded = vi.fn();
     void processTurn(
       turnCtx(
         CALL[1],
         { turnCount: 2, recentTranscripts: [CALL[1]], lastAgentResponse: REPLY },
         'hangs'
       )
-    ).then(settled, settled);
-    await drain(1_000);
-    expect(settled).not.toHaveBeenCalled();
+    ).then(turnEnded, turnEnded);
+    await wait(1_000);
+    expect(turnEnded).not.toHaveBeenCalled();
     expect(h.writes).toEqual([]);
   });
 
@@ -706,7 +759,7 @@ describe('no read: nothing written (fail closed)', () => {
   it('processTurn throws after the read started, before any return: nothing written (intended; main wrote 1)', async () => {
     h.builderThrows = true;
     await expect(oneTurn(CALL[1], 'none')).rejects.toThrow('builder failed');
-    await drain();
+    await settled();
     expect(h.writes).toEqual([]);
   });
 
@@ -715,11 +768,11 @@ describe('no read: nothing written (fail closed)', () => {
     const ctx = turnCtx(CALL[1], { lastAgentResponse: REPLY }, 'no-field');
     const turn = { analysis: {}, context: {}, emotional: {}, response: {}, identity: {} };
     heldCallerCorrection(ctx)(turn as unknown as Result);
-    await drain();
+    await settled();
     expect(h.writes).toEqual([]);
     const ordinary = { isCrisis: false, severity: 0, indicators: [], shouldOverrideLLM: false };
     heldCallerCorrection(ctx)({ ...turn, crisis: ordinary } as unknown as Result);
-    await drain();
+    await settled();
     expect(h.writes.map((w) => w.slice(0, 3))).toEqual([['autoRecord', 'uid-invented', CALL[1]]]);
   });
 });
@@ -843,11 +896,14 @@ describe('two-segment turn (known gap)', () => {
     h.risk = 'none';
     userData.recentTranscripts = [first];
     const one = await processTurn(turnCtx(first, userData, 'two-segment'));
+    // Segment 1's write has landed before segment 2 starts, so each check counts one segment.
+    await settled();
+    expect(h.writes.map((w) => w.slice(0, 3))).toEqual([['autoRecord', 'uid-invented', first]]);
     resetCrisisClassifierCache();
     h.risk = 'imminent';
     userData.recentTranscripts = [whole];
     const two = await processTurn(turnCtx(whole, userData, 'two-segment'));
-    await drain();
+    await settled();
     expect([crisisReadTurn(one.crisis), crisisReadTurn(two.crisis)]).toEqual([false, true]);
     expect(h.writes.map((w) => w.slice(0, 3))).toEqual([['autoRecord', 'uid-invented', first]]);
   });
