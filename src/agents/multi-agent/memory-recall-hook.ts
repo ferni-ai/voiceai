@@ -45,12 +45,12 @@ import { jokesForTurn, pickSafeLoreCallback } from '../../memory/recall/inside-j
 import {
   createSemanticIndex,
   estimateTokens,
-  RECALL_TOKENS_PER_TURN,
   semanticRecallEnabled,
   withinTokens,
   type RetrievalEmbedder,
   type SemanticIndex,
 } from '../../memory/recall/semantic-recall.js';
+import { turnLimits } from '../../memory/index.js';
 import { skipsRecall } from '../processors/turn-processor/crisis-memory-recall.js';
 import { firestoreRecallStore } from './recall-firestore-store.js';
 import {
@@ -171,14 +171,10 @@ export interface MemoryRecall {
   takeSelfNote(): SelfNote;
 }
 
-/**
- * Facts recalled per user turn. Interim transcripts arrive many times a turn;
- * without a turn budget each one pulled in 4 more facts about the same thing
- * (15 notes, ~45 facts for one sentence on 2026-09-27).
- */
-const FACTS_PER_TURN = 4;
-/** One person or thing can't take the whole turn ("sister" brought 4 pregnancy rows, 2026-10-04). */
-const FACTS_PER_ENTITY = 2;
+/** The people and pets in the caller's life, as one note. */
+const whoIsWho = (facts: readonly RecallFact[]): string | null =>
+  formatPeople(peopleOf([...facts]), formatPets(petsOf([...facts])));
+
 /** "How are you?", "what about you": they asked about him, so his own life is fair game. */
 const ASKS_ABOUT_YOU = /\byou(?:'re|r|rself)?\b/i;
 /** With semantic recall: open threads and Ferni's own stories kept for later in the call. */
@@ -204,7 +200,7 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
   let ledgerFacts = '';
   let toldOffered = false;
   let factsThisTurn = 0;
-  let tokensLeft = RECALL_TOKENS_PER_TURN;
+  let tokensUsed = 0;
   const entitiesThisTurn = new Map<string, number>();
 
   let ledgerNote: string | null = null;
@@ -339,10 +335,11 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
       selfSlot.heard(text);
       if (!snapshot || !text) return null;
       if (skipsRecall(deps.sessionId, text)) return null; // CRISIS_NO_MEMORY_RECALL
+      const limits = turnLimits(text); // RECALL_ASKED
       index?.observe(text);
       episodes?.observe(text);
       summaryRecall?.observe(text);
-      const semantic = index?.matches() ?? new Map<string, number>();
+      const semantic = index?.matches(limits.match) ?? new Map<string, number>();
       // The first interim of a turn comes before its embedding. Word matches
       // alone then spent the turn's four facts ("work" -> "works long
       // shifts"), and the final transcript's meaning-matched facts found no
@@ -350,7 +347,8 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
       // for the meaning unless they name someone; a final transcript never waits.
       const namedOnly = opts.final === false && (index?.awaitingTurn() ?? false);
       const blend = index ? { semantic, now: Date.now(), namedOnly } : undefined;
-      const budget = FACTS_PER_TURN - factsThisTurn;
+      const budget = limits.facts - factsThisTurn;
+      const tokensLeft = limits.tokens - tokensUsed;
       const ranked =
         budget > 0
           ? recallForTurn(
@@ -358,7 +356,7 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
               text,
               surfaced,
               budget,
-              FACTS_PER_ENTITY,
+              limits.perEntity,
               entitiesThisTurn,
               blend
             )
@@ -395,10 +393,7 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
       let people: string | null = null;
       if (!peopleGiven && (deps.people ?? recallPeopleEnabled())) {
         peopleGiven = true;
-        people = formatPeople(
-          peopleOf([...snapshot.facts]),
-          formatPets(petsOf([...snapshot.facts]))
-        );
+        people = whoIsWho(snapshot.facts);
       }
       const checkIn = checkInOffered ? null : checkInNote;
       const dateNow = followUpsOffered || checkIn || flagOn('DATES_IN_HELLO') ? null : dates.note();
@@ -457,7 +452,7 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
       if (dateNow) dates.raised();
       if (loopsNow) loops?.raised();
       if (checkIn || dateNow || greetingAsked || weekNow) week.raised(weekNow !== null);
-      tokensLeft -= factTokens + estimateTokens(extras.map(laterText));
+      tokensUsed += factTokens + estimateTokens(extras.map(laterText));
       for (const id of extras) surfaced.add(id);
       factsThisTurn += facts.length;
       for (const f of facts) {
@@ -486,7 +481,7 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
       episodes?.newTurn();
       selfNoteGiven = false;
       factsThisTurn = 0;
-      tokensLeft = RECALL_TOKENS_PER_TURN;
+      tokensUsed = 0;
       entitiesThisTurn.clear();
       index?.newTurn();
       summaryRecall?.newTurn();
