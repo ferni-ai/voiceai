@@ -14,7 +14,7 @@ import type { JobContext } from '@livekit/agents';
 import type { Room, RemoteParticipant } from '@livekit/rtc-node';
 import { getLogger } from '../../utils/safe-logger.js';
 import { diag } from '../../services/diagnostic-logger.js';
-import { getPersonaId } from '../../personas/index.js';
+import { getPersonaId, isKnownPersonaId } from '../../personas/index.js';
 import {
   GroupConversationManager,
   type GroupConversationConfig,
@@ -390,9 +390,7 @@ export class TeamRoundtable extends EventEmitter {
     return topAgents.map((s) => s.personaId);
   }
 
-  /**
-   * Calculate how relevant an agent is to an utterance (keywords keyed by canonical persona id)
-   */
+  /** How relevant an agent is to an utterance: keywords by canonical id, none for unknown ids */
   private calculateRelevance(personaId: string, utterance: string): number {
     const lowerUtterance = utterance.toLowerCase();
     let score = 0;
@@ -406,7 +404,8 @@ export class TeamRoundtable extends EventEmitter {
       'nayan-patel': ['meaning', 'philosophy', 'wisdom', 'purpose', 'values', 'legacy'],
     };
 
-    const keywords = domainKeywords[getPersonaId(personaId)] ?? [];
+    const known = isKnownPersonaId(personaId); // an unknown id never gets Ferni's keywords
+    const keywords = known ? (domainKeywords[getPersonaId(personaId)] ?? []) : [];
     for (const keyword of keywords) {
       if (lowerUtterance.includes(keyword)) {
         score += 0.2;
