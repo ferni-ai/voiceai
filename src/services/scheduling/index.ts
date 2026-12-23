@@ -4,7 +4,11 @@
  *
  * @module services/scheduling
  */
+import { startReminderScheduler, stopReminderScheduler } from './reminder-scheduler.js';
+
 export { claimDueItems } from './due-items.js';
+export { getUpcomingEvents, type CalendarEvent } from './calendar-reminders.js';
+export { startReminderScheduler, stopReminderScheduler };
 
 // Encapsulated public type re-exports
 export type { ReminderReach } from './reminder-outcome.js';

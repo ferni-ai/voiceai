@@ -28,8 +28,30 @@ import { createLogger } from '../utils/logger.js';
 import { DURATION, EASING } from '../config/animation-constants.js';
 import { t } from '../i18n/index.js';
 import { ANALYTICS_ICONS } from './icons/shared-icons.js';
+import { modalCoordinator } from '../services/modal-coordinator.service.js';
 
 const log = createLogger('LocationPromptUI');
+const DISMISSED_AT_KEY = 'ferni_location_prompt_dismissed_at';
+const DISMISS_COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000;
+
+function recordLocationPromptDismissal(): void {
+  try {
+    localStorage.setItem(DISMISSED_AT_KEY, String(Date.now()));
+  } catch {
+    // Storage unavailable (private browsing)
+  }
+}
+
+function isLocationPromptCoolingDown(): boolean {
+  try {
+    const raw = localStorage.getItem(DISMISSED_AT_KEY);
+    if (!raw) return false;
+    const dismissedAt = Number(raw);
+    return Number.isFinite(dismissedAt) && Date.now() - dismissedAt < DISMISS_COOLDOWN_MS;
+  } catch {
+    return false;
+  }
+}
 
 // ============================================================================
 // TYPES
@@ -163,21 +185,24 @@ function handleClick(event: Event): void {
     resolvePrompt?.({ allowed: true, rememberChoice: true });
     hideLocationPrompt();
   } else if (action === 'not-now') {
-    log.debug('User declined location prompt');
-    resolvePrompt?.({ allowed: false, rememberChoice: false });
+    log.debug('Caller declined location prompt');
+    recordLocationPromptDismissal();
+    resolvePrompt?.({ allowed: false, rememberChoice: true });
     hideLocationPrompt();
   } else if (target.classList.contains('ferni-location-prompt-backdrop')) {
     // Close on backdrop click
-    log.debug('User dismissed location prompt via backdrop');
-    resolvePrompt?.({ allowed: false, rememberChoice: false });
+    log.debug('Caller dismissed location prompt via backdrop');
+    recordLocationPromptDismissal();
+    resolvePrompt?.({ allowed: false, rememberChoice: true });
     hideLocationPrompt();
   }
 }
 
 function handleKeydown(event: KeyboardEvent): void {
   if (event.key === 'Escape') {
-    log.debug('User dismissed location prompt via Escape');
-    resolvePrompt?.({ allowed: false, rememberChoice: false });
+    log.debug('Caller dismissed location prompt via Escape');
+    recordLocationPromptDismissal();
+    resolvePrompt?.({ allowed: false, rememberChoice: true });
     hideLocationPrompt();
   }
 }
@@ -345,6 +370,12 @@ export async function requestLocationWithWarmPrompt(
   // Import geolocation service
   const { requestPreciseLocation, isLocationDenied } =
     await import('../services/geolocation.service.js');
+
+  // Never interrupt an active voice call or re-nag after "Not now"
+  if (modalCoordinator.isConversationActive() || isLocationPromptCoolingDown()) {
+    log.debug('Location prompt suppressed (active call or cooldown)');
+    return { success: false };
+  }
 
   // Check if already denied
   if (isLocationDenied()) {

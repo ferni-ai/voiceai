@@ -25,7 +25,7 @@ import {
   type SilenceContext,
 } from '../../personas/index.js';
 import { promptMode } from '../personas/prompt-loader.js';
-import type { PersonaConfig } from '../../personas/types.js';
+import type { PersonaConfig } from '../../personas/index.js';
 import {
   recordBargeInAgentStopped,
   recordBargeInDetected,

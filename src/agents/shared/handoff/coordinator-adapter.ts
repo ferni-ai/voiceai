@@ -32,7 +32,7 @@ import {
 import { resolveVoiceId } from '../../../tools/handoff/voice-id-resolver.js';
 
 // Voice registry for persona display names and voice IDs
-import { getPersonaDisplayName, getVoiceId } from '../../../personas/voice-registry.js';
+import { getPersonaDisplayName, getVoiceId } from '../../../personas/identity/index.js';
 
 // Intelligent banter system - context-aware handoff phrases
 // NOTE: We use fallback phrases (actual speech) with generateReply, NOT meta-instructions.

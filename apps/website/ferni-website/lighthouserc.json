@@ -17,12 +17,12 @@
     },
     "assert": {
       "assertions": {
-        "cumulative-layout-shift": ["error", { "maxNumericValue": 0.1 }],
+        "cumulative-layout-shift": ["error", { "maxNumericValue": 0.05 }],
         "largest-contentful-paint": ["error", { "maxNumericValue": 4000 }],
-        "resource-summary:total:size": ["error", { "maxNumericValue": 306000 }],
+        "resource-summary:total:size": ["error", { "maxNumericValue": 290000 }],
         "resource-summary:script:size": ["error", { "maxNumericValue": 84000 }],
         "resource-summary:stylesheet:size": ["error", { "maxNumericValue": 86000 }],
-        "resource-summary:font:size": ["error", { "maxNumericValue": 107000 }],
+        "resource-summary:font:size": ["error", { "maxNumericValue": 82000 }],
         "categories:accessibility": ["error", { "minScore": 0.95 }]
       }
     },

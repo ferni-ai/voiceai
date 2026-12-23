@@ -24,6 +24,9 @@
 
 import { flagOn } from '../../config/env-flag.js';
 import type { ContextInjection } from '../../types/context-injection-types.js';
+import { createLogger } from '../../utils/safe-logger.js';
+
+const log = createLogger({ module: 'InjectionFilter' });
 
 // ============================================================================
 // CONFIGURATION
@@ -121,11 +124,23 @@ export const MAX_TOTAL_CHARS = 1500;
 const FAST_MODE_MAX_INJECTIONS = 3;
 const FAST_MODE_MAX_CHARS = 600;
 
+/** CONTEXT_COMPILER_BUDGET=on: the character budget of a turn that is not casual. */
+const BUDGETED_MAX_CHARS = 2400;
+
 /** The count and character budget filterInjections gives a mode (casual is fast mode). */
 export function filterBudget(mode: ConversationMode): { maxInjections: number; maxChars: number } {
-  return mode === 'casual'
-    ? { maxInjections: FAST_MODE_MAX_INJECTIONS, maxChars: FAST_MODE_MAX_CHARS }
-    : { maxInjections: MAX_INJECTIONS, maxChars: MAX_TOTAL_CHARS };
+  if (mode === 'casual') {
+    return { maxInjections: FAST_MODE_MAX_INJECTIONS, maxChars: FAST_MODE_MAX_CHARS };
+  }
+  const maxChars = flagOn('CONTEXT_COMPILER_BUDGET') ? BUDGETED_MAX_CHARS : MAX_TOTAL_CHARS;
+  return { maxInjections: MAX_INJECTIONS, maxChars };
+}
+
+/** How many injections of each category a list holds (category names only, never content). */
+function countByCategory(list: readonly ContextInjection[]): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const injection of list) counts[injection.category] = (counts[injection.category] ?? 0) + 1;
+  return counts;
 }
 
 // ============================================================================
@@ -345,6 +360,20 @@ export function filterInjections(
 
     filtered.push(injection);
     totalChars += injection.content.length;
+  }
+
+  if (flagOn('CONTEXT_COMPILER_BUDGET') && filtered.length < injections.length) {
+    const kept = new Set(filtered);
+    log.debug(
+      {
+        mode,
+        maxChars,
+        keptChars: totalChars,
+        kept: countByCategory(filtered),
+        dropped: countByCategory(injections.filter((injection) => !kept.has(injection))),
+      },
+      'INJECTION_FILTER_BUDGETED'
+    );
   }
 
   if (process.env.DEBUG_INJECTIONS === 'true') {

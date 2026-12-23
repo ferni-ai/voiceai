@@ -5,7 +5,7 @@ import { hardRuleFor, NoteHistory, themesOf } from '../director-escalation.js';
 import { Director, setDirector, type Line } from '../director-notes.js';
 import { withTurnReminder } from '../turn-request.js';
 
-/** The director's notes on Seth's dev call, 2026-10-11, in order. */
+/** The director's notes on a dev call, in order. */
 const SETH_NOTES = [
   'Seth is quiet and giving short answers. Let him talk about his own day instead of pushing Seth.',
   "Drop the lecturing about things growing in heads; Seth's short answers suggest he just wants a quiet chat.",

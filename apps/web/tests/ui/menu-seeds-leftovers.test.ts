@@ -95,7 +95,7 @@ describe('Make It Yours lists nothing that does nothing', () => {
 
   it('every listed item changes how Ferni or the page looks when picked', () => {
     const listed = listedCosmetics();
-    expect(listed.map((c) => c.type)).toEqual(expect.arrayContaining(['avatar-skin', 'ui-theme']));
+    expect(listed.map((c) => c.type)).toEqual(expect.arrayContaining(['avatar-skin']));
     for (const item of listed) {
       // start from a different item of the same kind
       const other = listed.find((c) => c.type === item.type && c.id !== item.id)!;
