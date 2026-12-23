@@ -113,14 +113,16 @@ export const NO_MATCH =
   "No saved memory reads exactly like that, so nothing was changed. Don't say it was updated; offer to remember the new detail instead.";
 export const AMBIGUOUS =
   'More than one saved memory reads exactly like that, so nothing was changed. Ask which one they mean.';
+/** The old fact may still be recalled, so the person hears it and can ask again (never kept quiet). */
+const HALF_DONE =
+  'The new detail is saved, but the old one could not be cleared yet and may still come up. Tell them briefly and offer to try again.';
 const NOT_UPDATED = "It couldn't be updated for next time. Don't say it was changed; carry on.";
 
 const UPDATE_REPLY: Record<Exclude<ReplaceOutcome['kind'], 'not_kept'>, string> = {
   replaced: UPDATED,
   no_match: NO_MATCH,
   ambiguous: AMBIGUOUS,
-  half_done:
-    'The new detail is saved, but the old one could not be cleared yet. Carry on; no need to mention it.',
+  half_done: HALF_DONE,
   failed: NOT_UPDATED,
 };
 

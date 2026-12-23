@@ -42,8 +42,8 @@ function fakeDb(byCollection: Record<string, Array<Record<string, unknown>>>) {
 
 const live = {
   timestamp: { seconds: 1 },
-  mainTopics: ['martial arts'],
-  keyPoints: ['Seth trains martial arts', 'Mom has knee surgery Tuesday'],
+  mainTopics: ['pottery'],
+  keyPoints: ['Seth does pottery', 'Mom has knee surgery Tuesday'],
   emotionalArc: 'calm then warm',
   questionsRemaining: ['how did the belt test go'],
   followUpItems: ['ask about the belt test'],
@@ -73,8 +73,8 @@ describe('readCallSummaries', () => {
     });
     expect(queries[0]?.select).not.toContain('embedding');
     expect(read.docs[0]?.data()).toMatchObject({
-      topics: ['martial arts'],
-      keyMoments: ['Seth trains martial arts', 'Mom has knee surgery Tuesday'],
+      topics: ['pottery'],
+      keyMoments: ['Seth does pottery', 'Mom has knee surgery Tuesday'],
       unresolvedThreads: ['how did the belt test go'],
       emotionalArc: 'calm then warm',
       timestamp: { seconds: 1 },
@@ -134,8 +134,8 @@ describe('LIVE_SUMMARIES per person (the UI server, many users, one process)', (
 describe('withLegacyNames', () => {
   it('gives the indexer a summary text and the old field names, keeping the originals', () => {
     const out = withLegacyNames(live);
-    expect(out.summary).toBe('Seth trains martial arts Mom has knee surgery Tuesday');
-    expect(out.mainTopics).toEqual(['martial arts']);
+    expect(out.summary).toBe('Seth does pottery Mom has knee surgery Tuesday');
+    expect(out.mainTopics).toEqual(['pottery']);
   });
 
   it('turns the stored ISO timestamp into the Timestamp the readers call .toDate() on', () => {

@@ -191,13 +191,25 @@ function logBriefRun(report: MorningBriefReport, composed: number, env: Env): vo
   );
 }
 
+/** One person's day after the freshness and cadence gates, with the writes to run once it is settled. */
+interface PreparedBriefDay {
+  readonly day: DayItems;
+  readonly hasFinalCheck: boolean;
+  readonly spentCount: number;
+  readonly allDrops: Array<Partial<Record<BriefDropReason, number>> | undefined>;
+  /** Spends the mentions behind what was left out. */
+  readonly spend: () => Promise<void> | undefined;
+  /** After a brief went out: spend those mentions, then record the items it surfaced. */
+  readonly settleSent: () => Promise<void>;
+}
+
 /** Runs freshness + per-item cadence gates and stamps any newly retired items. */
 async function prepareBriefDay(
   userId: string,
   read: DayItems,
   deps: Pick<MorningBriefDeps, 'env' | 'freshness' | 'ledger'>,
   now: Date
-) {
+): Promise<PreparedBriefDay> {
   const fresh =
     deps.freshness && flagOn('MORNING_BRIEF_FRESHNESS', deps.env)
       ? await freshDay(userId, read, deps.freshness, now)
@@ -228,22 +240,25 @@ async function prepareBriefDay(
     deps.freshness?.consume(userId, fresh.spent).catch((e: unknown) => {
       log.warn({ error: String(e) }, 'Morning brief mentions not spent');
     });
-  const recordSurfaced = () =>
-    cadence.surfacedRefs.length > 0
-      ? deps.ledger?.recordSurfaced(userId, cadence.surfacedRefs, now).catch((e: unknown) => {
-          log.warn(
-            { count: cadence.surfacedRefs.length, error: String(e) },
-            'Morning brief ledger write failed'
-          );
-        })
-      : undefined;
+  const recordSurfaced = async (): Promise<void> => {
+    if (cadence.surfacedRefs.length === 0) return;
+    await deps.ledger?.recordSurfaced(userId, cadence.surfacedRefs, now).catch((e: unknown) => {
+      log.warn(
+        { count: cadence.surfacedRefs.length, error: String(e) },
+        'Morning brief ledger write failed'
+      );
+    });
+  };
   return {
     day: cadence.day,
     hasFinalCheck: cadence.hasFinalCheck,
     spentCount: fresh.spent.length,
     allDrops,
     spend,
-    recordSurfaced,
+    settleSent: async (): Promise<void> => {
+      await spend();
+      await recordSurfaced();
+    },
   };
 }
 
@@ -373,8 +388,7 @@ export async function runMorningBriefs(
       });
       if (text.sent) {
         report.sent++;
-        await prepared.spend();
-        await prepared.recordSurfaced();
+        await prepared.settleSent();
         continue;
       }
       // Already texted this morning (a lost claim): a push now would be a second
@@ -395,8 +409,7 @@ export async function runMorningBriefs(
         continue;
       }
       report.sent++;
-      await prepared.spend();
-      await prepared.recordSurfaced();
+      await prepared.settleSent();
       count(report.pushedInstead, text.reason);
     } catch (error) {
       log.error({ userId, error: String(error) }, 'Morning brief failed');

@@ -230,7 +230,8 @@ export class BreathValleyBackchannelArbiter {
     return null;
   }
 
-  private clearPending(): void {
+  /** Drop a token armed but not yet fired. The cooldown and the recent-token memory stay. */
+  clearPending(): void {
     this.pendingArmedAtMs = null;
     this.pendingToken = null;
     this.pendingValleyMs = 0;
