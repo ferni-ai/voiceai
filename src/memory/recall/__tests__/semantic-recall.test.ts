@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createSemanticIndex,
   MIN_MARGIN,
@@ -139,6 +139,28 @@ describe('createSemanticIndex', () => {
     index.observe('how is the pup doing');
     await new Promise((r) => setTimeout(r, 0));
     expect(index.matches().size).toBe(0);
+  });
+});
+
+describe('createSemanticIndex with BITEMPORAL_MEMORY_ENGINE on', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('matches exactly as with the flag off: recall items carry no time data', async () => {
+    const turn = 'spicy ramen for the pup tonight';
+    const petAndFood = AXES.map((a) => (a === 'pet' ? 1 : a === 'food' ? 0.97 : 0.05));
+    const matchesFor = async () => {
+      const e = controlledEmbedder((t) => (t === turn ? petAndFood : meaning(t)));
+      const index = createSemanticIndex(items, e.embed);
+      await e.flush();
+      await index.ready;
+      index.observe(turn);
+      await e.flush();
+      return [...index.matches()];
+    };
+    const off = await matchesFor();
+    expect(off.map(([id]) => id)).toEqual(['dog', 'ramen']); // two standouts, closest first
+    vi.stubEnv('BITEMPORAL_MEMORY_ENGINE', 'on');
+    expect(await matchesFor()).toEqual(off);
   });
 });
 

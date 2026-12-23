@@ -52,7 +52,7 @@ export interface SemanticIndex {
   /** Start embedding this transcript of the current turn. Never waits. */
   observe(text: string): void;
   /** Items that stand out for the latest embedded transcript of this turn: id to margin, best first. */
-  matches(): Map<string, number>;
+  matches(limits?: MatchLimits): Map<string, number>;
   /** The user's next turn begins: earlier embeddings no longer apply. */
   newTurn(): void;
   /** True while the index is built but this turn has no embedded transcript yet. */
@@ -74,6 +74,14 @@ const NEAR_BEST = 0.05;
 /** A transcript this short says too little to search with. */
 export const MIN_QUERY_WORDS = 3;
 const MAX_MATCHES = 4;
+
+/** The cuts on a match by meaning. */
+export interface MatchLimits {
+  minMargin: number;
+  nearBest: number;
+  max: number;
+}
+const MATCH_LIMITS: MatchLimits = { minMargin: MIN_MARGIN, nearBest: NEAR_BEST, max: MAX_MATCHES };
 
 /** What one user turn may recall, in tokens of remembered text (about 4 facts and 2 stories). */
 export const RECALL_TOKENS_PER_TURN = 150;
@@ -130,7 +138,8 @@ export function standouts(
   vectors: ReadonlyMap<string, number[]>,
   anchors: number[][] = [],
   /** For the recall bench (scripts/memory-eval): try another margin. */
-  minMargin: number = MIN_MARGIN
+  minMargin: number = MIN_MARGIN,
+  { nearBest, max }: Pick<MatchLimits, 'nearBest' | 'max'> = MATCH_LIMITS
 ): Map<string, number> {
   const sims = [...vectors].map(([id, v]) => ({ id, sim: cosine(query, v) }));
   if (sims.length === 0) return new Map();
@@ -144,8 +153,8 @@ export function standouts(
   const best = ranked[0].margin;
   return new Map(
     ranked
-      .filter((s) => s.margin >= minMargin && s.margin >= best - NEAR_BEST)
-      .slice(0, MAX_MATCHES)
+      .filter((s) => s.margin >= minMargin && s.margin >= best - nearBest)
+      .slice(0, max)
       .map((s) => [s.id, s.margin])
   );
 }
@@ -229,9 +238,9 @@ export function createSemanticIndex(
       if (inFlight) queued = { turn, text: t };
       else run({ turn, text: t });
     },
-    matches() {
+    matches(limits = MATCH_LIMITS) {
       if (!latest || latest.turn !== turn || vectors.size === 0) return new Map();
-      return standouts(latest.vector, vectors, anchors);
+      return standouts(latest.vector, vectors, anchors, limits.minMargin, limits);
     },
     awaitingTurn() {
       return vectors.size > 0 && latest?.turn !== turn;
