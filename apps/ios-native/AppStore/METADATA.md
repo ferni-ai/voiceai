@@ -148,7 +148,7 @@ No account is needed. Ferni signs in anonymously on first launch.
 
 Hearing Ferni in about 30 seconds (iPad or iPhone):
 1. Launch Ferni and tap "Talk to Ferni".
-2. The "Before we talk" screen names the companies that receive your voice and conversation: Google (Gemini), Anthropic (Claude), Cartesia (speech) and LiveKit (the call itself). Tap "I agree, let's talk".
+2. The "Before we talk" screen names the companies that receive your voice and conversation: Google (Gemini), Anthropic (Claude), OpenAI (fallback), Cartesia (speech) and LiveKit (the call itself). Tap "I agree, let's talk".
 3. Allow the microphone. The prompt says: "Ferni listens only while you're talking together, so you can talk out loud."
 4. Say: "Hi Ferni, what can you do?" Ferni answers aloud within a few seconds. Captions show what you both say.
 
@@ -182,8 +182,9 @@ Internal, never pasted (check on submission day, and snapshot the flags):
   refuses anonymous accounts and the reviewer gets "Sign in to join the list".
 - `TAP_INTERRUPT` on, or the hold gesture removed (#2868). `IOS_PUSH` on for
   the review account, or the check-in ask leads to no note.
-- Prod never routes a call to a provider the consent screen doesn't name. The
-  privacy policy lists OpenAI as a backup model; the consent screen doesn't.
+- Prod never routes a call to a provider the consent screen doesn't name (the
+  consent screen, privacy policy, and privacy questionnaire all name Google,
+  Anthropic, OpenAI (fallback), Cartesia, and LiveKit).
 - #2004 (Apple revoke), #2038 (reports), #2226 (anonymous merge) **deployed**.
 - The in-call "Get help now (988)" crisis row never shows in a release build
   (`ferni.call.crisisMode` has no release writer), so the notes don't promise it.

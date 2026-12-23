@@ -36,6 +36,7 @@ import { createHumanAudioPlane, type HumanAudioPlane } from '../human-audio-plan
 import {
   buildSessionAudioDirectPart,
   cleanupSessionFrontierRuntime,
+  getSessionBinaryMediaPlaneClient,
   maybeStartSessionMediaPlane,
   recordSessionAcousticReflexCue,
   resolveSessionExpressiveDirective,
@@ -403,6 +404,7 @@ function installHumanAudioPlaneForSession(input: LiveCallBehaviorsInput, env: En
   const plane = createHumanAudioPlane({
     env,
     sessionId: input.sessionId,
+    getBinaryMediaPlaneClient: () => getSessionBinaryMediaPlaneClient(input.sessionId),
     onSpeculativeTurnShift: (proj) => {
       if (vapSpeculator) {
         vapSpeculator.onSpeculativeTurnShift(proj);

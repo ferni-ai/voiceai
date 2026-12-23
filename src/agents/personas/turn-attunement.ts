@@ -5,7 +5,7 @@
  * whether advice or stories of his own fit, and at what pace. Not how long:
  * see below.
  *
- * Seth's dev call 2026-10-11: quiet and tired on a Sunday, three-word answers.
+ * A dev call: a quiet caller, three-word answers.
  * The director saw it ("Seth is quiet and giving short answers") but every
  * reply stayed one to three sentences, one was a life lesson ("ignoring those
  * things never makes them smaller"), five were about Ferni, and Seth had 8%

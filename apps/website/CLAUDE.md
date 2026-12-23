@@ -65,17 +65,13 @@ npm run dev
 
 ## Deployment
 
-```bash
-# Via Ferni CLI (recommended)
-ferni deploy landing          # Main website
-ferni deploy developers       # Developers portal
-ferni deploy design-system    # Design system portal
-ferni deploy marketplace      # Marketplace portal
+All four portals deploy automatically from `main` via GitHub Actions (`.github/workflows/deploy-firebase.yml` for `ferni.ai`, and `.github/workflows/deploy-{developers,design-system-site,marketplace}.yml` for the sister portals).
 
-# Or manually
+```bash
+# Manual deploy (from each portal folder)
 cd apps/website/ferni-website
-npm run build
-firebase deploy --only hosting:ferni-website
+npm run build:prod
+firebase deploy --only hosting:ferni-landing
 ```
 
 ## Design Tokens
@@ -91,13 +87,13 @@ This updates:
 - `apps/website/design-system-portal/src/css/tokens.css`
 - `apps/website/developers-portal/src/css/tokens.css`
 - `apps/website/marketplace-portal/src/css/tokens.css`
-- `apps/website/ferni-website/css/design-tokens.css`
+- `apps/website/ferni-website/css/design-tokens.css` and `apps/website/ferni-website/src/css/_tokens.css`
 
 ## Firebase Hosting
 
 | Site ID | Domain |
 |---------|--------|
-| `ferni-website` | ferni.ai |
+| `ferni-landing` | ferni.ai |
 | `ferni-developers` | developers.ferni.ai |
 | `ferni-design-system` | design.ferni.ai |
 | `ferni-marketplace` | marketplace.ferni.ai |
@@ -116,4 +112,4 @@ This updates:
 
 - Individual portal READMEs in each subdirectory
 - `design-system/README.md` - Design system documentation
-- `docs/architecture/DESIGN-SYSTEM.md` - Token architecture
+- `design-system/tokens/` - Source token definitions (`pnpm tokens:sync`)
