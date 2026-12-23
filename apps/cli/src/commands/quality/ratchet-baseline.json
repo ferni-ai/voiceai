@@ -903,7 +903,6 @@
   "src/services/predictive-insights/energy-prediction.ts": 540,
   "src/services/predictive-insights/habit-decay.ts": 609,
   "src/services/predictive-insights/seasonal-mood.ts": 591,
-  "src/services/premium/premium-content.ts": 564,
   "src/services/principal-alignment/human-referral.ts": 605,
   "src/services/principal-alignment/manipulation-check.ts": 553,
   "src/services/principal-alignment/unhealthy-attachment.ts": 553,
