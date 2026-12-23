@@ -1,6 +1,6 @@
 import type { FlagSpec } from '../flag-spec.js';
 
-// on: Priority-rank, deduplicate, and char-budget non-safety turn context injections with attribution telemetry. Read in agents/processors/turn-processor/inject-context.ts.
+// on: turns that are not casual get a 2400-char injection budget (1500 off), and filterInjections logs kept/dropped category counts at debug. Read in intelligence/utils/injection-filter.ts.
 export const CONTEXT_COMPILER_BUDGET = {
   default: 'off',
   owner: 'voice',
@@ -8,5 +8,5 @@ export const CONTEXT_COMPILER_BUDGET = {
   expires: '2027-05-31',
   issue: '#4639',
   context:
-    'priority-ranked budgeted context compiler with causal attribution for non-safety turn injections',
+    'larger injection character budget for turns that are not casual, with a names-only debug log of kept and dropped categories',
 } as const satisfies FlagSpec;
