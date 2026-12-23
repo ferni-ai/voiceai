@@ -135,11 +135,16 @@ function handOver(d: Draft, placeId: string, reason: string): void {
   emit(d, { ...notice, ...(c ? { phone: c.phone } : {}) }, `notify:needs_owner:${placeId}`);
 }
 
-function onConfirmed(d: Draft, questionId: string): string | void {
-  const q = answered(d, questionId, 'owner_confirmed');
+function onConfirmed(d: Draft, s: Extract<Signal, { type: 'owner_confirmed' }>): string | void {
+  const q = answered(d, s.questionId, 'owner_confirmed');
   if (typeof q === 'string') return q;
   const { action } = q;
-  set(d, { approvals: [...d.e.approvals, action], step: describeApproval(action) });
+  const confirmedBy =
+    s.method && s.speakerVerified === true
+      ? { questionId: s.questionId, method: s.method, at: d.at }
+      : undefined;
+  const recorded = confirmedBy ? { ...action, confirmedBy } : action;
+  set(d, { approvals: [...d.e.approvals, recorded], step: describeApproval(action) });
   const [placeId] = action.placeIds;
   if (action.verb === 'call' || action.verb === 'book') {
     for (const id of action.placeIds) dial(d, id, action);
@@ -318,7 +323,7 @@ function route(d: Draft, s: Signal): string | void {
     case 'text_reply':
       return onTextReply(d, s.placeId);
     case 'owner_confirmed':
-      return onConfirmed(d, s.questionId);
+      return onConfirmed(d, s);
     case 'owner_declined':
       return onDeclined(d, s.questionId);
     case 'call_outcome':

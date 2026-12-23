@@ -171,6 +171,18 @@ describe('speech beats, flag on', () => {
     expect(eyeWrites().at(-1)).toBe('translateY(0px)');
   });
 
+  it('hands each beat and its strength to mood acting, which plays it at round 2 size', async () => {
+    const { moodActing } = await import('../../../src/ui/avatar-motion/mood-acting-hook.js');
+    const cue = vi.spyOn(moodActing, 'cue');
+    await start();
+    turn('ferni');
+    stressedSyllable();
+    expect(cue).toHaveBeenCalledTimes(1);
+    expect(cue.mock.calls[0]?.[0]).toBe('beat');
+    expect(cue.mock.calls[0]?.[1]).toBeGreaterThan(0);
+    cue.mockRestore();
+  });
+
   it('alternates the tilt side between beats', async () => {
     await start();
     turn('ferni');

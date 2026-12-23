@@ -184,7 +184,7 @@ export function renderEmptyStateMarkup(tokens: YourYearCssTokens): string {
         <header class="your-year-header">
           ${renderHeaderAvatar(tokens)}
           <span class="your-year-eyebrow">${t('yourYearWithFerni.eyebrow')}</span>
-          <h2 id="your-year-title" class="your-year-title">${t('yourYearWithFerni.title')}</h2>
+          <h2 id="your-year-title" class="your-year-title">${t('menu.items.yourYear')}</h2>
         </header>
 
         <div class="your-year-content your-year-content--empty" id="your-year-empty-container">
@@ -211,7 +211,7 @@ export function renderFullYearMarkup(
         <header class="your-year-header">
           ${renderHeaderAvatar(tokens)}
           <span class="your-year-eyebrow">${t('yourYearWithFerni.eyebrow')}</span>
-          <h2 id="your-year-title" class="your-year-title">${t('yourYearWithFerni.title')}</h2>
+          <h2 id="your-year-title" class="your-year-title">${t('menu.items.yourYear')}</h2>
           <p class="your-year-subtitle">${typeof data.stats.totalMinutes === 'number' ? t('yourYearWithFerni.subtitle', { conversations: tp('yourYearWithFerni.conversationCount', data.stats.totalConversations), minutes: tp('yourYearWithFerni.minuteCount', data.stats.totalMinutes) }) : t('yourYearWithFerni.subtitleNoMinutes', { conversations: tp('yourYearWithFerni.conversationCount', data.stats.totalConversations) })}</p>
         </header>
 
@@ -219,7 +219,7 @@ export function renderFullYearMarkup(
           <!-- Stats Grid -->
           <section class="your-year-stats">
             ${renderStatCard(t('yourYearWithFerni.statConversations'), data.stats.totalConversations.toString(), t('yourYearWithFerni.statTotal'))}
-            ${renderStatCard(t('yourYearWithFerni.statDreamsTracked'), data.stats.dreamsTracked.toString(), t('yourYearWithFerni.statGrowing'))}
+            ${data.stats.dreamsTracked > 0 ? renderStatCard(t('yourYearWithFerni.statDreamsTracked'), data.stats.dreamsTracked.toString(), t('yourYearWithFerni.statGrowing')) : ''}
           </section>
 
           <!-- Heat Map -->

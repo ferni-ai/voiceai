@@ -17,12 +17,14 @@ pub mod binary_protocol;
 #[cfg(any(test, kani))]
 mod formal_proofs;
 pub mod livekit_transport;
+pub mod spatial_dsp;
 pub use beyond_frontier::{
     BackchannelRamCache, ClosedLoopProsodyServo, SoftDuckHardFlushController,
     StagedSpeculativeRing,
 };
 pub use binary_protocol::serve_binary_stdio;
 pub use livekit_transport::{DirectWebRtcOutputConfig, DirectWebRtcTransport};
+pub use spatial_dsp::RustBinauralSpatializer;
 
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use ferni_perf::acoustic_eot::{AcousticEotEngine, AcousticEotInput};
@@ -36,6 +38,15 @@ use std::os::unix::net::UnixListener;
 use std::path::Path;
 use std::time::Instant;
 
+/// Transport telemetry snapshot reported over `OP_TRANSPORT_STATS` (`0x08`).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct TransportStats {
+    pub frames_published: u64,
+    pub frames_cleared: u64,
+    pub hard_cuts: u64,
+    pub queued_ms: f32,
+}
+
 /// Abstract LiveKit WebRTC media transport boundary.
 /// In production with `livekit` Rust SDK enabled, `LiveKitRoomTransport` implements this
 /// trait directly against `livekit::webrtc::audio_source::native::NativeAudioSource`.
@@ -43,6 +54,9 @@ pub trait LiveKitRtcTransport {
     fn publish_audio_frame(&mut self, pcm_i16: &[i16], sample_rate: u32, channels: u32);
     fn clear_queue_instant(&mut self) -> u64 {
         0
+    }
+    fn transport_stats(&self) -> TransportStats {
+        TransportStats::default()
     }
 }
 
