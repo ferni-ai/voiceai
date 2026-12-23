@@ -697,7 +697,6 @@
   "src/services/cognitive-intelligence/socratic-engine.ts": 839,
   "src/services/cognitive-intelligence/types.ts": 539,
   "src/services/communication/life-context-websocket.ts": 563,
-  "src/services/communication/slack-chatops.ts": 575,
   "src/services/concierge/parser/transcript-parser.ts": 574,
   "src/services/contacts/contact-relationship-service.ts": 1149,
   "src/services/contacts/gift-suggestions.ts": 722,
