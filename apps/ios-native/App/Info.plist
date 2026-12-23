@@ -52,6 +52,8 @@
 	<string>$(FERNI_API_BASE_URL)</string>
 	<key>FerniHomeCards</key>
 	<string>$(IOS_HOME_CARDS)</string>
+	<key>FerniAudioEnvelopeSpring</key>
+	<string>$(IOS_AUDIO_ENVELOPE_SPRING)</string>
 	<key>FerniLiveKitVision</key>
 	<string>$(LIVEKIT_VISION_TRACK)</string>
 	<key>FerniLocalDuck</key>

@@ -2,7 +2,7 @@
  * Self-correction: when the caller corrects Ferni, he owns it in one short line
  * and goes by what they said for the rest of the call.
  *
- * On Seth's prod call (2026-10-11) Ferni said "five am on a Sunday" in the
+ * On a prod call Ferni said "five am on a Sunday" in the
  * small hours, and when he was told he'd taken a wrong turn he kept explaining
  * it ("got my wires crossed") instead of owning it once and moving on. A
  * friend says "ah, my mistake" and uses the right fact from then on.

@@ -73,9 +73,6 @@ const ms = (iso: string): number => Date.parse(iso);
 export const laterOf = (a: string, b: string | null): string =>
   b !== null && ms(b) > ms(a) ? b : a;
 export const unique = (items: readonly string[]): string[] => [...new Set(items)];
-const startsAfter = (c: { validFrom: string | null }, iso: string): boolean =>
-  c.validFrom !== null && ms(c.validFrom) > ms(iso);
-
 const SOURCE_TO_SPAN_KIND: Readonly<Record<FactSource, ProvenanceSourceKind>> = {
   after_call: 'after_call_summary',
   live_tool: 'live_tool',
@@ -200,8 +197,14 @@ export function lateInsertV2(
   current: readonly OntologyClaim[],
   claim: OntologyClaim,
   validFrom: string,
-  now: string
+  now: string,
+  /** When a claim started holding; ONE_STORE_FIDELITY falls back to when it was learned. */
+  startOf: (c: OntologyClaim) => string | null = (c) => c.validFrom
 ): OntologyClaim[] | null {
+  const startsAfter = (c: OntologyClaim, iso: string): boolean => {
+    const start = startOf(c);
+    return start !== null && ms(start) > ms(iso);
+  };
   if (!current.some((c) => startsAfter(c, validFrom))) return null;
   const known = claims.filter(
     (c) =>
@@ -211,10 +214,10 @@ export function lateInsertV2(
   );
   const next = known
     .filter((c) => startsAfter(c, validFrom))
-    .sort((a, b) => ms(a.validFrom ?? '') - ms(b.validFrom ?? ''))[0];
+    .sort((a, b) => ms(startOf(a) ?? '') - ms(startOf(b) ?? ''))[0];
   const history: OntologyClaim = {
     ...claim,
-    validTo: next.validFrom,
+    validTo: startOf(next),
     retiredAt: now,
     supersededBy: next.id,
     epistemicState: 'superseded',
