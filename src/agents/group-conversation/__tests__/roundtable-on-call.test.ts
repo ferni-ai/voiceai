@@ -275,7 +275,7 @@ describe('who answers when nobody is named', () => {
     const unknownIdWarning = (fields: unknown) =>
       JSON.stringify(fields ?? {}).includes('unknownId');
     const turn = 'I need some support and help with life overall.'; // Ferni's keywords
-    const personas = ['ferni', 'jordan-milestones']; // an old id that is not an alias
+    const personas = ['ferni', 'not-a-persona']; // an id no alias will ever claim
     // 600 ms: past the queue's pause before a second responder would speak
     expect(await whoAnswers('call-pick-unknown', turn, personas, 600)).toEqual(['ferni']);
     expect(logged.turn.filter(unknownIdWarning)).toEqual([]);
@@ -285,7 +285,7 @@ describe('who answers when nobody is named', () => {
 
   it('naming Ferni addresses Ferni only, never an agent with an id it does not know', async () => {
     const turn = 'Ferni, what do you make of my week?';
-    const personas = ['ferni', 'jordan-milestones'];
+    const personas = ['ferni', 'not-a-persona'];
     expect(await whoAnswers('call-name-ferni', turn, personas, 600)).toEqual(['ferni']);
   });
 });
