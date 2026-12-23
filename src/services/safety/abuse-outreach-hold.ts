@@ -117,20 +117,33 @@ function heldNow(calls: readonly string[], now: number): boolean {
 /**
  * Whether these calls told of someone hurting the caller: a disclosure noted on one of them in
  * the last 6 hours, or one of the caller lines given. Reads still in flight are not counted.
- * The outreach hold asks it, and so do the warm presence lines (withAbuseOnCall).
+ * The outreach hold asks it, and so do the warm presence lines (holdWithoutWaiting).
  */
 function abuseNotedOnCall(who: OutreachFor, now = Date.now()): boolean {
   return heldNow(callsOf(who), now) || abuseToldOnCall(who.callerLines ?? []);
 }
 
 /**
+ * The hold as it stands, without waiting: held when abuse was noted, timeout when a read on these
+ * calls is still in flight (not known to be safe), else sent. abuseHoldNow and withAbuseOnCall
+ * share it, so a call is held from outreach and from the warm lines by one rule.
+ */
+function holdWithoutWaiting(who: OutreachFor, now: number): { outcome: Outcome; reads: number } {
+  if (abuseNotedOnCall(who, now)) return { outcome: 'held', reads: 0 };
+  const reads = callsOf(who).reduce((n, id) => n + (reading.get(id)?.size ?? 0), 0);
+  return { outcome: reads > 0 ? 'timeout' : 'sent', reads };
+}
+
+/**
  * detectCrisis's read of this turn. With STANLEY_BROWN_WARM_PRESENCE on, it is marked
- * `callAbuseTold` when this call told of someone hurting the caller on any turn (its earlier
- * caller lines, `options.recentMessages`), so enrichCrisisGuidance (stanley-brown-presence.ts)
+ * `callAbuseTold` when this call is held without waiting (holdWithoutWaiting: a disclosure on any
+ * turn, its earlier caller lines `options.recentMessages`, or a read still in flight), so
+ * enrichCrisisGuidance (stanley-brown-presence.ts)
  * adds no warm line: the trusted person, the one nearby or the one there tonight may be the
  * person hurting them. The reply gate and the turn pipeline make their read here; the merges
  * after it (applyClassifierVerdict and the rest) spread the read, so the mark reaches the
- * guidance. Flag off, the read is detectCrisis's as is.
+ * guidance, and crisisSummary (turn-crisis.ts) copies it to the turn result. Flag off, the read
+ * is detectCrisis's as is.
  */
 export function withAbuseOnCall(
   sessionId: string | undefined,
@@ -138,8 +151,9 @@ export function withAbuseOnCall(
 ): CrisisDetectionResult & { callAbuseTold?: true } {
   const read = detectCrisis(text, voice, options);
   if (!flagOn('STANLEY_BROWN_WARM_PRESENCE', options.env ?? process.env)) return read;
-  const told = abuseNotedOnCall({ sessionId, callerLines: options.recentMessages });
-  return told ? { ...read, callAbuseTold: true } : read;
+  const who = { sessionId, callerLines: options.recentMessages };
+  const held = holdWithoutWaiting(who, Date.now()).outcome !== 'sent';
+  return held ? { ...read, callAbuseTold: true } : read;
 }
 
 /**
@@ -147,10 +161,8 @@ export function withAbuseOnCall(
  * flight holds, as one that never settles would.
  */
 export function abuseHoldNow(who: OutreachFor, now = Date.now()): boolean {
-  if (abuseNotedOnCall(who, now)) return counted('held', 0);
-  const calls = callsOf(who);
-  const reads = calls.reduce((n, id) => n + (reading.get(id)?.size ?? 0), 0);
-  return counted(reads > 0 ? 'timeout' : 'sent', reads);
+  const { outcome, reads } = holdWithoutWaiting(who, now);
+  return counted(outcome, reads);
 }
 
 /**

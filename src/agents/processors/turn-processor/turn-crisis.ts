@@ -391,13 +391,14 @@ export function hasCrisisSignal(crisis: CrisisDetectionResult): boolean {
 
 /** The turn result's crisis field. */
 export function crisisSummary(
-  crisis: CrisisDetectionResult,
+  crisis: CrisisDetectionResult & { callAbuseTold?: true },
   softCheck = false,
   softGuidance?: string
 ): CrisisDetection {
   return {
     ...(softCheck ? { softCheck } : {}),
     ...(softCheck && softGuidance ? { softGuidance } : {}),
+    ...(crisis.callAbuseTold ? { callAbuseTold: true as const } : {}), // no warm presence lines
     isCrisis: crisis.isCrisis,
     severity: crisis.severity,
     indicators: crisis.indicators,

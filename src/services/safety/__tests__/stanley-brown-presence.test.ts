@@ -4,7 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startCrisisGate } from '../../../agents/personas/crisis-gate.js';
 import { decisionFor } from '../../../agents/personas/crisis-gate-decision.js';
 import { startTurnCrisis } from '../../../agents/processors/turn-processor/turn-crisis.js';
-import { noteAbuseRead, resetAbuseOutreachHold } from '../abuse-outreach-hold.js';
+import { MINOR_ABUSE_INDICATOR } from '../abuse-disclosure.js';
+import { disclosureGuidance } from '../abuse-disclosure-turn.js';
+import {
+  abuseHoldNow,
+  noteAbuseRead,
+  resetAbuseOutreachHold,
+  trackAbuseRead,
+} from '../abuse-outreach-hold.js';
 import { resetCrisisClassifierCache, type CrisisGenerateFn } from '../crisis-classifier.js';
 import { buildCrisisGuidance, detectCrisis, type CrisisDetectionResult } from '../crisis-guard.js';
 import { SEVERITY } from '../crisis-severity.js';
@@ -179,9 +186,15 @@ describe('STANLEY_BROWN_WARM_PRESENCE warm presence lines in buildCrisisGuidance
         { recentTranscripts: [...NEUTRAL, text] },
         { sessionId, env: { ...PATTERNS_ONLY, [FLAG]: value } }
       );
+    /** The guidance the voice turn builds from the turn result's crisis (turn-handler.ts). */
+    const handlerGuidance = async (pipe: ReturnType<typeof startTurnCrisis>): Promise<string> => {
+      const crisis = await pipe.summary();
+      expect(crisis.isCrisis).toBe(true); // turn-handler adds crisis guidance only then
+      return disclosureGuidance(crisis) ?? buildCrisisGuidance(crisis);
+    };
     const turnGuidance = async (sessionId: string): Promise<string> => {
       vi.stubEnv(FLAG, 'on');
-      return buildCrisisGuidance(await turn(sessionId, 'on').resolve());
+      return handlerGuidance(turn(sessionId, 'on'));
     };
 
     it('R2: a disclosure noted on this call earlier keeps every warm line out', async () => {
@@ -223,9 +236,28 @@ describe('STANLEY_BROWN_WARM_PRESENCE warm presence lines in buildCrisisGuidance
       expect(told.patterns.indicators).toEqual([]); // the patterns found nothing
       const merged = await told.resolve();
       expect(merged.indicators).toContain('classifier_crisis');
-      expect(buildCrisisGuidance(merged)).not.toMatch(UNQUALIFIED_PERSON);
+      expect(await handlerGuidance(told)).not.toMatch(UNQUALIFIED_PERSON);
       resetCrisisClassifierCache();
-      expect(buildCrisisGuidance(await read('quiet-call').resolve())).toMatch(UNQUALIFIED_PERSON);
+      expect(await handlerGuidance(read('quiet-call'))).toMatch(UNQUALIFIED_PERSON);
+    });
+
+    it('R6: a read still in flight on this call keeps every warm line out, as it holds outreach', async () => {
+      void trackAbuseRead(
+        'reading-call',
+        new Promise<never>(() => {
+          // never settles: the read stays in flight
+        }),
+        60_000
+      );
+      expect(abuseHoldNow({ sessionId: 'reading-call' })).toBe(true); // the same rule holds outreach
+      expect(await turnGuidance('reading-call')).not.toMatch(UNQUALIFIED_PERSON);
+      expect(await turnGuidance('quiet-call')).toMatch(UNQUALIFIED_PERSON);
+    });
+
+    it('R7: a minor telling of sexual harm, noted on this call, keeps every warm line out', async () => {
+      noteAbuseRead('minor-call', { indicators: [MINOR_ABUSE_INDICATOR] });
+      expect(await turnGuidance('minor-call')).not.toMatch(UNQUALIFIED_PERSON);
+      expect(await turnGuidance('quiet-call')).toMatch(UNQUALIFIED_PERSON);
     });
   });
 
