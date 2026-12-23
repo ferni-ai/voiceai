@@ -145,7 +145,7 @@ describe('one time of day for every greeting', () => {
     ]);
   });
 
-  it('greets the same way in the menu header and Our Story So Far at 04:50', async () => {
+  it('greets the same way in the menu header and Our story so far at 04:50', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(2026, 10, 16, 4, 50));
     expect(timeOfDayGreeting()).toBe('Still up?');
@@ -164,7 +164,7 @@ describe('one time of day for every greeting', () => {
       stage: { name: 'Getting started', tagline: '', progress: 0 },
       milestones: [],
     });
-    const storyGreeting = header.querySelector('.your-story__title')?.textContent;
+    const storyGreeting = header.querySelector('.your-story__subtitle')?.textContent;
 
     expect(menuGreeting).toBe('Still up?');
     expect(storyGreeting).toBe(menuGreeting);

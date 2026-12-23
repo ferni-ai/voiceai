@@ -63,7 +63,7 @@ import { factText, isForgotten } from '../domain/forgotten.js';
 import { firestoreForgottenStore } from '../adapters/firestore/forgotten-store.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { computeAgmContract, resolveProposalSpan, type AgmOpOutcome } from './agm-helpers.js';
-import { computeAgmAssert } from './agm-reconciler.js';
+import { computeAgmAssert, computeOwnRepeat } from './agm-reconciler.js';
 import { factDomainField, type FactDomainField } from './fact-domain-field.js';
 
 const log = createLogger({ module: 'memory-writer' });
@@ -311,9 +311,9 @@ async function reconcileV2(
   const peerSnap = await tx.get(factsQuery(db, uid, p.subjectId, p.attribute));
   if (own.exists) {
     const claim = parseFacts(uid, [own])[0];
-    return claim
-      ? { ok: true, op: 'noop', agmOp: 'DUP', fact: claim, duplicate: true }
-      : { ok: false, reason: 'unreadable' };
+    if (!claim) return { ok: false, reason: 'unreadable' };
+    const { writes, fact } = computeOwnRepeat(claim, value, span, gate);
+    return commitV2(db, tx, uid, writes, { ok: true, op: 'noop', agmOp: 'DUP', fact, duplicate: true }); // prettier-ignore
   }
   const peers = parseFacts(uid, peerSnap.docs);
   const transition = computeAgmAssert({

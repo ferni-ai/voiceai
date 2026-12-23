@@ -167,6 +167,11 @@ function headerAndStatsStyles(t: YourYearCssTokens): string {
         margin-bottom: var(--space-6, 24px);
       }
 
+      /* With no dreams tracked there is one card: let it fill the row */
+      .your-year-stats > .your-year-stat-card:only-child {
+        grid-column: 1 / -1;
+      }
+
       /* Stat Cards: Brand-compliant card style */
       .your-year-stat-card {
         text-align: center;

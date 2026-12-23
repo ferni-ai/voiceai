@@ -128,6 +128,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           TARGET: ${{ inputs.target }}
           BEFORE_SHA: ${{ github.event.before }}
+          CI_WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
           SHA: ${{ env.DEPLOY_SHA }}
         run: |
           if [ "$EVENT" = "workflow_dispatch" ]; then
@@ -152,7 +153,17 @@ jobs:
 
           files=""
           fail_open=false
-          if [ "$EVENT" = "push" ] && [[ "$BEFORE_SHA" =~ ^[0-9a-f]{40}$ ]] && [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]; then
+          # After push CI passes, a push deploy the forward guard deferred runs here. Its
+          # tip commit alone may not touch the app though earlier deferred ones did
+          # (app.ferni.ai sat on 12-19 for days), so diff from the previous green push CI.
+          if [ "$EVENT" = "workflow_run" ]; then
+            runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$CI_WORKFLOW_ID/runs?branch=main&event=push&status=success&per_page=20" 2>/dev/null) || runs=""
+            BEFORE_SHA=$(jq -r --arg sha "$SHA" '[.workflow_runs[]? | select(.head_sha != $sha)][0].head_sha // empty' <<<"$runs" 2>/dev/null) || BEFORE_SHA=""
+            [[ "$BEFORE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "No earlier green push CI found; failing open to deploy both targets."; fail_open=true; }
+          fi
+          if [ "$fail_open" = "true" ]; then
+            :
+          elif { [ "$EVENT" = "push" ] || [ "$EVENT" = "workflow_run" ]; } && [[ "$BEFORE_SHA" =~ ^[0-9a-f]{40}$ ]] && [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]; then
             if json=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE_SHA...$SHA" 2>/dev/null); then
               count=$(jq -r '.files | length' <<<"$json")
               if [ "$count" -ge 300 ]; then
@@ -369,6 +380,7 @@ jobs:
           VITE_AGENT_DROP_PROMPT: ${{ vars.VITE_AGENT_DROP_PROMPT }}
           # Leave a call room Ferni has been gone from for 3 minutes (apps/web/src/config/empty-room-hangup-flag.ts); off unless exactly "true".
           VITE_EMPTY_ROOM_HANGUP: ${{ vars.VITE_EMPTY_ROOM_HANGUP }}
+          VITE_SHOW_FERNI: ${{ vars.VITE_SHOW_FERNI }}
           # After-call recap card (apps/web/src/ui/after-call/after-call-flag.ts): ON unless "false".
           VITE_AFTER_CALL_CARD: ${{ vars.VITE_AFTER_CALL_CARD }}
           # No streak counts (apps/web/src/config/no-streaks.ts): ON unless "false".
@@ -398,11 +410,14 @@ jobs:
           VITE_SIDEKICK_ACTING: ${{ vars.VITE_SIDEKICK_ACTING }}
           VITE_READABLE_CAPS: ${{ vars.VITE_READABLE_CAPS }}
           VITE_WELCOME_FACE: ${{ vars.VITE_WELCOME_FACE }}
+          VITE_MOOD_ACTING: ${{ vars.VITE_MOOD_ACTING }}
           # Product switches (each off by default when unset, so prod stays unchanged until opted in).
           VITE_CALL_ROOM: ${{ vars.VITE_CALL_ROOM }}
           VITE_CLIENT_TIMING_SEND: ${{ vars.VITE_CLIENT_TIMING_SEND }}
           VITE_CUSTOM_AGENTS_UI: ${{ vars.VITE_CUSTOM_AGENTS_UI }}
+          VITE_FERNI_ON_IT: ${{ vars.VITE_FERNI_ON_IT }}
           VITE_JOURNAL_CAPTURE: ${{ vars.VITE_JOURNAL_CAPTURE }}
+          VITE_KEEPSAKE_ARTIFACTS: ${{ vars.VITE_KEEPSAKE_ARTIFACTS }}
           VITE_LEGACY_SHARING: ${{ vars.VITE_LEGACY_SHARING }}
           VITE_MEMORY_CONTROL: ${{ vars.VITE_MEMORY_CONTROL }}
           VITE_OVERLAY_HOST: ${{ vars.VITE_OVERLAY_HOST }}
@@ -419,6 +434,7 @@ jobs:
           # Android app links (apps/web/scripts/asset-links.ts): the signing
           # SHA-256 fingerprint(s), comma separated. Unset serves [] as before.
           ANDROID_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
+          ANDROID_NATIVE_CERT_SHA256: ${{ vars.ANDROID_NATIVE_CERT_SHA256 }}
 
       # Authenticate only after dependency installation and frontend build complete.
       - name: Authenticate to Google Cloud

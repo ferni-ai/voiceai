@@ -11,11 +11,11 @@ import { onlyGreets } from '../caller-greeting.js';
 import { Director, setDirector } from '../director-notes.js';
 import { withTurnReminder } from '../turn-request.js';
 
-// Seth's prod call, 2026-10-12 (voiceai-evidence/seth-prod-call-2026-10-12).
-const GREETING = 'Morning, Seth. Did you finally tackle that mountain of mail?';
-const ASKED_AGAIN = 'Morning, Seth, did you tackle that mail yet?';
+// A prod call.
+const GREETING = 'Morning, Seth. Did you finally water that jungle of plants?';
+const ASKED_AGAIN = 'Morning, Seth, did you water those plants yet?';
 const STALE_NOTE =
-  'He answered with a distracted greeting. Drop the mail topic and match his slower pace.';
+  'He answered with a distracted greeting. Drop the plants topic and match his slower pace.';
 const SECOND_STORY = /share a small piece of it/;
 const TAKE_UP = /They just answered what you asked/;
 
@@ -59,7 +59,7 @@ function request(
 }
 
 describe('answersQuestion', () => {
-  it('reads "I did." after "did you tackle that mail yet?" as an answer', () => {
+  it('reads "I did." after "did you water those plants yet?" as an answer', () => {
     expect(answersQuestion(ASKED_AGAIN, 'I did.')).toBe(true);
   });
 
@@ -340,29 +340,29 @@ describe('answersQuestion', () => {
 });
 
 describe('withTurnReminder on an answer turn (DIRECTOR_ANSWER_TURN_GUARD)', () => {
-  it('drops the stale "Drop the mail topic" note on the "I did." turn', () => {
+  it('drops the stale "Drop the plants topic" note on the "I did." turn', () => {
     process.env[FLAG] = 'off';
-    expect(request(theMissedAnswer())).toContain('Drop the mail topic');
+    expect(request(theMissedAnswer())).toContain('Drop the plants topic');
     process.env[FLAG] = 'on';
-    expect(request(theMissedAnswer())).not.toContain('Drop the mail topic');
+    expect(request(theMissedAnswer())).not.toContain('Drop the plants topic');
   });
 
   it('keeps the notes when the caller asks their own question', () => {
     process.env[FLAG] = 'on';
     const c = call(['ferni', ASKED_AGAIN], ['caller', 'Can you play some music?']);
-    expect(request(c)).toContain('Drop the mail topic');
+    expect(request(c)).toContain('Drop the plants topic');
   });
 
   it("keeps the notes when Ferni's last line was not a question", () => {
     process.env[FLAG] = 'on';
     const c = call(['ferni', 'Barnaby gave me that look this morning.'], ['caller', 'I did.']);
-    expect(request(c)).toContain('Drop the mail topic');
+    expect(request(c)).toContain('Drop the plants topic');
   });
 
   it('keeps the notes on "Hello, hello." after the greeting question', () => {
     process.env[FLAG] = 'on';
     expect(request(call(['ferni', GREETING], ['caller', 'Hello, hello.']))).toContain(
-      'Drop the mail topic'
+      'Drop the plants topic'
     );
   });
 

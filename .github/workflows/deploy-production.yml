@@ -419,6 +419,7 @@ jobs:
             --build-arg VITE_MENU_REGROUP="${{ vars.VITE_MENU_REGROUP }}" \
             --build-arg VITE_AGENT_DROP_PROMPT="${{ vars.VITE_AGENT_DROP_PROMPT }}" \
             --build-arg VITE_EMPTY_ROOM_HANGUP="${{ vars.VITE_EMPTY_ROOM_HANGUP }}" \
+            --build-arg VITE_SHOW_FERNI="${{ vars.VITE_SHOW_FERNI }}" \
             --build-arg VITE_AFTER_CALL_CARD="${{ vars.VITE_AFTER_CALL_CARD }}" \
             --build-arg VITE_NO_STREAKS="${{ vars.VITE_NO_STREAKS }}" \
             --build-arg VITE_REPORT_REPLY="${{ vars.VITE_REPORT_REPLY }}" \
@@ -440,10 +441,13 @@ jobs:
             --build-arg VITE_SIDEKICK_ACTING="${{ vars.VITE_SIDEKICK_ACTING }}" \
             --build-arg VITE_READABLE_CAPS="${{ vars.VITE_READABLE_CAPS }}" \
             --build-arg VITE_WELCOME_FACE="${{ vars.VITE_WELCOME_FACE }}" \
+            --build-arg VITE_MOOD_ACTING="${{ vars.VITE_MOOD_ACTING }}" \
             --build-arg VITE_CALL_ROOM="${{ vars.VITE_CALL_ROOM }}" \
             --build-arg VITE_CLIENT_TIMING_SEND="${{ vars.VITE_CLIENT_TIMING_SEND }}" \
             --build-arg VITE_CUSTOM_AGENTS_UI="${{ vars.VITE_CUSTOM_AGENTS_UI }}" \
+            --build-arg VITE_FERNI_ON_IT="${{ vars.VITE_FERNI_ON_IT }}" \
             --build-arg VITE_JOURNAL_CAPTURE="${{ vars.VITE_JOURNAL_CAPTURE }}" \
+            --build-arg VITE_KEEPSAKE_ARTIFACTS="${{ vars.VITE_KEEPSAKE_ARTIFACTS }}" \
             --build-arg VITE_LEGACY_SHARING="${{ vars.VITE_LEGACY_SHARING }}" \
             --build-arg VITE_MEMORY_CONTROL="${{ vars.VITE_MEMORY_CONTROL }}" \
             --build-arg VITE_OVERLAY_HOST="${{ vars.VITE_OVERLAY_HOST }}" \

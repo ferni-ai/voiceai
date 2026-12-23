@@ -27,9 +27,9 @@
 // Runtime validation functions for type safety at boundaries
 // ============================================================================
 
-import type { ProsodyFeatures, VoiceEmotionResult } from '../audio-prosody/types.js';
+import type { ProsodyFeatures, VoiceEmotionResult } from '../audio-prosody/index.js';
 import type { BackchannelContext, BackchannelResult } from '../backchanneling.js';
-import type { HumanListeningResult } from '../human-listening-pipeline/types.js';
+import type { HumanListeningResult } from '../human-listening-pipeline/index.js';
 import type {
   EmotionalMomentum,
   ProsodyContinuityHints,
