@@ -37,6 +37,7 @@ import {
   type IngestedMicResult,
 } from './human-audio-plane-helpers.js';
 import { RustSubbandAecBridge } from './self-voice-gate/rust-aec-bridge.js';
+import { createRustDirectMicLoop } from './rust-direct-webrtc-mic-loop.js';
 
 export { type HumanAudioPlane, type HumanAudioPlaneOptions };
 
@@ -86,6 +87,7 @@ interface MicDispatchDeps {
   readonly flags: HumanAudioPlaneFlags;
   readonly onSpeculativeTurnShift?: (p: VapProjectionReport) => void;
   readonly onBackchannelWindow?: (p: VapProjectionReport) => void;
+  readonly forwardRustMicPcm?: (pcm: Int16Array, agentSpeaking: boolean) => void;
 }
 
 function estimateCallerActivity(base: IngestedMicResult): number {
@@ -169,6 +171,9 @@ function dispatchMicFrame(
   if (deps.audioDirect && !base.wouldSuppress) {
     deps.audioDirect.pushSamples(frameToInt16(base.cleanedFrame), base.report?.sceneEvent?.kind);
   }
+  if (deps.forwardRustMicPcm && !base.wouldSuppress) {
+    deps.forwardRustMicPcm(frameToInt16(base.cleanedFrame), agentActivity > 0.5);
+  }
   const vapProjection = stepVapIfEnabled(deps, base, agentActivity);
   return { ...base, vapProjection };
 }
@@ -225,6 +230,10 @@ export function createHumanAudioPlane(
     options,
     flags
   );
+  const rustMicLoop = createRustDirectMicLoop({
+    getClient: options.getBinaryMediaPlaneClient,
+    env: options.env,
+  });
   const micDeps: MicDispatchDeps = {
     perception,
     vap,
@@ -235,6 +244,7 @@ export function createHumanAudioPlane(
     flags,
     onSpeculativeTurnShift: options.onSpeculativeTurnShift,
     onBackchannelWindow: options.onBackchannelWindow,
+    forwardRustMicPcm: rustMicLoop.isActive() ? rustMicLoop.forwardMicPcm : undefined,
   };
   const eotDeps = { perception, telemetry, flags, isSip: options.isSip };
 

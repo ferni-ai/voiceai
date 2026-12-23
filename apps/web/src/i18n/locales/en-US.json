@@ -8027,7 +8027,7 @@
     "purpose": "Purpose",
     "hope": "Hope",
     "insightMoodHigh": "Your mood has been consistently positive!",
-    "insightMoodMedium": "Mood is steady. Small wins add up.",
+    "insightMoodMedium": "Some ups and downs. Small wins add up.",
     "insightMoodLow": "Some heavier days lately. That's okay.",
     "insightEnergyHigh": "Energy levels are strong!",
     "insightEnergyMedium": "Maintaining balance.",
@@ -9495,8 +9495,8 @@
   "yourYearWithFerni": {
     "eyebrow": "YOUR JOURNEY",
     "title": "This year together",
-    "subtitle": "{conversations}. {minutes}. Countless moments of growth.",
-    "subtitleNoMinutes": "{conversations}. Countless moments of growth.",
+    "subtitle": "{conversations} and {minutes} in the past year.",
+    "subtitleNoMinutes": "{conversations} in the past year.",
     "conversationCount": {
       "one": "{count} conversation",
       "other": "{count} conversations"
@@ -11399,5 +11399,14 @@
     "reviewFactsInWhatFerniKnows": "Review & correct facts in What Ferni Knows",
     "openYourStory": "Read Our Story So Far",
     "openTrustDashboard": "Explore Trust & Growth"
+  },
+  "showFerni": {
+    "button": "Show {name} something",
+    "choose": "What should {name} see?",
+    "camera": "Camera",
+    "screen": "My screen",
+    "stop": "Stop sharing",
+    "sharingCamera": "{name} can see your camera",
+    "sharingScreen": "{name} can see your screen"
   }
 }

@@ -6,6 +6,7 @@
  * @module memory/storage/memory-control-store
  */
 import { cleanForFirestore, getFirestoreDb } from '../../utils/firestore-utils.js';
+import { createLogger } from '../../utils/safe-logger.js';
 import { bumpForgetGeneration } from '../adapters/firestore/forgotten-store.js';
 import {
   firestoreForgetStore,
@@ -23,6 +24,7 @@ import {
   buildReplacementCanonicalClaim,
   canonicalForgetPatch,
   canonicalSupersedePatch,
+  CanonicalScanIncompleteError,
   findMatchingCanonicalDocsInCollection,
 } from './canonical-fact-sync.js';
 
@@ -38,6 +40,54 @@ const canonicalFacts = (userId: string): FirebaseFirestore.CollectionReference |
 
 /** Copies of one fact found at most (one fact is rarely stored more than a few times). */
 const MAX_COPIES = 50;
+
+const log = createLogger({ module: 'MemoryControlStore' });
+
+/**
+ * The canonical docs for these facts. Throws CanonicalScanIncompleteError (logged, counts
+ * only) when the scan stopped at its cap: the callers run this before any write, so a
+ * capped match writes nothing and is never answered as done.
+ */
+async function canonicalMatches(
+  userId: string,
+  entries: ReadonlyArray<{ id: string; data: Record<string, unknown> }>
+): Promise<Array<{ id: string; data: Record<string, unknown> }>> {
+  const { matches, complete } = await findMatchingCanonicalDocsInCollection(
+    canonicalFacts(userId),
+    entries
+  );
+  if (!complete) {
+    log.warn({ matched: matches.length }, 'Canonical fact scan hit its cap; nothing written');
+    throw new CanonicalScanIncompleteError(matches.length);
+  }
+  return matches;
+}
+
+/** Each wrong fact as stored: from dynamic_facts when there, else from the canonical facts. */
+async function readWrongFacts(
+  col: FirebaseFirestore.CollectionReference,
+  ccol: FirebaseFirestore.CollectionReference | null,
+  wrongIds: readonly string[]
+): Promise<{
+  dynamicWrongIds: string[];
+  wrongEntries: Array<{ id: string; data: Record<string, unknown> }>;
+}> {
+  const dynamicWrongIds: string[] = [];
+  const wrongEntries: Array<{ id: string; data: Record<string, unknown> }> = [];
+  for (const wrongId of wrongIds) {
+    const ddoc = await col.doc(wrongId).get();
+    if (ddoc.exists) {
+      dynamicWrongIds.push(wrongId);
+      wrongEntries.push({ id: wrongId, data: ddoc.data() ?? {} });
+    } else if (ccol) {
+      const cdoc = await ccol.doc(wrongId).get();
+      if (cdoc.exists) {
+        wrongEntries.push({ id: wrongId, data: cdoc.data() ?? {} });
+      }
+    }
+  }
+  return { dynamicWrongIds, wrongEntries };
+}
 
 export function listCanonicalKnownFacts(
   userRoot: FirebaseFirestore.DocumentReference,
@@ -81,18 +131,17 @@ export const firestoreMemoryControlStore: MemoryControlStore = {
   async forget(userId, id, data, at) {
     const db = getFirestoreDb();
     const isCanonicalOnly = data._canonicalDocId === id;
-    const matchedCanonical = await findMatchingCanonicalDocsInCollection(canonicalFacts(userId), [
-      { id, data },
-    ]);
+    const matchedCanonical = await canonicalMatches(userId, [{ id, data }]);
     if (!isCanonicalOnly && matchedCanonical.length === 0) {
       await firestoreForgetStore.markForgotten(
         userId,
         [{ collection: 'dynamic_facts', id, data }],
         at
       );
-      return;
+      return true;
     }
-    if (!db) return;
+    // Nothing matched: no write and no generation bump, so the caller is not told it was forgotten
+    if (!db || matchedCanonical.length === 0) return false;
     const user = db.collection('bogle_users').doc(userId);
     const batch = db.batch();
     if (!isCanonicalOnly) {
@@ -117,6 +166,7 @@ export const firestoreMemoryControlStore: MemoryControlStore = {
       await removeIndexCopies(userId, [id]);
     }
     await bumpForgetGeneration(db, userId);
+    return true;
   },
   async correct(userId, wrongIds, right, at) {
     const db = getFirestoreDb();
@@ -124,22 +174,10 @@ export const firestoreMemoryControlStore: MemoryControlStore = {
     const ccol = canonicalFacts(userId);
     if (!db || !col) throw new Error('Fact store unavailable');
 
-    const dynamicWrongIds: string[] = [];
-    const wrongEntries: Array<{ id: string; data: Record<string, unknown> }> = [];
-    for (const wrongId of wrongIds) {
-      const ddoc = await col.doc(wrongId).get();
-      if (ddoc.exists) {
-        dynamicWrongIds.push(wrongId);
-        wrongEntries.push({ id: wrongId, data: ddoc.data() ?? {} });
-      } else if (ccol) {
-        const cdoc = await ccol.doc(wrongId).get();
-        if (cdoc.exists) {
-          wrongEntries.push({ id: wrongId, data: cdoc.data() ?? {} });
-        }
-      }
-    }
-
-    const matchedCanonical = await findMatchingCanonicalDocsInCollection(ccol, wrongEntries);
+    const { dynamicWrongIds, wrongEntries } = await readWrongFacts(col, ccol, wrongIds);
+    const matchedCanonical = await canonicalMatches(userId, wrongEntries);
+    // Nothing to correct: write nothing, not even the right fact, and leave the generation alone
+    if (dynamicWrongIds.length === 0 && matchedCanonical.length === 0) return false;
     const replacementClaim =
       matchedCanonical.length > 0
         ? buildReplacementCanonicalClaim(matchedCanonical, right, at)
@@ -169,5 +207,6 @@ export const firestoreMemoryControlStore: MemoryControlStore = {
     await batch.commit();
     await removeIndexCopies(userId, dynamicWrongIds);
     await bumpForgetGeneration(db, userId);
+    return true;
   },
 };

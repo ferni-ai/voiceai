@@ -52,6 +52,7 @@ import { credentialCategory, logCredentialDrops } from '../spoken-credential.js'
 import { CALLER_ASSERTED } from '../domain/fact-source.js';
 import { factDocId } from './extraction-firestore-docs.js';
 import { withFactEmbeddings, type FactEmbeddingDeps } from './fact-embeddings.js';
+import { dualWriteFacts, mapDynamicFact, type DualWriteDeps } from '../writer/facts-dual-write.js';
 
 const log = createLogger({ module: 'RememberedFacts' });
 
@@ -126,6 +127,8 @@ export function rememberedFactDoc(r: RememberedFact, at: string): FactDocWrite |
 /** Creates the documents that don't exist yet; how many it created. Never overwrites. */
 export interface RememberedFactStore {
   create: (userId: string, docs: FactDocWrite[]) => Promise<number>;
+  /** The database, for the one-store copy (ONE_STORE_FIDELITY with FACTS_DUAL_WRITE). */
+  getDb?: DualWriteDeps['getDb'];
 }
 
 let registered: RememberedFactStore | null = null;
@@ -152,6 +155,8 @@ export interface RememberToRecallDeps {
   /** The flags as the tool read them at its start, before any await (memoryToolFlags). */
   flags?: MemoryToolFlags;
   now?: () => Date;
+  /** Dual-write runner (tests); defaults to dualWriteFacts. */
+  dualWrite?: typeof dualWriteFacts;
 }
 
 /** What keepForRecall did; `id` is the dynamic_facts document recall reads. */
@@ -225,11 +230,38 @@ export async function keepForRecall(
       return { kind: 'failed' };
     }
     const created = await store.create(userId, [{ id: doc.id, data }]);
+    // Not awaited: the copy never holds up the tool's reply, and dualWriteFacts never throws
+    if (created > 0) {
+      void copyToOneStore(userId, doc, store, deps).catch((error: unknown) =>
+        log.warn({ error: errorClass(error) }, 'Remembered fact not copied to the one store')
+      );
+    }
     return { kind: created > 0 ? 'kept' : 'already', id: doc.id };
   } catch (error) {
     log.warn({ error: errorClass(error) }, 'Remembered fact not written for recall');
     return { kind: 'failed' };
   }
+}
+
+/**
+ * ONE_STORE_FIDELITY: the remembered fact also goes to the one fact store, as the caller's
+ * own words, as deep extraction's facts do. dualWriteFacts checks FACTS_DUAL_WRITE and
+ * MEMORY_FACTS for this person and never throws.
+ */
+async function copyToOneStore(
+  userId: string,
+  doc: FactDocWrite,
+  store: RememberedFactStore,
+  deps: RememberToRecallDeps
+): Promise<void> {
+  if (!flagOn('ONE_STORE_FIDELITY', deps.env) || !store.getDb) return;
+  const sessionId = typeof doc.data.sessionId === 'string' ? doc.data.sessionId : 'remember';
+  await (deps.dualWrite ?? dualWriteFacts)(
+    userId,
+    'dynamic_facts',
+    () => [mapDynamicFact(doc.data, sessionId, doc.id, undefined, deps.env)],
+    { getDb: store.getDb, ...(deps.env ? { env: deps.env } : {}) }
+  );
 }
 
 /** keepForRecall, as true when it created the document. */
