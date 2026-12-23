@@ -28,6 +28,11 @@ vi.mock('../minor-abuse-disclosure.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('../minor-abuse-disclosure.js')>();
   return { ...real, minorHarm: vi.fn(real.minorHarm) };
 });
+/** The real hold read, watched so a gate row can see what the reply gate read. */
+vi.mock('../abuse-outreach-hold.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../abuse-outreach-hold.js')>();
+  return { ...real, withAbuseOnCall: vi.fn(real.withAbuseOnCall) };
+});
 
 const FLAG = 'STANLEY_BROWN_WARM_PRESENCE';
 const BASE_988 = '3. Include the 988 Suicide & Crisis Lifeline (call or text 988)';
@@ -355,6 +360,60 @@ describe('STANLEY_BROWN_WARM_PRESENCE warm presence lines in buildCrisisGuidance
         vi.mocked(minorHarm).mockImplementation(real.minorHarm);
       }
       expect(abuseHoldNow(who)).toBe(false); // the real read is back
+    });
+
+    /** The reply gate's read of a call: caller and Ferni lines in order, both flags on. */
+    const gateRead = (sessionId: string, lines: ReadonlyArray<['user' | 'assistant', string]>) => {
+      const ctx = llm.ChatContext.empty();
+      for (const [role, content] of lines) ctx.addMessage({ role, content });
+      vi.stubEnv(FLAG, 'on');
+      const started = startCrisisGate(
+        ctx,
+        { services: { sessionId } },
+        {
+          env: { ...MINOR_ON, [FLAG]: 'on' },
+        }
+      );
+      return { started, read: vi.mocked(withAbuseOnCall).mock.results.at(-1)?.value };
+    };
+
+    it('R13: at the reply gate, harm on an earlier turn and an age in this one keep every warm line out', () => {
+      const words = `I'm 13. ${PASSIVE_WORDS}`;
+      const { started, read } = gateRead('gate-split', [
+        ['user', 'My coach touched me.'],
+        ['assistant', "I'm so sorry. That isn't okay."],
+        ['user', words],
+      ]);
+      expect(minorHarm(undefined, { latest: words })).toBeNull(); // this line alone tells no harm
+      expect(read).toHaveProperty('callAbuseTold', true);
+      expect(started?.decision.action).toBe('guide');
+      const guidance = started?.decision.action === 'guide' ? started.decision.guidance : '';
+      expect(guidance).not.toMatch(UNQUALIFIED_PERSON);
+      expect(guidance).toContain(BASE_988);
+    });
+
+    it('R14: the same turns from an adult keep the warm lines', () => {
+      const { started, read } = gateRead('gate-adult', [
+        ['user', 'My coach touched me.'],
+        ['assistant', "I'm so sorry. That isn't okay."],
+        ['user', `I'm 34. ${PASSIVE_WORDS}`],
+      ]);
+      expect(read).not.toHaveProperty('callAbuseTold');
+      const guidance = started?.decision.action === 'guide' ? started.decision.guidance : '';
+      expect(guidance).toMatch(UNQUALIFIED_PERSON);
+    });
+
+    it('R15: "fourteen", answering Ferni\'s "how old are you?", after harm on an earlier turn, is held', () => {
+      const { started, read } = gateRead('gate-asked', [
+        ['user', 'My coach touched me.'],
+        ['user', PASSIVE_WORDS],
+        ['assistant', 'How old are you?'],
+        ['user', 'fourteen'],
+      ]);
+      expect(minorHarm(undefined, { latest: 'fourteen' })).toBeNull(); // unasked, no age at all
+      expect(read).toHaveProperty('callAbuseTold', true);
+      // A bare age is no crisis: this reply has no warm line to keep out, only the read's mark.
+      expect(started?.decision.action).toBe('pass');
     });
   });
 

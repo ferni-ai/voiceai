@@ -95,6 +95,8 @@ export interface OutreachFor {
   sessionId?: string;
   userId?: string;
   callerLines?: readonly string[];
+  /** Ferni's line before the newest caller line, so a bare "fourteen" can answer "how old are you?". */
+  companion?: string;
   /** The flags the caller lines are read under (MINOR_ABUSE_DISCLOSURE); process.env if unset. */
   env?: Record<string, string | undefined>;
 }
@@ -129,15 +131,25 @@ function abuseNotedOnCall(who: OutreachFor, now = Date.now()): boolean {
 /**
  * Whether a caller line tells of someone hurting the caller, as a turn read would have noted it:
  * the kernel's read (abuseToldOnCall), and with MINOR_ABUSE_DISCLOSURE on, a minor's (minorHarm)
- * over every line, so harm on one turn and an age on another still read together. A read that
- * fails holds: the lines are not known to be safe.
+ * over every line, so harm on one turn and an age on another still read together. Ferni's line
+ * (`companion`) is read with the newest caller line only: it is the question that line answers.
+ * A read that fails holds: the lines are not known to be safe.
  */
-function linesTell({ sessionId, callerLines = [], env = process.env }: OutreachFor): boolean {
+function linesTell({
+  sessionId,
+  callerLines = [],
+  companion,
+  env = process.env,
+}: OutreachFor): boolean {
   try {
     if (abuseToldOnCall(callerLines)) return true;
     if (!flagOn('MINOR_ABUSE_DISCLOSURE', env)) return false;
+    const newest = callerLines.slice(-1);
     return callerLines.some(
-      (latest) => minorHarm(sessionId, { latest, earlier: callerLines }) !== null
+      (latest) =>
+        minorHarm(sessionId, { latest, earlier: callerLines }) !== null ||
+        (companion !== undefined &&
+          minorHarm(sessionId, { latest, earlier: newest, companion }) !== null)
     );
   } catch {
     log.warn({ lines: callerLines.length }, 'Abuse read of caller lines failed: held');
@@ -159,7 +171,8 @@ function holdWithoutWaiting(who: OutreachFor, now: number): { outcome: Outcome; 
 /**
  * detectCrisis's read of this turn. With STANLEY_BROWN_WARM_PRESENCE on, it is marked
  * `callAbuseTold` when this call is held without waiting (holdWithoutWaiting: a disclosure on any
- * turn, its earlier caller lines `options.recentMessages`, or a read still in flight), so
+ * turn, its caller lines `options.recentMessages` and this turn's `text`, read with Ferni's
+ * `companion` line, or a read still in flight), so
  * enrichCrisisGuidance (stanley-brown-presence.ts)
  * adds no warm line: the trusted person, the one nearby or the one there tonight may be the
  * person hurting them. The reply gate and the turn pipeline make their read here; the merges
@@ -169,11 +182,21 @@ function holdWithoutWaiting(who: OutreachFor, now: number): { outcome: Outcome; 
  */
 export function withAbuseOnCall(
   sessionId: string | undefined,
-  ...[text, voice, options = {}]: Parameters<typeof detectCrisis>
+  text: string,
+  voice?: Parameters<typeof detectCrisis>[1],
+  {
+    companion,
+    ...options
+  }: NonNullable<Parameters<typeof detectCrisis>[2]> & {
+    companion?: string;
+  } = {}
 ): CrisisDetectionResult & { callAbuseTold?: true } {
   const read = detectCrisis(text, voice, options);
   if (!flagOn('STANLEY_BROWN_WARM_PRESENCE', options.env ?? process.env)) return read;
-  const who = { sessionId, callerLines: options.recentMessages, env: options.env };
+  // The current turn is not always in recentMessages (the reply gate passes only earlier lines);
+  // a repeated line reads the same.
+  const callerLines = [...(options.recentMessages ?? []), text];
+  const who = { sessionId, callerLines, companion, env: options.env };
   const held = holdWithoutWaiting(who, Date.now()).outcome !== 'sent';
   return held ? { ...read, callAbuseTold: true } : read;
 }

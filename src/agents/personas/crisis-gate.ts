@@ -182,7 +182,7 @@ export function startCrisisGate(
 
   const call = sessionScope(userData);
   const voice = gateVoice(userData);
-  const found = withAbuseOnCall(call, latest, voice, { recentMessages: earlier, env });
+  const found = withAbuseOnCall(call, latest, voice, { recentMessages: earlier, env, companion });
   // The answer to a grounded release's direct question: not a clear no is a gentle 988 offer,
   // or crisis guidance when the answer carries risk content (crisis-grounded-screen.ts).
   const screen = screenAnswer(sessionScope(userData), { latest, companion, ferni });
