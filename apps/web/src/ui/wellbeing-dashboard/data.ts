@@ -35,11 +35,19 @@ const DIMENSION_COLORS: Record<string, string> = {
   sleep: 'var(--color-alex)',
 };
 
-/** Get insight message for a dimension based on score */
-function getDimensionInsight(
+/** For anxiety a rise is the worse way; for every other dimension a fall is. */
+const worsening = (dimension: string, trend: 'up' | 'stable' | 'down'): boolean =>
+  trend === (dimension === 'anxiety' ? 'up' : 'down');
+
+/**
+ * The card's line, from its score and its arrow. Anxiety's score is how anxious
+ * (high = tense), as the server sends it. Never the best-level line next to an
+ * arrow going the wrong way ("Feeling calm" beside anxiety rising).
+ */
+export function getDimensionInsight(
   dimension: string,
   score: number,
-  _trend: 'up' | 'stable' | 'down'
+  trend: 'up' | 'stable' | 'down'
 ): string {
   const insights: Record<string, Record<string, string>> = {
     mood: {
@@ -75,9 +83,8 @@ function getDimensionInsight(
   };
 
   const level = score >= 0.7 ? 'high' : score >= 0.4 ? 'medium' : 'low';
-  // Invert for anxiety (high anxiety = low score interpretation)
-  const effectiveLevel =
-    dimension === 'anxiety' ? (score >= 0.7 ? 'low' : score >= 0.4 ? 'medium' : 'high') : level;
+  const best = dimension === 'anxiety' ? 'low' : 'high';
+  const effectiveLevel = level === best && worsening(dimension, trend) ? 'medium' : level;
 
   return t(insights[dimension]?.[effectiveLevel] ?? 'wellbeing.insightDefault');
 }
@@ -186,9 +193,18 @@ function transformApiResponse(
         score: dp.mood || 0.5,
       })) ?? [];
 
-  // Build achievements from insights
+  // An achievement chip is the dimension's translated name ("Anxiety", not the
+  // raw key "anxiety"), with the server's words as its tooltip. None for a
+  // dimension whose arrow is going the wrong way. They were also listed again
+  // under "Helping you".
   const achievements: Achievement[] = insights
-    .filter((i) => i.type === 'celebration')
+    .filter(
+      (i) =>
+        i.type === 'celebration' &&
+        !dimensions.some(
+          (d) => d.dimension === i.dimension && d.trend !== null && worsening(d.dimension, d.trend)
+        )
+    )
     .map((i, idx) => ({
       id: `achievement-${idx}`,
       title: i.dimension ? t(DIMENSION_NAME_KEYS[i.dimension] ?? i.dimension) : t('wellbeing.milestone'),
@@ -204,10 +220,9 @@ function transformApiResponse(
         i.type === 'pattern' || (i.type === 'suggestion' && i.message.toLowerCase().includes('low'))
     )
     .map((i) => i.message);
-  const protectiveFactors = insights.filter((i) => i.type === 'celebration').map((i) => i.message);
 
   const prediction: Prediction | null =
-    riskFactors.length > 0 || protectiveFactors.length > 0
+    riskFactors.length > 0 || achievements.length > 0
       ? {
           nextWeekForecast: t(
             trends.direction === 'improving'
@@ -217,7 +232,6 @@ function transformApiResponse(
                 : 'wellbeing.forecastStable'
           ),
           riskFactors,
-          protectiveFactors,
         }
       : null;
 

@@ -123,9 +123,17 @@ describe('backfillUserFacts idempotent batched backfill', () => {
     const fake = seedUser(uid);
     const port = firestoreFactsBackfillPort(fake.db);
 
+    // A dry run counts what it would send and writes nothing
+    const dry = await backfillUserFacts(uid, port, { batchSize: 1, now: NOW, dryRun: true });
+    expect(dry).toMatchObject({ proposed: 2, written: 0, dryRun: true });
+    expect([...fake.docs.keys()].some((p) => p.startsWith(`bogle_users/${uid}/facts/`))).toBe(
+      false
+    );
+
     const run1 = await backfillUserFacts(uid, port, { batchSize: 1, now: NOW });
     expect(run1).toMatchObject({
       scanned: 6,
+      proposed: 2,
       written: 2,
       duplicates: 0,
       skippedForgotten: 1,
@@ -222,5 +230,43 @@ describe('backfillUserFacts idempotent batched backfill', () => {
       }
     );
     expect(rAnon.skippedReason).toBe('not_member');
+  });
+});
+
+describe('a second backfill with ONE_STORE_FIDELITY on (verifier F1)', () => {
+  const uid = 'u-sam-again';
+  const path = `bogle_users/${uid}/dynamic_facts/df-said`;
+  const said = { entityName: 'User', key: 'asked_to_remember', value: 'Mia starts school on Monday', confidence: 1, extractedAt: VALID_AT, sessionId: 'call-1' }; // prettier-ignore
+
+  async function backfilledTwice(source: string, second: string) {
+    const fake = fakeFirestore();
+    fake.docs.set(`bogle_users/${uid}`, { displayName: 'Sam Rivera' });
+    fake.docs.set(path, { ...said, source });
+    const port = firestoreFactsBackfillPort(fake.db);
+    await backfillUserFacts(uid, port, { now: NOW });
+    vi.stubEnv('ONE_STORE_FIDELITY', second);
+    const again = await backfillUserFacts(uid, port, { now: NOW });
+    vi.unstubAllEnvs();
+    const stored = [...fake.docs.entries()].filter(([p]) => p.includes('/facts/'));
+    expect(stored).toHaveLength(1);
+    expect(again).toMatchObject({ written: 0, duplicates: 1, failed: 0 });
+    return toClaim('x', stored[0][1]);
+  }
+
+  it("turns the caller's own words, stored as inferred, into theirs", async () => {
+    const claim = await backfilledTwice('caller_asserted', 'on');
+    expect(claim).toMatchObject({ provenance: 'user_said', provenanceSpan: { speaker: 'caller' } });
+  });
+
+  it('leaves what was extracted as inferred', async () => {
+    expect(await backfilledTwice('deep_extraction', 'on')).toMatchObject({
+      provenance: 'inferred',
+    });
+  });
+
+  it('flag off: stays inferred, as on main', async () => {
+    expect(await backfilledTwice('caller_asserted', 'off')).toMatchObject({
+      provenance: 'inferred',
+    });
   });
 });

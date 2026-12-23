@@ -82,6 +82,7 @@ export const BQ_ENUMS = {
     ...[
       'stt_final',
       'llm_ttft',
+      'tool_exec',
       'tts_ttfb',
       'rust_dsp_post_tts',
       'livekit_wire_push',

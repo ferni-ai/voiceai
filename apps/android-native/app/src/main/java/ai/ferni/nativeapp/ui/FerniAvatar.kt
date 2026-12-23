@@ -48,16 +48,16 @@ fun FerniAvatar(
 ) {
     val isDark = LocalFerniDarkTheme.current
     val eyelidCap = if (isDark) FerniTokens.DarkEyelidCap else FerniTokens.LightEyelidCap
-    val animateLiving = superpowersEnabled && !reduceMotion && !hadCrisis
+    val animateLiving = superpowersEnabled && FerniPresencePhysics.allowsLivingPresence(reduceMotion, hadCrisis)
 
     val breathState: State<Float> = if (reduceMotion) {
         remember { mutableFloatStateOf(1f) }
     } else {
         rememberInfiniteTransition(label = "ferniBreath").animateFloat(
-            initialValue = 0.985f,
-            targetValue = 1.02f,
+            initialValue = FerniPresencePhysics.BREATH_MIN_SCALE,
+            targetValue = FerniPresencePhysics.BREATH_MAX_SCALE,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 3600, easing = EaseInOutSine),
+                animation = tween(durationMillis = FerniPresencePhysics.BREATH_DURATION_MS, easing = EaseInOutSine),
                 repeatMode = RepeatMode.Reverse,
             ),
             label = "breathScale",
