@@ -20,7 +20,7 @@
  * @module BehaviorTools
  */
 
-import { llm } from '@livekit/agents';
+import { defineTool } from '../../ports/tool-factory.js';
 import { z } from 'zod';
 import type {
   BehaviorMode,
@@ -158,7 +158,7 @@ export const shiftModeDef: ToolDefinition = {
   tags: ['behavior', 'presence', 'mode'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description:
         'Change your presence mode. Use presence for minimal words, ' +
         'deep_listening for slow receptive speech, processing when visibly thinking, ' +
@@ -195,7 +195,7 @@ export const adjustPacingDef: ToolDefinition = {
   tags: ['behavior', 'pacing', 'rhythm'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description:
         'Control your speech rhythm. Adjust speed (slower/normal/faster) and ' +
         'pause duration (shorter/normal/longer) based on emotional context.',
@@ -228,7 +228,7 @@ export const processingDef: ToolDefinition = {
   tags: ['behavior', 'processing', 'thinking'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description:
         'Take visible thinking time. Use thinking for general thought, ' +
         'emotional for processing feelings, tool_call when waiting for tools, ' +
@@ -275,7 +275,7 @@ export const holdSpaceDef: ToolDefinition = {
   tags: ['behavior', 'silence', 'presence'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description:
         'Create intentional meaningful silence. Use brief (3s) for short pauses, ' +
         'medium (5s) after emotional content, extended (8s) after heavy shares.',
@@ -309,7 +309,7 @@ export const expressPresenceDef: ToolDefinition = {
   tags: ['behavior', 'presence', 'non-verbal'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description:
         'Show non-verbal presence. Use breath for audible breathing, hum for soft "mmm", ' +
         'nod for acknowledgment, sigh for gentle release, soft_sound for "mm".',

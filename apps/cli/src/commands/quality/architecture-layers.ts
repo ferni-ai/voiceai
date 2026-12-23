@@ -277,6 +277,7 @@ export const LAYER_MAP: Record<string, string> = {
   ]),
   ...under('src/speech', 'L1', ['tts-gateway', 'providers', 'sonata', 'tts']),
   ...under('src/memory', 'L1', ['storage', 'vectors', 'firestore-vector-store']),
+  'src/tools/adapters': 'L1',
   ...under('src/services', 'L1', [
     'redis',
     'cache',
