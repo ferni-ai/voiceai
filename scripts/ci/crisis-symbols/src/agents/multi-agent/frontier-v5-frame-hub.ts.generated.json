@@ -5,7 +5,8 @@
     "bindBreathValleyClipPlayer",
     "commitSessionProsodyTurn",
     "feedFrontierV5Frame",
-    "getSessionRustTurnState"
+    "getSessionRustTurnState",
+    "noteSessionCallerPartial"
   ],
   "screened": [
     "RustTurnStateSnapshot",
@@ -13,7 +14,8 @@
     "bindBreathValleyClipPlayer",
     "commitSessionProsodyTurn",
     "feedFrontierV5Frame",
-    "getSessionRustTurnState"
+    "getSessionRustTurnState",
+    "noteSessionCallerPartial"
   ],
   "previouslyScreened": [
     "RustTurnStateSnapshot",
@@ -21,6 +23,7 @@
     "bindBreathValleyClipPlayer",
     "commitSessionProsodyTurn",
     "feedFrontierV5Frame",
-    "getSessionRustTurnState"
+    "getSessionRustTurnState",
+    "noteSessionCallerPartial"
   ]
 }
