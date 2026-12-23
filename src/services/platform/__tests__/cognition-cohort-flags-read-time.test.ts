@@ -5,7 +5,8 @@
  * agent's own (off) again. This is what lets the nightly arm them per eval caller.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { deliberationEnabled } from '../../../agents/personas/deliberation.js';
+import { Deliberator, deliberationEnabled } from '../../../agents/personas/deliberation.js';
+import { deliberationModel } from '../../../agents/personas/deliberation-model.js';
 import { startCallSheet } from '../../../agents/multi-agent/call-sheet/index.js';
 import {
   COHORT_FLAGS,
@@ -44,7 +45,9 @@ afterEach(() => {
 
 describe('thinking flags, set by a cohort after import', () => {
   it('are cohort flags, so scripts/cohorts.ts can set them', () => {
-    expect(COHORT_FLAGS).toEqual(expect.arrayContaining(['DELIBERATION', 'PERSON_MODEL_READ']));
+    expect(COHORT_FLAGS).toEqual(
+      expect.arrayContaining(['DELIBERATION', 'DELIBERATION_DEEP', 'PERSON_MODEL_READ'])
+    );
   });
 
   it('DELIBERATION turns the deliberator on for that caller only (turn-observers installDeliberation)', async () => {
@@ -59,5 +62,32 @@ describe('thinking flags, set by a cohort after import', () => {
     expect(startCallSheet('s-sheet-on', IN_COHORT)).not.toBeNull();
     await callStartsFor(NOT_IN_IT, {});
     expect(startCallSheet('s-sheet-off', NOT_IN_IT)).toBeNull();
+  });
+
+  it('DELIBERATION_DEEP picks the deep model for that caller only', async () => {
+    await callStartsFor(IN_COHORT, { DELIBERATION_DEEP: 'on' });
+    expect(deliberationModel().model).toBe('gemini-3.1-pro-preview');
+    await callStartsFor(NOT_IN_IT, {});
+    expect(deliberationModel().model).toBe('gemini-3.5-flash');
+  });
+
+  it("DELIBERATION_DEEP: a cohort caller's deliberator keeps its 45s wait after the next caller's flags", async () => {
+    const weighty = [
+      { speaker: 'user' as const, text: "I got the offer in Denver, it's more money and the job I always said I wanted, but my mom just moved in with us and I keep putting off telling her." }, // prettier-ignore
+      { speaker: 'ferni' as const, text: 'Huh, Denver.' },
+    ];
+    await callStartsFor(IN_COHORT, { DELIBERATION_DEEP: 'on' });
+    const d = new Deliberator({ sessionId: 's-deep', think: async () => new Promise(() => {}) });
+    await callStartsFor(NOT_IN_IT, {});
+    vi.useFakeTimers();
+    try {
+      void d.observe(weighty, null);
+      await vi.advanceTimersByTimeAsync(16_000);
+      expect(d.summary().failed).toBe(0);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(d.summary().failed).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
