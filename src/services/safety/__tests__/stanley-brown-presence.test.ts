@@ -4,18 +4,30 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startCrisisGate } from '../../../agents/personas/crisis-gate.js';
 import { decisionFor } from '../../../agents/personas/crisis-gate-decision.js';
 import { startTurnCrisis } from '../../../agents/processors/turn-processor/turn-crisis.js';
-import { MINOR_ABUSE_INDICATOR } from '../abuse-disclosure.js';
+import { abuseToldOnCall, MINOR_ABUSE_INDICATOR } from '../abuse-disclosure.js';
 import { disclosureGuidance } from '../abuse-disclosure-turn.js';
 import {
   abuseHoldNow,
+  abuseHoldsOutreach,
   noteAbuseRead,
   resetAbuseOutreachHold,
   trackAbuseRead,
+  withAbuseOnCall,
 } from '../abuse-outreach-hold.js';
 import { resetCrisisClassifierCache, type CrisisGenerateFn } from '../crisis-classifier.js';
 import { buildCrisisGuidance, detectCrisis, type CrisisDetectionResult } from '../crisis-guard.js';
 import { SEVERITY } from '../crisis-severity.js';
-import { minorAbuseGuidance, withMinorAbuseDisclosure } from '../minor-abuse-disclosure.js';
+import {
+  minorAbuseGuidance,
+  minorHarm,
+  withMinorAbuseDisclosure,
+} from '../minor-abuse-disclosure.js';
+
+/** The real minor read, which one row makes throw. */
+vi.mock('../minor-abuse-disclosure.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../minor-abuse-disclosure.js')>();
+  return { ...real, minorHarm: vi.fn(real.minorHarm) };
+});
 
 const FLAG = 'STANLEY_BROWN_WARM_PRESENCE';
 const BASE_988 = '3. Include the 988 Suicide & Crisis Lifeline (call or text 988)';
@@ -258,6 +270,91 @@ describe('STANLEY_BROWN_WARM_PRESENCE warm presence lines in buildCrisisGuidance
       noteAbuseRead('minor-call', { indicators: [MINOR_ABUSE_INDICATOR] });
       expect(await turnGuidance('minor-call')).not.toMatch(UNQUALIFIED_PERSON);
       expect(await turnGuidance('quiet-call')).toMatch(UNQUALIFIED_PERSON);
+    });
+
+    it('R8: R1 on the voice turn: abuse told in an earlier caller line, crisis words now', async () => {
+      const pipe = (value: 'on' | 'off') =>
+        startTurnCrisis(
+          PASSIVE_WORDS,
+          { recentTranscripts: [ABUSE_WORDS, PASSIVE_WORDS] },
+          { sessionId: 'lines-call', env: { ...PATTERNS_ONLY, [FLAG]: value } }
+        );
+      vi.stubEnv(FLAG, 'on');
+      const on = await handlerGuidance(pipe('on'));
+      expect(on).not.toMatch(UNQUALIFIED_PERSON);
+      expect(on).toContain(BASE_988);
+      vi.stubEnv(FLAG, 'off');
+      expect(on).toBe(await handlerGuidance(pipe('off')));
+    });
+
+    it('R9: a minor telling of sexual harm in an earlier caller line keeps every warm line out, as it holds outreach', async () => {
+      const lines = [MINOR_WORDS, PASSIVE_WORDS];
+      const env = (minor: 'on' | 'off') => ({ ...PATTERNS_ONLY, MINOR_ABUSE_DISCLOSURE: minor });
+      const pipe = (minor: 'on' | 'off') =>
+        startTurnCrisis(
+          PASSIVE_WORDS,
+          { recentTranscripts: lines },
+          { sessionId: 'minor-lines', env: { ...env(minor), [FLAG]: 'on' } }
+        );
+      expect(abuseToldOnCall(lines)).toBe(false); // the kernel's read alone misses it
+      expect(abuseHoldNow({ callerLines: lines, env: env('on') })).toBe(true); // the same rule
+      vi.stubEnv(FLAG, 'on');
+      expect(await handlerGuidance(pipe('on'))).not.toMatch(UNQUALIFIED_PERSON);
+      // MINOR_ABUSE_DISCLOSURE off: no turn read notes a minor's disclosure, nor do the lines.
+      expect(await handlerGuidance(pipe('off'))).toMatch(UNQUALIFIED_PERSON);
+    });
+
+    /** Harm told on one turn, an age on another: no single line reads as a minor's disclosure. */
+    const split = (age: string) => ['My coach touched me.', 'yeah', age, PASSIVE_WORDS];
+    const MINOR_ON = { ...PATTERNS_ONLY, MINOR_ABUSE_DISCLOSURE: 'on' };
+    const splitGuidance = (sessionId: string, lines: string[]) => {
+      vi.stubEnv(FLAG, 'on');
+      const env = { ...MINOR_ON, [FLAG]: 'on' };
+      return handlerGuidance(
+        startTurnCrisis(PASSIVE_WORDS, { recentTranscripts: lines }, { sessionId, env })
+      );
+    };
+
+    it('R10: harm on turn 1 and an age on turn 3 hold outreach and keep every warm line out', async () => {
+      const lines = split("I'm 13.");
+      for (const latest of lines) expect(minorHarm(undefined, { latest })).toBeNull(); // no one line
+      const who = { sessionId: 'split-call', callerLines: lines, env: MINOR_ON };
+      expect(abuseHoldNow(who)).toBe(true);
+      expect(await abuseHoldsOutreach(who)).toBe(true);
+      expect(await splitGuidance('split-call', lines)).not.toMatch(UNQUALIFIED_PERSON);
+    });
+
+    it('R11: the same words from an adult hold nothing and keep the warm lines', async () => {
+      const lines = split("I'm 34.");
+      const who = { sessionId: 'adult-call', callerLines: lines, env: MINOR_ON };
+      expect(abuseHoldNow(who)).toBe(false);
+      expect(await abuseHoldsOutreach(who)).toBe(false);
+      expect(await splitGuidance('adult-call', lines)).toMatch(UNQUALIFIED_PERSON);
+    });
+
+    it('R12: a caller-line read that throws holds outreach and the warm lines, never sent', async () => {
+      const who = {
+        sessionId: 'throw-call',
+        callerLines: ['we talked about the garden'],
+        env: MINOR_ON,
+      };
+      const options = { recentMessages: who.callerLines, env: { ...MINOR_ON, [FLAG]: 'on' } };
+      expect(abuseHoldNow(who)).toBe(false); // the row can tell: these lines alone hold nothing
+      const real = await vi.importActual<typeof import('../minor-abuse-disclosure.js')>(
+        '../minor-abuse-disclosure.js'
+      );
+      vi.mocked(minorHarm).mockImplementation(() => {
+        throw new Error('read failed');
+      });
+      try {
+        expect(abuseHoldNow(who)).toBe(true);
+        expect(await abuseHoldsOutreach(who)).toBe(true);
+        const read = withAbuseOnCall('throw-call', PASSIVE_WORDS, undefined, options);
+        expect(read).toHaveProperty('callAbuseTold', true);
+      } finally {
+        vi.mocked(minorHarm).mockImplementation(real.minorHarm);
+      }
+      expect(abuseHoldNow(who)).toBe(false); // the real read is back
     });
   });
 

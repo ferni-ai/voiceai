@@ -6,7 +6,7 @@
  *
  * A call is held when any read on it told of someone hurting the caller (abuseTold): the kernel's
  * pattern read (notePatternRisk), a settled turn read (trackAbuseRead), or, at session end, any
- * caller line (abuseToldOnCall). A call with only suicidal or other crisis risk is not held: its
+ * caller line (linesTell). A call with only suicidal or other crisis risk is not held: its
  * follow-ups and memory writes go out as on main, since a caring check-in can protect.
  *
  * Per call, in memory, for 6 hours from the last disclosure. A writer that knows only the user
@@ -26,6 +26,7 @@ import { sessionUser } from '../../utils/minor-care.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { abuseTold, abuseToldOnCall } from './abuse-disclosure.js';
 import { detectCrisis, type CrisisDetectionResult } from './crisis-guard.js';
+import { minorHarm } from './minor-abuse-disclosure.js';
 
 const log = createLogger({ module: 'AbuseOutreachHold' });
 
@@ -94,6 +95,8 @@ export interface OutreachFor {
   sessionId?: string;
   userId?: string;
   callerLines?: readonly string[];
+  /** The flags the caller lines are read under (MINOR_ABUSE_DISCLOSURE); process.env if unset. */
+  env?: Record<string, string | undefined>;
 }
 
 /** This call, and every call bound to this user, that has a disclosure or a read in flight. */
@@ -120,7 +123,26 @@ function heldNow(calls: readonly string[], now: number): boolean {
  * The outreach hold asks it, and so do the warm presence lines (holdWithoutWaiting).
  */
 function abuseNotedOnCall(who: OutreachFor, now = Date.now()): boolean {
-  return heldNow(callsOf(who), now) || abuseToldOnCall(who.callerLines ?? []);
+  return heldNow(callsOf(who), now) || linesTell(who);
+}
+
+/**
+ * Whether a caller line tells of someone hurting the caller, as a turn read would have noted it:
+ * the kernel's read (abuseToldOnCall), and with MINOR_ABUSE_DISCLOSURE on, a minor's (minorHarm)
+ * over every line, so harm on one turn and an age on another still read together. A read that
+ * fails holds: the lines are not known to be safe.
+ */
+function linesTell({ sessionId, callerLines = [], env = process.env }: OutreachFor): boolean {
+  try {
+    if (abuseToldOnCall(callerLines)) return true;
+    if (!flagOn('MINOR_ABUSE_DISCLOSURE', env)) return false;
+    return callerLines.some(
+      (latest) => minorHarm(sessionId, { latest, earlier: callerLines }) !== null
+    );
+  } catch {
+    log.warn({ lines: callerLines.length }, 'Abuse read of caller lines failed: held');
+    return true;
+  }
 }
 
 /**
@@ -151,7 +173,7 @@ export function withAbuseOnCall(
 ): CrisisDetectionResult & { callAbuseTold?: true } {
   const read = detectCrisis(text, voice, options);
   if (!flagOn('STANLEY_BROWN_WARM_PRESENCE', options.env ?? process.env)) return read;
-  const who = { sessionId, callerLines: options.recentMessages };
+  const who = { sessionId, callerLines: options.recentMessages, env: options.env };
   const held = holdWithoutWaiting(who, Date.now()).outcome !== 'sent';
   return held ? { ...read, callAbuseTold: true } : read;
 }
