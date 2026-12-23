@@ -47,7 +47,7 @@ const NOT_A_MEMORY =
   /\b(?:should|could|would|can|may|might|shall|will) (?:i|we|you)\b|\bdo you (?:think|want|mind|have)\b|\b(?:how|what) (?:do|can) (?:i|we) (?:do|say|get|make|fix|stop|start|deal|handle|tell)\b|\b(?:tell|give|show|help|let|excuse|remind) me\b(?! (?:what|who|when|where|which)(?: was|'s| is)? (?:i|my|we|our)\b)/i;
 
 /** True when the caller asks something about their own life that a memory would answer. */
-export function asksAboutTheirLife(text: string): boolean {
+function asksAboutTheirLife(text: string): boolean {
   if (REMEMBER.test(text)) return true;
   return QUESTION.test(text) && THEIRS.test(text) && !NOT_A_MEMORY.test(text);
 }

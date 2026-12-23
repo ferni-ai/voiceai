@@ -1,12 +1,14 @@
 /** RECALL_ASKED: a question about the caller's own life gets the nearest facts, uncut. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryRecall } from '../../../agents/multi-agent/memory-recall-hook.js';
-import { asksAboutTheirLife, turnLimits } from '../asked-recall.js';
+import { turnLimits } from '../asked-recall.js';
 import type { RetrievalEmbedder } from '../semantic-recall.js';
 
 const ON = { RECALL_ASKED: 'on' };
+/** Heard as a question about the caller's own life: it gets more room than small talk. */
+const asks = (text: string): boolean => turnLimits(text, ON).facts > turnLimits('hm', ON).facts;
 
-describe('asksAboutTheirLife', () => {
+describe('turnLimits', () => {
   it.each([
     'where do I usually buy my yarn',
     "what's my dentist called",
@@ -18,7 +20,7 @@ describe('asksAboutTheirLife', () => {
     "what was my sister's plan for the summer",
     'remind me what my choir director wanted',
     'am I allergic to anything',
-  ])('asks: %s', (text) => expect(asksAboutTheirLife(text)).toBe(true));
+  ])('asks: %s', (text) => expect(asks(text)).toBe(true));
 
   it.each([
     'how are you doing today',
@@ -35,7 +37,7 @@ describe('asksAboutTheirLife', () => {
     'yeah my week was fine',
     'could you help me with something',
     'tell me a joke',
-  ])('does not: %s', (text) => expect(asksAboutTheirLife(text)).toBe(false));
+  ])('does not: %s', (text) => expect(asks(text)).toBe(false));
 
   it('off by default, and every other turn keeps the usual cuts', () => {
     const asked = 'where do I usually buy my yarn';
