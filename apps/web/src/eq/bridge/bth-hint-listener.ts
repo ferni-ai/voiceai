@@ -16,6 +16,7 @@
 
 import { whisperInfo } from '../../ui/whisper.ui.js';
 import { createLogger } from '../../utils/logger.js';
+import { isReadableHint } from './hint-text.js';
 import type { BthHintDetail, BthHintType } from './humanization-bridge.js';
 
 const log = createLogger('BthHintListener');
@@ -39,18 +40,17 @@ interface HintConfig {
 }
 
 const HINT_CONFIGS: Record<BthHintType, HintConfig> = {
-  // User achievement - very brief celebration acknowledgment
+  // User achievement - avatar only: the agent sends its detector's pattern,
+  // not words for the user
   delight: {
-    textHint: true,
-    template: '{content}', // Just show the trigger
+    textHint: false,
     duration: 1500,
     minInterval: 30000, // 30s between delight hints
   },
 
-  // Inside joke - show the reference to reinforce connection
+  // Inside joke - avatar only: the reference is raw memory-retrieval text
   inside_joke: {
-    textHint: true,
-    template: '{content}',
+    textHint: false,
     duration: 2000,
     minInterval: 60000, // 1 min between inside jokes
   },
@@ -71,18 +71,17 @@ const HINT_CONFIGS: Record<BthHintType, HintConfig> = {
     minInterval: 30000,
   },
 
-  // Memory reference - show what Ferni remembers
+  // Memory reference - avatar only: the agent sends the memory prompt block
+  // it gives the model, which read "I remember: [MEMORY CONTEXT - ...]" (12-22)
   memory: {
-    textHint: true,
-    template: 'I remember: {content}',
+    textHint: false,
     duration: 2500,
     minInterval: 90000, // 1.5 min between memory hints
   },
 
-  // Relationship moment - subtle acknowledgment
+  // Relationship moment - avatar only: the agent sends a key ("user_reflection")
   relationship: {
-    textHint: true,
-    template: '{content}',
+    textHint: false,
     duration: 2000,
     minInterval: 120000, // 2 min between relationship hints
   },
@@ -146,15 +145,12 @@ function shouldShowHint(type: BthHintType): boolean {
 /**
  * Format the hint content for display
  */
-function formatHintContent(type: BthHintType, content: string, metadata?: Record<string, unknown>): string {
+function formatHintContent(type: BthHintType, content: string): string {
   const config = HINT_CONFIGS[type];
 
-  // Handle special case: anticipatory with time context
-  if (type === 'anticipatory' && metadata?.intensity) {
-    const timeLabel = TIME_CONTEXT_LABELS[content];
-    if (timeLabel) {
-      return timeLabel;
-    }
+  // Anticipatory content is a time key ("late_night"): show its label or nothing
+  if (type === 'anticipatory') {
+    return TIME_CONTEXT_LABELS[content] ?? '';
   }
 
   // Use template if available
@@ -169,7 +165,7 @@ function formatHintContent(type: BthHintType, content: string, metadata?: Record
  * Handle a BTH hint event
  */
 function handleBthHint(event: CustomEvent<BthHintDetail>): void {
-  const { type, content, metadata } = event.detail;
+  const { type, content } = event.detail;
 
   log.debug('BTH hint received', { type, content: content.slice(0, 50) });
 
@@ -178,7 +174,11 @@ function handleBthHint(event: CustomEvent<BthHintDetail>): void {
   }
 
   const config = HINT_CONFIGS[type];
-  const formattedContent = formatHintContent(type, content, metadata);
+  const formattedContent = formatHintContent(type, content);
+  if (!isReadableHint(formattedContent)) {
+    log.debug('BTH hint not shown: not written for people', { type });
+    return;
+  }
 
   // Record that we showed this type
   lastShownByType.set(type, Date.now());

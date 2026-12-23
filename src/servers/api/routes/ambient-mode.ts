@@ -100,7 +100,7 @@ export async function handleAmbientModeRoutes(
 
   if (await handleAmbientSurfacesRoutes(req, res, pathname, userId)) return true;
   if (await handleFrontierScmRoutes(req, res, pathname)) return true;
-  if (await handleFrontierParetoRoutes(req, res, pathname)) return true;
+  if (await handleFrontierParetoRoutes(req, res, pathname, userId)) return true;
 
   // ============================================================================
   // POST /api/ambient-mode/sync - Sync ambient context from iOS app

@@ -30,6 +30,7 @@
         "src/agents/multi-agent/call-news-opener.ts",
         "src/agents/multi-agent/early-goodbye-call.ts",
         "src/agents/multi-agent/family-table.ts",
+        "src/agents/multi-agent/frontier-v5-frame-hub.ts",
         "src/agents/multi-agent/handoff-failed-say-so.ts",
         "src/agents/multi-agent/live-vision-context.ts",
         "src/agents/multi-agent/recall-note.ts",
@@ -39,6 +40,7 @@
         "src/agents/personas/emergency-claim.ts",
         "src/agents/personas/emergency-correction.ts",
         "src/agents/personas/ferni-agent.ts",
+        "src/agents/personas/frontier-turn-directive.ts",
         "src/agents/personas/grounded-addresses.ts",
         "src/agents/personas/honest-line.ts",
         "src/agents/personas/late-words.ts",
@@ -286,7 +288,7 @@
     },
     "privacy": {
       "paths": ["src/**", "apps/**", "!**/*.md"],
-      "pathPattern": "(grief|bereave|persistence/|identity|user-id|caller-id|placeholder|synthetic-write|privacy|erase|erasure|forget|recall|user-stores|tool-policy|persona-tool|protected-tool|startup-log|call-log|logger|telemetry|transcript|agents/outbound-call/|outbound-opener|call-result|call-report|on-behalf|opener-reason|opening-line|outbound-call-context)"
+      "pathPattern": "(grief|bereave|persistence/|identity|user-id|caller-id|placeholder|synthetic-write|privacy|erase|erasure|forget|recall|user-stores|tool-policy|persona-tool|protected-tool|startup-log|call-log|logger|telemetry|transcript|agents/outbound-call/|outbound-opener|call-result|call-report|on-behalf|opener-reason|opening-line|outbound-call-context|person-model|call-sheet)"
     },
     "evaluator": {
       "paths": [

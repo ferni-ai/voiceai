@@ -156,7 +156,6 @@ const IGNORE_PATTERNS = [
   'ambient-effects.ui.ts',      // Ambient animation effects
   'whisper.ui.ts',              // Toast/whisper notification shadows
   'voice-journal/',             // Voice journal visualizations
-  'outreach-preferences.ui.ts', // Outreach settings shadows
   'support-ferni.ui.ts',        // Support/donation UI shadows
   'theme-language-settings.ui.ts', // Theme preview colors
   'voice-clone-recorder.ui.ts', // Recording UI shadows
