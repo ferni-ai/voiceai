@@ -26,20 +26,44 @@ export function groundedFindingsEnabled(env: Env = process.env): boolean {
 }
 
 /**
- * A finding reported as looked up. Not "turns out I was wrong" (his own story), and not
- * "according to you" or "according to your calendar" (the caller's words or their own data).
+ * "(it) turns out / turned out (that)" opening the sentence or a clause, then a third party:
+ * he/she/they/his/her/their, or "the"/"a" + a word. Not "turns out it's harder than it looks",
+ * "it turned out fine" or "she turned out the lights".
+ */
+const TURNS_OUT = String.raw`(?:^\s*|\bit\s+|[,;:—–-]\s*|\b(?:and|but|so|well|yeah|oh)\s+)turn(?:s|ed) out,?\s+(?:that\s+)?`;
+const TURNS_OUT_THIRD = new RegExp(
+  `${TURNS_OUT}(?:(?:he|she|they|his|her|their)\\b|(?:the|an?)\\s+[a-z])`
+);
+/** The same opening, then a word; a name when that word was spoken capitalized ("Dave moved"). */
+const TURNS_OUT_WORD = new RegExp(`${TURNS_OUT}(?!(?:it|that|this|there|i|you|we)\\b)[a-z]`, 'g');
+/**
+ * Other findings reported as looked up. Not "according to you" or "according to your calendar"
+ * (the caller's words or their own data).
  */
 const FINDING =
-  /\b(?:it\s+)?turns out\b(?!,?\s+(?:i|i'm|i've|you|you're|you've|we|we're)\b)|\baccording to\b(?!\s+(?:you|me|your|my|our|what you)\b)|\bi(?:'ve| have)? found out\b|\bfrom what i (?:found|read|saw|can find|could find)\b|\bi (?:read|saw) (?:online|somewhere)\b/;
+  /\baccording to\b(?!\s+(?:you|me|your|my|our|what you)\b)|\bi(?:'ve| have)? found out\b|\bfrom what i (?:found|read|saw|can find|could find)\b|\bi (?:read|saw) (?:online|somewhere)\b/;
 /**
  * A question, a supposition, or his own life. Narrower than a look-up's (announced-check.ts):
- * "ago" and "last year" are what a finding about a person often says.
+ * "ago" and "last year" are what a finding about a person often says. A sentence naming a
+ * crisis or emergency resource is never rewritten.
  */
-const NOT_A_FINDING = /\?|\b(?:if|whether|my|myself)\b/;
+const NOT_A_FINDING =
+  /\?|\b(?:if|whether|my|myself|988|911|crisis|lifeline|hotline|helpline|emergency)\b/;
 
-/** Whether a sentence reports a finding; `text` is lower case with straight apostrophes. */
-export function reportsFinding(text: string): boolean {
-  return FINDING.test(text) && !NOT_A_FINDING.test(text);
+/** Whether a sentence reports a finding; `said` has straight apostrophes, case as spoken. */
+export function reportsFinding(said: string): boolean {
+  const text = said.toLowerCase();
+  const turnsOut = TURNS_OUT_THIRD.test(text) || nameAfterTurnsOut(said, text);
+  return (turnsOut || FINDING.test(text)) && !NOT_A_FINDING.test(text);
+}
+
+function nameAfterTurnsOut(said: string, text: string): boolean {
+  if (said.length !== text.length) return false;
+  for (const m of text.matchAll(TURNS_OUT_WORD)) {
+    const first = said[m.index + m[0].length - 1] ?? '';
+    if (first !== first.toLowerCase()) return true;
+  }
+  return false;
 }
 
 export const FINDINGS_HONESTY = `Facts about a real person (where they live, what they did, what happened to them) that you haven't looked up on this call: say you're not sure, or that you don't know. Never say "it turns out", "I checked", "I looked it up" or "according to" unless a search result is in front of you on this call.`;

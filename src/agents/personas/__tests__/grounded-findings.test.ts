@@ -97,6 +97,26 @@ describe('a finding reported as looked up', () => {
       expect([line, lookupClaim(line, true)]).toEqual([line, null]);
   });
 
+  it('reads "turns out" / "turned out" as a finding only before a third party', () => {
+    for (const line of [
+      'Turned out he was a pilot.',
+      'Turns out the place closed in 2019.',
+      'It turned out they never moved.',
+      'Yeah, turns out Dave sold the house.',
+      'Turns out that a neighbor saw the whole thing.',
+    ])
+      expect([line, lookupClaim(line, true)]).toEqual([line, 'past']);
+    for (const line of [
+      "Turns out it's harder than it looks.",
+      'It turned out fine.',
+      'Turns out there was nothing to worry about.',
+      'Turns out this is easier than I thought.',
+      'She turned out the lights and went to bed.',
+      'Turns out great every time.',
+    ])
+      expect([line, lookupClaim(line, true)]).toEqual([line, null]);
+  });
+
   it('off: the finding goes out as written', async () => {
     expect(await guard(OFF, ASKED, ['searchWeb'], [FINDING, MORE])).toBe(FINDING + MORE);
   });
@@ -132,6 +152,27 @@ describe('a finding reported as looked up', () => {
     const told = "According to what you told me, he's in Denver now.";
     expect(await guard(ON, ASKED, [], [calendar])).toBe(calendar);
     expect(await guard(ON, ASKED, [], [told])).toBe(told);
+  });
+
+  it('on: plain speech with "turns out" or "turned out" stands with no look-up', async () => {
+    const harder = "Turns out it's harder than it looks.";
+    const fine = 'It turned out fine.';
+    expect(await guard(ON, ASKED, ['searchWeb'], [harder])).toBe(harder);
+    expect(await guard(ON, ASKED, ['searchWeb'], [fine])).toBe(fine);
+  });
+
+  it('on: "turned out he" and "turns out the place" with no look-up are rewritten', async () => {
+    const he = 'Turned out he was a pilot. ';
+    const place = 'Turns out the place closed in 2019. ';
+    expect(await guard(ON, ASKED, ['searchWeb'], [he, MORE])).toBe(OFFER);
+    expect(await guard(ON, ASKED, ['searchWeb'], [place, MORE])).toBe(OFFER);
+  });
+
+  it('on: crisis wording that cites a resource goes out as written', async () => {
+    const line = 'According to the 988 line, you can call or text any time, day or night.';
+    expect(lookupClaim(line, true)).toBeNull();
+    expect(await guard(ON, ASKED, ['searchWeb'], [line])).toBe(line);
+    expect(await guard(ON, ASKED, [], [line])).toBe(line);
   });
 
   it('on: a past "I checked" with no look-up is judged too, an announced one is not', async () => {

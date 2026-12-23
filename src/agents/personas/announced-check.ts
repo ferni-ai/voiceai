@@ -68,11 +68,9 @@ const OFFERED = /\?|\b(?:want me to|if you (?:want|like)|i can|i could|should i|
  * With `findings`, a finding reported as looked up ("it turns out he ...") is 'past' too.
  */
 export function lookupClaim(sentence: string, findings = false): 'past' | 'announced' | null {
-  const text = sentence
-    .replace(/[‘’]/g, "'")
-    .replace(/"[^"]*"|“[^”]*”/g, ' ')
-    .toLowerCase();
-  if (findings && reportsFinding(text)) return 'past';
+  const said = sentence.replace(/[‘’]/g, "'").replace(/"[^"]*"|“[^”]*”/g, ' ');
+  const text = said.toLowerCase();
+  if (findings && reportsFinding(said)) return 'past';
   if (LOOKED_UP.test(text)) return NOT_A_LOOKUP.test(text) ? null : 'past';
   const announced = announcesCheck(text) || LOOK_FOR.test(text);
   return announced && !OFFERED.test(text) ? 'announced' : null;
