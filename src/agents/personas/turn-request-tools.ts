@@ -92,7 +92,8 @@ export function tapSpokenText(
       },
       flush() {
         if (auditOn && spokenParts.length > 0) {
-          recordSpokenReplyAudit(spokenParts.join(' '), { sessionId: sessionIdOf(session) });
+          // Caption chunks carry their own spacing; a ' ' join would double it at every chunk edge.
+          recordSpokenReplyAudit(spokenParts.join(''), { sessionId: sessionIdOf(session) });
         }
       },
     })
