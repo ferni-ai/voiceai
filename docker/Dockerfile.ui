@@ -166,6 +166,8 @@ ENV VITE_AGENT_DROP_PROMPT=$VITE_AGENT_DROP_PROMPT
 # Leave a call room Ferni has been gone from (apps/web/src/config/empty-room-hangup-flag.ts); off unless "true".
 ARG VITE_EMPTY_ROOM_HANGUP=""
 ENV VITE_EMPTY_ROOM_HANGUP=$VITE_EMPTY_ROOM_HANGUP
+ARG VITE_SHOW_FERNI=""
+ENV VITE_SHOW_FERNI=$VITE_SHOW_FERNI
 # After-call card, no streaks, report a reply: each ON unless "false".
 ARG VITE_AFTER_CALL_CARD=""
 ARG VITE_NO_STREAKS=""

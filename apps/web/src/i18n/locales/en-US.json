@@ -11399,5 +11399,14 @@
     "reviewFactsInWhatFerniKnows": "Review & correct facts in What Ferni Knows",
     "openYourStory": "Read Our Story So Far",
     "openTrustDashboard": "Explore Trust & Growth"
+  },
+  "showFerni": {
+    "button": "Show {name} something",
+    "choose": "What should {name} see?",
+    "camera": "Camera",
+    "screen": "My screen",
+    "stop": "Stop sharing",
+    "sharingCamera": "{name} can see your camera",
+    "sharingScreen": "{name} can see your screen"
   }
 }
