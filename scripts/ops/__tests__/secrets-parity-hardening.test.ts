@@ -278,7 +278,7 @@ describe('lk 3.0 and the project keys', () => {
     const script = fileURLToPath(new URL('../secrets-parity.ts', import.meta.url));
     const targets = ['--dev-project', 'd', '--dev-config', 'x', '--prod-project', 'p'];
     targets.push('--prod-config', 'y', '--log-timeout', '5');
-    const env = { ...process.env, PATH: `${dir}:${process.env.PATH}` };
+    const env: NodeJS.ProcessEnv = { ...process.env, PATH: `${dir}:${process.env.PATH}` };
     delete env.LIVEKIT_LEGACY_AUTH;
     // The fake lk logs no boot line, so the check itself can't pass; only the calls matter here.
     spawnSync(process.execPath, ['--import', 'tsx', script, ...targets], { env, timeout: 25_000 });
