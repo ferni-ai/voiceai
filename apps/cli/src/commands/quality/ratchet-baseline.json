@@ -745,7 +745,6 @@
   "src/services/email/unsubscribe-detector.ts": 538,
   "src/services/emotion-analysis/hume.ts": 691,
   "src/services/engagement/celebration-engine.ts": 700,
-  "src/services/engagement/daily-challenges.ts": 583,
   "src/services/engagement/daily-rituals.ts": 832,
   "src/services/engagement/engagement-conversation-triggers.ts": 559,
   "src/services/engagement/engagement-notification-service.ts": 662,
