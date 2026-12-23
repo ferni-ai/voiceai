@@ -83,8 +83,8 @@ describe('landing hosting config', () => {
     const start = workflow.indexOf('- name: Deploy landing to Firebase');
     expect(start).toBeGreaterThan(-1);
     const step = workflow.slice(start, workflow.indexOf('\n      - name: ', start + 1));
-    expect(step).toContain('target: ferni-landing');
-    expect(step).toContain('entryPoint: ./apps/website/ferni-website');
+    expect(step).toContain('working-directory: apps/website/ferni-website');
+    expect(step).toContain('firebase deploy --only hosting:ferni-landing');
     expect(step).not.toContain('ferni-prod');
   });
 });

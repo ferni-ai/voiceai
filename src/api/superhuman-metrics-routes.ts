@@ -8,6 +8,11 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import { createLogger } from '../utils/safe-logger.js';
 import { getFirestoreDb } from '../utils/firestore-utils.js';
+// eslint-disable-next-line no-restricted-imports -- no tsconfig path alias for services
+import {
+  loadActiveCommitmentsOrThrow,
+  loadCompletedCommitmentsOrThrow,
+} from '../services/superhuman/index.js';
 import { requireVerifiedSubject } from './verified-subject.js';
 
 const log = createLogger({ module: 'SuperhumanMetricsRoutes' });
@@ -52,37 +57,33 @@ interface SuperhumanMetrics {
 // HELPERS
 // ============================================================================
 
+const NO_COMMITMENTS: SuperhumanMetrics['commitments'] = {
+  total: 0,
+  completed: 0,
+  pending: 0,
+  upcoming: [],
+};
+
+/**
+ * Through commitment-store, the one reader that applies the forget and single-writer filters:
+ * nothing the caller asked Ferni to forget, and with COMMITMENT_SINGLE_WRITER only judged rows.
+ * When the store or the forget list can't be read, the empty shape, never raw docs.
+ */
 async function getCommitmentsForUser(userId: string): Promise<SuperhumanMetrics['commitments']> {
   try {
-    const db = getFirestoreDb();
-    if (!db) {
-      return { total: 0, completed: 0, pending: 0, upcoming: [] };
-    }
-    const commitmentsRef = db.collection('users').doc(userId).collection('commitments');
-    const snapshot = await commitmentsRef.orderBy('createdAt', 'desc').limit(20).get();
-
-    const commitments = snapshot.docs.map((doc: FirebaseFirestore.QueryDocumentSnapshot) =>
-      doc.data()
-    );
-    const completed = commitments.filter((c: any) => c.status === 'completed').length;
-    const pending = commitments.filter((c: any) => c.status === 'pending');
-
+    const [active, completed] = await Promise.all([
+      loadActiveCommitmentsOrThrow(userId),
+      loadCompletedCommitmentsOrThrow(userId),
+    ]);
     return {
-      total: commitments.length,
-      completed,
-      pending: pending.length,
-      upcoming: pending
-        .slice(0, 3)
-        .map((c: any) => c.description || c.text || 'Unnamed commitment'),
+      total: active.length + completed.length,
+      completed: completed.length,
+      pending: active.length,
+      upcoming: active.slice(0, 3).map((c) => c.summary || c.text || 'Unnamed commitment'),
     };
   } catch (error) {
-    log.warn({ error, userId }, 'Failed to fetch commitments');
-    return {
-      total: 0,
-      completed: 0,
-      pending: 0,
-      upcoming: [],
-    };
+    log.warn({ error: String(error), userId }, 'Failed to fetch commitments');
+    return { ...NO_COMMITMENTS, upcoming: [] };
   }
 }
 
@@ -92,7 +93,7 @@ async function getCapacityForUser(userId: string): Promise<SuperhumanMetrics['ca
     if (!db) {
       return { score: 70, trend: 'stable', riskFactors: [] };
     }
-    const wellbeingRef = db.collection('users').doc(userId).collection('wellbeing');
+    const wellbeingRef = db.collection('bogle_users').doc(userId).collection('wellbeing');
     const snapshot = await wellbeingRef.orderBy('timestamp', 'desc').limit(7).get();
 
     if (snapshot.empty) {
@@ -140,7 +141,7 @@ async function getValuesForUser(userId: string): Promise<SuperhumanMetrics['valu
         misalignedAreas: [],
       };
     }
-    const valuesRef = db.collection('users').doc(userId).collection('values');
+    const valuesRef = db.collection('bogle_users').doc(userId).collection('values');
     const snapshot = await valuesRef.limit(1).get();
 
     if (snapshot.empty) {
@@ -173,7 +174,7 @@ async function getNarrativeForUser(userId: string): Promise<SuperhumanMetrics['n
     if (!db) {
       return { currentChapter: 'Your story is being written', recentThemes: [], growthAreas: [] };
     }
-    const narrativeRef = db.collection('users').doc(userId).collection('narrative');
+    const narrativeRef = db.collection('bogle_users').doc(userId).collection('narrative');
     const snapshot = await narrativeRef.orderBy('createdAt', 'desc').limit(1).get();
 
     if (snapshot.empty) {
@@ -206,7 +207,7 @@ async function getDreamsForUser(userId: string): Promise<SuperhumanMetrics['drea
     if (!db) {
       return { active: [], progress: 0 };
     }
-    const dreamsRef = db.collection('users').doc(userId).collection('dreams');
+    const dreamsRef = db.collection('bogle_users').doc(userId).collection('dreams');
     const snapshot = await dreamsRef.where('status', '==', 'active').limit(10).get();
 
     const dreams = snapshot.docs.map((doc: FirebaseFirestore.QueryDocumentSnapshot) => doc.data());

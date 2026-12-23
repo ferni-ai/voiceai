@@ -3,10 +3,10 @@
  *
  * The director writes its notes after Ferni's reply, and they ride the next
  * one (director-notes.ts). So a note about one turn lands on the turn where
- * the caller answers the question Ferni asked in it. On Seth's prod call
- * (2026-10-12) Ferni asked "did you tackle that mail yet?" after a "Hello,
- * hello.", the director wrote "Drop the mail topic and match his slower pace"
- * about the greeting, Seth said "I did.", and Ferni talked about his own
+ * the caller answers the question Ferni asked in it. On a prod call
+ * Ferni asked "did you water those plants yet?" after a "Hello,
+ * hello.", the director wrote "Drop the plants topic and match his slower pace"
+ * about the greeting, the caller said "I did.", and Ferni talked about his own
  * morning instead. The turn shape had also read "I did." as something shared
  * (callerMove's fall-through), which invites a story of Ferni's own.
  *

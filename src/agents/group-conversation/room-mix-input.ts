@@ -20,6 +20,7 @@ import {
 } from 'node:stream/web';
 import { createLogger } from '../../utils/safe-logger.js';
 import { frameRms, mixFrames } from './audio-mix.js';
+import { createRustGroupMixer, type RustGroupMixerHandle } from './rust-group-mixer.js';
 import type { TalkerLedger } from './talker-ledger.js';
 
 const log = createLogger({ module: 'RoomMixInput' });
@@ -77,6 +78,7 @@ interface Track {
 export class RoomMixInput extends voice.AudioInput {
   /** The caller whose call this is; their track is the mix clock. Always `ledger.owner`. */
   private readonly owner: string;
+  private readonly rustMixer: RustGroupMixerHandle | null;
   private readonly tracks = new Map<string, Track>();
   private readonly mixed: ReadableStreamDefaultController<AudioFrame>;
   private attached = true;
@@ -86,6 +88,7 @@ export class RoomMixInput extends voice.AudioInput {
   constructor(private readonly ledger: TalkerLedger) {
     super();
     this.owner = ledger.owner;
+    this.rustMixer = createRustGroupMixer(this.owner);
     let controller: ReadableStreamDefaultController<AudioFrame> | undefined;
     const mixedStream = new ReadableStream<AudioFrame>({
       start: (c) => {
@@ -100,6 +103,18 @@ export class RoomMixInput extends voice.AudioInput {
   /** People other than the owner whose tracks are in the mix. */
   get guests(): string[] {
     return [...this.tracks.keys()].filter((identity) => identity !== this.owner);
+  }
+
+  /** True when zero-copy Rust `NativeGroupMixer` is backing frame mixing & adaptive VAD. */
+  get isUsingRust(): boolean {
+    return this.rustMixer !== null;
+  }
+
+  /** Unambiguous dominant speaker in `[fromMs, toMs)`, using Rust adaptive VAD when active. */
+  dominantSpeaker(fromMs: number, toMs: number): string | null {
+    return this.rustMixer
+      ? this.rustMixer.dominantSpeaker(fromMs, toMs)
+      : this.ledger.dominant(fromMs, toMs);
   }
 
   /**
@@ -188,8 +203,9 @@ export class RoomMixInput extends voice.AudioInput {
       );
     }
     const atMs = mixClock();
-    const parts: Int16Array[] = [ownerFrame.data];
-    this.ledger.note(this.owner, atMs, frameRms(ownerFrame.data));
+    const guestIds: string[] = [];
+    const guestPcms: Int16Array[] = [];
+    const guestNotes: Array<{ id: string; rms: number }> = [];
     for (const [identity, track] of this.tracks) {
       if (identity === this.owner) continue;
       const frame = track.queue.shift();
@@ -201,13 +217,34 @@ export class RoomMixInput extends voice.AudioInput {
           'Room mix guest frame format differs from the owner, mixing it as silence'
         );
       }
-      this.ledger.note(identity, atMs, fits ? frameRms(frame.data) : 0);
-      if (fits) parts.push(frame.data);
+      if (fits) {
+        guestIds.push(identity);
+        guestPcms.push(frame.data);
+        guestNotes.push({ id: identity, rms: frameRms(frame.data) });
+      } else {
+        guestNotes.push({ id: identity, rms: 0 });
+      }
+    }
+    let mixedPcm: Int16Array;
+    if (this.rustMixer) {
+      const { mixedPcm: rustMixed, ownerRms } = this.rustMixer.mixFrame(
+        ownerFrame.data,
+        guestIds,
+        guestPcms,
+        atMs
+      );
+      mixedPcm = rustMixed;
+      this.ledger.note(this.owner, atMs, ownerRms);
+      for (const g of guestNotes) this.ledger.note(g.id, atMs, g.rms);
+    } else {
+      this.ledger.note(this.owner, atMs, frameRms(ownerFrame.data));
+      for (const g of guestNotes) this.ledger.note(g.id, atMs, g.rms);
+      mixedPcm = mixFrames([ownerFrame.data, ...guestPcms]);
     }
     if (!this.attached || this.closed) return;
     this.mixed.enqueue(
       new AudioFrame(
-        mixFrames(parts),
+        mixedPcm,
         ownerFrame.sampleRate,
         ownerFrame.channels,
         ownerFrame.samplesPerChannel

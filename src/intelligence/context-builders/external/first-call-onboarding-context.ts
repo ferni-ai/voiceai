@@ -14,7 +14,6 @@
  */
 
 import {
-  registerContextBuilder,
   createHighInjection,
   createStandardInjection,
   type ContextBuilder,
@@ -362,8 +361,6 @@ If not interested:
 // ============================================================================
 // REGISTER
 // ============================================================================
-
-registerContextBuilder(firstCallOnboardingBuilder);
 
 // ============================================================================
 // EXPORTS

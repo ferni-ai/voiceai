@@ -6,10 +6,10 @@
   },
   "hero": {
     "eyebrow": "Meet Ferni",
-    "headline": "Better than",
-    "headlineAccent": "human.",
+    "headline": "A friend who",
+    "headlineAccent": "actually listens.",
     "subhead": "Finally, someone who actually listens.",
-    "subheadLine2": "And remembers everything.",
+    "subheadLine2": "And remembers what matters.",
     "cta": {
       "primary": "Meet Ferni",
       "secondary": "Call Ferni",
@@ -30,7 +30,7 @@
     "team": {
       "title": "Six Perspectives",
       "tagline": "Six perspectives, one conversation, no referrals.",
-      "description": "Life coach, researcher, communicator, habit expert, planner, and sage—all working together, all aware of your story."
+      "description": "Friend and guide, researcher, communicator, habit expert, planner, and sage—all working together, all aware of your story."
     },
     "understanding": {
       "title": "True Understanding",
@@ -87,9 +87,9 @@
       "cta": "Talk to Ferni",
       "features": [
         "Unlimited conversations",
-        "Talk to Ferni (Life Coach)",
+        "Talk to Ferni (Friend & Guide)",
         "Voice & text",
-        "Full memory — I remember everything"
+        "Memory you can see and correct"
       ]
     },
     "foundingMember": {

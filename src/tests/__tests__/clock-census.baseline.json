@@ -128,9 +128,6 @@
   "src/services/__tests__/ferni-awareness.test.ts": [
     "src/services/intelligence/ferni-awareness.ts#buildFerniAwareness"
   ],
-  "src/services/biometrics/__tests__/biometrics.test.ts": [
-    "src/services/biometrics/index.ts#handleTerraWebhook"
-  ],
   "src/services/biometrics/__tests__/no-fabrication.test.ts": [
     "src/services/biometrics/index.ts#handleTerraWebhook"
   ],
@@ -297,10 +294,6 @@
     "src/speech/adaptive-ssml/temporal-voice.ts#applyTemporalVoice",
     "src/speech/adaptive-ssml/temporal-voice.ts#getTimePeriodName",
     "src/speech/adaptive-ssml/temporal-voice.ts#isLateNight"
-  ],
-  "src/tasks/scheduled/__tests__/marketplace-billing-jobs.test.ts": [
-    "src/tasks/scheduled/marketplace-billing-jobs.ts#runMonthlyRevenueCalculation",
-    "src/tasks/scheduled/marketplace-billing-jobs.ts#runWeeklyUsageReports"
   ],
   "src/tests/agi-features/audit-log.test.ts": [
     "src/services/automation/audit-log.ts#getAuditSummary"

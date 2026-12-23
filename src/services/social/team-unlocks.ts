@@ -1,22 +1,8 @@
 /**
- * Team Unlock System - "Get to Know Ferni First"
- *
- * A relationship-based unlock system where team members become available
- * as your friendship with Ferni deepens. Subscribers get immediate access,
- * but free users can EARN everything through genuine engagement.
- *
- * Philosophy:
- * - In real life, you meet one person, then they introduce their friends
- * - Ferni is your gateway to the team
- * - Trust is earned through conversations, not credit cards
- * - Subscribers skip the wait, but don't get exclusive content
- *
- * Unlock Flow:
- * 1. First Meeting → Ferni only (get to know each other)
- * 2. Getting Started → +Maya (your first teammate!)
- * 3. Building Trust → +Peter (ready for deeper insights)
- * 4. Established → +Alex, Jordan (the whole team)
- * 5. Deep Partnership → +Nayan (the sage, earned through commitment)
+ * Team Unlock System — relationship-based progression unlocking team members
+ * as engagement deepens (First Meeting → Ferni, Getting Started → +Maya,
+ * Building Trust → +Peter, Established → +Alex/Jordan, Deep Partnership → +Nayan).
+ * Subscribers bypass the wait; free users earn full access through engagement.
  */
 
 import { isTeamByNeedEnabled } from '../../config/team-by-need-flag.js';
@@ -253,7 +239,7 @@ export function calculateStreaks(profile: UserProfile | null): {
 // TYPES
 // ============================================================================
 
-export type RelationshipStage =
+type TeamUnlockRelationshipStage =
   'first-meeting' | 'getting-started' | 'building-trust' | 'established' | 'deep-partnership';
 
 export type TeamMemberId =
@@ -265,7 +251,7 @@ export interface TeamMemberUnlock {
   role: string;
   description: string;
   /** When this member unlocks for free users */
-  unlocksAt: RelationshipStage;
+  unlocksAt: TeamUnlockRelationshipStage;
   /** What Ferni says when introducing them */
   introductionMessage: string;
   /** Teaser shown when member is still locked */
@@ -289,7 +275,7 @@ export interface UnlockStatus {
 
 export interface TeamUnlockState {
   /** User's current relationship stage */
-  stage: RelationshipStage;
+  stage: TeamUnlockRelationshipStage;
   /** Subscription tier (subscribers bypass relationship requirements) */
   tier: 'free' | 'friend' | 'partner';
   /** Which team members are unlocked */
@@ -406,7 +392,7 @@ export const TEAM_MEMBERS: TeamMemberUnlock[] = [
  * Maya unlocks at 10 (not 2) so users know Ferni before meeting teammates.
  */
 const STAGE_THRESHOLDS: Record<
-  RelationshipStage,
+  TeamUnlockRelationshipStage,
   {
     minConversations: number;
     minDays: number;
@@ -420,7 +406,7 @@ const STAGE_THRESHOLDS: Record<
   'deep-partnership': { minConversations: 60, minDays: 45, minStreak: 14 },
 };
 
-const STAGE_ORDER: RelationshipStage[] = [
+const STAGE_ORDER: TeamUnlockRelationshipStage[] = [
   'first-meeting',
   'getting-started',
   'building-trust',
@@ -440,7 +426,7 @@ export function calculateRelationshipStage(metrics: {
   daysSinceFirstMeeting: number;
   currentStreak: number;
   longestStreak: number;
-}): RelationshipStage {
+}): TeamUnlockRelationshipStage {
   // Check stages from highest to lowest
   for (let i = STAGE_ORDER.length - 1; i >= 0; i--) {
     const stage = STAGE_ORDER[i];
@@ -462,7 +448,10 @@ export function calculateRelationshipStage(metrics: {
 /**
  * Check if a stage is at or beyond another stage.
  */
-function stageAtOrBeyond(current: RelationshipStage, target: RelationshipStage): boolean {
+function stageAtOrBeyond(
+  current: TeamUnlockRelationshipStage,
+  target: TeamUnlockRelationshipStage
+): boolean {
   return STAGE_ORDER.indexOf(current) >= STAGE_ORDER.indexOf(target);
 }
 
@@ -471,7 +460,7 @@ function stageAtOrBeyond(current: RelationshipStage, target: RelationshipStage):
  */
 export function getTeamMemberUnlockStatus(
   member: TeamMemberUnlock,
-  stage: RelationshipStage,
+  stage: TeamUnlockRelationshipStage,
   tier: 'free' | 'friend' | 'partner',
   metrics?: {
     totalConversations: number;
@@ -546,7 +535,7 @@ function calculateProgress(
   return parts.length ? parts.reduce((sum, p) => sum + p, 0) / parts.length : 1;
 }
 
-function getUnlockHint(stage: RelationshipStage): string {
+function getUnlockHint(stage: TeamUnlockRelationshipStage): string {
   const threshold = STAGE_THRESHOLDS[stage];
 
   switch (stage) {
@@ -737,93 +726,6 @@ export function getUnlockIntroduction(memberId: TeamMemberId): string | null {
 export function getLockedTeaser(memberId: TeamMemberId): string | null {
   const member = TEAM_MEMBERS.find((m) => m.memberId === memberId);
   return member?.teaserMessage ?? null;
-}
-
-// ============================================================================
-// FERNI'S CONTEXTUAL MENTIONS
-// ============================================================================
-
-/**
- * Messages Ferni can use to tease upcoming unlocks naturally in conversation.
- * These should be sprinkled in occasionally, not every time.
- */
-export const UNLOCK_TEASERS = {
-  // When user is close to unlocking Maya (habits)
-  nearMayaUnlock: [
-    "I have this friend Maya who's incredible at habits... once we've talked a couple more times, I want to introduce you.",
-    "You know what? You remind me of someone who'd really click with my friend Maya. She's all about building habits that stick.",
-    "A few more conversations and I'll introduce you to the rest of my team. Maya in particular - she'd love working with you.",
-  ],
-
-  // When user is close to unlocking Peter (data)
-  nearPeterUnlock: [
-    "Peter - he's our data guy - he'd have a field day with what you've been telling me. We're almost at the point where I can bring him in.",
-    "There are patterns in what you're sharing that I think Peter could really illuminate. A few more conversations and I'll make the intro.",
-    "You're ready for some deeper insights. Peter sees things nobody else does. Keep talking to me.",
-  ],
-
-  // When user mentions something a locked member specializes in
-  topicTeaser: {
-    habits: "That's exactly Maya's specialty... stick with me and I'll introduce you.",
-    research:
-      "Peter would have fascinating insights on that... you're getting close to meeting him.",
-    communication:
-      "Alex could transform that conversation for you... a bit more trust and I'll connect you.",
-    planning: "Jordan lives for this kind of planning. Soon you'll meet her.",
-    wisdom:
-      "Nayan... he'd have something profound to say about this. But he only speaks to those who've truly committed.",
-  },
-};
-
-/**
- * Get a contextual teaser about upcoming unlocks.
- * Use sparingly - maybe 10% of conversations.
- */
-export function getContextualUnlockTeaser(state: TeamUnlockState, topic?: string): string | null {
-  // Only tease if there's a next unlock
-  if (!state.nextUnlock) return null;
-
-  // 10% chance to mention
-  if (Math.random() > 0.1) return null;
-
-  const nextMember = state.nextUnlock.member;
-
-  // Check if topic matches the locked member's specialty
-  if (topic) {
-    const topicLower = topic.toLowerCase();
-    if (nextMember.memberId === 'maya-santos' && topicLower.includes('habit')) {
-      return UNLOCK_TEASERS.topicTeaser.habits;
-    }
-    if (
-      nextMember.memberId === 'peter-john' &&
-      (topicLower.includes('data') || topicLower.includes('pattern'))
-    ) {
-      return UNLOCK_TEASERS.topicTeaser.research;
-    }
-    if (nextMember.memberId === 'alex-chen' && topicLower.includes('communicat')) {
-      return UNLOCK_TEASERS.topicTeaser.communication;
-    }
-    if (
-      nextMember.memberId === 'jordan-taylor' &&
-      (topicLower.includes('plan') || topicLower.includes('goal'))
-    ) {
-      return UNLOCK_TEASERS.topicTeaser.planning;
-    }
-  }
-
-  // Generic teasers based on who's next
-  if (nextMember.memberId === 'maya-santos') {
-    return UNLOCK_TEASERS.nearMayaUnlock[
-      Math.floor(Math.random() * UNLOCK_TEASERS.nearMayaUnlock.length)
-    ];
-  }
-  if (nextMember.memberId === 'peter-john') {
-    return UNLOCK_TEASERS.nearPeterUnlock[
-      Math.floor(Math.random() * UNLOCK_TEASERS.nearPeterUnlock.length)
-    ];
-  }
-
-  return null;
 }
 
 // ============================================================================

@@ -22,36 +22,25 @@
 
 import { createLogger } from '../utils/safe-logger.js';
 import { cleanForFirestore } from '../utils/firestore-utils.js';
+import {
+  createDropReceiptCollector,
+  type ContextDropReceipt,
+  type DropReceiptCollector,
+} from './calibration-drop-receipts.js';
 
 const log = createLogger({ module: 'context-outcome-tracker' });
 
-// ============================================================================
-// TYPES
-// ============================================================================
-
-/**
- * A snapshot of which injections were applied for a single turn.
- */
+/** Snapshot of injections applied for a single turn. */
 export interface InjectionSnapshot {
-  /** Session ID */
   sessionId: string;
-  /** Turn number within session */
   turnNumber: number;
-  /** User ID (for cross-session analysis) */
   userId: string;
-  /** Persona active during this turn */
   personaId: string;
-  /** Categories of injections applied */
   categories: string[];
-  /** Total injection count */
   injectionCount: number;
-  /** Sum of priorities (higher = more aggressive injection) */
   totalPriority: number;
-  /** Whether an A/B experiment variant was active */
   experimentVariant?: string;
-  /** Experiment ID if running */
   experimentId?: string;
-  /** Timestamp */
   timestamp: number;
 }
 
@@ -151,10 +140,7 @@ export class ContextOutcomeTracker {
 
   /** User → experiment variant assignments (sticky) */
   private variantAssignments = new Map<string, Map<string, 'control' | 'treatment'>>();
-
-  // ==========================================================================
-  // INITIALIZATION
-  // ==========================================================================
+  private dropReceipts: DropReceiptCollector = createDropReceiptCollector();
 
   async initialize(db: FirebaseFirestore.Firestore): Promise<void> {
     this.db = db;
@@ -287,6 +273,8 @@ export class ContextOutcomeTracker {
       this.recentRecords.shift();
     }
 
+    this.dropReceipts.recordFromOutcome(snapshot, outcome);
+
     // Add to Firestore write buffer
     this.buffer.push(record);
     if (this.buffer.length >= this.BUFFER_SIZE) {
@@ -294,9 +282,13 @@ export class ContextOutcomeTracker {
     }
   }
 
-  // ==========================================================================
-  // ANALYSIS
-  // ==========================================================================
+  getCalibrationDropReceipts(): readonly ContextDropReceipt[] {
+    return this.dropReceipts.getReceipts();
+  }
+
+  clearCalibrationDropReceipts(): void {
+    this.dropReceipts.clear();
+  }
 
   /**
    * Get effectiveness scores for each injection category.

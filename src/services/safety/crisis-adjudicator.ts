@@ -285,10 +285,12 @@ export function createGeminiAdjudicatorGenerate(
 ): CrisisGenerateFn {
   return async (systemPrompt, userContent, signal) => {
     const { getGeminiClient } = await import('../../config/gemini-config.js');
+    const { minimalThinkingFor } = await import('../../config/thinking-defaults.js');
     const client = (await getGeminiClient()) as {
       models: { generateContent: (req: unknown) => Promise<{ text?: string }> };
     } | null;
     if (!client) return '';
+    const thinking = minimalThinkingFor(model);
     const response = await client.models.generateContent({
       model,
       contents: [{ role: 'user', parts: [{ text: userContent }] }],
@@ -297,7 +299,7 @@ export function createGeminiAdjudicatorGenerate(
         temperature: 0,
         maxOutputTokens,
         responseMimeType: 'application/json',
-        thinkingConfig: { thinkingBudget: 0 },
+        ...(thinking ? { thinkingConfig: thinking } : {}),
         abortSignal: signal,
       },
     });

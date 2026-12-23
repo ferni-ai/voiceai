@@ -5,6 +5,7 @@
 // 100-expression system. It handles:
 // - Direct `expression_update` messages
 // - `humanization_signal` events (concern_detected, high_engagement, etc.)
+// - Crisis signals (`crisis_detected`, `emotional_intervention`)
 // - Voice prosody signals
 // - Anticipation signals
 //
@@ -119,6 +120,12 @@ public final class ExpressionEventMapper: Sendable {
 
         case "anticipation_signal":
             return processAnticipationSignal(json)
+
+        case "crisis_detected", "emotional_intervention":
+            return ExpressionResult(
+                expression: .comforting,
+                microExpression: .protective
+            )
 
         default:
             return nil

@@ -8,6 +8,16 @@
 // PROSODY FEATURES
 // ============================================================================
 
+export type ParalinguisticEventKind =
+  'sigh' | 'voice_crack_or_sob' | 'genuine_laugh' | 'nervous_laugh';
+
+export interface ParalinguisticEvent {
+  kind: ParalinguisticEventKind;
+  confidence: number;
+  timestampMs: number;
+  durationMs: number;
+}
+
 /**
  * Prosodic features extracted from audio
  */
@@ -31,8 +41,14 @@ export interface ProsodyFeatures {
   // Voice quality
   jitter: number; // Pitch perturbation (trembling)
   shimmer: number; // Amplitude perturbation
-  breathiness: number; // Harmonic-to-noise ratio
+  breathiness: number; // High-frequency aspiration / HNR-derived breathiness (0-1)
   voiceQuality?: 'clear' | 'breathy' | 'strained' | 'trembling'; // Overall voice quality indicator
+  hnrDb?: number; // Harmonic-to-noise ratio (dB) when measured by Rust DSP
+  f0TremorHz?: number; // Vocal tremor frequency in 3-8 Hz physiological band
+  f0TremorDepth?: number; // Normalized tremor modulation depth (0-1)
+  spectralTiltDb?: number; // Low-vs-high band spectral slope (dB)
+  paralinguisticEvents?: readonly ParalinguisticEvent[]; // Streaming sigh/sob/laugh detections
+  measuredVoiceQuality?: boolean; // True when jitter/shimmer/breathiness were measured (not NATIVE_VOICE_QUALITY defaults)
 
   // Timing
   utteranceDuration: number;

@@ -19,9 +19,9 @@ Ask Ferni "did you call my dad?" a day later and it can't tell you, because what
 
 ## What we measured (prod logs 10-24..10-26, code at main 8722d1236)
 
-**Calls didn't go out.** On 10-26, 11 `callOnBehalf` attempts after an explicit "yes" placed zero calls. "Yeah, go ahead and call." → preview again one second later (18:48:18). Same for "Yes, it's okay with me. Give him a call." (21:46:41) and "Yes, you should." (22:23:14). The yes matcher took the first match ("you" beat "you should"), lacked common yeses, and a refused yes voided the pending call, so Ferni looped. Fix in #2939 (lane 0a).
+**Calls didn't go out.** Explicit yeses to `callOnBehalf` placed no calls: the owner agreed, and Ferni previewed the call again a second later. The yes matcher took the first match ("you" beat "you should"), lacked common yeses, and a refused yes voided the pending call, so Ferni looped. Fix in #2939 (lane 0a).
 
-**Numbers weren't kept.** Dad's number, given at 18:47, was only previewed. Contacts are saved only when a call is placed, and an existing phoneless contact never gets a number (`call-on-behalf.ts`, the `if (contact)` branch). At 22:20: "I don't have a number for Doug". Fix in lane 0b.
+**Numbers weren't kept.** A number the owner gave was only previewed. Contacts are saved only when a call is placed, and an existing phoneless contact never gets a number (`call-on-behalf.ts`, the `if (contact)` branch). Later the same day Ferni said there was no number. Fix in lane 0b.
 
 **Outcomes are forgotten after one mention.** `pending-call-results.ts` reads `on_behalf_calls` from the last 24 h (unified: `background_results`, 48 h), shows them on the first turn only, and marks them delivered when the context is *built*, not when it's spoken. After that, nothing answers "what did mom say?". The `call_history` tool is an alias of `checkvoicemail`, which says "voicemail checking isn't set up yet". `follow_up_actions` is written and never read.
 
@@ -85,7 +85,7 @@ There are about 15 partial records, and two near-ledgers. `ferni_actions` is wri
    Each retirement is its own small PR, and each gets a grep proving it has no live caller.
 5. **First producers, by harm:** on-behalf call at dial time; deferred calls; `callWithPersonaVoice` one-way calls; raw `communication-service` sends; on-behalf texts (including with `ON_BEHALF_TEXT_GUARD=off`); `email-delivery`; direct pushes; Google-created calendar events.
 
-**Email specifically.** An audit of the owner's prod mail, 10-12..10-26, found three attempts: a milestone email (failed), the 10-24 call result (failed, logged as sent), and the 10-25 call result "✓ Talked to my mom for you" (sent, Gmail id recorded only in a log line). Nothing Ferni can read says any email went out or what it said. So:
+**Email specifically.** An audit of the owner's prod mail, 10-12..10-26, found three attempts: a milestone email (failed), the 10-24 call result (failed, logged as sent), and the 10-25 call result (sent, Gmail id recorded only in a log line). Nothing Ferni can read says any email went out or what it said. So:
 - The email record is written at the transport port, `getEmailSender().send`, where every route meets under `EMAIL_PROVIDER=gmail`.
 - The `email-delivery` SendGrid and Resend branches, which bypass the port, are covered too.
 - The record stores channel, provider, messageId, subject, a short body summary, the trigger and the source id, and it records failures as well.
@@ -107,8 +107,8 @@ Cloud Tasks (a timed task per wake, named by `idemKey`) is the upgrade if per-mi
 
 The call keeps a non-owner session identity, so the person Ferni is talking to never gets the owner's memories or tools. That's a safety property, and we keep it.
 
-But "blank" was wrong too. When mom asked "does he have you do this every Sunday?", Ferni had nothing to say. So the call agent gets a **scoped call brief**, built from the dispatch and the ledger:
-- who it's calling for, and the relationship ("Seth's mom");
+But "blank" was wrong too. When the person called asked about earlier calls, Ferni had nothing to say. So the call agent gets a **scoped call brief**, built from the dispatch and the ledger:
+- who it's calling for, and the relationship ("Sam's mom");
 - why;
 - the last few ledger records *with this contact*: when Ferni last called, what she said, and anything she asked to pass on.
 
@@ -116,14 +116,14 @@ It gets nothing else: no other contacts, no owner facts, no tools that read the 
 
 What changes is *where results land*:
 - Every writer that today keys on `onbehalf:*` is gated off (`isMemberIdentity`).
-- The call's outcome and what the other person said become the ledger record's `outcome` under the owner, plus a fact attributed to that contact ("Mom said she's going to church Sunday"), reported speech, never instructions.
+- The call's outcome and what the other person said become the ledger record's `outcome` under the owner, plus a fact attributed to that contact ("Mom said the parcel came"), reported speech, never instructions.
 
 Contract: zero new `onbehalf:*` documents after a test call.
 
 ### 5. Recall reads the ledger
 
 - **A `recallActivity` tool** answers "did you call my dad?", "what did mom say?", "why did you email me?" and "what's still open?" by person, time and status. It replaces the dead `call_history` alias.
-- **Stop burning results.** `pending-call-results.ts:223` marks a result delivered when the context is *built*. On 10-24 a result was burned in a two-turn hang-up session. On 10-25 it was marked delivered at 15:54:41 while Ferni told the owner "No, I haven't placed that call yet", 53 minutes after emailing him that it had. Lane 5 records `told` only when Ferni says it. Lane 0g's status lookup already ignores the flag.
+- **Stop burning results.** `pending-call-results.ts:223` marks a result delivered when the context is *built*. One result was burned in a two-turn hang-up session. Another was marked delivered while Ferni told the owner the call hadn't been placed, after emailing that it had. Lane 5 records `told` only when Ferni says it. Lane 0g's status lookup already ignores the flag.
 - **Session start** includes a short open-items summary (scheduled, in progress, outcomes not yet told), with no 24 h or deliver-once cut-off. An item leaves the summary when it's closed and told, not when the context was built. `told` is recorded when Ferni actually says it.
 - **Honesty:** Ferni says "done" only when the ledger says done, and "scheduled for 9 AM because of call hours" when it's deferred. This extends `call-status`, which already refuses to claim outcomes it doesn't know.
 
@@ -134,7 +134,7 @@ From the verifier's "human gaps" list (seen in Seth's 10-24..10-26 calls, or con
 - **Now or later.** Today the call-hours guard silently moves an out-of-hours call to the next opening ("I'll call later today at 9:00 AM their time"). Ferni decides for you. Instead, Ferni asks: "It's 10:40 PM for your mom. Call now anyway, or first thing tomorrow at 9?" The guard still never dials out of hours without that explicit "now". The ledger records the choice and the reason.
 - **Live updates in the app.** Ringing, answered, voicemail, ended, and a one-line "she says hi" summary, pushed to the requesting session (the existing data-channel path in `call-result-capture.ts`) and to the iOS Live Activity and app. Each update is a ledger event, so the app and recall can never disagree.
 - **Stepping in.** Mid-call, the owner can relay a line ("tell her I love her"), ask Ferni to wrap up, or end the call. The relay goes through the call's control channel as reported speech from the owner, never as an instruction to the callee's agent. Ending is immediate. Taking over (bridging the owner onto the line) is a later step and needs a design note.
-- **The obvious follow-up.** After the call, if the other person asked for something ("tell Seth to call me back"), Ferni offers it: "Your mom asked you to call her back. Want me to remind you tonight, or call her Sunday?" A yes becomes a new ledger record linked as a follow-up. A missed call's next-day retry (`CALL_FOLLOWTHROUGH`) becomes a ledger follow-up too, instead of a separate system.
+- **The obvious follow-up.** After the call, if the other person asked for something ("tell Sam to call me back"), Ferni offers it: "Your mom asked you to call her back. Want me to remind you tonight, or call her Sunday?" A yes becomes a new ledger record linked as a follow-up. A missed call's next-day retry (`CALL_FOLLOWTHROUGH`) becomes a ledger follow-up too, instead of a separate system.
 
 ## 6. A real recall measurement
 
@@ -147,11 +147,11 @@ Every lane ships behind its own flag, default **off**, on for Seth first (cohort
 
 | Lane | Delivers | Contract the verifier checks | Depends on |
 |---|---|---|---|
-| **0a** (#2939) | Yes-matcher fix | Seth's three real 10-26 replies place the call. A 40+ held-out set has zero false accepts (call or text pending). No re-preview loop. | none |
+| **0a** (#2939) | Yes-matcher fix | Three plain spoken yeses place the call. A 40+ held-out set has zero false accepts (call or text pending). No re-preview loop. | none |
 | **0b** | Save a contact's number when the owner says it | The number is given, the session ends with no yes, and the next session finds it. A phoneless contact gets the number. A different number is never silently overwritten. Nothing is saved from `onbehalf:*`. | none |
 | 0c–e | #2942 (details drift between preview and yes), #2943 (76 s with no tool call after "Yes."), #2944 (question joined into the yes) | Each fix comes with a replay of its timestamped turns. | none |
-| 0f | Dead air at 22:25 ("Ferni?" ×4, "It's not a crisis", no reply) | Root cause from the logs, plus a replay that gets a spoken reply within the dead-air gate. | none |
-| 0g | "Did you call my dad?" at 21:46 got a fresh offer to call | Until lane 5 lands, `call-status` answers from `on_behalf_calls`/`deferred_calls`: "not yet, here's why", never a fresh offer when one is pending or done. | none |
+| 0f | Dead air late in a call (several lines, no reply) | Root cause from the logs, plus a replay that gets a spoken reply within the dead-air gate. | none |
+| 0g | "Did you call my dad?" got a fresh offer to call | Until lane 5 lands, `call-status` answers from `on_behalf_calls`/`deferred_calls`: "not yet, here's why", never a fresh offer when one is pending or done. | none |
 | **1** Ledger core | Schema, `recordActivity`, events, parser, erase + export | Every write bumps the revision exactly once, and a stale revision is refused. Erase removes it, export includes it. A mutation drops the write and turns tests red. | plan |
 | **2** Producers | Calls (prepare, confirm, place, outcome), deferred calls, texts, email, reminders, follow-through, errands | Every send path writes the ledger in its own transaction. The grep shows a live caller per path. A send with no record turns its test red. | 1 |
 | **3** Durable steps | Errand waker job + runners; deferred-call lease and provider check | Kill the worker mid-step and the step runs exactly once. A crash after claim never redials. | 1 |

@@ -1,52 +1,26 @@
-/**
- * Conversation History UI
- *
- * A centered floating modal for viewing past conversations.
- * Shows session summaries, insights learned, and mood trends.
- *
- * DESIGN SYSTEM COMPLIANCE:
- * - All colors use CSS variables from tokens.css
- * - All spacing uses --space-* or --ma-* tokens
- * - All animations use DURATION/EASING from animation-constants.ts
- * - Centered floating modal matches Menu/Predictions treatment
- * - Respects prefers-reduced-motion
- */
+/** Conversation History UI - Centered floating modal for viewing and continuing past conversations. */
 
-import { formatDate as formatLocaleDate, t } from '../i18n/index.js';
-import { tp } from '../i18n/plural.js';
+import { t } from '../i18n/index.js';
 import { DURATION, EASING, STAGGER, prefersReducedMotion } from '../config/animation-constants.js';
-import { teaserPreview } from './teaser-preview.ui.js';
 import { createEmptyState } from './components/empty-state.js';
+import {
+  escapeHistoryHtml,
+  favoriteToShow,
+  formatHistoryDuration,
+  HISTORY_DETAIL_STYLES,
+  renderExpandedSessionDetails,
+  renderHistorySessionCard,
+  type ConversationHistoryData,
+  type ConversationSession,
+  type ConversationSessionDetail,
+} from './conversation-history-detail.js';
 
-// ============================================================================
-// TYPES
-// ============================================================================
-
-export interface ConversationSession {
-  id: string;
-  date: string;
-  personaId: string;
-  personaName: string;
-  duration: number; // minutes
-  messageCount: number;
-  mood?: 'sunny' | 'partly-cloudy' | 'cloudy' | 'rainy' | 'stormy';
-  insights: string[];
-  highlights: string[];
-  topicsDiscussed: string[];
-}
-
-export interface ConversationHistoryData {
-  sessions: ConversationSession[];
-  totalSessions: number;
-  totalMinutes: number;
-  favoritePersona?: string;
-  insightCount: number;
-}
-
+export type { ConversationHistoryData, ConversationSession, ConversationSessionDetail };
 export interface ConversationHistoryUICallbacks {
   onClose?: () => void;
-  onSessionClick?: (sessionId: string) => void;
+  onSessionClick?: (sessionId: string) => void | Promise<ConversationSessionDetail | null | undefined>;
   onPersonaClick?: (personaId: string) => void;
+  onContinueConversation?: (session: ConversationSession) => void;
 }
 
 // ============================================================================
@@ -97,6 +71,10 @@ class ConversationHistoryUI {
   private callbacks: ConversationHistoryUICallbacks = {};
   private styleElement: HTMLStyleElement | null = null;
   private isVisible = false;
+  private currentData: ConversationHistoryData | null = null;
+  private expandedSessionId: string | null = null;
+  private sessionDetails = new Map<string, ConversationSessionDetail>();
+  private loadingDetailId: string | null = null;
 
   private escapeHandler = (e: KeyboardEvent) => {
     if (e.key === 'Escape' && this.isVisible) {
@@ -239,6 +217,8 @@ class ConversationHistoryUI {
 
   private renderContent(data: ConversationHistoryData): void {
     if (!this.panel) return;
+    this.currentData = data;
+    this.expandedSessionId = null;
 
     this.panel.innerHTML = `
       <div class="history__backdrop"></div>
@@ -251,7 +231,7 @@ class ConversationHistoryUI {
             <span class="history__stat-label">${t('conversationHistory.sessions')}</span>
           </div>
           <div class="history__stat">
-            <span class="history__stat-value">${this.formatDuration(data.totalMinutes)}</span>
+            <span class="history__stat-value">${formatHistoryDuration(data.totalMinutes)}</span>
             <span class="history__stat-label">${t('conversationHistory.totalTime')}</span>
           </div>
           <div class="history__stat">
@@ -260,7 +240,7 @@ class ConversationHistoryUI {
           </div>
         </div>
 
-        ${data.favoritePersona ? `
+        ${favoriteToShow(data) ? `
           <div class="history__favorite-persona">
             <span class="history__favorite-icon">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -269,76 +249,111 @@ class ConversationHistoryUI {
             </span>
             <span class="history__favorite-text">
               <span class="history__favorite-label">${t('conversationHistory.mostConnectedWith')}</span>
-              <span class="history__favorite-name">${this.escapeHtml(data.favoritePersona)}</span>
+              <span class="history__favorite-name">${escapeHistoryHtml(favoriteToShow(data) ?? '')}</span>
             </span>
           </div>
         ` : ''}
 
         <div class="history__sessions" tabindex="0" role="region" aria-label="${t('conversationHistory.sessionsRegion')}">
-          ${data.sessions.length > 0 
-            ? data.sessions.map((s, i) => this.renderSession(s, i, data.favoritePersona)).join('')
-            : this.renderEmptyState()
+          ${data.sessions.length > 0
+            ? data.sessions.map((s, i) => renderHistorySessionCard(s, i, MOOD_ICONS, favoriteToShow(data) ? data.favoritePersona : undefined)).join('')
+            : ''
           }
         </div>
       </div>
     `;
 
+    if (data.sessions.length === 0) {
+      const sessionsContainer = this.panel.querySelector('.history__sessions');
+      if (sessionsContainer) {
+        sessionsContainer.appendChild(
+          createEmptyState('conversation-history', {
+            actionLabel: t('emptyState.talkToFerni'),
+            onAction: () => {
+              this.hide();
+              window.dispatchEvent(
+                new CustomEvent('ferni:start-conversation', {
+                  detail: { personaId: 'ferni' },
+                })
+              );
+            },
+          })
+        );
+      }
+    }
+
     // Bind close button
     const closeBtn = this.panel.querySelector('.history__close');
     closeBtn?.addEventListener('click', () => this.hide());
-    
+
     // Close on backdrop click
     const backdrop = this.panel.querySelector('.history__backdrop');
     backdrop?.addEventListener('click', () => this.hide());
 
     // Bind session clicks
     this.panel.querySelectorAll('.history__session').forEach((el) => {
-      el.addEventListener('click', () => {
+      el.addEventListener('click', (event) => {
+        if ((event.target as HTMLElement | null)?.closest('.history__continue-btn')) return;
         const sessionId = el.getAttribute('data-session');
         if (sessionId) {
-          this.callbacks.onSessionClick?.(sessionId);
+          void this.toggleSessionDetail(sessionId);
         }
       });
     });
   }
 
-  private renderSession(session: ConversationSession, index: number, favoritePersona?: string): string {
-    const moodIcon = session.mood ? MOOD_ICONS[session.mood] || '' : '';
-    const delay = index * STAGGER.NORMAL;
-    const date = new Date(session.date);
-    const formattedDate = this.formatDate(date);
-    const insightPreview = session.insights[0] || session.highlights?.[0] || t('conversationHistory.noInsights');
-    const isFavorite = favoritePersona && session.personaName.toLowerCase() === favoritePersona.toLowerCase();
+  private async toggleSessionDetail(sessionId: string): Promise<void> {
+    if (!this.panel || !this.currentData) return;
 
-    return `
-      <article class="history__session ${isFavorite ? 'history__session--favorite' : ''}" data-session="${this.escapeHtml(session.id)}" style="--session-delay: ${delay}ms">
-        <div class="history__session-header">
-          <div class="history__session-persona ${isFavorite ? 'history__session-persona--favorite' : ''}" data-persona="${this.escapeHtml(session.personaId)}">
-            ${session.personaName.slice(0, 2).toUpperCase()}
-            ${isFavorite ? `<span class="history__favorite-badge" title="${t('conversationHistory.yourFavorite')}">★</span>` : ''}
-          </div>
-          <div class="history__session-meta">
-            <span class="history__session-name">${this.escapeHtml(session.personaName)}</span>
-            <span class="history__session-date">${formattedDate}</span>
-          </div>
-          ${moodIcon ? `<div class="history__session-mood">${moodIcon}</div>` : ''}
-        </div>
-        <div class="history__session-body">
-          <p class="history__session-insight">"${this.escapeHtml(insightPreview)}"</p>
-          <div class="history__session-stats">
-            <span>${t('conversationHistory.minutes', { count: session.duration })}</span>
-            <span>·</span>
-            <span>${tp('conversationHistory.messageCount', session.messageCount)}</span>
-            ${session.insights.length > 0 ? `<span>·</span><span>${tp('conversationHistory.insightCount', session.insights.length)}</span>` : ''}
-          </div>
-        </div>
-        ${session.topicsDiscussed.length > 0 ? `
-          <div class="history__session-topics">
-            ${session.topicsDiscussed.slice(0, 3).map((topic) => `<span class="history__topic">${this.escapeHtml(topic)}</span>`).join('')}
-          </div>
-        ` : ''}
-      </article>
-    `;
+    if (this.expandedSessionId === sessionId) {
+      this.expandedSessionId = null;
+      this.updateExpandedSessionDom();
+      return;
+    }
+
+    this.expandedSessionId = sessionId;
+    const hasCached = this.sessionDetails.has(sessionId);
+    if (!hasCached && this.callbacks.onSessionClick) {
+      this.loadingDetailId = sessionId;
+      this.updateExpandedSessionDom();
+      try {
+        const detail = await this.callbacks.onSessionClick(sessionId);
+        if (detail) {
+          this.sessionDetails.set(sessionId, detail);
+        }
+      } catch {
+        // Graceful fallback to the already-loaded session summary
+      } finally {
+        if (this.loadingDetailId === sessionId) {
+          this.loadingDetailId = null;
+        }
+      }
+    }
+
+    this.updateExpandedSessionDom();
+  }
+
+  private updateExpandedSessionDom(): void {
+    if (!this.panel || !this.currentData) return;
+    renderExpandedSessionDetails({
+      panel: this.panel,
+      sessions: this.currentData.sessions,
+      expandedSessionId: this.expandedSessionId,
+      loadingDetailId: this.loadingDetailId,
+      sessionDetails: this.sessionDetails,
+      onContinue: (session) => {
+        if (this.callbacks.onContinueConversation) {
+          this.callbacks.onContinueConversation(session);
+        } else {
+          this.hide();
+          window.dispatchEvent(
+            new CustomEvent('ferni:start-conversation', {
+              detail: { personaId: session.personaId || 'ferni', threadId: session.id },
+            })
+          );
+        }
+      },
+    });
   }
 
   private renderHeader(): string {
@@ -355,32 +370,6 @@ class ConversationHistoryUI {
     `;
   }
 
-  private renderEmptyState(): string {
-    // Use brand-compliant empty state with warm, encouraging copy
-    const emptyState = createEmptyState('conversation-history');
-    return emptyState.outerHTML;
-  }
-
-  private formatDuration(minutes: number): string {
-    if (minutes < 60) return t('conversationHistory.durationMinutes', { minutes });
-    const hours = Math.floor(minutes / 60);
-    const mins = minutes % 60;
-    return mins > 0
-      ? t('conversationHistory.durationHoursMinutes', { hours, minutes: mins })
-      : t('conversationHistory.durationHours', { hours });
-  }
-
-  private formatDate(date: Date): string {
-    const now = new Date();
-    const diffDays = Math.floor((now.getTime() - date.getTime()) / (1000 * 60 * 60 * 24));
-    
-    if (diffDays === 0) return t('common.today');
-    if (diffDays === 1) return t('common.yesterday');
-    if (diffDays < 7) return t('common.daysAgo', { count: diffDays });
-
-    return formatLocaleDate(date, { month: 'short', day: 'numeric' });
-  }
-
   private animateSessionsIn(): void {
     const sessions = this.panel?.querySelectorAll('.history__session');
     sessions?.forEach((el, i) => {
@@ -394,12 +383,6 @@ class ConversationHistoryUI {
         htmlEl.style.transform = 'translateY(0)';
       }, i * STAGGER.NORMAL + DURATION.NORMAL);
     });
-  }
-
-  private escapeHtml(text: string): string {
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
   }
 
   private injectStyles(): void {
@@ -654,6 +637,8 @@ class ConversationHistoryUI {
         color: var(--color-text-secondary);
         border-radius: var(--radius-full);
       }
+
+      ${HISTORY_DETAIL_STYLES}
 
       /* ========================================================================
          FAVORITE PERSONA

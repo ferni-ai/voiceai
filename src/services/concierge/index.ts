@@ -18,6 +18,7 @@ export { discoverBusinesses } from './discovery/google-places.js';
 
 // Outreach executors
 export { PhoneCaller } from './outreach/phone-caller.js';
+export { registerConciergeCallInitiator } from './outreach/live-call-bridge.js';
 export { EmailSender } from './outreach/email-sender.js';
 export { SmsSender } from './outreach/sms-sender.js';
 

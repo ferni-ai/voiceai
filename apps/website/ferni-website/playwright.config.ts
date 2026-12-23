@@ -8,7 +8,7 @@ import { defineConfig } from '@playwright/test';
  */
 export default defineConfig({
   testDir: '../../../e2e',
-  testMatch: ['night-ink-website.spec.ts', 'website-dark-contrast.spec.ts', 'website-consent.spec.ts', 'website-what-ferni-is.spec.ts'],
+  testMatch: ['night-ink-website.spec.ts', 'website-dark-contrast.spec.ts', 'website-painted-contrast.spec.ts', 'website-consent.spec.ts', 'website-what-ferni-is.spec.ts', 'website-motion.spec.ts', 'website-hero.spec.ts', 'website-visit-memory.spec.ts', 'website-published-pages.spec.ts', 'website-calm-band.spec.ts', 'website-mobile-menu.spec.ts', 'website-fonts.spec.ts', 'website-a11y.spec.ts', 'website-voice-orb.spec.ts'],
   forbidOnly: !!process.env.CI,
   workers: 2,
   reporter: 'line',

@@ -1,0 +1,30 @@
+{
+  "exported": [
+    "DeepUnderstandingBundle",
+    "deleteDeepUnderstandingProfiles",
+    "exportDeepUnderstandingBundle",
+    "holdUntilReloaded",
+    "importDeepUnderstandingBundle",
+    "loadDeepUnderstandingProfiles",
+    "onSessionEnd",
+    "onSessionStart",
+    "periodicSync",
+    "saveDeepUnderstandingProfiles"
+  ],
+  "screened": [
+    "DeepUnderstandingBundle",
+    "deleteDeepUnderstandingProfiles",
+    "exportDeepUnderstandingBundle",
+    "importDeepUnderstandingBundle",
+    "loadDeepUnderstandingProfiles",
+    "saveDeepUnderstandingProfiles"
+  ],
+  "previouslyScreened": [
+    "DeepUnderstandingBundle",
+    "deleteDeepUnderstandingProfiles",
+    "exportDeepUnderstandingBundle",
+    "importDeepUnderstandingBundle",
+    "loadDeepUnderstandingProfiles",
+    "saveDeepUnderstandingProfiles"
+  ]
+}

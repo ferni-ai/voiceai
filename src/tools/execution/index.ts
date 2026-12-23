@@ -147,3 +147,16 @@ export {
   TIME_MODIFIERS,
   TOOL_SEMANTICS,
 } from './semantic-tool-presence.js';
+
+// ============================================================================
+// SPECULATIVE READ-ONLY PREFETCH & UNIFIED VOICE TOOL RUNTIME (Wave 5D)
+// ============================================================================
+
+export {
+  createSpeculativePrefetcher,
+  isSpeculativePrefetchEligible,
+  SPECULATIVE_PREFETCH_MIN_CONFIDENCE,
+  SPECULATIVE_PREFETCH_TTL_MS,
+} from './speculative-prefetch.js';
+
+export { createVoiceToolRuntime, type PresenceCue } from './voice-tool-runtime.js';

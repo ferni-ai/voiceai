@@ -77,9 +77,11 @@ export function providerOf(argv: readonly string[], env = process.env): RunProvi
 export function depsOf(
   model: ModelProvider,
   budget: number,
-  env: Record<string, string | undefined> = process.env
+  env: Record<string, string | undefined> = process.env,
+  opts: { semantic?: boolean } = {}
 ): StageDeps {
   const noLedger = { save: async () => undefined, recent: async () => [] };
+  const semantic = opts.semantic ?? env.SEMANTIC_RECALL === 'on';
   return {
     model,
     budget,
@@ -105,7 +107,7 @@ export function depsOf(
         },
         ledgerStore: noLedger,
         checkIns: async () => [],
-        semantic: false,
+        semantic,
       });
       await recall.ready;
       return recall.noteFor(ask);

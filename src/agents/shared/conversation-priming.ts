@@ -238,10 +238,8 @@ export interface ContextPruningConfig {
   enabled: boolean;
 }
 
-/**
- * A conversation turn for pruning analysis.
- */
-export interface ConversationTurn {
+/** A conversation turn for pruning analysis. */
+interface PrunableTurn {
   role: 'user' | 'assistant' | 'system' | 'tool';
   content: string;
   /** Index in original conversation */
@@ -259,9 +257,9 @@ export interface ConversationTurn {
  */
 export interface PruningResult {
   /** Turns to keep */
-  keptTurns: ConversationTurn[];
+  keptTurns: PrunableTurn[];
   /** Turns that were pruned */
-  prunedTurns: ConversationTurn[];
+  prunedTurns: PrunableTurn[];
   /** Whether pruning was applied */
   wasApplied: boolean;
   /** Reason for pruning */
@@ -296,7 +294,7 @@ function estimateTokens(content: string): number {
 /**
  * Check if a turn contains a successful JSON tool call.
  */
-function hasJsonToolCall(turn: ConversationTurn): boolean {
+function hasJsonToolCall(turn: PrunableTurn): boolean {
   return turn.role === 'assistant' && JSON_TOOL_CALL_PATTERN.test(turn.content);
 }
 
@@ -331,7 +329,7 @@ function hasJsonToolCall(turn: ConversationTurn): boolean {
  * ```
  */
 export function pruneConversationContext(
-  turns: ConversationTurn[],
+  turns: PrunableTurn[],
   config: ContextPruningConfig = DEFAULT_PRUNING_CONFIG
 ): PruningResult {
   const result: PruningResult = {
@@ -374,11 +372,11 @@ export function pruneConversationContext(
   );
 
   // Categorize turns
-  const systemTurns: ConversationTurn[] = [];
-  const primingTurns: ConversationTurn[] = [];
-  const toolCallTurns: ConversationTurn[] = [];
-  const recentTurns: ConversationTurn[] = [];
-  const middleTurns: ConversationTurn[] = [];
+  const systemTurns: PrunableTurn[] = [];
+  const primingTurns: PrunableTurn[] = [];
+  const toolCallTurns: PrunableTurn[] = [];
+  const recentTurns: PrunableTurn[] = [];
+  const middleTurns: PrunableTurn[] = [];
 
   // Identify turn categories
   turns.forEach((turn, idx) => {
@@ -462,7 +460,7 @@ export function pruneConversationContext(
  * @returns Whether pruning should be applied
  */
 export function shouldPruneContext(
-  turns: ConversationTurn[],
+  turns: PrunableTurn[],
   config: ContextPruningConfig = DEFAULT_PRUNING_CONFIG
 ): { shouldPrune: boolean; reason: string } {
   if (!config.enabled) {
@@ -495,10 +493,7 @@ export function shouldPruneContext(
  * @param primingCount - Number of priming turns that were added
  * @returns Turns with priming flags set
  */
-export function markPrimingTurns(
-  turns: ConversationTurn[],
-  primingCount: number
-): ConversationTurn[] {
+export function markPrimingTurns(turns: PrunableTurn[], primingCount: number): PrunableTurn[] {
   // Priming turns are added after system prompt, so they're at indices 1 through primingCount
   return turns.map((turn, idx) => {
     // Skip system prompt (index 0)

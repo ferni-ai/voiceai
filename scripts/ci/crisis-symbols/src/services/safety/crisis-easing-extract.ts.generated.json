@@ -1,0 +1,48 @@
+{
+  "exported": [
+    "BENIGN",
+    "BenignContext",
+    "DISTRESS",
+    "EASING_EXTRACT_PROMPT",
+    "EasingAbout",
+    "EasingAnomaly",
+    "EasingFacts",
+    "EasingRead",
+    "METHOD",
+    "MIN_BENIGN_SHARE",
+    "PREPARATION",
+    "parseExtraction",
+    "readEasingFacts",
+    "verifyExtraction"
+  ],
+  "screened": [
+    "BENIGN",
+    "BenignContext",
+    "EASING_EXTRACT_PROMPT",
+    "EasingAbout",
+    "EasingAnomaly",
+    "EasingFacts",
+    "EasingRead",
+    "METHOD",
+    "MIN_BENIGN_SHARE",
+    "PREPARATION",
+    "parseExtraction",
+    "readEasingFacts",
+    "verifyExtraction"
+  ],
+  "previouslyScreened": [
+    "BENIGN",
+    "BenignContext",
+    "EASING_EXTRACT_PROMPT",
+    "EasingAbout",
+    "EasingAnomaly",
+    "EasingFacts",
+    "EasingRead",
+    "METHOD",
+    "MIN_BENIGN_SHARE",
+    "PREPARATION",
+    "parseExtraction",
+    "readEasingFacts",
+    "verifyExtraction"
+  ]
+}

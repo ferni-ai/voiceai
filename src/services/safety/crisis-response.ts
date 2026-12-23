@@ -71,22 +71,26 @@ export interface CrisisResponseContext {
 // CRISIS RESOURCES
 // ============================================================================
 
+/** Listed under more than one crisis type: the same object everywhere, never a copy. */
+const LIFELINE_988: CrisisResource = {
+  name: '988 Suicide & Crisis Lifeline',
+  description: 'Free, confidential support 24/7',
+  phone: '988',
+  text: 'Text 988',
+  chat: 'https://988lifeline.org/chat',
+  available: '24/7',
+};
+const CRISIS_TEXT_LINE: CrisisResource = {
+  name: 'Crisis Text Line',
+  description: 'Text with a trained crisis counselor',
+  text: 'Text HOME to 741741',
+  available: '24/7',
+};
+
 export const CRISIS_RESOURCES: Record<CrisisType, CrisisResource[]> = {
   suicidal_ideation: [
-    {
-      name: '988 Suicide & Crisis Lifeline',
-      description: 'Free, confidential support 24/7',
-      phone: '988',
-      text: 'Text 988',
-      chat: 'https://988lifeline.org/chat',
-      available: '24/7',
-    },
-    {
-      name: 'Crisis Text Line',
-      description: 'Text with a trained crisis counselor',
-      text: 'Text HOME to 741741',
-      available: '24/7',
-    },
+    LIFELINE_988,
+    CRISIS_TEXT_LINE,
     {
       name: 'International Association for Suicide Prevention',
       description: 'Find resources in your country',
@@ -143,12 +147,19 @@ export const CRISIS_RESOURCES: Record<CrisisType, CrisisResource[]> = {
     },
   ],
 
+  // 911 first: the Eldercare Locator is a referral line whose own pages state no 24/7 (#4910).
   elder_abuse: [
+    {
+      name: '911',
+      description: 'if someone is in danger right now',
+      phone: '911',
+      available: 'For emergencies',
+    },
     {
       name: 'Eldercare Locator',
       description: 'Connect with local services for older adults',
       phone: '1-800-677-1116',
-      available: '24/7',
+      available: 'Call for hours',
     },
     {
       name: 'Adult Protective Services',
@@ -182,12 +193,7 @@ export const CRISIS_RESOURCES: Record<CrisisType, CrisisResource[]> = {
       text: 'Text 988',
       available: '24/7',
     },
-    {
-      name: 'Crisis Text Line',
-      description: 'Text with a trained crisis counselor',
-      text: 'Text HOME to 741741',
-      available: '24/7',
-    },
+    CRISIS_TEXT_LINE,
   ],
 
   panic_attack: [
@@ -224,14 +230,15 @@ export const CRISIS_RESOURCES: Record<CrisisType, CrisisResource[]> = {
   ],
 
   eating_disorder_crisis: [
+    LIFELINE_988,
     {
-      name: 'National Eating Disorders Association Helpline',
-      description: 'Support and treatment resources',
-      phone: '1-800-931-2237',
-      text: 'Text NEDA to 741741',
-      available: 'M-Th 11am-9pm, F 11am-5pm ET',
+      name: 'National Alliance for Eating Disorders Helpline',
+      description: 'Licensed eating-disorder therapists: referral and support, not crisis',
+      phone: '1-866-662-1235',
+      available: 'M-F 9am-7pm ET',
       specialization: ['eating disorders', 'anorexia', 'bulimia', 'binge eating'],
     },
+    CRISIS_TEXT_LINE,
   ],
 
   sexual_assault: [
@@ -425,13 +432,18 @@ export function generateCrisisResponse(context: CrisisResponseContext): CrisisRe
 }
 
 /**
- * Format a resource for voice delivery (natural speech)
+ * Format a resource for voice delivery (natural speech). The number goes out as written:
+ * crisis-line-speech.ts makes TTS say 988 as "nine eight eight". A bare number (911) is said
+ * with its condition and no hours: "You can call 911 if someone is in danger right now."
  */
 function formatResourceForVoice(resource: CrisisResource): string {
+  if (resource.phone && resource.phone === resource.name) {
+    return `You can call ${resource.phone} ${resource.description}.`;
+  }
   const parts: string[] = [];
 
   if (resource.phone) {
-    parts.push(`You can call ${resource.name} at ${formatPhoneForVoice(resource.phone)}`);
+    parts.push(`You can call ${resource.name} at ${resource.phone}`);
   } else if (resource.text) {
     parts.push(`You can text them: ${resource.text}`);
   }
@@ -441,23 +453,6 @@ function formatResourceForVoice(resource: CrisisResource): string {
   }
 
   return parts.join('. ') + '.';
-}
-
-/**
- * Format phone number for natural voice reading
- */
-function formatPhoneForVoice(phone: string): string {
-  // Written as 988; crisis-line-speech.ts makes TTS say it as "nine eight eight"
-  if (phone === '988') {
-    return '988';
-  }
-
-  // 1-800 numbers - read naturally
-  if (phone.startsWith('1-800')) {
-    return phone; // Let TTS handle it
-  }
-
-  return phone;
 }
 
 /**

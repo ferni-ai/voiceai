@@ -1,0 +1,177 @@
+/**
+ * Per-Session Frontier v5 Rust Frame Hub.
+ *
+ * Fans each live `PerceptionFrameReport` from `session-gate.ts` into:
+ * 1. Latest Rust turn-state (`hasTrailingInhale`, `vapEndProb`) for `PREEMPTIVE_SUBSECOND_BRIDGE`
+ * 2. `BreathValleyBackchannelArbiter` (`RUST_BREATH_VALLEY_BACKCHANNEL`). It stays silent while
+ *    the call has crisis risk (crisisRiskThisCall): no breath token over a crisis.
+ * 3. `AudioProsodySubtextTracker` (`AUDIO_DIRECT_PROSODY_VECTOR`)
+ *
+ * WeakMap-keyed on the LiveKit `AgentSession` object so teardown is leak-free.
+ *
+ * @module agents/multi-agent/frontier-v5-frame-hub
+ */
+
+import type { Env } from '../../config/env-flag.js';
+import { crisisRiskThisCall } from '../../services/safety/index.js';
+import type { PerceptionFrameReport } from '../../speech/turn-taking/index.js';
+import { createLogger } from '../../utils/safe-logger.js';
+import {
+  AudioProsodySubtextTracker,
+  audioDirectProsodyVectorOn,
+  clearSessionProsodySubtext,
+  recordSessionProsodySubtext,
+} from './audio-prosody-subtext.js';
+import {
+  BreathValleyBackchannelArbiter,
+  rustBreathValleyBackchannelOn,
+} from './breath-valley-backchannel.js';
+import { queueSessionMicroBackchannel } from './duplex-living-dsp.js';
+import { isVoiceprintNonOwnerActive } from './room-voiceprint-tracker.js';
+
+const log = createLogger({ module: 'FrontierV5FrameHub' });
+
+export interface RustTurnStateSnapshot {
+  readonly hasTrailingInhale: boolean;
+  readonly vapEndProb: number;
+  readonly callerLaughterDetected: boolean;
+}
+
+interface SessionV5Hub {
+  readonly sessionId: string;
+  readonly prosody: AudioProsodySubtextTracker | null;
+  readonly breathValley: BreathValleyBackchannelArbiter | null;
+  onBreathValleyFire?: (token: string, offsetMs: number) => void;
+  onBreathValleyAbort?: () => void;
+  hasTrailingInhale: boolean;
+  vapEndProb: number;
+  callerLaughterDetected: boolean;
+}
+
+const hubs = new WeakMap<object, SessionV5Hub>();
+
+/** Attach Frontier v5 Rust frame consumers to a live session. */
+export function attachFrontierV5FrameHub(params: {
+  readonly session: object;
+  readonly sessionId: string;
+  readonly userId?: string;
+  readonly personaId?: string;
+  readonly onBreathValleyFire?: (token: string, offsetMs: number) => void;
+  readonly env?: Env;
+}): () => void {
+  const env = params.env ?? process.env;
+  const hub: SessionV5Hub = {
+    sessionId: params.sessionId,
+    prosody: audioDirectProsodyVectorOn(env) ? new AudioProsodySubtextTracker(params.userId) : null,
+    breathValley: rustBreathValleyBackchannelOn(env)
+      ? new BreathValleyBackchannelArbiter(params.personaId ?? 'ferni')
+      : null,
+    onBreathValleyFire: params.onBreathValleyFire,
+    hasTrailingInhale: false,
+    vapEndProb: 0,
+    callerLaughterDetected: false,
+  };
+  hubs.set(params.session, hub);
+  return () => {
+    hubs.delete(params.session);
+    clearSessionProsodySubtext(params.sessionId);
+  };
+}
+
+/** Bind the live reaction clip player so breath-valley fires play real side-track audio. */
+export function bindBreathValleyClipPlayer(
+  session: object,
+  playClip: (text: string) => boolean,
+  cancelClip?: () => void
+): void {
+  const hub = hubs.get(session);
+  if (!hub) return;
+  hub.onBreathValleyFire = (token) => {
+    playClip(token);
+  };
+  hub.onBreathValleyAbort = cancelClip;
+}
+
+/** Feed one live Rust perception frame into the session's v5 hub (called per 10-20 ms frame). */
+export function feedFrontierV5Frame(
+  session: object,
+  report: PerceptionFrameReport | null,
+  vapEndProb: number,
+  agentSpeaking: boolean,
+  nowMs: number
+): void {
+  const hub = hubs.get(session);
+  if (!hub || !report) return;
+
+  hub.hasTrailingInhale = report.hasTrailingInhale;
+  hub.vapEndProb = vapEndProb;
+  if (report.sceneEvent?.kind === 'laughter_burst') {
+    hub.callerLaughterDetected = true;
+  }
+
+  hub.prosody?.observeReport(report);
+
+  if (hub.breathValley) feedBreathValley(hub, hub.breathValley, report, agentSpeaking, nowMs);
+}
+
+function feedBreathValley(
+  hub: SessionV5Hub,
+  arbiter: BreathValleyBackchannelArbiter,
+  report: PerceptionFrameReport,
+  agentSpeaking: boolean,
+  nowMs: number
+): void {
+  // Keyed on the id the crisis gate notes risk under. A token armed before the read never
+  // fires; the cooldown since the last token stays.
+  if (crisisRiskThisCall(hub.sessionId)) {
+    arbiter.clearPending();
+    return;
+  }
+  const { vapEndProb } = hub;
+  const decision = arbiter.observeFrame({ report, nowMs, agentSpeaking, vapEndProb });
+  if (decision.action === 'fire' && decision.token !== null) {
+    log.debug(
+      { sessionId: hub.sessionId, token: decision.token, offsetMs: decision.valleyOffsetMs },
+      'RUST_BREATH_VALLEY_BC_FIRE'
+    );
+    if (hub.onBreathValleyFire) {
+      hub.onBreathValleyFire(decision.token, decision.valleyOffsetMs ?? 0);
+    } else {
+      const lower = decision.token.toLowerCase();
+      const kind = lower.includes('oh') ? 'oh' : lower.includes('yeah') ? 'yeah' : 'mhm';
+      queueSessionMicroBackchannel(hub.sessionId, kind);
+    }
+  } else if (decision.action === 'abort_resumed') {
+    hub.onBreathValleyAbort?.();
+  }
+}
+
+/** Read latest Rust turn state for `PREEMPTIVE_SUBSECOND_BRIDGE` and micro-speech mood. */
+export function getSessionRustTurnState(session: object): RustTurnStateSnapshot {
+  const hub = hubs.get(session);
+  if (!hub) {
+    return { hasTrailingInhale: false, vapEndProb: 0, callerLaughterDetected: false };
+  }
+  return {
+    hasTrailingInhale: hub.hasTrailingInhale,
+    vapEndProb: hub.vapEndProb,
+    callerLaughterDetected: hub.callerLaughterDetected,
+  };
+}
+
+/** Commit the turn's Rust prosody subtext profile into `caller-turn.ts` and reset turn accumulators. */
+export function commitSessionProsodyTurn(
+  session: object,
+  transcript: string,
+  env: Env = process.env
+): void {
+  const hub = hubs.get(session);
+  if (!hub) return;
+  const skipPersonalBaseline = isVoiceprintNonOwnerActive(hub.sessionId);
+  const profile = hub.prosody?.summarize(transcript, env, skipPersonalBaseline) ?? null;
+  if (profile && profile.label !== 'neutral') {
+    recordSessionProsodySubtext(hub.sessionId, profile.summary);
+  }
+  hub.prosody?.resetTurn();
+  hub.callerLaughterDetected = false;
+}

@@ -52,6 +52,7 @@ import { launchDirection, takeCallLaunch } from '../shared/call-launch-hint.js';
 import { callNewsFor } from './call-news-opener.js';
 import { dateFor } from './greeting-date.js';
 import { firstThread } from './first-thread.js';
+import { firstNameOf } from '../../utils/caller-name.js';
 
 // Low-key on purpose: "warm" produced "Hey Sam! Good morning! So good
 // to hear your voice!" every call, and the exclamations made the voice
@@ -121,7 +122,7 @@ export const WIN_DIRECTION =
 
 /** Added when the nightly pondering pass left one thing to ask about (PONDERING). */
 export const PONDER_DIRECTION =
-  ' There is one thing from an earlier call you could ask about: you may say hello, then ask how it is going as an open question, naming it in their words ("Hey Sam. How\'s the martial arts going?"). Not a yes-or-no question. Never say you were thinking about them, had them on your mind, or were wondering about it.';
+  ' There is one thing from an earlier call you could ask about: you may say hello, then ask how it is going as an open question, naming it in their words ("Hey Sam. How\'s the pottery going?"). Not a yes-or-no question. Never say you were thinking about them, had them on your mind, or were wondering about it.';
 
 /** "I was just thinking about you": warm once, a tic when it opens every call. */
 const THINKING_OF_YOU =
@@ -216,6 +217,7 @@ export function partOfDayFor(hour: number): string {
 /** A greeting without exclamation marks: they make the voice sound hyped. */
 export function calmGreeting(text: string): string {
   return text
+    .replace(/,\s*!+/g, '.')
     .replace(/!+/g, '.')
     .replace(/\.\s*\?/g, '?')
     .replace(/\.{2,}/g, '.');
@@ -287,7 +289,7 @@ export function greetingFacts(
 ): Record<string, string> {
   // No time zone, no time of day: guessing it wrong is worse than leaving it out.
   const facts: Record<string, string> = partOfDay ? { 'time of day': partOfDay } : {};
-  if (userName) facts['their name'] = userName;
+  if (userName) facts['their name'] = firstNameOf(userName) ?? userName;
   if (checkIn) facts['something they said they would do'] = checkIn.slice(0, MAX_TOPIC_CHARS);
   if (win) facts['something they said they would do, and did'] = win.slice(0, MAX_TOPIC_CHARS);
   if (ponder)

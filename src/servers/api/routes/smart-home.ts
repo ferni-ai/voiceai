@@ -19,7 +19,11 @@ import {
 } from '../../../services/smart-home/user-credentials.js';
 import { assertNoEncryptedValues, hueSaveInput, lifxSaveInput } from './smart-home-guards.js';
 import { HUE_NEEDS_REMOTE_ACCESS } from '../../../services/smart-home/hue-remote-access.js';
-import { createManagedInterval, type ManagedInterval } from '../../../utils/managed-interval.js';
+import {
+  consumeSonosOAuthState,
+  disposeSonosOAuthCleanup,
+  saveSonosOAuthState,
+} from '../../../services/stores/sonos-oauth-state-store.js';
 import { getVerifiedUserId as getUserId } from '../request-identity.js';
 
 const log = createLogger({ module: 'smart-home-routes' });
@@ -275,28 +279,9 @@ const SONOS_CLIENT_SECRET = process.env.SONOS_CLIENT_SECRET || '';
 const SONOS_REDIRECT_URI =
   process.env.SONOS_REDIRECT_URI || 'https://app.ferni.ai/api/smart-home/sonos/callback';
 
-// OAuth state storage (in-memory, for CSRF protection)
-// In production, use Redis or Firestore
-const pendingOAuthStates = new Map<string, { userId: string; createdAt: number }>();
-const OAUTH_STATE_TTL = 10 * 60 * 1000; // 10 minutes
-
-// Clean up old OAuth states periodically
-const oauthStateCleanupInterval: ManagedInterval = createManagedInterval(
-  () => {
-    const now = Date.now();
-    for (const [state, data] of pendingOAuthStates) {
-      if (now - data.createdAt > OAUTH_STATE_TTL) {
-        pendingOAuthStates.delete(state);
-      }
-    }
-  },
-  60000,
-  { unref: true, label: 'smart-home-oauth-cleanup' }
-);
-
 /** Clean up the OAuth state interval (for graceful shutdown) */
 export function cleanupSmartHomeIntervals(): void {
-  oauthStateCleanupInterval.dispose();
+  disposeSonosOAuthCleanup();
 }
 
 /**
@@ -474,8 +459,8 @@ async function handleSonosAuthUrl(req: IncomingMessage, res: ServerResponse): Pr
     crypto.getRandomValues(randomBytes);
     const state = Array.from(randomBytes, (b) => b.toString(16).padStart(2, '0')).join('');
 
-    // Store state server-side with userId
-    pendingOAuthStates.set(state, { userId, createdAt: Date.now() });
+    // Persist state durably in Firestore `oauth_states/{state}` with 10-minute TTL
+    await saveSonosOAuthState(state, userId);
 
     const authUrl = new URL('https://api.sonos.com/login/v3/oauth');
     authUrl.searchParams.set('client_id', SONOS_CLIENT_ID);
@@ -513,21 +498,17 @@ async function handleSonosCallback(
   }
 
   try {
-    // Validate state server-side (CSRF protection)
-    const stateData = pendingOAuthStates.get(state);
+    // Validate & atomically consume state server-side (multi-instance CSRF protection)
+    const userId = await consumeSonosOAuthState(state);
 
-    if (!stateData) {
-      log.warn({ state }, 'Invalid or expired OAuth state');
+    if (!userId) {
+      log.warn('Invalid or expired OAuth state');
       res.writeHead(302, {
         Location: '/settings?smart_home=error&integration=sonos&reason=invalid_state',
       });
       res.end();
       return;
     }
-
-    // Remove used state
-    pendingOAuthStates.delete(state);
-    const userId = stateData.userId;
 
     // Exchange code for tokens
     const tokenRes = await fetch('https://api.sonos.com/login/v3/oauth/access', {

@@ -59,7 +59,7 @@ const STATUS_CSS_VARS: Record<BurnoutGaugeData['status'], string> = {
  * Energy type colors for factor breakdown.
  * @design-tokens-ignore - SVG requires literal color values
  */
-const ENERGY_COLORS = {
+const _ENERGY_COLORS = {
   emotional: DEFAULT_COLORS.energy.emotional,
   mental: DEFAULT_COLORS.energy.mental,
   physical: DEFAULT_COLORS.energy.physical,
@@ -90,7 +90,7 @@ function buildWatch(
   const ring = createElement('div', 'viz-ring');
 
   const svg = createSvg(36, 36, '0 0 36 36');
-  setStyles(svg as unknown as HTMLElement, {
+  setStyles(svg, {
     width: '100%',
     height: '100%',
   });
@@ -322,7 +322,7 @@ function buildTablet(
 ): VisualizationResult {
   container.replaceChildren();
   const statusColor = STATUS_COLORS[data.status];
-  const statusCssVar = STATUS_CSS_VARS[data.status];
+  const _statusCssVar = STATUS_CSS_VARS[data.status];
 
   // Header with design system classes
   const header = createElement('div', 'viz-header');

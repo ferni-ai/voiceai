@@ -13,7 +13,7 @@
  * They run them the way the runner runs a `shell: bash` step: `bash -e -o pipefail`.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -290,11 +290,15 @@ describe('every crisis-lane path gets the whole unit suite', () => {
   // A PR can't narrow its own lane and dodge the full run in the same change.
   describe('what decides the suite always gets it, whatever the PR policy says', () => {
     const dir = mkdtempSync(join(tmpdir(), 'crisis-lane-narrow-'));
-    writeFileSync(join(dir, 'symbols.json'), JSON.stringify({ screened: [] }));
+    mkdirSync(join(dir, 'symbols'));
+    writeFileSync(
+      join(dir, 'symbols', '_retired.generated.json'),
+      JSON.stringify({ exported: [], screened: [], previouslyScreened: [] })
+    );
     writeFileSync(
       join(dir, 'narrow.json'),
       JSON.stringify({
-        lanes: { crisis: { paths: ['src/elsewhere/only.ts'], symbolsFile: 'symbols.json' } },
+        lanes: { crisis: { paths: ['src/elsewhere/only.ts'], symbolsDir: 'symbols' } },
       })
     );
     const narrow = crisisLaneInclude(join(dir, 'narrow.json'));
@@ -322,9 +326,14 @@ describe('every crisis-lane path gets the whole unit suite', () => {
       ],
       [
         'a lane with no paths',
-        (writeFileSync(
+        (mkdirSync(join(dir, 'symbols')),
+        writeFileSync(
+          join(dir, 'symbols', '_retired.generated.json'),
+          JSON.stringify({ exported: [], screened: [], previouslyScreened: [] })
+        ),
+        writeFileSync(
           join(dir, 'empty.json'),
-          JSON.stringify({ lanes: { crisis: { paths: [], symbolsFile: 'empty.json' } } })
+          JSON.stringify({ lanes: { crisis: { paths: [], symbolsDir: 'symbols' } } })
         ),
         join(dir, 'empty.json')),
       ],

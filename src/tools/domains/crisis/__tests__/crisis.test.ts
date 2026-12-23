@@ -52,6 +52,11 @@ vi.mock('@livekit/agents', () => ({
 // IMPORTS (after mocks)
 // ============================================================================
 
+import type { CrisisType } from '../../../../services/safety/crisis-detection.js';
+import {
+  CRISIS_RESOURCES,
+  generateCrisisResponse,
+} from '../../../../services/safety/crisis-response.js';
 import type { ToolContext, ToolDefinition } from '../../../registry/types.js';
 import { getToolDefinitions } from '../index.js';
 
@@ -145,7 +150,7 @@ describe('Crisis Domain Tools', () => {
 
       expect(result).toBeDefined();
       expect(typeof result).toBe('string');
-      expect(result).toContain('988');
+      expect(result).toContain('Call or text 988');
       expect(result).toContain('Lifeline');
     });
 
@@ -158,8 +163,8 @@ describe('Crisis Domain Tools', () => {
         urgency: 'soon',
       });
 
-      expect(result).toContain('988');
-      expect(result).toContain('NAMI');
+      expect(result).toContain('Call or text 988');
+      expect(result).toContain('1-800-950-NAMI (6264)');
     });
 
     it('should return resources for domestic-violence crisis', async () => {
@@ -380,7 +385,7 @@ describe('Crisis Domain Tools', () => {
       });
 
       // Should always contain crisis numbers
-      expect(result).toContain('988');
+      expect(result).toContain('Call or text 988');
     });
 
     it('guideGroundingExercise says its exact fallback when the exercise throws', async () => {
@@ -525,5 +530,50 @@ describe('Crisis Hotline Verification', () => {
       // Update the VERIFIED_HOTLINES object after verifying numbers are still active
       expect(verifiedDate.getTime()).toBeGreaterThan(oneYearAgo.getTime());
     });
+  });
+
+  /** The reply a caller hears at a severity that speaks a line (high and critical). */
+  const SPOKEN = ['critical', 'high'] as const;
+  const TYPES = Object.keys(CRISIS_RESOURCES) as CrisisType[];
+  const spoken = (type: CrisisType, severity: (typeof SPOKEN)[number]) =>
+    generateCrisisResponse({
+      signal: { type, severity, confidence: 1, matchedPatterns: [], contextualFactors: [] },
+      personaId: 'ferni',
+      isFirstMention: true,
+    });
+  const sourced247 = (number: string | undefined): boolean =>
+    number !== undefined &&
+    Object.entries(VERIFIED_HOTLINES).some(
+      ([n, info]) => n === number && info.notes.includes('24/7')
+    );
+
+  it.each(SPOKEN)('a %s elder-abuse reply leads with 911 for someone in danger now', (severity) => {
+    const reply = spoken('elder_abuse', severity);
+    expect(reply.primaryResource?.phone).toBe('911');
+    expect(reply.fullResponse).toContain('You can call 911 if someone is in danger right now.');
+    expect(reply.fullResponse).not.toContain('anytime');
+  });
+
+  it('no reply calls a line available anytime unless the table sources its 24/7', () => {
+    const replies = TYPES.flatMap((type) => SPOKEN.map((severity) => spoken(type, severity)));
+    const anytime = replies.filter((reply) => reply.fullResponse.includes('anytime'));
+    expect(anytime.length).toBeGreaterThan(0);
+    const unsourced = anytime
+      .map((reply) => reply.primaryResource)
+      .filter((line) => !sourced247(line?.phone))
+      .map((line) => line?.name);
+    expect(unsourced).toEqual([]);
+  });
+
+  it('the elder-abuse list claims 24/7 only for a line the table sources as 24/7', () => {
+    const claims = CRISIS_RESOURCES.elder_abuse.filter((line) => line.available === '24/7');
+    expect(claims.filter((line) => !sourced247(line.phone)).map((line) => line.name)).toEqual([]);
+  });
+
+  it.each(TYPES)("a critical %s reply says its line's number exactly as listed", (type) => {
+    const reply = spoken(type, 'critical');
+    const number = reply.primaryResource?.phone ?? reply.primaryResource?.text;
+    expect(number).toBeTruthy();
+    expect(reply.fullResponse).toContain(number);
   });
 });

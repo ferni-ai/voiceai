@@ -82,8 +82,20 @@ export async function handleWorkerRoutes(
     return true;
   }
 
-  // GET /api/workers/stats - Comprehensive worker statistics
-  if (pathname === '/api/workers/stats' && req.method === 'GET') {
+  const isStats = pathname === '/api/workers/stats' && req.method === 'GET';
+  const isHealth = pathname === '/api/workers/health' && req.method === 'GET';
+  const isFlush = pathname === '/api/workers/flush' && req.method === 'POST';
+  if (!isStats && !isHealth && !isFlush) {
+    return false;
+  }
+
+  const auth = await requireAdmin(req, res);
+  if (!auth) {
+    return true;
+  }
+
+  // GET /api/workers/stats - Comprehensive worker statistics (admin only)
+  if (isStats) {
     try {
       const { getWorkerStats } = await import('../workers/index.js');
       const { AsyncEvents } = await import('../services/async-events/index.js');
@@ -165,8 +177,8 @@ export async function handleWorkerRoutes(
     }
   }
 
-  // GET /api/workers/health - Simple health check
-  if (pathname === '/api/workers/health' && req.method === 'GET') {
+  // GET /api/workers/health - Simple health check (admin only)
+  if (isHealth) {
     try {
       const { getWorkerStats } = await import('../workers/index.js');
       const { AsyncEvents } = await import('../services/async-events/index.js');
@@ -210,40 +222,29 @@ export async function handleWorkerRoutes(
   }
 
   // POST /api/workers/flush - Flush pending async events (admin only)
-  if (pathname === '/api/workers/flush' && req.method === 'POST') {
-    // Require admin authentication
-    const auth = await requireAdmin(req, res);
-    if (!auth) {
-      return true; // Auth middleware already sent response
-    }
+  try {
+    const { AsyncEvents } = await import('../services/async-events/index.js');
 
-    try {
-      const { AsyncEvents } = await import('../services/async-events/index.js');
+    const beforeStats = AsyncEvents.getStats();
+    await AsyncEvents.flush();
+    const afterStats = AsyncEvents.getStats();
 
-      const beforeStats = AsyncEvents.getStats();
-      await AsyncEvents.flush();
-      const afterStats = AsyncEvents.getStats();
+    log.info(
+      { adminUserId: auth.userId, flushed: beforeStats.queueLength - afterStats.queueLength },
+      'Admin flushed async events'
+    );
 
-      log.info(
-        { adminUserId: auth.userId, flushed: beforeStats.queueLength - afterStats.queueLength },
-        'Admin flushed async events'
-      );
-
-      sendJSON(res, {
-        success: true,
-        flushed: beforeStats.queueLength - afterStats.queueLength,
-        remaining: afterStats.queueLength,
-      });
-      return true;
-    } catch (error) {
-      log.error({ error: String(error) }, 'Failed to flush async events');
-      sendError(res, 'Failed to flush events', 500);
-      return true;
-    }
+    sendJSON(res, {
+      success: true,
+      flushed: beforeStats.queueLength - afterStats.queueLength,
+      remaining: afterStats.queueLength,
+    });
+    return true;
+  } catch (error) {
+    log.error({ error: String(error) }, 'Failed to flush async events');
+    sendError(res, 'Failed to flush events', 500);
+    return true;
   }
-
-  // Not handled
-  return false;
 }
 
 export default { handleWorkerRoutes };

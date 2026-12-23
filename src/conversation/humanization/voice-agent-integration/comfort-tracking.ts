@@ -5,7 +5,7 @@
  */
 
 import { createLogger } from '../../../utils/safe-logger.js';
-import { getHumanizationOrchestrator } from '../index.js';
+import { getHumanizationOrchestrator } from '../orchestrator-registry.js';
 
 import { getSession } from './session-store.js';
 

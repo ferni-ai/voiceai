@@ -20,6 +20,7 @@ import {
   copiedSubcollection,
   copyUser,
   EXCLUDED_STORES,
+  EXCLUDED_SUBCOLLECTIONS,
   excludedSubcollection,
   NOT_COPIED_SUBCOLLECTIONS,
   uidRefusal,
@@ -142,7 +143,6 @@ describe('what is copied', () => {
         "ant_entries/{uid}",
         "creative_dna/{uid}",
         "topic_history/{uid}",
-        "crisis_signals/{uid}",
         "cameo_preferences/{uid}",
         "cameo_engagements/{uid}",
         "voice_memories/{uid}",
@@ -177,7 +177,6 @@ describe('what is copied', () => {
         "creative_insights[userId]",
         "watch_history[userId]",
         "learning_journey_progress[userId]",
-        "crisis_events[userId]",
         "delivery_order_history[userId]",
         "user_habits[userId]",
         "habit_completions[userId]",
@@ -460,6 +459,45 @@ describe('other people stay in prod', () => {
   });
 });
 
+describe('crisis records and teammate notes stay in prod', () => {
+  it.each(['crisis_events', 'crisis_signals', 'teammate_notes'])(
+    '%s is not copied, under either record or any document',
+    async (name) => {
+      expect(COPIED_SUBCOLLECTIONS.has(name)).toBe(false);
+      expect(excludedSubcollection(name)).toBe(true);
+      const docs = await copyInto({
+        [`bogle_users/${REAL}`]: { name: 'me' },
+        [`bogle_users/${REAL}/memories/m1`]: { text: 'a made-up memory' },
+        [`bogle_users/${REAL}/${name}/x`]: { note: 'a made-up entry' },
+        [`users/${REAL}/${name}/x`]: { note: 'a made-up entry' },
+        [`bogle_users/${REAL}/memories/m1/${name}/x`]: { note: 'a made-up entry' },
+      });
+      // the memory is the control: the copy ran, and only these two were left behind
+      expect([...docs.keys()].sort()).toEqual([
+        `bogle_users/${REAL}`,
+        `bogle_users/${REAL}/memories/m1`,
+      ]);
+    }
+  );
+
+  it('copies no crisis_* store or subcollection', async () => {
+    const crisis = (name: string) => name.startsWith('crisis_');
+    expect(COPIED_STORES.map(storeLabel).filter(crisis)).toEqual([]);
+    expect([...COPIED_SUBCOLLECTIONS].filter(crisis)).toEqual([]);
+    expect(Object.keys(EXCLUDED_STORES).filter(crisis).sort()).toEqual([
+      'crisis_events[userId]',
+      'crisis_signals/{uid}',
+    ]);
+    const docs = await copyInto({
+      [`bogle_users/${REAL}`]: { name: 'me' },
+      [`crisis_signals/${REAL}`]: { level: 'a made-up level' },
+      ['crisis_events/e1']: { userId: REAL, note: 'a made-up entry' },
+    });
+    // the record is the control: the copy ran, and neither crisis store came along
+    expect([...docs.keys()]).toEqual([`bogle_users/${REAL}`]);
+  });
+});
+
 describe('a store found by an owner field', () => {
   it('copies its documents and subcollections, but no credential-named subcollection', async () => {
     const docs = await copyInto({
@@ -554,5 +592,44 @@ describe('round 3: the search index, check-in texts, tool-call args', () => {
       },
     });
     expect([...docs.keys()]).toEqual([]);
+  });
+
+  it('keeps consent-gated life_outcomes in prod', async () => {
+    expect(COPIED_SUBCOLLECTIONS.has('life_outcomes')).toBe(false);
+    expect(excludedSubcollection('life_outcomes')).toBe(true);
+    const docs = await copyInto({
+      [`bogle_users/${REAL}`]: { name: 'me' },
+      [`bogle_users/${REAL}/life_outcomes/sleep_hrv_30d_2026-12-10`]: {
+        domain: 'sleep_hrv',
+        horizonDays: 30,
+        source: 'oura',
+        baselineValue: 50,
+        currentValue: 58,
+        delta: 8,
+        sampleDays: 30,
+        recordedAt: '2026-12-10T00:00:00.000Z',
+        schemaVersion: 1,
+      },
+    });
+    expect([...docs.keys()]).toEqual([`bogle_users/${REAL}`]);
+  });
+
+  it('excludes brief_item_ledger (per-env morning-brief surfacing ledger)', async () => {
+    expect(COPIED_SUBCOLLECTIONS.has('brief_item_ledger')).toBe(false);
+    expect(Object.hasOwn(EXCLUDED_SUBCOLLECTIONS, 'brief_item_ledger')).toBe(true);
+    expect(excludedSubcollection('brief_item_ledger')).toBe(true);
+    expect(copiedSubcollection('brief_item_ledger', true)).toBe(false);
+    expect(copiedSubcollection('brief_item_ledger', false)).toBe(false);
+    const docs = await copyInto({
+      [`bogle_users/${REAL}`]: { name: 'me' },
+      [`bogle_users/${REAL}/brief_item_ledger/tasks:a1b2c3d4e5f60123456789ab`]: {
+        store: 'tasks',
+        refHash: 'a1b2c3d4e5f60123456789ab',
+        surfacedCount: 2,
+        lastSurfacedAt: '2026-12-01T14:00:00.000Z',
+        version: '',
+      },
+    });
+    expect([...docs.keys()]).toEqual([`bogle_users/${REAL}`]);
   });
 });

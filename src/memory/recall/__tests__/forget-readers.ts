@@ -69,6 +69,14 @@ export const FORGET_READERS: readonly ForgetReader[] = [
     check: 'always',
   },
   {
+    id: 'recall.journal',
+    file: 'src/memory/recall/journal-recall.ts',
+    site: 'forgottenTopicsOrNull',
+    reaches: 'tool',
+    check: 'always',
+    probe: 'src/memory/recall/__tests__/journal-recall.test.ts',
+  },
+  {
     id: 'vector.search',
     file: 'src/memory/firestore-vector-store/core.ts',
     site: 'withoutForgotten',
@@ -153,6 +161,20 @@ export const FORGET_READERS: readonly ForgetReader[] = [
     check: 'always',
   },
   {
+    id: 'outbound.dailyProgressNote',
+    file: 'src/api/scheduled-jobs/daily-progress-note-job.ts',
+    site: 'forgottenTopicsOrNull',
+    reaches: 'outbound',
+    check: 'always',
+  },
+  {
+    id: 'outbound.meetingDossier',
+    file: 'src/services/workflows/anticipatory-meeting-dossier.ts',
+    site: 'forgottenTopicsOrNull',
+    reaches: 'outbound',
+    check: 'always',
+  },
+  {
     id: 'outbound.followUpTexts',
     file: 'src/services/outreach/follow-up-texts.ts',
     site: 'isForgotten',
@@ -193,6 +215,22 @@ export const FORGET_READERS: readonly ForgetReader[] = [
     site: 'orgot',
     reaches: 'web',
     check: 'always',
+  },
+  {
+    id: 'web.superhumanMetrics',
+    file: 'src/api/superhuman-metrics-routes.ts',
+    site: 'loadActiveCommitmentsOrThrow',
+    reaches: 'web',
+    check: 'always',
+    probe: 'src/api/__tests__/superhuman-metrics-forget.test.ts',
+  },
+  {
+    id: 'web.mentionedPeople',
+    file: 'src/services/contacts/people-list.ts',
+    site: 'isForgotten',
+    reaches: 'web',
+    check: 'always',
+    probe: 'src/services/contacts/__tests__/people-closed-loop.test.ts',
   },
 
   // ── Checked only with FORGET_EVERY_READER=on (off in prod) ─────────────────
@@ -394,6 +432,14 @@ export const FORGET_READERS: readonly ForgetReader[] = [
     probe: 'src/api/routes/__tests__/conversations-forget.test.ts',
   },
   {
+    id: 'web.conversationDetail',
+    file: 'src/api/routes/conversation-detail.ts',
+    site: 'forgottenPassageCheck',
+    reaches: 'web',
+    check: 'flag',
+    probe: 'src/api/routes/__tests__/conversations-detail-and-summaries.test.ts',
+  },
+  {
     id: 'web.threads',
     file: 'src/api/routes/conversation-threads.ts',
     site: 'rememberedThreads',
@@ -478,7 +524,7 @@ export const FORGET_READERS: readonly ForgetReader[] = [
   {
     id: 'outbound.briefTasks',
     file: 'src/services/outreach/morning-brief/default-deps.ts',
-    site: 'kept(openTaskItems(user))',
+    site: 'kept(taskPartition.items)',
     reaches: 'outbound',
     check: 'flag',
     probe: PROBE_OUTBOUND,
@@ -565,6 +611,9 @@ export const NOT_A_READER: Readonly<Record<string, string>> = {
     'calls UnifiedStore.recall (prompt.unifiedRecall)',
   'src/intelligence/world-model/temporal/store.ts': 'store behind prompt.worldFacts',
   'src/memory/dynamic/deep-extraction-worker.ts': 'writer',
+  'src/memory/adapters/firestore/facts-backfill-store.ts':
+    'offline backfill adapter; checks readForgotten fail-closed and skips forgotten/minor/crisis records',
+  'src/memory/adapters/firestore/forget-cascade.ts': 'forget hard-delete cascade itself',
   'src/memory/facts/facts-store.ts': 'store; forgottenAt filtered on read',
   'src/memory/index.ts': 'comment only',
   'src/memory/unified-store/index.ts': 'comment only',
@@ -572,11 +621,15 @@ export const NOT_A_READER: Readonly<Record<string, string>> = {
   'src/memory/retrieval/bm25-search.ts': 'keyword leg read through prompt.hybridKeywordLegs',
   'src/memory/signals/user-memory-indexer.ts': 'indexer; checks forget before indexing',
   'src/memory/storage/call-summaries.ts': 'store behind recall.callSummaries',
+  'src/memory/storage/canonical-fact-read.ts':
+    'store helper behind web.known and web.remembered; filters forgottenAt and isForgotten',
   'src/memory/storage/episode-store.ts': 'store behind recall.episodes',
   'src/memory/storage/dispute-store.ts': 'writes disputes',
   'src/memory/storage/memory-control-store.ts': 'store behind web.remembered',
   'src/memory/storage/remembered-fact-store.ts': 'writer',
   'src/memory/storage/revived-store.ts': 'store behind turn.revived',
+  'src/memory/storage/fact-validity-store.ts':
+    'internal validity transition job; skips forgottenAt',
   'src/memory/storage/supersession-store.ts': 'internal supersession job',
   'src/memory/storage/sweep-store.ts': 'internal sweep job',
   'src/memory/storage/lifecycle-integration.ts': 'writes memories and their vectors',
@@ -584,9 +637,17 @@ export const NOT_A_READER: Readonly<Record<string, string>> = {
   'src/services/session/last-summary.ts': 'writes the last summary, checking forget',
   'src/services/session/session-manager.ts':
     'loads the profile; refills go through profile.lastSummaryRefill, and session-priming topics reach the prompt only through handoff.summary',
+  'src/services/contacts/person-removal.ts':
+    'soft-forgets matching dynamic_facts and facts on person removal; never reads back to user',
   'src/services/memory/realtime-memory.ts':
     'store behind profile.lastSummaryRefill and web.voiceAuthMemory',
+  'src/services/stores/conversation-history.ts':
+    'store behind web.conversations, web.conversationDetail, web.threads, and tool.recentContext',
+  'src/services/stores/conversation-summary-enrich.ts':
+    'store helper behind web.conversations and web.conversationDetail; skips forgottenAt',
   'src/services/stores/follow-through-sources.ts': 'imports commitments, checking forget',
+  'src/services/stores/l5-autonomy-store.ts':
+    'store helper behind anticipatory meeting dossier; skips forgottenAt',
   'src/services/stores/person-model-store.ts':
     'call sheet store; its prompt reader is new (call-sheet)',
   'src/services/superhuman/after-call-commitments.ts': 'writes commitments, checking forget',
@@ -625,7 +686,6 @@ export const UNCLASSIFIED: readonly string[] = [
   'src/agents/shared/tool-executors/legacy-fallback-executor.ts',
   'src/api/reply-reports/reply-report-lookup.ts',
   'src/api/scheduled-jobs/superhuman-jobs.ts',
-  'src/api/superhuman-metrics-routes.ts',
   'src/context/context-builders.ts',
   'src/context/context-manager.class.ts',
   'src/intelligence/core/context-service.ts',

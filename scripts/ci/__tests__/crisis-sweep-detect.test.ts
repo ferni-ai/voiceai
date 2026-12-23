@@ -11,7 +11,7 @@
  * a crisis reading; the closure's other ~4,000 files (flags, logging, audio) don't read one.
  */
 import { execFileSync, spawnSync } from 'child_process';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { dirname, join } from 'path';
 import ts from 'typescript';
@@ -28,11 +28,15 @@ const include = crisisLaneInclude(POLICY_PATH, DECIDES_THE_SWEEP);
 /** A policy whose lane is one unrelated file, so what still matches is the decides list. */
 const NARROW_DIR = mkdtempSync(join(tmpdir(), 'crisis-sweep-narrow-'));
 const NARROW = join(NARROW_DIR, 'narrow.json');
-writeFileSync(join(NARROW_DIR, 'symbols.json'), JSON.stringify({ screened: [] }));
+mkdirSync(join(NARROW_DIR, 'symbols'));
+writeFileSync(
+  join(NARROW_DIR, 'symbols', '_retired.generated.json'),
+  JSON.stringify({ exported: [], screened: [], previouslyScreened: [] })
+);
 writeFileSync(
   NARROW,
   JSON.stringify({
-    lanes: { crisis: { paths: ['src/elsewhere/only.ts'], symbolsFile: 'symbols.json' } },
+    lanes: { crisis: { paths: ['src/elsewhere/only.ts'], symbolsDir: 'symbols' } },
   })
 );
 afterAll(() => rmSync(NARROW_DIR, { recursive: true, force: true }));

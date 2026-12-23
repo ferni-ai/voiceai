@@ -104,7 +104,7 @@ export function getCreationsStyles(): string {
     }
     
     .creations-empty-illustration svg {
-      color: var(--persona-primary, var(--color-accent-primary));
+      color: var(--color-accent-text);
     }
 
     .creations-empty-title {
@@ -212,7 +212,7 @@ export function getCreationsStyles(): string {
       /* Tinted background matching persona */
       background: var(--persona-tint, var(--color-accent-subtle));
       border-radius: 50%;
-      color: var(--persona-primary, var(--color-accent-primary));
+      color: var(--color-accent-text);
     }
 
     .creation-type-name {
@@ -238,7 +238,7 @@ export function getCreationsStyles(): string {
       font-family: var(--font-body);
       font-size: 0.7rem;
       font-weight: 500;
-      color: var(--persona-primary, var(--color-accent-primary));
+      color: var(--color-accent-text);
       opacity: 0;
       transform: translateY(4px);
       transition: all ${DURATION.FAST}ms ease;

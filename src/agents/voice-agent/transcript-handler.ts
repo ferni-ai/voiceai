@@ -240,11 +240,6 @@ export function createTranscriptHandler(ctx: TranscriptHandlerContext): Transcri
         // Hard interrupt type for more deliberate recovery
         // The onInterrupt callback handles the actual interruption
       }
-
-      if (interruptResult.shouldInjectTrailing && interruptResult.trailingSsml) {
-        // The trailing SSML will be picked up by the TTS stream
-        userData.pendingTrailingSsml = interruptResult.trailingSsml;
-      }
     }
 
     // ===============================================
@@ -891,7 +886,7 @@ export function createTranscriptHandler(ctx: TranscriptHandlerContext): Transcri
       // 📊 MUSIC TRANSITION FEEDBACK
       // If music recently ended, record user's response for per-user learning
       // This helps the system learn what transition types work for each user
-      if (hasPendingMusicFeedback()) {
+      if (hasPendingMusicFeedback(sessionId)) {
         try {
           // Auto-detect feedback signals from what the user said
           const detectedFeedback = detectFeedbackFromResponse(cleanedTranscript);

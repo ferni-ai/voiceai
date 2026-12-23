@@ -59,6 +59,9 @@ on:
 # newest waiting one is kept: its verdict covers every commit before it. Before this,
 # each merge queued its own full run and 87 waited at once, holding the runners the
 # merge queue needed (2026-10-11).
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref) || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -128,13 +131,13 @@ jobs:
       # (see test-unit-shard). Empty on other events.
       unit-full-suite: ${{ steps.unit-full.outputs.needed }}
       # How many unit test files `--changed` selects, and whether that is too many for
-      # one shard ('true': run the affected set on four shards, as the whole suite is).
+      # one shard ('true': run the affected set on eight shards, as the whole suite is).
       # Counted only on a PR that runs the affected tests; empty otherwise, which the
-      # shard matrix reads as 'not sharded' (a full run is four shards anyway).
+      # shard matrix reads as 'not sharded' (a full run is eight shards anyway).
       unit-affected-count: ${{ steps.unit-affected.outputs.count }}
       unit-affected-sharded: ${{ steps.unit-affected.outputs.sharded }}
       # 'true' when a PR touches crisis-safety or memory code, or any path in the
-      # crisis lane, which then gets the whole unit suite on four shards, as the
+      # crisis lane, which then gets the whole unit suite on eight shards, as the
       # ci:full-tests label does. Only 'false' on a PR that touches none of those.
       full-tests: ${{ steps.risky.outputs.matched == 'true' || steps.crisis-lane.outputs.matched == 'true' }}
       # 'true' when a PR touches a file src/tests/deploy or src/tests/ci reads as
@@ -212,8 +215,35 @@ jobs:
         id: cache-key
         run: echo "key=node-modules-${{ hashFiles('pnpm-lock.yaml') }}" >> $GITHUB_OUTPUT
 
-      - name: Setup Node.js and pnpm
+      - name: Restore node_modules cache
+        id: nm-cache
         if: steps.code.outputs.matched != 'false' || steps.voice-eval.outputs.matched == 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            node_modules
+            apps/*/node_modules
+            packages/*/node_modules
+          key: ${{ steps.cache-key.outputs.key }}
+          fail-on-cache-miss: false
+
+      - name: Setup pnpm (cache hit)
+        if: (steps.code.outputs.matched != 'false' || steps.voice-eval.outputs.matched == 'true') && steps.nm-cache.outputs.cache-hit == 'true'
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js (cache hit)
+        if: (steps.code.outputs.matched != 'false' || steps.voice-eval.outputs.matched == 'true') && steps.nm-cache.outputs.cache-hit == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'pnpm'
+
+      - name: Refresh generated lists (cache hit)
+        if: (steps.code.outputs.matched != 'false' || steps.voice-eval.outputs.matched == 'true') && steps.nm-cache.outputs.cache-hit == 'true'
+        run: pnpm gen:lists
+
+      - name: Setup Node.js and pnpm (cache miss)
+        if: (steps.code.outputs.matched != 'false' || steps.voice-eval.outputs.matched == 'true') && steps.nm-cache.outputs.cache-hit != 'true'
         uses: ./.github/actions/setup-node-pnpm
         with:
           frozen-lockfile: 'false'
@@ -280,7 +310,7 @@ jobs:
         run: node scripts/ci/unit-affected-count.mjs HEAD^1 || echo "sharded=true" >> "$GITHUB_OUTPUT"
 
       - name: Save node_modules cache
-        if: steps.code.outputs.matched != 'false' || steps.voice-eval.outputs.matched == 'true'
+        if: (steps.code.outputs.matched != 'false' || steps.voice-eval.outputs.matched == 'true') && steps.nm-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: |
@@ -384,19 +414,20 @@ jobs:
   # ============================================================================
   # UNIT TESTS
   # ============================================================================
-  # The full run (2,209 files) took ~31 of the job's ~34 min, so every merge-queue
+  # The full run (2,209+ files) took ~31 of the job's ~34 min, so every merge-queue
   # group took ~35 min and sat a minute under the old 35 min timeout (2026-10-23).
-  # It runs as four vitest shards in parallel; `test-unit` below is the one
-  # "Unit Tests" check that branch protection, queue-tested and required-checks.sh
-  # read. vitest shards by a hash of each file's path, so every file runs in
-  # exactly one shard. A pull request runs only the affected tests, so the matrix
-  # is just shard 1 there: shards 2-4 are never created and take no runner. When
-  # the affected tests are the whole suite (setup's unit-full-suite), a PR gets
-  # all four, as a full run does. So does a PR whose affected set is too big for
-  # one shard (setup's unit-affected-sharded, a flag file for one): each shard then
-  # runs its quarter of the affected files, `--changed HEAD^1 --shard=N/4`.
+  # It runs as eight vitest shards in parallel, with CLI checks in a sibling job;
+  # `test-unit` below is the one "Unit Tests" check that branch protection,
+  # queue-tested and required-checks.sh read. vitest shards by a hash of each file's
+  # path, so every file runs in exactly one shard. A pull request runs only the
+  # affected tests, so the matrix is just shard 1 there: shards 2-8 are never created
+  # and take no runner. When the affected tests are the whole suite (setup's
+  # unit-full-suite), a PR gets all eight, as a full run does. So does a PR whose
+  # affected set is too big for one shard (setup's unit-affected-sharded, a flag file
+  # for one): each shard then runs its slice of the affected files,
+  # `--changed HEAD^1 --shard=N/8`.
   test-unit-shard:
-    name: Unit Tests (${{ matrix.shard }}/4)
+    name: Unit Tests (${{ matrix.shard }}/8)
     runs-on: ${{ fromJSON((vars.CI_RUNNER && github.event_name == 'pull_request' && vars.CI_PR_RUNNER) || vars.CI_RUNNER || '"ubuntu-latest"') }}
     # A green shard takes a median of ~17 min, at most ~25 (80 runs, 2026-11-26); 40 leaves
     # room for a busy runner or a cold cargo cache (#3301, unit-shard-timeout.test.ts).
@@ -406,22 +437,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # [1, 2, 3, 4] on a full run or when the affected tests are too many for one
+        # [1..8] on a full run or when the affected tests are too many for one
         # shard, [1] on a pull request with a small affected set. The condition is
         # FULL_SUITE's below plus AFFECTED_SHARDED's, and must stay the same
         # (merge-queue-jobs.test.ts pins it, and the Unit Tests gate checks the count).
-        shard: ${{ fromJSON((github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:full-tests') || needs.setup.outputs.unit-full-suite != 'false' || needs.setup.outputs.full-tests == 'true' || needs.setup.outputs.unit-affected-sharded == 'true') && '[1, 2, 3, 4]' || '[1]') }}
+        shard: ${{ fromJSON((github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:full-tests') || needs.setup.outputs.unit-full-suite != 'false' || needs.setup.outputs.full-tests == 'true' || needs.setup.outputs.unit-affected-sharded == 'true') && '[1, 2, 3, 4, 5, 6, 7, 8]' || '[1]') }}
     env:
       # 'true' when this run tests the whole suite: every event but a pull request,
       # a pull request labelled ci:full-tests, one whose diff makes `--changed`
-      # run everything anyway (`!= 'false'`: a missing answer runs all four), and
+      # run everything anyway (`!= 'false'`: a missing answer runs all eight), and
       # one that touches crisis-safety or memory code or any crisis-lane path
       # (setup's full-tests).
       FULL_SUITE: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ci:full-tests') || needs.setup.outputs.unit-full-suite != 'false' || needs.setup.outputs.full-tests == 'true' }}
       # 'true' when a pull request that runs only the affected tests has so many that
-      # setup split them over the four shards (setup's unit-affected-sharded). Only an
+      # setup split them over the eight shards (setup's unit-affected-sharded). Only an
       # explicit 'true' does; an empty answer means one shard, which is safe because
-      # setup skips the count only when the PR runs the whole suite on four anyway.
+      # setup skips the count only when the PR runs the whole suite on eight anyway.
       AFFECTED_SHARDED: ${{ needs.setup.outputs.unit-affected-sharded == 'true' }}
     # Every leg reports the same three values, so it doesn't matter which one wins.
     outputs:
@@ -476,23 +507,7 @@ jobs:
       # scripts/voice-eval/run.sh is zsh, and the tests that dry-run it skip without zsh.
       # app-name.test.mjs fails instead of skipping when CI is set, so zsh must be here.
       - name: Install zsh (voice-eval run.sh tests)
-        run: command -v zsh || { sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends zsh; }
-
-      # The root vitest.config.ts excludes apps/**, so the step below never sees the
-      # CLI's tests; they run under apps/cli/vitest.config.ts instead. They need no
-      # native bindings and finish in seconds, so they run before the Rust build.
-      # Shard 1 runs them and the ratchet below; they don't depend on the shard.
-      - name: Run CLI unit tests
-        if: matrix.shard == 1
-        run: pnpm test:cli:unit
-        env:
-          NODE_ENV: test
-
-      # The root typecheck covers src/** only, so apps/cli was never typechecked.
-      # Its error count may only go down (baseline: apps/cli/tsc-error-baseline.json).
-      - name: CLI typecheck ratchet
-        if: matrix.shard == 1
-        run: node scripts/ci/cli-typecheck-ratchet.mjs
+        run: command -v zsh || { sudo apt-get update -q || echo "::warning::apt-get update failed on a source; installing zsh anyway"; sudo apt-get install -y -q --no-install-recommends zsh; }
 
       # The decision register (docs/decisions/register.md) test reads Swift, CSS and
       # JSON as text, so no import edge reaches it and `--changed` would skip it; a PR
@@ -524,15 +539,27 @@ jobs:
       # rust-native.yml already builds this target ("Linux x86_64 (production - GCE)"),
       # but its artifact never reaches this job. Debug build: compiles far faster than
       # --release and the tests only need the binding to load.
-      # Deliberately NOT continue-on-error — if the binding fails to build the tests
-      # fail anyway, and a silent build failure is the exact pattern this audit is
-      # unwinding.
+      - name: Fetch prebuilt native bindings
+        id: native-fetch
+        run: |
+          if node --experimental-strip-types scripts/ci/native-bindings.ts ensure --require; then
+            echo "needs_build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "needs_build=true" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          FERNI_FETCH_NATIVE: '1'
+          GH_TOKEN: ${{ github.token }}
+
+      # Only install Rust and restore multi-GB Cargo caches if no prebuilt release asset matched.
       # Pinned to a commit SHA, not @stable: that is a moving branch, so the
       # toolchain action could change under this workflow without review.
       - name: Setup Rust (for the @ferni/perf native binding)
+        if: steps.native-fetch.outputs.needs_build == 'true'
         uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable @ 2026-09-25
 
       - name: Cache cargo + native targets
+        if: steps.native-fetch.outputs.needs_build == 'true'
         uses: actions/cache@v6
         with:
           path: |
@@ -545,20 +572,8 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-native-
 
-      # The release asset for the crates' source hash (rust-native.yml publishes one on
-      # every push to main that changes a crate; only CI fetches, FERNI_FETCH_NATIVE=1),
-      # else a debug build with the toolchain above. Either way only the .node lands: napi's index.js and index.d.ts never
-      # overwrite the tracked ones (scripts/ci/native-bindings.ts, #4649).
-      # @ferni/sonata, the third napi package, has no binding anywhere and the suite
-      # passes without it (it needs pre-built pocket-voice cdylibs), so it isn't here.
-      #
-      # The binding statically links pyke's prebuilt libonnxruntime.a, which needs
-      # glibc >= 2.38 (__isoc23_strtol & co). On an Ubuntu 22.04 runner (glibc 2.35)
-      # it builds fine but every dlopen fails, and ~65 native tests fail in 1 ms
-      # (run 37171889352). All runners are Ubuntu 24.04 (glibc 2.39), the same as
-      # production. The check turns any mismatch into one clear failure with the real
-      # dlopen error, and fails if install changed a tracked file under apps/rust-*.
-      - name: Native bindings (release asset, else build)
+      - name: Native bindings (build fallback)
+        if: steps.native-fetch.outputs.needs_build == 'true'
         run: node --experimental-strip-types scripts/ci/native-bindings.ts ensure --build --require
         env:
           FERNI_FETCH_NATIVE: '1'
@@ -578,9 +593,9 @@ jobs:
         if: env.FULL_SUITE != 'true'
         run: |
           args=(--config vitest.config.unit.ts --changed HEAD^1 --passWithNoTests)
-          # vitest shards the files --changed selected, so the four shards of a big
+          # vitest shards the files --changed selected, so the eight shards of a big
           # affected set are disjoint and together run all of it.
-          if [ "$AFFECTED_SHARDED" = true ]; then args+=("--shard=$SHARD/4"); fi
+          if [ "$AFFECTED_SHARDED" = true ]; then args+=("--shard=$SHARD/8"); fi
           # The run's JSON report, read by the "Unit tests ran" step. Naming a reporter
           # replaces the defaults, so default and github-actions are named too.
           # vitest-file-progress logs each file's start and end, and every 5 min the files
@@ -592,16 +607,24 @@ jobs:
           NODE_OPTIONS: '--max-old-space-size=8192'
           SHARD: ${{ matrix.shard }}
 
+      # Full-suite run across 8 shards. V8 coverage instrumentation runs on nightly/scheduled
+      # (and manual dispatch) runs only, keeping PR and merge_group feedback fast;
+      # vitest.config.unit.ts scopes V8 coverage to production src/**/*.ts when enabled.
       # No `--`: pnpm passes it through and vitest ignores every flag after it, so the
       # old `-- --reporter=verbose` here never took effect (the default reporter ran).
       # The reporters are named as in the affected run above (JSON report for "Unit tests ran",
       # file progress for a shard stopped at its time limit).
-      - name: Run unit tests with coverage
+      - name: Run full unit test suite
         id: full-unit
         if: env.FULL_SUITE == 'true'
-        run: pnpm test:unit:coverage --shard=${{ matrix.shard }}/4 --reporter=default --reporter=github-actions --reporter=json --reporter=./scripts/ci/vitest-file-progress.ts "--outputFile.json=$RUNNER_TEMP/unit-report.json"
+        run: |
+          args=(--config vitest.config.unit.ts --shard=${{ matrix.shard }}/8 --reporter=default --reporter=github-actions --reporter=json --reporter=./scripts/ci/vitest-file-progress.ts "--outputFile.json=$RUNNER_TEMP/unit-report.json")
+          if [ "$WITH_COVERAGE" = true ]; then args+=(--coverage); fi
+          pnpm exec vitest run "${args[@]}"
         env:
           NODE_ENV: test
+          NODE_OPTIONS: '--max-old-space-size=8192'
+          WITH_COVERAGE: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
 
       # vitest passes a run that selected nothing (#4550). A full run and each shard of a
       # big affected set always select tests, so an empty one fails. A small affected set
@@ -615,21 +638,81 @@ jobs:
         run: node scripts/ci/assert-tests-ran.mjs "$RUNNER_TEMP/unit-report.json" --allow-empty "no unit test imports a file this pull request changed (vitest --changed HEAD^1)"
 
       # Each shard uploads its part under the one `unit` flag and Codecov merges the
-      # uploads for a commit. vitest.config.unit.ts sets no coverage thresholds, so
-      # there is no merged total to enforce here.
+      # uploads for a commit. Coverage is collected on schedule/workflow_dispatch only;
+      # vitest.config.unit.ts sets no coverage thresholds, so there is no merged total
+      # to enforce here.
       - name: Upload unit coverage
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
-        if: always() && steps.full-unit.outcome != 'skipped'
+        if: always() && steps.full-unit.outcome != 'skipped' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: ./coverage/lcov.info
           flags: unit
           fail_ci_if_error: false
 
-  # The "Unit Tests" check: green only when setup and every shard of the matrix
-  # (four on a full run or a big affected set, one on a small one) passed. A matrix job's
-  # result is success only when every leg succeeded; failure, cancelled and
-  # skipped all fail this check, so shards skipped on a full run can't pass it.
+  # Runs CLI unit tests and the CLI typecheck ratchet in parallel with the unit shards
+  # so Shard 1 starts running unit tests immediately instead of waiting on serial CLI work.
+  # Neither step needs Rust native bindings or zsh. Wired into `test-unit` ("Unit Tests")
+  # so a failure fails the required Unit Tests check.
+  cli-checks:
+    name: CLI Unit Tests & Typecheck
+    runs-on: ${{ fromJSON((vars.CI_RUNNER && github.event_name == 'pull_request' && vars.CI_PR_RUNNER) || vars.CI_RUNNER || '"ubuntu-latest"') }}
+    timeout-minutes: 15
+    needs: setup
+    if: needs.setup.outputs.node != 'false' || needs.setup.outputs.voice-eval == 'true'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Restore node_modules cache
+        id: nm-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            node_modules
+            apps/*/node_modules
+            packages/*/node_modules
+          key: ${{ needs.setup.outputs.cache-key }}
+          fail-on-cache-miss: false
+
+      # The cache is saved by the setup job of the same run. "Re-run failed jobs"
+      # and cache eviction (10 GB repo limit) both leave it missing; install
+      # instead of failing a job that has nothing wrong with it.
+      - name: Install dependencies (node_modules cache miss)
+        if: steps.nm-cache.outputs.cache-hit != 'true'
+        run: pnpm install --no-frozen-lockfile
+
+      # Write gitignored generated lists before CLI tests and typecheck, since a
+      # node_modules cache hit skips postinstall.
+      - name: Write the generated lists
+        run: pnpm gen:lists
+
+      # The root vitest.config.ts excludes apps/**, so the unit shards never see the
+      # CLI's tests; they run under apps/cli/vitest.config.ts instead.
+      - name: Run CLI unit tests
+        run: pnpm test:cli:unit
+        env:
+          NODE_ENV: test
+
+      # The root typecheck covers src/** only, so apps/cli was never typechecked.
+      # Its error count may only go down (baseline: apps/cli/tsc-error-baseline.json).
+      - name: CLI typecheck ratchet
+        run: node scripts/ci/cli-typecheck-ratchet.mjs
+
+  # The "Unit Tests" check: green only when setup, CLI checks, and every shard of the
+  # matrix (eight on a full run or a big affected set, one on a small one) passed. A matrix
+  # job's result is success only when every leg succeeded; failure, cancelled and skipped
+  # all fail this check, so shards skipped on a full run can't pass it.
   # It runs whenever the shards should have (always(), so a failed, cancelled or
   # timed-out shard turns it red instead of skipping it: a skipped required check
   # counts as passed), and skips exactly when the shards skip by design (setup
@@ -638,27 +721,28 @@ jobs:
     name: Unit Tests
     runs-on: ${{ fromJSON((vars.CI_RUNNER && github.event_name == 'pull_request' && vars.CI_PR_RUNNER) || vars.CI_RUNNER || '"ubuntu-latest"') }}
     timeout-minutes: 5
-    needs: [setup, test-unit-shard]
+    needs: [setup, test-unit-shard, cli-checks]
     if: always() && (needs.setup.outputs.node != 'false' || needs.setup.outputs.voice-eval == 'true')
     steps:
       - name: Every unit test shard passed
         env:
           SETUP: ${{ needs.setup.result }}
           SHARDS: ${{ needs.test-unit-shard.result }}
+          CLI: ${{ needs.cli-checks.result }}
           FULL: ${{ needs.test-unit-shard.outputs.full-suite }}
           AFFECTED: ${{ needs.test-unit-shard.outputs.affected-sharded }}
           TOTAL: ${{ needs.test-unit-shard.outputs.shards }}
         run: |
-          echo "setup: $SETUP, unit test shards: $SHARDS ($TOTAL created, full suite: $FULL, affected tests sharded: $AFFECTED)"
-          if [ "$SETUP" != success ] || [ "$SHARDS" != success ]; then
-            echo "::error::Unit Tests failed: setup $SETUP, shards $SHARDS (see the Unit Tests (n/4) jobs)"
+          echo "setup: $SETUP, unit test shards: $SHARDS ($TOTAL created, full suite: $FULL, affected tests sharded: $AFFECTED), cli checks: $CLI"
+          if [ "$SETUP" != success ] || [ "$SHARDS" != success ] || [ "$CLI" != success ]; then
+            echo "::error::Unit Tests failed: setup $SETUP, shards $SHARDS (see the Unit Tests (n/8) jobs), cli checks $CLI"
             exit 1
           fi
           # The shard matrix, FULL_SUITE and AFFECTED_SHARDED are copies of one
           # condition. If they drifted, a run could create one shard that runs
-          # --shard=1/4 and passes having run a quarter of the suite. Fail closed.
+          # --shard=1/8 and passes having run an eighth of the suite. Fail closed.
           case "$FULL/$AFFECTED" in
-            true/* | false/true) want=4 ;;
+            true/* | false/true) want=8 ;;
             false/false) want=1 ;;
             *) echo "::error::Unit Tests: the shards did not report how the tests were split"; exit 1 ;;
           esac
@@ -732,13 +816,26 @@ jobs:
         run: pnpm install --no-frozen-lockfile
 
       # memory-persistence loads the native vector accelerator (loadRustPerf
-      # throws without it); see the same steps in Unit Tests for why.
-      - name: Setup Rust (for the @ferni/perf native binding)
+      # throws without it); try prebuilt release asset first before installing Rust.
+      - name: Fetch prebuilt native bindings
+        id: native-fetch
         if: github.event_name != 'pull_request' && needs.setup.outputs.node != 'false'
+        run: |
+          if node --experimental-strip-types scripts/ci/native-bindings.ts ensure --require; then
+            echo "needs_build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "needs_build=true" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          FERNI_FETCH_NATIVE: '1'
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Setup Rust (for the @ferni/perf native binding)
+        if: github.event_name != 'pull_request' && needs.setup.outputs.node != 'false' && steps.native-fetch.outputs.needs_build == 'true'
         uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable @ 2026-09-25
 
       - name: Cache cargo + native targets
-        if: github.event_name != 'pull_request' && needs.setup.outputs.node != 'false'
+        if: github.event_name != 'pull_request' && needs.setup.outputs.node != 'false' && steps.native-fetch.outputs.needs_build == 'true'
         uses: actions/cache@v6
         with:
           path: |
@@ -751,10 +848,8 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-native-
 
-      # memory-persistence and speech-modules (the audio-prosody analyzer, no JS
-      # fallback) need both bindings; same steps as Unit Tests.
-      - name: Native bindings (release asset, else build)
-        if: github.event_name != 'pull_request' && needs.setup.outputs.node != 'false'
+      - name: Native bindings (build fallback)
+        if: github.event_name != 'pull_request' && needs.setup.outputs.node != 'false' && steps.native-fetch.outputs.needs_build == 'true'
         run: node --experimental-strip-types scripts/ci/native-bindings.ts ensure --build --require
         env:
           FERNI_FETCH_NATIVE: '1'
@@ -876,14 +971,26 @@ jobs:
         if: steps.changed.outputs.count != '0' && steps.nm-cache.outputs.cache-hit != 'true'
         run: pnpm install --no-frozen-lockfile
 
-      # Same native bindings as Integration Tests: memory-persistence and
-      # speech-modules load them, and a related run can select either.
-      - name: Setup Rust (for the @ferni/perf native binding)
+      # Same lazy native binding fetch as Integration Tests.
+      - name: Fetch prebuilt native bindings
+        id: native-fetch
         if: steps.changed.outputs.count != '0'
+        run: |
+          if node --experimental-strip-types scripts/ci/native-bindings.ts ensure --require; then
+            echo "needs_build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "needs_build=true" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          FERNI_FETCH_NATIVE: '1'
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Setup Rust (for the @ferni/perf native binding)
+        if: steps.changed.outputs.count != '0' && steps.native-fetch.outputs.needs_build == 'true'
         uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87 # stable @ 2026-09-25
 
       - name: Cache cargo + native targets
-        if: steps.changed.outputs.count != '0'
+        if: steps.changed.outputs.count != '0' && steps.native-fetch.outputs.needs_build == 'true'
         uses: actions/cache@v6
         with:
           path: |
@@ -896,8 +1003,8 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-native-
 
-      - name: Native bindings (release asset, else build)
-        if: steps.changed.outputs.count != '0'
+      - name: Native bindings (build fallback)
+        if: steps.changed.outputs.count != '0' && steps.native-fetch.outputs.needs_build == 'true'
         run: node --experimental-strip-types scripts/ci/native-bindings.ts ensure --build --require
         env:
           FERNI_FETCH_NATIVE: '1'
@@ -1235,11 +1342,14 @@ jobs:
       # hung to the job timeout 5 times in 7 days (2026-11-03 census) while depth-1/2 checkouts
       # in the other jobs never did. 50 covers a merge-queue head back to main for queueBase
       # (merge-base.ts); deeper than that, queueBase throws rather than measuring nothing.
+      # persist-credentials: false keeps the job token out of .git/config, so only the steps
+      # handed GH_TOKEN below can use it. Its git fetches are anonymous reads of a public repo.
       - name: Checkout
         uses: actions/checkout@v7
         timeout-minutes: 5
         with:
           fetch-depth: 50
+          persist-credentials: false
 
       # The Firestore database ratchet compares the allowlist with origin/main's, and queueBase
       # reads origin/main. fetch-depth: 0 used to create this ref; without it the ratchet fails.
@@ -1341,6 +1451,13 @@ jobs:
         run: |
           pnpm gen:lists
           pnpm quality:mock-paths
+
+      # Report-only for now (#5088): a log call that passes error text (a caught error, its
+      # .message or .stack, or a variable built from one) instead of errorFields(error) can carry
+      # the caller's words into the logs. Prints each site and the totals. Fails only when the
+      # check's own must-trip control stops tripping, so a broken check never reads as clean. ~10 s.
+      - name: Raw error logs (report-only)
+        run: pnpm quality:raw-error-logs
 
       # Blocking: a test file this change adds, edits or moves may not gain a lint error, and a
       # new one must have none. The lint-coverage ratchet reads production files only and
@@ -1484,6 +1601,12 @@ jobs:
         run: |
           cd apps/web
           pnpm lint:tokens
+
+      # Blocking: WCAG 2.1 AA text-color accessibility check (zero --persona-primary /
+      # hardcoded #4a6741/#3d5a35 text colors in src/ui and src/components).
+      - name: A11y contrast color check (strict)
+        working-directory: apps/web
+        run: pnpm lint:a11y:strict
 
       # Blocking: no UI audit errors (an <img> with no alt, an empty .catch(() => {})).
       # MAX_UI_AUDIT_ERRORS in apps/web/scripts/audit-ui.js is 0, the count on main; a scan
