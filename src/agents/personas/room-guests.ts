@@ -1,12 +1,11 @@
 /**
  * ROOM_GUESTS=on: when the caller says someone else is in the room ("I'm with
- * my friend David"), Ferni stops assuming every line is the account owner.
+ * my friend Owen"), Ferni stops assuming every line is the account owner.
  *
- * Prod, 2026-10-12: Seth called with his friend David on one mic. All speech
- * arrives as one caller, and the model is told "You're talking to Seth" for the
- * whole call, so it called David Seth and Seth David, and answered David's
- * "did you figure out how to summarize the important things for Seth?" with
- * "Mine's still unopened", as if Seth's mail were its own.
+ * Prod: an owner called with a friend in the room on one mic. All speech
+ * arrives as one caller, and the model is told "You're talking to <owner>" for the
+ * whole call, so it swapped their names, and answered the friend's question
+ * about the owner's day as if it were about Ferni's own.
  *
  * This knows who is present, not who is speaking (that needs per-turn voice
  * tags). While a guest is in the room:
@@ -14,7 +13,7 @@
  *   one you're answering unless it's clear, ask lightly when it matters, and
  *   questions about the owner's tasks are about the owner;
  * - a spoken "yes" doesn't confirm a text or call (live-call-behaviors.ts);
- * - "I'm David" doesn't rename the owner (name-correction.ts).
+ * - "I'm Owen" doesn't rename the owner (name-correction.ts).
  *
  * NAME_GUEST_NAMES_OWNER=on: a caller line that speaks of the account holder in
  * the third person ("a friend of Sam", utils/guest-names-owner.ts) also puts a
@@ -50,15 +49,15 @@ const REL = String.raw`(?:friend|buddy|pal|wife|husband|partner|girlfriend|boyfr
 
 /** Cues that bring a named guest in. */
 const ARRIVE = [
-  // "I'm with my friend David", "we're here with David"
+  // "I'm with my friend Owen", "we're here with Owen"
   String.raw`\b(?:i['’]?m|i am|we['’]?re|we are)\s+(?:here\s+)?with\s+(?:my\s+|our\s+)?(?:${REL}\s+)?${NAME}`,
-  // "my friend David is here"
+  // "my friend Owen is here"
   String.raw`\bmy\s+${REL}\s+${NAME}\s+is\s+(?:here|right here|with me|with us|in the room)\b`,
-  // "David is here with me", "David is in the room"
+  // "Owen is here with me", "Owen is in the room"
   String.raw`\b${NAME}\s+is\s+(?:here with (?:me|us)|with me|with us|in the room|sitting (?:here|with me))\b`,
-  // "this is Seth's friend David", "this is my friend David"
+  // "this is Seth's friend Owen", "this is my friend Owen"
   String.raw`\bthis is\s+(?:\p{L}+['’]s\s+|my\s+)${REL}\s+${NAME}`,
-  // "that was David talking"
+  // "that was Owen talking"
   String.raw`\bthat was\s+${NAME}\s+(?:talking|speaking|asking)\b`,
 ].map((src) => new RegExp(src, 'giu'));
 
@@ -67,7 +66,7 @@ const UNNAMED = new RegExp(
   String.raw`\b(?:(?:i['’]?m|i am|we['’]?re)\s+(?:here\s+)?with\s+(?:a|my|some)\s+${REL}s?\b|some(?:one|body)(?:\s+is|['’]s)\s+(?:here\s+)?with me\b)`,
   'iu'
 );
-/** "David left", "David went home", "David's gone". */
+/** "Owen left", "Owen went home", "Owen's gone". */
 const LEAVE = new RegExp(
   String.raw`\b${NAME}\s+(?:left|just left|went home|had to go|is gone|['’]s gone)\b`,
   'giu'

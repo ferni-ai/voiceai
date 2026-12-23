@@ -41,7 +41,7 @@ function lastTalkedAwareness(
 /**
  * RECENT_CALL_RESTRAINT (on unless "off"). Live call 10-17, second call that day: given
  * "You talked earlier today." and the last call's summary, the first reply was "I was
- * actually just thinking about how things went with Clayton and Brent after you talked
+ * actually just thinking about how things went with Marcus and Lena after you talked
  * with Jordan earlier." Seth: "You did jump the gun." The summary stays; it just doesn't
  * get to open the call, and at most one light thing is asked about, never a presumed outcome.
  */

@@ -240,11 +240,6 @@ export function createTranscriptHandler(ctx: TranscriptHandlerContext): Transcri
         // Hard interrupt type for more deliberate recovery
         // The onInterrupt callback handles the actual interruption
       }
-
-      if (interruptResult.shouldInjectTrailing && interruptResult.trailingSsml) {
-        // The trailing SSML will be picked up by the TTS stream
-        userData.pendingTrailingSsml = interruptResult.trailingSsml;
-      }
     }
 
     // ===============================================
