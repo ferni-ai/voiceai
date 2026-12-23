@@ -63,13 +63,18 @@ describe('through the live recall hook', () => {
       return [near, Math.sqrt(1 - near * near)];
     });
 
+  const settle = async (): Promise<void> =>
+    new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+
   async function noteOn(question: string, flag: string): Promise<string> {
     vi.stubEnv('RECALL_ASKED', flag);
     const recall = createMemoryRecall({ userId: 'u1', store, embed, semantic: true, vectorIndex: false, ledgerStore: { save: async () => undefined, recent: async () => [] } }); // prettier-ignore
     await recall.ready;
-    await new Promise((r) => setTimeout(r, 0));
+    await settle();
     recall.noteFor(question, { final: false });
-    await new Promise((r) => setTimeout(r, 0));
+    await settle();
     return recall.noteFor(question, { final: true }) ?? '';
   }
 
