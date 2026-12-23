@@ -24,6 +24,7 @@ import {
 import type { DeviceContext, VisualizationResult } from '../types.js';
 import { formatDate, formatRelativeTime, t } from '../../../i18n/index.js';
 import { contentIcon } from '../../icons/content-icons.js';
+import { nothingDoneYet } from './actions-taken-empty.js';
 
 // ============================================================================
 // TYPES
@@ -272,17 +273,14 @@ function buildMobile(
   });
 
   const moments = data.recentCare.slice(0, 5);
-  if (moments.length === 0) {
+  if (nothingDoneYet(data)) {
     const emptyState = createElement('div', 'viz-empty');
     setStyles(emptyState, {
       textAlign: 'center',
       padding: 'var(--viz-space-breath)',
       color: 'var(--viz-text-muted)',
     });
-    emptyState.textContent = t(
-      'visualizations.actionsTaken.empty',
-      'Ask me to call someone or send a message!'
-    );
+    emptyState.textContent = t('visualizations.actionsTaken.empty');
     list.appendChild(emptyState);
   } else {
     for (const moment of moments) {
@@ -498,7 +496,7 @@ function buildTablet(
   });
 
   const moments = data.recentCare.slice(0, 8);
-  if (moments.length === 0) {
+  if (nothingDoneYet(data)) {
     const emptyState = createElement('div', 'viz-empty');
     setStyles(emptyState, {
       textAlign: 'center',
@@ -506,10 +504,7 @@ function buildTablet(
       color: 'var(--viz-text-muted)',
       fontStyle: 'italic',
     });
-    emptyState.textContent = t(
-      'visualizations.actionsTaken.empty',
-      'Ask me to call someone or send a message!'
-    );
+    emptyState.textContent = t('visualizations.actionsTaken.empty');
     list.appendChild(emptyState);
   } else {
     for (const moment of moments) {

@@ -1,8 +1,8 @@
 /**
  * One open loop per wording, read to the end of its clause.
  *
- * 2026-11-16 audit: Story So Far's Open Loops listed "I need to find places to stop",
- * "I'm going to split it up" and "I'll follow up with you to see" twice each, cut
+ * 2026-11-16 audit: Story So Far's Open Loops listed "I need to pick tiles to order",
+ * "I'm going to paint it all" and "I'll follow up with you to see" twice each, cut
  * mid-thought. Every user turn ran loop detection twice (turn handler and turn
  * learning), and createOpenLoop saved each pass under a new random id. This runs the
  * real createOpenLoop, processUserTextForLoops and the Story read (fetchOpenLoops) over
@@ -48,7 +48,8 @@ const { wholeClause, oneLoopPerWording } = await import('../open-loop-text.js');
 const CALL_TEXT = "I'll call her tomorrow about the lease";
 
 const USER = 'user-loops-1';
-const SAID = 'I need to find places to stop for gas on the drive tomorrow. Anyway, how are you?';
+const SAID =
+  'I need to pick tiles to order for upstairs before lunch tomorrow. Anyway, how are you?';
 const DAY = 24 * 60 * 60 * 1000;
 const ts = (ms: number) => ({ toDate: () => new Date(ms) });
 
@@ -69,19 +70,19 @@ describe('createOpenLoop: one loop per wording', () => {
       loops.processUserTextForLoops(USER, SAID, {}),
     ]);
 
-    expect(saved('I need to find places to stop for gas')).toHaveLength(1);
+    expect(saved('I need to pick tiles to order for upstairs')).toHaveLength(1);
     expect(await loops.getAllOpenLoops(USER)).toHaveLength(1);
   });
 
   it('the same words in a later turn are the same loop, not a second one', async () => {
     const first = await loops.createOpenLoop(USER, {
       type: 'commitment',
-      content: 'I need to find places to stop',
+      content: 'I need to pick tiles to order',
       context: SAID,
     });
     const again = await loops.createOpenLoop(USER, {
       type: 'commitment',
-      content: 'i need to find places to STOP.',
+      content: 'i need to pick tiles to ORDER.',
       context: SAID,
     });
 
@@ -92,14 +93,14 @@ describe('createOpenLoop: one loop per wording', () => {
   it('a loop that was resolved opens again when it is said again', async () => {
     const first = await loops.createOpenLoop(USER, {
       type: 'intention',
-      content: "I'm going to split it up",
-      context: "I'm going to split it up",
+      content: "I'm going to paint it all",
+      context: "I'm going to paint it all",
     });
     await loops.resolveLoop(USER, first.id, 'done');
     const again = await loops.createOpenLoop(USER, {
       type: 'intention',
-      content: "I'm going to split it up",
-      context: "I'm going to split it up",
+      content: "I'm going to paint it all",
+      context: "I'm going to paint it all",
     });
 
     expect(again.id).not.toBe(first.id);
@@ -147,7 +148,7 @@ describe('fetchOpenLoops (Story So Far): rows already saved twice', () => {
     stored.push(
       row('loop_old', "I'll follow up with you to see", context, 3),
       row('loop_new', "I'll follow up with you to see", context, 1),
-      row('loop_other', "I'm going to split it up", "I'm going to split it up into two trips", 2)
+      row('loop_other', "I'm going to paint it all", "I'm going to paint it all in two coats", 2)
     );
 
     const data = await fetchOpenLoops(USER);
@@ -156,24 +157,24 @@ describe('fetchOpenLoops (Story So Far): rows already saved twice', () => {
     expect(data?.items.map((i) => i.id)).toEqual(['loop_new', 'loop_other']);
     expect(data?.items.map((i) => i.content)).toEqual([
       "I'll follow up with you to see how the move went",
-      "I'm going to split it up into two trips",
+      "I'm going to paint it all in two coats",
     ]);
   });
 });
 
 describe('wholeClause', () => {
   it('stops at the end of the sentence', () => {
-    expect(wholeClause('I need to find places to stop', SAID)).toBe(
-      'I need to find places to stop for gas on the drive tomorrow'
+    expect(wholeClause('I need to pick tiles to order', SAID)).toBe(
+      'I need to pick tiles to order for upstairs before lunch tomorrow'
     );
   });
 
   it('adds nothing past the kept 200 characters: a longer fragment is still a fragment', () => {
-    const cut = `I need to find places to stop ${'and then some more words '.repeat(10)}`.slice(
+    const cut = `I need to pick tiles to order ${'and then some more words '.repeat(10)}`.slice(
       0,
       200
     );
-    expect(wholeClause('I need to find places to stop', cut)).toBe('I need to find places to stop');
+    expect(wholeClause('I need to pick tiles to order', cut)).toBe('I need to pick tiles to order');
   });
 
   it('keeps the words when they are not in the context', () => {
@@ -221,8 +222,8 @@ describe('wholeClause', () => {
   });
 
   it('reads a short clause whole', () => {
-    expect(wholeClause("I'm going to split it up", "I'm going to split it up into two trips")).toBe(
-      "I'm going to split it up into two trips"
+    expect(wholeClause("I'm going to paint it all", "I'm going to paint it all in two coats")).toBe(
+      "I'm going to paint it all in two coats"
     );
   });
 

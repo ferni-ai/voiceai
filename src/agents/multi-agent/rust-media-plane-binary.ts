@@ -19,6 +19,7 @@ const OP_PUSH_SPEECH_PCM = 0x02;
 const OP_SET_OVERLAP = 0x03;
 const OP_RENDER_TICK = 0x04;
 const OP_PUSH_MIC_PCM = 0x05;
+const OP_TRANSPORT_STATS = 0x08;
 const OP_SHUTDOWN = 0xff;
 
 interface BinaryFrame {
@@ -45,6 +46,13 @@ interface BinaryMicReport {
   readonly burstCount: number;
   readonly totalVoicedMs: number;
   readonly rmsDb: number;
+}
+
+interface BinaryTransportStats {
+  readonly framesPublished: number;
+  readonly framesCleared: number;
+  readonly hardCuts: number;
+  readonly queuedMs: number;
 }
 
 function buildFrame(op: number, payload: Buffer): Buffer {
@@ -196,6 +204,21 @@ export class BinaryMediaPlaneClient {
       burstCount: p.readUInt8(1),
       totalVoicedMs: p.readUInt16LE(2),
       rmsDb: p.readFloatLE(4),
+    };
+  }
+
+  /** Read direct Rust WebRTC transport queue & hard-cut counters (`OP_TRANSPORT_STATS`). */
+  async getTransportStats(): Promise<BinaryTransportStats> {
+    const res = await this.rpc(OP_TRANSPORT_STATS, Buffer.alloc(0));
+    const p = res.payload;
+    if (p.length < 28) {
+      return { framesPublished: 0, framesCleared: 0, hardCuts: 0, queuedMs: 0 };
+    }
+    return {
+      framesPublished: Number(p.readBigUInt64LE(0)),
+      framesCleared: Number(p.readBigUInt64LE(8)),
+      hardCuts: Number(p.readBigUInt64LE(16)),
+      queuedMs: p.readFloatLE(24),
     };
   }
 
