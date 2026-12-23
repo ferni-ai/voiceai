@@ -2,7 +2,7 @@
  * Ambient (DJ) playback: chains iTunes 30-second previews, the first one
  * playing and up to four queued after it. Moved out of music.ts.
  *
- * With MUSIC_CONTINUE_AS_ASKED on (Seth's prod call, 2026-10-12: 13 previews,
+ * With MUSIC_CONTINUE_AS_ASKED on (a prod call: 13 previews,
  * Spotify not linked, music stopped without a word):
  * - When the queue runs out, the DJ continues with what the caller asked for
  *   ("upbeat acoustic guitar"), skipping tracks already played this call,

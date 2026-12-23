@@ -380,6 +380,7 @@ jobs:
           VITE_AGENT_DROP_PROMPT: ${{ vars.VITE_AGENT_DROP_PROMPT }}
           # Leave a call room Ferni has been gone from for 3 minutes (apps/web/src/config/empty-room-hangup-flag.ts); off unless exactly "true".
           VITE_EMPTY_ROOM_HANGUP: ${{ vars.VITE_EMPTY_ROOM_HANGUP }}
+          VITE_SHOW_FERNI: ${{ vars.VITE_SHOW_FERNI }}
           # After-call recap card (apps/web/src/ui/after-call/after-call-flag.ts): ON unless "false".
           VITE_AFTER_CALL_CARD: ${{ vars.VITE_AFTER_CALL_CARD }}
           # No streak counts (apps/web/src/config/no-streaks.ts): ON unless "false".
@@ -414,7 +415,9 @@ jobs:
           VITE_CALL_ROOM: ${{ vars.VITE_CALL_ROOM }}
           VITE_CLIENT_TIMING_SEND: ${{ vars.VITE_CLIENT_TIMING_SEND }}
           VITE_CUSTOM_AGENTS_UI: ${{ vars.VITE_CUSTOM_AGENTS_UI }}
+          VITE_FERNI_ON_IT: ${{ vars.VITE_FERNI_ON_IT }}
           VITE_JOURNAL_CAPTURE: ${{ vars.VITE_JOURNAL_CAPTURE }}
+          VITE_KEEPSAKE_ARTIFACTS: ${{ vars.VITE_KEEPSAKE_ARTIFACTS }}
           VITE_LEGACY_SHARING: ${{ vars.VITE_LEGACY_SHARING }}
           VITE_MEMORY_CONTROL: ${{ vars.VITE_MEMORY_CONTROL }}
           VITE_OVERLAY_HOST: ${{ vars.VITE_OVERLAY_HOST }}

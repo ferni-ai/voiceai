@@ -10,6 +10,8 @@
 
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { mayNeedTool } from '../model-provider/fast-lane.js';
+// Every crisis and human-transfer tool, pinned to those domains by its own test.
+import { SAFETY_TOOLS } from './unverified-turn-tools.js';
 import {
   ACTION_TOOLS,
   LEAD_INS,
@@ -19,7 +21,7 @@ import {
   WIDE_LOOKUP_TOOLS,
 } from './tool-lead-in.js';
 
-export type AckKind = 'lookup' | 'action' | 'outreach' | 'recall';
+export type AckKind = 'lookup' | 'action' | 'outreach' | 'recall' | 'hold';
 
 /** Every list has at least two lines, so a call never hears the same clip twice in a row. */
 export const ACK_CLIP_LINES: Readonly<Record<AckKind, readonly string[]>> = {
@@ -27,6 +29,8 @@ export const ACK_CLIP_LINES: Readonly<Record<AckKind, readonly string[]>> = {
   action: ['Sure.', ON_IT, 'Sure, one sec.'],
   outreach: [ON_IT, 'One sec.'],
   recall: ['Let me think back.', 'Let me think.'],
+  // TOOL_HOLDING_LINE (integrations/tool-holding-line.ts): any slow tool, so no word says what it does.
+  hold: ['Hang on, one sec.', 'Give me a second.', 'One sec.'],
 };
 
 const CLIP_LOOKUPS: ReadonlySet<string> = new Set(['findBusiness']);
@@ -44,6 +48,8 @@ const CLIP_RECALL: ReadonlySet<string> = new Set([
 ]);
 const NEVER: ReadonlySet<string> = new Set(['gameState']);
 const MEMORY_SAVES: ReadonlySet<string> = new Set(['rememberAboutUser', 'rememberImportantFact']);
+/** A handoff, hang-up or safety tool has its own words; a holding line never goes ahead of it. */
+const NOT_HELD_PREFIX = /^(handoff|transfer|endCall|hangUp)/i;
 /** The caller asked to keep something, not "do you remember…". */
 const ASKED_TO_SAVE =
   /\b(remember (?:that|this)|don'?t forget|keep (?:that|this|it) in mind|make a note|write (?:that|this) down)\b/i;
@@ -69,7 +75,20 @@ export function ackKindFor(tool: string, words: string, asked: boolean): AckKind
   return CLIP_OUTREACH.has(tool) ? 'outreach' : null;
 }
 
-/** Every line to render in each persona's voice; none with the flag off. */
+/** A tool outside the lists that TOOL_HOLDING_LINE may hold for. */
+export function mayHold(tool: string): boolean {
+  return (
+    !NEVER.has(tool) &&
+    !MEMORY_SAVES.has(tool) &&
+    !NOT_HELD_PREFIX.test(tool) &&
+    !SAFETY_TOOLS.has(tool)
+  );
+}
+
+/** Every line to render in each persona's voice; none with the flag off, holding lines only with TOOL_HOLDING_LINE. */
 export function toolAckClipTexts(env: Env = process.env): string[] {
-  return toolAckClipOn(env) ? [...new Set(Object.values(ACK_CLIP_LINES).flat())] : [];
+  if (!toolAckClipOn(env)) return [];
+  const hold = flagOn('TOOL_HOLDING_LINE', env);
+  const kinds = Object.entries(ACK_CLIP_LINES).filter(([kind]) => hold || kind !== 'hold');
+  return [...new Set(kinds.flatMap(([, lines]) => lines))];
 }
