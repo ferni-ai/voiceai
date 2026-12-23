@@ -217,6 +217,14 @@ export const FORGET_READERS: readonly ForgetReader[] = [
     check: 'always',
   },
   {
+    id: 'web.superhumanMetrics',
+    file: 'src/api/superhuman-metrics-routes.ts',
+    site: 'loadActiveCommitmentsOrThrow',
+    reaches: 'web',
+    check: 'always',
+    probe: 'src/api/__tests__/superhuman-metrics-forget.test.ts',
+  },
+  {
     id: 'web.mentionedPeople',
     file: 'src/services/contacts/people-list.ts',
     site: 'isForgotten',
@@ -678,7 +686,6 @@ export const UNCLASSIFIED: readonly string[] = [
   'src/agents/shared/tool-executors/legacy-fallback-executor.ts',
   'src/api/reply-reports/reply-report-lookup.ts',
   'src/api/scheduled-jobs/superhuman-jobs.ts',
-  'src/api/superhuman-metrics-routes.ts',
   'src/context/context-builders.ts',
   'src/context/context-manager.class.ts',
   'src/intelligence/core/context-service.ts',

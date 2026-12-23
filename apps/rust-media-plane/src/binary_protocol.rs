@@ -31,6 +31,7 @@ pub const OP_RENDER_TICK: u8 = 0x04;
 pub const OP_PUSH_MIC_PCM: u8 = 0x05;
 pub const OP_STAGE_SPECULATIVE: u8 = 0x06;
 pub const OP_RESOLVE_SPECULATIVE: u8 = 0x07;
+pub const OP_TRANSPORT_STATS: u8 = 0x08;
 pub const OP_SPATIAL_RENDER: u8 = 0x09;
 pub const OP_SHUTDOWN: u8 = 0xFF;
 
@@ -38,27 +39,35 @@ pub const EV_READY: u8 = 0x80;
 pub const EV_ACK: u8 = 0x81;
 pub const EV_MIX_TICK: u8 = 0x82;
 pub const EV_MIC_REPORT: u8 = 0x83;
-pub const EV_SPATIAL_PCM: u8 = 0x84;
+pub const EV_TRANSPORT_STATS: u8 = 0x84;
+pub const EV_SPATIAL_PCM: u8 = 0x85;
 
-const SINGLE_BURST_CONFIRM_MS: u16 = 620;
+// Synced with production TypeScript `duplex-fast-yield.ts` (#5807 ZCR calibration):
+const SINGLE_BURST_CONFIRM_MS: u16 = 720;
 const ASSERTIVE_CONFIRM_MS: u16 = 220;
+const ASSERTIVE_MIN_VOICED_MS: u16 = 220;
 const ASSERTIVE_RMS_DB: f32 = -18.0;
-const ASSERTIVE_MIN_ZCR: f32 = 0.045;
-const FIRST_BURST_MIN_MS: u16 = 120;
+const ASSERTIVE_MIN_ZCR: f32 = 0.10;
+const CONSONANT_RMS_DB: f32 = -30.0;
+const CONSONANT_MIN_ZCR: f32 = 0.14;
+const CONSONANT_CONFIRM_MS: u16 = 60;
+const CONSONANT_MIN_VOICED_MS: u16 = 220;
+const FIRST_BURST_MIN_MS: u16 = 160;
 const MULTI_BURST_MIN_GAP_MS: u16 = 120;
 const MULTI_BURST_MAX_GAP_MS: u16 = 440;
-const SECOND_BURST_MIN_MS: u16 = 40;
-const MULTI_BURST_VOICED_MS: u16 = 300;
+const SECOND_BURST_MIN_MS: u16 = 10;
+const MULTI_BURST_VOICED_MS: u16 = 260;
 const MIN_VOICE_RMS_DB: f32 = -38.0;
 
 /// Deterministic 50 Hz Rust acoustic barge-in detector (hangover-free, 2-syllable backchannel safe,
-/// sub-300 ms assertive high-ZCR floor-take fastpath).
+/// sub-300 ms assertive high-ZCR & crisp-consonant floor-take fastpath).
 #[derive(Default, Debug, Clone)]
 pub struct RustBargeInDetector {
     burst_count: u8,
     current_burst_ms: u16,
     total_voiced_ms: u16,
     assertive_voiced_ms: u16,
+    consonant_voiced_ms: u16,
     quiet_gap_ms: u16,
     in_burst: bool,
 }
@@ -69,6 +78,7 @@ impl RustBargeInDetector {
         self.current_burst_ms = 0;
         self.total_voiced_ms = 0;
         self.assertive_voiced_ms = 0;
+        self.consonant_voiced_ms = 0;
         self.quiet_gap_ms = 0;
         self.in_burst = false;
     }
@@ -113,13 +123,19 @@ impl RustBargeInDetector {
         if rms_db >= ASSERTIVE_RMS_DB && zcr.is_finite() && zcr >= ASSERTIVE_MIN_ZCR {
             self.assertive_voiced_ms = self.assertive_voiced_ms.saturating_add(frame_ms);
         }
+        if rms_db >= CONSONANT_RMS_DB && zcr.is_finite() && zcr >= CONSONANT_MIN_ZCR {
+            self.consonant_voiced_ms = self.consonant_voiced_ms.saturating_add(frame_ms);
+        }
 
-        let assertive_take = self.assertive_voiced_ms >= ASSERTIVE_CONFIRM_MS;
+        let assertive_take = self.assertive_voiced_ms >= ASSERTIVE_CONFIRM_MS
+            && self.total_voiced_ms >= ASSERTIVE_MIN_VOICED_MS;
+        let consonant_take = self.consonant_voiced_ms >= CONSONANT_CONFIRM_MS
+            && self.total_voiced_ms >= CONSONANT_MIN_VOICED_MS;
         let multi_burst = self.burst_count >= 1
             && self.current_burst_ms >= SECOND_BURST_MIN_MS
             && self.total_voiced_ms >= MULTI_BURST_VOICED_MS;
         let sustained = self.total_voiced_ms >= SINGLE_BURST_CONFIRM_MS;
-        let should_yield = assertive_take || multi_burst || sustained;
+        let should_yield = assertive_take || consonant_take || multi_burst || sustained;
         let active_bursts = self.burst_count.saturating_add(1);
         let voiced = self.total_voiced_ms;
         if should_yield {
@@ -352,6 +368,15 @@ pub fn serve_binary_io<R: Read, W: Write, T: LiveKitRtcTransport>(
                     write_frame(&mut writer, EV_SPATIAL_PCM, &out)?;
                 }
             }
+            OP_TRANSPORT_STATS => {
+                let st = session.transport().transport_stats();
+                let mut rep = [0u8; 28];
+                rep[0..8].copy_from_slice(&st.frames_published.to_le_bytes());
+                rep[8..16].copy_from_slice(&st.frames_cleared.to_le_bytes());
+                rep[16..24].copy_from_slice(&st.hard_cuts.to_le_bytes());
+                rep[24..28].copy_from_slice(&st.queued_ms.to_le_bytes());
+                write_frame(&mut writer, EV_TRANSPORT_STATS, &rep)?;
+            }
             OP_SHUTDOWN => {
                 let mut ack = [0u8; 5];
                 ack[0] = op;
@@ -450,7 +475,7 @@ mod tests {
         for _ in 0..25 {
             det.observe(20, -70.0, true);
         }
-        // Multi-word interrupt: 320ms ("Wait,") + 200ms pause + 40ms ("sorry") -> yields at 560ms!
+        // Multi-word interrupt: 320ms ("Wait,") + 200ms pause + 20ms ("sorry") -> yields at 540ms!
         let mut yielded_at = None;
         for t in (20..=700).step_by(20) {
             let rms = if t <= 320 || t > 520 { -18.0 } else { -70.0 };
@@ -459,22 +484,22 @@ mod tests {
                 yielded_at = Some(t);
             }
         }
-        assert_eq!(yielded_at, Some(560));
+        assert_eq!(yielded_at, Some(540));
     }
 
     #[test]
     fn assertive_high_zcr_floor_take_cuts_at_220ms_while_soft_backchannel_survives() {
         let mut det = RustBargeInDetector::default();
-        // Soft nasal "Mm-hmm" (460ms, -24 dBFS, low ZCR 0.024) must survive 100%
+        // Soft nasal "Mm-hmm" (460ms, -24 dBFS, low ZCR 0.06) must survive 100%
         for t in (20..=460).step_by(20) {
-            let (should_yield, _, _) = det.observe_features(20, -24.0, 0.024, true);
+            let (should_yield, _, _) = det.observe_features(20, -24.0, 0.06, true);
             assert!(!should_yield, "soft backchannel cut at {t}ms");
         }
         det.reset();
-        // Assertive consonant-rich floor take ("Wait! Stop!", -14 dBFS, ZCR 0.075) cuts at 220ms
+        // Assertive consonant-rich floor take ("Wait! Stop!", -18 dBFS, ZCR 0.18) cuts at 220ms
         let mut cut_at = None;
         for t in (20..=400).step_by(20) {
-            let (should_yield, _, _) = det.observe_features(20, -14.0, 0.075, true);
+            let (should_yield, _, _) = det.observe_features(20, -18.0, 0.18, true);
             if should_yield && cut_at.is_none() {
                 cut_at = Some(t);
             }
@@ -510,5 +535,42 @@ mod tests {
         let l_energy: f64 = stereo.iter().step_by(2).map(|&s| (s as f64).powi(2)).sum();
         let r_energy: f64 = stereo.iter().skip(1).step_by(2).map(|&s| (s as f64).powi(2)).sum();
         assert!(r_energy > l_energy * 1.8);
+    }
+
+    #[test]
+    fn transport_stats_reports_published_and_hard_cut_counters() {
+        let mut input = Vec::new();
+        input.extend_from_slice(&encode_cmd(OP_BEGIN_REPLY, &[]));
+        let speech_bytes: Vec<u8> = (0..2400)
+            .flat_map(|_| 10_000_i16.to_le_bytes())
+            .collect();
+        input.extend_from_slice(&encode_cmd(OP_PUSH_SPEECH_PCM, &speech_bytes));
+        input.extend_from_slice(&encode_cmd(OP_RENDER_TICK, &[0xE0, 0x01, 0]));
+        input.extend_from_slice(&encode_cmd(OP_SET_OVERLAP, &[3]));
+        input.extend_from_slice(&encode_cmd(OP_TRANSPORT_STATS, &[]));
+        input.extend_from_slice(&encode_cmd(OP_SHUTDOWN, &[]));
+
+        let mut output = Vec::new();
+        let transport = DirectWebRtcTransport::new(DirectWebRtcOutputConfig::default());
+        let session = MediaPlaneSession::new(transport, 24_000, 1);
+        serve_binary_io(Cursor::new(input), &mut output, session).unwrap();
+
+        let mut cur = Cursor::new(output);
+        let mut stats_payload = None;
+        while let Some((op, payload)) = read_frame(&mut cur).unwrap() {
+            if op == EV_TRANSPORT_STATS {
+                stats_payload = Some(payload);
+            }
+        }
+        let p = stats_payload.expect("expected EV_TRANSPORT_STATS frame");
+        assert_eq!(p.len(), 28);
+        let published = u64::from_le_bytes(p[0..8].try_into().unwrap());
+        let cleared = u64::from_le_bytes(p[8..16].try_into().unwrap());
+        let hard_cuts = u64::from_le_bytes(p[16..24].try_into().unwrap());
+        let queued_ms = f32::from_le_bytes(p[24..28].try_into().unwrap());
+        assert_eq!(published, 1);
+        assert!(cleared >= 480);
+        assert_eq!(hard_cuts, 1);
+        assert_eq!(queued_ms, 0.0);
     }
 }
