@@ -212,7 +212,7 @@ function renderOpenThreads(threads: OpenThread[]): string {
             <span class="ferni-hub-card-time">${timeAgo}</span>
           </div>
           <p class="ferni-hub-card-topic">${escapeHtml(thread.topic)}</p>
-          <p class="ferni-hub-card-preview">${escapeHtml(truncate(thread.lastMessage, 80))}</p>
+          ${thread.lastMessage ? `<p class="ferni-hub-card-preview">${escapeHtml(truncate(thread.lastMessage, 80))}</p>` : ''}
         </div>
         <span class="ferni-hub-continue-btn">Continue →</span>
       </div>
