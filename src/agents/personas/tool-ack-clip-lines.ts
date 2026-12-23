@@ -10,6 +10,8 @@
 
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { mayNeedTool } from '../model-provider/fast-lane.js';
+// Every crisis and human-transfer tool, pinned to those domains by its own test.
+import { SAFETY_TOOLS } from './unverified-turn-tools.js';
 import {
   ACTION_TOOLS,
   LEAD_INS,
@@ -48,19 +50,6 @@ const NEVER: ReadonlySet<string> = new Set(['gameState']);
 const MEMORY_SAVES: ReadonlySet<string> = new Set(['rememberAboutUser', 'rememberImportantFact']);
 /** A handoff, hang-up or safety tool has its own words; a holding line never goes ahead of it. */
 const NOT_HELD_PREFIX = /^(handoff|transfer|endCall|hangUp)/i;
-/** Safety tools by name: the kernel's routed ones (services/safety/crisis-tool-args.ts) and the rest. */
-const SAFETY_TOOLS: ReadonlySet<string> = new Set([
-  'provideCrisisResources',
-  'assessCrisis',
-  'detectCrisis',
-  'findCrisisResources',
-  'getCrisisResources',
-  'quickCrisisResources',
-  'createSafetyPlan',
-  'guideGroundingExercise',
-  'deEscalateAnxiety',
-  'findSafeResources',
-]);
 /** The caller asked to keep something, not "do you remember…". */
 const ASKED_TO_SAVE =
   /\b(remember (?:that|this)|don'?t forget|keep (?:that|this|it) in mind|make a note|write (?:that|this) down)\b/i;

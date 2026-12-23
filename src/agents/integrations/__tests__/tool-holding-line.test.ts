@@ -19,6 +19,7 @@ import {
   mayHold,
   toolAckClipTexts,
 } from '../../personas/tool-ack-clip-lines.js';
+import { SAFETY_TOOLS } from '../../personas/unverified-turn-tools.js';
 
 // Every line is cached in the persona's voice, 100 ms of audio.
 vi.mock('../../shared/conversational-audio-cache.js', () => ({
@@ -102,8 +103,8 @@ describe('holdingLineFor', () => {
       'handoffToMaya',
       'endCall',
       'provideCrisisResources',
-      'assessCrisis',
-      'createSafetyPlan',
+      'connectToHumanExpert',
+      'trackSobrietyMilestone',
       'gameState',
     ]) {
       expect(mayHold(tool), tool).toBe(false);
@@ -111,6 +112,11 @@ describe('holdingLineFor', () => {
     }
     expect(mayHold('rememberAboutUser')).toBe(false);
     expect(mayHold('loyaltyPoints')).toBe(true);
+  });
+
+  it('never on any crisis or human-transfer tool (the SAFETY_TOOLS owner list)', () => {
+    expect(SAFETY_TOOLS.size).toBeGreaterThan(5);
+    for (const tool of SAFETY_TOOLS) expect(mayHold(tool), tool).toBe(false);
   });
 });
 
