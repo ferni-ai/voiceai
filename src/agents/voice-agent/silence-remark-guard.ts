@@ -1,7 +1,7 @@
 /**
  * Fewer remarks into a quiet caller (SILENCE_REMARK_GUARD).
  *
- * Seth's prod call 2026-10-12 (AJ_4NnxgzjEHHX8): about ten unprompted "Mm?",
+ * A prod call: about ten unprompted "Mm?",
  * "Yeah?", "You there?" and "You still there?" in nine minutes, most of them
  * while the music he had asked for was playing, two of them starting just as he
  * began to talk. Three gaps let them through:

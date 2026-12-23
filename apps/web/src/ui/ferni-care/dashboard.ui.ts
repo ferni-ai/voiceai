@@ -474,7 +474,7 @@ export class FerniCareDashboard {
           <div class="ferni-care__header-top">
             <div>
               <div class="ferni-care__eyebrow">${t('ferniCare.eyebrow')}</div>
-              <h2 id="ferni-care-title" class="ferni-care__title">${t('ferniCare.title')}</h2>
+              <h2 id="ferni-care-title" class="ferni-care__title">${t('ferniCare.whatIDoForYou')}</h2>
               <p class="ferni-care__subtitle">${t('ferniCare.subtitle')}</p>
             </div>
             <button class="ferni-care__close" data-action="close" aria-label="${t('common.close')}">

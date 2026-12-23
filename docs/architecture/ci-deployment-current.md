@@ -65,7 +65,7 @@ hand with `lk`, through the gated chain in `.claude/skills/deploy-agent/SKILL.md
 ```
 .github/actions/setup-node-pnpm/action.yml
 ├── Setup pnpm (v10)
-├── Setup Node.js (v20)
+├── Setup Node.js (v22)
 ├── Fix local dependencies
 └── Install dependencies
 ```
