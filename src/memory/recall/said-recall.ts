@@ -34,7 +34,7 @@ const log = createLogger({ module: 'SaidRecall' });
 
 /** Passages searched, newest first: about 3 MB. */
 const MAX_PASSAGES = 4000;
-/** Calls indexed before the first search (the last ones matter most), then behind it. */
+/** Calls indexed before the first search (the last ones matter most), then indexed or tidied behind it. */
 const CALLS_FIRST = 3;
 const CALLS_LATER = 20;
 /**
@@ -109,11 +109,41 @@ async function indexCall(
     id: call.id,
     at: call.at,
     model,
+    topics: forgotten.length,
     places: made.map((m) => m.place),
     vectors: made.map((m) => m.vector),
   };
   await deps.store.save(deps.userId, indexed);
   return indexed;
+}
+
+/**
+ * Takes out of the index what may no longer be found: a call that is gone, and passages whose
+ * turn is gone or is about a topic forgotten since. None of it could be quoted any more.
+ */
+async function tidyCall(
+  { store, userId }: { store: SaidStore; userId: string },
+  indexed: IndexedCall,
+  forgotten: readonly string[]
+): Promise<void> {
+  const call = await store.call(userId, indexed.id);
+  if (!call) {
+    await store.remove(userId, indexed.id);
+    return;
+  }
+  const texts = new Map(call.turns.map((t) => [t.id, t.text]));
+  const kept = indexed.places.flatMap((place, i) => {
+    const text = texts.get(place.turn)?.slice(place.from, place.to);
+    return text && !isForgottenPassage(text, forgotten)
+      ? [{ place, vector: indexed.vectors[i] }]
+      : [];
+  });
+  await store.save(userId, {
+    ...indexed,
+    topics: forgotten.length,
+    places: kept.map((k) => k.place),
+    vectors: kept.map((k) => k.vector),
+  });
 }
 
 /**
@@ -205,6 +235,13 @@ export function createSaidRecall(given: SaidRecallDeps): EpisodeRecall {
     // One at a time, behind the call: an old account fills over a few calls
     void (async () => {
       for (const id of missing.slice(CALLS_FIRST, CALLS_FIRST + CALLS_LATER)) await make(id);
+      const known = new Set(ids);
+      const stale = current.filter((c) => !known.has(c.id) || c.topics !== topics.length);
+      for (const c of stale.slice(0, CALLS_LATER)) {
+        await tidyCall({ store, userId }, c, topics).catch((error: unknown) =>
+          log.warn({ error: String(error) }, 'Indexed call not tidied')
+        );
+      }
     })();
   };
 
