@@ -28,8 +28,9 @@ const factStore = vi.hoisted(() => ({
   forget: vi.fn(async (userId: string, id: string, _d: unknown, at: string) => {
     const f = (facts.get(userId) ?? []).find((x) => x.id === id);
     if (f) f.data.forgottenAt = at;
+    return f !== undefined;
   }),
-  correct: vi.fn(async () => undefined),
+  correct: vi.fn(async () => true),
 }));
 vi.mock('../../memory/storage/memory-control-store.js', () => ({
   firestoreMemoryControlStore: factStore,

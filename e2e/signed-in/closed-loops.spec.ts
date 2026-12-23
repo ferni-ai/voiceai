@@ -271,7 +271,7 @@ test('home quick doors: Your Day (ferni-hub) and What Ferni Knows (ferni-known) 
   const known = await newPanel(page, beforeKnown, 'What Ferni Knows');
   const knownId = (await known.getAttribute('data-e2e-dialog')) as string;
   await expect(known).toHaveClass(/ferni-known/);
-  await expect(known.locator('.ferni-known__title')).toHaveText('What Ferni Knows');
+  await expect(known.locator('.ferni-known__title')).toHaveText('What Ferni knows');
   await expect(known.locator('.ferni-known__body')).toHaveAttribute('aria-busy', 'false');
   expect(await rawKeysOnScreen(page), 'raw i18n keys in What Ferni Knows').toEqual([]);
   await page.keyboard.press('Escape');

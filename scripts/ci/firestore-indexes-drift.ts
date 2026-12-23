@@ -195,6 +195,11 @@ const NOT_LIVE_AD07 = [
   'composite visual_memories (COLLECTION): deletedAt ASCENDING, createdAt DESCENDING',
 ];
 
+/** Declared for STUCK_CALL_SWEEP (off until the index deploys, which needs the owner's yes). */
+const NOT_LIVE_STUCK_CALLS = [
+  'composite scheduled_calls (COLLECTION_GROUP): status ASCENDING, updatedAt ASCENDING',
+];
+
 /**
  * Per database: composites the file declares that are not live yet. Creating them is the
  * owner's step (gcloud, docs/runbooks/firestore-indexes.md). Once an index is READY, refresh
@@ -205,7 +210,7 @@ export const PENDING_INDEXES: Record<string, PendingIndexes> = {
   '(default)': {
     owner: 'sethford',
     tracking: '#4609',
-    indexes: [...NOT_LIVE_2026_11_29, ...NOT_LIVE_AD07],
+    indexes: [...NOT_LIVE_2026_11_29, ...NOT_LIVE_AD07, ...NOT_LIVE_STUCK_CALLS],
   },
   // The 2026-11-29 dev fixture has activity, bth_production_events and waitlist live.
   'ferni-dev': {
@@ -216,6 +221,7 @@ export const PENDING_INDEXES: Record<string, PendingIndexes> = {
         (i) => !/^composite (activity|bth_production_events|waitlist) /.test(i)
       ),
       ...NOT_LIVE_AD07,
+      ...NOT_LIVE_STUCK_CALLS,
     ],
   },
 };
