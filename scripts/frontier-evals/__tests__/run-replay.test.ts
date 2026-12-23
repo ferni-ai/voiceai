@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -81,6 +81,18 @@ describe('run-replay input', () => {
 describe('run-replay files', () => {
   let dir = '';
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  it('refuses a plain-named link that leads into a held-out set', () => {
+    dir = mkdtempSync(join(tmpdir(), 'replay-'));
+    mkdirSync(join(dir, 'heldout'));
+    const target = join(dir, 'heldout', 'episodes.jsonl');
+    writeFileSync(target, `${line(turn)}\n`);
+    const link = join(dir, 'plain.jsonl'); // the name says nothing; the real path does
+    symlinkSync(target, link);
+    expect(() => parseReplayArgs(['--traces', link, '--policy', 'p.json'])).toThrow(
+      `refused: ${link} names a sealed or held-out set`
+    );
+  });
 
   it('replays the trace file against the policy file', () => {
     dir = mkdtempSync(join(tmpdir(), 'replay-'));
