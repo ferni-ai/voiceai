@@ -420,7 +420,7 @@ export async function getInsights(userId: string, domain?: string): Promise<Insi
 // CONTEXT BUILDER
 // ============================================================================
 
-export async function buildPeterAnalyticsContext(userId: string): Promise<string> {
+async function buildPeterAnalyticsContext(userId: string): Promise<string> {
   const [blindSpots, predictions, correlations, anomalies, insights] = await Promise.all([
     getBlindSpots(userId),
     getPatternPredictions(userId),

@@ -36,7 +36,8 @@ struct CallAvatar: View {
             playDelightEnabled: FocusFilterPostureStore().playfulCuesAllowed(
                 playDelightEnabled: PlayArcadeFlag.isOn(),
                 hadCrisis: crisis
-            )
+            ),
+            audioEnvelopeSpringEnabled: AudioEnvelopeSpringFlag.isOn()
         )
         // AvatarView's own shape (Ferni, not his whole square) is the hit area
         // for this tap too; an outer shape here would replace it.

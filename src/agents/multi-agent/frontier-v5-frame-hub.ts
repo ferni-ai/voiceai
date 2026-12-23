@@ -142,6 +142,7 @@ export function feedFrontierV5Frame(
   }
 
   hub.prosody?.observeReport(report);
+
   if (hub.breathValley) feedBreathValley(hub, hub.breathValley, report, agentSpeaking, nowMs);
 }
 
@@ -152,8 +153,10 @@ function feedBreathValley(
   agentSpeaking: boolean,
   nowMs: number
 ): void {
+  // Keyed on the id the crisis gate notes risk under. A token armed before the read never
+  // fires; the cooldown since the last token stays.
   if (crisisRiskThisCall(hub.sessionId)) {
-    arbiter.reset(); // a token armed before the read never fires
+    arbiter.clearPending();
     return;
   }
   const { vapEndProb } = hub;

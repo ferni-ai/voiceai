@@ -52,6 +52,8 @@ export interface BackfillOptions {
 export interface BackfillReport {
   readonly skippedReason?: 'not_member' | 'minor_held' | 'crisis_hold' | 'forgotten_unreadable';
   readonly scanned: number;
+  /** Facts sent to the writer, or that a dry run would send (duplicates are found there). */
+  readonly proposed: number;
   readonly written: number;
   readonly duplicates: number;
   readonly skippedForgotten: number;
@@ -150,6 +152,7 @@ function emptyReport(
   return {
     ...(skippedReason ? { skippedReason } : {}),
     scanned: 0,
+    proposed: 0,
     written: 0,
     duplicates: 0,
     skippedForgotten: 0,
@@ -281,6 +284,7 @@ export async function backfillUserFacts(
 
   const report: BackfillReport = {
     scanned,
+    proposed: proposals.length,
     written,
     duplicates,
     skippedForgotten,
