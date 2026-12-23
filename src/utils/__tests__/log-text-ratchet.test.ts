@@ -46,6 +46,7 @@ const NOT_ANYONES_WORDS: Record<string, number> = {
   // #3724: the topic shape also matches these, which are no one's words
   'src/services/pubsub/pubsub-workers.ts': 1, // Pub/Sub topic names, set in code
   'src/services/gtm/content-generator.ts': 1, // a GTM marketing brief's topic
+  'src/services/communication/user-socket-hub.ts': 2, // the socket's fixed topic label ('insights', 'life context'), set in code
 };
 /**
  * #3215 PR (b) fixes these and then deletes this list: memory-record words and caller text
