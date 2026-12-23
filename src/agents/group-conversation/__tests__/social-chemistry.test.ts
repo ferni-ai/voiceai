@@ -122,10 +122,10 @@ describe('chemistryNudge', () => {
     const unknownIdWarnings = () =>
       logged.lines.filter((line) => JSON.stringify(line.fields ?? {}).includes('unknownId'));
     const before = unknownIdWarnings().length;
-    expect(chemistryNudge('jordan-milestones', 'this week was hard', on)).toBe(0);
+    expect(chemistryNudge('not-a-persona', 'this week was hard', on)).toBe(0); // no alias claims it
     expect(unknownIdWarnings().length).toBe(before);
     // control: the recorder does see the warning when the id is looked up
-    getPersonaId('jordan-milestones');
+    getPersonaId('not-a-persona');
     expect(unknownIdWarnings().length).toBe(before + 1);
   });
   it('is 0 with the flag off, whatever the fit', () => {
