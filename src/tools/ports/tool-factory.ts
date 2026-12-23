@@ -4,7 +4,10 @@
  * Domain tools under `src/tools/domains/` define their descriptions, Zod parameter schemas,
  * and execute handlers through `defineTool()` without importing `@livekit/agents` directly.
  * The L1 adapter (`src/tools/adapters/livekit-tool.ts`) installs the LiveKit `llm.tool`
- * implementation at process boot (`src/agent.ts`) and test bootstrap (`src/tests/setup.ts`).
+ * implementation from each composition root that builds tools: the call process
+ * (`src/agents/gce/job-executor.ts`), the tool service (`src/services/tool-service/server.ts`),
+ * the CLI's tool runner (`apps/cli/src/commands/tools/tools.ts`) and the vitest setup file
+ * (`src/tests/setup.ts`). With nothing installed, `defineTool` throws.
  *
  * @module tools/ports/tool-factory
  */

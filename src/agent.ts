@@ -53,8 +53,5 @@ void import('./config/agent-flags/boot-snapshot.js')
     )
   );
 
-// Install L1 LiveKit tool factory port before domain tools load.
-(await import('./tools/adapters/livekit-tool.js')).installLiveKitToolFactory();
-
 // GCE-optimized worker with clean architecture
 await import('./agents/gce-voice-worker.js');
