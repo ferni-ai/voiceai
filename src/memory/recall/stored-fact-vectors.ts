@@ -166,6 +166,8 @@ export function createStoredVectors(
 
   /** The call's claims, noting the newest stored vectors under the text each claim reads as. */
   const loadClaims = async (u: string): Promise<RawCanonicalFactDoc[]> => {
+    // Shadow only counts the claims: the old documents are not read a second time for them
+    if (memoryOneStoreMode() !== 'on') return base.canonicalFacts!(u);
     const [raw, docs] = await Promise.all([
       base.canonicalFacts!(u),
       base.facts(u).catch((error: unknown) => {
@@ -174,7 +176,6 @@ export function createStoredVectors(
       }),
     ]);
     const byDoc = claimsBySourceDoc(raw);
-    if (memoryOneStoreMode() !== 'on') return raw;
     claims = byDoc;
     for (const d of docs) {
       const vector = (await vectorsOf([d])).get(storedFactText(d));
