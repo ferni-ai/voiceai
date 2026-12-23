@@ -25,6 +25,7 @@ const { asFrameRoom, fitWithin, sendFrame, VISION_FRAME_TOPIC, MAX_FRAME_SIDE } 
   await import('../frame-sender.js');
 const ui = await import('../show-ferni.ui.js');
 const { SHOW_FERNI_STORAGE_KEY } = await import('../show-ferni-flag.js');
+const { holdCrisisFace, releaseCrisisFace } = await import('../../face/crisis-face-hold.js');
 
 function fakeRoom() {
   const sent: { options: Record<string, unknown>; bytes: Uint8Array[]; closed: boolean }[] = [];
@@ -101,6 +102,7 @@ describe('Show Ferni in a call', () => {
   afterEach(() => {
     ui.stopSharing();
     document.dispatchEvent(new CustomEvent('ferni:disconnected')); // a hang-up clears a crisis hold
+    releaseCrisisFace(); // what call-end does
   });
 
   it('shows no button when the flag is off', () => {
@@ -210,6 +212,31 @@ describe('Show Ferni in a call', () => {
     document.dispatchEvent(new CustomEvent('ferni:disconnected'));
     document.dispatchEvent(new CustomEvent('ferni:connected'));
     expect(button()?.disabled).toBe(false);
+    vi.useRealTimers();
+  });
+
+  it('a crisis message (the crisis face hold) ends the share too', async () => {
+    vi.useFakeTimers();
+    localStorage.setItem(SHOW_FERNI_STORAGE_KEY, 'true');
+    ui.initShowFerni();
+    document.dispatchEvent(new CustomEvent('ferni:connected'));
+    const { stream, track } = fakeStream();
+    getUserMedia.mockResolvedValue(stream);
+    await ui.startSharing('camera');
+    document.querySelector('#showFerniPanel video')?.dispatchEvent(new Event('playing'));
+    await vi.advanceTimersByTimeAsync(0);
+    const room = conn.room as ReturnType<typeof fakeRoom>;
+    expect(room.sent).toHaveLength(1);
+
+    holdCrisisFace(); // what observeCrisisSignal does for a crisis_detected message
+    expect(track.stop).toHaveBeenCalled();
+    expect(button()?.disabled).toBe(true);
+    await vi.advanceTimersByTimeAsync(ui.FRAME_INTERVAL_MS * 3);
+    expect(room.sent).toHaveLength(1);
+
+    document.dispatchEvent(new CustomEvent('ferni:disconnected'));
+    document.dispatchEvent(new CustomEvent('ferni:connected'));
+    expect(button()?.disabled).toBe(true); // still held until call-end releases it
     vi.useRealTimers();
   });
 

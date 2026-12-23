@@ -12,6 +12,7 @@ import { t } from '../../i18n/index.js';
 import { findAgentParticipant } from '../../services/agent-presence.js';
 import { connectionService } from '../../services/connection.service.js';
 import { createLogger } from '../../utils/logger.js';
+import { isCrisisFaceHeld, onCrisisHoldStart } from '../face/crisis-face-hold.js';
 import { asFrameRoom, captureFrame, sendFrame, type FrameSource } from './frame-sender.js';
 import { isShowFerniOn } from './show-ferni-flag.js';
 
@@ -31,6 +32,8 @@ interface Share {
 let share: Share | null = null;
 /** Set when the call flags a crisis: no sharing for the rest of that call. */
 let crisisHeld = false;
+/** Either crisis signal holds: the concern event, or the crisis face hold a crisis message starts. */
+const sharingHeld = (): boolean => crisisHeld || isCrisisFaceHeld();
 
 function canShareScreen(): boolean {
   return typeof navigator.mediaDevices?.getDisplayMedia === 'function';
@@ -93,7 +96,7 @@ async function sendCurrent(video: HTMLVideoElement, source: FrameSource): Promis
 /** Start sharing `source`; a refusal (permission denied, picker cancelled) just leaves things as they were. */
 export async function startSharing(source: FrameSource): Promise<void> {
   stopSharing();
-  if (crisisHeld) return;
+  if (sharingHeld()) return;
   let stream: MediaStream;
   try {
     stream = await openStream(source);
@@ -101,7 +104,7 @@ export async function startSharing(source: FrameSource): Promise<void> {
     log.info('Show Ferni share not started', { source, error: String(error) });
     return;
   }
-  if (crisisHeld) {
+  if (sharingHeld()) {
     // The crisis came while the permission prompt was open
     for (const track of stream.getTracks()) track.stop();
     return;
@@ -169,7 +172,7 @@ function addCallButton(): void {
   button.setAttribute('aria-pressed', 'false');
   button.title = t('showFerni.button', { name: 'Ferni' });
   button.innerHTML = CAMERA_ICON; // a constant icon, no text from anywhere else
-  button.disabled = crisisHeld;
+  button.disabled = sharingHeld();
   button.addEventListener('click', onButton);
   controls.append(button);
 }
@@ -183,6 +186,7 @@ export function initShowFerni(): void {
     document.getElementById(BUTTON_ID)?.remove();
   });
   document.addEventListener('ferni:crisis-detected', holdForCrisis);
+  onCrisisHoldStart(holdForCrisis); // the crisis message path, which raises no event
 }
 
 /** A crisis ends any share and keeps the button off until the call ends. */
