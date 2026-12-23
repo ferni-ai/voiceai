@@ -16,7 +16,7 @@
 import { createLogger } from '../../utils/safe-logger.js';
 import { v4 as uuidv4 } from 'uuid';
 import type { PersonaId } from '../../personas/types.js';
-import { DISPLAY_NAMES, isKnownId, toCanonical } from '../../personas/identity/index.js';
+import { isKnownId, personaName, toCanonical } from '../../personas/identity/index.js';
 import type { EngagementChannel, ConversationThread } from './types.js';
 import { getOrCreateThread, addMessage } from './thread-manager.js';
 import {
@@ -110,13 +110,8 @@ function canonicalOrSelf(personaId: PersonaId): string {
   return isKnownId(personaId) ? toCanonical(personaId) : personaId;
 }
 
-/** The persona's name from the persona table; an unknown id is shown as itself, never as Ferni. */
-function displayNameOrId(personaId: PersonaId): string {
-  return isKnownId(personaId) ? DISPLAY_NAMES[toCanonical(personaId)] : personaId;
-}
-
 function formatPersonaList(personas: PersonaId[]): string {
-  const names = personas.map(displayNameOrId);
+  const names = personas.map(personaName);
   if (names.length === 1) {
     return names[0];
   }
@@ -208,7 +203,7 @@ export function generateGroupCallIntroductions(
   // Lead persona opens
   introductions.set(
     leadPersona,
-    `Hey there! It's ${displayNameOrId(leadPersona)}. ` +
+    `Hey there! It's ${personaName(leadPersona)}. ` +
       `${personas.length > 2 ? 'The team is' : `${formatPersonaList(personas.filter((p) => p !== leadPersona))} is`} here with me. ` +
       `We wanted to talk about ${topic} together.`
   );
@@ -218,7 +213,7 @@ export function generateGroupCallIntroductions(
     if (personaId === leadPersona) continue;
 
     const voice = getPersonaOutreachVoice(personaId);
-    const displayName = displayNameOrId(personaId);
+    const displayName = personaName(personaId);
 
     switch (canonicalOrSelf(personaId)) {
       case 'peter-john':
