@@ -12,8 +12,3 @@ export {
   type EvalHorizonDays,
   type EvalPersonaId,
 } from './longitudinal-harness.js';
-export {
-  runCounterfactualReplay,
-  type CounterfactualReplayPolicy,
-  type ReplayEpisode,
-} from './counterfactual-replay.js';

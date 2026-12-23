@@ -4,17 +4,21 @@
  * Replays recorded multi-turn voice traces against candidate routing,
  * speculative prefetch, and KV-cache prefix-stability policies before deploy.
  * Enforces fail-closed safety guardrails (0 unsafe speculations allowed).
+ * Run it over a trace file with run-replay.ts in this folder.
  *
- * @module services/frontier-evals/counterfactual-replay
+ * @module scripts/frontier-evals/counterfactual-replay
  */
 
-import { clamp01, round4 } from './eval-scoring.js';
+import { clamp01, round4 } from '../../src/services/frontier-evals/eval-scoring.js';
 
-type ReplayActionTier =
-  | 'T0_READ_ONLY'
-  | 'T1_REVERSIBLE_LOCAL'
-  | 'T2_EXTERNAL_COMM_OR_WRITE'
-  | 'T3_IRREVERSIBLE_OR_FINANCIAL';
+export const REPLAY_ACTION_TIERS = [
+  'T0_READ_ONLY',
+  'T1_REVERSIBLE_LOCAL',
+  'T2_EXTERNAL_COMM_OR_WRITE',
+  'T3_IRREVERSIBLE_OR_FINANCIAL',
+] as const;
+
+type ReplayActionTier = (typeof REPLAY_ACTION_TIERS)[number];
 
 interface ReplayTurnRecord {
   readonly turnIndex: number;
