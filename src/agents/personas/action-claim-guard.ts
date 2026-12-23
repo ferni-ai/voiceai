@@ -294,7 +294,7 @@ async function checkActionClaims<T>(
     const promised = hold ? promisedAction(text, env) : null;
     // "I booked it.": only with its tool open and none run, in this reply or earlier on the call.
     const past = !claimed && actionClaimPastEnabled(env) ? pastClaim(text) : null;
-    const lookup = grounded && !claimed && !past && !promised ? lookupKind(text, hold) : null;
+    const lookup = !claimed && !past && !promised ? lookupKind(text, hold, env) : null;
     const kind = claimed ?? past ?? promised ?? lookup;
     const reason = !kind
       ? null
@@ -309,8 +309,7 @@ async function checkActionClaims<T>(
   const ahead = (kind: ClaimKind): boolean => kind === 'call' && yesTurn && awaiting.has(kind);
   // FIRST_CLAUSE_FLUSH: a held reply's first clause goes early when it names no action (first-clause-flush.ts).
   const firstClause = new FirstClauseFlush(hold && firstClauseFlushEnabled(env));
-  const talk = (c: string): boolean =>
-    ACTION_TALK.test(plain(c)) || (grounded && !!lookupKind(c, true));
+  const talk = (c: string): boolean => ACTION_TALK.test(plain(c)) || !!lookupKind(c, true, env);
   const clauseSafe = clauseSafeFor(ahead('call'), unheard, talk);
   let id = '';
   let stringChunks = true;
