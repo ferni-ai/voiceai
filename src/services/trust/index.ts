@@ -125,6 +125,7 @@ export {
   importSmallWinsProfile,
   markIntentionAbandoned,
   markIntentionStruggled,
+  markWinCelebrated,
   recordCelebrationResponse,
   recordKnownDifficulty,
   type CelebrationOpportunity,

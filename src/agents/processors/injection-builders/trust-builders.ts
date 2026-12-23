@@ -10,11 +10,12 @@
  */
 
 import { EMOTIONAL_MISMATCH_CONFIDENCE } from '../../../config/emotion-thresholds.js';
+import { flagOn } from '../../../config/env-flag.js';
 import { diag } from '../../../services/diagnostic-logger.js';
 import type { ContextInjection } from '../types.js';
 
 // Static imports for performance
-import { buildTrustContext } from '../../../services/trust-systems/index.js';
+import { buildTrustContext, markWinCelebrated } from '../../../services/trust-systems/index.js';
 import { forgottenPassageCheck } from '../../../memory/index.js';
 import { recordTrustSystemTiming } from '../../../services/performance-metrics.js';
 
@@ -39,7 +40,8 @@ export async function buildTrustSystemsInjections(
 
   try {
     const said = forgottenPassageCheck(services.userId, 'trust'); // FORGET_EVERY_READER
-    const built = buildTrustContext(services.userId || 'unknown', userText, {
+    const trustUserId = services.userId || 'unknown';
+    const built = buildTrustContext(trustUserId, userText, {
       currentTopic,
       detectedEmotion: emotionalState.primary,
       emotionIntensity: emotionalState.intensity,
@@ -60,6 +62,13 @@ export async function buildTrustSystemsInjections(
         content: `[🎉 CELEBRATION OPPORTUNITY]\nUser showed ${trustContext.celebrationOpportunity.win.type}: "${trustContext.celebrationOpportunity.win.description}"\nCelebrate this! "${trustContext.celebrationOpportunity.celebration}"`,
         priority: 71,
       });
+    }
+
+    // Once its celebration is injected, the win is spent; unmarked, the same win came back on
+    // every turn for half an hour.
+    const celebratedWin = trustContext.celebrationOpportunity?.win;
+    if (celebratedWin && flagOn('SMALL_WIN_CELEBRATE_ONCE')) {
+      markWinCelebrated(trustUserId, celebratedWin.id);
     }
 
     // Add growth reflection if appropriate
