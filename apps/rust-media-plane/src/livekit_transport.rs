@@ -8,7 +8,7 @@
 //! directly to `livekit::webrtc::audio_source::native::NativeAudioSource` (80 ms queue)
 //! and invokes `source.clear_buffer()` synchronously on confirmed barge-in.
 
-use crate::LiveKitRtcTransport;
+use crate::{LiveKitRtcTransport, TransportStats};
 use std::collections::VecDeque;
 
 /// Configuration for direct low-latency WebRTC audio output.
@@ -108,6 +108,15 @@ impl LiveKitRtcTransport for DirectWebRtcTransport {
         self.frames_cleared += dropped;
         self.hard_cuts += 1;
         dropped
+    }
+
+    fn transport_stats(&self) -> TransportStats {
+        TransportStats {
+            frames_published: self.frames_published,
+            frames_cleared: self.frames_cleared,
+            hard_cuts: self.hard_cuts,
+            queued_ms: self.queued_ms() as f32,
+        }
     }
 }
 

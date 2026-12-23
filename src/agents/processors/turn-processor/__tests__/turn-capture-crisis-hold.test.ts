@@ -134,7 +134,17 @@ beforeEach(() => {
   resetFireAndForgetMetrics();
   Object.assign(CRISIS_READ_WAIT, { startMs: 300, settleMs: 2000 });
 });
-afterEach(() => {
+afterEach(async () => {
+  // A row can end before its last detached site settles (the held-read row waits only for the
+  // capture and the mention). Wait for every site it started, so none settles after the next
+  // row's reset and counts there (#4960: its knowledge-graph-capture made a count of 2).
+  await vi.waitFor(
+    () => {
+      for (const c of getFireAndForgetMetrics().byContext.filter((m) => SITES.includes(m.context)))
+        expect(c.successes + c.failures, c.context).toBe(c.calls);
+    },
+    { timeout: 5_000 }
+  );
   Object.assign(CRISIS_READ_WAIT, WAIT);
   resetCrisisCallRisk(); // also the memory hold
   resetMinorCare();

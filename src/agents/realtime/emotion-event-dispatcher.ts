@@ -22,7 +22,7 @@ import {
   DEFAULT_EXPRESSION_INTENSITY,
 } from '../../config/emotion-thresholds.js';
 import type { EmotionalState } from '../processors/types.js';
-import type { HolisticContextSummary } from '../../tools/semantic-router/types.js';
+import type { HolisticContextSummary } from '../../tools/index.js';
 import {
   dispatchExpressionUpdate,
   type SendDataMessageFn,
