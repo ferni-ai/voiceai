@@ -198,6 +198,7 @@
 /src/agents/personas/phrase-loops-safety.generated.ts @sethdford
 /src/agents/personas/repair-check.ts @sethdford
 /src/agents/personas/turn-request.ts @sethdford
+/src/agents/personas/turn-request-tools.ts @sethdford
 /src/agents/processors/ftis-turn-result.ts @sethdford
 /src/agents/processors/live-superhuman-injections.ts @sethdford
 /src/agents/processors/live-superhuman-writes.ts @sethdford
