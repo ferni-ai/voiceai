@@ -653,11 +653,6 @@
       "count": 1
     }
   },
-  "src/services/intelligence/ferni-awareness.ts": {
-    "no-useless-assignment": {
-      "count": 1
-    }
-  },
   "src/services/milestones/milestone-calendar-sync.ts": {
     "no-useless-assignment": {
       "count": 1

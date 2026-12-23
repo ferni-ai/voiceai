@@ -65,6 +65,8 @@ const NOT_FERNI_COLLECTIONS = [
   'impact_snapshots',
   'leads',
   'local_market_pages',
+  // Legacy collection whose dead writer (meeting-followup-automation.ts) was purged; keep index until retention is decided
+  'meeting_outcomes',
   'meeting_preps',
   'metric_anomalies',
   'nurture_sequences',
