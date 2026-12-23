@@ -8,9 +8,23 @@ import { EventEmitter } from 'node:events';
 import type { Room } from '@livekit/rtc-node';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { takeRoundtableTurn } from '../roundtable-turns.js';
+import { getPersonaId } from '../../../personas/index.js';
+import type { LoggedLine } from '../../../tests/helpers/log-recorder.js';
 import { chemistryNudge } from '../social-chemistry.js';
 import type { SpeakingSession } from '../session-roundtable-agents.js';
 import { createGroupVoiceIntegration } from '../voice-integration.js';
+
+// Every log line, so a row can see the persona lookup's "unknown id" warning.
+const logged = vi.hoisted(() => ({ lines: [] as LoggedLine[] }));
+vi.mock('../../../utils/safe-logger.js', async (importOriginal) => {
+  const { recordingLogger } = await import('../../../tests/helpers/log-recorder.js');
+  const logger = recordingLogger(logged.lines);
+  return {
+    ...(await importOriginal<object>()),
+    createLogger: () => logger,
+    getLogger: () => logger,
+  };
+});
 
 // No model here: ending a roundtable asks one for a summary and takes its fallback.
 vi.mock('../../../services/llm-utils.js', async () =>
@@ -103,6 +117,16 @@ describe('chemistryNudge', () => {
     expect(chemistryNudge('alex-chen', 'the plan, and I am stressed', on)).toBe(0.4);
     expect(chemistryNudge('ferni', 'the plan, and I am stressed', on)).toBe(0.3);
     expect(chemistryNudge('peter-john', 'the plan, and I am stressed', on)).toBe(0);
+  });
+  it("is 0 for an id it does not know: never Ferni's fit, no warning", () => {
+    const unknownIdWarnings = () =>
+      logged.lines.filter((line) => JSON.stringify(line.fields ?? {}).includes('unknownId'));
+    const before = unknownIdWarnings().length;
+    expect(chemistryNudge('jordan-milestones', 'this week was hard', on)).toBe(0);
+    expect(unknownIdWarnings().length).toBe(before);
+    // control: the recorder does see the warning when the id is looked up
+    getPersonaId('jordan-milestones');
+    expect(unknownIdWarnings().length).toBe(before + 1);
   });
   it('is 0 with the flag off, whatever the fit', () => {
     expect(chemistryNudge('maya-habits', 'this week was hard', {})).toBe(0);
