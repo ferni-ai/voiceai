@@ -9,7 +9,13 @@ import { createLogger } from '../../utils/logger.js';
 
 const log = createLogger('MoodActing');
 
-type Actor = (expression: string) => void;
+/** A conversation moment mood acting plays at round 2 size (talk-acts.ts). */
+export type TalkCueName = 'beat' | 'nod' | 'turnFerni' | 'turnUser';
+
+interface Actor {
+  act(expression: string): void;
+  cue(kind: TalkCueName, level?: number): void;
+}
 let actor: Actor | null = null;
 
 /** The runtime registers here when it starts, and clears it when it stops. */
@@ -17,8 +23,14 @@ export function setMoodActor(next: Actor | null): void {
   actor = next;
 }
 
-/** The expression engine calls this; it does nothing until mood acting runs. */
-export const moodActing: { act: Actor } = { act: (e) => actor?.(e) };
+/**
+ * The expression engine, speech beats and listen nods call this; it does
+ * nothing until mood acting runs.
+ */
+export const moodActing: Actor = {
+  act: (e) => actor?.act(e),
+  cue: (kind, level) => actor?.cue(kind, level),
+};
 
 /** Loads and starts mood acting when its switch is on. */
 export function startMoodActing(): void {

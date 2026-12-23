@@ -93,6 +93,16 @@ describe('This Year Together', () => {
     expect(document.querySelector('.your-year-team-empty')).not.toBeNull();
   });
 
+  it('shows no "0 Dreams Tracked, Growing" card and no filler line (12-22)', async () => {
+    apiGet.mockResolvedValueOnce({ ok: true, status: 200, data: year() });
+    await settle(openYourYearWithFerni());
+    expect(document.querySelectorAll('.your-year-stats > *')).toHaveLength(1);
+    const subtitle = document.querySelector('.your-year-subtitle')?.textContent ?? '';
+    expect(subtitle).toContain('3 conversations');
+    expect(subtitle).toContain('past year');
+    expect(subtitle).not.toContain('Countless');
+  });
+
   it('keeps quiet days in the heat map, 13 full weeks, counts on the right days', async () => {
     apiGet.mockResolvedValueOnce({ ok: true, status: 200, data: year() });
     await settle(openYourYearWithFerni());

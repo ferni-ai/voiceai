@@ -14,12 +14,14 @@ import type { JobContext } from '@livekit/agents';
 import type { Room, RemoteParticipant } from '@livekit/rtc-node';
 import { getLogger } from '../../utils/safe-logger.js';
 import { diag } from '../../services/diagnostic-logger.js';
+import { getPersonaId, isKnownPersonaId } from '../../personas/index.js';
 import {
   GroupConversationManager,
   type GroupConversationConfig,
 } from './group-conversation-manager.js';
 import { createAgentParticipant } from './participant-registry.js';
 import { personaName } from './session-roundtable-agents.js';
+import { chemistryNudge } from './social-chemistry.js';
 import type {
   GroupParticipant,
   RoundtableConfig,
@@ -345,8 +347,9 @@ export class TeamRoundtable extends EventEmitter {
     const addressed: string[] = [];
     const lowerUtterance = utterance.toLowerCase();
 
-    // Whole words: "Peter" must not match inside "competer"
+    // Whole words: "Peter" must not match inside "competer"; an unknown id has no name to call
     for (const personaId of this.agents.keys()) {
+      if (!isKnownPersonaId(personaId)) continue;
       if (new RegExp(`\\b${personaName(personaId)}\\b`, 'i').test(utterance))
         addressed.push(personaId);
     }
@@ -368,11 +371,10 @@ export class TeamRoundtable extends EventEmitter {
    * Select which agents should respond to a general query
    */
   private selectRespondingAgents(utterance: string): string[] {
-    // Score each agent's relevance
     const scores: Array<{ personaId: string; score: number }> = [];
-
     for (const personaId of this.agents.keys()) {
-      const score = this.calculateRelevance(personaId, utterance);
+      const score =
+        this.calculateRelevance(personaId, utterance) + chemistryNudge(personaId, utterance);
       scores.push({ personaId, score });
     }
 
@@ -389,24 +391,22 @@ export class TeamRoundtable extends EventEmitter {
     return topAgents.map((s) => s.personaId);
   }
 
-  /**
-   * Calculate how relevant an agent is to an utterance
-   */
+  /** How relevant an agent is to an utterance: keywords by canonical id, none for unknown ids */
   private calculateRelevance(personaId: string, utterance: string): number {
     const lowerUtterance = utterance.toLowerCase();
     let score = 0;
 
-    // Domain-specific keywords
     const domainKeywords: Record<string, string[]> = {
       ferni: ['feeling', 'think', 'support', 'help', 'life', 'overall'],
       'peter-john': ['research', 'data', 'market', 'analysis', 'numbers', 'facts', 'study'],
-      'maya-habits': ['habit', 'routine', 'morning', 'exercise', 'sleep', 'energy', 'wellness'],
+      'maya-santos': ['habit', 'routine', 'morning', 'exercise', 'sleep', 'energy', 'wellness'],
       'alex-chen': ['communicate', 'email', 'meeting', 'schedule', 'organize', 'plan'],
       'jordan-taylor': ['event', 'party', 'celebration', 'birthday', 'wedding', 'trip'],
-      'nayan-sharma': ['meaning', 'philosophy', 'wisdom', 'purpose', 'values', 'legacy'],
+      'nayan-patel': ['meaning', 'philosophy', 'wisdom', 'purpose', 'values', 'legacy'],
     };
 
-    const keywords = domainKeywords[personaId] ?? [];
+    const known = isKnownPersonaId(personaId); // an unknown id never gets Ferni's keywords
+    const keywords = known ? (domainKeywords[getPersonaId(personaId)] ?? []) : [];
     for (const keyword of keywords) {
       if (lowerUtterance.includes(keyword)) {
         score += 0.2;

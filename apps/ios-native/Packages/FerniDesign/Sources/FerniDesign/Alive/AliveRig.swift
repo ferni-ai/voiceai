@@ -363,7 +363,8 @@ public final class AliveRig {
             ).scaleDelta
             : 0
         stepMusicSway(dt, m: m)
-        self[.scale].t = 1 + (face.scale - 1) * m + audioScaleDelta
+        // apply(face:) already set the face's scale; the voice spring only adds to it.
+        self[.scale].t += audioScaleDelta
         self[.squash].t = face.squash + breathing + env * 0.04 * m + musicSwaySquash
         if musicSwayRoll != 0 { self[.roll].t += musicSwayRoll }
         self[.posY].t = face.posY + (still ? 0 : sin(now * 1.05) * 0.03 * m) + env * 0.02 * m

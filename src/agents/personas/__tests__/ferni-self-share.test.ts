@@ -19,7 +19,7 @@ import { ferniStateNote, noteFor, selfShareFor, stateFor } from '../ferni-state.
 import { regexSignals } from '../turn-extras.js';
 import { callerMove, rngFor, turnShapeFor } from '../turn-shape.js';
 
-/** Ferni's replies on Seth's dev call, 2026-10-11 (caller talk share 0.08). */
+/** Ferni's replies on a dev call (caller talk share 0.08). */
 const SETH_CALL = {
   mail: "That mail isn't going to clear itself, but honestly mine's still sitting right where it was this morning too.",
   bill: "I think I'm just avoiding the electric bill, to be honest. It's been staring me down from the counter all day, and it's much easier to just look out at the pasture and pretend it doesn't exist.",
@@ -34,7 +34,7 @@ const SETH_CALL = {
     'Good, because ignoring those things never actually makes them smaller, it just gives them more room to grow in your head.',
 };
 
-/** 12:10 in Wyoming, like Seth's call. */
+/** Just past noon in Denver. */
 const NOON = new Date('2026-10-11T18:10:00Z');
 const PATTERNS_ONLY = { CRISIS_GUARD_MODE: 'live', CRISIS_CLASSIFIER_MODE: 'off' };
 const SECOND_STORY = /share a small piece of it/;

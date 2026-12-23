@@ -1,7 +1,7 @@
 /**
  * A call Ferni places for the user opens to the person it called, says it is
  * an AI, and says who it is calling for: never the app greeting addressed to
- * the sponsor. Prod 2026-10-10: Ferni phoned Seth's dad Doug and opened with
+ * the sponsor. Prod: Ferni phoned an owner's relative and opened with
  * "Hey Seth, what's going on?" into the ringing line, then "Hey Seth." when he
  * picked up. He hung up.
  */

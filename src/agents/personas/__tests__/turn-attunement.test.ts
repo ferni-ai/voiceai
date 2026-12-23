@@ -33,7 +33,7 @@ function call(...lines: string[]): llm.ChatContext {
 const last = (c: llm.ChatContext) =>
   (c.items[c.items.length - 1] as { textContent?: string }).textContent ?? '';
 
-// Seth's dev call, 2026-10-11.
+// A dev call.
 const SETH = [
   'Still still on there.',
   "That mail isn't going to clear itself, but honestly mine's still sitting right where it was.",

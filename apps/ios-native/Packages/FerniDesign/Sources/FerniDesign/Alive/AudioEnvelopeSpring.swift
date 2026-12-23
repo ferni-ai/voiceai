@@ -11,10 +11,12 @@ public enum AudioEnvelopeSpringFlag: Sendable {
 }
 
 /// Avatar voice presence driven by the live speech level: three damped springs
-/// (scale, glow, inhale) stepped at a fixed substep, the model web and Android use too.
+/// (scale, glow, inhale) with unit mass, stepped by semi-implicit Euler at a fixed
+/// substep. `AliveRig` adds `scaleDelta` on top of the face's scale; it does not
+/// draw `glow` or `inhale`.
 ///
 /// The constants are `physics.audioEnvelope` in `design-system/tokens/physics.json`;
-/// `src/config/__tests__/native-audio-envelope-spring.test.ts` fails if they drift.
+/// `AudioEnvelopeSpringTests` fails if they drift.
 ///
 /// Reduce Motion and the crisis/suppression hold return it to rest at once and
 /// report exactly zero.

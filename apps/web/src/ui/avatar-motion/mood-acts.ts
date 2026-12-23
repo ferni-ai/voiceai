@@ -90,9 +90,14 @@ const ACTS_LIKE: Readonly<Record<string, MoodActName>> = {
   resting: 'sleepy',
 };
 
+/** The mood an expression acts as: itself, a mood it acts like, or neutral. */
+export function moodNameFor(expression: string): MoodActName {
+  if (Object.hasOwn(MOOD_ACTS, expression)) return expression as MoodActName;
+  return Object.hasOwn(ACTS_LIKE, expression) ? (ACTS_LIKE[expression] ?? 'neutral') : 'neutral';
+}
+
 export function moodActFor(expression: string): MoodAct {
-  if (Object.hasOwn(MOOD_ACTS, expression)) return MOOD_ACTS[expression as MoodActName];
-  return MOOD_ACTS[ACTS_LIKE[expression] ?? 'neutral'];
+  return MOOD_ACTS[moodNameFor(expression)];
 }
 
 /** How much he acts: Seth picks one of the round 2 strengths. */
