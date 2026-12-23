@@ -24,10 +24,13 @@ import {
   MOOD_ACTING_STRENGTH_KEY,
   actKicks,
   moodActFor,
+  moodNameFor,
   strengthScale,
+  type MoodActName,
 } from './mood-acts.js';
 import { avatarMotionAllowed } from './motion-allowed.js';
 import { setMoodActor } from './mood-acting-hook.js';
+import { SPRING_BODY_TURN_EVENT, springTurnFrom } from './spring-body.js';
 import {
   isAtRest,
   squashScales,
@@ -35,6 +38,7 @@ import {
   type SpringParams,
   type SpringState,
 } from './spring.js';
+import { talkPeaks, type TalkCue } from './talk-acts.js';
 
 const log = createLogger('MoodActing');
 
@@ -58,6 +62,8 @@ export interface MoodActingDeps {
 
 export interface MoodActing {
   act(expression: string): void;
+  /** A conversation moment (beat, nod, turn) at round 2 size; `level` is a beat's strength. */
+  cue(kind: TalkCue, level?: number): void;
   dispose(): void;
 }
 
@@ -80,6 +86,16 @@ export function headTransform(
   const { sx, sy } = squashScales(stretch);
   const ground = ((1 - sy) * size) / 2;
   return `translate(${(x * size).toFixed(2)}px, ${(y * size + ground).toFixed(2)}px) rotate(${rotateDeg.toFixed(2)}deg) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
+}
+
+/**
+ * How far a spring at rest swings, per unit of kick velocity / omega: the first
+ * peak of x(t) = (v/ωd)·e^(−ζωt)·sin(ωd·t), or 1/e once critically damped.
+ */
+export function firstPeakRatio({ omega, zeta }: SpringParams): number {
+  if (zeta >= 1 || omega <= 0) return Math.exp(-1);
+  const damped = Math.sqrt(1 - zeta * zeta);
+  return Math.exp((-zeta * Math.atan2(damped, zeta)) / damped);
 }
 
 export function createMoodActing(deps: MoodActingDeps): MoodActing {
@@ -141,8 +157,28 @@ export function createMoodActing(deps: MoodActingDeps): MoodActing {
     wake();
   };
 
+  let mood: MoodActName = 'neutral';
+  let beatSide: 1 | -1 = 1;
+
+  /** Kicks a channel at rest so its spring's first swing peaks at `peak`. */
+  const kickTo = (c: Channel, peak: number): void => {
+    if (peak === 0) return;
+    c.state = { ...c.state, v: c.state.v + (peak * c.params.omega) / firstPeakRatio(c.params) };
+  };
+
+  const cue = (kind: TalkCue, level = 0.5): void => {
+    if (!deps.allowed()) return;
+    if (kind === 'beat') beatSide = beatSide === 1 ? -1 : 1;
+    const p = talkPeaks(kind, mood, level, beatSide, deps.scale());
+    kickTo(head.y, p.y);
+    kickTo(head.r, p.rotateDeg);
+    kickTo(stretch, p.stretch);
+    wake();
+  };
+
   const act = (expression: string): void => {
     generation++;
+    mood = moodNameFor(expression);
     if (!deps.allowed()) {
       rest();
       return;
@@ -181,6 +217,7 @@ export function createMoodActing(deps: MoodActingDeps): MoodActing {
 
   return {
     act,
+    cue,
     dispose() {
       generation++;
       if (frameId !== null) deps.caf(frameId);
@@ -236,12 +273,26 @@ export function initMoodActing(): boolean {
     caf: (id) => cancelAnimationFrame(id),
     schedule: (fn, ms) => void setTimeout(fn, ms),
   });
-  setMoodActor((e) => active?.act(e));
+  setMoodActor({
+    act: (e) => active?.act(e),
+    cue: (kind, level) => active?.cue(kind, level),
+  });
+  window.addEventListener(SPRING_BODY_TURN_EVENT, onTurn);
   log.info('Mood acting on', { scale });
   return true;
 }
 
+/** He lifts as his turn starts and leans in as yours does. */
+function onTurn(e: Event): void {
+  const speaker: unknown =
+    e instanceof CustomEvent ? (e.detail as { speaker?: unknown } | null)?.speaker : undefined;
+  const turn = springTurnFrom(speaker);
+  if (turn === 'ferni') active?.cue('turnFerni');
+  else if (turn === 'user') active?.cue('turnUser');
+}
+
 export function disposeMoodActing(): void {
+  if (typeof window !== 'undefined') window.removeEventListener(SPRING_BODY_TURN_EVENT, onTurn);
   setMoodActor(null);
   active?.dispose();
   active = null;

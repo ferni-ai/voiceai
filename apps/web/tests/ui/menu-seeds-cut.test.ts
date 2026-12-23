@@ -58,7 +58,7 @@ describe('Chip in', () => {
     expect(row('billing')).toBeNull();
     const chipIn = row('support-ferni');
     expect(chipIn?.closest('.settings-menu__quick-actions')).not.toBeNull();
-    expect(chipIn?.textContent?.trim()).toBe('Chip In');
+    expect(chipIn?.textContent?.trim()).toBe('Chip in');
 
     chipIn?.click(); // opens the Venmo card (lazy-screens openSupportFerni)
     expect(onSupportFerniClick).toHaveBeenCalledTimes(1);

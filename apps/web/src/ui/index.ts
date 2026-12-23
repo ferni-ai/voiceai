@@ -347,19 +347,6 @@ export {
   trustJourneyUI,
 } from './trust-journey.ui.js';
 
-// Outreach Preferences UI - User controls for proactive check-ins
-export {
-  hideOutreachPreferences,
-  initOutreachPreferencesUI,
-  outreachPreferencesUI,
-  setOutreachPreferencesCallbacks,
-  showOutreachPreferences,
-} from './outreach-preferences.ui.js';
-export type {
-  OutreachPreferences,
-  OutreachPreferencesCallbacks,
-} from './outreach-preferences.ui.js';
-
 // Outreach Schedule UI - View upcoming and past check-ins
 export {
   closeOutreachSchedule,
