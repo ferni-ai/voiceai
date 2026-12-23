@@ -451,7 +451,6 @@
   "src/speech/humanization/behavior-loader/phrases.ts",
   "src/speech/humanization/types.ts",
   "src/speech/persona-phrases/types.ts",
-  "src/speech/providers/sonata-stt.ts",
   "src/speech/sesame-inspired/types.ts",
   "src/speech/tts-gateway/__tests__/fixtures/name-push-corpus.json",
   "src/speech/tts-gateway/__tests__/gateway-tts-node.test.ts",

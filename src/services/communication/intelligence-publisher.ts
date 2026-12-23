@@ -1,10 +1,8 @@
 /**
  * Intelligence Event Publisher
  *
- * Publishes intelligence events from the voice agent to Pub/Sub
- * for processing by the intelligence worker.
- *
- * This replaces direct fire-and-forget calls with reliable async processing.
+ * Queues intelligence events from the voice agent in the Firestore
+ * `intelligence_queue` collection for the intelligence worker.
  *
  * @module services/intelligence-publisher
  */
@@ -107,7 +105,7 @@ const log = createLogger({ module: 'IntelligencePublisher' });
 export const QUEUE_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 
 // ============================================================================
-// FIRESTORE QUEUE (Fallback)
+// FIRESTORE QUEUE
 // ============================================================================
 
 async function queueToFirestore(event: IntelligenceEvent): Promise<void> {
