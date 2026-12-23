@@ -33,7 +33,6 @@ const log = createLogger({ module: 'LifeContextWebSocket' });
 const hub = createUserSocketHub({
   path: '/ws/life-context',
   label: 'Life Context',
-  topic: 'life context',
   heartbeatName: 'life-context-websocket-heartbeat',
   welcome: 'Connected to Ferni Life Context',
   log,
