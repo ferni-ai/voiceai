@@ -46,7 +46,7 @@ const STATUS = new Set(['pending', 'running', 'done', 'failed']);
  * is a read. Calendar and reminder writes join only once E4 proves them
  * idempotent; everything else may already have reached a person.
  */
-export const SAFE_TO_REPEAT: ReadonlySet<EffectKind> = new Set(['lookup_line_type']);
+const SAFE_TO_REPEAT: ReadonlySet<EffectKind> = new Set(['lookup_line_type']);
 /** Kinds that must not start once their errand has closed. Hang-ups, releases and notices still go. */
 const STOPS_WHEN_CLOSED: ReadonlySet<EffectKind> = new Set([
   'call',
@@ -60,7 +60,7 @@ const SCAN = 10;
 const str = (x: unknown): string | undefined => (typeof x === 'string' ? x : undefined);
 
 /** A stored outbox entry, or null if it isn't one. */
-export function toOutbox(data: unknown): OutboxEffect | null {
+function toOutbox(data: unknown): OutboxEffect | null {
   if (typeof data !== 'object' || data === null) return null;
   const d = data as Record<string, unknown>;
   const effect = d.effect as { kind?: unknown } | undefined;
@@ -162,7 +162,7 @@ async function quarantine(
   });
 }
 
-export function createEffectOutbox(db: Firestore, makeId: () => string = newId): EffectOutbox {
+function createEffectOutbox(db: Firestore, makeId: () => string = newId): EffectOutbox {
   /** Runs `change` on the effect only while `lease` still holds it. */
   async function withLease(
     lease: EffectLease,
@@ -251,8 +251,11 @@ export function createEffectOutbox(db: Firestore, makeId: () => string = newId):
 }
 
 /** The outbox on the app's Firestore, or null while ERRANDS is off or there is none. */
-export function firestoreEffectOutbox(env: Env = process.env): EffectOutbox | null {
+export function firestoreEffectOutbox(
+  env: Env = process.env,
+  opts?: { readonly db?: Firestore; readonly makeId?: () => string }
+): EffectOutbox | null {
   if (!errandsEnabled(env)) return null;
-  const db = getFirestoreDb();
-  return db ? createEffectOutbox(db) : null;
+  const db = opts?.db ?? getFirestoreDb();
+  return db ? createEffectOutbox(db, opts?.makeId) : null;
 }

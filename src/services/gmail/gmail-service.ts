@@ -26,7 +26,7 @@ const gmailCircuitBreaker = getCircuitBreaker('gmail-api', {
 // TYPES
 // ============================================================================
 
-export interface GmailMessage {
+interface GmailMessage {
   id: string;
   threadId: string;
   labelIds: string[];
@@ -36,7 +36,7 @@ export interface GmailMessage {
   sizeEstimate: number;
 }
 
-export interface GmailPayload {
+interface GmailPayload {
   partId?: string;
   mimeType: string;
   filename?: string;
@@ -49,7 +49,7 @@ export interface GmailPayload {
   parts?: GmailPayload[];
 }
 
-export interface GmailHeader {
+interface GmailHeader {
   name: string;
   value: string;
 }
@@ -783,7 +783,7 @@ export async function replyToThread(
 /**
  * Update a draft and optionally send it
  */
-export async function updateDraft(
+async function updateDraft(
   userId: string,
   draftId: string,
   options: ComposeEmailOptions,
@@ -842,7 +842,7 @@ export async function updateDraft(
 /**
  * Delete a draft
  */
-export async function deleteDraft(userId: string, draftId: string): Promise<boolean> {
+async function deleteDraft(userId: string, draftId: string): Promise<boolean> {
   const accessToken = await getValidAccessToken(userId);
   if (!accessToken) return false;
 
@@ -861,7 +861,7 @@ export async function deleteDraft(userId: string, draftId: string): Promise<bool
 /**
  * List user's drafts
  */
-export async function listDrafts(userId: string, maxResults = 10): Promise<DraftResult[]> {
+async function listDrafts(userId: string, maxResults = 10): Promise<DraftResult[]> {
   const accessToken = await getValidAccessToken(userId);
   if (!accessToken) return [];
 

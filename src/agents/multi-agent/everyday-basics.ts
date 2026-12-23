@@ -12,7 +12,7 @@
  *
  * @module agents/multi-agent/everyday-basics
  */
-import type { ToolContext, ToolDomain } from '../../tools/registry/types.js';
+import type { ToolContext, ToolDomain } from '../../tools/index.js';
 import { withAlwaysOnInfoTools } from './always-on-info-tools.js';
 import { personaToolsetsEnabled } from '../../config/persona-toolsets-flag.js';
 import { sameTurnToolsEnabled } from '../../config/same-turn-tools-config.js';
