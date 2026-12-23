@@ -18,7 +18,7 @@ import { getStockQuote } from './stock-quote-provider.js';
 // PETER JOHN'S STOCK CATEGORIES
 // ============================================================================
 
-export type StockCategory =
+type StockCategory =
   | 'slow_grower' // Large, mature companies, 2-4% growth
   | 'stalwart' // Large companies with 10-12% growth
   | 'fast_grower' // Small aggressive companies, 20-25% growth
