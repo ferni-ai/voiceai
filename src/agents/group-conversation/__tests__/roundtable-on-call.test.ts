@@ -271,16 +271,21 @@ describe('who answers when nobody is named', () => {
     expect(await whoAnswers('call-pick-alias', turn, personas)).toEqual(['maya-santos']);
   });
 
-  it("an id it does not know scores nothing: never Ferni's keywords, no warning from the score", async () => {
+  it("an id it does not know scores nothing: never Ferni's keywords, no warning per turn", async () => {
     const unknownIdWarning = (fields: unknown) =>
       JSON.stringify(fields ?? {}).includes('unknownId');
     const turn = 'I need some support and help with life overall.'; // Ferni's keywords
     const personas = ['ferni', 'jordan-milestones']; // an old id that is not an alias
     // 600 ms: past the queue's pause before a second responder would speak
     expect(await whoAnswers('call-pick-unknown', turn, personas, 600)).toEqual(['ferni']);
-    // At most the addressing check's own name lookup (on main before this change); the score adds none.
-    expect(logged.turn.filter(unknownIdWarning).length).toBeLessThanOrEqual(1);
+    expect(logged.turn.filter(unknownIdWarning)).toEqual([]);
     // control: the recorder does see the warning (starting the roundtable looks the id up)
     expect(logged.lines.some((line) => unknownIdWarning(line.fields))).toBe(true);
+  });
+
+  it('naming Ferni addresses Ferni only, never an agent with an id it does not know', async () => {
+    const turn = 'Ferni, what do you make of my week?';
+    const personas = ['ferni', 'jordan-milestones'];
+    expect(await whoAnswers('call-name-ferni', turn, personas, 600)).toEqual(['ferni']);
   });
 });

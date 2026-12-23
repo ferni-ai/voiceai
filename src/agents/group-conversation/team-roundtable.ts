@@ -346,8 +346,9 @@ export class TeamRoundtable extends EventEmitter {
     const addressed: string[] = [];
     const lowerUtterance = utterance.toLowerCase();
 
-    // Whole words: "Peter" must not match inside "competer"
+    // Whole words: "Peter" must not match inside "competer"; an unknown id has no name to call
     for (const personaId of this.agents.keys()) {
+      if (!isKnownPersonaId(personaId)) continue;
       if (new RegExp(`\\b${personaName(personaId)}\\b`, 'i').test(utterance))
         addressed.push(personaId);
     }
