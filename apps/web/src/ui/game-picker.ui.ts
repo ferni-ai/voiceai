@@ -147,7 +147,7 @@ class GamePickerUI {
     modal.className = 'game-picker';
     asModalDialog(
       modal,
-      { label: t('gamePicker.games') },
+      { label: t('menu.items.playGames') },
       () => modal.classList.contains('game-picker--visible'),
       () => this.hide()
     );
@@ -157,7 +157,7 @@ class GamePickerUI {
       <div class="game-picker__content">
         <header class="game-picker__header">
           <span class="game-picker__eyebrow">${t('gamePicker.letsPlay')}</span>
-          <h2 class="game-picker__title">${t('gamePicker.games')}</h2>
+          <h2 class="game-picker__title">${t('menu.items.playGames')}</h2>
           <p class="game-picker__subtitle">${t('gamePicker.pickAGame')}</p>
           <button class="game-picker__close" aria-label="${t('common.close')}">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

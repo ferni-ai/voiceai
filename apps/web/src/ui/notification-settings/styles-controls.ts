@@ -59,40 +59,6 @@ function part1(t: NotificationCssTokens): string {
         transform: translateX(20px);
       }
 
-      /* Time inputs */
-      .notif-settings__time-row {
-        display: flex;
-        gap: var(--space-4, 16px);
-      }
-
-      .notif-settings__time-field {
-        flex: 1;
-      }
-
-      .notif-settings__time-field label {
-        display: block;
-        font-family: var(--font-body);
-        font-size: var(--text-xs);
-        color: var(--color-text-muted);
-        margin-bottom: var(--space-1);
-      }
-
-      .notif-settings__time-field input {
-        width: 100%;
-        padding: var(--space-2) var(--space-3);
-        font-family: var(--font-body);
-        font-size: var(--text-sm);
-        color: var(--color-text-primary);
-        background: var(--color-background-secondary);
-        border: 1px solid var(--color-border-subtle);
-        border-radius: var(--radius-md);
-        outline: none;
-      }
-
-      .notif-settings__time-field input:focus {
-        border-color: ${t.cAccentPrimary};
-      }
-
       /* Footer */
       .notif-settings__footer {
         display: flex;

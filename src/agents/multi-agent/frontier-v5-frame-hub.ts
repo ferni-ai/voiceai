@@ -3,7 +3,8 @@
  *
  * Fans each live `PerceptionFrameReport` from `session-gate.ts` into:
  * 1. Latest Rust turn-state (`hasTrailingInhale`, `vapEndProb`) for `PREEMPTIVE_SUBSECOND_BRIDGE`
- * 2. `BreathValleyBackchannelArbiter` (`RUST_BREATH_VALLEY_BACKCHANNEL`)
+ * 2. `BreathValleyBackchannelArbiter` (`RUST_BREATH_VALLEY_BACKCHANNEL`). It stays silent while
+ *    the call has crisis risk (crisisRiskThisCall): no breath token over a crisis.
  * 3. `AudioProsodySubtextTracker` (`AUDIO_DIRECT_PROSODY_VECTOR`)
  *
  * WeakMap-keyed on the LiveKit `AgentSession` object so teardown is leak-free.
@@ -12,6 +13,7 @@
  */
 
 import type { Env } from '../../config/env-flag.js';
+import { crisisRiskThisCall } from '../../services/safety/index.js';
 import type { PerceptionFrameReport } from '../../speech/turn-taking/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import {
@@ -109,23 +111,38 @@ export function feedFrontierV5Frame(
 
   hub.prosody?.observeReport(report);
 
-  if (hub.breathValley) {
-    const decision = hub.breathValley.observeFrame({ report, nowMs, agentSpeaking, vapEndProb });
-    if (decision.action === 'fire' && decision.token !== null) {
-      log.debug(
-        { sessionId: hub.sessionId, token: decision.token, offsetMs: decision.valleyOffsetMs },
-        'RUST_BREATH_VALLEY_BC_FIRE'
-      );
-      if (hub.onBreathValleyFire) {
-        hub.onBreathValleyFire(decision.token, decision.valleyOffsetMs ?? 0);
-      } else {
-        const lower = decision.token.toLowerCase();
-        const kind = lower.includes('oh') ? 'oh' : lower.includes('yeah') ? 'yeah' : 'mhm';
-        queueSessionMicroBackchannel(hub.sessionId, kind);
-      }
-    } else if (decision.action === 'abort_resumed') {
-      hub.onBreathValleyAbort?.();
+  if (hub.breathValley) feedBreathValley(hub, hub.breathValley, report, agentSpeaking, nowMs);
+}
+
+function feedBreathValley(
+  hub: SessionV5Hub,
+  arbiter: BreathValleyBackchannelArbiter,
+  report: PerceptionFrameReport,
+  agentSpeaking: boolean,
+  nowMs: number
+): void {
+  // Keyed on the id the crisis gate notes risk under. A token armed before the read never
+  // fires; the cooldown since the last token stays.
+  if (crisisRiskThisCall(hub.sessionId)) {
+    arbiter.clearPending();
+    return;
+  }
+  const { vapEndProb } = hub;
+  const decision = arbiter.observeFrame({ report, nowMs, agentSpeaking, vapEndProb });
+  if (decision.action === 'fire' && decision.token !== null) {
+    log.debug(
+      { sessionId: hub.sessionId, token: decision.token, offsetMs: decision.valleyOffsetMs },
+      'RUST_BREATH_VALLEY_BC_FIRE'
+    );
+    if (hub.onBreathValleyFire) {
+      hub.onBreathValleyFire(decision.token, decision.valleyOffsetMs ?? 0);
+    } else {
+      const lower = decision.token.toLowerCase();
+      const kind = lower.includes('oh') ? 'oh' : lower.includes('yeah') ? 'yeah' : 'mhm';
+      queueSessionMicroBackchannel(hub.sessionId, kind);
     }
+  } else if (decision.action === 'abort_resumed') {
+    hub.onBreathValleyAbort?.();
   }
 }
 

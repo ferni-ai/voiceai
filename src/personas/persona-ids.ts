@@ -155,6 +155,7 @@ export const ALIAS_TO_CANONICAL: Record<string, CanonicalPersonaId> = {
   'admin-assistant': 'alex-chen',
   'chief-of-staff': 'alex-chen',
   scheduler: 'alex-chen',
+  'alex-comms': 'alex-chen', // Group outreach / roundtable ID
 
   // Maya Santos (Habits Coach)
   'maya-santos': 'maya-santos',
@@ -186,11 +187,13 @@ export const ALIAS_TO_CANONICAL: Record<string, CanonicalPersonaId> = {
   milestones: 'jordan-taylor',
   'life-planner': 'jordan-taylor', // bundle manifest aliases
   'lifetime-planner': 'jordan-taylor',
+  'jordan-milestones': 'jordan-taylor', // Group outreach / roundtable ID
 
   // Nayan Patel (Sage / Lifetime Advisor)
   'nayan-patel': 'nayan-patel',
   nayan: 'nayan-patel',
   'nayan-sharma': 'nayan-patel', // Group conversation / roundtable ID
+  'nayan-wisdom': 'nayan-patel', // Group outreach / roundtable ID
   patel: 'nayan-patel',
   sage: 'nayan-patel',
   'sage-mentor': 'nayan-patel', // Legacy role ID
