@@ -13,6 +13,8 @@
 export const COGNITION_COHORT_FLAGS = [
   // Read when a persona is set up, after applyCallerFlags (turn-observers.ts installDeliberation).
   'DELIBERATION',
+  // Read when a persona is set up: the model by geminiThink, the wait by the Deliberator.
+  'DELIBERATION_DEEP',
   // Read when a persona is set up (agent-setup.ts startCallSheet via call-sheet/index.ts).
   'PERSON_MODEL_READ',
 ] as const;

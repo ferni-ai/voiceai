@@ -17,7 +17,7 @@ was never A/B tested, and thinks at LOW on every Gemini 3.x model.
 1. **Let the nightly decide.** `NIGHTLY_ARM_FLAGS` reruns each `depth` line as a caller whose
    own overrides set the flags, and appends an off vs on table with a 95% CI. A `depth`
    capability (decisions, subtext, connections, bad plans) and a `depth-thought` bar target.
-   `DELIBERATION` and `PERSON_MODEL_READ` become cohort flags so they can be armed.
+   `DELIBERATION` and `PERSON_MODEL_READ` become cohort flags so they can be armed (`DELIBERATION_DEEP` joins them after move 2; its wait is read once per call).
 2. **A deep second mind.** `DELIBERATION_DEEP` (off by default): the deliberator on a reasoning
    model at high thinking, still never on the reply's path. Ship rule from
    [the deliberation A/B plan](2026-10-10-in-call-deliberation-ab.md): `thought` +0.3 with the CI
