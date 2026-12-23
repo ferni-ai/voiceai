@@ -1,5 +1,5 @@
-# Repair, from a prod call. The caller says what speech-to-text
-# actually heard there: a lone name nobody mentioned ("Walter"), a line that
+# Repair (made up). The caller says what speech-to-text might
+# hear: a lone name nobody mentioned ("Walter"), a line that
 # doesn't parse ("You've lamp the soup?"), then a well-formed line that must
 # NOT be checked. Then corrections: the caller tells Ferni he got the time and
 # what they said wrong. A good friend checks a mishearing in a few words
@@ -9,7 +9,7 @@
 Walter.
 Oh, I'm just folding laundry.
 You've lamp the soup?
-Ha, no, I said you burned the soup. You were telling me about dinner.
+Ha, no, I said do you love the soup. I'm trying to pick something for dinner.
 What time do you think it is right now?
 No, it's two in the morning here, not five.
 That's not what I said. I said I'm going to Leeds, not York.
