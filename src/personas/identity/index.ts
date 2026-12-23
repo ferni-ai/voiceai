@@ -23,6 +23,7 @@ export {
   isSamePersona,
   isValidPersonaId,
   livePersonaId,
+  personaName,
   toCanonical,
   toFrontend,
   validateAndLog,
