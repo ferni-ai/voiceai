@@ -697,7 +697,6 @@ export const UNCLASSIFIED: readonly string[] = [
   'src/memory/storage/summary-joke-retention.ts',
   'src/personas/shared/welcome-back.ts',
   'src/services/data-layer/name-sync.ts',
-  'src/services/intelligence/ferni-awareness.ts',
   'src/services/journal/index.ts',
   'src/services/outreach/context-aggregator.ts',
   'src/services/outreach/conversational-calls.ts',
