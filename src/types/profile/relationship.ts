@@ -13,62 +13,15 @@
  * Relationship stage with the AI
  */
 type ProfileRelationshipStage =
-  | 'new_acquaintance'
-  | 'getting_to_know'
-  | 'trusted_advisor'
-  | 'old_friend';
+  'new_acquaintance' | 'getting_to_know' | 'trusted_advisor' | 'old_friend';
 
-/**
- * Family member mentioned by user
- */
-export interface FamilyMember {
-  relationship: string;
-  name?: string;
-  mentionedTopics?: string[];
-  lastMentioned?: Date;
-}
-
-/**
- * Emotional pattern observed
- */
-export interface EmotionalPattern {
-  timestamp: Date;
-  emotion: string;
-  intensity: number;
-  context?: string;
-  trigger?: string;
-}
-
-/**
- * Important moment from conversations
- */
-export interface KeyMoment {
-  id: string;
-  timestamp: Date;
-  type:
-    | 'shared_vulnerability'
-    | 'breakthrough'
-    | 'milestone'
-    | 'concern'
-    | 'celebration'
-    | 'decision';
-  summary: string;
-  emotionalWeight: 'light' | 'medium' | 'heavy';
-  topics: string[];
-  followUpNeeded?: boolean;
-  followUpDate?: Date;
-}
-
-/**
- * Story shared with the user
- */
-export interface SharedStory {
-  storyId: string;
-  theme: string;
-  sharedAt: Date;
-  userReaction?: 'positive' | 'neutral' | 'moved' | 'curious';
-  context: string;
-}
+import type {
+  EmotionalPattern,
+  FamilyMember,
+  KeyMoment,
+  SharedStory,
+} from './shared-core-types.js';
+export type { EmotionalPattern, FamilyMember, KeyMoment, SharedStory };
 
 // ============================================================================
 // RELATIONSHIP CONTEXT

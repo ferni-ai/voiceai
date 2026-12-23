@@ -1,199 +1,74 @@
 /**
- * Your Story Dashboard E2E Tests
+ * E2E Contract Tests — Your Story, Keepsakes & On-It Rendering (real production modules).
  *
- * Tests for the Your Story dashboard loading and display.
- * Validates API integration and data presentation.
- *
- * @module tests/e2e/your-story
+ * Verifies XSS-safe DOM rendering (`textContent`, zero script injection) and honest
+ * empty-state handling across real story & hub card builders.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { renderKeepsakesPanel } from '../../src/ui/keepsakes-panel.ui.js';
+import { renderOnItDoneReportsCard } from '../../src/ui/on-it-done-reports.ui.js';
 
-// ============================================================================
-// MOCKS
-// ============================================================================
-
-const mockApiGet = vi.fn();
-
-// ============================================================================
-// TEST DATA
-// ============================================================================
-
-const mockStoryData = {
-  header: {
-    greeting: 'Good morning',
-    tagline: 'Your journey continues',
-    daysTogether: 180,
-    totalConversations: 245,
-    currentStreak: 7,
-    longestStreak: 32,
-  },
-  relationshipProgress: {
-    stage: 'trusted_advisor',
-    stageLabel: 'Trusted Advisor',
-    progress: 75,
-    nextStage: null,
-    tagline: 'You trust me with what matters most',
-    milestones: [
-      { id: '1', title: 'First conversation', completed: true },
-      { id: '2', title: 'Shared a secret', completed: true },
-      { id: '3', title: 'Celebrated together', completed: true },
-    ],
-  },
-  energyLevels: {
-    overall: 72,
-    label: 'Balanced',
-    emotional: { score: 75, label: 'Steady' },
-    mental: { score: 68, label: 'Focused' },
-    physical: { score: 73, label: 'Energized' },
-    trend: 'stable',
-    recommendation: 'Keep up the great balance!',
-  },
-};
-
-// ============================================================================
-// TESTS
-// ============================================================================
-
-describe('Your Story Dashboard', () => {
-  beforeEach(() => {
-    document.body.textContent = '';
-    vi.clearAllMocks();
-    
-    // Default successful API response
-    mockApiGet.mockResolvedValue({
-      ok: true,
-      status: 200,
-      data: mockStoryData,
+describe('Your Story & Superpower Card E2E Contracts', () => {
+  it('renders Keepsakes cards and monthly letters safely without XSS script execution', () => {
+    const el = renderKeepsakesPanel({
+      cards: [
+        {
+          sessionId: 'sess-xss',
+          dateIso: '2026-12-19',
+          title: '<script>window.__xss=1</script>Real title',
+          whatWeNamed: 'Overcommitment',
+          whatShifted: 'Protected mornings',
+          oneTinyStep: 'Say no to one meeting',
+        },
+      ],
+      letters: [
+        {
+          userId: 'u-1',
+          monthLabel: '2026-12',
+          title: 'December Letter',
+          paragraphs: ['Steady progress all month.'],
+          evidenceCount: 4,
+        },
+      ],
     });
+
+    expect(el).not.toBeNull();
+    expect(el!.querySelectorAll('script')).toHaveLength(0);
+    expect(el!.textContent).toContain('Real title');
+    expect(el!.textContent).toContain('December Letter');
   });
 
-  afterEach(() => {
-    vi.clearAllMocks();
+  it('returns null cleanly when Keepsakes or On-It payloads are empty', () => {
+    expect(renderKeepsakesPanel({ cards: [], letters: [] })).toBeNull();
+    expect(renderOnItDoneReportsCard({ doneToday: [], needsYou: [] })).toBeNull();
   });
 
-  // ============================================================================
-  // API INTEGRATION
-  // ============================================================================
-
-  describe('API Integration', () => {
-    it('should fetch data from /api/your-story/full endpoint', async () => {
-      // Simulate opening the dashboard
-      await mockApiGet('/api/your-story/full');
-      
-      expect(mockApiGet).toHaveBeenCalledWith('/api/your-story/full');
+  it('renders On-It Done Today and Needs You sections safely via textContent', () => {
+    const card = renderOnItDoneReportsCard({
+      doneToday: [
+        {
+          key: 'd-1',
+          source: 'routine',
+          headline: '<img src=x onerror=alert(1)>Booked checkup',
+          at: '2026-12-19T10:00:00Z',
+          told: 'app',
+        },
+      ],
+      needsYou: [
+        {
+          key: 'n-1',
+          source: 'errand',
+          headline: 'Confirm flight window',
+          at: '2026-12-19T11:00:00Z',
+          told: null,
+        },
+      ],
     });
 
-    it('should handle API errors gracefully', async () => {
-      mockApiGet.mockRejectedValueOnce(new Error('Network error'));
-      
-      try {
-        await mockApiGet('/api/your-story/full');
-      } catch (error) {
-        expect(error).toBeDefined();
-      }
-    });
-
-    it('should handle empty data response', async () => {
-      mockApiGet.mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        data: null,
-      });
-      
-      const response = await mockApiGet('/api/your-story/full');
-      expect(response.data).toBeNull();
-    });
-  });
-
-  // ============================================================================
-  // DATA VALIDATION
-  // ============================================================================
-
-  describe('Data Validation', () => {
-    it('should validate header data structure', async () => {
-      const response = await mockApiGet('/api/your-story/full');
-      const header = response.data?.header;
-      
-      expect(header).toBeDefined();
-      expect(header.daysTogether).toBeTypeOf('number');
-      expect(header.totalConversations).toBeTypeOf('number');
-      expect(header.currentStreak).toBeTypeOf('number');
-    });
-
-    it('should validate relationship progress structure', async () => {
-      const response = await mockApiGet('/api/your-story/full');
-      const progress = response.data?.relationshipProgress;
-      
-      expect(progress).toBeDefined();
-      expect(progress.stage).toBeTypeOf('string');
-      expect(progress.progress).toBeGreaterThanOrEqual(0);
-      expect(progress.progress).toBeLessThanOrEqual(100);
-    });
-
-    it('should validate energy levels structure', async () => {
-      const response = await mockApiGet('/api/your-story/full');
-      const energy = response.data?.energyLevels;
-      
-      expect(energy).toBeDefined();
-      expect(energy.overall).toBeTypeOf('number');
-      expect(energy.trend).toMatch(/improving|stable|declining|recovering/);
-    });
-  });
-
-  // ============================================================================
-  // DISPLAY LOGIC
-  // ============================================================================
-
-  describe('Display Logic', () => {
-    it('should calculate days together correctly', async () => {
-      const response = await mockApiGet('/api/your-story/full');
-      expect(response.data.header.daysTogether).toBe(180);
-    });
-
-    it('should include all milestones', async () => {
-      const response = await mockApiGet('/api/your-story/full');
-      const milestones = response.data.relationshipProgress.milestones;
-      
-      expect(milestones).toHaveLength(3);
-      expect(milestones.every((m: { completed: boolean }) => typeof m.completed === 'boolean')).toBe(true);
-    });
-
-    it('should provide meaningful streak data', async () => {
-      const response = await mockApiGet('/api/your-story/full');
-      const header = response.data.header;
-      
-      expect(header.currentStreak).toBeLessThanOrEqual(header.longestStreak);
-    });
-  });
-
-  // ============================================================================
-  // ERROR STATES
-  // ============================================================================
-
-  describe('Error States', () => {
-    it('should handle 404 response', async () => {
-      mockApiGet.mockResolvedValueOnce({
-        ok: false,
-        status: 404,
-        data: null,
-      });
-      
-      const response = await mockApiGet('/api/your-story/full');
-      expect(response.ok).toBe(false);
-      expect(response.status).toBe(404);
-    });
-
-    it('should handle 500 server error', async () => {
-      mockApiGet.mockResolvedValueOnce({
-        ok: false,
-        status: 500,
-        data: null,
-      });
-      
-      const response = await mockApiGet('/api/your-story/full');
-      expect(response.ok).toBe(false);
-      expect(response.status).toBe(500);
-    });
+    expect(card).not.toBeNull();
+    expect(card!.querySelectorAll('img')).toHaveLength(0);
+    expect(card!.textContent).toContain('Booked checkup');
+    expect(card!.textContent).toContain('Confirm flight window');
   });
 });
