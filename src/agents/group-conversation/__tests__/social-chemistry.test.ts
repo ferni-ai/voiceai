@@ -8,7 +8,7 @@ import { EventEmitter } from 'node:events';
 import type { Room } from '@livekit/rtc-node';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { takeRoundtableTurn } from '../roundtable-turns.js';
-import { humanTurnChemistryPoints } from '../social-chemistry.js';
+import { chemistryNudge } from '../social-chemistry.js';
 import type { SpeakingSession } from '../session-roundtable-agents.js';
 import { createGroupVoiceIntegration } from '../voice-integration.js';
 
@@ -95,12 +95,16 @@ describe('roundtable chemistry through handleUserInput', () => {
   });
 });
 
-describe('humanTurnChemistryPoints', () => {
+describe('chemistryNudge', () => {
+  const on = { ROUNDTABLE_SOCIAL_CHEMISTRY: 'on' };
   it('matches whole words only and reads persona aliases', () => {
-    expect(humanTurnChemistryPoints('maya-habits', 'this week was hard')).toBe(4);
-    expect(humanTurnChemistryPoints('maya-habits', 'new hardware week')).toBe(0);
-    expect(humanTurnChemistryPoints('alex-chen', 'the plan, and I am stressed')).toBe(4);
-    expect(humanTurnChemistryPoints('ferni', 'the plan, and I am stressed')).toBe(3);
-    expect(humanTurnChemistryPoints('peter-john', 'the plan, and I am stressed')).toBe(0);
+    expect(chemistryNudge('maya-habits', 'this week was hard', on)).toBe(0.4);
+    expect(chemistryNudge('maya-habits', 'new hardware week', on)).toBe(0);
+    expect(chemistryNudge('alex-chen', 'the plan, and I am stressed', on)).toBe(0.4);
+    expect(chemistryNudge('ferni', 'the plan, and I am stressed', on)).toBe(0.3);
+    expect(chemistryNudge('peter-john', 'the plan, and I am stressed', on)).toBe(0);
+  });
+  it('is 0 with the flag off, whatever the fit', () => {
+    expect(chemistryNudge('maya-habits', 'this week was hard', {})).toBe(0);
   });
 });
