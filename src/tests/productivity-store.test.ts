@@ -15,6 +15,8 @@ import {
   type MedicationData,
   type NoteData,
   type RoutineData,
+  type RoutineCompletionData,
+  type HabitCoachProfileData,
 } from '../services/stores/productivity-store.js';
 
 describe('ProductivityStore', () => {
@@ -372,6 +374,67 @@ describe('ProductivityStore', () => {
       expect(fullData.userId).toBe(testUserId);
       expect(fullData.tasks).toHaveLength(1);
       expect(fullData.habits).toHaveLength(1);
+    });
+  });
+
+  describe('clearUserData', () => {
+    it('erases tasks, routineCompletions, and habitCoachProfile for user A without affecting user B', async () => {
+      const userA = 'user-clear-a';
+      const userB = 'user-clear-b';
+      const now = new Date().toISOString();
+
+      const makeTask = (id: string, title: string): TaskData => ({
+        id,
+        title,
+        category: 'personal',
+        priority: 'medium',
+        status: 'pending',
+        isRecurring: false,
+        tags: [],
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      const makeCompletion = (id: string, routineId: string): RoutineCompletionData => ({
+        id,
+        routineId,
+        date: now,
+        completedSteps: ['step-1'],
+        totalSteps: 1,
+        completionPercent: 100,
+        duration: 5,
+      });
+
+      const makeCoachProfile = (lifeStage: string): HabitCoachProfileData => ({
+        lifeStage,
+        domainPriorities: ['health'],
+        keystoneHabits: ['sleep'],
+        currentFocus: null,
+        assessmentHistory: [],
+      });
+
+      store.setTask(userA, makeTask('task-a', 'User A task'));
+      store.setRoutineCompletion(userA, makeCompletion('comp-a', 'routine-a'));
+      store.setHabitCoachProfile(userA, makeCoachProfile('career-growth'));
+
+      store.setTask(userB, makeTask('task-b', 'User B task'));
+      store.setRoutineCompletion(userB, makeCompletion('comp-b', 'routine-b'));
+      store.setHabitCoachProfile(userB, makeCoachProfile('new-parent'));
+
+      await store.clearUserData(userA);
+
+      const dataA = store.getFullUserData(userA);
+      expect(dataA.tasks).toEqual([]);
+      expect(dataA.routineCompletions).toEqual([]);
+      expect(dataA.habitCoachProfile).toBeNull();
+
+      const dataB = store.getFullUserData(userB);
+      expect(dataB.tasks).toHaveLength(1);
+      expect(dataB.tasks[0].id).toBe('task-b');
+      expect(dataB.routineCompletions).toHaveLength(1);
+      expect(dataB.routineCompletions[0].id).toBe('comp-b');
+      expect(dataB.habitCoachProfile).not.toBeNull();
+      expect(dataB.habitCoachProfile?.lifeStage).toBe('new-parent');
     });
   });
 });

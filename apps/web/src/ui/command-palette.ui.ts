@@ -12,6 +12,7 @@
  */
 
 import { DURATION } from '../config/animation-constants.js';
+import { t } from '../i18n/index.js';
 import { announce, trapFocus } from '../utils/accessibility.js';
 import { createLogger } from '../utils/logger.js';
 import {
@@ -136,7 +137,7 @@ function createPalette(): HTMLElement {
         <span class="command-palette__search-icon">${PALETTE_ICONS.search}</span>
         <input
           type="text"
-          class="command-palette__input"
+          class="command-palette__input" data-focus-ring="inset"
           role="combobox"
           aria-expanded="true"
           aria-controls="${LISTBOX_ID}"
@@ -205,7 +206,7 @@ function renderResults(): void {
   if (filteredCommands.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'command-palette__empty';
-    empty.textContent = 'Nothing matches that yet';
+    empty.textContent = t('commandPalette.noMatches');
     resultsContainer.appendChild(empty);
     updateSelection();
     return;
