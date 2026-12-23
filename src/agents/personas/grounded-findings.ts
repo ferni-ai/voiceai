@@ -44,17 +44,24 @@ const FINDING =
   /\baccording to\b(?!\s+(?:you|me|your|my|our|what you)\b)|\bi(?:'ve| have)? found out\b|\bfrom what i (?:found|read|saw|can find|could find)\b|\bi (?:read|saw) (?:online|somewhere)\b/;
 /**
  * A question, a supposition, or his own life. Narrower than a look-up's (announced-check.ts):
- * "ago" and "last year" are what a finding about a person often says. A sentence naming a
- * crisis or emergency resource is never rewritten.
+ * "ago" and "last year" are what a finding about a person often says.
  */
-const NOT_A_FINDING =
-  /\?|\b(?:if|whether|my|myself|988|911|crisis|lifeline|hotline|helpline|emergency)\b/;
+const NOT_A_FINDING = /\?|\b(?:if|whether|my|myself)\b/;
+/**
+ * A sentence naming a crisis, emergency or support line is never rewritten, on any turn: a
+ * rewrite drops the rest of the reply, which may carry the line. A turn the crisis gate marked
+ * is exempt whatever its words (lookupKind, announced-check.ts).
+ */
+const CRISIS_RESOURCE =
+  /\b(?:988|911|crisis|lifeline|hotline|helpline|warmline|emergency|suicid\w*|trevor|samaritans|text line|poison control)\b/;
 
 /** Whether a sentence reports a finding; `said` has straight apostrophes, case as spoken. */
 export function reportsFinding(said: string): boolean {
   const text = said.toLowerCase();
   const turnsOut = TURNS_OUT_THIRD.test(text) || nameAfterTurnsOut(said, text);
-  return (turnsOut || FINDING.test(text)) && !NOT_A_FINDING.test(text);
+  return (
+    (turnsOut || FINDING.test(text)) && !NOT_A_FINDING.test(text) && !CRISIS_RESOURCE.test(text)
+  );
 }
 
 function nameAfterTurnsOut(said: string, text: string): boolean {

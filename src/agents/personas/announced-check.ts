@@ -31,6 +31,7 @@ import { ReadableStream } from 'node:stream/web';
 
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import { mainLaneRequired } from '../model-provider/lane-request.js';
 import { groundedFindingsEnabled, reportsFinding } from './grounded-findings.js';
 import { spokenOf, type Item } from './spoken-words.js';
 
@@ -79,15 +80,19 @@ export function lookupClaim(sentence: string, findings = false): 'past' | 'annou
 /**
  * The guard's kind for a look-up claim, or null with GROUNDED_CLAIMS and GROUNDED_FINDINGS off.
  * A reported one always; an announced one only while held, and only with GROUNDED_CLAIMS.
+ * With GROUNDED_FINDINGS, never on a crisis turn: `request` is the one the crisis gate marked
+ * for the main model (lane-request.ts), and its crisis guidance is never cut for an honest line.
  */
 export function lookupKind(
   sentence: string,
   held: boolean,
-  env: Env = process.env
+  env: Env = process.env,
+  request?: object
 ): 'lookup' | null {
   const grounded = flagOn('GROUNDED_CLAIMS', env);
   const findings = groundedFindingsEnabled(env);
   if (!grounded && !findings) return null;
+  if (findings && request && mainLaneRequired(request)) return null;
   const said = lookupClaim(sentence, findings);
   return said === 'past' || (said === 'announced' && held && grounded) ? 'lookup' : null;
 }

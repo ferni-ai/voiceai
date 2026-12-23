@@ -10,6 +10,7 @@ import { ReadableStream } from 'node:stream/web';
 import { describe, expect, it } from 'vitest';
 
 import { flagOn } from '../../../config/env-flag.js';
+import { withLane } from '../../model-provider/lane-request.js';
 import { withActionClaimCheck } from '../action-claim-guard.js';
 import { withHonesty } from '../ai-honesty.js';
 import { lookupClaim } from '../announced-check.js';
@@ -34,18 +35,23 @@ const streamOf = (...parts: string[]) =>
 
 const NO_CALLS = { load: async () => ({ deferred: [], results: [] }) };
 
-/** The guard's words. */
+/**
+ * The guard's words. `crisisTurn`: the request is marked for the main model, as the crisis gate
+ * marks a guided or at-risk turn (crisis-gate.ts gatedReply, withLane in ferni-agent.ts llmNode).
+ */
 async function guard(
   env: Record<string, string>,
   items: unknown[],
   tools: string[],
-  parts: string[]
+  parts: string[],
+  crisisTurn = false
 ): Promise<string> {
   const functionTools = Object.fromEntries(tools.map((t) => [t, {}]));
   const caller = { personaId: 'ferni', userId: 'u-fictional-1', calls: NO_CALLS };
+  const request = withLane({ items }, { mainLane: crisisTurn });
   const out = await withActionClaimCheck(
     streamOf(...parts),
-    { items },
+    request,
     { functionTools },
     caller,
     env
@@ -173,6 +179,63 @@ describe('a finding reported as looked up', () => {
     expect(lookupClaim(line, true)).toBeNull();
     expect(await guard(ON, ASKED, ['searchWeb'], [line])).toBe(line);
     expect(await guard(ON, ASKED, [], [line])).toBe(line);
+  });
+
+  it('never reads a sentence naming a crisis, emergency or support line as a finding', () => {
+    for (const line of [
+      'According to the Trevor Project, you can text START to 678678.',
+      'According to the suicide prevention folks, the first call is the hardest.',
+      'According to the Samaritans, you can call any time.',
+      'According to poison control, you should call them right now.',
+      'According to the warmline, someone answers until midnight.',
+      'According to the Crisis Text Line, you can text HOME to 741741.',
+    ])
+      expect([line, lookupClaim(line, true)]).toEqual([line, null]);
+  });
+
+  it('on: a resource sentence and the rest of the reply go out byte for byte, no look-up', async () => {
+    const trevor = 'According to the Trevor Project, you can text START to 678678. ';
+    const tail = 'You can also call or text 988 any time.';
+    const textLine = 'According to the Crisis Text Line, you can text HOME to 741741.';
+    const out = await Promise.all(
+      [['searchWeb'], []]
+        .flatMap((tools) => [[trevor, tail], [textLine]].map((said) => ({ tools, said })))
+        .map(async ({ tools, said }) => [await guard(ON, ASKED, tools, said), said.join('')])
+    );
+    for (const [got, want] of out) expect(got).toBe(want);
+  });
+
+  it('on: crisis guidance on a crisis turn goes out byte for byte, with no look-up', async () => {
+    const CRISIS = [user("I don't want to be here anymore.")];
+    const lifeline = [
+      'According to the 988 Lifeline, you can call or text any time, day or night. ',
+      "I'm right here with you.",
+    ];
+    const textLine = [
+      'The Crisis Text Line says you can text HOME to 741741 any time. ',
+      "I'm not going anywhere.",
+    ];
+    const out = await Promise.all(
+      [['searchWeb'], []]
+        .flatMap((tools) => [lifeline, textLine].map((said) => ({ tools, said })))
+        .map(async ({ tools, said }) => [await guard(ON, CRISIS, tools, said, true), said.join('')])
+    );
+    for (const [got, want] of out) expect(got).toBe(want);
+  });
+
+  it('on: a crisis turn is exempt even in words no resource list knows', async () => {
+    const CRISIS = [user("I don't want to be here anymore.")];
+    const said = [
+      'According to the people who answer there, someone picks up at any hour. ',
+      "I'm right here with you.",
+    ];
+    expect(await guard(ON, CRISIS, ['searchWeb'], said, true)).toBe(said.join(''));
+    // The same words on a turn the gate did not mark are a finding with no look-up.
+    expect(await guard(ON, CRISIS, ['searchWeb'], said)).toBe(OFFER);
+    // With GROUNDED_FINDINGS on, a crisis turn's past "I checked" stands too.
+    const checked = ["I checked, and they're open all night. ", "I'm right here with you."];
+    const both = { ...ON, GROUNDED_CLAIMS: 'on' };
+    expect(await guard(both, CRISIS, ['searchWeb'], checked, true)).toBe(checked.join(''));
   });
 
   it('on: a past "I checked" with no look-up is judged too, an announced one is not', async () => {

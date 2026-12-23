@@ -294,7 +294,7 @@ async function checkActionClaims<T>(
     const promised = hold ? promisedAction(text, env) : null;
     // "I booked it.": only with its tool open and none run, in this reply or earlier on the call.
     const past = !claimed && actionClaimPastEnabled(env) ? pastClaim(text) : null;
-    const lookup = !claimed && !past && !promised ? lookupKind(text, hold, env) : null;
+    const lookup = !claimed && !past && !promised ? lookupKind(text, hold, env, chatCtx) : null;
     const kind = claimed ?? past ?? promised ?? lookup;
     const reason = !kind
       ? null
