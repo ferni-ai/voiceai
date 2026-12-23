@@ -73,6 +73,15 @@ const fs = vi.hoisted(() => {
   };
   return { docs, hooks, db: { collection: (name: string) => col(name), batch } };
 });
+// A memory hold (minor care, crisis) that tests can set mid-call, from a read hook
+const hold = vi.hoisted(() => ({ on: false }));
+vi.mock('../../../../utils/minor-care.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../../../utils/minor-care.js')>();
+  return {
+    ...real,
+    writeHeld: (...a: Parameters<typeof real.writeHeld>) => hold.on || real.writeHeld(...a),
+  };
+});
 vi.mock('../../../../utils/firestore-utils.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../utils/firestore-utils.js')>()),
   getFirestoreDb: () => fs.db,
@@ -148,6 +157,8 @@ beforeEach(() => {
   SEEDS.forEach((s) => extracted(...s));
 });
 afterEach(() => {
+  hold.on = false;
+  fs.hooks.onRead = undefined;
   vi.unstubAllEnvs();
   vi.clearAllMocks();
   fs.docs.clear();
@@ -155,6 +166,34 @@ afterEach(() => {
 
 describe('MEMORY_VOICE_EDIT on', () => {
   beforeEach(() => vi.stubEnv('MEMORY_VOICE_EDIT', 'on'));
+
+  it('a hold set before the call: not updated, nothing changed, no fact named', async () => {
+    hold.on = true;
+    const before = new Map(fs.docs);
+    for (const quote of ['Diana: relation = sister', 'my sister Diana']) {
+      const reply = await update(quote, "the user's sister is named Dana");
+      expect(reply).not.toContain('Dana');
+      expect(reply).not.toContain('Diana');
+    }
+    expect(fs.docs).toEqual(before);
+  });
+
+  it('a hold set while the facts are read: no read-back of the new detail', async () => {
+    fs.hooks.onRead = () => {
+      hold.on = true;
+    };
+    const reply = await update('Diana: relation = sister', "the user's sister is named Dana");
+    expect(reply).toBe(UPDATED); // the flag-off reply: no new detail read back
+  });
+
+  it('a hold set while the facts are read: a paraphrase names no saved fact', async () => {
+    fs.hooks.onRead = () => {
+      hold.on = true;
+    };
+    const reply = await update('my sister Diana', "the user's sister is named Dana");
+    expect(reply).not.toContain('Diana: relation = sister');
+    expect(reply).not.toContain('Saved memories it may mean');
+  });
 
   it('a correction that lands is read back, and the next call recalls only the new detail', async () => {
     const reply = await update('Diana: relation = sister', "the user's sister is named Dana");

@@ -144,7 +144,9 @@ export async function updateRemembered(
   const userName = typeof name === 'string' && name ? name : undefined;
   const change = { original: originalFact, updated: updatedFact, sessionId, userName };
   const done = await replaceRemembered(userId, change, { flags, near: voiceEdit });
-  const spoken = voiceEdit ? voiceEditReply(done, updatedFact) : null;
+  // A hold set while the facts were read: no read-back and no saved facts named (flag-off replies)
+  const spoken =
+    voiceEdit && !writeHeld(userId, sessionId) ? voiceEditReply(done, updatedFact) : null;
   if (spoken) return spoken;
   return done.kind === 'not_kept' ? notKeptReply(done.kept) : UPDATE_REPLY[done.kind];
 }
