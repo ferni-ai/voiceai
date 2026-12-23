@@ -1,7 +1,7 @@
 /**
  * A call Ferni places for the user opens to the person it called, says it is
  * an AI, and says who it is calling for: never the app greeting addressed to
- * the sponsor. Prod 2026-10-10: Ferni phoned Seth's dad Doug and opened with
+ * the sponsor. Prod: Ferni phoned an owner's relative and opened with
  * "Hey Seth, what's going on?" into the ringing line, then "Hey Seth." when he
  * picked up. He hung up.
  */
@@ -260,12 +260,9 @@ describe('who is on the line on a call placed for the user', () => {
     const injections = await outboundCallContextBuilder.build({
       services: { sessionId: 'ob-awareness' },
     } as never);
-    // Ferni's own prompt text; the dispatcher's complianceScript is passed through as given.
-    const { complianceScript } = onBehalfMetadata();
-    const prompt = injections
-      .map((i) => i.content)
-      .filter((c) => c !== complianceScript)
-      .join('\n');
+    // The whole prompt: the dispatch's complianceScript ("an AI companion") is never read (#4475).
+    const prompt = injections.map((i) => i.content).join('\n');
+    expect(prompt).not.toContain(String(onBehalfMetadata().complianceScript));
     expect(prompt).toMatch(/You are Ferni, Seth's friend\./);
     for (const text of [awareness, prompt]) {
       expect(text).not.toMatch(BANNED);

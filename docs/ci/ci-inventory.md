@@ -48,8 +48,8 @@ This document provides a complete inventory of all GitHub Actions workflows in t
 | Pull request | Shards | What each runs |
 |--------------|--------|----------------|
 | Small affected set (at most 700 test files) | 1 | `vitest run --changed HEAD^1` |
-| Big affected set (over 700 files, e.g. any file under `src/config/flags/`) | 4 | `vitest run --changed HEAD^1 --shard=N/4`: a quarter of the affected files |
-| Diff hits a `forceRerunTriggers` file, touches crisis-safety or memory code, or carries `ci:full-tests` | 4 | a quarter of the whole suite, with coverage |
+| Big affected set (over 700 files, e.g. any file under `src/config/flags/`) | 8 | `vitest run --changed HEAD^1 --shard=N/8`: an eighth of the affected files |
+| Diff hits a `forceRerunTriggers` file, touches crisis-safety or memory code, or carries `ci:full-tests` | 8 | an eighth of the whole suite |
 
 - A file under `src/config/flags/` reaches ~1,500 test files through the generated barrel
   `index.generated.ts`. One shard timed out on those at its 25 min (7 of 22 attempts in
@@ -57,12 +57,17 @@ This document provides a complete inventory of all GitHub Actions workflows in t
 - Setup counts the affected files with `scripts/ci/unit-affected-count.mjs`
   (`vitest list --changed HEAD^1 --filesOnly`, about a minute) and outputs
   `unit-affected-count` and `unit-affected-sharded`. The threshold is `THRESHOLD` in that
-  script. If the count fails, the PR gets four shards.
-- vitest applies `--shard` after `--changed` selects the files, so the four shards are
+  script. If the count fails, the PR gets eight shards.
+- apps/cli's generated ratchet baselines (`apps/cli/src/commands/quality/*-baseline.generated.json`)
+  are not `forceRerunTriggers` files, though other data files under `src/` are. No unit test
+  reads them, and the steps that do (Format ratchet, Architecture gate, Baselines only shrink,
+  Mock paths resolve) run on every PR. Pinned by
+  `scripts/ci/__tests__/unit-full-suite-needed.test.ts`.
+- vitest applies `--shard` after `--changed` selects the files, so the eight shards are
   disjoint and together run the whole affected set. `vitest list` ignores `--shard`, so
   use `vitest run --shard` (or the CI run) to see a shard's slice.
 - The "Unit Tests" check fails when the number of shards that ran is not the number the
-  run called for (4, or 1 for a small affected set). The matrix condition, `FULL_SUITE`
+  run called for (8, or 1 for a small affected set). The matrix condition, `FULL_SUITE`
   and `AFFECTED_SHARDED` are pinned together by `src/tests/deploy/merge-queue-jobs.test.ts`.
 - Every unit, integration, related and deploy test run writes a vitest JSON report, and
   `scripts/ci/assert-tests-ran.mjs` fails the job when it ran no tests. Only the runs
@@ -118,11 +123,11 @@ This document provides a complete inventory of all GitHub Actions workflows in t
 
 ### deploy-worker.yml
 
-**Purpose:** Deploy background workers
+**Purpose:** Build both worker images; deploy the Pub/Sub worker (manual)
 
 | Property | Value |
 |----------|-------|
-| Trigger | Manual |
+| Trigger | Push to main touching an image input; PR touching a Dockerfile or dependency input (not src/** or design-system/**); manual deploy |
 | Runner | ubuntu-latest |
 | Duration | ~8 min |
 
@@ -132,7 +137,7 @@ This document provides a complete inventory of all GitHub Actions workflows in t
 
 **Purpose:** Check that the exact code a PR merges was independently verified
 (rules: `scripts/ci/lead-verified.ts`, always run from main's copy, never the PR's).
-Runs on PRs, PR comments and merge_group. It fails when the head is NOT_VERIFIED or the
+Runs on PRs, PR comments that contain `RESULT_verifier`, and merge_group. It fails when the head is NOT_VERIFIED or the
 evidence can't be read (ERROR): on merge_group since 2026-10-25, and on PRs since
 2026-10-29, so an armed but unverified PR waits outside the queue instead of entering it,
 failing and ejecting every group behind it (one sweep that day armed 13 unverified PRs).

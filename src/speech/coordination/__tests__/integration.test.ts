@@ -11,7 +11,7 @@ import {
   SpeechPriority,
 } from '../speech-coordinator.js';
 import { createStreamStateMachine, StreamState } from '../stream-state-machine.js';
-import { generateAcknowledgment, shouldAcknowledge } from '../persona-acknowledgments.js';
+import { generateAcknowledgment } from '../persona-acknowledgments.js';
 import {
   getEstimatedDuration,
   recordToolDuration,
@@ -39,8 +39,7 @@ describe('Speech Coordination Integration', () => {
       const estimatedTime = getEstimatedDuration('searchNews');
       expect(estimatedTime).toBeGreaterThan(0);
 
-      const needsAck = shouldAcknowledge(estimatedTime);
-      expect(needsAck).toBe(true); // News is typically slow
+      expect(isSlowTool('searchNews')).toBe(true); // News is typically slow
 
       // 3. Generate persona-aware acknowledgment
       const ack = generateAcknowledgment({
@@ -65,8 +64,7 @@ describe('Speech Coordination Integration', () => {
       const estimatedTime = getEstimatedDuration('speak');
       expect(estimatedTime).toBeLessThan(1000);
 
-      const needsAck = shouldAcknowledge(estimatedTime);
-      expect(needsAck).toBe(false);
+      expect(isSlowTool('speak')).toBe(false);
     });
 
     it('should handle stream with mixed content', () => {
@@ -95,7 +93,7 @@ describe('Speech Coordination Integration', () => {
       expect(fsm.getState()).toBe(StreamState.AWAITING_BOUNDARY);
 
       // Sentence boundary returns to normal
-      result = fsm.processChunk('Here is your music.');
+      fsm.processChunk('Here is your music.');
       expect(fsm.getState()).toBe(StreamState.NORMAL);
     });
   });

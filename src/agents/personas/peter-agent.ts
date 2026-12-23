@@ -11,7 +11,7 @@ import { llm } from '@livekit/agents';
 import { z } from 'zod';
 
 import { createLogger } from '../../utils/safe-logger.js';
-import type { ToolContext } from '../../tools/registry/types.js';
+import type { ToolContext } from '../../tools/index.js';
 import { loadSystemPrompt } from './prompt-loader.js';
 import { PersonaVoiceAgent, type PersonaVoiceAgentOptions } from './ferni-agent.js';
 
