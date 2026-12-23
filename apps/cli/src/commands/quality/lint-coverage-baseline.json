@@ -185,6 +185,7 @@
   "src/services/custom-agent/voice-clone-service.ts": 3,
   "src/services/data-hygiene/ttl-backfill.ts": 1,
   "src/services/data-hygiene/ttl-cleanup.ts": 1,
+  "src/services/data-layer/fast-session-init.ts": 1,
   "src/services/data-layer/firestore-pagination.ts": 2,
   "src/services/data-layer/intelligent-loader.ts": 1,
   "src/services/email/email-intelligence.ts": 3,
