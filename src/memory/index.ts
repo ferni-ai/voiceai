@@ -137,7 +137,7 @@ export { oneStoreWholeRecallOn, WHOLE_STORE_FACTS } from './recall/one-store-rea
 export { recallRecentJournalHighlights, searchJournalEntries } from './recall/journal-recall.js';
 export { isSensitiveThread } from './recall/sensitive.js';
 export * from './recall/opener-claim.js'; // and the call's proactive budget (PROACTIVE_BUDGET)
-export { couldBePerson, keepLetters, nameAsSaid, nameTokens, OWNER_LEAD, personKey, placeAfter, properNameAsSaid, relationWordNearest, relationWords } from './domain/index.js'; // prettier-ignore
+export { couldBePerson, isStandInSubject, keepLetters, nameAsSaid, nameTokens, OWNER_LEAD, personKey, placeAfter, properNameAsSaid, relationOf, relationWordNearest, relationWords } from './domain/index.js'; // prettier-ignore
 export {
   firestoreOntologyEntityStore,
   firestoreOntologyGraphStore,
