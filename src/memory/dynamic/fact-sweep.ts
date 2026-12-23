@@ -3,11 +3,11 @@
  * line-by-line extractor missed.
  *
  * The extractor reads one utterance at a time, and only after a regex gate
- * (fast-capture.ts) finds a name, a date or a topic in it. On Seth's real
+ * (fast-capture.ts) finds a name, a date or a topic in it. On real
  * calls (memory benchmark, 2026-10-11) that kept the fact a question needed
  * for 5 to 10 of 29 questions, though he had said it for 24. Of the misses,
- * most were a fact spread over several lines ("could you call my brother?",
- * "his name is Pete", "it's uh 435 555 0188"), then lines the gate dropped,
+ * most were a fact spread over several lines ("could you ring my brother?",
+ * "his name is Milo", "it's uh 312 555 0188"), then lines the gate dropped,
  * then a line that names its subject only as "he" or "that". Showing the
  * extractor earlier lines (EXTRACTION_CONTEXT) still extracts per line.
  *
@@ -94,7 +94,7 @@ export function windowCall(window: SweepWindow, call: readonly CallLine[]): stri
 }
 
 const SPOKEN =
-  'It has fillers, restarts and transcription slips, and one thing is often said over several lines ("could you call my brother?" / "his name is Pete" / "it\'s uh 435 555 0188").';
+  'It has fillers, restarts and transcription slips, and one thing is often said over several lines ("could you ring my brother?" / "his name is Milo" / "it\'s uh 312 555 0188").';
 
 /** `call` (FACT_SUBJECT_GUARD on): the window as windowCall tags it; without it, as on main. */
 export function sweepPrompt(

@@ -95,7 +95,6 @@ function part2(t: NotificationCssTokens): string {
       [data-theme="midnight"] .notif-settings__row--main,
       [data-theme="midnight"] .notif-settings__upcoming-item { background: ${t.cBgDarkSecondary}; }
       [data-theme="midnight"] .notif-settings__toggle-track { background: ${t.cBgDarkTertiary}; }
-      [data-theme="midnight"] .notif-settings__time-field input { background: ${t.cBgDarkSecondary}; color: ${t.cTextDarkPrimary}; }
       [data-theme="midnight"] .notif-settings__close { background: ${t.cBgDarkTertiary}; color: ${t.cTextDarkSecondary}; }
 ${t.midnightTabRule}
       [data-theme="midnight"] .notif-settings__tab:hover { background: ${t.cBgDarkSecondary}; }
@@ -131,10 +130,6 @@ ${t.midnightTabRule}
         background: ${t.cBgDarkTertiary};
         color: var(--color-accent-text);
       }
-      [data-theme="midnight"] .notif-settings__quiet-note {
-        background: ${t.cBgDarkSecondary};
-      }
-      [data-theme="midnight"] .notif-settings__quiet-note svg { color: var(--color-accent-text); }
       [data-theme="midnight"] .notif-settings__guardian-ring { border-color: ${t.cPersonaPrimaryDark}; }
       [data-theme="midnight"] .notif-settings__guardian-icon {
         background: linear-gradient(135deg, ${t.cPersonaTintDark25}, ${t.cPersonaTintDark10});

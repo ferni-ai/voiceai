@@ -6,7 +6,7 @@
  * @module memory/domain
  */
 
-export { couldBePerson, nameAsSaid } from './person-name.js';
+export { couldBePerson, isStandInSubject, nameAsSaid } from './person-name.js';
 export { containsContactData } from './contact-data.js';
 export { placeAfter, properNameAsSaid } from './place-name.js';
 export {

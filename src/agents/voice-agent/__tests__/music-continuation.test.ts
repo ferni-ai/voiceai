@@ -1,5 +1,5 @@
 /**
- * Seth's prod call, 2026-10-12: Spotify not linked, 13 iTunes previews. He
+ * A prod call: Spotify not linked, 13 iTunes previews. He
  * asked for "something a little more to wake me up" (playMusic('upbeat
  * acoustic guitar')); when the queue ran out the DJ searched "more <last
  * artist>", drifted, then found nothing for "more Luke Gaul" and the music

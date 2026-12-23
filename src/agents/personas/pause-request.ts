@@ -55,6 +55,10 @@ const PAUSE_REQUEST_NOTE =
   '[They asked for a moment to think. Give it to them: a few warm words at most, ' +
   'such as "Sure, take your time." Ask no question, add nothing else, and let them come back to you.]';
 
+const PAUSE_REQUEST_NOTE_DE_SCRIPTED =
+  '[They asked for a moment to think. Give them the space in your own voice in a few warm words at most. ' +
+  'Ask no question, add nothing else, and let them come back to you.]';
+
 const UNIT = '(?:sec|second|minute|moment)';
 /** One clause that is a request to wait, fillers already taken off. */
 const PAUSE_CLAUSE = new RegExp(
@@ -124,7 +128,9 @@ function isPauseRequest(said: string): boolean {
 export function pauseRequestNote(said: string | undefined, env: Env = process.env): string {
   if (!said || !flagOn('PAUSE_REQUEST_WAIT', env) || !isPauseRequest(said)) return '';
   log.info({ callerWords: tokens(said).length }, 'PAUSE_REQUEST_WAIT');
-  return PAUSE_REQUEST_NOTE;
+  return flagOn('DE_SCRIPTED_VOICE_CUES', env)
+    ? PAUSE_REQUEST_NOTE_DE_SCRIPTED
+    : PAUSE_REQUEST_NOTE;
 }
 
 /** True when the request's latest caller turn carries the pause note (turn-style.ts puts notes there). */
@@ -133,7 +139,11 @@ function carriesPauseNote(request: { items: readonly unknown[] }): boolean {
     const item = request.items[i] as { type?: string; role?: string; content?: unknown };
     if (item?.type !== 'message' || item.role !== 'user') continue;
     const content = Array.isArray(item.content) ? (item.content as unknown[]) : [];
-    return content.some((c) => typeof c === 'string' && c.includes(PAUSE_REQUEST_NOTE));
+    return content.some(
+      (c) =>
+        typeof c === 'string' &&
+        (c.includes(PAUSE_REQUEST_NOTE) || c.includes(PAUSE_REQUEST_NOTE_DE_SCRIPTED))
+    );
   }
   return false;
 }
