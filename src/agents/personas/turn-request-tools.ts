@@ -7,7 +7,9 @@
 import type { llm } from '@livekit/agents';
 import { TransformStream, type ReadableStream } from 'node:stream/web';
 
+import { flagOn } from '../../config/env-flag.js';
 import { staticCoreToolsEnabled } from '../../config/tool-config.js';
+import { recordSpokenReplyAudit } from '../../services/safety/index.js';
 import { getBargeInFastPath } from '../multi-agent/barge-in-fastpath.js';
 import {
   getTurnToolRetrieval,
@@ -68,18 +70,31 @@ export function spokenCaptions(
   return tapSpokenText(filterCaptionStream(tapSpokenBursts(text, session)), session);
 }
 
-/** Captions, reporting what Ferni is saying to the barge-in echo guard (barge-in-fastpath.ts). */
+const sessionIdOf = (session: object): string | undefined =>
+  (session as { userData?: { services?: { sessionId?: string } } }).userData?.services?.sessionId;
+
+/** Captions, reporting what Ferni is saying to the barge-in echo guard and shadow relational audit. */
 export function tapSpokenText(
   captions: ReadableStream<Caption>,
   session: object
 ): ReadableStream<Caption> {
   const fastPath = getBargeInFastPath(session);
-  if (!fastPath) return captions;
+  const auditOn = flagOn('LIVE_RELATIONAL_AUDIT');
+  if (!fastPath && !auditOn) return captions;
+  const spokenParts: string[] = [];
   return captions.pipeThrough(
     new TransformStream<Caption, Caption>({
       transform(chunk, controller) {
-        fastPath.onSpokenText(typeof chunk === 'string' ? chunk : chunk.text);
+        const text = typeof chunk === 'string' ? chunk : chunk.text;
+        fastPath?.onSpokenText(text);
+        if (auditOn && text) spokenParts.push(text);
         controller.enqueue(chunk);
+      },
+      flush() {
+        if (auditOn && spokenParts.length > 0) {
+          // Caption chunks carry their own spacing; a ' ' join would double it at every chunk edge.
+          recordSpokenReplyAudit(spokenParts.join(''), { sessionId: sessionIdOf(session) });
+        }
       },
     })
   );

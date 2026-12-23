@@ -24,6 +24,7 @@
  *
  * @module agents/personas/turn-extras
  */
+import { flagOn } from '../../config/env-flag.js';
 import { isHeavyMoment } from '../../speech/adaptive-ssml/heavy-moment.js';
 import { classifyBackchannelContext } from '../integrations/backchannel-context.js';
 import { mayNeedTool } from '../model-provider/fast-lane.js';
@@ -77,12 +78,18 @@ const CURIOUS_QUESTION =
   'You may ask one question, about one specific thing they mentioned (a name, a place, a thing), the way a curious friend would; never how it feels. Otherwise end on a thought.';
 const CURIOUS_ONE =
   'THIS REPLY: one short curious question about one specific thing they just said, under ten words ("Wait, Biscuit\'s the dog?").';
+const CURIOUS_ONE_DE_SCRIPTED =
+  'THIS REPLY: one short curious question about one specific thing they just said, under ten words, in your own voice.';
 const THINK_ALOUD =
   'Work it out aloud for a beat partway through, the way people do ("hm, let me think", "okay, so"), rather than handing over a finished answer.';
+const THINK_ALOUD_DE_SCRIPTED =
+  'Work it out aloud for a beat partway through in your own voice rather than handing over a finished answer.';
 const LAUGH_ALONG =
   'They laughed: laugh with them, [laughter] at the start of your reply, then go on as a friend would.';
 const FILLER =
   'Somewhere you would genuinely pause to think, use one natural filler ("um", "uh", "you know"), set off with commas.';
+const FILLER_DE_SCRIPTED =
+  'Somewhere you would genuinely pause to think, let a brief natural hesitation land in your own cadence, set off with commas.';
 const LAUGH_SPONTANEOUS =
   "If what they said is genuinely funny, laugh at it, [laughter] at the start, the way a friend does; otherwise don't.";
 const OPINION =
@@ -127,6 +134,8 @@ export interface TurnSignals {
   playful?: boolean;
   /** FERNI_PLAYFUL: false when this call had its playful line too recently (ferni-playful-turn.ts). */
   playfulLine?: boolean;
+  /** Persona id owning the playful turn (team-life-canon.ts when TEAM_VOICES=on). */
+  playfulPersona?: string;
   /** TROUBLES_TALK=on: a trouble on this turn or just before it (troubles-talk.ts); unset when off. */
   trouble?: boolean;
   /** Crisis risk noted on this call (crisis-call-risk.ts, turn-holds.ts): no thinking aloud. */
@@ -207,6 +216,7 @@ export function extrasFor(
     out.lines.push(LAUGH_ALONG);
     out.fired.push('laugh_along');
   }
+  const deScripted = flagOn('DE_SCRIPTED_VOICE_CUES', env);
   const venting = signals.careful;
   // TURN_TEXTURE=learned sets roughness itself (turn-length.ts): no fixed filler or thinking
   // aloud on chit-chat, where friends rarely do either.
@@ -225,7 +235,7 @@ export function extrasFor(
     // Drawn first either way, so the draws after it are unchanged.
     const hushed = heavy || venting || signals.trouble === true || signals.crisisRisk === true;
     if (p && rng() < p && !hushed) {
-      out.lines.push(THINK_ALOUD);
+      out.lines.push(deScripted ? THINK_ALOUD_DE_SCRIPTED : THINK_ALOUD);
       out.fired.push('think_aloud');
     }
   }
@@ -233,7 +243,7 @@ export function extrasFor(
     out.questionLine = CURIOUS_QUESTION;
     out.fired.push('curious_question');
   } else if (move === 'share' && shape === 'one' && rng() < 0.1) {
-    out.shapeLine = CURIOUS_ONE;
+    out.shapeLine = deScripted ? CURIOUS_ONE_DE_SCRIPTED : CURIOUS_ONE;
     out.questionLine = '';
     out.fired.push('curious_one');
   }
@@ -261,7 +271,7 @@ export function extrasFor(
     (shape === 'answer' || shape === 'full') &&
     rng() < scaled(0.35, style.filler)
   ) {
-    out.lines.push(FILLER);
+    out.lines.push(deScripted ? FILLER_DE_SCRIPTED : FILLER);
     out.fired.push('filler');
   }
   // Live at 25% on any share, he laughed at "a slow week" and at tender news

@@ -62,6 +62,28 @@ struct RootView: View {
             .onChange(of: CrisisMarker.thisCall || CrisisMarker.latestCallHadCrisis, initial: true) { _, crisis in
                 if crisis { PlayDelightCleanup.clearWidget() }
             }
+            .onChange(of: model.account.user?.uid, initial: true) { old, uid in
+                if old != nil, uid == nil { UniversalLinkStore.shared.clear() }
+                guard let uid else { return }
+                Task {
+                    if await UniversalLinkStore.shared.redeemPendingReferral(api: model.api, uid: uid) == .redeemed {
+                        model.notice = String(localized: "Invite applied")
+                        model.noticeDetail = String(localized: "Your friend's invite bonus is ready in your garden.")
+                    }
+                }
+            }
+            .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+                guard let url = activity.webpageURL,
+                      UniversalLinkStore.shared.handle(url) != nil else { return }
+                Task {
+                    if await UniversalLinkStore.shared.redeemPendingReferral(
+                        api: model.api, uid: model.account.user?.uid
+                    ) == .redeemed {
+                        model.notice = String(localized: "Invite applied")
+                        model.noticeDetail = String(localized: "Your friend's invite bonus is ready in your garden.")
+                    }
+                }
+            }
             .alert(model.notice ?? "", isPresented: Binding(
                 get: { model.notice != nil }, set: { if !$0 { model.notice = nil; model.noticeDetail = nil } }
             )) {
@@ -216,6 +238,7 @@ struct TeamScreen: View {
 /// This build is too old to keep using: say so plainly, and keep help close.
 struct UpdateRequiredView: View {
     let message: String?
+    var destination: FerniConfig.UpdateDestination = FerniConfig.updateDestination()
 
     var body: some View {
         VStack(spacing: FerniSpace.rest) {
@@ -223,10 +246,17 @@ struct UpdateRequiredView: View {
             Text("Time for an update")
                 .font(FerniType.greeting)
                 .foregroundStyle(FerniColor.textPrimary)
-            Text(message ?? String(localized: "This version of Ferni is out of date. Update Ferni from the App Store to keep talking."))
+            Text(message ?? String(localized: "This version of Ferni is out of date. Update Ferni to keep talking."))
                 .font(FerniType.bodyLarge)
                 .foregroundStyle(FerniColor.textSecondary)
                 .multilineTextAlignment(.center)
+            Link(destination: destination.url) {
+                Label(destination.title, systemImage: "arrow.down.app")
+                    .font(FerniType.button)
+                    .frame(minHeight: 44)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(FerniColor.accent)
             Link(destination: URL(string: "tel:988")!) {
                 Label("Need help now? Call 988", systemImage: "phone")
             }

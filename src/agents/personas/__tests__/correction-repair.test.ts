@@ -7,7 +7,7 @@ import { isCorrection } from '../correction-repair.js';
 import { gatedReply } from '../crisis-gate.js';
 import { withTurnReminder } from '../turn-request.js';
 
-/** Seth's prod call 2026-10-11: Ferni's wrong clock, then where Ferni put him. */
+/** A prod call: Ferni's wrong clock, then where Ferni put him. */
 const CLOCK = 'Yeah, five am on a Sunday. My body just does not believe in sleeping in anymore.';
 const DUBLIN = 'Dublin has that kind of grit to it, with the river right through the middle.';
 

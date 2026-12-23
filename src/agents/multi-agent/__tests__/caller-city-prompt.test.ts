@@ -1,7 +1,7 @@
 /**
  * The caller's city reaches the instructions the voice model is created with,
  * through the real persona setup (setupPersonaAgent), not just the helper.
- * Prod 2026-10-12: the call carried "Dade City" and the weather tool used it,
+ * Prod: the call carried the city and the weather tool used it,
  * but Ferni answered "Do you know where I live?" with "whatever your weather
  * app tells me".
  */
@@ -62,8 +62,8 @@ async function modelInstructions(userData: Record<string, unknown>): Promise<str
   return captured.instructions[0];
 }
 
-const DADE_CITY = {
-  userLocation: { city: 'Dade City', regionCode: 'FL', countryCode: 'US' },
+const CEDAR_FALLS = {
+  userLocation: { city: 'Cedar Falls', regionCode: 'IA', countryCode: 'US' },
   callerTimezone: 'America/New_York',
 };
 
@@ -72,15 +72,15 @@ afterEach(() => vi.unstubAllEnvs());
 describe('the caller city in the model instructions (CALLER_CITY_CONTEXT)', () => {
   it('names the city the call carried when the flag is on', async () => {
     vi.stubEnv('CALLER_CITY_CONTEXT', 'on');
-    const out = await modelInstructions({ ...DADE_CITY });
-    expect(out).toContain("They're in Dade City, FL (from their device).");
+    const out = await modelInstructions({ ...CEDAR_FALLS });
+    expect(out).toContain("They're in Cedar Falls, IA (from their device).");
     expect(out).toContain('Never invent memories.');
   });
 
   it('leaves the instructions without it when the flag is off', async () => {
     vi.stubEnv('CALLER_CITY_CONTEXT', 'off');
-    const out = await modelInstructions({ ...DADE_CITY });
-    expect(out).not.toContain('Dade City');
+    const out = await modelInstructions({ ...CEDAR_FALLS });
+    expect(out).not.toContain('Cedar Falls');
     expect(out).not.toContain('Where They Are');
   });
 

@@ -19,7 +19,7 @@ import {
   isTeamMemberUnlocked,
 } from '../../intelligence/context-builders/team/team-availability.js';
 import { isCoach } from '../../personas/persona-ids.js';
-import { getCanonicalPersonaId, getPersonaDisplayName } from '../../personas/voice-registry.js';
+import { getCanonicalPersonaId, getPersonaDisplayName } from '../../personas/identity/index.js';
 import type { UserProfile } from '../../types/user-profile.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import { getCurrentAgent, isHandoffAllowed, isSameAgent } from './state.js';

@@ -11,7 +11,7 @@
 
 import type { EnglishAccent } from '../../config/voice-accents.js';
 import { getVoiceIdForPersona } from '../../config/voice-ids.js';
-import type { PersonaConfig, VoiceConfig } from '../../personas/types.js';
+import type { PersonaConfig, VoiceConfig } from '../../personas/index.js';
 import { isLiveCustomAgent } from '../shared/custom-agent-live.js';
 
 export interface SessionVoice {

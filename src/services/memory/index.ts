@@ -66,16 +66,6 @@ export {
   resetRelationalMemory,
   clearUserData,
 } from './knowledge-graph/index.js';
-export type {
-  InsideJoke,
-  ConversationRitual,
-  CommunicationPreference,
-  TrustMilestone,
-  RelationalMemory,
-  RelationshipStats,
-  IRelationalMemory,
-} from './knowledge-graph/index.js';
-export { RelationalMemoryToken } from './knowledge-graph/index.js';
 
 // ============================================================================
 // LEGACY MODULES (backward compatibility)

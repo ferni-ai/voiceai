@@ -33,7 +33,8 @@ vi.mock('../../../../services/stores/life-data-store.js', () => ({
   getLifeDataStore: () => mockStore,
 }));
 
-const toolCtx = { ctx: {} } as never;
+// The tools act for the caller in the run context, never an id in the arguments (#4921).
+const toolCtx = (userId: string) => ({ ctx: { userData: { userId } } }) as never;
 
 describe('goal-management durable persistence across restarts', () => {
   beforeEach(() => {
@@ -58,15 +59,15 @@ describe('goal-management durable persistence across restarts', () => {
 
     mockStore.saveGoal.mockClear();
     await tools1.updateGoalProgress.execute(
-      { goalTitle: 'half marathon', progressPercent: 45, userId },
-      toolCtx
+      { goalTitle: 'half marathon', progressPercent: 45 },
+      toolCtx(userId)
     );
     expect(mockStore.saveGoal).toHaveBeenCalledTimes(1);
 
     mockStore.saveGoal.mockClear();
     await tools1.addGoalMilestone.execute(
-      { goalTitle: 'half marathon', milestoneTitle: 'Complete 10K training run', userId },
-      toolCtx
+      { goalTitle: 'half marathon', milestoneTitle: 'Complete 10K training run' },
+      toolCtx(userId)
     );
     expect(mockStore.saveGoal).toHaveBeenCalledTimes(1);
 
@@ -76,9 +77,8 @@ describe('goal-management durable persistence across restarts', () => {
         goalTitle: 'half marathon',
         type: 'celebration',
         content: 'Hit 8 miles without stopping',
-        userId,
       },
-      toolCtx
+      toolCtx(userId)
     );
     expect(mockStore.saveGoal).toHaveBeenCalledTimes(1);
 
@@ -88,13 +88,13 @@ describe('goal-management durable persistence across restarts', () => {
     const tools2 = secondWorker.createGoalManagementTools();
 
     const summary = await tools2.getGoalsSummary.execute(
-      { category: 'all', timeframe: 'all', userId },
-      toolCtx
+      { category: 'all', timeframe: 'all' },
+      toolCtx(userId)
     );
     expect(summary).toContain(created.title);
     expect(summary).toContain('45%');
 
-    const review = await tools2.runQuarterlyReview.execute({ userId }, toolCtx);
+    const review = await tools2.runQuarterlyReview.execute({}, toolCtx(userId));
     expect(review).toContain('Run a half marathon (45%)');
 
     const saved = persistedGoals.get(userId)?.get(created.id);
@@ -113,8 +113,8 @@ describe('goal-management durable persistence across restarts', () => {
     const tools1 = firstWorker.createGoalManagementTools();
 
     await tools1.updatePortfolioSatisfaction.execute(
-      { category: 'health', satisfaction: 8, focus: 'improve', userId },
-      toolCtx
+      { category: 'health', satisfaction: 8, focus: 'improve' },
+      toolCtx(userId)
     );
     expect(mockStore.savePortfolio).toHaveBeenCalledTimes(1);
 
@@ -122,7 +122,7 @@ describe('goal-management durable persistence across restarts', () => {
     const secondWorker = await import('../goal-management.js');
     const tools2 = secondWorker.createGoalManagementTools();
 
-    const portfolioView = await tools2.getLifePortfolio.execute({ userId }, toolCtx);
+    const portfolioView = await tools2.getLifePortfolio.execute({}, toolCtx(userId));
     expect(portfolioView).toContain('8/10');
   });
 });

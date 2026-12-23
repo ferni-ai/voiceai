@@ -46,7 +46,7 @@ export interface ZoneSources {
  * The call's own zone wins over the model's argument, which is only a guess
  * (on the 10-17 call it would have been the server's UTC).
  */
-export function callerZone(src: ZoneSources): string | undefined {
+function callerZone(src: ZoneSources): string | undefined {
   return (
     runContextTimeZone(src.runCtx) ??
     userTimeZone({ sessionId: src.sessionId, userId: src.userId }) ??

@@ -29,7 +29,7 @@
 
 import { contentWords } from '../../memory/recall/session-recall.js';
 import { listedNow } from '../../config/seth-teammate.js';
-import { DISPLAY_NAMES } from '../../personas/persona-ids.js';
+import { DISPLAY_NAMES } from '../../personas/identity/index.js';
 
 const GREETING_WORDS = new Set(
   'hey hi hiya hello howdy yo good morning afternoon evening there buddy pal friend dude oh ah um uh hmm hm mm'.split(

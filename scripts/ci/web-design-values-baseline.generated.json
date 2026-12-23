@@ -800,10 +800,6 @@
     "duration": 3,
     "fontSize": 14
   },
-  "apps/web/src/ui/living-logo.ui.ts": {
-    "duration": 2,
-    "important": 1
-  },
   "apps/web/src/ui/loading-skeleton.ui.ts": {
     "colour": 13,
     "duration": 2
