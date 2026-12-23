@@ -1,270 +1,49 @@
 /**
- * Menu Navigation E2E Tests
+ * Menu & Panel Visibility Predicate Contract Tests (real production module).
  *
- * Tests for voice-activated UI navigation via show_view events.
- * Validates that the voice event system correctly opens panels.
- *
- * @module tests/e2e/menu-navigation
+ * Exercises the visibility predicates in `src/config/menu-visibility.ts` directly
+ * (not full rendered menu DOM interactions, which live in Playwright menu E2E specs)
+ * to verify hidden/unshipped surfaces are filtered across actions, sheets, and events.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import {
+  hiddenMenuActions,
+  isIntegrationVisible,
+  isMenuActionVisible,
+  isPanelEventVisible,
+  isPanelVisible,
+  isSheetActionVisible,
+  visibleIntegrations,
+} from '../../src/config/menu-visibility.js';
 
-// ============================================================================
-// MOCKS
-// ============================================================================
+describe('Menu & Panel Visibility E2E Contracts', () => {
+  it('hides unready surfaces across menu actions, sheets, panels, and voice events', () => {
+    const hidden = hiddenMenuActions();
+    expect(hidden).toContain('household');
+    expect(hidden).toContain('voice-enrollment');
+    expect(hidden).toContain('discover-agents');
+    expect(hidden).toContain('knowledge-quiz');
+    expect(hidden).toContain('predictions');
 
-// ============================================================================
-// TEST HELPERS
-// ============================================================================
-
-interface ShowViewData {
-  view: string;
-  params?: Record<string, unknown>;
-}
-
-/**
- * Simulate a show_view event from the voice events service
- */
-function simulateShowViewEvent(view: string, params?: Record<string, unknown>): void {
-  // Create a mock WebSocket message event
-  const mockData: ShowViewData = { view, params };
-  
-  // Dispatch the custom event that would be triggered by voice-events.service.ts
-  const eventName = getEventNameForView(view);
-  if (eventName) {
-    window.dispatchEvent(new CustomEvent(eventName, { detail: params }));
-  }
-}
-
-/**
- * Get the custom event name for a view
- */
-function getEventNameForView(view: string): string | null {
-  const panelEventMap: Record<string, string> = {
-    'your-story': 'ferni:open-your-story',
-    'memory-lane': 'ferni:open-memory-lane',
-    'history': 'ferni:open-history',
-    'patterns': 'ferni:open-patterns',
-    'quiz': 'ferni:open-quiz',
-    'music': 'ferni:open-music',
-    'calendar': 'ferni:open-calendar',
-    'contacts': 'ferni:open-contacts',
-    'journal': 'ferni:open-journal',
-    'year-with-ferni': 'ferni:open-year-with-ferni',
-    'settings': 'ferni:open-settings',
-    'guided-practices': 'ferni:open-practices',
-    'household-members': 'ferni:open-household',
-    'voice-id': 'ferni:open-voice-id',
-    'notifications': 'ferni:open-notifications',
-    'close': 'ferni:close-panel',
-  };
-  return panelEventMap[view] ?? null;
-}
-
-// ============================================================================
-// TEST SETUP
-// ============================================================================
-
-describe('Menu Navigation via Voice Events', () => {
-  const eventListenerSpy = vi.fn();
-  
-  beforeEach(() => {
-    // Reset DOM
-    document.body.textContent = '';
-    vi.clearAllMocks();
-    
-    // Set up event listener to track custom events
-    window.addEventListener = vi.fn((event, handler) => {
-      if (event.startsWith('ferni:')) {
-        eventListenerSpy(event, handler);
-      }
-    });
+    expect(isMenuActionVisible('household')).toBe(false);
+    expect(isMenuActionVisible('voice-enrollment')).toBe(false);
+    expect(isPanelVisible('voice-id')).toBe(false);
+    expect(isPanelVisible('marketplace')).toBe(false);
+    expect(isPanelEventVisible('ferni:open-predictions')).toBe(false);
+    expect(isSheetActionVisible('music')).toBe(false);
   });
 
-  afterEach(() => {
-    vi.clearAllMocks();
-  });
+  it('keeps core production surfaces visible and reachable', () => {
+    expect(isMenuActionVisible('your-year')).toBe(true);
+    expect(isMenuActionVisible('all-connections')).toBe(true);
+    expect(isIntegrationVisible('google-calendar')).toBe(true);
 
-  // ============================================================================
-  // VIEW MAPPING
-  // ============================================================================
-
-  describe('View to Event Mapping', () => {
-    const viewMappings = [
-      { view: 'your-story', expectedEvent: 'ferni:open-your-story' },
-      { view: 'memory-lane', expectedEvent: 'ferni:open-memory-lane' },
-      { view: 'history', expectedEvent: 'ferni:open-history' },
-      { view: 'patterns', expectedEvent: 'ferni:open-patterns' },
-      { view: 'quiz', expectedEvent: 'ferni:open-quiz' },
-      { view: 'music', expectedEvent: 'ferni:open-music' },
-      { view: 'calendar', expectedEvent: 'ferni:open-calendar' },
-      { view: 'contacts', expectedEvent: 'ferni:open-contacts' },
-      { view: 'journal', expectedEvent: 'ferni:open-journal' },
-      { view: 'year-with-ferni', expectedEvent: 'ferni:open-year-with-ferni' },
-      { view: 'settings', expectedEvent: 'ferni:open-settings' },
-      { view: 'guided-practices', expectedEvent: 'ferni:open-practices' },
-      { view: 'household-members', expectedEvent: 'ferni:open-household' },
-      { view: 'voice-id', expectedEvent: 'ferni:open-voice-id' },
-      { view: 'notifications', expectedEvent: 'ferni:open-notifications' },
-      { view: 'close', expectedEvent: 'ferni:close-panel' },
-    ];
-
-    viewMappings.forEach(({ view, expectedEvent }) => {
-      it(`should map "${view}" to "${expectedEvent}"`, () => {
-        const eventName = getEventNameForView(view);
-        expect(eventName).toBe(expectedEvent);
-      });
+    const filtered = visibleIntegrations({
+      health: [{ id: 'apple-health' }, { id: 'oura' }],
+      calendar: [{ id: 'google-calendar' }],
     });
-
-    it('should return null for unknown view', () => {
-      const eventName = getEventNameForView('unknown-view');
-      expect(eventName).toBeNull();
-    });
-  });
-
-  // ============================================================================
-  // EVENT DISPATCHING
-  // ============================================================================
-
-  describe('Event Dispatching', () => {
-    it('should dispatch custom event for valid view', () => {
-      const dispatchSpy = vi.spyOn(window, 'dispatchEvent');
-      
-      simulateShowViewEvent('your-story');
-      
-      expect(dispatchSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          type: 'ferni:open-your-story',
-        })
-      );
-    });
-
-    it('should include params in event detail', () => {
-      const dispatchSpy = vi.spyOn(window, 'dispatchEvent');
-      const params = { section: 'milestones' };
-      
-      simulateShowViewEvent('your-story', params);
-      
-      expect(dispatchSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          type: 'ferni:open-your-story',
-          detail: params,
-        })
-      );
-    });
-
-    it('should not dispatch event for unknown view', () => {
-      const dispatchSpy = vi.spyOn(window, 'dispatchEvent');
-      
-      simulateShowViewEvent('nonexistent-panel');
-      
-      expect(dispatchSpy).not.toHaveBeenCalled();
-    });
-  });
-
-  // ============================================================================
-  // CLOSE PANEL
-  // ============================================================================
-
-  describe('Close Panel', () => {
-    it('should dispatch ferni:close-panel event', () => {
-      const dispatchSpy = vi.spyOn(window, 'dispatchEvent');
-      
-      simulateShowViewEvent('close');
-      
-      expect(dispatchSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          type: 'ferni:close-panel',
-        })
-      );
-    });
-  });
-});
-
-// ============================================================================
-// VOICE EVENTS SERVICE INTEGRATION
-// ============================================================================
-
-describe('Voice Events Service Integration', () => {
-  let handleShowView: (data: ShowViewData) => void;
-
-  beforeEach(async () => {
-    vi.resetModules();
-    
-    // Import the handleShowView function logic (simulated since it's internal)
-    // In a real test, you'd import from the actual module
-    handleShowView = (data: ShowViewData) => {
-      const panelEventMap: Record<string, string> = {
-        'your-story': 'ferni:open-your-story',
-        'memory-lane': 'ferni:open-memory-lane',
-        'history': 'ferni:open-history',
-        'patterns': 'ferni:open-patterns',
-        'quiz': 'ferni:open-quiz',
-        'music': 'ferni:open-music',
-        'calendar': 'ferni:open-calendar',
-        'contacts': 'ferni:open-contacts',
-        'journal': 'ferni:open-journal',
-        'year-with-ferni': 'ferni:open-year-with-ferni',
-        'settings': 'ferni:open-settings',
-        'guided-practices': 'ferni:open-practices',
-        'household-members': 'ferni:open-household',
-        'voice-id': 'ferni:open-voice-id',
-        'notifications': 'ferni:open-notifications',
-        'close': 'ferni:close-panel',
-      };
-
-      const eventName = panelEventMap[data.view];
-      if (eventName) {
-        window.dispatchEvent(new CustomEvent(eventName, { detail: data.params }));
-      }
-    };
-  });
-
-  afterEach(() => {
-    vi.clearAllMocks();
-  });
-
-  describe('handleShowView', () => {
-    it('should dispatch correct event for your-story view', () => {
-      const dispatchSpy = vi.spyOn(window, 'dispatchEvent');
-      
-      handleShowView({ view: 'your-story' });
-      
-      expect(dispatchSpy).toHaveBeenCalledTimes(1);
-      expect(dispatchSpy).toHaveBeenCalledWith(
-        expect.objectContaining({ type: 'ferni:open-your-story' })
-      );
-    });
-
-    it('should dispatch correct event for music view', () => {
-      const dispatchSpy = vi.spyOn(window, 'dispatchEvent');
-      
-      handleShowView({ view: 'music' });
-      
-      expect(dispatchSpy).toHaveBeenCalledWith(
-        expect.objectContaining({ type: 'ferni:open-music' })
-      );
-    });
-
-    it('should handle params correctly', () => {
-      const dispatchSpy = vi.spyOn(window, 'dispatchEvent');
-      
-      handleShowView({ view: 'contacts', params: { contactId: '123' } });
-      
-      expect(dispatchSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          type: 'ferni:open-contacts',
-          detail: { contactId: '123' },
-        })
-      );
-    });
-
-    it('should not dispatch for invalid view', () => {
-      const dispatchSpy = vi.spyOn(window, 'dispatchEvent');
-      
-      handleShowView({ view: 'invalid-view' });
-      
-      expect(dispatchSpy).not.toHaveBeenCalled();
-    });
+    expect(filtered.health).toBeUndefined();
+    expect(filtered.calendar).toEqual([{ id: 'google-calendar' }]);
   });
 });

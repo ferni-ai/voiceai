@@ -21,7 +21,7 @@ import {
   SILENCE_REMARK_MIN_GAP_MS,
 } from '../silence-remark-guard.js';
 
-/** Every unprompted line Ferni said on Seth's prod call, 2026-10-12. */
+/** Every unprompted line Ferni said on a prod call. */
 const BARE_FROM_THE_CALL = ['Mm?', 'Yeah?', 'You there?', 'Yeah? You there?'];
 const NOT_BARE_FROM_THE_CALL = [
   'You still there, or did the music put you to sleep too?',

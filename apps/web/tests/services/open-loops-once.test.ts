@@ -19,10 +19,10 @@ describe('toOpenLoops', () => {
     const loops = toOpenLoops({
       total: 6,
       items: [
-        item('a1', 'I need to find places to stop'),
-        item('a2', 'I need to find places to stop'),
-        item('b1', "I'm going to split it up"),
-        item('b2', "i'm going to split it up."),
+        item('a1', 'I need to pick tiles to order'),
+        item('a2', 'I need to pick tiles to order'),
+        item('b1', "I'm going to paint it all"),
+        item('b2', "i'm going to paint it all."),
         item('c1', "I'll follow up with you to see"),
         item('c2', "I'll follow up with you to see"),
       ],

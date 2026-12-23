@@ -9,7 +9,6 @@
  *   - Use: toolOrchestrator.routeAndExecute()
  *
  * This module is kept for backwards compatibility with:
- *   - setGenerateReplyFunction() - still needed by some components
  *   - isSemanticRoutingEnabled() - still used as a feature flag
  *   - TranscriptRoutingResult type - used in some interfaces
  *
@@ -29,44 +28,11 @@ import { createLogger } from '../../../utils/safe-logger.js';
 import { errorFields } from '../../../utils/error-class.js';
 // NOTE: routeUserInput deprecated in favor of UTO - see module header
 import type { ToolMatch } from '../types.js';
-import { isToolExecutionResult } from '../types.js';
-import {
-  recordLLMBypass,
-  recordHintAdded,
-  recordConversation,
-  recordRoutingError,
-} from './metrics.js';
+import { recordHintAdded, recordConversation, recordRoutingError } from './metrics.js';
 import { isSemanticRoutingEnabled as isRoutingEnabledFromConfig } from '../config.js';
-import { hasDomainMapping, executeDomainTool } from '../domain-bridge/index.js';
 // Better Than Human integration
 import { routeVoiceInput, type VoiceRouterContext } from '../voice-integration.js';
 import type { voice } from '@livekit/agents';
-// Safe fire-and-forget for non-critical async operations
-import { fireAndForget } from '../../../utils/safe-fire-and-forget.js';
-
-// Type for the generateReply function (injected from agent layer to avoid import cycle)
-export type GenerateReplyFunction = (
-  session: voice.AgentSession,
-  sessionId: string,
-  options: {
-    instructions: string;
-    context?: string;
-    fallbackMessage?: string;
-    priority?: 'high' | 'normal' | 'low';
-  }
-) => Promise<{ success: boolean; usedFallback: boolean; error?: string }>;
-
-// Module-level reference set by agent layer
-let _generateReplyFn: GenerateReplyFunction | null = null;
-
-/**
- * Set the generateReply function (called by agent layer on startup)
- * This avoids the architecture violation of tools importing from agents
- */
-export function setGenerateReplyFunction(fn: GenerateReplyFunction): void {
-  _generateReplyFn = fn;
-  log.info('✅ generateReply function injected into semantic router');
-}
 
 const log = createLogger({ module: 'semantic-router-transcript' });
 
@@ -295,111 +261,6 @@ export async function routeTranscript(
       };
     }
 
-    // High confidence - execute tool and guide Gemini
-    if (
-      voiceResult.routingResult.action.type === 'execute' &&
-      voiceResult.routingResult.matches.length > 0
-    ) {
-      const topMatch = voiceResult.routingResult.matches[0];
-
-      try {
-        // Execute the tool
-        const execResult = await executeToolForTranscript(topMatch, context);
-        const totalLatencyMs = Math.round(performance.now() - startTime);
-
-        if (execResult.success && execResult.naturalResponse) {
-          // Record successful bypass
-          recordLLMBypass(
-            userId,
-            sessionId,
-            transcript,
-            topMatch.toolId,
-            topMatch.confidence,
-            determineMatchPath(topMatch),
-            totalLatencyMs,
-            false
-          );
-
-          // Guide Gemini to speak the response
-          log.info(
-            { toolId: topMatch.toolId, responseLength: execResult.naturalResponse.length },
-            '🎯 Guiding Gemini with tool result'
-          );
-
-          const instructions = `The user said: "${transcript}"\n\nI've already executed the ${topMatch.toolId} tool for them. Speak this response naturally, as if you just did it:\n\n"${execResult.naturalResponse}"`;
-
-          // Check if we have a full AgentSession (has 'started' property) vs minimal mock
-          const isFullSession = 'started' in session;
-
-          if (isFullSession) {
-            // Use injected gateway for proper error handling and session readiness checks
-            if (_generateReplyFn) {
-              fireAndForget(async () => {
-                await _generateReplyFn!(session as voice.AgentSession, sessionId, {
-                  instructions,
-                  context: 'semantic-router-tool-result',
-                  fallbackMessage: execResult.naturalResponse, // Use natural response as fallback
-                  priority: 'high', // Tool results are important
-                });
-              }, 'semantic-router-tool-guidance');
-            } else {
-              log.warn('⚠️ generateReply function not injected, skipping guidance');
-            }
-          } else {
-            // Minimal session (tests) - call directly with error handling
-            try {
-              session.generateReply({ instructions, allowInterruptions: true });
-            } catch (genErr) {
-              log.warn(
-                { ...errorFields(genErr), toolId: topMatch.toolId },
-                '⚠️ generateReply failed for tool result (minimal session, non-critical)'
-              );
-            }
-          }
-
-          return {
-            attempted: true,
-            handled: true,
-            response: execResult.naturalResponse,
-            toolId: topMatch.toolId,
-            confidence: topMatch.confidence,
-            ...betterThanHumanResults,
-          };
-        }
-
-        // Tool execution failed - fall through to Gemini
-        log.warn(
-          { toolId: topMatch.toolId, errorLength: execResult.error?.length },
-          'Tool execution failed, letting Gemini handle'
-        );
-        recordRoutingError(
-          userId,
-          sessionId,
-          transcript,
-          execResult.error || 'Unknown error',
-          totalLatencyMs
-        );
-
-        return {
-          attempted: true,
-          handled: false,
-          error: execResult.error,
-          ...betterThanHumanResults,
-        };
-      } catch (execError) {
-        const totalLatencyMs = Math.round(performance.now() - startTime);
-        log.warn(errorFields(execError), 'Tool execution threw, letting Gemini handle');
-        recordRoutingError(userId, sessionId, transcript, String(execError), totalLatencyMs);
-
-        return {
-          attempted: true,
-          handled: false,
-          error: String(execError),
-          ...betterThanHumanResults,
-        };
-      }
-    }
-
     // Medium confidence - add hint but let Gemini handle
     if (voiceResult.routingResult.matches.length > 0) {
       const topMatch = voiceResult.routingResult.matches[0];
@@ -430,143 +291,6 @@ export async function routeTranscript(
     return {
       attempted: false,
       handled: false,
-      error: String(error),
-    };
-  }
-}
-
-// ============================================================================
-// TOOL EXECUTION
-// ============================================================================
-
-/**
- * Execute a matched tool for transcript routing
- *
- * IMPORTANT: This function bridges semantic tools to real domain implementations.
- * When a semantic tool ID has a domain mapping, we execute the real domain tool
- * rather than the semantic tool's mock execute function.
- */
-async function executeToolForTranscript(
-  match: ToolMatch,
-  context: TranscriptRoutingContext
-): Promise<{ success: boolean; naturalResponse?: string; error?: string }> {
-  const toolId = match.toolId;
-
-  // ==========================================================================
-  // DOMAIN BRIDGE: Execute real domain tool if mapping exists
-  // ==========================================================================
-  if (hasDomainMapping(toolId)) {
-    log.info(
-      { semanticToolId: toolId, confidence: match.confidence },
-      '🔗 Using domain bridge for transcript tool execution'
-    );
-
-    // Build execution context for domain tool
-    const execContext = {
-      userId: context.userId,
-      sessionId: context.sessionId,
-      personaId: context.personaId,
-      conversationHistory: (context.conversationHistory || []).map((h) => ({
-        role: h.role as 'user' | 'assistant',
-        text: h.content,
-        timestamp: new Date(),
-      })),
-      services: null, // Will be null for semantic router execution
-    };
-
-    // Execute via domain bridge
-    const result = await executeDomainTool(toolId, match.extractedArgs, execContext);
-
-    log.info(
-      {
-        semanticToolId: toolId,
-        success: result.success,
-        responseLength: result.naturalResponse?.length,
-      },
-      '🔗 Domain bridge execution complete'
-    );
-
-    return {
-      success: result.success,
-      naturalResponse: result.naturalResponse ?? '',
-      error: result.error,
-    };
-  }
-
-  // ==========================================================================
-  // FALLBACK: Execute semantic tool directly (mock response)
-  // ==========================================================================
-  const { getToolRegistry } = await import('../registry.js');
-  const registry = getToolRegistry();
-
-  // Look up the tool
-  const tool = registry.get(toolId);
-  if (!tool) {
-    return {
-      success: false,
-      error: `Tool ${toolId} not found in registry`,
-    };
-  }
-
-  log.info(
-    { toolId, confidence: match.confidence },
-    '⚡ Executing tool via semantic router (no domain mapping)'
-  );
-
-  try {
-    // Build execution context
-    const execContext = {
-      userId: context.userId,
-      sessionId: context.sessionId,
-      personaId: context.personaId,
-      conversationHistory: (context.conversationHistory || []).map((h) => ({
-        role: h.role as 'user' | 'assistant',
-        text: h.content,
-        timestamp: new Date(),
-      })),
-      services: null,
-      originalText: (match.extractedArgs?.originalText as string) || '',
-      confidence: match.confidence,
-    };
-
-    // Execute
-    const result = await tool.execute(match.extractedArgs, execContext);
-
-    // Handle both ToolExecutionResult and SemanticRoutingResult
-    if (isToolExecutionResult(result)) {
-      if (result.success) {
-        // Check if this is a delegation result (has delegateTo but no naturalResponse)
-        if (result.delegateTo && !result.naturalResponse) {
-          log.warn(
-            { toolId, delegateTo: result.delegateTo },
-            '⚠️ Tool returned delegateTo but no domain mapping exists'
-          );
-          return {
-            success: false,
-            error: `Tool ${toolId} wants to delegate to ${result.delegateTo} but no domain mapping exists`,
-          };
-        }
-        log.info({ toolId }, '✅ Tool executed successfully');
-        return {
-          success: true,
-          naturalResponse: result.naturalResponse,
-        };
-      }
-      return {
-        success: false,
-        error: result.error || 'Tool returned failure',
-      };
-    }
-
-    // SemanticRoutingResult - treat as successful routing
-    log.info({ toolId, targetTool: result.tool }, '✅ Routing to target tool');
-    return {
-      success: true,
-      naturalResponse: `Routing to ${result.tool}`,
-    };
-  } catch (error) {
-    return {
-      success: false,
       error: String(error),
     };
   }
