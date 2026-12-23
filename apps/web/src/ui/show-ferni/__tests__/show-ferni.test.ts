@@ -98,7 +98,10 @@ describe('Show Ferni in a call', () => {
       value: { getUserMedia },
     });
   });
-  afterEach(() => ui.stopSharing());
+  afterEach(() => {
+    ui.stopSharing();
+    document.dispatchEvent(new CustomEvent('ferni:disconnected')); // a hang-up clears a crisis hold
+  });
 
   it('shows no button when the flag is off', () => {
     ui.initShowFerni();
@@ -176,6 +179,51 @@ describe('Show Ferni in a call', () => {
     getUserMedia.mockResolvedValue(stream);
     await ui.startSharing('camera');
     track.dispatchEvent(new Event('ended'));
+    expect(document.querySelector('#showFerniPanel')).toBeNull();
+  });
+
+  it('a crisis ends the share, sends no more frames, and keeps the button off until hang-up', async () => {
+    vi.useFakeTimers();
+    localStorage.setItem(SHOW_FERNI_STORAGE_KEY, 'true');
+    ui.initShowFerni();
+    document.dispatchEvent(new CustomEvent('ferni:connected'));
+    const { stream, track } = fakeStream();
+    getUserMedia.mockResolvedValue(stream);
+    await ui.startSharing('camera');
+    document.querySelector('#showFerniPanel video')?.dispatchEvent(new Event('playing'));
+    await vi.advanceTimersByTimeAsync(0);
+    const room = conn.room as ReturnType<typeof fakeRoom>;
+    expect(room.sent).toHaveLength(1);
+
+    document.dispatchEvent(new CustomEvent('ferni:crisis-detected', { detail: {} }));
+    expect(track.stop).toHaveBeenCalled();
+    expect(document.querySelector('#showFerniPanel')).toBeNull();
+    expect(button()?.disabled).toBe(true);
+    await vi.advanceTimersByTimeAsync(ui.FRAME_INTERVAL_MS * 3);
+    expect(room.sent).toHaveLength(1);
+
+    getUserMedia.mockClear();
+    await ui.startSharing('camera');
+    expect(getUserMedia).not.toHaveBeenCalled();
+    expect(document.querySelector('#showFerniPanel')).toBeNull();
+
+    document.dispatchEvent(new CustomEvent('ferni:disconnected'));
+    document.dispatchEvent(new CustomEvent('ferni:connected'));
+    expect(button()?.disabled).toBe(false);
+    vi.useRealTimers();
+  });
+
+  it('stops a camera that opens after a crisis was flagged', async () => {
+    localStorage.setItem(SHOW_FERNI_STORAGE_KEY, 'true');
+    ui.initShowFerni();
+    const { stream, track } = fakeStream();
+    let grant: (s: unknown) => void = () => undefined;
+    getUserMedia.mockReturnValue(new Promise((r) => (grant = r)));
+    const pending = ui.startSharing('camera');
+    document.dispatchEvent(new CustomEvent('ferni:crisis-detected', { detail: {} }));
+    grant(stream);
+    await pending;
+    expect(track.stop).toHaveBeenCalled();
     expect(document.querySelector('#showFerniPanel')).toBeNull();
   });
 

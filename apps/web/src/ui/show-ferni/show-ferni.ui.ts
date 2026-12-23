@@ -29,6 +29,8 @@ interface Share {
   timer: ReturnType<typeof setInterval>;
 }
 let share: Share | null = null;
+/** Set when the call flags a crisis: no sharing for the rest of that call. */
+let crisisHeld = false;
 
 function canShareScreen(): boolean {
   return typeof navigator.mediaDevices?.getDisplayMedia === 'function';
@@ -91,11 +93,17 @@ async function sendCurrent(video: HTMLVideoElement, source: FrameSource): Promis
 /** Start sharing `source`; a refusal (permission denied, picker cancelled) just leaves things as they were. */
 export async function startSharing(source: FrameSource): Promise<void> {
   stopSharing();
+  if (crisisHeld) return;
   let stream: MediaStream;
   try {
     stream = await openStream(source);
   } catch (error) {
     log.info('Show Ferni share not started', { source, error: String(error) });
+    return;
+  }
+  if (crisisHeld) {
+    // The crisis came while the permission prompt was open
+    for (const track of stream.getTracks()) track.stop();
     return;
   }
   const { panel, video } = buildPanel(source);
@@ -161,6 +169,7 @@ function addCallButton(): void {
   button.setAttribute('aria-pressed', 'false');
   button.title = t('showFerni.button', { name: 'Ferni' });
   button.innerHTML = CAMERA_ICON; // a constant icon, no text from anywhere else
+  button.disabled = crisisHeld;
   button.addEventListener('click', onButton);
   controls.append(button);
 }
@@ -170,6 +179,17 @@ export function initShowFerni(): void {
   document.addEventListener('ferni:connected', addCallButton);
   document.addEventListener('ferni:disconnected', () => {
     stopSharing();
+    crisisHeld = false;
     document.getElementById(BUTTON_ID)?.remove();
   });
+  document.addEventListener('ferni:crisis-detected', holdForCrisis);
+}
+
+/** A crisis ends any share and keeps the button off until the call ends. */
+function holdForCrisis(): void {
+  crisisHeld = true;
+  stopSharing();
+  document.getElementById(CHOOSER_ID)?.remove();
+  const button = document.getElementById(BUTTON_ID);
+  if (button instanceof HTMLButtonElement) button.disabled = true;
 }
