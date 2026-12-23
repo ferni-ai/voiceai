@@ -1,165 +1,106 @@
 /**
- * Behavioral tests for ROUNDTABLE_SOCIAL_CHEMISTRY (#6095):
- * - Suppresses AI floor-claiming when two humans talk directly to each other
- * - Re-admits AI immediately when a human invites a persona by name
- * - Complementary inter-persona chemistry (Alex -> Maya emotional counterweight)
- * - Anti-monopoly penalty prevents same agent speaking twice in a row
- * - Byte-identical flag-off parity in TurnTakingEngine
+ * ROUNDTABLE_SOCIAL_CHEMISTRY (#6095) on the live roundtable path: the person's turn goes
+ * through takeRoundtableTurn -> TeamRoundtable.handleUserInput -> selectRespondingAgents.
+ * Off: the pick is main's keyword pick. On: the persona that fits the turn answers.
+ * A crisis turn still ends the roundtable before any pick, flag on or off.
  */
-import { describe, expect, it } from 'vitest';
-import { chemistryScoreBoost, isHumanSideConversation } from '../social-chemistry.js';
-import { createTurnTakingEngine, DEFAULT_TURN_TAKING_CONFIG } from '../turn-taking.js';
-import type { AttributedUtterance, GroupConversation, GroupParticipant } from '../types.js';
+import { EventEmitter } from 'node:events';
+import type { Room } from '@livekit/rtc-node';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { takeRoundtableTurn } from '../roundtable-turns.js';
+import { humanTurnChemistryPoints } from '../social-chemistry.js';
+import type { SpeakingSession } from '../session-roundtable-agents.js';
+import { createGroupVoiceIntegration } from '../voice-integration.js';
 
-function makeParticipant(
-  id: string,
-  name: string,
-  type: 'human' | 'external' | 'agent',
-  personaId?: string
-): GroupParticipant {
-  return {
-    id,
-    name,
-    type,
-    role: type === 'agent' ? (personaId === 'ferni' ? 'moderator' : 'expert') : 'participant',
-    speakingState: 'listening',
-    joinedAt: new Date('2026-12-21T10:00:00Z'),
-    connection:
-      type === 'agent'
-        ? { type: 'agent', personaId: personaId ?? id }
-        : { type: 'webrtc', identity: id },
+// No model here: ending a roundtable asks one for a summary and takes its fallback.
+vi.mock('../../../services/llm-utils.js', async () =>
+  (await import('../../../tests/helpers/no-model.js')).llmUtilsWithNoModel()
+);
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+/** A roundtable on a call; returns who spoke each line, in order. */
+async function roundtableOnCall(sessionId: string) {
+  const sent: Array<Record<string, unknown>> = [];
+  const room = new EventEmitter() as EventEmitter & { localParticipant: unknown };
+  room.localParticipant = {
+    identity: 'agent',
+    publishData: async (data: Uint8Array) => {
+      sent.push(JSON.parse(new TextDecoder().decode(data)) as Record<string, unknown>);
+    },
   };
+  const voices: unknown[] = [];
+  const session: SpeakingSession = {
+    userData: { personaId: 'ferni' },
+    say: () => {
+      voices.push(session.userData.speakingAs);
+      return { waitForPlayout: async () => undefined };
+    },
+  };
+  const { createSessionRoundtableAgents } = await import('../session-roundtable-agents.js');
+  const unusedHere: never = Object.create(null) as never; // job context and caller: not read here
+  const integration = createGroupVoiceIntegration({
+    ctx: unusedHere,
+    room: room as unknown as Room,
+    userParticipant: unusedHere,
+    sessionId,
+    createRoundtableAgent: createSessionRoundtableAgents({
+      session,
+      write: async () => 'Here is my take.',
+    }),
+  });
+  await integration.handleDataChannelMessage({
+    type: 'group_roundtable_start',
+    personas: ['ferni', 'alex-chen', 'peter-john'],
+  });
+  return { integration, voices, sent, opening: voices.length };
 }
 
-function makeConversation(
-  participants: GroupParticipant[],
-  transcript: AttributedUtterance[]
-): GroupConversation {
-  return {
-    roomId: 'room-1',
-    sessionId: 'sess-1',
-    mode: 'hybrid',
-    participants: new Map(participants.map((p) => [p.id, p])),
-    initiatorId: participants[0]!.id,
-    turnTaking: DEFAULT_TURN_TAKING_CONFIG,
-    transcript,
-    startedAt: new Date('2026-12-21T10:00:00Z'),
-  };
+/** The voices that answered one turn nobody was named in. */
+async function whoAnswers(sessionId: string): Promise<unknown[]> {
+  const { integration, voices, opening } = await roundtableOnCall(sessionId);
+  expect(await takeRoundtableTurn(sessionId, "Let's go over the budget.")).toBe(true);
+  await vi.waitFor(() => expect(voices.length).toBeGreaterThan(opening));
+  await new Promise((r) => {
+    setTimeout(r, 50);
+  });
+  const answered = voices.slice(opening); // before cleanup: the moderator's goodbye is not an answer
+  await integration.cleanup();
+  return answered;
 }
 
-describe('ROUNDTABLE_SOCIAL_CHEMISTRY', () => {
-  const sam = makeParticipant('h-sam', 'Sam', 'human');
-  const elena = makeParticipant('h-elena', 'Elena', 'external');
-  const ferni = makeParticipant('a-ferni', 'Ferni', 'agent', 'ferni');
-  const alex = makeParticipant('a-alex', 'Alex', 'agent', 'alex-chen');
-  const maya = makeParticipant('a-maya', 'Maya', 'agent', 'maya-santos');
-
-  it('suppresses AI floor-claiming during human-to-human side exchanges and re-opens when AI is addressed', () => {
-    const sideTalk = makeConversation(
-      [sam, elena, ferni, alex],
-      [
-        {
-          id: 'u1',
-          speakerId: sam.id,
-          speakerName: 'Sam',
-          speakerType: 'human',
-          text: 'Elena, did you grab the grocery list from the counter?',
-          timestamp: new Date('2026-12-21T10:01:00Z'),
-          durationMs: 2000,
-        },
-      ]
-    );
-    expect(isHumanSideConversation(sideTalk)).toBe(true);
-
-    const engineOff = createTurnTakingEngine(
-      sideTalk,
-      { silenceThresholdMs: 0 },
-      { ROUNDTABLE_SOCIAL_CHEMISTRY: 'off' }
-    );
-    const engineOn = createTurnTakingEngine(
-      sideTalk,
-      { silenceThresholdMs: 0 },
-      { ROUNDTABLE_SOCIAL_CHEMISTRY: 'on' }
-    );
-    expect(engineOff.shouldAgentSpeak(ferni.id) || engineOff.shouldAgentSpeak(alex.id)).toBe(true);
-    expect(engineOn.shouldAgentSpeak(ferni.id)).toBe(false);
-    expect(engineOn.shouldAgentSpeak(alex.id)).toBe(false);
-    engineOff.destroy();
-    engineOn.destroy();
-
-    const invited = makeConversation(
-      [sam, elena, ferni, alex],
-      [
-        {
-          id: 'u2',
-          speakerId: elena.id,
-          speakerName: 'Elena',
-          speakerType: 'external',
-          text: 'Hey Ferni, what do we still need for Sunday dinner?',
-          timestamp: new Date('2026-12-21T10:01:05Z'),
-          durationMs: 2200,
-        },
-      ]
-    );
-    expect(isHumanSideConversation(invited)).toBe(false);
+describe('roundtable chemistry through handleUserInput', () => {
+  it("off: main's pick (no keyword clears the bar, so the moderator answers)", async () => {
+    expect(await whoAnswers('chem-off')).toEqual(['ferni']);
   });
 
-  it('scores complementary Alex -> Maya counterweight higher than repeating Alex on a stressful topic', () => {
-    const conv = makeConversation(
-      [sam, ferni, alex, maya],
-      [
-        {
-          id: 'u1',
-          speakerId: sam.id,
-          speakerName: 'Sam',
-          speakerType: 'human',
-          text: 'I feel overwhelmed trying to hit the Q1 budget and keep the team afloat.',
-          sentiment: 'negative',
-          timestamp: new Date('2026-12-21T10:02:00Z'),
-          durationMs: 3000,
-        },
-        {
-          id: 'u2',
-          speakerId: alex.id,
-          speakerName: 'Alex',
-          speakerType: 'agent',
-          text: 'Cut two low-margin deliverables and lock headcount until March.',
-          timestamp: new Date('2026-12-21T10:02:05Z'),
-          durationMs: 2500,
-        },
-      ]
-    );
-
-    const mayaBoost = chemistryScoreBoost(maya, conv);
-    const alexBoost = chemistryScoreBoost(alex, conv);
-    expect(mayaBoost).toBeGreaterThan(6);
-    expect(alexBoost).toBe(-10);
-
-    const engine = createTurnTakingEngine(
-      conv,
-      { silenceThresholdMs: 0 },
-      { ROUNDTABLE_SOCIAL_CHEMISTRY: 'on' }
-    );
-    expect(engine.shouldAgentSpeak(maya.id)).toBe(true);
-    expect(engine.shouldAgentSpeak(alex.id)).toBe(false);
-    engine.destroy();
+  it('on: a budget turn goes to Alex, whose strengths fit it', async () => {
+    vi.stubEnv('ROUNDTABLE_SOCIAL_CHEMISTRY', 'on');
+    expect(await whoAnswers('chem-on')).toEqual(['alex-chen']);
   });
 
-  it('respects direct vocatives to a specific persona without substring false positives', () => {
-    const conv = makeConversation(
-      [sam, ferni, alex, maya],
-      [
-        {
-          id: 'u1',
-          speakerId: sam.id,
-          speakerName: 'Sam',
-          speakerType: 'human',
-          text: 'Alex, can you sanity-check the timeline and numbers?',
-          timestamp: new Date('2026-12-21T10:03:00Z'),
-          durationMs: 2000,
-        },
-      ]
-    );
-    expect(chemistryScoreBoost(alex, conv)).toBeGreaterThan(chemistryScoreBoost(maya, conv));
+  it('on: a crisis turn still ends the roundtable before anyone is picked', async () => {
+    vi.stubEnv('ROUNDTABLE_SOCIAL_CHEMISTRY', 'on');
+    const { integration, voices, sent, opening } = await roundtableOnCall('chem-crisis');
+    const turn = "I'm so stressed about the budget, I want to kill myself";
+    expect(await takeRoundtableTurn('chem-crisis', turn)).toBe(false);
+    await vi.waitFor(() => expect(sent.map((m) => m.type)).toContain('group_roundtable_ended'));
+    await new Promise((r) => {
+      setTimeout(r, 50);
+    });
+    expect(voices.slice(opening)).toEqual([]); // no roundtable line; the persona answers
+    await integration.cleanup();
+  });
+});
+
+describe('humanTurnChemistryPoints', () => {
+  it('matches whole words only and reads persona aliases', () => {
+    expect(humanTurnChemistryPoints('maya-habits', 'this week was hard')).toBe(4);
+    expect(humanTurnChemistryPoints('maya-habits', 'new hardware week')).toBe(0);
+    expect(humanTurnChemistryPoints('alex-chen', 'the plan, and I am stressed')).toBe(4);
+    expect(humanTurnChemistryPoints('ferni', 'the plan, and I am stressed')).toBe(3);
+    expect(humanTurnChemistryPoints('peter-john', 'the plan, and I am stressed')).toBe(0);
   });
 });

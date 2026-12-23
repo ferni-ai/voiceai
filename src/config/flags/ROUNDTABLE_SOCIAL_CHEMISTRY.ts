@@ -1,10 +1,10 @@
 import type { FlagSpec } from '../flag-spec.js';
 
 /**
- * Multi-party room social awareness and organic inter-persona roundtable
- * chemistry: suppresses AI floor-claiming during human-to-human side exchanges
- * and scores role-complementary persona follow-ups over flat round-robin turns.
- * Off by default until verified on dev (#6095).
+ * Roundtable chemistry: when the person names nobody, the roundtable's pick of who
+ * answers leans toward the persona whose strengths fit what they said (worry toward
+ * Maya and Ferni, plans and numbers toward Alex and Nayan). Off by default until
+ * verified on dev (#6095).
  */
 export const ROUNDTABLE_SOCIAL_CHEMISTRY = {
   default: 'off',

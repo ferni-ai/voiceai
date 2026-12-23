@@ -12,6 +12,7 @@
 import { EventEmitter } from 'events';
 import type { JobContext } from '@livekit/agents';
 import type { Room, RemoteParticipant } from '@livekit/rtc-node';
+import { flagOn } from '../../config/env-flag.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import { diag } from '../../services/diagnostic-logger.js';
 import {
@@ -20,6 +21,7 @@ import {
 } from './group-conversation-manager.js';
 import { createAgentParticipant } from './participant-registry.js';
 import { personaName } from './session-roundtable-agents.js';
+import { humanTurnChemistryPoints } from './social-chemistry.js';
 import type {
   GroupParticipant,
   RoundtableConfig,
@@ -370,9 +372,12 @@ export class TeamRoundtable extends EventEmitter {
   private selectRespondingAgents(utterance: string): string[] {
     // Score each agent's relevance
     const scores: Array<{ personaId: string; score: number }> = [];
+    const chemistry = flagOn('ROUNDTABLE_SOCIAL_CHEMISTRY');
 
     for (const personaId of this.agents.keys()) {
-      const score = this.calculateRelevance(personaId, utterance);
+      let score = this.calculateRelevance(personaId, utterance);
+      // Chemistry points run 0 to 8; a tenth puts them beside the 0.2 per keyword here.
+      if (chemistry) score += humanTurnChemistryPoints(personaId, utterance) / 10;
       scores.push({ personaId, score });
     }
 
