@@ -14,6 +14,7 @@ import type { JobContext } from '@livekit/agents';
 import type { Room, RemoteParticipant } from '@livekit/rtc-node';
 import { getLogger } from '../../utils/safe-logger.js';
 import { diag } from '../../services/diagnostic-logger.js';
+import { getPersonaId } from '../../personas/index.js';
 import {
   GroupConversationManager,
   type GroupConversationConfig,
@@ -390,23 +391,22 @@ export class TeamRoundtable extends EventEmitter {
   }
 
   /**
-   * Calculate how relevant an agent is to an utterance
+   * Calculate how relevant an agent is to an utterance (keywords keyed by canonical persona id)
    */
   private calculateRelevance(personaId: string, utterance: string): number {
     const lowerUtterance = utterance.toLowerCase();
     let score = 0;
 
-    // Domain-specific keywords
     const domainKeywords: Record<string, string[]> = {
       ferni: ['feeling', 'think', 'support', 'help', 'life', 'overall'],
       'peter-john': ['research', 'data', 'market', 'analysis', 'numbers', 'facts', 'study'],
-      'maya-habits': ['habit', 'routine', 'morning', 'exercise', 'sleep', 'energy', 'wellness'],
+      'maya-santos': ['habit', 'routine', 'morning', 'exercise', 'sleep', 'energy', 'wellness'],
       'alex-chen': ['communicate', 'email', 'meeting', 'schedule', 'organize', 'plan'],
       'jordan-taylor': ['event', 'party', 'celebration', 'birthday', 'wedding', 'trip'],
-      'nayan-sharma': ['meaning', 'philosophy', 'wisdom', 'purpose', 'values', 'legacy'],
+      'nayan-patel': ['meaning', 'philosophy', 'wisdom', 'purpose', 'values', 'legacy'],
     };
 
-    const keywords = domainKeywords[personaId] ?? [];
+    const keywords = domainKeywords[getPersonaId(personaId)] ?? [];
     for (const keyword of keywords) {
       if (lowerUtterance.includes(keyword)) {
         score += 0.2;

@@ -191,3 +191,64 @@ describe('a roundtable through the real integration', () => {
     await integration.cleanup();
   });
 });
+
+describe('who answers when nobody is named', () => {
+  /** The voices that answer one turn in a roundtable of these personas. */
+  async function whoAnswers(
+    sessionId: string,
+    turn: string,
+    personas = ['ferni', 'maya-santos', 'nayan-patel']
+  ): Promise<unknown[]> {
+    const room = new EventEmitter() as EventEmitter & { localParticipant: unknown };
+    room.localParticipant = { identity: 'agent', publishData: async () => undefined };
+    const voices: unknown[] = [];
+    const session: SpeakingSession = {
+      userData: { personaId: 'ferni' },
+      say: () => {
+        voices.push(session.userData.speakingAs);
+        return { waitForPlayout: async () => undefined };
+      },
+    };
+    const { createSessionRoundtableAgents } = await import('../session-roundtable-agents.js');
+    const unusedHere: never = Object.create(null) as never; // job context and caller: not read here
+    const integration = createGroupVoiceIntegration({
+      ctx: unusedHere,
+      room: room as unknown as Room,
+      userParticipant: unusedHere,
+      sessionId,
+      createRoundtableAgent: createSessionRoundtableAgents({
+        session,
+        write: async () => 'Here is my take.',
+      }),
+    });
+    await integration.handleDataChannelMessage({
+      type: 'group_roundtable_start',
+      personas,
+    });
+    const opening = voices.length;
+    expect(await takeRoundtableTurn(sessionId, turn)).toBe(true);
+    await vi.waitFor(() => expect(voices.length).toBeGreaterThan(opening));
+    await new Promise((r) => {
+      setTimeout(r, 50);
+    });
+    const answered = voices.slice(opening); // before cleanup: the moderator's goodbye is not an answer
+    await integration.cleanup();
+    return answered;
+  }
+
+  it('a routine and sleep line goes to Maya by her canonical id', async () => {
+    const turn = 'My morning routine is a mess and my sleep is off.';
+    expect(await whoAnswers('call-pick-maya', turn)).toEqual(['maya-santos']);
+  });
+
+  it('a purpose and values line goes to Nayan by his canonical id', async () => {
+    const turn = 'I keep asking myself about my purpose and my values.';
+    expect(await whoAnswers('call-pick-nayan', turn)).toEqual(['nayan-patel']);
+  });
+
+  it('a roundtable started with an alias still finds Maya', async () => {
+    const turn = 'My morning routine is a mess and my sleep is off.';
+    const personas = ['ferni', 'maya-habits'];
+    expect(await whoAnswers('call-pick-alias', turn, personas)).toEqual(['maya-santos']);
+  });
+});
