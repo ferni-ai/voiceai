@@ -169,10 +169,16 @@ export const LAYER_MAP: Record<string, string> = {
   ...under('src/intelligence', 'L3:judgment', ['triggers', 'proactive', 'surfacing', 'pondering']),
   ...under('src', 'L3:judgment', [
     'conversation/response-mode',
+    'security/voice-shield',
     'services/safety',
     'services/principal-alignment',
   ]),
-  ...under('src/services', 'L3:judgment', ['better-than-human-validation', 'message-validation']),
+  ...under('src/services', 'L3:judgment', [
+    'better-than-human-validation',
+    'epistemic-repair',
+    'mccl-agency',
+    'message-validation',
+  ]),
   ...under('src', 'L3:expression', ['speech', 'ssml', 'audio', 'services/humanization']),
   ...under('src/conversation', 'L3:expression', [
     'humanization',
