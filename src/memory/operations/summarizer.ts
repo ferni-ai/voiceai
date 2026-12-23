@@ -9,13 +9,13 @@ import { getLogger } from '../../utils/safe-logger.js';
 import type { ConversationSummary } from '../../types/user-profile.js';
 import { embed } from '../embeddings.js';
 import { callMomentLine, callerTimeZoneFor } from './call-moment.js';
+import { followUpsRule } from './follow-up-wording.js';
 import { INSIDE_JOKES_PROMPT_TAIL, parseInsideJokes, summaryInsideJokes } from './inside-jokes.js';
 import * as caller from '../caller-assertions.js';
 
 // ============================================================================
 // TYPES
 // ============================================================================
-
 import type { ConversationTurn } from '../../types/conversation-turn.js';
 export type { ConversationTurn };
 
@@ -349,7 +349,7 @@ ${callMomentLine(turns[0]?.timestamp ?? now, opts.timeZone ?? callerTimeZoneFor(
 CONVERSATION:
 ${transcript}
 
-followUps: only what a close friend would ask about next time (a plan, an event, a worry, a person). Never routine daily life (sleep, meals, chores, a run). Use [] when nothing qualifies.
+${followUpsRule()}
 Respond with ONLY valid JSON (no markdown, no explanation):
 {
   "mainTopics": ["topic1", "topic2"],
