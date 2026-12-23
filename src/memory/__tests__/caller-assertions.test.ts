@@ -1,5 +1,5 @@
 /**
- * Seth's prod call, 2026-10-12: "What contracts?" became the entity
+ * A prod call: "What contracts?" became the entity
  * "Contracts", "How are you doing, Freddy?" became "Freddy (person)". These
  * are his real lines from that call.
  */
