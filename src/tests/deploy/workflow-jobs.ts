@@ -106,7 +106,7 @@ function checkOutputRefs(reader: Job, declared: ReadonlyMap<string, ReadonlySet<
  * Whether a job-level `if:` is true for the event (refs/heads/main for push).
  * `outputs` overrides named `needs.X.outputs.Y` values (the rest read as 'true')
  * and `needs.X.result` values (the rest read as 'success'). Workflow inputs and
- * workflow_run and issue payload fields read as '': these events carry neither.
+ * workflow_run, issue and comment payload fields read as '': these events carry none.
  * Repository variables (`vars.X`) read as '', as an unset one does; override
  * them by name (`'vars.OPTIONAL_CI': 'off'`). So does a push's head commit message
  * (no `[publish]`-style tag); override `github.event.head_commit.message`.
@@ -148,6 +148,7 @@ function value(cond: string, event: Event, outputs: Record<string, string>): unk
     .replace(/github\.event\.inputs\.\w+/g, "''")
     .replace(/github\.event\.workflow_run\.[\w.]+/g, "''")
     .replace(/github\.event\.issue\.[\w.]+/g, "''")
+    .replace(/github\.event\.comment\.[\w.]+/g, "''")
     .replace(/\binputs\.\w+/g, "''")
     .replace(/github\.repository\b/g, "'o/r'")
     .replace(/github\.event_name/g, `'${event}'`)

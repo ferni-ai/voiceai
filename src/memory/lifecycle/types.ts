@@ -218,118 +218,6 @@ export interface ConsolidationBatchResult {
 }
 
 // ============================================================================
-// PREFERENCE PREDICTION TYPES
-// ============================================================================
-
-/**
- * Configuration for preference prediction
- */
-export interface PreferencePredictorConfig {
-  /** Minimum data points to make predictions (default: 5) */
-  minDataPoints: number;
-
-  /** Decay rate for old preference data (default: 0.95) */
-  preferenceDecayRate: number;
-
-  /** How much to weight recent interactions (default: 1.5) */
-  recencyWeight: number;
-}
-
-/**
- * Default preference predictor config
- */
-export const DEFAULT_PREFERENCE_PREDICTOR_CONFIG: PreferencePredictorConfig = {
-  minDataPoints: 5,
-  preferenceDecayRate: 0.95,
-  recencyWeight: 1.5,
-};
-
-/**
- * Predicted preference for a topic or person
- */
-export interface PredictedPreference {
-  /** What this preference is about */
-  subject: string;
-
-  /** Subject type */
-  subjectType: 'topic' | 'person' | 'memory_type' | 'time_of_day';
-
-  /** Predicted receptivity (0-1) */
-  predictedReceptivity: number;
-
-  /** Confidence in this prediction (0-1) */
-  confidence: number;
-
-  /** Data points used for prediction */
-  dataPoints: number;
-
-  /** Trend (increasing, decreasing, stable) */
-  trend: 'increasing' | 'decreasing' | 'stable';
-}
-
-// ============================================================================
-// SCHEDULED MAINTENANCE TYPES
-// ============================================================================
-
-/**
- * Maintenance job configuration
- */
-export interface MaintenanceJobConfig {
-  /** Job name */
-  name: string;
-
-  /** Job type */
-  type: 'decay' | 'consolidation' | 'cleanup' | 'preference_update';
-
-  /** Cron schedule */
-  schedule: string;
-
-  /** Whether job is enabled */
-  enabled: boolean;
-
-  /** Batch size for processing */
-  batchSize: number;
-
-  /** Timeout in ms */
-  timeoutMs: number;
-
-  /** Additional configuration */
-  config?: Record<string, unknown>;
-}
-
-/**
- * Result of a maintenance job
- */
-export interface MaintenanceJobResult {
-  /** Job name */
-  jobName: string;
-
-  /** When started */
-  startedAt: Date;
-
-  /** When completed */
-  completedAt: Date;
-
-  /** Duration (ms) */
-  durationMs: number;
-
-  /** Success or failure */
-  success: boolean;
-
-  /** Error message if failed */
-  error?: string;
-
-  /** Items processed */
-  itemsProcessed: number;
-
-  /** Items modified */
-  itemsModified: number;
-
-  /** Additional details */
-  details?: Record<string, unknown>;
-}
-
-// ============================================================================
 // LIFECYCLE MANAGER TYPES
 // ============================================================================
 
@@ -362,7 +250,7 @@ export interface LifecycleManager {
 /**
  * Health statistics for a user's memory
  */
-export interface MemoryHealthStats {
+interface MemoryHealthStats {
   /** Total memories */
   totalMemories: number;
 

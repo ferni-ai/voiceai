@@ -11,7 +11,7 @@
  * 5. Call completion and result capture
  *
  * Usage:
- *   npx tsx scripts/test-outbound-call.ts --phone 8012017497 --purpose "schedule an appointment"
+ *   npx tsx scripts/test-outbound-call.ts --phone 8015550142 --purpose "schedule an appointment"
  *   npx tsx scripts/test-outbound-call.ts --contact "my doctor" --purpose "reschedule to next week"
  *
  * @module scripts/test-outbound-call
@@ -51,7 +51,7 @@ Usage:
   npx tsx scripts/test-outbound-call.ts --contact "my doctor" [--purpose "reason"]
 
 Options:
-  --phone      Phone number to call (e.g., 8012017497)
+  --phone      Phone number to call (e.g., 8015550142)
   --contact    Contact query to resolve (e.g., "my doctor", "mom")
   --purpose    Purpose of the call (default: "test call")
   --userId     User ID (default: test-user-123)
@@ -60,13 +60,13 @@ Options:
 
 Examples:
   # Call a specific number
-  npx tsx scripts/test-outbound-call.ts --phone 8012017497 --purpose "test validation"
+  npx tsx scripts/test-outbound-call.ts --phone 8015550142 --purpose "test validation"
 
   # Call a saved contact
   npx tsx scripts/test-outbound-call.ts --contact "my doctor" --purpose "reschedule appointment"
 
   # Dry run (validate setup without calling)
-  npx tsx scripts/test-outbound-call.ts --phone 8012017497 --dry-run
+  npx tsx scripts/test-outbound-call.ts --phone 8015550142 --dry-run
 `);
   process.exit(1);
 }
