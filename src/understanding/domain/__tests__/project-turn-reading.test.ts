@@ -2,14 +2,20 @@
  * Unit & live L4 wiring tests for Domain 1.2 TurnReading -> Understanding projection
  * (UNIFIED_TURN_UNDERSTANDING, #6044).
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import { installTurnReading } from '../../../agents/personas/turn-reading-shadow.js';
-import { understandingFor } from '../../../agents/personas/turn-understanding.js';
+import type { CallerMove } from '../../../agents/personas/caller-move.js';
+import {
+  understandingFor,
+  type Mood,
+  type Understanding,
+} from '../../../agents/personas/turn-understanding.js';
 import {
   projectTurnReadingToUnderstanding,
   type TurnReader,
   type TurnReading,
+  type TurnUnderstanding,
 } from '../../index.js';
 
 function makeReading(overrides: Partial<TurnReading> = {}): TurnReading {
@@ -33,6 +39,13 @@ function makeReading(overrides: Partial<TurnReading> = {}): TurnReading {
 }
 
 describe('projectTurnReadingToUnderstanding (L3:understanding domain)', () => {
+  it('returns the one live contract: agents/personas reads this type, not a copy of it', () => {
+    expectTypeOf(projectTurnReadingToUnderstanding).returns.toEqualTypeOf<Understanding>();
+    expectTypeOf<Understanding>().toEqualTypeOf<TurnUnderstanding>();
+    expectTypeOf<CallerMove>().toEqualTypeOf<TurnUnderstanding['move']>();
+    expectTypeOf<Mood>().toEqualTypeOf<TurnUnderstanding['mood']>();
+  });
+
   it('strictly suppresses laughFits, adviceFits, and reaction on any crisis_signal or distress', () => {
     const crisis = projectTurnReadingToUnderstanding(
       makeReading({
@@ -126,7 +139,9 @@ describe('UNIFIED_TURN_UNDERSTANDING live wiring (TurnReadingShadow -> understan
       )
     );
     shadow.onFinal('Remember my dentist appointment next Thursday');
-    await new Promise((r) => setTimeout(r, 15));
+    await new Promise((r) => {
+      setTimeout(r, 15);
+    });
 
     expect(
       understandingFor(session, 'Remember my dentist appointment next Thursday', {})
@@ -148,7 +163,9 @@ describe('UNIFIED_TURN_UNDERSTANDING live wiring (TurnReadingShadow -> understan
       )
     );
     shadow.onFinal('Remember my dentist appointment next Thursday');
-    await new Promise((r) => setTimeout(r, 15));
+    await new Promise((r) => {
+      setTimeout(r, 15);
+    });
 
     const u = understandingFor(session, 'Remember my dentist appointment next Thursday', env);
     expect(u).not.toBeNull();

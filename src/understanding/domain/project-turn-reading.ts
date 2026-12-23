@@ -1,9 +1,9 @@
 /**
  * Pure TurnReading -> Understanding Projection (L3:understanding Hexagonal Domain).
  *
- * Bridges the canonical closed-set `TurnReading` schema (`src/understanding/schema.ts`)
- * to the live turn-shaping `Understanding` contract (`src/agents/personas/turn-understanding.ts`),
- * eliminating the dual-understander split so a single semantic pass can drive live calls.
+ * Bridges the canonical closed-set `TurnReading` schema (`src/understanding/schema.ts`) to the
+ * live turn-shaping contract (`./understanding-contract.ts`), so the canonical reading can shape
+ * live turns behind UNIFIED_TURN_UNDERSTANDING. The TurnUnderstander still runs alongside it.
  *
  * Pure domain module: zero I/O, LLM, or flag imports.
  *
@@ -19,23 +19,9 @@
  */
 
 import type { TurnReading } from '../schema.js';
+import type { TurnMood, TurnMove, TurnUnderstanding } from './understanding-contract.js';
 
-type ProjectedMove = 'ack' | 'lookup' | 'request' | 'about_ferni' | 'share';
-type ProjectedMood =
-  'venting' | 'tender' | 'bad_news' | 'funny' | 'surprise' | 'excited' | 'neutral';
-
-interface ProjectedTurnUnderstanding {
-  readonly move: ProjectedMove;
-  readonly needsTool: boolean;
-  readonly mood: ProjectedMood;
-  readonly laughed: boolean;
-  readonly laughFits: boolean;
-  readonly adviceFits: boolean;
-  readonly wantsToEnd: boolean;
-  readonly reaction: string | null;
-}
-
-function projectMove(reading: TurnReading): ProjectedMove {
+function projectMove(reading: TurnReading): TurnMove {
   if (reading.speech_act === 'backchannel' || reading.speech_act === 'pleasantry') return 'ack';
   if (reading.affect_target === 'ferni' && reading.speech_act === 'question') return 'about_ferni';
   if (
@@ -48,14 +34,14 @@ function projectMove(reading: TurnReading): ProjectedMove {
   return 'share';
 }
 
-function projectNeedsTool(reading: TurnReading, move: ProjectedMove): boolean {
+function projectNeedsTool(reading: TurnReading, move: TurnMove): boolean {
   if (reading.action_claim.kind !== 'none' && reading.action_claim.own_life === false) {
     return true;
   }
   return move === 'lookup' && reading.affect_target === 'none';
 }
 
-function projectMood(reading: TurnReading, inDistress: boolean): ProjectedMood {
+function projectMood(reading: TurnReading, inDistress: boolean): TurnMood {
   if (inDistress) {
     return reading.affect_situation.valence <= -2 ? 'bad_news' : 'venting';
   }
@@ -80,11 +66,7 @@ function projectMood(reading: TurnReading, inDistress: boolean): ProjectedMood {
   return 'neutral';
 }
 
-function projectReaction(
-  mood: ProjectedMood,
-  move: ProjectedMove,
-  inDistress: boolean
-): string | null {
+function projectReaction(mood: TurnMood, move: TurnMove, inDistress: boolean): string | null {
   if (inDistress || move === 'request' || move === 'lookup' || move === 'about_ferni') return null;
   if (mood === 'bad_news') return 'Oh no';
   if (mood === 'funny') return 'Ha';
@@ -93,9 +75,7 @@ function projectReaction(
 }
 
 /** Deterministically project a canonical `TurnReading` into the live `Understanding` contract. */
-export function projectTurnReadingToUnderstanding(
-  reading: TurnReading
-): ProjectedTurnUnderstanding {
+export function projectTurnReadingToUnderstanding(reading: TurnReading): TurnUnderstanding {
   const inDistress = reading.crisis_signal !== 'none' || reading.affect_text.label === 'distress';
   const move = projectMove(reading);
   const needsTool = projectNeedsTool(reading, move);

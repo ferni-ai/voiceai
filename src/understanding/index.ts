@@ -25,3 +25,4 @@ export {
   type SinglePassTurnClassification,
 } from './single-pass-classifier.js';
 export { projectTurnReadingToUnderstanding } from './domain/project-turn-reading.js';
+export type { TurnMood, TurnMove, TurnUnderstanding } from './domain/understanding-contract.js';
