@@ -601,6 +601,7 @@ export const NOT_A_READER: Readonly<Record<string, string>> = {
   'src/api/health/data-integrity.ts': 'counts documents',
   'src/api/routes/known-action-store.ts': 'writes forget and dispute actions',
   'src/api/routes/known-store.ts': 'store behind web.known',
+  'src/services/stores/sessions-together.ts': 'reads only summary timestamps, to count calls',
   'src/context/types.ts': 'type',
   'src/types/user-profile.ts': 'type',
   'src/types/migration/profile-migrator.ts': 'migrates profile shape',
