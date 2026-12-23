@@ -5,13 +5,15 @@
  *
  * @module memory/adapters/firestore/said-store
  */
-import type { DocumentData, Firestore } from '@google-cloud/firestore';
+import type { DocumentData, Firestore, QueryDocumentSnapshot } from '@google-cloud/firestore';
 import { isErasedOrErasing } from '../../../utils/erasing-mark.js';
 import type { IndexedCall, PassagePlace, SaidStore, SaidTurn } from '../../ports/said-store.js';
 
 /** A call this short is a test or a hang-up. */
 const MIN_TURNS = 4;
 const CALLS = 500;
+/** Indexed calls per read: a few usually hold all the passages a search uses. */
+const PAGE = 50;
 /** Kept well under Firestore's 1 MB a document. */
 const PASSAGES_A_CALL = 800;
 
@@ -26,6 +28,22 @@ function turnOf(id: string, d: DocumentData | undefined): SaidTurn | undefined {
   return { id, who: d.role === 'user' ? 'caller' : 'ferni', text: d.content };
 }
 
+function indexedCallOf(doc: QueryDocumentSnapshot): IndexedCall[] {
+  const { at, model, places, vectors } = doc.data();
+  if (!Array.isArray(places) || !(vectors instanceof Uint8Array)) return [];
+  const size = places.length > 0 ? vectors.length / places.length : 0;
+  const all = Int8Array.from(vectors);
+  return [
+    {
+      id: doc.id,
+      at: String(at),
+      model: String(model),
+      places: places as PassagePlace[],
+      vectors: places.map((_, i) => all.subarray(i * size, (i + 1) * size)),
+    },
+  ];
+}
+
 /** utils/firestore-utils.ts's, given by the caller: memory doesn't import the platform layer. */
 type Clean = <T>(doc: T) => T;
 
@@ -34,23 +52,22 @@ export function firestoreSaidStore(db: Firestore, cleanForFirestore: Clean): Sai
   const calls = (userId: string) => person(userId).collection('conversations');
   const index = (userId: string) => person(userId).collection('said_index');
   return {
-    async indexed(userId) {
-      const snap = await index(userId).orderBy('at', 'desc').limit(CALLS).get();
-      return snap.docs.flatMap((doc): IndexedCall[] => {
-        const { at, model, places, vectors } = doc.data();
-        if (!Array.isArray(places) || !(vectors instanceof Uint8Array)) return [];
-        const size = places.length > 0 ? vectors.length / places.length : 0;
-        const all = Int8Array.from(vectors);
-        return [
-          {
-            id: doc.id,
-            at: String(at),
-            model: String(model),
-            places: places as PassagePlace[],
-            vectors: places.map((_, i) => all.subarray(i * size, (i + 1) * size)),
-          },
-        ];
-      });
+    async indexed(userId, enough) {
+      const newest = index(userId).orderBy('at', 'desc').limit(PAGE);
+      const out: IndexedCall[] = [];
+      let passages = 0;
+      let page = newest;
+      for (let read = 0; read < CALLS && passages < enough; read += PAGE) {
+        // eslint-disable-next-line no-await-in-loop -- each page starts after the previous one
+        const { docs } = await page.get();
+        for (const call of docs.flatMap(indexedCallOf)) {
+          out.push(call);
+          passages += call.places.length;
+        }
+        if (docs.length < PAGE) break;
+        page = newest.startAfter(docs[docs.length - 1]);
+      }
+      return out;
     },
     async callIds(userId, before) {
       const snap = await calls(userId)

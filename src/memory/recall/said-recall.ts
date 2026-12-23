@@ -116,6 +116,19 @@ async function indexCall(
   return indexed;
 }
 
+/**
+ * The calls a search can use. Once the index was read only as far as MAX_PASSAGES, an older call
+ * may well be indexed already, and its passages would not be searched: it is left alone.
+ */
+function withinReach(ids: readonly string[], read: readonly IndexedCall[]): readonly string[] {
+  if (read.reduce((n, c) => n + c.places.length, 0) < MAX_PASSAGES) return ids;
+  const seen = new Set(read.map((c) => c.id));
+  return ids.slice(
+    0,
+    ids.reduce((last, id, i) => (seen.has(id) ? i + 1 : last), 0)
+  );
+}
+
 export function createSaidRecall(given: SaidRecallDeps): EpisodeRecall {
   const { userId, store } = given;
   const embed = given.embed ?? factSearchEmbedder;
@@ -151,12 +164,12 @@ export function createSaidRecall(given: SaidRecallDeps): EpisodeRecall {
     forgotten = topics;
     const [model, all, ids] = await Promise.all([
       given.model ?? factSearchModel(),
-      store.indexed(userId),
+      store.indexed(userId, MAX_PASSAGES),
       store.callIds(userId, given.before),
     ]);
     const current = all.filter((c) => c.model === model);
     const have = new Set(current.map((c) => c.id));
-    const missing = ids.filter((id) => !have.has(id));
+    const missing = withinReach(ids, all).filter((id) => !have.has(id));
     const make = async (id: string): Promise<IndexedCall | undefined> =>
       indexCall({ ...given, store, embed }, id, model, topics).catch((error: unknown) => {
         log.warn({ error: String(error) }, 'Call not indexed');

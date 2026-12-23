@@ -60,7 +60,18 @@ describe.skipIf(!process.env.FIRESTORE_EMULATOR_HOST)('recall vector stores', ()
     const empty = { ...CALL, id: 'c0', at: '2026-01-01T10:00:00.000Z', places: [], vectors: [] };
     await store.save(uid, empty);
     await store.save(uid, CALL);
-    expect(await store.indexed(uid)).toEqual([CALL, empty]);
+    expect(await store.indexed(uid, 100)).toEqual([CALL, empty]);
+  });
+
+  it('reads indexed calls page by page, and only until there are enough passages', async () => {
+    const store = firestoreSaidStore(db, cleanForFirestore);
+    const at = (i: number) => new Date(Date.UTC(2026, 0, 1, i)).toISOString();
+    const calls = Array.from({ length: 120 }, (_, i) => ({ ...CALL, id: `c${i}`, at: at(i) }));
+    await Promise.all(calls.map(async (c) => store.save(uid, c)));
+    const newestFirst = calls.map((c) => c.id).reverse();
+    expect((await store.indexed(uid, 1000)).map((c) => c.id)).toEqual(newestFirst);
+    // Two passages a call: the first page of 50 already has 100
+    expect((await store.indexed(uid, 100)).map((c) => c.id)).toEqual(newestFirst.slice(0, 50));
   });
 
   it('reads calls newest first without hang-ups, and their turns in order', async () => {
@@ -97,6 +108,6 @@ describe.skipIf(!process.env.FIRESTORE_EMULATOR_HOST)('recall vector stores', ()
     ]);
     await firestoreSaidStore(db, cleanForFirestore).save(uid, CALL);
     expect(await firestoreFactVectorStore(db, cleanForFirestore).load(uid)).toEqual([]);
-    expect(await firestoreSaidStore(db, cleanForFirestore).indexed(uid)).toEqual([]);
+    expect(await firestoreSaidStore(db, cleanForFirestore).indexed(uid, 100)).toEqual([]);
   });
 });

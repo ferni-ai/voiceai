@@ -37,7 +37,11 @@ function memoryStore(calls: SaidCall[]) {
   const index = new Map<string, IndexedCall>();
   const reads: string[] = [];
   const store: SaidStore = {
-    indexed: async () => [...index.values()],
+    indexed: async (_u, enough) => {
+      let n = 0;
+      const newest = [...index.values()].sort((a, b) => b.at.localeCompare(a.at));
+      return newest.filter((c) => n < enough && (n += c.places.length) >= 0);
+    },
     callIds: async () => [...calls].sort((a, b) => b.at.localeCompare(a.at)).map((c) => c.id),
     call: async (_u, id) => {
       reads.push(id);
@@ -86,6 +90,19 @@ describe('createSaidRecall', () => {
     const note = await (await start(store)).ask(ASK);
     expect(note).toContain('(30 days ago, you said) "You would love the book called The Glass');
     expect(note).toContain('they said) "I want a novel');
+  });
+
+  it('never indexes again the calls behind a full index, only a new one', async () => {
+    const { store, index, reads } = memoryStore([BOOK, ...FILLER, KILN]);
+    await start(store);
+    // The call before the newest now holds as many passages as a search uses
+    const full = index.get('c-11')!;
+    full.places = Array.from({ length: 4000 }, () => full.places[0]);
+    full.vectors = Array.from({ length: 4000 }, () => full.vectors[0]);
+    index.delete('c-kiln');
+    reads.length = 0;
+    await start(store);
+    expect(reads).toEqual(['c-kiln']);
   });
 
   it('has the newest calls on the very next one, and indexes each call once', async () => {

@@ -35,8 +35,8 @@ export interface IndexedCall {
 }
 
 export interface SaidStore {
-  /** Every indexed call, newest first. */
-  indexed: (userId: string) => Promise<IndexedCall[]>;
+  /** Indexed calls, newest first, read only until they hold `enough` passages. */
+  indexed: (userId: string, enough: number) => Promise<IndexedCall[]>;
   /** Ids of calls that started before `before`, newest first, without hang-ups. */
   callIds: (userId: string, before: Date) => Promise<string[]>;
   /** One call's turns, in order; undefined when it is gone. */
