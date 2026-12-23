@@ -4,7 +4,7 @@
  * @module services/outcomes
  */
 export { LIFE_OUTCOME_TASK, recordLifeOutcomeAfterCall } from './after-call-outcome.js';
-export { recordCheckInOutcome } from './check-in-ledger.js';
+export { checkInWordsHeld, recordCheckInOutcome } from './check-in-ledger.js';
 export {
   hasCheckinPrompted,
   markCheckinPrompted,

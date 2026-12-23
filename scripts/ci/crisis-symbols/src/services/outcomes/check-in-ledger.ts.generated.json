@@ -3,18 +3,21 @@
     "CheckInLedgerDeps",
     "CheckInLedgerInput",
     "CheckInLedgerResult",
+    "checkInWordsHeld",
     "recordCheckInOutcome"
   ],
   "screened": [
     "CheckInLedgerDeps",
     "CheckInLedgerInput",
     "CheckInLedgerResult",
+    "checkInWordsHeld",
     "recordCheckInOutcome"
   ],
   "previouslyScreened": [
     "CheckInLedgerDeps",
     "CheckInLedgerInput",
     "CheckInLedgerResult",
+    "checkInWordsHeld",
     "recordCheckInOutcome"
   ]
 }

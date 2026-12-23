@@ -143,7 +143,6 @@
 /src/services/wellbeing-tracking/after-call.ts @sethdford
 /src/services/outcomes/after-call-outcome.ts @sethdford
 /src/services/outcomes/check-in-ledger.ts @sethdford
-/src/agents/multi-agent/follow-through-opener.ts @sethdford
 /src/services/wellbeing-tracking/early-warning.ts @sethdford
 /src/services/wellbeing-tracking/warning-injection.ts @sethdford
 /src/speech/adaptive-ssml/heavy-moment.ts @sethdford

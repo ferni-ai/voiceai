@@ -44,11 +44,10 @@ import {
   type ReplyVerdict,
 } from '../../services/follow-through/index.js';
 import { firestoreFollowUpStore } from '../../services/stores/follow-through-store.js';
-import { recordCheckInOutcome } from '../../services/outcomes/index.js';
+import { checkInWordsHeld, recordCheckInOutcome } from '../../services/outcomes/index.js';
 import { flagOn } from '../../config/env-flag.js';
 import { forgottenInProcess, isForgotten } from '../../memory/index.js';
 import { loadOpenerPick } from '../../services/follow-through/opener-pick.js';
-import { writeHeld } from '../../utils/minor-care.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'FollowThroughOpener' });
@@ -285,7 +284,7 @@ export function followThroughReplyListeners(deps: {
  * and only the verdict closes the follow-up, as before.
  */
 function outcomeOf(transcript: string, userId: string, sessionId?: string): CheckInOutcome | null {
-  if (!flagOn('LIFE_OUTCOME_LEDGER') || writeHeld(userId, sessionId)) return null;
+  if (!flagOn('LIFE_OUTCOME_LEDGER') || checkInWordsHeld(userId, sessionId)) return null;
   return checkInOutcome(transcript);
 }
 

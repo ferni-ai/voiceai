@@ -44,6 +44,18 @@ function entryIdFor(followUpId: string, at: Date): string {
   return `checkin_${followUpId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 46)}_${day}`;
 }
 
+/**
+ * Whether this call keeps none of the caller's words (minor care, crisis hold): the check-in's
+ * answer is then not saved on the follow-up and nothing goes to the ledger.
+ */
+export function checkInWordsHeld(
+  userId: string,
+  sessionId?: string,
+  env: Env = process.env
+): boolean {
+  return writeHeld(userId, sessionId, env);
+}
+
 export async function recordCheckInOutcome(
   input: CheckInLedgerInput,
   deps: CheckInLedgerDeps = {}
