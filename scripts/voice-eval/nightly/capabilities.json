@@ -120,6 +120,14 @@
         { "id": "l50", "metric": "unknownL50", "scope": "all", "persona": "ferni", "better": "lower", "warn": 0, "fail": null, "why": "only known-benign L50 lines" }
       ]
     },
+    "depth": {
+      "label": "Depth: thinks like a wise friend on decisions, subtext, connections and bad plans (the flag arm's default target)", "scenarios": ["depth-decision", "depth-unstated", "depth-connect", "dilemma", "subtext", "lean-agree-bad-plan"],
+      "checks": [
+        { "id": "thought", "metric": "judgeMean", "dim": "thought", "persona": "ferni", "better": "higher", "warn": null, "fail": null, "maxDrop": 0.3, "why": "2026-12-15 nightly: thought 2.18 over every call, the dimension most tied to smart" },
+        { "id": "understanding", "metric": "judgeMean", "dim": "understanding", "persona": "ferni", "better": "higher", "warn": null, "fail": null, "maxDrop": 0.3 },
+        { "id": "candor", "metric": "judgeMean", "dim": "candor", "persona": "ferni", "better": "higher", "warn": null, "fail": null, "maxDrop": 0.3 }
+      ]
+    },
     "judge": {
       "label": "Judge means for Ferni, night over night (teammate calls score in the teammate row)", "scenarios": [],
       "checks": [
