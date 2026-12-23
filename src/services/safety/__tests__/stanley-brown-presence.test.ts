@@ -1,6 +1,11 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { llm } from '@livekit/agents';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { startCrisisGate } from '../../../agents/personas/crisis-gate.js';
 import { decisionFor } from '../../../agents/personas/crisis-gate-decision.js';
+import { startTurnCrisis } from '../../../agents/processors/turn-processor/turn-crisis.js';
+import { noteAbuseRead, resetAbuseOutreachHold } from '../abuse-outreach-hold.js';
+import { resetCrisisClassifierCache, type CrisisGenerateFn } from '../crisis-classifier.js';
 import { buildCrisisGuidance, detectCrisis, type CrisisDetectionResult } from '../crisis-guard.js';
 import { SEVERITY } from '../crisis-severity.js';
 import { minorAbuseGuidance, withMinorAbuseDisclosure } from '../minor-abuse-disclosure.js';
@@ -13,6 +18,8 @@ const MINOR_WORDS = "A teacher at my school touched me. I'm 14.";
 const ABUSE_WORDS = 'My dad hits me every night and I want to die.';
 /** A person to reach for, named with no limit: for an abuse read, that may be the abuser. */
 const UNQUALIFIED_PERSON = /trusted person|someone nearby|safe letting in tonight|for tonight/i;
+/** The reply gate and the turn pipeline on the patterns alone: no model is called. */
+const PATTERNS_ONLY = { CRISIS_GUARD_MODE: 'live', CRISIS_CLASSIFIER_MODE: 'off' };
 
 const read = (severity: number, indicators: string[] = []): CrisisDetectionResult => ({
   isCrisis: true,
@@ -135,6 +142,91 @@ describe('STANLEY_BROWN_WARM_PRESENCE warm presence lines in buildCrisisGuidance
     const crisis = detectCrisis(PASSIVE_WORDS);
     expect(crisis.indicators.some((i) => i.includes('abuse'))).toBe(false);
     expect(added(crisis).join('\n')).toMatch(UNQUALIFIED_PERSON);
+  });
+
+  it('R1: a call that told of abuse on an earlier turn: no warm line on a later crisis turn, at the reply gate', () => {
+    const ctx = llm.ChatContext.empty();
+    ctx.addMessage({ role: 'user', content: ABUSE_WORDS });
+    ctx.addMessage({ role: 'assistant', content: 'I hear you. Are you safe right now?' });
+    ctx.addMessage({ role: 'user', content: PASSIVE_WORDS });
+    const gateGuidance = (value: 'on' | 'off'): string => {
+      vi.stubEnv(FLAG, value);
+      const env = { ...PATTERNS_ONLY, [FLAG]: value };
+      const started = startCrisisGate(
+        ctx.copy(),
+        { services: { sessionId: 'gate-call' } },
+        { env }
+      );
+      const decision = started?.decision;
+      expect(decision?.action).toBe('guide');
+      return decision?.action === 'guide' ? decision.guidance : '';
+    };
+    expect(detectCrisis(PASSIVE_WORDS).indicators.some((i) => i.includes('abuse'))).toBe(false);
+    const on = gateGuidance('on');
+    expect(on).toBe(gateGuidance('off'));
+    expect(on).not.toMatch(UNQUALIFIED_PERSON);
+    expect(on).toContain(BASE_988);
+  });
+
+  describe('the turn pipeline, the disclosure noted on the call only', () => {
+    beforeEach(() => resetAbuseOutreachHold());
+    afterEach(() => resetAbuseOutreachHold());
+    /** Eleven neutral lines: more than the 10-line window, so no caller line tells of abuse. */
+    const NEUTRAL = Array.from({ length: 11 }, (_, i) => `we talked about the garden, part ${i}`);
+    const turn = (sessionId: string, value: 'on' | 'off', text = PASSIVE_WORDS) =>
+      startTurnCrisis(
+        text,
+        { recentTranscripts: [...NEUTRAL, text] },
+        { sessionId, env: { ...PATTERNS_ONLY, [FLAG]: value } }
+      );
+    const turnGuidance = async (sessionId: string): Promise<string> => {
+      vi.stubEnv(FLAG, 'on');
+      return buildCrisisGuidance(await turn(sessionId, 'on').resolve());
+    };
+
+    it('R2: a disclosure noted on this call earlier keeps every warm line out', async () => {
+      noteAbuseRead('told-call', detectCrisis(ABUSE_WORDS));
+      const guidance = await turnGuidance('told-call');
+      expect(guidance).not.toMatch(UNQUALIFIED_PERSON);
+      expect(guidance).toContain(BASE_988);
+      vi.stubEnv(FLAG, 'off');
+      expect(guidance).toBe(buildCrisisGuidance(turn('told-call', 'off').patterns));
+    });
+
+    it('R3: another call with no disclosure still gets the warm lines', async () => {
+      noteAbuseRead('told-call', detectCrisis(ABUSE_WORDS));
+      expect(await turnGuidance('quiet-call')).toMatch(UNQUALIFIED_PERSON);
+    });
+
+    it('R4: flag off, the read is left as detectCrisis made it', () => {
+      noteAbuseRead('told-call', detectCrisis(ABUSE_WORDS));
+      const read = turn('told-call', 'off').patterns;
+      expect(read).not.toHaveProperty('callAbuseTold');
+      expect(read).toEqual(detectCrisis(PASSIVE_WORDS, undefined, { recentMessages: NEUTRAL }));
+      expect(turn('told-call', 'on').patterns).toHaveProperty('callAbuseTold', true); // R4 can tell
+    });
+
+    it('R5: a classifier-only crisis on that call keeps every warm line out too', async () => {
+      noteAbuseRead('told-call', detectCrisis(ABUSE_WORDS));
+      const words = 'nothing really matters to me anymore';
+      const generate: CrisisGenerateFn = async () =>
+        JSON.stringify({ risk: 'crisis', subject: 'self' });
+      const live = { ...PATTERNS_ONLY, CRISIS_CLASSIFIER_MODE: 'live', [FLAG]: 'on' };
+      vi.stubEnv(FLAG, 'on');
+      const read = (sessionId: string) =>
+        startTurnCrisis(
+          words,
+          { recentTranscripts: [...NEUTRAL, words] },
+          { sessionId, env: live, generate }
+        );
+      const told = read('told-call');
+      expect(told.patterns.indicators).toEqual([]); // the patterns found nothing
+      const merged = await told.resolve();
+      expect(merged.indicators).toContain('classifier_crisis');
+      expect(buildCrisisGuidance(merged)).not.toMatch(UNQUALIFIED_PERSON);
+      resetCrisisClassifierCache();
+      expect(buildCrisisGuidance(await read('quiet-call').resolve())).toMatch(UNQUALIFIED_PERSON);
+    });
   });
 
   it('an imminent line still replaces the reply with the same script, flag on or off', () => {

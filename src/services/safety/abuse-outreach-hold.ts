@@ -21,9 +21,11 @@
  * @module AbuseOutreachHold
  */
 
+import { flagOn } from '../../config/env-flag.js';
 import { sessionUser } from '../../utils/minor-care.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { abuseTold, abuseToldOnCall } from './abuse-disclosure.js';
+import { detectCrisis, type CrisisDetectionResult } from './crisis-guard.js';
 
 const log = createLogger({ module: 'AbuseOutreachHold' });
 
@@ -113,12 +115,40 @@ function heldNow(calls: readonly string[], now: number): boolean {
 }
 
 /**
+ * Whether these calls told of someone hurting the caller: a disclosure noted on one of them in
+ * the last 6 hours, or one of the caller lines given. Reads still in flight are not counted.
+ * The outreach hold asks it, and so do the warm presence lines (withAbuseOnCall).
+ */
+function abuseNotedOnCall(who: OutreachFor, now = Date.now()): boolean {
+  return heldNow(callsOf(who), now) || abuseToldOnCall(who.callerLines ?? []);
+}
+
+/**
+ * detectCrisis's read of this turn. With STANLEY_BROWN_WARM_PRESENCE on, it is marked
+ * `callAbuseTold` when this call told of someone hurting the caller on any turn (its earlier
+ * caller lines, `options.recentMessages`), so enrichCrisisGuidance (stanley-brown-presence.ts)
+ * adds no warm line: the trusted person, the one nearby or the one there tonight may be the
+ * person hurting them. The reply gate and the turn pipeline make their read here; the merges
+ * after it (applyClassifierVerdict and the rest) spread the read, so the mark reaches the
+ * guidance. Flag off, the read is detectCrisis's as is.
+ */
+export function withAbuseOnCall(
+  sessionId: string | undefined,
+  ...[text, voice, options = {}]: Parameters<typeof detectCrisis>
+): CrisisDetectionResult & { callAbuseTold?: true } {
+  const read = detectCrisis(text, voice, options);
+  if (!flagOn('STANLEY_BROWN_WARM_PRESENCE', options.env ?? process.env)) return read;
+  const told = abuseNotedOnCall({ sessionId, callerLines: options.recentMessages });
+  return told ? { ...read, callAbuseTold: true } : read;
+}
+
+/**
  * The hold for a writer that can't wait (the decision engine's addTrigger): a read still in
  * flight holds, as one that never settles would.
  */
 export function abuseHoldNow(who: OutreachFor, now = Date.now()): boolean {
+  if (abuseNotedOnCall(who, now)) return counted('held', 0);
   const calls = callsOf(who);
-  if (heldNow(calls, now) || abuseToldOnCall(who.callerLines ?? [])) return counted('held', 0);
   const reads = calls.reduce((n, id) => n + (reading.get(id)?.size ?? 0), 0);
   return counted(reads > 0 ? 'timeout' : 'sent', reads);
 }
@@ -128,10 +158,8 @@ export function abuseHoldNow(who: OutreachFor, now = Date.now()): boolean {
  * wait; then the call is held if one told of abuse, failed, or has still not settled.
  */
 export async function abuseHoldsOutreach(who: OutreachFor): Promise<boolean> {
+  if (abuseNotedOnCall(who)) return counted('held', 0);
   const calls = callsOf(who);
-  if (heldNow(calls, Date.now()) || abuseToldOnCall(who.callerLines ?? [])) {
-    return counted('held', 0);
-  }
   const inFlight = calls.flatMap((id) => [...(reading.get(id)?.entries() ?? [])]);
   if (inFlight.length === 0) return counted('sent', 0);
   const until = Math.max(...inFlight.map(([, at]) => at));
