@@ -9,7 +9,7 @@
 import { createLogger } from '../../../../utils/safe-logger.js';
 import { getFinancialStore } from '../../../../services/stores/financial-store.js';
 import { getProductivityStore } from '../../../../services/stores/productivity-store.js';
-import { getGamificationStore } from '../../../../services/engagement/gamification-store.js';
+import { getGamificationStore } from '../../../../services/index.js';
 import { oldestFirst } from '../mood-log-order.js';
 import { getMemoryOrchestrator } from '../../../../memory/index.js';
 

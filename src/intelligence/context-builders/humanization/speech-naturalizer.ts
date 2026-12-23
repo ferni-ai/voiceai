@@ -19,7 +19,7 @@
 
 import { loadBundleById } from '../../../personas/index.js';
 import { createLogger } from '../../../utils/safe-logger.js';
-import { DISTRESS } from '../../distress-levels.js';
+import { DISTRESS } from '../../index.js';
 import {
   createHintInjection,
   registerContextBuilder,

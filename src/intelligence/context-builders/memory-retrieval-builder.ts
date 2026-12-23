@@ -35,7 +35,7 @@ import {
   retrieveForTurn,
   type MemoryContext,
   type TurnRetrievalInput,
-} from '../../memory/retrieval/turn-memory-retrieval.js';
+} from '../../memory/retrieval/index.js';
 import { turnMemoryPrompts } from './memory/turn-memory-time-labels.js';
 import {
   registerContextBuilder,
