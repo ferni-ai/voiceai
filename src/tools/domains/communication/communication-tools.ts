@@ -1,26 +1,7 @@
 /**
- * @deprecated For outreach, use outreach/unified-outreach.ts (reachOut tool)
- *
- * Migration guide:
- * - sendEmail, sendSMS → outreach/unified-outreach.ts (reachOut auto-selects)
- * - makePhoneCall, sendVoiceMessage → outreach/unified-outreach.ts
- * - Reminders, calendar → Keep here (distinct features)
- *
- * The `reachOut` tool provides:
- * - Automatic channel selection
- * - LLM-powered message personalization
- * - Interaction tracking for relationship scoring
- * - Optimal timing intelligence
- *
- * Communication Specialist Tools (PARTIALLY DEPRECATED)
- *
- * Full communication integration:
- * - Real email sending via the ferni.ai Workspace mailbox
- * - Real SMS/text via Twilio
- * - Phone calls via Twilio Programmable Voice
- * - Voice messages via Cartesia TTS + Twilio MMS
- * - Persistent reminders with scheduled delivery (KEEP)
- * - Calendar integration (KEEP)
+ * @deprecated For outreach, use outreach/unified-outreach.ts (reachOut tool):
+ * sendEmail/sendSMS/makePhoneCall/sendVoiceMessage → unified-outreach.ts;
+ * persistent reminders and calendar tools remain here.
  */
 
 import { llm } from '@livekit/agents';
@@ -31,9 +12,8 @@ import {
   sendEmail,
   sendSMS,
 } from '../../../services/communication-service.js';
+import { cancelGuardedReminder, dispatchGuardedReminder } from '../../../services/actions/index.js';
 import {
-  cancelReminder,
-  createReminder,
   createVoiceMessage,
   getPendingReminders,
   parseNaturalTime,
@@ -296,7 +276,7 @@ async function scheduleReminderReal(params: {
   }
 
   try {
-    const reminder = await createReminder({
+    const reminder = await dispatchGuardedReminder({
       userId: params.userId,
       message: params.message,
       subject: `⏰ Reminder: ${params.message.slice(0, 50)}...`,
@@ -543,7 +523,9 @@ export function createCommunicationTools() {
         const mine = owner
           ? getPendingReminders(owner).find((r) => id && r.id.endsWith(id))
           : undefined;
-        const success = mine ? await cancelReminder(mine.id) : false;
+        const success = mine
+          ? await cancelGuardedReminder(mine.id, { userId: mine.userId })
+          : false;
 
         if (success) {
           return `Got it, I've cancelled that reminder.`;
@@ -735,7 +717,7 @@ export function createCommunicationTools() {
 
         if (userPhone) {
           const reminderTime = new Date(scheduledTime.getTime() - 15 * 60000); // 15 min before
-          const reminder = await createReminder({
+          const reminder = await dispatchGuardedReminder({
             userId,
             message: `Call with ${contact} in 15 minutes! Purpose: ${purpose}`,
             scheduledFor: reminderTime,

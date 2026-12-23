@@ -29,3 +29,8 @@ export {
   type DraftStagingStore,
   type StagedDraftCard,
 } from './draft-staging.js';
+
+export {
+  cancelGuardedReminder,
+  dispatchGuardedReminder,
+} from '../scheduling/guarded-reminder-gateway.js';

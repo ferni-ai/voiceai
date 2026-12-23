@@ -1,10 +1,4 @@
-/**
- * Appointment & Reservation Tools
- *
- * LLM-callable tools for scheduling appointments and reservations.
- *
- * @module scheduling/appointments-tools
- */
+/** Appointment & Reservation Tools — LLM-callable tools for appointments and reservations. @module scheduling/appointments-tools */
 
 import { llm } from '@livekit/agents';
 import { getLogger } from '../../utils/safe-logger.js';
@@ -12,7 +6,8 @@ import { lengthsOf } from '../../utils/reply-for-log.js';
 import { toolCallerId } from '../registry/per-caller-tool.js';
 import { z } from 'zod';
 import { validatePhone, sanitizePhoneForLog } from '../validation.js';
-import { parseNaturalTime, createReminder } from '../../services/scheduling/reminder-scheduler.js';
+import { dispatchGuardedReminder } from '../../services/actions/index.js';
+import { parseNaturalTime } from '../../services/scheduling/reminder-scheduler.js';
 import { runContextTimeZone } from '../../utils/caller-time-zone.js';
 import { formatStoredLocalTime } from '../../utils/time-zone.js';
 import { getAppointmentFollowUpService } from '../../services/scheduling/appointment-followup.js';
@@ -579,7 +574,7 @@ export function createAppointmentTools() {
         }
 
         try {
-          await createReminder({
+          await dispatchGuardedReminder({
             userId,
             message: `⏰ Reminder: ${appointmentDescription}`,
             subject: `Appointment Reminder: ${appointmentDescription}`,
