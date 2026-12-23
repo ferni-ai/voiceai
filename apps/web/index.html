@@ -141,15 +141,8 @@
       rel="stylesheet"
     />
 
-    <!-- Voice Engine - Real-time communication SDK -->
-    <script src="/voice-engine.js"></script>
-    <script>
-      // Initialize voice engine
-      if (typeof LivekitClient !== 'undefined') {
-        window.LivekitClient = LivekitClient;
-        window.LiveKit = LivekitClient;
-      }
-    </script>
+    <!-- Voice Engine - Real-time communication SDK (deferred; aliased in src/index.ts before app boot) -->
+    <script src="/voice-engine.js" defer></script>
 
     <!-- Google Identity Services - One-Tap Sign-In -->
     <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -488,7 +481,7 @@
 
     <!-- Immersive 3D Zen Landing Experience - DISABLED (using ferni-website landing page instead) -->
 
-    <!-- GSAP CDN -->
+    <!-- GSAP CDN (non-deferred at end of body so Vite prod hoisted module entry always finds window.gsap) -->
     <script
       src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"
       crossorigin="anonymous"

@@ -22,6 +22,7 @@
  * Avatar audit item 11, "Prosody beats instead of a canned loop".
  */
 
+import { moodActing } from './mood-acting-hook.js';
 import { DURATION } from '../../config/animation-constants.js';
 import { audioService } from '../../services/audio.service.js';
 import { isMotionFlagOn } from '../../config/motion-flags.js';
@@ -121,6 +122,7 @@ function tick(): void {
     if (step.beat && allowed) {
       side = side === 1 ? -1 : 1;
       beat = { start: now, strength: step.strength, side };
+      moodActing.cue('beat', step.strength); // round 2 size when mood acting runs
     }
     if (step.phraseEnd) {
       window.dispatchEvent(new CustomEvent(AVATAR_PHRASE_END_EVENT, { detail: { at: now } }));

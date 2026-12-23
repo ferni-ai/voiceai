@@ -25,6 +25,7 @@ import { flagOn, type Env } from '../../config/env-flag.js';
 import type { FlagName } from '../../config/flag-manifest.js';
 import { personFlagOn } from '../../config/person-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import { inCallersWords } from '../domain/fact-source.js';
 import { buildProvenanceSpan, type ProvenanceSpan } from '../domain/provenance.js';
 import { isSingleValued, type FactAttribute } from '../facts/fact.js';
 import { proposeFact, type FactProposal, type ProposeResult } from './memory-writer.js';
@@ -71,18 +72,23 @@ const quoteSpan = (
     sessionId: string | null;
     turnId?: string;
     at?: Date;
+    /** The quote is the caller's own words in full (caller_asserted / user-correction). */
+    wholeQuote?: boolean;
   }
 ): ProvenanceSpan | undefined => {
   if (typeof quote !== 'string' || !quote.trim()) return undefined;
   const hasTurn = typeof opts.turnId === 'string' && opts.turnId.trim().length > 0;
+  const text = quote.trim();
+  const whole = opts.speaker === 'caller' && opts.wholeQuote === true;
   return buildProvenanceSpan({
     speaker: opts.speaker,
     sourceKind: 'backfill',
     utteredAt: (opts.at ?? new Date()).toISOString(),
-    kind: opts.speaker === 'caller' && hasTurn ? 'evidence' : 'claim',
+    kind: opts.speaker === 'caller' && (hasTurn || whole) ? 'evidence' : 'claim',
     sessionId: opts.sessionId,
     turnId: hasTurn ? opts.turnId!.trim() : null,
-    quote: quote.trim(),
+    ...(whole ? { charSpan: [0, text.length] as const } : {}),
+    quote: text,
   });
 };
 const opFor = (attribute: FactAttribute): 'add' | 'update' =>
@@ -104,33 +110,67 @@ const DYNAMIC_KEYS: ReadonlyArray<[RegExp, FactAttribute | 'contact' | 'now']> =
   [/^(goal|goals|aspiration)$/, 'goal'],
 ];
 
+/** The facts-store attribute for a dynamic_facts key ('contact'/'now' are never stored). */
+function attributeFor(slot: string, factType: unknown): FactAttribute | 'contact' | 'now' {
+  const known = DYNAMIC_KEYS.find(([re]) => re.test(slot))?.[1];
+  if (known) return known;
+  if (factType === 'preference') return 'preference';
+  return factType === 'event' ? 'event_state' : 'other';
+}
+
+/**
+ * The fact's provenance span. With ONE_STORE_FIDELITY, the caller's own words ("remember
+ * that...", a correction) are grounded caller evidence, so the writer stores them user_said.
+ */
+function spanOf(
+  doc: Record<string, unknown>,
+  fidelity: boolean,
+  sessionId: string | null,
+  at: Date | undefined
+): { theirWords: boolean; provenanceSpan: ProvenanceSpan | undefined } {
+  const theirWords = fidelity && inCallersWords(doc.source);
+  const quote = doc.quote ?? doc.sourceQuote ?? (theirWords && doc.value);
+  const speaker = theirWords ? 'caller' : 'system_inference';
+  const provenanceSpan = quoteSpan(quote, { speaker, sessionId, at, wholeQuote: theirWords });
+  return { theirWords, provenanceSpan };
+}
+
+/**
+ * When the fact started holding. ONE_STORE_FIDELITY: with no stated start, from when it was
+ * learned, so the writer can order a late arrival (a backfill) behind a newer value.
+ */
+function startOf(doc: Record<string, unknown>, fidelity: boolean): string | undefined {
+  const stated = isoString(doc.validAt);
+  return stated ?? (fidelity ? isoString(doc.extractedAt) : undefined);
+}
+
+/** Attributes whose value keeps the dynamic_facts key ("race: ran a 10k"). */
+const KEYED = new Set<string>(['other', 'event_state']);
+
 /** A dynamic_facts document (id `factId`) as written by deep extraction, as one facts-store op. */
 export function mapDynamicFact(
   doc: Record<string, unknown>,
   sessionId: string,
   factId: string,
-  relationship?: string
+  relationship?: string,
+  env: Env = process.env
 ): MappedFact {
   const { entityName, factType, value } = doc;
   const rawKey = typeof doc.key === 'string' ? doc.key : '';
   if (typeof entityName !== 'string' || typeof value !== 'string' || !rawKey) return noop('shape');
-  if (factType === 'event') return noop('event');
+  // ONE_STORE_FIDELITY: an event is kept as event_state (legacy recall serves events too)
+  const fidelity = flagOn('ONE_STORE_FIDELITY', env);
+  if (factType === 'event' && !fidelity) return noop('event');
   const subjectId = subjectOf(entityName, 'entity');
   if (!subjectId) return noop('subject');
   const slot = rawKey.toLowerCase().replace(/[^a-z0-9]+/g, '_');
-  let attribute: FactAttribute | 'contact' | 'now' =
-    DYNAMIC_KEYS.find(([re]) => re.test(slot))?.[1] ??
-    (factType === 'preference' ? 'preference' : 'other');
+  let attribute = attributeFor(slot, factType);
   if (attribute === 'contact' || attribute === 'now') return noop(attribute);
   if (attribute === 'relation' && subjectId === 'self') attribute = 'other';
   const at = isoOrUndefined(doc.extractedAt);
   const episodeId = key(sessionId) || null;
-  const provenanceSpan = quoteSpan(doc.quote ?? doc.sourceQuote, {
-    speaker: 'system_inference',
-    sessionId: episodeId,
-    at,
-  });
-  const validFrom = isoString(doc.validAt);
+  const { theirWords, provenanceSpan } = spanOf(doc, fidelity, episodeId, at);
+  const validFrom = startOf(doc, fidelity);
   const validTo = isoString(doc.invalidAt);
   const refId = key(factId);
   return {
@@ -138,9 +178,9 @@ export function mapDynamicFact(
     proposal: {
       subjectId,
       attribute,
-      value: attribute === 'other' ? `${rawKey.replace(/_/g, ' ')}: ${value}` : value,
+      value: KEYED.has(attribute) ? `${rawKey.replace(/_/g, ' ')}: ${value}` : value,
       source: 'dynamic_facts',
-      provenance: 'inferred',
+      provenance: theirWords ? 'user_said' : 'inferred',
       relationship: relationship ?? null,
       sourceKey: key(`${sessionId}:${factId}`),
       sourceEpisodeId: episodeId,
@@ -263,7 +303,7 @@ export async function dualWriteFacts(
   deps: DualWriteDeps
 ): Promise<Counts | null> {
   try {
-    const on = (flag: FlagName): Promise<boolean> =>
+    const on = async (flag: FlagName): Promise<boolean> =>
       deps.env ? Promise.resolve(flagOn(flag, deps.env)) : personFlagOn(userId, flag);
     const mapped = map();
     if (!userId || mapped.length === 0 || !(await on('FACTS_DUAL_WRITE'))) return null;
@@ -274,13 +314,18 @@ export async function dualWriteFacts(
     const db = deps.getDb();
     if (!db) return null;
     const propose = deps.propose ?? proposeFact;
+    // ONE_STORE_FIDELITY: write v2 claims, as the backfill does, so each copy keeps its
+    // sourceRefs and span (v1 documents drop both) and event_state is a valid attribute
+    const writeEnv: Env = (await on('ONE_STORE_FIDELITY'))
+      ? { MEMORY_FACTS: 'on', ONTOLOGY_CLAIM_V2: 'on' }
+      : { MEMORY_FACTS: 'on' };
     const counts: Counts = Object.fromEntries(OUTCOMES.map((o) => [o, 0]));
     for (const m of mapped.slice(0, MAX_PER_RUN)) {
       // One rejected fact never stops the rest.
       const r: ProposeResult | null | 'skipped' =
         m.op === 'noop'
           ? 'skipped'
-          : await propose(db, userId, m.proposal, { MEMORY_FACTS: 'on' }).catch(() => null);
+          : await propose(db, userId, m.proposal, writeEnv).catch(() => null);
       counts[r === 'skipped' ? r : !r ? 'failed' : r.ok ? r.op : 'refused']++;
     }
     log.info({ userId, extractor, ...counts }, 'FACTS_DUAL_WRITE');

@@ -15,6 +15,7 @@
  */
 import { t } from '../i18n/index.js';
 import { apiGet, apiPost } from '../utils/api.js';
+import { callerFacing } from '../utils/caller-facing-text.js';
 import { escapeAttr } from './contact-settings-phone.js';
 import { SECTION_ICONS } from './icons/hub-icons.js';
 import { escapeHtml } from './trust-dashboard-data.js';
@@ -90,7 +91,7 @@ function rowHtml(row: PromiseRow, now: Date): string {
   return `
     <li class="ferni-hub-promise" data-promise-id="${idAttr}" data-status="${attr(row.status)}">
       <div class="ferni-hub-promise-main">
-        <span class="ferni-hub-promise-text">${escapeHtml(row.text)}</span>
+        <span class="ferni-hub-promise-text">${escapeHtml(callerFacing(row.text))}</span>
         <span class="ferni-hub-promise-state">${escapeHtml(stateWords(row, now))}</span>
       </div>
       ${actions}

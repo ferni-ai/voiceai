@@ -31,9 +31,9 @@ const ctx = {
   sessionId: 's1',
   startedAt: new Date('2026-01-05T18:00:00Z'),
   turns: [
-    { role: 'user', content: 'Hey, could you call my brother?' },
+    { role: 'user', content: 'Could you ring my brother?' },
     { role: 'assistant', content: 'Sure, what is his name?' },
-    { role: 'user', content: 'His name is Pete.' },
+    { role: 'user', content: 'His name is Milo.' },
   ],
 };
 
@@ -49,7 +49,7 @@ function deps(env: Record<string, string>) {
   };
   const llm = async (p: string) => (
     prompts.push(p),
-    '[{"entityName":"Pete","factType":"relationship","key":"relation to user","value":"brother","confidence":0.9}]'
+    '[{"entityName":"Milo","factType":"relationship","key":"relation to user","value":"brother","confidence":0.9}]'
   );
   return { prompts, added, run: { env, store, llm } };
 }
@@ -63,8 +63,8 @@ describe('fact sweep after a call', () => {
   it("reads only the caller's lines and stores what it finds", async () => {
     const d = deps({ FACT_SWEEP: 'on' });
     expect(await sweepAfterCall(ctx, d.run)).toBe(1);
-    expect(d.added).toEqual(['Pete']);
-    expect(d.prompts[0]).toContain('- His name is Pete.');
+    expect(d.added).toEqual(['Milo']);
+    expect(d.prompts[0]).toContain('- His name is Milo.');
     expect(d.prompts[0]).not.toContain('what is his name');
   });
 
@@ -77,7 +77,7 @@ describe('fact sweep after a call', () => {
       { role: 'assistant', content: 'My buddies Theo and Max, we go way back.' },
       { role: 'system', content: 'Persona instructions never reach the sweep.' },
       { role: 'user', content: 'Theo and Max.' },
-      { role: 'user', content: 'My brother Pete is visiting next week.' },
+      { role: 'user', content: 'My brother Milo is visiting next week.' },
     ],
   };
   const found = JSON.stringify([
@@ -96,7 +96,7 @@ describe('fact sweep after a call', () => {
       confidence: 0.9,
     },
     {
-      entityName: 'Pete',
+      entityName: 'Milo',
       factType: 'event',
       key: 'visit',
       value: 'visiting next week',
@@ -108,7 +108,7 @@ describe('fact sweep after a call', () => {
     const d = deps({ FACT_SWEEP: 'on', FACT_SUBJECT_GUARD: 'on' });
     d.run.llm = async (p: string) => (d.prompts.push(p), found);
     expect(await sweepAfterCall(echoed, d.run)).toBe(3);
-    expect(d.added).toEqual(['User', 'Theo', 'Pete']);
+    expect(d.added).toEqual(['User', 'Theo', 'Milo']);
     expect(d.prompts[0]).toContain('are about the AI friend, never the caller');
     expect(d.prompts[0]).toContain(
       'The call:\nCaller: Who do you hang out with these days?\nAI friend: My buddies Theo and Max, we go way back.\nCaller: Theo and Max.'
@@ -120,7 +120,7 @@ describe('fact sweep after a call', () => {
     const d = deps({ FACT_SWEEP: 'on' });
     d.run.llm = async (p: string) => (d.prompts.push(p), found);
     expect(await sweepAfterCall(echoed, d.run)).toBe(3);
-    expect(d.added).toEqual(['User', 'Theo', 'Pete']);
+    expect(d.added).toEqual(['User', 'Theo', 'Milo']);
     expect(d.prompts[0]).not.toContain('about the AI friend, never the caller');
   });
 
@@ -162,7 +162,7 @@ describe('fact sweep privacy, validity, and dual-write parity (IM-02)', () => {
           confidence: 0.9,
         },
         {
-          entityName: 'Pete',
+          entityName: 'Milo',
           factType: 'relationship',
           key: 'relation to user',
           value: 'brother',
@@ -184,7 +184,7 @@ describe('fact sweep privacy, validity, and dual-write parity (IM-02)', () => {
     });
 
     expect(added).toBe(1);
-    expect(storedDocs.map((d) => d.data.entityName)).toEqual(['Pete']);
+    expect(storedDocs.map((d) => d.data.entityName)).toEqual(['Milo']);
     expect(prompts[0]).not.toContain('divorce mediation'); // forgotten stored facts stay out of prompts
     expect(dualWritten).toHaveLength(1);
     expect(JSON.stringify(dualWritten)).toContain('brother');

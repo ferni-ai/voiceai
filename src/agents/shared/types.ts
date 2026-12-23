@@ -100,8 +100,6 @@ export interface UserData {
   wasInterrupted?: boolean;
   /** Type of interrupt: 'hard' (wait/stop) or 'soft' (just started talking) */
   interruptType?: 'hard' | 'soft';
-  /** Pending trailing SSML to inject before cut (graceful interrupt) */
-  pendingTrailingSsml?: string;
 
   // Voice emotion tracking
   voiceEmotion?: VoiceEmotionResult;

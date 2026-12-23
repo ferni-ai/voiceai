@@ -110,7 +110,7 @@ export interface PracticeSuggestionFromPattern {
 /**
  * Convert practice frequency to iCal RRULE format
  */
-export function frequencyToRRule(frequency: PracticeFrequency): string {
+function frequencyToRRule(frequency: PracticeFrequency): string {
   switch (frequency) {
     case 'daily':
       return 'FREQ=DAILY';

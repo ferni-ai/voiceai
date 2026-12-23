@@ -19,6 +19,10 @@ import { hasActiveGroupGuest } from '../group-conversation/group-hearing.js';
 // eslint-disable-next-line no-restricted-imports -- ESM NodeNext has no path aliases
 import type { HumanAgencySignals } from '../../services/mccl-agency/index.js';
 import { getOpenCommitments, type TrackedCommitment } from './commitment-verifier.js';
+import {
+  buildCrossDomainPatternHint,
+  crossDomainPatternHintOn,
+} from './cross-domain-pattern-hint.js';
 import { buildEarnedPushbackNote, earnedPushbackCoachingOn } from './earned-pushback-note.js';
 import type { LiveCallBehaviorsInput } from './live-call-behaviors.js';
 import { isVoiceprintNonOwnerActive } from './room-voiceprint-tracker.js';
@@ -38,6 +42,7 @@ const briefingsBySessionId = new Map<string, PrefetchEntry>();
 
 export interface PrefetchSources {
   readonly getEvents?: (userId: string) => CalendarEvent[];
+  readonly getDayEvents?: (userId: string) => CalendarEvent[];
   readonly getCommitments?: (userId: string) => TrackedCommitment[];
   readonly nowMs?: number;
   readonly agencySignalsOverride?: HumanAgencySignals;
@@ -80,6 +85,25 @@ function buildPreRingBriefing(
     }
   }
 
+  if (crossDomainPatternHintOn(env)) {
+    let events24h: CalendarEvent[] = [];
+    try {
+      const loadDay =
+        sources.getDayEvents ?? sources.getEvents ?? ((uid: string) => getUpcomingEvents(uid, 24));
+      events24h = loadDay(userId);
+    } catch {
+      // Fail open if calendar store isn't available
+    }
+    const hint = buildCrossDomainPatternHint({
+      userId,
+      events24h,
+      commitments: allCommitments,
+      nowMs,
+      env,
+    });
+    if (hint) parts.push(hint);
+  }
+
   const pushback = buildEarnedPushbackNote({
     commitments: allCommitments,
     nowMs,
@@ -106,7 +130,12 @@ export function installPreRingPrefetch(
   env: Env = process.env,
   sources: PrefetchSources = {}
 ): (() => void) | null {
-  if ((!preRingPrefetchOn(env) && !earnedPushbackCoachingOn(env)) || !input.userId) return null;
+  if (
+    (!preRingPrefetchOn(env) && !earnedPushbackCoachingOn(env) && !crossDomainPatternHintOn(env)) ||
+    !input.userId
+  ) {
+    return null;
+  }
   const briefing = buildPreRingBriefing(input.userId, env, sources);
   const entry: PrefetchEntry = { briefing, consumed: false };
   briefingsBySessionId.set(input.sessionId, entry);
