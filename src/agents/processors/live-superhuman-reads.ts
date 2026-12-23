@@ -23,7 +23,7 @@ import { flagOn } from '../../config/env-flag.js';
 import type { RecallTriggerResult } from '../../intelligence/triggers/recall-trigger-engine.js';
 import { claimProactiveSlot, peekProactiveSlot } from '../../memory/index.js';
 import type { JoyAmplificationResult, JoyMemoryPool } from '../../memory/index.js';
-import type { LiveSuperhumanContext } from './live-superhuman-injections.js';
+import type { LiveSuperhumanContext, LiveSuperhumanResult } from './live-superhuman-injections.js';
 
 export interface LiveSuperhumanReads {
   semantic: Promise<string | null>;
@@ -148,9 +148,9 @@ async function loadEmotionalTrajectoryAsync(
 
 /**
  * Load recall triggers (Phase 10, S5).
- * With PROACTIVE_BUDGET on, a surfacing trigger takes the call's one proactive slot
- * (PROACTIVE_PER_CALL_MAX = 1) and records the engine's per-trigger cooldown. Off, the
- * read is unchanged: no slot, and no cooldown recorded.
+ * With PROACTIVE_BUDGET on, the read surfaces nothing while the call's one proactive slot is
+ * taken or held for safety. It spends neither the slot nor the trigger's cooldown: the builder
+ * may miss its time budget, so only spendSurfacedRecall, on a result the turn uses, does.
  */
 async function loadRecallTriggersAsync(
   ctx: LiveSuperhumanContext
@@ -170,13 +170,39 @@ async function loadRecallTriggersAsync(
       mentionedEntities: ctx.analysis.topics?.detected || [],
       turnNumber: ctx.turnCount,
     });
-    if (budgetOn && result?.shouldSurface && result.bestTrigger) {
-      if (ctx.sessionId && !claimProactiveSlot(ctx.sessionId, 'recall-trigger').ok) return null;
-      mod.recordTriggerSurfaced(result.bestTrigger.id);
-    }
     return result;
   } catch {
     return null;
+  }
+}
+
+/** The category of the recall line; its `source` names the trigger behind it. */
+const RECALL = 'superhuman_recall';
+
+/**
+ * Spend the call's proactive slot and the trigger's 24 h cooldown on a recall trigger the turn
+ * uses. The turn runs it on the builder's result after the builder's time budget: a builder
+ * that missed it or threw gave its fallback, which has no recall line, so nothing is spent.
+ * A slot already taken or held for safety (a crisis read in flight, crisis risk on the call)
+ * drops the recall line. No session: surfaced without a slot, as before. Flag off: unchanged.
+ */
+export async function spendSurfacedRecall(
+  result: LiveSuperhumanResult,
+  sessionId: string | undefined
+): Promise<LiveSuperhumanResult> {
+  const triggerId = result.injections.find((i) => i.category === RECALL)?.source;
+  if (!triggerId || !flagOn('PROACTIVE_BUDGET')) return result;
+  const withoutRecall = {
+    ...result,
+    injections: result.injections.filter((i) => i.category !== RECALL),
+  };
+  try {
+    if (sessionId && !claimProactiveSlot(sessionId, 'recall-trigger').ok) return withoutRecall;
+    const mod = await import('../../intelligence/triggers/recall-trigger-engine.js');
+    mod.recordTriggerSurfaced(triggerId);
+    return result;
+  } catch {
+    return withoutRecall;
   }
 }
 

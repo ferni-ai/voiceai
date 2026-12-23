@@ -2,9 +2,11 @@
  * Recall triggers under the per-call proactive budget (live-superhuman-reads.ts).
  *
  * With PROACTIVE_BUDGET off the read is what it was before the budget: no slot is touched, and
- * the engine's 24 h per-trigger cooldown is never recorded. With the flag on, a surfacing trigger
- * takes the call's one proactive slot and records its cooldown; a held slot surfaces nothing.
- * The budget is the real one; only the trigger engine is a fake.
+ * the engine's 24 h per-trigger cooldown is never recorded. With the flag on, a held slot or
+ * crisis risk on the call surfaces nothing, and the read itself spends neither the slot nor the
+ * cooldown: the builder may miss its time budget, so the turn spends them on a result it uses
+ * (spendSurfacedRecall; its callers are pinned in live-superhuman-recall-spend-caller.test.ts).
+ * The budget and the crisis risk are the real ones; only the trigger engine is a fake.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -24,7 +26,9 @@ vi.mock('../../../memory/index.js', async () => {
 
 const memory = await import('../../../memory/index.js');
 const budget = await import('../../../memory/recall/proactive-budget.js');
-const { startLiveSuperhumanReads } = await import('../live-superhuman-reads.js');
+const risk = await import('../../../services/safety/crisis-call-risk.js');
+const { spendSurfacedRecall, startLiveSuperhumanReads } =
+  await import('../live-superhuman-reads.js');
 
 /** A trigger the engine wants surfaced. */
 const SURFACING = {
@@ -54,6 +58,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.clearAllMocks();
   budget.clearProactiveSlots();
+  risk.resetCrisisCallRisk();
 });
 
 describe('recall triggers with PROACTIVE_BUDGET off', () => {
@@ -83,13 +88,14 @@ describe('recall triggers with PROACTIVE_BUDGET on', () => {
     vi.stubEnv('PROACTIVE_BUDGET', 'on');
   });
 
-  it('with the slot free, surfaces once, takes the slot and records the cooldown', async () => {
+  it('with the slot free, surfaces but spends nothing: no slot taken, no cooldown', async () => {
     expect(budget.peekProactiveSlot('call-free')).toBeUndefined();
 
     await expect(recallFor('call-free')).resolves.toBe(SURFACING);
 
-    expect(budget.peekProactiveSlot('call-free')).toBe('recall-trigger');
-    expect(recordTriggerSurfaced.mock.calls).toEqual([['trigger-anniversary-1']]);
+    expect(budget.peekProactiveSlot('call-free')).toBeUndefined();
+    expect(memory.claimProactiveSlot).not.toHaveBeenCalled();
+    expect(recordTriggerSurfaced).not.toHaveBeenCalled();
   });
 
   it('with the slot held, surfaces nothing, reads no triggers and records nothing', async () => {
@@ -101,12 +107,111 @@ describe('recall triggers with PROACTIVE_BUDGET on', () => {
     expect(recordTriggerSurfaced).not.toHaveBeenCalled();
   });
 
-  it('takes one slot per call: a second surfacing trigger on the same call is dropped', async () => {
-    await expect(recallFor('call-once')).resolves.toBe(SURFACING);
+  it('with crisis risk on the call, surfaces nothing: no claim, no cooldown', async () => {
+    risk.noteCrisisRisk('call-risk');
 
-    await expect(recallFor('call-once')).resolves.toBeNull();
+    await expect(recallFor('call-risk')).resolves.toBeNull();
 
-    expect(recordTriggerSurfaced).toHaveBeenCalledTimes(1);
-    expect(budget.peekProactiveSlot('call-once')).toBe('recall-trigger');
+    expect(detectRecallTriggers).not.toHaveBeenCalled();
+    expect(memory.claimProactiveSlot).not.toHaveBeenCalled();
+    expect(recordTriggerSurfaced).not.toHaveBeenCalled();
+    expect(budget.peekProactiveSlot('call-risk')).toBe('safety');
+  });
+});
+
+const RECALL_LINE = {
+  category: 'superhuman_recall',
+  content: 'recall',
+  priority: 80,
+  source: 'trigger-anniversary-1',
+} as const;
+const OTHER_LINE = { category: 'superhuman_joy', content: 'joy', priority: 71 } as const;
+
+/** A builder result that surfaced trigger-anniversary-1. */
+function surfaced(): Parameters<typeof spendSurfacedRecall>[0] {
+  return {
+    injections: [RECALL_LINE, OTHER_LINE],
+    signals: {
+      commitmentDetected: false,
+      valuesConflict: false,
+      capacityWarning: false,
+      insideJokeOpportunity: false,
+      voiceDistressDetected: false,
+      predictiveInsight: false,
+    },
+    processingTimeMs: 3,
+  };
+}
+
+describe('spendSurfacedRecall: the turn spends a recall trigger it uses', () => {
+  it('flag off: the result is unchanged and nothing is spent', async () => {
+    vi.stubEnv('PROACTIVE_BUDGET', 'off');
+    const result = surfaced();
+
+    await expect(spendSurfacedRecall(result, 'call-off')).resolves.toBe(result);
+
+    expect(memory.claimProactiveSlot).not.toHaveBeenCalled();
+    expect(recordTriggerSurfaced).not.toHaveBeenCalled();
+  });
+
+  describe('flag on', () => {
+    beforeEach(() => {
+      vi.stubEnv('PROACTIVE_BUDGET', 'on');
+    });
+
+    it('a free slot: the recall line stays, the slot is taken and the cooldown recorded', async () => {
+      const spent = await spendSurfacedRecall(surfaced(), 'call-spend');
+
+      expect(spent.injections).toEqual([RECALL_LINE, OTHER_LINE]);
+      expect(budget.peekProactiveSlot('call-spend')).toBe('recall-trigger');
+      expect(recordTriggerSurfaced.mock.calls).toEqual([['trigger-anniversary-1']]);
+    });
+
+    it('one slot per call: a second trigger on the same call is dropped, not recorded', async () => {
+      await spendSurfacedRecall(surfaced(), 'call-once');
+
+      const second = await spendSurfacedRecall(surfaced(), 'call-once');
+
+      expect(second.injections).toEqual([OTHER_LINE]);
+      expect(recordTriggerSurfaced).toHaveBeenCalledTimes(1);
+    });
+
+    it('crisis risk noted after the read: the recall line is dropped, no claim, no cooldown', async () => {
+      risk.noteCrisisRisk('call-late-risk');
+
+      const spent = await spendSurfacedRecall(surfaced(), 'call-late-risk');
+
+      expect(spent.injections).toEqual([OTHER_LINE]);
+      expect(budget.peekProactiveSlot('call-late-risk')).toBe('safety');
+      expect(recordTriggerSurfaced).not.toHaveBeenCalled();
+    });
+
+    it('no session: surfaced and its cooldown recorded, with no slot claimed', async () => {
+      const spent = await spendSurfacedRecall(surfaced(), undefined);
+
+      expect(spent.injections).toEqual([RECALL_LINE, OTHER_LINE]);
+      expect(memory.claimProactiveSlot).not.toHaveBeenCalled();
+      expect(recordTriggerSurfaced.mock.calls).toEqual([['trigger-anniversary-1']]);
+    });
+
+    it('a cooldown that cannot be recorded drops the recall line', async () => {
+      recordTriggerSurfaced.mockImplementationOnce(() => {
+        throw new Error('store down');
+      });
+
+      const spent = await spendSurfacedRecall(surfaced(), 'call-store-down');
+
+      expect(spent.injections).toEqual([OTHER_LINE]);
+      expect(recordTriggerSurfaced).toHaveBeenCalledTimes(1);
+    });
+
+    it('a result with no recall line (the fallback) spends nothing', async () => {
+      const fallback = { ...surfaced(), injections: [OTHER_LINE] };
+
+      await expect(spendSurfacedRecall(fallback, 'call-fallback')).resolves.toBe(fallback);
+
+      expect(budget.peekProactiveSlot('call-fallback')).toBeUndefined();
+      expect(recordTriggerSurfaced).not.toHaveBeenCalled();
+    });
   });
 });

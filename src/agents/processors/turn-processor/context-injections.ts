@@ -53,7 +53,7 @@ import {
 } from '../injection-builders/index.js';
 
 import { buildLiveSuperhumanInjections } from '../live-superhuman-injections.js';
-
+import { spendSurfacedRecall } from '../live-superhuman-reads.js';
 import {
   getMemoryInjection,
 } from '../../../intelligence/memory-intelligence/turn-processor-integration.js';
@@ -426,7 +426,7 @@ export async function buildContextInjections(
             IMPORTANT_TIMEOUT_MS,
             superhumanFallback,
             'live-superhuman'
-          ),
+          ).then(async (result) => spendSurfacedRecall(result, services.sessionId)),
         superhumanFallback
       ),
       withTimeout(
