@@ -45,9 +45,6 @@ export interface TurnSpanStitchInput {
   readonly cacheHitPct?: number | null;
   readonly toolCount?: number | null;
   readonly toolErrorCount?: number | null;
-  readonly perceptualMos?: number | null;
-  readonly rttMs?: number | null;
-  readonly packetLossBps?: number | null;
   readonly isPreemptive?: boolean;
   readonly isInterrupted?: boolean;
   readonly rustTiming?: RustStageTimingDelta | null;
@@ -109,13 +106,6 @@ function stageSpecificAttributes(
   }
   if (kind === 'tool_exec') {
     return { toolCount: opt(input.toolCount), toolErrorCount: opt(input.toolErrorCount) };
-  }
-  if (kind === 'livekit_wire_push' || kind === 'stt_final') {
-    return {
-      perceptualMos: opt(input.perceptualMos),
-      rttMs: opt(input.rttMs),
-      packetLossBps: opt(input.packetLossBps),
-    };
   }
   if ((kind === 'rust_dsp_pre_stt' || kind === 'rust_dsp_post_tts') && rust) {
     return { audioFrameCount: rust.frameCount };

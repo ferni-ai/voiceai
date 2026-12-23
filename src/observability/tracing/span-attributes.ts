@@ -68,9 +68,6 @@ export interface VoiceSpanAttributes {
   readonly cacheHitPct?: number;
   readonly toolCount?: number;
   readonly toolErrorCount?: number;
-  readonly perceptualMos?: number;
-  readonly rttMs?: number;
-  readonly packetLossBps?: number;
   readonly retryCount?: number;
   readonly jitterBufferMs?: number;
   readonly underrunCount?: number;
@@ -100,9 +97,6 @@ const NUMERIC_KEYS = new Set([
   'cacheHitPct',
   'toolCount',
   'toolErrorCount',
-  'perceptualMos',
-  'rttMs',
-  'packetLossBps',
   'retryCount',
   'jitterBufferMs',
   'underrunCount',

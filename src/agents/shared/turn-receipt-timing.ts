@@ -15,8 +15,6 @@
  * @module agents/shared/turn-receipt-timing
  */
 import { flagOn } from '../../config/env-flag.js';
-// eslint-disable-next-line no-restricted-imports -- ESM NodeNext has no path aliases
-import { getWebRtcQualitySummary } from '../../services/analytics/webrtc-quality-store.js';
 import type { GatewayHolds } from '../../speech/tts-gateway/first-audio-observer.js';
 import type { TurnHoldKind, TurnTimingKind } from '../../speech/output-control/turn-timing.js';
 import type { TurnSpanDurations } from '../../observability/tracing/outbound-trace-headers.js';
@@ -198,6 +196,7 @@ function toolExecTotalMs(execMs: Readonly<Record<string, number>> | undefined): 
   return found ? Math.round(total) : undefined;
 }
 
+/** VOICE_TRACE_TOOL_SPANS=on: the turn's summed tool time, tool counts and prompt cache-hit percent. */
 function spanEnrichmentFields(
   receipt: ReceiptSpanSummary,
   env?: Record<string, string | undefined>
@@ -206,27 +205,19 @@ function spanEnrichmentFields(
   readonly cacheHitPct?: number;
   readonly toolCount?: number;
   readonly toolErrorCount?: number;
-  readonly perceptualMos?: number;
-  readonly rttMs?: number;
-  readonly packetLossBps?: number;
 } {
-  if (!flagOn('VOICE_TRACE_TOOL_MOS_SPANS', env)) return {};
-  const rtc = getWebRtcQualitySummary();
+  if (!flagOn('VOICE_TRACE_TOOL_SPANS', env)) return {};
   const toolExecMs = toolExecTotalMs(receipt.tools?.execMs);
   const { tokens } = receipt;
   const cacheHitPct =
     tokens && tokens.prompt > 0
       ? Math.min(100, Math.round((Math.max(0, tokens.promptCached) / tokens.prompt) * 100))
       : undefined;
-  const loss = rtc.avgPacketLossRate;
   return {
     toolExecMs,
     cacheHitPct,
     toolCount: toolExecMs !== undefined ? (receipt.tools?.called?.length ?? 0) : undefined,
     toolErrorCount: toolExecMs !== undefined ? (receipt.tools?.errors ?? 0) : undefined,
-    perceptualMos: rtc.avgEstimatedMos ?? undefined,
-    rttMs: rtc.p95RttMs ?? undefined,
-    packetLossBps: loss !== null ? Math.round(loss * 10_000) : undefined,
   };
 }
 
@@ -255,9 +246,6 @@ export function stitchReceiptSpans(
     cacheHitPct: extra.cacheHitPct,
     toolCount: extra.toolCount,
     toolErrorCount: extra.toolErrorCount,
-    perceptualMos: extra.perceptualMos,
-    rttMs: extra.rttMs,
-    packetLossBps: extra.packetLossBps,
     isPreemptive: receipt.preemptive === 'reused',
     isInterrupted: receipt.reply?.interrupted ?? false,
     env,
