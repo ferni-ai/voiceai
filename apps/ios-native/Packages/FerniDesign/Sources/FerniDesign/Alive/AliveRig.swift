@@ -40,6 +40,8 @@ public final class AliveRig {
     public var reading = false
     /// Feature gate mirroring ALIVE_GUEST_REACTIONS (off by default for strict parity).
     public var guestReactionsEnabled = false
+    /// Avatar scale follows the live voice level (`IOS_AUDIO_ENVELOPE_SPRING`, off by default).
+    public var audioEnvelopeSpringEnabled = false
     /// True while the caller is actively speaking (damps musical sway and drops guest reactions).
     public var isUserSpeaking = false
     /// True when crisis, playful-sound, or celebration suppression is active.
@@ -49,10 +51,10 @@ public final class AliveRig {
 
     // MARK: State
 
-    public private(set) var persona: WindowPersona
-    public private(set) var guestPersona: WindowPersona?
+    public internal(set) var persona: WindowPersona
+    public internal(set) var guestPersona: WindowPersona?
     /// Cues for the app (sound, haptics) since the last frame.
-    public private(set) var cues: [KeyedCue] = []
+    public internal(set) var cues: [KeyedCue] = []
     /// Target envelope for BPM/2 musical sway (`1` when active, snaps to `0` on speech/suppression).
     public private(set) var musicSwayTarget: Double = 0
     /// Current smoothly damped musical sway envelope (`0...1`, damps to `0` within 120 ms).
@@ -82,18 +84,20 @@ public final class AliveRig {
 
     var s: [RigSpring]
     var g = Guest()
-    private var time = 0.0
+    var time = 0.0
     private var rng: SplitMix
     private var env = 0.0, lastOnset = -1.0
+    private(set) var audioSpring = AudioEnvelopeSpring()
     private var blink = 0.0, blinkFrom = 0.0, blinkPlan: [(at: Double, dur: Double, to: Double)] = [], blinkSeg: (at: Double, dur: Double, to: Double)?
     private var nextBlink = 2.5, nextSaccade = 0.0, nextNod = 0.0
     private var gazeTarget = SIMD2<Double>(0, 0)
     private var overlay: (id: String, until: Double)?
     private var keyed: (moment: KeyedMoment, start: Double, fired: Int)?
-    private var handoff: Handoff?
-    private var guestReaction: (kind: GuestReaction, start: Double, end: Double)?
+    var handoff: Handoff?
+    var queuedHandoff: WindowPersona?
+    var guestReaction: (kind: GuestReaction, start: Double, end: Double)?
     private var musicPhase = 0.0
-    private var bodyFrom: SIMD3<Float>, bodyTo: SIMD3<Float>, glowFrom: SIMD3<Float>, glowTo: SIMD3<Float>, colourT = 1.0
+    var bodyFrom: SIMD3<Float>, bodyTo: SIMD3<Float>, glowFrom: SIMD3<Float>, glowTo: SIMD3<Float>, colourT = 1.0
 
     struct Guest {
         var x = RigSpring(2.9, k: 90, d: 12), y = RigSpring(-0.45, k: 90, d: 12), s = RigSpring(0.46, k: 120, d: 14)
@@ -143,22 +147,6 @@ public final class AliveRig {
         keyed = (moment, time, 0)
     }
 
-    /// The family table: `to` peeks in, they greet, swap places, and `to`
-    /// takes the call while the one before waits small in the corner.
-    public func handOff(to: WindowPersona) {
-        guard to != persona, handoff == nil else { return }
-        guestReaction = nil
-        let fromCorner = guestPersona == to
-        if !fromCorner {
-            guestPersona = to
-            g = Guest()
-            g.x.x = 2.6; g.y.x = -0.62; g.s.x = 0.42
-            g.x.t = 1.25; g.y.t = -0.62; g.s.t = 0.42
-        }
-        handoff = Handoff(to: to, from: persona, start: time, fromCorner: fromCorner)
-        flash("intrigued", seconds: 0.1)
-    }
-
     /// Triggers a silent comedic reaction on the corner teammate. Clean no-op
     /// when ALIVE_GUEST_REACTIONS is off, no guest is present, a handoff is active,
     /// or the rig is suppressed / caller is speaking / Reduce Motion is enabled.
@@ -195,6 +183,7 @@ public final class AliveRig {
 
     /// The teammate in the corner steps out (the call ended).
     public func dismissGuest() {
+        queuedHandoff = nil
         guard guestPersona != nil, handoff == nil else { return }
         guestReaction = nil
         g.x.t = -2.8
@@ -204,6 +193,7 @@ public final class AliveRig {
     /// Persona without staging (first appearance, outside a call): a colour
     /// crossfade, or at once.
     public func show(_ persona: WindowPersona, animated: Bool = true) {
+        queuedHandoff = nil
         guard persona != self.persona, handoff == nil else { return }
         self.persona = persona
         let c = Self.colours(persona)
@@ -277,7 +267,7 @@ public final class AliveRig {
     /// Once a session, after 20 s at rest with no touch, a firefly wanders by
     /// for seven seconds and Ferni watches it.
     private func stepFirefly() -> SIMD4<Float> {
-        if activity != .idle || reduceMotion {
+        if activity != .idle || reduceMotion || isSuppressed {
             if fireflyStart != nil { fireflyStart = nil; fireflyDone = true }
             quietSince = max(quietSince, time)
             return .zero
@@ -299,7 +289,7 @@ public final class AliveRig {
     /// while the expression itself sparkles. None under Reduce Motion.
     private func stepParticles(_ face: Face, dt: Double) {
         sparks.removeAll { $0.kind == .firefly || time - $0.born > $0.life }
-        guard !reduceMotion else { sparks.removeAll(); particles = []; return }
+        guard !reduceMotion, !isSuppressed else { sparks.removeAll(); particles = []; return }
         func burst(_ kind: Particle.Kind, _ n: Int) {
             for _ in 0..<n {
                 let a = rng.range(0, 2 * .pi), r = rng.range(1.05, 1.3)
@@ -363,7 +353,18 @@ public final class AliveRig {
         }
 
         let breathing = still ? 0 : breath(face) * m
+        let audioScaleDelta = audioEnvelopeSpringEnabled
+            ? audioSpring.step(
+                voiceLevel: Double(voiceLevel),
+                dt: dt,
+                isSpeaking: activity == .speaking,
+                reduceMotion: reduceMotion || still,
+                isSuppressed: isSuppressed
+            ).scaleDelta
+            : 0
         stepMusicSway(dt, m: m)
+        // apply(face:) already set the face's scale; the voice spring only adds to it.
+        self[.scale].t += audioScaleDelta
         self[.squash].t = face.squash + breathing + env * 0.04 * m + musicSwaySquash
         if musicSwayRoll != 0 { self[.roll].t += musicSwayRoll }
         self[.posY].t = face.posY + (still ? 0 : sin(now * 1.05) * 0.03 * m) + env * 0.02 * m
@@ -444,49 +445,7 @@ public final class AliveRig {
         }
     }
 
-    // MARK: The family table
-
-    private func stepHandoff(m: Double) {
-        guard var h = handoff else { return }
-        let t = (time - h.start) / tempo
-        // A new teammate peeks in from the side with two hops; one already in the corner just turns.
-        if h.done == 0 {
-            if h.fromCorner { h.done = 2 } else if t >= 0.22 { g.sq.v += 3.4 * m; g.y.v += 2.2 * m; cues.append(.hop); h.done = 1 }
-        }
-        if h.done == 1, t >= 0.52 { g.sq.v += 3.4 * m; g.y.v += 2.2 * m; cues.append(.hop); h.done = 2 }
-        if h.done == 2, t >= 0.9 {                                           // they greet each other
-            flash("happy", seconds: 1)
-            self[.roll].v += 1.4 * m * (g.x.x - self[.stageX].x >= 0 ? 1 : -1)
-            g.arch.t = 0.6; g.sq.v += 2.6 * m
-            cues.append(.arrivalChime)
-            h.done = 3
-        }
-        if h.done == 3, t >= 1.45 {                                          // swap places
-            g.x.t = 0.35; g.y.t = 0; g.s.t = 1; g.y.v += 3 * m; g.sq.v += 3 * m; g.arch.t = 0
-            self[.stageX].t = -1.2; self[.stageY].t = -0.62; self[.stageS].t = 0.42; self[.posY].v += 2 * m
-            cues.append(.whoosh)
-            h.done = 4
-        }
-        if h.done == 4, t >= 2.15 {                                          // hand over the role mid-flight
-            func swap(_ a: Ch, _ b: WritableKeyPath<Guest, RigSpring>) {
-                let (x, v) = (self[a].x, self[a].v)
-                self[a].x = g[keyPath: b].x; self[a].v = g[keyPath: b].v
-                g[keyPath: b].x = x; g[keyPath: b].v = v
-            }
-            swap(.stageX, \.x); swap(.stageY, \.y); swap(.stageS, \.s)
-            self[.stageX].t = 0; self[.stageY].t = 0; self[.stageS].t = 1
-            g.x.t = -1.2; g.y.t = -0.62; g.s.t = 0.42
-            let c = Self.colours(h.to)
-            (bodyFrom, bodyTo, glowFrom, glowTo, colourT) = (c.body, c.body, c.glow, c.glow, 1)
-            guestPersona = h.from
-            persona = h.to
-            flash("happy", seconds: 0.9)
-            cues.append(.sparkle)
-            handoff = nil
-            return
-        }
-        handoff = h
-    }
+    // MARK: The family table (see AliveRig+Handoff.swift)
 
     private func stepMusicSway(_ dt: Double, m: Double) {
         guard guestReactionsEnabled else {

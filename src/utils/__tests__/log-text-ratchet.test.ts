@@ -53,10 +53,7 @@ const NOT_ANYONES_WORDS: Record<string, number> = {
  * edits elsewhere in a file don't move it. Never move one of these to NOT_ANYONES_WORDS.
  */
 const PENDING_3215B: Record<string, string[]> = {
-  'src/agents/processors/injection-builders/trust-builders.ts': [
-    'description: trustContext.celebrationOpportunity.win.description',
-    'topic: vuln.topic',
-  ],
+  'src/agents/processors/injection-builders/trust-builders.ts': ['topic: vuln.topic'],
   'src/agents/processors/turn-processor/process-turn.ts': ['topic: reflectionMoment.topic'],
   'src/api/habit-routes.ts': ['name: habit.name'],
   'src/conversation/curiosity-engine.ts': ['detail: detail.content'],
@@ -96,17 +93,8 @@ const PENDING_3215B: Record<string, string[]> = {
   'src/services/goal-outreach-integration.ts': ['title: goal.title'],
   'src/services/identity/google-calendar-oauth.ts': ['summary: event.summary'],
   'src/services/outreach/context-aggregator.ts': [
-    'description: win.description',
     'description: struggle.description',
     'topics: conversation.topics',
-  ],
-  'src/services/outreach/conversation-extractor.ts': [
-    'event: event.description',
-    'extraction.topics.slice(',
-    'milestone: milestone.description',
-    'progress: milestone.description',
-    'anniversary: milestone.description',
-    'count: milestone.description',
   ],
   'src/services/outreach/superhuman-outreach-bridge.ts': [
     'commitment: commitment.summary',

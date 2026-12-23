@@ -33,7 +33,7 @@ interface CompositeIndex {
 
 /**
  * Declared only because johnb-2025 holds their indexes (#2107 mirrored all 211 live ones, so a
- * forced index deploy can't delete them): other apps on the shared project, plus two of Ferni's
+ * forced index deploy can't delete them): other apps on the shared project, plus three of Ferni's
  * old names. Drop an entry with its index; the test fails while a listed name is used in src.
  */
 const NOT_FERNI_COLLECTIONS = [
@@ -65,6 +65,8 @@ const NOT_FERNI_COLLECTIONS = [
   'impact_snapshots',
   'leads',
   'local_market_pages',
+  // Legacy collection whose dead writer (meeting-followup-automation.ts) was purged; keep index until retention is decided
+  'meeting_outcomes',
   'meeting_preps',
   'metric_anomalies',
   'nurture_sequences',
@@ -88,6 +90,8 @@ const NOT_FERNI_COLLECTIONS = [
   // Ferni's old names; the code moved to family_checkin_calls and developer_mcp_servers.
   'proactive_checkin_calls',
   'mcp_servers',
+  // Ferni's retired outreach template feedback; its only reader was deleted, prod keeps the index.
+  'outreach_feedback',
 ];
 
 /**

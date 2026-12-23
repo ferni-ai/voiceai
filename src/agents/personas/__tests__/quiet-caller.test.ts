@@ -9,7 +9,7 @@ import { callerMove, rngFor, turnShapeFor } from '../turn-shape.js';
 const CANDOR_LINE = /if something they said is wrong, or a plan looks like a real mistake/;
 const THINK_ALOUD_LINE = /Work it out aloud/;
 
-/** Seth's dev call, 2026-10-11, up to the turn that got the lecture. */
+/** A dev call, up to the turn that got the lecture. */
 function sethCall(): llm.ChatContext {
   const ctx = llm.ChatContext.empty();
   ctx.addMessage({ role: 'assistant', content: 'Hey Seth, still feeling that quiet Sunday vibe?' });

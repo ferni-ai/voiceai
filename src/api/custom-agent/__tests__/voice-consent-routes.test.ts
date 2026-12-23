@@ -51,6 +51,10 @@ function deps(): VoiceConsentDeps {
         return outcome;
       },
       markVerified: async () => undefined,
+      sampleRefusal: async () => 'no_consent',
+      attachUpload: async () => undefined,
+      spendOnClone: async () => 'no_consent',
+      releaseClone: async () => undefined,
     },
     transcribe: vi.fn(async () => 'my name is someone else'),
     now: () => Date.UTC(2026, 11, 12, 15),

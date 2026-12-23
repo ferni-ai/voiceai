@@ -54,6 +54,7 @@ const SCHEDULING =
   'a scheduling store: a dev job runner reading it would text the person a second time';
 const OTHERS = "other people's identifiers or words, not the person's own";
 const DEVICE = 'a linked device or account (ids, webhook URLs, sync state): dev could act on it';
+const CRISIS = 'crisis records stay in prod';
 
 /** Stores in ERASED_STORES that are not copied (labels as storeLabel writes them). */
 export const EXCLUDED_STORES: Readonly<Record<string, string>> = {
@@ -87,6 +88,7 @@ export const EXCLUDED_STORES: Readonly<Record<string, string>> = {
   'holder_verification_sends/{uid}': 'a send-rate counter: throttles dev verification texts',
   'sms_rate_limits/{uid}': 'a send-rate counter: throttles dev SMS replies and reminder cooldowns',
   'call_capture_consent/{uid}': "consent to keep the person's prod calls, never a dev call's",
+  'gdpr_exports[userId]': 'a finished export kept for a day: a second copy of everything above',
   'outreach_profiles/{uid}': SCHEDULING,
   'outreach_context/{uid}': SCHEDULING,
   'outreach_history/{uid}': SCHEDULING,
@@ -112,6 +114,9 @@ export const EXCLUDED_STORES: Readonly<Record<string, string>> = {
   'consent[asks.{uid}]': `${OTHERS}: a contact's own consent record`,
   'guest_invites[uid]': `${OTHERS}: invites to a guest, keyed to her phone`,
   'user_projects[userId]': `${OTHERS}: project tasks may carry collaborator assignedTo names`,
+  // also excluded as subcollections, at any depth, through EXCLUDED_NAMES
+  'crisis_signals/{uid}': CRISIS,
+  'crisis_events[userId]': CRISIS,
 };
 
 /**
@@ -162,6 +167,11 @@ export const EXCLUDED_SUBCOLLECTIONS: Readonly<Record<string, string>> = {
     'consent-gated prod life-outcome and cohort-attribution ledger (LIFE_OUTCOME_LEDGER): stays in prod',
   brief_item_ledger:
     'per-env morning-brief surfacing backoff ledger (store, refHash, count, time; no text); dev tracks its own sends',
+  calendar_trigger_dedupe:
+    'per-env pre-meeting push dedupe ledger (48h TTL); dev tracks its own triggers',
+  waiting_on: `${OTHERS}: pending follow-ups naming external recipients and email subjects`,
+  frontier_cognitive:
+    'derived Frontier 2027 cognitive beliefs, playbooks, and reminders (FRONTIER_COGNITIVE_LOOP): dev builds its own',
   family_checkin_schedules: SCHEDULING,
   meeting_followup_tasks: SCHEDULING,
   family_checkin_calls: `${OTHERS}: family members' phones`,
@@ -194,6 +204,7 @@ export const EXCLUDED_SUBCOLLECTIONS: Readonly<Record<string, string>> = {
   guest_consents: `${OTHERS}: guests' consent to be called in, keyed by their phone's hash`,
   // A named person's spoken consent to have their voice cloned (stores/voice-consent-store)
   voice_consents: `${OTHERS}: the name and words of the person whose voice is cloned`,
+  teammate_notes: 'teammate notes stay in prod',
 };
 
 /**
@@ -209,6 +220,9 @@ export const NOT_COPIED_SUBCOLLECTIONS: Readonly<Record<string, string>> = {
   action_items: `${OTHERS}: group_sessions/{id}/action_items, assigned and said by participants`,
   owner_reports:
     "the prod send claims for Ferni's done reports: a dev copy would make dev's daily note repeat prod's",
+  keepsake_cards: 'post-call What Shifted keepsake cards: personal prod reflections kept in prod',
+  fact_vectors: 'search vectors made from facts: dev makes its own on the next call',
+  becoming_letters: 'monthly Who You Are Becoming letters: personal prod reflections kept in prod',
 };
 
 /**
@@ -247,13 +261,13 @@ export const COPIED_SUBCOLLECTIONS: ReadonlySet<string> = new Set(
   ceo_blockers ceo_decisions ceo_energy ceo_focus_sessions ceo_gratitude ceo_ideas ceo_journal
   ceo_priorities ceo_reflections ceo_weekly_reviews ceo_wins coach_media_picks
   coaching_intelligence cognitive_learning commitment_checkins commitment_devices commitments
-  common_ground communication_debts communication_events communication_profiles
+  common_ground communication_debts communication_events communication_profiles decision_journal
   communication_style conflict_history
   consolidated_memories contemplative_practices contradiction_comfort conversation_patterns
   conversation_plans conversation_scores conversation_summaries conversation_threads
-  conversations corrections correlations counterfactual_patterns counterfactuals crisis_events
-  crisis_signals cross_persona_insights cyclical_patterns decision_points decision_scores
-  decisions deep_understanding detected_milestones detected_patterns dream_runs dreams
+  conversations corrections correlations counterfactual_patterns counterfactuals
+  cross_persona_insights cyclical_patterns decision_points decision_scores
+  decisions deep_understanding detected_milestones detected_patterns dismissed_insights dream_runs dreams
   dynamic_entities
   dynamic_facts dynamic_relationships embedding_intelligence
   emotion_vocabulary emotional_arcs emotional_patterns emotional_threads energy energy_data
@@ -297,7 +311,7 @@ export const COPIED_SUBCOLLECTIONS: ReadonlySet<string> = new Set(
   silence_patterns silence_records social_events social_graph spontaneous_sharing
   style_profile summaries superhuman superhuman_alerts superhuman_cache superhuman_predictive
   superhuman_profiles surfaced_content surfacing_events system tasks team team_engagement
-  team_insights teammate_notes temporal_snapshots tendency_signals timers timing_intelligence
+  team_insights temporal_snapshots tendency_signals timers timing_intelligence
   topic_patterns transition_signals trust trust_moments trust_profiles trust_signals turns
   unified_memories unsaid_topics unspoken_needs utility_preferences
   value_conflicts values vocal_baseline voice_biomarkers voice_contexts voice_memos

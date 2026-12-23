@@ -14,7 +14,13 @@ type Row = Record<string, unknown> & { id: string };
 type Update = { col: string; id: string; data: Record<string, unknown> };
 
 const fake = vi.hoisted(() => {
-  const state = { docs: {} as Record<string, Row[]>, updates: [] as Update[], delayMs: 0 };
+  const state = {
+    docs: {} as Record<string, Row[]>,
+    updates: [] as Update[],
+    delayMs: 0,
+    participants: [{ identity: 'uid-owner-fixture' }] as Array<{ identity: string }>,
+    sendDataCalls: 0,
+  };
   const rows = (col: string): Row[] => (state.docs[col] ??= []);
   const snapshot = (list: Row[]) => ({
     empty: list.length === 0,
@@ -84,7 +90,10 @@ vi.mock('livekit-server-sdk', () => ({
   DataPacket_Kind: { RELIABLE: 0 },
   RoomServiceClient: class {
     listRooms = async () => [{ name: 'room' }];
-    sendData = async () => undefined;
+    listParticipants = async () => fake.state.participants;
+    sendData = async () => {
+      fake.state.sendDataCalls += 1;
+    };
   },
 }));
 
@@ -202,6 +211,8 @@ afterEach(() => {
   fake.state.docs = {};
   fake.state.updates = [];
   fake.state.delayMs = 0;
+  fake.state.participants = [{ identity: USER }];
+  fake.state.sendDataCalls = 0;
 });
 
 describe('CALL_REPORT_REACHES_YOU on', () => {
@@ -351,6 +362,28 @@ describe('CALL_REPORT_REACHES_YOU on', () => {
       timeoutMs: 150,
     });
     expect(offered?.content).toContain('she says hi');
+  });
+
+  it('skips the room data push when only guests are in the room', async () => {
+    vi.stubEnv('CALL_REPORT_REACHES_YOU', 'on');
+    vi.stubEnv('LIVEKIT_URL', 'wss://example.invalid');
+    vi.stubEnv('LIVEKIT_API_KEY', 'key');
+    vi.stubEnv('LIVEKIT_API_SECRET', 'secret');
+    fake.state.participants = [{ identity: 'guest-mom' }];
+
+    const result = await captureBackgroundResult({
+      userId: USER,
+      type: 'on_behalf_call',
+      status: 'success',
+      summary: 'Called Aunt Rosa - private update',
+      initiatedBy: 'ferni',
+      sessionId: 'room-live',
+      contactName: 'Aunt Rosa',
+    });
+
+    expect(fake.state.sendDataCalls).toBe(0);
+    expect(fake.state.updates.find((u) => u.id === result.id)).toBeUndefined();
+    expect((await getPendingResults(USER)).map((r) => r.id)).toContain(result.id);
   });
 
   it("a reply's real request marks it; a crisis-guided request never does", async () => {

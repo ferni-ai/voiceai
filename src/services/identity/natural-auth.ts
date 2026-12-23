@@ -17,11 +17,7 @@
 import { getProfileStore } from '../../memory/profile-store.js';
 import type { UserProfile, VoiceSketch } from '../../types/user-profile.js';
 import { getLogger } from '../../utils/safe-logger.js';
-import {
-  identifyWithVoice,
-  mergeVoiceSketch,
-  type VoiceIdentificationResult,
-} from '../voice/voice-identification.js';
+import type { VoiceIdentificationResult } from '../voice/voice-identification.js';
 
 // ============================================================================
 // TYPES
@@ -102,7 +98,8 @@ export async function authenticateNaturally(params: {
   const store = await getProfileStore();
   await store.initialize();
 
-  // Use existing voice identification
+  // Use existing voice identification (lazy import breaks identity <-> voice cycle)
+  const { identifyWithVoice } = await import('../voice/voice-identification.js');
   const voiceResult = await identifyWithVoice(metadata, store, voiceSketch);
 
   getLogger().info(
@@ -199,6 +196,7 @@ export async function enrollVoice(userId: string, voiceSketch: VoiceSketch): Pro
   }
 
   // Merge with existing voice data (if any)
+  const { mergeVoiceSketch } = await import('../voice/voice-identification.js');
   const mergedSketch = mergeVoiceSketch(profile.voiceSketch, voiceSketch);
 
   // Save to profile

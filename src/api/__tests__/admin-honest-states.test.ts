@@ -32,12 +32,12 @@ vi.mock('google-auth-library', () => ({
   },
 }));
 
-vi.mock('../../services/analytics/latency-tracker.js', () => ({
-  getAverageLatency: () => {
+vi.mock('../../services/analytics/bq-admin-reader.js', () => ({
+  readConversationCountsFromBq: vi.fn(async () => null),
+  readVoiceAgentOpsMetricsFromBq: async () => {
     if (latency.down) throw new Error('latency store down');
-    return 420;
+    return { latencyMs: { p50: 420, p95: 800, p99: 1200 }, turnCount: 10, canaryErrorRate: null };
   },
-  getLatencySummary: () => ({ services: [] }),
 }));
 vi.mock('../../services/admin-activity.js', () => ({
   getActivityByType: vi.fn(async () => []),
@@ -206,5 +206,59 @@ describe('analytics summary (BM2)', () => {
     expect(status).toBe(503);
     expect(json).toEqual({ success: false, error: 'Analytics store unavailable' });
     expect(analytics.getAnalyticsSummary).not.toHaveBeenCalled();
+  });
+});
+
+describe('health checks (no latency tracker)', () => {
+  it('dashboard health reports each service from its config and invents no latency', async () => {
+    vi.stubEnv('LIVEKIT_URL', 'wss://livekit.example.invalid');
+    vi.stubEnv('GOOGLE_API_KEY', '');
+    vi.stubEnv('CARTESIA_API_KEY', '');
+    try {
+      const { handleAdminDashboardRoutes } = await import('../v1/admin/dashboard.js');
+      const { status, json } = await get(
+        handleAdminDashboardRoutes,
+        '/api/v1/admin/dashboard/health'
+      );
+      expect(status).toBe(200);
+      expect(json.status).toBe('degraded');
+      expect(json.services).toEqual([
+        { name: 'LiveKit', status: 'healthy' },
+        { name: 'Gemini', status: 'degraded' },
+        { name: 'Cartesia', status: 'degraded' },
+        { name: 'Firestore', status: 'healthy' },
+      ]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('diagnostics health reports each service from its config and invents no latency', async () => {
+    vi.stubEnv('LIVEKIT_URL', 'wss://livekit.example.invalid');
+    vi.stubEnv('GOOGLE_API_KEY', '');
+    vi.stubEnv('CARTESIA_API_KEY', 'configured');
+    vi.stubEnv('FIREBASE_PROJECT_ID', '');
+    vi.stubEnv('GOOGLE_CLOUD_PROJECT', '');
+    vi.stubEnv('REDIS_URL', '');
+    try {
+      const { handleAdminDiagnosticsRoutes } = await import('../v1/admin/diagnostics.js');
+      const { status, json } = await get(
+        handleAdminDiagnosticsRoutes,
+        '/api/v1/admin/diagnostics/health'
+      );
+      expect(status).toBe(200);
+      expect(json.status).toBe('degraded');
+      const services = json.services as Array<Record<string, unknown>>;
+      expect(
+        services.map(({ name, status: s, details, latency }) => ({ name, s, details, latency }))
+      ).toEqual([
+        { name: 'LiveKit', s: 'healthy', details: 'Configured', latency: undefined },
+        { name: 'Gemini', s: 'degraded', details: 'Not configured', latency: undefined },
+        { name: 'Cartesia', s: 'healthy', details: 'TTS available', latency: undefined },
+        { name: 'Firestore', s: 'degraded', details: 'Not configured', latency: undefined },
+      ]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

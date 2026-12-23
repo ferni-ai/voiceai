@@ -1,14 +1,5 @@
 /**
- * Cognitive Memories Routes
- *
- * GET /api/cognitive/memories - Get what I've learned about the user
- * DELETE /api/cognitive/memories/:id - Forget a specific memory
- *
- * Memory Lane Routes:
- * GET /api/memories/highlights - Get top memory highlights (scored)
- * GET /api/memories/on-this-day - "On This Day" anniversary memories
- * GET /api/memories/timeline - Chronological timeline of memories
- * PATCH /api/memories/:id/reaction - Record user reaction to memory
+ * Cognitive Memories & Memory Lane Routes
  */
 
 import type { IncomingMessage, ServerResponse } from 'http';
@@ -16,13 +7,16 @@ import { createLogger } from '../../utils/safe-logger.js';
 import { API_ERRORS } from '../error-messages.js';
 import { requireUserId, sendError, sendJSON, sendJSONCached } from '../helpers.js';
 import { forgetLearned, isFactId, learnedMemories } from './learned-facts.js';
+import {
+  getSuppressedProfileMemoryIds,
+  PROFILE_MEMORY_ID,
+  trySuppressProfileMemory,
+} from './profile-memory-suppression.js';
 import { type AnyRecord, type Pattern, type UIMemory, getPersonaName } from './types.js';
 
 const log = createLogger({ module: 'MemoriesAPI' });
 
-/**
- * Extract patterns from user engagement profile
- */
+/** Extract patterns from user engagement profile */
 function extractPatternsFromProfile(profile: AnyRecord | null): Pattern[] {
   const patterns: Pattern[] = [];
   if (!profile) return patterns;
@@ -101,14 +95,7 @@ function extractPatternsFromProfile(profile: AnyRecord | null): Pattern[] {
   return patterns;
 }
 
-/** ISO string for a real date, undefined when unknown (never invent "now"). */
-function validIso(d: unknown): string | undefined {
-  return d instanceof Date && !Number.isNaN(d.getTime()) ? d.toISOString() : undefined;
-}
-
-/**
- * GET /api/cognitive/memories - What I've Learned
- */
+/** GET /api/cognitive/memories - What I've Learned */
 export async function handleGetCognitiveMemories(
   req: IncomingMessage,
   res: ServerResponse,
@@ -152,10 +139,11 @@ export async function handleGetCognitiveMemories(
       }));
     }
 
-    // Deduplicate
+    // Deduplicate and drop user-suppressed profile items
+    const suppressedIds = await getSuppressedProfileMemoryIds(userId);
     const seenContent = new Set(learned.map((m) => m.content.toLowerCase()));
     const uniqueProfileMemories = profileMemories.filter(
-      (m) => !seenContent.has(m.content.toLowerCase())
+      (m) => !suppressedIds.has(m.id) && !seenContent.has(m.content.toLowerCase())
     );
 
     const allMemories = [...learned, ...uniqueProfileMemories];
@@ -167,28 +155,21 @@ export async function handleGetCognitiveMemories(
     const patterns = [...extractPatternsFromProfile(userProfile), ...profilePatterns];
     const seenPatterns = new Set<string>();
     const uniquePatterns = patterns.filter((p) => {
-      if (seenPatterns.has(p.pattern)) return false;
+      if (suppressedIds.has(p.id) || seenPatterns.has(p.pattern)) return false;
       seenPatterns.add(p.pattern);
       return true;
     });
 
     const totalInteractions = (userProfile?.totalConversations as number) || 0;
-
     // Not browser-cacheable: it would still show a memory the user just forgot.
-    sendJSON(res, {
-      memories: allMemories,
-      patterns: uniquePatterns,
-      totalInteractions,
-    });
+    sendJSON(res, { memories: allMemories, patterns: uniquePatterns, totalInteractions });
   } catch (err) {
     log.error({ error: err, userId }, 'Failed to get cognitive memories');
     sendJSON(res, { memories: [], patterns: [], totalInteractions: 0 }, 500);
   }
 }
 
-/**
- * DELETE /api/cognitive/memories/:id - Forget a specific memory
- */
+/** DELETE /api/cognitive/memories/:id - Forget a specific memory */
 export async function handleDeleteMemory(
   req: IncomingMessage,
   res: ServerResponse,
@@ -197,19 +178,32 @@ export async function handleDeleteMemory(
 ): Promise<void> {
   const userId = requireUserId(req, res, parsedUrl);
   if (!userId) return;
-
-  if (!isFactId(memoryId)) {
+  if (!PROFILE_MEMORY_ID.test(memoryId)) {
     sendError(res, API_ERRORS.MEMORY_NOT_FOUND, 404);
     return;
   }
   try {
-    // The listed facts are recall's, so forgetting one is gone from the next call too.
-    if (await forgetLearned(userId, memoryId)) {
+    if (isFactId(memoryId) && (await forgetLearned(userId, memoryId))) {
       log.info({ memoryId, userId }, 'Memory deleted');
       sendJSON(res, { success: true, memoryId, source: 'remembered' });
-    } else {
-      sendError(res, API_ERRORS.MEMORY_NOT_FOUND, 404);
+      return;
     }
+    const { getStore } = await import('../../memory/store-factory.js');
+    const { extractLearnedMemories } = await import('../../services/memory/learned-memories.js');
+    const store = await getStore();
+    const suppressed = await trySuppressProfileMemory(
+      userId,
+      memoryId,
+      (u) => store.getProfile(u),
+      extractLearnedMemories,
+      extractPatternsFromProfile
+    );
+    if (suppressed) {
+      log.info({ memoryId, userId }, 'Profile-derived memory suppressed');
+      sendJSON(res, { success: true, memoryId, source: 'profile' });
+      return;
+    }
+    sendError(res, API_ERRORS.MEMORY_NOT_FOUND, 404);
   } catch (err) {
     log.error({ error: err, memoryId, userId }, 'Failed to delete memory');
     sendError(res, API_ERRORS.OPERATION_FAILED, 500);

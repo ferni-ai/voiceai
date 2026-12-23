@@ -1,7 +1,7 @@
 /**
  * Moment chips: the things Ferni heard and is holding on to, shown as small
  * chips under the live captions, in Ferni's voice and on one line ("I'll
- * remember: you started martial arts on Tuesdays"). This is the part a person can't do: you see that you were heard.
+ * remember: you started paper crafts on Tuesdays"). This is the part a person can't do: you see that you were heard.
  *
  * Sources (all window events, all optional; nothing shows if none arrive):
  * - `ferni:backend-trust-signal` callback / growth / small_win. The trust
@@ -112,7 +112,7 @@ export function fitOneLine(chip: HTMLElement, width: number): void {
   const words = (body.textContent ?? '').split(' ');
   while (words.length > 1 && chip.scrollWidth > width) {
     words.pop();
-    // Never end on a dangling little word ("martial arts on…").
+    // Never end on a dangling little word ("paper crafts on…").
     while (words.length > 1 && DANGLING.test(words[words.length - 1] ?? '')) words.pop();
     body.textContent = `${words.join(' ').replace(/[\s,;:.]+$/, '')}…`;
   }
@@ -151,7 +151,7 @@ export class MomentChips {
   private chips(): HTMLElement[] {
     return [...this.list.children].filter(
       (c): c is HTMLElement => !c.classList.contains('ferni-moment--leaving')
-    ) as HTMLElement[];
+    );
   }
 
   /** Fade a chip out (or remove it now) and tell the region. */

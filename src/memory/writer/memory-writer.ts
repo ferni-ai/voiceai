@@ -63,7 +63,8 @@ import { factText, isForgotten } from '../domain/forgotten.js';
 import { firestoreForgottenStore } from '../adapters/firestore/forgotten-store.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { computeAgmContract, resolveProposalSpan, type AgmOpOutcome } from './agm-helpers.js';
-import { computeAgmAssert } from './agm-reconciler.js';
+import { computeAgmAssert, computeOwnRepeat } from './agm-reconciler.js';
+import { factDomainField, type FactDomainField } from './fact-domain-field.js';
 
 const log = createLogger({ module: 'memory-writer' });
 
@@ -212,8 +213,9 @@ async function reconcileV1(
   tx: Transaction,
   uid: string,
   p: FactProposal,
-  value: string
+  normalized: { readonly value: string } & FactDomainField
 ): Promise<ProposeResult> {
+  const { value, ...stamp } = normalized;
   const id = createHash('sha256')
     .update(`${p.source}\u0000${p.sourceKey}`)
     .digest('hex')
@@ -247,7 +249,7 @@ async function reconcileV1(
     validTo: null, learnedAt: now, retiredAt: null, supersededBy: null,
     sourceEpisodeId: p.sourceEpisodeId ?? null, source: p.source, provenance,
     confidence: p.confidence ?? 0.8,
-    sensitive: p.sensitive ?? false, forgottenAt: null, lastConfirmedAt: now,
+    sensitive: p.sensitive ?? false, forgottenAt: null, lastConfirmedAt: now, ...stamp,
   };
   if (isSingleValued(p.attribute) && validFrom !== null) {
     const late = lateInsertV1(facts, current, fact, validFrom, now);
@@ -273,7 +275,8 @@ async function reconcileV2(
   value: string,
   span: ProvenanceSpan,
   gate: Exclude<DoubtMemDecision, { decision: 'reject' }>,
-  now: string
+  now: string,
+  stamp: FactDomainField
 ): Promise<ProposeResult> {
   const user = await tx.get(db.collection('bogle_users').doc(uid));
   if (isErasedOrErasing(user)) return { ok: false, reason: 'erased' };
@@ -308,9 +311,9 @@ async function reconcileV2(
   const peerSnap = await tx.get(factsQuery(db, uid, p.subjectId, p.attribute));
   if (own.exists) {
     const claim = parseFacts(uid, [own])[0];
-    return claim
-      ? { ok: true, op: 'noop', agmOp: 'DUP', fact: claim, duplicate: true }
-      : { ok: false, reason: 'unreadable' };
+    if (!claim) return { ok: false, reason: 'unreadable' };
+    const { writes, fact } = computeOwnRepeat(claim, value, span, gate);
+    return commitV2(db, tx, uid, writes, { ok: true, op: 'noop', agmOp: 'DUP', fact, duplicate: true }); // prettier-ignore
   }
   const peers = parseFacts(uid, peerSnap.docs);
   const transition = computeAgmAssert({
@@ -331,6 +334,7 @@ async function reconcileV2(
     gate,
     now,
     peers,
+    ...stamp,
   });
   return commitV2(db, tx, uid, transition.writes, {
     ok: true,
@@ -413,6 +417,7 @@ export async function proposeFact(
   ) {
     return { ok: false, reason: 'invalid' };
   }
+  const stamp = factDomainField(p.attribute, value, env);
 
   if (!v2) {
     if (p.provenance === 'persona_canon' || (await personaSubject(db, uid, p, value))) {
@@ -432,7 +437,9 @@ export async function proposeFact(
       log.info({ uid, source: p.source, outcome: 'forgotten' }, 'Proposed');
       return { ok: false, reason: 'forgotten' };
     }
-    const result = await db.runTransaction((tx) => reconcileV1(db, tx, uid, p, value));
+    const result = await db.runTransaction((tx) =>
+      reconcileV1(db, tx, uid, p, { value, ...stamp })
+    );
     if (!result.ok && result.reason === 'erased') recordFactRefused('erased', p.source);
     log.info({ uid, source: p.source, outcome: result.ok ? result.op : result.reason }, 'Proposed');
     return result;
@@ -484,7 +491,7 @@ export async function proposeFact(
   }
 
   const result = await db.runTransaction((tx) =>
-    reconcileV2(db, tx, uid, p, value, span, gate, nowIso)
+    reconcileV2(db, tx, uid, p, value, span, gate, nowIso, stamp)
   );
   if (!result.ok && result.reason === 'erased') recordFactRefused('erased', p.source);
   log.info({ uid, source: p.source, outcome: result.ok ? result.op : result.reason }, 'Proposed');

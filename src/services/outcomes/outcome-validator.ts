@@ -18,6 +18,7 @@ export const OUTCOME_SOURCES = [
   'calendar',
   'habits',
   'micro_checkin',
+  'follow_through',
 ] as const;
 export type OutcomeSource = (typeof OUTCOME_SOURCES)[number];
 

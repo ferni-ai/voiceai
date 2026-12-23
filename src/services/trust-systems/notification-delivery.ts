@@ -12,7 +12,7 @@
  */
 
 import { getPersonaColor } from '../../config/brand-colors.js';
-import { getPersonaDisplayName } from '../../personas/voice-registry.js';
+import { getPersonaDisplayName } from '../../personas/identity/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { getOutreachVoiceConfig, routeToPersona } from '../outreach/persona-outreach-formatter.js';
 import type { OutreachItem } from './outreach-integration.js';
@@ -259,8 +259,8 @@ export async function deliverSms(item: OutreachItem, phone: string): Promise<Del
   };
 
   try {
-    // Use Twilio
-    const sent = await sendSmsViaTwilio(payload);
+    // Use gated Twilio gateway
+    const sent = await sendSmsViaTwilio(payload, item.userId);
 
     if (sent) {
       log.info({ userId: item.userId, phone: maskPhone(phone) }, '📱 SMS sent');
@@ -663,44 +663,28 @@ async function sendEmailViaTransport(payload: EmailPayload): Promise<boolean> {
 }
 
 /**
- * Send SMS via Twilio
+ * Send SMS via ActionGate-wrapped Twilio gateway
  */
-async function sendSmsViaTwilio(payload: SmsPayload): Promise<boolean> {
-  const accountSid = process.env.TWILIO_ACCOUNT_SID;
-  const authToken = process.env.TWILIO_AUTH_TOKEN;
-  const fromNumber = process.env.TWILIO_PHONE_NUMBER;
-
-  if (!accountSid || !authToken || !fromNumber) {
-    log.warn('Twilio credentials not configured');
-    return false;
-  }
-
+async function sendSmsViaTwilio(payload: SmsPayload, userId: string): Promise<boolean> {
   try {
-    const auth = Buffer.from(`${accountSid}:${authToken}`).toString('base64');
+    const { sendGatedTwilioMessage } = await import('../gated-outbound.js');
+    const res = await sendGatedTwilioMessage({
+      to: payload.to,
+      body: payload.body,
+      mediaUrl: payload.mediaUrl,
+      userId,
+    });
 
-    const response = await fetch(
-      `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`,
-      {
-        method: 'POST',
-        headers: {
-          Authorization: `Basic ${auth}`,
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        body: new URLSearchParams({
-          To: payload.to,
-          From: fromNumber,
-          Body: payload.body,
-          ...(payload.mediaUrl ? { MediaUrl: payload.mediaUrl } : {}),
-        }),
-      }
-    );
+    if (res.notConfigured) {
+      log.warn('Twilio credentials not configured');
+      return false;
+    }
 
-    if (response.ok) {
+    if (res.ok) {
       return true;
     }
 
-    const error = await response.text();
-    log.error({ status: response.status, error }, 'Twilio error');
+    log.error({ status: res.status, blocked: res.blocked, error: res.error }, 'Twilio error');
     return false;
   } catch (error) {
     log.error({ error }, 'Twilio request failed');

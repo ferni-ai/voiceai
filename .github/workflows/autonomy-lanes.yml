@@ -2,8 +2,8 @@ name: Autonomy Lanes
 
 # Does a PR in a protected lane (crisis, evaluator) carry what the lane needs? Rules:
 # scripts/ci/autonomy-lanes.ts + autonomy-policy.json; docs: docs/ci/ci-inventory.md.
-# Fails only on merge_group, and the queue acts on it only while "Autonomy Lanes" is a
-# required check.
+# Fails on pull_request, pull_request_review, and merge_group so unapproved PRs
+# fail fast before entering and ejecting healthy merge-queue batches.
 on:
   pull_request:
     types: [opened, synchronize, reopened, edited, ready_for_review]
@@ -44,8 +44,9 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
           QUEUE_REF: ${{ github.event.merge_group.head_ref }} # gh-readonly-queue/main/pr-<N>-<sha>
-          # Enforced in the merge queue only, where every queued PR is read fresh on its head.
-          AUTONOMY_LANES_ENFORCE: ${{ github.event_name == 'merge_group' && '1' || '' }}
+          # Enforced on pull_request, pull_request_review, and merge_group so lane violations
+          # fail fast on the PR instead of entering and ejecting merge-queue batches.
+          AUTONOMY_LANES_ENFORCE: '1'
         run: |
           [ -f scripts/ci/autonomy-lanes.ts ] || { echo "::notice::evaluator not on main yet"; exit 0; }
           node --experimental-strip-types scripts/ci/autonomy-lanes.ts

@@ -17,11 +17,11 @@ export {
   type GeneratedOutreach,
   personaOutreachVoices,
   getPersonaOutreachVoice,
-  selectPhrase,
   generateTextMessage,
   generateEmailMessage,
   generateOutreach,
 } from './engagement/personalization-engine.js';
+export { selectPhrase } from './engagement/persona-voices.js';
 
 export {
   generateVoicemailMessage,

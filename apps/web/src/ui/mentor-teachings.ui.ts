@@ -667,7 +667,7 @@ async function handleAddQuote(): Promise<void> {
       }
     };
 
-    await updateCustomAgent(currentAgent.id, updates as Parameters<typeof updateCustomAgent>[1]);
+    await updateCustomAgent(currentAgent.id, updates);
     toast.success(t('toasts.quoteCaptured'));
     
     // Refresh
@@ -744,7 +744,7 @@ async function handleEditQuote(index: number): Promise<void> {
 
     await updateCustomAgent(currentAgent.id, {
       memories: { ...currentAgent.memories, wisdom: updatedQuotes as unknown as typeof currentAgent.memories.wisdom }
-    } as Parameters<typeof updateCustomAgent>[1]);
+    });
     toast.success(t('toasts.updated'));
     await openMentorTeachings(currentAgent.id);
   } catch (err) {
@@ -765,7 +765,7 @@ async function handleDeleteQuote(index: number): Promise<void> {
 
     await updateCustomAgent(currentAgent.id, {
       memories: { ...currentAgent.memories, wisdom: updatedQuotes as unknown as typeof currentAgent.memories.wisdom }
-    } as Parameters<typeof updateCustomAgent>[1]);
+    });
     toast.success(t('toasts.deleted'));
     await openMentorTeachings(currentAgent.id);
   } catch (err) {

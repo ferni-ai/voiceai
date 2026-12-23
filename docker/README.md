@@ -61,11 +61,9 @@ docker run -p 8080:8080 \
 |-----|---------|-------------|
 | `NODE_VERSION` | `20` | Node.js version |
 
-## Cloud Build
+## Deployment
 
-For GCP Cloud Build, see:
-- `cloudbuild.yaml` - Voice agent deployment
-- `cloudbuild-ui.yaml` - UI server deployment
+Each image ships one way; see [docs/runbooks/deploy.md](../docs/runbooks/deploy.md).
 
 ## Environment Variables
 

@@ -10,6 +10,7 @@
  */
 
 import type { IncomingMessage, ServerResponse } from 'http';
+import { readDashboardSummaryFromBq } from '../services/analytics/bq-admin-call-readers.js';
 import { createLogger } from '../utils/safe-logger.js';
 import { rateLimit, requireAdmin } from './auth-middleware.js';
 import { handleCorsPreflightIfNeeded } from './helpers.js';
@@ -121,6 +122,122 @@ export function updateMetricsCache(data: Partial<MetricsCache>): void {
   metricsCache.lastUpdate = new Date();
 }
 
+function bqSummaryFrom(
+  bq: NonNullable<Awaited<ReturnType<typeof readDashboardSummaryFromBq>>>
+): MetricsSummary {
+  return {
+    uptime: formatUptime(Date.now() - Math.round(process.uptime() * 1000)),
+    activeSessions: 0,
+    totalSessions: bq.totalSessions,
+    firestoreReads: 0,
+    firestoreWrites: 0,
+    errorRate: bq.errorRate,
+    avgLatency: bq.avgLatencyMs,
+  };
+}
+
+async function sendMetricsSummary(res: ServerResponse): Promise<boolean> {
+  if (metricsCache.summary) {
+    sendJSON(res, {
+      success: true,
+      hasRealData: true,
+      dataSource: 'memory',
+      data: metricsCache.summary,
+      lastUpdate: metricsCache.lastUpdate?.toISOString() || null,
+    });
+    return true;
+  }
+  const bq = await readDashboardSummaryFromBq(24);
+  if (bq) {
+    sendJSON(res, {
+      success: true,
+      hasRealData: true,
+      dataSource: 'bigquery',
+      data: bqSummaryFrom(bq),
+      lastUpdate: new Date().toISOString(),
+    });
+    return true;
+  }
+  sendJSON(res, {
+    success: true,
+    hasRealData: false,
+    dataSource: 'unavailable',
+    data: getEmptyMetrics(),
+    lastUpdate: null,
+  });
+  return true;
+}
+
+async function sendMetricsSessions(res: ServerResponse): Promise<boolean> {
+  if (metricsCache.sessions.length > 0) {
+    sendJSON(res, {
+      success: true,
+      hasRealData: true,
+      dataSource: 'memory',
+      data: metricsCache.sessions,
+      count: metricsCache.sessions.length,
+    });
+    return true;
+  }
+  const bq = await readDashboardSummaryFromBq(24);
+  if (bq && bq.recentSessions.length > 0) {
+    sendJSON(res, {
+      success: true,
+      hasRealData: true,
+      dataSource: 'bigquery',
+      data: bq.recentSessions,
+      count: bq.recentSessions.length,
+    });
+    return true;
+  }
+  sendJSON(res, {
+    success: true,
+    hasRealData: false,
+    dataSource: 'unavailable',
+    data: getEmptySessions(),
+    count: 0,
+  });
+  return true;
+}
+
+async function sendFullMetrics(res: ServerResponse): Promise<boolean> {
+  if (metricsCache.summary || metricsCache.sessions.length > 0) {
+    const summary = metricsCache.summary || getEmptyMetrics();
+    const sessions = metricsCache.sessions.length > 0 ? metricsCache.sessions : getEmptySessions();
+    sendJSON(res, {
+      success: true,
+      hasRealData: true,
+      dataSource: 'memory',
+      data: { summary, sessions, sessionCount: sessions.length },
+      lastUpdate: metricsCache.lastUpdate?.toISOString() || null,
+    });
+    return true;
+  }
+  const bq = await readDashboardSummaryFromBq(24);
+  if (bq) {
+    sendJSON(res, {
+      success: true,
+      hasRealData: true,
+      dataSource: 'bigquery',
+      data: {
+        summary: bqSummaryFrom(bq),
+        sessions: bq.recentSessions,
+        sessionCount: bq.recentSessions.length,
+      },
+      lastUpdate: new Date().toISOString(),
+    });
+    return true;
+  }
+  sendJSON(res, {
+    success: true,
+    hasRealData: false,
+    dataSource: 'unavailable',
+    data: { summary: getEmptyMetrics(), sessions: getEmptySessions(), sessionCount: 0 },
+    lastUpdate: null,
+  });
+  return true;
+}
+
 /**
  * Handle dashboard metrics API routes
  */
@@ -129,102 +246,39 @@ export async function handleDashboardMetricsRoutes(
   res: ServerResponse,
   pathname: string
 ): Promise<boolean> {
-  // Handle CORS preflight
-  if (handleCorsPreflightIfNeeded(req, res)) {
-    return true;
-  }
-
-  // Only handle GET requests
-  if (req.method !== 'GET') {
-    return false;
-  }
-
-  // Apply rate limiting
+  if (handleCorsPreflightIfNeeded(req, res)) return true;
+  if (req.method !== 'GET') return false;
   if (rateLimit(req, res, { maxRequests: 100, windowMs: 60000, keyPrefix: 'dashboard-metrics' })) {
     return true;
   }
-
-  // Require admin authentication
   const auth = await requireAdmin(req, res);
-  if (!auth) {
-    return true; // 401/403 already sent
-  }
+  if (!auth) return true;
 
   try {
-    // /api/metrics/summary - Concise metrics summary
-    if (pathname === '/api/metrics/summary') {
-      const summary = metricsCache.summary || getEmptyMetrics();
-      const hasRealData = !!metricsCache.summary;
+    if (pathname === '/api/metrics/summary') return await sendMetricsSummary(res);
+    if (pathname === '/api/metrics/sessions') return await sendMetricsSessions(res);
+    if (pathname === '/api/metrics') return await sendFullMetrics(res);
 
-      sendJSON(res, {
-        success: true,
-        hasRealData,
-        data: summary,
-        lastUpdate: metricsCache.lastUpdate?.toISOString() || null,
-      });
-      return true;
-    }
-
-    // /api/metrics/sessions - Active sessions
-    if (pathname === '/api/metrics/sessions') {
-      const sessions =
-        metricsCache.sessions.length > 0 ? metricsCache.sessions : getEmptySessions();
-      const hasRealData = metricsCache.sessions.length > 0;
-
-      sendJSON(res, {
-        success: true,
-        hasRealData,
-        data: sessions,
-        count: sessions.length,
-      });
-      return true;
-    }
-
-    // /api/metrics - Full metrics snapshot
-    if (pathname === '/api/metrics') {
-      const summary = metricsCache.summary || getEmptyMetrics();
-      const sessions =
-        metricsCache.sessions.length > 0 ? metricsCache.sessions : getEmptySessions();
-      const hasRealData = !!metricsCache.summary;
-
-      sendJSON(res, {
-        success: true,
-        hasRealData,
-        data: {
-          summary,
-          sessions,
-          sessionCount: sessions.length,
-        },
-        lastUpdate: metricsCache.lastUpdate?.toISOString() || null,
-      });
-      return true;
-    }
-
-    // /api/cognitive/state or /api/cognitive - Current cognitive state
     if (pathname === '/api/cognitive' || pathname === '/api/cognitive/state') {
-      const cognitive = metricsCache.cognitive || getEmptyCognitive();
       const hasRealData = !!metricsCache.cognitive;
-
       sendJSON(res, {
         success: true,
         hasRealData,
-        data: cognitive,
+        dataSource: hasRealData ? 'memory' : 'unavailable',
+        data: metricsCache.cognitive || getEmptyCognitive(),
         timestamp: new Date().toISOString(),
       });
       return true;
     }
 
-    // /api/cognitive/history - Recent cognitive events
     if (pathname === '/api/cognitive/history') {
-      // Return empty history when no real data
       const hasRealData = !!metricsCache.cognitive;
-      const history: Array<{ type: string; timestamp: string; [key: string]: unknown }> = [];
-
       sendJSON(res, {
         success: true,
         hasRealData,
-        data: history,
-        count: history.length,
+        dataSource: hasRealData ? 'memory' : 'unavailable',
+        data: [],
+        count: 0,
       });
       return true;
     }

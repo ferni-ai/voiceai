@@ -1,16 +1,6 @@
 /**
  * Session recall: what Ferni remembers about the caller, ready on every turn.
- *
- * The live pipeline writes what the user shares to bogle_users/{id}/
- * dynamic_facts (e.g. "Biscuit | breed = golden retriever") and session
- * summaries with follow-up items. Per-turn retrieval read entity_store and
- * the vector store instead, which nothing fills any more, so recall returned
- * nothing (measured 2026-09-27: 0 results for a user with 56 facts, 32 of
- * them about their dog).
- *
- * A user's memory is small (tens to low hundreds of facts), so it is loaded
- * once when the call starts and each turn is matched in memory: no network
- * on the turn path, and the reply is never interrupted to add a memory.
+ * Loaded once at call start and matched in memory (no network on the turn path).
  *
  * @module memory/recall/session-recall
  */
@@ -19,6 +9,7 @@ import type { InsideJokeRef } from '../../types/profile/inside-joke.js';
 import { insideJokesEnabled } from './inside-jokes-recall.js';
 import { jokeExpired, lineKey } from '../operations/inside-jokes.js';
 import { STOPWORDS, isForgotten } from '../domain/forgotten.js';
+import { inCallersWords } from '../domain/fact-source.js';
 // The shared forget matcher, re-exported for its existing importers.
 export { forgetTokens, isForgotten, isForgottenPassage, storedTopic } from '../domain/forgotten.js';
 import { MIN_WEIGHTED_OVERLAP, rareWordsEnabled, weighWords } from './rare-words.js';
@@ -34,14 +25,28 @@ import {
   startShadowCanonicalRead,
   type RawCanonicalFactDoc,
 } from './one-store-reader.js';
-import { peopleOf } from './people.js';
+import { namesakeRelations } from './people.js';
 import {
   asksAboutPast,
+  filterSupersededRecalls,
   isClosed,
   validityFields,
   validityMark,
   type FactValidity,
 } from './fact-validity-recall.js';
+import {
+  RECALL_TOKENS_PER_TURN,
+  hybridRrfRecall,
+  type HybridRecallOptions,
+  type HybridRecallResult,
+  type OntologyRecallSnapshot,
+} from './hybrid-rrf-recall.js';
+import {
+  applyInCallOverlay,
+  createInCallOverlay,
+  inCallSupersessionEnabled,
+  type InCallSupersessionOverlay,
+} from './in-call-supersession.js';
 
 export interface RecallFact extends FactValidity {
   entity: string;
@@ -55,6 +60,8 @@ export interface RecallFact extends FactValidity {
   temporalContext?: string;
   /** When a newer fact replaced it (fact-supersession.ts): how things were, not how they are. */
   supersededAt?: string;
+  /** Kept in the caller's own words (domain/fact-source.ts), not Ferni's reading of the call. */
+  inTheirWords?: true;
 }
 
 export interface RecallSnapshot {
@@ -65,18 +72,15 @@ export interface RecallSnapshot {
   wordWeights?: ReadonlyMap<string, number>;
   /** Bits that were genuinely funny between them on recent calls, each with its line (summaries' insideJokes). */
   insideJokes?: InsideJokeRef[];
+  /** Optional bi-temporal ontology graph snapshot for 1-hop Hybrid BM25 + Dense + Graph RRF recall. */
+  ontologySnapshot?: OntologyRecallSnapshot;
+  /** Optional session-scoped mid-call contradiction supersession overlay. */
+  inCallOverlay?: InCallSupersessionOverlay;
 }
 
 export const EMPTY_SNAPSHOT: RecallSnapshot = { facts: [], followUps: [], insideJokes: [] };
 
-/**
- * RECALL_BRIDGE=on (off by default): open threads from earlier calls wait for
- * a turn they fit, and the note says how to bring one up. On a dev call
- * (2026-10-11) the caller answered the greeting with "Still on there." and
- * Ferni's next line was "That mail isn't going to clear itself, but honestly
- * mine's still sitting right where it was this morning too": a thread from an
- * earlier call, dropped in as if it carried on a thought, next to his own life.
- */
+/** RECALL_BRIDGE=on (off by default): open threads wait for a turn they fit. */
 export function recallBridgeEnabled(
   env: Record<string, string | undefined> = process.env
 ): boolean {
@@ -139,6 +143,8 @@ export interface RecallBlend {
    * turn's embedding lands, so loose word matches don't spend the turn.
    */
   namedOnly?: boolean;
+  /** Opt in to Hybrid BM25 + Dense + 1-Hop Ontology Graph RRF recall. */
+  hybridRrf?: boolean;
 }
 
 /** A margin of 0.2 (a clear match) weighs as much as naming the entity. */
@@ -155,14 +161,7 @@ function recency(extractedAt: string | undefined, now: number): number {
   return RECENCY_WEIGHT * Math.exp(-Math.max(0, now - t) / 86_400_000 / RECENCY_DAYS);
 }
 
-/**
- * The facts worth bringing to this turn, best first.
- *
- * A fact is relevant when the user names its entity, or shares content words
- * with it, or (with a blend) means something close to what they said. Facts
- * already surfaced this session are skipped so Ferni does not keep repeating
- * the same recollection.
- */
+/** The facts worth bringing to this turn, best first. */
 export function recallForTurn(
   snapshot: RecallSnapshot,
   userText: string,
@@ -173,20 +172,39 @@ export function recallForTurn(
   usedThisTurn: ReadonlyMap<string, number> = new Map(),
   blend?: RecallBlend
 ): RecallFact[] {
+  const now = blend?.now ?? Date.now();
+  const activeSnapshot = snapshot.inCallOverlay
+    ? applyInCallOverlay(snapshot, snapshot.inCallOverlay, userText, now)
+    : snapshot;
+  // One filter for every return path below: closed facts stay only on past queries,
+  // and superseded duplicates collapse to the newest.
+  const past = asksAboutPast(userText);
+  const candidates = activeSnapshot.facts.map((fact) => ({ ...fact, fact, id: factId(fact) }));
+  const live = filterSupersededRecalls(candidates, userText, now);
+  const recallable: RecallSnapshot = { ...activeSnapshot, facts: live.map((c) => c.fact) };
+  if (recallable.ontologySnapshot || blend?.hybridRrf) {
+    const opts: HybridRecallOptions = {
+      surfaced,
+      max,
+      perEntity,
+      usedThisTurn,
+      blend,
+      tokenBudget: RECALL_TOKENS_PER_TURN,
+      now,
+    };
+    const hybrid: HybridRecallResult = hybridRrfRecall(recallable, userText, opts);
+    return hybrid.facts;
+  }
   const words = contentWords(userText);
   const scored: Array<{ fact: RecallFact; score: number }> = [];
-  const now = blend?.now ?? Date.now();
-  for (const fact of snapshot.facts) {
-    const id = factId(fact);
-    if (surfaced.has(id)) continue;
-    // MEMORY_VALIDITY: no longer true, kept for a turn about how things were.
-    if (isClosed(fact, now) && !asksAboutPast(userText)) continue;
+  for (const { fact, id } of live) {
+    if (surfaced.has(id) || (!past && isClosed(fact, now))) continue;
     const named = !SELF_ENTITY.test(fact.entity) && mentions(userText, fact.entity);
     let overlap = 0;
     for (const w of contentWords(`${fact.entity} ${fact.key} ${fact.value}`)) {
-      if (words.has(w)) overlap += snapshot.wordWeights?.get(w) ?? 1;
+      if (words.has(w)) overlap += activeSnapshot.wordWeights?.get(w) ?? 1;
     }
-    if (snapshot.wordWeights && overlap < MIN_WEIGHTED_OVERLAP) overlap = 0;
+    if (activeSnapshot.wordWeights && overlap < MIN_WEIGHTED_OVERLAP) overlap = 0;
     const margin = blend?.semantic.get(id) ?? 0;
     if (!named && (blend?.namedOnly || (overlap === 0 && margin === 0))) continue;
     let score = (named ? 2 : 0) + overlap * 0.5 + fact.confidence * 0.5;
@@ -196,8 +214,7 @@ export function recallForTurn(
     scored.push({ fact, score });
   }
   scored.sort((a, b) => b.score - a.score);
-  // One entity can't take the whole turn ("sister" brought 4 pregnancy rows
-  // and crowded out the hiking she was asked about, dev 2026-10-04).
+  // One entity can't take the whole turn and crowd out what the caller asked about.
   const perEntityCount = new Map<string, number>();
   const picked: RecallFact[] = [];
   for (const { fact } of scored) {
@@ -211,12 +228,7 @@ export function recallForTurn(
   return picked;
 }
 
-/**
- * When a memory was said, for the note. "said" keeps it from reading as part
- * of the value: "deadline = due this Friday (today)" was read as the deadline
- * being today, and a Monday reply said "that deadline moved up to today"
- * (dev, 2026-10-05).
- */
+/** When a memory was said, for the note ("said" keeps it distinct from the value). */
 function age(extractedAt: string | undefined, now: number): string {
   const t = extractedAt ? Date.parse(extractedAt) : NaN;
   if (Number.isNaN(t)) return '';
@@ -264,12 +276,7 @@ export function onlySmallTalk(text: string): boolean {
   return words.length <= 4 || words.every((w) => SMALL_TALK.has(w));
 }
 
-/**
- * RECALL_BRIDGE: which of the open threads still to offer fit this turn.
- * All of them once the caller says something of substance or asks an open
- * question, and on their third turn at the latest; before that, only a thread
- * that shares a word with what they said ("the mail" when they mention mail).
- */
+/** RECALL_BRIDGE: open threads that fit this turn (all by turn 3 or on substantive turns). */
 export function threadsForTurn(threads: string[], text: string, callerTurn: number): string[] {
   if (threads.length === 0) return [];
   if (callerTurn >= 3 || OPEN_QUESTION.test(text) || !onlySmallTalk(text)) return threads;
@@ -352,9 +359,7 @@ export const CALLER_PROVENANCE = 1;
 const LABELLED = ['disputedItems', 'assistantRaisedItems'];
 
 /**
- * A summary without the items the caller disputed (dispute.ts: disputedItems) or that
- * only the assistant said (assistantRaisedItems), and without those lists, so no reader
- * serves or matches them.
+ * A summary without caller-disputed (disputedItems) or assistant-only (assistantRaisedItems) items.
  */
 export function undisputed(s: Record<string, unknown>): Record<string, unknown> {
   const gone = new Set(LABELLED.flatMap((k) => (Array.isArray(s[k]) ? s[k].map(String) : [])));
@@ -369,19 +374,10 @@ export function undisputed(s: Record<string, unknown>): Record<string, unknown> 
 
 const personaLog = createLogger({ module: 'recall-persona-filter' });
 
-/**
- * With ENTITY_HYGIENE on, the facts without persona canon already on file (right-moment
- * memory §5.3, ruling 6): Ferni, or a teammate name that no fact ties to the caller. A
- * stored row has no relationship field; the relation is a fact ("Priya | relation to
- * user = sister", "User | coworker = Maya"), read with peopleOf as the write side does.
- * Only names that could be a persona are read, so the people cap never hides a friend.
- */
-function withoutPersonaSubjects(facts: RecallFact[]): RecallFact[] {
+/** With ENTITY_HYGIENE on, drop persona-canon facts unless tied to a caller-stated relation. */
+export function withoutPersonaSubjects(facts: RecallFact[]): RecallFact[] {
   if (!entityHygieneOn()) return facts;
-  const candidate = (f: RecallFact) => isPersonaSubject(f.entity) || isPersonaSubject(f.value);
-  const stated = new Map(
-    peopleOf(facts.filter(candidate)).map((p) => [p.name.toLowerCase(), p.relation])
-  );
+  const stated = namesakeRelations(facts);
   const kept = facts.filter(
     (f) => !isPersonaSubject(f.entity, stated.get(f.entity.trim().toLowerCase()))
   );
@@ -447,6 +443,7 @@ export async function loadRecallSnapshot(
                 ? { temporalContext: d.temporalContext }
                 : {}),
               ...(typeof d.supersededAt === 'string' ? { supersededAt: d.supersededAt } : {}),
+              ...(inCallersWords(d.source) ? { inTheirWords: true as const } : {}),
               ...validityFields(d, env),
             }))
             .filter((f) => f.confidence >= MIN_RECALL_CONFIDENCE)
@@ -493,5 +490,6 @@ export async function loadRecallSnapshot(
     followUps,
     insideJokes,
     ...(rareWordsEnabled() && { wordWeights: rareWordWeights(facts) }),
+    ...(inCallSupersessionEnabled(env) && { inCallOverlay: createInCallOverlay() }),
   };
 }

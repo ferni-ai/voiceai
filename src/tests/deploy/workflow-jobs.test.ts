@@ -125,4 +125,9 @@ describe('needs.X.outputs.Y references the model would otherwise read as true', 
     const missing = workflowDir('t.yml', missingText);
     expect(() => jobs('t.yml', missing)).toThrow('M ${{ matrix.os }}: matrix.os values not found');
   });
+
+  it("reads github.event.comment.* as '' on non-comment events (e.g. lead-verified.yml)", () => {
+    expect(running('lead-verified.yml', 'merge_group')).toEqual(new Set(['lead-verified']));
+    expect(running('lead-verified.yml', 'pull_request')).toEqual(new Set(['lead-verified']));
+  });
 });

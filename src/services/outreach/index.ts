@@ -35,7 +35,7 @@
  * ```
  */
 
-import { getDisplayName } from '../../personas/persona-ids.js';
+import { getDisplayName } from '../../personas/identity/index.js';
 import { getLogger } from '../../utils/safe-logger.js';
 
 // Import sub-modules
@@ -95,7 +95,6 @@ import {
   clearUserTimingData,
   getTimingProfile,
   isGoodTimeForOutreach,
-  recordInteraction as recordTimingInteraction,
   setSleepPattern,
   setWorkSchedule,
   updateTimingPreferences,
@@ -889,7 +888,6 @@ export {
   clearUserTimingData,
   getTimingProfile,
   isGoodTimeForOutreach,
-  recordTimingInteraction,
   setSleepPattern,
   setWorkSchedule,
   updateTimingPreferences,
@@ -926,7 +924,6 @@ export {
   resolveOpenLoop,
   resolveStruggle,
   updateCommitmentStatus,
-  updateEmotionalState,
   updatePersonalInfo,
 };
 

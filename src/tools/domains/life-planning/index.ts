@@ -112,31 +112,46 @@ function getLifePlanningToolDefinitions(): ToolDefinition[] {
 // GOAL MANAGEMENT TOOLS (Consolidated: 9 → 3 essential tools)
 // ============================================================================
 
-function getGoalManagementToolDefinitions(): ToolDefinition[] {
-  const legacyTools = createGoalManagementTools();
+/**
+ * The goal tools are built per session from the ctx the registry passes, so each call acts
+ * for that session's user (#4921); a legacy wrapper would drop the ctx.
+ */
+function goalTool(
+  id: string,
+  name: string,
+  description: string,
+  pick: keyof ReturnType<typeof createGoalManagementTools>,
+  tags: string[]
+): ToolDefinition {
+  return {
+    ...wrapLegacyTool(id, name, description, undefined, tags),
+    create: (ctx: ToolContext) => createGoalManagementTools(ctx)[pick],
+  };
+}
 
+function getGoalManagementToolDefinitions(): ToolDefinition[] {
   // Consolidated: manageGoal handles create/progress/milestones, goalsSummary handles list/review/ideas,
   // lifePortfolio handles life areas and satisfaction
   return [
-    wrapLegacyTool(
+    goalTool(
       'manageGoal',
       'Manage Goal',
       'Create a new goal, update progress, add milestones, or add reflections. Actions: "create" (new goal), "progress" (update %), "milestone" (add milestone), or "reflect" (journal entry). Supports any life goal: career, health, financial, relationship, personal growth, etc.',
-      legacyTools.createGoal,
+      'createGoal',
       ['goals', 'create', 'progress', 'milestones', 'reflection']
     ),
-    wrapLegacyTool(
+    goalTool(
       'goalsSummary',
       'Goals Summary',
       'View all goals and their status, get personalized goal ideas, or run a quarterly review. Actions: "list" (all goals), "ideas" (suggestions based on your life stage), or "review" (quarterly check-in).',
-      legacyTools.getGoalsSummary,
+      'getGoalsSummary',
       ['goals', 'summary', 'list', 'ideas', 'review']
     ),
-    wrapLegacyTool(
+    goalTool(
       'lifePortfolio',
       'Life Portfolio',
       'View or update your life portfolio - a holistic view of satisfaction across all life areas (career, health, relationships, finances, personal growth, etc.). Actions: "view" or "update" (rate satisfaction 1-10).',
-      legacyTools.getLifePortfolio,
+      'getLifePortfolio',
       ['goals', 'portfolio', 'life-areas', 'satisfaction']
     ),
   ];

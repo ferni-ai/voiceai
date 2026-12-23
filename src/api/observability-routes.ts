@@ -42,8 +42,8 @@ import {
 } from '../agents/shared/function-call-telemetry.js';
 import {
   connectionHealthMetrics,
-  costMetrics,
   errorMetrics,
+  finops,
   getInjectionMetrics,
   llmHealthMetrics,
   memoryMetrics,
@@ -660,9 +660,9 @@ export async function handleObservabilityRoutes(
       return true;
     }
 
-    // GET /api/observability/cost - Cost tracking
+    // GET /api/observability/cost - Cost tracking (backed by canonical finops)
     if (pathname === '/api/observability/cost' && req.method === 'GET') {
-      const snapshot = costMetrics.getSnapshot();
+      const snapshot = finops.getSnapshot();
       sendJSON(res, snapshot);
       return true;
     }

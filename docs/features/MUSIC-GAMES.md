@@ -536,8 +536,8 @@ curl https://app.ferni.ai/api/games/insights?userId=test
 
 ## Related Documentation
 
-- [Trust Systems](../TRUST-SYSTEMS.md) - How games build trust
-- [Humanization](HUMANIZATION.md) - Making games feel natural
+- [Trust Systems](../architecture/TRUST-SYSTEMS.md) - How games build trust
+- [Conversation Humanization](./CONVERSATION-HUMANIZATION.md) - Making games feel natural
 - [Spotify Integration](SPOTIFY-INTEGRATION.md) - Music playback details
 - [Persistence Architecture](../architecture/PERSISTENCE-ARCHITECTURE.md) - Data storage patterns
 

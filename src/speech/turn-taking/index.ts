@@ -5,11 +5,20 @@
  * @module speech/turn-taking
  */
 
+export { MID_THOUGHT_HOLD_MS, isIncompleteMidThoughtClause } from './mid-thought-clause.js';
+
 export {
   createMultimodalEotEvaluator,
   livekitEotV11On,
   multimodalEotInkProfile,
+  type EotDecision,
+  type MultimodalEotPredictor,
 } from './multimodal-eot.js';
+
+export {
+  createLiveKitEotPredictor,
+  type LiveKitEotPredictionSnapshot,
+} from './livekit-eot-predictor.js';
 
 export {
   classifyOverlap,
@@ -26,7 +35,25 @@ export {
   getDeliveredBoundaryLedger,
   getSessionBoundaryLedger,
   taste2BoundaryTruncationOn,
+  type DeliveredBoundaryLedger,
   type DeliveredTruncationResult,
   type ProvenanceSpan,
   type WordTimingEntry,
 } from './delivered-boundary-ledger.js';
+
+export {
+  RustHumanPerceptionSession,
+  resamplePcmTo16k,
+  rustAcousticEotOn,
+  type AcousticEotEvaluation,
+  type AcousticSceneCue,
+  type HumanPerceptionOptions,
+  type PerceptionFrameReport,
+} from './rust-human-perception.js';
+
+export {
+  RustVapProjectionSession,
+  rustVapProjectionOn,
+  type VapProjectionOptions,
+  type VapProjectionReport,
+} from './rust-vap-projection.js';

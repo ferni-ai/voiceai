@@ -137,6 +137,14 @@ export const MEMORY_ONLY: Readonly<Record<string, MemoryOnlyRow>> = {
       "what it keeps holds none of the caller's words: one IDLE_CHECKIN line, the call id and the outcome",
     ],
   },
+  // Owner-only shared vision frames (live-vision-context.ts): clears buffered frames and latches
+  // sticky suppression on crisis turns or call-level crisis holds so no frame is kept or attached.
+  LIVE_VISION_CONTEXT: {
+    file: 'src/agents/multi-agent/__tests__/frontier-multimodal-continuity-v4.test.ts',
+    rows: [
+      'E2E 2: real-time shared vision rejects guest frames, deduplicates, and attaches ImageContent into ChatContext',
+    ],
+  },
 };
 
 export default MEMORY_ONLY;

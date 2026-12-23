@@ -16,7 +16,7 @@
  * - each handler must actually be dispatched by src/servers/api/index.ts.
  */
 
-import { readFileSync } from 'fs';
+import { readdirSync, readFileSync } from 'fs';
 import { resolve } from 'path';
 import { Readable } from 'stream';
 import type { IncomingMessage, ServerResponse } from 'http';
@@ -68,7 +68,7 @@ const WEB_FILES = [
   'ui/connected-life-status.ts', // Connected Life's status checks
   'ui/vibe-controller.ui.ts',
   'ui/vibe-controller.api.ts',
-  'ui/practice-experience.ui.ts',
+  'ui/practice-experience/chat.ts',
   'ui/bth-analytics-api.ts',
   'ui/relationship-card/data.ts',
   'ui/relationship-card/actions.ts',
@@ -85,6 +85,8 @@ interface Router {
   prefix: string;
   /** Name the server (or the v1 router) dispatches. */
   mountedAs: string;
+  /** Override negative-control probe when a one-segment /:id route claims `${prefix}/__no_such_route__`. */
+  negativeControlPath?: string;
   load: () => Promise<Handler>;
 }
 
@@ -147,8 +149,17 @@ const ROUTERS: Router[] = [
     mountedAs: 'handleEngagementRoutes',
     load: async () => (await import('../../../../api/engagement-routes.js')).handleEngagementRoutes,
   },
-  // Conversation history, analytics and memories (#253) are engagement routes too.
-  ...['/api/conversations', '/api/analytics/user', '/api/cognitive/memories'].map((prefix) => ({
+  {
+    // GET /api/conversations/:id claims any one-segment path, so the negative
+    // control goes one segment deeper while keeping prefix '/api/conversations'
+    // matching GET /api/conversations and GET /api/conversations/:id calls.
+    prefix: '/api/conversations',
+    negativeControlPath: '/api/conversations/x/__no_such_route__',
+    mountedAs: 'handleEngagementRoutes',
+    load: async () => (await import('../../../../api/engagement-routes.js')).handleEngagementRoutes,
+  },
+  // Analytics and memories (#253) are engagement routes too.
+  ...['/api/analytics/user', '/api/cognitive/memories'].map((prefix) => ({
     prefix,
     mountedAs: 'handleEngagementRoutes',
     load: async () => (await import('../../../../api/engagement-routes.js')).handleEngagementRoutes,
@@ -322,15 +333,26 @@ async function isServed(method: string, path: string): Promise<boolean> {
 // ---------------------------------------------------------------------------
 
 describe('web → UI server route contract', () => {
-  const serverIndex = readFileSync(resolve(ROOT, 'src/servers/api/index.ts'), 'utf8');
+  const bootstrapDir = resolve(ROOT, 'src/servers/api/bootstrap');
+  const serverIndex = [
+    readFileSync(resolve(ROOT, 'src/servers/api/index.ts'), 'utf8'),
+    ...readdirSync(bootstrapDir)
+      .filter((f) => f.endsWith('.ts'))
+      .map((f) => readFileSync(resolve(bootstrapDir, f), 'utf8')),
+  ].join('\n');
 
   it.each(ROUTERS.map((r) => [r.prefix, r] as const))(
     '%s handler is mounted by the UI server and rejects unknown paths',
     async (_prefix, router) => {
       expect(serverIndex).toContain(`${router.mountedAs}(req, res, pathname`);
-      expect(await isServed('GET', `${router.prefix}/__no_such_route__`)).toBe(false);
+      const bogus = router.negativeControlPath ?? `${router.prefix}/__no_such_route__`;
+      expect(await isServed('GET', bogus)).toBe(false);
     }
   );
+
+  it('GET /api/conversations/:id is served by the mounted engagement handler', async () => {
+    expect(await isServed('GET', '/api/conversations/sample-call-id')).toBe(true);
+  });
 
   it.each(WEB_FILES)('%s: every api call site is extracted with a literal path', (file) => {
     const { calls, apiCallSites, apiCallsParsed } = extractCalls(file);

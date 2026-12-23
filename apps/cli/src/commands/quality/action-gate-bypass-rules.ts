@@ -40,6 +40,28 @@ export const RAW_OUTBOUND_MODULES: ReadonlySet<string> = new Set([
   'src/services/outreach/sip-bridge.ts',
 ]);
 
+/**
+ * Names a raw outbound module exports that are the gate's own wrappers or send nothing.
+ * Importing one of these through a barrel is not a bypass. Default deny: every other name a
+ * raw module exports counts. Each entry is pinned to the module that declares it.
+ */
+export const NON_SEND_RAW_EXPORTS: Readonly<Record<string, ReadonlySet<string>>> = {
+  'src/services/external-apis/twilio-sms.ts': new Set([
+    'sendGatedTwilioMessage',
+    'initiateGatedTwilioCall',
+  ]),
+  'src/services/outreach/delivery/email-delivery.ts': new Set([
+    'isEmailDeliveryAvailable',
+    'generatePersonaEmailHTML',
+    'generatePlainText',
+  ]),
+  'src/services/outreach/delivery/sms-delivery.ts': new Set([
+    'isSMSDeliveryAvailable',
+    'formatSMSMessage',
+    'shortenLinks',
+  ]),
+};
+
 export const RAW_WRITE_SYMBOLS: Readonly<Record<string, ReadonlySet<string>>> = {
   'src/services/gmail/gmail-service.ts': new Set([
     'sendEmail',
@@ -52,12 +74,6 @@ export const RAW_WRITE_SYMBOLS: Readonly<Record<string, ReadonlySet<string>>> = 
     'updateEvent',
     'deleteEvent',
   ]),
-  'src/services/automation/calendar-on-behalf.ts': new Set([
-    'createEventOnBehalf',
-    'createCalendarEventOnBehalf',
-    'updateEventOnBehalf',
-    'deleteEvent',
-  ]),
   'src/services/scheduling/reminder-scheduler.ts': new Set([
     'scheduleReminder',
     'createReminder',
@@ -66,4 +82,4 @@ export const RAW_WRITE_SYMBOLS: Readonly<Record<string, ReadonlySet<string>>> = 
   ]),
 };
 
-export const TWILIO_MESSAGES_URL = /api\.twilio\.com\/[^"'\s`]*\/Messages\.json/i;
+export const TWILIO_MESSAGES_URL = /api\.twilio\.com\/[^"'\s`]*\/(?:Messages|Calls)\.json/i;

@@ -3,7 +3,8 @@
 # Builds the iOS app. The Electron desktop app and the native Android app were
 # removed: Android ships as a Trusted Web Activity built by android-twa.yml.
 # The iOS build and unit tests run on every pull request and push to main that
-# touches the iPhone app or this workflow. Merge-queue
+# touches the iPhone app, the spring spec it tests against (physics.json) or this
+# workflow. Merge-queue
 # groups skip them: no required check comes from here, and a macOS job per group
 # held queue runners (merge-queue-jobs.test.ts). Tags (v*) and manual dispatch
 # also build an unsigned iOS archive.
@@ -19,6 +20,8 @@ on:
     branches: [main]
     paths:
       - 'apps/ios-native/**'
+      # The shared audio-envelope spring spec: an iOS test checks the Swift constants against it.
+      - 'design-system/tokens/physics.json'
       - '.github/workflows/build-apps.yml'
   pull_request:
     branches: [main]
@@ -75,7 +78,8 @@ jobs:
       - id: ios
         uses: ./.github/actions/pr-changes
         with:
-          include: '^(apps/ios-native/|\.github/workflows/(build-apps|ios-testflight)\.yml$)'
+          # physics.json: the spring spec the iOS parity test reads (AudioEnvelopeSpringTests).
+          include: '^(apps/ios-native/|design-system/tokens/physics\.json$|\.github/workflows/(build-apps|ios-testflight|codeql-swift)\.yml$)'
 
   build-ios:
     name: iOS build and test

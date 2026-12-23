@@ -39,10 +39,11 @@ import { generateVisitorId } from '../services/landing-intelligence/returning-vi
 import { createLogger } from '../utils/safe-logger.js';
 import { parseBody } from './helpers.js';
 import { rateLimit, requireAdmin } from './auth-middleware.js';
+import { verifySchedulerRequest } from './scheduled-jobs/scheduler-auth.js';
 import { limitLandingAi } from './landing-ai-limit.js';
 import { handleTrackBatch } from './v1/public/experiments.js';
 import { generatePersonaVoice } from '../services/voice/voice-call.js';
-import { getVoiceId, getPersonaDisplayName } from '../personas/voice-registry.js';
+import { getVoiceId, getPersonaDisplayName } from '../personas/identity/index.js';
 import { isSeth } from '../config/seth-teammate.js';
 
 /** Experiment batches one IP may send a minute: a visitor flushes about every 5 s, so a few share a NAT. */
@@ -864,38 +865,24 @@ export async function handleLandingIntelligenceRoutes(
       return true;
     }
 
-    // ============================================================================
-    // POST /api/landing/generate-content - Batch generate cached content
-    // Called by Cloud Scheduler daily at 4am for cost optimization
-    // ============================================================================
+    // POST /api/landing/generate-content - Batch generate cached content (Cloud Scheduler or admin)
     if (pathname === '/api/landing/generate-content' && method === 'POST') {
-      const body = await parseBody<{
-        action?: string;
-        includeHeroes?: boolean;
-      }>(req);
+      const schedulerAuth = await verifySchedulerRequest(req, pathname);
+      if (!schedulerAuth.ok && !(await requireAdmin(req, res))) return true;
 
+      const body = await parseBody<{ action?: string; includeHeroes?: boolean }>(req);
       log.info({ action: body.action }, 'Starting batch content generation');
 
       try {
         const { runBatchGeneration } =
           await import('../services/landing-intelligence/content-cache.js');
-
         const result = await runBatchGeneration();
-
-        res.writeHead(200, {
-          'Content-Type': 'application/json',
-          'Access-Control-Allow-Origin': '*',
+        sendJSON(res, {
+          success: true,
+          generated: { heroes: result.heroes },
+          estimatedCost: result.totalCost,
+          generatedAt: new Date().toISOString(),
         });
-        res.end(
-          JSON.stringify({
-            success: true,
-            generated: {
-              heroes: result.heroes,
-            },
-            estimatedCost: result.totalCost,
-            generatedAt: new Date().toISOString(),
-          })
-        );
         return true;
       } catch (genError) {
         log.error({ error: String(genError) }, 'Batch content generation failed');

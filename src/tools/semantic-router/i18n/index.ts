@@ -40,7 +40,6 @@ export {
 
 // Multilingual embeddings
 export {
-  initializeMultilingualEmbeddings,
   routeMultilingual,
   routeHybrid,
   toolEmbeddingsCache,

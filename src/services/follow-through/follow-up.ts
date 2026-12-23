@@ -17,7 +17,8 @@
 import { failure, success, type Result } from '../../types/result.js';
 import { wallTimeIn, zonedWallTimeToUtc } from '../../utils/time-zone.js';
 
-export type FollowUpKind = 'reminder' | 'commitment' | 'promise' | 'thread' | 'date' | 'dose';
+export type FollowUpKind =
+  'reminder' | 'commitment' | 'promise' | 'thread' | 'date' | 'dose' | 'task';
 export type FollowUpStatus = 'open' | 'surfaced' | 'done' | 'released' | 'expired';
 export type SurfacedVia = 'opener' | 'in-call' | 'text';
 
@@ -106,6 +107,9 @@ export const ASK_ANSWERS = [
   'none',
 ] as const;
 export type AskAnswer = (typeof ASK_ANSWERS)[number];
+/** Whether the promised thing happened, read from the caller's answer at a check-in. */
+export const CHECK_IN_OUTCOMES = ['kept', 'partly', 'not-yet'] as const;
+export type CheckInOutcome = (typeof CHECK_IN_OUTCOMES)[number];
 export const VALENCES = ['good', 'bad', 'mixed'] as const;
 export type Valence = (typeof VALENCES)[number];
 
@@ -128,6 +132,10 @@ export interface Ask {
   readonly valence?: Valence;
   readonly answeredAt?: string;
   readonly by?: 'live' | 'llm';
+  /** LIFE_OUTCOME_LEDGER: kept, partly or not yet (check-in-outcome.ts). */
+  readonly outcome?: CheckInOutcome;
+  /** Their answer in brief: contact details blanked, at most SAID_MAX chars. */
+  readonly said?: string;
 }
 
 /**

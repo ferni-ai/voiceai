@@ -140,13 +140,17 @@ describe('effectiveSettings: contents and hash', () => {
       AGENT_JOB_EXECUTOR: 'process',
       FERNI_VOICE_EMOTION: 'excited',
       FERNI_VOICE_SPEED: '1.08',
+      GEMINI_LOCATION: 'us-central1',
       MEMORY_STORE_TYPE: 'firestore',
       OUTPUT_QUEUE_MS: '100',
       PROMPT_MODE: 'compact',
       REACTION_SIDETRACK: 'clips',
+      TURN_DETECTOR: 'cloud',
       TURN_LENGTH: 'learned',
       TURN_OPENING_SOUND: 'soft',
+      TURN_SHAPE: 'model',
       TURN_TEXTURE: 'learned',
+      TURN_UNDERSTANDING: 'shadow',
       WORKER_RECYCLE_RSS_MB: '4096',
     });
     expect(settings.flags.FERNI_VOICE_EMOTION).toBe('excited');
@@ -155,23 +159,42 @@ describe('effectiveSettings: contents and hash', () => {
     expect(settings.flags.OUTPUT_QUEUE_MS).toBe('100');
     expect(settings.flags.PROMPT_MODE).toBe('compact');
     expect(settings.flags.REACTION_SIDETRACK).toBe('clips');
+    expect(settings.flags.TURN_DETECTOR).toBe('cloud');
     expect(settings.flags.TURN_LENGTH).toBe('learned');
     expect(settings.flags.TURN_OPENING_SOUND).toBe('soft');
+    expect(settings.flags.TURN_SHAPE).toBe('model');
     expect(settings.flags.TURN_TEXTURE).toBe('learned');
     expect(settings.flags.WORKER_RECYCLE_RSS_MB).toBe('4096');
+    expect(settings.env.GEMINI_LOCATION).toBe('us-central1');
+    expect(settings.env.TURN_UNDERSTANDING).toBe('shadow');
     expect(settings.env.AGENT_JOB_EXECUTOR).toBe('process');
+    expect(effectiveSettings({ AGENT_JOB_EXECUTOR: 'inproc' }).env.AGENT_JOB_EXECUTOR).toBe(
+      'inproc'
+    );
+    expect(effectiveSettings({ AGENT_JOB_EXECUTOR: 'off' }).env.AGENT_JOB_EXECUTOR).toBe('off');
+    expect(effectiveSettings({ TURN_SHAPE: 'dice' }).flags.TURN_SHAPE).toBe('dice');
+    expect(effectiveSettings({ TURN_DETECTOR: 'local' }).flags.TURN_DETECTOR).toBe('local');
+    expect(effectiveSettings({ TURN_UNDERSTANDING: 'live' }).env.TURN_UNDERSTANDING).toBe('live');
   });
 
   it('still hides a PRINTABLE manifest flag whose value looks like a secret', () => {
     const settings = effectiveSettings({
       FERNI_VOICE_EMOTION: `https://u:${MARK}@host`,
       FERNI_VOICE_SPEED: `${MARK}99`,
+      GEMINI_LOCATION: `https://u:${MARK}@host`,
       PROMPT_MODE: `sk-${MARK}`,
+      TURN_DETECTOR: `sk-${MARK}`,
+      TURN_SHAPE: `sk-${MARK}`,
+      TURN_UNDERSTANDING: `sk-${MARK}`,
       AGENT_JOB_EXECUTOR: `sk-${MARK}`,
     });
     expect(settings.flags.FERNI_VOICE_EMOTION).toBe(SET);
     expect(settings.flags.FERNI_VOICE_SPEED).toBe(SET);
     expect(settings.flags.PROMPT_MODE).toBe(SET);
+    expect(settings.flags.TURN_DETECTOR).toBe(SET);
+    expect(settings.flags.TURN_SHAPE).toBe(SET);
+    expect(settings.env.GEMINI_LOCATION).toBe(SET);
+    expect(settings.env.TURN_UNDERSTANDING).toBe(SET);
     expect(settings.env.AGENT_JOB_EXECUTOR).toBe(SET);
   });
 

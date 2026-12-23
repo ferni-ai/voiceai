@@ -6,10 +6,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { VertexAIEmbeddings } from '../../vectors/embeddings.js';
-import {
-  getConversationalMemory,
-  resetConversationalMemory,
-} from '../../../conversation/conversational-memory/index.js';
+import { getConversationalMemory, resetConversationalMemory } from '../../conversational/index.js';
 
 vi.mock('../../../utils/transformers-loader.js', () => ({
   getTransformers: vi.fn(async () => ({
