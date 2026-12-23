@@ -10,8 +10,10 @@ import { snapshotTopics } from '../../memory/recall/forget-every-reader.js';
 import {
   FACT_DOC_ID,
   firestoreFactVectorStore,
+  firestoreSaidStore,
   oneStoreWholeRecallOn,
   WHOLE_STORE_FACTS,
+  type SaidStore,
 } from '../../memory/index.js';
 import { cleanForFirestore, getFirestoreDb } from '../../utils/firestore-utils.js';
 
@@ -77,3 +79,9 @@ export const firestoreRecallStore: VectorRecallStore = {
     return snap.docs.map((d) => d.data());
   },
 };
+
+/** Earlier calls, word for word (RECALL_EVERY_CALL). */
+export function saidStore(): SaidStore | undefined {
+  const db = getFirestoreDb();
+  return db ? firestoreSaidStore(db, cleanForFirestore) : undefined;
+}

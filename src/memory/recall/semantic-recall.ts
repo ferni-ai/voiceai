@@ -169,6 +169,8 @@ export function standouts(
 export interface SemanticIndexOptions {
   /** Told the vectors made for items that came without one, once the index is built. */
   onEmbedded?: (made: ReadonlyMap<string, ArrayLike<number>>) => void;
+  /** Told each time the turn's words have been embedded, so matches() has something new. */
+  onTurn?: () => void;
   /** Decides whether a turn is about anything remembered, in place of the median margin. */
   smallTalk?: SmallTalkGate;
 }
@@ -177,7 +179,7 @@ export function createSemanticIndex(
   items: RecallItem[],
   embed: RetrievalEmbedder = defaultEmbedder,
   nearest?: NearestItems,
-  { onEmbedded, smallTalk }: SemanticIndexOptions = {}
+  { onEmbedded, onTurn, smallTalk }: SemanticIndexOptions = {}
 ): SemanticIndex {
   const vectors = new Map<string, ArrayLike<number>>();
   const lines = smallTalk?.lines ?? ANCHORS;
@@ -232,7 +234,10 @@ export function createSemanticIndex(
     embed([job.text], 'query')
       .then(
         ([vector]) => {
-          if (job.turn === turn && vector?.length) latest = { turn: job.turn, vector };
+          if (job.turn === turn && vector?.length) {
+            latest = { turn: job.turn, vector };
+            onTurn?.();
+          }
           if (vector?.length) search(vector);
         },
         (error: unknown) => log.debug(errorFields(error), 'Turn not embedded')

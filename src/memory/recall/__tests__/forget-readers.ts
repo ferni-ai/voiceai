@@ -69,6 +69,14 @@ export const FORGET_READERS: readonly ForgetReader[] = [
     check: 'always',
   },
   {
+    id: 'recall.said',
+    file: 'src/memory/recall/said-recall.ts',
+    site: 'isForgottenPassage(q.text, topics)',
+    reaches: 'prompt',
+    check: 'always',
+    probe: 'src/memory/recall/__tests__/said-recall.test.ts',
+  },
+  {
     id: 'recall.journal',
     file: 'src/memory/recall/journal-recall.ts',
     site: 'forgottenTopicsOrNull',
@@ -625,6 +633,7 @@ export const NOT_A_READER: Readonly<Record<string, string>> = {
   'src/memory/storage/canonical-fact-read.ts':
     'store helper behind web.known and web.remembered; filters forgottenAt and isForgotten',
   'src/memory/storage/episode-store.ts': 'store behind recall.episodes',
+  'src/memory/adapters/firestore/said-store.ts': 'store behind recall.said',
   'src/memory/storage/dispute-store.ts': 'writes disputes',
   'src/memory/storage/memory-control-store.ts': 'store behind web.remembered',
   'src/memory/storage/remembered-fact-store.ts': 'writer',
