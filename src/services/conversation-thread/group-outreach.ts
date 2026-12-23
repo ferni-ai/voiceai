@@ -16,6 +16,7 @@
 import { createLogger } from '../../utils/safe-logger.js';
 import { v4 as uuidv4 } from 'uuid';
 import type { PersonaId } from '../../personas/types.js';
+import { isKnownId, personaName, toCanonical } from '../../personas/identity/index.js';
 import type { EngagementChannel, ConversationThread } from './types.js';
 import { getOrCreateThread, addMessage } from './thread-manager.js';
 import {
@@ -104,23 +105,13 @@ export interface RoundtableSetupConfig {
 // PERSONA DISPLAY NAMES
 // ============================================================================
 
-const PERSONA_DISPLAY_NAMES: Record<string, string> = {
-  ferni: 'Ferni',
-  'peter-john': 'Peter',
-  'maya-habits': 'Maya',
-  'maya-santos': 'Maya',
-  'alex-chen': 'Alex',
-  'jordan-taylor': 'Jordan',
-  'nayan-sharma': 'Nayan',
-  nayan: 'Nayan',
-};
-
-function getDisplayName(personaId: PersonaId): string {
-  return PERSONA_DISPLAY_NAMES[personaId] || personaId;
+/** The persona table's id for a roundtable id; an id the table doesn't know stays as it is. */
+function canonicalOrSelf(personaId: PersonaId): string {
+  return isKnownId(personaId) ? toCanonical(personaId) : personaId;
 }
 
 function formatPersonaList(personas: PersonaId[]): string {
-  const names = personas.map(getDisplayName);
+  const names = personas.map(personaName);
   if (names.length === 1) {
     return names[0];
   }
@@ -212,7 +203,7 @@ export function generateGroupCallIntroductions(
   // Lead persona opens
   introductions.set(
     leadPersona,
-    `Hey there! It's ${getDisplayName(leadPersona)}. ` +
+    `Hey there! It's ${personaName(leadPersona)}. ` +
       `${personas.length > 2 ? 'The team is' : `${formatPersonaList(personas.filter((p) => p !== leadPersona))} is`} here with me. ` +
       `We wanted to talk about ${topic} together.`
   );
@@ -222,13 +213,12 @@ export function generateGroupCallIntroductions(
     if (personaId === leadPersona) continue;
 
     const voice = getPersonaOutreachVoice(personaId);
-    const displayName = getDisplayName(personaId);
+    const displayName = personaName(personaId);
 
-    switch (personaId) {
+    switch (canonicalOrSelf(personaId)) {
       case 'peter-john':
         introductions.set(personaId, `Hey! Peter here. I've got some thoughts on this.`);
         break;
-      case 'maya-habits':
       case 'maya-santos':
         introductions.set(personaId, `Hi! Maya here. Happy to help brainstorm.`);
         break;
@@ -238,8 +228,7 @@ export function generateGroupCallIntroductions(
       case 'jordan-taylor':
         introductions.set(personaId, `Jordan here! Excited to plan this with you.`);
         break;
-      case 'nayan-sharma':
-      case 'nayan':
+      case 'nayan-patel':
         introductions.set(personaId, `Nayan here. I'll offer some perspective.`);
         break;
       default:

@@ -221,6 +221,7 @@ export const NOT_COPIED_SUBCOLLECTIONS: Readonly<Record<string, string>> = {
   owner_reports:
     "the prod send claims for Ferni's done reports: a dev copy would make dev's daily note repeat prod's",
   keepsake_cards: 'post-call What Shifted keepsake cards: personal prod reflections kept in prod',
+  fact_vectors: 'search vectors made from facts: dev makes its own on the next call',
   becoming_letters: 'monthly Who You Are Becoming letters: personal prod reflections kept in prod',
 };
 

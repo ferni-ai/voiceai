@@ -340,9 +340,9 @@ export class VertexAIEmbeddings extends EmbeddingProvider {
   private _model: string;
   private _dimensions: number;
   private readonly explicitDimensions?: number;
-  private projectId: string;
-  private location: string;
-  private accessToken: string | (() => Promise<string>);
+  readonly projectId: string;
+  readonly location: string;
+  readonly accessToken: string | (() => Promise<string>);
   private readonly memo = new EmbeddingMemo();
 
   constructor(config: {

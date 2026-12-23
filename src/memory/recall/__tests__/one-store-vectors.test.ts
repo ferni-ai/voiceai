@@ -151,6 +151,19 @@ describe('facts found by meaning with MEMORY_ONE_STORE=on', () => {
   });
 });
 
+describe('with MEMORY_ONE_STORE=shadow', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('reads the old facts once per call start, not again for the claims', async () => {
+    vi.stubEnv('MEMORY_ONE_STORE', 'shadow');
+    const facts = vi.fn(async () => BOTH);
+    const canonicalFacts = vi.fn(async () => [FERNMERE]);
+    await started(storeOf({ facts, canonicalFacts }));
+    expect(canonicalFacts).toHaveBeenCalledTimes(1);
+    expect(facts).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('with MEMORY_ONE_STORE off', () => {
   it('answers from dynamic_facts, as before', async () => {
     const { stored } = await started(storeOf({ nearest: async () => BOTH }));
