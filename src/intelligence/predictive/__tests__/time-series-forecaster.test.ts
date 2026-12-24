@@ -4,7 +4,7 @@
  * @vitest-environment node
  */
 
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import {
   recordObservation,
   forecast,
@@ -37,6 +37,8 @@ describe('TimeSeriesForecaster', () => {
   });
 
   describe('forecast', () => {
+    afterEach(() => vi.useRealTimers());
+
     it('should return insufficient_data for new users', () => {
       const fc = forecast('brand-new-user-ts', 'mood', new Date());
 
@@ -46,19 +48,21 @@ describe('TimeSeriesForecaster', () => {
 
     it('should return predictions after sufficient data', () => {
       const userId = 'test-forecast-user';
+      // The day, the hour and the week of the month all move a forecast
+      vi.useFakeTimers({ now: new Date(2026, 5, 17, 12) });
 
       // Add enough data points (7+ required)
       for (let i = 0; i < 10; i++) {
         const date = new Date();
         date.setDate(date.getDate() - i);
-        recordObservation(userId, 'mood', 0.6 + Math.random() * 0.2, date);
+        recordObservation(userId, 'mood', i % 2 === 0 ? 0.65 : 0.75, date);
       }
 
       const fc = forecast(userId, 'mood', new Date());
 
       expect(fc.reliability).not.toBe('insufficient_data');
-      expect(fc.predictedValue).toBeGreaterThan(0);
-      expect(fc.predictedValue).toBeLessThan(1);
+      expect(fc.predictedValue).toBeGreaterThan(0.5);
+      expect(fc.predictedValue).toBeLessThan(0.9);
       expect(fc.confidence.lower).toBeLessThanOrEqual(fc.predictedValue);
       expect(fc.confidence.upper).toBeGreaterThanOrEqual(fc.predictedValue);
     });
