@@ -1,8 +1,7 @@
 /**
  * Apple JWT Token Generation
  *
- * Generates the MusicKit developer token. WeatherKit signs its own token
- * with its own key and Services ID (weatherkit.ts).
+ * Generates the MusicKit developer token.
  *
  * Setup:
  * 1. Go to developer.apple.com/account/resources/authkeys
