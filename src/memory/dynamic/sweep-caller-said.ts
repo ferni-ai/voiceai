@@ -15,11 +15,12 @@
  * themselves: then the friend's name may be a slip. Words neither of them said are
  * the model's own label ("puppy" stored as "species = dog") and don't count against a fact.
  *
- * Known gap: a word the caller used only in a question counts as said.
+ * A word the friend brought up isn't the caller's for asking it back ("An architect? What colors
+ * help with focus?").
  *
  * @module memory/dynamic/sweep-caller-said
  */
-import { sameWord } from '../caller-assertions.js';
+import { sameWord, withoutQuestions } from '../caller-assertions.js';
 import { numbersIn, spelledAsDigits } from '../domain/spelled-numbers.js';
 import { contentWords } from '../recall/session-recall.js';
 import type { CallLine } from './fact-subject.js';
@@ -59,9 +60,13 @@ function agrees(line: string): boolean {
   );
 }
 
-/** The words written as names in a line, not the one that opens a sentence. */
+/** The words written with a capital in a line, less the one that opens a sentence. */
 const namesIn = (text: string): string[] =>
   wordsOf((text.match(/(?<=[\p{Ll},] )\p{Lu}[\p{L}'’-]+/gu) ?? []).join(' '));
+
+/** Every capitalised word: enough to tell which names a friend's line could be asking after. */
+const capitalised = (text: string): string[] =>
+  wordsOf((text.match(/\p{Lu}[\p{L}'’-]+/gu) ?? []).join(' '));
 
 const ABOUT_THEM = /\b(?:he|she|they|him|her|his|them|their)\b/i;
 const YOU_MEAN = /\b(?:you mean|i said|it's|name is)\b/i;
@@ -69,9 +74,14 @@ const YOU_MEAN = /\b(?:you mean|i said|it's|name is)\b/i;
 const DAY_OR_MONTH =
   /^(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|january|february|march|april|may|june|july|august|september|october|november|december)$/;
 
-/** The caller answers about the person the friend's line `i` named, having named nobody just before. */
+/**
+ * The caller answers about the person the friend's line `i` named ("She got engaged!", or "Got the
+ * job, finally." to a question), having named nobody just before.
+ */
 function answersAbout(call: readonly CallLine[], i: number, reply: string): boolean {
-  if (!ABOUT_THEM.test(reply) || TAKES_IT_BACK.test(reply) || YOU_MEAN.test(reply)) return false;
+  const asked = call[i]?.text.trim().endsWith('?') && !reply.includes('?');
+  if (!asked && !ABOUT_THEM.test(reply)) return false;
+  if (TAKES_IT_BACK.test(reply) || YOU_MEAN.test(reply)) return false;
   const before = call.slice(0, i).filter((l) => l.speaker === 'caller');
   return before.slice(-2).every((l) => namesIn(l.text).every((name) => DAY_OR_MONTH.test(name)));
 }
@@ -104,8 +114,13 @@ export function friendGuess(
   call.forEach((line, i) => {
     const reply = call.slice(i + 1).find((l) => l.speaker === 'caller');
     const theirs = line.speaker === 'caller' || (reply !== undefined && agrees(reply.text));
-    (theirs ? callers : friends).push(...wordsOf(line.text));
-    if (!theirs && reply && answersAbout(call, i, reply.text)) names.push(...namesIn(line.text));
+    const words = wordsOf(line.text);
+    if (line.speaker === 'caller') {
+      const stated = wordsOf(withoutQuestions(line.text));
+      callers.push(...words.filter((w) => isIn(w, stated) || !isIn(w, friends)));
+    } else (theirs ? callers : friends).push(...words);
+    if (!theirs && reply && answersAbout(call, i, reply.text))
+      names.push(...capitalised(line.text));
   });
   /** Holds a word of the friend's and none of `own`. */
   const guessed = (text: string, own: readonly string[]): boolean => {

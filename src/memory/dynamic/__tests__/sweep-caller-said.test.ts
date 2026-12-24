@@ -46,7 +46,7 @@ describe('friendGuess', () => {
   });
 
   it('a name only the friend said is a guess, unless it is stored already', () => {
-    const call = [p('How is Imogen getting on?'), c('Got engaged on Sunday, I heard!')];
+    const call = [p('I was thinking about Imogen.'), c('Got engaged on Sunday, I heard!')];
     const engaged = fact('Imogen', 'news', 'got engaged on Sunday');
     expect(guess(call, engaged)).toBe(true);
     expect(guess(call, engaged, ['Imogen'])).toBe(false);
@@ -58,8 +58,28 @@ describe('friendGuess', () => {
     expect(guess([ask, news], fact('Imogen', 'news', 'got engaged on Sunday'))).toBe(false);
     const moved = [c('I worked on Friday.'), ask, c('She moved to Lisbon.')];
     expect(guess(moved, fact('Imogen', 'home', 'Lisbon'))).toBe(false); // a day or a place is no name
+    const mentioned = [p('I was thinking about Imogen.'), news];
+    expect(guess(mentioned, fact('Imogen', 'news', 'got engaged on Sunday'))).toBe(false);
     // Only the name: "your cousin" is still the friend's word.
     expect(guess([ask, news], fact('Imogen', 'relation', 'cousin of User'))).toBe(true);
+  });
+
+  it('so does answering a question about them with no "she", or a line that opens with the name', () => {
+    const job = fact('Hamid', 'work', 'got the job');
+    expect(guess([p('Any word from Hamid?'), c('Got the job, finally.')], job)).toBe(false);
+    expect(guess([p('Any word from Hamid?'), c('Got the job page open?')], job)).toBe(true);
+    const opens = [p('Hamid, from your street?'), c('He got the job!')];
+    expect(guess(opens, job)).toBe(false);
+  });
+
+  it("asking the friend's word back does not make it theirs, unless they asked it first", () => {
+    const architect = fact('User', 'job', 'architect');
+    const said = p("You're an architect, after all.");
+    const asked = c('An architect? What colors help with focus?');
+    expect(guess([said, asked], architect)).toBe(true);
+    expect(guess([said, asked, c("I've been an architect for years.")], architect)).toBe(false);
+    const first = [c('Could you ring my brother Milo?'), p('Your brother Milo, sure.')];
+    expect(guess(first, fact('Milo', 'relation', 'brother'))).toBe(false);
   });
 
   it("the friend's name is still a slip when they had just named someone, or say it isn't so", () => {
