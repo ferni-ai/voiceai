@@ -29,7 +29,7 @@ function turnOf(id: string, d: DocumentData | undefined): SaidTurn | undefined {
 }
 
 function indexedCallOf(doc: QueryDocumentSnapshot): IndexedCall[] {
-  const { at, model, places, vectors } = doc.data();
+  const { at, model, topics, places, vectors } = doc.data();
   if (!Array.isArray(places) || !(vectors instanceof Uint8Array)) return [];
   const size = places.length > 0 ? vectors.length / places.length : 0;
   const all = Int8Array.from(vectors);
@@ -38,6 +38,7 @@ function indexedCallOf(doc: QueryDocumentSnapshot): IndexedCall[] {
       id: doc.id,
       at: String(at),
       model: String(model),
+      topics: Number(topics),
       places: places as PassagePlace[],
       vectors: places.map((_, i) => all.subarray(i * size, (i + 1) * size)),
     },
@@ -109,11 +110,14 @@ export function firestoreSaidStore(db: Firestore, cleanForFirestore: Clean): Sai
       await db.runTransaction(async (tx) => {
         // Read in the transaction, so an erase that starts now is never written over
         if (isErasedOrErasing(await tx.get(person(userId)))) return;
-        const { at, model } = call;
+        const { at, model, topics } = call;
         // The bytes stay out of the cleaning, which would turn them into a plain object
-        const doc = { ...cleanForFirestore({ at, model, places }), vectors };
+        const doc = { ...cleanForFirestore({ at, model, topics, places }), vectors };
         tx.set(index(userId).doc(call.id), doc);
       });
+    },
+    async remove(userId, callId) {
+      await index(userId).doc(callId).delete();
     },
   };
 }
