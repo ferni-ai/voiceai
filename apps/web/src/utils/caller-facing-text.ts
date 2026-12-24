@@ -14,8 +14,6 @@
  * @module utils/caller-facing-text
  */
 
-import { getLocale } from '../i18n/index.js';
-
 const POSSESSIVE = /\b(?:the\s+)?USER['’]s\b/g;
 /** USER and the word after it, so its verb can agree with "you". */
 const SUBJECT_AND_NEXT = /\b(?:the\s+)?USER\b(\s+[A-Za-z'’]+)?/g;
@@ -59,12 +57,12 @@ const SENTENCE_START = /(^|[.!?]\s+)(you|your)\b/g;
 /** A stored calendar date on its own: not part of a longer number, a time or a range. */
 const STORED_DATE = /(?<![\d-])(\d{4})-(\d{2})-(\d{2})(?![\dT-])/g;
 
-/** "2026-12-27" -> "December 27" in the app's language. An impossible date stays as it is. */
+/** "2026-12-27" -> "December 27" in the app's language (i18n sets it on the page). An impossible date stays as it is. */
 function readableDates(text: string, now: Date): string {
   return text.replace(STORED_DATE, (stored: string, y: string, m: string, d: string) => {
     const day = new Date(Number(y), Number(m) - 1, Number(d));
     if (day.getMonth() !== Number(m) - 1 || day.getDate() !== Number(d)) return stored;
-    return day.toLocaleDateString(getLocale(), {
+    return day.toLocaleDateString(document.documentElement.lang || 'en-US', {
       month: 'long',
       day: 'numeric',
       ...(day.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }),

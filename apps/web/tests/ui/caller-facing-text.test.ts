@@ -54,6 +54,17 @@ describe('callerFacing', () => {
     );
   });
 
+  it("words the date in the app's language", () => {
+    document.documentElement.lang = 'en-GB';
+    try {
+      expect(callerFacing('dinner on 2026-12-27', new Date(2026, 11, 24))).toBe(
+        'dinner on 27 December'
+      );
+    } finally {
+      document.documentElement.lang = '';
+    }
+  });
+
   it('leaves impossible dates and longer numbers alone', () => {
     for (const text of ['order 2026-13-40', 'part 12026-12-27', 'at 2026-12-27T10:00:00Z']) {
       expect(callerFacing(text)).toBe(text);
