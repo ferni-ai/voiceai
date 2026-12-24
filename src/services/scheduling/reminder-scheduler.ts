@@ -578,12 +578,12 @@ export async function deliverReminderOutcome(
         // Outbound call using persona's Cartesia voice
         const { callWithPersonaVoice } = await import('../voice/voice-call.js');
         const personaId = reminder.personaId || reminder.createdBy || 'ferni';
-        const uid = reminder.userId; // they set it: it rings even in a quiet window (owner-call-quiet.ts)
+
         const callResult = await callWithPersonaVoice(
           reminder.deliveryAddress,
           messageToDeliver,
           personaId,
-          { askedFor: true, selfSetReminder: true, ownerUid: uid, userId: uid }
+          { askedFor: true, ownerUid: reminder.userId, userId: reminder.userId } // they set it
         );
         if (!callResult.success) {
           throw new Error(callResult.message);

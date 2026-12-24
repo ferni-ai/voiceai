@@ -1,7 +1,7 @@
 /**
  * CRISIS_QUIET_HOLDS_OWNER_CALLS, the shared reader (owner-call-quiet.ts): a call to the owner's
- * own number waits out the quiet window hadCrisisWithin reads, a call to anyone else does not, the
- * exemptions are decided before any read, and a read that fails holds the call. The real
+ * own number waits out the quiet window hadCrisisWithin reads, a call to a different verified number
+ * does not, the exemptions are decided before any read, and a read that fails holds the call. The real
  * hadCrisisWithin and userReach run over an in-memory Firestore; only Firebase Auth is stubbed.
  * All records are fictional.
  */
@@ -29,7 +29,14 @@ vi.mock('../../../utils/firestore-utils.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getFirestoreDb: () => db(),
 }));
-vi.mock('../../identity/firebase-auth.js', () => ({ getFirebaseUser: vi.fn(async () => null) }));
+const auth = vi.hoisted(() => ({ phone: undefined as string | undefined, fails: false }));
+vi.mock('../../identity/firebase-auth.js', () => ({
+  getFirebaseUser: vi.fn(async () => null),
+  getFirebaseUserOrThrow: vi.fn(async () => {
+    if (auth.fails) throw new Error('auth unavailable');
+    return auth.phone ? { phoneNumber: auth.phone } : null;
+  }),
+}));
 const logged = vi.hoisted(() => [] as Array<{ level: string; fields: unknown; msg: string }>);
 vi.mock('../../../utils/safe-logger.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../../utils/safe-logger.js')>();
@@ -57,9 +64,9 @@ const DAY = 24 * 3600_000;
 const ON = () => vi.stubEnv('CRISIS_QUIET_HOLDS_OWNER_CALLS', 'on');
 
 /** A crisis-level crisis_signals record `daysAgo` old (the 988 script's signals), no words. */
-function crisisRecord(daysAgo: number, extra: Record<string, unknown> = {}): void {
+function crisisRecord(daysAgo: number, extra: Record<string, unknown> = {}, uid = UID): void {
   const at = new Date(Date.now() - daysAgo * DAY).toISOString();
-  docs.set(`bogle_users/${UID}/crisis_signals/s${docs.size}`, {
+  docs.set(`bogle_users/${uid}/crisis_signals/s${docs.size}`, {
     timestamp: at,
     signals: gateCrisisSignals('script'),
     ...extra,
@@ -72,6 +79,7 @@ beforeEach(() => {
   docs.clear();
   logged.length = 0;
   Object.assign(store, { down: false, reads: 0, none: false });
+  Object.assign(auth, { phone: undefined, fails: false });
   docs.set(`bogle_users/${UID}`, { linkedIdentifiers: [`phone:${OWNER}`] });
 });
 afterEach(() => vi.unstubAllEnvs());
@@ -119,20 +127,66 @@ describe('CRISIS_QUIET_HOLDS_OWNER_CALLS: the shared reader', () => {
     expect(await toOwner('555-555-0199')).toBeNull();
   });
 
-  it("on: their own call-me, a crisis text's call-me and a self-set reminder ring, and read nothing", async () => {
+  it("on: their own call-me and a crisis text's call-me ring, and read nothing", async () => {
     ON();
     crisisRecord(3);
     store.down = true; // any read would throw and hold
     expect(await toOwner(OWNER, { call: asOwnCallMe({}) })).toBeNull();
     expect(await toOwner(OWNER, { call: asCrisisCallMe({}) })).toBeNull();
-    expect(await toOwner(OWNER, { party: { selfSetReminder: true } })).toBeNull();
     expect(store.reads).toBe(0);
+  });
+
+  it('on: no phone on the account (no_verified_phone) is treated as the owner, held on a quiet day', async () => {
+    ON();
+    docs.set(`bogle_users/${UID}`, {});
+    expect(await toOwner(OTHER)).toBeNull();
+    crisisRecord(3);
+    expect(await toOwner(OTHER)).toBe(QUIET_CALL);
+    expect(await toOwner(OWNER)).toBe(QUIET_CALL);
+  });
+
+  it('on: only an unverified sponsor-typed phone (no_verified_phone) is treated as the owner, held', async () => {
+    ON();
+    vi.stubEnv('MESSAGING_PIPELINE', 'on'); // a sponsor's number counts only once its holder verified it
+    const SP = 'sponsored_quiet';
+    docs.set(`bogle_users/${SP}`, {});
+    docs.set(`sponsored_identities/${SP}`, { phoneNumber: OTHER });
+    expect(await ownerCallQuiet({ userId: SP, toPhone: OWNER })).toBeNull();
+    crisisRecord(3, {}, SP);
+    expect(await ownerCallQuiet({ userId: SP, toPhone: OWNER })).toBe(QUIET_CALL);
+  });
+
+  it('on: an owner opted out of outreach calls is still held on a quiet day (not_opted_in)', async () => {
+    ON();
+    docs.set(`bogle_users/${UID}`, {
+      linkedIdentifiers: [`phone:${OWNER}`],
+      outreachPreferences: { enabled: false, channels: [] },
+    });
+    expect(await toOwner()).toBeNull();
+    crisisRecord(3);
+    expect(await toOwner()).toBe(QUIET_CALL);
+  });
+
+  it('on: a failed account phone lookup holds the call, with no crisis record read', async () => {
+    ON();
+    docs.set(`bogle_users/${UID}`, {});
+    auth.fails = true;
+    expect(await toOwner(OTHER)).toBe(QUIET_CALL);
+    expect(logged.map((l) => l.fields)).toEqual([{ outcome: 'quiet_unreadable' }]);
+  });
+
+  it('on: a verified phone from the account lookup that is not the number dialled is not held', async () => {
+    ON();
+    docs.set(`bogle_users/${UID}`, {});
+    auth.phone = OWNER;
+    crisisRecord(3);
+    expect(await toOwner(OTHER)).toBeNull();
+    expect(await toOwner(OWNER)).toBe(QUIET_CALL);
   });
 
   it('on: askedFor alone is no exemption', async () => {
     ON();
     crisisRecord(3);
-    expect(await toOwner(OWNER, { party: { askedFor: true } })).toBe(QUIET_CALL);
     expect(await toOwner(OWNER, { call: { askedFor: true } })).toBe(QUIET_CALL);
   });
 

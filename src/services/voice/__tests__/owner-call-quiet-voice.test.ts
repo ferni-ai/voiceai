@@ -3,8 +3,8 @@
  * (voice-call.ts through persona-call-refusal.ts), the two-way conversational call
  * (conversational-call-service.ts, which proactive delivery falls back to when the app's ring
  * does not go out), and the app's ring itself (voip-ring-push.ts). Inside the quiet window a call
- * to the owner's own number does not ring; a call to someone else does, and a reminder the owner
- * set themselves still rings. `askedFor` alone is no exemption.
+ * to the owner's own number does not ring, a reminder's call included (a reminder carries no proof
+ * of who set it); a call to someone else does. `askedFor` alone is no exemption.
  *
  * The real dialers, hadCrisisWithin and userReach run over an in-memory Firestore; only Twilio
  * (REST and SDK), LiveKit, the stream bridge, Firebase Auth, the APNs transport and the contact
@@ -154,7 +154,7 @@ describe('CRISIS_QUIET_HOLDS_OWNER_CALLS: persona-voice calls', () => {
     expect(dialled()).toBe(1);
   });
 
-  it('on: a reminder the owner set themselves still rings inside the window', async () => {
+  it('on: a reminder call to the owner inside the window is held, whoever created it', async () => {
     crisisRecord(UID, 3);
     const reminder = reminderFromDoc('r1', {
       userId: UID,
@@ -165,7 +165,11 @@ describe('CRISIS_QUIET_HOLDS_OWNER_CALLS: persona-voice calls', () => {
       status: 'pending',
       createdBy: 'ferni',
     });
-    expect(await deliverReminder(reminder)).toBe(true);
+    await deliverReminder(reminder);
+    expect(dialled()).toBe(0);
+    docs.clear();
+    owner(UID);
+    await deliverReminder(reminder);
     expect(dialled()).toBe(1);
   });
 });
