@@ -1,0 +1,5 @@
+{
+  "exported": ["findingsHonestyLine", "groundedFindingsEnabled", "reportsFinding"],
+  "screened": ["findingsHonestyLine", "groundedFindingsEnabled", "reportsFinding"],
+  "previouslyScreened": ["findingsHonestyLine", "groundedFindingsEnabled", "reportsFinding"]
+}
