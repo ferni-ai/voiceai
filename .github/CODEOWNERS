@@ -86,6 +86,7 @@
 /src/agents/personas/ferni-agent.ts @sethdford
 /src/agents/personas/frontier-turn-directive.ts @sethdford
 /src/agents/personas/grounded-addresses.ts @sethdford
+/src/agents/personas/grounded-findings.ts @sethdford
 /src/agents/personas/honest-line.ts @sethdford
 /src/agents/personas/late-words.ts @sethdford
 /src/agents/personas/laugh-ledger.ts @sethdford
