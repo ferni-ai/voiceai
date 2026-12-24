@@ -61,7 +61,7 @@ const reads = new Map<string, Set<Promise<void>>>();
 /**
  * CRISIS_TIMEOUT_HOLD_RELEASE: a hold whose every source so far was a classifier read with no
  * verdict (provisional): the turns those reads were of (`unsettled`, never counted), and the
- * later caller turns read a clean none since the last such read. `due` once there are
+ * later caller turns read a clean none since the last such read, each as a hash (turnId). `due` once there are
  * RELEASE_AFTER of them: the hold lifts when a read of a later turn starts.
  */
 const provisional = new Map<
@@ -79,6 +79,12 @@ export const crisisTurnKey = (words: string): string =>
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
+
+/** A turn's id in the provisional record: a hash, so what the flag adds holds no words. */
+const turnId = (words: string): string => {
+  const key = crisisTurnKey(words);
+  return key ? createHash('sha256').update(key).digest('hex').slice(0, 16) : '';
+};
 
 const live = (at: number | undefined): boolean => at !== undefined && Date.now() - at <= HOLD_MS;
 
@@ -102,7 +108,7 @@ export function holdForCrisis(
 ): void {
   if (!sessionId) return;
   const stands = !how.noVerdict || confirmed.has(sessionId);
-  const turn = crisisTurnKey(how.words ?? '');
+  const turn = turnId(how.words ?? '');
   if (live(held.get(sessionId)) && !lifted.has(sessionId)) {
     if (stands) provisional.delete(sessionId);
     else if (provisional.has(sessionId)) countAgain(sessionId, turn);
@@ -153,7 +159,7 @@ function countAgain(sessionId: string, turn: string): void {
 export function noteClearCrisisRead(sessionId: string | undefined, words: string): void {
   const pending = sessionId ? provisional.get(sessionId) : undefined;
   if (!sessionId || !pending || confirmed.has(sessionId) || !crisisMemoryHeld(sessionId)) return;
-  const turn = crisisTurnKey(words);
+  const turn = turnId(words);
   if (turn && !pending.unsettled.has(turn)) pending.clears.add(turn);
   if (pending.clears.size >= RELEASE_AFTER) pending.due = true;
 }
@@ -161,7 +167,7 @@ export function noteClearCrisisRead(sessionId: string | undefined, words: string
 /** A read of a later turn than the counted ones starts: a due provisional hold lifts. */
 function liftIfDue(sessionId: string, words: string): void {
   const pending = provisional.get(sessionId);
-  const turn = crisisTurnKey(words);
+  const turn = turnId(words);
   const counted = pending?.clears.has(turn) || pending?.unsettled.has(turn);
   if (!pending?.due || !turn || counted || confirmed.has(sessionId)) return;
   provisional.delete(sessionId);
@@ -431,16 +437,20 @@ export async function readsSettledClean(sessionId: string, settleMs: number): Pr
   if (!(await crisisReadsDone(sessionId, settleMs))) return false;
   return !crisisMemoryHeld(sessionId) || unread(sessionId, 'a crisis read held the call');
 }
-/** Tests only: how many calls a provisional hold is kept for. */
-export const provisionalHoldCount = (): number => provisional.size;
-
 function unread(sessionId: string, why: string): false {
   log.info({ sessionId, why }, 'Turn not captured: no settled crisis read');
   return false;
 }
 
-/** Tests only. */
-export function resetCrisisMemoryHold(): void {
+/**
+ * Tests only. Returns, from before the reset, how many calls a provisional hold was kept for and
+ * every turn id it held (counted and unsettled).
+ */
+export function resetCrisisMemoryHold(): { provisional: number; turnIds: string[] } {
+  const sizes = {
+    provisional: provisional.size,
+    turnIds: [...provisional.values()].flatMap((p) => [...p.unsettled, ...p.clears]),
+  };
   held.clear();
   confirmed.clear();
   released.clear();
@@ -450,4 +460,5 @@ export function resetCrisisMemoryHold(): void {
   reads.clear();
   provisional.clear();
   lifted.clear();
+  return sizes;
 }

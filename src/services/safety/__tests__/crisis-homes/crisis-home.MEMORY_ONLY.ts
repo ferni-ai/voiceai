@@ -137,6 +137,18 @@ export const MEMORY_ONLY: Readonly<Record<string, MemoryOnlyRow>> = {
       "what it keeps holds none of the caller's words: one IDLE_CHECKIN line, the call id and the outcome",
     ],
   },
+  // A call's memory hold whose only sources were classifier reads with no verdict lifts after three
+  // later clear reads (utils/crisis-memory-hold.ts). It frees only the in-call short-term record:
+  // no reader of the gate's decision, call risk, 988 or transfer reads it, stored writers, shared
+  // vision and the after-call tasks stay held for the call, and any real read holds it again. It
+  // adds no record; the turns it counts are kept as hashes, in memory, for the call.
+  CRISIS_TIMEOUT_HOLD_RELEASE: {
+    file: 'src/services/safety/__tests__/crisis-timeout-hold-release.test.ts',
+    rows: [
+      'on a crisis-guided turn and a held turn, the reply is what it is with the flag off',
+      "what is kept holds none of the caller's words, on a guided turn and a held turn",
+    ],
+  },
   // Owner-only shared vision frames (live-vision-context.ts): clears buffered frames and latches
   // sticky suppression on crisis turns or call-level crisis holds so no frame is kept or attached.
   LIVE_VISION_CONTEXT: {

@@ -38,7 +38,6 @@ import {
   SharedRuns,
 } from './crisis-read-room.js';
 import { watchBlocked } from './crisis-classifier-blocked.js';
-import { readRetryingTimeout } from './crisis-classifier-retry.js';
 import { COMPANION_READ_CHARS, inputForRead } from './crisis-companion-own-line.js';
 import { createGeminiCrisisGenerate } from './crisis-classifier-gemini.js';
 import { markReader, readerKey } from './crisis-one-reader.js';
@@ -455,7 +454,7 @@ export function startCrisisClassifier(
   const given = options.generate ?? (defaultGenerate ??= createGeminiCrisisGenerate());
   const generate = watchBlocked(given, options.call, normalized.latest, env); // BLOCKED_SIGNAL
   const read = (p: string): Promise<CrisisVerdict | null> =>
-    readRetryingTimeout(async (g) => classifyCrisis(shown, g, waitMs, p), generate, env);
+    classifyCrisis(shown, generate, resolveCrisisClassifierTimeoutMs(env), p);
   // Everyday rules on and risk words in the caller's words: the rules may not lower the read.
   const plain = needsPlainRead(normalized.latest, env)
     ? crisisClassifierPrompt({ ...env, ...EASING_RULES_OFF })
