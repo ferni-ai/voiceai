@@ -17,4 +17,7 @@ export const COGNITION_COHORT_FLAGS = [
   'DELIBERATION_DEEP',
   // Read when a persona is set up (agent-setup.ts startCallSheet via call-sheet/index.ts).
   'PERSON_MODEL_READ',
+  // Read on each turn's request, never at boot (caller-words-last.ts, notes-before-words.ts).
+  'CALLER_WORDS_LAST',
+  'DIRECTOR_NOTES_BEFORE_WORDS',
 ] as const;
