@@ -18,9 +18,9 @@
  * @module SmallWins
  */
 
-import { flagOn } from '../../config/env-flag.js';
 import { createLogger, replyForLog } from '../../utils/safe-logger.js';
 import { indexSmallWin } from '../data-layer/integrations/trust-integration.js';
+import { followThroughPatterns, markWinCelebrated } from './small-win-celebrate-once.js';
 
 const log = createLogger({ module: 'SmallWins' });
 
@@ -116,19 +116,6 @@ const FOLLOW_THROUGH_PATTERNS = [
   /i (talked to|told|asked|confronted)/i,
   /got it done/i,
   /checked (that|it) off/i,
-];
-
-/**
- * Follow-through with a completion signal, read instead of FOLLOW_THROUGH_PATTERNS when
- * SMALL_WIN_CELEBRATE_ONCE is on: "finally", a done object ("did it", "sent that") or a done
- * phrase. "I told him" or "I made dinner" is not a win, and "did" in "didn't" never matches.
- */
-const COMPLETED_FOLLOW_THROUGH_PATTERNS = [
-  /\bi finally (did|made|sent|called|finished|completed|talked to|told|asked|confronted)\b/i,
-  /\bi (actually )?(did|sent|finished|completed) (it|that)\b/i,
-  /\bi went (ahead and|through with)\b/i,
-  /\bgot it done\b/i,
-  /\bchecked (that|it) off\b/i,
 ];
 
 /** Patterns indicating courage moments */
@@ -227,10 +214,7 @@ export function detectSmallWin(
   }
 
   // Check for follow-through patterns
-  const followThroughPatterns = flagOn('SMALL_WIN_CELEBRATE_ONCE')
-    ? COMPLETED_FOLLOW_THROUGH_PATTERNS
-    : FOLLOW_THROUGH_PATTERNS;
-  if (followThroughPatterns.some((p) => p.test(lower))) {
+  if (followThroughPatterns(FOLLOW_THROUGH_PATTERNS).some((p) => p.test(lower))) {
     return createWin(profile, 'followed_through', userMessage, 'Following through');
   }
 
@@ -612,17 +596,6 @@ function isRecent(timestamp: Date, minutes: number): boolean {
 }
 
 /**
- * Mark a win celebrated, so generateCelebration offers it no more. The one writer of
- * `celebrated`: the celebration injection calls it (SMALL_WIN_CELEBRATE_ONCE), and so does
- * recordCelebrationResponse. Returns the win, or undefined when the user has no such win.
- */
-export function markWinCelebrated(userId: string, winId: string): SmallWin | undefined {
-  const win = profiles.get(userId)?.wins.find((w) => w.id === winId);
-  if (win) win.celebrated = true;
-  return win;
-}
-
-/**
  * Record celebration response
  */
 export function recordCelebrationResponse(
@@ -633,7 +606,7 @@ export function recordCelebrationResponse(
   const profile = profiles.get(userId);
   if (!profile) return;
 
-  const win = markWinCelebrated(userId, winId);
+  const win = markWinCelebrated(profile.wins, winId);
   if (win) {
     win.celebrationResponse = response;
 

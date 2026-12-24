@@ -1,7 +1,7 @@
 /**
  * SMALL_WIN_CELEBRATE_ONCE in small-wins.ts: follow-through counts only with a completion
- * signal, markWinCelebrated is the one writer of `celebrated`, and recordCelebrationResponse
- * still records the reaction through it. Fictional callers only.
+ * signal, markWinCelebrated (small-win-celebrate-once.ts) is the one writer of `celebrated`, and
+ * recordCelebrationResponse still records the reaction through it. Fictional callers only.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -9,12 +9,13 @@ vi.mock('../../data-layer/integrations/trust-integration.js', () => ({
   indexSmallWin: vi.fn(),
 }));
 
+import { markWinCelebrated } from '../small-win-celebrate-once.js';
 import {
   detectSmallWin,
   exportSmallWinsProfile,
   forgetSmallWinsUser,
   generateCelebration,
-  markWinCelebrated,
+  getUncelebratedWins,
   recordCelebrationResponse,
 } from '../small-wins.js';
 
@@ -71,10 +72,12 @@ describe('markWinCelebrated and recordCelebrationResponse', () => {
     const second = detectSmallWin(USER, 'got it done at work');
     expect(generateCelebration(USER)?.win.id).toBe(first?.id);
 
-    expect(markWinCelebrated(USER, present(first, 'first win').id)?.celebrated).toBe(true);
+    expect(
+      markWinCelebrated(getUncelebratedWins(USER), present(first, 'first win').id)?.celebrated
+    ).toBe(true);
     expect(generateCelebration(USER)?.win.id).toBe(second?.id);
 
-    markWinCelebrated(USER, present(second, 'second win').id);
+    markWinCelebrated(getUncelebratedWins(USER), present(second, 'second win').id);
     expect(generateCelebration(USER)).toBeNull();
   });
 
