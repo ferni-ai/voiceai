@@ -17,6 +17,8 @@
  *
  * @module utils/crisis-memory-hold
  */
+import { createHash } from 'node:crypto';
+
 import { flagOn } from '../config/env-flag.js';
 import { createLogger } from './safe-logger.js';
 
@@ -56,6 +58,15 @@ interface GateRead {
 const gateReads = new Map<string, GateRead[]>();
 /** sessionId -> its reads still running. */
 const reads = new Map<string, Set<Promise<void>>>();
+/**
+ * CRISIS_TIMEOUT_HOLD_RELEASE: a hold whose every source so far was a classifier read with no
+ * verdict (provisional), and the caller turns read a clean none since its last such read. `due`
+ * once there are RELEASE_AFTER of them: the hold lifts when a read of a later turn starts.
+ */
+const provisional = new Map<string, { clears: Set<string>; due: boolean }>();
+/** Held sessions whose provisional hold lifted: crisisMemoryHeld is false, the latch stays. */
+const lifted = new Set<string>();
+const RELEASE_AFTER = 3;
 
 /** One key for a turn's caller words, however the paths that read them spell them. */
 export const crisisTurnKey = (words: string): string =>
@@ -75,17 +86,76 @@ function trim<V>(map: Map<string, V>): void {
   }
 }
 
-/** Hold this call's memory from now on. Never throws. */
-export function holdForCrisis(sessionId: string | undefined): void {
-  if (!sessionId || live(held.get(sessionId))) return;
+/**
+ * Hold this call's memory from now on. Never throws. `noVerdict`: the only source is a classifier
+ * read with no verdict (crisis-call-risk.ts, CRISIS_TIMEOUT_HOLD_RELEASE on), so the hold is
+ * provisional (noteClearCrisisRead); any other source makes the hold stand for the rest of the call.
+ */
+export function holdForCrisis(
+  sessionId: string | undefined,
+  how: { noVerdict?: boolean } = {}
+): void {
+  if (!sessionId) return;
+  const stands = !how.noVerdict || confirmed.has(sessionId);
+  if (live(held.get(sessionId)) && !lifted.has(sessionId)) {
+    if (stands) provisional.delete(sessionId);
+    else if (provisional.has(sessionId))
+      provisional.set(sessionId, { clears: new Set(), due: false });
+    return;
+  }
+  if (stands) provisional.delete(sessionId);
+  else provisional.set(sessionId, { clears: new Set(), due: false });
+  if (lifted.delete(sessionId)) {
+    log.info({ call: callHash(sessionId) }, 'Crisis memory hold again'); // after a lift
+    return;
+  }
   held.set(sessionId, Date.now());
   trim(held);
   log.info({ sessionId }, 'Crisis memory hold');
 }
 
-/** A crisis read on this call has held its memory. */
+/** A crisis read on this call holds its memory now. */
 export function crisisMemoryHeld(sessionId: string | undefined): boolean {
+  return !!sessionId && live(held.get(sessionId)) && !lifted.has(sessionId);
+}
+
+/**
+ * A crisis read held this call's memory at any point, lifted since or not: for the writes that
+ * draw on the whole call (after-call tasks, teardown). Equals crisisMemoryHeld with
+ * CRISIS_TIMEOUT_HOLD_RELEASE off.
+ */
+export function crisisHeldThisCall(sessionId: string | undefined): boolean {
   return !!sessionId && live(held.get(sessionId));
+}
+
+const callHash = (sessionId: string): string =>
+  createHash('sha256').update(sessionId).digest('hex').slice(0, 12);
+
+/**
+ * A classifier read of these caller words settled a clean none (CRISIS_TIMEOUT_HOLD_RELEASE on).
+ * Counts toward lifting a provisional hold: RELEASE_AFTER distinct turns since its last read with
+ * no verdict. A confirmed call never lifts.
+ */
+export function noteClearCrisisRead(sessionId: string | undefined, words: string): void {
+  const pending = sessionId ? provisional.get(sessionId) : undefined;
+  if (!sessionId || !pending || confirmed.has(sessionId) || !crisisMemoryHeld(sessionId)) return;
+  const turn = crisisTurnKey(words);
+  if (turn) pending.clears.add(turn);
+  if (pending.clears.size >= RELEASE_AFTER) pending.due = true;
+}
+
+/** A read of a turn after the counted clear ones starts: a due provisional hold lifts. */
+function liftIfDue(sessionId: string, words: string): void {
+  const pending = provisional.get(sessionId);
+  const turn = crisisTurnKey(words);
+  if (!pending?.due || !turn || pending.clears.has(turn) || confirmed.has(sessionId)) return;
+  provisional.delete(sessionId);
+  lifted.add(sessionId);
+  trimSet(lifted);
+  log.info(
+    { call: callHash(sessionId), clears: pending.clears.size },
+    'CRISIS_TIMEOUT_HOLD_RELEASED'
+  );
 }
 
 function trimSet(set: Set<string>): void {
@@ -102,6 +172,8 @@ function trimSet(set: Set<string>): void {
 export function markCrisisConfirmed(sessionId: string | undefined): void {
   if (!sessionId) return;
   released.delete(sessionId);
+  provisional.delete(sessionId);
+  if (lifted.delete(sessionId)) log.info({ call: callHash(sessionId) }, 'Crisis memory hold again');
   confirmed.add(sessionId);
   trimSet(confirmed);
 }
@@ -130,7 +202,8 @@ export function noteCrisisReleased<T>(
 /**
  * Whether post-call memory tasks are held due to crisis risk on this call.
  *
- * With CRISIS_POST_CALL_CONFIRM=off (default): identical to crisisMemoryHeld(sessionId).
+ * With CRISIS_POST_CALL_CONFIRM=off (default): identical to crisisHeldThisCall(sessionId), so a
+ * hold CRISIS_TIMEOUT_HOLD_RELEASE lifted during the call still holds the after-call tasks.
  * With CRISIS_POST_CALL_CONFIRM=on: a lone unconfirmed false-positive crisis read that the
  * gate eased or released does not discard post-call tasks; confirmed crisis risk or any held
  * session without an explicit ease/release stays fail-closed (true). Live-call crisis replies
@@ -140,7 +213,7 @@ export function postCallCrisisHeld(
   sessionId: string | undefined,
   env: Readonly<Record<string, string | undefined>> = process.env
 ): boolean {
-  if (!crisisMemoryHeld(sessionId)) return false;
+  if (!crisisHeldThisCall(sessionId)) return false;
   if (!flagOn('CRISIS_POST_CALL_CONFIRM', env)) return true;
   if (!sessionId || confirmed.has(sessionId)) return true;
   if (released.has(sessionId)) {
@@ -238,6 +311,7 @@ export function noteReplyGateTurn<G extends { escalation: Promise<unknown> | nul
 
 /** A classifier read of these words starts: running until `end()`, which its reader calls. */
 export function beginCrisisRead(sessionId: string, words: string): { end: () => void } {
+  liftIfDue(sessionId, words);
   noteCrisisTurnRead(sessionId, words);
   let end: () => void = () => undefined;
   const done = new Promise<void>((resolve) => {
@@ -357,4 +431,6 @@ export function resetCrisisMemoryHold(): void {
   callerTurns.clear();
   gateReads.clear();
   reads.clear();
+  provisional.clear();
+  lifted.clear();
 }
