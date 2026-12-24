@@ -11,6 +11,8 @@
  * @module services/platform/cognition-cohort-flags
  */
 export const COGNITION_COHORT_FLAGS = [
+  // Read on each turn's request, never at boot (agents/personas/fast-lane-style-brief.ts).
+  'FAST_LANE_KEEP_STYLE',
   // Read when a persona is set up, after applyCallerFlags (turn-observers.ts installDeliberation).
   'DELIBERATION',
   // Read when a persona is set up: the model by geminiThink, the wait by the Deliberator.
