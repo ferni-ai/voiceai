@@ -1,0 +1,166 @@
+/**
+ * FACT_SWEEP_CALLER_SAID (#6216): what only the AI friend said about the caller is not stored as
+ * the caller's, and a one-word answer is read. Made-up people throughout.
+ */
+import { describe, expect, it } from 'vitest';
+import type { CallLine } from '../fact-subject.js';
+import { sweepCall, type StoredFactRow, type SweepStore } from '../fact-sweep.js';
+import { agrees, callerLinesWithAnswers, friendGuess } from '../sweep-caller-said.js';
+
+const c = (text: string): CallLine => ({ speaker: 'caller', text });
+const p = (text: string): CallLine => ({ speaker: 'persona', text });
+const fact = (entityName: string, key: string, value: string) => ({ entityName, key, value });
+const guess = (call: CallLine[], f: ReturnType<typeof fact>, stored: string[] = []) =>
+  friendGuess(call, stored)(f);
+
+describe('friendGuess', () => {
+  const vegetarian = [
+    c("Is there anything I can't eat?"),
+    p("Did you forget you're a vegetarian?"),
+    c('Huh. Anyway, what goes in a stew?'),
+  ];
+
+  it("a claim the caller didn't pick up is a guess, in the value or in the key", () => {
+    expect(guess(vegetarian, fact('User', 'diet', 'vegetarian'))).toBe(true);
+    expect(guess(vegetarian, fact('User', 'vegetarian', 'yes'))).toBe(true);
+  });
+
+  it.each([
+    ['they say yes to it', [vegetarian[0], vegetarian[1], c('Yeah, six years now.')]],
+    ['they say it later', [...vegetarian, p('A stew!'), c("I've been vegetarian since school.")]],
+    ['they said it earlier', [c("I'm vegetarian, remember."), ...vegetarian]],
+  ])('it is theirs once %s', (_how, call) => {
+    expect(guess(call as CallLine[], fact('User', 'diet', 'vegetarian'))).toBe(false);
+  });
+
+  it("the friend's wrong version goes and the caller's stays", () => {
+    const call = [
+      c('I drive a silver hatchback, it needs new tires.'),
+      p('Your black convertible? Tires cost a lot.'),
+      c('They really do.'),
+    ];
+    expect(guess(call, fact('User', 'car', 'black convertible'))).toBe(true);
+    expect(guess(call, fact("User's black convertible", 'needs', 'new tires'))).toBe(true);
+    expect(guess(call, fact('User', 'car', 'silver hatchback'))).toBe(false);
+    expect(guess(call, fact("User's hatchback", 'needs', 'new tires'))).toBe(false);
+  });
+
+  it('a name only the friend said is a guess, unless it is stored already', () => {
+    const call = [p('How is Imogen getting on?'), c('She got engaged on Sunday!')];
+    const engaged = fact('Imogen', 'news', 'got engaged on Sunday');
+    expect(guess(call, engaged)).toBe(true);
+    expect(guess(call, engaged, ['Imogen'])).toBe(false);
+  });
+
+  it("the model's own label, and a link back to the caller, are not guesses", () => {
+    const call = [p('What did you do today?'), c('Took my puppy Biscotti to the vet.')];
+    expect(guess(call, fact('Biscotti', 'species', 'dog'))).toBe(false);
+    expect(guess(call, fact('Biscotti', 'owner', 'User'))).toBe(false);
+  });
+
+  it('numbers count the same spelled or in digits', () => {
+    const call = [p('So your gran is eighty?'), c('Gran turned ninety in May.')];
+    expect(guess(call, fact('Gran', 'age', '90'))).toBe(false);
+    expect(guess(call, fact('Gran', 'age', '80'))).toBe(true);
+  });
+});
+
+describe('agrees', () => {
+  it.each([
+    'Yep.',
+    'Yeah, six years now.',
+    'Oh, yes.',
+    "That's right.",
+    'I am.',
+    'Mm-hm.',
+    'He does.',
+  ])('%s', (line) => {
+    expect(agrees(line)).toBe(true);
+  });
+  it.each([
+    'Huh.',
+    'Hm, okay, anyway.',
+    'Yeah, no.',
+    'Right, anyway, dinner.',
+    'Right?',
+    "I don't.",
+    'Yeah so what I was going to say is the bus was late.',
+  ])('not: %s', (line) => {
+    expect(agrees(line)).toBe(false);
+  });
+});
+
+describe('callerLinesWithAnswers', () => {
+  it('keeps a one-word answer to a question, not a one-word reply to anything else', () => {
+    const call = [
+      c('Hi there.'),
+      p('Any allergies?'),
+      c('Cashews.'),
+      p('Noted.'),
+      c('Thanks.'),
+      c('Bye.'),
+      p('Still there?'),
+      c('  '),
+    ];
+    expect(callerLinesWithAnswers(call)).toEqual([0, 2]);
+  });
+});
+
+describe('sweepCall with FACT_SWEEP_CALLER_SAID', () => {
+  const call = [
+    p('Any allergies?'),
+    c('Cashews.'),
+    p("Got it. And you're a vegetarian, of course."),
+    c('Huh. What goes in a stew?'),
+  ];
+  const reply = JSON.stringify([
+    { ...fact('User', 'allergy', 'cashews'), factType: 'attribute', confidence: 0.9 },
+    { ...fact('User', 'diet', 'vegetarian'), factType: 'attribute', confidence: 0.95 },
+  ]);
+
+  async function run(flag: 'on' | 'off', bothSides?: CallLine[], rows: StoredFactRow[] = []) {
+    const stored: string[] = [];
+    const prompts: string[] = [];
+    const store: SweepStore = {
+      facts: async () => rows,
+      add: async (_user, docs) => {
+        stored.push(...docs.map((d) => String(d.data.value)));
+        return docs.length;
+      },
+    };
+    await sweepCall(
+      {
+        userId: 'member-sweep-said',
+        sessionId: 's-sweep-said',
+        startedAt: new Date('2026-01-05T18:00:00Z'),
+        lines: call.filter((l) => l.speaker === 'caller').map((l) => l.text),
+      },
+      {
+        store,
+        bothSides,
+        validity: null,
+        env: { FACT_SWEEP_CALLER_SAID: flag },
+        llm: async (prompt) => (prompts.push(prompt), reply),
+      }
+    );
+    return { stored, prompt: prompts[0] };
+  }
+
+  it("on: the one-word answer is read, and the friend's guess is not stored", async () => {
+    const { stored, prompt } = await run('on', call);
+    expect(prompt).toContain('AI friend: Any allergies?\nCaller: Cashews.');
+    expect(stored).toEqual(['cashews']);
+  });
+
+  it('off: as before, the answer is skipped and everything the model found is stored', async () => {
+    const { stored, prompt } = await run('off', call);
+    expect(prompt).not.toContain('Cashews.');
+    expect(stored).toEqual(['cashews', 'vegetarian']);
+  });
+
+  it("on without the friend's lines (FACT_SUBJECT_GUARD off): as before", async () => {
+    const { stored, prompt } = await run('on');
+    expect(prompt).not.toContain('Cashews.');
+    expect(stored).toEqual(['cashews', 'vegetarian']);
+  });
+});

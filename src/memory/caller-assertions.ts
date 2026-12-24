@@ -99,7 +99,7 @@ let fillers: Set<string> | undefined;
 const fillerLemmas = (): Set<string> => (fillers ??= new Set([...NOT_THE_TOPIC].map(lemma)));
 
 /** The same word, give or take an ending ("plan", "planning"; "interview", "interviews"). */
-function sameWord(a: string, b: string): boolean {
+export function sameWord(a: string, b: string): boolean {
   const [x, y] = [lemma(a), lemma(b)];
   return x === y || (FAMILY.get(x) ?? x) === (FAMILY.get(y) ?? y);
 }
