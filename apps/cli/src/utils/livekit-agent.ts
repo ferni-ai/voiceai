@@ -61,6 +61,14 @@ export function isLkInstalled(): boolean {
   return spawnSync('lk', ['--version'], { stdio: 'ignore' }).status === 0;
 }
 
+/**
+ * The environment for every lk call. lk 3.0 wants a signed-in user; LIVEKIT_LEGACY_AUTH keeps the
+ * project keys. Older versions ignore it.
+ */
+export function lkEnv(): NodeJS.ProcessEnv {
+  return { ...process.env, LIVEKIT_LEGACY_AUTH: '1' };
+}
+
 export interface LkResult {
   readonly ok: boolean;
   readonly output: string;
@@ -75,8 +83,7 @@ export function runLkAgent(
 ): LkResult {
   const result = spawnSync('lk', lkAgentArgs(subcommand, target, options.extra), {
     cwd: root,
-    // lk 3.0 wants a signed-in user; this keeps the project keys. Older versions ignore it.
-    env: { ...process.env, LIVEKIT_LEGACY_AUTH: '1' },
+    env: lkEnv(),
     encoding: 'utf-8',
     stdio: options.capture ? 'pipe' : 'inherit',
   });
