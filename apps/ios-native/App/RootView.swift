@@ -95,6 +95,16 @@ struct RootView: View {
             .fullScreenCover(isPresented: .constant(model.minimumBuild.updateRequired)) {
                 UpdateRequiredView(message: model.minimumBuild.message)
             }
+            .sheet(item: $model.pendingActionPresentation) { presentation in
+                PendingActionSheet(store: model.pendingAction, actionID: presentation.id)
+            }
+            .sheet(item: $model.breathingPattern) { pattern in
+                BreathingSanctuaryView(
+                    pattern: pattern,
+                    isCrisisActive: { CrisisMarker.latestCallHadCrisis },
+                    playGroundingBreath: { model.feedback.playGroundingBreath(explicitOptIn: $0) }
+                )
+            }
     }
 
     private var showsCompanionSurfaces: Bool {
