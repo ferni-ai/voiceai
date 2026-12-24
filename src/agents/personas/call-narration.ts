@@ -48,6 +48,8 @@ import { isMemberIdentity } from '../../services/identity/member-identity.js';
 import { relationOf } from '../../memory/domain/index.js';
 import type { ActionKind } from './action-claims.js';
 import { outputText } from './tool-output-text.js';
+import { askedCallWord, CALL_RECORDS_HEADER } from '../../tools/domains/telephony/index.js';
+import { flagOn } from '../../config/env-flag.js';
 
 /** What Ferni says in place of a story about a call no result has come back from. */
 export const UNHEARD_LINE = "I don't actually know how that call went yet, I haven't heard back.";
@@ -230,31 +232,19 @@ const listedFor = (output: string, latestCaller: string): boolean => {
 };
 const toldByStatus = (item: Item & { output?: unknown }, latestCaller: string): boolean => {
   if (item.type !== 'function_call_output') return false;
-  if (item.name !== 'callStatus' && item.name !== 'callOnBehalf') return false;
+  // CALL_ASK_READS_RECORDS: recallFromMemory may give callStatus's answer, under its header.
+  const recalled = item.name === 'recallFromMemory' && flagOn('CALL_ASK_READS_RECORDS');
+  if (!recalled && item.name !== 'callStatus' && item.name !== 'callOnBehalf') return false;
   const output = outputText(item.output);
+  if (recalled && !output.startsWith(CALL_RECORDS_HEADER)) return false;
   return STATUS_TOLD.test(output) || listedFor(output, latestCaller);
 };
-/** The caller asks Ferni about a call he was asked to make; the group names the person, if any. */
-const ASKED_ABOUT = [
-  /\bhow(?:'d| did| was) (?:it|things|that|the call|your call) go(?:ing)? with (?:my |the |your )?([a-z]+)/i,
-  /\bhow(?:'d| did) (?:the |that |your )?call (?:with|to) (?:my |the |your )?([a-z]+)/i,
-  /\bdid you (?:ever |get to |manage to )?(?:call|ring|phone|reach|get (?:a ?)?hold of|get through to|talk to|speak (?:to|with)) (?:my |the )?([a-z]+)/i,
-  /\bwhat did (?:my |the )?([a-z]+) (?:say|tell you)\b/i,
-  /\bdid (?:my |the )?([a-z]+) (?:pick up|answer)\b/i,
-];
-
-const PRONOUN = /^(?:he|she|they|him|her|them)$/i;
-
 /** The caller asks about a call Ferni was to make: null, or the person (when named, not a pronoun). */
 export function callAskedAbout(words: string): { person?: string } | null {
-  const text = words.replace(/[‘’]/g, "'");
-  for (const re of ASKED_ABOUT) {
-    const m = re.exec(text);
-    if (!m || m[1].toLowerCase() === 'you') continue;
-    const person = PRONOUN.test(m[1]) ? null : personWord(m[1]);
-    return person ? { person } : {};
-  }
-  return null;
+  const asked = askedCallWord(words);
+  if (!asked) return null;
+  const person = asked.word ? personWord(asked.word) : null;
+  return person ? { person } : {};
 }
 
 /** How long the reply waits for the asked-about call's status; past it, no result is known. */
