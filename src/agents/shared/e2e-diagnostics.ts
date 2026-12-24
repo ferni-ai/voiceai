@@ -435,9 +435,9 @@ export const e2e = {
     // Uses fire-and-forget pattern to avoid blocking
     void (async () => {
       try {
-        const { getAllCircuitStats } =
-          await import('../../services/self-healing/circuit-breaker.js');
-        const circuits = getAllCircuitStats();
+        const { getEveryCircuitStats } =
+          await import('../../services/self-healing/every-circuit.js');
+        const circuits = getEveryCircuitStats();
         if (circuits.length > 0) {
           log('INFO', 'CIRCUITS', 'Circuit breaker states', {
             circuits: circuits.map((c) => ({

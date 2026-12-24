@@ -87,6 +87,9 @@ export interface CircuitBreakerStats {
   lastSuccess?: Date;
   totalCalls: number;
   totalFailures: number;
+  totalSuccesses: number;
+  /** When the state last changed (ms since epoch); creation counts as a change. */
+  lastStateChange: number;
 }
 
 // ============================================================================
@@ -107,6 +110,8 @@ export class CircuitBreaker {
   private nextAttempt?: Date;
   private totalCalls = 0;
   private totalFailures = 0;
+  private totalSuccesses = 0;
+  private lastStateChange = Date.now();
 
   constructor(name: string, options: CircuitBreakerOptions = {}) {
     this.name = name;
@@ -125,7 +130,7 @@ export class CircuitBreaker {
     if (this.state === 'open') {
       if (this.nextAttempt && new Date() >= this.nextAttempt) {
         // Try half-open state
-        this.state = 'half-open';
+        this.setState('half-open');
         getLogger().info({ name: this.name }, 'Circuit breaker entering half-open state');
       } else {
         const waitMs = this.nextAttempt
@@ -173,6 +178,8 @@ export class CircuitBreaker {
       lastSuccess: this.lastSuccess,
       totalCalls: this.totalCalls,
       totalFailures: this.totalFailures,
+      totalSuccesses: this.totalSuccesses,
+      lastStateChange: this.lastStateChange,
     };
   }
 
@@ -180,20 +187,26 @@ export class CircuitBreaker {
    * Force reset the circuit breaker
    */
   reset(): void {
-    this.state = 'closed';
+    this.setState('closed');
     this.failures = 0;
     this.successes = 0;
     this.nextAttempt = undefined;
     getLogger().info({ name: this.name }, 'Circuit breaker manually reset');
   }
 
+  private setState(state: CircuitState): void {
+    if (state !== this.state) this.lastStateChange = Date.now();
+    this.state = state;
+  }
+
   private onSuccess(): void {
     this.lastSuccess = new Date();
     this.successes++;
+    this.totalSuccesses++;
 
     if (this.state === 'half-open') {
       if (this.successes >= this.successThreshold) {
-        this.state = 'closed';
+        this.setState('closed');
         this.failures = 0;
         this.successes = 0;
         getLogger().info({ name: this.name }, 'Circuit breaker CLOSED (service recovered)');
@@ -214,7 +227,7 @@ export class CircuitBreaker {
 
     if (this.state === 'half-open') {
       // Single failure in half-open goes back to open
-      this.state = 'open';
+      this.setState('open');
       this.nextAttempt = new Date(Date.now() + this.resetTimeout);
       this.successes = 0;
       getLogger().warn(
@@ -231,7 +244,7 @@ export class CircuitBreaker {
         reason || 'half-open test failed'
       );
     } else if (this.failures >= this.failureThreshold) {
-      this.state = 'open';
+      this.setState('open');
       this.nextAttempt = new Date(Date.now() + this.resetTimeout);
       getLogger().warn(
         { name: this.name, failures: this.failures, nextAttempt: this.nextAttempt },
