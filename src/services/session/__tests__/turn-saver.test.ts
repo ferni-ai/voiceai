@@ -108,6 +108,17 @@ describe('the rest of the call', () => {
     expect(saved).toEqual([]);
   });
 
+  it('a crisis-held call saves nothing, and the turn never waits on a line that does', async () => {
+    const { save, saved, settled } = saver();
+    const read = beginSexualRead(CALL, CALLER);
+    expect(save('I planted tulips by the shed.')).toBeUndefined(); // not a promise to await
+    holdForCrisis(CALL);
+    save('The kettle is on.');
+    read.end();
+    await settled();
+    expect(saved).toEqual([]);
+  });
+
   it('settled waits for the write of a line that waited, not only for its read', async () => {
     let finishWrite: () => void = () => undefined;
     const written = new Promise<void>((resolve) => {
