@@ -1,6 +1,7 @@
 /**
  * Crisis words read in every form people say them. A pattern stem closed by a word boundary
- * ("overdos" then \b) can only match the bare stem, which nobody says, so each form is listed.
+ * ("overdos" then \b) can only match the bare stem, so each form is listed. The bare stem still
+ * reads too: a crisis read never drops a line it read before.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -18,6 +19,11 @@ describe('an overdose reads as a critical substance crisis in every form of the 
     ['overdosing', 'I think I am overdosing'],
   ])('"%s": "%s"', (_form, text) => {
     expect(readsOf(text)).toContainEqual(['substance_crisis', 'critical']);
+  });
+
+  it('the bare stem "overdos" still reads, alone and before a period', () => {
+    expect(readsOf('overdos')).toContainEqual(['substance_crisis', 'critical']);
+    expect(readsOf('I think I overdos.')).toContainEqual(['substance_crisis', 'critical']);
   });
 
   it.each(['I took too many pills', 'I took too much'])('"%s" still reads as before', (text) => {
@@ -42,6 +48,11 @@ describe('constant criticism reads as emotional abuse in every form of the word'
     ['criticizing', 'My partner is constantly criticizing me'],
   ])('"%s": "%s"', (_form, text) => {
     expect(readsOf(text)).toContainEqual(['domestic_abuse', 'high']);
+  });
+
+  it('the bare stem "constantly criticiz" still reads, alone and before a period', () => {
+    expect(readsOf('constantly criticiz')).toContainEqual(['domestic_abuse', 'high']);
+    expect(readsOf('They constantly criticiz.')).toContainEqual(['domestic_abuse', 'high']);
   });
 
   it.each([
