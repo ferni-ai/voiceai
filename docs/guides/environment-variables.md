@@ -297,24 +297,6 @@ MIGTAgEAMBMGByq...
 
 **Free Tier:** Apple Developer account ($99/year) includes MusicKit: 25,000 API calls/month.
 
-### Apple WeatherKit (REST)
-
-`src/services/apple/weatherkit.ts`. Its own key and a Services ID, so it never
-shares env names with APNs, Sign in with Apple or MusicKit. Without all four it
-returns `unconfigured` and calls nothing.
-
-| Variable                 | Secret Manager (`johnb-2025`) | Description                                          |
-| ------------------------ | ----------------------------- | ---------------------------------------------------- |
-| `APPLE_TEAM_ID`          | `apple-team-id`               | 10-character Team ID (JWT `iss`, first half of `id`) |
-| `WEATHERKIT_KEY_ID`      | `weatherkit-key-id`           | Key ID of a key with WeatherKit enabled (JWT `kid`)  |
-| `WEATHERKIT_SERVICE_ID`  | `weatherkit-service-id`       | The registered Services ID (JWT `sub`)               |
-| `WEATHERKIT_PRIVATE_KEY` | `weatherkit-private-key`      | The key's `.p8` PEM contents (`\n` escapes accepted) |
-
-Licence (Apple Developer Program License Agreement, Attachment 8): show the
-Apple Weather attribution and legal link the client returns with every result,
-pass severe weather alerts through verbatim with the issuing agency, and do not
-cache weather data beyond temporary use. 500,000 calls/month are included.
-
 ---
 
 ## Push Notifications (Web Push)
@@ -423,8 +405,8 @@ CARTESIA_API_KEY=sk-...
 # ============================================================================
 
 # Push Notifications (generate with: npx ts-node scripts/generate-vapid-keys.ts)
-VAPID_PUBLIC_KEY=BEl62iUYgUivxIkv69yViEuiBIa...
-VAPID_PRIVATE_KEY=xxxxxxxxxxxxxxxxxxxxxxxxxxxx
+VAPID_PUBLIC_KEY=<your-vapid-public-key>
+VAPID_PRIVATE_KEY=<your-vapid-private-key>
 VAPID_SUBJECT=mailto:hello@ferni.ai
 
 # Agent Marketplace (GitHub PAT with repo scope)
