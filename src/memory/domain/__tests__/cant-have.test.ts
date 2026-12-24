@@ -1,10 +1,12 @@
 /** Which stored facts say what someone can't have, and how each reads on the card. Fictional. */
 import { describe, expect, it } from 'vitest';
-import { cantHaveLine, cantHaveLines } from '../cant-have.js';
+import { cantHaveLines } from '../cant-have.js';
 
-const line = (entity: string, key: string, value: string) => cantHaveLine({ entity, key, value });
+/** The one line a fact gives, or undefined. */
+const line = (entity: string, key: string, value: string) =>
+  cantHaveLines([{ entity, key, value }])[0];
 
-describe('cantHaveLine', () => {
+describe('which facts give a line', () => {
   it.each([
     ['User', 'allergies', 'cashews', 'allergies: cashews'],
     ['User', 'food_allergy', 'shellfish', 'food allergy: shellfish'],
@@ -41,7 +43,7 @@ describe('cantHaveLine', () => {
     ['User', 'can have', "can't have friends over on weekdays"],
     ['User', 'allergies', ''],
   ])('%s | %s = %s does not', (entity, key, value) => {
-    expect(line(entity, key, value)).toBeNull();
+    expect(line(entity, key, value)).toBeUndefined();
   });
 });
 

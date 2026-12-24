@@ -56,7 +56,7 @@ const same = (line: string): string =>
 const tidy = (s: string): string => s.replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
 
 /** One line for a fact that says what someone can't have, or null: "allergic to cashews". */
-export function cantHaveLine(fact: StatedFact): string | null {
+function cantHaveLine(fact: StatedFact): string | null {
   const [entity, key, value] = [fact.entity, fact.key, fact.value].map(tidy);
   if (!entity || !value || NOT_A_LIMIT.test(key) || NONE.test(value)) return null;
   const byKey = KEY.test(key);
