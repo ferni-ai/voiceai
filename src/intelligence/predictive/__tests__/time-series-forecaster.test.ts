@@ -88,6 +88,33 @@ describe('TimeSeriesForecaster', () => {
       expect(fc.confidence.lower).toBeLessThan(1);
     });
 
+    it('should add one day of trend per 24 hours ahead on a rising series, capped at 3 days', () => {
+      const userId = 'test-forecast-rising-user';
+
+      // Nine readings rising by 0.03 a day, oldest first. A straight line keeps the
+      // smoothed level on the last reading (0.54) and the trend at the daily step
+      // (0.03). Fewer than 10 points keeps the exact smoothing path, and fewer than
+      // 14 means no seasonal factor.
+      for (let i = 0; i < 9; i++) {
+        const date = new Date();
+        date.setDate(date.getDate() - (8 - i));
+        recordObservation(userId, 'mood', 0.3 + 0.03 * i, date);
+      }
+      const hoursFromNow = (hours: number) => new Date(Date.now() + hours * 60 * 60 * 1000);
+
+      const today = forecast(userId, 'mood', new Date());
+      const tomorrow = forecast(userId, 'mood', hoursFromNow(24));
+      const inFourDays = forecast(userId, 'mood', hoursFromNow(96));
+
+      expect(tomorrow.components.level).toBeCloseTo(0.54, 6);
+      expect(tomorrow.components.trend).toBeCloseTo(0.03, 6);
+      expect(tomorrow.components.seasonality).toBe(1);
+      expect(today.predictedValue).toBeCloseTo(0.54, 4);
+      expect(tomorrow.predictedValue).toBeCloseTo(0.54 + 0.03, 4);
+      // The trend effect stops growing after 72 hours.
+      expect(inFourDays.predictedValue).toBeCloseTo(0.54 + 3 * 0.03, 4);
+    });
+
     it('should include seasonal components', () => {
       const userId = 'test-seasonal-user';
 
