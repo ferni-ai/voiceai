@@ -43,6 +43,22 @@ describe('callerFacing', () => {
     );
     expect(callerFacing('USERNAME reset')).toBe('USERNAME reset');
   });
+
+  it('shows a stored date as a person writes it, with the year only when it differs', () => {
+    const now = new Date(2026, 11, 24);
+    expect(callerFacing('looking for sheet music on 2026-12-27', now)).toBe(
+      'looking for sheet music on December 27'
+    );
+    expect(callerFacing('USER plans a course on 2027-01-04', now)).toBe(
+      'You plan a course on January 4, 2027'
+    );
+  });
+
+  it('leaves impossible dates and longer numbers alone', () => {
+    for (const text of ['order 2026-13-40', 'part 12026-12-27', 'at 2026-12-27T10:00:00Z']) {
+      expect(callerFacing(text)).toBe(text);
+    }
+  });
 });
 
 describe('readableThreads', () => {

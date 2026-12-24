@@ -8,6 +8,9 @@
  * word USER. This turns it into "you" and "your". Only the upper-case token
  * changes: an ordinary "user" in the caller's own words stays.
  *
+ * The summarizer also writes every date as 2026-12-27, so a stored line stays true later.
+ * It is shown as a person would write it: "December 27", with the year when it isn't this one.
+ *
  * @module utils/caller-facing-text
  */
 
@@ -51,9 +54,26 @@ function agreeWithYou(word: string): string {
 /** Starts of sentences: the text's start, or after . ! ? and a space. */
 const SENTENCE_START = /(^|[.!?]\s+)(you|your)\b/g;
 
-export function callerFacing(text: string): string {
-  if (!text.includes('USER')) return text;
-  return text
+/** A stored calendar date on its own: not part of a longer number, a time or a range. */
+const STORED_DATE = /(?<![\d-])(\d{4})-(\d{2})-(\d{2})(?![\dT-])/g;
+
+/** "2026-12-27" -> "December 27" in the browser's language. An impossible date stays as it is. */
+function readableDates(text: string, now: Date): string {
+  return text.replace(STORED_DATE, (stored: string, y: string, m: string, d: string) => {
+    const day = new Date(Number(y), Number(m) - 1, Number(d));
+    if (day.getMonth() !== Number(m) - 1 || day.getDate() !== Number(d)) return stored;
+    return day.toLocaleDateString(undefined, {
+      month: 'long',
+      day: 'numeric',
+      ...(day.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }),
+    });
+  });
+}
+
+export function callerFacing(text: string, now = new Date()): string {
+  const dated = readableDates(text, now);
+  if (!dated.includes('USER')) return dated;
+  return dated
     .replace(POSSESSIVE, 'your')
     .replace(SUBJECT_AND_NEXT, (_m, next?: string) => {
       if (!next) return 'you';

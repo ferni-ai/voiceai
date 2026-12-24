@@ -132,6 +132,7 @@ describe('loopAction on spoken loops', () => {
     ["I'm going to Lake Placid on vacation and I", 'Lake Placid on vacation'],
     ['i should just learn to juggle', 'learn to juggle'],
     ['i have to drive over to the bakery for', 'drive over to the bakery'],
+    ['i have to call the lumber yard tomorrow about', 'call the lumber yard tomorrow'],
     ['i need to check in with um priya', 'check in with priya'],
     ["i'll text him later on sunday", 'text him later on sunday'],
     ['i will write to omar tomorrow', 'write to omar tomorrow'],
