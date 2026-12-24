@@ -786,7 +786,7 @@ export class RoutineBuilder {
             (v) => `
           <div class="rb-field">
             <label class="rb-field__label">${v.label}</label>
-            <input type="${v.type === 'number' ? 'number' : 'text'}" class="rb-input" id="rb-var-${v.name}" value="${String((this.variables[v.name] ?? v.defaultValue ?? '') as string | number)}" placeholder="${v.description || ''}">
+            <input type="${v.type === 'number' ? 'number' : 'text'}" class="rb-input" id="rb-var-${v.name}" value="${escapeHtml(this.variables[v.name] ?? v.defaultValue ?? '')}" placeholder="${v.description || ''}">
           </div>
         `
           )

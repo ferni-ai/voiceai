@@ -141,11 +141,6 @@ describe('Service Wiring Integration', () => {
       const module = await import('../../calendar/unified-calendar-store.js');
       expect(module).toBeDefined();
     });
-
-    it('meeting-followup-automation imports correct hook', async () => {
-      const module = await import('../../calendar/meeting-followup-automation.js');
-      expect(module).toBeDefined();
-    });
   });
 
   describe('Contact Services Import Validation', () => {

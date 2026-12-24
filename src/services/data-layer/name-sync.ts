@@ -80,7 +80,7 @@ export async function syncNameFromMemories(
   try {
     // If profile provided, check if name already set
     if (profile?.name) {
-      log.debug({ userId, name: profile.name }, 'Name already set in profile');
+      log.debug({ userId, nameLength: profile.name.length }, 'Name already set in profile');
       return profile.name;
     }
 
@@ -99,7 +99,7 @@ export async function syncNameFromMemories(
 
       if (extractedName) {
         log.info(
-          { userId, extractedName, sourceLen: content.length },
+          { userId, nameLength: extractedName.length, sourceLen: content.length },
           '✅ Extracted name from memory, syncing to profile'
         );
 

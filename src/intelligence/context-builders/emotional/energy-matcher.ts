@@ -16,7 +16,7 @@
  * @module EnergyMatcher
  */
 
-import { loadBundleById } from '../../../personas/bundles/loader.js';
+import { loadBundleById } from '../../../personas/index.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import {
   createHintInjection,

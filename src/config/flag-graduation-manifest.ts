@@ -136,6 +136,24 @@ export const WAVE0_PROMOTION_MANIFEST: readonly GraduationManifestEntry[] = [
   wave0('WORLD_MODEL_TEMPORAL', '0.3', 'Temporal anchor resolution in world model'),
   wave0('DATES_THAT_MATTER', '0.3', 'Milestone and anniversary awareness'),
   wave0('LIVE_SUMMARIES', '0.3', 'Rolling live session summary maintenance'),
+
+  // Frontier v20-v22 voice stack (proven live on ferni-dev & promoted to ferni-prod)
+  wave0('GROUP_CALL', '0.3', 'Multi-party room mix pre-attach + Rust NativeGroupMixer'),
+  wave0('RUST_PARALINGUISTIC_DSP', '0.3', 'Native Rust paralinguistic DSP and prosody extraction'),
+  wave0('RUST_MEDIA_PLANE_BINARY', '0.3', 'Zero-copy binary IPC framing for Rust media-plane'),
+  wave0('DIRECT_RUST_WEBRTC_OUTPUT', '0.3', '80 ms bounded WebRTC output + sync barge-in drain'),
+  wave0('DUPLEX_FAST_YIELD', '0.3', 'Hangover-free full-duplex hardware flush & multi-burst yield'),
+  wave0(
+    'FAST_LANE_COMPACT_REMINDER',
+    '0.3',
+    'Sub-1s compact casual turn reminder with cache preservation'
+  ),
+  wave0(
+    'SONIC_MICRO_DISFLUENCY',
+    '0.3',
+    'Cartesia Sonic-3.6 human micro-prosody with 0 markup leaks'
+  ),
+  wave0('LIVE_ASSISTANT_UPDATES', '0.3', 'Live mid-call assistant outreach updates'),
 ];
 
 /** Capabilities explicitly gated behind Wave 8-12 architectural dependencies. */
@@ -145,7 +163,6 @@ export const WAVE_DEFERRED_EXEMPTIONS: readonly GraduationManifestEntry[] = [
   deferred('VOICED_PRESENCE', 'wave8', 'Blocked on Wave 8 full-duplex backchannel clock'),
   deferred('DELIBERATION', 'wave9', 'Blocked on Wave 9 Silent Specialist Council & latency budget'),
   deferred('DIRECTOR_DIRECTS', 'wave9', 'Blocked on Wave 9 dual-process cognitive director'),
-  deferred('GROUP_CALL', 'wave9', 'Blocked on Wave 9 multi-persona roundtable arbitration'),
   deferred('PONDERING', 'wave9', 'Blocked on Wave 9 asynchronous pondering pipeline'),
   deferred('ERRANDS', 'wave10', 'Blocked on Wave 10 ActionGate & durable errands runtime'),
   deferred('CALENDAR_WRITE_TO_PROVIDER', 'wave10', 'Blocked on Wave 10 ActionGate approval flow'),
@@ -161,11 +178,9 @@ export const WAVE_DEFERRED_EXEMPTIONS: readonly GraduationManifestEntry[] = [
 
 /** Dead, expired, or misclassified flags queued for immediate Phase 0 cleanup PRs. */
 export const RETIREMENT_CANDIDATE_MANIFEST: readonly GraduationManifestEntry[] = [
-  retire('INTELLIGENCE_PUBSUB_ENABLED', 'Expired 2026-12-05; single legacy caller'),
   retire('INTELLIGENCE_QUEUE', 'Unconsumed queue writer with zero active consumers'),
   retire('SPECULATIVE_TTS', 'Gateway reply path never reads speculative TTS buffer'),
   retire('ROTATED_SEGMENT_FIX', 'Legacy patch for @livekit/agents 1.9.3 (now on 1.11.1)'),
-  retire('USE_SONATA_STT', 'Superseded by production Cartesia Ink-2 cascade'),
 ];
 
 export const GRADUATION_MANIFEST: readonly GraduationManifestEntry[] = [

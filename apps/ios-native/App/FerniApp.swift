@@ -103,15 +103,13 @@ final class AppModel {
     let minimumBuild: MinimumBuild
     let callRemembered: CallRemembered
     let memoryLock = MemoryLock()
-    let homeLine: HomeLineStore
-    let nextSteps: NextSteps
-    let companionWorld: CompanionWorldStore
-    let companionStory: CompanionStoryStore
-    let onIt: OnItStore
-    let keepsakes: KeepsakesStore
-    let closedLoops: ClosedLoopsStore
-    let homeCardsEnabled: Bool
-    let teamSpotlight = TeamSpotlight()
+    let homeLine: HomeLineStore; let nextSteps: NextSteps; let pendingAction: PendingActionStore
+    let sensorConsent: SensorPackConsentStore
+    let companionWorld: CompanionWorldStore; let companionStory: CompanionStoryStore
+    let onIt: OnItStore; let keepsakes: KeepsakesStore; let closedLoops: ClosedLoopsStore
+    let homeCardsEnabled: Bool; let teamSpotlight = TeamSpotlight()
+    struct PendingActionPresentation: Identifiable, Equatable { let id: String }
+    var pendingActionPresentation: PendingActionPresentation?; var breathingPattern: BreathingPattern?
     /// Bumped when Ferni should wake on a return (Welcome).
     var wakeCount = 0
     @ObservationIgnored var callEndedAt: Date?
@@ -234,6 +232,8 @@ final class AppModel {
         case .healthNotYet:
             notice = String(localized: "Health sharing isn't in the iPhone app yet.")
             noticeDetail = String(localized: "You can keep talking with Ferni as usual.")
+        case .approve(let id):
+            pendingActionPresentation = PendingActionPresentation(id: id)
         case nil: break
         }
     }
@@ -246,9 +246,9 @@ final class AppModel {
     /// them), and the app says so (critic L3).
     func afterDeletion(uid: String?) {
         if let uid {
-            consent.forget(uid: uid)
+            consent.forget(uid: uid); sensorConsent.forget(uid: uid)
             CheckInAsk().forget(uid: uid)
-            PlayDelightCleanup.forget(uid: uid)
+            PlayDelightCleanup.forget(uid: uid); forgetVoipCoachingRing(uid: uid)
         }
         AccountDeletion.localKeys.forEach(UserDefaults.standard.removeObject(forKey:))
         forgetPerson()
@@ -367,28 +367,28 @@ final class AppModel {
         let uid = account.user?.uid
         let wasOptedIn = uid.map { push.hasOptedIn($0) } ?? false
         let previousRecipientTag = push.binding.owner == uid ? push.binding.recipientTag : nil
-        if let uid { await push.unbindBeforeSignOut(uid: uid) } // while still them
+        if let uid { await push.unbindBeforeSignOut(uid: uid); await unbindVoipCoachingRingBeforeSignOut(uid: uid) } // while still them
         let signedOut = await account.signOut()
         guard signedOut else {
             // #2868 item 1: failed sign-out keeps this person signed in, so keep their
             // consent, memory and push opt-in (including recipientTag) intact.
             if let uid, wasOptedIn, account.user?.uid == uid {
-                await push.restoreAfterFailedSignOut(uid: uid, recipientTag: previousRecipientTag)
+                await push.restoreAfterFailedSignOut(uid: uid, recipientTag: previousRecipientTag); syncVoipCoachingRing(uid: uid)
             }
             return
         }
         if let uid {
-            consent.forget(uid: uid)
-            PlayDelightCleanup.forget(uid: uid)
+            consent.forget(uid: uid); sensorConsent.forget(uid: uid)
+            PlayDelightCleanup.forget(uid: uid); forgetVoipCoachingRing(uid: uid)
         }
         forgetPerson()
     }
 
     /// Every per-person store follows the signed-in account.
     func accountChanged(from old: String?, to uid: String?) {
-        consent.use(uid: uid)
+        consent.use(uid: uid); sensorConsent.use(uid: uid)
         // At launch and on every change: the token is bound to this person only if they said yes.
-        Task { await push.reconcile(uid: uid) }
+        Task { await push.reconcile(uid: uid); syncVoipCoachingRing(uid: uid) }
         guard old != nil, old != uid else { return } // first launch keeps what's loading
         forgetPerson()
         Task {
@@ -400,15 +400,9 @@ final class AppModel {
     }
 
     private func forgetPerson() {
-        memory.reset()
-        memoryLock.reset()
-        homeLine.reset()
-        companionWorld.reset()
-        companionStory.reset()
-        onIt.reset()
-        keepsakes.reset()
-        closedLoops.reset()
-        team.reset()
+        memory.reset(); memoryLock.reset(); homeLine.reset(); companionWorld.reset(); companionStory.reset()
+        onIt.reset(); keepsakes.reset(); closedLoops.reset(); team.reset()
+        pendingAction.reset(); pendingActionPresentation = nil; breathingPattern = nil
         call.forgetPerson(); PlayDelightCleanup.clearWidget()
     }
 
@@ -444,7 +438,8 @@ final class AppModel {
         team = TeamStore(api: api)
         memory = MemoryStore(api: api)
         callRemembered = CallRemembered(api: api)
-        nextSteps = NextSteps(api: api)
+        nextSteps = NextSteps(api: api); sensorConsent = SensorPackConsentStore.live(api: api)
+        pendingAction = PendingActionStore(api: api)
         homeLine = HomeLineStore(api: api)
         companionWorld = CompanionWorldStore(api: api)
         companionStory = CompanionStoryStore(api: api)

@@ -8,6 +8,7 @@ import { signalToolCallRequested } from '../../voice-agent/empty-response-watchd
 import { createNeverSilentGuard, FALLBACK_LINES } from '../never-silent.js';
 import { installNeverSilent } from '../never-silent-install.js';
 import { createToolWait, toolWaitOn, withToolWait } from '../never-silent-tool-wait.js';
+import { SPONTANEOUS_VOICE_BANKS } from '../../../speech/spontaneous/domain/persona-banks.js';
 
 /** The words the caller hears, pinned here: never a re-ask. */
 const STILL_WORKING_LINE = 'Still on it, one sec.';
@@ -220,5 +221,87 @@ describe('NEVER_SILENT_TOOL_WAIT', () => {
     vi.advanceTimersByTime(5000);
     expect(quiet.said).toEqual([]);
     expect(quiet.logs[0]).toMatchObject({ reason: 'tool_wait', skipped: 'stay_quiet' });
+  });
+});
+
+/** installNeverSilent on a fake session whose history holds `callerTurns`; returns what was said. */
+function runInstalledWait(env: Record<string, string>, callerTurns: string[]): string[] {
+  const handlers = new Map<string, Array<(ev: unknown) => void>>();
+  const emit = (event: string, ev: unknown) => handlers.get(event)?.forEach((h) => h(ev));
+  const said: string[] = [];
+  const session = {
+    agentState: 'listening',
+    userState: 'listening',
+    output: { audio: {}, audioEnabled: true },
+    history: { items: callerTurns.map((t) => ({ type: 'message', role: 'user', textContent: t })) },
+    say: (text: string) => said.push(text),
+    interrupt: () => undefined,
+  };
+  const cleanupFunctions: Array<() => void> = [];
+  installNeverSilent(
+    {
+      session: session as never,
+      sessionWithEvents: {
+        on: (event, h) => handlers.set(event, [...(handlers.get(event) ?? []), h as never]),
+      },
+      sessionEventHandlers: [],
+      cleanupFunctions,
+      sessionId: 'ns-spontaneous-install',
+      userId: undefined,
+    },
+    { NEVER_SILENT: 'on', NEVER_SILENT_TOOL_WAIT: 'on', ...env },
+    async () => ({ failure: 'no_voice' })
+  );
+  emit('speech_created', { speechHandle: { interrupted: false, done: () => false } });
+  emit('conversation_item_added', { item: { role: 'user' } });
+  session.agentState = 'thinking';
+  emit('agent_state_changed', { newState: 'thinking' });
+  signalToolCallRequested(session, ['slowLookup']);
+  vi.advanceTimersByTime(60_000);
+  cleanupFunctions.forEach((fn) => fn());
+  return said;
+}
+
+describe('NEVER_SILENT_TOOL_WAIT with HUMAN_SPONTANEOUS_SPEECH', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('flag off keeps the plain line; flag on speaks persona lines without a repeat', () => {
+    const run = (env: Record<string, string>, key: string) => {
+      const said: string[] = [];
+      const wait = createToolWait({
+        session: { agentState: 'thinking', userState: 'listening', say: (t) => said.push(t) },
+        mode: 'on',
+        waitMs: 500,
+        personaId: () => 'peter-john',
+        sessionKey: key,
+        env,
+        log: () => undefined,
+      });
+      for (let i = 0; i < 2; i++) {
+        wait.start();
+        vi.advanceTimersByTime(500);
+      }
+      return said;
+    };
+    expect(run({ HUMAN_SPONTANEOUS_SPEECH: 'off' }, 'tw-off')).toEqual([
+      STILL_WORKING_LINE,
+      STILL_WORKING_LINE,
+    ]);
+    const on = run({ HUMAN_SPONTANEOUS_SPEECH: 'on' }, 'tw-on');
+    expect(on).toHaveLength(2);
+    expect(on[0]).not.toBe(on[1]);
+    for (const line of on) expect(SPONTANEOUS_VOICE_BANKS['peter-john'].tool_wait).toContain(line);
+  });
+
+  it('installNeverSilent, flag on, a light call: a persona line, not the plain one', () => {
+    const said = runInstalledWait({ HUMAN_SPONTANEOUS_SPEECH: 'on' }, ['what time is the game']);
+    expect(said).toHaveLength(1);
+    expect(SPONTANEOUS_VOICE_BANKS.ferni.tool_wait).toContain(said[0]);
+  });
+
+  it('installNeverSilent, flag on, hard news on the call: the plain line, never a filler', () => {
+    const said = runInstalledWait({ HUMAN_SPONTANEOUS_SPEECH: 'on' }, ['my dad died last week']);
+    expect(said).toEqual([STILL_WORKING_LINE]);
   });
 });

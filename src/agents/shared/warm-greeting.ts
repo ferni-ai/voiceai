@@ -7,7 +7,8 @@
  * @module agents/shared/warm-greeting
  */
 
-import type { CanonicalPersonaId } from '../../personas/persona-ids.js';
+// Type-only: erased at build, so the prewarm path stays dependency-free.
+import type { CanonicalPersonaId } from '../../personas/identity/index.js';
 import { LEGEND_INSTANT_GREETINGS } from './legend-greetings.js';
 import { pick, type GreetingContext } from './warm-greeting-building-blocks.js';
 import { buildDynamicFerniGreeting } from './warm-greeting-ferni.js';

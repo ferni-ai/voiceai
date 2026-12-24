@@ -1,8 +1,8 @@
 /**
  * A quiet caller gets room, not advice (QUIET_CALLER=on, off by default).
  *
- * Dev call 2026-10-11: Seth was giving two- and three-word answers. Ferni had
- * just said he was avoiding his electric bill; Seth said "I'm still here." and
+ * On a dev call the caller was giving two- and three-word answers. Ferni had
+ * just talked about avoiding a bill; the caller said "I'm still here." and
  * got "Good, because ignoring those things never actually makes them smaller,
  * it just gives them more room to grow in your head." Nothing in the turn
  * noticed the caller had gone quiet: "I'm still here." read as a share, so the

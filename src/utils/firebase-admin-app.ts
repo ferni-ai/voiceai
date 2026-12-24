@@ -23,6 +23,7 @@ import {
   type Firestore,
   type Query,
 } from 'firebase-admin/firestore';
+import { getMessaging, type Messaging } from 'firebase-admin/messaging';
 import { getFirestoreDatabase } from '../config/environment.js';
 import { installFirestoreDbPin } from './firestore-db-pin.js';
 import { installSyntheticWriteGuard } from './synthetic-write-guard.js';
@@ -69,4 +70,9 @@ export function getAdminApp(): App {
  */
 export function getAdminFirestore(): Firestore {
   return getFirestore(getAdminApp(), getFirestoreDatabase());
+}
+
+/** Firebase Cloud Messaging on the default firebase-admin app (L1 adapter). */
+export function getAdminMessaging(): Messaging {
+  return getMessaging(getAdminApp());
 }

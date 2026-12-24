@@ -6,7 +6,7 @@
  * @module services/identity/google-event-invite
  */
 
-export type GoogleResponseStatus = 'needsAction' | 'declined' | 'tentative' | 'accepted';
+type GoogleResponseStatus = 'needsAction' | 'declined' | 'tentative' | 'accepted';
 
 export interface GoogleAttendee {
   email: string;

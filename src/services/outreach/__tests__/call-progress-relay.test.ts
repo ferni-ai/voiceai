@@ -174,7 +174,6 @@ function placedCall(callId: string, jobSession = `onbehalf:${callId}`): string {
     callType: 'personal',
     objective: 'check_in',
     script: '',
-    complianceScript: '',
     mustConfirm: [],
     mustNotDo: [],
     informationToGather: [],

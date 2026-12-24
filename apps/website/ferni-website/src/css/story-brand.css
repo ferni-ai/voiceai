@@ -15,8 +15,7 @@
  * All colors imported from design-system tokens.
  */
 
-/* Import design tokens - SINGLE SOURCE OF TRUTH */
-@import './_tokens.css';
+/* Design tokens (/css/_tokens.css) are linked directly in each layout head to avoid @import waterfall. */
 @import './sections/persona-quiz.css';
 
 /* ============================================
@@ -4833,6 +4832,13 @@ a:focus-visible {
 .skip-link:focus {
   top: 0;
   outline: none;
+}
+
+/* The skip link sits on --color-ferni-green in both themes, so its text stays
+   light in both (6.35:1). This outranks dark-mode-pages.css, whose dark text
+   is for the lightened accent on base layouts. */
+:root .skip-link {
+  color: white;
 }
 
 /* ============================================

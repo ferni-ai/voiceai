@@ -202,4 +202,14 @@ describe('closingTime', () => {
     const already = '2026-12-01T00:00:00.000Z';
     expect(closingTime({ invalidAt: already }, { extractedAt: learned })).toBe(already);
   });
+
+  it('never ends a fact before it began, whatever start the newer one gives', () => {
+    const learned = '2026-12-09T02:00:00.000Z';
+    const longAgo = '2015-01-01T00:00:00.000Z';
+    const olderLearned = '2026-08-01T18:00:00.000Z';
+    const newer = { validAt: longAgo, extractedAt: learned };
+    expect(closingTime({ extractedAt: olderLearned }, newer)).toBe(olderLearned);
+    const olderBegan = '2026-03-01T00:00:00.000Z';
+    expect(closingTime({ validAt: olderBegan, extractedAt: olderLearned }, newer)).toBe(olderBegan);
+  });
 });
