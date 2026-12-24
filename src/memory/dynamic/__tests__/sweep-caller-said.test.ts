@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CallLine } from '../fact-subject.js';
 import { sweepCall, type StoredFactRow, type SweepStore } from '../fact-sweep.js';
-import { agrees, callerLinesWithAnswers, friendGuess } from '../sweep-caller-said.js';
+import { callerLinesWithAnswers, friendGuess } from '../sweep-caller-said.js';
 
 const c = (text: string): CallLine => ({ speaker: 'caller', text });
 const p = (text: string): CallLine => ({ speaker: 'persona', text });
@@ -85,7 +85,9 @@ describe('friendGuess', () => {
   });
 });
 
-describe('agrees', () => {
+describe('what counts as a yes to the friend', () => {
+  const taken = (reply: string) =>
+    !guess([p("You're a vegetarian, I think."), c(reply)], fact('User', 'diet', 'vegetarian'));
   it.each([
     'Yep.',
     'Yeah, six years now.',
@@ -96,7 +98,7 @@ describe('agrees', () => {
     'Yeah, she just moved back from Berlin.',
     'He does.',
   ])('%s', (line) => {
-    expect(agrees(line)).toBe(true);
+    expect(taken(line)).toBe(true);
   });
   it.each([
     'Huh.',
@@ -107,7 +109,7 @@ describe('agrees', () => {
     "I don't.",
     'Yeah so what I was going to say is the bus was late.',
   ])('not: %s', (line) => {
-    expect(agrees(line)).toBe(false);
+    expect(taken(line)).toBe(false);
   });
 });
 

@@ -49,7 +49,7 @@ const TAKES_IT_BACK = /\b(?:no|not|nope|never|but|anyway|\w+n't)\b/i;
 const MAX_YES_WORDS = 8;
 
 /** A short yes to the line before: "Yep.", "Yeah, six years now." Not "Huh.", nor a question. */
-export function agrees(line: string): boolean {
+function agrees(line: string): boolean {
   const text = line.trim().replace(/’/g, "'");
   return (
     AGREES.test(text) &&
