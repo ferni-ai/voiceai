@@ -4,8 +4,12 @@
  * stand (crisis-gate-failure.ts), the hold is real and never lifts, timeout or not. Lines invented.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { crisisMemoryHeld } from '../../../utils/crisis-memory-hold.js';
-import { resetCrisisCallRisk, trackCrisisRead } from '../../../services/safety/crisis-call-risk.js';
+import { crisisMemoryHeld, markCrisisConfirmed } from '../../../utils/crisis-memory-hold.js';
+import {
+  noteCrisisRisk,
+  resetCrisisCallRisk,
+  trackCrisisRead,
+} from '../../../services/safety/crisis-call-risk.js';
 import { detectCrisis } from '../../../services/safety/crisis-guard.js';
 import type { CrisisVerdict } from '../../../services/safety/crisis-classifier.js';
 import { decisionFor } from '../crisis-gate.js';
@@ -68,6 +72,24 @@ describe('a gate fail-closed hold', () => {
     };
     const crisis: CrisisVerdict = { risk: 'crisis', subject: 'self' };
     expect(await gateEscalation(Promise.resolve(crisis), turn)).not.toBeNull(); // pre: it stood
+    await inOrder(LATER, async (words) => read(call, words, NONE));
+    expect(crisisMemoryHeld(call)).toBe(true);
+  });
+
+  // The settle makes the hold real twice over (crisis-gate-failure.ts): it notes call risk, and it
+  // confirms the call. Each alone must keep the hold, so a change to either one is seen here.
+  it('its call-risk note alone keeps the hold', async () => {
+    const call = 'gate-fail-risk-note-only';
+    await read(call, ORDINARY, null);
+    noteCrisisRisk(call);
+    await inOrder(LATER, async (words) => read(call, words, NONE));
+    expect(crisisMemoryHeld(call)).toBe(true);
+  });
+
+  it('its confirm alone keeps the hold', async () => {
+    const call = 'gate-fail-confirm-only';
+    await read(call, ORDINARY, null);
+    markCrisisConfirmed(call);
     await inOrder(LATER, async (words) => read(call, words, NONE));
     expect(crisisMemoryHeld(call)).toBe(true);
   });

@@ -9,8 +9,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   crisisHeldThisCall,
   crisisMemoryHeld,
+  crisisTurnSettled,
+  holdForCrisis,
   markCrisisConfirmed,
   postCallCrisisHeld,
+  provisionalHoldCount,
   readsSettledClean,
 } from '../../../utils/crisis-memory-hold.js';
 import {
@@ -22,13 +25,20 @@ import {
 import { classifyCrisis, type CrisisGenerateFn, type CrisisVerdict } from '../crisis-classifier.js';
 import { readRetryingTimeout } from '../crisis-classifier-retry.js';
 import { IN_DANGER_NOW, TALK_TO_988 } from '../crisis-guard-replies.js';
-import { memoryHeld, writeHeld } from '../../../utils/minor-care.js';
+import { mayCapture, memoryHeld, writeHeld } from '../../../utils/minor-care.js';
 import {
   clearAllSTMBuffers,
   getRecentTurns,
   recordTurn,
 } from '../../../memory/dynamic/stm-buffer.js';
 import type { FastCaptureResult } from '../../../memory/dynamic/fast-capture.js';
+import { turnHold } from '../../../agents/voice-agent/crisis-turn-memory.js';
+import {
+  routerCrisisChecks,
+  turnSettledToolCheck,
+} from '../../../agents/processors/turn-processor/router-crisis-check.js';
+import type { TurnCrisis } from '../../../agents/processors/turn-processor/turn-crisis.js';
+import type { CrisisDetection } from '../../../agents/processors/types.js';
 
 const FLAG = 'CRISIS_TIMEOUT_HOLD_RELEASE';
 const NONE: CrisisVerdict = { risk: 'none', subject: 'self' };
@@ -100,6 +110,32 @@ describe('a hold from a read with no verdict', () => {
     await turns(call, [NONE], 4); // turn 5
     expect(crisisMemoryHeld(call)).toBe(false);
     expect(await readsSettledClean(call, 300)).toBe(true); // turn 5's capture goes ahead
+  });
+
+  it('another read of the turn that gave no verdict never counts, and never lifts the hold', async () => {
+    const call = newCall();
+    await turns(call, [null]);
+    await read(call, LINES[0], NONE); // a second reader of that same turn settles clean
+    await turns(call, [NONE, NONE, NONE], 1);
+    expect(crisisMemoryHeld(call)).toBe(true); // 3 later clears, due, lift waits for a later turn
+    await read(call, LINES[0], NONE); // that turn read again: not a later turn
+    expect(crisisMemoryHeld(call)).toBe(true);
+    await turns(call, [NONE], 4);
+    expect(crisisMemoryHeld(call)).toBe(false);
+  });
+
+  it('calls whose hold expired leave the provisional map past the cap, like the held map', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      holdForCrisis('expired-provisional-call', { noVerdict: true, words: LINES[0] });
+      vi.setSystemTime(Date.now() + 7 * 60 * 60 * 1000); // past the hold's 6 h life
+      Array.from({ length: 500 }, (_, i) => `live-provisional-${i}`).forEach((id) =>
+        holdForCrisis(id, { noVerdict: true, words: LINES[1] })
+      );
+      expect(provisionalHoldCount()).toBe(500); // 501 noted, the expired one trimmed
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('(b) no verdict, none, none, then a real read: held for the rest of the call', async () => {
@@ -195,6 +231,62 @@ describe('what the lift leaves alone', () => {
     expect(crisisMemoryHeld(call)).toBe(false); // pre: lifted
     expect(memoryHeld(call)).toBe(true);
     expect(writeHeld(USER, call)).toBe(true);
+  });
+
+  it('the turn gate sees the lift; every check a stored writer makes stays held', async () => {
+    const call = newCall();
+    await turns(call, [null, NONE, NONE, NONE, NONE]);
+    expect(crisisMemoryHeld(call)).toBe(false); // pre: lifted at turn 5
+    expect(await crisisTurnSettled(call, LINES[4], { startMs: 300, settleMs: 300 })).toBe(true);
+    expect(writeHeld(USER, call)).toBe(true);
+    expect(await mayCapture(call, USER)).toBe(false);
+    expect(postCallCrisisHeld(call, {})).toBe(true);
+    expect(memoryHeld(call)).toBe(true);
+    expect(crisisHeldThisCall(call)).toBe(true); // the people store's check (process-turn.ts)
+  });
+
+  it("the turn handler's stored writers stay held (CRISIS_HOLD_FOLLOWS_REPLY)", async () => {
+    const call = newCall();
+    await turns(call, [null, NONE, NONE, NONE, NONE]);
+    expect(crisisMemoryHeld(call)).toBe(false); // pre: lifted at turn 5
+    const turn = { services: { sessionId: call }, userText: LINES[4], userData: {} };
+    const clean: CrisisDetection = {
+      isCrisis: false,
+      severity: 0,
+      indicators: [],
+      shouldOverrideLLM: false,
+    };
+    const env = { CRISIS_HOLD_FOLLOWS_REPLY: 'on', CRISIS_GUARD_MODE: 'shadow' };
+    const hold = turnHold(clean, turn, env); // bond, learning, moments, milestones, semantic
+    expect(hold.waits).toBe(true);
+    expect(await hold()).toBe(true);
+  });
+
+  it('a router outside processTurn still holds its tools (ROUTER_EXEC_AFTER_CRISIS_READ)', async () => {
+    const call = newCall();
+    await turns(call, [null, NONE, NONE, NONE, NONE, NONE]);
+    expect(crisisMemoryHeld(call)).toBe(false); // pre: lifted at turn 5
+    expect(await crisisTurnSettled(call, LINES[5], { startMs: 300, settleMs: 300 })).toBe(true);
+    const check = turnSettledToolCheck(call, LINES[5], { ROUTER_EXEC_AFTER_CRISIS_READ: 'on' });
+    expect(await check?.()).toBe('held'); // turn 6: tools stay held for the call
+  });
+
+  it("processTurn's router check stays held through the call risk (ROUTER_EXEC_AFTER_CRISIS_READ)", async () => {
+    const env = { ROUTER_EXEC_AFTER_CRISIS_READ: 'on' };
+    const clear = {
+      classifierReadFailed: () => Promise.resolve(false),
+      bypassAllowed: () => Promise.resolve(true),
+    } as unknown as TurnCrisis;
+    const fresh = newCall();
+    await turns(fresh, [NONE]);
+    expect(await routerCrisisChecks(clear, fresh, LINES[1], env).gate.autoExecuteCheck?.()).toBe(
+      'allowed'
+    ); // pre: a clear turn on a clear call runs tools
+    const call = newCall();
+    await turns(call, [null, NONE, NONE, NONE, NONE, NONE]);
+    expect(crisisMemoryHeld(call)).toBe(false); // pre: lifted at turn 5
+    const check = routerCrisisChecks(clear, call, LINES[6], env).gate.autoExecuteCheck;
+    expect(await check?.()).toBe('held'); // crisisRiskThisCall stays set after the lift
   });
 
   it('the lift frees in-call memory: a later turn reaches the short-term buffer', async () => {

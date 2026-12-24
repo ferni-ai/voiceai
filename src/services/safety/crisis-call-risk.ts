@@ -180,7 +180,7 @@ function noteRisk(
   noVerdict = false
 ): void {
   if (!sessionId) return;
-  holdForCrisis(sessionId, { noVerdict }); // the call keeps nothing from now on (crisis-memory-hold.ts)
+  holdForCrisis(sessionId, { noVerdict, words: turn }); // keeps nothing from now on (crisis-memory-hold.ts)
   for (const [id, at] of risky) {
     if (now - at > TTL_MS) {
       risky.delete(id);

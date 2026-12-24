@@ -23,7 +23,7 @@ import type {
   AutoExecuteGate,
   AutoExecuteOutcome,
 } from '../../../tools/semantic-router/integration/index.js';
-import { crisisTurnSettled } from '../../../utils/crisis-memory-hold.js';
+import { crisisHeldThisCall, crisisTurnSettled } from '../../../utils/crisis-memory-hold.js';
 import type { TurnCrisis } from './turn-crisis.js';
 
 /** What processTurn hands the routers and asks before any reply that skips the reply model. */
@@ -70,9 +70,10 @@ export function routerCrisisChecks(
 
 /**
  * The check for a router outside processTurn: 'allowed' only when a crisis read of these words
- * started and the call's reads settled with nothing holding the call; no read, a late read or
- * any hold is 'held'; a read that throws rejects, which the routers' hold reads as 'failed'.
- * Null with the flag off.
+ * started and the call's reads settled with nothing holding the call, now or earlier in it
+ * (crisisHeldThisCall: a CRISIS_TIMEOUT_HOLD_RELEASE lift frees in-call memory, not tools);
+ * no read, a late read or any hold is 'held'; a read that throws rejects, which the routers'
+ * hold reads as 'failed'. Null with the flag off.
  */
 export function turnSettledToolCheck(
   sessionId: string,
@@ -80,5 +81,8 @@ export function turnSettledToolCheck(
   env: NodeJS.ProcessEnv = process.env
 ): AutoExecuteCheck | null {
   if (!flagOn('ROUTER_EXEC_AFTER_CRISIS_READ', env)) return null;
-  return async () => ((await crisisTurnSettled(sessionId, words)) ? 'allowed' : 'held');
+  return async () =>
+    (await crisisTurnSettled(sessionId, words)) && !crisisHeldThisCall(sessionId)
+      ? 'allowed'
+      : 'held';
 }
