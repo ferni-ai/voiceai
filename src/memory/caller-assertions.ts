@@ -1,14 +1,10 @@
 /**
  * Memory keeps what the caller asserts, not what they ask.
  *
- * A prod call: Peter asked "How did those contracts end
- * up?" (a mishearing from an earlier call), Seth said "What contracts?", and
- * the entity "Contracts" was stored a minute later from that very question.
- * The same call stored "Freddy (person)" from "How are you doing, Freddy?"
- * (Ferni misheard), "User's home" from "Do you know where I live?" and "Check
- * the weather" from "Could you check the weather?". Both per-turn extractors
- * (entity capture and deep extraction) read only the caller's lines, so the
- * junk came from the caller's own questions.
+ * A question isn't a fact: "What contracts?", asked about something the agent misheard,
+ * used to be stored as the entity "Contracts", and "Could you check the weather?" as the
+ * plan "Check the weather". Both per-turn extractors (entity capture and deep extraction)
+ * read only the caller's lines, so the junk came from the caller's own questions.
  *
  * With CALLER_ASSERTED_MEMORY=on, the extractors read the caller's lines
  * without their questions, and the after-call summary is told to keep only
@@ -177,8 +173,8 @@ const MIN_OWN_WORDS = 2;
  * At least half of `item`'s topic words, and two or more, are in `said`. For a key point the
  * model wrote (KEY_POINTS_MOSTLY_CALLER): it paraphrases ("pick up" for "get her"), and
  * Ferni's own question often says the topic first, so asking for every word emptied the key
- * points of nearly half of all prod summaries. A point holding a
- * phone number or email address stays out: the next greeting may say it aloud.
+ * points of many summaries. A point holding a phone number or email address stays out: the
+ * next greeting may say it aloud.
  */
 function mostlyBackedBy(item: string, said: readonly string[]): boolean {
   if (containsContactData(item)) return false;
