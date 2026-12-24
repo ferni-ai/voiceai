@@ -30,7 +30,7 @@ import { errorFields } from '../../../utils/error-class.js';
 import { crisisNoMemoryRecallOn } from '../../processors/turn-processor/crisis-memory-recall.js';
 import { sessionScope } from '../crisis-gate-words.js';
 
-import { forgottenInProcess } from '../../../memory/recall/forget.js';
+import { forgottenInProcess } from '../../../memory/index.js';
 import {
   factId,
   isForgotten,

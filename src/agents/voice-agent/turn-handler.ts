@@ -19,7 +19,7 @@
  */
 
 import { log, type llm } from '@livekit/agents';
-import { getGracefulErrorResponse } from '../../intelligence/conversation-quality.js';
+import { getGracefulErrorResponse } from '../../intelligence/index.js';
 import type { BundleRuntimeEngine } from '../../personas/bundles/index.js';
 import type { PersonaConfig } from '../../personas/types.js';
 import { diag } from '../../services/diagnostic-logger.js';

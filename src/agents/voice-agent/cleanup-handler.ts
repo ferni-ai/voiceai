@@ -60,7 +60,7 @@ import type {
   EmotionalMoment,
   SessionInsight,
 } from '../../services/session/session-summary.js';
-import { commitmentKeeper } from '../../services/superhuman/commitment-keeper.js';
+import { commitmentKeeper } from '../../services/superhuman/index.js';
 
 // NEW: Unified Intelligence System (Levels 2-5) cleanup
 import { cleanupIntelligenceSession } from '../integrations/unified-intelligence-integration.js';

@@ -6,7 +6,7 @@
  * can inform Peter's research suggestions or Jordan's milestone planning.
  */
 
-import type { ContextUserData } from '../../../intelligence/context-builders/index.js';
+import type { ContextUserData } from '../../../intelligence/index.js';
 import type { TurnAnalysisResult } from '../types.js';
 import { diag } from '../../../services/diagnostic-logger.js';
 import {
