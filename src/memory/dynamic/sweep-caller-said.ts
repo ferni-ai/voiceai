@@ -9,8 +9,10 @@
  *
  * A fact is a guess when its words came only from the friend: its value (or its name, or its
  * key when the value says nothing) holds a word from the friend's lines and none the caller
- * said. Three things make a word the caller's: they said it anywhere on the call, they said yes
- * to the line it is in, or, for a name, it is one already stored. Words neither of them said are
+ * said. A word is the caller's when they said it anywhere on the call or said yes to the line it is
+ * in. A name is also fine when it is stored already, or when the caller answers about the person
+ * the friend named ("How's Imogen?" / "She got engaged!"), unless they had just named someone
+ * themselves: then the friend's name may be a slip. Words neither of them said are
  * the model's own label ("puppy" stored as "species = dog") and don't count against a fact.
  *
  * Known gap: a word the caller used only in a question counts as said.
@@ -44,7 +46,7 @@ const YES =
 const AGREES = new RegExp(`^${FILLER}${YES}\\b`, 'i');
 /** "Yeah, no", "right, anyway": a yes-word that doesn't agree. */
 const TAKES_IT_BACK = /\b(?:no|not|nope|never|but|anyway|\w+n't)\b/i;
-const MAX_YES_WORDS = 6;
+const MAX_YES_WORDS = 8;
 
 /** A short yes to the line before: "Yep.", "Yeah, six years now." Not "Huh.", nor a question. */
 export function agrees(line: string): boolean {
@@ -55,6 +57,23 @@ export function agrees(line: string): boolean {
     !TAKES_IT_BACK.test(text) &&
     text.split(/\s+/).length <= MAX_YES_WORDS
   );
+}
+
+/** The words written as names in a line, not the one that opens a sentence. */
+const namesIn = (text: string): string[] =>
+  wordsOf((text.match(/(?<=[\p{Ll},] )\p{Lu}[\p{L}'’-]+/gu) ?? []).join(' '));
+
+const ABOUT_THEM = /\b(?:he|she|they|him|her|his|them|their)\b/i;
+const YOU_MEAN = /\b(?:you mean|i said|it's|name is)\b/i;
+/** Capitalised, but nobody's name. */
+const DAY_OR_MONTH =
+  /^(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|january|february|march|april|may|june|july|august|september|october|november|december)$/;
+
+/** The caller answers about the person the friend's line `i` named, having named nobody just before. */
+function answersAbout(call: readonly CallLine[], i: number, reply: string): boolean {
+  if (!ABOUT_THEM.test(reply) || TAKES_IT_BACK.test(reply) || YOU_MEAN.test(reply)) return false;
+  const before = call.slice(0, i).filter((l) => l.speaker === 'caller');
+  return before.slice(-2).every((l) => namesIn(l.text).every((name) => DAY_OR_MONTH.test(name)));
 }
 
 /**
@@ -81,12 +100,13 @@ export function friendGuess(
 ): (fact: NamedFact) => boolean {
   const callers: string[] = [];
   const friends: string[] = [];
+  const names = storedNames.flatMap(wordsOf);
   call.forEach((line, i) => {
     const reply = call.slice(i + 1).find((l) => l.speaker === 'caller');
     const theirs = line.speaker === 'caller' || (reply !== undefined && agrees(reply.text));
     (theirs ? callers : friends).push(...wordsOf(line.text));
+    if (!theirs && reply && answersAbout(call, i, reply.text)) names.push(...namesIn(line.text));
   });
-  const names = [...callers, ...storedNames.flatMap(wordsOf)];
   /** Holds a word of the friend's and none of `own`. */
   const guessed = (text: string, own: readonly string[]): boolean => {
     const words = wordsOf(text);
@@ -95,7 +115,7 @@ export function friendGuess(
   const says = (text: string): boolean =>
     wordsOf(text).some((w) => isIn(w, callers) || isIn(w, friends));
   return (fact) =>
-    guessed(fact.entityName, names) ||
+    guessed(fact.entityName, [...callers, ...names]) ||
     guessed(fact.value, callers) ||
     (!says(fact.value) && guessed(fact.key, callers));
 }

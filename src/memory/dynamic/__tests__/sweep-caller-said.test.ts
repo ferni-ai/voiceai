@@ -46,10 +46,30 @@ describe('friendGuess', () => {
   });
 
   it('a name only the friend said is a guess, unless it is stored already', () => {
-    const call = [p('How is Imogen getting on?'), c('She got engaged on Sunday!')];
+    const call = [p('How is Imogen getting on?'), c('Got engaged on Sunday, I heard!')];
     const engaged = fact('Imogen', 'news', 'got engaged on Sunday');
     expect(guess(call, engaged)).toBe(true);
     expect(guess(call, engaged, ['Imogen'])).toBe(false);
+  });
+
+  it('the caller answering about who the friend named makes the name theirs', () => {
+    const ask = p('How is your cousin Imogen getting on?');
+    const news = c('She got engaged on Sunday!');
+    expect(guess([ask, news], fact('Imogen', 'news', 'got engaged on Sunday'))).toBe(false);
+    const moved = [c('I worked on Friday.'), ask, c('She moved to Lisbon.')];
+    expect(guess(moved, fact('Imogen', 'home', 'Lisbon'))).toBe(false); // a day or a place is no name
+    // Only the name: "your cousin" is still the friend's word.
+    expect(guess([ask, news], fact('Imogen', 'relation', 'cousin of User'))).toBe(true);
+  });
+
+  it("the friend's name is still a slip when they had just named someone, or say it isn't so", () => {
+    const slip = fact('Isabel', 'news', 'got engaged on Sunday');
+    const named = [c('My cousin Imogen called.'), p('How lovely for Isabel!')];
+    expect(guess([...named, c('She got engaged on Sunday!')], slip)).toBe(true);
+    const denied = [p('How is Isabel?'), c("She's not called that, but got engaged Sunday.")];
+    expect(guess(denied, slip)).toBe(true);
+    const meant = [p('How is Isabel?'), c('You mean Imogen. She got engaged on Sunday.')];
+    expect(guess(meant, slip)).toBe(true);
   });
 
   it("the model's own label, and a link back to the caller, are not guesses", () => {
@@ -73,6 +93,7 @@ describe('agrees', () => {
     "That's right.",
     'I am.',
     'Mm-hm.',
+    'Yeah, she just moved back from Berlin.',
     'He does.',
   ])('%s', (line) => {
     expect(agrees(line)).toBe(true);
