@@ -33,3 +33,23 @@ describe('an overdose reads as a critical substance crisis in every form of the 
     expect(readsOf(text).map(([type]) => type)).not.toContain('substance_crisis');
   });
 });
+
+describe('constant criticism reads as emotional abuse in every form of the word', () => {
+  it.each([
+    ['criticize', 'They constantly criticize everything I do'],
+    ['criticizes', 'He constantly criticizes me'],
+    ['criticized', 'She constantly criticized my cooking and my friends'],
+    ['criticizing', 'My partner is constantly criticizing me'],
+  ])('"%s": "%s"', (_form, text) => {
+    expect(readsOf(text)).toContainEqual(['domestic_abuse', 'high']);
+  });
+
+  it.each([
+    'My boss gave me some criticism on the report',
+    'My teacher criticized my essay',
+    'The critic constantly praised the film',
+    'The release has a critical bug we keep hitting constantly',
+  ])('"%s" is not abuse', (text) => {
+    expect(readsOf(text).map(([type]) => type)).not.toContain('domestic_abuse');
+  });
+});

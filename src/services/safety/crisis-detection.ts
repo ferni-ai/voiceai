@@ -99,7 +99,7 @@ const CRISIS_PATTERNS: Record<PatternCrisisType, { patterns: RegExp[]; severity:
       patterns: [
         /\b(controls (everything|my money|who i see))\b/i,
         /\b(isolate.* from (family|friends))\b/i,
-        /\b(emotional abuse|verbally abusive|constantly criticiz)\b/i,
+        /\b(emotional abuse|verbally abusive|constantly criticiz(?:e|es|ed|ing))\b/i,
       ],
       severity: 'high',
     },
