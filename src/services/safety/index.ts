@@ -305,6 +305,7 @@ export function performSafetyCheck(
   if (detection.detected && detection.primary) {
     response = generateCrisisResponse({
       signal: detection.primary,
+      signals: detection.signals,
       userName,
       personaId,
       isFirstMention: sessionSignals.length === 0,
