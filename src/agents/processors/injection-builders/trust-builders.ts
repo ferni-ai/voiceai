@@ -10,16 +10,42 @@
  */
 
 import { EMOTIONAL_MISMATCH_CONFIDENCE } from '../../../config/emotion-thresholds.js';
+import { flagOn } from '../../../config/env-flag.js';
 import { diag } from '../../../services/diagnostic-logger.js';
 import type { ContextInjection } from '../types.js';
 
 // Static imports for performance
-import { buildTrustContext } from '../../../services/trust-systems/index.js';
+import {
+  buildTrustContext,
+  getUncelebratedWins,
+  markWinCelebrated,
+  type CelebrationOpportunity,
+} from '../../../services/trust-systems/index.js';
 import { forgottenPassageCheck } from '../../../memory/index.js';
 import { recordTrustSystemTiming } from '../../../services/performance-metrics.js';
 
 import { rememberedTrust } from './remembered-trust.js';
 import type { InjectionBuilderContext, TrustSystemsResult } from './types.js';
+
+/**
+ * The celebration injection for a small win. The description holds the caller's own words: log
+ * its length, never the text. With SMALL_WIN_CELEBRATE_ONCE on, the injected win is spent;
+ * unmarked, the same win came back on every turn for half an hour.
+ */
+function celebrateWin(userId: string, opportunity: CelebrationOpportunity): ContextInjection {
+  const { win } = opportunity;
+  diag.info('🎉 Small win celebration opportunity', {
+    type: win.type,
+    winId: win.id,
+    descriptionLength: win.description.length,
+  });
+  if (flagOn('SMALL_WIN_CELEBRATE_ONCE')) markWinCelebrated(getUncelebratedWins(userId), win.id);
+  return {
+    category: 'celebration',
+    content: `[🎉 CELEBRATION OPPORTUNITY]\nUser showed ${win.type}: "${win.description}"\nCelebrate this! "${opportunity.celebration}"`,
+    priority: 71,
+  };
+}
 
 /**
  * Build trust systems context injections
@@ -39,7 +65,8 @@ export async function buildTrustSystemsInjections(
 
   try {
     const said = forgottenPassageCheck(services.userId, 'trust'); // FORGET_EVERY_READER
-    const built = buildTrustContext(services.userId || 'unknown', userText, {
+    const trustUserId = services.userId || 'unknown';
+    const built = buildTrustContext(trustUserId, userText, {
       currentTopic,
       detectedEmotion: emotionalState.primary,
       emotionIntensity: emotionalState.intensity,
@@ -48,18 +75,7 @@ export async function buildTrustSystemsInjections(
 
     // Add celebration opportunity if detected
     if (trustContext.celebrationOpportunity) {
-      // The description holds the caller's own words: log its length, never the text.
-      const { win } = trustContext.celebrationOpportunity;
-      diag.info('🎉 Small win celebration opportunity', {
-        type: win.type,
-        winId: win.id,
-        descriptionLength: win.description.length,
-      });
-      injections.push({
-        category: 'celebration',
-        content: `[🎉 CELEBRATION OPPORTUNITY]\nUser showed ${trustContext.celebrationOpportunity.win.type}: "${trustContext.celebrationOpportunity.win.description}"\nCelebrate this! "${trustContext.celebrationOpportunity.celebration}"`,
-        priority: 71,
-      });
+      injections.push(celebrateWin(trustUserId, trustContext.celebrationOpportunity));
     }
 
     // Add growth reflection if appropriate

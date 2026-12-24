@@ -20,6 +20,7 @@
 
 import { createLogger, replyForLog } from '../../utils/safe-logger.js';
 import { indexSmallWin } from '../data-layer/integrations/trust-integration.js';
+import { followThroughPatterns, markWinCelebrated } from './small-win-celebrate-once.js';
 
 const log = createLogger({ module: 'SmallWins' });
 
@@ -213,7 +214,7 @@ export function detectSmallWin(
   }
 
   // Check for follow-through patterns
-  if (FOLLOW_THROUGH_PATTERNS.some((p) => p.test(lower))) {
+  if (followThroughPatterns(FOLLOW_THROUGH_PATTERNS).some((p) => p.test(lower))) {
     return createWin(profile, 'followed_through', userMessage, 'Following through');
   }
 
@@ -605,9 +606,8 @@ export function recordCelebrationResponse(
   const profile = profiles.get(userId);
   if (!profile) return;
 
-  const win = profile.wins.find((w) => w.id === winId);
+  const win = markWinCelebrated(profile.wins, winId);
   if (win) {
-    win.celebrated = true;
     win.celebrationResponse = response;
 
     // Update preference based on response
