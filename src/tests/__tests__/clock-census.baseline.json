@@ -88,10 +88,6 @@
   "src/intelligence/predictive/__tests__/markov-sequence-predictor.test.ts": [
     "src/intelligence/predictive/markov-sequence-predictor.ts#extractStatesFromTurn"
   ],
-  "src/intelligence/predictive/__tests__/time-series-forecaster.test.ts": [
-    "src/intelligence/predictive/time-series-forecaster.ts#analyzeTrend",
-    "src/intelligence/predictive/time-series-forecaster.ts#recordObservation"
-  ],
   "src/intelligence/triggers/__tests__/anticipatory-trigger.test.ts": [
     "src/intelligence/triggers/anticipatory-signal-learner.ts#recordAnticipationEvent",
     "src/intelligence/triggers/anticipatory-trigger-engine.ts#processPartialInput"

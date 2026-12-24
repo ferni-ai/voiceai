@@ -4,7 +4,7 @@
  * @vitest-environment node
  */
 
-import { afterEach, describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import {
   recordObservation,
   forecast,
@@ -13,6 +13,10 @@ import {
 } from '../time-series-forecaster.js';
 
 describe('TimeSeriesForecaster', () => {
+  // The day, the hour and the week of the month all move a forecast
+  beforeEach(() => void vi.useFakeTimers({ now: new Date(2026, 5, 17, 12) }));
+  afterEach(() => void vi.useRealTimers());
+
   const testUserId = 'test-user-timeseries';
 
   describe('recordObservation', () => {
@@ -37,8 +41,6 @@ describe('TimeSeriesForecaster', () => {
   });
 
   describe('forecast', () => {
-    afterEach(() => vi.useRealTimers());
-
     it('should return insufficient_data for new users', () => {
       const fc = forecast('brand-new-user-ts', 'mood', new Date());
 
@@ -48,8 +50,6 @@ describe('TimeSeriesForecaster', () => {
 
     it('should return predictions after sufficient data', () => {
       const userId = 'test-forecast-user';
-      // The day, the hour and the week of the month all move a forecast
-      vi.useFakeTimers({ now: new Date(2026, 5, 17, 12) });
 
       // Add enough data points (7+ required)
       for (let i = 0; i < 10; i++) {
