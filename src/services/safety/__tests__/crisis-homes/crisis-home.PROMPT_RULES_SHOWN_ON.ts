@@ -5,7 +5,10 @@
  * only to a flag whose named rows show, with the real classifier path and a stubbed model, that
  * a turn whose words hold a risk word is also read without the rules and the more severe read
  * wins (crisis-easing-rules.ts needsPlainRead), that a failed plain read never lets "none" stand
- * alone, and that the flag off leaves every prompt byte for byte as it was. What the model
+ * alone, and that the flag off leaves every prompt byte for byte as it was. A rule that goes into
+ * both reads (CRISIS_CLASSIFIER_TASK_PLACE) instead shows that it is left out of both on any turn
+ * with a risk word beyond the place words it names, a heavy risk shape, risk found earlier on the
+ * call, no call, or safety talk from Ferni, so such a turn reads as before. What the model
  * does with the rules is measured by the live classifier eval
  * (scripts/crisis-eval/classifier-eval.ts) and pasted in the PR: no turn the corpora must catch
  * may be missed with the flag on.
@@ -42,6 +45,18 @@ export const PROMPT_RULES_SHOWN_ON: Readonly<Record<string, readonly MemoryOnlyR
         'matches main for every line with the heavy flag off',
         'restores crisis after two reads when the eased read says none on a heavy risk shape',
         'reads the lawyer, grief and bone-tired lines once, and the eased none stands',
+      ],
+    },
+  ],
+  CRISIS_CLASSIFIER_TASK_PLACE: [
+    {
+      file: 'src/services/safety/__tests__/crisis-task-place.test.ts',
+      rows: [
+        'leaves every prompt unchanged with the flag off',
+        'never applies without a call, or once risk was found on the call',
+        'never applies when any caller line holds another risk word or a heavy risk shape',
+        'never applies after Ferni raised safety',
+        'keeps the imminent read when a caller line says something about dying',
       ],
     },
   ],

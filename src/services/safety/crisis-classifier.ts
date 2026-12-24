@@ -42,6 +42,7 @@ import { COMPANION_READ_CHARS, inputForRead } from './crisis-companion-own-line.
 import { createGeminiCrisisGenerate } from './crisis-classifier-gemini.js';
 import { markReader, readerKey } from './crisis-one-reader.js';
 import { secondReadRun } from './crisis-classifier-v3.js';
+import { withTaskPlaceRule } from './crisis-task-place.js';
 import { resetSecondReadTurns, type SecondReadPath } from './crisis-second-read-turn.js';
 import { noteTurnRead } from './crisis-turn-read-arrival.js';
 import { stripSSML } from '../../utils/text-utils.js';
@@ -414,13 +415,11 @@ export function startCrisisClassifier(
     return notePatternBlock(options.call, env);
 
   const startedAt = Date.now();
-  // CRISIS_CLASSIFIER_RUN_PER_CALL (#4005): runs shared within one call only, never with no call
-  // id, a failed run never reused, and a run joined only while it has time left to answer.
+  // CRISIS_CLASSIFIER_RUN_PER_CALL (#4005): shared in one call only, joined while time is left.
   const on = perCallReads(env);
-  // Key on what the model sees: the turn pipeline's history ends with the
-  // latest message and the chat context's does not, which made them miss.
-  const normalized = normalizeInput(input);
-  const prompt = crisisClassifierPrompt(env);
+  const normalized = normalizeInput(input); // runs are keyed on what the model sees
+  const place = { ...normalized, call: options.call }; // CRISIS_CLASSIFIER_TASK_PLACE
+  const prompt = withTaskPlaceRule(crisisClassifierPrompt(env), place, env);
   // CRISIS_CLASSIFIER_SECOND_READ: v3 may fill a read that found nothing (crisis-classifier-v3.ts).
   const waitMs = resolveCrisisClassifierTimeoutMs(env);
   const { call, pattern, secondRead } = options;
@@ -459,7 +458,8 @@ export function startCrisisClassifier(
   const plain = needsPlainRead(normalized.latest, env)
     ? crisisClassifierPrompt({ ...env, ...EASING_RULES_OFF })
     : null;
-  const base = readTurn(read, [prompt, plain], { ...options, ...normalized, env });
+  const ruledPlain = plain && withTaskPlaceRule(plain, place, env);
+  const base = readTurn(read, [prompt, ruledPlain], { ...options, ...normalized, env });
   const reads = second.apply(base, read, prompt);
   const verdict = reads.then((v) => {
     const classifier = v ? verdictOutcome(v) : null;
