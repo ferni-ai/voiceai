@@ -351,7 +351,7 @@ export const FORGET_READERS: readonly ForgetReader[] = [
   {
     id: 'greeting.intentions',
     file: 'src/agents/voice-agent/greeting-remembered.ts',
-    site: 'greetingIntentions(services.userId)',
+    site: 'greetingIntentions(services.userId, services.sessionId)',
     reaches: 'greeting',
     check: 'flag',
     probe: PROBE_PROMPT,

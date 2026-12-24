@@ -280,6 +280,7 @@
 /src/services/trust-systems/commitment-tracking.ts @sethdford
 /src/services/trust-systems/held-window.ts @sethdford
 /src/services/trust-systems/our-songs.ts @sethdford
+/src/services/trust-systems/quotable-intentions.ts @sethdford
 /src/services/trust-systems/trust-doc.ts @sethdford
 /src/services/trust-systems/unified-persistence.ts @sethdford
 /src/services/user-preferences-store.ts @sethdford
