@@ -24,6 +24,13 @@ interface CardRenderOptions {
 const CANT_HAVE_USE =
   "Keep food, drink, medicine and plans you suggest clear of this, and if they ask what they can't have, tell them";
 
+/** Six of these, Home and the fixed lines fit MAX_CARD_CHARS, so one long fact can't cost the rest. */
+const MAX_LIMIT_CHARS = 125;
+const clip = (text: string): string =>
+  text.length <= MAX_LIMIT_CHARS
+    ? text
+    : text.slice(0, MAX_LIMIT_CHARS + 1).replace(/[\s,;]+\S*$/, '');
+
 const assemble = (lines: string[]): string =>
   lines.length === 0 ? '' : [HEADER, ...lines, CLOSING].join('\n');
 
@@ -47,7 +54,7 @@ export function renderCallerCard(card: CallerCard, opts: CardRenderOptions): str
     );
   // In priority order: the last line is dropped first when the card is too long.
   const lines = [
-    limits.length > 0 ? `- Can't have: ${limits.join('; ')}. ${CANT_HAVE_USE}.` : null,
+    limits.length > 0 ? `- Can't have: ${limits.map(clip).join('; ')}. ${CANT_HAVE_USE}.` : null,
     home ? `- Home: ${home}.` : null,
   ].filter((l): l is string => l !== null);
   while (lines.length > 0 && assemble(lines).length > MAX_CARD_CHARS) lines.pop();

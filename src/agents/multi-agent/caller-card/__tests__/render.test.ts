@@ -103,6 +103,15 @@ describe("renderCallerCard: what they can't have", () => {
     expect(render([cashews], null)).toContain('- Home: Maplewood.');
   });
 
+  it('long ones are cut at a word, so six of them never cost the whole line', () => {
+    const long = `allergic to cashews, ${'which came on after a school trip '.repeat(40)}`;
+    const out = render(Array.from({ length: 6 }, (_, i) => `Person${i}: ${long}`));
+    expect(out.length).toBeLessThanOrEqual(MAX_CARD_CHARS);
+    for (let i = 0; i < 6; i++) expect(out).toContain(`Person${i}: allergic to cashews`);
+    expect(out).toContain('- Home: Maplewood.');
+    expect(out).not.toMatch(/\bscho[;.]/);
+  });
+
   it('contact data never gets in', () => {
     expect(render(['allergic to nuts, call 555-0142'])).not.toContain('555');
   });
