@@ -116,11 +116,13 @@ vi.mock('../../identity/contacts/contacts-management.js', () => ({
   deleteContact: vi.fn(),
 }));
 
-vi.mock('../../../memory/index.js', () => ({
+vi.mock('../../../memory/index.js', async () => ({
+  isSubjectNamed: (await import('../../../memory/domain/subject-id.js')).isSubjectNamed,
   forgottenTopicsOrNull: async () => state.forgottenTopicsResult,
   isForgotten: () => false,
 }));
 
+import { mapDynamicFact } from '../../../memory/writer/facts-dual-write.js';
 import { listPeople, mentionedPersonId } from '../people-list.js';
 import { removePerson } from '../person-removal.js';
 
@@ -388,5 +390,85 @@ describe('removing someone whose memories run past one page of a store', () => {
     expect(retried).toMatchObject({ complete: true, relationships: 1, canonicalFacts: 1 });
     expect(state.docs.get(`${facts}/c-nina`)).toMatchObject({ epistemicState: 'retracted' });
     expect(state.docs.has('contact_relationships/rel-nina')).toBe(false);
+  });
+});
+
+describe('removing someone clears canonical facts filed under a key made from their name', () => {
+  const uid = 'u-names';
+  const at = '2026-12-01T10:00:00.000Z';
+
+  /** One fact about `name` in both stores, the canonical one under the key the writer makes. */
+  function save(id: string, entityName: string, flag: 'on' | 'off') {
+    const doc = { entityName, key: 'city', value: 'Riga', extractedAt: at };
+    const mapped = mapDynamicFact(doc, 'call-1', id, undefined, { FACT_NAMES_ANY_SCRIPT: flag });
+    if (mapped.op === 'noop') throw new Error(`not mapped: ${mapped.reason}`);
+    const { subjectId } = mapped.proposal;
+    state.docs.set(`bogle_users/${uid}/dynamic_facts/${id}`, doc);
+    state.docs.set(`bogle_users/${uid}/facts/${id}`, {
+      v: FACT_VERSION,
+      subjectId,
+      attribute: 'location',
+      value: 'Riga',
+    });
+  }
+
+  /** The canonical facts still live once the person is removed. */
+  async function leftAfterRemoving(name: string, how: 'contact' | 'mentioned') {
+    const id = how === 'contact' ? 'rel-1' : mentionedPersonId(name);
+    const date = new Date(at);
+    const contact: ContactRelationship = {
+      id,
+      userId: uid,
+      contactId: id,
+      name,
+      relationship: 'friend',
+      firstInteraction: date,
+      interactionCount: 1,
+      topics: [],
+      recentContext: [],
+      createdAt: date,
+      updatedAt: date,
+    };
+    state.keptContacts = how === 'contact' ? [contact] : [];
+    expect(await removePerson(uid, id)).toMatchObject({ complete: true });
+    return [...state.docs.entries()]
+      .filter(([p, d]) => p.startsWith(`bogle_users/${uid}/facts/`) && !d.forgottenAt)
+      .map(([p]) => p.split('/').pop());
+  }
+
+  beforeEach(() => {
+    state.docs.clear();
+    state.savedContacts = [];
+    state.failRelationshipsDelete = false;
+  });
+
+  const names = [
+    ['Mary-Jane', 'off'],
+    ["O'Brien", 'off'],
+    ['José', 'off'],
+    ['Анна-Мария', 'on'],
+    ['李明', 'on'],
+    ['Łukasz', 'on'],
+  ] as const;
+  it.each(names.flatMap(([n, f]) => [[n, f, 'contact'] as const, [n, f, 'mentioned'] as const]))(
+    '%s (names flag %s), removed as a %s person',
+    async (name, flag, how) => {
+      save('theirs', name, flag);
+      save('other', 'Nadia', flag);
+      expect(await leftAfterRemoving(name, how)).toEqual(['other']);
+    }
+  );
+
+  it('someone else with part of the name stays', async () => {
+    save('theirs', 'Ольга Smith', 'on');
+    save('smith', 'Smith', 'on');
+    save('anna', 'Анна Smith', 'on');
+    expect(await leftAfterRemoving('Ольга Smith', 'contact')).toEqual(['smith', 'anna']);
+  });
+
+  it('asked again, it still finds a fact whose dynamic copy went the first time', async () => {
+    save('theirs', "O'Brien", 'off');
+    state.docs.get(`bogle_users/${uid}/dynamic_facts/theirs`)!.forgottenAt = at;
+    expect(await leftAfterRemoving("O'Brien", 'mentioned')).toEqual([]);
   });
 });

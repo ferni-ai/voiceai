@@ -16,6 +16,7 @@ import type {
   QueryDocumentSnapshot,
   WriteBatch,
 } from '@google-cloud/firestore';
+import { isSubjectNamed } from '../../memory/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { deleteContact, getUserContacts } from '../identity/contacts/contacts-management.js';
 import {
@@ -96,7 +97,7 @@ function subjectMatchesName(
     .trim()
     .toLowerCase()
     .replace(/\s+/g, ' ');
-  if (names.has(cleaned)) return true;
+  if (names.has(cleaned) || [...names].some((n) => isSubjectNamed(raw, n))) return true;
   return Boolean(mentionedId && cleaned && mentionedPersonId(cleaned) === mentionedId);
 }
 
@@ -216,8 +217,14 @@ async function cascadeForgetPersonMemories(
 
   const at = new Date().toISOString();
   const userDoc = firestore.collection('bogle_users').doc(userId);
-  const liveAboutThem = (d: Data): boolean =>
-    typeof d.forgottenAt !== 'string' && docMatchesPerson(d, names, mentionedId);
+  // Someone known only by the hash of their name: the name itself is on their dynamic facts,
+  // and a canonical fact's key is made from it ("O'Brien" -> "entity:o-brien").
+  const known = new Set(names);
+  const liveAboutThem = (d: Data): boolean => {
+    const entity = normName(d.entityName);
+    if (mentionedId && entity && mentionedPersonId(entity) === mentionedId) known.add(entity);
+    return typeof d.forgottenAt !== 'string' && docMatchesPerson(d, known, mentionedId);
+  };
 
   // 1. Soft-forget matching docs in bogle_users/{uid}/dynamic_facts
   const dynamic = await sweepStore(firestore, userDoc.collection('dynamic_facts'), {

@@ -8,6 +8,7 @@
 
 export { couldBePerson, isStandInSubject, nameAsSaid } from './person-name.js';
 export { containsContactData } from './contact-data.js';
+export { isSubjectNamed } from './subject-id.js';
 export { placeAfter, properNameAsSaid } from './place-name.js';
 export {
   groupOf,
