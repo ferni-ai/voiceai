@@ -20,7 +20,7 @@ Most of that is built and off. Quality is the blocker: nightly humanLikelihood
   reviewable lines, new behaviour behind an off-by-default flag, both flag
   states tested, a test seen to fail.
 - Search open PRs first. Where an open PR already covers a move, land or
-  finish it instead of writing a second copy (see "Already in flight").
+  finish it instead of writing a second copy (see "Related work").
 - Flags turn on in dev first, prod only after they are heard on dev and Seth
   says yes in his own words. Dev is shared with Seth's terminal session's
   deploy loop; secret changes wait for an empty room and that loop.
@@ -42,15 +42,23 @@ Most of that is built and off. Quality is the blocker: nightly humanLikelihood
 | 9 | Honest live reports on calls made for you | Finish | invented call 0, re-asked 0 |
 | 10 | One authored character rig that moves with what Ferni means | New | lip-sync and expression ratings, ~0 render cost per minute |
 
-## Already in flight (land, don't duplicate)
+## Related work (as of 2026-12-24)
+
+Merged, build on these:
 
 - Move 4: #5332 (contact numbers in recall), #5450 (forget and correct by id).
-- Move 6: #5557 (sub-800 ms end of turn, Rust barge-in), #5239 (low-level human
-  audio), #5271 (duplex actuator loop).
-- Move 2 and 6: #5535 (live prosody, rupture repair, anti-sycophancy).
-- Move 5 and 9: #5313 and #5322 (human-assistant outreach outcomes).
+- Move 6: #5557 (sub-800 ms end of turn, Rust barge-in).
 - Measurement: #5323 (nightly per-caller flag arms) lets each move be A/B'd per
   caller on the same night.
+- This plan's own PRs, flags off: #6132 (move 3, one reduced-motion gate),
+  #6134 (move 7), #6138 (move 2, P1a), #6139 (move 6, holding line).
+
+Closed without merging on 2026-12-22, so the work is still to do; start from the
+child issue, not the closed PR:
+
+- Move 2 and 6 (#5567, #5571): #5535 (live prosody, rupture repair, anti-sycophancy).
+- Move 6 (#5571): #5239 (low-level human audio), #5271 (duplex actuator loop).
+- Move 5 and 9 (#5570, #5573): #5313 and #5322 (human-assistant outreach outcomes).
 
 ## Open owner decisions
 
