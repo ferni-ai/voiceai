@@ -186,6 +186,21 @@ describe('the response keeps every line main offered at high severity too', () =
     expect(response.additionalResources).toBeUndefined();
   });
 
+  it.each(Object.keys(CRISIS_RESOURCES) as CrisisType[])(
+    '%s at medium severity with a suicidal signal offers nothing, as on main',
+    (type) => {
+      const signal = { ...suicidal[0], type, severity: 'medium' as const };
+      const response = generateCrisisResponse({
+        signal,
+        signals: suicidal,
+        personaId: 'ferni',
+        isFirstMention: true,
+      });
+      expect(response.primaryResource).toBeUndefined();
+      expect(response.additionalResources).toBeUndefined();
+    }
+  );
+
   it.each(['panic_attack', 'severe_distress'] as const)(
     '%s already leads with 988: a suicidal signal keeps its own entry',
     (type) => {
