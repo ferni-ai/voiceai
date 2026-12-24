@@ -90,6 +90,26 @@ describe('markWinCelebrated and recordCelebrationResponse', () => {
     expect(generateCelebration(USER)).toBeNull();
   });
 
+  it('with two wins, recordCelebrationResponse marks only the win it names', () => {
+    const first = present(detectSmallWin(USER, 'I finally called my sister back'), 'first win');
+    const second = present(detectSmallWin(USER, 'got it done at work'), 'second win');
+    const stored = (id: string) => exportSmallWinsProfile(USER)?.wins.find((w) => w.id === id);
+
+    recordCelebrationResponse(USER, second.id, 'appreciated');
+    expect(stored(second.id)).toMatchObject({
+      celebrated: true,
+      celebrationResponse: 'appreciated',
+    });
+    expect(stored(first.id)?.celebrated).toBe(false);
+    expect(stored(first.id)?.celebrationResponse).toBeUndefined();
+    expect(generateCelebration(USER)?.win.id).toBe(first.id);
+
+    recordCelebrationResponse(USER, first.id, 'emotional');
+    expect(stored(first.id)).toMatchObject({ celebrated: true, celebrationResponse: 'emotional' });
+    expect(stored(second.id)?.celebrationResponse).toBe('appreciated');
+    expect(generateCelebration(USER)).toBeNull();
+  });
+
   it('a dismissed celebration still turns an enthusiastic style understated', () => {
     const win = present(detectSmallWin(USER, 'I finally called my sister back'), 'a win');
     present(exportSmallWinsProfile(USER), 'a profile').celebrationPreference = 'enthusiastic';
