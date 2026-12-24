@@ -6,7 +6,7 @@ import { ReadableStream } from 'node:stream/web';
 import { AudioFrame } from '@livekit/rtc-node';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const warns = vi.hoisted(() => [] as string[]);
+const warns = vi.hoisted(() => [] as Array<{ fields: Record<string, unknown>; msg: string }>);
 const noop = vi.hoisted(
   () => new Proxy({}, { get: (_t, key) => (key === 'then' ? undefined : () => undefined) }) as never
 );
@@ -18,7 +18,9 @@ vi.mock('@livekit/agents', async (importOriginal) => ({
       {},
       {
         get: (_t, key) =>
-          key === 'warn' ? (_o: unknown, msg: string) => warns.push(msg) : () => undefined,
+          key === 'warn'
+            ? (fields: Record<string, unknown>, msg: string) => warns.push({ fields, msg })
+            : () => undefined,
       }
     ),
 }));
@@ -46,6 +48,11 @@ const silent = (): AudioFrame => new AudioFrame(new Int16Array(FRAME), RATE, 1, 
 
 /** One silent frame starts the analysis; the rest are fed once it is ready. */
 async function call(sessionId: string, frames: AudioFrame[]): Promise<number> {
+  return (await clipWarnings(sessionId, frames)).length;
+}
+
+/** The clipping warnings one call logged, with their fields. */
+async function clipWarnings(sessionId: string, frames: AudioFrame[]) {
   let i = 0;
   const stream = new ReadableStream<AudioFrame>({
     async pull(c) {
@@ -65,7 +72,7 @@ async function call(sessionId: string, frames: AudioFrame[]): Promise<number> {
     userId: 'ApClipWarnUser7xQ2pLk9Vb4Hc8Z',
     sendDataMessage: async () => undefined,
   });
-  return warns.filter((m) => m.includes('Audio clipping detected')).length;
+  return warns.filter((w) => w.msg.includes('Audio clipping detected'));
 }
 
 afterEach(() => {
@@ -79,8 +86,11 @@ describe('audio processor clipping warnings', () => {
     ).toBeLessThanOrEqual(1);
   });
 
-  it('a sustained clipping burst is warned, once', async () => {
-    expect(await call('apc-burst', Array.from({ length: 400 }, clipped))).toBe(1);
+  it('a sustained clipping burst is warned, once, with the window\u2019s clipped-frame count', async () => {
+    const warned = await clipWarnings('apc-burst', Array.from({ length: 400 }, clipped));
+    expect(warned).toHaveLength(1);
+    // The silent frame only starts the analysis, so the first full window is 100 clipped frames.
+    expect(warned[0].fields).toEqual({ sessionId: 'apc-burst', clippedFrames: 100 });
   });
 
   it('no more warnings after the burst ends', async () => {

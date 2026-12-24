@@ -4,7 +4,17 @@
  * 100 frames for the rest of the call, mostly over silence.
  */
 import { AudioFrame } from '@livekit/rtc-node';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const infos = vi.hoisted(() => [] as Array<{ fields: Record<string, unknown>; msg: string }>);
+vi.mock('../../../utils/safe-logger.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../../utils/safe-logger.js')>();
+  const quiet = (): void => undefined;
+  const info = (fields: Record<string, unknown>, msg: string): void => {
+    infos.push({ fields, msg });
+  };
+  return { ...real, getLogger: () => ({ debug: quiet, info, warn: quiet, error: quiet }) };
+});
 import {
   initializePreSTTIntegration,
   type PreSTTIntegrationResult,
@@ -26,6 +36,7 @@ let open: PreSTTIntegrationResult | null = null;
 afterEach(() => {
   open?.cleanup();
   open = null;
+  infos.length = 0;
 });
 
 /** Feeds frames and returns, per frame, whether a burst started and whether clipping is flagged. */
@@ -80,5 +91,28 @@ describe('pre-STT clipping, judged per window', () => {
       'clip-twice'
     );
     expect(count(rows)).toBe(2);
+  });
+
+  it('a reset clears the burst: not flagged after it, and the next burst starts again', async () => {
+    const integration = await initializePreSTTIntegration({ sessionId: 'clip-reset' });
+    open = integration;
+    const feed = (frames: AudioFrame[]) =>
+      frames.map((f) => integration.processFrame(f)?.clippingBurstStarted === true);
+    feed(Array.from({ length: 200 }, clipped));
+    expect(integration.processFrame(clipped())?.clippingDetected).toBe(true);
+    integration.reset();
+    expect(integration.processFrame(silent())?.clippingDetected).toBe(false);
+    expect(feed(Array.from({ length: 199 }, clipped)).filter(Boolean)).toHaveLength(1);
+  });
+});
+
+describe('pre-STT cleanup keeps the call-long clipping count', () => {
+  it('logs every clipped frame of the call, though no burst was warned', async () => {
+    const frames = Array.from({ length: 500 }, (_, k) => (k % 100 === 7 ? clipped() : silent()));
+    expect(count(await run(frames, 'clip-count'))).toBe(0);
+    open?.cleanup();
+    open = null;
+    const line = infos.find((l) => l.msg.includes('Pre-STT audio analysis cleanup'));
+    expect(line?.fields).toMatchObject({ sessionId: 'clip-count', clippingEvents: 5 });
   });
 });
