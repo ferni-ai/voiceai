@@ -136,7 +136,11 @@
 /src/services/outreach/sms-reply/sms-reply.ts @sethdford
 /src/services/outreach/sms-reply/sms-reply-reads.ts @sethdford
 /src/services/outreach/sms-reply/sms-reply-text.ts @sethdford
+/src/services/outreach/owner-call-quiet.ts @sethdford
 /src/services/principal-alignment/human-referral.ts @sethdford
+/src/services/voice/conversational-call-service.ts @sethdford
+/src/services/voice/persona-call-refusal.ts @sethdford
+/src/services/voip-ring-push.ts @sethdford
 /src/services/principal-alignment/index.ts @sethdford
 /src/services/principal-alignment/referral-resources.ts @sethdford
 /src/services/superhuman/commitment-keeper.ts @sethdford

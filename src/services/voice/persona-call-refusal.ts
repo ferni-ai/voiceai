@@ -22,6 +22,8 @@ export interface PersonaCallParty {
   /** The member it is for: a MINOR_CARE_SHARED_HOLD on their account stops the call too. */
   userId?: string;
   askedFor?: boolean; // they asked for or set it; without it a paused owner isn't rung (outreach-pause.ts)
+  /** reminder-scheduler.ts only: a reminder they set themselves rings in a quiet window too. */
+  selfSetReminder?: boolean;
 }
 
 /** The number as callWithPersonaVoice dials it (US numbers). */
@@ -47,5 +49,6 @@ export async function personaCallRefusal(
   if (await heldSender(party?.userId, e164Phone)) return 'Not calling: held';
   const { outreachPausedFor } = await import('../outreach/outreach-pause.js');
   if (!party?.askedFor && (await outreachPausedFor(party?.ownerUid, e164Phone))) return PAUSED_CALL;
-  return null;
+  const { ownerCallQuiet } = await import('../outreach/owner-call-quiet.js'); // CRISIS_QUIET_HOLDS_OWNER_CALLS
+  return ownerCallQuiet({ userId: party?.ownerUid, toPhone: e164Phone, party });
 }
