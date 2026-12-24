@@ -86,6 +86,7 @@ import { supersedeNewFacts } from '../../dynamic/fact-supersession.js';
 import { FACT_VERSION, toClaim } from '../../facts/fact.js';
 import { disputeForCaller } from '../../recall/dispute.js';
 import { loadRecallSnapshot } from '../../recall/session-recall.js';
+import { closeInOneStore } from '../close-in-one-store.js';
 import { firestoreDisputeStore } from '../dispute-store.js';
 import { firestoreSupersessionStore } from '../supersession-store.js';
 import { firestoreActionStore } from '../../../api/routes/known-action-store.js';
@@ -275,12 +276,13 @@ describe('a fact a newer one replaced after the call', () => {
     fs.docs.set(`${root}/dynamic_facts/${id}`, { entityName: 'user', key, value, extractedAt });
 
   /** The after-call pass over the real store; the model says every older fact is replaced. */
-  const afterCall = async (): Promise<number> =>
+  const afterCall = async (validity = false): Promise<number> =>
     supersedeNewFacts(user, {
       store: firestoreSupersessionStore,
       llm: async () => '[{"older": "O1", "newer": "N1"}]',
       since: new Date('2026-12-01T00:00:00.000Z'),
       now: new Date(NOW),
+      validity,
     });
 
   beforeEach(() => {
@@ -324,12 +326,37 @@ describe('a fact a newer one replaced after the call', () => {
     expect(stored('c-old')?.retiredAt).toBe(ended);
   });
 
+  it('ends when the newer fact began, when that is known, and is retired by this run', async () => {
+    claim('c-old', { value: plan, ...ref });
+    await afterCall(true);
+    expect(stored('c-old')).toMatchObject({ validTo: '2026-12-02T19:00:00.000Z', retiredAt: NOW });
+  });
+
   it('with no sources kept, is found by what it says, and by more than the value', async () => {
     claim('c-old', { value: plan });
     claim('c-other', { value: 'holiday idea: ten kilometres in May' });
+    claim('c-friend', { value: plan, subjectId: 'maya' });
     await afterCall();
     expect(stored('c-old')?.retiredAt).toBe(NOW);
     expect(stored('c-other')?.retiredAt).toBeNull();
+    expect(stored('c-friend')?.retiredAt).toBeNull();
+  });
+
+  it('with no sources kept, the same word about someone else or under another label stays', async () => {
+    dynamic('old', 'city', 'Lisbon');
+    fs.docs.set(`${root}/dynamic_facts/old-maya`, {
+      entityName: 'maya',
+      key: 'favorite place',
+      value: 'Lisbon',
+      extractedAt: AT,
+    });
+    claim('c-old', { attribute: 'city', value: 'Lisbon' });
+    claim('c-likes', { attribute: 'preference', value: 'Lisbon' });
+    claim('c-maya', { subjectId: 'maya', attribute: 'city', value: 'Lisbon' });
+    await closeInOneStore(user, [{ id: 'old' }, { id: 'old-maya' }], NOW);
+    expect(stored('c-old')?.retiredAt).toBe(NOW);
+    expect(stored('c-likes')?.retiredAt).toBeNull();
+    expect(stored('c-maya')?.retiredAt).toBeNull();
   });
 
   it('a version 1 claim is closed and still readable', async () => {
