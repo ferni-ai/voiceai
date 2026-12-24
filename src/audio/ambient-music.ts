@@ -237,80 +237,6 @@ export function getRandomAmbientTrack(): MusicTrack | null {
 // ============================================================================
 
 /**
- * Play ambient/thinking music
- * Used during extended silences to fill the quiet without being intrusive
- *
- * Requires MUSIC_ENABLED=true (master flag) to work.
- *
- * Sources (in order of preference):
- * 1. Environment-configured tracks
- * 2. Spotify ambient tracks (fetched if not cached)
- */
-export async function playAmbientMusic(): Promise<boolean> {
-  // Check if ambient music is enabled (includes master MUSIC_ENABLED check)
-  if (!isAmbientMusicEnabled()) {
-    return false;
-  }
-
-  const player = getMusicPlayer();
-
-  // Don't play if already playing
-  if (player.isPlaying()) {
-    return false;
-  }
-
-  // 🎧 FIX: Don't play ambient music if user explicitly stopped music
-  // This prevents auto-play after user says "stop the music"
-  if (player.wasExplicitlyStopped()) {
-    getLogger().debug('Skipping ambient music - user explicitly stopped music recently');
-    return false;
-  }
-
-  // Don't play if not initialized
-  if (!player.isInitialized()) {
-    getLogger().debug('Music player not initialized, skipping ambient music');
-    return false;
-  }
-
-  // Try to get tracks (including fetching from Spotify if needed)
-  const tracks = await getAmbientTracksAsync();
-
-  if (tracks.length === 0) {
-    getLogger().debug('No ambient tracks available (env vars not set and Spotify not connected)');
-    return false;
-  }
-
-  // 🐛 FIX BUG-010: Filter to only tracks with preview URLs, then pick random
-  // This prevents silent failure when randomly selecting a track without a preview
-  const tracksWithPreviews = tracks.filter((t) => t.previewUrl);
-  if (tracksWithPreviews.length === 0) {
-    getLogger().warn(
-      { totalTracks: tracks.length },
-      'No ambient tracks have preview URLs - cannot play ambient music'
-    );
-    return false;
-  }
-
-  // Pick a random track from those that have previews
-  const track = tracksWithPreviews[Math.floor(Math.random() * tracksWithPreviews.length)];
-
-  // Play at low volume (ambient/background level)
-  player.setVolume(0.15); // 15% - very soft
-
-  const { previewUrl } = track;
-  if (!previewUrl) {
-    return false; // Should never happen due to filter, but satisfies TypeScript
-  }
-  const success = await player.playFromUrl(previewUrl, track, true); // isAmbient=true - guaranteed by filter above
-
-  if (success) {
-    getLogger().info({ track: track.name, artist: track.artist }, '🎵 Started ambient music');
-  }
-
-  return success;
-}
-
-/**
  * Stop ambient music (only if music is in ambient mode)
  *
  * This is called when the user starts speaking to stop thinking/silence music.
@@ -993,7 +919,6 @@ export function getMusicStoppedPhrase(personaId?: string, wasPaused = false): st
 }
 
 export default {
-  playAmbientMusic,
   stopAmbientMusic,
   isAmbientMusicEnabled,
   getAmbientTracks,

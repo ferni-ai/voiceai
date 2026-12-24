@@ -17,7 +17,9 @@
  *
  * @module memory/recall/people
  */
-import { relationText, relationWordIn } from '../domain/person-key.js';
+import { flagOn, type Env } from '../../config/env-flag.js';
+import { groupOf, relationOf, relationText, relationWordIn } from '../domain/person-key.js';
+import { isPersonaSubject } from '../entity-hygiene.js';
 import type { RecallFact } from './session-recall.js';
 
 export interface Person {
@@ -215,6 +217,26 @@ export function peopleOf(facts: readonly RecallFact[]): Person[] {
     if (people.length >= MAX_PEOPLE) break;
   }
   return people;
+}
+
+/**
+ * What each person who shares a persona's name is to the caller, by lower-case name: a
+ * caller's aunt Maya is his, and Maya the persona is not. ONE_STORE_FIDELITY: a family
+ * relation stated in any fact counts, though another fact words it differently ("aunt",
+ * "relative"), so the one store keeps the same people recall does.
+ */
+export function namesakeRelations(
+  facts: readonly RecallFact[],
+  env: Env = process.env
+): ReadonlyMap<string, string> {
+  const candidates = facts.filter((f) => isPersonaSubject(f.entity) || isPersonaSubject(f.value));
+  const agreed = new Map(peopleOf(candidates).map((p) => [p.name.toLowerCase(), p.relation]));
+  if (!flagOn('ONE_STORE_FIDELITY', env)) return agreed;
+  for (const { name, relation } of candidates.flatMap((f) => peopleOf([f]))) {
+    const family = groupOf(relationOf(relation) ?? '') === 'family';
+    if (family && !agreed.has(name.toLowerCase())) agreed.set(name.toLowerCase(), relation);
+  }
+  return agreed;
 }
 
 /** The note: who is who (and, from pets.ts, whose animals are whose), and never a guess. */

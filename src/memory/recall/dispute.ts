@@ -2,10 +2,10 @@
  * When the caller denies something Ferni just brought up from memory, recall
  * stops serving it.
  *
- * Seth's prod call (2026-10-12): a dev call misheard him ("Night Owl's
+ * A prod call: an earlier call misheard the caller ("Night Owl's
  * contracts"), the summary kept "working late on contracts" and a follow-up
  * "How did the contract wrangling turn out?", and on the next call Peter asked
- * "How did those contracts end up looking?". Seth said "What contracts?". The
+ * "How did those contracts end up looking?". The caller said "What contracts?". The
  * false memory stayed, and was served again.
  *
  * Two shapes are read, each only against the reply just before it, and only
@@ -135,6 +135,15 @@ function disputedItemsOf(data: Record<string, unknown>, covers: (t: string) => b
   }).filter((item) => !done.has(item) && covers(item));
 }
 
+/** A claim in the one store and the document it was made from are one fact, not two. */
+function distinctFacts(refs: readonly StoredFactRef[]): number {
+  const matched = new Set(refs.map((r) => `${r.collection}:${r.id}`));
+  return refs.filter((r) => {
+    const from = r.collection === 'facts' ? r.data.sourceRefs : undefined;
+    return !(Array.isArray(from) && from.some((x) => matched.has(String(x))));
+  }).length;
+}
+
 /** Marks what the caller disputed. Throws only if the store does. Firestore: storage/dispute-store.ts. */
 export async function disputeDenied(
   userId: string,
@@ -156,7 +165,8 @@ export async function disputeDenied(
     .map((s) => ({ id: s.id, items: disputedItemsOf(s.data, covers) }))
     .filter((s) => s.items.length > 0);
   const itemCount = items.reduce((n, s) => n + s.items.length, 0);
-  if (matched.length > MAX_DISPUTED) return { kind: 'too-broad', matched: matched.length };
+  const count = distinctFacts(matched);
+  if (count > MAX_DISPUTED) return { kind: 'too-broad', matched: count };
   if (worldIds.length > MAX_DISPUTED) return { kind: 'too-broad', matched: worldIds.length };
   if (itemCount > MAX_DISPUTED_ITEMS) return { kind: 'too-broad', matched: itemCount };
   if (matched.length + worldIds.length + itemCount === 0) return { kind: 'nothing' };

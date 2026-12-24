@@ -6,6 +6,7 @@ import {
   githubIssues,
   ownerIssuesFrom,
   specsOf,
+  syncIssues,
   touchedFlags,
 } from '../expiry.js';
 
@@ -191,7 +192,9 @@ describe("flags:expiry, the nightly owner issue counts as a TBD flag's issue", (
       console.log = log;
     }
     expect(logs).toHaveLength(2);
-    expect(logs[0]).toMatch(/Cannot read this repo's issues.*lacks issues: read.*permissions: issues: read/);
+    expect(logs[0]).toMatch(
+      /Cannot read this repo's issues.*lacks issues: read.*permissions: issues: read/
+    );
     expect(logs[1]).toMatch(/Cannot read this repo's issues.*not authenticated/);
     // a token that CAN read issues, with no owner issue open, is quiet: that is a real answer
     const quiet: string[] = [];
@@ -202,5 +205,45 @@ describe("flags:expiry, the nightly owner issue counts as a TBD flag's issue", (
       console.log = log;
     }
     expect(quiet).toEqual([]);
+  });
+});
+
+describe('flags:expiry --issues keeps one open issue per owner', () => {
+  /** A gh that answers `issue list` with `open` and records every write but `label create`. */
+  const fakeGh = (open: Array<{ number: number; title: string }>) => {
+    const writes: string[][] = [];
+    const gh: Gh = (args) => {
+      if (args[1] === 'list') return JSON.stringify(open);
+      if (args[0] === 'issue') writes.push(args);
+      return '';
+    };
+    return { gh, writes };
+  };
+
+  it('opens one for an owner with expired flags, and closes the one an owner no longer needs', () => {
+    const { gh, writes } = fakeGh([{ number: 30, title: 'Flag expiry: bram' }]);
+    syncIssues(gh, new Map([['ada', ['FLAG_X expired 2030-01-01']]]), ['ada', 'bram']);
+    expect(writes).toEqual([
+      [
+        'issue',
+        'create',
+        '--title',
+        'Flag expiry: ada',
+        '--label',
+        'flag-expiry',
+        '--body-file',
+        expect.any(String),
+      ],
+      ['issue', 'close', '30', '--comment', 'No expired or overdue experiments for bram.'],
+    ]);
+  });
+
+  it("updates the owner's oldest open issue and opens no second one", () => {
+    const { gh, writes } = fakeGh([
+      { number: 61, title: 'Flag expiry: ada' },
+      { number: 44, title: 'Flag expiry: ada' },
+    ]);
+    syncIssues(gh, new Map([['ada', ['FLAG_X expired 2030-01-01']]]), ['ada']);
+    expect(writes).toEqual([['issue', 'edit', '44', '--body-file', expect.any(String)]]);
   });
 });

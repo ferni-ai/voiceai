@@ -1,7 +1,7 @@
 /**
  * The turn processor's correction hook (process-turn.ts) records corrections
  * as before and, with DISPUTE_DENIED_FACTS on, disputes a denied memory for
- * the session's user. Lines from Seth's prod call, 2026-10-12.
+ * the session's user. Lines from a prod call.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 

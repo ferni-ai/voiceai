@@ -16,6 +16,7 @@
 import type { RetrievalRole } from '../vectors/retrieval-embeddings.js';
 import { errorFields } from '../../utils/error-class.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import type { SmallTalkGate } from './small-talk-gate.js';
 
 const log = createLogger({ module: 'SemanticRecall' });
 
@@ -36,11 +37,17 @@ export const defaultEmbedder: RetrievalEmbedder = async (texts, role) =>
 export const defaultEmbeddingModel = async (): Promise<string> =>
   (await import('../vectors/retrieval-embeddings.js')).retrievalModel();
 
+/** The one store's search model (ONE_STORE_VECTORS): it ranked best on held-out questions. */
+export const factSearchEmbedder: RetrievalEmbedder = async (texts, role) =>
+  (await import('../vectors/retrieval-embeddings.js')).embedForFactSearch(texts, role);
+export const factSearchModel = async (): Promise<string> =>
+  (await import('../vectors/retrieval-embeddings.js')).factSearchModel();
+
 export interface RecallItem {
   id: string;
   text: string;
   /** Stored with the item (RECALL_VECTOR_INDEX): used as it is, never embedded again. */
-  vector?: number[];
+  vector?: ArrayLike<number>;
 }
 
 /** More items for the index, found from a turn's embedding; never waited on. */
@@ -52,7 +59,7 @@ export interface SemanticIndex {
   /** Start embedding this transcript of the current turn. Never waits. */
   observe(text: string): void;
   /** Items that stand out for the latest embedded transcript of this turn: id to margin, best first. */
-  matches(): Map<string, number>;
+  matches(limits?: MatchLimits): Map<string, number>;
   /** The user's next turn begins: earlier embeddings no longer apply. */
   newTurn(): void;
   /** True while the index is built but this turn has no embedded transcript yet. */
@@ -75,6 +82,14 @@ const NEAR_BEST = 0.05;
 export const MIN_QUERY_WORDS = 3;
 const MAX_MATCHES = 4;
 
+/** The cuts on a match by meaning. */
+export interface MatchLimits {
+  minMargin: number;
+  nearBest: number;
+  max: number;
+}
+const MATCH_LIMITS: MatchLimits = { minMargin: MIN_MARGIN, nearBest: NEAR_BEST, max: MAX_MATCHES };
+
 /** What one user turn may recall, in tokens of remembered text (about 4 facts and 2 stories). */
 export const RECALL_TOKENS_PER_TURN = 150;
 
@@ -95,7 +110,7 @@ export function withinTokens<T>(items: T[], text: (item: T) => string, budget: n
   return out;
 }
 
-function cosine(a: number[], b: number[]): number {
+function cosine(a: ArrayLike<number>, b: ArrayLike<number>): number {
   let dot = 0;
   let na = 0;
   let nb = 0;
@@ -127,10 +142,11 @@ export const ANCHORS = [
  */
 export function standouts(
   query: number[],
-  vectors: ReadonlyMap<string, number[]>,
+  vectors: ReadonlyMap<string, ArrayLike<number>>,
   anchors: number[][] = [],
   /** For the recall bench (scripts/memory-eval): try another margin. */
-  minMargin: number = MIN_MARGIN
+  minMargin: number = MIN_MARGIN,
+  { nearBest, max }: Pick<MatchLimits, 'nearBest' | 'max'> = MATCH_LIMITS
 ): Map<string, number> {
   const sims = [...vectors].map(([id, v]) => ({ id, sim: cosine(query, v) }));
   if (sims.length === 0) return new Map();
@@ -144,18 +160,29 @@ export function standouts(
   const best = ranked[0].margin;
   return new Map(
     ranked
-      .filter((s) => s.margin >= minMargin && s.margin >= best - NEAR_BEST)
-      .slice(0, MAX_MATCHES)
+      .filter((s) => s.margin >= minMargin && s.margin >= best - nearBest)
+      .slice(0, max)
       .map((s) => [s.id, s.margin])
   );
+}
+
+export interface SemanticIndexOptions {
+  /** Told the vectors made for items that came without one, once the index is built. */
+  onEmbedded?: (made: ReadonlyMap<string, ArrayLike<number>>) => void;
+  /** Told each time the turn's words have been embedded, so matches() has something new. */
+  onTurn?: () => void;
+  /** Decides whether a turn is about anything remembered, in place of the median margin. */
+  smallTalk?: SmallTalkGate;
 }
 
 export function createSemanticIndex(
   items: RecallItem[],
   embed: RetrievalEmbedder = defaultEmbedder,
-  nearest?: NearestItems
+  nearest?: NearestItems,
+  { onEmbedded, onTurn, smallTalk }: SemanticIndexOptions = {}
 ): SemanticIndex {
-  const vectors = new Map<string, number[]>();
+  const vectors = new Map<string, ArrayLike<number>>();
+  const lines = smallTalk?.lines ?? ANCHORS;
   let anchors: number[][] = [];
   let built = false;
   let searching = false;
@@ -171,7 +198,7 @@ export function createSemanticIndex(
   const ready =
     items.length === 0
       ? Promise.resolve()
-      : embed([...fresh.map((i) => i.text), ...ANCHORS], 'document').then(
+      : embed([...fresh.map((i) => i.text), ...lines], 'document').then(
           (vs) => {
             items.forEach((item) => {
               const v = item.vector?.length ? item.vector : vs[at.get(item) ?? -1];
@@ -179,6 +206,7 @@ export function createSemanticIndex(
             });
             anchors = vs.slice(fresh.length).filter((v) => v?.length);
             built = true;
+            onEmbedded?.(new Map(fresh.flatMap((i, n) => (vs[n]?.length ? [[i.id, vs[n]]] : []))));
           },
           (error: unknown) =>
             log.warn({ ...errorFields(error), items: items.length }, 'Recall index not built')
@@ -206,7 +234,10 @@ export function createSemanticIndex(
     embed([job.text], 'query')
       .then(
         ([vector]) => {
-          if (job.turn === turn && vector?.length) latest = { turn: job.turn, vector };
+          if (job.turn === turn && vector?.length) {
+            latest = { turn: job.turn, vector };
+            onTurn?.();
+          }
           if (vector?.length) search(vector);
         },
         (error: unknown) => log.debug(errorFields(error), 'Turn not embedded')
@@ -229,9 +260,17 @@ export function createSemanticIndex(
       if (inFlight) queued = { turn, text: t };
       else run({ turn, text: t });
     },
-    matches() {
+    matches(limits = MATCH_LIMITS) {
       if (!latest || latest.turn !== turn || vectors.size === 0) return new Map();
-      return standouts(latest.vector, vectors, anchors);
+      if (!smallTalk) return standouts(latest.vector, vectors, anchors, limits.minMargin, limits);
+      // The gate judges the turn, not each fact: past it, the nearest facts are given as they rank
+      const { vector } = latest;
+      const best = (vs: Iterable<ArrayLike<number>>) =>
+        Math.max(...Array.from(vs, (v) => cosine(vector, v)));
+      const asked = limits.nearBest === Infinity;
+      const about = asked || smallTalk.clears(best(vectors.values()) - best(anchors), vectors.size);
+      const nearest = { nearBest: Infinity, max: limits.max };
+      return about ? standouts(vector, vectors, anchors, 0, nearest) : new Map();
     },
     awaitingTurn() {
       return vectors.size > 0 && latest?.turn !== turn;

@@ -39,24 +39,7 @@ import { personaRegistry } from './persona-registry.js';
 
 // Re-export types
 export type * from './types.js';
-
-// Voice Registry - single source of truth for voice IDs and persona ID normalization
-export {
-  getAliasesForPersona,
-  getAllPersonaIds,
-  getCanonicalPersonaId,
-  getFrontendPersonaId,
-  getPersonaDisplayName,
-  getVoiceEntry,
-  getVoiceId,
-  initializeVoiceRegistry,
-  isKnownPersona,
-  isVoiceRegistryInitialized,
-  resetVoiceRegistry,
-} from './voice-registry.js';
-
-// Alias for backward compatibility and semantic clarity
-export { getCanonicalPersonaId as normalizePersonaId } from './voice-registry.js';
+// Voice Registry and Persona IDs are published via export * from './identity/index.js' below.
 
 // Re-export behaviors, greetings, meaningful silence, and easter eggs
 export { BASE_IDENTITY_RULES, buildSystemPrompt } from './base-identity.js';
@@ -72,7 +55,6 @@ export {
   extractMemorableMoments,
   getMeaningfulSilenceResponse,
   mergeMemorableMoments,
-  playAmbientMusicDuringSilence,
   SilenceHandler,
   stopAmbientMusic,
   type SilenceContext,

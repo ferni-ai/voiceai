@@ -13,7 +13,7 @@ Low-level, stateless (or explicitly resettable) infrastructure utilities shared 
 | Area | Modules |
 | --- | --- |
 | Logging & redaction | `safe-logger.ts`, `redacted-log-values.ts`, `log-redaction.ts`, `log-pii-key-redaction.ts`, `log-hold-back.ts`, `url-redaction.ts` |
-| Resilience & concurrency | `circuit-breaker.ts`, `rate-limiter.ts`, `request-coalescer.ts`, `async.ts`, `async-singleton.ts`, `safe-fire-and-forget.ts`, `background-task.ts` |
+| Resilience & concurrency | `circuit-breaker.ts`, `rate-limiter.ts`, `request-coalescer.ts`, `async.ts`, `safe-fire-and-forget.ts`, `background-task.ts` |
 | Lifecycle & timers | `session-registry.ts`, `interval-manager.ts`, `managed-interval.ts`, `session-bindings.ts` |
 | Firestore & storage safety | `firestore-utils.ts`, `safe-firestore.ts`, `firestore-db-pin.ts`, `shared-firestore.ts`, `firestore-query.ts`, `load-before-save.ts`, `synthetic-write-guard.ts` |
 | Tokens & security | `linked-token-use.ts`, `token-encryption.ts`, `token-at-rest.ts`, `ddos-protection.ts`, `outbound-url-guard.ts`, `admin-key-auth.ts` |
