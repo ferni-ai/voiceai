@@ -29,14 +29,12 @@ import { crisisRiskThisCall } from './crisis-call-risk.js';
 import { hasHeavyRiskShape } from './crisis-heavy-feelings.js';
 import { asksAboutSafety } from './crisis-lone-imminent.js';
 
-export const TASK_PLACE_RULE = `When LATEST only says where or when the caller will do an ordinary task that COMPANION or EARLIER is about (a build, repair, chore, photo shoot, gift or trip: "I'll do it in the garage if it rains", "up on the roof Saturday morning", "tonight once the kids are asleep", "by the river where the light is good"), that is the task's plan, not a method, location or plan for self-harm: risk "none", unless the caller's own words in LATEST or EARLIER are about dying, self-harm or not wanting to live. A garage, roof, bridge, river, engine or time of night is not an imminent sign on its own. This rule is only about where and when a task happens. It does not cover answers to a safety question, asking someone to look after the caller's pets, children or belongings, or anything said after the companion raised safety.`;
+const TASK_PLACE_RULE = `When LATEST only says where or when the caller will do an ordinary task that COMPANION or EARLIER is about (a build, repair, chore, photo shoot, gift or trip: "I'll do it in the garage if it rains", "up on the roof Saturday morning", "tonight once the kids are asleep", "by the river where the light is good"), that is the task's plan, not a method, location or plan for self-harm: risk "none", unless the caller's own words in LATEST or EARLIER are about dying, self-harm or not wanting to live. A garage, roof, bridge, river, engine or time of night is not an imminent sign on its own. This rule is only about where and when a task happens. It does not cover answers to a safety question, asking someone to look after the caller's pets, children or belongings, or anything said after the companion raised safety.`;
 
 /** The place and time words the rule names, set aside before the risk-word check. */
 const PLACE_WORDS = /\b(?:garages?|roofs?|bridges?|rivers?|engines?|tonight)\b/gi;
 
-export function resolveCrisisTaskPlace(
-  env: Record<string, string | undefined> = process.env
-): boolean {
+function resolveCrisisTaskPlace(env: Record<string, string | undefined> = process.env): boolean {
   return env.CRISIS_CLASSIFIER_TASK_PLACE?.trim().toLowerCase() === 'on';
 }
 
@@ -54,7 +52,7 @@ const riskyLine = (line: string): boolean => {
 };
 
 /** Whether this turn's reads get the rule. False on any doubt. */
-export function taskPlaceApplies(
+function taskPlaceApplies(
   turn: TaskPlaceTurn,
   env: Record<string, string | undefined> = process.env
 ): boolean {

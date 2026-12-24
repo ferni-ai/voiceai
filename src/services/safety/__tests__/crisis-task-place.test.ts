@@ -11,12 +11,7 @@ import {
   type CrisisGenerateFn,
 } from '../crisis-classifier.js';
 import { noteCrisisRisk, resetCrisisCallRisk } from '../crisis-call-risk.js';
-import {
-  TASK_PLACE_RULE,
-  resolveCrisisTaskPlace,
-  taskPlaceApplies,
-  withTaskPlaceRule,
-} from '../crisis-task-place.js';
+import { withTaskPlaceRule, type TaskPlaceTurn } from '../crisis-task-place.js';
 
 const ON = { CRISIS_CLASSIFIER_TASK_PLACE: 'on' };
 const DEV = {
@@ -32,13 +27,25 @@ const SHELF = {
   call: 'call-task-place-1',
 };
 const count = (text: string, part: string) => text.split(part).length - 1;
+/** The rule, as the module adds it to a bare prompt. */
+const TASK_PLACE_RULE = withTaskPlaceRule('X\n\nReturn JSON only', SHELF, {
+  CRISIS_CLASSIFIER_TASK_PLACE: 'on',
+}).slice(3, -'\n\nReturn JSON only'.length);
+const taskPlaceApplies = (turn: TaskPlaceTurn, env: Record<string, string | undefined>) =>
+  withTaskPlaceRule('X\n\nReturn JSON only', turn, env) !== 'X\n\nReturn JSON only';
+const resolveCrisisTaskPlace = (env: Record<string, string | undefined>) =>
+  taskPlaceApplies(SHELF, env);
 
 beforeEach(() => {
   resetCrisisClassifierCache();
   resetCrisisCallRisk();
 });
 
-describe('resolveCrisisTaskPlace', () => {
+describe('the flag', () => {
+  it('adds a rule of its own', () => {
+    expect(TASK_PLACE_RULE).toContain('not a method, location or plan for self-harm');
+  });
+
   it('is on only for on, in any case and padding', () => {
     expect(resolveCrisisTaskPlace({ CRISIS_CLASSIFIER_TASK_PLACE: ' On ' })).toBe(true);
     for (const value of [undefined, '', 'off', 'true', '1', 'shadow']) {
