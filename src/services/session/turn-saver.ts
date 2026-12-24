@@ -5,12 +5,14 @@
  * A call also counts as held while a sexual-topic read of its latest turn runs, so a line said
  * in that window used to be dropped for good, even when the read found nothing. With
  * SAVE_TURNS_AFTER_READS=on the line waits for the call's reads and then follows their answer:
- * saved when nothing holds the call or caller, dropped when something does. What holds a call
- * is unchanged.
+ * saved when nothing holds the call or caller, dropped when something does, or when the reads
+ * take longer than CRISIS_READ_WAIT.settleMs: the end of the call waits for these lines. What
+ * holds a call is unchanged.
  *
  * @module services/session/turn-saver
  */
 import { flagOn } from '../../config/env-flag.js';
+import { CRISIS_READ_WAIT } from '../../utils/crisis-memory-hold.js';
 import { errorFields } from '../../utils/error-class.js';
 import { heldReadsSettled, memoryHeld, userHeld } from '../../utils/minor-care.js';
 import { createLogger } from '../../utils/safe-logger.js';
@@ -47,9 +49,21 @@ export function createTurnSaver<T>(call: {
     log.info({ sessionId, waited }, 'Turn not saved: the call or caller is held');
 
   const saveAfterReads = async (turn: T, running: Promise<void>): Promise<void> => {
-    // The next turn's read can start before this one's ends. Each read is bounded.
-    for (let read: Promise<void> | null = running; read; read = reads()) await read;
-    if (held()) drop(true);
+    let late = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const limit = new Promise<void>((resolve) => {
+      timer = setTimeout(() => {
+        late = true;
+        resolve();
+      }, CRISIS_READ_WAIT.settleMs);
+    });
+    // The next turn's read can start before this one's ends: one limit covers them all.
+    for (let read: Promise<void> | null = running; read && !late; read = reads()) {
+      // eslint-disable-next-line no-await-in-loop -- each read starts after the previous one
+      await Promise.race([read, limit]);
+    }
+    clearTimeout(timer);
+    if (late || held()) drop(true);
     else await write(turn);
   };
 

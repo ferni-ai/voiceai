@@ -61,9 +61,15 @@ import {
   resetMinorCare,
   userHeld,
 } from '../../../utils/minor-care.js';
+import {
+  beginCrisisRead,
+  CRISIS_READ_WAIT,
+  resetCrisisMemoryHold,
+} from '../../../utils/crisis-memory-hold.js';
 import { beginSexualRead, resetSexualTopicHold } from '../../../utils/sexual-topic-hold.js';
 import { createSessionServices } from '../session-manager.js';
 
+const SETTLE_MS = CRISIS_READ_WAIT.settleMs;
 const UNDER_18 = "I'm 16 years old and kind of bored";
 let n = 0;
 
@@ -117,6 +123,8 @@ beforeEach(() => {
 afterEach(() => {
   resetMinorCare();
   resetSexualTopicHold();
+  resetCrisisMemoryHold();
+  CRISIS_READ_WAIT.settleMs = SETTLE_MS;
   vi.unstubAllEnvs();
 });
 
@@ -207,5 +215,22 @@ describe('mid-call writers (session-manager.ts addTurn, autosave, saveProfile)',
     written();
     await ended;
     expect(realtime.endConversation).toHaveBeenCalledTimes(1);
+  });
+
+  it('the call still ends when a crisis read never settles, and the line is not saved', async () => {
+    vi.stubEnv('SEXUAL_TOPIC_BOUNDARY', 'on');
+    vi.stubEnv('SAVE_TURNS_AFTER_READS', 'on');
+    CRISIS_READ_WAIT.settleMs = 300;
+    const { userId, now } = caller(false);
+    const services = await createSessionServices(now, userId);
+    realtime.persistTurn.mockClear();
+    realtime.endConversation.mockClear();
+    beginCrisisRead(now, 'never settles');
+    const read = beginSexualRead(now, userId);
+    services.addTurn('user', 'Good, I repotted the fern on the porch.');
+    read.end();
+    await services.endSession();
+    expect(realtime.endConversation).toHaveBeenCalledTimes(1);
+    expect(realtime.persistTurn).not.toHaveBeenCalled();
   });
 });

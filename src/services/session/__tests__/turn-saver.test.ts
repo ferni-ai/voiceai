@@ -5,7 +5,12 @@
  * utils/crisis-memory-hold.ts). Fixtures are fictional.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { holdForCrisis, resetCrisisMemoryHold } from '../../../utils/crisis-memory-hold.js';
+import {
+  beginCrisisRead,
+  CRISIS_READ_WAIT,
+  holdForCrisis,
+  resetCrisisMemoryHold,
+} from '../../../utils/crisis-memory-hold.js';
 import {
   beginSexualRead,
   holdForSexualTopic,
@@ -31,6 +36,7 @@ beforeEach(() => {
   vi.stubEnv('SAVE_TURNS_AFTER_READS', 'on');
 });
 afterEach(() => {
+  vi.useRealTimers();
   resetSexualTopicHold();
   resetCrisisMemoryHold();
   vi.unstubAllEnvs();
@@ -79,6 +85,41 @@ describe('a line said while a safety read runs', () => {
     second.end();
     await flush();
     expect(saved).toEqual(['I planted tulips by the shed.']);
+  });
+
+  it('is dropped at the limit when a crisis read never settles, and nothing waits longer', async () => {
+    vi.useFakeTimers();
+    const { save, saved, settled } = saver();
+    beginCrisisRead(CALL, 'never settles');
+    const read = beginSexualRead(CALL, CALLER);
+    save('I planted tulips by the shed.');
+    let done = false;
+    void settled().then(() => {
+      done = true;
+    });
+    read.end(); // nothing holds the call now, but the line's reads never all settled
+    await vi.advanceTimersByTimeAsync(CRISIS_READ_WAIT.settleMs - 1);
+    expect(done).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(done).toBe(true);
+    expect(saved).toEqual([]);
+  });
+
+  it('one limit covers every read a line waits for, not one each', async () => {
+    vi.useFakeTimers();
+    const { save, saved, settled } = saver();
+    const first = beginSexualRead(CALL, CALLER);
+    save('I planted tulips by the shed.');
+    let done = false;
+    void settled().then(() => {
+      done = true;
+    });
+    await vi.advanceTimersByTimeAsync(CRISIS_READ_WAIT.settleMs - 1000);
+    beginSexualRead(CALL, CALLER);
+    first.end();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(done).toBe(true);
+    expect(saved).toEqual([]);
   });
 
   it('is dropped at once with the flag off, even when the read finds nothing', async () => {
