@@ -7,6 +7,7 @@
  * @module services/platform/memory-cohort-flags
  */
 export const MEMORY_COHORT_FLAGS = [
+  'FACT_SWEEP_CALLER_SAID', // asked per person after the call: sweepCall (fact-sweep.ts) via personFlagOn
   // Read on each turn's persona context, never at boot (intelligence-builders.ts getPersonaBuilder
   // and isBriefedArrival, peter-research-insights :253); the cache holds the loaded builder only.
   'PERSONA_BRIEFING_ALEX',
