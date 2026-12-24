@@ -31,11 +31,14 @@ const log = createLogger({ module: 'owner-call-quiet' });
 
 const QUIET_CALL = 'Not calling: quiet';
 
-/** The account's phone sources, with a failed Auth lookup thrown rather than read as no phone. */
-const strictSources: VerifiedPhoneSources = {
+/**
+ * The account's phone sources, with a failed Auth lookup thrown rather than read as no phone.
+ * Built at call time, so loading this module never reads user-reach.js's exports.
+ */
+const strictSources = (): VerifiedPhoneSources => ({
   ...accountPhoneSources,
   authPhone: async (uid) => (await getFirebaseUserOrThrow(uid))?.phoneNumber ?? undefined,
-};
+});
 
 interface OwnerCall {
   /** The account the call is for; its verified phone is the owner's number. */
@@ -58,7 +61,7 @@ export async function ownerCallQuiet(
   const { userId, toPhone } = owner;
   if (!flagOn('CRISIS_QUIET_HOLDS_OWNER_CALLS', env) || quietExempt(owner) || !userId) return null;
   try {
-    const reach = await userReach(userId, 'voice_call', { standingOptIn: false }, strictSources);
+    const reach = await userReach(userId, 'voice_call', { standingOptIn: false }, strictSources());
     if (reach.phone === undefined && reach.reason === 'no_database') return unreadable();
     if (reach.phone && personaE164(reach.phone) !== personaE164(toPhone)) return null;
     if (!(await crisisQuietNow(getFirestoreDb(), userId))) return null;
