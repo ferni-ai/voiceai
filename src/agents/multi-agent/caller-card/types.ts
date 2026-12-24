@@ -1,7 +1,7 @@
 /**
- * The caller card's data (spec §7), in memory for the call only. Home is filled; People, Recent
- * calls and Coming up stay null until their PRs. No forgetGeneration: forgotten topics are
- * re-read at every persona setup instead (ruling 4).
+ * The caller card's data (spec §7), in memory for the call only. Home and Can't have are filled;
+ * People, Recent calls and Coming up stay null until their PRs. No forgetGeneration: forgotten
+ * topics are re-read at every persona setup instead (ruling 4).
  *
  * @module agents/multi-agent/caller-card/types
  */
@@ -14,6 +14,7 @@ export interface CallerCard {
   userId: string; // never logged
   builtAt: string; // ISO
   home: Section<HomePlace> | null;
+  cantHave: Section<string[]> | null; // allergies and food rules, <= 6 (CALLER_CARD_CANT_HAVE)
   people: Section<CardPerson[]> | null; // <= 5
   recentCalls: Section<CardCall[]> | null; // <= 3, within 14 days
   comingUp: Section<CardDate[]> | null; // <= 3, next 14 days

@@ -7,6 +7,7 @@
  * @module services/platform/memory-cohort-flags
  */
 export const MEMORY_COHORT_FLAGS = [
+  'CALLER_CARD_CANT_HAVE', // read when the card is built at call start, never at boot (caller-card/limits-stored.ts)
   // Read on each turn's persona context, never at boot (intelligence-builders.ts getPersonaBuilder
   // and isBriefedArrival, peter-research-insights :253); the cache holds the loaded builder only.
   'PERSONA_BRIEFING_ALEX',

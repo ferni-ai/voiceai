@@ -1,6 +1,7 @@
 /**
  * The production readers behind the caller card's ports (spec §5.4.2). Existing readers only,
- * plus one narrow dynamic_facts query for the home fact (homeFactValue).
+ * plus two narrow dynamic_facts queries: the home fact (homeFactValue) and what they can't have
+ * (limits-stored.ts).
  *
  * @module agents/multi-agent/caller-card/wiring
  */
@@ -17,6 +18,7 @@ import { getFirestoreDb } from '../../../utils/firestore-utils.js';
 import { userHeld } from '../../../utils/minor-care.js';
 import { firestoreRecallStore } from '../recall-firestore-store.js';
 import { CARD_BUDGET_MS, within } from './load.js';
+import { extractedMs, limitsStored } from './limits-stored.js';
 import { choosePlace } from './place.js';
 import type { CallerCardPorts } from './ports.js';
 
@@ -39,8 +41,9 @@ async function homeFactValue(userId: string): Promise<string | null> {
   const live = snap.docs
     .map((d) => d.data())
     .filter((f) => typeof f.value === 'string' && !f.supersededAt && !f.forgottenAt);
-  const at = (f: { extractedAt?: unknown }): number => Date.parse(String(f.extractedAt)) || 0;
-  return (live.sort((a, b) => at(b) - at(a))[0]?.value as string | undefined) ?? null;
+  return (
+    (live.sort((a, b) => extractedMs(b) - extractedMs(a))[0]?.value as string | undefined) ?? null
+  );
 }
 
 async function source<T>(work: Promise<T>, what: string): Promise<T | null> {
@@ -74,6 +77,7 @@ export function callerCardPorts(services: CardServices): CallerCardPorts {
         fact,
       });
     },
+    cantHave: async (userId) => (await source(limitsStored(userId), 'caller card limits')) ?? [],
     // The reader recall's snapshot uses, plus forgets made in this process mid-call.
     async forgotten(userId) {
       const stored = forgetFreshReadEnabled()
