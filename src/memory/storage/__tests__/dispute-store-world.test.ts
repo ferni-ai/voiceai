@@ -35,9 +35,8 @@ describe('world facts in the Firestore forget and dispute stores', () => {
   it('forget closes them as forgotten; dispute also marks them wrong', async () => {
     const at = '2026-10-24T12:00:00.000Z';
     expect(firestoreForgetStore.markWorldFacts).toBe(closeWorldFacts);
-    expect(firestoreDisputeStore.markWorldFacts).toBe(closeWorldFacts);
     await closeWorldFacts('u1', ['wf_1'], at);
-    await closeWorldFacts('u1', ['wf_2'], at, true);
+    await firestoreDisputeStore.markWorldFacts?.('u1', ['wf_2'], at, true);
     expect(writes).toEqual([
       {
         path: 'bogle_users/u1/world_facts/wf_1',

@@ -258,10 +258,10 @@ export async function processAudioStream(
               };
             }
 
-            // Warn on clipping (user mic too loud)
-            if (analysis.clippingDetected && frameCount % 100 === 0) {
+            // Warn once per clipping burst (user mic too loud)
+            if (analysis.clippingBurstStarted) {
               logger.warn(
-                { sessionId, peakLevel: analysis.peakLevel.toFixed(3) },
+                { sessionId, clippedFrames: analysis.clippedFramesInWindow },
                 '🎤 Audio clipping detected - user mic may be too loud'
               );
             }
@@ -324,17 +324,13 @@ export async function processAudioStream(
               userData.currentSpeechDurationMs = currentSpeechDurationMs;
             }
 
-            // 🎭 BETTER THAN HUMAN: Dispatch pause events for active listening
-            // When user transitions from speaking → pause, send event to frontend
-            // so avatar can show micro-nod during the pause (empathetic listening)
+            // Dispatch pause events for active listening micro-nods (convert syl/s -> WPM when < 25)
             if (!wasInPause && isNowInPause) {
-              // Just entered a pause - estimate duration from speech duration
-              const estimatedPauseDuration = Math.max(
-                200,
-                Math.min(1500, currentSpeechDurationMs * 0.1)
-              );
-              void dispatchSpeechPause(sessionId, sendDataMessage, estimatedPauseDuration, {
-                speechRateWPM: userData?.voiceEmotion?.prosody?.speechRate,
+              const estMs = Math.max(200, Math.min(1500, currentSpeechDurationMs * 0.1));
+              const raw = userData?.voiceEmotion?.prosody?.speechRate;
+              const wpm = raw && raw > 0 ? Math.round(raw < 25 ? raw * 42 : raw) : undefined;
+              void dispatchSpeechPause(sessionId, sendDataMessage, estMs, {
+                speechRateWPM: wpm,
                 emotion: userData?.voiceEmotion?.primary,
               });
             }

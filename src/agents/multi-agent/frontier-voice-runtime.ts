@@ -16,7 +16,10 @@ import {
   type ExpressiveTtsDirective,
 } from '../../speech/tts-gateway/index.js';
 import { directorSessions } from '../../speech/tts-gateway/director/index.js';
+import { releaseCartesiaSession } from '../../speech/tts-gateway/providers/cartesia.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import { cleanupBeyondFrontierBehaviors } from './beyond-frontier-human-behaviors.js';
+import { cleanupSonicMicroDisfluencySession } from './sonic-micro-disfluency.js';
 import type { AudioDirectTriggerInput, GeminiInlineAudioPart } from './audio-direct-turn.js';
 import type { HumanAudioPlane } from './human-audio-plane.js';
 import { BinaryMediaPlaneClient } from './rust-media-plane-binary.js';
@@ -290,8 +293,19 @@ export function getSessionMediaPlaneClient(sessionId: string): RustMediaPlaneCli
   return sessionStates.get(sessionId)?.mediaPlaneClient ?? null;
 }
 
+/** Return the session's binary-protocol Rust media-plane client once its sidecar has started. */
+export function getSessionBinaryMediaPlaneClient(
+  sessionId: string | undefined
+): BinaryMediaPlaneClient | null {
+  if (!sessionId) return null;
+  return sessionStates.get(sessionId)?.binaryMediaPlaneClient ?? null;
+}
+
 /** Dispose all per-session frontier runtime state and stop any spawned Rust media-plane sidecar. */
 export function cleanupSessionFrontierRuntime(sessionId: string): void {
+  releaseCartesiaSession(sessionId);
+  cleanupSonicMicroDisfluencySession(sessionId);
+  cleanupBeyondFrontierBehaviors(sessionId);
   const state = sessionStates.get(sessionId);
   if (!state) return;
   state.mediaPlaneClient?.close();

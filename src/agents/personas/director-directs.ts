@@ -31,9 +31,8 @@
  */
 
 import { flagOn, type Env } from '../../config/env-flag.js';
-import { toCanonical } from '../../personas/persona-ids.js';
+import { getPersonaDisplayName, toCanonical } from '../../personas/identity/index.js';
 import { getPersonaPronouns, type PersonaPronouns } from '../../personas/persona-pronouns.js';
-import { getPersonaDisplayName } from '../../personas/voice-registry.js';
 import { CHARACTER_FILE, readBundleFile } from './character-spark.js';
 import { teamNote } from './director-persona.js';
 import type { Cast as SceneCast } from './director-cast.js';

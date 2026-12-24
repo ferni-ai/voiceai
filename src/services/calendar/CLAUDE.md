@@ -50,7 +50,6 @@ calendar/
 ├── # Event Management
 ├── conflict-resolver.ts           # Scheduling conflict detection
 ├── event-confirmation.ts          # Event confirmation flow
-├── meeting-followup-automation.ts # Auto follow-up after meetings
 ├── meeting-memory-service.ts      # Remember meeting context
 ├── pre-meeting-notifications.ts   # Pre-meeting prep reminders
 ├── notification-preferences.ts   # Calendar notification preferences

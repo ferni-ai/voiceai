@@ -8,6 +8,7 @@
  */
 
 import { getLogger } from '../utils/safe-logger.js';
+import { retry } from '../utils/async.js';
 import { consentBlocks } from './messaging/consent.js';
 import {
   validateEmail,
@@ -74,40 +75,24 @@ export function isRetryableSendError(error: unknown): boolean {
 }
 
 /**
- * Execute a function with exponential backoff retry logic
+ * Run `fn`, retrying a retryable send error (isRetryableSendError) with
+ * exponential backoff, up to `maxRetries` attempts in all.
  */
 async function withRetry<T>(fn: () => Promise<T>, options: RetryOptions = {}): Promise<T> {
   const opts = { ...DEFAULT_RETRY_OPTIONS, ...options };
-  let lastError: Error | null = null;
-
-  for (let attempt = 0; attempt < opts.maxRetries; attempt++) {
-    try {
-      return await fn();
-    } catch (error) {
-      lastError = error instanceof Error ? error : new Error(String(error));
-
-      if (!isRetryableSendError(error) || attempt === opts.maxRetries - 1) {
-        throw lastError;
-      }
-
-      // Calculate delay with exponential backoff + jitter
-      const delay = Math.min(
-        opts.baseDelayMs * Math.pow(2, attempt) + Math.random() * 100,
-        opts.maxDelayMs
-      );
-
+  return retry(fn, {
+    maxRetries: opts.maxRetries - 1,
+    initialDelay: opts.baseDelayMs,
+    maxDelay: opts.maxDelayMs,
+    jitter: false,
+    shouldRetry: isRetryableSendError,
+    onRetry: (error, attempt, delay) => {
       getLogger().warn(
-        { attempt: attempt + 1, maxRetries: opts.maxRetries, delay, error: lastError.message },
+        { attempt, maxRetries: opts.maxRetries, delay, error: error.message },
         'Retrying after failure'
       );
-
-      await new Promise((resolve) => {
-        setTimeout(resolve, delay);
-      });
-    }
-  }
-
-  throw lastError || new Error('Unknown error after retries');
+    },
+  });
 }
 
 // ============================================================================

@@ -582,7 +582,23 @@ const ADMIN_SHARDS = 3;
 test.describe('admin portal', () => {
   test('an account without the admin claim gets no admin data', async ({ page }) => {
     test.setTimeout(120_000);
+    // Signing in runs the app's own access check, which answers any signed-in account.
+    // It must answer before the count starts: a count started earlier counts it, and fails.
+    // checkAccess retries a 429 or 5xx (access-check.ts), so wait for the answer it keeps.
+    const accessCheck = page.waitForResponse(
+      (r) =>
+        new URL(r.url()).pathname === '/api/waitlist/check' &&
+        r.status() !== 429 &&
+        r.status() < 500
+    );
     await signIn(page, await createUser());
+    expect((await accessCheck).status(), "the sign-in page's access check").toBeLessThan(400);
+    await page.goto('/admin');
+    const nav = page.locator('.admin-nav-btn[data-section]');
+    await expect(nav.first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('#adminContent .admin-loading')).toHaveCount(0, { timeout: 10_000 });
+    // Count from here, once /admin has loaded, so nothing the app read before it counts.
+    // The loop below opens every section again, the first one too, so no admin read is missed.
     const answered: string[] = [];
     page.on('response', (r) => {
       const url = new URL(r.url());
@@ -591,9 +607,6 @@ test.describe('admin portal', () => {
         answered.push(`${r.status()} ${r.request().method()} ${url.pathname}`);
       }
     });
-    await page.goto('/admin');
-    const nav = page.locator('.admin-nav-btn[data-section]');
-    await expect(nav.first()).toBeVisible({ timeout: 30_000 });
     const ids = await nav.evaluateAll((els) =>
       els.map((el) => el.getAttribute('data-section') ?? '')
     );

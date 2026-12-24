@@ -17,6 +17,8 @@
 //! *before* the caller finishes speaking).
 
 #[cfg(feature = "napi")]
+use napi::bindgen_prelude::*;
+#[cfg(feature = "napi")]
 use napi_derive::napi;
 #[cfg(feature = "napi")]
 use std::collections::HashMap;
@@ -97,6 +99,8 @@ pub struct VapEngine {
 
     #[cfg(feature = "napi")]
     onnx_session: Option<SharedVapOnnx>,
+    cached_onnx_logits: Option<[f32; NUM_FUTURES]>,
+    onnx_cache_age_frames: u32,
     using_onnx: bool,
 }
 
@@ -127,6 +131,8 @@ impl VapEngine {
             backchannel_threshold: backchannel_threshold.clamp(0.30, 0.85),
             #[cfg(feature = "napi")]
             onnx_session,
+            cached_onnx_logits: None,
+            onnx_cache_age_frames: u32::MAX,
             using_onnx,
         }
     }
@@ -154,8 +160,10 @@ impl VapEngine {
             .build();
         match builder
             .with_optimization_level(ort::session::builder::GraphOptimizationLevel::Level3)
-            .and_then(|b| b.with_intra_threads(2))
-            .and_then(|b| b.with_inter_threads(1))
+            .and_then(|b| b.with_intra_threads(crate::ort_threads::intra_op_threads()))
+            .and_then(|b| b.with_inter_threads(crate::ort_threads::inter_op_threads()))
+            .and_then(|b| b.with_intra_op_spinning(false))
+            .and_then(|b| b.with_inter_op_spinning(false))
             .and_then(|b| b.with_memory_pattern(false))
             .and_then(|b| b.with_execution_providers([cpu]))
             .and_then(|b| b.commit_from_file(trimmed))
@@ -180,10 +188,11 @@ impl VapEngine {
         self.agent_turn_ms = 0.0;
         self.overlap_ms = 0.0;
         self.last_bc_cooldown_ms = 0.0;
+        self.cached_onnx_logits = None;
+        self.onnx_cache_age_frames = u32::MAX;
     }
 
-    /// Advance the 50 Hz VAP state machine by one 20 ms frame and compute 256-future marginals.
-    pub fn step_20ms(&mut self, input: &VapStepInput) -> VapProjection {
+    fn advance_state(&mut self, input: &VapStepInput) -> (bool, bool) {
         let c_act = input.caller_activity.clamp(0.0, 1.0);
         let a_act = input.agent_activity.clamp(0.0, 1.0);
 
@@ -219,43 +228,77 @@ impl VapEngine {
         }
 
         self.last_bc_cooldown_ms = (self.last_bc_cooldown_ms - 20.0).max(0.0);
+        self.onnx_cache_age_frames = self.onnx_cache_age_frames.saturating_add(1);
+        (caller_speaking, agent_speaking)
+    }
+
+    /// Non-blocking 50 Hz step (~0.02 ms): uses fresh cached async ONNX logits (<= 300 ms old)
+    /// when available, otherwise falls back to the calibrated causal projector without running
+    /// ONNX synchronously on the Node.js event loop.
+    pub fn step_20ms_nonblocking(&mut self, input: &VapStepInput) -> VapProjection {
+        let (caller_speaking, agent_speaking) = self.advance_state(input);
+        let (logits, used_onnx) = match self.cached_onnx_logits {
+            Some(cached) if self.onnx_cache_age_frames <= 15 => (cached, true),
+            _ => (
+                self.compute_256_logits(input, caller_speaking, agent_speaking),
+                false,
+            ),
+        };
+        let probs = softmax_256(&logits);
+        self.decode_marginals(&probs, caller_speaking, agent_speaking, used_onnx)
+    }
+
+    #[cfg(feature = "napi")]
+    fn snapshot_onnx_input(&self) -> Option<(SharedVapOnnx, Vec<f32>)> {
+        let shared = self.onnx_session.as_ref()?;
+        let mut flat = vec![0.0f32; HISTORY_FRAMES * 2];
+        let start = if self.hist_len < HISTORY_FRAMES {
+            0
+        } else {
+            self.hist_head
+        };
+        for i in 0..self.hist_len {
+            let pair = self.history[(start + i) % HISTORY_FRAMES];
+            flat[i * 2] = pair[0];
+            flat[i * 2 + 1] = pair[1];
+        }
+        Some((Arc::clone(shared), flat))
+    }
+
+    #[cfg(feature = "napi")]
+    fn run_onnx_logits(shared_session: &SharedVapOnnx, flat: Vec<f32>) -> Option<[f32; NUM_FUTURES]> {
+        let tensor = ort::value::Tensor::from_array((
+            vec![1i64, HISTORY_FRAMES as i64, 2i64],
+            flat.into_boxed_slice(),
+        ))
+        .ok()?;
+        let mut session = shared_session.lock().ok()?;
+        let outputs = session.run(ort::inputs![tensor]).ok()?;
+        let (_, val) = outputs.iter().next()?;
+        let (_, data) = val.try_extract_tensor::<f32>().ok()?;
+        if data.len() != NUM_FUTURES {
+            return None;
+        }
+        let mut logits = [0.0f32; NUM_FUTURES];
+        logits.copy_from_slice(&data[..NUM_FUTURES]);
+        Some(logits)
+    }
+
+    /// Advance the 50 Hz VAP state machine by one 20 ms frame and compute 256-future marginals.
+    pub fn step_20ms(&mut self, input: &VapStepInput) -> VapProjection {
+        let (caller_speaking, agent_speaking) = self.advance_state(input);
 
         // Compute 256-future logits (ONNX if loaded, else calibrated 50 Hz causal projector)
         let mut logits = self.compute_256_logits(input, caller_speaking, agent_speaking);
         let mut used_onnx = false;
 
         #[cfg(feature = "napi")]
-        if let Some(ref shared_session) = self.onnx_session {
-            // Prepare [1, HISTORY_FRAMES, 2] dual-channel tensor in chronological order
-            let mut flat = vec![0.0f32; HISTORY_FRAMES * 2];
-            let start = if self.hist_len < HISTORY_FRAMES {
-                0
-            } else {
-                self.hist_head
-            };
-            for i in 0..self.hist_len {
-                let pair = self.history[(start + i) % HISTORY_FRAMES];
-                flat[i * 2] = pair[0];
-                flat[i * 2 + 1] = pair[1];
-            }
-            if let Ok(tensor) = ort::value::Tensor::from_array((
-                vec![1i64, HISTORY_FRAMES as i64, 2i64],
-                flat.into_boxed_slice(),
-            )) {
-                if let Ok(mut session) = shared_session.lock() {
-                    if let Ok(outputs) = session.run(ort::inputs![tensor]) {
-                        if let Some((_, val)) = outputs.iter().next() {
-                            if let Ok((_, data)) = val.try_extract_tensor::<f32>() {
-                                if data.len() == NUM_FUTURES {
-                                    for k in 0..NUM_FUTURES {
-                                        logits[k] = data[k];
-                                    }
-                                    used_onnx = true;
-                                }
-                            }
-                        }
-                    }
-                }
+        if let Some((shared_session, flat)) = self.snapshot_onnx_input() {
+            if let Some(onnx_logits) = Self::run_onnx_logits(&shared_session, flat) {
+                logits = onnx_logits;
+                self.cached_onnx_logits = Some(onnx_logits);
+                self.onnx_cache_age_frames = 0;
+                used_onnx = true;
             }
         }
 
@@ -515,7 +558,73 @@ pub struct NativeVapProjection {
 #[cfg(feature = "napi")]
 #[napi]
 pub struct NativeVapEngine {
-    inner: VapEngine,
+    inner: Arc<Mutex<VapEngine>>,
+}
+
+#[cfg(feature = "napi")]
+pub struct VapOnnxRefreshTask {
+    inner: Arc<Mutex<VapEngine>>,
+}
+
+#[cfg(feature = "napi")]
+#[napi]
+impl Task for VapOnnxRefreshTask {
+    type Output = bool;
+    type JsValue = bool;
+
+    fn compute(&mut self) -> Result<Self::Output> {
+        let snapshot = self
+            .inner
+            .lock()
+            .ok()
+            .and_then(|g| g.snapshot_onnx_input());
+        let Some((shared_session, flat)) = snapshot else {
+            return Ok(false);
+        };
+        let Some(logits) = VapEngine::run_onnx_logits(&shared_session, flat) else {
+            return Ok(false);
+        };
+        if let Ok(mut g) = self.inner.lock() {
+            g.cached_onnx_logits = Some(logits);
+            g.onnx_cache_age_frames = 0;
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
+    fn resolve(&mut self, _env: Env, ok: Self::Output) -> Result<Self::JsValue> {
+        Ok(ok)
+    }
+}
+
+#[cfg(feature = "napi")]
+fn to_rust_vap_input(input: NativeVapStepInput) -> VapStepInput {
+    VapStepInput {
+        caller_activity: input.caller_activity as f32,
+        agent_activity: input.agent_activity as f32,
+        terminal_f0_slope_hz_per_s: input.terminal_f0_slope_hz_per_s as f32,
+        energy_trend_db_per_s: input.energy_trend_db_per_s as f32,
+        final_syllable_lengthening: input.final_syllable_lengthening as f32,
+        has_trailing_inhale: input.has_trailing_inhale,
+        head_gesture_thinking: input.head_gesture_thinking.unwrap_or(false),
+        head_gesture_shake: input.head_gesture_shake.unwrap_or(false),
+    }
+}
+
+#[cfg(feature = "napi")]
+fn to_native_vap_projection(p: VapProjection) -> NativeVapProjection {
+    NativeVapProjection {
+        p_now_caller: p.p_now_caller as f64,
+        p_future_caller: p.p_future_caller as f64,
+        p_shift: p.p_shift as f64,
+        p_hold: p.p_hold as f64,
+        p_backchannel: p.p_backchannel as f64,
+        p_interrupt: p.p_interrupt as f64,
+        speculative_trigger: p.speculative_trigger,
+        backchannel_trigger: p.backchannel_trigger,
+        entropy: p.entropy as f64,
+        using_onnx: p.using_onnx,
+    }
 }
 
 #[cfg(feature = "napi")]
@@ -528,43 +637,72 @@ impl NativeVapEngine {
         onnx_model_path: Option<String>,
     ) -> Self {
         Self {
-            inner: VapEngine::new(
+            inner: Arc::new(Mutex::new(VapEngine::new(
                 speculative_threshold.unwrap_or(0.60) as f32,
                 backchannel_threshold.unwrap_or(0.38) as f32,
                 onnx_model_path.as_deref(),
-            ),
+            ))),
         }
     }
 
     #[napi]
     pub fn step_20ms(&mut self, input: NativeVapStepInput) -> NativeVapProjection {
-        let p = self.inner.step_20ms(&VapStepInput {
-            caller_activity: input.caller_activity as f32,
-            agent_activity: input.agent_activity as f32,
-            terminal_f0_slope_hz_per_s: input.terminal_f0_slope_hz_per_s as f32,
-            energy_trend_db_per_s: input.energy_trend_db_per_s as f32,
-            final_syllable_lengthening: input.final_syllable_lengthening as f32,
-            has_trailing_inhale: input.has_trailing_inhale,
-            head_gesture_thinking: input.head_gesture_thinking.unwrap_or(false),
-            head_gesture_shake: input.head_gesture_shake.unwrap_or(false),
-        });
-        NativeVapProjection {
-            p_now_caller: p.p_now_caller as f64,
-            p_future_caller: p.p_future_caller as f64,
-            p_shift: p.p_shift as f64,
-            p_hold: p.p_hold as f64,
-            p_backchannel: p.p_backchannel as f64,
-            p_interrupt: p.p_interrupt as f64,
-            speculative_trigger: p.speculative_trigger,
-            backchannel_trigger: p.backchannel_trigger,
-            entropy: p.entropy as f64,
-            using_onnx: p.using_onnx,
-        }
+        let rust_in = to_rust_vap_input(input);
+        let p = self
+            .inner
+            .lock()
+            .map(|mut g| g.step_20ms(&rust_in))
+            .unwrap_or(VapProjection {
+                p_now_caller: 0.5,
+                p_future_caller: 0.5,
+                p_shift: 0.0,
+                p_hold: 0.5,
+                p_backchannel: 0.0,
+                p_interrupt: 0.0,
+                speculative_trigger: false,
+                backchannel_trigger: false,
+                entropy: 5.54,
+                using_onnx: false,
+            });
+        to_native_vap_projection(p)
+    }
+
+    /// Non-blocking 50 Hz step (~0.02 ms) using cached async ONNX logits (never runs ONNX on main loop).
+    #[napi]
+    pub fn step_20ms_fast(&mut self, input: NativeVapStepInput) -> NativeVapProjection {
+        let rust_in = to_rust_vap_input(input);
+        let p = self
+            .inner
+            .lock()
+            .map(|mut g| g.step_20ms_nonblocking(&rust_in))
+            .unwrap_or(VapProjection {
+                p_now_caller: 0.5,
+                p_future_caller: 0.5,
+                p_shift: 0.0,
+                p_hold: 0.5,
+                p_backchannel: 0.0,
+                p_interrupt: 0.0,
+                speculative_trigger: false,
+                backchannel_trigger: false,
+                entropy: 5.54,
+                using_onnx: false,
+            });
+        to_native_vap_projection(p)
+    }
+
+    /// Refresh 256-future ONNX logits on the libuv worker pool (0 ms main-loop stall).
+    #[napi]
+    pub fn refresh_onnx_async(&self) -> AsyncTask<VapOnnxRefreshTask> {
+        AsyncTask::new(VapOnnxRefreshTask {
+            inner: Arc::clone(&self.inner),
+        })
     }
 
     #[napi]
     pub fn reset(&mut self) {
-        self.inner.reset();
+        if let Ok(mut g) = self.inner.lock() {
+            g.reset();
+        }
     }
 }
 

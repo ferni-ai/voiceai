@@ -12,6 +12,7 @@
  * Off by default: the springBody switch in config/motion-flags.ts.
  */
 
+import { prefersReducedMotion } from '../../config/animation-constants.js';
 import { isMotionFlagOn } from '../../config/motion-flags.js';
 import { createLogger } from '../../utils/logger.js';
 import { addTransformLayer, type TransformLayer } from './compositor.js';
@@ -223,10 +224,6 @@ export function createSpringBody(deps: SpringBodyDeps): SpringBody {
 
 export function isSpringBodyEnabled(): boolean {
   return isMotionFlagOn('springBody');
-}
-
-function prefersReducedMotion(): boolean {
-  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
 /** Both vocabularies: the turn driver's Speaker and the avatar contract's phase. */
