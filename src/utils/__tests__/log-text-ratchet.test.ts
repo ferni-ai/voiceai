@@ -148,7 +148,6 @@ const PENDING_3215B: Record<string, string[]> = {
   'src/intelligence/context-builders/personas/jordan-milestone-insights/index.ts': [
     'handoffTopic: handoffBriefing?.topic',
   ],
-  'src/intelligence/context-builders/personas/mortality-perspective.ts': ['topic: relevance.topic'],
   'src/intelligence/context-builders/personas/peter-research-insights/index.ts': [
     'handoffTopic: handoffBriefing?.topic',
   ],
