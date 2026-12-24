@@ -51,13 +51,18 @@ Merged, build on these:
 - Measurement: #5323 (nightly per-caller flag arms) lets each move be A/B'd per
   caller on the same night.
 - This plan's own PRs, flags off: #6132 (move 3, one reduced-motion gate),
-  #6134 (move 7), #6138 (move 2, P1a), #6139 (move 6, holding line).
+  #6133 (move 4, voice memory edit), #6134 (move 7), #6138 (move 2, P1a),
+  #6139 (move 6, holding line).
 
 Closed without merging on 2026-12-22, so the work is still to do; start from the
 child issue, not the closed PR:
 
 - Move 2 and 6 (#5567, #5571): #5535 (live prosody, rupture repair, anti-sycophancy).
 - Move 6 (#5571): #5239 (low-level human audio), #5271 (duplex actuator loop).
+
+What is left of move 2 (P1b reflect-first policy, the #5535 work) is tracked in
+#6224; what is left of move 6 (the #5239 and #5271 work, and counting calls that
+got both a holding line and a real answer) is tracked in #6225.
 - Move 5 and 9 (#5570, #5573): #5313 and #5322 (human-assistant outreach outcomes).
 
 ## Open owner decisions
