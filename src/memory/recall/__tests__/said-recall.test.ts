@@ -209,6 +209,24 @@ describe('createSaidRecall', () => {
     expect(reads).toEqual([]);
   });
 
+  it('takes a deleted call out of the index when nothing was forgotten since', async () => {
+    const calls = [BOOK, KILN];
+    const { store, index } = memoryStore(calls);
+    await start(store);
+    calls.shift();
+    await start(store);
+    expect([...index.keys()]).toEqual(['c-kiln']);
+  });
+
+  it('does not check again a call indexed after the topic was forgotten', async () => {
+    const { store, reads } = memoryStore([BOOK, KILN]);
+    const forgotten = async () => ['ferry'];
+    await start(store, { forgotten });
+    reads.length = 0;
+    await start(store, { forgotten });
+    expect(reads).toEqual([]);
+  });
+
   it('keeps an indexed call when its turns could not be read', async () => {
     const { store, index } = memoryStore([KILN]);
     await start(store);

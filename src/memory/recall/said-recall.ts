@@ -238,6 +238,7 @@ export function createSaidRecall(given: SaidRecallDeps): EpisodeRecall {
       const known = new Set(ids);
       const stale = current.filter((c) => !known.has(c.id) || c.topics !== topics.length);
       for (const c of stale.slice(0, CALLS_LATER)) {
+        // eslint-disable-next-line no-await-in-loop -- one at a time, behind the call
         await tidyCall({ store, userId }, c, topics).catch((error: unknown) =>
           log.warn({ error: String(error) }, 'Indexed call not tidied')
         );
