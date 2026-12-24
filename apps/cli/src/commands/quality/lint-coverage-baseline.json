@@ -266,7 +266,6 @@
   "src/speech/fft-analyzer/native-fft.ts": 1,
   "src/speech/graceful-interrupt/speech-wrapper.ts": 2,
   "src/speech/humanization/speech-humanizer.ts": 2,
-  "src/speech/providers/sonata-stt.ts": 1,
   "src/speech/tts-gateway/providers/sonata.ts": 1,
   "src/speech/tts/cartesia-markup-filter.ts": 1,
   "src/speech/tts/persona-aware.ts": 5,

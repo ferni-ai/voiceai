@@ -15,7 +15,7 @@
  * @module app/backchannel-signal
  */
 
-import { DURATION } from '../config/animation-constants.js';
+import { DURATION, prefersReducedMotion } from '../config/animation-constants.js';
 import { performMicroNod } from '../eq/index.js';
 import {
   createListenNods,
@@ -27,7 +27,6 @@ import { avatarMotionAllowed } from '../ui/avatar-motion/motion-allowed.js';
 import { moodActing } from '../ui/avatar-motion/mood-acting-hook.js';
 import { springBody } from '../ui/avatar-motion/spring-body.js';
 import { ferniExpressions } from '../ui/ferni-expressions.ui.js';
-import { prefersReducedMotion } from '../utils/accessibility.js';
 import { createLogger } from '../utils/logger.js';
 
 const log = createLogger('BackchannelSignal');

@@ -15,8 +15,10 @@
  */
 
 import type { ExpressionId } from '../../config/avatar-expressions.js';
+import { prefersReducedMotion } from '../../config/animation-constants.js';
 import { isMotionFlagOn } from '../../config/motion-flags.js';
 import { createLogger } from '../../utils/logger.js';
+import { avatarMotionAllowed } from '../avatar-motion/motion-allowed.js';
 import { crisisFaceAllows, isCrisisFaceHeld } from './crisis-face-hold.js';
 import { mayReplace, resolveFace, type FaceSource, type HeldFace } from './face-model.js';
 import { createFaceRenderer, type FaceRenderer } from './face-renderer.js';
@@ -32,9 +34,6 @@ const NO_BLINK: ReadonlySet<ExpressionId> = new Set(['resting', 'sleepy', 'drows
 export function faceEngineEnabled(): boolean {
   return isMotionFlagOn('faceEngine');
 }
-
-const reducedMotion = (): boolean =>
-  typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 let renderer: FaceRenderer | null = null;
 let held: HeldFace | null = null;
@@ -60,7 +59,8 @@ function scheduleBlink(): void {
   if (!held || NO_BLINK.has(held.id)) return;
   blinkTimer = setTimeout(
     () => {
-      renderer?.blink();
+      // Like the natural blink: none under reduced motion (motion-allowed.ts).
+      if (avatarMotionAllowed('blink')) renderer?.blink();
       scheduleBlink();
     },
     2600 + Math.random() * 3400
@@ -90,7 +90,7 @@ export function setFace(
   const r = ensureRenderer();
   if (!r) return false;
   held = { id, source, until: now + (opts.hold ?? 0) };
-  r.show(id, { instant: opts.instant === true || reducedMotion() });
+  r.show(id, { instant: opts.instant === true || prefersReducedMotion() });
   scheduleBlink();
   return true;
 }

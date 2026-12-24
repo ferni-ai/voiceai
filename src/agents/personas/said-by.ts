@@ -9,15 +9,14 @@
 import type { llm } from '@livekit/agents';
 import { ReadableStream } from 'node:stream/web';
 import { flagOn } from '../../config/env-flag.js';
-import { getDisplayName, isKnownId } from '../../personas/identity/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'SaidBy' });
 
 export const saidBy = (name: string): string => `(${name} said:) `;
 
-/** A persona's name for a mark or a prompt line; an unknown id is its own name (not Ferni's). */
-export const personaName = (id: string): string => (isKnownId(id) ? getDisplayName(id) : id);
+/** The persona-name helper the marks use, kept here for this module's importers. */
+export { personaName } from '../../personas/identity/index.js';
 const SAID_BY = /^\(([^()]{1,40}) said:\) /;
 
 /** The speaker and words of a marked reply, or undefined if it isn't marked. */

@@ -20,10 +20,11 @@
  * @module ui/avatar-motion/motion-allowed
  */
 
+import { prefersReducedMotion } from '../../config/animation-constants.js';
 import { isCrisisFaceHeld } from '../face/crisis-face-hold.js';
 
 export type AvatarMotionKind =
-  /** A plain natural blink at a calm pace. Allowed while held. */
+  /** A plain natural blink at a calm pace, and the face engine's blink. Allowed while held. */
   | 'blink'
   /** Natural blink's doubles, blinks cued by turn changes, and the persona's quicker pace. */
   | 'blinkFlourish'
@@ -65,14 +66,6 @@ export type AvatarMotionKind =
 
 /** The kinds that still play while the crisis face is held. */
 const CALM_DURING_HOLD: ReadonlySet<AvatarMotionKind> = new Set(['blink', 'drawCloser']);
-
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== 'undefined' &&
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  );
-}
 
 /** Whether `kind` of avatar motion may play now (see the module comment). */
 export function avatarMotionAllowed(kind: AvatarMotionKind): boolean {

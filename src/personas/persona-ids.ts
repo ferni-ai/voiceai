@@ -324,6 +324,9 @@ export function getDisplayName(id: string): string {
   return DISPLAY_NAMES[canonical];
 }
 
+/** A persona's name for a mark or a prompt line; an unknown id is its own name (not Ferni's). */
+export const personaName = (id: string): string => (isKnownId(id) ? getDisplayName(id) : id);
+
 // ============================================================================
 // RETIRED PERSONAS
 // ============================================================================
