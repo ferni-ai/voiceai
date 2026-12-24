@@ -312,7 +312,7 @@ Required for: Browser push notifications, engagement reminders, streak celebrati
 **Generate Keys:**
 
 ```bash
-npx ts-node scripts/generate-vapid-keys.ts
+npx web-push generate-vapid-keys
 ```
 
 **Frontend Environment:**
@@ -404,7 +404,7 @@ CARTESIA_API_KEY=sk-...
 # RECOMMENDED - Production Features
 # ============================================================================
 
-# Push Notifications (generate with: npx ts-node scripts/generate-vapid-keys.ts)
+# Push Notifications (generate with: npx web-push generate-vapid-keys)
 VAPID_PUBLIC_KEY=<your-vapid-public-key>
 VAPID_PRIVATE_KEY=<your-vapid-private-key>
 VAPID_SUBJECT=mailto:hello@ferni.ai
