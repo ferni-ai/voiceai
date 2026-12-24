@@ -1024,14 +1024,6 @@
       "count": 1
     }
   },
-  "src/tools/domains/life-planning/milestone-proactive.ts": {
-    "ferni/no-spoken-ellipsis": {
-      "count": 1
-    },
-    "no-useless-assignment": {
-      "count": 1
-    }
-  },
   "src/tools/domains/marketing/content-generator.ts": {
     "no-useless-assignment": {
       "count": 2

@@ -1321,7 +1321,6 @@
   "src/tools/domains/life-planning/first-time-planning.ts -> @livekit/agents",
   "src/tools/domains/life-planning/goal-management.ts -> @livekit/agents",
   "src/tools/domains/life-planning/life-firsts-tracker.ts -> @livekit/agents",
-  "src/tools/domains/life-planning/milestone-proactive.ts -> @livekit/agents",
   "src/tools/domains/life-synthesis/index.ts -> @livekit/agents",
   "src/tools/domains/life-thesis/thesis-tools.ts -> @livekit/agents",
   "src/tools/domains/life-transitions/index.ts -> @livekit/agents",
