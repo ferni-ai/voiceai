@@ -55,7 +55,6 @@ export {
   extractMemorableMoments,
   getMeaningfulSilenceResponse,
   mergeMemorableMoments,
-  playAmbientMusicDuringSilence,
   SilenceHandler,
   stopAmbientMusic,
   type SilenceContext,
