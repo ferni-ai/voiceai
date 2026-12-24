@@ -102,6 +102,13 @@ describe('911 is never displaced and no type loses its own lines', () => {
       'National Coalition Against Domestic Violence',
     ]);
   });
+
+  it('a set that lists 988 lower down still names it once', () => {
+    const lifeline = CRISIS_RESOURCES.suicidal_ideation[0];
+    const hotline = CRISIS_RESOURCES.domestic_abuse[0];
+    const table = { ...CRISIS_RESOURCES, domestic_abuse: [hotline, lifeline] };
+    expect(resourcesForRead('domestic_abuse', suicidal, table)).toEqual([lifeline, hotline]);
+  });
 });
 
 describe('without a suicidal or self-harm signal nothing changes', () => {
@@ -149,4 +156,49 @@ describe('every read offers everything main offered', () => {
     expect(offered).toEqual(expect.arrayContaining(mainNames(text)));
     expect(new Set(offered).size).toBe(offered.length);
   });
+});
+
+describe('the response keeps every line main offered at high severity too', () => {
+  const suicidal = readOf('I want to kill myself').signals;
+
+  it('a high substance read beside a suicidal signal keeps SAMHSA after 988', () => {
+    const text = 'I relapsed and I feel like a burden to everyone';
+    const { primary, signals } = readOf(text);
+    expect([primary.type, primary.severity]).toEqual(['substance_crisis', 'high']);
+    expect(signals.map((s) => s.type)).toContain('suicidal_ideation');
+    const response = responseOf(text);
+    expect(response.primaryResource?.name).toBe(LIFELINE);
+    expect(names(response.additionalResources)).toEqual([
+      'SAMHSA National Helpline',
+      'Poison Control',
+    ]);
+  });
+
+  it('a high suicidal read on its own gets main response, the same entries', () => {
+    const text = 'I wish I could disappear';
+    const { primary, signals } = readOf(text);
+    expect([primary.type, primary.severity]).toEqual(['suicidal_ideation', 'high']);
+    expect(resourcesForRead(primary.type, signals, CRISIS_RESOURCES)).toBe(
+      CRISIS_RESOURCES.suicidal_ideation
+    );
+    const response = responseOf(text);
+    expect(response.primaryResource).toBe(CRISIS_RESOURCES.suicidal_ideation[0]);
+    expect(response.additionalResources).toBeUndefined();
+  });
+
+  it.each(['panic_attack', 'severe_distress'] as const)(
+    '%s already leads with 988: a suicidal signal keeps its own entry',
+    (type) => {
+      expect(resourcesForRead(type, suicidal, CRISIS_RESOURCES)).toBe(CRISIS_RESOURCES[type]);
+      const signal = { ...suicidal[0], type, severity: 'high' as const };
+      const response = generateCrisisResponse({
+        signal,
+        signals: suicidal,
+        personaId: 'ferni',
+        isFirstMention: true,
+      });
+      expect(response.primaryResource).toBe(CRISIS_RESOURCES[type][0]);
+      expect(response.additionalResources).toBeUndefined();
+    }
+  );
 });

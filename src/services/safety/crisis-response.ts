@@ -383,7 +383,7 @@ export function generateCrisisResponse(context: CrisisResponseContext): CrisisRe
 
   const resources = resourcesForRead(type, signals ?? [], CRISIS_RESOURCES);
   const primaryResource = resources[0];
-  const additionalResources = resources.slice(1);
+  const leadRaised = resources !== CRISIS_RESOURCES[type]; // 988 moved ahead of main's lead
 
   // Build response based on severity
   let resourceIntro: string | undefined;
@@ -424,7 +424,7 @@ export function generateCrisisResponse(context: CrisisResponseContext): CrisisRe
     presence,
     resourceIntro,
     primaryResource: severity === 'critical' || severity === 'high' ? primaryResource : undefined,
-    additionalResources: severity === 'critical' ? additionalResources : undefined,
+    additionalResources: severity === 'critical' || leadRaised ? resources.slice(1) : undefined,
     followUp,
     fullResponse,
     ssml,

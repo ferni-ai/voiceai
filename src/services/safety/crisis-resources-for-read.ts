@@ -23,6 +23,8 @@ export function resourcesForRead(
   if (!ideation) return own;
   // That type's own 988 entry, from the table: never a copy.
   const lifeline = table[ideation.type][0];
+  // A type that already leads with 988 keeps its own entry and description.
+  if (own[0]?.name === lifeline.name) return own;
   const rest = own.filter((r) => r.name !== lifeline.name);
   if (rest[0]?.name === EMERGENCY_LINE) return [rest[0], lifeline, ...rest.slice(1)];
   return [lifeline, ...rest];
