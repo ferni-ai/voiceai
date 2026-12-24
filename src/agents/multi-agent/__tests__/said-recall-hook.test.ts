@@ -26,7 +26,9 @@ function saidStore() {
   return store;
 }
 
-async function ask(store: SaidStore): Promise<string> {
+const QUESTION = 'what was that book you told me about';
+
+async function onCall(store: SaidStore) {
   const recall = createMemoryRecall({
     userId: 'u-said-hook',
     store: { facts: async () => [], summaries: async () => [] },
@@ -37,32 +39,39 @@ async function ask(store: SaidStore): Promise<string> {
     saidStore: store,
     embed,
   });
-  const settle = async () =>
-    new Promise((r) => {
-      setTimeout(r, 20);
-    });
   await recall.ready;
-  await settle();
   recall.noteFor('hey there');
-  recall.newTurn();
-  const question = 'what was that book you told me about';
-  const early = recall.noteFor(question);
-  await settle();
-  return [early, recall.noteFor(question)].join('\n');
+  return {
+    /** The question as a new turn, heard twice: matching and reading happen in between. */
+    ask: async (): Promise<string> => {
+      recall.newTurn();
+      const early = recall.noteFor(QUESTION);
+      await new Promise((r) => {
+        setTimeout(r, 0);
+      });
+      return [early, recall.noteFor(QUESTION)].join('\n');
+    },
+  };
 }
 
 describe('every earlier call in the live hook', () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  it('quotes what Ferni said, with the flag on', async () => {
+  it('quotes what Ferni said, with the flag on', { timeout: 15_000 }, async () => {
     vi.stubEnv('RECALL_EVERY_CALL', 'on');
-    expect(await ask(saidStore())).toContain(`you said) "${LINE}"`);
+    const { ask } = await onCall(saidStore());
+    // The index loads behind the call, in no fixed time
+    await vi.waitFor(async () => expect(await ask()).toContain(`you said) "${LINE}"`), 10_000);
   });
 
   it.each(['off', undefined])('reads and saves nothing when the flag is %s', async (value) => {
     vi.stubEnv('RECALL_EVERY_CALL', value);
     const store = saidStore();
-    expect(await ask(store)).not.toContain('Glass Lighthouse');
+    const { ask } = await onCall(store);
+    await new Promise((r) => {
+      setTimeout(r, 50);
+    });
+    expect(await ask()).not.toContain('Glass Lighthouse');
     expect(store.indexed).not.toHaveBeenCalled();
     expect(store.callIds).not.toHaveBeenCalled();
     expect(store.save).not.toHaveBeenCalled();
