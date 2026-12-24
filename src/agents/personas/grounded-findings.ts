@@ -72,7 +72,7 @@ function nameAfterTurnsOut(said: string, text: string): boolean {
   return false;
 }
 
-export const FINDINGS_HONESTY = `Facts about a real person (where they live, what they did, what happened to them) that you haven't looked up on this call: say you're not sure, or that you don't know. Never say "it turns out", "I checked", "I looked it up" or "according to" unless a search result is in front of you on this call.`;
+const FINDINGS_HONESTY = `Facts about a real person (where they live, what they did, what happened to them) that you haven't looked up on this call: say you're not sure, or that you don't know. Never say "it turns out", "I checked", "I looked it up" or "according to" unless a search result is in front of you on this call.`;
 
 /** FINDINGS_HONESTY when the flag is on, for the honesty rule (ai-honesty.ts withHonesty). */
 export const findingsHonestyLine = (env: Env = process.env): string =>

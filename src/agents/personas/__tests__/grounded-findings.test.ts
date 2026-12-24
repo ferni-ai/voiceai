@@ -14,7 +14,7 @@ import { withLane } from '../../model-provider/lane-request.js';
 import { withActionClaimCheck } from '../action-claim-guard.js';
 import { withHonesty } from '../ai-honesty.js';
 import { lookupClaim } from '../announced-check.js';
-import { FINDINGS_HONESTY, findingsHonestyLine } from '../grounded-findings.js';
+import { findingsHonestyLine } from '../grounded-findings.js';
 
 initializeLogger({ pretty: false, level: 'warn' });
 
@@ -254,7 +254,8 @@ describe('the prompt line', () => {
   });
 
   it('on: the rule says to hedge about a real person not looked up', () => {
-    expect(FINDINGS_HONESTY).toMatch(/real person/);
-    expect(withHonesty(RULE, ON)).toBe(`${RULE}\n\n${FINDINGS_HONESTY}`);
+    const line = findingsHonestyLine(ON);
+    expect(line).toMatch(/real person/);
+    expect(withHonesty(RULE, ON)).toBe(`${RULE}\n\n${line}`);
   });
 });
