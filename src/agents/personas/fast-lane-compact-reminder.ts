@@ -9,6 +9,7 @@
  * non-held casual chit-chat turn (`chitChat(words)`):
  * - Keeps high-signal persona, voice cadence, human delight, time, and attunement notes
  * - Drops verbose boilerplate (team directory essays, first-call encyclopedias, stale beats)
+ * - `FAST_LANE_KEEP_STYLE=on` keeps the style note's essentials (fast-lane-style-brief.ts)
  * - Caps total reminder length to `MAX_FAST_REMINDER_CHARS` (1,100 chars ~ 275 tokens)
  * - Preserves 100% of Vertex explicit context cache (`instructions` + `tools`) and fails
  *   closed (returns full reminder untouched) on any crisis, held, tool, or complex turn.
@@ -20,6 +21,7 @@ import { flagOn, type Env } from '../../config/env-flag.js';
 import { chitChat, fastLaneZeroToolsEnabled, routeOf } from '../model-provider/fast-lane.js';
 import { TURN_CONTEXT_SAFETY } from '../multi-agent/pushed-notes.js';
 import { TURN_CONTEXT_HEADER } from '../multi-agent/turn-context-header.js';
+import { fastLaneKeepStyleOn, styleBrief } from './fast-lane-style-brief.js';
 
 const MAX_FAST_REMINDER_CHARS = 1100;
 const MAX_FAST_TURN_CONTEXT_CHARS = 320;
@@ -48,12 +50,25 @@ function fastLaneCompactReminderOn(env: Env = process.env): boolean {
   return flagOn('FAST_LANE_COMPACT_REMINDER', env);
 }
 
-function selectCompactNotes(turnNotes: readonly string[]): string[] {
-  const hasElastic = turnNotes.some((n) => /^Voice cadence/i.test(n.trim()));
+/** FAST_LANE_KEEP_STYLE=on: the style note's essentials, kept first and sent last. */
+function briefOf(turnNotes: readonly string[], env: Env): string | null {
+  if (!fastLaneKeepStyleOn(env)) return null;
+  for (const note of turnNotes) {
+    const brief = styleBrief(note);
+    if (brief) return brief;
+  }
+  return null;
+}
+
+function selectCompactNotes(turnNotes: readonly string[], env: Env): string[] {
+  const brief = briefOf(turnNotes, env);
+  // The style note itself never competes for room when its brief is sent.
+  const notes = brief ? turnNotes.filter((n) => styleBrief(n) === null) : turnNotes;
+  const hasElastic = notes.some((n) => /^Voice cadence/i.test(n.trim()));
   const elastic: string[] = [];
   const priority: string[] = [];
   const secondary: string[] = [];
-  for (const raw of turnNotes) {
+  for (const raw of notes) {
     const trimmed = raw.trim();
     if (!trimmed) continue;
     if (hasElastic && !ELASTIC_NOTE_RE.test(trimmed) && SHORT_CAP_CONFLICT_RE.test(trimmed)) {
@@ -64,14 +79,14 @@ function selectCompactNotes(turnNotes: readonly string[]): string[] {
     else if (trimmed.length <= 240) secondary.push(trimmed);
   }
   const kept: string[] = [];
-  let chars = 0;
+  let chars = brief ? brief.length + 1 : 0;
   for (const note of [...elastic, ...priority, ...secondary]) {
     const sep = kept.length > 0 ? 1 : 0;
     if (chars + sep + note.length > MAX_FAST_REMINDER_CHARS) continue;
     kept.push(note);
     chars += sep + note.length;
   }
-  return kept;
+  return brief ? [...kept, brief] : kept;
 }
 
 /**
@@ -92,7 +107,7 @@ export function compactFastLaneReminder(params: {
   if (!words.trim() || !chitChat(words) || turnNotes.some((n) => GUARD_NOTE_RE.test(n))) {
     return fullJoined;
   }
-  const kept = selectCompactNotes(turnNotes);
+  const kept = selectCompactNotes(turnNotes, env);
   return kept.length > 0 ? kept.join(' ') : fullJoined.slice(0, MAX_FAST_REMINDER_CHARS);
 }
 
