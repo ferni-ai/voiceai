@@ -11,7 +11,7 @@ export const CRISIS_TIMEOUT_HOLD_RELEASE = {
   owner: 'intelligence',
   kind: 'experiment',
   expires: '2027-06-17',
-  issue: 'TBD',
+  issue: 'https://github.com/ferni-ai/voiceai/issues/3892',
   context:
     'Keep a call whose only crisis signal was a classifier timeout from saving nothing for the rest of the call, while every real crisis read keeps the hold.',
 } as const satisfies FlagSpec;
