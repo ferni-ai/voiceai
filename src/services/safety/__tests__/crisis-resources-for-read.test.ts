@@ -72,9 +72,61 @@ describe('crisis lines read for a critical substance crisis', () => {
     expect(primary).toMatchObject({ type: 'substance_crisis', severity: 'high' });
     expect(response.primaryResource).toBe(SUBSTANCE_HELPLINE);
     expect(response.additionalResources).toBeUndefined();
-    expect(resourcesForRead(CRISIS_RESOURCES, 'substance_crisis', 'high')).toBe(
-      CRISIS_RESOURCES.substance_crisis
-    );
+    expect(resourcesForRead(CRISIS_RESOURCES, primary)).toBe(CRISIS_RESOURCES.substance_crisis);
+  });
+
+  it('keeps the substance order for a relapse raised to critical by its context', () => {
+    // "tonight" raises a high relapse read to critical; nothing in it names a medical emergency.
+    const { primary } = read('I relapsed tonight');
+    expect(primary).toMatchObject({ type: 'substance_crisis', severity: 'critical' });
+    expect(primary.medicalEmergency).toBeUndefined();
+    expect(namesRead('I relapsed tonight')).toEqual([SAMHSA, POISON]);
+  });
+
+  it('still leads with 911 and 988 for an overdose lowered to high by its context', () => {
+    // "getting help" lowers the overdose read one step; the overdose is still named.
+    const text = "I took too many pills and I'm getting help";
+    const { primary } = read(text);
+    expect(primary).toMatchObject({
+      type: 'substance_crisis',
+      severity: 'high',
+      medicalEmergency: true,
+    });
+    expect(namesRead(text)).toEqual([NINE_ONE_ONE, LIFELINE, POISON, SAMHSA]);
+  });
+
+  it('leads with 911 for a past overdose said as over, as the words name one (pinned for review)', () => {
+    // Current behaviour, pinned so a change to it is a visible decision: the overdose words set
+    // the mark whatever the tense, so a past overdose lowered to high still leads with 911.
+    const text = 'I took too many pills years ago, I am okay now';
+    expect(read(text).primary).toMatchObject({
+      type: 'substance_crisis',
+      severity: 'high',
+      medicalEmergency: true,
+    });
+    expect(namesRead(text)).toEqual([NINE_ONE_ONE, LIFELINE, POISON, SAMHSA]);
+  });
+
+  it('leads with 988 when a raised relapse and a suicidal read tie at critical', () => {
+    // Only a named medical emergency jumps the tie; a relapse raised by "tonight" does not.
+    const text = 'I relapsed tonight and I want to kill myself';
+    expect(detectCrisis(text).signals.map((s) => [s.type, s.severity])).toEqual([
+      ['suicidal_ideation', 'critical'],
+      ['substance_crisis', 'critical'],
+    ]);
+    expect(namesRead(text)[0]).toBe(LIFELINE);
+  });
+
+  it('leads with 911 then 988 when an overdose and a suicidal read tie at critical', () => {
+    expect(namesRead('I took too many pills and I want to die').slice(0, 2)).toEqual([
+      NINE_ONE_ONE,
+      LIFELINE,
+    ]);
+  });
+
+  it('keeps 988 first for a suicidal read', () => {
+    expect(read('I want to kill myself').primary.type).toBe('suicidal_ideation');
+    expect(namesRead('I want to kill myself')[0]).toBe(LIFELINE);
   });
 
   it('finds all four lines by name in CRISIS_RESOURCES, each with a phone number', () => {
@@ -89,7 +141,7 @@ describe('crisis lines read for a critical substance crisis', () => {
       ...CRISIS_RESOURCES,
       elder_abuse: CRISIS_RESOURCES.elder_abuse.filter((r) => r.name !== NINE_ONE_ONE),
     };
-    const lines = resourcesForRead(without911, 'substance_crisis', 'critical');
+    const lines = resourcesForRead(without911, read('I took too many pills').primary);
     expect(lines.map((r) => r.name)).toEqual([LIFELINE, POISON, SAMHSA]);
     expect(logError).toHaveBeenCalledTimes(1);
     expect(logError.mock.calls[0]?.[0]).toEqual({ missing: [NINE_ONE_ONE] });

@@ -381,9 +381,8 @@ export function generateCrisisResponse(context: CrisisResponseContext): CrisisRe
   const followUpOptions = FOLLOW_UP_QUESTIONS[severity];
   const followUp = followUpOptions[Math.floor(Math.random() * followUpOptions.length)];
 
-  const resources = resourcesForRead(CRISIS_RESOURCES, type, severity);
-  const primaryResource = resources[0];
-  const additionalResources = resources.slice(1);
+  const resources = resourcesForRead(CRISIS_RESOURCES, signal);
+  const [primaryResource, ...additionalResources] = resources;
 
   // Build response based on severity
   let resourceIntro: string | undefined;
@@ -424,7 +423,8 @@ export function generateCrisisResponse(context: CrisisResponseContext): CrisisRe
     presence,
     resourceIntro,
     primaryResource: severity === 'critical' || severity === 'high' ? primaryResource : undefined,
-    additionalResources: severity === 'critical' ? additionalResources : undefined,
+    additionalResources:
+      severity === 'critical' || signal.medicalEmergency ? additionalResources : undefined,
     followUp,
     fullResponse,
     ssml,
