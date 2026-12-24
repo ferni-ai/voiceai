@@ -4,18 +4,23 @@ import { askedCallWord } from '../call-asked.js';
 
 describe('askedCallWord', () => {
   it.each([
-    ['Did you call my dad?', 'dad'],
-    ['did you ever reach Sam', 'Sam'],
-    ['How did it go with my mom?', 'mom'],
-    ['how’d the call with the dentist go', 'dentist'],
-    ['What did Rosa say?', 'Rosa'],
-    ['Did my sister pick up?', 'sister'],
-  ])('%j asks about a call to %j', (words, word) => {
-    expect(askedCallWord(words)).toEqual({ word });
+    ['Did you call my dad?', 'dad', true],
+    ['did you ever reach Sam', 'Sam', true],
+    ['how’d the call with the dentist go', 'dentist', true],
+    ['How did the call go with my aunt?', 'aunt', true],
+    // these also fit an everyday question about someone, so they are not sure
+    ['How did it go with my mom?', 'mom', false],
+    ['What did Rosa say?', 'Rosa', false],
+    ['Did my sister pick up?', 'sister', false],
+    ['What did my doctor say about my knee, do you remember?', 'doctor', false],
+    ['Did my landlord answer about the lease?', 'landlord', false],
+  ])('%j asks about a call to %j (sure: %s)', (words, word, sure) => {
+    expect(askedCallWord(words)).toEqual({ word, sure });
   });
 
   it('a pronoun asks about a call but names no one', () => {
-    expect(askedCallWord('Did she pick up?')).toEqual({});
+    expect(askedCallWord('Did she pick up?')).toEqual({ sure: false });
+    expect(askedCallWord('Did you reach her?')).toEqual({ sure: true });
   });
 
   it.each(['Can you call my dad?', 'What did you say?', 'I called my mom yesterday.'])(

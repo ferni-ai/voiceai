@@ -23,7 +23,7 @@ import { errorFields } from '../../../utils/error-class.js';
 import { historyOf } from '../../handoff/handoff-consent.js';
 import { latestUserText } from '../../retrieval/turn-tool-retrieval.js';
 import { askedCallWord, CALL_RECORDS_HEADER } from '../telephony/call-asked.js';
-import { callStatusReply } from '../telephony/call-status-tool.js';
+import { callOnRecord, callStatusReply } from '../telephony/call-status-tool.js';
 
 const log = createLogger({ module: 'RecallCallRecords' });
 
@@ -33,8 +33,10 @@ const RECORDS_UNREAD =
 
 /**
  * The call records' answer when the caller's latest turn (or, without one, the
- * topic the model passed) asks about a call Ferni was asked to make; undefined
- * otherwise, and always with the flag off.
+ * topic the model passed) asks about a call Ferni was asked to make: always for a
+ * question only a call fits ("did you call my dad?"), and for one that also fits
+ * everyday talk ("what did Sam say?") only when the records hold a call to Sam.
+ * Undefined otherwise, and always with the flag off.
  */
 export async function callRecordsAnswer(
   topic: string,
@@ -50,6 +52,11 @@ export async function callRecordsAnswer(
   const session = (runCtx as { session?: unknown } | undefined)?.session;
   const live = typeof session === 'object' && session !== null ? session : undefined;
   try {
+    // "what did my doctor say?" also fits a memory question: the records answer only
+    // when they hold a call to that person; otherwise memory answers, as with the flag off
+    if (!asked.sure && !(asked.word && (await callOnRecord(userId, asked.word, live)))) {
+      return undefined;
+    }
     const reply = await callStatusReply(userId, asked.word ?? '', live);
     log.info({ named: asked.word !== undefined }, 'call question answered from the records');
     return `${CALL_RECORDS_HEADER} ${reply}`;

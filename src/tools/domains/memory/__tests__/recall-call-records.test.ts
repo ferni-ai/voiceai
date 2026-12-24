@@ -12,7 +12,11 @@ const callStatusReply = vi.hoisted(() =>
     who ? `No call to ${who} in the last 30 days.` : 'Ask the caller who they mean.'
   )
 );
-vi.mock('../../telephony/call-status-tool.js', () => ({ callStatusReply }));
+/** Whether the records hold a call to this person: none by default. */
+const callOnRecord = vi.hoisted(() =>
+  vi.fn(async (_uid: string | undefined, _who: string, _session?: object) => false)
+);
+vi.mock('../../telephony/call-status-tool.js', () => ({ callStatusReply, callOnRecord }));
 const search = vi.hoisted(() => vi.fn(async () => 'they wanted a call to their dad'));
 vi.mock('../../../../services/unified-memory-service.js', () => ({
   getUnifiedMemoryService: () => ({ search, recordFeedback: vi.fn() }),
@@ -31,7 +35,11 @@ const sessionSaying = (words: string) => ({
 const ON = { CALL_ASK_READS_RECORDS: 'on' };
 const OFF = { CALL_ASK_READS_RECORDS: 'off' };
 
-beforeEach(() => callStatusReply.mockClear());
+beforeEach(() => {
+  callStatusReply.mockClear();
+  callOnRecord.mockReset();
+  callOnRecord.mockResolvedValue(false);
+});
 afterEach(() => vi.unstubAllEnvs());
 
 describe('callRecordsAnswer', () => {
@@ -43,8 +51,38 @@ describe('callRecordsAnswer', () => {
   });
 
   it('on: a pronoun asks the records with no person', async () => {
-    const out = await callRecordsAnswer('the call', UID, sessionSaying('Did she pick up?'), ON);
+    const out = await callRecordsAnswer('the call', UID, sessionSaying('Did you reach her?'), ON);
     expect(out).toBe(`${CALL_RECORDS_HEADER} Ask the caller who they mean.`);
+  });
+
+  // Verifier, #6140: everyday questions about someone were answered from the call records
+  it.each([
+    ['What did my doctor say about my knee, do you remember?', 'doctor'],
+    ['Did my landlord answer about the lease?', 'landlord'],
+    ['How did it go with my sister at dinner, did I tell you?', 'sister'],
+  ])('on: %j with no call to them on record is left to memory', async (words, who) => {
+    expect(await callRecordsAnswer(who, UID, sessionSaying(words), ON)).toBeUndefined();
+    expect(callOnRecord).toHaveBeenCalledWith(UID, who, expect.anything());
+    expect(callStatusReply).not.toHaveBeenCalled();
+  });
+
+  it('on: "what did Sam say?" with a call to Sam on record gets the records', async () => {
+    callOnRecord.mockResolvedValue(true);
+    const run = sessionSaying('What did Sam say?');
+    const out = await callRecordsAnswer('Sam', UID, run, ON);
+    expect(out).toBe(`${CALL_RECORDS_HEADER} No call to Sam in the last 30 days.`);
+    expect(callOnRecord).toHaveBeenCalledWith(UID, 'Sam', run.session);
+  });
+
+  it('on: "did she pick up?" names no one to look up, so memory answers', async () => {
+    expect(await callRecordsAnswer('', UID, sessionSaying('Did she pick up?'), ON)).toBeUndefined();
+    expect(callStatusReply).not.toHaveBeenCalled();
+  });
+
+  it('on: "did you call my dad?" never waits on the records check', async () => {
+    await callRecordsAnswer('dad', UID, sessionSaying('Did you call my dad?'), ON);
+    expect(callOnRecord).not.toHaveBeenCalled();
+    expect(callStatusReply).toHaveBeenCalledWith(UID, 'dad', expect.anything());
   });
 
   it('on: with no caller words, the topic the model passed is read', async () => {
@@ -73,8 +111,8 @@ describe('callRecordsAnswer', () => {
 
 describe('recallFromMemory asked "did you call my dad?"', () => {
   const SUMMARY = 'they wanted Ferni to call their dad about Sunday dinner';
-  const run = () => ({
-    ...sessionSaying('Did you call my dad?'),
+  const run = (words = 'Did you call my dad?') => ({
+    ...sessionSaying(words),
     userData: {
       userId: UID,
       services: {
@@ -88,11 +126,19 @@ describe('recallFromMemory asked "did you call my dad?"', () => {
       },
     },
   });
-  const execute = async (): Promise<unknown> => {
+  const execute = async (words?: string): Promise<unknown> => {
     const tool = recallFromMemoryDef.create({ agentId: 'ferni', userId: UID } as ToolContext);
     const fn = (tool as { execute: (a: unknown, o: unknown) => Promise<unknown> }).execute;
-    return fn({ topic: 'calling their dad' }, { ctx: run(), toolCallId: 't1' });
+    return fn({ topic: 'calling their dad' }, { ctx: run(words), toolCallId: 't1' });
   };
+
+  it('on: "what did my doctor say?" with no call to the doctor answers from memory', async () => {
+    vi.stubEnv('CALL_ASK_READS_RECORDS', 'on');
+    const out = String(await execute('What did my doctor say about my knee, do you remember?'));
+    expect(out).toContain(SUMMARY);
+    expect(out).not.toContain(CALL_RECORDS_HEADER);
+    expect(callStatusReply).not.toHaveBeenCalled();
+  });
 
   it('on: answers from the call records, not the last conversation', async () => {
     vi.stubEnv('CALL_ASK_READS_RECORDS', 'on');
