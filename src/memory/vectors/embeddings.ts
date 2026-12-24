@@ -1,11 +1,7 @@
 /** Text embeddings utility for semantic search and similarity matching. */
 import { vertexChunks, vertexInstances, vertexVectors } from './vertex-chunks.js';
 import { EmbeddingMemo, postWithBackoff } from './embedding-memo.js';
-import {
-  getCircuitBreaker,
-  getRedisCircuitBreakerAsync,
-  type CircuitBreaker,
-} from '../../utils/circuit-breaker.js';
+import { getCircuitBreaker, type CircuitBreaker } from '../../utils/circuit-breaker.js';
 import {
   getAllCoalescerStats,
   getRequestCoalescer,
@@ -26,18 +22,22 @@ export { cosineSimilarity };
 export type { RustEmbeddingVector as EmbeddingVectorLike };
 
 const BREAKER_CONFIG = { failureThreshold: 5, resetTimeout: 30000, successThreshold: 2 };
-let openaiEmbeddingBreaker: CircuitBreaker = getCircuitBreaker('openai-embeddings', BREAKER_CONFIG);
-let googleEmbeddingBreaker: CircuitBreaker = getCircuitBreaker('google-embeddings', BREAKER_CONFIG);
+const SHARED_CONFIG = { ...BREAKER_CONFIG, recoveryTimeout: 30000, syncIntervalMs: 5000 };
+type EmbeddingBreaker = Pick<CircuitBreaker, 'canRequest' | 'execute'>;
+const local = (name: string): EmbeddingBreaker => getCircuitBreaker(name, BREAKER_CONFIG);
+let openaiEmbeddingBreaker = local('openai-embeddings');
+let googleEmbeddingBreaker = local('google-embeddings');
 
-// Upgrade to Redis-backed breakers (non-blocking)
-// When one instance hits OpenAI rate limits, ALL instances back off
+// Upgrade to Redis-backed breakers (non-blocking): one instance's rate limit backs all off
 void (async () => {
   try {
-    openaiEmbeddingBreaker = await getRedisCircuitBreakerAsync('openai-embeddings', BREAKER_CONFIG);
-    googleEmbeddingBreaker = await getRedisCircuitBreakerAsync('google-embeddings', BREAKER_CONFIG);
+    const { createRedisCircuitBreaker: shared } =
+      await import('../../services/self-healing/redis-circuit-breaker.js');
+    openaiEmbeddingBreaker = shared('openai-embeddings', SHARED_CONFIG);
+    googleEmbeddingBreaker = shared('google-embeddings', SHARED_CONFIG);
     getLogger().debug('Embedding circuit breakers upgraded to Redis-backed');
-  } catch {
-    // Keep using local breakers
+  } catch (error) {
+    getLogger().debug({ error: String(error) }, 'Embedding circuit breakers stay local');
   }
 })();
 

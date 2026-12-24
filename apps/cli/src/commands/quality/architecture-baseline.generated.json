@@ -539,8 +539,7 @@
   "src/tools/semantic-router/persistence/firestore-persistence.ts -> src/utils/firestore-utils.ts",
   "src/tools/semantic-router/persistence/tool-embedding-index.ts -> src/utils/firestore-utils.ts",
   "src/tools/utils/tool-wrapper.ts -> src/services/self-healing/anomaly-detection.ts",
-  "src/tools/utils/tool-wrapper.ts -> src/services/self-healing/index.ts",
-  "src/utils/circuit-breaker.ts -> src/services/self-healing/redis-circuit-breaker.ts"
+  "src/tools/utils/tool-wrapper.ts -> src/services/self-healing/index.ts"
  ],
  "context-internal": [
   "src/audio/ambient-music.ts -> src/tools/domains/entertainment/spotify.ts",
