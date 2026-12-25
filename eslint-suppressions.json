@@ -242,9 +242,6 @@
   "src/audio/ambient-music.ts": {
     "ferni/no-spoken-ellipsis": {
       "count": 15
-    },
-    "no-useless-assignment": {
-      "count": 1
     }
   },
   "src/audio/dj-speech-engine.ts": {
