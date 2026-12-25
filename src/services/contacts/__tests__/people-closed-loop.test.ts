@@ -15,6 +15,7 @@ const state = vi.hoisted(() => ({
     updatedAt: string;
   }>,
   failRelationshipsDelete: false,
+  failContactsLoad: null as 'panel' | 'voice' | null,
   forgottenTopicsResult: [] as string[] | null,
 }));
 
@@ -103,7 +104,10 @@ vi.mock('@google-cloud/firestore', () => ({
 }));
 
 vi.mock('../contact-relationship-service.js', () => ({
-  loadContacts: async () => ({ ok: true, contacts: state.keptContacts }),
+  loadContacts: async () =>
+    state.failContactsLoad === 'panel'
+      ? { ok: false, error: 'unavailable' }
+      : { ok: true, contacts: state.keptContacts },
   getContact: async (_uid: string, id: string) =>
     state.keptContacts.find((c) => c.id === id) ?? null,
   forgetContact: vi.fn(),
@@ -111,7 +115,10 @@ vi.mock('../contact-relationship-service.js', () => ({
 }));
 
 vi.mock('../../identity/contacts/contacts-management.js', () => ({
-  loadUserContacts: async () => ({ ok: true, contacts: state.savedContacts }),
+  loadUserContacts: async () =>
+    state.failContactsLoad === 'voice'
+      ? { ok: false, error: 'unavailable' }
+      : { ok: true, contacts: state.savedContacts },
   getUserContacts: async () => state.savedContacts,
   deleteContact: vi.fn(),
 }));
@@ -119,6 +126,8 @@ vi.mock('../../identity/contacts/contacts-management.js', () => ({
 vi.mock('../../../memory/index.js', async () => ({
   isSubjectNamed: (await import('../../../memory/domain/subject-id.js')).isSubjectNamed,
   createFactCopies: (await import('../../../memory/writer/fact-copies.js')).createFactCopies,
+  cutDownSlug: (await import('../../../memory/domain/subject-id.js')).cutDownSlug,
+  nameKeys: (await import('../../../memory/domain/subject-id.js')).nameKeys,
   forgottenTopicsOrNull: async () => state.forgottenTopicsResult,
   isForgotten: () => false,
 }));
@@ -412,11 +421,14 @@ describe('removing someone clears canonical facts filed under a key made from th
     state.docs.set(`bogle_users/${uid}/facts/${id}`, { ...filed, subjectId, attribute, value });
   }
 
-  /** The canonical facts still live once the person is removed. */
-  async function leftAfterRemoving(name: string, how: 'contact' | 'mentioned') {
-    const id = how === 'contact' ? 'rel-1' : mentionedPersonId(name);
+  /** Their dynamic copy hard-deleted, or what the writer filed as one fact. */
+  const drop = (doc: string) => state.docs.delete(`bogle_users/${uid}/${doc}`);
+  const fact = (id: string) => state.docs.get(`bogle_users/${uid}/facts/${id}`);
+
+  /** A contact as the panel keeps it. */
+  function relationship(id: string, name: string): ContactRelationship {
     const date = new Date(at);
-    const contact: ContactRelationship = {
+    return {
       id,
       userId: uid,
       contactId: id,
@@ -429,8 +441,26 @@ describe('removing someone clears canonical facts filed under a key made from th
       createdAt: date,
       updatedAt: date,
     };
-    state.keptContacts = how === 'contact' ? [contact] : [];
-    expect(await removePerson(uid, id)).toMatchObject({ complete: true });
+  }
+  /** A contact saved by voice. */
+  const voiceContact = (id: string, displayName: string) => ({
+    id,
+    userId: uid,
+    displayName,
+    createdAt: at,
+    updatedAt: at,
+  });
+
+  /** The id to remove them by; a saved contact when `how` says so. */
+  function personId(name: string, how: 'contact' | 'mentioned') {
+    const id = how === 'contact' ? 'rel-1' : mentionedPersonId(name);
+    state.keptContacts = how === 'contact' ? [relationship(id, name)] : [];
+    return id;
+  }
+
+  /** The canonical facts still live once the person is removed. */
+  async function leftAfterRemoving(name: string, how: 'contact' | 'mentioned', also: Data = {}) {
+    expect(await removePerson(uid, personId(name, how))).toMatchObject({ complete: true, ...also });
     return [...state.docs.entries()]
       .filter(([p, d]) => p.startsWith(`bogle_users/${uid}/facts/`) && !d.forgottenAt)
       .map(([p]) => p.split('/').pop());
@@ -440,6 +470,7 @@ describe('removing someone clears canonical facts filed under a key made from th
     state.docs.clear();
     state.savedContacts = [];
     state.failRelationshipsDelete = false;
+    state.failContactsLoad = null;
   });
 
   const names = [
@@ -473,7 +504,170 @@ describe('removing someone clears canonical facts filed under a key made from th
   it.each(cut)('$name under a cut-down key, v$v fact, $how', async ({ name, v, how }) => {
     save('theirs', name, 'off', v);
     save('other', 'Smith', 'off', v, 'Oslo');
-    expect(await leftAfterRemoving(name, how)).toEqual(['other']);
+    // Only another Smith's fact under the same key: kept, and not counted as maybe theirs
+    expect(await leftAfterRemoving(name, how, { unconfirmedFacts: 0 })).toEqual(['other']);
+  });
+
+  it.each([1, 2])('a fact both Smiths said (v%i) stays, counted as maybe theirs', async (v) => {
+    save('theirs', 'Ольга Smith', 'off', v);
+    save('smith', 'Smith', 'off', v);
+    // The writer files what both said as one fact
+    drop('facts/theirs');
+    const both = ['dynamic_facts:theirs', 'dynamic_facts:smith'];
+    if (v === 2) patch('facts/smith', { sourceRefs: both });
+    const also = { canonicalFacts: 0, unconfirmedFacts: 1 };
+    expect(await leftAfterRemoving('Ольга Smith', 'contact', also)).toEqual(['smith']);
+  });
+
+  const whole = ['Łukasz', 'Łukasz Nowak', 'Søren', 'Đorđe'];
+  it.each(whole)('%s: goes when its only dynamic copy was hard-deleted', async (name) => {
+    save('theirs', name, 'off');
+    save('other', 'Nadia', 'off');
+    drop('dynamic_facts/theirs');
+    drop('dynamic_facts/other');
+    const also = { canonicalFacts: 1, unconfirmedFacts: 0 };
+    expect(await leftAfterRemoving(name, 'contact', also)).toEqual(['other']);
+  });
+
+  // "Ukasz" is filed under "entity:ukasz" too, the key "Łukasz" had with the flag off
+  function lukaszAndUkasz({
+    theirsGone,
+    flag = 'off',
+  }: {
+    theirsGone: boolean;
+    flag?: 'on' | 'off';
+  }) {
+    save('theirs', 'Łukasz', flag);
+    save('uk', 'Ukasz', flag, 2, 'Oslo');
+    drop('dynamic_facts/uk');
+    if (theirsGone) drop('dynamic_facts/theirs');
+  }
+
+  // Names flag on, their own fact is filed under "entity:łukasz", so it is theirs by name
+  it.each([
+    ['off', ['theirs', 'uk'], 0, 2],
+    ['on', ['uk'], 1, 1],
+  ] as const)(
+    'an orphan under a key another saved name has stays, counted (names flag %s)',
+    async (flag, left, canonicalFacts, unconfirmedFacts) => {
+      lukaszAndUkasz({ theirsGone: true, flag });
+      state.savedContacts = [voiceContact('s-uk', 'Ukasz')];
+      const also = { canonicalFacts, unconfirmedFacts };
+      expect(await leftAfterRemoving('Łukasz', 'contact', also)).toEqual(left);
+    }
+  );
+
+  it.each([
+    ['contact', 'off'],
+    ['mentioned', 'off'],
+    ['contact', 'on'],
+    ['mentioned', 'on'],
+  ] as const)(
+    "their own fact goes and the other name's orphan stays, counted (%s, names flag %s)",
+    async (how, flag) => {
+      lukaszAndUkasz({ theirsGone: false, flag });
+      state.savedContacts = [voiceContact('s-uk', 'Ukasz')];
+      const also = { canonicalFacts: 1, unconfirmedFacts: 1 };
+      expect(await leftAfterRemoving('Łukasz', how, also)).toEqual(['uk']);
+    }
+  );
+
+  it('an orphan under a key a kept relationship or a live fact has stays, counted', async () => {
+    for (const keptBy of ['relationship', 'live fact'] as const) {
+      state.docs.clear();
+      lukaszAndUkasz({ theirsGone: false });
+      if (keptBy === 'live fact') save('uk-live', 'Ukasz', 'off', 2, 'Bergen');
+      const id = personId('Łukasz', 'contact');
+      if (keptBy === 'relationship') state.keptContacts.push(relationship('rel-uk', 'Ukasz'));
+      // eslint-disable-next-line no-await-in-loop -- one removal at a time, on a fresh store
+      const removed = await removePerson(uid, id);
+      expect(removed, keptBy).toMatchObject({ canonicalFacts: 1, unconfirmedFacts: 1 });
+      expect(fact('uk'), keptBy).not.toHaveProperty('forgottenAt');
+    }
+  });
+
+  it.each(['panel', 'voice'] as const)(
+    'a second %s contact also named Łukasz keeps both orphans, counted',
+    async (store) => {
+      save('theirs', 'Łukasz', 'off');
+      save('second', 'Łukasz', 'off', 2, 'Oslo');
+      drop('dynamic_facts/theirs');
+      drop('dynamic_facts/second');
+      let id = 's-1';
+      if (store === 'panel') {
+        id = personId('Łukasz', 'contact');
+        state.keptContacts.push(relationship('rel-2', 'Łukasz'));
+      } else {
+        state.keptContacts = [];
+        state.savedContacts = [voiceContact('s-1', 'Łukasz'), voiceContact('s-2', 'Łukasz')];
+      }
+      const removed = await removePerson(uid, id);
+      expect(removed).toMatchObject({ complete: true, canonicalFacts: 0, unconfirmedFacts: 2 });
+      expect([fact('theirs'), fact('second')]).not.toContainEqual(
+        expect.objectContaining({ forgottenAt: expect.any(String) })
+      );
+    }
+  );
+
+  it('a lone voice contact Łukasz: the orphan goes', async () => {
+    save('theirs', 'Łukasz', 'off');
+    drop('dynamic_facts/theirs');
+    state.keptContacts = [];
+    state.savedContacts = [voiceContact('s-1', 'Łukasz')];
+    const removed = await removePerson(uid, 's-1');
+    expect(removed).toMatchObject({ complete: true, canonicalFacts: 1, unconfirmedFacts: 0 });
+  });
+
+  it.each(['panel', 'voice'] as const)(
+    'an orphan stays, counted, when the %s contact store could not be read',
+    async (store) => {
+      save('theirs', 'Łukasz', 'off');
+      drop('dynamic_facts/theirs');
+      state.failContactsLoad = store;
+      const also = { canonicalFacts: 0, unconfirmedFacts: 1 };
+      expect(await leftAfterRemoving('Łukasz', 'contact', also)).toEqual(['theirs']);
+    }
+  );
+
+  it.each(['dynamic_facts:other', 'world_facts:w1'])(
+    'stays, counted as maybe theirs, when only one of its sources is gone (other: %s)',
+    async (second) => {
+      save('theirs', 'Łukasz', 'off');
+      save('other', 'Nadia', 'off');
+      drop('dynamic_facts/theirs');
+      patch('facts/theirs', { sourceRefs: ['dynamic_facts:theirs', second] });
+      const also = { canonicalFacts: 0, unconfirmedFacts: 1 };
+      expect(await leftAfterRemoving('Łukasz', 'contact', also)).toEqual(['theirs', 'other']);
+    }
+  );
+
+  // A v1 fact names no source, and "smith" may be any Smith's
+  it.each([
+    ['Łukasz', 1],
+    ['Ольга Smith', 2],
+  ] as const)('%s (v%i) with no dynamic copy left stays as maybe theirs', async (name, v) => {
+    save('theirs', name, 'off', v);
+    drop('dynamic_facts/theirs');
+    const also = { canonicalFacts: 0, unconfirmedFacts: 1 };
+    expect(await leftAfterRemoving(name, 'contact', also)).toEqual(['theirs']);
+  });
+
+  it("a scan that stopped keeps a fact whose dynamic copy it didn't reach", async () => {
+    save('a', 'Nadia', 'off');
+    drop('facts/a');
+    // Someone else whose key is the one "Łukasz" had with the flag off
+    save('z', 'Ukasz', 'off');
+    expect(await removePerson(uid, personId('Łukasz', 'contact'), 1)).toMatchObject({
+      complete: false,
+      canonicalFacts: 0,
+    });
+    expect(fact('z')).not.toHaveProperty('forgottenAt');
+  });
+
+  it('someone known only from calls, with nothing left that has their name, is not found', async () => {
+    save('theirs', 'Łukasz', 'off');
+    drop('dynamic_facts/theirs');
+    expect(await removePerson(uid, personId('Łukasz', 'mentioned'))).toBeNull();
   });
 
   it("goes when its other source is gone, or is someone else's already forgotten fact", async () => {
