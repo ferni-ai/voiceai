@@ -8,9 +8,7 @@ to run with the `deploy-agent` skill's gates (rooms empty, one `--secrets` per k
 
 ### Sources
 
-- The nightly parity report, `<details>Flags, dev vs prod</details>` in the
-  comments on issue #2407 (latest: 2026-12-18 08:43Z, comment 7835293318; also
-  2026-12-14, -16, -17). It comes from `pnpm ops:secrets-parity`.
+- The private parity tracker. It comes from `pnpm ops:secrets-parity`.
 - `scripts/ops/secrets-parity.ts` and `secrets-parity-lib.ts`: it reads key
   names with `lk agent secrets` (LiveKit never returns values) and each agent's
   `EFFECTIVE_SETTINGS` boot line (`src/config/effective-settings.ts`), which
