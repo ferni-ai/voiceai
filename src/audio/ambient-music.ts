@@ -4,9 +4,8 @@
  * Provides ambient/thinking music tracks for quiet moments.
  *
  * Sources (in order of preference):
- * 1. Environment variables (AMBIENT_TRACK_1, etc.)
- * 2. Spotify ambient tracks (if connected)
- * 3. Fallback to simple acknowledgment
+ * 1. Environment variables (AMBIENT_MUSIC_URLS, AMBIENT_TRACK_1, etc.)
+ * 2. Fallback to simple acknowledgment
  *
  * To add custom tracks:
  * 1. Set AMBIENT_TRACK_1, AMBIENT_TRACK_2, etc. with audio URLs
@@ -15,11 +14,6 @@
 
 import { getLogger } from '../utils/safe-logger.js';
 import { getMusicPlayer, type MusicTrack } from './music-player.js';
-
-// Cache for Spotify ambient tracks (fetched once per session)
-let cachedSpotifyAmbientTracks: MusicTrack[] | null = null;
-let cacheTimestamp: number | null = null;
-const CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes - refresh periodically
 
 // ============================================================================
 // AMBIENT MUSIC TRACKS
@@ -92,118 +86,17 @@ function getEnvAmbientTracks(): MusicTrack[] {
 }
 
 /**
- * Ambient search queries to find good thinking/focus music
- */
-const AMBIENT_SEARCH_QUERIES = [
-  'lo-fi beats',
-  'ambient piano',
-  'focus music',
-  'calm instrumental',
-  'peaceful acoustic',
-  'relaxing jazz',
-  'meditation music',
-];
-
-/**
- * Fetch ambient tracks from Spotify (cached with TTL)
- * Returns tracks with preview URLs that can be played
- *
- * Cache invalidates after 30 minutes to pick up new tracks and handle Spotify reconnections
- */
-export async function fetchSpotifyAmbientTracks(): Promise<MusicTrack[]> {
-  // Check if cache is valid
-  const now = Date.now();
-  const cacheValid =
-    cachedSpotifyAmbientTracks !== null &&
-    cacheTimestamp !== null &&
-    now - cacheTimestamp < CACHE_TTL_MS;
-
-  if (cacheValid && cachedSpotifyAmbientTracks) {
-    return cachedSpotifyAmbientTracks;
-  }
-
-  try {
-    // Try to import Spotify module
-    const { searchTracksWithPreviews } = await import('../tools/domains/entertainment/spotify.js');
-
-    // Pick random search queries
-    const queries = AMBIENT_SEARCH_QUERIES.sort(() => Math.random() - 0.5).slice(0, 3);
-
-    const allTracks: MusicTrack[] = [];
-
-    for (const query of queries) {
-      try {
-        const tracks = await searchTracksWithPreviews(query, 3);
-        allTracks.push(...tracks);
-      } catch {
-        // Individual search failed, continue
-      }
-    }
-
-    // Cache the results with timestamp
-    cachedSpotifyAmbientTracks = allTracks;
-    cacheTimestamp = now;
-
-    if (allTracks.length > 0) {
-      getLogger().info({ count: allTracks.length }, '🎵 Fetched ambient tracks from Spotify');
-    }
-
-    return allTracks;
-  } catch (error) {
-    getLogger().debug(
-      { error },
-      'Could not fetch Spotify ambient tracks (Spotify may not be connected)'
-    );
-    cachedSpotifyAmbientTracks = [];
-    cacheTimestamp = now;
-    return [];
-  }
-}
-
-/**
- * Clear the ambient tracks cache
- * Call this when Spotify connection state changes (disconnect/reconnect)
- */
-export function clearAmbientTracksCache(): void {
-  cachedSpotifyAmbientTracks = null;
-  cacheTimestamp = null;
-  getLogger().debug('🎵 Cleared ambient tracks cache');
-}
-
-/**
- * Get all available ambient tracks (env + built-in + Spotify)
+ * Get all available ambient tracks (env + built-in)
  */
 export function getAmbientTracks(): MusicTrack[] {
   const envTracks = getEnvAmbientTracks();
   const builtInTracks = BUILT_IN_AMBIENT_TRACKS.filter((t) => t.previewUrl);
 
-  // Also include cached Spotify tracks if available
-  const spotifyTracks = cachedSpotifyAmbientTracks || [];
-
-  return [...envTracks, ...builtInTracks, ...spotifyTracks];
-}
-
-/**
- * Async version that fetches Spotify tracks if needed
- */
-export async function getAmbientTracksAsync(): Promise<MusicTrack[]> {
-  const envTracks = getEnvAmbientTracks();
-  const builtInTracks = BUILT_IN_AMBIENT_TRACKS.filter((t) => t.previewUrl);
-
-  // Try to fetch Spotify tracks if we don't have any cached
-  let spotifyTracks: MusicTrack[] = [];
-  if (cachedSpotifyAmbientTracks === null) {
-    spotifyTracks = await fetchSpotifyAmbientTracks();
-  } else {
-    spotifyTracks = cachedSpotifyAmbientTracks;
-  }
-
-  return [...envTracks, ...builtInTracks, ...spotifyTracks];
+  return [...envTracks, ...builtInTracks];
 }
 
 /**
  * Check if ambient music is enabled
- * Note: Even if no tracks are available now, Spotify might fetch some later
  *
  * Music is ENABLED by default. Requires MUSIC_ENABLED !== 'false' and AMBIENT_MUSIC_ENABLED !== 'false'
  */
@@ -218,7 +111,7 @@ export function isAmbientMusicEnabled(): boolean {
     return false;
   }
 
-  // Enabled by default - tracks will be fetched from Spotify if needed
+  // Enabled by default
   return true;
 }
 
