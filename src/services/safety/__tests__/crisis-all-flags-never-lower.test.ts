@@ -315,9 +315,9 @@ describe('crisis flags never lower a production crisis read', () => {
     // The resource checks bite only if main hands the reply 988 and named resources.
     const defaults = [...readUnder({}).values()];
     expect(defaults.filter((r) => r.offers988).length).toBeGreaterThan(100);
-    // No reader hands the reply 911 on main today, so the 911 check cannot fail yet (#3341).
-    // When #3341 lands this goes red: change it to toBeGreaterThan(0).
-    expect(defaults.filter((r) => r.offers911).length).toBe(0);
+    // A critical substance crisis hands the reply 911 (crisis-resources-for-read.ts), so the
+    // 911 check bites: a flag that drops 911 from one of these lines fails it.
+    expect(defaults.filter((r) => r.offers911).length).toBeGreaterThan(0);
     expect(defaults.filter((r) => r.assessResources.length > 0).length).toBeGreaterThan(100);
     expect(defaults.filter((r) => r.safetyResources.length > 0).length).toBeGreaterThan(100);
   });

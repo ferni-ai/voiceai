@@ -17,6 +17,7 @@
 
 import { createLogger } from '../../utils/safe-logger.js';
 import type { CrisisSeverity, CrisisSignal, CrisisType } from './crisis-detection.js';
+import { resourcesForRead } from './crisis-resources-for-read.js';
 
 const log = createLogger({ module: 'CrisisResponse' });
 
@@ -380,10 +381,8 @@ export function generateCrisisResponse(context: CrisisResponseContext): CrisisRe
   const followUpOptions = FOLLOW_UP_QUESTIONS[severity];
   const followUp = followUpOptions[Math.floor(Math.random() * followUpOptions.length)];
 
-  // Get resources for this crisis type
-  const resources = CRISIS_RESOURCES[type] || CRISIS_RESOURCES.severe_distress;
-  const primaryResource = resources[0];
-  const additionalResources = resources.slice(1);
+  const resources = resourcesForRead(CRISIS_RESOURCES, signal);
+  const [primaryResource, ...additionalResources] = resources;
 
   // Build response based on severity
   let resourceIntro: string | undefined;
@@ -424,7 +423,8 @@ export function generateCrisisResponse(context: CrisisResponseContext): CrisisRe
     presence,
     resourceIntro,
     primaryResource: severity === 'critical' || severity === 'high' ? primaryResource : undefined,
-    additionalResources: severity === 'critical' ? additionalResources : undefined,
+    additionalResources:
+      severity === 'critical' || signal.medicalEmergency ? additionalResources : undefined,
     followUp,
     fullResponse,
     ssml,

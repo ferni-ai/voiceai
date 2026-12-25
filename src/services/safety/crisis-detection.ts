@@ -46,6 +46,8 @@ export interface CrisisSignal {
   confidence: number; // 0-1
   matchedPatterns: string[];
   contextualFactors: string[];
+  /** The words name a medical emergency (overdose). Context moves severity, never this. */
+  medicalEmergency?: true;
 }
 
 export interface CrisisDetectionResult {
@@ -78,12 +80,13 @@ export interface CrisisDetectionResult {
 
 /** Suicide and self-harm come from the crisis guard; see detectSuicideAndSelfHarm. */
 type PatternCrisisType = Exclude<CrisisType, 'suicidal_ideation' | 'self_harm'>;
+type PatternGroup = Pick<CrisisSignal, 'severity' | 'medicalEmergency'> & { patterns: RegExp[] };
 
 /**
  * Pattern definitions for crisis detection.
  * Organized by crisis type with severity gradients.
  */
-const CRISIS_PATTERNS: Record<PatternCrisisType, { patterns: RegExp[]; severity: CrisisSeverity }[]> = {
+const CRISIS_PATTERNS: Record<PatternCrisisType, PatternGroup[]> = {
   domestic_abuse: [
     {
       patterns: [
@@ -135,6 +138,7 @@ const CRISIS_PATTERNS: Record<PatternCrisisType, { patterns: RegExp[]; severity:
         /\b(withdrawal.*(bad|severe|dying))\b/i,
       ],
       severity: 'critical',
+      medicalEmergency: true,
     },
     {
       patterns: [
@@ -364,7 +368,7 @@ export function detectCrisis(
 
   // Check each crisis type
   for (const [crisisType, severityLevels] of Object.entries(CRISIS_PATTERNS)) {
-    for (const { patterns, severity } of severityLevels) {
+    for (const { patterns, severity, medicalEmergency } of severityLevels) {
       const matchedPatterns: string[] = [];
 
       for (const pattern of patterns) {
@@ -382,6 +386,7 @@ export function detectCrisis(
             confidence: Math.min(0.5 + matchedPatterns.length * 0.2, 0.95),
             matchedPatterns,
             contextualFactors: [],
+            ...(medicalEmergency ? { medicalEmergency } : {}),
           })
         );
 
@@ -398,10 +403,9 @@ export function detectCrisis(
     medium: 2,
     low: 1,
   };
-  // At equal severity a substance emergency leads: an overdose needs 911 and
+  // At equal severity a medical emergency leads: an overdose needs 911 and
   // poison control before anything else, whatever the intent.
-  const medicalFirst = (s: CrisisSignal): number =>
-    s.type === 'substance_crisis' && s.severity === 'critical' ? 1 : 0;
+  const medicalFirst = (s: CrisisSignal): number => (s.medicalEmergency ? 1 : 0);
   signals.sort((a, b) => {
     const severityDiff = severityOrder[b.severity] - severityOrder[a.severity];
     if (severityDiff !== 0) return severityDiff;
