@@ -220,7 +220,8 @@ async function cascadeForgetPersonMemories(
     firestore = await contactsDb();
     // Loaded here, not at the top: the routes that import this file don't need the memory stores
     ({ isSubjectNamed } = await import('../../memory/index.js'));
-  } catch {
+  } catch (err) {
+    log.warn({ error: String(err), userId }, 'Person memory cleanup could not start');
     return { dynamicFacts: 0, canonicalFacts: 0, userRelationships: 0, complete: false };
   }
 
