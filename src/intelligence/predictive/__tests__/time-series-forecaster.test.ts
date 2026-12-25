@@ -47,20 +47,72 @@ describe('TimeSeriesForecaster', () => {
     it('should return predictions after sufficient data', () => {
       const userId = 'test-forecast-user';
 
-      // Add enough data points (7+ required)
+      // Fixed, flat data (7+ points required). A flat series has no trend, so the
+      // forecast is the series value itself.
       for (let i = 0; i < 10; i++) {
         const date = new Date();
         date.setDate(date.getDate() - i);
-        recordObservation(userId, 'mood', 0.6 + Math.random() * 0.2, date);
+        recordObservation(userId, 'mood', 0.7, date);
       }
 
       const fc = forecast(userId, 'mood', new Date());
 
-      expect(fc.reliability).not.toBe('insufficient_data');
-      expect(fc.predictedValue).toBeGreaterThan(0);
-      expect(fc.predictedValue).toBeLessThan(1);
-      expect(fc.confidence.lower).toBeLessThanOrEqual(fc.predictedValue);
-      expect(fc.confidence.upper).toBeGreaterThanOrEqual(fc.predictedValue);
+      expect(fc.reliability).toBe('medium');
+      expect(fc.predictedValue).toBeCloseTo(0.7, 6);
+      expect(fc.components.level).toBeCloseTo(0.7, 6);
+      expect(fc.components.trend).toBeCloseTo(0, 6);
+      expect(fc.components.seasonality).toBe(1);
+      // No fitting error, so the band is the minimum error (0.05) at 95% (z = 1.96).
+      expect(fc.confidence.lower).toBeCloseTo(0.7 - 1.96 * 0.05, 6);
+      expect(fc.confidence.upper).toBeCloseTo(0.7 + 1.96 * 0.05, 6);
+    });
+
+    it('should cap the forecast at 1 when the trend overshoots the scale', () => {
+      const userId = 'test-forecast-overshoot-user';
+
+      // Values the old Math.random() data could produce (0.6 to 0.8): one low
+      // reading, then nine high ones. Smoothing carries the first jump forward as
+      // a trend, so the raw level ends above 1 and the forecast must be clamped.
+      const values = [0.6, 0.79, 0.79, 0.79, 0.79, 0.79, 0.79, 0.79, 0.79, 0.79];
+      values.forEach((value, i) => {
+        const date = new Date();
+        date.setDate(date.getDate() - i);
+        recordObservation(userId, 'mood', value, date);
+      });
+
+      const fc = forecast(userId, 'mood', new Date());
+
+      expect(fc.components.level).toBeGreaterThan(1); // this row reaches the clamp
+      expect(fc.predictedValue).toBe(1);
+      expect(fc.confidence.upper).toBe(1);
+      expect(fc.confidence.lower).toBeLessThan(1);
+    });
+
+    it('should add one day of trend per 24 hours ahead on a rising series, capped at 3 days', () => {
+      const userId = 'test-forecast-rising-user';
+
+      // Nine readings rising by 0.03 a day, oldest first. A straight line keeps the
+      // smoothed level on the last reading (0.54) and the trend at the daily step
+      // (0.03). Fewer than 10 points keeps the exact smoothing path, and fewer than
+      // 14 means no seasonal factor.
+      for (let i = 0; i < 9; i++) {
+        const date = new Date();
+        date.setDate(date.getDate() - (8 - i));
+        recordObservation(userId, 'mood', 0.3 + 0.03 * i, date);
+      }
+      const hoursFromNow = (hours: number) => new Date(Date.now() + hours * 60 * 60 * 1000);
+
+      const today = forecast(userId, 'mood', new Date());
+      const tomorrow = forecast(userId, 'mood', hoursFromNow(24));
+      const inFourDays = forecast(userId, 'mood', hoursFromNow(96));
+
+      expect(tomorrow.components.level).toBeCloseTo(0.54, 6);
+      expect(tomorrow.components.trend).toBeCloseTo(0.03, 6);
+      expect(tomorrow.components.seasonality).toBe(1);
+      expect(today.predictedValue).toBeCloseTo(0.54, 4);
+      expect(tomorrow.predictedValue).toBeCloseTo(0.54 + 0.03, 4);
+      // The trend effect stops growing after 72 hours.
+      expect(inFourDays.predictedValue).toBeCloseTo(0.54 + 3 * 0.03, 4);
     });
 
     it('should include seasonal components', () => {

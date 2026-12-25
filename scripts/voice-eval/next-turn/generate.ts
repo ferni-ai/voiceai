@@ -34,6 +34,8 @@ const ARMS: Record<string, string> = {
   lt: 'TURN_LENGTH=learned TURN_TEXTURE=learned',
   // Learned, plus room to answer when the turn needs substance (turn-substance.ts).
   adaptive: 'TURN_LENGTH=adaptive TURN_TEXTURE=learned',
+  // The reminder ends on the caller's words (caller-words-last.ts, #6063).
+  words: 'CALLER_WORDS_LAST=on',
 };
 const opts = parseArgs({ options: { out: { type: 'string' }, arm: { type: 'string' } } }).values;
 const arm = (opts.arm as string | undefined) ?? 'base';
@@ -52,6 +54,7 @@ const { lengthAdaptive, recentTurns } = await import('../../../src/agents/person
 const { substanceOf } = await import('../../../src/agents/personas/turn-substance.js');
 const { regexSignals } = await import('../../../src/agents/personas/turn-extras.js');
 const { callerMove } = await import('../../../src/agents/personas/turn-shape.js');
+const { withCallerWordsLast } = await import('../../../src/agents/personas/caller-words-last.js');
 
 type Turn = { who: 'caller' | 'friend'; text: string };
 type Moment = { id: string; context: Turn[]; names: { friend: string; caller: string } };
@@ -99,7 +102,7 @@ await pool(
       thinkingConfig: { thinkingLevel: 'MINIMAL' },
     };
     for (let attempt = 0; attempt < 3 && !done[m.id]; attempt++) {
-      const contents = contentsOf(m, shape.reminder);
+      const contents = contentsOf(m, withCallerWordsLast(shape.reminder, said));
       const reply = (await gemini(model, {
         systemInstruction: { parts: [{ text: system }] },
         contents,

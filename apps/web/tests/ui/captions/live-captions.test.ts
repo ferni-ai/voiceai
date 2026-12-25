@@ -189,7 +189,7 @@ describe('captions toggle', () => {
 
 describe('moment chip text', () => {
   it('lower-cases a sentence starter so it reads on from the label, but never a name', () => {
-    expect(continueAfterLabel('You started martial arts')).toBe('you started martial arts');
+    expect(continueAfterLabel('You started paper crafts')).toBe('you started paper crafts');
     expect(continueAfterLabel("You've been sleeping better")).toBe("you've been sleeping better");
     expect(continueAfterLabel('Your sister called')).toBe('your sister called');
     expect(continueAfterLabel('My favourite part')).toBe('my favourite part');
@@ -203,7 +203,7 @@ describe('moment chip text', () => {
       key: 'k',
       label: "I'll remember:",
       shortLabel: 'Noted:',
-      text: 'you started martial arts on Tuesdays',
+      text: 'you started paper crafts on Tuesdays',
     });
     // Fake layout: every character is 10px wide.
     Object.defineProperty(chip, 'scrollWidth', { get: () => (chip.textContent ?? '').length * 10 });
@@ -217,17 +217,17 @@ describe('moment chip text', () => {
 
   it('gives way label first: the short label keeps the whole fact', () => {
     const chip = chipAt(430); // full 500px, "Noted:" 420px
-    expect(parts(chip)).toEqual(['Noted:', 'you started martial arts on Tuesdays']);
+    expect(parts(chip)).toEqual(['Noted:', 'you started paper crafts on Tuesdays']);
     expect(chip.getAttribute('aria-label')).toBe(
-      "I'll remember: you started martial arts on Tuesdays"
+      "I'll remember: you started paper crafts on Tuesdays"
     );
   });
 
   it('then drops the label (dot stays) before cutting any of the fact', () => {
     const chip = chipAt(400); // "Noted:" still 420px; no label 360px
-    expect(parts(chip)).toEqual([undefined, 'you started martial arts on Tuesdays']);
+    expect(parts(chip)).toEqual([undefined, 'you started paper crafts on Tuesdays']);
     expect(chip.getAttribute('aria-label')).toBe(
-      "I'll remember: you started martial arts on Tuesdays"
+      "I'll remember: you started paper crafts on Tuesdays"
     );
   });
 
@@ -235,7 +235,7 @@ describe('moment chip text', () => {
     const chip = renderChip({
       key: 'k',
       label: "I'll remember:",
-      text: 'you started martial arts on Tuesdays',
+      text: 'you started paper crafts on Tuesdays',
     });
     // Fake layout: every character is 10px wide.
     Object.defineProperty(chip, 'scrollWidth', { get: () => (chip.textContent ?? '').length * 10 });
@@ -243,11 +243,11 @@ describe('moment chip text', () => {
     const body = chip.querySelector('.ferni-moment__text')?.textContent ?? '';
     expect(body.endsWith('…')).toBe(true);
     expect((chip.textContent ?? '').length * 10).toBeLessThanOrEqual(300);
-    expect('you started martial arts on Tuesdays'.startsWith(body.slice(0, -1))).toBe(true);
+    expect('you started paper crafts on Tuesdays'.startsWith(body.slice(0, -1))).toBe(true);
     expect(body).not.toMatch(/\s…$/);
     expect(body).not.toMatch(/\b(on|at|the|and)…$/);
     expect(chip.getAttribute('aria-label')).toBe(
-      "I'll remember: you started martial arts on Tuesdays"
+      "I'll remember: you started paper crafts on Tuesdays"
     );
   });
 
@@ -323,7 +323,7 @@ describe('live captions region', () => {
     enabled = false;
     window.dispatchEvent(
       new CustomEvent('ferni:backend-trust-signal', {
-        detail: { type: 'callback', title: 'Remember when', message: 'Martial arts on Tuesdays' },
+        detail: { type: 'callback', title: 'Remember when', message: 'Paper crafts on Tuesdays' },
       })
     );
     window.dispatchEvent(
@@ -360,14 +360,14 @@ describe('live captions region', () => {
         detail: {
           type: 'callback',
           title: 'Remember when',
-          message: 'You started martial arts on Tuesdays',
+          message: 'You started paper crafts on Tuesdays',
         },
       })
     );
     const chip = document.querySelector('.ferni-captions .ferni-moment');
     expect(chip?.querySelector('.ferni-moment__label')?.textContent).toBe("I'll remember:");
     expect(chip?.querySelector('.ferni-moment__text')?.textContent).toBe(
-      'you started martial arts on Tuesdays'
+      'you started paper crafts on Tuesdays'
     );
   });
 

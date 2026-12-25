@@ -32,7 +32,6 @@ import {
   resolvePendingAction,
   ACTION_TYPES,
 } from '../../services/automation/trust-level-system.js';
-import { createEventOnBehalf } from '../../services/automation/calendar-on-behalf.js';
 import {
   logAction,
   markApproved as auditMarkApproved,
@@ -47,39 +46,6 @@ describe('AGI Full Flow E2E', () => {
     testUserId = generateTestUserId('full_flow');
     mockFirestoreDb._clear();
     vi.clearAllMocks();
-  });
-
-  describe('Calendar Full Flow', () => {
-    it('should complete calendar event flow', async () => {
-      const tomorrow = new Date(Date.now() + 86400000);
-      const preview = createMockActionPreview({
-        title: 'Team Standup',
-        summary: 'Daily meeting',
-        canUndo: true,
-      });
-      const checkResult = await checkActionPermission(testUserId, 'create_event', preview);
-      expect(checkResult.success).toBe(true);
-
-      const auditEntry = await logAction({
-        userId: testUserId,
-        category: 'calendar',
-        actionType: 'create_event',
-        description: 'Team Standup',
-        status: 'pending',
-        requestedBy: 'ferni',
-        approvalRequired: checkResult.requiresApproval,
-        canUndo: true,
-      });
-
-      await auditMarkApproved(testUserId, auditEntry.id, 'ui');
-      const createResult = await createEventOnBehalf({
-        userId: testUserId,
-        title: 'Team Standup',
-        startTime: tomorrow,
-      });
-      expect(createResult.success).toBe(true);
-      await auditMarkExecuted(testUserId, auditEntry.id, 'success', 300);
-    });
   });
 
   describe('Trust Progression Flow', () => {

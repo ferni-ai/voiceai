@@ -9,6 +9,8 @@
  *
  * @module agents/cognition/dual-process/mind-paced-bridge
  */
+import { flagOn, type Env } from '../../../config/env-flag.js';
+import { spontaneousLineOr } from '../../../speech/spontaneous/index.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { type AsyncToolDispatcher } from './async-tool-dispatcher.js';
 import type { CallbackFusionResult } from './tool-partition.js';
@@ -62,6 +64,9 @@ export class MindPacedBridge {
   private readonly turnLatencyBudgetMs: number;
   private readonly now: () => number;
   private readonly dispatcher: AsyncToolDispatcher | null;
+  private readonly personaId?: string | (() => string | undefined);
+  private readonly grave?: () => boolean;
+  private readonly env?: Env;
 
   private currentTurn = 0;
   private callerSpeaking = false;
@@ -84,11 +89,35 @@ export class MindPacedBridge {
     readonly dispatcher?: AsyncToolDispatcher | null;
     readonly turnLatencyBudgetMs?: number;
     readonly now?: () => number;
+    readonly personaId?: string | (() => string | undefined);
+    /** Crisis risk or hard news on the call (sessionIsGrave): main's bridge line, not a persona filler. */
+    readonly grave?: () => boolean;
+    readonly env?: Env;
   }) {
     this.sessionId = opts.sessionId;
     this.dispatcher = opts.dispatcher ?? null;
     this.turnLatencyBudgetMs = opts.turnLatencyBudgetMs ?? DEFAULT_TURN_LATENCY_BUDGET_MS;
     this.now = opts.now ?? Date.now;
+    this.personaId = opts.personaId;
+    this.grave = opts.grave;
+    this.env = opts.env;
+  }
+
+  /** The persona bridge under HUMAN_SPONTANEOUS_SPEECH; main's line when off or grave. */
+  private resolveConvFillPhrase(): string {
+    const mainLine = (): string =>
+      CONVFILL_PHRASES[this.convFillCursor++ % CONVFILL_PHRASES.length]!;
+    if (!flagOn('HUMAN_SPONTANEOUS_SPEECH', this.env ?? process.env)) return mainLine();
+    const persona = this.personaId;
+    return spontaneousLineOr(
+      {
+        kind: 'mind_paced_bridge',
+        personaId: typeof persona === 'function' ? persona : () => persona,
+        sessionKey: this.sessionId,
+        grave: this.grave,
+      },
+      mainLine
+    );
   }
 
   /** Receives continuous background CoT/tool formulation segments without stalling speech. */
@@ -143,9 +172,7 @@ export class MindPacedBridge {
       this.counters.formulatedSegmentsDelivered++;
     } else {
       pacingMode = 'convfill_bridge';
-      utterance =
-        input.initialLeadIn?.trim() ||
-        CONVFILL_PHRASES[this.convFillCursor++ % CONVFILL_PHRASES.length]!;
+      utterance = input.initialLeadIn?.trim() || this.resolveConvFillPhrase();
       this.activeConvFill = true;
       this.counters.convFillBridgesEmitted++;
     }

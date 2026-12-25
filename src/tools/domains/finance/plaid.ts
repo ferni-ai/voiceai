@@ -16,6 +16,7 @@
 
 import { llm, log } from '@livekit/agents';
 import { getLogger } from '../../../utils/safe-logger.js';
+import { retry } from '../../../utils/async.js';
 import { z } from 'zod';
 
 import { getToolDescription } from '../../utils/tool-descriptions.js';
@@ -113,65 +114,26 @@ interface PlaidBalanceResponse {
 // RETRY UTILITY
 // ============================================================================
 
-interface RetryOptions {
-  maxRetries?: number;
-  baseDelayMs?: number;
-  maxDelayMs?: number;
-  retryableStatuses?: number[];
-}
-
-const DEFAULT_RETRY_OPTIONS: Required<RetryOptions> = {
-  maxRetries: 3,
-  baseDelayMs: 500,
-  maxDelayMs: 5000,
-  retryableStatuses: [408, 429, 500, 502, 503, 504],
-};
-
 /**
- * Execute a function with exponential backoff retry logic
+ * Run `fn` up to `maxAttempts` times, 500 ms then 1 s apart (at most 5 s).
+ * Every thrown error is retried: a non-retryable Plaid answer returns an
+ * outcome instead of throwing, so what throws is a network failure, a timeout
+ * or one of the retryable statuses (408, 429, 5xx).
  */
-async function withRetry<T>(fn: () => Promise<T>, options: RetryOptions = {}): Promise<T> {
-  const opts = { ...DEFAULT_RETRY_OPTIONS, ...options };
-  let lastError: Error | null = null;
-
-  for (let attempt = 0; attempt < opts.maxRetries; attempt++) {
-    try {
-      return await fn();
-    } catch (error) {
-      lastError = error instanceof Error ? error : new Error(String(error));
-
-      // Check if we should retry
-      const isRetryable =
-        error instanceof Error &&
-        (error.name === 'AbortError' || error.message.includes('timeout'));
-
-      if (!isRetryable && attempt === opts.maxRetries - 1) {
-        throw lastError;
-      }
-
-      // Calculate delay with exponential backoff + jitter
-      const delay = Math.min(
-        opts.baseDelayMs * Math.pow(2, attempt) + Math.random() * 100,
-        opts.maxDelayMs
-      );
-
+async function withRetry<T>(fn: () => Promise<T>, maxAttempts: number): Promise<T> {
+  return retry(fn, {
+    maxRetries: maxAttempts - 1,
+    initialDelay: 500,
+    maxDelay: 5000,
+    jitter: false,
+    shouldRetry: () => true,
+    onRetry: (error, attempt, delayMs) => {
       getLogger().warn(
-        {
-          attempt: attempt + 1,
-          maxRetries: opts.maxRetries,
-          delayMs: delay,
-          error: lastError.message,
-        },
+        { attempt, maxRetries: maxAttempts, delayMs, error: error.message },
         'Retrying after error'
       );
-
-      await new Promise<void>((resolve) => {
-        setTimeout(resolve, delay);
-      });
-    }
-  }
-
-  throw lastError;
+    },
+  });
 }
 
 // ============================================================================
@@ -200,50 +162,47 @@ async function plaidRequest<T>(
   }
 
   try {
-    return await withRetry(
-      async () => {
-        const response = await fetch(`${PLAID_BASE_URL}${endpoint}`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            client_id: PLAID_CLIENT_ID,
-            secret: PLAID_SECRET,
-            ...body,
-          }),
-          signal: AbortSignal.timeout(15000),
-        });
+    return await withRetry(async () => {
+      const response = await fetch(`${PLAID_BASE_URL}${endpoint}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          client_id: PLAID_CLIENT_ID,
+          secret: PLAID_SECRET,
+          ...body,
+        }),
+        signal: AbortSignal.timeout(15000),
+      });
 
-        if (!response.ok) {
-          const error = (await response.json().catch(() => ({}))) as {
-            error_message?: string;
-            error_code?: string;
-          };
+      if (!response.ok) {
+        const error = (await response.json().catch(() => ({}))) as {
+          error_message?: string;
+          error_code?: string;
+        };
 
-          // Check if this is a retryable error
-          const retryableStatuses = [408, 429, 500, 502, 503, 504];
-          if (retryableStatuses.includes(response.status)) {
-            throw new Error(`Retryable error: ${response.status} - ${error.error_message}`);
-          }
-
-          getLogger().error(
-            {
-              endpoint,
-              status: response.status,
-              error_code: error.error_code,
-              error_message: error.error_message,
-            },
-            'Plaid API error (non-retryable)'
-          );
-          const reauth = error.error_code === 'ITEM_LOGIN_REQUIRED';
-          return { outcome: reauth ? 'needs_reauth' : 'unreachable' } as const;
+        // Check if this is a retryable error
+        const retryableStatuses = [408, 429, 500, 502, 503, 504];
+        if (retryableStatuses.includes(response.status)) {
+          throw new Error(`Retryable error: ${response.status} - ${error.error_message}`);
         }
 
-        return { outcome: 'data', data: (await response.json()) as T } as const;
-      },
-      { maxRetries: 3, baseDelayMs: 500 }
-    );
+        getLogger().error(
+          {
+            endpoint,
+            status: response.status,
+            error_code: error.error_code,
+            error_message: error.error_message,
+          },
+          'Plaid API error (non-retryable)'
+        );
+        const reauth = error.error_code === 'ITEM_LOGIN_REQUIRED';
+        return { outcome: reauth ? 'needs_reauth' : 'unreachable' } as const;
+      }
+
+      return { outcome: 'data', data: (await response.json()) as T } as const;
+    }, 3);
   } catch (error) {
     getLogger().error({ endpoint, error }, 'Plaid request failed after retries');
     return { outcome: 'unreachable' };

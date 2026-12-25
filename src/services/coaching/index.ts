@@ -108,7 +108,7 @@ const log = createLogger({ module: 'Coaching' });
  */
 export function getCoachingContextForLLM(
   userId: string,
-  options?: { currentPersona?: PersonaId; userMessage?: string }
+  options?: { currentPersona?: PersonaId; userMessage?: string; omitQuestionPrompts?: boolean }
 ): string | null {
   const parts: string[] = [];
 
@@ -190,10 +190,12 @@ export function getCoachingContextForLLM(
 
   // Add Socratic questioning context (always useful)
   if (options?.userMessage) {
-    const socraticContext = buildSocraticContext(options.userMessage);
-    if (socraticContext) {
-      parts.push('');
-      parts.push(socraticContext);
+    if (!options.omitQuestionPrompts) {
+      const socraticContext = buildSocraticContext(options.userMessage);
+      if (socraticContext) {
+        parts.push('');
+        parts.push(socraticContext);
+      }
     }
 
     // Check for cognitive distortions
@@ -206,7 +208,7 @@ export function getCoachingContextForLLM(
   }
 
   // Check if there's a goal needing check-in
-  const checkIn = getGoalToCheckIn(userId);
+  const checkIn = options?.omitQuestionPrompts ? null : getGoalToCheckIn(userId);
   if (checkIn) {
     parts.push('');
     parts.push('[📋 GOAL CHECK-IN OPPORTUNITY]');

@@ -1,14 +1,10 @@
 /**
  * Memory keeps what the caller asserts, not what they ask.
  *
- * Seth's prod call (2026-10-12): Peter asked "How did those contracts end
- * up?" (a mishearing from an earlier call), Seth said "What contracts?", and
- * the entity "Contracts" was stored a minute later from that very question.
- * The same call stored "Freddy (person)" from "How are you doing, Freddy?"
- * (Ferni misheard), "User's home" from "Do you know where I live?" and "Check
- * the weather" from "Could you check the weather?". Both per-turn extractors
- * (entity capture and deep extraction) read only the caller's lines, so the
- * junk came from the caller's own questions.
+ * A question isn't a fact: "What contracts?", asked about something the agent misheard,
+ * used to be stored as the entity "Contracts", and "Could you check the weather?" as the
+ * plan "Check the weather". Both per-turn extractors (entity capture and deep extraction)
+ * read only the caller's lines, so the junk came from the caller's own questions.
  *
  * With CALLER_ASSERTED_MEMORY=on, the extractors read the caller's lines
  * without their questions, and the after-call summary is told to keep only
@@ -25,6 +21,7 @@ import {
   isTeammateTalk,
   namesTeammateOnCall,
 } from '../utils/teammate-talk.js';
+import { containsContactData } from './domain/contact-data.js';
 import { CALLER_PROVENANCE, contentWords } from './recall/session-recall.js';
 
 export { CALLER_PROVENANCE };
@@ -98,7 +95,7 @@ let fillers: Set<string> | undefined;
 const fillerLemmas = (): Set<string> => (fillers ??= new Set([...NOT_THE_TOPIC].map(lemma)));
 
 /** The same word, give or take an ending ("plan", "planning"; "interview", "interviews"). */
-function sameWord(a: string, b: string): boolean {
+export function sameWord(a: string, b: string): boolean {
   const [x, y] = [lemma(a), lemma(b)];
   return x === y || (FAMILY.get(x) ?? x) === (FAMILY.get(y) ?? y);
 }
@@ -169,6 +166,24 @@ function backedBy(item: string, said: readonly string[]): boolean {
   return words.length > 0 && words.every((w) => said.some((s) => sameWord(w, s)));
 }
 
+/** Words of the caller's own a mostly-theirs key point needs: one shared word proves nothing. */
+const MIN_OWN_WORDS = 2;
+
+/**
+ * At least half of `item`'s topic words, and two or more, are in `said`. For a key point the
+ * model wrote (KEY_POINTS_MOSTLY_CALLER): it paraphrases ("pick up" for "get her"), and
+ * Ferni's own question often says the topic first, so asking for every word emptied the key
+ * points of many summaries. A point holding a phone number or email address stays out: the
+ * next greeting may say it aloud.
+ */
+function mostlyBackedBy(item: string, said: readonly string[]): boolean {
+  if (containsContactData(item)) return false;
+  if (backedBy(item, said)) return true; // all theirs, even one word ("Gardening")
+  const words = [...new Set(topicWordsOf(item))];
+  const own = words.filter((w) => said.some((s) => sameWord(w, s))).length;
+  return own >= MIN_OWN_WORDS && own * 2 >= words.length;
+}
+
 /**
  * True when the caller's own lines back `item` up: every word it is about is one they
  * said (callerWords), give or take an ending. One added detail is enough to refuse it.
@@ -231,7 +246,8 @@ export function withCallerProvenance<T extends ProvenanceSummary>(
   summary: T,
   turns: readonly Turn[],
   fields: ReadonlyArray<(typeof PROVENANCE_FIELDS)[number]> = PROVENANCE_FIELDS,
-  env: Env = process.env
+  env: Env = process.env,
+  keyPointBacked: typeof backedBy = backedBy
 ): T & Pick<ProvenanceSummary, 'assistantRaisedItems' | 'callerProvenance'> {
   const said = callerWords(turns);
   const raisedWords = turns
@@ -252,7 +268,8 @@ export function withCallerProvenance<T extends ProvenanceSummary>(
       }
       // "Did you ever talk to Jordan about those plans?": a teammate, not their life
       const theirs = THREAD_FIELDS.has(field)
-        ? backedBy(item, said) && !(teammate && isTeammateTalk(item))
+        ? (field === 'keyPoints' ? keyPointBacked : backedBy)(item, said) &&
+          !(teammate && isTeammateTalk(item))
         : !fromTheirSide(item, said, raisedWords);
       if (!theirs) raised.add(item);
       return theirs;
@@ -261,6 +278,20 @@ export function withCallerProvenance<T extends ProvenanceSummary>(
   }
   if (raised.size > 0) out.assistantRaisedItems = [...raised];
   return out;
+}
+
+/**
+ * withCallerProvenance for a summary the model wrote. With KEY_POINTS_MOSTLY_CALLER its key
+ * points need only be mostly the caller's (mostlyBackedBy). Threads and follow-ups still need
+ * every word, and so do extracted key points, which can be Ferni's own sentences.
+ */
+export function withModelSummaryProvenance<T extends ProvenanceSummary>(
+  summary: T,
+  turns: readonly Turn[],
+  env: Env = process.env
+): ReturnType<typeof withCallerProvenance<T>> {
+  const backed = flagOn('KEY_POINTS_MOSTLY_CALLER', env) ? mostlyBackedBy : backedBy;
+  return withCallerProvenance(summary, turns, PROVENANCE_FIELDS, env, backed);
 }
 
 /** The items that didn't come from the assistant's side of the call (raisedByAssistant). */
