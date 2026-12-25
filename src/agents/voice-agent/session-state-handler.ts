@@ -19,11 +19,7 @@ import {
 } from './music-handler.js';
 import { getActiveListeningEngine } from '../../conversation/active-listening/index.js';
 import { recordSilence } from '../../intelligence/index.js';
-import {
-  playAmbientMusicDuringSilence,
-  stopAmbientMusic,
-  type SilenceContext,
-} from '../../personas/index.js';
+import { stopAmbientMusic, type SilenceContext } from '../../personas/index.js';
 import { promptMode } from '../personas/prompt-loader.js';
 import type { PersonaConfig } from '../../personas/index.js';
 import {
@@ -575,17 +571,6 @@ export function setupSessionStateHandlers(ctx: SessionStateContext): SessionStat
             void sayWithInterruptAwareness(silenceInstructions.fallback, {
               allowInterruptions: true,
             });
-          }
-
-          if (silenceInstructions.type === 'music_offering') {
-            setTimeout(() => {
-              fireAndForget(async () => {
-                const musicStarted = await playAmbientMusicDuringSilence();
-                if (musicStarted) {
-                  diag.state('Started ambient music during silence');
-                }
-              }, 'play-ambient-music-during-silence');
-            }, 3000);
           }
         }, 'llm-driven-silence-response');
 

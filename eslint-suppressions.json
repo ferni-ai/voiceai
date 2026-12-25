@@ -26,7 +26,7 @@
   },
   "src/agents/multi-agent/call-session.ts": {
     "ferni/no-env-flag-compare": {
-      "count": 2
+      "count": 1
     }
   },
   "src/agents/multi-agent/live-call-behaviors.ts": {
@@ -168,7 +168,7 @@
   },
   "src/agents/voice-agent-entry/session-creator.ts": {
     "ferni/no-env-flag-compare": {
-      "count": 2
+      "count": 1
     }
   },
   "src/agents/voice-agent/audio-processor.ts": {
@@ -242,9 +242,6 @@
   "src/audio/ambient-music.ts": {
     "ferni/no-spoken-ellipsis": {
       "count": 15
-    },
-    "no-useless-assignment": {
-      "count": 1
     }
   },
   "src/audio/dj-speech-engine.ts": {
@@ -465,11 +462,6 @@
       "count": 1
     }
   },
-  "src/personas/entrances/hardcoded-entrance-configs.ts": {
-    "ferni/no-spoken-ellipsis": {
-      "count": 13
-    }
-  },
   "src/personas/behaviors.ts": {
     "ferni/no-spoken-ellipsis": {
       "count": 12
@@ -508,6 +500,11 @@
   "src/personas/easter-eggs.ts": {
     "ferni/no-spoken-ellipsis": {
       "count": 3
+    }
+  },
+  "src/personas/entrances/hardcoded-entrance-configs.ts": {
+    "ferni/no-spoken-ellipsis": {
+      "count": 13
     }
   },
   "src/personas/greetings.ts": {
@@ -562,11 +559,6 @@
   },
   "src/services/coaching/goal-tracking.ts": {
     "no-useless-assignment": {
-      "count": 1
-    }
-  },
-  "src/services/communication/intelligence-publisher.ts": {
-    "ferni/no-env-flag-compare": {
       "count": 1
     }
   },

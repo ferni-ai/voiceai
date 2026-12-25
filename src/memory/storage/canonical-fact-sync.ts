@@ -32,7 +32,14 @@ interface TargetFactMatch {
   valueKey: string;
 }
 
-function buildTargets(entries: ReadonlyArray<{ id: string; data: Record<string, unknown> }>): {
+/** A stored fact to find the claims of; from dynamic_facts unless `collection` says otherwise. */
+interface SourceFact {
+  id: string;
+  data: Record<string, unknown>;
+  collection?: string;
+}
+
+function buildTargets(entries: readonly SourceFact[]): {
   idSet: Set<string>;
   sourceRefSet: Set<string>;
   targets: TargetFactMatch[];
@@ -42,12 +49,12 @@ function buildTargets(entries: ReadonlyArray<{ id: string; data: Record<string, 
   const targets: TargetFactMatch[] = [];
   for (const e of entries) {
     idSet.add(e.id);
-    sourceRefSet.add(`dynamic_facts:${e.id}`);
+    sourceRefSet.add(`${e.collection ?? 'dynamic_facts'}:${e.id}`);
     const val = norm(e.data.value);
     if (val) {
       targets.push({
         id: e.id,
-        subjectKey: normalizeSubjectKey(e.data.entityName ?? e.data.subjectId),
+        subjectKey: normalizeSubjectKey(e.data.entityName ?? e.data.subjectId ?? e.data.subject),
         valueKey: val,
       });
     }
@@ -106,7 +113,7 @@ export interface CanonicalMatch {
  */
 export async function findMatchingCanonicalDocsInCollection(
   col: FirebaseFirestore.CollectionReference | null,
-  entries: ReadonlyArray<{ id: string; data: Record<string, unknown> }>,
+  entries: readonly SourceFact[],
   scanCap: number = CANONICAL_MATCH_SCAN_CAP
 ): Promise<CanonicalMatch> {
   if (!col || entries.length === 0) return { matches: [], complete: true };

@@ -14,7 +14,7 @@
  */
 
 import { z } from 'zod';
-import { llm } from '@livekit/agents';
+import { defineTool } from '../../ports/tool-factory.js';
 import { createDomainExport } from '../../registry/loader.js';
 import type { ToolDefinition, ToolContext, Tool } from '../../registry/types.js';
 import { getLogger } from '../../../utils/safe-logger.js';
@@ -41,7 +41,7 @@ const getAmbientContextDef: ToolDefinition = {
   tags: ['awareness', 'ambient', 'location', 'context', 'better-than-human'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: getToolDescription('getAmbientContext'),
       parameters: z.object({}),
       execute: async () => {
@@ -109,7 +109,7 @@ const suggestNudgeDef: ToolDefinition = {
   tags: ['awareness', 'ambient', 'nudge', 'proactive', 'better-than-human'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: getToolDescription('suggestNudge'),
       parameters: z.object({
         nudgeType: z
@@ -176,7 +176,7 @@ const setQuietHoursDef: ToolDefinition = {
   tags: ['awareness', 'ambient', 'settings', 'quiet-hours'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: getToolDescription('setQuietHours'),
       parameters: z.object({
         startTime: z.string().describe('Start time in HH:MM format (24-hour), e.g., "22:00"'),
@@ -240,7 +240,7 @@ const getAmbientPreferencesDef: ToolDefinition = {
   tags: ['awareness', 'ambient', 'settings', 'preferences'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: getToolDescription('getAmbientPreferences'),
       parameters: z.object({}),
       execute: async () => {
@@ -290,7 +290,7 @@ const toggleAmbientModeDef: ToolDefinition = {
   tags: ['awareness', 'ambient', 'settings', 'toggle'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: getToolDescription('toggleAmbientMode'),
       parameters: z.object({
         enabled: z.boolean().describe('Whether to enable (true) or disable (false) ambient mode'),
@@ -333,7 +333,7 @@ const getSeasonalAwarenessDef: ToolDefinition = {
   tags: ['awareness', 'seasonal', 'better-than-human', 'cycles'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: getToolDescription('getSeasonalAwareness'),
       parameters: z.object({}),
       execute: async () => {
@@ -364,7 +364,7 @@ const getEnergyWaveAwarenessDef: ToolDefinition = {
   tags: ['awareness', 'energy', 'better-than-human', 'patterns'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: getToolDescription('getEnergyWaveAwareness'),
       parameters: z.object({}),
       execute: async () => {
@@ -398,7 +398,7 @@ const getFullAmbientIntelligenceDef: ToolDefinition = {
   tags: ['awareness', 'ambient', 'better-than-human', 'comprehensive'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: getToolDescription('getFullAmbientIntelligence'),
       parameters: z.object({}),
       execute: async () => {

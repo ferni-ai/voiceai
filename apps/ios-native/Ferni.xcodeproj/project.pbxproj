@@ -22,6 +22,7 @@
 		27464AAE3E6286E2D651309D /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8C71781BAD997D314C08864 /* HomeView.swift */; };
 		27489AEE1F26809159E3F686 /* ActionButtonMemoIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3FFAB61639655B123A1FBBB /* ActionButtonMemoIntent.swift */; };
 		27BF188C5328F878697887B9 /* PlayArcadeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32E273FA7EDF66DB14F69DF2 /* PlayArcadeView.swift */; };
+		2FA738067335FDCA637BE147 /* PendingActionSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E7F53DB393A939323E69FFA /* PendingActionSheet.swift */; };
 		2FD49FFFD4A0F9F9441CB534 /* FerniLive.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = FE8F191561C68141BA565BFB /* FerniLive.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		31AE32DC86824C9E5E1DAFEB /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = F5DA2EFBCED4FF730752F95D /* GoogleService-Info.plist */; };
 		31F632ADB54A7A847F84F5BC /* SensorPackGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F571ED13BB8EBA87D369DB7 /* SensorPackGate.swift */; };
@@ -97,6 +98,7 @@
 		DA508231BAC73A0C503073A2 /* FerniSceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 148438D4C1E42EF27B5A09AC /* FerniSceneDelegate.swift */; };
 		DE233F98A04E5A1FDC02357F /* ConsentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DCF77EDAD7EEA904F8C2796 /* ConsentView.swift */; };
 		E094C588E3F4D4ECCDC656EC /* NextStepTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3751457DBC4CF962D924D247 /* NextStepTests.swift */; };
+		E228791A895C7B037058E2F4 /* BreathingSanctuaryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1854F08009FB93EE2915AA2D /* BreathingSanctuaryView.swift */; };
 		E264DB68385FB7094C895AAE /* FerniDesign in Frameworks */ = {isa = PBXBuildFile; productRef = 129CF5787F87ED1DCDD384F0 /* FerniDesign */; };
 		E391C436C8BCB997D029137B /* SignInView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1A0BAF754F74FF65D6ADCFC /* SignInView.swift */; };
 		E67FBA51E487A86BF76A408A /* ReportSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0BB2FE484F27D7679C79CD7 /* ReportSheet.swift */; };
@@ -203,6 +205,7 @@
 		02CC2476B0294D4796003A93 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		03F678B752992C142D10FE5E /* AudioRoutePicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioRoutePicker.swift; sourceTree = "<group>"; };
 		0CC5DFCDE2A4B444E3ABC8AA /* AppModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModelTests.swift; sourceTree = "<group>"; };
+		0E7F53DB393A939323E69FFA /* PendingActionSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PendingActionSheet.swift; sourceTree = "<group>"; };
 		0F086DF8C257F87FC0940C6A /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		0F676A2B246FC1C4FCEBBA72 /* StandaloneVoiceCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StandaloneVoiceCapture.swift; sourceTree = "<group>"; };
 		11FDA5291FC8DC44795FF59E /* ClosedLoopsCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClosedLoopsCardView.swift; sourceTree = "<group>"; };
@@ -212,6 +215,7 @@
 		15418FA6D6693B28961C02AC /* handoff-to-ferni.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = "handoff-to-ferni.mp3"; sourceTree = "<group>"; };
 		16DC12513C246C8F5E7CD98F /* PushTagFilter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushTagFilter.swift; sourceTree = "<group>"; };
 		175D63C93899C628033FCCA8 /* CrashReporting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrashReporting.swift; sourceTree = "<group>"; };
+		1854F08009FB93EE2915AA2D /* BreathingSanctuaryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BreathingSanctuaryView.swift; sourceTree = "<group>"; };
 		1AA352150CE2DBF9E6254A20 /* TalkOnPhoneIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TalkOnPhoneIntent.swift; sourceTree = "<group>"; };
 		226B4915E8A70F4DAB1B6B4A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		2798E3DCEAF0BE36DB796E26 /* handoff-to-alex.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = "handoff-to-alex.mp3"; sourceTree = "<group>"; };
@@ -453,6 +457,7 @@
 				B2E5AD7633B39DC0C04AD71C /* AppModel+SystemHandlers.swift */,
 				0F086DF8C257F87FC0940C6A /* Assets.xcassets */,
 				03F678B752992C142D10FE5E /* AudioRoutePicker.swift */,
+				1854F08009FB93EE2915AA2D /* BreathingSanctuaryView.swift */,
 				49306E5B24BD5C520DBE56ED /* CallFeedback.swift */,
 				346AABA0EB545D4C92B2D8CD /* CallViews.swift */,
 				2DA4BC7C1EABDFAE3445A318 /* CarPlaySceneDelegate.swift */,
@@ -473,6 +478,7 @@
 				4E67B08698448132C9E2AE39 /* MemoryViews.swift */,
 				314CF4DEF139B4B6126A1C63 /* NextStepViews.swift */,
 				58E0556D7156242BE3423D87 /* Notifications.swift */,
+				0E7F53DB393A939323E69FFA /* PendingActionSheet.swift */,
 				32E273FA7EDF66DB14F69DF2 /* PlayArcadeView.swift */,
 				6E03179CE3B27FFC7725A9D9 /* PlayRitualIntents.swift */,
 				5AD38D2B9D4B058185D7CF84 /* PrivacyInfo.xcprivacy */,
@@ -845,6 +851,7 @@
 				27489AEE1F26809159E3F686 /* ActionButtonMemoIntent.swift in Sources */,
 				DA3D39058FF8BA46F615D811 /* AppModel+SystemHandlers.swift in Sources */,
 				A6EC64BC0F35C99AB84B8055 /* AudioRoutePicker.swift in Sources */,
+				E228791A895C7B037058E2F4 /* BreathingSanctuaryView.swift in Sources */,
 				CFB4A2A20FF174CCCBC95045 /* CallFeedback.swift in Sources */,
 				C435486396F2129429050CC0 /* CallKitPushKitBridge.swift in Sources */,
 				B0B567B29058A9FEF290836E /* CallViews.swift in Sources */,
@@ -870,6 +877,7 @@
 				73E420E1A1EF13C436B2D8A6 /* MuteCallIntent.swift in Sources */,
 				BCE90CE9171EFACA00BD18DE /* NextStepViews.swift in Sources */,
 				8008F255B971A496A174CC6F /* Notifications.swift in Sources */,
+				2FA738067335FDCA637BE147 /* PendingActionSheet.swift in Sources */,
 				27BF188C5328F878697887B9 /* PlayArcadeView.swift in Sources */,
 				8EBE4548F7B73188A177CB2A /* PlayRitualIntents.swift in Sources */,
 				E67FBA51E487A86BF76A408A /* ReportSheet.swift in Sources */,
@@ -1003,6 +1011,7 @@
 				IOS_HOME_CARDS = NO;
 				IOS_LIVING_CRAFT = NO;
 				IOS_LOCAL_DUCK = NO;
+				IOS_NATIVE_APPROVALS = NO;
 				IOS_PLAY_DELIGHT = NO;
 				IOS_SENSOR_PACK = NO;
 				IOS_SPATIAL_POSE = NO;
@@ -1349,6 +1358,7 @@
 				IOS_HOME_CARDS = NO;
 				IOS_LIVING_CRAFT = NO;
 				IOS_LOCAL_DUCK = NO;
+				IOS_NATIVE_APPROVALS = NO;
 				IOS_PLAY_DELIGHT = NO;
 				IOS_SENSOR_PACK = NO;
 				IOS_SPATIAL_POSE = NO;

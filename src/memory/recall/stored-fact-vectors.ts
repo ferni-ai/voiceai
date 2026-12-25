@@ -23,6 +23,7 @@
 import { flagOn } from '../../config/env-flag.js';
 import { withTimeout } from '../../utils/async.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import type { FactVectorStore } from '../ports/fact-vector-store.js';
 import {
   factId,
   loadRecallSnapshot,
@@ -65,6 +66,8 @@ export interface VectorRecallStore extends RecallStore {
     queryVector: number[],
     k: number
   ) => Promise<Array<Record<string, unknown>>>;
+  /** The one store's own vectors (ONE_STORE_VECTORS); undefined without a database. */
+  factVectors?: () => FactVectorStore | undefined;
 }
 
 /** A fact as one line to embed: "Biscuit breed: golden retriever". */
@@ -163,6 +166,8 @@ export function createStoredVectors(
 
   /** The call's claims, noting the newest stored vectors under the text each claim reads as. */
   const loadClaims = async (u: string): Promise<RawCanonicalFactDoc[]> => {
+    // Shadow only counts the claims: the old documents are not read a second time for them
+    if (memoryOneStoreMode() !== 'on') return base.canonicalFacts!(u);
     const [raw, docs] = await Promise.all([
       base.canonicalFacts!(u),
       base.facts(u).catch((error: unknown) => {
@@ -171,7 +176,6 @@ export function createStoredVectors(
       }),
     ]);
     const byDoc = claimsBySourceDoc(raw);
-    if (memoryOneStoreMode() !== 'on') return raw;
     claims = byDoc;
     for (const d of docs) {
       const vector = (await vectorsOf([d])).get(storedFactText(d));

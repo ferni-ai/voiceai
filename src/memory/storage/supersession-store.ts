@@ -6,6 +6,7 @@
  */
 import { cleanForFirestore, getFirestoreDb } from '../../utils/firestore-utils.js';
 import type { SupersessionStore } from '../dynamic/fact-supersession.js';
+import { closeInOneStore } from './close-in-one-store.js';
 
 /** bogle_users/{uid}/dynamic_facts, and the cursor in bogle_users/{uid}/memory_state/supersession. */
 export const firestoreSupersessionStore: SupersessionStore = {
@@ -45,6 +46,7 @@ export const firestoreSupersessionStore: SupersessionStore = {
       batch.update(facts.doc(m.id), cleanForFirestore(data));
     }
     await batch.commit();
+    await closeInOneStore(userId, marks, at);
   },
   async cursor(userId) {
     const db = getFirestoreDb();

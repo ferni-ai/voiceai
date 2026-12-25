@@ -82,7 +82,8 @@ export function episodesOf(calls: readonly EpisodeCall[]): Episode[] {
   return out;
 }
 
-function ago(at: string, now: number): string {
+/** "yesterday", "12 days ago". */
+export function ago(at: string, now: number): string {
   const days = Math.floor((now - Date.parse(at)) / 86_400_000);
   if (!Number.isFinite(days) || days < 1) return 'earlier today';
   return days === 1 ? 'yesterday' : `${days} days ago`;

@@ -27,6 +27,7 @@ import { personFlagOn } from '../../config/person-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { inCallersWords } from '../domain/fact-source.js';
 import { buildProvenanceSpan, type ProvenanceSpan } from '../domain/provenance.js';
+import { nameSlug } from '../domain/subject-id.js';
 import { isSingleValued, type FactAttribute } from '../facts/fact.js';
 import { proposeFact, type FactProposal, type ProposeResult } from './memory-writer.js';
 
@@ -40,20 +41,12 @@ export type MappedFact =
 const MAX_PER_RUN = 40;
 const SAFE = /[^\w:.@+-]/g;
 const key = (s: string): string => s.replace(SAFE, '_').slice(0, 200);
-const ascii = (s: string): string =>
-  s
-    .normalize('NFKD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 80);
 const SELF = new Set(['user', 'self', 'me', 'caller', 'i']);
 const nameKey = (name: string): string => name.trim().toLowerCase();
-/** 'self', or `${kind}:${ascii name}`; null when nothing usable is left. */
-function subjectOf(name: string, kind: string): string | null {
+/** 'self', or `${kind}:${name}` (domain/subject-id.ts); null when nothing usable is left. */
+function subjectOf(name: string, kind: string, env?: Env): string | null {
   if (SELF.has(nameKey(name))) return 'self';
-  const slug = ascii(name);
+  const slug = nameSlug(name, env);
   return slug ? `${kind}:${slug}` : null;
 }
 const noop = (reason: string): MappedFact => ({ op: 'noop', reason });
@@ -161,7 +154,7 @@ export function mapDynamicFact(
   // ONE_STORE_FIDELITY: an event is kept as event_state (legacy recall serves events too)
   const fidelity = flagOn('ONE_STORE_FIDELITY', env);
   if (factType === 'event' && !fidelity) return noop('event');
-  const subjectId = subjectOf(entityName, 'entity');
+  const subjectId = subjectOf(entityName, 'entity', env);
   if (!subjectId) return noop('subject');
   const slot = rawKey.toLowerCase().replace(/[^a-z0-9]+/g, '_');
   let attribute = attributeFor(slot, factType);

@@ -273,7 +273,6 @@
   "src/services/custom-agent/custom-agent-persistence-service.ts -> src/utils/firestore-utils.ts",
   "src/services/custom-agent/custom-agent-runtime-service.ts -> src/utils/firestore-utils.ts",
   "src/services/email/email-intelligence-store.ts -> src/utils/firestore-utils.ts",
-  "src/services/engagement/daily-challenges.ts -> src/utils/firestore-utils.ts",
   "src/services/engagement/daily-rituals.ts -> src/utils/firestore-utils.ts",
   "src/services/engagement/engagement-notification-service.ts -> src/services/persistence/index.ts",
   "src/services/engagement/engagement-notification-service.ts -> src/services/stores/productivity-store.ts",
@@ -308,7 +307,6 @@
   "src/services/memory/voice-conversation-memory.ts -> src/utils/firebase-admin-app.ts",
   "src/services/memory/voice-conversation-memory.ts -> src/utils/firestore-utils.ts",
   "src/services/message-validation/message-validation-service.ts -> src/utils/firestore-utils.ts",
-  "src/services/musical-you/our-song.ts -> src/utils/firestore-utils.ts",
   "src/services/predictive-insights/feedback-store.ts -> src/utils/firebase-admin-app.ts",
   "src/services/predictive-insights/feedback-store.ts -> src/utils/firestore-utils.ts",
   "src/services/predictive-insights/goal-trajectory.ts -> src/services/stores/financial-store.ts",
@@ -541,8 +539,7 @@
   "src/tools/semantic-router/persistence/firestore-persistence.ts -> src/utils/firestore-utils.ts",
   "src/tools/semantic-router/persistence/tool-embedding-index.ts -> src/utils/firestore-utils.ts",
   "src/tools/utils/tool-wrapper.ts -> src/services/self-healing/anomaly-detection.ts",
-  "src/tools/utils/tool-wrapper.ts -> src/services/self-healing/index.ts",
-  "src/utils/circuit-breaker.ts -> src/services/self-healing/redis-circuit-breaker.ts"
+  "src/tools/utils/tool-wrapper.ts -> src/services/self-healing/index.ts"
  ],
  "context-internal": [
   "src/audio/ambient-music.ts -> src/tools/domains/entertainment/spotify.ts",
@@ -1016,22 +1013,15 @@
  "type-upward": [
   "src/agents/integrations/developer-tool-integration.ts -> src/api/v2/developers/shared/types.ts",
   "src/services/data/cached-imports.ts -> src/intelligence/context-builders/behavioral/integration.ts",
-  "src/services/family/family-checkin-caller.ts -> src/intelligence/context-builders/family/family-wellbeing-context.ts",
   "src/services/visual-memory/index.ts -> src/intelligence/context-builders/core/types.ts",
   "src/tools/domains/communication/outreach/multi-outreach.ts -> src/services/outreach/conversational-calls.ts",
   "src/tools/domains/communication/outreach/unified-outreach.ts -> src/services/outreach/conversational-calls.ts"
  ],
  "type-core-to-platform": [
   "src/memory/profile-store.ts -> src/memory/storage/store.ts",
-  "src/memory/recall/semantic-recall.ts -> src/memory/vectors/retrieval-embeddings.ts",
   "src/services/cross-persona/financial-health-status.ts -> src/services/stores/financial-store.ts",
   "src/services/superhuman/persona-affinity.ts -> src/services/data-layer/types.ts",
-  "src/services/superhuman/user-corrections.ts -> src/services/data-layer/types.ts",
-  "src/services/workflows/action-executor.ts -> src/services/stores/workflow-store.ts",
-  "src/services/workflows/templates/template-library.ts -> src/services/stores/workflow-store.ts",
-  "src/tools/financial-habits/types.ts -> src/services/stores/financial-store.ts",
-  "src/tools/handoff/team-coordination/types.ts -> src/services/stores/life-data-store.ts",
-  "src/tools/semantic-router/advanced/intelligent/intent-classifier.ts -> src/services/data-layer/memory-cache-manager.ts"
+  "src/services/superhuman/user-corrections.ts -> src/services/data-layer/types.ts"
  ],
  "type-context-internal": [
   "src/conversation/emotional-arc/engine.ts -> src/intelligence/detectors/emotion.ts",
@@ -2140,7 +2130,6 @@
   "src/api/routes/call-remembered.ts -> src/intelligence/pondering/pondering-opener.ts",
   "src/api/routes/call-remembered.ts -> src/memory/recall/call-remembered.ts",
   "src/api/routes/call-remembered.ts -> src/memory/recall/memory-control.ts",
-  "src/api/routes/challenge-routes.ts -> src/services/engagement/daily-challenges.ts",
   "src/api/routes/commitments.ts -> src/services/superhuman/commitment-keeper.ts",
   "src/api/routes/commitments.ts -> src/services/superhuman/commitment-store.ts",
   "src/api/routes/commitments.ts -> src/services/superhuman/wins.ts",
@@ -2177,7 +2166,6 @@
   "src/api/routes/practice-view.ts -> src/services/superhuman/predictive-coaching.ts",
   "src/api/routes/predictions.ts -> src/services/engagement/engagement-store.ts",
   "src/api/routes/predictions.ts -> src/services/engagement/prediction-scoring.ts",
-  "src/api/routes/premium-routes.ts -> src/services/musical-you/our-song.ts",
   "src/api/routes/promises.ts -> src/memory/recall/forget.ts",
   "src/api/routes/quiz.ts -> src/memory/store-factory.ts",
   "src/api/routes/quiz.ts -> src/services/memory/persona-memories.ts",
@@ -2187,9 +2175,6 @@
   "src/api/routes/score-input.ts -> src/services/social/game-types.ts",
   "src/api/routes/share-routes.ts -> src/services/sharing/card-generator.ts",
   "src/api/routes/sky-check.ts -> src/services/engagement/engagement-store.ts",
-  "src/api/routes/social-routes.ts -> src/services/social/leaderboards.ts",
-  "src/api/routes/social-routes.ts -> src/services/social/multiplayer-games.ts",
-  "src/api/routes/social-routes.ts -> src/services/social/open-challenge-slots.ts",
   "src/api/routes/team-insights.ts -> src/services/cross-persona/insight-visibility.ts",
   "src/api/routes/team-insights.ts -> src/services/cross-persona/insight-wire-format.ts",
   "src/api/routes/team.ts -> src/personas/persona-ids.ts",

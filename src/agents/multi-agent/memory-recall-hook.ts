@@ -34,13 +34,7 @@ import {
   type RecallFact,
   type RecallSnapshot,
 } from '../../memory/recall/session-recall.js';
-import {
-  createStoredVectors,
-  factItems,
-  factText,
-  recallVectorIndexEnabled,
-  type VectorRecallStore,
-} from '../../memory/recall/stored-fact-vectors.js';
+import { factText, type VectorRecallStore } from '../../memory/recall/stored-fact-vectors.js';
 import { jokesForTurn, pickSafeLoreCallback } from '../../memory/recall/inside-jokes-recall.js';
 import {
   createSemanticIndex,
@@ -50,9 +44,16 @@ import {
   type RetrievalEmbedder,
   type SemanticIndex,
 } from '../../memory/recall/semantic-recall.js';
-import { turnLimits } from '../../memory/index.js';
+import {
+  createSaidRecall,
+  recallEveryCallEnabled,
+  recallIndexFor,
+  turnLimits,
+  type RecallIndexDeps,
+  type SaidStore,
+} from '../../memory/index.js';
 import { skipsRecall } from '../processors/turn-processor/crisis-memory-recall.js';
-import { firestoreRecallStore } from './recall-firestore-store.js';
+import { firestoreRecallStore, saidStore } from './recall-firestore-store.js';
 import {
   formatLedger,
   loadLedger,
@@ -90,6 +91,7 @@ import { followThroughOpenerFor, type FollowThroughOpener } from './follow-throu
 import {
   createEpisodeRecall,
   recallEpisodesEnabled,
+  type EpisodeRecall,
   type EpisodeStore,
 } from '../../memory/recall/episodes.js';
 import { firestoreEpisodeStore } from '../../memory/storage/episode-store.js';
@@ -102,8 +104,7 @@ export function memoryRecallMode(env: Record<string, string | undefined> = proce
   return env.MEMORY_RECALL !== 'off';
 }
 
-export interface MemoryRecallDeps {
-  userId: string;
+export interface MemoryRecallDeps extends RecallIndexDeps {
   userName?: string;
   /**
    * The persona speaking on this call (default 'ferni'). Its own told-life
@@ -133,9 +134,6 @@ export interface MemoryRecallDeps {
   /** RECALL_PEOPLE=on (people.ts); read from the environment when not given. */
   people?: boolean;
   embed?: RetrievalEmbedder;
-  /** RECALL_VECTOR_INDEX=on (needs semantic; env when not given), and the model of stored vectors. */
-  vectorIndex?: boolean;
-  embeddingModel?: Promise<string>;
   /** OPENER_FOLLOW_UP=on (opener.ts); read from the environment when not given. */
   opener?: boolean;
   /** RECALL_BRIDGE=on; read from the environment when not given. */
@@ -145,6 +143,7 @@ export interface MemoryRecallDeps {
   /** RECALL_EPISODES=on (episodes.ts, needs semantic); read from the environment when not given. */
   episodes?: boolean;
   episodeStore?: EpisodeStore;
+  saidStore?: SaidStore; // every earlier call, both sides (RECALL_EVERY_CALL, in place of episodes)
   /** RECALL_SUMMARIES=on (call-summaries.ts); read from the environment when not given. */
   summaries?: boolean;
 }
@@ -209,11 +208,8 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
   let checkInOffered = false;
   let lastPick: RecallPick | null = null;
   const semanticOn = deps.semantic ?? semanticRecallEnabled();
-  // RECALL_VECTOR_INDEX: stored fact vectors, and older facts found by meaning.
-  const stored =
-    semanticOn && (deps.vectorIndex ?? recallVectorIndexEnabled())
-      ? createStoredVectors(deps.store ?? firestoreRecallStore, deps.userId, deps.embeddingModel)
-      : undefined;
+  // Stored fact vectors: RECALL_VECTOR_INDEX, or the one store's own (ONE_STORE_VECTORS).
+  const source = recallIndexFor(deps.store ?? firestoreRecallStore, deps, semanticOn);
   // Key points of earlier calls' summaries; loaded apart so the snapshot never waits.
   const summaryRecall =
     (deps.summaries ?? summaryRecallEnabled())
@@ -228,15 +224,16 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
   const laterFollowUps = new Map<string, string>();
   const laterTold = new Map<string, LedgerFact>();
   // The caller's own words from earlier calls; indexed apart so the snapshot never waits.
-  const episodes =
-    semanticOn && (deps.episodes ?? recallEpisodesEnabled())
-      ? createEpisodeRecall({
-          userId: deps.userId,
-          before: new Date(started),
-          store: deps.episodeStore ?? firestoreEpisodeStore,
-          embed: deps.embed,
-        })
-      : undefined;
+  const { userId, embed } = deps;
+  const earlier = { userId, before: new Date(started), embed };
+  let episodes: EpisodeRecall | undefined;
+  if (semanticOn && recallEveryCallEnabled())
+    episodes = createSaidRecall({ ...earlier, store: deps.saidStore ?? saidStore() });
+  else if (semanticOn && (deps.episodes ?? recallEpisodesEnabled()))
+    episodes = createEpisodeRecall({
+      ...earlier,
+      store: deps.episodeStore ?? firestoreEpisodeStore,
+    });
   const personaId = deps.personaId ?? 'ferni';
   let peopleGiven = false;
   // FERNI_SELF_RECALL=on: asked about himself, what he told about it (self-recall.ts).
@@ -253,11 +250,7 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
   );
   const followThrough = deps.followThrough ?? followThroughOpenerFor(deps.userId);
   const loaded = Promise.all([
-    loadRecallSnapshot(
-      stored?.store ?? deps.store ?? firestoreRecallStore,
-      deps.userId,
-      semanticOn ? FOLLOW_UPS_KEPT : MAX_FOLLOW_UPS
-    ),
+    loadRecallSnapshot(source.store, deps.userId, semanticOn ? FOLLOW_UPS_KEPT : MAX_FOLLOW_UPS),
     ledger,
     followThrough.ready,
   ]).then(([s, told]) => {
@@ -284,12 +277,17 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
     for (const t of s.followUps.slice(MAX_FOLLOW_UPS)) laterFollowUps.set(`thread:${t}`, t);
     for (const f of told.slice(RECALL_LIMIT)) laterTold.set(`told:${f.fact}`, f);
     const items = [
-      ...factItems(s.facts, deps.userName, stored),
+      ...source.items(s.facts, deps.userName),
       ...[...laterFollowUps].map(([id, text]) => ({ id, text })),
       ...[...laterTold].map(([id, f]) => ({ id, text: f.fact })),
     ];
     // The snapshot is usable at once; the index joins when it is embedded.
-    const idx = (index = createSemanticIndex(items, deps.embed, stored?.nearest));
+    const idx = (index = createSemanticIndex(
+      items,
+      deps.embed ?? source.embed,
+      source.nearest,
+      source.options
+    ));
     void idx.ready.then(() =>
       log.info({ items: items.length, ms: Date.now() - started }, 'Recall index ready')
     );
@@ -352,11 +350,11 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
       const ranked =
         budget > 0
           ? recallForTurn(
-              stored?.pool(snapshot) ?? snapshot,
+              source.pool(snapshot),
               text,
               surfaced,
               budget,
-              limits.perEntity,
+              (semantic.size > 0 ? source.perEntity : undefined) ?? limits.perEntity,
               entitiesThisTurn,
               blend
             )

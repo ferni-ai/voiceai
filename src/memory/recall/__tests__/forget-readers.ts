@@ -69,6 +69,14 @@ export const FORGET_READERS: readonly ForgetReader[] = [
     check: 'always',
   },
   {
+    id: 'recall.said',
+    file: 'src/memory/recall/said-recall.ts',
+    site: 'isForgottenPassage(q.text, topics)',
+    reaches: 'prompt',
+    check: 'always',
+    probe: 'src/memory/recall/__tests__/said-recall.test.ts',
+  },
+  {
     id: 'recall.journal',
     file: 'src/memory/recall/journal-recall.ts',
     site: 'forgottenTopicsOrNull',
@@ -625,6 +633,7 @@ export const NOT_A_READER: Readonly<Record<string, string>> = {
   'src/memory/storage/canonical-fact-read.ts':
     'store helper behind web.known and web.remembered; filters forgottenAt and isForgotten',
   'src/memory/storage/episode-store.ts': 'store behind recall.episodes',
+  'src/memory/adapters/firestore/said-store.ts': 'store behind recall.said',
   'src/memory/storage/dispute-store.ts': 'writes disputes',
   'src/memory/storage/memory-control-store.ts': 'store behind web.remembered',
   'src/memory/storage/remembered-fact-store.ts': 'writer',
@@ -634,6 +643,10 @@ export const NOT_A_READER: Readonly<Record<string, string>> = {
   'src/memory/storage/supersession-store.ts': 'internal supersession job',
   'src/memory/storage/sweep-store.ts': 'internal sweep job',
   'src/memory/storage/lifecycle-integration.ts': 'writes memories and their vectors',
+  'src/memory/storage/close-in-one-store.ts':
+    'closes the one-store copy of a replaced fact; never read back to user',
+  'src/memory/storage/withdraw-from-one-store.ts':
+    'withdraws claims a correction, dispute or closed world fact took back',
   'src/services/session/last-mood-note.ts': 'comment only',
   'src/services/session/last-summary.ts': 'writes the last summary, checking forget',
   'src/services/session/session-manager.ts':
@@ -690,7 +703,6 @@ export const UNCLASSIFIED: readonly string[] = [
   'src/context/context-builders.ts',
   'src/context/context-manager.class.ts',
   'src/intelligence/core/context-service.ts',
-  'src/intelligence/surfacing/proactive-surfacing-engine.ts',
   'src/memory/operations/memory-lifecycle.ts',
   'src/memory/storage/conversation-days.ts',
   'src/memory/storage/firestore-store.ts',

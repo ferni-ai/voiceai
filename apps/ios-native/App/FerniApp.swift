@@ -103,14 +103,13 @@ final class AppModel {
     let minimumBuild: MinimumBuild
     let callRemembered: CallRemembered
     let memoryLock = MemoryLock()
-    let homeLine: HomeLineStore
-    let nextSteps: NextSteps; let sensorConsent: SensorPackConsentStore
+    let homeLine: HomeLineStore; let nextSteps: NextSteps; let pendingAction: PendingActionStore
+    let sensorConsent: SensorPackConsentStore
     let companionWorld: CompanionWorldStore; let companionStory: CompanionStoryStore
-    let onIt: OnItStore
-    let keepsakes: KeepsakesStore
-    let closedLoops: ClosedLoopsStore
-    let homeCardsEnabled: Bool
-    let teamSpotlight = TeamSpotlight()
+    let onIt: OnItStore; let keepsakes: KeepsakesStore; let closedLoops: ClosedLoopsStore
+    let homeCardsEnabled: Bool; let teamSpotlight = TeamSpotlight()
+    struct PendingActionPresentation: Identifiable, Equatable { let id: String }
+    var pendingActionPresentation: PendingActionPresentation?; var breathingPattern: BreathingPattern?
     /// Bumped when Ferni should wake on a return (Welcome).
     var wakeCount = 0
     @ObservationIgnored var callEndedAt: Date?
@@ -233,6 +232,8 @@ final class AppModel {
         case .healthNotYet:
             notice = String(localized: "Health sharing isn't in the iPhone app yet.")
             noticeDetail = String(localized: "You can keep talking with Ferni as usual.")
+        case .approve(let id):
+            pendingActionPresentation = PendingActionPresentation(id: id)
         case nil: break
         }
     }
@@ -399,15 +400,9 @@ final class AppModel {
     }
 
     private func forgetPerson() {
-        memory.reset()
-        memoryLock.reset()
-        homeLine.reset()
-        companionWorld.reset()
-        companionStory.reset()
-        onIt.reset()
-        keepsakes.reset()
-        closedLoops.reset()
-        team.reset()
+        memory.reset(); memoryLock.reset(); homeLine.reset(); companionWorld.reset(); companionStory.reset()
+        onIt.reset(); keepsakes.reset(); closedLoops.reset(); team.reset()
+        pendingAction.reset(); pendingActionPresentation = nil; breathingPattern = nil
         call.forgetPerson(); PlayDelightCleanup.clearWidget()
     }
 
@@ -444,6 +439,7 @@ final class AppModel {
         memory = MemoryStore(api: api)
         callRemembered = CallRemembered(api: api)
         nextSteps = NextSteps(api: api); sensorConsent = SensorPackConsentStore.live(api: api)
+        pendingAction = PendingActionStore(api: api)
         homeLine = HomeLineStore(api: api)
         companionWorld = CompanionWorldStore(api: api)
         companionStory = CompanionStoryStore(api: api)

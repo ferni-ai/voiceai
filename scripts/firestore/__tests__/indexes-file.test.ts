@@ -92,6 +92,9 @@ const NOT_FERNI_COLLECTIONS = [
   'mcp_servers',
   // Ferni's retired outreach template feedback; its only reader was deleted, prod keeps the index.
   'outreach_feedback',
+  // Ferni's retired Taste Match games (their /api/social routes were deleted); prod keeps the
+  // TTL policy, so any session left behind still expires.
+  'social_taste_match_sessions',
 ];
 
 /**

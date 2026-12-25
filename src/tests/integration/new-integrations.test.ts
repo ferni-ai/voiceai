@@ -27,12 +27,6 @@ import {
   calculateRemainingInstances,
 } from '../../services/wisdom/life-expectancy.js';
 
-// Context Builders
-import {
-  buildMortalityPerspectiveContext,
-  calculateParentVisitsRemaining,
-} from '../../intelligence/context-builders/personas/mortality-perspective.js';
-
 // ============================================================================
 // SEC EDGAR TESTS
 // ============================================================================
@@ -218,56 +212,6 @@ describe('Life Expectancy Service', () => {
       expect(result.count).toBeGreaterThan(300);
       expect(result.wisdom).toContain('moon');
     });
-  });
-});
-
-// ============================================================================
-// CONTEXT BUILDER TESTS
-// ============================================================================
-
-describe('Mortality Perspective Context Builder', () => {
-  it('should detect mortality-relevant topics', async () => {
-    const { detectMortalityRelevance } =
-      await import('../../intelligence/context-builders/personas/mortality-perspective.js');
-
-    const somedayResult = detectMortalityRelevance("I'll do it someday");
-    expect(somedayResult.relevant).toBe(true);
-    expect(somedayResult.topic).toBe('someday');
-
-    const parentResult = detectMortalityRelevance('I should visit my parents more');
-    expect(parentResult.relevant).toBe(true);
-    expect(parentResult.parentMentioned).toBe(true);
-
-    const irrelevantResult = detectMortalityRelevance('The weather is nice today');
-    expect(irrelevantResult.relevant).toBe(false);
-  });
-
-  it('should calculate parent visits remaining', () => {
-    const result = calculateParentVisitsRemaining(70, 'monthly');
-
-    expect(result).not.toBeNull();
-    if (result) {
-      expect(result.visits).toBeGreaterThan(50); // ~12 visits/year * ~5-10 years
-      expect(result.visits).toBeLessThan(300);
-      expect(result.wisdom).toContain('visits');
-    }
-  });
-
-  it('should build context for relevant conversations', async () => {
-    const context = await buildMortalityPerspectiveContext(
-      'test-user',
-      "I keep saying I'll start exercising someday",
-      {
-        birthDate: new Date('1985-06-15'),
-        sex: 'male',
-      }
-    );
-
-    expect(context).not.toBeNull();
-    if (context) {
-      expect(context.contextString).toContain('Mortality Perspective');
-      expect(context.perspective).toBeDefined();
-    }
   });
 });
 

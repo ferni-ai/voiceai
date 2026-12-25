@@ -132,6 +132,11 @@ export { formatRecall, isForgotten, isForgottenPassage, loadRecallSnapshot, reca
 export { containsContactData, contactNumberRuns, foldContactText } from './domain/contact-data.js';
 export { peopleOf } from './recall/people.js';
 export { turnLimits } from './recall/asked-recall.js';
+export { recallIndexFor, type RecallIndexDeps } from './recall/recall-index.js';
+export { createSaidRecall, recallEveryCallEnabled } from './recall/said-recall.js';
+export type { SaidStore } from './ports/said-store.js';
+export { firestoreSaidStore } from './adapters/firestore/said-store.js';
+export { firestoreFactVectorStore } from './adapters/firestore/fact-vector-store.js';
 export { FACT_DOC_ID } from './recall/one-store-vectors.js';
 export { oneStoreWholeRecallOn, WHOLE_STORE_FACTS } from './recall/one-store-reader.js';
 export { recallRecentJournalHighlights, searchJournalEntries } from './recall/journal-recall.js';
