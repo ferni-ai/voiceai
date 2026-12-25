@@ -11,6 +11,7 @@
 import { flagModeOf, flagOn, type Env } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { factText, isForgotten } from '../domain/forgotten.js';
+import { subjectWords } from '../domain/subject-id.js';
 import { toClaim, type OntologyClaim } from '../facts/fact.js';
 import { isCurrent } from '../facts/facts-store.js';
 import { validityFields } from './fact-validity-recall.js';
@@ -72,9 +73,7 @@ export function memoryOneStoreMode(env: Env = process.env): 'off' | 'shadow' | '
 /** Formats a canonical subjectId ('self', 'person:sam-rivera') as a recall entity name. */
 function subjectIdToEntity(subjectId: string): string {
   if (subjectId === 'self') return 'User';
-  const raw = subjectId.replace(/^\w+:/, '').replace(/[-_]+/g, ' ').trim();
-  if (!raw) return 'User';
-  return raw.replace(/\b[a-z]/g, (ch) => ch.toUpperCase());
+  return subjectWords(subjectId) || 'User';
 }
 
 /**

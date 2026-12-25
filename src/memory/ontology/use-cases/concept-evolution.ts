@@ -22,8 +22,8 @@ import {
   clusterObservations,
   computeSlotOverlap,
   containsCallerPii,
-  cosineSimilarity,
 } from './concept-clustering.js';
+import { cosineSimilarity } from '../../domain/vector-similarity.js';
 import {
   ontologyConceptEvolutionEnabled,
   type WeeklyConceptEvolutionInput,

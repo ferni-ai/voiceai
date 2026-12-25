@@ -351,6 +351,22 @@ export const rateLimiter = {
     return checkMemoryRateLimit(key, maxRequests, windowMs);
   },
 
+  /** What `checkSync` would leave for this key, without counting a request. */
+  peekSync(key: string, maxRequests: number, windowMs: number): RateLimitResult {
+    const now = Date.now();
+    const entry = memoryStore.get(key);
+    if (!entry || entry.resetAt <= now) {
+      return { allowed: true, remaining: maxRequests, resetAt: now + windowMs };
+    }
+    const remaining = Math.max(0, maxRequests - entry.count);
+    return { allowed: remaining > 0, remaining, resetAt: entry.resetAt };
+  },
+
+  /** Forget the in-memory count for this key. */
+  resetSync(key: string): void {
+    memoryStore.delete(key);
+  },
+
   /**
    * Check if Redis is being used for rate limiting.
    */

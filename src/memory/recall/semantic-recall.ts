@@ -13,10 +13,12 @@
  * @module memory/recall/semantic-recall
  */
 
-import type { RetrievalRole } from '../vectors/retrieval-embeddings.js';
+/** A stored memory, or a question looking for one. */
+type RetrievalRole = 'document' | 'query';
 import { errorFields } from '../../utils/error-class.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import type { SmallTalkGate } from './small-talk-gate.js';
+import { cosineSimilarity } from '../domain/vector-similarity.js';
 
 const log = createLogger({ module: 'SemanticRecall' });
 
@@ -110,18 +112,6 @@ export function withinTokens<T>(items: T[], text: (item: T) => string, budget: n
   return out;
 }
 
-function cosine(a: ArrayLike<number>, b: ArrayLike<number>): number {
-  let dot = 0;
-  let na = 0;
-  let nb = 0;
-  for (let i = 0; i < a.length; i++) {
-    dot += a[i] * b[i];
-    na += a[i] * a[i];
-    nb += b[i] * b[i];
-  }
-  return na === 0 || nb === 0 ? 0 : dot / Math.sqrt(na * nb);
-}
-
 /**
  * Small talk that is about nothing, embedded with the items. A caller with
  * two facts has no "rest" to stand out from; these give every search a
@@ -148,11 +138,12 @@ export function standouts(
   minMargin: number = MIN_MARGIN,
   { nearBest, max }: Pick<MatchLimits, 'nearBest' | 'max'> = MATCH_LIMITS
 ): Map<string, number> {
-  const sims = [...vectors].map(([id, v]) => ({ id, sim: cosine(query, v) }));
+  const sims = [...vectors].map(([id, v]) => ({ id, sim: cosineSimilarity(query, v) }));
   if (sims.length === 0) return new Map();
-  const sorted = [...sims.map((s) => s.sim), ...anchors.map((a) => cosine(query, a))].sort(
-    (a, b) => a - b
-  );
+  const sorted = [
+    ...sims.map((s) => s.sim),
+    ...anchors.map((a) => cosineSimilarity(query, a)),
+  ].sort((a, b) => a - b);
   const median = sorted[Math.floor((sorted.length - 1) / 2)];
   const ranked = sims
     .map((s) => ({ id: s.id, margin: s.sim - median }))
@@ -266,7 +257,7 @@ export function createSemanticIndex(
       // The gate judges the turn, not each fact: past it, the nearest facts are given as they rank
       const { vector } = latest;
       const best = (vs: Iterable<ArrayLike<number>>) =>
-        Math.max(...Array.from(vs, (v) => cosine(vector, v)));
+        Math.max(...Array.from(vs, (v) => cosineSimilarity(vector, v)));
       const asked = limits.nearBest === Infinity;
       const about = asked || smallTalk.clears(best(vectors.values()) - best(anchors), vectors.size);
       const nearest = { nearBest: Infinity, max: limits.max };

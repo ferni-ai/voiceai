@@ -5,7 +5,15 @@
  * @module CrisisGateDecision
  */
 
-import { disclosureGuidance, guideLineOf, type GuideLine } from '../../services/safety/index.js';
+import {
+  decideTurn,
+  disclosureGuidance,
+  guideLineOf,
+  mergeSafetyReads,
+  readFromDetection,
+  unifiedCrisisKernelEnabled,
+  type GuideLine,
+} from '../../services/safety/index.js';
 import {
   buildCrisisGuidance,
   guardFromDetection,
@@ -71,7 +79,15 @@ export function raisedTo(
   rerouted = false
 ): CrisisGateDecision | null {
   if (merged === turn.detection) return null;
-  const stronger = decisionFor(merged, turn.latest);
+  const effective = unifiedCrisisKernelEnabled()
+    ? decideTurn(
+        mergeSafetyReads(
+          readFromDetection(turn.detection),
+          readFromDetection(merged, { readAt: 'classifier' })
+        )
+      ).read.detection
+    : merged;
+  const stronger = decisionFor(effective, turn.latest);
   const higher = RANK[stronger.action] > RANK[turn.decision.action];
   return higher || turn.gentle || rerouted ? stronger : null;
 }

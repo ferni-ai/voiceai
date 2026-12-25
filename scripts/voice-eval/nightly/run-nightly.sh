@@ -47,6 +47,8 @@ LANE_B_DELAY_S=${NIGHTLY_LANE_B_DELAY_S:-20}
 export CLAUDE_CODE_SESSION_ID=nightly-sweep CLAUDE_SESSION_NAME=nightly-sweep
 # Vertex Gemini requests from this run carry billing label ferni_job=nightly_sweep
 export GEMINI_BILLING_JOB=nightly_sweep
+# lk 3.0 wants a signed-in user; this keeps the project keys. Older versions ignore it.
+export LIVEKIT_LEGACY_AUTH=1
 RC=2 CLAIMED=0 LANES=0 STATUS=harness-error REASON="harness error" LANE_PIDS="" RENEW_PID="" RUNNER=$$
 cd "$ROOT" || exit 2
 # shellcheck source=scripts/voice-eval/nightly/deploy-retry.sh

@@ -19,7 +19,7 @@
 import { llm, type APIConnectOptions } from '@livekit/agents';
 import { flagOn } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
-import { asksForTeammate } from '../../utils/teammate-talk.js';
+import { acceptsTeammateOffer, asksForTeammate } from '../../utils/teammate-talk.js';
 import { NO_NEW_WORDS_NOTE, TURN_CONTEXT_HEADER } from '../multi-agent/turn-context-header.js';
 import {
   createFastLaneScorer,
@@ -89,6 +89,18 @@ export function callerTurn(items: readonly ItemView[]): string | null {
   return said.join(' ').trim();
 }
 
+/**
+ * Ferni's line just before the caller's words, or '' when there is none. After a tool call
+ * callerTurn is null, so this line is never read then.
+ */
+function agentLineBefore(items: readonly ItemView[]): string {
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = items[i];
+    if (item.type === 'message' && item.role === 'assistant') return item.textContent ?? '';
+  }
+  return '';
+}
+
 /** A question put to him about something other than himself ("should I tell her?"). */
 export function asksAQuestion(text: string): boolean {
   return extractFastLaneFeatures(text).externalQuestion > 0;
@@ -101,17 +113,20 @@ type LaneReason = 'crisis' | WordsReason;
 /**
  * Why a reply to these words goes where it goes (logged, so a misroute shows).
  *
- * 'teammate': the caller asks for a teammate or says one's name to them (asksForTeammate).
+ * 'teammate': the caller asks for a teammate or says one's name to them (asksForTeammate), or
+ * says a plain yes to Ferni's offer of one (acceptsTeammateOffer, from `agentLine`).
  * Those words are not in MAY_NEED_TOOL on purpose: its other readers (tool acks, lead-ins,
  * the slow-turn sound) would then treat every "can I talk to Maya" as a tool request.
  */
 function laneDecision(
   text: string | null,
-  scorer?: FastLaneScorer
+  scorer?: FastLaneScorer,
+  agentLine = ''
 ): { reason: WordsReason; score: number; scorerId: string } {
   if (text === null) return { reason: 'after_tool', score: 1, scorerId: 'structural' };
   if (!text) return { reason: 'no_words', score: 1, scorerId: 'structural' };
-  if (asksForTeammate(text)) return { reason: 'teammate', score: 1, scorerId: 'structural' };
+  if (asksForTeammate(text) || acceptsTeammateOffer(agentLine, text))
+    return { reason: 'teammate', score: 1, scorerId: 'structural' };
   const decision = scoreFastLane(text, scorer);
   return { reason: decision.reason, score: decision.score, scorerId: decision.scorerId };
 }
@@ -136,9 +151,11 @@ function routeWithScore(
   if (mainLaneRequired(request)) {
     return { lane: 'main', reason: 'crisis', score: 1, scorerId: 'gate' };
   }
+  const items = request.items as readonly ItemView[];
   const { reason, score, scorerId } = laneDecision(
-    callerTurn(request.items as readonly ItemView[]),
-    scorer
+    callerTurn(items),
+    scorer,
+    agentLineBefore(items)
   );
   return { lane: reason === 'chat' ? 'fast' : 'main', reason, score, scorerId };
 }
