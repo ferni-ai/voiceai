@@ -13,6 +13,7 @@ import {
 const SCRIPT_WORDING = [
   '../../utils/safe-logger.js',
   './crisis-detection.js',
+  './crisis-resources-for-read.js',
   '988 Suicide & Crisis Lifeline',
   'Free, confidential support 24/7',
   'https://988lifeline.org/chat',
