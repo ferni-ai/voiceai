@@ -48,6 +48,7 @@ import { spokenCaptions, toolsForTurn, withTeammateTool } from './turn-request.j
 import { CaptionBackfill, captionsFromFrameTimings } from '../shared/aligned-caption-backfill.js';
 import { noteRequest } from '../shared/turn-receipt-session.js';
 import { toolsForRequest } from './unverified-turn-tools.js';
+import { forcedToolFor } from './timer-ask-tool.js';
 
 const log = createLogger({ module: 'FerniAgent' });
 
@@ -667,7 +668,9 @@ Respond with ONLY your greeting as plain text. No JSON. No quotes. Just speak na
       const ctx = withLane(withFrontierTurnNote(withCallerTurn(request), sessionId), lane);
       const turn = toolsForRequest(request, tools); // UNVERIFIED_TURN_TOOLS (#3305)
       noteRequest(this.session, ctx, turn.tools); // the request as sent, for its TURN_RECEIPT
-      const said = turn.reply(super.llmNode(ctx, turn.tools, modelSettings));
+      const toolChoice = forcedToolFor(request, turn.tools, lane, this.session); // timer-ask-tool.ts
+      const settings = toolChoice !== undefined ? { ...modelSettings, toolChoice } : modelSettings;
+      const said = turn.reply(super.llmNode(ctx, turn.tools, settings));
       const text = withToolMarkupStrip(said, logToolMarkup('llm', sessionId));
       const checked = await withActionClaimCheck(text, ctx, turn.tools, this.session.userData);
       const personaId = (this.session.userData as { personaId?: string } | undefined)?.personaId;
