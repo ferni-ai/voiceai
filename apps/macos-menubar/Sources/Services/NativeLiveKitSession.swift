@@ -843,13 +843,11 @@ class NativeLiveKitSession: ObservableObject {
             "timestamp": Date().timeIntervalSince1970 * 1000
         ]
 
-        // Context Awareness
+        // Context Awareness. Selected text is never part of the periodic payload;
+        // only sendContextWithSelectedText sends it, on an explicit action.
         if let snapshot = manager.lastContextSnapshot {
             payload["activeApp"] = snapshot.activeApp
             payload["windowTitle"] = snapshot.windowTitle
-            if let selectedText = snapshot.selectedText {
-                payload["selectedText"] = String(selectedText.prefix(500))
-            }
         }
 
         // Calendar Context
@@ -1011,7 +1009,7 @@ class NativeLiveKitSession: ObservableObject {
             return
         }
 
-        sessionLog.info("Detected Claude Code command: \(text.prefix(50))...")
+        sessionLog.info("Detected Claude Code command")
 
         // Extract the actual coding request
         let codingRequest = claudeIntegration.extractCodingRequest(text)
@@ -1021,7 +1019,7 @@ class NativeLiveKitSession: ObservableObject {
         let terminalBridge = TerminalBridge.shared
         let response = terminalBridge.processVoiceCommand(codingRequest)
 
-        sessionLog.info("Claude Code response: \(response)")
+        sessionLog.info("Routed Claude Code command to the terminal bridge")
 
         // Add feedback to transcriptions so user sees what happened
         addTranscription(speaker: "System", text: response, isAgent: true)

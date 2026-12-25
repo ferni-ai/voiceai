@@ -199,7 +199,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         // Capture the current context (including selected text)
-        let snapshot = contextService.captureContextSnapshot()
+        let snapshot = contextService.captureContextSnapshot(includeSelection: true)
         pendingContextSnapshot = snapshot
 
         // Log what we captured
