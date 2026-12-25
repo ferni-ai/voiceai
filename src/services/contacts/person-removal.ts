@@ -30,7 +30,7 @@ import {
   loadContacts,
   type ContactRelationship,
 } from './contact-relationship-service.js';
-import { fromSavedContact, samePerson } from './people-list.js';
+import { digits, fromSavedContact, sameDetails, samePerson } from './people-list.js';
 import {
   canonicalMatcher,
   docMatchesPerson,
@@ -345,6 +345,60 @@ async function deleteContactRecords(
   return interactions?.size ?? 0;
 }
 
+/** The panel's copy with its email trimmed, as people type it */
+const trimmedEmail = (person: ContactRelationship): ContactRelationship => ({
+  ...person,
+  email: person.email?.trim(),
+});
+
+/** One copy of a saved contact per email it holds, so each is compared on the email alone */
+function emailCopies(contact: SavedContact): ContactRelationship[] {
+  const base = { ...fromSavedContact(contact), phone: undefined };
+  return (contact.emails ?? [])
+    .map((e) => ({ ...base, email: e.address?.trim() }))
+    .filter((copy) => copy.email);
+}
+
+/** The panel's copy is tied to this saved contact by an id link, or any of its phones or emails */
+function tiedTo(kept: ContactRelationship, contact: SavedContact): boolean {
+  const base = fromSavedContact(contact);
+  const phoneCopies = (contact.phones ?? []).map((p) => ({ ...base, phone: p.number }));
+  const panel = trimmedEmail(kept);
+  return [base, ...phoneCopies, ...emailCopies(contact)].some((copy) => sameDetails(panel, copy));
+}
+
+/**
+ * Both hold a phone number and none of them agree, or both hold an email and none match, so
+ * a shared name is someone else. A missing number or email on either side is no conflict.
+ */
+function detailsConflict(kept: ContactRelationship, contact: SavedContact): boolean {
+  const phone = digits(kept.phone);
+  const phones = (contact.phones ?? []).map((p) => digits(p.number)).filter((p) => p.length >= 7);
+  // A short form of a number ends the long one ("201-0001" in "555-201-0001")
+  const agrees = (p: string): boolean => p.endsWith(phone) || phone.endsWith(p);
+  if (phone.length >= 7 && phones.length > 0 && !phones.some(agrees)) return true;
+  const panel = trimmedEmail(kept);
+  const emails = emailCopies(contact);
+  return Boolean(panel.email) && emails.length > 0 && !emails.some((c) => sameDetails(panel, c));
+}
+
+/**
+ * The saved contacts that are this person: the one asked for, and those tied to the panel's
+ * copy by id or by any of their phones or emails. A name alone ties only when nothing else
+ * did, one saved contact has it and no phone or email of theirs conflicts, so removing one of
+ * two people who share a name leaves the other.
+ */
+function savedCopiesOf(
+  identifier: string,
+  kept: ContactRelationship | null,
+  contacts: readonly SavedContact[]
+): SavedContact[] {
+  const tied = contacts.filter((c) => c.id === identifier || (kept !== null && tiedTo(kept, c)));
+  if (tied.length > 0 || kept === null) return tied;
+  const named = contacts.filter((c) => samePerson(kept, fromSavedContact(c)));
+  return named.length === 1 && !detailsConflict(kept, named[0]) ? named : [];
+}
+
 /**
  * Remove this user's person by id, contact id or email. Null when they have nobody by
  * that identifier, so another user's contact is never touched.
@@ -360,9 +414,7 @@ export async function removePerson(
   scanCap: number = PERSON_SCAN_CAP
 ): Promise<Removal | null> {
   const kept = await getContact(userId, identifier);
-  const saved = (await getUserContacts(userId)).filter(
-    (c) => c.id === identifier || (kept !== null && samePerson(kept, fromSavedContact(c)))
-  );
+  const saved = savedCopiesOf(identifier, kept, await getUserContacts(userId));
   if (!kept && saved.length === 0) {
     return identifier.startsWith('mentioned_')
       ? removeMentioned(userId, identifier, scanCap)

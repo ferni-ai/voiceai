@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FACT_VERSION, FACT_VERSION_V1 } from '../../../memory/facts/fact.js';
 import type { ContactRelationship } from '../contact-relationship-service.js';
 
@@ -303,6 +303,206 @@ describe('People closed loop: voice-mention merge & deletion cascade', () => {
       retractedByUser: true,
       epistemicState: 'retracted',
     });
+  });
+});
+
+describe('removing one of two contacts who share a name', () => {
+  const uid = 'u-same-name';
+  const date = new Date('2026-01-01T00:00:00.000Z');
+  type Saved = (typeof state.savedContacts)[number];
+
+  /** The person as the panel keeps them */
+  const panel = (fields: Partial<ContactRelationship>): ContactRelationship => ({
+    id: 'rel-alex',
+    userId: uid,
+    contactId: 'manual_1',
+    name: 'Alex Smith',
+    relationship: 'friend',
+    firstInteraction: date,
+    interactionCount: 1,
+    topics: [],
+    recentContext: [],
+    createdAt: date,
+    updatedAt: date,
+    ...fields,
+  });
+  /** A contact the voice agent saved, with the details that tell it apart */
+  const saved = (
+    id: string,
+    details: { name?: string; phones?: string[]; emails?: string[] } = {}
+  ): Saved =>
+    ({
+      id,
+      userId: uid,
+      displayName: details.name ?? 'Alex Smith',
+      phones: details.phones?.map((number) => ({ number })),
+      emails: details.emails?.map((address) => ({ address })),
+      createdAt: date.toISOString(),
+      updatedAt: date.toISOString(),
+    }) as unknown as Saved;
+
+  /** The contact ids whose logged interactions the removal deleted */
+  let interactionIds: unknown[] = [];
+  let collection: { mockRestore: () => void } | undefined;
+
+  /** Which saved contacts' records are still there once the panel person is removed */
+  async function savedLeftAfterRemoving(person: ContactRelationship, contacts: Saved[]) {
+    state.keptContacts = [person];
+    state.savedContacts = contacts;
+    state.docs.set(`contact_relationships/${person.id}`, { userId: uid, name: person.name });
+    for (const c of contacts) state.docs.set(`user_contacts/${c.id}`, { userId: uid });
+    expect(await removePerson(uid, person.id)).toMatchObject({ complete: true });
+    expect(state.docs.has(`contact_relationships/${person.id}`)).toBe(false);
+    return contacts.map((c) => c.id).filter((id) => state.docs.has(`user_contacts/${id}`));
+  }
+
+  beforeEach(() => {
+    state.docs.clear();
+    state.keptContacts = [];
+    state.savedContacts = [];
+    state.failRelationshipsDelete = false;
+    state.forgottenTopicsResult = [];
+    interactionIds = [];
+    const real = fakeDb.collection;
+    collection = vi.spyOn(fakeDb, 'collection').mockImplementation((name: string) => {
+      const col = real(name);
+      if (name !== 'contact_interactions') return col;
+      type Query = ReturnType<typeof col.where>;
+      const seen = (args: unknown[]) => {
+        if (args[0] === 'contactId') interactionIds = args[2] as unknown[];
+      };
+      // The fake ignores filters, so note the contact ids the removal asks for on the way
+      const noting = (query: Query): Query => ({
+        ...query,
+        where: (...args: unknown[]) => (seen(args), noting(query.where())),
+      });
+      return { ...col, where: (...args: unknown[]) => (seen(args), noting(col.where())) };
+    });
+  });
+  afterEach(() => collection?.mockRestore());
+
+  it('linked by id to one of them, the other one and its interactions stay', async () => {
+    const left = await savedLeftAfterRemoving(panel({ contactId: 'uc-alex-1' }), [
+      saved('uc-alex-1', { phones: ['555-201-0001'] }),
+      saved('uc-alex-2', { phones: ['555-201-0002'] }),
+    ]);
+    expect(left).toEqual(['uc-alex-2']);
+    expect(interactionIds).toContain('uc-alex-1');
+    expect(interactionIds).not.toContain('uc-alex-2');
+  });
+
+  it('matched by phone to one of them, the other one stays', async () => {
+    const left = await savedLeftAfterRemoving(panel({ phone: '(555) 201-0001' }), [
+      saved('uc-alex-1', { phones: ['555-201-0001'] }),
+      saved('uc-alex-2', { phones: ['555-201-0002'] }),
+    ]);
+    expect(left).toEqual(['uc-alex-2']);
+  });
+
+  it("matched by a saved contact's second phone number", async () => {
+    const left = await savedLeftAfterRemoving(panel({ phone: '555-201-0009' }), [
+      saved('uc-alex-1', { phones: ['555-201-0001', '555-201-0009'] }),
+      saved('uc-alex-2', { phones: ['555-201-0002'] }),
+    ]);
+    expect(left).toEqual(['uc-alex-2']);
+  });
+
+  it("matched by a saved contact's second email", async () => {
+    const left = await savedLeftAfterRemoving(panel({ email: 'alex@new.example' }), [
+      saved('uc-alex-1', { emails: ['alex@old.example', 'alex@new.example'] }),
+      saved('uc-alex-2', { emails: ['alex@two.example'] }),
+    ]);
+    expect(left).toEqual(['uc-alex-2']);
+  });
+
+  it('a name that two saved contacts share removes neither, nor their interactions', async () => {
+    const left = await savedLeftAfterRemoving(panel({}), [
+      saved('uc-alex-1', { phones: ['555-201-0001'] }),
+      saved('uc-alex-2', { phones: ['555-201-0002'] }),
+    ]);
+    expect(left).toEqual(['uc-alex-1', 'uc-alex-2']);
+    expect(interactionIds).toEqual(expect.arrayContaining(['rel-alex', 'manual_1']));
+    expect(interactionIds).not.toContain('uc-alex-1');
+    expect(interactionIds).not.toContain('uc-alex-2');
+  });
+
+  it('a name only one saved contact has still removes that contact', async () => {
+    expect(await savedLeftAfterRemoving(panel({}), [saved('uc-alex-1')])).toEqual([]);
+  });
+
+  it('a saved name in other letter case still removes that contact', async () => {
+    expect(
+      await savedLeftAfterRemoving(panel({}), [saved('uc-alex-1', { name: 'alex smith' })])
+    ).toEqual([]);
+  });
+
+  it('the same phone under a name in other letter case removes that contact', async () => {
+    const person = panel({ name: 'Sam Lee', phone: '555-201-0001' });
+    const contacts = [saved('uc-sam', { name: 'sam lee', phones: ['555-201-0001'] })];
+    expect(await savedLeftAfterRemoving(person, contacts)).toEqual([]);
+  });
+
+  it('the same name with a different phone number is someone else and stays', async () => {
+    const person = panel({ phone: '555-201-0001' });
+    const contacts = [saved('uc-alex-2', { phones: ['555-201-0002'] })];
+    expect(await savedLeftAfterRemoving(person, contacts)).toEqual(['uc-alex-2']);
+  });
+
+  it('the same name with a different email is someone else and stays', async () => {
+    const person = panel({ email: 'alex@one.example' });
+    const contacts = [saved('uc-alex-2', { emails: ['alex@two.example'] })];
+    expect(await savedLeftAfterRemoving(person, contacts)).toEqual(['uc-alex-2']);
+  });
+
+  it('the same name with a phone on one side only still removes that contact', async () => {
+    const contacts = [saved('uc-alex-1', { phones: ['555-201-0001'] })];
+    expect(await savedLeftAfterRemoving(panel({}), contacts)).toEqual([]);
+  });
+
+  it('a short form of the same phone number is no conflict', async () => {
+    const person = panel({ phone: '201-0001' });
+    const contacts = [saved('uc-alex-1', { phones: ['555-201-0001'] })];
+    expect(await savedLeftAfterRemoving(person, contacts)).toEqual([]);
+  });
+
+  it('an email in other letter case or with spaces around it is no conflict', async () => {
+    const person = panel({ email: 'X@y.example ' });
+    const contacts = [saved('uc-alex-1', { emails: [' x@Y.example'] })];
+    expect(await savedLeftAfterRemoving(person, contacts)).toEqual([]);
+  });
+
+  it('a blank email or a number under seven digits is no conflict', async () => {
+    const person = panel({ phone: '12345', email: '' });
+    const contacts = [
+      saved('uc-alex-1', { phones: ['555-201-0001'], emails: ['alex@one.example'] }),
+    ];
+    expect(await savedLeftAfterRemoving(person, contacts)).toEqual([]);
+  });
+
+  it('a saved blank email or saved number under seven digits is no conflict', async () => {
+    const person = panel({ phone: '555-201-0001', email: 'alex@one.example' });
+    const contacts = [saved('uc-alex-1', { phones: ['12345'], emails: ['  '] })];
+    expect(await savedLeftAfterRemoving(person, contacts)).toEqual([]);
+  });
+
+  it('a fact that writes their name in other letter case is forgotten', async () => {
+    state.docs.set(`bogle_users/${uid}/dynamic_facts/df-upper`, {
+      entityName: 'ALEX SMITH',
+      key: 'city',
+      value: 'Riga',
+    });
+    state.docs.set(`bogle_users/${uid}/dynamic_facts/df-other`, {
+      entityName: 'Nadia',
+      key: 'city',
+      value: 'Oslo',
+    });
+    await savedLeftAfterRemoving(panel({}), []);
+    expect(typeof state.docs.get(`bogle_users/${uid}/dynamic_facts/df-upper`)?.forgottenAt).toBe(
+      'string'
+    );
+    expect(
+      state.docs.get(`bogle_users/${uid}/dynamic_facts/df-other`)?.forgottenAt
+    ).toBeUndefined();
   });
 });
 

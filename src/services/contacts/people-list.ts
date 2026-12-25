@@ -319,16 +319,24 @@ export function fromSavedContact(contact: Contact): ContactRelationship {
   };
 }
 
-const digits = (phone: string | undefined): string => (phone ?? '').replace(/\D/g, '').slice(-10);
+/** A phone number's last ten digits, as people are matched on it */
+export const digits = (phone: string | undefined): string =>
+  (phone ?? '').replace(/\D/g, '').slice(-10);
 
-/** The panel's copy and a saved contact are one person: id link, then email, phone or name */
-export function samePerson(kept: ContactRelationship, saved: ContactRelationship): boolean {
+/** The panel's copy and a saved contact are tied by an id link, an email or a phone number */
+export function sameDetails(kept: ContactRelationship, saved: ContactRelationship): boolean {
   if (kept.contactId === saved.id) return true; // data capture links them by id
   if (kept.email && saved.email && kept.email.toLowerCase() === saved.email.toLowerCase()) {
     return true;
   }
-  if (digits(kept.phone).length >= 7 && digits(kept.phone) === digits(saved.phone)) return true;
-  return kept.name.trim().toLowerCase() === saved.name.trim().toLowerCase();
+  return digits(kept.phone).length >= 7 && digits(kept.phone) === digits(saved.phone);
+}
+
+/** The panel's copy and a saved contact are one person: id link, then email, phone or name */
+export function samePerson(kept: ContactRelationship, saved: ContactRelationship): boolean {
+  return (
+    sameDetails(kept, saved) || kept.name.trim().toLowerCase() === saved.name.trim().toLowerCase()
+  );
 }
 
 /** The panel's copy wins; the saved contact only fills what the panel left empty */
