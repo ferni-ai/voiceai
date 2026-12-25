@@ -13,7 +13,7 @@ import { llm } from '@livekit/agents';
 import { z } from 'zod';
 import { getLogger } from '../../../utils/safe-logger.js';
 import { getFirebaseUser } from '../../../services/identity/firebase-auth.js';
-import type { MessageInstance } from 'twilio/lib/rest/api/v2010/account/message.js';
+import { listTwilioSdkMessages } from '../../../services/gated-outbound.js';
 import { isMemberIdentity } from '../../../services/identity/member-identity.js';
 
 const log = getLogger();
@@ -70,40 +70,23 @@ async function ownerSmsPhone(ctx: ToolContext): Promise<string | undefined> {
 }
 
 // ============================================================================
-// TWILIO CLIENT HELPER
-// ============================================================================
-
-let twilioClient: ReturnType<typeof import('twilio')> | null = null;
-
-async function getTwilioClient() {
-  if (twilioClient) return twilioClient;
-
-  const accountSid = process.env.TWILIO_ACCOUNT_SID;
-  const authToken = process.env.TWILIO_AUTH_TOKEN;
-
-  if (!accountSid || !authToken) {
-    log.warn('Twilio not configured - SMS reading disabled');
-    return null;
-  }
-
-  try {
-    const twilio = await import('twilio');
-    twilioClient = twilio.default(accountSid, authToken);
-    log.info('Twilio client initialized for SMS reading');
-    return twilioClient;
-  } catch (error) {
-    log.error({ error: String(error) }, 'Failed to initialize Twilio client');
-    return null;
-  }
-}
-
-// ============================================================================
 // SMS READING
 // ============================================================================
 
 const NOT_SET_UP = "Reading texts isn't set up right now.";
 
-function toSmsMessage(msg: MessageInstance): SMSMessage {
+interface RawTwilioMessage {
+  sid: string;
+  from?: string;
+  to?: string;
+  body?: string;
+  direction?: string;
+  status?: string;
+  dateSent?: Date;
+  dateCreated?: Date;
+}
+
+function toSmsMessage(msg: RawTwilioMessage): SMSMessage {
   return {
     id: msg.sid,
     from: msg.from || '',
@@ -125,17 +108,15 @@ async function fetchOwnerMessages(
   options: { limit?: number; daysBack?: number } = {}
 ): Promise<SMSMessage[] | null> {
   const { limit = 20, daysBack = 7 } = options;
-  const client = await getTwilioClient();
-  if (!client) return null;
-
   const dateSentAfter = new Date();
   dateSentAfter.setDate(dateSentAfter.getDate() - daysBack);
   const pageSize = Math.min(limit, 100);
 
   const [toOwner, fromOwner] = await Promise.all([
-    client.messages.list({ to: ownerPhone, dateSentAfter, limit: pageSize }),
-    client.messages.list({ from: ownerPhone, dateSentAfter, limit: pageSize }),
+    listTwilioSdkMessages({ to: ownerPhone, dateSentAfter, limit: pageSize }),
+    listTwilioSdkMessages({ from: ownerPhone, dateSentAfter, limit: pageSize }),
   ]);
+  if (!toOwner || !fromOwner) return null;
 
   const seen = new Set<string>();
   const messages: SMSMessage[] = [];

@@ -34,6 +34,7 @@ vi.mock('../../outreach/delivery/sms-delivery.js', () => ({
 
 import { gatedCalendarCreate, gatedCalendarDelete, gatedCalendarUpdate } from '../index.js';
 import {
+  createGatedTwilioSdkCall,
   dialGatedSipParticipant,
   initiateGatedTwilioCall,
   sendGatedAppEmail,
@@ -228,6 +229,23 @@ describe('ActionGate-wrapped outbound gateways', () => {
       }
     );
     expect(res.ok).toBe(false);
+    expect(res.error).toMatch(/Nothing was sent/i);
+  });
+
+  it('blocks createGatedTwilioSdkCall on active crisis when UNIFIED_ACTION_GATE=on', async () => {
+    const res = await createGatedTwilioSdkCall(
+      {
+        userId: 'u1',
+        credentials: { accountSid: 'AC123', authToken: 'tok', phoneNumber: '+15550000000' },
+        callOptions: { to: '+15551112222', from: '+15550000000', twiml: '<Response/>' },
+      },
+      {
+        env: ON,
+        safety: { speakerVerified: true, actorKind: 'owner', activeCrisis: true },
+      }
+    );
+    expect(res.ok).toBe(false);
+    expect(res.blocked).toBe(true);
     expect(res.error).toMatch(/Nothing was sent/i);
   });
 });

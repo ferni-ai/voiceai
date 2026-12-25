@@ -392,8 +392,10 @@ import { getEmailSender } from '../../email-transport/index.js';
 import type { EmailSendResult, OutgoingEmail } from '../../../types/email-sender.js';
 
 export {
+  createGatedTwilioSdkCall,
   endGatedTwilioCall,
   initiateGatedTwilioCall,
+  listTwilioSdkMessages,
   sendGatedTwilioMessage,
 } from '../../external-apis/twilio-sms.js';
 

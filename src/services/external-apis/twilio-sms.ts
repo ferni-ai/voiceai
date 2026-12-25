@@ -422,6 +422,53 @@ export const endGatedTwilioCall = (
 ): Promise<{ ok: boolean; status?: number; notConfigured?: boolean; error?: string }> =>
   updateTwilioRestCallStatus({ ...params, status: 'completed' }, env ?? process.env);
 
+/** Routes Twilio SDK `calls.create` outbound dials through UnifiedActionGate. */
+export const createGatedTwilioSdkCall = (
+  params: {
+    userId: string;
+    credentials: { accountSid: string; authToken: string; phoneNumber: string };
+    callOptions: Record<string, unknown> & { to: string; from: string; twiml?: string };
+  },
+  gate?: TwilioGateContext
+): Promise<TwilioGateResult> =>
+  runGatedTwilio(
+    'makePhoneCall',
+    params.userId,
+    { hasRecipient: Boolean(params.callOptions.to), hasTwiml: Boolean(params.callOptions.twiml) },
+    params.credentials,
+    async () => {
+      const twilio = await import('twilio');
+      const client = twilio.default(params.credentials.accountSid, params.credentials.authToken);
+      const created = await client.calls.create(
+        params.callOptions as Parameters<typeof client.calls.create>[0]
+      );
+      return { ok: true, sid: created.sid };
+    },
+    gate
+  );
+
+/** Read-only Twilio message listing helper (no outbound send/write). */
+export async function listTwilioSdkMessages(
+  filters: { to?: string; from?: string; dateSentAfter?: Date; limit?: number },
+  env: Env = process.env
+): Promise<Array<{
+  sid: string;
+  from?: string;
+  to?: string;
+  body?: string;
+  direction?: string;
+  status?: string;
+  dateSent?: Date;
+  dateCreated?: Date;
+}> | null> {
+  const accountSid = env.TWILIO_ACCOUNT_SID;
+  const authToken = env.TWILIO_AUTH_TOKEN;
+  if (!accountSid || !authToken) return null;
+  const twilio = await import('twilio');
+  const client = twilio.default(accountSid, authToken);
+  return client.messages.list(filters);
+}
+
 export default {
   sendSMS,
   sendVerificationCode,
