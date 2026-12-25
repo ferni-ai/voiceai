@@ -42,9 +42,12 @@ const FILLER = new Set(
 );
 const FILLER_PHRASE = /\b(?:you know|i mean|sort of|kind of)\b/gi;
 
-/** Words a plan trails off on: taken off the end ("drive to the bakery for"). */
+/**
+ * Words a plan trails off on: taken off the end ("drive to the bakery for"). Not "by": it is
+ * often part of the verb ("stop by").
+ */
 const DANGLING = new Set(
-  'to and or but with of for from by about at in on so then if because i really'.split(' ')
+  'to and or but with of for from about at in on so then if because i really'.split(' ')
 );
 /** Words a cut-off plan ends on: it stopped before saying what ("bake my aunt some"). */
 const UNFINISHED = new Set(
