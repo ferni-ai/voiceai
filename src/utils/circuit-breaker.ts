@@ -12,6 +12,7 @@
  *   const result = await breaker.execute(() => spotifyRequest('/me'));
  */
 
+import { flagOn } from '../config/env-flag.js';
 import { getLogger } from './safe-logger.js';
 
 // ============================================================================
@@ -87,6 +88,9 @@ export interface CircuitBreakerStats {
   lastSuccess?: Date;
   totalCalls: number;
   totalFailures: number;
+  totalSuccesses: number;
+  /** When the state last changed (ms since epoch); creation counts as a change. */
+  lastStateChange: number;
 }
 
 // ============================================================================
@@ -107,6 +111,8 @@ export class CircuitBreaker {
   private nextAttempt?: Date;
   private totalCalls = 0;
   private totalFailures = 0;
+  private totalSuccesses = 0;
+  private lastStateChange = Date.now();
 
   constructor(name: string, options: CircuitBreakerOptions = {}) {
     this.name = name;
@@ -124,8 +130,9 @@ export class CircuitBreaker {
     // Check if circuit is open
     if (this.state === 'open') {
       if (this.nextAttempt && new Date() >= this.nextAttempt) {
-        // Try half-open state
-        this.state = 'half-open';
+        // Try half-open state. Successes counted while closed don't count towards closing again.
+        this.setState('half-open');
+        if (flagOn('CIRCUIT_HALF_OPEN_FRESH_COUNT')) this.successes = 0;
         getLogger().info({ name: this.name }, 'Circuit breaker entering half-open state');
       } else {
         const waitMs = this.nextAttempt
@@ -173,6 +180,8 @@ export class CircuitBreaker {
       lastSuccess: this.lastSuccess,
       totalCalls: this.totalCalls,
       totalFailures: this.totalFailures,
+      totalSuccesses: this.totalSuccesses,
+      lastStateChange: this.lastStateChange,
     };
   }
 
@@ -180,20 +189,26 @@ export class CircuitBreaker {
    * Force reset the circuit breaker
    */
   reset(): void {
-    this.state = 'closed';
+    this.setState('closed');
     this.failures = 0;
     this.successes = 0;
     this.nextAttempt = undefined;
     getLogger().info({ name: this.name }, 'Circuit breaker manually reset');
   }
 
+  private setState(state: CircuitState): void {
+    if (state !== this.state) this.lastStateChange = Date.now();
+    this.state = state;
+  }
+
   private onSuccess(): void {
     this.lastSuccess = new Date();
     this.successes++;
+    this.totalSuccesses++;
 
     if (this.state === 'half-open') {
       if (this.successes >= this.successThreshold) {
-        this.state = 'closed';
+        this.setState('closed');
         this.failures = 0;
         this.successes = 0;
         getLogger().info({ name: this.name }, 'Circuit breaker CLOSED (service recovered)');
@@ -214,7 +229,7 @@ export class CircuitBreaker {
 
     if (this.state === 'half-open') {
       // Single failure in half-open goes back to open
-      this.state = 'open';
+      this.setState('open');
       this.nextAttempt = new Date(Date.now() + this.resetTimeout);
       this.successes = 0;
       getLogger().warn(
@@ -231,7 +246,7 @@ export class CircuitBreaker {
         reason || 'half-open test failed'
       );
     } else if (this.failures >= this.failureThreshold) {
-      this.state = 'open';
+      this.setState('open');
       this.nextAttempt = new Date(Date.now() + this.resetTimeout);
       getLogger().warn(
         { name: this.name, failures: this.failures, nextAttempt: this.nextAttempt },
@@ -277,57 +292,6 @@ export function getCircuitBreaker(name: string, options?: CircuitBreakerOptions)
     breakers.set(name, breaker);
   }
   return breaker;
-}
-
-// ============================================================================
-// REDIS-BACKED CIRCUIT BREAKER (Cross-Instance State Sharing)
-// ============================================================================
-
-/**
- * Get or create a Redis-backed circuit breaker.
- * Redis backing enables circuit state to be shared across all instances.
- * When one instance trips a breaker, ALL instances see it immediately.
- *
- * Use for high-traffic external APIs where you want coordinated failure handling.
- *
- * @example
- * const breaker = await getRedisCircuitBreakerAsync('openai-api', {
- *   failureThreshold: 5,
- *   resetTimeout: 30000,
- * });
- * const result = await breaker.execute(() => callOpenAI());
- */
-export async function getRedisCircuitBreakerAsync(
-  name: string,
-  options?: CircuitBreakerOptions & { syncIntervalMs?: number }
-): Promise<CircuitBreaker> {
-  // Check if already exists as Redis breaker
-  const existing = breakers.get(`redis:${name}`);
-  if (existing) {
-    return existing;
-  }
-
-  try {
-    // Try to create Redis-backed breaker
-    const { createRedisCircuitBreaker } =
-      await import('../services/self-healing/redis-circuit-breaker.js');
-
-    const redisBreaker = createRedisCircuitBreaker(name, {
-      failureThreshold: options?.failureThreshold ?? 5,
-      recoveryTimeout: options?.resetTimeout ?? 30000,
-      successThreshold: options?.successThreshold ?? 2,
-      syncIntervalMs: options?.syncIntervalMs ?? 5000,
-    });
-
-    // Store in breakers map - the RedisCircuitBreaker has compatible execute() method
-    // but we don't add it to breakers since it uses a different base class
-    getLogger().debug({ name }, 'Created Redis-backed circuit breaker');
-    return redisBreaker as unknown as CircuitBreaker;
-  } catch {
-    // Fall back to local circuit breaker if Redis not available
-    getLogger().debug({ name }, 'Redis not available, using local circuit breaker');
-    return getCircuitBreaker(name, options);
-  }
 }
 
 /**

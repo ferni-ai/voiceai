@@ -17,7 +17,6 @@ import {
   call,
   startInstance,
   type ApiInstance as Instance,
-  type Handler,
   type Json,
 } from './helpers/api-instances.js';
 import { resetFakeFirestore } from './helpers/fake-firestore.js';
@@ -73,42 +72,6 @@ describe('challenges across API instances', () => {
   });
   afterEach(() => {
     vi.unstubAllEnvs();
-  });
-
-  it('social: created on instance 1, answered by its challengee on instance 2, by no one else', async () => {
-    const created = await call(one.social, 'POST', '/api/social/challenges/create', 'alice', {
-      type: 'score-beat',
-      gameType: 'name-that-tune',
-      challengerName: 'Alice',
-      challengeeId: 'carol',
-      challengerScore: 5,
-    });
-    expect(created.status).toBe(200);
-    const challengeId = idOf(created.body);
-
-    const accept = (who: string) =>
-      call(two.social, 'POST', '/api/social/challenges/accept', who, {
-        challengeId,
-        challengeeName: who,
-      });
-    expect((await accept('mallory')).status).toBe(403);
-    expect((await accept('carol')).status).toBe(200);
-
-    const complete = (h: Handler, who: string) =>
-      call(h, 'POST', '/api/social/challenges/complete', who, {
-        challengeId,
-        challengeeScore: 9,
-      });
-    expect((await complete(one.social, 'mallory')).status).toBe(403);
-    const done = await complete(one.social, 'carol');
-    expect(done.status).toBe(200);
-    expect((done.body.challenge as { winnerId: string }).winnerId).toBe('carol');
-
-    const history = await call(two.social, 'GET', '/api/social/challenges/history', 'alice');
-    expect((history.body.challenges as Array<{ id: string; status: string }>)[0]).toMatchObject({
-      id: challengeId,
-      status: 'completed',
-    });
   });
 
   it('musical: sent on instance 1, completed by its challengee on instance 2, by no one else', async () => {

@@ -11,7 +11,7 @@
 
 import { createLogger } from '../../utils/safe-logger.js';
 import { cleanForFirestore } from '../../utils/firestore-utils.js';
-import type { OnBehalfCallRequest } from '../../tools/domains/telephony/types.js';
+import type { OnBehalfCallRequest } from '../../tools/index.js';
 import type { ProactiveCallRequest } from './conversational-calls.js';
 import { USER_REQUESTED_CALL } from './live-agent-call.js';
 import {

@@ -23,7 +23,7 @@ const log = createLogger({ module: 'BTHTelemetry' });
 // TYPES
 // ============================================================================
 
-export type FeatureType =
+type FeatureType =
   // Memory
   | 'proactive_memory_surfaced'
   | 'cross_session_reflection'
@@ -58,7 +58,7 @@ export type FeatureType =
   | 'user_reaction_neutral'
   | 'user_reaction_negative';
 
-export interface TelemetryEvent {
+interface TelemetryEvent {
   id: string;
   feature: FeatureType;
   userId: string;
@@ -68,14 +68,14 @@ export interface TelemetryEvent {
   metadata?: Record<string, unknown>;
 }
 
-export interface FeatureStats {
+interface FeatureStats {
   totalActivations: number;
   uniqueUsers: Set<string>;
   lastActivation?: Date;
   successRate?: number; // For features with success/failure
 }
 
-export interface TelemetrySummary {
+interface TelemetrySummary {
   period: {
     start: Date;
     end: Date;

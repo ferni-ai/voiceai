@@ -75,7 +75,6 @@ trackGrowthInsightDetected(userId: string, personaId: string, insightType: strin
 
 ### 1.4 Archive Legacy Files
 Move to `docs/archive/legacy/` with explanation comments:
-- `src/services/ferni-awareness.ts` → Replaced by 92+ modular context builders
 - `src/tools/runtime-enforcement.ts` → Replaced by build-time validation
 
 ---
@@ -578,7 +577,6 @@ describe('Tool Humanization', () => {
 | File | Lines | Action |
 |------|-------|--------|
 | `services/session-manager.ts` | 1,744 | Split into `session-manager/` submodules |
-| `services/ferni-awareness.ts` | 526 | Already replaced - archive |
 
 ### 7.3 Remove Confirmed Dead Code
 
@@ -683,5 +681,4 @@ After verification:
 - `CLAUDE.md` - Update EQ documentation
 
 ### Files to Archive
-- `src/services/ferni-awareness.ts` → `docs/archive/legacy/`
 - `src/tools/runtime-enforcement.ts` → `docs/archive/legacy/`

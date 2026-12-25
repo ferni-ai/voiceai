@@ -15,6 +15,7 @@
  */
 
 import { createRepeatTurnGuard } from './turn-dedupe.js';
+import { createTurnSaver } from './turn-saver.js';
 import type { SpeechCharacteristics } from '../../personas/types.js';
 import type { UserProfile } from '../../types/user-profile.js';
 import { getLogger } from '../../utils/safe-logger.js';
@@ -713,6 +714,15 @@ export async function createSessionServices(
       );
     }
   }
+  const savedTo = realtimeConversationId;
+  const turnSaver =
+    validatedUserId && savedTo
+      ? createTurnSaver<realtimeMemory.ConversationTurn>({
+          sessionId,
+          userId: validatedUserId,
+          write: (turn) => realtimeMemory.persistTurn(validatedUserId, savedTo, turn),
+        })
+      : undefined;
 
   // ============================================================================
   // HOUSEHOLD SESSION TRACKING
@@ -925,27 +935,14 @@ export async function createSessionServices(
         );
       }
 
-      // Persist the turn to Firestore now, in the background: never for a held call or caller.
-      const held = memoryHeld(sessionId) || userHeld(validatedUserId); // read on every turn
-      if (validatedUserId && realtimeConversationId && !held) {
-        const now = turn.timestamp || new Date();
-        // ISSUE-005: strip SSML (like <break time="200ms"/>) from assistant turns before saving
-        const cleanContent = role === 'assistant' ? stripSSML(content) : content;
-        realtimeMemory
-          .persistTurn(validatedUserId, realtimeConversationId, {
-            role,
-            content: cleanContent,
-            timestamp: now,
-            metadata: durationMs ? { durationMs } : undefined,
-          })
-          .catch((err) => {
-            // Non-blocking - log but don't throw
-            getLogger().warn(
-              { error: String(err), sessionId },
-              'Failed to persist turn in realtime (data in RAM, will save at session end)'
-            );
-          });
-      }
+      // Persist the turn to Firestore in the background: never for a held call or caller.
+      // ISSUE-005: strip SSML (like <break time="200ms"/>) from assistant turns before saving
+      turnSaver?.save({
+        role,
+        content: role === 'assistant' ? stripSSML(content) : content,
+        timestamp: turn.timestamp ?? new Date(),
+        metadata: durationMs ? { durationMs } : undefined,
+      });
 
       // Memory pipeline diagnostics
       diagnosticTurnAdded(sessionId, role, content.length);
@@ -2196,7 +2193,8 @@ export async function createSessionServices(
       }
 
       // 🔴 REALTIME: End conversation and trigger async summarization
-      // The turns are already persisted - summarization happens in background
+      // The turns are persisted (one may wait for its read) - summarization happens in background
+      await turnSaver?.settled();
       if (validatedUserId && realtimeConversationId && !memoryHeld(sessionId)) {
         try {
           await realtimeMemory.endConversation(validatedUserId, realtimeConversationId);

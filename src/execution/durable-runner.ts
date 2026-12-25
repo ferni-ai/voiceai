@@ -13,7 +13,7 @@
 
 import { randomBytes } from 'node:crypto';
 import { flagOn, type Env } from '../config/env-flag.js';
-import type { UnifiedActionGate } from '../services/actions/action-gate.js';
+import type { UnifiedActionGate } from '../services/actions/index.js';
 import { createLogger } from '../utils/safe-logger.js';
 import { SagaCoordinator } from './saga-coordinator.js';
 import type {

@@ -72,7 +72,6 @@ import { getAggregateRoutingStats } from '../tools/semantic-router/integration/r
 import { getAgentEvolution } from '../intelligence/agent-evolution.js';
 import { questionShapeOf, safeTopic } from '../intelligence/collective/community-labels.js';
 import {
-  getAllCircuitStats,
   getAllClientStats,
   getAnomalyHistory,
   getRestartHistory,
@@ -141,7 +140,6 @@ function getWindowMinutes(url: URL): number {
 async function getSelfHealingDashboardData() {
   // Get circuit breaker data
   const httpClients = getAllClientStats();
-  const circuitStats = getAllCircuitStats();
   const unhealthyClients = getUnhealthyClients();
 
   // Get anomaly history (last hour)

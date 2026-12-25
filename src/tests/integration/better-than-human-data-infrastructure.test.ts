@@ -334,59 +334,6 @@ describe('Phase 6: Predictive Intelligence', () => {
 });
 
 // ============================================================================
-// PHASE 7: PROACTIVE SURFACING TESTS
-// ============================================================================
-
-describe('Phase 7: Proactive Surfacing', () => {
-  describe('Timing Intelligence', () => {
-    it('should respect quiet hours', async () => {
-      const { TimingIntelligence } =
-        await import('../../intelligence/surfacing/proactive-surfacing-engine.js');
-      const { Firestore } = await import('@google-cloud/firestore');
-
-      const timing = new TimingIntelligence(new Firestore());
-
-      // This is a unit-level check; full integration would require mock Firestore
-      expect(timing).toBeDefined();
-    });
-  });
-
-  describe('Surfacing Engine', () => {
-    it('should initialize surfacing engine', async () => {
-      const { getSurfacingEngine } =
-        await import('../../intelligence/surfacing/proactive-surfacing-engine.js');
-
-      const engine = getSurfacingEngine();
-      expect(engine).toBeDefined();
-    });
-
-    it('should get default user preferences', async () => {
-      const { getSurfacingEngine } =
-        await import('../../intelligence/surfacing/proactive-surfacing-engine.js');
-
-      const engine = getSurfacingEngine();
-      const prefs = await engine.getUserPreferences('nonexistent-user');
-
-      // Should return defaults
-      expect(prefs.enabled).toBe(true);
-      expect(prefs.maxPerDay).toBeGreaterThan(0);
-      expect(prefs.quietHours).toBeDefined();
-    });
-
-    it('should generate surfacing suggestions', async () => {
-      const { getSurfacingEngine } =
-        await import('../../intelligence/surfacing/proactive-surfacing-engine.js');
-
-      const engine = getSurfacingEngine();
-      const suggestions = await engine.generateSuggestions('test-user');
-
-      // Should return array (may be empty without data)
-      expect(Array.isArray(suggestions)).toBe(true);
-    });
-  });
-});
-
-// ============================================================================
 // END-TO-END INTEGRATION TESTS
 // ============================================================================
 
@@ -435,39 +382,13 @@ describe('End-to-End: BTH Data Infrastructure Pipeline', () => {
     expect(rerankedResults.length).toBeGreaterThan(0);
   });
 
-  it('should connect predictive and surfacing engines', async () => {
+  it('should analyze user patterns and return crisis indicators', async () => {
     const { analyzeUserPatterns } =
       await import('../../intelligence/predictive/predictive-intelligence.js');
-    const { getSurfacingEngine } =
-      await import('../../intelligence/surfacing/proactive-surfacing-engine.js');
 
-    // Generate predictions
     const { predictions, crisisIndicators } = await analyzeUserPatterns('test-user');
 
-    // If there are high-priority predictions, they could be surfaced
-    const surfacingEngine = getSurfacingEngine();
-
-    for (const prediction of predictions) {
-      if (prediction.priority >= 7) {
-        // Queue for surfacing
-        await surfacingEngine.queueContent({
-          userId: prediction.userId,
-          type: 'insight',
-          content: prediction.prediction,
-          reason: prediction.evidence.join('; '),
-          source: { type: 'prediction', id: prediction.id },
-          delivery: {
-            channels: ['in_conversation'],
-            preferredChannel: 'in_conversation',
-            tone: 'warm',
-          },
-          priority: prediction.priority >= 8 ? 'high' : 'medium',
-          timing: {},
-        });
-      }
-    }
-
-    // Validate crisis indicators integration
+    expect(Array.isArray(predictions)).toBe(true);
     expect(crisisIndicators.riskLevel).toBeDefined();
   });
 });

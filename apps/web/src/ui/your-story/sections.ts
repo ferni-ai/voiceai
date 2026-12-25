@@ -10,9 +10,9 @@ export function buildHeader(data: YourStoryData, onClose: () => void): HTMLEleme
   const top = el('div', 'your-story__header-top');
   const titleGroup = el('div');
   const title = el('h2', 'your-story__title');
-  title.textContent = timeOfDayGreeting();
+  title.textContent = t('menu.items.yourStory'); // the menu row's name, so the panel answers it
   const subtitle = el('p', 'your-story__subtitle');
-  subtitle.textContent = t('yourStory.subtitle');
+  subtitle.textContent = timeOfDayGreeting();
   titleGroup.appendChild(title);
   titleGroup.appendChild(subtitle);
 

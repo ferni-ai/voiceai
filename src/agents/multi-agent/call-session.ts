@@ -4,10 +4,9 @@
  * Built once per call. With single-session handoffs (persona-swap.ts), a persona
  * swapped in later joins this session instead of building one of its own.
  */
-import { voice } from '@livekit/agents';
+import { type stt, voice } from '@livekit/agents';
 import { loadWorldFactsForCall } from '../../intelligence/world-model/temporal/in-call-load.js';
 import type { PersonaConfig } from '../../personas/types.js';
-import { SonataSTT } from '../../speech/providers/sonata-stt-adapter.js';
 import type { SessionServices } from '../../services/types.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import {
@@ -102,25 +101,19 @@ export async function createCallSession(
 
   // Create voice session
   // Turn detection: Provider-specific (Gemini uses 'realtime_llm', OpenAI uses undefined + VAD)
-  // TTS: Sonata TTS for persona voice
-  // STT: Sonata STT (USE_SONATA_STT=true) or LLM-internal
+  // TTS: Cartesia TTS for persona voice
+  // STT: Provider cascade STT or LLM-internal
   // VAD: Always-on for sub-100ms barge-in (DISABLE_VAD=true to opt out)
 
-  const useSonataStt = process.env.USE_SONATA_STT === 'true';
-  const externalStt = useSonataStt
-    ? new SonataSTT({
-        hfRepo: process.env.SONATA_STT_HF_REPO,
-        enableVad: process.env.SONATA_STT_ENABLE_VAD !== 'false',
-      })
-    : (createProviderSTT(
-        modelProvider,
-        buildCascadeKeyterms({
-          userName: (services.userProfile?.preferredName ||
-            services.userProfile?.name ||
-            userData?.userName) as string | undefined,
-        }),
-        { phone: phone === true }
-      ) as InstanceType<typeof SonataSTT> | undefined);
+  const externalStt = createProviderSTT(
+    modelProvider,
+    buildCascadeKeyterms({
+      userName: (services.userProfile?.preferredName ||
+        services.userProfile?.name ||
+        userData?.userName) as string | undefined,
+    }),
+    { phone: phone === true }
+  ) as stt.STT | undefined;
 
   const base = baseTurnHandling();
   const session = new voice.AgentSession<UserData>({

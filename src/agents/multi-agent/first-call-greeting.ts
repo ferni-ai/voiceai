@@ -10,7 +10,7 @@
  * @module agents/multi-agent/first-call-greeting
  */
 
-import { getPersonaDisplayName } from '../../personas/voice-registry.js';
+import { getPersonaDisplayName } from '../../personas/identity/index.js';
 import { returningOnceLoaded } from '../../services/session/deferred-profile.js';
 import { firstCallIntroEnabled, isFirstCall } from '../personas/first-call-rapport.js';
 import { helloWording } from '../personas/earlier-call-honest.js';
