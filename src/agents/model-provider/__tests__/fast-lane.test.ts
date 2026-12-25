@@ -244,6 +244,69 @@ describe('fast lane', () => {
     expect(reasonOf('can you get Maya to help me with my calendar')).toBe('teammate');
   });
 
+  it('still hands off "can you get Maya at 3 to join us": a time then "to join" is an ask', () => {
+    expect(reasonOf('can you get Maya at 3 to join us')).toBe('teammate');
+  });
+
+  it('keeps "get Maya at 3 to pick up her brother" off the handoff', () => {
+    expect(reasonOf('get Maya at 3 to pick up her brother')).not.toBe('teammate');
+  });
+
+  /** Ferni's last line, then the caller's answer. */
+  const replyTo = (agent: string, ...caller: string[]) =>
+    routeOf({
+      items: [{ type: 'message', role: 'assistant', textContent: agent }, ...said(...caller)],
+    }).reason;
+
+  it('hands off a plain yes to an offer of a named teammate', () => {
+    for (const [offer, yes] of [
+      ['Want me to grab Alex?', 'yes'],
+      ['I can put you through to Peter if you like. Want me to?', 'sure'],
+      ['Should I bring in Jordan?', 'yeah, please'],
+    ])
+      expect(replyTo(offer, yes), `${offer} / ${yes}`).toBe('teammate');
+  });
+
+  it('hands off a plain yes when the offer says "her" and the line before names her', () => {
+    const offer = "Maya's great with routines. Want me to bring her in?";
+    for (const yes of ['yes', 'sure', 'yeah, please'])
+      expect(replyTo(offer, yes), yes).toBe('teammate');
+  });
+
+  it('reads a yes with a straight or a curly apostrophe the same', () => {
+    for (const yes of ["that's fine with me", 'that’s fine with me'])
+      expect(replyTo('Want me to get Maya?', yes), yes).toBe('teammate');
+  });
+
+  it('keeps a no to a teammate offer on the fast lane', () => {
+    for (const no of ['no thanks', 'not right now', 'yeah no'])
+      expect(replyTo('Want me to grab Alex?', no), no).toBe('chat');
+  });
+
+  it('keeps a bare yes with no offer before it on the fast lane', () => {
+    expect(reasonOf('yes')).toBe('chat');
+    expect(replyTo('How was the weekend, good?', 'yes')).toBe('chat');
+  });
+
+  it('keeps a yes to an offer of something other than a teammate on the fast lane', () => {
+    for (const offer of [
+      'Want me to put on some music?',
+      'Want me to get you a cab?',
+      'Your sister sounds worn out. Want me to get her?',
+    ])
+      expect(replyTo(offer, 'yes'), offer).toBe('chat');
+  });
+
+  it('reads only the line just before the yes, not an older offer', () => {
+    const items = [
+      { type: 'message', role: 'assistant', textContent: 'Want me to grab Alex?' },
+      ...said('hmm, let me think'),
+      { type: 'message', role: 'assistant', textContent: 'Take your time.' },
+      ...said('yes'),
+    ];
+    expect(routeOf({ items }).reason).toBe('chat');
+  });
+
   it('keeps the crisis reason first when a crisis turn also asks for a teammate', () => {
     const request = withLane({ items: said('get me Maya') }, { mainLane: true });
     expect(routeOf(request)).toEqual({ lane: 'main', reason: 'crisis' });
