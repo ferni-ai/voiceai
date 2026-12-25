@@ -37,9 +37,11 @@ export interface SubscriptionStatus {
 }
 
 /**
- * The user's subscription, as GET /api/subscription/status reports it.
+ * The user's subscription, as GET /api/subscription/status reports it, or null
+ * when it couldn't be read: a failed read says nothing about the plan, so it
+ * must never read as Free.
  */
-export async function getSubscriptionStatus(userId: string): Promise<SubscriptionStatus> {
+export async function getSubscriptionStatus(userId: string): Promise<SubscriptionStatus | null> {
   try {
     const response = await apiGet<{
       tier?: string;
@@ -47,9 +49,7 @@ export async function getSubscriptionStatus(userId: string): Promise<Subscriptio
       currentPeriodEnd?: string;
       billingSource?: BillingSource;
     }>(`/api/subscription/status?userId=${userId}`);
-    if (!response.ok || !response.data) {
-      return { tier: 'free', status: 'expired', provider: 'none' };
-    }
+    if (!response.ok || !response.data) return null;
     recordPaywallFlag(response.data);
 
     return {
@@ -59,7 +59,7 @@ export async function getSubscriptionStatus(userId: string): Promise<Subscriptio
       provider: providerForBillingSource(response.data.billingSource),
     };
   } catch {
-    return { tier: 'free', status: 'expired', provider: 'none' };
+    return null;
   }
 }
 
