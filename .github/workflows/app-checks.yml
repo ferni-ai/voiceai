@@ -5,7 +5,7 @@ name: App checks
 # each run only when its own folder (or this file) changed:
 #
 #   marketing             JSON content parses; scripts typecheck (no package.json, nothing to build)
-#   swift                 apps/shared tests + apps/macos-menubar build (the menubar's one consumer)
+#   swift                 apps/shared tests + apps/macos-menubar build and tests (the menubar's one consumer)
 #   marketplace           apps/marketplace-agents/registry.json has what the server reads
 #   shared-types          packages/shared-types typecheck
 #   ml-training           ruff's correctness rules (syntax errors, undefined names)
@@ -195,11 +195,27 @@ jobs:
         working-directory: apps/shared
         run: swift test
 
-      # Build only: the app needs a signing identity to run, and its tests launch
-      # it (test.sh). Building also builds apps/shared, which it depends on.
+      # The app needs a signing identity to run, so it is built, not launched.
+      # Building also builds apps/shared, which it depends on.
       - name: Build the menubar app
         working-directory: apps/macos-menubar
         run: swift build
+
+      # The menubar's XCTest target (FerniVoiceTests). It runs in-process and
+      # does not launch the app (test.sh does). Two classes are skipped because
+      # they need more than a runner: VoiceBinaryTests runs a locally built CLI
+      # binary and needs sox, and VoiceConnectionIntegrationTests calls the live
+      # token server. The count check fails the step if the skips ever leave
+      # nothing to run.
+      - name: Test the menubar app
+        working-directory: apps/macos-menubar
+        run: |
+          set -o pipefail
+          swift test --skip VoiceBinaryTests --skip VoiceConnectionIntegrationTests \
+            2>&1 | tee "$RUNNER_TEMP/menubar-tests.log"
+          if ! grep -Eq 'Executed [1-9][0-9]* tests?' "$RUNNER_TEMP/menubar-tests.log"; then
+            echo "::error::swift test ran no menubar tests"; exit 1
+          fi
 
   marketplace:
     name: Marketplace registry
