@@ -137,8 +137,68 @@ describe('asksForTeammate', () => {
       'I got laid off, can I talk to Peter',
       'Maya, I had a rough day',
       "I'm fine. Jordan, can you help me plan",
+      'can you get Maya to help me with my calendar',
+      'can you get Maya again',
     ])
       expect(asksForTeammate(line), line).toBe(true);
+  });
+
+  it('leaves picking someone up after school or at a time as their own plans', () => {
+    for (const line of ['get Maya after school', 'get Maya at 3', 'grab Maya after school'])
+      expect(asksForTeammate(line), line).toBe(false);
+  });
+
+  it('leaves picking someone up after an activity as their own plans', () => {
+    for (const line of ['get Maya after practice', 'grab Maya after soccer'])
+      expect(asksForTeammate(line), line).toBe(false);
+  });
+
+  it('leaves picking someone up at a clock time as their own plans', () => {
+    for (const line of ['get Maya at noon', 'get Maya at 10', 'get Maya at 3pm'])
+      expect(asksForTeammate(line), line).toBe(false);
+  });
+
+  it('leaves picking someone up at a place as their own plans', () => {
+    for (const line of ['get Maya at the station', 'I need to get Maya at the bus stop'])
+      expect(asksForTeammate(line), line).toBe(false);
+  });
+
+  it('still hears an ask to bring a teammate in after something', () => {
+    for (const line of [
+      'can you get Maya after this call',
+      'get Maya after we finish',
+      'can you get Maya after I hang up',
+      "get Maya after we're done here",
+      'can you get Maya after this',
+      'could you get Maya after lunch',
+      'grab Maya after this call',
+      'get me Maya after this call',
+    ])
+      expect(asksForTeammate(line), line).toBe(true);
+  });
+
+  it('still hears an ask to bring a teammate in at some point in the call', () => {
+    for (const line of [
+      'can you get Maya at some point',
+      'get Maya at the end of the call',
+      'can you get Maya at the start of next call',
+      'get Maya at some point',
+      'can you get Maya at the end of the call',
+      'get Maya at the start',
+    ])
+      expect(asksForTeammate(line), line).toBe(true);
+  });
+
+  it('keeps "get Maya after schoolwork" an ask: only the whole activity word is a pickup', () => {
+    expect(asksForTeammate('get Maya after schoolwork')).toBe(true);
+  });
+
+  it('reads "can you get Maya after school" as picking up a child, not an ask', () => {
+    expect(asksForTeammate('can you get Maya after school')).toBe(false);
+  });
+
+  it('keeps "can you get Maya after work" an ask: it could be either, so it stays with the handoff', () => {
+    expect(asksForTeammate('can you get Maya after work')).toBe(true);
   });
 
   it('leaves Ferni named to himself, and someone in their life who shares a name', () => {
@@ -159,6 +219,11 @@ describe('asksForTeammate', () => {
 describe('callerOwnWords', () => {
   it('keeps picking someone up as their own words, not teammate talk', () => {
     const line = 'I have to get Maya from daycare';
+    expect(callerOwnWords(line)).toBe(line);
+  });
+
+  it('keeps picking someone up at a time as their own words', () => {
+    const line = 'I have to get Maya at 3';
     expect(callerOwnWords(line)).toBe(line);
   });
 });

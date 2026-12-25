@@ -187,6 +187,63 @@ describe('fast lane', () => {
     expect(reasonOf('can you get Maya')).toBe('teammate');
   });
 
+  it('keeps picking someone up off the handoff: "get Maya after school", "get Maya at 3"', () => {
+    for (const t of ['get Maya after school', 'get Maya at 3'])
+      expect(reasonOf(t), t).not.toBe('teammate');
+  });
+
+  it('keeps a pickup after an activity, at noon or at a place off the handoff', () => {
+    for (const t of [
+      'get Maya after practice',
+      'get Maya at noon',
+      'get Maya at the station',
+      'I need to get Maya at the bus stop',
+    ])
+      expect(reasonOf(t), t).not.toBe('teammate');
+  });
+
+  it('still hands off an ask to bring a teammate in after something: "after this call"', () => {
+    for (const t of [
+      'can you get Maya after this call',
+      'get Maya after we finish',
+      'can you get Maya after I hang up',
+      "get Maya after we're done here",
+      'can you get Maya after this',
+      'could you get Maya after lunch',
+      'grab Maya after this call',
+      'get me Maya after this call',
+    ])
+      expect(reasonOf(t), t).toBe('teammate');
+  });
+
+  it('still hands off an ask to bring a teammate in later in the call: "at the end of the call"', () => {
+    for (const t of [
+      'can you get Maya at some point',
+      'get Maya at the end of the call',
+      'can you get Maya at the start of next call',
+      'get Maya at some point',
+      'can you get Maya at the end of the call',
+      'get Maya at the start',
+    ])
+      expect(reasonOf(t), t).toBe('teammate');
+  });
+
+  it('still hands off "get Maya after schoolwork": only the whole activity word is a pickup', () => {
+    expect(reasonOf('get Maya after schoolwork')).toBe('teammate');
+  });
+
+  it('keeps "can you get Maya after school" off the handoff: picking up a child is the likely meaning', () => {
+    expect(reasonOf('can you get Maya after school')).not.toBe('teammate');
+  });
+
+  it('keeps "can you get Maya after work" with the handoff, since it could be either', () => {
+    expect(reasonOf('can you get Maya after work')).toBe('teammate');
+  });
+
+  it('still reads "can you get Maya to help me with my calendar" as an ask for a teammate', () => {
+    expect(reasonOf('can you get Maya to help me with my calendar')).toBe('teammate');
+  });
+
   it('keeps the crisis reason first when a crisis turn also asks for a teammate', () => {
     const request = withLane({ items: said('get me Maya') }, { mainLane: true });
     expect(routeOf(request)).toEqual({ lane: 'main', reason: 'crisis' });
