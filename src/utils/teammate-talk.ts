@@ -73,7 +73,9 @@ const BARE_NAME = re(`^\\W*${N}\\W*(?:please|you there)?\\W*$`);
  */
 const PICKUP_WHEN_OR_WHERE =
   'after\\s+(?:school|practice|class|daycare|preschool|camp|soccer)' +
-  '|at\\s+(?:\\d[\\d:]*\\s*(?:[ap]m)?|noon|(?:the\\s+)?(?:station|school|airport|bus|office|daycare|gym|park))';
+  // "at 3 to join us" brings them onto the call, so a time then "to join" is no pickup
+  '|at\\s+(?:\\d[\\d:]*(?:\\s*[ap]m)?(?!\\s*to\\s+(?:join|come|talk|help)\\b)' +
+  '|noon|(?:the\\s+)?(?:station|school|airport|bus|office|daycare|gym|park))';
 
 /**
  * After "get Maya" or "grab Maya": picking someone up, fetching something for them or
@@ -339,4 +341,45 @@ export function asksForTeammate(text: string): boolean {
   return clauses(line).some(
     (c) => !knowsThem(c) && (ASKS_IN_A_CLAUSE.some((p) => p.test(c)) || namesATeammateTo(c))
   );
+}
+
+/**
+ * Ferni offering to bring a teammate in: "Want me to grab Alex?", "Should I bring in Jordan?",
+ * "I can put you through to Peter". "her"/"him"/"them" count only when the line names a
+ * teammate ("Maya's great with routines. Want me to bring her in?"); "want me to get you a cab"
+ * and "want me to put on some music" are not offers of a teammate.
+ */
+const OFFERS = re(
+  `\\b(?:(?:want|like)\\s+me\\s+to|(?:should|shall|can|could)\\s+i|i\\s+(?:can|could))\\s+` +
+    '(?:go\\s+ahead\\s+and\\s+)?(?:bring|get|grab|loop|pull|patch|connect|put|hand|switch|transfer)' +
+    `\\s+(?:you\\s+)?(?:(?:over|through|back)\\s+)?(?:(?:to|with|in)\\s+)?(${N}|her|him|them)\\b`
+);
+const offersTeammate = (agentLine: string): boolean => {
+  const object = OFFERS.exec(agentLine)?.[1]?.toLowerCase();
+  if (object === undefined) return false;
+  return NAMES.has(object) || re(`\\b${N}\\b`).test(agentLine);
+};
+
+/** The whole answer is a yes ("yes", "sure", "yeah, please", "that's fine with me"), never a no. */
+const YES = `(?:yes|yeah|yep|yup|ya|sure|ok|okay|alright|all right|absolutely|definitely|go ahead|go for it|do it|of course|sounds good|that's fine(?: with me)?|that'd be great|that would be great|let's do it|why not|uh huh|mm hmm|mhm)`;
+const ALSO = `(?:please|thanks|thank you|um|uh|oh|well|${N})`;
+const PLAIN_YES = re(`^(?:${ALSO}\\s+)*${YES}(?:\\s+(?:${YES}|${ALSO}))*$`);
+const plainYes = (line: string): boolean =>
+  PLAIN_YES.test(
+    line
+      .toLowerCase()
+      .replace(/’/g, "'")
+      .replace(/[^\p{L}\p{N}'\s]/gu, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+  );
+
+/**
+ * True when the caller says a plain yes right after Ferni offered a teammate ("Want me to bring
+ * Maya in?" / "yeah, please"). The words alone name no one, so asksForTeammate misses them; the
+ * fast lane reads this so the handoff tool is still there. A wrong offer read costs only the
+ * faster model, never a handoff nobody asked for: the main model still picks the tool.
+ */
+export function acceptsTeammateOffer(agentLine: string, callerLine: string): boolean {
+  return offersTeammate(agentLine) && plainYes(callerLine);
 }
