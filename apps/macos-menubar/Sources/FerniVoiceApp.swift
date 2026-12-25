@@ -17,6 +17,21 @@ struct FerniVoiceApp: App {
     }
 }
 
+// MARK: - Help Me With This
+
+/// "Help me with this" captures the selection, but nothing sends it to the agent
+/// yet (getPendingContext has no caller), so the feature stays off and its menu
+/// item and settings toggles stay hidden until that path is wired.
+enum HelpMeFeature {
+    static let isWired = false
+
+    /// What the notification says after a capture: the app and window, never the
+    /// selected text itself.
+    static func notice(for snapshot: ContextSnapshot) -> (title: String, message: String) {
+        ("Context Captured", "Working in \(snapshot.activeApp): \(snapshot.windowTitle)")
+    }
+}
+
 // MARK: - App Delegate
 
 class AppDelegate: NSObject, NSApplicationDelegate {
@@ -188,6 +203,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     /// Captures context and starts voice session with selected text
     @MainActor
     private func handleHelpMeWithThis() async {
+        guard HelpMeFeature.isWired else { return }
+
         // Check for accessibility permission first
         if !contextService.hasAccessibilityPermission {
             contextService.requestAccessibilityPermission()
@@ -202,26 +219,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         let snapshot = contextService.captureContextSnapshot(includeSelection: true)
         pendingContextSnapshot = snapshot
 
-        // Log what we captured
-        if let text = snapshot.selectedText {
-            print("[HelpMe] Captured selected text: \(text.prefix(100))...")
-        } else {
-            print("[HelpMe] No text selected, using app context: \(snapshot.activeApp)")
-        }
-
-        // Show notification about what we captured
-        if let text = snapshot.selectedText, !text.isEmpty {
-            let preview = text.count > 50 ? String(text.prefix(50)) + "..." : text
-            showNotification(
-                title: "Got it!",
-                message: "Helping with: \"\(preview)\""
-            )
-        } else {
-            showNotification(
-                title: "Context Captured",
-                message: "Working in \(snapshot.activeApp): \(snapshot.windowTitle)"
-            )
-        }
+        let notice = HelpMeFeature.notice(for: snapshot)
+        showNotification(title: notice.title, message: notice.message)
 
         // Start voice session if not already active
         if !voiceManager.state.isActive {
@@ -322,14 +321,16 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         intelligenceHeaderItem.isEnabled = false
         menu.addItem(intelligenceHeaderItem)
 
-        let helpMeItem = NSMenuItem(
-            title: "Help Me With This",
-            action: #selector(helpMeWithThisClicked),
-            keyEquivalent: "H"
-        )
-        helpMeItem.keyEquivalentModifierMask = [.command, .shift]
-        helpMeItem.target = self
-        menu.addItem(helpMeItem)
+        if HelpMeFeature.isWired {
+            let helpMeItem = NSMenuItem(
+                title: "Help Me With This",
+                action: #selector(helpMeWithThisClicked),
+                keyEquivalent: "H"
+            )
+            helpMeItem.keyEquivalentModifierMask = [.command, .shift]
+            helpMeItem.target = self
+            menu.addItem(helpMeItem)
+        }
 
         // Show current context - subtle gray circle
         let contextItem = NSMenuItem(
