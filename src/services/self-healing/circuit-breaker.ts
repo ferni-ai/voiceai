@@ -15,6 +15,12 @@
  * - Anomaly Detection: Predictive failure prevention
  */
 
+import { flagOn } from '../../config/env-flag.js';
+import {
+  CircuitBreaker as SharedCircuitBreaker,
+  CircuitOpenError,
+  type CircuitState as SharedState,
+} from '../../utils/circuit-breaker.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'circuit-breaker' });
@@ -24,8 +30,7 @@ let alertingHandler:
   | ((name: string, oldState: CircuitState, newState: CircuitState, stats?: CircuitStats) => void)
   | null = null;
 let metricsHandler:
-  | ((name: string, oldState: CircuitState, newState: CircuitState) => void)
-  | null = null;
+  ((name: string, oldState: CircuitState, newState: CircuitState) => void) | null = null;
 
 // Initialize integrations lazily
 async function initializeIntegrations(): Promise<void> {
@@ -40,6 +45,8 @@ async function initializeIntegrations(): Promise<void> {
         successRate: stats?.totalRequests
           ? `${((stats.totalSuccesses / stats.totalRequests) * 100).toFixed(1)}%`
           : undefined,
+      }).catch((error: unknown) => {
+        log.warn({ circuitName: name, error: String(error) }, 'Circuit alert failed');
       });
     };
   } catch {
@@ -99,9 +106,14 @@ export class CircuitBreakerError extends Error {
   }
 }
 
+const fromShared = (state: SharedState): CircuitState =>
+  state === 'half-open' ? 'half_open' : state;
+
 export class CircuitBreaker {
   private stats: CircuitStats;
   private failureTimestamps: number[] = [];
+  /** With CIRCUIT_ONE_CLASS on, the shared utils breaker does the counting and this class only adapts it. */
+  private readonly shared?: SharedCircuitBreaker;
 
   constructor(
     public readonly name: string,
@@ -117,24 +129,42 @@ export class CircuitBreaker {
       totalFailures: 0,
       totalSuccesses: 0,
     };
+    if (flagOn('CIRCUIT_ONE_CLASS')) {
+      this.shared = new SharedCircuitBreaker(name, {
+        failureThreshold: options.failureThreshold,
+        resetTimeout: options.recoveryTimeout,
+        successThreshold: options.successThreshold,
+        failureWindowMs: options.failureWindow,
+        halfOpenStartsFresh: true,
+        onStateChange: (from, to) => this.announce(fromShared(from), fromShared(to)),
+      });
+    }
   }
 
   get state(): CircuitState {
-    return this.stats.state;
+    return this.getStats().state;
   }
 
   get isOpen(): boolean {
-    return this.stats.state === 'open';
+    return this.state === 'open';
   }
 
   get isClosed(): boolean {
-    return this.stats.state === 'closed';
+    return this.state === 'closed';
   }
 
   /**
    * Execute an operation through the circuit breaker
    */
   async execute<T>(operation: () => Promise<T>): Promise<T> {
+    if (this.shared) {
+      try {
+        return await this.shared.execute(operation);
+      } catch (error) {
+        if (error instanceof CircuitOpenError) throw new CircuitBreakerError(this.name, 'open');
+        throw error;
+      }
+    }
     this.stats.totalRequests++;
 
     // Check if circuit should transition from open to half-open
@@ -209,11 +239,6 @@ export class CircuitBreaker {
     const oldState = this.stats.state;
     if (oldState === newState) return;
 
-    log.info(
-      { circuitName: this.name, oldState, newState },
-      `Circuit breaker state change: ${oldState} → ${newState}`
-    );
-
     this.stats.state = newState;
     this.stats.lastStateChange = Date.now();
 
@@ -226,13 +251,23 @@ export class CircuitBreaker {
       this.failureTimestamps = [];
     }
 
+    this.announce(oldState, newState);
+  }
+
+  /** Log, callback, alert and metric for one state change, whichever class counted it. */
+  private announce(oldState: CircuitState, newState: CircuitState): void {
+    log.info(
+      { circuitName: this.name, oldState, newState },
+      `Circuit breaker state change: ${oldState} → ${newState}`
+    );
+
     // Custom callback
     if (this.options.onStateChange) {
       this.options.onStateChange(this.name, oldState, newState);
     }
 
     // Auto-wired integrations (non-blocking)
-    const stats = this.stats;
+    const stats = this.getStats();
 
     // Send alerts for significant state changes
     if (alertingHandler) {
@@ -257,21 +292,37 @@ export class CircuitBreaker {
    * Get circuit statistics
    */
   getStats(): CircuitStats & { name: string } {
-    return { name: this.name, ...this.stats };
+    if (!this.shared) return { name: this.name, ...this.stats };
+    const s = this.shared.getStats();
+    const state = fromShared(s.state);
+    return {
+      name: this.name,
+      state,
+      failures: s.failures,
+      // The shared class also counts successes while closed; this class only counts half-open ones.
+      successes: state === 'half_open' ? s.successes : 0,
+      lastFailureTime: s.lastFailure?.getTime() ?? null,
+      lastStateChange: s.lastStateChange,
+      totalRequests: s.totalCalls,
+      totalFailures: s.totalFailures,
+      totalSuccesses: s.totalSuccesses,
+    };
   }
 
   /**
    * Manually reset the circuit to closed state
    */
   reset(): void {
-    this.transitionTo('closed');
+    if (this.shared) this.shared.reset();
+    else this.transitionTo('closed');
   }
 
   /**
    * Manually trip the circuit to open state
    */
   trip(): void {
-    this.transitionTo('open');
+    if (this.shared) this.shared.trip();
+    else this.transitionTo('open');
   }
 }
 

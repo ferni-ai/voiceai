@@ -392,7 +392,6 @@
   "src/services/predictive-insights/types.ts",
   "src/services/safety/__tests__/crisis-detection.test.ts",
   "src/services/safety/crisis-detection.ts",
-  "src/services/self-healing/circuit-breaker.ts",
   "src/services/session/__tests__/turn-dedupe.test.ts",
   "src/services/session/session-manager.ts",
   "src/services/social-graph/types.ts",

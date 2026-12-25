@@ -75,6 +75,15 @@ export interface CircuitBreakerOptions {
 
   /** Custom error to throw when circuit is open */
   openCircuitError?: Error;
+
+  /** Count only failures this recent towards the threshold, in ms (default: every failure since the last success) */
+  failureWindowMs?: number;
+
+  /** Clear successes counted while closed on entering half-open (default: CIRCUIT_HALF_OPEN_FRESH_COUNT) */
+  halfOpenStartsFresh?: boolean;
+
+  /** Called on every state change of this breaker */
+  onStateChange?: (from: CircuitState, to: CircuitState) => void;
 }
 
 export type CircuitState = 'closed' | 'open' | 'half-open';
@@ -102,6 +111,10 @@ export class CircuitBreaker {
   private readonly failureThreshold: number;
   private readonly resetTimeout: number;
   private readonly successThreshold: number;
+  private readonly failureWindowMs?: number;
+  private readonly halfOpenStartsFresh?: boolean;
+  private readonly onStateChange?: (from: CircuitState, to: CircuitState) => void;
+  private failureTimes: number[] = [];
 
   private state: CircuitState = 'closed';
   private failures = 0;
@@ -119,6 +132,9 @@ export class CircuitBreaker {
     this.failureThreshold = options.failureThreshold ?? 5;
     this.resetTimeout = options.resetTimeout ?? 30000;
     this.successThreshold = options.successThreshold ?? 2;
+    this.failureWindowMs = options.failureWindowMs;
+    this.halfOpenStartsFresh = options.halfOpenStartsFresh;
+    this.onStateChange = options.onStateChange;
   }
 
   /**
@@ -132,7 +148,7 @@ export class CircuitBreaker {
       if (this.nextAttempt && new Date() >= this.nextAttempt) {
         // Try half-open state. Successes counted while closed don't count towards closing again.
         this.setState('half-open');
-        if (flagOn('CIRCUIT_HALF_OPEN_FRESH_COUNT')) this.successes = 0;
+        if (this.halfOpenStartsFresh ?? flagOn('CIRCUIT_HALF_OPEN_FRESH_COUNT')) this.successes = 0;
         getLogger().info({ name: this.name }, 'Circuit breaker entering half-open state');
       } else {
         const waitMs = this.nextAttempt
@@ -193,12 +209,22 @@ export class CircuitBreaker {
     this.failures = 0;
     this.successes = 0;
     this.nextAttempt = undefined;
+    this.failureTimes = [];
     getLogger().info({ name: this.name }, 'Circuit breaker manually reset');
   }
 
+  /** Open the circuit now, as if the failure threshold had been reached. */
+  trip(): void {
+    this.setState('open');
+    this.nextAttempt = new Date(Date.now() + this.resetTimeout);
+  }
+
   private setState(state: CircuitState): void {
-    if (state !== this.state) this.lastStateChange = Date.now();
+    const from = this.state;
+    if (state === from) return;
+    this.lastStateChange = Date.now();
     this.state = state;
+    this.onStateChange?.(from, state);
   }
 
   private onSuccess(): void {
@@ -211,6 +237,7 @@ export class CircuitBreaker {
         this.setState('closed');
         this.failures = 0;
         this.successes = 0;
+        this.failureTimes = [];
         getLogger().info({ name: this.name }, 'Circuit breaker CLOSED (service recovered)');
 
         // Report state change via callback (if registered)
@@ -219,13 +246,22 @@ export class CircuitBreaker {
     } else {
       // Reset failure count on success in closed state
       this.failures = 0;
+      this.failureTimes = [];
     }
   }
 
   private onFailure(reason?: string): void {
     this.lastFailure = new Date();
-    this.failures++;
     this.totalFailures++;
+    const windowMs = this.failureWindowMs;
+    if (windowMs === undefined) {
+      this.failures++;
+    } else if (this.state === 'closed') {
+      // Windowed: the count is the failures of the last windowMs; a half-open failure adds none.
+      const now = Date.now();
+      this.failureTimes = [...this.failureTimes, now].filter((t) => t >= now - windowMs);
+      this.failures = this.failureTimes.length;
+    }
 
     if (this.state === 'half-open') {
       // Single failure in half-open goes back to open
