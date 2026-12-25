@@ -31,6 +31,17 @@ export function nameSlug(name: string, env: Env = process.env): string {
     .slice(0, MAX_SLUG);
 }
 
+/**
+ * Whether a key is the one `name` is filed under: "entity:mary-jane" for "Mary-Jane",
+ * "person:o-brien" for "O'Brien", "entity:jose" for "José". A key that lost part of the name,
+ * as names with a letter that has no a-z form do with the flag off ("entity:smith" for
+ * "Ольга Smith", "entity:ukasz" for "Łukasz"), is not a match: it may be another Smith's.
+ */
+export function isSubjectNamed(subjectId: string, name: string): boolean {
+  const slug = nameSlug(name, { FACT_NAMES_ANY_SCRIPT: 'on' });
+  return slug !== '' && /^\w+:/.test(subjectId) && subjectId.replace(/^\w+:/, '') === slug;
+}
+
 /** A key read back as a name: "person:sam-rivera" is "Sam Rivera". '' when nothing is left. */
 export const subjectWords = (subjectId: string): string =>
   subjectId
