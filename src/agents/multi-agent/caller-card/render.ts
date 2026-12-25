@@ -50,7 +50,8 @@ export function renderCallerCard(card: CallerCard, opts: CardRenderOptions): str
     .map(oneLine)
     // Checked as recall matches a fact of theirs, and as "my allergies" or "what I can't eat".
     .filter(
-      (l) => l && limitIsSafe(`User can't have can't eat allergies ${l}`, { forgottenTopics })
+      (l) =>
+        l !== '' && limitIsSafe(`User can't have can't eat allergies ${l}`, { forgottenTopics })
     );
   // In priority order: the last line is dropped first when the card is too long.
   const lines = [

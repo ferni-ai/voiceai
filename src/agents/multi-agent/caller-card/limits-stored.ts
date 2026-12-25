@@ -17,7 +17,7 @@ export const extractedMs = (f: { extractedAt?: unknown }): number =>
 
 /** Not replaced, forgotten, corrected or over ("was vegan until spring"). */
 const stillTrue = (f: Record<string, unknown>): boolean =>
-  !f.supersededAt && !f.forgottenAt && !f.correctedAt && f.validityState !== 'past';
+  f.validityState !== 'past' && ![f.supersededAt, f.forgottenAt, f.correctedAt].some(Boolean);
 
 /** Keys the extractors give an allergy or a food rule: found however old (Firestore: 30 at most). */
 const LIMIT_KEYS = [
