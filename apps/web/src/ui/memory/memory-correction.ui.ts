@@ -221,6 +221,21 @@ function createModalElement(): void {
   });
 }
 
+/** A textarea whose text is set as its value, so what is in it is never read as markup. */
+function textArea(
+  id: string,
+  placeholder: string,
+  value: string,
+  minHeight: string
+): HTMLTextAreaElement {
+  const area = document.createElement('textarea');
+  area.id = id;
+  area.placeholder = placeholder;
+  area.value = value;
+  area.style.cssText = `width: 100%; min-height: ${minHeight}; padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-md); font-family: inherit; font-size: var(--font-size-base); resize: vertical;`;
+  return area;
+}
+
 /**
  * Render modal content
  */
@@ -266,10 +281,12 @@ function renderModalContent(): void {
     <p style="font-size: var(--font-size-sm); color: var(--color-text-muted); margin: 0 0 var(--space-1);">
       ${t('memoryCorrection.currentMemory')}
     </p>
-    <p style="color: var(--color-text-primary); margin: 0;">
-      ${modalState.memory.content}
-    </p>
   `;
+  // The fact is the caller's own words: always text, never markup.
+  const factText = document.createElement('p');
+  factText.style.cssText = 'color: var(--color-text-primary); margin: 0;';
+  factText.textContent = modalState.memory.content;
+  currentMemory.appendChild(factText);
   card.appendChild(currentMemory);
 
   // Correction type selection
@@ -298,21 +315,15 @@ function renderModalContent(): void {
     <label style="display: block; font-weight: 500; color: var(--color-text-primary); margin-bottom: var(--space-2);">
       ${t('memoryCorrection.correctedContentLabel')}
     </label>
-    <textarea
-      id="corrected-content"
-      style="
-        width: 100%;
-        min-height: 80px;
-        padding: var(--space-3);
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-md);
-        font-family: inherit;
-        font-size: var(--font-size-base);
-        resize: vertical;
-      "
-      placeholder="${t('memoryCorrection.correctedContentPlaceholder')}"
-    >${modalState.correctedContent}</textarea>
   `;
+  correctionInput.appendChild(
+    textArea(
+      'corrected-content',
+      t('memoryCorrection.correctedContentPlaceholder'),
+      modalState.correctedContent,
+      '80px'
+    )
+  );
   card.appendChild(correctionInput);
 
   // Explanation (optional)
@@ -322,21 +333,15 @@ function renderModalContent(): void {
     <label style="display: block; font-weight: 500; color: var(--color-text-primary); margin-bottom: var(--space-2);">
       ${t('memoryCorrection.explanationLabel')}
     </label>
-    <textarea
-      id="correction-explanation"
-      style="
-        width: 100%;
-        min-height: 60px;
-        padding: var(--space-3);
-        border: 1px solid var(--color-border);
-        border-radius: var(--radius-md);
-        font-family: inherit;
-        font-size: var(--font-size-base);
-        resize: vertical;
-      "
-      placeholder="${t('memoryCorrection.explanationPlaceholder')}"
-    >${modalState.explanation}</textarea>
   `;
+  explanationSection.appendChild(
+    textArea(
+      'correction-explanation',
+      t('memoryCorrection.explanationPlaceholder'),
+      modalState.explanation,
+      '60px'
+    )
+  );
   card.appendChild(explanationSection);
 
   // Buttons
