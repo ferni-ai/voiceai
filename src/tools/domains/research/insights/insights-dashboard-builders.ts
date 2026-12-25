@@ -90,7 +90,7 @@ export function buildProactiveScanReport(params: {
       });
     }
 
-    if (goal.deadline) {
+    if (goal.deadline !== undefined && goal.deadline !== '') {
       const deadline = new Date(goal.deadline);
       const daysLeft = Math.ceil((deadline.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
       if (daysLeft <= 14 && progress < 0.8) {
