@@ -12,10 +12,19 @@
 //! - Audio-native `AcousticEotEngine` (prosody + inhale + WebRTC RTT grace)
 //! - `LiveKitRtcTransport` trait ready for direct `livekit` Rust SDK WebRTC track ownership.
 
+pub mod beyond_frontier;
 pub mod binary_protocol;
+#[cfg(any(test, kani))]
+mod formal_proofs;
 pub mod livekit_transport;
+pub mod spatial_dsp;
+pub use beyond_frontier::{
+    BackchannelRamCache, ClosedLoopProsodyServo, SoftDuckHardFlushController,
+    StagedSpeculativeRing,
+};
 pub use binary_protocol::serve_binary_stdio;
 pub use livekit_transport::{DirectWebRtcOutputConfig, DirectWebRtcTransport};
+pub use spatial_dsp::RustBinauralSpatializer;
 
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use ferni_perf::acoustic_eot::{AcousticEotEngine, AcousticEotInput};
@@ -29,6 +38,15 @@ use std::os::unix::net::UnixListener;
 use std::path::Path;
 use std::time::Instant;
 
+/// Transport telemetry snapshot reported over `OP_TRANSPORT_STATS` (`0x08`).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct TransportStats {
+    pub frames_published: u64,
+    pub frames_cleared: u64,
+    pub hard_cuts: u64,
+    pub queued_ms: f32,
+}
+
 /// Abstract LiveKit WebRTC media transport boundary.
 /// In production with `livekit` Rust SDK enabled, `LiveKitRoomTransport` implements this
 /// trait directly against `livekit::webrtc::audio_source::native::NativeAudioSource`.
@@ -36,6 +54,9 @@ pub trait LiveKitRtcTransport {
     fn publish_audio_frame(&mut self, pcm_i16: &[i16], sample_rate: u32, channels: u32);
     fn clear_queue_instant(&mut self) -> u64 {
         0
+    }
+    fn transport_stats(&self) -> TransportStats {
+        TransportStats::default()
     }
 }
 
@@ -191,6 +212,9 @@ pub struct MediaPlaneSession<T: LiveKitRtcTransport> {
     channels: u32,
 
     speech_queue: VecDeque<f32>,
+    staged_ring: StagedSpeculativeRing,
+    prosody_servo: ClosedLoopProsodyServo,
+    backchannel_cache: BackchannelRamCache,
     overlap: OverlapMode,
     speech_gain: f32,
     entrainment_gain: f32,
@@ -220,6 +244,9 @@ impl<T: LiveKitRtcTransport> MediaPlaneSession<T> {
             sample_rate: sample_rate.clamp(8_000, 48_000),
             channels: if channels >= 2 { 2 } else { 1 },
             speech_queue: VecDeque::with_capacity(48_000),
+            staged_ring: StagedSpeculativeRing::new(sample_rate, 1_200),
+            prosody_servo: ClosedLoopProsodyServo::default(),
+            backchannel_cache: BackchannelRamCache::default(),
             overlap: OverlapMode::Clear,
             speech_gain: 1.0,
             entrainment_gain: 1.0,
@@ -271,6 +298,52 @@ impl<T: LiveKitRtcTransport> MediaPlaneSession<T> {
             }
         }
         (self.speech_queue.len() as f64 * 1000.0) / self.sample_rate as f64
+    }
+
+    /// v26: Stage speculative pre-synthesized Sonic-3.6 PCM isolated from live playout.
+    pub fn stage_speculative_pcm(&mut self, draft_hash: u64, samples: &[i16]) -> f64 {
+        if !self.staged_ring.is_armed() {
+            self.staged_ring.arm(draft_hash);
+        }
+        let n = self.staged_ring.push_staged(samples);
+        (n as f64 * 1000.0) / self.sample_rate as f64
+    }
+
+    /// v26: Commit staged speculative PCM straight into live playout with 8 ms onset fade, or abort silently.
+    pub fn resolve_speculative_pcm(&mut self, commit: bool, expected_hash: Option<u64>) -> f64 {
+        if !commit {
+            let _ = self.staged_ring.abort_silent();
+            return 0.0;
+        }
+        let staged = self.staged_ring.commit(expected_hash);
+        if staged.is_empty() {
+            return 0.0;
+        }
+        self.begin_reply_fast();
+        self.push_speech_i16(&staged)
+    }
+
+    /// v28: Feed live caller voiced RMS / syllable rate into the closed-loop prosody servo.
+    pub fn observe_caller_prosody(&mut self, rms_db: f32, syllable_rate: Option<f32>) -> (f32, f32) {
+        let (gain_db, speed) = self.prosody_servo.observe_voiced(rms_db, syllable_rate);
+        self.entrainment_gain = 10.0_f32.powf(gain_db / 20.0);
+        (gain_db, speed)
+    }
+
+    /// v28: Store or trigger a zero-RTT RAM-cached loudness-matched micro-backchannel.
+    pub fn cache_backchannel_clip(&mut self, key: &str, pcm: &[i16]) -> bool {
+        self.backchannel_cache.store(key, pcm)
+    }
+
+    pub fn inject_cached_backchannel(&mut self, key: &str) -> usize {
+        let gain_db = self.prosody_servo.gain_db();
+        if let Some(clip) = self.backchannel_cache.render_matched(key, gain_db) {
+            let len = clip.len();
+            self.push_speech_i16(&clip);
+            len
+        } else {
+            0
+        }
     }
 
     pub fn set_overlap_fast(&mut self, mode: OverlapMode, immediate_cut: bool) -> f64 {

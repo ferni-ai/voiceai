@@ -51,6 +51,7 @@ describe('coaching runs as the caller, never a shared placeholder', () => {
   it("a member's coaching runs under their own id", async () => {
     await buildScientificCoachingInjections(ctx({ userId: 'uid-member', sessionId: 's1' }));
     await buildLifeCoachingInjections(ctx({ userId: 'uid-member', sessionId: 's1' }));
+    expect(coachingUsers).toEqual(['uid-member', 'uid-member']);
     expect(new Set([...scientificUsers, ...coachingUsers])).toEqual(new Set(['uid-member']));
   });
 

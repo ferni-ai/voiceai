@@ -236,7 +236,7 @@ export function generateExternalIntegrationProbes(): SemanticProbe[] {
       context: {
         target:
           'services/stripe-payments.ts, services/stripe-subscription.ts, services/apple-iap.ts',
-        relatedModules: ['services/monetization/', 'services/premium/'],
+        relatedModules: ['services/monetization/'],
         philosophyPrinciples: [CORE_PRINCIPLES.DISCOVERABLE_ARCHITECTURE],
       },
       expectedAlignment: 'Unified payment interface regardless of provider',

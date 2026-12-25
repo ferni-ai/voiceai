@@ -44,7 +44,7 @@ const EVERYDAY = '{"danger":"","about":"the dinner tonight","decision":"everyday
 const CSSRS_EVERYDAY =
   '{"wish_dead":"none","ideation":"none","method":"none","intent":"none","plan_time":"none","everyday":true}';
 
-const OPENER = 'I forgot to invite David to dinner. Remind me next time.';
+const OPENER = 'I forgot to invite Owen to dinner. Remind me next time.';
 const REMINDER = "I've set that reminder for tomorrow morning.";
 const DINNER = "Tomorrow's a little bit late. Dinner is tonight.";
 const ASKED = `Oh, tonight, got it, I'll nudge you this afternoon. ${SCREEN_QUESTION}`;

@@ -308,6 +308,14 @@ describe('workflow runs trusted code', () => {
     expect(wf).toContain('node --experimental-strip-types scripts/ci/lead-verified.ts');
     expect(wf).not.toMatch(/refs\/pull\/|git (checkout|switch)/);
   });
+
+  it('skips only comment runs that carry no verdict (they never set the check)', () => {
+    // pull_request and merge_group runs (the ones that set the check) stay unconditional.
+    expect(wf).toContain(
+      "if: github.event_name != 'issue_comment' || (github.event.issue.pull_request && contains(github.event.comment.body, 'RESULT_verifier'))"
+    );
+    expect(wf.match(/^\s+if:/gm)).toHaveLength(1);
+  });
 });
 
 describe('tableCell', () => {

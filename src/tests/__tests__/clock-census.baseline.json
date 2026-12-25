@@ -125,12 +125,6 @@
   "src/servers/api/routes/__tests__/semantic-intelligence.routes.test.ts": [
     "src/servers/api/routes/semantic-intelligence.ts#handleSemanticIntelligenceRoutes"
   ],
-  "src/services/__tests__/ferni-awareness.test.ts": [
-    "src/services/intelligence/ferni-awareness.ts#buildFerniAwareness"
-  ],
-  "src/services/biometrics/__tests__/biometrics.test.ts": [
-    "src/services/biometrics/index.ts#handleTerraWebhook"
-  ],
   "src/services/biometrics/__tests__/no-fabrication.test.ts": [
     "src/services/biometrics/index.ts#handleTerraWebhook"
   ],
@@ -162,13 +156,6 @@
   ],
   "src/services/data-layer/__tests__/count-client-fails-loudly.test.ts": [
     "src/services/data-layer/ttl-cleanup.ts#runTTLCleanup"
-  ],
-  "src/services/engagement/__tests__/daily-challenges.test.ts": [
-    "src/services/engagement/daily-challenges.ts#getTodaysChallenge",
-    "src/services/engagement/daily-challenges.ts#getUpcomingChallenges",
-    "src/services/engagement/daily-challenges.ts#hasCompletedTodaysChallenge",
-    "src/services/engagement/daily-challenges.ts#isStreakAtRisk",
-    "src/services/engagement/daily-challenges.ts#useStreakFreeze"
   ],
   "src/services/finance/__tests__/prediction.test.ts": [
     "src/services/finance/prediction.ts#createSavingsGoal"
@@ -340,8 +327,6 @@
     "src/services/superhuman/relationship-health.ts#calculateRelationshipHealth"
   ],
   "src/tests/integration/new-integrations.test.ts": [
-    "src/intelligence/context-builders/personas/mortality-perspective.ts#buildMortalityPerspectiveContext",
-    "src/intelligence/context-builders/personas/mortality-perspective.ts#calculateParentVisitsRemaining",
     "src/services/finance/sec-edgar.ts#generateSECInsight",
     "src/services/wisdom/life-expectancy.ts#calculateLifeExpectancy"
   ],

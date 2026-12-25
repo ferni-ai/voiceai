@@ -10,6 +10,7 @@
  * @module memory/facts/fact
  */
 import { isContactValueAllowed, toE164 } from '../domain/contact-data.js';
+import { isSubjectId } from '../domain/subject-id.js';
 import { isValidBeliefPosterior, upcastV1Belief, type BeliefPosterior } from '../domain/belief.js';
 import { isFactDomain, type FactDomain } from '../domain/fact-domain.js';
 import {
@@ -92,7 +93,7 @@ export interface FactV1 {
   readonly forgottenAt: string | null; readonly lastConfirmedAt: string;
   /** Life domain, stamped at write time while FACT_DOMAIN is on; absent on older facts. */
   readonly domain?: FactDomain;
-};
+}
 
 export interface OntologyClaim extends Omit<FactV1, 'v'> {
   readonly v: typeof FACT_VERSION;
@@ -167,7 +168,7 @@ const isCorroborations = (x: unknown): boolean =>
 function hasValidCoreFields(o: Obj, allowedAttributes: readonly unknown[]): boolean {
   const attribute = o.attribute;
   return (
-    isFactId(o.subjectId) &&
+    isSubjectId(o.subjectId) &&
     allowedAttributes.includes(attribute) &&
     typeof o.value === 'string' &&
     normalizeValue(attribute as FactAttribute, o.value) === o.value &&

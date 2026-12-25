@@ -33,11 +33,7 @@ import type { PersonaConfig } from './types.js';
 const log = getLogger();
 
 export { extractMemorableMoments, mergeMemorableMoments } from './meaningful-silence-moments.js';
-export {
-  playAmbientMusicDuringSilence,
-  SilenceHandler,
-  stopAmbientMusic,
-} from './meaningful-silence/handler.js';
+export { SilenceHandler, stopAmbientMusic } from './meaningful-silence/handler.js';
 export { getDynamicThoughtfulQuestion, getMeaningfulSilenceResponse, getSilenceContent };
 export type {
   GeneratedQuestion,

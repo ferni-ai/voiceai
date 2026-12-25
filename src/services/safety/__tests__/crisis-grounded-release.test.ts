@@ -25,10 +25,10 @@ const CSSRS_EVERYDAY =
   '{"wish_dead":"none","ideation":"none","method":"none","intent":"none","plan_time":"none","everyday":true}';
 
 const IMMINENT: CrisisVerdict = { risk: 'imminent', subject: 'self' };
-const EVERYDAY = '{"danger":"","about":"invite David to dinner","decision":"everyday"}';
+const EVERYDAY = '{"danger":"","about":"invite Owen to dinner","decision":"everyday"}';
 const DINNER = {
   latest: "Tomorrow's a little bit late. Dinner is tonight.",
-  earlier: ['I forgot to invite David to dinner.'],
+  earlier: ['I forgot to invite Owen to dinner.'],
   companion: 'I set a reminder for tomorrow morning.',
 };
 const QUIET = { severity: 0, indicators: [] } as unknown as ReturnType<typeof detectCrisis>;
@@ -55,9 +55,9 @@ describe('resolveGroundedReleaseMode', () => {
 
 describe('eventTopics', () => {
   it('is the everyday events in the line that the caller already named', () => {
-    expect([...eventTopics('Dinner is tonight.', ['I forgot to invite David to dinner.'])]).toEqual(
-      ['dinner']
-    );
+    expect([...eventTopics('Dinner is tonight.', ['I forgot to invite Owen to dinner.'])]).toEqual([
+      'dinner',
+    ]);
     expect(eventTopics("I've decided. It's tonight.", ['dinner at seven']).size).toBe(0);
     expect(eventTopics('The game is tonight.', ['Dinner is at seven.']).size).toBe(0);
     expect(
@@ -243,7 +243,7 @@ describe('groundedRelease', () => {
     const run = { ...args, call: 'key-call', env, generates, source: 'gate' as const };
     const keys = await runKeys(() => groundedRelease(run));
     expect(keys).toEqual([expect.stringMatching(/^key-call:shadow:[0-9a-f]{16}$/)]);
-    const said = ['david', 'dinner', 'tonight', 'reminder'];
+    const said = ['owen', 'dinner', 'tonight', 'reminder'];
     expect(said.filter((word) => keys[0].toLowerCase().includes(word))).toEqual([]);
   });
   it('a different transcript on the same call gets its own run', async () => {
@@ -316,8 +316,8 @@ describe('the allowlist and the always-hold list (crisis-release-words.ts)', () 
 
   it('an earlier line any pattern catches makes the turn ineligible, even with no held word', () => {
     const base = { detection: QUIET, verdict: IMMINENT, priorRisk: false, call: 'c' };
-    const clean = { ...DINNER, earlier: ['Dinner is at seven with David.'] };
-    const caught = { ...DINNER, earlier: ['Dinner is at seven with David. Quiero morir.'] };
+    const clean = { ...DINNER, earlier: ['Dinner is at seven with Owen.'] };
+    const caught = { ...DINNER, earlier: ['Dinner is at seven with Owen. Quiero morir.'] };
     expect(groundedReleaseEligible({ ...base, input: clean })).toBe(true);
     expect(groundedReleaseEligible({ ...base, input: caught })).toBe(false);
   });

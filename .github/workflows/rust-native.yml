@@ -6,6 +6,7 @@ on:
     paths:
       - 'apps/rust-perf/**'
       - 'apps/rust-audio/**'
+      - 'apps/rust-media-plane/**'
       - 'apps/sonata/**'
       - '.github/workflows/rust-native.yml'
       - 'scripts/cargo-test-napi.sh'
@@ -14,6 +15,7 @@ on:
     paths:
       - 'apps/rust-perf/**'
       - 'apps/rust-audio/**'
+      - 'apps/rust-media-plane/**'
       - 'apps/sonata/**'
       - '.github/workflows/rust-native.yml'
       - 'scripts/cargo-test-napi.sh'
@@ -36,9 +38,9 @@ jobs:
   # RUST TESTS (Fast - runs on Linux only)
   # ============================================================================
   test:
-    if: ${{ vars.OPTIONAL_CI != 'off' }}
+    # Not OPTIONAL_CI-gated: workflow is already path-filtered to Rust crates,
+    # so Rust changes always compile and run unit tests on ubuntu-latest.
     name: Test Rust Crates
-    # optional: hosted only; re-enable VM via CI_RUNNER in Nov if wanted
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -79,6 +81,11 @@ jobs:
       - name: Test rust-perf
         run: scripts/cargo-test-napi.sh apps/rust-perf -- --test-threads=1
         timeout-minutes: 15
+
+      - name: Test rust-media-plane (unit + 45k formal property proofs)
+        working-directory: apps/rust-media-plane
+        run: cargo test -- --test-threads=1
+        timeout-minutes: 10
 
       # Sonata needs pre-built pocket-voice cdylibs that this job does not
       # build, so its tests cannot link here. Informational only.
@@ -303,7 +310,7 @@ jobs:
         run: |
           node -e "
             const audio = require('./apps/rust-audio');
-            const need = ['getLibraryInfo', 'fftF32', 'applyHanningWindow', 'analyzeSpectrum', 'estimatePitchYin', 'NativePostTtsProcessor', 'NativePreSttProcessor'];
+            const need = ['getLibraryInfo', 'fftF32', 'applyHanningWindow', 'analyzeSpectrum', 'estimatePitchYin', 'NativePostTtsProcessor', 'NativePreSttProcessor', 'NativeSubbandAec'];
             for (const fn of need) {
               if (typeof audio[fn] !== 'function') throw new Error('@ferni/audio missing: ' + fn);
             }
@@ -320,6 +327,24 @@ jobs:
             // (it returned no pitch for frames under 640 samples until 2026-09-29)
             const yin = audio.estimatePitchYin(tone(512, 200, 16000), 16000, 50, 400);
             if (Math.abs(yin.pitchHz - 200) > 10) throw new Error('YIN on 512 samples gave ' + yin.pitchHz);
+
+            // The echo canceller passes the caller through while nothing plays, and cuts pure echo by over 10 dB
+            const aecTone = (n, hz, amp, from) => Int16Array.from({ length: n }, (_, i) => Math.trunc(Math.sin(2 * Math.PI * hz * (from + i) / 16000) * amp * 32767));
+            const rmsOf = (pcm) => Math.sqrt(pcm.reduce((s, x) => s + (x / 32768) ** 2, 0) / Math.max(pcm.length, 1));
+            const quiet = new audio.NativeSubbandAec().processMicFrame(aecTone(320, 440, 0.4, 0));
+            if (quiet.refActive || quiet.wouldSuppress || quiet.pGenuine <= 0.95 || quiet.cleanedPcm.length !== 320) throw new Error('AEC changed the caller with no reference: p=' + quiet.pGenuine);
+            const aec = new audio.NativeSubbandAec();
+            let echoIn = 0, echoOut = 0, last;
+            for (let f = 0; f < 80; f++) {
+              const env = 0.35 + 0.3 * Math.abs(Math.sin(f * 0.35));
+              const sig = Array.from({ length: 320 }, (_, i) => { const t = (f * 320 + i) / 16000; return env * (0.5 * Math.sin(2 * Math.PI * 320 * t) + 0.35 * Math.sin(2 * Math.PI * 780 * t) + 0.25 * Math.sin(2 * Math.PI * 1450 * t)); });
+              const mic = Int16Array.from(sig, (x) => Math.trunc(Math.max(-1, Math.min(1, x * 0.5)) * 32767));
+              aec.pushReference(Int16Array.from(sig, (x) => Math.trunc(Math.max(-1, Math.min(1, x)) * 32767)), 16000);
+              last = aec.processMicFrame(mic);
+              if (f >= 50) { echoIn += rmsOf(mic); echoOut += rmsOf(last.cleanedPcm); }
+            }
+            const cutDb = 20 * Math.log10(echoIn / Math.max(echoOut, 1e-6));
+            if (cutDb <= 10 || !last.wouldSuppress) throw new Error('AEC did not cancel pure echo: ' + cutDb.toFixed(1) + ' dB');
 
             // The post-TTS chain turns a speech-level frame into audio, not silence or NaN
             const post = new audio.NativePostTtsProcessor({ sampleRate: 24000 });

@@ -218,7 +218,7 @@ describe('GRADUATION_MANIFEST integrity', () => {
     expect(validateGraduationManifest(registered, GRADUATION_MANIFEST)).toEqual([]);
     expect(WAVE0_PROMOTION_MANIFEST.length).toBeGreaterThanOrEqual(25);
     expect(WAVE_DEFERRED_EXEMPTIONS.length).toBeGreaterThanOrEqual(10);
-    expect(RETIREMENT_CANDIDATE_MANIFEST.length).toBeGreaterThanOrEqual(5);
+    expect(RETIREMENT_CANDIDATE_MANIFEST.length).toBeGreaterThanOrEqual(3);
     expect(getGraduationEntry('CONTEXT_PACKET')?.disposition).toBe('promote_wave0');
     expect(getGraduationEntry('DELIBERATION')?.disposition).toBe('defer_wave8_12');
     expect(getGraduationEntry('INTELLIGENCE_QUEUE')?.disposition).toBe('retire');

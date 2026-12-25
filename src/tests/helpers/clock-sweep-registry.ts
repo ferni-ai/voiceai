@@ -58,6 +58,9 @@ export const SWEPT: Record<string, SweptReader> = {
     load: () => import('../../personas/behaviors.js'),
   },
   'src/personas/behaviors.ts#getTimeContext': { load: () => import('../../personas/behaviors.js') },
+  'src/personas/entrances/entrance-generators.ts#getTimeOfDay': {
+    load: () => import('../../personas/entrances/entrance-generators.js'),
+  },
   'src/services/intelligence/cultural-awareness.ts#getUpcomingHolidayMention': {
     load: () => import('../../services/intelligence/cultural-awareness.js'),
   },

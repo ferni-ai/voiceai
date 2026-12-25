@@ -145,8 +145,8 @@ async function getFinOps() {
 
 async function getCircuitStats() {
   try {
-    const { getAllCircuitStats } = await import('../self-healing/circuit-breaker.js');
-    return getAllCircuitStats();
+    const { getEveryCircuitStats } = await import('../self-healing/every-circuit.js');
+    return getEveryCircuitStats();
   } catch {
     return [];
   }

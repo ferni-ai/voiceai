@@ -19,7 +19,7 @@
 
 use crate::{
     DirectWebRtcOutputConfig, DirectWebRtcTransport, LiveKitRtcTransport, MediaPlaneSession,
-    OverlapMode,
+    OverlapMode, RustBinauralSpatializer,
 };
 use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::time::Instant;
@@ -29,27 +29,45 @@ pub const OP_PUSH_SPEECH_PCM: u8 = 0x02;
 pub const OP_SET_OVERLAP: u8 = 0x03;
 pub const OP_RENDER_TICK: u8 = 0x04;
 pub const OP_PUSH_MIC_PCM: u8 = 0x05;
+pub const OP_STAGE_SPECULATIVE: u8 = 0x06;
+pub const OP_RESOLVE_SPECULATIVE: u8 = 0x07;
+pub const OP_TRANSPORT_STATS: u8 = 0x08;
+pub const OP_SPATIAL_RENDER: u8 = 0x09;
 pub const OP_SHUTDOWN: u8 = 0xFF;
 
 pub const EV_READY: u8 = 0x80;
 pub const EV_ACK: u8 = 0x81;
 pub const EV_MIX_TICK: u8 = 0x82;
 pub const EV_MIC_REPORT: u8 = 0x83;
+pub const EV_TRANSPORT_STATS: u8 = 0x84;
+pub const EV_SPATIAL_PCM: u8 = 0x85;
 
-const SINGLE_BURST_CONFIRM_MS: u16 = 660;
-const FIRST_BURST_MIN_MS: u16 = 140;
+// Synced with production TypeScript `duplex-fast-yield.ts` (#5807 ZCR calibration):
+const SINGLE_BURST_CONFIRM_MS: u16 = 720;
+const ASSERTIVE_CONFIRM_MS: u16 = 220;
+const ASSERTIVE_MIN_VOICED_MS: u16 = 220;
+const ASSERTIVE_RMS_DB: f32 = -18.0;
+const ASSERTIVE_MIN_ZCR: f32 = 0.10;
+const CONSONANT_RMS_DB: f32 = -30.0;
+const CONSONANT_MIN_ZCR: f32 = 0.14;
+const CONSONANT_CONFIRM_MS: u16 = 60;
+const CONSONANT_MIN_VOICED_MS: u16 = 220;
+const FIRST_BURST_MIN_MS: u16 = 160;
 const MULTI_BURST_MIN_GAP_MS: u16 = 120;
 const MULTI_BURST_MAX_GAP_MS: u16 = 440;
-const SECOND_BURST_MIN_MS: u16 = 60;
-const MULTI_BURST_VOICED_MS: u16 = 380;
+const SECOND_BURST_MIN_MS: u16 = 10;
+const MULTI_BURST_VOICED_MS: u16 = 260;
 const MIN_VOICE_RMS_DB: f32 = -38.0;
 
-/// Deterministic 50 Hz Rust acoustic barge-in detector (hangover-free, 2-syllable backchannel safe).
+/// Deterministic 50 Hz Rust acoustic barge-in detector (hangover-free, 2-syllable backchannel safe,
+/// sub-300 ms assertive high-ZCR & crisp-consonant floor-take fastpath).
 #[derive(Default, Debug, Clone)]
 pub struct RustBargeInDetector {
     burst_count: u8,
     current_burst_ms: u16,
     total_voiced_ms: u16,
+    assertive_voiced_ms: u16,
+    consonant_voiced_ms: u16,
     quiet_gap_ms: u16,
     in_burst: bool,
 }
@@ -59,18 +77,31 @@ impl RustBargeInDetector {
         self.burst_count = 0;
         self.current_burst_ms = 0;
         self.total_voiced_ms = 0;
+        self.assertive_voiced_ms = 0;
+        self.consonant_voiced_ms = 0;
         self.quiet_gap_ms = 0;
         self.in_burst = false;
     }
 
     /// Observe one mic frame (`frame_ms`, `rms_db`) while agent is speaking.
-    /// Returns `(should_yield, burst_count, total_voiced_ms)`.
     pub fn observe(&mut self, frame_ms: u16, rms_db: f32, agent_speaking: bool) -> (bool, u8, u16) {
+        self.observe_features(frame_ms, rms_db, 0.0, agent_speaking)
+    }
+
+    /// Observe one mic frame with spectral zero-crossing rate (`zcr`) for sub-300 ms
+    /// assertive floor-take discrimination vs. soft low-ZCR nasal backchannels.
+    pub fn observe_features(
+        &mut self,
+        frame_ms: u16,
+        rms_db: f32,
+        zcr: f32,
+        agent_speaking: bool,
+    ) -> (bool, u8, u16) {
         if !agent_speaking {
             self.reset();
             return (false, 0, 0);
         }
-        if rms_db < MIN_VOICE_RMS_DB {
+        if !rms_db.is_finite() || rms_db < MIN_VOICE_RMS_DB {
             self.quiet_gap_ms = self.quiet_gap_ms.saturating_add(frame_ms);
             if self.in_burst && self.quiet_gap_ms >= MULTI_BURST_MIN_GAP_MS {
                 if self.current_burst_ms >= FIRST_BURST_MIN_MS {
@@ -89,12 +120,22 @@ impl RustBargeInDetector {
         self.in_burst = true;
         self.current_burst_ms = self.current_burst_ms.saturating_add(frame_ms);
         self.total_voiced_ms = self.total_voiced_ms.saturating_add(frame_ms);
+        if rms_db >= ASSERTIVE_RMS_DB && zcr.is_finite() && zcr >= ASSERTIVE_MIN_ZCR {
+            self.assertive_voiced_ms = self.assertive_voiced_ms.saturating_add(frame_ms);
+        }
+        if rms_db >= CONSONANT_RMS_DB && zcr.is_finite() && zcr >= CONSONANT_MIN_ZCR {
+            self.consonant_voiced_ms = self.consonant_voiced_ms.saturating_add(frame_ms);
+        }
 
+        let assertive_take = self.assertive_voiced_ms >= ASSERTIVE_CONFIRM_MS
+            && self.total_voiced_ms >= ASSERTIVE_MIN_VOICED_MS;
+        let consonant_take = self.consonant_voiced_ms >= CONSONANT_CONFIRM_MS
+            && self.total_voiced_ms >= CONSONANT_MIN_VOICED_MS;
         let multi_burst = self.burst_count >= 1
             && self.current_burst_ms >= SECOND_BURST_MIN_MS
             && self.total_voiced_ms >= MULTI_BURST_VOICED_MS;
         let sustained = self.total_voiced_ms >= SINGLE_BURST_CONFIRM_MS;
-        let should_yield = multi_burst || sustained;
+        let should_yield = assertive_take || consonant_take || multi_burst || sustained;
         let active_bursts = self.burst_count.saturating_add(1);
         let voiced = self.total_voiced_ms;
         if should_yield {
@@ -102,6 +143,19 @@ impl RustBargeInDetector {
         }
         (should_yield, active_bursts, voiced)
     }
+}
+
+fn frame_zcr(pcm: &[i16]) -> f32 {
+    if pcm.len() < 2 {
+        return 0.0;
+    }
+    let mut crossings = 0usize;
+    for w in pcm.windows(2) {
+        if (w[0] >= 0) != (w[1] >= 0) {
+            crossings += 1;
+        }
+    }
+    crossings as f32 / (pcm.len() - 1) as f32
 }
 
 fn frame_rms_db(pcm: &[i16]) -> f32 {
@@ -171,6 +225,7 @@ pub fn serve_binary_io<R: Read, W: Write, T: LiveKitRtcTransport>(
     mut session: MediaPlaneSession<T>,
 ) -> io::Result<()> {
     let mut detector = RustBargeInDetector::default();
+    let mut spatializer = RustBinauralSpatializer::new(session.sample_rate());
     let mut ready_payload = [0u8; 8];
     ready_payload[0..4].copy_from_slice(&session.sample_rate().to_le_bytes());
     ready_payload[4..8].copy_from_slice(&session.channels().to_le_bytes());
@@ -181,6 +236,7 @@ pub fn serve_binary_io<R: Read, W: Write, T: LiveKitRtcTransport>(
             OP_BEGIN_REPLY => {
                 session.begin_reply_fast();
                 detector.reset();
+                spatializer.reset();
                 let mut ack = [0u8; 5];
                 ack[0] = op;
                 write_frame(&mut writer, EV_ACK, &ack)?;
@@ -241,13 +297,22 @@ pub fn serve_binary_io<R: Read, W: Write, T: LiveKitRtcTransport>(
                     Vec::new()
                 };
                 let rms_db = frame_rms_db(&samples);
+                let zcr = frame_zcr(&samples);
                 let frame_ms = ((samples.len() as f32 * 1000.0) / 16_000.0)
                     .round()
                     .clamp(1.0, 200.0) as u16;
                 let (should_yield, bursts, voiced_ms) =
-                    detector.observe(frame_ms, rms_db, agent_speaking);
-                if should_yield && auto_cut {
-                    session.set_overlap_fast(OverlapMode::ConfirmedInterrupt, true);
+                    detector.observe_features(frame_ms, rms_db, zcr, agent_speaking);
+                if !agent_speaking && rms_db >= MIN_VOICE_RMS_DB {
+                    let _ = session.observe_caller_prosody(rms_db, None);
+                } else if auto_cut {
+                    if should_yield {
+                        session.set_overlap_fast(OverlapMode::ConfirmedInterrupt, true);
+                    } else if voiced_ms >= 20 {
+                        session.set_overlap_fast(OverlapMode::UncertainOverlap, false);
+                    } else if voiced_ms == 0 {
+                        session.set_overlap_fast(OverlapMode::Clear, false);
+                    }
                 }
                 let mut rep = [0u8; 8];
                 rep[0] = if should_yield { 1 } else { 0 };
@@ -255,6 +320,62 @@ pub fn serve_binary_io<R: Read, W: Write, T: LiveKitRtcTransport>(
                 rep[2..4].copy_from_slice(&voiced_ms.to_le_bytes());
                 rep[4..8].copy_from_slice(&rms_db.to_le_bytes());
                 write_frame(&mut writer, EV_MIC_REPORT, &rep)?;
+            }
+            OP_STAGE_SPECULATIVE => {
+                let draft_hash = if payload.len() >= 8 {
+                    u64::from_le_bytes(payload[0..8].try_into().unwrap_or([0; 8]))
+                } else {
+                    0
+                };
+                let samples = if payload.len() > 8 {
+                    decode_i16_le(&payload[8..])
+                } else {
+                    Vec::new()
+                };
+                let staged_ms = session.stage_speculative_pcm(draft_hash, &samples);
+                let mut ack = [0u8; 5];
+                ack[0] = op;
+                ack[1..5].copy_from_slice(&(staged_ms as f32).to_le_bytes());
+                write_frame(&mut writer, EV_ACK, &ack)?;
+            }
+            OP_RESOLVE_SPECULATIVE => {
+                let commit = payload.first().copied().unwrap_or(0) != 0;
+                let expected = if payload.len() >= 9 {
+                    Some(u64::from_le_bytes(
+                        payload[1..9].try_into().unwrap_or([0; 8]),
+                    ))
+                } else {
+                    None
+                };
+                let committed_ms = session.resolve_speculative_pcm(commit, expected);
+                let mut ack = [0u8; 5];
+                ack[0] = op;
+                ack[1..5].copy_from_slice(&(committed_ms as f32).to_le_bytes());
+                write_frame(&mut writer, EV_ACK, &ack)?;
+            }
+            OP_SPATIAL_RENDER => {
+                if payload.len() < 8 {
+                    write_frame(&mut writer, EV_SPATIAL_PCM, &[])?;
+                } else {
+                    let azimuth_deg = f32::from_le_bytes(payload[0..4].try_into().unwrap_or([0; 4]));
+                    let head_yaw_deg = f32::from_le_bytes(payload[4..8].try_into().unwrap_or([0; 4]));
+                    let mono = decode_i16_le(&payload[8..]);
+                    let stereo = spatializer.process_mono_to_stereo(&mono, azimuth_deg, head_yaw_deg);
+                    let mut out = Vec::with_capacity(stereo.len() * 2);
+                    for s in stereo {
+                        out.extend_from_slice(&s.to_le_bytes());
+                    }
+                    write_frame(&mut writer, EV_SPATIAL_PCM, &out)?;
+                }
+            }
+            OP_TRANSPORT_STATS => {
+                let st = session.transport().transport_stats();
+                let mut rep = [0u8; 28];
+                rep[0..8].copy_from_slice(&st.frames_published.to_le_bytes());
+                rep[8..16].copy_from_slice(&st.frames_cleared.to_le_bytes());
+                rep[16..24].copy_from_slice(&st.hard_cuts.to_le_bytes());
+                rep[24..28].copy_from_slice(&st.queued_ms.to_le_bytes());
+                write_frame(&mut writer, EV_TRANSPORT_STATS, &rep)?;
             }
             OP_SHUTDOWN => {
                 let mut ack = [0u8; 5];
@@ -354,7 +475,7 @@ mod tests {
         for _ in 0..25 {
             det.observe(20, -70.0, true);
         }
-        // Multi-word interrupt: 320ms ("Wait,") + 200ms pause + 80ms ("sorry") -> yields at 580ms!
+        // Multi-word interrupt: 320ms ("Wait,") + 200ms pause + 20ms ("sorry") -> yields at 540ms!
         let mut yielded_at = None;
         for t in (20..=700).step_by(20) {
             let rms = if t <= 320 || t > 520 { -18.0 } else { -70.0 };
@@ -363,6 +484,93 @@ mod tests {
                 yielded_at = Some(t);
             }
         }
-        assert_eq!(yielded_at, Some(580));
+        assert_eq!(yielded_at, Some(540));
+    }
+
+    #[test]
+    fn assertive_high_zcr_floor_take_cuts_at_220ms_while_soft_backchannel_survives() {
+        let mut det = RustBargeInDetector::default();
+        // Soft nasal "Mm-hmm" (460ms, -24 dBFS, low ZCR 0.06) must survive 100%
+        for t in (20..=460).step_by(20) {
+            let (should_yield, _, _) = det.observe_features(20, -24.0, 0.06, true);
+            assert!(!should_yield, "soft backchannel cut at {t}ms");
+        }
+        det.reset();
+        // Assertive consonant-rich floor take ("Wait! Stop!", -18 dBFS, ZCR 0.18) cuts at 220ms
+        let mut cut_at = None;
+        for t in (20..=400).step_by(20) {
+            let (should_yield, _, _) = det.observe_features(20, -18.0, 0.18, true);
+            if should_yield && cut_at.is_none() {
+                cut_at = Some(t);
+            }
+        }
+        assert_eq!(cut_at, Some(220));
+    }
+
+    #[test]
+    fn binary_spatial_render_opcode_emits_interleaved_binaural_stereo() {
+        let mut req_payload = Vec::new();
+        req_payload.extend_from_slice(&42.0_f32.to_le_bytes());
+        req_payload.extend_from_slice(&0.0_f32.to_le_bytes());
+        for i in 0..480 {
+            let s = (((i as f64) * 0.12).sin() * 14_000.0) as i16;
+            req_payload.extend_from_slice(&s.to_le_bytes());
+        }
+        let mut input = Vec::new();
+        input.extend_from_slice(&encode_cmd(OP_SPATIAL_RENDER, &req_payload));
+        input.extend_from_slice(&encode_cmd(OP_SHUTDOWN, &[]));
+
+        let mut output = Vec::new();
+        let transport = DirectWebRtcTransport::new(DirectWebRtcOutputConfig::default());
+        let session = MediaPlaneSession::new(transport, 24_000, 1);
+        serve_binary_io(Cursor::new(input), &mut output, session).unwrap();
+
+        let mut cur = Cursor::new(output);
+        let (op0, _) = read_frame(&mut cur).unwrap().unwrap();
+        assert_eq!(op0, EV_READY);
+        let (op1, p1) = read_frame(&mut cur).unwrap().unwrap();
+        assert_eq!(op1, EV_SPATIAL_PCM);
+        assert_eq!(p1.len(), 480 * 2 * 2);
+        let stereo = decode_i16_le(&p1);
+        let l_energy: f64 = stereo.iter().step_by(2).map(|&s| (s as f64).powi(2)).sum();
+        let r_energy: f64 = stereo.iter().skip(1).step_by(2).map(|&s| (s as f64).powi(2)).sum();
+        assert!(r_energy > l_energy * 1.8);
+    }
+
+    #[test]
+    fn transport_stats_reports_published_and_hard_cut_counters() {
+        let mut input = Vec::new();
+        input.extend_from_slice(&encode_cmd(OP_BEGIN_REPLY, &[]));
+        let speech_bytes: Vec<u8> = (0..2400)
+            .flat_map(|_| 10_000_i16.to_le_bytes())
+            .collect();
+        input.extend_from_slice(&encode_cmd(OP_PUSH_SPEECH_PCM, &speech_bytes));
+        input.extend_from_slice(&encode_cmd(OP_RENDER_TICK, &[0xE0, 0x01, 0]));
+        input.extend_from_slice(&encode_cmd(OP_SET_OVERLAP, &[3]));
+        input.extend_from_slice(&encode_cmd(OP_TRANSPORT_STATS, &[]));
+        input.extend_from_slice(&encode_cmd(OP_SHUTDOWN, &[]));
+
+        let mut output = Vec::new();
+        let transport = DirectWebRtcTransport::new(DirectWebRtcOutputConfig::default());
+        let session = MediaPlaneSession::new(transport, 24_000, 1);
+        serve_binary_io(Cursor::new(input), &mut output, session).unwrap();
+
+        let mut cur = Cursor::new(output);
+        let mut stats_payload = None;
+        while let Some((op, payload)) = read_frame(&mut cur).unwrap() {
+            if op == EV_TRANSPORT_STATS {
+                stats_payload = Some(payload);
+            }
+        }
+        let p = stats_payload.expect("expected EV_TRANSPORT_STATS frame");
+        assert_eq!(p.len(), 28);
+        let published = u64::from_le_bytes(p[0..8].try_into().unwrap());
+        let cleared = u64::from_le_bytes(p[8..16].try_into().unwrap());
+        let hard_cuts = u64::from_le_bytes(p[16..24].try_into().unwrap());
+        let queued_ms = f32::from_le_bytes(p[24..28].try_into().unwrap());
+        assert_eq!(published, 1);
+        assert!(cleared >= 480);
+        assert_eq!(hard_cuts, 1);
+        assert_eq!(queued_ms, 0.0);
     }
 }

@@ -245,6 +245,7 @@ export const { getToolDefinitions, domain, definitions } = createDomainExport(
 
 export { getTelephonyToolDefinitions, callStatusReply };
 export { setCallRecallPort } from './call-status-tool.js';
+export { askedCallWord, CALL_RECORDS_HEADER } from './call-asked.js';
 export { setMissedCallOffersPort } from './call-retry-tool.js';
 export type { FoundRetryOffer, MissedCallOffers } from './call-retry-tool.js';
 export { AGENT_NOT_JOINED, isAgentNotJoined } from './call-not-placed.js';
