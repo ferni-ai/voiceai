@@ -96,8 +96,8 @@ export function jaccard(a: Set<string>, b: Set<string>): number {
   return either === 0 ? 0 : both / either;
 }
 
-/** Dot product of two L2-normalised vectors. */
-export function cosine(a: Float32Array, b: Float32Array): number {
+/** Dot product of two unit vectors (equal to their cosine, since the model's embeddings are normalised). */
+export function dotOfUnitVectors(a: Float32Array, b: Float32Array): number {
   let dot = 0;
   for (let i = 0; i < a.length; i++) dot += (a[i] ?? 0) * (b[i] ?? 0);
   return dot;
@@ -138,7 +138,7 @@ export function findDuplicates(
     for (const p of pool) {
       if (related(fn, p) || !sized(p)) continue;
       const pv = vectors.get(p);
-      const c = v && pv ? cosine(v, pv) : 0;
+      const c = v && pv ? dotOfUnitVectors(v, pv) : 0;
       if (c >= thresholds.cosine && c > (bestCos?.score ?? 0)) bestCos = { fn: p, score: c };
       const j = jaccard(mine, poolShingles.get(p) ?? new Set());
       if (j >= thresholds.jaccard && j > (bestJac?.score ?? 0)) bestJac = { fn: p, score: j };
