@@ -22,11 +22,11 @@ const log = createLogger('MemoryCorrectionUI');
  * Correction type
  */
 export type CorrectionType =
-  | 'wrong'         // Completely wrong
-  | 'outdated'      // Was true, not anymore
-  | 'partial'       // Partially correct
+  | 'wrong' // Completely wrong
+  | 'outdated' // Was true, not anymore
+  | 'partial' // Partially correct
   | 'misattributed' // About wrong person/topic
-  | 'delete';       // Please forget this
+  | 'delete'; // Please forget this
 
 /**
  * Memory to be corrected
@@ -40,8 +40,8 @@ export interface MemoryToCorrect {
   category: string;
   /** Confidence */
   confidence: number;
-  /** When learned */
-  learnedAt: Date;
+  /** When learned, if known */
+  learnedAt?: Date;
   /** Source */
   source: 'explicit' | 'inferred';
 }
@@ -382,9 +382,11 @@ function renderModalContent(): void {
 /**
  * Create correction type option
  */
-function createCorrectionTypeOption(
-  option: { type: CorrectionType; label: string; description: string }
-): HTMLElement {
+function createCorrectionTypeOption(option: {
+  type: CorrectionType;
+  label: string;
+  description: string;
+}): HTMLElement {
   const el = document.createElement('div');
   const isSelected = modalState.selectedType === option.type;
 
