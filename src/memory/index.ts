@@ -126,6 +126,8 @@ export default {
 export { forgetGeneration, forgottenInProcess, forgottenTopicsOrNull, setForgetOpenLoopsPort, worldFactText, type ForgetOpenLoopsPort } from './recall/forget.js'; // prettier-ignore
 export { aboutForgotten, callStartPassageCheck, forgetCheckOrClosed, forgetEveryReaderEnabled, forgetFreshReadEnabled, forgottenCheck, forgottenPassageCheck, forgottenPassageWithin, forgottenWithin, keepRemembered, profileForCaller, remembered, type ForgottenCheck } from './recall/forget-every-reader.js'; // prettier-ignore
 export { isPersonaSubject } from './entity-hygiene.js';
+export { friendGuess } from './dynamic/sweep-caller-said.js';
+export type { CallLine } from './dynamic/fact-subject.js';
 export { createFactCopies, type FactCopies } from './writer/fact-copies.js';
 export { dualWriteFacts, mapDynamicFact, mapWorldFact, type DualWriteDeps } from './writer/facts-dual-write.js'; // prettier-ignore
 export { CALLER_PROVENANCE, contentWords, forgetTokens } from './recall/session-recall.js';

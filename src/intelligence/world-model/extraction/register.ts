@@ -94,6 +94,10 @@ export async function extractWorldAfterCall(
       ? recordWorldObservations(ctx.userId, ctx.sessionId, observations, {
           ...deps,
           env: callerEnv,
+          call: ctx.turns.map((t) => ({
+            speaker: t.role === 'user' ? 'caller' : 'persona',
+            text: t.content ?? '',
+          })),
         })
       : null,
   ]);
