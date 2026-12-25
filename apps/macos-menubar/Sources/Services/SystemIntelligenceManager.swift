@@ -120,7 +120,7 @@ class SystemIntelligenceManager: ObservableObject {
             .combineLatest(contextService.$activeWindowTitle)
             .sink { [weak self] _, _ in
                 self?.updateAggregatedContext()
-                self?.lastContextSnapshot = self?.contextService.captureContextSnapshot()
+                self?.lastContextSnapshot = self?.contextService.captureContextSnapshot(includeSelection: false)
             }
             .store(in: &cancellables)
 
@@ -285,7 +285,7 @@ class SystemIntelligenceManager: ObservableObject {
 
     /// Update the aggregated context for agent transmission
     private func updateAggregatedContext() {
-        let snapshot = contextService.captureContextSnapshot()
+        let snapshot = contextService.captureContextSnapshot(includeSelection: false)
         lastContextSnapshot = snapshot
 
         var macOSContext = MacOSContext(
@@ -322,6 +322,10 @@ class SystemIntelligenceManager: ObservableObject {
         }
 
         aggregatedContext = macOSContext
+    }
+
+    func setLastContextSnapshotForTesting(_ snapshot: ContextSnapshot?) {
+        lastContextSnapshot = snapshot
     }
 
     // MARK: - Insights
@@ -486,7 +490,7 @@ class SystemIntelligenceManager: ObservableObject {
         var parts: [String] = []
 
         // Context
-        let contextString = contextService.captureContextSnapshot().toContextString()
+        let contextString = contextService.captureContextSnapshot(includeSelection: false).toContextString()
         if !contextString.isEmpty {
             parts.append(contextString)
         }
