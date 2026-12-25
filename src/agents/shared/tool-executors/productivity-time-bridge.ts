@@ -7,6 +7,7 @@
 import { flagOn } from '../../../config/env-flag.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { cleanForFirestore } from '../../../utils/firestore-utils.js';
+import { getPendingReminders } from '../../../services/scheduling/reminder-scheduler.js';
 import { ALARM_CANT_RING } from '../../../tools/domains/simple-utilities/alarm-ring.js';
 import type { ToolExecutionContext } from './types.js';
 
@@ -85,9 +86,7 @@ export async function cancelTimer(ctx: ToolExecutionContext): Promise<string> {
 }
 
 export async function getReminders(ctx: ToolExecutionContext): Promise<string> {
-  const { getPendingReminders } = await import(
-    '../../../services/scheduling/reminder-scheduler.js'
-  );
+  await Promise.resolve();
   const reminders = getPendingReminders(ctx.userId || 'session');
   if (reminders.length === 0) return "You don't have any pending reminders right now.";
   const lines = reminders.map((r, i) => `${i + 1}. "${r.message}"`);
