@@ -10,12 +10,14 @@ vi.mock('../circuit-alerting.js', () => ({ handleCircuitStateChange: vi.fn() }))
 vi.mock('../cloud-metrics.js', () => ({ recordStateChange: vi.fn(), recordCircuitState: vi.fn() }));
 
 import { CircuitBreaker, CircuitBreakerError, type CircuitState } from '../circuit-breaker.js';
+import { CircuitBreaker as SharedCircuitBreaker } from '../../../utils/circuit-breaker.js';
 
 type Change = [string, CircuitState, CircuitState];
+// successThreshold 3, not the shared default of 2, so a dropped option shows.
 const OPTIONS = {
   failureThreshold: 3,
   recoveryTimeout: 1000,
-  successThreshold: 2,
+  successThreshold: 3,
   failureWindow: 5000,
 };
 
@@ -55,14 +57,18 @@ function view(breaker: CircuitBreaker): Record<string, unknown> {
   };
 }
 
-/** Small seeded generator so a failure replays the same script. */
-function steps(seed: number, count: number): Array<'ok' | 'fail' | 'wait' | 'longwait' | 'reset'> {
-  let x = seed;
-  const out: Array<'ok' | 'fail' | 'wait' | 'longwait' | 'reset'> = [];
+type Step = 'ok' | 'fail' | 'wait' | 'longwait' | 'reset';
+
+/** Seeded 32-bit generator (mulberry32), exact in JS numbers, so a failure replays the same script. */
+function steps(seed: number, count: number): Step[] {
+  let x = seed >>> 0;
+  const out: Step[] = [];
   for (let i = 0; i < count; i++) {
-    x = (x * 1103515245 + 12345) % 2147483648;
-    const r = x % 100;
-    out.push(r < 35 ? 'ok' : r < 75 ? 'fail' : r < 88 ? 'wait' : r < 97 ? 'longwait' : 'reset');
+    x = (x + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(x ^ (x >>> 15), x | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    const r = ((t ^ (t >>> 14)) >>> 0) % 100;
+    out.push(r < 33 ? 'ok' : r < 70 ? 'fail' : r < 83 ? 'wait' : r < 92 ? 'longwait' : 'reset');
   }
   return out;
 }
@@ -75,10 +81,12 @@ describe('self-healing breaker on the shared class (CIRCUIT_ONE_CLASS)', () => {
 
   it('matches the old breaker call for call over random scripts', async () => {
     vi.useFakeTimers();
+    const seen = new Set<string>();
     for (const seed of [1, 7, 42, 2026, 99991]) {
       const old = build('off');
       const shared = build('on');
       for (const [i, step] of steps(seed, 300).entries()) {
+        seen.add(`${step}:${old.breaker.state}`);
         if (step === 'wait') vi.advanceTimersByTime(400);
         else if (step === 'longwait') vi.advanceTimersByTime(6000);
         else if (step === 'reset') {
@@ -95,6 +103,11 @@ describe('self-healing breaker on the shared class (CIRCUIT_ONE_CLASS)', () => {
       expect(shared.changes).toEqual(old.changes);
       expect(old.changes.length).toBeGreaterThan(5);
     }
+    // Every kind of step ran, and reset ran in each state, so no branch of the script is dead.
+    for (const step of ['ok', 'fail', 'wait', 'longwait']) expect(seen).toContain(`${step}:closed`);
+    for (const state of ['closed', 'open', 'half_open']) expect(seen).toContain(`reset:${state}`);
+    expect(seen).toContain('ok:half_open');
+    expect(seen).toContain('fail:half_open');
   });
 
   it('flag off: no shared breaker, so trip() with no failure yet lets the next call straight through', async () => {
@@ -113,5 +126,18 @@ describe('self-healing breaker on the shared class (CIRCUIT_ONE_CLASS)', () => {
     vi.advanceTimersByTime(1000);
     expect(await call(breaker, true)).toBe('ok');
     expect(breaker.state).toBe('half_open');
+  });
+
+  it('shared class: onStateChange fires only on a real change', () => {
+    const seen: string[] = [];
+    const shared = new SharedCircuitBreaker('hook-check', {
+      onStateChange: (from, to) => seen.push(`${from}>${to}`),
+    });
+    shared.reset();
+    shared.trip();
+    shared.trip();
+    shared.reset();
+    shared.reset();
+    expect(seen).toEqual(['closed>open', 'open>closed']);
   });
 });

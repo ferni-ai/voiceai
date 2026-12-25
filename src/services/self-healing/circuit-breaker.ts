@@ -313,8 +313,10 @@ export class CircuitBreaker {
    * Manually reset the circuit to closed state
    */
   reset(): void {
-    if (this.shared) this.shared.reset();
-    else this.transitionTo('closed');
+    // Resetting a closed circuit changes nothing here (failures so far still count), as before.
+    if (this.shared) {
+      if (this.state !== 'closed') this.shared.reset();
+    } else this.transitionTo('closed');
   }
 
   /**
