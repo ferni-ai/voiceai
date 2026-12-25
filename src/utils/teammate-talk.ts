@@ -73,7 +73,11 @@ const ASKS_FOR = [
     `\\b(?:switch|transfer|hand|pass|send|connect|take|put|patch)\\s+(?:me\\s+)?(?:back\\s+)?(?:over\\s+|through\\s+)?(?:to|with|in)\\s+${N}\\b`
   ),
   re(`\\b(?:go|going|get)\\s+back\\s+to\\s+${N}\\b`),
-  re(`\\b(?:get|bring|put|send)\\s+(?:in\\s+)?${N}\\b`),
+  re(`\\b(?:get|bring|put|send)\\s+(?:in\\s+|me\\s+)?${N}\\b`),
+  // "grab Maya", "can you grab me Peter": said to Ferni, never "to grab Maya from school"
+  re(
+    `(?:^\\W*|\\b(?:can|could|would|will)\\s+you\\s+(?:please\\s+)?|\\b(?:please|just)\\s+)grab\\s+(?:me\\s+)?${N}\\b(?!\\s+(?:from|a|an|some)\\b)`
+  ),
   re(`\\b(?:can i have|i need|i want|gimme|give me|go with|have)\\s+${N}\\b`),
   re(`\\b(?:ask|asking)\\s+${N}\\b`),
   re(`\\b(?:is|can)\\s+${N}\\s+(?:there|around|available|free|join|help)\\b`),
