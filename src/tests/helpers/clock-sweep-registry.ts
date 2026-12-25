@@ -214,7 +214,6 @@ export const NOT_SWEPT: Record<string, string> = {
   'src/tools/domains/information/relationships/index.ts#createRelationshipTools': TOOLS,
   'src/tools/domains/life-planning/event-planning.ts#createEventPlanningTools': TOOLS,
   'src/tools/domains/life-planning/life-firsts-tracker.ts#createLifeFirstsTools': TOOLS,
-  'src/tools/domains/life-planning/milestone-proactive.ts#createMilestoneProactiveTools': TOOLS,
   'src/tools/domains/research/insights-analysis.ts#createInsightsAnalysisTools': TOOLS,
   'src/tools/domains/research/quant-tools.ts#createPersistentQuantTools': TOOLS,
   'src/tools/domains/travel/travel.ts#createTravelTools': TOOLS,

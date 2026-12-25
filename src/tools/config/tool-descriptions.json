@@ -519,10 +519,6 @@
       "file": "src/tools/life-events.ts",
       "_original": "Celebrate a user"
     },
-    "celebrateMilestoneProgress": {
-      "description": "Celebrate progress made on a milestone. Use after user completes tasks or makes progress.",
-      "file": "src/tools/milestone-proactive.ts"
-    },
     "celebrateProgress": {
       "description": "Generate a celebration of the user.",
       "file": "src/tools/gamification.ts",
@@ -602,11 +598,6 @@
       "description": "Check if user has linked their bank account. Use this before trying to get balances or transactions.",
       "file": "src/tools/plaid.ts"
     },
-    "checkBirthdayReminders": {
-      "description": "Check for upcoming birthdays from family members mentioned in conversations. Jordan loves celebrating special days and can help plan gifts or parties!.",
-      "file": "src/tools/milestone-proactive.ts",
-      "_original": "Check for upcoming birthdays from family members mentioned in conversations. Jordan loves celebrating special days and can help plan gifts or parties!"
-    },
     "checkCameoOpportunity": {
       "description": "Check if bringing in a team member would add value to the current conversation. Use this when you.",
       "file": "src/tools/domains/cameo/index.ts",
@@ -647,15 +638,6 @@
       "description": "Do a holistic check-in on financial wellbeing. Use proactively to understand how they.",
       "file": "src/tools/wellness.ts",
       "_original": "Do a holistic check-in on financial wellbeing. Use proactively to understand how they"
-    },
-    "checkMilestoneAnniversaries": {
-      "description": "Check for milestone anniversaries - completed life events from past years. Use to celebrate and reflect on major life moments (wedding anniversary, home purchase anniversary, etc.).",
-      "file": "src/tools/milestone-proactive.ts",
-      "_original": "Check for milestone anniversaries - completed life events from past years. Use to celebrate and reflect on major life moments (wedding anniversary, home purchase anniversary, etc.)"
-    },
-    "checkMilestoneUrgency": {
-      "description": "Check the urgency status of all upcoming milestones. Use when starting a conversation or checking in on progress. Jordan uses this to proactively help users stay on track.",
-      "file": "src/tools/milestone-proactive.ts"
     },
     "checkOffItem": {
       "description": "Mark an item as gotten/checked off. Use when user says.",
@@ -1703,11 +1685,6 @@
       "description": "List all tracked medications with details.",
       "file": "src/tools/medications.ts"
     },
-    "getAllMilestonesSummary": {
-      "description": "Get a summary of all upcoming milestones with their status. Use for giving an overview of what.",
-      "file": "src/tools/milestone-proactive.ts",
-      "_original": "Get a summary of all upcoming milestones with their status. Use for giving an overview of what"
-    },
     "getAnnualPlanStatus": {
       "description": "Get the status of the annual plan.",
       "file": "src/tools/event-planning.ts"
@@ -1979,10 +1956,6 @@
       "description": "Get countdown information for upcoming milestones. Use when someone asks how long until their event or wants urgency context.",
       "file": "src/tools/life-firsts-tracker.ts"
     },
-    "getMilestoneCountdownMessage": {
-      "description": "Get an encouraging countdown message for a milestone. Use to build excitement as milestones approach.",
-      "file": "src/tools/milestone-proactive.ts"
-    },
     "getMilestoneTips": {
       "description": "Get expert tips and advice for a type of life milestone. Use when someone asks for advice about planning a specific type of event.",
       "file": "src/tools/life-firsts-tracker.ts"
@@ -2045,10 +2018,6 @@
       "description": "To get Phillies score.",
       "file": "src/tools/sports.ts",
       "_original": "EXECUTE SILENTLY to get Phillies score. DO NOT announce - call and share the score naturally."
-    },
-    "getProactiveCheckIn": {
-      "description": "Get a proactive check-in message for a specific milestone. Use to naturally check in on milestone progress during conversation.",
-      "file": "src/tools/milestone-proactive.ts"
     },
     "getProactiveInsights": {
       "description": "Get proactive suggestions for what might be valuable to discuss based on user context, time, and patterns. Helps agents be thoughtfully proactive without being pushy.",
@@ -2135,10 +2104,6 @@
     "getStockQuote": {
       "description": "Look up current stock price for a ticker symbol. Use when user asks about specific stocks or market prices.",
       "file": "src/tools/market-data.ts"
-    },
-    "getSuggestedTasks": {
-      "description": "Get the most important tasks to focus on for a milestone. Use when user asks what to do next or needs prioritization.",
-      "file": "src/tools/milestone-proactive.ts"
     },
     "getTaskSummary": {
       "description": "Get a quick summary of task status. Good for daily check-ins.",
@@ -3615,10 +3580,6 @@
       "description": "Schedule appointments related to a life event/milestone. Used when Jordan passes event details and Alex needs to make calls. Examples: - Wedding: venue tours, catering tastings, dress fittings - Baby: doctor appointments, pediatrician meet-and-greets - Home: inspection, appraisal, moving company - Party: venue, caterer, entertainment.",
       "file": "src/tools/scheduling/appointments-tools.ts",
       "_original": "Schedule appointments related to a life event/milestone. Used when Jordan passes event details and Alex needs to make calls. Examples: - Wedding: venue tours, catering tastings, dress fittings - Baby: doctor appointments, pediatrician meet-and-greets - Home: inspection, appraisal, moving company - Party: venue, caterer, entertainment"
-    },
-    "scheduleProactiveCheckIn": {
-      "description": "Schedule a proactive check-in for a milestone. Jordan will reach out to the user at the scheduled time with encouragement and progress reminders.",
-      "file": "src/tools/milestone-proactive.ts"
     },
     "scheduleRecurringJob": {
       "description": "Schedule a recurring job like daily briefings, weekly summaries, or monthly check-ins.",
