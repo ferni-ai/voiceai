@@ -30,6 +30,14 @@ export {
 } from './crisis-guard.js';
 export { probeCrisisKernelHealth } from './crisis-kernel-probe.js';
 export {
+  decideTurn,
+  decisionFromGateAction,
+  mergeSafetyReads,
+  readFromDetection,
+  readTurn,
+  unifiedCrisisKernelEnabled,
+} from './kernel/index.js';
+export {
   EMERGENCY_FOR_THEM,
   getCrisisResponse,
   LATE_911_LINE,

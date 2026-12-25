@@ -13,7 +13,11 @@
 import { markCrisisTurn, unmarkCrisisTurn } from '../../services/safety/crisis-turn-mark.js';
 
 export const CRISIS_GATE_SIGNAL = 'crisis_gate_decision';
-import type { CrisisReader } from '../../services/safety/index.js';
+import {
+  decisionFromGateAction,
+  unifiedCrisisKernelEnabled,
+  type CrisisReader,
+} from '../../services/safety/index.js';
 import { recordCrisisOnCall, replaceKind, type CrisisEventKind } from './crisis-event-record.js';
 import { quietAfterCrisis, type QuietDecision } from './crisis-quiet-window.js';
 
@@ -39,7 +43,12 @@ export function signalCrisisDecision(
   if (!action || action === 'pass') return;
   if (typeof session === 'object' && session !== null) crisisSessions.add(session);
   const emitter = session as { emit?: (event: string, ...args: unknown[]) => unknown };
-  emitter.emit?.(CRISIS_GATE_SIGNAL, { action });
+  const kernelPayload = unifiedCrisisKernelEnabled()
+    ? decisionFromGateAction(action, {
+        kind: kind?.severity === 'critical' ? 'emergency' : undefined,
+      })
+    : undefined;
+  emitter.emit?.(CRISIS_GATE_SIGNAL, kernelPayload ? { action, ...kernelPayload } : { action });
   recordCrisisOnCall(session, action, reader, kind); // CRISIS_EVENT_RECORD: after the signal, never throws
 }
 
