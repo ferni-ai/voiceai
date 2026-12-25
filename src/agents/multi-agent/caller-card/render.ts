@@ -7,7 +7,8 @@
  * @module agents/multi-agent/caller-card/render
  */
 import { limitIsSafe, lineIsSafe, oneLine } from '../../../intelligence/person-model/index.js';
-import type { CallerCard } from './types.js';
+import { relationOf, relationWords } from '../../../memory/index.js';
+import type { CallerCard, CardPerson } from './types.js';
 
 const MAX_CARD_CHARS = 1200;
 
@@ -31,13 +32,27 @@ const clip = (text: string): string =>
     ? text
     : text.slice(0, MAX_LIMIT_CHARS + 1).replace(/[\s,;]+\S*$/, '');
 
+const named = (people: CardPerson[]): string =>
+  people.map((p) => `${p.name} (${p.relation})`).join(', ');
+
+/** "People: Priya (sister). Rose (grandma) may come up; let them lead." or null with no one. */
+function peopleLine(people: CardPerson[]): string | null {
+  const hard = people.filter((p) => p.sensitive);
+  const parts = [
+    named(people.filter((p) => !p.sensitive)),
+    hard.length > 0 ? `${named(hard)} may come up; let them lead` : '',
+  ].filter((s) => s !== '');
+  if (parts.length === 0) return null;
+  return `- People: ${parts.join('. ')}. If they name anyone else, never guess who that is.`;
+}
+
 const assemble = (lines: string[]): string =>
   lines.length === 0 ? '' : [HEADER, ...lines, CLOSING].join('\n');
 
 /** The card's lines, or '' when nothing is left to say. */
 export function renderCallerCard(card: CallerCard, opts: CardRenderOptions): string {
-  // A null read can't name what was forgotten: Can't have is dropped whole, as People and Coming
-  // up will be once they exist; Home and Recent calls are checked against nothing.
+  // A null read can't name what was forgotten: Can't have and People are dropped whole, as
+  // Coming up will be once it exists; Home and Recent calls are checked against nothing.
   const forgottenTopics = opts.forgottenTopics ?? [];
   const fit = (text: string): string | null => {
     const s = oneLine(text);
@@ -53,10 +68,17 @@ export function renderCallerCard(card: CallerCard, opts: CardRenderOptions): str
       (l) =>
         l !== '' && limitIsSafe(`User can't have can't eat allergies ${l}`, { forgottenTopics })
     );
+  const people = (opts.forgottenTopics === null ? [] : (card.people?.value ?? [])).filter((p) =>
+    // As recall matches it, and by any word for the relation: "my mom" for a mother
+    limitIsSafe(`User ${p.name} ${relationWords(relationOf(p.relation) ?? '').join(' ')}`, {
+      forgottenTopics,
+    })
+  );
   // In priority order: the last line is dropped first when the card is too long.
   const lines = [
     limits.length > 0 ? `- Can't have: ${limits.map(clip).join('; ')}. ${CANT_HAVE_USE}.` : null,
     home ? `- Home: ${home}.` : null,
+    peopleLine(people),
   ].filter((l): l is string => l !== null);
   while (lines.length > 0 && assemble(lines).length > MAX_CARD_CHARS) lines.pop();
   return assemble(lines);
