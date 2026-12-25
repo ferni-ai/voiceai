@@ -239,6 +239,7 @@
         "src/services/trust-systems/commitment-tracking.ts",
         "src/services/trust-systems/held-window.ts",
         "src/services/trust-systems/our-songs.ts",
+        "src/services/trust-systems/quotable-intentions.ts",
         "src/services/trust-systems/trust-doc.ts",
         "src/services/trust-systems/unified-persistence.ts",
         "src/services/user-preferences-store.ts",

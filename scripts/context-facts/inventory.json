@@ -279,7 +279,7 @@
     "name": "buildTrustSystemsInjections",
     "file": "src/agents/processors/injection-builders/trust-builders.ts",
     "kinds": ["memory", "relationship"],
-    "sources": ["clock", "store"]
+    "sources": ["clock", "session", "store"]
   },
   {
     "name": "startLiveSuperhumanReads",

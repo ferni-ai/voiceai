@@ -88,7 +88,10 @@ describe('Handoff Trust Context Wiring', () => {
   it('should build handoff context with all required fields', async () => {
     const module = await import('../../services/trust-systems/handoff-context.js');
 
-    const context = module.buildHandoffContext('test-user', 'ferni', 'maya-santos');
+    const context = await module.buildHandoffContext('test-user', 'ferni', {
+      personaId: 'maya-santos',
+      sessionId: undefined,
+    });
 
     expect(context.userId).toBe('test-user');
     expect(context.sourcePersonaId).toBe('ferni');
@@ -103,7 +106,10 @@ describe('Handoff Trust Context Wiring', () => {
   it('should format handoff context for LLM', async () => {
     const module = await import('../../services/trust-systems/handoff-context.js');
 
-    const context = module.buildHandoffContext('test-user', 'ferni', 'peter-john');
+    const context = await module.buildHandoffContext('test-user', 'ferni', {
+      personaId: 'peter-john',
+      sessionId: undefined,
+    });
     const formatted = module.formatHandoffForLLM(context);
 
     expect(typeof formatted).toBe('string');

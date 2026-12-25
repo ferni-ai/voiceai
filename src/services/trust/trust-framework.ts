@@ -57,7 +57,10 @@ import {
   type FirstTimeVulnerabilityResult,
 } from '../trust-systems/first-time-vulnerability.js';
 
-import { buildLinguisticContext, recordLinguisticPatterns } from '../trust-systems/linguistic-mirroring.js';
+import {
+  buildLinguisticContext,
+  recordLinguisticPatterns,
+} from '../trust-systems/linguistic-mirroring.js';
 
 // ============================================================================
 // TYPES
@@ -85,7 +88,13 @@ export interface TrustContext {
 // ============================================================================
 
 /**
- * Build complete trust context for a conversation turn
+ * Build complete trust context for a conversation turn.
+ *
+ * Only with `captureTurn: true` does it store anything from this turn's words: an unsaid-signal
+ * profile or index entry, a boundary, a growth response, a callback moment, a small win, an
+ * intention, a significant share, a vulnerability share, linguistic patterns. A caller that
+ * leaves it out, or a held turn (turnWritesHeld: a crisis read, MINOR_CARE, an abuse
+ * disclosure), gets the reads of what is already known and stores nothing.
  */
 export function buildTrustContext(
   userId: string,
@@ -97,16 +106,20 @@ export function buildTrustContext(
     emotionIntensity?: number;
     previousMessages?: string[];
     aiResponse?: string;
+    captureTurn?: boolean;
   }
 ): TrustContext {
-  // 1. Detect what's not being said
-  const unsaidSignals = detectUnsaidSignals(userId, userMessage, {
-    recentTopics: context.currentTopic ? [context.currentTopic] : undefined,
-    detectedEmotion: context.detectedEmotion,
-    emotionIntensity: context.emotionIntensity,
-    previousMessages: context.previousMessages,
-    topicBeforeThis: context.recentTopic,
-  });
+  const capture = context.captureTurn === true;
+  // 1. Detect what's not being said (it stores the profile and indexes the words, so not when held)
+  const unsaidSignals = capture
+    ? detectUnsaidSignals(userId, userMessage, {
+        recentTopics: context.currentTopic ? [context.currentTopic] : undefined,
+        detectedEmotion: context.detectedEmotion,
+        emotionIntensity: context.emotionIntensity,
+        previousMessages: context.previousMessages,
+        topicBeforeThis: context.recentTopic,
+      })
+    : [];
 
   // 1.5. Record deflection patterns for cross-session tracking
   for (const signal of unsaidSignals) {
@@ -124,23 +137,25 @@ export function buildTrustContext(
     });
   }
 
-  // 3. Detect any new boundaries being established
-  detectNewBoundary(userId, userMessage, {
-    currentTopic: context.currentTopic,
-    recentTopic: context.recentTopic,
-    emotionDetected: context.detectedEmotion,
-    emotionIntensity: context.emotionIntensity,
-  });
+  if (capture) {
+    // 3. Detect any new boundaries being established
+    detectNewBoundary(userId, userMessage, {
+      currentTopic: context.currentTopic,
+      recentTopic: context.recentTopic,
+      emotionDetected: context.detectedEmotion,
+      emotionIntensity: context.emotionIntensity,
+    });
 
-  // 4. Record response for growth tracking
-  if (context.currentTopic && context.detectedEmotion) {
-    recordResponse(
-      userId,
-      context.currentTopic,
-      userMessage,
-      context.detectedEmotion,
-      context.currentTopic
-    );
+    // 4. Record response for growth tracking
+    if (context.currentTopic && context.detectedEmotion) {
+      recordResponse(
+        userId,
+        context.currentTopic,
+        userMessage,
+        context.detectedEmotion,
+        context.currentTopic
+      );
+    }
   }
 
   // 5. Check for growth reflection opportunity
@@ -150,10 +165,12 @@ export function buildTrustContext(
   });
 
   // 6. Detect callback moments and check for opportunities
-  detectCallbackMoment(userId, userMessage, {
-    topic: context.currentTopic,
-    emotion: context.detectedEmotion,
-  });
+  if (capture) {
+    detectCallbackMoment(userId, userMessage, {
+      topic: context.currentTopic,
+      emotion: context.detectedEmotion,
+    });
+  }
 
   const callbackOpportunity = findCallbackOpportunity(userId, {
     userMessage,
@@ -161,21 +178,24 @@ export function buildTrustContext(
   });
 
   // 7. Detect small wins and intentions
-  detectSmallWin(userId, userMessage, {
-    topic: context.currentTopic,
-    emotion: context.detectedEmotion,
-    emotionIntensity: context.emotionIntensity,
-  });
-
-  detectIntention(userId, userMessage);
+  if (capture) {
+    detectSmallWin(userId, userMessage, {
+      topic: context.currentTopic,
+      emotion: context.detectedEmotion,
+      emotionIntensity: context.emotionIntensity,
+    });
+    detectIntention(userId, userMessage);
+  }
   const celebrationOpportunity = generateCelebration(userId);
 
   // 8. Detect significant shares for future outreach
-  detectSignificantShare(userId, userMessage, {
-    topic: context.currentTopic,
-    emotion: context.detectedEmotion,
-    emotionIntensity: context.emotionIntensity,
-  });
+  if (capture) {
+    detectSignificantShare(userId, userMessage, {
+      topic: context.currentTopic,
+      emotion: context.detectedEmotion,
+      emotionIntensity: context.emotionIntensity,
+    });
+  }
 
   const pendingOutreach = getDueMoments(userId);
 
@@ -184,19 +204,21 @@ export function buildTrustContext(
 
   // 10. First-time vulnerability detection
   const firstTimeVulnerability = detectFirstTimeVulnerability(userId, userMessage);
-  if (firstTimeVulnerability) {
-    recordVulnerabilityShare(
-      userId,
-      firstTimeVulnerability,
-      firstTimeVulnerability.suggestedAcknowledgment
-    );
-  }
+  if (capture) {
+    if (firstTimeVulnerability) {
+      recordVulnerabilityShare(
+        userId,
+        firstTimeVulnerability,
+        firstTimeVulnerability.suggestedAcknowledgment
+      );
+    }
 
-  // 11. Record linguistic patterns for mirroring
-  recordLinguisticPatterns(userId, userMessage, {
-    topic: context.currentTopic,
-    emotion: context.detectedEmotion,
-  });
+    // 11. Record linguistic patterns for mirroring
+    recordLinguisticPatterns(userId, userMessage, {
+      topic: context.currentTopic,
+      emotion: context.detectedEmotion,
+    });
+  }
 
   // 12. Build context strings
   const linguisticContext = buildLinguisticContext(userId);

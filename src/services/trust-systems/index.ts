@@ -19,3 +19,5 @@ export { loadFerniPromises } from './together-store.js';
 export { tallyPromises } from './together-signals.js';
 // SMALL_WIN_CELEBRATE_ONCE: the celebration injection marks its win (trust-builders.ts)
 export { markWinCelebrated } from './small-win-celebrate-once.js';
+// The call-start greeting says back stated plans only through the crisis filter (greeting-remembered.ts)
+export { quotableIntentions } from './quotable-intentions.js';
