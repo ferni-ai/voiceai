@@ -137,6 +137,7 @@ const SCRIPT_WORDING = [
   './abuse-disclosure.js',
   './crisis-caller-check.js',
   './crisis-ending-floor.js',
+  './crisis-fragment-join.js',
   './crisis-guard-replies.js',
   './crisis-means-in-hand.js',
   './crisis-means-nominate.js',
