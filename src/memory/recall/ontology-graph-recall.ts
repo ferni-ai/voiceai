@@ -10,6 +10,7 @@ import type { OntologyHyperedge } from '../ontology/domain/hyperedge.js';
 import type { BiTemporalWindow, EntityId } from '../ontology/domain/primitives.js';
 import type { OntologyEdge } from '../ontology/domain/relationship.js';
 import type { RecallFact } from './session-recall.js';
+import { cosineSimilarity } from '../domain/vector-similarity.js';
 
 const [MIN_DENSE_COSINE, MAX_REDIRECT_HOPS] = [0.15, 10];
 export interface OntologyRecallSnapshot {
@@ -47,19 +48,6 @@ export function mentionsPhrase(text: string, phrase: string): boolean {
   ).test(text);
 }
 
-function cosineSim(a: readonly number[], b: readonly number[]): number {
-  if (a.length === 0 || a.length !== b.length) return 0;
-  let [dot, na, nb] = [0, 0, 0];
-  for (let i = 0; i < a.length; i++) {
-    const [av, bv] = [a[i] ?? NaN, b[i] ?? NaN];
-    if (!Number.isFinite(av) || !Number.isFinite(bv)) return 0;
-    dot += av * bv;
-    na += av * av;
-    nb += bv * bv;
-  }
-  const sim = na > 0 && nb > 0 ? dot / Math.sqrt(na * nb) : 0;
-  return Number.isFinite(sim) ? sim : 0;
-}
 const temporalBounds = (
   t: BiTemporalWindow
 ): Pick<RecallFact, 'validAt' | 'invalidAt' | 'supersededAt'> => ({
@@ -220,7 +208,7 @@ export function collectOntologyDrafts(
     }
     if (bad) continue;
     const [conf, intensity] = [finitePos(h.belief.mean), finitePos(h.affect.intensity)];
-    const cos = ctx.qVec && h.embedding ? cosineSim(ctx.qVec, h.embedding) : 0;
+    const cos = ctx.qVec && h.embedding ? cosineSimilarity(ctx.qVec, h.embedding) : 0;
     const graphScore =
       direct > 0
         ? Math.max(0.05, conf * (1 + 0.25 * direct + 0.15 * intensity))
