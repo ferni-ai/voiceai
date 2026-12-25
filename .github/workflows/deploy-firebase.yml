@@ -256,8 +256,8 @@ jobs:
 
       # A push run ends green when it skips the deploy jobs too (not queue-tested,
       # so it leaves the deploy to this run). Count it as a deploy only if one of
-      # its deploy jobs succeeded: 00ab541b's app change was skipped by both runs
-      # on 2026-12-22 (push 51039142975, then this step in 51048039388).
+      # its Firebase deploy steps succeeded: 00ab541b's app change was skipped by
+      # both runs on 2026-12-22 (push 51039142975, then this step in 51048039388).
       - name: Skip duplicate workflow_run deploy if push fast path succeeded
         id: dedupe
         if: github.event_name == 'workflow_run' && steps.freeze.outputs.allowed == 'true'

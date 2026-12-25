@@ -16,21 +16,31 @@ const ROOT = join(__dirname, '..', '..', '..');
 const workflow = parse(
   readFileSync(join(ROOT, '.github/workflows/deploy-firebase.yml'), 'utf8')
 ) as {
-  jobs: Record<string, { name?: string; steps?: { id?: string; name?: string; run?: string }[] }>;
+  jobs: Record<
+    string,
+    { name?: string; steps?: Array<{ id?: string; name?: string; run?: string }> }
+  >;
 };
 const script = workflow.jobs.gate?.steps?.find((s) => s.id === 'dedupe')?.run ?? '';
 const dirs: string[] = [];
 afterAll(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })));
 
-type Step = { name: string; conclusion: string };
-type Job = { name: string; conclusion: string; steps?: Step[] };
+interface Step {
+  name: string;
+  conclusion: string;
+}
+interface Job {
+  name: string;
+  conclusion: string;
+  steps?: Step[];
+}
 
 const APP_STEP = 'Deploy to Firebase (johnb-app / app.ferni.ai)';
 const LANDING_STEP = 'Deploy landing to Firebase';
 const guard = (c: string): Step => ({ name: 'Forward-only guard', conclusion: c });
 
 /** Runs the dedupe step against a fake gh; returns its already_deployed output. */
-function dedupe(pushRuns: { id: number; jobs: Job[] }[]): string {
+function dedupe(pushRuns: Array<{ id: number; jobs: Job[] }>): string {
   const dir = mkdtempSync(join(tmpdir(), 'dedupe-'));
   dirs.push(dir);
   const runs = { workflow_runs: pushRuns.map((r) => ({ id: r.id, conclusion: 'success' })) };
