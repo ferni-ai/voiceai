@@ -398,6 +398,8 @@ describe('removing someone clears canonical facts filed under a key made from th
   const uid = 'u-names';
   const at = '2026-12-01T10:00:00.000Z';
 
+  const patch = (doc: string, d: Data) =>
+    Object.assign(state.docs.get(`bogle_users/${uid}/${doc}`) ?? {}, d);
   /** One fact about `name` in both stores, the canonical one under the key the writer makes. */
   function save(id: string, entityName: string, flag: 'on' | 'off', v = 2, value = 'Riga') {
     const doc = { entityName, key: 'city', value, extractedAt: at };
@@ -405,13 +407,9 @@ describe('removing someone clears canonical facts filed under a key made from th
     if (mapped.op === 'noop') throw new Error(`not mapped: ${mapped.reason}`);
     const { subjectId, attribute, sourceRefs } = mapped.proposal;
     state.docs.set(`bogle_users/${uid}/dynamic_facts/${id}`, doc);
-    state.docs.set(`bogle_users/${uid}/facts/${id}`, {
-      v: v === 2 ? FACT_VERSION : FACT_VERSION_V1,
-      subjectId,
-      attribute,
-      value,
-      ...(v === 2 && { sourceRefs }), // a v1 fact doesn't say what it was made from
-    });
+    // A v1 fact doesn't say what it was made from
+    const filed = v === 2 ? { v: FACT_VERSION, sourceRefs } : { v: FACT_VERSION_V1 };
+    state.docs.set(`bogle_users/${uid}/facts/${id}`, { ...filed, subjectId, attribute, value });
   }
 
   /** The canonical facts still live once the person is removed. */
@@ -468,27 +466,32 @@ describe('removing someone clears canonical facts filed under a key made from th
     expect(await leftAfterRemoving('Ольга Smith', 'contact')).toEqual(['smith', 'anna']);
   });
 
-  // With the names flag off, the key loses each letter with no a-z form ("entity:ukasz")
-  const cut = ['Łukasz', 'Łukasz Nowak', 'Søren', 'Đorđe', 'Ольга Smith'];
-  it.each(cut.flatMap((n) => [1, 2].map((v) => [n, v] as const)))(
-    '%s, filed under a cut-down key in a v%i fact',
-    async (name, v) => {
-      for (const how of ['contact', 'mentioned'] as const) {
-        state.docs.clear();
-        save('theirs', name, 'off', v);
-        save('other', 'Smith', 'off', v, 'Oslo');
-        expect(await leftAfterRemoving(name, how)).toEqual(['other']);
-      }
-    }
+  // Names flag off: the key loses each letter with no a-z form ("entity:ukasz")
+  const cut = ['Łukasz', 'Łukasz Nowak', 'Søren', 'Đorđe', 'Ольга Smith'].flatMap((name) =>
+    [1, 2].flatMap((v) => (['contact', 'mentioned'] as const).map((how) => ({ name, v, how })))
   );
+  it.each(cut)('$name under a cut-down key, v$v fact, $how', async ({ name, v, how }) => {
+    save('theirs', name, 'off', v);
+    save('other', 'Smith', 'off', v, 'Oslo');
+    expect(await leftAfterRemoving(name, how)).toEqual(['other']);
+  });
 
-  const again = ["O'Brien", 'Łukasz'];
-  it.each(again)('asked again, it finds %s with no dynamic copy live', async (name) => {
-    for (const v of [1, 2]) {
-      state.docs.clear();
+  it("goes when its other source is gone, or is someone else's already forgotten fact", async () => {
+    save('theirs', 'Łukasz', 'off');
+    save('x', 'Nadia', 'off');
+    patch('dynamic_facts/x', { forgottenAt: at });
+    const from = ['theirs', 'gone', 'x'];
+    patch('facts/theirs', { sourceRefs: from.map((id) => `dynamic_facts:${id}`) });
+    expect(await leftAfterRemoving('Łukasz', 'contact')).toEqual(['x']);
+  });
+
+  const again = ["O'Brien", 'Łukasz'].flatMap((name) => [1, 2].map((v) => ({ name, v })));
+  it.each(again)(
+    'asked again, finds $name (v$v) with no dynamic copy live',
+    async ({ name, v }) => {
       save('theirs', name, 'off', v);
-      state.docs.get(`bogle_users/${uid}/dynamic_facts/theirs`)!.forgottenAt = at;
+      patch('dynamic_facts/theirs', { forgottenAt: at });
       expect(await leftAfterRemoving(name, 'mentioned')).toEqual([]);
     }
-  });
+  );
 });
