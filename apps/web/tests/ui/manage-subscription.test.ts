@@ -5,7 +5,8 @@
  * that nothing was found.
  *
  * A status read that fails must not show a paying member the free plan and a
- * Join button; it says so and offers Try again. Make Changes opens one portal
+ * Join button; it says so and offers Try again. A close() or another open() while
+ * Try again reads wins over that read. Make Changes opens one portal
  * session however many times it is clicked.
  */
 
@@ -33,6 +34,12 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
 });
+
+function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => (resolve = done));
+  return { promise, resolve };
+}
 
 async function openModal(onClose?: () => void): Promise<HTMLElement | null> {
   // resetModules drops the English strings tests/setup.ts loaded; reload them
@@ -92,6 +99,44 @@ describe('manage subscription when the status read fails', () => {
     expect(modal?.querySelector('[data-action="retry"]')).toBeNull();
     expect(modal?.querySelector('[data-action="billing-portal"]')).not.toBeNull();
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('stays closed when it is closed while Try again reads', async () => {
+    const reading = deferred<unknown>();
+    mocks.apiGet
+      .mockResolvedValueOnce({ ok: false, status: 503 })
+      .mockReturnValueOnce(reading.promise);
+    await openModal();
+    const { manageSubscriptionUI } = await import('../../src/ui/manage-subscription.ui.js');
+
+    document.querySelector<HTMLElement>('[data-action="retry"]')?.click();
+    expect(mocks.apiGet).toHaveBeenCalledTimes(2);
+    manageSubscriptionUI.close();
+    reading.resolve(PATRON);
+
+    await vi.waitFor(() => expect(document.querySelector('.manage-sub')).toBeNull());
+  });
+
+  it('shows only the member opened while Try again reads', async () => {
+    const reading = deferred<unknown>();
+    mocks.apiGet
+      .mockResolvedValueOnce({ ok: false, status: 503 })
+      .mockReturnValueOnce(reading.promise)
+      .mockResolvedValueOnce(PATRON);
+    await openModal();
+    const { manageSubscriptionUI } = await import('../../src/ui/manage-subscription.ui.js');
+
+    document.querySelector<HTMLElement>('[data-action="retry"]')?.click();
+    await manageSubscriptionUI.open('bob');
+    reading.resolve({ ok: true, status: 200, data: { tier: 'free', paywall: true } });
+
+    expect(mocks.apiGet).toHaveBeenLastCalledWith('/api/subscription/status?userId=bob');
+    await vi.waitFor(() => expect(document.querySelectorAll('.manage-sub')).toHaveLength(1));
+    const modal = document.querySelector('.manage-sub');
+    expect(modal?.querySelector('.manage-sub__plan-badge')?.textContent?.trim()).toBe(
+      'Founding Patron'
+    );
+    expect(modal?.querySelector('[data-action="upgrade"]')).toBeNull();
   });
 });
 
