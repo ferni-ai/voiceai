@@ -116,6 +116,22 @@ describe('confirm()', () => {
     expect(dialogs()).toHaveLength(0);
   });
 
+  it('starts on Cancel when the flag is off too, so Enter never confirms by accident', async () => {
+    const answer = confirm({
+      title: 'Delete agent?',
+      message: 'Gone for good.',
+      destructive: true,
+    });
+    vi.advanceTimersByTime(20); // one animation frame
+    const cancel = document.querySelector<HTMLElement>('.confirm-modal-btn--cancel');
+    expect(document.activeElement).toBe(cancel);
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    cancel?.click();
+    vi.runAllTimers();
+    await expect(answer).resolves.toBe(false);
+  });
+
   it('is a native alert dialog with focus on Cancel when the flag is on', async () => {
     localStorage.setItem(OVERLAY_HOST_STORAGE_KEY, 'true');
     const answer = confirm({ title: 'Forget <b>this</b>?', message: 'Gone for good.', destructive: true });

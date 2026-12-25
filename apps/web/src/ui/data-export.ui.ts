@@ -4,6 +4,7 @@ import { t } from '../i18n/index.js';
 import { asModalDialog } from '../utils/accessibility.js';
 import { tp } from '../i18n/plural.js';
 import { DURATION, EASING } from '../config/animation-constants.js';
+import { confirmDelete } from './confirm-modal.ui.js';
 
 /** Canonical privacy policy page (https://ferni.ai/privacy/ 301s here). */
 const PRIVACY_POLICY_URL = 'https://ferni.ai/privacy';
@@ -55,7 +56,7 @@ class DataExportUI {
   }
 
   show(data: ExportableData[]): void {
-    this.selectedCategories = new Set(data.filter(d => d.exportable).map(d => d.category));
+    this.selectedCategories = new Set(data.filter((d) => d.exportable).map((d) => d.category));
     this.reveal(() => this.renderContent(data));
   }
 
@@ -128,7 +129,7 @@ class DataExportUI {
       </div>
 
       <div class="data-export__categories">
-        ${data.map(d => this.renderCategory(d)).join('')}
+        ${data.map((d) => this.renderCategory(d)).join('')}
       </div>
 
       <div class="data-export__format">
@@ -155,7 +156,7 @@ class DataExportUI {
 
     this.wrapper.querySelector('.data-export__close')?.addEventListener('click', () => this.hide());
 
-    this.wrapper.querySelectorAll('.data-export__category-checkbox').forEach(checkbox => {
+    this.wrapper.querySelectorAll('.data-export__category-checkbox').forEach((checkbox) => {
       checkbox.addEventListener('change', () => {
         const cat = (checkbox as HTMLInputElement).dataset.category;
         if (!cat) return;
@@ -168,9 +169,11 @@ class DataExportUI {
     });
 
     let selectedFormat: 'json' | 'csv' = 'json';
-    this.wrapper.querySelectorAll('.data-export__format-btn').forEach(btn => {
+    this.wrapper.querySelectorAll('.data-export__format-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
-        this.wrapper?.querySelectorAll('.data-export__format-btn').forEach(b => b.classList.remove('data-export__format-btn--active'));
+        this.wrapper
+          ?.querySelectorAll('.data-export__format-btn')
+          .forEach((b) => b.classList.remove('data-export__format-btn--active'));
         btn.classList.add('data-export__format-btn--active');
         selectedFormat = (btn as HTMLElement).dataset.format as 'json' | 'csv';
       });
@@ -181,18 +184,23 @@ class DataExportUI {
     });
 
     this.wrapper.querySelector('.data-export__btn--danger')?.addEventListener('click', () => {
-      if (confirm(t('dataExport.confirmDeleteAll'))) {
-        this.callbacks.onDeleteData?.();
-        this.hide();
-      }
+      this.askToDelete('onDeleteData');
     });
-
     this.wrapper.querySelector('.data-export__delete-account')?.addEventListener('click', () => {
-      const ok = confirm(t('dataExport.confirmDeleteAccount'));
-      if (ok) {
-        this.callbacks.onDeleteAccount?.();
-        this.hide();
-      }
+      this.askToDelete('onDeleteAccount');
+    });
+  }
+
+  /** Asks in the app's own confirm, focus on Keep; only an explicit Delete deletes and closes. */
+  private askToDelete(what: 'onDeleteData' | 'onDeleteAccount'): void {
+    const account = what === 'onDeleteAccount';
+    void confirmDelete('', {
+      title: t(account ? 'dataExport.deleteAccount' : 'dataExport.deleteAll'),
+      message: t(account ? 'dataExport.confirmDeleteAccount' : 'dataExport.confirmDeleteAll'),
+    }).then((ok) => {
+      if (!ok) return;
+      this.callbacks[what]?.();
+      this.hide();
     });
   }
 
@@ -489,4 +497,3 @@ export function initDataExportUI(): void {
 }
 
 export default DataExportUI;
-
