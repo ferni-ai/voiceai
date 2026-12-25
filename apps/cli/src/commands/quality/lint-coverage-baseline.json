@@ -101,7 +101,6 @@
   "src/intelligence/context-builders/intelligence/predictive-context.ts": 2,
   "src/intelligence/context-builders/memory/advanced-memory.ts": 2,
   "src/intelligence/context-builders/memory/unified-data-context.ts": 1,
-  "src/intelligence/context-builders/safety/crisis.ts": 1,
   "src/intelligence/context-builders/session/thread-context.ts": 1,
   "src/intelligence/context-routing/predictive-scorer.ts": 1,
   "src/intelligence/context-routing/smart-selector.ts": 2,
