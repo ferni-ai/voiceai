@@ -10,6 +10,7 @@ import {
   HEARD_AS,
   TEAM_FIRST_NAMES,
   asksForTeammate,
+  callerOwnWords,
   isTeammateTalk,
   lifeMoments,
   teammatesOnCall,
@@ -152,5 +153,12 @@ describe('asksForTeammate', () => {
       '',
     ])
       expect(asksForTeammate(line), line).toBe(false);
+  });
+});
+
+describe('callerOwnWords', () => {
+  it('keeps picking someone up as their own words, not teammate talk', () => {
+    const line = 'I have to get Maya from daycare';
+    expect(callerOwnWords(line)).toBe(line);
   });
 });
