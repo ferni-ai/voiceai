@@ -21,8 +21,7 @@
 //     as --baseline friends.json ({"<dim>": mean}), not the constant 3;
 //  3. the arm effect surviving the length adjustment (judges favour longer replies);
 //  4. a replication on a fresh day with the same frozen rubric.
-// Anything less is exploratory: report it as "the judges preferred X", not "better
-// than a friend".
+// Anything less is exploratory: "the judges preferred X", not "better than a friend".
 //
 // The persona judged is the one the call ran as (meta.persona, set by
 // run.sh --persona), else JUDGE_PERSONA, else ferni. Its name and background come
@@ -46,13 +45,14 @@
 // key), JUDGE_CLAUDE_REGION (default global), JUDGE_CLAUDE_EFFORT (default medium), JUDGE_K (samples per call, default 3,
 // averaged), GCP_PROJECT (default: gcloud config), JUDGE_PERSONA,
 // JUDGE_PERSONA_BIO (a background file to use instead of the bundle's),
-// JUDGE_SOUNDS (default on; off for a words-only transcript).
+// JUDGE_SOUNDS (default on; off for a words-only transcript), JUDGE_CALL_DATE (call-date.mjs).
 // Output: <run>.judge.json (Gemini) or <run>.judge.<provider>.json next to each
 // run, recording provider, model and persona; then the --summary report.
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
+import { callDateNote, callDateOn } from './call-date.mjs';
 import { TIMING_INVALID, callerAudioOfRun, timingInvalidNote } from './converse-timing.mjs';
 import { turnsOf } from './humanness.mjs';
 import { judgeSpeakersOn, transcriptLines } from './speakers.mjs';
@@ -283,7 +283,7 @@ ${ANCHOR}
 Dimensions:
 ${dims}${asks}
 
-${context}${sounds ? soundsNote(who) : ''}${earlier}CALL TO JUDGE (numbered turns):
+${context}${callDateNote(run, persona)}${sounds ? soundsNote(who) : ''}${earlier}CALL TO JUDGE (numbered turns):
 ${transcriptOf(run, who, { sounds })}
 
 Reply with JSON only, no prose:
@@ -601,17 +601,17 @@ async function main() {
             dimensionOrder: order,
           });
         }
-        const via = ctx.via ?? 'vertex';
         const verdict = {
           file: f,
           provider,
           model: ctx.model,
-          via,
+          via: ctx.via ?? 'vertex',
           k,
           persona: persona.id,
           seeded: seed.length > 0,
           earlierCalls: seed.length,
           sounds: judgeSoundsOn(),
+          callDate: callDateOn(),
           callerAudio: { valid: audio.valid, maxRatio: audio.maxRatio },
           ...combine(samples),
         };

@@ -41,6 +41,7 @@ import {
   SEND_QUEUE_MS,
   TIMING_INVALID,
   callerAudioOf,
+  callerDropped,
   callerLine,
   timingInvalidNote,
 } from './converse-timing.mjs';
@@ -128,6 +129,13 @@ room.on(RoomEvent.DataReceived, (payload, participant, _kind, topic) => {
     // not JSON: keep the text
   }
   data.push({ t: now(), from: participant?.identity ?? null, topic: topic ?? null, payload: parsed });
+});
+
+// Nothing is written for a dropped caller, so no scorer can take the file for a call.
+room.on(RoomEvent.Disconnected, (reason) => {
+  if (!callerDropped(reason)) return;
+  console.error(`converse.mjs: CALLER DROPPED at ${now()} ms (disconnect reason ${reason}); run the call again`);
+  process.exit(1);
 });
 
 await room.connect(url, token, { autoSubscribe: true, dynacast: false });
