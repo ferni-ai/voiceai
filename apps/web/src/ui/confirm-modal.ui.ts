@@ -332,9 +332,8 @@ export function confirm(options: ConfirmModalOptions): Promise<boolean> {
     // Trigger open animation
     requestAnimationFrame(() => {
       modalElement?.classList.add('open');
-      // Focus the confirm button for keyboard users
-      const confirmBtn = modalElement?.querySelector('[data-action="confirm"]') as HTMLElement;
-      confirmBtn?.focus();
+      // Focus starts on Cancel, as in the dialog path, so a stray Enter never confirms
+      modalElement?.querySelector<HTMLElement>('.confirm-modal-btn--cancel')?.focus();
     });
 
     soundUI.play('switch');

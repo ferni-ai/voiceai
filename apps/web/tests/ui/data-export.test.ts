@@ -19,6 +19,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 // i18n is not mocked: tests/setup.ts loads the real en-US strings, so the
 // assertions below check the text users actually see.
 
+// The delete controls ask in the app's own confirm; its sounds are not under test.
+vi.mock('../../src/ui/sound.ui.js', () => ({ soundUI: { play: vi.fn() } }));
+
 // Mock animation constants
 vi.mock('../../src/config/animation-constants.js', () => ({
   DURATION: { FAST: 150, NORMAL: 200, SLOW: 300 },
@@ -99,6 +102,34 @@ function findDeleteButton(): HTMLElement | null {
 
 function findCloseButton(): HTMLElement | null {
   return document.querySelector('.data-export__close');
+}
+
+/** Real timers: covers one animation frame (focus) and the confirm's close delay. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 250));
+
+interface DeletePanel {
+  setCallbacks(callbacks: typeof mockCallbacks): void;
+  show(data: typeof mockExportableData): void;
+}
+
+/** Shows the panel, presses a delete control, and returns the app's confirm once it is open. */
+async function openDeleteConfirm(ui: DeletePanel, control: string): Promise<Element | null> {
+  ui.setCallbacks(mockCallbacks);
+  ui.show(mockExportableData);
+  document.querySelector<HTMLElement>(control)?.click();
+  await settle();
+  return document.querySelector('.confirm-modal-overlay');
+}
+
+/** Answers the open confirm, then waits for it to close. */
+async function answerDeleteConfirm(answer: 'keep' | 'delete' | 'escape'): Promise<void> {
+  if (answer === 'escape') {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+  } else {
+    const button = answer === 'keep' ? '.confirm-modal-btn--cancel' : '[data-action="confirm"]';
+    document.querySelector<HTMLElement>(button)?.click();
+  }
+  await settle();
 }
 
 // ============================================================================
@@ -430,85 +461,56 @@ describe('Data Export UI', () => {
       expect(deleteBtn).not.toBeNull();
     });
 
-    it('should confirm before deleting', async () => {
-      const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    it('asks in the app confirm with focus on Keep, and Keep deletes nothing', async () => {
+      const ask = await openDeleteConfirm(getDataExportUI(), '.data-export__btn--danger');
 
-      const { getDataExportUI } = await import('../../src/ui/data-export.ui.js');
+      expect(ask?.querySelector('.confirm-modal-title')?.textContent).toBe('Delete All Data');
+      expect(ask?.querySelector('.confirm-modal-message')?.textContent).toBe(
+        'Are you sure you want to delete all your data? This cannot be undone.'
+      );
+      expect(document.activeElement?.textContent?.trim()).toBe('Keep');
 
-      const ui = getDataExportUI();
-      ui.setCallbacks(mockCallbacks);
-      ui.show(mockExportableData);
+      await answerDeleteConfirm('keep');
+      expect(mockCallbacks.onDeleteData).not.toHaveBeenCalled();
+      expect(findDataExportModal()?.classList.contains('data-export--visible')).toBe(true);
+    });
 
-      const deleteBtn = findDeleteButton();
-      deleteBtn?.click();
-
-      expect(confirmSpy).toHaveBeenCalled();
+    it('deletes and closes only after an explicit Delete', async () => {
+      await openDeleteConfirm(getDataExportUI(), '.data-export__btn--danger');
       expect(mockCallbacks.onDeleteData).not.toHaveBeenCalled();
 
-      confirmSpy.mockRestore();
+      await answerDeleteConfirm('delete');
+      expect(mockCallbacks.onDeleteData).toHaveBeenCalledTimes(1);
+      expect(mockCallbacks.onDeleteAccount).not.toHaveBeenCalled();
+      expect(findDataExportModal()?.classList.contains('data-export--visible')).toBe(false);
     });
 
-    it('should call onDeleteData when confirmed', async () => {
-      const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    it('backs out on Escape without deleting', async () => {
+      await openDeleteConfirm(getDataExportUI(), '.data-export__btn--danger');
 
-      const { getDataExportUI } = await import('../../src/ui/data-export.ui.js');
-
-      const ui = getDataExportUI();
-      ui.setCallbacks(mockCallbacks);
-      ui.show(mockExportableData);
-
-      const deleteBtn = findDeleteButton();
-      deleteBtn?.click();
-
-      expect(mockCallbacks.onDeleteData).toHaveBeenCalled();
-
-      confirmSpy.mockRestore();
-    });
-
-    it('should hide modal after delete', async () => {
-      const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
-
-      const { getDataExportUI } = await import('../../src/ui/data-export.ui.js');
-
-      const ui = getDataExportUI();
-      ui.setCallbacks(mockCallbacks);
-      ui.show(mockExportableData);
-
-      const deleteBtn = findDeleteButton();
-      deleteBtn?.click();
-
-      const modal = findDataExportModal();
-      expect(modal?.classList.contains('data-export--visible')).toBe(false);
-
-      confirmSpy.mockRestore();
+      await answerDeleteConfirm('escape');
+      expect(document.querySelector('.confirm-modal-overlay')).toBeNull();
+      expect(mockCallbacks.onDeleteData).not.toHaveBeenCalled();
     });
   });
 
   describe('Delete Account', () => {
-    it('asks for confirmation, then calls onDeleteAccount', async () => {
-      const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
-      const ui = getDataExportUI();
-      ui.setCallbacks(mockCallbacks);
-      ui.show(mockExportableData);
+    it('asks first with focus on Keep, then calls onDeleteAccount after Delete', async () => {
+      const ask = await openDeleteConfirm(getDataExportUI(), '.data-export__delete-account');
 
-      document.querySelector<HTMLElement>('.data-export__delete-account')?.click();
+      expect(ask?.querySelector('.confirm-modal-title')?.textContent).toBe('Delete my account');
+      expect(document.activeElement?.textContent?.trim()).toBe('Keep');
 
-      expect(confirmSpy).toHaveBeenCalled();
+      await answerDeleteConfirm('delete');
       expect(mockCallbacks.onDeleteAccount).toHaveBeenCalledTimes(1);
       expect(mockCallbacks.onDeleteData).not.toHaveBeenCalled();
-      confirmSpy.mockRestore();
     });
 
-    it('does nothing when the user backs out', async () => {
-      const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
-      const ui = getDataExportUI();
-      ui.setCallbacks(mockCallbacks);
-      ui.show(mockExportableData);
+    it('does nothing when the user keeps the account', async () => {
+      await openDeleteConfirm(getDataExportUI(), '.data-export__delete-account');
 
-      document.querySelector<HTMLElement>('.data-export__delete-account')?.click();
-
+      await answerDeleteConfirm('keep');
       expect(mockCallbacks.onDeleteAccount).not.toHaveBeenCalled();
-      confirmSpy.mockRestore();
     });
   });
 
