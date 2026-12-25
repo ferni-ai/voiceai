@@ -143,6 +143,50 @@ describe('fast lane', () => {
     expect(reasonOf('grab Maya a coffee')).toBe('chat');
   });
 
+  it('keeps picking someone up as chat: "get Maya from school"', () => {
+    expect(reasonOf('get Maya from school')).toBe('chat');
+  });
+
+  it('keeps getting something for someone as chat: "get Alex a gift"', () => {
+    expect(reasonOf('get Alex a gift')).toBe('chat');
+  });
+
+  it('keeps getting something for someone as chat: "get me Maya a coffee"', () => {
+    expect(reasonOf('get me Maya a coffee')).toBe('chat');
+  });
+
+  it('keeps getting something for someone as chat: "I need to get me Jordan a gift"', () => {
+    expect(reasonOf('I need to get me Jordan a gift')).toBe('chat');
+  });
+
+  it('keeps putting someone on hold as chat: "put me Maya on hold"', () => {
+    expect(reasonOf('put me Maya on hold')).toBe('chat');
+  });
+
+  it('keeps fetching something for someone as chat: "grab Maya the keys"', () => {
+    expect(reasonOf('grab Maya the keys')).toBe('chat');
+  });
+
+  it('keeps fetching something for someone off the handoff: "can you grab Maya her jacket"', () => {
+    expect(reasonOf('can you grab Maya her jacket')).not.toBe('teammate');
+  });
+
+  it('keeps "get me Maya’s number" as chat with a curly apostrophe', () => {
+    expect(reasonOf('get me Maya’s number')).toBe('chat');
+  });
+
+  it('still reads "get me Peter on the phone" as an ask for a teammate', () => {
+    expect(reasonOf('get me Peter on the phone')).toBe('teammate');
+  });
+
+  it('still reads "can you bring me Jordan" as an ask for a teammate', () => {
+    expect(reasonOf('can you bring me Jordan')).toBe('teammate');
+  });
+
+  it('still reads "can you get Maya" as an ask for a teammate', () => {
+    expect(reasonOf('can you get Maya')).toBe('teammate');
+  });
+
   it('keeps the crisis reason first when a crisis turn also asks for a teammate', () => {
     const request = withLane({ items: said('get me Maya') }, { mainLane: true });
     expect(routeOf(request)).toEqual({ lane: 'main', reason: 'crisis' });
