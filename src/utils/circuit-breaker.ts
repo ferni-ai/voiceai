@@ -12,6 +12,7 @@
  *   const result = await breaker.execute(() => spotifyRequest('/me'));
  */
 
+import { flagOn } from '../config/env-flag.js';
 import { getLogger } from './safe-logger.js';
 
 // ============================================================================
@@ -129,8 +130,9 @@ export class CircuitBreaker {
     // Check if circuit is open
     if (this.state === 'open') {
       if (this.nextAttempt && new Date() >= this.nextAttempt) {
-        // Try half-open state
+        // Try half-open state. Successes counted while closed don't count towards closing again.
         this.setState('half-open');
+        if (flagOn('CIRCUIT_HALF_OPEN_FRESH_COUNT')) this.successes = 0;
         getLogger().info({ name: this.name }, 'Circuit breaker entering half-open state');
       } else {
         const waitMs = this.nextAttempt
