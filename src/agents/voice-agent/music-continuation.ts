@@ -2,7 +2,7 @@
  * What plays when the DJ queue runs out (moved out of music-handler.ts).
  *
  * Before: search "more <last artist>" and play one preview, every time. On
- * Seth's prod call (2026-10-12) that walked from artist to artist away from
+ * A prod call that walked from artist to artist away from
  * what he asked for, then found nothing for "more Luke Gaul" and the music
  * stopped without a word.
  *

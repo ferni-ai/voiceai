@@ -65,6 +65,14 @@ describe('forgetTopic', () => {
     expect(state.topics).toEqual(['divorce']); // the words, not the request
   });
 
+  it.each(['Ольга', '李明', 'Łukasz'])('forgets %s, a name outside a-z', async (name) => {
+    const about = fact('dynamic_facts', 'n1', { entityName: name, key: 'city', value: 'Riga' });
+    const { store, state } = memoryStore([about, dog]);
+    expect(await forgetTopic('u', name, store)).toEqual({ kind: 'forgotten', marked: 1 });
+    expect(state.facts.filter((f) => f.data.forgottenAt).map((f) => f.id)).toEqual(['n1']);
+    expect(state.topics).toEqual([name]);
+  });
+
   it('refuses a topic that covers much of what is known, and asks to narrow it', async () => {
     const many = Array.from({ length: 8 }, (_, i) =>
       fact('dynamic_facts', `f${i}`, {

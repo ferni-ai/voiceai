@@ -12,6 +12,7 @@ import {
   firestoreMemoryControlStore,
   listCanonicalKnownFacts,
 } from '../../memory/storage/memory-control-store.js';
+import { entityKind, entityName, readEntities } from '../../memory/index.js';
 import { MAX_OPEN_FACTS } from '../../intelligence/world-model/temporal/store.js';
 import type { TemporalFact } from '../../intelligence/world-model/temporal/types.js';
 import type { MindModel } from '../../intelligence/theory-of-mind/types.js';
@@ -20,6 +21,9 @@ import type {
   KnownStore,
   StoredPondering,
 } from '../../intelligence/memory-view/known.js';
+
+/** Entities read to tell people from things (KNOWN_PEOPLE_ONLY); recall reads 300 facts. */
+const MAX_ENTITY_KINDS = 300;
 
 function asMindModel(data: unknown): MindModel | null {
   const d = data as Partial<MindModel> | undefined;
@@ -99,6 +103,23 @@ export function createFirestoreKnownStore(
     async pondering(userId) {
       const doc = await user(userId)?.collection('predictive_intelligence').doc('pondering').get();
       return doc?.exists ? ((doc.data() as StoredPondering | undefined) ?? null) : null;
+    },
+    async entityKinds(userId) {
+      const root = user(userId);
+      const kinds = new Map<string, string>();
+      if (!root) return kinds;
+      const docs = await readEntities(root.collection('dynamic_entities'), MAX_ENTITY_KINDS, [
+        'name',
+        'value',
+        'type',
+      ]);
+      for (const d of docs) {
+        const name = entityName(d.data())?.toLowerCase();
+        const kind = entityKind(d.get('type'));
+        // The newest type wins: docs come newest first
+        if (name && kind && !kinds.has(name)) kinds.set(name, kind);
+      }
+      return kinds;
     },
     async summaryDays(userId, ids) {
       const root = user(userId);

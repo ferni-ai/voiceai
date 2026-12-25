@@ -44,9 +44,9 @@ const NOW = Date.now();
 const LAST_CALL = {
   sessionId: 'session-earlier',
   timestamp: new Date(NOW - 2 * 86_400_000).toISOString(),
-  emotionalArc: 'Started lighthearted and ended abruptly after a mix-up about tea blocks.',
+  emotionalArc: 'Started lighthearted and ended abruptly after a mix-up about poetry.',
   questionsRemaining: ['How the move to Denver is going'],
-  keyPoints: ['Seth trains martial arts'],
+  keyPoints: ['Seth does pottery'],
 };
 /** The tone line for a light last call; its arc is never passed on as written. */
 const ARC = 'A recent call (2 days ago) went easily';

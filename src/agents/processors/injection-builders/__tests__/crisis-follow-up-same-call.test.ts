@@ -12,11 +12,17 @@
  * CRISIS_SAME_CALL_NOTE_FADES (off by default; Seth: "fade after a few turns"): a
  * same-call note shows for the 3 caller turns after its signal, then stops; a new
  * signal restarts the 3 turns. Cross-call notes are unchanged.
+ *
+ * #4864: the writer is fire and forget, so the store write can still be in flight when
+ * a turn's reader runs. `gates` holds the fake store's write or read on a promise the
+ * test releases, so the order is fixed instead of left to fake-store timing.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const fake = vi.hoisted(() => {
   const stores = new Map<string, Array<Record<string, unknown>>>();
+  /** When set, every add (write) waits for this promise; the next get (read) alone waits for its own. */
+  const gates: { add?: Promise<void>; get?: Promise<void> } = {};
   const docsOf = (key: string) => {
     if (!stores.has(key)) stores.set(key, []);
     return stores.get(key)!;
@@ -36,8 +42,18 @@ const fake = vi.hoisted(() => {
         rows = rows.slice(0, n);
         return chain;
       },
-      get: async () => ({ docs: rows.map((d) => ({ data: () => structuredClone(d) })) }),
-      add: async (doc: Record<string, unknown>) => void docs.push(doc),
+      // The snapshot is what the store held when the query was built; a held read returns it late.
+      get: async () => {
+        const snapshot = rows.map((d) => ({ data: () => structuredClone(d) }));
+        const gate = gates.get;
+        gates.get = undefined;
+        await gate;
+        return { docs: snapshot };
+      },
+      add: async (doc: Record<string, unknown>) => {
+        await gates.add;
+        docs.push(doc);
+      },
     };
     return chain;
   };
@@ -46,7 +62,7 @@ const fake = vi.hoisted(() => {
       doc: (uid: string) => ({ collection: (name: string) => query(docsOf(`${uid}/${name}`)) }),
     }),
   };
-  return { db, stores };
+  return { db, stores, gates };
 });
 
 vi.mock('../../../../services/superhuman/firestore-utils.js', () => ({
@@ -215,5 +231,106 @@ describe('CRISIS_SAME_CALL_NOTE_FADES: a crisis from an earlier call is unchange
       if (said === null) expect(content).toBeNull();
       else expect(content).toContain(said);
     }
+  });
+});
+
+// ============================================================================
+// #4864: a store write still in flight when a turn reads
+// ============================================================================
+
+const { buildSafetyInjections } = await import('../safety-coaching-builders.js');
+
+/** A promise the test releases: the fake store's write or read waits on it. */
+function held() {
+  let release!: () => void;
+  const promise = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { promise, release };
+}
+
+const CRISIS = 'i want to kill myself';
+const noted = async (uid: string, call: string, turn: number) => {
+  at(turn);
+  return (await buildCrisisHistoryInjection(uid, call, turn))?.category ?? null;
+};
+
+describe('#4864: the crisis write is still in flight on the crisis turn and the next', () => {
+  afterEach(() => {
+    fake.gates.add = undefined;
+    fake.gates.get = undefined;
+  });
+
+  it.each(['off', 'on'] as const)('note fades %s', async (fadesFlag) => {
+    vi.stubEnv('CRISIS_SAME_CALL_NOTE_FADES', fadesFlag);
+    clock();
+    const { uid, call } = fresh();
+    const write = held();
+    fake.gates.add = write.promise;
+    at(10);
+    await buildHumanTransferInjections(CRISIS, uid, call, 10);
+
+    // The crisis turn reads live text, never the store: 988 guidance is there with the write pending.
+    const safety = await buildSafetyInjections({
+      userText: CRISIS,
+      services: { userId: uid, sessionId: call },
+      userData: {},
+      persona: { id: 'ferni' },
+    } as never);
+    expect(safety.map((i) => i.category)).toEqual(['safety', 'crisis_response']);
+    expect(safety.map((i) => i.content).join('\n')).toContain('988');
+
+    // No record yet, so no follow-up note on the crisis turn or a turn before the write lands.
+    expect(await noted(uid, call, 10)).toBeNull();
+    expect(await noted(uid, call, 11)).toBeNull();
+    expect(stored(uid)).toBe(0);
+
+    write.release();
+    await vi.waitFor(() => expect(stored(uid)).toBe(1));
+    // Those reads' "no crisis" is not kept: the first turn after the write lands has the note.
+    const after = [];
+    for (const turn of [12, 13, 14]) after.push(await noted(uid, call, turn));
+    const note = 'crisis_follow_up';
+    expect(after).toEqual(fadesFlag === 'on' ? [note, note, null] : [note, note, note]);
+  });
+});
+
+describe('#4864: a read that started before the write landed and answers after it', () => {
+  afterEach(() => {
+    fake.gates.add = undefined;
+    fake.gates.get = undefined;
+  });
+
+  it('its late "no crisis" is not kept for the next turn', async () => {
+    clock();
+    const { uid, call } = fresh();
+    const write = held();
+    const read = held();
+    fake.gates.add = write.promise;
+    at(10);
+    await buildHumanTransferInjections(CRISIS, uid, call, 10);
+    fake.gates.get = read.promise;
+    const early = noted(uid, call, 11);
+    await vi.waitFor(() => expect(fake.gates.get).toBeUndefined()); // its query saw an empty store
+
+    write.release();
+    await vi.waitFor(() => expect(stored(uid)).toBe(1));
+    read.release();
+    expect(await early).toBeNull();
+    expect(await noted(uid, call, 12)).toBe('crisis_follow_up');
+  });
+
+  it('CALL_START_TRIM: a read held past 150 ms answers "no crisis" for its turn only', async () => {
+    vi.stubEnv('CALL_START_TRIM', 'on');
+    clock();
+    const { uid, call } = fresh();
+    at(10);
+    await buildHumanTransferInjections(CRISIS, uid, call, 10);
+    await vi.waitFor(() => expect(stored(uid)).toBe(1));
+    const read = held();
+    fake.gates.get = read.promise;
+    expect(await noted(uid, call, 11)).toBeNull(); // gave up after the budget
+    read.release();
+    expect(await noted(uid, call, 12)).toBe('crisis_follow_up');
   });
 });

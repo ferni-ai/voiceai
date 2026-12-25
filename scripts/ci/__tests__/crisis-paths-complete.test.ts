@@ -258,10 +258,6 @@ const KNOWN_UNGUARDED: Record<string, { since: string; reason: string }> = {
     since: '2026-11-06',
     reason: 'developer API voice preview text (body.text, 500 chars max)',
   },
-  'src/services/communication/slack-chatops.ts': {
-    since: '2026-11-06',
-    reason: 'Slack slash-command text (body.text), an ops channel',
-  },
   'src/services/pubsub/cloud-run-worker.ts': {
     since: '2026-11-06',
     reason: 'Pub/Sub push envelope (req.body.message); may not carry user text',

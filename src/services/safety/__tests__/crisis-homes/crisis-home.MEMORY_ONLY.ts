@@ -145,6 +145,17 @@ export const MEMORY_ONLY: Readonly<Record<string, MemoryOnlyRow>> = {
       'E2E 2: real-time shared vision rejects guest frames, deduplicates, and attaches ImageContent into ChatContext',
     ],
   },
+  // A caller line said while a safety read holds the call waits for that read's answer before it
+  // is saved or dropped (session/turn-saver.ts). No reply reads it and the turn never waits on
+  // it; a call or caller held when the read ends keeps nothing, crisis or not.
+  SAVE_TURNS_AFTER_READS: {
+    file: 'src/services/session/__tests__/turn-saver.test.ts',
+    rows: [
+      'a crisis-held call saves nothing, and the turn never waits on a line that does',
+      'is dropped when a crisis read holds the call meanwhile',
+      'is dropped when the read holds the call',
+    ],
+  },
 };
 
 export default MEMORY_ONLY;

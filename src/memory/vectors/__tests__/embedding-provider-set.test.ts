@@ -14,12 +14,9 @@ vi.mock('../../../utils/safe-logger.js', () => {
   return { createLogger: () => logger, getLogger: () => logger };
 });
 
-vi.mock('../../../utils/circuit-breaker.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../../utils/circuit-breaker.js')>();
-  return {
-    ...actual,
-    getRedisCircuitBreakerAsync: (name: string) => Promise.resolve(actual.getCircuitBreaker(name)),
-  };
+vi.mock('../../../services/self-healing/redis-circuit-breaker.js', async () => {
+  const { getCircuitBreaker } = await import('../../../utils/circuit-breaker.js');
+  return { createRedisCircuitBreaker: (name: string) => getCircuitBreaker(name) };
 });
 
 import { getEmbeddingProvider, LocalEmbeddings, setEmbeddingProvider } from '../embeddings.js';

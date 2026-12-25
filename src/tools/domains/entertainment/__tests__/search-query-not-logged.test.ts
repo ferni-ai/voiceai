@@ -109,7 +109,7 @@ vi.mock('../music-honesty.js', async (importOriginal) => ({
 }));
 
 const music = await import('../music.js');
-const { default: createSpotifyTools, searchTracksWithPreviews } = await import('../spotify.js');
+const { default: createSpotifyTools } = await import('../spotify.js');
 const { searchItunes, findTrack } = await import('../../../../services/external-apis/itunes.js');
 const { searchBooks } = await import('../../../../services/books/google-books.js');
 const gameMusic = await import('../../../../services/games/game-music.js');
@@ -256,13 +256,11 @@ describe('iTunes playback logs the query as a length', () => {
 describe('Spotify logs the query as a length', () => {
   const spotify = () => createSpotifyTools() as unknown as Record<string, unknown>;
 
-  it('search errors, with and without previews', async () => {
+  it('a search error', async () => {
     cap.fetch = failing(400);
     await tool(spotify(), 'searchMusic')({ query: QUERY });
-    expect(await searchTracksWithPreviews(QUERY)).toEqual([]);
     nothingSaid();
     expect(line('Spotify search error').query).toBe(LENGTH);
-    expect(line('Spotify search for previews failed').query).toBe(LENGTH);
     expect(line('🎵 Spotify API request').endpoint).toBe('/search');
   });
 

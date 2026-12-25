@@ -17,6 +17,7 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
+import { meaningfulWords } from './meaningful-words.js';
 import {
   classifyHelpfulness,
   isCoachingFollowUp,
@@ -24,6 +25,9 @@ import {
 } from '../coach-media/feedback.js';
 
 const log = createLogger({ module: 'CommitmentFollowThrough' });
+
+/** Moved to meaningful-words.ts; still exported here for this module's existing importers. */
+export { meaningfulWords };
 
 /** An offer only counts if Ferni asks within this long. */
 const OFFER_TTL_MS = 10 * 60 * 1000;
@@ -33,27 +37,6 @@ export const ANSWER_WINDOW_MS = 30 * 60 * 1000;
 export type FollowUpOutcome = 'done' | 'not_done' | 'deflected' | 'unanswered';
 
 const offered = new Map<string, Map<string, { content: string; at: number }>>();
-
-const STOP = new Set(
-  (
-    'the and for you your yours that this with what how did does going gonna was were are ' +
-    "have has had just been about when they them there their its it's get got out " +
-    'some any all can could would should will shall like really very also still yet back ' +
-    'into onto from then than but not too our ours his her him she who why where'
-  ).split(' ')
-);
-
-/** The words in `text` that carry meaning (lowercase, `minLength`+ letters, no stopwords). */
-export function meaningfulWords(text: string, minLength = 3): Set<string> {
-  return new Set(
-    text
-      .toLowerCase()
-      .replace(/’/g, "'")
-      .split(/[^a-zÀ-ɏ']+/)
-      .map((w) => w.replace(/^'+|'+$/g, ''))
-      .filter((w) => w.length >= minLength && !STOP.has(w))
-  );
-}
 
 /** Ferni's reply asks about this commitment: a question that names what it was. */
 export function asksAbout(response: string, content: string): boolean {

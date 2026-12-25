@@ -66,6 +66,24 @@ const NAMES = new Set<string>([...TEAM_FIRST_NAMES, ...Object.keys(HEARD_AS)]);
 /** A line that is only a name: "Nayan?", "maya please", "Peter, you there?". */
 const BARE_NAME = re(`^\\W*${N}\\W*(?:please|you there)?\\W*$`);
 
+/**
+ * A pickup time or place after "get Maya": "after school", "at 3", "at the station". Only
+ * these, so a deferred ask ("after this call", "at the end of the call") and an unclear one
+ * ("after work") stay asks.
+ */
+const PICKUP_WHEN_OR_WHERE =
+  'after\\s+(?:school|practice|class|daycare|preschool|camp|soccer)' +
+  '|at\\s+(?:\\d[\\d:]*\\s*(?:[ap]m)?|noon|(?:the\\s+)?(?:station|school|airport|bus|office|daycare|gym|park))';
+
+/**
+ * After "get Maya" or "grab Maya": picking someone up, fetching something for them or
+ * putting them on hold, not an ask ("get Maya from school", "get Maya after school",
+ * "grab Maya her jacket"). "to" stays out: "get Maya to help me" asks.
+ */
+const NOT_FETCHING =
+  '(?!\\s+(?:(?:from|a|an|some|the|his|her|my|your|their|our)\\b|on\\s+hold\\b|' +
+  `(?:${PICKUP_WHEN_OR_WHERE})\\b))`;
+
 /** Asking for a teammate, or planning to go to one; never in the past tense. */
 const ASKS_FOR = [
   re(`\\b(?:talk|talking|speak|speaking|chat|chatting)\\s+(?:to|with|w/|2)\\s+${N}\\b`),
@@ -73,7 +91,11 @@ const ASKS_FOR = [
     `\\b(?:switch|transfer|hand|pass|send|connect|take|put|patch)\\s+(?:me\\s+)?(?:back\\s+)?(?:over\\s+|through\\s+)?(?:to|with|in)\\s+${N}\\b`
   ),
   re(`\\b(?:go|going|get)\\s+back\\s+to\\s+${N}\\b`),
-  re(`\\b(?:get|bring|put|send)\\s+(?:in\\s+)?${N}\\b`),
+  re(`\\b(?:get|bring|put|send)\\s+(?:in\\s+|me\\s+)?${N}\\b${NOT_FETCHING}`),
+  // "grab Maya", "can you grab me Peter": said to Ferni, never "to grab Maya from school"
+  re(
+    `(?:^\\W*|\\b(?:can|could|would|will)\\s+you\\s+(?:please\\s+)?|\\b(?:please|just)\\s+)grab\\s+(?:me\\s+)?${N}\\b${NOT_FETCHING}`
+  ),
   re(`\\b(?:can i have|i need|i want|gimme|give me|go with|have)\\s+${N}\\b`),
   re(`\\b(?:ask|asking)\\s+${N}\\b`),
   re(`\\b(?:is|can)\\s+${N}\\s+(?:there|around|available|free|join|help)\\b`),
@@ -98,7 +120,7 @@ const SOMEONE_THEY_KNOW = [
     `\\b(?:my|our|his|her|their|a)\\s+(?:best\\s+|old\\s+|little\\s+|big\\s+|older\\s+|younger\\s+)?(?:${RELATION})s?\\s*,?\\s+${N}\\b`
   ),
   re(`\\b${N},?\\s+(?:my|our|his|her|their)\\s+(?:${RELATION})\\b`),
-  re(`\\b${N}'s\\b`),
+  re(`\\b${N}['’]s\\b`),
   re(
     `\\b${N}\\s+(?:(?:has|had|have|hasn't|hadn't|is|isn't|was|wasn't|will|won't|would|did|didn't|does|doesn't|just|finally|still|never|always)\\s+)?(?:said|says|told|tells|texted|texts|called|calls|lives|works|died|passed|moved|broke|got|gets|left|leaves|lost|loses|cheated|wants|wanted|misses|missed|drinks|drinking|drank|had|has|have|hit|yelled|hates|loves|needs|spoken|been|gone|started|quit|is|was|isn't|wasn't|will|won't|hasn't|and\\s+i)\\b`
   ),

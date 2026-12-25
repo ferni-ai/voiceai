@@ -166,7 +166,7 @@ export const LAYER_MAP: Record<string, string> = {
   ...under('src/services', 'L3:understanding', ['world-awareness', 'language']),
   ...under('src/conversation', 'L3:affect', ['emotional-arc', 'concern-detection']),
   ...under('src/services', 'L3:affect', ['emotion-analysis', 'wellbeing-tracking', 'vibe']),
-  ...under('src/intelligence', 'L3:judgment', ['triggers', 'proactive', 'surfacing', 'pondering']),
+  ...under('src/intelligence', 'L3:judgment', ['triggers', 'proactive', 'pondering']),
   ...under('src', 'L3:judgment', [
     'conversation/response-mode',
     'services/safety',
@@ -174,6 +174,7 @@ export const LAYER_MAP: Record<string, string> = {
   ]),
   ...under('src/services', 'L3:judgment', ['better-than-human-validation', 'message-validation']),
   ...under('src', 'L3:expression', ['speech', 'ssml', 'audio', 'services/humanization']),
+  'src/speech/spontaneous': 'L3:expression', // public sub-entry for persona-distinct spontaneous micro-speech (#6060)
   ...under('src/conversation', 'L3:expression', [
     'humanization',
     'humanizer',
@@ -276,6 +277,7 @@ export const LAYER_MAP: Record<string, string> = {
   ]),
   ...under('src/speech', 'L1', ['tts-gateway', 'providers', 'sonata', 'tts']),
   ...under('src/memory', 'L1', ['storage', 'vectors', 'firestore-vector-store']),
+  'src/tools/adapters': 'L1',
   ...under('src/services', 'L1', [
     'redis',
     'cache',

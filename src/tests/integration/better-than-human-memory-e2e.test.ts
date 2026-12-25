@@ -29,10 +29,6 @@ import { detectCommitmentReminders } from '../../intelligence/triggers/commitmen
 
 // Phase 14: Emotional Memory Intelligence
 import {
-  calculateEmotionalWeight,
-  type EmotionalWeightInput,
-} from '../../memory/emotional/emotional-weighting.js';
-import {
   tagEmotionally,
   type EmotionalTagInput,
 } from '../../memory/emotional/emotional-tagging.js';
@@ -213,42 +209,6 @@ describe('Phase 10: Superhuman Recall Triggers', () => {
 // ============================================================================
 
 describe('Phase 14: Emotional Memory Intelligence', () => {
-  describe('Emotional Weighting', () => {
-    it('should calculate higher weight for high-emotion content', () => {
-      const highEmotionInput: EmotionalWeightInput = {
-        textEmotion: { primary: 'grief', intensity: 0.9, valence: -0.8 },
-        voiceEmotion: { primary: 'sad', confidence: 0.85, voiceStrain: true },
-        topic: 'family loss',
-        relationshipContext: { person: 'grandmother', emotionalCloseness: 0.9 },
-        content: 'My grandmother passed away last week',
-      };
-
-      const lowEmotionInput: EmotionalWeightInput = {
-        textEmotion: { primary: 'neutral', intensity: 0.2 },
-        content: 'I went to the grocery store',
-      };
-
-      const highWeight = calculateEmotionalWeight(highEmotionInput);
-      const lowWeight = calculateEmotionalWeight(lowEmotionInput);
-
-      expect(highWeight.weight).toBeGreaterThan(lowWeight.weight);
-      expect(highWeight.weight).toBeGreaterThan(0.5);
-    });
-
-    it('should include weight breakdown', () => {
-      const input: EmotionalWeightInput = {
-        textEmotion: { primary: 'happy', intensity: 0.8 },
-        voiceEmotion: { primary: 'excited', confidence: 0.9 },
-        content: 'I got promoted!',
-      };
-
-      const result = calculateEmotionalWeight(input);
-
-      expect(result.breakdown).toBeDefined();
-      expect(result.factors).toBeInstanceOf(Array);
-    });
-  });
-
   describe('Emotional Tagging', () => {
     it('should tag memories with primary emotion', () => {
       const input: EmotionalTagInput = {
@@ -681,17 +641,7 @@ describe('Integration: Full Memory Flow', () => {
 
     const captured = processIncrementalCapture(captureInput);
 
-    // 2. Calculate emotional weight
-    const emotionalWeight = calculateEmotionalWeight({
-      textEmotion: { primary: 'happy', intensity: 0.8 },
-      content: 'sister got engaged',
-      topic: 'family milestone',
-      relationshipContext: { person: 'Emily', emotionalCloseness: 0.85 },
-    });
-
-    expect(emotionalWeight.weight).toBeGreaterThan(0.4);
-
-    // 3. Tag emotionally
+    // 2. Tag emotionally
     const tags = tagEmotionally({
       content: 'sister got engaged',
       textEmotion: { primary: 'happy', intensity: 0.8 },
@@ -700,12 +650,12 @@ describe('Integration: Full Memory Flow', () => {
     expect(tags.primaryEmotion).toBe('joy');
     expect(tags.valence).toBe('positive');
 
-    // 4. Calculate confidence
+    // 3. Calculate confidence
     const confidence = calculateConfidence({
       source: 'explicit',
       capturedAt: new Date(),
       mentionCount: 1,
-      emotionalWeight: emotionalWeight.weight,
+      emotionalWeight: 0.8,
     });
 
     expect(['high', 'medium']).toContain(confidence.level);

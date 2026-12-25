@@ -29,5 +29,13 @@ export const oneLine = (s: string): string =>
  * spoken email; the shared rule in memory/domain/contact-data).
  */
 export function lineIsSafe(text: string, o: { forgottenTopics: readonly string[] }): boolean {
-  return !hasContactData(text) && !isForgotten(text, o.forgottenTopics) && !isSensitiveThread(text);
+  return limitIsSafe(text, o) && !isSensitiveThread(text);
+}
+
+/**
+ * lineIsSafe for a line about what someone can't have (the caller card's allergies and food
+ * rules): health words are its point, so only forgotten topics and contact data stop it.
+ */
+export function limitIsSafe(text: string, o: { forgottenTopics: readonly string[] }): boolean {
+  return !hasContactData(text) && !isForgotten(text, o.forgottenTopics);
 }

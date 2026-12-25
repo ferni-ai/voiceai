@@ -119,4 +119,4 @@ export {
 } from './stress-adaptation.js';
 
 /** A hard moment in the caller's words (bereavement, despair): personas read it too. */
-export { isHeavyMoment } from './heavy-moment.js';
+export { HEAVY_LOOKBACK, isHeavyMoment } from './heavy-moment.js';

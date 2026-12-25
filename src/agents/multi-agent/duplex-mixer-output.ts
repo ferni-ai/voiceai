@@ -61,6 +61,8 @@ export class DuplexMixerOutput extends voice.AudioOutput {
   private yieldedAtMs = 0;
   private emittedPlaybackMs = 0;
   private lastHardFlushBoundary: HardFlushBoundaryCommitResult | undefined;
+  /** Bumped on every cut (`clearBuffer`, `immediateYieldFlush`). */
+  private cuts = 0;
   constructor(
     private readonly inner: voice.AudioOutput,
     private readonly plane: HumanAudioPlane,
@@ -70,7 +72,8 @@ export class DuplexMixerOutput extends voice.AudioOutput {
     super(inner.sampleRate, inner, { pause: inner.canPause });
   }
 
-  private applyEnvelope(frame: AudioFrame): AudioFrame {
+  /** Shaped frame; a promise only while the Rust sidecar spatializes it. */
+  private applyEnvelope(frame: AudioFrame): AudioFrame | Promise<AudioFrame> {
     const entDb = this.plane.flags.vocalEntrainment
       ? (this.plane.perception?.getLatestReport()?.entrainment.gainTrimDb ?? 0)
       : 0;
@@ -98,8 +101,10 @@ export class DuplexMixerOutput extends voice.AudioOutput {
       });
     }
     this.personaFilter?.processInPlace(out, sr, ch);
-    applyLivingOutputOverlaysInPlace(out, ch, this.sessionId);
-    return new AudioFrame(out, frame.sampleRate, frame.channels, frame.samplesPerChannel);
+    const panning = applyLivingOutputOverlaysInPlace(out, ch, this.sessionId);
+    const shaped = (): AudioFrame =>
+      new AudioFrame(out, frame.sampleRate, frame.channels, frame.samplesPerChannel);
+    return panning ? panning.then(shaped) : shaped();
   }
 
   async captureFrame(frame: AudioFrame): Promise<void> {
@@ -110,7 +115,11 @@ export class DuplexMixerOutput extends voice.AudioOutput {
       this.currentGain = 1.0;
       this.yieldedAtMs = 0;
     }
-    const shaped = this.applyEnvelope(polishSpeculativeSonicOnset(this.sessionId, frame));
+    const cutsBefore = this.cuts;
+    const enveloped = this.applyEnvelope(polishSpeculativeSonicOnset(this.sessionId, frame));
+    const shaped = enveloped instanceof Promise ? await enveloped : enveloped;
+    // A cut while the frame waited on the sidecar: it belongs to the reply that was cut.
+    if (this.cuts !== cutsBefore) return;
     if (!isPlayoutClockRefActive(this.plane)) {
       this.plane.pushReferenceFrame(shaped);
     }
@@ -157,6 +166,7 @@ export class DuplexMixerOutput extends voice.AudioOutput {
   }
 
   clearBuffer(env: Env = process.env): void {
+    this.cuts++;
     resetSpeculativeSonicTurn(this.sessionId);
     const followUpCleanup =
       this.emittedPlaybackMs === 0 && Boolean(this.lastHardFlushBoundary?.flushed);
@@ -177,6 +187,7 @@ export class DuplexMixerOutput extends voice.AudioOutput {
     this.targetGain = FAST_BARGE_IN_THRESHOLDS.deepDuckGain;
   }
   immediateYieldFlush(env: Env = process.env): HardFlushBoundaryCommitResult | undefined {
+    this.cuts++;
     resetSpeculativeSonicTurn(this.sessionId);
     const boundary = this.flushBoundaryContext();
     this.lastHardFlushBoundary = undefined;

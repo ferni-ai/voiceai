@@ -25,15 +25,6 @@ const mockSendOnBehalf = {
 
 vi.mock('../../services/automation/send-on-behalf.js', () => mockSendOnBehalf);
 
-// Mock calendar-on-behalf service
-const mockCalendarOnBehalf = {
-  createEventOnBehalf: vi.fn(),
-  executeApprovedEvent: vi.fn(),
-  deleteEvent: vi.fn(),
-};
-
-vi.mock('../../services/automation/calendar-on-behalf.js', () => mockCalendarOnBehalf);
-
 // Mock audit-log service
 const mockAuditLog = {
   queryAuditLog: vi.fn(),
@@ -183,8 +174,6 @@ describe('Automation Routes', () => {
       expect(await handleAutomationRoutes(req, res, path)).toBe(false);
       expect(mockSendOnBehalf.sendMessageOnBehalf).not.toHaveBeenCalled();
       expect(mockSendOnBehalf.executeApprovedMessage).not.toHaveBeenCalled();
-      expect(mockCalendarOnBehalf.createEventOnBehalf).not.toHaveBeenCalled();
-      expect(mockCalendarOnBehalf.executeApprovedEvent).not.toHaveBeenCalled();
     });
   });
 

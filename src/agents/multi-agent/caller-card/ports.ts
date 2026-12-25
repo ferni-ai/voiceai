@@ -10,6 +10,8 @@ import type { HomePlace } from './types.js';
 export interface CallerCardPorts {
   /** Their home place (a city or area, chosen by place.ts), or null when none is known. */
   home: (userId: string) => Promise<HomePlace | null>;
+  /** What they, or people close to them, can't have (memory/domain/cant-have.ts); [] when none. */
+  cantHave: (userId: string) => Promise<string[]>;
   /** memory_state/forgotten topics plus this process's, or null when they can't be read. */
   forgotten: (userId: string) => Promise<string[] | null>;
   /** MINOR_CARE: the account is held as a minor's, so it gets no card (ruling 5). */

@@ -40,27 +40,19 @@ calendar/
 │
 ├── # Proactive Intelligence
 ├── ambient-calendar-awareness.ts  # Context injection for calls
-├── better-than-human.ts           # Proactive calendar features
 ├── proactive-calendar.ts          # Proactive calendar awareness
-├── proactive-calendar-outreach.ts # Proactive scheduling suggestions
-├── relationship-calendar-awareness.ts # Relationship-aware scheduling
 ├── meeting-pattern-learning.ts    # Learn from meeting patterns
-├── smart-decline.ts               # Smart meeting decline suggestions
 │
 ├── # Event Management
 ├── conflict-resolver.ts           # Scheduling conflict detection
 ├── event-confirmation.ts          # Event confirmation flow
-├── meeting-followup-automation.ts # Auto follow-up after meetings
 ├── meeting-memory-service.ts      # Remember meeting context
-├── pre-meeting-notifications.ts   # Pre-meeting prep reminders
 ├── notification-preferences.ts   # Calendar notification preferences
 ├── recovery-protection.ts         # Protect recovery time
-├── weekly-calendar-digest.ts      # Weekly summary generation
 ├── practice-calendar.ts           # Demo/practice calendar
 │
 ├── # Providers
 ├── providers/
-│   ├── index.ts                   # Provider registry exports
 │   ├── provider-registry.ts       # Provider registration
 │   ├── google-provider.ts         # Google Calendar provider
 │   ├── apple-provider.ts          # Apple Calendar provider
@@ -199,7 +191,7 @@ POST /api/calendar/connect       - Connect calendar provider
 ### Context Builders
 
 Calendar context is injected via:
-- `src/intelligence/context-builders/calendar-awareness.ts`
+- `ambient-calendar-awareness.ts` (this folder), called from `src/agents/voice-agent/turn-handler.ts`
 
 ---
 
