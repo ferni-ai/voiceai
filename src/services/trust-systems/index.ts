@@ -17,3 +17,5 @@ export { loadUnifiedProfile, saveSystemData } from './unified-persistence.js';
 // Story So Far counts Ferni's promises kept the way Trust & Growth does (api/story-routes.ts)
 export { loadFerniPromises } from './together-store.js';
 export { tallyPromises } from './together-signals.js';
+// SMALL_WIN_CELEBRATE_ONCE: the celebration injection marks its win (trust-builders.ts)
+export { markWinCelebrated } from './small-win-celebrate-once.js';

@@ -7,7 +7,7 @@
  * @module intelligence/person-model
  */
 export { buildPersonModel, type PersonModelInputs } from './build.js';
-export { lineIsSafe, oneLine } from './line-guard.js';
+export { limitIsSafe, lineIsSafe, oneLine } from './line-guard.js';
 export { renderPersonModel } from './render.js';
 export { PERSON_MODEL_VERSION, type PersonModel } from './types.js';
 export { hasContactData } from './util.js';

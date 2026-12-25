@@ -250,7 +250,7 @@ export class WorkflowEngine extends EventEmitter {
         errand: maybeErrand,
         signal: maybeSignal,
         stepContext: maybeStepCtx,
-        dispatchEffect: async (effects) => ({ ok: true, data: { dispatched: effects.length } }),
+        dispatchEffect: async ({ effects }) => ({ ok: true, data: { dispatched: effects.length } }),
       });
       workflow.status = errandOutcome.ok
         ? errandOutcome.reasonCode === 'WAITING'

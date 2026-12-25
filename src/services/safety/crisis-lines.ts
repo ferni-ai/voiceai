@@ -46,7 +46,6 @@ export const SUBSTANCE_HELPLINE = line('SAMHSA National Helpline', 'phone');
 export const MENTAL_HEALTH_HELPLINE = line('NAMI Helpline', 'phone');
 export const ELDERCARE_LOCATOR = line('Eldercare Locator', 'phone');
 export const EATING_DISORDER_HELPLINE = line(
-  'National Eating Disorders Association Helpline',
-  'phone',
-  'text'
+  'National Alliance for Eating Disorders Helpline',
+  'phone'
 );

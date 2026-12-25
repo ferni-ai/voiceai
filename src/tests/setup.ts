@@ -1,6 +1,7 @@
 import { beforeAll, afterAll, beforeEach, afterEach, expect, vi } from 'vitest';
 import * as dotenv from 'dotenv';
 import { initializeLogger } from '@livekit/agents';
+import { installLiveKitToolFactory } from '../tools/adapters/livekit-tool.js';
 import {
   guardRealFirestore,
   isolateGcpCredentials,
@@ -13,6 +14,8 @@ import {
   guardClient,
   resetOutboundGuard,
 } from './outbound-guard.js';
+
+installLiveKitToolFactory();
 
 // Load test environment variables
 dotenv.config({ path: '.env.test', quiet: true });

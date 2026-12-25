@@ -56,20 +56,32 @@ async function build(userId: string, ports: CallerCardPorts): Promise<CallerCard
     log.info({ event: 'CALLER_CARD skipped', reason: 'minor_care', held }, 'CALLER_CARD skipped');
     return null;
   }
-  const home = await within(ports.home(userId), left(), 'caller card home');
+  const [home, limits] = await Promise.all([
+    within(ports.home(userId), left(), 'caller card home'),
+    within(ports.cantHave(userId), left(), 'caller card cannot have'),
+  ]);
   const place = typeof home === 'object' ? home.value : null;
+  const cantHave = typeof limits === 'object' ? limits.value : [];
+  const loadedMs = Date.now() - started;
   const card: CallerCard = {
     v: 1,
     userId,
     builtAt: new Date().toISOString(),
-    home: place && { value: place, loadedMs: Date.now() - started },
+    home: place && { value: place, loadedMs },
+    cantHave: cantHave.length > 0 ? { value: cantHave, loadedMs } : null,
     people: null,
     recentCalls: null,
     comingUp: null,
-    budgetHit: home === 'late',
+    budgetHit: home === 'late' || limits === 'late',
   };
-  const sections = { home: place !== null, people: false, recentCalls: false, comingUp: false };
-  const facts = { ms: Date.now() - started, budgetHit: card.budgetHit, sections };
+  const sections = {
+    home: place !== null,
+    cantHave: cantHave.length,
+    people: false,
+    recentCalls: false,
+    comingUp: false,
+  };
+  const facts = { ms: loadedMs, budgetHit: card.budgetHit, sections };
   const source = place?.source ?? null;
   log.info({ event: 'CALLER_CARD built', ...facts, source }, 'CALLER_CARD built');
   return card;

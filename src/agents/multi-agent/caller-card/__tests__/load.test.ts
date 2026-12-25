@@ -23,6 +23,7 @@ function fakes(over: Partial<CallerCardPorts> = {}) {
       reads.home++;
       return { place: 'Maplewood', source: 'preferences' };
     },
+    cantHave: async () => [],
     forgotten: async () => [],
     minorCare: async () => {
       reads.minorCare++;
@@ -80,6 +81,52 @@ describe('getCallerCard: the 400 ms budget', () => {
     const card = await getCallerCard(session(), 'riley-test', ports);
     expect(card?.home).toBeNull();
     expect(card?.budgetHit).toBe(false);
+  });
+});
+
+describe("getCallerCard: what they can't have", () => {
+  it('is on the card with Home', async () => {
+    const { ports } = fakes({ cantHave: async () => ['allergic to cashews'] });
+    const card = await getCallerCard(session(), 'riley-test', ports);
+    expect(card?.cantHave?.value).toEqual(['allergic to cashews']);
+    expect(card?.home?.value.place).toBe('Maplewood');
+  });
+
+  it('nothing stored: no section', async () => {
+    const { ports } = fakes();
+    expect((await getCallerCard(session(), 'riley-test', ports))?.cantHave).toBeNull();
+  });
+
+  it.each([
+    ['late', never, true],
+    ['failed', async () => Promise.reject(new Error('down')), false],
+  ])('a %s read costs only its own line, inside the budget', async (_how, cantHave, budgetHit) => {
+    const { ports } = fakes({ cantHave });
+    const started = Date.now();
+    const card = await getCallerCard(session(), 'riley-test', ports);
+    expect(Date.now() - started).toBeLessThan(450);
+    expect(card?.cantHave).toBeNull();
+    expect(card?.home?.value.place).toBe('Maplewood');
+    expect(card?.budgetHit).toBe(budgetHit);
+  });
+
+  it('a late Home does not cost them the line', async () => {
+    const { ports } = fakes({ home: never, cantHave: async () => ['allergic to cashews'] });
+    const card = await getCallerCard(session(), 'riley-test', ports);
+    expect(card?.cantHave?.value).toEqual(['allergic to cashews']);
+  });
+
+  it('an account held under MINOR_CARE: never read', async () => {
+    let read = 0;
+    const { ports } = fakes({
+      minorCare: async () => true,
+      cantHave: async () => {
+        read++;
+        return ['allergic to cashews'];
+      },
+    });
+    expect(await getCallerCard(session(), 'riley-test', ports)).toBeNull();
+    expect(read).toBe(0);
   });
 });
 

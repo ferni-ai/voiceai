@@ -26,8 +26,9 @@ const factStore = vi.hoisted(() => ({
     if (db.failWrites) throw new Error('firestore unavailable');
     const f = (db.facts.get(userId) ?? []).find((x) => x.id === id);
     if (f) f.data.forgottenAt = at;
+    return f !== undefined;
   },
-  correct: async () => undefined,
+  correct: async () => true,
 }));
 vi.mock('../../memory/storage/memory-control-store.js', () => ({
   firestoreMemoryControlStore: factStore,
