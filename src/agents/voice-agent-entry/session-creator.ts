@@ -1,12 +1,5 @@
-/**
- * Agent session creation — builds the LLM model, TTS, VAD, tools, and AgentSession.
- *
- * Builds the session for whichever ModelProvider is active (cascade, Gemini, OpenAI).
- * Also handles tool loading via Gateway (2026) or legacy orchestrator.
- *
- * @module agents/voice-agent-entry/session-creator
- */
-
+/** Agent session creation — builds LLM, TTS, VAD, tools, and AgentSession. */
+import type { stt } from '@livekit/agents';
 import type { PersonaConfig } from '../../personas/types.js';
 import { gateScriptedSay } from '../personas/scripted-name-gate.js';
 import { routeSayThroughModel } from '../shared/native-speech.js';
@@ -25,39 +18,56 @@ import {
   getModelProvider,
 } from '../model-provider/index.js';
 import { getToolGateway } from '../../tools/gateway/index.js';
-import { SonataSTT } from '../../speech/providers/sonata-stt-adapter.js';
 import { modelConfig } from '../../services/model-config.js';
 import { baseTurnHandling } from '../shared/base-turn-handling.js';
 import { isolateSessionListeners } from '../shared/session-listener-guard.js';
 import { limitSessionListeners } from '../shared/session-listener-limit.js';
+import { buildAgentSessionTurnHandling } from '../shared/session-turn-handling.js';
+import { sessionTurnDetection } from '../shared/turn-patience.js';
+import {
+  defaultVadMinSilenceMs,
+  getOrLoadCachedVAD,
+  type VadInstance,
+} from '../shared/vad-cache.js';
 
-
-// ============================================================================
-// VAD CACHING (Worker-Level Singleton)
-// ============================================================================
-
-/** Worker-level cached VAD instance — loaded once, reused across all sessions */
-type VadInstance = Awaited<ReturnType<typeof import('@livekit/agents-plugin-silero').VAD.load>>;
 let cachedVad: VadInstance | null = null;
-let vadLoadPromise: Promise<VadInstance> | null = null;
 
-/**
- * Pre-warm the Silero VAD at worker startup.
- * Call this once during worker initialization to avoid ~764ms per-session load.
- */
-export async function prewarmVAD(silero: typeof import('@livekit/agents-plugin-silero')): Promise<void> {
-  if (cachedVad) return;
-  if (vadLoadPromise) {
-    await vadLoadPromise;
-    return;
-  }
-  vadLoadPromise = (async () => {
-    const start = Date.now();
-    cachedVad = await silero.VAD.load();
-    process.stderr.write(`[session-creator] 🎙️ VAD pre-warmed at worker level in ${Date.now() - start}ms\n`);
-    return cachedVad;
+/** Pre-warm Silero VAD at worker startup (shared with multi-agent via vad-cache.ts). */
+export async function prewarmVAD(
+  silero: typeof import('@livekit/agents-plugin-silero')
+): Promise<void> {
+  cachedVad = await getOrLoadCachedVAD(silero, defaultVadMinSilenceMs());
+}
+
+function registerSessionTTSAsync(
+  sessionId: string,
+  tts: unknown,
+  personaId: string,
+  userAccent: string | null
+): void {
+  void (async () => {
+    try {
+      const { registerSessionTTS } = await import('../../api/session-accent-routes.js');
+      registerSessionTTS(
+        sessionId,
+        tts as never,
+        personaId,
+        (userAccent || 'american') as import('../../config/voice-accents.js').EnglishAccent
+      );
+    } catch {
+      // Non-critical
+    }
   })();
-  await vadLoadPromise;
+}
+
+function createExternalStt(
+  modelProvider: ReturnType<typeof getModelProvider>,
+  userName: string | undefined,
+  isPhone: boolean
+): stt.STT | undefined {
+  return createProviderSTT(modelProvider, buildCascadeKeyterms({ userName }), {
+    phone: isPhone,
+  }) as stt.STT | undefined;
 }
 
 /** Inputs needed to create a session */
@@ -95,9 +105,18 @@ export interface CreateSessionResult {
  */
 export async function createAgentSession(input: CreateSessionInput): Promise<CreateSessionResult> {
   const {
-    sessionId, sessionPersona, systemPrompt, modelBaseInstructions,
-    userId, userAccent, userData, services, voiceDeps,
-    metadata, subscriptionTier, cleanupHandlers,
+    sessionId,
+    sessionPersona,
+    systemPrompt,
+    modelBaseInstructions,
+    userId,
+    userAccent,
+    userData,
+    services,
+    voiceDeps,
+    metadata,
+    subscriptionTier,
+    cleanupHandlers,
   } = input;
 
   const modelProvider = getModelProvider();
@@ -121,7 +140,7 @@ export async function createAgentSession(input: CreateSessionInput): Promise<Cre
       } else {
         // Fallback: load per-session if not pre-warmed (first session or pre-warm failed)
         const { silero } = voiceDeps;
-        vad = await silero.VAD.load();
+        vad = await getOrLoadCachedVAD(silero, defaultVadMinSilenceMs());
         cachedVad = vad; // Cache for next session
         process.stderr.write(
           `[voice-agent-entry] 🎙️ Silero VAD loaded (first session) in ${Date.now() - vadLoadStart}ms\n`
@@ -181,32 +200,13 @@ export async function createAgentSession(input: CreateSessionInput): Promise<Cre
   const sessionVoiceManager = voiceManager.getSessionVoiceManager(sessionId);
   sessionVoiceManager.initialize();
 
-  // Fire-and-forget TTS registration (non-blocking)
-  void (async () => {
-    try {
-      const { registerSessionTTS } = await import('../../api/session-accent-routes.js');
-      registerSessionTTS(sessionId, tts as never, sessionPersona.id, (userAccent || 'american') as import('../../config/voice-accents.js').EnglishAccent);
-    } catch {
-      // Non-critical
-    }
-  })();
+  registerSessionTTSAsync(sessionId, tts, sessionPersona.id, userAccent);
 
-  // STT provider selection: Sonata or LLM-internal
-  const useSonataStt = process.env.USE_SONATA_STT === 'true';
-  // The cascade has no realtime model, so it needs its own STT (Cartesia ink-2).
-  const externalStt = useSonataStt
-    ? new SonataSTT({
-        hfRepo: process.env.SONATA_STT_HF_REPO,
-        enableVad: process.env.SONATA_STT_ENABLE_VAD !== 'false',
-      })
-    : (createProviderSTT(
-        modelProvider,
-        buildCascadeKeyterms({
-          userName: (services.userProfile?.preferredName ||
-            services.userProfile?.name ||
-            userData.userName) as string | undefined,
-        })
-      ) as InstanceType<typeof SonataSTT> | undefined);
+  const isPhone = metadata.isPhoneCall === true || userData.isPhoneCall === true;
+  const callerName = (services.userProfile?.preferredName ||
+    services.userProfile?.name ||
+    userData.userName) as string | undefined;
+  const externalStt = createExternalStt(modelProvider, callerName, isPhone);
 
   // =========================================================================
   // TOOL LOADING: Gateway (2026) or Legacy Orchestrator
@@ -308,7 +308,9 @@ export async function createAgentSession(input: CreateSessionInput): Promise<Cre
                 services: new EnvironmentServiceRegistry(),
               });
               sessionTools[toolId] = tool;
-              process.stderr.write(`[voice-agent-entry] ✅ Recovered ${toolId} via direct import\n`);
+              process.stderr.write(
+                `[voice-agent-entry] ✅ Recovered ${toolId} via direct import\n`
+              );
             }
           }
           toolCount = Object.keys(sessionTools).length;
@@ -381,9 +383,7 @@ export async function createAgentSession(input: CreateSessionInput): Promise<Cre
   // Build tool config
   const { buildToolConfig } = functionCallingModule;
   const emotionAnalysis = userData.lastEmotionAnalysis as { distressLevel?: number } | undefined;
-  const isCrisis = emotionAnalysis?.distressLevel
-    ? emotionAnalysis.distressLevel > 0.7
-    : false;
+  const isCrisis = emotionAnalysis?.distressLevel ? emotionAnalysis.distressLevel > 0.7 : false;
   const toolConfig = buildToolConfig({ environment: 'production', isCrisis });
   const allowedTools = toolConfig.functionCallingConfig.allowedFunctionNames;
   process.stderr.write(
@@ -434,11 +434,20 @@ export async function createAgentSession(input: CreateSessionInput): Promise<Cre
     });
   }
 
+  const base = baseTurnHandling();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const session: any = new voice.AgentSession({
-    turnDetection: modelProvider.getSessionTurnDetection(),
-    vad, ...(externalStt && { stt: externalStt }),
-    llm, tts, userData, turnHandling: baseTurnHandling(),
+    turnDetection: sessionTurnDetection(
+      modelProvider.getSessionTurnDetection(),
+      process.env,
+      vad !== undefined
+    ),
+    vad,
+    ...(externalStt && { stt: externalStt }),
+    llm,
+    tts,
+    userData,
+    turnHandling: buildAgentSessionTurnHandling(isPhone, base),
   });
   limitSessionListeners(session); // see session-listener-limit.ts
   isolateSessionListeners(session); // a throwing listener must not deafen the call (#3991)
@@ -462,7 +471,11 @@ export async function createAgentSession(input: CreateSessionInput): Promise<Cre
     );
     cleanupHandlers.push(detachTurnMetrics);
     cleanupHandlers.push(() => {
-      try { clearRetryCounter(session); } catch { /* ignore */ }
+      try {
+        clearRetryCounter(session);
+      } catch {
+        /* ignore */
+      }
     });
   }
 

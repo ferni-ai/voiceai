@@ -11,6 +11,7 @@
 
 import { createLogger } from '../../utils/safe-logger.js';
 import { landingAiEnabled } from './landing-ai-flag.js';
+import { LANDING_CRISIS_LINE, landingCrisisReply } from './landing-ai-guard.js';
 
 const log = createLogger({ module: 'LandingAIInteractions' });
 
@@ -101,7 +102,7 @@ const PERSONA_PROMPTS: Record<
 > = {
   ferni: {
     name: 'Ferni',
-    role: 'Life Coach',
+    role: 'Friend & Guide',
     traits: ['warm', 'curious', 'insightful', 'present'],
     style: 'Warm and grounded. Ask thoughtful questions. Never preachy. Conversational.',
   },
@@ -183,13 +184,13 @@ export async function generatePersonaPreview(
   request: PersonaPreviewRequest
 ): Promise<PersonaPreviewResponse> {
   const personaConfig = PERSONA_PROMPTS[request.persona] || PERSONA_PROMPTS.ferni;
-
-  const genAI = await getGenAI();
+  const crisis = landingCrisisReply(request.question);
+  const genAI = crisis ? null : await getGenAI();
   if (!genAI) {
     return {
       persona: personaConfig.name,
       question: request.question,
-      response: getFallbackResponse(request.question, request.persona),
+      response: crisis ?? getFallbackResponse(request.question, request.persona),
       traits: personaConfig.traits,
     };
   }
@@ -235,42 +236,27 @@ Give a BRIEF response (1-2 sentences) that shows your unique perspective and per
 // ============================================================================
 
 const FAQ_KNOWLEDGE = `
-Ferni is a voice-first AI life coach with six specialists:
-- Ferni: Main life coach who coordinates the team
-- Maya Santos: Habits & routines expert
-- Peter John: Research & deep dives
-- Alex Chen: Communications expert  
-- Jordan Taylor: Event & life planner
-- Nayan Patel: Sage & mentor (Partner tier)
-
-Pricing:
-- Community: Ferni is free forever (session-based soft limits)
-- Founding Member ($10/mo): Unlimited conversations, all 6 specialists
-- Founding Patron ($20/mo): Everything + Nayan, advanced features
-
-Key features:
-- Voice-first (just talk naturally)
-- Infinite memory (remembers everything)
-- 24/7 availability
-- Saves conversations so Ferni remembers you; deleting the account erases them
-- Never sells data; outside providers (like the models that write replies) process it to make Ferni work
-
-How to use:
-- Call the phone number
-- Text the number
-- Use the web app at app.ferni.ai
-
-Ferni is NOT therapy. It's life coaching - great for daily support, goals, habits, decisions. For clinical needs, see a licensed professional.
+Ferni is a voice AI companion: software, not a person. A friend who actually listens, with a team:
+- Ferni: friend & guide, connects you to the right specialist
+- Peter: research & deep dives; Alex: communication; Maya: habits & routines
+- Jordan: planning & organization; Nayan: wisdom & perspective
+Price: free right now, no plans or contracts. People who want to can chip in at ferni.ai/give.
+Memory: remembers what you share when you talk in the app signed in; it can get things wrong, and you can see, correct or delete what it remembers. Phone calls start fresh for now.
+Privacy: saves conversations so it can remember you; never sells data; outside providers (like the models that write replies) process it; download anytime; deleting the account erases it.
+How to use: the app at app.ferni.ai (free, no account needed to try), or call the number on the site. Available 24/7.
+Not a therapist or a doctor, and not a substitute for professional help. ${LANDING_CRISIS_LINE}
+Never promise features not listed here (no calendar, smart home, music or predictions today).
 `;
 
 /**
  * Answer a visitor's question with AI
  */
 export async function answerSmartFAQ(request: SmartFAQRequest): Promise<SmartFAQResponse> {
+  const crisis = landingCrisisReply(request.question);
+  if (crisis)
+    return { question: request.question, answer: crisis, relatedQuestions: [], confidence: 1 };
   const genAI = await getGenAI();
-  if (!genAI) {
-    return getFallbackFAQ(request.question);
-  }
+  if (!genAI) return getFallbackFAQ(request.question);
 
   const prompt = `You are Ferni, answering a question on our landing page FAQ.
 
@@ -323,8 +309,8 @@ function getFallbackFAQ(question: string): SmartFAQResponse {
     return {
       question,
       answer:
-        "Ferni is free forever - really free. If you believe in what we're building, you can chip in as a Founding Member ($10/mo) for unlimited access to all 6 specialists. Founding Patrons ($20/mo) get premium features and Nayan, our sage mentor.",
-      relatedQuestions: ["What's included in the free tier?", 'Can I cancel anytime?'],
+        "Ferni is free right now, with no plans, no contracts and nothing to cancel. If he's helped, you can chip in at ferni.ai/give.",
+      relatedQuestions: ['What can I talk to Ferni about?', 'Is my data private?'],
       confidence: 0.95,
     };
   }
@@ -336,8 +322,7 @@ function getFallbackFAQ(question: string): SmartFAQResponse {
   ) {
     return {
       question,
-      answer:
-        "Ferni is life coaching, not therapy. I'm great for daily support, goals, habits, and talking through decisions. For clinical mental health needs, please work with a licensed professional. I complement professional help but don't replace it.",
+      answer: `Ferni is a friend to talk to, not a therapist or a doctor, and not a substitute for professional help. For mental health needs, please work with a licensed professional. ${LANDING_CRISIS_LINE}`,
       relatedQuestions: ['What can I talk to Ferni about?', 'Is my data private?'],
       confidence: 0.95,
     };
@@ -356,7 +341,7 @@ function getFallbackFAQ(question: string): SmartFAQResponse {
   return {
     question,
     answer:
-      "Great question! I'd love to help you understand Ferni better. Feel free to try talking to me directly - no signup required - and I can answer this in a real conversation.",
+      "Great question! I'd love to help you understand Ferni better. Try talking to me in the app, free with no account needed, and I can answer this in a real conversation.",
     relatedQuestions: ['How does Ferni work?', 'What makes Ferni different?'],
     confidence: 0.5,
   };
@@ -380,7 +365,7 @@ export async function generatePersonalizedHero(
     return getDefaultHero(request);
   }
 
-  const prompt = `Generate personalized landing page hero content for Ferni (AI life coach).
+  const prompt = `Generate personalized landing page hero content for Ferni (a voice AI companion, software not a person).
 
 VISITOR CONTEXT:
 - Time: ${request.hour}:00 (${timeContext})
@@ -391,17 +376,16 @@ VISITOR CONTEXT:
 - Engagement sentiment: ${request.sentiment ? (request.sentiment > 0.6 ? 'positive' : request.sentiment < 0.4 ? 'skeptical' : 'neutral') : 'unknown'}
 
 BRAND VOICE:
-- Warm, grounded, wise, present
-- Compare to HUMAN support, not other AI
-- Lead with emotion, not features
-- "Better than human" is our tagline
+- Warm, grounded, wise, present; lead with emotion, not features
+- Our tagline is "A friend who actually listens." Never say Ferni beats people, or is a coach or a therapist
+- The page has never met this visitor: never say you remember them or a past conversation
 
 Generate hero content that feels RIGHT for this specific visitor.
 
 Respond in JSON:
 {
   "tagline": "Short tagline (4-6 words)",
-  "headline": "Main headline (can include <span class='hero__headline-accent'>accent text</span>)",
+  "headline": "Main headline, plain text, no HTML",
   "subhead": "Subheadline (1-2 sentences)",
   "ctaText": "CTA button text",
   "generationReason": "Why this content fits this visitor"
@@ -450,20 +434,20 @@ function getDefaultHero(request: PersonalizedHeroRequest): PersonalizedHeroRespo
   if (request.isReturning && request.visitCount > 2) {
     return {
       tagline: 'Welcome back.',
-      headline: "Ready to <span class='hero__headline-accent'>pick up where we left off?</span>",
-      subhead: "I remember our conversation. Let's keep going.",
-      ctaText: 'Continue',
+      headline: "Good to <span class='hero__headline-accent'>see you again.</span>",
+      subhead: "Sign in to the app and we'll pick up where we left off.",
+      ctaText: 'Talk to Ferni now',
       generationReason: 'Returning visitor who has been here multiple times',
     };
   }
 
   // Default
   return {
-    tagline: 'Better than human.',
+    tagline: 'A friend who actually listens.',
     headline: "Finally, someone who <span class='hero__headline-accent'>gets it.</span>",
     subhead:
       "Someone who remembers your whole story, hears what you're not saying, and shows up at 2am with the same presence as noon.",
-    ctaText: 'Start free',
+    ctaText: 'Talk to Ferni now',
     generationReason: 'Default for new visitors',
   };
 }
@@ -556,7 +540,7 @@ export async function generateSentimentReactiveCopy(
     // Fallback for low sentiment
     if (isLowSentiment) {
       return {
-        ctaText: 'Just try talking—no pressure',
+        ctaText: 'Just try talking, no pressure',
         subhead: "Take your time. I'm not going anywhere.",
         reason: 'Low sentiment detected, softening copy',
       };

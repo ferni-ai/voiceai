@@ -9,6 +9,10 @@
 
 import { createLogger } from '../utils/logger.js';
 import { apiPost } from '../utils/api.js';
+import {
+  collectDualPcAudioStats,
+  type WebRtcAudioStatsSnapshot,
+} from './webrtc-audio-stats.js';
 
 const log = createLogger('DisconnectDiagnostics');
 
@@ -72,14 +76,7 @@ export interface DisconnectDiagnostic {
   userId?: string;
 }
 
-interface RTCStatsSnapshot {
-  packetsLost?: number;
-  packetsReceived?: number;
-  bytesReceived?: number;
-  jitter?: number;
-  roundTripTime?: number;
-  fractionLost?: number;
-}
+type RTCStatsSnapshot = WebRtcAudioStatsSnapshot;
 
 interface NetworkConnection {
   type?: string;
@@ -113,8 +110,9 @@ let isMuted = false;
 let lastIceConnectionState: string | null = null;
 let iceStateHistory: Array<{ state: string; timestamp: number }> = [];
 
-// Track the PeerConnection for diagnostics
+// Track publisher & subscriber PeerConnections for diagnostics
 let trackedPeerConnection: RTCPeerConnection | null = null;
+let trackedSubscriberConnection: RTCPeerConnection | null = null;
 
 // ============================================================================
 // INITIALIZATION
@@ -205,8 +203,12 @@ export function setMuted(muted: boolean): void {
 /**
  * Track the RTCPeerConnection for diagnostics
  */
-export function trackPeerConnection(pc: RTCPeerConnection): void {
+export function trackPeerConnection(
+  pc: RTCPeerConnection,
+  subscriberPc?: RTCPeerConnection | null
+): void {
   trackedPeerConnection = pc;
+  trackedSubscriberConnection = subscriberPc ?? null;
 
   // Track ICE connection state changes
   pc.addEventListener('iceconnectionstatechange', () => {
@@ -315,11 +317,11 @@ export async function captureDisconnectDiagnostic(
   const nav = navigator as Navigator & { connection?: NetworkConnection };
   const connection = nav.connection;
 
-  // Get RTC stats if available
+  // Get RTC stats from subscriber (inbound agent audio) and publisher PCs
   let rtcStats: RTCStatsSnapshot | undefined;
-  if (trackedPeerConnection) {
+  if (trackedPeerConnection || trackedSubscriberConnection) {
     try {
-      rtcStats = await getRTCStats(trackedPeerConnection);
+      rtcStats = await collectDualPcAudioStats(trackedSubscriberConnection, trackedPeerConnection);
     } catch (e) {
       log.debug({ error: String(e) }, 'Failed to get RTC stats');
     }
@@ -408,34 +410,7 @@ export async function captureDisconnectDiagnostic(
   return diagnostic;
 }
 
-/**
- * Get RTC stats snapshot
- */
-async function getRTCStats(pc: RTCPeerConnection): Promise<RTCStatsSnapshot> {
-  const stats = await pc.getStats();
-  const snapshot: RTCStatsSnapshot = {};
-
-  stats.forEach((report) => {
-    if (report.type === 'inbound-rtp' && report.kind === 'audio') {
-      snapshot.packetsLost = report.packetsLost;
-      snapshot.packetsReceived = report.packetsReceived;
-      snapshot.bytesReceived = report.bytesReceived;
-      snapshot.jitter = report.jitter;
-    }
-    if (report.type === 'candidate-pair' && report.state === 'succeeded') {
-      snapshot.roundTripTime = report.currentRoundTripTime;
-    }
-    if (report.type === 'remote-inbound-rtp') {
-      snapshot.fractionLost = report.fractionLost;
-    }
-  });
-
-  return snapshot;
-}
-
-/**
- * Send diagnostic to backend for analysis
- */
+/** Send diagnostic to backend for analysis */
 async function sendDiagnosticToBackend(diagnostic: DisconnectDiagnostic): Promise<void> {
   try {
     const response = await apiPost<{ id: string }>('/api/disconnect-diagnostic', diagnostic);

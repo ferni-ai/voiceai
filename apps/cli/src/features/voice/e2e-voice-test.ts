@@ -108,26 +108,7 @@ async function runE2ETest(timeoutSeconds: number): Promise<TestResult> {
       });
     });
 
-    // Promise for transcription (agent speaking) - handle multiple formats
-    const transcriptionPromise = new Promise<string>((resolve) => {
-      // Handle standard transcription event
-      room.on(lk.RoomEvent.TranscriptionReceived, (segments, participant) => {
-        console.log(`  ${c.dim}Transcription from: ${participant?.identity}${c.reset}`);
-        // Accept transcription from any agent (not from e2e-tester)
-        if (participant?.identity && !participant.identity.includes('e2e-tester')) {
-          for (const segment of segments) {
-            if (segment.text && segment.final) {
-              transcriptionReceived = true;
-              console.log(`  ${c.green}✓${c.reset} Ferni spoke: "${segment.text.slice(0, 50)}..."`);
-              resolve(segment.text);
-              return;
-            }
-          }
-        }
-      });
-    });
-
-    // Track if we receive any speech
+    // Track if we receive any speech (audio track or lk.transcription text stream)
     let speechDetected = false;
     const speechPromise = new Promise<void>((resolveSpeech) => {
       // Register text stream handler BEFORE connecting
@@ -162,6 +143,7 @@ async function runE2ETest(timeoutSeconds: number): Promise<TestResult> {
     // Connect
     await room.connect(tokenData.url, tokenData.token, {
       autoSubscribe: true,
+      dynacast: false,
     });
     console.log(`  ${c.green}✓${c.reset} Connected to room`);
 
@@ -235,9 +217,9 @@ async function runE2ETest(timeoutSeconds: number): Promise<TestResult> {
         setTimeout(() => reject(new Error('Speech timeout - no audio received')), timeoutSeconds * 1000);
       });
 
-      // Wait for either audio track, transcription, or speech stream
+      // Wait for either audio track or speech/transcription stream
       await Promise.race([
-        Promise.any([audioTrackPromise, transcriptionPromise, speechPromise]),
+        Promise.any([audioTrackPromise, speechPromise]),
         speechTimeout,
       ]);
     }

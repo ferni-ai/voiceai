@@ -11,8 +11,6 @@ import { createLogger } from '../utils/logger.js';
 import { toast } from './whisper.ui.js';
 import { DURATION, EASING } from '../config/animation-constants.js';
 import { apiFetch } from '../utils/api-helpers.js';
-import { shouldUseDemoData } from '../utils/environment.js';
-import { getMockGiftSuggestions } from '../data/mock-contacts.js';
 import { t } from '../i18n/index.js';
 import { tp } from '../i18n/plural.js';
 import { closeOnEscape } from '../utils/accessibility.js';
@@ -192,7 +190,7 @@ function injectStyles(): void {
     }
 
     .gs-icon {
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
     }
 
     .gs-eyebrow {
@@ -200,7 +198,7 @@ function injectStyles(): void {
       font-weight: 600;
       letter-spacing: 0.1em;
       text-transform: uppercase;
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
       margin-bottom: var(--space-1, 0.25rem);
     }
 
@@ -303,7 +301,7 @@ function injectStyles(): void {
     }
 
     .gs-loading-icon {
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
       margin-bottom: var(--space-3, 0.75rem);
     }
 
@@ -336,7 +334,7 @@ function injectStyles(): void {
       margin: 0 auto var(--space-4, 1rem);
       border-radius: var(--radius-full, 50%);
       background: var(--persona-tint, rgba(74, 103, 65, 0.1));
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -421,7 +419,7 @@ function injectStyles(): void {
     .gs-suggestion-price {
       font-size: var(--text-xs, 0.75rem);
       font-weight: 500;
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
       padding: var(--space-0-5, 0.125rem) var(--space-2, 0.5rem);
       background: var(--persona-tint, rgba(74, 103, 65, 0.1));
       border-radius: var(--radius-full, 9999px);
@@ -469,7 +467,7 @@ function injectStyles(): void {
       font-weight: 600;
       letter-spacing: 0.05em;
       text-transform: uppercase;
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
       margin-bottom: var(--space-1, 0.25rem);
     }
 
@@ -547,7 +545,7 @@ function injectStyles(): void {
 
     .gs-regenerate-btn:hover {
       border-color: var(--persona-primary, #4a6741);
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
     }
 
     .gs-regenerate-btn svg {
@@ -839,26 +837,6 @@ async function generateSuggestions(): Promise<void> {
     }
   } catch (error) {
     log.error('Failed to generate gift suggestions:', error);
-    
-    // In dev mode, fall back to mock suggestions
-    if (shouldUseDemoData()) {
-      const mockSuggestions = getMockGiftSuggestions(state.contactId);
-      state.suggestions = mockSuggestions.map(s => ({
-        id: s.id,
-        name: s.item,
-        description: s.reason,
-        priceRange: s.priceRange,
-        reasoning: s.reason,
-        category: t('gifts.categoryGeneral'),
-      }));
-      state.hasGenerated = true;
-      state.isLoading = false;
-      render();
-      log.debug('Using mock gift suggestions');
-      toast.success(tp('toasts.giftIdeasFoundDemo', state.suggestions.length));
-      return;
-    }
-    
     state.error = t('gifts.generateError');
     state.isLoading = false;
     render();

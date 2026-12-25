@@ -14,12 +14,22 @@
  */
 import { voice } from '@livekit/agents';
 import { createHmac, randomBytes } from 'node:crypto';
-import { disagreements, readingForLog, readTurn } from '../../understanding/index.js';
+import { flagOn } from '../../config/env-flag.js';
+import {
+  disagreements,
+  projectTurnReadingToUnderstanding,
+  readingForLog,
+  readTurn,
+} from '../../understanding/index.js';
 import type { TimedRead, TurnInput, TurnReader } from '../../understanding/index.js';
 import { callerZoneOf } from '../shared/world-now.js';
 import { ferniOpened, lastFerniLine } from './answer-turn.js';
 import { turnReadingTeacher } from './turn-reading-teacher.js';
-import { TIMEOUT_MS } from './turn-understanding.js';
+import {
+  setUnifiedTurnUnderstanding,
+  TIMEOUT_MS,
+  type Understanding,
+} from './turn-understanding.js';
 import { rulesRead } from './understanding-rules.js';
 
 type Env = Record<string, string | undefined>;
@@ -50,7 +60,9 @@ export class TurnReadingShadow {
     private readonly call: () => { timezone?: string; name?: string },
     private readonly key: string,
     private readonly timeoutMs = TIMEOUT_MS,
-    private readonly now: () => Date = () => new Date()
+    private readonly now: () => Date = () => new Date(),
+    private readonly onUnified?: (text: string, understanding: Understanding) => void,
+    private readonly env: Env = process.env
   ) {}
 
   /** A committed chat item (ConversationItemAdded): Ferni's lines are the reader's context. */
@@ -76,6 +88,14 @@ export class TurnReadingShadow {
     };
     const stop = new AbortController();
     const read = readTurn(this.reader, input, this.timeoutMs, { signal: stop.signal });
+    if (this.onUnified && flagOn('UNIFIED_TURN_UNDERSTANDING', this.env)) {
+      const publish = this.onUnified;
+      void read.then(({ result }) => {
+        if (result?.reading) {
+          publish(text, projectTurnReadingToUnderstanding(result.reading));
+        }
+      });
+    }
     this.pending = { text, input, read, stop };
   }
 
@@ -124,7 +144,11 @@ export function installTurnReading(
       timezone: callerZoneOf(session),
       name: (session.userData as { userName?: string })?.userName,
     }),
-    env.TURN_UNDERSTANDING_HASH_SALT || randomBytes(16).toString('hex')
+    env.TURN_UNDERSTANDING_HASH_SALT || randomBytes(16).toString('hex'),
+    TIMEOUT_MS,
+    () => new Date(),
+    (text, understanding) => setUnifiedTurnUnderstanding(session, text, understanding),
+    env
   );
   const onItem = (ev: unknown): void => {
     const item = (ev as { item?: { role?: string; textContent?: string } }).item;

@@ -1,39 +1,14 @@
 /**
- * When noise pauses Ferni, the reply comes back from where it stopped.
- *
- * Dev, 7 days to 2026-10-11: 10 of 73 false interruptions never resumed, and
- * the resumed ones came back missing a piece (Seth's 18:36Z call: turn 5's
- * reply was never heard). LiveKit pauses a reply for caller audio and resumes
- * it when no words follow, but its room output pauses by clearing the audio
- * already queued (up to 1 s; room_io/_output.js pause -> clearQueue). A short
- * reply is often queued whole, so the clear also ends its playout: the speech
- * is "done" while paused and LiveKit can't resume it (resumed: false).
- *
- * This output sits in front of the room output. It keeps the last frames it
- * forwarded; on pause it notes how much of them was still queued (cleared, so
- * never heard), and on resume it plays those again before anything new. While
- * a pause is open, the room output's early "playout finished" is held back, so
- * the reply isn't done until its audio has really played. With NEVER_SILENT on,
- * LiveKit's false-interruption timeout drops from 2 s to 1 s
- * (interruption-config.ts), so the reply resumes ~1 s after the noise ends.
- *
- * BARGE_IN_PAUSE_HOLD=on: LiveKit's pause for the caller's overlap waits PAUSE_HOLD_MS and is
- * applied only if the caller is still speaking then. Dev 2026-11-28: the barge-in model called
- * 2 of 3 "mm-hm"s an interruption after 0.02 s of overlap; the pause (and, with
- * BARGE_IN_FAST_STOP, the clear of the queued audio) stopped Ferni mid-sentence, and the verdict
- * that it was a backchannel came ~1.7 s later. A backchannel is over before the hold ends, so
- * the reply plays straight through; a real interruption still stops it, and a verdict to cut
- * (clearBuffer) or the soft pause's own pause (pauseNow) acts at once.
- *
- * A pause that LiveKit never resumes at all, because the caller's end of speech
- * came before it (a VAD frame left over from their last words), is resumed by
- * the SDK patch's watchdog (PAUSE_RESUME_WATCHDOG; paused-lead-in.sdk.test.ts).
+ * AudioOutput buffer preserving queued frames across false-interruption pauses and
+ * holding LiveKit's overlap pause (`BARGE_IN_PAUSE_HOLD=on`) so short backchannels
+ * play straight through while real interruptions still cut cleanly.
  *
  * @module agents/multi-agent/resume-buffer
  */
 import { voice } from '@livekit/agents';
 import { AudioFrame } from '@livekit/rtc-node';
 import { flagOn } from '../../config/env-flag.js';
+import { duplexFastYieldOn } from './duplex-fast-yield.js';
 import {
   deferStateFlipWhilePlayingThrough,
   setPlayingThrough,
@@ -106,6 +81,7 @@ export const replyPaused = (session: object): boolean => pausedSessions.has(sess
 export class ResumeBufferOutput extends voice.AudioOutput {
   private recent: AudioFrame[] = [];
   private recentMs = 0;
+  private forwardedMs = 0;
   private replay: AudioFrame[] = [];
   private paused = false;
   private gate: Promise<void> = Promise.resolve();
@@ -142,7 +118,7 @@ export class ResumeBufferOutput extends voice.AudioOutput {
   ) {
     super(inner.sampleRate, inner, { pause: true });
     // BARGE_IN_FAST_STOP clears the room queue at a pause only with this buffer in front to
-    // replay it (patches/@livekit__agents@1.9.3.patch, room_io/_output.js).
+    // replay it (patches/@livekit__agents@1.11.1.patch, room_io/_output.js).
     for (let o: unknown = inner; o; o = (o as { nextInChain?: unknown }).nextInChain) {
       if ((o as Queued).audioSource)
         (o as { __ferniResumeBuffered?: boolean }).__ferniResumeBuffered = true;
@@ -161,6 +137,40 @@ export class ResumeBufferOutput extends voice.AudioOutput {
     touchPlayingThrough(this.owner); // still flowing: the playing-through lapse starts over
     this.keep(frame);
     await this.inner.captureFrame(frame);
+    this.forwardedMs += frameMs(frame);
+  }
+
+  private innerQueuedMs(): number {
+    return queuedMs(this.inner as unknown as Queued) ?? 0;
+  }
+
+  /**
+   * Audio (ms) actually delivered to the caller so far on the active reply:
+   * forwarded audio minus unheard audio still queued in the room output (or held in replay).
+   */
+  deliveredPlaybackMs(): number {
+    const unheard = this.paused
+      ? this.replay.reduce((a, f) => a + frameMs(f), 0)
+      : this.innerQueuedMs();
+    return Math.max(0, Math.round(this.forwardedMs - unheard));
+  }
+
+  /**
+   * Full-Duplex overlap arbiter judged the overlap non-interrupting (backchannel, side_talk,
+   * or background_noise): cancel any deferred pause hold or losslessly resume from replay.
+   */
+  holdFloorForOverlap(classification: 'backchannel' | 'side_talk' | 'background_noise'): boolean {
+    if (this.deferred) {
+      this.cancelHold();
+      this.log({ event: 'overlap_floor_held', classification, mode: 'cancel_hold' });
+      return true;
+    }
+    if (this.paused && !this.dropping) {
+      this.resume();
+      this.log({ event: 'overlap_floor_held', classification, mode: 'resume_replay' });
+      return true;
+    }
+    return false;
   }
 
   /**
@@ -307,7 +317,7 @@ export class ResumeBufferOutput extends voice.AudioOutput {
         this.openGate = resolve;
       });
       // What the room output is about to clear: the newest `queued` ms we sent it.
-      const queued = queuedMs(this.inner as unknown as Queued) ?? 0;
+      const queued = this.innerQueuedMs();
       let ms = 0;
       const tail: AudioFrame[] = [];
       for (let i = this.recent.length - 1; i >= 0 && ms < queued; i--) {
@@ -383,9 +393,9 @@ export class ResumeBufferOutput extends voice.AudioOutput {
 
   clearBuffer(): void {
     // A real interruption: the paused reply is cut, nothing to bring back.
-    if (this.deferred) {
+    if (this.deferred || (!this.paused && duplexFastYieldOn())) {
       // A held pause lands first, as on main, so BARGE_IN_FAST_STOP clears the queued audio too.
-      this.endDeferral('interrupted');
+      if (this.deferred) this.endDeferral('interrupted');
       this.pauseNow();
     }
     this.stopRearm();
@@ -395,6 +405,7 @@ export class ResumeBufferOutput extends voice.AudioOutput {
     this.heldEv = undefined;
     this.cuts += 1;
     this.replay = [];
+    this.forwardedMs = 0;
     this.flushedWhilePaused = false;
     this.held = false;
     if (this.paused) {
@@ -419,6 +430,7 @@ export class ResumeBufferOutput extends voice.AudioOutput {
     }
     this.held = false;
     this.heldEv = undefined;
+    this.forwardedMs = 0;
     this.stopRearm();
     setPlayingThrough(this.owner, false); // the reply's audio has ended, whatever the SDK says
     super.onPlaybackFinished(ev);
@@ -435,6 +447,21 @@ function installHoldGuards(buffer: ResumeBufferOutput, session: object): void {
   target.once?.('close', () => buffer.dispose());
 }
 
+function nextAudioInChain(audio: voice.AudioOutput): voice.AudioOutput | undefined {
+  const next: unknown = Reflect.get(audio, 'nextInChain');
+  return next instanceof voice.AudioOutput ? next : undefined;
+}
+
+/** Walk an AudioOutput chain to find an existing ResumeBufferOutput wrapper. */
+export function findResumeBuffer(
+  audio: voice.AudioOutput | null | undefined
+): ResumeBufferOutput | null {
+  for (let o: voice.AudioOutput | undefined = audio ?? undefined; o; o = nextAudioInChain(o)) {
+    if (o instanceof ResumeBufferOutput) return o;
+  }
+  return null;
+}
+
 /**
  * Put a resume buffer in front of the session's audio output (again if the room replaced it).
  * Returns the session's output, or null when it has none (nothing to put a buffer in front of).
@@ -448,7 +475,7 @@ export function ensureResumeBuffer(
   const { output } = session;
   if (!output) return null;
   const audio = output.audio;
-  if (!audio || audio instanceof ResumeBufferOutput || !audio.canPause) return output;
+  if (!audio || findResumeBuffer(audio) || !audio.canPause) return output;
   const buffer = new ResumeBufferOutput(
     audio,
     session,

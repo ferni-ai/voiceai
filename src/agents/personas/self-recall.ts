@@ -23,6 +23,7 @@
 
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { flagOn } from '../../config/env-flag.js';
 import type { LedgerFact } from './life-ledger.js';
 
 export function selfRecallEnabled(env: Record<string, string | undefined> = process.env): boolean {
@@ -49,6 +50,30 @@ const ASKS_HIM =
 /** "What's new", "your weekend": the newest of what he told, which already happened. */
 const RECENT =
   /\b(?:weekend|lately|since|new with you|what's new|up to|been doing|been up|how(?:'ve| have) you been|this week|last week|today)\b/i;
+
+/**
+ * SELF_RECALL_UNNAMED: "What were you into last time", "that thing you mentioned the other
+ * day", "did you ever finish it": his own past, asked in words that name no topic. Without a
+ * note the model named a book he never told them about and said he finished it (#4415).
+ */
+const PAST_WORD = /\b(?:last time|the other day|earlier)\b/i;
+/**
+ * Something he told or did, not how he felt: "you mentioned", "were you into". So "have you
+ * ever wanted to…, like I did last time" is no ask about his past (it is the caller's own).
+ */
+const HIS_DOING =
+  /\b(?:you (?:mentioned|said|told|talked about)|were you (?:into|up to|reading|doing|working on))\b/i;
+const FINISHED = /\bdid you (?:ever )?finish\b/i;
+/** All of it in one sentence, so "Earlier I felt..." plus an unrelated "have you ever" is not one. */
+const asksHisPast = (said: string): boolean =>
+  said
+    .split(/(?<=[.?!])\s+/)
+    .some(
+      (s) => ASKS_HIM.test(s) && (FINISHED.test(s) || (PAST_WORD.test(s) && HIS_DOING.test(s)))
+    );
+const ONLY_THESE = "Answer only from these; if it isn't here, say you don't remember.";
+const NOTHING_TOLD =
+  "[ABOUT YOU: You haven't told them about this. Don't name something now; say you don't remember.]";
 
 /** Words that point at the same thing in a question and in a fact, by thing. */
 const TOPICS: Record<string, string> = {
@@ -101,16 +126,27 @@ export function canonFor(said: string, canon: Record<string, string>): string[] 
     .map(([key]) => canon[key]);
 }
 
+/** How to answer from the facts in the note: as earlier news, from these only, or as they stand. */
+function howToAnswer(said: string, recent: boolean, past: boolean): string {
+  // On the eval he retold the weekend he'd told a week before as "last
+  // weekend" (7 of 18): say outright that it was an earlier one.
+  if (recent)
+    return `Those happened before you told them${/\bweekend\b/i.test(said) ? ', not this past weekend' : ''}. What's happened since is something else, small, that fits them.`;
+  return past ? ONLY_THESE : 'Answer from these; the newest is how it stands now.';
+}
+
 /**
  * The note for a caller turn, or null: only when they ask him about himself
  * and there is something that answers it. Facts newest first; at most
- * SELF_RECALL_TOKENS.
+ * SELF_RECALL_TOKENS. With `unnamedPast` (default: the SELF_RECALL_UNNAMED
+ * flag) an ask about his past that names no topic is answered too, or told he
+ * said nothing.
  */
 export function selfRecallNote(
   said: string,
   told: LedgerFact[],
   canon: Record<string, string>,
-  opts: { name: string; now?: number }
+  opts: { name: string; now?: number; unnamedPast?: boolean }
 ): string | null {
   if (!ASKS_HIM.test(said)) return null;
   const now = opts.now ?? Date.now();
@@ -119,14 +155,11 @@ export function selfRecallNote(
   const asked = keys(unnamed(said));
   const newest = [...told].sort((a, b) => b.saidAt.localeCompare(a.saidAt));
   const recent = RECENT.test(said);
+  const past = (opts.unnamedPast ?? flagOn('SELF_RECALL_UNNAMED')) && asksHisPast(said);
   const relevant = newest.filter((f) => [...keys(unnamed(f.fact))].some((k) => asked.has(k)));
-  const facts = relevant.length > 0 ? relevant : recent ? newest.slice(0, 2) : [];
-  if (pins.length === 0 && facts.length === 0) return null;
-  // On the eval he retold the weekend he'd told a week before as "last
-  // weekend" (7 of 18): say outright that it was an earlier one.
-  const how = recent
-    ? `Those happened before you told them${/\bweekend\b/i.test(said) ? ', not this past weekend' : ''}. What's happened since is something else, small, that fits them.`
-    : 'Answer from these; the newest is how it stands now.';
+  const facts = relevant.length > 0 ? relevant : recent || past ? newest.slice(0, 2) : [];
+  if (pins.length === 0 && facts.length === 0) return past ? NOTHING_TOLD : null;
+  const how = howToAnswer(said, recent, past);
   let note = `[ABOUT YOU: ${pins.join(' ')}`.trimEnd();
   const lines: string[] = [];
   for (const f of facts) {

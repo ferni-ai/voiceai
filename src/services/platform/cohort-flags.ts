@@ -32,6 +32,7 @@ import { createHash } from 'node:crypto';
 import { createLogger } from '../../utils/safe-logger.js';
 import { isMemberIdentity } from '../identity/member-identity.js';
 import { latencyArmPercent, withLatencyArm } from './latency-arm.js';
+import { COGNITION_COHORT_FLAGS } from './cognition-cohort-flags.js';
 import { MEMORY_COHORT_FLAGS } from './memory-cohort-flags.js';
 import {
   firestoreCohortStore,
@@ -157,6 +158,7 @@ export const COHORT_FLAGS = [
   // Read each time a quiet stretch is decided mid-call, never at boot (quiet-presence.ts);
   // needs the agent's LISTEN_FIRST=on.
   'QUIET_AFTER_QUESTION',
+  'DONE_REPORTS', // asked per person when work finishes (owner-report-senders.ts, personFlagOn)
   // Memory at the right moment (docs/plans/2026-10-31-right-moment-memory.md §5.6). The hello's
   // call news is read at the greeting build (callNewsFor). Not CALL_REPORT_REACHES_YOU: its
   // result-capture reads (unified-result-capture.ts) run outside the call.
@@ -168,6 +170,7 @@ export const COHORT_FLAGS = [
   'CALLER_CARD',
   'DATES_IN_HELLO',
   ...MEMORY_COHORT_FLAGS, // memory-cohort-flags.ts says when each is read
+  ...COGNITION_COHORT_FLAGS, // cognition-cohort-flags.ts, likewise
 ] as const;
 export type CohortFlag = (typeof COHORT_FLAGS)[number];
 const ALLOWED: ReadonlySet<string> = new Set(COHORT_FLAGS);
@@ -226,8 +229,7 @@ export function oneCallPerProcess(env: Record<string, string | undefined> = proc
 
 /**
  * The caller's place in a cohort's sample, 0 to 99.99: stable per caller and
- * cohort, and independent between cohorts so two rollouts don't pick the
- * same people.
+ * cohort, and independent between cohorts so two rollouts don't pick the same people.
  */
 export function sampleBucket(cohortId: string, userId: string): number {
   const h = createHash('sha256').update(`${cohortId}:${userId}`).digest();

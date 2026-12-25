@@ -1,18 +1,7 @@
-/**
- * Embeddings Utility
- *
- * Generates text embeddings for semantic search and similarity matching.
- * Uses OpenAI's embedding API by default, but supports other providers.
- * Protected by circuit breaker to prevent cascading failures.
- */
-
+/** Text embeddings utility for semantic search and similarity matching. */
 import { vertexChunks, vertexInstances, vertexVectors } from './vertex-chunks.js';
 import { EmbeddingMemo, postWithBackoff } from './embedding-memo.js';
-import {
-  getCircuitBreaker,
-  getRedisCircuitBreakerAsync,
-  type CircuitBreaker,
-} from '../../utils/circuit-breaker.js';
+import { getCircuitBreaker, type CircuitBreaker } from '../../utils/circuit-breaker.js';
 import {
   getAllCoalescerStats,
   getRequestCoalescer,
@@ -29,30 +18,26 @@ import {
 import { useVertexAI } from '../../config/vertex-flag.js';
 import { vertexBaseUrl } from '../../config/vertex-endpoint.js';
 
-// Re-export the SIMD-ready rust-accelerator similarity for existing consumers
 export { cosineSimilarity };
 export type { RustEmbeddingVector as EmbeddingVectorLike };
 
-// ============================================================================
-// CIRCUIT BREAKERS (Redis-backed for cross-instance coordination)
-// ============================================================================
-
 const BREAKER_CONFIG = { failureThreshold: 5, resetTimeout: 30000, successThreshold: 2 };
+const SHARED_CONFIG = { ...BREAKER_CONFIG, recoveryTimeout: 30000, syncIntervalMs: 5000 };
+type EmbeddingBreaker = Pick<CircuitBreaker, 'canRequest' | 'execute'>;
+const local = (name: string): EmbeddingBreaker => getCircuitBreaker(name, BREAKER_CONFIG);
+let openaiEmbeddingBreaker = local('openai-embeddings');
+let googleEmbeddingBreaker = local('google-embeddings');
 
-// Start with local breakers, upgrade to Redis async
-let openaiEmbeddingBreaker: CircuitBreaker = getCircuitBreaker('openai-embeddings', BREAKER_CONFIG);
-
-let googleEmbeddingBreaker: CircuitBreaker = getCircuitBreaker('google-embeddings', BREAKER_CONFIG);
-
-// Upgrade to Redis-backed breakers (non-blocking)
-// When one instance hits OpenAI rate limits, ALL instances back off
+// Upgrade to Redis-backed breakers (non-blocking): one instance's rate limit backs all off
 void (async () => {
   try {
-    openaiEmbeddingBreaker = await getRedisCircuitBreakerAsync('openai-embeddings', BREAKER_CONFIG);
-    googleEmbeddingBreaker = await getRedisCircuitBreakerAsync('google-embeddings', BREAKER_CONFIG);
+    const { createRedisCircuitBreaker: shared } =
+      await import('../../services/self-healing/redis-circuit-breaker.js');
+    openaiEmbeddingBreaker = shared('openai-embeddings', SHARED_CONFIG);
+    googleEmbeddingBreaker = shared('google-embeddings', SHARED_CONFIG);
     getLogger().debug('Embedding circuit breakers upgraded to Redis-backed');
-  } catch {
-    // Keep using local breakers
+  } catch (error) {
+    getLogger().debug({ error: String(error) }, 'Embedding circuit breakers stay local');
   }
 })();
 
@@ -354,9 +339,10 @@ export class GoogleEmbeddings extends EmbeddingProvider {
 export class VertexAIEmbeddings extends EmbeddingProvider {
   private _model: string;
   private _dimensions: number;
-  private projectId: string;
-  private location: string;
-  private accessToken: string | (() => Promise<string>);
+  private readonly explicitDimensions?: number;
+  readonly projectId: string;
+  readonly location: string;
+  readonly accessToken: string | (() => Promise<string>);
   private readonly memo = new EmbeddingMemo();
 
   constructor(config: {
@@ -368,7 +354,9 @@ export class VertexAIEmbeddings extends EmbeddingProvider {
   }) {
     super();
     this._model = config.model || 'gemini-embedding-001';
-    this._dimensions = config.dimensions || 768;
+    this.explicitDimensions = config.dimensions;
+    this._dimensions =
+      config.dimensions ?? (this._model.startsWith('gemini-embedding') ? 3072 : 768);
     this.projectId = config.projectId;
     this.location = config.location || 'us-central1';
     this.accessToken = config.accessToken;
@@ -437,9 +425,13 @@ export class VertexAIEmbeddings extends EmbeddingProvider {
           const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
           const vectors: number[][] = [];
           for (const chunk of vertexChunks(missing, this._model)) {
+            const parameters: Record<string, unknown> = { autoTruncate: true };
+            if (this.explicitDimensions !== undefined) {
+              parameters.outputDimensionality = this.explicitDimensions;
+            }
             const body = JSON.stringify({
               instances: vertexInstances(chunk, taskType),
-              parameters: { autoTruncate: true },
+              parameters,
             });
             const response = await postWithBackoff(url, { method: 'POST', headers, body });
             if (!response.ok) {
@@ -620,12 +612,11 @@ export function getEmbeddingProvider(): EmbeddingProvider {
   return defaultProvider;
 }
 
-/**
- * Set a custom embedding provider
- */
-export function setEmbeddingProvider(provider: EmbeddingProvider): void {
+/** Set a custom embedding provider. `null` drops it: the next get picks again from config. */
+export function setEmbeddingProvider(provider: EmbeddingProvider | null): void {
   defaultProvider = provider;
-  getLogger().info(`Set embedding provider: ${provider.model}`);
+  const model = provider ? provider.model : 'none (cleared)';
+  getLogger().info(`Set embedding provider: ${model}`);
 }
 
 // ============================================================================

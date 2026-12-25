@@ -28,6 +28,7 @@
  * Avatar audit item 10 (W12).
  */
 
+import { prefersReducedMotion } from '../../config/animation-constants.js';
 import { isMotionFlagOn } from '../../config/motion-flags.js';
 import { createLogger } from '../../utils/logger.js';
 import { onCrisisHoldStart } from '../face/crisis-face-hold.js';
@@ -37,6 +38,12 @@ const log = createLogger('AvatarGaze');
 
 /** Dispatched on window by the turn driver, once per settled turn change. */
 export const AVATAR_TURN_EVENT = 'ferni:avatar-turn';
+/**
+ * Dispatched on window to make Ferni glance at something beside him for a
+ * moment (a sidekick prop about to appear). detail: { x, y, holdMs }, x and y
+ * in gaze pixels (clamped to MAX_GAZE_PX).
+ */
+export const AVATAR_GLANCE_EVENT = 'ferni:avatar-glance';
 /** Set on `.avatar-eyes` while gaze owns its offset. */
 export const GAZE_ATTR = 'data-avatar-gaze';
 const STYLE_ID = 'avatar-gaze-styles';
@@ -99,6 +106,8 @@ export interface GazeController {
   phase(): GazePhase;
   /** Look again under the current rules (call when a hold starts). */
   refresh(): void;
+  /** Glance at `point` for `holdMs`, then look as the phase says. Ignored while steady. */
+  glance(point: GazePoint, holdMs: number): void;
   dispose(): void;
 }
 
@@ -221,6 +230,11 @@ export function createGaze(deps: GazeDeps): GazeController {
     },
     phase: () => phase,
     refresh: () => enter(phase, phase),
+    glance(point, holdMs) {
+      if (steady()) return;
+      look(point);
+      after(holdMs, () => enter(phase, phase));
+    },
     dispose() {
       clear();
       look(AT_USER);
@@ -236,13 +250,6 @@ export function isGazeEnabled(): boolean {
   return isMotionFlagOn('gaze');
 }
 
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  );
-}
-
 function ensureStyles(): void {
   if (document.getElementById(STYLE_ID)) return;
   const style = document.createElement('style');
@@ -256,6 +263,16 @@ function speakerOf(event: Event): unknown {
   const detail: unknown = event.detail;
   if (typeof detail !== 'object' || detail === null || !('speaker' in detail)) return undefined;
   return detail.speaker;
+}
+
+function glanceOf(event: Event): { point: GazePoint; holdMs: number } | null {
+  if (!(event instanceof CustomEvent)) return null;
+  const d: unknown = event.detail;
+  if (typeof d !== 'object' || d === null) return null;
+  const { x, y, holdMs } = d as Record<string, unknown>;
+  if (typeof x !== 'number' || typeof y !== 'number' || typeof holdMs !== 'number') return null;
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(holdMs)) return null;
+  return { point: { x, y }, holdMs: Math.min(Math.max(holdMs, 0), 2000) };
 }
 
 let controller: GazeController | null = null;
@@ -315,6 +332,10 @@ export function initGaze(): boolean {
     current.setPhase(phaseFromSpeaker(speakerOf(event)))
   );
   listen(document, 'ferni:disconnected', () => current.setPhase('idle'));
+  listen(window, AVATAR_GLANCE_EVENT, (event) => {
+    const glance = glanceOf(event);
+    if (glance) current.glance(glance.point, glance.holdMs);
+  });
   listen(window, 'resize', measure);
   listen(window, 'scroll', measure);
   listen(document, 'pointermove', onPointer);

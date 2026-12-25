@@ -23,7 +23,7 @@ import {
 import { learnTemporalPattern } from '../../intelligence/context-builders/intelligence/temporal-intelligence.js';
 import { recordSharedMoment } from '../../intelligence/context-builders/relationship/deep-relationship.js';
 import { questionShapeOf, safeTopic } from '../../intelligence/collective/community-labels.js';
-import { recordTrustSystemsData } from './index.js';
+import { recordTrustSystemsData } from './trust-recording-handler.js';
 import { ownerLearningContext } from './learning-owner.js';
 
 // Capability learning - track engagement with surfaced capabilities

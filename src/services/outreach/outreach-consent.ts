@@ -30,9 +30,32 @@ export interface ProactiveSettings {
   proactiveFrequency?: 'normal' | 'gentle' | 'light' | 'off';
   /** Local "HH:MM" times, the user's own time zone. */
   quietHours?: { start: string; end: string };
+  /** Preferred outreach channel chosen in settings. */
+  preferredChannel?: SettingsChannel | DeliveryChannel;
+  /** Maximum proactive outreach messages per day. */
+  maxPerDay?: number;
+  /** Maximum proactive outreach messages per week. */
+  maxPerWeek?: number;
+  /** Days of week (0 = Sunday .. 6 = Saturday) to suppress outreach. */
+  quietDays?: number[];
+  /** ISO timestamp until which outreach is paused (null clears an active pause). */
+  pauseUntil?: string | null;
+}
+
+interface StoredOutreachPreferences extends OutreachConsent, ProactiveSettings {
+  quietHoursStart?: string;
+  quietHoursEnd?: string;
 }
 
 const HHMM = /^([01]?\d|2[0-3]):[0-5]\d$/;
+const PREFERRED_CHANNELS: ReadonlySet<string> = new Set([
+  'sms',
+  'email',
+  'call',
+  'voice_call',
+  'push',
+  'in_app',
+]);
 
 /** Accepts an hour (21) or "HH:MM"; anything else is dropped. */
 function toHhmm(v: unknown): string | undefined {
@@ -42,16 +65,59 @@ function toHhmm(v: unknown): string | undefined {
   return typeof v === 'string' && HHMM.test(v) ? v : undefined;
 }
 
+function toBoundedInt(v: unknown, min: number, max: number): number | undefined {
+  if (typeof v !== 'number' || !Number.isInteger(v) || v < min || v > max) return undefined;
+  return v;
+}
+
+function toQuietDays(v: unknown): number[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const days = new Set<number>();
+  for (const item of v) {
+    if (typeof item === 'number' && Number.isInteger(item) && item >= 0 && item <= 6) {
+      days.add(item);
+    }
+  }
+  return [...days].sort((a, b) => a - b);
+}
+
 /** Validate proactive settings from a request body; unknown values are dropped. */
 export function proactiveSettingsFrom(body: unknown): ProactiveSettings {
-  const b = (body ?? {}) as { proactiveFrequency?: unknown; quietHours?: unknown };
+  const b = (body ?? {}) as {
+    proactiveFrequency?: unknown;
+    quietHours?: unknown;
+    quietHoursStart?: unknown;
+    quietHoursEnd?: unknown;
+    preferredChannel?: unknown;
+    maxPerDay?: unknown;
+    maxPerWeek?: unknown;
+    quietDays?: unknown;
+    pauseUntil?: unknown;
+  };
   const out: ProactiveSettings = {};
   const f = b.proactiveFrequency;
   if (f === 'normal' || f === 'gentle' || f === 'light' || f === 'off') out.proactiveFrequency = f;
+
+  // Accept both nested quietHours: { start, end } and flat quietHoursStart / quietHoursEnd
   const q = (b.quietHours ?? {}) as { start?: unknown; end?: unknown };
-  const start = toHhmm(q.start);
-  const end = toHhmm(q.end);
+  const start = toHhmm(q.start ?? b.quietHoursStart);
+  const end = toHhmm(q.end ?? b.quietHoursEnd);
   if (start && end && start !== end) out.quietHours = { start, end };
+
+  if (typeof b.preferredChannel === 'string' && PREFERRED_CHANNELS.has(b.preferredChannel)) {
+    out.preferredChannel = b.preferredChannel as SettingsChannel | DeliveryChannel;
+  }
+  const maxPerDay = toBoundedInt(b.maxPerDay, 0, 20);
+  if (maxPerDay !== undefined) out.maxPerDay = maxPerDay;
+  const maxPerWeek = toBoundedInt(b.maxPerWeek, 0, 100);
+  if (maxPerWeek !== undefined) out.maxPerWeek = maxPerWeek;
+  const quietDays = toQuietDays(b.quietDays);
+  if (quietDays !== undefined) out.quietDays = quietDays;
+  if (b.pauseUntil === null) {
+    out.pauseUntil = null;
+  } else if (typeof b.pauseUntil === 'string' && !Number.isNaN(Date.parse(b.pauseUntil))) {
+    out.pauseUntil = new Date(b.pauseUntil).toISOString();
+  }
   return out;
 }
 
@@ -93,12 +159,32 @@ export function settingsFromChannels(channels: DeliveryChannel[]): SettingsChann
   );
 }
 
+function channelsFromInput(raw: unknown): DeliveryChannel[] {
+  if (!Array.isArray(raw)) return [];
+  const out = new Set<DeliveryChannel>();
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    const mapped = FROM_SETTINGS[item as SettingsChannel];
+    if (mapped) {
+      out.add(mapped);
+    } else if ((OPT_IN_CHANNELS as readonly string[]).includes(item)) {
+      out.add(item as DeliveryChannel);
+    }
+  }
+  return [...out];
+}
+
 /** What a settings body (POST /api/outreach/preferences) asks to save. */
 export function consentPatchFrom(body: unknown): Partial<OutreachConsent> & ProactiveSettings {
-  const b = (body ?? {}) as { enabled?: unknown; allowedChannels?: unknown };
+  const b = (body ?? {}) as { enabled?: unknown; allowedChannels?: unknown; channels?: unknown };
+  const rawChannels = Array.isArray(b.allowedChannels)
+    ? b.allowedChannels
+    : Array.isArray(b.channels)
+      ? b.channels
+      : undefined;
   return {
     ...(typeof b.enabled === 'boolean' && { enabled: b.enabled }),
-    ...(Array.isArray(b.allowedChannels) && { channels: channelsFromSettings(b.allowedChannels) }),
+    ...(rawChannels && { channels: channelsFromInput(rawChannels) }),
     ...proactiveSettingsFrom(body),
   };
 }
@@ -183,6 +269,29 @@ export async function readOutreachConsent(userId: string): Promise<OutreachConse
 }
 
 /**
+ * Read the full persisted outreach preferences from `bogle_users/{uid}.outreachPreferences`,
+ * surviving Cloud Run cold starts and multi-instance reads.
+ */
+export async function readStoredOutreachPreferences(
+  userId: string
+): Promise<StoredOutreachPreferences> {
+  const db = getFirestoreDb();
+  if (!db) return consentFromPrefs(undefined);
+  const doc = await db.collection('bogle_users').doc(userId).get();
+  const raw = doc.exists ? doc.data()?.outreachPreferences : undefined;
+  const consent = consentFromPrefs(raw);
+  const proactive = proactiveSettingsFrom(raw);
+  return {
+    ...consent,
+    ...proactive,
+    ...(proactive.quietHours && {
+      quietHoursStart: proactive.quietHours.start,
+      quietHoursEnd: proactive.quietHours.end,
+    }),
+  };
+}
+
+/**
  * Save what the user chose. Throws when it can't be saved: an opt-out that
  * silently didn't stick is worse than an error the settings screen can show.
  */
@@ -206,6 +315,16 @@ export async function writeOutreachConsent(
   }
   if (patch.proactiveFrequency) outreachPreferences.proactiveFrequency = patch.proactiveFrequency;
   if (patch.quietHours) outreachPreferences.quietHours = { enabled: true, ...patch.quietHours };
+  if (patch.preferredChannel) outreachPreferences.preferredChannel = patch.preferredChannel;
+  if (typeof patch.maxPerDay === 'number') outreachPreferences.maxPerDay = patch.maxPerDay;
+  if (typeof patch.maxPerWeek === 'number') outreachPreferences.maxPerWeek = patch.maxPerWeek;
+  if (Array.isArray(patch.quietDays)) outreachPreferences.quietDays = patch.quietDays;
+  if (patch.pauseUntil !== undefined) {
+    outreachPreferences.pauseUntil = patch.pauseUntil;
+  } else if (typeof patch.enabled === 'boolean') {
+    // Resuming (enabled: true) or pausing indefinitely (enabled: false without pauseUntil) clears any prior timer
+    outreachPreferences.pauseUntil = null;
+  }
   if (Object.keys(outreachPreferences).length === 0) return;
   await ref.set(
     { outreachPreferences, outreachPreferencesUpdatedAt: new Date().toISOString() },

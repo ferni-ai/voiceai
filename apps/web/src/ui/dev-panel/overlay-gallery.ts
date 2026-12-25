@@ -34,7 +34,7 @@ const HOLD_MS = 60_000;
  * synchronously inside `show` are affected; shorter ones (animations) are not.
  */
 function holdOpen(show: () => void): void {
-  const realSetTimeout = window.setTimeout;
+  const realSetTimeout = window.setTimeout.bind(window);
   window.setTimeout = ((handler: TimerHandler, ms?: number, ...args: unknown[]) =>
     realSetTimeout(
       handler,
@@ -288,7 +288,7 @@ async function captionMoments(): Promise<void> {
     new CustomEvent('ferni:backend-trust-signal', {
       detail: {
         type: 'callback',
-        message: 'You started martial arts on Tuesdays',
+        message: 'You started paper crafts on Tuesdays',
       },
     })
   );

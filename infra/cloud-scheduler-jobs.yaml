@@ -38,6 +38,9 @@ data:
       timezone: "America/Los_Angeles"
       uri: "https://intelligence-worker-xxxxx.run.app/process-batch?limit=100"
       httpMethod: POST
+      oidcToken:
+        serviceAccountEmail: "scheduler-invoker@johnb-2025.iam.gserviceaccount.com"
+        audience: "https://intelligence-worker-xxxxx.run.app/process-batch?limit=100"
       retryConfig:
         retryCount: 3
         minBackoffDuration: "30s"
@@ -49,6 +52,9 @@ data:
       timezone: "America/Los_Angeles"
       uri: "https://intelligence-worker-xxxxx.run.app/process-batch?type=pattern_detection&limit=50"
       httpMethod: POST
+      oidcToken:
+        serviceAccountEmail: "scheduler-invoker@johnb-2025.iam.gserviceaccount.com"
+        audience: "https://intelligence-worker-xxxxx.run.app/process-batch?type=pattern_detection&limit=50"
       
     # ==========================================================================
     # ASYNC WORKER JOBS (Outreach)
@@ -60,6 +66,9 @@ data:
       timezone: "America/Los_Angeles"
       uri: "https://async-worker-xxxxx.run.app/process-batch?limit=100"
       httpMethod: POST
+      oidcToken:
+        serviceAccountEmail: "scheduler-invoker@johnb-2025.iam.gserviceaccount.com"
+        audience: "https://async-worker-xxxxx.run.app/process-batch?limit=100"
       retryConfig:
         retryCount: 3
         
@@ -69,6 +78,9 @@ data:
       timezone: "America/Los_Angeles"
       uri: "https://async-worker-xxxxx.run.app/jobs/daily-outreach"
       httpMethod: POST
+      oidcToken:
+        serviceAccountEmail: "scheduler-invoker@johnb-2025.iam.gserviceaccount.com"
+        audience: "https://async-worker-xxxxx.run.app/jobs/daily-outreach"
       retryConfig:
         retryCount: 2
         
@@ -82,6 +94,9 @@ data:
       timezone: "America/Los_Angeles"
       uri: "https://ui-server-xxxxx.run.app/api/jobs/cleanup-old-tasks"
       httpMethod: POST
+      oidcToken:
+        serviceAccountEmail: "scheduler-invoker@johnb-2025.iam.gserviceaccount.com"
+        audience: "https://ui-server-xxxxx.run.app/api/jobs/cleanup-old-tasks"
 
     - name: transcript-cleanup
       description: "Clean up old transcripts, summaries, and group sessions based on TTL"
@@ -89,6 +104,9 @@ data:
       timezone: "America/Los_Angeles"
       uri: "https://ui-server-xxxxx.run.app/api/jobs/cleanup-transcripts"
       httpMethod: POST
+      oidcToken:
+        serviceAccountEmail: "scheduler-invoker@johnb-2025.iam.gserviceaccount.com"
+        audience: "https://ui-server-xxxxx.run.app/api/jobs/cleanup-transcripts"
       retryConfig:
         retryCount: 2
         minBackoffDuration: "60s"
@@ -99,6 +117,9 @@ data:
       timezone: "America/Los_Angeles"
       uri: "https://ui-server-xxxxx.run.app/api/jobs/ttl-cleanup"
       httpMethod: POST
+      oidcToken:
+        serviceAccountEmail: "scheduler-invoker@johnb-2025.iam.gserviceaccount.com"
+        audience: "https://ui-server-xxxxx.run.app/api/jobs/ttl-cleanup"
       retryConfig:
         retryCount: 2
         minBackoffDuration: "60s"
@@ -110,6 +131,9 @@ data:
       timezone: "America/Los_Angeles"
       uri: "https://ui-server-xxxxx.run.app/api/jobs/bq-erasure"
       httpMethod: POST
+      oidcToken:
+        serviceAccountEmail: "scheduler-invoker@johnb-2025.iam.gserviceaccount.com"
+        audience: "https://ui-server-xxxxx.run.app/api/jobs/bq-erasure"
       retryConfig:
         retryCount: 2
         minBackoffDuration: "60s"
@@ -125,6 +149,9 @@ data:
       timezone: "America/Los_Angeles"
       uri: "https://async-worker-xxxxx.run.app/health"
       httpMethod: GET
+      oidcToken:
+        serviceAccountEmail: "scheduler-invoker@johnb-2025.iam.gserviceaccount.com"
+        audience: "https://async-worker-xxxxx.run.app/health"
 
     # ==========================================================================
     # CALENDAR MORNING BRIEFING (D9)
@@ -140,6 +167,9 @@ data:
       timezone: "Etc/UTC"
       uri: "https://app.ferni.ai/api/jobs/calendar-briefing"
       httpMethod: POST
+      oidcToken:
+        serviceAccountEmail: "scheduler-invoker@johnb-2025.iam.gserviceaccount.com"
+        audience: "https://app.ferni.ai/api/jobs/calendar-briefing"
       retryConfig:
         retryCount: 1
         minBackoffDuration: "30s"

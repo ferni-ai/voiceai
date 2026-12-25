@@ -7,8 +7,11 @@
  * - Advanced humanization features
  */
 
+import { AudioFrame } from '@livekit/rtc-node';
+import { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
+  applyPostTTSEnhancement,
   createPostTTSTransform,
   isPostTTSAvailable,
   getPostTTSMetrics,
@@ -20,6 +23,7 @@ import {
   type PostTTSConfig,
   type PersonaHumanizationConfig,
 } from '../post-tts-transform.js';
+import type { PlayfulGateSnapshot } from '../../../../utils/playful-gate.js';
 
 describe('PostTTSTransform', () => {
   beforeEach(() => {
@@ -587,6 +591,111 @@ describe('Persona Humanization Config', () => {
         // Value reduced from original 0.25 to 0.2
         expect(PostTTSPresets.ultraRealistic.lipSmackProbability).toBe(0.2);
       });
+    });
+  });
+
+  describe('applyPostTTSEnhancement whisper proximity EQ gating', () => {
+    const OPEN_GATE: PlayfulGateSnapshot = { state: 'none', sessionPlayfulness: 'lively' };
+
+    function makeStream(samples: Int16Array, sampleRate = 24_000): NodeReadableStream<AudioFrame> {
+      const frame = new AudioFrame(new Int16Array(samples), sampleRate, 1, samples.length);
+      return new NodeReadableStream<AudioFrame>({
+        start(c) {
+          c.enqueue(frame);
+          c.close();
+        },
+      });
+    }
+
+    async function collect(stream: NodeReadableStream<AudioFrame>): Promise<Int16Array[]> {
+      const chunks: Int16Array[] = [];
+      const reader = stream.getReader();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(
+          new Int16Array(value.data.buffer, value.data.byteOffset, value.samplesPerChannel)
+        );
+      }
+      return chunks;
+    }
+
+    function testTone(): Int16Array {
+      const n = 480;
+      const pcm = new Int16Array(n);
+      for (let i = 0; i < n; i++) {
+        pcm[i] = Math.round(14000 * Math.sin((2 * Math.PI * 180 * i) / 24_000));
+      }
+      return pcm;
+    }
+
+    it('is bit-for-bit passthrough when EXPRESSIVE_REGISTERS=off', async () => {
+      const raw = testTone();
+      const input = makeStream(raw);
+      const out = await applyPostTTSEnhancement(input, {
+        register: 'conspiratorial_whisper',
+        playfulGate: OPEN_GATE,
+        env: { EXPRESSIVE_REGISTERS: 'off' },
+      });
+      expect(out).toBe(input);
+      const frames = await collect(out);
+      expect(Array.from(frames[0])).toEqual(Array.from(raw));
+    });
+
+    it('Adversarial 1 (Heavy/Crisis Suppression): bypasses proximity EQ bit-for-bit when gate fails', async () => {
+      const raw = testTone();
+      const blockedGates: ReadonlyArray<PlayfulGateSnapshot | null | undefined> = [
+        undefined,
+        { state: 'watch', sessionPlayfulness: 'unfiltered' },
+        { state: 'acute', sessionPlayfulness: 'unfiltered' },
+        { state: 'none', heavyCallSticky: true, sessionPlayfulness: 'unfiltered' },
+        { state: 'none', suppressPlayfulSounds: true, sessionPlayfulness: 'lively' },
+        { state: 'none', sessionPlayfulness: 'quiet' },
+      ];
+      for (const playfulGate of blockedGates) {
+        const input = makeStream(raw);
+        const out = await applyPostTTSEnhancement(input, {
+          register: 'conspiratorial_whisper',
+          playfulGate,
+          env: { EXPRESSIVE_REGISTERS: 'on' },
+        });
+        expect(out).toBe(input);
+        const frames = await collect(out);
+        expect(Array.from(frames[0])).toEqual(Array.from(raw));
+      }
+    });
+
+    it('is bit-for-bit passthrough for non-whisper registers even when flag and gate are on', async () => {
+      const raw = testTone();
+      const input = makeStream(raw);
+      const out = await applyPostTTSEnhancement(input, {
+        register: 'normal',
+        playfulGate: OPEN_GATE,
+        env: { EXPRESSIVE_REGISTERS: 'on' },
+      });
+      expect(out).toBe(input);
+      const frames = await collect(out);
+      expect(Array.from(frames[0])).toEqual(Array.from(raw));
+    });
+
+    it('applies WhisperProximityEq when EXPRESSIVE_REGISTERS=on, conspiratorial_whisper, and gate allows', async () => {
+      const raw = testTone();
+      const input = makeStream(raw);
+      const out = await applyPostTTSEnhancement(input, {
+        register: 'conspiratorial_whisper',
+        playfulGate: OPEN_GATE,
+        env: { EXPRESSIVE_REGISTERS: 'on' },
+      });
+      expect(out).not.toBe(input);
+      const frames = await collect(out);
+      expect(frames).toHaveLength(1);
+      expect(frames[0].length).toBe(raw.length);
+      expect(Array.from(frames[0])).not.toEqual(Array.from(raw));
+      for (const s of frames[0]) {
+        expect(Number.isFinite(s)).toBe(true);
+        expect(s).toBeGreaterThanOrEqual(-32768);
+        expect(s).toBeLessThanOrEqual(32767);
+      }
     });
   });
 });

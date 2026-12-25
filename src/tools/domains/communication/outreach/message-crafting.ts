@@ -201,10 +201,7 @@ Remember: ${channel === 'text' ? 'Keep it to 1-2 sentences like a real text.' : 
     });
 
     if (message && message.length > 5 && message.length < 500) {
-      log.debug(
-        { contactName, intent, channel, messageLength: message.length },
-        'Crafted personalized message'
-      );
+      log.debug({ intent, channel, messageLength: message.length }, 'Crafted personalized message');
       return message;
     }
 

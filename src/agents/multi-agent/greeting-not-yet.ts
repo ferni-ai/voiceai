@@ -23,8 +23,9 @@ import { flagOn } from '../../config/env-flag.js';
 import { eventState } from '../../understanding/temporal/event-state.js';
 import { resolveTimes, warmTemporalParser } from '../../understanding/temporal/resolve-time.js';
 import { sentenceTense } from '../../understanding/temporal/tense.js';
-import { targetDateAhead } from '../../utils/calendar-days.js';
-import { isValidTimeZone } from '../../utils/time-zone.js';
+// localDayKey: the caller's YYYY-MM-DD from the shared per-zone formatter (UTC for no or an
+// unknown zone), not a new Intl.DateTimeFormat on every hello.
+import { localDayKey, targetDateAhead } from '../../utils/calendar-days.js';
 import type { CallerHistory } from './greeting-direction.js';
 import { recentCallRestraintEnabled } from './welcome-back.js';
 
@@ -34,16 +35,6 @@ if (flagOn('TEMPORAL_RESOLVER')) void warmTemporalParser();
 /** Added to the hello's direction on a same-day return (RECENT_CALL_RESTRAINT). */
 export const SAME_DAY_DIRECTION =
   ' You already talked earlier today: just a plain hello and how they are doing, and let them lead. Do not open with anything from earlier, and never guess how something went.';
-
-/** YYYY-MM-DD of an instant where the caller is (UTC when the zone is unknown). */
-export function localYmd(at: number, timeZone?: string): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: isValidTimeZone(timeZone) ? timeZone : 'UTC',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date(at));
-}
 
 const DAY = 86_400_000;
 
@@ -105,9 +96,11 @@ function spanDays(text: string): number {
  * Absolute dates decide when there are any ("the week of" one runs six more
  * days); otherwise, read from the day it was said, "tomorrow", "tonight",
  * "next week", "this weekend" or a weekday ("interview on Monday") that has
- * not come round yet. "Last Monday" is behind them.
+ * not come round yet. "Last Monday" is behind them. With no today (localDayKey's '' for a
+ * non-finite now), nothing is ahead: every day would compare as ahead of ''.
  */
 export function namesDayAhead(text: string, today: string, saidOn?: string): boolean {
+  if (!today) return false;
   const extra = spanDays(text);
   const dates = [...text.matchAll(ISO_DATE)];
   if (dates.length > 0) return dates.some((m) => addDays(m[2], m[1] ? 6 : extra) >= today);
@@ -128,16 +121,20 @@ function resolvedAhead(text: string, saidAt: number, now: number, timeZone?: str
   );
 }
 
-/** A commitment not yet due: its target date, or the day it names, is still ahead. */
+/**
+ * A commitment not yet due: its target date, or the day it names, is still ahead. A non-finite
+ * now has no today, and nothing reads as ahead of it (targetDateAhead would say yes to any date).
+ */
 export function commitmentAhead(
   c: { statement: string; createdAt: number; targetDate?: number },
   now: number,
   timeZone?: string,
   env: Record<string, string | undefined> = process.env
 ): boolean {
+  const today = localDayKey(now, timeZone);
+  if (!today) return false;
   if (c.targetDate !== undefined && targetDateAhead(c.targetDate, now, timeZone)) return true;
-  const today = localYmd(now, timeZone);
-  const saidOn = Number.isFinite(c.createdAt) ? localYmd(c.createdAt, timeZone) : undefined;
+  const saidOn = Number.isFinite(c.createdAt) ? localDayKey(c.createdAt, timeZone) : undefined;
   if (saidOn && flagOn('TEMPORAL_RESOLVER', env)) {
     return resolvedAhead(c.statement, c.createdAt, now, timeZone);
   }
@@ -160,13 +157,15 @@ export function openingRestraint(
   now: number = Date.now(),
   env: Record<string, string | undefined> = process.env
 ): OpeningRestraint {
-  const today = localYmd(now, timeZone);
+  const today = localDayKey(now, timeZone);
   const sameDay = history?.daysSince === 0 && recentCallRestraintEnabled(env);
   const allows = (thread: string | undefined): boolean =>
     thread === undefined || (!sameDay && !namesDayAhead(thread, today));
   const topic = history?.lastTopic;
   if (!history || topic === undefined) return { sameDay, history, allows };
-  const saidOn = history.daysSince === undefined ? undefined : addDays(today, -history.daysSince);
+  // No today (a non-finite now): no day to count back from, and namesDayAhead says not ahead.
+  const saidOn =
+    !today || history.daysSince === undefined ? undefined : addDays(today, -history.daysSince);
   const ahead =
     saidOn && flagOn('TEMPORAL_RESOLVER', env)
       ? resolvedAhead(topic, now - (history.daysSince ?? 0) * DAY, now, timeZone)

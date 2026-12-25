@@ -35,7 +35,7 @@ describe('speakCrisisLine', () => {
     ],
     // Already spoken: unchanged.
     [`call ${S}`, `call ${S}`],
-  ])('%s → %s', (input, output) => {
+  ])('%s \u2192 %s', (input, output) => {
     expect(speakCrisisLine(input)).toBe(output);
   });
 
@@ -111,6 +111,73 @@ describe('crisisLineSpeechTransform', () => {
   it('with SPEAK_988_DIGITS off passes text through unchanged', async () => {
     const chunks = ['Call ninety-', 'eight-eight or text 988.'];
     expect((await stream(chunks, { SPEAK_988_DIGITS: 'off' })).join('')).toBe(chunks.join(''));
+  });
+});
+
+/**
+ * #4039: the voice speaks every form names988 counts as said. A guided reply that writes
+ * "call 9\u20138\u20138" (en dash) counts as naming the line, so nothing else adds it; the voice must then
+ * hear "nine eight eight", not the text as written. Built from code points, one per separator the
+ * reader folds: every Unicode dash and hyphen, and every Unicode space a model writes.
+ */
+describe('speakCrisisLine: every Unicode form the reader counts is spoken (#4039)', () => {
+  const code = (from: number, to = from): string[] =>
+    Array.from({ length: to - from + 1 }, (_, i) => String.fromCharCode(from + i));
+  const DASHES = [...code(0x2010, 0x2015), '\u2212'];
+  const SPACES = ['\u00a0', ...code(0x2000, 0x200a), '\u202f', '\u205f', '\u3000'];
+  const hex = (c: string): string =>
+    `U+${c.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}`;
+  const BETWEEN = [...DASHES, ...SPACES].map((c) => [hex(c), c] as const);
+  const parts = (digits: string, between: string): string => digits.split('').join(between);
+
+  it('covers every separator the reader folds: 7 dashes, 15 spaces', () => {
+    expect([DASHES.length, SPACES.length]).toEqual([7, 15]);
+  });
+
+  it.each(BETWEEN)('988 with %s between its digits, next to a cue: spoken', async (_cp, c) => {
+    const text = `Call ${parts('988', c)} now.`;
+    expect(speakCrisisLine(text)).toBe(`Call ${S} now.`);
+    // Streamed, split inside the number.
+    expect((await stream([`Call 9${c}`, `8${c}8 now.`])).join('')).toBe(`Call ${S} now.`);
+  });
+
+  it.each(BETWEEN)('988 with %s between its digits, no cue: as written', async (_cp, c) => {
+    const text = `Section ${parts('988', c)} of the form.`;
+    expect(speakCrisisLine(text)).toBe(text);
+    expect((await stream([`Section 9${c}`, `8${c}8 of the form.`])).join('')).toBe(text);
+  });
+
+  it.each(DASHES.map((d) => [hex(d), d] as const))(
+    'the spelled forms with %s: spoken, with or without a cue',
+    async (_cp, d) => {
+      for (const spelled of [
+        `ninety${d}eight${d}eight`,
+        `nine${d}eighty${d}eight`,
+        `ninety${d}eighty${d}eight`,
+      ]) {
+        expect(speakCrisisLine(`That number is ${spelled}.`)).toBe(`That number is ${S}.`);
+        expect(speakCrisisLine(`Please call ${spelled} tonight.`)).toBe(
+          `Please call ${S} tonight.`
+        );
+        const [head, tail] = [spelled.slice(0, 4), spelled.slice(4)];
+        expect((await stream([`That number is ${head}`, `${tail}.`])).join('')).toBe(
+          `That number is ${S}.`
+        );
+      }
+    }
+  );
+
+  it('text outside the line keeps its dashes and no-break spaces byte for byte', () => {
+    const text = `Please\u00a0call ${parts('988', '\u2013')} \u2014 any\u202ftime.`;
+    expect(speakCrisisLine(text)).toBe(`Please\u00a0call ${S} \u2014 any\u202ftime.`);
+  });
+
+  it('rewrites only matches inside [from, to), on the original indexes', () => {
+    const line = parts('988', '\u2011');
+    const text = `call ${line} and\u00a0call ${line}`;
+    const second = text.lastIndexOf(line);
+    expect(speakCrisisLine(text, second)).toBe(`call ${line} and\u00a0call ${S}`);
+    expect(speakCrisisLine(text, 0, second)).toBe(`call ${S} and\u00a0call ${line}`);
   });
 });
 

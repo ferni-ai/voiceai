@@ -156,7 +156,6 @@ See `superhuman/README.md` for detailed documentation.
 |---------|------|---------|
 | Calendar Integration | `calendar/index.ts` | Google Calendar sync |
 | Calendar Awareness | `calendar/ambient-calendar-awareness.ts` | Context injection |
-| Meeting Follow-up | `calendar/meeting-followup-automation.ts` | Auto follow-ups |
 
 ---
 
@@ -340,7 +339,6 @@ pnpm vitest src/services/
 - `outreach/CLAUDE.md` - Outreach and delivery system
 
 ### Architecture Enforcement
-- `scripts/lint/architecture-boundaries.ts` - L60→L100 violation checker, file size auditor, duplicate filename finder
 - `scripts/create-reexport-shim.ts` - CLI tool for creating backward-compatible re-export shims
 
 ---

@@ -6,8 +6,15 @@
  */
 
 import { voice } from '@livekit/agents';
+import { errorClass } from '../../../utils/error-class.js';
 import { getLogger } from '../../../utils/safe-logger.js';
-import { coordinatedSay } from '../../../speech/coordination/index.js';
+import {
+  coordinatedSayId,
+  dropQueuedSpeech,
+  routeSpeech,
+  SpeechPriority,
+} from '../../../speech/coordination/index.js';
+import { flagOn } from '../../../config/env-flag.js';
 import {
   RECONNECT_DELAY_MS,
   RECONNECT_TIMEOUT_MS,
@@ -37,7 +44,7 @@ export const sessionObjects = new Map<string, voice.AgentSession>();
 const reconnectionAttempts = new Map<string, { count: number; lastAttempt: number }>();
 const MAX_RECONNECTION_ATTEMPTS = 2;
 const RECONNECTION_COOLDOWN_MS = 30_000; // 30s between reconnection attempts
-/** Calls whose step-away exit was held and that have heard STILL_HERE_LINE (once per call). */
+/** Calls whose STILL_HERE_LINE was accepted: once per call, and a refused say is tried again. */
 const stillHereSaid = new Set<string>();
 
 /** Callbacks for session registration - set by main gateway to avoid circular imports */
@@ -220,11 +227,15 @@ export async function triggerGracefulExit(sessionId: string): Promise<void> {
   log.warn({ sessionId, goodbyeLen: goodbye.length }, '👋 [GATEWAY] Speaking graceful exit');
 
   try {
-    await coordinatedSay(sessionId, goodbye, { allowInterruptions: false });
+    const goodbyeId = await coordinatedSayId(sessionId, goodbye, { allowInterruptions: false });
 
     await new Promise((resolve) => setTimeout(resolve, GRACEFUL_EXIT_TTS_WAIT_MS));
 
-    if (await holdStepAwayForCrisis(sessionId, 'before_signal')) return stayOnTheLine(sessionId);
+    if (await holdStepAwayForCrisis(sessionId, 'before_signal')) {
+      // Still queued, the goodbye is false by now (a line playing is left to finish)
+      if (goodbyeId && flagOn('CRISIS_LINE_NEVER_DROP')) dropQueuedSpeech(goodbyeId);
+      return stayOnTheLine(sessionId);
+    }
     const { sendFrontendSignal } = await import('../../../services/frontend-signal.js');
     await sendFrontendSignal(
       'conversation_end',
@@ -245,13 +256,30 @@ export async function triggerGracefulExit(sessionId: string): Promise<void> {
   }
 }
 
+/**
+ * Queued ahead of every other line and never expired, so a stuck line cannot make it vanish
+ * (a RESPONSE line expires after 10 s). Priority never interrupts a line being spoken: the
+ * coordinator starts the next line only when it is idle, so the caller is not cut off mid-word.
+ */
+const neverDrop = () => ({ priority: SpeechPriority.CRISIS, maxAge: Number.POSITIVE_INFINITY });
+
 /** The step-away exit was held: Ferni stays, saying STILL_HERE_LINE once per call. */
-function stayOnTheLine(sessionId: string): void {
+async function stayOnTheLine(sessionId: string): Promise<void> {
   if (stillHereSaid.has(sessionId)) return;
+  // Marked while the say is pending, so a second hold cannot queue it twice
   stillHereSaid.add(sessionId);
+  let accepted = false;
   try {
-    coordinatedSay(sessionId, STILL_HERE_LINE, { allowInterruptions: true });
+    ({ accepted } = await routeSpeech(sessionId, STILL_HERE_LINE, {
+      source: 'direct',
+      allowInterruptions: true,
+      ...(flagOn('CRISIS_LINE_NEVER_DROP') && neverDrop()),
+    }));
   } catch (err) {
-    log.error({ error: String(err), sessionId }, '👋 [GATEWAY] Still-here line failed');
+    log.error({ error: errorClass(err), sessionId }, '👋 [GATEWAY] Still-here line failed');
+  }
+  if (!accepted) {
+    stillHereSaid.delete(sessionId); // the next hold of this call tries again (#4542)
+    log.warn({ sessionId }, '👋 [GATEWAY] Still-here line not accepted; the next hold retries it');
   }
 }

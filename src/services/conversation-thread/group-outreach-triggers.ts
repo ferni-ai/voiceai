@@ -16,7 +16,7 @@
 
 import { getLogger } from '../../utils/safe-logger.js';
 import type { PersonaId } from '../../personas/types.js';
-import type { OutreachTriggerType, OutreachPriority } from '../outreach/decision-engine-types.js';
+import type { OutreachTriggerType, OutreachPriority } from '../../types/outreach-kernel.js';
 import {
   initiateGroupOutreach,
   mayaJordanPlanningOutreach,

@@ -131,7 +131,6 @@ async function liveInputs(userName: string, purpose: string, additionalContext?:
     callType: 'personal',
     objective: String(dispatch.objective ?? dispatch.purpose),
     script: String(dispatch.script ?? ''),
-    complianceScript: '',
     mustConfirm: [],
     mustNotDo: [],
     informationToGather: [],
@@ -234,7 +233,6 @@ describe('a live call placed for someone', () => {
       callType: 'personal',
       objective: 'See how Alex is doing.',
       script: '',
-      complianceScript: '',
       mustConfirm: [],
       mustNotDo: [],
       informationToGather: [],
@@ -250,6 +248,25 @@ describe('a live call placed for someone', () => {
       'PRIMARY OBJECTIVE: See how Alex is doing.\n\nPurpose: Sam asked you to check in on Alex.\n'
     );
     expect(purpose!.content).not.toContain('own words');
+  });
+
+  // CALL_VOICEMAIL_THEIR_WORDS: nothing uses the enriched message, so it isn't built.
+  it.each([
+    { value: undefined, runs: 1 },
+    { value: 'off', runs: 1 },
+    { value: 'on', runs: 0 },
+  ])('CALL_VOICEMAIL_THEIR_WORDS=$value: enriches $runs time(s) before dialing', async (row) => {
+    const saved = process.env.CALL_VOICEMAIL_THEIR_WORDS;
+    if (row.value === undefined) delete process.env.CALL_VOICEMAIL_THEIR_WORDS;
+    else process.env.CALL_VOICEMAIL_THEIR_WORDS = row.value;
+    try {
+      const inputs = await liveInputs('Sam', 'say good morning');
+      expect(enrich.outputs).toHaveLength(row.runs);
+      expect(inputs.prompt).toContain('"say good morning"'); // the call still goes
+    } finally {
+      if (saved === undefined) delete process.env.CALL_VOICEMAIL_THEIR_WORDS;
+      else process.env.CALL_VOICEMAIL_THEIR_WORDS = saved;
+    }
   });
 
   it('logs no message text and no name while placing it', async () => {

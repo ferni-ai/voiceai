@@ -2,7 +2,7 @@
  * Ambient (DJ) playback: chains iTunes 30-second previews, the first one
  * playing and up to four queued after it. Moved out of music.ts.
  *
- * With MUSIC_CONTINUE_AS_ASKED on (Seth's prod call, 2026-10-12: 13 previews,
+ * With MUSIC_CONTINUE_AS_ASKED on (a prod call: 13 previews,
  * Spotify not linked, music stopped without a word):
  * - When the queue runs out, the DJ continues with what the caller asked for
  *   ("upbeat acoustic guitar"), skipping tracks already played this call,
@@ -22,7 +22,7 @@
  */
 import { getMusicPlayer, isMusicAvailable, type MusicTrack } from '../../../audio/index.js';
 import { flagOn, type Env } from '../../../config/env-flag.js';
-import { searchItunes } from '../../../services/itunes.js';
+import { MUSIC_UNREACHABLE, searchItunes } from '../../../services/itunes.js';
 import { getLogger } from '../../../utils/safe-logger.js';
 import { honestPreviewNotice, musicHonestOn, NO_LINK_OFFER } from './music-honesty.js';
 import { ambientStartLine, startWithin } from './music-start.js';
@@ -131,6 +131,7 @@ export async function playAmbientMusic(query: string, spotifyLinked = false): Pr
   forThisSession();
 
   const searchResults = await searchItunes(query, 5);
+  if (searchResults.unavailable) return MUSIC_UNREACHABLE; // a failure, not a not-found (#4747)
   if (searchResults.resultCount === 0 || !searchResults.results.length) {
     log.warn({ query }, '🎧 No tracks found for ambient mode');
     return `Couldn't find any ${query} tracks. Want to try something else?`;

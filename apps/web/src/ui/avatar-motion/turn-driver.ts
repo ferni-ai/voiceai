@@ -26,7 +26,7 @@
  * brings back the old track-driven avatar and waveform.
  */
 
-import { DURATION } from '../../config/animation-constants.js';
+import { DURATION, prefersReducedMotion } from '../../config/animation-constants.js';
 import { t } from '../../i18n/index.js';
 import { connectionService } from '../../services/connection.service.js';
 import { setAudioState } from '../../state/app.state.js';
@@ -175,20 +175,13 @@ export function isAvatarTurnsEnabled(): boolean {
   }
 }
 
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  );
-}
-
 /** The settle time for this viewer, longer under reduced motion. The app and the avatar lab use it. */
 export function turnSettleMs(): number {
   return prefersReducedMotion() ? TURN_SETTLE_REDUCED_MS : TURN_SETTLE_MS;
 }
 
 type GetRoom = () => CueRoom | null;
-const defaultGetRoom: GetRoom = () => connectionService.getRoom() as CueRoom | null;
+const defaultGetRoom: GetRoom = () => connectionService.getRoom();
 
 let enabled = false;
 let getRoom: GetRoom = defaultGetRoom;

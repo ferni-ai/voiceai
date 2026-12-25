@@ -89,67 +89,67 @@ const REDUCTION_PATTERNS: Record<
   gonna: {
     formal: 'going to',
     casual: 'gonna',
-    regex: /\b(gonna|going to)\b/gi,
+    regex: /\b(gonna|going to)\b/i,
   },
   wanna: {
     formal: 'want to',
     casual: 'wanna',
-    regex: /\b(wanna|want to)\b/gi,
+    regex: /\b(wanna|want to)\b/i,
   },
   gotta: {
     formal: 'got to|have to',
     casual: 'gotta',
-    regex: /\b(gotta|got to|have to)\b/gi,
+    regex: /\b(gotta|got to|have to)\b/i,
   },
   hafta: {
     formal: 'have to',
     casual: 'hafta',
-    regex: /\b(hafta|have to)\b/gi,
+    regex: /\b(hafta|have to)\b/i,
   },
   kinda: {
     formal: 'kind of',
     casual: 'kinda',
-    regex: /\b(kinda|kind of)\b/gi,
+    regex: /\b(kinda|kind of)\b/i,
   },
   sorta: {
     formal: 'sort of',
     casual: 'sorta',
-    regex: /\b(sorta|sort of)\b/gi,
+    regex: /\b(sorta|sort of)\b/i,
   },
   lotta: {
     formal: 'lot of',
     casual: 'lotta',
-    regex: /\b(lotta|lot of)\b/gi,
+    regex: /\b(lotta|lot of)\b/i,
   },
   outta: {
     formal: 'out of',
     casual: 'outta',
-    regex: /\b(outta|out of)\b/gi,
+    regex: /\b(outta|out of)\b/i,
   },
   cuz: {
     formal: 'because',
     casual: 'cuz',
-    regex: /\b(cuz|because)\b/gi,
+    regex: /\b(cuz|because)\b/i,
   },
   prolly: {
     formal: 'probably',
     casual: 'prolly',
-    regex: /\b(prolly|probably)\b/gi,
+    regex: /\b(prolly|probably)\b/i,
   },
   dunno: {
     formal: "don't know",
     casual: 'dunno',
-    regex: /\b(dunno|don't know)\b/gi,
+    regex: /\b(dunno|don't know)\b/i,
   },
   lemme: {
     formal: 'let me',
     casual: 'lemme',
-    regex: /\b(lemme|let me)\b/gi,
+    regex: /\b(lemme|let me)\b/i,
   },
   gimme: {
     formal: 'give me',
     casual: 'gimme',
-    regex: /\b(gimme|give me)\b/gi,
+    regex: /\b(gimme|give me)\b/i,
   },
 };
 
@@ -165,27 +165,27 @@ const REGIONAL_MARKERS: Record<
   }
 > = {
   yall: {
-    pattern: /\b(y'all|yall)\b/gi,
+    pattern: /\b(y'all|yall)\b/i,
     alternatives: ['you all', 'you guys'],
     region: 'Southern US',
   },
   you_guys: {
-    pattern: /\byou guys\b/gi,
+    pattern: /\byou guys\b/i,
     alternatives: ['you all', "y'all"],
     region: 'Northern/Western US',
   },
   folks: {
-    pattern: /\bfolks\b/gi,
+    pattern: /\bfolks\b/i,
     alternatives: ['people', 'everyone'],
     region: 'General',
   },
   reckon: {
-    pattern: /\breckon\b/gi,
+    pattern: /\breckon\b/i,
     alternatives: ['think', 'suppose'],
     region: 'Southern US/UK',
   },
   ain: {
-    pattern: /\bain't\b/gi,
+    pattern: /\bain't\b/i,
     alternatives: ["isn't", "aren't", "haven't"],
     region: 'Casual/Regional',
   },

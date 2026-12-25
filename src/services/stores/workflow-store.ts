@@ -14,6 +14,22 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
+import type {
+  ActionType,
+  CalendarTrigger,
+  DeviceTrigger,
+  EventTrigger,
+  LocationTrigger,
+  PhraseTrigger,
+  TimeTrigger,
+  TriggerType,
+  WebhookTrigger,
+  Workflow,
+  WorkflowAction,
+  WorkflowCondition,
+  WorkflowStatus,
+  WorkflowTrigger,
+} from '../../types/workflow-types.js';
 import {
   getLifeAutomationData,
   saveLifeAutomationData,
@@ -21,6 +37,22 @@ import {
 } from './firestore-life-adapter.js';
 import { notSaved } from './store-write-truth.js'; // STORE_WRITES_TRUTHFUL
 export { orUnsaved, unsavedReply } from './store-write-truth.js';
+export type {
+  ActionType,
+  CalendarTrigger,
+  DeviceTrigger,
+  EventTrigger,
+  LocationTrigger,
+  PhraseTrigger,
+  TimeTrigger,
+  TriggerType,
+  WebhookTrigger,
+  Workflow,
+  WorkflowAction,
+  WorkflowCondition,
+  WorkflowStatus,
+  WorkflowTrigger,
+};
 
 const log = createLogger({ module: 'workflow-store' });
 
@@ -28,170 +60,8 @@ const log = createLogger({ module: 'workflow-store' });
 const workflowStorage = new Map<string, WorkflowData>();
 
 // ============================================================================
-// TYPES
+// TYPES (core workflow types live in L2 `types/workflow-types.ts`)
 // ============================================================================
-
-export type TriggerType =
-  | 'time' // Scheduled (cron)
-  | 'phrase' // Voice phrase detected
-  | 'event' // System event
-  | 'location' // Geofence
-  | 'calendar' // Calendar event start/end
-  | 'device' // Smart home device state
-  | 'webhook'; // External webhook
-
-export type WorkflowStatus = 'active' | 'paused' | 'disabled' | 'error';
-
-export interface TimeTrigger {
-  type: 'time';
-  schedule: string; // cron expression
-  timezone?: string;
-}
-
-export interface PhraseTrigger {
-  type: 'phrase';
-  phrases: string[]; // Multiple trigger phrases
-  requireExactMatch: boolean;
-}
-
-export interface EventTrigger {
-  type: 'event';
-  eventName: string; // e.g., 'task_completed', 'habit_logged', 'call_ended'
-  conditions?: Record<string, unknown>;
-}
-
-export interface LocationTrigger {
-  type: 'location';
-  locationName?: string;
-  latitude?: number;
-  longitude?: number;
-  radiusMeters: number;
-  triggerOn: 'enter' | 'exit' | 'both';
-}
-
-export interface CalendarTrigger {
-  type: 'calendar';
-  triggerOn: 'event_start' | 'event_end' | 'event_reminder';
-  calendarId?: string;
-  eventFilter?: {
-    titleContains?: string;
-    isAllDay?: boolean;
-  };
-  offsetMinutes?: number; // e.g., -15 for 15 min before
-}
-
-export interface DeviceTrigger {
-  type: 'device';
-  deviceId: string;
-  deviceType: string;
-  condition: {
-    property: string;
-    operator: 'equals' | 'not_equals' | 'greater_than' | 'less_than' | 'changes_to';
-    value: unknown;
-  };
-}
-
-export interface WebhookTrigger {
-  type: 'webhook';
-  webhookId: string;
-  secretKey: string;
-}
-
-export type WorkflowTrigger =
-  | TimeTrigger
-  | PhraseTrigger
-  | EventTrigger
-  | LocationTrigger
-  | CalendarTrigger
-  | DeviceTrigger
-  | WebhookTrigger;
-
-export type ActionType =
-  | 'send_text'
-  | 'send_email'
-  | 'add_task'
-  | 'complete_task'
-  | 'add_reminder'
-  | 'play_music'
-  | 'set_thermostat'
-  | 'control_lights'
-  | 'lock_doors'
-  | 'request_ride'
-  | 'order_groceries'
-  | 'log_habit'
-  | 'send_notification'
-  | 'speak_message'
-  | 'set_variable'
-  | 'wait'
-  | 'condition'
-  | 'webhook'
-  | 'custom';
-
-export interface WorkflowAction {
-  id: string;
-  type: ActionType;
-  name: string;
-  params: Record<string, unknown>;
-  // For conditional actions
-  condition?: {
-    variable: string;
-    operator: 'equals' | 'not_equals' | 'contains' | 'greater_than' | 'less_than' | 'is_set';
-    value?: unknown;
-    thenActions?: string[]; // Action IDs
-    elseActions?: string[]; // Action IDs
-  };
-  // For wait actions
-  waitSeconds?: number;
-  // Error handling
-  onError?: 'continue' | 'stop' | 'retry';
-  maxRetries?: number;
-}
-
-export interface WorkflowCondition {
-  variable: string;
-  operator: 'equals' | 'not_equals' | 'contains' | 'greater_than' | 'less_than' | 'is_set';
-  value?: unknown;
-}
-
-export interface Workflow {
-  id: string;
-  userId: string;
-  name: string;
-  description?: string;
-  status: WorkflowStatus;
-
-  // Trigger
-  trigger: WorkflowTrigger;
-
-  // Conditions (all must be true)
-  conditions: WorkflowCondition[];
-
-  // Actions (executed in order)
-  actions: WorkflowAction[];
-
-  // Variables (persisted between runs)
-  variables: Record<string, unknown>;
-
-  // Metadata
-  category?: string;
-  tags: string[];
-  icon?: string;
-  color?: string;
-
-  // Stats
-  runCount: number;
-  lastRunAt?: string;
-  lastRunStatus?: 'success' | 'partial' | 'failed';
-  lastError?: string;
-
-  // Template
-  isTemplate: boolean;
-  templateId?: string; // If created from template
-
-  // Audit
-  createdAt: string;
-  updatedAt: string;
-}
 
 export interface WorkflowExecution {
   id: string;
@@ -583,17 +453,6 @@ export async function completeExecution(
   }
 
   await saveWorkflowData(userId, data);
-}
-
-/**
- * Fail workflow execution (convenience wrapper)
- */
-export async function failExecution(
-  userId: string,
-  executionId: string,
-  error: string
-): Promise<void> {
-  return completeExecution(userId, executionId, 'failed', error);
 }
 
 /**

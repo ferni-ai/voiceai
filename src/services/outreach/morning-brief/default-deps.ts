@@ -23,9 +23,13 @@ import {
   firestoreCommitmentStore,
   toOpenCommitment,
 } from '../../superhuman/commitment-follow-up.js';
-import { forgottenTopicsOrNull } from '../../../memory/recall/forget.js';
-import { isForgotten } from '../../../memory/recall/session-recall.js';
-import { forgetCheckOrClosed, forgottenCheck, remembered } from '../../../memory/index.js';
+import {
+  forgottenTopicsOrNull,
+  isForgotten,
+  forgetCheckOrClosed,
+  forgottenCheck,
+  remembered,
+} from '../../../memory/index.js';
 import { usersWithFlag } from '../../platform/cohort-flags.js';
 import { storedTextForOwner } from '../../../tools/domains/proactive/outreach/index.js';
 import { judgedRowText, singleWriterFor } from '../../superhuman/commitment-single-writer.js';
@@ -34,6 +38,7 @@ import { pushUnlessFocusHeld } from '../focus-send-hold.js';
 import { firestoreTextStore, sendGuardedText } from '../guarded-text.js';
 import { firestoreFollowUpStore } from '../../stores/follow-through-store.js';
 import { firestoreItemMentionStore } from '../../stores/item-mentions.js';
+import { firestoreBriefItemLedgerStore } from '../../stores/brief-item-ledger.js';
 import type { BriefEvent } from './compose.js';
 import type { DayItems, MorningBriefDeps } from './brief-job.js';
 import { keyOf, type BriefRef, type FreshnessReads } from './freshness.js';
@@ -41,8 +46,11 @@ import { keyOf, type BriefRef, type FreshnessReads } from './freshness.js';
 const log = createLogger({ module: 'MorningBriefDeps' });
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const UPCOMING_WINDOW_MS = 48 * 60 * 60 * 1000;
 const TASKS = 3;
 const COMMITMENTS = 2;
+const DEFAULT_TASK_OVERDUE_CUTOFF_DAYS = 7;
+const DEFAULT_TASK_UNDATED_TTL_DAYS = 14;
 
 const sameLocalDay = (a: Date, b: Date, zone: string): boolean => {
   const [x, y] = [wallTimeIn(a, zone), wallTimeIn(b, zone)];
@@ -118,28 +126,178 @@ async function pendingReminderItems(userId: string): Promise<BriefItem[] | null>
     }));
 }
 
-/** Open tasks, soonest due first, undated last. */
-function openTaskItems(user: Record<string, unknown>): BriefItem[] {
-  const data = user.productivityData as { tasks?: unknown } | undefined;
-  const tasks = Array.isArray(data?.tasks) ? (data.tasks as Array<Record<string, unknown>>) : [];
-  const due = (t: Record<string, unknown>): number => {
-    const ms = typeof t.dueDate === 'string' ? Date.parse(t.dueDate) : NaN;
-    return Number.isNaN(ms) ? Infinity : ms;
-  };
-  return tasks
-    .filter(
-      (t) => (t.status === 'pending' || t.status === 'in_progress') && typeof t.title === 'string'
-    )
-    .sort((a, b) => due(a) - due(b))
-    .map((t) => ({
-      text: t.title as string,
-      ref: { store: 'tasks', ref: String(t.id), version: str(t.updatedAt) ?? '', ...kindsOf(t) },
-    }));
+function positiveDays(raw: string | undefined, fallback: number): number {
+  const n = raw !== undefined ? Number(raw.trim()) : NaN;
+  return Number.isFinite(n) && n > 0 ? n : fallback;
 }
 
-/** Open task titles, soonest due first, undated last. */
-export function openTasks(user: Record<string, unknown>): string[] {
-  return openTaskItems(user)
+function parseMs(v: unknown): number | null {
+  if (typeof v === 'number' && Number.isFinite(v)) return v;
+  if (typeof v === 'string' && v.trim() !== '') {
+    const ms = Date.parse(v);
+    return Number.isFinite(ms) ? ms : null;
+  }
+  if (
+    typeof v === 'object' &&
+    v !== null &&
+    typeof (v as { toMillis?: unknown }).toMillis === 'function'
+  ) {
+    const ms = (v as { toMillis: () => number }).toMillis();
+    return Number.isFinite(ms) ? ms : null;
+  }
+  return null;
+}
+
+const isDismissed = (t: Record<string, unknown>): boolean =>
+  t.dismissedAt !== undefined &&
+  t.dismissedAt !== null &&
+  t.dismissedAt !== '' &&
+  t.dismissedAt !== false;
+
+interface RankedTask {
+  readonly item: BriefItem;
+  readonly isDueSoon: boolean;
+  readonly dueMs: number | null;
+  readonly activityMs: number;
+}
+
+const dueOrLast = (t: RankedTask): number => t.dueMs ?? Infinity;
+const isFutureDue = (t: RankedTask, nowMs: number): boolean => t.dueMs !== null && t.dueMs >= nowMs;
+const isOverdue = (t: RankedTask, nowMs: number): boolean => t.dueMs !== null && t.dueMs < nowMs;
+
+/** Two tasks both due soon: soonest due first, then the more recently updated. */
+function compareDueSoon(a: RankedTask, b: RankedTask): number {
+  const dueDiff = dueOrLast(a) - dueOrLast(b);
+  return dueDiff !== 0 ? dueDiff : b.activityMs - a.activityMs;
+}
+
+/** Equally recent, neither due soon: future before overdue, then soonest future, then latest overdue. */
+function compareByDueSide(a: RankedTask, b: RankedTask, nowMs: number): number {
+  const aFuture = isFutureDue(a, nowMs);
+  if (aFuture !== isFutureDue(b, nowMs)) return aFuture ? -1 : 1;
+  if (aFuture) return dueOrLast(a) - dueOrLast(b);
+  if (isOverdue(a, nowMs) && isOverdue(b, nowMs)) {
+    return (b.dueMs ?? -Infinity) - (a.dueMs ?? -Infinity);
+  }
+  return 0;
+}
+
+function compareRankedTasks(a: RankedTask, b: RankedTask, nowMs: number): number {
+  if (a.isDueSoon !== b.isDueSoon) return a.isDueSoon ? -1 : 1;
+  if (a.isDueSoon) return compareDueSoon(a, b);
+  if (b.activityMs !== a.activityMs) return b.activityMs - a.activityMs;
+  return compareByDueSide(a, b, nowMs);
+}
+
+/** The windows a task is judged against, read once per run. */
+interface TaskWindows {
+  readonly now: Date;
+  readonly nowMs: number;
+  readonly overdueCutoffMs: number;
+  readonly undatedTtlMs: number;
+  readonly zone: string;
+}
+
+const isOpenTitledTask = (
+  t: Record<string, unknown>
+): t is Record<string, unknown> & { title: string } =>
+  (t.status === 'pending' || t.status === 'in_progress') &&
+  typeof t.title === 'string' &&
+  t.title.trim() !== '';
+
+function isSnoozed(t: Record<string, unknown>, nowMs: number): boolean {
+  const snoozedMs = parseMs(t.snoozedUntil);
+  return snoozedMs !== null && snoozedMs > nowMs;
+}
+
+/** The later of updatedAt and createdAt, whichever parse; null when neither does. */
+function latestActivityMs(t: Record<string, unknown>): number | null {
+  const updatedMs = parseMs(t.updatedAt);
+  const createdMs = parseMs(t.createdAt);
+  return updatedMs !== null && createdMs !== null
+    ? Math.max(updatedMs, createdMs)
+    : (updatedMs ?? createdMs);
+}
+
+/** Dated: more than the overdue cutoff past due. Undated: last touched longer ago than its TTL. */
+function isPastWindow(dueMs: number | null, activityMs: number | null, w: TaskWindows): boolean {
+  if (dueMs !== null) return w.nowMs - dueMs > w.overdueCutoffMs;
+  return activityMs !== null && w.nowMs - activityMs > w.undatedTtlMs;
+}
+
+const isDueSoonAt = (dueMs: number | null, w: TaskWindows): boolean =>
+  dueMs !== null &&
+  (sameLocalDay(new Date(dueMs), w.now, w.zone) ||
+    (dueMs >= w.nowMs && dueMs <= w.nowMs + UPCOMING_WINDOW_MS));
+
+/** 'skip' when not an open task with a title, 'stale' when dismissed, snoozed or past its window. */
+function rankOpenTask(t: Record<string, unknown>, w: TaskWindows): RankedTask | 'skip' | 'stale' {
+  if (!isOpenTitledTask(t)) return 'skip';
+  if (isDismissed(t) || isSnoozed(t, w.nowMs)) return 'stale';
+  const dueMs = parseMs(t.dueDate);
+  const activityMs = latestActivityMs(t);
+  if (isPastWindow(dueMs, activityMs, w)) return 'stale';
+  return {
+    item: {
+      text: t.title,
+      ref: { store: 'tasks', ref: String(t.id), version: str(t.updatedAt) ?? '', ...kindsOf(t) },
+    },
+    isDueSoon: isDueSoonAt(dueMs, w),
+    dueMs,
+    activityMs: activityMs ?? 0,
+  };
+}
+
+/**
+ * Open tasks filtered for snooze/dismiss/staleness TTLs, prioritized by:
+ * 1) due today / upcoming within 48h (soonest first),
+ * 2) most recently updated (`updatedAt` / `createdAt` desc), never oldest-overdue-first.
+ */
+function partitionOpenTaskItems(
+  user: Record<string, unknown>,
+  now: Date,
+  env: Record<string, string | undefined>,
+  zone?: string
+): { items: BriefItem[]; staleCount: number } {
+  const data = user.productivityData as { tasks?: unknown } | undefined;
+  const tasks = Array.isArray(data?.tasks) ? (data.tasks as Array<Record<string, unknown>>) : [];
+  const nowMs = now.getTime();
+  const w: TaskWindows = {
+    now,
+    nowMs,
+    overdueCutoffMs:
+      positiveDays(env.TASK_OVERDUE_CUTOFF_DAYS, DEFAULT_TASK_OVERDUE_CUTOFF_DAYS) * DAY_MS,
+    undatedTtlMs: positiveDays(env.TASK_UNDATED_TTL_DAYS, DEFAULT_TASK_UNDATED_TTL_DAYS) * DAY_MS,
+    zone: zone ?? 'UTC',
+  };
+  const ranked: RankedTask[] = [];
+  let staleCount = 0;
+  for (const t of tasks) {
+    const r = rankOpenTask(t, w);
+    if (r === 'stale') staleCount++;
+    else if (r !== 'skip') ranked.push(r);
+  }
+  ranked.sort((a, b) => compareRankedTasks(a, b, nowMs));
+  return { items: ranked.map((r) => r.item), staleCount };
+}
+
+function openTaskItems(
+  user: Record<string, unknown>,
+  now: Date = new Date(),
+  env: Record<string, string | undefined> = process.env,
+  zone?: string
+): BriefItem[] {
+  return partitionOpenTaskItems(user, now, env, zone).items;
+}
+
+/** Open task titles: due today/upcoming within 48h first, then most recently updated. */
+export function openTasks(
+  user: Record<string, unknown>,
+  now: Date = new Date(),
+  env: Record<string, string | undefined> = process.env,
+  zone?: string
+): string[] {
+  return openTaskItems(user, now, env, zone)
     .slice(0, TASKS)
     .map((t) => t.text);
 }
@@ -197,9 +355,10 @@ export async function readDay(
   const screened = (items: BriefItem[]): BriefItem[] =>
     items.filter((t) => storedTextForOwner([t.text], { site: 'morning-brief', userId }, env));
   const kept = (items: BriefItem[]): BriefItem[] => remembered(items, forgotten, (i) => i.text);
+  const taskPartition = partitionOpenTaskItems(user, now, env, zone);
   const lists = {
     reminders: screened(kept(reminders)),
-    tasks: screened(kept(openTaskItems(user)).slice(0, TASKS)),
+    tasks: screened(kept(taskPartition.items).slice(0, TASKS)),
     commitments: screened(commitments),
   };
   // A title shown by name is screened too: a call can put an event on Ferni's own calendar
@@ -216,6 +375,9 @@ export async function readDay(
       tasks: lists.tasks.map((i) => i.ref),
       commitments: lists.commitments.map((i) => i.ref),
     },
+    ...(taskPartition.staleCount > 0
+      ? { dropped: { 'task-stale': taskPartition.staleCount } }
+      : {}),
   };
 }
 
@@ -268,6 +430,7 @@ export async function defaultMorningBriefDeps(): Promise<MorningBriefDeps> {
     readDay,
     claims: await resolveClaimStore(),
     freshness: freshnessReads(),
+    ledger: firestoreBriefItemLedgerStore() ?? undefined,
     sendText: (t) => sendGuardedText(t),
     // Ferni's own: waits out a Focus hold (focus-send-hold.ts), as the text does.
     sendPush: (userId, push) => pushUnlessFocusHeld(userId, { ...push, type: 'general' }, 'ferni'),

@@ -14,20 +14,19 @@
 import { AUDIO } from '../config/index.js';
 import { createLogger } from '../utils/logger.js';
 import { computeGatedRms } from './audio-rms.js';
-import { proceduralSounds, playProceduralSound, type ProceduralSoundEffect } from './procedural-sounds.service.js';
+import {
+  proceduralSounds,
+  playProceduralSound,
+} from './procedural-sounds.service.js';
+import { getSharedAudioContext } from './shared-audio-context.js';
 import { soundGate, type Earcon } from './sound-director.js';
 
 export { computeGatedRms, RMS_GAIN, RMS_NOISE_GATE } from './audio-rms.js';
 
 const log = createLogger('Audio');
 
-// Safari compatibility: get AudioContext with webkit fallback
-const getAudioContext = (): AudioContext => {
-  const AudioContextClass =
-    window.AudioContext ||
-    (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-  return new AudioContextClass();
-};
+// Share one tab-wide AudioContext to avoid Safari/iOS concurrent context limits
+const getAudioContext = (): AudioContext => getSharedAudioContext();
 
 // ============================================================================
 // TYPES
@@ -73,13 +72,10 @@ class AudioService {
   private analyser: AnalyserNode | null = null;
   private animationFrame: number | null = null;
   private mediaSource: MediaElementAudioSourceNode | null = null;
-  /**
-   * FIX: Store MediaStreamSource to prevent garbage collection.
-   * Without this reference, the source gets GC'd and the analyser
-   * receives no audio data, causing all volume readings to be 0.
-   */
-  private mediaStreamSource: MediaStreamAudioSourceNode | null = null;
+  private mediaStreamSource: MediaStreamAudioSourceNode | null = null; // keeps analyser source alive
   private attachedElement: HTMLAudioElement | null = null;
+  private freqBuf: Uint8Array<ArrayBuffer> | null = null;
+  private timeBuf: Uint8Array<ArrayBuffer> | null = null;
   /** FIX BUG #59: Track currently playing handoff sound to prevent overlap */
   private currentHandoffSound: HTMLAudioElement | null = null;
   /** Prefer procedural sounds over MP3 files */
@@ -146,7 +142,7 @@ class AudioService {
     // Try procedural sound first (preferred)
     if (this.canPlayProcedurally(effect)) {
       try {
-        await playProceduralSound(effect as ProceduralSoundEffect);
+        await playProceduralSound(effect);
         return;
       } catch (error) {
         log.debug(`Procedural sound failed for ${effect}, trying MP3 fallback:`, error);
@@ -197,7 +193,7 @@ class AudioService {
     // Try procedural sound first (preferred)
     if (this.canPlayProcedurally(effect)) {
       try {
-        await playProceduralSound(effect as ProceduralSoundEffect);
+        await playProceduralSound(effect);
         return;
       } catch (error) {
         log.debug(`Procedural sound failed for ${effect}, trying MP3 fallback:`, error);
@@ -423,7 +419,7 @@ class AudioService {
       this.animationFrame = null;
     }
     this.visualizationCallback = null;
-    
+
     // MediaStreamSource can be safely disconnected (doesn't affect playback)
     // since audio plays through the HTML audio element, not Web Audio API
     if (this.mediaStreamSource) {
@@ -434,20 +430,19 @@ class AudioService {
       }
       this.mediaStreamSource = null;
     }
-    
+
     // Note: Don't disconnect mediaSource (MediaElementSource) - that would stop audio playback!
     // The connection remains until the audio element is removed from DOM
   }
 
-  /**
-   * Get current audio volume (0-1).
-   * Uses frequency data for volume detection.
-   */
+  /** Get current audio volume (0-1) using frequency data. */
   getCurrentVolume(): number {
     if (!this.analyser) return 0;
 
-    // Use frequency data - more intuitive for volume
-    const dataArray = new Uint8Array(this.analyser.frequencyBinCount);
+    if (!this.freqBuf || this.freqBuf.length !== this.analyser.frequencyBinCount) {
+      this.freqBuf = new Uint8Array(this.analyser.frequencyBinCount);
+    }
+    const dataArray = this.freqBuf;
     this.analyser.getByteFrequencyData(dataArray);
 
     // Find max value in frequency bins (good for detecting any sound)
@@ -472,9 +467,11 @@ class AudioService {
   /** Gated time-domain RMS of the agent audio (0-1), or null with no analyser. */
   getRmsVolume(): number | null {
     if (!this.analyser) return null;
-    const samples = new Uint8Array(this.analyser.fftSize);
-    this.analyser.getByteTimeDomainData(samples);
-    return computeGatedRms(samples);
+    if (!this.timeBuf || this.timeBuf.length !== this.analyser.fftSize) {
+      this.timeBuf = new Uint8Array(this.analyser.fftSize);
+    }
+    this.analyser.getByteTimeDomainData(this.timeBuf);
+    return computeGatedRms(this.timeBuf);
   }
 
   /**
@@ -492,14 +489,10 @@ class AudioService {
   dispose(): void {
     this.stopVisualization();
 
-    // Close audio context
-    if (this.audioContext) {
-      this.audioContext.close().catch(() => {
-        /* ignore */
-      });
-      this.audioContext = null;
-      this.analyser = null;
-    }
+    // Detach local nodes without closing the shared AudioContext used by sibling services.
+    try { this.analyser?.disconnect(); } catch { /* already disconnected */ }
+    this.analyser = null;
+    this.audioContext = null;
 
     // Clean up procedural sounds
     proceduralSounds.dispose();

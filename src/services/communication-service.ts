@@ -8,6 +8,7 @@
  */
 
 import { getLogger } from '../utils/safe-logger.js';
+import { retry } from '../utils/async.js';
 import { consentBlocks } from './messaging/consent.js';
 import {
   validateEmail,
@@ -18,11 +19,15 @@ import {
 } from '../utils/validation.js';
 import { MAX_RETRIES, RETRY_DELAY_MS, RETRY_MAX_DELAY_MS } from '../config/resilience-config.js';
 import { configuredEmailFrom } from '../config/house-facts.js';
+import type { EmailSendResult, OutgoingEmail } from '../types/email-sender.js';
 import {
-  getEmailSender,
-  type EmailSendResult,
-  type OutgoingEmail,
-} from './email-transport/index.js';
+  getAppEmailTransportInfo,
+  sendGatedAppEmail,
+  sendGatedTwilioMessage,
+} from './outreach/delivery/index.js';
+
+/** Email and SMS text: angle brackets out, cut at 10,000 after cleaning, as before #4900. */
+const COMMS_TEXT = { maxLength: 10000, stripAngleBrackets: true, capAfterStrip: true } as const;
 
 // API Keys from environment
 const TWILIO_ACCOUNT_SID = process.env.TWILIO_ACCOUNT_SID || '';
@@ -70,40 +75,24 @@ export function isRetryableSendError(error: unknown): boolean {
 }
 
 /**
- * Execute a function with exponential backoff retry logic
+ * Run `fn`, retrying a retryable send error (isRetryableSendError) with
+ * exponential backoff, up to `maxRetries` attempts in all.
  */
 async function withRetry<T>(fn: () => Promise<T>, options: RetryOptions = {}): Promise<T> {
   const opts = { ...DEFAULT_RETRY_OPTIONS, ...options };
-  let lastError: Error | null = null;
-
-  for (let attempt = 0; attempt < opts.maxRetries; attempt++) {
-    try {
-      return await fn();
-    } catch (error) {
-      lastError = error instanceof Error ? error : new Error(String(error));
-
-      if (!isRetryableSendError(error) || attempt === opts.maxRetries - 1) {
-        throw lastError;
-      }
-
-      // Calculate delay with exponential backoff + jitter
-      const delay = Math.min(
-        opts.baseDelayMs * Math.pow(2, attempt) + Math.random() * 100,
-        opts.maxDelayMs
-      );
-
+  return retry(fn, {
+    maxRetries: opts.maxRetries - 1,
+    initialDelay: opts.baseDelayMs,
+    maxDelay: opts.maxDelayMs,
+    jitter: false,
+    shouldRetry: isRetryableSendError,
+    onRetry: (error, attempt, delay) => {
       getLogger().warn(
-        { attempt: attempt + 1, maxRetries: opts.maxRetries, delay, error: lastError.message },
+        { attempt, maxRetries: opts.maxRetries, delay, error: error.message },
         'Retrying after failure'
       );
-
-      await new Promise((resolve) => {
-        setTimeout(resolve, delay);
-      });
-    }
-  }
-
-  throw lastError || new Error('Unknown error after retries');
+    },
+  });
 }
 
 // ============================================================================
@@ -112,7 +101,7 @@ async function withRetry<T>(fn: () => Promise<T>, options: RetryOptions = {}): P
 
 /** True when the email transport (the ferni.ai Workspace mailbox) can send. */
 export function isEmailConfigured(): boolean {
-  return getEmailSender().isConfigured();
+  return getAppEmailTransportInfo().configured;
 }
 
 /**
@@ -121,7 +110,7 @@ export function isEmailConfigured(): boolean {
  * src/services/email-transport (L3 contexts).
  */
 export async function sendAppEmail(email: OutgoingEmail): Promise<EmailSendResult> {
-  return getEmailSender().send(email);
+  return sendGatedAppEmail(email);
 }
 
 /**
@@ -166,41 +155,44 @@ export async function sendEmail(
     throw new Error(`Invalid email address: ${sanitizeEmailForLog(to)}`);
   }
 
-  const sender = getEmailSender();
-  if (!sender.isConfigured()) {
+  const transport = getAppEmailTransportInfo();
+  if (!transport.configured) {
     const isDevelopment = process.env.NODE_ENV !== 'production';
     if (isDevelopment) {
       getLogger().warn(
-        { provider: sender.provider },
+        { provider: transport.provider },
         'Email transport not configured - email not sent (development mode)'
       );
       return `[DEV MODE] Would send email to ${sanitizeEmailForLog(to)}: ${subject}`;
     }
 
     getLogger().error(
-      { provider: sender.provider },
+      { provider: transport.provider },
       'Email transport not configured in production'
     );
     throw new Error(
-      `Email service is not available: the ${sender.provider} transport is not configured. Contact support to enable email delivery.`
+      `Email service is not available: the ${transport.provider} transport is not configured. Contact support to enable email delivery.`
     );
   }
 
-  const sanitizedBody = isHtml ? body : sanitizePlainText(body);
-  const sanitizedSubject = sanitizePlainText(subject);
+  const sanitizedBody = isHtml ? body : sanitizePlainText(body, COMMS_TEXT);
+  const sanitizedSubject = sanitizePlainText(subject, COMMS_TEXT);
 
   // The Gmail transport retries and backs off itself; it never throws.
   const metadata = Object.fromEntries(
     Object.entries(options).filter((e): e is [string, string] => typeof e[1] === 'string')
   );
-  const result = await sender.send({
-    to,
-    subject: sanitizedSubject,
-    ...(isHtml ? { html: sanitizedBody } : { text: sanitizedBody }),
-    fromName: 'Ferni',
-    kind: 'transactional',
-    ...(Object.keys(metadata).length > 0 ? { metadata } : {}),
-  });
+  const result = await sendGatedAppEmail(
+    {
+      to,
+      subject: sanitizedSubject,
+      ...(isHtml ? { html: sanitizedBody } : { text: sanitizedBody }),
+      fromName: 'Ferni',
+      kind: 'transactional',
+      ...(Object.keys(metadata).length > 0 ? { metadata } : {}),
+    },
+    { userId: options.userId }
+  );
   if (!result.ok) {
     // A code only: never the address or the body.
     getLogger().warn({ provider: result.provider, code: result.status ?? 'send_failed', userId: options.userId }, 'Email not sent'); // prettier-ignore
@@ -283,30 +275,28 @@ export async function sendSMS(to: string, message: string, opts: SmsOptions = {}
   const refused = await consentBlocks(to, 'sms', true);
   if (refused) throw new Error(`SMS not sent: ${refused}`);
 
-  const sanitizedMessage = sanitizePlainText(message);
+  const sanitizedMessage = sanitizePlainText(message, COMMS_TEXT);
 
   return withRetry(async () => {
-    const twilioUrl = `https://api.twilio.com/2010-04-01/Accounts/${TWILIO_ACCOUNT_SID}/Messages.json`;
-
-    const response = await fetch(twilioUrl, {
-      method: 'POST',
-      headers: {
-        Authorization: `Basic ${Buffer.from(`${TWILIO_ACCOUNT_SID}:${TWILIO_AUTH_TOKEN}`).toString('base64')}`,
-        'Content-Type': 'application/x-www-form-urlencoded',
+    const res = await sendGatedTwilioMessage({
+      to,
+      body: sanitizedMessage,
+      timeoutMs: 15000,
+      credentials: {
+        accountSid: TWILIO_ACCOUNT_SID,
+        authToken: TWILIO_AUTH_TOKEN,
+        phoneNumber: TWILIO_PHONE_NUMBER,
       },
-      body: new URLSearchParams({
-        To: to,
-        From: TWILIO_PHONE_NUMBER,
-        Body: sanitizedMessage,
-      }),
-      signal: AbortSignal.timeout(15000), // 15 second timeout
+      userId: opts.userId || 'system',
     });
 
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
+    if (res.blocked) {
+      throw new ProviderHttpError(res.error || 'SMS blocked by ActionGate', 403);
+    }
+    if (!res.ok) {
       throw new ProviderHttpError(
-        `Twilio error: ${response.status} - ${JSON.stringify(errorData)}`,
-        response.status
+        `Twilio error: ${res.status ?? 500} - ${res.error ?? '{}'}`,
+        res.status ?? 500
       );
     }
 

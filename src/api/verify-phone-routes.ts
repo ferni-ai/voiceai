@@ -18,6 +18,7 @@
  */
 import type { IncomingMessage, ServerResponse } from 'http';
 import { attachVerifiedPhone } from '../services/identity/firebase-auth.js';
+import { linkPhoneToProfile } from '../services/identity/user-identification.js';
 import {
   createVerificationCode,
   getVerificationStatus,
@@ -131,6 +132,15 @@ export async function handleVerifyPhone(
         error: 'That number is already on another Ferni account.',
       });
       return;
+    }
+    if (linked?.ok && result.phone) {
+      const verifiedPhone = result.phone;
+      void linkPhoneToProfile(userId, verifiedPhone).catch((err: unknown) => {
+        log.warn(
+          { error: redactNumbers(String(err)), phone: tail(verifiedPhone) },
+          'Best-effort phone-to-profile link failed'
+        );
+      });
     }
     sendJsonResponse(res, 200, {
       success: true,

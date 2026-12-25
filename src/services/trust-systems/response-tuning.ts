@@ -25,8 +25,8 @@ const log = createLogger({ module: 'ResponseTuning' });
 // TYPES
 // ============================================================================
 
-export type RelationshipStage = 'new' | 'building' | 'established' | 'deep' | 'flourishing';
-
+type ResponseTuningStage = 'new' | 'building' | 'established' | 'deep' | 'flourishing';
+export type { ResponseTuningStage as RelationshipStage };
 export interface ResponseStyle {
   /** How directly to communicate (0 = gentle, 1 = straightforward) */
   directness: number;
@@ -49,7 +49,7 @@ export interface ResponseStyle {
 
 export interface TuningContext {
   userId: string;
-  relationshipStage: RelationshipStage;
+  relationshipStage: ResponseTuningStage;
   currentEmotion?: string;
   emotionIntensity?: number;
   topic?: string;
@@ -77,7 +77,7 @@ export interface TunedGuidance {
 // STAGE-BASED DEFAULTS
 // ============================================================================
 
-const STAGE_DEFAULTS: Record<RelationshipStage, ResponseStyle> = {
+const STAGE_DEFAULTS: Record<ResponseTuningStage, ResponseStyle> = {
   new: {
     directness: 0.3,
     vulnerability: 0.2,

@@ -1,18 +1,18 @@
 /**
  * Proactive Outreach UI
- * 
+ *
  * "Better than Human" - Ferni thinks of you even when you're not talking.
- * 
+ *
  * This service displays proactive outreach notifications from Ferni:
  * - "Thinking of you" moments
  * - Growth reflections
  * - Small win celebrations
  * - Life event follow-ups
- * 
+ *
  * Philosophy: The most meaningful check-ins aren't triggered by actions -
  * they're the random "I was thinking about you" moments that show someone
  * genuinely cares.
- * 
+ *
  * @module ProactiveOutreachUI
  */
 
@@ -102,9 +102,11 @@ export function showOutreach(data: ProactiveOutreachData): void {
   }, autoDismissMs);
 
   // Dispatch event for other systems (e.g., to play voice)
-  document.dispatchEvent(new CustomEvent('ferni:proactive-outreach', {
-    detail: data
-  }));
+  document.dispatchEvent(
+    new CustomEvent('ferni:proactive-outreach', {
+      detail: data,
+    })
+  );
 }
 
 /** Overlay host on: the outreach card becomes a toast in the shared region. */
@@ -118,7 +120,9 @@ function showOutreachToast(data: ProactiveOutreachData): void {
       label: t('proactiveOutreach.letsTalk'),
       callback: () => {
         document.dispatchEvent(
-          new CustomEvent('ferni:outreach-respond', { detail: { outreachId: data.id, type: data.type } })
+          new CustomEvent('ferni:outreach-respond', {
+            detail: { outreachId: data.id, type: data.type },
+          })
         );
       },
     },
@@ -150,7 +154,7 @@ export function dismissOutreach(): void {
   if (notification) {
     notification.classList.remove('proactive-outreach--visible');
     notification.classList.add('proactive-outreach--dismissing');
-    
+
     setTimeout(() => {
       notification.remove();
     }, DURATION.SLOW);
@@ -223,17 +227,21 @@ function createNotificationElement(data: ProactiveOutreachData): HTMLElement {
     dismissOutreach();
   });
 
-  notification.querySelector('.proactive-outreach__action--respond')?.addEventListener('click', () => {
-    // Start a conversation about this outreach
-    document.dispatchEvent(new CustomEvent('ferni:outreach-respond', {
-      detail: { outreachId: data.id, type: data.type }
-    }));
-    dismissOutreach();
-  });
+  notification
+    .querySelector('.proactive-outreach__action--respond')
+    ?.addEventListener('click', () => {
+      // Start a conversation about this outreach
+      document.dispatchEvent(new CustomEvent('ferni:outreach-respond', {
+        detail: { outreachId: data.id, type: data.type },
+      }));
+      dismissOutreach();
+    });
 
-  notification.querySelector('.proactive-outreach__action--later')?.addEventListener('click', () => {
-    dismissOutreach();
-  });
+  notification
+    .querySelector('.proactive-outreach__action--later')
+    ?.addEventListener('click', () => {
+      dismissOutreach();
+    });
 
   return notification;
 }
@@ -296,7 +304,7 @@ function injectStyles(): void {
       left: var(--space-md, 16px);
       width: 24px;
       height: 24px;
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
     }
 
     .proactive-outreach__icon svg {
@@ -433,14 +441,8 @@ export function initProactiveOutreachUI(): void {
   container.className = 'proactive-outreach-container';
   document.body.appendChild(container);
 
-  // Listen for outreach data messages
-  document.addEventListener('ferni:data-message', ((event: CustomEvent) => {
-    const message = event.detail;
-    if (message?.type === 'proactive_outreach') {
-      showOutreach(message.data as ProactiveOutreachData);
-    }
-  }) as EventListener);
-
+  // NOTE: celebration-handlers.ts calls proactiveOutreachUI.show() directly;
+  // listening to `ferni:data-message` here caused a double-show flash and leaked a listener.
   isInitialized = true;
   log.info('💭 Proactive outreach UI initialized');
 }
@@ -467,9 +469,3 @@ export const proactiveOutreachUI = {
 };
 
 export default proactiveOutreachUI;
-
-
-
-
-
-

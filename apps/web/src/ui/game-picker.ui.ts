@@ -1,10 +1,4 @@
-/**
- * 🎮 Game Picker Modal
- * 
- * A beautiful modal for selecting music games to play.
- * Integrates with the voice agent to start games.
- */
-
+/** Game Picker Modal - selects live conversation, reflection, and music games. */
 import { t } from '../i18n/index.js';
 import { DURATION, EASING } from '../config/animation-constants.js';
 import { asModalDialog } from '../utils/accessibility.js';
@@ -12,16 +6,11 @@ import { createLogger } from '../utils/logger.js';
 import { createTimeoutTracker } from '../utils/tracked-timeout.js';
 import { toast } from './whisper.ui.js';
 import { contentIcon } from './icons/content-icons.js';
+import { GAME_PICKER_CONNECT_STYLES, showGameStartCallPrompt } from './game-picker-connect.js';
 
 const log = createLogger('GamePicker');
 let gameRequestSeq = 0; // numbers each tap's requestId (unique in this page load)
-
-// FIX BUG: Track all setTimeout calls for proper cleanup
 const { trackedTimeout, clearAll: _clearAllTimeouts } = createTimeoutTracker();
-
-// ============================================================================
-// TYPES
-// ============================================================================
 
 interface GameOption {
   id: string;
@@ -33,11 +22,6 @@ interface GameOption {
   category: 'music' | 'text' | 'reflection';
 }
 
-// ============================================================================
-// GAME OPTIONS
-// ============================================================================
-
-// Lucide SVG icons (2px stroke, rounded corners)
 const ICONS = {
   music: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`,
   messageCircle: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>`,
@@ -163,7 +147,7 @@ class GamePickerUI {
     modal.className = 'game-picker';
     asModalDialog(
       modal,
-      { label: t('gamePicker.games') },
+      { label: t('menu.items.playGames') },
       () => modal.classList.contains('game-picker--visible'),
       () => this.hide()
     );
@@ -173,7 +157,7 @@ class GamePickerUI {
       <div class="game-picker__content">
         <header class="game-picker__header">
           <span class="game-picker__eyebrow">${t('gamePicker.letsPlay')}</span>
-          <h2 class="game-picker__title">${t('gamePicker.games')}</h2>
+          <h2 class="game-picker__title">${t('menu.items.playGames')}</h2>
           <p class="game-picker__subtitle">${t('gamePicker.pickAGame')}</p>
           <button class="game-picker__close" aria-label="${t('common.close')}">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -185,11 +169,7 @@ class GamePickerUI {
         
         <!-- Category Tabs -->
         <div class="game-picker__tabs">
-          <button class="game-picker__tab game-picker__tab--active" data-category="music">
-            ${ICONS.music}
-            <span>${t('accessibility.music')}</span>
-          </button>
-          <button class="game-picker__tab" data-category="text">
+          <button class="game-picker__tab game-picker__tab--active" data-category="text">
             ${ICONS.gamepad}
             <span>${t('accessibility.fun')}</span>
           </button>
@@ -197,16 +177,17 @@ class GamePickerUI {
             ${ICONS.heart}
             <span>${t('accessibility.reflect')}</span>
           </button>
+          <button class="game-picker__tab" data-category="music">
+            ${ICONS.music}
+            <span>${t('accessibility.music')}</span>
+          </button>
         </div>
-        
+
+        <div class="game-picker__connect-banner" hidden role="status" aria-live="polite"></div>
+
         <div class="game-picker__games">
-          <!-- Music Games Section -->
-          <div class="game-picker__section game-picker__section--active" data-section="music">
-            ${MUSIC_GAMES.map((game, index) => this.renderGameCard(game, index)).join('')}
-          </div>
-          
-          <!-- Text Games Section -->
-          <div class="game-picker__section" data-section="text">
+          <!-- Text Games Section (default live tab) -->
+          <div class="game-picker__section game-picker__section--active" data-section="text">
             ${TEXT_GAMES.map((game, index) => this.renderGameCard(game, index)).join('')}
           </div>
 
@@ -216,6 +197,11 @@ class GamePickerUI {
               <p>${t('gamePicker.reflectionNotice')}</p>
             </div>
             ${REFLECTION_GAMES.map((game, index) => this.renderGameCard(game, index)).join('')}
+          </div>
+
+          <!-- Music Games Section -->
+          <div class="game-picker__section" data-section="music">
+            ${MUSIC_GAMES.map((game, index) => this.renderGameCard(game, index)).join('')}
           </div>
 
         </div>
@@ -474,11 +460,11 @@ class GamePickerUI {
       }, '🎮 Connection state check');
       
       if (!roomState.isConnected || !room?.localParticipant) {
-        log.warn('🎮 Not connected - showing error');
-        this.showError(t('gamePicker.connectFirst'));
+        log.info({ gameId }, '🎮 Not connected - offering to start call and launch game');
         if (card) {
           card.classList.remove('game-card--loading');
         }
+        this.showStartCallPrompt(game);
         return;
       }
 
@@ -526,6 +512,15 @@ class GamePickerUI {
         card.classList.remove('game-card--loading');
       }
     }
+  }
+
+  private showStartCallPrompt(game: GameOption): void {
+    showGameStartCallPrompt(game, {
+      container: this.container,
+      hide: () => this.hide(),
+      startGame: (id, category) => this.startGame(id, category),
+      showError: (msg) => this.showError(msg),
+    });
   }
 
   /**
@@ -687,6 +682,8 @@ class GamePickerUI {
         color: white;
       }
       
+      ${GAME_PICKER_CONNECT_STYLES}
+
       /* Games List */
       .game-picker__games {
         flex: 1;
@@ -1021,23 +1018,7 @@ class GamePickerUI {
   }
 }
 
-// ============================================================================
-// SINGLETON EXPORT
-// ============================================================================
-
 export const gamePicker = new GamePickerUI();
-
-/**
- * Show the game picker modal
- */
-export function showGamePicker(): void {
-  gamePicker.show();
-}
-
-/**
- * Hide the game picker modal
- */
-export function hideGamePicker(): void {
-  gamePicker.hide();
-}
+export function showGamePicker(): void { gamePicker.show(); }
+export function hideGamePicker(): void { gamePicker.hide(); }
 

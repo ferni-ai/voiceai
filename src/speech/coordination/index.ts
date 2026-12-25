@@ -38,7 +38,6 @@ export {
 // Persona acknowledgments
 export {
   generateAcknowledgment,
-  shouldAcknowledge,
   getToolCategory,
   recordAcknowledgmentFeedback,
   loadUserAcknowledgmentPreferences,
@@ -62,16 +61,12 @@ export {
   type StoredAcknowledgmentPreferences,
 } from './acknowledgment-persistence.js';
 
-// Coordinated tool execution
+// Tool timing (learned durations)
 export {
-  executeToolWithCoordination,
   getEstimatedDuration,
   recordToolDuration,
   isSlowTool,
   getToolTimingStats,
-  type ToolExecutionRequest,
-  type ToolExecutionResult,
-  type ToolExecutor,
 } from './coordinated-tool-executor.js';
 
 // Session integration (main entry point for voice agents)
@@ -88,6 +83,8 @@ export {
   getCoordinatorStats,
   getSessionForCoordination,
   coordinatedSay,
+  coordinatedSayId,
+  dropQueuedSpeech,
   type SpeechCoordinationContext,
   type SpeakOptions,
 } from './session-integration.js';

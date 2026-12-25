@@ -7,11 +7,29 @@
  * @module tools/semantic-router/domain-bridge/fallbacks
  */
 
+import { crisisLines } from '../../../services/safety/index.js';
+
+/**
+ * Safety-critical fallback guidance for crisis tools.
+ * Always surfaces the 988 Suicide & Crisis Lifeline and Crisis Text Line.
+ */
+export function getCrisisFallbackResponse(): string {
+  return (
+    `I'm here with you, and I want to make sure you have immediate support. ` +
+    `Please reach out to the ${crisisLines.LIFELINE_988.name} by calling or texting ${crisisLines.LIFELINE_988.phone} (free, confidential, available 24/7), ` +
+    `or contact the ${crisisLines.CRISIS_TEXT_LINE.name} (${crisisLines.CRISIS_TEXT_LINE.text}). ` +
+    `You don't have to face this alone.`
+  );
+}
+
 /**
  * Category-specific fallback responses when a domain tool isn't implemented yet.
  * These provide warm, human responses while allowing the LLM to continue the conversation.
  */
 export const FALLBACK_RESPONSES: Record<string, (args: Record<string, unknown>) => string> = {
+  // Crisis & Safety (SAFETY-CRITICAL: always surface 988 Suicide & Crisis Lifeline)
+  crisis: () => getCrisisFallbackResponse(),
+
   // Coaching & Support
   coaching: () =>
     "I'd love to help with that. Let me share some thoughts based on what I know about you.",
@@ -80,6 +98,11 @@ export function generateFallbackResponse(
 ): string {
   // Extract category from semantic tool ID (e.g., "coaching_motivation" -> "coaching")
   const parts = semanticToolId.toLowerCase().split('_');
+
+  // Crisis guidance always takes precedence over generic categories (e.g., "support", "self")
+  if (parts.includes('crisis')) {
+    return FALLBACK_RESPONSES.crisis(args);
+  }
 
   // Try to find a matching fallback category
   for (const part of parts) {

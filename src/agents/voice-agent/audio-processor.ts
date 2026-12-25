@@ -1,22 +1,12 @@
-/**
- * Voice Agent Audio Processor
- *
- * Processes user audio for prosody analysis, emotion detection,
- * and various voice humanization features.
- *
- * @module voice-agent/audio-processor
- */
-
-// Extend globalThis to include Ferni-specific properties for cross-module state
 declare global {
   // eslint-disable-next-line no-var
   var __ferniCurrentMood: string | undefined;
 }
-
+import { LiveProsodyUpdater } from './live-prosody-updater.js';
 import { log } from '@livekit/agents';
 import type { AudioFrame } from '@livekit/rtc-node';
 import type { ReadableStream } from 'node:stream/web';
-import { getDJController } from '../../audio/index.js';
+import { getDJController, isDJControllerInitialized } from '../../audio/index.js';
 import { isExperimentalEnabled } from '../../config/feature-flags.js';
 import { getSessionFlags } from '../../config/voice-humanization-flags.js';
 import { getEmotionalArcTracker } from '../../conversation/index.js';
@@ -29,7 +19,6 @@ import {
   resetSessionUnifiedAnalyzer,
   type UnifiedAudioAnalyzer,
 } from '../../speech/audio-prosody/native-analyzer.js';
-import { getConversationManager } from '../../services/conversation-manager.js';
 import {
   clearSession as clearGeminiSession,
   startEmotionStream,
@@ -107,30 +96,19 @@ export async function processAudioStream(
 
   const reader = audio.getReader();
 
-  // Session-scoped prosody analyzer (batch - analyzes at utterance end)
   let prosodyAnalyzer: ReturnType<typeof getSessionAudioProsodyAnalyzer> | null = null;
   let prosodySessionId: string | null = null;
-
-  // Real-time prosody analyzer (streaming - analyzes each chunk for anticipation)
+  const liveProsodyUpdater = new LiveProsodyUpdater();
   let realTimeAnalyzer: ReturnType<typeof getRealTimeAnalyzer> | null = null;
-
-  // Native Rust audio analyzer (zero-allocation, reduces GC pressure)
   const nativeAudioEnabled =
     isExperimentalEnabled('nativeAudioProcessing') && isNativeAudioAvailable();
   let nativeAnalyzer: UnifiedAudioAnalyzer | null = null;
-
-  // Pre-STT audio analysis (Rust: AGC, noise suppression, bandwidth extension)
-  // Runs in PARALLEL - monitors audio quality without modifying STT stream
   const preSTTEnabled = isExperimentalEnabled('preSTTAudioProcessing');
   let preSTTIntegration: PreSTTIntegrationResult | null = null;
   let preSTTInitializing = false;
-
-  // Gemini multimodal emotion analysis
   const geminiEmotionEnabled = isExperimentalEnabled('geminiEmotionAnalysis');
   let geminiEmotionStream: Awaited<ReturnType<typeof startEmotionStream>> | null = null;
   let geminiSessionId: string | null = null;
-
-  // Frame counter for GC pressure sampling
   let frameCount = 0;
 
   try {
@@ -229,8 +207,10 @@ export async function processAudioStream(
         // =========================================================================
         if (preSTTEnabled && sessionId && !preSTTIntegration && !preSTTInitializing) {
           preSTTInitializing = true;
-          // Detect if this is telephony (8kHz = Twilio)
-          const isTelephony = frame.sampleRate === 8000;
+          // Detect telephony: AudioStream resamples to 16kHz, so also check session phone flag
+          const isTelephony =
+            (userData as { isPhoneCall?: boolean } | undefined)?.isPhoneCall === true ||
+            frame.sampleRate === 8000;
 
           initializePreSTTIntegration({
             sessionId,
@@ -278,10 +258,10 @@ export async function processAudioStream(
               };
             }
 
-            // Warn on clipping (user mic too loud)
-            if (analysis.clippingDetected && frameCount % 100 === 0) {
+            // Warn once per clipping burst (user mic too loud)
+            if (analysis.clippingBurstStarted) {
               logger.warn(
-                { sessionId, peakLevel: analysis.peakLevel.toFixed(3) },
+                { sessionId, clippedFrames: analysis.clippedFramesInWindow },
                 '🎤 Audio clipping detected - user mic may be too loud'
               );
             }
@@ -344,17 +324,13 @@ export async function processAudioStream(
               userData.currentSpeechDurationMs = currentSpeechDurationMs;
             }
 
-            // 🎭 BETTER THAN HUMAN: Dispatch pause events for active listening
-            // When user transitions from speaking → pause, send event to frontend
-            // so avatar can show micro-nod during the pause (empathetic listening)
+            // Dispatch pause events for active listening micro-nods (convert syl/s -> WPM when < 25)
             if (!wasInPause && isNowInPause) {
-              // Just entered a pause - estimate duration from speech duration
-              const estimatedPauseDuration = Math.max(
-                200,
-                Math.min(1500, currentSpeechDurationMs * 0.1)
-              );
-              void dispatchSpeechPause(sessionId, sendDataMessage, estimatedPauseDuration, {
-                speechRateWPM: userData?.voiceEmotion?.prosody?.speechRate,
+              const estMs = Math.max(200, Math.min(1500, currentSpeechDurationMs * 0.1));
+              const raw = userData?.voiceEmotion?.prosody?.speechRate;
+              const wpm = raw && raw > 0 ? Math.round(raw < 25 ? raw * 42 : raw) : undefined;
+              void dispatchSpeechPause(sessionId, sendDataMessage, estMs, {
+                speechRateWPM: wpm,
                 emotion: userData?.voiceEmotion?.primary,
               });
             }
@@ -366,6 +342,11 @@ export async function processAudioStream(
             // Breath detector not initialized
           }
         }
+        liveProsodyUpdater.maybeUpdate(prosodyAnalyzer, {
+          userId,
+          userData,
+          onDebug: (fields, msg) => logger.debug(fields, msg),
+        });
       }
     }
 
@@ -923,8 +904,7 @@ async function sendEmotionUpdates(
   // DJ Controller - emotion-based music offers are now handled by the music humanization system
   // The new architecture separates concerns: emotion tracking goes to emotional-arc.ts,
   // music offers go through the DJ decision engine when appropriate
-  const djController = getDJController();
-  if (djController.isMusicActive()) {
+  if (isDJControllerInitialized(sessionId) && getDJController(sessionId).isMusicActive()) {
     // Don't interrupt music with emotion-based offers
     return;
   }

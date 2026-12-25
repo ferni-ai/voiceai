@@ -20,9 +20,7 @@ import { createLogger } from '../../utils/safe-logger.js';
 import { registerInterval, clearNamedInterval } from '../../utils/interval-manager.js';
 import { SlackNotificationService } from '../slack-notifications.js';
 import { cleanForFirestore } from '../../utils/firestore-utils.js';
-
-// AbortController is a built-in global in Node.js 16+
-declare const AbortController: typeof globalThis.AbortController;
+import { checkProviderStatuses, describeProviderIssue, healthServices } from './provider-status.js';
 
 const log = createLogger({ module: 'OpsOrchestrator' });
 
@@ -137,9 +135,9 @@ async function getHealthMonitors() {
   }
 }
 
-async function getCostTracking() {
+async function getFinOps() {
   try {
-    return await import('../observability/cost-tracking.js');
+    return await import('../observability/finops.js');
   } catch {
     return null;
   }
@@ -147,8 +145,8 @@ async function getCostTracking() {
 
 async function getCircuitStats() {
   try {
-    const { getAllCircuitStats } = await import('../self-healing/circuit-breaker.js');
-    return getAllCircuitStats();
+    const { getEveryCircuitStats } = await import('../self-healing/every-circuit.js');
+    return getEveryCircuitStats();
   } catch {
     return [];
   }
@@ -254,7 +252,7 @@ async function checkServiceHealth(): Promise<void> {
   const isDev = process.env.NODE_ENV === 'development' || !process.env.NODE_ENV;
   const services = isDev
     ? ['firestore'] // Only check Firestore in dev mode (local emulator or cloud)
-    : ['livekit', 'cartesia', 'deepgram', 'gemini', 'firestore'];
+    : [...healthServices(), 'firestore']; // the configured pipeline's providers (provider-status.ts)
   const results: ServiceHealthResult[] = [];
   const unhealthyServices: string[] = [];
 
@@ -303,7 +301,7 @@ async function checkServiceHealth(): Promise<void> {
 
   // Alert on unhealthy services
   if (unhealthyServices.length > 0) {
-    const critical = unhealthyServices.filter((s) => ['livekit', 'gemini', 'cartesia'].includes(s));
+    const critical = unhealthyServices.filter((s) => healthServices().includes(s));
 
     if (critical.length > 0) {
       await sendAlert({
@@ -346,57 +344,54 @@ interface CostAlert {
 async function checkCosts(): Promise<void> {
   state.lastCostCheck = new Date();
 
-  const costModule = await getCostTracking();
-  if (!costModule) {
-    log.debug('Cost tracking not available');
+  const finopsModule = await getFinOps();
+  if (!finopsModule) {
+    log.debug('FinOps cost tracking not available');
     return;
   }
 
-  const snapshot = costModule.getSnapshot();
-
+  const snapshot = finopsModule.finops.getSnapshot();
+  const hourly = snapshot.currentBurnRatePerHour;
+  const daily = snapshot.costLast24h;
   const alerts: CostAlert[] = [];
 
-  // Check hourly cost
-  if (snapshot.costLastHour >= config.costHourlyWarning) {
+  if (hourly >= config.costHourlyWarning) {
     alerts.push({
       type: 'hourly',
-      amount: snapshot.costLastHour,
+      amount: hourly,
       threshold: config.costHourlyWarning,
-      projectedDaily: snapshot.costLastHour * 24,
+      projectedDaily: hourly * 24,
     });
   }
 
-  // Check daily cost
-  if (snapshot.costLast24h >= config.costDailyCritical) {
+  if (daily >= config.costDailyCritical) {
     await sendAlert({
       severity: 'critical',
       title: 'COST CRITICAL',
-      message: `Daily cost $${snapshot.costLast24h.toFixed(2)} exceeds $${config.costDailyCritical}!`,
+      message: `Daily cost $${daily.toFixed(2)} exceeds $${config.costDailyCritical}!`,
       details: {
-        hourly: snapshot.costLastHour.toFixed(2),
-        daily: snapshot.costLast24h.toFixed(2),
-        byModel: snapshot.costByModel,
-        byProvider: snapshot.costByProvider,
+        hourly: hourly.toFixed(2),
+        daily: daily.toFixed(2),
+        byService: snapshot.costByService,
       },
     });
-  } else if (snapshot.costLast24h >= config.costDailyWarning) {
+  } else if (daily >= config.costDailyWarning) {
     await sendAlert({
       severity: 'warning',
       title: 'Cost Warning',
-      message: `Daily cost $${snapshot.costLast24h.toFixed(2)} approaching limit`,
+      message: `Daily cost $${daily.toFixed(2)} approaching limit`,
       details: {
-        hourly: snapshot.costLastHour.toFixed(2),
-        daily: snapshot.costLast24h.toFixed(2),
-        byModel: snapshot.costByModel,
+        hourly: hourly.toFixed(2),
+        daily: daily.toFixed(2),
+        byService: snapshot.costByService,
       },
     });
   }
 
-  // Only log cost status every Nth check to reduce noise
   costCheckCount++;
   if (costCheckCount % LOG_SAMPLE_INTERVAL === 0) {
     log.info(
-      { hourly: snapshot.costLastHour.toFixed(2), daily: snapshot.costLast24h.toFixed(2) },
+      { hourly: hourly.toFixed(2), daily: daily.toFixed(2) },
       'Cost check complete (sampled)'
     );
   }
@@ -494,57 +489,11 @@ async function checkCircuits(): Promise<void> {
 // EXTERNAL SERVICE STATUS
 // ============================================================================
 
-interface ExternalStatus {
-  service: string;
-  status: 'operational' | 'degraded' | 'down' | 'unknown';
-  checkedAt: Date;
-}
-
 async function checkExternalStatus(): Promise<void> {
   state.lastExternalCheck = new Date();
 
-  // Check status pages of critical providers
-  const statusPages: Array<{ name: string; url: string }> = [
-    { name: 'LiveKit', url: 'https://status.livekit.io/api/v2/status.json' },
-    { name: 'Deepgram', url: 'https://status.deepgram.com/api/v2/status.json' },
-    { name: 'OpenAI', url: 'https://status.openai.com/api/v2/status.json' },
-  ];
-
-  const results: ExternalStatus[] = [];
-
-  for (const { name, url } of statusPages) {
-    try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 5000);
-
-      const response = await fetch(url, { signal: controller.signal });
-      clearTimeout(timeout);
-
-      if (response.ok) {
-        const data = (await response.json()) as { status?: { indicator?: string } };
-        const indicator = data?.status?.indicator || 'unknown';
-
-        results.push({
-          service: name,
-          status:
-            indicator === 'none'
-              ? 'operational'
-              : indicator === 'minor'
-                ? 'degraded'
-                : indicator === 'major' || indicator === 'critical'
-                  ? 'down'
-                  : 'unknown',
-          checkedAt: new Date(),
-        });
-      }
-    } catch {
-      results.push({
-        service: name,
-        status: 'unknown',
-        checkedAt: new Date(),
-      });
-    }
-  }
+  // The feeds come from the configured voice pipeline (provider-status.ts), not a fixed list.
+  const results = await checkProviderStatuses();
 
   // Alert on degraded/down services
   const issues = results.filter((r) => r.status === 'degraded' || r.status === 'down');
@@ -552,7 +501,7 @@ async function checkExternalStatus(): Promise<void> {
     await sendAlert({
       severity: issues.some((i) => i.status === 'down') ? 'critical' : 'warning',
       title: 'External Services Degraded',
-      message: `Provider issues: ${issues.map((i) => `${i.service} (${i.status})`).join(', ')}`,
+      message: `Provider issues: ${issues.map(describeProviderIssue).join(', ')}`,
       details: { statuses: results },
     });
   }

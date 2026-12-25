@@ -8,6 +8,7 @@ import { resolve } from 'path';
 import { describe, expect, it } from 'vitest';
 import {
   ASSET_LINKS_PATH,
+  DEFAULT_ANDROID_PACKAGE,
   assetLinksPlugin,
   buildAssetLinks,
   parseFingerprints,
@@ -82,6 +83,34 @@ describe('asset links', () => {
     expect(() =>
       buildAssetLinks({ ANDROID_CERT_SHA256: FP_B, ANDROID_PACKAGE_NAME: 'ferni' })
     ).toThrow(/ANDROID_PACKAGE_NAME/);
+    expect(() => buildAssetLinks({ ANDROID_NATIVE_CERT_SHA256: 'BAD' })).toThrow(
+      /ANDROID_NATIVE_CERT_SHA256/
+    );
+    expect(() =>
+      buildAssetLinks({ ANDROID_NATIVE_CERT_SHA256: FP_B, ANDROID_NATIVE_PACKAGE_NAME: 'ferni' })
+    ).toThrow(/ANDROID_NATIVE_PACKAGE_NAME/);
+  });
+
+  it('emits Digital Asset Links for the native Android Compose app (ai.ferni.nativeapp) alongside TWA', () => {
+    const links = buildAssetLinks({
+      ANDROID_CERT_SHA256: FP_A,
+      ANDROID_NATIVE_CERT_SHA256: FP_B,
+    });
+    expect(links).toHaveLength(2);
+    expect(links[0]?.target.package_name).toBe(DEFAULT_ANDROID_PACKAGE);
+    expect(links[1]?.target.package_name).toBe('ai.ferni.nativeapp');
+    expect(links[1]?.target.sha256_cert_fingerprints).toEqual([FP_B]);
+
+    const gradle = readFileSync(resolve(WEB, '../android-native/app/build.gradle.kts'), 'utf8');
+    expect(gradle).toContain('applicationId = "ai.ferni.nativeapp"');
+    const androidManifest = readFileSync(
+      resolve(WEB, '../android-native/app/src/main/AndroidManifest.xml'),
+      'utf8'
+    );
+    expect(androidManifest).toContain('android:autoVerify="true"');
+    expect(androidManifest).toContain('android:host="app.ferni.ai"');
+    expect(androidManifest).toContain('android:pathPrefix="/p/"');
+    expect(androidManifest).toContain('android:pathPrefix="/grow/"');
   });
 
   it('the Vite plugin emits the file at /.well-known/assetlinks.json', () => {
@@ -103,13 +132,34 @@ describe('asset links', () => {
       'utf8'
     );
     expect(deploy).toMatch(/ANDROID_CERT_SHA256: \$\{\{ vars\.ANDROID_CERT_SHA256 \}\}/);
+    expect(deploy).toMatch(
+      /ANDROID_NATIVE_CERT_SHA256: \$\{\{ vars\.ANDROID_NATIVE_CERT_SHA256 \}\}/
+    );
+
+    const twaManifest = JSON.parse(
+      readFileSync(resolve(WEB, '../android-twa/twa-manifest.json'), 'utf8')
+    ) as { packageId: string; host: string };
+    expect(twaManifest.packageId).toBe(DEFAULT_ANDROID_PACKAGE);
+    expect(twaManifest.host).toBe('app.ferni.ai');
+
+    const firebase = JSON.parse(readFileSync(resolve(WEB, 'firebase.json'), 'utf8')) as {
+      hosting: Array<{
+        target: string;
+        headers?: Array<{ source: string; headers: Array<{ key: string; value: string }> }>;
+      }>;
+    };
+    for (const target of ['ferni-prod', 'johnb-app']) {
+      const site = firebase.hosting.find((h) => h.target === target);
+      const rule = site?.headers?.find((h) => h.source === '/.well-known/assetlinks.json');
+      expect(rule?.headers, `${target} assetlinks Content-Type`).toContainEqual({
+        key: 'Content-Type',
+        value: 'application/json',
+      });
+    }
   });
 
   it('signs a universal APK and refuses one whose key assetlinks would not list', () => {
-    const workflow = readFileSync(
-      resolve(WEB, '../../.github/workflows/android-twa.yml'),
-      'utf8'
-    );
+    const workflow = readFileSync(resolve(WEB, '../../.github/workflows/android-twa.yml'), 'utf8');
     const step = workflow.slice(workflow.indexOf('- name: Universal APK'));
     expect(step).toMatch(/ANDROID_CERT_SHA256: \$\{\{ vars\.ANDROID_CERT_SHA256 \}\}/);
     expect(step).toMatch(/BUNDLETOOL_SHA256: [0-9a-f]{64}\n/);
@@ -167,5 +217,63 @@ describe('web manifest (what the Android app installs from)', () => {
     expect(html).toContain('<meta name="apple-mobile-web-app-title" content="Ferni" />');
     expect(html).toContain('<meta name="application-name" content="Ferni" />');
     expect(html).toContain('<link rel="manifest" href="/manifest.json" />');
+  });
+
+  it('declares launcher shortcuts with valid icons and no "AI" in copy', () => {
+    const raw = manifest as typeof manifest & {
+      shortcuts?: Array<{
+        name: string;
+        short_name: string;
+        url: string;
+        icons?: ManifestIcon[];
+      }>;
+    };
+    expect(raw.shortcuts?.length).toBeGreaterThanOrEqual(2);
+    for (const shortcut of raw.shortcuts ?? []) {
+      expect(shortcut.url.startsWith('/')).toBe(true);
+      expect(`${shortcut.name} ${shortcut.short_name}`).not.toMatch(/\bAI\b/i);
+      for (const icon of shortcut.icons ?? []) {
+        expect(existsSync(resolve(WEB, 'public', icon.src.replace(/^\//, ''))), icon.src).toBe(
+          true
+        );
+      }
+    }
+  });
+});
+
+describe('android TWA install surface (#2295)', () => {
+  const TWA = resolve(WEB, '../android-twa');
+
+  it('provides a Material You monochrome adaptive icon layer', () => {
+    const adaptiveIcon = readFileSync(
+      resolve(TWA, 'app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml'),
+      'utf8'
+    );
+    expect(adaptiveIcon).toContain('<monochrome android:drawable="@drawable/ic_monochrome" />');
+    const monochrome = readFileSync(
+      resolve(TWA, 'app/src/main/res/drawable/ic_monochrome.xml'),
+      'utf8'
+    );
+    expect(monochrome).toContain('android:viewportWidth="108"');
+    expect(monochrome).toContain('android:fillType="evenOdd"');
+  });
+
+  it('wires matching launcher shortcuts across twa-manifest.json, build.gradle, and vector drawables', () => {
+    const twaManifest = JSON.parse(readFileSync(resolve(TWA, 'twa-manifest.json'), 'utf8')) as {
+      shortcuts: Array<{ name: string; short_name: string; url: string; icon: string }>;
+    };
+    const gradle = readFileSync(resolve(TWA, 'app/build.gradle'), 'utf8');
+    expect(twaManifest.shortcuts.length).toBeGreaterThanOrEqual(2);
+    for (const shortcut of twaManifest.shortcuts) {
+      expect(shortcut.url.startsWith('https://app.ferni.ai/')).toBe(true);
+      expect(`${shortcut.name} ${shortcut.short_name}`).not.toMatch(/\bAI\b/i);
+      expect(gradle).toContain(shortcut.icon);
+      expect(existsSync(resolve(TWA, `app/src/main/res/drawable/${shortcut.icon}.xml`))).toBe(true);
+    }
+  });
+
+  it('enables Android predictive back gesture in AndroidManifest.xml', () => {
+    const androidManifest = readFileSync(resolve(TWA, 'app/src/main/AndroidManifest.xml'), 'utf8');
+    expect(androidManifest).toContain('android:enableOnBackInvokedCallback="true"');
   });
 });

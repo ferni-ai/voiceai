@@ -9,19 +9,15 @@ import { getLogger } from '../../utils/safe-logger.js';
 import type { ConversationSummary } from '../../types/user-profile.js';
 import { embed } from '../embeddings.js';
 import { callMomentLine, callerTimeZoneFor } from './call-moment.js';
+import { followUpsRule } from './follow-up-wording.js';
 import { INSIDE_JOKES_PROMPT_TAIL, parseInsideJokes, summaryInsideJokes } from './inside-jokes.js';
 import * as caller from '../caller-assertions.js';
 
 // ============================================================================
 // TYPES
 // ============================================================================
-
-/** A single turn in a conversation */
-export interface ConversationTurn {
-  role: 'user' | 'assistant';
-  content: string;
-  timestamp?: Date;
-}
+import type { ConversationTurn } from '../../types/conversation-turn.js';
+export type { ConversationTurn };
 
 /** Options for summarization */
 export interface SummarizationOptions {
@@ -353,7 +349,7 @@ ${callMomentLine(turns[0]?.timestamp ?? now, opts.timeZone ?? callerTimeZoneFor(
 CONVERSATION:
 ${transcript}
 
-followUps: only what a close friend would ask about next time (a plan, an event, a worry, a person). Never routine daily life (sleep, meals, chores, a run). Use [] when nothing qualifies.
+${followUpsRule()}
 Respond with ONLY valid JSON (no markdown, no explanation):
 {
   "mainTopics": ["topic1", "topic2"],
@@ -380,7 +376,7 @@ ${INSIDE_JOKES_PROMPT_TAIL}`;
     const duration = durationOf(turns);
 
     // Each item the caller's own lines don't back is moved to assistantRaisedItems
-    const summary = caller.withCallerProvenance<ConversationSummary>(
+    const summary = caller.withModelSummaryProvenance<ConversationSummary>(
       {
         id: `summary_${sessionId}_${now.getTime()}`,
         sessionId,

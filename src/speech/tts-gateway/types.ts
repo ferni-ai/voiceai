@@ -163,15 +163,6 @@ export interface HumanizationInfo {
   filler_count: number;
 }
 
-/**
- * Transcription result from STT-capable providers.
- */
-export interface TranscriptResult {
-  text: string;
-  biomarkers?: VoiceBiomarkers;
-  latencyMs: number;
-}
-
 // ============================================================================
 // PROVIDER INTERFACE
 // ============================================================================
@@ -233,11 +224,10 @@ export interface ITTSProvider {
    * Voice one reply as a single continuous generation, fed piece by piece as
    * the LLM streams it. Preferred over per-sentence synthesis when present.
    */
-  openReplyStream?(voiceId: string): ReplyStream;
+  openReplyStream?(voiceId: string, language?: () => string, sessionId?: string): ReplyStream;
+  releaseSession?(sessionId: string): void;
 
-  /**
-   * Check if provider is available/healthy
-   */
+  /** Check if provider is available/healthy */
   isAvailable(): Promise<boolean>;
 
   /**
@@ -247,23 +237,6 @@ export interface ITTSProvider {
    * @returns Estimated duration in milliseconds
    */
   estimateDuration(text: string): number;
-}
-
-/**
- * Extended TTS Provider with STT capabilities
- *
- * Used by providers that support both text-to-speech and speech-to-text
- * over the same connection (e.g., Sonata NAPI addon).
- */
-export interface ITTSProviderWithSTT extends ITTSProvider {
-  /** Send raw user audio (i16 LE PCM) for STT buffering */
-  sendUserAudio(frames: Int16Array): Promise<void>;
-  /** Trigger server-side transcription of buffered audio */
-  triggerTranscription(): Promise<TranscriptResult>;
-  /** Register a callback for push-based transcript events */
-  onTranscript(cb: (result: TranscriptResult) => void): void;
-  /** Disconnect from the server and clean up */
-  disconnect(): Promise<void>;
 }
 
 // ============================================================================

@@ -6,16 +6,18 @@
  * without it, the agent wouldn't know why it's calling or what to accomplish.
  *
  * Injections:
- * - Call purpose and objective
- * - Call script with greeting and guidelines
- * - Compliance requirements (AI disclosure, recording consent)
+ * - Call purpose and objective, with the fixed opener (the AI disclosure)
+ * - Call script with greeting, the pass-along line and guidelines
  * - Must-confirm and must-not-do guardrails
+ * - How the last calls to the same number ended (ON_BEHALF_PRIOR_CALLS, prior-call-lines.ts)
+ *
+ * There is no separate "compliance" block: the disclosure is the opener's
+ * fixed text (services/outreach/opening-line.ts), not a model instruction.
  *
  * @module intelligence/context-builders/external/outbound-call-context
  */
 
 import {
-  registerContextBuilder,
   createStandardInjection,
   type ContextBuilder,
   type ContextBuilderInput,
@@ -27,6 +29,7 @@ import { outboundOpener, partiesOf } from '../../../services/outreach/opening-li
 import type { RelationGroup } from '../../../memory/domain/index.js';
 import { isCallOpeningAmdEnabled } from '../../../config/call-opening-flag.js';
 import { flagOn } from '../../../config/env-flag.js';
+import { priorCallLines, priorCallRule, type PriorCallsContext } from './prior-call-lines.js';
 
 const log = createLogger({ module: 'context:outbound-call' });
 
@@ -49,7 +52,7 @@ export interface FullCallContext {
   background?: string;
 }
 
-interface OutboundCallContext extends Partial<FullCallContext> {
+interface OutboundCallContext extends Partial<FullCallContext>, Partial<PriorCallsContext> {
   callId: string;
   recipientName: string;
   recipientPhone: string;
@@ -57,7 +60,6 @@ interface OutboundCallContext extends Partial<FullCallContext> {
   callType: 'healthcare' | 'restaurant' | 'business' | 'personal';
   objective: string;
   script: string;
-  complianceScript: string;
   mustConfirm: string[];
   mustNotDo: string[];
   informationToGather: string[];
@@ -176,19 +178,7 @@ export const outboundCallContextBuilder: ContextBuilder = {
     );
 
     // ---------------------------------------------------------
-    // 2. CRITICAL: Compliance Requirements
-    // ---------------------------------------------------------
-    if (callContext.complianceScript) {
-      injections.push(
-        createStandardInjection('outbound_call_compliance', callContext.complianceScript, {
-          category: 'compliance',
-          confidence: 1.0,
-        })
-      );
-    }
-
-    // ---------------------------------------------------------
-    // 3. Call Script & Guidelines
+    // 2. Call Script & Guidelines
     // ---------------------------------------------------------
     const scriptContent = buildScriptInjection(callContext);
     injections.push(
@@ -199,7 +189,7 @@ export const outboundCallContextBuilder: ContextBuilder = {
     );
 
     // ---------------------------------------------------------
-    // 4. Guardrails: Must-Not-Do
+    // 3. Guardrails: Must-Not-Do
     // ---------------------------------------------------------
     if (callContext.mustNotDo.length > 0) {
       const guardrails = buildGuardrailsInjection(callContext.mustNotDo, callContext.userName);
@@ -212,7 +202,7 @@ export const outboundCallContextBuilder: ContextBuilder = {
     }
 
     // ---------------------------------------------------------
-    // 5. Information to Gather
+    // 4. Information to Gather
     // ---------------------------------------------------------
     if (callContext.informationToGather.length > 0) {
       const gatherContent = buildInformationGatherInjection(callContext);
@@ -259,8 +249,10 @@ function firstReplyRule(context: OutboundCallContext): string {
  * GROUNDED_CLAIMS (#3008). Prod 2026-10-28: on a call placed for the owner, asked
  * whether Ferni had passed on a message "last time", he said "I forgot, but I will
  * tell him." He had no record of an earlier call, so he made up a relay and a failure.
+ * With an earlier call in front of him (ON_BEHALF_PRIOR_CALLS), that call's own rule.
  */
 function earlierCallRule(context: OutboundCallContext): string {
+  if (context.lastCalls?.length) return priorCallRule(context.userName); // a real earlier call
   if (!flagOn('GROUNDED_CLAIMS')) return '';
   return `- If they ask about an earlier call or message you can't see here, say you don't have it in
   front of you and offer to pass it on to ${context.userName} now. Never say you forgot, or that you
@@ -320,9 +312,10 @@ function relationshipLine(context: OutboundCallContext): string | undefined {
 }
 
 /**
- * Who the person is to the user and what the user said about the call, both
- * from a signed dispatch. The background is for Ferni to know, not a second
- * message: "don't tell her about the party" must never be passed on.
+ * Who the person is to the user, what the user said about the call, and the
+ * earlier calls to them, all from a signed dispatch. The background is for Ferni
+ * to know, not a second message: "don't tell her about the party" must never be
+ * passed on.
  */
 function backgroundLines(context: OutboundCallContext): string {
   const who = context.userName;
@@ -330,6 +323,7 @@ function backgroundLines(context: OutboundCallContext): string {
     relationshipLine(context),
     context.background &&
       `What ${who} told you about this call (background for you, not a message to pass on unless it says to): "${context.background}"`,
+    priorCallLines(context, calledAs(context), Date.now()),
   ].filter(Boolean);
   return lines.length ? `\n\n${lines.join('\n')}` : '';
 }
@@ -454,5 +448,3 @@ Note: Not all information may be available. Gather what you can naturally withou
 // ============================================================================
 // REGISTER
 // ============================================================================
-
-registerContextBuilder(outboundCallContextBuilder);

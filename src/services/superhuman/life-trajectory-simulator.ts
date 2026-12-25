@@ -16,6 +16,7 @@
  * @module services/superhuman/life-trajectory-simulator
  */
 
+import { hostCalendarDaysBetween } from '../../utils/calendar-days.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { cleanForFirestore, getFirestoreDb } from './firestore-utils.js';
 
@@ -26,13 +27,7 @@ const log = createLogger({ module: 'life-trajectory-simulator' });
 // ============================================================================
 
 export type LifeDecisionCategory =
-  | 'career'
-  | 'relationship'
-  | 'location'
-  | 'financial'
-  | 'education'
-  | 'health'
-  | 'family';
+  'career' | 'relationship' | 'location' | 'financial' | 'education' | 'health' | 'family';
 
 export type TemporalLandmarkType =
   | 'birthday'
@@ -46,11 +41,7 @@ export type TemporalLandmarkType =
   | 'life_event';
 
 export type ScenarioOutcome =
-  | 'very_positive'
-  | 'positive'
-  | 'neutral'
-  | 'negative'
-  | 'very_negative';
+  'very_positive' | 'positive' | 'neutral' | 'negative' | 'very_negative';
 
 export interface LifeScenario {
   id: string;
@@ -194,7 +185,7 @@ export interface LifeTrajectoryProfile {
  */
 export function runMonteCarloSimulation(
   scenario: LifeScenario,
-  iterations: number = 1000,
+  iterations = 1000,
   userId: string
 ): SimulationResult {
   const outcomes: Record<ScenarioOutcome, number> = {
@@ -363,9 +354,7 @@ export function identifyFreshStarts(currentDate: Date = new Date()): FreshStartE
 
   // First of next month
   const nextMonth = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1);
-  const daysUntilMonth = Math.floor(
-    (nextMonth.getTime() - currentDate.getTime()) / (1000 * 60 * 60 * 24)
-  );
+  const daysUntilMonth = hostCalendarDaysBetween(currentDate, nextMonth);
 
   freshStarts.push({
     landmark: 'new_month',
@@ -378,9 +367,7 @@ export function identifyFreshStarts(currentDate: Date = new Date()): FreshStartE
 
   // January 1 (if within 3 months)
   const nextYear = new Date(currentDate.getFullYear() + 1, 0, 1);
-  const daysUntilNewYear = Math.floor(
-    (nextYear.getTime() - currentDate.getTime()) / (1000 * 60 * 60 * 24)
-  );
+  const daysUntilNewYear = hostCalendarDaysBetween(currentDate, nextYear);
 
   if (daysUntilNewYear <= 90) {
     freshStarts.push({
@@ -422,19 +409,14 @@ function getNextSeasonChange(currentDate: Date): { date: Date; daysUntil: number
 
   for (const { date, season } of seasonDates) {
     if (date > currentDate) {
-      const daysUntil = Math.floor(
-        (date.getTime() - currentDate.getTime()) / (1000 * 60 * 60 * 24)
-      );
-      return { date, daysUntil, season };
+      return { date, daysUntil: hostCalendarDaysBetween(currentDate, date), season };
     }
   }
 
   // Return next year's spring as fallback
   const fallbackDate = seasonDates[4].date;
-  const fallbackDaysUntil = Math.floor(
-    (fallbackDate.getTime() - currentDate.getTime()) / (1000 * 60 * 60 * 24)
-  );
-  return { date: fallbackDate, daysUntil: fallbackDaysUntil, season: seasonDates[4].season };
+  const daysUntil = hostCalendarDaysBetween(currentDate, fallbackDate);
+  return { date: fallbackDate, daysUntil, season: seasonDates[4].season };
 }
 
 // ============================================================================

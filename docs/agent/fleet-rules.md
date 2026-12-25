@@ -4,7 +4,7 @@
 work around it is organised. This page adds what a lead session and its
 background agents need when several of them work on this repo from one
 machine at once. Every agent definition in `.claude/agents/` points here.
-The current queue for each lane is in `fleet-handoff.md`.
+Check live GitHub issues and the Ferni delivery board for each lane's current queue.
 
 ## Roles
 

@@ -14,7 +14,15 @@
  */
 
 import { z } from 'zod';
-import { llm } from '@livekit/agents';
+import { getJobContext, llm } from '@livekit/agents';
+import { flagOn } from '../../../config/env-flag.js';
+import { liveRoomFor, withLiveSessionId } from '../../registry/live-session.js';
+import {
+  dialGroupCallGuest,
+  enrollRoomVoiceprintForSession,
+  sendDtmfForSession,
+} from '../../registry/voiceprint-port.js';
+import { createChiefOfStaffToolDefinitions } from './chief-of-staff-tools.js';
 import { createDomainExport } from '../../registry/loader.js';
 import type { ToolDefinition, ToolContext, Tool } from '../../registry/types.js';
 import { getLogger } from '../../../utils/safe-logger.js';
@@ -64,15 +72,20 @@ Alex (communication/organization), Jordan (milestones/planning), Nayan (wisdom/p
         try {
           log.info({ agentId: ctx.agentId, personas: params.personas }, 'Starting team roundtable');
 
-          // Validate personas
+          // Normalize legacy aliases and validate against real persona bundle IDs.
+          const aliasMap: Record<string, string> = {
+            'maya-habits': 'maya-santos',
+            'nayan-sharma': 'nayan-patel',
+          };
+          const normalizedPersonas = params.personas.map((p) => aliasMap[p] ?? p);
           const validPersonas = [
             'peter-john',
-            'maya-habits',
+            'maya-santos',
             'alex-chen',
             'jordan-taylor',
-            'nayan-sharma',
+            'nayan-patel',
           ];
-          const invalidPersonas = params.personas.filter((p) => !validPersonas.includes(p));
+          const invalidPersonas = normalizedPersonas.filter((p) => !validPersonas.includes(p));
 
           if (invalidPersonas.length > 0) {
             return `I don't recognize these team members: ${invalidPersonas.join(', ')}. Available team members are: Peter, Maya, Alex, Jordan, and Nayan.`;
@@ -82,20 +95,20 @@ Alex (communication/organization), Jordan (milestones/planning), Nayan (wisdom/p
           // This will be handled by the GroupVoiceIntegration in voice-agent-entry.ts
           const result = {
             action: 'START_ROUNDTABLE',
-            personas: params.personas,
+            personas: normalizedPersonas,
             topic: params.topic,
             collaborationMode: params.collaborationMode || 'discussion',
           };
 
           // Format response for voice
-          const personaNames = params.personas
+          const personaNames = normalizedPersonas
             .map((p) => {
               const nameMap: Record<string, string> = {
                 'peter-john': 'Peter',
-                'maya-habits': 'Maya',
+                'maya-santos': 'Maya',
                 'alex-chen': 'Alex',
                 'jordan-taylor': 'Jordan',
-                'nayan-sharma': 'Nayan',
+                'nayan-patel': 'Nayan',
               };
               return nameMap[p] || p;
             })
@@ -135,9 +148,10 @@ const inviteParticipantDef: ToolDefinition = {
   domain: 'group-conversation',
   tags: ['conference', 'call', 'sip', 'phone', 'external'],
 
-  create: (ctx: ToolContext): Tool => {
-    return llm.tool({
-      description: `Call someone on their phone and add them to the current conversation.
+  create: (ctx: ToolContext): Tool =>
+    withLiveSessionId(ctx, (liveCtx) =>
+      llm.tool({
+        description: `Call someone on their phone and add them to the current conversation.
 Use this when the user wants to:
 - Include a friend or family member in the discussion
 - Have a three-way conversation with someone
@@ -145,45 +159,114 @@ Use this when the user wants to:
 
 The person will receive a phone call and be connected to our conversation.`,
 
-      parameters: z.object({
-        phoneNumber: z
-          .string()
-          .describe("The person's phone number (e.g., +15551234567 or 555-123-4567)"),
-        name: z.string().describe('The name of the person being called'),
-        relationship: z
-          .string()
-          .optional()
-          .describe('How the user knows this person (friend, family, colleague)'),
-        introduction: z
-          .string()
-          .optional()
-          .describe('Brief context about why they are being called'),
-      }),
+        parameters: z.object({
+          phoneNumber: z
+            .string()
+            .describe("The person's phone number (e.g., +15551234567 or 555-123-4567)"),
+          name: z.string().describe('The name of the person being called'),
+          relationship: z
+            .string()
+            .optional()
+            .describe('How the user knows this person (friend, family, colleague)'),
+          introduction: z
+            .string()
+            .optional()
+            .describe('Brief context about why they are being called'),
+        }),
 
-      execute: async (params) => {
-        try {
-          log.info(
-            { agentId: ctx.agentId, name: params.name, relationship: params.relationship },
-            'Inviting external participant'
-          );
+        execute: async (params) => {
+          try {
+            log.info(
+              {
+                agentId: liveCtx.agentId,
+                sessionId: liveCtx.sessionId,
+                name: params.name,
+                relationship: params.relationship,
+              },
+              'Inviting external participant'
+            );
 
-          // Validate phone number format (basic validation)
-          const cleanPhone = params.phoneNumber.replace(/[\s\-\(\)\.]/g, '');
-          if (!/^\+?\d{10,15}$/.test(cleanPhone)) {
-            return "That phone number doesn't look right. Could you give me the number again? For example: 555-123-4567 or +1 555 123 4567";
+            // Validate phone number format and normalize to E.164
+            const cleanPhone = params.phoneNumber.replace(/[\s\-\(\)\.]/g, '');
+            if (!/^\+?\d{10,15}$/.test(cleanPhone)) {
+              return "That phone number doesn't look right. Could you give me the number again? For example: 555-123-4567 or +1 555 123 4567";
+            }
+
+            if (!flagOn('GROUP_CALL')) {
+              log.warn(
+                { agentId: liveCtx.agentId },
+                'inviteParticipant: GROUP_CALL off, nothing placed'
+              );
+              return `Nothing was dialed: I can't add ${params.name} to this call by phone yet.`;
+            }
+
+            let roomName = liveRoomFor(liveCtx.sessionId)?.name;
+            if (!roomName) {
+              try {
+                roomName = getJobContext().room?.name;
+              } catch {
+                roomName = undefined;
+              }
+            }
+            const livekitUrl = process.env.LIVEKIT_URL ?? '';
+            const livekitApiKey = process.env.LIVEKIT_API_KEY ?? '';
+            const livekitApiSecret = process.env.LIVEKIT_API_SECRET ?? '';
+            const trunkId =
+              process.env.SIP_TRUNK_ID ?? process.env.LIVEKIT_SIP_OUTBOUND_TRUNK_ID ?? '';
+            if (!roomName || !livekitUrl || !livekitApiKey || !livekitApiSecret || !trunkId) {
+              log.warn(
+                { hasRoom: Boolean(roomName), hasTrunk: Boolean(trunkId) },
+                'inviteParticipant: missing LiveKit room or SIP trunk config'
+              );
+              return `Nothing was dialed: phone bridging isn't configured for this call yet.`;
+            }
+
+            const e164 = cleanPhone.startsWith('+')
+              ? cleanPhone
+              : cleanPhone.length === 10
+                ? `+1${cleanPhone}`
+                : `+${cleanPhone}`;
+            const slug =
+              params.name
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, '_')
+                .replace(/^_|_$/g, '')
+                .slice(0, 20) || 'guest';
+            const participantIdentity = `guest_${slug}_${Date.now().toString(36)}`;
+
+            const dialed = await dialGroupCallGuest({
+              livekitUrl,
+              livekitApiKey,
+              livekitApiSecret,
+              trunkId,
+              phone: e164,
+              roomName,
+              userId: liveCtx.userId || 'owner',
+              options: {
+                participantIdentity,
+                participantName: params.name,
+                playDialtone: true,
+                ringingTimeout: 30,
+              },
+            });
+
+            log.info(
+              {
+                sessionId: liveCtx.sessionId,
+                roomName,
+                participantIdentity,
+                participantId: dialed.participantId,
+              },
+              'GROUP_CALL: dialed external SIP guest into active room'
+            );
+            return `Ringing ${params.name} now — as soon as they pick up, they'll join right into our call.`;
+          } catch (error) {
+            log.error({ error: String(error) }, 'Failed to invite participant');
+            return "I couldn't place that call. Would you like me to try again?";
           }
-
-          // Nothing consumes an INVITE_PARTICIPANT action, so no call is ever placed:
-          // say so instead of "I'm calling them now" (prod call 2026-10-14, #1415).
-          log.warn({ agentId: ctx.agentId }, 'inviteParticipant: no dialer, nothing placed');
-          return `Nothing was dialed: I can't add ${params.name} to this call by phone yet.`;
-        } catch (error) {
-          log.error({ error: String(error) }, 'Failed to invite participant');
-          return "I couldn't place that call. Would you like me to try again?";
-        }
-      },
-    });
-  },
+        },
+      })
+    ),
 };
 
 // ============================================================================
@@ -241,12 +324,107 @@ Use this when the user wants to:
 };
 
 // ============================================================================
+// REMEMBER VOICEPRINT (SINGLE-MIC MULTI-SPEAKER ENROLLMENT)
+// ============================================================================
+
+const rememberVoiceprintDef: ToolDefinition = {
+  id: 'rememberVoiceprint',
+  name: 'Remember Voiceprint',
+  description:
+    'Learn the voiceprint of someone currently speaking in the room so Ferni recognizes them on a shared mic',
+  domain: 'group-conversation',
+  tags: ['voiceprint', 'speaker', 'household', 'guest', 'room', 'diarization'],
+
+  create: (ctx: ToolContext): Tool =>
+    withLiveSessionId(ctx, (liveCtx) =>
+      llm.tool({
+        description: `Enroll the voiceprint of a person who just spoke in the room so Ferni recognizes their voice for the rest of the call.
+Use this when the user introduces someone in the room (e.g., "Hey Ferni, this is my mom", "Remember Sarah's voice", "That's my partner Alex talking").`,
+
+        parameters: z.object({
+          name: z.string().min(1).describe('Name of the person whose voice should be remembered'),
+          relationship: z
+            .string()
+            .optional()
+            .describe('Optional relationship to the user (e.g., mom, partner, friend)'),
+        }),
+
+        execute: async (params) => {
+          if (!flagOn('VOICEPRINT_ROOM_ATTRIBUTION')) {
+            return `Got it — nice to meet ${params.name}! Live voiceprint recognition isn't enabled on this line yet, so just let me know who's speaking if you trade off.`;
+          }
+          const result = await enrollRoomVoiceprintForSession(liveCtx.sessionId, {
+            name: params.name,
+            relationship: params.relationship,
+            isOwner: false,
+          });
+          if (result.enrolled) {
+            return `Nice to meet you, ${params.name}! I've got your voiceprint learned for this conversation.`;
+          }
+          if (result.reason === 'not_enough_audio') {
+            return `Have ${params.name} say a quick sentence so I can catch their voice, and I'll remember it right away.`;
+          }
+          return `Nice to meet ${params.name}! I couldn't capture a clean voice sample just yet, so have them say a few words and ask me again.`;
+        },
+      })
+    ),
+};
+
+// ============================================================================
+// PRESS PHONE KEY (IVR / DTMF KEYPAD NAVIGATION)
+// ============================================================================
+
+const pressPhoneKeyDef: ToolDefinition = {
+  id: 'pressPhoneKey',
+  name: 'Press Phone Key (DTMF)',
+  description:
+    'Send phone keypad digits (0-9, *, #) to navigate an automated IVR menu or extension',
+  domain: 'group-conversation',
+  tags: ['dtmf', 'ivr', 'keypad', 'phone', 'extension', 'menu'],
+
+  create: (ctx: ToolContext): Tool =>
+    withLiveSessionId(ctx, (liveCtx) =>
+      llm.tool({
+        description: `Send keypad tones (DTMF digits 0-9, *, #, or w for a brief pause) on the current phone call.
+Use this when an automated phone menu says "Press 1 for appointments", asks for an extension, or requests a numeric confirmation code.`,
+
+        parameters: z.object({
+          digits: z
+            .string()
+            .min(1)
+            .max(24)
+            .describe('Keypad digits to press (e.g., "2", "104#", "0")'),
+          reason: z.string().optional().describe('Why these keys are being pressed'),
+        }),
+
+        execute: async (params) => {
+          if (!flagOn('IVR_HOLD_ASSISTANT')) {
+            return 'Keypad tones are not enabled on this line yet.';
+          }
+          const res = await sendDtmfForSession(liveCtx.sessionId, params.digits);
+          if (res.sent) {
+            return `Pressed ${res.digitsSent} on the keypad.`;
+          }
+          return `Couldn't send keypad digits (${res.reason ?? 'unavailable'}).`;
+        },
+      })
+    ),
+};
+
+// ============================================================================
 // DOMAIN EXPORT
 // ============================================================================
 
 export const { getToolDefinitions, domain, definitions } = createDomainExport(
   'group-conversation',
-  [startRoundtableDef, inviteParticipantDef, endGroupConversationDef]
+  [
+    startRoundtableDef,
+    inviteParticipantDef,
+    endGroupConversationDef,
+    rememberVoiceprintDef,
+    pressPhoneKeyDef,
+    ...createChiefOfStaffToolDefinitions(llm.tool),
+  ]
 );
 
 export default getToolDefinitions;

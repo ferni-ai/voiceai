@@ -10,6 +10,7 @@
  * @module DailyChallenges
  */
 
+import { hostDayKey } from '../../utils/calendar-days.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import type { DailyChallenge, DailyChallengeType, UserDailyChallengeProgress } from './types.js';
 
@@ -199,7 +200,7 @@ const userProgress = new Map<string, Map<string, UserDailyChallengeProgress>>();
  */
 export function getDailyChallenge(date?: Date): DailyChallenge {
   const targetDate = date || new Date();
-  const dateStr = formatDate(targetDate);
+  const dateStr = hostDayKey(targetDate);
 
   // Return cached if same day
   if (todayChallengeDate === dateStr && todayChallenge) {
@@ -269,7 +270,7 @@ function selectChallengeTemplate(date: Date): ChallengeTemplate {
   }
 
   // Use date hash to select deterministically
-  const dateStr = formatDate(date);
+  const dateStr = hostDayKey(date);
   const hash = hashCode(dateStr);
   const nonReflectionTemplates = CHALLENGE_TEMPLATES.filter((t) => t.type !== 'reflection');
   const index = Math.abs(hash) % nonReflectionTemplates.length;
@@ -390,7 +391,7 @@ export function calculateUserStreak(userId: string): number {
     // Check last 30 days
     const checkDate = new Date(today);
     checkDate.setDate(checkDate.getDate() - i);
-    const challengeId = `daily-${formatDate(checkDate)}`;
+    const challengeId = `daily-${hostDayKey(checkDate)}`;
 
     const progress = userChallenges.get(challengeId);
     if (progress?.status === 'completed') {
@@ -449,10 +450,6 @@ function getDailyChallengeById(challengeId: string): DailyChallenge | null {
     return getDailyChallenge(new Date(year, month - 1, day));
   }
   return null;
-}
-
-function formatDate(date: Date): string {
-  return date.toISOString().split('T')[0];
 }
 
 function hashCode(str: string): number {

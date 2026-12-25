@@ -24,7 +24,7 @@
  * @module agents/multi-agent/specialist-tool-sets
  */
 import { flagOn, type Env } from '../../config/env-flag.js';
-import type { ToolDomain } from '../../tools/registry/types.js';
+import type { ToolDomain } from '../../tools/index.js';
 
 export function specialistToolsEnabled(env: Env = process.env): boolean {
   return flagOn('SPECIALIST_TOOLS', env);

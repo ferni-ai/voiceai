@@ -1,0 +1,5 @@
+{
+  "exported": ["AfterCallOutcomeDeps", "LIFE_OUTCOME_TASK", "recordLifeOutcomeAfterCall"],
+  "screened": ["AfterCallOutcomeDeps", "LIFE_OUTCOME_TASK", "recordLifeOutcomeAfterCall"],
+  "previouslyScreened": ["AfterCallOutcomeDeps", "LIFE_OUTCOME_TASK", "recordLifeOutcomeAfterCall"]
+}

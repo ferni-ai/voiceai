@@ -46,6 +46,7 @@ import {
   type CallPreferences,
   type OnBehalfDispatch,
 } from './on-behalf-dispatch.js';
+import { dropOldOffers, OFFER_KEEP_MS } from './call-retry-offer-store.js';
 
 const log = getLogger().child({ service: 'call-retry' });
 
@@ -314,28 +315,18 @@ function requestKeepingContext(call: OnBehalfDispatch, said: CallPreferences): O
 }
 type OnBehalfRequest = ReturnType<typeof onBehalfRequestFromDispatch>;
 
-/** Where a signed retry waits for the owner's yes, by the retry's callId (call-retry-offer.ts). */
+/** The offers' collection, under each owner's record. */
 const RETRY_OFFERS = 'call_retry_offers';
 
-/** Older offers are dropped: a days-old missed call is asked about afresh, never redialled. */
-export const OFFER_TTL_MS = 2 * 24 * 60 * 60 * 1000;
-
-/**
- * The owner's retry offers; null without Firestore. call-retry-offer.ts reads and updates them
- * through here, so this file stays the one place outreach reaches the Firestore accessor.
- */
+/** The owner's retry offers; null without Firestore. */
 export async function retryOffersOf(userId: string) {
   const { getFirestoreDb } = await import('../superhuman/firestore-utils.js');
   return getFirestoreDb()?.collection('bogle_users').doc(userId).collection(RETRY_OFFERS) ?? null;
 }
 
-/** Mark the owner's yes, in one transaction, only on an open offer (true if marked); a second yes
- * or a gone offer changes nothing. expireAt restarts at the yes. */
-export async function markOfferAccepted(
-  userId: string,
-  offerId: string,
-  now: Date
-): Promise<boolean> {
+/** Take the owner's yes, in one transaction: an open offer is deleted (true), so its signed
+ * dispatch lives on only in the scheduled retry; a second yes or a gone offer changes nothing. */
+export async function takeOffer(userId: string, offerId: string): Promise<boolean> {
   const { getFirestoreDb } = await import('../superhuman/firestore-utils.js');
   const db = getFirestoreDb();
   const offers = await retryOffersOf(userId);
@@ -344,8 +335,7 @@ export async function markOfferAccepted(
   return db.runTransaction(async (tx) => {
     const snapshot = await tx.get(offer);
     if (!snapshot.exists || snapshot.data()?.status !== 'offered') return false;
-    const expireAt = new Date(now.getTime() + OFFER_TTL_MS);
-    tx.update(offer, { status: 'accepted', acceptedAt: now, expireAt });
+    tx.delete(offer);
     return true;
   });
 }
@@ -354,14 +344,22 @@ async function offerRetry(signed: OnBehalfDispatch, now: Date): Promise<null> {
   try {
     const offers = await retryOffersOf(signed.requester.userId);
     if (!offers) throw new Error('no Firestore');
+    // Best effort: a failed cleanup never costs the owner this offer. Old offers go at the next
+    // touch, or by the TTL policy on expireAt where the database has one.
+    await dropOldOffers(offers, now).catch((error: unknown) => {
+      log.warn(
+        { code: (error as { code?: unknown } | null)?.code ?? 'none' },
+        'Old offers not dropped'
+      );
+    });
     await offers.doc(signed.callId).create({
       status: 'offered',
       contactName: signed.contact.name,
       offeredAt: now.getTime(),
       onBehalfDispatch: JSON.parse(JSON.stringify(signed)),
-      // expireAt (stored as a Timestamp) is for a Firestore TTL policy; prod has none yet (that
-      // needs the owner's OK), so reads drop offers past OFFER_TTL_MS themselves.
-      expireAt: new Date(now.getTime() + OFFER_TTL_MS),
+      // expireAt (stored as a Timestamp) is for a Firestore TTL policy; until prod has one,
+      // dropOldOffers deletes past it on every touch, and reads refuse past OFFER_TTL_MS.
+      expireAt: new Date(now.getTime() + OFFER_KEEP_MS),
     });
     log.info({ callId: signed.retryOf }, 'Offered one retry for a missed call');
   } catch (error) {

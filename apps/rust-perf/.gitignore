@@ -1,8 +1,9 @@
 # Rust build artifacts
 target/
 
-# NAPI build artifacts
+# napi bindings: fetched or built by scripts/ci/native-bindings.ts, never tracked
 *.node
+.native-hash
 # Note: index.js and index.d.ts are tracked in git (needed for Docker builds)
 
 # OS files

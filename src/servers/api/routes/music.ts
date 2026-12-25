@@ -5,6 +5,7 @@
  */
 
 import type { IncomingMessage, ServerResponse } from 'http';
+import { requireAuth } from '../../../api/auth-middleware.js';
 import * as spotifyService from '../services/spotify.js';
 
 // Spotify configuration
@@ -23,6 +24,9 @@ export async function handleMusicRoutes(
 
   // Music player status - returns info about music system readiness
   if (pathname === '/api/music/status' && method === 'GET') {
+    const auth = await requireAuth(req, res);
+    if (!auth) return true;
+
     const refreshToken = spotifyService.getRefreshToken();
     const isSpotifyConfigured = !!(SPOTIFY_CLIENT_ID && SPOTIFY_CLIENT_SECRET);
     const isSpotifyLinked = !!(refreshToken && isSpotifyConfigured);
@@ -65,6 +69,9 @@ export async function handleMusicRoutes(
 
   // Test iTunes API - search for a track
   if (pathname === '/api/music/test-itunes' && method === 'POST') {
+    const auth = await requireAuth(req, res);
+    if (!auth) return true;
+
     try {
       const testQuery = 'Beatles Yesterday';
       const response = await fetch(

@@ -24,3 +24,27 @@ export function msFromEnv(value: string | undefined, fallback: number): number {
 export function afterToolHedgeMs(env: Env = process.env): number | undefined {
   return lookupBridgeOn(env) ? msFromEnv(env.LOOKUP_BRIDGE_HEDGE_MS, 500) : undefined;
 }
+
+const DEFAULT_MIND_PACED_BUDGET_MS = 400;
+const DEFAULT_MIND_PACED_HEDGE_MS = 350;
+
+export function mindPacedSpeakingBridgeEnabled(env: Env = process.env): boolean {
+  return flagOn('MIND_PACED_SPEAKING_BRIDGE', env);
+}
+
+/**
+ * Coordinates Mind-Paced Speaking with cartesia-cascade.ts buildCascadeHedge():
+ * returns existingAfterToolMs unchanged when MIND_PACED_SPEAKING_BRIDGE is off,
+ * and caps the post-tool hedge inside the <400ms turn latency budget when on.
+ */
+export function resolveMindPacedHedgeMs(
+  env: Env = process.env,
+  existingAfterToolMs?: number
+): number | undefined {
+  if (!mindPacedSpeakingBridgeEnabled(env)) return existingAfterToolMs;
+  const budgetMs = Math.min(
+    msFromEnv(env.MIND_PACED_HEDGE_MS, DEFAULT_MIND_PACED_HEDGE_MS),
+    DEFAULT_MIND_PACED_BUDGET_MS
+  );
+  return existingAfterToolMs !== undefined ? Math.min(existingAfterToolMs, budgetMs) : budgetMs;
+}

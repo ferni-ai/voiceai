@@ -29,6 +29,7 @@ import {
   type CallerMove,
 } from './caller-move.js';
 import { playfulLine, playfulOpen, SUBSTANCE_FIRST } from './ferni-playful.js';
+import { GREETED_BACK } from './greeted-back.js';
 import { biasShapeOdds, NEUTRAL_STYLE, scaled, type StyleProfile } from './style-profile.js';
 import { stanceFor } from './turn-candor.js';
 import {
@@ -40,6 +41,7 @@ import {
 } from './troubles-talk.js';
 import { extrasFor, regexSignals, type TurnSignals } from './turn-extras.js';
 import {
+  lengthAdaptive,
   lengthLearned,
   lengthLineFor,
   substanceWords,
@@ -300,6 +302,16 @@ const FIT_THE_MOMENT =
 /** FIT_THE_MOMENT without its fixed length rule, for TURN_LENGTH=learned (the length line says it). */
 const FIT_THE_MOMENT_LEARNED = FIT_THE_MOMENT.replace(/ Most replies are .*$/, '');
 
+/**
+ * The note for a hello back (#4535) or a question about him, shared by both shape paths.
+ * A call with crisis risk is shaped as before.
+ */
+function helloOrAboutYou(sig: TurnSignals): string | undefined {
+  if (sig.greetedBack && !sig.crisisRisk) return GREETED_BACK;
+  if (sig.move === 'about_ferni' && !sig.selfBrief) return ABOUT_YOU;
+  return undefined;
+}
+
 function modelChosenShape(
   userText: string,
   rng: () => number,
@@ -316,7 +328,8 @@ function modelChosenShape(
   // 2.87 -> 2.63, replies grew 17 -> 24 words and question endings 13% -> 21%
   // (dev A/B, 15 calls per arm, judge.mjs, 2026-10-10).
   const parts = [registerFor(sig)];
-  if (move === 'about_ferni' && !sig.selfBrief) parts.push(ABOUT_YOU);
+  const opener = helloOrAboutYou(sig);
+  if (opener) parts.push(opener);
   else if (sig.answered) parts.push(TAKE_UP_ANSWER);
   else if (
     move === 'share' &&
@@ -354,7 +367,12 @@ function modelChosenShape(
   const extras = extrasFor(userText, move, 'answer', asks, rng, process.env, sig, style);
   parts.push(...extras.lines, learn.length ? FIT_THE_MOMENT_LEARNED : FIT_THE_MOMENT);
   // No longer than what they just told: carried by the learned length line when that is on.
-  const cap = sharing && telling(userText, move) ? lengthCap(userText) : 0;
+  // Under TURN_LENGTH=adaptive, keep the troubles-talk length cap strictly on real troubles so
+  // light/playful stories can breathe naturally into the 30-55 word human p75 range.
+  const cap =
+    sharing && telling(userText, move) && (!lengthAdaptive() || sig.trouble === true)
+      ? lengthCap(userText)
+      : 0;
   if (learn.length)
     parts.push(lengthLineFor(cap ? Math.min(target, cap) : target, !!sig.substance));
   else if (cap) parts.push(tellingLengthLine(cap));
@@ -394,7 +412,8 @@ export function turnShapeFor(
   // The shape goes last, nearest the reply: first, behind the register lines,
   // it was diluted (replay: 5% of replies 6 words or fewer).
   const parts = [registerFor(sig)];
-  if (move === 'about_ferni' && !sig.selfBrief) parts.push(ABOUT_YOU);
+  const opener = helloOrAboutYou(sig);
+  if (opener) parts.push(opener);
   else if (sig.answered) parts.push(TAKE_UP_ANSWER);
   // Not while they're venting: a friend stays with them instead of telling a story.
   else if (
@@ -462,9 +481,4 @@ export function rngFor(text: string): () => number {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-}
-
-/** The replay harness's entry point (scripts/humanness-eval/replay.ts). */
-export function reminderForTurn(userText: string): string {
-  return turnShapeFor(userText).reminder;
 }
