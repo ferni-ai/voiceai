@@ -67,11 +67,22 @@ const NAMES = new Set<string>([...TEAM_FIRST_NAMES, ...Object.keys(HEARD_AS)]);
 const BARE_NAME = re(`^\\W*${N}\\W*(?:please|you there)?\\W*$`);
 
 /**
+ * A pickup time or place after "get Maya": "after school", "at 3", "at the station". Only
+ * these, so a deferred ask ("after this call", "at the end of the call") and an unclear one
+ * ("after work") stay asks.
+ */
+const PICKUP_WHEN_OR_WHERE =
+  'after\\s+(?:school|practice|class|daycare|preschool|camp|soccer)' +
+  '|at\\s+(?:\\d[\\d:]*\\s*(?:[ap]m)?|noon|(?:the\\s+)?(?:station|school|airport|bus|office|daycare|gym|park))';
+
+/**
  * After "get Maya" or "grab Maya": picking someone up, fetching something for them or
- * putting them on hold, not an ask ("get Maya from school", "grab Maya her jacket").
+ * putting them on hold, not an ask ("get Maya from school", "get Maya after school",
+ * "grab Maya her jacket"). "to" stays out: "get Maya to help me" asks.
  */
 const NOT_FETCHING =
-  '(?!\\s+(?:(?:from|a|an|some|the|his|her|my|your|their|our)\\b|on\\s+hold\\b))';
+  '(?!\\s+(?:(?:from|a|an|some|the|his|her|my|your|their|our)\\b|on\\s+hold\\b|' +
+  `(?:${PICKUP_WHEN_OR_WHERE})\\b))`;
 
 /** Asking for a teammate, or planning to go to one; never in the past tense. */
 const ASKS_FOR = [
