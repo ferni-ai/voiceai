@@ -1,12 +1,5 @@
 {
-  "exported": [
-    "TurnToolsState",
-    "spokenCaptions",
-    "tapSpokenText",
-    "tapToolCalls",
-    "toolsForTurn",
-    "withTurnReminder"
-  ],
+  "exported": ["TurnToolsState", "toolsForTurn", "withTurnReminder"],
   "screened": ["TurnToolsState", "toolsForTurn", "withTurnReminder"],
   "previouslyScreened": ["TurnToolsState", "toolsForTurn", "withTurnReminder"]
 }

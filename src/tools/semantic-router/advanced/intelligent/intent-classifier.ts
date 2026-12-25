@@ -13,21 +13,17 @@
  * @module semantic-router/advanced/intelligent/intent-classifier
  */
 
-import type { RedisBackedCache } from '../../../../services/data-layer/memory-cache-manager.js';
 import { createLogger } from '../../../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'intent-classifier' });
 
-// ============================================================================
-// REDIS-BACKED CACHE (Cross-Instance Classification Sharing)
-// ============================================================================
+interface ClassificationCachePort {
+  get(key: string): ClassificationResult | undefined;
+  set(key: string, value: ClassificationResult): void;
+  clear(): void;
+}
+let redisCache: ClassificationCachePort | null = null;
 
-let redisCache: RedisBackedCache<string, ClassificationResult> | null = null;
-
-/**
- * Initialize Redis cache for intent classifications (non-blocking)
- * Enables cross-instance cache sharing for faster classification
- */
 async function initializeRedisCache(): Promise<void> {
   try {
     const { createRedisBackedCache } =

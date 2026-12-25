@@ -686,7 +686,7 @@ Respond with ONLY your greeting as plain text. No JSON. No quotes. Just speak na
     const tools = await toolsForTurn(this.session, chatCtx, toolCtx, this.turnTools);
     const { sessionId } = (this.session.userData?.services ?? {}) as { sessionId?: string };
     const model = withCutReplyCheck(this.session, async (request: llm.ChatContext, lane) => {
-      const ctx = withFrontierTurnNote(withLane(withCallerTurn(request), lane), sessionId);
+      const ctx = withLane(withFrontierTurnNote(withCallerTurn(request), sessionId), lane);
       const turn = toolsForRequest(request, tools); // UNVERIFIED_TURN_TOOLS (#3305)
       noteRequest(this.session, ctx, turn.tools); // the request as sent, for its TURN_RECEIPT
       const said = turn.reply(super.llmNode(ctx, turn.tools, modelSettings));

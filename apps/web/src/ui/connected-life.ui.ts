@@ -513,10 +513,9 @@ const styles = `
   border-color: transparent;
 }
 
-.connected-life-tab-icon svg {
-  width: 20px;
-  height: 20px;
-}
+.connected-life-tab-icon svg { width: 20px; height: 20px; }
+/* One category is not a choice: no tab bar (it showed as a bare green bar on phones) */
+.connected-life-tabs:not(:has(.connected-life-tab + .connected-life-tab)) { display: none; }
 
 /* Content */
 .connected-life-content {
@@ -561,10 +560,7 @@ const styles = `
   color: var(--color-text-secondary, #5c544a);
 }
 
-.connected-life-integration-icon svg {
-  width: 22px;
-  height: 22px;
-}
+.connected-life-integration-icon svg { width: 22px; height: 22px; }
 
 .connected-life-integration-info {
   flex: 1;
@@ -587,6 +583,9 @@ const styles = `
 
 .connected-life-integration-action {
   flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
 }
 
 .connected-life-connect-btn {
@@ -620,16 +619,14 @@ const styles = `
   margin-bottom: var(--space-1, 4px);
 }
 
-.connected-life-status svg {
-  width: 14px;
-  height: 14px;
-}
+.connected-life-status svg { width: 14px; height: 14px; }
 
 /* Mobile adjustments */
 @media (max-width: 480px) {
-  .connected-life-tab-label {
-    display: none;
-  }
+  .connected-life-tab-label { display: none; }
+  /* A status and its button go under the name, so the name keeps the width */
+  .connected-life-integration { flex-wrap: wrap; }
+  .connected-life-integration-action { flex-basis: 100%; flex-direction: row; align-items: center; justify-content: space-between; }
 }
 
 /* Dark theme */

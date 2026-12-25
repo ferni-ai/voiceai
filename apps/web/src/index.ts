@@ -5,6 +5,12 @@
  * It initializes the application when the DOM is ready.
  */
 
+// Alias deferred UMD voice-engine.js global before any service or animation module reads window.LiveKit
+if (typeof window !== 'undefined') {
+  const win = window as Window & { LivekitClient?: typeof window.LiveKit };
+  if (!win.LiveKit && win.LivekitClient) win.LiveKit = win.LivekitClient;
+}
+
 // Initialize GSAP plugins early (before any animations)
 import './utils/gsap-setup.js';
 import { isCaptionsV2Enabled } from './ui/captions/captions-flag.js';
@@ -24,6 +30,9 @@ initCalmIdleScreen();
 
 // Report a reply (store policy), during and after a call; on unless switched off.
 void import('./ui/report-reply/report-reply-entry.js').then((m) => m.initReportReply());
+
+// Show Ferni your camera or screen during a call (off by default, see ui/show-ferni).
+void import('./ui/show-ferni/show-ferni.ui.js').then((m) => m.initShowFerni());
 
 // Dev server only: ?e2e=1&gallery=overlays opens one of each overlay kind for
 // screenshot review. Production builds set import.meta.env.DEV to false, so

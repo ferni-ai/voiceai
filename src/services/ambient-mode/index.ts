@@ -83,6 +83,10 @@ import {
   evaluateNudge,
 } from './ambient-state-manager.js';
 import type { AmbientSyncRequest, AmbientPreferences, NudgeType } from './types.js';
+import {
+  feedAmbientSyncToGlobalWorkspace,
+  loadGlobalWorkspaceContinuity,
+} from '../sentient-mind/gwt-workspace-runtime.js';
 
 /**
  * Unified Ambient Mode API
@@ -91,7 +95,11 @@ export const ambientMode = {
   /**
    * Handle ambient sync from mobile app
    */
-  handleSync: handleAmbientSync,
+  handleSync: async (request: AmbientSyncRequest) => {
+    const response = await handleAmbientSync(request);
+    void feedAmbientSyncToGlobalWorkspace(request);
+    return response;
+  },
 
   /**
    * Get current ambient state for user
@@ -190,13 +198,13 @@ import type { ContextInjection } from '../../intelligence/context-builders/core/
  */
 export async function buildAmbientModeInjection(userId: string): Promise<ContextInjection | null> {
   try {
-    const context = await buildAmbientContext(userId);
+    const [context, workspaceCue] = await Promise.all([
+      buildAmbientContext(userId),
+      loadGlobalWorkspaceContinuity(userId),
+    ]);
 
-    if (!context.hasAmbientData) {
-      return null;
-    }
-
-    const content = await getAmbientContextInjection(userId);
+    const ambientContent = context.hasAmbientData ? await getAmbientContextInjection(userId) : '';
+    const content = [ambientContent, workspaceCue].filter(Boolean).join('\n\n');
     if (!content) return null;
 
     return {

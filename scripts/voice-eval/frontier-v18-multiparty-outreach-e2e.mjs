@@ -63,10 +63,14 @@ room.on(RoomEvent.TrackSubscribed, async (track, pub) => {
 });
 
 room.registerTextStreamHandler('lk.transcription', async (reader, info) => {
-  const text = (await reader.readAll()).trim();
-  if (!text) return;
-  const who = info.identity === room.localParticipant?.identity ? 'user' : 'agent';
-  events.push({ t: now(), who, from: info.identity, text });
+  try {
+    const text = (await reader.readAll()).trim();
+    if (!text) return;
+    const who = info.identity === room.localParticipant?.identity ? 'user' : 'agent';
+    events.push({ t: now(), who, from: info.identity, text });
+  } catch {
+    // Ignore stream aborts when room disconnects at end of probe
+  }
 });
 
 await room.connect(url, token);
@@ -143,15 +147,11 @@ const outreachPayload = JSON.stringify({
   outcome: 'She confirmed dinner at 7 PM and asked you to bring dessert.',
   timestamp: new Date().toISOString(),
 });
-execFileSync('lk', [
-  'room',
-  'send-data',
-  '--project',
-  'ferni-dev',
-  '--room',
-  roomName,
-  outreachPayload,
-]);
+execFileSync(
+  'lk',
+  ['room', 'send-data', '--project', 'ferni-dev', '--room', roomName, outreachPayload],
+  { env: { ...process.env, LIVEKIT_LEGACY_AUTH: '1' } }
+);
 const outreachReplyStartedAt = await waitAgentReplyAfter(beforeOutreach, 15000);
 const outreachNarrationDelayMs =
   outreachReplyStartedAt !== null ? outreachReplyStartedAt - outreachSentAt : null;

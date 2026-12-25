@@ -248,12 +248,3 @@ export interface IRelationalMemory {
   // Maintenance
   cleanup(): void;
 }
-
-// ============================================================================
-// DI TOKEN
-// ============================================================================
-
-/**
- * DI token for Relational Memory
- */
-export const RelationalMemoryToken = Symbol('RelationalMemory');

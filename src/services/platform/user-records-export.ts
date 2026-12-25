@@ -118,6 +118,8 @@ export const EXPORTED_STORES: Readonly<Record<string, readonly string[]>> = {
     'planning_coordination',
     'pre_briefings',
     'predictive_ml',
+    // what Ferni pondered and inferred about them, and their feedback on it (ponder-user.ts, llm-deep-analysis.ts)
+    'predictive_intelligence',
     'preferences',
     'proactive_insights',
     'promoted_entities',
@@ -189,6 +191,7 @@ export const EXPORTED_STORES: Readonly<Record<string, readonly string[]>> = {
 /** Sub-collections of each doc in an exported store, exported as "<label>/(any id)/<sub>" (the ledger's event log) */
 export const NESTED_STORES: Readonly<Record<string, readonly string[]>> = {
   'bogle_users/{uid}/activity': ['events'],
+  'bogle_users/{uid}/predictive_intelligence': ['feedback'],
 };
 
 /** Stores that exist under a person's record and are withheld on purpose, with why */
@@ -238,6 +241,7 @@ export const KNOWN_USER_STORES: readonly string[] = [
   'bogle_users/{uid}/team_insights', // Team Insights
   'bogle_users/{uid}/wellbeing_snapshots', // How You're Feeling
   'bogle_users/{uid}/mind_model', // what Ferni understands about them (THEORY_OF_MIND)
+  'bogle_users/{uid}/predictive_intelligence', // what Ferni pondered (What I Know) and inferred
   'bogle_users/{uid}/activity', // the activity ledger (ACTIVITY_LEDGER)
   'bogle_users/{uid}/facts', // bi-temporal facts (MEMORY_FACTS)
   'bogle_users/{uid}/person_model', // the call sheet (PERSON_MODEL)
@@ -416,9 +420,10 @@ export async function exportUserRecords(
       where: store.where,
       onPage: (n) => onPage?.(store.label, n),
     });
-    for (const sub of NESTED_STORES[store.label] ?? []) {
-      stores.push(...docs.map((d) => nested(store, d.id, sub)));
-    }
+    // Listed as the count lists them: a parent that was never written still holds its subs
+    const subs = NESTED_STORES[store.label] ?? [];
+    const ids = subs.length > 0 ? await reader.listDocIds(store.path) : [];
+    for (const sub of subs) stores.push(...ids.map((id) => nested(store, id, sub)));
     const rows = docs.map((d) => ({
       id: d.id,
       ...(plain(store, d) as Record<string, Plain>),

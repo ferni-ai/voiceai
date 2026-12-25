@@ -17,6 +17,7 @@
 
 import { voice } from '@livekit/agents';
 import { getLogger } from '../../utils/safe-logger.js';
+import { errorFields } from '../../utils/error-class.js';
 // E2E Latency tracking - diagnose OpenAI vs TTS vs our code
 import {
   markLLMRequestSent,
@@ -422,7 +423,7 @@ export async function generateReply(
       await new Promise((resolve) => setTimeout(resolve, 500));
     } catch (interruptErr) {
       log.debug(
-        { error: String(interruptErr) },
+        errorFields(interruptErr),
         'Active response interrupt failed (non-critical, continuing anyway)'
       );
     }
@@ -478,7 +479,7 @@ export async function generateReply(
       await new Promise((resolve) => setTimeout(resolve, INTERRUPT_GRACE_PERIOD_MS));
     } catch (interruptErr) {
       log.debug(
-        { error: String(interruptErr) },
+        errorFields(interruptErr),
         'Low-priority interrupt failed (non-critical, continuing anyway)'
       );
     }
@@ -612,7 +613,7 @@ export async function generateReply(
             '🛑 [GATEWAY] Session interrupted on timeout (no speech started)'
           );
         } catch (interruptErr) {
-          log.debug({ error: String(interruptErr) }, 'Session interrupt failed (non-critical)');
+          log.debug(errorFields(interruptErr), 'Session interrupt failed (non-critical)');
         }
         reject(new Error(`Gateway timeout (${effectiveTimeoutMs}ms)`));
       }, effectiveTimeoutMs);
@@ -651,7 +652,7 @@ export async function generateReply(
         // Attach catch handler to prevent unhandled rejection when our timeout wins the race
         handle.waitForPlayout().catch((err: Error) => {
           log.debug(
-            { error: err.message, context },
+            { ...errorFields(err), context },
             '🔇 [GATEWAY] Swallowed dangling playout rejection'
           );
         });
@@ -680,7 +681,7 @@ export async function generateReply(
     // Attach catch handler to replyPromise too
     replyPromise.catch((err: Error) => {
       log.debug(
-        { error: err.message, context },
+        { ...errorFields(err), context },
         '🔇 [GATEWAY] Swallowed dangling generateReply rejection'
       );
     });
@@ -787,7 +788,7 @@ export async function generateReply(
     // These occur when the old agent's operations try to run after handoff completes
     if (errorDetails.errorType === 'session_draining') {
       log.debug(
-        { sessionId, context, error: errorMessage, latencyMs },
+        { sessionId, context, ...errorFields(error), latencyMs },
         '🔄 [GATEWAY] Session draining (post-handoff) - skipping gracefully'
       );
       // Reset failure count for this session - it's not a real failure
@@ -839,19 +840,13 @@ export async function generateReply(
     const logData = {
       sessionId,
       context,
-      error: errorMessage,
+      ...errorFields(error),
       ...errorDetails,
       consecutiveFailures: state.consecutiveFailures,
       latencyMs,
       priority,
-      stackPreview:
-        priority === 'low'
-          ? undefined
-          : error instanceof Error
-            ? error.stack?.slice(0, 500)
-            : undefined,
     };
-    const logMessage = `${priority === 'low' ? '⏭️' : '🚨'} [GATEWAY] Gemini ${priority === 'low' ? 'low-priority skip' : 'error'}: ${errorDetails.errorType} - ${errorMessage.slice(0, 100)}`;
+    const logMessage = `${priority === 'low' ? '⏭️' : '🚨'} [GATEWAY] Gemini ${priority === 'low' ? 'low-priority skip' : 'error'}: ${errorDetails.errorType}`;
 
     // FIX: Use debug level for low-priority failures (backchannels) - they're optional
     if (priority === 'low') {
@@ -888,7 +883,7 @@ export async function generateReply(
           }
         })
         .catch((err) => {
-          log.error({ error: String(err) }, 'Proactive reconnection failed');
+          log.error(errorFields(err), 'Proactive reconnection failed');
         });
     }
 
@@ -907,7 +902,7 @@ export async function generateReply(
 
       // Fire-and-forget graceful exit (don't block return)
       triggerGracefulExit(sessionId).catch((err) => {
-        log.error({ error: String(err) }, 'Graceful exit failed');
+        log.error(errorFields(err), 'Graceful exit failed');
       });
 
       return {
@@ -922,7 +917,7 @@ export async function generateReply(
     if (state.circuitBreakerOpenedAt !== undefined && state.consecutiveFailures >= 3) {
       state.circuitBreakerOpenedAt = Date.now(); // Restart the timer
       log.warn(
-        { sessionId, context, error: errorMessage, latencyMs },
+        { sessionId, context, ...errorFields(error), latencyMs },
         '⚡ [GATEWAY] Half-open test call failed - circuit breaker re-OPEN'
       );
     } else {
@@ -930,7 +925,7 @@ export async function generateReply(
         {
           sessionId,
           context,
-          error: errorMessage,
+          ...errorFields(error),
           consecutiveFailures: state.consecutiveFailures,
           latencyMs,
         },
@@ -1084,7 +1079,7 @@ export async function prewarmSession(
             log.debug({ sessionId }, '🛑 [GATEWAY] Prewarm handle interrupted on timeout');
           } catch (interruptErr) {
             log.debug(
-              { error: String(interruptErr) },
+              errorFields(interruptErr),
               '🔇 [GATEWAY] Prewarm interrupt failed (non-critical)'
             );
           }
@@ -1110,7 +1105,7 @@ export async function prewarmSession(
 
     // Attach catch handler to prevent unhandled rejection
     prewarmPromise.catch((err: Error) => {
-      log.debug({ error: err.message }, '🔇 [GATEWAY] Swallowed prewarm rejection');
+      log.debug(errorFields(err), '🔇 [GATEWAY] Swallowed prewarm rejection');
     });
 
     await Promise.race([prewarmPromise, timeoutPromise]);
@@ -1150,11 +1145,11 @@ export async function prewarmSession(
       // Timeout is expected when connection is slow - mark session ready for lazy connection
       markSessionReady(sessionId);
       log.info(
-        { sessionId, durationMs: Date.now() - startTime, error: errorMsg },
+        { sessionId, durationMs: Date.now() - startTime, ...errorFields(error) },
         '⚠️ [GATEWAY] Prewarm timeout - session marked ready for lazy connection'
       );
     } else {
-      log.warn({ sessionId, error: errorMsg }, '⚠️ [GATEWAY] Prewarm failed');
+      log.warn({ sessionId, ...errorFields(error) }, '⚠️ [GATEWAY] Prewarm failed');
     }
     return false;
   }
@@ -1182,6 +1177,6 @@ export function prewarmSessionAsync(session: voice.AgentSession, sessionId: stri
       }
     })
     .catch((err) => {
-      log.debug({ error: String(err) }, '🔇 [GATEWAY] Async prewarm error');
+      log.debug(errorFields(err), '🔇 [GATEWAY] Async prewarm error');
     });
 }

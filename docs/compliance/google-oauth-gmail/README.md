@@ -16,7 +16,7 @@ Files here:
 - [scope-justification.md](scope-justification.md): the text for the scope-justification field
 - [limited-use-disclosure.md](limited-use-disclosure.md): the privacy-policy change (PR #730, held for Seth)
 - [demo-video-script.md](demo-video-script.md): the required YouTube video, shot by shot
-- [casa-tier2-prep.md](casa-tier2-prep.md): Phase B security assessment prep (separate PR)
+- `casa-tier2-prep.md` (internal compliance prep): Phase B security assessment prep (separate PR)
 
 ## Where our OAuth lives (from the code)
 
@@ -89,7 +89,7 @@ and [security assessment](https://support.google.com/cloud/answer/13465431).
 - There is no official exemption that applies to us: the exemptions are personal use, internal Workspace apps and
   similar.
 
-Prep and likely gaps: [casa-tier2-prep.md](casa-tier2-prep.md).
+Prep and likely gaps: `casa-tier2-prep.md` (internal compliance prep).
 
 ## Timeline (honest estimate)
 

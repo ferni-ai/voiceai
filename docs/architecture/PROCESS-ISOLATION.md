@@ -312,12 +312,11 @@ gcloud scheduler jobs create http intelligence-batch-processor \
   --location=us-central1
 ```
 
-### Enable Pub/Sub
+### Event Queue
 
-```bash
-# Set environment variable
-INTELLIGENCE_PUBSUB_ENABLED=true
-```
+The voice agent queues events in the Firestore `intelligence_queue` collection
+(`publishIntelligenceEvent` in `src/services/communication/intelligence-publisher.ts`), and
+only when `INTELLIGENCE_QUEUE=on`. There is no Pub/Sub path.
 
 ---
 

@@ -5,7 +5,7 @@
  */
 
 import type { IncomingMessage, ServerResponse } from 'http';
-import type { AgentManifest, ToolManifest } from '../../marketplace/schema/types.js';
+import type { AgentManifest, ToolManifest } from '../../marketplace/index.js';
 import { getSubscriptionInfo } from '../../services/billing/stripe-subscription.js';
 import type { SubscriptionTier } from '../../types/subscription.js';
 import { createLogger } from '../../utils/safe-logger.js';
@@ -87,7 +87,8 @@ export async function requirePublisher(
   req: IncomingMessage,
   res: ServerResponse
 ): Promise<PublisherSession | null> {
-  if (rateLimit(req, res, { maxRequests: 60, windowMs: 60_000, keyPrefix: 'publisher' })) return null;
+  if (rateLimit(req, res, { maxRequests: 60, windowMs: 60_000, keyPrefix: 'publisher' }))
+    return null;
   const header = req.headers.authorization;
   const token = header?.startsWith('Bearer ') ? header.slice(7).trim() : '';
   try {

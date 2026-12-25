@@ -24,7 +24,37 @@ const stub = vi.hoisted(() => ({
   /** The classifier never answers: classifyCrisis's deadline aborts it and resolves no verdict. */
   hang: false,
   calls: { generate: 0, adjudicate: 0, grounded: 0 },
+  /** Per reply: whether the claim guard got a marked request, and whether disfluency passed it. */
+  seen: { guardMarked: [] as boolean[], disfluencyPassed: [] as boolean[] },
 }));
+// The real claim guard and disfluency wrapper, watched: what llmNode hands each of them.
+vi.mock('../action-claim-guard.js', async (load) => {
+  const real = await load<typeof import('../action-claim-guard.js')>();
+  const { mainLaneRequired } = await import('../../model-provider/lane-request.js');
+  return {
+    ...real,
+    withActionClaimCheck: (...args: Parameters<typeof real.withActionClaimCheck>) => {
+      stub.seen.guardMarked.push(mainLaneRequired(args[1]));
+      return real.withActionClaimCheck(...args);
+    },
+  };
+});
+vi.mock('../../multi-agent/sonic-micro-disfluency.js', async (load) => {
+  const real = await load<typeof import('../../multi-agent/sonic-micro-disfluency.js')>();
+  return {
+    ...real,
+    withSonicMicroDisfluency: <T>(
+      stream: T,
+      ...rest: Parameters<typeof real.withSonicMicroDisfluency> extends [unknown, ...infer R]
+        ? R
+        : never
+    ): T => {
+      const out = real.withSonicMicroDisfluency(stream, ...rest);
+      stub.seen.disfluencyPassed.push(out === stream);
+      return out;
+    },
+  };
+});
 vi.mock('../crisis-gate.js', async (load) => {
   const real = await load<typeof import('../crisis-gate.js')>();
   const generate: CrisisGenerateFn = (_prompt, _content, signal) => {
@@ -64,6 +94,11 @@ import {
 import { resetCrisisClassifierCache } from '../../../services/safety/crisis-classifier.js';
 import { resetCallRiskSnapshots } from '../../../services/safety/crisis-lone-imminent.js';
 import { checkin } from '../../../services/safety/index.js';
+import { recordSessionProsodySubtext } from '../../multi-agent/audio-prosody-subtext.js';
+import {
+  recordSessionAssistantUpdate,
+  setSessionRhythmCue,
+} from '../../multi-agent/frontier-voice-runtime.js';
 import { FastLaneLLM, routeOf } from '../../model-provider/fast-lane.js';
 import { HedgedLLM } from '../../model-provider/hedged-llm.js';
 import { withLane } from '../../model-provider/lane-request.js';
@@ -213,6 +248,7 @@ beforeEach(() => {
   stub.verdict = '{"risk":"none","subject":"self"}';
   stub.hang = false;
   stub.calls = { generate: 0, adjudicate: 0, grounded: 0 };
+  stub.seen = { guardMarked: [], disfluencyPassed: [] };
   fetches = 0;
   vi.stubGlobal('fetch', async () => {
     fetches++;
@@ -348,6 +384,73 @@ describe('the lane over time and for ordinary turns (fast lane on)', () => {
     expect(c.order).toEqual(['flash']);
     expect(said).toBe('flash');
     expect(receipt.prompt.lane).toEqual({ lane: 'fast', reason: 'chat' });
+  });
+});
+
+/**
+ * A frontier note (caller-turn.ts withFrontierTurnNote) sends a copy of the request. The mark is
+ * kept by object (lane-request.ts), so it must be on the copy that is sent, or the router, the
+ * claim guard and the disfluency wrapper all read an unmarked crisis turn.
+ */
+describe('a frontier note copies the request', () => {
+  beforeEach(() => useEnv(DEFAULTS));
+
+  /** Notes a frontier source leaves for the call's next request, each read once or kept. */
+  const NOTES = {
+    'rhythm cue': (id: string) => setSessionRhythmCue(id, 'short turns, keep it brief'),
+    'prosody subtext': (id: string) => recordSessionProsodySubtext(id, 'voice sounds flat'),
+    'live assistant update': (id: string) => recordSessionAssistantUpdate(id, 'the text was sent'),
+  } as const;
+
+  /** The request the main stub got carried a developer note: the copy really happened. */
+  const carriedNote = (request: llm.ChatContext | undefined): boolean =>
+    !!request?.items.some((i) => i.type === 'message' && i.role === 'developer');
+
+  it.each(Object.keys(NOTES) as Array<keyof typeof NOTES>)(
+    'R11 a guided turn with a %s goes to the main model, reason crisis',
+    async (note) => {
+      stub.verdict = CRISIS_VERDICT;
+      const c = startCall({ fastLane: true });
+      NOTES[note](c.sessionId);
+      const { receipt } = await c.turn(GUIDED);
+      expect(c.order).toEqual(['main']);
+      expect(c.flash.requests).toHaveLength(0);
+      expect(carriedNote(c.main.requests[0])).toBe(true);
+      expect(routeOf(c.main.requests[0])).toEqual({ lane: 'main', reason: 'crisis' });
+      expect(receipt.prompt.lane).toEqual({ lane: 'main', reason: 'crisis' });
+    }
+  );
+
+  // R12/R13 run with the fast lane off, so the router cannot decide them: only the reader can.
+  it('R12 the claim guard gets the marked request when a note copied it', async () => {
+    stub.verdict = CRISIS_VERDICT;
+    const c = startCall({ fastLane: false });
+    NOTES['rhythm cue'](c.sessionId);
+    await c.turn(GUIDED);
+    expect(carriedNote(c.main.requests[0])).toBe(true);
+    expect(stub.seen.guardMarked).toEqual([true]);
+  });
+
+  it('R13 with SONIC_MICRO_DISFLUENCY on, a marked request a note copied passes through unchanged', async () => {
+    vi.stubEnv('SONIC_MICRO_DISFLUENCY', 'on');
+    const c = startCall({ fastLane: false });
+    noteCrisisRisk(c.sessionId); // risk on the call: the gate marks a chat-sounding turn
+    NOTES['rhythm cue'](c.sessionId);
+    await c.turn(CHAT);
+    expect(carriedNote(c.main.requests[0])).toBe(true);
+    expect(stub.seen.disfluencyPassed).toEqual([true]);
+  });
+
+  it('R14 control: a chat turn with no risk and a note still goes fast, and disfluency shapes it', async () => {
+    vi.stubEnv('SONIC_MICRO_DISFLUENCY', 'on');
+    const c = startCall({ fastLane: true });
+    NOTES['rhythm cue'](c.sessionId);
+    const { receipt } = await c.turn(CHAT);
+    expect(c.order).toEqual(['flash']);
+    expect(carriedNote(c.flash.requests[0])).toBe(true);
+    expect(receipt.prompt.lane).toEqual({ lane: 'fast', reason: 'chat' });
+    expect(stub.seen.guardMarked).toEqual([false]);
+    expect(stub.seen.disfluencyPassed).toEqual([false]);
   });
 });
 

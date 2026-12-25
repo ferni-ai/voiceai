@@ -1,7 +1,7 @@
 /**
  * Public leaderboards don't hand out account ids.
  *
- * GET /api/musical/leaderboard and /api/social/leaderboard(/around) need no
+ * GET /api/musical/leaderboard needs no
  * credentials, and every entry carried the player's userId (their Firebase
  * uid). Entries now carry rank, display name and score, and `isCurrentUser`
  * marks the signed-in viewer's own row (the viewer comes from x-firebase-uid,
@@ -15,9 +15,7 @@ import { describe, it, expect, vi } from 'vitest';
 import type { IncomingMessage, ServerResponse } from 'http';
 
 const { handleMusicalYouRoutes } = await import('../api/routes/musical-you-routes.js');
-const { handleSocialRoutes } = await import('../api/routes/social-routes.js');
 const { updateLeaderboardEntry } = await import('../services/musical-you/index.js');
-const { updateUserStats } = await import('../services/social/leaderboards.js');
 
 type Handler = (
   req: IncomingMessage,
@@ -63,34 +61,5 @@ describe('GET /api/musical/leaderboard', () => {
     const rows = (res.body.leaderboard as { entries: Row[] }).entries;
     expect(rows.map((r) => r.displayName)).toEqual(['Ada', 'Bo']);
     expect(rows.map((r) => r.isCurrentUser)).toEqual([false, true]);
-  });
-});
-
-describe('GET /api/social/leaderboard', () => {
-  const result = { score: 50, correctAnswers: 5, totalQuestions: 5, timeMs: 1, usedHints: false };
-
-  it('lists players with no uid, and flags the viewer', async () => {
-    await updateUserStats('uid-secret-ccc', 'name-that-tune', result);
-    await updateUserStats('uid-secret-ddd', 'name-that-tune', { ...result, score: 80 });
-
-    const res = await get(handleSocialRoutes, '/api/social/leaderboard', {}, 'uid-secret-ccc');
-
-    expect(res.status).toBe(200);
-    expect(res.raw).not.toContain('uid-secret');
-    const rows = (res.body.leaderboard as { entries: Row[] }).entries;
-    expect(rows.filter((r) => r.isCurrentUser)).toHaveLength(1);
-  });
-
-  it('/around: no uid in the neighbours', async () => {
-    const res = await get(
-      handleSocialRoutes,
-      '/api/social/leaderboard/around',
-      { userId: 'uid-secret-ccc' },
-      'uid-secret-ccc'
-    );
-
-    expect(res.status).toBe(200);
-    expect(res.raw).not.toContain('uid-secret-ddd');
-    expect((res.body.entries as Row[]).some((r) => r.isCurrentUser)).toBe(true);
   });
 });

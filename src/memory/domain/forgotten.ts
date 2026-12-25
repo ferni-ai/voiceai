@@ -9,7 +9,7 @@
  * @module memory/domain/forgotten
  */
 import { contactNumberRuns, foldContactText } from './contact-data.js';
-import { foldedWords, legacyForgetTokens, stem } from './forget-tokens.js';
+import { foldedWords, holdsWord, isJoinedWord, legacyForgetTokens, stem } from './forget-tokens.js';
 
 /** Words too common to say what a memory is about (recall's content words share them). */
 export const STOPWORDS = new Set(
@@ -27,7 +27,7 @@ const FORGET_FILLER = new Set(
 
 /**
  * The words of a forget request or a memory, for matching one to the other:
- * lower case, two letters or more ("my ex"), plural "s" dropped, stopwords
+ * lower case, in any script, two letters or more ("my ex"), plural "s" dropped, stopwords
  * and filler left out, and a number written with spaces or dashes kept as
  * one ("555-123-4567" = "5551234567").
  */
@@ -36,7 +36,8 @@ export function forgetTokens(text: string): string[] {
   return [...new Set(out)];
 }
 
-const isTopicWord = (w: string) => w.length >= 2 && !STOPWORDS.has(w) && !FORGET_FILLER.has(w);
+const isTopicWord = (w: string) =>
+  (w.length >= 2 || isJoinedWord(w)) && !STOPWORDS.has(w) && !FORGET_FILLER.has(w);
 
 function topicWords(text: string): Array<{ word: string; plain: boolean }> {
   return foldedWords(text).filter((w) => isTopicWord(w.word));
@@ -51,7 +52,7 @@ export function storedTopic(topic: string): string {
   const words = topic.match(/\S+/g) ?? [];
   return words
     .filter((w) => topicWords(w).length > 0)
-    .map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''))
+    .map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu, ''))
     .join(' ');
 }
 
@@ -81,7 +82,7 @@ export function isForgotten(text: string, topics: readonly string[]): boolean {
   return topics.some((t) => {
     const want = forgetTokens(t);
     if (want.length > 0) {
-      if (want.every((w) => words.has(w))) return true;
+      if (want.every((w) => holdsWord(words, w))) return true;
       if (want.length > 1 && want.length <= 3 && words.has(stem(want.join('')))) return true;
     }
     // A topic stored by the tokenizer before 2026-10-11 ("zo" for "Zoë",
@@ -116,7 +117,7 @@ export function isForgottenPassage(text: string, topics: readonly string[]): boo
         ({ raw, tokens }) =>
           (/^\d{4,}$/.test(raw) || raw.length >= 5) &&
           tokens.length > 0 &&
-          tokens.every((w) => words.has(w))
+          tokens.every((w) => holdsWord(words, w))
       )
   );
 }

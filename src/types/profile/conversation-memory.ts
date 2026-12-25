@@ -1,33 +1,11 @@
-import type { InsideJokeRef } from './inside-joke.js';
 /**
  * Conversation Memory Aggregate
  *
  * Memory of past conversations, summaries, and follow-ups.
  */
 
-// ============================================================================
-// TYPES
-// ============================================================================
-
-/**
- * Conversation summary for long-term memory
- */
-export interface ConversationSummary {
-  id: string;
-  sessionId: string;
-  timestamp: Date;
-  duration: number;
-  turnCount: number;
-  mainTopics: string[];
-  keyPoints: string[];
-  emotionalArc: string;
-  decisionsReached?: string[];
-  questionsRemaining?: string[];
-  followUpItems?: string[];
-  /** Bits that were genuinely funny between the caller and Ferni in this call. */
-  insideJokes?: InsideJokeRef[];
-  embedding?: number[];
-}
+import type { ConversationSummary } from './shared-core-types.js';
+export type { ConversationSummary };
 
 /**
  * Pending follow-up item

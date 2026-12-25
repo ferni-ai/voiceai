@@ -126,15 +126,24 @@ export default {
 export { forgetGeneration, forgottenInProcess, forgottenTopicsOrNull, setForgetOpenLoopsPort, worldFactText, type ForgetOpenLoopsPort } from './recall/forget.js'; // prettier-ignore
 export { aboutForgotten, callStartPassageCheck, forgetCheckOrClosed, forgetEveryReaderEnabled, forgetFreshReadEnabled, forgottenCheck, forgottenPassageCheck, forgottenPassageWithin, forgottenWithin, keepRemembered, profileForCaller, remembered, type ForgottenCheck } from './recall/forget-every-reader.js'; // prettier-ignore
 export { isPersonaSubject } from './entity-hygiene.js';
+export { createFactCopies, type FactCopies } from './writer/fact-copies.js';
 export { dualWriteFacts, mapDynamicFact, mapWorldFact, type DualWriteDeps } from './writer/facts-dual-write.js'; // prettier-ignore
 export { CALLER_PROVENANCE, contentWords, forgetTokens } from './recall/session-recall.js';
 export { formatRecall, isForgotten, isForgottenPassage, loadRecallSnapshot, recallForTurn, undisputed, type RecallFact } from './recall/session-recall.js'; // prettier-ignore
 export { containsContactData, contactNumberRuns, foldContactText } from './domain/contact-data.js';
 export { peopleOf } from './recall/people.js';
+export { turnLimits } from './recall/asked-recall.js';
+export { recallIndexFor, type RecallIndexDeps } from './recall/recall-index.js';
+export { createSaidRecall, recallEveryCallEnabled } from './recall/said-recall.js';
+export type { SaidStore } from './ports/said-store.js';
+export { firestoreSaidStore } from './adapters/firestore/said-store.js';
+export { firestoreFactVectorStore } from './adapters/firestore/fact-vector-store.js';
+export { FACT_DOC_ID } from './recall/one-store-vectors.js';
+export { oneStoreWholeRecallOn, WHOLE_STORE_FACTS } from './recall/one-store-reader.js';
 export { recallRecentJournalHighlights, searchJournalEntries } from './recall/journal-recall.js';
 export { isSensitiveThread } from './recall/sensitive.js';
 export * from './recall/opener-claim.js'; // and the call's proactive budget (PROACTIVE_BUDGET)
-export { couldBePerson, keepLetters, nameAsSaid, nameTokens, OWNER_LEAD, personKey, placeAfter, properNameAsSaid, relationWordNearest, relationWords } from './domain/index.js'; // prettier-ignore
+export { couldBePerson, isStandInSubject, isSubjectNamed, keepLetters, nameAsSaid, nameTokens, OWNER_LEAD, personKey, placeAfter, properNameAsSaid, relationOf, relationWordNearest, relationWords } from './domain/index.js'; // prettier-ignore
 export {
   firestoreOntologyEntityStore,
   firestoreOntologyGraphStore,

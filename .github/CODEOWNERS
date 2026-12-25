@@ -74,7 +74,9 @@
 /src/agents/multi-agent/call-news-opener.ts @sethdford
 /src/agents/multi-agent/early-goodbye-call.ts @sethdford
 /src/agents/multi-agent/family-table.ts @sethdford
+/src/agents/multi-agent/frontier-v5-frame-hub.ts @sethdford
 /src/agents/multi-agent/handoff-failed-say-so.ts @sethdford
+/src/agents/multi-agent/live-vision-context.ts @sethdford
 /src/agents/multi-agent/recall-note.ts @sethdford
 /src/agents/multi-agent/turn-intelligence.ts @sethdford
 /src/agents/personas/action-claim-guard.ts @sethdford
@@ -82,6 +84,7 @@
 /src/agents/personas/emergency-claim.ts @sethdford
 /src/agents/personas/emergency-correction.ts @sethdford
 /src/agents/personas/ferni-agent.ts @sethdford
+/src/agents/personas/frontier-turn-directive.ts @sethdford
 /src/agents/personas/grounded-addresses.ts @sethdford
 /src/agents/personas/honest-line.ts @sethdford
 /src/agents/personas/late-words.ts @sethdford
@@ -140,6 +143,7 @@
 /src/services/superhuman/validation/benchmark-runner.ts @sethdford
 /src/services/wellbeing-tracking/after-call.ts @sethdford
 /src/services/outcomes/after-call-outcome.ts @sethdford
+/src/services/outcomes/check-in-ledger.ts @sethdford
 /src/services/wellbeing-tracking/early-warning.ts @sethdford
 /src/services/wellbeing-tracking/warning-injection.ts @sethdford
 /src/speech/adaptive-ssml/heavy-moment.ts @sethdford
@@ -194,6 +198,7 @@
 /src/agents/personas/phrase-loops-safety.generated.ts @sethdford
 /src/agents/personas/repair-check.ts @sethdford
 /src/agents/personas/turn-request.ts @sethdford
+/src/agents/personas/turn-request-tools.ts @sethdford
 /src/agents/processors/ftis-turn-result.ts @sethdford
 /src/agents/processors/live-superhuman-injections.ts @sethdford
 /src/agents/processors/live-superhuman-writes.ts @sethdford
@@ -263,6 +268,7 @@
 /src/services/session/after-call-tasks.ts @sethdford
 /src/services/session/session-lifecycle-hooks.ts @sethdford
 /src/services/session/session-manager.ts @sethdford
+/src/services/session/turn-saver.ts @sethdford
 /src/services/stores/booking-prefs-store.ts @sethdford
 /src/services/superhuman/commitment-keeper.ts @sethdford
 /src/services/superhuman/emotional-first-aid.ts @sethdford
@@ -291,6 +297,10 @@
 /src/tools/handoff/transfer-aliases.ts @sethdford
 /src/utils/phrase-match.ts @sethdford
 /src/utils/write-hold.ts @sethdford
+/src/agents/multi-agent/beyond-frontier-human-behaviors.ts @sethdford
+/src/agents/multi-agent/human-delight-engine.ts @sethdford
+/src/services/sentient-calibration/calibration-store.ts @sethdford
+/src/services/sentient-loop/closed-loop-orchestrator.ts @sethdford
 /scripts/crisis-eval/** @sethdford
 /apps/**/*crisis* @sethdford
 /apps/**/*Crisis* @sethdford

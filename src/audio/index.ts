@@ -138,7 +138,6 @@ export {
   getRandomAmbientTrack,
   getSessionCallbackPhrase,
   isAmbientMusicEnabled,
-  playAmbientMusic,
   stopAmbientMusic,
 } from './ambient-music.js';
 

@@ -26,6 +26,7 @@ vi.mock('../../../utils/safe-logger.js', async (importOriginal) => {
 });
 vi.mock('../caller-card/wiring.js', () => ({
   callerCardPorts: () => ({
+    cantHave: async () => [],
     home: async () => {
       store.homeReads++;
       return { place: 'Maplewood', source: 'preferences' };
