@@ -78,6 +78,8 @@ export { checkin, holdsCheckinWords } from './crisis-timeout-checkin.js';
 export { nextTurnRead } from './crisis-turn-read-arrival.js';
 // CRISIS_GUIDED_LINE_FLOOR: a crisis guide's reply always names its line
 export { guideLineOf, withGuidedLine, type GuideLine } from './crisis-guided-line-floor.js';
+// CRISIS_LINE_OWED_AFTER_CUT: a crisis line a barge-in cut is said on the next reply.
+export { forgetOwedLine, noteHeardReply, payingOwedLine } from './crisis-line-owed.js';
 // A voice turn the patterns answer with the 988 script still asks it (crisis-script-imminent.ts).
 export {
   resolveCrisisClassifierTimeoutMs,
