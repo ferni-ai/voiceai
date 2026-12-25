@@ -17,6 +17,7 @@ let homeReads = 0;
 const ports = {
   ...callerCardPorts(services),
   cantHave: async () => [],
+  people: async () => [],
   home: async () => {
     homeReads++;
     return { place: 'Maplewood', source: 'preferences' as const };

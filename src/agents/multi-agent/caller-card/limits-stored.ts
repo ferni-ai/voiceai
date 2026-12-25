@@ -9,14 +9,15 @@ import { flagOn } from '../../../config/env-flag.js';
 import { cantHaveLines } from '../../../memory/domain/index.js';
 import { isPersonaSubject } from '../../../memory/index.js';
 import { getFirestoreDb } from '../../../utils/firestore-utils.js';
-import { firestoreRecallStore } from '../recall-firestore-store.js';
+
+export type StoredFact = Record<string, unknown>;
 
 /** When a stored fact was extracted, 0 when unknown: newest first is b - a. */
 export const extractedMs = (f: { extractedAt?: unknown }): number =>
   Date.parse(String(f.extractedAt)) || 0;
 
 /** Not replaced, forgotten, corrected or over ("was vegan until spring"). */
-const stillTrue = (f: Record<string, unknown>): boolean =>
+export const stillTrue = (f: StoredFact): boolean =>
   f.validityState !== 'past' && ![f.supersededAt, f.forgottenAt, f.correctedAt].some(Boolean);
 
 /** Keys the extractors give an allergy or a food rule: found however old (Firestore: 30 at most). */
@@ -32,7 +33,10 @@ const MAX_LIMITS = 6;
 
 /** Their live facts that say what someone can't have, newest first: by key at any age, and by
  * wording among the newest facts recall reads. */
-export async function limitsStored(userId: string): Promise<string[]> {
+export async function limitsStored(
+  userId: string,
+  newestFacts: (userId: string) => Promise<StoredFact[]>
+): Promise<string[]> {
   const db = getFirestoreDb();
   if (!db || !flagOn('CALLER_CARD_CANT_HAVE')) return [];
   const [byKey, newest] = await Promise.all([
@@ -41,7 +45,7 @@ export async function limitsStored(userId: string): Promise<string[]> {
       .where('key', 'in', LIMIT_KEYS)
       .limit(200)
       .get(),
-    firestoreRecallStore.facts(userId),
+    newestFacts(userId),
   ]);
   const live = [...byKey.docs.map((d) => d.data()), ...newest]
     .filter(stillTrue)

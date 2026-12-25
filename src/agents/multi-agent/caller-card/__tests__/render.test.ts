@@ -116,3 +116,49 @@ describe("renderCallerCard: what they can't have", () => {
     expect(render(['allergic to nuts, call 555-0142'])).not.toContain('555');
   });
 });
+
+describe('renderCallerCard: people close to them', () => {
+  const person = (name: string, relation: string, sensitive = false) => ({
+    ...{ name, relation, sensitive },
+    lastMentioned: null,
+  });
+  const people = [
+    person('Priya', 'sister'),
+    person('Rose', 'grandma', true),
+    person('Marcus', 'friend'),
+  ];
+  const render = (value: typeof people, forgottenTopics: string[] | null = []) =>
+    renderCallerCard(
+      { ...card('Maplewood'), people: { value, loadedMs: 12 } },
+      { forgottenTopics }
+    );
+
+  it('come after Home; someone going through something hard is theirs to raise', () => {
+    expect(render(people)).toBe(
+      `${HEADER}\n- Home: Maplewood.\n- People: Priya (sister), Marcus (friend). Rose (grandma) may come up; let them lead. If they name anyone else, never guess who that is.\n${CLOSING}`
+    );
+    expect(render([people[1]])).toContain('- People: Rose (grandma) may come up; let them lead.');
+  });
+
+  it.each([['Priya'], ['my sister'], ['Priya sister']])('forgetting %s drops only her', (topic) => {
+    const out = render(people, [topic]);
+    expect(out).not.toContain('Priya');
+    expect(out).toContain('- People: Marcus (friend). Rose (grandma) may come up');
+  });
+
+  it('a forget by another word for the relation holds, and the last one gone drops the line', () => {
+    expect(render([person('June', 'mother')], ['my mom'])).not.toContain('People');
+    expect(render([person('Rose', 'grandma')], ['grandmother'])).not.toContain('People');
+  });
+
+  it('forgotten topics that could not be read drop everyone: it may be one of them', () => {
+    expect(render(people, null)).toBe(`${HEADER}\n- Home: Maplewood.\n${CLOSING}`);
+  });
+
+  it('a card that is too long loses People before Home and what they can’t have', () => {
+    const long = Array.from({ length: 5 }, (_, i) => person(`N${i}${'a'.repeat(250)}`, 'friend'));
+    const out = render(long);
+    expect(out).toContain('- Home: Maplewood.');
+    expect(out).not.toContain('People');
+  });
+});
