@@ -78,8 +78,9 @@ export function buildProactiveScanReport(params: {
     }
   }
 
-  for (const goal of goals) {
+  goals.forEach((goal) => {
     const progress = goal.currentAmount / goal.targetAmount;
+
     if (progress > 0.9 && progress < 1) {
       insights.push({
         type: 'milestone',
@@ -103,13 +104,17 @@ export function buildProactiveScanReport(params: {
         });
       }
     }
-  }
+  });
 
   if (recentTriggers.length >= 3) {
-    const emotionCounts: Record<string, number> = {};
-    for (const t of recentTriggers) {
-      emotionCounts[t.emotion] = (emotionCounts[t.emotion] || 0) + 1;
-    }
+    const emotionCounts = recentTriggers.reduce(
+      (acc, t) => {
+        acc[t.emotion] = (acc[t.emotion] || 0) + 1;
+        return acc;
+      },
+      {} as Record<string, number>
+    );
+
     const dominantEmotion = Object.entries(emotionCounts).sort((a, b) => b[1] - a[1])[0];
     if (dominantEmotion && dominantEmotion[1] >= 3) {
       insights.push({
@@ -177,12 +182,12 @@ export function buildInsightsDashboardReport(params: {
   response += `${divider}🎯 **GOALS**\n${divider}`;
   if (goals.length > 0) {
     response += `Active Goals: ${goals.length}\n`;
-    for (const g of goals) {
+    goals.forEach((g) => {
       const progress = Math.round((g.currentAmount / g.targetAmount) * 100);
       const statusIcon =
         progress >= 100 ? '✅' : progress >= 75 ? '🟢' : progress >= 50 ? '🟡' : '🔴';
       response += `${statusIcon} ${g.name}: ${progress}%\n`;
-    }
+    });
   } else {
     response += `Status: ⚪ No active goals\n`;
   }
@@ -191,10 +196,13 @@ export function buildInsightsDashboardReport(params: {
   response += `${divider}🧠 **BEHAVIORAL PATTERNS**\n${divider}`;
   if (triggers.length > 0) {
     response += `Triggers Logged: ${triggers.length}\n`;
-    const emotions: Record<string, number> = {};
-    for (const t of triggers) {
-      emotions[t.emotion] = (emotions[t.emotion] || 0) + 1;
-    }
+    const emotions = triggers.reduce(
+      (acc, t) => {
+        acc[t.emotion] = (acc[t.emotion] || 0) + 1;
+        return acc;
+      },
+      {} as Record<string, number>
+    );
     const topEmotions = Object.entries(emotions)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 3);
@@ -220,7 +228,9 @@ export function buildInsightsDashboardReport(params: {
     }
   }
   if (crossInsights.length > 0) {
-    for (const item of crossInsights) response += `• ${item}\n`;
+    crossInsights.forEach((i) => {
+      response += `• ${i}\n`;
+    });
   } else {
     response += `• Insufficient data for cross-domain analysis\n`;
     response += `• Continue tracking to reveal connections\n`;
