@@ -38,12 +38,12 @@ vi.mock('../cloud-metrics.js', () => ({
 import {
   CircuitBreaker,
   createCircuitBreaker,
-  getAllCircuitStats,
   withResilience,
   makeResilient,
   humanizeError,
   getRecoveryMessage,
 } from '../index.js';
+import { getAllCircuitStats } from '../circuit-breaker.js';
 
 describe('SelfHealing', () => {
   describe('CircuitBreaker', () => {

@@ -16,6 +16,7 @@ import type {
   QueryDocumentSnapshot,
   WriteBatch,
 } from '@google-cloud/firestore';
+import type { FactCopies } from '../../memory/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { deleteContact, getUserContacts } from '../identity/contacts/contacts-management.js';
 import {
@@ -75,6 +76,7 @@ interface Cascade {
 }
 
 type Data = Record<string, unknown>;
+type IsSubjectNamed = (subjectId: string, name: string) => boolean;
 type SavedContact = Awaited<ReturnType<typeof getUserContacts>>[number];
 
 const normName = (s: unknown): string =>
@@ -86,6 +88,7 @@ const normName = (s: unknown): string =>
 function subjectMatchesName(
   subjectId: unknown,
   names: ReadonlySet<string>,
+  isSubjectNamed: IsSubjectNamed,
   mentionedId?: string
 ): boolean {
   const raw = String(subjectId ?? '').trim();
@@ -96,16 +99,21 @@ function subjectMatchesName(
     .trim()
     .toLowerCase()
     .replace(/\s+/g, ' ');
-  if (names.has(cleaned)) return true;
+  if (names.has(cleaned) || [...names].some((n) => isSubjectNamed(raw, n))) return true;
   return Boolean(mentionedId && cleaned && mentionedPersonId(cleaned) === mentionedId);
 }
 
-function docMatchesPerson(data: Data, names: ReadonlySet<string>, mentionedId?: string): boolean {
+function docMatchesPerson(
+  data: Data,
+  names: ReadonlySet<string>,
+  isSubjectNamed: IsSubjectNamed,
+  mentionedId?: string
+): boolean {
   const entity = normName(data.entityName);
   const value = normName(data.value);
   if (entity && names.has(entity)) return true;
   if (value && names.has(value)) return true;
-  if (subjectMatchesName(data.subjectId, names, mentionedId)) return true;
+  if (subjectMatchesName(data.subjectId, names, isSubjectNamed, mentionedId)) return true;
   if (mentionedId) {
     if (entity && mentionedPersonId(entity) === mentionedId) return true;
     if (value && mentionedPersonId(value) === mentionedId) return true;
@@ -178,13 +186,13 @@ async function sweepStore(
     store: string;
     userId: string;
     scanCap: number;
-    matches: (data: Data) => boolean;
+    matches: (data: Data, id: string) => boolean;
     write: (batch: WriteBatch, doc: QueryDocumentSnapshot) => void;
   }
 ): Promise<{ count: number; complete: boolean }> {
   try {
     const snap = await readAll(col, sweep.scanCap);
-    const matched = snap.docs.filter((d) => sweep.matches(d.data()));
+    const matched = snap.docs.filter((d) => sweep.matches(d.data(), d.id));
     for (let i = 0; i < matched.length; i += 400) {
       const batch = firestore.batch();
       for (const d of matched.slice(i, i + 400)) sweep.write(batch, d);
@@ -208,23 +216,42 @@ async function cascadeForgetPersonMemories(
   scanCap: number
 ): Promise<Cascade> {
   let firestore: Firestore;
+  let isSubjectNamed: IsSubjectNamed;
+  let copies: FactCopies;
   try {
     firestore = await contactsDb();
-  } catch {
+    // Loaded here, not at the top: the routes that import this file don't need the memory stores
+    const memory = await import('../../memory/index.js');
+    ({ isSubjectNamed } = memory);
+    copies = memory.createFactCopies();
+  } catch (err) {
+    log.warn({ error: String(err), userId }, 'Person memory cleanup could not start');
     return { dynamicFacts: 0, canonicalFacts: 0, userRelationships: 0, complete: false };
   }
 
   const at = new Date().toISOString();
   const userDoc = firestore.collection('bogle_users').doc(userId);
-  const liveAboutThem = (d: Data): boolean =>
-    typeof d.forgottenAt !== 'string' && docMatchesPerson(d, names, mentionedId);
+  // Learned while dynamic_facts is read, for the canonical facts read after it: the names of
+  // someone known only by a hash (a canonical key is made from the name: "O'Brien" ->
+  // "entity:o-brien"), and which facts were made from theirs.
+  const known = new Set(names);
+  const aboutThem = (d: Data): boolean => docMatchesPerson(d, known, isSubjectNamed, mentionedId);
+  const isLive = (d: Data): boolean => typeof d.forgottenAt !== 'string';
+  const dynamicAboutThem = (d: Data, id: string): boolean => {
+    const entity = normName(d.entityName);
+    if (mentionedId && entity && mentionedPersonId(entity) === mentionedId) known.add(entity);
+    const about = aboutThem(d);
+    // Theirs count once forgotten too, so asking again can finish; someone else's only while live
+    if (about || isLive(d)) copies.add(id, d, about);
+    return about && isLive(d);
+  };
 
   // 1. Soft-forget matching docs in bogle_users/{uid}/dynamic_facts
   const dynamic = await sweepStore(firestore, userDoc.collection('dynamic_facts'), {
     store: 'dynamic_facts',
     userId,
     scanCap,
-    matches: liveAboutThem,
+    matches: dynamicAboutThem,
     write: (batch, d) => batch.update(d.ref, { forgottenAt: at, syncedToSpanner: false }),
   });
 
@@ -233,7 +260,7 @@ async function cascadeForgetPersonMemories(
     store: 'facts',
     userId,
     scanCap,
-    matches: liveAboutThem,
+    matches: (d) => isLive(d) && (aboutThem(d) || copies.isOnlyTheirs(d)),
     write: (batch, d) =>
       batch.update(
         d.ref,

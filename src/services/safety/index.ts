@@ -436,6 +436,8 @@ export async function getUserCrisisHistory(
 // DEFAULT EXPORT
 // ============================================================================
 
+export { recordSpokenReplyAudit } from './domain/relational-audit.js';
+
 export default {
   performSafetyCheck,
   recordCrisisEvent,

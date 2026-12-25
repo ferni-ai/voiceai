@@ -239,6 +239,38 @@ describe('TOOL_CORE_STATIC findTools never pins tools that contact people', () =
     expect(spy.mock.calls.at(-1)![0].forbidden).toEqual([...NEVER_PIN_TOOLS]);
   }, 60_000);
 
+  describe('family tools that reach a family member', () => {
+    const FAMILY_CONTACT = [
+      'shareWithFamily',
+      'requestFamilyCheckIn',
+      'leaveMessageForSponsor',
+      'createCoordinatedReminder',
+      'scheduleFamilyCheckin',
+      'toggleFamilyCheckin',
+    ];
+    const FAMILY_READ = ['checkFamilyMessages', 'listFamilyCheckins', 'getFamilyCheckinStatus'];
+    const realDomainOf = (name: string) => intentManual.tools[name]?.domain;
+
+    it('are never findable, though the family domain is; its read-only tools still are', () => {
+      expect(isFindableDomain('family')).toBe(true);
+      for (const name of [...FAMILY_CONTACT, ...FAMILY_READ]) {
+        expect(realDomainOf(name)).toBe('family');
+      }
+      for (const name of FAMILY_CONTACT) expect(isFindableTool(name, 'family')).toBe(false);
+      for (const name of FAMILY_READ) expect(isFindableTool(name, 'family')).toBe(true);
+    });
+
+    it('the pinner refuses them by their real domain; build sees only the read-only one', async () => {
+      const { agent, build } = await call();
+      const pin = createToolPinner(() => agent, CTX, build, realDomainOf);
+      await pin([...FAMILY_CONTACT, 'checkFamilyMessages'], 'tell my mom I love her');
+      expect(build).toHaveBeenCalledWith(['checkFamilyMessages'], CTX);
+      for (const [asked] of build.mock.calls) {
+        for (const c of FAMILY_CONTACT) expect(asked).not.toContain(c);
+      }
+    });
+  });
+
   it('the static core holds none of them, so the core never needs to build one', async () => {
     const { STATIC_CORE_TOOLS } = await import('../../../config/tool-config.js');
     for (const t of NEVER_PIN_TOOLS) expect(STATIC_CORE_TOOLS).not.toContain(t);

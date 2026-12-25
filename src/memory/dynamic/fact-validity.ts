@@ -114,13 +114,16 @@ export async function extractionValidity(
 
 /**
  * When a fact a newer one replaces stopped being true: when the newer one
- * began (its validAt), else when it was learned (extractedAt), and never
- * later than an end the older fact already had.
+ * began (its validAt), else when it was learned (extractedAt), never later
+ * than an end the older fact already had, and never before the older fact
+ * began (its validAt, else extractedAt): a fact cannot end before it started.
  */
 export function closingTime(
-  older: { invalidAt?: string },
+  older: { validAt?: string; extractedAt?: string; invalidAt?: string },
   newer: { validAt?: string; extractedAt: string }
 ): string {
   const at = newer.validAt && newer.validAt < newer.extractedAt ? newer.validAt : newer.extractedAt;
-  return older.invalidAt && older.invalidAt < at ? older.invalidAt : at;
+  const end = older.invalidAt && older.invalidAt < at ? older.invalidAt : at;
+  const began = older.validAt ?? older.extractedAt;
+  return began && end < began ? began : end;
 }

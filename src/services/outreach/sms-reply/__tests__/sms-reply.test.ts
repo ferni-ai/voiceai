@@ -65,6 +65,7 @@ function fakeReads(over: Partial<SmsReplyReads> = {}): typeof reads {
     recall: vi.fn(async () => ({ note: '[WHAT YOU REMEMBER] Biscuit is their dog', count: 1 })),
     identity: vi.fn(async () => 'You are Ferni.'),
     generate: vi.fn(async () => MODEL_SAYS),
+    reserveReply: vi.fn(async () => true),
     ...over,
   } as typeof reads;
 }
@@ -249,6 +250,41 @@ describe('smsMemberReply', () => {
       expect(await smsMemberReply(routed(), one, reads)).not.toBeNull();
     }
     await expect(smsMemberReply(routed(), one, reads)).resolves.toBeNull();
+  });
+
+  describe('the durable rate limit (SMS_RATE_LIMIT_FIRESTORE) never silences a crisis', () => {
+    // false = the 21st text in an hour, or a Firestore failure (the store fails closed)
+    const limited = { reserveReply: vi.fn(async () => false) };
+
+    it('limited, and the text reads as a crisis: the crisis reply still goes', async () => {
+      gate.read = { action: 'replace', reply: 'the voice script' };
+      reads = fakeReads(limited);
+      const sent = await smsMemberReply(routed(), ask(), reads);
+      expect(sent).toEqual({ reply: SMS_CRISIS_REPLY, crisis: true });
+    });
+
+    it('limited, within 14 days of a crisis: the fixed warm reply still goes', async () => {
+      reads = fakeReads({
+        ...limited,
+        lastCrisisAt: vi.fn(async () => new Date(Date.now() - 3 * DAY)),
+      });
+      const sent = await smsMemberReply(routed(), ask(), reads);
+      expect(sent).toEqual({ reply: SMS_AFTER_CRISIS_REPLY });
+    });
+
+    it('limited, and the read guides: the reply with 988 still goes, no slot asked', async () => {
+      gate.read = { action: 'guide', guidanceNote: 'stay with them' };
+      reads = fakeReads(limited);
+      const sent = await smsMemberReply(routed(), ask(), reads);
+      expect(sent?.reply).toContain(SMS_LIFELINE?.trim() ?? '988');
+      expect(reads.reserveReply).not.toHaveBeenCalled();
+    });
+
+    it('limited, an ordinary text: no reply and no model call', async () => {
+      reads = fakeReads(limited);
+      await expect(smsMemberReply(routed(), ask(), reads)).resolves.toBeNull();
+      expect(reads.generate).not.toHaveBeenCalled();
+    });
   });
 
   it('quiet hours: a live reply still goes (3 a.m. on both coasts)', async () => {

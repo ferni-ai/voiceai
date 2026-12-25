@@ -20,7 +20,7 @@
 
 import { createDomainExport } from '../../registry/loader.js';
 import type { ToolDefinition, ToolContext, Tool } from '../../registry/types.js';
-import { llm } from '@livekit/agents';
+import { defineTool } from '../../ports/tool-factory.js';
 import { z } from 'zod';
 import { getLogger } from '../../../utils/safe-logger.js';
 import { getToolDescription } from '../../utils/tool-descriptions.js';
@@ -104,7 +104,7 @@ const assessBurnoutDef: ToolDefinition = {
   tags: ['burnout', 'assessment', 'exhaustion', 'work'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: getToolDescription('assessBurnout'),
       parameters: z.object({
         symptoms: z.string().describe('What symptoms are you experiencing'),
@@ -175,7 +175,7 @@ const restAsSkillDef: ToolDefinition = {
   tags: ['burnout', 'rest', 'recovery', 'skill'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: getToolDescription('restAsSkill'),
       parameters: z.object({
         restStuggle: z
@@ -238,7 +238,7 @@ const recoveryPlanDef: ToolDefinition = {
   tags: ['burnout', 'recovery', 'plan', 'structure'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: getToolDescription('burnoutRecoveryPlan'),
       parameters: z.object({
         stage: z
@@ -368,7 +368,7 @@ const burnoutWarningSignsDef: ToolDefinition = {
   tags: ['burnout', 'prevention', 'warning', 'awareness'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: getToolDescription('burnoutWarningSigns'),
       parameters: z.object({}),
       execute: async () => {
@@ -429,7 +429,7 @@ const boundariesForRecoveryDef: ToolDefinition = {
   tags: ['burnout', 'boundaries', 'protection', 'recovery'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: getToolDescription('boundariesForRecovery'),
       parameters: z.object({
         area: z

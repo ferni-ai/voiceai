@@ -12,12 +12,12 @@
  */
 
 import { getLogger } from '../../../utils/safe-logger.js';
-import { registerInterval } from '../../../utils/interval-manager.js';
+import { rateLimiter } from '../../platform/rate-limiter.js';
 
 const log = getLogger();
 
 // ============================================================================
-// TYPES
+// FIXED-WINDOW LIMIT PER KEY (counts live in the shared platform limiter)
 // ============================================================================
 
 interface RateLimitConfig {
@@ -25,13 +25,8 @@ interface RateLimitConfig {
   maxRequests: number;
   /** Time window in milliseconds */
   windowMs: number;
-  /** Optional key prefix for namespacing */
-  prefix?: string;
-}
-
-interface RateLimitEntry {
-  count: number;
-  resetAt: number;
+  /** Key prefix for namespacing */
+  prefix: string;
 }
 
 interface RateLimitResult {
@@ -41,118 +36,31 @@ interface RateLimitResult {
   retryAfterMs?: number;
 }
 
-// ============================================================================
-// IN-MEMORY RATE LIMITER
-// ============================================================================
+class CalendarLimit {
+  constructor(private readonly config: RateLimitConfig) {}
 
-class RateLimiter {
-  private entries = new Map<string, RateLimitEntry>();
-  private config: Required<RateLimitConfig>;
-  private cleanupCancel: (() => void) | null = null;
-
-  constructor(config: RateLimitConfig) {
-    this.config = {
-      prefix: 'default',
-      ...config,
-    };
-
-    // Cleanup old entries periodically using managed intervals (prevents memory leaks)
-    this.cleanupCancel = registerInterval(
-      `calendar-rate-limiter-${this.config.prefix}`,
-      () => this.cleanup(),
-      this.config.windowMs
-    );
+  private fullKey(key: string): string {
+    return `${this.config.prefix}:${key}`;
   }
 
-  /**
-   * Dispose of the rate limiter and clear its cleanup interval
-   */
-  dispose(): void {
-    if (this.cleanupCancel) {
-      this.cleanupCancel();
-      this.cleanupCancel = null;
-    }
-    this.entries.clear();
-  }
-
-  /**
-   * Check if a request is allowed and consume a token if so
-   */
+  /** Check if a request is allowed and count it if so. */
   check(key: string): RateLimitResult {
-    const fullKey = `${this.config.prefix}:${key}`;
-    const now = Date.now();
-
-    let entry = this.entries.get(fullKey);
-
-    // Reset if window has passed
-    if (!entry || now >= entry.resetAt) {
-      entry = {
-        count: 0,
-        resetAt: now + this.config.windowMs,
-      };
-    }
-
-    // Check limit
-    if (entry.count >= this.config.maxRequests) {
-      const retryAfterMs = entry.resetAt - now;
-      return {
-        allowed: false,
-        remaining: 0,
-        resetAt: entry.resetAt,
-        retryAfterMs,
-      };
-    }
-
-    // Consume token
-    entry.count++;
-    this.entries.set(fullKey, entry);
-
-    return {
-      allowed: true,
-      remaining: this.config.maxRequests - entry.count,
-      resetAt: entry.resetAt,
-    };
+    const { maxRequests, windowMs } = this.config;
+    const result = rateLimiter.checkSync(this.fullKey(key), maxRequests, windowMs);
+    if (result.allowed) return result;
+    return { ...result, remaining: 0, retryAfterMs: result.resetAt - Date.now() };
   }
 
-  /**
-   * Get current status without consuming a token
-   */
+  /** Current status without counting a request. */
   status(key: string): { remaining: number; resetAt: number } {
-    const fullKey = `${this.config.prefix}:${key}`;
-    const now = Date.now();
-    const entry = this.entries.get(fullKey);
-
-    if (!entry || now >= entry.resetAt) {
-      return {
-        remaining: this.config.maxRequests,
-        resetAt: now + this.config.windowMs,
-      };
-    }
-
-    return {
-      remaining: Math.max(0, this.config.maxRequests - entry.count),
-      resetAt: entry.resetAt,
-    };
+    const { maxRequests, windowMs } = this.config;
+    const { remaining, resetAt } = rateLimiter.peekSync(this.fullKey(key), maxRequests, windowMs);
+    return { remaining, resetAt };
   }
 
-  /**
-   * Reset limit for a key
-   */
+  /** Reset the limit for a key. */
   reset(key: string): void {
-    const fullKey = `${this.config.prefix}:${key}`;
-    this.entries.delete(fullKey);
-  }
-
-  /**
-   * Cleanup expired entries
-   */
-  private cleanup(): void {
-    const now = Date.now();
-    for (const [key, entry] of this.entries) {
-      if (now >= entry.resetAt) {
-        this.entries.delete(key);
-      }
-    }
+    rateLimiter.resetSync(this.fullKey(key));
   }
 }
 
@@ -161,21 +69,21 @@ class RateLimiter {
 // ============================================================================
 
 /** Rate limiter for sync operations (100/min per user) */
-export const syncLimiter = new RateLimiter({
+export const syncLimiter = new CalendarLimit({
   prefix: 'calendar:sync',
   maxRequests: 100,
   windowMs: 60 * 1000, // 1 minute
 });
 
 /** Rate limiter for credential operations (30/min per user) */
-export const credentialLimiter = new RateLimiter({
+export const credentialLimiter = new CalendarLimit({
   prefix: 'calendar:credentials',
   maxRequests: 30,
   windowMs: 60 * 1000, // 1 minute
 });
 
 /** Global rate limiter (1000/min across all users) */
-export const globalLimiter = new RateLimiter({
+export const globalLimiter = new CalendarLimit({
   prefix: 'calendar:global',
   maxRequests: 1000,
   windowMs: 60 * 1000, // 1 minute

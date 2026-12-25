@@ -358,6 +358,7 @@ export const STATIC_CORE_TOOLS: readonly string[] = [
   'tellJoke',
   'getFunFact',
   'callOnBehalf',
+  'callStatus', // "did you call my dad?": read-only, from the owner's own records
   'gameState',
   'endCall',
   'findTools',

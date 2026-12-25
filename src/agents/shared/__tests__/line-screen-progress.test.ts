@@ -62,7 +62,6 @@ beforeEach(() => {
     callType: 'personal',
     objective: 'check_in',
     script: '',
-    complianceScript: '',
     mustConfirm: [],
     mustNotDo: [],
     informationToGather: [],

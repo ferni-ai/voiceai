@@ -19,14 +19,7 @@ import { isValidGameType } from './game-types.js';
 import { deleteUserStats, ownGameStats, topUserStats } from './user-stats.js';
 
 // Stats and XP live in ./user-stats.ts and ./xp.ts (shared by every API instance).
-export {
-  getUserStats,
-  updateUserStats,
-  recordChallengeResult,
-  seedLeaderboardData,
-  isValidGameType,
-  deleteUserStats,
-} from './user-stats.js';
+export { isValidGameType, deleteUserStats } from './user-stats.js';
 export { calculateLevel, getXPForNextLevel } from './xp.js';
 
 // ============================================================================
@@ -36,7 +29,7 @@ export { calculateLevel, getXPForNextLevel } from './xp.js';
 export type LeaderboardPeriod = 'daily' | 'weekly' | 'monthly' | 'all-time';
 export type LeaderboardScope = 'global' | 'friends';
 
-export interface LeaderboardEntry {
+interface LeaderboardEntry {
   userId: string;
   displayName: string;
   avatarUrl?: string;
@@ -232,42 +225,6 @@ export async function getLeaderboard(
 export async function eraseSocialStatsFor(userId: string): Promise<void> {
   await deleteUserStats(userId);
   leaderboardCache.clear();
-}
-
-/**
- * Get user's rank on a leaderboard (among the top TOP_READ; beyond that, last + 1)
- */
-export async function getUserRank(
-  userId: string,
-  period: LeaderboardPeriod = 'weekly',
-  gameType: string | 'overall' = 'overall'
-): Promise<{ rank: number; totalUsers: number } | null> {
-  const leaderboard = await getLeaderboard(period, gameType);
-  const entry = leaderboard.entries.find((e) => e.userId === userId);
-  if (!entry) {
-    return { rank: leaderboard.entries.length + 1, totalUsers: leaderboard.entries.length };
-  }
-  return { rank: entry.rank, totalUsers: leaderboard.entries.length };
-}
-
-/**
- * Get leaderboard around a specific user
- */
-export async function getLeaderboardAroundUser(
-  userId: string,
-  period: LeaderboardPeriod = 'weekly',
-  gameType: string | 'overall' = 'overall',
-  contextSize = 3
-): Promise<LeaderboardEntry[]> {
-  const leaderboard = await getLeaderboard(period, gameType, 'global', userId);
-  const userIndex = leaderboard.entries.findIndex((e) => e.userId === userId);
-  if (userIndex === -1) {
-    // User not on leaderboard - return top entries
-    return leaderboard.entries.slice(0, contextSize * 2 + 1);
-  }
-  const start = Math.max(0, userIndex - contextSize);
-  const end = Math.min(leaderboard.entries.length, userIndex + contextSize + 1);
-  return leaderboard.entries.slice(start, end);
 }
 
 // ============================================================================

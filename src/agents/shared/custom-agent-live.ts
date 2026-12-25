@@ -24,7 +24,7 @@
  */
 
 import { flagOn, type Env } from '../../config/env-flag.js';
-import type { PersonaConfig } from '../../personas/types.js';
+import type { PersonaConfig } from '../../personas/index.js';
 import { isCustomAgentId } from '../../services/custom-agent/custom-agent-ids.js';
 import { createLogger } from '../../utils/safe-logger.js';
 

@@ -25,7 +25,7 @@ import {
   startShadowCanonicalRead,
   type RawCanonicalFactDoc,
 } from './one-store-reader.js';
-import { peopleOf } from './people.js';
+import { namesakeRelations } from './people.js';
 import {
   asksAboutPast,
   filterSupersededRecalls,
@@ -214,8 +214,7 @@ export function recallForTurn(
     scored.push({ fact, score });
   }
   scored.sort((a, b) => b.score - a.score);
-  // One entity can't take the whole turn ("sister" brought 4 pregnancy rows
-  // and crowded out the hiking she was asked about, dev 2026-10-04).
+  // One entity can't take the whole turn and crowd out what the caller asked about.
   const perEntityCount = new Map<string, number>();
   const picked: RecallFact[] = [];
   for (const { fact } of scored) {
@@ -376,12 +375,9 @@ export function undisputed(s: Record<string, unknown>): Record<string, unknown> 
 const personaLog = createLogger({ module: 'recall-persona-filter' });
 
 /** With ENTITY_HYGIENE on, drop persona-canon facts unless tied to a caller-stated relation. */
-function withoutPersonaSubjects(facts: RecallFact[]): RecallFact[] {
+export function withoutPersonaSubjects(facts: RecallFact[]): RecallFact[] {
   if (!entityHygieneOn()) return facts;
-  const candidate = (f: RecallFact) => isPersonaSubject(f.entity) || isPersonaSubject(f.value);
-  const stated = new Map(
-    peopleOf(facts.filter(candidate)).map((p) => [p.name.toLowerCase(), p.relation])
-  );
+  const stated = namesakeRelations(facts);
   const kept = facts.filter(
     (f) => !isPersonaSubject(f.entity, stated.get(f.entity.trim().toLowerCase()))
   );

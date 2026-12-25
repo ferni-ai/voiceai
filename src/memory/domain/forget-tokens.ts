@@ -12,14 +12,48 @@
  * ("ex-wife" = "exwife"), and each word stemmed. Synonyms and nicknames
  * ("Bob" for "Robert") are out of scope.
  *
+ * Words are read in any script. While only a-z0-9 counted, "forget Ольга" and
+ * "forget 李明" had no words, so nothing was forgotten, and "Łukasz" read as
+ * "ukasz". A script written without spaces, or with endings joined to the name
+ * (Chinese, Japanese, Thai, Korean, ...), gives no word boundaries to go by, so
+ * a topic in one is found anywhere inside a word (holdsWord). Out of scope: a
+ * name in one script against the same name in another ("Olga" for "Ольга"), and
+ * case endings in Cyrillic and the like ("Ольгу").
+ *
  * @module memory/domain/forget-tokens
  */
+
+/** Letters with no accent to take off that people type as plain ones: "Łukasz" is "Lukasz". */
+const PLAIN_LETTER: Record<string, string> = {
+  ł: 'l',
+  đ: 'd',
+  ð: 'd',
+  ħ: 'h',
+  ı: 'i',
+  ø: 'o',
+  ß: 'ss',
+  æ: 'ae',
+  œ: 'oe',
+  þ: 'th',
+};
+
+function plainLetter(letter: string): string {
+  const lower = letter.toLowerCase();
+  const plain = PLAIN_LETTER[lower] ?? letter;
+  return lower === letter ? plain : plain.toUpperCase();
+}
+
+/** Accents and optional vowel points, but not the vowel signs that spell a word in Indic,
+ * Thai, Khmer or Burmese script, nor a kana's voicing: without those two names read alike. */
+const ACCENTS = /(?![\u0900-\u109f\u1780-\u17ff]|\u3099|\u309a)\p{M}/gu;
 
 /** Accents removed (NFKD), straight apostrophes, hyphens inside words joined; case kept. */
 export function foldCase(text: string): string {
   return text
     .normalize('NFKD')
-    .replace(/\p{M}+/gu, '')
+    .replace(ACCENTS, '')
+    .normalize('NFC')
+    .replace(/[łđðħıøßæœþ]/giu, plainLetter)
     .replace(/[\u2018\u2019\u02bc`]/g, "'")
     .replace(/([A-Za-z])[-\u2010\u2011\u2013](?=[A-Za-z])/g, '$1');
 }
@@ -27,6 +61,24 @@ export function foldCase(text: string): string {
 /** foldCase, lower case. */
 export function foldText(text: string): string {
   return foldCase(text).toLowerCase();
+}
+
+/** A letter of a script whose words run together, or take their endings with no space. */
+const JOINED =
+  '[ー\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Hangul}\\p{Script=Thai}\\p{Script=Lao}\\p{Script=Khmer}\\p{Script=Myanmar}]';
+const JOINED_WORD = new RegExp(`^${JOINED}+$`, 'u');
+const WORD = new RegExp(
+  `${JOINED}+|(?!${JOINED})[\\p{L}\\p{N}](?:(?!${JOINED})[\\p{L}\\p{M}\\p{N}'])*`,
+  'gu'
+);
+
+/** True for a word in a script that gives no word boundaries: one letter can be a whole name. */
+export const isJoinedWord = (word: string): boolean => JOINED_WORD.test(word);
+
+/** Whether `words` has `word`: whole, or inside another for a script without word boundaries. */
+export function holdsWord(words: ReadonlySet<string>, word: string): boolean {
+  if (words.has(word)) return true;
+  return isJoinedWord(word) && [...words].some((w) => w.includes(word));
 }
 
 /**
@@ -37,10 +89,10 @@ export function foldText(text: string): string {
  */
 export function foldedWords(text: string): Array<{ word: string; plain: boolean }> {
   const joined = foldCase(text).replace(/(\d)[\s().-]+(?=\d)/g, '$1');
-  const words = joined.match(/[A-Za-z0-9][A-Za-z0-9']*/g) ?? [];
+  const words = joined.match(WORD) ?? [];
   return words.map((w) => {
     const word = w.toLowerCase().replace(/'s$/, '').replace(/'/g, '');
-    return { word, plain: /^[A-Z]/.test(w) || word.length <= 4 };
+    return { word, plain: /^\p{Lu}/u.test(w) || word.length <= 4 };
   });
 }
 
