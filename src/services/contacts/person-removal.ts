@@ -16,7 +16,6 @@ import type {
   QueryDocumentSnapshot,
   WriteBatch,
 } from '@google-cloud/firestore';
-import { isSubjectNamed } from '../../memory/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { deleteContact, getUserContacts } from '../identity/contacts/contacts-management.js';
 import {
@@ -76,6 +75,7 @@ interface Cascade {
 }
 
 type Data = Record<string, unknown>;
+type IsSubjectNamed = (subjectId: string, name: string) => boolean;
 type SavedContact = Awaited<ReturnType<typeof getUserContacts>>[number];
 
 const normName = (s: unknown): string =>
@@ -87,6 +87,7 @@ const normName = (s: unknown): string =>
 function subjectMatchesName(
   subjectId: unknown,
   names: ReadonlySet<string>,
+  isSubjectNamed: IsSubjectNamed,
   mentionedId?: string
 ): boolean {
   const raw = String(subjectId ?? '').trim();
@@ -101,12 +102,17 @@ function subjectMatchesName(
   return Boolean(mentionedId && cleaned && mentionedPersonId(cleaned) === mentionedId);
 }
 
-function docMatchesPerson(data: Data, names: ReadonlySet<string>, mentionedId?: string): boolean {
+function docMatchesPerson(
+  data: Data,
+  names: ReadonlySet<string>,
+  isSubjectNamed: IsSubjectNamed,
+  mentionedId?: string
+): boolean {
   const entity = normName(data.entityName);
   const value = normName(data.value);
   if (entity && names.has(entity)) return true;
   if (value && names.has(value)) return true;
-  if (subjectMatchesName(data.subjectId, names, mentionedId)) return true;
+  if (subjectMatchesName(data.subjectId, names, isSubjectNamed, mentionedId)) return true;
   if (mentionedId) {
     if (entity && mentionedPersonId(entity) === mentionedId) return true;
     if (value && mentionedPersonId(value) === mentionedId) return true;
@@ -209,8 +215,11 @@ async function cascadeForgetPersonMemories(
   scanCap: number
 ): Promise<Cascade> {
   let firestore: Firestore;
+  let isSubjectNamed: IsSubjectNamed;
   try {
     firestore = await contactsDb();
+    // Loaded here, not at the top: the routes that import this file don't need the memory stores
+    ({ isSubjectNamed } = await import('../../memory/index.js'));
   } catch {
     return { dynamicFacts: 0, canonicalFacts: 0, userRelationships: 0, complete: false };
   }
@@ -223,7 +232,9 @@ async function cascadeForgetPersonMemories(
   const liveAboutThem = (d: Data): boolean => {
     const entity = normName(d.entityName);
     if (mentionedId && entity && mentionedPersonId(entity) === mentionedId) known.add(entity);
-    return typeof d.forgottenAt !== 'string' && docMatchesPerson(d, known, mentionedId);
+    return (
+      typeof d.forgottenAt !== 'string' && docMatchesPerson(d, known, isSubjectNamed, mentionedId)
+    );
   };
 
   // 1. Soft-forget matching docs in bogle_users/{uid}/dynamic_facts
