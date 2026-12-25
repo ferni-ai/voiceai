@@ -111,7 +111,7 @@ import {
 } from '../../tools/domains/memory/tools.js';
 
 // Entertainment tools - music playback (from domains)
-import { createMusicTools } from '../../tools/domains/entertainment/music.js';
+import { buildEntertainmentTools } from './entertainment-tool-set.js';
 
 // Conversation tools - wrap up, end conversation, graceful exit (from domains)
 import { createConversationTools } from '../../tools/domains/conversation/index.js';
@@ -177,28 +177,6 @@ function buildMemoryTools(agentId: string): ToolSet {
     getRelationshipSummary: getRelationshipSummaryDef.create(ctx),
     updateMemory: updateMemoryDef.create(ctx),
     forgetMemory: forgetMemoryDef.create(ctx),
-  } as unknown as ToolSet;
-}
-
-/**
- * Build entertainment/music tools.
- * These work for everyone - free 30-second previews via iTunes.
- */
-function buildEntertainmentTools(): ToolSet {
-  const musicTools = createMusicTools();
-  return {
-    playMusic: musicTools.playMusic,
-    searchMusic: musicTools.searchMusic,
-    suggestMusic: musicTools.suggestMusic,
-    pauseMusic: musicTools.pauseMusic,
-    resumeMusic: musicTools.resumeMusic,
-    stopMusic: musicTools.stopMusic,
-    setMusicVolume: musicTools.setMusicVolume,
-    whatsPlaying: musicTools.whatsPlaying,
-    useSpotify: musicTools.useSpotify,
-    useFreePreviews: musicTools.useFreePreviews,
-    discoverMusic: musicTools.discoverMusic,
-    keepVibeGoing: musicTools.keepVibeGoing,
   } as unknown as ToolSet;
 }
 
