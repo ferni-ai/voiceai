@@ -52,27 +52,32 @@ const EMPTY_KEY =
 
 const capitalised = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
-/**
- * A stored "key: value" detail as words: "status: learning the oboe" → "Learning the oboe",
- * "favorite soup: leek" → "Favorite soup: leek", "job: beekeeper" stays "Job: beekeeper". The key
- * is left out when it says nothing or the value already says it.
- */
-export function readableDetail(detail: string): string {
+/** A detail's key (undefined when it says nothing or the value already says it) and value. */
+function partsOf(detail: string): { key?: string; value: string } {
   const at = detail.indexOf(':');
-  if (at < 0) return capitalised(detail.trim());
+  if (at < 0) return { value: detail.trim() };
   const key = detail.slice(0, at).replace(/_/g, ' ').trim();
   const value = detail.slice(at + 1).trim();
-  if (!value) return capitalised(key);
-  if (!key || EMPTY_KEY.test(key) || value.toLowerCase().startsWith(key.toLowerCase())) {
-    return capitalised(value);
-  }
-  return `${capitalised(key)}: ${value}`;
+  if (!value) return { value: key };
+  const says = key && !EMPTY_KEY.test(key) && !value.toLowerCase().startsWith(key.toLowerCase());
+  return says ? { key, value } : { value };
 }
 
-/** A thing's detail with its name in front: "Canoe, color: green", "Kites: flies them at the lake". */
+/**
+ * A stored "key: value" detail as words: "status: learning the oboe" → "Learning the oboe",
+ * "favorite soup: leek" → "Favorite soup: leek", "job: beekeeper" → "Job: beekeeper".
+ */
+export function readableDetail(detail: string): string {
+  const { key, value } = partsOf(detail);
+  return key === undefined ? capitalised(value) : `${capitalised(key)}: ${value}`;
+}
+
+/**
+ * A thing's detail with its name in front: "Canoe, color: green", "Kites: flies them at the
+ * lake". The value keeps its own capitals ("Canoe: Ravenna Lake trip").
+ */
 export function namedDetail(about: string, detail: string): string {
-  const words = readableDetail(detail);
-  const keyed = words.indexOf(': ');
-  const lead = words.charAt(0).toLowerCase() + words.slice(1);
-  return keyed < 0 ? `${about}: ${lead}` : `${about}, ${lead}`;
+  const { key, value } = partsOf(detail);
+  const name = capitalised(about);
+  return key === undefined ? `${name}: ${value}` : `${name}, ${key}: ${value}`;
 }

@@ -701,7 +701,6 @@ export const UNCLASSIFIED: readonly string[] = [
   'src/context/context-builders.ts',
   'src/context/context-manager.class.ts',
   'src/intelligence/core/context-service.ts',
-  'src/intelligence/surfacing/proactive-surfacing-engine.ts',
   'src/memory/operations/memory-lifecycle.ts',
   'src/memory/storage/conversation-days.ts',
   'src/memory/storage/firestore-store.ts',
