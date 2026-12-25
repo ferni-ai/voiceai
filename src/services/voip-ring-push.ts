@@ -195,6 +195,14 @@ async function defaultSignProviderJwt(config: ApnsConfig, nowSec: number): Promi
     .sign(key);
 }
 
+/** CRISIS_QUIET_HOLDS_OWNER_CALLS on: the shared quiet window (safety/crisis-quiet-now.ts). Off: 7 days. */
+async function crisisCooldown(userId: string, db: Firestore, env: Env): Promise<boolean> {
+  if (!flagOn('CRISIS_QUIET_HOLDS_OWNER_CALLS', env))
+    return (await hadRecentCrisis(userId, 7)).hasCrisis;
+  const { crisisQuietNow } = await import('./safety/index.js');
+  return crisisQuietNow(db, userId);
+}
+
 let sharedTransport: ApnsTransport | null = null;
 const getTransport = (): ApnsTransport => (sharedTransport ??= http2Transport());
 
@@ -223,7 +231,7 @@ export async function sendVoipCoachingRing(
 
   const recentCrisis = deps.checkRecentCrisis
     ? await deps.checkRecentCrisis(userId)
-    : (await hadRecentCrisis(userId, 7)).hasCrisis;
+    : await crisisCooldown(userId, db, env);
   if (recentCrisis) return { sent: 0, reason: 'crisis_cooldown' };
 
   const nowMs = deps.now ? deps.now() : Date.now();

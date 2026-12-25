@@ -1,0 +1,54 @@
+import type { MemoryOnlyRow } from './crisis-home-row.js';
+
+/**
+ * Crisis-lane flags that act only on calls and rings Ferni starts to the owner's own number. They
+ * never change a reply, add no prompt text and keep nothing. This home is open only to flags whose
+ * named rows prove that inside the quiet window after a crisis the call or ring does not go out,
+ * that the same call with no crisis does, and that what is returned and logged holds no crisis
+ * word, level, reason or session.
+ *
+ * The census (crisis-all-flags-never-lower.test.ts) checks only that each named file exists and
+ * holds each title as an it() or test() call. What a row asserts is a reviewer's check.
+ */
+export const OWNER_CALL_HOLD: Readonly<Record<string, readonly MemoryOnlyRow[]>> = {
+  // The shared reader (services/outreach/owner-call-quiet.ts, the window read in
+  // safety/crisis-quiet-now.ts) and each dialer that rings the owner.
+  CRISIS_QUIET_HOLDS_OWNER_CALLS: [
+    {
+      file: 'src/services/outreach/__tests__/owner-call-quiet.test.ts',
+      rows: [
+        'on: a crisis record 3 days old holds a call to the owner',
+        'on: the returned error and every log line hold no crisis word, level or session',
+      ],
+    },
+    {
+      file: 'src/services/outreach/__tests__/owner-call-quiet-proactive.test.ts',
+      rows: [
+        'on: a proactive call to the owner inside the window is not scheduled or dialled',
+        'on: a crisis after scheduling cancels the live-agent dial',
+      ],
+    },
+    {
+      file: 'src/services/voice/__tests__/owner-call-quiet-voice.test.ts',
+      rows: [
+        'on: a persona-voice call to the owner inside the window is refused',
+        'on: a conversational call to the owner inside the window is refused',
+        'on: a quiet-only record 2 days old holds the ring',
+      ],
+    },
+  ],
+  // The app's ring (voip-ring-push.ts reads the window through crisisQuietNow). With the
+  // ring on, a crisis inside its window holds the ring: 7 days with the hold above off, the shared
+  // window with it on.
+  IOS_VOIP_CALLKIT_RING: [
+    {
+      file: 'src/services/voice/__tests__/owner-call-quiet-voice.test.ts',
+      rows: [
+        'off: the 7-day check decides, as before',
+        'on: a crisis 10 days old (inside the 14-day window) holds the ring',
+      ],
+    },
+  ],
+};
+
+export default OWNER_CALL_HOLD;

@@ -1,0 +1,35 @@
+{
+  "exported": [
+    "VoipRingOptions",
+    "VoipRingSendResult",
+    "VoipTokenRegistration",
+    "eraseVoipTokensFor",
+    "isVoipCallkitRingOn",
+    "parseVoipTokenRegistration",
+    "registerVoipToken",
+    "sendVoipCoachingRing",
+    "unregisterVoipToken"
+  ],
+  "screened": [
+    "VoipRingOptions",
+    "VoipRingSendResult",
+    "VoipTokenRegistration",
+    "eraseVoipTokensFor",
+    "isVoipCallkitRingOn",
+    "parseVoipTokenRegistration",
+    "registerVoipToken",
+    "sendVoipCoachingRing",
+    "unregisterVoipToken"
+  ],
+  "previouslyScreened": [
+    "VoipRingOptions",
+    "VoipRingSendResult",
+    "VoipTokenRegistration",
+    "eraseVoipTokensFor",
+    "isVoipCallkitRingOn",
+    "parseVoipTokenRegistration",
+    "registerVoipToken",
+    "sendVoipCoachingRing",
+    "unregisterVoipToken"
+  ]
+}

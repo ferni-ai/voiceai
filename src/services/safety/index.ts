@@ -68,6 +68,8 @@ export { names911, names988, offersCrisisLine, says988 } from './crisis-line-spe
 export { withMissingEnding } from './crisis-grounded-screen.js';
 // What Ferni never dials (911, 988, N11 in any spelling), for callers outside the safety layer.
 export { emergencyDialRefusal } from '../../utils/dialable-number.js';
+// The quiet window after a crisis, for the dialers outside safety (CRISIS_QUIET_HOLDS_OWNER_CALLS).
+export { crisisQuietNow } from './crisis-quiet-now.js';
 // A turn whose crisis read the provider blocked (CRISIS_CLASSIFIER_BLOCKED_SIGNAL, turn-crisis.ts).
 export { blockedReadGuidance } from './crisis-classifier-blocked.js';
 // A failed crisis read on safety words: the check-in (CRISIS_TIMEOUT_CHECKIN, crisis-gate.ts).
