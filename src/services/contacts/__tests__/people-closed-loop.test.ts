@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { FACT_VERSION } from '../../../memory/facts/fact.js';
+import { FACT_VERSION, FACT_VERSION_V1 } from '../../../memory/facts/fact.js';
 import type { ContactRelationship } from '../contact-relationship-service.js';
 
 type Data = Record<string, unknown>;
@@ -118,6 +118,7 @@ vi.mock('../../identity/contacts/contacts-management.js', () => ({
 
 vi.mock('../../../memory/index.js', async () => ({
   isSubjectNamed: (await import('../../../memory/domain/subject-id.js')).isSubjectNamed,
+  createFactCopies: (await import('../../../memory/writer/fact-copies.js')).createFactCopies,
   forgottenTopicsOrNull: async () => state.forgottenTopicsResult,
   isForgotten: () => false,
 }));
@@ -398,17 +399,18 @@ describe('removing someone clears canonical facts filed under a key made from th
   const at = '2026-12-01T10:00:00.000Z';
 
   /** One fact about `name` in both stores, the canonical one under the key the writer makes. */
-  function save(id: string, entityName: string, flag: 'on' | 'off') {
-    const doc = { entityName, key: 'city', value: 'Riga', extractedAt: at };
+  function save(id: string, entityName: string, flag: 'on' | 'off', v = 2, value = 'Riga') {
+    const doc = { entityName, key: 'city', value, extractedAt: at };
     const mapped = mapDynamicFact(doc, 'call-1', id, undefined, { FACT_NAMES_ANY_SCRIPT: flag });
     if (mapped.op === 'noop') throw new Error(`not mapped: ${mapped.reason}`);
-    const { subjectId } = mapped.proposal;
+    const { subjectId, attribute, sourceRefs } = mapped.proposal;
     state.docs.set(`bogle_users/${uid}/dynamic_facts/${id}`, doc);
     state.docs.set(`bogle_users/${uid}/facts/${id}`, {
-      v: FACT_VERSION,
+      v: v === 2 ? FACT_VERSION : FACT_VERSION_V1,
       subjectId,
-      attribute: 'location',
-      value: 'Riga',
+      attribute,
+      value,
+      ...(v === 2 && { sourceRefs }), // a v1 fact doesn't say what it was made from
     });
   }
 
@@ -466,9 +468,27 @@ describe('removing someone clears canonical facts filed under a key made from th
     expect(await leftAfterRemoving('Ольга Smith', 'contact')).toEqual(['smith', 'anna']);
   });
 
-  it('asked again, it still finds a fact whose dynamic copy went the first time', async () => {
-    save('theirs', "O'Brien", 'off');
-    state.docs.get(`bogle_users/${uid}/dynamic_facts/theirs`)!.forgottenAt = at;
-    expect(await leftAfterRemoving("O'Brien", 'mentioned')).toEqual([]);
+  // With the names flag off, the key loses each letter with no a-z form ("entity:ukasz")
+  const cut = ['Łukasz', 'Łukasz Nowak', 'Søren', 'Đorđe', 'Ольга Smith'];
+  it.each(cut.flatMap((n) => [1, 2].map((v) => [n, v] as const)))(
+    '%s, filed under a cut-down key in a v%i fact',
+    async (name, v) => {
+      for (const how of ['contact', 'mentioned'] as const) {
+        state.docs.clear();
+        save('theirs', name, 'off', v);
+        save('other', 'Smith', 'off', v, 'Oslo');
+        expect(await leftAfterRemoving(name, how)).toEqual(['other']);
+      }
+    }
+  );
+
+  const again = ["O'Brien", 'Łukasz'];
+  it.each(again)('asked again, it finds %s with no dynamic copy live', async (name) => {
+    for (const v of [1, 2]) {
+      state.docs.clear();
+      save('theirs', name, 'off', v);
+      state.docs.get(`bogle_users/${uid}/dynamic_facts/theirs`)!.forgottenAt = at;
+      expect(await leftAfterRemoving(name, 'mentioned')).toEqual([]);
+    }
   });
 });

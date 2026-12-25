@@ -33,9 +33,9 @@ export function nameSlug(name: string, env: Env = process.env): string {
 
 /**
  * Whether a key is the one `name` is filed under: "entity:mary-jane" for "Mary-Jane",
- * "person:o-brien" for "O'Brien", "entity:jose" for "José". Whatever the flag says now, since
- * the fact may have been saved under the other setting. A key cut down by the a-z rule
- * ("entity:smith" for "Ольга Smith") is not a match: it may be another Smith's.
+ * "person:o-brien" for "O'Brien", "entity:jose" for "José". A key that lost part of the name,
+ * as names with a letter that has no a-z form do with the flag off ("entity:smith" for
+ * "Ольга Smith", "entity:ukasz" for "Łukasz"), is not a match: it may be another Smith's.
  */
 export function isSubjectNamed(subjectId: string, name: string): boolean {
   const slug = nameSlug(name, { FACT_NAMES_ANY_SCRIPT: 'on' });
