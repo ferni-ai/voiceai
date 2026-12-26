@@ -252,6 +252,25 @@ describe('fast lane', () => {
     expect(reasonOf('get Maya at 3 to pick up her brother')).not.toBe('teammate');
   });
 
+  it('keeps a pickup at a time said in words, or after their own activity, off the handoff', () => {
+    for (const t of [
+      'get Maya at three',
+      'get Maya at half past six',
+      'get Maya after ballet',
+      'get Maya after her practice',
+    ])
+      expect(reasonOf(t), t).not.toBe('teammate');
+  });
+
+  it('hands off a time then something to do on the call, whatever the time looks like', () => {
+    for (const t of [
+      'get Maya at 3 to look at my budget',
+      'get Maya at 3:30 to help',
+      'get Maya at 3 pm to help',
+    ])
+      expect(reasonOf(t), t).toBe('teammate');
+  });
+
   /** Ferni's last line, then the caller's answer. */
   const replyTo = (agent: string, ...caller: string[]) =>
     routeOf({

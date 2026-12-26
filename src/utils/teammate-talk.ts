@@ -67,14 +67,47 @@ const NAMES = new Set<string>([...TEAM_FIRST_NAMES, ...Object.keys(HEARD_AS)]);
 const BARE_NAME = re(`^\\W*${N}\\W*(?:please|you there)?\\W*$`);
 
 /**
- * A pickup time or place after "get Maya": "after school", "at 3", "at the station". Only
- * these, so a deferred ask ("after this call", "at the end of the call") and an unclear one
- * ("after work") stay asks.
+ * A child's activity a pickup follows: "after ballet", "after her swim practice" (the first word is
+ * enough). "work" stays out: it could be either.
+ */
+const ACTIVITY =
+  '(?:school|practice|class|daycare|preschool|camp|soccer|ballet|dance|swim(?:ming)?|band|piano|gymnastics|karate|' +
+  'tutoring|rehearsal|choir|lessons?|football|baseball|basketball|hockey|tennis|track|scouts|drama|orchestra|chess)';
+
+const HOUR_WORD = '(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)';
+
+/**
+ * The start of a clock time: "3", "3:30", "three", "half past six", "quarter to five". The digits
+ * are read whole, so "3:30" can't stop at "3:" and slip past the check after it.
+ */
+const TIME_START = `(?:\\d[\\d:]*(?![\\d:])|(?:(?:half|quarter)\\s+(?:past|to|after|till)\\s+)?${HOUR_WORD}\\b(?!\\s+point\\b))`;
+
+/** What can follow it: "pm", "p.m", "o'clock", "thirty", "forty-five". */
+const TIME_END = `(?:\\s*(?:[ap]\\.?m\\b|o['’]?clock\\b)|[\\s-]+(?:fifteen|thirty|forty(?:[\\s-]?five)?)\\b)`;
+
+/**
+ * What a teammate does on the call: "help", "weigh in", "go over my budget". A verb that is also an
+ * errand only counts with its partner word, so "go to the dentist", "walk the dog" and "pick up her
+ * brother" stay pickups.
+ */
+const ON_THE_CALL_VERB =
+  '(?:join|come|talk|chat|help|weigh\\s+in|chime\\s+in|plan|explain|brainstorm|listen|advise|' +
+  'look\\s+(?:at|over|into)|go\\s+(?:over|through)|hop\\s+on|sit\\s+in|walk\\s+(?:me|us)\\s+through|' +
+  'tell\\s+(?:me|us)|think\\s+(?:through|about)|work\\s+(?:on|through)|figure\\s+out|sort\\s+out)';
+
+/** After a time, "to look at this" or "so she can help" brings them onto the call; "to pick up her brother" doesn't. */
+const ONTO_THE_CALL = `\\s+(?:to|so\\s+(?:she|he|they|we)\\s+can)\\s+${ON_THE_CALL_VERB}\\b`;
+
+/**
+ * A pickup time or place after "get Maya": "after school", "after her practice", "at 3", "at three
+ * thirty", "at the station". Only these, so a deferred ask ("after this call", "at the end of the
+ * call") and an unclear one ("after work") stay asks, and so does a time that brings them onto the
+ * call ("at 3 to help", "at 3:30 to look at my budget"). The check after a time skips any "pm" or
+ * "thirty", so the time can't give those back to get past it.
  */
 const PICKUP_WHEN_OR_WHERE =
-  'after\\s+(?:school|practice|class|daycare|preschool|camp|soccer)' +
-  // "at 3 to join us" brings them onto the call, so a time then "to join" is no pickup
-  '|at\\s+(?:\\d[\\d:]*(?:\\s*[ap]m)?(?!\\s*to\\s+(?:join|come|talk|help)\\b)' +
+  `after\\s+(?:(?:her|his|their)\\s+)?${ACTIVITY}` +
+  `|at\\s+(?:${TIME_START}(?!${TIME_END}*${ONTO_THE_CALL})${TIME_END}*` +
   '|noon|(?:the\\s+)?(?:station|school|airport|bus|office|daycare|gym|park))';
 
 /**

@@ -201,6 +201,77 @@ describe('asksForTeammate', () => {
     expect(asksForTeammate('can you get Maya after work')).toBe(true);
   });
 
+  it('leaves picking someone up at a time said in words as their own plans', () => {
+    for (const line of [
+      'get Maya at three',
+      'get Maya at three thirty',
+      'get Maya at half past six',
+      'get Maya at quarter to five',
+      "get Maya at six o'clock",
+      'get Maya at six o’clock',
+      'get Maya at five forty-five',
+    ])
+      expect(asksForTeammate(line), line).toBe(false);
+  });
+
+  it('leaves picking someone up after their own activity as their own plans', () => {
+    for (const line of [
+      'get Maya after her practice',
+      'get Maya after ballet',
+      'get Maya after swim practice',
+      'get Maya after his piano lesson',
+      'grab Maya after band',
+      'get Maya after swimming',
+      'get Maya after her lessons',
+    ])
+      expect(asksForTeammate(line), line).toBe(false);
+  });
+
+  it('keeps "at one point" an ask: "one" there is not a time', () => {
+    expect(asksForTeammate('get Maya at one point')).toBe(true);
+  });
+
+  it('hears a time then something to do on the call as an ask', () => {
+    for (const line of [
+      'get Maya at 3 to look at my budget',
+      'get Maya at 3 to weigh in',
+      'get Maya at 3 so she can help',
+      'get Maya at 3 to walk me through it',
+      'get Maya at three to help',
+      'get Maya at half past six to help',
+    ])
+      expect(asksForTeammate(line), line).toBe(true);
+  });
+
+  it('hears it the same when the time has "pm", "o\'clock" or minutes on it', () => {
+    for (const line of [
+      'get Maya at 3:30 to help',
+      'get Maya at 3 pm to help',
+      'get Maya at 3pm to help',
+      'get Maya at 3:30 to join us',
+      'get Maya at three thirty to help',
+      'get Maya at three fifteen to help',
+      'get Maya at five forty-five to help',
+      "get Maya at six o'clock to help",
+      'get Maya at six oclock to help',
+      'get Maya at 3 p.m to help',
+    ])
+      expect(asksForTeammate(line), line).toBe(true);
+  });
+
+  it('leaves a time then an errand as their own plans', () => {
+    for (const line of [
+      'get Maya at 3 to pick up her brother',
+      'get Maya at 3:30 to pick up her brother',
+      'get Maya at three to pick up her brother',
+      'get Maya at 3 to take her to soccer',
+      'get Maya at 3 to go to the dentist',
+      'get Maya at 3 to walk the dog',
+      'get Maya at 3 so she can go to her lesson',
+    ])
+      expect(asksForTeammate(line), line).toBe(false);
+  });
+
   it('leaves Ferni named to himself, and someone in their life who shares a name', () => {
     for (const line of [
       'hey Ferni, long day',
@@ -225,5 +296,10 @@ describe('callerOwnWords', () => {
   it('keeps picking someone up at a time as their own words', () => {
     const line = 'I have to get Maya at 3';
     expect(callerOwnWords(line)).toBe(line);
+  });
+
+  it('keeps picking someone up at a time said in words, or after an activity, as their own words', () => {
+    for (const line of ['I have to get Maya at three', 'I have to get Maya after ballet'])
+      expect(callerOwnWords(line), line).toBe(line);
   });
 });
