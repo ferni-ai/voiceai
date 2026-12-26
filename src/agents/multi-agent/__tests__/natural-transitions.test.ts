@@ -21,6 +21,7 @@ async function readAll(stream: ReadableStream<string>): Promise<string> {
   const reader = stream.getReader();
   let out = '';
   for (;;) {
+    // eslint-disable-next-line no-await-in-loop -- chunks come one after another
     const { done, value } = await reader.read();
     if (done) break;
     out += value;
@@ -211,6 +212,8 @@ describe('continuationAfterBeat', () => {
     'Well, maybe.',
     'Honestly, no idea.',
     'Take care, talk soon.',
+    'That works, see you Monday after the cleanup.',
+    'You know, it depends on how much stuff is in there.',
   ])('refuses: %s', (input) => {
     expect(continuationAfterBeat(input)).toBeNull();
   });

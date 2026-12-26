@@ -180,6 +180,19 @@ function maybeLaughter({
   return `${leadSpace}${laughPrefix}${lowerContinuation(trimmed)}`;
 }
 
+/**
+ * NATURAL_TRANSITIONS=on: what follows the beat, or null for no beat. Never stacked on a
+ * lead-in, before a goodbye, or in front of a capital (natural-transitions.ts).
+ */
+function naturalBeatRest(
+  state: SessionProsodyState,
+  callerWords: string,
+  trimmed: string
+): string | null {
+  const due = startDue(state.turns, state.lastCannedTurn) && takesThought(callerWords, trimmed);
+  return due ? continuationAfterBeat(trimmed) : null;
+}
+
 function maybeThinkingBeat({
   leadSpace,
   trimmed,
@@ -207,18 +220,14 @@ function maybeThinkingBeat({
     !INTERJECTION_OPENER_RE.test(trimmed);
   if (!eligible) return null;
   const filler = profile.fillers[state.filledCount % profile.fillers.length];
+  const opened = `${leadSpace}${filler.charAt(0).toUpperCase() + filler.slice(1)}, `;
   if (naturalTransitionsOn(env)) {
-    if (!startDue(state.turns, state.lastCannedTurn)) return null;
-    if (!takesThought(callerWords, trimmed)) return null;
-    // Never stacked on a lead-in, before a goodbye, or in front of a capital (natural-transitions.ts).
-    const rest = continuationAfterBeat(trimmed);
-    return rest === null
-      ? null
-      : `${leadSpace}${filler.charAt(0).toUpperCase() + filler.slice(1)}, ${rest}`;
+    const rest = naturalBeatRest(state, callerWords, trimmed);
+    return rest === null ? null : `${opened}${rest}`;
   }
   const match = REACTION_OPENER_RE.exec(trimmed);
   if (match) return `${leadSpace}${match[1]}, ${filler}, ${lowerContinuation(match[3])}`;
-  return `${leadSpace}${filler.charAt(0).toUpperCase() + filler.slice(1)}, ${lowerContinuation(trimmed)}`;
+  return `${opened}${lowerContinuation(trimmed)}`;
 }
 
 function maybeSelfRepair({
