@@ -12,7 +12,7 @@
  */
 
 import { createLogger } from '../../../utils/safe-logger.js';
-import { getFirestoreDb, cleanForFirestore } from '../../../services/superhuman/firestore-utils.js';
+import { getFirestoreDb, cleanForFirestore } from '../../../services/superhuman/index.js';
 import type { EmotionalState, FourTendency } from './types.js';
 
 const log = createLogger({ module: 'LifeCoachingAnalytics' });

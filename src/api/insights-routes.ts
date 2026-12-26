@@ -13,10 +13,7 @@ import { createLogger } from '../utils/safe-logger.js';
 import { requireAuth } from './auth-middleware.js';
 import { sendError } from './helpers.js';
 import { buildRelationship } from './insights-relationship.js';
-import {
-  getCurrentChapter,
-  isChapterNameable,
-} from '../services/superhuman/life-chapter-signals.js';
+import { getCurrentChapter, isChapterNameable } from '../services/superhuman/index.js';
 
 const log = createLogger({ module: 'insights-routes' });
 

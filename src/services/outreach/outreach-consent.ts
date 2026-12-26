@@ -11,7 +11,7 @@
 
 import { flagOn } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
-import { getFirestoreDb } from '../superhuman/firestore-utils.js';
+import { getFirestoreDb } from '../superhuman/index.js';
 import type { DeliveryChannel } from './unified-delivery.js';
 
 const log = createLogger({ module: 'OutreachConsent' });

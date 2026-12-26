@@ -40,7 +40,7 @@ import {
   getAnomalies,
   recordInsight,
   getInsights,
-} from '../../../services/superhuman/pattern-analytics-services.js';
+} from '../../../services/superhuman/index.js';
 
 const log = createLogger({ module: 'tools:pattern-analytics' });
 

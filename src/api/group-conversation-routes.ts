@@ -12,7 +12,7 @@ import { Router, json, urlencoded, type Request, type Response } from 'express';
 import { isStrictCoach as isCoach } from '../personas/index.js';
 import { getLogger } from '../utils/safe-logger.js';
 import { cleanForFirestore } from '../utils/firestore-utils.js';
-import { getFirestoreDb } from '../services/superhuman/firestore-utils.js';
+import { getFirestoreDb } from '../services/superhuman/index.js';
 import { paramString } from './param-string.js';
 import type {
   RoundtableConfig,

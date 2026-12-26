@@ -11,7 +11,7 @@
  * @module services/outreach/proactive-channels/daily-checkin
  */
 
-import { getFirestoreDb } from '../../superhuman/firestore-utils.js';
+import { getFirestoreDb } from '../../superhuman/index.js';
 import type { GeneratedContent } from '../llm-content-generator.js';
 import { lastTalkedAt } from '../outreach-cadence.js';
 import { savedQuietHours } from '../quiet-hours.js';

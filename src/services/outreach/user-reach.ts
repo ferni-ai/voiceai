@@ -16,7 +16,7 @@
  * @module services/outreach/user-reach
  */
 
-import { getFirestoreDb } from '../superhuman/firestore-utils.js';
+import { getFirestoreDb } from '../superhuman/index.js';
 import { getFirebaseUser } from '../identity/firebase-auth.js';
 import { toE164 } from './checkin-replies.js';
 import { consentFromPrefs } from './outreach-consent.js';

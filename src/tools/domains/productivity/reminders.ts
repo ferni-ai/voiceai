@@ -23,7 +23,7 @@ import {
   userTimeZone,
   type ReminderDeliveryMethod,
 } from '../../../services/scheduling/reminder-scheduler.js';
-import { recordReminderPromise } from '../../../services/superhuman/semantic-intelligence/promise-keeper.js';
+import { recordReminderPromise } from '../../../services/superhuman/index.js';
 import { userReach } from '../../../services/outreach/user-reach.js';
 import { isAssistantActionsReal } from '../../../config/assistant-actions-flag.js';
 import { isReminderSmsDefaultOn } from '../../../config/reminder-sms-flag.js';
