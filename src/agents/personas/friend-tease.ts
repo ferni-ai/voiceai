@@ -27,10 +27,11 @@
 
 import type { llm } from '@livekit/agents';
 
-import { flagOn, type Env } from '../../config/env-flag.js';
+import { flagModeOf, flagOn, type Env } from '../../config/env-flag.js';
 import { isHeavyMoment } from '../../speech/adaptive-ssml/heavy-moment.js';
 import { ferniSpeaking } from './ferni-playful.js';
 import { soundsLow } from './ferni-self-share.js';
+import { caughtWordNote } from './caught-words.js';
 import { callerTurnsOf } from './happy-exits.js';
 import { honestFriendNote } from './honest-friend.js';
 import { priorCallsOf } from './personal-beats.js';
@@ -183,18 +184,35 @@ export function friendNotes(
   crisis: boolean,
   env: Env = process.env
 ): string[] {
-  if (!friendTeaseOn(env) || crisis) {
+  const caughtOn = !crisis && flagModeOf('CAUGHT_WORDS', env) !== 'off';
+  // Both off, or crisis: the honest-friend note alone, read exactly as before.
+  if ((!friendTeaseOn(env) && !caughtOn) || crisis) {
     return [honestFriendNote(chatCtx, said, { careful: crisis, env })];
   }
   const replies = chatCtx.items.filter((i) => i.type === 'message' && i.role === 'assistant');
-  const cue = teaseCue(session, {
+  const turn: TeaseTurn = {
     said,
     reply: replies.length,
     callerTurns: callerTurnsOf(chatCtx),
     priorCalls: priorCallsOf((session as { userData?: unknown }).userData),
     careful: carefulRead(session, said, env),
     ferni: ferniSpeaking(session),
-  });
+  };
+  // CAUGHT_WORDS: one of their colourful words borrowed back, on a light turn (caught-words.ts)
+  const caught = !caughtOn
+    ? ''
+    : caughtWordNote(
+        session,
+        {
+          callerTurns: turn.callerTurns,
+          replies: replies.map((r) => (r.type === 'message' ? (r.textContent ?? '') : '')),
+          light: !hard(turn),
+        },
+        env
+      );
+  const extra = caught ? [caught] : [];
+  if (!friendTeaseOn(env)) return [honestFriendNote(chatCtx, said, { env }), ...extra];
+  const cue = teaseCue(session, turn);
   const teaseOk = cue === 'earned' || cue === 'none';
-  return [honestFriendNote(chatCtx, said, { env, teaseOk }), teaseNoteFor(cue)];
+  return [honestFriendNote(chatCtx, said, { env, teaseOk }), teaseNoteFor(cue), ...extra];
 }
