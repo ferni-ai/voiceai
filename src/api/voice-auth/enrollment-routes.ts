@@ -22,6 +22,7 @@ import {
 } from '../../services/voice/voice-profile-store.js';
 import { getSpeakerEmbeddingMethod } from '../../services/voice/speaker-embedding-worker.js';
 import { needsNeuralReenrollment } from '../../services/voice/voice-match-trust.js';
+import { voiceprintConsentRequired } from '../../services/voice/voiceprint-consent.js';
 import {
   logEnrollmentComplete,
   logEnrollmentFail,
@@ -68,6 +69,16 @@ export async function handleEnrollmentRoutes(
     }
 
     if (!checkAndEnforceRateLimit(req, res, userId, 'enroll')) {
+      return true;
+    }
+
+    // Refused before any audio is collected. Nothing here can give consent yet (#6313),
+    // so with VOICEPRINT_CONSENT on enrollment is closed.
+    if (voiceprintConsentRequired()) {
+      sendJson(res, 403, {
+        error: 'consent_needed',
+        message: "I need your okay before I learn your voice, and I can't take it here yet.",
+      });
       return true;
     }
 
