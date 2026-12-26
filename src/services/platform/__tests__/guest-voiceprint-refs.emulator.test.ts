@@ -8,30 +8,26 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 // vitest.config.unit.ts's setup mocks firebase-admin; this test runs on the real emulator
 vi.unmock('firebase-admin/app');
 vi.unmock('firebase-admin/firestore');
-import { getApps, initializeApp } from 'firebase-admin/app';
-import { getFirestore, type Firestore } from 'firebase-admin/firestore';
+import type { Firestore } from 'firebase-admin/firestore';
+import { getAdminFirestore } from '../../../utils/firebase-admin-app.js';
 import type { ErasureKeys } from '../erasure-keys.js';
 import { KEYED_STORES } from '../erase-other-keys.js';
 
 const emulator = !!process.env.FIRESTORE_EMULATOR_HOST;
-const PROJECT = 'demo-guest-voiceprints';
+process.env.GCLOUD_PROJECT ??= 'demo-guest-voiceprints';
 const LABEL = 'guests hh_{uid}_*';
 
 let db: Firestore;
 
 beforeAll(() => {
   if (!emulator) return;
-  const app =
-    getApps().find((a) => a.name === PROJECT) ?? initializeApp({ projectId: PROJECT }, PROJECT);
-  db = getFirestore(app);
+  db = getAdminFirestore();
 });
 
 beforeEach(async () => {
   if (!emulator) return;
-  await fetch(
-    `http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/${PROJECT}/databases/(default)/documents`,
-    { method: 'DELETE' }
-  );
+  const collections = await db.listCollections();
+  await Promise.all(collections.map(async (c) => db.recursiveDelete(c)));
 });
 
 const keysFor = (userId: string, linkedUserIds: string[] = []): ErasureKeys => ({
@@ -67,7 +63,8 @@ describe.skipIf(!emulator)('guest voiceprints on account deletion', () => {
   if (!store) throw new Error(`no keyed store ${LABEL}`);
 
   it("erases every guest of the person and their linked phone profile, never another owner's", async () => {
-    const kept = ['hh_uidA2_mom', 'hh_uidB_mom', 'hh_uid_mom', 'uidA', 'uidB'];
+    // uidA2 sorts before uidA_, uidAb after it
+    const kept = ['hh_uidA2_mom', 'hh_uidAb_mom', 'hh_uidB_mom', 'hh_uid_mom', 'uidA', 'uidB'];
     const erased = ['hh_uidA_mom', 'hh_uidA_9_lives', 'hh_uidA_zoe', 'hh_phone:+15550100_dad'];
     await Promise.all([...kept, ...erased].map(saveVoiceprint));
     const keys = keysFor('uidA', ['phone:+15550100']);
@@ -77,6 +74,18 @@ describe.skipIf(!emulator)('guest voiceprints on account deletion', () => {
 
     expect(await store.remains(db, keys)).toBe(false);
     expect(await savedVoiceprints()).toEqual({ profiles: kept.sort(), samples: kept.sort() });
+  });
+
+  it('erases a sample whose profile is already gone', async () => {
+    const sample = (id: string): string => `bogle_users/${id}/voice_profile/profile/samples/s1`;
+    const [left, others] = [sample('hh_uidA_mom'), sample('hh_uidAb_mom')];
+    await Promise.all([left, others].map(async (path) => db.doc(path).set({ embedding: [0.1] })));
+
+    expect(await store.remains(db, keysFor('uidA'))).toBe(true);
+    await store.erase(db, keysFor('uidA'));
+
+    expect(await store.remains(db, keysFor('uidA'))).toBe(false);
+    expect((await savedVoiceprints()).samples).toEqual(['hh_uidAb_mom']);
   });
 
   it("erases the guest's search entries and a household the guest was made owner of", async () => {
