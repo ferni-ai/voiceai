@@ -3237,6 +3237,26 @@
     "density": "SPARSE_ALL",
     "fields": [
       {
+        "fieldPath": "status",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "dueAt",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "__name__",
+        "order": "ASCENDING"
+      }
+    ],
+    "name": "projects/johnb-2025/databases/ferni-dev/collectionGroups/call_result_watchdogs/indexes/CICAgLjxgpgK",
+    "queryScope": "COLLECTION_GROUP",
+    "state": "READY"
+  },
+  {
+    "density": "SPARSE_ALL",
+    "fields": [
+      {
         "fieldPath": "summarized",
         "order": "ASCENDING"
       },
@@ -3454,6 +3474,26 @@
     ],
     "name": "projects/johnb-2025/databases/ferni-dev/collectionGroups/priorities/indexes/CICAgLix4JsK",
     "queryScope": "COLLECTION",
+    "state": "READY"
+  },
+  {
+    "density": "SPARSE_ALL",
+    "fields": [
+      {
+        "fieldPath": "status",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "updatedAt",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "__name__",
+        "order": "ASCENDING"
+      }
+    ],
+    "name": "projects/johnb-2025/databases/ferni-dev/collectionGroups/scheduled_calls/indexes/CICAgLjTlJwK",
+    "queryScope": "COLLECTION_GROUP",
     "state": "READY"
   },
   {
