@@ -13,7 +13,7 @@ import {
   interruptionModeInUse,
   speechPausedForCaller,
 } from '../multi-agent/interruption-config.js';
-import type { ReminderNote } from './prompt-sections.js';
+import type { ReminderNote, ToldNoteState } from './prompt-sections.js';
 import {
   logReceipt,
   TurnReceiptRecorder,
@@ -37,10 +37,20 @@ import { preemptiveCause } from './preemptive-cause.js';
 const recorders = new WeakMap<object, TurnReceiptRecorder>();
 // Sessions whose turns also get a turn_input_tokens line (TURN_TOKEN_RECEIPT=on).
 const measuringTokens = new WeakSet<object>();
+// The told note's sizes for the request being built, until its reminder is noted.
+const toldNotes = new WeakMap<object, ToldNoteState>();
 
 /** withTurnReminder: the per-turn reminder of the request being built. */
 export function noteReminder(session: object, note: ReminderNote): void {
-  recorders.get(session)?.onReminder(note);
+  const told = toldNotes.get(session);
+  toldNotes.delete(session);
+  recorders.get(session)?.onReminder(told ? { ...note, told } : note);
+}
+
+/** fast-lane-compact-reminder.ts: what became of the told note. Sizes only, never its text. */
+export function noteToldNote(session: object, told: ToldNoteState): void {
+  const { state, chars, sentChars } = told;
+  if (recorders.has(session)) toldNotes.set(session, { state, chars, sentChars });
 }
 
 /** The barge-in fast path or LiveKit's barge-in model stopped Ferni (live-call-behaviors.ts). */

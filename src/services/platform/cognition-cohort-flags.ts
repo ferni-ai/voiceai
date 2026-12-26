@@ -13,6 +13,8 @@
 export const COGNITION_COHORT_FLAGS = [
   // Read on each turn's request, never at boot (agents/personas/fast-lane-style-brief.ts).
   'FAST_LANE_KEEP_STYLE',
+  // Read on each turn's request, never at boot (agents/personas/fast-lane-compact-reminder.ts).
+  'TOLD_NOTE_SURVIVES_COMPACT',
   // Read when a persona is set up, after applyCallerFlags (turn-observers.ts installDeliberation).
   'DELIBERATION',
   // Read as each caller turn is shaped, never at boot (agents/personas/turn-length.ts).

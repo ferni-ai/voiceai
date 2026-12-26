@@ -21,7 +21,10 @@ import { flagOn, type Env } from '../../config/env-flag.js';
 import { chitChat, fastLaneZeroToolsEnabled, routeOf } from '../model-provider/fast-lane.js';
 import { TURN_CONTEXT_SAFETY } from '../multi-agent/pushed-notes.js';
 import { TURN_CONTEXT_HEADER } from '../multi-agent/turn-context-header.js';
+import { contextPacketEnabled } from '../../config/context-packet-flag.js';
+import type { ToldNoteState } from '../shared/prompt-sections.js';
 import { fastLaneKeepStyleOn, styleBrief } from './fast-lane-style-brief.js';
+import { noteToldNote } from './turn-notes-guarded.js';
 
 const MAX_FAST_REMINDER_CHARS = 1100;
 const MAX_FAST_TURN_CONTEXT_CHARS = 320;
@@ -46,8 +49,49 @@ const GUARD_NOTE_RE =
 /** Strict safety patterns kept whole inside historical `turn_context` messages. */
 const STRICT_CONTEXT_SAFETY_RE = /\b(?:minor|unverified|safety|emergency|do not share)\b/i;
 
+/** told-this-call.ts formatTold: the note, and where its quotes start. */
+const TOLD_NOTE = '[Already said this call:';
+const TOLD_QUOTES = `Don't say again: `;
+/** TOLD_NOTE_SURVIVES_COMPACT=on: the told note's share of MAX_FAST_REMINDER_CHARS. */
+const MAX_TOLD_NOTE_CHARS = 300;
+/** A quote cut to fit keeps at least this much of its line. */
+const MIN_TOLD_QUOTE_CHARS = 30;
+
 function fastLaneCompactReminderOn(env: Env = process.env): boolean {
   return flagOn('FAST_LANE_COMPACT_REMINDER', env);
+}
+
+/**
+ * The told note in `room` chars: its last quotes go first (the oldest of his recent lines;
+ * lines he already said twice come first and stay longest), then the one left is cut
+ * shorter. The note itself always stays, even over `room`.
+ */
+function trimToldNote(note: string, room: number): string {
+  const at = note.indexOf(TOLD_QUOTES);
+  if (note.length <= room || at < 0) return note;
+  const head = note.slice(0, at + TOLD_QUOTES.length);
+  const rest = note.slice(head.length);
+  const end = rest.search(/" (?=You keep reusing )|"\]$/);
+  if (!rest.startsWith('"') || end < 0) return note;
+  const quotes = rest.slice(1, end).split('"; "');
+  const tail = rest.slice(end + 1);
+  const render = (): string => `${head}${quotes.map((q) => `"${q}"`).join('; ')}${tail}`;
+  while (quotes.length > 1 && render().length > room) quotes.pop();
+  const cut = Math.max(MIN_TOLD_QUOTE_CHARS, quotes[0].length - (render().length - room) - 3);
+  if (cut < quotes[0].length - 3) quotes[0] = `${quotes[0].slice(0, cut).trimEnd()}...`;
+  return render();
+}
+
+/** What `sent` carries of the turn's told note, by size; undefined when there is none. */
+function toldNoteState(turnNotes: readonly string[], sent: string): ToldNoteState | undefined {
+  const note = turnNotes.map((n) => n.trim()).find((n) => n.startsWith(TOLD_NOTE));
+  if (!note) return undefined;
+  if (sent.includes(note)) return { state: 'kept', chars: note.length, sentChars: note.length };
+  const at = sent.indexOf(TOLD_NOTE);
+  const end = sent.indexOf(']', at);
+  return at < 0 || end < 0
+    ? { state: 'dropped', chars: note.length, sentChars: 0 }
+    : { state: 'trimmed', chars: note.length, sentChars: end - at + 1 };
 }
 
 /** FAST_LANE_KEEP_STYLE=on: the style note's essentials, kept first and sent last. */
@@ -60,11 +104,17 @@ function briefOf(turnNotes: readonly string[], env: Env): string | null {
   return null;
 }
 
-function selectCompactNotes(turnNotes: readonly string[], env: Env): string[] {
-  const brief = briefOf(turnNotes, env);
-  // The style note itself never competes for room when its brief is sent.
-  const notes = brief ? turnNotes.filter((n) => styleBrief(n) === null) : turnNotes;
+interface NoteClasses {
+  told: string | undefined;
+  elastic: string[];
+  priority: string[];
+  secondary: string[];
+}
+
+/** The turn's notes by class; `told` is set only when `keepTold`. */
+function classifyNotes(notes: readonly string[], keepTold: boolean): NoteClasses {
   const hasElastic = notes.some((n) => /^Voice cadence/i.test(n.trim()));
+  let told: string | undefined;
   const elastic: string[] = [];
   const priority: string[] = [];
   const secondary: string[] = [];
@@ -74,32 +124,63 @@ function selectCompactNotes(turnNotes: readonly string[], env: Env): string[] {
     if (hasElastic && !ELASTIC_NOTE_RE.test(trimmed) && SHORT_CAP_CONFLICT_RE.test(trimmed)) {
       continue;
     }
-    if (ELASTIC_NOTE_RE.test(trimmed)) elastic.push(trimmed);
+    if (keepTold && trimmed.startsWith(TOLD_NOTE)) told = trimmed;
+    else if (ELASTIC_NOTE_RE.test(trimmed)) elastic.push(trimmed);
     else if (PRIORITY_NOTE_RE.test(trimmed)) priority.push(trimmed);
     else if (trimmed.length <= 240) secondary.push(trimmed);
   }
+  return { told, elastic, priority, secondary };
+}
+
+function selectCompactNotes(turnNotes: readonly string[], env: Env): string[] {
+  const brief = briefOf(turnNotes, env);
+  // The style note itself never competes for room when its brief is sent.
+  const notes = brief ? turnNotes.filter((n) => styleBrief(n) === null) : turnNotes;
+  // TOLD_NOTE_SURVIVES_COMPACT=on: the told note is kept, cut to fit (trimToldNote).
+  const keepTold = flagOn('TOLD_NOTE_SURVIVES_COMPACT', env);
+  const { told, elastic, priority, secondary } = classifyNotes(notes, keepTold);
+  // Its room is held first, so no other note can push it out; it is sent after the priority notes.
+  const toldNote = told === undefined ? undefined : trimToldNote(told, MAX_TOLD_NOTE_CHARS);
   const kept: string[] = [];
-  let chars = brief ? brief.length + 1 : 0;
-  for (const note of [...elastic, ...priority, ...secondary]) {
+  let chars = (brief ? brief.length + 1 : 0) + (toldNote ? toldNote.length + 1 : 0);
+  const add = (note: string): void => {
     const sep = kept.length > 0 ? 1 : 0;
-    if (chars + sep + note.length > MAX_FAST_REMINDER_CHARS) continue;
+    if (chars + sep + note.length > MAX_FAST_REMINDER_CHARS) return;
     kept.push(note);
     chars += sep + note.length;
-  }
+  };
+  [...elastic, ...priority].forEach(add);
+  if (toldNote) kept.push(toldNote);
+  secondary.forEach(add);
   return brief ? [...kept, brief] : kept;
 }
 
-/**
- * Compact per-turn reminder text on safe casual fast-lane turns.
- * Returns `fullJoined` unchanged when flag is off, turn is held/crisis/complex, or already compact.
- */
-export function compactFastLaneReminder(params: {
+interface CompactParams {
   readonly words: string;
   readonly turnNotes: readonly string[];
   readonly fullJoined: string;
   readonly held: boolean;
   readonly env?: Env;
-}): string {
+  /** Its TURN_RECEIPT is told what became of the told note (turn-receipt-session.ts). */
+  readonly session?: object;
+}
+
+/**
+ * Compact per-turn reminder text on safe casual fast-lane turns.
+ * Returns `fullJoined` unchanged when flag is off, turn is held/crisis/complex, or already compact.
+ * With CONTEXT_PACKET=on the packet is sent instead, so nothing is reported.
+ */
+export function compactFastLaneReminder(params: CompactParams): string {
+  const text = compacted(params);
+  const { session, env = process.env } = params;
+  if (session && !contextPacketEnabled(env)) {
+    const told = toldNoteState(params.turnNotes, text);
+    if (told) noteToldNote(session, told);
+  }
+  return text;
+}
+
+function compacted(params: CompactParams): string {
   const { words, turnNotes, fullJoined, held, env = process.env } = params;
   if (held || !fastLaneCompactReminderOn(env) || fullJoined.length <= MAX_FAST_REMINDER_CHARS) {
     return fullJoined;
