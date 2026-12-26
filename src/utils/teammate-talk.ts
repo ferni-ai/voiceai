@@ -67,15 +67,61 @@ const NAMES = new Set<string>([...TEAM_FIRST_NAMES, ...Object.keys(HEARD_AS)]);
 const BARE_NAME = re(`^\\W*${N}\\W*(?:please|you there)?\\W*$`);
 
 /**
- * A pickup time or place after "get Maya": "after school", "at 3", "at the station". Only
- * these, so a deferred ask ("after this call", "at the end of the call") and an unclear one
- * ("after work") stay asks.
+ * A child's activity a pickup follows: "after ballet", "after her swim practice" (the first word is
+ * enough). "work" stays out: it could be either.
+ */
+const ACTIVITY =
+  '(?:school|practice|class|daycare|preschool|camp|soccer|ballet|dance|swim(?:ming)?|band|piano|gymnastics|karate|' +
+  'tutoring|rehearsal|choir|lessons?|football|baseball|basketball|hockey|tennis|track|scouts|drama|orchestra|chess)';
+
+const HOUR_WORD = '(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)';
+const ONES = '(?:one|two|three|four|five|six|seven|eight|nine)';
+/** Minutes said as words: "oh five", "ten", "twenty", "thirty-five", "fifty". */
+const MINUTE_WORD =
+  `(?:oh[\\s-]+${ONES}|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|` +
+  `(?:twenty|thirty|forty|fifty)(?:[\\s-]?${ONES})?)`;
+
+/** The start of a clock time: "3", "3:30", "three", "noon", "half past six", "ten to five". */
+const TIME_START =
+  `(?:(?:half|quarter|${MINUTE_WORD}|${HOUR_WORD}|\\d{1,2})\\s+(?:past|to|after|till)\\s+)?` +
+  `(?:\\d[\\d:]*|${HOUR_WORD}\\b(?!\\s+point\\b)|noon)`;
+
+/**
+ * What can follow it: "pm", "p.m.", "o'clock", "ish", digit minutes ("8 30", "8.30", "three 30"),
+ * "twenty", "forty-five", "tomorrow", "in the afternoon".
+ */
+const TIME_END =
+  `(?:\\s*(?:[ap]\\.?m\\b\\.?|o['’]?clock\\b)|ish\\b|[\\s.:]\\d{2}\\b|[\\s-]+${MINUTE_WORD}\\b|` +
+  '\\s+(?:in\\s+the\\s+(?:morning|afternoon|evening)|tonight|today|tomorrow)\\b)';
+
+/** A whole clock time, with anything after its start. */
+const TIME = `${TIME_START}${TIME_END}*`;
+
+/**
+ * What a teammate does on the call: "help", "weigh in", "go over my budget". A verb that is also an
+ * errand only counts with its partner word, so "go to the dentist", "walk the dog" and "pick up her
+ * brother" stay pickups.
+ */
+const ON_THE_CALL_VERB =
+  '(?:join|come|talk|chat|help|weigh\\s+in|chime\\s+in|plan|explain|brainstorm|listen|advise|' +
+  'look\\s+(?:at|over|into)|go\\s+(?:over|through)|hop\\s+on|sit\\s+in|walk\\s+(?:me|us)\\s+through|' +
+  'tell\\s+(?:me|us)|think\\s+(?:through|about)|work\\s+(?:on|through)|figure\\s+out|sort\\s+out)';
+
+/** After a time, "to look at this" or "so she can help" brings them onto the call; "to pick up her brother" doesn't. */
+const ONTO_THE_CALL = `\\s+(?:to|so\\s+(?:she|he|they|we)\\s+can)\\s+${ON_THE_CALL_VERB}\\b`;
+
+/**
+ * A pickup time or place after "get Maya": "after school", "after her practice", "at 3", "at three
+ * thirty", "at the station". Only these, so a deferred ask ("after this call", "at the end of the
+ * call") and an unclear one ("after work") stay asks, and so does a time that brings them onto the
+ * call ("at 3 to help", "at ten to five to help", "at three tomorrow to help"). The check runs
+ * before the time and tries every way of reading it, so a shorter reading ("ten" of "ten to five",
+ * "six" of "six twenty") can't leave the rest of the time in front of "to help" and get past it.
  */
 const PICKUP_WHEN_OR_WHERE =
-  'after\\s+(?:school|practice|class|daycare|preschool|camp|soccer)' +
-  // "at 3 to join us" brings them onto the call, so a time then "to join" is no pickup
-  '|at\\s+(?:\\d[\\d:]*(?:\\s*[ap]m)?(?!\\s*to\\s+(?:join|come|talk|help)\\b)' +
-  '|noon|(?:the\\s+)?(?:station|school|airport|bus|office|daycare|gym|park))';
+  `after\\s+(?:(?:her|his|their)\\s+)?${ACTIVITY}` +
+  `|at\\s+(?:(?!${TIME}${ONTO_THE_CALL})${TIME}` +
+  '|(?:the\\s+)?(?:station|school|airport|bus|office|daycare|gym|park))';
 
 /**
  * After "get Maya" or "grab Maya": picking someone up, fetching something for them or
@@ -86,6 +132,20 @@ const NOT_FETCHING =
   '(?!\\s+(?:(?:from|a|an|some|the|his|her|my|your|their|our)\\b|on\\s+hold\\b|' +
   `(?:${PICKUP_WHEN_OR_WHERE})\\b))`;
 
+/** "get Maya", "bring in Peter", "send me Alex". */
+const GET_SOMEONE = `\\b(?:get|bring|put|send)\\s+(?:in\\s+|me\\s+)?${N}\\b`;
+/** "grab Maya", "can you grab me Peter": said to Ferni, never "to grab Maya from school". */
+const GRAB_SOMEONE = `(?:^\\W*|\\b(?:can|could|would|will)\\s+you\\s+(?:please\\s+)?|\\b(?:please|just)\\s+)grab\\s+(?:me\\s+)?${N}\\b`;
+
+/**
+ * "get Maya at 8 p.m. to help", "get Maya at six 20. To help me", read as one piece: clauses()
+ * ends a sentence at the dots of "p.m." or at a full stop, which would leave "to help" on its own
+ * and the time as a pickup.
+ */
+const AT_A_TIME_ONTO_THE_CALL = [GET_SOMEONE, GRAB_SOMEONE].map((someone) =>
+  re(`${someone}\\s+at\\s+${TIME}[.,;]?${ONTO_THE_CALL}`)
+);
+
 /** Asking for a teammate, or planning to go to one; never in the past tense. */
 const ASKS_FOR = [
   re(`\\b(?:talk|talking|speak|speaking|chat|chatting)\\s+(?:to|with|w/|2)\\s+${N}\\b`),
@@ -93,11 +153,8 @@ const ASKS_FOR = [
     `\\b(?:switch|transfer|hand|pass|send|connect|take|put|patch)\\s+(?:me\\s+)?(?:back\\s+)?(?:over\\s+|through\\s+)?(?:to|with|in)\\s+${N}\\b`
   ),
   re(`\\b(?:go|going|get)\\s+back\\s+to\\s+${N}\\b`),
-  re(`\\b(?:get|bring|put|send)\\s+(?:in\\s+|me\\s+)?${N}\\b${NOT_FETCHING}`),
-  // "grab Maya", "can you grab me Peter": said to Ferni, never "to grab Maya from school"
-  re(
-    `(?:^\\W*|\\b(?:can|could|would|will)\\s+you\\s+(?:please\\s+)?|\\b(?:please|just)\\s+)grab\\s+(?:me\\s+)?${N}\\b${NOT_FETCHING}`
-  ),
+  re(`${GET_SOMEONE}${NOT_FETCHING}`),
+  re(`${GRAB_SOMEONE}${NOT_FETCHING}`),
   re(`\\b(?:can i have|i need|i want|gimme|give me|go with|have)\\s+${N}\\b`),
   re(`\\b(?:ask|asking)\\s+${N}\\b`),
   re(`\\b(?:is|can)\\s+${N}\\s+(?:there|around|available|free|join|help)\\b`),
@@ -174,6 +231,9 @@ function ownWords(clause: string): string {
 
 /** The caller's line with every request for, plan to go to, and name said to a teammate taken out. */
 function withoutTeammateTalk(line: string): string {
+  // "get Maya at 8 p.m. to help" is one ask, though clauses() splits it after "p.m."
+  const timedAsk = AT_A_TIME_ONTO_THE_CALL.some((p) => p.test(line));
+  if (timedAsk && !knowsThem(line) && !LIFE_NEWS.test(line)) return '';
   const parts = clauses(line);
   const own = parts.map(ownWords);
   if (own.every((o, i) => o === parts[i])) return line.trim(); // nothing taken: as they said it
@@ -338,6 +398,7 @@ export function asksForTeammate(text: string): boolean {
   // "Ferni", and "Maya, I had a rough day" loses the comma that marks the name said to her.
   if (BARE_NAME.test(line)) return true;
   if (!knowsThem(line) && namesATeammateTo(line)) return true;
+  if (!knowsThem(line) && AT_A_TIME_ONTO_THE_CALL.some((p) => p.test(line))) return true;
   return clauses(line).some(
     (c) => !knowsThem(c) && (ASKS_IN_A_CLAUSE.some((p) => p.test(c)) || namesATeammateTo(c))
   );
