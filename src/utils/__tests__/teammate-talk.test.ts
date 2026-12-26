@@ -323,6 +323,26 @@ describe('asksForTeammate', () => {
       'get Maya at 8:30 p.m. to pick up her brother',
       'get Maya at 7 a.m. so she can go to her lesson',
       "Maya's dad can get Maya at 8 p.m. to help out",
+      "I'm meeting Maya at 8 p.m. to help her pack",
+    ])
+      expect(asksForTeammate(line), line).toBe(false);
+  });
+
+  it('hears a sentence break between the time and something to do on the call as an ask', () => {
+    for (const line of [
+      'get Maya at six 20. To help me',
+      'get Maya at half past 8. to help',
+      'get Maya at quarter to 9, to look at my budget',
+      'can you grab Maya at ten to 5; so she can help',
+    ])
+      expect(asksForTeammate(line), line).toBe(true);
+  });
+
+  it('leaves a sentence break before an errand as their own plans', () => {
+    for (const line of [
+      'get Maya at six 20. To pick up her brother',
+      'get Maya at quarter to 9, to pick up her brother',
+      'get Maya at ten to 5; so she can rest',
     ])
       expect(asksForTeammate(line), line).toBe(false);
   });

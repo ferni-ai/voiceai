@@ -141,11 +141,12 @@ const GET_SOMEONE = `\\b(?:get|bring|put|send)\\s+(?:in\\s+|me\\s+)?${N}\\b`;
 const GRAB_SOMEONE = `(?:^\\W*|\\b(?:can|could|would|will)\\s+you\\s+(?:please\\s+)?|\\b(?:please|just)\\s+)grab\\s+(?:me\\s+)?${N}\\b`;
 
 /**
- * "get Maya at 8 p.m. to help", read as one piece: clauses() ends a sentence at the dots of
- * "p.m.", which would leave "to help" on its own and the time as a pickup.
+ * "get Maya at 8 p.m. to help", "get Maya at six 20. To help me", read as one piece: clauses()
+ * ends a sentence at the dots of "p.m." or at a full stop, which would leave "to help" on its own
+ * and the time as a pickup.
  */
 const AT_A_TIME_ONTO_THE_CALL = [GET_SOMEONE, GRAB_SOMEONE].map((someone) =>
-  re(`${someone}\\s+at\\s+${TIME}${ONTO_THE_CALL}`)
+  re(`${someone}\\s+at\\s+${TIME}[.,;]?${ONTO_THE_CALL}`)
 );
 
 /** Asking for a teammate, or planning to go to one; never in the past tense. */
