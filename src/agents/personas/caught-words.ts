@@ -28,7 +28,7 @@
  */
 
 import { flagModeOf, type Env } from '../../config/env-flag.js';
-import { crisisRiskNoted } from '../../services/safety/crisis-call-risk.js';
+import { crisisRiskNoted } from '../../services/safety/index.js';
 import { memoryHeld } from '../../utils/minor-care.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { guestOnCall } from './room-guests.js';
