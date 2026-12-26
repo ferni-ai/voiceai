@@ -95,6 +95,35 @@ describe('CONFIRM_KEEP_ANSWER: a yes before the repeat call places it once', () 
     expect(sends).toHaveLength(0);
   });
 
+  it('the same yes places it with no repeat call at all, once the read-back is classified', async () => {
+    const call = await readBack(200);
+    call.owner('Yes, go ahead.');
+    await vi.advanceTimersByTimeAsync(1000);
+    await settle();
+    expect(sends).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(sends).toHaveLength(1);
+  });
+
+  it('off: that yes alone places nothing (the server never looks again)', async () => {
+    vi.stubEnv('CONFIRM_KEEP_ANSWER', 'off');
+    const call = await readBack(200);
+    call.owner('Yes, go ahead.');
+    await vi.advanceTimersByTimeAsync(1000);
+    await settle();
+    expect(sends).toHaveLength(0);
+  });
+
+  it('a yes then a change of mind before it settles places nothing', async () => {
+    const call = await readBack(200);
+    call.owner('Yes, go ahead.');
+    await vi.advanceTimersByTimeAsync(500);
+    call.owner('Actually no, wait.');
+    await vi.advanceTimersByTimeAsync(1000);
+    await settle();
+    expect(sends).toHaveLength(0);
+  });
+
   it('a classifier slower than the wait gets one short question, not the read-back; the next yes places', async () => {
     const call = await readBack(5000);
     call.owner('Yes, go ahead.');

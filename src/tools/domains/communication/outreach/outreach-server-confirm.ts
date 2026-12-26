@@ -85,14 +85,42 @@ async function sendTaken(
 /**
  * OUTREACH_SERVER_CONFIRM: a final that confirms the read-back sends it once
  * the caller has been quiet for SERVER_CONFIRM_SETTLE_MS, judged again then.
+ * CONFIRM_KEEP_ANSWER: a final that isn't a yes YET (Ferni's read-back still being classified)
+ * is judged again once it is, and a yes then starts the same wait (prod 12-23, 12-26: the yes
+ * came first, so nothing ever started, and no call went out).
  */
 export function settleThenSend(gate: ConfirmGate, session: object, entry: SessionLog): void {
-  const { confirmationState } = gate;
   clearTimeout(entry.settle);
   entry.settle = undefined;
   const { pending } = entry;
-  const server = pending?.server;
-  if (!server || confirmationState(pending, entry.events, Date.now()) !== 'confirmed') return;
+  if (!pending?.server) return;
+  const state = gate.confirmationState(pending, entry.events, Date.now());
+  if (state === 'confirmed') armSettle(gate, session, entry, pending);
+  else if (state === 'unclear' && keepAnswerOn()) void settleWhenJudged(gate, session, entry);
+}
+
+/** CONFIRM_KEEP_ANSWER: the answer judged once Ferni's turns are classified, then the same wait. */
+async function settleWhenJudged(gate: ConfirmGate, session: object, entry: SessionLog) {
+  const { pending, seq } = entry;
+  if (!pending) return;
+  const state = await gate.judge(pending, entry.events);
+  // A later owner final or tool output has its own say; a yes it confirms starts its own wait.
+  const moved = entry.events.some((e) => e.seq > seq && e.kind !== 'agent');
+  if (entry.pending !== pending || entry.settle || moved || state !== 'confirmed') return;
+  log.info({ toolId: pending.toolId }, 'CONFIRM_KEEP_ANSWER: a yes once judged, waiting to send');
+  armSettle(gate, session, entry, pending);
+}
+
+/** Sends the stored action once the caller has been quiet, if it is still confirmed then. */
+function armSettle(
+  gate: ConfirmGate,
+  session: object,
+  entry: SessionLog,
+  pending: PendingAction
+): void {
+  const { confirmationState } = gate;
+  const { server } = pending;
+  if (!server) return;
   entry.settle = setTimeout(() => {
     entry.settle = undefined;
     // A later final ("Call Bob instead"), another tool's output, a no or expiry voids it.
