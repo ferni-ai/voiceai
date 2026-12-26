@@ -30,7 +30,20 @@ vi.mock('../../../../services/stores/life-data-store.js', () => ({
   getLifeDataStore: () => mockStore,
 }));
 
+/** Calls and users nothing personal is kept from, and calls with crisis risk. */
+const held = { calls: new Set<string>(), users: new Set<string>(), risk: new Set<string>() };
+vi.mock('../../../../utils/minor-care.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../utils/minor-care.js')>()),
+  memoryHeld: (sessionId: string | undefined) => !!sessionId && held.calls.has(sessionId),
+  userHeld: (userId: string | undefined) => !!userId && held.users.has(userId),
+}));
+vi.mock('../../../../services/safety/index.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../services/safety/index.js')>()),
+  crisisRiskThisCall: (sessionId: string) => held.risk.has(sessionId),
+}));
+
 const USER = 'user-ana';
+const SESSION = 'session-goal-6333';
 const asRun = (userId: string): never => {
   const opts = { ctx: { userData: { userId } } };
   return opts as never;
@@ -48,7 +61,7 @@ async function registered(): Promise<Record<string, BuiltTool>> {
   // A fresh module graph has a fresh tool-factory port: install it as the setup file does.
   (await import('../../../adapters/livekit-tool.js')).installLiveKitToolFactory();
   const { getGoalManagementToolDefinitions } = await import('../index.js');
-  const ctx = { userId: USER };
+  const ctx = { userId: USER, sessionId: SESSION };
   return Object.fromEntries(
     getGoalManagementToolDefinitions().map((d) => [
       d.id,
@@ -69,6 +82,7 @@ const PAINT = { title: 'Learn to paint', category: 'fun', timeframe: 'annual' };
 beforeEach(() => {
   persistedGoals.clear();
   persistedPortfolios.clear();
+  for (const set of Object.values(held)) set.clear();
   vi.clearAllMocks();
 });
 afterEach(() => vi.unstubAllEnvs());
@@ -202,5 +216,176 @@ describe('GOAL_TOOL_ACTIONS on', () => {
       "I can keep track of goals once I know it's you."
     );
     expect(mockStore.saveGoal).not.toHaveBeenCalled();
+    const progress = { action: 'progress', goalTitle: 'paint', progressPercent: 40 };
+    expect(await manageGoal.execute(progress, noAccount)).toBe(
+      "I can keep track of goals once I know it's you."
+    );
+    expect(mockStore.getGoals).not.toHaveBeenCalled();
+  });
+});
+
+describe('GOAL_TOOL_ACTIONS on: a write lands on one goal the caller named', () => {
+  beforeEach(() => vi.stubEnv('GOAL_TOOL_ACTIONS', 'on'));
+
+  const BRUNCH = { title: 'Brunch club', category: 'relationships', timeframe: 'annual' };
+  const MARATHON = { title: 'Run a marathon', category: 'health', timeframe: 'annual' };
+
+  /** USER's goals by title, as stored. */
+  const stored = () =>
+    Object.fromEntries(
+      [...(persistedGoals.get(USER)?.values() ?? [])].map((g) => [String(g.title), g])
+    );
+
+  async function twoGoals(): Promise<Record<string, BuiltTool>> {
+    const tools = await registered();
+    await tools.manageGoal.execute({ action: 'create', ...BRUNCH }, run);
+    await tools.manageGoal.execute({ action: 'create', ...MARATHON }, run);
+    mockStore.saveGoal.mockClear();
+    return tools;
+  }
+
+  it.each([
+    ['"run", in both titles', { goalTitle: 'run', status: 'abandoned' }, 'more than one goal'],
+    ['an empty title', { goalTitle: '', status: 'abandoned' }, 'which goal?'],
+    ['a blank title', { goalTitle: '   ', progressPercent: 40 }, 'which goal?'],
+    ['no goal of that name', { goalTitle: 'guitar', progressPercent: 40 }, 'no goal matches'],
+  ])('progress with %s asks which goal and changes none', async (_label, args, says) => {
+    const tools = await twoGoals();
+    const reply = String(await tools.manageGoal.execute({ action: 'progress', ...args }, run));
+    expect(reply).toContain(says);
+    expect(reply.startsWith('Not done')).toBe(true);
+    expect(mockStore.saveGoal).not.toHaveBeenCalled();
+    expect(stored()['Brunch club'].status).toBe(stored()['Run a marathon'].status);
+  });
+
+  it('reflect with "run" saves the note on neither goal', async () => {
+    const tools = await twoGoals();
+    const reply = String(
+      await tools.manageGoal.execute(
+        { action: 'reflect', goalTitle: 'run', type: 'lesson', content: 'Slow miles count' },
+        run
+      )
+    );
+    expect(reply).toContain('more than one goal');
+    expect(mockStore.saveGoal).not.toHaveBeenCalled();
+  });
+
+  it('milestone with "run" adds it to neither goal', async () => {
+    const tools = await twoGoals();
+    await tools.manageGoal.execute(
+      { action: 'milestone', goalTitle: 'run', milestoneTitle: 'First 10k' },
+      run
+    );
+    expect(mockStore.saveGoal).not.toHaveBeenCalled();
+  });
+
+  it('one goal the words match gets the progress, not the first goal', async () => {
+    const tools = await twoGoals();
+    await tools.manageGoal.execute(
+      { action: 'progress', goalTitle: 'marathon', progressPercent: 40 },
+      run
+    );
+    expect(stored()['Run a marathon'].progressPercent).toBe(40);
+    expect(stored()['Brunch club'].progressPercent).toBe(0);
+  });
+
+  it('abandoning on a partial title asks to confirm; the full title abandons only that goal', async () => {
+    const tools = await twoGoals();
+    const ask = String(
+      await tools.manageGoal.execute(
+        { action: 'progress', goalTitle: 'marathon', status: 'abandoned' },
+        run
+      )
+    );
+    expect(ask).toContain('would abandon "Run a marathon"');
+    expect(mockStore.saveGoal).not.toHaveBeenCalled();
+
+    await tools.manageGoal.execute(
+      { action: 'progress', goalTitle: 'run a marathon', status: 'abandoned' },
+      run
+    );
+    expect(stored()['Run a marathon'].status).toBe('abandoned');
+    expect(stored()['Brunch club'].status).not.toBe('abandoned');
+  });
+
+  it("a title inside an earlier goal's title asks, since the handler would find the other goal", async () => {
+    const tools = await registered();
+    await tools.manageGoal.execute({ action: 'create', ...MARATHON }, run);
+    await tools.manageGoal.execute({ action: 'create', ...MARATHON, title: 'Run' }, run);
+    mockStore.saveGoal.mockClear();
+    const reply = String(
+      await tools.manageGoal.execute(
+        { action: 'progress', goalTitle: 'Run', progressPercent: 40 },
+        run
+      )
+    );
+    expect(reply).toContain("can't be told apart");
+    expect(mockStore.saveGoal).not.toHaveBeenCalled();
+  });
+
+  it('nulls for the arguments of the other actions are dropped, and progress runs', async () => {
+    const tools = await registered();
+    await tools.manageGoal.execute({ action: 'create', ...PAINT }, run);
+    await tools.manageGoal.execute(
+      {
+        action: 'progress',
+        goalTitle: 'paint',
+        progressPercent: 40,
+        currentValue: null,
+        status: null,
+        title: null,
+        milestoneTitle: null,
+        type: null,
+      },
+      run
+    );
+    expect(savedGoal().progressPercent).toBe(40);
+  });
+
+  it('an action the tool does not have runs nothing', async () => {
+    const tools = await registered();
+    const reply = String(await tools.manageGoal.execute({ action: 'delete', ...PAINT }, run));
+    expect(reply).toBe('Pick one of: create, progress, milestone, reflect.');
+    expect(mockStore.saveGoal).not.toHaveBeenCalled();
+  });
+});
+
+describe('GOAL_TOOL_ACTIONS on: a call nothing personal is kept from', () => {
+  beforeEach(() => vi.stubEnv('GOAL_TOOL_ACTIONS', 'on'));
+
+  it.each([
+    ['a care or crisis hold on the call', () => held.calls.add(SESSION)],
+    ['crisis risk on the call', () => held.risk.add(SESSION)],
+    ['a held user', () => held.users.add(USER)],
+  ])('%s: create, progress and the portfolio update store nothing', async (_label, holdIt) => {
+    const tools = await registered();
+    await tools.manageGoal.execute({ action: 'create', ...PAINT }, run);
+    mockStore.saveGoal.mockClear();
+    holdIt();
+
+    const replies = [
+      await tools.manageGoal.execute({ action: 'create', ...PAINT, title: 'Learn piano' }, run),
+      await tools.manageGoal.execute(
+        { action: 'progress', goalTitle: 'paint', progressPercent: 40 },
+        run
+      ),
+      await tools.lifePortfolio.execute(
+        { action: 'update', category: 'health', satisfaction: 6 },
+        run
+      ),
+    ];
+    expect(replies.every((r) => String(r).startsWith('Not saved: nothing personal'))).toBe(true);
+    expect(mockStore.saveGoal).not.toHaveBeenCalled();
+    expect(mockStore.savePortfolio).not.toHaveBeenCalled();
+    expect(savedGoal().progressPercent).toBe(0);
+  });
+
+  it('reading still works on a held call', async () => {
+    const tools = await registered();
+    await tools.manageGoal.execute({ action: 'create', ...PAINT }, run);
+    held.calls.add(SESSION);
+    expect(String(await tools.goalsSummary.execute({ action: 'list' }, run))).toContain(
+      'Learn to paint'
+    );
   });
 });

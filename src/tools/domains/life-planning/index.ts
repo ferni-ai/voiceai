@@ -17,8 +17,8 @@ import type { ToolDefinition, ToolContext } from '../../registry/types.js';
 
 // Import tool creators
 import { createEventPlanningTools } from './event-planning.js';
-import { type GoalActionTool, goalActionTool, goalToolActionsOn } from './goal-actions.js';
-import { createGoalManagementTools } from './goal-management.js';
+import { type GoalActionTool, goalToolFor } from './goal-actions.js';
+import type { createGoalManagementTools } from './goal-management.js';
 import { createLifeFirstsTools } from './life-firsts-tracker.js';
 
 // ============================================================================
@@ -127,10 +127,7 @@ function goalTool(
 ): ToolDefinition {
   return {
     ...wrapLegacyTool(id, name, description, undefined, tags),
-    create: (ctx: ToolContext) =>
-      goalToolActionsOn()
-        ? goalActionTool(id, description, ctx)
-        : createGoalManagementTools(ctx)[pick],
+    create: (ctx: ToolContext) => goalToolFor(id, description, pick, ctx),
   };
 }
 
