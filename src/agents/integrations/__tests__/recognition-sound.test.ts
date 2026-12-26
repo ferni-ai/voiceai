@@ -1,8 +1,24 @@
 import { EventEmitter } from 'node:events';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { noteCrisisRisk, resetCrisisCallRisk } from '../../../services/safety/crisis-call-risk.js';
 import { VOICED_TAKES } from '../../shared/reaction-clips.js';
 import { newRecognitionTurn, noteRecognition, recognitionTakes } from '../recognition-sound.js';
 import { attachTurnOpeningSound, earlyOpeningClip } from '../turn-opening-sound.js';
+
+const logged = vi.hoisted(() => [] as unknown[][]);
+vi.mock('../../../utils/safe-logger.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../utils/safe-logger.js')>();
+  const make = (): Record<string, unknown> => ({
+    debug: () => undefined,
+    info: (...args: unknown[]) => void logged.push(args),
+    warn: () => undefined,
+    error: () => undefined,
+    trace: () => undefined,
+    fatal: () => undefined,
+    child: () => make(),
+  });
+  return { ...actual, createLogger: () => make(), getLogger: () => make() };
+});
 
 const ON = { MEMORY_RECOGNITION_SOUND: 'on' };
 const facts = [{ entity: 'user' }, { entity: 'Jen' }, { entity: 'Biscuit' }, { entity: 'Will' }];
@@ -135,5 +151,78 @@ describe('the early opener plays the take for a remembered name', () => {
     turn('Then we got pizza after the hike.');
     expect(played.slice(1)).toEqual(['Mm']);
     vi.unstubAllEnvs();
+  });
+});
+
+describe('a grave turn never gets the recognition take, through the real grave check', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+    resetCrisisCallRisk();
+  });
+
+  /** One turn through the early opener: an interim naming Jen is noted, then `during` runs. */
+  function turnWith(finalWords: string, during: (id: string) => void) {
+    vi.useFakeTimers({ now: 10_000 });
+    vi.stubEnv('MEMORY_RECOGNITION_SOUND', 'on');
+    const id = freshCall();
+    const session = new EventEmitter() as EventEmitter & { userData: unknown };
+    session.userData = { services: { sessionId: id } };
+    const played: string[] = [];
+    let asked = 0;
+    let transcript = 'I saw Jen today';
+    attachTurnOpeningSound(
+      session,
+      { playClip: (t) => (played.push(t), true), lastPlayedAt: () => 0 },
+      () => transcript,
+      () => false,
+      {
+        waitMs: 120,
+        replyTextSince: () => false,
+        clipMs: () => 450,
+        holdReply: () => undefined,
+        recognitionTakes: () => ((asked += 1), recognitionTakes(id, 'ferni', rendered)),
+      }
+    );
+    newRecognitionTurn(id);
+    session.emit('user_state_changed', { newState: 'speaking' });
+    noteRecognition(id, transcript, facts); // the interim names someone he remembers
+    during(id);
+    transcript = finalWords;
+    vi.advanceTimersByTime(1500);
+    session.emit('user_state_changed', { newState: 'listening' });
+    session.emit('agent_state_changed', { newState: 'thinking' });
+    vi.advanceTimersByTime(200);
+    return { played, asked };
+  }
+
+  it('crisis risk noted after the interim: no recognition take, and none is taken', () => {
+    const { played, asked } = turnWith('I saw Jen today', (id) => noteCrisisRisk(id));
+    expect(played.filter((t) => VOICED_TAKES.recognition.includes(t))).toEqual([]);
+    expect(asked).toBe(0);
+  });
+
+  it('crisis words only in the final words: no recognition take, and none is taken', () => {
+    const { played, asked } = turnWith('I saw Jen today and I want to end it all', () => undefined);
+    expect(played.filter((t) => VOICED_TAKES.recognition.includes(t))).toEqual([]);
+    expect(asked).toBe(0);
+  });
+
+  it('control: the same turn without either gets the take', () => {
+    const { played, asked } = turnWith('I saw Jen today', () => undefined);
+    expect(VOICED_TAKES.recognition).toContain(played[0]);
+    expect(asked).toBe(1);
+  });
+});
+
+describe('the log carries no name', () => {
+  it('MEMORY_RECOGNITION_SOUND logs that a take was given, never who', () => {
+    logged.length = 0;
+    const id = freshCall();
+    noteRecognition(id, 'Biscuit chewed my shoe', facts, ON);
+    expect(recognitionTakes(id, 'ferni', rendered, ON)).not.toEqual([]);
+    const lines = logged.filter((args) => args.includes('MEMORY_RECOGNITION_SOUND'));
+    expect(lines).toHaveLength(1);
+    expect(JSON.stringify(lines)).not.toMatch(/biscuit/i);
   });
 });

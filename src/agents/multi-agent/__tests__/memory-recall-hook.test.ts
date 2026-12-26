@@ -496,4 +496,19 @@ describe('createMemoryRecall notes a remembered name for the turn opener', () =>
     vi.stubEnv('MEMORY_RECOGNITION_SOUND', 'on');
     expect(recognitionTakes('rec-off', 'ferni', rendered)).toEqual([]);
   });
+
+  it('a line the crisis recall skip holds notes no recognition (CRISIS_NO_MEMORY_RECALL)', async () => {
+    const { recognitionTakes } = await import('../../integrations/recognition-sound.js');
+    const rendered = () => new ArrayBuffer(4800);
+    vi.stubEnv('MEMORY_RECOGNITION_SOUND', 'on');
+    vi.stubEnv('CRISIS_NO_MEMORY_RECALL', 'on');
+    const recall = createMemoryRecall({ userId: 'u1', store, sessionId: 'rec-crisis' });
+    await recall.ready;
+    recall.noteFor('Biscuit is gone and I want to end it all');
+    expect(recognitionTakes('rec-crisis', 'ferni', rendered)).toEqual([]);
+    // control: the same call, a light line naming Biscuit, is noted
+    recall.newTurn();
+    recall.noteFor('Biscuit chewed my shoes again');
+    expect(recognitionTakes('rec-crisis', 'ferni', rendered)).not.toEqual([]);
+  });
 });
