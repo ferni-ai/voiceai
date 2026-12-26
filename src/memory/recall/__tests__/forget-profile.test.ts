@@ -153,3 +153,63 @@ describe("a topic's first word is not a name", () => {
     expect(out.lastCallerSummary).toBeUndefined();
   });
 });
+
+describe('an object or list the scrub does not open is dropped, not kept unread', () => {
+  /** `leaf` at `level`, counting the profile field's own value as level 1. */
+  const atLevel = (level: number, leaf: unknown): unknown =>
+    level <= 1 ? leaf : { inner: atLevel(level - 1, leaf) };
+
+  it('pins the boundary: a forgotten topic 6 levels deep is a string, read and dropped', async () => {
+    const out = await profileForCaller(user, { notes: atLevel(6, 'Biscuit chewed a shoe') });
+    expect(JSON.stringify(out)).not.toContain('Biscuit');
+  });
+
+  it.each([7, 8])(
+    'a forgotten topic %i levels deep (inside an object at the cap) is dropped',
+    async (level) => {
+      const out = await profileForCaller(user, { notes: atLevel(level, 'Biscuit chewed a shoe') });
+      expect(JSON.stringify(out)).not.toContain('Biscuit');
+    }
+  );
+
+  it('an unrelated value 5 levels deep is kept', async () => {
+    const out = await profileForCaller(user, { notes: atLevel(5, 'a quiet week') });
+    expect(out.notes).toEqual(atLevel(5, 'a quiet week'));
+  });
+
+  it('pins the boundary: an unrelated string 6 levels deep is read and kept', async () => {
+    const out = await profileForCaller(user, { notes: atLevel(6, 'a quiet week') });
+    expect(out.notes).toEqual(atLevel(6, 'a quiet week'));
+  });
+
+  it('the cost of failing closed: an unrelated object at the cap is dropped unread', async () => {
+    // The object at level 6 holds the string at level 7; the level-5 object is left empty.
+    const out = await profileForCaller(user, { notes: atLevel(7, 'a quiet week') });
+    expect(out.notes).toEqual(atLevel(5, {}));
+  });
+
+  it('a list item holding an object at the cap, counted from the profile, is dropped', async () => {
+    const out = await profileForCaller(user, {
+      // Items are level 2, so this item's innermost object sits at level 6, its string at 7.
+      moments: ['a quiet week', atLevel(6, 'a long walk')],
+    });
+    expect(out.moments).toEqual(['a quiet week']);
+  });
+
+  it('a list item with the topic 7 levels inside it is dropped, its unrelated sibling kept', async () => {
+    const out = await profileForCaller(user, {
+      // The list is level 1 and its items level 2, so this leaf sits at level 9.
+      moments: ['a quiet week', atLevel(8, 'Biscuit chewed a shoe')],
+    });
+    expect(out.moments).toEqual(['a quiet week']);
+  });
+
+  it('shallow values are read as before: unrelated kept, forgotten dropped', async () => {
+    const out = await profileForCaller(user, {
+      notes: { week: 'a quiet week', dog: 'Biscuit chewed a shoe' },
+      moments: [{ summary: 'a quiet week' }, { summary: 'Biscuit chewed a shoe' }],
+    });
+    expect(out.notes).toEqual({ week: 'a quiet week' });
+    expect(out.moments).toEqual([{ summary: 'a quiet week' }]);
+  });
+});
