@@ -142,7 +142,7 @@ describe('Frontier Multimodal & Continuity v4 E2E', () => {
     cleanupSessionFrontierRuntime(sessionId);
   });
 
-  it('E2E 2: real-time shared vision rejects guest frames, throttles, and attaches ImageContent into ChatContext', () => {
+  it('E2E 2: real-time shared vision rejects guest frames, deduplicates, and attaches ImageContent into ChatContext', () => {
     Object.assign(process.env, { LIVE_VISION_CONTEXT: 'on' });
     const fakeRoom = new EventEmitter();
     const sessionEmitter = new EventEmitter();
