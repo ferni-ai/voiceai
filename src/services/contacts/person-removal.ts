@@ -37,6 +37,7 @@ import {
   dynamicReader,
   normName,
   relationshipMatchesPerson,
+  worldFactMatcher,
   type Data,
   type Memory,
 } from './person-removal-matchers.js';
@@ -73,6 +74,8 @@ export interface Removal {
   dynamicFacts?: number;
   /** canonical facts docs soft-forgotten */
   canonicalFacts?: number;
+  /** world_facts docs closed as forgotten */
+  worldFacts?: number;
   /** users/{uid}/relationships docs deleted */
   userRelationships?: number;
   /**
@@ -92,6 +95,7 @@ export interface Removal {
 interface Cascade {
   dynamicFacts: number;
   canonicalFacts: number;
+  worldFacts: number;
   userRelationships: number;
   unconfirmedFacts: number;
   complete: boolean;
@@ -100,6 +104,7 @@ interface Cascade {
 const NOTHING: Cascade = {
   dynamicFacts: 0,
   canonicalFacts: 0,
+  worldFacts: 0,
   userRelationships: 0,
   unconfirmedFacts: 0,
   complete: true,
@@ -184,6 +189,11 @@ async function sweepStore(
   }
 }
 
+const forgottenCanonical = (d: Data, at: string): Data =>
+  d.v === CANONICAL_FACT_V2
+    ? { forgottenAt: at, retractedByUser: true, epistemicState: 'retracted' }
+    : { forgottenAt: at };
+
 async function cascadeForgetPersonMemories(
   userId: string,
   names: ReadonlySet<string>,
@@ -231,20 +241,24 @@ async function cascadeForgetPersonMemories(
     userId,
     scanCap,
     matches: theirCanonical.matches,
-    write: (batch, d) =>
-      batch.update(
-        d.ref,
-        d.data().v === CANONICAL_FACT_V2
-          ? { forgottenAt: at, retractedByUser: true, epistemicState: 'retracted' }
-          : { forgottenAt: at }
-      ),
+    write: (batch, d) => batch.update(d.ref, forgottenCanonical(d.data(), at)),
   });
 
-  if (dynamic.count > 0 || canonical.count > 0) {
+  // 3. Close matching docs in bogle_users/{uid}/world_facts, ended ones too, as "forget her" does
+  const world = await sweepStore(firestore, userDoc.collection('world_facts'), {
+    store: 'world_facts',
+    userId,
+    scanCap,
+    matches: worldFactMatcher(aboutThem),
+    write: (batch, d) =>
+      batch.update(d.ref, { forgottenAt: at, validTo: (d.data() as Data).validTo ?? at }),
+  });
+
+  if (dynamic.count + canonical.count + world.count > 0) {
     await bumpForgottenGenerationBestEffort(firestore, userId);
   }
 
-  // 3. Delete matching docs in users/{uid}/relationships
+  // 4. Delete matching docs in users/{uid}/relationships
   const relationships = await sweepStore(
     firestore,
     firestore.collection('users').doc(userId).collection('relationships'),
@@ -260,9 +274,10 @@ async function cascadeForgetPersonMemories(
   const cascade: Cascade = {
     dynamicFacts: dynamic.count,
     canonicalFacts: canonical.count,
+    worldFacts: world.count,
     userRelationships: relationships.count,
     unconfirmedFacts: theirCanonical.unconfirmed(),
-    complete: dynamic.complete && canonical.complete && relationships.complete,
+    complete: [dynamic, canonical, world, relationships].every((s) => s.complete),
   };
   if (!cascade.complete) {
     log.warn(
@@ -300,7 +315,8 @@ async function removeMentioned(
 ): Promise<Removal | null> {
   const others = await savedOtherNames(userId, null, []);
   const cascade = await cascadeForgetPersonMemories(userId, new Set(), identifier, scanCap, others);
-  const found = cascade.dynamicFacts + cascade.canonicalFacts + cascade.userRelationships;
+  const { dynamicFacts, canonicalFacts, worldFacts, userRelationships } = cascade;
+  const found = dynamicFacts + canonicalFacts + worldFacts + userRelationships;
   if (found === 0 && cascade.complete) return null;
   const removal: Removal = { relationships: 0, saved: 0, interactions: 0, ...cascade };
   log.info({ userId, ...removal }, 'Mentioned person removed');

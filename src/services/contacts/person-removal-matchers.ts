@@ -67,6 +67,12 @@ export function relationshipMatchesPerson(
   return Boolean(mentionedId && mentionedPersonId(candidateName) === mentionedId);
 }
 
+/** A world fact names whom it is about in `subject` ("Nadia") and `subjectKey` ("person:nadia"). */
+export const worldFactMatcher =
+  (aboutThem: (d: Data) => boolean) =>
+  (d: Data): boolean =>
+    isLive(d) && aboutThem({ entityName: d.subject, subjectId: d.subjectKey, value: d.value });
+
 /**
  * Which canonical facts to forget, read after dynamic_facts so `copies` knows whose dynamic
  * facts each was made from, plus a count of the kept ones that may still be theirs. `others`
