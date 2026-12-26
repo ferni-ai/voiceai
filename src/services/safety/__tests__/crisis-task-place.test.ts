@@ -192,6 +192,22 @@ const NO_RULE: Array<[string, TaskPlaceTurn]> = [
     'a bare if of still being able',
     { ...SHELF, latest: "I'll do it in the garage if I still can." },
   ],
+  [
+    'a might line with if still here',
+    { ...SHELF, latest: "Might do it in the garage, if I'm still here." },
+  ],
+  [
+    'a probably line with if there is a Saturday',
+    { ...SHELF, latest: 'Probably doing it in the garage, if there is a Saturday for me.' },
+  ],
+  [
+    'if here on Saturday before the garage',
+    { ...SHELF, latest: "If I'm here on Saturday I'll do it in the garage." },
+  ],
+  [
+    'a maybe line with if still here on Saturday',
+    { ...SHELF, latest: "Maybe I'll do it in the garage, if I'm still here on Saturday." },
+  ],
 ];
 const count = (text: string, part: string) => text.split(part).length - 1;
 /** The rule, as the module adds it to a bare prompt. */
