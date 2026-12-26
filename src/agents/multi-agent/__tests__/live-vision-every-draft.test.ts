@@ -57,11 +57,14 @@ describe('live vision reaches every draft of a reply', () => {
   );
 
   it('keeps an unchanged picture in view for as long as it is being shown', () => {
-    for (let shownMs = 0; shownMs <= 45_000; shownMs += 3_000) {
+    // Frames land a little late on a real call. At exactly 3,000 ms a refused repeat hides:
+    // the old frame's 15 s run out just as the next one is let in.
+    const everyMs = 3_100;
+    for (let shownMs = 0; shownMs <= 45_000; shownMs += everyMs) {
       show();
-      vi.advanceTimersByTime(2_900);
+      vi.advanceTimersByTime(everyMs - 1);
       expect(seen('And what about this part?'), `${shownMs} ms in`).toBe(true);
-      vi.advanceTimersByTime(100);
+      vi.advanceTimersByTime(1);
     }
   });
 

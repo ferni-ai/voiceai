@@ -4,8 +4,8 @@
  * Proves all four Frontier v4 deliverables end-to-end:
  * 1. Audible v3 actuators (`duplex-living-dsp`: whisper gain, micro-breath blend, stereo seat pan)
  *    + live Chief-of-Staff voice tools (`runCallSwarm`, `warmTransferOwner`, `whisperToOwner`).
- * 2. Real-time shared vision (`LIVE_VISION_CONTEXT`): owner-only frame ingestion, dedupe/throttle,
- *    and real `llm.ImageContent` attachment into `ChatContext` on visual intent.
+ * 2. Real-time shared vision (`LIVE_VISION_CONTEXT`): owner-only frame ingestion, throttle,
+ *    and real `llm.ImageContent` attachment into `ChatContext` while fresh.
  * 3. Pre-ring predictive context prefetch + closed-loop commitment tracker (`PRE_RING_CONTEXT_PREFETCH`,
  *    `COMMITMENT_VERIFIER`): extracts owner & third-party promises, verifies completion, builds Turn-1
  *    situational briefing, and enforces strict guest privacy suppression.
@@ -142,7 +142,7 @@ describe('Frontier Multimodal & Continuity v4 E2E', () => {
     cleanupSessionFrontierRuntime(sessionId);
   });
 
-  it('E2E 2: real-time shared vision rejects guest frames, deduplicates, and attaches ImageContent into ChatContext', () => {
+  it('E2E 2: real-time shared vision rejects guest frames, throttles, and attaches ImageContent into ChatContext', () => {
     Object.assign(process.env, { LIVE_VISION_CONTEXT: 'on' });
     const fakeRoom = new EventEmitter();
     const sessionEmitter = new EventEmitter();
@@ -188,7 +188,7 @@ describe('Frontier Multimodal & Continuity v4 E2E', () => {
       )
     ).toBe(false);
 
-    // Owner camera frame accepted (and duplicate safely ignored)
+    // Owner camera frame accepted (and one sent within a second ignored)
     const ownerPacket = encode({
       type: 'vision_frame',
       mimeType: 'image/jpeg',
