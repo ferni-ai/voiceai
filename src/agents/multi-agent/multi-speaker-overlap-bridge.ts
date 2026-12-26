@@ -159,6 +159,15 @@ export function readRingWindow(
   return out;
 }
 
+/** True when a tracker exists and 600 ms have passed since its last overlap step. */
+export function overlapStepDue(
+  tracker: MultiSpeakerOverlapTracker | null,
+  nowMs: number,
+  state: { lastOverlapAt: number }
+): tracker is MultiSpeakerOverlapTracker {
+  return tracker !== null && nowMs - state.lastOverlapAt >= 600;
+}
+
 /** Throttled 600 ms overlap-diarizer step; returns the step result only when due. */
 export function stepThrottledOverlap(
   tracker: MultiSpeakerOverlapTracker | null,
@@ -166,7 +175,7 @@ export function stepThrottledOverlap(
   nowMs: number,
   state: { lastOverlapAt: number }
 ): OverlapStepResult | null {
-  if (!tracker || nowMs - state.lastOverlapAt < 600) return null;
+  if (!overlapStepDue(tracker, nowMs, state)) return null;
   state.lastOverlapAt = nowMs;
   return tracker.observeAudioWindow(readWindow());
 }
