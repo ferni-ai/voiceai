@@ -21,7 +21,14 @@ import { isIncompleteMidThoughtClause } from '../../speech/turn-taking/index.js'
 import { mainLaneRequired } from '../model-provider/lane-request.js';
 import { callerCue, laughCapOn, recordLaugh } from '../personas/laugh-ledger.js';
 import { contentOf, hasToolCall, type ReplyChunk } from '../personas/reply-chunks.js';
-import { continuationAfterBeat, naturalTransitionsOn } from './natural-transitions.js';
+import {
+  answersCaller,
+  continuationAfterBeat,
+  naturalTransitionsOn,
+  opensCanned,
+  startDue,
+  takesThought,
+} from './natural-transitions.js';
 import { personaMicroSpeechProfile } from './persona-micro-speech-profiles.js';
 import { TURN_CONTEXT_HEADER } from './turn-context-header.js';
 
@@ -57,6 +64,8 @@ interface SessionProsodyState {
   lastFilledTurn: number;
   lastLaughTurn: number;
   lastRepairTurn: number;
+  /** The last reply that opened on a reaction or filler (NATURAL_TRANSITIONS). */
+  lastCannedTurn: number;
   usedStockOpeners: Set<string>;
 }
 
@@ -83,6 +92,7 @@ function getSessionState(sessionId: string): SessionProsodyState {
       lastFilledTurn: -Infinity,
       lastLaughTurn: -Infinity,
       lastRepairTurn: -Infinity,
+      lastCannedTurn: -Infinity,
       usedStockOpeners: new Set<string>(),
     };
     sessionStates.set(sessionId, st);
@@ -198,6 +208,8 @@ function maybeThinkingBeat({
   if (!eligible) return null;
   const filler = profile.fillers[state.filledCount % profile.fillers.length];
   if (naturalTransitionsOn(env)) {
+    if (!startDue(state.turns, state.lastCannedTurn)) return null;
+    if (!takesThought(callerWords, trimmed)) return null;
     // Never stacked on a lead-in, before a goodbye, or in front of a capital (natural-transitions.ts).
     const rest = continuationAfterBeat(trimmed);
     return rest === null
@@ -245,9 +257,21 @@ function canonicalOpenerKey(raw: string): string {
   return lower;
 }
 
-function dedupeRepeatedStockOpener(trimmed: string, state: SessionProsodyState): string {
+function dedupeRepeatedStockOpener(
+  trimmed: string,
+  state: SessionProsodyState,
+  callerWords: string,
+  env: Env
+): string {
   const match = REACTION_OPENER_RE.exec(trimmed);
   if (!match) return trimmed;
+  if (naturalTransitionsOn(env)) {
+    if (answersCaller(match[1], callerWords)) return trimmed;
+    if (!startDue(state.turns, state.lastCannedTurn)) {
+      const plain = match[3].charAt(0).toUpperCase() + match[3].slice(1);
+      return dedupeRepeatedStockOpener(plain, state, callerWords, env);
+    }
+  }
   const openerKey = canonicalOpenerKey(match[1]);
   const rest = match[3].trimStart();
   if (!rest) return trimmed;
@@ -275,7 +299,7 @@ function applyOpeningMicroTexture(
     // an SSML prosody tag (`<emotion>`/`<speed>`) rather than `[laughter]`, still allow
     // budgeted micro-texture on the spoken body.
     const leadingTag = tagMatch[1];
-    const dedupedBody = dedupeRepeatedStockOpener(tagMatch[2], state);
+    const dedupedBody = dedupeRepeatedStockOpener(tagMatch[2], state, callerWords, env);
     if (
       leadingTag.trimStart().startsWith('<') &&
       !CLOSING_RE.test(dedupedBody) &&
@@ -301,7 +325,7 @@ function applyOpeningMicroTexture(
   }
   if (trimmedRaw.startsWith('<') || trimmedRaw.startsWith('[')) return text;
   if (CLOSING_RE.test(trimmedRaw) || countWords(trimmedRaw) < 3) return text;
-  const trimmed = dedupeRepeatedStockOpener(trimmedRaw, state);
+  const trimmed = dedupeRepeatedStockOpener(trimmedRaw, state, callerWords, env);
   const input: TextureInput = {
     sessionId,
     leadSpace,
@@ -352,6 +376,7 @@ function createMicroDisfluencyStream(
         env
       );
       recordStreamText(state, updated);
+      if (opensCanned(updated)) state.lastCannedTurn = state.turns;
       controller.enqueue(replaceChunkText(pendingChunks[0], updated));
     } else {
       recordStreamText(state, pendingText);

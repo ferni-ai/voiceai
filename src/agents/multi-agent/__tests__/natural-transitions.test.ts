@@ -38,6 +38,17 @@ const CALLER = {
   ],
 };
 
+/** The same caller, asking something: the only turn a thinking beat belongs on. */
+const ASKED = {
+  items: [
+    {
+      type: 'message',
+      role: 'user',
+      textContent: 'How long do you think it would take to clean out the whole garage?',
+    },
+  ],
+};
+
 const sessions: string[] = [];
 function session(prefix: string): string {
   const id = `${prefix}-${Math.random().toString(36).slice(2)}`;
@@ -49,12 +60,17 @@ afterEach(() => {
 });
 
 /** The replies of one call, each through the micro-disfluency stream. */
-async function call(replies: string[], persona: string, env: Record<string, string>) {
+async function call(
+  replies: string[],
+  persona: string,
+  env: Record<string, string>,
+  caller: typeof CALLER = CALLER
+) {
   const sid = session(persona);
   const out: string[] = [];
   for (const r of replies) {
     // eslint-disable-next-line no-await-in-loop -- one reply after another, as on a call
-    out.push(await readAll(withSonicMicroDisfluency(streamOf(r), CALLER, sid, persona, env)));
+    out.push(await readAll(withSonicMicroDisfluency(streamOf(r), caller, sid, persona, env)));
   }
   return out;
 }
@@ -89,10 +105,8 @@ describe('NATURAL_TRANSITIONS in sonic-micro-disfluency', () => {
   });
 
   it('on: a thinking beat never leaves a capital after it and never precedes a goodbye', async () => {
-    const out = await call(REPLIES, 'ferni', {
-      SONIC_MICRO_DISFLUENCY: 'on',
-      NATURAL_TRANSITIONS: 'on',
-    });
+    const env = { SONIC_MICRO_DISFLUENCY: 'on', NATURAL_TRANSITIONS: 'on' };
+    const out = await call(REPLIES, 'ferni', env, ASKED);
     for (const r of out) {
       expect(r).not.toMatch(/^(?:Um|Uh), (?!I\b)[A-Z]/);
       if (/see you later/i.test(r)) expect(r).toBe('See you later, enjoy the clean floor.');
@@ -110,6 +124,75 @@ describe('NATURAL_TRANSITIONS in sonic-micro-disfluency', () => {
       NATURAL_TRANSITIONS: 'on',
     });
     expect(on[0]).toBe('Oh, that sounds like a big job for one afternoon.');
+  });
+});
+
+describe('NATURAL_TRANSITIONS: one limit for every canned start', () => {
+  const ON = { SONIC_MICRO_DISFLUENCY: 'on', NATURAL_TRANSITIONS: 'on' };
+  const CANNED = /^(?:oh|yeah|well|um|uh|okay|wow|man)\b/i;
+
+  it("one reply in four, counting the model's openers and the beat together", async () => {
+    const model = ['Oh', 'Well', 'Yeah', 'Okay', 'Wow', 'Man', 'Oh', 'Well'].map(
+      (w) => `${w}, that garage sounds like a big job.`
+    );
+    const out = await call(model, 'ferni', ON);
+    expect(out.map((r) => CANNED.test(r))).toEqual([
+      true,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+    ]);
+    expect(out[1]).toBe('That garage sounds like a big job.');
+  });
+
+  it('the beat waits its turn after the model opened on one', async () => {
+    const plain = 'That garage sounds like a big job.';
+    const out = await call(
+      ['Oh, that is a lot of boxes.', plain, plain, plain, plain],
+      'ferni',
+      ON,
+      ASKED
+    );
+    expect(out.slice(1, 4)).toEqual([plain, plain, plain]);
+    expect(out[4]).toBe('Um, that garage sounds like a big job.');
+  });
+
+  it.each([
+    ['a caller who asked nothing', "That's a heavy weight to carry.", CALLER],
+    ['an introduction', "I'm Maya, and mornings are my thing.", ASKED],
+    ['a handoff', "I'll bring in Alex for that.", ASKED],
+    ['a plain yes', 'You got it, some quiet jazz.', ASKED],
+    ['reassurance', 'That is completely fine, you know.', ASKED],
+  ])('no beat before %s', async (_when, reply, caller) => {
+    expect(await call([reply], 'ferni', ON, caller)).toEqual([reply]);
+  });
+
+  it('drops a whole stack of openers, not only the first', async () => {
+    const out = await call(['Oh, that is a lot.', 'Oh, well, that is a lot more.'], 'ferni', ON);
+    expect(out[1]).toBe('That is a lot more.');
+  });
+
+  it('keeps a "Yeah," that answers a question', async () => {
+    const asked = {
+      items: [{ type: 'message', role: 'user', textContent: 'Would you find it in a kitchen?' }],
+    };
+    const sid = session('answers');
+    const say = async (r: string) =>
+      readAll(withSonicMicroDisfluency(streamOf(r), asked, sid, 'ferni', ON));
+    await say('Oh, that is a good one.');
+    expect(await say("Yeah, you'd find it in a kitchen.")).toBe(
+      "Yeah, you'd find it in a kitchen."
+    );
+    expect(await say('Well, that depends on the kitchen.')).toBe('That depends on the kitchen.');
+  });
+
+  it('leaves words that only look like one', async () => {
+    const out = await call(['Oh, that is a lot.', 'Well done on that garage.'], 'ferni', ON);
+    expect(out[1]).toBe('Well done on that garage.');
   });
 });
 
