@@ -16,7 +16,12 @@
  * @module tools/domains/productivity/reminder-ask-for-time
  */
 import { flagOn, type Env } from '../../../config/env-flag.js';
-import { recentCallerText, reminderTimeFromCallerOn, timeWords } from './reminder-time-heard.js';
+import {
+  ASK_WHICH_HALF,
+  recentCallerText,
+  reminderTimeFromCallerOn,
+  timeWords,
+} from './reminder-time-heard.js';
 
 export function reminderAskForTimeOn(env: Env = process.env): boolean {
   return reminderTimeFromCallerOn(env) && flagOn('REMINDER_ASK_FOR_TIME', env);
@@ -91,12 +96,33 @@ const ASK_WHAT =
   'Not saved: there is no reminder to set. Ask them what they want to be reminded about, then ' +
   'call setReminder with it.';
 
+/**
+ * Why a reminder is held: the gate's refusal (no time the caller said, or ASK_WHICH_HALF), or a
+ * `when` that passed the gate but reads as no time at all ("half past five" as written).
+ */
+export type HoldWhy = string | { readonly unreadable: string };
+
 /** Ferni's next line, when the reminder is held for its time. */
-function askForTime(message: string): string {
+function askForTime(message: string, why: HoldWhy): string {
+  const holding = `so I'm holding "${message}".`;
+  if (typeof why === 'object') {
+    return (
+      `Not saved yet: "${why.unreadable}" isn't a time I can read, ${holding} Call setReminder ` +
+      'again with the time they said as a clock time with a.m. or p.m. ("5:30 PM"). If they ' +
+      "didn't say morning or evening, ask them which. Don't pick one for them."
+    );
+  }
+  if (why === ASK_WHICH_HALF) {
+    return (
+      `Not saved yet: they didn't say morning or evening, ${holding} Your next words to them: ask ` +
+      'which, plainly and briefly ("In the morning or the evening?"). When they answer, call ' +
+      "setReminder with the time and a.m. or p.m. Don't pick one for them."
+    );
+  }
   return (
-    `Not saved yet: they haven't said when, so I'm holding "${message}". Your next words to them: ` +
-    'ask when they want it, plainly and briefly ("Sure, when should I remind you?"). When they ' +
-    "answer, call setReminder with just their time, in their words. Don't pick a time for them."
+    `Not saved yet: they haven't said when, ${holding} Your next words to them: ask when they ` +
+    'want it, plainly and briefly ("Sure, when should I remind you?"). When they answer, call ' +
+    "setReminder with just their time, in their words. Don't pick a time for them."
   );
 }
 
@@ -107,14 +133,18 @@ function askForTime(message: string): string {
 export function holdForTime(
   runCtx: unknown,
   reminder: Omit<HeldReminder, 'heldAt'>,
+  why: HoldWhy,
   now = Date.now(),
   env: Env = process.env
 ): string | null {
   const session = sessionOf(runCtx);
   if (!reminderAskForTimeOn(env) || !session || recentCallerText(runCtx) === null) return null;
   heldInCall.set(session, { ...reminder, heldAt: now });
-  return askForTime(reminder.message);
+  return askForTime(reminder.message, why);
 }
+
+/** A crisis or care hold on the call left setReminder with no task: nothing to save, no ask. */
+export const NOTHING_TO_SET = 'Not saved: there is no reminder to set.';
 
 /**
  * `message` was saved: let go of the held reminder if this was it. Another reminder saved

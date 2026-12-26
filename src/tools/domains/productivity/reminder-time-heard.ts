@@ -33,6 +33,14 @@ export function reminderTimeFromCallerOn(env: Env = process.env): boolean {
 }
 
 /** What setReminder returns instead of saving a time the caller didn't give. */
+/**
+ * REMINDER_ASK_FOR_TIME: the caller said a clock time but not which half of the day, and the
+ * time the model gave doesn't say either. A bare "5:30" reads as 5:30 in the morning.
+ */
+export const ASK_WHICH_HALF =
+  'Not saved: they said a clock time but not morning or evening. Ask them which, then call ' +
+  'setReminder with the time and a.m. or p.m. ("5:30 PM"). Don\'t pick one for them.';
+
 export const ASK_WHEN =
   "Not saved: they didn't say when. Ask them when they want the reminder, then call setReminder " +
   "again with the time in their own words. Don't pick a time for them.";
@@ -226,6 +234,32 @@ export function recentCallerText(runCtx: unknown): string | null {
   return said.join(' ');
 }
 
+// A time that names its half of the day: a.m./p.m. or a time of day, a 24-hour clock
+// hour ("17:45", "00:30"), or an ISO wall time.
+const HALF_OF_DAY =
+  /(?<![a-z])[ap]\.?\s?m\b|\b(?:morning|afternoon|evening|night|tonight|noon|midday|midnight)\b/i;
+const TWENTY_FOUR_HOUR = /(?:^|[^\d:])(?:1[3-9]|2[0-3]|0?0):[0-5]\d\b/;
+const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+// A clock hour with no half: "5:30", "at 6", "6 o'clock", or a bare "6". "In 6 minutes", "the
+// 6th" and "6 PM" name no bare hour.
+const CLOCK_HOUR = new RegExp(
+  [
+    '\\b\\d{1,2}:[0-5]\\d\\b',
+    '\\b(?:at|by|around|about|before|after|until|till) \\d{1,2}\\b(?!\\s*(?:[.:]\\d|st\\b|nd\\b|rd\\b|th\\b|min|hour|hr|day|week|month))',
+    "\\b\\d{1,2}\\s*o'?\\s?clock\\b",
+    '^\\s*\\d{1,2}\\s*$',
+  ].join('|'),
+  'i'
+);
+
+/** Whether `when` names a clock hour without saying which half of the day it is in. */
+function halfOfDayMissing(when: string): boolean {
+  if (ISO_TIME.test(when.trim()) || HALF_OF_DAY.test(when) || TWENTY_FOUR_HOUR.test(when)) {
+    return false;
+  }
+  return CLOCK_HOUR.test(when);
+}
+
 /**
  * setReminder's gate, given the tool's RunContext. Null lets the reminder be
  * saved; otherwise it is the tool result to return instead.
@@ -233,16 +267,17 @@ export function recentCallerText(runCtx: unknown): string | null {
 export function holdUnsaidReminderTime(
   when: string | undefined,
   runCtx: unknown,
-  env: Env = process.env
+  env: Env = process.env,
+  asking = flagOn('REMINDER_ASK_FOR_TIME', env)
 ): string | null {
   if (!reminderTimeFromCallerOn(env)) return null;
   if (!when?.trim()) return ASK_WHEN;
   const callerText = recentCallerText(runCtx);
   if (callerText === null) return null;
-  const said = flagOn('REMINDER_ASK_FOR_TIME', env)
-    ? callerSaidSpokenTime(when, callerText)
-    : callerSaidTime(when, callerText);
-  return said ? null : ASK_WHEN;
+  if (!asking) return callerSaidTime(when, callerText) ? null : ASK_WHEN;
+  // REMINDER_ASK_FOR_TIME: spoken forms, and never a guessed half of the day.
+  if (!callerSaidSpokenTime(when, callerText)) return ASK_WHEN;
+  return halfOfDayMissing(when) ? ASK_WHICH_HALF : null;
 }
 
 // ============================================================================

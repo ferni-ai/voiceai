@@ -41,10 +41,13 @@ import {
 } from './reminder-time-heard.js';
 import {
   holdForTime,
+  NOTHING_TO_SET,
   releaseHeld,
   reminderAskForTimeOn,
   reminderToSet,
+  type HoldWhy,
 } from './reminder-ask-for-time.js';
+import { memoryHeld } from '../../../utils/minor-care.js';
 
 const log = getLogger();
 
@@ -186,9 +189,16 @@ const setReminderDef: ToolDefinition = {
       }),
       execute: async (params, opts?: { ctx?: unknown }) => {
         const runCtx = opts?.ctx;
-        const set = asking ? reminderToSet(params, runCtx) : params;
+        // A crisis or care hold on the call (memoryHeld): as with the flag off, nothing held or asked.
+        const askingNow = asking && !memoryHeld(ctx.sessionId);
+        const set = askingNow ? reminderToSet(params, runCtx) : params;
         if (typeof set === 'string') return set;
-        const message = set.message ?? '';
+        if (set.message === undefined) return NOTHING_TO_SET;
+        const { message } = set;
+        const hold = (why: HoldWhy): string | null =>
+          askingNow
+            ? holdForTime(runCtx, { message, deliveryMethod: set.deliveryMethod }, why)
+            : null;
         const { when: asked, deliveryAddress } = params;
         const deliveryMethod = set.deliveryMethod ?? 'voice_message';
         log.info(
@@ -196,13 +206,13 @@ const setReminderDef: ToolDefinition = {
           'Setting reminder'
         );
 
-        const unsaid = holdUnsaidReminderTime(asked, runCtx);
+        const unsaid = holdUnsaidReminderTime(asked, runCtx, process.env, askingNow);
         if (unsaid) {
           log.info(
             { userId: ctx.userId, ...lengthsOf({ when: asked }) },
             'Reminder time not said by caller'
           );
-          return holdForTime(runCtx, { message, deliveryMethod: set.deliveryMethod }) ?? unsaid;
+          return hold(unsaid) ?? unsaid;
         }
         const when = asked ?? '';
 
@@ -210,7 +220,10 @@ const setReminderDef: ToolDefinition = {
         const zone = userTimeZone(ctx);
         const scheduledFor = parseNaturalTime(when, zone);
         if (!scheduledFor) {
-          return `I couldn't understand "${when}" as a time. Try something like "in 30 minutes", "tomorrow at 2pm", or "next Monday morning".`;
+          return (
+            hold({ unreadable: when }) ??
+            `I couldn't understand "${when}" as a time. Try something like "in 30 minutes", "tomorrow at 2pm", or "next Monday morning".`
+          );
         }
 
         let method: ReminderDeliveryMethod = deliveryMethod;

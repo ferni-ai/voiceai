@@ -9,7 +9,11 @@ process.env.TZ = 'UTC';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const store = vi.hoisted(() => ({ reminders: [] as Array<Record<string, unknown>> }));
+const store = vi.hoisted(() => ({
+  reminders: [] as Array<Record<string, unknown>>,
+  /** Sessions with a crisis or care hold (memoryHeld). */
+  heldCalls: new Set<string>(),
+}));
 
 vi.mock('../../../../utils/safe-logger.js', () => {
   const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
@@ -36,13 +40,18 @@ vi.mock('../../../../services/superhuman/semantic-intelligence/promise-keeper.js
   recordReminderPromise: vi.fn(async () => {}),
 }));
 vi.mock('../../../../services/outreach/user-reach.js', () => ({ userReach: vi.fn() }));
+vi.mock('../../../../utils/minor-care.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../utils/minor-care.js')>()),
+  memoryHeld: (sessionId: string | undefined) => !!sessionId && store.heldCalls.has(sessionId),
+}));
 vi.mock('../../../../config/assistant-actions-flag.js', () => ({
   isAssistantActionsReal: () => false,
 }));
 
 import type { ToolContext } from '../../../registry/types.js';
 import { reminderTools } from '../reminders.js';
-import { ASK_WHEN, holdUnsaidReminderTime } from '../reminder-time-heard.js';
+import { NOTHING_TO_SET } from '../reminder-ask-for-time.js';
+import { ASK_WHEN, ASK_WHICH_HALF, holdUnsaidReminderTime } from '../reminder-time-heard.js';
 
 // Tuesday 2026-10-20 14:40 in UTC.
 const NOW = new Date('2026-10-20T14:40:00Z');
@@ -63,18 +72,29 @@ function call(...turns: Array<[role: 'user' | 'assistant', text: string]>) {
   };
 }
 
+const SESSION = 'test-session-3958';
+
 function setReminder(): Exec {
-  const ctx = { userId: 'test-user-3958', agentId: 'ferni' } as ToolContext;
-  const tool: unknown = reminderTools.find((d) => d.id === 'setReminder')!.create(ctx);
+  const fields: Partial<ToolContext> = {
+    userId: 'test-user-3958',
+    agentId: 'ferni',
+    sessionId: SESSION,
+  };
+  const def = reminderTools.find((d) => d.id === 'setReminder');
+  if (!def) throw new Error('setReminder is not registered');
+  const tool: unknown = def.create(fields as ToolContext);
   return tool as Exec;
 }
 
-/** The caller's words and the model's `when`, checked as the gate checks them with the flag on. */
-const saidOn = (when: string, caller: string) =>
+/** The gate's answer to the model's `when` after the caller's words, with the flag on. */
+const gateOn = (when: string, caller: string) =>
   holdUnsaidReminderTime(when, call(['user', caller]).opts.ctx, {
     REMINDER_TIME_FROM_CALLER: 'on',
     REMINDER_ASK_FOR_TIME: 'on',
-  }) === null;
+  });
+const saidOn = (when: string, caller: string) => gateOn(when, caller) === null;
+/** The saved time as an ISO string (UTC, as the tests run). */
+const savedAt = (i = 0) => (store.reminders[i].scheduledFor as Date).toISOString();
 
 /** setReminder's reply while it holds the task and has Ferni ask when. */
 const asksWhenHolding = (task: string) =>
@@ -96,6 +116,7 @@ describe('REMINDER_ASK_FOR_TIME on', () => {
     process.env.REMINDER_TIME_FROM_CALLER = 'on';
     process.env.REMINDER_ASK_FOR_TIME = 'on';
     store.reminders.length = 0;
+    store.heldCalls.clear();
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -258,10 +279,10 @@ describe('REMINDER_ASK_FOR_TIME on', () => {
   });
 
   it.each([
-    ['5:30', 'half past five'],
+    ['5:30 PM', 'half past five'],
     ['5:45 PM', 'quarter to six'],
-    ['9:15', 'quarter past nine'],
-    ['12:45', 'quarter to one'],
+    ['9:15 pm', 'quarter past nine'],
+    ['12:45 PM', 'quarter to one'],
     ['the 5th', 'on the fifth'],
     ['December 3rd at 2pm', 'december third at two'],
     ['20 minutes from now', 'in 20 minutes'],
@@ -272,7 +293,8 @@ describe('REMINDER_ASK_FOR_TIME on', () => {
     ['17:45', 'quarter to six'],
     ['the 25th', 'on the twenty fifth'],
     ['December 23rd at 2pm', 'december twenty-third at two'],
-    ['5:30', 'five thirty'],
+    ['5:30 PM', 'five thirty'],
+    ['5 PM', 'at 5:00'],
   ])('spoken: "%s" was said as "%s"', (when, caller) => {
     expect(saidOn(when, caller)).toBe(true);
   });
@@ -296,6 +318,8 @@ describe('REMINDER_ASK_FOR_TIME on', () => {
     ['9 PM', 'quarter past nine'],
     ['5 PM', 'half past five'],
     ['5 PM', 'the 5th'],
+    // A spoken hour is 1 to 12: "half past 13" is no clock time.
+    ['1:30 PM', 'half past 13'],
   ])('never invented: "%s" was not said as "%s"', (when, caller) => {
     expect(saidOn(when, caller)).toBe(false);
   });
@@ -313,6 +337,112 @@ describe('REMINDER_ASK_FOR_TIME on', () => {
       '2026-10-20T17:30:00.000Z'
     );
   });
+
+  // Lane C review at 4a9397be: a bare clock time saved at 5:30 the next morning, where main asks.
+  it.each([
+    ['5:30', 'half past five'],
+    ['5:45', 'quarter to six'],
+    ['9:15', 'quarter past nine'],
+    ['tomorrow at 5:45', 'tomorrow at quarter to six'],
+    ['5:30', 'five thirty'],
+    ['at 6', 'at six'],
+    ['12:30', 'half past twelve'],
+  ])('a clock time with no half of the day is not saved: "%s" after "%s"', (when, caller) => {
+    expect(gateOn(when, caller)).toBe(ASK_WHICH_HALF);
+  });
+
+  it.each([
+    ['5:30 PM', 'half past five'],
+    ['5:30pm', 'half past five'],
+    ['17:45', 'quarter to six'],
+    ['5:30 in the morning', 'half past five in the morning'],
+    ['tonight at 8', 'tonight at eight'],
+    ['2026-10-20T17:00:00', 'at five'],
+  ])('a time that names its half passes: "%s" after "%s"', (when, caller) => {
+    expect(gateOn(when, caller)).toBeNull();
+  });
+
+  it('a bare clock time asks morning or evening; the answer saves it at the time they meant', async () => {
+    const tool = setReminder();
+    const { opts, said } = call(['user', 'Remind me to call the dentist at half past five']);
+
+    const first = await tool.execute({ message: 'call the dentist', when: '5:30' }, opts);
+
+    expect(first).toMatch(/^Not saved yet: they didn't say morning or evening, so I'm holding/);
+    expect(first).toMatch(/Your next words to them: ask which/);
+    expect(store.reminders).toHaveLength(0);
+
+    said('In the evening');
+    const reply = await tool.execute({ when: '5:30 PM' }, opts);
+
+    expect(reply).toMatch(/^Saved: .*"call the dentist"/);
+    expect(savedAt()).toBe('2026-10-20T17:30:00.000Z');
+  });
+
+  it('one turn with the half the caller gave saves that half', async () => {
+    const { opts } = call([
+      'user',
+      'Remind me to call the dentist at half past five in the morning',
+    ]);
+
+    const reply = await setReminder().execute(
+      { message: 'call the dentist', when: '5:30 AM' },
+      opts
+    );
+
+    expect(reply).toMatch(/^Saved:/);
+    expect(savedAt()).toBe('2026-10-21T05:30:00.000Z');
+  });
+
+  it('a time that passes the gate but reads as no time is held, not dropped', async () => {
+    const tool = setReminder();
+    const { opts, said } = call(['user', 'Remind me to call the dentist at half past five']);
+
+    const first = await tool.execute({ message: 'call the dentist', when: 'half past five' }, opts);
+
+    expect(first).toMatch(/^Not saved yet: "half past five" isn't a time I can read/);
+    expect(store.reminders).toHaveLength(0);
+    said('Evening');
+    expect(await tool.execute({ when: '5:30 PM' }, opts)).toMatch(/^Saved: .*"call the dentist"/);
+    expect(savedAt()).toBe('2026-10-20T17:30:00.000Z');
+  });
+
+  describe('a call with a crisis or care hold (memoryHeld)', () => {
+    it("no time: main's ask, nothing held", async () => {
+      store.heldCalls.add(SESSION);
+      const tool = setReminder();
+      const { opts, said } = call(['user', 'Remind me to call the dentist']);
+
+      expect(await tool.execute({ message: 'call the dentist' }, opts)).toBe(ASK_WHEN);
+      said('At five');
+      expect(await tool.execute({ when: '5 PM' }, opts)).toBe(NOTHING_TO_SET);
+      expect(store.reminders).toHaveLength(0);
+    });
+
+    it('a reminder held before the hold is not completed', async () => {
+      const tool = setReminder();
+      const { opts, said } = call(['user', 'Remind me to call the dentist']);
+      await tool.execute({ message: 'call the dentist' }, opts);
+      store.heldCalls.add(SESSION);
+      said('At five');
+
+      expect(await tool.execute({ when: '5 PM' }, opts)).toBe(NOTHING_TO_SET);
+      expect(store.reminders).toHaveLength(0);
+    });
+
+    it("spoken forms and the half-of-day ask are off: main's gate", async () => {
+      store.heldCalls.add(SESSION);
+      const { opts } = call(['user', 'Remind me to call the dentist at half past five']);
+
+      const reply = await setReminder().execute(
+        { message: 'call the dentist', when: '5:30 PM' },
+        opts
+      );
+
+      expect(reply).toBe(ASK_WHEN);
+      expect(store.reminders).toHaveLength(0);
+    });
+  });
 });
 
 describe('REMINDER_ASK_FOR_TIME off', () => {
@@ -320,6 +450,7 @@ describe('REMINDER_ASK_FOR_TIME off', () => {
     vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
     process.env.REMINDER_TIME_FROM_CALLER = 'on';
     store.reminders.length = 0;
+    store.heldCalls.clear();
   });
   afterEach(() => {
     vi.useRealTimers();
