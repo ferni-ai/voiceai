@@ -1,6 +1,6 @@
 /**
  * Cohort flags that do nothing unless other cohort flags are on too, split from
- * cohort-flags.ts (which re-exports both) to keep that file under its size limit.
+ * cohort-flags.ts (missingPrerequisites there reads it) to keep that file under its size limit.
  *
  * @module services/platform/cohort-flag-needs
  */
@@ -22,14 +22,3 @@ export const COHORT_FLAG_NEEDS: Partial<Record<CohortFlag, CohortFlag[]>> = {
   FACTS_DUAL_WRITE: ['MEMORY_FACTS'], // the writer proposes nothing while the facts store is off
   NATURAL_COURSE_CHANGE: ['BARGE_IN_ACK_WORDS'], // it picks the phrase; that flag adds any at all
 };
-
-/** Flags set on whose prerequisites are not: "RECALL_EPISODES needs SEMANTIC_RECALL". */
-export function missingPrerequisites(flags: Record<string, string | undefined>): string[] {
-  const out: string[] = [];
-  for (const [flag, needs] of Object.entries(COHORT_FLAG_NEEDS)) {
-    if (flags[flag] !== 'on') continue;
-    const missing = (needs ?? []).filter((n) => flags[n] !== 'on');
-    if (missing.length > 0) out.push(`${flag} needs ${missing.join(', ')}`);
-  }
-  return out;
-}

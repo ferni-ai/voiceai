@@ -33,6 +33,7 @@ import { createLogger } from '../../utils/safe-logger.js';
 import { isMemberIdentity } from '../identity/member-identity.js';
 import { latencyArmPercent, withLatencyArm } from './latency-arm.js';
 import { COGNITION_COHORT_FLAGS } from './cognition-cohort-flags.js';
+import { COHORT_FLAG_NEEDS } from './cohort-flag-needs.js';
 import { EXPRESSION_COHORT_FLAGS } from './expression-cohort-flags.js';
 import { MEMORY_COHORT_FLAGS } from './memory-cohort-flags.js';
 import {
@@ -189,7 +190,16 @@ export function cohortFlagValues(flag: string): readonly string[] {
   return MODES[flag as CohortFlag] ?? ON_OFF;
 }
 
-export { COHORT_FLAG_NEEDS, missingPrerequisites } from './cohort-flag-needs.js';
+/** Flags set on whose prerequisites are not: "RECALL_EPISODES needs SEMANTIC_RECALL". */
+export function missingPrerequisites(flags: Record<string, string | undefined>): string[] {
+  const out: string[] = [];
+  for (const [flag, needs] of Object.entries(COHORT_FLAG_NEEDS)) {
+    if (flags[flag] !== 'on') continue;
+    const missing = (needs ?? []).filter((n) => flags[n] !== 'on');
+    if (missing.length > 0) out.push(`${flag} needs ${missing.join(', ')}`);
+  }
+  return out;
+}
 
 export const READ_TIMEOUT_MS = 400;
 
