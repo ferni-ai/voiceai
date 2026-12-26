@@ -19,7 +19,8 @@ import type { RecallFact } from './session-recall.js';
 
 const log = createLogger({ module: 'memory-one-store-reader' });
 
-const MIN_RECALL_CONFIDENCE = 0.4;
+/** Facts the extractor itself marked below this are left out of recall, in either store. */
+export const MIN_RECALL_CONFIDENCE = 0.4;
 const MAX_CANONICAL_FACTS = 300;
 /** ONE_STORE_WHOLE_RECALL: every current claim a person is likely to have. */
 export const WHOLE_STORE_FACTS = 2000;

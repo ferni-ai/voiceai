@@ -20,13 +20,15 @@ import { firestoreForgottenStore } from '../../src/memory/adapters/firestore/for
 import { inCallersWords } from '../../src/memory/domain/fact-source.js';
 import { isForgotten } from '../../src/memory/domain/forgotten.js';
 import { toClaim } from '../../src/memory/facts/fact.js';
-import { readCanonicalRecallFacts } from '../../src/memory/recall/one-store-reader.js';
+import {
+  MIN_RECALL_CONFIDENCE,
+  readCanonicalRecallFacts,
+} from '../../src/memory/recall/one-store-reader.js';
 import { backfillUserFacts } from '../../src/memory/writer/facts-backfill.js';
 import { mapDynamicFact } from '../../src/memory/writer/facts-dual-write.js';
 
 const LIVE_LEGACY_LIMIT = 300;
 const LIVE_CANONICAL_LIMIT = 500;
-const MIN_RECALL_CONFIDENCE = 0.4;
 const SAFE = /[^\w:.@+-]/g;
 
 interface Doc {
