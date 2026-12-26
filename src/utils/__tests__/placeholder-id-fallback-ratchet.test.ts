@@ -63,7 +63,6 @@ const BASELINE: Record<string, number> = {
   'src/intelligence/context-builders/personas/maya-coaching-insights/index.ts': 1,
   'src/intelligence/context-builders/personas/nayan-wisdom-insights/index.ts': 1,
   'src/intelligence/context-builders/personas/peter-research-insights/index.ts': 1,
-  'src/intelligence/context-builders/superhuman/conversational-superpowers.ts': 1,
   'src/intelligence/context-builders/superhuman/superhuman-intelligence-context.ts': 1,
   'src/intelligence/tracking/communication-style.ts': 1,
   'src/personas/bundles/extensibility-integration.ts': 2,

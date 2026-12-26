@@ -435,7 +435,6 @@
   "src/intelligence/context-builders/personas/persona-memory.ts": 815,
   "src/intelligence/context-builders/personas/persona-mood.ts": 680,
   "src/intelligence/context-builders/personas/spontaneous-vulnerability.ts": 573,
-  "src/intelligence/context-builders/superhuman/conversational-superpowers.ts": 623,
   "src/intelligence/context-builders/superhuman/superhuman-integration.ts": 889,
   "src/intelligence/context-outcome-tracker.ts": 573,
   "src/intelligence/context-routing/predictive-scorer.ts": 513,
