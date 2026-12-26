@@ -195,6 +195,24 @@ describe('memory with manners', () => {
       { entity: 'Biscuit', key: 'age', value: 'three', confidence: 0.5 },
     ]);
   });
+
+  it('keeps a numeric confidence of 0.4 and above, drops one just under it', async () => {
+    const snap = await loadRecallSnapshot(
+      {
+        facts: async () => [
+          { entityName: 'Biscuit', key: 'toy', value: 'tennis ball', confidence: 0.39 },
+          { entityName: 'Biscuit', key: 'age', value: 'three', confidence: 0.4 },
+          { entityName: 'Biscuit', key: 'vet', value: 'Dr. Lee', confidence: 0.45 },
+        ],
+        summaries: async () => [],
+      },
+      'u1'
+    );
+    expect(snap.facts).toEqual([
+      { entity: 'Biscuit', key: 'age', value: 'three', confidence: 0.4 },
+      { entity: 'Biscuit', key: 'vet', value: 'Dr. Lee', confidence: 0.45 },
+    ]);
+  });
 });
 
 describe('rare words (RECALL_RARE_WORDS)', () => {
