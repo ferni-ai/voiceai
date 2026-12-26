@@ -191,7 +191,7 @@ export function withLeadInGate(
   return new ReadableStream<Chunk>({
     async start(controller) {
       try {
-        for await (const chunk of input as unknown as AsyncIterable<Chunk>) {
+        for await (const chunk of input) {
           const content = contentOf(chunk);
           if (content === undefined) {
             push(controller, true); // a tool call or sentinel: settle what came before it

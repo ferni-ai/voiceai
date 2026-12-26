@@ -21,7 +21,7 @@ function streamOf(pieces: string[]): ReadableStream<string> {
 
 async function readAll(s: ReadableStream<unknown>): Promise<string> {
   let out = '';
-  for await (const chunk of s as unknown as AsyncIterable<string>) out += chunk;
+  for await (const chunk of s) out += String(chunk);
   return out;
 }
 
@@ -134,7 +134,7 @@ describe('LEAD_IN_GATE', () => {
       history: USED,
       env: ON,
     });
-    for await (const c of s as unknown as AsyncIterable<string>) outs.push(c);
+    for await (const c of s) outs.push(String(c));
     expect(outs[0]).toBe('That ');
     expect(outs.join('')).toBe('That sounds like a big job for one day. ');
   });
