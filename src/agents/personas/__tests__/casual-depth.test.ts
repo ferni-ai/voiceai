@@ -8,6 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // eslint-disable-next-line no-restricted-imports -- the real per-caller flag path is what this tests
 import { applyCallerFlags, forgetAgentValues } from '../../../services/platform/cohort-flags.js';
+// eslint-disable-next-line no-restricted-imports -- state the real check reads
+import { noteCrisisRisk, resetCrisisCallRisk } from '../../../services/safety/crisis-call-risk.js';
 import { FastLaneLLM } from '../../model-provider/fast-lane.js';
 import { withLane } from '../../model-provider/lane-request.js';
 import { casualDepthNote } from '../casual-depth-note.js';
@@ -16,7 +18,7 @@ import { ONLY_WHAT_THEY_TOLD } from '../turn-shape.js';
 import { withTurnReminder } from '../turn-request.js';
 
 type ChatOptions = Parameters<llm.LLM['chat']>[0];
-const CASUAL = ['yeah it was pretty good', 'haha no way', "it's been a long day"];
+const CASUAL = ['yeah it was pretty good', 'haha no way', 'we ended up at the lake'];
 const CASUAL_DEPTH_NOTE = casualDepthNote(CASUAL[0]) ?? 'no note';
 const LEAVING_LINES = [
   "alright I'm heading out",
@@ -27,6 +29,7 @@ const LEAVING_LINES = [
   'ok I have to go to bed',
   'well I gotta get going, this was fun',
   'time for bed, night',
+  "I'm off to bed you know",
 ];
 /** They sound like a goodbye and are news: the note applies. */
 const NOT_LEAVING = [
@@ -58,18 +61,26 @@ class FakeLLM extends llm.LLM {
   }
 }
 
-function talk(words: string): llm.ChatContext {
+function talk(words: string, earlier: readonly string[] = []): llm.ChatContext {
   const ctx = llm.ChatContext.empty();
   ctx.addMessage({ role: 'assistant', content: 'Hey. Good to hear you.' });
+  for (const said of earlier) {
+    ctx.addMessage({ role: 'user', content: said });
+    ctx.addMessage({ role: 'assistant', content: 'Mm, yeah.' });
+  }
   ctx.addMessage({ role: 'user', content: words });
   return ctx;
 }
 
 /** What the model gets after the caller's words, through the real reminder. */
-function reminderFor(words: string): string {
+function reminderFor(words: string, earlier: readonly string[] = []): string {
   const services = { sessionId: `casual-depth-${call++}` };
-  const session = Object.assign(new EventEmitter(), { userData: { services } });
-  const last = withTurnReminder(talk(words), session).items.at(-1) as { textContent?: string };
+  // The session's own history: everything before the turn being answered.
+  const items = talk(words, earlier).items.slice(0, -1);
+  const session = Object.assign(new EventEmitter(), { userData: { services }, history: { items } });
+  const last = withTurnReminder(talk(words, earlier), session).items.at(-1) as {
+    textContent?: string;
+  };
   return (last.textContent ?? '').slice(words.length);
 }
 
@@ -143,6 +154,7 @@ describe('CASUAL_DEPTH', () => {
     'yes please',
     'ok bye, talk later',
     'All right, bye.',
+    ...['cool', 'right', 'got it', 'nice', 'true', 'mm'],
     ...LEAVING_LINES,
   ])('on: nothing to pick up, so no note: %s', (words) => {
     vi.stubEnv('CASUAL_DEPTH', 'on');
@@ -152,6 +164,56 @@ describe('CASUAL_DEPTH', () => {
   it.each(NOT_LEAVING)('on: news that sounds like a goodbye keeps the note: %s', (words) => {
     vi.stubEnv('CASUAL_DEPTH', 'on');
     expect(reminderFor(words)).toContain(CASUAL_DEPTH_NOTE);
+  });
+
+  it.each([
+    'haha my dog died this morning so that is my day',
+    "it's been a long day",
+    "I'm so tired",
+  ])('on: low now, so no note: %s', (words) => {
+    vi.stubEnv('CASUAL_DEPTH', 'on');
+    expect(reminderFor(words)).not.toContain('most interesting, odd or telling');
+  });
+
+  it('on: a hard moment earlier keeps the note off for the rest of the call', () => {
+    vi.stubEnv('CASUAL_DEPTH', 'on');
+    const small = ['anyway we had soup', 'it was fine', 'my sister drove', 'she sings', 'loudly'];
+    const words = 'haha no way, that is wild';
+    expect(reminderFor(words, ['my cat ran up the tree', ...small])).toContain(CASUAL_DEPTH_NOTE);
+    expect(reminderFor(words, ['my dad died on tuesday', ...small])).not.toContain('a small tease');
+  });
+
+  it('no note once crisis risk is noted on the call', () => {
+    const session = { userData: { services: { sessionId: 'casual-depth-risk' } } };
+    expect(casualDepthNote(CASUAL[0], [], session)).toBe(CASUAL_DEPTH_NOTE);
+    noteCrisisRisk('casual-depth-risk');
+    expect(casualDepthNote(CASUAL[0], [], session)).toBeNull();
+    resetCrisisCallRisk();
+  });
+
+  it('on: a caller LISTEN_FIRST is listening to gets no push for an opinion', () => {
+    vi.stubEnv('CASUAL_DEPTH', 'on');
+    const [words, quiet] = ['that is a nice idea there', ["it's late", 'mm', "that's true"]];
+    expect(reminderFor(words, quiet)).toContain(CASUAL_DEPTH_NOTE);
+    vi.stubEnv('LISTEN_FIRST', 'on');
+    expect(reminderFor(words, quiet)).not.toContain('a small tease');
+  });
+
+  it('on: a turn without a style note gets no depth note', () => {
+    const turnNotes = Array.from({ length: 12 }, (_, i) => `(Note ${i}: ${'x'.repeat(90)})`);
+    const text = compactFastLaneReminder({
+      words: CASUAL[0],
+      turnNotes,
+      fullJoined: turnNotes.join('\n'),
+      held: false,
+      env: { ...process.env, CASUAL_DEPTH: 'on' },
+    });
+    expect(text).toContain('Note 0');
+    expect(text).not.toContain(CASUAL_DEPTH_NOTE);
+  });
+
+  it('the note itself holds jokes back when they are low', () => {
+    expect(CASUAL_DEPTH_NOTE).toContain('If they are low, hurt, scared or tired, no jokes');
   });
 
   it('on: the note never costs another note its place', () => {

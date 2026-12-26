@@ -140,13 +140,14 @@ function classifyNotes(notes: readonly string[], keepTold: boolean): NoteClasses
 }
 
 /** CASUAL_DEPTH=on: its note, in place of the style note's essentials. */
-function depthOf(turnNotes: readonly string[], words: string, env: Env): string | null {
+function depthOf({ turnNotes, words, session }: CompactParams, env: Env): string | null {
   if (!casualDepthOn(env) || !turnNotes.some((n) => styleBrief(n) !== null)) return null;
-  return casualDepthNote(words);
+  return casualDepthNote(words, turnNotes, session);
 }
 
-function selectCompactNotes(turnNotes: readonly string[], words: string, env: Env): string[] {
-  const depth = depthOf(turnNotes, words, env);
+function selectCompactNotes(params: CompactParams, env: Env): string[] {
+  const { turnNotes } = params;
+  const depth = depthOf(params, env);
   const brief = depth ?? briefOf(turnNotes, env);
   // The style note itself never competes for room when its brief is sent.
   const notes = brief ? turnNotes.filter((n) => styleBrief(n) === null) : turnNotes;
@@ -180,7 +181,7 @@ interface CompactParams {
   readonly fullJoined: string;
   readonly held: boolean;
   readonly env?: Env;
-  /** Its TURN_RECEIPT is told what became of the told note (turn-receipt-session.ts). */
+  /** Told what became of the told note (turn-receipt-session.ts); read for a hard call. */
   readonly session?: object;
 }
 
@@ -207,7 +208,7 @@ function compacted(params: CompactParams): string {
   if (!words.trim() || !chitChat(words) || turnNotes.some((n) => GUARD_NOTE_RE.test(n))) {
     return fullJoined;
   }
-  const kept = selectCompactNotes(turnNotes, words, env);
+  const kept = selectCompactNotes(params, env);
   return kept.length > 0 ? kept.join(' ') : fullJoined.slice(0, MAX_FAST_REMINDER_CHARS);
 }
 
