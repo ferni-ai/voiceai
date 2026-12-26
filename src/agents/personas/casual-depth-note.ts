@@ -20,9 +20,8 @@
  *
  * @module agents/personas/casual-depth-note
  */
-import { isHeavyMoment } from '../../speech/adaptive-ssml/heavy-moment.js';
 import { plainYes } from '../../utils/teammate-talk.js';
-import { callHadHardMoment, sessionIsGrave } from '../integrations/presence-heavy.js';
+import { callHadHardMoment, callIsGrave, sessionIsGrave } from '../integrations/presence-heavy.js';
 import { leavingNow } from '../shared/call-farewell.js';
 import { callerMove } from './caller-move.js';
 import { LISTEN } from './listen-first.js';
@@ -49,7 +48,7 @@ const OFF_NOW =
  * its history may not hold the turn being answered yet.
  */
 const hardCall = (words: string, session?: object): boolean =>
-  isHeavyMoment([words]) ||
+  callIsGrave(undefined, [words]) ||
   callerVenting(words) ||
   (!!session && (sessionIsGrave(session) || callHadHardMoment(session)));
 
