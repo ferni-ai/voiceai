@@ -10,7 +10,7 @@ export interface PendingBaseline {
 }
 
 export const PENDING_4619_BASELINE: PendingBaseline = {
-  total: 193,
+  total: 192,
   files: {
     'src/tasks/support-tasks.ts': 3,
     'src/tools/domains/ambient-mode/index.ts': 2,
@@ -44,7 +44,6 @@ export const PENDING_4619_BASELINE: PendingBaseline = {
     'src/tools/domains/finance/market-data.ts': 2,
     'src/tools/domains/habits/persistence.ts': 2,
     'src/tools/domains/health-diagnosis/index.ts': 3,
-    'src/tools/domains/health/index.ts': 1,
     'src/tools/domains/home/index.ts': 3,
     'src/tools/domains/information/index.ts': 8,
     'src/tools/domains/information/nutrition.ts': 3,

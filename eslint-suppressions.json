@@ -1006,11 +1006,6 @@
       "count": 2
     }
   },
-  "src/tools/domains/health/index.ts": {
-    "no-useless-assignment": {
-      "count": 3
-    }
-  },
   "src/tools/domains/home/index.ts": {
     "no-useless-assignment": {
       "count": 1
