@@ -44,6 +44,8 @@ interface SecurityHeadersConfig {
   referrerPolicyValue?: string;
   /** Enable Permissions-Policy (default: true) */
   permissionsPolicy?: boolean;
+  /** Permissions-Policy value (default: camera and screen capture off) */
+  permissionsPolicyValue?: string;
 }
 
 /**
@@ -133,6 +135,19 @@ const DEFAULT_PERMISSIONS_POLICY = [
   'xr-spatial-tracking=()',
 ].join(', ');
 
+/**
+ * The policy for the app's own pages. Show Ferni (apps/web/src/ui/show-ferni) needs the
+ * camera and screen capture, and only the dev host is built with it, so only DEPLOY_ENV=dev
+ * allows them, for its own origin. Everywhere else they stay off.
+ */
+function appPagePermissionsPolicy(): string {
+  if (process.env.DEPLOY_ENV !== 'dev') return DEFAULT_PERMISSIONS_POLICY;
+  return DEFAULT_PERMISSIONS_POLICY.replace('camera=()', 'camera=(self)').replace(
+    'display-capture=()',
+    'display-capture=(self)'
+  );
+}
+
 /** Pages the app frames itself: the admin Avatar Soul page frames the avatar lab. */
 const SAME_ORIGIN_FRAMED_PATHS: ReadonlySet<string> = new Set(['/avatar-lab']);
 
@@ -206,7 +221,10 @@ function setSecurityHeaders(res: ServerResponse, config: SecurityHeadersConfig =
 
   // Permissions-Policy
   if (config.permissionsPolicy !== false) {
-    res.setHeader('Permissions-Policy', DEFAULT_PERMISSIONS_POLICY);
+    res.setHeader(
+      'Permissions-Policy',
+      config.permissionsPolicyValue ?? DEFAULT_PERMISSIONS_POLICY
+    );
   }
 
   // Additional security headers
@@ -217,12 +235,16 @@ function setSecurityHeaders(res: ServerResponse, config: SecurityHeadersConfig =
 
 /**
  * Security headers for one request to the UI server: the defaults, with
- * X-Frame-Options picked by the request's path (frameOptionsFor). A custom
- * site's subdomain serves /sites/<x>/..., never the app's framed pages: DENY.
+ * X-Frame-Options picked by the request's path (frameOptionsFor) and the app
+ * pages' Permissions-Policy. A custom site's subdomain serves /sites/<x>/...,
+ * never the app's framed pages: DENY, and no camera.
  */
 export function setRequestSecurityHeaders(req: IncomingMessage, res: ServerResponse): void {
   const appPath = customSiteSubdomain(req.headers.host) ? undefined : req.url;
-  setSecurityHeaders(res, { requestPath: appPath });
+  setSecurityHeaders(res, {
+    requestPath: appPath,
+    permissionsPolicyValue: appPath === undefined ? undefined : appPagePermissionsPolicy(),
+  });
 }
 
 /**
