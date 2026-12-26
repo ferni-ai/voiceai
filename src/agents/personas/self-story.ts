@@ -4,8 +4,10 @@
  * By default only SELF_STORY counts. With SELF_STORY_PAST_NARRATION on, first-person past
  * narration counts too ("one time", "years ago", "last winter", "I once", "I'll never forget",
  * "my dad and I drove", "we had this", "I had a neighbor who"), and a clause that points at
- * the caller ("you said", "what you said", "I remember you"), a hypothetical ("if I"), "back
- * in a second", "when I was asking", or words inside quotes never count.
+ * the caller ("you said", "what you said", "I remember you were"), a hypothetical ("if I"),
+ * "back in a second", "when I was asking", or words inside quotes never count. A time marker
+ * ("years ago") counts only beside a first-person word, so "years ago, you said, you lived
+ * there" is the caller's story. "If I remember right" is an aside, neither story nor veto.
  *
  * @module agents/personas/self-story
  */
@@ -30,9 +32,6 @@ const PAST_VERB = `(?:${[
 /** First-person past narration beyond SELF_STORY. */
 const PAST_NARRATION = new RegExp(
   [
-    `\\bone time\\b`,
-    `\\b(?:years|ages|decades) ago\\b`,
-    `\\b(?:last|this one|one) ${SEASON}\\b`,
     `\\bI once\\b`,
     `\\bonce (?:told|taught|showed|gave|took) me\\b`,
     `\\bI'?ll never forget\\b`,
@@ -45,20 +44,49 @@ const PAST_NARRATION = new RegExp(
   'i'
 );
 
-/** The caller's words, a hypothetical, or the call itself, not a story of his. */
+/** A time marker: a story only when a clause of his also says I, me, my, we or our. */
+const TIME_MARKER = new RegExp(
+  [
+    `\\bone time\\b`,
+    `\\b(?:years|ages|decades) ago\\b`,
+    `\\b(?:last|this one|one) ${SEASON}\\b`,
+  ].join('|'),
+  'i'
+);
+const FIRST_PERSON = /\b(?:I|me|my|we|our)\b/i;
+
+/**
+ * The caller's words, a hypothetical, or the call itself, not a story of his. "I remember you"
+ * points at the caller, but not before "know", "could", "can" or "would" (a generic you).
+ */
 const NOT_HIS =
-  /\b(?:you (?:said|told|mentioned)|what you|I remember you|if I|back in a (?:sec(?:ond)?|minute|moment|bit)|when I was (?:asking|saying|talking|thinking|wondering))\b/i;
+  /\b(?:you (?:said|told|mentioned)|what you|I remember you(?! know\b| could\b| can\b| would\b)|if I|back in a (?:sec(?:ond)?|minute|moment|bit)|when I was (?:asking|saying|talking)|when I was (?:thinking|wondering) (?:about (?:you|your)\b|if\b|whether\b|how\b|what\b|why\b))\b/i;
+
+/** "If I remember right": an aside, dropped before the clause is read. */
+const ASIDE = /\bif I (?:remember|recall)(?: (?:right|rightly|correctly))?\b/gi;
+
+/** A leading elision ('cause, 'til, 'em, 'round, 'bout) is not an opening quote. */
+const ELIDED = '(?!(?:cause|cos|coz|til|em|round|bout)\\b)';
 
 /** Quoted words ("...", '...', curly quotes) are someone's speech, not his narration. */
-const QUOTED = /"[^"]*"|“[^”]*”|(^|[\s(])'[^']+'(?=[\s.,!?;:)]|$)|‘[^’]*’/g;
+const QUOTED = new RegExp(
+  `"[^"]*"|“[^”]*”|(^|[\\s(])'${ELIDED}[^']+'(?=[\\s.,!?;:)]|$)|(^|[\\s(])‘${ELIDED}[^’]+’(?=[\\s.,!?;:)]|$)`,
+  'gi'
+);
 
 /** One of Ferni's sentences tells a story about himself. */
 export function tellsOwnStory(sentence: string, env: Env = process.env): boolean {
   if (!flagOn('SELF_STORY_PAST_NARRATION', env)) return SELF_STORY.test(sentence);
-  return sentence
-    .replace(QUOTED, '$1 ')
+  const his = sentence
+    .replace(QUOTED, (_quote, a = '', b = '') => `${a}${b} `)
+    .replace(ASIDE, ' ')
     .split(/[,;:]|\s[-–—]\s/)
-    .some(
-      (clause) => !NOT_HIS.test(clause) && (SELF_STORY.test(clause) || PAST_NARRATION.test(clause))
-    );
+    .filter((clause) => !NOT_HIS.test(clause));
+  const firstPerson = his.some((clause) => FIRST_PERSON.test(clause));
+  return his.some(
+    (clause) =>
+      SELF_STORY.test(clause) ||
+      PAST_NARRATION.test(clause) ||
+      (firstPerson && TIME_MARKER.test(clause))
+  );
 }
