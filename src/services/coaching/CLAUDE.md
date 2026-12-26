@@ -5,6 +5,7 @@
 ## Overview
 
 Coaching services power Ferni's ability to help users grow:
+
 - Goal setting and tracking
 - Milestone detection
 - Cognitive reframing
@@ -16,7 +17,9 @@ Coaching services power Ferni's ability to help users grow:
 
 ```
 coaching/
-├── index.ts                       # Main exports
+├── index.ts                       # Main exports (public L3:growth barrel)
+├── domain/
+│   └── mi-change-talk.ts          # MI note for the turn style, on therapeutic-frameworks' detectors
 │
 ├── # Goal & Progress
 ├── goal-tracking.ts               # Track user goals
@@ -78,12 +81,12 @@ if (milestone) {
 
 ## Coaching Modes
 
-| Mode | Description |
-|------|-------------|
-| `supportive` | Gentle encouragement |
-| `challenging` | Push for growth |
-| `exploratory` | Ask questions |
-| `celebratory` | Acknowledge wins |
+| Mode          | Description          |
+| ------------- | -------------------- |
+| `supportive`  | Gentle encouragement |
+| `challenging` | Push for growth      |
+| `exploratory` | Ask questions        |
+| `celebratory` | Acknowledge wins     |
 
 ---
 
@@ -95,4 +98,4 @@ if (milestone) {
 
 ---
 
-*Last updated: January 2026*
+_Last updated: January 2026_

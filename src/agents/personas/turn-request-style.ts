@@ -32,6 +32,8 @@ import { TURN_STYLE_REMINDER } from './turn-style.js';
 import { burstLine } from './vocal-bursts.js';
 import { withHeavyMoment } from './heavy-turn.js';
 import { withLaughCap } from './laugh-ledger.js';
+import { flagOn } from '../../config/env-flag.js';
+import { buildMiCoachingCue } from '../../services/coaching/index.js';
 import { SCRIPT_FREE_BASE, scriptFreeShapeFor } from './script-free.js';
 import { frontierTurnHint } from './frontier-turn-directive.js';
 
@@ -75,10 +77,20 @@ export function styleFor(
     ? { ...(sized ?? regexSignals(said, callerMove(said))), exitsHeld }
     : sized;
   const { turn, burst } = shapeFor(session, said, asked, shaped, plain);
+  const miCue =
+    !plain && !exitsHeld && flagOn('MI_CHANGE_TALK_COACHING')
+      ? buildMiCoachingCue({ utterance: said, crisisActive: Boolean(troubled?.crisisRisk) })
+      : null;
+  const shapedText = [turn.reminder, burst, miCue?.hint].filter(Boolean).join(' ');
+  const shapedExtras = [
+    ...turn.extras,
+    ...(burst ? ['vocal_burst'] : []),
+    ...(miCue ? ['mi_coaching'] : []),
+  ];
   const { text, extras } = hello.finish(
     {
-      text: burst ? `${turn.reminder} ${burst}` : turn.reminder,
-      extras: burst ? [...turn.extras, 'vocal_burst'] : turn.extras,
+      text: shapedText,
+      extras: shapedExtras,
     },
     troubled
   );
