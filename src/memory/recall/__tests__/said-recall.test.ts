@@ -136,7 +136,8 @@ describe('createSaidRecall', () => {
       20,
       ['caller', 'I started a pottery class.'],
       ['ferni', 'You made pottery bowls as a kid, I bet.'],
-      ['ferni', "I've booked your pottery class for Tuesday."]
+      ['ferni', "I've booked your pottery class for Tuesday."],
+      ['ferni', 'I emailed your pottery notes over.']
     );
     const asked = async (text: string) => {
       const { store } = memoryStore([POTTERY]);
@@ -150,6 +151,7 @@ describe('createSaidRecall', () => {
         expect(note).toContain('they said) "I started a pottery class."');
         expect(note).not.toContain('bowls');
         expect(note).toContain('booked your pottery class for Tuesday');
+        expect(note).toContain('emailed your pottery notes');
       }
     );
 

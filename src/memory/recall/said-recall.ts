@@ -61,7 +61,8 @@ const asksWhatWasSaid = (text: string): boolean =>
   asksAboutTheirLife(text) || WHAT_YOU_SAID.test(text);
 
 /** Something Ferni did for them ("I booked your table for six"): his own line is the record of it. */
-const DID_IT = /\bi(?:'ve| have)? (?:just )?(?:booked|scheduled|reserved|ordered|sent|set up)\b/i;
+const DID_IT =
+  /\bi(?:'ve| have)? (?:just )?(?:booked|scheduled|reserved|ordered|confirmed|created|added|sent|emailed|texted|set up)\b/i;
 
 /** The lines that can answer this turn: asked what is true of them, not what Ferni supposed. */
 function answering(said: string): (quote: Quote) => boolean {
