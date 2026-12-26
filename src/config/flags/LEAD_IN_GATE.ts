@@ -5,6 +5,6 @@ export const LEAD_IN_GATE = {
   default: 'off',
   owner: 'voice',
   kind: 'experiment',
-  expires: '2027-06-26',
+  expires: '2027-06-15',
   issue: '#6302',
 } as const satisfies FlagSpec;
