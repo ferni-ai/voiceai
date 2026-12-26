@@ -13,14 +13,17 @@ import { getLogger } from '../../../../utils/safe-logger.js';
 import { isSyntheticUserId } from '../../../../utils/synthetic-user.js';
 import {
   dropConfirmThread,
+  isHeldReply,
   openConfirmThread,
   outcomeOf,
   sentConfirmThread,
 } from './confirm-thread.js';
 import {
   alreadyPlacedReply,
+  alreadySetReply,
   failedNote,
   familyOf,
+  heldNote,
   isKin,
   notSentYetReply,
   resultNote,
@@ -65,14 +68,18 @@ async function sendTaken(
   clearTimeout(entry.settle);
   entry.settle = undefined;
   const { server } = pending;
-  const sent = server && { ...server, expiresAt: Date.now() + gate.windowMs };
-  entry.sent = sent || undefined;
+  const sent: SessionLog['sent'] = server && { ...server, expiresAt: Date.now() + gate.windowMs };
+  entry.sent = sent;
   const result = sentConfirmThread(pending, send());
   // A send that failed is not "already placed": the caller may ask again.
   const forget = (): void => {
     if (entry.sent === sent) entry.sent = undefined;
   };
-  void result.then((r) => outcomeOf(r) === 'failed' && forget(), forget);
+  const settled = (r: unknown): void => {
+    if (outcomeOf(r) === 'failed') forget();
+    else if (sent && isHeldReply(r)) sent.held = true; // CALL_HELD_NOT_FAILED: set, not placed
+  };
+  void result.then(settled, forget);
   return result;
 }
 
@@ -106,7 +113,10 @@ export function settleThenSend(gate: ConfirmGate, session: object, entry: Sessio
       entry.note?.(failedNote(server.toolId, server.readBack, why));
     };
     void sendTaken(gate, entry, pending, server.send).then((result) => {
-      if (outcomeOf(result) === 'failed') failed(result);
+      if (isHeldReply(result)) {
+        log.info({ toolId: server.toolId }, 'OUTREACH_SERVER_CONFIRM: held for a better hour');
+        entry.note?.(heldNote(server.toolId, server.readBack, result));
+      } else if (outcomeOf(result) === 'failed') failed(result);
       else entry.note?.(resultNote(server.toolId, result));
     }, failed);
   }, SERVER_CONFIRM_SETTLE_MS);
@@ -142,7 +152,7 @@ function familyAnswer(c: FamilyCall, family: Family | undefined, target: Target)
   const now = Date.now();
   if (sent && now <= sent.expiresAt && isKin(sent, c.toolId, family, target)) {
     log.info({ toolId: c.toolId }, 'OUTREACH_SERVER_CONFIRM: already placed, nothing sent');
-    return alreadyPlacedReply(sent.readBack);
+    return sent.held ? alreadySetReply(sent.readBack) : alreadyPlacedReply(sent.readBack);
   }
   if (!pending || pending.userId !== c.userId) return undefined;
   const kin = pending.server !== undefined && isKin(pending.server, c.toolId, family, target);
