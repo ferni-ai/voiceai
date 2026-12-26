@@ -926,11 +926,6 @@
       "count": 1
     }
   },
-  "src/tools/domains/communication/communication-coaching.ts": {
-    "no-useless-assignment": {
-      "count": 2
-    }
-  },
   "src/tools/domains/communication/superhuman-tools/reception-predictor.ts": {
     "no-useless-assignment": {
       "count": 1
