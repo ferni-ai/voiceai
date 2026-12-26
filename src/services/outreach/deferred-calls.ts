@@ -9,6 +9,7 @@
  * @module services/outreach/deferred-calls
  */
 
+import { flagOn } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { cleanForFirestore } from '../../utils/firestore-utils.js';
 import type { OnBehalfCallRequest } from '../../tools/index.js';
@@ -63,6 +64,8 @@ export interface Deferral {
   requesterTimezone?: string;
   /** Held only because it's late or early there; a call-now to family may go on a second yes. */
   lateNow?: true;
+  /** Quiet all day there: one more look on their next day, dropped if still quiet (no ring promised). */
+  recheck?: true;
 }
 
 // The on-behalf tool reads this back to tell the user when the call will happen.
@@ -91,6 +94,14 @@ export function deferredCallReply(
   const { at, timezone, requesterTimezone } = deferral;
   const when = bothClocks(at, timezone, contactName, requesterTimezone, now);
   const say = requesterTimezone ? SAY_CLOCKS_AS_WRITTEN : '';
+  // CALL_HELD_NOT_FAILED: an all-day quiet window is looked at once more, never a promised ring.
+  if (deferral.recheck && !deferral.lateNow && flagOn('CALL_HELD_NOT_FAILED')) {
+    return (
+      `Nothing was dialed yet: ${contactName} has no good hour for a call today, so nothing ` +
+      `rings today. I'll look again ${when}, and call only if that day allows it. Don't promise ` +
+      `the caller a time it will ring.${say}`
+    );
+  }
   if (deferral.lateNow) {
     return (
       `Nothing was dialed yet: it's ${clockAt(now, timezone)} where ${contactName} is, so the ` +
@@ -144,6 +155,7 @@ export async function deferCall(
     timezone: decision.timezone,
     ...(requesterTimezone && { requesterTimezone }),
     ...(lateNow && { lateNow: true as const }),
+    ...(quietAllDay && { recheck: true as const }),
   };
   const { getFirestoreDb } = await import('../superhuman/firestore-utils.js');
   const db = getFirestoreDb();

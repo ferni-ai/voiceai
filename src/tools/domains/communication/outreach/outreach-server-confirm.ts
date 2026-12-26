@@ -20,7 +20,7 @@ import {
 } from './confirm-thread.js';
 import {
   alreadyPlacedReply,
-  alreadySetReply,
+  alreadyHeldReply,
   failedNote,
   familyOf,
   heldNote,
@@ -152,7 +152,7 @@ function familyAnswer(c: FamilyCall, family: Family | undefined, target: Target)
   const now = Date.now();
   if (sent && now <= sent.expiresAt && isKin(sent, c.toolId, family, target)) {
     log.info({ toolId: c.toolId }, 'OUTREACH_SERVER_CONFIRM: already placed, nothing sent');
-    return sent.held ? alreadySetReply(sent.readBack) : alreadyPlacedReply(sent.readBack);
+    return sent.held ? alreadyHeldReply(sent.readBack) : alreadyPlacedReply(sent.readBack);
   }
   if (!pending || pending.userId !== c.userId) return undefined;
   const kin = pending.server !== undefined && isKin(pending.server, c.toolId, family, target);

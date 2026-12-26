@@ -139,16 +139,22 @@ const said = (result: unknown): string =>
       : JSON.stringify(result ?? null)
   ).slice(0, 300);
 
-/** CALL_HELD_NOT_FAILED: what any call in the family gets once the yes set it for a later hour. */
-export function alreadySetReply(readBack: string): string {
-  return `Already set: ${readBack}. It's held for a better hour, not dialed yet. Don't set it up again.`;
+/**
+ * CALL_HELD_NOT_FAILED: what any call in the family gets once the yes had it held for a later
+ * hour. Says what happened then, never that it is still set: it may since be cancelled or dropped.
+ */
+export function alreadyHeldReply(readBack: string): string {
+  return (
+    `Already handled: ${readBack} was held for a better hour earlier, not dialed. Don't set it ` +
+    `up again. If they ask whether it's still on, check its status before you say so.`
+  );
 }
 
 /** CALL_HELD_NOT_FAILED: the note when the server's send was held for a better hour. */
 export function heldNote(toolId: string, readBack: string, result: unknown): string {
   return (
-    `${readBack} is set but not dialed yet: ${toolId} reported ${said(result)}. Tell them in a ` +
-    `few words when it will ring. Don't call a tool for it again.`
+    `${readBack} was not dialed yet: ${toolId} reported ${said(result)}. Tell them in a few ` +
+    `words what it reported, promising no more than it says. Don't call a tool for it again.`
   );
 }
 
