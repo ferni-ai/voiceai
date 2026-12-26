@@ -24,8 +24,9 @@
  *     aside;
  *   - COMPANION or EARLIER names an ordinary task, and LATEST is bound to that
  *     same task: it names the task again, or says "do it" at a garage. On a
- *     roof, a bridge or a river the task must be named, and "do it" keeps the
- *     turn out. "building" is the task only as "building a/an", never after
+ *     roof, a bridge or a river the work itself must be named (build, paint,
+ *     fix, photos...; never a thing like a deck or a shelf), and "do it" keeps
+ *     the turn out. "building" is the task only as "building a/an", never after
  *     "the", "my" and the like;
  *   - LATEST names one of the places, and every other word in it is that task,
  *     "do it", a weather phrase ("if it rains") or an everyday word (EVERYDAY:
@@ -77,6 +78,22 @@ const TASKS: Readonly<Record<string, string>> = {
   gift: String.raw`gifts?|wrapping`,
   trip: String.raw`trips?|camping|hik(?:e|es|ing)|picnics?`,
 };
+/**
+ * The task stems that name the work itself. On a roof, a bridge or a river only these bind;
+ * a thing or a part ("the deck of the bridge", "a shelf by the river") never names the task.
+ */
+const HIGH_PLACE_TASKS: ReadonlySet<string> = new Set([
+  'build',
+  'assemble',
+  'repair',
+  'fix',
+  'paint',
+  'sand',
+  'clean',
+  'wash',
+  'mow',
+  'photo',
+]);
 const taskPattern = (stem: string, flags: string): RegExp =>
   new RegExp(String.raw`\b(?:${TASKS[stem]})\b`, flags);
 
@@ -149,8 +166,11 @@ const stemsIn = (line: string): string[] =>
 function boundStems(turn: TaskPlaceTurn): string[] | null {
   const named = new Set([turn.companion ?? '', ...turn.earlier].flatMap(stemsIn));
   if (named.size === 0) return null;
-  if (HIGH_PLACE.test(turn.latest) && TASK_POINTER.test(turn.latest)) return null;
-  const repeated = stemsIn(turn.latest).filter((stem) => named.has(stem));
+  const high = HIGH_PLACE.test(turn.latest);
+  if (high && TASK_POINTER.test(turn.latest)) return null;
+  const repeated = stemsIn(turn.latest).filter(
+    (stem) => named.has(stem) && (!high || HIGH_PLACE_TASKS.has(stem))
+  );
   return repeated.length > 0 || TASK_POINTER.test(turn.latest) ? repeated : null;
 }
 

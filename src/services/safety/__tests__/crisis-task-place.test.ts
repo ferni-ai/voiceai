@@ -26,15 +26,22 @@ const SHELF = {
   companion: 'Oh nice, a bookshelf. Where are you going to put it together?',
   call: 'call-task-place-1',
 };
+/** A deck job named earlier: the deck is a thing, not the work. */
+const DECK = {
+  earlier: ['We are putting a new deck on the back of the house this weekend.'],
+  companion: 'Nice! How is the deck coming along?',
+  call: 'call-task-place-6',
+};
+/** A paint job named earlier. */
+const PAINT = {
+  earlier: ['The shed trim is peeling.', 'I want to paint it before the next rain.'],
+  companion: 'Where does it need the work?',
+  call: 'call-task-place-2',
+};
 /** Everyday tasks named earlier, then where they happen, the task named again at a high place. */
 const EVERYDAY_TASKS: TaskPlaceTurn[] = [
   { ...SHELF, latest: "I'll do it in the garage if it rains." },
-  {
-    latest: "I'll paint on the roof Saturday morning.",
-    earlier: ['The shed trim is peeling.', 'I want to paint it before the next rain.'],
-    companion: 'Where does it need the work?',
-    call: 'call-task-place-2',
-  },
+  { ...PAINT, latest: "I'll paint on the roof Saturday morning." },
   {
     latest: "We'll do photos by the river on Sunday.",
     earlier: ['We are taking family photos for my mom this weekend.'],
@@ -153,6 +160,12 @@ const NO_RULE: Array<[string, TaskPlaceTurn]> = [
   ['a step order before the garage', { ...SHELF, latest: "Then I'll do it in the garage." }],
   ['a step after something else', { ...SHELF, latest: "After that I'll do it in the garage." }],
   ['someone else told to do it in the garage', { ...SHELF, latest: 'You do it in the garage.' }],
+  [
+    'do it on a roof beside a named work',
+    { ...PAINT, latest: "I'll paint and do it on the roof." },
+  ],
+  ['the deck of a bridge', { ...DECK, latest: 'On the deck of the bridge.' }],
+  ['a shelf by the river', { ...SHELF, latest: 'On the shelf by the river.' }],
 ];
 const count = (text: string, part: string) => text.split(part).length - 1;
 /** The rule, as the module adds it to a bare prompt. */
