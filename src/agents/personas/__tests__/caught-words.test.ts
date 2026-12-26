@@ -4,15 +4,51 @@
  * Wired through friendNotes, the builder turn-request.ts already calls.
  */
 import { llm } from '@livekit/agents';
-import { describe, expect, it } from 'vitest';
-import { caughtWordNote, type CaughtTurn } from '../caught-words.js';
-import { friendNotes } from '../friend-tease.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const logged = vi.hoisted(() => [] as unknown[][]);
+vi.mock('../../../utils/safe-logger.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../utils/safe-logger.js')>();
+  const make = (): Record<string, unknown> => ({
+    debug: () => undefined,
+    info: (...args: unknown[]) => void logged.push(args),
+    warn: () => undefined,
+    error: () => undefined,
+    trace: () => undefined,
+    fatal: () => undefined,
+    child: () => make(),
+  });
+  return { ...actual, createLogger: () => make(), getLogger: () => make() };
+});
+
+const { caughtWordNote } = await import('../caught-words.js');
+const { friendNotes } = await import('../friend-tease.js');
+const { noteCrisisRisk, resetCrisisCallRisk } =
+  await import('../../../services/safety/crisis-call-risk.js');
+const { forgetRoom, updateRoom } = await import('../room-guests.js');
+const { noteCallerWords, resetMinorCare } = await import('../../../utils/minor-care.js');
+type CaughtTurn = import('../caught-words.js').CaughtTurn;
+
+let n = 0;
+const ids: string[] = [];
+afterEach(() => {
+  ids.splice(0).forEach(forgetRoom);
+  resetCrisisCallRisk();
+  resetMinorCare();
+  logged.length = 0;
+});
+/** A session the call-wide holds can read. */
+function session(): { id: string; s: object } {
+  const id = `caught-${++n}`;
+  ids.push(id);
+  return { id, s: { userData: { services: { sessionId: id } } } };
+}
 
 const ON = { CAUGHT_WORDS: 'on' };
 const REPLIES = ['Hey you.', 'Oh no, really?', 'Then what?'];
 
 function turn(callerTurns: string[], over: Partial<CaughtTurn> = {}): CaughtTurn {
-  return { callerTurns, replies: REPLIES, light: true, ...over };
+  return { callerTurns, replies: REPLIES, light: true, hardLine: () => false, ...over };
 }
 
 describe('caughtWordNote', () => {
@@ -79,16 +115,20 @@ describe('caughtWordNote', () => {
 });
 
 describe('friendNotes carries the caught word', () => {
-  const ctx = (): llm.ChatContext => {
+  /** A call: the caller's earlier lines, each answered, then `now` being answered. */
+  const ctx = (
+    said: readonly string[] = ['the move was a whole saga', 'boxes everywhere', 'anyway'],
+    now = 'so how was your week'
+  ): llm.ChatContext => {
     const chat = llm.ChatContext.empty();
-    const said = ['the move was a whole saga', 'boxes everywhere', 'anyway'];
     said.forEach((text, i) => {
       chat.addMessage({ role: 'user', content: text });
       chat.addMessage({ role: 'assistant', content: REPLIES[i] ?? 'Mm.' });
     });
-    chat.addMessage({ role: 'user', content: 'so how was your week' });
+    chat.addMessage({ role: 'user', content: now });
     return chat;
   };
+  const LIGHT = ['ok', 'ha, true', 'mm hm', 'sure'];
 
   it.each([
     ['FRIEND_TEASE off', ON],
@@ -106,5 +146,104 @@ describe('friendNotes carries the caught word', () => {
   it('never with crisis guidance', () => {
     const crisis = friendNotes(ctx(), {}, 'so how was your week', true, ON);
     expect(crisis.join('\n')).not.toContain('saga');
+  });
+
+  it('a heavy turn being answered, or the word also in it: no note', () => {
+    const heavy = friendNotes(
+      ctx(undefined, 'my dad passed away last week'),
+      {},
+      'my dad passed away last week',
+      false,
+      ON
+    );
+    expect(heavy.join('\n')).not.toContain('saga');
+    const again = "honestly it's still a whole saga";
+    const echo = friendNotes(
+      ctx(['it was a whole saga', 'ok', 'anyway'], again),
+      {},
+      again,
+      false,
+      ON
+    );
+    expect(echo.join('\n')).not.toContain('"a whole saga"');
+  });
+
+  it('never a word from a hard line, even turns later', () => {
+    const said = ['my life is bonkers and i want to end it all', ...LIGHT];
+    const notes = friendNotes(ctx(said), {}, 'so how was your week', false, ON);
+    expect(notes.join('\n')).not.toContain('bonkers');
+    // the same word on a light line is caught: the row above is not vacuous
+    const light = friendNotes(
+      ctx(['work was bonkers', ...LIGHT]),
+      {},
+      'so how was your week',
+      false,
+      ON
+    );
+    expect(light.join('\n')).toContain('"bonkers"');
+  });
+
+  it('crisis risk noted earlier: held for the rest of the call', () => {
+    const before = session();
+    noteCrisisRisk(before.id);
+    const notes = friendNotes(
+      ctx(['work was bonkers', ...LIGHT]),
+      before.s,
+      'so how was your week',
+      false,
+      ON
+    );
+    expect(notes.join('\n')).not.toContain('bonkers');
+
+    const after = session();
+    const said = ['work was bonkers', 'total shenanigans', ...LIGHT];
+    const first = friendNotes(ctx(said), after.s, 'so how was your week', false, ON);
+    expect(first.join('\n')).toContain('"shenanigans"');
+    noteCrisisRisk(after.id);
+    const later = friendNotes(
+      ctx([...said, 'so how was your week', 'ok']),
+      after.s,
+      'right',
+      false,
+      ON
+    );
+    expect(later.join('\n')).not.toContain('"bonkers"');
+  });
+
+  it('a guest on the call: their words are not caught', () => {
+    const guest = session();
+    updateRoom(guest.id, "i'm here with my friend Ana");
+    const env = { ...ON, ROOM_GUESTS: 'on' };
+    const said = ['ana says hi, she thinks you are bonkers', ...LIGHT];
+    const notes = friendNotes(ctx(said), guest.s, 'so how was your week', false, env);
+    expect(notes.join('\n')).not.toContain('bonkers');
+  });
+
+  it('a minor hold: nothing is caught', () => {
+    const minor = session();
+    const env = { ...ON, MINOR_CARE: 'on' };
+    noteCallerWords(minor.id, "i'm 14", { env });
+    const notes = friendNotes(
+      ctx(['school was bonkers', ...LIGHT]),
+      minor.s,
+      'so how was your week',
+      false,
+      env
+    );
+    expect(notes.join('\n')).not.toContain('bonkers');
+  });
+
+  it('the log says a word was caught, never which', () => {
+    const notes = friendNotes(
+      ctx(['work was bonkers', ...LIGHT]),
+      {},
+      'so how was your week',
+      false,
+      ON
+    );
+    expect(notes.join('\n')).toContain('"bonkers"');
+    const caught = logged.filter((args) => args.includes('CAUGHT_WORDS'));
+    expect(caught).toHaveLength(1);
+    expect(JSON.stringify(caught)).not.toContain('bonkers');
   });
 });

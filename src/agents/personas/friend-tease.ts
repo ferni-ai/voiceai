@@ -110,6 +110,14 @@ interface CallState {
 
 const calls = new WeakMap<object, CallState>();
 
+/**
+ * One caller line that was itself hard: hard news, venting, low, or a heavy moment (which reads
+ * crisis wording too). A crisis read of the turn also holds the whole call (caught-words.ts).
+ */
+function hardLine(s: string): boolean {
+  return callerVenting(s) || hardNews(s) || soundsLow(s) || isHeavyMoment([s]);
+}
+
 function hard(turn: TeaseTurn): boolean {
   const s = turn.said;
   return (
@@ -172,10 +180,15 @@ function carefulRead(session: object, said: string, env: Env): boolean {
   return understood ? modelSignals(understood).careful : false;
 }
 
+function sessionIdOf(session: object): string | undefined {
+  const { userData } = session as { userData?: { services?: { sessionId?: string } } };
+  return userData?.services?.sessionId;
+}
+
 /**
- * The friend notes for one reply: HONEST_FRIEND's (honest-friend.ts) and
- * FRIEND_TEASE's. With FRIEND_TEASE off this is honestFriendNote alone, as
- * before. With crisis guidance, nothing.
+ * The friend notes for one reply: HONEST_FRIEND's (honest-friend.ts),
+ * FRIEND_TEASE's and CAUGHT_WORDS' (caught-words.ts). With both of those off
+ * this is honestFriendNote alone, as before. With crisis guidance, nothing.
  */
 export function friendNotes(
   chatCtx: llm.ChatContext,
@@ -207,6 +220,8 @@ export function friendNotes(
           callerTurns: turn.callerTurns,
           replies: replies.map((r) => (r.type === 'message' ? (r.textContent ?? '') : '')),
           light: !hard(turn),
+          sessionId: sessionIdOf(session),
+          hardLine,
         },
         env
       );

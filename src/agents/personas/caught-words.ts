@@ -13,15 +13,25 @@
  * playful words: nothing that would sting said back about the caller ("hot
  * mess", "cringe", "salty").
  *
+ * Never a word from a turn that was itself hard (crisis words, hard news,
+ * venting, a low line or a heavy moment: friend-tease.ts passes that read).
+ * Held for the rest of the call once crisis risk is noted on it, once a guest
+ * is on the call (one mic: their words would read as the caller's), or while
+ * MINOR_CARE or a crisis read holds the call's memory (memoryHeld).
+ *
  * The preemptive and final requests for one reply get the same answer and
  * count once (keyed on the reply, as teaseCue is). Shadow logs CAUGHT_WORDS
- * when a word would be offered and adds nothing; on adds the note.
+ * (the word's place in the list, never the word) when a word would be
+ * offered and adds nothing; on adds the note.
  *
  * @module agents/personas/caught-words
  */
 
 import { flagModeOf, type Env } from '../../config/env-flag.js';
+import { crisisRiskNoted } from '../../services/safety/crisis-call-risk.js';
+import { memoryHeld } from '../../utils/minor-care.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import { guestOnCall } from './room-guests.js';
 
 const log = createLogger({ module: 'CaughtWords' });
 
@@ -40,8 +50,6 @@ const COLOURFUL = [
   'epic',
   'legendary',
   'iconic',
-  'chaotic',
-  'unhinged',
   'the struggle bus',
   'adulting',
   'hangry',
@@ -84,11 +92,17 @@ export interface CaughtTurn {
   replies: readonly string[];
   /** Nothing hard in this turn (friend-tease.ts) and no crisis guidance. */
   light: boolean;
+  /** The call's session id, for the call-wide holds. */
+  sessionId?: string;
+  /** Whether one caller line was itself hard; its words are never caught. */
+  hardLine: (said: string) => boolean;
 }
 
 interface CallState {
   offers: number;
   offered: Set<string>;
+  /** A call-wide hold was seen: no more catches this call. */
+  held: boolean;
   last?: { reply: number; word: string | null };
 }
 
@@ -104,8 +118,19 @@ function says(text: string, word: string): boolean {
   return PATTERNS.get(word)?.test(text) ?? false;
 }
 
+/** Crisis risk noted, a guest on the call, or the call's memory held. */
+function callHeld(sessionId: string | undefined, env: Env): boolean {
+  if (!sessionId) return false;
+  return crisisRiskNoted(sessionId) || guestOnCall(sessionId, env) || memoryHeld(sessionId, env);
+}
+
 function pick(state: CallState, turn: CaughtTurn): string | null {
-  if (!turn.light || turn.replies.length < MIN_REPLIES || state.offers >= OFFERS_PER_CALL) {
+  if (
+    state.held ||
+    !turn.light ||
+    turn.replies.length < MIN_REPLIES ||
+    state.offers >= OFFERS_PER_CALL
+  ) {
     return null;
   }
   const his = turn.replies.join(' ');
@@ -113,6 +138,7 @@ function pick(state: CallState, turn: CaughtTurn): string | null {
   if ([...state.offered].some((word) => says(his, word))) return null;
   const now = turn.callerTurns.at(-1) ?? '';
   for (const said of turn.callerTurns.slice(0, -1).reverse()) {
+    if (turn.hardLine(said)) continue;
     const word = colourfulIn(said);
     if (!word || state.offered.has(word) || says(now, word)) continue;
     if (says(his, word)) continue; // he already says it himself
@@ -127,9 +153,10 @@ export function caughtWordNote(call: object, turn: CaughtTurn, env: Env = proces
   if (mode === 'off') return '';
   let state = calls.get(call);
   if (!state) {
-    state = { offers: 0, offered: new Set() };
+    state = { offers: 0, offered: new Set(), held: false };
     calls.set(call, state);
   }
+  if (callHeld(turn.sessionId, env)) state.held = true;
   const reply = turn.replies.length;
   if (state.last?.reply !== reply) {
     const word = pick(state, turn);
@@ -137,10 +164,11 @@ export function caughtWordNote(call: object, turn: CaughtTurn, env: Env = proces
     if (word) {
       state.offers += 1;
       state.offered.add(word);
-      log.info({ mode, word, reply }, 'CAUGHT_WORDS');
+      log.info({ mode, listIndex: COLOURFUL.indexOf(word as never), reply }, 'CAUGHT_WORDS');
     }
   }
-  const word = state.last.word;
+  if (state.held) return '';
+  const { word } = state.last;
   if (!word || mode === 'shadow') return '';
   return `Earlier they said "${word}". If it fits naturally, borrow it back once in this reply, playfully, the way friends catch each other's words; don't point out that you're borrowing it. If it doesn't fit, leave it.`;
 }
