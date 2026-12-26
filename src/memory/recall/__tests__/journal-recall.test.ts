@@ -1,5 +1,5 @@
 import type { Firestore } from '@google-cloud/firestore';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createFakeFirestore,
   newFakeFirestoreState,
@@ -111,6 +111,55 @@ describe('Chronicle journal recall (src/memory/recall/journal-recall.ts)', () =>
 
     expect(search).toEqual([]);
     expect(highlights).toEqual([]);
+  });
+
+  it('fails closed when the forgotten-topics read does not answer in time', async () => {
+    vi.useFakeTimers();
+    try {
+      seed('j-1', {
+        title: 'Morning coffee',
+        content: 'Had a peaceful morning coffee on the porch.',
+        createdAt: '2026-10-10T08:00:00.000Z',
+      });
+      const deps = {
+        db: () => fakeDb as unknown as Firestore,
+        forgotten: async () =>
+          new Promise<string[]>(() => {
+            // never answers
+          }),
+        forgottenNow: () => [],
+      };
+      const search = searchJournalEntries(uid, 'coffee', 5, deps);
+      const highlights = recallRecentJournalHighlights(uid, undefined, 3, deps);
+      await vi.advanceTimersByTimeAsync(5001);
+      expect(await search).toEqual([]);
+      expect(await highlights).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('uses a forgotten-topics read that answers within the wait', async () => {
+    vi.useFakeTimers();
+    try {
+      seed('j-1', {
+        title: 'Morning coffee',
+        content: 'Had a peaceful morning coffee on the porch.',
+        createdAt: '2026-10-10T08:00:00.000Z',
+      });
+      const search = searchJournalEntries(uid, 'coffee', 5, {
+        db: () => fakeDb as unknown as Firestore,
+        forgotten: async () =>
+          new Promise<string[]>((resolve) => {
+            setTimeout(() => resolve([]), 4000); // slow, but inside the wait
+          }),
+        forgottenNow: () => [],
+      });
+      await vi.advanceTimersByTimeAsync(4001);
+      expect((await search).map((m) => m.id)).toEqual(['j-1']);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('filters out entries matching forgotten topics, in-process forgets, or forgottenAt', async () => {
