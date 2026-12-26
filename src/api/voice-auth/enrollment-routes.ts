@@ -22,6 +22,7 @@ import {
 } from '../../services/voice/voice-profile-store.js';
 import { getSpeakerEmbeddingMethod } from '../../services/voice/speaker-embedding-worker.js';
 import { needsNeuralReenrollment } from '../../services/voice/voice-match-trust.js';
+import { voiceprintConsentRequired } from '../../services/voice/voiceprint-consent.js';
 import {
   logEnrollmentComplete,
   logEnrollmentFail,
@@ -51,6 +52,19 @@ async function canReenroll(userId: string): Promise<boolean> {
 }
 
 /**
+ * Refuses before any audio is collected. Nothing here can give consent yet (#6313), so with
+ * VOICEPRINT_CONSENT on enrollment is closed.
+ */
+function refusedForConsent(res: ServerResponse): boolean {
+  if (!voiceprintConsentRequired()) return false;
+  sendJson(res, 403, {
+    error: 'consent_needed',
+    message: "I need your okay before I learn your voice, and I can't take it here yet.",
+  });
+  return true;
+}
+
+/**
  * Handle voice enrollment routes.
  * @returns true if route was handled
  */
@@ -70,6 +84,8 @@ export async function handleEnrollmentRoutes(
     if (!checkAndEnforceRateLimit(req, res, userId, 'enroll')) {
       return true;
     }
+
+    if (refusedForConsent(res)) return true;
 
     const body = await parseBody(req);
     const deviceInfo = getDeviceInfo(req);

@@ -155,6 +155,18 @@ describe('enrollment sample route: liveness is scored, not a gate', () => {
     expect(added.json.error).toBe('Security check failed');
   });
 
+  it('VOICEPRINT_CONSENT on: refuses to start, so no sample can be sent', async () => {
+    vi.stubEnv('VOICEPRINT_CONSENT', 'on');
+    try {
+      const started = await call('/enroll/start', { requiredSamples: 3 });
+      expect([started.status, started.json.error]).toEqual([403, 'consent_needed']);
+      const added = await call('/enroll/sample', { samples: Array.from(speechLike(1)) });
+      expect([added.status, added.json.error]).toEqual([400, 'No enrollment session']);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('verification still enforces liveness', async () => {
     // Another user: the refusals above count toward this one's suspicious-activity score
     const verify = await call(

@@ -24,6 +24,7 @@ import { getLogger } from '../../utils/safe-logger.js';
 import { onVoiceRecognitionChange } from '../data-layer/hooks/better-than-human-hooks.js';
 import type { EnrollmentSample, VoiceProfile } from './voice-enrollment.js';
 import type { EmbeddingMethod } from './voice-match-trust.js';
+import { assertVoiceprintConsent, type VoiceprintConsent } from './voiceprint-consent.js';
 import { getAdminFirestore } from '../../utils/firebase-admin-app.js';
 
 /** One voice-index entry: enough to identify a speaker without loading samples. */
@@ -112,6 +113,7 @@ interface FirestoreVoiceProfile {
   enrolledAt: Timestamp;
   updatedAt: Timestamp;
   lastVerifiedAt?: Timestamp;
+  consent?: VoiceprintConsent;
   metadata: {
     deviceTypes: string[];
     enrollmentDurationMs: number;
@@ -135,14 +137,18 @@ interface FirestoreEnrollmentSample {
   };
 }
 
+const toSample = (data: FirestoreEnrollmentSample): EnrollmentSample => ({
+  ...data,
+  collectedAt: data.collectedAt.toDate(),
+});
+
 // ============================================================================
 // Store Functions
 // ============================================================================
 
-/**
- * Save a voice profile to Firestore.
- */
+/** Save a voice profile to Firestore. Throws without recorded consent (VOICEPRINT_CONSENT). */
 export async function saveVoiceProfile(profile: VoiceProfile): Promise<void> {
+  assertVoiceprintConsent(profile);
   const db = getFirestoreInstance();
 
   // Save to memory cache (always)
@@ -169,6 +175,7 @@ export async function saveVoiceProfile(profile: VoiceProfile): Promise<void> {
       lastVerifiedAt: profile.lastVerifiedAt
         ? Timestamp.fromDate(profile.lastVerifiedAt)
         : undefined,
+      consent: profile.consent,
       metadata: profile.metadata,
     };
 
@@ -266,17 +273,9 @@ export async function loadVoiceProfile(userId: string): Promise<VoiceProfile | n
     const samplesRef = db.collection(getSamplesPath(userId));
     const samplesSnapshot = await samplesRef.orderBy('collectedAt', 'desc').get();
 
-    const samples: EnrollmentSample[] = samplesSnapshot.docs.map((doc) => {
-      const sampleData = doc.data() as FirestoreEnrollmentSample;
-      return {
-        embedding: sampleData.embedding,
-        method: sampleData.method,
-        collectedAt: sampleData.collectedAt.toDate(),
-        durationMs: sampleData.durationMs,
-        quality: sampleData.quality,
-        context: sampleData.context,
-      };
-    });
+    const samples: EnrollmentSample[] = samplesSnapshot.docs.map((d) =>
+      toSample(d.data() as FirestoreEnrollmentSample)
+    );
 
     // Convert to VoiceProfile
     const profile: VoiceProfile = {
@@ -291,6 +290,7 @@ export async function loadVoiceProfile(userId: string): Promise<VoiceProfile | n
       enrolledAt: data.enrolledAt.toDate(),
       updatedAt: data.updatedAt.toDate(),
       lastVerifiedAt: data.lastVerifiedAt?.toDate(),
+      consent: data.consent,
       metadata: data.metadata,
     };
 
@@ -418,17 +418,9 @@ export async function loadAllVoiceProfiles(options?: { limit?: number }): Promis
       const samplesRef = doc.ref.collection(SAMPLES_SUBCOLLECTION);
       const samplesSnapshot = await samplesRef.get();
 
-      const samples: EnrollmentSample[] = samplesSnapshot.docs.map((sampleDoc) => {
-        const sampleData = sampleDoc.data() as FirestoreEnrollmentSample;
-        return {
-          embedding: sampleData.embedding,
-          method: sampleData.method,
-          collectedAt: sampleData.collectedAt.toDate(),
-          durationMs: sampleData.durationMs,
-          quality: sampleData.quality,
-          context: sampleData.context,
-        };
-      });
+      const samples: EnrollmentSample[] = samplesSnapshot.docs.map((d) =>
+        toSample(d.data() as FirestoreEnrollmentSample)
+      );
 
       profiles.push({
         userId: data.userId,
@@ -442,6 +434,7 @@ export async function loadAllVoiceProfiles(options?: { limit?: number }): Promis
         enrolledAt: data.enrolledAt.toDate(),
         updatedAt: data.updatedAt.toDate(),
         lastVerifiedAt: data.lastVerifiedAt?.toDate(),
+        consent: data.consent,
         metadata: data.metadata,
       });
     }
