@@ -6,4 +6,5 @@ export const MOMENT_SOUNDS = {
   owner: 'voice',
   kind: 'experiment',
   expires: '2027-03-26',
+  issue: '#6317',
 } as const satisfies FlagSpec;
