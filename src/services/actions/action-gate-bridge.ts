@@ -9,8 +9,10 @@ import { createLogger } from '../../utils/safe-logger.js';
 import type { CalendarEvent, CreateEventInput } from '../calendar/calendar-service.js';
 import { computeActionHash, hashPrefix, type ConfirmationMethod } from './action-hash.js';
 import { getUnifiedActionGate, type UnifiedActionGate } from './action-gate.js';
+import { DEFAULT_OWNER_SAFETY } from './action-policy.js';
 import type { ActionReasonCode, ActionSafetyState } from './action-policy.js';
 import { classifyActionTier, type ActionChannel, type ActionTier } from './action-tiers.js';
+import { liveSafetyState, type OwnNumberCheck, type SessionIds } from './live-safety.js';
 
 const log = createLogger({ module: 'action-gate-bridge' });
 
@@ -22,6 +24,10 @@ interface OutboundBridgeInput {
   readonly toolId: string;
   readonly userId: string;
   readonly args: Readonly<Record<string, unknown>>;
+  /** The live call, the dialled number (never logged) and its own-number check: live-safety.ts */
+  readonly sessionId?: SessionIds;
+  readonly destination?: string;
+  readonly ownNumber?: OwnNumberCheck;
   readonly safety?: ActionSafetyState;
   readonly gate?: UnifiedActionGate;
   readonly env?: Env;
@@ -110,18 +116,17 @@ const REASON_MESSAGES: Readonly<Partial<Record<ActionReasonCode, string>>> = {
     'Nothing was sent: I can only call, text or email someone after the caller confirms the exact details.',
 };
 
-export function bridgeOutboundToolCheck(input: OutboundBridgeInput): OutboundBridgeResult {
-  if (!isUnifiedActionGateEnabled(input.env)) {
-    return { delegated: false, refusal: null };
-  }
-  const gate = input.gate ?? getUnifiedActionGate();
+export async function bridgeOutboundToolCheck(
+  input: OutboundBridgeInput
+): Promise<OutboundBridgeResult> {
+  if (!isUnifiedActionGateEnabled(input.env)) return { delegated: false, refusal: null };
   const channel = inferChannel(input.toolId);
-  const proposal = gate.propose({
+  const proposal = (input.gate ?? getUnifiedActionGate()).propose({
     userId: input.userId,
     kind: input.toolId,
     channel,
     payload: input.args,
-    safety: input.safety ?? { speakerVerified: false, actorKind: 'unverified' },
+    safety: await liveSafetyState(input.userId, input.sessionId, input.safety, input),
   });
   log.info(
     {
@@ -134,12 +139,10 @@ export function bridgeOutboundToolCheck(input: OutboundBridgeInput): OutboundBri
     },
     'Outbound tool bridged to ActionGate'
   );
-  if (proposal.allowed) {
-    return { delegated: true, refusal: null, reasonCode: proposal.reasonCode, tier: proposal.tier };
-  }
-  const refusal =
-    REASON_MESSAGES[proposal.reasonCode] ??
-    'Nothing was sent: this action requires verified owner confirmation.';
+  const refusal = proposal.allowed
+    ? null
+    : (REASON_MESSAGES[proposal.reasonCode] ??
+      'Nothing was sent: this action requires verified owner confirmation.');
   return { delegated: true, refusal, reasonCode: proposal.reasonCode, tier: proposal.tier };
 }
 
@@ -167,7 +170,7 @@ export async function bridgeConfirmedOutboundExecution<T>(
     return { delegated: false, executed: false, refusal: null };
   const gate = input.gate ?? getUnifiedActionGate();
   const channel = inferChannel(input.toolId);
-  const safety = input.safety ?? { speakerVerified: false, actorKind: 'unverified' };
+  const safety = await liveSafetyState(input.userId, input.sessionId, input.safety, input);
   const proposal = gate.propose({
     userId: input.userId,
     kind: input.toolId,
@@ -287,9 +290,9 @@ interface ActionEngineConfirmBridgeResult {
 }
 
 /** Prevents ActionEngine.confirmAction from mutating payload fields (anti-TOCTOU). */
-export function bridgeActionEngineConfirm(
+export async function bridgeActionEngineConfirm(
   input: ActionEngineConfirmBridgeInput
-): ActionEngineConfirmBridgeResult {
+): Promise<ActionEngineConfirmBridgeResult> {
   if (!isUnifiedActionGateEnabled(input.env)) return { delegated: false, allowed: true };
   const channel = inferChannel(input.actionType);
   const tier = classifyActionTier(input.actionType, channel);
@@ -336,7 +339,7 @@ export function bridgeActionEngineConfirm(
     kind: input.actionType,
     channel,
     payload: input.originalPayload,
-    safety: input.safety ?? { speakerVerified: true, actorKind: 'owner' },
+    safety: await liveSafetyState(input.userId, undefined, input.safety ?? DEFAULT_OWNER_SAFETY),
   });
   if (proposal.decision === 'deny') {
     return {
@@ -368,22 +371,20 @@ interface TrustLevelBridgeResult {
   readonly actionHash?: string;
 }
 
-/**
- * Unifies trust-level-system permission checks when UNIFIED_ACTION_GATE=on:
- * earned autonomy can never auto-bypass T2/T3 confirmation or safety hard blocks.
- */
-export function bridgeTrustLevelCheck(input: TrustLevelBridgeInput): TrustLevelBridgeResult {
+/** Trust-level checks (gate on): earned autonomy never skips T2/T3 confirmation or a hold. */
+export async function bridgeTrustLevelCheck(
+  input: TrustLevelBridgeInput
+): Promise<TrustLevelBridgeResult> {
   if (!isUnifiedActionGateEnabled(input.env)) {
     return { delegated: false, requiresApproval: true, blocked: false };
   }
-  const gate = input.gate ?? getUnifiedActionGate();
   const channel = inferChannel(input.actionType);
-  const proposal = gate.propose({
+  const proposal = (input.gate ?? getUnifiedActionGate()).propose({
     userId: input.userId,
     kind: input.actionType,
     channel,
     payload: input.payload,
-    safety: input.safety ?? { speakerVerified: true, actorKind: 'owner' },
+    safety: await liveSafetyState(input.userId, undefined, input.safety ?? DEFAULT_OWNER_SAFETY),
   });
   log.info(
     {
@@ -412,7 +413,6 @@ interface CalendarGateOptions {
   readonly safety?: ActionSafetyState;
   readonly env?: Env;
 }
-const DEFAULT_CALENDAR_SAFETY: ActionSafetyState = { speakerVerified: true, actorKind: 'owner' };
 
 async function runCalendarGate<T>(
   toolId: string,
@@ -428,7 +428,7 @@ async function runCalendarGate<T>(
       userId,
       args,
       confirmed: gate?.confirmed ?? true,
-      safety: gate?.safety ?? DEFAULT_CALENDAR_SAFETY,
+      safety: gate?.safety ?? DEFAULT_OWNER_SAFETY,
       env: gate?.env,
     },
     execute

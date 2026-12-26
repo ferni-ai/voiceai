@@ -15,6 +15,10 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+vi.mock(
+  '../../../../services/actions/live-safety.js',
+  () => import('../../../../services/actions/__tests__/no-live-holds.js')
+); // no live holds
 
 const sip = vi.hoisted(() => ({
   createSipParticipant: vi.fn(async (..._args: unknown[]) => ({ participantId: 'PA_test' })),
@@ -57,6 +61,11 @@ import { createCallOnBehalfTool } from '../call-on-behalf.js';
 import { checkDialableNumber } from '../compliance.js';
 import { getTelephonyToolDefinitions } from '../index.js';
 import { LOOK_ALIKES, saysDialItYourself } from '../../../../utils/__tests__/dial-refusal-words.js';
+import {
+  askedSessions,
+  crisisCalls,
+} from '../../../../services/actions/__tests__/no-live-holds.js';
+import { noteLiveSession } from '../../../registry/live-session.js';
 
 const fetchSpy = vi.fn(async () => new Response('{}'));
 const CALL_DR_LEE = { contactQuery: 'my doctor', purpose: 'reschedule my appointment' };
@@ -67,10 +76,18 @@ function registered(defs: ToolDefinition[]): ToolRegistry {
   return registry;
 }
 
-function liveCall(userId = 'user-1', registry = registered(getTelephonyToolDefinitions())) {
-  const ctx: ToolContext = { userId, agentId: 'ferni', agentDisplayName: 'Ferni' };
+const releases: Array<() => void> = [];
+
+/** `sessionId` is the id the tools are built with; the call is live under it unless `live` is false. */
+function liveCall(
+  userId = 'user-1',
+  registry = registered(getTelephonyToolDefinitions()),
+  { sessionId, owner, live = true }: { sessionId?: string; owner?: boolean; live?: boolean } = {}
+) {
+  const ctx: ToolContext = { userId, sessionId, agentId: 'ferni', agentDisplayName: 'Ferni' };
   const session = { agentState: 'listening' };
-  const listeners = outreachConfirmListeners(session);
+  if (sessionId && live) releases.push(noteLiveSession(session, sessionId));
+  const listeners = outreachConfirmListeners(session, owner ? () => true : undefined);
   return {
     session,
     call: async (id: string, args: Record<string, unknown>, callId: string) => {
@@ -137,10 +154,12 @@ describe('calls on behalf wait for the caller', () => {
     const out = String(await tool.execute(CALL_DR_LEE, { toolCallId: 'x', ctx: {} }));
     expect(out).toMatch(/^Nothing was sent/);
     expect(dials()).toBe(0);
-    expect(outboundDispatchRefusal('callOnBehalf', 'user-1')).toMatch(/^Nothing was sent/);
-    expect(outboundDispatchRefusal('call_make', 'user-1')).toMatch(/^Nothing was sent/);
-    expect(outboundDispatchRefusal('inviteFriendByCall', 'user-1')).toMatch(/^Nothing was sent/);
-    expect(outboundDispatchRefusal('getWeather', 'user-1')).toBeNull();
+    expect(await outboundDispatchRefusal('callOnBehalf', 'user-1')).toMatch(/^Nothing was sent/);
+    expect(await outboundDispatchRefusal('call_make', 'user-1')).toMatch(/^Nothing was sent/);
+    expect(await outboundDispatchRefusal('inviteFriendByCall', 'user-1')).toMatch(
+      /^Nothing was sent/
+    );
+    expect(await outboundDispatchRefusal('getWeather', 'user-1')).toBeNull();
   });
 
   it('a yes rings exactly the number read back, once', async () => {
@@ -165,7 +184,7 @@ describe('calls on behalf wait for the caller', () => {
     const out = await call.call('callOnBehalf', CALL_DR_LEE, 'c1');
     expect(out).toContain('test account');
     expect(dials()).toBe(0);
-    expect(outboundDispatchRefusal('reachOut', 'voice-eval-sam')).toContain('test account');
+    expect(await outboundDispatchRefusal('reachOut', 'voice-eval-sam')).toContain('test account');
   });
 
   it('never offers to dial emergency, premium-rate or malformed numbers', async () => {
@@ -319,6 +338,55 @@ describe('calls on behalf wait for the caller', () => {
       expect(note).toContain('Call callOnBehalf now');
       await call.call('callOnBehalf', DAD, 'c2');
       expect(confirmedActionNote(call.session)).toBe('');
+    });
+  });
+
+  // The action gate reads this call's holds (live-safety.ts), so a crisis read on the call
+  // refuses a call out even to the member's own person. That is an owner decision; if a
+  // support-contact exemption is ever wanted, the first row below is what changes.
+  describe('with the action gate on, the holds on this call apply', () => {
+    const MOM = { contactQuery: 'my mom', phoneNumber: '801-555-0142', purpose: 'check in on her' };
+    const CRISIS_REFUSAL =
+      'Nothing was sent: outbound actions are paused while we focus on your safety.';
+
+    beforeEach(() => {
+      vi.stubEnv('UNIFIED_ACTION_GATE', 'on');
+      crisisCalls.add('call-crisis');
+    });
+    afterEach(() => {
+      crisisCalls.clear();
+      askedSessions.length = 0;
+      releases.splice(0).forEach((release) => release());
+    });
+
+    it('member call to own person during crisis is refused (owner decision)', async () => {
+      const call = liveCall('user-1', undefined, { sessionId: 'call-crisis', owner: true });
+      expect(await call.call('callOnBehalf', MOM, 'c1')).toContain('NOT SENT YET');
+      call.caller('Yes, go ahead.');
+      expect(await call.call('callOnBehalf', MOM, 'c2')).toBe(CRISIS_REFUSAL);
+      expect(dials()).toBe(0);
+    });
+
+    it('the same yes on a call with no crisis read rings', async () => {
+      const call = liveCall('user-1', undefined, { sessionId: 'call-calm', owner: true });
+      expect(await call.call('callOnBehalf', MOM, 'c1')).toContain('NOT SENT YET');
+      call.caller('Yes, go ahead.');
+      expect(await call.call('callOnBehalf', MOM, 'c2')).not.toContain('Nothing was sent');
+      expect(sip.createSipParticipant).toHaveBeenCalledTimes(1);
+    });
+
+    it('a crisis read on the id the tools were built with holds, with no live call on it', async () => {
+      const call = liveCall('user-1', undefined, {
+        sessionId: 'call-crisis',
+        owner: true,
+        live: false,
+      });
+      expect(await call.call('callOnBehalf', MOM, 'c1')).toContain('NOT SENT YET');
+      call.caller('Yes, go ahead.');
+      // Holds only ever add: the built-with id's holds are read beside the live call's.
+      expect(await call.call('callOnBehalf', MOM, 'c2')).toBe(CRISIS_REFUSAL);
+      expect(dials()).toBe(0);
+      expect(askedSessions).toContainEqual([undefined, 'call-crisis']);
     });
   });
 });

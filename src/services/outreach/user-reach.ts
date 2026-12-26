@@ -102,6 +102,16 @@ export async function resolveVerifiedPhone(
   return phone === undefined ? undefined : (toE164(phone) ?? undefined);
 }
 
+/**
+ * Whether `dialled` is this member's own verified phone (userReach for a direct request), both
+ * sides in E.164. A number that isn't one, or an account with none, is no.
+ */
+export async function isOwnVerifiedPhone(userId: string, dialled: string): Promise<boolean> {
+  const number = toE164(dialled);
+  if (!number) return false;
+  return (await userReach(userId, 'voice_call', { standingOptIn: false })).phone === number;
+}
+
 export type UserReach =
   | { phone: string }
   | { phone?: undefined; reason: 'no_verified_phone' | 'not_opted_in' | 'no_database' };

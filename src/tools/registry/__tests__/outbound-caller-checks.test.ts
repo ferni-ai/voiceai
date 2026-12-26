@@ -12,6 +12,10 @@
  * checks stand between an anonymous caller and a ringing phone.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+vi.mock(
+  '../../../services/actions/live-safety.js',
+  () => import('../../../services/actions/__tests__/no-live-holds.js')
+); // no live holds
 
 const sip = vi.hoisted(() => ({
   createSipParticipant: vi.fn(async (..._args: unknown[]) => ({ participantId: 'PA_test' })),
@@ -153,10 +157,10 @@ describe('outbound tools check who is asking', () => {
     expect(withNumber).toContain('NOT SENT YET');
   });
 
-  it('the executor path refuses an anonymous caller even with the confirm gate off', () => {
+  it('the executor path refuses an anonymous caller even with the confirm gate off', async () => {
     vi.stubEnv('OUTBOUND_CONFIRM', 'off');
-    expect(outboundDispatchRefusal('callOnBehalf', 'anon:4f1c')).toBe(NO_ACCOUNT_REFUSAL);
-    expect(outboundDispatchRefusal('sendTextMessage', undefined)).toBe(NO_ACCOUNT_REFUSAL);
-    expect(outboundDispatchRefusal('callOnBehalf', 'user-1')).toBeNull();
+    expect(await outboundDispatchRefusal('callOnBehalf', 'anon:4f1c')).toBe(NO_ACCOUNT_REFUSAL);
+    expect(await outboundDispatchRefusal('sendTextMessage', undefined)).toBe(NO_ACCOUNT_REFUSAL);
+    expect(await outboundDispatchRefusal('callOnBehalf', 'user-1')).toBeNull();
   });
 });

@@ -18,6 +18,7 @@ import { flagOn } from '../../config/env-flag.js';
 import { runBackground } from '../../utils/background-task.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { toE164 } from './checkin-replies.js';
+import { isOwnCallMe } from './held-call.js';
 import { canPlaceCalls, placeSelfCall, type CallOutcome } from './proactive-channels/self-call.js';
 import { userReach } from './user-reach.js';
 
@@ -128,6 +129,8 @@ export function placeLiveAgentCall(
     sourceId: call.id,
     ...(move && { callMove: true }),
     ...(move?.conversationId ? { movedFrom: move.conversationId } : {}),
+    // Their own "call me" by its in-code mark (held-call.ts), never by `reason`
+    ...(isOwnCallMe(call) && { ownCallMe: true }),
   };
   const placed = placeSelfCall(call.userId, call.phoneNumber, trigger, undefined, call.personaId);
   // e.g. the LiveKit SDK failed to load: never left in_progress

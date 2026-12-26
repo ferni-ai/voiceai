@@ -379,11 +379,11 @@ const DISPATCH_OUTBOUND = new Set([
  * For the executor path (chat API, text dispatch), which has no live call to
  * hear a yes: why an outbound tool sent nothing, or null to run it.
  */
-export function outboundDispatchRefusal(
+export async function outboundDispatchRefusal(
   fn: string,
   userId: string | undefined,
   args: Record<string, unknown> = {}
-): string | null {
+): Promise<string | null> {
   const lower = fn.toLowerCase();
   const inDispatch = DISPATCH_OUTBOUND.has(lower);
   const gateOn = isUnifiedActionGateEnabled();
@@ -398,7 +398,7 @@ export function outboundDispatchRefusal(
   if (isSyntheticUserId(userId)) return testAccountReply(fn);
   const noAccount = noAccountRefusal(userId); // with or without the confirm gate
   if (noAccount) return noAccount;
-  const bridged = bridgeOutboundToolCheck({ toolId: fn, userId: userId ?? '', args });
+  const bridged = await bridgeOutboundToolCheck({ toolId: fn, userId: userId ?? '', args });
   if (bridged.delegated) return bridged.refusal;
   if (!isOutreachConfirmOn()) return null;
   return 'Nothing was sent: I can only call, text or email someone after the caller says yes on a live call.';

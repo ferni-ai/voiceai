@@ -32,14 +32,14 @@ const log = createLogger({ module: 'ActionRoutes' });
 
 const ACTIONS_PREFIX = '/api/actions';
 
-function maybeGateActionCheck(
+async function maybeGateActionCheck(
   res: ServerResponse,
   userId: string,
   actionType: string,
   preview: ActionPreview
-): boolean {
+): Promise<boolean> {
   if (!isUnifiedActionGateEnabled()) return false;
-  const gateCheck = bridgeTrustLevelCheck({ userId, actionType, payload: { ...preview } });
+  const gateCheck = await bridgeTrustLevelCheck({ userId, actionType, payload: { ...preview } });
   if (!gateCheck.delegated || (!gateCheck.blocked && !gateCheck.requiresApproval)) return false;
   sendJsonResponse(res, gateCheck.blocked ? 403 : 200, {
     allowed: false,
@@ -294,7 +294,7 @@ export async function handleActionRoutes(
         return true;
       }
 
-      if (maybeGateActionCheck(res, userId, actionType, preview)) return true;
+      if (await maybeGateActionCheck(res, userId, actionType, preview)) return true;
 
       const result = await checkActionPermission(userId, actionType, preview);
 

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+vi.mock('../live-safety.js', () => import('./no-live-holds.js')); // no live holds
 
 const calMocks = vi.hoisted(() => ({
   createEvent: vi.fn(),
