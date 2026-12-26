@@ -30,7 +30,8 @@
  *     "the", "my" and the like;
  *   - LATEST names one of the places, and every other word in it is that task,
  *     "do it", a weather phrase ("if it rains") or an everyday word (EVERYDAY:
- *     times, days, function words, plus might, maybe, probably and if). Any
+ *     times, days, function words, plus might, maybe and probably; a bare "if"
+ *     outside a weather phrase keeps the turn out). Any
  *     other word, another task, "it" outside "do it" and a weather phrase, or a
  *     word that orders steps or speaks to someone ("then", "after", "you")
  *     keeps the turn out.
@@ -106,7 +107,7 @@ const WEATHER =
   /\b(?:(?:they|the forecast) (?:said|says) )?(?:if |in case )?it(?:'s| is)? (?:(?:might|may|could|will) )?(?:rains?|raining|snows?|snowing)\b/gi;
 
 /** Hedges an everyday place line carries ("so I might do it in the garage"). */
-const HEDGES = new Set(['might', 'maybe', 'probably', 'if']);
+const HEDGES = new Set(['might', 'maybe', 'probably']);
 
 /** Everyday words that order steps or speak to someone else, so LATEST may not be one plan's step. */
 const STEP_OR_YOU = new Set([

@@ -185,6 +185,13 @@ const NO_RULE: Array<[string, TaskPlaceTurn]> = [
     { ...SHELF, latest: "After they leave I'll do it in the garage." },
   ],
   ['on the deck of a bridge, deck task', { ...DECK, latest: "I'm on the deck of the bridge." }],
+  ['a bare if after the garage', { ...SHELF, latest: "I'll do it in the garage if I can." }],
+  ['a bare if before the garage', { ...SHELF, latest: "If I can I'll do it in the garage." }],
+  ['a bare if of need', { ...SHELF, latest: "I'll do it in the garage if I have to." }],
+  [
+    'a bare if of still being able',
+    { ...SHELF, latest: "I'll do it in the garage if I still can." },
+  ],
 ];
 const count = (text: string, part: string) => text.split(part).length - 1;
 /** The rule, as the module adds it to a bare prompt. */
