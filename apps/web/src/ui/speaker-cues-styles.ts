@@ -25,10 +25,8 @@ export const SPEAKER_CUES_CSS = `
 @keyframes speakerCuesGlow { 0%, 100% { opacity: 0.7; transform: scale(1); } 50% { opacity: 1; transform: scale(1.04); } }
 @keyframes speakerCuesBreath { 0%, 100% { opacity: 0.25; transform: scale(0.98); } 50% { opacity: 0.5; transform: scale(1.02); } }
 .speaker-cues__interrupt {
-  position: absolute; left: 50%; top: calc(100% + 12px); transform: translateX(-50%); z-index: 2;
-  min-height: 44px; padding: 0 18px; border-radius: 9999px; white-space: nowrap; cursor: pointer;
-  border: 1px solid var(--color-border-subtle); background: var(--color-background-elevated);
-  color: var(--color-text-primary); font: inherit; font-size: 14px;
+  position: absolute; inset: 0; z-index: 2; border-radius: 50%; padding: 0; margin: 0;
+  border: 0; background: transparent; cursor: pointer; -webkit-tap-highlight-color: transparent;
 }
 .speaker-cues__interrupt[hidden] { display: none; }
 .speaker-cues__interrupt:focus-visible { outline: 2px solid var(--color-accent-primary); outline-offset: 2px; }
