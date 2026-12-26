@@ -17,6 +17,7 @@ import type { ToolDefinition, ToolContext } from '../../registry/types.js';
 
 // Import tool creators
 import { createEventPlanningTools } from './event-planning.js';
+import { type GoalActionTool, goalActionTool, goalToolActionsOn } from './goal-actions.js';
 import { createGoalManagementTools } from './goal-management.js';
 import { createLifeFirstsTools } from './life-firsts-tracker.js';
 
@@ -114,10 +115,11 @@ function getLifePlanningToolDefinitions(): ToolDefinition[] {
 
 /**
  * The goal tools are built per session from the ctx the registry passes, so each call acts
- * for that session's user (#4921); a legacy wrapper would drop the ctx.
+ * for that session's user (#4921); a legacy wrapper would drop the ctx. With GOAL_TOOL_ACTIONS
+ * on, each takes an `action` and runs every handler its description names (goal-actions.ts).
  */
 function goalTool(
-  id: string,
+  id: GoalActionTool,
   name: string,
   description: string,
   pick: keyof ReturnType<typeof createGoalManagementTools>,
@@ -125,7 +127,10 @@ function goalTool(
 ): ToolDefinition {
   return {
     ...wrapLegacyTool(id, name, description, undefined, tags),
-    create: (ctx: ToolContext) => createGoalManagementTools(ctx)[pick],
+    create: (ctx: ToolContext) =>
+      goalToolActionsOn()
+        ? goalActionTool(id, description, ctx)
+        : createGoalManagementTools(ctx)[pick],
   };
 }
 
