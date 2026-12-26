@@ -54,6 +54,11 @@ import {
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { REFUSED, isAllowedUid } from '../lib/allowed-uid.mjs';
+import {
+  BTH_JUDGED_DIMENSIONS,
+  BTH_JUDGED_KEYS,
+  formatAudioAndCandorSection,
+} from './bth-audio-dimensions.mjs';
 import { documentsUrl, evalDatabase } from './eval-database.mjs';
 import { checkRun, parseChecks } from './recall-facts.mjs';
 
@@ -62,13 +67,8 @@ const OWNER = process.env.REVIEW_OWNER_UID;
 const PROJECT = process.env.GCP_PROJECT ?? 'johnb-2025';
 const SCENARIOS = new URL('./scenarios/', import.meta.url);
 const MIN_CALLER_TURNS = 4;
-const FELT = ['feltUnderstood', 'feltValidated', 'feltCaredFor'];
-// Judge dimensions read straight from judge.mjs scores.
-const JUDGED = [...FELT, 'callbackTact'];
-const ANCHOR = {
-  value: 3,
-  source: 'judge.mjs anchor: 3 = a good human friend (a wording, not a measured friend)',
-};
+// Judge + blind audio-judge dimensions read straight from judge.mjs / audio-judge.mjs scores.
+const JUDGED = BTH_JUDGED_KEYS;
 
 /** Each dimension's definition; value(call) reads one reviewed call or eval run. */
 export const DIMENSIONS = {
@@ -97,25 +97,7 @@ export const DIMENSIONS = {
     human: { value: 0.5, source: 'assumed even split between two friends; not measured' },
     target: { value: 0.6, why: 'a better-than-human listener lets the caller talk more' },
   },
-  ...Object.fromEntries(
-    FELT.map((k) => [
-      k,
-      {
-        label: `Judge: ${k}`,
-        unit: 'score 1-5',
-        better: 'higher',
-        human: ANCHOR,
-        target: { value: 4, why: 'judge anchor 4 = better than most friends' },
-      },
-    ])
-  ),
-  callbackTact: {
-    label: 'Judge: callbacks to an earlier call feel natural, not watched',
-    unit: 'score 1-5',
-    better: 'higher',
-    human: ANCHOR,
-    target: { value: 4, why: 'judge anchor 4 = better than most friends' },
-  },
+  ...BTH_JUDGED_DIMENSIONS,
   recall: {
     label: 'Facts from the earlier call recalled unprompted',
     unit: 'rate',
@@ -579,6 +561,7 @@ function main() {
   const until = new Date().toISOString();
   const since = new Date(Date.now() - days * 86_400_000).toISOString();
   const out = opt('--out', join(EVIDENCE, 'scorecard/scorecard.json'));
+  const summaryMd = opt('--summary-md', null);
   const database = scorecardDatabase(args);
   const reviewed = reviewedRows(since);
   const evals = evalRows(since);
@@ -611,6 +594,10 @@ function main() {
   );
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, JSON.stringify(card, null, 2));
+  if (summaryMd) {
+    mkdirSync(dirname(summaryMd), { recursive: true });
+    writeFileSync(summaryMd, `${formatAudioAndCandorSection(card)}\n`);
+  }
   for (const [k, d] of Object.entries(card.dimensions))
     console.log(
       `${k.padEnd(18)} prod ${JSON.stringify(d.current.prodReal)}  dev ${JSON.stringify(d.current.devEval)}  human ${d.human?.value ?? '-'}  target ${d.target.value}`
