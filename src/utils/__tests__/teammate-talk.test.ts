@@ -332,6 +332,8 @@ describe('asksForTeammate', () => {
   it('keeps none of the words of a timed ask that hands off, however it is split', () => {
     for (const line of [
       'get Maya at 8:30 p.m. to help',
+      'get Maya at 3 p.m., to help',
+      'get Maya at 8:30 p.m., to help',
       "I'll get Maya at 8 p.m. to help me plan",
       'can you grab Maya at 7 a.m. so she can help',
       'get Maya at six 20. To help me',
