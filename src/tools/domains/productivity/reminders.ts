@@ -265,7 +265,7 @@ const setReminderDef: ToolDefinition = {
           log.error({ error: String(error), userId: ctx.userId }, 'Failed to create reminder');
           return REMINDER_NOT_SAVED;
         }
-        releaseHeld(runCtx);
+        releaseHeld(runCtx, message);
         const moved = await afterReminderSaved(
           ctx,
           reminder,

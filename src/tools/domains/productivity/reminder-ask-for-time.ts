@@ -116,8 +116,11 @@ export function holdForTime(
   return askForTime(reminder.message);
 }
 
-/** The reminder was saved: let go of any held one (with the flag off, none is ever held). */
-export function releaseHeld(runCtx: unknown): void {
+/**
+ * `message` was saved: let go of the held reminder if this was it. Another reminder saved
+ * meanwhile leaves it held. With the flag off, none is ever held.
+ */
+export function releaseHeld(runCtx: unknown, message: string): void {
   const session = sessionOf(runCtx);
-  if (session) heldInCall.delete(session);
+  if (session && heldInCall.get(session)?.message === message) heldInCall.delete(session);
 }

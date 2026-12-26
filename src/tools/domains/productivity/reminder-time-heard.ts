@@ -135,6 +135,19 @@ const ORDINALS: Record<string, number> = {
   thirtieth: 30,
 };
 const ORDINAL_WORD = new RegExp(`\\b(${Object.keys(ORDINALS).join('|')})\\b`, 'gi');
+const UNIT_ORDINALS = [
+  'first',
+  'second',
+  'third',
+  'fourth',
+  'fifth',
+  'sixth',
+  'seventh',
+  'eighth',
+  'ninth',
+];
+// "twenty fifth" is the 25th: read before "fifth" alone, or it would leave a 5th behind.
+const COMPOUND_ORDINAL = new RegExp(`\\b(twenty|thirty)[- ](${UNIT_ORDINALS.join('|')})\\b`, 'gi');
 
 /** An hour said as a digit or a word ("5", "five"), or undefined. */
 function spokenHour(word: string): number | undefined {
@@ -142,28 +155,50 @@ function spokenHour(word: string): number | undefined {
   return hour !== undefined && hour >= 1 && hour <= 12 ? hour : undefined;
 }
 
+/** One word for a clock time with minutes: "clock545" is 5:45, a.m. or p.m. */
+const clock = (hour: number, minute: string): string => `clock${hour % 12 || 12}${minute}`;
+
 /**
- * REMINDER_ASK_FOR_TIME: spoken clock forms rewritten as the digits a written time uses, so
- * "half past five" matches "5:30" and "the fifth" matches "the 5th". Each rewrite says the same
- * time in other words; none adds a number the caller didn't say. A day of the month becomes one
- * word ("day5"), so "the fifth" never passes for "5 PM". "From now" is dropped, as "in" already
- * is ("20 minutes from now" is "in 20 minutes"). Case is kept, so an ISO time still reads as one.
+ * REMINDER_ASK_FOR_TIME: spoken clock and day forms rewritten as one word each, so "half past
+ * five" matches "5:30" and "the fifth" matches "the 5th". A clock time with minutes becomes
+ * "clock530" and a day of the month "day5", on both sides: neither leaves a bare number behind,
+ * so "quarter to six" never passes for "5 PM" and "the twenty fifth" never for "the 5th". "From
+ * now" is dropped, as "in" already is ("20 minutes from now" is "in 20 minutes"). Case is kept, so
+ * an ISO time still reads as one.
  */
 function spokenTimeForms(text: string): string {
   const at =
     (minute: string, shift = 0) =>
     (whole: string, word: string) => {
       const hour = spokenHour(word.toLowerCase());
-      if (hour === undefined) return whole;
-      return `${((hour + shift + 11) % 12) + 1} ${minute}`;
+      return hour === undefined ? whole : clock(hour + shift, minute);
     };
   return text
     .replace(/\bhalf past (\w+)/gi, at('30'))
     .replace(/\bquarter past (\w+)/gi, at('15'))
     .replace(/\bquarter (?:to|till|til|of) (\w+)/gi, at('45', -1))
+    .replace(/\b(\d{1,2}):([0-5]\d)\b/g, (whole, h: string, m: string) =>
+      m === '00' || Number(h) > 23 ? whole : clock(Number(h), m)
+    )
     .replace(/\b(\d{1,2})(?:st|nd|rd|th)\b/gi, 'day$1')
+    .replace(COMPOUND_ORDINAL, (_w, tens: string, unit: string) => {
+      const day =
+        (tens.toLowerCase() === 'twenty' ? 20 : 30) + UNIT_ORDINALS.indexOf(unit.toLowerCase()) + 1;
+      return `day${day}`;
+    })
     .replace(ORDINAL_WORD, (word) => `day${ORDINALS[word.toLowerCase()]}`)
     .replace(/\bfrom now\b/gi, ' ');
+}
+
+/**
+ * With REMINDER_ASK_FOR_TIME: the match over spoken forms on both sides, or today's match against
+ * the caller's words with their spoken clock and day forms already folded into one word each. So
+ * "five thirty" still passes for 5:30, while "quarter past nine" no longer passes for 9 PM, nor
+ * "the 5th" for 5 PM: a clock or day phrase can't leave a bare hour behind.
+ */
+function callerSaidSpokenTime(when: string, callerText: string): boolean {
+  const spoken = spokenTimeForms(callerText);
+  return callerSaidTime(spokenTimeForms(when), spoken) || callerSaidTime(when, spoken);
 }
 
 /** Whether every time word in `when` is in `callerText`. An empty `when` was never said. */
@@ -205,7 +240,7 @@ export function holdUnsaidReminderTime(
   const callerText = recentCallerText(runCtx);
   if (callerText === null) return null;
   const said = flagOn('REMINDER_ASK_FOR_TIME', env)
-    ? callerSaidTime(spokenTimeForms(when), spokenTimeForms(callerText))
+    ? callerSaidSpokenTime(when, callerText)
     : callerSaidTime(when, callerText);
   return said ? null : ASK_WHEN;
 }

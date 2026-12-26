@@ -65,7 +65,8 @@ function call(...turns: Array<[role: 'user' | 'assistant', text: string]>) {
 
 function setReminder(): Exec {
   const ctx = { userId: 'test-user-3958', agentId: 'ferni' } as ToolContext;
-  return reminderTools.find((d) => d.id === 'setReminder')!.create(ctx) as unknown as Exec;
+  const tool: unknown = reminderTools.find((d) => d.id === 'setReminder')!.create(ctx);
+  return tool as Exec;
 }
 
 /** The caller's words and the model's `when`, checked as the gate checks them with the flag on. */
@@ -180,6 +181,9 @@ describe('REMINDER_ASK_FOR_TIME on', () => {
 
     expect(reply).toMatch(/^Saved: .*"water the plants"/);
     expect(store.reminders.map((r) => r.message)).toEqual(['water the plants']);
+    said('And the dentist one at five');
+    expect(await tool.execute({ when: '5 PM' }, opts)).toMatch(/^Saved: .*"call the dentist"/);
+    expect(store.reminders.map((r) => r.message)).toEqual(['water the plants', 'call the dentist']);
   });
 
   it('a held reminder is for its own call only', async () => {
@@ -214,6 +218,28 @@ describe('REMINDER_ASK_FOR_TIME on', () => {
     expect(store.reminders).toHaveLength(0);
   });
 
+  it('a session with no chat history holds nothing either', async () => {
+    const tool = setReminder();
+    const opts = { ctx: { session: {} } };
+
+    expect(await tool.execute({ message: 'call the dentist' }, opts)).toBe(ASK_WHEN);
+    // Nothing held: a lone time later has no task (unchecked times are saved here, as before).
+    expect(await tool.execute({ when: '5 PM' }, opts)).toMatch(ASKS_WHAT);
+    expect(store.reminders).toHaveLength(0);
+  });
+
+  it('"quarter to six" never saves a reminder at 5 PM', async () => {
+    const tool = setReminder();
+    const { opts, said } = call(['user', 'Remind me to call the dentist']);
+    await tool.execute({ message: 'call the dentist' }, opts);
+    said('Quarter to six');
+
+    const reply = await tool.execute({ when: '5 PM' }, opts);
+
+    expect(reply).toMatch(asksWhenHolding('call the dentist'));
+    expect(store.reminders).toHaveLength(0);
+  });
+
   it('the held delivery method carries to the completing call, but never an address', async () => {
     const tool = setReminder();
     const { opts, said } = call(['user', 'Email me a reminder to call the dentist']);
@@ -243,6 +269,10 @@ describe('REMINDER_ASK_FOR_TIME on', () => {
     ['5 PM', 'at five'],
     ['17:00', '5 pm'],
     ['2026-10-20T17:00:00', 'at five'],
+    ['17:45', 'quarter to six'],
+    ['the 25th', 'on the twenty fifth'],
+    ['December 23rd at 2pm', 'december twenty-third at two'],
+    ['5:30', 'five thirty'],
   ])('spoken: "%s" was said as "%s"', (when, caller) => {
     expect(saidOn(when, caller)).toBe(true);
   });
@@ -254,6 +284,18 @@ describe('REMINDER_ASK_FOR_TIME on', () => {
     ['5:45', 'quarter past five'],
     ['the 5th', 'at five'],
     ['7 AM tomorrow', 'at 7 in the morning'],
+    // Verifier probes on the first cut: each rewrite left a bare number behind.
+    ['5 PM', 'quarter to six'],
+    ['2026-10-20T17:00:00', 'quarter to six'],
+    ['4 PM', 'quarter to five'],
+    ['the 5th', 'on the twenty fifth'],
+    ['December 3rd at 2pm', 'december twenty third at two'],
+    ['in 45 minutes', 'a few minutes, no, quarter to six'],
+    ['in 15 minutes', 'give it a few minutes, quarter past nine'],
+    // Let through with the flag off: a clock or day phrase no longer leaves a bare hour behind.
+    ['9 PM', 'quarter past nine'],
+    ['5 PM', 'half past five'],
+    ['5 PM', 'the 5th'],
   ])('never invented: "%s" was not said as "%s"', (when, caller) => {
     expect(saidOn(when, caller)).toBe(false);
   });
