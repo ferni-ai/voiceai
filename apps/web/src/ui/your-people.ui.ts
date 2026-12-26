@@ -21,6 +21,7 @@ import { openImportContacts } from './import-contacts.ui.js';
 import { t } from '../i18n/index.js';
 import { tp } from '../i18n/plural.js';
 import { parseNudgesResponse, type Nudge } from './your-people-nudges.js';
+import { parseContactsResponse, type Person } from './your-people-contacts.js';
 import { groupByRelationship, settleWithin } from './your-people-groups.js';
 import { closeOnEscape } from '../utils/accessibility.js';
 import { escapeHtml } from '../utils/escape-html.js';
@@ -29,27 +30,6 @@ const log = createLogger('YourPeopleUI');
 // ============================================================================
 // TYPES
 // ============================================================================
-
-interface Person {
-  id: string;
-  contactId: string;
-  name: string;
-  email?: string;
-  phone?: string;
-  relationship?: string;
-  notes?: string;
-  strengthScore?: number;
-  strengthTrend?: 'growing' | 'stable' | 'fading';
-  lastInteraction?: Date | string;
-  daysSinceContact?: number;
-  upcomingDate?: {
-    type: string;
-    label?: string;
-    daysUntil: number;
-  };
-  needsAttention?: boolean;
-  groups?: string[];
-}
 
 interface PersonGroup {
   id: string;
@@ -1167,9 +1147,7 @@ async function loadPeopleData(): Promise<void> {
     // Load contacts
     const contactsRes = await settleWithin(apiFetch('/api/contacts'));
     if (contactsRes.ok) {
-      const contactsData = await contactsRes.json();
-      const contacts = Array.isArray(contactsData) ? contactsData : (contactsData.contacts || []);
-      state.people = contacts;
+      state.people = parseContactsResponse(await contactsRes.json());
     } else {
       state.people = [];
       state.error = t('yourPeople.loadError');
