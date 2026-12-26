@@ -245,7 +245,10 @@ describe('controls: the hold reads settled risk only', () => {
       await call.call('c1');
       readBack(call);
       call.owner(YES);
-      void trackCrisisRead(SID, YES, new Promise<null>(() => undefined)); // never settles
+      const neverSettles = new Promise<null>(() => {
+        // The read of the yes never comes back.
+      });
+      void trackCrisisRead(SID, YES, neverSettles);
       await toolAfterYes(call, 'c2');
       expect(sends).toHaveLength(1);
     }
