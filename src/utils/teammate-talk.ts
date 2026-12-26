@@ -89,9 +89,12 @@ const TIME_START =
   `(?:(?:half|quarter|${MINUTE_WORD}|${HOUR_WORD}|\\d{1,2})\\s+(?:past|to|after|till)\\s+)?` +
   `(?:\\d[\\d:]*(?![\\d:])|${HOUR_WORD}\\b(?!\\s+point\\b)|noon)`;
 
-/** What can follow it: "pm", "p.m.", "o'clock", "twenty", "forty-five", "tomorrow", "in the afternoon". */
+/**
+ * What can follow it: "pm", "p.m.", "o'clock", digit minutes ("8 30", "8.30", "three 30"),
+ * "twenty", "forty-five", "tomorrow", "in the afternoon".
+ */
 const TIME_END =
-  `(?:\\s*(?:[ap]\\.?m\\b|o['’]?clock\\b)|[\\s-]+${MINUTE_WORD}\\b|` +
+  `(?:\\s*(?:[ap]\\.?m\\b\\.?|o['’]?clock\\b)|[\\s.:]\\d{2}\\b|[\\s-]+${MINUTE_WORD}\\b|` +
   '\\s+(?:in\\s+the\\s+(?:morning|afternoon|evening)|tonight|today|tomorrow)\\b)';
 
 /** A whole clock time, with anything after its start. */
@@ -132,6 +135,19 @@ const NOT_FETCHING =
   '(?!\\s+(?:(?:from|a|an|some|the|his|her|my|your|their|our)\\b|on\\s+hold\\b|' +
   `(?:${PICKUP_WHEN_OR_WHERE})\\b))`;
 
+/** "get Maya", "bring in Peter", "send me Alex". */
+const GET_SOMEONE = `\\b(?:get|bring|put|send)\\s+(?:in\\s+|me\\s+)?${N}\\b`;
+/** "grab Maya", "can you grab me Peter": said to Ferni, never "to grab Maya from school". */
+const GRAB_SOMEONE = `(?:^\\W*|\\b(?:can|could|would|will)\\s+you\\s+(?:please\\s+)?|\\b(?:please|just)\\s+)grab\\s+(?:me\\s+)?${N}\\b`;
+
+/**
+ * "get Maya at 8 p.m. to help", read as one piece: clauses() ends a sentence at the dots of
+ * "p.m.", which would leave "to help" on its own and the time as a pickup.
+ */
+const AT_A_TIME_ONTO_THE_CALL = [GET_SOMEONE, GRAB_SOMEONE].map((someone) =>
+  re(`${someone}\\s+at\\s+${TIME}${ONTO_THE_CALL}`)
+);
+
 /** Asking for a teammate, or planning to go to one; never in the past tense. */
 const ASKS_FOR = [
   re(`\\b(?:talk|talking|speak|speaking|chat|chatting)\\s+(?:to|with|w/|2)\\s+${N}\\b`),
@@ -139,11 +155,8 @@ const ASKS_FOR = [
     `\\b(?:switch|transfer|hand|pass|send|connect|take|put|patch)\\s+(?:me\\s+)?(?:back\\s+)?(?:over\\s+|through\\s+)?(?:to|with|in)\\s+${N}\\b`
   ),
   re(`\\b(?:go|going|get)\\s+back\\s+to\\s+${N}\\b`),
-  re(`\\b(?:get|bring|put|send)\\s+(?:in\\s+|me\\s+)?${N}\\b${NOT_FETCHING}`),
-  // "grab Maya", "can you grab me Peter": said to Ferni, never "to grab Maya from school"
-  re(
-    `(?:^\\W*|\\b(?:can|could|would|will)\\s+you\\s+(?:please\\s+)?|\\b(?:please|just)\\s+)grab\\s+(?:me\\s+)?${N}\\b${NOT_FETCHING}`
-  ),
+  re(`${GET_SOMEONE}${NOT_FETCHING}`),
+  re(`${GRAB_SOMEONE}${NOT_FETCHING}`),
   re(`\\b(?:can i have|i need|i want|gimme|give me|go with|have)\\s+${N}\\b`),
   re(`\\b(?:ask|asking)\\s+${N}\\b`),
   re(`\\b(?:is|can)\\s+${N}\\s+(?:there|around|available|free|join|help)\\b`),
@@ -384,6 +397,7 @@ export function asksForTeammate(text: string): boolean {
   // "Ferni", and "Maya, I had a rough day" loses the comma that marks the name said to her.
   if (BARE_NAME.test(line)) return true;
   if (!knowsThem(line) && namesATeammateTo(line)) return true;
+  if (!knowsThem(line) && AT_A_TIME_ONTO_THE_CALL.some((p) => p.test(line))) return true;
   return clauses(line).some(
     (c) => !knowsThem(c) && (ASKS_IN_A_CLAUSE.some((p) => p.test(c)) || namesATeammateTo(c))
   );

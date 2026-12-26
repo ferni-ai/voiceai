@@ -297,6 +297,36 @@ describe('asksForTeammate', () => {
       expect(asksForTeammate(line), line).toBe(false);
   });
 
+  it('hears digit minutes or a dotted "p.m." before "to help" as an ask', () => {
+    for (const line of [
+      'get Maya at three 30 to help',
+      'get Maya at six 20 so she can help',
+      'get Maya at 8 30 to help',
+      'get Maya at 8.30 to help',
+      'get Maya at 18 30 to help',
+      'get Maya at 8 30 pm to help',
+      'get Maya at 8:30 p.m. to help',
+      'get Maya at 7 a.m. so she can help',
+      'can you grab Maya at 8 p.m. to look at my budget',
+      'get Maya at 8:30ish to help',
+    ])
+      expect(asksForTeammate(line), line).toBe(true);
+  });
+
+  it('leaves digit minutes or a dotted "p.m." without anything to do on the call as their own plans', () => {
+    for (const line of [
+      'get Maya at three 30',
+      'get Maya at 8 30',
+      'get Maya at 8.30',
+      'get Maya at 18 30',
+      'get Maya at 8:30 p.m.',
+      'get Maya at 8:30 p.m. to pick up her brother',
+      'get Maya at 7 a.m. so she can go to her lesson',
+      "Maya's dad can get Maya at 8 p.m. to help out",
+    ])
+      expect(asksForTeammate(line), line).toBe(false);
+  });
+
   it('leaves a time then an errand as their own plans', () => {
     for (const line of [
       'get Maya at 3 to pick up her brother',

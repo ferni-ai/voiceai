@@ -271,6 +271,8 @@ describe('fast lane', () => {
       'get Maya at ten to five to help',
       'get Maya at three tomorrow to help',
       'get Maya at noon to help',
+      'get Maya at three 30 to help',
+      'get Maya at 8:30 p.m. to help',
     ])
       expect(reasonOf(t), t).toBe('teammate');
   });
@@ -280,6 +282,8 @@ describe('fast lane', () => {
       'get Maya at six twenty',
       'get Maya at ten to five',
       'get Maya at three tomorrow',
+      'get Maya at three 30',
+      'get Maya at 8:30 p.m.',
     ])
       expect(reasonOf(t), t).not.toBe('teammate');
   });
