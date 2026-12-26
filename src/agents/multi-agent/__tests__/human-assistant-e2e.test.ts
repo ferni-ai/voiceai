@@ -433,8 +433,9 @@ describe('Human Assistant E2E — Live Outcomes, Multi-Party Rooms & Voiceprints
     expect(getActiveRoomSpeaker(sessionId)?.isOwner).toBe(true);
     expect(speakerIsAccountOwner(sessionId)).toBe(true);
 
-    // Mom speaks again (secondary speaker >= 500ms) -> matched via gallery + locked again
-    for (let i = 0; i < 30; i++) {
+    // Mom speaks again (secondary speaker): locked as a guest at 500ms, then matched via the
+    // gallery once 1s of her own audio is in the ring
+    for (let i = 0; i < 55; i++) {
       feedRoomVoiceprintFrame(session, makePcmFrame(320), {
         isSecondarySpeaker: true,
         hasVoiceActivity: true,

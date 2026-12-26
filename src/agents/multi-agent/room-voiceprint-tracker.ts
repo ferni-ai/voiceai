@@ -38,6 +38,12 @@ const IDENTIFY_COOLDOWN_MS = 2500;
 const AGENT_TAIL_MS = 300;
 /** Steps in a row that must hear a second voice before the room cue is set. */
 const ROOM_CUE_CONFIRM_STEPS = 2;
+const UNRECOGNIZED_GUEST = {
+  label: 'Guest',
+  isOwner: false,
+  confidence: 0.7,
+  source: 'unrecognized_guest',
+} as const;
 
 interface EnrolledVoiceprint {
   readonly name: string;
@@ -59,6 +65,9 @@ interface TrackerState {
   readonly ring: Float32Array;
   writePos: number;
   filled: number;
+  /** Samples ever written to the ring; with segmentStart, how much audio the current voice has. */
+  written: number;
+  segmentStart: number;
   readonly gallery: EnrolledVoiceprint[];
   overlapTracker: MultiSpeakerOverlapTracker | null;
   activeSpeaker: ActiveRoomSpeaker | null;
@@ -104,6 +113,8 @@ export function installRoomVoiceprintTracker(
     ring: new Float32Array(RING_SAMPLES),
     writePos: 0,
     filled: 0,
+    written: 0,
+    segmentStart: 0,
     gallery: [],
     overlapTracker: initialOverlapTracker,
     activeSpeaker: null,
@@ -199,11 +210,12 @@ async function matchHouseholdSpeaker(
   };
 }
 
-async function identifyCurrentSpeaker(state: TrackerState): Promise<void> {
-  if (state.identifying || state.filled < MIN_EMBED_SAMPLES) return;
+/** Match only the current voice's own audio (`samples` since it started), never older audio. */
+async function identifyCurrentSpeaker(state: TrackerState, samples: number): Promise<void> {
+  if (state.identifying || samples < MIN_EMBED_SAMPLES) return;
   state.identifying = true;
   try {
-    const audio = readRecentAudio(state, SAMPLE_RATE * 3);
+    const audio = readRecentAudio(state, Math.min(samples, SAMPLE_RATE * 3));
     const matched =
       (await matchGallerySpeaker(state, audio)) ?? (await matchHouseholdSpeaker(state, audio));
     if (matched) {
@@ -216,12 +228,7 @@ async function identifyCurrentSpeaker(state: TrackerState): Promise<void> {
       );
       return;
     }
-    updateSpeakerCue(state, {
-      label: 'Guest',
-      isOwner: false,
-      confidence: 0.7,
-      source: 'unrecognized_guest',
-    });
+    updateSpeakerCue(state, UNRECOGNIZED_GUEST);
   } finally {
     state.identifying = false;
   }
@@ -231,18 +238,26 @@ function updateSpeakerStreaks(
   state: TrackerState,
   secondary: boolean,
   ms: number,
-  nowMs: number
+  nowMs: number,
+  /** Ring position where this frame's audio starts: the voice's first sample if it is new. */
+  frameStart: number
 ): void {
   if (secondary) {
+    if (state.secondaryStreakMs === 0) state.segmentStart = frameStart;
     state.secondaryStreakMs += ms;
     state.primaryStreakMs = 0;
-    if (
-      state.secondaryStreakMs >= 500 &&
-      state.filled >= MIN_EMBED_SAMPLES &&
-      nowMs - state.lastIdentifyAt >= IDENTIFY_COOLDOWN_MS
-    ) {
+    if (state.secondaryStreakMs < 500) return;
+    const fresh = Math.min(state.written - state.segmentStart, state.filled);
+    if (fresh < MIN_EMBED_SAMPLES) {
+      // Too little of this voice to match yet; it is not the owner until it is.
+      if (!state.activeSpeaker || state.activeSpeaker.isOwner) {
+        updateSpeakerCue(state, UNRECOGNIZED_GUEST);
+      }
+      return;
+    }
+    if (nowMs - state.lastIdentifyAt >= IDENTIFY_COOLDOWN_MS) {
       state.lastIdentifyAt = nowMs;
-      void identifyCurrentSpeaker(state);
+      void identifyCurrentSpeaker(state, fresh);
     }
     return;
   }
@@ -266,6 +281,7 @@ function pushResampledToRing(state: TrackerState, pcm16: Int16Array, sampleRate?
       state.writePos = (state.writePos + 1) % RING_SAMPLES;
     }
     state.filled = Math.min(RING_SAMPLES, state.filled + pcm16.length);
+    state.written += pcm16.length;
     return;
   }
   const ratio = sr / SAMPLE_RATE;
@@ -280,6 +296,7 @@ function pushResampledToRing(state: TrackerState, pcm16: Int16Array, sampleRate?
     state.writePos = (state.writePos + 1) % RING_SAMPLES;
   }
   state.filled = Math.min(RING_SAMPLES, state.filled + outLen);
+  state.written += outLen;
 }
 
 function applyOverlapStep(state: TrackerState, overlap: OverlapStepResult): void {
@@ -318,12 +335,15 @@ function runOverlapStep(state: TrackerState, frameDurationMs: number, nowMs: num
       state
     );
   } catch (error) {
-    log.warn({ sessionId: state.sessionId, error: String(error) }, 'MULTI_SPEAKER_STEP_FAILED');
+    const errorName = error instanceof Error ? error.name : typeof error;
+    log.warn({ sessionId: state.sessionId, errorName }, 'MULTI_SPEAKER_STEP_FAILED');
     return;
   }
   if (!overlap) return;
   applyOverlapStep(state, overlap);
-  if (overlap.secondSpeakerDetected) updateSpeakerStreaks(state, true, frameDurationMs, nowMs);
+  if (overlap.secondSpeakerDetected) {
+    updateSpeakerStreaks(state, true, frameDurationMs, nowMs, state.written);
+  }
 }
 
 /** Feed one echo-cleaned PCM frame (auto-resampled to 16 kHz) + Rust verifier verdict into the room voiceprint tracker. */
@@ -336,14 +356,28 @@ export function feedRoomVoiceprintFrame(
     readonly frameDurationMs: number;
     readonly sampleRate?: number;
     readonly nowMs: number;
+    /** The plane judged this frame to be Ferni's echo, not double-talk. */
+    readonly echoSuppressed?: boolean;
   }
 ): void {
   const sid = sessionIdBySessionObj.get(session);
   const state = sid ? trackersBySessionId.get(sid) : undefined;
   if (!sid || !state || pcm16.length === 0) return;
-  // Ferni's own voice (and its echo tail) is never a room speaker.
-  if (agentAudible(session as { agentState?: string })) state.agentHeardAt = opts.nowMs;
-  if (opts.nowMs - state.agentHeardAt < AGENT_TAIL_MS) return;
+  // Ferni's own voice (and its echo tail) is never a room speaker: it stays out of the ring
+  // and the diarizer, and only audio after it can be matched to a voiceprint.
+  if (agentAudible(session as { agentState?: string })) {
+    state.agentHeardAt = opts.nowMs;
+    state.segmentStart = state.written;
+  }
+  if (opts.nowMs - state.agentHeardAt < AGENT_TAIL_MS) {
+    // A second voice the plane did not take for his echo still counts toward non-owner
+    // (never toward owner) while he is audible.
+    if (opts.hasVoiceActivity && opts.isSecondarySpeaker && opts.echoSuppressed !== true) {
+      updateSpeakerStreaks(state, true, opts.frameDurationMs, opts.nowMs, state.written);
+    }
+    return;
+  }
+  const frameStart = state.written;
   pushResampledToRing(state, pcm16, opts.sampleRate);
   if (!opts.hasVoiceActivity) return;
   if (
@@ -356,7 +390,13 @@ export function feedRoomVoiceprintFrame(
     const { frameDurationMs, nowMs } = opts;
     setImmediate(() => runOverlapStep(state, frameDurationMs, nowMs));
   }
-  updateSpeakerStreaks(state, opts.isSecondarySpeaker, opts.frameDurationMs, opts.nowMs);
+  updateSpeakerStreaks(
+    state,
+    opts.isSecondarySpeaker,
+    opts.frameDurationMs,
+    opts.nowMs,
+    frameStart
+  );
 }
 
 /** Enroll a named room speaker's voiceprint from the active call's recent audio. */

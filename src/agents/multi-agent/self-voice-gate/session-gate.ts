@@ -235,6 +235,7 @@ function feedPlaneMicFrame(
   const cleanedSr = res.cleanedFrame.sampleRate;
   feedRoomVoiceprintFrame(session, cleanedSamples, {
     isSecondarySpeaker,
+    echoSuppressed: suppressed,
     hasVoiceActivity,
     frameDurationMs,
     sampleRate: cleanedSr,

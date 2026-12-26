@@ -41,10 +41,17 @@ import {
   feedRoomVoiceprintFrame,
   getActiveRoomSpeaker,
   installRoomVoiceprintTracker,
+  isVoiceprintNonOwnerActive,
 } from '../room-voiceprint-tracker.js';
+import { loadPersistedHouseholdGallery } from '../voiceprint-sync.js';
+import {
+  compareSpeakerEmbeddings,
+  extractSpeakerEmbedding,
+} from '../../../services/voice-memory-enhanced.js';
 
 const CALLER_HZ = 150;
 const FERNI_HZ = 200;
+const GUEST_HZ = 250;
 const ENV = { VOICEPRINT_ROOM_ATTRIBUTION: 'on' };
 
 interface Frame {
@@ -166,6 +173,46 @@ function install(
   return session;
 }
 
+/**
+ * A call for an owner whose saved voiceprint is CALLER_HZ. The fake embedding is the most
+ * common tone in the audio it is given, so a match shows whose audio identification read.
+ */
+async function installWithOwnerPrint(sessionId: string): Promise<CallSession> {
+  const toneEmbedding = (hz: number) => ({
+    vector: Float32Array.of(hz),
+    method: 'dsp' as const,
+    confidence: 0.9,
+    timestamp: new Date(0),
+  });
+  vi.mocked(loadPersistedHouseholdGallery).mockImplementation(async () => [
+    { name: 'Owner', embedding: toneEmbedding(CALLER_HZ), isOwner: true },
+  ]);
+  vi.mocked(extractSpeakerEmbedding).mockImplementation(async (audio) => {
+    const counts = new Map<number, number>();
+    for (const hz of chunkTones(audio)) counts.set(hz, (counts.get(hz) ?? 0) + 1);
+    const [top] = [...counts].sort((a, b) => b[1] - a[1]);
+    return top ? toneEmbedding(top[0]) : null;
+  });
+  vi.mocked(compareSpeakerEmbeddings).mockImplementation(async (a, b) =>
+    a.vector[0] === b.vector[0] ? 0.9 : 0.1
+  );
+  detachers.push(() => {
+    vi.mocked(loadPersistedHouseholdGallery).mockImplementation(async () => []);
+    vi.mocked(extractSpeakerEmbedding).mockImplementation(async () => null);
+    vi.mocked(compareSpeakerEmbeddings).mockImplementation(async () => 0);
+  });
+  const session: CallSession = { agentState: 'listening' };
+  const tracker = tryCreateNativeMultiSpeakerTracker(scriptedDiarizer([ONE_VOICE], { count: 0 }));
+  const detach = installRoomVoiceprintTracker(session, sessionId, 'owner-uid', ENV, tracker);
+  if (!detach) throw new Error('tracker not installed');
+  detachers.push(() => {
+    detach();
+    cleanupSessionFrontierRuntime(sessionId);
+  });
+  await settle();
+  return session;
+}
+
 /** Feed `ms` of one tone in 20 ms frames, letting deferred steps run after each frame. */
 async function speak(
   session: CallSession,
@@ -176,6 +223,8 @@ async function speak(
     agentAudible?: boolean;
     voiced?: boolean;
     secondary?: boolean;
+    /** The plane took the frame for Ferni's echo, not double-talk. */
+    echo?: boolean;
     agent?: { audible: boolean };
   } = {}
 ): Promise<number> {
@@ -184,6 +233,7 @@ async function speak(
   for (let t = 0; t < ms; t += 20) {
     feedRoomVoiceprintFrame(session, tone(hz), {
       isSecondarySpeaker: opts.secondary ?? false,
+      echoSuppressed: opts.echo === true,
       hasVoiceActivity: opts.voiced ?? true,
       frameDurationMs: 20,
       sampleRate: 16000,
@@ -201,10 +251,12 @@ describe('room voiceprint tracker on a one-caller call', () => {
     const agent = { audible: false };
     const sessionId = 'sess-vp-one-caller';
     const session = install(sessionId, toneDiarizer(log, agent));
-    // Ferni greets; the mic hears his echo and the verifier calls it a second speaker.
-    let t = await speak(session, FERNI_HZ, 2000, 0, { agentAudible: true, secondary: true, agent });
+    // Ferni greets; the mic hears his echo, the verifier calls it a second speaker, and the
+    // plane takes it for echo.
+    const echo = { agentAudible: true, secondary: true, echo: true, agent };
+    let t = await speak(session, FERNI_HZ, 2000, 0, echo);
     t = await speak(session, CALLER_HZ, 3000, t, { agent });
-    t = await speak(session, FERNI_HZ, 2000, t, { agentAudible: true, secondary: true, agent });
+    t = await speak(session, FERNI_HZ, 2000, t, echo);
     await speak(session, CALLER_HZ, 3000, t, { agent });
 
     expect(log.windows.length).toBeGreaterThan(3);
@@ -299,7 +351,11 @@ describe('room voiceprint tracker on a one-caller call', () => {
         reset: () => undefined,
         processWindow: (): Frame => {
           calls.count++;
-          if (calls.count === 1) throw new Error('native diarizer failed');
+          if (calls.count === 1) {
+            const failure = new Error('native diarizer failed');
+            failure.name = 'DiarizerError';
+            throw failure;
+          }
           return SECOND_VOICE;
         },
       });
@@ -307,9 +363,11 @@ describe('room voiceprint tracker on a one-caller call', () => {
       await speak(session, CALLER_HZ, 1400, t);
       expect(escaped).toEqual([]);
       expect(trackerWarn).toHaveBeenCalledWith(
-        expect.objectContaining({ sessionId }),
+        { sessionId, errorName: 'DiarizerError' },
         'MULTI_SPEAKER_STEP_FAILED'
       );
+      // The log names the error type only, never its message.
+      expect(JSON.stringify(trackerWarn.mock.calls)).not.toContain('native diarizer failed');
       // The in-flight guard was released: both windows after the throw ran, and their
       // second voice (held for two steps) set the room cue.
       expect(calls.count).toBe(3);
@@ -318,6 +376,65 @@ describe('room voiceprint tracker on a one-caller call', () => {
       process.off('uncaughtException', record);
       process.off('unhandledRejection', record);
     }
+  });
+
+  it('a step queued just before the call ends never runs: no cue write and no frontier state for the ended call', async () => {
+    const calls = { count: 0 };
+    const sessionId = 'sess-vp-ended-before-step';
+    const session: CallSession = { agentState: 'listening' };
+    const tracker = tryCreateNativeMultiSpeakerTracker(scriptedDiarizer([SECOND_VOICE], calls));
+    const detach = installRoomVoiceprintTracker(session, sessionId, undefined, ENV, tracker);
+    if (!detach) throw new Error('tracker not installed');
+    detachers.push(() => {
+      detach();
+      cleanupSessionFrontierRuntime(sessionId);
+    });
+    const voicedFrame = (nowMs: number): void => {
+      feedRoomVoiceprintFrame(session, tone(CALLER_HZ), {
+        isSecondarySpeaker: false,
+        hasVoiceActivity: true,
+        frameDurationMs: 20,
+        nowMs,
+      });
+    };
+    const t = await speak(session, CALLER_HZ, 1000, 0, { voiced: false });
+    // The first step hears a second voice; one more agreeing step would set the room cue.
+    voicedFrame(t);
+    await settle();
+    expect(calls.count).toBe(1);
+    expect(getSessionActiveSpeakerCue(sessionId)).toBeNull();
+    // The second step is queued, then the call ends (detach + frontier cleanup) before it runs.
+    voicedFrame(t + 600);
+    detach();
+    cleanupSessionFrontierRuntime(sessionId);
+    await settle();
+    // Had it run, it would have reached the diarizer and written the room cue, recreating the
+    // ended call's frontier state.
+    expect(calls.count).toBe(1);
+    expect(getSessionActiveSpeakerCue(sessionId)).toBeNull();
+  });
+
+  it('a guest who talks over Ferni is attributed only once his audio stops plus the 300 ms tail', async () => {
+    const calls = { count: 0 };
+    const sessionId = 'sess-vp-guest-barge-in';
+    const session = install(sessionId, scriptedDiarizer([SECOND_VOICE], calls));
+    // The ring already holds 1 s of the caller, so only Ferni's audio and the tail hold steps back.
+    let t = await speak(session, CALLER_HZ, 1000, 0, { voiced: false });
+    // A guest barges in while Ferni is still talking (his last audible frame is t + 980).
+    t = await speak(session, GUEST_HZ, 1000, t, { agentAudible: true });
+    expect(calls.count).toBe(0);
+    // Ferni stops; the guest keeps talking. The 280 ms after his last frame are inside the tail.
+    t = await speak(session, GUEST_HZ, 280, t);
+    expect(calls.count).toBe(0);
+    expect(getSessionActiveSpeakerCue(sessionId)).toBeNull();
+    // The frame 300 ms after his last audible frame starts the first step.
+    t = await speak(session, GUEST_HZ, 20, t);
+    expect(calls.count).toBe(1);
+    expect(getSessionActiveSpeakerCue(sessionId)).toBeNull();
+    // The next step, 600 ms later, agrees, and the guest is attributed as a room voice.
+    await speak(session, GUEST_HZ, 600, t);
+    expect(calls.count).toBe(2);
+    expect(getSessionActiveSpeakerCue(sessionId)).toContain('4 voices in room');
   });
 
   it('a second voice in one step only sets no room cue', async () => {
@@ -345,5 +462,102 @@ describe('room voiceprint tracker on a one-caller call', () => {
     await speak(session, CALLER_HZ, 600, t);
     expect(calls.count).toBe(3);
     expect(getSessionActiveSpeakerCue(sessionId)).toBeNull();
+  });
+});
+
+describe('room voiceprint attribution around Ferni turns', () => {
+  /** Ferni speaking: his echo reads as a second voice, and the plane takes it for echo. */
+  const FERNI_ECHO = { agentAudible: true, secondary: true, echo: true } as const;
+
+  it("a new voice after Ferni's turn is matched on its own audio, never the owner's audio from before it", async () => {
+    const sessionId = 'sess-vp-guest-after-ferni';
+    const session = await installWithOwnerPrint(sessionId);
+    let t = await speak(session, CALLER_HZ, 3000, 0);
+    t = await speak(session, FERNI_HZ, 2000, t, FERNI_ECHO);
+    // Under 1 s of the guest: too little of this voice to match, so not the owner.
+    t = await speak(session, GUEST_HZ, 900, t + 400, { secondary: true });
+    expect(isVoiceprintNonOwnerActive(sessionId)).toBe(true);
+    expect(getActiveRoomSpeaker(sessionId)?.source).toBe('unrecognized_guest');
+    // At 1 s the match reads only the guest's own second of audio, which is not the owner's print.
+    await speak(session, GUEST_HZ, 300, t, { secondary: true });
+    expect(isVoiceprintNonOwnerActive(sessionId)).toBe(true);
+    expect(getActiveRoomSpeaker(sessionId)?.source).toBe('unrecognized_guest');
+  });
+
+  it('a voice matched as the owner before Ferni speaks does not carry over to the next voice', async () => {
+    const sessionId = 'sess-vp-match-no-carry';
+    const session = await installWithOwnerPrint(sessionId);
+    let t = await speak(session, CALLER_HZ, 1000, 0, { voiced: false });
+    // The verifier calls the owner a second voice; 1 s of it matches the owner's print.
+    t = await speak(session, CALLER_HZ, 1200, t, { secondary: true });
+    expect(getActiveRoomSpeaker(sessionId)?.source).toBe('owner_verified');
+    t = await speak(session, FERNI_HZ, 2000, t, FERNI_ECHO);
+    expect(getActiveRoomSpeaker(sessionId)?.source).toBe('owner_verified');
+    await speak(session, GUEST_HZ, 600, t, { secondary: true });
+    expect(isVoiceprintNonOwnerActive(sessionId)).toBe(true);
+    expect(getActiveRoomSpeaker(sessionId)?.source).toBe('unrecognized_guest');
+  });
+
+  it('a guest, then Ferni, then a short phrase from the owner: still not the owner until 700 ms of the main voice', async () => {
+    const sessionId = 'sess-vp-owner-short-after-ferni';
+    const session = await installWithOwnerPrint(sessionId);
+    let t = await speak(session, GUEST_HZ, 1500, 0, { secondary: true });
+    expect(getActiveRoomSpeaker(sessionId)?.source).toBe('unrecognized_guest');
+    t = await speak(session, FERNI_HZ, 2000, t, FERNI_ECHO);
+    // 400 ms of the owner, the first 280 inside Ferni's tail: 120 ms counted.
+    t = await speak(session, CALLER_HZ, 400, t);
+    expect(isVoiceprintNonOwnerActive(sessionId)).toBe(true);
+    // 680 ms counted: still not the owner; the next frame reaches 700 ms.
+    t = await speak(session, CALLER_HZ, 560, t);
+    expect(isVoiceprintNonOwnerActive(sessionId)).toBe(true);
+    await speak(session, CALLER_HZ, 20, t);
+    expect(getActiveRoomSpeaker(sessionId)?.isOwner).toBe(true);
+  });
+
+  it('a guest talking over Ferni, and never after him, is a non-owner', async () => {
+    const sessionId = 'sess-vp-guest-over-ferni';
+    const session = install(sessionId, scriptedDiarizer([ONE_VOICE], { count: 0 }));
+    // Double-talk: the plane does not take the guest for Ferni's echo.
+    await speak(session, GUEST_HZ, 1500, 0, { agentAudible: true, secondary: true });
+    expect(isVoiceprintNonOwnerActive(sessionId)).toBe(true);
+    expect(getActiveRoomSpeaker(sessionId)?.source).toBe('unrecognized_guest');
+  });
+
+  it("a guest who starts in Ferni's echo tail counts toward a non-owner from the tail on", async () => {
+    const sessionId = 'sess-vp-guest-in-tail';
+    const session = install(sessionId, scriptedDiarizer([ONE_VOICE], { count: 0 }));
+    let t = await speak(session, CALLER_HZ, 1000, 0);
+    t = await speak(session, FERNI_HZ, 1000, t, FERNI_ECHO);
+    // 280 ms inside the tail: kept out of the ring, but the second voice is counted.
+    t = await speak(session, GUEST_HZ, 280, t, { secondary: true });
+    expect(getActiveRoomSpeaker(sessionId)).toBeNull();
+    // 240 ms more brings the second voice to 520 ms: a non-owner.
+    await speak(session, GUEST_HZ, 240, t, { secondary: true });
+    expect(isVoiceprintNonOwnerActive(sessionId)).toBe(true);
+    expect(getActiveRoomSpeaker(sessionId)?.source).toBe('unrecognized_guest');
+  });
+
+  it("Ferni's own echo, with no guest, never marks a non-owner, before or after the owner speaks", async () => {
+    const sessionId = 'sess-vp-ferni-echo-only';
+    const session = await installWithOwnerPrint(sessionId);
+    let t = await speak(session, FERNI_HZ, 2000, 0, FERNI_ECHO);
+    t = await speak(session, FERNI_HZ, 280, t, { secondary: true, echo: true });
+    expect(isVoiceprintNonOwnerActive(sessionId)).toBe(false);
+    expect(getActiveRoomSpeaker(sessionId)).toBeNull();
+    await speak(session, CALLER_HZ, 1000, t);
+    expect(isVoiceprintNonOwnerActive(sessionId)).toBe(false);
+    expect(getActiveRoomSpeaker(sessionId)).toBeNull();
+  });
+
+  it("main-voice frames during Ferni's audio and his tail never flip a guest back to the owner", async () => {
+    const sessionId = 'sess-vp-echo-no-owner-flip';
+    const session = install(sessionId, scriptedDiarizer([ONE_VOICE], { count: 0 }));
+    let t = await speak(session, CALLER_HZ, 1000, 0, { voiced: false });
+    t = await speak(session, GUEST_HZ, 600, t, { secondary: true });
+    expect(isVoiceprintNonOwnerActive(sessionId)).toBe(true);
+    // His echo, read as the main voice, for 1 s of playout and 280 ms of tail.
+    t = await speak(session, FERNI_HZ, 1000, t, { agentAudible: true });
+    await speak(session, FERNI_HZ, 280, t);
+    expect(isVoiceprintNonOwnerActive(sessionId)).toBe(true);
   });
 });
