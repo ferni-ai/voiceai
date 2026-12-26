@@ -30,6 +30,8 @@ const LEAVING_LINES = [
   'well I gotta get going, this was fun',
   'time for bed, night',
   "I'm off to bed you know",
+  "I'm heading out then",
+  'gotta hop off then',
 ];
 /** They sound like a goodbye and are news: the note applies. */
 const NOT_LEAVING = [
