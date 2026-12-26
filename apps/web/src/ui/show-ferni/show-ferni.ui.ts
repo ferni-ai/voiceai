@@ -39,13 +39,16 @@ function canShareScreen(): boolean {
   return typeof navigator.mediaDevices?.getDisplayMedia === 'function';
 }
 
+/** The camera faces the caller, so Ferni sees them (a phone's rear camera would point away). */
+const CAMERA_CONSTRAINTS: MediaTrackConstraints = {
+  facingMode: 'user',
+  width: { ideal: 1280 },
+};
+
 function openStream(source: FrameSource): Promise<MediaStream> {
   return source === 'screen'
     ? navigator.mediaDevices.getDisplayMedia({ video: true, audio: false })
-    : navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'environment', width: { ideal: 1280 } },
-        audio: false,
-      });
+    : navigator.mediaDevices.getUserMedia({ video: CAMERA_CONSTRAINTS, audio: false });
 }
 
 /** Stop sharing: tracks off, timer cleared, preview removed. */
@@ -72,6 +75,8 @@ function buildPanel(source: FrameSource): { panel: HTMLElement; video: HTMLVideo
     })
   );
   const video = document.createElement('video');
+  // The self view is mirrored like a mirror; the frames Ferni gets are not.
+  if (source === 'camera') video.classList.add('show-ferni-mirror');
   video.muted = true;
   video.playsInline = true;
   video.autoplay = true;
