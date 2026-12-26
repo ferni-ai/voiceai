@@ -65,6 +65,7 @@ import { getStateMetrics } from '../../speech/coordination/sanitizer-integration
 import type { QuirkBudgetLedger } from './quirk-budget.js';
 import { PostLaughWarmthTracker } from './voiced-reaction-triggers.js';
 import { reactionTriggers } from './voiced-presence-reactions.js';
+import { startBlooper } from './blooper-sounds.js';
 
 export { voicedPresenceEnabled };
 
@@ -188,6 +189,16 @@ export function startVoicedPresence(opts: VoicedPresenceOptions) {
   const stopIdle = sounds ? startIdle(v, now, whistles) : null;
   const snore = sounds && voicedQuirksEnabled(env) && presenceSnoreEnabled(env);
   const stopSnore = snore ? startSnore(v) : null;
+  const stopBlooper = startBlooper({
+    watch: (sound, timing) => watchQuiet(v, sound, timing),
+    play: (pcm, label) =>
+      v.gate('presence', label, () => !v.busy() && direct.play(pcm, IDLE_VOLUME, label)),
+    stop: () => direct.stop(),
+    sessionId: () => sessionIdOf(v),
+    personaId: v.personaId,
+    env,
+    rng: v.rng,
+  }); // BLOOPER_SOUNDS (blooper-sounds.ts)
   const warmth = new PostLaughWarmthTracker();
   const reactions = reactionTriggers(v, opts, warmth);
   return {
@@ -204,6 +215,7 @@ export function startVoicedPresence(opts: VoicedPresenceOptions) {
       warmth.clear();
       stopIdle?.();
       stopSnore?.();
+      stopBlooper();
     },
   };
 }

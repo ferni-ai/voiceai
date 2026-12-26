@@ -26,12 +26,29 @@ export function quirkAwarenessEnabled(
 }
 
 export type QuirkKind =
-  'snore' | 'whistle' | 'hum' | 'yawn' | 'laugh' | 'backchannel' | 'breath' | 'sigh';
+  | 'snore'
+  | 'sneeze'
+  | 'hiccup'
+  | 'whistle'
+  | 'hum'
+  | 'yawn'
+  | 'laugh'
+  | 'backchannel'
+  | 'breath'
+  | 'sigh';
 
 export type QuirkOutcome = 'laughed' | 'mentioned' | 'neutral' | 'cut_off' | 'muted';
 
 /** Worth telling him about, most notable first. Breaths, sighs and "mm-hm"s never are. */
-export const NOTABLE_QUIRKS: readonly QuirkKind[] = ['snore', 'whistle', 'hum', 'yawn', 'laugh'];
+export const NOTABLE_QUIRKS: readonly QuirkKind[] = [
+  'snore',
+  'sneeze',
+  'hiccup',
+  'whistle',
+  'hum',
+  'yawn',
+  'laugh',
+];
 
 export interface QuirkEvent {
   kind: QuirkKind;
@@ -50,7 +67,7 @@ export interface QuirkEvent {
   outcome?: QuirkOutcome;
   /** What played: a tune id (presence-tune.ts) or a recorded file's label, never caller words. */
   clip?: string;
-  /** VOICED_QUIRKS snore: he owns it out loud on the caller's next turn (quirk-note.ts), then false. */
+  /** A VOICED_QUIRKS snore or a BLOOPER_SOUNDS slip: he owns it on the caller's next turn (quirk-note.ts), then false. */
   ownIt?: boolean;
 }
 
