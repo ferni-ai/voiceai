@@ -27,6 +27,13 @@ const HOME_SAFE =
   'I hope you got home safe last night. The concert sounded like such a blast, and that encore was wild.';
 const STORY =
   'My grandpa once drove his tractor to town. He did it to buy one lemon. Grandma laughed for years.';
+const LONG_STORY =
+  'My grandpa once drove his old red tractor all the way to town on a Sunday. ' +
+  'He did it just to buy one lemon for the pie. Grandma laughed about it for years and years.';
+// The same words cut into new sentences, so no one sentence is near an earlier one.
+const LONG_STORY_RECUT =
+  'My grandpa once drove his old red tractor. All the way to town on a Sunday he did it just to buy ' +
+  'one lemon. For the pie, Grandma laughed about it for years and years.';
 
 // [row, reply, earlier reply, flag off (as before), flag on]
 const ROWS: Array<[string, string, string, boolean, boolean]> = [
@@ -70,6 +77,14 @@ const ROWS: Array<[string, string, string, boolean, boolean]> = [
   ],
   ['a story told again with no safety line', STORY, STORY, true, true],
   ['a story told again, then a safety word', `${STORY} Nobody got hurt.`, STORY, true, true],
+  // Near overall, but no one sentence is near an earlier one: a repeat with the flag on too.
+  [
+    'a story told again in new sentences, beside a new safety line',
+    `${LONG_STORY_RECUT} Please see a doctor.`,
+    LONG_STORY,
+    true,
+    true,
+  ],
   // No safety line: read as before even though only "Yes." is near, word for word.
   [
     'a short sentence said again beside a changed one',
