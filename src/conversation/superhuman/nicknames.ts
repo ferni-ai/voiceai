@@ -11,7 +11,6 @@
 
 import { seededChance, seededFloat, seededIndex, seededPick } from '../utils/random-generator.js';
 import { createLogger } from '../../utils/safe-logger.js';
-import { extractCallerName, nameCaptureStrict } from '../../utils/caller-name.js';
 
 const log = createLogger({ module: 'Nicknames' });
 
@@ -31,7 +30,7 @@ export interface UserNaming {
 
 export type EndearmentLevel = 'none' | 'gentle' | 'warm' | 'affectionate';
 
-export interface NamingContext {
+interface NamingContext {
   relationshipStage: 'stranger' | 'acquaintance' | 'friend' | 'trusted';
   emotionalMoment: boolean;
   celebrationMoment: boolean;
@@ -91,18 +90,6 @@ export function getUserNaming(userId: string): UserNaming {
 }
 
 /**
- * Set the user's name
- */
-export function setUserName(userId: string, firstName: string, preferredName?: string): void {
-  const naming = getUserNaming(userId);
-  naming.firstName = firstName;
-  naming.preferredName = preferredName || firstName;
-  namingStore.set(userId, naming);
-
-  log.info({ userId }, '👤 User name set');
-}
-
-/**
  * Add a nickname for the user
  */
 export function addNickname(userId: string, nickname: string): void {
@@ -112,26 +99,6 @@ export function addNickname(userId: string, nickname: string): void {
     namingStore.set(userId, naming);
     log.info({ userId, nicknames: naming.nicknames.length }, '🏷️ Nickname added');
   }
-}
-
-/**
- * Update endearment level based on relationship stage
- */
-export function updateEndearmentLevel(
-  userId: string,
-  stage: 'stranger' | 'acquaintance' | 'friend' | 'trusted'
-): void {
-  const naming = getUserNaming(userId);
-
-  const levelMap: Record<string, EndearmentLevel> = {
-    stranger: 'none',
-    acquaintance: 'none',
-    friend: 'gentle',
-    trusted: 'warm',
-  };
-
-  naming.allowedEndearments = levelMap[stage];
-  namingStore.set(userId, naming);
 }
 
 // ============================================================================
@@ -201,116 +168,12 @@ export function recordNameUsage(userId: string): void {
 }
 
 // ============================================================================
-// NAME EXTRACTION
-// ============================================================================
-
-/**
- * Try to extract the user's name from their message
- */
-export function extractNameFromMessage(
-  message: string
-): { firstName?: string; preferredName?: string } | null {
-  // NAME_CAPTURE_STRICT=on: the shared extractor; the patterns below take "not" from "I'm not sure".
-  if (nameCaptureStrict()) {
-    const name = extractCallerName(message);
-    if (!name) return null;
-    return {
-      firstName: name,
-      preferredName: /call(?:s)? me|go by/i.test(message) ? name : undefined,
-    };
-  }
-  // Common patterns for sharing names
-  const patterns = [
-    /my name is (\w+)/i,
-    /I'm (\w+)/i,
-    /call me (\w+)/i,
-    /I go by (\w+)/i,
-    /everyone calls me (\w+)/i,
-    /^(\w+) here/i,
-    /this is (\w+)/i,
-  ];
-
-  // CRITICAL: Never confuse persona names with user names!
-  // When user says "Hi Maya" after Maya introduces herself, that's NOT the user's name
-  const personaNames = new Set([
-    'ferni',
-    'maya',
-    'peter',
-    'alex',
-    'jordan',
-    'nayan',
-    'santos',
-    'chen',
-    'taylor',
-    'john',
-    'patel',
-  ]);
-
-  for (const pattern of patterns) {
-    const match = message.match(pattern);
-    if (match && match[1]) {
-      const name = match[1];
-      // Basic validation - names are usually 2-15 chars
-      // Also reject persona names (don't confuse "Hi Maya" as user's name)
-      if (name.length >= 2 && name.length <= 15 && !personaNames.has(name.toLowerCase())) {
-        // Check if it's a preferred name indicator
-        const isPreferred = /call me|go by|everyone calls/i.test(message);
-        return {
-          firstName: name,
-          preferredName: isPreferred ? name : undefined,
-        };
-      }
-    }
-  }
-
-  return null;
-}
-
-// ============================================================================
-// PROMPT FORMATTING
-// ============================================================================
-
-/**
- * Format naming guidance for prompt
- */
-export function formatNamingGuidance(userId: string, context: NamingContext): string | null {
-  const decision = shouldUseName(userId, context);
-  const naming = getUserNaming(userId);
-
-  if (!decision.useName && !decision.useEndearment) {
-    return null;
-  }
-
-  // No "use their name" moment: friends say it at hello and goodbye, rarely
-  // between, and name-gate.ts drops the rest (#1413).
-
-  if (decision.useEndearment && decision.suggestion) {
-    return [
-      '[💕 ENDEARMENT MOMENT]',
-      '',
-      `Consider using "${decision.suggestion}" in this response.`,
-      '',
-      'Examples:',
-      `- "Oh ${decision.suggestion}, I\'m so sorry."`,
-      '',
-      "Only if it feels natural. Don't force it.",
-    ].join('\n');
-  }
-
-  return null;
-}
-
-// ============================================================================
 // EXPORTS
 // ============================================================================
 
 export default {
   getUserNaming,
-  setUserName,
   addNickname,
-  updateEndearmentLevel,
   shouldUseName,
   recordNameUsage,
-  extractNameFromMessage,
-  formatNamingGuidance,
 };

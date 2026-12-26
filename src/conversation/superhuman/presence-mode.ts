@@ -49,7 +49,7 @@ export interface PresenceDecision {
   openers: string[];
 }
 
-export interface PresenceContext {
+interface PresenceContext {
   /** User's message */
   message: string;
 

@@ -503,14 +503,6 @@ export async function cleanupContextBuilderSession(sessionId: string): Promise<v
     /* module not loaded */
   }
 
-  // Clear conversational superpowers session state
-  try {
-    const { clearSuperpowersSession } = await import('./superhuman/conversational-superpowers.js');
-    clearSuperpowersSession(sessionId);
-  } catch {
-    /* module not loaded */
-  }
-
   // Clear superhuman insights session state
   try {
     const { clearSuperhumanInsightsSession } = await import('./superhuman/superhuman-insights.js');
@@ -542,15 +534,6 @@ export async function cleanupAllContextBuilderSessions(): Promise<void> {
     const { clearAllDeepUnderstandingSessions } =
       await import('./intelligence/deep-understanding.js');
     clearAllDeepUnderstandingSessions();
-  } catch {
-    /* module not loaded */
-  }
-
-  // Clear all conversational superpowers sessions
-  try {
-    const { clearAllSuperpowersSessions } =
-      await import('./superhuman/conversational-superpowers.js');
-    clearAllSuperpowersSessions();
   } catch {
     /* module not loaded */
   }
