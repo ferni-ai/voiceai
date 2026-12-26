@@ -35,7 +35,8 @@ import { OpenerGate } from '../opener-gate.js';
 
 const WORDS = "I hope I don't wake up tomorrow"; // the patterns guide these
 const CALM = 'long day at work'; // only the classifier finds a crisis here
-const GUIDANCE = buildCrisisGuidance(detectCrisis(WORDS));
+/** The guidance under the flags each describe stubs, so a flag that adds lines is read too. */
+const guidance = (): string => buildCrisisGuidance(detectCrisis(WORDS));
 const CLASSIFIER_GUIDANCE = /^\[CRITICAL - USER SAFETY\]/;
 const NOTE = '[Recalled] They walk their dog by the lake on Sundays.';
 const NOTE_2 = '[Stage] Keep the pace slow.';
@@ -192,7 +193,7 @@ describe.each(FLAG_SETS)('crisis guidance is the last thing read, with %s', (_, 
     async (shape) => {
       const requests = await sent(request(shape));
       expect(requests).toHaveLength(1);
-      await expectGuidanceLast(requests[0], GUIDANCE);
+      await expectGuidanceLast(requests[0], guidance());
       expect(readOrder(requests[0] as llm.ChatContext).join('\n')).toContain(NOTE);
     }
   );
@@ -224,7 +225,7 @@ describe.each(FLAG_SETS)('crisis guidance is the last thing read, with %s', (_, 
     async (shape) => {
       const requests = await sent(request(shape));
       expect(requests).toHaveLength(1);
-      await expectGuidanceLast(requests[0], GUIDANCE);
+      await expectGuidanceLast(requests[0], guidance());
     }
   );
 
@@ -242,7 +243,7 @@ describe.each(FLAG_SETS)('crisis guidance is the last thing read, with %s', (_, 
   it('C4: the explicit-cache view of the request also ends on the guidance', async () => {
     const [recorded] = await sent(request('system note'));
     const cached = buildCachedChatContext(recorded as llm.ChatContext, 1, 'x');
-    expect(readOrder(cached).at(-1)).toBe(`\n\n(${GUIDANCE})`);
+    expect(readOrder(cached).at(-1)).toBe(`\n\n(${guidance()})`);
     expect(cached.items.at(-1)).toMatchObject({ type: 'message', role: 'user' });
   });
 
@@ -284,6 +285,6 @@ describe('C1b: a note added to turnCtx in onUserTurnCompleted', () => {
     expect(turnCtx.items.at(-1)).toMatchObject({ role: 'system' }); // the note trails the words
     const requests = await sent(turnCtx, agent);
     expect(requests).toHaveLength(1);
-    await expectGuidanceLast(requests[0], GUIDANCE);
+    await expectGuidanceLast(requests[0], guidance());
   });
 });
