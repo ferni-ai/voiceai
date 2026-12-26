@@ -2,7 +2,7 @@
  * AUTO-GENERATED FILE - DO NOT EDIT
  *
  * Generated from: tool-tiers.json
- * Generated at: 2026-03-01T17:46:10.530Z
+ * Generated at: 2026-12-25T20:49:46.842Z
  * Generator: scripts/generate-tool-tiers.js
  *
  * This file is imported directly - NO JSON parsing at runtime!
@@ -411,16 +411,13 @@ export function computeTextEmbedding(text: string): number[] {
   return vector;
 }
 
-/**
- * Cosine similarity between two vectors.
- * Runs in microseconds.
- */
-export function cosineSimilarity(a: readonly number[], b: readonly number[]): number {
+/** Dot product of two unit vectors (equal to their cosine, since both embeddings are normalised). */
+function dotOfUnitVectors(a: readonly number[], b: readonly number[]): number {
   let dot = 0;
   for (let i = 0; i < a.length && i < b.length; i++) {
     dot += a[i] * b[i];
   }
-  return dot; // Already normalized, so dot product = cosine similarity
+  return dot;
 }
 
 /**
@@ -436,7 +433,7 @@ export function predictSemantic(text: string, threshold = 0.3): Array<{ rule: Pr
   const matches: Array<{ rule: PredictiveRule; similarity: number }> = [];
 
   for (const rule of PREDICTIVE_RULES) {
-    const similarity = cosineSimilarity(inputEmbedding, rule.embedding);
+    const similarity = dotOfUnitVectors(inputEmbedding, rule.embedding);
     if (similarity >= threshold) {
       matches.push({ rule, similarity });
     }
