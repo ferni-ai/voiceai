@@ -251,6 +251,7 @@ describe('a yes the server sends, on a call that noted crisis risk, places nothi
     // with no offer to try again on this call.
     const notes = call.notes.join('\n');
     expect(notes).toContain(HELD);
+    expect(notes).toContain('call or text 988');
     expect(notes).not.toMatch(/try again/i);
   });
 
