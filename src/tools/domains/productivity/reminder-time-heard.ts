@@ -112,6 +112,60 @@ function neededWords(when: string): string[] {
   return timeWords(when).filter((w) => !MAY_ADD.has(w) && w !== '0');
 }
 
+const ORDINALS: Record<string, number> = {
+  // Not "first" ("first thing tomorrow" names no 1) or "second" ("in a second").
+  third: 3,
+  fourth: 4,
+  fifth: 5,
+  sixth: 6,
+  seventh: 7,
+  eighth: 8,
+  ninth: 9,
+  tenth: 10,
+  eleventh: 11,
+  twelfth: 12,
+  thirteenth: 13,
+  fourteenth: 14,
+  fifteenth: 15,
+  sixteenth: 16,
+  seventeenth: 17,
+  eighteenth: 18,
+  nineteenth: 19,
+  twentieth: 20,
+  thirtieth: 30,
+};
+const ORDINAL_WORD = new RegExp(`\\b(${Object.keys(ORDINALS).join('|')})\\b`, 'gi');
+
+/** An hour said as a digit or a word ("5", "five"), or undefined. */
+function spokenHour(word: string): number | undefined {
+  const hour = /^\d{1,2}$/.test(word) ? Number(word) : NUMBERS[word];
+  return hour !== undefined && hour >= 1 && hour <= 12 ? hour : undefined;
+}
+
+/**
+ * REMINDER_ASK_FOR_TIME: spoken clock forms rewritten as the digits a written time uses, so
+ * "half past five" matches "5:30" and "the fifth" matches "the 5th". Each rewrite says the same
+ * time in other words; none adds a number the caller didn't say. A day of the month becomes one
+ * word ("day5"), so "the fifth" never passes for "5 PM". "From now" is dropped, as "in" already
+ * is ("20 minutes from now" is "in 20 minutes"). Case is kept, so an ISO time still reads as one.
+ */
+export function spokenTimeForms(text: string): string {
+  const at =
+    (minute: string, shift = 0) =>
+    (whole: string, word: string) => {
+      const hour = spokenHour(word.toLowerCase());
+      if (hour === undefined) return whole;
+      return `${((hour + shift + 11) % 12) + 1} ${minute}`;
+    };
+  return text
+    .replace(/\bhalf past (\w+)/gi, at('30'))
+    .replace(/\bquarter past (\w+)/gi, at('15'))
+    .replace(/\bquarter (?:to|till|til|of) (\w+)/gi, at('45', -1))
+    .replace(/\b(\d{1,2})(?:st|nd|rd|th)\b/gi, 'day$1')
+    .replace(ORDINAL_WORD, (word) => `day${ORDINALS[word.toLowerCase()]}`)
+    .replace(/\bfrom now\b/gi, ' ');
+}
+
 /** Whether every time word in `when` is in `callerText`. An empty `when` was never said. */
 export function callerSaidTime(when: string | undefined, callerText: string): boolean {
   const needed = when ? neededWords(when) : [];
@@ -150,7 +204,10 @@ export function holdUnsaidReminderTime(
   if (!when?.trim()) return ASK_WHEN;
   const callerText = recentCallerText(runCtx);
   if (callerText === null) return null;
-  return callerSaidTime(when, callerText) ? null : ASK_WHEN;
+  const said = flagOn('REMINDER_ASK_FOR_TIME', env)
+    ? callerSaidTime(spokenTimeForms(when), spokenTimeForms(callerText))
+    : callerSaidTime(when, callerText);
+  return said ? null : ASK_WHEN;
 }
 
 // ============================================================================

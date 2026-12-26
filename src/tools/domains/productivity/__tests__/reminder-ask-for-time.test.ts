@@ -1,0 +1,292 @@
+/**
+ * REMINDER_ASK_FOR_TIME (#3958): a reminder asked for without a time is held for the call, Ferni
+ * asks when, and the caller's answer completes it. Never saved without a time the caller said.
+ *
+ * Prod, 30 days to 2026-12-26: setReminder ran 7 times and saved nothing; 5 of those had no time
+ * and the request was dropped.
+ */
+process.env.TZ = 'UTC';
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const store = vi.hoisted(() => ({ reminders: [] as Array<Record<string, unknown>> }));
+
+vi.mock('../../../../utils/safe-logger.js', () => {
+  const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+  return {
+    getLogger: () => ({ ...logger, child: vi.fn(() => logger) }),
+    createLogger: () => ({ ...logger, child: vi.fn(() => logger) }),
+  };
+});
+vi.mock('@livekit/agents', () => ({
+  llm: { tool: vi.fn((config) => config) },
+  log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+}));
+vi.mock('../../../../services/scheduling/reminder-scheduler.js', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('../../../../services/scheduling/reminder-scheduler.js')
+  >()),
+  createReminder: vi.fn(async (params: Record<string, unknown>) => {
+    store.reminders.push(params);
+    return { id: `rem-test-${store.reminders.length}`, ...params };
+  }),
+  cancelReminder: vi.fn(async () => true),
+}));
+vi.mock('../../../../services/superhuman/semantic-intelligence/promise-keeper.js', () => ({
+  recordReminderPromise: vi.fn(async () => {}),
+}));
+vi.mock('../../../../services/outreach/user-reach.js', () => ({ userReach: vi.fn() }));
+vi.mock('../../../../config/assistant-actions-flag.js', () => ({
+  isAssistantActionsReal: () => false,
+}));
+
+import type { ToolContext } from '../../../registry/types.js';
+import { reminderTools } from '../reminders.js';
+import { ASK_WHEN, callerSaidTime, spokenTimeForms } from '../reminder-time-heard.js';
+import { ASK_WHAT, HELD_FOR_MS, askForTime, heldReminder } from '../reminder-ask-for-time.js';
+
+// Tuesday 2026-10-20 14:40 in UTC.
+const NOW = new Date('2026-10-20T14:40:00Z');
+
+type Exec = {
+  parameters: { safeParse: (v: unknown) => { success: boolean } };
+  execute: (args: Record<string, unknown>, opts?: unknown) => Promise<string>;
+};
+
+/** A live call whose chat history holds these turns; `said` appends a caller turn. */
+function call(...turns: Array<[role: 'user' | 'assistant', text: string]>) {
+  const items = turns.map(([role, text]) => ({ type: 'message', role, textContent: text }));
+  const opts = { ctx: { session: { history: { items } } } };
+  return {
+    opts,
+    said: (text: string) => items.push({ type: 'message', role: 'user', textContent: text }),
+    ferni: (text: string) => items.push({ type: 'message', role: 'assistant', textContent: text }),
+  };
+}
+
+function setReminder(): Exec {
+  const ctx = { userId: 'test-user-3958', agentId: 'ferni' } as ToolContext;
+  return reminderTools.find((d) => d.id === 'setReminder')!.create(ctx) as unknown as Exec;
+}
+
+/** The caller's words and the model's `when`, checked as the gate checks them with the flag on. */
+const saidOn = (when: string, caller: string) =>
+  callerSaidTime(spokenTimeForms(when), spokenTimeForms(caller));
+
+describe('REMINDER_ASK_FOR_TIME on', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
+    process.env.REMINDER_TIME_FROM_CALLER = 'on';
+    process.env.REMINDER_ASK_FOR_TIME = 'on';
+    store.reminders.length = 0;
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    delete process.env.REMINDER_TIME_FROM_CALLER;
+    delete process.env.REMINDER_ASK_FOR_TIME;
+  });
+
+  it('no time: holds the reminder, saves nothing, and has Ferni ask when', async () => {
+    const { opts } = call(['user', 'Remind me to call the dentist']);
+
+    const said = await setReminder().execute({ message: 'call the dentist' }, opts);
+
+    expect(said).toBe(askForTime('call the dentist'));
+    expect(said).toMatch(/Your next words to them: ask when/);
+    expect(store.reminders).toHaveLength(0);
+    expect(heldReminder(opts.ctx)?.message).toBe('call the dentist');
+  });
+
+  it("the caller's answer with just a time completes the held reminder", async () => {
+    const tool = setReminder();
+    const { opts, said, ferni } = call(['user', 'Remind me to call the dentist']);
+    await tool.execute({ message: 'call the dentist' }, opts);
+    ferni('Sure, when should I remind you?');
+    said('At five');
+
+    const reply = await tool.execute({ when: '5 PM' }, opts);
+
+    expect(reply).toMatch(/^Saved: .*"call the dentist"/);
+    expect(store.reminders).toHaveLength(1);
+    expect(store.reminders[0].message).toBe('call the dentist');
+    expect((store.reminders[0].scheduledFor as Date).toISOString()).toBe(
+      '2026-10-20T17:00:00.000Z'
+    );
+    expect(heldReminder(opts.ctx)).toBeUndefined();
+  });
+
+  it('the same task said again with a time completes the held one, in its first words', async () => {
+    const tool = setReminder();
+    const { opts, said } = call(['user', 'Remind me to call the dentist']);
+    await tool.execute({ message: 'call the dentist' }, opts);
+    said('Call the dentist in 20 minutes');
+
+    const reply = await tool.execute({ message: 'Call the dentist.', when: 'in 20 minutes' }, opts);
+
+    expect(reply).toMatch(/^Saved:/);
+    expect(store.reminders).toHaveLength(1);
+    expect(store.reminders[0].message).toBe('call the dentist');
+    expect(heldReminder(opts.ctx)).toBeUndefined();
+  });
+
+  it('a time the caller never said is not saved: it stays held and Ferni asks again', async () => {
+    const tool = setReminder();
+    const { opts, said } = call(['user', 'Remind me to call the dentist']);
+    await tool.execute({ message: 'call the dentist' }, opts);
+    said('Tomorrow morning');
+
+    const reply = await tool.execute({ when: 'tomorrow at 9am' }, opts);
+
+    expect(reply).toBe(askForTime('call the dentist'));
+    expect(store.reminders).toHaveLength(0);
+    expect(heldReminder(opts.ctx)?.message).toBe('call the dentist');
+  });
+
+  it('a time with nothing held and no task asks what to remind them about', async () => {
+    const { opts } = call(['user', 'At five']);
+
+    const reply = await setReminder().execute({ when: '5 PM' }, opts);
+
+    expect(reply).toBe(ASK_WHAT);
+    expect(store.reminders).toHaveLength(0);
+  });
+
+  it('a different task with a time is its own reminder; the held one stays held', async () => {
+    const tool = setReminder();
+    const { opts, said } = call(['user', 'Remind me to call the dentist']);
+    await tool.execute({ message: 'call the dentist' }, opts);
+    said('Also remind me to water the plants at 6pm');
+
+    const reply = await tool.execute({ message: 'water the plants', when: '6pm' }, opts);
+
+    expect(reply).toMatch(/^Saved: .*"water the plants"/);
+    expect(store.reminders.map((r) => r.message)).toEqual(['water the plants']);
+  });
+
+  it('a held reminder is for its own call only', async () => {
+    const tool = setReminder();
+    const first = call(['user', 'Remind me to call the dentist']);
+    await tool.execute({ message: 'call the dentist' }, first.opts);
+    const other = call(['user', 'At five']);
+
+    const reply = await tool.execute({ when: '5 PM' }, other.opts);
+
+    expect(reply).toBe(ASK_WHAT);
+    expect(store.reminders).toHaveLength(0);
+  });
+
+  it('a held reminder lapses after HELD_FOR_MS', async () => {
+    const tool = setReminder();
+    const { opts, said } = call(['user', 'Remind me to call the dentist']);
+    await tool.execute({ message: 'call the dentist' }, opts);
+    vi.setSystemTime(NOW.getTime() + HELD_FOR_MS + 1);
+    said('At five');
+
+    const reply = await tool.execute({ when: '5 PM' }, opts);
+
+    expect(reply).toBe(ASK_WHAT);
+    expect(store.reminders).toHaveLength(0);
+  });
+
+  it('without a live chat history nothing is held: the old ask stands', async () => {
+    const reply = await setReminder().execute({ message: 'call the dentist' }, { ctx: {} });
+
+    expect(reply).toBe(ASK_WHEN);
+    expect(store.reminders).toHaveLength(0);
+  });
+
+  it('the held delivery method carries to the completing call, but never an address', async () => {
+    const tool = setReminder();
+    const { opts, said } = call(['user', 'Email me a reminder to call the dentist']);
+    await tool.execute({ message: 'call the dentist', deliveryMethod: 'email' }, opts);
+    said('At five');
+
+    const reply = await tool.execute({ when: '5 PM' }, opts);
+
+    // Email with no address: it asks for one, and that address goes through its own yes.
+    expect(reply).toMatch(/I need a email address/);
+    expect(store.reminders).toHaveLength(0);
+  });
+
+  it('message may be left out of the call', () => {
+    expect(setReminder().parameters.safeParse({ when: '5 PM' }).success).toBe(true);
+  });
+
+  it.each([
+    ['5:30', 'half past five'],
+    ['5:45 PM', 'quarter to six'],
+    ['9:15', 'quarter past nine'],
+    ['12:45', 'quarter to one'],
+    ['the 5th', 'on the fifth'],
+    ['December 3rd at 2pm', 'december third at two'],
+    ['20 minutes from now', 'in 20 minutes'],
+    ['in 2 hours', 'two hours from now'],
+    ['5 PM', 'at five'],
+    ['17:00', '5 pm'],
+    ['2026-10-20T17:00:00', 'at five'],
+  ])('spoken: "%s" was said as "%s"', (when, caller) => {
+    expect(saidOn(when, caller)).toBe(true);
+  });
+
+  it.each([
+    ['tomorrow at 9am', 'tomorrow morning'],
+    ['5 PM', 'on the fifth'],
+    ['5:30', 'at five'],
+    ['5:45', 'quarter past five'],
+    ['the 5th', 'at five'],
+    ['7 AM tomorrow', 'at 7 in the morning'],
+  ])('never invented: "%s" was not said as "%s"', (when, caller) => {
+    expect(saidOn(when, caller)).toBe(false);
+  });
+
+  it('a spoken form completes the held reminder end to end', async () => {
+    const tool = setReminder();
+    const { opts, said } = call(['user', 'Remind me to call the dentist']);
+    await tool.execute({ message: 'call the dentist' }, opts);
+    said('Half past five');
+
+    const reply = await tool.execute({ when: '5:30 PM' }, opts);
+
+    expect(reply).toMatch(/^Saved:/);
+    expect((store.reminders[0].scheduledFor as Date).toISOString()).toBe(
+      '2026-10-20T17:30:00.000Z'
+    );
+  });
+});
+
+describe('REMINDER_ASK_FOR_TIME off', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
+    process.env.REMINDER_TIME_FROM_CALLER = 'on';
+    store.reminders.length = 0;
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    delete process.env.REMINDER_TIME_FROM_CALLER;
+  });
+
+  it('no time: the old ask, nothing held', async () => {
+    const { opts } = call(['user', 'Remind me to call the dentist']);
+
+    const reply = await setReminder().execute({ message: 'call the dentist' }, opts);
+
+    expect(reply).toBe(ASK_WHEN);
+    expect(heldReminder(opts.ctx)).toBeUndefined();
+  });
+
+  it('a later time alone is still refused for want of a task', () => {
+    expect(setReminder().parameters.safeParse({ when: '5 PM' }).success).toBe(false);
+  });
+
+  it('spoken forms are matched as before', async () => {
+    const { opts } = call(['user', 'Remind me to call the dentist at half past five']);
+
+    const reply = await setReminder().execute(
+      { message: 'call the dentist', when: '5:30 PM' },
+      opts
+    );
+
+    expect(reply).toBe(ASK_WHEN);
+    expect(store.reminders).toHaveLength(0);
+  });
+});

@@ -39,8 +39,18 @@ import {
   rememberReminderSet,
   reminderTimeFromCallerOn,
 } from './reminder-time-heard.js';
+import {
+  holdForTime,
+  releaseHeld,
+  reminderAskForTimeOn,
+  reminderToSet,
+} from './reminder-ask-for-time.js';
 
 const log = getLogger();
+
+/** REMINDER_ASK_FOR_TIME: how the model completes a held reminder. */
+const HELD_TASK_TEXT =
+  'Leave it out when they are only giving the time for a reminder you asked them when about.';
 
 /** Shared `llm.tool` factory for productivity-domain tool modules (keeps vendor SDK edge localized). */
 export const buildProductivityTool = llm.tool;
@@ -149,14 +159,17 @@ const setReminderDef: ToolDefinition = {
   create: (ctx: ToolContext): Tool => {
     // REMINDER_TIME_FROM_CALLER: `when` is the caller's own words, or left out (#2289).
     const heard = reminderTimeFromCallerOn();
+    // REMINDER_ASK_FOR_TIME: a reminder without a time is held while Ferni asks when (#3958).
+    const asking = reminderAskForTimeOn();
+    const task = z
+      .string()
+      .describe(
+        'What to remind the user about (e.g., "call mom", "take medication", "check the oven")'
+      );
     return llm.tool({
       description: heard ? `${SET_REMINDER_TEXT} ${CALLER_TIME_TEXT}` : SET_REMINDER_TEXT,
       parameters: z.object({
-        message: z
-          .string()
-          .describe(
-            'What to remind the user about (e.g., "call mom", "take medication", "check the oven")'
-          ),
+        message: asking ? task.optional().describe(`${task.description} ${HELD_TASK_TEXT}`) : task,
         when: heard
           ? z.string().optional().describe(`${WHEN_TEXT}, ${WHEN_HEARD_TEXT}`)
           : z.string().describe(WHEN_TEXT),
@@ -172,19 +185,24 @@ const setReminderDef: ToolDefinition = {
           .describe('Phone number or email for delivery. Only needed for sms/email.'),
       }),
       execute: async (params, opts?: { ctx?: unknown }) => {
-        const { message, when: asked, deliveryMethod = 'voice_message', deliveryAddress } = params;
+        const runCtx = opts?.ctx;
+        const set = asking ? reminderToSet(params, runCtx) : params;
+        if (typeof set === 'string') return set;
+        const message = set.message ?? '';
+        const { when: asked, deliveryAddress } = params;
+        const deliveryMethod = set.deliveryMethod ?? 'voice_message';
         log.info(
           { userId: ctx.userId, ...lengthsOf({ message, when: asked }), deliveryMethod },
           'Setting reminder'
         );
 
-        const unsaid = holdUnsaidReminderTime(asked, opts?.ctx);
+        const unsaid = holdUnsaidReminderTime(asked, runCtx);
         if (unsaid) {
           log.info(
             { userId: ctx.userId, ...lengthsOf({ when: asked }) },
             'Reminder time not said by caller'
           );
-          return unsaid;
+          return holdForTime(runCtx, { message, deliveryMethod: set.deliveryMethod }) ?? unsaid;
         }
         const when = asked ?? '';
 
@@ -247,11 +265,12 @@ const setReminderDef: ToolDefinition = {
           log.error({ error: String(error), userId: ctx.userId }, 'Failed to create reminder');
           return REMINDER_NOT_SAVED;
         }
+        releaseHeld(runCtx);
         const moved = await afterReminderSaved(
           ctx,
           reminder,
           { message, scheduledFor, zone },
-          opts?.ctx
+          runCtx
         );
 
         // Read back exactly what was stored: the user's local time, one
