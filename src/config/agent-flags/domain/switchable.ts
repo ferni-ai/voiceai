@@ -103,6 +103,7 @@ const VALUE_OVERRIDES: Readonly<Record<string, readonly FlagValue[]>> = Object.f
   SELF_VOICE_GATE: OFF_SHADOW, // self-voice-gate/session-gate.ts
   SEMANTIC_RECALL: ON_OFF, // semantic-recall.ts, === 'on'
   SESSION_OWN_VOICE: ON_OFF, // spoken-voice.ts, === 'on'
+  SEXUAL_READ_ADULT_CLASSES: ON_OFF, // sexual-boundary.ts, trimmed lower case === 'on'
   SILENT_CALL_SKIP_PROFILE: ON_OFF, // silent-call.ts, === 'on'
   STREAK_FROM_SUMMARIES: ON_OFF, // conversation-days.ts, === 'on'
   THEORY_OF_MIND: ON_OFF, // theory-of-mind/after-call.ts, === 'on'
