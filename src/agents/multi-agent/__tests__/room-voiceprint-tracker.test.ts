@@ -6,9 +6,19 @@
 import { setImmediate } from 'node:timers';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+interface FakeEmbedding {
+  readonly vector: Float32Array;
+  readonly method: 'dsp';
+  readonly confidence: number;
+  readonly timestamp: Date;
+}
+const embeddings = vi.hoisted(() => ({
+  extract: vi.fn(async (_audio: Float32Array): Promise<FakeEmbedding | null> => null),
+  compare: vi.fn(async (_a: FakeEmbedding, _b: FakeEmbedding): Promise<number> => 0),
+}));
 vi.mock('../../../services/voice-memory-enhanced.js', () => ({
-  extractSpeakerEmbedding: vi.fn(async () => null),
-  compareSpeakerEmbeddings: vi.fn(async () => 0),
+  extractSpeakerEmbedding: embeddings.extract,
+  compareSpeakerEmbeddings: embeddings.compare,
 }));
 vi.mock('../../../services/voice/voice-household.js', () => ({
   identifyHouseholdSpeaker: vi.fn(async () => null),
@@ -44,10 +54,6 @@ import {
   isVoiceprintNonOwnerActive,
 } from '../room-voiceprint-tracker.js';
 import { loadPersistedHouseholdGallery } from '../voiceprint-sync.js';
-import {
-  compareSpeakerEmbeddings,
-  extractSpeakerEmbedding,
-} from '../../../services/voice-memory-enhanced.js';
 
 const CALLER_HZ = 150;
 const FERNI_HZ = 200;
@@ -72,10 +78,10 @@ interface CallSession {
   agentState: string;
 }
 
-function tone(hz: number, samples = 320): Int16Array {
+function tone(hz: number, samples = 320, sampleRate = 16000): Int16Array {
   const out = new Int16Array(samples);
   for (let i = 0; i < samples; i++)
-    out[i] = Math.round(Math.sin((2 * Math.PI * hz * i) / 16000) * 8000);
+    out[i] = Math.round(Math.sin((2 * Math.PI * hz * i) / sampleRate) * 8000);
   return out;
 }
 
@@ -177,32 +183,36 @@ function install(
  * A call for an owner whose saved voiceprint is CALLER_HZ. The fake embedding is the most
  * common tone in the audio it is given, so a match shows whose audio identification read.
  */
-async function installWithOwnerPrint(sessionId: string): Promise<CallSession> {
-  const toneEmbedding = (hz: number) => ({
+async function installWithOwnerPrint(
+  sessionId: string,
+  diarizerFrames: readonly Frame[] = [ONE_VOICE]
+): Promise<CallSession> {
+  const toneEmbedding = (hz: number): FakeEmbedding => ({
     vector: Float32Array.of(hz),
-    method: 'dsp' as const,
+    method: 'dsp',
     confidence: 0.9,
     timestamp: new Date(0),
   });
   vi.mocked(loadPersistedHouseholdGallery).mockImplementation(async () => [
     { name: 'Owner', embedding: toneEmbedding(CALLER_HZ), isOwner: true },
   ]);
-  vi.mocked(extractSpeakerEmbedding).mockImplementation(async (audio) => {
+  embeddings.extract.mockImplementation(async (audio) => {
     const counts = new Map<number, number>();
     for (const hz of chunkTones(audio)) counts.set(hz, (counts.get(hz) ?? 0) + 1);
     const [top] = [...counts].sort((a, b) => b[1] - a[1]);
     return top ? toneEmbedding(top[0]) : null;
   });
-  vi.mocked(compareSpeakerEmbeddings).mockImplementation(async (a, b) =>
-    a.vector[0] === b.vector[0] ? 0.9 : 0.1
-  );
+  embeddings.compare.mockImplementation(async (a, b) => (a.vector[0] === b.vector[0] ? 0.9 : 0.1));
   detachers.push(() => {
     vi.mocked(loadPersistedHouseholdGallery).mockImplementation(async () => []);
-    vi.mocked(extractSpeakerEmbedding).mockImplementation(async () => null);
-    vi.mocked(compareSpeakerEmbeddings).mockImplementation(async () => 0);
+    embeddings.extract.mockReset();
+    embeddings.extract.mockImplementation(async () => null);
+    embeddings.compare.mockImplementation(async () => 0);
   });
   const session: CallSession = { agentState: 'listening' };
-  const tracker = tryCreateNativeMultiSpeakerTracker(scriptedDiarizer([ONE_VOICE], { count: 0 }));
+  const tracker = tryCreateNativeMultiSpeakerTracker(
+    scriptedDiarizer(diarizerFrames, { count: 0 })
+  );
   const detach = installRoomVoiceprintTracker(session, sessionId, 'owner-uid', ENV, tracker);
   if (!detach) throw new Error('tracker not installed');
   detachers.push(() => {
@@ -226,17 +236,19 @@ async function speak(
     /** The plane took the frame for Ferni's echo, not double-talk. */
     echo?: boolean;
     agent?: { audible: boolean };
+    sampleRate?: number;
   } = {}
 ): Promise<number> {
   session.agentState = opts.agentAudible === true ? 'speaking' : 'listening';
   if (opts.agent) opts.agent.audible = opts.agentAudible === true;
+  const sampleRate = opts.sampleRate ?? 16000;
   for (let t = 0; t < ms; t += 20) {
-    feedRoomVoiceprintFrame(session, tone(hz), {
+    feedRoomVoiceprintFrame(session, tone(hz, (sampleRate / 1000) * 20, sampleRate), {
       isSecondarySpeaker: opts.secondary ?? false,
       echoSuppressed: opts.echo === true,
       hasVoiceActivity: opts.voiced ?? true,
       frameDurationMs: 20,
-      sampleRate: 16000,
+      sampleRate,
       nowMs: t0 + t,
     });
     // eslint-disable-next-line no-await-in-loop -- each frame's deferred step runs before the next frame
@@ -559,5 +571,158 @@ describe('room voiceprint attribution around Ferni turns', () => {
     t = await speak(session, FERNI_HZ, 1000, t, { agentAudible: true });
     await speak(session, FERNI_HZ, 280, t);
     expect(isVoiceprintNonOwnerActive(sessionId)).toBe(true);
+  });
+});
+
+describe('room voiceprint attribution across voice segments', () => {
+  /** Ferni speaking: his echo reads as a second voice, and the plane takes it for echo. */
+  const FERNI_ECHO = { agentAudible: true, secondary: true, echo: true } as const;
+
+  it('a guest straight after the owner, with no Ferni turn between, is a non-owner', async () => {
+    const sessionId = 'sess-vp-owner-then-guest';
+    const session = await installWithOwnerPrint(sessionId);
+    let t = await speak(session, CALLER_HZ, 3000, 0);
+    t = await speak(session, GUEST_HZ, 700, t, { secondary: true });
+    expect(isVoiceprintNonOwnerActive(sessionId)).toBe(true);
+    expect(getActiveRoomSpeaker(sessionId)?.source).toBe('unrecognized_guest');
+    // Past 1 s the match reads only the guest's own audio.
+    await speak(session, GUEST_HZ, 800, t, { secondary: true });
+    expect(isVoiceprintNonOwnerActive(sessionId)).toBe(true);
+    expect(getActiveRoomSpeaker(sessionId)?.source).toBe('unrecognized_guest');
+  });
+
+  it('48 kHz input: the owner is matched as the owner', async () => {
+    const sessionId = 'sess-vp-48k-owner';
+    const session = await installWithOwnerPrint(sessionId);
+    const t = await speak(session, CALLER_HZ, 1000, 0, { voiced: false });
+    await speak(session, CALLER_HZ, 1200, t, { secondary: true, sampleRate: 48000 });
+    expect(getActiveRoomSpeaker(sessionId)?.source).toBe('owner_verified');
+  });
+
+  it('48 kHz input: a guest straight after the owner is a non-owner', async () => {
+    const sessionId = 'sess-vp-48k-owner-then-guest';
+    const session = await installWithOwnerPrint(sessionId);
+    const rate = { sampleRate: 48000 };
+    let t = await speak(session, CALLER_HZ, 3000, 0, rate);
+    t = await speak(session, GUEST_HZ, 700, t, { ...rate, secondary: true });
+    expect(isVoiceprintNonOwnerActive(sessionId)).toBe(true);
+    await speak(session, GUEST_HZ, 800, t, { ...rate, secondary: true });
+    expect(isVoiceprintNonOwnerActive(sessionId)).toBe(true);
+    expect(getActiveRoomSpeaker(sessionId)?.source).toBe('unrecognized_guest');
+  });
+
+  it('a pause ends the voice: a guest after the matched owner and a 400 ms gap is a non-owner', async () => {
+    const sessionId = 'sess-vp-gap-then-guest';
+    const session = await installWithOwnerPrint(sessionId);
+    let t = await speak(session, CALLER_HZ, 1000, 0, { voiced: false });
+    t = await speak(session, CALLER_HZ, 1500, t, { secondary: true });
+    expect(getActiveRoomSpeaker(sessionId)?.source).toBe('owner_verified');
+    t = await speak(session, CALLER_HZ, 400, t, { voiced: false });
+    await speak(session, GUEST_HZ, 700, t, { secondary: true });
+    expect(isVoiceprintNonOwnerActive(sessionId)).toBe(true);
+    expect(getActiveRoomSpeaker(sessionId)?.source).toBe('unrecognized_guest');
+  });
+
+  it('a new voice with over 1 s of its own audio, inside the match cooldown, is a non-owner', async () => {
+    const sessionId = 'sess-vp-new-voice-in-cooldown';
+    const session = await installWithOwnerPrint(sessionId);
+    let t = await speak(session, CALLER_HZ, 1000, 0, { voiced: false });
+    t = await speak(session, CALLER_HZ, 1500, t, { secondary: true });
+    expect(getActiveRoomSpeaker(sessionId)?.source).toBe('owner_verified');
+    t = await speak(session, CALLER_HZ, 400, t, { voiced: false });
+    // 1.2 s of the guest ends under 2.5 s after the owner's match: no new match can run yet.
+    await speak(session, GUEST_HZ, 1200, t, { secondary: true });
+    expect(isVoiceprintNonOwnerActive(sessionId)).toBe(true);
+    expect(getActiveRoomSpeaker(sessionId)?.source).toBe('unrecognized_guest');
+  });
+
+  it('a short pause inside one voice keeps its match', async () => {
+    const sessionId = 'sess-vp-short-pause';
+    const session = await installWithOwnerPrint(sessionId);
+    let t = await speak(session, CALLER_HZ, 1000, 0, { voiced: false });
+    t = await speak(session, CALLER_HZ, 1200, t, { secondary: true });
+    expect(getActiveRoomSpeaker(sessionId)?.source).toBe('owner_verified');
+    t = await speak(session, CALLER_HZ, 100, t, { voiced: false });
+    await speak(session, CALLER_HZ, 600, t, { secondary: true });
+    expect(getActiveRoomSpeaker(sessionId)?.source).toBe('owner_verified');
+  });
+
+  it('a pause resets the main-voice count: two short phrases do not make a guest the owner', async () => {
+    const sessionId = 'sess-vp-main-voice-pause';
+    const session = install(sessionId, scriptedDiarizer([ONE_VOICE], { count: 0 }));
+    let t = await speak(session, CALLER_HZ, 1000, 0, { voiced: false });
+    t = await speak(session, GUEST_HZ, 600, t, { secondary: true });
+    expect(isVoiceprintNonOwnerActive(sessionId)).toBe(true);
+    t = await speak(session, CALLER_HZ, 400, t);
+    t = await speak(session, CALLER_HZ, 400, t, { voiced: false });
+    await speak(session, CALLER_HZ, 400, t);
+    expect(isVoiceprintNonOwnerActive(sessionId)).toBe(true);
+  });
+
+  it('clearing the room cue does not carry an earlier owner match into a new voice', async () => {
+    const sessionId = 'sess-vp-room-clear-no-carry';
+    // Two steps hear a second voice (room cue on); the next step, in the guest's first
+    // frame after the pause, hears one voice and clears it.
+    const session = await installWithOwnerPrint(sessionId, [SECOND_VOICE, SECOND_VOICE, ONE_VOICE]);
+    let t = await speak(session, CALLER_HZ, 1000, 0, { voiced: false });
+    t = await speak(session, CALLER_HZ, 1200, t, { secondary: true });
+    expect(getActiveRoomSpeaker(sessionId)?.source).toBe('owner_verified');
+    t = await speak(session, CALLER_HZ, 400, t, { voiced: false });
+    await speak(session, GUEST_HZ, 700, t, { secondary: true });
+    expect(isVoiceprintNonOwnerActive(sessionId)).toBe(true);
+    expect(getActiveRoomSpeaker(sessionId)?.source).toBe('unrecognized_guest');
+  });
+
+  it('an owner match still in flight across a pause is dropped', async () => {
+    const sessionId = 'sess-vp-stale-match-pause';
+    const session = await installWithOwnerPrint(sessionId);
+    const extract = embeddings.extract.getMockImplementation();
+    if (!extract) throw new Error('no embedding fake');
+    let release = (): void => undefined;
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    embeddings.extract.mockImplementationOnce(async (audio) => {
+      await released;
+      return extract(audio);
+    });
+    let t = await speak(session, CALLER_HZ, 1000, 0, { voiced: false });
+    t = await speak(session, CALLER_HZ, 1000, t, { secondary: true });
+    t = await speak(session, CALLER_HZ, 400, t, { voiced: false });
+    // Under 700 ms of the main voice after the pause: not yet the owner by voice length.
+    await speak(session, GUEST_HZ, 300, t);
+    release();
+    await settle();
+    await settle();
+    expect(isVoiceprintNonOwnerActive(sessionId)).toBe(true);
+    expect(getActiveRoomSpeaker(sessionId)?.source).toBe('unrecognized_guest');
+  });
+
+  it('an owner match still in flight when a new voice starts is dropped', async () => {
+    const sessionId = 'sess-vp-stale-match';
+    const session = await installWithOwnerPrint(sessionId);
+    const extract = embeddings.extract.getMockImplementation();
+    if (!extract) throw new Error('no embedding fake');
+    let release = (): void => undefined;
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    embeddings.extract.mockImplementationOnce(async (audio) => {
+      await released;
+      return extract(audio);
+    });
+    let t = await speak(session, CALLER_HZ, 1000, 0, { voiced: false });
+    // 1 s of the owner starts a match, held in flight.
+    t = await speak(session, CALLER_HZ, 1000, t, { secondary: true });
+    expect(getActiveRoomSpeaker(sessionId)?.source).toBe('unrecognized_guest');
+    t = await speak(session, FERNI_HZ, 200, t, FERNI_ECHO);
+    t = await speak(session, CALLER_HZ, 300, t, { voiced: false });
+    await speak(session, GUEST_HZ, 700, t, { secondary: true });
+    // The owner match resolves now, while the guest is talking: it describes the earlier voice.
+    release();
+    await settle();
+    await settle();
+    expect(isVoiceprintNonOwnerActive(sessionId)).toBe(true);
+    expect(getActiveRoomSpeaker(sessionId)?.source).toBe('unrecognized_guest');
   });
 });

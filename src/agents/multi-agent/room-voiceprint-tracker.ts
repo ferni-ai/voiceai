@@ -38,6 +38,8 @@ const IDENTIFY_COOLDOWN_MS = 2500;
 const AGENT_TAIL_MS = 300;
 /** Steps in a row that must hear a second voice before the room cue is set. */
 const ROOM_CUE_CONFIRM_STEPS = 2;
+/** Unvoiced audio this long ends a voice segment: whoever speaks next is a new voice. */
+const SEGMENT_GAP_MS = 300;
 const UNRECOGNIZED_GUEST = {
   label: 'Guest',
   isOwner: false,
@@ -68,6 +70,11 @@ interface TrackerState {
   /** Samples ever written to the ring; with segmentStart, how much audio the current voice has. */
   written: number;
   segmentStart: number;
+  /** Bumped when a new voice segment starts; a match from an older segment is not this voice's. */
+  segmentId: number;
+  /** Segment in which activeSpeaker was set. */
+  speakerSegmentId: number;
+  unvoicedMs: number;
   readonly gallery: EnrolledVoiceprint[];
   overlapTracker: MultiSpeakerOverlapTracker | null;
   activeSpeaker: ActiveRoomSpeaker | null;
@@ -89,9 +96,22 @@ const sessionIdBySessionObj = new WeakMap<object, string>();
 const readRecentAudio = (state: TrackerState, maxSamples = RING_SAMPLES): Float32Array =>
   readRingWindow(state.ring, state.writePos, state.filled, maxSamples);
 
+function showSpeakerCue(state: TrackerState): void {
+  const speaker = state.activeSpeaker;
+  setSessionActiveSpeakerCue(state.sessionId, speaker ? formatRoomSpeakerCue(speaker) : null);
+}
+
+/** Attribute the current segment's voice to `speaker`. */
 function updateSpeakerCue(state: TrackerState, speaker: ActiveRoomSpeaker | null): void {
   state.activeSpeaker = speaker;
-  setSessionActiveSpeakerCue(state.sessionId, speaker ? formatRoomSpeakerCue(speaker) : null);
+  state.speakerSegmentId = state.segmentId;
+  showSpeakerCue(state);
+}
+
+/** A new voice segment starts at ring position `at`: only audio from there is this voice's. */
+function startSegment(state: TrackerState, at: number): void {
+  state.segmentStart = at;
+  state.segmentId += 1;
 }
 
 /** Install a single-mic voiceprint tracker for a live call. Returns detach or null when off. */
@@ -115,6 +135,9 @@ export function installRoomVoiceprintTracker(
     filled: 0,
     written: 0,
     segmentStart: 0,
+    segmentId: 0,
+    speakerSegmentId: 0,
+    unvoicedMs: 0,
     gallery: [],
     overlapTracker: initialOverlapTracker,
     activeSpeaker: null,
@@ -214,10 +237,13 @@ async function matchHouseholdSpeaker(
 async function identifyCurrentSpeaker(state: TrackerState, samples: number): Promise<void> {
   if (state.identifying || samples < MIN_EMBED_SAMPLES) return;
   state.identifying = true;
+  const { segmentId } = state;
   try {
     const audio = readRecentAudio(state, Math.min(samples, SAMPLE_RATE * 3));
     const matched =
       (await matchGallerySpeaker(state, audio)) ?? (await matchHouseholdSpeaker(state, audio));
+    // A new voice started while this match ran: the result describes the old one.
+    if (state.segmentId !== segmentId) return;
     if (matched) {
       updateSpeakerCue(state, matched);
       log.info(
@@ -243,18 +269,17 @@ function updateSpeakerStreaks(
   frameStart: number
 ): void {
   if (secondary) {
-    if (state.secondaryStreakMs === 0) state.segmentStart = frameStart;
+    if (state.secondaryStreakMs === 0) startSegment(state, frameStart);
     state.secondaryStreakMs += ms;
     state.primaryStreakMs = 0;
     if (state.secondaryStreakMs < 500) return;
+    // This voice is not the owner until its own audio matches: an owner match from an earlier
+    // segment does not carry over, even while the next match waits on the cooldown.
+    const ownerFromEarlier =
+      state.activeSpeaker?.isOwner === true && state.speakerSegmentId !== state.segmentId;
+    if (!state.activeSpeaker || ownerFromEarlier) updateSpeakerCue(state, UNRECOGNIZED_GUEST);
     const fresh = Math.min(state.written - state.segmentStart, state.filled);
-    if (fresh < MIN_EMBED_SAMPLES) {
-      // Too little of this voice to match yet; it is not the owner until it is.
-      if (!state.activeSpeaker || state.activeSpeaker.isOwner) {
-        updateSpeakerCue(state, UNRECOGNIZED_GUEST);
-      }
-      return;
-    }
+    if (fresh < MIN_EMBED_SAMPLES) return;
     if (nowMs - state.lastIdentifyAt >= IDENTIFY_COOLDOWN_MS) {
       state.lastIdentifyAt = nowMs;
       void identifyCurrentSpeaker(state, fresh);
@@ -307,7 +332,7 @@ function applyOverlapStep(state: TrackerState, overlap: OverlapStepResult): void
     // One voice again: drop the room cue and fall back to the speaker attribution, if any.
     if (state.roomCueShown) {
       state.roomCueShown = false;
-      updateSpeakerCue(state, state.activeSpeaker);
+      showSpeakerCue(state);
     }
     return;
   }
@@ -367,7 +392,7 @@ export function feedRoomVoiceprintFrame(
   // and the diarizer, and only audio after it can be matched to a voiceprint.
   if (agentAudible(session as { agentState?: string })) {
     state.agentHeardAt = opts.nowMs;
-    state.segmentStart = state.written;
+    startSegment(state, state.written);
   }
   if (opts.nowMs - state.agentHeardAt < AGENT_TAIL_MS) {
     // A second voice the plane did not take for his echo still counts toward non-owner
@@ -379,7 +404,17 @@ export function feedRoomVoiceprintFrame(
   }
   const frameStart = state.written;
   pushResampledToRing(state, pcm16, opts.sampleRate);
-  if (!opts.hasVoiceActivity) return;
+  if (!opts.hasVoiceActivity) {
+    state.unvoicedMs += opts.frameDurationMs;
+    if (state.unvoicedMs >= SEGMENT_GAP_MS) {
+      // A pause long enough to change speakers: the next voice starts its own segment.
+      state.secondaryStreakMs = 0;
+      state.primaryStreakMs = 0;
+      startSegment(state, state.written);
+    }
+    return;
+  }
+  state.unvoicedMs = 0;
   if (
     !state.stepPending &&
     state.filled >= MIN_EMBED_SAMPLES &&
