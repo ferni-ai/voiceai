@@ -75,6 +75,7 @@ export const DECISIONS: readonly DomainDecision[] = [
     owner: { module: 'src/services/safety/crisis-guard.ts', fn: 'detectCrisis', provisional: true, until: '#3535' },
     entry: 'src/services/safety/index.ts',
     ownerPaths: [
+      'src/safety/',
       'src/services/safety/',
       'src/agents/safety/',
       'src/agents/personas/crisis-gate.ts',
@@ -131,7 +132,7 @@ export const DECISIONS: readonly DomainDecision[] = [
     question: 'Is the caller a minor?',
     owner: { module: 'src/utils/minor-care-detect.ts', fn: 'statesUnder18', provisional: true, until: '#3538' },
     entry: null,
-    ownerPaths: ['src/utils/minor-care.ts', 'src/utils/minor-care-detect.ts'],
+    ownerPaths: ['src/utils/minor-care.ts', 'src/utils/minor-care-detect.ts', 'src/safety/'],
     target: 'identity/member AgeStatus + a judgment minorGuard (ddd.md 2.2, S5)',
     fingerprints: [
       { name: 'age threshold', pattern: /\bunder[ -]?(?:18|eighteen)\b|\bCOPPA\b|\bisMinor\b/i },

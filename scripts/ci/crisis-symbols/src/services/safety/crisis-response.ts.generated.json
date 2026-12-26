@@ -1,6 +1,5 @@
 {
   "exported": [
-    "CRISIS_RESOURCES",
     "CrisisResource",
     "CrisisResponseContent",
     "CrisisResponseContext",
@@ -10,7 +9,6 @@
     "getSafetyCheckQuestion"
   ],
   "screened": [
-    "CRISIS_RESOURCES",
     "CrisisResponseContent",
     "CrisisResponseContext",
     "generateCrisisResponse",
@@ -19,7 +17,6 @@
     "getSafetyCheckQuestion"
   ],
   "previouslyScreened": [
-    "CRISIS_RESOURCES",
     "CrisisResponseContent",
     "CrisisResponseContext",
     "generateCrisisResponse",

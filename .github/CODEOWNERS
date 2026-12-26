@@ -41,6 +41,7 @@
 # 988 and referral, AI-disclosure notices, minor protections. Evaluator: the code that
 # grades changes, so the loop can't grade its own homework. Keep these lines identical to
 # the policy's paths (scripts/ci/__tests__/codeowners-covers-policy.test.ts checks it).
+/src/safety/** @sethdford
 /src/services/safety/** @sethdford
 /src/agents/safety/** @sethdford
 /src/tools/domains/crisis/** @sethdford
