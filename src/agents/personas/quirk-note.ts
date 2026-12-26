@@ -27,7 +27,7 @@ import {
   type QuirkKind,
   type QuirkOutcome,
 } from '../../services/session/quirk-log.js';
-import { flagOn } from '../../config/env-flag.js';
+import { flagModeOf, flagOn } from '../../config/env-flag.js';
 import {
   ambientRoomWinksEnabled,
   peekEnvironmentTracker,
@@ -156,6 +156,8 @@ const ASKED_SOUNDS: ReadonlyArray<[QuirkKind[], string, RegExp]> = [
   [['sneeze'], 'sneeze', /\bsneez\w*/i],
   [['hiccup'], 'hiccup', /\bhiccup\w*/i],
 ];
+/** BLOOPER_SOUNDS' slips: no made-up cause for them, ever (Ferni has no body to blame). */
+const BLOOPER_KINDS: readonly QuirkKind[] = ['sneeze', 'hiccup'];
 const A_SOUND: Partial<Record<QuirkKind, string>> = {
   snore: 'a snore',
   whistle: 'a whistle',
@@ -183,6 +185,13 @@ function notHimNote(
   const { now } = turn;
   const hit = ASKED_SOUNDS.find(([, , re]) => re.test(words));
   if (!hit || (hit[0].includes('hum') && toolHumEnabled(env))) return '';
+  // BLOOPER_SOUNDS off: no sneeze or hiccup can play, so their asks get no note (as before).
+  if (
+    BLOOPER_KINDS.some((k) => hit[0].includes(k)) &&
+    flagModeOf('BLOOPER_SOUNDS', env) === 'off'
+  ) {
+    return '';
+  }
   const [kinds, noun] = hit;
   const recent = events.filter((e) => A_SOUND[e.kind] !== undefined && now - e.at <= ASK_WINDOW_MS);
   if (recent.some((e) => kinds.includes(e.kind))) return '';
@@ -203,7 +212,7 @@ const EXCUSE_ME =
 function tailFor(asked: boolean, punchline: boolean, env: Env, kind?: QuirkKind): string {
   if (!asked && punchline) return kind === 'snore' ? OWN_IT : EXCUSE_ME;
   if (!asked) return "If they bring it up, own it playfully; don't announce it yourself.";
-  return flagOn('VOICED_QUIRKS', env)
+  return flagOn('VOICED_QUIRKS', env) || (kind !== undefined && BLOOPER_KINDS.includes(kind))
     ? "They seem to be asking about it: own it plainly as yours. A light joke is fine; don't deny it or make up a cause (the coffee, the house, the line)."
     : "They seem to be asking about it: own it playfully, say why if they want to know, and don't deny it or explain it away.";
 }

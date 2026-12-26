@@ -152,6 +152,7 @@ type CallerData = {
   voiceEmotion?: { primary?: string };
   callerTimezone?: string;
   services?: { sessionId?: string };
+  userId?: string;
 };
 
 export interface VoicedPresenceOptions {
@@ -195,6 +196,7 @@ export function startVoicedPresence(opts: VoicedPresenceOptions) {
       v.gate('presence', label, () => !v.busy() && direct.play(pcm, IDLE_VOLUME, label)),
     stop: () => direct.stop(),
     sessionId: () => sessionIdOf(v),
+    userId: () => v.caller()?.userId,
     personaId: v.personaId,
     env,
     rng: v.rng,
