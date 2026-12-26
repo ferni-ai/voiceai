@@ -21,6 +21,7 @@ import { isIncompleteMidThoughtClause } from '../../speech/turn-taking/index.js'
 import { mainLaneRequired } from '../model-provider/lane-request.js';
 import { callerCue, laughCapOn, recordLaugh } from '../personas/laugh-ledger.js';
 import { contentOf, hasToolCall, type ReplyChunk } from '../personas/reply-chunks.js';
+import { continuationAfterBeat, naturalTransitionsOn } from './natural-transitions.js';
 import { personaMicroSpeechProfile } from './persona-micro-speech-profiles.js';
 import { TURN_CONTEXT_HEADER } from './turn-context-header.js';
 
@@ -196,6 +197,13 @@ function maybeThinkingBeat({
     !INTERJECTION_OPENER_RE.test(trimmed);
   if (!eligible) return null;
   const filler = profile.fillers[state.filledCount % profile.fillers.length];
+  if (naturalTransitionsOn(env)) {
+    // Never stacked on a lead-in, before a goodbye, or in front of a capital (natural-transitions.ts).
+    const rest = continuationAfterBeat(trimmed);
+    return rest === null
+      ? null
+      : `${leadSpace}${filler.charAt(0).toUpperCase() + filler.slice(1)}, ${rest}`;
+  }
   const match = REACTION_OPENER_RE.exec(trimmed);
   if (match) return `${leadSpace}${match[1]}, ${filler}, ${lowerContinuation(match[3])}`;
   return `${leadSpace}${filler.charAt(0).toUpperCase() + filler.slice(1)}, ${lowerContinuation(trimmed)}`;
@@ -210,6 +218,8 @@ function maybeSelfRepair({
   env,
 }: TextureInput): string | null {
   if (isFragmentedCallerTurn(callerWords)) return null;
+  // A repair glued onto the front of a reply repairs nothing: "I mean, If we're calling him".
+  if (naturalTransitionsOn(env)) return null;
   const profile = personaMicroSpeechProfile(personaId, env);
   if (profile.repairs.length === 0) return null;
   const eligible =
