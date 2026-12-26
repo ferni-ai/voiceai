@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+// eslint-disable-next-line no-restricted-imports -- ESM NodeNext has no path aliases
 import { noteCrisisRisk, resetCrisisCallRisk } from '../../../services/safety/crisis-call-risk.js';
 import { VOICED_TAKES } from '../../shared/reaction-clips.js';
 import { newRecognitionTurn, noteRecognition, recognitionTakes } from '../recognition-sound.js';
