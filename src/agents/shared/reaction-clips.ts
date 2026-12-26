@@ -219,3 +219,20 @@ export const PERSONA_THINKING_TEXTURES: Readonly<Record<string, PersonaThinkingT
     ],
   },
 };
+
+/**
+ * MOMENT_SOUNDS candidate takes (moment-sounds.ts), rendered per voice only
+ * while that flag is on (voicedTakeTexts). Not yet rated: Seth hears them on
+ * dev and keeps or drops each, as he did for VOICED_TAKES. `win`: a short
+ * cheer or victory hum for news they're proud of; `story`: leaning in when a
+ * story turns ("ooooh", a mock gasp, a playful "dun dun dunnn"). Emotion
+ * values from Cartesia's sonic-3 list (triumphant, elated, amazed, surprised,
+ * curious).
+ */
+// prettier-ignore
+export const MOMENT_TAKES = {
+  win: ['<emotion value="triumphant"/>Ayyy!', '<emotion value="excited"/>Woo!',
+    '<emotion value="elated"/>Ohhh, yes!', '<emotion value="happy"/><speed ratio="1.1"/>Hm-hm-hmmm!'],
+  story: ['<emotion value="curious"/><speed ratio="0.8"/>Ooooh.', '<emotion value="surprised"/>Oh!',
+    '<emotion value="amazed"/>No way.', '<emotion value="curious"/><speed ratio="0.85"/>Dun, dun, dunnn.'],
+} as const satisfies Record<string, readonly string[]>;
