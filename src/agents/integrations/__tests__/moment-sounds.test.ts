@@ -5,7 +5,7 @@ import { voicedTakeTexts } from '../../shared/voiced-take-render.js';
 // eslint-disable-next-line no-restricted-imports -- ESM NodeNext has no path aliases
 import { noteCrisisRisk, resetCrisisCallRisk } from '../../../services/safety/crisis-call-risk.js';
 import { noteCallerWords, resetMinorCare } from '../../../utils/minor-care.js';
-import { momentTakes } from '../moment-sounds.js';
+import { momentTakes, momentTakesFor } from '../moment-sounds.js';
 import { callIsGrave } from '../presence-heavy.js';
 import { attachTurnOpeningSound, earlyOpeningClip } from '../turn-opening-sound.js';
 
@@ -197,6 +197,17 @@ describe('skipped on any doubt, and read over the whole call', () => {
     expect(takes('oh and I got the job at the clinic!', grief)).toEqual([]);
     const light = call(['work was busy', ...later]);
     expect(takes('oh and I got the job at the clinic!', light)).toEqual(MOMENT_TAKES.win);
+  });
+
+  it('the live wiring (momentTakesFor) reads the call too', () => {
+    vi.stubEnv('MOMENT_SOUNDS', 'on');
+    const grief = call(['my grandma died last week', 'ok', 'yeah', 'anyway']);
+    const light = call(['work was busy', 'ok', 'yeah', 'anyway']);
+    const live = (c: ReturnType<typeof call>) =>
+      momentTakesFor(c.id, c.session, () => 'ferni', rendered)('I got the job at the clinic!');
+    expect(live(grief)).toEqual([]);
+    expect(live(light)).toEqual(MOMENT_TAKES.win);
+    vi.unstubAllEnvs();
   });
 
   it('a minor-held call, or crisis risk noted on it: no moment sound', () => {

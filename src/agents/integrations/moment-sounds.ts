@@ -28,6 +28,7 @@
 import { flagModeOf, type Env } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { callerVenting } from '../personas/turn-extras.js';
+import { getCachedAudioForPersona } from '../shared/conversational-audio-cache.js';
 import { leavingNow } from '../shared/call-farewell.js';
 import { MOMENT_TAKES } from '../shared/reaction-clips.js';
 import { presenceCallEnding } from './presence-closing.js';
@@ -65,7 +66,7 @@ const DOUBT =
  * session) a grave or ending call or a hard moment anywhere on it. The words are read apart
  * from the session: its history may not hold the turn being answered yet.
  */
-export function momentHeld(transcript: string, session?: object): boolean {
+function momentHeld(transcript: string, session?: object): boolean {
   if (DOUBT.test(transcript) || callerVenting(transcript) || leavingNow(transcript)) return true;
   if (callIsGrave(undefined, [transcript])) return true;
   if (!session) return false;
@@ -122,4 +123,17 @@ export function momentTakes(
   played.set(sessionId, (played.get(sessionId) ?? 0) + 1);
   log.info({ sessionId, mode, moment }, 'MOMENT_SOUNDS');
   return mode === 'on' ? takes : [];
+}
+
+/** The early opener's `momentTakes` for one call: reads this session, this voice's cached takes. */
+export function momentTakesFor(
+  sessionId: string,
+  session: object,
+  personaId: () => string,
+  cached: (
+    text: string,
+    personaId: string
+  ) => ArrayBuffer | null | undefined = getCachedAudioForPersona
+): (transcript: string) => readonly string[] {
+  return (said) => momentTakes(sessionId, said, personaId(), cached, { session });
 }
