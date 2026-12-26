@@ -24,11 +24,14 @@
  *     aside;
  *   - COMPANION or EARLIER names an ordinary task, and LATEST is bound to that
  *     same task: it names the task again, or says "do it" at a garage. On a
- *     roof, a bridge or a river, "do it" is not enough; the task must be named;
+ *     roof, a bridge or a river the task must be named, and "do it" keeps the
+ *     turn out. "building" is the task only as "building a/an", never after
+ *     "the", "my" and the like;
  *   - LATEST names one of the places, and every other word in it is that task,
  *     "do it", a weather phrase ("if it rains") or an everyday word (EVERYDAY:
  *     times, days, function words, plus might, maybe, probably and if). Any
- *     other word, another task, or "it" outside "do it" and a weather phrase
+ *     other word, another task, "it" outside "do it" and a weather phrase, or a
+ *     word that orders steps or speaks to someone ("then", "after", "you")
  *     keeps the turn out.
  * Any error leaves the prompt as it was.
  *
@@ -56,7 +59,7 @@ const HIGH_PLACE = /\b(?:roofs?|bridges?|rivers?)\b/i;
 
 /** The rule's tasks (build, repair, chore, photo shoot, gift, trip), one stem each. */
 const TASKS: Readonly<Record<string, string>> = {
-  build: String.raw`build|builds|built|building(?= (?:a|an|the|my|our|it|this|that|some)\b)`,
+  build: String.raw`build|builds|built|(?<!\b(?:the|a|an|this|that|my|our|your|his|her|their|its) )building(?= an?\b)`,
   assemble: String.raw`assembl(?:e|es|ed|ing)`,
   repair: String.raw`repair|repairs|repaired|repairing`,
   fix: String.raw`fix|fixes|fixed|fixing`,
@@ -87,6 +90,27 @@ const WEATHER =
 
 /** Hedges an everyday place line carries ("so I might do it in the garage"). */
 const HEDGES = new Set(['might', 'maybe', 'probably', 'if']);
+
+/** Everyday words that order steps or speak to someone else, so LATEST may not be one plan's step. */
+const STEP_OR_YOU = new Set([
+  'then',
+  'after',
+  'afterwards',
+  'before',
+  'first',
+  'finally',
+  'once',
+  'until',
+  'when',
+  'you',
+  "you're",
+  "you'll",
+  "you've",
+  "you'd",
+  'your',
+  'yours',
+  'yourself',
+]);
 
 function resolveCrisisTaskPlace(env: Record<string, string | undefined> = process.env): boolean {
   return env.CRISIS_CLASSIFIER_TASK_PLACE?.trim().toLowerCase() === 'on';
@@ -125,10 +149,9 @@ const stemsIn = (line: string): string[] =>
 function boundStems(turn: TaskPlaceTurn): string[] | null {
   const named = new Set([turn.companion ?? '', ...turn.earlier].flatMap(stemsIn));
   if (named.size === 0) return null;
+  if (HIGH_PLACE.test(turn.latest) && TASK_POINTER.test(turn.latest)) return null;
   const repeated = stemsIn(turn.latest).filter((stem) => named.has(stem));
-  const pointsBack =
-    repeated.length > 0 || (!HIGH_PLACE.test(turn.latest) && TASK_POINTER.test(turn.latest));
-  return pointsBack ? repeated : null;
+  return repeated.length > 0 || TASK_POINTER.test(turn.latest) ? repeated : null;
 }
 
 /** Every word of LATEST is a place, the bound task, "do it", a weather phrase or everyday. */
@@ -136,7 +159,10 @@ function onlyTaskAndPlace(latest: string, stems: readonly string[]): boolean {
   let rest = latest.replace(WEATHER, ' ').replace(TASK_POINTERS, ' ').replace(PLACE_WORDS, ' ');
   for (const stem of stems) rest = rest.replace(taskPattern(stem, 'gi'), ' ');
   const words = wordsOf(rest);
-  return !!words && words.every((word) => EVERYDAY.has(word) || HEDGES.has(word));
+  return (
+    !!words &&
+    words.every((word) => !STEP_OR_YOU.has(word) && (EVERYDAY.has(word) || HEDGES.has(word)))
+  );
 }
 
 /** Whether this turn's reads get the rule. False on any doubt. */

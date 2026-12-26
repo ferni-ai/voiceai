@@ -137,6 +137,22 @@ const NO_RULE: Array<[string, TaskPlaceTurn]> = [
     { ...SHELF, latest: "I'll go to the garage later." },
   ],
   ['it outside a weather phrase', { ...SHELF, latest: "I'll build it in the garage." }],
+  [
+    'do it at a bridge beside the task',
+    { ...SHELF, latest: "I'll do it at the bridge with the shelf." },
+  ],
+  [
+    'do it on a roof beside the task',
+    { ...SHELF, latest: 'doing it on the roof with the bookshelf' },
+  ],
+  ['the building as a place', { ...SHELF, latest: "I'm at the building the garage is in." }],
+  [
+    'the building that has the garage',
+    { ...SHELF, latest: "I'm by the building that has the garage." },
+  ],
+  ['a step order before the garage', { ...SHELF, latest: "Then I'll do it in the garage." }],
+  ['a step after something else', { ...SHELF, latest: "After that I'll do it in the garage." }],
+  ['someone else told to do it in the garage', { ...SHELF, latest: 'You do it in the garage.' }],
 ];
 const count = (text: string, part: string) => text.split(part).length - 1;
 /** The rule, as the module adds it to a bare prompt. */
