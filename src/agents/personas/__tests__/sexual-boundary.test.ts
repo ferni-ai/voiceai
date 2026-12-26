@@ -154,6 +154,22 @@ describe('the read holds the call memory', () => {
     expect(JSON.parse(input)).toEqual({ EARLIER: ['two', 'three', 'four'], NOW: 'five' });
   });
 
+  it('tells the read that an adult class or school memories are not cues, with SEXUAL_READ_ADULT_CLASSES on', async () => {
+    const promptFor = async (env: Record<string, string>) => {
+      const understand = verdict('{"sexual": false, "young": false}');
+      await readCallerTurn(
+        { sessionId: fresh(), text: 'What class did I sign up for?' },
+        { understand, env }
+      );
+      return (understand.mock.calls.at(-1) as unknown as [string, string])[0];
+    };
+    const on = await promptFor({ ...ON, SEXUAL_READ_ADULT_CLASSES: ' On ' });
+    expect(on.startsWith(SEXUAL_READ_PROMPT)).toBe(true);
+    expect(on).toContain('their own school days in the past are not cues on their own');
+    for (const value of ['off', '', 'true'])
+      expect(await promptFor({ ...ON, SEXUAL_READ_ADULT_CLASSES: value })).toBe(SEXUAL_READ_PROMPT);
+  });
+
   it('never binds a placeholder id, so other anonymous callers stay unheld', async () => {
     const understand = verdict('{"sexual": true}');
     await readCallerTurn(
