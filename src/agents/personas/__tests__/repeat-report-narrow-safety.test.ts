@@ -29,7 +29,7 @@ const STORY =
   'My grandpa once drove his tractor to town. He did it to buy one lemon. Grandma laughed for years.';
 
 // [row, reply, earlier reply, flag off (as before), flag on]
-const ROWS: [string, string, string, boolean, boolean][] = [
+const ROWS: Array<[string, string, string, boolean, boolean]> = [
   ['a story with a safety word, told again', DOCTOR, DOCTOR, false, true],
   ['a "got home safe" story, told again', HOME_SAFE, HOME_SAFE, false, true],
   [
