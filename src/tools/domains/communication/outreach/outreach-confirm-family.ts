@@ -29,6 +29,15 @@ export function serverConfirmOn(env: Env = process.env): boolean {
   return flagOn('OUTREACH_SERVER_CONFIRM', env);
 }
 
+/**
+ * CONFIRM_KEEP_ANSWER (off by default, needs OUTREACH_SERVER_CONFIRM): a repeat call for the
+ * stored action judges the owner's answer to its read-back before anything else, so a yes given
+ * in the meantime is never discarded (outreach-server-confirm.ts, judgedAnswer).
+ */
+export function keepAnswerOn(env: Env = process.env): boolean {
+  return flagOn('CONFIRM_KEEP_ANSWER', env);
+}
+
 /** How long the caller must be quiet after a yes before the server sends it. */
 export const SERVER_CONFIRM_SETTLE_MS = 1500;
 

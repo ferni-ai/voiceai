@@ -9,6 +9,7 @@
  * @module tools/domains/communication/outreach/outreach-server-confirm
  */
 
+import { isDeepStrictEqual } from 'node:util';
 import { getLogger } from '../../../../utils/safe-logger.js';
 import { isSyntheticUserId } from '../../../../utils/synthetic-user.js';
 import {
@@ -17,11 +18,13 @@ import {
   outcomeOf,
   sentConfirmThread,
 } from './confirm-thread.js';
+import { forgetAsks, previewAllowed, unconfirmedReply } from './consent-loop.js';
 import {
   alreadyPlacedReply,
   failedNote,
   familyOf,
   isKin,
+  keepAnswerOn,
   notSentYetReply,
   resultNote,
   SERVER_CONFIRM_SETTLE_MS,
@@ -45,6 +48,8 @@ const log = getLogger();
 /** What the gate lends this module: its yes judgement, owner check and markers. */
 export interface ConfirmGate {
   confirmationState: (pending: PendingAction, events: ConfirmEvent[], now: number) => ConfirmState;
+  /** confirmationState once Ferni's turns are classified and the consent judge has read it. */
+  judge: (pending: PendingAction, events: ConfirmEvent[]) => Promise<ConfirmState>;
   ownerKnown: (session: object) => boolean;
   isClearNo: (text: string) => boolean;
   /** The owner's first names from the call's user data, so a yes may address them (PendingAction.owner). */
@@ -62,6 +67,7 @@ async function sendTaken(
   send: () => Promise<unknown>
 ): Promise<unknown> {
   entry.pending = undefined;
+  forgetAsks(entry, pending); // the next request for it starts afresh
   clearTimeout(entry.settle);
   entry.settle = undefined;
   const { server } = pending;
@@ -135,15 +141,21 @@ function saidNoTo(gate: ConfirmGate, entry: SessionLog, pending: PendingAction):
   );
 }
 
+/** "Already placed", when this person was just reached by this tool or a sibling. */
+function placedAnswer(c: FamilyCall, family: Family | undefined, target: Target): unknown {
+  const { sent } = c.entry;
+  if (!sent || Date.now() > sent.expiresAt || !isKin(sent, c.toolId, family, target)) return;
+  log.info({ toolId: c.toolId }, 'OUTREACH_SERVER_CONFIRM: already placed, nothing sent');
+  return alreadyPlacedReply(sent.readBack);
+}
+
 /** What was sent or still waits for this person, by this tool or a sibling; undefined: neither. */
 function familyAnswer(c: FamilyCall, family: Family | undefined, target: Target): unknown {
   const { gate } = c;
-  const { sent, pending } = c.entry;
+  const { pending } = c.entry;
   const now = Date.now();
-  if (sent && now <= sent.expiresAt && isKin(sent, c.toolId, family, target)) {
-    log.info({ toolId: c.toolId }, 'OUTREACH_SERVER_CONFIRM: already placed, nothing sent');
-    return alreadyPlacedReply(sent.readBack);
-  }
+  const placed = placedAnswer(c, family, target);
+  if (placed !== undefined) return placed;
   if (!pending || pending.userId !== c.userId) return undefined;
   const kin = pending.server !== undefined && isKin(pending.server, c.toolId, family, target);
   if (gate.confirmationState(pending, c.entry.events, now) === 'confirmed') {
@@ -164,10 +176,58 @@ function familyAnswer(c: FamilyCall, family: Family | undefined, target: Target)
   return stillWaitingReply(pending.server.readBack, pending.toolId);
 }
 
+/**
+ * CONFIRM_KEEP_ANSWER: a repeat call for the stored action judges the owner's answer to its
+ * read-back first, waiting for Ferni's turns to be classified and for the consent judge, and
+ * never restarts the window over it (prod 12-23, 12-26: a yes, then "kept the stored read-back",
+ * and no call). A yes places it only if this call asks for the same thing: a sibling for the same
+ * person, or the same tool with the same arguments or, once prepared (`readBack`), the very
+ * read-back the owner heard. Otherwise as with the flag off (consent-loop.ts): one short question,
+ * a cancel on a no or a second unclear answer, a fresh read-back when anything else changed.
+ */
+async function judgedAnswer(
+  c: FamilyCall,
+  family: Family | undefined,
+  target: Target,
+  readBack?: string
+): Promise<unknown> {
+  const { entry } = c;
+  const { pending } = entry;
+  const placed = placedAnswer(c, family, target);
+  if (placed !== undefined) return placed;
+  if (!pending?.server || pending.userId !== c.userId) return undefined;
+  if (!isKin(pending.server, c.toolId, family, target)) return undefined;
+  const state = await c.gate.judge(pending, entry.events);
+  // The server's own send (a settled yes) or another call took it while the judge read it.
+  if (entry.pending !== pending)
+    return placedAnswer(c, family, target) ?? 'Nothing more to do here: that was already handled.';
+  const same =
+    pending.toolId !== c.toolId ||
+    isDeepStrictEqual(pending.requested, c.args) ||
+    readBack === pending.readBack;
+  log.info({ toolId: c.toolId, state, same }, 'CONFIRM_KEEP_ANSWER: answer judged first');
+  if (state === 'confirmed') {
+    if (!same) return undefined; // read back what this call asks for instead
+    log.info({ toolId: c.toolId }, 'OUTREACH_CONFIRM: caller said yes, sending');
+    return sendTaken(c.gate, entry, pending, pending.server.send);
+  }
+  const expiresAt = Date.now() + c.gate.windowMs;
+  return unconfirmedReply(entry, pending, state, { callId: c.callId, same: true, expiresAt });
+}
+
 /** The gate with OUTREACH_SERVER_CONFIRM on: siblings share one read-back (outreach-confirm-family.ts). */
 export async function gateInFamily(c: FamilyCall): Promise<unknown> {
   const { gate } = c;
-  const early = familyAnswer(c, familyOf(c.toolId, c.args), targetOf(c.args));
+  const keep = keepAnswerOn();
+  const answer = async (
+    family: Family | undefined,
+    target: Target,
+    readBack?: string
+  ): Promise<unknown> =>
+    keep
+      ? judgedAnswer(c, family, target, readBack)
+      : Promise.resolve(familyAnswer(c, family, target));
+  const early = await answer(familyOf(c.toolId, c.args), targetOf(c.args));
   if (early !== undefined) return early;
   const prepared = await c.spec.prepare(
     c.args,
@@ -180,18 +240,25 @@ export async function gateInFamily(c: FamilyCall): Promise<unknown> {
   const family = familyOf(c.toolId, prepared.args);
   const target = targetOf(prepared.args, planned?.to);
   // The resolved number may match where the name didn't, and a yes may have landed meanwhile.
-  const late = familyAnswer(c, family, target);
+  const { readBack } = prepared;
+  const late = await answer(family, target, readBack);
   if (late !== undefined) return late;
   const { entry } = c;
+  if (keep) {
+    // At most two read-backs of one action per request, as with the flag off (consent-loop.ts).
+    const enough = previewAllowed(entry, { toolId: c.toolId, args: prepared.args, readBack });
+    if (enough !== undefined) return enough;
+    entry.closed = undefined;
+  }
   if (entry.pending) dropConfirmThread(entry.pending); // replaced, never sent
   const send = async (): Promise<unknown> => c.execute(prepared.args, c.opts);
-  const { readBack } = prepared;
   entry.pending = {
     toolId: c.toolId,
     userId: c.userId,
     spec: c.spec,
     readBack,
     args: prepared.args,
+    requested: c.args,
     callId: c.callId,
     createdSeq: entry.seq,
     expiresAt: Date.now() + gate.windowMs,
