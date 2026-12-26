@@ -1,13 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { VOICED_TAKES } from '../../shared/reaction-clips.js';
-import {
-  MAX_PER_CALL,
-  newRecognitionTurn,
-  noteRecognition,
-  recognitionTakes,
-  rememberedNameIn,
-} from '../recognition-sound.js';
+import { newRecognitionTurn, noteRecognition, recognitionTakes } from '../recognition-sound.js';
 import { attachTurnOpeningSound, earlyOpeningClip } from '../turn-opening-sound.js';
 
 const ON = { MEMORY_RECOGNITION_SOUND: 'on' };
@@ -16,19 +10,31 @@ const rendered = () => new ArrayBuffer(4800);
 let n = 0;
 const freshCall = () => `call-${++n}`;
 
-describe('rememberedNameIn', () => {
+/** Whether these words, with these remembered subjects, earn a recognition take. */
+const hears = (words: string, entities: string[]): boolean => {
+  const id = freshCall();
+  noteRecognition(
+    id,
+    words,
+    entities.map((entity) => ({ entity })),
+    ON
+  );
+  return recognitionTakes(id, 'ferni', rendered, ON).length > 0;
+};
+
+describe('which names count', () => {
   it('finds a remembered proper name said as a whole word, case and all', () => {
-    expect(rememberedNameIn('I had lunch with Jen today.', ['user', 'Jen'])).toBe('Jen');
-    expect(rememberedNameIn('Biscuit chewed my shoe!', ['Biscuit'])).toBe('Biscuit');
-    expect(rememberedNameIn('Jenny says hi.', ['Jen'])).toBeNull();
-    expect(rememberedNameIn('my friend jen called', ['Jen'])).toBeNull();
+    expect(hears('I had lunch with Jen today.', ['user', 'Jen'])).toBe(true);
+    expect(hears('Biscuit chewed my shoe!', ['Biscuit'])).toBe(true);
+    expect(hears('Jenny says hi.', ['Jen'])).toBe(false);
+    expect(hears('my friend jen called', ['Jen'])).toBe(false);
   });
 
   it('skips words that are not names, and an everyday word opening a sentence', () => {
-    expect(rememberedNameIn('Mom says hi, user too.', ['Mom', 'user', 'mom'])).toBeNull();
-    expect(rememberedNameIn('Will you remind me later?', ['Will'])).toBeNull();
-    expect(rememberedNameIn('Okay. Will you remind me?', ['Will'])).toBeNull();
-    expect(rememberedNameIn('I finally called Will back.', ['Will'])).toBe('Will');
+    expect(hears('Mom says hi, user too.', ['Mom', 'user', 'mom'])).toBe(false);
+    expect(hears('Will you remind me later?', ['Will'])).toBe(false);
+    expect(hears('Okay. Will you remind me?', ['Will'])).toBe(false);
+    expect(hears('I finally called Will back.', ['Will'])).toBe(true);
   });
 });
 
@@ -41,7 +47,7 @@ describe('noteRecognition and recognitionTakes', () => {
     expect(recognitionTakes(id, 'ferni', rendered, ON)).toEqual([]); // taken once
   });
 
-  it('once per name and MAX_PER_CALL names a call', () => {
+  it('once per name and two names a call', () => {
     const id = freshCall();
     const turn = (words: string): readonly string[] => {
       newRecognitionTurn(id);
@@ -51,7 +57,6 @@ describe('noteRecognition and recognitionTakes', () => {
     expect(turn('Jen called')).not.toEqual([]);
     expect(turn('Jen called again')).toEqual([]);
     expect(turn('Biscuit is sick')).not.toEqual([]);
-    expect(MAX_PER_CALL).toBe(2);
     expect(turn('I saw Will')).toEqual([]);
   });
 

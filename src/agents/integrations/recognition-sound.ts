@@ -27,7 +27,7 @@ import { VOICED_TAKES } from '../shared/reaction-clips.js';
 const log = createLogger({ module: 'RecognitionSound' });
 
 /** Recognition sounds a call can have; one per name. */
-export const MAX_PER_CALL = 2;
+const MAX_PER_CALL = 2;
 
 /** Calls kept in memory; the oldest goes first. */
 const MAX_CALLS = 500;
@@ -42,14 +42,14 @@ const EVERYDAY = new Set(
   )
 );
 
-export function recognitionSoundMode(env: Env = process.env): 'off' | 'shadow' | 'on' {
+function recognitionSoundMode(env: Env = process.env): 'off' | 'shadow' | 'on' {
   return flagModeOf('MEMORY_RECOGNITION_SOUND', env);
 }
 
 const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** The first remembered proper name the caller's words contain, or null. */
-export function rememberedNameIn(transcript: string, entities: readonly string[]): string | null {
+function rememberedNameIn(transcript: string, entities: readonly string[]): string | null {
   for (const raw of entities) {
     const name = raw.trim();
     if (name.length < 3 || !/^\p{Lu}/u.test(name) || NOT_A_NAME.has(name.toLowerCase())) continue;
