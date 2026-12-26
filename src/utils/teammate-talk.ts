@@ -81,20 +81,17 @@ const MINUTE_WORD =
   `(?:oh[\\s-]+${ONES}|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|` +
   `(?:twenty|thirty|forty|fifty)(?:[\\s-]?${ONES})?)`;
 
-/**
- * The start of a clock time: "3", "3:30", "three", "noon", "half past six", "ten to five". The
- * digits are read whole, so "3:30" can't stop at "3:".
- */
+/** The start of a clock time: "3", "3:30", "three", "noon", "half past six", "ten to five". */
 const TIME_START =
   `(?:(?:half|quarter|${MINUTE_WORD}|${HOUR_WORD}|\\d{1,2})\\s+(?:past|to|after|till)\\s+)?` +
-  `(?:\\d[\\d:]*(?![\\d:])|${HOUR_WORD}\\b(?!\\s+point\\b)|noon)`;
+  `(?:\\d[\\d:]*|${HOUR_WORD}\\b(?!\\s+point\\b)|noon)`;
 
 /**
- * What can follow it: "pm", "p.m.", "o'clock", digit minutes ("8 30", "8.30", "three 30"),
+ * What can follow it: "pm", "p.m.", "o'clock", "ish", digit minutes ("8 30", "8.30", "three 30"),
  * "twenty", "forty-five", "tomorrow", "in the afternoon".
  */
 const TIME_END =
-  `(?:\\s*(?:[ap]\\.?m\\b\\.?|o['’]?clock\\b)|[\\s.:]\\d{2}\\b|[\\s-]+${MINUTE_WORD}\\b|` +
+  `(?:\\s*(?:[ap]\\.?m\\b\\.?|o['’]?clock\\b)|ish\\b|[\\s.:]\\d{2}\\b|[\\s-]+${MINUTE_WORD}\\b|` +
   '\\s+(?:in\\s+the\\s+(?:morning|afternoon|evening)|tonight|today|tomorrow)\\b)';
 
 /** A whole clock time, with anything after its start. */

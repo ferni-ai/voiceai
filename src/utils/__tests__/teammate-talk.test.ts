@@ -328,6 +328,18 @@ describe('asksForTeammate', () => {
       expect(asksForTeammate(line), line).toBe(false);
   });
 
+  it('leaves "ish" or a bare colon after a digit time as their own plans', () => {
+    for (const line of [
+      'get Maya at 8:30ish',
+      'grab Maya at 8:30ish',
+      'get Maya at 8:30ish to pick up her brother',
+      'get Maya at 8:30ish, to the dentist',
+      'get Maya at 8:',
+      'get Maya at 12:',
+    ])
+      expect(asksForTeammate(line), line).toBe(false);
+  });
+
   it('hears a sentence break between the time and something to do on the call as an ask', () => {
     for (const line of [
       'get Maya at six 20. To help me',
