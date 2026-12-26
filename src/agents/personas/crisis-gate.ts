@@ -114,7 +114,7 @@ import { getDeliberator } from './deliberation.js';
 import { brightOpenerInvited } from './ferni-playful.js';
 import { noteTurn } from './move-log.js';
 import { withTrailingCallerTurn } from './caller-turn.js';
-import { firstNameOf, withNameGate, type HistoryItem } from './name-gate.js';
+import { firstNameOf, withLeadInGate, withNameGate, type HistoryItem } from './name-gate.js';
 import { withoutPastLeadIns, withToolLeadIn } from './tool-lead-in.js';
 import { withLookupBridge } from './lookup-bridge.js';
 import { tapToolCalls, withTurnReminder } from './turn-request.js';
@@ -466,8 +466,9 @@ export async function gatedReply(
       history: chatCtx.items as readonly HistoryItem[],
       env,
     });
-    // COMMITMENT_INVITE: on the invite turn, no step named for them (commitment-invite-reply.ts).
-    const led = withToolLeadIn(withInviteReplyCheck(trimmed, session), chatCtx, session, env);
+    // LEAD_IN_GATE (lead-in-gate.ts); COMMITMENT_INVITE: no step named on the invite turn.
+    const plainer = withLeadInGate(trimmed, { history: chatCtx.items, guided, env });
+    const led = withToolLeadIn(withInviteReplyCheck(plainer, session), chatCtx, session, env);
     // LOOKUP_BRIDGE: no dead air before the answer to a look-up (lookup-bridge.ts); never on
     // a call with crisis risk noted, as THINK_ALOUD stays out of those (#2265).
     const call = sessionScope(session.userData);
