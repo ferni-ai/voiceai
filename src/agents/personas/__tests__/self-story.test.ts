@@ -42,6 +42,13 @@ const HIS_STORIES = [
   'When I was thinking about leaving my old job I spent a year in Lisbon.',
   '‘Cause I used to walk to my mom’s house.',
   "'Cause I used to love the kids' songs.",
+  'One time, I got lost in Osaka.',
+  'Years ago, I worked at a bakery.',
+  'Last winter, my dad and I fixed the roof.',
+  'Last winter my dad was sick for a month.',
+  'One time we drove all the way to the coast.',
+  'Years ago I was a cook in a diner.',
+  'Years ago we used to camp by the lake.',
 ];
 
 /** Lines that are not his stories with the flag on. */
@@ -65,6 +72,17 @@ const NOT_HIS = [
   'Years ago, you said, you lived in Ohio.',
   'I remember you were nervous about Tuesday.',
   'When I was thinking about your trip, I got curious.',
+  'Years ago, I think you lived in Ohio.',
+  'I think years ago you lived in Ohio.',
+  'One time, I bet you were nervous.',
+  'Last winter you moved, I think.',
+  'I wonder if years ago you knew.',
+  'One time you went to Osaka, I heard.',
+  'Years ago, my guess is you were busy.',
+  "Years ago, we'd never have talked like this.",
+  'Last winter, I hope you stayed warm.',
+  'Years ago, I remember you said, you lived in Ohio.',
+  'Years ago, you told me I was shy.',
 ];
 
 describe('with SELF_STORY_PAST_NARRATION on', () => {
@@ -104,7 +122,7 @@ const MAIN_SELF_STORY =
 describe("flag off is main's SELF_STORY", () => {
   it('reads every line above exactly as main did', () => {
     const PROBE_LINES = [...HIS_STORIES, ...NOT_HIS];
-    expect(PROBE_LINES).toHaveLength(46);
+    expect(PROBE_LINES).toHaveLength(64);
     for (const env of [{}, { SELF_STORY_PAST_NARRATION: 'off' }]) {
       const got = PROBE_LINES.map((line) => tellsOwnStory(line, env));
       expect(got).toEqual(PROBE_LINES.map((line) => MAIN_SELF_STORY.test(line)));

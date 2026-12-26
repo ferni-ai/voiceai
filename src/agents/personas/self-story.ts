@@ -6,8 +6,9 @@
  * "my dad and I drove", "we had this", "I had a neighbor who"), and a clause that points at
  * the caller ("you said", "what you said", "I remember you were"), a hypothetical ("if I"),
  * "back in a second", "when I was asking", or words inside quotes never count. A time marker
- * ("years ago") counts only beside a first-person word, so "years ago, you said, you lived
- * there" is the caller's story. "If I remember right" is an aside, neither story nor veto.
+ * ("years ago") counts only beside a first-person past subject ("I worked", "we drove"), so
+ * "years ago, you said, you lived there" and "years ago, I think you lived there" are the
+ * caller's. "If I remember right" is an aside, neither story nor veto.
  *
  * @module agents/personas/self-story
  */
@@ -26,7 +27,7 @@ const PEOPLE = `(?:${[
 ].join('|')})`;
 const PAST_VERB = `(?:${[
   '\\w+ed|drove|went|got|took|ran|made|saw|sat|ate|built|found|had|rode|swam|sang|flew',
-  'left|met|caught|came|stayed|spent|grew|threw|wrote|bought|fell|hid|stole|won|lost',
+  'left|met|caught|came|stayed|spent|slept|grew|threw|wrote|bought|fell|hid|stole|won|lost',
 ].join('|')})`;
 
 /** First-person past narration beyond SELF_STORY. */
@@ -44,7 +45,7 @@ const PAST_NARRATION = new RegExp(
   'i'
 );
 
-/** A time marker: a story only when a clause of his also says I, me, my, we or our. */
+/** A time marker: a story only when a clause of his has a first-person past subject. */
 const TIME_MARKER = new RegExp(
   [
     `\\bone time\\b`,
@@ -53,7 +54,11 @@ const TIME_MARKER = new RegExp(
   ].join('|'),
   'i'
 );
-const FIRST_PERSON = /\b(?:I|me|my|we|our)\b/i;
+/** "I worked", "we drove", "my dad was", "my sister and I fixed": not "I think" or "I hope". */
+const FIRST_PERSON_PAST = new RegExp(
+  `\\b(?:I|we|my (?:\\w+ )?${PEOPLE}(?: and I)?)\\s+(?:${PAST_VERB}|was|were|used to)\\b`,
+  'i'
+);
 
 /**
  * The caller's words, a hypothetical, or the call itself, not a story of his. "I remember you"
@@ -82,11 +87,11 @@ export function tellsOwnStory(sentence: string, env: Env = process.env): boolean
     .replace(ASIDE, ' ')
     .split(/[,;:]|\s[-–—]\s/)
     .filter((clause) => !NOT_HIS.test(clause));
-  const firstPerson = his.some((clause) => FIRST_PERSON.test(clause));
+  const firstPersonPast = his.some((clause) => FIRST_PERSON_PAST.test(clause));
   return his.some(
     (clause) =>
       SELF_STORY.test(clause) ||
       PAST_NARRATION.test(clause) ||
-      (firstPerson && TIME_MARKER.test(clause))
+      (firstPersonPast && TIME_MARKER.test(clause))
   );
 }
