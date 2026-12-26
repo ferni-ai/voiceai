@@ -106,12 +106,33 @@ export function earlyOpeningClip(
   heavy = false,
   moment: readonly string[] = []
 ): string | null {
+  const take = momentClip(transcript, lastClip, heavy, moment);
+  return take === undefined ? plainOpeningClip(transcript, lastClip, heavy) : take;
+}
+
+/**
+ * A win or a story turning (moment-sounds.ts): "Ayyy!" / "Ooooh." in place of the plain
+ * clip, or undefined for the plain clip (no takes, a short turn, a laugh, grief, hard news).
+ */
+function momentClip(
+  transcript: string,
+  lastClip: string | null,
+  heavy: boolean,
+  moment: readonly string[]
+): string | null | undefined {
+  const plain = moment.length === 0 || heavy || GRIEF.test(transcript) || HARD.test(transcript);
+  const words = transcript.trim().split(/\s+/).filter(Boolean);
+  if (plain || words.length < 3 || LAUGH.test(transcript)) return undefined;
+  return moment.find((clip) => clip !== lastClip) ?? null;
+}
+
+function plainOpeningClip(
+  transcript: string,
+  lastClip: string | null,
+  heavy: boolean
+): string | null {
   const words = transcript.trim().split(/\s+/).filter(Boolean);
   if (words.length < 3 || LAUGH.test(transcript)) return null;
-  // A win or a story turning (moment-sounds.ts): "Ayyy!" / "Ooooh." in place of the plain clip.
-  if (moment.length > 0 && !heavy && !GRIEF.test(transcript) && !HARD.test(transcript)) {
-    return moment.find((clip) => clip !== lastClip) ?? null;
-  }
   const question = /\?\s*$/.test(transcript.trim());
   const options =
     heavy || GRIEF.test(transcript)
@@ -247,6 +268,9 @@ export function attachTurnOpeningSound(
   // Hard news in this turn or the last few, or crisis risk on the call (presence-heavy.ts).
   const heavy = (): boolean =>
     sessionIsGrave(session) || callIsGrave(undefined, [lastUserTranscript()]);
+  // MOMENT_SOUNDS: a cheer or lean-in in place of the plain clip, never on a grave turn.
+  const openingFor = (said: string, grave: boolean): string | null =>
+    earlyOpeningClip(said, lastClip, grave, grave ? [] : (early?.momentTakes?.(said) ?? []));
   // The agent goes "thinking" on ink's early end-of-turn, which is often only a
   // pause: if the caller carries on, the "Mm" would land on top of them.
   const onUserState = (ev: unknown): void => {
@@ -270,9 +294,7 @@ export function attachTurnOpeningSound(
       );
       return;
     }
-    const [said, grave] = [lastUserTranscript(), heavy()];
-    const moment = grave ? [] : (early.momentTakes?.(said) ?? []);
-    const text = earlyOpeningClip(said, lastClip, grave, moment);
+    const text = openingFor(lastUserTranscript(), heavy());
     playedLastTurn = text !== null && clips.playClip(text);
     if (!playedLastTurn || text === null) return;
     lastClip = text;

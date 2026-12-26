@@ -451,7 +451,9 @@ export async function startTurnSounds(input: TurnSoundsInput) {
                 consecutiveSlowWaitMs: earlyConsecutiveSlowWaitMs(),
                 sessionId,
                 momentTakes: (said) =>
-                  momentTakes(sessionId, said, input.personaId(), getCachedAudioForPersona),
+                  momentTakes(sessionId, said, input.personaId(), getCachedAudioForPersona, {
+                    session,
+                  }),
               }
         )
       );
