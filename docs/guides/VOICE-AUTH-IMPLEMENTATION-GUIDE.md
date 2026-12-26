@@ -381,8 +381,6 @@ torch.onnx.export(
 
 ### Task 3.3: Benchmark Models
 
-**Script to create**: `scripts/benchmark-speaker-models.ts`
-
 ```typescript
 /**
  * Benchmark speaker embedding models

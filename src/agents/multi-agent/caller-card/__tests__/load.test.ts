@@ -3,7 +3,7 @@
  * only for a verified member who is not held under MINOR_CARE, dropped at session end.
  * Ports are counting fakes; ids are fictional.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { runSessionCleanup } from '../../../session/event-cleanup-registry.js';
 import { getCallerCard } from '../load.js';
 import type { CallerCardPorts } from '../ports.js';
@@ -23,6 +23,8 @@ function fakes(over: Partial<CallerCardPorts> = {}) {
       reads.home++;
       return { place: 'Maplewood', source: 'preferences' };
     },
+    cantHave: async () => [],
+    people: async () => [],
     forgotten: async () => [],
     minorCare: async () => {
       reads.minorCare++;
@@ -83,6 +85,52 @@ describe('getCallerCard: the 400 ms budget', () => {
   });
 });
 
+describe("getCallerCard: what they can't have", () => {
+  it('is on the card with Home', async () => {
+    const { ports } = fakes({ cantHave: async () => ['allergic to cashews'] });
+    const card = await getCallerCard(session(), 'riley-test', ports);
+    expect(card?.cantHave?.value).toEqual(['allergic to cashews']);
+    expect(card?.home?.value.place).toBe('Maplewood');
+  });
+
+  it('nothing stored: no section', async () => {
+    const { ports } = fakes();
+    expect((await getCallerCard(session(), 'riley-test', ports))?.cantHave).toBeNull();
+  });
+
+  it.each([
+    ['late', never, true],
+    ['failed', async () => Promise.reject(new Error('down')), false],
+  ])('a %s read costs only its own line, inside the budget', async (_how, cantHave, budgetHit) => {
+    const { ports } = fakes({ cantHave });
+    const started = Date.now();
+    const card = await getCallerCard(session(), 'riley-test', ports);
+    expect(Date.now() - started).toBeLessThan(450);
+    expect(card?.cantHave).toBeNull();
+    expect(card?.home?.value.place).toBe('Maplewood');
+    expect(card?.budgetHit).toBe(budgetHit);
+  });
+
+  it('a late Home does not cost them the line', async () => {
+    const { ports } = fakes({ home: never, cantHave: async () => ['allergic to cashews'] });
+    const card = await getCallerCard(session(), 'riley-test', ports);
+    expect(card?.cantHave?.value).toEqual(['allergic to cashews']);
+  });
+
+  it('an account held under MINOR_CARE: never read', async () => {
+    let read = 0;
+    const { ports } = fakes({
+      minorCare: async () => true,
+      cantHave: async () => {
+        read++;
+        return ['allergic to cashews'];
+      },
+    });
+    expect(await getCallerCard(session(), 'riley-test', ports)).toBeNull();
+    expect(read).toBe(0);
+  });
+});
+
 describe('getCallerCard: who gets no card', () => {
   it.each(['onbehalf:abc', 'anon:x', 'phone:+15555550142', 'device:d1', 'anonymous', ''])(
     '%s: null, and nothing is read',
@@ -105,5 +153,33 @@ describe('getCallerCard: who gets no card', () => {
     expect(await getCallerCard(session(), 'riley-test', ports)).toBeNull();
     expect(Date.now() - started).toBeLessThan(450);
     expect(reads.home).toBe(0);
+  });
+});
+
+describe('getCallerCard: people close to them', () => {
+  const priya = { name: 'Priya', relation: 'sister', lastMentioned: null, sensitive: false };
+
+  it('are on the card; no one stored, no section', async () => {
+    const { ports } = fakes({ people: async () => [priya] });
+    expect((await getCallerCard(session(), 'riley-test', ports))?.people?.value).toEqual([priya]);
+    expect((await getCallerCard(session(), 'riley-test', fakes().ports))?.people).toBeNull();
+  });
+
+  it.each([
+    ['late', never, true],
+    ['failed', async () => Promise.reject(new Error('down')), false],
+  ])('a %s read costs only their line', async (_how, people, budgetHit) => {
+    const { ports } = fakes({ people });
+    const card = await getCallerCard(session(), 'riley-test', ports);
+    expect(card?.people).toBeNull();
+    expect(card?.home?.value.place).toBe('Maplewood');
+    expect(card?.budgetHit).toBe(budgetHit);
+  });
+
+  it('are never read for an account held under MINOR_CARE', async () => {
+    const people = vi.fn(async () => [priya]);
+    const { ports } = fakes({ people, minorCare: async () => true });
+    expect(await getCallerCard(session(), 'riley-test', ports)).toBeNull();
+    expect(people).not.toHaveBeenCalled();
   });
 });

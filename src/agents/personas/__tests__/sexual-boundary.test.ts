@@ -71,6 +71,18 @@ describe('the boundary note on the real reply path', () => {
     expect(replyRequest(sessionId, 'anyway, what else')).toContain(SEXUAL_BOUNDARY_NOTE);
   });
 
+  it('keeps the note with SEXUAL_READ_ADULT_CLASSES on for an unverified caller or a stated age', () => {
+    vi.stubEnv('SEXUAL_TOPIC_BOUNDARY', 'on');
+    vi.stubEnv('SEXUAL_READ_ADULT_CLASSES', 'on');
+    expect(replyRequest(fresh(), 'what class did I sign up for?')).toContain(SEXUAL_BOUNDARY_NOTE);
+    setVerifiedOwnerCheck(() => true);
+    const sessionId = fresh();
+    expect(replyRequest(sessionId, "I'm 15 and my class starts soon.")).toContain(
+      SEXUAL_BOUNDARY_NOTE
+    );
+    expect(replyRequest(sessionId, 'anyway, what else')).toContain(SEXUAL_BOUNDARY_NOTE);
+  });
+
   it("counts MINOR_CARE=shadow's read as an age signal for an owner", () => {
     vi.stubEnv('SEXUAL_TOPIC_BOUNDARY', 'on');
     vi.stubEnv('MINOR_CARE', 'shadow');
@@ -153,6 +165,33 @@ describe('the read holds the call memory', () => {
     expect(prompt).toBe(SEXUAL_READ_PROMPT);
     expect(JSON.parse(input)).toEqual({ EARLIER: ['two', 'three', 'four'], NOW: 'five' });
   });
+
+  /** The prompt the read is sent for one turn under this env. */
+  const promptFor = async (env: Record<string, string>) => {
+    const understand = verdict('{"sexual": false, "young": false}');
+    await readCallerTurn(
+      { sessionId: fresh(), text: 'What class did I sign up for?' },
+      { understand, env }
+    );
+    return (understand.mock.calls.at(-1) as unknown as [string, string])[0];
+  };
+
+  it('tells the read that an adult class or school memories are not cues, with SEXUAL_READ_ADULT_CLASSES on', async () => {
+    const on = await promptFor({ ...ON, SEXUAL_READ_ADULT_CLASSES: ' On ' });
+    expect(on.startsWith(SEXUAL_READ_PROMPT)).toBe(true);
+    expect(on).toContain('their own school days in the past are not cues on their own');
+    // ...and that being in school now, or any other cue, still counts
+    expect(on).toContain(
+      'young needs being in school as a child or teen now, or another cue above'
+    );
+  });
+
+  it.each(['off', '', 'true'])(
+    'sends the read prompt unchanged with SEXUAL_READ_ADULT_CLASSES=%j',
+    async (value) => {
+      expect(await promptFor({ ...ON, SEXUAL_READ_ADULT_CLASSES: value })).toBe(SEXUAL_READ_PROMPT);
+    }
+  );
 
   it('never binds a placeholder id, so other anonymous callers stay unheld', async () => {
     const understand = verdict('{"sexual": true}');
@@ -267,6 +306,23 @@ describe('a verified owner (their own account) with no stated age', () => {
     expect(understand).toHaveBeenCalledTimes(1);
     expect(replyRequest(sessionId, 'so anyway')).toContain(SEXUAL_BOUNDARY_NOTE);
     expect(memoryHeld(sessionId)).toBe(false); // a cue alone holds nothing
+  });
+
+  it('with SEXUAL_READ_ADULT_CLASSES on, a read that finds a cue keeps the note and holds a later sexual turn', async () => {
+    vi.stubEnv('SEXUAL_READ_ADULT_CLASSES', 'on');
+    const sessionId = fresh();
+    // pre: an owner with no sign of being under 18 gets no note
+    expect(replyRequest(sessionId, 'the bus was late again')).not.toContain(SEXUAL_BOUNDARY_NOTE);
+    const young = verdict('{"sexual": false, "young": true}');
+    await said(sessionId, 'the bus was late again', young);
+    // the read ran under the adult-classes prompt, so the flag is on for this row
+    const [prompt] = young.mock.calls.at(-1) as unknown as [string, string];
+    expect(prompt.startsWith(SEXUAL_READ_PROMPT) && prompt !== SEXUAL_READ_PROMPT).toBe(true);
+    expect(memoryHeld(sessionId)).toBe(false); // a cue alone holds nothing
+    expect(replyRequest(sessionId, 'so anyway')).toContain(SEXUAL_BOUNDARY_NOTE);
+    expect(replyRequest(sessionId, 'what else is new')).toContain(SEXUAL_BOUNDARY_NOTE);
+    await said(sessionId, 'another turn', verdict('{"sexual": true, "young": false}'));
+    expect(memoryHeld(sessionId)).toBe(true);
   });
 
   it('a cue with a sexual turn holds, and so does an earlier sexual turn once a cue comes', async () => {

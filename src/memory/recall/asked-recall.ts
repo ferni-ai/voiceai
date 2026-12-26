@@ -52,6 +52,24 @@ export function asksAboutTheirLife(text: string): boolean {
   return QUESTION.test(text) && THEIRS.test(text) && !NOT_A_MEMORY.test(text);
 }
 
+/** "What sport did I play?", "who's my dentist", "do you remember what I drive". */
+const THEIR_OWN =
+  /\b(?:did|didn't|do|don't|am|was|have|haven't|had) i\b|\b(?:is|are|was|were|does|did|name of) my\b|(?:'s|\b(?:what|who|where|when)s) my\b|\b(?:remember|recall|know|remind me|tell me)\b.*\b(?:what|which|who|whose|where|when|how)\b.*\b(?:i|i'm|i've|my)\b/i;
+const GUESS =
+  /^(?:(?!i\b)\w+[, ]+){0,3}guess\b.*\b(?:what|which|who|where|when|how)\b.*\b(?:i|i'm|my)\b/i;
+/** Asks for advice given before, not for a fact about them. */
+const WHAT_THEY_NEED = /\b(?:i (?:should|could|need|have to)|do i (?:need|have to))\b/i;
+
+/**
+ * True when the caller asks what is true of them, which only they can have told ("what sport did
+ * I play?"). "What was that book for my trip?" is about their life too, but not that.
+ */
+export function asksWhatTheyTold(text: string): boolean {
+  const said = text.trim().replace(/’/g, "'");
+  if (WHAT_THEY_NEED.test(said)) return false;
+  return GUESS.test(said) || (asksAboutTheirLife(said) && THEIR_OWN.test(said));
+}
+
 /** What this turn may recall. */
 export function turnLimits(text: string, env: Env = process.env): TurnLimits {
   return flagOn('RECALL_ASKED', env) && asksAboutTheirLife(text) ? ASKED : USUAL;

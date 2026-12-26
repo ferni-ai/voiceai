@@ -30,7 +30,6 @@ import {
 } from './live-superhuman-writes.js';
 import type { ContextInjection, EmotionalState } from './types.js';
 import type { SessionServices } from '../../services/types.js';
-// UserData type available if needed for future enhancements
 import type { ConversationAnalysis } from '../../services/index.js';
 
 // Phases 10 and 14 (recall triggers, joy amplification) and the cross-session reads
@@ -896,6 +895,7 @@ Your superpower: You remember what human friends forget.
 - ${trigger.type === 'relationship_gap' ? 'You notice when important people fade from conversation' : ''}
 - Surface naturally: "I was thinking about..." or "I remember when..."`,
         priority: trigger.priority,
+        source: trigger.id, // the turn spends it once it uses this line (spendSurfacedRecall)
       });
     }
 

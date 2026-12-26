@@ -1,0 +1,23 @@
+{
+  "exported": [
+    "decideTurn",
+    "decisionFromGateAction",
+    "mergeSafetyReads",
+    "readFromDetection",
+    "unifiedCrisisKernelEnabled"
+  ],
+  "screened": [
+    "decideTurn",
+    "decisionFromGateAction",
+    "mergeSafetyReads",
+    "readFromDetection",
+    "unifiedCrisisKernelEnabled"
+  ],
+  "previouslyScreened": [
+    "decideTurn",
+    "decisionFromGateAction",
+    "mergeSafetyReads",
+    "readFromDetection",
+    "unifiedCrisisKernelEnabled"
+  ]
+}

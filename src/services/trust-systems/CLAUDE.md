@@ -127,10 +127,12 @@ import { buildTrustContext } from './trust-systems/index.js';
 const context = buildTrustContext(userId, userText, {
   currentTopic,
   detectedEmotion,
+  captureTurn: !(await turnWritesHeld({ userId, sessionId, userText })),
 });
 
 // Returns: celebration opportunities, growth reflections,
-// unsaid signals, topics to avoid, etc.
+// unsaid signals, topics to avoid, etc. Only captureTurn: true stores
+// anything from this turn; a held turn (crisis, MINOR_CARE, abuse) reads only.
 ```
 
 ---

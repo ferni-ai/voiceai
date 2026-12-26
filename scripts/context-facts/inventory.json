@@ -123,7 +123,7 @@
     "name": "compactFastLaneReminder",
     "file": "src/agents/personas/fast-lane-compact-reminder.ts",
     "kinds": ["world-facts"],
-    "sources": ["flag"]
+    "sources": ["session", "flag"]
   },
   {
     "name": "friendNotes",
@@ -279,7 +279,13 @@
     "name": "buildTrustSystemsInjections",
     "file": "src/agents/processors/injection-builders/trust-builders.ts",
     "kinds": ["memory", "relationship"],
-    "sources": ["clock", "store"]
+    "sources": ["clock", "session", "store"]
+  },
+  {
+    "name": "spendSurfacedRecall",
+    "file": "src/agents/processors/live-superhuman-reads.ts",
+    "kinds": ["memory"],
+    "sources": ["session", "store"]
   },
   {
     "name": "startLiveSuperhumanReads",

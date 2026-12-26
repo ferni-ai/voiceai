@@ -2,11 +2,12 @@
    Every rule is scoped to body.call-room or the state line, which exist only
    with the flag on, so with it off nothing here applies. */
 
-/* Home's chrome steps aside; display: none so no gap is left behind */
+/* Home's chrome steps aside; display: none so no gap is left behind.
+   The roster stays: tapping a teammate mid-call hands the call to them
+   (ui/team/handoff-actions.ts), and hiding it left no way to switch but asking. */
 body.call-room .engagement-triggers,
 body.call-room .mobile-menu-trigger,
 body.call-room #helperText,
-body.call-room #teamRoster,
 body.call-room #personaSubtitle {
   display: none !important;
 }

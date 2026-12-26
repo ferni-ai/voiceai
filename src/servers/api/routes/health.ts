@@ -320,11 +320,11 @@ export async function handleHealthRoutes(
   // Circuit breaker health
   if (pathname === '/health/circuits' || pathname === '/api/diagnostics/circuits') {
     try {
-      const { getAllClientStats, getAllCircuitStats, getUnhealthyClients } =
+      const { getAllClientStats, getEveryCircuitStats, getUnhealthyClients } =
         await import('../../../services/self-healing/index.js');
 
       const httpClients = getAllClientStats();
-      const circuits = getAllCircuitStats();
+      const circuits = getEveryCircuitStats();
       const unhealthyClients = getUnhealthyClients();
 
       const circuitHealth = {

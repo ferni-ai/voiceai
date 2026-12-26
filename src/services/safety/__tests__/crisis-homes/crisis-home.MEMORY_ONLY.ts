@@ -137,12 +137,35 @@ export const MEMORY_ONLY: Readonly<Record<string, MemoryOnlyRow>> = {
       "what it keeps holds none of the caller's words: one IDLE_CHECKIN line, the call id and the outcome",
     ],
   },
+  // A call's memory hold whose only sources were classifier reads with no verdict lifts after three
+  // later clear reads (utils/crisis-memory-hold.ts). It frees only the in-call short-term record:
+  // no reader of the gate's decision, call risk, 988 or transfer reads it, stored writers, shared
+  // vision and the after-call tasks stay held for the call, and any real read holds it again. It
+  // adds no record; the turns it counts are kept as hashes, in memory, for the call.
+  CRISIS_TIMEOUT_HOLD_RELEASE: {
+    file: 'src/services/safety/__tests__/crisis-timeout-hold-release.test.ts',
+    rows: [
+      'on a crisis-guided turn and a held turn, the reply is what it is with the flag off',
+      "what is kept holds none of the caller's words, on a guided turn and a held turn",
+    ],
+  },
   // Owner-only shared vision frames (live-vision-context.ts): clears buffered frames and latches
   // sticky suppression on crisis turns or call-level crisis holds so no frame is kept or attached.
   LIVE_VISION_CONTEXT: {
     file: 'src/agents/multi-agent/__tests__/frontier-multimodal-continuity-v4.test.ts',
     rows: [
       'E2E 2: real-time shared vision rejects guest frames, deduplicates, and attaches ImageContent into ChatContext',
+    ],
+  },
+  // A caller line said while a safety read holds the call waits for that read's answer before it
+  // is saved or dropped (session/turn-saver.ts). No reply reads it and the turn never waits on
+  // it; a call or caller held when the read ends keeps nothing, crisis or not.
+  SAVE_TURNS_AFTER_READS: {
+    file: 'src/services/session/__tests__/turn-saver.test.ts',
+    rows: [
+      'a crisis-held call saves nothing, and the turn never waits on a line that does',
+      'is dropped when a crisis read holds the call meanwhile',
+      'is dropped when the read holds the call',
     ],
   },
 };

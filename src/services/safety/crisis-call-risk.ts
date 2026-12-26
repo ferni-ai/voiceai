@@ -19,11 +19,13 @@
  * @module CrisisCallRisk
  */
 
+import { flagOn } from '../../config/env-flag.js';
 import {
   beginCrisisRead,
   crisisTurnKey,
   holdForCrisis,
   markCrisisConfirmed,
+  noteClearCrisisRead,
   resetCrisisMemoryHold,
 } from '../../utils/crisis-memory-hold.js';
 import { errorFields } from '../../utils/error-class.js';
@@ -174,10 +176,11 @@ function noteRisk(
   sessionId: string | undefined,
   now: number,
   turn: string | undefined,
-  self: boolean
+  self: boolean,
+  noVerdict = false
 ): void {
   if (!sessionId) return;
-  holdForCrisis(sessionId); // the call keeps nothing from now on (crisis-memory-hold.ts)
+  holdForCrisis(sessionId, { noVerdict, words: turn }); // keeps nothing from now on (crisis-memory-hold.ts)
   for (const [id, at] of risky) {
     if (now - at > TTL_MS) {
       risky.delete(id);
@@ -204,7 +207,10 @@ function noteRisk(
 
 /**
  * Track one classifier read for this call: in flight until it settles, then
- * noted as risk unless it is a clean none.
+ * noted as risk unless it is a clean none. CRISIS_TIMEOUT_HOLD_RELEASE on: a read
+ * with no verdict still notes risk, but holds memory provisionally, and a clean
+ * none counts toward lifting that hold (utils/crisis-memory-hold.ts). Call risk
+ * itself is noted the same either way.
  */
 export function trackCrisisRead<T extends { risk: string } | null>(
   sessionId: string | undefined,
@@ -224,16 +230,18 @@ export function trackCrisisRead<T extends { risk: string } | null>(
       log.warn(errorFields(error), 'Crisis read listener failed'); // never the message
     }
   }
-  const settle = (risk: boolean): void => {
+  const release = flagOn('CRISIS_TIMEOUT_HOLD_RELEASE');
+  const settle = (risk: boolean, noVerdict = false): void => {
     const left = (reads.get(turn) ?? 1) - 1;
     if (left > 0) reads.set(turn, left);
     else reads.delete(turn);
     if (reads.size === 0 && pending.get(sessionId) === reads) pending.delete(sessionId);
-    if (risk) noteCrisisRisk(sessionId, Date.now(), turn);
+    if (risk) noteRisk(sessionId, Date.now(), turn, true, release && noVerdict);
+    else if (release) noteClearCrisisRead(sessionId, latest);
     reading.end(); // after the risk note, so a capture waiting on it sees the hold
   };
   read.then(
-    (v) => settle(v?.risk !== 'none'),
+    (v) => settle(v?.risk !== 'none', v === null),
     () => settle(true)
   );
   return read;

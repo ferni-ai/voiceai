@@ -136,4 +136,22 @@ describe('getGeminiClient', () => {
     })) as { config?: { labels?: unknown } };
     expect(req.config?.labels).toBeUndefined();
   });
+
+  it('builds the API-key client on v1beta, where client.caches lives', async () => {
+    vi.resetModules();
+    vi.stubEnv('USE_VERTEX_AI', 'false');
+    vi.stubEnv('GEMINI_API_KEY', 'test-key-not-real');
+    const built: unknown[] = [];
+    vi.doMock('@google/genai', () => ({
+      GoogleGenAI: class {
+        models = { generateContent: async () => ({}) };
+        constructor(options: unknown) {
+          built.push(options);
+        }
+      },
+    }));
+    const { getGeminiClient } = await import('../gemini-config.js');
+    await getGeminiClient();
+    expect(built).toEqual([{ apiKey: 'test-key-not-real', apiVersion: 'v1beta' }]);
+  });
 });

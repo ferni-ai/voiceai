@@ -8,6 +8,7 @@
  */
 
 import type { StoredMemory, MemoryLink, MemoryLinkType } from '../types.js';
+import { cosineSimilarity } from '../../domain/vector-similarity.js';
 
 // ============================================================================
 // LINK TYPE DEFINITIONS
@@ -155,28 +156,6 @@ function intersection<T>(arr1: T[], arr2: T[]): T[] {
 }
 
 /**
- * Calculate cosine similarity between two embeddings
- */
-export function cosineSimilarity(a: number[], b: number[]): number {
-  if (a.length !== b.length || a.length === 0) return 0;
-
-  let dotProduct = 0;
-  let normA = 0;
-  let normB = 0;
-
-  for (let i = 0; i < a.length; i++) {
-    dotProduct += a[i] * b[i];
-    normA += a[i] * a[i];
-    normB += b[i] * b[i];
-  }
-
-  const denominator = Math.sqrt(normA) * Math.sqrt(normB);
-  if (denominator === 0) return 0;
-
-  return dotProduct / denominator;
-}
-
-/**
  * Link detection rules
  */
 export const LINK_DETECTION_RULES: LinkDetectionRule[] = [
@@ -280,7 +259,8 @@ export const LINK_DETECTION_RULES: LinkDetectionRule[] = [
     },
     calculateWeight: (source, target, confidence) => {
       // Commitments have strong narrative weight
-      const commitmentBoost = (source.isActiveCommitment ? 0.1 : 0) + (target.isActiveCommitment ? 0.1 : 0);
+      const commitmentBoost =
+        (source.isActiveCommitment ? 0.1 : 0) + (target.isActiveCommitment ? 0.1 : 0);
       return Math.min(0.7 + commitmentBoost, 1.0) * confidence;
     },
   },

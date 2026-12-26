@@ -395,7 +395,11 @@ describe('CRISIS_GUIDED_LINE_FLOOR: one reader, one appender', () => {
     }
     expect(gate.match(/\{ action: 'guide', guidance, line \}/g)).toHaveLength(1);
     expect(gate.match(/\bcrisisGuide\(/g)).toHaveLength(3);
-    expect(gate.match(/guideLineOf\(/g)).toHaveLength(3);
+    // Three guide lines, plus one replace line: what its script names (CRISIS_LINE_OWED_AFTER_CUT).
+    expect(gate.match(/guideLineOf\(/g)).toHaveLength(4);
+    expect(gate).toContain(
+      "const line = guideLineOf(crisis, disclosure, latest);\n    const script = crisis.suggestedResponse;\n    return { action: 'replace', script,"
+    );
     // The eased path: only a stepped-down crisis read has a line; an after-check ease has none.
     expect(gate).toContain(
       'crisisGuide(eased.guidance, eased.crisis && guideLineOf(eased.crisis, false, latest))'

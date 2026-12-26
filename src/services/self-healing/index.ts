@@ -18,7 +18,8 @@
 
 export { analyzeFailure } from './ai-diagnostics.js';
 export type { DiagnosticResult } from './ai-diagnostics.js';
-export { CircuitBreaker, createCircuitBreaker, getAllCircuitStats } from './circuit-breaker.js';
+export { CircuitBreaker, createCircuitBreaker } from './circuit-breaker.js';
+export { getEveryCircuitStats } from './every-circuit.js';
 export { getRecoveryMessage, humanizeError } from './error-humanizer.js';
 export type { HumanizedError } from './error-humanizer.js';
 export { withResilience, makeResilient } from './resilient-executor.js';

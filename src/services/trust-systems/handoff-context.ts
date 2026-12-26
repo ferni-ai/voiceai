@@ -23,12 +23,8 @@ import {
 
 import { getSharedMoments, getCallbackTraits, type SharedMoment } from './inside-jokes.js';
 
-import {
-  getPendingIntentions,
-  getUncelebratedWins,
-  type PendingIntention,
-  type SmallWin,
-} from './small-wins.js';
+import { quotableIntentions } from './quotable-intentions.js';
+import { getUncelebratedWins, type PendingIntention, type SmallWin } from './small-wins.js';
 
 const log = createLogger({ module: 'HandoffContext' });
 
@@ -153,13 +149,15 @@ const PERSONA_INSTRUCTIONS: Record<string, string[]> = {
 // ============================================================================
 
 /**
- * Build handoff context for a specific persona
+ * Build handoff context for the persona taking over (`to.personaId`) on this call (`to.sessionId`).
+ * Its pending intentions are quotableIntentions: none on a held call or within the crisis quiet days.
  */
-export function buildHandoffContext(
+export async function buildHandoffContext(
   userId: string,
   sourcePersonaId: string,
-  targetPersonaId: string
-): HandoffTrustContext {
+  to: { personaId: string; sessionId: string | undefined }
+): Promise<HandoffTrustContext> {
+  const targetPersonaId = to.personaId;
   const criticalWarnings: HandoffTrustContext['criticalWarnings'] = [];
   const sensitiveAreas: HandoffTrustContext['sensitiveAreas'] = [];
   const rapportBuilders: HandoffTrustContext['rapportBuilders'] = [];
@@ -247,7 +245,7 @@ export function buildHandoffContext(
   }
 
   // 7. Get pending intentions
-  const intentions = getPendingIntentions(userId);
+  const intentions = await quotableIntentions(userId, to.sessionId);
   for (const intention of intentions.slice(0, 3)) {
     pendingFollowUps.push({
       type: 'intention',

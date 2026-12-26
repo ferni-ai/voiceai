@@ -12,7 +12,7 @@
  *
  * @module agents/processors/live-superhuman-writes
  */
-import { abuseHoldsOutreach } from '../../services/safety/index.js';
+import { abuseHoldsOutreach, holdOnCrisisPattern } from '../../services/safety/index.js';
 import { heldAfter } from '../../utils/minor-care.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
@@ -31,11 +31,13 @@ export interface TurnWrite {
  * An abuse disclosure on this call holds too: the person hurting the caller may read a check-in sent
  * to their phone. The turn's own kernel read is noted before these writers run (turn-crisis.ts),
  * and a turn read still in flight is waited on. A crisis read, once noted, holds the call too
- * (utils/crisis-memory-hold.ts).
+ * (utils/crisis-memory-hold.ts). This turn's words are also read for a crisis pattern first
+ * (holdOnCrisisPattern), so a writer that runs before the turn read is noted holds as well.
  */
 export async function turnWritesHeld(
   ctx: Pick<TurnWrite, 'userId' | 'sessionId' | 'userText'>
 ): Promise<boolean> {
+  if (holdOnCrisisPattern(ctx.sessionId, ctx.userText)) return true;
   if (heldAfter(ctx.sessionId, ctx.userText)) return true;
   return abuseHoldsOutreach({ sessionId: ctx.sessionId, userId: ctx.userId });
 }

@@ -151,7 +151,6 @@ export const LAYER_MAP: Record<string, string> = {
     'services/memory',
     'services/memory-lane',
     'services/visual-memory',
-    'services/voice-memory',
   ]),
   ...under('src', 'L3:understanding', ['intelligence', 'conversation']),
   'src/intelligence/topic-tracking': 'L3:understanding', // leaf entry for TopicTracker without L4 context-builders cycle
@@ -166,7 +165,7 @@ export const LAYER_MAP: Record<string, string> = {
   ...under('src/services', 'L3:understanding', ['world-awareness', 'language']),
   ...under('src/conversation', 'L3:affect', ['emotional-arc', 'concern-detection']),
   ...under('src/services', 'L3:affect', ['emotion-analysis', 'wellbeing-tracking', 'vibe']),
-  ...under('src/intelligence', 'L3:judgment', ['triggers', 'proactive', 'surfacing', 'pondering']),
+  ...under('src/intelligence', 'L3:judgment', ['triggers', 'proactive', 'pondering']),
   ...under('src', 'L3:judgment', [
     'conversation/response-mode',
     'services/safety',

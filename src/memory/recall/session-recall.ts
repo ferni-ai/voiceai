@@ -19,6 +19,7 @@ import { flagOn, type Env } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { entityHygieneOn, isPersonaSubject } from '../entity-hygiene.js';
 import {
+  MIN_RECALL_CONFIDENCE,
   memoryOneStoreMode,
   readCanonicalRecallFacts,
   runShadowCanonicalRead,
@@ -343,8 +344,6 @@ export interface RecallStore {
 const MAX_FACTS = 300;
 /** Word confidences the extractor sometimes writes instead of numbers. */
 const WORD_CONFIDENCE: Record<string, number> = { high: 0.9, medium: 0.6, low: 0.3 };
-/** Facts the extractor itself marked low are left out of recall. */
-const MIN_RECALL_CONFIDENCE = 0.4;
 
 export function confidenceOf(raw: unknown): number {
   if (typeof raw === 'number') return raw;

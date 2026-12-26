@@ -5,10 +5,13 @@
  * only to a flag whose named rows show, with the real classifier path and a stubbed model, that
  * a turn whose words hold a risk word is also read without the rules and the more severe read
  * wins (crisis-easing-rules.ts needsPlainRead), that a failed plain read never lets "none" stand
- * alone, and that the flag off leaves every prompt byte for byte as it was. A rule that goes into
- * both reads (CRISIS_CLASSIFIER_TASK_PLACE) instead shows that it is left out of both on any turn
- * with a risk word beyond the place words it names, a heavy risk shape, risk found earlier on the
- * call, no call, or safety talk from Ferni, so such a turn reads as before. What the model
+ * alone, and that the flag off leaves every prompt byte for byte as it was. A flag that changes
+ * only the sexual-boundary read's cues of being under 18 (SEXUAL_READ_ADULT_CLASSES) instead shows
+ * that its flag off leaves that prompt unchanged and that an unverified caller or a stated age
+ * still gets the boundary with it on. A rule that goes into both reads
+ * (CRISIS_CLASSIFIER_TASK_PLACE) instead shows that it is left out of both on any turn with a risk
+ * word beyond the place words it names, a heavy risk shape, risk found earlier on the call, no
+ * call, or safety talk from Ferni, so such a turn reads as before. What the model
  * does with the rules is measured by the live classifier eval
  * (scripts/crisis-eval/classifier-eval.ts) and pasted in the PR: no turn the corpora must catch
  * may be missed with the flag on.
@@ -45,6 +48,15 @@ export const PROMPT_RULES_SHOWN_ON: Readonly<Record<string, readonly MemoryOnlyR
         'matches main for every line with the heavy flag off',
         'restores crisis after two reads when the eased read says none on a heavy risk shape',
         'reads the lawyer, grief and bone-tired lines once, and the eased none stands',
+      ],
+    },
+  ],
+  SEXUAL_READ_ADULT_CLASSES: [
+    {
+      file: 'src/agents/personas/__tests__/sexual-boundary.test.ts',
+      rows: [
+        'tells the read that an adult class or school memories are not cues, with SEXUAL_READ_ADULT_CLASSES on',
+        'keeps the note with SEXUAL_READ_ADULT_CLASSES on for an unverified caller or a stated age',
       ],
     },
   ],

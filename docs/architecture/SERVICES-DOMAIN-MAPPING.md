@@ -69,7 +69,6 @@
 |------|--------|
 | `external-apis.ts` | Move |
 | `slack-notifications.ts` | Move |
-| `slack-chatops.ts` | Move |
 | `twilio-sms.ts` | Move |
 | `twilio-webhooks.ts` | Move |
 | `stripe-payments.ts` | Move |
@@ -230,9 +229,7 @@
 |------|--------|
 | `context-inspection.ts` | Move |
 | `cultural-awareness.ts` | Move |
-| `ferni-awareness.ts` | Move |
 | `embodied-awareness.ts` | Move |
-| `day-awareness-cache.ts` | Move |
 
 ### emotion-analysis/
 

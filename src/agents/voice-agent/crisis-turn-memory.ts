@@ -27,6 +27,7 @@
 import { flagOn } from '../../config/env-flag.js';
 import {
   CRISIS_READ_WAIT,
+  crisisHeldThisCall,
   readsSettledClean,
   replyGateTurnSettled,
 } from '../../utils/crisis-memory-hold.js';
@@ -51,13 +52,20 @@ export interface CallerTurn {
   userData: object;
 }
 
-/** Whether this turn's reads settled with nothing holding the call (crisis-memory-hold.ts). */
-function turnKept({ services, userText, userData }: CallerTurn, gate: boolean): Promise<boolean> {
+/**
+ * Whether this turn's reads settled with nothing holding the call, now or earlier in it
+ * (crisis-memory-hold.ts): a CRISIS_TIMEOUT_HOLD_RELEASE lift frees in-call memory alone
+ * (processTurn's short-term record), never these stored writers.
+ */
+async function turnKept(
+  { services, userText, userData }: CallerTurn,
+  gate: boolean
+): Promise<boolean> {
   const { sessionId } = services;
-  if (gate) return replyGateTurnSettled(sessionId, callerTurnKeyOf(userData), userText);
-  return sessionId
-    ? readsSettledClean(sessionId, CRISIS_READ_WAIT.settleMs)
-    : Promise.resolve(false);
+  const kept = gate
+    ? await replyGateTurnSettled(sessionId, callerTurnKeyOf(userData), userText)
+    : !!sessionId && (await readsSettledClean(sessionId, CRISIS_READ_WAIT.settleMs));
+  return kept && !crisisHeldThisCall(sessionId);
 }
 
 /**

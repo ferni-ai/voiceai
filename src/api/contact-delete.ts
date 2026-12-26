@@ -3,7 +3,8 @@
  *
  * Removes the person from both contact stores (services/contacts/person-removal.ts).
  * Someone this user doesn't have answers 404, whoever else has them. A removal that did not
- * finish answers 503 with `deleted: false`, never a success.
+ * finish answers 503 with `deleted: false`, never a success. A success may count, as
+ * `unconfirmedFacts`, facts it kept because they can't be tied to this person alone.
  */
 
 import type { IncomingMessage, ServerResponse } from 'http';

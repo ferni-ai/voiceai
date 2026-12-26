@@ -34,6 +34,3 @@ export { ScoringWorker, getScoringWorker } from './scoring-worker.js';
 
 // Pipeline optimizer
 export { PipelineOptimizer, getPipelineOptimizer } from './pipeline-optimizer.js';
-
-// Thread pool
-export { ThreadPool, getThreadPool } from './thread-pool.js';

@@ -136,7 +136,11 @@
 /src/services/outreach/sms-reply/sms-reply.ts @sethdford
 /src/services/outreach/sms-reply/sms-reply-reads.ts @sethdford
 /src/services/outreach/sms-reply/sms-reply-text.ts @sethdford
+/src/services/outreach/owner-call-quiet.ts @sethdford
 /src/services/principal-alignment/human-referral.ts @sethdford
+/src/services/voice/conversational-call-service.ts @sethdford
+/src/services/voice/persona-call-refusal.ts @sethdford
+/src/services/voip-ring-push.ts @sethdford
 /src/services/principal-alignment/index.ts @sethdford
 /src/services/principal-alignment/referral-resources.ts @sethdford
 /src/services/superhuman/commitment-keeper.ts @sethdford
@@ -268,6 +272,7 @@
 /src/services/session/after-call-tasks.ts @sethdford
 /src/services/session/session-lifecycle-hooks.ts @sethdford
 /src/services/session/session-manager.ts @sethdford
+/src/services/session/turn-saver.ts @sethdford
 /src/services/stores/booking-prefs-store.ts @sethdford
 /src/services/superhuman/commitment-keeper.ts @sethdford
 /src/services/superhuman/emotional-first-aid.ts @sethdford
@@ -280,6 +285,7 @@
 /src/services/trust-systems/commitment-tracking.ts @sethdford
 /src/services/trust-systems/held-window.ts @sethdford
 /src/services/trust-systems/our-songs.ts @sethdford
+/src/services/trust-systems/quotable-intentions.ts @sethdford
 /src/services/trust-systems/trust-doc.ts @sethdford
 /src/services/trust-systems/unified-persistence.ts @sethdford
 /src/services/user-preferences-store.ts @sethdford

@@ -90,7 +90,9 @@ describe('createSaidRecall', () => {
     const { store } = memoryStore([BOOK, ...FILLER, KILN]);
     await start(store);
     const note = await (await start(store)).ask(ASK);
-    expect(note).toContain('(30 days ago, you said) "You would love the book called The Glass');
+    expect(note).toContain(
+      '(30 days ago, you said, not them) "You would love the book called The Glass'
+    );
     expect(note).toContain('they said) "I want a novel');
   });
 
@@ -126,6 +128,49 @@ describe('createSaidRecall', () => {
     const quotes = async (text: string) => ((await ask(text)) ?? '').split('kiln note').length - 1;
     expect(await quotes('the kiln is on my mind today')).toBeLessThanOrEqual(2);
     expect(await quotes('did I tell you about my kiln')).toBeGreaterThanOrEqual(10);
+  });
+
+  describe("Ferni's own guess about the caller", () => {
+    const POTTERY = call(
+      'c-pottery',
+      20,
+      ['caller', 'I started a pottery class.'],
+      ['ferni', 'You made pottery bowls as a kid, I bet.'],
+      ['ferni', "I've booked your pottery class for Tuesday."],
+      ['ferni', 'I also emailed your pottery notes over.']
+    );
+    const asked = async (text: string) => {
+      const { store } = memoryStore([POTTERY]);
+      return (await (await start(store)).ask(text)) ?? '';
+    };
+
+    it.each(['what pottery did I make as a kid', 'guess what pottery I made as a kid'])(
+      'is left out when they ask what is true of them: %s',
+      async (text) => {
+        const note = await asked(text);
+        expect(note).toContain('they said) "I started a pottery class."');
+        expect(note).not.toContain('bowls');
+        expect(note).toContain('booked your pottery class for Tuesday');
+        expect(note).toContain('emailed your pottery notes');
+      }
+    );
+
+    it.each([
+      'what did you say about my pottery',
+      'which pottery did I pick from what you suggested',
+      'pottery is on my mind today',
+    ])('is quoted as his, not theirs, on any other turn: %s', async (text) => {
+      const note = await asked(text);
+      expect(note).toContain('you said, not them) "You made pottery bowls');
+      expect(note).toContain('Only their own lines tell you what is true of them');
+    });
+
+    it('needs no warning when every line quoted is theirs', async () => {
+      const { store } = memoryStore([KILN]);
+      const note = await (await start(store)).ask('did I tell you about my kiln');
+      expect(note).toContain('kiln cracked');
+      expect(note).not.toContain('Only their own lines');
+    });
   });
 
   it('says nothing on small talk', async () => {

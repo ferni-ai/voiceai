@@ -5,6 +5,7 @@ import { withTurnStyleReminder } from '../../personas/turn-style.js';
 import { buildFastLane, buildCascadeLLMOptions } from '../cartesia-cascade.js';
 import { callerTurn, chitChat, fastLaneEnabled, FastLaneLLM, routeOf } from '../fast-lane.js';
 import { NO_NEW_WORDS_NOTE } from '../../multi-agent/turn-context-header.js';
+import { withLane } from '../lane-request.js';
 
 class FakeStream extends llm.LLMStream {
   constructor(
@@ -116,6 +117,235 @@ describe('fast lane', () => {
     // Ferni named to himself, and a friend who shares a name, stay chat
     expect(reasonOf('hey Ferni, long day')).toBe('chat');
     expect(reasonOf('my friend Alex is visiting')).toBe('chat');
+  });
+
+  it('reads "get me Maya" as an ask for a teammate', () => {
+    expect(routeOf({ items: said('get me Maya') })).toEqual({ lane: 'main', reason: 'teammate' });
+    expect(reasonOf('can you get me Alex')).toBe('teammate');
+  });
+
+  it('reads "grab Maya" said to Ferni as an ask for a teammate', () => {
+    for (const t of ['grab Maya', 'can you grab me Peter']) expect(reasonOf(t), t).toBe('teammate');
+  });
+
+  it('keeps "get me Maya\'s number" as chat: "Maya\'s" is someone they know, not a handoff', () => {
+    expect(routeOf({ items: said("get me Maya's number") })).toEqual({
+      lane: 'fast',
+      reason: 'chat',
+    });
+  });
+
+  it('keeps grabbing someone they know as chat when it is not said to Ferni', () => {
+    expect(reasonOf("I'll grab Maya after work")).toBe('chat');
+  });
+
+  it('keeps fetching something for someone as chat', () => {
+    expect(reasonOf('grab Maya a coffee')).toBe('chat');
+  });
+
+  it('keeps picking someone up as chat: "get Maya from school"', () => {
+    expect(reasonOf('get Maya from school')).toBe('chat');
+  });
+
+  it('keeps getting something for someone as chat: "get Alex a gift"', () => {
+    expect(reasonOf('get Alex a gift')).toBe('chat');
+  });
+
+  it('keeps getting something for someone as chat: "get me Maya a coffee"', () => {
+    expect(reasonOf('get me Maya a coffee')).toBe('chat');
+  });
+
+  it('keeps getting something for someone as chat: "I need to get me Jordan a gift"', () => {
+    expect(reasonOf('I need to get me Jordan a gift')).toBe('chat');
+  });
+
+  it('keeps putting someone on hold as chat: "put me Maya on hold"', () => {
+    expect(reasonOf('put me Maya on hold')).toBe('chat');
+  });
+
+  it('keeps fetching something for someone as chat: "grab Maya the keys"', () => {
+    expect(reasonOf('grab Maya the keys')).toBe('chat');
+  });
+
+  it('keeps fetching something for someone off the handoff: "can you grab Maya her jacket"', () => {
+    expect(reasonOf('can you grab Maya her jacket')).not.toBe('teammate');
+  });
+
+  it('keeps "get me Maya’s number" as chat with a curly apostrophe', () => {
+    expect(reasonOf('get me Maya’s number')).toBe('chat');
+  });
+
+  it('still reads "get me Peter on the phone" as an ask for a teammate', () => {
+    expect(reasonOf('get me Peter on the phone')).toBe('teammate');
+  });
+
+  it('still reads "can you bring me Jordan" as an ask for a teammate', () => {
+    expect(reasonOf('can you bring me Jordan')).toBe('teammate');
+  });
+
+  it('still reads "can you get Maya" as an ask for a teammate', () => {
+    expect(reasonOf('can you get Maya')).toBe('teammate');
+  });
+
+  it('keeps picking someone up off the handoff: "get Maya after school", "get Maya at 3"', () => {
+    for (const t of ['get Maya after school', 'get Maya at 3'])
+      expect(reasonOf(t), t).not.toBe('teammate');
+  });
+
+  it('keeps a pickup after an activity, at noon or at a place off the handoff', () => {
+    for (const t of [
+      'get Maya after practice',
+      'get Maya at noon',
+      'get Maya at the station',
+      'I need to get Maya at the bus stop',
+    ])
+      expect(reasonOf(t), t).not.toBe('teammate');
+  });
+
+  it('still hands off an ask to bring a teammate in after something: "after this call"', () => {
+    for (const t of [
+      'can you get Maya after this call',
+      'get Maya after we finish',
+      'can you get Maya after I hang up',
+      "get Maya after we're done here",
+      'can you get Maya after this',
+      'could you get Maya after lunch',
+      'grab Maya after this call',
+      'get me Maya after this call',
+    ])
+      expect(reasonOf(t), t).toBe('teammate');
+  });
+
+  it('still hands off an ask to bring a teammate in later in the call: "at the end of the call"', () => {
+    for (const t of [
+      'can you get Maya at some point',
+      'get Maya at the end of the call',
+      'can you get Maya at the start of next call',
+      'get Maya at some point',
+      'can you get Maya at the end of the call',
+      'get Maya at the start',
+    ])
+      expect(reasonOf(t), t).toBe('teammate');
+  });
+
+  it('still hands off "get Maya after schoolwork": only the whole activity word is a pickup', () => {
+    expect(reasonOf('get Maya after schoolwork')).toBe('teammate');
+  });
+
+  it('keeps "can you get Maya after school" off the handoff: picking up a child is the likely meaning', () => {
+    expect(reasonOf('can you get Maya after school')).not.toBe('teammate');
+  });
+
+  it('keeps "can you get Maya after work" with the handoff, since it could be either', () => {
+    expect(reasonOf('can you get Maya after work')).toBe('teammate');
+  });
+
+  it('still reads "can you get Maya to help me with my calendar" as an ask for a teammate', () => {
+    expect(reasonOf('can you get Maya to help me with my calendar')).toBe('teammate');
+  });
+
+  it('still hands off "can you get Maya at 3 to join us": a time then "to join" is an ask', () => {
+    expect(reasonOf('can you get Maya at 3 to join us')).toBe('teammate');
+  });
+
+  it('keeps "get Maya at 3 to pick up her brother" off the handoff', () => {
+    expect(reasonOf('get Maya at 3 to pick up her brother')).not.toBe('teammate');
+  });
+
+  it('keeps a pickup at a time said in words, or after their own activity, off the handoff', () => {
+    for (const t of [
+      'get Maya at three',
+      'get Maya at half past six',
+      'get Maya after ballet',
+      'get Maya after her practice',
+    ])
+      expect(reasonOf(t), t).not.toBe('teammate');
+  });
+
+  it('hands off a time then something to do on the call, whatever the time looks like', () => {
+    for (const t of [
+      'get Maya at 3 to look at my budget',
+      'get Maya at 3:30 to help',
+      'get Maya at 3 pm to help',
+      'get Maya at six twenty to help',
+      'get Maya at ten to five to help',
+      'get Maya at three tomorrow to help',
+      'get Maya at noon to help',
+      'get Maya at three 30 to help',
+      'get Maya at 8:30 p.m. to help',
+    ])
+      expect(reasonOf(t), t).toBe('teammate');
+  });
+
+  it('keeps those times without anything to do on the call off the handoff', () => {
+    for (const t of [
+      'get Maya at six twenty',
+      'get Maya at ten to five',
+      'get Maya at three tomorrow',
+      'get Maya at three 30',
+      'get Maya at 8:30 p.m.',
+    ])
+      expect(reasonOf(t), t).not.toBe('teammate');
+  });
+
+  /** Ferni's last line, then the caller's answer. */
+  const replyTo = (agent: string, ...caller: string[]) =>
+    routeOf({
+      items: [{ type: 'message', role: 'assistant', textContent: agent }, ...said(...caller)],
+    }).reason;
+
+  it('hands off a plain yes to an offer of a named teammate', () => {
+    for (const [offer, yes] of [
+      ['Want me to grab Alex?', 'yes'],
+      ['I can put you through to Peter if you like. Want me to?', 'sure'],
+      ['Should I bring in Jordan?', 'yeah, please'],
+    ])
+      expect(replyTo(offer, yes), `${offer} / ${yes}`).toBe('teammate');
+  });
+
+  it('hands off a plain yes when the offer says "her" and the line before names her', () => {
+    const offer = "Maya's great with routines. Want me to bring her in?";
+    for (const yes of ['yes', 'sure', 'yeah, please'])
+      expect(replyTo(offer, yes), yes).toBe('teammate');
+  });
+
+  it('reads a yes with a straight or a curly apostrophe the same', () => {
+    for (const yes of ["that's fine with me", 'that’s fine with me'])
+      expect(replyTo('Want me to get Maya?', yes), yes).toBe('teammate');
+  });
+
+  it('keeps a no to a teammate offer on the fast lane', () => {
+    for (const no of ['no thanks', 'not right now', 'yeah no'])
+      expect(replyTo('Want me to grab Alex?', no), no).toBe('chat');
+  });
+
+  it('keeps a bare yes with no offer before it on the fast lane', () => {
+    expect(reasonOf('yes')).toBe('chat');
+    expect(replyTo('How was the weekend, good?', 'yes')).toBe('chat');
+  });
+
+  it('keeps a yes to an offer of something other than a teammate on the fast lane', () => {
+    for (const offer of [
+      'Want me to put on some music?',
+      'Want me to get you a cab?',
+      'Your sister sounds worn out. Want me to get her?',
+    ])
+      expect(replyTo(offer, 'yes'), offer).toBe('chat');
+  });
+
+  it('reads only the line just before the yes, not an older offer', () => {
+    const items = [
+      { type: 'message', role: 'assistant', textContent: 'Want me to grab Alex?' },
+      ...said('hmm, let me think'),
+      { type: 'message', role: 'assistant', textContent: 'Take your time.' },
+      ...said('yes'),
+    ];
+    expect(routeOf({ items }).reason).toBe('chat');
+  });
+
+  it('keeps the crisis reason first when a crisis turn also asks for a teammate', () => {
+    const request = withLane({ items: said('get me Maya') }, { mainLane: true });
+    expect(routeOf(request)).toEqual({ lane: 'main', reason: 'crisis' });
   });
 
   it('keeps a reply nobody prompted on the main model, though it carries the turn note (#2507)', () => {

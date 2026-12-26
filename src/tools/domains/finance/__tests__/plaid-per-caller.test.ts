@@ -376,6 +376,22 @@ describe('a failed read is said as a failure, never as $0 or "no transactions"',
     expect(plaidCalls().length).toBeGreaterThan(3); // the 5xx was retried, then given up on
   }, 30_000);
 
+  it('a 5xx is tried 3 times in all, then given up on', async () => {
+    plaidReply = () => ({ status: 503, body: { error_code: 'INTERNAL_SERVER_ERROR' } });
+    const reply = await tools().getAccountBalances.execute({}, callOf(BOB));
+    expect(reply).toBe(PLAID_LINES.unreachable);
+    expect(plaidCalls().map((c) => c.endpoint)).toEqual(Array(3).fill('/accounts/balance/get'));
+  }, 30_000);
+
+  it('a 5xx then a good answer reads the balances on the second try', async () => {
+    let tries = 0;
+    plaidReply = (endpoint, token) =>
+      ++tries === 1 ? { status: 503, body: { error_code: 'INTERNAL_SERVER_ERROR' } } : sandboxBank(endpoint, token); // prettier-ignore
+    const reply = await tools().getAccountBalances.execute({}, callOf(BOB));
+    expect(reply).toContain('$120');
+    expect(plaidCalls()).toHaveLength(2);
+  }, 30_000);
+
   it('N8: balances read but transactions 5xx gives the balances, and spending as unknown, never a $0 month', async () => {
     plaidReply = (endpoint, token) =>
       endpoint === '/transactions/get' ? { status: 503, body: { error_code: 'INTERNAL_SERVER_ERROR' } } : sandboxBank(endpoint, token); // prettier-ignore

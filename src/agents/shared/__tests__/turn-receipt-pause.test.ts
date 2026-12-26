@@ -175,4 +175,103 @@ describe('turn receipt: cut reply committed with the previous reply text', () =>
     c.reply('That');
     expect(c.receipts.map((r) => r.reply.repeatsPrevious)).toEqual([false, false, false]);
   });
+
+  it('still marks a short cut reply committed with the previous reply text', () => {
+    const c = call();
+    c.commit();
+    c.reply('Okay, calling her.');
+    c.commit();
+    c.state('speaking', 'thinking');
+    c.item('Okay, calling her.', true);
+    c.state('listening', 'speaking');
+    expect(c.receipts.map((r) => r.reply.repeatsPrevious)).toEqual([false, true]);
+  });
+});
+
+// Dev 2026-12-25: Ferni told a story, the caller said "yeah", and the next reply was
+// the same story, uncut. Only a cut reply was marked, so the receipt and the live
+// eval scored the retelling as a clean reply.
+describe('turn receipt: a reply that says a recent reply again', () => {
+  const STORY = 'My grandpa once drove his tractor all the way to town just to buy one lemon.';
+  const OTHERS = [
+    'The garden wants more compost before the spring planting starts.',
+    'Your sister probably meant that kindly, even if it landed hard.',
+    'A short walk after lunch usually helps the afternoon slump.',
+  ];
+  const repeats = (...replies: string[]) => {
+    const c = call();
+    for (const text of replies) {
+      c.commit();
+      c.reply(text);
+    }
+    return c.receipts.map((r) => r.reply.repeatsPrevious);
+  };
+
+  it('marks a clean repeat of the last reply', () => {
+    expect(repeats(STORY, STORY)).toEqual([false, true]);
+  });
+
+  it('marks a near repeat of the last reply', () => {
+    const retold = 'My grandpa once drove his tractor all the way into town, just to buy a lemon!';
+    expect(repeats(STORY, retold)).toEqual([false, true]);
+  });
+
+  it('marks a repeat of a reply two back', () => {
+    expect(repeats(STORY, OTHERS[0], STORY)).toEqual([false, false, true]);
+  });
+
+  it('forgets replies older than the last three', () => {
+    expect(repeats(STORY, ...OTHERS, STORY)).toEqual([false, false, false, false, false]);
+  });
+
+  it('leaves a repeated short ack and a shared stock opener unmarked', () => {
+    expect(
+      repeats(
+        'Sure thing.',
+        'Sure thing.',
+        'Oh, good question. The soil wants more compost before spring.',
+        'Oh, good question. Your sister probably meant it kindly, honestly.'
+      )
+    ).toEqual([false, false, false, false]);
+  });
+
+  it('leaves an exact repeat under eight words unmarked', () => {
+    const short = 'That sounds like a really lovely plan.';
+    expect(repeats(short, short)).toEqual([false, false]);
+  });
+
+  it('leaves two different replies that share an opener unmarked', () => {
+    expect(
+      repeats(
+        "Oh, it's so good to hear from you, how was the drive?",
+        "Oh, it's so good to hear from you, I was just thinking about your garden plans today."
+      )
+    ).toEqual([false, false]);
+  });
+
+  it('leaves a repeated safety line unmarked, said again exactly or nearly', () => {
+    const help = 'If you ever feel unsafe tonight, please call a hotline or someone you trust.';
+    expect(
+      repeats(
+        `That sounds really heavy. ${help} I'm here.`,
+        `That sounds so heavy. ${help} I'm here.`
+      )
+    ).toEqual([false, false]);
+    expect(repeats(help, help.replace('trust.', 'trust right away.'))).toEqual([false, false]);
+  });
+
+  it('marks a retold story that adds a sentence with a safety word', () => {
+    const story =
+      'My grandpa once drove his tractor to town. He did it to buy one lemon. Grandma laughed for years.';
+    expect(repeats(story, `${story} Nobody got hurt.`)).toEqual([false, true]);
+  });
+
+  it('marks the same reply said again with its sentence breaks moved', () => {
+    expect(
+      repeats(
+        'We drove out to the lake on Sunday. The water was cold, but the kids swam anyway and laughed the whole time.',
+        'We drove out to the lake on Sunday, the water was cold. But the kids swam anyway and laughed the whole time.'
+      )
+    ).toEqual([false, true]);
+  });
 });

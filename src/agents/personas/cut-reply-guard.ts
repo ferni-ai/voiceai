@@ -26,6 +26,7 @@ import { flagOn, type Env } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import type { ReplyLane } from '../model-provider/lane-request.js';
 import { armedCutReply, wordsOf } from '../shared/cut-reply-history.js';
+import { isSafetyLine } from './phrase-loops.js';
 import { textOf, withText } from './said-by.js';
 
 const log = createLogger({ module: 'cut-reply-guard' });
@@ -69,6 +70,26 @@ export function isNearCopy(reply: string, cut: string): boolean {
     a.length >= k && b.length >= k && a.slice(0, k).join(' ') === b.slice(0, k).join(' ');
   const n = Math.min(OPENING_WORDS, a.length, b.length);
   return same(SAME_START) || jaccard(a.slice(0, n), b.slice(0, n)) >= NEAR || jaccard(a, b) >= NEAR;
+}
+
+const sentencesOf = (text: string): string[] => text.split(/(?<=[.!?])\s+/);
+
+/**
+ * The reply says an earlier whole reply again: OPENING_WORDS or more words on each side
+ * and Jaccard >= NEAR over all their words. A safety line (isSafetyLine) is repeated on
+ * purpose, so not when a sentence said in both is one, or when every sentence of the
+ * reply that is near one of the earlier reply's is one.
+ */
+export function repeatsReply(reply: string, said: string): boolean {
+  const a = norm(reply);
+  const b = norm(said);
+  if (a.length < OPENING_WORDS || b.length < OPENING_WORDS || jaccard(a, b) < NEAR) return false;
+  const earlier = sentencesOf(said).map(norm);
+  const exact = new Set(earlier.map((s) => s.join(' ')));
+  const sentences = sentencesOf(reply);
+  if (sentences.some((s) => exact.has(norm(s).join(' ')) && isSafetyLine(s))) return false;
+  const near = sentences.filter((s) => earlier.some((e) => jaccard(norm(s), e) >= NEAR));
+  return near.length === 0 || !near.every(isSafetyLine);
 }
 
 /**

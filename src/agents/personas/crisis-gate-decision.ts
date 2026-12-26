@@ -5,7 +5,15 @@
  * @module CrisisGateDecision
  */
 
-import { disclosureGuidance, guideLineOf, type GuideLine } from '../../services/safety/index.js';
+import {
+  decideTurn,
+  disclosureGuidance,
+  guideLineOf,
+  mergeSafetyReads,
+  readFromDetection,
+  unifiedCrisisKernelEnabled,
+  type GuideLine,
+} from '../../services/safety/index.js';
 import {
   buildCrisisGuidance,
   guardFromDetection,
@@ -18,7 +26,8 @@ export type CrisisGateDecision =
   // about: someone the caller knows is at risk (MINOR_CRISIS_CARE); crisis: the caller is.
   // line: the line a crisis read's reply must name (CRISIS_GUIDED_LINE_FLOOR); soft guides have none.
   | { action: 'guide'; guidance: string; about?: 'third_party'; crisis?: true; line?: GuideLine }
-  | { action: 'replace'; script: string; kind?: ReturnType<typeof crisisKindOf> };
+  // line: what the script names, owed again if a barge-in cuts it (CRISIS_LINE_OWED_AFTER_CUT).
+  | { action: 'replace'; script: string; kind?: ReturnType<typeof crisisKindOf>; line?: GuideLine };
 export type GuideDecision = Extract<CrisisGateDecision, { action: 'guide' }>;
 
 // By action only: an emergency replace can't outrank a crisis-line replace that came first.
@@ -34,7 +43,10 @@ const own = (decision: GuideDecision): GuideDecision => ({ ...decision, crisis: 
 /** `latest`: the caller's last line, which also picks the guide line's language (guideLineOf). */
 export function decisionFor(crisis: CrisisDetectionResult, latest?: string): CrisisGateDecision {
   if (guardFromDetection(crisis).shouldBlock && crisis.suggestedResponse) {
-    return { action: 'replace', script: crisis.suggestedResponse, kind: crisisKindOf(crisis) };
+    const disclosure = crisis.subject !== 'third_party' && disclosureGuidance(crisis) !== null;
+    const line = guideLineOf(crisis, disclosure, latest);
+    const script = crisis.suggestedResponse;
+    return { action: 'replace', script, kind: crisisKindOf(crisis), ...(line && { line }) };
   }
   if (crisis.isCrisis && crisis.subject === 'third_party') {
     const guided = crisisGuide(buildCrisisGuidance(crisis), guideLineOf(crisis, false, latest));
@@ -71,7 +83,15 @@ export function raisedTo(
   rerouted = false
 ): CrisisGateDecision | null {
   if (merged === turn.detection) return null;
-  const stronger = decisionFor(merged, turn.latest);
+  const effective = unifiedCrisisKernelEnabled()
+    ? decideTurn(
+        mergeSafetyReads(
+          readFromDetection(turn.detection),
+          readFromDetection(merged, { readAt: 'classifier' })
+        )
+      ).read.detection
+    : merged;
+  const stronger = decisionFor(effective, turn.latest);
   const higher = RANK[stronger.action] > RANK[turn.decision.action];
   return higher || turn.gentle || rerouted ? stronger : null;
 }

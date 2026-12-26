@@ -17,6 +17,7 @@
 
 import { createLogger } from '../../utils/safe-logger.js';
 import type { CrisisSeverity, CrisisSignal, CrisisType } from './crisis-detection.js';
+import { resourcesForRead } from './crisis-resources-for-read.js';
 
 const log = createLogger({ module: 'CrisisResponse' });
 
@@ -56,10 +57,10 @@ export interface CrisisResponseContent {
 export interface CrisisResponseContext {
   /** The crisis signal being responded to */
   signal: CrisisSignal;
-
+  /** Every signal in the read: any suicidal or self-harm one puts 988 first */
+  signals?: readonly CrisisSignal[];
   /** User's name (if known) */
   userName?: string;
-
   /** Persona generating the response */
   personaId: string;
 
@@ -368,7 +369,7 @@ const FOLLOW_UP_QUESTIONS: Record<CrisisSeverity, string[]> = {
  * Generate a warm, human crisis response
  */
 export function generateCrisisResponse(context: CrisisResponseContext): CrisisResponseContent {
-  const { signal, userName, personaId, isFirstMention } = context;
+  const { signal, signals, userName, personaId, isFirstMention } = context;
   const { type, severity } = signal;
 
   // Select phrases
@@ -380,10 +381,9 @@ export function generateCrisisResponse(context: CrisisResponseContext): CrisisRe
   const followUpOptions = FOLLOW_UP_QUESTIONS[severity];
   const followUp = followUpOptions[Math.floor(Math.random() * followUpOptions.length)];
 
-  // Get resources for this crisis type
-  const resources = CRISIS_RESOURCES[type] || CRISIS_RESOURCES.severe_distress;
+  const resources = resourcesForRead(type, signals ?? [], CRISIS_RESOURCES);
   const primaryResource = resources[0];
-  const additionalResources = resources.slice(1);
+  const raisedHigh = severity === 'high' && resources !== CRISIS_RESOURCES[type]; // 988 moved up
 
   // Build response based on severity
   let resourceIntro: string | undefined;
@@ -424,7 +424,7 @@ export function generateCrisisResponse(context: CrisisResponseContext): CrisisRe
     presence,
     resourceIntro,
     primaryResource: severity === 'critical' || severity === 'high' ? primaryResource : undefined,
-    additionalResources: severity === 'critical' ? additionalResources : undefined,
+    additionalResources: severity === 'critical' || raisedHigh ? resources.slice(1) : undefined,
     followUp,
     fullResponse,
     ssml,

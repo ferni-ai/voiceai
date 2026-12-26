@@ -34,9 +34,6 @@ const KNOWN_UNREAD: Record<string, { issue: number; why: string }> = Object.from
   [
     'coaching/coaching-context.ts#coaching',
     'relationship/arc/first-meeting-magic.ts#firstMeetingMagicBuilder',
-    'safety/crisis.ts#crisis',
-    'safety/principal-alignment.ts#principal-alignment',
-    'safety/wellbeing-context.ts#wellbeing-context',
   ].map((key) => [`${DIR}${key}`, { issue: TRIAGE, why: WHY }])
 );
 

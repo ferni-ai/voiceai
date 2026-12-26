@@ -54,17 +54,8 @@ export function scoreTurns(turns: TurnOutcome[]): TurnBenchScore {
   };
 }
 
-export function cosine(a: number[], b: number[]): number {
-  let dot = 0;
-  let na = 0;
-  let nb = 0;
-  for (let i = 0; i < a.length; i++) {
-    dot += (a[i] ?? 0) * (b[i] ?? 0);
-    na += (a[i] ?? 0) ** 2;
-    nb += (b[i] ?? 0) ** 2;
-  }
-  return na && nb ? dot / Math.sqrt(na * nb) : 0;
-}
+/** The shared cosine: 0 for unequal lengths, empty or zero vectors, and non-finite values. */
+export { cosineSimilarity as cosine } from '../../src/memory/domain/vector-similarity.js';
 
 /** One table row: a gate and how it scored. */
 export function formatRow(name: string, s: TurnBenchScore): string {

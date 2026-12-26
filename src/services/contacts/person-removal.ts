@@ -16,15 +16,31 @@ import type {
   QueryDocumentSnapshot,
   WriteBatch,
 } from '@google-cloud/firestore';
+import type { FactCopies } from '../../memory/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
-import { deleteContact, getUserContacts } from '../identity/contacts/contacts-management.js';
+import {
+  deleteContact,
+  getUserContacts,
+  loadUserContacts,
+} from '../identity/contacts/contacts-management.js';
 import {
   clearCache,
   forgetContact,
   getContact,
+  loadContacts,
   type ContactRelationship,
 } from './contact-relationship-service.js';
-import { fromSavedContact, mentionedPersonId, samePerson } from './people-list.js';
+import { digits, fromSavedContact, sameDetails, samePerson } from './people-list.js';
+import {
+  canonicalMatcher,
+  docMatchesPerson,
+  dynamicReader,
+  normName,
+  relationshipMatchesPerson,
+  worldFactMatcher,
+  type Data,
+  type Memory,
+} from './person-removal-matchers.js';
 import { getFirestoreDatabase } from '../../config/environment.js';
 
 const log = createLogger({ module: 'person-removal' });
@@ -58,8 +74,17 @@ export interface Removal {
   dynamicFacts?: number;
   /** canonical facts docs soft-forgotten */
   canonicalFacts?: number;
+  /** world_facts docs closed as forgotten */
+  worldFacts?: number;
   /** users/{uid}/relationships docs deleted */
   userRelationships?: number;
+  /**
+   * Canonical facts kept that may still be about them: made from their dynamic facts and
+   * someone else's (one fact both said), or from none this removal read, under the key a
+   * cut-down form of their name shares ("smith" for "Ольга Smith"). Nothing ties these to
+   * them alone, and asking again would find the same, so `complete` doesn't wait on them.
+   */
+  unconfirmedFacts?: number;
   /**
    * Every memory store was read to the end and written. False when a scan stopped at
    * PERSON_SCAN_CAP or a store failed: some of what Ferni knows about them may remain.
@@ -70,59 +95,22 @@ export interface Removal {
 interface Cascade {
   dynamicFacts: number;
   canonicalFacts: number;
+  worldFacts: number;
   userRelationships: number;
+  unconfirmedFacts: number;
   complete: boolean;
 }
 
-type Data = Record<string, unknown>;
+const NOTHING: Cascade = {
+  dynamicFacts: 0,
+  canonicalFacts: 0,
+  worldFacts: 0,
+  userRelationships: 0,
+  unconfirmedFacts: 0,
+  complete: true,
+};
+
 type SavedContact = Awaited<ReturnType<typeof getUserContacts>>[number];
-
-const normName = (s: unknown): string =>
-  String(s ?? '')
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/g, ' ');
-
-function subjectMatchesName(
-  subjectId: unknown,
-  names: ReadonlySet<string>,
-  mentionedId?: string
-): boolean {
-  const raw = String(subjectId ?? '').trim();
-  if (!raw) return false;
-  const cleaned = raw
-    .replace(/^\w+:/, '')
-    .replace(/[-_]+/g, ' ')
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/g, ' ');
-  if (names.has(cleaned)) return true;
-  return Boolean(mentionedId && cleaned && mentionedPersonId(cleaned) === mentionedId);
-}
-
-function docMatchesPerson(data: Data, names: ReadonlySet<string>, mentionedId?: string): boolean {
-  const entity = normName(data.entityName);
-  const value = normName(data.value);
-  if (entity && names.has(entity)) return true;
-  if (value && names.has(value)) return true;
-  if (subjectMatchesName(data.subjectId, names, mentionedId)) return true;
-  if (mentionedId) {
-    if (entity && mentionedPersonId(entity) === mentionedId) return true;
-    if (value && mentionedPersonId(value) === mentionedId) return true;
-  }
-  return false;
-}
-
-function relationshipMatchesPerson(
-  data: Data,
-  names: ReadonlySet<string>,
-  mentionedId?: string
-): boolean {
-  const candidateName = normName(data.name ?? data.personName ?? data.displayName);
-  if (!candidateName) return false;
-  if (names.has(candidateName)) return true;
-  return Boolean(mentionedId && mentionedPersonId(candidateName) === mentionedId);
-}
 
 async function bumpForgottenGenerationBestEffort(
   firestore: Firestore,
@@ -178,13 +166,13 @@ async function sweepStore(
     store: string;
     userId: string;
     scanCap: number;
-    matches: (data: Data) => boolean;
+    matches: (data: Data, id: string) => boolean;
     write: (batch: WriteBatch, doc: QueryDocumentSnapshot) => void;
   }
 ): Promise<{ count: number; complete: boolean }> {
   try {
     const snap = await readAll(col, sweep.scanCap);
-    const matched = snap.docs.filter((d) => sweep.matches(d.data()));
+    const matched = snap.docs.filter((d) => sweep.matches(d.data(), d.id));
     for (let i = 0; i < matched.length; i += 400) {
       const batch = firestore.batch();
       for (const d of matched.slice(i, i + 400)) sweep.write(batch, d);
@@ -201,53 +189,76 @@ async function sweepStore(
   }
 }
 
+const forgottenCanonical = (d: Data, at: string): Data =>
+  d.v === CANONICAL_FACT_V2
+    ? { forgottenAt: at, retractedByUser: true, epistemicState: 'retracted' }
+    : { forgottenAt: at };
+
 async function cascadeForgetPersonMemories(
   userId: string,
   names: ReadonlySet<string>,
   mentionedId: string | undefined,
-  scanCap: number
+  scanCap: number,
+  savedOthers: ReadonlySet<string> | null
 ): Promise<Cascade> {
   let firestore: Firestore;
+  let memory: Memory;
+  let copies: FactCopies;
   try {
     firestore = await contactsDb();
-  } catch {
-    return { dynamicFacts: 0, canonicalFacts: 0, userRelationships: 0, complete: false };
+    // Loaded here, not at the top: the routes that import this file don't need the memory stores
+    memory = await import('../../memory/index.js');
+    copies = memory.createFactCopies();
+  } catch (err) {
+    log.warn({ error: String(err), userId }, 'Person memory cleanup could not start');
+    return { ...NOTHING, complete: false };
   }
+  const { isSubjectNamed } = memory;
 
   const at = new Date().toISOString();
   const userDoc = firestore.collection('bogle_users').doc(userId);
-  const liveAboutThem = (d: Data): boolean =>
-    typeof d.forgottenAt !== 'string' && docMatchesPerson(d, names, mentionedId);
+  // A canonical key is made from the name ("O'Brien" -> "entity:o-brien"), so the names of
+  // someone known only by a hash are learned while dynamic_facts is read
+  const known = new Set(names);
+  const others = new Set(savedOthers);
+  const aboutThem = (d: Data): boolean => docMatchesPerson(d, known, isSubjectNamed, mentionedId);
 
   // 1. Soft-forget matching docs in bogle_users/{uid}/dynamic_facts
   const dynamic = await sweepStore(firestore, userDoc.collection('dynamic_facts'), {
     store: 'dynamic_facts',
     userId,
     scanCap,
-    matches: liveAboutThem,
+    matches: dynamicReader(copies, { known, others }, aboutThem, mentionedId),
     write: (batch, d) => batch.update(d.ref, { forgottenAt: at, syncedToSpanner: false }),
   });
+
+  const seen = { known, aboutThem, others: savedOthers === null ? null : others };
+  const theirCanonical = canonicalMatcher(memory, copies, seen, dynamic);
 
   // 2. Soft-forget matching docs in bogle_users/{uid}/facts (Wave-2 canonical)
   const canonical = await sweepStore(firestore, userDoc.collection('facts'), {
     store: 'facts',
     userId,
     scanCap,
-    matches: liveAboutThem,
-    write: (batch, d) =>
-      batch.update(
-        d.ref,
-        d.data().v === CANONICAL_FACT_V2
-          ? { forgottenAt: at, retractedByUser: true, epistemicState: 'retracted' }
-          : { forgottenAt: at }
-      ),
+    matches: theirCanonical.matches,
+    write: (batch, d) => batch.update(d.ref, forgottenCanonical(d.data(), at)),
   });
 
-  if (dynamic.count > 0 || canonical.count > 0) {
+  // 3. Close matching docs in bogle_users/{uid}/world_facts, ended ones too, as "forget her" does
+  const world = await sweepStore(firestore, userDoc.collection('world_facts'), {
+    store: 'world_facts',
+    userId,
+    scanCap,
+    matches: worldFactMatcher(aboutThem),
+    write: (batch, d) =>
+      batch.update(d.ref, { forgottenAt: at, validTo: (d.data() as Data).validTo ?? at }),
+  });
+
+  if (dynamic.count + canonical.count + world.count > 0) {
     await bumpForgottenGenerationBestEffort(firestore, userId);
   }
 
-  // 3. Delete matching docs in users/{uid}/relationships
+  // 4. Delete matching docs in users/{uid}/relationships
   const relationships = await sweepStore(
     firestore,
     firestore.collection('users').doc(userId).collection('relationships'),
@@ -263,8 +274,10 @@ async function cascadeForgetPersonMemories(
   const cascade: Cascade = {
     dynamicFacts: dynamic.count,
     canonicalFacts: canonical.count,
+    worldFacts: world.count,
     userRelationships: relationships.count,
-    complete: dynamic.complete && canonical.complete && relationships.complete,
+    unconfirmedFacts: theirCanonical.unconfirmed(),
+    complete: [dynamic, canonical, world, relationships].every((s) => s.complete),
   };
   if (!cascade.complete) {
     log.warn(
@@ -275,14 +288,35 @@ async function cascadeForgetPersonMemories(
   return cascade;
 }
 
+/**
+ * The names of everyone else saved in either contact store, or null when a store couldn't be
+ * read: a key one of them has isn't the removed person's alone.
+ */
+async function savedOtherNames(
+  userId: string,
+  kept: ContactRelationship | null,
+  saved: readonly SavedContact[]
+): Promise<Set<string> | null> {
+  const [panel, voice] = await Promise.all([loadContacts(userId), loadUserContacts(userId)]);
+  if (!panel.ok || !voice.ok) return null;
+  const removed = new Set(saved.map((c) => c.id));
+  const names = [
+    ...panel.contacts.filter((c) => c.id !== kept?.id).map((c) => c.name),
+    ...voice.contacts.filter((c) => !removed.has(c.id)).map((c) => c.displayName),
+  ];
+  return new Set(names.map(normName).filter(Boolean));
+}
+
 /** Someone known only from what they said on calls (`mentioned_<hash>`): only memories to forget. */
 async function removeMentioned(
   userId: string,
   identifier: string,
   scanCap: number
 ): Promise<Removal | null> {
-  const cascade = await cascadeForgetPersonMemories(userId, new Set(), identifier, scanCap);
-  const found = cascade.dynamicFacts + cascade.canonicalFacts + cascade.userRelationships;
+  const others = await savedOtherNames(userId, null, []);
+  const cascade = await cascadeForgetPersonMemories(userId, new Set(), identifier, scanCap, others);
+  const { dynamicFacts, canonicalFacts, worldFacts, userRelationships } = cascade;
+  const found = dynamicFacts + canonicalFacts + worldFacts + userRelationships;
   if (found === 0 && cascade.complete) return null;
   const removal: Removal = { relationships: 0, saved: 0, interactions: 0, ...cascade };
   log.info({ userId, ...removal }, 'Mentioned person removed');
@@ -327,6 +361,60 @@ async function deleteContactRecords(
   return interactions?.size ?? 0;
 }
 
+/** The panel's copy with its email trimmed, as people type it */
+const trimmedEmail = (person: ContactRelationship): ContactRelationship => ({
+  ...person,
+  email: person.email?.trim(),
+});
+
+/** One copy of a saved contact per email it holds, so each is compared on the email alone */
+function emailCopies(contact: SavedContact): ContactRelationship[] {
+  const base = { ...fromSavedContact(contact), phone: undefined };
+  return (contact.emails ?? [])
+    .map((e) => ({ ...base, email: e.address?.trim() }))
+    .filter((copy) => copy.email);
+}
+
+/** The panel's copy is tied to this saved contact by an id link, or any of its phones or emails */
+function tiedTo(kept: ContactRelationship, contact: SavedContact): boolean {
+  const base = fromSavedContact(contact);
+  const phoneCopies = (contact.phones ?? []).map((p) => ({ ...base, phone: p.number }));
+  const panel = trimmedEmail(kept);
+  return [base, ...phoneCopies, ...emailCopies(contact)].some((copy) => sameDetails(panel, copy));
+}
+
+/**
+ * Both hold a phone number and none of them agree, or both hold an email and none match, so
+ * a shared name is someone else. A missing number or email on either side is no conflict.
+ */
+function detailsConflict(kept: ContactRelationship, contact: SavedContact): boolean {
+  const phone = digits(kept.phone);
+  const phones = (contact.phones ?? []).map((p) => digits(p.number)).filter((p) => p.length >= 7);
+  // A short form of a number ends the long one ("201-0001" in "555-201-0001")
+  const agrees = (p: string): boolean => p.endsWith(phone) || phone.endsWith(p);
+  if (phone.length >= 7 && phones.length > 0 && !phones.some(agrees)) return true;
+  const panel = trimmedEmail(kept);
+  const emails = emailCopies(contact);
+  return Boolean(panel.email) && emails.length > 0 && !emails.some((c) => sameDetails(panel, c));
+}
+
+/**
+ * The saved contacts that are this person: the one asked for, and those tied to the panel's
+ * copy by id or by any of their phones or emails. A name alone ties only when nothing else
+ * did, one saved contact has it and no phone or email of theirs conflicts, so removing one of
+ * two people who share a name leaves the other.
+ */
+function savedCopiesOf(
+  identifier: string,
+  kept: ContactRelationship | null,
+  contacts: readonly SavedContact[]
+): SavedContact[] {
+  const tied = contacts.filter((c) => c.id === identifier || (kept !== null && tiedTo(kept, c)));
+  if (tied.length > 0 || kept === null) return tied;
+  const named = contacts.filter((c) => samePerson(kept, fromSavedContact(c)));
+  return named.length === 1 && !detailsConflict(kept, named[0]) ? named : [];
+}
+
 /**
  * Remove this user's person by id, contact id or email. Null when they have nobody by
  * that identifier, so another user's contact is never touched.
@@ -342,9 +430,7 @@ export async function removePerson(
   scanCap: number = PERSON_SCAN_CAP
 ): Promise<Removal | null> {
   const kept = await getContact(userId, identifier);
-  const saved = (await getUserContacts(userId)).filter(
-    (c) => c.id === identifier || (kept !== null && samePerson(kept, fromSavedContact(c)))
-  );
+  const saved = savedCopiesOf(identifier, kept, await getUserContacts(userId));
   if (!kept && saved.length === 0) {
     return identifier.startsWith('mentioned_')
       ? removeMentioned(userId, identifier, scanCap)
@@ -357,8 +443,14 @@ export async function removePerson(
   );
   const cascade: Cascade =
     names.size > 0
-      ? await cascadeForgetPersonMemories(userId, names, undefined, scanCap)
-      : { dynamicFacts: 0, canonicalFacts: 0, userRelationships: 0, complete: true };
+      ? await cascadeForgetPersonMemories(
+          userId,
+          names,
+          undefined,
+          scanCap,
+          await savedOtherNames(userId, kept, saved)
+        )
+      : NOTHING;
   if (!cascade.complete) {
     const removal: Removal = { relationships: 0, saved: 0, interactions: 0, ...cascade };
     log.warn({ userId, ...removal }, 'Person not removed: their memories did not all clear');

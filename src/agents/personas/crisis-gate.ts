@@ -78,6 +78,7 @@ import {
   guideLineOf,
   logLoneImminentShadow,
   mainOf,
+  payingOwedLine,
   shadowGrade,
   withGuidedLine,
 } from '../../services/safety/index.js';
@@ -414,10 +415,12 @@ export async function gatedReply(
   if (gate?.escalation) noteCrisisVerdictPending(session, gate.escalation);
   if (gate && gate.decision.action !== 'pass') holdAfterCrisis(session);
   const script = (text: string): string => crisisScriptFor(text, chatCtx, risk, env);
+  const paid = payingOwedLine(risk, gate, env); // CRISIS_LINE_OWED_AFTER_CUT: a cut line, said last
+  const tooled = <T>(s: ReadableStream<T> | null) => paid(withCrisisToolLine(request, s, env));
   if (gate?.decision.action === 'replace') {
     // A turn with no moves, so the script isn't counted as the last reply's (move-log.ts).
     noteTurn(session, callerWords(chatCtx).latest, undefined);
-    return scriptReply(script(gate.decision.script), gate.read, script, env);
+    return paid(scriptReply(script(gate.decision.script), gate.read, script, env));
   }
 
   // A reply with crisis guidance keeps the plain style reminder: a per-turn shape ("six words at
@@ -477,7 +480,7 @@ export async function gatedReply(
   const reply = asking(
     gate?.decision.action === 'guide' ? withGuidedLine(first, gate.decision, env) : first
   );
-  if (!gate?.escalation) return withCrisisToolLine(request, reply, env); // CRISIS_TOOL_NEVER_SILENT
+  if (!gate?.escalation) return tooled(reply); // CRISIS_TOOL_NEVER_SILENT
   // No first reply: an empty one, so a release still speaks its question.
   const held = holdFor(env)(reply ?? textReply(''), gate.escalation, async (decision) => {
     if (decision.action !== 'pass') holdAfterCrisis(session);
@@ -492,5 +495,5 @@ export async function gatedReply(
     );
     return asking(guided, decision.guidance === GROUNDED_LIGHT_TOUCH);
   });
-  return withCrisisToolLine(request, checkin.guided(held, gate.ends, callerWords(chatCtx)), env);
+  return tooled(checkin.guided(held, gate.ends, callerWords(chatCtx)));
 }

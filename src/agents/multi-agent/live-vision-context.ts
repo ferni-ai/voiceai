@@ -14,7 +14,7 @@
 
 import { getJobContext, llm } from '@livekit/agents';
 import { flagOn, type Env } from '../../config/env-flag.js';
-import { crisisMemoryHeld } from '../../utils/crisis-memory-hold.js';
+import { crisisHeldThisCall } from '../../utils/crisis-memory-hold.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { detectCrisis } from '../safety/crisis-guard.js';
 import type { LiveCallBehaviorsInput } from './live-call-behaviors.js';
@@ -129,7 +129,7 @@ function ingestSharedVisionFrame(
 ): boolean {
   const state = visionBySessionId.get(sessionId);
   if (!state) return false;
-  if (state.crisisSuppressed || crisisMemoryHeld(sessionId)) {
+  if (state.crisisSuppressed || crisisHeldThisCall(sessionId)) {
     state.crisisSuppressed = true;
     clearStoredFrame(state);
     return false;
@@ -180,7 +180,7 @@ async function ingestVisionByteStream(
 ): Promise<boolean> {
   const state = visionBySessionId.get(sessionId);
   if (!state) return false;
-  if (state.crisisSuppressed || crisisMemoryHeld(sessionId)) {
+  if (state.crisisSuppressed || crisisHeldThisCall(sessionId)) {
     state.crisisSuppressed = true;
     clearStoredFrame(state);
     return false;
@@ -199,7 +199,7 @@ async function ingestVisionByteStream(
   let totalBytes = 0;
   try {
     for await (const chunk of reader) {
-      if (state.crisisSuppressed || crisisMemoryHeld(sessionId)) {
+      if (state.crisisSuppressed || crisisHeldThisCall(sessionId)) {
         state.crisisSuppressed = true;
         clearStoredFrame(state);
         return false;
@@ -236,7 +236,7 @@ export function consumeSessionVisionImage(
   const state = visionBySessionId.get(sessionId);
   if (
     state?.crisisSuppressed ||
-    crisisMemoryHeld(sessionId) ||
+    crisisHeldThisCall(sessionId) ||
     (transcript && detectCrisis(transcript).isCrisis)
   ) {
     if (state) {
@@ -301,7 +301,7 @@ export function installLiveVisionContext(
     ownerIdentity: input.userId,
     latest: null,
     lastAcceptedAtMs: -Infinity,
-    crisisSuppressed: crisisMemoryHeld(input.sessionId),
+    crisisSuppressed: crisisHeldThisCall(input.sessionId),
     expiryTimer: null,
   };
   visionBySessionId.set(input.sessionId, state);

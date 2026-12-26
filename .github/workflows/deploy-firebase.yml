@@ -254,6 +254,10 @@ jobs:
           echo "Wait for CI to pass (that deploys it), or rerun with skip_tests=true for an emergency."
           exit 1
 
+      # A push run ends green when it skips the deploy jobs too (not queue-tested,
+      # so it leaves the deploy to this run). Count it as a deploy only if one of
+      # its Firebase deploy steps succeeded: 00ab541b's app change was skipped by
+      # both runs on 2026-12-22 (push 51039142975, then this step in 51048039388).
       - name: Skip duplicate workflow_run deploy if push fast path succeeded
         id: dedupe
         if: github.event_name == 'workflow_run' && steps.freeze.outputs.allowed == 'true'
@@ -261,12 +265,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ env.DEPLOY_SHA }}
         run: |
-          if prior=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy-firebase.yml/runs?head_sha=$SHA&event=push&status=success&per_page=10" \
-            --jq '[.workflow_runs[] | select(.conclusion == "success")] | length' 2>/dev/null) && [ "${prior:-0}" -gt 0 ]; then
+          deployed_by=""
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy-firebase.yml/runs?head_sha=$SHA&event=push&status=success&per_page=10" 2>/dev/null) || runs=""
+          for id in $(jq -r '.workflow_runs[]? | select(.conclusion == "success") | .id' <<<"$runs" 2>/dev/null); do
+            jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" 2>/dev/null) || continue
+            # A green job is not enough: the forward-only guard can skip every deploy step.
+            n=$(jq '[.jobs[]? | select(.name == "Deploy App" or .name == "Deploy Landing") | .steps[]? | select((.name == "Deploy to Firebase (johnb-app / app.ferni.ai)" or .name == "Deploy landing to Firebase") and .conclusion == "success")] | length' <<<"$jobs" 2>/dev/null) || n=0
+            if [ "${n:-0}" -gt 0 ]; then deployed_by=$id; break; fi
+          done
+          if [ -n "$deployed_by" ]; then
             echo "already_deployed=true" >> "$GITHUB_OUTPUT"
-            echo "::notice::Commit $SHA was already deployed by the push fast path; skipping duplicate workflow_run deploy."
+            echo "::notice::Commit $SHA was already deployed by push run $deployed_by; skipping duplicate workflow_run deploy."
           else
             echo "already_deployed=false" >> "$GITHUB_OUTPUT"
+            echo "No push run deployed $SHA (no deploy step succeeded), so this run deploys it."
           fi
 
       - name: Compute gate decision

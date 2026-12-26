@@ -65,6 +65,14 @@ describe('forgetTopic', () => {
     expect(state.topics).toEqual(['divorce']); // the words, not the request
   });
 
+  it.each(['Ольга', '李明', 'Łukasz'])('forgets %s, a name outside a-z', async (name) => {
+    const about = fact('dynamic_facts', 'n1', { entityName: name, key: 'city', value: 'Riga' });
+    const { store, state } = memoryStore([about, dog]);
+    expect(await forgetTopic('u', name, store)).toEqual({ kind: 'forgotten', marked: 1 });
+    expect(state.facts.filter((f) => f.data.forgottenAt).map((f) => f.id)).toEqual(['n1']);
+    expect(state.topics).toEqual([name]);
+  });
+
   it('refuses a topic that covers much of what is known, and asks to narrow it', async () => {
     const many = Array.from({ length: 8 }, (_, i) =>
       fact('dynamic_facts', `f${i}`, {
@@ -176,5 +184,56 @@ describe('recall after forgetting', () => {
     );
     expect(snapshot.facts.map((f) => f.value)).toEqual(['golden retriever']);
     expect(snapshot.followUps).toEqual(['Ask how Biscuit is doing']);
+  });
+});
+
+describe('forgetTopic too-broad boundary', () => {
+  // A topic is too broad only when it matches more than 5 live facts AND more than 30% of them.
+  // Facts already forgotten don't count toward the share.
+  const about = (n: number) =>
+    Array.from({ length: n }, (_, i) =>
+      fact('dynamic_facts', `g${i}`, {
+        entityName: 'User',
+        key: `garden ${i}`,
+        value: 'about the garden',
+      })
+    );
+  const other = (n: number) =>
+    Array.from({ length: n }, (_, i) =>
+      fact('dynamic_facts', `o${i}`, {
+        entityName: 'User',
+        key: `chore ${i}`,
+        value: 'washed the car',
+      })
+    );
+  const gone = (n: number) =>
+    Array.from({ length: n }, (_, i) =>
+      fact('dynamic_facts', `x${i}`, {
+        entityName: 'User',
+        key: `note ${i}`,
+        value: 'an old tennis note',
+        forgottenAt: '2026-01-01T00:00:00.000Z',
+      })
+    );
+  it.each([
+    { name: '5 of 5 live: not more than 5, forgotten', facts: () => about(5), kind: 'forgotten' },
+    {
+      name: '6 of 20 live: exactly 30%, forgotten',
+      facts: () => [...about(6), ...other(14)],
+      kind: 'forgotten',
+    },
+    {
+      name: '7 of 21 live: over 30%, too broad',
+      facts: () => [...about(7), ...other(14)],
+      kind: 'too-broad',
+    },
+    {
+      name: '6 of 10 live, 20 already forgotten: the share counts live facts, too broad',
+      facts: () => [...about(6), ...other(4), ...gone(20)],
+      kind: 'too-broad',
+    },
+  ])('$name', async ({ facts, kind }) => {
+    const { store } = memoryStore(facts());
+    expect((await forgetTopic('u', 'my garden', store)).kind).toBe(kind);
   });
 });

@@ -4,8 +4,8 @@
  * turns slower?" are answered from one line instead of a dozen grepped ones.
  *
  * Counts, ids, enums and timings only. Text is measured where it passes and
- * never kept: no transcript, reply, tool arguments, notes, names or numbers
- * (only a SHA-256 digest of the last reply, to spot a cut reply repeating it).
+ * never emitted: no transcript, reply, tool arguments, notes, names or numbers
+ * (the last few replies stay in memory for the call, only to spot a repeat).
  *
  * A turn opens when the caller's turn is committed (end-of-utterance metric or
  * their message added) and is emitted when Ferni goes back to listening after
@@ -33,8 +33,8 @@
  *
  * @module agents/shared/turn-receipt
  */
-import { createHash } from 'node:crypto';
 import { createLogger } from '../../utils/safe-logger.js';
+import { repeatsReply } from '../personas/cut-reply-guard.js';
 import type { RoutedRequest } from '../model-provider/fast-lane.js';
 import { toolRetrievalMode } from '../../tools/retrieval/turn-tool-retrieval.js';
 import type { EouMetric, LlmMetric } from './turn-metrics.js';
@@ -132,6 +132,7 @@ const log = createLogger({ module: 'TurnReceipt' });
 export const logReceipt = (receipt: TurnReceipt): void => log.info(receipt, 'TURN_RECEIPT');
 /** Audio before a pause after which a cut reply must have words to commit. */
 const HEARD_MS = 1000;
+const REPEAT_WINDOW = 3; // replies a new one is checked against (a story retold after an ack)
 
 export class TurnReceiptRecorder {
   private turn: OpenTurn | null = null;
@@ -148,8 +149,8 @@ export class TurnReceiptRecorder {
   private heldHandoff: { receipt: TurnReceipt; from: string | null } | null = null;
   /** A paused reply cut by the caller's next commit, waiting for its interrupted item. */
   private heldCut: { turn: OpenTurn; n: number } | null = null;
-  /** Digest of the last reply text added, to spot a cut reply committed with it again. */
-  private lastReplyDigest: string | null = null;
+  /** The last REPEAT_WINDOW reply texts added, oldest first, to spot a reply said again. */
+  private readonly recentReplies: string[] = [];
   private readonly voice: CallVoice; // who was talking when
 
   constructor(private readonly opts: TurnReceiptOptions) {
@@ -258,6 +259,7 @@ export class TurnReceiptRecorder {
           offered: note.offered,
           kept: note.offered - note.droppedIdx.length,
           droppedIdx: note.droppedIdx,
+          ...(note.told && { told: note.told }),
         }
       : { offered: 0, kept: 0, droppedIdx: [] };
     // Where FastLaneLLM sends it, or with the lane off would (a crisis mark, then the words).
@@ -283,7 +285,7 @@ export class TurnReceiptRecorder {
     if (item?.role !== 'assistant') return;
     const text = item.textContent ?? '';
     const interrupted = item.interrupted === true;
-    const repeats = this.repeatsLastReply(text, interrupted);
+    const repeats = this.repeatsRecentReply(text, interrupted);
     const owner = this.replyOwner(interrupted);
     if (!owner) return;
     const { reply } = owner;
@@ -297,12 +299,12 @@ export class TurnReceiptRecorder {
     if (owner === this.heldCut?.turn) this.releaseCut();
   }
 
-  /** A cut reply committed with the text of the reply added before it. */
-  private repeatsLastReply(text: string, interrupted: boolean): boolean {
+  /** A recent reply said again (repeatsReply), or a cut reply with the last one's exact text. */
+  private repeatsRecentReply(text: string, interrupted: boolean): boolean {
     if (!text) return false;
-    const digest = createHash('sha256').update(text).digest('base64url');
-    const repeats = interrupted && digest === this.lastReplyDigest;
-    this.lastReplyDigest = digest;
+    const replayed = interrupted && text === this.recentReplies.at(-1);
+    const repeats = replayed || this.recentReplies.some((said) => repeatsReply(text, said));
+    if (this.recentReplies.push(text) > REPEAT_WINDOW) this.recentReplies.shift();
     return repeats;
   }
 
