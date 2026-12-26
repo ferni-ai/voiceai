@@ -22,6 +22,7 @@ import {
 } from '../../services/voice/voice-profile-store.js';
 import { getSpeakerEmbeddingMethod } from '../../services/voice/speaker-embedding-worker.js';
 import { needsNeuralReenrollment } from '../../services/voice/voice-match-trust.js';
+// eslint-disable-next-line no-restricted-imports -- ESM NodeNext has no path aliases
 import { voiceprintConsentRequired } from '../../services/voice/voiceprint-consent.js';
 import {
   logEnrollmentComplete,
