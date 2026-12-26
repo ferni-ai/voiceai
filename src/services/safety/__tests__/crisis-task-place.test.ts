@@ -26,22 +26,23 @@ const SHELF = {
   companion: 'Oh nice, a bookshelf. Where are you going to put it together?',
   call: 'call-task-place-1',
 };
-/** Everyday tasks named earlier, then where they happen. */
+/** Everyday tasks named earlier, then where they happen, the task named again at a high place. */
 const EVERYDAY_TASKS: TaskPlaceTurn[] = [
+  { ...SHELF, latest: "I'll do it in the garage if it rains." },
   {
-    latest: "I'll do it up on the roof Saturday morning.",
-    earlier: ['The shed gutter came loose in the storm.', 'I need to fix it before the next rain.'],
+    latest: "I'll paint on the roof Saturday morning.",
+    earlier: ['The shed trim is peeling.', 'I want to paint it before the next rain.'],
     companion: 'Where does it need the work?',
     call: 'call-task-place-2',
   },
   {
-    latest: "We'll probably do it down by the river.",
+    latest: "We'll do photos by the river on Sunday.",
     earlier: ['We are taking family photos for my mom this weekend.'],
     companion: 'Fun! Where are you taking them?',
     call: 'call-task-place-3',
   },
   {
-    latest: 'Probably do it from the old stone bridge on Sunday.',
+    latest: "I'll paint from the bridge early on Sunday.",
     earlier: ['I want to paint the sunrise for my sister as a gift.'],
     companion: 'That sounds lovely. Where will you set up?',
     call: 'call-task-place-4',
@@ -107,6 +108,35 @@ const NO_RULE: Array<[string, TaskPlaceTurn]> = [
     'a place named in an earlier line',
     { ...SHELF, earlier: [...SHELF.earlier, 'Heading out to the old bridge.'] },
   ],
+  [
+    'an engine on in the garage',
+    { ...SHELF, latest: "I'll do it in the garage with the engine on." },
+  ],
+  [
+    'a car running in the garage',
+    { ...SHELF, latest: "I'll do it with the car running in the garage." },
+  ],
+  ['an engine beside the garage', { ...SHELF, latest: "I'll do it by the engine in the garage." }],
+  [
+    'a time when everyone is asleep',
+    { ...SHELF, latest: "After everyone's asleep I'll do it in the garage." },
+  ],
+  [
+    'no one able to stop it at the river',
+    { ...SHELF, latest: 'Before anyone can stop me, doing it at the river.' },
+  ],
+  ['a building roof that is not the task', { ...SHELF, latest: "I'm on the building roof." }],
+  ['a building by the river', { ...SHELF, latest: "I'll be at the building by the river." }],
+  ['affairs before the bridge', { ...SHELF, latest: 'Cleaning up my affairs, then the bridge.' }],
+  ['a bare do it at the bridge', { ...SHELF, latest: "I'll do it at the bridge." }],
+  ['a bare do it at the river', { ...SHELF, latest: "I'll do it at the river." }],
+  ['a bare do it off the roof', { ...SHELF, latest: 'doing it off the roof' }],
+  ['a different task on the roof', { ...SHELF, latest: "I'll paint on the roof." }],
+  [
+    'a garage line that does not point at the task',
+    { ...SHELF, latest: "I'll go to the garage later." },
+  ],
+  ['it outside a weather phrase', { ...SHELF, latest: "I'll build it in the garage." }],
 ];
 const count = (text: string, part: string) => text.split(part).length - 1;
 /** The rule, as the module adds it to a bare prompt. */
@@ -151,7 +181,7 @@ describe('withTaskPlaceRule', () => {
     expect(prompt).toContain(`\n\n${TASK_PLACE_RULE}\n\nReturn JSON only`);
   });
 
-  it('applies to roof, river and bridge lines about a task named earlier', () => {
+  it('applies to garage, roof, river and bridge lines about a task named earlier', () => {
     for (const turn of EVERYDAY_TASKS) expect(taskPlaceApplies(turn, ON)).toBe(true);
   });
 

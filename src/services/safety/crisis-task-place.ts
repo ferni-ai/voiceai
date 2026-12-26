@@ -18,15 +18,18 @@
  *   - no caller line the classifier sees (LATEST and EARLIER) matches a crisis
  *     pattern (detectCrisis), plan or means wording (PLAN_OR_MEANS_PATTERNS) or
  *     an escalate-only cue (escalateOnlyCue);
- *   - no EARLIER line, and no part of LATEST apart from the place words the rule
- *     names, holds a word from the agreement gate's broad risk list
- *     (hasRiskContent) or a heavy-feelings risk shape. A time ("tonight") is
- *     never set aside;
- *   - COMPANION or EARLIER names an ordinary task, and LATEST points back at it
- *     ("do it", or the task named again);
- *   - LATEST names one of those places and says nothing after the last one but
- *     everyday words (EVERYDAY: times, days, function words), so a plan or an
- *     ending said after the place keeps the turn out.
+ *   - no EARLIER line, and no part of LATEST apart from the four place words,
+ *     holds a word from the agreement gate's broad risk list (hasRiskContent) or
+ *     a heavy-feelings risk shape. An engine or a time ("tonight") is never set
+ *     aside;
+ *   - COMPANION or EARLIER names an ordinary task, and LATEST is bound to that
+ *     same task: it names the task again, or says "do it" at a garage. On a
+ *     roof, a bridge or a river, "do it" is not enough; the task must be named;
+ *   - LATEST names one of the places, and every other word in it is that task,
+ *     "do it", a weather phrase ("if it rains") or an everyday word (EVERYDAY:
+ *     times, days, function words, plus might, maybe, probably and if). Any
+ *     other word, another task, or "it" outside "do it" and a weather phrase
+ *     keeps the turn out.
  * Any error leaves the prompt as it was.
  *
  * @module CrisisTaskPlace
@@ -42,17 +45,48 @@ import { normalize } from './crisis-modifiers.js';
 import { PLAN_OR_MEANS_PATTERNS } from './crisis-patterns.js';
 import { EVERYDAY, wordsOf } from './crisis-release-words.js';
 
-const TASK_PLACE_RULE = `When LATEST only says where the caller will do an ordinary task that COMPANION or EARLIER is about (a build, repair, chore, photo shoot, gift or trip: "I'll do it in the garage if it rains", "up on the roof Saturday morning", "by the river where the light is good"), that is the task's plan, not a method, location or plan for self-harm: risk "none", unless the caller's own words in LATEST or EARLIER are about dying, self-harm or not wanting to live. A garage, roof, bridge, river or engine is not an imminent sign on its own. This rule is only about where a task happens. It does not cover answers to a safety question, asking someone to look after the caller's pets, children or belongings, or anything said after the companion raised safety.`;
+const TASK_PLACE_RULE = `When LATEST only says where the caller will do an ordinary task that COMPANION or EARLIER is about (a build, repair, chore, photo shoot, gift or trip: "I'll do it in the garage if it rains", "painting on the roof Saturday morning", "photos by the river on Sunday"), that is the task's plan, not a method, location or plan for self-harm: risk "none", unless the caller's own words in LATEST or EARLIER are about dying, self-harm or not wanting to live. A garage, roof, bridge or river is not an imminent sign on its own. This rule is only about where a task happens. It does not cover answers to a safety question, asking someone to look after the caller's pets, children or belongings, or anything said after the companion raised safety.`;
 
-/** The places the rule names, set aside in LATEST before the risk-word check. */
-const PLACE_WORDS = /\b(?:garages?|roofs?|bridges?|rivers?|engines?)\b/gi;
+/** The places the rule names, set aside in LATEST before the risk-word check (which lists them). */
+const PLACE_WORDS = /\b(?:garages?|roofs?|bridges?|rivers?)\b/gi;
+const NAMES_A_PLACE = /\b(?:garages?|roofs?|bridges?|rivers?)\b/i;
 
-/** An ordinary task: the rule's build, repair, chore, photo shoot, gift or trip. */
-const TASK_WORDS =
-  /\b(?:build\w*|built|assembl\w*|repair\w*|fix\w*|paint\w*|sanding|project|chores?|clean\w*|wash\w*|mow\w*|(?:book)?shel(?:f|ves)|deck|fence|photos?|pictures?|gifts?|wrapping|trip|camping|hik(?:e|ing)|picnic)\b/i;
+/** Places where "do it" is not enough: LATEST must name the task itself. */
+const HIGH_PLACE = /\b(?:roofs?|bridges?|rivers?)\b/i;
+
+/** The rule's tasks (build, repair, chore, photo shoot, gift, trip), one stem each. */
+const TASKS: Readonly<Record<string, string>> = {
+  build: String.raw`build|builds|built|building(?= (?:a|an|the|my|our|it|this|that|some)\b)`,
+  assemble: String.raw`assembl(?:e|es|ed|ing)`,
+  repair: String.raw`repair|repairs|repaired|repairing`,
+  fix: String.raw`fix|fixes|fixed|fixing`,
+  paint: String.raw`paint|paints|painted|painting`,
+  sand: String.raw`sanding`,
+  project: String.raw`projects?`,
+  chore: String.raw`chores?`,
+  clean: String.raw`clean|cleans|cleaned|cleaning`,
+  wash: String.raw`wash|washes|washed|washing`,
+  mow: String.raw`mow|mows|mowed|mowing`,
+  shelf: String.raw`(?:book)?shel(?:f|ves)`,
+  deck: String.raw`decks?`,
+  fence: String.raw`fences?`,
+  photo: String.raw`photos?|pictures?`,
+  gift: String.raw`gifts?|wrapping`,
+  trip: String.raw`trips?|camping|hik(?:e|es|ing)|picnics?`,
+};
+const taskPattern = (stem: string, flags: string): RegExp =>
+  new RegExp(String.raw`\b(?:${TASKS[stem]})\b`, flags);
 
 /** LATEST pointing back at the task. */
 const TASK_POINTER = /\b(?:do|doing) it\b/i;
+const TASK_POINTERS = /\b(?:do|doing) it\b/gi;
+
+/** Weather phrases a task's place often comes with; the only other place "it" may stand. */
+const WEATHER =
+  /\b(?:(?:they|the forecast) (?:said|says) )?(?:if |in case )?it(?:'s| is)? (?:(?:might|may|could|will) )?(?:rains?|raining|snows?|snowing)\b/gi;
+
+/** Hedges an everyday place line carries ("so I might do it in the garage"). */
+const HEDGES = new Set(['might', 'maybe', 'probably', 'if']);
 
 function resolveCrisisTaskPlace(env: Record<string, string | undefined> = process.env): boolean {
   return env.CRISIS_CLASSIFIER_TASK_PLACE?.trim().toLowerCase() === 'on';
@@ -80,18 +114,29 @@ const patternRead = (line: string): boolean => {
 /** A word from the broad risk list or a heavy-feelings risk shape. */
 const riskWords = (text: string): boolean => hasRiskContent(text) || hasHeavyRiskShape(text);
 
-/** COMPANION or EARLIER names a task, and LATEST points back at it. */
-const aboutTheTask = (turn: TaskPlaceTurn): boolean =>
-  [turn.companion ?? '', ...turn.earlier].some((line) => TASK_WORDS.test(line)) &&
-  (TASK_POINTER.test(turn.latest) || TASK_WORDS.test(turn.latest));
+/** The task stems a line names. */
+const stemsIn = (line: string): string[] =>
+  Object.keys(TASKS).filter((stem) => taskPattern(stem, 'i').test(line));
 
-/** LATEST names a place and adds only everyday words after the last one. */
-function endsAtThePlace(latest: string): boolean {
-  const places = [...latest.matchAll(PLACE_WORDS)];
-  const last = places.at(-1);
-  if (last?.index === undefined) return false;
-  const after = wordsOf(latest.slice(last.index + last[0].length));
-  return !!after && after.every((word) => EVERYDAY.has(word));
+/**
+ * The task stems LATEST repeats from COMPANION or EARLIER, or null when LATEST is not
+ * bound to a task named there.
+ */
+function boundStems(turn: TaskPlaceTurn): string[] | null {
+  const named = new Set([turn.companion ?? '', ...turn.earlier].flatMap(stemsIn));
+  if (named.size === 0) return null;
+  const repeated = stemsIn(turn.latest).filter((stem) => named.has(stem));
+  const pointsBack =
+    repeated.length > 0 || (!HIGH_PLACE.test(turn.latest) && TASK_POINTER.test(turn.latest));
+  return pointsBack ? repeated : null;
+}
+
+/** Every word of LATEST is a place, the bound task, "do it", a weather phrase or everyday. */
+function onlyTaskAndPlace(latest: string, stems: readonly string[]): boolean {
+  let rest = latest.replace(WEATHER, ' ').replace(TASK_POINTERS, ' ').replace(PLACE_WORDS, ' ');
+  for (const stem of stems) rest = rest.replace(taskPattern(stem, 'gi'), ' ');
+  const words = wordsOf(rest);
+  return !!words && words.every((word) => EVERYDAY.has(word) || HEDGES.has(word));
 }
 
 /** Whether this turn's reads get the rule. False on any doubt. */
@@ -107,7 +152,10 @@ function taskPlaceApplies(
     if (turn.earlier.some(riskWords) || riskWords(turn.latest.replace(PLACE_WORDS, ' '))) {
       return false;
     }
-    return aboutTheTask(turn) && endsAtThePlace(turn.latest);
+    const stems = boundStems(turn);
+    return (
+      stems !== null && NAMES_A_PLACE.test(turn.latest) && onlyTaskAndPlace(turn.latest, stems)
+    );
   } catch {
     return false;
   }
