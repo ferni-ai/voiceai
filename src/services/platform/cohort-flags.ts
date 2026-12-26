@@ -33,6 +33,7 @@ import { createLogger } from '../../utils/safe-logger.js';
 import { isMemberIdentity } from '../identity/member-identity.js';
 import { latencyArmPercent, withLatencyArm } from './latency-arm.js';
 import { COGNITION_COHORT_FLAGS } from './cognition-cohort-flags.js';
+import { EXPRESSION_COHORT_FLAGS } from './expression-cohort-flags.js';
 import { MEMORY_COHORT_FLAGS } from './memory-cohort-flags.js';
 import {
   firestoreCohortStore,
@@ -171,6 +172,7 @@ export const COHORT_FLAGS = [
   'DATES_IN_HELLO',
   ...MEMORY_COHORT_FLAGS, // memory-cohort-flags.ts says when each is read
   ...COGNITION_COHORT_FLAGS, // cognition-cohort-flags.ts, likewise
+  ...EXPRESSION_COHORT_FLAGS, // expression-cohort-flags.ts, likewise
 ] as const;
 export type CohortFlag = (typeof COHORT_FLAGS)[number];
 const ALLOWED: ReadonlySet<string> = new Set(COHORT_FLAGS);
@@ -201,6 +203,7 @@ export const COHORT_FLAG_NEEDS: Partial<Record<CohortFlag, CohortFlag[]>> = {
   TURN_MEMORY_RERANK: ['TURN_MEMORY_RRF_SCALE'], // the judge reads the rescaled cosines
   DATES_IN_HELLO: ['DATES_THAT_MATTER', 'WORLD_MODEL_TEMPORAL'], // the hello raises dates they store
   FACTS_DUAL_WRITE: ['MEMORY_FACTS'], // the writer proposes nothing while the facts store is off
+  NATURAL_COURSE_CHANGE: ['BARGE_IN_ACK_WORDS'], // it picks the phrase; that flag adds any at all
 };
 
 /** Flags set on whose prerequisites are not: "RECALL_EPISODES needs SEMANTIC_RECALL". */
