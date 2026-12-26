@@ -11,18 +11,19 @@ import {
 } from '../lint-coverage-ratchet.js';
 
 describe('lint-coverage ratchet', () => {
-  it('lints each TypeScript program (src, the CLI deploy commands, scripts/) in its own ESLint run, every file exactly once', () => {
+  it('lints each TypeScript program (src, the CLI, scripts/) in its own ESLint run, every file exactly once', () => {
     const files = [
       'src/a.ts',
       'scripts/ci/b.ts',
       'apps/cli/src/commands/deploy/c.ts',
       'scripts/d.ts',
+      'apps/cli/src/index.ts',
       'src/e.ts',
     ];
     const groups = lintGroups(files);
     expect(groups.map((g) => g.files)).toEqual([
       ['src/a.ts', 'src/e.ts'],
-      ['apps/cli/src/commands/deploy/c.ts'],
+      ['apps/cli/src/commands/deploy/c.ts', 'apps/cli/src/index.ts'],
       ['scripts/ci/b.ts', 'scripts/d.ts'],
     ]);
     expect(new Set(groups.map((g) => g.name)).size).toBe(3);

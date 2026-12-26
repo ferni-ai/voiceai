@@ -638,9 +638,11 @@ export default [
     },
   },
 
-  // apps/cli deploy commands: typed linting against the CLI's own tsconfig (root tsconfig only covers src/).
+  // apps/cli: typed linting against the CLI's own tsconfig (the root tsconfig only covers src/).
+  // Test files keep project: null from the test block above.
   {
-    files: ['apps/cli/src/commands/deploy/**/*.ts'],
+    files: ['apps/cli/src/**/*.ts'],
+    ignores: ['**/*.test.ts', '**/*.spec.ts', '**/tests/**/*.ts'],
     languageOptions: {
       parserOptions: {
         project: './apps/cli/tsconfig.json',

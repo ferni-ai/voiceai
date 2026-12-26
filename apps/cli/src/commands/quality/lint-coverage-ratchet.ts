@@ -27,9 +27,10 @@ const ROOT = process.cwd();
 const BASELINE = join(dirname(fileURLToPath(import.meta.url)), 'lint-coverage-baseline.json');
 /**
  * Production trees linted by this ratchet (`pnpm lint` covers only part of src/). scripts/ joined
- * on 2026-11-11: ESLint ignored it outright, so lint on it could never fail.
+ * on 2026-11-11: ESLint ignored it outright, so lint on it could never fail. All of apps/cli/src
+ * joined on 2026-12-15; before that only its deploy commands were linted.
  */
-export const ROOTS = ['src', 'apps/cli/src/commands/deploy', 'scripts'];
+export const ROOTS = ['src', 'apps/cli/src', 'scripts'];
 const TEST = /(__tests__|__mocks__|\.(test|spec)\.tsx?$|(^|\/)(tests|e2e)\/)/;
 /** A test-shaped path. This ratchet skips it; lint-changed-tests.ts lints it when a change touches it. */
 export const isTestFile = (file: string): boolean => TEST.test(file);
@@ -105,23 +106,23 @@ function productionFiles(): string[] {
   return ROOTS.flatMap((root) => walk(join(ROOT, root), [])).filter((file) => !isTestFile(file));
 }
 
-const DEPLOY = 'apps/cli/src/commands/deploy/';
+const CLI = 'apps/cli/src/';
 
 /**
  * The files split into one ESLint run per TypeScript program. scripts/ lints against
  * tsconfig.scripts.json, a second program over much of src/ again; in the same process as
- * the main run it took ESLint past its 8 GB heap. The deploy commands lint against
+ * the main run it took ESLint past its 8 GB heap. apps/cli/src lints against
  * apps/cli/tsconfig.json, the whole CLI: measured 2026-11-12, src/ alone peaks at 6.9 GB of
  * heap, and src/ plus deploy at about 7.9 GB, which ran out of heap in 4 of 11 CI runs.
  * Empty groups are dropped.
  */
 export function lintGroups(files: string[]): Array<{ name: string; files: string[] }> {
   const scripts = files.filter((file) => file.startsWith('scripts/'));
-  const deploy = files.filter((file) => file.startsWith(DEPLOY));
-  const rest = files.filter((file) => !file.startsWith('scripts/') && !file.startsWith(DEPLOY));
+  const cli = files.filter((file) => file.startsWith(CLI));
+  const rest = files.filter((file) => !file.startsWith('scripts/') && !file.startsWith(CLI));
   return [
     { name: 'eslint-coverage', files: rest },
-    { name: 'eslint-coverage-deploy', files: deploy },
+    { name: 'eslint-coverage-cli', files: cli },
     { name: 'eslint-coverage-scripts', files: scripts },
   ].filter((group) => group.files.length > 0);
 }
