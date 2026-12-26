@@ -35,7 +35,7 @@ import {
 } from '../../../services/intelligence-publisher.js';
 import { updateUserContextForHandoff } from '../../../tools/handoff/index.js';
 import { safeFireAndForget } from '../../../utils/safe-fire-and-forget.js';
-import { crisisTurnSettled } from '../../../utils/crisis-memory-hold.js';
+import { crisisHeldThisCall, crisisTurnSettled } from '../../../utils/crisis-memory-hold.js';
 import { processConversationForLearning } from '../../../intelligence/predictive/index.js';
 import { ownerWriteId, ownerWritesBlocked } from '../../../services/identity/owner-write-gate.js';
 import { shouldUseIntelligentRouting } from '../../../tools/semantic-router/advanced/intelligent/index.js';
@@ -505,9 +505,9 @@ export async function processTurn(ctx: TurnContext): Promise<TurnProcessorResult
     safeFireAndForget(
       async () => {
         if (!(await (kept ??= crisisTurnSettled(services.sessionId, userText)))) return;
+        if (crisisHeldThisCall(services.sessionId)) return; // the people store: a lift never frees it
         const names = await recordNamesSaid(services.userId!, extractNames(userText));
-        // The person's name stays out of the log (#3215): one line per mention, no name.
-        for (const _name of names) diag.state('📇 Recorded person mention');
+        for (const _name of names) diag.state('📇 Recorded person mention'); // no name logged (#3215)
       },
       { context: 'relationship-network-extraction' }
     );
