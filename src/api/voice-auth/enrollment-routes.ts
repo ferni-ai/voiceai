@@ -52,6 +52,19 @@ async function canReenroll(userId: string): Promise<boolean> {
 }
 
 /**
+ * Refuses before any audio is collected. Nothing here can give consent yet (#6313), so with
+ * VOICEPRINT_CONSENT on enrollment is closed.
+ */
+function refusedForConsent(res: ServerResponse): boolean {
+  if (!voiceprintConsentRequired()) return false;
+  sendJson(res, 403, {
+    error: 'consent_needed',
+    message: "I need your okay before I learn your voice, and I can't take it here yet.",
+  });
+  return true;
+}
+
+/**
  * Handle voice enrollment routes.
  * @returns true if route was handled
  */
@@ -72,15 +85,7 @@ export async function handleEnrollmentRoutes(
       return true;
     }
 
-    // Refused before any audio is collected. Nothing here can give consent yet (#6313),
-    // so with VOICEPRINT_CONSENT on enrollment is closed.
-    if (voiceprintConsentRequired()) {
-      sendJson(res, 403, {
-        error: 'consent_needed',
-        message: "I need your okay before I learn your voice, and I can't take it here yet.",
-      });
-      return true;
-    }
+    if (refusedForConsent(res)) return true;
 
     const body = await parseBody(req);
     const deviceInfo = getDeviceInfo(req);
