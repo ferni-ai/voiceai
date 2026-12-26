@@ -69,6 +69,16 @@ describe('world facts with FACT_SWEEP_CALLER_SAID', () => {
     expect(await stored('on', turns, [person], store)).toEqual(['Bergen', 'knee surgery']);
   });
 
+  it('on: a request not to bring something up stays, though only Ferni named it', async () => {
+    const turns = [ferni('How is the divorce going?'), user('Can we not talk about that, please?')];
+    const avoid = [self('thread', 'avoid: divorce')];
+    expect(await stored('on', turns, avoid)).toEqual(['avoid: divorce']);
+    const about = [{ ...avoid[0], subject: 'Imogen', subjectKind: 'person' }];
+    expect(await stored('on', turns, about)).toEqual(['avoid: divorce']);
+    // Any other thread only Ferni named is still a guess
+    expect(await stored('on', turns, [self('thread', 'divorce')])).toEqual([]);
+  });
+
   it("on: a label for a situation isn't anyone's words", async () => {
     const turns = [ferni('How is the house hunt?'), user('We saw two flats on Friday.')];
     const flats = { ...self('status', 'saw two flats'), subject: 'house hunt' };

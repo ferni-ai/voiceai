@@ -21,7 +21,12 @@ import { callLLMForJSON } from '../../../services/llm-utils.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { planResolution, type SupersedeJudge } from './resolve.js';
 import { createFirestoreWorldFactStore, worldFactsDb, type WorldFactStore } from './store.js';
-import { isWorldModelTemporalOn, type TemporalFact, type WorldObservation } from './types.js';
+import {
+  AVOID_THREAD,
+  isWorldModelTemporalOn,
+  type TemporalFact,
+  type WorldObservation,
+} from './types.js';
 import { validObservation } from './validate.js';
 
 const log = createLogger({ module: 'world-model:temporal' });
@@ -81,7 +86,8 @@ Answer as JSON only: {"replaces": [numbers]}`;
 /**
  * The observations that aren't Ferni's own guess (FACT_SWEEP_CALLER_SAID): all of them with the
  * flag off or no call to check against. Attributes are fixed labels, never anyone's words, and so
- * is the subject unless it is a person.
+ * is the subject unless it is a person. A request not to bring something up always stays: "can we
+ * not talk about that?" is theirs, though only Ferni named the topic.
  */
 function whatTheySaid(
   kept: WorldObservation[],
@@ -95,6 +101,7 @@ function whatTheySaid(
   );
   return kept.filter(
     (o) =>
+      (o.attribute === 'thread' && AVOID_THREAD.test(o.value)) ||
       !isGuess({ entityName: o.subjectKind === 'person' ? o.subject : '', key: '', value: o.value })
   );
 }
