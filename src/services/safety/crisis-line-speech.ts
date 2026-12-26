@@ -133,6 +133,23 @@ export function offersCrisisLine(text: string): boolean {
   return names988Wide(text) || TEXT_LINE_NUMBER.test(text) || NAMED.test(text);
 }
 
+/**
+ * Help named in words: a crisis line, lifeline, hotline, helpline or warmline, emergency
+ * services, suicide prevention, the Trevor Project, Samaritans, a text line or poison control.
+ */
+const HELP_BY_NAME =
+  /\b(?:crisis|lifeline|hotline|helpline|warmline|emergency|suicid\w*|trevor|samaritans|text line|poison control)\b/i;
+
+/**
+ * Whether text names crisis or emergency help: 988 in any form names988 reads (always the wide
+ * reader: a miss here costs more), 911 in any form names911 reads, or help named in words. For
+ * readers that must leave such a sentence alone: the findings check (grounded-findings.ts) never
+ * rewrites a sentence that gives help, since the rewrite drops the rest of the reply.
+ */
+export function namesCrisisHelp(text: string): boolean {
+  return names988Wide(text) || names911(text) || HELP_BY_NAME.test(text);
+}
+
 const DIGITS_ONLY = new RegExp(DIGITS);
 const STRICT_DIGITS_ONLY = new RegExp(STRICT_DIGITS, 'i');
 
