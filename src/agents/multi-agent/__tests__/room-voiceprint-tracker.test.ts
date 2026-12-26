@@ -237,6 +237,8 @@ async function speak(
     echo?: boolean;
     agent?: { audible: boolean };
     sampleRate?: number;
+    /** The event loop is stalled: no deferred step runs between these frames. */
+    stalled?: boolean;
   } = {}
 ): Promise<number> {
   session.agentState = opts.agentAudible === true ? 'speaking' : 'listening';
@@ -251,6 +253,7 @@ async function speak(
       sampleRate,
       nowMs: t0 + t,
     });
+    if (opts.stalled === true) continue;
     // eslint-disable-next-line no-await-in-loop -- each frame's deferred step runs before the next frame
     await settle();
   }
@@ -726,3 +729,90 @@ describe('room voiceprint attribution across voice segments', () => {
     expect(getActiveRoomSpeaker(sessionId)?.source).toBe('unrecognized_guest');
   });
 });
+
+describe.each([16000, 48000])(
+  'room voiceprint attribution of short phrases, %i Hz input',
+  (sampleRate) => {
+    const rate = { sampleRate };
+    /** A phrase under 500 ms (fed as 18 frames of 20 ms), and a pause over the 300 ms that ends a voice. */
+    const PHRASE_MS = 350;
+    const PAUSE_MS = 400;
+
+    /** The owner's 1.5 s, read as a second voice, matches the owner's print. */
+    async function matchOwner(session: CallSession): Promise<number> {
+      const t = await speak(session, CALLER_HZ, 1000, 0, { ...rate, voiced: false });
+      return speak(session, CALLER_HZ, 1500, t, { ...rate, secondary: true });
+    }
+
+    it('a guest in short phrases with pauses between them adds up to a non-owner', async () => {
+      const sessionId = `sess-vp-guest-phrases-${sampleRate}`;
+      const session = await installWithOwnerPrint(sessionId);
+      let t = await speak(session, CALLER_HZ, 1000, 0, rate);
+      t = await speak(session, GUEST_HZ, PHRASE_MS, t, { ...rate, secondary: true });
+      expect(getActiveRoomSpeaker(sessionId)).toBeNull();
+      t = await speak(session, GUEST_HZ, PAUSE_MS, t, { ...rate, voiced: false });
+      t = await speak(session, GUEST_HZ, PHRASE_MS, t, { ...rate, secondary: true });
+      expect(isVoiceprintNonOwnerActive(sessionId)).toBe(true);
+      t = await speak(session, GUEST_HZ, PAUSE_MS, t, { ...rate, voiced: false });
+      await speak(session, GUEST_HZ, PHRASE_MS, t, { ...rate, secondary: true });
+      expect(isVoiceprintNonOwnerActive(sessionId)).toBe(true);
+      expect(getActiveRoomSpeaker(sessionId)?.source).toBe('unrecognized_guest');
+    });
+
+    it('one short guest phrase after the matched owner and a pause is not the owner', async () => {
+      const sessionId = `sess-vp-owner-pause-phrase-${sampleRate}`;
+      const session = await installWithOwnerPrint(sessionId);
+      let t = await matchOwner(session);
+      expect(getActiveRoomSpeaker(sessionId)?.source).toBe('owner_verified');
+      t = await speak(session, CALLER_HZ, PAUSE_MS, t, { ...rate, voiced: false });
+      await speak(session, GUEST_HZ, PHRASE_MS, t, { ...rate, secondary: true });
+      expect(isVoiceprintNonOwnerActive(sessionId)).toBe(true);
+      expect(getActiveRoomSpeaker(sessionId)?.source).toBe('unrecognized_guest');
+    });
+
+    it('one short guest phrase after the owner, a beat of the main voice and a pause is not the owner', async () => {
+      const sessionId = `sess-vp-owner-beat-pause-phrase-${sampleRate}`;
+      const session = await installWithOwnerPrint(sessionId);
+      let t = await matchOwner(session);
+      // The main voice clears the second-voice count: the guest's phrase alone stays under 500 ms.
+      t = await speak(session, CALLER_HZ, 200, t, rate);
+      expect(getActiveRoomSpeaker(sessionId)?.source).toBe('owner_verified');
+      t = await speak(session, CALLER_HZ, PAUSE_MS, t, { ...rate, voiced: false });
+      await speak(session, GUEST_HZ, PHRASE_MS, t, { ...rate, secondary: true });
+      expect(isVoiceprintNonOwnerActive(sessionId)).toBe(true);
+      expect(getActiveRoomSpeaker(sessionId)?.source).toBe('unrecognized_guest');
+    });
+
+    it('a room-cue step that runs late, after a pause, does not carry the owner match to a short guest phrase', async () => {
+      const sessionId = `sess-vp-late-step-guest-phrase-${sampleRate}`;
+      const twoVoices = [SECOND_VOICE, SECOND_VOICE, SECOND_VOICE, SECOND_VOICE];
+      const session = await installWithOwnerPrint(sessionId, [...twoVoices, ONE_VOICE]);
+      let t = await speak(session, CALLER_HZ, 1000, 0, { ...rate, voiced: false });
+      t = await speak(session, CALLER_HZ, 2000, t, { ...rate, secondary: true });
+      expect(getActiveRoomSpeaker(sessionId)?.source).toBe('owner_verified');
+      // The loop stalls through the owner's last 600 ms and the pause, so the step queued in
+      // that time runs only after the pause, and it hears one voice.
+      t = await speak(session, CALLER_HZ, 600, t, { ...rate, secondary: true, stalled: true });
+      t = await speak(session, CALLER_HZ, PAUSE_MS, t, { ...rate, voiced: false, stalled: true });
+      t = await speak(session, CALLER_HZ, 20, t, { ...rate, voiced: false });
+      await speak(session, GUEST_HZ, 200, t, { ...rate, secondary: true });
+      expect(isVoiceprintNonOwnerActive(sessionId)).toBe(true);
+      expect(getActiveRoomSpeaker(sessionId)?.source).toBe('unrecognized_guest');
+    });
+
+    it('the owner as the main voice, in short phrases with pauses, stays the owner', async () => {
+      const sessionId = `sess-vp-owner-phrases-${sampleRate}`;
+      const session = await installWithOwnerPrint(sessionId);
+      let t = await matchOwner(session);
+      expect(getActiveRoomSpeaker(sessionId)?.source).toBe('owner_verified');
+      for (let i = 0; i < 3; i++) {
+        // eslint-disable-next-line no-await-in-loop -- phrases and pauses are fed in order
+        t = await speak(session, CALLER_HZ, PAUSE_MS, t, { ...rate, voiced: false });
+        // eslint-disable-next-line no-await-in-loop -- phrases and pauses are fed in order
+        t = await speak(session, CALLER_HZ, PHRASE_MS, t, rate);
+      }
+      expect(isVoiceprintNonOwnerActive(sessionId)).toBe(false);
+      expect(getActiveRoomSpeaker(sessionId)?.source).toBe('owner_verified');
+    });
+  }
+);

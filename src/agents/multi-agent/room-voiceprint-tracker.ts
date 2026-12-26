@@ -272,12 +272,13 @@ function updateSpeakerStreaks(
     if (state.secondaryStreakMs === 0) startSegment(state, frameStart);
     state.secondaryStreakMs += ms;
     state.primaryStreakMs = 0;
-    if (state.secondaryStreakMs < 500) return;
     // This voice is not the owner until its own audio matches: an owner match from an earlier
-    // segment does not carry over, even while the next match waits on the cooldown.
+    // segment does not carry over, from its first frame and while the next match waits.
     const ownerFromEarlier =
       state.activeSpeaker?.isOwner === true && state.speakerSegmentId !== state.segmentId;
-    if (!state.activeSpeaker || ownerFromEarlier) updateSpeakerCue(state, UNRECOGNIZED_GUEST);
+    if (ownerFromEarlier) updateSpeakerCue(state, UNRECOGNIZED_GUEST);
+    if (state.secondaryStreakMs < 500) return;
+    if (!state.activeSpeaker) updateSpeakerCue(state, UNRECOGNIZED_GUEST);
     const fresh = Math.min(state.written - state.segmentStart, state.filled);
     if (fresh < MIN_EMBED_SAMPLES) return;
     if (nowMs - state.lastIdentifyAt >= IDENTIFY_COOLDOWN_MS) {
@@ -407,8 +408,9 @@ export function feedRoomVoiceprintFrame(
   if (!opts.hasVoiceActivity) {
     state.unvoicedMs += opts.frameDurationMs;
     if (state.unvoicedMs >= SEGMENT_GAP_MS) {
-      // A pause long enough to change speakers: the next voice starts its own segment.
-      state.secondaryStreakMs = 0;
+      // A pause long enough to change speakers: the next voice starts its own segment. The
+      // second-voice count runs on across pauses (only the main voice clears it), so a guest
+      // who talks in short phrases still adds up to a non-owner.
       state.primaryStreakMs = 0;
       startSegment(state, state.written);
     }
