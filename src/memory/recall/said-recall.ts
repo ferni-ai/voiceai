@@ -8,13 +8,17 @@
  * vectors and places are kept (ports/said-store.ts). The words are read from the call when a
  * turn matches, while the caller is still speaking, so a reply never waits for them.
  *
+ * Ferni's own lines can hold a wrong guess about the caller ("You played hockey, right?"), and
+ * quoted later one reads like a fact. So a turn that asks what is true of the caller is given only
+ * the caller's lines, and any other turn is told which words were Ferni's.
+ *
  * @module memory/recall/said-recall
  */
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { isForgottenPassage } from '../domain/forgotten.js';
 import type { IndexedCall, PassagePlace, SaidStore, SaidTurn } from '../ports/said-store.js';
-import { asksAboutTheirLife } from './asked-recall.js';
+import { asksAboutTheirLife, asksWhatTheyTold } from './asked-recall.js';
 import { ago, type EpisodeRecall } from './episodes.js';
 import { forgottenInProcess, forgottenTopicsOrNull } from './forget.js';
 import { toInt8 } from './one-store-index.js';
@@ -56,6 +60,16 @@ export const recallEveryCallEnabled = (env: Env = process.env): boolean =>
 const asksWhatWasSaid = (text: string): boolean =>
   asksAboutTheirLife(text) || WHAT_YOU_SAID.test(text);
 
+/** Something Ferni did for them ("I booked your table for six"): his own line is the record of it. */
+const DID_IT =
+  /\bi(?:'ve| have)? (?:(?:just|already|also|now) )*(?:booked|scheduled|reserved|ordered|confirmed|created|added|sent|emailed|texted|set up)\b/i;
+
+/** The lines that can answer this turn: asked what is true of them, not what Ferni supposed. */
+function answering(said: string): (quote: Quote) => boolean {
+  const theirsOnly = asksWhatTheyTold(said) && !WHAT_YOU_SAID.test(said);
+  return (q) => !theirsOnly || q.who === 'caller' || DID_IT.test(q.text.replace(/’/g, "'"));
+}
+
 interface Quote {
   id: string;
   at: string;
@@ -65,9 +79,14 @@ interface Quote {
 
 function formatSaid(quotes: readonly Quote[], now: number): string | null {
   if (quotes.length === 0) return null;
-  const who = (q: Quote): string => (q.who === 'caller' ? 'they said' : 'you said');
+  const who = (q: Quote): string => (q.who === 'caller' ? 'they said' : 'you said, not them');
   return [
     'From earlier calls, word for word (as of then; it may have changed since; speech-to-text may have garbled it, so if a quote is unclear, ask rather than assert):',
+    ...(quotes.some((q) => q.who === 'ferni')
+      ? [
+          "Only their own lines tell you what is true of them. A guess of yours about them is still a guess: if they never said it, tell them you don't know.",
+        ]
+      : []),
     ...quotes.map((q) => `- (${ago(q.at, now)}, ${who(q)}) "${q.text}"`),
   ].join('\n');
 }
@@ -262,6 +281,7 @@ export function createSaidRecall(given: SaidRecallDeps): EpisodeRecall {
         // Asked again on a later turn, he can say it again
         .filter((id) => !thisTurn.has(id) && (asked || !quoted.has(id)))
         .flatMap((id) => read.get(id) ?? [])
+        .filter(answering(said))
         .filter((q) => !isForgottenPassage(q.text, topics));
       const budget = asked ? TOKENS_ASKED : TOKENS_USUAL;
       const picked = withinTokens(fresh, (q) => q.text, budget - used);
