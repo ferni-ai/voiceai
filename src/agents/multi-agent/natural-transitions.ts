@@ -16,7 +16,8 @@
  *   #3071: "I, I think" on one reply in ten).
  *
  * With the flag on: no repair is glued on; a thinking beat ("um", "uh") goes on only when the
- * reply doesn't already open with a reaction or lead-in and the word after it can lose its
+ * reply, as it reaches this step, doesn't open with a reaction or lead-in (the opener gate may
+ * already have dropped the model's own "Oh,", and the beat can then take its place) and the word after it can lose its
  * capital (or is "I"), never on a goodbye; and the micro-speech notes name no stock word and
  * describe how a sharp friend gets into a reply instead.
  *
