@@ -69,6 +69,8 @@ export function cloneRefusal(
 ): CloneRefusal | null {
   // Another agent's consent is the same as none
   if (!record || record.agentId !== agentId) return 'no_consent';
+  // Agreeing to a voiceprint is not agreeing to a clone
+  if (record.statement.purpose) return 'no_consent';
   if (record.status !== 'verified' || record.verifiedAt === undefined) return 'not_verified';
   if (typeof record.usedAt === 'number') return 'consent_used';
   if (now - record.verifiedAt > CONSENT_SESSION_MS) return 'consent_stale';

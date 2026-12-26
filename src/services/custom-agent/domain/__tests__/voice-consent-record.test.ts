@@ -38,6 +38,11 @@ describe('cloneRefusal', () => {
     expect(cloneRefusal(passed, 'agent-2', VERIFIED_AT)).toBe('no_consent');
   });
 
+  it('refuses a consent to a voiceprint: it is not consent to a clone', () => {
+    const statement = { ...passed.statement, purpose: 'voiceprint' as const };
+    expect(cloneRefusal({ ...passed, statement }, 'agent-1', VERIFIED_AT)).toBe('no_consent');
+  });
+
   it('refuses a consent whose reading never passed', () => {
     const pending = { ...passed, status: 'pending' as const, verifiedAt: undefined };
     expect(cloneRefusal(pending, 'agent-1', VERIFIED_AT)).toBe('not_verified');
