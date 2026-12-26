@@ -67,7 +67,9 @@ export function attachSignOffTune(session: object, port: SignOffPort): () => voi
 export function signOff(
   session: object | undefined,
   sleep: (ms: number) => Promise<void> = async (ms) =>
-    new Promise((resolve) => setTimeout(resolve, ms))
+    new Promise((resolve) => {
+      setTimeout(resolve, ms);
+    })
 ): (() => Promise<void>) | undefined {
   const player = session && players.get(session);
   if (!player) return undefined;
