@@ -69,7 +69,8 @@ describe.skipIf(!emulator)('guest voiceprints on account deletion', () => {
   });
   const store = {
     erase: async (on: Firestore, keys: ErasureKeys): Promise<void> => {
-      for (const s of stores) await s.erase(on, keys);
+      await stores[0].erase(on, keys);
+      await stores[1].erase(on, keys);
     },
     remains: async (on: Firestore, keys: ErasureKeys): Promise<boolean> =>
       (await Promise.all(stores.map(async (s) => s.remains(on, keys)))).includes(true),
