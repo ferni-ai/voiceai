@@ -353,6 +353,14 @@ COPY --from=builder /app/src/tools/config/*.json ./dist/tools/config/
 # Recorded presence whistles and snores (PRESENCE_SOUND_ASSETS; Pixabay license, in-app only)
 COPY --from=builder /app/src/agents/integrations/assets/ ./dist/agents/integrations/assets/
 
+# Licensed sound clips kept out of the public repo: the deploy-agent chain fetches them from
+# gs://ferni-private-sounds into private-sounds/ (scripts/fetch-private-sounds.sh). Whistles,
+# snores and bloopers read ./private-sounds first. package.json gives the COPY a source when
+# the folder is absent (a local or Cloud Build image), and is dropped.
+COPY package.json private-sound[s] /tmp/private-sounds/
+RUN mkdir -p ./private-sounds && rm -f /tmp/private-sounds/package.json \
+    && cp -R /tmp/private-sounds/. ./private-sounds/ && rm -rf /tmp/private-sounds
+
 # Copy sound effects for session intro/outro (connect.mp3, disconnect.mp3, etc.)
 # These are used by the DJ system for "opening the show" moments
 COPY apps/web/public/sounds/ ./sounds/

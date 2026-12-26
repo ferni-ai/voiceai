@@ -47,6 +47,7 @@ live() { G=$(lk agent versions --project $P --config $C 2>/dev/null | awk -F'│
  && ROOMS=$(lk room list --project $P 2>&1) \
  && echo "$ROOMS" | grep -q "Using project \[$P\]" \
  && [ "$(echo "$ROOMS" | grep -c '│ RM_')" = 0 ] \
+ && bash scripts/fetch-private-sounds.sh \
  && git rev-parse HEAD > .build-sha \
  && cp docker/Dockerfile.agent ./Dockerfile \
  && { lk agent deploy --project $P --config $C -y . > $LOG 2>&1; rm -f Dockerfile .build-sha; } \
@@ -75,6 +76,12 @@ live() { G=$(lk agent versions --project $P --config $C 2>/dev/null | awk -F'│
   the boot `EFFECTIVE_SETTINGS` line shows it instead of `unknown`. It is
   gitignored, so the tree stays clean, and `.dockerignore` re-includes it because
   `lk` applies `.gitignore` to its upload.
+- `scripts/fetch-private-sounds.sh` copies the licensed sound clips (whistles, snores,
+  bloopers) from `gs://ferni-private-sounds` into `private-sounds/`, which is gitignored and
+  re-included for the upload by `.dockerignore`. They stay out of the public repo because
+  the Pixabay license bars redistributing the files on their own. It needs gcloud read
+  access to the bucket and stops the chain if it gets no clips. After a deploy, the boot
+  log's `Presence clips loaded` line says `source: private`.
 - The command refuses a commit that isn't on `origin/main` (its
   `git merge-base --is-ancestor` step; no hook does this for you, so don't
   deploy any other way). Trying a branch on dev before merging is the one

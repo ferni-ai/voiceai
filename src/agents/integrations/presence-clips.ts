@@ -20,6 +20,7 @@ const log = createLogger({ module: 'PresenceClips' });
 
 const SAMPLE_RATE = 24_000;
 const ASSET_DIR = 'agents/integrations/assets';
+const PRIVATE_DIR = 'private-sounds';
 
 export type PresenceClipKind = 'whistles' | 'snores';
 
@@ -65,9 +66,17 @@ export function pcmFromWav(wav: Buffer): ArrayBuffer | null {
   return null;
 }
 
-/** Where a kind's clips live: the source tree in dev and tests, dist/ in the agent image. */
+/**
+ * Where a kind's clips live, first match wins: private-sounds/ (the licensed clips kept out
+ * of the public repo, fetched from gs://ferni-private-sounds by scripts/fetch-private-sounds.sh
+ * before an image build), then the source tree in dev and tests, then dist/ in the image.
+ */
 export function presenceClipDirs(kind: PresenceClipKind, cwd = process.cwd()): string[] {
-  return [join(cwd, 'src', ASSET_DIR, kind), join(cwd, 'dist', ASSET_DIR, kind)];
+  return [
+    join(cwd, PRIVATE_DIR, kind),
+    join(cwd, 'src', ASSET_DIR, kind),
+    join(cwd, 'dist', ASSET_DIR, kind),
+  ];
 }
 
 const names = new WeakMap<ArrayBuffer, string>();
@@ -90,7 +99,12 @@ export function loadPresenceClips(dirs: readonly string[]): ArrayBuffer[] {
       if (pcm) names.set(pcm, file);
       return pcm ? [pcm] : [];
     });
-    if (clips.length > 0) return clips;
+    if (clips.length > 0) {
+      // Which copy is live, so a deploy can show the private clips reached the image.
+      const source = dir.includes(PRIVATE_DIR) ? 'private' : 'repo';
+      log.info({ count: clips.length, source }, 'Presence clips loaded');
+      return clips;
+    }
   }
   log.warn({ dirs }, 'No presence clips found; the synthesized sound plays instead');
   return [];
