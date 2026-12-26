@@ -13,6 +13,7 @@
  *
  * @module tools/domains/communication/outreach/confirm-crisis-hold
  */
+// eslint-disable-next-line no-restricted-imports -- ESM NodeNext has no path aliases
 import { crisisRiskNoted, IN_DANGER_NOW } from '../../../../services/safety/index.js';
 import { getLogger } from '../../../../utils/safe-logger.js';
 import { liveSessionIdOf } from '../../../registry/live-session.js';

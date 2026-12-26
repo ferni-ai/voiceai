@@ -11,6 +11,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+// eslint-disable-next-line no-restricted-imports -- ESM NodeNext has no path aliases
 import {
   noteCrisisRisk,
   resetCrisisCallRisk,
