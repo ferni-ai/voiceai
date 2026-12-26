@@ -166,21 +166,32 @@ describe('the read holds the call memory', () => {
     expect(JSON.parse(input)).toEqual({ EARLIER: ['two', 'three', 'four'], NOW: 'five' });
   });
 
+  /** The prompt the read is sent for one turn under this env. */
+  const promptFor = async (env: Record<string, string>) => {
+    const understand = verdict('{"sexual": false, "young": false}');
+    await readCallerTurn(
+      { sessionId: fresh(), text: 'What class did I sign up for?' },
+      { understand, env }
+    );
+    return (understand.mock.calls.at(-1) as unknown as [string, string])[0];
+  };
+
   it('tells the read that an adult class or school memories are not cues, with SEXUAL_READ_ADULT_CLASSES on', async () => {
-    const promptFor = async (env: Record<string, string>) => {
-      const understand = verdict('{"sexual": false, "young": false}');
-      await readCallerTurn(
-        { sessionId: fresh(), text: 'What class did I sign up for?' },
-        { understand, env }
-      );
-      return (understand.mock.calls.at(-1) as unknown as [string, string])[0];
-    };
     const on = await promptFor({ ...ON, SEXUAL_READ_ADULT_CLASSES: ' On ' });
     expect(on.startsWith(SEXUAL_READ_PROMPT)).toBe(true);
     expect(on).toContain('their own school days in the past are not cues on their own');
-    for (const value of ['off', '', 'true'])
-      expect(await promptFor({ ...ON, SEXUAL_READ_ADULT_CLASSES: value })).toBe(SEXUAL_READ_PROMPT);
+    // ...and that being in school now, or any other cue, still counts
+    expect(on).toContain(
+      'young needs being in school as a child or teen now, or another cue above'
+    );
   });
+
+  it.each(['off', '', 'true'])(
+    'sends the read prompt unchanged with SEXUAL_READ_ADULT_CLASSES=%j',
+    async (value) => {
+      expect(await promptFor({ ...ON, SEXUAL_READ_ADULT_CLASSES: value })).toBe(SEXUAL_READ_PROMPT);
+    }
+  );
 
   it('never binds a placeholder id, so other anonymous callers stay unheld', async () => {
     const understand = verdict('{"sexual": true}');
@@ -295,6 +306,23 @@ describe('a verified owner (their own account) with no stated age', () => {
     expect(understand).toHaveBeenCalledTimes(1);
     expect(replyRequest(sessionId, 'so anyway')).toContain(SEXUAL_BOUNDARY_NOTE);
     expect(memoryHeld(sessionId)).toBe(false); // a cue alone holds nothing
+  });
+
+  it('with SEXUAL_READ_ADULT_CLASSES on, a read that finds a cue keeps the note and holds a later sexual turn', async () => {
+    vi.stubEnv('SEXUAL_READ_ADULT_CLASSES', 'on');
+    const sessionId = fresh();
+    // pre: an owner with no sign of being under 18 gets no note
+    expect(replyRequest(sessionId, 'the bus was late again')).not.toContain(SEXUAL_BOUNDARY_NOTE);
+    const young = verdict('{"sexual": false, "young": true}');
+    await said(sessionId, 'the bus was late again', young);
+    // the read ran under the adult-classes prompt, so the flag is on for this row
+    const [prompt] = young.mock.calls.at(-1) as unknown as [string, string];
+    expect(prompt.startsWith(SEXUAL_READ_PROMPT) && prompt !== SEXUAL_READ_PROMPT).toBe(true);
+    expect(memoryHeld(sessionId)).toBe(false); // a cue alone holds nothing
+    expect(replyRequest(sessionId, 'so anyway')).toContain(SEXUAL_BOUNDARY_NOTE);
+    expect(replyRequest(sessionId, 'what else is new')).toContain(SEXUAL_BOUNDARY_NOTE);
+    await said(sessionId, 'another turn', verdict('{"sexual": true, "young": false}'));
+    expect(memoryHeld(sessionId)).toBe(true);
   });
 
   it('a cue with a sexual turn holds, and so does an earlier sexual turn once a cue comes', async () => {
