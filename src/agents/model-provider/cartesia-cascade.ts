@@ -8,7 +8,8 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
-import { ThinkingLevel } from '@google/genai';
+// The plugin's own genai enum: its thinkingConfig type rejects root @google/genai 3.x values.
+import { ThinkingLevel } from '@livekit/agents-plugin-google';
 import * as cartesia from '@livekit/agents-plugin-cartesia';
 import * as google from '@livekit/agents-plugin-google';
 import { flagOn, type Env } from '../../config/env-flag.js';

@@ -336,7 +336,7 @@ async function initializeGeminiClient(location: string): Promise<unknown | null>
         '🔷 Gemini client initialized with Vertex AI'
       );
     } else {
-      client = new GoogleGenAI({ apiKey: GEMINI_API_KEY! });
+      client = new GoogleGenAI({ apiKey: GEMINI_API_KEY!, apiVersion: 'v1beta' });
       log.info('🔶 Gemini client initialized with API key');
     }
 
