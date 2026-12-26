@@ -338,7 +338,7 @@ const rememberVoiceprintDef: ToolDefinition = {
   create: (ctx: ToolContext): Tool =>
     withLiveSessionId(ctx, (liveCtx) =>
       llm.tool({
-        description: `Enroll the voiceprint of a person who just spoke in the room so Ferni recognizes their voice for the rest of the call.
+        description: `Enroll the voiceprint of a person who just spoke in the room so Ferni recognizes their voice for the rest of the call. It is never kept after the call.
 Use this when the user introduces someone in the room (e.g., "Hey Ferni, this is my mom", "Remember Sarah's voice", "That's my partner Alex talking").`,
 
         parameters: z.object({
@@ -359,7 +359,7 @@ Use this when the user introduces someone in the room (e.g., "Hey Ferni, this is
             isOwner: false,
           });
           if (result.enrolled) {
-            return `Nice to meet you, ${params.name}! I've got your voiceprint learned for this conversation.`;
+            return `Nice to meet you, ${params.name}! I've got your voiceprint for this call, and I won't keep it after we hang up.`;
           }
           if (result.reason === 'not_enough_audio') {
             return `Have ${params.name} say a quick sentence so I can catch their voice, and I'll remember it right away.`;
