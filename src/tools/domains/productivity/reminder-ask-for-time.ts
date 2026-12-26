@@ -23,7 +23,7 @@ export function reminderAskForTimeOn(env: Env = process.env): boolean {
 }
 
 /** How long a held reminder waits for its time within a call. */
-export const HELD_FOR_MS = 15 * 60 * 1000;
+const HELD_FOR_MS = 15 * 60 * 1000;
 
 type DeliveryMethod = 'sms' | 'email' | 'voice_message';
 
@@ -43,7 +43,7 @@ function sessionOf(runCtx: unknown): object | undefined {
 }
 
 /** This call's held reminder, while it is fresh. */
-export function heldReminder(runCtx: unknown, now = Date.now()): HeldReminder | undefined {
+function heldReminder(runCtx: unknown, now = Date.now()): HeldReminder | undefined {
   const session = sessionOf(runCtx);
   const held = session ? heldInCall.get(session) : undefined;
   return held && now - held.heldAt <= HELD_FOR_MS ? held : undefined;
@@ -87,12 +87,12 @@ export function reminderToSet(
 }
 
 /** Said when setReminder has neither a task nor a held one. */
-export const ASK_WHAT =
+const ASK_WHAT =
   'Not saved: there is no reminder to set. Ask them what they want to be reminded about, then ' +
   'call setReminder with it.';
 
 /** Ferni's next line, when the reminder is held for its time. */
-export function askForTime(message: string): string {
+function askForTime(message: string): string {
   return (
     `Not saved yet: they haven't said when, so I'm holding "${message}". Your next words to them: ` +
     'ask when they want it, plainly and briefly ("Sure, when should I remind you?"). When they ' +

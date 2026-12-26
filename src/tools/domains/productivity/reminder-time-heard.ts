@@ -149,7 +149,7 @@ function spokenHour(word: string): number | undefined {
  * word ("day5"), so "the fifth" never passes for "5 PM". "From now" is dropped, as "in" already
  * is ("20 minutes from now" is "in 20 minutes"). Case is kept, so an ISO time still reads as one.
  */
-export function spokenTimeForms(text: string): string {
+function spokenTimeForms(text: string): string {
   const at =
     (minute: string, shift = 0) =>
     (whole: string, word: string) => {
