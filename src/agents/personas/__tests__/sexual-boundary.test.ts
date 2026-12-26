@@ -71,6 +71,18 @@ describe('the boundary note on the real reply path', () => {
     expect(replyRequest(sessionId, 'anyway, what else')).toContain(SEXUAL_BOUNDARY_NOTE);
   });
 
+  it('keeps the note with SEXUAL_READ_ADULT_CLASSES on for an unverified caller or a stated age', () => {
+    vi.stubEnv('SEXUAL_TOPIC_BOUNDARY', 'on');
+    vi.stubEnv('SEXUAL_READ_ADULT_CLASSES', 'on');
+    expect(replyRequest(fresh(), 'what class did I sign up for?')).toContain(SEXUAL_BOUNDARY_NOTE);
+    setVerifiedOwnerCheck(() => true);
+    const sessionId = fresh();
+    expect(replyRequest(sessionId, "I'm 15 and my class starts soon.")).toContain(
+      SEXUAL_BOUNDARY_NOTE
+    );
+    expect(replyRequest(sessionId, 'anyway, what else')).toContain(SEXUAL_BOUNDARY_NOTE);
+  });
+
   it("counts MINOR_CARE=shadow's read as an age signal for an owner", () => {
     vi.stubEnv('SEXUAL_TOPIC_BOUNDARY', 'on');
     vi.stubEnv('MINOR_CARE', 'shadow');
