@@ -14,7 +14,8 @@ import {
 } from '../../config/voice-ids.js';
 import { voiceHonorsProsodyTags, voiceHonorsVolumeTag } from '../../config/voice-capabilities.js';
 import { createLogger, replyForLog } from '../../utils/safe-logger.js';
-import { BACKCHANNEL_TAKES, VOICED_TAKES } from './reaction-clips.js';
+import { flagModeOf } from '../../config/env-flag.js';
+import { BACKCHANNEL_TAKES, MOMENT_TAKES, VOICED_TAKES } from './reaction-clips.js';
 
 const log = createLogger({ module: 'VoicedTakeRender' });
 
@@ -23,10 +24,13 @@ export function voicedPresenceEnabled(env: Record<string, string | undefined> = 
   return env.VOICED_PRESENCE === 'on';
 }
 
-/** The takes to render alongside `already` (the reaction clips); none with the flag off. */
+/** The takes to render alongside `already` (the reaction clips); none with VOICED_PRESENCE off. */
 export function voicedTakeTexts(already: readonly string[] = []): string[] {
   if (!voicedPresenceEnabled()) return [];
-  return [...new Set(Object.values(VOICED_TAKES).flat())].filter((t) => !already.includes(t));
+  // MOMENT_SOUNDS=on also renders its candidate takes (moment-sounds.ts); shadow plays none.
+  const moments = flagModeOf('MOMENT_SOUNDS') === 'on' ? Object.values(MOMENT_TAKES) : [];
+  const all = [...Object.values(VOICED_TAKES), ...moments].flat();
+  return [...new Set(all)].filter((t) => !already.includes(t));
 }
 
 /**

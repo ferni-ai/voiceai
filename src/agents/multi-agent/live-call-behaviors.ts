@@ -410,6 +410,7 @@ export async function startTurnSounds(input: TurnSoundsInput) {
       await import('../../speech/output-control/reply-activity.js');
     const { forgetLaughs, noteTurnOpened } = await import('../personas/laugh-ledger.js');
     const { pauseHoldHolding } = await import('../../speech/output-control/index.js');
+    const { momentTakes } = await import('../integrations/moment-sounds.js');
     cleanupFunctions.push(() => clearReplyActivity(sessionId));
     cleanupFunctions.push(() => forgetLaughs(sessionId));
     const earlyWaitMs = earlyOpeningWaitMs();
@@ -449,6 +450,8 @@ export async function startTurnSounds(input: TurnSoundsInput) {
                 replyHeld: () => pauseHoldHolding(sessionId),
                 consecutiveSlowWaitMs: earlyConsecutiveSlowWaitMs(),
                 sessionId,
+                momentTakes: (said) =>
+                  momentTakes(sessionId, said, input.personaId(), getCachedAudioForPersona),
               }
         )
       );
