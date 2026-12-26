@@ -28,6 +28,7 @@
  */
 
 import { flagModeOf, type Env } from '../../config/env-flag.js';
+// eslint-disable-next-line no-restricted-imports -- ESM NodeNext has no path aliases
 import { crisisRiskNoted } from '../../services/safety/index.js';
 import { memoryHeld } from '../../utils/minor-care.js';
 import { createLogger } from '../../utils/safe-logger.js';

@@ -25,7 +25,7 @@ const { caughtWordNote } = await import('../caught-words.js');
 const { friendNotes } = await import('../friend-tease.js');
 const { noteCrisisRisk, resetCrisisCallRisk } =
   await import('../../../services/safety/crisis-call-risk.js');
-const { forgetRoom, updateRoom } = await import('../room-guests.js');
+const { forgetRoom, guestOnCall, updateRoom } = await import('../room-guests.js');
 const { noteCallerWords, resetMinorCare } = await import('../../../utils/minor-care.js');
 type CaughtTurn = import('../caught-words.js').CaughtTurn;
 
@@ -105,6 +105,15 @@ describe('caughtWordNote', () => {
     const third = turn([...said, 'mm', 'yikes'], { replies: [...REPLIES, 'Ha.', 'Right.'] });
     third.callerTurns = [...third.callerTurns, 'oof'];
     expect(caughtWordNote(other, third, ON)).toBe('');
+  });
+
+  it('crisis risk noted between the two asks for one reply: the second gets nothing', () => {
+    const call = session();
+    const said = ['work was bonkers today', 'my boss called twice', 'anyway, how are you'];
+    const t = turn(said, { sessionId: call.id });
+    expect(caughtWordNote(call.s, t, ON)).toContain('"bonkers"'); // preemptive
+    noteCrisisRisk(call.id);
+    expect(caughtWordNote(call.s, t, ON)).toBe(''); // final, same reply
   });
 
   it('off and shadow add nothing', () => {
@@ -216,6 +225,25 @@ describe('friendNotes carries the caught word', () => {
     const env = { ...ON, ROOM_GUESTS: 'on' };
     const said = ['ana says hi, she thinks you are bonkers', ...LIGHT];
     const notes = friendNotes(ctx(said), guest.s, 'so how was your week', false, env);
+    expect(notes.join('\n')).not.toContain('bonkers');
+  });
+
+  it('a guest who has left: the hold stays for the rest of the call', () => {
+    const room = session();
+    const env = { ...ON, ROOM_GUESTS: 'on' };
+    updateRoom(room.id, 'i am here with my friend Ana');
+    const said = ['i am here with my friend Ana', 'this is all bonkers', ...LIGHT];
+    friendNotes(ctx(said), room.s, 'so how was your week', false, env);
+    updateRoom(room.id, 'Ana just left');
+    expect(guestOnCall(room.id, env)).toBe(false); // only the sticky hold is left
+    const later = [...said, 'Ana just left', 'ok', 'ha, true'];
+    const notes = friendNotes(ctx(later), room.s, 'anyway', false, env);
+    expect(notes.join('\n')).not.toContain('bonkers');
+  });
+
+  it('a venting line: no word from it, even turns later', () => {
+    const said = ['so stressed, work was bonkers', ...LIGHT];
+    const notes = friendNotes(ctx(said), {}, 'so how was your week', false, ON);
     expect(notes.join('\n')).not.toContain('bonkers');
   });
 
