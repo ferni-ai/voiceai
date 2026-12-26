@@ -265,4 +265,13 @@ describe('turn receipt: a reply that says a recent reply again', () => {
       'My grandpa once drove his tractor to town. He did it to buy one lemon. Grandma laughed for years.';
     expect(repeats(story, `${story} Nobody got hurt.`)).toEqual([false, true]);
   });
+
+  it('marks the same reply said again with its sentence breaks moved', () => {
+    expect(
+      repeats(
+        'We drove out to the lake on Sunday. The water was cold, but the kids swam anyway and laughed the whole time.',
+        'We drove out to the lake on Sunday, the water was cold. But the kids swam anyway and laughed the whole time.'
+      )
+    ).toEqual([false, true]);
+  });
 });
