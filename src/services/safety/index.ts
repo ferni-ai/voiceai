@@ -120,6 +120,8 @@ export { SOFT_CRISIS_CHECK } from './crisis-agreement.js';
 // Each risk noted on a call: its deferred calls are cancelled (CRISIS_DIAL_HOLD, crisis-dial-hold.ts),
 // and the spoken AI notice waits out calm turns (ai-notice-wiring.ts).
 export { onCrisisRiskNoted } from './crisis-call-risk.js';
+// REALITY_GROUNDING_GUARDRAIL=on: non-validating, non-combative grounding on unshared-reality spirals (#5971).
+export { realityGroundingNote } from './delivery/reality-grounding-note.js';
 
 // ============================================================================
 // CRISIS RESPONSE
