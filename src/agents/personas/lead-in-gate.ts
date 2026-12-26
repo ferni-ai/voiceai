@@ -8,19 +8,21 @@
  * actually sent it"), "honestly" opening a later sentence or between commas in 11 of 12 ("Good
  * for you. Honestly, sometimes ..."). The opener gate (opener-gate.ts) only sees a reply's first
  * words, and a prompt note naming the words is what got them copied in the first place
- * (natural-transitions.ts), so this works on the words themselves, for every persona.
+ * (natural-transitions.ts, #6305), so this works on the words themselves, for every persona.
  *
  * The lead-ins (honestly, actually, I mean, genuinely, literally, truthfully, frankly, basically)
  * share one budget: the first one stays when the call's last LEAD_IN_WINDOW replies said none of
  * them, and every other one goes where it can go cleanly. People don't rotate through "honestly",
- * "actually" and "I mean"; they just don't lean on any of them. On the same nightly, replayed as
- * one long call, the shared budget took the three from 14.5 to 6.3 per 100 replies; a budget
- * per word only reached 9.6. It goes before the words reach TTS, captions and the saved history:
+ * "actually" and "I mean"; they just don't lean on any of them. On the same nightly, with the
+ * openers our own code adds after this gate removed (natural-transitions.ts, #6305) and replayed
+ * as one long call, the shared budget took them all from 9.0 to 5.3 per 100 replies; a budget
+ * per word reached 6.3. The words go before they reach TTS, captions and the saved history:
  * - opening a sentence or between commas: "Good for you. Honestly, sometimes" -> "Good for you.
  *   Sometimes"; "Yeah, honestly, some days" -> "Yeah, some days";
  * - closing a clause: "about that resume, actually." -> "about that resume.";
  * - as an intensifier: "you actually sent it" -> "you sent it".
- * Anywhere else it stays ("Honestly? No idea.", "I mean what I said", "How are you, actually?"). Never on a reply carrying crisis guidance.
+ * Anywhere else it stays ("Honestly? No idea.", "I mean what I said", "How are you,
+ * actually?"). Never on a reply carrying crisis guidance.
  *
  * Text waits only around a possible lead-in: a word that may be one waits for the word after it,
  * and a word ending in a comma waits one word in case a closing lead-in drops that comma.

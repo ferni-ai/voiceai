@@ -1,6 +1,6 @@
 import type { FlagSpec } from '../flag-spec.js';
 
-// on: a stock lead-in (honestly, actually, I mean, genuinely, literally, truthfully, frankly, basically) stays once in a reply only when the call's last 8 replies didn't say it; otherwise it is dropped where it drops cleanly (opening a sentence, between commas, closing a clause, or as an intensifier), for every persona, never on crisis guidance. Read in agents/personas/lead-in-gate.ts.
+// on: the stock lead-ins (honestly, actually, I mean, genuinely, literally, truthfully, frankly, basically) share one allowance: the first stays only when the call's last 8 replies said none of them, and the rest are dropped where they drop cleanly (opening a sentence, between commas, closing a clause, or as an intensifier), for every persona, never on crisis guidance. Read in agents/personas/lead-in-gate.ts.
 export const LEAD_IN_GATE = {
   default: 'off',
   owner: 'voice',
