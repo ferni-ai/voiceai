@@ -26,55 +26,46 @@
  */
 
 // Phase 1 imports
-import {
-  detectMicroWin,
-  formatMicroWinForPrompt,
-} from '../../../conversation/superhuman/micro-celebrations.js';
-import { formatNaturalSpeechGuidance } from '../../../conversation/superhuman/natural-speech.js';
+import { detectMicroWin, formatMicroWinForPrompt } from '../../../conversation/index.js';
+import { formatNaturalSpeechGuidance } from '../../../conversation/index.js';
 import {
   extractNameFromMessage,
   formatNamingGuidance,
   setUserName,
   updateEndearmentLevel,
-} from '../../../conversation/superhuman/nicknames.js';
+} from '../../../conversation/index.js';
 import {
   captureQuote,
   findRelevantQuote,
   formatQuoteForPrompt,
   markQuoteSurfaced,
-} from '../../../conversation/superhuman/quote-memory.js';
+} from '../../../conversation/index.js';
 import {
   acknowledgeMilestone,
   checkMilestones,
   formatMilestoneForPrompt,
   recordConversation,
   recordLaugh,
-} from '../../../conversation/superhuman/relationship-milestones.js';
+} from '../../../conversation/index.js';
 import {
   extractPerson,
   findPeopleToAskAbout,
   formatFollowUpForPrompt,
   getOrCreatePerson,
-} from '../../../conversation/superhuman/story-continuity.js';
+} from '../../../conversation/index.js';
 
 // Phase 2 imports
-import { formatRitualGuidance } from '../../../conversation/superhuman/conversational-rituals.js';
-import {
-  formatForecastGuidance,
-  shouldMentionForecast,
-} from '../../../conversation/superhuman/emotional-forecasting.js';
-import { formatReflectionGuidance } from '../../../conversation/superhuman/empathetic-reflections.js';
-import { formatChallengeGuidance } from '../../../conversation/superhuman/gentle-challenges.js';
-import { formatMetaMomentGuidance } from '../../../conversation/superhuman/meta-moments.js';
-import {
-  formatPresenceGuidance,
-  shouldAvoidAdvice,
-} from '../../../conversation/superhuman/presence-mode.js';
+import { formatRitualGuidance } from '../../../conversation/index.js';
+import { formatForecastGuidance, shouldMentionForecast } from '../../../conversation/index.js';
+import { formatReflectionGuidance } from '../../../conversation/index.js';
+import { formatChallengeGuidance } from '../../../conversation/index.js';
+import { formatMetaMomentGuidance } from '../../../conversation/index.js';
+import { formatPresenceGuidance, shouldAvoidAdvice } from '../../../conversation/index.js';
 import {
   extractSharedLanguage,
   formatSharedLanguageGuidance,
-} from '../../../conversation/superhuman/shared-language.js';
-import { formatVulnerabilityGuidance } from '../../../conversation/superhuman/vulnerability-matching.js';
+} from '../../../conversation/index.js';
+import { formatVulnerabilityGuidance } from '../../../conversation/index.js';
 
 import { createLogger } from '../../../utils/safe-logger.js';
 import { createHintInjection, type ContextBuilderInput, type ContextInjection } from '../index.js';
