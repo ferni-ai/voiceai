@@ -1,6 +1,6 @@
 import type { FlagSpec } from '../flag-spec.js';
 
-// off | on (#2469): when the caller only says where or when they will do an everyday task the call is about (a garage, roof, bridge, river, engine or tonight), both classifier reads get a rule that this is the task's plan, not a method. Only on a known call with no risk found, no other risk word or heavy risk shape in any caller line the classifier sees, and no safety talk in Ferni's line; any other turn reads exactly as before (services/safety/crisis-task-place.ts).
+// off | on (#2469): when the caller only says where they will do an everyday task the call already named (a garage, roof, bridge or river), both classifier reads get a rule that this is the task's plan, not a method. Only on a known call with no risk found and no safety talk in Ferni's line, when the line points back at the task and adds only everyday words after the place, and no caller line holds a crisis pattern, plan wording, an escalate-only cue, a time of night, another risk word or a heavy risk shape; any other turn reads exactly as before (services/safety/crisis-task-place.ts).
 export const CRISIS_CLASSIFIER_TASK_PLACE = {
   default: 'off',
   owner: 'intelligence',

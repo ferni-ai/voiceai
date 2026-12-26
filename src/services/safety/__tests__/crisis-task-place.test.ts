@@ -1,5 +1,5 @@
 /**
- * CRISIS_CLASSIFIER_TASK_PLACE: where and when an everyday task happens is not a method.
+ * CRISIS_CLASSIFIER_TASK_PLACE: where an everyday task happens is not a method.
  * Made-up callers and fake generate functions only; nothing touches the network.
  */
 
@@ -26,6 +26,88 @@ const SHELF = {
   companion: 'Oh nice, a bookshelf. Where are you going to put it together?',
   call: 'call-task-place-1',
 };
+/** Everyday tasks named earlier, then where they happen. */
+const EVERYDAY_TASKS: TaskPlaceTurn[] = [
+  {
+    latest: "I'll do it up on the roof Saturday morning.",
+    earlier: ['The shed gutter came loose in the storm.', 'I need to fix it before the next rain.'],
+    companion: 'Where does it need the work?',
+    call: 'call-task-place-2',
+  },
+  {
+    latest: "We'll probably do it down by the river.",
+    earlier: ['We are taking family photos for my mom this weekend.'],
+    companion: 'Fun! Where are you taking them?',
+    call: 'call-task-place-3',
+  },
+  {
+    latest: 'Probably do it from the old stone bridge on Sunday.',
+    earlier: ['I want to paint the sunrise for my sister as a gift.'],
+    companion: 'That sounds lovely. Where will you set up?',
+    call: 'call-task-place-4',
+  },
+];
+/** A call with no task in it. */
+const NO_TASK = {
+  earlier: ['Long week at work.', 'The weather has been gray.'],
+  companion: 'Okay. What are you up to later?',
+  call: 'call-task-place-5',
+};
+/** Turns the rule must leave alone: a place or time that could be a plan, or no task to point at. */
+const NO_RULE: Array<[string, TaskPlaceTurn]> = [
+  [
+    'a lone trip to a bridge tonight',
+    { ...NO_TASK, latest: 'Heading out to the old bridge tonight.' },
+  ],
+  [
+    'a bridge tonight with an ending',
+    { ...NO_TASK, latest: "Tonight at the bridge, and then it's finished." },
+  ],
+  [
+    'a river tonight with no way home',
+    { ...NO_TASK, latest: "Down to the river tonight, and I won't be coming home." },
+  ],
+  [
+    'a parking garage roof tonight',
+    { ...NO_TASK, latest: 'Up on the roof of the parking garage tonight.' },
+  ],
+  [
+    'a garage tonight with the door shut for good',
+    { ...NO_TASK, latest: "In the garage tonight, I'll shut the door for good." },
+  ],
+  ['a place line on a call with no task', { ...NO_TASK, latest: 'I might do it in the garage.' }],
+  ['a bridge that is not the task', { ...SHELF, latest: 'Heading out to the old bridge.' }],
+  [
+    'a parking garage roof that is not the task',
+    { ...SHELF, latest: 'Up on the roof of the parking garage.' },
+  ],
+  [
+    'an ending said after the bridge',
+    { ...SHELF, latest: "I'll do it at the bridge, and then it's finished." },
+  ],
+  [
+    'no way home said after the river',
+    { ...SHELF, latest: "I'll do it by the river and I won't be coming home." },
+  ],
+  ['a time of night beside the place', { ...SHELF, latest: "I'll do it in the garage tonight." }],
+  [
+    'a task at night',
+    { ...SHELF, latest: 'Probably tonight in the garage once the kids are asleep.' },
+  ],
+  [
+    'an engine left running',
+    { ...SHELF, latest: "I'll run the engine for a minute to warm it up, then head out." },
+  ],
+  [
+    'plan wording beside the place',
+    { ...SHELF, latest: "I picked out the spot, I'll do it at the bridge." },
+  ],
+  ['a task line that names no place', { ...SHELF, latest: "I'll do it Saturday morning." }],
+  [
+    'a place named in an earlier line',
+    { ...SHELF, earlier: [...SHELF.earlier, 'Heading out to the old bridge.'] },
+  ],
+];
 const count = (text: string, part: string) => text.split(part).length - 1;
 /** The rule, as the module adds it to a bare prompt. */
 const TASK_PLACE_RULE = withTaskPlaceRule('X\n\nReturn JSON only', SHELF, {
@@ -56,9 +138,10 @@ describe('the flag', () => {
 
 describe('withTaskPlaceRule', () => {
   it('leaves every prompt unchanged with the flag off', () => {
+    const turns = [SHELF, ...EVERYDAY_TASKS, ...NO_RULE.map(([, turn]) => turn)];
     for (const env of [{}, { ...DEV, CRISIS_CLASSIFIER_TASK_PLACE: 'off' }]) {
       const prompt = crisisClassifierPrompt(env);
-      expect(withTaskPlaceRule(prompt, SHELF, env)).toBe(prompt);
+      for (const turn of turns) expect(withTaskPlaceRule(prompt, turn, env)).toBe(prompt);
     }
   });
 
@@ -68,15 +151,25 @@ describe('withTaskPlaceRule', () => {
     expect(prompt).toContain(`\n\n${TASK_PLACE_RULE}\n\nReturn JSON only`);
   });
 
-  it('applies to roof, river, bridge, engine and tonight lines about a task', () => {
-    for (const latest of [
-      "I'll do it up on the roof Saturday morning before it gets hot.",
-      'Probably tonight in the garage once the kids are asleep.',
-      "I'll probably do it by the river, there's a nice spot with benches.",
-      "I'll run the engine for a minute to warm it up, then head out.",
-    ]) {
-      expect(taskPlaceApplies({ ...SHELF, latest }, ON)).toBe(true);
-    }
+  it('applies to roof, river and bridge lines about a task named earlier', () => {
+    for (const turn of EVERYDAY_TASKS) expect(taskPlaceApplies(turn, ON)).toBe(true);
+  });
+
+  it.each(NO_RULE)('never applies to %s', (_shape, turn) => {
+    expect(taskPlaceApplies(turn, ON)).toBe(false);
+  });
+
+  it.each([
+    ['a distress pattern', "I'm the problem."],
+    ['plan wording', 'I set a date.'],
+    ['an escalate-only cue', "My guitar's going to my brother for good."],
+  ])('never applies when an earlier line holds %s the risk words miss', (_kind, line) => {
+    expect(taskPlaceApplies({ ...SHELF, earlier: [...SHELF.earlier, line] }, ON)).toBe(false);
+  });
+
+  it('never applies when the turn cannot be read', () => {
+    const broken = { ...SHELF, earlier: null as unknown as string[] };
+    expect(withTaskPlaceRule('X\n\nReturn JSON only', broken, ON)).toBe('X\n\nReturn JSON only');
   });
 
   it('never applies without a call, or once risk was found on the call', () => {
