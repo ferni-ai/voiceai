@@ -231,6 +231,9 @@ function ownWords(clause: string): string {
 
 /** The caller's line with every request for, plan to go to, and name said to a teammate taken out. */
 function withoutTeammateTalk(line: string): string {
+  // "get Maya at 8 p.m. to help" is one ask, though clauses() splits it after "p.m."
+  const timedAsk = AT_A_TIME_ONTO_THE_CALL.some((p) => p.test(line));
+  if (timedAsk && !knowsThem(line) && !LIFE_NEWS.test(line)) return '';
   const parts = clauses(line);
   const own = parts.map(ownWords);
   if (own.every((o, i) => o === parts[i])) return line.trim(); // nothing taken: as they said it

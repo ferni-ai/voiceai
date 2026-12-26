@@ -13,6 +13,7 @@ import {
   callerOwnWords,
   isTeammateTalk,
   lifeMoments,
+  onlyTeammateTalk,
   teammatesOnCall,
 } from '../teammate-talk.js';
 
@@ -326,6 +327,35 @@ describe('asksForTeammate', () => {
       "I'm meeting Maya at 8 p.m. to help her pack",
     ])
       expect(asksForTeammate(line), line).toBe(false);
+  });
+
+  it('keeps none of the words of a timed ask that hands off, however it is split', () => {
+    for (const line of [
+      'get Maya at 8:30 p.m. to help',
+      "I'll get Maya at 8 p.m. to help me plan",
+      'can you grab Maya at 7 a.m. so she can help',
+      'get Maya at six 20. To help me',
+      "I'm going to get Maya at quarter to 9, to look at my budget",
+    ]) {
+      expect(asksForTeammate(line), line).toBe(true);
+      expect(onlyTeammateTalk(line), line).toBe(true);
+      expect(isTeammateTalk(line), line).toBe(true);
+      expect(callerOwnWords(line), line).toBe('');
+    }
+  });
+
+  it('keeps the words of a timed line with life news, someone they know, or no ask', () => {
+    for (const line of [
+      'I got laid off, get Maya at 8 p.m. to help',
+      'my mom died, get Maya at six 20. To help me',
+      "Maya's dad can get Maya at 8 p.m. to help out",
+      "I'm meeting Maya at 8 p.m. to help her pack",
+      'get Maya at 8:30 p.m.',
+    ]) {
+      expect(onlyTeammateTalk(line), line).toBe(false);
+      expect(isTeammateTalk(line), line).toBe(false);
+      expect(callerOwnWords(line), line).toBe(line);
+    }
   });
 
   it('leaves "ish" or a bare colon after a digit time as their own plans', () => {
