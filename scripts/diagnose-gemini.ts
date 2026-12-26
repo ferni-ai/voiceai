@@ -53,7 +53,8 @@ async function diagnose() {
       });
     } else {
       console.log('   Creating Gemini API client...');
-      client = new GoogleGenAI({ apiKey: apiKey! });
+      // live.connect is a v1beta API on the key path.
+      client = new GoogleGenAI({ apiKey: apiKey!, apiVersion: 'v1beta' });
     }
 
     // Test 1: Live API connection (this is what the voice agent uses)

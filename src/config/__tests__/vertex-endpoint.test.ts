@@ -91,11 +91,11 @@ describe('@google/genai client host', () => {
     );
   });
 
-  it('the SDK alone does not, which is why the host is pinned', () => {
+  it('the SDK alone now derives the same host, so the pin is belt and braces', () => {
     const bare = baseUrl(new GoogleGenAI({ vertexai: true, project: 'proj', location: 'us' }));
-    // @google/genai 1.34 builds a host that is not the multi-region's. If an upgrade
-    // changes this, the SDK derives `us` itself and the pin is belt and braces.
-    expect(bare).toBe('https://us-aiplatform.googleapis.com/');
+    // @google/genai 3.x maps the `us`/`eu` multi-regions to the rep host itself (1.34
+    // built `us-aiplatform`). If an upgrade drifts from this, the pin above still holds.
+    expect(bare).toBe('https://aiplatform.us.rep.googleapis.com/');
   });
 });
 
