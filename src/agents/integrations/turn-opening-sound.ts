@@ -97,15 +97,22 @@ const HARD =
  * Early mode's clip for these words, or null: none for a laugh (a laugh-along
  * answers that), a short turn ("okay", "how are you?") or a repeat of the last
  * clip. On a grave moment (`heavy`, callIsGrave in presence-heavy.ts) only "Mm".
+ * `recognition`: they named someone he remembers, so one of these takes instead.
  * Clips are the persona's cached backchannels (conversational-audio-cache.ts).
  */
 export function earlyOpeningClip(
   transcript: string,
   lastClip: string | null,
-  heavy = false
+  heavy = false,
+  recognition: readonly string[] = []
 ): string | null {
   const words = transcript.trim().split(/\s+/).filter(Boolean);
-  if (words.length < 3 || LAUGH.test(transcript)) return null;
+  if (LAUGH.test(transcript)) return null;
+  // They named someone he remembers (recognition-sound.ts): "Ohh!", even on a short turn.
+  if (recognition.length > 0 && !heavy && !GRIEF.test(transcript) && !HARD.test(transcript)) {
+    return recognition.find((clip) => clip !== lastClip) ?? null;
+  }
+  if (words.length < 3) return null;
   const question = /\?\s*$/.test(transcript.trim());
   const options =
     heavy || GRIEF.test(transcript)
@@ -158,6 +165,8 @@ export interface EarlyOpening {
   consecutiveSlowWaitMs?: number;
   /** Logged with each early clip and skip, so a night's logs can join them to the hold's lines. */
   sessionId?: string;
+  /** MEMORY_RECOGNITION_SOUND: this turn's recognition takes, or none (recognition-sound.ts). */
+  recognitionTakes?: () => readonly string[];
 }
 
 export interface TurnOpeningMoment {
@@ -262,7 +271,9 @@ export function attachTurnOpeningSound(
       );
       return;
     }
-    const text = earlyOpeningClip(lastUserTranscript(), lastClip, heavy());
+    const grave = heavy();
+    const recognition = grave ? [] : (early.recognitionTakes?.() ?? []);
+    const text = earlyOpeningClip(lastUserTranscript(), lastClip, grave, recognition);
     playedLastTurn = text !== null && clips.playClip(text);
     if (!playedLastTurn || text === null) return;
     lastClip = text;

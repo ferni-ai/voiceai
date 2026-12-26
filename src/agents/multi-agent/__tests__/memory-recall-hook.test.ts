@@ -476,3 +476,24 @@ describe('the week line beside a safety-held call', () => {
     expect(risk).toBe(plain);
   });
 });
+
+describe('createMemoryRecall notes a remembered name for the turn opener', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('MEMORY_RECOGNITION_SOUND=on: "Biscuit" said -> a recognition take at the turn; off: none', async () => {
+    const { recognitionTakes } = await import('../../integrations/recognition-sound.js');
+    const rendered = () => new ArrayBuffer(4800);
+    vi.stubEnv('MEMORY_RECOGNITION_SOUND', 'on');
+    const recall = createMemoryRecall({ userId: 'u1', store, sessionId: 'rec-on' });
+    await recall.ready;
+    recall.noteFor('Biscuit chewed my shoes again');
+    expect(recognitionTakes('rec-on', 'ferni', rendered)).not.toEqual([]);
+
+    vi.stubEnv('MEMORY_RECOGNITION_SOUND', 'off');
+    const quiet = createMemoryRecall({ userId: 'u1', store, sessionId: 'rec-off' });
+    await quiet.ready;
+    quiet.noteFor('Biscuit chewed my shoes again');
+    vi.stubEnv('MEMORY_RECOGNITION_SOUND', 'on');
+    expect(recognitionTakes('rec-off', 'ferni', rendered)).toEqual([]);
+  });
+});
