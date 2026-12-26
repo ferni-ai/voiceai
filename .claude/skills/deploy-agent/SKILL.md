@@ -80,8 +80,11 @@ live() { G=$(lk agent versions --project $P --config $C 2>/dev/null | awk -F'│
   bloopers) from `gs://ferni-private-sounds` into `private-sounds/`, which is gitignored and
   re-included for the upload by `.dockerignore`. They stay out of the public repo because
   the Pixabay license bars redistributing the files on their own. It needs gcloud read
-  access to the bucket and stops the chain if it gets no clips. After a deploy, the boot
-  log's `Presence clips loaded` line says `source: private`.
+  access to the bucket. If the bucket or credentials fail it prints a loud WARNING and the
+  deploy goes on without the clips (synthesized whistle, no bloopers), so it never blocks
+  an urgent fix; `PRIVATE_SOUNDS_STRICT=1` makes it stop the chain instead. A rollback
+  rebuilds nothing and never reads the bucket. After a deploy, the boot log's
+  `Presence clips loaded` line says `source: private`.
 - The command refuses a commit that isn't on `origin/main` (its
   `git merge-base --is-ancestor` step; no hook does this for you, so don't
   deploy any other way). Trying a branch on dev before merging is the one
