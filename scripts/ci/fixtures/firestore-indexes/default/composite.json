@@ -3297,6 +3297,26 @@
     "density": "SPARSE_ALL",
     "fields": [
       {
+        "fieldPath": "status",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "dueAt",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "__name__",
+        "order": "ASCENDING"
+      }
+    ],
+    "name": "projects/johnb-2025/databases/(default)/collectionGroups/call_result_watchdogs/indexes/CICAgNi7jpcK",
+    "queryScope": "COLLECTION_GROUP",
+    "state": "READY"
+  },
+  {
+    "density": "SPARSE_ALL",
+    "fields": [
+      {
         "fieldPath": "auto_sent",
         "order": "ASCENDING"
       },
@@ -3927,6 +3947,26 @@
     ],
     "name": "projects/johnb-2025/databases/(default)/collectionGroups/conversationFeedback/indexes/CICAgPjB95wK",
     "queryScope": "COLLECTION",
+    "state": "READY"
+  },
+  {
+    "density": "SPARSE_ALL",
+    "fields": [
+      {
+        "fieldPath": "status",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "updatedAt",
+        "order": "ASCENDING"
+      },
+      {
+        "fieldPath": "__name__",
+        "order": "ASCENDING"
+      }
+    ],
+    "name": "projects/johnb-2025/databases/(default)/collectionGroups/scheduled_calls/indexes/CICAgJjnrp0K",
+    "queryScope": "COLLECTION_GROUP",
     "state": "READY"
   },
   {
