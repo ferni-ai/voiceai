@@ -48,6 +48,7 @@ import { spokenCaptions, toolsForTurn, withTeammateTool } from './turn-request.j
 import { CaptionBackfill, captionsFromFrameTimings } from '../shared/aligned-caption-backfill.js';
 import { noteRequest } from '../shared/turn-receipt-session.js';
 import { toolsForRequest } from './unverified-turn-tools.js';
+import { forcedToolFor } from './timer-ask-tool.js';
 
 const log = createLogger({ module: 'FerniAgent' });
 
@@ -111,7 +112,7 @@ import {
 } from '../../tools/domains/memory/tools.js';
 
 // Entertainment tools - music playback (from domains)
-import { createMusicTools } from '../../tools/domains/entertainment/music.js';
+import { buildEntertainmentTools } from './entertainment-tool-set.js';
 
 // Conversation tools - wrap up, end conversation, graceful exit (from domains)
 import { createConversationTools } from '../../tools/domains/conversation/index.js';
@@ -177,28 +178,6 @@ function buildMemoryTools(agentId: string): ToolSet {
     getRelationshipSummary: getRelationshipSummaryDef.create(ctx),
     updateMemory: updateMemoryDef.create(ctx),
     forgetMemory: forgetMemoryDef.create(ctx),
-  } as unknown as ToolSet;
-}
-
-/**
- * Build entertainment/music tools.
- * These work for everyone - free 30-second previews via iTunes.
- */
-function buildEntertainmentTools(): ToolSet {
-  const musicTools = createMusicTools();
-  return {
-    playMusic: musicTools.playMusic,
-    searchMusic: musicTools.searchMusic,
-    suggestMusic: musicTools.suggestMusic,
-    pauseMusic: musicTools.pauseMusic,
-    resumeMusic: musicTools.resumeMusic,
-    stopMusic: musicTools.stopMusic,
-    setMusicVolume: musicTools.setMusicVolume,
-    whatsPlaying: musicTools.whatsPlaying,
-    useSpotify: musicTools.useSpotify,
-    useFreePreviews: musicTools.useFreePreviews,
-    discoverMusic: musicTools.discoverMusic,
-    keepVibeGoing: musicTools.keepVibeGoing,
   } as unknown as ToolSet;
 }
 
@@ -689,7 +668,9 @@ Respond with ONLY your greeting as plain text. No JSON. No quotes. Just speak na
       const ctx = withLane(withFrontierTurnNote(withCallerTurn(request), sessionId), lane);
       const turn = toolsForRequest(request, tools); // UNVERIFIED_TURN_TOOLS (#3305)
       noteRequest(this.session, ctx, turn.tools); // the request as sent, for its TURN_RECEIPT
-      const said = turn.reply(super.llmNode(ctx, turn.tools, modelSettings));
+      const toolChoice = forcedToolFor(request, turn.tools, lane, this.session); // timer-ask-tool.ts
+      const settings = toolChoice !== undefined ? { ...modelSettings, toolChoice } : modelSettings;
+      const said = turn.reply(super.llmNode(ctx, turn.tools, settings));
       const text = withToolMarkupStrip(said, logToolMarkup('llm', sessionId));
       const checked = await withActionClaimCheck(text, ctx, turn.tools, this.session.userData);
       const personaId = (this.session.userData as { personaId?: string } | undefined)?.personaId;
