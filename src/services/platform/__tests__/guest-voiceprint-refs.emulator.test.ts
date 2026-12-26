@@ -1,6 +1,6 @@
 /**
- * Guest voiceprints go with their owner's account, on the real Firestore emulator: the
- * query is a path range over a collection group, whose ordering a fake would only assume.
+ * What was saved of a guest goes with their owner's account, on the real Firestore emulator:
+ * the queries are id ranges, whose ordering a fake would only assume.
  * Every id is invented.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,7 +15,7 @@ import { KEYED_STORES } from '../erase-other-keys.js';
 
 const emulator = !!process.env.FIRESTORE_EMULATOR_HOST;
 const PROJECT = 'demo-guest-voiceprints';
-const LABEL = 'bogle_users/hh_{uid}_*/voice_profile';
+const LABEL = 'guests hh_{uid}_*';
 
 let db: Firestore;
 
@@ -77,6 +77,33 @@ describe.skipIf(!emulator)('guest voiceprints on account deletion', () => {
 
     expect(await store.remains(db, keys)).toBe(false);
     expect(await savedVoiceprints()).toEqual({ profiles: kept.sort(), samples: kept.sort() });
+  });
+
+  it("erases the guest's search entries and a household the guest was made owner of", async () => {
+    const guestDocs = {
+      'vectors/v_mom': { text: 'Voice profile: hh_uidA_mom', metadata: { userId: 'hh_uidA_mom' } },
+      'memory_vectors/m_mom': { metadata: { userId: 'hh_uidA_mom' } },
+      'voice_households/household_uidA': {
+        ownerId: 'hh_uidA_mom',
+        members: [{ userId: 'hh_uidA_mom', displayName: 'Mom' }],
+      },
+    };
+    const others = {
+      'vectors/v_other': { metadata: { userId: 'hh_uidA2_mom' } },
+      'vectors/v_plain': { metadata: { userId: 'uidB' } },
+      'voice_households/household_uidB': { ownerId: 'hh_uidB_mom' },
+      'voice_households/household_uidC': { ownerId: 'uidC' },
+    };
+    const all = Object.entries({ ...guestDocs, ...others });
+    await Promise.all(all.map(async ([path, data]) => db.doc(path).set(data)));
+
+    // No voiceprint is left to lead to them, as on a retry after a failure
+    expect(await store.remains(db, keysFor('uidA'))).toBe(true);
+    await store.erase(db, keysFor('uidA'));
+
+    expect(await store.remains(db, keysFor('uidA'))).toBe(false);
+    const snaps = await Promise.all(all.map(async ([path]) => db.doc(path).get()));
+    expect(snaps.filter((d) => d.exists).map((d) => d.ref.path)).toEqual(Object.keys(others));
   });
 
   it('has nothing left to erase for a person who had no guests', async () => {

@@ -1,30 +1,41 @@
 /**
- * The voiceprints of guests a person once asked Ferni to remember ("remember Sarah's
- * voice"), saved under bogle_users/hh_<uid>_<name>/voice_profile until 2026-12.
+ * What was saved until 2026-12 of guests a person asked Ferni to remember ("remember
+ * Sarah's voice"), all under ids hh_<uid>_<name>:
+ * - the voiceprint, bogle_users/hh_<uid>_<name>/voice_profile. No bogle_users/hh_... document
+ *   is ever written, only this subcollection, so a query on bogle_users can't see it; a
+ *   collection-group query by document path can.
+ * - its entry in the semantic index (vectors, metadata.userId), which names the guest;
+ * - the person's household, when the guest was the first one added: createHousehold made
+ *   them its owner, so the sweep by the person's own uid misses it.
  *
- * No bogle_users/hh_... document is ever written, only its voice_profile subcollection, so
- * a query on bogle_users can't see them. A collection-group query over voice_profile by
- * document path can: paths compare segment by segment, so every guest id of the uid sorts
- * from hh_<uid>_ up to hh_<uid>` ('`' is the character after '_').
+ * Each is found by its own id range, not through another, so a retry after a failure still
+ * finds what is left.
  *
  * @module services/platform/guest-voiceprint-refs
  */
 
-import { guestVoiceprintIdPrefix } from '../voice/guest-voiceprint-ids.js';
+import { guestVoiceprintIdRange } from '../voice/guest-voiceprint-ids.js';
 
 type Db = FirebaseFirestore.Firestore;
 type DocRef = FirebaseFirestore.DocumentReference;
 
-/** Every saved guest voiceprint profile of these uids (deleting it takes its samples too) */
-export async function guestVoiceprintRefs(db: Db, uids: readonly string[]): Promise<DocRef[]> {
+/** Every record kept under a guest id of these uids (recursive deletes take the samples too) */
+export async function guestRecordRefs(db: Db, uids: readonly string[]): Promise<DocRef[]> {
   const snaps = await Promise.all(
-    uids.map(async (uid) => {
-      const prefix = guestVoiceprintIdPrefix(uid);
-      return db
-        .collectionGroup('voice_profile')
-        .where('__name__', '>=', `bogle_users/${prefix}/voice_profile/profile`)
-        .where('__name__', '<', `bogle_users/${prefix.slice(0, -1)}\`/voice_profile/profile`)
-        .get();
+    uids.flatMap((uid) => {
+      const [start, end] = guestVoiceprintIdRange(uid);
+      const profilePath = (id: string): string => `bogle_users/${id}/voice_profile/profile`;
+      const byField = (collection: string, field: string): FirebaseFirestore.Query =>
+        db.collection(collection).where(field, '>=', start).where(field, '<', end);
+      return [
+        db
+          .collectionGroup('voice_profile')
+          .where('__name__', '>=', profilePath(start))
+          .where('__name__', '<', profilePath(end)),
+        byField('vectors', 'metadata.userId'),
+        byField('memory_vectors', 'metadata.userId'),
+        byField('voice_households', 'ownerId'),
+      ].map(async (query) => query.get());
     })
   );
   return snaps.flatMap((snap) => snap.docs.map((d) => d.ref));

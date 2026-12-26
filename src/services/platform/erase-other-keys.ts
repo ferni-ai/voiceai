@@ -6,8 +6,8 @@
  * per day, semantic_router_events/{YYYY-MM-DD}/events), tool-call telemetry (many people's
  * calls in one shared document) and cohort membership (feature_cohorts.members, a
  * list of uids in each cohort document), the minor-care hold on each of their
- * numbers (minor_care_holds/phone#<hash>), and the voiceprints of guests they asked
- * Ferni to remember (bogle_users/hh_<uid>_<name>). The keys, and why each can be trusted, are
+ * numbers (minor_care_holds/phone#<hash>), and what was saved of guests they asked
+ * Ferni to remember (under ids hh_<uid>_<name>). The keys, and why each can be trusted, are
  * in erasure-keys.ts.
  *
  * Not erased on purpose: feature_checkin_optouts/{phoneHash}. It is a STOP record for
@@ -19,7 +19,7 @@
 
 import { chunks, emailDocId, type ErasureKeys } from './erasure-keys.js';
 import { phoneHoldId } from '../outreach/checkin-replies.js';
-import { guestVoiceprintRefs } from './guest-voiceprint-refs.js';
+import { guestRecordRefs } from './guest-voiceprint-refs.js';
 
 export { emailDocId, gatherErasureKeys, type ErasureKeys } from './erasure-keys.js';
 
@@ -252,9 +252,9 @@ export const KEYED_STORES: readonly KeyedStore[] = [
     remains: async (db, keys) => (await cohortsNaming(db, uidsOf(keys))).length > 0,
   },
   {
-    label: 'bogle_users/hh_{uid}_*/voice_profile',
-    erase: async (db, keys) => deleteAll(db, await guestVoiceprintRefs(db, uidsOf(keys))),
-    remains: async (db, keys) => (await guestVoiceprintRefs(db, uidsOf(keys))).length > 0,
+    label: 'guests hh_{uid}_*',
+    erase: async (db, keys) => deleteAll(db, await guestRecordRefs(db, uidsOf(keys))),
+    remains: async (db, keys) => (await guestRecordRefs(db, uidsOf(keys))).length > 0,
   },
   {
     label: 'tool_usage_calls[calls.userId]',
