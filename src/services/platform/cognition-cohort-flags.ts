@@ -21,6 +21,8 @@ export const COGNITION_COHORT_FLAGS = [
   'DELIBERATION',
   // Read as each caller turn is shaped, never at boot (agents/personas/turn-length.ts).
   'ONE_REPLY_LENGTH',
+  // Read as each reply is recorded on the turn receipt (agents/personas/cut-reply-guard.ts).
+  'REPEAT_REPORT_NARROW_SAFETY',
   // Read when a persona is set up: the model by geminiThink, the wait by the Deliberator.
   'DELIBERATION_DEEP',
   // Read when a persona is set up (agent-setup.ts startCallSheet via call-sheet/index.ts).
