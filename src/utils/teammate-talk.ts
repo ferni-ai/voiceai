@@ -75,15 +75,27 @@ const ACTIVITY =
   'tutoring|rehearsal|choir|lessons?|football|baseball|basketball|hockey|tennis|track|scouts|drama|orchestra|chess)';
 
 const HOUR_WORD = '(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)';
+const ONES = '(?:one|two|three|four|five|six|seven|eight|nine)';
+/** Minutes said as words: "oh five", "ten", "twenty", "thirty-five", "fifty". */
+const MINUTE_WORD =
+  `(?:oh[\\s-]+${ONES}|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|` +
+  `(?:twenty|thirty|forty|fifty)(?:[\\s-]?${ONES})?)`;
 
 /**
- * The start of a clock time: "3", "3:30", "three", "half past six", "quarter to five". The digits
- * are read whole, so "3:30" can't stop at "3:" and slip past the check after it.
+ * The start of a clock time: "3", "3:30", "three", "noon", "half past six", "ten to five". The
+ * digits are read whole, so "3:30" can't stop at "3:".
  */
-const TIME_START = `(?:\\d[\\d:]*(?![\\d:])|(?:(?:half|quarter)\\s+(?:past|to|after|till)\\s+)?${HOUR_WORD}\\b(?!\\s+point\\b))`;
+const TIME_START =
+  `(?:(?:half|quarter|${MINUTE_WORD}|${HOUR_WORD}|\\d{1,2})\\s+(?:past|to|after|till)\\s+)?` +
+  `(?:\\d[\\d:]*(?![\\d:])|${HOUR_WORD}\\b(?!\\s+point\\b)|noon)`;
 
-/** What can follow it: "pm", "p.m", "o'clock", "thirty", "forty-five". */
-const TIME_END = `(?:\\s*(?:[ap]\\.?m\\b|o['’]?clock\\b)|[\\s-]+(?:fifteen|thirty|forty(?:[\\s-]?five)?)\\b)`;
+/** What can follow it: "pm", "p.m.", "o'clock", "twenty", "forty-five", "tomorrow", "in the afternoon". */
+const TIME_END =
+  `(?:\\s*(?:[ap]\\.?m\\b|o['’]?clock\\b)|[\\s-]+${MINUTE_WORD}\\b|` +
+  '\\s+(?:in\\s+the\\s+(?:morning|afternoon|evening)|tonight|today|tomorrow)\\b)';
+
+/** A whole clock time, with anything after its start. */
+const TIME = `${TIME_START}${TIME_END}*`;
 
 /**
  * What a teammate does on the call: "help", "weigh in", "go over my budget". A verb that is also an
@@ -102,13 +114,14 @@ const ONTO_THE_CALL = `\\s+(?:to|so\\s+(?:she|he|they|we)\\s+can)\\s+${ON_THE_CA
  * A pickup time or place after "get Maya": "after school", "after her practice", "at 3", "at three
  * thirty", "at the station". Only these, so a deferred ask ("after this call", "at the end of the
  * call") and an unclear one ("after work") stay asks, and so does a time that brings them onto the
- * call ("at 3 to help", "at 3:30 to look at my budget"). The check after a time skips any "pm" or
- * "thirty", so the time can't give those back to get past it.
+ * call ("at 3 to help", "at ten to five to help", "at three tomorrow to help"). The check runs
+ * before the time and tries every way of reading it, so a shorter reading ("ten" of "ten to five",
+ * "six" of "six twenty") can't leave the rest of the time in front of "to help" and get past it.
  */
 const PICKUP_WHEN_OR_WHERE =
   `after\\s+(?:(?:her|his|their)\\s+)?${ACTIVITY}` +
-  `|at\\s+(?:${TIME_START}(?!${TIME_END}*${ONTO_THE_CALL})${TIME_END}*` +
-  '|noon|(?:the\\s+)?(?:station|school|airport|bus|office|daycare|gym|park))';
+  `|at\\s+(?:(?!${TIME}${ONTO_THE_CALL})${TIME}` +
+  '|(?:the\\s+)?(?:station|school|airport|bus|office|daycare|gym|park))';
 
 /**
  * After "get Maya" or "grab Maya": picking someone up, fetching something for them or

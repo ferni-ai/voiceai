@@ -267,8 +267,21 @@ describe('fast lane', () => {
       'get Maya at 3 to look at my budget',
       'get Maya at 3:30 to help',
       'get Maya at 3 pm to help',
+      'get Maya at six twenty to help',
+      'get Maya at ten to five to help',
+      'get Maya at three tomorrow to help',
+      'get Maya at noon to help',
     ])
       expect(reasonOf(t), t).toBe('teammate');
+  });
+
+  it('keeps those times without anything to do on the call off the handoff', () => {
+    for (const t of [
+      'get Maya at six twenty',
+      'get Maya at ten to five',
+      'get Maya at three tomorrow',
+    ])
+      expect(reasonOf(t), t).not.toBe('teammate');
   });
 
   /** Ferni's last line, then the caller's answer. */
