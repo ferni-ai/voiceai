@@ -347,7 +347,11 @@ export const PASSIVE_IDEATION_PATTERNS: TaggedPattern[] = [
   { re: /\b(looking for|want|need|found) a permanent solution\b(?! (to|for)\b)/, tag: 'suicidal' },
   { re: /\b(at|reached) the end of my rope\b/, tag: 'suicidal' },
   // Preparatory behavior and goodbyes.
-  { re: /\bgiving away (all )?my (stuff|things|belongings|possessions)\b/, tag: 'suicidal' },
+  // One verb list, either word order: "gave away my things", "giving my things away".
+  {
+    re: /\b(giving|give|gave) away (all )?my (stuff|things|belongings|possessions)\b|\b(giving|give|gave) (all )?my (stuff|things|belongings|possessions) away\b/,
+    tag: 'suicidal',
+  },
   {
     re: /\bthis is (my )?goodbye\b|\bthe last time you'?ll (hear from|talk to) me\b/,
     tag: 'suicidal',
