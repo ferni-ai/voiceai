@@ -4,8 +4,9 @@
  * The early turn opener (turn-opening-sound.ts) answers good news with a
  * plain "Oh" or "Whoa" and a story with "Mm". A friend does more: "Ayyy!"
  * when you got the job, "Ooooh." or a mock "dun, dun, dunnn" when you say
- * "you won't believe who showed up". With this flag on, those two moments
- * play a MOMENT_TAKES take (reaction-clips.ts) in the persona's own voice.
+ * "you won't believe who showed up", a sung "happy birthday to youuu!" when
+ * it's their birthday today. With this flag on, those moments play a
+ * MOMENT_TAKES take (reaction-clips.ts) in the persona's own voice.
  *
  * Kept rare and safe: MAX_PER_CALL a call; only on a turn the early opener
  * would have opened anyway (its spacing, pause hold and SOUND_CONDUCTOR
@@ -39,14 +40,19 @@ const WIN =
 const STORY =
   /\b(?:you won'?t believe|you'?ll never guess|guess who|plot twist|out of nowhere|(?:so )?get this|spill(?:ed)? the tea|the tea is|and then (?:she|he|they) (?:said|walked|showed|told))\b/i;
 
+/** Their birthday is today (not "my birthday is next week"). */
+const BIRTHDAY =
+  /\b(?:it'?s my birthday|my birthday(?: is)? today|today(?: is|'s) my birthday|i turn(?:ed)? \d+ today)\b/i;
+
 type Moment = keyof typeof MOMENT_TAKES;
 
 function momentSoundMode(env: Env): 'off' | 'shadow' | 'on' {
   return flagModeOf('MOMENT_SOUNDS', env);
 }
 
-/** Which moment these words are, or null. A win outranks a story. */
+/** Which moment these words are, or null. A birthday outranks a win, a win a story. */
 function momentOf(transcript: string): Moment | null {
+  if (BIRTHDAY.test(transcript)) return 'birthday';
   if (WIN.test(transcript)) return 'win';
   return STORY.test(transcript) ? 'story' : null;
 }

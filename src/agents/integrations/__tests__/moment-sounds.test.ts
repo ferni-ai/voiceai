@@ -29,6 +29,13 @@ describe('momentTakes', () => {
     );
   });
 
+  it("their birthday today gets the birthday takes; one next week doesn't", () => {
+    const say = (words: string) => momentTakes(freshCall(), words, 'ferni', rendered, ON);
+    expect(say("It's my birthday today, I'm thirty!")).toEqual(MOMENT_TAKES.birthday);
+    expect(say('I turned 40 today, can you believe it')).toEqual(MOMENT_TAKES.birthday);
+    expect(say('My birthday is next week, any ideas?')).toEqual([]);
+  });
+
   it('"guess what" alone is not a win: bad news opens that way too', () => {
     expect(
       momentTakes(freshCall(), 'Guess what, the car broke down', 'ferni', rendered, ON)
