@@ -5,6 +5,7 @@
 import { ReadableStream } from 'node:stream/web';
 import { describe, expect, it } from 'vitest';
 
+import { TURN_CONTEXT_HEADER } from '../../multi-agent/turn-context-header.js';
 import { withLeadInGate } from '../lead-in-gate.js';
 import type { HistoryItem } from '../name-gate.js';
 
@@ -120,6 +121,31 @@ describe('LEAD_IN_GATE', () => {
       expect(await gate('Honestly, I would go.', said(earlier))).toBe('I would go.');
     }
   );
+
+  it('a background note does not spend the budget', async () => {
+    const note = said(`${TURN_CONTEXT_HEADER}\nHonestly, they had a long day.`);
+    expect(await gate('Honestly, that is fair.', note)).toBe('Honestly, that is fair.');
+  });
+
+  it('an intensifier before a name stays: dropping it there reads wrong', async () => {
+    const r = 'That was literally Ferni at his best.';
+    expect(await gate(r, USED)).toBe(r);
+  });
+
+  it('words before a tool call stay before it', async () => {
+    const tool = { id: 'c', delta: { role: 'assistant', toolCalls: [{ name: 'timer' }] } };
+    const input = new ReadableStream<unknown>({
+      start(c) {
+        for (const p of ['Good for you, honestly,', tool, ' it helps.']) c.enqueue(p);
+        c.close();
+      },
+    });
+    const out: unknown[] = [];
+    for await (const c of withLeadInGate(input as never, { history: USED, env: ON })) out.push(c);
+    const at = out.indexOf(tool);
+    expect(out.slice(0, at).join('')).toBe('Good for you, ');
+    expect(out.slice(at + 1).join('')).toBe(' it helps.');
+  });
 
   it('never touches a reply carrying crisis guidance', async () => {
     const r = 'Honestly, I am really glad you told me.';

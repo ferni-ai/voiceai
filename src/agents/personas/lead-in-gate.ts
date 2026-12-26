@@ -79,6 +79,19 @@ const UNIT = /^([("'“]*)([A-Za-z']+)([^A-Za-z'\s]*)(\s*)$/;
 /** Nothing spoken yet, or the last sentence ended: a dropped lead-in hands its capital on. */
 const SENTENCE_START = /(?:^(?:\s|<[^>]*>|\[[^\]]*\])*|[.!?…]\s+)$/;
 
+/**
+ * A word still streaming, or whose next word isn't known yet. "I" waits for a whole next word
+ * ("mean,"); any other word for the next one to start.
+ */
+function waits(unit: string, next: string | undefined): boolean {
+  if (next === undefined || !/\s$/.test(unit)) return true;
+  return UNIT.exec(unit)?.[2].toLowerCase() === 'i' && !/\s$/.test(next);
+}
+
+/** The "mean" of "I mean", in its parts, or null. */
+const meanIn = (unit = ''): RegExpExecArray | null =>
+  /^mean\b/i.test(unit) ? UNIT.exec(unit) : null;
+
 /** Decides each word of one reply in order; `out` is what may go out, `held` what waits. */
 class LeadInFilter {
   out = '';
@@ -91,30 +104,23 @@ class LeadInFilter {
   /** Decide words while their next word is known; `final` once the reply has ended. */
   feed(units: string[], final: boolean): number {
     let i = 0;
-    while (i < units.length) {
-      const u = units[i];
-      const next = units[i + 1];
-      const complete = /\s$/.test(u) || (final && next === undefined);
-      if (!complete) break;
-      const m = UNIT.exec(u);
-      const word = m?.[2].toLowerCase();
-      const twoWord = word === 'i';
-      // "I" waits for a whole next word ("mean,"); any other word for the next one to start.
-      if (!final && (next === undefined || (twoWord && !/\s$/.test(next)))) break;
-      if (m && twoWord && next && /^mean\b/i.test(next)) {
-        const n = UNIT.exec(next);
-        if (n) {
-          this.decide('i mean', u + n[1] + n[2], n[3], n[4], units[i + 2]);
-          i += 2;
-          continue;
-        }
-      }
-      if (m && word && ONE_WORD.has(word)) this.decide(word, m[1] + m[2], m[3], m[4], next);
-      else this.emit(u);
-      i++;
-    }
+    while (i < units.length && (final || !waits(units[i], units[i + 1]))) i += this.take(units, i);
     if (final) this.flush();
     return i;
+  }
+
+  /** Decide the word at `i`, and "mean" with its "I"; how many units that took. */
+  private take(units: string[], i: number): number {
+    const m = UNIT.exec(units[i]);
+    const word = m?.[2].toLowerCase() ?? '';
+    const mean = word === 'i' ? meanIn(units[i + 1]) : null;
+    if (mean) {
+      this.decide('i mean', units[i] + mean[1] + mean[2], mean[3], mean[4], units[i + 2]);
+      return 2;
+    }
+    if (m && ONE_WORD.has(word)) this.decide(word, m[1] + m[2], m[3], m[4], units[i + 1]);
+    else this.emit(units[i]);
+    return 1;
   }
 
   private decide(key: string, word: string, punct: string, space: string, next?: string): void {
