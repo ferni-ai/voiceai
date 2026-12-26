@@ -32,7 +32,7 @@ warn() { echo "  ⚠️  $*"; }
 wt_hash=$(printf '%s' "$repo_root" | cksum | awk '{print $1}')
 log_prefix="/tmp/pre-push-${wt_hash}-$$"
 cleanup_logs() {
-  rm -f "${log_prefix}-arch.log" "${log_prefix}-mock-paths.log" "${log_prefix}-ratchet.log"
+  rm -f "${log_prefix}-arch.log" "${log_prefix}-mock-paths.log" "${log_prefix}-ratchet.log" "${log_prefix}-queue.log"
 }
 trap 'if (( ! blocked )); then cleanup_logs; fi' EXIT
 trap 'cleanup_logs; exit 130' INT TERM
@@ -49,6 +49,23 @@ while read -r _local_ref local_sha remote_ref _remote_sha; do
 
   echo ""
   echo "🔍 pre-push: $branch"
+
+  # --- Runners short: don't add PR jobs ahead of main and the queue ----------------
+  # A push to a branch with an open PR starts ~20 CI jobs. While a main or merge-queue
+  # job already waits 10+ min for a runner, those jobs push it further back (27 pushes
+  # in one hour once held queue groups 75+ min). Exit 3 = starved; any other failure
+  # (no gh, no network) lets the push through. PUSH_QUEUE_OK="<reason>" overrides.
+  if gh api "repos/{owner}/{repo}/pulls?head=ferni-ai:$branch&state=open" --jq 'length' 2>/dev/null | grep -qx '[1-9][0-9]*'; then
+    node --experimental-strip-types "$repo_root/scripts/ci/yield-advisory-runs.ts" --check >"${log_prefix}-queue.log" 2>&1
+    if [[ $? -eq 3 ]]; then
+      if [[ -n "${PUSH_QUEUE_OK:-}" ]]; then
+        warn "runners are short for main or the queue (override: $PUSH_QUEUE_OK)."
+      else
+        fail "$(cat "${log_prefix}-queue.log") Wait for it to start, then push."
+        echo "       Override for an urgent fix: PUSH_QUEUE_OK=\"<reason>\" git push ..."
+      fi
+    fi
+  fi
 
   # --- Starts on origin/main, not on another unmerged branch ---------------
   first=$(git rev-list --first-parent --reverse origin/main.."$local_sha" | head -1)

@@ -5,7 +5,15 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ADVISORY, advisoryRuns, isProtected, longestWait, type Run } from '../yield-advisory-runs';
+import {
+  ADVISORY,
+  advisoryRuns,
+  isProtected,
+  longestWait,
+  starvedRun,
+  type Job,
+  type Run,
+} from '../yield-advisory-runs';
 
 const ROOT = join(__dirname, '../../..');
 const run = (name: string, event: string, head_branch = 'feat/x'): Run => ({
@@ -63,5 +71,28 @@ describe('yielding advisory runs to main', () => {
     expect(yml.indexOf('yield-advisory-runs.ts')).toBeGreaterThan(
       yml.indexOf('cancel-orphan-queue-runs.sh')
     );
+  });
+
+  it('finds a main or queue run starved past the limit, not a starved PR run', () => {
+    const now = Date.parse('2026-12-22T10:30:00Z');
+    const waited = (min: number): Job[] => [
+      { status: 'queued', created_at: new Date(now - min * 60_000).toISOString() },
+    ];
+    const pr = { ...run('CI', 'pull_request'), id: 2 };
+    const main = { ...run('CI', 'push', 'main'), id: 3 };
+    const jobs: Record<number, Job[]> = { 2: waited(30), 3: waited(12) };
+    expect(starvedRun([pr, main], (r) => jobs[r.id] ?? [], now, 10)).toBe(main);
+    expect(starvedRun([pr, main], (r) => jobs[r.id] ?? [], now, 15)).toBeUndefined();
+  });
+
+  it('pre-push checks it only for a branch with an open PR, and only exit 3 blocks', () => {
+    const hook = readFileSync(join(ROOT, '.husky/pre-push'), 'utf8');
+    const block = hook.slice(hook.indexOf('Runners short'), hook.indexOf('Starts on origin/main'));
+    expect(block).toContain('pulls?head=ferni-ai:$branch&state=open');
+    expect(block).toContain('yield-advisory-runs.ts" --check');
+    expect(block).toMatch(/\$\? -eq 3/);
+    expect(block).toContain('PUSH_QUEUE_OK');
+    const src = readFileSync(join(ROOT, 'scripts/ci/yield-advisory-runs.ts'), 'utf8');
+    expect(src).toMatch(/if \(check\) \{[\s\S]*?process\.exitCode = 3;\s*return;/);
   });
 });
