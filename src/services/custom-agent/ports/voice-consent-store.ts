@@ -4,6 +4,7 @@
  * @module services/custom-agent/ports/voice-consent-store
  */
 
+import type { SpeakerPrint, SpeakerRefusal } from '../domain/consent-speaker.js';
 import type {
   ClaimResult,
   CloneRefusal,
@@ -20,14 +21,25 @@ export interface VoiceConsentStore {
     now: number,
     maxAttempts: number
   ) => Promise<ClaimResult>;
-  markVerified: (uid: string, id: string, verifiedAt: number, transcript: string) => Promise<void>;
-  /** Why the consent doesn't let samples be recorded now (domain cloneRefusal), or null. */
+  /** Marks the reading passed, keeping the reader's speaker print when there is one. */
+  markVerified: (
+    uid: string,
+    id: string,
+    verifiedAt: number,
+    transcript: string,
+    speakerPrint?: SpeakerPrint
+  ) => Promise<void>;
+  /**
+   * Why the consent doesn't let samples be recorded now (domain sampleRefusal), or null.
+   * With `samplePrint` it also checks the samples' speaker matches the consent's reader.
+   */
   sampleRefusal: (
     uid: string,
     id: string,
     agentId: string,
-    now: number
-  ) => Promise<CloneRefusal | null>;
+    now: number,
+    samplePrint?: SpeakerPrint | null
+  ) => Promise<CloneRefusal | SpeakerRefusal | null>;
   /** Records the samples uploaded under the consent (the latest replaces any earlier). */
   attachUpload: (uid: string, id: string, uploadId: string) => Promise<void>;
   /**

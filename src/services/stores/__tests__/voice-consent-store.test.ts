@@ -141,6 +141,23 @@ describe('firestoreVoiceConsentStore', () => {
       expect(await store.sampleRefusal('uid-2', 'consent-1', 'agent-1', NOW)).toBe('no_consent');
     });
 
+    it("keeps the reader's print and matches samples against it", async () => {
+      const { docs, store } = setup();
+      const reader = { vector: [1, 0, 0], method: 'neural' as const };
+      await store.create('uid-1', 'consent-1', RECORD);
+      await store.markVerified('uid-1', 'consent-1', VERIFIED_AT, 'heard', reader);
+      expect(docs.get('bogle_users/uid-1/voice_consents/consent-1')?.speakerPrint).toEqual(reader);
+      const same = { vector: [0.9, 0.43589, 0], method: 'neural' as const };
+      const other = { vector: [0, 1, 0], method: 'neural' as const };
+      expect(await store.sampleRefusal('uid-1', 'consent-1', 'agent-1', NOW, same)).toBeNull();
+      expect(await store.sampleRefusal('uid-1', 'consent-1', 'agent-1', NOW, other)).toBe(
+        'speaker_mismatch'
+      );
+      expect(await store.sampleRefusal('uid-1', 'consent-1', 'agent-1', NOW, null)).toBe(
+        'speaker_check_unavailable'
+      );
+    });
+
     it('records the samples, then spends the consent once on exactly those', async () => {
       const { docs, store } = setup();
       await passed(store);

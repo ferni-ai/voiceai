@@ -57,15 +57,31 @@ export function openConsentGate(
   return { on: true, store, consentId };
 }
 
-/** True, with a 403 sent, when the consent doesn't allow recording samples now. */
+/**
+ * True, with a 403 sent, when the consent doesn't allow recording samples now. With
+ * TWIN_CONSENT_SPEAKER_MATCH on, `sample` must also be the voice that read the consent.
+ */
 export async function refusedSamples(
   res: ServerResponse,
   gate: ConsentGate,
   userId: string,
-  agentId: string
+  agentId: string,
+  sample: Buffer
 ): Promise<boolean> {
   if (!gate.on) return false;
-  const refusal = await gate.store.sampleRefusal(userId, gate.consentId, agentId, Date.now());
+  const { store, consentId } = gate;
+  let refusal = await store.sampleRefusal(userId, consentId, agentId, Date.now());
+  // The print costs a decode and a model run, so only for samples the consent allows
+  if (!refusal && flagOn('TWIN_CONSENT_SPEAKER_MATCH')) {
+    // Loaded only with the check on: the context's index pulls in the agent stores
+    const print = await import('../../services/custom-agent/index.js')
+      .then(({ speakerPrintOf }) => speakerPrintOf(sample))
+      .catch((error: unknown) => {
+        log.error({ error: String(error), userId }, 'Speaker check failed');
+        return null; // no print refuses the samples
+      });
+    refusal = await store.sampleRefusal(userId, consentId, agentId, Date.now(), print);
+  }
   if (!refusal) return false;
   log.info({ userId, agentId, refusal }, 'Voice samples refused: no usable consent');
   sendJson(res, 403, { error: refusal });

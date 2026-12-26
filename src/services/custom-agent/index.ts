@@ -6,10 +6,12 @@
  */
 
 import { randomUUID } from 'crypto';
+import { flagOn } from '../../config/env-flag.js';
 import { getFirebaseUser } from '../identity/firebase-auth.js';
 import type { VoiceConsentStore } from './ports/voice-consent-store.js';
 import { getCustomAgent } from './custom-agent-persistence-service.js';
 import type { VoiceConsentDeps } from './use-cases/voice-consent-session.js';
+import { speakerPrintOf } from './speaker-print.js';
 import { transcribeWithinBudget } from './vertex-transcribe.js';
 
 export { eraseCustomAgent } from './custom-agent-erase.js';
@@ -27,11 +29,13 @@ export {
 export { MAX_TRANSCRIBE_BYTES } from './vertex-transcribe.js';
 export type { VoiceConsentStore } from './ports/voice-consent-store.js';
 export { withTranscribeCaller } from './transcribe-budget.js';
+export { speakerPrintOf } from './speaker-print.js';
 
 /**
  * The voice consent use case wired for production: the account's display name from
  * Firebase Auth, the caller's own agents, Firestore, and Vertex transcription charged
- * to the shared audio budget. The caller hands in the store.
+ * to the shared audio budget. The caller hands in the store. With
+ * TWIN_CONSENT_SPEAKER_MATCH on, a pass also keeps the reader's speaker print.
  */
 export function defaultVoiceConsentDeps(store: VoiceConsentStore): VoiceConsentDeps {
   return {
@@ -41,5 +45,6 @@ export function defaultVoiceConsentDeps(store: VoiceConsentStore): VoiceConsentD
     transcribe: transcribeWithinBudget,
     now: () => Date.now(),
     newId: () => randomUUID(),
+    speakerPrint: flagOn('TWIN_CONSENT_SPEAKER_MATCH') ? speakerPrintOf : undefined,
   };
 }

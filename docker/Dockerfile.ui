@@ -243,9 +243,10 @@ FROM ${BASE_REGISTRY}node:${NODE_VERSION}-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b6
 
 WORKDIR /app
 
-# Install system dependencies and pnpm
+# Install system dependencies and pnpm. ffmpeg decodes browser recordings (webm/opus,
+# mp4/aac) for voice-consent speaker prints (services/custom-agent/speaker-print.ts).
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates curl \
+    ca-certificates curl ffmpeg \
     && rm -rf /var/lib/apt/lists/* \
     && corepack enable && corepack prepare pnpm@10.29.3 --activate
 

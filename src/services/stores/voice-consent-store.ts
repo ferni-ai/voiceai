@@ -17,6 +17,7 @@ import { cleanForFirestore } from '../../utils/firestore-utils.js';
 import {
   claimOutcome,
   cloneRefusal,
+  sampleRefusal,
   type VoiceConsentRecord,
 } from '../custom-agent/domain/voice-consent-record.js';
 import type { VoiceConsentStore } from '../custom-agent/ports/voice-consent-store.js';
@@ -71,13 +72,19 @@ export function firestoreVoiceConsentStore(db: Firestore): VoiceConsentStore {
       });
     },
 
-    async markVerified(uid, id, verifiedAt, transcript) {
-      await updateUnlessErased(db, uid, id, { status: 'verified', verifiedAt, transcript });
+    async markVerified(uid, id, verifiedAt, transcript, speakerPrint) {
+      await updateUnlessErased(db, uid, id, {
+        status: 'verified',
+        verifiedAt,
+        transcript,
+        speakerPrint,
+      });
     },
 
-    async sampleRefusal(uid, id, agentId, now) {
+    async sampleRefusal(uid, id, agentId, now, samplePrint) {
       const snap = await consents(db, uid).doc(id).get();
-      return cloneRefusal(snap.exists ? (snap.data() as VoiceConsentRecord) : null, agentId, now);
+      const record = snap.exists ? (snap.data() as VoiceConsentRecord) : null;
+      return sampleRefusal(record, agentId, now, samplePrint);
     },
 
     async attachUpload(uid, id, uploadId) {

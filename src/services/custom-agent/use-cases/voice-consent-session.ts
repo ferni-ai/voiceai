@@ -12,13 +12,17 @@
  * marks the consent verified and keeps what was heard; a miss names the part to read
  * again. A consent lasts 15 minutes and allows 5 tries, each claimed before transcribing.
  *
- * Nothing here clones a voice. The upload and clone routes will require a verified
- * consent in a later PR (#5166).
+ * With the speaker check on (TWIN_CONSENT_SPEAKER_MATCH), a pass also keeps a neural
+ * speaker print of the reader, and the upload route refuses samples in another voice.
+ *
+ * Nothing here clones a voice: the upload and clone routes check the consent
+ * (api/custom-agent/voice-consent-gate.ts).
  *
  * @module services/custom-agent/use-cases/voice-consent-session
  */
 
 import { createLogger } from '../../../utils/safe-logger.js';
+import { isUsablePrint, type SpeakerPrint } from '../domain/consent-speaker.js';
 import { buildConsentStatement, scoreConsentTranscript } from '../domain/voice-consent.js';
 import type { VoiceConsentStore } from '../ports/voice-consent-store.js';
 
@@ -39,6 +43,11 @@ export interface VoiceConsentDeps {
   transcribe: (audio: Buffer, mimeType: string) => Promise<string | null>;
   now: () => number;
   newId: () => string;
+  /**
+   * The reader's speaker print, or null when none could be made. Given only when the
+   * speaker check is on (TWIN_CONSENT_SPEAKER_MATCH); then a pass needs a neural print.
+   */
+  speakerPrint?: (audio: Buffer, mimeType: string) => Promise<SpeakerPrint | null>;
 }
 
 export interface StartConsentInput {
@@ -59,7 +68,12 @@ export type VerifyConsentResult =
   | {
       ok: false;
       error:
-        'not_found' | 'expired' | 'already_verified' | 'too_many_tries' | 'transcription_failed';
+        | 'not_found'
+        | 'expired'
+        | 'already_verified'
+        | 'too_many_tries'
+        | 'transcription_failed'
+        | 'speaker_check_unavailable';
     };
 
 /** Today as a reader in `timeZone` says it ("December 12, 2026"). */
@@ -166,7 +180,13 @@ export async function verifyVoiceConsent(
     };
   }
 
-  await deps.store.markVerified(uid, consentId, deps.now(), transcript);
+  // The samples will be matched against this print, so no print means no consent
+  const print = deps.speakerPrint ? await deps.speakerPrint(reading.audio, reading.mimeType) : null;
+  if (deps.speakerPrint && !isUsablePrint(print)) {
+    log.warn({ uid, agentId, consentId }, 'Voice consent not verified: no speaker print');
+    return { ok: false, error: 'speaker_check_unavailable' };
+  }
+  await deps.store.markVerified(uid, consentId, deps.now(), transcript, print ?? undefined);
   log.info({ uid, agentId, consentId }, 'Voice consent verified');
   return { ok: true, verified: true, consentId };
 }
