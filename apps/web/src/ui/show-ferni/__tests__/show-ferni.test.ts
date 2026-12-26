@@ -140,6 +140,17 @@ describe('Show Ferni in a call', () => {
     expect(document.querySelector('#showFerniPanel')).toBeNull();
   });
 
+  it('asks for the camera that faces the caller and mirrors only the self view', async () => {
+    const { stream } = fakeStream();
+    getUserMedia.mockResolvedValue(stream);
+    await ui.startSharing('camera');
+    const [constraints] = getUserMedia.mock.calls[0] as [MediaStreamConstraints];
+    expect(constraints.video).toMatchObject({ facingMode: 'user' });
+    expect(constraints.audio).toBe(false);
+    const video = document.querySelector('#showFerniPanel video');
+    expect(video?.classList.contains('show-ferni-mirror')).toBe(true);
+  });
+
   it('sends nothing while Ferni is not in the room', async () => {
     const room = fakeRoom();
     room.remoteParticipants.clear();

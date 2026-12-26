@@ -61,8 +61,12 @@ jobs:
           # (apps/web/src/config/menu-regroup-flag.ts). Prod reads repo variables.
           # Voice cloning with a spoken consent, dev only (Seth, 2026-12-15): the web
           # recorder here, TWIN_VOICE_CONSENT and VOICE_CLONE_CREATION on the server below.
+          # Show Ferni your camera or screen during a call (apps/web/src/ui/show-ferni), dev
+          # only, so Seth can try it on dev calls (Seth, 2026-12-26); LIVE_VISION_CONTEXT on
+          # the dev agent is the server half.
           docker build --file docker/Dockerfile.ui --build-arg NODE_VERSION=22 \
             --build-arg VITE_CALM_IDLE=true \
+            --build-arg VITE_SHOW_FERNI=true \
             --build-arg VITE_MENU_REGROUP=true \
             --build-arg VITE_VOICE_CLONE_CREATION=true \
             --tag "$IMAGE" .
