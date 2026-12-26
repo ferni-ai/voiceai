@@ -1,0 +1,110 @@
+/**
+ * SELF_STORY_PAST_NARRATION (#3846): which of Ferni's own lines count as a story he told about
+ * himself (told-this-call.ts selfStories). With the flag off the reading is main's SELF_STORY,
+ * byte for byte.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { tellsOwnStory } from '../self-story.js';
+import { toldThisCall } from '../told-this-call.js';
+
+const stories = (line: string): number =>
+  toldThisCall([
+    { speaker: 'user', text: 'Hey, how is it going.' },
+    { speaker: 'ferni', text: line },
+  ]).selfStories;
+
+/** Lines that are his own stories with the flag on. */
+const HIS_STORIES = [
+  'I used to walk down to the river every morning.',
+  'Back when I was teaching, the kids called me Mr. F.',
+  'My grandmother used to make bread on Sundays.',
+  'My buddy and I drove out to Wyoming.',
+  'One time I got lost in Osaka for a whole day.',
+  'Years ago I worked a night shift at a bakery.',
+  "I'll never forget the first time I saw the ocean.",
+  'Oh man, so I once locked myself out in the snow.',
+  'We had this old dog named Biscuit.',
+  'My dad taught me to fish off the dock.',
+  'I remember the summer the lake froze early.',
+  'When I was a kid, I collected bottle caps.',
+  'There was this little diner near my old place.',
+  'Tanaka-san once told me the trick is patience.',
+  'Last spring I tried to grow tomatoes and failed.',
+  'I had a neighbor who whistled every single morning.',
+  'Funny thing, I once sang at a wedding by accident.',
+  'My sister and I used to race to the mailbox.',
+  'This one winter, the pipes froze and I slept in my coat.',
+  'Honestly? I once spent a whole weekend fixing a radio.',
+  "I've never forgotten the first time I saw snow.",
+];
+
+/** Lines that are not his stories with the flag on. */
+const NOT_HIS = [
+  "I think that's a really good plan.",
+  "I'd love to hear how it went.",
+  'I remember you said your interview was Tuesday.',
+  'How did the move go?',
+  'You told me once you hate mornings.',
+  "I'm glad you called.",
+  'That reminds me of what you said about your brother.',
+  'Back in a second, let me think about that.',
+  'Where did you grow up?',
+  'When I was asking about your week, what came to mind?',
+  'I spent a minute thinking about what you said.',
+  "I've never been to Japan.",
+  "If I ever get to Wyoming, I'll send you a postcard.",
+  'You said "I used to love running" so do you miss it?',
+  'If I lived closer, I would come help you move.',
+  "Your mom said 'back when I was your age' and you laughed.",
+];
+
+describe('with SELF_STORY_PAST_NARRATION on', () => {
+  beforeEach(() => vi.stubEnv('SELF_STORY_PAST_NARRATION', 'on'));
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each(HIS_STORIES)('his own story counts: %s', (line) => {
+    expect(stories(line)).toBe(1);
+  });
+
+  it('reads each clause, so a caller clause does not hide his story', () => {
+    expect(stories('Like you said, I once drove all night to see the ocean.')).toBe(1);
+  });
+
+  it.each(NOT_HIS)('not a story of his: %s', (line) => {
+    expect(stories(line)).toBe(0);
+  });
+});
+
+describe('with SELF_STORY_PAST_NARRATION off', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    ['unset', undefined],
+    ['off', 'off'],
+  ])("keeps main's reading when %s", (_, value) => {
+    if (value) vi.stubEnv('SELF_STORY_PAST_NARRATION', value);
+    expect(stories('I remember you said your interview was Tuesday.')).toBe(1);
+    expect(stories('One time I got lost in Osaka for a whole day.')).toBe(0);
+  });
+});
+
+/** Main's SELF_STORY (told-this-call.ts before #3846), copied as it was. */
+const MAIN_SELF_STORY =
+  /\b(I remember|I used to|when I was|back when|back in|my old|taught me|reminds me of|I grew up|I lived|I spent|there was this|after [\w-]+ (passed|died))\b/i;
+
+describe("flag off is main's SELF_STORY", () => {
+  it('reads every line above exactly as main did', () => {
+    const PROBE_LINES = [...HIS_STORIES, ...NOT_HIS];
+    expect(PROBE_LINES).toHaveLength(37);
+    for (const env of [{}, { SELF_STORY_PAST_NARRATION: 'off' }]) {
+      const got = PROBE_LINES.map((line) => tellsOwnStory(line, env));
+      expect(got).toEqual(PROBE_LINES.map((line) => MAIN_SELF_STORY.test(line)));
+    }
+    // The control: with the flag on some of these lines read differently.
+    const on = PROBE_LINES.filter(
+      (line) =>
+        tellsOwnStory(line, { SELF_STORY_PAST_NARRATION: 'on' }) !== MAIN_SELF_STORY.test(line)
+    );
+    expect(on.length).toBeGreaterThan(0);
+  });
+});
