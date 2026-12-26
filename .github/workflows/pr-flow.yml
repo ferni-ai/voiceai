@@ -1,6 +1,7 @@
 name: PR Flow
 
-# Size, base branch, WIP and issue link (scripts/ci/pr-flow-check.sh).
+# Size, base branch, WIP and issue link (scripts/ci/pr-flow-check.sh), and no real
+# people's data in added lines, commit messages or PR text (scripts/ci/real-data-scan.ts).
 # The description and the size/large-ok label change the result, so those events
 # supersede the PR's run. Any other label runs the check in a group of its own, so
 # it can't cancel the run of a PR opened with that label (#4198). It never skips:
@@ -32,3 +33,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: scripts/ci/pr-flow-check.sh ${{ github.event.pull_request.number }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: ${{ !cancelled() }}
+        with:
+          node-version: '22'
+      # The repo is public: a phone number, personal email or a line marked as
+      # taken off a call fails here. Prints where, never the value.
+      - name: No real people's data
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: node --experimental-strip-types scripts/ci/real-data-scan.ts --pr ${{ github.event.pull_request.number }}
