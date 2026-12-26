@@ -151,6 +151,19 @@ describe('Show Ferni in a call', () => {
     expect(video?.classList.contains('show-ferni-mirror')).toBe(true);
   });
 
+  it('does not mirror a shared screen', async () => {
+    const { stream } = fakeStream();
+    const getDisplayMedia = vi.fn().mockResolvedValue(stream);
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia, getDisplayMedia },
+    });
+    await ui.startSharing('screen');
+    expect(getDisplayMedia).toHaveBeenCalled();
+    const video = document.querySelector('#showFerniPanel video');
+    expect(video?.classList.contains('show-ferni-mirror')).toBe(false);
+  });
+
   it('sends nothing while Ferni is not in the room', async () => {
     const room = fakeRoom();
     room.remoteParticipants.clear();
