@@ -23,12 +23,26 @@ function values(text: string, key: string): string[] {
   return [...text.matchAll(re)].map((m) => m[1]);
 }
 
-/** Each `uses: trufflesecurity/trufflehog@...` step and the lines of its `with:` block. */
-function actionSteps(text: string): Array<{ ref: string; withBlock: string }> {
+/** Each release number in the text. `v3.99.7` counts; a digest or a date does not. */
+function releasesIn(text: string): string[] {
+  return [...text.matchAll(/(?<![\w.])v?(\d+\.\d+\.\d+)(?![\w.])/g)].map((m) => m[1]);
+}
+
+/** The comment lines directly above the line that sets `key:`. */
+function commentAbove(text: string, key: string): string {
   const lines = text.split('\n');
-  const steps: Array<{ ref: string; withBlock: string }> = [];
+  const at = lines.findIndex((line) => new RegExp(`^\\s*${key}:`).test(line));
+  const block: string[] = [];
+  for (let i = at - 1; i >= 0 && /^\s*#/.test(lines[i]); i--) block.unshift(lines[i]);
+  return block.join('\n');
+}
+
+/** Each `uses: trufflesecurity/trufflehog@...` step, its trailing comment and its `with:` block. */
+function actionSteps(text: string): Array<{ ref: string; comment: string; withBlock: string }> {
+  const lines = text.split('\n');
+  const steps: Array<{ ref: string; comment: string; withBlock: string }> = [];
   lines.forEach((line, i) => {
-    const m = /^(\s*)uses:\s*trufflesecurity\/trufflehog@(\S+)/.exec(line);
+    const m = /^(\s*)uses:\s*trufflesecurity\/trufflehog@(\S+)(?:\s+#(.*))?/.exec(line);
     if (!m) return;
     const indent = m[1].length;
     const body: string[] = [];
@@ -38,7 +52,7 @@ function actionSteps(text: string): Array<{ ref: string; withBlock: string }> {
       if (/^\s*- /.test(next) && lead <= indent) break;
       body.push(next);
     }
-    steps.push({ ref: m[2], withBlock: body.join('\n') });
+    steps.push({ ref: m[2], comment: m[3] ?? '', withBlock: body.join('\n') });
   });
   return steps;
 }
@@ -72,10 +86,17 @@ describe('trufflehog pins (#2993)', () => {
     const refs = new Set(steps.map((s) => s.ref));
     expect(refs.size).toBe(1);
     expect([...refs][0]).toMatch(/^[0-9a-f]{40}$/);
+    const version = release[0].split('@')[0];
+    for (const s of steps) expect(releasesIn(s.comment), s.comment).toEqual([version]);
     for (const text of texts) {
-      for (const comment of text.match(/trufflehog[^\n]*\b\d+\.\d+\.\d+\b/gi) ?? []) {
-        expect(comment, comment).toContain(release[0].split('@')[0]);
+      for (const line of text.match(/trufflehog[^\n]*/gi) ?? []) {
+        for (const named of releasesIn(line)) expect(named, line).toBe(version);
       }
     }
+  });
+
+  it('names only the pinned release in the comment above each TRUFFLEHOG_VERSION', () => {
+    const named = texts.flatMap((text) => releasesIn(commentAbove(text, 'TRUFFLEHOG_VERSION')));
+    expect(new Set(named)).toEqual(new Set([release[0].split('@')[0]]));
   });
 });
