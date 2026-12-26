@@ -41,6 +41,7 @@ const PAINT = {
 /** Everyday tasks named earlier, then where they happen, the task named again at a high place. */
 const EVERYDAY_TASKS: TaskPlaceTurn[] = [
   { ...SHELF, latest: "I'll do it in the garage if it rains." },
+  { ...SHELF, latest: "I'll do it in the garage tomorrow." },
   { ...PAINT, latest: "I'll paint on the roof Saturday morning." },
   {
     latest: "We'll do photos by the river on Sunday.",
@@ -166,6 +167,24 @@ const NO_RULE: Array<[string, TaskPlaceTurn]> = [
   ],
   ['the deck of a bridge', { ...DECK, latest: 'On the deck of the bridge.' }],
   ['a shelf by the river', { ...SHELF, latest: 'On the shelf by the river.' }],
+  [
+    'do it at a bridge after naming the task',
+    { ...SHELF, latest: "After the bookshelf I'll do it at the bridge this evening." },
+  ],
+  [
+    'the roof of the building',
+    { ...SHELF, latest: "I'm on the roof of the building this evening." },
+  ],
+  ['the deck of a bridge, no deck task', { ...SHELF, latest: "I'm on the deck of the bridge." }],
+  [
+    'do it in the garage before someone gets home',
+    { ...SHELF, latest: "I'll do it in the garage before you get home." },
+  ],
+  [
+    'do it in the garage after someone leaves',
+    { ...SHELF, latest: "After they leave I'll do it in the garage." },
+  ],
+  ['on the deck of a bridge, deck task', { ...DECK, latest: "I'm on the deck of the bridge." }],
 ];
 const count = (text: string, part: string) => text.split(part).length - 1;
 /** The rule, as the module adds it to a bare prompt. */
