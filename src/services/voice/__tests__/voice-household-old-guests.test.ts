@@ -20,6 +20,7 @@ vi.mock('../../voice-memory-enhanced.js', () => ({
   }),
 }));
 
+import { isGuestVoiceprintId } from '../guest-voiceprint-ids.js';
 import { addHouseholdMember, identifyHouseholdSpeaker } from '../voice-household.js';
 import { saveVoiceProfile } from '../voice-profile-store.js';
 
@@ -65,4 +66,12 @@ it('does not recognise a guest saved without consent, and still recognises a mem
   heard.vector = [0, 1, 0]; // Alex speaks
   const member = await identifyHouseholdSpeaker(OWNER, audio);
   expect([member.identified, member.member?.displayName]).toEqual([true, 'Alex']);
+});
+
+it("does not take another owner's id for one of this owner's guests", () => {
+  expect(isGuestVoiceprintId('uidA', 'hh_uidA_mom')).toBe(true);
+  // uidAb's guest x, and ids that are not guests at all
+  for (const id of ['hh_uidAb_x', 'hh_uidA', 'uidA', 'uidAb']) {
+    expect(isGuestVoiceprintId('uidA', id), id).toBe(false);
+  }
 });

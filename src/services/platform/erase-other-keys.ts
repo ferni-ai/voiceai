@@ -19,7 +19,7 @@
 
 import { chunks, emailDocId, type ErasureKeys } from './erasure-keys.js';
 import { phoneHoldId } from '../outreach/checkin-replies.js';
-import { guestRecordRefs } from './guest-voiceprint-refs.js';
+import { guestOwnedHouseholdRefs, guestRecordRefs } from './guest-voiceprint-refs.js';
 
 export { emailDocId, gatherErasureKeys, type ErasureKeys } from './erasure-keys.js';
 
@@ -34,8 +34,9 @@ export interface KeyedStore {
   /**
    * Set when gatherErasureKeys reads keys from this store: it is erased in that tier of
    * the user's key stores (erase-user-record.ts), after every store keyed by them.
-   * Of these stores only the email-keyed access grants are read; the Stripe ids the
-   * others hold are kept before anything is erased, so they need no tier.
+   * Of these stores only the email-keyed access grants are read, and the household that
+   * says whose guest a guest record is; the Stripe ids the others hold are kept before
+   * anything is erased, so they need no tier.
    */
   keyTier?: number;
 }
@@ -255,6 +256,12 @@ export const KEYED_STORES: readonly KeyedStore[] = [
     label: 'guests hh_{uid}_*',
     erase: async (db, keys) => deleteAll(db, await guestRecordRefs(db, uidsOf(keys))),
     remains: async (db, keys) => (await guestRecordRefs(db, uidsOf(keys))).length > 0,
+  },
+  {
+    label: 'voice_households/{uid} owned by a guest',
+    keyTier: 1, // it says whose guests the ones above are
+    erase: async (db, keys) => deleteAll(db, await guestOwnedHouseholdRefs(db, uidsOf(keys))),
+    remains: async (db, keys) => (await guestOwnedHouseholdRefs(db, uidsOf(keys))).length > 0,
   },
   {
     label: 'tool_usage_calls[calls.userId]',

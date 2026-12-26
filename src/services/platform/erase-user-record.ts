@@ -166,11 +166,13 @@ interface Job {
  * The stores the keys are read from (erasure-keys.ts), erased only once everything
  * else is gone, so a retry after a failure finds the same keys: 1 the access grants
  * (by uid here, by email in erase-other-keys.ts) and the sponsored identities, then 2 the record, whose links (and, for a
- * linked phone profile, whose existence) is how the person's phone profiles are found.
+ * linked phone profile, whose existence) is how the person's phone profiles are found. The
+ * voice household is in tier 1 too: it says whose guest a record is (guest-voiceprint-refs.ts).
  */
 const KEY_TIER = new Map([
   ['user_profiles[firebaseUid]', 1],
   ['sponsored_identities[sponsorUserId]', 1],
+  ['voice_households[ownerId]', 1],
   [`${USER_RECORDS_COLLECTION}/{uid}`, 2],
 ]);
 

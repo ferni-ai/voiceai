@@ -12,10 +12,13 @@ import type { Firestore } from 'firebase-admin/firestore';
 import { getAdminFirestore } from '../../../utils/firebase-admin-app.js';
 import type { ErasureKeys } from '../erasure-keys.js';
 import { KEYED_STORES } from '../erase-other-keys.js';
+import { eraseUserRecord } from '../erase-user-record.js';
+import { ERASED_STORES, storeLabel } from '../user-stores.js';
 
 const emulator = !!process.env.FIRESTORE_EMULATOR_HOST;
 process.env.GCLOUD_PROJECT ??= 'demo-guest-voiceprints';
-const LABEL = 'guests hh_{uid}_*';
+/** In the order account deletion runs them: the household says whose guests the others are */
+const LABELS = ['guests hh_{uid}_*', 'voice_households/{uid} owned by a guest'];
 
 let db: Firestore;
 
@@ -59,8 +62,18 @@ async function savedVoiceprints(): Promise<{ profiles: string[]; samples: string
 }
 
 describe.skipIf(!emulator)('guest voiceprints on account deletion', () => {
-  const store = KEYED_STORES.find((s) => s.label === LABEL);
-  if (!store) throw new Error(`no keyed store ${LABEL}`);
+  const stores = LABELS.map((label) => {
+    const found = KEYED_STORES.find((s) => s.label === label);
+    if (!found) throw new Error(`no keyed store ${label}`);
+    return found;
+  });
+  const store = {
+    erase: async (on: Firestore, keys: ErasureKeys): Promise<void> => {
+      for (const s of stores) await s.erase(on, keys);
+    },
+    remains: async (on: Firestore, keys: ErasureKeys): Promise<boolean> =>
+      (await Promise.all(stores.map(async (s) => s.remains(on, keys)))).includes(true),
+  };
 
   it("erases every guest of the person and their linked phone profile, never another owner's", async () => {
     // uidA2 sorts before uidA_, uidAb after it
@@ -74,6 +87,84 @@ describe.skipIf(!emulator)('guest voiceprints on account deletion', () => {
 
     expect(await store.remains(db, keys)).toBe(false);
     expect(await savedVoiceprints()).toEqual({ profiles: kept.sort(), samples: kept.sort() });
+  });
+
+  describe('when an id also fits a longer uid (uidA guest "9 lives", or uidA_9 guest "lives")', () => {
+    const id = 'hh_uidA_9_lives';
+    const profileLeft = async (): Promise<boolean> =>
+      (await db.doc(`bogle_users/${id}/voice_profile/profile`).get()).exists;
+    const household = async (uid: string, ownerId: string, guests: string[]): Promise<unknown> =>
+      db
+        .doc(`voice_households/household_${uid}`)
+        .set({ ownerId, members: guests.map((userId) => ({ userId })) });
+    const eraseA = async (): Promise<void> => {
+      await store.erase(db, keysFor('uidA'));
+      expect(await store.remains(db, keysFor('uidA'))).toBe(false);
+    };
+
+    beforeEach(async () => {
+      if (!emulator) return;
+      await saveVoiceprint(id);
+      await db.doc('vectors/v_lives').set({ metadata: { userId: id } });
+    });
+
+    it.each([
+      ['their account', async () => db.doc('bogle_users/uidA_9').set({ name: 'Other' })],
+      ['their household', async () => household('uidA_9', id, [id])],
+    ])("leaves uidA_9's guest in place, known by %s", async (_what, seed) => {
+      await seed();
+      await db.doc('bogle_users/uidA').set({ name: 'Owner' });
+      await household('uidA', 'hh_uidA_mom', ['hh_uidA_mom']);
+      await eraseA();
+      expect(await profileLeft()).toBe(true);
+      expect((await db.doc('vectors/v_lives').get()).exists).toBe(true);
+      const other = await db.doc('voice_households/household_uidA_9').get();
+      expect(other.exists).toBe(_what === 'their household');
+      // and uidA_9's own deletion takes it
+      await store.erase(db, keysFor('uidA_9'));
+      expect(await profileLeft()).toBe(false);
+    });
+
+    it("erases uidA's guest when their household lists it, though uidA_9 has an account", async () => {
+      await db.doc('bogle_users/uidA_9').set({ name: 'Other' });
+      await household('uidA', 'uidA', ['uidA', id]);
+      await eraseA();
+      expect(await profileLeft()).toBe(false);
+    });
+
+    it("leaves uidA's guest in place when uidA_9 is deleted, if uidA's household lists it", async () => {
+      await household('uidA', 'uidA', ['uidA', id]);
+      await store.erase(db, keysFor('uidA_9'));
+      expect(await store.remains(db, keysFor('uidA_9'))).toBe(false);
+      expect(await profileLeft()).toBe(true);
+    });
+
+    it.each([
+      ['the person', 'uidA'],
+      ['the guest', id],
+    ])(
+      'a retried deletion still knows whose guest it was (household owned by %s)',
+      async (_who, ownerId) => {
+        await db.doc('bogle_users/uidA_9').set({ name: 'Other' });
+        await household('uidA', ownerId, [id]);
+        const recursiveDelete = db.recursiveDelete.bind(db);
+        const failing = vi.spyOn(db, 'recursiveDelete').mockImplementation(async (ref, ...rest) => {
+          if (ref.path === 'vectors/v_lives') throw new Error('unavailable');
+          return recursiveDelete(ref as FirebaseFirestore.DocumentReference, ...rest);
+        });
+        const byUid = ERASED_STORES.filter((s) => storeLabel(s) === 'voice_households[ownerId]');
+        expect(byUid).toHaveLength(1);
+        const erase = async (): Promise<void> => eraseUserRecord('uidA', db, byUid, stores);
+        await expect(erase()).rejects.toThrow('not fully erased');
+        failing.mockRestore();
+        expect((await db.doc('voice_households/household_uidA').get()).exists).toBe(true);
+
+        await erase();
+        expect((await db.doc('vectors/v_lives').get()).exists).toBe(false);
+        expect((await db.doc('voice_households/household_uidA').get()).exists).toBe(false);
+        expect(await profileLeft()).toBe(false);
+      }
+    );
   });
 
   it('erases a sample whose profile is already gone', async () => {
@@ -117,6 +208,8 @@ describe.skipIf(!emulator)('guest voiceprints on account deletion', () => {
 
   it('has nothing left to erase for a person who had no guests', async () => {
     await saveVoiceprint('hh_uidB_mom');
+    // A household under the person's id that someone else owns is not theirs to erase
+    await db.doc('voice_households/household_uidA').set({ ownerId: 'uidB', members: [] });
     expect(await store.remains(db, keysFor('uidA'))).toBe(false);
   });
 });
