@@ -16,6 +16,12 @@ import express from 'express';
 import { getLogger } from '../../utils/safe-logger.js';
 import { errorFields } from '../../utils/error-class.js';
 import { toolRegistry } from '../../tools/registry/index.js';
+import {
+  renderSkillPackDelta,
+  selectCoachingSkillPacks,
+  skillPackRegistry,
+  type SkillPackQuery,
+} from '../../tools/index.js';
 import type { ToolContext, ToolDefinition } from '../../tools/registry/types.js';
 import { initializeToolRegistry } from '../../tools/registry/loader.js';
 import { installLiveKitToolFactory } from '../../tools/adapters/livekit-tool.js';
@@ -237,6 +243,24 @@ app.post('/ferni.tools.v1.ToolService/GetTool', async (req, res) => {
     log.error(errorFields(error), 'Failed to get tool');
     res.status(500).json({ error: err.message });
   }
+});
+
+// Select non-callable coaching skill packs and render compact context delta
+app.post('/ferni.tools.v1.ToolService/SelectSkillPacks', (req, res) => {
+  const query = (req.body ?? {}) as SkillPackQuery;
+  const matches = selectCoachingSkillPacks(query);
+  res.json({
+    matches: matches.map((m) => ({
+      id: m.pack.id,
+      domain: m.pack.domain,
+      score: m.score,
+      voicePacingHint: m.pack.voicePacingHint,
+      matchedSignals: m.matchedSignals,
+      relatedToolIds: m.pack.relatedToolIds ?? [],
+    })),
+    contextDelta: renderSkillPackDelta(matches),
+    stats: skillPackRegistry.getStats(),
+  });
 });
 
 // Health endpoint for gRPC
