@@ -1,9 +1,14 @@
 /**
- * Cross-Call Persistent Voiceprint Sync (`VOICEPRINT_ROOM_ATTRIBUTION`).
+ * Cross-Call Voiceprint Sync (`VOICEPRINT_ROOM_ATTRIBUTION`).
  *
- * Bridges live in-call voiceprint enrollment (`rememberVoiceprint`) to Firestore's
- * `voice-profile-store` and `voice-household` so speakers enrolled on one call (e.g., Mom)
- * are automatically pre-loaded and recognized on every future call.
+ * Saves the owner's own in-call voiceprint to Firestore's `voice-profile-store` and
+ * `voice-household`, and pre-loads household voiceprints at call start.
+ *
+ * A guest enrolled mid-call ("remember Sarah's voice") is never saved: Ferni tells them it
+ * is for this conversation, and they gave no consent to more. Their voiceprint lives in the
+ * call's in-memory gallery and goes when the call ends. Guests saved before this rule
+ * (bogle_users/hh_<owner>_<name>) are skipped at call start and erased with the owner's
+ * account (services/voice/guest-voiceprint-ids.ts).
  *
  * @module agents/multi-agent/voiceprint-sync
  */
@@ -14,6 +19,8 @@ import { addHouseholdMember, getHouseholdMembers } from '../../services/voice/vo
 import { loadVoiceProfile, saveVoiceProfile } from '../../services/voice/voice-profile-store.js';
 // eslint-disable-next-line no-restricted-imports -- ESM NodeNext has no path aliases
 import type { SpeakerEmbedding } from '../../services/voice-memory-enhanced.js';
+// eslint-disable-next-line no-restricted-imports -- ESM NodeNext has no path aliases
+import { isGuestVoiceprintId } from '../../services/voice/guest-voiceprint-ids.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'VoiceprintSync' });
@@ -25,32 +32,26 @@ export interface SyncedVoiceprint {
   readonly isOwner: boolean;
 }
 
-function memberIdFor(ownerUserId: string, name: string): string {
-  const slug =
-    name
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '_')
-      .replace(/^_|_$/g, '')
-      .slice(0, 24) || 'guest';
-  return `hh_${ownerUserId}_${slug}`;
-}
-
 /**
- * Persist an in-call enrolled voiceprint to Firestore (with in-memory fallback) and link it
- * to the owner's household so future calls recognize this person immediately.
+ * Persist the owner's in-call enrolled voiceprint to Firestore (with in-memory fallback) and
+ * link it to their household so future calls recognize them. Refuses a guest's: a guest's
+ * voiceprint stays in the call's memory only.
  */
 export async function persistEnrolledVoiceprint(
   ownerUserId: string | undefined,
   entry: SyncedVoiceprint
 ): Promise<boolean> {
   if (!ownerUserId || !entry.embedding.vector?.length) return false;
+  if (!entry.isOwner) {
+    log.info('VOICEPRINT_GUEST_KEPT_IN_CALL');
+    return false;
+  }
   try {
-    const memberId = entry.isOwner ? ownerUserId : memberIdFor(ownerUserId, entry.name);
     const now = new Date();
     const method = entry.embedding.method === 'neural' ? 'neural' : 'dsp';
     const vector = Array.from(entry.embedding.vector);
     await saveVoiceProfile({
-      userId: memberId,
+      userId: ownerUserId,
       displayName: entry.name,
       centroid: vector,
       threshold: 0.65,
@@ -74,8 +75,8 @@ export async function persistEnrolledVoiceprint(
         sampleCount: 1,
       },
     });
-    await addHouseholdMember(ownerUserId, memberId, entry.name, entry.isOwner ? 'owner' : 'adult');
-    log.info({ ownerUserId, memberId, method }, 'VOICEPRINT_PERSISTED_CROSS_CALL');
+    await addHouseholdMember(ownerUserId, ownerUserId, entry.name, 'owner');
+    log.info({ ownerUserId, method }, 'VOICEPRINT_PERSISTED_CROSS_CALL');
     return true;
   } catch (error) {
     log.warn({ error: String(error) }, 'Failed to persist voiceprint cross-call');
@@ -121,6 +122,7 @@ export async function loadPersistedHouseholdGallery(
     if (members.length === 0) return [];
     const loaded: SyncedVoiceprint[] = [];
     for (const member of members) {
+      if (isGuestVoiceprintId(ownerUserId, member.userId)) continue;
       // eslint-disable-next-line no-await-in-loop -- small household (<= 10 members)
       const profile = await loadVoiceProfile(member.userId).catch(() => null);
       if (!profile) continue;
