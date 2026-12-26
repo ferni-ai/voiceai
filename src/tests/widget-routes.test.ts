@@ -15,7 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   widgets: new Map<string, Record<string, unknown>>(),
-  saved: [] as Record<string, unknown>[],
+  saved: [] as Array<Record<string, unknown>>,
 }));
 
 vi.mock('../utils/interval-manager.js', () => ({ registerInterval: vi.fn() }));
@@ -55,7 +55,6 @@ function makeReq(method: string, url: string, body?: unknown, headers?: Record<s
   req.method = method;
   req.url = url;
   req.headers = { ...(headers ?? {}) };
-  req.socket = { remoteAddress: '203.0.113.7' } as IncomingMessage['socket'];
   const origOn = req.on.bind(req);
   req.on = ((event: string | symbol, listener: (...args: unknown[]) => void) => {
     origOn(event, listener);
@@ -208,11 +207,10 @@ describe('POST /api/widget/session', () => {
 
   it('answers 429 once the day has used the widget limit', async () => {
     const widgetId = seedWidget({ dailyLimit: 2 });
-    const statuses: number[] = [];
-    for (let i = 0; i < 3; i++) {
-      statuses.push((await call('POST', '/api/widget/session', { widgetId }, SITE)).status);
-    }
-    expect(statuses).toEqual([200, 200, 429]);
+    const first = await call('POST', '/api/widget/session', { widgetId }, SITE);
+    const second = await call('POST', '/api/widget/session', { widgetId }, SITE);
+    const third = await call('POST', '/api/widget/session', { widgetId }, SITE);
+    expect([first.status, second.status, third.status]).toEqual([200, 200, 429]);
   });
 
   it('ends the session after the widget duration', async () => {
