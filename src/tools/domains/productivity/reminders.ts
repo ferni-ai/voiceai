@@ -40,6 +40,7 @@ import {
   reminderTimeFromCallerOn,
 } from './reminder-time-heard.js';
 import {
+  callHeld,
   holdForTime,
   NOTHING_TO_SET,
   releaseHeld,
@@ -47,7 +48,6 @@ import {
   reminderToSet,
   type HoldWhy,
 } from './reminder-ask-for-time.js';
-import { memoryHeld } from '../../../utils/minor-care.js';
 
 const log = getLogger();
 
@@ -189,8 +189,8 @@ const setReminderDef: ToolDefinition = {
       }),
       execute: async (params, opts?: { ctx?: unknown }) => {
         const runCtx = opts?.ctx;
-        // A crisis or care hold on the call (memoryHeld): as with the flag off, nothing held or asked.
-        const askingNow = asking && !memoryHeld(ctx.sessionId);
+        // A crisis or care hold on the call (callHeld): as with the flag off, nothing held or asked.
+        const askingNow = asking && !callHeld(ctx.sessionId, ctx.userId);
         const set = askingNow ? reminderToSet(params, runCtx) : params;
         if (typeof set === 'string') return set;
         if (set.message === undefined) return NOTHING_TO_SET;

@@ -185,7 +185,7 @@ function spokenTimeForms(text: string): string {
     .replace(/\bhalf past (\w+)/gi, at('30'))
     .replace(/\bquarter past (\w+)/gi, at('15'))
     .replace(/\bquarter (?:to|till|til|of) (\w+)/gi, at('45', -1))
-    .replace(/\b(\d{1,2}):([0-5]\d)\b/g, (whole, h: string, m: string) =>
+    .replace(/\b(\d{1,2}):([0-5]\d)(?!\d)/g, (whole, h: string, m: string) =>
       m === '00' || Number(h) > 23 ? whole : clock(Number(h), m)
     )
     .replace(/\b(\d{1,2})(?:st|nd|rd|th)\b/gi, 'day$1')
@@ -238,13 +238,13 @@ export function recentCallerText(runCtx: unknown): string | null {
 // hour ("17:45", "00:30"), or an ISO wall time.
 const HALF_OF_DAY =
   /(?<![a-z])[ap]\.?\s?m\b|\b(?:morning|afternoon|evening|night|tonight|noon|midday|midnight)\b/i;
-const TWENTY_FOUR_HOUR = /(?:^|[^\d:])(?:1[3-9]|2[0-3]|0?0):[0-5]\d\b/;
+const TWENTY_FOUR_HOUR = /(?:^|[^\d:])(?:1[3-9]|2[0-3]|0?0):[0-5]\d(?!\d)/;
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
 // A clock hour with no half: "5:30", "at 6", "6 o'clock", or a bare "6". "In 6 minutes", "the
 // 6th" and "6 PM" name no bare hour.
 const CLOCK_HOUR = new RegExp(
   [
-    '\\b\\d{1,2}:[0-5]\\d\\b',
+    '\\b\\d{1,2}:[0-5]\\d(?!\\d)',
     '\\b(?:at|by|around|about|before|after|until|till) \\d{1,2}\\b(?!\\s*(?:[.:]\\d|st\\b|nd\\b|rd\\b|th\\b|min|hour|hr|day|week|month))',
     "\\b\\d{1,2}\\s*o'?\\s?clock\\b",
     '^\\s*\\d{1,2}\\s*$',
