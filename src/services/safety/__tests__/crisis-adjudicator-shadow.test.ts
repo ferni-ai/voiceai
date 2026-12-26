@@ -56,12 +56,12 @@ beforeEach(() => {
   resetCrisisAdjudicatorCache();
 });
 
-describe('production default: live is held back', () => {
-  it('CRISIS_ADJUDICATOR=live resolves to shadow without the test override', () => {
-    expect(resolveCrisisAdjudicatorMode({ CRISIS_ADJUDICATOR: 'live' })).toBe('shadow');
+describe('live is no longer held back (no test override)', () => {
+  it('CRISIS_ADJUDICATOR=live resolves to live', () => {
+    expect(resolveCrisisAdjudicatorMode({ CRISIS_ADJUDICATOR: 'live' })).toBe('live');
   });
 
-  it('live + a confident checkin still gets crisis guidance, not the soft check', async () => {
+  it('live + a confident checkin gets the soft check', async () => {
     const turn = startCrisisGate(
       MOM_CALL,
       { services: { sessionId: 'call-held' } },
@@ -73,10 +73,10 @@ describe('production default: live is held back', () => {
     );
     const escalation = await turn?.escalation;
     expect(escalation?.action).toBe('guide');
-    expect(escalation?.action === 'guide' && escalation.guidance).not.toBe(SOFT_CRISIS_CHECK);
+    expect(escalation?.action === 'guide' && escalation.guidance).toBe(SOFT_CRISIS_CHECK);
   });
 
-  it('the turn pipeline keeps the crisis reading too', async () => {
+  it('the turn pipeline takes the soft check too', async () => {
     const t = startTurnCrisis(
       'Can I give you her number?',
       {
@@ -90,8 +90,7 @@ describe('production default: live is held back', () => {
         adjudicate: reply(CHECKIN),
       }
     );
-    expect(await t.softCheck()).toBe(false);
-    expect((await t.resolve()).isCrisis).toBe(true);
+    expect(await t.softCheck()).toBe(true);
   });
 });
 

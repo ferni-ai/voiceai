@@ -245,7 +245,14 @@ export const CLASSIFIER: Record<Answer, CrisisGenerateFn> = {
  * own model calls, and the no-model guard fails the test that did it.
  */
 export let adjudicatorAsks = 0;
-export const ADJUDICATOR: CrisisGenerateFn = async () => (adjudicatorAsks++, '');
+/**
+ * Every adjudicator read answers a confident check-in, the one answer that can lower a reply, so
+ * CRISIS_ADJUDICATOR=live shows here everything it can lower (its LOWERS_A_REPLY row).
+ */
+export const ADJUDICATOR: CrisisGenerateFn = async () => (
+  adjudicatorAsks++,
+  '{"caller_risk":"","decision":"checkin","confidence":"high"}'
+);
 
 /** One turn as the caller got it. */
 export interface Heard {
