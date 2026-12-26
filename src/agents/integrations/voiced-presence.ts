@@ -65,6 +65,7 @@ import { getStateMetrics } from '../../speech/coordination/sanitizer-integration
 import type { QuirkBudgetLedger } from './quirk-budget.js';
 import { PostLaughWarmthTracker } from './voiced-reaction-triggers.js';
 import { reactionTriggers } from './voiced-presence-reactions.js';
+import { attachSignOffTune } from './sign-off-tune.js';
 
 export { voicedPresenceEnabled };
 
@@ -188,6 +189,13 @@ export function startVoicedPresence(opts: VoicedPresenceOptions) {
   const stopIdle = sounds ? startIdle(v, now, whistles) : null;
   const snore = sounds && voicedQuirksEnabled(env) && presenceSnoreEnabled(env);
   const stopSnore = snore ? startSnore(v) : null;
+  // SIGN_OFF_TUNE: their named tune once more as he signs off (sign-off-tune.ts).
+  const stopSignOff = attachSignOffTune(session, {
+    sessionId: () => sessionIdOf(v),
+    getTake: v.getTake,
+    play: (pcm, label) => !v.busy() && direct.play(pcm, IDLE_VOLUME, label),
+    env,
+  });
   const warmth = new PostLaughWarmthTracker();
   const reactions = reactionTriggers(v, opts, warmth);
   return {
@@ -204,6 +212,7 @@ export function startVoicedPresence(opts: VoicedPresenceOptions) {
       warmth.clear();
       stopIdle?.();
       stopSnore?.();
+      stopSignOff();
     },
   };
 }
