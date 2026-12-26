@@ -226,6 +226,98 @@ describe('the held reply', () => {
   });
 });
 
+// With OUTREACH_SERVER_CONFIRM on, the yes is sent by the server (outreach-server-confirm.ts):
+// from the settle timer with no tool call at all, or from the tool call that finds the yes
+// already given. Both send through the stored send, which never re-enters the tool's wrapper.
+describe('a yes the server sends, on a call that noted crisis risk, places nothing', () => {
+  const serverCells = cells.filter(([, f]) => f.serverConfirm === 'on');
+  /** Risk (or not) before the preview, the preview read back, and the owner's plain yes. */
+  async function yesTo(f: Flags, risk: boolean): Promise<Live> {
+    const call = start(f);
+    if (risk) heavy(call);
+    call.ferni("I'm really glad you told me. I'm right here.");
+    await call.call('c1');
+    readBack(call);
+    await vi.advanceTimersByTimeAsync(1); // the read-back is classified before the answer
+    call.owner(YES);
+    return call;
+  }
+
+  it.each(serverCells)('%s: sent from the settle timer, no tool call', async (_n, f) => {
+    const call = await yesTo(f, true);
+    await quiet();
+    expect(sends).toHaveLength(0);
+    // The timer's send ran and was held: the model hears it from the server's note alone,
+    // with no offer to try again on this call.
+    const notes = call.notes.join('\n');
+    expect(notes).toContain(HELD);
+    expect(notes).not.toMatch(/try again/i);
+  });
+
+  it.each(serverCells)('%s: control, the settle timer sends a plain yes', async (_n, f) => {
+    const call = await yesTo(f, false);
+    await quiet();
+    expect(sends).toHaveLength(1);
+    expect(call.notes.join('\n')).not.toContain(HELD);
+  });
+
+  it.each(serverCells)('%s: sent from a tool call before the timer', async (_n, f) => {
+    const call = await yesTo(f, true);
+    const reply = await call.call('c2');
+    await quiet();
+    expect(sends).toHaveLength(0);
+    expect(reply).toContain(HELD);
+  });
+
+  it.each(serverCells)(
+    '%s: control, a tool call before the timer sends a plain yes',
+    async (_n, f) => {
+      const call = await yesTo(f, false);
+      const reply = await call.call('c2');
+      await quiet();
+      expect(sends).toHaveLength(1);
+      expect(reply).toContain(SENT);
+    }
+  );
+});
+
+describe('risk before the read-back, then a late yes', () => {
+  const flags = GRID.find(
+    (f) =>
+      f.classifier === 'on' &&
+      f.noAnswers === 'off' &&
+      f.serverConfirm === 'off' &&
+      f.gate === 'off'
+  ) as Flags;
+  const others = (): void => {
+    vi.stubEnv('CRISIS_DIAL_HOLD', 'off');
+    vi.stubEnv('CRISIS_QUIET_FROM_GATE', 'off');
+    vi.stubEnv('CONFIRM_KEEP_ANSWER', 'on');
+  };
+
+  it(`${name(flags)}, dial hold off, quiet-from-gate off, keep-answer on: nothing placed`, async () => {
+    others();
+    const call = start(flags);
+    await call.call('c1');
+    heavy(call);
+    readBack(call);
+    call.owner('Yes, go ahead.');
+    const said = heard(call, await toolAfterYes(call, 'c2'));
+    expect(sends).toHaveLength(0);
+    expect(said).toContain(HELD);
+  });
+
+  it('control: the same flags send a plain late yes once', async () => {
+    others();
+    const call = start(flags);
+    await call.call('c1');
+    readBack(call);
+    call.owner('Yes, go ahead.');
+    await toolAfterYes(call, 'c2');
+    expect(sends).toHaveLength(1);
+  });
+});
+
 describe('controls: the hold reads settled risk only', () => {
   it.each(cells)('%s: a plain yes sends once', async (_n, f) => {
     const call = start(f);

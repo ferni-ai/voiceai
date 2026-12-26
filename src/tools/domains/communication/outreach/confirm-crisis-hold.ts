@@ -43,3 +43,11 @@ export function heldOnCrisisCall(
   log.info({ toolId }, 'OUTREACH_CONFIRM: held on this call, nothing sent');
   return HELD_REPLY;
 }
+
+/**
+ * Whether an action's result is the held reply. A server-sent action's note then gives that reply
+ * as it is (outreach-server-confirm.ts), never the failed note's offer to try again.
+ */
+export function isHeldOnCrisisCall(result: unknown): result is string {
+  return result === HELD_REPLY;
+}
