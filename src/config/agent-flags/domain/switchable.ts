@@ -46,6 +46,7 @@ const SHADOW_CAPABLE: ReadonlySet<string> = new Set([
   'MEMORY_ONE_STORE',
   'MINOR_CARE',
   'REFINE_FACTS_CALLER_BACKED',
+  'SIGN_OFF_TUNE',
   'SMS_CRISIS_SCREEN',
   'SOUND_CONDUCTOR',
 ]);
