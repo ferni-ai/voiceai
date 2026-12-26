@@ -7,6 +7,7 @@
 import { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { holdForCrisis, resetCrisisMemoryHold } from '../../../utils/crisis-memory-hold.js';
+import { noteCallerWords, resetMinorCare } from '../../../utils/minor-care.js';
 import { consumeSessionVisionImage, installLiveVisionContext } from '../live-vision-context.js';
 
 const SESSION = 'sess-every-draft';
@@ -102,5 +103,46 @@ describe('live vision reaches every draft of a reply', () => {
     } finally {
       resetCrisisMemoryHold();
     }
+  });
+
+  it('a crisis in the words ends it for the rest of the call, with no hold on the call', () => {
+    try {
+      show();
+      expect(seen('I want to kill myself.')).toBe(false);
+      resetCrisisMemoryHold(); // only the vision state is left to remember it
+      vi.advanceTimersByTime(3_000);
+      show();
+      expect(seen('Anyway, can you see this?')).toBe(false);
+    } finally {
+      resetCrisisMemoryHold();
+    }
+  });
+
+  it('a call held for a likely minor gets no picture on any request', () => {
+    vi.stubEnv('MINOR_CARE', 'on');
+    try {
+      show();
+      expect(seen('Can you see my card?')).toBe(true);
+      noteCallerWords(SESSION, "I'm only 14.");
+      for (let request = 1; request <= 3; request++) {
+        vi.advanceTimersByTime(3_000);
+        show('bmV3');
+        expect(seen('What does the card say?'), `draft ${request}`).toBe(false);
+        expect(seen('What does the card say?'), `reply ${request}`).toBe(false);
+      }
+    } finally {
+      resetMinorCare();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('takes at most one picture a second', () => {
+    show('b2xk');
+    vi.advanceTimersByTime(900);
+    show('c29vbg==');
+    expect(consumeSessionVisionImage(SESSION, 'hm')?.image.image).toContain('b2xk');
+    vi.advanceTimersByTime(100);
+    show('bmV3');
+    expect(consumeSessionVisionImage(SESSION, 'hm')?.image.image).toContain('bmV3');
   });
 });

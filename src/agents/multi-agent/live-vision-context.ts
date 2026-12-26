@@ -15,6 +15,7 @@
 import { getJobContext, llm } from '@livekit/agents';
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { crisisHeldThisCall } from '../../utils/crisis-memory-hold.js';
+import { minorHeld } from '../../utils/minor-care.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { detectCrisis } from '../safety/crisis-guard.js';
 import type { LiveCallBehaviorsInput } from './live-call-behaviors.js';
@@ -204,7 +205,7 @@ async function ingestVisionByteStream(
 /**
  * The latest shared frame if fresh (<= 15 s), for every request that asks: an early draft
  * must not use up the frame the spoken reply needs. A crisis in the transcript or on the
- * call ends vision instead.
+ * call ends vision instead, and a call held for a likely minor (MINOR_CARE) gets no image.
  */
 export function consumeSessionVisionImage(
   sessionId: string,
@@ -225,7 +226,7 @@ export function consumeSessionVisionImage(
   }
   const frame = state?.latest;
   if (!frame) return null;
-  if (nowMs - frame.capturedAtMs > MAX_FRAME_AGE_MS) {
+  if (minorHeld(sessionId) || nowMs - frame.capturedAtMs > MAX_FRAME_AGE_MS) {
     clearStoredFrame(state);
     return null;
   }
