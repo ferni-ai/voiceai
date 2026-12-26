@@ -39,7 +39,7 @@ import type { HistoryItem } from './name-gate.js';
 import { contentOf, type ReplyChunk as Chunk } from './reply-chunks.js';
 
 /** Replies of the call a lead-in must be absent from before it may stay again. */
-export const LEAD_IN_WINDOW = 8;
+const LEAD_IN_WINDOW = 8;
 
 const ONE_WORD = new Set([
   'honestly',
@@ -56,7 +56,7 @@ const ANY_LEAD_IN =
   /\b(honestly|actually|genuinely|literally|truthfully|frankly|basically|i\s+mean)\b/gi;
 
 /** The lead-ins said in the call's last LEAD_IN_WINDOW replies, lower-case ("i mean"). */
-export function recentLeadIns(history: readonly HistoryItem[]): Set<string> {
+function recentLeadIns(history: readonly HistoryItem[]): Set<string> {
   const replies = history
     .filter(
       (i) =>

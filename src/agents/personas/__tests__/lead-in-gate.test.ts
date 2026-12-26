@@ -1,11 +1,11 @@
 /**
- * LEAD_IN_GATE (#6302): a stock lead-in stays once per LEAD_IN_WINDOW replies of the call and
+ * LEAD_IN_GATE (#6302): a stock lead-in stays once per 8 replies of the call and
  * is otherwise dropped where it drops cleanly. Replies are from the dev nightly of 2026-12-26.
  */
 import { ReadableStream } from 'node:stream/web';
 import { describe, expect, it } from 'vitest';
 
-import { LEAD_IN_WINDOW, recentLeadIns, withLeadInGate } from '../lead-in-gate.js';
+import { withLeadInGate } from '../lead-in-gate.js';
 import type { HistoryItem } from '../name-gate.js';
 
 const ON = { LEAD_IN_GATE: 'on' };
@@ -98,27 +98,28 @@ describe('LEAD_IN_GATE', () => {
     expect(await gate(reply, USED)).toBe(reply);
   });
 
-  it('a lead-in may come back once LEAD_IN_WINDOW replies have gone without it', async () => {
-    const quiet = said(...Array.from({ length: LEAD_IN_WINDOW }, () => 'Sounds good.'));
+  it('a lead-in may come back once 8 replies have gone without it', async () => {
+    const quiet = said(...Array.from({ length: 8 }, () => 'Sounds good.'));
     const history = [...said('Honestly, it was a lot.'), ...quiet];
     expect(await gate('Honestly, I would go.', history)).toBe('Honestly, I would go.');
     const recent = [...said('Honestly, it was a lot.'), ...quiet.slice(1)];
     expect(await gate('Honestly, I would go.', recent)).toBe('I would go.');
   });
 
-  it('reads only replies, not the caller or turn notes', () => {
-    const history: HistoryItem[] = [
+  it("counts only replies, not the caller's words", async () => {
+    const caller: HistoryItem[] = [
       { type: 'message', role: 'user', textContent: 'Honestly, I actually loved it.' },
       ...said('That is great.'),
     ];
-    expect([...recentLeadIns(history)]).toEqual([]);
-    expect([...recentLeadIns(USED)].sort()).toEqual([
-      'actually',
-      'honestly',
-      'i mean',
-      'literally',
-    ]);
+    expect(await gate('Honestly, I would go.', caller)).toBe('Honestly, I would go.');
   });
+
+  it.each(['Honestly, yes.', 'I mean, yes.', 'You actually did it.', "That's literally huge."])(
+    'counts a lead-in wherever it was said: %s',
+    async (earlier) => {
+      expect(await gate('Honestly, I would go.', said(earlier))).toBe('I would go.');
+    }
+  );
 
   it('never touches a reply carrying crisis guidance', async () => {
     const r = 'Honestly, I am really glad you told me.';
