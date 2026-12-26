@@ -14,6 +14,11 @@
  * Every reaction word he uses counts toward that ("wow", "dude", "oh man"),
  * not only the stock ones: the playful turn invites more of them.
  *
+ * OPENER_GATE_TIC_WORDS=on: "Seriously," "Totally!" and "Literally." count as
+ * reaction words at the start, and a reply's last sentence that is only one of
+ * them ("That's a big step. Seriously.") is dropped, unless the reply holds
+ * safety wording (isSafetyLine), which keeps every word.
+ *
  * @module agents/personas/opener-gate
  */
 
@@ -23,6 +28,7 @@ import { ReadableStream, type ReadableStreamDefaultController } from 'node:strea
 import { flagOn } from '../../config/env-flag.js';
 import { sessionIdIn, turnHoldTimer } from '../../speech/output-control/turn-timing.js';
 import { firstClauseFlushEnabled } from './first-clause-flush.js';
+import { isSafetyLine } from './phrase-loops.js';
 import {
   burstPermits,
   leadingBurst,
@@ -59,6 +65,110 @@ const ACK_PENDING = /^(?:fair|that'?s)(?:\s+[a-z]*)?$/i;
 /** `words` with the stock acknowledgements as alternatives (STOCK_ACK_OPENER). */
 function withStockAcks(words: RegExp): RegExp {
   return new RegExp(words.source.replace('^(?:', `^(?:${STOCK_ACK}|`), words.flags);
+}
+
+/**
+ * OPENER_GATE_TIC_WORDS=on: intensifiers said as a reaction. Only when
+ * punctuation follows, as with STOCK_ACK: "Totally different thing." and
+ * "Literally everyone came." are content, and "Seriously?" asks.
+ */
+const TIC_WORDS = ['seriously', 'totally', 'literally'];
+const INTENSIFIER = String.raw`(?:${TIC_WORDS.join('|')})(?=[,.!…-])`;
+
+/** `words` with the intensifiers as alternatives (OPENER_GATE_TIC_WORDS). */
+function withIntensifiers(words: RegExp): RegExp {
+  return new RegExp(words.source.replace('^(?:', `^(?:${INTENSIFIER}|`), words.flags);
+}
+
+/** A sentence end, then the reply's last run of letters: a tic sentence, or the start of one. */
+const TAIL = /[.!?…](\s+[A-Za-z]*[.!…]*)$/;
+/** Characters at the end of the reply searched for TAIL ("…step.   Literally…" fits). */
+const TAIL_WINDOW = 48;
+
+/** Whether `run` (" Seriously.") is a whole tic sentence, or (`whole` false) may still become one (" Ser"). */
+function ticRun(run: string, whole: boolean): boolean {
+  const m = /^([a-z]*)([.!…]*)$/i.exec(run.trim());
+  if (!m) return false;
+  const word = m[1].toLowerCase();
+  if (whole || m[2]) return TIC_WORDS.includes(word);
+  return TIC_WORDS.some((w) => w.startsWith(word));
+}
+
+/** `template` (the reply's chunk) carrying `text` instead of its own words. */
+function chunkWith(template: Chunk | null, text: string): Chunk {
+  if (typeof template === 'string' || template === null) return text;
+  const c = template as llm.ChatChunk;
+  return { ...c, delta: { ...c.delta, role: c.delta?.role ?? 'assistant', content: text } };
+}
+
+/**
+ * OPENER_GATE_TIC_WORDS: what follows a reply's opening. Words that may still
+ * be a last tic sentence wait here, with any chunk after them, until the next
+ * words rule it out or the reply ends. The tail is dropped then only when no
+ * sentence before it is safety wording: the tail is left out of that check,
+ * since the safety scripts say "take it seriously" and "Seriously." alone reads
+ * as safety wording.
+ */
+class TicTail {
+  private said = '';
+  private held = '';
+  private readonly queued: Chunk[] = [];
+  private template: Chunk | null = null;
+
+  constructor(private readonly out: (chunk: Chunk) => void) {}
+
+  /** The decided opening, in the shape of `template`. */
+  opening(text: string, template: Chunk | null): void {
+    this.template = template;
+    this.words(text, null);
+  }
+
+  /** A chunk after the opening; one without words waits behind held words. */
+  chunk(chunk: Chunk): void {
+    const content = contentOf(chunk);
+    if (content !== undefined) {
+      this.template = chunk;
+      this.words(content, chunk);
+    } else if (this.held) this.queued.push(chunk);
+    else this.out(chunk);
+  }
+
+  /** The reply is over: drop a held tic sentence unless the reply holds safety wording. */
+  end(): void {
+    const drop = ticRun(this.held, true) && !this.said.split(/(?<=[.!?…])\s+/).some(isSafetyLine);
+    if (!drop) this.say(this.held);
+    this.held = '';
+    this.flush();
+  }
+
+  /** `original`: the chunk that brought `content`, passed on as is when nothing waits. */
+  private words(content: string, original: Chunk | null): void {
+    if (this.queued.length > 0) {
+      this.say(this.held);
+      this.held = '';
+      this.flush();
+    }
+    const all = this.said + this.held + content;
+    const recent = all.slice(-TAIL_WINDOW);
+    const m = TAIL.exec(recent);
+    const start = m ? all.length - recent.length + m.index + 1 : all.length;
+    const hold = m && start >= this.said.length && ticRun(m[1], false) ? all.slice(start) : '';
+    if (original !== null && !this.held && !hold) {
+      this.said += content;
+      this.out(original);
+    } else this.say(all.slice(this.said.length, all.length - hold.length));
+    this.held = hold;
+  }
+
+  private say(text: string): void {
+    if (!text) return;
+    this.said += text;
+    this.out(chunkWith(this.template, text));
+  }
+
+  private flush(): void {
+    for (const chunk of this.queued.splice(0)) this.out(chunk);
+  }
 }
 
 /**
@@ -149,17 +259,21 @@ export class OpenerGate {
    * otherwise wait here for its sentence (first-clause-flush.ts).
    * `playful`: FERNI_PLAYFUL=on, a bright turn may keep its word (mayKeep).
    * `stockAck`: STOCK_ACK_OPENER=on, "Fair enough." counts as a reaction word.
+   * `ticWords`: OPENER_GATE_TIC_WORDS=on, "Seriously," counts as one, and a
+   * last "Seriously." sentence is dropped (TicTail).
    */
   constructor(
     private readonly every: number = OPENER_EVERY,
     private readonly early: boolean = process.env.OPENER_GATE_EARLY === 'on' ||
       firstClauseFlushEnabled(),
     private readonly playful: boolean = flagOn('FERNI_PLAYFUL'),
-    stockAck: boolean = flagOn('STOCK_ACK_OPENER')
+    stockAck: boolean = flagOn('STOCK_ACK_OPENER'),
+    private readonly ticWords: boolean = flagOn('OPENER_GATE_TIC_WORDS')
   ) {
     this.repliesSinceKept = every; // the first reply may keep one
     const words = playful ? PLAYFUL_INTERJECTION : INTERJECTION;
-    this.words = stockAck ? withStockAcks(words) : words;
+    const acks = stockAck ? withStockAcks(words) : words;
+    this.words = ticWords ? withIntensifiers(acks) : acks;
   }
 
   /**
@@ -241,9 +355,11 @@ export class OpenerGate {
       this.decide(opening, openedBySound(), burst, bright);
     const early = this.early;
     const words = this.words;
+    const ticWords = this.ticWords;
     let buffered = '';
     let template: Chunk | null = null;
     let decided = false;
+    let tail: TicTail | null = null;
     // From the reply's first words in to its opening out: the wait this gate adds.
     const held = turnHoldTimer(this.sessionId(), 'openerGate');
     const release = (controller: ReadableStreamDefaultController<Chunk>): void => {
@@ -251,24 +367,24 @@ export class OpenerGate {
       if (!buffered) return;
       held.stop();
       const text = decide(buffered);
-      if (typeof template === 'string' || template === null) controller.enqueue(text);
-      else {
-        const c = template as llm.ChatChunk;
-        controller.enqueue({
-          ...c,
-          delta: { ...c.delta, role: c.delta?.role ?? 'assistant', content: text },
-        });
-      }
+      if (tail) tail.opening(text, template);
+      else controller.enqueue(chunkWith(template, text));
       buffered = '';
     };
     return new ReadableStream<Chunk>({
       async start(controller) {
+        if (ticWords) tail = new TicTail((c) => controller.enqueue(c));
         try {
           for await (const chunk of input as unknown as AsyncIterable<Chunk>) {
+            if (decided && tail) {
+              tail.chunk(chunk);
+              continue;
+            }
             const content = decided ? undefined : contentOf(chunk);
             if (content === undefined) {
               if (!decided) release(controller);
-              controller.enqueue(chunk);
+              if (tail) tail.chunk(chunk);
+              else controller.enqueue(chunk);
               continue;
             }
             if (content) held.start();
@@ -280,6 +396,7 @@ export class OpenerGate {
             if (ready) release(controller);
           }
           if (!decided) release(controller);
+          tail?.end();
           controller.close();
         } catch (error) {
           controller.error(error);
