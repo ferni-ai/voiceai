@@ -85,6 +85,14 @@ const ROWS: Array<[string, string, string, boolean, boolean]> = [
     true,
     true,
   ],
+  // The safety line is new, so the reply holds one though no near sentence is one.
+  [
+    'a new safety line beside "I\'m here." said again',
+    `${LONG_STORY_RECUT} I'm here. Please see a doctor.`,
+    `${LONG_STORY} I'm here.`,
+    true,
+    false,
+  ],
   // No safety line: read as before even though only "Yes." is near, word for word.
   [
     'a short sentence said again beside a changed one',
