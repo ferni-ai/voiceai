@@ -75,6 +75,7 @@ function clauseAsk(clause: string): TimerTool | 'negated' | undefined {
 /**
  * The tool a plain set-timer or set-alarm imperative names, when one clause carries the whole
  * ask with its value. A negated ask, or asks for both tools, is left to the model.
+ * @internal Exported for tests; production reaches it through forcedToolFor.
  */
 export function timerAskTool(said: string): TimerTool | undefined {
   const asks = new Set(said.split(CLAUSE_BREAK).map(clauseAsk));
