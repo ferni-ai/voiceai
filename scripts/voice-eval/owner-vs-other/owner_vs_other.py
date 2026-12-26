@@ -12,6 +12,8 @@ command in its header from this folder.
   sh scripts/voice-eval/owner-vs-other/fetch.sh <data-dir>
   /tmp/ove/bin/python -I scripts/voice-eval/owner-vs-other/owner_vs_other.py \
     --data <data-dir> --cache <cache-dir> --out results.json
+  # with overlapped windows set aside first (protocol: docs/evals/2026-12-voice-sensing-p0-overlap.md):
+  # add --overlap <sherpa-onnx-pyannote-segmentation-3-0/model.onnx>
   # one cell only, e.g. ECAPA far-field 2 s TEST EER: add --only ecapa:far:2
 """
 
@@ -30,6 +32,10 @@ MODELS = {  # file in --data, sha256 (the ECAPA one is Ferni's pinned production
     "ecapa": ("ecapa.onnx", "93ccd596285b31d5debad84ab3f138d5dc1145f19c3f287b81ece65afa034fc9"),
     "wespeaker_resnet34": ("wespeaker_resnet34_LM.onnx", "7bb2f06e9df17cdf1ef14ee8a15ab08ed28e8d0ef5054ee135741560df2ec068"),
 }
+
+
+OVERLAP_SHA = "220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079"  # sherpa-onnx-pyannote-segmentation-3-0/model.onnx, MIT
+MAX_FALSE_ASIDE = 0.05  # share of DEV one-voice windows the overlap threshold may set aside
 
 
 def rng_for(*key):
@@ -62,6 +68,23 @@ class Model:
             feed = (f - f.mean(0, keepdim=True)).numpy()[None].astype(np.float32)
         e = self.sess.run(None, {self.inp: feed})[0][0]
         return e / (np.linalg.norm(e) + 1e-10)
+
+
+class Overlap:
+    """Share of a window's frames where pyannote segmentation 3.0 hears two or more voices."""
+
+    def __init__(self, path):
+        assert hashlib.sha256(open(path, "rb").read()).hexdigest() == OVERLAP_SHA, f"{path} sha256 mismatch"
+        so = ort.SessionOptions()
+        so.intra_op_num_threads = so.inter_op_num_threads = 1
+        self.sess = ort.InferenceSession(path, so, providers=["CPUExecutionProvider"])
+        self.inp = self.sess.get_inputs()[0].name
+
+    def share(self, wav):
+        x = wav * (LEVEL / (np.sqrt(np.mean(wav**2)) + 1e-9))
+        out = self.sess.run(None, {self.inp: x[None, None, :].astype(np.float32)})[0][0]
+        assert out.shape[1] == 7, out.shape  # none, one of 3 voices, then the 3 pairs
+        return float(np.mean(out.argmax(1) >= 4))
 
 
 def voiced(x):
@@ -150,8 +173,11 @@ def windows(files, secs, n, offset=0.5):
     return out
 
 
-def score_split(model, split, spk, pool, kids, cache, only=None):
-    """Scores for one split: {(cond, win): (owner_scores, impostor_scores)} plus child + sanity."""
+def score_split(model, split, spk, pool, kids, cache, only=None, overlap=None):
+    """Scores for one split: {(cond, win): (owner_scores, impostor_scores)} plus child + sanity.
+
+    With `overlap`, also ("overlap", cond, win): the overlap share of each window, in order.
+    """
     key = f"{cache}/{model.name}-{split}.npz"
     memo = dict(np.load(key)) if os.path.exists(key) else {}  # plain float arrays, no pickle
 
@@ -160,6 +186,15 @@ def score_split(model, split, spk, pool, kids, cache, only=None):
         if k not in memo:
             memo[k] = model.embed(make())
         return memo[k]
+
+    ov_key = f"{cache}/overlap-{split}.npz"  # the same for every model
+    ov = dict(np.load(ov_key)) if overlap and os.path.exists(ov_key) else {}
+
+    def share(k, make):
+        k = hashlib.sha1(repr(k).encode()).hexdigest()
+        if k not in ov:
+            ov[k] = np.float64(overlap.share(make()))
+        return float(ov[k])
 
     ids, cents, enrol, rest = sorted(spk), [], [], {}
     for s in ids:
@@ -174,19 +209,30 @@ def score_split(model, split, spk, pool, kids, cache, only=None):
         for cond in CONDS:
             if only and (cond, win) != only:
                 continue
-            own, imp = [], []
+            own, imp, own_ov = [], [], []
             for si, s in enumerate(ids):
                 for j, x in enumerate(windows(rest[s], win, N_WIN)):
-                    e = emb((cond, win, s, j), lambda: voiced(mix(x, cond, rng_for(split, s, j, cond, win), pool)))
+                    heard = lambda: mix(x, cond, rng_for(split, s, j, cond, win), pool)  # noqa: B023, E731
+                    e = emb((cond, win, s, j), lambda: voiced(heard()))  # noqa: B023
+                    if overlap:
+                        own_ov.append(share((cond, win, s, j), heard))
                     sc = C @ e
                     own.append(sc[si])
                     imp.extend(np.delete(sc, si))
             res[(cond, win)] = (np.array(own), np.array(imp))
+            if overlap:
+                res[("overlap", cond, win)] = np.array(own_ov)
+                np.savez(ov_key, **ov)
             np.savez(key, **memo)  # checkpoint: a long run can resume from here
         if not only:
             ch = [C @ emb(("child", win, k, j), lambda x=x: voiced(x))
                   for k in sorted(kids) for j, x in enumerate(windows(kids[k], win, N_WIN, 0.2))]
             res[("child", win)] = (res[("clean", win)][0], np.concatenate(ch))
+            if overlap:
+                res[("overlap", "child", win)] = np.array(
+                    [share(("child", win, k, j), lambda x=x: x)
+                     for k in sorted(kids) for j, x in enumerate(windows(kids[k], win, N_WIN, 0.2))])
+                np.savez(ov_key, **ov)
     so = np.array([C[i] @ e for i, es in enumerate(enrol) for e in es])
     si = np.array([C[i] @ e for i in range(len(ids)) for k, es in enumerate(enrol) if k != i for e in es])
     res["sanity"] = (so, si)
@@ -208,12 +254,17 @@ def three_way(own, imp, kid, t_lo, t_hi):
             "unsure": float(unsure(np.r_[own, imp]))}
 
 
-def latency(model, spk):
-    xs = [w for s in sorted(spk) for w in windows(spk[s][3:], 2, 5)][:200]
-    c, ms = np.ones(model.embed(xs[0]).shape) / 1.0, []
+def latency(model, spk, win=2):
+    xs = [w for s in sorted(spk) for w in windows(spk[s][3:], win, 5)][:200]
+    if isinstance(model, Overlap):
+        run = model.share
+    else:
+        c = np.ones(model.embed(xs[0]).shape) / 1.0
+        run = lambda x: float(c @ model.embed(voiced(x)))  # noqa: E731
+    ms = []
     for x in xs:
         t0 = time.perf_counter()
-        _ = float(c @ model.embed(voiced(x)))
+        run(x)
         ms.append((time.perf_counter() - t0) * 1000)
     return {"p50_ms": round(float(np.percentile(ms, 50)), 1), "p95_ms": round(float(np.percentile(ms, 95)), 1), "n": len(ms)}
 
@@ -227,6 +278,41 @@ def thresholds(o, i, k):
     return (t_lo, t_hi) if t_hi > t_lo else ((t_lo + t_hi) / 2,) * 2
 
 
+def overlap_grade(dev, test, win, lat_ok):
+    """The P0 rule with overlapped windows set aside as unsure before any score is read.
+
+    A window is set aside when its overlap share is above t_ov, the DEV quantile that sets
+    aside at most MAX_FALSE_ASIDE of one-voice (clean, far, child) windows. Score thresholds
+    come from the DEV windows that are left. `rule` grades the unchanged P0 rule: a window set
+    aside is an unsure trial. `judged` scores only the windows left, and is not a pass.
+    """
+    single = np.concatenate([dev[("overlap", c, win)] for c in ("clean", "far", "child")])
+    t_ov = float(np.quantile(single, 1 - MAX_FALSE_ASIDE, method="higher"))
+
+    def left(r):
+        """Pooled (owner, impostor, child) scores with the windows set aside made NaN."""
+        def side(c, k):
+            share, scores = r[("overlap", c, win)], r[(c, win)][k]  # each window has as many scores
+            return np.where(np.repeat(share, len(scores) // len(share)) > t_ov, np.nan, scores)
+        return (np.concatenate([side(c, 0) for c in ROOM]), np.concatenate([side(c, 1) for c in ROOM]), side("child", 1))
+
+    kept = lambda xs: [x[~np.isnan(x)] for x in xs]  # noqa: E731
+    d, t = left(dev), left(test)
+    t_lo, t_hi = thresholds(*kept(d))
+    judged = three_way(*kept(t), t_lo, t_hi)
+    o, i, k = t
+    unsure = lambda s: float(np.mean(np.isnan(s) | ((s > t_lo) & (s < t_hi))))  # noqa: E731
+    rule = {"false_other": float(np.mean(o <= t_lo)), "false_owner": float(np.mean(i >= t_hi)),
+            "false_owner_child": float(np.mean(k >= t_hi)), "unsure_owner": unsure(o), "unsure": unsure(np.r_[o, i])}
+    ok = {"a": rule["false_other"] <= 0.01, "b": rule["false_owner"] <= 0.02 and rule["false_owner_child"] <= 0.02,
+          "c": rule["unsure"] <= 0.30, "d": lat_ok}
+    r4 = lambda g: {k: round(v, 4) for k, v in g.items()}  # noqa: E731
+    return {"t_ov": round(t_ov, 4), "t_lo": round(t_lo, 4), "t_hi": round(t_hi, 4),
+            "rule": {**r4(rule), "grade": {**ok, "pass": all(ok.values())}}, "judged": r4(judged),
+            "set_aside": {c: round(float(np.mean(test[("overlap", c, win)] > t_ov)), 4)
+                          for c in CONDS + ("child",)}}
+
+
 def evaluate(name, args, data):
     f, sha = MODELS[name]
     path = f"{args.data}/{f}"
@@ -238,7 +324,8 @@ def evaluate(name, args, data):
         only = (c, int(w))
         r = score_split(m, "test", *data["test"], args.cache, only)
         return {"only": args.only, "eer": round(eer(*r[only]), 4)}
-    dev, test = (score_split(m, s, *data[s], args.cache) for s in ("dev", "test"))
+    overlap = Overlap(args.overlap) if args.overlap else None
+    dev, test = (score_split(m, s, *data[s], args.cache, overlap=overlap) for s in ("dev", "test"))
     out = {"file": f, "sha256": sha, "bytes": os.path.getsize(path), "latency_2s": latency(m, data["test"][0])}
     so, si = test["sanity"]
     out["sanity"] = {"eer": round(eer(so, si), 4), "eer_labels_swapped": round(eer(si, so), 4), "n": [len(so), len(si)]}
@@ -261,6 +348,10 @@ def evaluate(name, args, data):
                                     three_way(*pooled(test, win, nd), *thresholds(*pooled(dev, win, nd))).items()}
         if name == "ecapa":  # today's live speaker-change threshold, for reference only
             w["live_0_45"] = {k: round(v, 4) for k, v in three_way(*pooled(test, win), 0.45, 0.45).items()}
+        if overlap:
+            lat = latency(overlap, data["test"][0], win)
+            w["overlap_latency"] = lat
+            w["overlap_set_aside"] = overlap_grade(dev, test, win, lat_ok and lat["p95_ms"] + out["latency_2s"]["p95_ms"] <= 150)
         out[f"{win}s"] = w
     return out
 
@@ -271,6 +362,7 @@ def main():
     ap.add_argument("--cache", required=True)
     ap.add_argument("--out")
     ap.add_argument("--models", default=",".join(MODELS))
+    ap.add_argument("--overlap", help="overlap model.onnx: also grade with overlapped windows set aside")
     ap.add_argument("--only", help="model:condition:window, e.g. ecapa:far:2")
     args = ap.parse_args()
     os.makedirs(args.cache, exist_ok=True)

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Download and unpack the public corpora and models into $1 (about 1.9 GB; 2.0 GB unpacked).
-# All CC BY 4.0 except the ECAPA export (Apache-2.0). Each file is checked against its sha256.
+# All CC BY 4.0 except the ECAPA export (Apache-2.0) and the overlap model (MIT). Each file is checked against its sha256.
 set -eu
 D=${1:?usage: fetch.sh <data-dir>}
 mkdir -p "$D/raw"
@@ -19,5 +19,8 @@ get https://storage.googleapis.com/ferni-public-models/speaker/ecapa-tdnn-wavefo
   93ccd596285b31d5debad84ab3f138d5dc1145f19c3f287b81ece65afa034fc9 ecapa.onnx
 get https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet34-LM/resolve/f0c48c298fd835726c27956a5d617bad7115627e/voxceleb_resnet34_LM.onnx \
   7bb2f06e9df17cdf1ef14ee8a15ab08ed28e8d0ef5054ee135741560df2ec068 wespeaker_resnet34_LM.onnx
+get https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2 \
+  24615ee884c897d9d2ba09bb4d30da6bb1b15e685065962db5b02e76e4996488 overlap.tar.bz2
+tar -xjOf "$D/raw/overlap.tar.bz2" sherpa-onnx-pyannote-segmentation-3-0/model.onnx > "$D/overlap.onnx"
 cp "$D/raw/ecapa.onnx" "$D/raw/wespeaker_resnet34_LM.onnx" "$D/"
 rm -f "$D"/raw/*.tar.gz # keep only the unpacked corpora; delete "$D" when done
