@@ -258,6 +258,7 @@ export class TurnReceiptRecorder {
           offered: note.offered,
           kept: note.offered - note.droppedIdx.length,
           droppedIdx: note.droppedIdx,
+          ...(note.told && { told: note.told }),
         }
       : { offered: 0, kept: 0, droppedIdx: [] };
     // Where FastLaneLLM sends it, or with the lane off would (a crisis mark, then the words).

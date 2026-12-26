@@ -317,7 +317,7 @@ function reminderText(
   const unverified = unverifiedReminder(turnNotes);
   if (unverified !== undefined) return unverified;
   const joined = [...facts, ...turnNotes].filter(Boolean).join(' ');
-  const compact = compactFastLaneReminder({ words, turnNotes, fullJoined: joined, held });
+  const compact = compactFastLaneReminder({ words, turnNotes, fullJoined: joined, held, session });
   const text = packet
     ? attempt('packet', () => packetReminder(session, words, turnNotes, facts), compact)
     : compact;
