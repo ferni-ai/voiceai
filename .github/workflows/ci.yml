@@ -1499,6 +1499,11 @@ jobs:
       - name: Crisis readers ratchet
         run: pnpm tsx scripts/ci/crisis-readers-ratchet.ts
 
+      # Blocking ratchet: every store account deletion empties is exported, never exported by
+      # kind, or on the unclassified list, and that list may only shrink against origin/main's. ~5 s.
+      - name: Export and erase ratchet
+        run: pnpm tsx scripts/ci/export-erase-ratchet.ts
+
       # Blocking. A firebase deploy of the index file must not delete a TTL policy, field
       # override or composite that prod or dev has. Diffs firestore.indexes.json against the
       # checked-in gcloud listings in scripts/ci/fixtures/firestore-indexes/. ~2 s.
