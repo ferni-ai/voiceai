@@ -392,34 +392,23 @@ const result = await analyzeSessionForOutreach({
 // Result: { commitmentsFound: 2, triggersCreated: 3, contextUpdated: true }
 ```
 
-### Analytics & Learning (`analytics.ts`)
+### Analytics (`analytics.ts`)
 
-Track outreach effectiveness and learn optimal patterns:
+Record outreach and responses, then read response rates over a period:
 
 ```typescript
-import { 
-  calculateUserAnalytics, 
-  getRecommendations, 
-  predictResponseLikelihood 
+import {
+  recordOutreachEvent,
+  recordResponseEvent,
+  calculatePeriodAnalytics,
 } from './services/outreach';
 
-// Get user analytics
-const analytics = calculateUserAnalytics('user-123');
-// { responseRate: 0.73, preferredChannel: 'sms', bestTimeSlots: [...] }
+recordOutreachEvent(decision, 'sms');
+recordResponseEvent({ outreachId: decision.trigger.id, userId: 'user-123', responseType: 'reply' });
 
-// Get AI recommendations
-const recommendations = getRecommendations('user-123');
-// { suggestedChannel: 'sms', suggestedTime: { hour: 10, dayOfWeek: 2 }, ... }
-
-// Predict response likelihood
-const prediction = predictResponseLikelihood({
-  userId: 'user-123',
-  channel: 'sms',
-  triggerType: 'commitment_check',
-  personaId: 'maya',
-  time: new Date(),
-});
-// Returns 0.68 (68% likely to respond)
+// Response rates by channel, trigger and persona over the last 30 days
+const period = calculatePeriodAnalytics(30);
+// { periodDays: 30, totalOutreach: 12, responseRate: 0.5, byChannel: {...}, ... }
 ```
 
 ### Voice Synthesis (`voice-synthesis.ts`)

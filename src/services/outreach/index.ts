@@ -211,21 +211,14 @@ import {
 import { getBetterThanHumanTelemetry } from '../analytics/better-than-human-telemetry.js';
 import {
   analytics,
-  calculateGlobalAnalytics,
   calculatePeriodAnalytics,
-  calculateUserAnalytics,
   clearUserAnalyticsData,
-  exportAnalyticsData,
-  getRecommendations,
-  predictResponseLikelihood,
   pruneOldAnalyticsData,
   recordOutreachEvent,
   recordResponseEvent,
-  type GlobalAnalytics,
   type OutreachEvent,
   type PeriodAnalytics,
   type ResponseEvent,
-  type UserAnalytics,
 } from './analytics.js';
 
 // Voice Synthesis
@@ -1005,19 +998,14 @@ export type { MaintenanceConfig, MaintenanceStats };
 // Analytics & Learning
 export {
   analytics,
-  calculateGlobalAnalytics,
   calculatePeriodAnalytics,
-  calculateUserAnalytics,
   clearUserAnalyticsData,
-  exportAnalyticsData,
-  getRecommendations,
-  predictResponseLikelihood,
   pruneOldAnalyticsData,
   recordOutreachEvent,
   recordResponseEvent,
 };
 
-export type { GlobalAnalytics, OutreachEvent, PeriodAnalytics, ResponseEvent, UserAnalytics };
+export type { OutreachEvent, PeriodAnalytics, ResponseEvent };
 
 // Voice Synthesis
 export {
@@ -1272,11 +1260,7 @@ export default {
 
   // Analytics & Learning
   analytics,
-  calculateUserAnalytics,
-  calculateGlobalAnalytics,
   calculatePeriodAnalytics,
-  getRecommendations,
-  predictResponseLikelihood,
   recordOutreachEvent,
   recordResponseEvent,
 
