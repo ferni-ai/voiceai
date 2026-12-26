@@ -35,6 +35,7 @@ import { getLogger } from '../../../../utils/safe-logger.js';
 import { isSyntheticUserId } from '../../../../utils/synthetic-user.js';
 import { liveSessionIdOf } from '../../../registry/live-session.js';
 import type { Tool, ToolContext, ToolDefinition } from '../../../registry/types.js';
+import { heldOnCrisisCall } from './confirm-crisis-hold.js';
 import { dropConfirmThread, openConfirmThread, sentConfirmThread } from './confirm-thread.js';
 import { consentClassifierOn } from './consent-judge.js';
 import {
@@ -359,6 +360,8 @@ async function runThroughActionGate(
   confirmed: boolean,
   run: () => Promise<unknown>
 ): Promise<unknown> {
+  const held = heldOnCrisisCall(toolId, ctx, opts);
+  if (held !== undefined) return held;
   if (!isUnifiedActionGateEnabled()) return run();
   if (isSyntheticUserId(ctx.userId)) return run();
   const runOpts = opts as
