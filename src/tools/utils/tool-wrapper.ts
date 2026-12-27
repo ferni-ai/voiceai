@@ -104,7 +104,7 @@ function recordToolExecution(toolId: string, success: boolean, durationMs: numbe
 
 // Lives in tool-result.ts (no runtime imports); re-exported so existing callers keep working.
 export { failure, success };
-export type { ToolResult, ToolResultMetadata } from './tool-result.js';
+export type { ToolResult } from './tool-result.js';
 
 // ============================================================================
 // WRAPPER OPTIONS
