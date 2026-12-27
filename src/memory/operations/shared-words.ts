@@ -2,18 +2,13 @@
  * Words of their own (SHARED_WORDS): the vivid names a caller and Ferni give things in the
  * caller's life ("cone life" for a dog in a collar). They are kept beside the inside jokes, in
  * summaries.insideJokes, marked by `when`: the words the caller would use when the subject comes
- * up again. Recall matches on those (agents/multi-agent/shared-bits.ts), because a phrase out of
- * place sounds forced: preferred in 73% of blind pairs when its subject came up, 35% when it
- * didn't (#6344).
+ * up again. Recall matches on those, since out of place a phrase sounds forced (shared-bits.ts).
  *
  * It takes two: a phrase counts only once the caller has said it, whether it was theirs or Ferni's
- * and they used it back. On a later call those won 84% and 93% of blind pairs and sounded forced
- * less often than a plain reply. Ferni's own lines that nobody picked up sounded forced twice as
- * often as one. (Written calls and a model judge, 60 pairs each.)
+ * and they used it back. One that only Ferni said sounded forced twice as often (#6344).
  *
- * They are asked for in a call of their own, beside the summary's: inside the summary's prompt the
- * model reported 5 phrases over 49 recorded calls and none was usable. If it is late or fails, the
- * summary is as before. A phrase is kept only when it is in its line, and the line was said.
+ * They are asked for in a call of their own, beside the summary's: inside its prompt the model
+ * found none it could use. If the call is late or fails, the summary is as before.
  */
 import { flagOn, type Env } from '../../config/env-flag.js';
 import type { InsideJokeRef } from '../../types/profile/inside-joke.js';
@@ -59,39 +54,34 @@ function cues(raw: unknown): string[] {
   return [...new Set(words)].slice(0, MAX_CUES);
 }
 
-/** What was said on the call, one line a turn, padded so that words only match whole. */
-interface Said {
-  speaker: string;
-  text: string;
-}
-const has = (said: Said, words: string): boolean => said.text.includes(` ${words} `);
+/** Whole words only: "one life" is not in "cone life". Both are lineKeys. */
+const has = (line: string, words: string): boolean => ` ${line} `.includes(` ${words} `);
 /** "that cone life" was used back as "cone life". */
 const bare = (phrase: string): string => phrase.replace(/^(?:the|a|an|that|this|my|your|our) /, '');
 
 /** One reported phrase, if it was really said, as it says, and the caller has said it too. */
-function readPhrase(item: unknown, said: readonly Said[]): Omit<InsideJokeRef, 'expireAt'> | null {
+function readPhrase(item: unknown, turns: Turns): Omit<InsideJokeRef, 'expireAt'> | null {
   const { bit, quote, speaker, when } = (item ?? {}) as Record<string, unknown>;
   if (typeof bit !== 'string' || typeof quote !== 'string') return null;
   if (speaker !== 'user' && speaker !== 'assistant') return null;
   const [phrase, line, subject] = [lineKey(bit), lineKey(quote), cues(when)];
+  const said = (by: string, words: string): boolean =>
+    turns.some((t) => t.role === by && has(lineKey(t.content), words));
   if (!phrase || phrase.split(' ').length > MAX_PHRASE_WORDS || subject.length === 0) return null;
-  if (line.split(' ').length < 3 || !has({ speaker, text: ` ${line} ` }, phrase)) return null;
-  if (!said.some((s) => s.speaker === speaker && has(s, line))) return null;
-  if (!said.some((s) => s.speaker === 'user' && has(s, bare(phrase)))) return null;
-  // A long line is kept from where its phrase still fits.
+  if (line.split(' ').length < 3 || !has(line, phrase)) return null;
+  if (!said(speaker, line) || !said('user', bare(phrase))) return null;
+  // A long line is kept from where its phrase still fits, or not at all.
   let kept = quote.trim();
-  while (kept && !has({ speaker, text: ` ${lineKey(clampMomentWords(kept))} ` }, phrase))
-    kept = kept.replace(/^\S+\s*/, '');
+  while (kept && !has(lineKey(clampMomentWords(kept)), phrase)) kept = kept.replace(/^\S+\s*/, '');
   if (!kept) return null;
   return { bit: clampMomentWords(bit), quote: clampMomentWords(kept), speaker, when: subject };
 }
 
 /** The phrases kept from the model's report: at most three, each once. */
 function parseSharedWords(raw: unknown, turns: Turns): InsideJokeRef[] {
-  const said = turns.map((t) => ({ speaker: t.role, text: ` ${lineKey(t.content)} ` }));
   const kept = new Map<string, InsideJokeRef>();
   for (const item of Array.isArray(raw) ? (raw as unknown[]) : []) {
-    const phrase = readPhrase(item, said);
+    const phrase = readPhrase(item, turns);
     const key = phrase && bare(lineKey(phrase.bit));
     if (!key || kept.has(key) || kept.size >= MAX_WORDS) continue;
     kept.set(key, { ...phrase, expireAt: momentExpireAt().toISOString() });
@@ -111,9 +101,8 @@ export async function askSharedWords(
   try {
     const asked = llmCall(prompt(transcript.slice(-MAX_TRANSCRIPT_CHARS)));
     const reply = await withTimeout(asked, WAIT_MS, 'Shared words');
-    const { ourWords } = JSON.parse(/\{[\s\S]*\}/.exec(reply)?.[0] ?? '{}') as {
-      ourWords?: unknown;
-    };
+    const json = /\{[\s\S]*\}/.exec(reply)?.[0] ?? '{}';
+    const { ourWords } = JSON.parse(json) as { ourWords?: unknown };
     const kept = parseSharedWords(ourWords, turns);
     const reported = Array.isArray(ourWords) ? ourWords.length : 0;
     log.info({ reported, kept: kept.length }, 'Shared words read'); // counts, never the words

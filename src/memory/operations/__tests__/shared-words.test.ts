@@ -172,6 +172,17 @@ describe('which phrases are kept', () => {
     expect(kept.quote.length).toBeLessThanOrEqual(80);
   });
 
+  it('leaves out a phrase that is only there once its line is cut short', async () => {
+    // 80 characters in, the cut falls after "/cone/life"
+    const link = `look at https://example.com/dog/${'p'.repeat(37)}/cone/lifestyle/album`;
+    const said = [
+      { role: 'user' as const, content: link },
+      { role: 'user' as const, content: 'ha, cone life' },
+    ];
+    const raw = { ...coneLife, quote: link, speaker: 'user' };
+    expect(await askSharedWords(said, reports(raw), {}, { SHARED_WORDS: 'on' })).toEqual([]);
+  });
+
   it('logs how many, never the words', async () => {
     logged.length = 0;
     await ask(coneLife);

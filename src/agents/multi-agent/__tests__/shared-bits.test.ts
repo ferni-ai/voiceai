@@ -108,6 +108,23 @@ describe('createSharedBits', () => {
     expect(bits.forTurn([cone], 'Her collar', about)).toEqual([]);
   });
 
+  it('remembers hard news while other calls end, and forgets it once 6 hours have passed', () => {
+    const about = near(cone, 0.4);
+    const other = (): void => createSharedBits(calls.pop(), ON).offered();
+    vi.useFakeTimers();
+    try {
+      createSharedBits(yes, ON).heard('My dad died last night.');
+      vi.advanceTimersByTime(5 * 60 * 60 * 1000);
+      other();
+      expect(createSharedBits(yes, ON).forTurn([cone], 'Her collar', about)).toEqual([]);
+      vi.advanceTimersByTime(2 * 60 * 60 * 1000);
+      other();
+      expect(createSharedBits(yes, ON).forTurn([cone], 'Her collar', about)).toEqual([cone]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('off: a joke comes back as before, even after hard news, risk or a handoff', () => {
     const bits = createSharedBits(yes, {});
     noteCrisisRisk(yes);

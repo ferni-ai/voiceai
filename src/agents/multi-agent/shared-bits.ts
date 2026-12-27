@@ -2,15 +2,11 @@
  * When a shared bit comes back on a call: once at most, on a turn that touches it.
  *
  * An inside joke waits for words from its line (INSIDE_JOKES). A phrase of their own
- * (SHARED_WORDS) waits for its subject, by meaning: the recall index holds each phrase with its
- * line and the words of its subject. Over a caller's other memories 0.16 fired on 25 of 36 turns
- * about the subject, 0 of 36 on other small news and 1.3% of 2,520 pairs with another phrase
- * (#6344); recall's own 0.1 fired on 9% of those pairs. The one store's search model spreads
- * less, so its margin is 0.08: 28 of 36, 0 of 36 and 1%.
+ * (SHARED_WORDS) waits for its subject, by meaning. The margins were set on 36 turns about a
+ * phrase's subject and 36 about other small news (#6344); the one store's model spreads less.
  *
  * With SHARED_WORDS on nothing comes back once the caller has said something hard, and a phrase
- * comes back on about half the calls it could: every time would be one more stock line. Both are
- * kept per call and not per persona, so a handoff does not start them again.
+ * comes back on about half the calls it could: every time would be one more stock line.
  */
 import { flagOn, type Env } from '../../config/env-flag.js';
 import {
@@ -33,24 +29,17 @@ const ONE_STORE_SUBJECT_MARGIN = 0.08;
 const CALLS_WITH_ONE = 0.5;
 
 const itemId = (bit: InsideJokeRef): string => `bit:${bit.bit}`;
-const isBit = (id: string): boolean => id.startsWith('bit:');
 
-/** What the call has had so far. */
-interface CallState {
-  at: number;
-  hard: boolean;
-  done: boolean;
-}
-const calls = new Map<string, CallState>();
+/**
+ * Calls with nothing more to come, whichever persona is speaking: a bit went into a note, or the
+ * caller said something hard. When it was set, so that calls over 6 hours old are dropped.
+ */
+const finished = new Map<string, number>();
 const CALL_TTL_MS = 6 * 60 * 60 * 1000;
 
-/** This call's state, whichever persona is speaking; calls not seen for 6 hours are dropped. */
-function stateOf(sessionId: string, now = Date.now()): CallState {
-  for (const [id, seen] of calls) if (now - seen.at > CALL_TTL_MS) calls.delete(id);
-  const state = calls.get(sessionId) ?? { at: now, hard: false, done: false };
-  state.at = now;
-  calls.set(sessionId, state);
-  return state;
+function finishCall(sessionId: string, now = Date.now()): void {
+  for (const [id, at] of finished) if (now - at > CALL_TTL_MS) finished.delete(id);
+  finished.set(sessionId, now);
 }
 
 export interface SharedBits {
@@ -78,7 +67,14 @@ export function createSharedBits(
   const wordsOn = flagOn('SHARED_WORDS', env);
   const wordsThisCall = wordsOn && seededChance(`shared-words:${sessionId}`, CALLS_WITH_ONE);
   const minMargin = oneStoreVectorsOn(env) ? ONE_STORE_SUBJECT_MARGIN : SUBJECT_MARGIN;
-  const state = wordsOn && sessionId ? stateOf(sessionId) : { at: 0, hard: false, done: false };
+  let done = false;
+  const finish = (): void => {
+    done = true;
+    if (wordsOn && sessionId) finishCall(sessionId);
+  };
+  // Noted risk only: this turn's own crisis read is still out, and most come back clear.
+  const over = (): boolean =>
+    done || (wordsOn && !!sessionId && (finished.has(sessionId) || crisisRiskNoted(sessionId)));
   return {
     items: (bits) =>
       wordsThisCall
@@ -88,13 +84,11 @@ export function createSharedBits(
           }))
         : [],
     heard(text) {
-      if (wordsOn && callIsGrave(undefined, [text])) state.hard = true;
+      if (wordsOn && callIsGrave(undefined, [text])) finish();
     },
-    others: (limits = MATCH_LIMITS) => ({ ...limits, among: (id) => !isBit(id) }),
+    others: (limits = MATCH_LIMITS) => ({ ...limits, among: (id) => !id.startsWith('bit:') }),
     forTurn(bits, text, index) {
-      // Noted risk only: this turn's own crisis read is still out, and most come back clear.
-      const crisis = wordsOn && sessionId !== undefined && crisisRiskNoted(sessionId);
-      if (state.done || state.hard || crisis) return [];
+      if (over()) return [];
       const near = wordsThisCall
         ? index?.matches({ minMargin, nearBest: Infinity, max: Infinity })
         : undefined;
@@ -108,8 +102,6 @@ export function createSharedBits(
       const lore = pickSafeLoreCallback(jokes, text);
       return lore ? [lore] : [];
     },
-    offered: () => {
-      state.done = true;
-    },
+    offered: finish,
   };
 }
