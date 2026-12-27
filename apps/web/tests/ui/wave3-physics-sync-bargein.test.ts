@@ -93,6 +93,43 @@ describe('Wave 3 physics stability, haptics, and audio buffer guarantees', () =>
     vi.unstubAllGlobals();
   });
 
+  it('VoiceAnalyzer reports a short silence right after it starts, not the time since 1970', async () => {
+    vi.setSystemTime(new Date('2026-12-27T12:00:00Z'));
+    const fakeAnalyser = {
+      fftSize: 256,
+      smoothingTimeConstant: 0.8,
+      frequencyBinCount: 128,
+      disconnect: vi.fn(),
+      getByteTimeDomainData: (buf: Uint8Array) => buf.fill(128), // a silent waveform
+      getByteFrequencyData: (buf: Uint8Array) => buf.fill(0),
+    };
+    const fakeSource = { connect: vi.fn(), disconnect: vi.fn() };
+    vi.stubGlobal(
+      'AudioContext',
+      vi.fn(function FakeAudioContextImpl() {
+        return {
+          sampleRate: 48_000,
+          createAnalyser: () => fakeAnalyser,
+          createMediaStreamSource: () => fakeSource,
+          close: vi.fn(),
+        };
+      })
+    );
+    try {
+      const analyzer = new VoiceAnalyzer();
+      await analyzer.startFromStream({ getTracks: () => [] } as unknown as MediaStream);
+      vi.advanceTimersByTime(48); // three 16 ms analysis frames
+      const { isSpeaking, silenceDuration } = analyzer.getMetrics();
+      analyzer.stop();
+
+      expect(isSpeaking).toBe(false);
+      expect(silenceDuration).toBeGreaterThanOrEqual(0);
+      expect(silenceDuration).toBeLessThanOrEqual(100);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('audioService.getCurrentVolume() reuses its pre-allocated frequency buffer across frames', () => {
     const seenBuffers: Uint8Array[] = [];
     const fakeAnalyser = {
