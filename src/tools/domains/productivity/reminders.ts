@@ -11,6 +11,7 @@
 
 import { z } from 'zod';
 import { llm } from '@livekit/agents';
+import { toolWriteHeld } from '../../registry/held-write.js';
 import type { ToolDefinition, ToolContext, Tool } from '../../registry/types.js';
 import type { ToolResult } from '../../utils/tool-wrapper.js';
 import { getLogger } from '../../../utils/safe-logger.js';
@@ -40,7 +41,6 @@ import {
   reminderTimeFromCallerOn,
 } from './reminder-time-heard.js';
 import {
-  callHeld,
   holdForTime,
   NOTHING_TO_SET,
   releaseHeld,
@@ -189,8 +189,8 @@ const setReminderDef: ToolDefinition = {
       }),
       execute: async (params, opts?: { ctx?: unknown }) => {
         const runCtx = opts?.ctx;
-        // A crisis or care hold on the call (callHeld): as with the flag off, nothing held or asked.
-        const askingNow = asking && !callHeld(ctx.sessionId, ctx.userId);
+        // A held call (toolWriteHeld, read on the live call): as with the flag off, nothing held or asked.
+        const askingNow = asking && !toolWriteHeld(opts, ctx.sessionId, ctx.userId);
         const set = askingNow ? reminderToSet(params, runCtx) : params;
         if (typeof set === 'string') return set;
         if (set.message === undefined) return NOTHING_TO_SET;

@@ -16,9 +16,6 @@
  * @module tools/domains/productivity/reminder-ask-for-time
  */
 import { flagOn, type Env } from '../../../config/env-flag.js';
-// eslint-disable-next-line no-restricted-imports -- ESM NodeNext has no path aliases
-import { crisisRiskThisCall } from '../../../services/safety/index.js';
-import { memoryHeld, userHeld } from '../../../utils/minor-care.js';
 import {
   ASK_WHICH_HALF,
   recentCallerText,
@@ -28,16 +25,6 @@ import {
 
 export function reminderAskForTimeOn(env: Env = process.env): boolean {
   return reminderTimeFromCallerOn(env) && flagOn('REMINDER_ASK_FOR_TIME', env);
-}
-
-/**
- * A call nothing personal is kept from, or one with crisis risk: a care or crisis hold on the
- * session (memoryHeld, which includes careHolds), crisis risk noted or still being read
- * (crisisRiskThisCall), or a held user (userHeld). Here setReminder works as with the flag off.
- */
-export function callHeld(sessionId: string | undefined, userId: string | undefined): boolean {
-  if (memoryHeld(sessionId) || userHeld(userId)) return true;
-  return sessionId !== undefined && crisisRiskThisCall(sessionId);
 }
 
 /** How long a held reminder waits for its time within a call. */

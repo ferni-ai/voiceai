@@ -11,11 +11,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const store = vi.hoisted(() => ({
   reminders: [] as Array<Record<string, unknown>>,
-  /** Sessions with a crisis or care hold (memoryHeld). */
+  /** Sessions with a crisis or care hold (writeHeld). */
   heldCalls: new Set<string>(),
   /** Sessions with crisis risk noted (crisisRiskThisCall). */
   riskCalls: new Set<string>(),
-  /** Users held (userHeld). */
+  /** Users held (writeHeld). */
   heldUsers: new Set<string>(),
 }));
 
@@ -46,8 +46,8 @@ vi.mock('../../../../services/superhuman/semantic-intelligence/promise-keeper.js
 vi.mock('../../../../services/outreach/user-reach.js', () => ({ userReach: vi.fn() }));
 vi.mock('../../../../utils/minor-care.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../utils/minor-care.js')>()),
-  memoryHeld: (sessionId: string | undefined) => !!sessionId && store.heldCalls.has(sessionId),
-  userHeld: (userId: string | undefined) => !!userId && store.heldUsers.has(userId),
+  writeHeld: (userId: string | undefined, sessionId?: string) =>
+    (!!sessionId && store.heldCalls.has(sessionId)) || (!!userId && store.heldUsers.has(userId)),
 }));
 vi.mock('../../../../services/safety/index.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../services/safety/index.js')>()),
@@ -58,6 +58,7 @@ vi.mock('../../../../config/assistant-actions-flag.js', () => ({
 }));
 
 import type { ToolContext } from '../../../registry/types.js';
+import { noteLiveSession } from '../../../registry/live-session.js';
 import { reminderTools } from '../reminders.js';
 import { NOTHING_TO_SET, holdForTime } from '../reminder-ask-for-time.js';
 import { ASK_WHEN } from '../reminder-time-heard.js';
@@ -83,11 +84,11 @@ function call(...turns: Array<[role: 'user' | 'assistant', text: string]>) {
 
 const SESSION = 'test-session-3958';
 
-function setReminder(): Exec {
+function setReminder(sessionId: string | undefined = SESSION): Exec {
   const fields: Partial<ToolContext> = {
     userId: 'test-user-3958',
     agentId: 'ferni',
-    sessionId: SESSION,
+    sessionId,
   };
   const def = reminderTools.find((d) => d.id === 'setReminder');
   if (!def) throw new Error('setReminder is not registered');
@@ -351,7 +352,26 @@ describe('REMINDER_ASK_FOR_TIME on', () => {
     expect(savedAt()).toBe('2026-10-20T17:30:00.000Z');
   });
 
-  describe('a call with a crisis or care hold (callHeld)', () => {
+  describe('a call with a crisis or care hold (toolWriteHeld)', () => {
+    it.each([
+      ['crisis risk', (id: string) => store.riskCalls.add(id)],
+      ['a care hold', (id: string) => store.heldCalls.add(id)],
+    ])('a tool built with no session reads %s on the live call it runs in', async (_l, holdIt) => {
+      const tool = setReminder(undefined);
+      const { opts, said } = call(['user', 'Remind me to call the dentist']);
+      const release = noteLiveSession(opts.ctx.session, 'session-live-6336');
+      holdIt('session-live-6336');
+
+      const first = await tool.execute({ message: 'call the dentist' }, opts);
+      said('At five');
+      const second = await tool.execute({ when: '5 PM' }, opts);
+
+      release();
+      expect(first).toBe(ASK_WHEN);
+      expect(second).toBe(NOTHING_TO_SET);
+      expect(store.reminders).toHaveLength(0);
+    });
+
     it("no time: main's ask, nothing held", async () => {
       store.heldCalls.add(SESSION);
       const tool = setReminder();
