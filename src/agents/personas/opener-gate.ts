@@ -355,7 +355,7 @@ export class OpenerGate {
       this.decide(opening, openedBySound(), burst, bright);
     const early = this.early;
     const words = this.words;
-    const ticWords = this.ticWords;
+    const { ticWords } = this;
     let buffered = '';
     let template: Chunk | null = null;
     let decided = false;

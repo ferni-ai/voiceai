@@ -47,6 +47,13 @@ const said = async (reply: string, tic = true): Promise<string[]> => {
   }
   return out;
 };
+/** Every reply comes out word for word, every way it can stream. */
+const keeps = async (replies: string[], tic = true): Promise<void> => {
+  const heard = await Promise.all(replies.map((reply) => said(reply, tic)));
+  heard.forEach((outs, i) => {
+    for (const s of outs) expect(s).toBe(replies[i]);
+  });
+};
 
 const USAGE = { usage: { completionTokens: 12 } };
 
@@ -127,23 +134,19 @@ describe('OPENER_GATE_TIC_WORDS: a last tic sentence', () => {
   });
 
   it('C3/C9: keeps every word of a reply with safety wording', async () => {
-    for (const reply of [
+    await keeps([
       'Please call or text 988. Seriously.',
       'Are you somewhere safe right now? Seriously.',
-    ]) {
-      for (const s of await said(reply)) expect(s).toBe(reply);
-    }
+    ]);
   });
 
   it('C4/C5/C8: keeps "seriously" inside a sentence, alone, or asked', async () => {
-    for (const reply of [
+    await keeps([
       'I take that seriously.',
       'Seriously.',
       "That's a big step. Seriously?",
       "That's a big step. Seriously, though, rest.",
-    ]) {
-      for (const s of await said(reply)) expect(s).toBe(reply);
-    }
+    ]);
   });
 
   it('C6: waits across chunks only while the tail may still be a tic', async () => {
@@ -182,12 +185,10 @@ describe('OPENER_GATE_TIC_WORDS off, and words it leaves alone', () => {
   it('F1: off, every intensifier goes through', async () => {
     expect(spent(false).decide("Seriously, that's huge.")).toBe("Seriously, that's huge.");
     expect(spent(false).decide("Totally! I'd love that.")).toBe("Totally! I'd love that.");
-    for (const reply of [
-      "That's a big step. Seriously.",
-      'Go easy on yourself this week. Totally!',
-    ]) {
-      for (const s of await said(reply, false)) expect(s).toBe(reply);
-    }
+    await keeps(
+      ["That's a big step. Seriously.", 'Go easy on yourself this week. Totally!'],
+      false
+    );
   });
 
   it('F1: reads the flag from the env, off when unset', async () => {
@@ -206,9 +207,7 @@ describe('OPENER_GATE_TIC_WORDS off, and words it leaves alone', () => {
     for (const tic of [true, false]) {
       expect(spent(tic).decide("Honestly, that's huge.")).toBe("Honestly, that's huge.");
       expect(spent(tic).decide("Okay, here's the thing.")).toBe("Okay, here's the thing.");
-      for (const s of await said("That's a big step. Honestly.", tic)) {
-        expect(s).toBe("That's a big step. Honestly.");
-      }
     }
+    await Promise.all([true, false].map((tic) => keeps(["That's a big step. Honestly."], tic)));
   });
 });
