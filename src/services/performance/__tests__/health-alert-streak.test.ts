@@ -67,6 +67,23 @@ describe('servicesToAlert reads the health monitors counter', () => {
     expect(await check()).toEqual([]);
     expect(await check()).toEqual([]);
     expect(await check()).toEqual(['cartesia']);
+    expect(await check()).toEqual(['cartesia']); // still down: still reported, so the resend keeps going
+  });
+
+  it('on: a probe that throws (or an open health circuit) counts as a failure in a row', async () => {
+    const { servicesToAlert, healthSource } = await import('../health-alert-streak.js');
+    const hm = await realMonitors();
+    const cartesia = hm.getMonitors().find((m) => m.name === 'cartesia') as HealthMonitor;
+    cartesia.check = async () => {
+      throw new Error('socket hang up');
+    };
+    const ON = { HEALTH_ALERT_STREAK: 'on' };
+    const source = healthSource(ON);
+    await hm.checkServiceHealth('cartesia', source);
+    await hm.checkServiceHealth('cartesia', source);
+    await hm.checkServiceHealth('cartesia', source);
+    expect(hm.getConsecutiveFailures('cartesia', source)).toBe(3);
+    expect(servicesToAlert(['cartesia'], hm, ON)).toEqual(['cartesia']);
   });
 
   it('on: a pass in between starts the count again', async () => {
@@ -86,9 +103,9 @@ describe('servicesToAlert reads the health monitors counter', () => {
     expect(healthSource({})).toBeUndefined();
     await hm.checkServiceHealth('cartesia', healthSource({}));
     expect(hm.getConsecutiveFailures('cartesia')).toBe(1);
-    expect(servicesToAlert(['cartesia'], { getConsecutiveFailures: () => 0 }, {})).toEqual([
-      'cartesia',
-    ]);
+    expect(
+      servicesToAlert(['cartesia'], { getConsecutiveFailures: () => 0, ALERT_THRESHOLD: 3 }, {})
+    ).toEqual(['cartesia']);
   });
 });
 

@@ -36,7 +36,7 @@ const DEFAULT_INTERVAL_MS = 30_000;
 const CRITICAL_INTERVAL_MS = 15_000;
 
 /** Max consecutive failures before alerting */
-const ALERT_THRESHOLD = 3;
+export const ALERT_THRESHOLD = 3;
 
 // Track consecutive failures for alerting, per service and per caller (source) that asked
 const consecutiveFailures = new Map<string, number>();

@@ -13,14 +13,13 @@
  */
 import { flagOn, type Env } from '../../config/env-flag.js';
 
-/** Failed checks in a row before an alert: health-monitors.ts's ALERT_THRESHOLD. */
-const STREAK = 3;
 /** The caller name the orchestrator's one-minute checks are counted under. */
 const ORCHESTRATOR_SOURCE = 'ops-orchestrator';
 
-/** The part of health-monitors.ts read here: one service's failed checks in a row, per source. */
+/** The part of health-monitors.ts read here: its failed-checks-in-a-row counter and threshold. */
 interface FailureCounter {
   getConsecutiveFailures: (service: string, source?: string) => number;
+  readonly ALERT_THRESHOLD: number;
 }
 
 /** The source the orchestrator checks as: its own while the flag is on, the shared count (as before) while off. */
@@ -30,7 +29,7 @@ export function healthSource(env: Env = process.env): string | undefined {
 
 /**
  * The unhealthy services to alert on this check: all of them while HEALTH_ALERT_STREAK is
- * off (as before), only those the orchestrator saw fail STREAK checks in a row while on.
+ * off (as before), only those the orchestrator saw fail ALERT_THRESHOLD checks in a row while on.
  */
 export function servicesToAlert(
   unhealthy: readonly string[],
@@ -39,5 +38,7 @@ export function servicesToAlert(
 ): string[] {
   const source = healthSource(env);
   if (source === undefined) return [...unhealthy];
-  return unhealthy.filter((s) => counter.getConsecutiveFailures(s, source) >= STREAK);
+  return unhealthy.filter(
+    (s) => counter.getConsecutiveFailures(s, source) >= counter.ALERT_THRESHOLD
+  );
 }
