@@ -252,6 +252,7 @@
         "src/tools/domains/memory/tools.ts",
         "src/tools/domains/proactive/index.ts",
         "src/tools/domains/productivity/commitments.ts",
+        "src/tools/domains/productivity/reminder-ask-for-time.ts",
         "src/tools/domains/ride-links/ride-link.ts",
         "src/tools/domains/telephony/owner-contact.ts",
         "src/tools/handoff/transfer-aliases.ts",
