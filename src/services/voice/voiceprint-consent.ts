@@ -10,26 +10,24 @@
  */
 
 import { flagOn } from '../../config/env-flag.js';
+import type { VoiceConsentRecord } from '../custom-agent/domain/voice-consent-record.js';
 
-/** What the person agreed to and when. */
-export interface VoiceprintConsent {
-  /** The statement they were asked to read aloud. */
-  statement: string;
-  /** What was heard. */
-  transcript: string;
-  /** ISO time of the passing reading. */
-  givenAt: string;
-}
+/** What is kept of the spoken consent (the same record a voice clone needs) once it passes. */
+export type VoiceprintConsent = Required<
+  Pick<VoiceConsentRecord, 'statement' | 'transcript' | 'verifiedAt'>
+>;
 
 export function voiceprintConsentRequired(): boolean {
   return flagOn('VOICEPRINT_CONSENT');
 }
 
 function isRecorded(consent: VoiceprintConsent | undefined): boolean {
+  // Agreeing to a voice clone is not agreeing to a voiceprint
   return Boolean(
-    consent?.statement.trim() &&
+    consent?.statement.purpose === 'voiceprint' &&
+    consent.statement.text.trim() &&
     consent.transcript.trim() &&
-    !Number.isNaN(Date.parse(consent.givenAt))
+    Number.isFinite(consent.verifiedAt)
   );
 }
 

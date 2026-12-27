@@ -13,6 +13,7 @@ vi.mock('../../../utils/firebase-admin-app.js', () => ({
 }));
 
 import { persistEnrolledVoiceprint } from '../../../agents/multi-agent/voiceprint-sync.js';
+import { buildConsentStatement } from '../../custom-agent/domain/voice-consent.js';
 import { startPhoneVoiceEnrollment } from '../../identity/sponsored-identity.js';
 import type { SpeakerEmbedding } from '../../voice-memory-enhanced.js';
 import { updateProfile, type VoiceProfile } from '../voice-enrollment.js';
@@ -20,10 +21,17 @@ import { deleteVoiceProfile, loadVoiceProfile, saveVoiceProfile } from '../voice
 import type { VoiceprintConsent } from '../voiceprint-consent.js';
 
 const USER = 'user-voiceprint-consent';
+const statement = buildConsentStatement({
+  subjectName: 'Sam',
+  creatorName: null,
+  purpose: 'voiceprint',
+  spokenDate: 'December 26, 2026',
+  random: () => 0,
+});
 const CONSENT: VoiceprintConsent = {
-  statement: 'I agree that Ferni may keep a voiceprint of me.',
-  transcript: 'i agree that ferni may keep a voiceprint of me',
-  givenAt: '2026-12-26T18:00:00.000Z',
+  statement,
+  transcript: statement.text,
+  verifiedAt: Date.parse('2026-12-26T18:00:00Z'),
 };
 
 function profile(consent?: VoiceprintConsent): VoiceProfile {
@@ -53,9 +61,10 @@ describe('VOICEPRINT_CONSENT on', () => {
 
   it.each([
     ['no consent', undefined],
-    ['a blank statement', { ...CONSENT, statement: ' ' }],
+    ['a voice-clone consent', { ...CONSENT, statement: { ...statement, purpose: undefined } }],
+    ['a blank statement', { ...CONSENT, statement: { ...statement, text: ' ' } }],
     ['nothing heard', { ...CONSENT, transcript: '' }],
-    ['no real time', { ...CONSENT, givenAt: 'yesterday' }],
+    ['no real time', { ...CONSENT, verifiedAt: Number.NaN }],
   ])('stores nothing with %s, not even in memory', async (_, consent) => {
     await expect(saveVoiceProfile(profile(consent))).rejects.toThrow('has not agreed');
     expect(await loadVoiceProfile(USER)).toBeNull();

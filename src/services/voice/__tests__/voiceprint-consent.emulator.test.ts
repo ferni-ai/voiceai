@@ -10,6 +10,7 @@ vi.unmock('firebase-admin/app');
 vi.unmock('firebase-admin/firestore');
 import { erasingMark } from '../../../utils/erasing-mark.js';
 import { getAdminFirestore } from '../../../utils/firebase-admin-app.js';
+import { buildConsentStatement } from '../../custom-agent/domain/voice-consent.js';
 import { exportUserRecords } from '../../platform/user-records-export.js';
 import type { VoiceProfile } from '../voice-enrollment.js';
 import {
@@ -21,12 +22,15 @@ import {
 
 const emulator = !!process.env.FIRESTORE_EMULATOR_HOST;
 process.env.GCLOUD_PROJECT ??= 'demo-voiceprint-consent';
-const CONSENT = {
-  statement: 'I agree that Ferni may keep a voiceprint of me.',
-  transcript: 'i agree that ferni may keep a voiceprint of me',
-  givenAt: '2026-12-26T18:00:00.000Z',
-};
 const at = new Date('2026-12-26T18:01:00Z');
+const statement = buildConsentStatement({
+  subjectName: 'Sam',
+  creatorName: null,
+  purpose: 'voiceprint',
+  spokenDate: 'December 26, 2026',
+  random: () => 0,
+});
+const CONSENT = { statement, transcript: statement.text, verifiedAt: at.getTime() };
 
 const voiceprint = (userId: string): VoiceProfile => ({
   userId,
