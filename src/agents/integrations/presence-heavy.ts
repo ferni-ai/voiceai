@@ -27,7 +27,7 @@
  * @module agents/integrations/presence-heavy
  */
 
-import { crisisRiskThisCall } from '../../services/safety/crisis-call-risk.js';
+import { crisisRiskNoted, crisisRiskThisCall } from '../../services/safety/crisis-call-risk.js';
 import { HEAVY_LOOKBACK, isHeavyMoment } from '../../speech/adaptive-ssml/heavy-moment.js';
 import { TURN_CONTEXT_HEADER } from '../multi-agent/turn-context-header.js';
 import { callerVenting } from '../personas/turn-extras.js';
@@ -58,10 +58,15 @@ const recent = (turns: readonly string[]): readonly string[] => turns.slice(-HEA
 /**
  * Crisis risk on the call, or hard news (isHeavyMoment) in any of the caller's
  * last HEAVY_LOOKBACK `turns`, oldest first. The live backchannels and the turn
- * opener read this from their own record of the turns: soft "mm"s only.
+ * opener read this from their own record of the turns: soft "mm"s only. A crisis read in flight
+ * counts as risk too, unless `notedOnly`: most turns have one out, and most come back clear.
  */
-export function callIsGrave(sessionId: string | undefined, turns: readonly string[]): boolean {
-  if (sessionId && crisisRiskThisCall(sessionId)) return true;
+export function callIsGrave(
+  sessionId: string | undefined,
+  turns: readonly string[],
+  { notedOnly = false } = {}
+): boolean {
+  if (sessionId && (notedOnly ? crisisRiskNoted : crisisRiskThisCall)(sessionId)) return true;
   return isHeavyMoment(recent(turns));
 }
 

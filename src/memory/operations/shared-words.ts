@@ -7,8 +7,7 @@
  * It takes two: a phrase counts only once the caller has said it, whether it was theirs or Ferni's
  * and they used it back. One that only Ferni said sounded forced twice as often (#6344).
  *
- * They are asked for in a call of their own, beside the summary's: inside its prompt the model
- * found none it could use. If the call is late or fails, the summary is as before.
+ * They are a question of their own: inside the summary's prompt the model found none it could use.
  */
 import { flagOn, type Env } from '../../config/env-flag.js';
 import type { InsideJokeRef } from '../../types/profile/inside-joke.js';
@@ -38,7 +37,7 @@ const prompt = (
 CONVERSATION:
 ${transcript}
 
-Which words from it could the two of them use next time as shorthand, the way old friends do? Keep a vivid or funny name for a habit, place, thing, person, pet or feeling in USER's life (like calling a messy desk "the archive") that USER came up with, or that ASSISTANT came up with and USER then used back. Leave out one only ASSISTANT said. The test: said again next month, it would make USER smile and know at once what is meant. A plain label is not one ("the launch", "week 1", "pottery class", a pet's or person's real name). Leave out common sayings, compliments, anything USER disliked or corrected, and anything about illness, death, abuse, self-harm or a crisis. At most three. Never invent one; an empty list is a fine answer.
+Which words from it could the two of them use next time as shorthand, the way old friends do? Keep a vivid or funny name for a habit, place, thing, person, pet or feeling in USER's life (like calling a messy desk "the archive") that USER came up with, or that ASSISTANT came up with and USER then used back. Leave out one only ASSISTANT said. The test: said again next month, it would make USER smile and know at once what is meant. A plain label is not one ("the launch", "week 1", "pottery class", a pet's or person's real name). Leave out common sayings, compliments, anything USER disliked or corrected, and anything about illness, death, abuse, or a time they were scared or in despair. At most three. Never invent one; an empty list is a fine answer.
 
 Respond with ONLY valid JSON:
 {"ourWords": [{"bit": "the phrase, two to six words, exactly as it was said", "quote": "the line it was first said in, copied word for word", "speaker": "user or assistant", "when": ["single", "everyday", "words"]}]}
@@ -67,7 +66,7 @@ function readPhrase(item: unknown, turns: Turns): Omit<InsideJokeRef, 'expireAt'
   const [phrase, line, subject] = [lineKey(bit), lineKey(quote), cues(when)];
   const said = (by: string, words: string): boolean =>
     turns.some((t) => t.role === by && has(lineKey(t.content), words));
-  if (!phrase || phrase.split(' ').length > MAX_PHRASE_WORDS || subject.length === 0) return null;
+  if (phrase.split(' ').length > MAX_PHRASE_WORDS || subject.length === 0) return null;
   if (line.split(' ').length < 3 || !has(line, phrase)) return null;
   if (!said(speaker, line) || !said('user', bare(phrase))) return null;
   // A long line is kept from where its phrase still fits, or not at all.

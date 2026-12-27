@@ -19,7 +19,6 @@ import {
   type RecallItem,
   type SemanticIndex,
 } from '../../memory/index.js';
-import { crisisRiskNoted } from '../../services/safety/index.js';
 import type { InsideJokeRef } from '../../types/profile/inside-joke.js';
 import { seededChance } from '../../utils/seeded-random.js';
 import { callIsGrave } from '../integrations/presence-heavy.js';
@@ -29,11 +28,12 @@ const ONE_STORE_SUBJECT_MARGIN = 0.08;
 const CALLS_WITH_ONE = 0.5;
 
 const itemId = (bit: InsideJokeRef): string => `bit:${bit.bit}`;
+const asItem = (b: InsideJokeRef): RecallItem => ({
+  id: itemId(b),
+  text: `${b.bit}. ${b.quote} (${b.when?.join(', ')})`,
+});
 
-/**
- * Calls with nothing more to come, whichever persona is speaking: a bit went into a note, or the
- * caller said something hard. When it was set, so that calls over 6 hours old are dropped.
- */
+/** Calls with nothing more to come, whichever persona is speaking, and since when. */
 const finished = new Map<string, number>();
 const CALL_TTL_MS = 6 * 60 * 60 * 1000;
 
@@ -43,7 +43,7 @@ function finishCall(sessionId: string, now = Date.now()): void {
 }
 
 export interface SharedBits {
-  /** What the recall index holds for these bits: the phrases, by their subject. */
+  /** What the recall index holds for these bits: the phrases, by subject, bar any from hard news. */
   items: (bits: readonly InsideJokeRef[]) => RecallItem[];
   /** Every line the caller says, also one that recall has no answer to yet. */
   heard: (text: string) => void;
@@ -67,21 +67,18 @@ export function createSharedBits(
   const wordsOn = flagOn('SHARED_WORDS', env);
   const wordsThisCall = wordsOn && seededChance(`shared-words:${sessionId}`, CALLS_WITH_ONE);
   const minMargin = oneStoreVectorsOn(env) ? ONE_STORE_SUBJECT_MARGIN : SUBJECT_MARGIN;
+  const call = wordsOn ? sessionId : undefined;
   let done = false;
   const finish = (): void => {
     done = true;
-    if (wordsOn && sessionId) finishCall(sessionId);
+    if (call) finishCall(call);
   };
-  // Noted risk only: this turn's own crisis read is still out, and most come back clear.
   const over = (): boolean =>
-    done || (wordsOn && !!sessionId && (finished.has(sessionId) || crisisRiskNoted(sessionId)));
+    done || (!!call && finished.has(call)) || callIsGrave(call, [], { notedOnly: true });
   return {
     items: (bits) =>
       wordsThisCall
-        ? bits.filter(isSharedWords).map((b) => ({
-            id: itemId(b),
-            text: `${b.bit}. ${b.quote} (${b.when.join(', ')})`,
-          }))
+        ? bits.filter((b) => isSharedWords(b) && !callIsGrave(undefined, [b.quote])).map(asItem)
         : [],
     heard(text) {
       if (wordsOn && callIsGrave(undefined, [text])) finish();

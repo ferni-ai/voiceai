@@ -1,11 +1,13 @@
 /** When a shared phrase comes back (SHARED_WORDS): on its subject, once, and never after hard news. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+// eslint-disable-next-line no-restricted-imports -- ESM NodeNext has no path aliases
 import {
   noteCrisisRisk,
   resetCrisisCallRisk,
   trackCrisisRead,
 } from '../../../services/safety/crisis-call-risk.js';
 import type { RetrievalEmbedder } from '../../../memory/recall/semantic-recall.js';
+import { callIsGrave } from '../../integrations/presence-heavy.js';
 import { createMemoryRecall } from '../memory-recall-hook.js';
 import { createSharedBits } from '../shared-bits.js';
 
@@ -99,10 +101,20 @@ describe('createSharedBits', () => {
     expect(createSharedBits(yes, ON).forTurn([joke], 'fungus in my risotto')).toEqual([]);
   });
 
+  it.each(['he hits me when the cone life starts', "I can't go on with this cone life"])(
+    'leaves a phrase out of recall when its line was a hard one: "%s"',
+    (quote) => {
+      expect(createSharedBits(yes, ON).items([{ ...cone, quote }, desk])).toEqual(
+        createSharedBits(yes, ON).items([desk])
+      );
+    }
+  );
+
   it('brings nothing back on a crisis call; a read still out changes nothing', () => {
     const bits = createSharedBits(yes, ON);
     const about = near(cone, 0.3);
     void trackCrisisRead(yes, 'Her collar', new Promise<{ risk: string }>(() => {}));
+    expect(callIsGrave(yes, [])).toBe(true); // the live sounds do wait for it
     expect(bits.forTurn([cone], 'Her collar', about)).toEqual([cone]);
     noteCrisisRisk(yes);
     expect(bits.forTurn([cone], 'Her collar', about)).toEqual([]);
