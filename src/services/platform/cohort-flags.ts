@@ -93,6 +93,7 @@ export const COHORT_FLAGS = [
   'BARGE_IN_ACK_WORDS',
   'FRIEND_FOLLOWUPS',
   'INSIDE_JOKES',
+  'SHARED_WORDS', // read when recall loads and at the after-call summary (shared-bits.ts, shared-words.ts)
   'OPEN_LOOPS_IN_CONTEXT',
   'FIRST_CALL_INTRO', // read at the hello and each turn (greeting-direction, first-call-rapport)
   // Read on each turn and each quiet-window sound, never at boot (named-tune-note.ts, tune-state.ts).

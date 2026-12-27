@@ -32,7 +32,7 @@ describe('COHORT_FLAGS', () => {
         'WORLD_FACTS_IN_CALL', 'POST_CALL_CHECKIN', 'FOLLOW_THROUGH_TEXTS',
         'OUTREACH_PONDERED_NOTES', 'CALL_WRAP_UP', 'WRAP_UP', 'SHORT_GOODBYE', 'PHONE_GOODBYE',
         'HAPPY_EXITS', 'HANDOFF_TALK_THROUGH', 'NAME_CORRECTION', 'ROOM_GUESTS',
-        'BARGE_IN_ACK_WORDS', 'FRIEND_FOLLOWUPS', 'INSIDE_JOKES', 'HANDOFF_FULL_TOOLS',
+        'BARGE_IN_ACK_WORDS', 'FRIEND_FOLLOWUPS', 'INSIDE_JOKES', 'SHARED_WORDS', 'HANDOFF_FULL_TOOLS',
         'TEAM_VOICES', 'FERNI_PERSONA_SLIP_GUARD', 'DIRECTOR_PERSONA_AWARE', 'DATES_THAT_MATTER',
         'PROACTIVE_CHANNELS', 'WEEKLY_PREDICTION', 'WELLBEING_AFTER_CALL', 'TOOLS_REAL_CALL_USER',
         'COACH_WINS', 'FAST_LANE_KEEP_STYLE', 'TOLD_NOTE_SURVIVES_COMPACT', 'SELF_STORY_PAST_NARRATION',
@@ -109,6 +109,9 @@ describe('missingPrerequisites', () => {
   it('names a memory switch turned on without what it builds on', () => {
     expect(missingPrerequisites({ RECALL_EPISODES: 'on' })).toEqual([
       'RECALL_EPISODES needs SEMANTIC_RECALL',
+    ]);
+    expect(missingPrerequisites({ SHARED_WORDS: 'on' })).toEqual([
+      'SHARED_WORDS needs INSIDE_JOKES, SEMANTIC_RECALL',
     ]);
     expect(missingPrerequisites({ RECALL_VECTOR_INDEX: 'on' })).toEqual([
       'RECALL_VECTOR_INDEX needs SEMANTIC_RECALL',

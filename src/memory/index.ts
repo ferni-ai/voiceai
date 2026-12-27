@@ -134,6 +134,10 @@ export { CALLER_PROVENANCE, contentWords, forgetTokens } from './recall/session-
 export { formatRecall, isForgotten, isForgottenPassage, loadRecallSnapshot, recallForTurn, undisputed, type RecallFact } from './recall/session-recall.js'; // prettier-ignore
 export { containsContactData, contactNumberRuns, foldContactText } from './domain/contact-data.js';
 export { peopleOf } from './recall/people.js';
+export { isSharedWords, jokesForTurn, pickSafeLoreCallback } from './recall/inside-jokes-recall.js';
+export { oneStoreVectorsOn } from './recall/one-store-index.js';
+export { MATCH_LIMITS } from './recall/semantic-recall.js';
+export type { MatchLimits, RecallItem, SemanticIndex } from './recall/semantic-recall.js';
 export { turnLimits } from './recall/asked-recall.js';
 export { recallIndexFor, type RecallIndexDeps } from './recall/recall-index.js';
 export { createSaidRecall, recallEveryCallEnabled } from './recall/said-recall.js';
