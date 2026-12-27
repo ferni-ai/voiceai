@@ -47,6 +47,7 @@ function wallFormatter(zone: string): Intl.DateTimeFormat {
     f = new Intl.DateTimeFormat('en-US', {
       timeZone: zone,
       hourCycle: 'h23',
+      era: 'short',
       year: 'numeric',
       month: 'numeric',
       day: 'numeric',
@@ -68,7 +69,9 @@ export function wallTimeIn(instant: Date, zone: string): WallTime {
   const parts = wallFormatter(zone).formatToParts(instant);
   const get = (type: string): number => Number(parts.find((p) => p.type === type)?.value ?? 0);
   const [year, month, day, hour, minute] = ['year', 'month', 'day', 'hour', 'minute'].map(get);
-  return { year, month, day, hour: hour % 24, minute };
+  // Intl writes years before 1 as 1 BC, 2 BC, ...; count them astronomically (1 BC is year 0)
+  const bc = parts.some((p) => p.type === 'era' && p.value === 'BC');
+  return { year: bc ? 1 - year : year, month, day, hour: hour % 24, minute };
 }
 
 // One en-US formatter per zone and option set, for prompt lines that spell a day or time out
@@ -98,12 +101,21 @@ export function formatInZone(
   return f.format(instant);
 }
 
+/**
+ * The epoch ms of a wall time read as UTC, for any year. Date.UTC itself reads years 0-99 as
+ * 1900-1999, so a year-50 wall time would land 1,900 years late.
+ */
+function utcMsOf(year: number, month: number, day: number, hour = 0, minute = 0): number {
+  const d = new Date(0);
+  d.setUTCFullYear(year, month - 1, day);
+  d.setUTCHours(hour, minute, 0, 0);
+  return d.getTime();
+}
+
 /** The zone's UTC offset at an instant, in ms (New York in summer: -4 h). */
 function offsetMs(instantMs: number, zone: string): number {
   const w = wallTimeIn(new Date(instantMs), zone);
-  return (
-    Date.UTC(w.year, w.month - 1, w.day, w.hour, w.minute) - Math.floor(instantMs / 60000) * 60000
-  );
+  return utcMsOf(w.year, w.month, w.day, w.hour, w.minute) - Math.floor(instantMs / 60000) * 60000;
 }
 
 /**
@@ -113,7 +125,7 @@ function offsetMs(instantMs: number, zone: string): number {
  */
 export function zonedWallTimeToUtc(wall: WallTime, timeZone: string | undefined): Date {
   const zone = isValidTimeZone(timeZone) ? timeZone : 'Etc/UTC';
-  const naive = Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute);
+  const naive = utcMsOf(wall.year, wall.month, wall.day, wall.hour, wall.minute);
   const first = naive - offsetMs(naive, zone);
   return new Date(naive - offsetMs(first, zone));
 }
@@ -131,7 +143,7 @@ export class WallClock {
   constructor(instant: Date, timeZone: string | undefined) {
     this.zone = isValidTimeZone(timeZone) ? timeZone : 'Etc/UTC';
     const w = wallTimeIn(instant, this.zone);
-    this.naive = new Date(Date.UTC(w.year, w.month - 1, w.day, w.hour, w.minute));
+    this.naive = new Date(utcMsOf(w.year, w.month, w.day, w.hour, w.minute));
   }
 
   getDay = (): number => this.naive.getUTCDay();
@@ -169,7 +181,7 @@ export function formatStoredLocalTime(
   const tz = isValidTimeZone(zone) ? zone : 'Etc/UTC';
   const dayNumber = (d: Date): number => {
     const w = wallTimeIn(d, tz);
-    return Date.UTC(w.year, w.month - 1, w.day) / 86400000;
+    return utcMsOf(w.year, w.month, w.day) / 86400000;
   };
   const ahead = dayNumber(instant) - dayNumber(now);
   const fmt = (o: Intl.DateTimeFormatOptions): string =>

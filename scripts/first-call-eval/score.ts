@@ -21,7 +21,7 @@ import { parseArgs } from 'node:util';
 
 import { spoken, type Line, type Persona } from './simulate.js';
 import { generate } from './vertex.js';
-import { judgeModel } from '../lib/judge-model.mjs';
+import { JUDGE_MAX_OUTPUT_TOKENS, judgeModel } from '../lib/judge-model.mjs';
 
 const NAME_ASK =
   /\b(your name|what should i call you|who('s| is| am i) (this|talking)|didn'?t (catch|get) your name|i'?m ferni|i'm fernando|name'?s ferni)\b/i;
@@ -170,7 +170,7 @@ async function judgeOne(
       system: 'You are a careful judge of conversations.',
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
       temperature: 0.2,
-      maxOutputTokens: 4000,
+      maxOutputTokens: JUDGE_MAX_OUTPUT_TOKENS,
       json: true,
     });
   }

@@ -8,16 +8,6 @@
  */
 
 import { getLogger } from '../../../utils/safe-logger.js';
-import {
-  smsDelivery,
-  type SMSDeliveryResult,
-  type DeliveryRecord as SMSRecord,
-} from './sms-delivery.js';
-import {
-  emailDelivery,
-  type EmailDeliveryResult,
-  type EmailDeliveryRecord,
-} from './email-delivery.js';
 
 const log = getLogger().child({ module: 'delivery-tracker' });
 
@@ -227,8 +217,9 @@ async function processDeliveryItem(item: DeliveryQueueItem): Promise<void> {
     let result: { success: boolean; messageId?: string; messageSid?: string; error?: string };
 
     switch (item.channel) {
-      case 'sms':
-        result = await smsDelivery.send({
+      case 'sms': {
+        const { sendGatedSms } = await import('./index.js');
+        result = await sendGatedSms({
           to: item.payload.to,
           body: item.payload.body,
           personaId: item.personaId,
@@ -236,13 +227,12 @@ async function processDeliveryItem(item: DeliveryQueueItem): Promise<void> {
           outreachId: item.outreachId,
           mediaUrl: item.payload.mediaUrl,
         });
-        if (result.success) {
-          record.externalId = result.messageSid;
-        }
+        if (result.success) record.externalId = result.messageSid;
         break;
-
-      case 'email':
-        result = await emailDelivery.send({
+      }
+      case 'email': {
+        const { sendGatedEmail } = await import('./index.js');
+        result = await sendGatedEmail({
           to: item.payload.to,
           subject: item.payload.subject || 'A message from Ferni',
           body: item.payload.body,
@@ -251,17 +241,13 @@ async function processDeliveryItem(item: DeliveryQueueItem): Promise<void> {
           userId: item.userId,
           outreachId: item.outreachId,
         });
-        if (result.success) {
-          record.externalId = result.messageId;
-        }
+        if (result.success) record.externalId = result.messageId;
         break;
-
+      }
       case 'push':
-        // Use FCM push notifications
         try {
           const { sendPushNotification, isPushNotificationsAvailable } =
             await import('./push-notifications.js');
-
           if (!isPushNotificationsAvailable()) {
             result = { success: false, error: 'Push notifications not configured' };
           } else {

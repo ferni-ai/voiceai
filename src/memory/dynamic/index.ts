@@ -131,6 +131,14 @@ export {
 // FACT_SUBJECT_GUARD: the sweep reads both sides of the call, tagged
 export { factSubjectGuardOn, type CallLine } from './fact-subject.js';
 
+// MEMORY_VALIDITY: dated facts get validAt / invalidAt and nightly past transition (#4664)
+export { memoryValidityOn } from './fact-validity.js';
+export {
+  planPastTransitions,
+  type PastTransition,
+  type ValidityFactRecord,
+} from './fact-validity-transition.js';
+
 // Dependency Injection configuration (services layer injects AsyncEvents)
 export {
   configureAsyncEvents,

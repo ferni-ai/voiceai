@@ -50,7 +50,15 @@ export interface iTunesTrack {
 export interface iTunesSearchResult {
   resultCount: number;
   results: iTunesTrack[];
+  /** Set when iTunes could not be asked (timeout, error, open circuit): no results, but not a not-found. */
+  unavailable?: true;
 }
+
+/** What the caller hears when the catalogue can't be reached, never a "couldn't find" (#4747). */
+export const MUSIC_UNREACHABLE =
+  "Music isn't reachable right now, so I couldn't get to that. Want to try again in a minute?";
+
+const unreachable = (): iTunesSearchResult => ({ resultCount: 0, results: [], unavailable: true });
 
 export interface MusicSearchResult {
   found: boolean;
@@ -69,6 +77,8 @@ export interface MusicSearchResult {
     previewUrl: string;
   }>;
   error?: string;
+  /** The search failed rather than found nothing; error is MUSIC_UNREACHABLE. */
+  unavailable?: true;
 }
 
 // ============================================================================
@@ -90,7 +100,7 @@ export async function searchItunes(query: string, limit = 5): Promise<iTunesSear
       { query: replyForLog(query), circuitState: 'OPEN' },
       '🎵 [DIAG] iTunes circuit breaker is OPEN - skipping request! Music search will fail.'
     );
-    return { resultCount: 0, results: [] };
+    return unreachable();
   }
 
   log.info(
@@ -148,10 +158,10 @@ export async function searchItunes(query: string, limit = 5): Promise<iTunesSear
   } catch (error) {
     if (error instanceof CircuitOpenError) {
       log.debug({ query: replyForLog(query) }, 'iTunes circuit breaker opened');
-      return { resultCount: 0, results: [] };
+      return unreachable();
     }
     log.error({ error, query: replyForLog(query), url: replyForLog(url) }, 'iTunes API exception');
-    return { resultCount: 0, results: [] };
+    return unreachable();
   }
 }
 
@@ -167,13 +177,11 @@ export async function findTrack(query: string): Promise<MusicSearchResult> {
       { query: replyForLog(query), circuitState: 'OPEN' },
       '🎵 [DIAG] iTunes circuit breaker OPEN - returning service unavailable message'
     );
-    return {
-      found: false,
-      error: 'Music search is temporarily having issues. Try again in a few seconds?',
-    };
+    return { found: false, unavailable: true, error: MUSIC_UNREACHABLE };
   }
 
   const results = await searchItunes(query, 5);
+  if (results.unavailable) return { found: false, unavailable: true, error: MUSIC_UNREACHABLE };
 
   if (results.resultCount === 0) {
     return {

@@ -15,7 +15,7 @@ import { loadOrThrow } from './persistence/read-guard.js';
 import { cleanForFirestore } from '../utils/firestore-utils.js';
 import { loadWebPush } from './web-push-loader.js';
 import { claimEndpoint, getEndpointOwner, releaseEndpoint } from './push-endpoint-owners.js';
-import { sendIosPush } from './ios-push.js';
+import { sendNativeAlertPush } from './android-push.js';
 import {
   RITUAL_REMINDER_MESSAGES,
   STREAK_MILESTONE_MESSAGES,
@@ -37,7 +37,7 @@ export type NotificationType =
   | 'family_approval_request'
   | 'general';
 
-export interface PushSubscription {
+interface PushSubscription {
   endpoint: string;
   keys: {
     p256dh: string;
@@ -59,7 +59,7 @@ export interface PushNotificationPayload {
   personaId?: string;
 }
 
-export interface ScheduledNotification {
+interface ScheduledNotification {
   id: string;
   userId: string;
   payload: PushNotificationPayload;
@@ -252,11 +252,10 @@ class PushNotificationsBackendService {
   async sendNotification(userId: string, payload: PushNotificationPayload): Promise<boolean> {
     await this.initialize();
     const userSubs = await this.loadSubscriptions(userId).catch(() => []); // failed read: none
-    // Their iPhone too, over APNs, while IOS_PUSH is on for them (ios-push.ts). Never throws.
-    const iphone = sendIosPush(userId, payload);
+    const native = sendNativeAlertPush(userId, payload);
     if (userSubs.length === 0) {
       getLogger().debug({ userId }, 'No subscriptions for user');
-      return iphone;
+      return native;
     }
 
     const template = NOTIFICATION_TEMPLATES[payload.type] || NOTIFICATION_TEMPLATES.general;
@@ -293,7 +292,7 @@ class PushNotificationsBackendService {
       }
     }
 
-    return (await iphone) || sent;
+    return (await native) || sent;
   }
 
   /**

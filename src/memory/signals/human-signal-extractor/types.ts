@@ -23,11 +23,8 @@ import type {
 // TYPES
 // ============================================================================
 
-export interface ConversationTurn {
-  role: 'user' | 'assistant';
-  content: string;
-  timestamp?: Date;
-}
+import type { ConversationTurn } from '../../../types/conversation-turn.js';
+export type { ConversationTurn };
 
 export interface ExtractionContext {
   userId: string;

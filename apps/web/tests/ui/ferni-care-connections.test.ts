@@ -108,7 +108,7 @@ describe('Ferni Care dashboard: Connected services tab', () => {
     mockApiGet.mockResolvedValue({ ok: true, status: 200, data: { providers: [] } });
     await openConnectionsTab();
     await vi.waitFor(() => expect(document.querySelector('[data-action="open-connections"]')).not.toBeNull());
-    expect(text()).toContain("What We're Connected To");
+    expect(text()).toContain("What we're connected to");
     document.querySelector<HTMLElement>('[data-action="open-connections"]')?.click();
 
     expect(mockOpenEverythingConnected).toHaveBeenCalledTimes(1);

@@ -20,7 +20,7 @@ import type {
   FamilyCheckinSchedule,
   CheckinCallRecord,
   CheckinCallContext,
-} from '../../../services/family/proactive-family-checkin.js';
+} from '../../../services/family/index.js';
 import type { SponsoredIdentity } from '../../../services/identity/sponsored-identity.js';
 
 const log = createLogger({ module: 'FamilyWellbeingContext' });
@@ -73,7 +73,6 @@ export async function buildFamilyCheckinContext(
   log.debug(
     {
       scheduleId: schedule.id,
-      familyMemberName: schedule.familyMemberName,
       recentCallCount: recentCalls.length,
     },
     'Building family check-in context'

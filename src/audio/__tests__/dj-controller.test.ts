@@ -355,4 +355,123 @@ describe('DJController', () => {
       expect(state.isUserSpeaking).toBe(false);
     });
   });
+
+  // ==========================================================================
+  // ALIVE_GUEST_REACTIONS & TRACK BPM TESTS
+  // ==========================================================================
+
+  describe('track BPM exposure (ALIVE_GUEST_REACTIONS)', () => {
+    const trackWithBpm = {
+      name: 'Groove Song',
+      artist: 'Test Artist',
+      duration: 180000,
+      uri: 'spotify:track:groove',
+      bpm: 124,
+    };
+
+    it('preserves strict flag-off parity when ALIVE_GUEST_REACTIONS is off', () => {
+      const offController = new DJController({ ALIVE_GUEST_REACTIONS: 'off' });
+      offController.initialize({ sessionId: 'off-session', personaId: 'ferni', userId: 'u1' });
+      const bpmEvents = vi.fn();
+      const allEvents: string[] = [];
+      offController.on('bpm_changed', bpmEvents);
+      offController.on('*', (ev: { type: string }) => allEvents.push(ev.type));
+
+      offController.dispatch({ type: 'PLAY_TRACK', track: trackWithBpm, isAmbient: false });
+      offController.dispatch({ type: 'PAUSE' });
+      offController.dispatch({ type: 'RESUME' });
+      offController.dispatch({ type: 'STOP' });
+
+      expect(offController.getState().currentBpm).toBeNull();
+      expect(offController.getCurrentBpm()).toBeNull();
+      expect(bpmEvents).not.toHaveBeenCalled();
+      expect(allEvents).not.toContain('bpm_changed');
+    });
+
+    it('exposes bounded BPM (50..180) and clears on ambient, pause, stop, skip, and track end when enabled', () => {
+      const onController = new DJController({ ALIVE_GUEST_REACTIONS: 'on' });
+      onController.initialize({ sessionId: 'on-session', personaId: 'ferni', userId: 'u1' });
+      const bpmHandler = vi.fn();
+      onController.on('bpm_changed', bpmHandler);
+
+      // Valid BPM on non-ambient track
+      onController.dispatch({ type: 'PLAY_TRACK', track: trackWithBpm, isAmbient: false });
+      expect(onController.getState().currentBpm).toBe(124);
+      expect(onController.getCurrentBpm()).toBe(124);
+      expect(bpmHandler).toHaveBeenLastCalledWith(
+        expect.objectContaining({ type: 'bpm_changed', bpm: 124, track: trackWithBpm })
+      );
+
+      // Pause clears BPM; resume restores it
+      onController.dispatch({ type: 'PAUSE' });
+      expect(onController.getCurrentBpm()).toBeNull();
+      expect(bpmHandler).toHaveBeenLastCalledWith(
+        expect.objectContaining({ type: 'bpm_changed', bpm: null, track: null })
+      );
+
+      onController.dispatch({ type: 'RESUME' });
+      expect(onController.getCurrentBpm()).toBe(124);
+
+      // Stop clears BPM
+      onController.dispatch({ type: 'STOP' });
+      expect(onController.getCurrentBpm()).toBeNull();
+
+      // Ambient track always reports null BPM
+      onController.dispatch({ type: 'PLAY_TRACK', track: trackWithBpm, isAmbient: true });
+      expect(onController.getCurrentBpm()).toBeNull();
+
+      // Inclusive boundaries 50 and 180 are accepted
+      onController.dispatch({
+        type: 'PLAY_TRACK',
+        track: { ...trackWithBpm, bpm: 50 },
+        isAmbient: false,
+      });
+      expect(onController.getCurrentBpm()).toBe(50);
+
+      onController.dispatch({
+        type: 'PLAY_TRACK',
+        track: { ...trackWithBpm, bpm: 180 },
+        isAmbient: false,
+      });
+      expect(onController.getCurrentBpm()).toBe(180);
+
+      // Skip clears BPM
+      onController.dispatch({ type: 'SKIP' });
+      expect(onController.getCurrentBpm()).toBeNull();
+
+      // Explicit command bpm override & TRACK_ENDED clears
+      onController.dispatch({ type: 'PLAY_TRACK', track: { name: 'A', artist: 'B' }, bpm: 112 });
+      expect(onController.getCurrentBpm()).toBe(112);
+      onController.dispatch({ type: 'TRACK_ENDED' });
+      expect(onController.getCurrentBpm()).toBeNull();
+    });
+
+    it('rejects garbage BPM values (0, negative, 9999, NaN, Infinity) cleanly as null', () => {
+      const onController = new DJController({ ALIVE_GUEST_REACTIONS: 'on' });
+      onController.initialize({ sessionId: 'bounds-session', personaId: 'ferni', userId: 'u1' });
+      const bpmHandler = vi.fn();
+      onController.on('bpm_changed', bpmHandler);
+
+      const garbage = [
+        0,
+        -40,
+        49.9,
+        180.1,
+        9999,
+        Number.NaN,
+        Number.POSITIVE_INFINITY,
+        Number.NEGATIVE_INFINITY,
+      ];
+      for (const bad of garbage) {
+        onController.dispatch({
+          type: 'PLAY_TRACK',
+          track: { name: 'Bad', artist: 'Bounds', bpm: bad },
+          isAmbient: false,
+        });
+        expect(onController.getCurrentBpm()).toBeNull();
+        expect(onController.getState().currentBpm).toBeNull();
+      }
+      expect(bpmHandler).not.toHaveBeenCalled();
+    });
+  });
 });

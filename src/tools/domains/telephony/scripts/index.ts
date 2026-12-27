@@ -12,6 +12,8 @@ import { restaurantScript } from './restaurant.js';
 import { businessScript } from './business.js';
 import { personalScript } from './personal.js';
 import type { CallScriptTemplate, CallObjective, ResolvedContact } from '../types.js';
+import type { Env } from '../../../../config/env-flag.js';
+import { callTypeStated, classifyCall } from '../call-type.js';
 import { callingPersonaName } from './calling-persona.js';
 
 export {
@@ -30,13 +32,27 @@ export type ScriptType = 'healthcare' | 'restaurant' | 'business' | 'personal';
 /** Marks a script that asks to pass things along; only such a call can decline (pass-along-declined). */
 export const PASS_ALONG_ASK_HEADING = '### Ask before passing it along';
 
+const SCRIPTS: Readonly<Record<ScriptType, CallScriptTemplate>> = {
+  healthcare: healthcareScript,
+  restaurant: restaurantScript,
+  business: businessScript,
+  personal: personalScript,
+};
+
 /**
- * Select the appropriate script based on contact and purpose
+ * Select the appropriate script based on contact and purpose. With
+ * CALL_TYPE_STATED_URGENCY on, the same classifier as the call's type
+ * (call-type.ts classifyCall), so the two never disagree.
  */
 export function selectScript(
   contact: ResolvedContact,
-  purpose: string
+  purpose: string,
+  env: Env = process.env
 ): { script: CallScriptTemplate; type: ScriptType } {
+  if (callTypeStated(env)) {
+    const type = classifyCall(contact, purpose).script;
+    return { script: SCRIPTS[type], type };
+  }
   const relationship = (contact.relationship || '').toLowerCase();
   const purposeLower = purpose.toLowerCase();
 

@@ -47,7 +47,9 @@ export function isAgentParticipant(participant: PresenceParticipant): boolean {
 }
 
 /** The agent already in the room, if any. */
-export function findAgentParticipant(room: PresenceRoom): PresenceParticipant | null {
+export function findAgentParticipant(
+  room: Pick<PresenceRoom, 'remoteParticipants'>
+): PresenceParticipant | null {
   for (const participant of room.remoteParticipants.values()) {
     if (isAgentParticipant(participant)) return participant;
   }

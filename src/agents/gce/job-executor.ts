@@ -13,12 +13,15 @@ import { Room, RoomEvent, TrackKind } from '@livekit/rtc-node';
 import { EventEmitter } from 'node:events';
 
 import { InProcessInferenceExecutor } from '../core/inference-executor.js';
+import { pipelineSpanStitcher } from '../../observability/tracing/pipeline-span-stitcher.js';
 import { traceCallMemory } from '../shared/call-memory-trace.js';
 import { watchCallLoop } from '../shared/loop-watch.js';
 import { watchTimeToFirstWord } from '../shared/time-to-first-word.js';
+import { installLiveKitToolFactory } from '../../tools/adapters/livekit-tool.js';
 import { runFullVoiceAgentEntry } from '../voice-agent-entry/index.js';
 import { emptyRoomGraceMs } from './empty-room-grace.js';
 import { endRoomWithAgent } from './room-ends-with-agent.js';
+import { armSessionFailsafe } from './session-failsafe.js';
 // Work that runs after each call ends (extraction, person model): registered once per process.
 import '../after-call-register.js';
 // The one journal store, for the tools that write it during a call (CALL_JOURNAL).
@@ -37,8 +40,15 @@ import '../voice-agent-entry/family-circle-register.js';
 import '../voice-agent-entry/recent-texts-owner-register.js';
 // A caller's own cohort flags for code that runs after their call (config/person-flag.ts).
 import '../person-flag-register.js';
+// Finished workflows tell their owner (services/owner-reports, DONE_REPORTS).
+import '../../services/outreach/owner-report-register.js';
 // What a caller asks Ferni to remember, written where recall reads it (REMEMBER_TO_RECALL).
 import '../remembered-fact-store-register.js';
+
+// Domain tools build through the tool factory port (tools/ports/tool-factory.ts). Every process
+// that runs a call loads this module (the worker and each job child), so the LiveKit adapter is
+// installed here, once per process.
+installLiveKitToolFactory();
 
 // ============================================================================
 // TYPES
@@ -186,24 +196,21 @@ export async function runJobInProcess(info: JobInfo, log: LogFn): Promise<void> 
 
   // === CONNECTION STABILITY MONITORING ===
 
-  // Maximum session duration failsafe (2 hours) - prevents zombie sessions
-  const MAX_SESSION_DURATION_MS = 2 * 60 * 60 * 1000;
-  const sessionTimeout = setTimeout(() => {
-    if (!shutdown) {
-      log('⏰ Max session duration reached, forcing cleanup', {
-        jobId,
-        maxDurationMs: MAX_SESSION_DURATION_MS,
-      });
-      closeEvent.emit('close', false);
-    }
-  }, MAX_SESSION_DURATION_MS);
-  sessionTimeout.unref();
+  // The last-resort session cap, so no call runs on forever (session-failsafe.ts).
+  const cancelFailsafe = armSessionFailsafe(room, {
+    jobId,
+    running: () => !shutdown,
+    emitClose: () => closeEvent.emit('close', false),
+    endRoom: async () =>
+      endRoomWithAgent(room, { jobId, roomName: info.job.room?.name, ...ending }, log),
+    log,
+  });
 
   // Track disconnection
   room.on(RoomEvent.Disconnected, () => {
     if (!shutdown) {
       log('Room disconnected', { jobId, reconnectCount });
-      clearTimeout(sessionTimeout);
+      cancelFailsafe();
       closeEvent.emit('close', false);
     }
   });
@@ -229,7 +236,7 @@ export async function runJobInProcess(info: JobInfo, log: LogFn): Promise<void> 
         const currentRemaining = room.remoteParticipants?.size ?? 0;
         if (currentRemaining === 0 && !shutdown) {
           log('🚪 Room still empty after grace period, closing session', { jobId });
-          clearTimeout(sessionTimeout);
+          cancelFailsafe();
           closeEvent.emit('close', true, 'all_participants_left');
         }
       }, graceMs);
@@ -304,6 +311,7 @@ export async function runJobInProcess(info: JobInfo, log: LogFn): Promise<void> 
   const onConnect = () => {
     connected = true;
     ttfw.agentJoined();
+    pipelineSpanStitcher.markLivekitIngest(jobId);
     log('Room connected', { jobId });
   };
 
@@ -340,17 +348,19 @@ export async function runJobInProcess(info: JobInfo, log: LogFn): Promise<void> 
       }
     }, 10000);
 
-    await runWithJobContextAsync(ctx, async () => {
-      try {
-        await runFullVoiceAgentEntry(ctx);
-      } catch (sessionError) {
-        log('Session error', { jobId, error: String(sessionError) });
-        ending.sessionFailed = true;
-        throw sessionError;
-      } finally {
-        clearTimeout(unconnectedTimeout);
-      }
-    });
+    await pipelineSpanStitcher.runWithCall(jobId, () =>
+      runWithJobContextAsync(ctx, async () => {
+        try {
+          await runFullVoiceAgentEntry(ctx);
+        } catch (sessionError) {
+          log('Session error', { jobId, error: String(sessionError) });
+          ending.sessionFailed = true;
+          throw sessionError;
+        } finally {
+          clearTimeout(unconnectedTimeout);
+        }
+      })
+    );
 
     // Wait for graceful close
     await new Promise<void>((resolve) => {
@@ -396,8 +406,9 @@ export async function runJobInProcess(info: JobInfo, log: LogFn): Promise<void> 
   } finally {
     finishLoopWatch();
     ttfw.finish();
+    pipelineSpanStitcher.endCall(jobId);
     runningContexts.delete(jobId);
-    clearTimeout(sessionTimeout);
+    cancelFailsafe();
     if (emptyRoomTimer) clearTimeout(emptyRoomTimer);
     // ROOM_ENDS_WITH_AGENT, while the agent still sees who is in the room.
     await endRoomWithAgent(ctx.room, { jobId, roomName: info.job.room?.name, ...ending }, log);

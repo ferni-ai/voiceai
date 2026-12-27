@@ -220,12 +220,15 @@ describe('canon calls hold in every file of the bundle', () => {
   ];
 
   /** Ferni's silence lines outside the bundle, which the live silence path speaks. */
-  const FERNI_EXTRA = ['meaningful-silence.ts', 'meaningful-silence/content.ts'].map(
-    (f): [string, string] => [f, readFileSync(join(BUNDLES, '..', f), 'utf8')]
-  );
+  const FERNI_EXTRA = [
+    'meaningful-silence.ts',
+    'meaningful-silence-lines.ts',
+    'meaningful-silence/content.ts',
+  ].map((f): [string, string] => [f, readFileSync(join(BUNDLES, '..', f), 'utf8')]);
 
   it.each(CONFLICTS)('%s: %s is said nowhere (%s)', (bundle, claim) => {
-    const files = bundle === 'ferni' ? [...bundleFiles(bundle), ...FERNI_EXTRA] : bundleFiles(bundle);
+    const files =
+      bundle === 'ferni' ? [...bundleFiles(bundle), ...FERNI_EXTRA] : bundleFiles(bundle);
     const hits = files.flatMap(([file, text]) =>
       text
         .split('\n')

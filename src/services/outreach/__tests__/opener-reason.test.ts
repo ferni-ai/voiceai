@@ -322,7 +322,6 @@ describe('the AMD first-reply rule', () => {
       objective: 'deliver_message',
       purpose: 'tell her thanks for breakfast',
       script: '',
-      complianceScript: '',
       mustConfirm: [],
       mustNotDo: [],
       informationToGather: [],
@@ -369,7 +368,6 @@ describe('the AMD first-reply rule', () => {
       objective: 'general',
       purpose: 'tell her thanks for breakfast',
       script: '',
-      complianceScript: '',
       mustConfirm: [],
       mustNotDo: [],
       informationToGather: [],
@@ -433,7 +431,6 @@ describe('the mid-call voicemail rule', () => {
       // The script carries the purpose for a live listener, as the script builder writes it
       script:
         '### Your Objective\nSam asked me to pass along a message. tell her thanks for breakfast.',
-      complianceScript: '',
       mustConfirm: [],
       mustNotDo: [],
       informationToGather: [],

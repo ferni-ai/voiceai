@@ -12,8 +12,10 @@
  * @module services/outreach/proactive-channels/outreach-text
  */
 
+import type { Env } from '../../../config/env-flag.js';
 import { callLLM } from '../../llm-utils.js';
 import { createLogger } from '../../../utils/safe-logger.js';
+import { compileOutreachMessage, isOutreachVoiceCompilerOn } from '../outreach-voice-compiler.js';
 import type { ProactiveChannel, ProactiveTrigger } from './types.js';
 
 const log = createLogger({ module: 'ProactiveText' });
@@ -38,6 +40,10 @@ export interface TextInput {
   channel: ProactiveChannel;
   /** The last check-in text they got; never sent again back to back. */
   lastText?: string;
+  /** Recent sent texts (up to last 5) used by OutreachVoiceCompiler to vary openers. */
+  recentTexts?: readonly string[];
+  personaId?: string;
+  env?: Env;
   /** Turns the fallback lines (e.g. how many check-ins are in the log). */
   rotation: number;
 }
@@ -84,11 +90,35 @@ function fallback(input: TextInput): { text: string; source: TextSource } {
   return { text: FALLBACK_LINES[0], source: 'fallback' };
 }
 
+function finalizeOutreachText(
+  result: { text: string; source: TextSource },
+  input: TextInput
+): { text: string; source: TextSource } {
+  if (!isOutreachVoiceCompilerOn(input.env)) return result;
+  const compileChannel = input.channel === 'voice_call' ? 'voicemail' : input.channel;
+  const recentSentTexts =
+    input.recentTexts && input.recentTexts.length > 0
+      ? input.recentTexts
+      : input.lastText
+        ? [input.lastText]
+        : [];
+  const compiled = compileOutreachMessage({
+    personaId: input.personaId ?? 'ferni',
+    channel: compileChannel,
+    surface: 'proactive-channels',
+    draft: result.text,
+    recentSentTexts,
+  });
+  return { text: compiled.text, source: result.source };
+}
+
 export async function writeOutreachText(
   input: TextInput
 ): Promise<{ text: string; source: TextSource }> {
   // The model sees only the reason, so it would lose a planned question's timing.
-  if (input.trigger.finalText) return { text: input.trigger.text, source: 'template' };
+  if (input.trigger.finalText) {
+    return finalizeOutreachText({ text: input.trigger.text, source: 'template' }, input);
+  }
   try {
     const raw = await callLLM(promptFor(input), {
       maxTokens: 120,
@@ -96,7 +126,7 @@ export async function writeOutreachText(
       timeout: 8000,
     });
     const text = acceptable(raw, input.lastText);
-    if (text) return { text, source: 'llm' };
+    if (text) return finalizeOutreachText({ text, source: 'llm' }, input);
     log.info(
       { kind: input.trigger.kind },
       'Generated check-in text not usable; using a prepared line'
@@ -104,5 +134,5 @@ export async function writeOutreachText(
   } catch (error) {
     log.warn({ error: String(error) }, 'Check-in text generation failed');
   }
-  return fallback(input);
+  return finalizeOutreachText(fallback(input), input);
 }

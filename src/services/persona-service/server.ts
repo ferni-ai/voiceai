@@ -14,6 +14,7 @@ import '../../utils/log-redaction-install.js'; // mask phone numbers in all logs
 import '../../personas/roster/index.js'; // and consented clones' voice ids
 import express from 'express';
 import { getLogger } from '../../utils/safe-logger.js';
+import { errorFields } from '../../utils/error-class.js';
 import { AgentRegistry } from '../../personas/registry/unified-registry.js';
 
 const log = getLogger().child({ module: 'persona-service' });
@@ -107,7 +108,7 @@ app.post('/ferni.personas.v1.PersonaService/GetSystemPrompt', async (req, res) =
       }
     } catch (bundleError) {
       log.warn(
-        { personaId: request.personaId, error: String(bundleError) },
+        { personaId: request.personaId, ...errorFields(bundleError) },
         'Bundle load failed, using defaults'
       );
     }
@@ -124,7 +125,10 @@ app.post('/ferni.personas.v1.PersonaService/GetSystemPrompt', async (req, res) =
     res.json(response);
   } catch (error) {
     const err = error instanceof Error ? error : new Error(String(error));
-    log.error({ personaId: request.personaId, error: err.message }, 'Failed to get system prompt');
+    log.error(
+      { personaId: request.personaId, ...errorFields(error) },
+      'Failed to get system prompt'
+    );
     res.status(500).json({ error: err.message });
   }
 });
@@ -152,7 +156,7 @@ app.post('/ferni.personas.v1.PersonaService/GetPersona', async (req, res) => {
     res.json(response);
   } catch (error) {
     const err = error instanceof Error ? error : new Error(String(error));
-    log.error({ personaId: request.personaId, error: err.message }, 'Failed to get persona');
+    log.error({ personaId: request.personaId, ...errorFields(error) }, 'Failed to get persona');
     res.status(500).json({ error: err.message });
   }
 });
@@ -177,7 +181,7 @@ app.post('/ferni.personas.v1.PersonaService/ListPersonas', async (req, res) => {
     res.json(response);
   } catch (error) {
     const err = error instanceof Error ? error : new Error(String(error));
-    log.error({ error: err.message }, 'Failed to list personas');
+    log.error(errorFields(error), 'Failed to list personas');
     res.status(500).json({ error: err.message });
   }
 });
@@ -213,6 +217,6 @@ async function main() {
 }
 
 main().catch((error) => {
-  log.error({ error: String(error) }, 'Failed to start persona service');
+  log.error(errorFields(error), 'Failed to start persona service');
   process.exit(1);
 });

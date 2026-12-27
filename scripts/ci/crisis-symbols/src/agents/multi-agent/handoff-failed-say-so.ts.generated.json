@@ -1,0 +1,5 @@
+{
+  "exported": ["handoffFailedSaySo", "sayHandoffFailed"],
+  "screened": ["handoffFailedSaySo", "sayHandoffFailed"],
+  "previouslyScreened": ["handoffFailedSaySo", "sayHandoffFailed"]
+}

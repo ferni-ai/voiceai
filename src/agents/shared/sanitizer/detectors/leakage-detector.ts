@@ -14,6 +14,7 @@
  */
 
 import { createLogger } from '../../../../utils/safe-logger.js';
+import { matchesAnyPattern } from '../../../../utils/text-sanitization.js';
 import {
   buildToolNameAutomaton,
   extractFunctionCalls,
@@ -894,10 +895,8 @@ export function stripInstructionBlocks(text: string): string {
   return result;
 }
 
-/**
- * Check if text contains instruction blocks that should be stripped.
- */
+/** Check if text contains instruction blocks that should be stripped. */
 export function containsInstructionBlocks(text: string): boolean {
   if (!text) return false;
-  return INSTRUCTION_BLOCK_STRIP_PATTERNS.some((pattern) => pattern.test(text));
+  return matchesAnyPattern(INSTRUCTION_BLOCK_STRIP_PATTERNS, text);
 }

@@ -81,14 +81,16 @@ function dayOf(t: number, tz: string): string {
 const daysBetween = (from: string, to: string): number =>
   Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
 
-/** "Oct 9", with the year when it isn't this year's. */
+/** "Oct 9", with the year when it isn't this year's; a year before 1 AD with its era ("501 BC"). */
 function shortDate(iso: string, now: number, tz: string): string | null {
   const t = Date.parse(iso);
   if (Number.isNaN(t)) return null;
   const said = wallTimeIn(new Date(t), tz);
   const thisYear = Number.isFinite(now) ? wallTimeIn(new Date(now), tz).year : Number.NaN;
   const monthDay = `${MONTHS[said.month - 1]} ${said.day}`;
-  return said.year === thisYear ? monthDay : `${monthDay}, ${said.year}`;
+  if (said.year === thisYear) return monthDay;
+  // wallTimeIn counts years before 1 astronomically (1 BC is year 0), which was said as "-500"
+  return said.year >= 1 ? `${monthDay}, ${said.year}` : `${monthDay}, ${1 - said.year} BC`;
 }
 
 /** A YYYY-MM-DD day as "Thu Oct 15" (it is already the caller's calendar day). */

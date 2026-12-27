@@ -29,9 +29,10 @@ final class CallLifecycleTests: XCTestCase {
     private var room = CallSessionTests.FakeRoom()
     private let audio = CallSessionTests.FakeAudio()
 
-    /// `audioStart`: long by default, so only the audio-start tests ever see
-    /// the watchdog, however slow the runner.
-    private func session(agentTimeout: Duration = .milliseconds(200), audioStart: Duration = .seconds(60)) -> CallSession {
+    /// Both `agentTimeout` and `audioStart` are generous by default, so loaded
+    /// CI runners never trip a watchdog on unrelated lifecycle tests; tests
+    /// covering timeout failures pass explicit short values.
+    private func session(agentTimeout: Duration = .seconds(5), audioStart: Duration = .seconds(60)) -> CallSession {
         let room = room
         return CallSession(
             fetchToken: { _ in CallToken(token: "t", url: "wss://x", room: "r", agentDispatched: true) },
@@ -46,7 +47,7 @@ final class CallLifecycleTests: XCTestCase {
     }
 
     private func until(_ condition: @autoclosure () -> Bool, file: StaticString = #filePath, line: UInt = #line) async {
-        let deadline = ContinuousClock.now + .seconds(2)
+        let deadline = ContinuousClock.now + .seconds(5)
         while !condition(), ContinuousClock.now < deadline { try? await Task.sleep(for: .milliseconds(10)) }
         XCTAssertTrue(condition(), "timed out", file: file, line: line)
     }
@@ -110,7 +111,7 @@ final class CallLifecycleTests: XCTestCase {
 
     func testAFailedCallIsReportedFailed() async {
         room = CallSessionTests.FakeRoom(agentOnConnect: nil)
-        let call = session()
+        let call = session(agentTimeout: .milliseconds(200))
         call.start()
         await until(call.phase == .failed(.ferniDidNotJoin))
         await until(lifecycle.log.last == "failed")

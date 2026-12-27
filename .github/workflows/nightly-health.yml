@@ -18,23 +18,36 @@ on:
       - Memory Recall Gate
       - BTH Capability Benchmarks
       - AI Automation Suite
-      - CI
       - Build Native Apps
       - Secret Scan (main)
+      # The nightly crisis read targets (#4650) and the model evals' drift check.
+      - Eval Gate
       # The monitors themselves: when one dies, nothing else reports it.
       - Required Check Backfill
       - CI Health
     types: [completed]
+    # Schedule runs and main pushes both run on main; filtering here stops PR
+    # and merge_group completions from emitting thousands of skipped runs.
+    branches: [main]
+  # Daily visibility check for PR-triggered workflows (blog-approval.yml) whose
+  # head_branch is a feature branch and therefore outside workflow_run branches: [main].
+  schedule:
+    - cron: '0 13 * * *'
+  workflow_dispatch:
 
 permissions:
   actions: read
   contents: read
   issues: write
 
+concurrency:
+  group: nightly-health-${{ github.event.workflow_run.name || github.event_name }}
+  cancel-in-progress: false
+
 jobs:
   report:
     name: Report scheduled failure
-    if: github.event.workflow_run.event == 'schedule' && contains(fromJSON('["failure", "timed_out", "startup_failure"]'), github.event.workflow_run.conclusion)
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.event == 'schedule' && contains(fromJSON('["failure", "timed_out", "startup_failure"]'), github.event.workflow_run.conclusion)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -51,6 +64,7 @@ jobs:
   report-main:
     name: Report failed push to main
     if: >-
+      github.event_name == 'workflow_run' &&
       contains(fromJSON('["CI", "Build Native Apps"]'), github.event.workflow_run.name) &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_branch == 'main' &&
@@ -67,3 +81,32 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.event.workflow_run.id }}
         run: scripts/ci/nightly-failure.sh
+
+  report-blog-approval:
+    name: Report Blog Approval failures
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci
+      - name: Check recent Blog Approval runs for failures or startup failures
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          since=$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ)
+          bad_id=$(gh api "repos/$REPO/actions/workflows/blog-approval.yml/runs?per_page=20" | \
+            jq -r --arg since "$since" '
+              [.workflow_runs[]
+                | select(.created_at >= $since)
+                | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "startup_failure")
+              ][0].id // empty')
+          if [ -z "$bad_id" ]; then
+            echo "Blog Approval: no failures or startup_failures in the last 24h"
+            exit 0
+          fi
+          RUN_ID="$bad_id" scripts/ci/nightly-failure.sh

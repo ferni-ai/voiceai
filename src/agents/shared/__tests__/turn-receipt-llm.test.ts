@@ -2,9 +2,18 @@
  * TURN_RECEIPT reports the llm_metrics of the request that produced the reply,
  * not the first one of the turn (a dropped preemptive request or a warm).
  */
-import { describe, expect, it } from 'vitest';
+import { EventEmitter } from 'node:events';
+import { llm } from '@livekit/agents';
+import { describe, expect, it, vi } from 'vitest';
+import { attachExplicitContextCache } from '../../model-provider/explicit-cache-llm.js';
+import { ExplicitContextCacheRegistry } from '../../model-provider/explicit-cache-registry.js';
 import { TurnReceiptRecorder, type TurnReceipt } from '../turn-receipt.js';
-import { replyMetric, thoughtTokens } from '../turn-receipt-llm.js';
+import {
+  explicitCacheField,
+  replyMetric,
+  thoughtTokens,
+  tokensField,
+} from '../turn-receipt-llm.js';
 import type { LlmMetric } from '../turn-metrics.js';
 
 const metric = (o: Partial<LlmMetric>): LlmMetric => ({
@@ -171,5 +180,79 @@ describe('replyMetric / thoughtTokens', () => {
     expect(thoughtTokens(metric({ reasoningTokens: 12, totalTokens: 14_100 }))).toBe(12);
     expect(thoughtTokens(metric({ reasoningTokens: 0, totalTokens: 14_100 }))).toBe(70);
     expect(thoughtTokens(metric({}))).toBeNull();
+  });
+
+  it('computes cacheHitRatio cleanly and exposes explicit KV cache telemetry on TURN_RECEIPT with zero PII', async () => {
+    expect(
+      tokensField(metric({ promptTokens: 10_000, promptCachedTokens: 8_500 }))?.cacheHitRatio
+    ).toBe(0.85);
+    expect(
+      tokensField(metric({ promptTokens: 0, promptCachedTokens: 0 }))?.cacheHitRatio
+    ).toBeNull();
+    expect(explicitCacheField(null, metric({}))).toBeNull();
+
+    let clock = 5_000_000;
+    const registry = new ExplicitContextCacheRegistry({ now: () => clock });
+    const fakeLlm = attachExplicitContextCache(
+      Object.assign(new EventEmitter(), { chat: (_opts: Record<string, unknown>) => ({}) }),
+      {
+        model: 'gemini-3.5-flash',
+        location: 'global',
+        env: { LLM_CONTEXT_CACHE: 'on' },
+        minStaticChars: 100,
+        now: () => clock,
+        registry,
+        createCache: vi.fn(async () => ({
+          name: 'projects/johnb-2025/locations/global/cachedContents/receipt-cache-1',
+          expireTimeMs: clock + 45 * 60_000,
+        })),
+      }
+    );
+    const piiPrompt = `${'You are Ferni, a warm and grounded voice companion. '.repeat(12)}\n\n## Who You Are Talking To\nCaller: Jane Doe (jane@example.com, 555-867-5309).`;
+    const runTurn = (said: string, cached: number, emit404 = false): TurnReceipt => {
+      const t = recorder();
+      const ctx = new llm.ChatContext();
+      ctx.addMessage({ role: 'system', content: piiPrompt });
+      ctx.addMessage({ role: 'user', content: said });
+      t.rec.onRequest(ctx, 10);
+      fakeLlm.chat({ chatCtx: ctx });
+      if (emit404) {
+        fakeLlm.emit('error', { type: 'llm_error', error: new Error('404 NOT_FOUND: expired') });
+      }
+      t.rec.onMetric({ ...metric({ promptTokens: 10_000, promptCachedTokens: cached }) });
+      return t.end();
+    };
+
+    const r1 = runTurn('Hi Ferni', 0);
+    expect(r1.tokens?.cacheHitRatio).toBe(0);
+    expect(r1.explicitCache).toMatchObject({
+      outcome: 'miss_creating',
+      resourceAgeMs: null,
+      cacheHitRatio: 0,
+    });
+    expect(r1.explicitCache?.prefixHashPrefix).toMatch(/^[0-9a-f]{12}$/);
+
+    await Promise.resolve();
+    await Promise.resolve();
+    clock += 9_250;
+    const r2 = runTurn('Tell me more', 8_750);
+    expect(r2.tokens?.cacheHitRatio).toBe(0.875);
+    expect(r2.explicitCache).toEqual({
+      outcome: 'hit',
+      prefixHashPrefix: r1.explicitCache?.prefixHashPrefix,
+      resourceAgeMs: 9_250,
+      cacheHitRatio: 0.875,
+    });
+    for (const pii of ['Jane Doe', 'jane@example.com', '555-867-5309']) {
+      expect(JSON.stringify([r1.explicitCache, r2.explicitCache])).not.toContain(pii);
+    }
+
+    const r3 = runTurn('Still there?', 0, true);
+    expect(r3.explicitCache).toMatchObject({
+      outcome: 'error',
+      prefixHashPrefix: r1.explicitCache?.prefixHashPrefix,
+      resourceAgeMs: null,
+      cacheHitRatio: 0,
+    });
   });
 });

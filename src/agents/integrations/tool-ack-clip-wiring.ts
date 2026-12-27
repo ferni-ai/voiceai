@@ -26,6 +26,7 @@ import { noteOpeningSound, openingSoundThisTurn, trackTurnSounds } from './openi
 import { presenceSilenceIsHeavy, sessionIsGrave } from './presence-heavy.js';
 import { musicPlaying } from './slow-turn-wiring.js';
 import { attachToolAckClip } from './tool-ack-clip.js';
+import { holdingLineFor, toolHoldingLineOn, watchToolRunTimes } from './tool-holding-line.js';
 
 const FERNI_IDS: ReadonlySet<string> = new Set(['ferni', 'jack-b', 'coach', 'life-coach']);
 
@@ -81,7 +82,10 @@ export function attachToolAckClipToCall(
     clipVoiceIsOwn(personaId(), asSessionVoice(userData()?.sessionVoice))
       ? getCachedAudioForPersona(text, personaId())
       : null;
-  return attachToolAckClip(events, {
+  // TOOL_HOLDING_LINE: time the call's tools, and hold for an uncovered slow one.
+  const holding = toolHoldingLineOn();
+  const stopTiming = holding ? watchToolRunTimes(events) : () => {};
+  const detach = attachToolAckClip(events, {
     onToolStarted: (listener) => onToolStarted(events, listener),
     asked: (words) => askedForTool(words),
     clipReady: (text) => clip(text) !== null,
@@ -103,5 +107,10 @@ export function attachToolAckClipToCall(
       noteOpeningSound(session, 'tool');
       noteTurnOpened(sessionId); // LAUGH_CAP: the answer does not open with a laugh too
     },
+    holds: holding ? (tool, words) => holdingLineFor(tool, words) : undefined,
   });
+  return () => {
+    detach();
+    stopTiming();
+  };
 }

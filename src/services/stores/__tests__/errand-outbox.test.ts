@@ -7,12 +7,7 @@ import {
   type NewErrand,
   type OutboxEffect,
 } from '../../errands/index.js';
-import {
-  SAFE_TO_REPEAT,
-  createEffectOutbox,
-  firestoreEffectOutbox,
-  toOutbox,
-} from '../errand-outbox.js';
+import { firestoreEffectOutbox } from '../errand-outbox.js';
 import { createErrandStore } from '../errand-store.js';
 import { fakeFirestore } from './fake-firestore.js';
 
@@ -51,7 +46,8 @@ async function queued(effects: Effect[]) {
   const fake = fakeFirestore();
   const makeId = (): string => `id${String(++ids).padStart(4, '0')}`;
   const store = createErrandStore(fake.db, makeId);
-  const outbox = createEffectOutbox(fake.db, makeId);
+  const outbox = firestoreEffectOutbox({ ERRANDS: 'on' }, { db: fake.db, makeId });
+  if (!outbox) throw new Error('expected outbox');
   const created = await store.create(newErrand, NOW, 1);
   const e: Errand = {
     ...created,
@@ -198,7 +194,6 @@ describe('effect outbox and leases', () => {
   });
 
   it('only a lookup may be re-run blind; every other kind comes back for a provider check', async () => {
-    expect([...SAFE_TO_REPEAT]).toEqual(['lookup_line_type']);
     for (const kind of Object.keys(RETRY_POLICY) as EffectKind[]) {
       const f = { kind, placeId: 'p1', idemKey: `e1:${kind}:p1:1`, retry: RETRY_POLICY[kind] };
       const { outbox } = await queued([f as unknown as Effect]);
@@ -206,7 +201,7 @@ describe('effect outbox and leases', () => {
       const again = await outbox.claimEffect(later(7 * MIN), 5 * MIN);
       expect([kind, again.type]).toEqual([
         kind,
-        SAFE_TO_REPEAT.has(kind) ? 'claimed' : 'needs_provider_check',
+        kind === 'lookup_line_type' ? 'claimed' : 'needs_provider_check',
       ]);
     }
   });
@@ -290,12 +285,7 @@ describe('the claim reads the errand back', () => {
   });
 });
 
-describe('toOutbox and the flag', () => {
-  it('drops a document that is not an outbox entry', () => {
-    expect(toOutbox(null)).toBeNull();
-    expect(toOutbox({ idemKey: 'k', status: 'pending', kind: 'mystery' })).toBeNull();
-  });
-
+describe('flag gate', () => {
   it('there is no outbox while ERRANDS is off, and one when it is on', () => {
     expect(firestoreEffectOutbox({})).toBeNull();
     expect(firestoreEffectOutbox({ ERRANDS: 'on' })).not.toBeNull();

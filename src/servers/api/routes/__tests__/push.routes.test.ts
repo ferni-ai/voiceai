@@ -44,8 +44,11 @@ vi.mock('../../../../api/auth-middleware.js', () => ({
   rateLimit: vi.fn(() => false),
 }));
 
+import { requireAdmin } from '../../../../api/auth-middleware.js';
 import { handlePushRoutes } from '../push.js';
-import PushNotificationsBackendService from '../../../../services/push-notifications.js';
+import PushNotificationsBackendService, {
+  getPushNotificationsService,
+} from '../../../../services/push-notifications.js';
 
 const SUBSCRIPTION = {
   endpoint: 'https://fcm.googleapis.com/fcm/send/abc123',
@@ -347,5 +350,29 @@ describe('push subscribe → sender lookup', () => {
       expect(await sender.sendNotification('bob', NOTE)).toBe(true);
       expect(delivered).toEqual([SUBSCRIPTION.endpoint]);
     });
+  });
+
+  describe('POST /api/push/send', () => {
+    it.each([undefined, '', '   ', 'anonymous', 'default', 'unknown'])(
+      'rejects missing or placeholder userId (%j) with 400 and never sends',
+      async (badUserId) => {
+        vi.mocked(requireAdmin).mockResolvedValueOnce({
+          userId: 'admin-1',
+          isAdmin: true,
+        } as never);
+        const sendSpy = vi.spyOn(getPushNotificationsService(), 'sendNotification');
+        const res = response();
+
+        await handlePushRoutes(
+          post('/api/push/send', { userId: badUserId, title: 'Hi', body: 'Test' }, {}),
+          res,
+          '/api/push/send'
+        );
+
+        expect(res.statusCode).toBe(400);
+        expect(sendSpy).not.toHaveBeenCalled();
+        sendSpy.mockRestore();
+      }
+    );
   });
 });

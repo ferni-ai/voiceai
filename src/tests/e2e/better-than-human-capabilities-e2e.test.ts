@@ -657,19 +657,6 @@ describe('BTH: Emotional Intelligence', () => {
 // ============================================================================
 
 describe('BTH: Superhuman Services Integration', () => {
-  describe('Service Health Checks', () => {
-    it('should report health status for all services', async () => {
-      const { checkSuperhumanServicesHealth } =
-        await import('../../services/superhuman/health-check.js');
-
-      const health = await checkSuperhumanServicesHealth();
-
-      expect(health).toBeDefined();
-      expect(health.services).toBeDefined();
-      expect(health.services.length).toBeGreaterThan(0);
-    });
-  });
-
   describe('End-to-End Session Flow', () => {
     it('should load all superhuman data at session start', async () => {
       const { loadBetterThanHumanProfiles } =

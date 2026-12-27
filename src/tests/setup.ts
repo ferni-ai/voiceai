@@ -1,6 +1,7 @@
 import { beforeAll, afterAll, beforeEach, afterEach, expect, vi } from 'vitest';
 import * as dotenv from 'dotenv';
 import { initializeLogger } from '@livekit/agents';
+import { installLiveKitToolFactory } from '../tools/adapters/livekit-tool.js';
 import {
   guardRealFirestore,
   isolateGcpCredentials,
@@ -13,6 +14,8 @@ import {
   guardClient,
   resetOutboundGuard,
 } from './outbound-guard.js';
+
+installLiveKitToolFactory();
 
 // Load test environment variables
 dotenv.config({ path: '.env.test', quiet: true });
@@ -72,7 +75,8 @@ process.env.LLM_DYNAMIC_CONTENT_ENABLED = 'false';
 // ============================================================================
 // Many services import getFirestoreDb from various paths. The superhuman services
 // use a re-export from src/services/superhuman/firestore-utils.ts which re-exports
-// from src/utils/firestore-utils.js. We mock the canonical location globally.
+// from src/utils/firestore-utils.js. We mock only the canonical location: the real
+// re-export then hands out this mock (or a test's own utils mock), as in production.
 
 // Create mock Firestore collection/doc structure
 const createMockFirestore = () => {
@@ -369,33 +373,6 @@ vi.mock('firebase-admin/app', () => ({
   ]),
   cert: vi.fn(),
   applicationDefault: vi.fn(),
-}));
-
-// Mock the superhuman re-export location
-vi.mock('../services/superhuman/firestore-utils.js', () => ({
-  getFirestoreDb: vi.fn(() => mockFirestoreDb),
-  cleanForFirestore: vi.fn((obj: unknown) => cleanForFirestoreImpl(obj)),
-  removeUndefined: vi.fn((obj: unknown) => removeUndefinedImpl(obj as object)),
-  deepRemoveUndefined: vi.fn((obj: unknown) => cleanForFirestoreImpl(obj)),
-  recordDegradation: vi.fn(),
-  getFirestoreHealth: vi.fn(() => ({
-    dbAvailable: true,
-    initialized: true,
-    initializationError: null,
-    degradationCount: 0,
-    recentDegradations: [],
-    lastDegradationAt: null,
-  })),
-  getSuperhmanHealth: vi.fn(() => ({
-    dbAvailable: true,
-    initialized: true,
-    initializationError: null,
-    degradationCount: 0,
-    recentDegradations: [],
-    lastDegradationAt: null,
-  })),
-  resetFirestoreInstance: vi.fn(),
-  SUPERHUMAN_SERVICES: [],
 }));
 
 // Global test setup

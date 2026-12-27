@@ -1,4 +1,5 @@
 import FerniKit
+import Foundation
 import XCTest
 @testable import Ferni
 
@@ -9,5 +10,31 @@ final class TeamRowTests: XCTestCase {
         XCTAssertEqual(TeamRowModel.shown(unlocked: ["ferni"]).map(\.id), [])
         XCTAssertEqual(TeamRowModel.shown(unlocked: ["ferni", "maya", "peter"]).map(\.id), ["ferni", "maya", "peter"])
         XCTAssertFalse(TeamRowModel.shown(unlocked: ["ferni", "maya"]).contains { $0.id == "nayan" })
+    }
+
+    @MainActor
+    func testCompanionShellDefaultsOffAndPreservesOnePointZeroSidebar() {
+        XCTAssertEqual(
+            Bundle.main.object(forInfoDictionaryKey: CompanionShellFlag.infoKey) as? String,
+            "NO",
+            "IOS_COMPANION_SHELL must default to NO in Info.plist"
+        )
+        XCTAssertFalse(CompanionShellFlag.isOn())
+        XCTAssertEqual(
+            RootView.Section.visible(companionShell: false),
+            [.talk, .team, .remembers, .settings]
+        )
+        XCTAssertEqual(
+            RootView.Section.visible(companionShell: true),
+            [.yourWorld, .talk, .ourStory, .team, .remembers, .settings]
+        )
+        XCTAssertEqual(
+            RootView.Section.visible(companionShell: true, inCall: true, hadCrisis: false),
+            [.talk, .team, .remembers, .settings]
+        )
+        XCTAssertEqual(
+            RootView.Section.visible(companionShell: true, inCall: false, hadCrisis: true),
+            [.talk, .team, .remembers, .settings]
+        )
     }
 }

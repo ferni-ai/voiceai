@@ -15,6 +15,7 @@ import {
 } from '../personas/same-turn-tools.js';
 import type { FallbackLogger } from '../../utils/safe-logger.js';
 import { agentOnCall } from '../multi-agent/persona-swap.js';
+import { calledToolsListener, calledToolsStayEnabled } from '../personas/called-tools-stay.js';
 import { applyAfterReplyStarts, updateAgentTools } from '../shared/tool-updater.js';
 import type { UserData } from '../shared/types.js';
 
@@ -126,11 +127,20 @@ export function wireCallToolLoader(
   dynamicToolLoader: Parameters<typeof giveLoadedDomainsToNewAgents>[2] & SameTurnLoader,
   toolUpdaterLog: FallbackLogger
 ): () => void {
+  const stop: Array<() => void> = [];
   if (sameTurnToolsEnabled()) {
     registerSameTurnLoader(session, dynamicToolLoader);
     preloadTopicDomains().catch((error: unknown) =>
       toolUpdaterLog.warn({ error: String(error) }, 'Could not preload the topic domains')
     );
+    // TOOLS_CALLED_STAY: a topic tool the model called stays on the agent, and so its result
+    // stays in the history (personas/called-tools-stay.ts).
+    if (calledToolsStayEnabled()) {
+      const onExecuted = calledToolsListener(session);
+      session.on(voice.AgentSessionEventTypes.FunctionToolsExecuted, onExecuted);
+      stop.push(() => session.off(voice.AgentSessionEventTypes.FunctionToolsExecuted, onExecuted));
+    }
   }
-  return giveLoadedDomainsToNewAgents(session, firstAgent, dynamicToolLoader, toolUpdaterLog);
+  stop.push(giveLoadedDomainsToNewAgents(session, firstAgent, dynamicToolLoader, toolUpdaterLog));
+  return () => stop.forEach((fn) => fn());
 }

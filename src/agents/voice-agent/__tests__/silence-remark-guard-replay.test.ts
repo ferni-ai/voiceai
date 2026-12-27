@@ -1,5 +1,5 @@
 /**
- * Replay of Seth's prod call 2026-10-12 (AJ_4NnxgzjEHHX8) through the real
+ * Replay of a prod call through the real
  * session-state handler and the real silence blockers. Each step is one quiet
  * spell after a caller turn, with whether his music was playing and what the
  * model proposed into that silence on the call. The mocked safeGenerateReply

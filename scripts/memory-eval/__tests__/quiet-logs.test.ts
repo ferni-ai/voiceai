@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { quietLogsOnRealCalls } from '../quiet-logs.js';
 
@@ -20,10 +22,10 @@ describe('what fastCapture logs of a turn', () => {
     vi.restoreAllMocks();
   });
 
-  /** Everything written to stdout and stderr while one turn is captured, with a fresh logger. */
-  async function consoleOfOneTurn(argv: string[]): Promise<string> {
+  /** Everything written to stdout and stderr while one turn is captured, after `quiet` runs. */
+  async function consoleOfOneTurn(quiet: () => unknown): Promise<string> {
     delete process.env.LOG_LEVEL;
-    quietLogsOnRealCalls(argv, process.env);
+    await quiet();
     // The test setup mocks the logger; the real one is what a run would use.
     vi.doUnmock('../../../src/utils/safe-logger.js');
     vi.resetModules();
@@ -46,12 +48,33 @@ describe('what fastCapture logs of a turn', () => {
   }
 
   it('names what the caller said at the default level (the leak this guards)', async () => {
-    expect(await consoleOfOneTurn([])).toContain('Zebulonia');
+    expect(await consoleOfOneTurn(() => quietLogsOnRealCalls([], process.env))).toContain(
+      'Zebulonia'
+    );
   });
 
   it('keeps it off the console with --cases', async () => {
-    const out = await consoleOfOneTurn(['--cases', 'cases.json']);
+    const out = await consoleOfOneTurn(() =>
+      quietLogsOnRealCalls(['--cases', 'cases.json'], process.env)
+    );
     expect(out).not.toContain('Zebulonia');
     expect(out).not.toContain('Kalamazoo');
+  });
+
+  it('keeps it off the console on every stage run, with or without --cases', async () => {
+    const out = await consoleOfOneTurn(async () => {
+      vi.resetModules();
+      await import('../quiet-logs-always.js');
+    });
+    expect(out).not.toContain('Zebulonia');
+    expect(out).not.toContain('Kalamazoo');
+  });
+});
+
+describe('the stage runner (stages.ts)', () => {
+  it('imports quiet-logs-always first, so the level is set before the memory code loads', () => {
+    const src = readFileSync(join(import.meta.dirname, '..', 'stages.ts'), 'utf8');
+    const first = /^import\s+(?:[^'";]*\bfrom\s+)?['"]([^'"]+)['"]/m.exec(src)?.[1];
+    expect(first).toBe('./quiet-logs-always.js');
   });
 });

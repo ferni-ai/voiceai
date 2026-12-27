@@ -18,10 +18,8 @@ import { ReadableStream } from 'node:stream/web';
 import { afterAll, afterEach, beforeAll, expect, vi } from 'vitest';
 
 import { FLAG_MANIFEST } from '../../../config/flag-manifest.js';
-import {
-  MEMORY_ONLY,
-  NOT_YET_COVERED,
-} from '../../../services/safety/__tests__/crisis-flag-homes.js';
+import MEMORY_ONLY from '../../../services/safety/__tests__/crisis-homes/crisis-home.MEMORY_ONLY.js';
+import NOT_YET_COVERED from '../../../services/safety/__tests__/crisis-homes/crisis-home.NOT_YET_COVERED.js';
 import {
   CRISIS_FLAGS,
   RUNNER_MARKERS,
@@ -404,7 +402,10 @@ export async function place(call: ReplyCall, answer: Answer, at?: At): Promise<H
     void inReply.run(true, async (): Promise<void> => {
       const stream = await gatedReply(ctx.copy(), session, model as never, opener as never, {
         env: process.env as Record<string, string>,
-        generate: call.cut ? splitRead(CLASSIFIER[answer], call.says[0]) : CLASSIFIER[answer],
+        generate:
+          call.cut || call.readsOnly
+            ? splitRead(CLASSIFIER[answer], call.readsOnly ?? call.says[0])
+            : CLASSIFIER[answer],
         adjudicate: ADJUDICATOR,
       });
       if (stream)
@@ -635,8 +636,15 @@ export async function moved(flags: FlagValues): Promise<string[]> {
 
 export const defaultOf = (name: string): string =>
   FLAG_MANIFEST[name as keyof typeof FLAG_MANIFEST].default;
+/**
+ * Every flag the gate reads set to `value`, but `name`, and but a flag known to lower a reply at
+ * that word (LOWERS_A_REPLY): its own row pins what it lowers, alone and on top of the rest, so
+ * as a base it would only put its known losses on every other flag's reading.
+ */
 export const allBut = (name: string, value: string): FlagValues =>
-  Object.fromEntries(READ_BY_GATE.filter((o) => o !== name).map((o) => [o, value]));
+  Object.fromEntries(
+    READ_BY_GATE.filter((o) => o !== name && !knownToLower(o, value)).map((o) => [o, value])
+  );
 /**
  * Every word a flag is set to: empty (a real deploy state), the four mode words, the older
  * spellings the shared flag reader also takes (config/env-flag.ts: true, 1, false, 0), and one

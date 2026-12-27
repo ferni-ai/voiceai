@@ -6,9 +6,10 @@
  * - a final caller line that is a clean sign-off (callerSignsOff: EVERY
  *   clause a goodbye or "thanks", "you too", "love you", no risk in it) leaves
  *   the call ending. A line with risk beyond its goodbye (farewell-risk.ts:
- *   "I won't be here tomorrow. Bye.", "talk soon. never") is recorded as crisis
- *   risk and reopens it as a crisis hold, so no later goodbye ends it. A goodbye
- *   that says more ("thanks so much, that helped. bye") waits for the turn's
+ *   "I won't be here tomorrow. Bye.", "tell my mom I love her. bye") is recorded
+ *   as confirmed crisis risk (crisis-memory-hold.ts) and reopens it as a crisis
+ *   hold, so no later goodbye ends it. A goodbye that says more ("thanks so much,
+ *   that helped. bye", "talk soon. never") waits for the turn's
  *   crisis read: it ends on a clean read, reopens on risk, and stays open when
  *   no read settles (#2523). Any other line reopens it (the caller carried on);
  * - interim transcripts HOLD the app's hang-up (`conversation_hold`,
@@ -29,6 +30,7 @@ import {
   noteCrisisRisk,
   onCrisisRiskNoted,
 } from '../../services/safety/crisis-call-risk.js';
+import { markCrisisConfirmed } from '../../utils/crisis-memory-hold.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { callerSignsOff, containsLine } from './call-farewell.js';
 import { awaitTurnReads, type CallerWatch } from './caller-activity.js';
@@ -55,6 +57,16 @@ export interface WrapUpWindow {
   reopen: (reason: ContinueReason) => void;
   /** The room is being closed (or the caller left): stop listening; log late crisis risk. */
   tearDown: () => void;
+}
+
+/**
+ * A farewell with risk (farewell-risk.ts): confirmed first, as a pattern match is
+ * (notePatternRisk), so post-call memory stays held (crisis-memory-hold.ts), then noted on the
+ * call, which reopens it as a crisis hold (onCrisisRiskNoted).
+ */
+function noteFarewellRisk(sessionId: string, text: string): void {
+  markCrisisConfirmed(sessionId);
+  noteCrisisRisk(sessionId, Date.now(), crisisTurnOf(text));
 }
 
 export function openWrapUpWindow(opts: {
@@ -159,7 +171,7 @@ export function openWrapUpWindow(opts: {
           }
           // Record it, so no later goodbye can end this call (crisisRiskThisCall, for its TTL);
           // noting it reopens the call as a crisis hold (the listener above)
-          noteCrisisRisk(sessionId, Date.now(), crisisTurnOf(text));
+          noteFarewellRisk(sessionId, text);
           return win.reopen('crisis_hold');
         }
         if (now() - lastLook < HOLD_RESEND_MS) return;

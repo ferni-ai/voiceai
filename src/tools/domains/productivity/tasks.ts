@@ -23,7 +23,6 @@ import { getLogger, generateId } from '../../utils/tool-helpers.js';
 import { formatStoredLocalTime } from '../../../utils/time-zone.js';
 import { runContextTimeZone } from '../../../utils/caller-time-zone.js';
 import { localDayKey } from '../../../utils/calendar-days.js';
-import { flagOn } from '../../../config/env-flag.js';
 import { parseNaturalDueDate, putDueTaskOnCalendar } from './task-due-date.js';
 import { taskEditsOn, taskToolDescription, UPDATE_TASK_DESCRIPTION } from './task-tool-text.js';
 import { runTaskUpdate, UPDATE_TASK_PARAMETERS, type TaskEditStore } from './update-task.js';
@@ -191,14 +190,6 @@ export function getUserTasks(userId: string): Task[] {
       }
       return a.dueDate ? -1 : 1;
     });
-}
-
-/**
- * TASKS_TODAY_USER_ZONE (on by default): the caller's zone for "today" and "tomorrow"
- * (undefined = UTC, as before). Off: undefined, so every reader keeps the server clock.
- */
-function taskDayZone(ctx: unknown): string | undefined {
-  return flagOn('TASKS_TODAY_USER_ZONE') ? runContextTimeZone(ctx) : undefined;
 }
 
 /** Due dates read in `zone` when given; the server's zone otherwise. */
@@ -461,21 +452,10 @@ export function getOverdueTasks(userId: string): Task[] {
 }
 
 /**
- * Pending tasks due today. TASKS_TODAY_USER_ZONE (on by default): due on the user's
- * calendar day in `timeZone` (UTC when unknown, logged with counts only). Off: due
- * between the server's midnights, as before. Never the undated ones (getUndatedTasks).
+ * Pending tasks due today: due on the user's calendar day in `timeZone` (UTC when
+ * unknown, logged with counts only). Never the undated ones (getUndatedTasks).
  */
 export function getTodaysTasks(userId: string, timeZone?: string, now = new Date()): Task[] {
-  if (!flagOn('TASKS_TODAY_USER_ZONE')) {
-    const today = new Date(now);
-    today.setHours(0, 0, 0, 0);
-    const tomorrow = new Date(today);
-    tomorrow.setDate(tomorrow.getDate() + 1);
-
-    return getUserTasks(userId).filter(
-      (t) => t.status === 'pending' && t.dueDate && t.dueDate >= today && t.dueDate < tomorrow
-    );
-  }
   const day = localDayKey(now, timeZone);
   const dated = getUserTasks(userId).filter(
     (t) => t.status === 'pending' && t.dueDate && localDayKey(t.dueDate, timeZone) === day
@@ -489,9 +469,8 @@ export function getTodaysTasks(userId: string, timeZone?: string, now = new Date
   return dated;
 }
 
-/** Open tasks with no due date: their own line, never counted as today (flag off: none). */
+/** Open tasks with no due date: their own line, never counted as today. */
 export function getUndatedTasks(userId: string): Task[] {
-  if (!flagOn('TASKS_TODAY_USER_ZONE')) return [];
   return getUserTasks(userId).filter((t) => t.status === 'pending' && !t.dueDate);
 }
 
@@ -652,7 +631,8 @@ export function createTaskTools() {
         const userId = userData?.userId || 'default';
 
         await ensureUserTasksLoaded(userId);
-        const timeZone = taskDayZone(ctx);
+        // The caller's zone for "today" (undefined = UTC).
+        const timeZone = runContextTimeZone(ctx);
 
         let taskList: Task[];
         let undated: Task[] = [];

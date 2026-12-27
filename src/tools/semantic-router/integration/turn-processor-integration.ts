@@ -117,6 +117,8 @@ export interface TurnRouterResult {
 
   /** Error if execution failed */
   error?: string;
+  /** A failing safety tool's own words (988 line kept), spoken in place of a result */
+  spokenFailure?: string;
 
   /** Analytics event ID for outcome tracking */
   analyticsEventId?: string;
@@ -475,6 +477,7 @@ export async function startSemanticRouting(
           executed: executeResult.success,
           output: executeResult.success ? executeResult.naturalResponse : undefined,
           error: executeResult.success ? undefined : executeResult.error,
+          spokenFailure: executeResult.spokenFailure,
           analyticsEventId,
           routingPath: executeResult.success ? 'semantic_auto_execute' : 'json_fallback',
           sotaResult,
@@ -583,7 +586,7 @@ export async function startSemanticRouting(
 async function executeMatchedTool(
   match: ToolMatch,
   context: RoutingContext
-): Promise<{ success: boolean; naturalResponse: string; error?: string }> {
+): Promise<{ success: boolean; naturalResponse: string; error?: string; spokenFailure?: string }> {
   const toolId = match.toolId;
   // ==========================================================================
   // DOMAIN BRIDGE: Execute real domain tool if mapping exists
@@ -610,8 +613,8 @@ async function executeMatchedTool(
     // Execute via domain bridge
     const result = await executeDomainTool(toolId, match.extractedArgs, execContext);
 
-    // 🚫 DEDUPLICATION: Mark tool as executed to prevent JSON workaround from re-executing
-    if (result.success && context.sessionId) {
+    // 🚫 DEDUPLICATION: Mark tool as executed (or its safety failure spoken) so JSON can't re-run it
+    if ((result.success || result.spokenFailure) && context.sessionId) {
       try {
         const { markToolExecutedBySemanticRouter } =
           await import('../../../agents/shared/sanitizer/index.js');
@@ -630,11 +633,7 @@ async function executeMatchedTool(
       '🔗 Domain bridge execution complete'
     );
 
-    return {
-      success: result.success,
-      naturalResponse: result.naturalResponse ?? '',
-      error: result.error,
-    };
+    return { ...result, naturalResponse: result.naturalResponse ?? '' };
   }
 
   // ==========================================================================
@@ -788,19 +787,20 @@ export function applyRoutingResult(
     };
   }
 
-  const { routeResult, executed, output } = routerResult;
+  const { routeResult, executed, output, spokenFailure } = routerResult;
   const topMatch = routeResult.matches[0];
+  const spoken = executed ? output : spokenFailure;
 
-  // Tool executed successfully - bypass LLM
-  if (executed && output && topMatch) {
+  // Tool executed successfully, or a safety tool failed with words of its own - bypass LLM
+  if (spoken && topMatch) {
     return {
       routed: true,
       bypassLLM: true,
       toolResult: {
         toolId: topMatch.toolId,
-        output,
-        success: true,
-        speakableResponse: output,
+        output: spoken,
+        success: executed,
+        speakableResponse: spoken,
       },
       metrics: {
         latencyMs: options.latencyMs,

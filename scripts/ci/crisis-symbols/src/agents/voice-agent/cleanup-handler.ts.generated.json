@@ -1,0 +1,5 @@
+{
+  "exported": ["CameoUnlockEventData", "CleanupContext", "handleSessionCleanup"],
+  "screened": ["CameoUnlockEventData", "CleanupContext", "handleSessionCleanup"],
+  "previouslyScreened": ["CameoUnlockEventData", "CleanupContext", "handleSessionCleanup"]
+}

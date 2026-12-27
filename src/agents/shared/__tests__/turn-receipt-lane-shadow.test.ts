@@ -114,6 +114,14 @@ describe('TURN_RECEIPT prompt.laneShadow (FAST_LANE_SHADOW)', () => {
     expect(r.prompt.lane).toEqual({ lane: 'fast', reason: 'chat' });
   });
 
+  it('CASUAL_DEPTH=on: prompt.lane says the main model answered; the shadow is unchanged', () => {
+    const env = { CASCADE_FAST_LANE: 'on', CASUAL_DEPTH: 'on' };
+    const r = receipt(env, [[said(CHAT), metric()]]);
+    expect(r.prompt.lane).toEqual({ lane: 'main', reason: 'chat' });
+    const shadow = receipt({ ...SHADOW, CASUAL_DEPTH: 'on' }, [[said(CHAT), metric()]]);
+    expect(shadow.prompt.laneShadow).toEqual({ lane: 'fast', reason: 'chat' });
+  });
+
   it('the kept request is logged, not the first: a dropped preemptive one, then the reply', () => {
     const r = receipt(SHADOW, [
       [said('can I talk to Maya'), DROPPED], // preemptive, dropped
@@ -233,7 +241,7 @@ describe('TURN_RECEIPT prompt.laneShadow stays null for a held call', () => {
     expect(receipt(SHADOW, chat(), c).prompt.laneShadow).toBeNull();
   });
 
-  // MEMORY_ONLY row (crisis-flag-homes.ts): the model gets the same request, so no reply changes.
+  // MEMORY_ONLY row (crisis-homes/crisis-home.MEMORY_ONLY.ts): the model gets the same request, so no reply changes.
   it('the flag on leaves the request the model gets as it came: an open call logs, a guided one is quiet', () => {
     const openOn = said(CHAT);
     const openOff = said(CHAT);

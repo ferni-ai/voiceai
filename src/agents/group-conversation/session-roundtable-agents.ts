@@ -10,7 +10,7 @@
  *
  * @module agents/group-conversation/session-roundtable-agents
  */
-import { getPersonaId, PERSONA_REGISTRY } from '../../personas/id-mapping.js';
+import { getPersonaId, PERSONA_REGISTRY } from '../../personas/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import type {
   AgentCreationContext,

@@ -34,7 +34,7 @@
 #     is a quiet no-op ("no code change since the last deploy"). A failed or
 #     missing required job refuses (red).
 #
-# Env: DEPLOY_SHA, EVENT (github.event_name), ALLOW_OLDER, REASON, CI_RUN_ID,
+# Env: DEPLOY_SHA, EVENT (github.event_name), ALLOW_OLDER, ALLOW_IDENTICAL, REASON, CI_RUN_ID,
 # QUEUE_TESTED, QUEUE_RUN_ID, GCP_REGION, GCP_PROJECT_ID, GITHUB_REPOSITORY,
 # GITHUB_OUTPUT, GITHUB_STEP_SUMMARY, and GH_TOKEN for gh.
 set -euo pipefail
@@ -138,6 +138,7 @@ case "$status" in
   ahead) deploy "forward from production's $live" ;;
   identical)
     [ "$EVENT" = workflow_dispatch ] && deploy "manual redeploy of the commit production serves"
+    [ "${ALLOW_IDENTICAL:-false}" = true ] && deploy "matches production's $live (ALLOW_IDENTICAL)"
     noop "production already serves it ($rev)." ;;
   behind | diverged)
     noop "production serves $live ($rev), and this commit is $status relative to it: deploying it would move production backwards. To roll back on purpose, run this workflow by hand from main with allow_older: true, a reason, and the sha." ;;

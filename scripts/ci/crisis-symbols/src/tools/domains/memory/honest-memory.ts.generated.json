@@ -1,0 +1,35 @@
+{
+  "exported": [
+    "AMBIGUOUS",
+    "MemoryToolFlags",
+    "NO_MATCH",
+    "UPDATED",
+    "guessHonestly",
+    "memoryToolFlags",
+    "memoryToolsHonestOn",
+    "notWrittenReply",
+    "rememberHonestly",
+    "rememberImportantHonestly",
+    "updateRemembered"
+  ],
+  "screened": [
+    "AMBIGUOUS",
+    "NO_MATCH",
+    "UPDATED",
+    "guessHonestly",
+    "notWrittenReply",
+    "rememberHonestly",
+    "rememberImportantHonestly",
+    "updateRemembered"
+  ],
+  "previouslyScreened": [
+    "AMBIGUOUS",
+    "NO_MATCH",
+    "UPDATED",
+    "guessHonestly",
+    "notWrittenReply",
+    "rememberHonestly",
+    "rememberImportantHonestly",
+    "updateRemembered"
+  ]
+}

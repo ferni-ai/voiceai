@@ -13,11 +13,8 @@ import {
   getCrossSessionVoiceEngine,
   type CrossSessionVoiceMemory,
 } from '../cross-session-voice.js';
-import {
-  getHumanizationOrchestrator,
-  resetHumanization,
-  type HumanizationOrchestratorConfig,
-} from '../index.js';
+import { getHumanizationOrchestrator, resetHumanization } from '../orchestrator-registry.js';
+import type { HumanizationOrchestratorConfig } from '../index.js';
 import { getVoicePrintEngine, type VoiceSnapshot } from '../voice-print.js';
 
 import type { HumanizationSessionState } from './types.js';

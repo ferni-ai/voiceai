@@ -105,7 +105,7 @@ async function runTest() {
       throw new Error(`Token request failed: ${tokenResponse.status}`);
     }
     
-    const tokenData = await tokenResponse.json();
+    const tokenData = (await tokenResponse.json()) as { token?: string; url?: string; room?: string };
     if (!tokenData.token || !tokenData.url) {
       throw new Error(`Invalid token response: ${JSON.stringify(tokenData)}`);
     }

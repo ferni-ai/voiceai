@@ -187,6 +187,7 @@ import {
   stopPendingJobsCleanup,
 } from './gce/index.js';
 
+import { getWorkerInstanceId, isStaleWorkerCleanupEnabled } from './gce/livekit-connection.js';
 import { markLivekitDisconnected, signalPrewarmComplete } from './shared/worker-readiness.js';
 
 // Crash analytics, memory event workers, knowledge capture, orphan cleanups.
@@ -245,9 +246,17 @@ async function main(): Promise<void> {
     }
   }
 
-  // Phase 4: Clean up stale workers from previous crashes, then connect
-  log('Phase 4: Cleaning up stale workers and connecting to LiveKit');
-  await cleanupStaleWorkers();
+  // Phase 4: Connect to LiveKit (only run stale worker cleanup when explicitly opted in)
+  if (isStaleWorkerCleanupEnabled()) {
+    log('Phase 4: Cleaning up stale workers and connecting to LiveKit', {
+      workerId: getWorkerInstanceId(),
+    });
+    await cleanupStaleWorkers();
+  } else {
+    log('Phase 4: Connecting to LiveKit', {
+      workerId: getWorkerInstanceId(),
+    });
+  }
   await connectToLiveKit();
 
   // Signal that prewarm is complete and worker is ready

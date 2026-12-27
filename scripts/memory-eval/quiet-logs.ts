@@ -6,7 +6,12 @@
  * module that logs is loaded.
  */
 export function quietLogsOnRealCalls(argv: readonly string[], env: NodeJS.ProcessEnv): void {
-  if (argv.includes('--cases')) env.LOG_LEVEL = 'warn';
+  if (argv.includes('--cases')) quietLogs(env);
+}
+
+/** Only warnings and errors are logged (quiet-logs-always.ts: every stage run). */
+export function quietLogs(env: NodeJS.ProcessEnv): void {
+  env.LOG_LEVEL = 'warn';
 }
 
 quietLogsOnRealCalls(process.argv.slice(2), process.env);

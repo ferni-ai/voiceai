@@ -6,12 +6,12 @@
  * Delegates to specialized audit scripts.
  *
  * Usage:
- *   npx tsx scripts/audit.ts                 # Show help
- *   npx tsx scripts/audit.ts quality         # Run code quality checks
- *   npx tsx scripts/audit.ts architecture    # Validate layer boundaries
- *   npx tsx scripts/audit.ts legacy          # Find legacy/deprecated code
- *   npx tsx scripts/audit.ts a11y [url]      # Run accessibility audit
- *   npx tsx scripts/audit.ts all             # Run all audits
+ *   npx tsx apps/cli/src/commands/quality/audit.ts                 # Show help
+ *   npx tsx apps/cli/src/commands/quality/audit.ts quality         # Run code quality checks
+ *   npx tsx apps/cli/src/commands/quality/audit.ts architecture    # Validate layer boundaries
+ *   npx tsx apps/cli/src/commands/quality/audit.ts legacy          # Find legacy/deprecated code
+ *   npx tsx apps/cli/src/commands/quality/audit.ts a11y [url]      # Run accessibility audit
+ *   npx tsx apps/cli/src/commands/quality/audit.ts all             # Run all audits
  *
  * Or via npm:
  *   npm run audit quality
@@ -19,14 +19,7 @@
  */
 
 import { spawn } from 'child_process';
-import { dirname } from 'path';
-import { fileURLToPath } from 'url';
-
-// ============================================================================
-// CONFIGURATION
-// ============================================================================
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
+import { AUDIT_ROOT, AUDITS, type AuditTask } from './audit-tasks.js';
 
 // ============================================================================
 // COLORS & LOGGING
@@ -52,46 +45,6 @@ const log = {
 };
 
 // ============================================================================
-// AUDIT DEFINITIONS
-// ============================================================================
-
-interface AuditTask {
-  name: string;
-  description: string;
-  script: string;
-  category: 'quality' | 'architecture' | 'accessibility';
-  acceptsArgs?: boolean;
-}
-
-const AUDITS: Record<string, AuditTask> = {
-  quality: {
-    name: 'Code Quality',
-    description: 'Check for any types, console.log, file size limits',
-    script: 'scripts/code-quality-check.ts',
-    category: 'quality',
-  },
-  architecture: {
-    name: 'Architecture Layers',
-    description: 'Validate import direction and layer boundaries',
-    script: 'scripts/architecture-validator.ts',
-    category: 'architecture',
-  },
-  legacy: {
-    name: 'Legacy Code',
-    description: 'Find deprecated code and backward compatibility shims',
-    script: 'scripts/audit-legacy.ts',
-    category: 'quality',
-  },
-  a11y: {
-    name: 'Accessibility',
-    description: 'WCAG 2.1 AA accessibility audit (requires URL)',
-    script: 'scripts/accessibility-audit.ts',
-    category: 'accessibility',
-    acceptsArgs: true,
-  },
-};
-
-// ============================================================================
 // RUNNER
 // ============================================================================
 
@@ -108,7 +61,7 @@ async function runAudit(key: string, task: AuditTask, extraArgs: string[] = []):
     const args = ['tsx', task.script, ...extraArgs];
     
     const child = spawn('npx', args, {
-      cwd: dirname(__dirname),
+      cwd: AUDIT_ROOT,
       stdio: 'inherit',
       shell: true,
     });

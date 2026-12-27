@@ -20,7 +20,7 @@
 
 import { createDomainExport } from '../../registry/loader.js';
 import type { ToolDefinition, ToolContext, Tool } from '../../registry/types.js';
-import { llm } from '@livekit/agents';
+import { defineTool } from '../../ports/tool-factory.js';
 import { z } from 'zod';
 import { getLogger } from '../../../utils/safe-logger.js';
 import { getToolDescription } from '../../utils/tool-descriptions.js';
@@ -92,7 +92,7 @@ const processBreakupDef: ToolDefinition = {
   tags: ['breakup', 'heartbreak', 'processing', 'grief'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: getToolDescription('processBreakup'),
       parameters: z.object({
         howRecent: z.string().describe('How recent is the breakup'),
@@ -164,7 +164,7 @@ const grievingRelationshipDef: ToolDefinition = {
   tags: ['breakup', 'grief', 'loss', 'processing'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: getToolDescription('grievingRelationship'),
       parameters: z.object({
         currentStage: z
@@ -232,7 +232,7 @@ const noContactDef: ToolDefinition = {
   tags: ['breakup', 'no-contact', 'boundaries', 'healing'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: getToolDescription('noContact'),
       parameters: z.object({
         struggle: z
@@ -305,7 +305,7 @@ const rebuildIdentityDef: ToolDefinition = {
   tags: ['breakup', 'identity', 'self-discovery', 'growth'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: getToolDescription('rebuildIdentity'),
       parameters: z.object({
         relationshipLength: z.string().describe('How long was the relationship'),
@@ -368,7 +368,7 @@ const rediscoverSelfDef: ToolDefinition = {
   tags: ['breakup', 'self-discovery', 'identity', 'healing'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: getToolDescription('rediscoverSelf'),
       parameters: z.object({}),
       execute: async () => {

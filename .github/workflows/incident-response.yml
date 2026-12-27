@@ -35,6 +35,12 @@ on:
           - medium
           - low
 
+permissions: {}
+
+concurrency:
+  group: incident-response-${{ inputs.service }}
+  cancel-in-progress: false
+
 env:
   GCP_REGION: us-central1
 
@@ -42,6 +48,7 @@ jobs:
   triage:
     name: Incident Triage
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       action: ${{ steps.triage.outputs.action }}
 
@@ -96,6 +103,7 @@ jobs:
     name: Execute Response
     needs: triage
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     # Its own group (shared with rollback.yml), not deploy-production's: GitHub
     # keeps one pending run per group, so a later deploy would replace (cancel)
     # a pending rollback. A rollback freezes deploys instead.
@@ -104,6 +112,7 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: write  # the deploy-freeze tag
+      id-token: write
 
     steps:
       - name: Checkout
@@ -112,7 +121,8 @@ jobs:
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
-          credentials_json: ${{ secrets.GCP_SA_KEY }}
+          workload_identity_provider: projects/1031920444452/locations/global/workloadIdentityPools/github-pool/providers/ferni-voiceai-deploy
+          service_account: github-actions-deploy@johnb-2025.iam.gserviceaccount.com
 
       - name: Set up Cloud SDK
         uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
@@ -279,6 +289,7 @@ jobs:
     name: Verify Resolution
     needs: [triage, respond]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       - name: Wait for changes to propagate

@@ -19,14 +19,14 @@
 import { llm } from '@livekit/agents';
 import { flagOn } from '../../../config/env-flag.js';
 import { dispatchedUserName, opensByFirstName } from '../../../utils/ferni-intro.js';
-import { callOnBehalfSchema } from './call-on-behalf-schema.js';
+import { callOnBehalfSchema, callOnBehalfUrgencySchema } from './call-on-behalf-schema.js';
+import { callKindOf, callTypeStated, inferCallType } from './call-type.js';
 import { askingPersonaRecord, callingLead } from './scripts/index.js';
 import { getLogger } from '../../../utils/safe-logger.js';
 import type { ToolContext, Tool } from '../../registry/types.js';
-import { pickFromTie, type PickRow } from './contact-pick.js';
-import { isAgentNotJoined, NO_AGENT_REPLY } from './call-not-placed.js';
+import { pickFromTie, savedThenCaptured, type PickRow } from './contact-pick.js';
+import { isAgentNotJoined, isCallNotStarted, NO_AGENT_REPLY, NOT_STARTED_REPLY as NO_CALL, requireCallId } from './call-not-placed.js'; // prettier-ignore
 import type {
-  CallType,
   CallObjective,
   OnBehalfCallRequest,
   CallOutcome,
@@ -78,21 +78,14 @@ async function findContact(
     try {
       const { findContactForTelephony, isEntityStoreReady } =
         await import('../../../memory/entity-store/integration.js');
-
       if (isEntityStoreReady()) {
         const entityResult = await findContactForTelephony(userId, contactQuery);
-
         if (entityResult) {
           log.info(
             { source: 'entity_store' }, // never who: the person called never signed up
             '📇 Contact resolved from unified entity store'
           );
-
-          return {
-            name: entityResult.name,
-            phone: entityResult.phone,
-            relationship: entityResult.relationship,
-          };
+          return entityResult;
         }
       }
     } catch (entityError) {
@@ -119,10 +112,17 @@ async function findContact(
       return { id, name: c.name || contactQuery, phone: c.phone ?? '', relationship, notes };
     };
     log.info({ found: pick ? ('ask' in pick ? 'ask' : 'one') : 'none' }, '📇 Legacy lookup');
-    if (!pick) return null;
+    // Only when no saved number: one captured in conversation (attributes.phone)
+    const captured = async (): Promise<ResolvedContact | null> =>
+      (await import('../../../memory/entity-store/integration.js')).findContactForTelephony(
+        userId,
+        contactQuery,
+        { captured: true }
+      );
+    if (!pick) return await savedThenCaptured(null, captured);
     return 'ask' in pick
       ? { ...pick, choices: pick.choices.map(resolved) }
-      : resolved(pick.contact);
+      : await savedThenCaptured(resolved(pick.contact), captured);
   } catch (error) {
     log.error({ error: String(error), contactQuery }, 'Contact resolution failed');
     return null;
@@ -133,76 +133,6 @@ async function findContact(
 async function resolveContact(contactQuery: string, userId: string) {
   const found = await findContact(contactQuery, userId);
   return found && 'ask' in found ? null : found;
-}
-
-/**
- * Infer call type from contact relationship
- */
-function inferCallType(contact: ResolvedContact, purpose: string): CallType {
-  const relationship = (contact.relationship || '').toLowerCase();
-  const purposeLower = purpose.toLowerCase();
-
-  // Emergency keywords
-  if (purposeLower.includes('emergency') || purposeLower.includes('urgent')) {
-    return 'emergency';
-  }
-
-  // Personal relationships
-  const personalKeywords = [
-    'mom',
-    'mother',
-    'dad',
-    'father',
-    'parent',
-    'grandma',
-    'grandmother',
-    'grandpa',
-    'grandfather',
-    'sister',
-    'brother',
-    'sibling',
-    'wife',
-    'husband',
-    'partner',
-    'spouse',
-    'son',
-    'daughter',
-    'child',
-    'friend',
-    'family',
-  ];
-
-  if (personalKeywords.some((kw) => relationship.includes(kw))) {
-    return 'personal';
-  }
-
-  // Business relationships
-  const businessKeywords = [
-    'doctor',
-    'dentist',
-    'therapist',
-    'lawyer',
-    'accountant',
-    'restaurant',
-    'bank',
-    'office',
-    'company',
-    'service',
-    'pharmacy',
-    'clinic',
-    'hospital',
-  ];
-
-  if (businessKeywords.some((kw) => relationship.includes(kw))) {
-    return 'business';
-  }
-
-  // Default to business if we have a company
-  if (contact.company) {
-    return 'business';
-  }
-
-  return 'personal';
 }
 
 /**
@@ -257,7 +187,7 @@ async function initiateOnBehalfCall(request: OnBehalfCallRequest): Promise<strin
       'On-behalf call initiator not registered. Ensure the outreach orchestrator is initialized (e.g. getOnBehalfCallOrchestrator() has been called).'
     );
   }
-  return initiator(request);
+  return requireCallId(await initiator(request)); // no call id: nothing started (#4746)
 }
 
 // ============================================================================
@@ -339,7 +269,8 @@ export function createCallOnBehalfTool(ctx: ToolContext): Tool {
       'Example: "call my mom at 801-555-0142" → contactQuery: "my mom", phoneNumber: "8015550142". ' +
       'You will handle the entire conversation autonomously and report back the outcome.',
 
-    parameters: callOnBehalfSchema,
+    // CALL_TYPE_STATED_URGENCY: the model states urgency (call-type.ts); off, main's parameters
+    parameters: callTypeStated() ? callOnBehalfUrgencySchema : callOnBehalfSchema,
 
     execute: async (params) => {
       const {
@@ -352,6 +283,8 @@ export function createCallOnBehalfTool(ctx: ToolContext): Tool {
         callNow,
         lateConfirmed,
       } = params;
+      const urgent =
+        'urgent' in params && typeof params.urgent === 'boolean' ? params.urgent : undefined;
 
       log.info(
         { userId: ctx.userId, hasPhone: Boolean(phoneNumber) }, // never who or why
@@ -403,7 +336,7 @@ export function createCallOnBehalfTool(ctx: ToolContext): Tool {
         }
 
         // Step 2: Infer call type and objective
-        const callType = inferCallType(contact, purpose);
+        const { callType, requiresHIPAA } = callKindOf(contact, purpose, urgent);
         const personal = opensByFirstName({ recipientName: contact.name, callType });
         const objective = inferObjective(purpose);
 
@@ -443,11 +376,7 @@ export function createCallOnBehalfTool(ctx: ToolContext): Tool {
           recordingConsent: recordingConsent ?? false,
           ...askingPersonaRecord(ctx.agentId), // CALL_AS_PERSONA: the persona asked places it
           ...(callNow && { callNow, ...(lateConfirmed && { lateConfirmed }) }),
-          requiresHIPAA:
-            callType === 'business' &&
-            ['doctor', 'dentist', 'therapist', 'pharmacy', 'clinic', 'hospital'].some((kw) =>
-              (contact.relationship || '').toLowerCase().includes(kw)
-            ),
+          requiresHIPAA,
         };
 
         // Step 5: Check compliance
@@ -472,8 +401,8 @@ export function createCallOnBehalfTool(ctx: ToolContext): Tool {
         );
       } catch (error) {
         log.error({ error: String(error) }, 'Failed to initiate call'); // never who or why
-        // No agent joined, so nothing rang: no "calling now", no "I'll let you know".
         if (isAgentNotJoined(error)) return { success: false, error: NO_AGENT_REPLY };
+        if (isCallNotStarted(error)) return { success: false, error: NO_CALL, code: 'NOT_STARTED' };
         const sorry = `Sorry, I ran into a problem trying to call ${contactQuery}.`;
         return { success: false, error: `${sorry} Would you like me to try again?` };
       }

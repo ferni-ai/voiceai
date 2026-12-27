@@ -11,7 +11,7 @@
  *
  * @module intelligence/pondering/pondering-reader
  */
-import { FieldValue, type DocumentReference, type Firestore } from 'firebase-admin/firestore';
+import { FieldValue, type DocumentReference, type Firestore } from '@google-cloud/firestore';
 import { isPonderingOn, type PonderFollowUp, type PonderNote } from './pondering.js';
 
 /** Older than this, a pondering result is stale. */

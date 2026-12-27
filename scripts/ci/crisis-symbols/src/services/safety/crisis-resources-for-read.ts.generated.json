@@ -1,0 +1,5 @@
+{
+  "exported": ["resourcesForRead"],
+  "screened": ["resourcesForRead"],
+  "previouslyScreened": ["resourcesForRead"]
+}

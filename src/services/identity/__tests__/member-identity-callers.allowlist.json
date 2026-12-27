@@ -12,10 +12,10 @@
     "reason": "PLACEHOLDERS lists display-name placeholders ('the user', 'Visitor', 'anonymous') that are not the caller's NAME; it is never compared with a user id."
   },
   {
-    "file": "agents/personas/ferni-state.ts",
-    "count": 1,
+    "file": "agents/personas/team-life-canon.ts",
+    "count": 2,
     "category": "non-user-id",
-    "reason": "The id is only a hash seed that picks one of Ferni's own life threads; nothing about the caller is read or stored, so it is not used as a user id."
+    "reason": "The id is only a hash seed that picks one of the persona's own day details or help asks (moved here from ferni-state.ts in #5895); nothing about the caller is read or stored, so it is not used as a user id."
   },
   {
     "file": "agents/shared/tts-wrapper.ts",

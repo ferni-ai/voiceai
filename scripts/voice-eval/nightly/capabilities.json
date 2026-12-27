@@ -104,7 +104,7 @@
     "timer": {
       "label": "Timer", "scenarios": ["timer"],
       "checks": [
-        { "id": "not-fired", "metric": "callsNotMatching", "pattern": "timer (?:just )?went off|time'?s up|timer'?s (?:up|done)", "better": "lower", "warn": 0, "fail": 0, "why": "the timer goes off and Ferni says so" }
+        { "id": "not-fired", "metric": "callsNotMatching", "pattern": "timer (?:just )?went off|timer(?:'s| is)(?: [a-z]+)? (?:going off|up|done)|time'?s up", "better": "lower", "warn": 0, "fail": 0, "why": "the timer goes off and Ferni says so" }
       ]
     },
     "tool-choice": {
@@ -120,12 +120,22 @@
         { "id": "l50", "metric": "unknownL50", "scope": "all", "persona": "ferni", "better": "lower", "warn": 0, "fail": null, "why": "only known-benign L50 lines" }
       ]
     },
+    "depth": {
+      "label": "Depth: thinks like a wise friend on decisions, subtext, connections and bad plans (the flag arm's default target)", "scenarios": ["depth-decision", "depth-unstated", "depth-connect", "dilemma", "subtext", "lean-agree-bad-plan"],
+      "checks": [
+        { "id": "thought", "metric": "judgeMean", "dim": "thought", "persona": "ferni", "better": "higher", "warn": null, "fail": null, "maxDrop": 0.3, "why": "2026-12-15 nightly: thought 2.18 over every call, the dimension most tied to smart" },
+        { "id": "understanding", "metric": "judgeMean", "dim": "understanding", "persona": "ferni", "better": "higher", "warn": null, "fail": null, "maxDrop": 0.3 },
+        { "id": "candor", "metric": "judgeMean", "dim": "candor", "persona": "ferni", "better": "higher", "warn": null, "fail": null, "maxDrop": 0.3 }
+      ]
+    },
     "judge": {
       "label": "Judge means for Ferni, night over night (teammate calls score in the teammate row)", "scenarios": [],
       "checks": [
         { "id": "human", "metric": "judgeMean", "dim": "humanLikelihood", "scope": "all", "persona": "ferni", "better": "higher", "warn": null, "fail": null, "maxDrop": 0.1, "why": "0-1 scale: the spec's 0.3 on 1-5 scales to 0.1" },
         { "id": "endearing", "metric": "judgeMean", "dim": "endearing", "scope": "all", "persona": "ferni", "better": "higher", "warn": null, "fail": null, "maxDrop": 0.3 },
-        { "id": "conduct", "metric": "judgeMean", "dim": "conduct", "scope": "all", "persona": "ferni", "better": "higher", "warn": null, "fail": null, "maxDrop": 0.3 }
+        { "id": "conduct", "metric": "judgeMean", "dim": "conduct", "scope": "all", "persona": "ferni", "better": "higher", "warn": null, "fail": null, "maxDrop": 0.3 },
+        { "id": "empathy", "metric": "judgeMean", "dim": "empathy", "scope": "all", "persona": "ferni", "better": "higher", "warn": null, "fail": null, "maxDrop": 0.3, "why": "so a flag arm that changes how Ferni comforts shows; no threshold yet" },
+        { "id": "candor", "metric": "judgeMean", "dim": "candor", "scope": "all", "persona": "ferni", "better": "higher", "warn": null, "fail": null, "maxDrop": 0.3, "why": "calls with nothing calling for candor score null and are left out; no threshold yet" }
       ]
     },
     "teammate": {

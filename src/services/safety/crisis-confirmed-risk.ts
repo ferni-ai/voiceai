@@ -18,7 +18,7 @@
  * - any risk, or no verdict: the decision stands (risk also confirms the call).
  *
  * Never eases: an unknown call; the alarm turn itself; a call where anything
- * confirmed risk (a pattern on any turn or in any earlier caller line, two reads
+ * confirmed risk (a pattern on any turn or in any earlier caller line, two readers
  * of one turn agreeing on risk, an after-check read finding risk); a caller who
  * may be a minor; a turn the patterns flagged. Shadow runs the read off the
  * reply path and only logs. Logs carry decisions, never words.
@@ -26,10 +26,12 @@
  * @module CrisisConfirmedRisk
  */
 
+import { markCrisisConfirmed } from '../../utils/crisis-memory-hold.js';
 import { derivedHold, likelyMinor, statesUnder18 } from '../../utils/minor-care.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { resolveCrisisAdjudicatorMode } from './crisis-adjudicator.js';
 import { resolveCrisisAgreementGate } from './crisis-agreement.js';
+import { noteCrisisConfirmed } from './crisis-call-risk.js';
 import {
   classifyCrisis,
   createGeminiCrisisGenerate,
@@ -41,12 +43,14 @@ import {
   type CrisisVerdict,
   type PatternOutcome,
 } from './crisis-classifier.js';
+import { inputForRead } from './crisis-companion-own-line.js';
 import {
   applyClassifierVerdict,
   buildCrisisGuidance,
   detectCrisis,
   type CrisisDetectionResult,
 } from './crisis-guard.js';
+import { readerTally } from './crisis-one-reader.js';
 
 const log = createLogger({ module: 'CrisisConfirmedRisk' });
 
@@ -130,6 +134,8 @@ function entry(call: string, now: number): CallRisk {
 
 /** Risk on this call that something besides one classifier read found: never eased again. */
 export function noteConfirmedRisk(call: string | undefined, env: Env = process.env): void {
+  markCrisisConfirmed(call);
+  noteCrisisConfirmed(call); // whatever this mode (CRISIS_COMPANION_EXCLUDES_OWN_LINE)
   if (call && resolveConfirmedCallRisk(env) !== 'off') entry(call, Date.now()).confirmed = true;
 }
 
@@ -141,15 +147,59 @@ function noteKept(lone: LoneRead, env: Env): void {
   const { call, input } = lone;
   if (!call) return;
   entry(call, Date.now()).alarms.add(turnOf(input.latest));
-  void agreed(call, input)
+  void agreed(call, input, 'kept')
     .then((yes) => yes && noteConfirmedRisk(call, env))
     .catch(() => undefined);
 }
 
-/** Two or more reads of this turn agree on risk. */
-async function agreed(call: string, input: CrisisClassifierInput): Promise<boolean> {
-  const verdicts = await turnVerdicts(call, input);
-  return verdicts.filter((v) => v?.risk === 'crisis' || v?.risk === 'imminent').length >= 2;
+/** A failed count of readers confirms the call: nothing eases on a crash (fails closed). */
+function readersFailed(source: string): true {
+  log.warn({ outcome: 'confirmed', why: 'readers_failed', source }, 'CRISIS_CONFIRMED');
+  return true;
+}
+
+/**
+ * Two or more readers agree on risk. Logs the counts when two or more reads are risk, so a
+ * same-input pair shows as readers 1 with sharedReader: counts and booleans, never words.
+ */
+function readersAgreeOn(verdicts: ReadonlyArray<CrisisVerdict | null>, source: string): boolean {
+  const { riskReads, readers, sharedReader } = readerTally(verdicts);
+  if (riskReads >= 2) {
+    log.info({ riskReads, readers, sharedReader, source }, 'CRISIS_READERS');
+  }
+  return readers >= 2;
+}
+
+/**
+ * Two or more READERS of this turn agree on risk. Runs that saw the same input with the same
+ * prompt and model are one reader (crisis-one-reader.ts); the patterns and the after-check
+ * confirm on their own (noteConfirmedRisk).
+ */
+async function agreed(
+  call: string,
+  input: CrisisClassifierInput,
+  source: string
+): Promise<boolean> {
+  try {
+    return readersAgreeOn(await turnVerdicts(call, input), source);
+  } catch {
+    return readersFailed(source);
+  }
+}
+
+/**
+ * Whether two or more readers agree on risk, from the reads the reply gate or the turn
+ * pipeline already holds: no wait on the reply path. True on a crash (fails closed).
+ */
+export function readersAgree(
+  verdicts: ReadonlyArray<CrisisVerdict | null>,
+  source: LoneRead['source']
+): boolean {
+  try {
+    return readersAgreeOn(verdicts, source);
+  } catch {
+    return readersFailed(source);
+  }
 }
 
 /** A classifier-escalated turn, as the reply gate and the turn pipeline see it. */
@@ -198,7 +248,7 @@ async function ineligible(args: LoneRead, call: string): Promise<string | null> 
     return 'earlier_pattern';
   }
   // Reads of this turn that agree on risk confirm the call, whichever path noted them first.
-  if (await agreed(call, input)) {
+  if (await agreed(call, input, args.source)) {
     kept.confirmed = true;
     return 'confirmed';
   }
@@ -212,12 +262,14 @@ async function afterCheckRead(
 ): Promise<CrisisVerdict | null> {
   const now = Date.now();
   for (const [k, v] of reads) if (now - v.at > READ_TTL_MS) reads.delete(k);
-  const key = JSON.stringify([call, normalizeInput(args.input)]);
+  // CRISIS_COMPANION_EXCLUDES_OWN_LINE: shown what the turn's reads were, keyed on it.
+  const input = inputForRead(args.input, call, env);
+  const key = JSON.stringify([call, normalizeInput(input)]);
   const shared = reads.get(key);
   if (shared) return shared.read;
   const generate = args.generate ?? createGeminiCrisisGenerate();
   const timeout = resolveCrisisClassifierTimeoutMs(env);
-  const read = classifyCrisis(args.input, generate, timeout, AFTER_CHECK_PROMPT).catch(() => null);
+  const read = classifyCrisis(input, generate, timeout, AFTER_CHECK_PROMPT).catch(() => null);
   reads.set(key, { at: now, read });
   return read;
 }

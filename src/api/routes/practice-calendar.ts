@@ -329,17 +329,16 @@ export async function handleGetPractices(
 // STORAGE HELPERS
 // ============================================================================
 
-import type { CalendarPractice } from '../../services/calendar/practice-calendar.js';
-import { cleanForFirestore } from '../../utils/firestore-utils.js';
-import { getFirestoreDatabase } from '../../config/environment.js';
+import type { CalendarPractice } from '../../services/calendar/index.js';
+import { cleanForFirestore, getFirestoreDb } from '../../utils/firestore-utils.js';
 
 async function storePractice(userId: string, practice: CalendarPractice): Promise<void> {
   try {
-    const { Firestore } = await import('@google-cloud/firestore');
-    const db = new Firestore({
-      projectId: process.env.GOOGLE_CLOUD_PROJECT || process.env.GCLOUD_PROJECT,
-      databaseId: getFirestoreDatabase(),
-    });
+    const db = getFirestoreDb();
+    if (!db) {
+      log.warn({ userId }, 'Firestore not available for practice storage');
+      return;
+    }
 
     await db
       .collection('users')
@@ -355,11 +354,8 @@ async function storePractice(userId: string, practice: CalendarPractice): Promis
 
 async function getPractice(userId: string, practiceId: string): Promise<CalendarPractice | null> {
   try {
-    const { Firestore } = await import('@google-cloud/firestore');
-    const db = new Firestore({
-      projectId: process.env.GOOGLE_CLOUD_PROJECT || process.env.GCLOUD_PROJECT,
-      databaseId: getFirestoreDatabase(),
-    });
+    const db = getFirestoreDb();
+    if (!db) return null;
 
     const doc = await db
       .collection('users')
@@ -378,11 +374,8 @@ async function getPractice(userId: string, practiceId: string): Promise<Calendar
 
 async function getAllPractices(userId: string): Promise<CalendarPractice[]> {
   try {
-    const { Firestore } = await import('@google-cloud/firestore');
-    const db = new Firestore({
-      projectId: process.env.GOOGLE_CLOUD_PROJECT || process.env.GCLOUD_PROJECT,
-      databaseId: getFirestoreDatabase(),
-    });
+    const db = getFirestoreDb();
+    if (!db) return [];
 
     const snapshot = await db.collection('users').doc(userId).collection('practices').get();
 

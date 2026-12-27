@@ -336,29 +336,15 @@
     });
   }
   function $() {
+    // A layout that renders its own skip link keeps it (it used to get a
+    // second one, pointing at a #features most pages don't have). The rest
+    // get one to <main>; .skip-link in main.css shows it on focus.
+    const main = r('main');
+    if (r('.skip-link') || !main) return;
+    main.id ||= 'main';
     const e = document.createElement('a');
-    ((e.href = '#features'),
-      (e.className = 'skip-link'),
-      (e.textContent = 'Skip to main content'),
-      (e.style.cssText = `
-      position: fixed;
-      top: -100px;
-      left: 50%;
-      transform: translateX(-50%);
-      padding: 12px 24px;
-      background: var(--color-accent);
-      color: white;
-      border-radius: 8px;
-      z-index: 9999;
-      transition: top 0.3s;
-    `),
-      e.addEventListener('focus', () => {
-        e.style.top = '20px';
-      }),
-      e.addEventListener('blur', () => {
-        e.style.top = '-100px';
-      }),
-      document.body.insertBefore(e, document.body.firstChild));
+    ((e.href = `#${main.id}`), (e.className = 'skip-link'), (e.textContent = 'Skip to main content'));
+    document.body.insertBefore(e, document.body.firstChild);
   }
   function N() {
     const e = r('#heroScrollContainer'),

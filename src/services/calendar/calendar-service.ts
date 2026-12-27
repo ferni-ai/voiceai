@@ -39,6 +39,8 @@ import {
   updateEvent as updateUnifiedEvent,
   deleteEvent as deleteUnifiedEvent,
 } from './unified-calendar-store.js';
+import { mergeWithLocalEvents, readLocalCalendarEventsInRange } from './local-events-merge.js';
+import { formatDayOverviewForSpeech, formatEventForSpeech } from './calendar-speech-format.js';
 import { outlookLinkedOr } from './providers/outlook-state.js';
 import type {
   CalendarEvent as UnifiedCalendarEvent,
@@ -273,91 +275,86 @@ export async function isGoogleCalendarConnected(userId: string): Promise<boolean
   return isCalendarConfigured(userId);
 }
 
-/**
- * Get events for a specific day
- *
- * Uses Google Calendar if connected, otherwise local storage.
- */
 export async function getEventsForDay(
   userId: string,
   date: Date = new Date(),
   calendarId: string = DEFAULT_CALENDAR_ID
 ): Promise<CalendarEvent[]> {
-  const mode = await getCalendarMode(userId);
-
-  if (mode === 'google') {
-    // Use Google Calendar
+  if ((await getCalendarMode(userId)) === 'google') {
     const accessToken = await getValidAccessToken(userId);
     if (!accessToken) {
       log.debug({ userId }, 'Google token expired, falling back to unified store');
-      const unifiedEvents = await getUnifiedEventsForDay(userId, date);
-      return unifiedEvents.map((e) => unifiedToCalendarEvent(e, calendarId));
+      return (await getUnifiedEventsForDay(userId, date)).map((e) =>
+        unifiedToCalendarEvent(e, calendarId)
+      );
     }
-
     const startOfDay = new Date(date);
     startOfDay.setHours(0, 0, 0, 0);
-
     const endOfDay = new Date(date);
     endOfDay.setHours(23, 59, 59, 999);
-
     try {
-      const events = await getGoogleEvents(accessToken, calendarId, startOfDay, endOfDay);
-      return events.map((e) => googleEventToCalendarEvent(e, calendarId));
-    } catch (error) {
-      log.error(
-        { error: String(error), userId },
-        'Google Calendar failed, falling back to unified store'
+      const [events, localEvents, unifiedEvents] = await Promise.all([
+        getGoogleEvents(accessToken, calendarId, startOfDay, endOfDay),
+        readLocalCalendarEventsInRange(userId, startOfDay, endOfDay),
+        getUnifiedEventsForDay(userId, date).catch(() => [] as UnifiedCalendarEvent[]),
+      ]);
+      return mergeWithLocalEvents(
+        events.map((e) => googleEventToCalendarEvent(e, calendarId)),
+        localEvents,
+        unifiedEvents,
+        unifiedToCalendarEvent
       );
-      const unifiedEvents = await getUnifiedEventsForDay(userId, date);
-      return unifiedEvents.map((e) => unifiedToCalendarEvent(e, calendarId));
+    } catch (error) {
+      log.error({ error: String(error), userId }, 'Google Calendar failed, falling back');
+      return (await getUnifiedEventsForDay(userId, date)).map((e) =>
+        unifiedToCalendarEvent(e, calendarId)
+      );
     }
   }
-
-  // Use unified Ferni calendar
-  const unifiedEvents = await getUnifiedEventsForDay(userId, date);
-  return unifiedEvents.map((e) => unifiedToCalendarEvent(e, calendarId));
+  return (await getUnifiedEventsForDay(userId, date)).map((e) =>
+    unifiedToCalendarEvent(e, calendarId)
+  );
 }
 
-/**
- * Get events for the current week
- *
- * Uses Google Calendar if connected, otherwise local storage.
- */
 export async function getEventsForWeek(
   userId: string,
   startDate?: Date,
   calendarId: string = DEFAULT_CALENDAR_ID
 ): Promise<CalendarEvent[]> {
-  const mode = await getCalendarMode(userId);
   const weekStart = startDate || getStartOfWeek(new Date());
   const weekEnd = new Date(weekStart);
   weekEnd.setDate(weekEnd.getDate() + 7);
   weekEnd.setHours(23, 59, 59, 999);
-
-  if (mode === 'google') {
+  if ((await getCalendarMode(userId)) === 'google') {
     const accessToken = await getValidAccessToken(userId);
     if (!accessToken) {
       log.debug({ userId }, 'Google token expired, falling back to unified store');
-      const unifiedEvents = await getUnifiedEvents(userId, weekStart, weekEnd);
-      return unifiedEvents.map((e) => unifiedToCalendarEvent(e, calendarId));
-    }
-
-    try {
-      const events = await getGoogleEvents(accessToken, calendarId, weekStart, weekEnd, 100);
-      return events.map((e) => googleEventToCalendarEvent(e, calendarId));
-    } catch (error) {
-      log.error(
-        { error: String(error), userId },
-        'Google Calendar failed, falling back to unified store'
+      return (await getUnifiedEvents(userId, weekStart, weekEnd)).map((e) =>
+        unifiedToCalendarEvent(e, calendarId)
       );
-      const unifiedEvents = await getUnifiedEvents(userId, weekStart, weekEnd);
-      return unifiedEvents.map((e) => unifiedToCalendarEvent(e, calendarId));
+    }
+    try {
+      const [events, localEvents, unifiedEvents] = await Promise.all([
+        getGoogleEvents(accessToken, calendarId, weekStart, weekEnd, 100),
+        readLocalCalendarEventsInRange(userId, weekStart, weekEnd),
+        getUnifiedEvents(userId, weekStart, weekEnd).catch(() => [] as UnifiedCalendarEvent[]),
+      ]);
+      return mergeWithLocalEvents(
+        events.map((e) => googleEventToCalendarEvent(e, calendarId)),
+        localEvents,
+        unifiedEvents,
+        unifiedToCalendarEvent
+      );
+    } catch (error) {
+      log.error({ error: String(error), userId }, 'Google Calendar failed, falling back');
+      return (await getUnifiedEvents(userId, weekStart, weekEnd)).map((e) =>
+        unifiedToCalendarEvent(e, calendarId)
+      );
     }
   }
-
-  // Use unified Ferni calendar
-  const unifiedEvents = await getUnifiedEvents(userId, weekStart, weekEnd);
-  return unifiedEvents.map((e) => unifiedToCalendarEvent(e, calendarId));
+  return (await getUnifiedEvents(userId, weekStart, weekEnd)).map((e) =>
+    unifiedToCalendarEvent(e, calendarId)
+  );
 }
 
 /**
@@ -781,75 +778,7 @@ function getStartOfWeek(date: Date): Date {
   return d;
 }
 
-/**
- * Format event for speech output
- * Accepts both old CalendarEvent and new unified CalendarEvent
- */
-export function formatEventForSpeech(
-  event: Pick<CalendarEvent, 'title' | 'startTime' | 'endTime' | 'location' | 'attendees'>
-): string {
-  const timeOptions: Intl.DateTimeFormatOptions = {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  };
-
-  const startTime = event.startTime.toLocaleTimeString('en-US', timeOptions);
-  const endTime = event.endTime.toLocaleTimeString('en-US', timeOptions);
-
-  let result = `${event.title} from ${startTime} to ${endTime}`;
-
-  if (event.location) {
-    result += ` at ${event.location}`;
-  }
-
-  if (event.attendees.length > 0) {
-    const attendeeCount = event.attendees.length;
-    result += ` with ${attendeeCount} ${attendeeCount === 1 ? 'attendee' : 'attendees'}`;
-  }
-
-  return result;
-}
-
-/**
- * Format day overview for speech
- * Accepts both old DayOverview and new unified DayOverview
- */
-export function formatDayOverviewForSpeech(overview: {
-  date: Date;
-  totalMeetings: number;
-  firstEvent?: CalendarEvent | { startTime: Date; title: string };
-  isOverloaded?: boolean;
-  freeTimeMinutes?: number;
-  hasBackToBack?: boolean;
-}): string {
-  const dayName = overview.date.toLocaleDateString('en-US', { weekday: 'long' });
-
-  if (overview.totalMeetings === 0) {
-    return `${dayName} is clear. No meetings scheduled.`;
-  }
-
-  let result = `${dayName}: ${overview.totalMeetings} meeting${overview.totalMeetings !== 1 ? 's' : ''}`;
-
-  if (overview.firstEvent) {
-    const firstTime = overview.firstEvent.startTime.toLocaleTimeString('en-US', {
-      hour: 'numeric',
-      minute: '2-digit',
-      hour12: true,
-    });
-    result += `. First at ${firstTime}`;
-  }
-
-  if (overview.isOverloaded) {
-    result += '. Heavy day.';
-  }
-
-  if (overview.hasBackToBack) {
-    result += ' Some back-to-back.';
-  }
-
-  return result;
-}
+export { formatDayOverviewForSpeech, formatEventForSpeech };
 
 export default {
   // Connection status

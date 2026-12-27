@@ -13,7 +13,7 @@
 
 import { createDomainExport } from '../../registry/loader.js';
 import type { ToolDefinition, ToolContext, Tool } from '../../registry/types.js';
-import { llm } from '@livekit/agents';
+import { defineTool } from '../../ports/tool-factory.js';
 import { getLogger } from '../../../utils/safe-logger.js';
 import { forgottenPassageCheck, profileForCaller, remembered } from '../../../memory/index.js';
 import { z } from 'zod';
@@ -38,7 +38,7 @@ const getCurrentContextDef: ToolDefinition = {
   tags: ['awareness', 'time', 'context', 'environment'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: getToolDescription('getCurrentContext'),
       parameters: z.object({
         includeWeather: z.boolean().optional().describe('Include weather context if available'),
@@ -75,7 +75,7 @@ const getUserContextDef: ToolDefinition = {
   tags: ['awareness', 'user', 'context', 'relationship'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: getToolDescription('getUserContext'),
       parameters: z.object({}),
       execute: async (_, { ctx: toolCtx }) => {
@@ -155,7 +155,7 @@ const getConversationAwarenessDef: ToolDefinition = {
   tags: ['awareness', 'conversation', 'emotional', 'flow'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: getToolDescription('getConversationAwareness'),
       parameters: z.object({}),
       execute: async (_, { ctx: toolCtx }) => {
@@ -259,7 +259,7 @@ const getTodaySignificanceDef: ToolDefinition = {
   tags: ['awareness', 'today', 'special', 'openers'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: getToolDescription('getTodaySignificance'),
       parameters: z.object({
         includeHistorical: z.boolean().optional().describe('Include historical events on this day'),
@@ -349,7 +349,7 @@ const getProactiveInsightsDef: ToolDefinition = {
   tags: ['awareness', 'proactive', 'insights', 'suggestions'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: getToolDescription('getProactiveInsights'),
       parameters: z.object({
         focus: z

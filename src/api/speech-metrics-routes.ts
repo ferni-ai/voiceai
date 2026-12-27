@@ -15,14 +15,17 @@ import type { IncomingMessage, ServerResponse } from 'http';
 import {
   checkQualityAlerts,
   getAlertHistory,
-  getAllPersonaMetrics,
   getDashboardData,
-  getDashboardDataWithAlerts,
-  getGlobalMetricsSnapshot,
-  getPersonaMetrics,
   getQualityThresholds,
   setQualityThresholds,
 } from '../agents/integrations/speech-metrics-integration.js';
+import {
+  handleSpeechDashboard,
+  handleSpeechGlobal,
+  handleSpeechHealth,
+  handleSpeechPersonaById,
+  handleSpeechPersonas,
+} from './speech-metrics-bq-handlers.js';
 import { getLogger } from '../utils/safe-logger.js';
 import { rateLimit, requireAuth } from './auth-middleware.js';
 import { handleCorsPreflightIfNeeded } from './helpers.js';
@@ -119,15 +122,7 @@ export async function handleSpeechMetricsRoutes(
         sendJson(405, { error: 'Method not allowed', allowedMethods: ['GET'] });
         return true;
       }
-      const data = getDashboardDataWithAlerts();
-      sendJson(200, {
-        success: true,
-        data: {
-          timestamp: Date.now(),
-          ...data,
-        },
-      });
-      return true;
+      return await handleSpeechDashboard(sendJson);
     }
 
     // Route: /api/speech-metrics/global
@@ -136,12 +131,7 @@ export async function handleSpeechMetricsRoutes(
         sendJson(405, { error: 'Method not allowed', allowedMethods: ['GET'] });
         return true;
       }
-      const snapshot = getGlobalMetricsSnapshot();
-      sendJson(200, {
-        success: true,
-        data: snapshot,
-      });
-      return true;
+      return await handleSpeechGlobal(sendJson);
     }
 
     // Route: /api/speech-metrics/sessions
@@ -150,9 +140,11 @@ export async function handleSpeechMetricsRoutes(
         sendJson(405, { error: 'Method not allowed', allowedMethods: ['GET'] });
         return true;
       }
-      const { activeSessions } = getDashboardDataWithAlerts();
+      const { activeSessions } = getDashboardData();
       sendJson(200, {
         success: true,
+        hasRealData: activeSessions.length > 0,
+        dataSource: activeSessions.length > 0 ? 'memory' : 'unavailable',
         data: {
           count: activeSessions.length,
           sessions: activeSessions.map((s) => ({
@@ -175,22 +167,7 @@ export async function handleSpeechMetricsRoutes(
         sendJson(405, { error: 'Method not allowed', allowedMethods: ['GET'] });
         return true;
       }
-      const personas = getAllPersonaMetrics();
-      sendJson(200, {
-        success: true,
-        data: {
-          count: personas.length,
-          personas: personas.map((p) => ({
-            ...p,
-            avgBackchannelAccuracy: Math.round(p.avgBackchannelAccuracy * 100),
-            avgTurnPredictionAccuracy: Math.round(p.avgTurnPredictionAccuracy * 100),
-            avgEmotionConfidence: Math.round(p.avgEmotionConfidence * 100),
-            avgResponseLatencyMs: Math.round(p.avgResponseLatencyMs),
-            avgSessionDurationSec: Math.round(p.avgSessionDurationSec),
-          })),
-        },
-      });
-      return true;
+      return await handleSpeechPersonas(sendJson);
     }
 
     // Route: /api/speech-metrics/persona/:id
@@ -200,29 +177,7 @@ export async function handleSpeechMetricsRoutes(
         sendJson(405, { error: 'Method not allowed', allowedMethods: ['GET'] });
         return true;
       }
-      const personaId = personaMatch[1];
-      const metrics = getPersonaMetrics(personaId);
-
-      if (!metrics) {
-        sendJson(404, {
-          success: false,
-          error: `No metrics found for persona: ${personaId}`,
-        });
-        return true;
-      }
-
-      sendJson(200, {
-        success: true,
-        data: {
-          ...metrics,
-          avgBackchannelAccuracy: Math.round(metrics.avgBackchannelAccuracy * 100),
-          avgTurnPredictionAccuracy: Math.round(metrics.avgTurnPredictionAccuracy * 100),
-          avgEmotionConfidence: Math.round(metrics.avgEmotionConfidence * 100),
-          avgResponseLatencyMs: Math.round(metrics.avgResponseLatencyMs),
-          avgSessionDurationSec: Math.round(metrics.avgSessionDurationSec),
-        },
-      });
-      return true;
+      return await handleSpeechPersonaById(sendJson, personaMatch[1]);
     }
 
     // Route: /api/speech-metrics/health (simple health check)
@@ -231,17 +186,7 @@ export async function handleSpeechMetricsRoutes(
         sendJson(405, { error: 'Method not allowed', allowedMethods: ['GET'] });
         return true;
       }
-      const { global, alerts } = getDashboardDataWithAlerts();
-      const criticalAlerts = alerts.filter((a) => a.severity === 'critical');
-      sendJson(200, {
-        success: true,
-        status: criticalAlerts.length > 0 ? 'degraded' : 'healthy',
-        uptimeSec: global.uptimeSec,
-        activeSessions: global.metrics.usage.activeSessionCount,
-        alertCount: alerts.length,
-        criticalCount: criticalAlerts.length,
-      });
-      return true;
+      return await handleSpeechHealth(sendJson);
     }
 
     // Route: /api/speech-metrics/alerts (current active alerts)

@@ -1,0 +1,27 @@
+{
+  "exported": [
+    "isUserAvailableForOutreach",
+    "onPersonaHandoff",
+    "onSessionHeartbeat",
+    "onUserCorrection",
+    "sessionLifecycle",
+    "updateEmotionalState",
+    "updateVoiceBiomarkers"
+  ],
+  "screened": [
+    "isUserAvailableForOutreach",
+    "onPersonaHandoff",
+    "onSessionHeartbeat",
+    "onUserCorrection",
+    "sessionLifecycle",
+    "updateVoiceBiomarkers"
+  ],
+  "previouslyScreened": [
+    "isUserAvailableForOutreach",
+    "onPersonaHandoff",
+    "onSessionHeartbeat",
+    "onUserCorrection",
+    "sessionLifecycle",
+    "updateVoiceBiomarkers"
+  ]
+}

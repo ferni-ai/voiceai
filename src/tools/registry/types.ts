@@ -138,7 +138,6 @@ export type ToolDomain =
   | 'ride-links' // openRideLink: an Uber link with the trip filled in (RIDE_LINKS)
   | 'vehicle' // Maintenance schedules, registration alerts
   | 'workflows' // Custom automations, IFTTT-style triggers
-  | 'routines' // Ferni's care routines - "What I Do For You"
   // CEO Coaching Domain
   | 'ceo-coaching' // CEO personal coaching: briefings, wins, energy, priorities, decisions
   // Intelligence Domains
@@ -661,19 +660,17 @@ export interface ToolDefinition {
   requiresEnv?: readonly string[]; // env vars it needs; never registered while one is unset (tool-availability.ts)
   availableWhen?: () => boolean; // false at registration: never registered (tool-availability.ts)
 
-  /** Tool is experimental/beta */
   experimental?: boolean;
-
-  /** Tool is deprecated (will be removed) */
   deprecated?: boolean;
-
-  /** Deprecation message */
   deprecationMessage?: string;
-
-  /** Tags for filtering/search */
   tags?: string[];
-
-  /** Version this tool was introduced */
+  autonomyLevel?: 'L1' | 'L2' | 'L3' | 'L4' | 'L5';
+  actionTier?:
+    | 'T0_READ_ONLY'
+    | 'T1_REVERSIBLE_LOCAL'
+    | 'T2_EXTERNAL_COMM_OR_WRITE'
+    | 'T3_IRREVERSIBLE_OR_FINANCIAL';
+  reversible?: boolean;
   since?: string;
 }
 

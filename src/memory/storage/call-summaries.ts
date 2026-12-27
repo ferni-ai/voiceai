@@ -38,6 +38,8 @@ export interface SummariesRead {
 export interface ReadSummariesOptions {
   limit: number;
   direction?: 'asc' | 'desc';
+  /** Include summaries marked with `forgottenAt` (default: false). */
+  includeForgotten?: boolean;
 }
 
 /** Only what the readers use, so a background job doesn't pull embeddings. */
@@ -56,6 +58,7 @@ const LIVE_FIELDS = [
   'callerProvenance',
   'assistantRaisedItems',
   'disputedItems',
+  'forgottenAt',
 ] as const;
 
 function strings(x: unknown): string[] {
@@ -92,19 +95,20 @@ export function withLegacyNames(live: Record<string, unknown>): Record<string, u
 export async function readCallSummaries(
   db: Firestore,
   userId: string,
-  { limit, direction = 'desc' }: ReadSummariesOptions,
+  { limit, direction = 'desc', includeForgotten = false }: ReadSummariesOptions,
   env: Record<string, string | undefined> = process.env
 ): Promise<SummariesRead> {
   const user = db.collection('bogle_users').doc(userId);
-  const legacy = async (): Promise<SummariesRead> => ({
-    docs: (
-      await user
-        .collection('conversation_summaries')
-        .orderBy('timestamp', direction)
-        .limit(limit)
-        .get()
-    ).docs,
-  });
+  const legacy = async (): Promise<SummariesRead> => {
+    const snap = await user
+      .collection('conversation_summaries')
+      .orderBy('timestamp', direction)
+      .limit(limit)
+      .get();
+    return {
+      docs: includeForgotten ? snap.docs : snap.docs.filter((d) => d.data().forgottenAt == null),
+    };
+  };
   if (!(await personFlagOn(userId, 'LIVE_SUMMARIES', env))) return legacy();
 
   const live = await user
@@ -115,9 +119,11 @@ export async function readCallSummaries(
     .get();
   if (live.empty) return legacy();
   return {
-    docs: live.docs.map((d) => {
-      const data = withLegacyNames(d.data());
-      return { id: d.id, data: () => data };
-    }),
+    docs: live.docs
+      .filter((d) => includeForgotten || d.data().forgottenAt == null)
+      .map((d) => {
+        const data = withLegacyNames(d.data());
+        return { id: d.id, data: () => data };
+      }),
   };
 }

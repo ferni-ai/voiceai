@@ -35,11 +35,21 @@
  * @module speech/reply-audio-plan
  */
 
+import { flagOn, type Env } from '../config/env-flag.js';
+import { quirksAllowed, type PlayfulGateSnapshot } from '../utils/playful-gate.js';
 import { createLogger } from '../utils/safe-logger.js';
 
 const log = createLogger({ module: 'ReplyAudioPlan' });
 
 export type NonverbalKind = 'breath' | 'sigh';
+
+/** Intra-reply deadpan comedic beat silence gap (380-500 ms), behind EXPRESSIVE_REGISTERS. */
+export interface ComedicBeatPlan {
+  /** Word index in the reply where the beat sits (>= 1). */
+  atWordIndex: number;
+  /** Silence duration in ms, clamped to [COMEDIC_BEAT_MIN_MS, COMEDIC_BEAT_MAX_MS]. */
+  durationMs: number;
+}
 
 export interface ReplyAudioPlan {
   /** Speed for the whole reply: 1.1 = 10% faster. Clamped to 0.8-1.25. */
@@ -49,6 +59,8 @@ export interface ReplyAudioPlan {
    * median pitch, so a sigh's voiced onset sits in the voice (50-400 Hz).
    */
   opening?: { kind: NonverbalKind; intensity: number; durationMs?: number; f0Hz?: number };
+  /** Intra-reply comedic beat silence gap (380-500 ms), scheduled only when EXPRESSIVE_REGISTERS=on. */
+  comedicBeat?: ComedicBeatPlan;
 }
 
 export interface Stage2Gates {
@@ -65,6 +77,9 @@ export const MAX_TEMPO = 1.25;
 /** Plausible speaking pitch; the Rust renderer ignores anything else. */
 export const MIN_F0_HZ = 50;
 export const MAX_F0_HZ = 400;
+/** Comedic beat silence bounds (ms) for EXPRESSIVE_REGISTERS dry-contrast pivots. */
+export const COMEDIC_BEAT_MIN_MS = 380;
+export const COMEDIC_BEAT_MAX_MS = 500;
 
 const NONVERBAL_KINDS: ReadonlySet<string> = new Set(['breath', 'sigh']);
 
@@ -119,13 +134,44 @@ function normalizeOpening(o: Opening | undefined): Opening | undefined {
   return out;
 }
 
+function normalizeComedicBeat(beat: ComedicBeatPlan | undefined): ComedicBeatPlan | undefined {
+  if (!beat || !positive(beat.durationMs)) return undefined;
+  if (typeof beat.atWordIndex !== 'number' || !Number.isInteger(beat.atWordIndex)) return undefined;
+  if (beat.atWordIndex < 1) return undefined;
+  return {
+    atWordIndex: beat.atWordIndex,
+    durationMs: Math.min(
+      COMEDIC_BEAT_MAX_MS,
+      Math.max(COMEDIC_BEAT_MIN_MS, Math.round(beat.durationMs))
+    ),
+  };
+}
+
+/**
+ * Gate and normalize a comedic beat for Stage 2 audio planning.
+ * Fails closed when EXPRESSIVE_REGISTERS is off or `quirksAllowed()` rejects.
+ */
+export function gateComedicBeatPlan(
+  beat: ComedicBeatPlan | undefined,
+  playfulGate: PlayfulGateSnapshot | null | undefined,
+  env: Env = process.env
+): ComedicBeatPlan | undefined {
+  if (!flagOn('EXPRESSIVE_REGISTERS', env)) return undefined;
+  if (!quirksAllowed(playfulGate)) return undefined;
+  return normalizeComedicBeat(beat);
+}
+
 /** Drop invalid fields; clamp the rest. Returns undefined when nothing is left. */
 export function normalizeReplyAudioPlan(plan: ReplyAudioPlan): ReplyAudioPlan | undefined {
   const out: ReplyAudioPlan = {};
   if (positive(plan.tempo)) out.tempo = Math.min(MAX_TEMPO, Math.max(MIN_TEMPO, plan.tempo));
   const opening = normalizeOpening(plan.opening);
   if (opening) out.opening = opening;
-  return out.tempo === undefined && out.opening === undefined ? undefined : out;
+  const comedicBeat = normalizeComedicBeat(plan.comedicBeat);
+  if (comedicBeat) out.comedicBeat = comedicBeat;
+  return out.tempo === undefined && out.opening === undefined && out.comedicBeat === undefined
+    ? undefined
+    : out;
 }
 
 function evict(at: number): void {

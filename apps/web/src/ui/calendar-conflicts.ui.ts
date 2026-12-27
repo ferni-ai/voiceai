@@ -344,12 +344,8 @@ class CalendarConflictsUI {
 
     try {
       const userId = this.getUserId();
-      await apiPost(`/api/calendar/conflicts/${conflictId}/resolve`, {
-        user_id: userId,
-        strategy: resolution,
-      });
-
-      // Remove from list
+      const res = await apiPost(`/api/calendar/conflicts/${conflictId}/resolve`, { user_id: userId, strategy: resolution });
+      if (!res.ok) throw new Error(res.error || 'Failed to resolve conflict');
       this.conflicts = this.conflicts.filter((c) => c.id !== conflictId);
       this.renderContent();
     } catch (error) {
@@ -366,8 +362,8 @@ class CalendarConflictsUI {
 
     try {
       const userId = this.getUserId();
-      await apiDelete(`/api/calendar/conflicts/${conflictId}?user_id=${encodeURIComponent(userId)}`);
-
+      const res = await apiDelete(`/api/calendar/conflicts/${conflictId}?user_id=${encodeURIComponent(userId)}`);
+      if (!res.ok) throw new Error(res.error || 'Failed to dismiss conflict');
       this.conflicts = this.conflicts.filter((c) => c.id !== conflictId);
       this.renderContent();
     } catch (error) {
@@ -389,12 +385,8 @@ class CalendarConflictsUI {
 
     try {
       const userId = this.getUserId();
-      await apiPost('/api/calendar/conflicts/auto-resolve', {
-        user_id: userId,
-        strategy: this.preferredResolution,
-      });
-
-      // Reload conflicts
+      const res = await apiPost('/api/calendar/conflicts/auto-resolve', { user_id: userId, strategy: this.preferredResolution });
+      if (!res.ok) throw new Error(res.error || 'Failed to auto-resolve conflicts');
       await this.loadConflicts();
     } catch (error) {
       log.error('Failed to auto-resolve conflicts:', error);
@@ -410,10 +402,8 @@ class CalendarConflictsUI {
   private async savePreference(preference: ConflictResolution): Promise<void> {
     try {
       const userId = this.getUserId();
-      await apiPut('/api/calendar/conflicts/preference', {
-        user_id: userId,
-        strategy: preference,
-      });
+      const res = await apiPut('/api/calendar/conflicts/preference', { user_id: userId, strategy: preference });
+      if (!res.ok) throw new Error(res.error || 'Failed to save preference');
       this.preferredResolution = preference;
     } catch (error) {
       log.error('Failed to save preference:', error);

@@ -10,21 +10,17 @@ import {
   registerAfterCallTask,
   type AfterCallContext,
 } from '../services/session/after-call-tasks.js';
-import {
-  factSweepEnabled,
-  sweepCall,
-  type SweepLLM,
-  type SweepStore,
-} from '../memory/dynamic/fact-sweep.js';
+import { factSweepEnabled, sweepCall, type SweepCallDeps } from '../memory/dynamic/fact-sweep.js';
 import { factSubjectGuardOn, type CallLine } from '../memory/dynamic/index.js';
 import { firestoreSweepStore } from '../memory/storage/sweep-store.js';
+import { forgottenFilter } from './multi-agent/forgotten-filter.js';
 
 export const FACT_SWEEP_TASK = 'fact-sweep';
 
 /** The task body; exported so tests can run it with a fake model and store. */
 export async function sweepAfterCall(
   ctx: AfterCallContext,
-  deps: { llm?: SweepLLM; store?: SweepStore; env?: Record<string, string | undefined> } = {}
+  deps: Partial<Omit<SweepCallDeps, 'bothSides' | 'now'>> = {}
 ): Promise<number> {
   if (!factSweepEnabled(deps.env)) return 0;
   const lines = ctx.turns.filter((t) => t.role === 'user').map((t) => t.content);
@@ -47,6 +43,12 @@ export async function sweepAfterCall(
       llm: deps.llm ?? (async (prompt) => callLLM(prompt, { temperature: 0, maxTokens: 2000 })),
       store: deps.store ?? firestoreSweepStore,
       bothSides,
+      forgotten: deps.forgotten ?? (async () => forgottenFilter(ctx.userId)),
+      ...(deps.validity !== undefined ? { validity: deps.validity } : {}),
+      ...(deps.env !== undefined ? { env: deps.env } : {}),
+      ...(deps.dualWrite !== undefined ? { dualWrite: deps.dualWrite } : {}),
+      ...(deps.getDb !== undefined ? { getDb: deps.getDb } : {}),
+      ...(deps.propose !== undefined ? { propose: deps.propose } : {}),
     }
   );
 }

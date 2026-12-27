@@ -79,40 +79,40 @@ export interface PhysicsAnimation {
  * Higher mass = slower response, more gravitas.
  */
 const MASS_VALUES: Record<Mass, number> = {
-  feather: 0.2,  // Tooltips, badges, micro-feedback
-  paper: 0.4,    // Cards, sheets, lightweight UI
-  card: 0.6,     // Buttons, inputs, interactive elements
-  glass: 0.8,    // Panels, modals, substantial UI
-  stone: 1.0,    // Heavy elements, anchored UI
+  feather: 0.2, // Tooltips, badges, micro-feedback
+  paper: 0.4, // Cards, sheets, lightweight UI
+  card: 0.6, // Buttons, inputs, interactive elements
+  glass: 0.8, // Panels, modals, substantial UI
+  stone: 1.0, // Heavy elements, anchored UI
 };
 
 /**
  * Material properties affect bounce and friction.
  */
 const MATERIAL_PROPERTIES: Record<Material, { elasticity: number; friction: number }> = {
-  air: { elasticity: 0.9, friction: 0.05 },    // Floaty, minimal resistance
-  silk: { elasticity: 0.7, friction: 0.15 },   // Smooth, slight resistance
+  air: { elasticity: 0.9, friction: 0.05 }, // Floaty, minimal resistance
+  silk: { elasticity: 0.7, friction: 0.15 }, // Smooth, slight resistance
   rubber: { elasticity: 0.85, friction: 0.2 }, // Bouncy, responsive
-  wood: { elasticity: 0.3, friction: 0.4 },    // Solid, grounded
-  metal: { elasticity: 0.5, friction: 0.3 },   // Precise, mechanical
+  wood: { elasticity: 0.3, friction: 0.4 }, // Solid, grounded
+  metal: { elasticity: 0.5, friction: 0.3 }, // Precise, mechanical
 };
 
 /**
  * Press depth based on mass - heavier objects compress less
  */
 const PRESS_DEPTH: Record<Mass, number> = {
-  feather: 0.92,  // Deep compression
+  feather: 0.92, // Deep compression
   paper: 0.94,
   card: 0.96,
   glass: 0.97,
-  stone: 0.98,    // Barely compresses
+  stone: 0.98, // Barely compresses
 };
 
 /**
  * Hover lift based on material - bouncy materials lift more
  */
 const HOVER_LIFT: Record<Material, number> = {
-  air: 6,      // Floats high
+  air: 6, // Floats high
   silk: 4,
   rubber: 5,
   wood: 2,
@@ -198,7 +198,7 @@ export function calculatePhysicsAnimation(
   // Heavier = slower, more damped = shorter
   const baseDuration = DURATION.NORMAL;
   const massMultiplier = 0.7 + MASS_VALUES[mass] * 0.6;
-  const dampingMultiplier = 1 - (props.friction * 0.3);
+  const dampingMultiplier = 1 - props.friction * 0.3;
   const duration = Math.round(baseDuration * massMultiplier * dampingMultiplier);
 
   // Press transform: scale down and slightly translate
@@ -208,7 +208,7 @@ export function calculatePhysicsAnimation(
 
   // Hover transform: lift based on material
   const hoverLift = HOVER_LIFT[material];
-  const hoverScale = 1 + (props.elasticity * 0.02);
+  const hoverScale = 1 + props.elasticity * 0.02;
   const hoverTransform = `scale(${hoverScale}) translateY(-${hoverLift}px)`;
 
   // CSS timing function
@@ -232,10 +232,7 @@ export function calculatePhysicsAnimation(
  * Generate CSS custom properties for physics-based animations.
  * Apply these to elements for consistent physics behavior.
  */
-export function generatePhysicsCSS(
-  mass: Mass = 'card',
-  material: Material = 'rubber'
-): string {
+export function generatePhysicsCSS(mass: Mass = 'card', material: Material = 'rubber'): string {
   const animation = calculatePhysicsAnimation(mass, material);
 
   return `
@@ -312,9 +309,7 @@ export const PHYSICS_PRESETS = {
 /**
  * Get physics animation for a preset element type.
  */
-export function getPresetPhysics(
-  preset: keyof typeof PHYSICS_PRESETS
-): PhysicsAnimation {
+export function getPresetPhysics(preset: keyof typeof PHYSICS_PRESETS): PhysicsAnimation {
   const { mass, material } = PHYSICS_PRESETS[preset];
   return calculatePhysicsAnimation(mass, material);
 }
@@ -339,25 +334,28 @@ export function animateSpring(
   let animationFrame: number | null = null;
   let lastTime = performance.now();
 
+  const MAX_SUBSTEP = 1 / 480;
+  const mass = Math.max(0.05, spring.mass);
+
   const animate = (currentTime: number) => {
-    const deltaTime = Math.min((currentTime - lastTime) / 1000, 0.064); // Cap at ~15fps
+    const frameDt = Math.min(Math.max((currentTime - lastTime) / 1000, 0), 0.064);
     lastTime = currentTime;
 
-    // Spring physics
-    const displacement = position - to;
-    const springForce = -spring.stiffness * displacement;
-    const dampingForce = -spring.damping * velocity;
-    const acceleration = (springForce + dampingForce) / spring.mass;
-
-    velocity += acceleration * deltaTime;
-    position += velocity * deltaTime;
+    // Fixed-substep semi-implicit Euler prevents divergence on stiff springs during dropped frames
+    const steps = Math.max(1, Math.min(32, Math.ceil(frameDt / MAX_SUBSTEP)));
+    const dt = frameDt / steps;
+    let displacement = position - to;
+    for (let i = 0; i < steps; i++) {
+      displacement = position - to;
+      const acceleration = (-spring.stiffness * displacement - spring.damping * velocity) / mass;
+      velocity += acceleration * dt;
+      position += velocity * dt;
+    }
 
     onUpdate(position);
 
     // Check if spring has settled
-    const isSettled =
-      Math.abs(displacement) < 0.001 &&
-      Math.abs(velocity) < 0.001;
+    const isSettled = Math.abs(displacement) < 0.001 && Math.abs(velocity) < 0.001;
 
     if (isSettled) {
       onUpdate(to);

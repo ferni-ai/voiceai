@@ -24,7 +24,8 @@ import { jobMetadataLine } from './startup-log.js';
 import { flagOn } from '../../config/env-flag.js';
 import { livePersonaId } from '../../personas/identity/index.js';
 import { callingPersonaName } from '../../tools/domains/telephony/scripts/index.js';
-import { fullContextOf } from './on-behalf-full-context.js';
+import { enforceSignedDispatchMetadata } from '../../api/auth/dispatch-session-signature.js';
+import { signedCallContextOf } from './on-behalf-signed-context.js';
 
 // What a dispatch carries is the caller's (why Ferni calls, what to ask a
 // doctor, the last talk): logged as kinds and lengths only, through the safe
@@ -161,7 +162,7 @@ export function parseJobMetadata(ctx: JobContext): ParsedMetadata {
   }
 
   const callType = metadata.type as string | undefined;
-  // A retired persona's id can still sit in stored state (a scheduled check-in): Ferni takes the call.
+  enforceSignedDispatchMetadata(ctx.job.metadata, metadata);
   const personaId = livePersonaId(
     askedPersona(metadata, ctx.job.metadata) || process.env.PERSONA_ID || 'ferni'
   );
@@ -300,7 +301,6 @@ export async function setupCallTypeContexts(
           'business',
         objective: (metadata.objective as string) || (metadata.purpose as string) || '',
         script: (metadata.script as string) || '',
-        complianceScript: (metadata.complianceScript as string) || '',
         mustConfirm: (metadata.mustConfirm as string[]) || [],
         mustNotDo: (metadata.mustNotDo as string[]) || [],
         informationToGather: (metadata.informationToGather as string[]) || [],
@@ -315,10 +315,8 @@ export async function setupCallTypeContexts(
         // CALL_AS_PERSONA: who the call says is calling; only a signed dispatch names a persona.
         ...(trusted && call?.persona_id && { agentName: callingPersonaName(call.persona_id) }),
       };
-      // ON_BEHALF_FULL_CONTEXT, read once per call: the prompt reads only what it sets.
-      const outboundContext = flagOn('ON_BEHALF_FULL_CONTEXT')
-        ? { ...placed, ...fullContextOf(trusted ? rawJobMetadata : undefined, placed) }
-        : placed;
+      // ON_BEHALF_FULL_CONTEXT and ON_BEHALF_PRIOR_CALLS, once per call, from the signed dispatch.
+      const outboundContext = signedCallContextOf(placed, trusted ? rawJobMetadata : undefined);
       setOutboundCallContext(roomNameForContext, outboundContext);
       setOutboundCallContext(sessionId, outboundContext);
 
@@ -363,7 +361,6 @@ export async function setupCallTypeContexts(
       callType: 'personal' as const,
       objective: `See how ${recipientName} is doing.`,
       script: (metadata.systemPrompt as string) || '',
-      complianceScript: '',
       mustConfirm: [],
       mustNotDo: [],
       informationToGather: [],

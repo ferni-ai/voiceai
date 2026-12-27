@@ -1,8 +1,10 @@
 import AVFAudio
+import CoreHaptics
 import FerniDesign
 import FerniKit
 import FerniVoice
 import SwiftUI
+import UIKit
 
 /// Plays what the avatar's state machine asks for: one haptic per moment,
 /// VoiceOver announcements, and the call's few sounds when the sound
@@ -15,10 +17,17 @@ final class CallFeedback {
     /// Plays a bundled sound by name; nil plays the real file.
     private let sound: (@MainActor (String) -> Void)?
     private let now: @MainActor () -> Duration
+    private let emotionalHapticsEnabled: Bool
+    private let reduceMotion: @MainActor () -> Bool
+    private let supportsHaptics: Bool
+    private var emotionalGate = EmotionalHapticsGate()
     private var director = EarconDirector()
     private var players: [String: AVAudioPlayer] = [:]
     /// Who's speaking right now; set once the call exists.
     var isSomeoneSpeaking: () -> (agent: Bool, user: Bool) = { (false, false) }
+    /// Structural safety/suppression state for felt-presence emotional haptics.
+    /// Defaults to baseline `.none` on a normal call; nil fails closed.
+    var emotionalContext: EmotionalHapticsContext? = EmotionalHapticsContext()
 
     static let soundsKey = "ferni.earcons"
 
@@ -27,17 +36,25 @@ final class CallFeedback {
         haptics: any HapticPlaying = CoreHapticsPlayer(),
         announce: @escaping @MainActor (String) -> Void = { AccessibilityNotification.Announcement($0).post() },
         sound: (@MainActor (String) -> Void)? = nil,
-        now: (@MainActor () -> Duration)? = nil
+        now: (@MainActor () -> Duration)? = nil,
+        emotionalHapticsEnabled: Bool = EmotionalHapticsFlag.isOn(),
+        reduceMotion: @escaping @MainActor () -> Bool = { UIAccessibility.isReduceMotionEnabled },
+        supportsHaptics: Bool = CHHapticEngine.capabilitiesForHardware().supportsHaptics
     ) {
         self.haptics = haptics
         self.announce = announce
         self.sound = sound
         let started = ContinuousClock.now
         self.now = now ?? { ContinuousClock.now - started }
+        self.emotionalHapticsEnabled = emotionalHapticsEnabled
+        self.reduceMotion = reduceMotion
+        self.supportsHaptics = supportsHaptics
     }
 
     func newCall() {
         director.newCall()
+        emotionalGate.reset()
+        emotionalContext = EmotionalHapticsContext()
         CrisisMarker.beginCall()
     }
 
@@ -46,7 +63,11 @@ final class CallFeedback {
         guard effect.playsDuringCrisis || !CrisisMarker.latestCallHadCrisis else { return }
         switch effect {
         case .haptic(let cue):
-            haptics.play(cue)
+            if cue.isEmotional {
+                _ = playEmotionalCue(cue)
+            } else {
+                haptics.play(cue)
+            }
         case .announce(let text):
             announce(text)
         case .earcon(let earcon):
@@ -56,6 +77,82 @@ final class CallFeedback {
                                  agentSpeaking: speaking.agent, userSpeaking: speaking.user) else { return }
             if let sound { sound(earcon.fileName) } else { player(for: earcon.fileName)?.play() }
         }
+    }
+
+    /// Maps felt-presence call triggers to emotional haptic cues.
+    nonisolated static func emotionalCue(for trigger: EmotionalHapticTrigger) -> HapticCue? {
+        trigger.hapticCue
+    }
+
+    /// Evaluates and, when permitted, plays a felt-presence emotional haptic cue.
+    /// Returns the gate decision so callers and tests can observe suppression,
+    /// flag-off parity, cooldown, Reduce Motion, and hardware fallback.
+    @discardableResult
+    func playEmotional(
+        _ trigger: EmotionalHapticTrigger,
+        explicitGroundingOptIn: Bool = false
+    ) -> EmotionalHapticsDecision {
+        guard let cue = Self.emotionalCue(for: trigger) else {
+            return .suppressed
+        }
+        return playEmotionalCue(cue, explicitGroundingOptIn: explicitGroundingOptIn)
+    }
+
+    /// Plays `.warmthSwell` when a memory/callback cue fires (gated behind `IOS_EMOTIONAL_HAPTICS`).
+    @discardableResult
+    func playMemoryCallback() -> EmotionalHapticsDecision {
+        playEmotional(.memoryCallback)
+    }
+
+    /// Plays `.earnedWinPop` for `KeyedMoment.win` (gated behind `IOS_EMOTIONAL_HAPTICS`).
+    @discardableResult
+    func play(_ moment: KeyedMoment) -> EmotionalHapticsDecision {
+        playEmotional(.keyedMoment(moment))
+    }
+
+    /// Plays `.whisperTick` when a whisper register attribute is active (gated behind `IOS_EMOTIONAL_HAPTICS`).
+    @discardableResult
+    func play(registerAttribute: String?) -> EmotionalHapticsDecision {
+        playEmotional(.registerAttribute(registerAttribute))
+    }
+
+    /// Plays `.groundingBreath` only on explicit non-acute opt-in (gated behind `IOS_EMOTIONAL_HAPTICS`).
+    @discardableResult
+    func playGroundingBreath(explicitOptIn: Bool) -> EmotionalHapticsDecision {
+        playEmotional(.groundingRequest, explicitGroundingOptIn: explicitOptIn)
+    }
+
+    @discardableResult
+    private func playEmotionalCue(
+        _ cue: HapticCue,
+        explicitGroundingOptIn: Bool = false
+    ) -> EmotionalHapticsDecision {
+        let context = effectiveEmotionalContext(explicitGroundingOptIn: explicitGroundingOptIn)
+        let decision = emotionalGate.evaluate(
+            cue,
+            flagEnabled: emotionalHapticsEnabled,
+            context: context,
+            reduceMotion: reduceMotion(),
+            supportsHaptics: supportsHaptics,
+            now: now()
+        )
+        if decision == .allow {
+            haptics.play(cue)
+        }
+        return decision
+    }
+
+    private func effectiveEmotionalContext(explicitGroundingOptIn: Bool) -> EmotionalHapticsContext? {
+        guard var context = emotionalContext else { return nil }
+        if CrisisMarker.latestCallHadCrisis {
+            context.crisisState = .acute
+            context.suppressPlayfulSounds = true
+            context.suppressCelebrations = true
+        }
+        if explicitGroundingOptIn {
+            context.explicitGroundingOptIn = true
+        }
+        return context
     }
 
     /// The feedback for a cue from Ferni's body: the join's note and landing

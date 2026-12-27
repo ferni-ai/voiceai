@@ -177,11 +177,8 @@ export interface RetrievalExplainer {
 // HUMAN SIGNAL EXTRACTOR INTERFACE
 // ============================================================================
 
-export interface ConversationTurn {
-  role: 'user' | 'assistant';
-  content: string;
-  timestamp?: Date;
-}
+import type { ConversationTurn } from '../../types/conversation-turn.js';
+export type { ConversationTurn };
 
 export interface ExtractionContext {
   userId: string;
@@ -600,4 +597,3 @@ export interface NaturalReferenceGenerator {
     memoryType: MemoryItem['type'];
   }): ReferenceStyle['style'];
 }
-

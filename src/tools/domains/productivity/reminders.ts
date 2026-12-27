@@ -11,7 +11,9 @@
 
 import { z } from 'zod';
 import { llm } from '@livekit/agents';
+import { toolWriteHeld } from '../../registry/held-write.js';
 import type { ToolDefinition, ToolContext, Tool } from '../../registry/types.js';
+import type { ToolResult } from '../../utils/tool-wrapper.js';
 import { getLogger } from '../../../utils/safe-logger.js';
 import { lengthsOf } from '../../../utils/reply-for-log.js';
 import {
@@ -38,8 +40,23 @@ import {
   rememberReminderSet,
   reminderTimeFromCallerOn,
 } from './reminder-time-heard.js';
+import {
+  holdForTime,
+  NOTHING_TO_SET,
+  releaseHeld,
+  reminderAskForTimeOn,
+  reminderToSet,
+  type HoldWhy,
+} from './reminder-ask-for-time.js';
 
 const log = getLogger();
+
+/** REMINDER_ASK_FOR_TIME: how the model completes a held reminder. */
+const HELD_TASK_TEXT =
+  'Leave it out when they are only giving the time for a reminder you asked them when about.';
+
+/** Shared `llm.tool` factory for productivity-domain tool modules (keeps vendor SDK edge localized). */
+export const buildProductivityTool = llm.tool;
 
 // ============================================================================
 // SET REMINDER TOOL
@@ -47,6 +64,60 @@ const log = getLogger();
 
 /** The user asked for a text but there's no verified number to send it to. */
 export const NO_NUMBER_TO_TEXT = `I don't have a verified number for you, so I can't text this one. ${WHERE_TO_ADD_NUMBER} For now I can keep it in the app. Want that?`;
+
+/**
+ * The save failed: a structured failure, so the result reaches the model and every reader of tool
+ * results (action claims, the handoff desk, TOOL_RESULT_ERRORS) as failed, not as words that could
+ * pass for done. Nothing retries it, so it promises no retry.
+ */
+const REMINDER_NOT_SAVED: ToolResult<never> = {
+  success: false,
+  error: "I couldn't save that reminder, so nothing is set.",
+  code: 'NOT_SAVED',
+};
+
+type SavedReminder = Awaited<ReturnType<typeof createReminder>>;
+
+/**
+ * The bookkeeping after a reminder is stored: the promise record, cancelling the earlier one a
+ * corrected time moves, and the call's memory of it. The reminder is set and will fire whatever
+ * happens here, so a failed step is logged and never turns the reply into "not saved". Returns
+ * the "replaces" note, only when the earlier reminder really was cancelled.
+ */
+async function afterReminderSaved(
+  ctx: ToolContext,
+  reminder: SavedReminder,
+  asked: { message: string; scheduledFor: Date; zone: string | undefined },
+  runCtx: unknown
+): Promise<string> {
+  const { message, scheduledFor, zone } = asked;
+  const step = async <T>(name: string, run: () => T | Promise<T>): Promise<T | undefined> => {
+    try {
+      return await run();
+    } catch (error) {
+      log.error(
+        { error: String(error), userId: ctx.userId, step: name },
+        'Reminder saved; step failed'
+      );
+      return undefined;
+    }
+  };
+  // Ferni just said "I'll remind you": the delivery job keeps or misses it.
+  await step('promise', () => recordReminderPromise(ctx.userId, reminder));
+  // A new time for a reminder set earlier in this call moves it (cancelling
+  // also removes its calendar item and releases its promise).
+  const earlier = await step('earlier', () => earlierReminderFor(message, runCtx));
+  const cancelled =
+    earlier !== undefined &&
+    earlier.id !== reminder.id &&
+    (await step('cancel earlier', () => cancelReminder(earlier.id))) === true;
+  await step('remember', () =>
+    rememberReminderSet(runCtx, { id: reminder.id, message, scheduledFor })
+  );
+  return cancelled && earlier
+    ? ` It replaces the one for ${formatStoredLocalTime(earlier.scheduledFor, zone)}, which is cancelled.`
+    : '';
+}
 
 /** REMINDER_SMS_DEFAULT: they asked for a text, there's no verified number, so it was kept in the app. */
 export const KEPT_IN_APP_NO_NUMBER = `I don't have a verified number for you, so I'll leave this one in the Ferni app instead of texting it. ${WHERE_TO_ADD_NUMBER}`;
@@ -91,14 +162,17 @@ const setReminderDef: ToolDefinition = {
   create: (ctx: ToolContext): Tool => {
     // REMINDER_TIME_FROM_CALLER: `when` is the caller's own words, or left out (#2289).
     const heard = reminderTimeFromCallerOn();
+    // REMINDER_ASK_FOR_TIME: a reminder without a time is held while Ferni asks when (#3958).
+    const asking = reminderAskForTimeOn();
+    const task = z
+      .string()
+      .describe(
+        'What to remind the user about (e.g., "call mom", "take medication", "check the oven")'
+      );
     return llm.tool({
       description: heard ? `${SET_REMINDER_TEXT} ${CALLER_TIME_TEXT}` : SET_REMINDER_TEXT,
       parameters: z.object({
-        message: z
-          .string()
-          .describe(
-            'What to remind the user about (e.g., "call mom", "take medication", "check the oven")'
-          ),
+        message: asking ? task.optional().describe(`${task.description} ${HELD_TASK_TEXT}`) : task,
         when: heard
           ? z.string().optional().describe(`${WHEN_TEXT}, ${WHEN_HEARD_TEXT}`)
           : z.string().describe(WHEN_TEXT),
@@ -114,19 +188,31 @@ const setReminderDef: ToolDefinition = {
           .describe('Phone number or email for delivery. Only needed for sms/email.'),
       }),
       execute: async (params, opts?: { ctx?: unknown }) => {
-        const { message, when: asked, deliveryMethod = 'voice_message', deliveryAddress } = params;
+        const runCtx = opts?.ctx;
+        // A held call (toolWriteHeld, read on the live call): as with the flag off, nothing held or asked.
+        const askingNow = asking && !toolWriteHeld(opts, ctx.sessionId, ctx.userId);
+        const set = askingNow ? reminderToSet(params, runCtx) : params;
+        if (typeof set === 'string') return set;
+        if (set.message === undefined) return NOTHING_TO_SET;
+        const { message } = set;
+        const hold = (why: HoldWhy): string | null =>
+          askingNow
+            ? holdForTime(runCtx, { message, deliveryMethod: set.deliveryMethod }, why)
+            : null;
+        const { when: asked, deliveryAddress } = params;
+        const deliveryMethod = set.deliveryMethod ?? 'voice_message';
         log.info(
           { userId: ctx.userId, ...lengthsOf({ message, when: asked }), deliveryMethod },
           'Setting reminder'
         );
 
-        const unsaid = holdUnsaidReminderTime(asked, opts?.ctx);
+        const unsaid = holdUnsaidReminderTime(asked, runCtx, process.env, askingNow);
         if (unsaid) {
           log.info(
             { userId: ctx.userId, ...lengthsOf({ when: asked }) },
             'Reminder time not said by caller'
           );
-          return unsaid;
+          return hold(unsaid) ?? unsaid;
         }
         const when = asked ?? '';
 
@@ -134,7 +220,10 @@ const setReminderDef: ToolDefinition = {
         const zone = userTimeZone(ctx);
         const scheduledFor = parseNaturalTime(when, zone);
         if (!scheduledFor) {
-          return `I couldn't understand "${when}" as a time. Try something like "in 30 minutes", "tomorrow at 2pm", or "next Monday morning".`;
+          return (
+            hold({ unreadable: when }) ??
+            `I couldn't understand "${when}" as a time. Try something like "in 30 minutes", "tomorrow at 2pm", or "next Monday morning".`
+          );
         }
 
         let method: ReminderDeliveryMethod = deliveryMethod;
@@ -171,8 +260,10 @@ const setReminderDef: ToolDefinition = {
           address = `voice:${ctx.userId}`;
         }
 
+        // Only the save itself decides "not saved": once it is stored, the reminder will fire.
+        let reminder: SavedReminder;
         try {
-          const reminder = await createReminder({
+          reminder = await createReminder({
             userId: ctx.userId,
             message,
             scheduledFor,
@@ -183,41 +274,37 @@ const setReminderDef: ToolDefinition = {
             createdBy: ctx.agentId || 'ferni',
             personaId: ctx.agentId,
           });
-          // Ferni just said "I'll remind you": the delivery job keeps or misses it.
-          await recordReminderPromise(ctx.userId, reminder);
-
-          // A new time for a reminder set earlier in this call moves it (cancelling
-          // also removes its calendar item and releases its promise).
-          const earlier = earlierReminderFor(message, opts?.ctx);
-          const moved =
-            earlier && earlier.id !== reminder.id && (await cancelReminder(earlier.id))
-              ? ` It replaces the one for ${formatStoredLocalTime(earlier.scheduledFor, zone)}, which is cancelled.`
-              : '';
-          rememberReminderSet(opts?.ctx, { id: reminder.id, message, scheduledFor });
-
-          // Read back exactly what was stored: the user's local time, one
-          // occurrence, and where it lands (a voice reminder is an app message).
-          // With texts on, the delivery job texts an app reminder to their verified number.
-          const how =
-            method === 'voice_message' && isReminderSmsDefaultOn() && !keptInApp
-              ? "by text, or in the Ferni app if I can't text you"
-              : method === 'voice_message'
-                ? 'as a message in the Ferni app'
-                : method === 'sms'
-                  ? 'by text'
-                  : 'by email';
-
-          log.info(
-            { reminderId: reminder.id, scheduledFor: scheduledFor.toISOString() },
-            'Reminder created'
-          );
-
-          const repeat = asksToRepeat(message, when) ? NO_REPEAT_YET : '';
-          return `Saved: ${formatStoredLocalTime(scheduledFor, zone)}, one reminder to "${message}", sent ${how}.${moved}${keptInApp}${repeat}`;
         } catch (error) {
           log.error({ error: String(error), userId: ctx.userId }, 'Failed to create reminder');
-          return "I couldn't set that reminder. Let me try again in a moment.";
+          return REMINDER_NOT_SAVED;
         }
+        releaseHeld(runCtx, message);
+        const moved = await afterReminderSaved(
+          ctx,
+          reminder,
+          { message, scheduledFor, zone },
+          runCtx
+        );
+
+        // Read back exactly what was stored: the user's local time, one
+        // occurrence, and where it lands (a voice reminder is an app message).
+        // With texts on, the delivery job texts an app reminder to their verified number.
+        const how =
+          method === 'voice_message' && isReminderSmsDefaultOn() && !keptInApp
+            ? "by text, or in the Ferni app if I can't text you"
+            : method === 'voice_message'
+              ? 'as a message in the Ferni app'
+              : method === 'sms'
+                ? 'by text'
+                : 'by email';
+
+        log.info(
+          { reminderId: reminder.id, scheduledFor: scheduledFor.toISOString() },
+          'Reminder created'
+        );
+
+        const repeat = asksToRepeat(message, when) ? NO_REPEAT_YET : '';
+        return `Saved: ${formatStoredLocalTime(scheduledFor, zone)}, one reminder to "${message}", sent ${how}.${moved}${keptInApp}${repeat}`;
       },
     });
   },

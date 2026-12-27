@@ -15,11 +15,12 @@ import { onCallResultChange, onFollowUpActionChange } from '../data-layer/hooks/
 import { callResultDetails, callResultTextOn, tellOwnerAboutCall } from './call-result-text.js';
 import { ownerEmailWords, tellOwnerOnce } from './call-result-once.js';
 import { callResultLiveReportOn, reportCallResultLive } from './call-result-live.js';
+import { emailAchievedLines } from './call-report-honest.js';
 import { resultRoomName, roomToTell } from './owner-room.js';
 import { notePushOutcome } from './delivery/push-outcome.js';
 import { logCallResultOutcome } from '../follow-through/index.js';
 import { isMemberIdentity } from '../identity/member-identity.js';
-import type { CallOutcome, OnBehalfCallRequest } from '../../tools/domains/telephony/types.js';
+import type { CallOutcome, OnBehalfCallRequest } from '../../tools/index.js';
 import { voicemailWords } from './voicemail-outcome.js';
 import { completedAtFor, contactForOwner, type StepOutcome } from './call-result-words.js';
 import { callResultExpireAt } from './call-result-expiry.js';
@@ -455,14 +456,12 @@ async function sendCallResultEmail(
   try {
     const email = await getUserEmail(request.userId);
     if (!email) {
-      log.debug(
-        { callId, userId: request.userId },
-        'No email configured, skipping email notification'
-      );
+      log.debug({ callId, userId: request.userId }, 'No email configured, skipping notification');
       return 'skipped';
     }
 
-    const { sendEmail, isEmailDeliveryAvailable } = await import('./delivery/email-delivery.js');
+    const { sendGatedEmail: sendEmail, isEmailDeliveryAvailable } =
+      await import('./delivery/index.js');
 
     if (!isEmailDeliveryAvailable()) {
       log.debug({ callId }, 'Email delivery not available, skipping');
@@ -527,9 +526,7 @@ function buildCallResultEmailContent(
 
   // What happened (on, #4468: a missed call is said once, by name, under "What happened")
   if (outcome.objectiveAchieved) {
-    lines.push(
-      `Great news - I was able to ${purpose.toLowerCase().replace(/^(say|tell|wish|let them know)/i, 'pass along your message to')}`
-    );
+    lines.push(...emailAchievedLines(purpose)); // CALL_REPORT_HONEST on: none; see What happened
   } else if (outcome.status === 'voicemail') {
     lines.push(voicemailWords(outcome.voicemailLeft, contactName).emailLine);
   } else if (outcome.status === 'no_answer' && !callbackMeansAskedOn()) {

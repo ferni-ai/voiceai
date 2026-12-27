@@ -149,9 +149,11 @@ function controlStore(key: string, value = 'old') {
     forget: async (_u, id, _d, at) => {
       forgotten.push(id);
       old.forgottenAt = at;
+      return true;
     },
     correct: async (_u, _wrong, right) => {
       written.push(right.data);
+      return true;
     },
   };
   return { store, written, forgotten };

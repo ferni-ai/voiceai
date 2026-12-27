@@ -107,8 +107,6 @@ export function processInterruptSignals(ctx: InterruptContext): InterruptResult 
         trailing: trailingSsml.slice(0, 30),
       });
 
-      // Store the trailing SSML for the TTS stream to pick up
-      userData.pendingTrailingSsml = trailingSsml;
       result.shouldInjectTrailing = true;
       result.trailingSsml = trailingSsml;
     }

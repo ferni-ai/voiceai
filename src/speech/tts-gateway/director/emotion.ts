@@ -19,6 +19,10 @@
  * @module speech/tts-gateway/director/emotion
  */
 
+import { flagOn, type Env } from '../../../config/env-flag.js';
+import { voiceHonorsProsodyTags } from '../../../config/voice-capabilities.js';
+import { quirksAllowed, type PlayfulGateSnapshot } from '../../../utils/playful-gate.js';
+
 export const STABLE_EMOTIONS = [
   'calm',
   'content',
@@ -28,6 +32,25 @@ export const STABLE_EMOTIONS = [
   'contemplative',
 ] as const;
 export type StableEmotion = (typeof STABLE_EMOTIONS)[number];
+
+/** Curated Sonic 3.6 micro-registers admitted only behind EXPRESSIVE_REGISTERS=on. */
+const EXPRESSIVE_MICRO_REGISTERS = [
+  'mysterious',
+  'ironic',
+  'skeptical',
+  'wistful',
+  'triumphant',
+] as const;
+type ExpressiveMicroRegister = (typeof EXPRESSIVE_MICRO_REGISTERS)[number];
+const MICRO_REGISTERS = new Set<string>(EXPRESSIVE_MICRO_REGISTERS);
+
+export type DirectorEmotion = StableEmotion | ExpressiveMicroRegister;
+
+export function isExpressiveMicroRegister(
+  value: string | undefined
+): value is ExpressiveMicroRegister {
+  return value !== undefined && MICRO_REGISTERS.has(value);
+}
 
 export type Valence = 'heavy' | 'bright' | 'inquisitive' | 'neutral';
 
@@ -147,10 +170,18 @@ export interface EmotionInput {
   prosody?: StableEmotion;
   /** The reply's valence when already read (EMOTION_LIFT reads it wider); else from openingText. */
   valence?: Valence;
+  /** Explicit verified intent micro-register tag (admitted only behind EXPRESSIVE_REGISTERS=on). */
+  verifiedIntent?: string;
+  /** Fail-closed playfulness gate snapshot (utils/playful-gate.ts). */
+  playfulGate?: PlayfulGateSnapshot | null;
+  /** Target Cartesia voiceId for PVC capability check (voice-capabilities.ts). */
+  voiceId?: string;
+  /** Env override for EXPRESSIVE_REGISTERS flag checks (defaults to process.env). */
+  env?: Env;
 }
 
 export interface EmotionDecision {
-  emotion: StableEmotion | undefined;
+  emotion: DirectorEmotion | undefined;
   source:
     | 'authored'
     | 'mapped'
@@ -161,6 +192,7 @@ export interface EmotionDecision {
     | 'bridge'
     | 'persona'
     | 'lift'
+    | 'micro_register'
     | 'none';
 }
 
@@ -198,8 +230,26 @@ function choose(input: EmotionInput, valence: Valence): EmotionDecision {
   return { emotion: undefined, source: 'none' };
 }
 
+function admitMicroRegister(
+  input: EmotionInput,
+  valence: Valence
+): ExpressiveMicroRegister | undefined {
+  if (!flagOn('EXPRESSIVE_REGISTERS', input.env)) return undefined;
+  const tag = input.verifiedIntent?.trim().toLowerCase();
+  if (!isExpressiveMicroRegister(tag)) return undefined;
+  if (!quirksAllowed(input.playfulGate)) return undefined;
+  if (!input.voiceId || !voiceHonorsProsodyTags(input.voiceId)) return undefined;
+  if (valence === 'heavy') return undefined;
+  if (input.previous === 'sympathetic' && tag === 'triumphant' && valence !== 'bright') {
+    return undefined;
+  }
+  return tag;
+}
+
 export function decideEmotion(input: EmotionInput): EmotionDecision {
   const valence = input.valence ?? readValence(input.openingText);
+  const micro = admitMicroRegister(input, valence);
+  if (micro) return { emotion: micro, source: 'micro_register' };
   const decision = choose(input, valence);
   const brightened = decision.emotion === 'content' || decision.emotion === 'affectionate';
   if (input.previous === 'sympathetic' && brightened && valence !== 'bright') {

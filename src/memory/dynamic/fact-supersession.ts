@@ -16,13 +16,22 @@
  * (session-recall.ts). A cursor per caller covers facts whose extraction
  * finished after the call ended: they are read on the next run.
  *
- * Off by default; FACT_SUPERSESSION=on turns it on.
+ * Off by default; FACT_SUPERSESSION=on turns it on. With MEMORY_VALIDITY on
+ * as well, a mark also closes the older fact: invalidAt, when it stopped
+ * being true (fact-validity.ts closingTime). Still never deleted.
  *
  * @module memory/dynamic/fact-supersession
  */
 import { createLogger } from '../../utils/safe-logger.js';
 import { isCallerName } from '../domain/person-key.js';
 import { contentWords } from '../recall/session-recall.js';
+import {
+  bitemporalMemoryEnabled,
+  supersedeContradictingClaims,
+  type BiTemporalClaim,
+} from '../ontology/use-cases/bitemporal-recall.js';
+import { mapDynamicFact } from '../writer/facts-dual-write.js';
+import { closingTime } from './fact-validity.js';
 
 const log = createLogger({ module: 'fact-supersession' });
 
@@ -39,16 +48,22 @@ export interface StoredFact {
   value: string;
   extractedAt: string;
   supersededAt?: string;
+  /** MEMORY_VALIDITY (fact-validity.ts): when it started and stopped being true. */
+  validAt?: string;
+  invalidAt?: string;
+}
+
+/** An older fact a newer one replaces; `invalidAt` only with MEMORY_VALIDITY on. */
+interface SupersessionMark {
+  id: string;
+  by: string;
+  invalidAt?: string;
 }
 
 export interface SupersessionStore {
   /** The caller's facts, newest first. */
   facts: (userId: string) => Promise<StoredFact[]>;
-  markSuperseded: (
-    userId: string,
-    marks: Array<{ id: string; by: string }>,
-    at: string
-  ) => Promise<void>;
+  markSuperseded: (userId: string, marks: SupersessionMark[], at: string) => Promise<void>;
   cursor: (userId: string) => Promise<string | undefined>;
   setCursor: (userId: string, at: string) => Promise<void>;
 }
@@ -123,19 +138,24 @@ export function supersessionPrompt(
   ].join('\n');
 }
 
+/** The reply's JSON array, or null when the model gave no reading (no reply, or not an array). */
+function replyPairs(raw: string | null): unknown[] | null {
+  try {
+    const parsed: unknown = JSON.parse((raw ?? '').replace(/^```(?:json)?\s*|\s*```$/g, ''));
+    return Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The (older, newer) pairs a reply names, keeping only labels that exist. */
 export function parseSupersession(
   raw: string | null,
   newer: readonly StoredFact[],
   older: readonly StoredFact[]
 ): Array<{ id: string; by: string }> {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse((raw ?? '').replace(/^```(?:json)?\s*|\s*```$/g, ''));
-  } catch {
-    return [];
-  }
-  if (!Array.isArray(parsed)) return [];
+  const parsed = replyPairs(raw);
+  if (!parsed) return [];
   const index = (
     label: unknown,
     prefix: string,
@@ -153,14 +173,72 @@ export function parseSupersession(
   return [...marks].map(([id, by]) => ({ id, by }));
 }
 
+/** The marks with when each older fact stopped being true (MEMORY_VALIDITY). */
+function closed(
+  marks: Array<{ id: string; by: string }>,
+  facts: readonly StoredFact[]
+): SupersessionMark[] {
+  const byId = new Map(facts.map((f) => [f.id, f]));
+  return marks.map((m) => {
+    const [older, newer] = [byId.get(m.id), byId.get(m.by)];
+    return older && newer ? { ...m, invalidAt: closingTime(older, newer) } : m;
+  });
+}
+
+/** True for a key that holds one value at a time (home, employer), as the facts store reads it. */
+const singleValued = (f: StoredFact): boolean =>
+  mapDynamicFact({ entityName: f.entityName, key: f.key, value: f.value }, '', f.id).op ===
+  'update';
+
+/**
+ * BITEMPORAL_MEMORY_ENGINE: when the model gave no reading, the older facts a
+ * newer one replaces, for keys that hold one value only. A key that can hold
+ * several (siblings, likes) is left alone, and a newer fact is never marked:
+ * each is read against the older facts alone. A newer fact that is already
+ * closed, or began before the older one, replaces nothing
+ * (supersedeContradictingClaims). The first newer fact to replace an older
+ * one closes it.
+ */
+function deterministicBiTemporalMarks(
+  newer: readonly StoredFact[],
+  older: readonly StoredFact[]
+): Array<{ id: string; by: string }> {
+  const toClaim = (f: StoredFact): BiTemporalClaim => ({
+    id: f.id,
+    subjectKey: subject(f.entityName),
+    predicate: keyOf(f),
+    value: f.value,
+    text: line(f),
+    validFrom: f.validAt ?? f.extractedAt,
+    validTo: f.invalidAt ?? f.supersededAt ?? null,
+    recordedAt: f.extractedAt,
+    confidence: 1,
+  });
+  const claims = older.filter(singleValued).map(toClaim);
+  const marks = new Map<string, string>();
+  const oldestFirst = [...newer].sort((a, b) => a.extractedAt.localeCompare(b.extractedAt));
+  for (const n of oldestFirst.filter(singleValued)) {
+    const { supersededIds } = supersedeContradictingClaims(claims, toClaim(n), n.extractedAt);
+    for (const id of supersededIds) if (!marks.has(id)) marks.set(id, n.id);
+  }
+  return [...marks].map(([id, by]) => ({ id, by }));
+}
+
 /**
  * Reads the facts written since the last run against older ones and marks
  * those replaced. `since` stands in for a missing cursor (the first run):
- * facts from the call that just ended. Returns how many were marked.
+ * facts from the call that just ended. `validity` (MEMORY_VALIDITY) also
+ * closes each replaced fact. Returns how many were marked.
  */
 export async function supersedeNewFacts(
   userId: string,
-  deps: { store: SupersessionStore; llm: SupersessionLLM; since: Date; now?: Date }
+  deps: {
+    store: SupersessionStore;
+    llm: SupersessionLLM;
+    since: Date;
+    now?: Date;
+    validity?: boolean;
+  }
 ): Promise<number> {
   const { store } = deps;
   const cursor = (await store.cursor(userId)) ?? deps.since.toISOString();
@@ -177,7 +255,14 @@ export async function supersedeNewFacts(
   );
   const latest = newer.reduce((m, f) => (f.extractedAt > m ? f.extractedAt : m), cursor);
   if (older.length > 0) {
-    const marks = parseSupersession(await deps.llm(supersessionPrompt(newer, older)), newer, older);
+    const reply = await deps.llm(supersessionPrompt(newer, older));
+    // A reply that leaves a fact out is a reading that keeps it open; the deterministic
+    // pass stands in only when there is no reading at all.
+    const read =
+      replyPairs(reply) === null && bitemporalMemoryEnabled()
+        ? deterministicBiTemporalMarks(newer, older)
+        : parseSupersession(reply, newer, older);
+    const marks = deps.validity ? closed(read, [...newer, ...older]) : read;
     if (marks.length > 0) {
       await store.markSuperseded(userId, marks, (deps.now ?? new Date()).toISOString());
       log.info(

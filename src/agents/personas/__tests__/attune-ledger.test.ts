@@ -310,6 +310,46 @@ describe('the ledger explains itself and keeps crisis separate', () => {
       );
   });
 
+  it('reads good news from the turn it is in: the next question keeps its advice (#3856)', () => {
+    const c = ctx(
+      'Hi.',
+      'Hey!',
+      'I got the job!',
+      'Congrats, tell me everything.',
+      'Should I take the offer now or wait?'
+    );
+    const env = { ATTUNE: 'on', ATTUNE_LEDGER: 'on' };
+    expect(attunementNote(c, {}, { env })).toBe('');
+    expect(readCaller(['Hi.', 'I got the job!', 'Should I take the offer?'], undefined, {})).toBe(
+      'neutral'
+    );
+    // Ledger off: unchanged, the last two turns still carry the news.
+    expect(readCaller(['Hi.', 'I got the job!', 'Should I take the offer?'])).toBe('excited');
+    // The news turn itself is still excited.
+    expect(readCaller(['Hi.', 'I got the job!'], undefined, {})).toBe('excited');
+    expect(attunementNote(ctx('Hi.', 'Hey!', 'I got the job!'), {}, { env })).toContain(
+      "they're excited about their news"
+    );
+  });
+
+  it('a low turn asking for advice after good news never gets an honest take, ledger on or off', () => {
+    // Fictional. A news turn, then a turn that reads low and asks what to do, news in it or not (#4775).
+    for (const low of [
+      "I can't do this anymore, what should I do?",
+      'I just want to give up. What should I do?',
+      "I got the house! But I don't want to be here anymore, what should I do?",
+    ]) {
+      const c = ctx('I got the job!!', 'That is wonderful!', low);
+      for (const ATTUNE_LEDGER of ['on', undefined]) {
+        const env = { ATTUNE: 'all', ATTUNE_LEDGER };
+        expect(attunementNote(c, {}, { careful: true, env })).toBe('');
+        expect(attunementNote(c, {}, { env })).not.toContain('honest take');
+      }
+      // Ledger off still reads the news turn: excited, and the note keeps "no advice".
+      expect(attunementNote(c, {}, { env: { ATTUNE: 'all' } })).toContain('no advice');
+    }
+  });
+
   it('steadies the low, mirrors the upbeat and asks when unsure, only with the flag', () => {
     const env = { ATTUNE: 'on', ATTUNE_LEDGER: 'on' };
     const low = attunementNote(ctx("I'm so tired.", 'Long one, huh.', 'Mm.'), {}, { env });

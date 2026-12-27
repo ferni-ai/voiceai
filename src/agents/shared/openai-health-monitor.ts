@@ -18,7 +18,7 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
-import { markSessionNotReady } from './generate-reply-gateway.js';
+import { markSessionNotReady } from './gateway/session-state.js';
 
 const log = createLogger({ module: 'OpenAIHealth' });
 

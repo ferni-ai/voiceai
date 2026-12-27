@@ -1,5 +1,6 @@
 import FerniDesign
 import FerniKit
+import FerniVoice
 import SwiftUI
 
 /// Account and settings. Only what a person can use: no developer switches.
@@ -14,10 +15,34 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             List {
+                if PlayArcadeFlag.isOn() {
+                    Section {
+                        NavigationLink("Play & rituals") { PlayArcadeView(onDismissSheet: { dismiss() }) }
+                    }
+                }
                 Section {
                     NavigationLink("Your team") { TeamScreen(team: model.team) { dismiss() } }
                     NavigationLink("What Ferni remembers") { MemoryScreen(memory: model.memory, lock: model.memoryLock) }
+                    if NativeApprovalsFlag.isOn() {
+                        Button("Breathe with Ferni") {
+                            if showsDone {
+                                dismiss()
+                                Task { @MainActor in
+                                    try? await Task.sleep(for: .milliseconds(350))
+                                    model.breathingPattern = .relaxing
+                                }
+                            } else {
+                                model.breathingPattern = .relaxing
+                            }
+                        }
+                    }
+                    if model.sensorConsent.isHubAvailable {
+                        NavigationLink("Device sharing") { SensorPackSettingsView(store: model.sensorConsent) }
+                    }
                     SoundsToggle()
+                    if VoipCallkitRingFlag.isOn(), let uid = model.account.user?.uid {
+                        CoachingRingToggle(uid: uid)
+                    }
                 }
                 AccountSection(account: model.account, signOut: model.signOut, signingIn: $signingIn)
                 Section {
@@ -196,6 +221,9 @@ struct HelpView: View {
             Section {
                 Link(destination: URL(string: "tel:988")!) { Label("Call 988", systemImage: "phone") }
                 Link(destination: URL(string: "sms:988")!) { Label("Text 988", systemImage: "message") }
+                Link(destination: URL(string: "https://988lifeline.org/chat/")!) {
+                    Label("Chat with 988 online", systemImage: "bubble.left.and.bubble.right")
+                }
             } header: {
                 SettingsHeader("Suicide & Crisis Lifeline (US)")
             } footer: {
@@ -269,4 +297,23 @@ struct DeleteAccountView: View {
 private struct SoundsToggle: View {
     @AppStorage(CallFeedback.soundsKey) private var on = true
     var body: some View { Toggle("Call sounds", isOn: $on) }
+}
+
+/// Opt-in VoIP coaching rings, shown only when `IOS_VOIP_CALLKIT_RING` is enabled.
+private struct CoachingRingToggle: View {
+    @Environment(AppModel.self) private var model
+    let uid: String
+    @State private var on = false
+
+    var body: some View {
+        Toggle("Scheduled check-in rings", isOn: Binding(
+            get: { on },
+            set: { next in
+                on = next
+                model.setVoipCoachingRingOptIn(next, uid: uid)
+            }
+        ))
+        .onAppear { on = CoachingRingDeviceState.isOptedIn(uid: uid) }
+        .onChange(of: uid) { _, next in on = CoachingRingDeviceState.isOptedIn(uid: next) }
+    }
 }

@@ -23,6 +23,7 @@ vi.mock('../../../agents/shared/conversational-audio-cache.js', () => ({
 }));
 vi.mock('../../../agents/integrations/turn-opening-sound.js', () => ({
   attachTurnOpeningSound: () => () => {},
+  earlyConsecutiveSlowWaitMs: () => undefined,
   earlyOpeningWaitMs: () => null,
   turnOpeningSoundEnabled: () => false,
 }));

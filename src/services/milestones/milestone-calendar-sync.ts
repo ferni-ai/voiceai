@@ -11,8 +11,8 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
+import { gatedCalendarCreate } from '../actions/index.js';
 import {
-  createEvent,
   getEventsForDay,
   type CalendarEvent,
   type CreateEventInput,
@@ -78,7 +78,7 @@ export async function syncMilestoneToCalendar(
 
   try {
     // Create main calendar event (all day events use durationMinutes: 24*60)
-    const mainEvent = await createEvent(userId, {
+    const mainEvent = await gatedCalendarCreate(userId, {
       title: `🎯 ${milestone.name}`,
       description: `Milestone: ${milestone.description || milestone.name}\n\nCategory: ${milestone.category || 'personal'}\nImportance: ${milestone.importance}\n\nTracked by Ferni`,
       startTime: milestone.date,
@@ -99,7 +99,7 @@ export async function syncMilestoneToCalendar(
       prepStart.setDate(prepStart.getDate() - 1);
       prepStart.setHours(14, 0, 0, 0); // Day before at 2pm
 
-      const prepEvent = await createEvent(userId, {
+      const prepEvent = await gatedCalendarCreate(userId, {
         title: `📝 Prep for: ${milestone.name}`,
         description: `Preparation time for tomorrow's milestone.\n\nMilestone: ${milestone.name}`,
         startTime: prepStart,
@@ -146,7 +146,7 @@ export async function createMilestoneCountdown(
     reminderDate.setHours(9, 0, 0, 0);
 
     try {
-      const event = await createEvent(userId, {
+      const event = await gatedCalendarCreate(userId, {
         title: `⏰ ${daysBefore} days until: ${milestone.name}`,
         description: `Countdown reminder for ${milestone.name}\n\nMilestone date: ${milestoneDate.toLocaleDateString()}\nDays remaining: ${daysBefore}`,
         startTime: reminderDate,

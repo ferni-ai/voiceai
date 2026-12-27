@@ -31,7 +31,8 @@ export const USER_RECORDS_COLLECTION = 'bogle_users';
 /**
  * Collections whose {uid} document, and everything under it, belongs to that person.
  * Erased recursively, so every store under bogle_users/{uid} goes with it: the activity
- * ledger (activity/{id} and its events) included, pinned by account-delete-every-store.
+ * ledger (activity/{id} and its events) and morning-brief surfacing ledger
+ * (brief_item_ledger/{store}:{refHash}, zero PII) included, pinned by account-delete-every-store.
  */
 export const USER_RECORD_ROOTS = [USER_RECORDS_COLLECTION, 'users'] as const;
 
@@ -86,9 +87,11 @@ export const OWNED_ELSEWHERE: readonly OwnedStore[] = [
   ...byId(
     'apple_health_status',
     'apple_health_data',
+    'ios_sensor_sync_state',
     'outreach_profiles',
     'outreach_context',
     'outreach_history',
+    'sms_rate_limits', // SMS_RATE_LIMIT_FIRESTORE durable rate-limit doc (sms-reply-store.ts)
     'analytics_users',
     'story_journeys',
     'user_gardens',
@@ -148,7 +151,12 @@ export const OWNED_ELSEWHERE: readonly OwnedStore[] = [
     'feature_checkins', // texts sent to the person, with their replies
     'local_calendar_events', // the calendar kept when no provider is linked (local-calendar-store.ts)
     'intelligence_queue', // queued turn events holding the person's words (INTELLIGENCE_QUEUE)
-    'relationship_memories' // {uid}_{persona}: shared moments and inside jokes, older agent
+    'relationship_memories', // {uid}_{persona}: shared moments and inside jokes, older agent
+    'durable_workflow_runs', // durable workflow state (execution/firestore-execution-store.ts)
+    'saga_undo_records', // durable compensating undo stack (execution/firestore-execution-store.ts)
+    'resource_frontiers', // per-resource locking leases (execution/firestore-execution-store.ts)
+    'scheduled_appointments', // durable appointments store (services/stores/appointments-store.ts)
+    'user_projects' // durable user projects store (services/stores/projects-store.ts)
   ),
   ...byField('userId', 'answer_cards'), // answer cards (/a/:id), deleted by deleteAnswerCardsForUser
   ...byField('ownerId', 'share_links', 'share_invites', 'voice_households'),
@@ -210,12 +218,20 @@ export const ENTRIES_IN_OTHERS_DOCS: readonly OwnedStore[] = [
   { collection: 'consent', mapKey: 'asks' },
 ];
 
+/**
+ * Copies made from the person's own data: never exported (each export would carry the
+ * last one), always erased. gdpr_exports/{exportId} holds a finished export for a day,
+ * its payload inline or in a chunks subcollection that recursiveDelete takes with it.
+ */
+const DERIVED_COPIES: readonly OwnedStore[] = [{ collection: 'gdpr_exports', field: 'userId' }];
+
 /** Every store account deletion must leave empty for the person */
 export const ERASED_STORES: readonly OwnedStore[] = [
   ...USER_RECORD_ROOTS.flatMap((root) => byId(root)),
   ...OWNED_ELSEWHERE,
   ...CREDENTIAL_STORES,
   ...ENTRIES_IN_OTHERS_DOCS,
+  ...DERIVED_COPIES,
 ];
 
 /** A store's label, with the uid written as {uid} ("users/{uid}", "entities[userId]", "consent[grants.{uid}]") */

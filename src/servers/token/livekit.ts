@@ -3,6 +3,7 @@
  */
 
 import { AccessToken, RoomServiceClient, AgentDispatchClient } from 'livekit-server-sdk';
+import { signDispatchMetadataPayload } from '../../api/auth/dispatch-session-signature.js';
 import type { RoomMetadata, TokenOptions } from '../shared/types.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
@@ -148,7 +149,8 @@ async function dispatchAgent(roomName: string, metadata: RoomMetadata): Promise<
     return false;
   }
   try {
-    await dispatch.createDispatch(roomName, AGENT_NAME, { metadata: JSON.stringify(metadata) });
+    const payload = signDispatchMetadataPayload({ ...metadata }, roomName);
+    await dispatch.createDispatch(roomName, AGENT_NAME, { metadata: payload });
     log.info({ agentName: AGENT_NAME, roomName }, 'Agent dispatched');
     return true;
   } catch (dispatchError) {

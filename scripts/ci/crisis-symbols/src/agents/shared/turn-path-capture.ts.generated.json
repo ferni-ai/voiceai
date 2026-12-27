@@ -1,0 +1,5 @@
+{
+  "exported": ["noteTurnPathAttached", "transcriptCaptureSkipped"],
+  "screened": ["noteTurnPathAttached", "transcriptCaptureSkipped"],
+  "previouslyScreened": ["noteTurnPathAttached", "transcriptCaptureSkipped"]
+}

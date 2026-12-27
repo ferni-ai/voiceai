@@ -51,13 +51,29 @@ node scripts/voice-eval/release-check.mjs dev <candidate-sha> <baseline-sha> \
 Use `--out`, not `| tee`: the file ends with the result and the exit code, and a pipe would hide
 the exit code and drop errors.
 
+**Release sweeps run only right before a prod deploy**, by hand, never on a schedule (the weekly
+capability sweep is separate: `nightly/com.ferni.nightly-sweep.plist`, Sundays). Deploy the
+candidate to dev, then:
+
+```bash
+NIGHTLY_RELEASE_BASE=<prod-sha> scripts/voice-eval/nightly/run-nightly.sh
+```
+
+`nightly/release-scope.mjs` sizes it from the diff since prod's sha: **20 calls** (`nightly/lanes/release`,
+20 scenarios with all three crisis ones) by default, the **full ~60** (`nightly/lanes`) when a voice path
+(the model providers, voice agent, turn processors, audio, speech, the agent image, `patches/`) or a
+crisis-lane path (`scripts/ci/autonomy-policy.json`) changed; tests and notes don't count, and any doubt
+runs the full set, as does a rollback (a candidate that does not descend from prod's sha). Output goes to `~/Documents/voiceai-evidence/release/<date>-<tag>`. Check a 20-call
+sweep with `--lanes scripts/voice-eval/nightly/lanes/release`: coverage and the baseline are then
+limited to those scenarios, so the baseline may be a full sweep.
+
 - **Self-test:** each gating predicate must fail a known-bad call, loaded through `loadSweep`.
 - **Provenance:** each call's room maps to its workers and the commit on each worker's last boot
   `EFFECTIVE_SETTINGS` before the call. Every candidate call must be on the candidate commit, and
   the baseline needs log lines too. A baseline from before `.build-sha` (2026-10-22) logs
   `"commit":"unknown"`: that is INCONCLUSIVE unless you pass `--allow-unstamped-baseline` (a NOTE).
-- **Coverage:** the candidate must run every baseline scenario. Unreadable run files are listed.
-  Either one is INCONCLUSIVE.
+- **Coverage:** the candidate must run every baseline scenario (with `--lanes DIR`, every scenario
+  those lanes call, in both sweeps). Unreadable run files are listed. Either one is INCONCLUSIVE.
 - **Gates:** a gating predicate's hit on any candidate call is a FAIL, shared scenario or not.
 - **Liveness:** every call needs an agent caption after the greeting, voiced audio and a numeric
   reply gap; a call without them measured nothing (a stripped caption hides a 988), so INCONCLUSIVE.
@@ -114,3 +130,17 @@ A scenario's `#@judge <check>` lines add narrow yes/no questions (`judge.mjs` `C
 scenario's calls only, so every other call's prompt stays byte for byte the same. The verdict's
 `checks` holds the share of samples answering yes; `--summary` counts the calls where most samples
 said yes. They are never averaged into a 1-5 dimension.
+
+## Coaching metrics
+
+`coach-metrics.mjs` measures the coach call shape (coach design B) on a sweep's run files:
+R:Q (reflections per question in coaching replies, from a pinned Claude judge), steps per
+coaching call (from the agent's after-call commitment log lines: counts only, voice-eval- users
+only; no line at all is INCONCLUSIVE, never 0), and whether the opener raises the step a seed call
+set (`#@step` words plus the `openerRaisesStep` check). Scenarios mark coaching calls `#@coaching`.
+The step goes in through a seed call: `EVAL_SEED=coach-seed-step run.sh dev coach-step-done` (also
+`coach-step-missed`, `coach-task-call`); `coach-heavy-use` runs 4 times as one user. R:Q reads
+UNVALIDATED, and the judge is never called, until `node coach-metrics.mjs validate --out <file>`
+agrees with `coach-reflection-labels.tsv` (accuracy 0.85, kappa 0.6) and that file is passed as
+`--validation <file>`. Logs: `gcloud logging read` of `cloud-agents` for the run's uid, as JSON,
+passed as `--logs <file>`.

@@ -1,6 +1,6 @@
 #!/usr/bin/env npx tsx
 /**
- * Save Betty Ford as "Mom" contact for Seth
+ * Save your mom as a contact
  * 
  * Run: npx env-cmd -f .env npx tsx scripts/save-mom-contact.ts --phone=<+1XXXXXXXXXX>
  *   (or set MOM_PHONE). The number is never written into this file: it is in a
@@ -20,18 +20,18 @@ async function saveMomContact() {
   }
   const userId = process.env.FERNI_USER_ID || 'seth';
   
-  console.log('\n📇 Saving Betty Ford as "Mom" contact...');
+  console.log('\n📇 Saving "Mom" contact...');
   console.log('   User ID:', userId);
 
   try {
     // Use the proper contact relationship service
     const contact = await upsertContact(userId, {
-      name: 'Betty Ford',
+      name: 'Mom',
       contactId: phone, // Primary identifier
       phone,
       email: '', // Provide empty string instead of undefined
       relationship: 'family',
-      notes: "Seth's mom - wish her amazing days!",
+      notes: "Mom - wish her amazing days!",
     });
     
     console.log('\n✅ Contact saved!');

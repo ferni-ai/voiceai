@@ -6,7 +6,7 @@
  * @module tools/memory-aware/types
  */
 
-import type { StoredMemory, RecallQuery } from '../../memory/unified-store/types.js';
+import type { StoredMemory, RecallQuery } from '../../memory/index.js';
 
 // ============================================================================
 // MEMORY ACCESS FOR TOOLS

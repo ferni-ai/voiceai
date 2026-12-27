@@ -1,8 +1,8 @@
 /**
  * "Forget that" with FORGET_DELETES on, against the Firestore emulator: the
  * caller's facts about the topic are deleted from both fact collections, with
- * their index copies, and nothing else of theirs is touched. A dynamic fact
- * the graph sync copied is marked instead, so the sync removes its copy.
+ * their index copies, and nothing else of theirs is touched (including facts
+ * carrying the retired syncedToSpanner flag).
  * Off, the same request leaves every fact stored and marked.
  *
  * Needs FIRESTORE_EMULATOR_HOST; skips without it.
@@ -86,7 +86,7 @@ describe.skipIf(!emulator)('forget that on the emulator', () => {
     expect(forgetDone(result)).toMatch(/^I've deleted the facts/);
   });
 
-  it('on: a fact the graph sync copied is marked, not deleted, and he says only he will not bring it up', async () => {
+  it('on: deletes facts even when they carry the retired syncedToSpanner flag', async () => {
     vi.stubEnv('FORGET_DELETES', 'on');
     await (await db()).doc(`${user}/dynamic_facts/d2`).set({
       entityName: 'User',
@@ -98,13 +98,11 @@ describe.skipIf(!emulator)('forget that on the emulator', () => {
 
     const result = await forgetForCaller(uid, 'my divorce');
 
-    expect(result).toEqual({ kind: 'forgotten', marked: 3, deleted: 2, hidden: 1 });
-    const d2 = await read(`${user}/dynamic_facts/d2`);
-    expect(typeof d2?.forgottenAt).toBe('string');
-    expect(d2?.syncedToSpanner).toBe(false); // the graph sync removes its copy
+    expect(result).toEqual({ kind: 'forgotten', marked: 3, deleted: 3, hidden: 0 });
+    expect(await read(`${user}/dynamic_facts/d2`)).toBeUndefined();
     expect(await read(`${user}/dynamic_facts/d1`)).toBeUndefined();
     if (result.kind !== 'forgotten') throw new Error('not forgotten');
-    expect(forgetDone(result)).toBe("I won't bring that up again.");
+    expect(forgetDone(result)).toMatch(/^I've deleted the facts/);
   });
 
   it('off (default): every fact is still stored, marked forgotten', async () => {

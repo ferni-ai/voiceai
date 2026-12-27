@@ -22,13 +22,13 @@ import {
   isCallFollowthroughEnabled,
   isCallOptedOut,
   isCallRetryAsksFirst,
-  markOfferAccepted,
-  OFFER_TTL_MS,
   retryOffersOf,
   storeScheduledRetry,
+  takeOffer,
   toE164,
   type CallRetryDeps,
 } from './call-retry.js';
+import { dropOldOffers, OFFER_TTL_MS } from './call-retry-offer-store.js';
 import {
   dispatchVerifySecrets,
   parseOnBehalfDispatch,
@@ -63,6 +63,7 @@ async function openOffers(userId: string, now: Date): Promise<Offer[] | null> {
   try {
     const offers = await retryOffersOf(userId);
     if (!offers) return null;
+    await dropOldOffers(offers, now);
     const snapshot = await offers.where('status', '==', 'offered').get();
     return snapshot.docs
       .map((doc) => {
@@ -193,8 +194,9 @@ async function acceptCallRetry(
   if (!(await storeScheduledRetry(offer.signed, plan.at, now))) {
     return `Nothing new was scheduled: a retry to ${name} is already set, or it couldn't be saved.`;
   }
-  await markOfferAccepted(userId, offer.id, now).catch((error: unknown) =>
-    log.warn({ error: String(error) }, 'Offer not marked accepted')
+  // Used: the offer goes, and its signed dispatch with it (owner, 2026-11-29).
+  await takeOffer(userId, offer.id).catch((error: unknown) =>
+    log.warn({ error: String(error) }, 'Used offer not deleted')
   );
   // Said like a person, not a status line (owner, 2026-11-26).
   return `Okay, I'll try ${name} again ${plan.whenAgain}.`;

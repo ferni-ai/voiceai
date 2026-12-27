@@ -21,11 +21,13 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
-  workers: process.env.CI ? 4 : undefined,
+  // Cap local workers to match CI so concurrent Chromium tabs + menu-axe/menu-dialogs
+  // do not starve the single vite preview server and hit trace ENOENT on teardown.
+  workers: 4,
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : [['list']],
   // Linux baselines are committed; any other platform writes its own locally.
   updateSnapshots: 'missing',
-  timeout: 60_000,
+  timeout: 90_000,
   expect: {
     timeout: 10_000,
     toHaveScreenshot: { maxDiffPixelRatio: 0.01, animations: 'disabled', caret: 'hide' },

@@ -17,7 +17,7 @@
 
 import { getVoiceIdForPersona } from '../../config/voice-ids.js';
 import { isSeth } from '../../config/seth-teammate.js';
-import { getVoiceId } from '../../personas/voice-registry.js';
+import { getVoiceId } from '../../personas/identity/index.js';
 import { getLogger } from '../../utils/safe-logger.js';
 
 const log = getLogger();

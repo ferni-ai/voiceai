@@ -1,7 +1,14 @@
 name: Lighthouse CI
 
-# Automated accessibility and performance audits for landing page
-# Runs on PRs and scheduled weekly
+# Speed and layout budgets for ferni.ai, measured on the PR's own build (it
+# used to audit the live site, so a PR could never fail it). Lighthouse runs
+# the mobile preset on five pages served from _site, and the budgets in
+# apps/website/ferni-website/lighthouserc.json fail the job: layout shift,
+# largest paint and bytes per resource type. They are a ratchet: set at the
+# Dec 2026 build, lowered by each weight-diet PR toward mobile LCP 1.5 s,
+# layout shift 0.05 and 60 KB of script (award plan move 2). Layout shift
+# starts at 0.1 because /faq/ shifts 0.097 on CI's fonts (a web font swap
+# reflows the answers). Never raise one to pass.
 
 on:
   pull_request:
@@ -9,205 +16,84 @@ on:
       - 'apps/website/ferni-website/**'
       - '.github/workflows/lighthouse-ci.yml'
   schedule:
-    # Run weekly on Sundays at 6am UTC
-    - cron: '0 6 * * 0'
+    # Run weekly on Sundays at 06:47 UTC (staggered off 06:00 peak)
+    - cron: '47 6 * * 0'
   workflow_dispatch: # Allow manual triggers
-
-env:
-  # Performance budgets
-  PERFORMANCE_BUDGET: 80
-  ACCESSIBILITY_BUDGET: 90
-  BEST_PRACTICES_BUDGET: 85
-  SEO_BUDGET: 90
 
 # One run per PR: a new push cancels the PR's running one. Every other run (push,
 # merge queue, schedule) gets its own group and always finishes.
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   lighthouse:
-    if: ${{ vars.OPTIONAL_CI != 'off' }}
-    name: Lighthouse Audit
-    # optional: hosted only; re-enable VM via CI_RUNNER in Nov if wanted
+    # Not OPTIONAL_CI-gated (that switch is off, which would skip it on every
+    # PR). It runs only when a PR touches the website.
+    name: Lighthouse budgets
     runs-on: ubuntu-latest
-    # The repo's default token is read-only; the "Comment on PR" step needs write.
-    permissions:
-      contents: read
-      pull-requests: write
-
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      - name: Setup Node.js and pnpm
-        uses: ./.github/actions/setup-node-pnpm
-
-      - name: Install Lighthouse CI
-        run: pnpm add -g @lhci/cli@0.13.x
-
-      - name: Setup Chrome
-        # Hosted images ship Chrome; the self-hosted runner does not (and has no sudo).
-        if: runner.environment == 'self-hosted'
-        id: chrome
-        uses: browser-actions/setup-chrome@v2
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
         with:
-          no-sudo: true
+          node-version: 22
 
-      - name: Run Lighthouse CI
-        id: lighthouse
-        env:
-          CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
+      - name: Build the site
+        working-directory: apps/website/ferni-website
         run: |
-          # Create lighthouserc config
-          cat > lighthouserc.json << 'EOF'
-          {
-            "ci": {
-              "collect": {
-                "url": ["https://ferni.ai", "https://ferni.ai/pricing", "https://ferni.ai/about"],
-                "numberOfRuns": 3,
-                "settings": {
-                  "preset": "desktop",
-                  "throttling": {
-                    "cpuSlowdownMultiplier": 1
-                  }
-                }
-              },
-              "assert": {
-                "assertions": {
-                  "categories:performance": ["warn", {"minScore": 0.8}],
-                  "categories:accessibility": ["error", {"minScore": 0.9}],
-                  "categories:best-practices": ["warn", {"minScore": 0.85}],
-                  "categories:seo": ["warn", {"minScore": 0.9}]
-                }
-              },
-              "upload": {
-                "target": "temporary-public-storage"
-              }
-            }
-          }
-          EOF
+          npm ci --no-audit --no-fund
+          npm run build:prod
 
-          # Run Lighthouse
-          lhci autorun --config=lighthouserc.json 2>&1 | tee lighthouse-output.txt
+      # Hosted runners ship Chrome; lhci finds it.
+      - name: Check the budgets
+        working-directory: apps/website/ferni-website
+        run: npx --yes @lhci/cli@0.15.1 autorun --config=lighthouserc.json
 
-          # Extract scores from the run reports: lhci does not print scores to the
-          # console, so grepping its output always came back empty (N/A). For each
-          # URL take the median of its runs, then report the worst URL per category,
-          # since the budget applies to every audited page.
+      # What moved and what was slow, per page, so a failure can be read
+      # from the log alone.
+      - name: Show layout shifts and largest paint
+        if: ${{ always() }}
+        working-directory: apps/website/ferni-website
+        run: |
           node -e '
             const fs = require("fs");
             const dir = ".lighthouseci";
-            const lhrs = fs.readdirSync(dir).filter((f) => /^lhr-.*\.json$/.test(f))
-              .map((f) => JSON.parse(fs.readFileSync(`${dir}/${f}`, "utf8")));
-            const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
-            const keys = { performance: "performance", accessibility: "accessibility", "best-practices": "best_practices", seo: "seo" };
-            const byUrl = {};
-            for (const l of lhrs) (byUrl[l.requestedUrl] ??= []).push(l);
-            for (const [cat, out] of Object.entries(keys)) {
-              const perUrl = Object.values(byUrl)
-                .map((runs) => runs.map((r) => r.categories[cat]?.score).filter((v) => typeof v === "number"))
-                .filter((xs) => xs.length > 0)
-                .map(median);
-              const line = perUrl.length ? `${out}=${Math.round(Math.min(...perUrl) * 100)}` : `${out}=`;
-              fs.appendFileSync(process.env.GITHUB_OUTPUT, line + "\n");
-              console.log(line);
+            if (!fs.existsSync(dir)) process.exit(0);
+            for (const f of fs.readdirSync(dir).filter((n) => /^lhr-.*\.json$/.test(n))) {
+              const l = JSON.parse(fs.readFileSync(`${dir}/${f}`, "utf8"));
+              const a = l.audits;
+              const shifts = (a["layout-shifts"]?.details?.items ?? [])
+                .map((i) => `${i.node?.selector ?? "?"} ${i.score.toFixed(3)}`);
+              console.log(new URL(l.requestedUrl).pathname,
+                "CLS", a["cumulative-layout-shift"].numericValue.toFixed(3),
+                "LCP", Math.round(a["largest-contentful-paint"].numericValue), "ms");
+              for (const s of shifts) console.log("   shift:", s);
             }
           '
-        continue-on-error: true
 
-      - name: Generate Summary
-        run: |
-          echo "## 🔦 Lighthouse Audit Results" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "| Category | Score | Budget | Status |" >> $GITHUB_STEP_SUMMARY
-          echo "|----------|-------|--------|--------|" >> $GITHUB_STEP_SUMMARY
-
-          PERF="${{ steps.lighthouse.outputs.performance }}"
-          A11Y="${{ steps.lighthouse.outputs.accessibility }}"
-          BP="${{ steps.lighthouse.outputs.best_practices }}"
-          SEO="${{ steps.lighthouse.outputs.seo }}"
-
-          # Performance
-          if [ "${PERF:-0}" -ge "$PERFORMANCE_BUDGET" ]; then
-            echo "| Performance | ${PERF:-N/A} | $PERFORMANCE_BUDGET | ✅ |" >> $GITHUB_STEP_SUMMARY
-          else
-            echo "| Performance | ${PERF:-N/A} | $PERFORMANCE_BUDGET | ⚠️ |" >> $GITHUB_STEP_SUMMARY
-          fi
-
-          # Accessibility
-          if [ "${A11Y:-0}" -ge "$ACCESSIBILITY_BUDGET" ]; then
-            echo "| Accessibility | ${A11Y:-N/A} | $ACCESSIBILITY_BUDGET | ✅ |" >> $GITHUB_STEP_SUMMARY
-          else
-            echo "| Accessibility | ${A11Y:-N/A} | $ACCESSIBILITY_BUDGET | ❌ |" >> $GITHUB_STEP_SUMMARY
-          fi
-
-          # Best Practices
-          if [ "${BP:-0}" -ge "$BEST_PRACTICES_BUDGET" ]; then
-            echo "| Best Practices | ${BP:-N/A} | $BEST_PRACTICES_BUDGET | ✅ |" >> $GITHUB_STEP_SUMMARY
-          else
-            echo "| Best Practices | ${BP:-N/A} | $BEST_PRACTICES_BUDGET | ⚠️ |" >> $GITHUB_STEP_SUMMARY
-          fi
-
-          # SEO
-          if [ "${SEO:-0}" -ge "$SEO_BUDGET" ]; then
-            echo "| SEO | ${SEO:-N/A} | $SEO_BUDGET | ✅ |" >> $GITHUB_STEP_SUMMARY
-          else
-            echo "| SEO | ${SEO:-N/A} | $SEO_BUDGET | ⚠️ |" >> $GITHUB_STEP_SUMMARY
-          fi
-
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "📊 [View full Lighthouse report](https://googlechrome.github.io/lighthouse/viewer/)" >> $GITHUB_STEP_SUMMARY
-
-      - name: Comment on PR
-        if: github.event_name == 'pull_request'
-        uses: actions/github-script@v9
+      - name: Upload the reports
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
         with:
-          script: |
-            const perf = '${{ steps.lighthouse.outputs.performance }}' || 'N/A';
-            const a11y = '${{ steps.lighthouse.outputs.accessibility }}' || 'N/A';
-            const bp = '${{ steps.lighthouse.outputs.best_practices }}' || 'N/A';
-            const seo = '${{ steps.lighthouse.outputs.seo }}' || 'N/A';
-
-            const perfOk = parseInt(perf) >= ${{ env.PERFORMANCE_BUDGET }};
-            const a11yOk = parseInt(a11y) >= ${{ env.ACCESSIBILITY_BUDGET }};
-            const bpOk = parseInt(bp) >= ${{ env.BEST_PRACTICES_BUDGET }};
-            const seoOk = parseInt(seo) >= ${{ env.SEO_BUDGET }};
-
-            const body = `## 🔦 Lighthouse Audit Results
-
-            | Category | Score | Budget | Status |
-            |----------|-------|--------|--------|
-            | Performance | ${perf} | ${{ env.PERFORMANCE_BUDGET }} | ${perfOk ? '✅' : '⚠️'} |
-            | Accessibility | ${a11y} | ${{ env.ACCESSIBILITY_BUDGET }} | ${a11yOk ? '✅' : '❌'} |
-            | Best Practices | ${bp} | ${{ env.BEST_PRACTICES_BUDGET }} | ${bpOk ? '✅' : '⚠️'} |
-            | SEO | ${seo} | ${{ env.SEO_BUDGET }} | ${seoOk ? '✅' : '⚠️'} |
-
-            ${a11yOk ? '✅ Accessibility budget passed!' : '❌ Accessibility below budget - please review before merging.'}
-            `;
-
-            github.rest.issues.createComment({
-              issue_number: context.issue.number,
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              body: body
-            });
-
-      - name: Fail on accessibility issues
-        # Score may be empty if Lighthouse parsing fails; treat as warning not failure
-        if: steps.lighthouse.outputs.accessibility != '' && steps.lighthouse.outputs.accessibility < env.ACCESSIBILITY_BUDGET
-        continue-on-error: true
-        run: |
-          echo "❌ Accessibility score (${{ steps.lighthouse.outputs.accessibility }}) is below budget (${{ env.ACCESSIBILITY_BUDGET }})"
-          exit 1
+          name: lighthouse-reports
+          path: apps/website/ferni-website/.lighthouseci/
+          include-hidden-files: true
+          retention-days: 14
 
   axe-audit:
     if: ${{ vars.OPTIONAL_CI != 'off' }}
     name: Axe Accessibility Audit
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout

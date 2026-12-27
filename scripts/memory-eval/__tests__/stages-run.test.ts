@@ -2,7 +2,7 @@
  * The stage runner (stages-run.ts) with stub deps: what it writes, which note each recall arm
  * answers from, and how supersession closes a fact. All callers and facts are invented.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { MemoryHistory } from '../longmem-lib.js';
 import { mapSupersessionStore, runStages, type StageCases, type StageDeps } from '../stages-run.js';
 import type { WrittenFacts } from '../worker-write.js';
@@ -97,6 +97,62 @@ describe('runStages', () => {
     ]);
   });
 
+  it('hands each graded answer to onAnswer once per arm, with the case and its gold', async () => {
+    const seen: Array<[string, string, string, string | null]> = [];
+    await runStages(
+      [FILE],
+      baseDeps({
+        model: echoNote([]),
+        onAnswer: (c, arm, gold, answer) => seen.push([c.ask, arm, gold, answer]),
+      })
+    );
+    expect(seen.map(([ask, arm, gold]) => [ask, arm, gold])).toEqual([
+      ['what is my cat called', 'ours', 'Pip'],
+      ['what is my cat called', 'keyword', 'Pip'],
+      ['what is my cat called', 'full', 'Pip'],
+    ]);
+    // Ours had no note to answer from; both baselines answered from notes holding "Pip".
+    expect(seen.map(([, , , answer]) => answer?.includes('Pip') ?? false)).toEqual([
+      false,
+      true,
+      true,
+    ]);
+    const silent: Array<string | null> = [];
+    await runStages([FILE], baseDeps({ onAnswer: (_c, _arm, _gold, a) => silent.push(a) }));
+    expect(silent).toEqual([null, null, null]);
+  });
+
+  it('logs and counts an onAnswer that throws, and still makes every call and scores every arm', async () => {
+    const errors: string[] = [];
+    const spy = vi.spyOn(console, 'error').mockImplementation((m: unknown) => {
+      errors.push(String(m));
+    });
+    const calls: string[] = [];
+    try {
+      const lines = await runStages(
+        [FILE, { ...FILE, runDate: '2026-05-01' }],
+        baseDeps({
+          model: echoNote([]),
+          onAnswer: (_c, arm) => {
+            calls.push(arm);
+            if (arm === 'keyword') throw new Error('hook broke');
+          },
+        })
+      );
+      expect(calls).toEqual(['ours', 'keyword', 'full', 'ours', 'keyword', 'full']);
+      for (const l of lines.slice(2)) expect(l).toMatchObject({ questions: 2 });
+      // The arm whose hook threw is still scored: its notes held "Pip" both times.
+      expect(lines[3]).toMatchObject({ stage: 'recall', arm: 'keyword', correct: 2 });
+    } finally {
+      spy.mockRestore();
+    }
+    expect(errors).toEqual([
+      'onAnswer threw on juno (keyword): Error: hook broke',
+      'onAnswer threw on juno (keyword): Error: hook broke',
+      '2 onAnswer calls threw; the run went on',
+    ]);
+  });
+
   it('answers each arm from its own note: ours from recall, keyword from caller lines', async () => {
     const prompts: string[] = [];
     const lines = await runStages(
@@ -170,14 +226,83 @@ describe('runStages', () => {
     expect(calls).toEqual(['2026-03-23T18:00:00.000Z', '2026-03-30T18:00:00.000Z']);
     expect(without[1]).toMatchObject({
       stage: 'update',
+      supersession: 'off',
       updated: 0,
       stale_open: 1,
     });
     expect(withIt[1]).toMatchObject({
       stage: 'update',
+      supersession: 'on',
       updated: 1,
       stale_open: 0,
     });
+  });
+
+  it("asks each question once, of its own history, so its recall sees only that history's facts", async () => {
+    const vega: MemoryHistory = {
+      id: 'vega',
+      name: 'Vega',
+      sessions: [{ daysAgo: 4, user: ['My bike is a red Bianchi.'] }],
+    };
+    const file: StageCases = {
+      ...FILE,
+      histories: [JUNO, vega],
+      cases: [
+        ...FILE.cases,
+        {
+          history: 'vega',
+          category: 'single-session',
+          ask: 'what bike do I ride',
+          gold: () => 'Bianchi',
+        },
+      ],
+    };
+    const seen: Array<[string, string, string[]]> = [];
+    const recallNote: StageDeps['recallNote'] = (h, facts, ask) => {
+      seen.push([h.id, ask, [...facts.values()].map((f) => String(f.value))]);
+      return Promise.resolve(null);
+    };
+    await runStages([file], baseDeps({ recallNote }));
+    expect(seen).toEqual([
+      [
+        'juno',
+        'what is my cat called',
+        [
+          'I teach violin on Tuesdays.',
+          'My cat is called Pip.',
+          'I moved my lessons to Thursdays now.',
+        ],
+      ],
+      ['vega', 'what bike do I ride', ['My bike is a red Bianchi.']],
+    ]);
+  });
+
+  it('keeps the keyword note within the budget when more caller lines match than fit', async () => {
+    const said = [
+      'My garden has tomatoes this year.',
+      'The garden tomatoes need water daily.',
+      'I gave garden tomatoes to my neighbour.',
+    ];
+    const budget = 60;
+    // Every line matches the question and fits alone, but no two fit together.
+    expect(said.join('\n').length).toBeGreaterThan(budget);
+    const garden: StageCases = {
+      runDate: FILE.runDate,
+      histories: [{ id: 'juno', name: 'Juno', sessions: [{ daysAgo: 6, user: said }] }],
+      cases: [
+        {
+          history: 'juno',
+          category: 'single-session',
+          ask: 'what about my garden tomatoes',
+          gold: () => 'tomatoes',
+        },
+      ],
+    };
+    const prompts: string[] = [];
+    await runStages([garden], baseDeps({ model: echoNote(prompts), budget }));
+    const note = /earlier calls:\n([\s\S]*?)\n\nJuno asks/.exec(prompts[1] ?? '')?.[1] ?? '';
+    expect(said).toContain(note);
+    expect(note.length).toBeLessThanOrEqual(budget);
   });
 });
 

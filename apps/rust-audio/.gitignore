@@ -1,0 +1,9 @@
+# Rust build output
+target/
+
+# napi bindings: fetched or built by scripts/ci/native-bindings.ts. The darwin-arm64 one
+# stays tracked until the native-bindings release is filled; a follow-up untracks it.
+*.node
+.native-hash
+
+.DS_Store

@@ -161,7 +161,7 @@ export async function render(): Promise<string> {
       <div class="admin-card listening-features">
         <h2 class="admin-section-title">
           <span class="admin-icon">${iconSm(ICON_HEADPHONES)}</span>
-          Listening Features
+          Listening Capabilities
         </h2>
         <div class="features-grid">
           ${renderFeatureStatus('Cognitive Load Detection', true, 'Detects mental overload from speech patterns')}

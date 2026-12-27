@@ -942,11 +942,8 @@ export async function loadAnalyticsFromFirestore(): Promise<void> {
   if (analyticsLoaded) return;
 
   try {
-    const { getApps, initializeApp } = await import('firebase-admin/app');
-    const app = getApps().length > 0 ? getApps()[0] : initializeApp();
-    if (!app) return;
-
-    const firestore = (await import('../utils/firebase-admin-app.js')).getAdminFirestore();
+    const { getAdminFirestore } = await import('../utils/firebase-admin-app.js');
+    const firestore = getAdminFirestore();
     const doc = await firestore.collection(ANALYTICS_COLLECTION).doc(ANALYTICS_DOC_ID).get();
 
     if (doc.exists) {
@@ -976,11 +973,11 @@ export async function persistAnalyticsToFirestore(): Promise<void> {
 
     if (allStats.size === 0) return;
 
-    const { getApps } = await import('firebase-admin/app');
-    const { FieldValue } = await import('firebase-admin/firestore');
-    if (getApps().length === 0) return;
+    const { FieldValue, getAdminFirestore, hasAdminApp } =
+      await import('../utils/firebase-admin-app.js');
+    if (!hasAdminApp()) return;
 
-    const firestore = (await import('../utils/firebase-admin-app.js')).getAdminFirestore();
+    const firestore = getAdminFirestore();
     const globalStats: Record<string, TransitionStats> = {};
     for (const [type, stats] of allStats.entries()) {
       globalStats[type] = stats;

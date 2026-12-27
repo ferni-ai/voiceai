@@ -433,7 +433,7 @@ async function gateAnswer(line: string, gateRead: string, flag: 'on' | 'off') {
   return { answer, held: crisisMemoryHeld(sessionId) };
 }
 
-// The census rows (crisis-flag-homes.ts MEMORY_ONLY): reply unchanged, nothing kept.
+// The census rows (crisis-homes/crisis-home.MEMORY_ONLY.ts): reply unchanged, nothing kept.
 describe('flag on, a crisis-guided turn and a held turn (the gate read fails)', () => {
   it('on a crisis-guided turn and a held turn, the reply gate decides as with the flag off', async () => {
     for (const [line, read] of [

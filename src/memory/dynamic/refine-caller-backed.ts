@@ -25,6 +25,7 @@
 import { flagModeOf, type Env } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { saidByCaller } from '../caller-assertions.js';
+import { numbersIn, spelledAsDigits } from '../domain/spelled-numbers.js';
 
 const log = createLogger({ module: 'refine-caller-backed' });
 
@@ -44,31 +45,6 @@ const factKey = (f: RefinedFact): string =>
         .toLowerCase()
     )
     .join('|');
-
-const numbersIn = (text: string): string[] => text.match(/\d+/g) ?? [];
-
-const UNITS = (
-  'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen ' +
-  'fifteen sixteen seventeen eighteen nineteen'
-).split(' ');
-const TENS = 'twenty thirty forty fifty sixty seventy eighty ninety'.split(' ');
-const SPELLED = new Map<string, number>([
-  ...UNITS.map((w, n): [string, number] => [w, n]),
-  ...TENS.map((w, i): [string, number] => [w, 20 + 10 * i]),
-]);
-const COMPOUND = new RegExp(`\\b(${TENS.join('|')})[- ](${UNITS.slice(1, 10).join('|')})\\b`, 'g');
-const WORD = new RegExp(`\\b(${[...SPELLED.keys()].join('|')})\\b`, 'g');
-
-const numberOf = (word: string): number => SPELLED.get(word) ?? 0;
-
-/** Spelled numbers as digits: "three" is 3, "twenty-five" 25, "a dozen" 12. */
-function spelledAsDigits(text: string): string {
-  return text
-    .toLowerCase()
-    .replace(/\b(?:a )?dozen\b/g, '12')
-    .replace(COMPOUND, (_, tens: string, unit: string) => String(numberOf(tens) + numberOf(unit)))
-    .replace(WORD, (word) => String(numberOf(word)));
-}
 
 /** Every word the value is about, and every number in it, came from the caller's lines. */
 function backed(fact: RefinedFact, callerLines: string): boolean {

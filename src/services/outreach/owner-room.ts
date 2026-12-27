@@ -17,6 +17,7 @@
  * @module services/outreach/owner-room
  */
 import type { SendDataOptions } from 'livekit-server-sdk';
+import { flagOn } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { isMemberIdentity } from '../identity/member-identity.js';
 import { callLiveRelayOn } from './call-result-live.js';
@@ -33,8 +34,8 @@ export interface OwnerCall {
 
 /** The two RoomServiceClient reads this needs. */
 export interface RoomLookup {
-  listRooms(names: string[]): Promise<Array<{ sid?: string }> | undefined>;
-  listParticipants(room: string): Promise<Array<{ identity?: string }>>;
+  listRooms: (names: string[]) => Promise<Array<{ sid?: string }> | undefined>;
+  listParticipants: (room: string) => Promise<Array<{ identity?: string }>>;
 }
 
 export interface RoomTarget {
@@ -66,25 +67,33 @@ export async function roomToTell(
     return { room, options: {} };
   }
   const owner = request.userId?.trim() ?? '';
-  const reason = await whyNotOwnerRoom(rooms, room, request.originalRoomSid, owner);
-  if (reason) {
-    log.info({ callId, reason }, 'CALL_RESULT_ROOM not sent');
+  const resolved = await verifyOwnerRoom(rooms, room, request.originalRoomSid, owner);
+  if ('reason' in resolved) {
+    log.info({ callId, reason: resolved.reason }, 'CALL_RESULT_ROOM not sent');
     return null;
   }
-  return { room, options: { destinationIdentities: [owner] } };
+  const destinations = flagOn('LIVE_ASSISTANT_UPDATES')
+    ? [owner, ...resolved.agentIdentities]
+    : [owner];
+  return { room, options: { destinationIdentities: destinations } };
 }
 
-async function whyNotOwnerRoom(
+async function verifyOwnerRoom(
   rooms: RoomLookup,
   room: string,
   sid: string | undefined,
   owner: string
-): Promise<NotOwnerRoom | null> {
+): Promise<{ reason: NotOwnerRoom } | { agentIdentities: string[] }> {
   // No sid (an older dispatch) or no member: nothing ties this name to the owner.
-  if (!sid || !isMemberIdentity(owner)) return 'unbound';
-  const [found] = (await rooms.listRooms([room])) ?? [];
-  if (!found) return 'room_gone';
-  if (found.sid !== sid) return 'other_room';
+  if (!sid || !isMemberIdentity(owner)) return { reason: 'unbound' };
+  const list = (await rooms.listRooms([room])) ?? [];
+  const found: { sid?: string } | undefined = list[0];
+  if (found === undefined) return { reason: 'room_gone' };
+  if (found.sid !== sid) return { reason: 'other_room' };
   const people = await rooms.listParticipants(room);
-  return people.some((p) => p.identity === owner) ? null : 'owner_absent';
+  if (!people.some((p) => p.identity === owner)) return { reason: 'owner_absent' };
+  const agentIdentities = people
+    .map((p) => p.identity)
+    .filter((id): id is string => typeof id === 'string' && /^agent[-_]/.test(id) && id !== owner);
+  return { agentIdentities };
 }

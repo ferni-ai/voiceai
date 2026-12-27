@@ -14,6 +14,8 @@
  */
 
 import { WORLD_FACTS_RULE } from '../../../intelligence/world-model/temporal/in-call.js';
+import { formatInZone } from '../../../utils/time-zone.js';
+import { ontologyPacketLines, type OntologyTurnSignals } from '../ontology-signals.js';
 import { rankGuidance, type DroppedNote, type GuidanceNote } from './guidance-ranker.js';
 
 const HEADINGS = {
@@ -97,6 +99,8 @@ export interface PacketInput {
   memoryRule?: string;
   /** Their life now, each line one dated, labelled fact (world-model/temporal/in-call.ts). */
   life?: readonly string[];
+  /** ONTOLOGY_COMPOUNDING_WIRES=on: ego_v2 causal, BDI drift, and curiosity signals. */
+  ontologySignals?: OntologyTurnSignals;
   commitments?: Commitment[];
   guidance?: GuidanceNote[];
   /**
@@ -105,6 +109,8 @@ export interface PacketInput {
    * rules (turn-request.ts). They count against This turn's budget first.
    */
   turn?: readonly string[];
+  /** Provenance-tagged 1-line silent specialist whispers (SILENT_WHISPER_BUS). */
+  whispers?: readonly string[];
   /** This reply's shape (turn-shape.ts): the last line of This turn, outside the 3-note cap. */
   shape?: string;
   /** The team lines (who's available, misheard names, who helps with what); only when relevant. */
@@ -149,15 +155,21 @@ export function formatDate(iso: string | undefined, now: number, timeZone = 'UTC
   if (!iso) return null;
   const t = Date.parse(iso);
   if (Number.isNaN(t)) return null;
+  // Once per remembered fact on every turn: formatters kept per zone and option set
+  // (formatInZone), where toLocale*String with options built three new ones each call. A `now`
+  // outside the Date range (NaN, 1e20) wrote "Invalid Date" for its year, never equal, so it stays
+  // "not this year" instead of throwing.
+  const year = { year: 'numeric' } as const;
   const sameYear =
-    new Date(t).toLocaleString('en-US', { year: 'numeric', timeZone }) ===
-    new Date(now).toLocaleString('en-US', { year: 'numeric', timeZone });
-  return new Date(t).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    ...(sameYear ? {} : { year: 'numeric' }),
+    !Number.isNaN(new Date(now).getTime()) &&
+    formatInZone(new Date(t), timeZone, year) === formatInZone(new Date(now), timeZone, year);
+  return formatInZone(
+    new Date(t),
     timeZone,
-  });
+    sameYear
+      ? { month: 'short', day: 'numeric' }
+      : { month: 'short', day: 'numeric', year: 'numeric' }
+  );
 }
 
 /** "(you told me/Maya on Oct 10)" when who heard it is known, else "(you said on Oct 10)". */
@@ -272,14 +284,19 @@ export function assembleContextPacket(input: PacketInput): ContextPacket {
     what_i_remember: withRule(input.memoryRule, facts(input.memories, 'what_i_remember')),
     your_life: withRule(
       WORLD_FACTS_RULE,
-      (input.life ?? []).map((text) => ({ text: bullet(text) }))
+      [...(input.life ?? []), ...ontologyPacketLines(input.ontologySignals)].map((text) => ({
+        text: bullet(text),
+      }))
     ),
     what_ive_promised: withRule(PROMISE_RULE, (input.commitments ?? []).map(promise)),
     this_turn: ranked.kept.map((n) => ({ text: bullet(n.text), id: n.id })),
     team: team?.relevant ? teamLines.map((text) => ({ text })) : [],
   };
-  // The turn's own notes are kept whole, in order; their room is taken first.
-  const turn = (input.turn ?? []).map(oneLine).filter(Boolean).map(bullet);
+  // The turn's own notes (and any silent specialist whispers) are kept whole, in order; their room is taken first.
+  const turn = [...(input.turn ?? []), ...(input.whispers ?? [])]
+    .map(oneLine)
+    .filter(Boolean)
+    .map(bullet);
   const turnRoom = turn.reduce((n, l) => n + l.length + 1, 0);
   // The reply's shape closes This turn, outside the note cap, its room kept next.
   const shape = opt(input.shape && oneLine(input.shape)).map((l) => ({ ...l, id: 'shape' }));

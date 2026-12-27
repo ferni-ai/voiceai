@@ -293,163 +293,199 @@
       "history": "dev-maya-balcony",
       "category": "single-session",
       "ask": "Who gave me my seedlings?",
-      "gold": "Ruth"
+      "gold": "Ruth",
+      "evidence": ["My neighbor Ruth gave me the seedlings, she's been gardening for decades."]
     },
     {
       "history": "dev-maya-balcony",
       "category": "multi-session",
       "ask": "What am I hoping to buy for my tomatoes, and where?",
-      "gold": "trellis market"
+      "gold": "trellis market",
+      "evidence": [
+        "I finally planted tomatoes on my balcony this weekend.",
+        "The farmers market opens on Saturday and I want to get a trellis there."
+      ]
     },
     {
       "history": "dev-maya-balcony",
       "category": "single-session",
       "ask": "What did I plant on my balcony?",
-      "gold": "tomatoes"
+      "gold": "tomatoes",
+      "evidence": ["I finally planted tomatoes on my balcony this weekend."]
     },
     {
       "history": "dev-theo-dentist",
       "category": "knowledge-update",
       "ask": "What day is my dentist appointment?",
-      "gold": "thursday"
+      "gold": "thursday",
+      "evidence": ["Small update, the dentist moved me to Thursday the 9th instead."]
     },
     {
       "history": "dev-theo-dentist",
       "category": "single-session",
       "ask": "What part of the dentist visit makes me nervous?",
-      "gold": "cleaning"
+      "gold": "cleaning",
+      "evidence": ["I always get nervous before they do the cleaning."]
     },
     {
       "history": "dev-priya-sister",
       "category": "single-session",
       "ask": "Who is my sister bringing with her?",
-      "gold": "Marco"
+      "gold": "Marco",
+      "evidence": ["She's bringing her husband Marco, he's a pastry chef."]
     },
     {
       "history": "dev-priya-sister",
       "category": "single-session",
       "ask": "What does my sister's husband do?",
-      "gold": "pastry chef"
+      "gold": "pastry chef",
+      "evidence": ["She's bringing her husband Marco, he's a pastry chef."]
     },
     {
       "history": "dev-priya-sister",
       "category": "temporal",
       "ask": "What day does Anjali land?",
-      "gold": "18|18th"
+      "gold": "18|18th",
+      "evidence": ["Anyway, Anjali lands on the 18th."]
     },
     {
       "history": "dev-sam-run",
       "category": "temporal",
       "ask": "When is my half marathon?",
-      "gold": "may|05 10"
+      "gold": "may|05 10",
+      "evidence": ["I signed up for the half marathon on May 10."]
     },
     {
       "history": "dev-sam-run",
       "category": "single-session",
       "ask": "Where do I do my long runs?",
-      "gold": "river"
+      "gold": "river",
+      "evidence": ["I'm doing my long runs on Sunday mornings by the river."]
     },
     {
       "history": "dev-sam-run",
       "category": "single-session",
       "ask": "What's been bothering me since my long run?",
-      "gold": "knee"
+      "gold": "knee",
+      "evidence": ["My left knee has been sore since the twelve mile run."]
     },
     {
       "history": "dev-lena-job",
       "category": "knowledge-update",
       "ask": "When do I start at my new job?",
-      "gold": "27|27th"
+      "gold": "27|27th",
+      "evidence": ["They pushed my start date to Monday the 27th because of a desk move."]
     },
     {
       "history": "dev-lena-job",
       "category": "multi-session",
       "ask": "What's the name of the studio I'm joining?",
-      "gold": "Northlight"
+      "gold": "Northlight",
+      "evidence": [
+        "I'm interviewing at a design studio called Northlight next week.",
+        "I got the offer from Northlight!"
+      ]
     },
     {
       "history": "dev-lena-job",
       "category": "single-session",
       "ask": "Who is going to be my manager?",
-      "gold": "Okafor"
+      "gold": "Okafor",
+      "evidence": ["I start on Monday the 20th, my manager will be someone named Okafor."]
     },
     {
       "history": "dev-omar-coffee",
       "category": "single-session",
       "ask": "How do I take my coffee?",
-      "gold": "black"
+      "gold": "black",
+      "evidence": ["I take my coffee black, no sugar."]
     },
     {
       "history": "dev-omar-coffee",
       "category": "multi-session",
       "ask": "What is my daughter playing in the school play?",
-      "gold": "tree"
+      "gold": "tree",
+      "evidence": [
+        "My daughter Nour just turned seven.",
+        "Nour's school play is on Friday, she's playing a tree."
+      ]
     },
     {
       "history": "dev-omar-coffee",
       "category": "single-session",
       "ask": "How old did my daughter just turn?",
-      "gold": "seven"
+      "gold": "seven",
+      "evidence": ["My daughter Nour just turned seven."]
     },
     {
       "history": "dev-june-move",
       "category": "knowledge-update",
       "ask": "Which city are we moving to?",
-      "gold": "Tacoma"
+      "gold": "Tacoma",
+      "evidence": ["Change of plans, we're moving to Tacoma instead, the rent was better."]
     },
     {
       "history": "dev-june-move",
       "category": "single-session",
       "ask": "Who found our new apartment?",
-      "gold": "Wren"
+      "gold": "Wren",
+      "evidence": ["My partner Wren found the apartment."]
     },
     {
       "history": "dev-hugo-book",
       "category": "single-session",
       "ask": "What is my book club reading about?",
-      "gold": "lighthouse"
+      "gold": "lighthouse",
+      "evidence": ["My book club is reading a novel about lighthouse keepers."]
     },
     {
       "history": "dev-hugo-book",
       "category": "single-session",
       "ask": "Where does my book club meet?",
-      "gold": "Bea"
+      "gold": "Bea",
+      "evidence": ["We meet the first Thursday of every month at Bea's place."]
     },
     {
       "history": "dev-hugo-book",
       "category": "single-session",
       "ask": "Who told me to quit my book club?",
-      "gold": "Felix"
+      "gold": "Felix",
+      "evidence": ["My brother Felix says I should quit the club, but I like it."]
     },
     {
       "history": "dev-ines-allergy",
       "category": "single-session",
       "ask": "What am I allergic to?",
-      "gold": "shellfish"
+      "gold": "shellfish",
+      "evidence": ["I'm allergic to shellfish, so the work dinner menu worries me."]
     },
     {
       "history": "dev-ines-allergy",
       "category": "single-session",
       "ask": "Where is my work dinner?",
-      "gold": "Harbor House"
+      "gold": "Harbor House",
+      "evidence": ["The dinner is at a place called Harbor House on the 3rd."]
     },
     {
       "history": "dev-kai-guitar",
       "category": "knowledge-update",
       "ask": "What day are my guitar lessons now?",
-      "gold": "monday"
+      "gold": "monday",
+      "evidence": ["Rosa moved my lessons to Mondays now."]
     },
     {
       "history": "dev-kai-guitar",
       "category": "single-session",
       "ask": "Who teaches me guitar?",
-      "gold": "Rosa"
+      "gold": "Rosa",
+      "evidence": ["I started guitar lessons with a teacher named Rosa on Wednesdays."]
     },
     {
       "history": "dev-kai-guitar",
       "category": "single-session",
       "ask": "What am I learning a song for?",
-      "gold": "birthday"
+      "gold": "birthday",
+      "evidence": ["I'm learning a song for my mom's sixtieth birthday."]
     }
   ]
 }

@@ -17,6 +17,7 @@ import { createCircuitBreaker } from './circuit-breaker.js';
 import { recordLatency, recordSuccessRate } from './anomaly-detection.js';
 import { cleanForFirestore } from '../../utils/firestore-utils.js';
 import { CARTESIA_API_VERSION } from '../../config/voice-ids.js';
+import { criticalDown } from '../performance/provider-status.js';
 import { registerInterval, clearNamedInterval, hasInterval } from '../../utils/interval-manager.js';
 import { useVertexAI } from '../../config/vertex-flag.js';
 import { withTimeout } from '../../utils/async.js';
@@ -35,10 +36,12 @@ const DEFAULT_INTERVAL_MS = 30_000;
 const CRITICAL_INTERVAL_MS = 15_000;
 
 /** Max consecutive failures before alerting */
-const ALERT_THRESHOLD = 3;
+export const ALERT_THRESHOLD = 3;
 
-// Track consecutive failures for alerting
+// Track consecutive failures for alerting, per service and per caller (source) that asked
 const consecutiveFailures = new Map<string, number>();
+const failureKey = (service: string, source?: string): string =>
+  source === undefined ? service : `${service}|${source}`;
 
 // ============================================================================
 // TYPES
@@ -532,13 +535,15 @@ function getHealthCircuit(name: string) {
 // ============================================================================
 
 /**
- * Run health check for a specific service
+ * Run health check for a specific service; a `source` keeps that caller's own failures in a row
  */
-export async function checkServiceHealth(serviceName: string): Promise<HealthCheckResult | null> {
+export async function checkServiceHealth(
+  serviceName: string,
+  source?: string
+): Promise<HealthCheckResult | null> {
   const monitor = monitors.find((m) => m.name === serviceName);
-  if (!monitor) {
-    return null;
-  }
+  if (!monitor) return null;
+  const key = failureKey(serviceName, source);
 
   const circuit = getHealthCircuit(serviceName);
   const startTime = Date.now();
@@ -562,10 +567,10 @@ export async function checkServiceHealth(serviceName: string): Promise<HealthChe
 
     // Track consecutive failures for alerting
     if (result.healthy) {
-      consecutiveFailures.set(serviceName, 0);
+      consecutiveFailures.set(key, 0);
     } else {
-      const failures = (consecutiveFailures.get(serviceName) || 0) + 1;
-      consecutiveFailures.set(serviceName, failures);
+      const failures = (consecutiveFailures.get(key) || 0) + 1;
+      consecutiveFailures.set(key, failures);
 
       if (failures >= ALERT_THRESHOLD) {
         log.error(
@@ -605,9 +610,7 @@ export async function checkServiceHealth(serviceName: string): Promise<HealthChe
       result.error
     );
 
-    // Track consecutive failures
-    const failures = (consecutiveFailures.get(serviceName) || 0) + 1;
-    consecutiveFailures.set(serviceName, failures);
+    consecutiveFailures.set(key, (consecutiveFailures.get(key) ?? 0) + 1); // failures in a row
 
     monitor.lastResult = result;
     monitor.lastCheck = Date.now();
@@ -663,11 +666,8 @@ export async function runAllHealthChecks(): Promise<HealthStatus> {
   // Determine overall status
   let overall: 'healthy' | 'degraded' | 'critical' = 'healthy';
 
-  // Critical if any voice services are down
-  const criticalServices = ['livekit', 'cartesia', 'gemini'];
-  const criticalDown = criticalServices.some((s) => !monitorResults[s]?.healthy);
-
-  if (criticalDown) {
+  // Critical if a service the configured pipeline depends on is down
+  if (criticalDown(monitorResults)) {
     overall = 'critical';
   } else if (unhealthyServices.length > 0) {
     overall = 'degraded';
@@ -723,11 +723,8 @@ export function getCachedHealthStatus(): HealthStatus {
     }
   }
 
-  const criticalServices = ['livekit', 'cartesia', 'gemini'];
-  const criticalDown = criticalServices.some((s) => !monitorResults[s]?.healthy);
-
   let overall: 'healthy' | 'degraded' | 'critical' = 'healthy';
-  if (criticalDown) {
+  if (criticalDown(monitorResults)) {
     overall = 'critical';
   } else if (unhealthyServices.length > 0) {
     overall = 'degraded';
@@ -818,7 +815,7 @@ export function getMonitors(): readonly HealthMonitor[] {
 const HEALTH_MONITOR_INTERVAL = 'health-monitor-all';
 const CRITICAL_HEALTH_MONITOR_INTERVAL = 'health-monitor-critical';
 
-/** Critical services that get more frequent health checks */
+/** The services polled every 15 s: a poll set, not the critical-overall list (criticalDown) */
 const CRITICAL_SERVICES = ['livekit', 'gemini', 'firestore'];
 
 /**
@@ -903,9 +900,7 @@ export function isMonitoringActive(): boolean {
   return hasInterval(HEALTH_MONITOR_INTERVAL);
 }
 
-/**
- * Get consecutive failure count for a service
- */
-export function getConsecutiveFailures(serviceName: string): number {
-  return consecutiveFailures.get(serviceName) || 0;
+/** Consecutive failed checks of a service, as one caller (source) saw them */
+export function getConsecutiveFailures(serviceName: string, source?: string): number {
+  return consecutiveFailures.get(failureKey(serviceName, source)) ?? 0;
 }

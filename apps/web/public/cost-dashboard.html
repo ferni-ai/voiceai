@@ -106,7 +106,6 @@
     }
     .stat-label { font-size: 0.75rem; color: var(--color-text-muted, #a09890); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.5rem; }
     .stat-value { font-family: var(--font-mono); font-size: 1.5rem; font-weight: 700; }
-    .stat-subtext { font-size: 0.75rem; color: var(--color-text-muted); margin-top: 0.25rem; }
 
     .section {
       background: var(--color-background-elevated, #252220);
@@ -116,9 +115,6 @@
     }
     .section-title { font-family: var(--font-display); font-weight: 600; font-size: 1.125rem; margin-bottom: 1rem; display: flex; align-items: center; gap: 0.5rem; }
     .section-title .icon { width: 20px; height: 20px; stroke: #4a6741; stroke-width: 2; fill: none; }
-
-    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
-    @media (max-width: 900px) { .two-col { grid-template-columns: 1fr; } }
 
     .breakdown-bar {
       display: flex;
@@ -153,19 +149,6 @@
       height: 10px;
       border-radius: 50%;
     }
-
-    .model-card {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 1rem;
-      background: var(--color-background-base, #1a1614);
-      border-radius: 8px;
-      margin-bottom: 0.75rem;
-    }
-    .model-card:last-child { margin-bottom: 0; }
-    .model-name { font-weight: 600; font-size: 0.9375rem; }
-    .model-cost { font-family: var(--font-mono); font-size: 1rem; font-weight: 600; color: #4a6741; }
 
     .metric-row { display: flex; justify-content: space-between; align-items: center; padding: 0.75rem 0; border-bottom: 1px solid rgba(250, 246, 240, 0.05); }
     .metric-row:last-child { border-bottom: none; }
@@ -253,30 +236,29 @@
       return `$${amount.toFixed(4)}`;
     }
 
-    function formatNumber(n) {
-      if (n >= 1000000) return `${(n / 1000000).toFixed(1)}M`;
-      if (n >= 1000) return `${(n / 1000).toFixed(1)}K`;
-      return n.toLocaleString();
-    }
-
     const serviceColors = {
       llm: '#4a6741',
       tts: '#3a6b73',
       stt: '#9a7b5a',
-      embedding: '#5a6b8a'
+      livekit: '#5a6b8a',
+      infra: '#7a6a8a'
     };
 
     function render() {
       if (!data) return;
 
-      const totalForBreakdown = (data.llmCost || 0) + (data.ttsCost || 0) + (data.sttCost || 0) + (data.embeddingCost || 0);
-      const llmPercent = totalForBreakdown > 0 ? (data.llmCost / totalForBreakdown) * 100 : 25;
-      const ttsPercent = totalForBreakdown > 0 ? (data.ttsCost / totalForBreakdown) * 100 : 25;
-      const sttPercent = totalForBreakdown > 0 ? (data.sttCost / totalForBreakdown) * 100 : 25;
-      const embPercent = totalForBreakdown > 0 ? (data.embeddingCost / totalForBreakdown) * 100 : 25;
-
-      const models = Object.entries(data.costByModel || {}).sort((a, b) => b[1] - a[1]);
-      const providers = Object.entries(data.costByProvider || {}).sort((a, b) => b[1] - a[1]);
+      // GET /api/observability/cost returns a FinOpsSnapshot (src/services/observability/finops.ts)
+      const services = [
+        { key: 'llm', label: 'LLM', cost: data.costByService?.llm || 0 },
+        { key: 'tts', label: 'TTS', cost: data.costByService?.tts || 0 },
+        { key: 'stt', label: 'STT', cost: data.costByService?.stt || 0 },
+        { key: 'livekit', label: 'LiveKit', cost: data.costByService?.livekit || 0 },
+        { key: 'infra', label: 'Infra', cost: data.costByService?.infra || 0 },
+      ];
+      const totalForBreakdown = services.reduce((sum, s) => sum + s.cost, 0);
+      for (const s of services) {
+        s.percent = totalForBreakdown > 0 ? (s.cost / totalForBreakdown) * 100 : 100 / services.length;
+      }
 
       appEl.innerHTML = `
         <header class="page-header">
@@ -293,45 +275,32 @@
 
         <section class="cost-hero">
           <div class="cost-main">
-            <span class="cost-label">Total Spend</span>
-            <span class="cost-value">${formatCurrency(data.totalCost || 0)}</span>
+            <span class="cost-label">This Month</span>
+            <span class="cost-value">${formatCurrency(data.costThisMonth || 0)}</span>
           </div>
           <div class="cost-secondary">
             <div class="cost-item">
-              <div class="cost-item-value">${formatCurrency(data.costLastHour || 0)}</div>
-              <div class="cost-item-label">Last Hour</div>
+              <div class="cost-item-value">${formatCurrency(data.currentBurnRatePerHour || 0)}</div>
+              <div class="cost-item-label">Per Hour (24h avg)</div>
             </div>
             <div class="cost-item">
               <div class="cost-item-value">${formatCurrency(data.costLast24h || 0)}</div>
               <div class="cost-item-label">Last 24h</div>
             </div>
             <div class="cost-item">
-              <div class="cost-item-value">${formatCurrency(data.projectedMonthlyCost || 0)}</div>
+              <div class="cost-item-value">${formatCurrency(data.projectedMonthCost || 0)}</div>
               <div class="cost-item-label">Projected/Month</div>
             </div>
           </div>
         </section>
 
         <div class="stats-row">
-          <div class="stat-card">
-            <div class="stat-label">LLM Cost</div>
-            <div class="stat-value" style="color: ${serviceColors.llm}">${formatCurrency(data.llmCost || 0)}</div>
-            <div class="stat-subtext">${formatNumber(data.tokensUsed || 0)} tokens</div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-label">TTS Cost</div>
-            <div class="stat-value" style="color: ${serviceColors.tts}">${formatCurrency(data.ttsCost || 0)}</div>
-            <div class="stat-subtext">${formatNumber(data.charactersSpoken || 0)} chars</div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-label">STT Cost</div>
-            <div class="stat-value" style="color: ${serviceColors.stt}">${formatCurrency(data.sttCost || 0)}</div>
-            <div class="stat-subtext">${(data.minutesTranscribed || 0).toFixed(1)} min</div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-label">Embedding Cost</div>
-            <div class="stat-value" style="color: ${serviceColors.embedding}">${formatCurrency(data.embeddingCost || 0)}</div>
-          </div>
+          ${services.map((s) => `
+            <div class="stat-card">
+              <div class="stat-label">${s.label} Cost</div>
+              <div class="stat-value" style="color: ${serviceColors[s.key]}">${formatCurrency(s.cost)}</div>
+            </div>
+          `).join('')}
         </div>
 
         <div class="section">
@@ -340,65 +309,25 @@
             Cost Breakdown by Service
           </h2>
           <div class="breakdown-bar">
-            <div class="breakdown-segment" style="width: ${llmPercent}%; background: ${serviceColors.llm}"></div>
-            <div class="breakdown-segment" style="width: ${ttsPercent}%; background: ${serviceColors.tts}"></div>
-            <div class="breakdown-segment" style="width: ${sttPercent}%; background: ${serviceColors.stt}"></div>
-            <div class="breakdown-segment" style="width: ${embPercent}%; background: ${serviceColors.embedding}"></div>
+            ${services.map((s) => `<div class="breakdown-segment" style="width: ${s.percent}%; background: ${serviceColors[s.key]}"></div>`).join('')}
           </div>
           <div class="breakdown-legend">
-            <div class="legend-item"><span class="legend-dot" style="background: ${serviceColors.llm}"></span>LLM (${llmPercent.toFixed(0)}%)</div>
-            <div class="legend-item"><span class="legend-dot" style="background: ${serviceColors.tts}"></span>TTS (${ttsPercent.toFixed(0)}%)</div>
-            <div class="legend-item"><span class="legend-dot" style="background: ${serviceColors.stt}"></span>STT (${sttPercent.toFixed(0)}%)</div>
-            <div class="legend-item"><span class="legend-dot" style="background: ${serviceColors.embedding}"></span>Embedding (${embPercent.toFixed(0)}%)</div>
-          </div>
-        </div>
-
-        <div class="two-col">
-          <div class="section">
-            <h2 class="section-title">
-              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/></svg>
-              Cost by Model
-            </h2>
-            ${models.length > 0 ? models.slice(0, 6).map(([model, cost]) => `
-              <div class="model-card">
-                <div class="model-name">${model}</div>
-                <div class="model-cost">${formatCurrency(cost)}</div>
-              </div>
-            `).join('') : '<p style="color: var(--color-text-muted); text-align: center; padding: 2rem;">No model cost data</p>'}
-          </div>
-
-          <div class="section">
-            <h2 class="section-title">
-              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
-              Cost Efficiency
-            </h2>
-            <div class="metric-row">
-              <span class="metric-name">Cost per Session</span>
-              <span class="metric-value" aria-live="polite">${formatCurrency(data.costPerSession || 0)}</span>
-            </div>
-            <div class="metric-row">
-              <span class="metric-name">Cost per Minute</span>
-              <span class="metric-value" aria-live="polite">${formatCurrency(data.costPerMinute || 0)}</span>
-            </div>
-            <div class="metric-row">
-              <span class="metric-name">Projected Monthly</span>
-              <span class="metric-value" aria-live="polite">${formatCurrency(data.projectedMonthlyCost || 0)}</span>
-            </div>
+            ${services.map((s) => `<div class="legend-item"><span class="legend-dot" style="background: ${serviceColors[s.key]}"></span>${s.label} (${s.percent.toFixed(0)}%)</div>`).join('')}
           </div>
         </div>
 
         <div class="section">
           <h2 class="section-title">
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M18.7 8l-5.1 5.2-2.8-2.7L7 14.3"/></svg>
-            Cost by Provider
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+            Cost Efficiency
           </h2>
-          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem;">
-            ${providers.map(([provider, cost]) => `
-              <div class="model-card">
-                <div class="model-name">${provider}</div>
-                <div class="model-cost">${formatCurrency(cost)}</div>
-              </div>
-            `).join('') || '<p style="color: var(--color-text-muted); text-align: center; padding: 2rem;">No provider data</p>'}
+          <div class="metric-row">
+            <span class="metric-name">Cost per Conversation</span>
+            <span class="metric-value" aria-live="polite">${formatCurrency(data.avgCostPerConversation || 0)}</span>
+          </div>
+          <div class="metric-row">
+            <span class="metric-name">Projected Monthly</span>
+            <span class="metric-value" aria-live="polite">${formatCurrency(data.projectedMonthCost || 0)}</span>
           </div>
         </div>
       `;

@@ -1,0 +1,35 @@
+{
+  "exported": [
+    "EngagementSignals",
+    "EnhancedTransitionResult",
+    "TransitionEvent",
+    "TransitionInput",
+    "TransitionResult",
+    "TransitionType",
+    "getIntelligentMusicTransition",
+    "getMusicTransition",
+    "getTransitionAnalyticsDashboard",
+    "logTransitionDecision",
+    "recordTransitionFeedback"
+  ],
+  "screened": [
+    "EnhancedTransitionResult",
+    "TransitionInput",
+    "TransitionType",
+    "getIntelligentMusicTransition",
+    "getMusicTransition",
+    "getTransitionAnalyticsDashboard",
+    "logTransitionDecision",
+    "recordTransitionFeedback"
+  ],
+  "previouslyScreened": [
+    "EnhancedTransitionResult",
+    "TransitionInput",
+    "TransitionType",
+    "getIntelligentMusicTransition",
+    "getMusicTransition",
+    "getTransitionAnalyticsDashboard",
+    "logTransitionDecision",
+    "recordTransitionFeedback"
+  ]
+}

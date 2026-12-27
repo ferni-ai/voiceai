@@ -59,7 +59,7 @@ import type {
   PromptModuleConfig,
 } from './types.js';
 import { getContextualTemperature, TEMPERATURE_DEFAULTS } from './types.js';
-import { useVertexAI } from '../../config/vertex-flag.js';
+import { useVertexAI, vertexProject } from '../../config/vertex-flag.js';
 
 const log = createLogger({ module: 'GeminiLiveProvider' });
 
@@ -327,7 +327,7 @@ export class GeminiLiveProvider implements ModelProvider {
       log.debug({ temperature }, '🌡️ Lowered temperature (tool call expected)');
     }
 
-    const gcpProject = process.env.GOOGLE_CLOUD_PROJECT;
+    const gcpProject = vertexProject();
     const gcpLocation = process.env.GOOGLE_CLOUD_LOCATION || 'us-central1';
 
     const modelOptions: Record<string, unknown> = {
@@ -511,11 +511,11 @@ export class GeminiLiveProvider implements ModelProvider {
             } catch {
               // Keep as string if not valid JSON
             }
-            process.stderr.write(
-              `\n🔧 [NATIVE FC] Gemini function call COMPLETE:\n` +
-                `   Tool: ${fcEvent.name || 'unknown'}\n` +
-                `   Call ID: ${fcEvent.call_id || 'none'}\n` +
-                `   Arguments: ${JSON.stringify(parsedArgs, null, 2)}\n\n`
+            const argKeys =
+              parsedArgs && typeof parsedArgs === 'object' ? Object.keys(parsedArgs).length : 0;
+            log.debug(
+              { tool: fcEvent.name || 'unknown', callId: fcEvent.call_id || 'none', argKeys },
+              '[NATIVE FC] Gemini function call complete'
             );
           }
         });

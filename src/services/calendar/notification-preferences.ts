@@ -8,8 +8,7 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
-import { cleanForFirestore } from '../../utils/firestore-utils.js';
-import { getFirestoreDatabase } from '../../config/environment.js';
+import { cleanForFirestore, getFirestoreDb } from '../../utils/firestore-utils.js';
 
 const log = createLogger({ module: 'NotificationPreferences' });
 
@@ -36,23 +35,7 @@ const DEFAULT_PREFERENCES: NotificationPreferences = {
 // IN-MEMORY CACHE
 // ============================================================================
 
-const preferencesCache: Map<string, NotificationPreferences> = new Map();
-
-// ============================================================================
-// FIRESTORE ACCESS
-// ============================================================================
-
-async function getFirestore() {
-  try {
-    const { Firestore } = await import('@google-cloud/firestore');
-    return new Firestore({
-      projectId: process.env.GOOGLE_CLOUD_PROJECT || process.env.GCLOUD_PROJECT,
-      databaseId: getFirestoreDatabase(),
-    });
-  } catch {
-    return null;
-  }
-}
+const preferencesCache = new Map<string, NotificationPreferences>();
 
 // ============================================================================
 // PUBLIC API
@@ -69,7 +52,7 @@ export async function getNotificationPreferences(userId: string): Promise<Notifi
   }
 
   try {
-    const db = await getFirestore();
+    const db = getFirestoreDb();
     if (!db) {
       return { ...DEFAULT_PREFERENCES };
     }
@@ -109,7 +92,7 @@ export async function setNotificationPreference(
   preferencesCache.set(userId, current);
 
   try {
-    const db = await getFirestore();
+    const db = getFirestoreDb();
     if (!db) {
       log.warn({ userId }, 'Firestore not available, preference cached only');
       return;
@@ -165,7 +148,7 @@ export async function setNotificationPreferences(
   preferencesCache.set(userId, updated);
 
   try {
-    const db = await getFirestore();
+    const db = getFirestoreDb();
     if (!db) {
       return;
     }

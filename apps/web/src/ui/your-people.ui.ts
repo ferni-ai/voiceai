@@ -18,39 +18,18 @@ import { openRelationshipCard } from './relationship-card.ui.js';
 import { openAddPerson } from './add-person.ui.js';
 import { openRelationshipInsights } from './relationship-insights.ui.js';
 import { openImportContacts } from './import-contacts.ui.js';
-import { shouldUseDemoData } from '../utils/environment.js';
-import { getAllMockContacts, MOCK_NUDGES } from '../data/mock-contacts.ts';
 import { t } from '../i18n/index.js';
 import { tp } from '../i18n/plural.js';
 import { parseNudgesResponse, type Nudge } from './your-people-nudges.js';
+import { parseContactsResponse, type Person } from './your-people-contacts.js';
 import { groupByRelationship, settleWithin } from './your-people-groups.js';
 import { closeOnEscape } from '../utils/accessibility.js';
+import { escapeHtml } from '../utils/escape-html.js';
 const log = createLogger('YourPeopleUI');
 
 // ============================================================================
 // TYPES
 // ============================================================================
-
-interface Person {
-  id: string;
-  contactId: string;
-  name: string;
-  email?: string;
-  phone?: string;
-  relationship?: string;
-  notes?: string;
-  strengthScore?: number;
-  strengthTrend?: 'growing' | 'stable' | 'fading';
-  lastInteraction?: Date | string;
-  daysSinceContact?: number;
-  upcomingDate?: {
-    type: string;
-    label?: string;
-    daysUntil: number;
-  };
-  needsAttention?: boolean;
-  groups?: string[];
-}
 
 interface PersonGroup {
   id: string;
@@ -87,6 +66,14 @@ let state: YourPeopleState = {
 let panelContainer: HTMLElement | null = null;
 let releaseEscape: (() => void) | null = null;
 let previouslyFocusedElement: HTMLElement | null = null;
+let focusSearchTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearFocusSearchTimer(): void {
+  if (focusSearchTimer !== null) {
+    clearTimeout(focusSearchTimer);
+    focusSearchTimer = null;
+  }
+}
 
 // ============================================================================
 // ICONS
@@ -756,27 +743,38 @@ function render(): void {
   const panel = panelContainer.querySelector('.your-people-panel');
   if (!panel) return;
 
-  // Determine content based on state
-  let contentHtml: string;
-  if (state.isLoading) {
-    contentHtml = renderLoading();
-  } else if (state.error) {
-    contentHtml = renderError();
-  } else {
-    contentHtml = renderPeopleList();
-  }
-
   panel.innerHTML = `
     ${renderHeader()}
     ${state.error ? '' : renderNudges()}
     <div class="yp-content">
-      ${contentHtml}
+      ${renderContent()}
     </div>
   `;
 
   const view = state.isLoading ? 'loading' : state.error ? 'error' : state.people.length ? 'ready' : 'empty';
   panel.setAttribute('data-state', view); // for tests and the live probe
   bindEvents();
+}
+
+function renderContent(): string {
+  if (state.isLoading) return renderLoading();
+  if (state.error) return renderError();
+  return renderPeopleList();
+}
+
+/** Re-renders only the nudges and list, so the search box keeps its focus, caret and value. */
+function renderResults(): void {
+  const panel = panelContainer?.querySelector('.your-people-panel');
+  const content = panel?.querySelector('.yp-content');
+  if (!panel || !content) {
+    render();
+    return;
+  }
+
+  panel.querySelector('.yp-nudges')?.remove();
+  content.insertAdjacentHTML('beforebegin', state.error ? '' : renderNudges().trim());
+  content.innerHTML = renderContent();
+  bindResultEvents(panel);
 }
 
 function renderHeader(): string {
@@ -840,8 +838,8 @@ function renderNudges(): string {
         ${ICONS.sparkles} ${t('yourPeople.ferniSuggests')}
       </div>
       ${visibleNudges.map(nudge => `
-        <div class="yp-nudge" data-contact-id="${nudge.contactId}" role="button" tabindex="0">
-          <div class="yp-nudge-avatar" aria-hidden="true">${getInitials(nudge.contactName)}</div>
+        <div class="yp-nudge" data-contact-id="${escapeHtml(String(nudge.contactId ?? ''))}" role="button" tabindex="0">
+          <div class="yp-nudge-avatar" aria-hidden="true">${escapeHtml(String(getInitials(nudge.contactName) ?? ''))}</div>
           <div class="yp-nudge-content">
             <div class="yp-nudge-name">${escapeHtml(nudge.contactName)}</div>
             <div class="yp-nudge-reason">${escapeHtml(nudge.reason)}</div>
@@ -928,7 +926,7 @@ function renderPeopleList(): string {
   for (const [groupName, people] of grouped) {
     html += `
       <div class="yp-section">
-        <div class="yp-section-title">${groupName}</div>
+        <div class="yp-section-title">${escapeHtml(String(groupName ?? ''))}</div>
         ${people.map(person => renderPersonItem(person)).join('')}
       </div>
     `;
@@ -969,20 +967,20 @@ function renderPersonItem(person: Person): string {
                     person.strengthTrend === 'fading' ? ICONS.trendDown : '';
 
   return `
-    <div class="yp-person" data-contact-id="${person.contactId}" role="button" tabindex="0">
-      <div class="yp-person-avatar" aria-hidden="true">${initials}</div>
+    <div class="yp-person" data-contact-id="${escapeHtml(String(person.contactId ?? ''))}" role="button" tabindex="0">
+      <div class="yp-person-avatar" aria-hidden="true">${escapeHtml(String(initials ?? ''))}</div>
       <div class="yp-person-info">
         <div class="yp-person-name">
           ${escapeHtml(person.name)}
-          ${trendIcon ? `<span class="yp-person-trend ${person.strengthTrend}" aria-hidden="true">${trendIcon}</span>` : ''}
+          ${trendIcon ? `<span class="yp-person-trend ${escapeHtml(person.strengthTrend)}" aria-hidden="true">${trendIcon}</span>` : ''}
         </div>
         <div class="yp-person-meta">
-          <span>${relationship}</span>
+          <span>${escapeHtml(String(relationship ?? ''))}</span>
           ${lastContactText ? `<span>${lastContactText}</span>` : ''}
           ${person.upcomingDate ? `
             <span class="yp-person-upcoming">
               ${ICONS.calendar}
-              ${tp('yourPeople.upcomingShort', person.upcomingDate.daysUntil, { label: upcomingLabel(person.upcomingDate) })}
+              ${tp('yourPeople.upcomingShort', person.upcomingDate.daysUntil, { label: escapeHtml(upcomingLabel(person.upcomingDate)) })}
             </span>
           ` : ''}
         </div>
@@ -1018,16 +1016,11 @@ function bindEvents(): void {
   panelContainer.querySelector('.yp-close')?.addEventListener('click', closeYourPeople);
   panelContainer.querySelector('.your-people-backdrop')?.addEventListener('click', closeYourPeople);
 
-  // Retry on error
-  panelContainer.querySelector('.yp-error-retry')?.addEventListener('click', () => {
-    loadPeopleData();
-  });
-
   // Search
   const searchInput = panelContainer.querySelector('.yp-search-input') as HTMLInputElement;
   searchInput?.addEventListener('input', (e) => {
     state.searchQuery = (e.target as HTMLInputElement).value;
-    render();
+    renderResults();
   });
 
   // Filters
@@ -1041,63 +1034,7 @@ function bindEvents(): void {
     });
   });
 
-  // Nudges - click to open relationship card
-  panelContainer.querySelectorAll('.yp-nudge').forEach(nudge => {
-    const handleNudgeActivation = () => {
-      const contactId = nudge.getAttribute('data-contact-id');
-      if (contactId) {
-        openPersonCard(contactId);
-      }
-    };
-    nudge.addEventListener('click', handleNudgeActivation);
-    nudge.addEventListener('keydown', (e) => {
-      if ((e as KeyboardEvent).key === 'Enter' || (e as KeyboardEvent).key === ' ') {
-        e.preventDefault();
-        handleNudgeActivation();
-      }
-    });
-  });
-
-  // People list - click to open relationship card
-  panelContainer.querySelectorAll('.yp-person').forEach(person => {
-    const handlePersonActivation = () => {
-      const contactId = person.getAttribute('data-contact-id');
-      if (contactId) {
-        openPersonCard(contactId);
-      }
-    };
-    person.addEventListener('click', handlePersonActivation);
-    person.addEventListener('keydown', (e) => {
-      if ((e as KeyboardEvent).key === 'Enter' || (e as KeyboardEvent).key === ' ') {
-        e.preventDefault();
-        handlePersonActivation();
-      }
-    });
-  });
-
-  // Add button
-  panelContainer.querySelectorAll('[data-action="add-person"]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      openAddPerson({
-        onSuccess: () => {
-          // Reload the people list after adding
-          loadPeopleData();
-        },
-      });
-    });
-  });
-
-  // Import button
-  panelContainer.querySelectorAll('[data-action="import-contacts"]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      openImportContacts({
-        onSuccess: (count) => {
-          toast.success(tp('toasts.contactsImported', count));
-          loadPeopleData();
-        },
-      });
-    });
-  });
+  bindResultEvents(panelContainer);
 
   // Insights button
   panelContainer.querySelector('#yp-insights-btn')?.addEventListener('click', () => {
@@ -1111,6 +1048,55 @@ function bindEvents(): void {
   // Escape key
   // One Escape closes one dialog: the top one, not every dialog stacked under it
   if (panelContainer) releaseEscape = closeOnEscape(panelContainer, () => state.isOpen, closeYourPeople);
+}
+
+/** Handlers for what renderResults() replaces: nudges, people, retry and the add/import buttons. */
+function bindResultEvents(scope: Element): void {
+  // Retry on error
+  scope.querySelector('.yp-error-retry')?.addEventListener('click', () => {
+    loadPeopleData();
+  });
+
+  // Nudges and people - click, Enter or Space opens the relationship card
+  scope.querySelectorAll('.yp-nudge, .yp-person').forEach(row => {
+    const handleActivation = () => {
+      const contactId = row.getAttribute('data-contact-id');
+      if (contactId) {
+        openPersonCard(contactId);
+      }
+    };
+    row.addEventListener('click', handleActivation);
+    row.addEventListener('keydown', (e) => {
+      if ((e as KeyboardEvent).key === 'Enter' || (e as KeyboardEvent).key === ' ') {
+        e.preventDefault();
+        handleActivation();
+      }
+    });
+  });
+
+  // Add button
+  scope.querySelectorAll('[data-action="add-person"]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      openAddPerson({
+        onSuccess: () => {
+          // Reload the people list after adding
+          loadPeopleData();
+        },
+      });
+    });
+  });
+
+  // Import button
+  scope.querySelectorAll('[data-action="import-contacts"]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      openImportContacts({
+        onSuccess: (count) => {
+          toast.success(tp('toasts.contactsImported', count));
+          loadPeopleData();
+        },
+      });
+    });
+  });
 }
 
 
@@ -1148,12 +1134,6 @@ function getStrengthColor(score: number): string {
   return 'var(--color-semantic-error, var(--color-error))';
 }
 
-function escapeHtml(text: string): string {
-  const div = document.createElement('div');
-  div.textContent = text;
-  return div.innerHTML;
-}
-
 // ============================================================================
 // API CALLS
 // ============================================================================
@@ -1163,27 +1143,13 @@ async function loadPeopleData(): Promise<void> {
   state.error = null;
   render();
 
-  const useMockData = shouldUseDemoData();
-
   try {
     // Load contacts
     const contactsRes = await settleWithin(apiFetch('/api/contacts'));
     if (contactsRes.ok) {
-      const contactsData = await contactsRes.json();
-      const contacts = Array.isArray(contactsData) ? contactsData : (contactsData.contacts || []);
-      // If API returned empty and we're in dev mode, use mock data
-      if (contacts.length === 0 && useMockData) {
-        state.people = getAllMockContacts();
-        log.debug('Using mock contact data (API returned empty)');
-      } else {
-        state.people = contacts;
-      }
-    } else if (useMockData) {
-      // API failed, use mock data in dev
-      state.people = getAllMockContacts();
-      log.debug('Using mock contact data (API unavailable)');
+      state.people = parseContactsResponse(await contactsRes.json());
     } else {
-      // Production: set error state
+      state.people = [];
       state.error = t('yourPeople.loadError');
     }
 
@@ -1191,21 +1157,14 @@ async function loadPeopleData(): Promise<void> {
     const nudgesRes = await settleWithin(apiFetch('/api/contacts/nudges'));
     if (nudgesRes.ok) {
       state.nudges = parseNudgesResponse(await nudgesRes.json());
-    } else if (useMockData) {
-      state.nudges = parseNudgesResponse(MOCK_NUDGES);
-      log.debug('Using mock nudge data');
+    } else {
+      state.nudges = [];
     }
   } catch (error) {
     log.error('Failed to load people data:', error);
-    // Use mock data in dev mode when API fails
-    if (useMockData) {
-      state.people = getAllMockContacts();
-      state.nudges = parseNudgesResponse(MOCK_NUDGES);
-      log.debug('Using mock data due to API error');
-    } else {
-      // Production: set error state
-      state.error = t('yourPeople.loadErrorRetry');
-    }
+    state.people = [];
+    state.nudges = [];
+    state.error = t('yourPeople.loadErrorRetry');
   } finally {
     state.isLoading = false;
     render();
@@ -1216,20 +1175,12 @@ async function loadPeopleData(): Promise<void> {
 // PUBLIC API
 // ============================================================================
 
-/**
- * Open the Your People panel
- */
 export async function openYourPeople(): Promise<void> {
   if (state.isOpen) return;
-
-  // Store previously focused element for restoration
+  clearFocusSearchTimer();
   previouslyFocusedElement = document.activeElement as HTMLElement | null;
-
-  // Cleanup any existing panels
   cleanupOrphanedPanels();
   injectStyles();
-
-  // Reset state
   state = {
     isOpen: true,
     isLoading: true,
@@ -1240,8 +1191,6 @@ export async function openYourPeople(): Promise<void> {
     searchQuery: '',
     activeFilter: 'all',
   };
-
-  // Create container
   panelContainer = document.createElement('div');
   panelContainer.className = 'your-people-overlay';
   panelContainer.innerHTML = `
@@ -1251,30 +1200,23 @@ export async function openYourPeople(): Promise<void> {
     </div>
   `;
   document.body.appendChild(panelContainer);
-
-  // Animate in
-  requestAnimationFrame(() => {
-    panelContainer?.classList.add('open');
-  });
-
-  // Load data
+  requestAnimationFrame(() => panelContainer?.classList.add('open'));
   await loadPeopleData();
+  if (!state.isOpen) return;
 
   // Desktop starts in search; on touch that would throw up the keyboard over the list
-  setTimeout(() => {
-    if (!window.matchMedia?.('(pointer: fine)').matches) return;
+  clearFocusSearchTimer();
+  focusSearchTimer = setTimeout(() => {
+    focusSearchTimer = null;
+    if (typeof window === 'undefined' || !window.matchMedia?.('(pointer: fine)').matches) return;
     panelContainer?.querySelector<HTMLInputElement>('.yp-search-input')?.focus();
   }, DURATION.FAST);
-
   log.info('Opened Your People panel');
 }
 
-/**
- * Close the Your People panel
- */
 export function closeYourPeople(): void {
+  clearFocusSearchTimer();
   if (!state.isOpen || !panelContainer) return;
-
   releaseEscape?.();
   panelContainer.classList.remove('open');
   const closing = panelContainer;
@@ -1282,13 +1224,11 @@ export function closeYourPeople(): void {
     closing.remove();
     if (panelContainer !== closing) return; // reopened meanwhile: the new panel stays
     panelContainer = null;
-    // Restore focus to previously focused element
-    if (previouslyFocusedElement && document.body.contains(previouslyFocusedElement)) {
+    if (previouslyFocusedElement && typeof document !== 'undefined' && document.body.contains(previouslyFocusedElement)) {
       previouslyFocusedElement.focus();
     }
     previouslyFocusedElement = null;
   }, DURATION.NORMAL);
-
   state.isOpen = false;
   log.info('Closed Your People panel');
 }

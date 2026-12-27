@@ -364,9 +364,9 @@ describe('CRISIS_GUIDED_LINE_FLOOR: one reader, one appender', () => {
         .map(([file]) => file);
     expect(definedIn('names988')).toEqual(['src/services/safety/crisis-line-speech.ts']);
     expect(definedIn('names911')).toEqual(['src/services/safety/crisis-line-speech.ts']);
-    // offersCrisisLine is built on names988, not on a pattern of its own.
+    // offersCrisisLine is built on names988Wide (main's reader, #4026), not a pattern of its own.
     expect(readFileSync('src/services/safety/crisis-line-speech.ts', 'utf8')).toContain(
-      'return names988(text) ||'
+      'return names988Wide(text) ||'
     );
     // No second copy of a 988 pattern: the earlier digit reader and the check-in's are gone.
     const copies = sources.filter(
@@ -395,7 +395,11 @@ describe('CRISIS_GUIDED_LINE_FLOOR: one reader, one appender', () => {
     }
     expect(gate.match(/\{ action: 'guide', guidance, line \}/g)).toHaveLength(1);
     expect(gate.match(/\bcrisisGuide\(/g)).toHaveLength(3);
-    expect(gate.match(/guideLineOf\(/g)).toHaveLength(3);
+    // Three guide lines, plus one replace line: what its script names (CRISIS_LINE_OWED_AFTER_CUT).
+    expect(gate.match(/guideLineOf\(/g)).toHaveLength(4);
+    expect(gate).toContain(
+      "const line = guideLineOf(crisis, disclosure, latest);\n    const script = crisis.suggestedResponse;\n    return { action: 'replace', script,"
+    );
     // The eased path: only a stepped-down crisis read has a line; an after-check ease has none.
     expect(gate).toContain(
       'crisisGuide(eased.guidance, eased.crisis && guideLineOf(eased.crisis, false, latest))'

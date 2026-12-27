@@ -1,0 +1,28 @@
+{
+  "plants": [
+    {
+      "id": "BQ_FLAGS_CAP",
+      "file": "src/services/analytics/bq-events.ts",
+      "find": "export const MAX_LIST = 500;",
+      "replace": "export const MAX_LIST = 150;",
+      "test": "src/services/analytics/__tests__/bq-events.test.ts",
+      "expectRed": "buildRow (the allowlist) > a refused list names its shape (a length and type names), never a value"
+    },
+    {
+      "id": "ENTROPY_KNIP_OVERDUE",
+      "file": "scripts/ci/entropy-gc-report.ts",
+      "find": "if (currentDue && currentDue < asOfDate) {",
+      "replace": "if (currentDue && currentDue > asOfDate) {",
+      "test": "scripts/ci/__tests__/entropy-gc-report.test.ts",
+      "expectRed": "entropy-gc-report > parses knip.json JSONC deadlines and flags overdue ignoreIssues entries"
+    },
+    {
+      "id": "LEGACY_TIP_ZERO",
+      "file": "src/agents/shared/tool-executors/legacy/lifestyle-and-utilities.ts",
+      "find": "const percentage = (args.percentage as number | undefined) ?? 20;",
+      "replace": "const percentage = (args.percentage as number | undefined) || 20;",
+      "test": "src/agents/shared/tool-executors/__tests__/calculate-tip-zero.test.ts",
+      "expectRed": "legacy fallback calculateTip percentage > keeps a 0% tip at 0%"
+    }
+  ]
+}

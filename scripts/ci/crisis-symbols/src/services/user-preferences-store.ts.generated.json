@@ -1,0 +1,25 @@
+{
+  "exported": [
+    "StoredPreference",
+    "UserPreferencesProfile",
+    "clearPreferencesCache",
+    "formatPreferencesForPrompt",
+    "getPreferencesByCategory",
+    "getUserPreferences",
+    "storeUserPreferences"
+  ],
+  "screened": [
+    "StoredPreference",
+    "UserPreferencesProfile",
+    "formatPreferencesForPrompt",
+    "getPreferencesByCategory",
+    "storeUserPreferences"
+  ],
+  "previouslyScreened": [
+    "StoredPreference",
+    "UserPreferencesProfile",
+    "formatPreferencesForPrompt",
+    "getPreferencesByCategory",
+    "storeUserPreferences"
+  ]
+}

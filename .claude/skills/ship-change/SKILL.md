@@ -20,8 +20,12 @@ PRs touching it: `gh pr list --search "<filename>" --state open`. If one is in
 flight, build on it after it merges, or message that session.
 
 ## 2. Make the change behind a flag when it changes behaviour
-- Read the flag once from env, defaulting to off:
-  `export function fooEnabled(env = process.env) { return env.FOO === 'on'; }`
+- Create a manifest-tracked flag with `pnpm flags:new` (writes `src/config/flags/NAME.ts`,
+  defaulting to `off`; commit only that file — the barrel is generated automatically by
+  `pnpm gen:lists` and verified by `flag-manifest.test.ts`):
+  ```bash
+  pnpm flags:new NAME --default off --owner <area> --kind experiment --issue '#123'
+  ```
 - When the flag is off, behaviour must be byte-for-byte the same, and a test
   must pin that.
 - Test both states. A test named for a behaviour must fail if the behaviour
@@ -56,5 +60,6 @@ instead of overriding. Only for a genuinely atomic change: push with
 
 ## If CI is red
 Read the failing job's log (`gh run view <id> --log-failed`) before changing
-anything. If several PRs fail the same way, the cause is on main: fix it once
-in its own PR (see the `diagnose-ci-queue` skill).
+anything. If several PRs fail the same way, the cause is on main: look for an
+existing `ci-health` issue (or open one), fix it once in its own PR, and then
+update affected branches (see `AGENTS.md` rule 9 and `docs/agent/operating-model.md`).

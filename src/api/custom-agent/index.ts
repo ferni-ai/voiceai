@@ -33,6 +33,7 @@ import {
   handleGetVoiceStatus,
   handleVoicePreview,
 } from './voice-routes.js';
+import { handleVoiceConsentRoute } from './voice-consent-routes.js';
 
 import { handleAddMemory, handleListMemories, handleDeleteMemory } from './memory-routes.js';
 
@@ -57,6 +58,8 @@ const log = createLogger({ module: 'CustomAgentAPI' });
  * - POST   /api/custom-agents/:id/activate         - Activate agent
  * - POST   /api/custom-agents/:id/voice/upload     - Upload voice sample
  * - POST   /api/custom-agents/:id/voice/clone      - Create voice clone
+ * - POST   /api/custom-agents/:id/voice/consent    - Start a spoken consent (TWIN_VOICE_CONSENT)
+ * - POST   /api/custom-agents/:id/voice/consent/:consentId/verify - Check the reading
  * - PUT    /api/custom-agents/:id/voice/select-premade - Select premade voice
  * - GET    /api/custom-agents/:id/voice/status     - Get voice status
  * - POST   /api/custom-agents/:id/voice/preview    - Generate preview
@@ -133,6 +136,9 @@ export async function handleCustomAgentRoutes(
     // ========================================================================
     // VOICE ROUTES
     // ========================================================================
+
+    // POST /api/custom-agents/:agentId/voice/consent[/:consentId/verify] - Spoken consent
+    if (await handleVoiceConsentRoute(req, res, auth, segments)) return true;
 
     // POST /api/custom-agents/:agentId/voice/upload - Upload voice sample
     if (

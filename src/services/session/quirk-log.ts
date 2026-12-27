@@ -14,6 +14,7 @@
  * @module services/session/quirk-log
  */
 
+import { flagOn } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'QuirkLog' });
@@ -26,6 +27,8 @@ export function quirkAwarenessEnabled(
 
 export type QuirkKind =
   'snore' | 'whistle' | 'hum' | 'yawn' | 'laugh' | 'backchannel' | 'breath' | 'sigh';
+
+export type QuirkOutcome = 'laughed' | 'mentioned' | 'neutral' | 'cut_off' | 'muted';
 
 /** Worth telling him about, most notable first. Breaths, sighs and "mm-hm"s never are. */
 export const NOTABLE_QUIRKS: readonly QuirkKind[] = ['snore', 'whistle', 'hum', 'yawn', 'laugh'];
@@ -43,6 +46,8 @@ export interface QuirkEvent {
   where?: string;
   /** How the caller took it, once they did: they laughed, or they brought it up. */
   landed?: 'laughed' | 'mentioned';
+  /** Structured zero-PII outcome recorded when QUIRK_BUDGET_V1=on. */
+  outcome?: QuirkOutcome;
   /** What played: a tune id (presence-tune.ts) or a recorded file's label, never caller words. */
   clip?: string;
   /** VOICED_QUIRKS snore: he owns it out loud on the caller's next turn (quirk-note.ts), then false. */
@@ -103,4 +108,49 @@ export function takeQuirks(sessionId: string): QuirkEvent[] {
   const list = logs.get(sessionId) ?? [];
   logs.delete(sessionId);
   return list;
+}
+
+type QuirkSessionRef =
+  | string
+  | {
+      readonly sessionId?: string;
+      readonly services?: { readonly sessionId?: string };
+      readonly userData?: { readonly services?: { readonly sessionId?: string } };
+    }
+  | null
+  | undefined;
+
+function resolveSessionId(session: QuirkSessionRef): string | undefined {
+  if (session == null || session === '') return undefined;
+  if (typeof session === 'string') return session;
+  return session.sessionId ?? session.services?.sessionId ?? session.userData?.services?.sessionId;
+}
+
+/**
+ * Record a zero-PII outcome on the latest matching quirk for `session`.
+ * No-op when `QUIRK_BUDGET_V1` is off (default), keeping flag-off behavior byte-identical.
+ */
+export function recordQuirkOutcome(
+  session: QuirkSessionRef,
+  kind: QuirkKind,
+  outcome: QuirkOutcome,
+  env: Record<string, string | undefined> = process.env
+): boolean {
+  if (!flagOn('QUIRK_BUDGET_V1', env)) return false;
+  const sessionId = resolveSessionId(session);
+  if (sessionId === undefined || sessionId === '') return false;
+  const list = logs.get(sessionId);
+  if (!list) return false;
+  for (let i = list.length - 1; i >= 0; i--) {
+    const entry = list[i];
+    if (entry !== undefined && entry.kind === kind) {
+      entry.outcome = outcome;
+      if (outcome === 'laughed' || outcome === 'mentioned') {
+        entry.landed = outcome;
+      }
+      log.info({ sessionId, move: quirkMove(kind), kind, outcome }, 'QUIRK_OUTCOME');
+      return true;
+    }
+  }
+  return false;
 }

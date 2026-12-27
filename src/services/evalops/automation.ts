@@ -2,14 +2,12 @@
  * EvalOps Automation
  *
  * > "E2E automation - evaluate quality without human intervention."
- *
  * This module provides:
  * - Automatic sampling of conversations for evaluation
  * - Real-time voice consistency monitoring
  * - Scheduled test suite runs
  * - Integration hooks for the conversation pipeline
  * - Feature flag support for gradual rollout
- *
  * Usage:
  * ```typescript
  * import { evalopsHook, scheduleEvaluation, runScheduledSuite } from './evalops/automation';
@@ -25,14 +23,16 @@
 import { getLogger } from '../../utils/safe-logger.js';
 import { registerInterval, clearNamedInterval } from '../../utils/interval-manager.js';
 import {
-  DEFAULT_SAMPLING_CONFIG,
   evaluateResponse,
   evaluateVoiceConsistency,
   shouldSampleConversation,
+} from './response-evaluator.js';
+import {
+  DEFAULT_SAMPLING_CONFIG,
   type EvaluationContext,
   type ResponseEvaluation,
   type SamplingConfig,
-} from './index.js';
+} from './types.js';
 import { getPersonaFingerprint } from './persona-fingerprints.js';
 import { runAllScenariosForPersona, runCriticalScenarios } from './test-scenarios.js';
 

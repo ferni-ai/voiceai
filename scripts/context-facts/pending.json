@@ -14,7 +14,6 @@
   "src/agents/personas/caller-move.ts#callerMove",
   "src/agents/personas/caller-sets-depth.ts#callerSetsDepthNote",
   "src/agents/personas/commitment-invite.ts#commitmentInviteNote",
-  "src/agents/personas/context-packet/turn-packet.ts#sendRecall",
   "src/agents/personas/friend-tease.ts#friendNotes",
   "src/agents/personas/happy-exits.ts#happyExitNote",
   "src/agents/personas/name-correction.ts#nameCorrectionNote",

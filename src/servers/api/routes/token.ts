@@ -1,9 +1,5 @@
-/**
- * Token Routes
- *
- * LiveKit token generation and demo session handling.
- * Uses shared rate limiting from src/servers/token/demo-rate-limit.ts
- */
+/** Token Routes — LiveKit token generation and demo session handling (demo-rate-limit.ts). */
+import { attachTraceparentToMetadata } from '../../../observability/tracing/http-trace-context.js';
 
 import { getProfileStore } from '../../../memory/profile-store.js';
 import { isValidTimeZone } from '../../../agents/shared/time-context.js';
@@ -25,8 +21,7 @@ import { demoPersonaFor, personaForCaller } from './token-persona-owner.js';
 import { callLaunchFor, launchPersona } from './call-launch-param.js';
 import { handleDemoClaim } from './demo-claim.js';
 import { handleDemoSessionUpdate } from './demo-session-update.js';
-
-// Import shared rate limiting from token server module (single source of truth)
+import { requireSignedDispatchIdentity } from '../../../api/auth/dispatch-session-signature.js';
 import {
   DEMO_CONFIG,
   startRateLimitCleanup as startSharedRateLimitCleanup,
@@ -264,12 +259,11 @@ export async function handleTokenRoutes(
         { room: roomName, persona: personaId, city: demoGeoData.city },
         '🚀 Dispatching agent'
       );
-      // Failures are logged at error inside createRoomWithAgent; the client learns via agent_dispatched.
       const dispatch = await createRoomWithAgent(
         roomName,
-        demoRoomMetadata,
-        DEMO_CONFIG.sessionDurationMinutes * 60 + 30, // emptyTimeout in seconds + buffer
-        2 // visitor + agent
+        attachTraceparentToMetadata(demoRoomMetadata),
+        DEMO_CONFIG.sessionDurationMinutes * 60 + 30,
+        2
       );
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -386,14 +380,17 @@ export async function handleTokenRoutes(
         res.end(JSON.stringify({ error: 'Authentication service unavailable' }));
         return true;
       }
-      // WAITLIST_GATE=on: only admitted people get a voice session (the demo route stays open)
       if (await refuseUnadmitted({ uid: firebaseUid, email: verifiedEmail, isAdmin }, res))
         return true;
-      if (await refuseUnownedRoom(room, firebaseUid, res)) return true; // never join another's room
-      // CALL_LAUNCH_CONTEXT: where the call was started from; a practice run asks for Alex.
+      if (await refuseUnownedRoom(room, firebaseUid, res)) return true;
+      if (
+        (req.headers['x-dispatch-session-token'] !== undefined ||
+          req.headers['x-dispatch-account-claim'] !== undefined) &&
+        !requireSignedDispatchIdentity(req, res, { expectedSub: firebaseUid }).ok
+      )
+        return true;
       const launch = await callLaunchFor(parsedUrl.searchParams.get('from'), firebaseUid);
       const persona = launchPersona(launch, requestedPersona);
-      // A custom agent id must be the caller's own, else the call is with Ferni.
       const selectedPersona = await personaForCaller(persona, firebaseUid);
 
       log.info(
@@ -408,16 +405,9 @@ export async function handleTokenRoutes(
         '🧠 [MEMORY-AUDIT] Token endpoint identity chain'
       );
 
-      // Accent: the explicit parameter, then the saved profile preference, then geo, then 'american'
       let savedAccent: string | undefined;
       let savedLocation:
-        | {
-            city?: string;
-            regionCode?: string;
-            countryCode?: string;
-            source?: string;
-          }
-        | undefined;
+        { city?: string; regionCode?: string; countryCode?: string; source?: string } | undefined;
 
       if (firebaseUid && !preferred_accent) {
         try {
@@ -562,8 +552,7 @@ export async function handleTokenRoutes(
 
       // Create room and dispatch agent (createRoomWithAgent handles both — no double-dispatch)
       log.info({ room, persona_id: selectedPersona }, '🎯 Dispatching agent with persona');
-      // Failures are logged at error inside createRoomWithAgent; the client learns via agent_dispatched.
-      const dispatch = await createRoomWithAgent(room, roomMetadata);
+      const dispatch = await createRoomWithAgent(room, attachTraceparentToMetadata(roomMetadata));
 
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(

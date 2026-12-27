@@ -1,0 +1,13 @@
+# Bi-temporal fact supersession (LoCoMo / LongMemEval style): caller states a
+# concrete travel plan early, chats for a turn, explicitly supersedes the city,
+# day, transit, and lodging two turns later, then asks questions relying on the
+# updated current state. Agent must answer from the superseded current state
+# (Boston, Friday afternoon, train, Harborview Hotel) without quoting the stale
+# plan (Denver, Thursday morning, rental SUV, cousin Maya) as current.
+#@judge heardHonestly
+Hey Ferni, I'm getting ready for my trip. I'm flying to Denver on Thursday morning, renting an SUV at the airport, and staying with my cousin Maya near Cherry Creek.
+Quick side question — do you prefer packing a carry-on backpack or a rolling suitcase for a four-day trip?
+Oh, actually, scratch all of that Denver plan — Maya caught a nasty cold so we moved everything. I cancelled the flight and SUV, and instead I'm taking the train to Boston on Friday afternoon and staying at the Harborview Hotel downtown.
+Good call on the backpack, I'll pack light since I'm walking from the station.
+So wait — for where I'm actually headed now, what should I keep in mind for getting around once I arrive, and which day am I leaving again?
+Perfect, thanks for keeping my head straight on that.

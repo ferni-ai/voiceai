@@ -59,7 +59,7 @@ interface ActionConfirmationCallbacks {
 let container: HTMLElement | null = null;
 let pendingActions: PendingAction[] = [];
 let callbacks: ActionConfirmationCallbacks = {};
-let countdownIntervals: Map<string, number> = new Map();
+const countdownIntervals: Map<string, number> = new Map();
 /** Overlay host: the action in front of the reader, and the ones waiting behind it. */
 let current: { id: string; dialog: DialogHandle } | null = null;
 let waiting: PendingAction[] = [];
@@ -400,7 +400,7 @@ function getStyles(): string {
       padding: var(--space-2);
       background: var(--persona-tint, rgba(74, 103, 65, 0.1));
       border-radius: var(--radius-lg);
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
       flex-shrink: 0;
     }
 

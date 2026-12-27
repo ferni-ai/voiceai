@@ -11,6 +11,7 @@
 
 import { createServer, type IncomingMessage, type ServerResponse } from 'http';
 import { createLogger } from '../utils/safe-logger.js';
+import { errorFields } from '../utils/error-class.js';
 import {
   getAnalyticsWorker,
   getTrustWorker,
@@ -194,7 +195,7 @@ async function main(): Promise<void> {
     workerStarted = true;
     log.info({ workerType: WORKER_TYPE, startupMs: Date.now() - startTime }, 'Worker ready');
   } catch (error) {
-    log.error({ error: String(error) }, 'Worker startup failed');
+    log.error(errorFields(error), 'Worker startup failed');
     process.exit(1);
   }
 
@@ -228,6 +229,6 @@ async function main(): Promise<void> {
 
 // Run
 main().catch((error) => {
-  log.error({ error: String(error) }, 'Fatal error');
+  log.error(errorFields(error), 'Fatal error');
   process.exit(1);
 });

@@ -1,0 +1,40 @@
+{
+  "exported": [
+    "BundleRuntimeContext",
+    "CachedModules",
+    "ContextBuildResult",
+    "ContextInjection",
+    "CrisisDetection",
+    "EasterEggResultType",
+    "EmotionalState",
+    "IdentityContext",
+    "MessageAnalysis",
+    "ResonanceCheckResult",
+    "ResponseGuidance",
+    "SemanticRoutingResult",
+    "TrustContextSummary",
+    "TurnAnalysisResult",
+    "TurnContext",
+    "TurnProcessorResult"
+  ],
+  "screened": [
+    "BundleRuntimeContext",
+    "CachedModules",
+    "ContextBuildResult",
+    "CrisisDetection",
+    "EasterEggResultType",
+    "ResonanceCheckResult",
+    "TrustContextSummary",
+    "TurnProcessorResult"
+  ],
+  "previouslyScreened": [
+    "BundleRuntimeContext",
+    "CachedModules",
+    "ContextBuildResult",
+    "CrisisDetection",
+    "EasterEggResultType",
+    "ResonanceCheckResult",
+    "TrustContextSummary",
+    "TurnProcessorResult"
+  ]
+}

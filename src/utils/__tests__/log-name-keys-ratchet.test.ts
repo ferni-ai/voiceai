@@ -28,7 +28,6 @@ type Calls = Record<string, string[]>;
 const PENDING_4590: Calls = {
   'src/api/scheduled-jobs/brand-jobs.ts': ['userName: story.userName'],
   'src/api/user-routes.ts': ['name: body.userName'],
-  'src/services/data-layer/fast-session-init.ts': ['name: options.userName'],
   'src/services/identity/contacts/contacts-management.ts': ['name: contact.displayName'],
   'src/services/identity/sponsored-identity.ts': [
     'displayName: identity.displayName',
@@ -56,72 +55,16 @@ const PENDING_4590: Calls = {
   'src/tools/domains/family/schedule-family-checkin.ts': ['familyMemberName: identity.displayName'],
 };
 
-/** Fixed by #4587 (PR #4592). Remove these when it lands: the ratchet reports a call that is gone. */
-const PENDING_4592: Calls = {
-  'src/services/data-layer/name-sync.ts': ['name: profile.name', 'extractedName: extractedName'],
-};
-
 /**
  * Names the caller gave of someone else (a contact, a person they mention, a recipient, a family
  * member): not covered by #4589 or #4590, and UNCONFIRMED as a class: a tool that is handed a
  * contact's name may log it as the contact's identity. Pending #4596.
  */
 const PENDING_THIRD_PARTY: Calls = {
-  'src/agents/group-conversation/conference-call-manager.ts': [
-    'name: participant.name',
-    'name: participant.name',
-  ],
-  'src/agents/group-conversation/participant-registry.ts': [
-    'name: participant.name',
-    'name: participant.name',
-  ],
-  'src/agents/group-conversation/turn-taking.ts': [
-    'name: participant.name',
-    'name: participant.name',
-  ],
   'src/agents/shared/tool-executors/communication-executor.ts': [
     'contactName: contactName',
     'contactName: contactName',
     'contactName: contactName',
-  ],
-  'src/api/twilio-routes.ts': ['recipientName: info.recipientName'],
-  'src/api/v1/integrations/handler.ts': ['personName: personName'],
-  'src/conversation/superhuman/nicknames.ts': ['nickname: nickname'],
-  'src/conversation/superhuman/story-continuity.ts': ['name: person.name'],
-  'src/intelligence/context-builders/family/family-wellbeing-context.ts': [
-    'familyMemberName: schedule.familyMemberName',
-  ],
-  'src/intelligence/context-builders/family/special-dates-awareness.ts': [
-    'contactName: specialDate.contactName',
-  ],
-  'src/intelligence/data-capture/index.ts': [
-    'name: contact.name',
-    'name: contact.name',
-    'name: contact.name',
-  ],
-  'src/intelligence/deep-understanding/relationships.ts': [
-    'personName: person.name',
-    'personName: mentionedPerson.name',
-  ],
-  'src/services/contacts/personalized-outreach.ts': [
-    'contactName: context.contact.name',
-    'contactName: msg.contactName',
-  ],
-  'src/services/family/family-checkin-caller.ts': [
-    'familyMember: schedule.familyMemberName',
-    'familyMember: schedule.familyMemberName',
-    'familyMember: schedule.familyMemberName',
-    'familyMember: schedule.familyMemberName',
-  ],
-  'src/services/family/family-checkin-summary.ts': [
-    'familyMemberName: familyMemberName',
-    'familyMemberName: familyMemberName',
-  ],
-  'src/services/family/family-context-sharing.ts': ['fromName: params.fromName'],
-  'src/services/family/family-messages.ts': ['fromName: data.fromName'],
-  'src/services/family/proactive-family-checkin.ts': [
-    'familyMemberName: input.familyMemberName',
-    'familyMemberName: schedule.familyMemberName',
   ],
   'src/services/outreach/relationship-adapter.ts': ['nickname: nickname'],
   'src/services/predictive-insights/relationship-health.ts': ['personName: personName'],
@@ -131,13 +74,6 @@ const PENDING_THIRD_PARTY: Calls = {
   'src/services/superhuman/relationship-network.ts': [
     'personName: newPerson.name',
     'personName: opportunity.personName',
-  ],
-  'src/services/voice/outbound-call-templates.ts': ['recipientName: context.recipientName'],
-  'src/tools/domains/communication/index.ts': ['recipientName: recipientName'],
-  'src/tools/domains/communication/outreach/message-crafting.ts': ['contactName: contactName'],
-  'src/tools/domains/communication/outreach/unified-outreach.ts': [
-    'contactName: contact.name',
-    'contactName: contact.name',
   ],
   'src/tools/domains/communication/superhuman-tools/apology-effectiveness.ts': [
     'contactName: record.contactName',
@@ -180,7 +116,6 @@ const PENDING_THIRD_PARTY: Calls = {
     'contactName: held.contactName',
   ],
   'src/tools/domains/information/relationships/storage.ts': ['name: relationship.name'],
-  'src/tools/domains/proactive/index.ts': ['contactName: contactName'],
   'src/tools/domains/referral/voice-referral.ts': [
     'recipientName: recipientName',
     'recipientName: recipientName',
@@ -196,10 +131,6 @@ const PENDING_THIRD_PARTY: Calls = {
     'personName: personName',
   ],
   'src/tools/domains/resentment/index.ts': ['familyMember: familyMember'],
-  'src/tools/domains/scheduling/index.ts': [
-    'contactName: params.contactName',
-    'contactName: params.contactName',
-  ],
 };
 
 /**
@@ -219,7 +150,7 @@ const NOT_A_PERSON: Calls = {
   'src/intelligence/detectors/topic.ts': ['${name}'],
 };
 
-const ALLOWED: Calls[] = [PENDING_4590, PENDING_4592, PENDING_THIRD_PARTY, NOT_A_PERSON];
+const ALLOWED: Calls[] = [PENDING_4590, PENDING_THIRD_PARTY, NOT_A_PERSON];
 
 function productionFiles(dir: string, out: string[] = []): string[] {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {

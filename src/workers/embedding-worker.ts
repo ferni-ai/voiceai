@@ -20,6 +20,7 @@
 import { LocalWorker, type WorkerConfig } from './base-worker.js';
 import { AsyncEvents, type EventPayload } from '../services/async-events/index.js';
 import { createLogger } from '../utils/safe-logger.js';
+import { errorFields } from '../utils/error-class.js';
 
 const _log = createLogger({ module: 'EmbeddingWorker' });
 
@@ -279,7 +280,7 @@ export class EmbeddingWorker extends LocalWorker {
         });
       }
     } catch (error) {
-      this.log.warn({ jobId: job.jobId, error: String(error) }, 'Embedding job failed');
+      this.log.warn({ jobId: job.jobId, ...errorFields(error) }, 'Embedding job failed');
       // Emit error callback if specified
       if (job.callback) {
         AsyncEvents.emit(job.callback as never, {

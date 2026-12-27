@@ -12,6 +12,13 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
+import {
+  AmbientRoomWinkBuffer,
+  type AmbientRoomConsumeOptions,
+  type AmbientRoomCueInput,
+  type AmbientRoomCueOptions,
+  type AmbientRoomHint,
+} from './ambient-room-winks.js';
 import type {
   AudioSnapshot,
   EnvironmentAcknowledgment,
@@ -113,6 +120,11 @@ export function getEnvironmentTracker(sessionId: string): EnvironmentTracker {
   return trackers.get(sessionId)!;
 }
 
+/** Read-only lookup for an existing session tracker without creating one. */
+export function peekEnvironmentTracker(sessionId: string): EnvironmentTracker | undefined {
+  return trackers.get(sessionId);
+}
+
 /**
  * Reset environment tracker for a session
  */
@@ -146,6 +158,7 @@ export class EnvironmentTracker {
   private lastEventByType = new Map<EnvironmentEventType, number>();
   private pendingAcknowledgment: EnvironmentAcknowledgment | null = null;
   private lastMajorEventAt: number | null = null;
+  private readonly roomWinks = new AmbientRoomWinkBuffer();
 
   constructor(sessionId: string) {
     this.sessionId = sessionId;
@@ -447,6 +460,19 @@ export class EnvironmentTracker {
     };
   }
 
+  recordRoomCue(cue: AmbientRoomCueInput, options: AmbientRoomCueOptions): AmbientRoomHint | null {
+    return this.roomWinks.recordCue(cue, options);
+  }
+  consumeRoomHint(options: AmbientRoomConsumeOptions): AmbientRoomHint | null {
+    return this.roomWinks.consumeHint(options);
+  }
+  advanceRoomTurn(nextTurn?: number): void {
+    this.roomWinks.advanceTurn(nextTurn);
+  }
+  clearRoomHint(): void {
+    this.roomWinks.clear();
+  }
+
   /**
    * Reset tracker
    */
@@ -457,13 +483,11 @@ export class EnvironmentTracker {
     this.lastEventByType.clear();
     this.pendingAcknowledgment = null;
     this.lastMajorEventAt = null;
+    this.roomWinks.reset();
   }
 }
 
-// ============================================================================
 // EXPORTS
-// ============================================================================
-
 export const environmentTracker = {
   get: getEnvironmentTracker,
   reset: resetEnvironmentTracker,

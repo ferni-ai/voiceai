@@ -7,7 +7,6 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { runInThisContext } from 'node:vm';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
-import { DURATION } from '../../config/animation-constants.js';
 
 type AuthListener = (state: { isAuthenticated: boolean }) => void;
 const auth = vi.hoisted(() => ({ listeners: [] as AuthListener[] }));
@@ -18,7 +17,7 @@ vi.mock('../../services/firebase-auth.service.js', () => ({
   }),
 }));
 
-const { settleGateFirst, revealApp, isGateFirstPainted, SESSION_HINT_KEY } =
+const { settleGateFirst, revealApp, isGateFirstPainted, SESSION_HINT_KEY, GATE_FIRST_AVATAR_HOLD_MS } =
   await import('../gate-first.ui.js');
 
 const html = readFileSync(resolve(__dirname, '../../../index.html'), 'utf8');
@@ -190,14 +189,21 @@ describe('flag on: the copy waits for its avatar', () => {
     expect(avatarSeen()).toBe(true);
   });
 
-  it('a slow avatar holds it no longer than DURATION.SLOW, so the screen is never left blank', async () => {
+  it('a slow avatar holds it no longer than GATE_FIRST_AVATAR_HOLD_MS, so the screen is never left blank', async () => {
     decode.mockImplementation(() => new Promise<void>(() => undefined)); // never decodes
     coldStart({});
-    await vi.advanceTimersByTimeAsync(DURATION.SLOW - 1);
+    await vi.advanceTimersByTimeAsync(GATE_FIRST_AVATAR_HOLD_MS - 1);
     expect(copySeen()).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
     expect(copySeen()).toBe(true);
     expect(avatarSeen()).toBe(true);
+  });
+
+  it('sets high fetchPriority on the avatar preload link', () => {
+    coldStart({});
+    const preload = document.head.querySelector<HTMLLinkElement>('link[rel="preload"]');
+    expect(preload?.href).toContain('/ferni-avatar.svg');
+    expect(preload?.fetchPriority).toBe('high');
   });
 
   it('a broken avatar does not hold it at all', async () => {

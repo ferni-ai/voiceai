@@ -1,0 +1,10 @@
+{
+  "exported": [],
+  "screened": [],
+  "previouslyScreened": [
+    "GRIEF_PATTERNS",
+    "LIFE_EVENT_PATTERNS",
+    "MARKET_PANIC_PATTERNS",
+    "buildCrisisContext"
+  ]
+}

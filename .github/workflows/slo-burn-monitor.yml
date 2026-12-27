@@ -1,0 +1,179 @@
+name: SLO Burn-Rate Monitor
+
+# Every 5 minutes: evaluates all 6 Ferni production SLIs using Google SRE
+# multi-window burn-rate rules, escalates breaches and fail-loud
+# data_unavailable states, and posts zero-PII deep links to Slack.
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Evaluate SLIs without triggering opsAlert escalations'
+        required: false
+        type: boolean
+        default: false
+      deploy_env:
+        description: 'Target deployment environment (prod or dev)'
+        required: false
+        type: choice
+        default: prod
+        options:
+          - prod
+          - dev
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: slo-burn-monitor
+  cancel-in-progress: false
+
+jobs:
+  evaluate-slo-burn:
+    name: Evaluate 6-SLI Burn Rate
+    if: vars.SRE_BURN_MONITOR == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Authenticate to Google Cloud (Workload Identity Federation)
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER || 'projects/1031920444452/locations/global/workloadIdentityPools/github-pool/providers/ferni-voiceai-sre-monitor' }}
+          service_account: ${{ vars.GCP_SRE_MONITOR_SA || 'ferni-ci-sre-monitor@johnb-2025.iam.gserviceaccount.com' }}
+
+      - name: Run 5-minute SLO burn evaluator
+        id: evaluate
+        env:
+          SRE_BURN_RATE_ALERTS: 'on'
+          GOOGLE_CLOUD_PROJECT: ${{ vars.GCP_PROJECT_ID || 'johnb-2025' }}
+          DEPLOY_ENV: ${{ inputs.deploy_env || 'prod' }}
+          DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
+        run: |
+          set -euo pipefail
+          REPORT_PATH="$RUNNER_TEMP/slo-burn-report.json"
+          ARGS=(--env "$DEPLOY_ENV" --json-out "$REPORT_PATH")
+          if [ "$DRY_RUN" = "true" ]; then
+            ARGS+=(--dry-run)
+          fi
+
+          if pnpm tsx scripts/sre/evaluate-slo-burn.ts "${ARGS[@]}"; then
+            EVAL_EXIT=0
+          else
+            EVAL_EXIT=$?
+          fi
+
+          STATUS="data_unavailable"
+          BREACH_COUNT="0"
+          UNAVAILABLE_COUNT="0"
+          HIGHEST_SEVERITY="none"
+          if [ -f "$REPORT_PATH" ]; then
+            STATUS=$(jq -r '.status // "data_unavailable"' "$REPORT_PATH")
+            BREACH_COUNT=$(jq -r '(.breaches // []) | length' "$REPORT_PATH")
+            UNAVAILABLE_COUNT=$(jq -r '(.unavailableSlos // []) | length' "$REPORT_PATH")
+            HIGHEST_SEVERITY=$(jq -r '.highestSeverity // "none"' "$REPORT_PATH")
+          fi
+
+          {
+            echo "eval_exit=$EVAL_EXIT"
+            echo "status=$STATUS"
+            echo "breach_count=$BREACH_COUNT"
+            echo "unavailable_count=$UNAVAILABLE_COUNT"
+            echo "highest_severity=$HIGHEST_SEVERITY"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Notify Slack on breach or data_unavailable
+        if: steps.evaluate.outputs.status == 'breached' || steps.evaluate.outputs.status == 'data_unavailable'
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID || 'johnb-2025' }}
+          GITHUB_REPO: ${{ github.repository }}
+          GITHUB_RUN_ID_VAL: ${{ github.run_id }}
+          BURN_STATUS: ${{ steps.evaluate.outputs.status }}
+          BREACH_COUNT: ${{ steps.evaluate.outputs.breach_count }}
+          UNAVAILABLE_COUNT: ${{ steps.evaluate.outputs.unavailable_count }}
+          HIGHEST_SEVERITY: ${{ steps.evaluate.outputs.highest_severity }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SLACK_WEBHOOK_URL" ]; then
+            echo "SLACK_WEBHOOK_URL unset; skipping Slack webhook notification"
+          else
+            DASHBOARD_URL="https://console.cloud.google.com/monitoring/dashboards?project=${GCP_PROJECT_ID}"
+            TRACE_URL="https://console.cloud.google.com/traces/list?project=${GCP_PROJECT_ID}"
+            RUN_URL="https://github.com/${GITHUB_REPO}/actions/runs/${GITHUB_RUN_ID_VAL}"
+
+            PAYLOAD=$(jq -n \
+              --arg status "$BURN_STATUS" \
+              --arg severity "$HIGHEST_SEVERITY" \
+              --arg breaches "$BREACH_COUNT" \
+              --arg unavailable "$UNAVAILABLE_COUNT" \
+              --arg dashboard "$DASHBOARD_URL" \
+              --arg trace "$TRACE_URL" \
+              --arg run "$RUN_URL" \
+              '{
+                text: ("Ferni SLO Burn Monitor: status=" + $status + " severity=" + $severity + " breaches=" + $breaches + " unavailable=" + $unavailable),
+                blocks: [
+                  {
+                    type: "section",
+                    text: {
+                      type: "mrkdwn",
+                      text: ("*Ferni 5-Minute SLO Burn Monitor*\n*Status:* `" + $status + "` | *Severity:* `" + $severity + "`\n*Breaches:* `" + $breaches + "` | *Data Unavailable:* `" + $unavailable + "`\n<" + $dashboard + "|Waterfall Dashboard> | <" + $trace + "|Cloud Trace> | <" + $run + "|Workflow Run>")
+                    }
+                  }
+                ]
+              }')
+
+            curl -fsSL -X POST "$SLACK_WEBHOOK_URL" \
+              -H 'Content-Type: application/json' \
+              --data "$PAYLOAD"
+          fi
+
+      - name: Write zero-PII job summary and enforce exit status
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID || 'johnb-2025' }}
+          EVAL_EXIT: ${{ steps.evaluate.outputs.eval_exit }}
+          BURN_STATUS: ${{ steps.evaluate.outputs.status }}
+          BREACH_COUNT: ${{ steps.evaluate.outputs.breach_count }}
+          UNAVAILABLE_COUNT: ${{ steps.evaluate.outputs.unavailable_count }}
+          HIGHEST_SEVERITY: ${{ steps.evaluate.outputs.highest_severity }}
+        run: |
+          set -euo pipefail
+          DASHBOARD_URL="https://console.cloud.google.com/monitoring/dashboards?project=${GCP_PROJECT_ID}"
+          TRACE_URL="https://console.cloud.google.com/traces/list?project=${GCP_PROJECT_ID}"
+
+          {
+            echo "## Ferni 5-Minute SLO Burn Report"
+            echo ""
+            echo "| Field | Value |"
+            echo "|-------|-------|"
+            echo "| Status | \`$BURN_STATUS\` |"
+            echo "| Highest Severity | \`$HIGHEST_SEVERITY\` |"
+            echo "| Breaches | \`$BREACH_COUNT\` |"
+            echo "| Unavailable SLIs | \`$UNAVAILABLE_COUNT\` |"
+            echo ""
+            echo "[Cloud Monitoring Waterfall Dashboard]($DASHBOARD_URL) | [Cloud Trace Explorer]($TRACE_URL)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$EVAL_EXIT" != "0" ]; then
+            exit "$EVAL_EXIT"
+          fi

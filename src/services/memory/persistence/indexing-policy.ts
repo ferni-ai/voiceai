@@ -7,8 +7,15 @@
  * @module services/memory/persistence/indexing-policy
  */
 
-import type { EntityIndexingPolicy, EntityType, IndexingPolicy } from '../../data-layer/types.js';
-import { DEFAULT_INDEXING_POLICY, getPoliciesByDomain as getDomainPolicies } from './entity-policies.js';
+import type {
+  EntityIndexingPolicy,
+  EntityType,
+  IndexingPolicy,
+} from '../../../types/data-layer-kernel.js';
+import {
+  DEFAULT_INDEXING_POLICY,
+  getPoliciesByDomain as getDomainPolicies,
+} from './entity-policies.js';
 
 // ============================================================================
 // POLICY STATE

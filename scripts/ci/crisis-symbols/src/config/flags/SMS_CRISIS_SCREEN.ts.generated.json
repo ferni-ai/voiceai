@@ -1,0 +1,5 @@
+{
+  "exported": ["SMS_CRISIS_SCREEN"],
+  "screened": ["SMS_CRISIS_SCREEN"],
+  "previouslyScreened": ["SMS_CRISIS_SCREEN"]
+}

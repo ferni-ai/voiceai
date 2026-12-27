@@ -92,7 +92,7 @@ describe('a live call', () => {
     expect(await placeGatedCall(call)).toEqual({ refused: "calls can't be placed from here yet" });
     liveCall();
     expect(await placeGatedCall(call)).toEqual({
-      refused: '"+19005550100" is a premium-rate number, which I won\'t dial',
+      refused: "that's a premium-rate number, which I won't dial",
     });
   });
 });

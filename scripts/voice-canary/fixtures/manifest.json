@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "sampleRate": 48000,
+  "channels": 1,
+  "encoding": "s16le",
+  "frameDurationMs": 20,
+  "fixtures": [
+    {
+      "file": "turn1-ping.pcm",
+      "role": "turn1",
+      "durationMs": 1200,
+      "bytes": 115200,
+      "sha256": "7aa37e686bb6bce2ded2b6a374a4af79972e72152d085c09f28fdad75d9923bd"
+    },
+    {
+      "file": "barge-in-interrupt.pcm",
+      "role": "barge_in",
+      "durationMs": 900,
+      "bytes": 86400,
+      "sha256": "cb455e347fd7ff1f90ead5cafbdb4f4ee3a2751f9fce2307725935f8efcaf943"
+    }
+  ]
+}

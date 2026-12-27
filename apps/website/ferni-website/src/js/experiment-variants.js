@@ -19,34 +19,34 @@
 
   const HERO_HEADLINE_VARIANTS = {
     control: {
-      tagline: 'Better than human.',
+      tagline: 'A friend who actually listens.',
       headline: 'Finally, someone who <span class="hero__headline-accent">gets it.</span>',
       subhead:
         "Someone who remembers your whole story, hears what you're not saying, and shows up at 2am with the same presence as noon.",
     },
     emotional_question: {
-      tagline: 'Your AI life coach.',
+      tagline: 'A friend who actually listens.',
       headline: 'What if someone actually <span class="hero__headline-accent">understood?</span>',
       subhead:
-        'Six AI specialists who listen without judgment, remember everything, and help you grow. Available whenever you need them.',
+        'Six AI specialists who listen without judgment, remember what matters, and help you grow. Available whenever you need them.',
     },
     team_focus: {
-      tagline: 'Better than human.',
+      tagline: 'A friend who actually listens.',
       headline: 'Six brilliant minds. <span class="hero__headline-accent">One conversation.</span>',
       subhead:
-        'A life coach, mentor, researcher, strategist, habit expert, and planner—all working together for you.',
+        'A friend, mentor, researcher, strategist, habit expert, and planner, all working together for you.',
     },
     memory_focus: {
-      tagline: 'Beyond human limitations.',
-      headline: 'Someone who never <span class="hero__headline-accent">forgets.</span>',
+      tagline: 'A friend who actually listens.',
+      headline: 'Someone who <span class="hero__headline-accent">remembers.</span>',
       subhead:
-        'That thing you mentioned six months ago? We remember. Every detail, every context, every nuance of your story.',
+        'That thing you mentioned last month? Ferni can bring it back up. You can see what he remembers, and correct it.',
     },
     presence_focus: {
       tagline: 'Always here for you.',
       headline: 'Never too busy. <span class="hero__headline-accent">Never too tired.</span>',
       subhead:
-        "Your best friend has their own problems. Your therapist has other patients. We're fully present, every time.",
+        "At 2am or at noon, Ferni is there with the same warmth. Not instead of your people, for the hours in between.",
     },
   };
 
@@ -115,13 +115,9 @@
       return;
     }
 
-    const tagline = document.querySelector('.hero__tagline');
+    // The tagline is the brand line and never changes (award plan Q8).
     const headline = document.querySelector('.hero__headline');
     const subhead = document.querySelector('.hero__subhead');
-
-    if (tagline) {
-      tagline.textContent = variant.tagline;
-    }
 
     if (headline) {
       headline.innerHTML = variant.headline;

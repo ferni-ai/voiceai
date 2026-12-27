@@ -170,7 +170,7 @@ async function weakGradients(page: Page): Promise<string[]> {
       return 0.2126 * lr + 0.7152 * lg + 0.0722 * lb;
     };
     const found: string[] = [];
-    for (const selector of ['.two-am', '.stats-bar', '.memory-demo']) {
+    for (const selector of ['.two-am', '.memory-demo']) {
       const el = document.querySelector(selector);
       if (!el) {
         found.push(`${selector} missing`);

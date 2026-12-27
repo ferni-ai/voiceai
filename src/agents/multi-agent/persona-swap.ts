@@ -12,23 +12,105 @@
  */
 import { llm, type voice } from '@livekit/agents';
 import type { UserData } from '../shared/types.js';
-import { flagOn } from '../../config/env-flag.js';
+import { flagOn, type Env } from '../../config/env-flag.js';
 import { personaName, saidBy, splitSaidBy } from '../personas/said-by.js';
-import { getLogger } from '../../utils/safe-logger.js';
+import { agentAudible } from '../../utils/playing-through.js';
+import { createLogger, getLogger } from '../../utils/safe-logger.js';
 
 const log = getLogger();
+const swapLog = createLogger({ module: 'PersonaSwap' });
+
+const HANDOFF_TOOL_RE = /^(?:handoff|transfer|switchPersona|requestHandoff)/i;
+const PENDING_CONFIRM_OUTPUT_RE =
+  /\b(?:waiting on (?:their|your )?(?:yes|confirmation)|say yes to confirm|confirm before|read[- ]?back|nothing was (?:sent|dialed|posted):[^\n]*confirm)\b/i;
 
 export function singleSessionHandoffs(): boolean {
   return flagOn('MULTI_AGENT_SINGLE_SESSION');
 }
 
-/** The talk so far, for the next persona: not the outgoing persona's instructions or tools */
-export function conversationSoFar<T>(session: voice.AgentSession<T>): llm.ChatContext {
-  return session.currentAgent.chatCtx.copy({
+/**
+ * Extracts in-flight function calls (no matching function_call_output yet,
+ * excluding handoff tools) and live pending confirmation tool call/output pairs
+ * so they survive persona swaps intact (100% preservation when SILENT_WHISPER_BUS=on).
+ */
+function extractPreservedToolItems(
+  items: readonly llm.ChatItem[],
+  livePendingCallId?: string
+): {
+  readonly items: llm.ChatItem[];
+  readonly inFlightCount: number;
+  readonly pendingConfirmCount: number;
+} {
+  const completedCallIds = new Set<string>();
+  const pendingCallIds = new Set<string>();
+  if (livePendingCallId) pendingCallIds.add(livePendingCallId);
+
+  for (const item of items) {
+    if (item.type === 'function_call_output') {
+      completedCallIds.add(item.callId);
+      if (typeof item.output === 'string' && PENDING_CONFIRM_OUTPUT_RE.test(item.output)) {
+        pendingCallIds.add(item.callId);
+      }
+    }
+  }
+
+  const preserved: llm.ChatItem[] = [];
+  let inFlightCount = 0;
+  let pendingConfirmCount = 0;
+
+  for (const item of items) {
+    if (item.type === 'function_call') {
+      if (HANDOFF_TOOL_RE.test(item.name)) continue;
+      const isInFlight = !completedCallIds.has(item.callId);
+      const isPendingConfirm = pendingCallIds.has(item.callId);
+      if (isInFlight) {
+        preserved.push(item);
+        inFlightCount++;
+      } else if (isPendingConfirm) {
+        preserved.push(item);
+        pendingConfirmCount++;
+      }
+      continue;
+    }
+    if (item.type === 'function_call_output' && pendingCallIds.has(item.callId)) {
+      preserved.push(item);
+    }
+  }
+
+  return { items: preserved, inFlightCount, pendingConfirmCount };
+}
+
+/** The talk so far, for the next persona: not the outgoing persona's instructions or completed tools. */
+export function conversationSoFar<T>(
+  session: voice.AgentSession<T>,
+  env: Env = process.env,
+  livePendingCallId?: string
+): llm.ChatContext {
+  const talk = session.currentAgent.chatCtx.copy({
     excludeInstructions: true,
     excludeFunctionCall: true,
     excludeConfigUpdate: true,
   });
+  if (!flagOn('SILENT_WHISPER_BUS', env)) return talk;
+
+  const sourceItems = session.currentAgent.chatCtx?.items;
+  if (!Array.isArray(sourceItems) || !Array.isArray(talk.items) || sourceItems.length === 0) {
+    return talk;
+  }
+
+  const preserved = extractPreservedToolItems(sourceItems, livePendingCallId);
+  if (preserved.items.length > 0) {
+    talk.items = [...talk.items, ...preserved.items];
+    swapLog.info(
+      {
+        preservedInFlightCount: preserved.inFlightCount,
+        preservedPendingConfirmCount: preserved.pendingConfirmCount,
+        totalPreservedCount: preserved.items.length,
+      },
+      'PERSONA_SWAP_TOOLS_PRESERVED'
+    );
+  }
+  return talk;
 }
 
 /**
@@ -70,6 +152,18 @@ export function markWhoSpoke(
 /** How long the next persona has to come up before the swap counts as failed */
 export const SWAP_TIMEOUT_MS = 8_000;
 
+/**
+ * HANDOFF_SWAP_AFTER_PLAYOUT (#4784): the SDK swaps a tool's handoff in only once the tool
+ * call's reply has played, so a long goodbye used up the 8 s and the handoff failed while
+ * the outgoing persona was still talking (dev nightly, 2026-12-05: 9.3 s and 10.4 s).
+ * With it on, the deadline waits while that reply is audible, up to this many timeouts.
+ */
+const SWAP_PLAYOUT_CAP = 4;
+
+function swapAfterPlayout(): boolean {
+  return flagOn('HANDOFF_SWAP_AFTER_PLAYOUT');
+}
+
 type Transitioning = { updateActivityTask?: { result: Promise<unknown> } };
 
 /**
@@ -105,16 +199,21 @@ async function swapBySdk<T>(
 ): Promise<{ transition: Promise<unknown> }> {
   const before = (session as unknown as Transitioning).updateActivityTask;
   onReady(agent);
-  const deadline = Date.now() + timeoutMs;
+  const start = Date.now();
+  let deadline = start + timeoutMs;
+  const waitsForPlayout = swapAfterPlayout();
   for (;;) {
     const task = (session as unknown as Transitioning).updateActivityTask;
     if (task && task !== before && currentAgentOf(session) === agent) {
       return { transition: task.result };
     }
+    // The outgoing reply still playing: the SDK can't swap yet, so that time isn't counted
+    if (waitsForPlayout && agentAudible(session as unknown as { agentState?: string })) {
+      deadline = Math.min(Date.now() + timeoutMs, start + SWAP_PLAYOUT_CAP * timeoutMs);
+    }
     if (Date.now() >= deadline)
       throw new Error(`The handoff tool didn't swap within ${timeoutMs}ms`);
-    const state = session as unknown as { _started?: boolean; _closing?: boolean };
-    if (state._started === false || state._closing === true) {
+    if (sessionOver(session)) {
       throw new Error('The call ended before the handoff tool swapped'); // nothing to wait for
     }
     // eslint-disable-next-line no-await-in-loop -- polling for the SDK's own swap
@@ -122,6 +221,11 @@ async function swapBySdk<T>(
       setTimeout(resolve, 25);
     });
   }
+}
+
+function sessionOver(session: object): boolean {
+  const state = session as { _started?: boolean; _closing?: boolean };
+  return state._started === false || state._closing === true;
 }
 
 function currentAgentOf<T>(session: voice.AgentSession<T>): unknown {
@@ -168,6 +272,71 @@ export function isSwappable(persona: object): persona is SwappablePersona {
   return 'agent' in persona && 'release' in persona && 'ownsSession' in persona;
 }
 
+/** The latest swap per call: a late swap back must not undo a newer one */
+const latestSwap = new WeakMap<object, number>();
+
+/** Tries at swapping `from` back after a late SDK swap: a failed one would leave the call split */
+const SWAP_BACK_ATTEMPTS = 2;
+
+/**
+ * The tool already returned `llm.handoff({ agent: offered })`, so a handoff given up on is
+ * still swapped in by the SDK once the reply ends: the call then ran on the teammate's Agent
+ * in the outgoing persona's voice, under its id (#4784). From the give-up this watches for
+ * that for SWAP_PLAYOUT_CAP timeouts more (with the 8 s default: 32 s after the give-up, up
+ * to 64 s after the handoff started), and swaps `from` back unless a newer handoff or the
+ * call's end came first.
+ */
+function undoLateSwap(
+  session: voice.AgentSession<UserData>,
+  offered: SwappablePersona,
+  from: SwappablePersona,
+  swapNumber: number,
+  timeoutMs: number
+): void {
+  const until = Date.now() + SWAP_PLAYOUT_CAP * timeoutMs;
+  const stillOurs = (): boolean => latestSwap.get(session) === swapNumber && !sessionOver(session);
+  const watch = (): void => {
+    if (!stillOurs()) return;
+    if (currentAgentOf(session) === offered.agent) {
+      log.warn({ personaId: from.personaId }, 'HANDOFF_LATE_SWAP_UNDONE');
+      void swapBack(session, from, offered, stillOurs, timeoutMs);
+      return;
+    }
+    if (Date.now() < until) setTimeout(watch, 25).unref?.();
+  };
+  watch();
+}
+
+/**
+ * Swap `from` back in, and once more if that fails or times out: the SDK runs transitions
+ * in order, so the retry follows the failed one. Stops as soon as a newer handoff or the
+ * call's end makes the swap back moot.
+ */
+async function swapBack(
+  session: voice.AgentSession<UserData>,
+  from: SwappablePersona,
+  offered: SwappablePersona,
+  stillOurs: () => boolean,
+  timeoutMs: number
+): Promise<void> {
+  for (let attempt = 1; attempt <= SWAP_BACK_ATTEMPTS && stillOurs(); attempt++) {
+    try {
+      // eslint-disable-next-line no-await-in-loop -- one swap back at a time, by design
+      await within(beginSwap(session, from.agent), timeoutMs);
+      return;
+    } catch (error) {
+      log.error({ error: String(error), attempt }, '🎭 Could not swap back');
+    }
+  }
+  // Every try failed: the call stays on the teammate's Agent under the outgoing persona's id
+  if (stillOurs()) {
+    log.error(
+      { fromPersonaId: from.personaId, toPersonaId: offered.personaId },
+      'HANDOFF_SWAP_BACK_FAILED'
+    );
+  }
+}
+
 /**
  * Swap `to` in for `from` in the call's session (or, with `onReady`, let the handoff tool
  * hand it to the SDK: swapBySdk), with the talk so far and `to`'s voice
@@ -177,9 +346,6 @@ export function isSwappable(persona: object): persona is SwappablePersona {
  * drops a persona from the orchestrator's agents; the session's owner stays, since its
  * cleanup ends the call.
  */
-/** The latest swap per call: a late swap back must not undo a newer one */
-const latestSwap = new WeakMap<object, number>();
-
 export async function swapPersona(
   from: SwappablePersona,
   to: object,
@@ -191,7 +357,15 @@ export async function swapPersona(
   const session = from.session as voice.AgentSession<UserData>;
   const swapNumber = (latestSwap.get(session) ?? 0) + 1;
   latestSwap.set(session, swapNumber);
-  const talk = conversationSoFar(session);
+  let livePendingCallId: string | undefined;
+  if (flagOn('SILENT_WHISPER_BUS')) {
+    const { pendingFor } = await import('../../tools/domains/communication/outreach/index.js');
+    const pending = pendingFor(session);
+    if (pending && Date.now() <= pending.expiresAt && !pending.final) {
+      livePendingCallId = pending.callId;
+    }
+  }
+  const talk = conversationSoFar(session, process.env, livePendingCallId);
   await to.agent.updateChatCtx(
     flagOn('DIRECTOR_PERSONA_AWARE') ? markWhoSpoke(talk, from.personaId, to.personaId) : talk
   );
@@ -201,8 +375,9 @@ export async function swapPersona(
       ? (await swapBySdk(session, to.agent, onReady, timeoutMs)).transition
       : beginSwap(session, to.agent);
   } catch (error) {
-    forget(to); // never swapped in: nothing to swap back
+    forget(to); // not swapped in yet: nothing to swap back now
     await to.release();
+    if (onReady && swapAfterPlayout()) undoLateSwap(session, to, from, swapNumber, timeoutMs);
     throw error;
   }
   try {
