@@ -516,4 +516,33 @@ describe('a turn the handoff gate lets through stays on the main model (FAST_LAN
     expect(router.laneFor(chatCtx)).toMatchObject(routeOf(chatCtx));
     expect(await answeredBy(router, chatCtx)).toBe('fast');
   });
+
+  // The persona the caller is already talking to is no handoff: "thanks Ferni" said to Ferni.
+  const AGENT_LINE = "That sounds like a lot. I'm glad you said it out loud.";
+  const speakingAs = (personaId: string) => (chatCtx: llm.ChatContext) =>
+    consentsToHandoff(chatCtx, personaId);
+
+  it.each(['thanks Ferni', 'yeah Ferni, good point'])(
+    'R8: "%s", said to Ferni, stays on the fast lane',
+    async (reply) => {
+      flagsOn();
+      const chatCtx = chatAfter(AGENT_LINE, reply);
+      expect(routeOf(chatCtx).lane).toBe('fast');
+      expect(await answeredBy(routerWith(speakingAs('ferni')).router, chatCtx)).toBe('fast');
+    }
+  );
+
+  it('R9: said to Peter, "thanks Peter" stays fast; said to Peter, "thanks Ferni" names someone else', async () => {
+    flagsOn();
+    const thanks = chatAfter(AGENT_LINE, 'thanks Peter');
+    expect(routeOf(thanks).lane).toBe('fast');
+    expect(await answeredBy(routerWith(speakingAs('peter-john')).router, thanks)).toBe('fast');
+    expect(consentsToHandoff(chatAfter(AGENT_LINE, 'thanks Ferni'), 'peter-john')).toBe(true);
+  });
+
+  it("R10: said to Ferni, a yes to Ferni's offer of Maya still goes to the main model", async () => {
+    flagsOn();
+    const chatCtx = chatAfter(MAYA_OFFER, "yeah, I'd love that");
+    expect(await answeredBy(routerWith(speakingAs('ferni')).router, chatCtx)).toBe('main');
+  });
 });

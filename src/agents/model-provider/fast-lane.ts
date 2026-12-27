@@ -54,15 +54,25 @@ export function fastLaneZeroToolsEnabled(env: Env = process.env): boolean {
  * teammate or says yes to Ferni's offer of one) goes to the main model. On the fast lane with
  * FAST_LANE_ZERO_TOOLS it had no handoff tool, so Ferni said he'd bring them in and went quiet.
  */
-export function fastLaneHandoffConsentEnabled(env: Env = process.env): boolean {
+function fastLaneHandoffConsentEnabled(env: Env = process.env): boolean {
   return flagOn('FAST_LANE_HANDOFF_CONSENT', env);
 }
 
 /**
  * The handoff gate's own consent reader (consentsToHandoff, tools/handoff/handoff-consent.ts),
- * passed in by whoever builds the model so this layer imports nothing from tools/.
+ * passed in by whoever builds the model so this layer imports nothing from tools/. `speakingAs`
+ * is the persona id the model speaks as.
  */
-export type HandoffConsentReader = (chatCtx: llm.ChatContext) => boolean;
+export type HandoffConsentReader = (chatCtx: llm.ChatContext, speakingAs?: string) => boolean;
+
+/** A model config's consent reader, read as the persona that model speaks as (`personaId`). */
+export function consentReaderOf(config: {
+  consentsToHandoff?: HandoffConsentReader;
+  personaId?: string;
+}): HandoffConsentReader | undefined {
+  const read = config.consentsToHandoff;
+  return read && ((chatCtx) => read(chatCtx, config.personaId));
+}
 
 /** Whether these words may ask for something a tool does (a timer, a reminder, music). */
 export function mayNeedTool(text: string): boolean {

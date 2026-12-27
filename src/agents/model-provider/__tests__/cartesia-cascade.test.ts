@@ -248,6 +248,16 @@ describe('CartesiaCascadeProvider', () => {
       };
       expect(await laneOf()).toBe('fast');
       expect(await laneOf(() => true)).toBe('main');
+      // Read as the persona the model speaks as, so their own name asks for no one.
+      const reader = vi.fn(() => false);
+      const model = await provider.createLLMModel({
+        model: 'x',
+        instructions: 'x',
+        personaId: 'peter-john',
+        consentsToHandoff: reader,
+      });
+      (model as FastLaneLLM).laneFor(chatCtx);
+      expect(reader).toHaveBeenCalledWith(chatCtx, 'peter-john');
     } finally {
       vi.unstubAllEnvs();
     }

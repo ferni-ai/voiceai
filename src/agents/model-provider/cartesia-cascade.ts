@@ -23,7 +23,7 @@ import { ALL_CANONICAL_IDS, DISPLAY_NAMES } from '../../personas/persona-ids.js'
 import { createLogger } from '../../utils/safe-logger.js';
 import { createCachedDeclarationsLLM, sharedDeclarationCache } from './gemini-declarations.js';
 import { attachExplicitContextCache } from './explicit-cache-llm.js';
-import { FastLaneLLM, fastLaneEnabled } from './fast-lane.js';
+import { FastLaneLLM, consentReaderOf, fastLaneEnabled } from './fast-lane.js';
 import { HedgedLLM } from './hedged-llm.js';
 import { afterToolHedgeMs, resolveMindPacedHedgeMs } from './after-tool-hedge.js';
 import { installVertexKeepAlive } from './vertex-keepalive.js';
@@ -427,7 +427,7 @@ export class CartesiaCascadeProvider implements ModelProvider {
     if (!fast) return main;
     log.info(fast, 'Cascade fast lane on');
     const fastElseMain = new HedgedLLM(gemini(fast.options), main, fast.hedgeAfterMs);
-    return new FastLaneLLM(fastElseMain, main, undefined, config.consentsToHandoff);
+    return new FastLaneLLM(fastElseMain, main, undefined, consentReaderOf(config));
   }
 
   createSTT(keyterms: string[] = [], caller: CascadeSTTCaller = {}): unknown {
