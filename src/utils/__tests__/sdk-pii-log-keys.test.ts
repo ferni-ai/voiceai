@@ -11,7 +11,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, relative } from 'node:path';
 
-import { log } from '@livekit/agents';
+import { log, telemetry } from '@livekit/agents';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { initializeSdkLogger } from '../../agents/gce/sdk-logger-options.js';
@@ -38,7 +38,20 @@ const NOT_TEXT =
 /** Keys read one by one and found not to hold anyone's words. */
 const REVIEWED: Record<string, string> = {
   cachedContent: 'agents-plugin-google llm: the resource name of a Gemini context cache',
+  transcriptionOutput: 'agents voice/agent_session: the class name of the transcription output',
 };
+/**
+ * The SDK's trace attribute names (agents 1.12 logs under them as computed keys:
+ * `[ATTR_LK_ERROR]`, `[traceTypes.ATTR_KEYTERMS_ADDED]`). A computed key that names one
+ * is checked as the string it stands for; any other computed key stays a finding.
+ */
+const TRACE_TYPES = telemetry.traceTypes as unknown as Record<string, unknown>;
+
+function traceTypeKey(expr: string): string | undefined {
+  const name = /(?:^|\.)(ATTR_[A-Z0-9_]+)$/.exec(expr.trim())?.[1];
+  const value = name === undefined ? undefined : TRACE_TYPES[name];
+  return typeof value === 'string' ? value : undefined;
+}
 /** A string that could be a log key with a pii part (env names and enums are all caps). */
 const PII_LIKE = /^lk[._]|[._]pii|pii[._]/i;
 
@@ -158,8 +171,11 @@ function scan(): Scan {
       for (const call of src.matchAll(LOGGER_CALL)) {
         s.calls++;
         const obj = objectArg(src, call.index + call[0].length);
-        for (const { key, at, computed } of literalKeys(obj.text)) {
-          const pos = obj.start + at;
+        for (const literal of literalKeys(obj.text)) {
+          const pos = obj.start + literal.at;
+          const resolved = literal.computed ? traceTypeKey(literal.key) : undefined;
+          const key = resolved ?? literal.key;
+          const computed = literal.computed && resolved === undefined;
           if (added.has(lineAt(pos))) {
             s.patchSkipped++;
             continue;

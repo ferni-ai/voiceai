@@ -34,7 +34,7 @@ ARG BASE_REGISTRY=
 
 # LiveKit agents SDK version - update this when upgrading @livekit/agents packages
 # Check latest: https://www.npmjs.com/package/@livekit/agents
-ARG LIVEKIT_AGENTS_VERSION=1.11.1
+ARG LIVEKIT_AGENTS_VERSION=1.12.1
 
 # ============================================================================
 # Stage 1: Workspace dependencies (pnpm), shared by the backend and frontend
