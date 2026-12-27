@@ -43,16 +43,25 @@ vi.mock('../../../../services/superhuman/commitment-keeper.js', () => ({
   getFollowUpsForUser: vi.fn(),
 }));
 
-/** Calls and users nothing personal is kept from, and calls with crisis risk. */
+/**
+ * The holds, as minor-care.ts reads them: a care hold on a call (writeHeld and careHeld), a
+ * crisis hold on a call (writeHeld only), a held caller (both), a try-first visitor (writeHeld
+ * only), and crisis risk on a call (crisisRiskThisCall).
+ */
 const held = vi.hoisted(() => ({
-  calls: new Set<string>(),
+  care: new Set<string>(),
+  crisis: new Set<string>(),
   users: new Set<string>(),
+  tryFirst: new Set<string>(),
   risk: new Set<string>(),
 }));
 vi.mock('../../../../utils/minor-care.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../utils/minor-care.js')>()),
   writeHeld: (userId: string | undefined, sessionId?: string) =>
-    (!!sessionId && held.calls.has(sessionId)) || (!!userId && held.users.has(userId)),
+    (!!sessionId && (held.care.has(sessionId) || held.crisis.has(sessionId))) ||
+    (!!userId && (held.users.has(userId) || held.tryFirst.has(userId))),
+  careHeld: (userId: string | undefined, sessionId?: string) =>
+    (!!sessionId && held.care.has(sessionId)) || (!!userId && held.users.has(userId)),
 }));
 vi.mock('../../../../services/safety/index.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../services/safety/index.js')>()),
@@ -90,9 +99,7 @@ let release: () => void = () => {};
 let opts: { ctx: { userData: { userId: string }; session: object } };
 
 beforeEach(() => {
-  held.calls.clear();
-  held.users.clear();
-  held.risk.clear();
+  for (const set of Object.values(held)) set.clear();
   saveCommitment.mockClear();
   release();
   user = `holds-user-${++n}`;
@@ -117,8 +124,10 @@ const NOT_KEPT = /^Not saved: nothing personal is kept from this call/;
 
 const HOLDS: Array<[string, () => void]> = [
   ['crisis risk on the live call', () => held.risk.add(LIVE)],
-  ['a care or crisis hold on the live call', () => held.calls.add(LIVE)],
+  ['a care hold on the live call', () => held.care.add(LIVE)],
+  ['a crisis hold on the live call', () => held.crisis.add(LIVE)],
   ['a held caller', () => held.users.add(user)],
+  ['a try-first visitor', () => held.tryFirst.add(user)],
 ];
 
 describe.each(HOLDS)('%s', (_label, holdIt) => {
@@ -171,16 +180,23 @@ describe('recordCommitment on a held call: which not-saved reply', () => {
     expect(saveCommitment).not.toHaveBeenCalled();
   });
 
-  it('crisis risk and a care hold on the same call: still the neutral reply', async () => {
-    held.risk.add(LIVE);
-    held.calls.add(LIVE);
+  it('a crisis hold with no crisis risk noted: the neutral reply', async () => {
+    held.crisis.add(LIVE);
+    const reply = await recordSister();
+    expect(reply).toBe(NOT_KEPT_REPLY);
+    expect(saveCommitment).not.toHaveBeenCalled();
+  });
+
+  it('a try-first visitor: the neutral reply', async () => {
+    held.tryFirst.add(user);
     expect(await recordSister()).toBe(NOT_KEPT_REPLY);
+    expect(saveCommitment).not.toHaveBeenCalled();
   });
 
   it.each([
-    ['a care or crisis hold on the live call', () => held.calls.add(LIVE)],
+    ['a care hold on the live call', () => held.care.add(LIVE)],
     ['a held caller', () => held.users.add(user)],
-  ])('%s with no crisis risk: the minor-care reply, as on main', async (_label, holdIt) => {
+  ])('%s: the minor-care reply, as on main', async (_label, holdIt) => {
     holdIt();
     expect(await recordSister()).toBe(MINOR_CARE_NOT_SAVED);
     expect(saveCommitment).not.toHaveBeenCalled();
@@ -202,7 +218,8 @@ describe('no hold: the writers act as on main', () => {
   });
 
   it('a hold on another call holds nothing here', async () => {
-    held.calls.add('session-someone-else');
+    held.care.add('session-someone-else');
+    held.crisis.add('session-someone-else');
     held.risk.add('session-someone-else');
     expect(await tools.addTask.execute({ title: 'Water the ferns' }, opts)).toMatch(/^Added/);
     expect(titles()).toEqual(['Water the ferns:pending']);
