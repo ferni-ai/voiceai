@@ -70,7 +70,7 @@ const URGENT =
   /\b(?:right now|right away|asap|hurry|urgent|urgently|emergency|immediately|quick|quickly|now please)\b/i;
 
 /** Why this handoff gets a plain line, or undefined when a fond one fits. */
-function heavyHandoff(session: unknown, said: string[], mood?: string): string | undefined {
+export function heavyHandoff(session: unknown, said: string[], mood?: string): string | undefined {
   if (crisisDecidedOn(session)) return 'crisis';
   if (HEAVY_MOOD.test(mood?.trim() ?? '')) return 'mood';
   if (isHeavyMoment(said)) return 'heavy';

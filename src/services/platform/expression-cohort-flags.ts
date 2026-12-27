@@ -25,4 +25,6 @@ export const EXPRESSION_COHORT_FLAGS = [
   // gateway's falling vocative (name-intonation.ts withFallingVocative). Needs the agent's own
   // NAME_GATE and NAME_FALLING_INTONATION on.
   'NAME_FALLING_SPLIT',
+  // Read at each handoff (handoff-own-words.ts handoverLine).
+  'HANDOFF_OWN_WORDS',
 ] as const;
