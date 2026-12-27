@@ -57,30 +57,59 @@ describe('the forget matcher matches main, cell for cell', () => {
     }
   });
 
-  it('isForgotten', () => {
-    expect(grid(isForgotten)).toEqual(table.isForgotten);
+  type Changed = Array<[text: string, topic: string, now: '0' | '1']>;
+  // Words count in any script since #6231: a name in Cyrillic or Arabic had no words before.
+  const anyScript: Changed = [
+    ['Тимур приезжает в субботу', 'Тимур', '1'],
+    ['مريم تزور الأسبوع القادم', 'مريم', '1'],
+  ];
+
+  /** The captured answers with the cells changed on purpose since; each must really differ. */
+  function withChanges(captured: string[], changed: Changed): string[] {
+    const rows = captured.map((row) => row.split(''));
+    for (const [text, topic, now] of changed) {
+      const i = table.texts.indexOf(text);
+      const j = table.topicSets.findIndex((s) => s.join() === topic);
+      expect(rows[i]![j]).not.toBe(now);
+      rows[i]![j] = now;
+    }
+    return rows.map((row) => row.join(''));
+  }
+
+  it('isForgotten, with the cells changed on purpose since the capture', () => {
+    expect(grid(isForgotten)).toEqual(withChanges(table.isForgotten, anyScript));
   });
 
   it('isForgottenPassage, with the cells changed on purpose since the capture', () => {
     // A "number" topic hides a passage holding a phone number (forgotten-numbers.test.ts).
-    const changed: Array<[text: string, topic: string, now: '0' | '1']> = [
-      ["it's uh 435 555 0188 call him", 'brother number', '1'],
-    ];
-    const expected = table.isForgottenPassage.map((row) => row.split(''));
-    for (const [text, topic, now] of changed) {
-      const i = table.texts.indexOf(text);
-      const j = table.topicSets.findIndex((s) => s.join() === topic);
-      expect(expected[i]![j]).not.toBe(now);
-      expected[i]![j] = now;
-    }
-    expect(grid(isForgottenPassage)).toEqual(expected.map((row) => row.join('')));
+    const number: Changed = [["it's uh 435 555 0188 call him", 'brother number', '1']];
+    expect(grid(isForgottenPassage)).toEqual(
+      withChanges(table.isForgottenPassage, [...number, ...anyScript])
+    );
   });
 
-  it('forgetTokens and storedTopic', () => {
+  it('forgetTokens and storedTopic, but for the four strings that had no words', () => {
     const all = [...table.texts, ...table.topics];
     expect(all).toHaveLength(table.forgetTokens.length);
-    expect(all.map((s) => forgetTokens(s))).toEqual(table.forgetTokens);
-    expect(all.map((s) => storedTopic(s))).toEqual(table.storedTopic);
+    const now = new Map([
+      ['Тимур приезжает в субботу', ['тимур', 'приезжает', 'субботу']],
+      ['مريم تزور الأسبوع القادم', ['مريم', 'تزور', 'الاسبوع', 'القادم']],
+      ['Тимур', ['тимур']],
+      ['مريم', ['مريم']],
+    ]);
+    all.forEach((s, i) => {
+      const words = now.get(s);
+      if (words) expect([s, table.forgetTokens[i], table.storedTopic[i]]).toEqual([s, [], '']);
+      expect([s, forgetTokens(s)]).toEqual([s, words ?? table.forgetTokens[i]]);
+      expect([s, storedTopic(s)]).toEqual([
+        s,
+        s === 'Тимур приезжает в субботу'
+          ? 'Тимур приезжает субботу'
+          : words
+            ? s
+            : table.storedTopic[i],
+      ]);
+    });
   });
 
   it('factText', () => {

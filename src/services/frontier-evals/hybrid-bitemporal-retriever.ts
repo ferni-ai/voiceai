@@ -1,3 +1,4 @@
+import { cosineSimilarity } from '../../memory/index.js';
 /**
  * Hybrid Dense + BM25 + Bi-Temporal Memory Retrieval & Eval Engine.
  *
@@ -69,22 +70,6 @@ function tokenize(text: string): string[] {
     .replace(/[^a-z0-9\s]/g, ' ')
     .split(/\s+/)
     .filter((token) => token.length > 1);
-}
-
-function cosineSimilarity(a: readonly number[], b: readonly number[]): number {
-  if (a.length === 0 || a.length !== b.length) return 0;
-  let dot = 0;
-  let normA = 0;
-  let normB = 0;
-  for (let i = 0; i < a.length; i++) {
-    const va = a[i] ?? 0;
-    const vb = b[i] ?? 0;
-    dot += va * vb;
-    normA += va * va;
-    normB += vb * vb;
-  }
-  const denom = Math.sqrt(normA) * Math.sqrt(normB);
-  return denom <= 0 ? 0 : dot / denom;
 }
 
 function isBiTemporallyActive(record: BiTemporalMemoryRecord, asOfMs: number): boolean {

@@ -9,6 +9,8 @@ const DAY = 24 * 60 * 60 * 1000;
 let calls: Array<Record<string, unknown>> = [];
 let summaries: string[] = [];
 let summariesFail = false;
+/** The fields each summaries read asked for. */
+let summarySelects: string[][] = [];
 
 vi.mock('../../../utils/firestore-utils.js', () => ({
   getFirestoreDb: () => ({
@@ -19,7 +21,7 @@ vi.mock('../../../utils/firestore-utils.js', () => ({
             let before = Infinity;
             const query = {
               where: (_f: string, _op: string, iso: string) => ((before = Date.parse(iso)), query),
-              select: () => query,
+              select: (...fields: string[]) => (summarySelects.push(fields), query),
               orderBy: () => query,
               limit: () => query,
               get: async () => {
@@ -57,6 +59,7 @@ const isoDaysAgo = (n: number) => new Date(Date.now() - n * DAY).toISOString();
 beforeEach(() => {
   clearSessionsTogetherCache();
   summariesFail = false;
+  summarySelects = [];
   calls = [callDaysAgo(70), callDaysAgo(10)];
   // Two calls from before the record, plus summaries of the two recorded calls
   summaries = [isoDaysAgo(360), isoDaysAgo(300), isoDaysAgo(70), isoDaysAgo(10)];
@@ -95,6 +98,14 @@ describe('sessions before the call record', () => {
     const together = await getSessionsTogether('u1');
     expect(together.count).toBe(2);
     expect(together.lastAt).toBeDefined();
+  });
+
+  it('reads only the timestamp of each earlier summary, never its text', async () => {
+    // forget-readers.ts lists this store as NOT_A_READER because it reads only summary
+    // timestamps; a read that takes more fields must be classified again first.
+    vi.stubEnv('SESSIONS_BEFORE_CALL_RECORD', 'on');
+    expect((await getSessionsTogether('u1')).count).toBe(4);
+    expect(summarySelects).toEqual([['timestamp']]);
   });
 
   it('counts the call record alone when the summaries cannot be read', async () => {

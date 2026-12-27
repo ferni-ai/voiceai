@@ -18,6 +18,7 @@ import { errorFields } from '../../utils/error-class.js';
 import { toolRegistry } from '../../tools/registry/index.js';
 import type { ToolContext, ToolDefinition } from '../../tools/registry/types.js';
 import { initializeToolRegistry } from '../../tools/registry/loader.js';
+import { installLiveKitToolFactory } from '../../tools/adapters/livekit-tool.js';
 import { registerMessagingConsent } from '../messaging/consent.js';
 
 const log = getLogger().child({ module: 'tool-service' });
@@ -258,6 +259,7 @@ async function main() {
   const port = parseInt(process.env.PORT || '50051', 10);
 
   registerMessagingConsent(); // the tools ask it through utils/consent-port.ts
+  installLiveKitToolFactory(); // the tools build through tools/ports/tool-factory.ts
   log.info('Initializing tool registry...');
   await initializeToolRegistry({ lazyLoading: false });
 

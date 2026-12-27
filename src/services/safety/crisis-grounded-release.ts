@@ -2,7 +2,7 @@
  * Grounded release (CRISIS_GROUNDED_RELEASE = off | shadow | live, off by default).
  *
  * Prod, 2026-10-14 to 10-20: all 15 crisis-script replacements came from the
- * classifier alone, with no pattern match. On the 10-20 "David dinner" call the
+ * classifier alone, with no pattern match. On the "Owen dinner" call the
  * overdose script replaced Ferni's reply to "Tomorrow's a little bit late.
  * Dinner is tonight." and to "Do I have your permission?" (about going to that
  * dinner). The classifier reads one turn with little context, and words like

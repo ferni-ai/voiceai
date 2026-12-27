@@ -1,5 +1,5 @@
 {
-  "exported": ["checkResponsePrincipalAlignment"],
-  "screened": ["checkResponsePrincipalAlignment"],
+  "exported": [],
+  "screened": [],
   "previouslyScreened": ["checkResponsePrincipalAlignment"]
 }

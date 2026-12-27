@@ -12,7 +12,7 @@
  */
 
 import { z } from 'zod';
-import { llm } from '@livekit/agents';
+import { defineTool } from '../../ports/tool-factory.js';
 import { createDomainExport } from '../../registry/loader.js';
 import type { ToolDefinition, ToolContext, Tool } from '../../registry/types.js';
 import { getLogger } from '../../../utils/safe-logger.js';
@@ -92,7 +92,7 @@ const searchBooksTool: ToolDefinition = {
   tags: ['books', 'discovery', 'search', 'reading'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description:
         'Search for books by title, author, or topic. Returns book details including ratings and descriptions.',
       parameters: z.object({
@@ -132,7 +132,7 @@ const getBookRecommendationsTool: ToolDefinition = {
   tags: ['books', 'recommendations', 'discovery', 'reading'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description:
         'Get book recommendations based on interests or genre. Great for discovering new reads.',
       parameters: z.object({
@@ -204,7 +204,7 @@ const getBookDetailsTool: ToolDefinition = {
   tags: ['books', 'details', 'info'],
 
   create: (_ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description:
         'Get detailed information about a specific book including description, page count, and preview link.',
       parameters: z.object({
@@ -260,7 +260,7 @@ const getPopularBooksTool: ToolDefinition = {
   tags: ['books', 'popular', 'bestsellers', 'discovery'],
 
   create: (_ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description:
         'Get popular and bestselling books. Can filter by genre like fiction, nonfiction, mystery, romance, self_help, business, etc.',
       parameters: z.object({
@@ -325,7 +325,7 @@ const addToReadingListTool: ToolDefinition = {
   tags: ['books', 'reading-list', 'save'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description:
         "Add a book to the user's reading list for later. Can set priority and add notes.",
       parameters: z.object({
@@ -370,7 +370,7 @@ const getReadingListTool: ToolDefinition = {
   tags: ['books', 'reading-list', 'view'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description:
         "Get the user's reading list. Can filter by status (want_to_read, reading, completed).",
       parameters: z.object({
@@ -418,7 +418,7 @@ const updateReadingProgressTool: ToolDefinition = {
   tags: ['books', 'reading-list', 'progress'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: 'Update reading progress for a book in the reading list.',
       parameters: z.object({
         entryId: z.string().describe('The reading list entry ID'),
@@ -466,7 +466,7 @@ const markBookReadTool: ToolDefinition = {
   tags: ['books', 'reading-list', 'complete'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: 'Mark a book in the reading list as completed. Optionally add a rating.',
       parameters: z.object({
         entryId: z.string().describe('The reading list entry ID'),
@@ -501,7 +501,7 @@ const removeFromReadingListTool: ToolDefinition = {
   tags: ['books', 'reading-list', 'remove'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: 'Remove a book from the reading list.',
       parameters: z.object({
         entryId: z.string().describe('The reading list entry ID'),
@@ -534,7 +534,7 @@ const getReadingStatsTool: ToolDefinition = {
   tags: ['books', 'reading-list', 'stats'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: 'Get reading statistics including books read, pages read, and average rating.',
       parameters: z.object({}),
       execute: async () => {

@@ -13,7 +13,7 @@ meaningful-silence/
 ├── response-generator.ts ⏳ Pending - getMeaningfulSilenceResponse main function
 ├── handler.ts            ⏳ Pending - SilenceHandler class
 ├── memory.ts             ⏳ Pending - extractMemorableMoments, mergeMemorableMoments
-├── music.ts              ⏳ Pending - playAmbientMusicDuringSilence, stopAmbientMusic
+├── music.ts              ⏳ Pending - stopAmbientMusic
 ├── llm-instructions.ts   ⏳ Pending - LLM instruction builders
 └── index.ts              ⏳ Pending - Re-exports for backward compatibility
 ```
@@ -59,7 +59,6 @@ meaningful-silence/
 - mergeMemorableMoments
 
 ### music.ts  
-- playAmbientMusicDuringSilence
 - stopAmbientMusic
 
 ### llm-instructions.ts

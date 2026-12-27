@@ -106,8 +106,6 @@ export const FLAGS_USE_TO_VOICE = {
   USE_PRE_STT_PROCESSING: { default: 'on', owner: 'platform', kind: 'kill-switch' },
   // prettier-ignore
   USE_SMART_CONTEXT_ROUTING: { default: 'off', owner: 'voice', kind: 'experiment', expires: '2027-05-31', issue: '#4639', context: 'Pending crisis-lane retirement PR (callers in process-turn.ts, session-init-handler.ts, cleanup-handler.ts); extended ahead of 2027-01-15 lock.' },
-  // prettier-ignore
-  USE_SONATA_STT: { default: 'off', owner: 'voice', kind: 'experiment', expires: '2027-05-31', issue: '#4639', context: 'Queued for retirement in RETIREMENT_CANDIDATE_MANIFEST (superseded by Cartesia Ink-2 cascade); extended ahead of 2027-01-15 lock.' },
   USE_TOOL_GATEWAY: { default: 'on', owner: 'voice', kind: 'kill-switch' },
   USE_TTS_GATEWAY: { default: 'on', owner: 'voice', kind: 'kill-switch' },
   // readers disagree: on in memory and Gemini config, off in Gemini Live and Gemma

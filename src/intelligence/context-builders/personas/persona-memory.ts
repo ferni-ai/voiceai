@@ -15,7 +15,7 @@
  * This makes conversations feel like talking to a friend who ACTUALLY remembers you.
  */
 
-import { CANONICAL_IDS } from '../../../personas/persona-ids.js';
+import { CANONICAL_IDS } from '../../../personas/identity/index.js';
 import { getLogger } from '../../../utils/safe-logger.js';
 import {
   createStandardInjection,

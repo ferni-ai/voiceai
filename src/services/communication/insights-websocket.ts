@@ -33,7 +33,6 @@ const log = getLogger();
 const hub = createUserSocketHub({
   path: '/ws/insights',
   label: 'Insights',
-  topic: 'insights',
   heartbeatName: 'insights-websocket-heartbeat',
   welcome: 'Connected to Ferni Team Insights',
   log,

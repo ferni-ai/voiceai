@@ -46,7 +46,6 @@ const NOT_ANYONES_WORDS: Record<string, number> = {
   // #3724: the topic shape also matches these, which are no one's words
   'src/services/pubsub/pubsub-workers.ts': 1, // Pub/Sub topic names, set in code
   'src/services/gtm/content-generator.ts': 1, // a GTM marketing brief's topic
-  'src/services/communication/user-socket-hub.ts': 2, // the socket's fixed topic label ('insights', 'life context'), set in code
 };
 /**
  * #3215 PR (b) fixes these and then deletes this list: memory-record words and caller text
@@ -54,10 +53,7 @@ const NOT_ANYONES_WORDS: Record<string, number> = {
  * edits elsewhere in a file don't move it. Never move one of these to NOT_ANYONES_WORDS.
  */
 const PENDING_3215B: Record<string, string[]> = {
-  'src/agents/processors/injection-builders/trust-builders.ts': [
-    'description: trustContext.celebrationOpportunity.win.description',
-    'topic: vuln.topic',
-  ],
+  'src/agents/processors/injection-builders/trust-builders.ts': ['topic: vuln.topic'],
   'src/agents/processors/turn-processor/process-turn.ts': ['topic: reflectionMoment.topic'],
   'src/api/habit-routes.ts': ['name: habit.name'],
   'src/conversation/curiosity-engine.ts': ['detail: detail.content'],
@@ -97,7 +93,6 @@ const PENDING_3215B: Record<string, string[]> = {
   'src/services/goal-outreach-integration.ts': ['title: goal.title'],
   'src/services/identity/google-calendar-oauth.ts': ['summary: event.summary'],
   'src/services/outreach/context-aggregator.ts': [
-    'description: win.description',
     'description: struggle.description',
     'topics: conversation.topics',
   ],
@@ -153,7 +148,6 @@ const PENDING_3215B: Record<string, string[]> = {
   'src/intelligence/context-builders/personas/jordan-milestone-insights/index.ts': [
     'handoffTopic: handoffBriefing?.topic',
   ],
-  'src/intelligence/context-builders/personas/mortality-perspective.ts': ['topic: relevance.topic'],
   'src/intelligence/context-builders/personas/peter-research-insights/index.ts': [
     'handoffTopic: handoffBriefing?.topic',
   ],

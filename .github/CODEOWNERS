@@ -136,13 +136,18 @@
 /src/services/outreach/sms-reply/sms-reply.ts @sethdford
 /src/services/outreach/sms-reply/sms-reply-reads.ts @sethdford
 /src/services/outreach/sms-reply/sms-reply-text.ts @sethdford
+/src/services/outreach/owner-call-quiet.ts @sethdford
 /src/services/principal-alignment/human-referral.ts @sethdford
+/src/services/voice/conversational-call-service.ts @sethdford
+/src/services/voice/persona-call-refusal.ts @sethdford
+/src/services/voip-ring-push.ts @sethdford
 /src/services/principal-alignment/index.ts @sethdford
 /src/services/principal-alignment/referral-resources.ts @sethdford
 /src/services/superhuman/commitment-keeper.ts @sethdford
 /src/services/superhuman/validation/benchmark-runner.ts @sethdford
 /src/services/wellbeing-tracking/after-call.ts @sethdford
 /src/services/outcomes/after-call-outcome.ts @sethdford
+/src/services/outcomes/check-in-ledger.ts @sethdford
 /src/services/wellbeing-tracking/early-warning.ts @sethdford
 /src/services/wellbeing-tracking/warning-injection.ts @sethdford
 /src/speech/adaptive-ssml/heavy-moment.ts @sethdford
@@ -197,6 +202,7 @@
 /src/agents/personas/phrase-loops-safety.generated.ts @sethdford
 /src/agents/personas/repair-check.ts @sethdford
 /src/agents/personas/turn-request.ts @sethdford
+/src/agents/personas/turn-request-tools.ts @sethdford
 /src/agents/processors/ftis-turn-result.ts @sethdford
 /src/agents/processors/live-superhuman-injections.ts @sethdford
 /src/agents/processors/live-superhuman-writes.ts @sethdford
@@ -266,6 +272,7 @@
 /src/services/session/after-call-tasks.ts @sethdford
 /src/services/session/session-lifecycle-hooks.ts @sethdford
 /src/services/session/session-manager.ts @sethdford
+/src/services/session/turn-saver.ts @sethdford
 /src/services/stores/booking-prefs-store.ts @sethdford
 /src/services/superhuman/commitment-keeper.ts @sethdford
 /src/services/superhuman/emotional-first-aid.ts @sethdford
@@ -278,6 +285,7 @@
 /src/services/trust-systems/commitment-tracking.ts @sethdford
 /src/services/trust-systems/held-window.ts @sethdford
 /src/services/trust-systems/our-songs.ts @sethdford
+/src/services/trust-systems/quotable-intentions.ts @sethdford
 /src/services/trust-systems/trust-doc.ts @sethdford
 /src/services/trust-systems/unified-persistence.ts @sethdford
 /src/services/user-preferences-store.ts @sethdford

@@ -135,6 +135,15 @@ function disputedItemsOf(data: Record<string, unknown>, covers: (t: string) => b
   }).filter((item) => !done.has(item) && covers(item));
 }
 
+/** A claim in the one store and the document it was made from are one fact, not two. */
+function distinctFacts(refs: readonly StoredFactRef[]): number {
+  const matched = new Set(refs.map((r) => `${r.collection}:${r.id}`));
+  return refs.filter((r) => {
+    const from = r.collection === 'facts' ? r.data.sourceRefs : undefined;
+    return !(Array.isArray(from) && from.some((x) => matched.has(String(x))));
+  }).length;
+}
+
 /** Marks what the caller disputed. Throws only if the store does. Firestore: storage/dispute-store.ts. */
 export async function disputeDenied(
   userId: string,
@@ -156,7 +165,8 @@ export async function disputeDenied(
     .map((s) => ({ id: s.id, items: disputedItemsOf(s.data, covers) }))
     .filter((s) => s.items.length > 0);
   const itemCount = items.reduce((n, s) => n + s.items.length, 0);
-  if (matched.length > MAX_DISPUTED) return { kind: 'too-broad', matched: matched.length };
+  const count = distinctFacts(matched);
+  if (count > MAX_DISPUTED) return { kind: 'too-broad', matched: count };
   if (worldIds.length > MAX_DISPUTED) return { kind: 'too-broad', matched: worldIds.length };
   if (itemCount > MAX_DISPUTED_ITEMS) return { kind: 'too-broad', matched: itemCount };
   if (matched.length + worldIds.length + itemCount === 0) return { kind: 'nothing' };

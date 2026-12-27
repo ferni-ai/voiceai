@@ -31,6 +31,9 @@ initCalmIdleScreen();
 // Report a reply (store policy), during and after a call; on unless switched off.
 void import('./ui/report-reply/report-reply-entry.js').then((m) => m.initReportReply());
 
+// Show Ferni your camera or screen during a call (off by default, see ui/show-ferni).
+void import('./ui/show-ferni/show-ferni.ui.js').then((m) => m.initShowFerni());
+
 // Dev server only: ?e2e=1&gallery=overlays opens one of each overlay kind for
 // screenshot review. Production builds set import.meta.env.DEV to false, so
 // this branch and the gallery chunk are dropped.

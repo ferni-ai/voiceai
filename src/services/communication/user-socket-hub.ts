@@ -35,10 +35,8 @@ interface ClientInfo {
 export interface UserSocketHubOptions {
   /** Upgrade path, e.g. '/ws/insights'. */
   path: string;
-  /** Name used in log lines, e.g. 'Insights'. */
+  /** Fixed name, set in code, used in log lines, e.g. 'Insights'. */
   label: string;
-  /** What the subscribe/unsubscribe log lines say the client follows, e.g. 'insights'. */
-  topic: string;
   /** interval-manager name of the heartbeat. */
   heartbeatName: string;
   /** Text of the welcome message. */
@@ -240,7 +238,7 @@ class SocketHub implements UserSocketHub {
     this.opts.onSubscribe(ws, userId);
     this.log.info(
       { userId, subscribers: this.userSubscribers.get(userId)?.size },
-      `Client subscribed to ${this.opts.topic}`
+      `${this.opts.label} client subscribed`
     );
   }
 
@@ -252,7 +250,7 @@ class SocketHub implements UserSocketHub {
     info.userId = null;
     info.subscribedAt = null;
     this.send(ws, { type: 'unsubscribed', timestamp: new Date().toISOString() });
-    this.log.info({ userId }, `Client unsubscribed from ${this.opts.topic}`);
+    this.log.info({ userId }, `${this.opts.label} client unsubscribed`);
   }
 
   private disconnect(ws: WebSocket): void {

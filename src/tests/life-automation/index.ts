@@ -18,7 +18,6 @@
 export * from './stores.test.js';
 export * from './services.test.js';
 export * from './scheduler.test.js';
-export * from './event-bus.test.js';
 export * from './job-queue.test.js';
 export * from './template-library.test.js';
 export * from './tool-domains.test.js';

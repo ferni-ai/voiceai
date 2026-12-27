@@ -10,7 +10,7 @@
  *   checkCameoOpportunity - Check if a cameo would add value to current conversation
  */
 
-import { llm } from '@livekit/agents';
+import { defineTool } from '../../ports/tool-factory.js';
 import { z } from 'zod';
 import {
   endCameo,
@@ -94,7 +94,7 @@ const inviteCameoDef: ToolDefinition = {
   tags: ['cameo', 'team', 'collaboration', 'pop-in'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: getToolDescription('inviteCameo'),
       parameters: z.object({
         personaId: z
@@ -276,7 +276,7 @@ const completeCameoDef: ToolDefinition = {
   tags: ['cameo', 'team', 'handback'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: getToolDescription('completeCameo'),
       parameters: z.object({
         finalThought: z
@@ -356,7 +356,7 @@ const checkCameoOpportunityDef: ToolDefinition = {
   tags: ['cameo', 'team', 'suggestion'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: getToolDescription('checkCameoOpportunity'),
       parameters: z.object({
         topic: z.string().describe('The current topic being discussed'),

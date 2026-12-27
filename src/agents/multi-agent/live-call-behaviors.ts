@@ -315,6 +315,7 @@ export function installLiveCallBehaviors(input: LiveCallBehaviorsInput): void {
   if (userId && followThroughOpenerEnabled()) {
     const replies = followThroughReplyListeners({
       userId,
+      sessionId,
       isOwner: () => speakerIsAccountOwner(sessionId),
     });
     const handlers = [

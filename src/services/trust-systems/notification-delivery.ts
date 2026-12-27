@@ -12,7 +12,7 @@
  */
 
 import { getPersonaColor } from '../../config/brand-colors.js';
-import { getPersonaDisplayName } from '../../personas/voice-registry.js';
+import { getPersonaDisplayName } from '../../personas/identity/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { getOutreachVoiceConfig, routeToPersona } from '../outreach/persona-outreach-formatter.js';
 import type { OutreachItem } from './outreach-integration.js';

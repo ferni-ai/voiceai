@@ -176,7 +176,9 @@ function resolveCachedChatOptions(
   const blocked =
     !llmContextCacheEnabled(options.env) ||
     rawChatCtx === undefined ||
-    (opts.extraKwargs !== undefined && 'cachedContent' in opts.extraKwargs);
+    (opts.extraKwargs !== undefined && 'cachedContent' in opts.extraKwargs) ||
+    // A forced tool choice is a tool_config, which Vertex refuses beside cachedContent (timer-ask-tool.ts).
+    (typeof opts.toolChoice === 'object' && opts.toolChoice !== null);
   if (blocked) {
     recordOutcome(rawChatCtx, BYPASS, options.onOutcome);
     return opts;

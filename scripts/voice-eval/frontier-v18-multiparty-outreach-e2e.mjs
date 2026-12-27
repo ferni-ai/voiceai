@@ -147,15 +147,11 @@ const outreachPayload = JSON.stringify({
   outcome: 'She confirmed dinner at 7 PM and asked you to bring dessert.',
   timestamp: new Date().toISOString(),
 });
-execFileSync('lk', [
-  'room',
-  'send-data',
-  '--project',
-  'ferni-dev',
-  '--room',
-  roomName,
-  outreachPayload,
-]);
+execFileSync(
+  'lk',
+  ['room', 'send-data', '--project', 'ferni-dev', '--room', roomName, outreachPayload],
+  { env: { ...process.env, LIVEKIT_LEGACY_AUTH: '1' } }
+);
 const outreachReplyStartedAt = await waitAgentReplyAfter(beforeOutreach, 15000);
 const outreachNarrationDelayMs =
   outreachReplyStartedAt !== null ? outreachReplyStartedAt - outreachSentAt : null;

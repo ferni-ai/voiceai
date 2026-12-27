@@ -15,6 +15,8 @@ import { syncGoalToCalendar } from '../../../services/calendar/calendar-bridge.j
 import { getToolDescription } from '../../utils/tool-descriptions.js';
 import { generateId, getLogger } from '../../utils/tool-helpers.js';
 import { sanitizePlainText } from '../../validation.js';
+import type { ToolContext } from '../../registry/types.js';
+import { forCaller } from './goal-caller.js';
 import {
   hydrateUserGoalCache,
   persistGoalRecord,
@@ -365,21 +367,13 @@ export function findEventsNearDate(
 // TOOL DEFINITIONS
 // ============================================================================
 
-export function createGoalManagementTools() {
+export function createGoalManagementTools(built?: Pick<ToolContext, 'userId'>) {
   return {
     createGoal: llm.tool({
       description: getToolDescription('createGoal'),
       parameters: createGoalParameters,
-      execute: async ({
-        title,
-        category,
-        timeframe,
-        targetDate,
-        targetValue,
-        unit,
-        description,
-        userId,
-      }) => {
+      execute: forCaller(built, async (userId, args) => {
+        const { title, category, timeframe, targetDate, targetValue, unit, description } = args;
         const parsedDate = targetDate ? new Date(targetDate) : undefined;
         await createGoal(
           userId,
@@ -392,42 +386,47 @@ export function createGoalManagementTools() {
           description
         );
         return formatGoalCreated({ title, category, timeframe, parsedDate, targetValue, unit });
-      },
+      }),
     }),
 
     updateGoalProgress: llm.tool({
       description: getToolDescription('updateGoalProgress'),
       parameters: updateGoalProgressParameters,
-      execute: async ({ goalTitle, progressPercent, currentValue, status, userId }) => {
-        const userGoals = await hydrateUserGoals(userId);
-        const goal = userGoals.find((g) => g.title.toLowerCase().includes(goalTitle.toLowerCase()));
-        if (!goal) {
-          return `Couldn't find a goal matching "${goalTitle}". Your goals:\n${userGoals.map((g) => `• ${g.title}`).join('\n')}`;
-        }
+      execute: forCaller(
+        built,
+        async (userId, { goalTitle, progressPercent, currentValue, status }) => {
+          const userGoals = await hydrateUserGoals(userId);
+          const goal = userGoals.find((g) =>
+            g.title.toLowerCase().includes(goalTitle.toLowerCase())
+          );
+          if (!goal) {
+            return `Couldn't find a goal matching "${goalTitle}". Your goals:\n${userGoals.map((g) => `• ${g.title}`).join('\n')}`;
+          }
 
-        const previousProgress = goal.progressPercent;
-        const updated = applyGoalProgress(goal.id, progressPercent, currentValue, status);
-        if (!updated) return `Had trouble updating that goal. Give it another shot?`;
-        await persistGoalRecord(updated);
-        return formatGoalProgressUpdated(updated, previousProgress);
-      },
+          const previousProgress = goal.progressPercent;
+          const updated = applyGoalProgress(goal.id, progressPercent, currentValue, status);
+          if (!updated) return `Had trouble updating that goal. Give it another shot?`;
+          await persistGoalRecord(updated);
+          return formatGoalProgressUpdated(updated, previousProgress);
+        }
+      ),
     }),
 
     getGoalsSummary: llm.tool({
       description: getToolDescription('getGoalsSummary'),
       parameters: getGoalsSummaryParameters,
-      execute: async ({ category = 'all', timeframe = 'all', userId }) => {
+      execute: forCaller(built, async (userId, { category = 'all', timeframe = 'all' }) => {
         let userGoals = await hydrateUserGoals(userId);
         if (category !== 'all') userGoals = userGoals.filter((g) => g.category === category);
         if (timeframe !== 'all') userGoals = userGoals.filter((g) => g.timeframe === timeframe);
         return formatGoalsSummary(userGoals, category, timeframe);
-      },
+      }),
     }),
 
     addGoalMilestone: llm.tool({
       description: getToolDescription('addGoalMilestone'),
       parameters: addGoalMilestoneParameters,
-      execute: async ({ goalTitle, milestoneTitle, targetDate, userId }) => {
+      execute: forCaller(built, async (userId, { goalTitle, milestoneTitle, targetDate }) => {
         const userGoals = await hydrateUserGoals(userId);
         const goal = userGoals.find((g) => g.title.toLowerCase().includes(goalTitle.toLowerCase()));
         if (!goal) return `Couldn't find a goal matching "${goalTitle}".`;
@@ -437,22 +436,22 @@ export function createGoalManagementTools() {
         if (!added) return `Couldn't add that milestone. Want to try again?`;
         await persistGoalRecord(added.goal);
         return formatMilestoneAdded(goal, milestoneTitle, parsedDate);
-      },
+      }),
     }),
 
     getLifePortfolio: llm.tool({
       description: getToolDescription('getLifePortfolio'),
       parameters: getLifePortfolioParameters,
-      execute: async ({ userId }) => {
+      execute: forCaller(built, async (userId) => {
         await hydrateUserGoals(userId);
         return formatLifePortfolio(getOrCreatePortfolio(userId));
-      },
+      }),
     }),
 
     updatePortfolioSatisfaction: llm.tool({
       description: getToolDescription('updatePortfolioSatisfaction'),
       parameters: updatePortfolioSatisfactionParameters,
-      execute: async ({ category, satisfaction, focus, userId }) => {
+      execute: forCaller(built, async (userId, { category, satisfaction, focus }) => {
         await hydrateUserGoals(userId);
         const portfolio = applyPortfolioSatisfaction(userId, category, satisfaction, focus);
         await persistPortfolioRecord(portfolio);
@@ -462,7 +461,7 @@ export function createGoalManagementTools() {
           focus,
           portfolio.overallScore
         );
-      },
+      }),
     }),
 
     getGoalIdeas: llm.tool({
@@ -474,16 +473,16 @@ export function createGoalManagementTools() {
     runQuarterlyReview: llm.tool({
       description: getToolDescription('runQuarterlyReview'),
       parameters: runQuarterlyReviewParameters,
-      execute: async ({ userId }) => {
+      execute: forCaller(built, async (userId) => {
         const userGoals = await hydrateUserGoals(userId);
         return formatQuarterlyReview(userGoals, getOrCreatePortfolio(userId));
-      },
+      }),
     }),
 
     addGoalReflection: llm.tool({
       description: getToolDescription('addGoalReflection'),
       parameters: addGoalReflectionParameters,
-      execute: async ({ goalTitle, type, content, userId }) => {
+      execute: forCaller(built, async (userId, { goalTitle, type, content }) => {
         const userGoals = await hydrateUserGoals(userId);
         const goal = userGoals.find((g) => g.title.toLowerCase().includes(goalTitle.toLowerCase()));
         if (!goal) return `Couldn't find a goal matching "${goalTitle}".`;
@@ -492,7 +491,7 @@ export function createGoalManagementTools() {
         if (!added) return `Couldn't save that reflection. Want to try again?`;
         await persistGoalRecord(added.goal);
         return formatReflectionAdded(goal, type, content);
-      },
+      }),
     }),
   };
 }

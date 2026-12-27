@@ -1,5 +1,5 @@
 /**
- * Run the Musical You and Social routes as several "API instances": each
+ * Run the Musical You routes as several "API instances": each
  * instance is a fresh load of the route and service modules (vi.resetModules),
  * so nothing is shared between them except what the test mocks to be shared
  * (e.g. one fake Firestore). Mirrors Cloud Run running several API processes.
@@ -19,15 +19,13 @@ export type Handler = (
 
 export interface ApiInstance {
   musical: Handler;
-  social: Handler;
 }
 
 /** A fresh API process. */
 export async function startInstance(): Promise<ApiInstance> {
   vi.resetModules();
   const { handleMusicalYouRoutes } = await import('../../api/routes/musical-you-routes.js');
-  const { handleSocialRoutes } = await import('../../api/routes/social-routes.js');
-  return { musical: handleMusicalYouRoutes, social: handleSocialRoutes };
+  return { musical: handleMusicalYouRoutes };
 }
 
 /**

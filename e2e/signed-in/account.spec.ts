@@ -72,18 +72,27 @@ async function canSignIn(user: { email: string; password: string }): Promise<boo
   return res.ok;
 }
 
-async function deleteMyAccount(page: import('@playwright/test').Page, answer: 'accept' | 'dismiss') {
-  page.once('dialog', (d) => void (answer === 'accept' ? d.accept() : d.dismiss()));
+/** Asks to delete the account and answers in the app's own confirm; a browser dialog fails the test */
+async function deleteMyAccount(page: import('@playwright/test').Page, answer: 'delete' | 'keep') {
+  const browserDialogs: string[] = [];
+  page.on('dialog', (d) => {
+    browserDialogs.push(d.type());
+    void d.dismiss();
+  });
   await openSettingsMenu(page);
   await page.locator('.settings-menu [data-action="export"]').click();
   await page.getByRole('button', { name: /delete my account/i }).click();
+  expect(browserDialogs, 'a browser dialog opened instead of the app confirm').toEqual([]);
+  const confirm = page.getByRole('alertdialog');
+  await confirm.getByRole('button', { name: answer === 'delete' ? /^delete$/i : /^keep$/i }).click();
+  await expect(confirm, 'the confirm closes after the answer').toBeHidden();
 }
 
 test('Delete my account, cancelled, keeps the account', async ({ page }) => {
   const user = await createUser();
   await signIn(page, user);
   await expectHome(page);
-  await deleteMyAccount(page, 'dismiss');
+  await deleteMyAccount(page, 'keep');
   await page.waitForTimeout(1_500);
   expect(await canSignIn(user)).toBe(true);
   await page.reload();
@@ -98,7 +107,7 @@ test('Delete my account removes the account and leaves this browser signed out',
   await page.evaluate((v) => localStorage.setItem('ferni-milestones', v), theirs);
   const problems = watchProblems(page);
 
-  await deleteMyAccount(page, 'accept');
+  await deleteMyAccount(page, 'delete');
   await expect(page.locator(signInButtons).first(), 'back at the sign-in screen').toBeVisible({ timeout: 30_000 });
   expect(await canSignIn(user), 'the login itself is gone').toBe(false);
   // The app writes fresh defaults on load; what matters is that theirs are gone

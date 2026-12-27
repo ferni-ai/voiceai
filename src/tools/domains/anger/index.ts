@@ -22,7 +22,7 @@
 
 import { createDomainExport } from '../../registry/loader.js';
 import type { ToolDefinition, ToolContext, Tool } from '../../registry/types.js';
-import { llm } from '@livekit/agents';
+import { defineTool } from '../../ports/tool-factory.js';
 import { z } from 'zod';
 import { getLogger } from '../../../utils/safe-logger.js';
 import { getToolDescription } from '../../utils/tool-descriptions.js';
@@ -92,7 +92,7 @@ const understandAngerDef: ToolDefinition = {
   tags: ['anger', 'understanding', 'emotional-intelligence'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: getToolDescription('understandAnger'),
       parameters: z.object({
         currentAngerLevel: z.enum(['none', 'mild', 'moderate', 'high', 'intense']).optional(),
@@ -176,7 +176,7 @@ const angerInTheMomentDef: ToolDefinition = {
   tags: ['anger', 'immediate', 'de-escalation', 'crisis'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: getToolDescription('angerInTheMoment'),
       parameters: z.object({
         intensity: z.enum(['simmering', 'hot', 'boiling', 'about-to-explode']),
@@ -261,7 +261,7 @@ const expressAngerHealthilyDef: ToolDefinition = {
   tags: ['anger', 'expression', 'communication', 'healthy'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: getToolDescription('expressAngerHealthily'),
       parameters: z.object({
         targetPerson: z.string().optional().describe('Who you need to express anger to'),
@@ -334,7 +334,7 @@ const repairAfterAngerDef: ToolDefinition = {
   tags: ['anger', 'repair', 'apology', 'relationships'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: getToolDescription('repairAfterAnger'),
       parameters: z.object({
         whatHappened: z.string().describe('What you did or said'),
@@ -403,7 +403,7 @@ const identifyTriggersDef: ToolDefinition = {
   tags: ['anger', 'triggers', 'patterns', 'awareness'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: getToolDescription('identifyAngerTriggers'),
       parameters: z.object({
         recentExample: z.string().optional().describe('A recent time you got angry'),
@@ -485,7 +485,7 @@ const coolDownDef: ToolDefinition = {
   tags: ['anger', 'physical', 'regulation', 'techniques'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: getToolDescription('angerCoolDown'),
       parameters: z.object({
         available: z.enum(['private', 'public', 'car', 'work']).describe('Where are you right now'),
@@ -572,7 +572,7 @@ const assertNotAggressiveDef: ToolDefinition = {
   tags: ['anger', 'assertiveness', 'communication', 'boundaries'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: getToolDescription('assertNotAggressive'),
       parameters: z.object({
         situation: z.string().describe('The situation where you need to be assertive'),
@@ -641,7 +641,7 @@ const chronicAngerDef: ToolDefinition = {
   tags: ['anger', 'chronic', 'patterns', 'healing'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: getToolDescription('chronicAnger'),
       parameters: z.object({
         duration: z.string().optional().describe('How long have you been carrying this'),
@@ -716,7 +716,7 @@ const flagAngerPatternForMayaDef: ToolDefinition = {
   tags: ['cross-persona', 'anger', 'habits', 'maya'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: getToolDescription('flagAngerPatternForMaya'),
       parameters: z.object({
         pattern: z
@@ -771,7 +771,7 @@ const shareAngerInsightWithNayanDef: ToolDefinition = {
   tags: ['cross-persona', 'anger', 'wisdom', 'nayan'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: getToolDescription('shareAngerInsightWithNayan'),
       parameters: z.object({
         underlyingNeed: z.string().describe('What deeper need the anger is protecting'),

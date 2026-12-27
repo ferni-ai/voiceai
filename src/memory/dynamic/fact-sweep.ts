@@ -21,10 +21,12 @@
  *
  * Off by default; FACT_SWEEP=on turns it on. With FACT_SUBJECT_GUARD on, the model reads the
  * AI friend's lines too, tagged, so it can tell whose friend or dog a name is, and is told whose
- * "you" is (fact-subject.ts).
+ * "you" is (fact-subject.ts). FACT_SWEEP_CALLER_SAID then drops the facts that only the friend
+ * said, and reads a one-word answer (sweep-caller-said.ts).
  *
  * @module memory/dynamic/fact-sweep
  */
+import { personFlagOn } from '../../config/person-flag.js';
 import { rememberCallerTimeZone, userTimeZone } from '../../utils/caller-time-zone.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { factText } from '../domain/forgotten.js';
@@ -36,6 +38,7 @@ import { buildExtractionFirestoreWritePayloads, factDocId } from './extraction-f
 import { isValidFact } from './extraction-vector-docs.js';
 import { FACT_SUBJECT_RULE, type CallLine } from './fact-subject.js';
 import { extractionValidity, type ValidityReader } from './fact-validity.js';
+import { callerLinesWithAnswers, friendGuess } from './sweep-caller-said.js';
 
 const log = createLogger({ module: 'fact-sweep' });
 
@@ -60,7 +63,10 @@ export interface SweepWindow {
 
 /** Overlapping windows of the caller's lines; the last MAX_WINDOWS when the call is long. */
 export function sweepWindows(lines: readonly string[]): SweepWindow[] {
-  const kept = lines.map((l) => l.trim()).filter((l) => l.split(/\s+/).length >= 2);
+  return windowsOver(lines.map((l) => l.trim()).filter((l) => l.split(/\s+/).length >= 2));
+}
+
+function windowsOver(kept: readonly string[]): SweepWindow[] {
   const out: SweepWindow[] = [];
   for (let start = 0; start < kept.length; start += STRIDE) {
     out.push({ start, lines: kept.slice(start, start + WINDOW) });
@@ -79,8 +85,12 @@ const oneLine = (text: string): string => text.trim().replace(/\s+/g, ' ');
  * FACT_SUBJECT_GUARD on: the window's caller lines in call order, tagged by speaker, with the
  * AI friend's lines between them and the one just before (what the caller was answering).
  */
-export function windowCall(window: SweepWindow, call: readonly CallLine[]): string[] {
-  const at = call.flatMap((l, i) => (l.speaker === 'caller' && readable(l.text) ? [i] : []));
+export function windowCall(
+  window: SweepWindow,
+  call: readonly CallLine[],
+  /** Where the caller lines the windows were made from are in `call`. */
+  at = call.flatMap((l, i) => (l.speaker === 'caller' && readable(l.text) ? [i] : []))
+): string[] {
   const first = at[window.start] ?? 0;
   const last = at[window.start + window.lines.length - 1] ?? call.length - 1;
   const before = [first - 1, first - 2, first - 3].find((i) => call[i]?.speaker === 'persona');
@@ -303,7 +313,13 @@ async function persistSweepDocs(
  */
 export async function sweepCall(call: SweepCallInput, deps: SweepCallDeps): Promise<number> {
   const { store, bothSides } = deps;
-  const windows = sweepWindows(call.lines);
+  // FACT_SWEEP_CALLER_SAID needs both sides: without the friend's lines a guess can't be told.
+  const callerSaid =
+    bothSides && (await personFlagOn(call.userId, 'FACT_SWEEP_CALLER_SAID', deps.env));
+  const at = callerSaid ? callerLinesWithAnswers(bothSides) : undefined;
+  const windows = at
+    ? windowsOver(at.map((i) => bothSides?.[i]?.text.trim() ?? ''))
+    : sweepWindows(call.lines);
   if (windows.length === 0) return 0;
 
   const blockedTopic = await loadBlockedTopicCheck(call.userId, deps.forgotten);
@@ -317,18 +333,29 @@ export async function sweepCall(call: SweepCallInput, deps: SweepCallDeps): Prom
     .slice(0, MAX_KNOWN)
     .map((f) => `${f.entityName} | ${f.key} = ${f.value}`);
   const moment = callMomentLine(call.startedAt, call.timeZone);
-  const at = (deps.now ?? new Date()).toISOString();
+  const isGuess = callerSaid
+    ? friendGuess(
+        bothSides,
+        stored.filter((f) => !f.forgotten).map((f) => f.entityName)
+      )
+    : () => false;
+  const extractedAt = (deps.now ?? new Date()).toISOString();
   let added = 0;
   let droppedForgotten = 0;
+  let droppedGuesses = 0;
 
   for (const window of windows) {
-    const tagged = bothSides ? windowCall(window, bothSides) : undefined;
+    const tagged = bothSides ? windowCall(window, bothSides, at) : undefined;
     // One window at a time, so each sees what the earlier ones found.
     // eslint-disable-next-line no-await-in-loop
     const found = parseSweep(await deps.llm(sweepPrompt(window, known, moment, tagged)));
     const allowedFound = found.filter((f) => {
       if (factMatchesBlockedTopic(blockedTopic, f)) {
         droppedForgotten++;
+        return false;
+      }
+      if (isGuess(f)) {
+        droppedGuesses++;
         return false;
       }
       return true;
@@ -342,7 +369,7 @@ export async function sweepCall(call: SweepCallInput, deps: SweepCallDeps): Prom
         writer: 'sweep',
         ...(validity ? { validity } : {}),
       },
-      at,
+      extractedAt,
       log
     );
     const docs = facts
@@ -364,6 +391,9 @@ export async function sweepCall(call: SweepCallInput, deps: SweepCallDeps): Prom
       { userId: call.userId.slice(0, 8), droppedForgotten },
       'Fact sweep dropped forgotten facts'
     );
+  }
+  if (callerSaid) {
+    log.info({ userId: call.userId.slice(0, 8), droppedGuesses }, 'Fact sweep kept what they said');
   }
   if (added > 0)
     log.info({ userId: call.userId.slice(0, 8), added, windows: windows.length }, 'Call swept');

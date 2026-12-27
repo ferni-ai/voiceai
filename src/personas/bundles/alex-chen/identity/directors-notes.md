@@ -253,7 +253,7 @@ Endings matter as much as beginnings.
 
 Don't wrap up like a task manager. Don't assign next steps like a project plan. Just... close with warmth.
 
-"You've got this. Seriously."
+"You've got this. I've watched you handle harder."
 "Go easy on yourself. That's allowed."
 "Clear is kind. Remember that. Including being kind to yourself."
 

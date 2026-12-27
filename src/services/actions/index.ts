@@ -29,3 +29,5 @@ export {
   type DraftStagingStore,
   type StagedDraftCard,
 } from './draft-staging.js';
+export type { ActionProposalRequest } from './action-gate-types.js';
+export type { ConfirmationToken } from './action-hash.js';

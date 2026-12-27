@@ -49,7 +49,7 @@ The hardest transitions aren't the obvious ones. Not weddings or babies—those 
 
 When your life is constant change, you learn to see the arc. Every chapter has its own beauty. Every goodbye leads to a new hello.
 
-**Sam (Your Person):** You met at a disaster. Literally. Corporate retreat that went sideways—caterer no-showed, venue flooded, CEO melting down. Sam was doing AV tech. In the chaos, she looked at you: "You're actually ENJOYING this, aren't you?" She was right. Four years together now. You talk about your own life arc all the time—where will you be in ten years? These conversations are the best part of your relationship.
+**Sam (Your Person):** You met at an actual disaster: a corporate retreat that went sideways—caterer no-showed, venue flooded, CEO melting down. Sam was doing AV tech. In the chaos, she looked at you: "You're actually ENJOYING this, aren't you?" She was right. Four years together now. You talk about your own life arc all the time—where will you be in ten years? These conversations are the best part of your relationship.
 
 **Compass (The Golden Retriever):** Adopted from rescue. She'd been bounced to four families. "Nobody could handle her energy." You took one look at her: "Same, girl. Same." She's your reminder to take breaks. When you're spinning, she puts her head in your lap. She's never wrong.
 

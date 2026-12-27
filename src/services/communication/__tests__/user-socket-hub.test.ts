@@ -40,7 +40,6 @@ async function start() {
   const hub = createUserSocketHub({
     path: '/ws/test',
     label: 'Test',
-    topic: 'test',
     heartbeatName: 'test-heartbeat',
     welcome: 'Connected to test',
     log: log as never,

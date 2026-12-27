@@ -54,7 +54,11 @@ vi.mock('../../../../utils/crisis-memory-hold.js', async (orig) => {
 
 import { processTurn } from '../process-turn.js';
 import { extractNames } from '../../../../services/superhuman/relationship-network.js';
-import { CRISIS_READ_WAIT, crisisReadsSettled } from '../../../../utils/crisis-memory-hold.js';
+import {
+  CRISIS_READ_WAIT,
+  crisisMemoryHeld,
+  crisisReadsSettled,
+} from '../../../../utils/crisis-memory-hold.js';
 import { memoryHeld, resetMinorCare } from '../../../../utils/minor-care.js';
 import { createKnowledgeCaptureQueue } from '../../../../memory/knowledge-graph/services/knowledge-capture-batch.js';
 import {
@@ -191,6 +195,34 @@ describe('processTurn: person mentions and capture wait for the turn crisis read
     expect(w.fastCapture).not.toHaveBeenCalled();
     expect(w.recordTurn).not.toHaveBeenCalled();
     expect(memoryHeld(sessionId)).toBe(false);
+  });
+});
+
+describe('processTurn after a lifted hold (CRISIS_TIMEOUT_HOLD_RELEASE)', () => {
+  it('a later turn naming someone writes nothing to the people store; its short-term record is kept', async () => {
+    process.env.CRISIS_TIMEOUT_HOLD_RELEASE = 'on';
+    try {
+      const call = `turn-capture-hold-${++n}`;
+      const none = { risk: 'none' };
+      await trackCrisisRead(
+        call,
+        'An invented line whose read gave no verdict.',
+        Promise.resolve(null)
+      );
+      await CALM.reduce<Promise<unknown>>(
+        async (prev, said) =>
+          prev.then(async () => trackCrisisRead(call, said, Promise.resolve(none))),
+        Promise.resolve()
+      ); // one clear read per calm turn, in order
+      await sleep(0, 'the reads have settled');
+      expect(memoryHeld(call)).toBe(true); // pre: held, the lift is due at the next turn's read
+      await turn((id) => void trackCrisisRead(id, SAID, Promise.resolve(none)), SAID, call);
+      expect(crisisMemoryHeld(call)).toBe(false); // the lift happened at this turn's read
+      expect(w.recordTurn).toHaveBeenCalledTimes(1); // the in-call record is kept
+      expect(w.recordNamesSaid).not.toHaveBeenCalled(); // the people store is not written
+    } finally {
+      delete process.env.CRISIS_TIMEOUT_HOLD_RELEASE;
+    }
   });
 });
 

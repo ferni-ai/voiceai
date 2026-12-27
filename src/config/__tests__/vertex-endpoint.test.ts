@@ -19,7 +19,9 @@ import {
   vertexGenAIOptions,
   vertexHost,
 } from '../vertex-endpoint.js';
+import { vertexProject } from '../vertex-flag.js';
 import { buildCascadeLLMOptions } from '../../agents/model-provider/cartesia-cascade.js';
+import { buildNativeAudioModelOptions } from '../../agents/model-provider/gemini-native-audio.js';
 import { allowOutbound } from '../../tests/outbound-guard.js';
 
 allowOutbound(
@@ -77,6 +79,24 @@ describe('locations', () => {
   });
 });
 
+describe('vertexProject', () => {
+  it('sends Vertex to VERTEX_PROJECT when set, else GOOGLE_CLOUD_PROJECT', () => {
+    expect(vertexProject({ VERTEX_PROJECT: ' ferni-evals ', GOOGLE_CLOUD_PROJECT: 'p' })).toBe('ferni-evals'); // prettier-ignore
+    expect(vertexProject({ VERTEX_PROJECT: '  ', GOOGLE_CLOUD_PROJECT: 'p' })).toBe('p');
+    expect(vertexProject({ GOOGLE_CLOUD_PROJECT: 'p' })).toBe('p');
+    expect(vertexProject({})).toBeUndefined();
+  });
+
+  it('the cascade and the Live models follow it; NATIVE_AUDIO_PROJECT still wins', () => {
+    const env = { VERTEX_PROJECT: 'ferni-evals', GOOGLE_CLOUD_PROJECT: 'p' };
+    expect(buildCascadeLLMOptions(env).project).toBe('ferni-evals');
+    expect(buildCascadeLLMOptions({ GOOGLE_CLOUD_PROJECT: 'p' }).project).toBe('p');
+    expect(buildNativeAudioModelOptions(env, '').project).toBe('ferni-evals');
+    expect(buildNativeAudioModelOptions({ GOOGLE_CLOUD_PROJECT: 'p' }, '').project).toBe('p');
+    expect(buildNativeAudioModelOptions({ ...env, NATIVE_AUDIO_PROJECT: 'n' }, '').project).toBe('n'); // prettier-ignore
+  });
+});
+
 describe('@google/genai client host', () => {
   /** The base URL the SDK will send to (internal, but it is the thing under test). */
   const baseUrl = (ai: GoogleGenAI): string =>
@@ -91,11 +111,11 @@ describe('@google/genai client host', () => {
     );
   });
 
-  it('the SDK alone does not, which is why the host is pinned', () => {
+  it('the SDK alone now derives the same host, so the pin is belt and braces', () => {
     const bare = baseUrl(new GoogleGenAI({ vertexai: true, project: 'proj', location: 'us' }));
-    // @google/genai 1.34 builds a host that is not the multi-region's. If an upgrade
-    // changes this, the SDK derives `us` itself and the pin is belt and braces.
-    expect(bare).toBe('https://us-aiplatform.googleapis.com/');
+    // @google/genai 3.x maps the `us`/`eu` multi-regions to the rep host itself (1.34
+    // built `us-aiplatform`). If an upgrade drifts from this, the pin above still holds.
+    expect(bare).toBe('https://aiplatform.us.rep.googleapis.com/');
   });
 });
 
@@ -130,6 +150,27 @@ const files = sourceFiles(SRC)
 
 const VERTEX_CLIENT =
   /vertexai\s*[:=]\s*true|new GoogleGenAI\((?!\s*\{\s*apiKey)|aiplatform\.|new VertexAI\(/;
+
+/** Eval scripts that build their own Vertex clients; the sealed eval sets are skipped unread. */
+const SEALED = /(^|\/)(crisis-eval|voice-eval)(\/|$)|fixtures|heldout|held-out|blind|sealed|corpus/;
+function scriptSources(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    if (SEALED.test(relative(ROOT, path))) return [];
+    if (statSync(path).isDirectory()) {
+      return name === '__tests__' || name === 'node_modules' ? [] : scriptSources(path);
+    }
+    return /\.(ts|mts|js|mjs)$/.test(name) && !/\.test\.|\.d\.m?ts$/.test(name) ? [path] : [];
+  });
+}
+const scriptFiles = scriptSources(join(ROOT, 'scripts')).map((p) => ({
+  rel: relative(ROOT, p),
+  text: code(p),
+}));
+/** A line that takes the Vertex project from GOOGLE_CLOUD_PROJECT, or pins johnb-2025. */
+const READS_PROJECT =
+  /env(\.GOOGLE_CLOUD_PROJECT|\[['"]GOOGLE_CLOUD_PROJECT['"]\])|project:\s*['"]johnb-2025['"]/;
+const ROUTED = /VERTEX_PROJECT|vertexProject\(/;
 const USES_HELPER = /config\/vertex-endpoint\.js|\.\/vertex-endpoint\.js|vertexOptions\(/;
 
 /** Vertex clients that do not take the host from the helper, and why that is safe. */
@@ -175,6 +216,32 @@ describe('source scan', () => {
       .map((f) => f.rel)
       .filter((rel) => !(rel in VERTEX_EXEMPT));
     expect(bypass).toEqual([]);
+  });
+
+  it('every Vertex client takes its project from VERTEX_PROJECT first, line by line, in src/ and scripts/', () => {
+    // Per line, not per file: a file with one routed call site and one direct read passed a
+    // whole-file check (gemini-native-audio.ts, 2026-12-27). scripts/ too: local evals are what
+    // VERTEX_PROJECT exists for. The sealed eval folders are never read.
+    const direct = [...files, ...scriptFiles].flatMap((f) =>
+      VERTEX_CLIENT.test(f.text)
+        ? f.text
+            .split('\n')
+            .map((line, i) => ({ line, at: `${f.rel}:${i + 1}` }))
+            .filter(({ line }) => READS_PROJECT.test(line) && !ROUTED.test(line))
+            .map(({ at }) => at)
+        : []
+    );
+    expect(direct).toEqual([]);
+  });
+
+  it('the project scan flags a direct read and a pinned project, and passes a routed one', () => {
+    const flagged = (line: string) => READS_PROJECT.test(line) && !ROUTED.test(line);
+    expect(flagged('const project = process.env.GOOGLE_CLOUD_PROJECT;')).toBe(true);
+    expect(flagged("new GoogleGenAI({ vertexai: true, project: 'johnb-2025' })")).toBe(true);
+    expect(flagged('project: env.VERTEX_PROJECT?.trim() || env.GOOGLE_CLOUD_PROJECT,')).toBe(false);
+    expect(flagged('project: vertexProject(),')).toBe(false);
+    expect(scriptFiles.some((f) => f.rel === 'scripts/relationship-eval/arc.ts')).toBe(true);
+    expect(scriptFiles.some((f) => SEALED.test(f.rel))).toBe(false);
   });
 
   it('no new Gemini Developer API caller', () => {

@@ -33,6 +33,8 @@ const MODULE_INFO_SPY = loggerSpies.info;
 import { fakeFirestore } from '../../../services/stores/__tests__/fake-firestore.js';
 import { firestoreFactsBackfillPort } from '../../adapters/firestore/facts-backfill-store.js';
 import { toClaim } from '../../facts/fact.js';
+import { readCanonicalRecallFacts } from '../../recall/one-store-reader.js';
+import { recallForTurn } from '../../recall/session-recall.js';
 import { backfillUserFacts } from '../facts-backfill.js';
 
 const NOW = new Date('2026-12-09T12:00:00.000Z');
@@ -268,5 +270,99 @@ describe('a second backfill with ONE_STORE_FIDELITY on (verifier F1)', () => {
     expect(await backfilledTwice('caller_asserted', 'off')).toMatchObject({
       provenance: 'inferred',
     });
+  });
+});
+
+describe("the caller's own people who share a persona's name", () => {
+  const fact = (entityName: string, key: string, value: string) => ({ entityName, key, value, confidence: 0.9, extractedAt: VALID_AT, sessionId: 'call-1' }); // prettier-ignore
+
+  async function held(env: Record<string, string>) {
+    const uid = 'u-sam-namesakes';
+    const fake = fakeFirestore();
+    fake.docs.set(`bogle_users/${uid}`, { displayName: 'Sam Rivera' });
+    const docs = {
+      // Sam's aunt Maya, whose relation two extractions worded differently
+      auntIs: fact('User', 'aunt', 'Maya'),
+      auntIsToo: fact('Maya', 'niece_or_nephew', 'User'),
+      auntDoes: fact('Maya', 'hobby', 'restores canoes'),
+      // Nayan is only the persona, however an extractor filed him
+      personaIs: fact('Nayan', 'relationship', 'acquaintance of user'),
+      personaDoes: fact('Nayan', 'specialty', 'clock repair'),
+      ferniIs: fact('User', 'brother', 'Ferni'),
+      ferniDoes: fact('Ferni', 'hobby', 'fishing'),
+    };
+    for (const [id, d] of Object.entries(docs)) {
+      fake.docs.set(`bogle_users/${uid}/dynamic_facts/${id}`, d);
+    }
+    await backfillUserFacts(uid, firestoreFactsBackfillPort(fake.db), { now: NOW, env });
+    return [...fake.docs.entries()]
+      .filter(([p]) => p.startsWith(`bogle_users/${uid}/facts/`))
+      .map(([, d]) => String(d.value));
+  }
+
+  it("ONE_STORE_FIDELITY: keeps the aunt's facts, and still no persona's", async () => {
+    const values = await held({ ONE_STORE_FIDELITY: 'on' });
+    expect(values).toContain('hobby: restores canoes');
+    expect(values.join('\n')).not.toMatch(/clock repair|fishing/);
+  });
+
+  it('off: refused by name alone, as on main', async () => {
+    expect(await held({})).not.toContain('hobby: restores canoes');
+  });
+});
+
+describe('facts a newer one replaced', () => {
+  const uid = 'u-sam-history';
+  const old = { entityName: 'User', key: 'employer', value: 'Larkspur Labs', confidence: 0.9, extractedAt: '2024-02-02T12:00:00.000Z', sessionId: 'c1' }; // prettier-ignore
+  const now = { ...old, value: 'Juniper Health', extractedAt: '2024-05-20T12:00:00.000Z', sessionId: 'c2' }; // prettier-ignore
+
+  async function recalled(env: Record<string, string>, extra: Record<string, unknown> = {}) {
+    const fake = fakeFirestore();
+    fake.docs.set(`bogle_users/${uid}`, { displayName: 'Sam Rivera' });
+    fake.docs.set(`bogle_users/${uid}/dynamic_facts/a-new`, now);
+    fake.docs.set(`bogle_users/${uid}/dynamic_facts/b-old`, { ...old, supersededAt: now.extractedAt, ...extra }); // prettier-ignore
+    for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
+    await backfillUserFacts(uid, firestoreFactsBackfillPort(fake.db), { now: NOW });
+    const docs = [...fake.docs.entries()]
+      .filter(([p]) => p.startsWith(`bogle_users/${uid}/facts/`))
+      .map(([p, data]) => ({ id: p.split('/').pop()!, data }));
+    const { facts } = readCanonicalRecallFacts(docs, [], { nowMs: NOW.getTime() });
+    const ask = (q: string) => recallForTurn({ facts, followUps: [] }, q).map((f) => f.value);
+    vi.unstubAllEnvs();
+    return { past: ask('who was my employer before?'), present: ask('who is my employer?') };
+  }
+
+  it('ONE_STORE_FIDELITY: recalled when asked about the past, never as what is true now', async () => {
+    const { past, present } = await recalled({ ONE_STORE_FIDELITY: 'on' });
+    expect(past).toContain('Larkspur Labs');
+    expect(present).toEqual(['Juniper Health']);
+  });
+
+  it('an ended fact learned later than the current one never retires it', async () => {
+    const later = { extractedAt: '2024-05-25T12:00:00.000Z', supersededAt: '2024-05-26T12:00:00.000Z' }; // prettier-ignore
+    const { past, present } = await recalled({ ONE_STORE_FIDELITY: 'on' }, later);
+    expect(present).toEqual(['Juniper Health']);
+    expect(past).toContain('Larkspur Labs');
+  });
+
+  it('a fact the caller corrected is not kept, even as history', async () => {
+    const { past } = await recalled({ ONE_STORE_FIDELITY: 'on' }, { correctedAt: VALID_AT });
+    expect(past).toEqual(['Juniper Health']);
+  });
+
+  it.each<Record<string, string>>([{ ONE_STORE_FIDELITY: 'on' }, {}])(
+    'a fact the caller asked to forget is never copied (%o)',
+    async (env) => {
+      const { past, present } = await recalled(env, {
+        forgottenAt: VALID_AT,
+        supersededAt: undefined,
+      });
+      expect(past).toEqual(['Juniper Health']);
+      expect(present).toEqual(['Juniper Health']);
+    }
+  );
+
+  it('off: dropped, as on main', async () => {
+    expect((await recalled({})).past).toEqual(['Juniper Health']);
   });
 });
