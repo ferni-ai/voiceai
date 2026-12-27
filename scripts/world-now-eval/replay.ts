@@ -19,6 +19,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { parseArgs } from 'node:util';
+import { withBillingLabels } from '../lib/gemini-billing-labels.mjs';
 
 import { llm } from '@livekit/agents';
 
@@ -113,16 +114,18 @@ async function generate(
   system: string,
   contents: Content[]
 ): Promise<{ parts: Part[]; promptTokens: number; ms: number }> {
-  const body = JSON.stringify({
-    systemInstruction: { parts: [{ text: system }] },
-    contents,
-    tools: TOOLS,
-    generationConfig: {
-      temperature: 0.8,
-      maxOutputTokens: 400,
-      thinkingConfig: { thinkingLevel: 'MINIMAL' },
-    },
-  });
+  const body = JSON.stringify(
+    withBillingLabels({
+      systemInstruction: { parts: [{ text: system }] },
+      contents,
+      tools: TOOLS,
+      generationConfig: {
+        temperature: 0.8,
+        maxOutputTokens: 400,
+        thinkingConfig: { thinkingLevel: 'MINIMAL' },
+      },
+    })
+  );
   for (let attempt = 0; attempt < 5; attempt++) {
     const t0 = performance.now();
     const res = await fetch(vertex(MODEL), {
@@ -311,10 +314,12 @@ async function geminiJudge(r: Row): Promise<Record<string, unknown> | null> {
   const res = await fetch(vertex('gemini-3.5-flash'), {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ role: 'user', parts: [{ text: judgeInput(r) }] }],
-      generationConfig: { temperature: 0, responseMimeType: 'application/json' },
-    }),
+    body: JSON.stringify(
+      withBillingLabels({
+        contents: [{ role: 'user', parts: [{ text: judgeInput(r) }] }],
+        generationConfig: { temperature: 0, responseMimeType: 'application/json' },
+      })
+    ),
   }).catch(() => null);
   const json = (await res?.json().catch(() => null)) as {
     candidates?: Array<{ content?: { parts?: Part[] } }>;

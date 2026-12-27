@@ -10,7 +10,8 @@
  *   ferni_job  GEMINI_BILLING_JOB; else the Cloud Run service (K_SERVICE);
  *              `live_agent` in another deployed process; the entry file's name
  *              when run locally (voice-eval-judge); else `unlabelled`
- *   ferni_env  prod | dev | local
+ *   ferni_env  prod | dev | local; a local run may name itself with
+ *              GEMINI_BILLING_ENV (the eval gate sets `ci`), a deployed one cannot
  *
  * Only Vertex gets labels: @google/genai throws "labels parameter is not supported
  * in Gemini API" on the API-key path.
@@ -63,7 +64,16 @@ export function geminiBillingLabels(
   const ferniEnv = billingEnv(env);
   const fallback = env.K_SERVICE || (ferniEnv === 'local' ? jobFromEntry(entry) : 'live_agent');
   const job = sanitizeLabelValue(env.GEMINI_BILLING_JOB || fallback || '') || 'unlabelled';
-  return { ferni_job: job, ferni_env: ferniEnv };
+  return { ferni_job: job, ferni_env: localEnvName(env, ferniEnv) };
+}
+
+/**
+ * GEMINI_BILLING_ENV, sanitized, for a local run (`ci` for the eval gate, whose
+ * calls the export showed as `local`); prod and dev stay what billingEnv says.
+ */
+export function localEnvName(env: Env, ferniEnv: string): string {
+  if (ferniEnv !== 'local') return ferniEnv;
+  return sanitizeLabelValue(env.GEMINI_BILLING_ENV ?? '') || 'local';
 }
 
 /** `config` with `labels` added; labels the call already sets win. */
