@@ -280,7 +280,7 @@ export function isGeminiConfigured(): boolean {
 export function getGeminiConfigStatus(): string {
   if (USE_VERTEX_AI) {
     if (!VERTEX_PROJECT_ID) {
-      return 'Vertex AI enabled but GOOGLE_CLOUD_PROJECT not set';
+      return 'Vertex AI enabled but neither VERTEX_PROJECT nor GOOGLE_CLOUD_PROJECT is set';
     }
     return `Vertex AI (${VERTEX_PROJECT_ID} @ ${GEMINI_LOCATION})`;
   }

@@ -150,6 +150,27 @@ const files = sourceFiles(SRC)
 
 const VERTEX_CLIENT =
   /vertexai\s*[:=]\s*true|new GoogleGenAI\((?!\s*\{\s*apiKey)|aiplatform\.|new VertexAI\(/;
+
+/** Eval scripts that build their own Vertex clients; the sealed eval sets are skipped unread. */
+const SEALED = /(^|\/)(crisis-eval|voice-eval)(\/|$)|fixtures|heldout|held-out|blind|sealed|corpus/;
+function scriptSources(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    if (SEALED.test(relative(ROOT, path))) return [];
+    if (statSync(path).isDirectory()) {
+      return name === '__tests__' || name === 'node_modules' ? [] : scriptSources(path);
+    }
+    return /\.(ts|mts|js|mjs)$/.test(name) && !/\.test\.|\.d\.m?ts$/.test(name) ? [path] : [];
+  });
+}
+const scriptFiles = scriptSources(join(ROOT, 'scripts')).map((p) => ({
+  rel: relative(ROOT, p),
+  text: code(p),
+}));
+/** A line that takes the Vertex project from GOOGLE_CLOUD_PROJECT, or pins johnb-2025. */
+const READS_PROJECT =
+  /env(\.GOOGLE_CLOUD_PROJECT|\[['"]GOOGLE_CLOUD_PROJECT['"]\])|project:\s*['"]johnb-2025['"]/;
+const ROUTED = /VERTEX_PROJECT|vertexProject\(/;
 const USES_HELPER = /config\/vertex-endpoint\.js|\.\/vertex-endpoint\.js|vertexOptions\(/;
 
 /** Vertex clients that do not take the host from the helper, and why that is safe. */
@@ -197,12 +218,30 @@ describe('source scan', () => {
     expect(bypass).toEqual([]);
   });
 
-  it('every Vertex client takes its project from vertexProject(), so VERTEX_PROJECT reaches it', () => {
-    const direct = files
-      .filter((f) => VERTEX_CLIENT.test(f.text) && /GOOGLE_CLOUD_PROJECT/.test(f.text))
-      .filter((f) => !/vertexProject\(|VERTEX_PROJECT_ID/.test(f.text))
-      .map((f) => f.rel);
+  it('every Vertex client takes its project from VERTEX_PROJECT first, line by line, in src/ and scripts/', () => {
+    // Per line, not per file: a file with one routed call site and one direct read passed a
+    // whole-file check (gemini-native-audio.ts, 2026-12-27). scripts/ too: local evals are what
+    // VERTEX_PROJECT exists for. The sealed eval folders are never read.
+    const direct = [...files, ...scriptFiles].flatMap((f) =>
+      VERTEX_CLIENT.test(f.text)
+        ? f.text
+            .split('\n')
+            .map((line, i) => ({ line, at: `${f.rel}:${i + 1}` }))
+            .filter(({ line }) => READS_PROJECT.test(line) && !ROUTED.test(line))
+            .map(({ at }) => at)
+        : []
+    );
     expect(direct).toEqual([]);
+  });
+
+  it('the project scan flags a direct read and a pinned project, and passes a routed one', () => {
+    const flagged = (line: string) => READS_PROJECT.test(line) && !ROUTED.test(line);
+    expect(flagged('const project = process.env.GOOGLE_CLOUD_PROJECT;')).toBe(true);
+    expect(flagged("new GoogleGenAI({ vertexai: true, project: 'johnb-2025' })")).toBe(true);
+    expect(flagged('project: env.VERTEX_PROJECT?.trim() || env.GOOGLE_CLOUD_PROJECT,')).toBe(false);
+    expect(flagged('project: vertexProject(),')).toBe(false);
+    expect(scriptFiles.some((f) => f.rel === 'scripts/relationship-eval/arc.ts')).toBe(true);
+    expect(scriptFiles.some((f) => SEALED.test(f.rel))).toBe(false);
   });
 
   it('no new Gemini Developer API caller', () => {
