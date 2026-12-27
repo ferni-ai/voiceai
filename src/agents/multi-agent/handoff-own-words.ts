@@ -19,7 +19,6 @@ import { isHeavyMoment } from '../../speech/adaptive-ssml/index.js';
 import { characterOf, directLine, type Actor } from '../../speech/direction/index.js';
 import { teammateHeardAs } from '../../tools/handoff/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
-import { crisisVerdictPending } from '../safety/crisis-gate-signal.js';
 import { addedWords } from './arrival-grounding.js';
 import { familyDeparture, heavyHandoff, plainHandoff } from './family-table.js';
 import { personaFirstName, readConversation, type BriefTurn } from './handoff-brief.js';
@@ -79,8 +78,7 @@ interface OwnWordsOptions {
 function hardMoment(session: unknown, mood?: string): boolean {
   const said = callerTurns(readConversation(session, Infinity, Infinity).turns);
   return (
-    crisisVerdictPending(session as object) !== null ||
-    heavyHandoff(session, said, mood) !== undefined ||
+    heavyHandoff(session, said, mood, { orHeld: true }) !== undefined ||
     isHeavyMoment(said, { lookback: Infinity })
   );
 }
