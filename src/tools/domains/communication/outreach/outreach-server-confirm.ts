@@ -11,7 +11,7 @@
 
 import { getLogger } from '../../../../utils/safe-logger.js';
 import { isSyntheticUserId } from '../../../../utils/synthetic-user.js';
-import { isHeldOnCrisisCall } from './confirm-crisis-hold.js';
+import { isConfirmHeldReply } from './confirm-crisis-hold.js';
 import {
   dropConfirmThread,
   openConfirmThread,
@@ -108,7 +108,7 @@ export function settleThenSend(gate: ConfirmGate, session: object, entry: Sessio
     };
     void sendTaken(gate, entry, pending, server.send).then((result) => {
       // Held on this call: its own words, with no offer to try again on it.
-      if (isHeldOnCrisisCall(result)) entry.note?.(result);
+      if (isConfirmHeldReply(result)) entry.note?.(result);
       else if (outcomeOf(result) === 'failed') failed(result);
       else entry.note?.(resultNote(server.toolId, result));
     }, failed);
