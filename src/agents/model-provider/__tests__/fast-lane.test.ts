@@ -415,11 +415,12 @@ describe('a turn the handoff gate lets through stays on the main model (FAST_LAN
     const main = new FakeLLM('main');
     return { fast, main, router: new FastLaneLLM(fast, main, undefined, reader) };
   };
+  const sessionTools = llm.ToolContext.empty();
   /** Which model answered, given the session's tools. */
   const answeredBy = async (router: FastLaneLLM, chatCtx: llm.ChatContext) => {
     const stream = router.chat({
       chatCtx,
-      toolCtx: {} as llm.ToolContext,
+      toolCtx: sessionTools,
       connOptions: { maxRetry: 0, retryIntervalMs: 0, timeoutMs: 5000 },
     });
     let out = '';
@@ -481,18 +482,21 @@ describe('a turn the handoff gate lets through stays on the main model (FAST_LAN
       'no, not right now',
       'nah I just want to vent',
     ];
-    let wasFast = 0;
-    for (const offer of offers) {
-      for (const reply of replies) {
-        const chatCtx = chatAfter(offer, reply);
-        if (handoffConsent(chatCtx, 'Maya Santos') === 'none') continue;
-        if (routeOf(chatCtx).lane === 'fast') wasFast++;
-        const by = await answeredBy(routerWith(consentsToHandoff).router, chatCtx);
-        expect(by, `${offer} / ${reply}`).toBe('main');
-      }
-    }
+    const allowed = offers
+      .flatMap((offer) =>
+        replies.map((reply) => ({ offer, reply, chatCtx: chatAfter(offer, reply) }))
+      )
+      .filter(({ chatCtx }) => handoffConsent(chatCtx, 'Maya Santos') !== 'none');
+    const answers = await Promise.all(
+      allowed.map(({ chatCtx }) => answeredBy(routerWith(consentsToHandoff).router, chatCtx))
+    );
+    allowed.forEach(({ offer, reply }, i) =>
+      expect(answers[i], `${offer} / ${reply}`).toBe('main')
+    );
     // The grid holds turns the words-only router sends to the fast lane today.
-    expect(wasFast).toBeGreaterThanOrEqual(5);
+    expect(
+      allowed.filter(({ chatCtx }) => routeOf(chatCtx).lane === 'fast').length
+    ).toBeGreaterThanOrEqual(5);
   });
 
   it("R6: a crisis-guided turn's route is the crisis one, whatever the reader says", async () => {
