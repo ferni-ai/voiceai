@@ -126,6 +126,7 @@ describe('OPENER_GATE_TIC_WORDS: intensifiers at the start', () => {
     g.decide('Oh, okay.');
     expect(g.decide("Seriously, that's huge.")).toBe("That's huge.");
     expect(g.decide("Totally! I'd love that.")).toBe("I'd love that.");
+    expect(g.decide('Totally different thing.')).toBe('Totally different thing.');
     expect(words(await through(playful(), ["That's a big step. Seriously."]))).toBe(
       "That's a big step."
     );
@@ -185,6 +186,12 @@ describe('OPENER_GATE_TIC_WORDS: a last tic sentence', () => {
   it('C10: checks each sentence before the tail for safety wording, not the whole', async () => {
     const reply = "How are you feeling about it? That's a big step. Seriously.";
     for (const s of await said(reply)) expect(s).toBe(reply);
+  });
+
+  it('M3: keeps a last sentence that only holds a tic word, "I take that seriously."', async () => {
+    const reply = "That's a big step. I take that seriously.";
+    expect(words(await through(gate(), [reply]))).toBe(reply);
+    expect(words(await through(gate(), ways(reply)[1]))).toBe(reply);
   });
 
   it('C11: keeps a tail that goes on past the intensifier, however it arrives', async () => {
