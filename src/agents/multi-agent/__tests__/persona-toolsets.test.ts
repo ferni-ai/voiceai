@@ -13,7 +13,7 @@ import { personaToolsetsEnabled } from '../../../config/persona-toolsets-flag.js
 import { toolRegistry } from '../../../tools/registry/index.js';
 import { autoRegisterAllDomains, loadToolDomainsLazy } from '../../../tools/registry/loader.js';
 import { getAgentToolNames, updateAgentTools } from '../../shared/tool-updater.js';
-import { PERSONA_TOOL_PICKS } from '../persona-toolset-picks.js';
+import { FERNI_ASSISTANT_CORE_TOOLS, PERSONA_TOOL_PICKS } from '../persona-toolset-picks.js';
 import {
   PERSONA_CORE_TOOLS,
   PERSONA_TOOLSET_MAX,
@@ -234,6 +234,69 @@ describe('the pick lists', () => {
     expect(toolPicksFor('custom-agent-x')).toBe(PERSONA_TOOL_PICKS.ferni);
     expect(toolPicksFor('maya')).toBe(PERSONA_TOOL_PICKS['maya-santos']);
   });
+});
+
+describe('FERNI_ASSISTANT_CORE on (#3958)', () => {
+  const CORE = Object.keys(FERNI_ASSISTANT_CORE_TOOLS);
+  const CAP = PERSONA_TOOLSET_MAX - ADDED_AFTER.length;
+  /** maximalInput with only the first `handoffs` of the five handoff tools: smaller teams. */
+  const withTeam = (persona: string, handoffs: number) => {
+    const dropped = MAX_TEAM.slice(handoffs, 5);
+    return Object.fromEntries(
+      Object.entries(maximalInput(persona)).filter(([name]) => !dropped.includes(name))
+    );
+  };
+
+  it('off: Ferni holds none of the to-do, commitment or goal tools', () => {
+    expect(toolPicksFor('ferni')).toBe(PERSONA_TOOL_PICKS.ferni);
+    expect(offered('ferni').filter((n) => CORE.includes(n))).toEqual([]);
+  });
+
+  it('on: with the smallest team Ferni holds all six, inside the cap, safety set first', () => {
+    vi.stubEnv('FERNI_ASSISTANT_CORE', 'on');
+    const set = Object.keys(personaToolset(withTeam('ferni', 0), 'ferni'));
+    expect(set).toEqual(expect.arrayContaining(CORE));
+    expect(set.length).toBeLessThanOrEqual(CAP);
+    expect(set.slice(0, EXPECTED_SAFETY.length)).toEqual(EXPECTED_SAFETY);
+  });
+
+  it('on: at every team size the cap trims the rest of Ferni’s head before these', () => {
+    vi.stubEnv('FERNI_ASSISTANT_CORE', 'on');
+    const rest = PERSONA_TOOL_PICKS.ferni.head;
+    let capped = 0;
+    for (let handoffs = 0; handoffs <= 5; handoffs++) {
+      const set = Object.keys(personaToolset(withTeam('ferni', handoffs), 'ferni'));
+      expect(set.length, `${handoffs} handoffs`).toBeLessThanOrEqual(CAP);
+      if (set.length === CAP) capped += 1;
+      const held = CORE.filter((n) => set.includes(n));
+      // The core is held in its own priority order: only its tail is ever trimmed.
+      expect(held, `${handoffs} handoffs`).toEqual(CORE.slice(0, held.length));
+      if (rest.some((n) => set.includes(n))) {
+        expect(held, `${handoffs} handoffs`).toEqual(CORE);
+      }
+    }
+    expect(capped).toBeGreaterThan(0); // the cap is really reached
+    // A full team still keeps the first four: tasks and commitments.
+    const full = Object.keys(personaToolset(withTeam('ferni', 5), 'ferni'));
+    expect(full).toEqual(expect.arrayContaining(CORE.slice(0, 4)));
+  });
+
+  it('on: other personas keep their own picks', () => {
+    vi.stubEnv('FERNI_ASSISTANT_CORE', 'on');
+    for (const persona of Object.keys(PERSONA_TOOL_PICKS).filter((p) => p !== 'ferni')) {
+      expect(toolPicksFor(persona), persona).toBe(PERSONA_TOOL_PICKS[persona]);
+    }
+  });
+
+  it('on: every added tool is registered, in the domain the list gives', async () => {
+    vi.stubEnv('FERNI_ASSISTANT_CORE', 'on');
+    const domains = toolDomains(CORE, 'ferni');
+    expect(domains).toEqual(FERNI_ASSISTANT_CORE_TOOLS);
+    await loadToolDomainsLazy([...new Set(Object.values(domains))]);
+    // updateTask is registered only when TASK_EDITS is on as the domain loads (productivity/index.ts).
+    const built = CORE.filter((n) => n !== 'updateTask');
+    expect(built.filter((n) => registryDomain(n) !== domains[n])).toEqual([]);
+  }, 60_000);
 });
 
 describe('mid-call offers', () => {
