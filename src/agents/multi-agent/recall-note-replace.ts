@@ -15,7 +15,7 @@
  * @module agents/multi-agent/recall-note-replace
  */
 import { flagOn, type Env } from '../../config/env-flag.js';
-import { RECALL_RULE } from '../../memory/recall/session-recall.js';
+import { RECALL_RULE } from '../../memory/index.js';
 import {
   memoryFreeText,
   WITHOUT_RECALLED_MEMORY,
@@ -29,11 +29,11 @@ export const recallNoteReplaceOn = (env: Env = process.env): boolean =>
 export const GENERAL_NOTE_ID_PREFIX = `${RECALL_NOTE_ID_PREFIX}general_`;
 
 /** At most this much of the earlier notes rides along (about 300 tokens). */
-export const MAX_CARRIED_CHARS = 1200;
+const MAX_CARRIED_CHARS = 1200;
 /** The caller and Ferni turns read for "still being talked about". */
 const RECENT_TURNS = 6;
 
-export const CARRIED_HEADER = 'Still on the table from earlier in this call:';
+const CARRIED_HEADER = 'Still on the table from earlier in this call:';
 
 /** A chat item as far as this module reads it. */
 export interface ReplaceItem {

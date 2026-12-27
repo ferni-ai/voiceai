@@ -12,12 +12,7 @@ vi.mock('../../../utils/firestore-utils.js', () => ({ getFirestoreDb: () => null
 import { sendRecall } from '../../personas/context-packet/turn-packet.js';
 import { RECALL_RULE } from '../../../memory/recall/session-recall.js';
 import { WITHOUT_RECALLED_MEMORY } from '../../processors/turn-processor/crisis-memory-recall.js';
-import {
-  CARRIED_HEADER,
-  GENERAL_NOTE_ID_PREFIX,
-  MAX_CARRIED_CHARS,
-  replaceGeneralNote,
-} from '../recall-note-replace.js';
+import { GENERAL_NOTE_ID_PREFIX, replaceGeneralNote } from '../recall-note-replace.js';
 import { RECALL_NOTE_ID_PREFIX } from '../turn-context-header.js';
 import type { RecallAgent } from '../recall-note.js';
 
@@ -42,6 +37,10 @@ function liveAgent(system = 'You are Ferni.') {
     ctx.items.filter((i) => i.id.startsWith(RECALL_NOTE_ID_PREFIX)) as llm.ChatMessage[];
   return { agent: agent as unknown as RecallAgent, say, notes, items: () => ctx.items };
 }
+
+/** The carried block's header and budget (recall-note-replace.ts), pinned here. */
+const CARRIED_HEADER = 'Still on the table from earlier in this call:';
+const MAX_CARRIED_CHARS = 1200;
 
 const noSelf = { takeSelfNote: () => ({ note: null, crisis: false }), lastPick: () => null };
 const session = {};
