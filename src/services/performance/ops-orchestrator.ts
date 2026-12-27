@@ -21,6 +21,7 @@ import { registerInterval, clearNamedInterval } from '../../utils/interval-manag
 import { SlackNotificationService } from '../slack-notifications.js';
 import { cleanForFirestore } from '../../utils/firestore-utils.js';
 import { checkProviderStatuses, describeProviderIssue, healthServices } from './provider-status.js';
+import { healthSource, servicesToAlert } from './health-alert-streak.js';
 
 const log = createLogger({ module: 'OpsOrchestrator' });
 
@@ -258,7 +259,7 @@ async function checkServiceHealth(): Promise<void> {
 
   for (const service of services) {
     try {
-      const result = await monitors.checkServiceHealth(service);
+      const result = await monitors.checkServiceHealth(service, healthSource());
       if (result) {
         // Health check result has 'healthy' boolean, not 'status'
         const isHealthy =
@@ -299,10 +300,9 @@ async function checkServiceHealth(): Promise<void> {
 
   state.metrics.servicesDown = unhealthyServices;
 
-  // Alert on unhealthy services
-  if (unhealthyServices.length > 0) {
-    const critical = unhealthyServices.filter((s) => healthServices().includes(s));
-
+  const alerting = servicesToAlert(unhealthyServices, monitors);
+  if (alerting.length > 0) {
+    const critical = alerting.filter((s) => healthServices().includes(s));
     if (critical.length > 0) {
       await sendAlert({
         severity: 'critical',
@@ -314,7 +314,7 @@ async function checkServiceHealth(): Promise<void> {
       await sendAlert({
         severity: 'warning',
         title: 'Services Degraded',
-        message: `Services unhealthy: ${unhealthyServices.join(', ')}`,
+        message: `Services unhealthy: ${alerting.join(', ')}`,
         details: { unhealthyServices, results },
       });
     }
