@@ -4,7 +4,9 @@
  * says something the caller never said. A hard moment keeps its fixed line, no model asked.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
+// eslint-disable-next-line no-restricted-imports -- ESM NodeNext has no path aliases
 import { HANDOFF_BANTER } from '../../../services/team-engagement/banter.js';
+import { noteCrisisVerdictPending } from '../../safety/crisis-gate-signal.js';
 import { plainHandoff } from '../family-table.js';
 import { handoverLine } from '../handoff-own-words.js';
 
@@ -86,7 +88,7 @@ describe('HANDOFF_OWN_WORDS', () => {
   it.each([
     ['a hard mood', ASK, 'grief'],
     ['hard news', 'My dad died last night. Is Peter around?', undefined],
-    ['hard news late in a long turn', `${ASK} `.repeat(8) + 'My dad died last night.', undefined],
+    ['hard news late in a long turn', `${`${ASK} `.repeat(8)}My dad died last night.`, undefined],
   ])('on: %s keeps the fixed line and never asks a model', async (_why, words, userEmotion) => {
     const actor = vi.fn(async () => "Here's Peter.");
     const request = { targetPersonaId: 'peter-john', userEmotion };
@@ -107,6 +109,38 @@ describe('HANDOFF_OWN_WORDS', () => {
       actor,
     });
     expect(line).toBe(plainHandoff('peter-john'));
+  });
+
+  it('on: a reply held for a crisis read keeps the fixed line and never asks a model', async () => {
+    const agent = call(ASK);
+    noteCrisisVerdictPending(agent.session, new Promise(() => {}));
+    const actor = vi.fn(async () => "Here's Peter.");
+    const request = { targetPersonaId: 'peter-john' };
+    const line = await handoverLine(agent, request, 'call', { env: ON, actor });
+    expect(line).toBe(plainHandoff('peter-john'));
+    expect(actor).not.toHaveBeenCalled();
+  });
+
+  it('on: a crisis read that starts while the line is written keeps the fixed line', async () => {
+    const agent = call(ASK);
+    const actor = async (): Promise<string> => {
+      noteCrisisVerdictPending(agent.session, new Promise(() => {}));
+      return "Here's Peter.";
+    };
+    const request = { targetPersonaId: 'peter-john' };
+    const line = await handoverLine(agent, request, 'call', { env: ON, actor });
+    expect(line).toBe(plainHandoff('peter-john'));
+  });
+
+  it('on: once the read comes back clear, the written line is said', async () => {
+    const agent = call(ASK);
+    noteCrisisVerdictPending(agent.session, Promise.resolve());
+    await new Promise((r) => {
+      setTimeout(r, 0);
+    });
+    const actor = async (): Promise<string> => "Here's Peter.";
+    const request = { targetPersonaId: 'peter-john' };
+    expect(await handoverLine(agent, request, 'call', { env: ON, actor })).toBe("Here's Peter.");
   });
 
   it('on: hard news from earlier in the call keeps the fixed line', async () => {

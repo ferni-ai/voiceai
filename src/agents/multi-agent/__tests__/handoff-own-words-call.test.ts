@@ -4,6 +4,7 @@
  * being written. Flag off, both say a stock line and no model is asked.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+// eslint-disable-next-line no-restricted-imports -- ESM NodeNext has no path aliases
 import { HANDOFF_BANTER } from '../../../services/team-engagement/banter.js';
 import { registerEarlyGoodbye, sayGoodbyeEarly } from '../../../tools/handoff/early-goodbye.js';
 import { earlyGoodbyeCall } from '../early-goodbye-call.js';
@@ -23,16 +24,20 @@ const WRITTEN = "Okay, here's Peter.";
 const says = new Map<string, ReturnType<typeof vi.fn>>();
 let unregister = (): void => undefined;
 
-function config() {
+type Config = Parameters<typeof createAgentOrchestrator>[0];
+type PersonaAgent = Awaited<ReturnType<Config['createPersonaAgent']>>;
+const unused: object = {};
+
+function config(): Config {
   return {
-    ctx: {} as never,
-    room: {} as never,
-    userParticipant: {} as never,
+    ctx: unused as Config['ctx'],
+    room: unused as Config['room'],
+    userParticipant: unused as Config['userParticipant'],
     sessionId: SESSION,
     createPersonaAgent: vi.fn(async (personaId: string) => {
       const say = vi.fn();
       says.set(personaId, say);
-      return {
+      const agent: object = {
         id: `${personaId}-agent`,
         personaId,
         isActive: false,
@@ -41,7 +46,8 @@ function config() {
         say,
         setMuted: vi.fn(),
         interrupt: vi.fn(),
-      } as never;
+      };
+      return agent as PersonaAgent;
     }),
   };
 }
