@@ -382,26 +382,32 @@ describe('GOAL_TOOL_ACTIONS on: a call nothing personal is kept from', () => {
     expect(savedGoal().progressPercent).toBe(0);
   });
 
-  it.each([
-    ['crisis risk', (id: string) => held.risk.add(id)],
-    ['a care hold', (id: string) => held.calls.add(id)],
-  ])(
-    'a tool built with no session reads %s on the live call it runs in',
-    async (_label, holdIt) => {
-      const tools = await registered(undefined);
-      const { noteLiveSession } = await import('../../../registry/live-session.js');
-      const session = {};
-      const release = noteLiveSession(session, 'session-live-6333');
-      holdIt('session-live-6333');
-      const live = { ctx: { userData: { userId: USER }, session } };
+  /** manageGoal create, the tool built with no session, with `holdIt` on the live call it runs in. */
+  async function createOnLiveCall(holdIt: (id: string) => void): Promise<string> {
+    const tools = await registered(undefined);
+    const { noteLiveSession } = await import('../../../registry/live-session.js');
+    const session = {};
+    const release = noteLiveSession(session, 'session-live-6333');
+    holdIt('session-live-6333');
+    const live = { ctx: { userData: { userId: USER }, session } };
+    const reply = await tools.manageGoal.execute({ action: 'create', ...PAINT }, live as never);
+    release();
+    return String(reply);
+  }
 
-      const reply = await tools.manageGoal.execute({ action: 'create', ...PAINT }, live as never);
+  it('crisis risk on the live call, tool built with no session: nothing is stored, no crisis words', async () => {
+    const reply = await createOnLiveCall((id) => held.risk.add(id));
+    expect(reply.startsWith('Not saved: nothing personal')).toBe(true);
+    expect(reply).not.toMatch(/crisis|988|risk|hold/i);
+    expect(mockStore.saveGoal).not.toHaveBeenCalled();
+  });
 
-      release();
-      expect(String(reply).startsWith('Not saved: nothing personal')).toBe(true);
-      expect(mockStore.saveGoal).not.toHaveBeenCalled();
-    }
-  );
+  it('a care hold on the live call, tool built with no session: nothing is stored, no crisis words', async () => {
+    const reply = await createOnLiveCall((id) => held.calls.add(id));
+    expect(reply.startsWith('Not saved: nothing personal')).toBe(true);
+    expect(reply).not.toMatch(/crisis|988|risk|hold/i);
+    expect(mockStore.saveGoal).not.toHaveBeenCalled();
+  });
 
   it('reading still works on a held call', async () => {
     const tools = await registered();
