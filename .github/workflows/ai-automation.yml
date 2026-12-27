@@ -27,7 +27,8 @@ name: AI Automation Suite
 on:
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened]
+    # ready_for_review and labeled: the AI review runs once per PR (see its job)
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
     # Not a required check: reviews code, so a docs-only PR has nothing for it
     paths:
       - 'src/**'
@@ -79,7 +80,8 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # A label event runs only the AI review; it must not cancel a push's run.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'labeled' }}
 
 jobs:
   # ============================================================================
@@ -89,9 +91,14 @@ jobs:
   pr-ai-review:
     name: 🤖 AI Code Review
     # Every PR, whatever OPTIONAL_CI says: docs/agent/operating-model.md promises
-    # each PR this review, and it is one hosted job and a few LLM calls, so it
-    # takes nothing from the merge queue's runners (#1366).
-    if: ${{ github.event_name == 'pull_request' }}
+    # each PR this review, and it takes nothing from the merge queue's runners
+    # (#1366). Once per PR, not on every push: it was ~$110/month of Gemini API
+    # (144 runs a week, 2026-12). It runs when a ready PR opens or reopens, when a
+    # draft is marked ready, and again whenever someone adds the `ai-review` label.
+    if: >-
+      ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && (
+        contains(fromJSON('["opened","reopened","ready_for_review"]'), github.event.action) ||
+        (github.event.action == 'labeled' && github.event.label.name == 'ai-review')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -153,7 +160,7 @@ jobs:
 
   pr-api-diff:
     name: 📡 API Contract Check
-    if: ${{ vars.OPTIONAL_CI != 'off' && (github.event_name == 'pull_request') }}
+    if: ${{ vars.OPTIONAL_CI != 'off' && github.event_name == 'pull_request' && github.event.action != 'labeled' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # The repo's default token is read-only; this job's PR comment step needs write.
@@ -204,7 +211,7 @@ jobs:
 
   pr-bundle-check:
     name: 📦 Bundle Size Check
-    if: ${{ vars.OPTIONAL_CI != 'off' && (github.event_name == 'pull_request') }}
+    if: ${{ vars.OPTIONAL_CI != 'off' && github.event_name == 'pull_request' && github.event.action != 'labeled' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # Read-only: the ratchet reports to the job summary, not a PR comment.
@@ -238,7 +245,7 @@ jobs:
 
   pr-brand-check:
     name: ✍️ Brand Voice Check
-    if: ${{ vars.OPTIONAL_CI != 'off' && (github.event_name == 'pull_request') }}
+    if: ${{ vars.OPTIONAL_CI != 'off' && github.event_name == 'pull_request' && github.event.action != 'labeled' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
