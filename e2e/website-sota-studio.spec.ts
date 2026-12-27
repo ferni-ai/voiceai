@@ -75,12 +75,36 @@ test.describe('ferni.ai SOTA studio, platforms, memory control & locales', () =>
   test('a bare click before any input loads the studio script and plays once', async ({ context, page }) => {
     await keepOffProdApi(context);
     const bodies = await stubTts(context, 503);
+    // Only the click may load the script. The loader's section observer never reports here, and
+    // any pointer, key or touch input the browser sends on its own is recorded, so a red precondition
+    // names the trigger instead of leaving it to guesswork.
+    await page.addInitScript(() => {
+      const w = window as unknown as { IntersectionObserver: unknown; __loaderInputs: string[] };
+      w.IntersectionObserver = class {
+        observe(): void {}
+        unobserve(): void {}
+        disconnect(): void {}
+        takeRecords(): [] {
+          return [];
+        }
+      };
+      w.__loaderInputs = [];
+      for (const type of ['pointermove', 'pointerdown', 'keydown', 'touchstart']) {
+        window.addEventListener(type, () => w.__loaderInputs.push(type), true);
+      }
+    });
     const scriptRequests: string[] = [];
     page.on('request', (request) => {
       if (request.url().includes('/js/sota-showcase.js')) scriptRequests.push(request.url());
     });
     await page.goto(`${SITE}/`, { waitUntil: 'load' });
-    expect(scriptRequests).toHaveLength(0);
+    const inputs = await page.evaluate(
+      () => (window as unknown as { __loaderInputs: string[] }).__loaderInputs
+    );
+    expect(
+      scriptRequests,
+      `script requested before the click; inputs seen: ${inputs.join(', ') || 'none'}`
+    ).toHaveLength(0);
 
     // A click event with no pointer, key or touch input first, as a screen reader can send.
     const btn = page.locator('[data-voice-audition="maya"]');
