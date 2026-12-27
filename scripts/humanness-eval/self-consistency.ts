@@ -23,6 +23,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
+import { withBillingLabels } from '../lib/gemini-billing-labels.mjs';
 
 import { initializeLogger, llm } from '@livekit/agents';
 
@@ -48,7 +49,7 @@ for (const kv of values.set ?? []) {
   process.env[k] = v;
 }
 
-const project = process.env.GOOGLE_CLOUD_PROJECT;
+const project = process.env.VERTEX_PROJECT?.trim() || process.env.GOOGLE_CLOUD_PROJECT;
 if (!project) throw new Error('Set GOOGLE_CLOUD_PROJECT');
 const MODEL = process.env.CASCADE_LLM_MODEL ?? 'gemini-3.5-flash';
 const url = `https://aiplatform.googleapis.com/v1/projects/${project}/locations/global/publishers/google/models/${MODEL}:generateContent`;
@@ -132,15 +133,17 @@ const CALLS = (c: Caller): Line[][] => [
 ];
 
 async function generate(system: string[], contents: unknown): Promise<string> {
-  const body = JSON.stringify({
-    systemInstruction: { parts: system.map((text) => ({ text })) },
-    contents,
-    generationConfig: {
-      temperature: 0.8,
-      maxOutputTokens: 400,
-      thinkingConfig: { thinkingLevel: 'MINIMAL' },
-    },
-  });
+  const body = JSON.stringify(
+    withBillingLabels({
+      systemInstruction: { parts: system.map((text) => ({ text })) },
+      contents,
+      generationConfig: {
+        temperature: 0.8,
+        maxOutputTokens: 400,
+        thinkingConfig: { thinkingLevel: 'MINIMAL' },
+      },
+    })
+  );
   for (let attempt = 0; attempt < 5; attempt++) {
     const res = await fetch(url, {
       method: 'POST',

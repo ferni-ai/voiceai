@@ -59,7 +59,7 @@ import type {
   PromptModuleConfig,
 } from './types.js';
 import { getContextualTemperature, TEMPERATURE_DEFAULTS } from './types.js';
-import { useVertexAI } from '../../config/vertex-flag.js';
+import { useVertexAI, vertexProject } from '../../config/vertex-flag.js';
 
 const log = createLogger({ module: 'GeminiLiveProvider' });
 
@@ -327,7 +327,7 @@ export class GeminiLiveProvider implements ModelProvider {
       log.debug({ temperature }, '🌡️ Lowered temperature (tool call expected)');
     }
 
-    const gcpProject = process.env.GOOGLE_CLOUD_PROJECT;
+    const gcpProject = vertexProject();
     const gcpLocation = process.env.GOOGLE_CLOUD_LOCATION || 'us-central1';
 
     const modelOptions: Record<string, unknown> = {

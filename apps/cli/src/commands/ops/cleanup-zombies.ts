@@ -5,7 +5,7 @@
  * PROBLEM: Old Cloud Run revisions with min-instances>0 keep running even with 0% HTTP traffic.
  * For voice agents using LiveKit, these "zombies" register with LiveKit on startup but have
  * stale WebSocket connections. LiveKit dispatches jobs to ALL registered workers (including zombies),
- * causing failures like "runner initialization timed out" and "assignment for job timed out".
+ * causing failures like "runner initialization timed out" and "job assignment timed out".
  * 
  * SOLUTION: This tool detects and removes zombie revisions, ensuring only the active revision
  * is running and can receive LiveKit job dispatches.
@@ -250,7 +250,7 @@ ${colors.bold}Problem:${colors.reset}
   For voice agents, these "zombies" register with LiveKit but have stale connections.
   LiveKit dispatches jobs to ALL workers, including zombies, causing failures:
   - "runner initialization timed out"
-  - "assignment for job timed out"
+  - "job assignment timed out" (agents <=1.11: "assignment for job timed out")
   - "LiveKit worker connection is dead"
 
 ${colors.bold}Usage:${colors.reset}

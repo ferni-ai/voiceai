@@ -15,6 +15,7 @@
  */
 
 import { getExtractionModel, vertexOptions } from '../../config/gemini-config.js';
+import { vertexProject } from '../../config/vertex-flag.js';
 import { chargeAudioBudget } from './transcribe-budget.js';
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { minimalThinkingFor } from '../../config/thinking-defaults.js';
@@ -79,10 +80,7 @@ async function getClient(): Promise<AudioClient> {
   client ??= import('@google-cloud/vertexai')
     .then(({ VertexAI }) => {
       const project =
-        process.env.GOOGLE_CLOUD_PROJECT ||
-        process.env.GCLOUD_PROJECT ||
-        process.env.GCP_PROJECT_ID ||
-        'johnb-2025';
+        vertexProject() || process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT_ID || 'johnb-2025';
       const options = vertexOptions(project, process.env.VERTEX_AI_LOCATION || undefined);
       return new VertexAI(options) as unknown as AudioClient;
     })

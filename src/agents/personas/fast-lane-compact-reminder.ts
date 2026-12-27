@@ -10,6 +10,7 @@
  * - Keeps high-signal persona, voice cadence, human delight, time, and attunement notes
  * - Drops verbose boilerplate (team directory essays, first-call encyclopedias, stale beats)
  * - `FAST_LANE_KEEP_STYLE=on` keeps the style note's essentials (fast-lane-style-brief.ts)
+ * - `CASUAL_DEPTH=on` sends its own note in place of the style note, on top of the cap (casual-depth-note.ts)
  * - Caps total reminder length to `MAX_FAST_REMINDER_CHARS` (1,100 chars ~ 275 tokens)
  * - Preserves 100% of Vertex explicit context cache (`instructions` + `tools`) and fails
  *   closed (returns full reminder untouched) on any crisis, held, tool, or complex turn.
@@ -18,11 +19,17 @@
  */
 
 import { flagOn, type Env } from '../../config/env-flag.js';
-import { chitChat, fastLaneZeroToolsEnabled, routeOf } from '../model-provider/fast-lane.js';
+import {
+  casualDepthOn,
+  chitChat,
+  fastLaneZeroToolsEnabled,
+  routeOf,
+} from '../model-provider/fast-lane.js';
 import { TURN_CONTEXT_SAFETY } from '../multi-agent/pushed-notes.js';
 import { TURN_CONTEXT_HEADER } from '../multi-agent/turn-context-header.js';
 import { contextPacketEnabled } from '../../config/context-packet-flag.js';
 import type { ToldNoteState } from '../shared/prompt-sections.js';
+import { casualDepthNote } from './casual-depth-note.js';
 import { fastLaneKeepStyleOn, styleBrief } from './fast-lane-style-brief.js';
 import { noteToldNote } from './turn-notes-guarded.js';
 
@@ -132,8 +139,16 @@ function classifyNotes(notes: readonly string[], keepTold: boolean): NoteClasses
   return { told, elastic, priority, secondary };
 }
 
-function selectCompactNotes(turnNotes: readonly string[], env: Env): string[] {
-  const brief = briefOf(turnNotes, env);
+/** CASUAL_DEPTH=on: its note, in place of the style note's essentials. */
+function depthOf({ turnNotes, words, session }: CompactParams, env: Env): string | null {
+  if (!casualDepthOn(env) || !turnNotes.some((n) => styleBrief(n) !== null)) return null;
+  return casualDepthNote(words, turnNotes, session);
+}
+
+function selectCompactNotes(params: CompactParams, env: Env): string[] {
+  const { turnNotes } = params;
+  const depth = depthOf(params, env);
+  const brief = depth ?? briefOf(turnNotes, env);
   // The style note itself never competes for room when its brief is sent.
   const notes = brief ? turnNotes.filter((n) => styleBrief(n) === null) : turnNotes;
   // TOLD_NOTE_SURVIVES_COMPACT=on: the told note is kept, cut to fit (trimToldNote).
@@ -142,7 +157,8 @@ function selectCompactNotes(turnNotes: readonly string[], env: Env): string[] {
   // Its room is held first, so no other note can push it out; it is sent after the priority notes.
   const toldNote = told === undefined ? undefined : trimToldNote(told, MAX_TOLD_NOTE_CHARS);
   const kept: string[] = [];
-  let chars = (brief ? brief.length + 1 : 0) + (toldNote ? toldNote.length + 1 : 0);
+  // The depth note goes on top of the cap, so it never costs another note its place.
+  let chars = (brief && !depth ? brief.length + 1 : 0) + (toldNote ? toldNote.length + 1 : 0);
   const add = (note: string): void => {
     const sep = kept.length > 0 ? 1 : 0;
     if (chars + sep + note.length > MAX_FAST_REMINDER_CHARS) return;
@@ -152,6 +168,10 @@ function selectCompactNotes(turnNotes: readonly string[], env: Env): string[] {
   [...elastic, ...priority].forEach(add);
   if (toldNote) kept.push(toldNote);
   secondary.forEach(add);
+  // Nothing fits: the start of the notes goes along, as it does without the depth note.
+  if (depth && kept.length === 0) {
+    kept.push(...[notes.join('\n').slice(0, MAX_FAST_REMINDER_CHARS)].filter(Boolean));
+  }
   return brief ? [...kept, brief] : kept;
 }
 
@@ -161,7 +181,7 @@ interface CompactParams {
   readonly fullJoined: string;
   readonly held: boolean;
   readonly env?: Env;
-  /** Its TURN_RECEIPT is told what became of the told note (turn-receipt-session.ts). */
+  /** Told what became of the told note (turn-receipt-session.ts); read for a hard call. */
   readonly session?: object;
 }
 
@@ -188,7 +208,7 @@ function compacted(params: CompactParams): string {
   if (!words.trim() || !chitChat(words) || turnNotes.some((n) => GUARD_NOTE_RE.test(n))) {
     return fullJoined;
   }
-  const kept = selectCompactNotes(turnNotes, env);
+  const kept = selectCompactNotes(params, env);
   return kept.length > 0 ? kept.join(' ') : fullJoined.slice(0, MAX_FAST_REMINDER_CHARS);
 }
 

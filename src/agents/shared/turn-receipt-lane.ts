@@ -21,6 +21,7 @@ import { FLAG_MANIFEST } from '../../config/flag-manifest.js';
 import { crisisReadsSettled } from '../../utils/crisis-memory-hold.js';
 import { ageSignal, writeHeld } from '../../utils/minor-care.js';
 import {
+  casualDepthOn,
   fastLaneEnabled,
   routeOf,
   type LaneRoute,
@@ -88,13 +89,17 @@ function shadowMode(env: Env): 'off' | 'decision' | 'sample' {
   return mode === 'decision' || mode === 'sample' ? mode : 'off';
 }
 
+/** CASUAL_DEPTH=on: the main model answers casual turns too; the reason stays 'chat'. */
+const answeredBy = (route: LaneRoute, env: Env): LaneRoute =>
+  casualDepthOn(env) ? { ...route, lane: 'main' } : route;
+
 /** The receipt's lane and laneShadow for this request of this call. */
 export function laneFields(
   request: RoutedRequest,
   call: LaneCall,
   env: Env = process.env
 ): { lane: LaneRoute | null; laneShadow: LaneShadow | null } {
-  if (fastLaneEnabled(env)) return { lane: routeOf(request), laneShadow: null };
+  if (fastLaneEnabled(env)) return { lane: answeredBy(routeOf(request), env), laneShadow: null };
   if (shadowMode(env) === 'off') return { lane: null, laneShadow: null };
   const route = routeOf(request);
   return { lane: null, laneShadow: shadowQuiet(call, route, env) ? null : route };

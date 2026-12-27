@@ -27,4 +27,11 @@ export const EXPRESSION_COHORT_FLAGS = [
   'NAME_FALLING_SPLIT',
   // Read at each handoff (handoff-own-words.ts handoverLine).
   'HANDOFF_OWN_WORDS',
+  // Read as each reply streams (sonic-micro-disfluency.ts withSonicMicroDisfluency) and as each
+  // turn's notes are built (human-micro-speech.ts, beyond-frontier-human-behaviors.ts). Needs the
+  // agent's own SONIC_MICRO_DISFLUENCY on for the replies.
+  'NATURAL_TRANSITIONS',
+  // Read once per reply, and what it counts comes from the call's own history (lead-in-gate.ts
+  // withLeadInGate, called by crisis-gate.ts gatedReply). It never edits a crisis-guided reply.
+  'LEAD_IN_GATE',
 ] as const;
