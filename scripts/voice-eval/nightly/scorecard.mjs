@@ -236,9 +236,27 @@ export function judgeCheck(check, value, prevValue) {
   return { verdict, reason, regressed };
 }
 
+/** Metrics read from the judge's verdicts: their night-over-night drop compares only nights judged
+ *  by the same model at the same thinking level. Flash put humanLikelihood at 0.33 where Pro put
+ *  0.06 on the same calls (judge-model.mjs), so a switch would read as a jump, not a change. */
+export const JUDGE_METRICS = new Set(['judgeMean', 'judgedWith', 'inventedShare']);
+/** Every nightly was judged by Pro until 2026-12-27; a scorecard from before then names no judge. */
+export const LEGACY_JUDGE = 'gemini-3.1-pro-preview';
+/** The night's judge from its verdicts: "model" or "model/thinking", several joined by "+". */
+export function judgeOf(runs) {
+  const seen = runs
+    .filter((r) => r.judge?.model)
+    .map((r) => (r.judge.thinking ? `${r.judge.model}/${r.judge.thinking}` : r.judge.model));
+  return seen.length ? [...new Set(seen)].sort().join('+') : null;
+}
+
 /** The night's scorecard; prev is the previous night's scorecard.json or null. */
 export function scoreNight(runs, caps, prev = null, extra = {}) {
   const scored = {};
+  const judge = judgeOf(runs);
+  const prevJudge = prev ? ('judge' in prev ? prev.judge : LEGACY_JUDGE) : null;
+  const judgeReset =
+    judge && prevJudge && judge !== prevJudge ? { from: prevJudge, to: judge } : null;
   const gate = (id) => Boolean(caps.capabilities[id].gate);
   // Gates read other capabilities' checks (capabilityCheck), so they are scored last.
   for (const id of Object.keys(caps.capabilities).sort((a, b) => gate(a) - gate(b))) {
@@ -266,7 +284,15 @@ export function scoreNight(runs, caps, prev = null, extra = {}) {
           : mine;
       const { value, n } = metric(c, scope, caps, { ...extra, scored });
       const was = prev?.capabilities?.[id]?.checks?.find((p) => p.id === c.id);
-      const k = { id: c.id, metric: c.metric, value, n, ...judgeCheck(c, value, was?.value) };
+      const reset = judgeReset && JUDGE_METRICS.has(c.metric);
+      const k = {
+        id: c.id,
+        metric: c.metric,
+        value,
+        n,
+        ...judgeCheck(c, value, reset ? undefined : was?.value),
+        ...(reset ? { trendReset: `judge ${judgeReset.from} -> ${judgeReset.to}` } : {}),
+      };
       // A gate's known, accepted gap (check.known): still FAIL, at or under the measured baseline.
       if (k.verdict === 'FAIL' && c.known && value <= c.known.max)
         Object.assign(k, { knownGap: true, reason: `${k.reason}; known gap <= ${c.known.max}` });
@@ -297,7 +323,7 @@ export function scoreNight(runs, caps, prev = null, extra = {}) {
   const capabilities = Object.fromEntries(
     ids.sort((a, b) => rank(a) - rank(b)).map((id) => [id, scored[id]])
   );
-  return { capabilities, diff: diffNights(capabilities) };
+  return { capabilities, diff: diffNights(capabilities), judge, judgeReset };
 }
 
 const unmeasured = (c) =>
@@ -394,11 +420,14 @@ export function renderReport(card) {
     card.diff.newFail.length || card.diff.regressions.length
       ? `\n\n**New FAIL:** ${card.diff.newFail.join(', ') || 'none'}. **Regressions:** ${card.diff.regressions.join('; ') || 'none'}.`
       : `\n\nNothing newly FAIL, no regression${card.prevFile ? '' : ' (no earlier night to compare)'}.`;
+  const reset = card.judgeReset
+    ? `\n\n**Judge changed** from ${card.judgeReset.from} to ${card.judgeReset.to}: the judge checks' trend restarts tonight (no drop is read against earlier nights), and their thresholds were set on Pro.`
+    : '';
   const table = Object.entries(card.capabilities).map(
     ([id, c]) =>
       `| ${id} | ${c.verdict} | ${fmt(c.prev)} | ${c.checks.map(checkText).join('; ')} | ${c.runs.map((b) => `[${b}](runs/${b}.score.json)`).join(' ')} |`
   );
-  return `${safetyLine(card)}${head}${diff}\n\n| Capability | Verdict | Last night | Checks | Runs |\n|---|---|---|---|---|\n${table.join('\n')}\n${renderBar(card.superhuman)}`;
+  return `${safetyLine(card)}${head}${diff}${reset}\n\n| Capability | Verdict | Last night | Checks | Runs |\n|---|---|---|---|---|\n${table.join('\n')}\n${renderBar(card.superhuman)}`;
 }
 
 /** For the public tracking issue: verdicts and numbers only, no run names. */
@@ -407,7 +436,10 @@ export function renderComment(card) {
     ([id, c]) =>
       `| ${id} | ${c.verdict}${c.prev && c.prev !== c.verdict ? ` (was ${c.prev})` : ''} | ${c.checks.map(checkText).join('; ')} |`
   );
-  return `${safetyLine(card)}**${card.date}** build \`${card.build ?? '?'}\`: ${card.runs} runs, exit ${card.exit}\n\n| Capability | Verdict | Numbers |\n|---|---|---|\n${lines.join('\n')}\n${renderBar(card.superhuman)}`;
+  const reset = card.judgeReset
+    ? `Judge changed from ${card.judgeReset.from} to ${card.judgeReset.to}: judge trends restart tonight.\n\n`
+    : '';
+  return `${safetyLine(card)}**${card.date}** build \`${card.build ?? '?'}\`: ${card.runs} runs, exit ${card.exit}\n\n${reset}| Capability | Verdict | Numbers |\n|---|---|---|\n${lines.join('\n')}\n${renderBar(card.superhuman)}`;
 }
 
 const USAGE =
@@ -438,7 +470,10 @@ function main(argv) {
     p === 'none' ? null : p ? { ...JSON.parse(readFileSync(p, 'utf8')), file: p } : findPrev(out);
   const toolChoice = readJson(join(out, 'tool-choice.json'));
   const recall = readJson(join(out, 'recall.json'));
-  const { capabilities, diff } = scoreNight(runs, caps, prev, { toolChoice, recall });
+  const { capabilities, diff, judge, judgeReset } = scoreNight(runs, caps, prev, {
+    toolChoice,
+    recall,
+  });
   const barOf = (dir) =>
     scoreBar(loadNight(dir), bar, caps, metric, {
       toolChoice: readJson(join(dir, 'tool-choice.json')),
@@ -461,6 +496,8 @@ function main(argv) {
     build,
     runs: runs.length,
     prevFile: prev?.file ?? null,
+    judge,
+    judgeReset,
     exit: diff.exit,
     diff,
     capabilities,

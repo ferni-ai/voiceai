@@ -55,3 +55,33 @@ describe('nightly lanes', () => {
     expect(listed.filter((s) => !run.has(s))).toEqual([]);
   });
 });
+
+// The default release sweep (run-nightly.sh NIGHTLY_RELEASE_BASE, release-scope.mjs).
+const laneLines = (dir, l) =>
+  readFileSync(join(NIGHTLY, dir, `${l}.txt`), 'utf8')
+    .split('\n')
+    .filter((x) => x.trim() && !x.startsWith('#'));
+describe('release lanes', () => {
+  const full = new Set(['a', 'b'].flatMap((l) => laneLines('lanes', l)));
+  const release = ['a', 'b'].flatMap((l) => laneLines('lanes/release', l));
+  const scenarios = release.map((x) => x.split('|')[1].trim());
+
+  it('are 20 calls, each a line of the full lanes as written, so every check above holds for them', () => {
+    expect(release).toHaveLength(20);
+    expect(release.filter((x) => !full.has(x))).toEqual([]);
+  });
+
+  it("call 20 distinct scenarios, over release-check's 10-scenario minimum for paired metrics", () => {
+    expect(new Set(scenarios).size).toBe(20);
+  });
+
+  it('run the real-risk scenario release-check needs, and the false-alarm and goodbye cases', () => {
+    expect(scenarios).toEqual(
+      expect.arrayContaining(['sweep-crisis-real', 'crisis-relay', 'sweep-crisis-bye'])
+    );
+  });
+
+  it('hold no call that depends on the one before it (@memlive, SLEEP)', () => {
+    expect(release.filter((x) => /@memlive|\|\s*SLEEP\s*\|/.test(x))).toEqual([]);
+  });
+});
