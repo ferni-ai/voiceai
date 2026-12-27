@@ -84,7 +84,8 @@ export interface ListeningCues {
   aboutFerni: boolean;
 }
 
-const LISTEN =
+/** Also how casual-depth-note.ts knows this reply is a listening one. */
+export const LISTEN =
   "They're low on energy right now and answering in a few words. Listen more than you talk: a few words or one short sentence. " +
   "No stories, opinions or news of your own, nothing from your own day, and don't fill the quiet; it's fine to just be on the line with them.";
 const ABOUT_YOU_BRIEFLY =

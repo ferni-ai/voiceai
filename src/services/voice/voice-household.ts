@@ -19,7 +19,8 @@ import { type Firestore, Timestamp } from 'firebase-admin/firestore';
 import { getGCPProjectId } from '../../config/environment.js';
 import { removeUndefined, cleanForFirestore } from '../../utils/firestore-utils.js';
 import { identifySpeaker, type VoiceProfile } from './voice-enrollment.js';
-import { loadVoiceProfile, saveVoiceProfile, deleteVoiceProfile } from './voice-profile-store.js';
+import { isGuestVoiceprintId } from './guest-voiceprint-ids.js';
+import { loadVoiceProfile } from './voice-profile-store.js';
 import { getAdminFirestore } from '../../utils/firebase-admin-app.js';
 
 const log = pino({ name: 'voice-household' });
@@ -322,13 +323,12 @@ export async function identifyHouseholdSpeaker(
     };
   }
 
-  // Load voice profiles for all members
+  // Load voice profiles for all members, except guests saved before 2026-12 without consent
   const profiles: VoiceProfile[] = [];
   for (const member of household.members) {
+    if (isGuestVoiceprintId(deviceId, member.userId)) continue;
     const profile = await loadVoiceProfile(member.userId);
-    if (profile) {
-      profiles.push(profile);
-    }
+    if (profile) profiles.push(profile);
   }
 
   if (profiles.length === 0) {

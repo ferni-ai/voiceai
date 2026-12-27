@@ -16,7 +16,9 @@
  * @module agents/multi-agent/beyond-frontier-human-behaviors
  */
 
+import type { Env } from '../../config/env-flag.js';
 import { detectCrisis } from '../safety/crisis-guard.js';
+import { naturalTransitionsOn } from './natural-transitions.js';
 
 const DEFLECTION_RE =
   /\b(?:i'?m fine|it'?s fine|totally fine|it'?s whatever|no worries|i'?m good|doesn'?t matter|never ?mind|all good)\b/i;
@@ -76,6 +78,7 @@ export interface BeyondFrontierContext {
   readonly turnIndex: number;
   readonly callerEnergyDb?: number;
   readonly pauseBeforeMs?: number;
+  readonly env?: Env;
 }
 
 export interface BeyondFrontierCueResult {
@@ -88,6 +91,14 @@ export interface BeyondFrontierCueResult {
     | 'unfinished_thread'
     | 'honest_presence';
   readonly cue: string;
+}
+
+/** The default live-thinking note; NATURAL_TRANSITIONS quotes no pivot to copy (natural-transitions.ts). */
+function livePresence(env: Env | undefined): string {
+  const pivot = naturalTransitionsOn(env)
+    ? 'now and then change course mid-thought the way people do when a better idea lands'
+    : 'occasionally pivot mid-thought ("wait, actually,")';
+  return `Live thinking: place any natural hesitation mid-sentence before a vivid word (not robotically at the start), and ${pivot}.`;
 }
 
 /**
@@ -164,6 +175,6 @@ export function buildBeyondFrontierHumanCue(
   // 7. Default grounded presence + mid-sentence realization elasticity.
   return {
     mode: 'honest_presence',
-    cue: `Live thinking: place any natural hesitation mid-sentence before a vivid word (not robotically at the start), and occasionally pivot mid-thought ("wait, actually,"). ${antiFabrication}`,
+    cue: `${livePresence(ctx.env)} ${antiFabrication}`,
   };
 }

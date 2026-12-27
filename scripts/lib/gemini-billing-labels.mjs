@@ -9,7 +9,7 @@
  * beside it keeps the two in step.
  *   ferni_job  GEMINI_BILLING_JOB, else the entry file's name (voice-eval-judge
  *              for scripts/voice-eval/judge.mjs), else `unlabelled`
- *   ferni_env  local (scripts run on a laptop)
+ *   ferni_env  GEMINI_BILLING_ENV (`ci` in the eval gate), else local
  * Only for Vertex (aiplatform) requests:
  * the Gemini API (generativelanguage) does not take labels.
  */
@@ -40,7 +40,8 @@ export function jobFromEntry(entry) {
 export function scriptBillingLabels(env = process.env, entry = process.argv[1]) {
   const job =
     sanitizeLabelValue(env.GEMINI_BILLING_JOB || jobFromEntry(entry) || '') || 'unlabelled';
-  return { ferni_job: job, ferni_env: 'local' };
+  const ferniEnv = sanitizeLabelValue(env.GEMINI_BILLING_ENV ?? '') || 'local';
+  return { ferni_job: job, ferni_env: ferniEnv };
 }
 
 /** A Vertex generateContent request body with `labels` added; labels it already sets win. */

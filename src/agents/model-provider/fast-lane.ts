@@ -169,6 +169,15 @@ export function routeOf(request: RoutedRequest, scorer?: FastLaneScorer): LaneRo
   return { lane, reason };
 }
 
+/**
+ * CASUAL_DEPTH=on: the main model answers casual turns too, still without tools, and
+ * they carry a note asking for a real take (personas/casual-depth-note.ts). On nightly
+ * 2026-12-26 main-lane turns had a first text at 946 ms (median), fast-lane ones at 862 ms.
+ */
+export function casualDepthOn(env: Env = process.env): boolean {
+  return flagOn('CASUAL_DEPTH', env);
+}
+
 export class FastLaneLLM extends llm.LLM {
   /** Inner models whose prewarm failure was already logged. */
   private readonly prewarmWarned = new WeakSet<object>();
@@ -212,6 +221,7 @@ export class FastLaneLLM extends llm.LLM {
     // The last few item types show what kept a turn on the main model.
     const tail = items.slice(-4).map((i) => (i.type === 'message' ? i.role : i.type));
     const zeroTools = lane === 'fast' && fastLaneZeroToolsEnabled();
+    const target = lane === 'fast' && !casualDepthOn() ? this.fast : this.main;
     log.info(
       {
         lane,
@@ -220,6 +230,7 @@ export class FastLaneLLM extends llm.LLM {
         scorer: scorerId,
         tail,
         ...(zeroTools && { zeroTools: true }),
+        ...(lane === 'fast' && target === this.main && { casualDepth: true }),
       },
       'FAST_LANE'
     );
@@ -227,7 +238,7 @@ export class FastLaneLLM extends llm.LLM {
     if (zeroTools && 'geminiTools' in laneOpts) {
       delete (laneOpts as Record<string, unknown>).geminiTools;
     }
-    return new LaneStream(this, laneOpts, lane === 'fast' ? this.fast : this.main);
+    return new LaneStream(this, laneOpts, target);
   }
 }
 

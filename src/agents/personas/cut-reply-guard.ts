@@ -79,16 +79,25 @@ const sentencesOf = (text: string): string[] => text.split(/(?<=[.!?])\s+/);
  * and Jaccard >= NEAR over all their words. A safety line (isSafetyLine) is repeated on
  * purpose, so not when a sentence said in both is one, or when every sentence of the
  * reply that is near one of the earlier reply's is one.
+ *
+ * With REPEAT_REPORT_NARROW_SAFETY on, a reply that holds a safety line is a repeat when
+ * its near sentences that are not safety lines carry OPENING_WORDS or more words, so a
+ * story told again beside a repeated safety line still counts, and a short "I'm here."
+ * beside it does not.
  */
-export function repeatsReply(reply: string, said: string): boolean {
+export function repeatsReply(reply: string, said: string, env: Env = process.env): boolean {
   const a = norm(reply);
   const b = norm(said);
   if (a.length < OPENING_WORDS || b.length < OPENING_WORDS || jaccard(a, b) < NEAR) return false;
   const earlier = sentencesOf(said).map(norm);
   const exact = new Set(earlier.map((s) => s.join(' ')));
   const sentences = sentencesOf(reply);
-  if (sentences.some((s) => exact.has(norm(s).join(' ')) && isSafetyLine(s))) return false;
   const near = sentences.filter((s) => earlier.some((e) => jaccard(norm(s), e) >= NEAR));
+  if (flagOn('REPEAT_REPORT_NARROW_SAFETY', env) && sentences.some(isSafetyLine)) {
+    const words = near.filter((s) => !isSafetyLine(s)).reduce((n, s) => n + norm(s).length, 0);
+    return near.length === 0 || words >= OPENING_WORDS;
+  }
+  if (sentences.some((s) => exact.has(norm(s).join(' ')) && isSafetyLine(s))) return false;
   return near.length === 0 || !near.every(isSafetyLine);
 }
 

@@ -47,6 +47,10 @@
   background: var(--color-bg-elevated);
 }
 
+.show-ferni-panel video.show-ferni-mirror {
+  transform: scaleX(-1);
+}
+
 .btn-show-ferni[aria-pressed='true'] {
   color: var(--persona-primary, var(--color-accent-primary));
   border-color: var(--persona-primary, var(--color-accent-primary));

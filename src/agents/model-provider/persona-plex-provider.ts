@@ -13,6 +13,7 @@
 import * as google from '@livekit/agents-plugin-google';
 import { type Env, flagOn } from '../../config/env-flag.js';
 import { vertexGenAIOptions } from '../../config/vertex-endpoint.js';
+import { vertexProject } from '../../config/vertex-flag.js';
 import {
   type AudioCrisisGovernor,
   type CrisisAbortEvent,
@@ -136,7 +137,7 @@ export class PersonaPlexProvider implements ModelProvider {
   async createLLMModel(config: LLMModelConfig): Promise<unknown> {
     const personaId = config.personaId ?? 'ferni';
     const location = process.env.NATIVE_AUDIO_LOCATION || 'us-central1';
-    const project = process.env.NATIVE_AUDIO_PROJECT || process.env.GOOGLE_CLOUD_PROJECT;
+    const project = process.env.NATIVE_AUDIO_PROJECT || vertexProject();
     const model =
       process.env.PERSONAPLEX_MODEL || process.env.NATIVE_AUDIO_MODEL || 'gemini-3.8-live';
     const voice = process.env.NATIVE_AUDIO_VOICE || 'Puck';
