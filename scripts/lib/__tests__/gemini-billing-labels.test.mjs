@@ -75,7 +75,8 @@ describe('script billing labels', () => {
 // alone came from scripts like these, through a developer's gcloud token. The
 // sealed eval folders are skipped: nothing outside their owners reads them.
 const ROOT = join(import.meta.dirname, '..', '..', '..');
-const SKIP = /(^|\/)(node_modules|dist|out|crisis-eval|voice-eval)(\/|$)|fixtures|heldout|held-out|blind|sealed|corpus/;
+const SKIP =
+  /(^|\/)(node_modules|dist|out|crisis-eval|voice-eval)(\/|$)|fixtures|heldout|held-out|blind|sealed|corpus/;
 const VERTEX_GENERATE = /aiplatform\.googleapis\.com[^'"`]*:(stream)?generateContent/i;
 
 function scriptFiles(dir) {
@@ -97,8 +98,11 @@ describe('scripts that call Vertex directly', () => {
   });
 
   it('finds a direct call it should flag', () => {
-    const url = 'https://aiplatform.googleapis.com/v1/projects/p/locations/global/publishers/google/models/m:generateContent';
+    const url =
+      'https://aiplatform.googleapis.com/v1/projects/p/locations/global/publishers/google/models/m:generateContent';
     expect(VERTEX_GENERATE.test(`fetch(\`${url}\`)`)).toBe(true);
-    expect(VERTEX_GENERATE.test('generativelanguage.googleapis.com/v1beta/models/m:generateContent')).toBe(false);
+    expect(
+      VERTEX_GENERATE.test('generativelanguage.googleapis.com/v1beta/models/m:generateContent')
+    ).toBe(false);
   });
 });

@@ -71,7 +71,7 @@ export function geminiBillingLabels(
  * GEMINI_BILLING_ENV, sanitized, for a local run (`ci` for the eval gate, whose
  * calls the export showed as `local`); prod and dev stay what billingEnv says.
  */
-export function localEnvName(env: Env, ferniEnv: string): string {
+function localEnvName(env: Env, ferniEnv: string): string {
   if (ferniEnv !== 'local') return ferniEnv;
   return sanitizeLabelValue(env.GEMINI_BILLING_ENV ?? '') || 'local';
 }
