@@ -37,7 +37,6 @@ import {
   type ProvenanceSpan,
 } from '../domain/provenance.js';
 import {
-  FACT_VERSION,
   FACT_VERSION_V1,
   isFactId,
   isSingleValued,
@@ -45,7 +44,6 @@ import {
   isV1Attribute,
   isValidScopeTag,
   normalizeValue,
-  toClaim,
   toFactV1,
   valueKey,
   type AgmOperation,
@@ -67,6 +65,9 @@ import { computeAgmContract, resolveProposalSpan, type AgmOpOutcome } from './ag
 import { computeAgmAssert, computeOwnRepeat } from './agm-reconciler.js';
 import { factDomainField, type FactDomainField } from './fact-domain-field.js';
 import { samePersonKeys, samePersonPeers } from './same-person-peers.js';
+import { claimWrite, commitWrites } from './stored-fact-writes.js';
+// prettier-ignore
+import { ENDED, readClaimAsV1, storedClaim, v1View, v1Writes, type V2Seen } from './v1-reads-v2.js';
 
 const log = createLogger({ module: 'memory-writer' });
 
@@ -131,40 +132,10 @@ type ProposeSuccessV2 = {
 
 export type ProposeResult = ProposeSuccessV1 | ProposeSuccessV2 | { ok: false; reason: Refusal };
 
-const storedV1 = ({ id: _id, ...rest }: FactV1): Omit<FactV1, 'id'> => rest;
-const storedV2 = ({ id: _id, ...rest }: OntologyClaim): Omit<OntologyClaim, 'id'> => rest;
 const ms = (iso: string): number => Date.parse(iso);
 const laterOf = (a: string, b: string | null): string => (b !== null && ms(b) > ms(a) ? b : a);
 const isCurrentV1 = (f: FactV1): boolean =>
   f.validTo === null && f.retiredAt === null && f.forgottenAt === null;
-
-interface StoredWrite {
-  readonly id: string;
-  readonly data: object;
-  readonly parse: (id: string, data: unknown) => object | null;
-}
-
-/** v1 writes; a fact read from a v2 claim (FACTS_V1_READS_V2) goes back as that claim, never as v1. */
-const v1Writes = (facts: readonly FactV1[], seen?: V2Seen): StoredWrite[] =>
-  facts.map((f) => {
-    const claim = seen?.get(f.id);
-    return claim
-      ? { id: f.id, data: storedV2(claimWithV1Change(claim, f)), parse: toClaim }
-      : { id: f.id, data: storedV1(f), parse: toFactV1 };
-  });
-
-/** Writes only if every fact parses as stored, so a bad field never leaves half an UPDATE. */
-function commitV1(
-  db: Firestore,
-  tx: Transaction,
-  uid: string,
-  writes: readonly StoredWrite[],
-  done: ProposeResult
-): ProposeResult {
-  if (writes.some((w) => w.parse(w.id, w.data) === null)) return { ok: false, reason: 'invalid' };
-  for (const w of writes) tx.set(factDoc(db, uid, w.id), w.data);
-  return done;
-}
 
 /** Writes only if every claim parses as stored (toClaim), guaranteeing atomic schema validity. */
 function commitV2(
@@ -174,11 +145,7 @@ function commitV2(
   claims: readonly OntologyClaim[],
   done: ProposeResult
 ): ProposeResult {
-  if (claims.some((c) => toClaim(c.id, storedV2(c)) === null)) {
-    return { ok: false, reason: 'invalid' };
-  }
-  for (const c of claims) tx.set(factDoc(db, uid, c.id), storedV2(c));
-  return done;
+  return commitWrites(db, tx, uid, claims.map(claimWrite), done);
 }
 
 /** "person:aunt-mary" → "aunt mary", so forgetting a person refuses facts about them. */
@@ -187,69 +154,18 @@ const subjectName = (subjectId: string): string =>
 const startsAfter = (f: { validFrom: string | null }, iso: string): boolean =>
   f.validFrom !== null && ms(f.validFrom) > ms(iso);
 
-/**
- * FACTS_V1_READS_V2: v2 claims the v1 path read as v1, by id, so commitV1 writes any it
- * changes back as v2. Absent (flag off): v2 claims are skipped as unreadable, as before.
- */
-type V2Seen = Map<string, OntologyClaim>;
-
-/** The v1 fact a v2 claim carries, checked by the strict v1 parser; null if it carries none. */
-function v1View(c: OntologyClaim): FactV1 | null {
-  // prettier-ignore
-  const { v: _v, id, provenanceSpan: _ps, corroborations: _co, belief: _b, epistemicState: _es,
-    agmLastOp: _op, scope: _sc, supersedesIds: _si, contradictsIds: _ci, derivedFromIds: _di,
-    confirmationState: _cs, retractedByUser: _r, sourceRefs: _sr, ...v1 } = c;
-  return toFactV1(id, { ...v1, v: FACT_VERSION_V1 });
-}
-
-/** No longer true by its v2 state alone: v1 has no field for that, so v1 must not see it. */
-const v2Ended = (c: OntologyClaim): boolean =>
-  c.validTo === null &&
-  c.retiredAt === null &&
-  (c.epistemicState === 'quarantined' ||
-    c.epistemicState === 'retracted' ||
-    c.epistemicState === 'superseded');
-
-/** A native v2 claim stored at this id, else null (v1 docs and bad shapes). */
-function storedClaim(id: string, data: unknown): OntologyClaim | null {
-  const c = toClaim(id, data);
-  return c && (data as { v?: unknown }).v === FACT_VERSION ? c : null;
-}
-
+/** Stored v1 facts; with `seen` (FACTS_V1_READS_V2), v2 claims too, read as v1. */
 function parseV1Docs(
   uid: string,
   docs: ReadonlyArray<{ id: string; data: () => unknown }>,
   seen?: V2Seen
 ): FactV1[] {
   return docs.flatMap((d) => {
-    const data = d.data();
-    const f = toFactV1(d.id, data);
-    if (f) return [f];
-    const claim = seen ? storedClaim(d.id, data) : null;
-    if (claim && v2Ended(claim)) return [];
-    const view = claim ? v1View(claim) : null;
-    if (claim && view) seen?.set(d.id, claim);
-    if (!view) log.warn({ uid, factId: d.id }, 'Skipped an unreadable fact');
-    return view ? [view] : [];
+    const f =
+      toFactV1(d.id, d.data()) ?? (seen !== undefined ? readClaimAsV1(d.id, d.data(), seen) : null);
+    if (f === null) log.warn({ uid, factId: d.id }, 'Skipped an unreadable fact');
+    return f !== null && f !== ENDED ? [f] : [];
   });
-}
-
-/**
- * A v2 claim with the v1 path's change applied: the four fields v1 reconciliation moves
- * (lastConfirmedAt on a repeat; validTo, retiredAt, supersededBy when replaced or
- * trimmed), every v2 field kept (sourceRefs above all: forgetting a legacy fact finds
- * its claims by them). Retired now: superseded by REV, as reconcileV2 would mark it.
- */
-function claimWithV1Change(c: OntologyClaim, f: FactV1): OntologyClaim {
-  const retiredNow = c.retiredAt === null && f.retiredAt !== null;
-  return {
-    ...c,
-    lastConfirmedAt: f.lastConfirmedAt,
-    validTo: f.validTo,
-    retiredAt: f.retiredAt,
-    supersededBy: f.supersededBy,
-    ...(retiredNow ? { epistemicState: 'superseded' as const, agmLastOp: 'REV' as const } : {}),
-  };
 }
 
 /**
@@ -298,7 +214,7 @@ async function reconcileV1(
   const peers = await samePersonPeers(db, tx, uid, p, env);
   const seen: V2Seen | undefined = flagOn('FACTS_V1_READS_V2', env) ? new Map() : undefined;
   if (own.exists) {
-    // This very source item was stored already; a v2 copy of it counts, ended or not.
+    // This very source item is stored already; a v2 copy of it counts, ended or not.
     const ownClaim = seen ? storedClaim(own.id, own.data()) : null;
     const fact = ownClaim ? v1View(ownClaim) : parseV1Docs(uid, [own])[0];
     return fact
@@ -312,7 +228,7 @@ async function reconcileV1(
   const same = current.find((f) => valueKey(f.value) === key);
   if (same) {
     const fact = { ...same, lastConfirmedAt: laterOf(now, same.lastConfirmedAt) };
-    return commitV1(db, tx, uid, v1Writes([fact], seen), {
+    return commitWrites(db, tx, uid, v1Writes([fact], seen), {
       ok: true,
       op: 'noop',
       fact,
@@ -332,7 +248,7 @@ async function reconcileV1(
   if (isSingleValued(p.attribute) && validFrom !== null) {
     const late = lateInsertV1(facts, current, fact, validFrom, now);
     const history = { ok: true, op: 'history', duplicate: false } as const;
-    if (late) return commitV1(db, tx, uid, v1Writes(late, seen), { ...history, fact: late[0] });
+    if (late) return commitWrites(db, tx, uid, v1Writes(late, seen), { ...history, fact: late[0] });
   }
   const replaced = isSingleValued(p.attribute) ? current : [];
   const retired = replaced.map((old) => ({
@@ -342,7 +258,7 @@ async function reconcileV1(
     supersededBy: id,
   }));
   const op = replaced.length > 0 ? 'update' : 'add';
-  return commitV1(db, tx, uid, v1Writes([...retired, fact], seen), {
+  return commitWrites(db, tx, uid, v1Writes([...retired, fact], seen), {
     ok: true,
     op,
     fact,

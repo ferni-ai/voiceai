@@ -6,6 +6,7 @@
  * does. Every name and value is made up.
  */
 import { describe, expect, it } from 'vitest';
+// eslint-disable-next-line no-restricted-imports -- the writer tests' shared Firestore double, as in same-person-peers.test.ts
 import { fakeFirestore } from '../../../services/stores/__tests__/fake-firestore.js';
 import { buildProvenanceSpan } from '../../domain/provenance.js';
 import { toClaim, toFactV1 } from '../../facts/fact.js';
@@ -159,5 +160,46 @@ describe('FACTS_V1_READS_V2 on', () => {
     const on = await s.propose(V1_ON, 'goal', 'run a marathon', { sourceKey: 'df-same' });
     expect(on).toMatchObject({ ok: true, op: 'noop', duplicate: true });
     expect(s.fact(r1.fact.id)).toEqual(before);
+  });
+});
+
+describe('FACTS_V1_READS_V2 on: claims the v1 path must not touch', () => {
+  const FORGOTTEN_AT = '2026-11-20T12:00:00.000Z';
+
+  it.each([
+    ['a repeat', 'Lisbon'],
+    ['a new value', 'Porto'],
+  ])('a forgotten v2 claim stays byte-identical on %s', async (_case, value) => {
+    const s = store();
+    const id = await s.backfilled('city', 'Lisbon');
+    s.docs.set(`bogle_users/u1/facts/${id}`, { ...s.fact(id), forgottenAt: FORGOTTEN_AT });
+    const forgotten = structuredClone(s.fact(id));
+    const r = await s.propose(V1_ON, 'city', value);
+    expect(r.ok).toBe(true);
+    expect(s.fact(id)).toEqual(forgotten);
+  });
+
+  it.each(['quarantined', 'superseded', 'retracted'])(
+    'a %s v2 claim with no end date stays byte-identical on a new value',
+    async (state) => {
+      const s = store();
+      const id = await s.backfilled('city', 'Lisbon');
+      s.docs.set(`bogle_users/u1/facts/${id}`, { ...s.fact(id), epistemicState: state });
+      const ended = structuredClone(s.fact(id));
+      const r = await s.propose(V1_ON, 'city', 'Porto');
+      expect(r.ok && r.op).toBe('add');
+      expect(s.fact(id)).toEqual(ended);
+    }
+  );
+
+  it('an account being erased gets erased and no document changes', async () => {
+    const s = store();
+    const id = await s.backfilled('city', 'Lisbon');
+    s.docs.set('bogle_users/u1', { displayName: 'Sam Rivera', erasing: true });
+    const before = structuredClone(s.fact(id));
+    const r = await s.propose(V1_ON, 'city', 'Porto');
+    expect(r).toEqual({ ok: false, reason: 'erased' });
+    expect(s.factIds()).toEqual([id]);
+    expect(s.fact(id)).toEqual(before);
   });
 });
