@@ -15,6 +15,7 @@ import type { ToolDefinition, ToolContext, Tool } from '../../registry/types.js'
 import { getLogger } from '../../../utils/safe-logger.js';
 import { judgeCommitment } from '../../../utils/commitment-quality.js';
 import { MINOR_CARE_NOT_SAVED, writeHeld } from '../../../utils/minor-care.js';
+import { toolWriteHeld } from '../../registry/held-write.js';
 import {
   detectCommitment,
   saveCommitment,
@@ -80,7 +81,10 @@ const recordCommitmentDef: ToolDefinition = {
           .optional()
           .describe('The person it involves, as you would say it ("Mindy", "mom", "my boss")'),
       }),
-      execute: async (params) => {
+      execute: async (params, opts?: unknown) => {
+        // A call that keeps nothing personal stores no commitment: the session's care or crisis
+        // hold and crisis risk on the live call, not only a held user (saveCommitment's check).
+        if (toolWriteHeld(opts, ctx.sessionId, ctx.userId)) return MINOR_CARE_NOT_SAVED;
         const {
           statement,
           summary,

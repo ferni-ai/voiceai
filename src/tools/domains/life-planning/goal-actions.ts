@@ -156,5 +156,27 @@ export function goalToolFor(
   ctx: Pick<ToolContext, 'userId' | 'sessionId'>
 ): unknown {
   if (goalToolActionsOn()) return goalActionTool(id, description, ctx);
-  return createGoalManagementTools(ctx)[pick];
+  const handlers = createGoalManagementTools(ctx);
+  return pick === 'createGoal' ? heldCreateGoal(handlers.createGoal, ctx) : handlers[pick];
+}
+
+/**
+ * The flag-off manageGoal (createGoal alone) with the same hold check the action tool makes: a
+ * call that keeps nothing personal creates no goal. FERNI_ASSISTANT_CORE puts manageGoal on
+ * Ferni's head whether or not GOAL_TOOL_ACTIONS is on. Description and parameters are createGoal's.
+ */
+function heldCreateGoal(
+  handler: ReturnType<typeof createGoalManagementTools>['createGoal'],
+  ctx: Pick<ToolContext, 'userId' | 'sessionId'>
+): Tool {
+  const { description } = handler;
+  return defineTool({
+    description,
+    parameters: createGoalParameters,
+    execute: async (args, opts) => {
+      const userId = trustedUserId(ctx, opts);
+      if (!namesNoAccount(userId) && toolWriteHeld(opts, ctx.sessionId, userId)) return NOT_KEPT;
+      return handler.execute(args as never, opts as never);
+    },
+  });
 }
