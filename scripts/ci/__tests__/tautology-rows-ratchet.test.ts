@@ -5,6 +5,7 @@
  * throwaway tree laid out like the repo; the last row checks the repo itself, so the
  * "Run the scripts/ci ratchets" step fails a PR that adds one.
  */
+import { spawnSync, type SpawnSyncReturns } from 'child_process';
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { dirname, join } from 'path';
@@ -158,26 +159,56 @@ describe('measure + regressions', () => {
   });
 
   it('never opens a sealed path, and reads only test files', () => {
-    const r = tree({
-      'src/a.test.ts': VACUOUS,
-      'src/fixtures/b.test.ts': VACUOUS,
-      'src/blind-pairs.test.ts': VACUOUS,
-      'scripts/voice-eval/c.test.ts': VACUOUS,
-      'scripts/crisis-eval/d.test.ts': VACUOUS,
-      'src/helper.ts': VACUOUS,
-    });
-    // Unreadable: reading any of these would throw, so measure() passing proves it skipped them.
-    for (const f of [
+    const sealed = [
       'src/fixtures/b.test.ts',
       'src/blind-pairs.test.ts',
+      'src/corpus/e.test.ts',
+      'src/corpus-pairs.test.ts',
+      'src/heldout/f.test.ts',
+      'tests/held-out/g.test.ts',
+      'src/sealed-set.test.ts',
       'scripts/voice-eval/c.test.ts',
       'scripts/crisis-eval/d.test.ts',
-    ])
-      chmodSync(join(r, f), 0o000);
+    ];
+    const r = tree({
+      'src/a.test.ts': VACUOUS,
+      'src/helper.ts': VACUOUS,
+      ...Object.fromEntries(sealed.map((f) => [f, VACUOUS])),
+    });
+    // Unreadable: reading any of these would throw, so measure() passing proves it skipped them.
+    for (const f of sealed) chmodSync(join(r, f), 0o000);
     expect(measure(r).map((s) => s.file)).toEqual(['src/a.test.ts']);
     expect(isSealed('tests/held-out/x.test.ts')).toBe(true);
     expect(isSealed('src/tests/a.test.ts')).toBe(false);
   });
+});
+
+describe('the CLI', () => {
+  // Points the main-allowlist read at a ref that doesn't exist, as on a CI run that didn't fetch main.
+  function runWithMissingMain(ci: boolean): SpawnSyncReturns<string> {
+    const env: NodeJS.ProcessEnv = { ...process.env, QUALITY_BASE: 'refs/heads/no-such-ref-zz' };
+    delete env.GITHUB_ACTIONS;
+    delete env.CI;
+    if (ci) env.CI = '1';
+    return spawnSync(
+      process.execPath,
+      ['--import', 'tsx', join(__dirname, '..', 'tautology-rows-ratchet.ts')],
+      // spawnSync blocks the worker, so vitest's timeout can't stop a hung run.
+      { env, encoding: 'utf8', timeout: 60_000, killSignal: 'SIGKILL' }
+    );
+  }
+
+  it('fails in CI when main is not fetched, so a raised allowlist cannot pass unseen', () => {
+    const run = runWithMissingMain(true);
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain('refs/heads/no-such-ref-zz is not fetched');
+  }, 90_000);
+
+  it('passes outside CI when main is not fetched', () => {
+    const run = runWithMissingMain(false);
+    expect(run.status).toBe(0);
+    expect(run.stdout).toContain('no allowlist on refs/heads/no-such-ref-zz yet');
+  }, 90_000);
 });
 
 describe('the repo', () => {
