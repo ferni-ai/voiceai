@@ -55,6 +55,7 @@ export {
 } from './executor.js';
 export { takeHandoffArrival, type HandoffArrivalContext } from './handoff-arrival.js';
 export { consentsToHandoff } from './handoff-consent.js';
+export { warmupHandoffToolsForSession } from './session-cache.js';
 
 // Factory - Dynamic tool generation
 export {
