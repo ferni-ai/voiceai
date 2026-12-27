@@ -82,7 +82,7 @@ export function genaiVertexOn(env: Env = process.env): boolean {
 }
 
 /** `ai` behind the old SDK's getGenerativeModel shape; `labels` go on generateContent. */
-export function legacyShaped(ai: GenAIModels, labels?: BillingLabels): LegacyShapedClient {
+function legacyShaped(ai: GenAIModels, labels?: BillingLabels): LegacyShapedClient {
   return {
     getGenerativeModel({ model }, options) {
       const http: Config =

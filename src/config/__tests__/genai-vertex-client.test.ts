@@ -20,8 +20,17 @@ vi.mock('@google/genai', () => ({
   },
 }));
 
-const { createGenAIVertexClient, genaiVertexOn, legacyShaped } =
-  await import('../genai-vertex-client.js');
+const { createGenAIVertexClient, genaiVertexOn } = await import('../genai-vertex-client.js');
+
+/** The old SDK's model, as the callers get it: client, then getGenerativeModel. */
+const modelOf = async (model: string, options?: { timeout?: number }) =>
+  (await createGenAIVertexClient('p', 'global')).getGenerativeModel({ model }, options);
+/** The config the last generateContent sent, without the billing labels (their own row). */
+const sentConfig = (): Record<string, unknown> => {
+  const [sent] = sdk.generateContent.mock.calls.at(-1) as [{ config: Record<string, unknown> }];
+  const { labels: _labels, ...rest } = sent.config;
+  return rest;
+};
 
 const contents = [{ role: 'user', parts: [{ text: 'hi' }] }];
 const reply = { candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'hello' }] } }] };
@@ -45,11 +54,9 @@ describe('genaiVertexOn', () => {
   });
 });
 
-describe('legacyShaped', () => {
-  const ai = { models: { generateContent: sdk.generateContent, countTokens: sdk.countTokens } };
-
+describe('the old SDK shape over @google/genai', () => {
   it('sends the model, contents and generationConfig as @google/genai config, reply under response', async () => {
-    const model = legacyShaped(ai).getGenerativeModel({ model: 'gemini-3.5-flash' });
+    const model = await modelOf('gemini-3.5-flash');
     const generationConfig = {
       maxOutputTokens: 200,
       temperature: 0.2,
@@ -59,24 +66,19 @@ describe('legacyShaped', () => {
     const result = await model.generateContent({ contents, generationConfig });
 
     expect(result).toEqual({ response: reply });
-    expect(sdk.generateContent).toHaveBeenCalledWith({
-      model: 'gemini-3.5-flash',
-      contents,
-      config: generationConfig,
-    });
+    expect(sdk.generateContent).toHaveBeenCalledWith(
+      expect.objectContaining({ model: 'gemini-3.5-flash', contents })
+    );
+    expect(sentConfig()).toEqual(generationConfig);
   });
 
   it("turns the old SDK's request timeout into httpOptions.timeout on both calls", async () => {
-    const model = legacyShaped(ai).getGenerativeModel({ model: 'm' }, { timeout: 60_000 });
+    const model = await modelOf('m', { timeout: 60_000 });
 
     await model.generateContent({ contents, generationConfig: { temperature: 0 } });
     const counted = await model.countTokens({ contents });
 
-    expect(sdk.generateContent).toHaveBeenCalledWith({
-      model: 'm',
-      contents,
-      config: { temperature: 0, httpOptions: { timeout: 60_000 } },
-    });
+    expect(sentConfig()).toEqual({ temperature: 0, httpOptions: { timeout: 60_000 } });
     expect(sdk.countTokens).toHaveBeenCalledWith({
       model: 'm',
       contents,
@@ -86,9 +88,9 @@ describe('legacyShaped', () => {
   });
 
   it('sends no httpOptions when the caller set no timeout', async () => {
-    await legacyShaped(ai).getGenerativeModel({ model: 'm' }).generateContent({ contents });
+    await (await modelOf('m')).generateContent({ contents });
 
-    expect(sdk.generateContent).toHaveBeenCalledWith({ model: 'm', contents, config: {} });
+    expect(sentConfig()).toEqual({});
   });
 
   it('passes an SDK error through to the caller', async () => {
@@ -96,9 +98,7 @@ describe('legacyShaped', () => {
       new Error('{"error":{"code":429,"status":"RESOURCE_EXHAUSTED"}}')
     );
 
-    await expect(
-      legacyShaped(ai).getGenerativeModel({ model: 'm' }).generateContent({ contents })
-    ).rejects.toThrow(/429/);
+    await expect((await modelOf('m')).generateContent({ contents })).rejects.toThrow(/429/);
   });
 });
 
