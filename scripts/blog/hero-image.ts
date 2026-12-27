@@ -144,7 +144,7 @@ export async function heroAlt(model: ImageModel, png: Buffer, title: string): Pr
  * project, which CI's Vertex credentials have and its Gemini API key may not.
  */
 export function imageClientOptions(env: NodeJS.ProcessEnv = process.env): GeminiClientOptions {
-  const project = env.GOOGLE_CLOUD_PROJECT;
+  const project = env.VERTEX_PROJECT?.trim() || env.GOOGLE_CLOUD_PROJECT;
   if (project) return { vertexai: true, project, location: env.GOOGLE_CLOUD_LOCATION || 'global' };
   if (env.GEMINI_API_KEY) return { apiKey: env.GEMINI_API_KEY };
   throw new Error(

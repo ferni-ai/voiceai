@@ -11,7 +11,7 @@ import { createLogger } from '../utils/safe-logger.js';
 import { applyBillingLabels, geminiBillingLabels } from './gemini-billing-labels.js';
 import { realtimeModelOrFail } from './realtime-model.js';
 import { applyThinkingDefaults } from './thinking-defaults.js';
-import { useVertexAI } from './vertex-flag.js';
+import { useVertexAI, vertexProject } from './vertex-flag.js';
 import { geminiLocation, vertexGenAIOptions, vertexHost } from './vertex-endpoint.js';
 
 const log = createLogger({ module: 'GeminiConfig' });
@@ -27,9 +27,9 @@ const log = createLogger({ module: 'GeminiConfig' });
  */
 export const USE_VERTEX_AI = useVertexAI();
 
-/** Google Cloud Project ID (required for Vertex AI) */
+/** GCP project (Firestore etc.). Vertex calls go to VERTEX_PROJECT, else this (vertex-flag.ts). */
 export const { GOOGLE_CLOUD_PROJECT } = process.env;
-
+const VERTEX_PROJECT_ID = vertexProject();
 /** Google Cloud Location (default: us-central1) */
 export const GOOGLE_CLOUD_LOCATION = process.env.GOOGLE_CLOUD_LOCATION || 'us-central1';
 
@@ -271,7 +271,7 @@ export const MAX_TOKENS_EXTENDED = parseInt(process.env.LLM_MAX_TOKENS_EXTENDED 
 /** Check if Gemini is properly configured */
 export function isGeminiConfigured(): boolean {
   if (USE_VERTEX_AI) {
-    return !!GOOGLE_CLOUD_PROJECT;
+    return !!VERTEX_PROJECT_ID;
   }
   return !!GEMINI_API_KEY;
 }
@@ -279,10 +279,10 @@ export function isGeminiConfigured(): boolean {
 /** Get a human-readable config status */
 export function getGeminiConfigStatus(): string {
   if (USE_VERTEX_AI) {
-    if (!GOOGLE_CLOUD_PROJECT) {
-      return 'Vertex AI enabled but GOOGLE_CLOUD_PROJECT not set';
+    if (!VERTEX_PROJECT_ID) {
+      return 'Vertex AI enabled but neither VERTEX_PROJECT nor GOOGLE_CLOUD_PROJECT is set';
     }
-    return `Vertex AI (${GOOGLE_CLOUD_PROJECT} @ ${GEMINI_LOCATION})`;
+    return `Vertex AI (${VERTEX_PROJECT_ID} @ ${GEMINI_LOCATION})`;
   }
   if (!GEMINI_API_KEY) {
     return 'Gemini API disabled (no API key)';
@@ -328,11 +328,11 @@ async function initializeGeminiClient(location: string): Promise<unknown | null>
     const { GoogleGenAI } = await import('@google/genai');
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let client: any;
-    if (USE_VERTEX_AI && GOOGLE_CLOUD_PROJECT) {
-      client = new GoogleGenAI(vertexGenAIOptions(GOOGLE_CLOUD_PROJECT, location));
+    if (USE_VERTEX_AI && VERTEX_PROJECT_ID) {
+      client = new GoogleGenAI(vertexGenAIOptions(VERTEX_PROJECT_ID, location));
       applyBillingLabels(client, geminiBillingLabels()); // API keys reject labels
       log.info(
-        { project: GOOGLE_CLOUD_PROJECT, location, host: vertexHost(location) },
+        { project: VERTEX_PROJECT_ID, location, host: vertexHost(location) },
         '🔷 Gemini client initialized with Vertex AI'
       );
     } else {
@@ -531,7 +531,7 @@ if (process.env.NODE_ENV !== 'test') {
   log.info(
     {
       useVertexAI: USE_VERTEX_AI,
-      project: GOOGLE_CLOUD_PROJECT || '(not set)',
+      project: VERTEX_PROJECT_ID || '(not set)',
       location: GEMINI_LOCATION,
       model: GEMINI_MODEL,
       temperature: GEMINI_TEMPERATURE,

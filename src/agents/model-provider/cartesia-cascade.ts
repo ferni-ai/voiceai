@@ -15,6 +15,7 @@ import * as google from '@livekit/agents-plugin-google';
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { geminiBillingLabels, labelLlmChat } from '../../config/gemini-billing-labels.js';
 import { geminiLocation, vertexBaseUrl } from '../../config/vertex-endpoint.js';
+import { vertexProject } from '../../config/vertex-flag.js';
 import { withTraceparentHttpOptions } from '../../observability/tracing/outbound-trace-headers.js';
 import { rejectsMinimalThinking } from '../../config/thinking-defaults.js';
 import { listedNow } from '../../config/seth-teammate.js';
@@ -211,7 +212,7 @@ export function buildCascadeLLMOptions(
   return {
     model,
     vertexai: true,
-    project: env.GOOGLE_CLOUD_PROJECT,
+    project: vertexProject(env),
     location: env.CASCADE_LLM_LOCATION || geminiLocation(env),
     temperature,
     thinkingConfig: cascadeThinking(model, env),

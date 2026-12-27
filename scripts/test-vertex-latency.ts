@@ -2,7 +2,7 @@ import { GoogleGenAI } from '@google/genai';
 import { GEMINI_LOCATION, GEMINI_MODEL } from '../src/config/gemini-config.js';
 
 const USE_VERTEX_AI = process.env.USE_VERTEX_AI !== 'false';
-const project = process.env.GOOGLE_CLOUD_PROJECT;
+const project = process.env.VERTEX_PROJECT?.trim() || process.env.GOOGLE_CLOUD_PROJECT;
 const location = GEMINI_LOCATION;
 const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
 
