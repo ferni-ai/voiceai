@@ -21,6 +21,7 @@ import {
   type LeverInterventionCandidate,
   type LifeParetoInput,
 } from '../../../services/life-pareto/index.js';
+import { saveNightlyBeyondInputs } from '../../../services/cognitive-loop/index.js';
 import type { CausalGraphSpec, DailyObservation } from '../../../services/personal-scm/index.js';
 import { parseJsonBodySafe } from '../../../utils/ddos-protection.js';
 
@@ -183,7 +184,8 @@ function parseCandidates(raw: unknown): LeverInterventionCandidate[] | null {
 export async function handleFrontierParetoRoutes(
   req: IncomingMessage,
   res: ServerResponse,
-  pathname: string
+  pathname: string,
+  userId?: string
 ): Promise<boolean> {
   if (pathname !== '/api/ambient-mode/life-pareto') return false;
   if (!flagOn('FRONTIER_PARETO_PRECOMPILER')) return false;
@@ -241,6 +243,9 @@ export async function handleFrontierParetoRoutes(
     candidates,
   };
   const solution = solveLifeParetoFrontier(input);
+  if (userId && flagOn('FRONTIER_NIGHTLY_BEYOND_STACK')) {
+    await saveNightlyBeyondInputs(userId, { paretoInput: input }).catch(() => false);
+  }
   sendJson(res, 200, { success: true, solution });
   return true;
 }

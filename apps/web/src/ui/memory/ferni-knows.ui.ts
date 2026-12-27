@@ -12,12 +12,7 @@
 
 import { createLogger } from '../../utils/logger.js';
 import { t } from '../../i18n/index.js';
-import {
-  QUIZ_ICONS,
-  GROWTH_ICONS,
-  ANALYTICS_ICONS,
-  EMOTION_ICONS,
-} from '../icons/shared-icons.js';
+import { QUIZ_ICONS, GROWTH_ICONS, ANALYTICS_ICONS, EMOTION_ICONS } from '../icons/shared-icons.js';
 
 const log = createLogger('FerniKnowsUI');
 
@@ -32,13 +27,13 @@ const CLOSE_ICON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" 
  * Knowledge category
  */
 export type KnowledgeCategory =
-  | 'about_you'       // Personal facts
-  | 'relationships'   // People in your life
-  | 'preferences'     // Likes, dislikes
-  | 'goals'          // Goals and aspirations
-  | 'commitments'     // Active commitments
-  | 'milestones'      // Achievements
-  | 'emotions';       // Emotional patterns
+  | 'about_you' // Personal facts
+  | 'relationships' // People in your life
+  | 'preferences' // Likes, dislikes
+  | 'goals' // Goals and aspirations
+  | 'commitments' // Active commitments
+  | 'milestones' // Achievements
+  | 'emotions'; // Emotional patterns
 
 /**
  * Knowledge item
@@ -54,10 +49,10 @@ export interface KnowledgeItem {
   confidence: number;
   /** Source ("You told me..." or "I noticed...") */
   source: 'explicit' | 'inferred';
-  /** When learned */
-  learnedAt: Date;
+  /** When learned; absent when the server did not say, so no age is shown */
+  learnedAt?: Date;
   /** Last confirmed/updated */
-  updatedAt: Date;
+  updatedAt?: Date;
   /** Related entity (person, topic) */
   relatedEntity?: string;
 }
@@ -241,7 +236,7 @@ function renderPanelContent(
 
   // Render items
   const selectedSummary = panelState.selectedCategory
-    ? summaries.find(s => s.category === panelState.selectedCategory)
+    ? summaries.find((s) => s.category === panelState.selectedCategory)
     : summaries[0];
 
   if (selectedSummary) {
@@ -332,7 +327,7 @@ function groupByCategory(knowledge: KnowledgeItem[]): KnowledgeSummary[] {
         label: t(config.labelKey),
         icon: config.icon,
         count: items.length,
-        items: items.sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime()),
+        items: items.sort((a, b) => (b.updatedAt?.getTime() ?? 0) - (a.updatedAt?.getTime() ?? 0)),
         averageConfidence: avgConfidence,
       };
     });
@@ -354,7 +349,8 @@ function createCategoryTabs(summaries: KnowledgeSummary[]): HTMLElement {
 
   for (const summary of summaries) {
     const tab = document.createElement('button');
-    const isSelected = panelState.selectedCategory === summary.category ||
+    const isSelected =
+      panelState.selectedCategory === summary.category ||
       (!panelState.selectedCategory && summaries.indexOf(summary) === 0);
 
     tab.className = 'ferni-knows-tab';
@@ -385,7 +381,7 @@ function createCategoryTabs(summaries: KnowledgeSummary[]): HTMLElement {
       // Re-render tabs and content
       const panel = document.getElementById('ferni-knows-panel');
       if (panel) {
-        const knowledge = summaries.flatMap(s => s.items);
+        const knowledge = summaries.flatMap((s) => s.items);
         renderPanelContent(panel, knowledge);
       }
     });
@@ -427,21 +423,22 @@ function createKnowledgeItem(
     border-left: 3px solid ${item.confidence > 0.8 ? 'var(--color-success)' : item.confidence > 0.5 ? 'var(--color-warning)' : 'var(--color-muted)'};
   `;
 
-  const sourceLabel = item.source === 'explicit' ? t('ferniKnows.sourceExplicit') : t('ferniKnows.sourceInferred');
-  const timeAgo = getTimeAgo(item.learnedAt);
+  const sourceLabel = t(
+    item.source === 'explicit' ? 'ferniKnows.toldFerni' : 'ferniKnows.ferniNoticed'
+  );
+  const meta = item.learnedAt ? `${sourceLabel} • ${getTimeAgo(item.learnedAt)}` : sourceLabel;
 
-  el.innerHTML = `
-    <div style="display: flex; justify-content: space-between; align-items: flex-start;">
-      <div style="flex: 1;">
-        <p style="color: var(--color-text-primary); margin: 0 0 var(--space-1);">
-          ${item.content}
-        </p>
-        <p style="font-size: var(--font-size-sm); color: var(--color-text-muted); margin: 0;">
-          ${sourceLabel} • ${timeAgo} • ${t('ferniKnows.confidence', { confidence: Math.round(item.confidence * 100) })}
-        </p>
-      </div>
-    </div>
-  `;
+  // The fact is the caller's own words: always text, never markup.
+  const line = (text: string, css: string): HTMLParagraphElement => {
+    const p = document.createElement('p');
+    p.style.cssText = css;
+    p.textContent = text;
+    return p;
+  };
+  el.append(
+    line(item.content, 'color: var(--color-text-primary); margin: 0 0 var(--space-1);'),
+    line(meta, 'font-size: var(--font-size-sm); color: var(--color-text-muted); margin: 0;')
+  );
 
   // Add correction button
   if (onCorrection) {

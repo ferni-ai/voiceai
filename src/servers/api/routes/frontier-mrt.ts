@@ -18,6 +18,7 @@ import {
   type MrtDecisionInput,
   type MrtDecisionRecord,
 } from '../../../services/causal-mrt/index.js';
+import { saveNightlyBeyondInputs } from '../../../services/cognitive-loop/index.js';
 import { parseJsonBodySafe } from '../../../utils/ddos-protection.js';
 import { getVerifiedUserId } from '../request-identity.js';
 
@@ -132,6 +133,10 @@ export async function handleFrontierMrtRoutes(
   if (hasRecords && !records) {
     sendJson(res, 400, { error: 'Invalid MRT records payload' });
     return true;
+  }
+
+  if (records && flagOn('FRONTIER_NIGHTLY_BEYOND_STACK')) {
+    await saveNightlyBeyondInputs(userId, { mrtRecords: records }).catch(() => false);
   }
 
   sendJson(res, 200, {

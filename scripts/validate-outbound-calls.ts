@@ -9,10 +9,10 @@
  * 4. Conversational calls (SIP + LiveKit agent)
  *
  * Usage:
- *   npx tsx scripts/validate-outbound-calls.ts --phone 8012017497
- *   npx tsx scripts/validate-outbound-calls.ts --phone 8012017497 --test-all
- *   npx tsx scripts/validate-outbound-calls.ts --phone 8012017497 --test-tts
- *   npx tsx scripts/validate-outbound-calls.ts --phone 8012017497 --test-conversational
+ *   npx tsx scripts/validate-outbound-calls.ts --phone 8015550142
+ *   npx tsx scripts/validate-outbound-calls.ts --phone 8015550142 --test-all
+ *   npx tsx scripts/validate-outbound-calls.ts --phone 8015550142 --test-tts
+ *   npx tsx scripts/validate-outbound-calls.ts --phone 8015550142 --test-conversational
  */
 
 import { config } from 'dotenv';
@@ -61,10 +61,10 @@ Options:
 
 Examples:
   # Full validation
-  npx tsx scripts/validate-outbound-calls.ts --phone 8012017497 --test-all
+  npx tsx scripts/validate-outbound-calls.ts --phone 8015550142 --test-all
 
   # Just TTS (quick validation)
-  npx tsx scripts/validate-outbound-calls.ts --phone 8012017497 --test-tts
+  npx tsx scripts/validate-outbound-calls.ts --phone 8015550142 --test-tts
 `);
   process.exit(1);
 }

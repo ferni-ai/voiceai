@@ -72,7 +72,7 @@ describe('system prompt line for when they last talked', () => {
   });
 
   // Live call 10-17, second call that day: the first reply led with the earlier call's
-  // people and assumed an outcome ("how things went with Clayton and Brent after you
+  // people and assumed an outcome ("how things went with Marcus and Lena after you
   // talked with Jordan"). Seth: "You did jump the gun."
   it('by default a same-day call is told to let them lead, one light open question at most', () => {
     expect(wb.recentCallRestraintEnabled({})).toBe(true);

@@ -28,7 +28,6 @@ type Calls = Record<string, string[]>;
 const PENDING_4590: Calls = {
   'src/api/scheduled-jobs/brand-jobs.ts': ['userName: story.userName'],
   'src/api/user-routes.ts': ['name: body.userName'],
-  'src/services/data-layer/fast-session-init.ts': ['name: options.userName'],
   'src/services/identity/contacts/contacts-management.ts': ['name: contact.displayName'],
   'src/services/identity/sponsored-identity.ts': [
     'displayName: identity.displayName',
@@ -54,11 +53,6 @@ const PENDING_4590: Calls = {
     'fromName: identity.displayName',
   ],
   'src/tools/domains/family/schedule-family-checkin.ts': ['familyMemberName: identity.displayName'],
-};
-
-/** Fixed by #4587 (PR #4592). Remove these when it lands: the ratchet reports a call that is gone. */
-const PENDING_4592: Calls = {
-  'src/services/data-layer/name-sync.ts': ['name: profile.name', 'extractedName: extractedName'],
 };
 
 /**
@@ -156,7 +150,7 @@ const NOT_A_PERSON: Calls = {
   'src/intelligence/detectors/topic.ts': ['${name}'],
 };
 
-const ALLOWED: Calls[] = [PENDING_4590, PENDING_4592, PENDING_THIRD_PARTY, NOT_A_PERSON];
+const ALLOWED: Calls[] = [PENDING_4590, PENDING_THIRD_PARTY, NOT_A_PERSON];
 
 function productionFiles(dir: string, out: string[] = []): string[] {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {

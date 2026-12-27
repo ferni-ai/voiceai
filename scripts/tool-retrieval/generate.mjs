@@ -21,7 +21,7 @@ const per = Number(arg('per', mode === 'manual' ? 6 : 2));
 const model = mode === 'manual' ? 'gemini-3.5-flash' : 'gemini-3.5-flash-lite';
 const ai = new GoogleGenAI({
   vertexai: true,
-  project: process.env.GOOGLE_CLOUD_PROJECT || 'johnb-2025',
+  project: process.env.VERTEX_PROJECT?.trim() || process.env.GOOGLE_CLOUD_PROJECT || 'johnb-2025',
   location: 'global',
 });
 

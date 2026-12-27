@@ -195,9 +195,13 @@ export function getPersonaAdjustedTiming(
 }
 
 /**
- * Check if user prefers reduced motion.
+ * Whether the viewer asked for reduced motion: the one place the web app reads
+ * the media query (utils/accessibility re-exports it). Avatar motion asks
+ * `avatarMotionAllowed(kind)` in ui/avatar-motion/motion-allowed.ts, which
+ * uses this; tests/ui/avatar-motion/reduced-motion-gate.test.ts holds them to it.
  */
 export function prefersReducedMotion(): boolean {
+  if (typeof window === 'undefined') return false;
   return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 }
 

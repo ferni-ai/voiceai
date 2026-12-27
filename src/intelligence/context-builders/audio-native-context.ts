@@ -10,7 +10,7 @@
  * Use: buildAudioNativeContextForLLM() with Higgs biomarkers and/or voice emotion/prosody.
  */
 
-import type { ProsodyFeatures } from '../../speech/audio-prosody/types.js';
+import type { ProsodyFeatures } from '../../speech/audio-prosody/index.js';
 import type { VoiceState } from '../../speech/voice-biomarkers/types.js';
 
 /** Full or minimal voice emotion (e.g. from userData.voiceEmotion or ctx.voiceEmotion) */
@@ -95,10 +95,12 @@ export function buildAudioNativeContextForLLM(input: AudioNativeContextInput): s
 
   if (ve) {
     const emotion = `emotion=${ve.primary ?? 'unknown'} confidence=${((ve.confidence ?? 0) * 100).toFixed(0)}%`;
-    const stress = ve.stressLevel != null ? ` stress_level=${(ve.stressLevel * 100).toFixed(0)}%` : '';
-    const arc = ve.arousal != null || ve.valence != null
-      ? ` arousal=${(ve.arousal ?? 0).toFixed(2)} valence=${(ve.valence ?? 0).toFixed(2)}`
-      : '';
+    const stress =
+      ve.stressLevel != null ? ` stress_level=${(ve.stressLevel * 100).toFixed(0)}%` : '';
+    const arc =
+      ve.arousal != null || ve.valence != null
+        ? ` arousal=${(ve.arousal ?? 0).toFixed(2)} valence=${(ve.valence ?? 0).toFixed(2)}`
+        : '';
     lines.push(`Voice_state: ${emotion}${stress}${arc}`);
     if (ve.anxietyMarkers) {
       lines.push('Anxiety_markers: tremor_detected=true');
@@ -107,9 +109,14 @@ export function buildAudioNativeContextForLLM(input: AudioNativeContextInput): s
   }
 
   if (vb) {
-    lines.push(`Biomarkers: primary=${vb.primary} stress=${(vb.stressLevel * 100).toFixed(0)}% energy=${(vb.energyLevel * 100).toFixed(0)}%`);
+    lines.push(
+      `Biomarkers: primary=${vb.primary} stress=${(vb.stressLevel * 100).toFixed(0)}% energy=${(vb.energyLevel * 100).toFixed(0)}%`
+    );
     if (vb.biomarkers?.length) {
-      const top = vb.biomarkers.slice(0, 3).map((b) => `${b.type}=${(b.confidence * 100).toFixed(0)}%`).join(' ');
+      const top = vb.biomarkers
+        .slice(0, 3)
+        .map((b) => `${b.type}=${(b.confidence * 100).toFixed(0)}%`)
+        .join(' ');
       lines.push(`Detected: ${top}`);
     }
     if (vb.recommendedPacing && vb.recommendedPacing !== 'normal') {

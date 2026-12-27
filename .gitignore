@@ -120,6 +120,8 @@ coverage/
 Receipt-*.pdf
 test-reports/
 .nyc_output/
+# vitest's json reporter writes .vitest/json/output.json by default
+.vitest/
 
 # Debug captures & MCP artifacts
 .debug-captures/

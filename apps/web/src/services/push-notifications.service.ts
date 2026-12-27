@@ -16,6 +16,7 @@ import { createLogger } from '../utils/logger.js';
 import { isDevelopment } from '../utils/environment.js';
 import { apiGet, apiPost } from '../utils/api.js';
 import { openPanelForNotificationType } from './notification-navigation.js';
+import { isQuietNow } from './quiet-hours-window.js';
 
 const log = createLogger('PushNotify');
 
@@ -49,8 +50,6 @@ export interface PushNotification {
 export interface NotificationPreferences {
   enabled: boolean;
   streakMilestones: boolean;
-  quietHoursStart?: string; // HH:MM format
-  quietHoursEnd?: string;
 }
 
 export interface PushSubscription {
@@ -71,8 +70,6 @@ type NotificationCallback = (notification: PushNotification) => void;
 const DEFAULT_PREFERENCES: NotificationPreferences = {
   enabled: true,
   streakMilestones: true,
-  quietHoursStart: '22:00',
-  quietHoursEnd: '08:00',
 };
 
 // ============================================================================
@@ -171,8 +168,8 @@ class PushNotificationsService {
    * Show a local notification immediately
    */
   async showLocalNotification(notification: PushNotification): Promise<void> {
-    // Check quiet hours
-    if (this.isQuietHours()) {
+    // The one window, saved in How I reach you (texts and calls follow it too)
+    if (await isQuietNow()) {
       log.debug('[PushNotifications] Quiet hours active, skipping notification');
       return;
     }
@@ -365,28 +362,6 @@ class PushNotificationsService {
 
     // A false left in localStorage by the removed switches no longer hides anything.
     return type === 'streak_milestone' ? this.preferences.streakMilestones : true;
-  }
-
-  private isQuietHours(): boolean {
-    if (!this.preferences.quietHoursStart || !this.preferences.quietHoursEnd) {
-      return false;
-    }
-
-    const now = new Date();
-    const currentMinutes = now.getHours() * 60 + now.getMinutes();
-
-    const [startH = 0, startM = 0] = this.preferences.quietHoursStart.split(':').map(Number);
-    const [endH = 0, endM = 0] = this.preferences.quietHoursEnd.split(':').map(Number);
-
-    const startMinutes = startH * 60 + startM;
-    const endMinutes = endH * 60 + endM;
-
-    // Handle overnight quiet hours (e.g., 22:00 to 08:00)
-    if (startMinutes > endMinutes) {
-      return currentMinutes >= startMinutes || currentMinutes < endMinutes;
-    }
-
-    return currentMinutes >= startMinutes && currentMinutes < endMinutes;
   }
 
   private loadPreferences(): void {

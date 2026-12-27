@@ -13,6 +13,7 @@ import {
 } from '../avatar-motion/expression-easing.js';
 import { resetFeelingPosture, tweenFeelingPosture } from '../avatar-motion/feeling-posture.js';
 import { resetLidPathOwner, tweenLidPaths } from '../avatar-motion/lid-path-owner.js';
+import { moodActing } from '../avatar-motion/mood-acting-hook.js';
 import { domePaths, type DomePose } from '../face/dome-poses.js';
 import { handOffToFaceEngine } from '../face/face-engine.js';
 import { activeDomePoses } from '../face/readable-domes.js';
@@ -113,6 +114,7 @@ export function applyExpression(
   tl.to([lidTop, lidBottom], { scaleY: 1, duration: at.durationS, ease: motion.ease }, at.atS);
   tweenLidPaths(tl, lidTop, lidBottom, paths, at);
   tweenFeelingPosture(tl, lidOverlay.closest('.avatar-container'), motion.liftPx, at);
+  moodActing.act(expression);
 
   if (dimpleLeft && dimpleRight) {
     const dimpleOpacity = config.dimpleOpacity ?? 0;

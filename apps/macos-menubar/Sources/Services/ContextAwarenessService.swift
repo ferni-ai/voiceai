@@ -227,10 +227,10 @@ class ContextAwarenessService: ObservableObject {
         return nil
     }
 
-    /// Capture current context snapshot for "Help me with this" feature
-    func captureContextSnapshot() -> ContextSnapshot {
-        // Force refresh selected text
-        let text = getSelectedText()
+    /// Capture current context snapshot. Every caller chooses: only an explicit user
+    /// action passes `includeSelection: true`; periodic captures pass `false`.
+    func captureContextSnapshot(includeSelection: Bool) -> ContextSnapshot {
+        let text = includeSelection ? getSelectedText() : nil
 
         return ContextSnapshot(
             activeApp: activeApp,

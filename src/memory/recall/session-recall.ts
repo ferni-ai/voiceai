@@ -6,8 +6,7 @@
  */
 
 import type { InsideJokeRef } from '../../types/profile/inside-joke.js';
-import { insideJokesEnabled } from './inside-jokes-recall.js';
-import { jokeExpired, lineKey } from '../operations/inside-jokes.js';
+import { bitsNote, insideJokesEnabled, sharedBitsFrom } from './inside-jokes-recall.js';
 import { STOPWORDS, isForgotten } from '../domain/forgotten.js';
 import { inCallersWords } from '../domain/fact-source.js';
 // The shared forget matcher, re-exported for its existing importers.
@@ -19,13 +18,14 @@ import { flagOn, type Env } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { entityHygieneOn, isPersonaSubject } from '../entity-hygiene.js';
 import {
+  MIN_RECALL_CONFIDENCE,
   memoryOneStoreMode,
   readCanonicalRecallFacts,
   runShadowCanonicalRead,
   startShadowCanonicalRead,
   type RawCanonicalFactDoc,
 } from './one-store-reader.js';
-import { peopleOf } from './people.js';
+import { namesakeRelations } from './people.js';
 import {
   asksAboutPast,
   filterSupersededRecalls,
@@ -214,8 +214,7 @@ export function recallForTurn(
     scored.push({ fact, score });
   }
   scored.sort((a, b) => b.score - a.score);
-  // One entity can't take the whole turn ("sister" brought 4 pregnancy rows
-  // and crowded out the hiking she was asked about, dev 2026-10-04).
+  // One entity can't take the whole turn and crowd out what the caller asked about.
   const perEntityCount = new Map<string, number>();
   const picked: RecallFact[] = [];
   for (const { fact } of scored) {
@@ -321,12 +320,7 @@ export function formatRecall(
     for (const item of followUps) lines.push(`- ${item}`);
     if (extras.bridge) lines.push(THREAD_BRIDGE);
   }
-  if (jokes.length > 0) {
-    lines.push(
-      'Bits you two actually share from past calls. Bring one back only if it fits naturally, at most once this call, and never explain it:'
-    );
-    for (const joke of jokes) lines.push(`- ${joke.bit}`);
-  }
+  lines.push(...bitsNote(jokes));
   lines.push(RECALL_RULE);
   return lines.join('\n');
 }
@@ -344,8 +338,6 @@ export interface RecallStore {
 const MAX_FACTS = 300;
 /** Word confidences the extractor sometimes writes instead of numbers. */
 const WORD_CONFIDENCE: Record<string, number> = { high: 0.9, medium: 0.6, low: 0.3 };
-/** Facts the extractor itself marked low are left out of recall. */
-const MIN_RECALL_CONFIDENCE = 0.4;
 
 export function confidenceOf(raw: unknown): number {
   if (typeof raw === 'number') return raw;
@@ -353,7 +345,6 @@ export function confidenceOf(raw: unknown): number {
   return 0.5;
 }
 export const MAX_FOLLOW_UPS = 3;
-const MAX_INSIDE_JOKES = 3;
 
 /** Set on a summary whose items were checked against the caller's lines (caller-assertions.ts). */
 export const CALLER_PROVENANCE = 1;
@@ -376,12 +367,9 @@ export function undisputed(s: Record<string, unknown>): Record<string, unknown> 
 const personaLog = createLogger({ module: 'recall-persona-filter' });
 
 /** With ENTITY_HYGIENE on, drop persona-canon facts unless tied to a caller-stated relation. */
-function withoutPersonaSubjects(facts: RecallFact[]): RecallFact[] {
+export function withoutPersonaSubjects(facts: RecallFact[]): RecallFact[] {
   if (!entityHygieneOn()) return facts;
-  const candidate = (f: RecallFact) => isPersonaSubject(f.entity) || isPersonaSubject(f.value);
-  const stated = new Map(
-    peopleOf(facts.filter(candidate)).map((p) => [p.name.toLowerCase(), p.relation])
-  );
+  const stated = namesakeRelations(facts);
   const kept = facts.filter(
     (f) => !isPersonaSubject(f.entity, stated.get(f.entity.trim().toLowerCase()))
   );
@@ -468,31 +456,10 @@ export async function loadRecallSnapshot(
     }
     if (followUps.length >= maxFollowUps) break;
   }
-  // Summaries come newest first, so these are the most recent bits. Only a bit
-  // with its line on file counts; bare strings from older summaries don't.
-  const insideJokes: InsideJokeRef[] = [];
-  for (const s of rawSummaries) {
-    for (const item of Array.isArray(s.insideJokes) ? s.insideJokes : []) {
-      if (!item || typeof item !== 'object' || jokeExpired(item)) continue; // a year on: gone
-      const { bit, quote, speaker } = item as Partial<InsideJokeRef>;
-      if (typeof bit !== 'string' || typeof quote !== 'string') continue;
-      if (speaker !== 'user' && speaker !== 'assistant') continue;
-      if (quote.trim().split(/\s+/).length < 3) continue;
-      const text = bit.trim();
-      const seen = insideJokes.some(
-        (j) => j.bit.toLowerCase() === text.toLowerCase() || lineKey(j.quote) === lineKey(quote)
-      );
-      // A forgotten topic keeps a bit out whether it's in the bit's words or its line.
-      if (text && !seen && !isForgotten(`${text} ${quote}`, forgotten))
-        insideJokes.push({ bit: text, quote: quote.trim(), speaker });
-      if (insideJokes.length >= MAX_INSIDE_JOKES) break;
-    }
-    if (insideJokes.length >= MAX_INSIDE_JOKES) break;
-  }
   return {
     facts,
     followUps,
-    insideJokes,
+    insideJokes: sharedBitsFrom(rawSummaries, forgotten, env),
     ...(rareWordsEnabled() && { wordWeights: rareWordWeights(facts) }),
     ...(inCallSupersessionEnabled(env) && { inCallOverlay: createInCallOverlay() }),
   };

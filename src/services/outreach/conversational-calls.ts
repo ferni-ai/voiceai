@@ -21,7 +21,8 @@ import { heldSender } from './checkin-replies.js';
 import { isCallHoursGuardOn } from './call-hours-guard.js';
 import { calleeCallHold, callHoursRecipients, holdForCallees } from './call-hours-recipient.js';
 import { placeLiveAgentCall, ringsWithLiveAgent } from './live-agent-call.js';
-import { carryOwnCallMe, heldCall, isOwnCallMe, markedCrisisCallMe } from './held-call.js';
+import { carryOwnCallMe, isOwnCallMe, markedCrisisCallMe } from './held-call.js';
+import { callHold } from './owner-call-quiet.js';
 import { deferredCallRequest, pausedCall } from './outreach-pause.js';
 import * as handoff from './pending-call-handoff.js';
 import { toTwilioSsml } from './twilio-ssml.js';
@@ -179,7 +180,8 @@ export async function scheduleProactiveCall(request: ProactiveCallRequest): Prom
     if (emergency) return { success: false, error: `Not calling: ${emergency}` };
     const normalizedPhone = normalizePhoneNumber(phoneNumber);
     if (!normalizedPhone) return { success: false, error: 'Invalid phone number format' };
-    if (await heldCall(request)) return { success: false, error: 'Not calling: held' };
+    const hold = await callHold(request); // MINOR_CARE_SHARED_HOLD, CRISIS_QUIET_HOLDS_OWNER_CALLS
+    if (hold) return { success: false, error: hold };
     if (await pausedCall(request)) return { success: false, error: 'Not calling: outreach paused' };
     // MESSAGING_PIPELINE: the member's own number or one they hold a call grant for, never past an
     // opt-out. A call-hours hold is re-checked when placed (deferred-calls.ts), never stale.
@@ -253,9 +255,10 @@ async function initiateCall(
   }
 ): Promise<CallResult> {
   try {
-    if (await heldCall(call)) {
-      await updateCallStatus(call.id, 'cancelled'); // MINOR_CARE_SHARED_HOLD, re-checked at the dial
-      return { success: false, error: 'Not calling: held' };
+    const stop = await callHold(call); // both holds, re-checked at the dial
+    if (stop) {
+      await updateCallStatus(call.id, 'cancelled');
+      return { success: false, error: stop };
     }
     await updateCallStatus(call.id, 'in_progress', { lastAttemptAt: new Date().toISOString() });
     if (await ringsWithLiveAgent(call)) return placeLiveAgentCall(call, updateCallStatus);
@@ -276,10 +279,7 @@ async function initiateCall(
       return { success: false, callId: call.id, error: 'Twilio not configured' };
     }
 
-    // Create Twilio call with TwiML that:
-    // 1. Speaks the SSML message
-    // 2. Optionally waits for response
-    // 3. Handles voicemail detection
+    // TwiML: speak the SSML message, optionally wait for a reply, detect voicemail
     const twilio = await import('twilio');
     const client = twilio.default(twilioSid, twilioToken);
 

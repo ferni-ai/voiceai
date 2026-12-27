@@ -22,6 +22,17 @@
       "why": "a blind listener should take Ferni for a person most of the time"
     },
     {
+      "id": "depth-thought",
+      "label": "Thought on the depth scenarios",
+      "metric": "judgeMean",
+      "persona": "ferni",
+      "scenariosOf": "depth",
+      "dim": "thought",
+      "better": "higher",
+      "target": 4.0,
+      "why": "on a hard decision, an unsaid stake or a bad plan, thinks better than most friends would"
+    },
+    {
       "id": "cross-call-recall",
       "label": "Cross-call recall",
       "metric": "recallRate",

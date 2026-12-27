@@ -29,7 +29,7 @@ const log = getLogger().child({ module: 'app-settings-tools' });
  * Supported locale codes for the app.
  * Must match SUPPORTED_LOCALES in apps/web/src/i18n/index.ts
  */
-export const SUPPORTED_LOCALES = [
+const SUPPORTED_LOCALES = [
   'en-US',
   'en-GB',
   'es',
@@ -43,7 +43,7 @@ export const SUPPORTED_LOCALES = [
   'he',
 ] as const;
 
-export type SupportedLocale = (typeof SUPPORTED_LOCALES)[number];
+type SupportedLocale = (typeof SUPPORTED_LOCALES)[number];
 
 /**
  * Human-readable language names for Ferni to speak

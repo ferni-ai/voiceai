@@ -29,7 +29,6 @@ import type {
 } from '../types.js';
 
 import { PeerBenchmarks } from '../peer-benchmarks.js';
-import { EventPipeline } from '../event-pipeline.js';
 
 describe('Peer Benchmarks', () => {
   describe('getBenchmark', () => {
@@ -136,61 +135,6 @@ describe('Peer Benchmarks', () => {
         (i) => i.toLowerCase().includes('savings') || i.toLowerCase().includes('top')
       );
       expect(hasSavingsInsight).toBe(true);
-    });
-  });
-});
-
-describe('Event Pipeline', () => {
-  describe('createAnonymizedEvent', () => {
-    it('should create event with anonymized demographics', () => {
-      const event = EventPipeline.createAnonymizedEvent({
-        type: 'question_asked',
-        userProfile: {
-          age: 35,
-          income: 10000, // monthly
-          netWorth: 250000,
-        },
-        eventData: {
-          topic: 'investing',
-        },
-      });
-
-      expect(event.eventType).toBe('question_asked');
-      expect(event.demographics.ageGroup).toBe('35-44');
-      expect(event.demographics.incomeBracket).toBe('100k_200k');
-      expect(event.demographics.netWorthBracket).toBe('100k_500k');
-      expect(event.eventId).toBeDefined();
-    });
-
-    it('should bucket ages correctly', () => {
-      const event20s = EventPipeline.createAnonymizedEvent({
-        type: 'tool_used',
-        userProfile: { age: 28 },
-      });
-      expect(event20s.demographics.ageGroup).toBe('25-34');
-
-      const event60s = EventPipeline.createAnonymizedEvent({
-        type: 'tool_used',
-        userProfile: { age: 68 },
-      });
-      expect(event60s.demographics.ageGroup).toBe('65+');
-    });
-
-    it('should sanitize event data', () => {
-      const event = EventPipeline.createAnonymizedEvent({
-        type: 'question_asked',
-        eventData: {
-          symbol: 'AAPL', // Safe - whitelisted
-          tool: 'analyzeStock', // Safe - whitelisted
-          longString: 'a'.repeat(100), // Should be filtered (>50 chars)
-          unknownField: 'test', // Should be filtered (not whitelisted)
-        },
-      });
-
-      expect(event.eventData.symbol).toBe('AAPL');
-      expect(event.eventData.tool).toBe('analyzeStock');
-      expect(event.eventData.longString).toBeUndefined();
-      expect(event.eventData.unknownField).toBeUndefined();
     });
   });
 });

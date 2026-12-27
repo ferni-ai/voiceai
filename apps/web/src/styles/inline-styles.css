@@ -1087,11 +1087,7 @@ html.theme-transitioning *::after {
 }
 
 /* Apply ambient warmth filter to the app */
-#app {
-  filter: sepia(calc(var(--ambient-warmth) * 0.08)) saturate(var(--ambient-saturation))
-    brightness(var(--ambient-brightness)) hue-rotate(var(--ambient-hue));
-  transition: filter 2s ease-in-out;
-}
+/* #app must never apply a non-none CSS filter (CSS Filter Effects L1 traps position: fixed descendants) */
 
 /* Time-of-day specific enhancements */
 [data-time='dawn'] .ambient-orb--primary {
@@ -2921,8 +2917,6 @@ body {
   overflow-x: hidden;
   overflow-y: auto;
   background: var(--color-bg-primary);
-  /* Warm/cool shift based on time of day */
-  filter: sepia(calc(var(--ambient-warmth) * 0.03)) saturate(calc(1 + var(--ambient-warmth) * 0.05));
 }
 
 /* #app scrolls instead of .main shrinking: a squeezed .main wraps its controls
@@ -9433,40 +9427,6 @@ body {
   }
 }
 
-/* ========================================================================
-       CONNECTION QUALITY - Network status indicator
-       ======================================================================== */
-.connection-quality {
-  position: fixed;
-  top: var(--space-md);
-  inset-inline-end: var(--space-md);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  background: var(--color-bg-glass);
-  backdrop-filter: blur(var(--glass-blur-subtle, 8px));
-  -webkit-backdrop-filter: blur(var(--glass-blur-subtle, 8px));
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-full);
-  font-size: var(--text-2xs);
-  font-weight: 500;
-  color: var(--color-text-muted);
-  opacity: 0;
-  transform: translateY(-10px);
-  transition: all var(--transition-base);
-  z-index: var(--z-notification);
-}
-
-.connection-quality.visible {
-  opacity: 1;
-  transform: translateY(0);
-}
-
-.connection-quality.hidden {
-  display: none;
-}
-
 .quality-bars {
   display: flex;
   align-items: flex-end;
@@ -9506,37 +9466,6 @@ body {
 }
 .connection-quality.poor .quality-bar:nth-child(1) {
   background: var(--color-error);
-}
-
-/* ========================================================================
-       KEYBOARD SHORTCUTS HINT
-       ======================================================================== */
-.keyboard-hint {
-  position: fixed;
-  bottom: var(--space-lg);
-  left: 50%;
-  transform: translateX(-50%) translateY(20px);
-  display: flex;
-  align-items: center;
-  gap: var(--space-md);
-  padding: 8px 16px;
-  background: var(--color-bg-glass);
-  backdrop-filter: blur(var(--glass-blur-medium, 16px));
-  -webkit-backdrop-filter: blur(var(--glass-blur-medium, 16px));
-  border: 1px solid var(--color-border-subtle);
-  border-radius: var(--radius-lg);
-  opacity: 0;
-  transition: all var(--transition-slow);
-  z-index: var(--z-elevated);
-}
-
-.keyboard-hint.visible {
-  opacity: 1;
-  transform: translateX(-50%) translateY(0);
-}
-
-.keyboard-hint.hidden {
-  display: none;
 }
 
 .key-combo {
@@ -9766,7 +9695,8 @@ body {
        ======================================================================== */
 .milestone-toast {
   position: fixed;
-  top: var(--space-xl);
+  top: calc(var(--space-xl) + env(safe-area-inset-top, 0px));
+  bottom: auto;
   left: 50%;
   transform: translateX(-50%) translateY(-20px);
   display: flex;
@@ -9775,11 +9705,11 @@ body {
   padding: var(--space-md) var(--space-lg);
   background: linear-gradient(135deg, var(--persona-primary), var(--persona-secondary));
   border-radius: var(--radius-full);
-  color: white;
+  color: var(--color-text-on-accent);
   font-weight: 600;
-  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+  box-shadow: var(--shadow-lg);
   opacity: 0;
-  transition: all var(--transition-base) var(--ease-out-expo);
+  transition: transform var(--transition-base) var(--ease-out-expo), opacity var(--transition-base) var(--ease-out-expo);
   z-index: var(--z-toast);
 }
 
@@ -11181,13 +11111,11 @@ body.ambient-aurora {
   }
 }
 
-/* ========================================================================
-       CONNECTION QUALITY INDICATOR - Responsive
-       ======================================================================== */
+/* CONNECTION QUALITY INDICATOR - Responsive */
 .connection-quality {
   position: fixed;
-  top: var(--space-md);
-  inset-inline-end: var(--space-md);
+  top: calc(var(--space-md) + env(safe-area-inset-top, 0px));
+  inset-inline-end: calc(var(--space-md) + env(safe-area-inset-right, 0px) + 56px);
   display: flex;
   align-items: center;
   gap: var(--space-xs);

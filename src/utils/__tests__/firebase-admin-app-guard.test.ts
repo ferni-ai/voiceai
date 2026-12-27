@@ -142,7 +142,6 @@ const NOT_YET_MIGRATED_NEW_FIRESTORE = new Set([
   'src/api/v1/developers/shared/developer-auth.ts',
   'src/conversation/superhuman/analytics-persistence.ts',
   'src/intelligence/predictive/predictive-intelligence.ts',
-  'src/intelligence/surfacing/proactive-surfacing-engine.ts',
   'src/memory/entity-store/correlation-engine.ts',
   'src/memory/entity-store/legacy-adapter.ts',
   'src/memory/entity-store/migration.ts',

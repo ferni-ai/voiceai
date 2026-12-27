@@ -18,6 +18,14 @@ const QUERY_TIMEOUT_MS = 5_000;
 const CACHE_TTL_MS = 60_000;
 const DRIFT_THRESHOLD = 0.03;
 
+/**
+ * Run ids of the production flywheel (`live-YYYYMMDD[-build]`). A live run is one UTC day of
+ * sampled turns, each scored 0/1, so its rows are averaged into one run value before comparing.
+ */
+export const LIVE_EVAL_RUN_PREFIX = 'live-';
+const isLiveRunId = (runId: string | null | undefined): boolean =>
+  (runId ?? '').startsWith(LIVE_EVAL_RUN_PREFIX);
+
 interface EvalDriftMetric {
   readonly scenario: string;
   readonly metric: string;
@@ -62,11 +70,21 @@ export async function readEvalDriftFromBq(
     const run = getRunner(runner);
     if (!run) return null;
     const sql = `
-      WITH recent AS (
-        SELECT event_ts, run_id, scenario, metric, value
+      WITH scored AS (
+        SELECT event_ts, env, run_id, scenario, metric, value
         FROM \`${GCP_PROJECT}.${DATASET}.eval_results\`
         WHERE event_ts >= TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL @windowDays DAY)
           AND scenario IS NOT NULL AND metric IS NOT NULL AND value IS NOT NULL
+      ),
+      recent AS (
+        SELECT event_ts, run_id, scenario, metric, value
+        FROM scored
+        WHERE NOT STARTS_WITH(IFNULL(run_id, ''), @livePrefix)
+        UNION ALL
+        SELECT MAX(event_ts) AS event_ts, run_id, scenario, metric, AVG(value) AS value
+        FROM scored
+        WHERE STARTS_WITH(run_id, @livePrefix) AND env = 'prod'
+        GROUP BY run_id, scenario, metric
       ),
       ranked AS (
         SELECT *,
@@ -94,7 +112,10 @@ export async function readEvalDriftFromBq(
       LIMIT 100`;
     const rows = await run(
       sql,
-      [{ name: 'windowDays', type: 'INT64', value: '30' }],
+      [
+        { name: 'windowDays', type: 'INT64', value: '30' },
+        { name: 'livePrefix', type: 'STRING', value: LIVE_EVAL_RUN_PREFIX },
+      ],
       QUERY_TIMEOUT_MS
     );
     if (!rows || rows.length === 0) {
@@ -114,7 +135,8 @@ export async function readEvalDriftFromBq(
       const delta =
         rolling7dAvg !== null ? Math.round((latestValue - rolling7dAvg) * 10_000) / 10_000 : null;
       const drifted = delta !== null && Math.abs(delta) > DRIFT_THRESHOLD;
-      if (row[5] && (!latestTs || row[5] > latestTs)) {
+      // The latest run names the newest bench run; live days are drift inputs, not runs to show.
+      if (row[5] && !isLiveRunId(row[4]) && (!latestTs || row[5] > latestTs)) {
         latestTs = row[5];
         latestRunId = row[4] ?? latestRunId;
       }

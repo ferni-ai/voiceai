@@ -30,7 +30,7 @@ import {
   screenCallerParts,
 } from './caller-text.js';
 import { isSavedQuietNow } from './quiet-hours.js';
-import type { CallOutcome, OnBehalfCallRequest } from '../../tools/domains/telephony/types.js';
+import type { CallOutcome, OnBehalfCallRequest } from '../../tools/index.js';
 
 const log = createLogger({ module: 'call-result-text' });
 

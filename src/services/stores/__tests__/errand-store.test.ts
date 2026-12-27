@@ -301,6 +301,23 @@ describe('toErrand and the flag', () => {
     expect(e?.constraints.prefs).toEqual(['mornings']);
   });
 
+  it('reads back a spoken yes on an approval and drops any other confirmation', () => {
+    const spoken = { questionId: 'e1:ask:call:p1:1', method: 'spoken_yes', at: 't1' };
+    const e = toErrand('x', {
+      ...base,
+      approvals: [
+        { verb: 'call', placeIds: ['p1'], confirmedBy: spoken },
+        { verb: 'call', placeIds: ['p2'], confirmedBy: { ...spoken, method: 'app_tap' } },
+        { verb: 'call', placeIds: ['p3'], confirmedBy: { method: 'spoken_yes', at: 't1' } },
+      ],
+    });
+    expect(e?.approvals).toEqual([
+      { verb: 'call', placeIds: ['p1'], confirmedBy: spoken },
+      { verb: 'call', placeIds: ['p2'] },
+      { verb: 'call', placeIds: ['p3'] },
+    ]);
+  });
+
   it('there is no store while ERRANDS is off, and one when it is on', () => {
     expect(firestoreErrandStore({})).toBeNull();
     expect(firestoreErrandStore({ ERRANDS: 'on' })).not.toBeNull();

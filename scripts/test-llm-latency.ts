@@ -67,7 +67,7 @@ async function testVertexAI(prompt: string, label: string) {
   console.log(`TEST: Vertex AI - ${label}`);
   console.log(`${'='.repeat(60)}`);
   
-  const project = process.env.GOOGLE_CLOUD_PROJECT || 'johnb-2025';
+  const project = process.env.VERTEX_PROJECT?.trim() || process.env.GOOGLE_CLOUD_PROJECT || 'johnb-2025';
   const location = GEMINI_LOCATION;
   
   console.log(`Project: ${project}`);

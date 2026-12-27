@@ -301,14 +301,16 @@ export function initializeLiveBackchanneling<T>(
       Math.random,
       bcProfile.policy
     );
-    if (!decision.play) {
-      log.debug({ reason: decision.reason }, 'backchannel skipped');
-      return;
-    }
-    // React to what they're saying ("oh no", "whoa").
-    // Nothing fits, or that clip isn't cached for this persona: the neutral pick.
+    if (!decision.play) return void log.debug({ reason: decision.reason }, 'backchannel skipped');
+    // React to what they're saying ("oh no", "whoa"); fall back to neutral if uncached.
     const contextual = !heavy
-      ? pickContextualBackchannel(partialTranscript, emotional, lastClip)
+      ? pickContextualBackchannel(
+          partialTranscript,
+          emotional,
+          lastClip,
+          Math.random,
+          state.personaId
+        )
       : null;
     // Never a "Ha" at hard news, however they laughed ("kms lol").
     const laugh = contextual !== null && REACTIONS.funny.includes(contextual);

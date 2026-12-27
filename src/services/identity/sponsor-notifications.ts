@@ -58,7 +58,7 @@ export interface PendingApproval {
   updatedAt: Date;
 }
 
-export interface SponsorNotification {
+interface SponsorNotification {
   /** User ID of the potential sponsor */
   sponsorUserId: string;
 

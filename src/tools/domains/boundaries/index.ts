@@ -23,7 +23,7 @@
 
 import { createDomainExport } from '../../registry/loader.js';
 import type { ToolDefinition, ToolContext, Tool } from '../../registry/types.js';
-import { llm } from '@livekit/agents';
+import { defineTool } from '../../ports/tool-factory.js';
 import { z } from 'zod';
 import { getLogger } from '../../../utils/safe-logger.js';
 import { getToolDescription } from '../../utils/tool-descriptions.js';
@@ -152,7 +152,7 @@ const identifyBoundaryNeedsDef: ToolDefinition = {
   tags: ['boundaries', 'assessment', 'awareness', 'self-discovery'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: getToolDescription('identifyBoundaryNeeds'),
       parameters: z.object({
         situation: z
@@ -262,7 +262,7 @@ const setBoundaryDef: ToolDefinition = {
   tags: ['boundaries', 'communication', 'scripts', 'practice'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: getToolDescription('setBoundary'),
       parameters: z.object({
         boundaryType: z
@@ -387,7 +387,7 @@ const sayNoWithGraceDef: ToolDefinition = {
   tags: ['boundaries', 'communication', 'saying-no', 'scripts'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: getToolDescription('sayNoWithGrace'),
       parameters: z.object({
         request: z.string().describe('What you are being asked to do'),
@@ -471,7 +471,7 @@ const maintainBoundaryDef: ToolDefinition = {
   tags: ['boundaries', 'maintenance', 'support', 'resilience'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: getToolDescription('maintainBoundary'),
       parameters: z.object({
         boundarySet: z.string().describe('The boundary you set'),
@@ -560,7 +560,7 @@ const healFromBoundaryViolationDef: ToolDefinition = {
   tags: ['boundaries', 'healing', 'processing', 'repair'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: getToolDescription('healFromBoundaryViolation'),
       parameters: z.object({
         whatHappened: z.string().describe('What boundary was violated'),
@@ -627,7 +627,7 @@ const recoverFromPeoplePleasingDef: ToolDefinition = {
   tags: ['boundaries', 'people-pleasing', 'recovery', 'patterns'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: getToolDescription('recoverFromPeoplePleasing'),
       parameters: z.object({
         awareness: z
@@ -720,7 +720,7 @@ const boundaryInventoryDef: ToolDefinition = {
   tags: ['boundaries', 'assessment', 'inventory', 'comprehensive'],
 
   create: (ctx: ToolContext): Tool => {
-    return llm.tool({
+    return defineTool({
       description: getToolDescription('boundaryInventory'),
       parameters: z.object({
         focusArea: z

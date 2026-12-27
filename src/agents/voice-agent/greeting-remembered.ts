@@ -38,12 +38,18 @@ async function greetingProfile(services: SessionServices): Promise<SessionServic
   );
 }
 
-/** The intentions the caller stated and hasn't followed up on, less any about a forgotten topic. */
-async function greetingIntentions(userId: string | null | undefined): Promise<GreetingIntention[]> {
+/**
+ * The intentions the caller stated and hasn't followed up on, less any about a forgotten topic.
+ * None on a held call or within the crisis quiet days (quotableIntentions).
+ */
+async function greetingIntentions(
+  userId: string | null | undefined,
+  sessionId: string | undefined
+): Promise<GreetingIntention[]> {
   if (!userId) return [];
   try {
-    const { getPendingIntentions } = await import('../../services/trust-systems/small-wins.js');
-    const pending = getPendingIntentions(userId).map((i) => ({
+    const { quotableIntentions } = await import('../../services/trust-systems/index.js');
+    const pending = (await quotableIntentions(userId, sessionId)).map((i) => ({
       intention: i.intention,
       statedAt: i.statedAt,
       targetTime: i.targetTime,
@@ -64,7 +70,7 @@ export async function greetingRemembered(services: SessionServices): Promise<{
 }> {
   const [profile, pendingIntentions] = await Promise.all([
     greetingProfile(services),
-    greetingIntentions(services.userId),
+    greetingIntentions(services.userId, services.sessionId),
   ]);
   return { profile, pendingIntentions };
 }

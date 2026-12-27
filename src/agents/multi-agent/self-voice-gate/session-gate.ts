@@ -6,7 +6,7 @@
  *
  * @module agents/multi-agent/self-voice-gate/session-gate
  */
-import { getJobContext } from '@livekit/agents';
+import { getJobContext, type voice } from '@livekit/agents';
 import { AudioFrame } from '@livekit/rtc-node';
 import { agentAudible } from '../../../utils/playing-through.js';
 import { getLogger } from '../../../utils/safe-logger.js';
@@ -36,6 +36,7 @@ import { createHumanAudioPlane, type HumanAudioPlane } from '../human-audio-plan
 import {
   buildSessionAudioDirectPart,
   cleanupSessionFrontierRuntime,
+  getSessionBinaryMediaPlaneClient,
   maybeStartSessionMediaPlane,
   recordSessionAcousticReflexCue,
   resolveSessionExpressiveDirective,
@@ -157,9 +158,7 @@ function maybeDispatchAcousticReflex(
   const action = evaluateAcousticReflex(personaId, sceneEv.kind, sceneEv.confidence);
   if (!action) return;
   reflexMeta.lastReflexAt = at;
-  const outAudio = (
-    session as { output?: { audio?: import('@livekit/agents').voice.AudioOutput | null } }
-  ).output?.audio;
+  const outAudio = (session as { output?: { audio?: voice.AudioOutput | null } }).output?.audio;
   findDuplexMixerOutput(outAudio)?.applyReflexBloom(
     action.presenceBoostDb,
     action.warmthBoostDb,
@@ -234,6 +233,7 @@ function feedPlaneMicFrame(
   const cleanedSr = res.cleanedFrame.sampleRate;
   feedRoomVoiceprintFrame(session, cleanedSamples, {
     isSecondarySpeaker,
+    echoSuppressed: suppressed,
     hasVoiceActivity,
     frameDurationMs,
     sampleRate: cleanedSr,
@@ -403,6 +403,7 @@ function installHumanAudioPlaneForSession(input: LiveCallBehaviorsInput, env: En
   const plane = createHumanAudioPlane({
     env,
     sessionId: input.sessionId,
+    getBinaryMediaPlaneClient: () => getSessionBinaryMediaPlaneClient(input.sessionId),
     onSpeculativeTurnShift: (proj) => {
       if (vapSpeculator) {
         vapSpeculator.onSpeculativeTurnShift(proj);

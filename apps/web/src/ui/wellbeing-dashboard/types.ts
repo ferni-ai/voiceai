@@ -28,7 +28,6 @@ export interface Achievement {
 export interface Prediction {
   nextWeekForecast: string;
   riskFactors: string[];
-  protectiveFactors: string[];
 }
 
 export interface DashboardData {
@@ -45,6 +44,7 @@ export interface DashboardData {
 /** i18n keys for human-friendly dimension names (resolve with t() where rendered) */
 export const DIMENSION_NAME_KEYS: Record<string, string> = {
   mood: 'wellbeing.mood',
+  anxiety: 'wellbeing.anxiety',
   energy: 'wellbeing.energy',
   worry: 'wellbeing.worry',
   loneliness: 'wellbeing.connection',

@@ -43,7 +43,7 @@ function int16ToFloat32(samples: Int16Array): Float32Array {
 
 /**
  * Feed one caller frame to the session's detector unless Ferni is audible
- * (strict). Returns whether it was fed.
+ * (strict). Flushes buffered audio while Ferni speaks so pre/post-TTS frames never splice.
  */
 export function feedSpeakerChangeDetector(
   sessionId: string,
@@ -52,7 +52,14 @@ export function feedSpeakerChangeDetector(
   userData?: Pick<UserData, 'lastAgentSpeechEndTime'>,
   now = Date.now()
 ): boolean {
-  if (speakerCheckStrict() && agentAudibleOnCallerTrack(sessionId, userData, now)) return false;
+  if (speakerCheckStrict() && agentAudibleOnCallerTrack(sessionId, userData, now)) {
+    try {
+      getSpeakerChangeDetector(sessionId).clearAudioBuffer();
+    } catch {
+      // Detector not initialized
+    }
+    return false;
+  }
   try {
     const audio = nativeAudio ? convertI16ToF32(samples) : int16ToFloat32(samples);
     getSpeakerChangeDetector(sessionId).feedAudio(audio);

@@ -58,7 +58,7 @@ export interface WidgetConfig {
   ownerId: string;
 }
 
-export interface WidgetSession {
+interface WidgetSession {
   sessionId: string;
   widgetId: string;
   createdAt: number;
@@ -676,5 +676,3 @@ const EMBED_SCRIPT = `
   }
 })();
 `;
-
-export default handleWidgetRoutes;

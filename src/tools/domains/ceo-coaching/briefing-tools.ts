@@ -229,7 +229,7 @@ export const getMorningBriefingDef: ToolDefinition = {
 // WEEKLY REVIEW TOOL
 // ============================================================================
 
-export const weeklyReviewDef: ToolDefinition = {
+const weeklyReviewDef: ToolDefinition = {
   id: 'weeklyReview',
   name: 'Weekly Review',
   description: 'Conducts a guided weekly review to reflect on wins, learnings, and plan next week',

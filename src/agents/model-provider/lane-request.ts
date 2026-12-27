@@ -6,7 +6,7 @@
  * on: flash-lite answered most crisis-guided turns). The gate decides (crisis-gate.ts
  * gatedReply); llmNode marks the request it sends (withLane, ferni-agent.ts), and the router
  * and the turn receipt read the mark. Kept by object, so a mark lives exactly as long as its
- * request.
+ * request: a copy of it is unmarked, so mark the request last, after any copy (llmNode).
  *
  * @module agents/model-provider/lane-request
  */

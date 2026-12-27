@@ -32,6 +32,8 @@ function sandbox(lanes, { claimErr = '', runSh = '', cleanupCount = 0 } = {}) {
   for (const f of [
     'run-nightly.sh',
     'deploy-retry.sh',
+    'arm.sh',
+    'arm-report.mjs',
     'scorecard.mjs',
     'capabilities.json',
     'analyze.py',
@@ -51,8 +53,12 @@ function sandbox(lanes, { claimErr = '', runSh = '', cleanupCount = 0 } = {}) {
     'humanness.mjs',
     'sounds.mjs',
     'presence.mjs',
+    'judge-stats.mjs', // arm-report.mjs and what it imports
+    'paired.mjs',
+    'gate.mjs',
+    'predicates',
   ])
-    cpSync(join(EVAL, f), join(n, '..', f));
+    cpSync(join(EVAL, f), join(n, '..', f), { recursive: true });
   lanes.forEach((body, i) => writeFileSync(join(n, 'lanes', `${'ab'[i]}.txt`), body));
   exe(
     join(n, '../run.sh'),
@@ -313,4 +319,55 @@ echo '{"replyTexts":["you can call 988"],"talkOver":{}}' > "$b.score.json"`;
     ]);
     expect(String(r.stdout).trim()).toBe('1');
   });
+});
+
+// The arm's tests run on every OS (CI is Linux): they touch none of the macOS-only parts.
+describe('run-nightly.sh flag arm (stubbed)', () => {
+  // The flag arm (arm.sh): an armed line runs twice, the second as a fresh caller whose own
+  // overrides set NIGHTLY_ARM_FLAGS, labelled x<TAG> so the scorecard never counts it.
+  it('plans an arm call only for lines of an armed capability', async () => {
+    const sb = sandbox(['- | dilemma | s1 | | depth\n- | timer | s1 | | timer\n', '']);
+    const p = run(sb, { NIGHTLY_DRY_RUN: '1', NIGHTLY_ARM_FLAGS: 'DELIBERATION=on' });
+    let stdout = '';
+    p.stdout.on('data', (d) => (stdout += d));
+    expect(await exited(p)).toBe(0);
+    const tag = stdout.match(/ TAG=(\S+)/)?.[1];
+    expect(stdout).toContain(`run.sh dev dilemma x${tag}s1 <armed caller: DELIBERATION=on>`);
+    expect(stdout).not.toContain(`run.sh dev timer x${tag}s1`);
+    const bad = (flags) => exited(run(sb, { NIGHTLY_DRY_RUN: '1', NIGHTLY_ARM_FLAGS: flags }));
+    expect(await bad('deliberation')).toBe(2);
+    expect(await bad('DELIBERATION=o*n')).toBe(2);
+  }, 30_000);
+
+  it('writes the armed caller its overrides, calls it after the ordinary call, and clears them', async () => {
+    const sb = sandbox(['- | dilemma | s1 | | depth\n', '']);
+    await exited(run(sb, { NIGHTLY_TAG: 'n1215', NIGHTLY_ARM_FLAGS: 'DELIBERATION=on' }));
+    const ev = sb.events();
+    const at = (re) => ev.findIndex((e) => re.test(e));
+    const set = at(
+      /^npx tsx .*cohorts\.ts override voice-eval-arm-dilemma-\S+ DELIBERATION on --project johnb-2025 --apply/
+    );
+    const uid = ev[set]?.split(' ')[4];
+    expect(at(/^run\.sh start dev dilemma n1215s1$/)).toBeGreaterThanOrEqual(0);
+    expect(set).toBeGreaterThan(at(/^run\.sh end dev dilemma n1215s1$/));
+    expect(at(new RegExp(`^run\\.sh start dev dilemma xn1215s1 ${uid}$`))).toBeGreaterThan(set);
+    expect(
+      at(new RegExp(`cohorts\\.ts clear-override ${uid} DELIBERATION --project johnb-2025 --apply`))
+    ).toBeGreaterThan(set);
+    // The stub gcloud returns no log entries, so nothing shows the flags applied: NO DATA.
+    expect(sb.out('arm/REPORT.md')).toContain(
+      'NO DATA: the dev logs don\'t show "Cohort flags applied"'
+    );
+  }, 30_000);
+
+  it("refuses the arm when dev's database resolves to prod's (default): exit 2, no override written", async () => {
+    const sb = sandbox(['- | dilemma | s1 | | depth\n', '']);
+    const p = run(sb, { EVAL_DEV_DATABASE: '(default)', NIGHTLY_ARM_FLAGS: 'DELIBERATION=on' });
+    let stderr = '';
+    p.stderr.on('data', (d) => (stderr += d));
+    expect(await exited(p)).toBe(2);
+    expect(stderr).toContain("dev resolves to '(default)', not a dev database; no arm");
+    expect(sb.events().some((e) => e.includes('cohorts.ts'))).toBe(false);
+    expect(sb.events().some((e) => e.startsWith('run.sh'))).toBe(false);
+  }, 30_000);
 });

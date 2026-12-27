@@ -18,7 +18,7 @@ import type {
   WorkflowAction,
   WorkflowCondition,
   Workflow,
-} from '../../stores/workflow-store.js';
+} from '../../../types/workflow-types.js';
 import type { TemplateIconName } from './template-icons.js';
 import { DAILY_ROUTINE_TEMPLATES } from './daily-routine-templates.js';
 import { EVENT_AND_LOCATION_TEMPLATES } from './event-and-location-templates.js';

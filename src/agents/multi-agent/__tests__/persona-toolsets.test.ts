@@ -109,6 +109,16 @@ describe('every persona set, as offered', () => {
     expect(offered(persona).length).toBeLessThanOrEqual(PERSONA_TOOLSET_MAX);
   });
 
+  // "Did you call my dad?" has one answer path; a fixed set without it zeroed the
+  // recall-ledger nightly from 2026-12-15 (recalled=0, both sets, dev and prod).
+  it.each(PERSONAS)('%s: callStatus, so Ferni can say what he did', (persona) => {
+    expect(offered(persona)).toContain('callStatus');
+  });
+
+  it('the static core holds callStatus too', () => {
+    expect(STATIC_CORE_TOOLS).toContain('callStatus');
+  });
+
   it.each(PERSONAS)('%s: the full safety set, first, in order', (persona) => {
     const set = offered(persona);
     expect(set.slice(0, EXPECTED_SAFETY.length)).toEqual(EXPECTED_SAFETY);
@@ -121,6 +131,14 @@ describe('every persona set, as offered', () => {
       );
     const subsets = Object.fromEntries(PERSONAS.map((p) => [p, subsetOf(p)]));
     for (const persona of PERSONAS) expect(subsets[persona], persona).toEqual(EXPECTED_SAFETY);
+  });
+
+  // Dev 2026-12-15, the night PERSONA_TOOLSETS went on there: the set held callOnBehalf but not
+  // its read-only twin, so "did you get hold of my brother?" had no records to read and Ferni
+  // denied calls, emails and reminders the records held (nightly recall 0.68 -> 0.15).
+  it.each(PERSONAS)('%s: callStatus rides with callOnBehalf, never trimmed', (persona) => {
+    const set = offered(persona);
+    expect(set).toEqual(expect.arrayContaining(['callOnBehalf', 'callStatus']));
   });
 
   it.each(PERSONAS)('%s: core and team tools are never trimmed; head goes first', (persona) => {

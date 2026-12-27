@@ -7,18 +7,26 @@
  * @module intelligence/world-model/temporal/ingest
  */
 
+import { flagOn } from '../../../config/env-flag.js';
 import {
   dualWriteFacts,
   forgottenTopicsOrNull,
+  friendGuess,
   isForgotten,
   mapWorldFact,
+  type CallLine,
   type DualWriteDeps,
 } from '../../../memory/index.js';
 import { callLLMForJSON } from '../../../services/llm-utils.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { planResolution, type SupersedeJudge } from './resolve.js';
 import { createFirestoreWorldFactStore, worldFactsDb, type WorldFactStore } from './store.js';
-import { isWorldModelTemporalOn, type TemporalFact, type WorldObservation } from './types.js';
+import {
+  AVOID_THREAD,
+  isWorldModelTemporalOn,
+  type TemporalFact,
+  type WorldObservation,
+} from './types.js';
 import { validObservation } from './validate.js';
 
 const log = createLogger({ module: 'world-model:temporal' });
@@ -33,6 +41,8 @@ export interface IngestDeps {
   newId?: () => string;
   /** Topics the caller asked Ferni to forget (memory/recall/forget.ts); null or a throw = unreadable. */
   forgotten?: (userId: string) => Promise<string[] | null>;
+  /** Both sides of the call, for FACT_SWEEP_CALLER_SAID (on in `env`): what only Ferni said isn't kept. */
+  call?: readonly CallLine[];
   /** FACTS_DUAL_WRITE's database and writer, for tests; the flag is read from `env`. */
   facts?: Partial<Omit<DualWriteDeps, 'env'>>;
 }
@@ -73,6 +83,29 @@ Answer as JSON only: {"replaces": [numbers]}`;
     .map((n) => open[n - 1].id);
 };
 
+/**
+ * The observations that aren't Ferni's own guess (FACT_SWEEP_CALLER_SAID): all of them with the
+ * flag off or no call to check against. Attributes are fixed labels, never anyone's words, and so
+ * is the subject unless it is a person. A request not to bring something up always stays: "can we
+ * not talk about that?" is theirs, though only Ferni named the topic.
+ */
+function whatTheySaid(
+  kept: WorldObservation[],
+  open: readonly TemporalFact[],
+  { call, env }: Pick<IngestDeps, 'call' | 'env'>
+): WorldObservation[] {
+  if (!call || !flagOn('FACT_SWEEP_CALLER_SAID', env)) return kept;
+  const isGuess = friendGuess(
+    call,
+    open.map((f) => f.subject)
+  );
+  return kept.filter(
+    (o) =>
+      (o.attribute === 'thread' && AVOID_THREAD.test(o.value)) ||
+      !isGuess({ entityName: o.subjectKind === 'person' ? o.subject : '', key: '', value: o.value })
+  );
+}
+
 export async function recordWorldObservations(
   userId: string,
   sessionId: string,
@@ -98,7 +131,8 @@ export async function recordWorldObservations(
   const store = deps.store ?? createFirestoreWorldFactStore();
   try {
     const open: TemporalFact[] = await store.listOpen(userId);
-    const plan = await planResolution(open, kept, {
+    const said = whatTheySaid(kept, open, deps);
+    const plan = await planResolution(open, said, {
       judge: deps.judge ?? llmSupersedeJudge,
       newId: deps.newId,
     });
@@ -115,7 +149,7 @@ export async function recordWorldObservations(
       refreshed: plan.refresh.length,
     };
     log.info(
-      { userId, sessionId, dropped: observations.length - kept.length, ...result },
+      { userId, sessionId, dropped: observations.length - said.length, ...result },
       'WORLD_FACTS_RECORDED'
     );
     return result;

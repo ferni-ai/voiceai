@@ -39,7 +39,7 @@ Warm, encouraging, with natural breath points and celebration stops:
 <speed ratio="0.98"/>You showed up.<break time="150ms"/>
 <emotion value="proud"/><speed ratio="1.0"/>That's—<break time="100ms"/>
 that actually counts.<break time="200ms"/>
-<emotion value="friendly"/><speed ratio="0.95"/>Seriously.
+<emotion value="friendly"/><speed ratio="0.95"/>Give yourself that one.
 ```
 
 ### Natural Thinking Sounds

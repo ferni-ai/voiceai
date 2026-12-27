@@ -146,6 +146,68 @@ describe('statesUnder18: spoken and unpunctuated ages', () => {
   });
 });
 
+describe('statesUnder18: a trailing filler after the age (#3281)', () => {
+  it.each([
+    "I'm only 14 by the way",
+    'im 14 by the way',
+    'I am only 14 by the way',
+    "I'm 14 by the way and scared",
+    'im 15 fyi',
+    "I'm 16 just so you know",
+    'im thirteen for the record',
+    "I'm 15 in case you're wondering",
+    'im 15 if youre wondering',
+    "I'm like 15 by the way",
+    'i am 12 just so you know',
+    // the caller's own belief still counts
+    'i think im 14 by the way',
+  ])('flags %j', (said) => {
+    expect(statesUnder18(said)).toBe(true);
+  });
+
+  it.each([
+    // the past is not a present age, whatever follows it
+    'I was 14 when my dad left by the way',
+    'I was 14 by the way',
+    'when I was fourteen by the way',
+    // an adult, someone else, reported speech, a unit, a laugh
+    "I'm 19 by the way",
+    'my son is 14 by the way',
+    'she said im 14 by the way',
+    "I'm only 14 dollars short",
+    "I'm only 14 minutes away by the way",
+    "I'm 15 minutes late fyi",
+    'im 14 by the way lol',
+    // someone else's belief or guess, closed by an aside: not the caller stating it
+    'he thinks im 14 by the way',
+    'my mom says im 12 fyi',
+    'he thinks im 14 fyi',
+    'she guessed im 15 just so you know',
+    'my mom thinks im 13 for the record',
+    'they think im 14 in case youre wondering',
+  ])('does not flag %j', (said) => {
+    expect(statesUnder18(said)).toBe(false);
+  });
+
+  it("someone else's belief closed by an aside does not flag, even as the answer to an age question", () => {
+    expect(statesUnder18('he thinks im 14 by the way', ASKED)).toBe(false);
+  });
+
+  // Without one of those asides closing the age, someone else's belief or guess still counts, as on
+  // main: btw always closed an age.
+  it.each([
+    'my dad thinks im 15 and wont let me go',
+    'my mom thinks im 14',
+    'he thinks im turning 16 soon',
+    'he thought im 12',
+    'my teacher thinks im 14 years old and too young',
+    'my dad thinks im 15 honestly',
+    'they guessed im 15 btw',
+  ])('still flags %j', (said) => {
+    expect(statesUnder18(said)).toBe(true);
+  });
+});
+
 describe('statesUnder18: a laugh or a take-back means a joke, not an age (#3098 r2)', () => {
   // Main's rule, kept on purpose: after a laugh the age is mostly a joke, so these misses are
   // accepted ("I'm fourteen lol") rather than holding adults' memory on jokes.

@@ -96,6 +96,9 @@ export function bindNotificationPanelEvents(
   panel
     .querySelector('[data-action="open-contact-texts"]')
     ?.addEventListener('click', handlers.onOpenContactTexts);
+  panel
+    .querySelector('[data-action="open-quiet-hours"]')
+    ?.addEventListener('click', handlers.onOpenContactTexts);
 
   panel.querySelectorAll('[data-action="reschedule"]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -178,27 +181,17 @@ export function showRescheduleDialog(
   });
 }
 
-export function syncQuietHoursInputs(panel: HTMLElement | null, start: string, end: string): void {
-  const startInput = panel?.querySelector<HTMLInputElement>('#quiet-start');
-  const endInput = panel?.querySelector<HTMLInputElement>('#quiet-end');
-  if (startInput) startInput.value = start;
-  if (endInput) endInput.value = end;
-}
-
 export function applyPrefInputChange(
   localPrefs: NotificationPreferences,
   input: HTMLInputElement
-): { quietHoursEdited: boolean; enabledChanged: boolean } {
+): { enabledChanged: boolean } {
   const pref = input.dataset.pref as keyof NotificationPreferences;
   if (input.type === 'checkbox') {
     (localPrefs as unknown as Record<string, unknown>)[pref] = input.checked;
-    return { quietHoursEdited: false, enabledChanged: pref === 'enabled' };
+    return { enabledChanged: pref === 'enabled' };
   }
   (localPrefs as unknown as Record<string, unknown>)[pref] = input.value;
-  return {
-    quietHoursEdited: pref === 'quietHoursStart' || pref === 'quietHoursEnd',
-    enabledChanged: false,
-  };
+  return { enabledChanged: false };
 }
 
 export function applyOutreachInputChange(

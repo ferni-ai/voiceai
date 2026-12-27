@@ -47,5 +47,6 @@ export async function personaCallRefusal(
   if (await heldSender(party?.userId, e164Phone)) return 'Not calling: held';
   const { outreachPausedFor } = await import('../outreach/outreach-pause.js');
   if (!party?.askedFor && (await outreachPausedFor(party?.ownerUid, e164Phone))) return PAUSED_CALL;
-  return null;
+  const { ownerCallQuiet } = await import('../outreach/owner-call-quiet.js'); // CRISIS_QUIET_HOLDS_OWNER_CALLS
+  return ownerCallQuiet({ userId: party?.ownerUid, toPhone: e164Phone });
 }

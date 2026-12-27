@@ -46,7 +46,9 @@ const GOAL = /\b(?:goal|plan|plans|wants? to|hoping|training for|saving for)\b/i
 export function toKnowledgeItem(f: RememberedFact): KnowledgeItem {
   const self = f.subject === 'you';
   const text = self ? f.detail : `${f.subject}: ${f.detail}`;
-  const learned = f.learnedAt ? new Date(f.learnedAt) : new Date(0);
+  // No date from the server means no age shown, not "56 years ago".
+  const at = f.learnedAt ? new Date(f.learnedAt) : undefined;
+  const learned = at && !Number.isNaN(at.getTime()) ? at : undefined;
   return {
     id: f.id,
     category: PREFERENCE.test(f.detail)
@@ -59,9 +61,9 @@ export function toKnowledgeItem(f: RememberedFact): KnowledgeItem {
     content: f.earlier ? `${text} (${t('ferniKnows.earlier')})` : text,
     // Only facts recall uses are listed, so each is one Ferni is sure enough to bring up.
     confidence: f.fromYou ? 1 : 0.9,
-    source: 'explicit',
-    learnedAt: learned,
-    updatedAt: learned,
+    // fromYou: the caller said or fixed it themselves ("You told Ferni"); otherwise Ferni picked it up.
+    source: f.fromYou ? 'explicit' : 'inferred',
+    ...(learned && { learnedAt: learned, updatedAt: learned }),
     ...(!self && { relatedEntity: f.subject }),
   };
 }
@@ -116,8 +118,8 @@ export async function showRemembered(): Promise<void> {
         content: fact.detail,
         category: item.category,
         confidence: item.confidence,
-        learnedAt: item.learnedAt,
-        source: 'explicit',
+        ...(item.learnedAt && { learnedAt: item.learnedAt }),
+        source: item.source,
       },
       async (submission) => {
         const req = correctionRequest(submission, fact.detail);

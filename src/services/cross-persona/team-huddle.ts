@@ -25,7 +25,7 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
-import { getPersonaDisplayName } from '../../personas/voice-registry.js';
+import { getPersonaDisplayName } from '../../personas/identity/index.js';
 
 const log = createLogger({ module: 'TeamHuddle' });
 

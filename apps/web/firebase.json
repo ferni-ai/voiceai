@@ -3,7 +3,20 @@
     {
       "target": "ferni-prod",
       "public": "dist",
-      "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
+      "ignore": [
+        "firebase.json",
+        "**/.*",
+        "**/node_modules/**",
+        "*-dashboard.html",
+        "design-system-*.html",
+        "admin.html",
+        "feature-flags.html",
+        "animation-playground.html",
+        "ferni-animation-showcase.html",
+        "observability-hub.html",
+        "pixar-squish-demo.html",
+        "transcendent-demo.html"
+      ],
       "rewrites": [
         {
           "source": "/api/**",

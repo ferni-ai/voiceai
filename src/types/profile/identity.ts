@@ -5,42 +5,8 @@
  * This is the minimal set of data needed to identify a user.
  */
 
-// ============================================================================
-// VOICE SKETCH
-// ============================================================================
-
-/**
- * Voice sketch - compact representation of voice characteristics
- * Used for "Your voice sounds familiar" recognition across devices
- */
-export interface VoiceSketch {
-  // Pitch characteristics (in Hz)
-  pitchMean: number;
-  pitchMin: number;
-  pitchMax: number;
-  pitchStdDev: number;
-
-  // Timing characteristics
-  speakingRateMean: number;
-  pauseFrequency: number;
-  avgPauseDuration: number;
-
-  // Spectral characteristics (voice "color")
-  spectralCentroidMean: number;
-  spectralCentroidStdDev: number;
-  spectralRolloffMean: number;
-
-  // Energy characteristics
-  energyMean: number;
-  energyStdDev: number;
-
-  // Metadata
-  samplesAnalyzed: number;
-  totalDurationMs: number;
-  confidence: number;
-  createdAt: Date;
-  updatedAt: Date;
-}
+import type { VoiceSketch } from './shared-core-types.js';
+export type { VoiceSketch };
 
 // ============================================================================
 // CONTACT INFO

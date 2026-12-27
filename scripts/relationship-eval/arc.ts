@@ -89,7 +89,8 @@ function setClock(at: Date): void {
 }
 
 const quiet = { debug: () => undefined };
-const project = process.env.GOOGLE_CLOUD_PROJECT ?? 'johnb-2025';
+const project =
+  (process.env.VERTEX_PROJECT?.trim() || process.env.GOOGLE_CLOUD_PROJECT) ?? 'johnb-2025';
 const ai = new GoogleGenAI({ vertexai: true, project, location: 'global' });
 const MODEL = process.env.ARC_MODEL ?? 'gemini-3.5-flash';
 const JUDGE = judgeModel();

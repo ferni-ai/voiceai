@@ -258,10 +258,10 @@ export async function processAudioStream(
               };
             }
 
-            // Warn on clipping (user mic too loud)
-            if (analysis.clippingDetected && frameCount % 100 === 0) {
+            // Warn once per clipping burst (user mic too loud)
+            if (analysis.clippingBurstStarted) {
               logger.warn(
-                { sessionId, peakLevel: analysis.peakLevel.toFixed(3) },
+                { sessionId, clippedFrames: analysis.clippedFramesInWindow },
                 '🎤 Audio clipping detected - user mic may be too loud'
               );
             }

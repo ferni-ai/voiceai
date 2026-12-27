@@ -23,6 +23,7 @@ import {
 import type { SessionServices } from '../../services/index.js';
 import { trackAfterCallWork } from '../../services/session/after-call-tasks.js';
 import { detectAdvice } from '../../services/superhuman/semantic-intelligence/advice-detector.js';
+import { errorFields } from '../../utils/error-class.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { stripSSML } from '../../utils/text-utils.js';
 import type { UserData } from '../shared/types.js';
@@ -30,7 +31,7 @@ import { createLedgerRecorder } from '../personas/life-ledger.js';
 import { heldOutOfMemory } from '../multi-agent/arrival-grounding.js';
 import { recordAgentTurn } from './agent-turn-recorder.js';
 import { isMemberIdentity } from '../../services/identity/member-identity.js';
-import { noteSpokenLifeline } from '../../services/safety/index.js';
+import { forgetOwedLine, noteHeardReply, noteSpokenLifeline } from '../../services/safety/index.js';
 
 const log = createLogger({ module: 'agent-reply-recorder' });
 
@@ -110,6 +111,12 @@ export async function recordCommittedAgentReply(
   if (message.role !== 'assistant') return false;
 
   const text = stripSSML(message.textContent ?? '').trim();
+  try {
+    // CRISIS_LINE_OWED_AFTER_CUT: before the early return, as a reply cut to nothing owes its line.
+    noteHeardReply(ctx.sessionId, text, message.interrupted);
+  } catch (error: unknown) {
+    log.warn(errorFields(error), 'CRISIS_LINE_OWED failed');
+  }
   if (!text || isAcknowledgementOnly(text)) return false;
   try {
     // CRISIS_GRADED_RESPONSE=shadow: whether a crisis-guided turn's reply named 988 as heard.
@@ -202,6 +209,8 @@ export function registerAgentReplyRecorder(session: ReplySession, ctx: AgentRepl
         );
       });
   });
+  // CRISIS_LINE_OWED_AFTER_CUT: a call that is over owes nothing.
+  session.on(voice.AgentSessionEventTypes.Close, () => forgetOwedLine(ctx.sessionId));
   if (ledger || drainOn) {
     session.on(voice.AgentSessionEventTypes.Close, () => {
       const active = ensureLedger();

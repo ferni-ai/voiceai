@@ -20,6 +20,7 @@
 
 import { createLogger } from '../utils/logger.js';
 import { initSpringBody } from './avatar-motion/spring-body.js';
+import { startMoodActing } from './avatar-motion/mood-acting-hook.js';
 import { initSpeechBeats } from './avatar-motion/speech-beats.js';
 import { claimAvatarContainer } from './avatar-motion/compositor.js';
 import { avatarMotionAllowed } from './avatar-motion/motion-allowed.js';
@@ -123,6 +124,7 @@ export function initSpeakingSystem(): void {
   isInitialized = true;
   log.info('🔊 Speaking system initialized (3-layer: body, halo, lid)');
   initSpringBody();
+  startMoodActing(); // loads only when ferni:mood-acting is on
   initSpeechBeats(); // off unless ferni:speech-beats
 }
 
