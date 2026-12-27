@@ -49,6 +49,21 @@ export function fastLaneZeroToolsEnabled(env: Env = process.env): boolean {
   return flagOn('FAST_LANE_ZERO_TOOLS', env);
 }
 
+/**
+ * FAST_LANE_HANDOFF_CONSENT=on: a turn the handoff gate would let through (the caller asks for a
+ * teammate or says yes to Ferni's offer of one) goes to the main model. On the fast lane with
+ * FAST_LANE_ZERO_TOOLS it had no handoff tool, so Ferni said he'd bring them in and went quiet.
+ */
+export function fastLaneHandoffConsentEnabled(env: Env = process.env): boolean {
+  return flagOn('FAST_LANE_HANDOFF_CONSENT', env);
+}
+
+/**
+ * The handoff gate's own consent reader (consentsToHandoff, tools/handoff/handoff-consent.ts),
+ * passed in by whoever builds the model so this layer imports nothing from tools/.
+ */
+export type HandoffConsentReader = (chatCtx: llm.ChatContext) => boolean;
+
 /** Whether these words may ask for something a tool does (a timer, a reminder, music). */
 export function mayNeedTool(text: string): boolean {
   const f = extractFastLaneFeatures(text);
@@ -186,7 +201,8 @@ export class FastLaneLLM extends llm.LLM {
   constructor(
     readonly fast: llm.LLM,
     readonly main: llm.LLM,
-    scorerOrConfig?: FastLaneScorer | FastLaneScorerConfig
+    scorerOrConfig?: FastLaneScorer | FastLaneScorerConfig,
+    private readonly consentsToHandoff?: HandoffConsentReader
   ) {
     super();
     this.scorer =
@@ -215,9 +231,26 @@ export class FastLaneLLM extends llm.LLM {
     forwardPrewarm('FastLaneLLM', [this.fast, this.main], this.prewarmWarned);
   }
 
+  /**
+   * Where this turn goes: routeOf, then (FAST_LANE_HANDOFF_CONSENT) a fast turn the handoff gate
+   * would let through goes to the main model. A reader that throws leaves the route as it was.
+   */
+  laneFor(chatCtx: llm.ChatContext): LaneRoute & { score: number; scorerId: string } {
+    const route = routeWithScore(chatCtx, this.scorer);
+    if (route.lane !== 'fast' || !this.consentsToHandoff || !fastLaneHandoffConsentEnabled())
+      return route;
+    try {
+      if (!this.consentsToHandoff(chatCtx)) return route;
+    } catch (error) {
+      log.warn({ error: String(error) }, 'handoff consent read failed; route unchanged');
+      return route;
+    }
+    return { lane: 'main', reason: 'teammate', score: 1, scorerId: 'handoff_consent' };
+  }
+
   chat(opts: ChatOptions): llm.LLMStream {
     const items = opts.chatCtx.items as readonly ItemView[];
-    const { lane, reason, score, scorerId } = routeWithScore(opts.chatCtx, this.scorer);
+    const { lane, reason, score, scorerId } = this.laneFor(opts.chatCtx);
     // The last few item types show what kept a turn on the main model.
     const tail = items.slice(-4).map((i) => (i.type === 'message' ? i.role : i.type));
     const zeroTools = lane === 'fast' && fastLaneZeroToolsEnabled();

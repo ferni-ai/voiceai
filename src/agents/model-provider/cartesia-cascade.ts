@@ -427,7 +427,12 @@ export class CartesiaCascadeProvider implements ModelProvider {
     if (!fast) return main;
     log.info(fast, 'Cascade fast lane on');
     // A slow or failed fast model hands the turn to the main one.
-    return new FastLaneLLM(new HedgedLLM(gemini(fast.options), main, fast.hedgeAfterMs), main);
+    return new FastLaneLLM(
+      new HedgedLLM(gemini(fast.options), main, fast.hedgeAfterMs),
+      main,
+      undefined,
+      config.consentsToHandoff
+    );
   }
 
   createSTT(keyterms: string[] = [], caller: CascadeSTTCaller = {}): unknown {

@@ -86,6 +86,7 @@ import { interruptFastPathReply } from './barge-in-soft-pause.js';
 import { micFrameTap } from './self-voice-gate/session-gate.js';
 import { buildEmergencyToolset } from './emergency-toolset.js';
 import { warmupHandoffToolsForSession } from '../../tools/handoff/session-cache.js';
+import { consentsToHandoff } from '../../tools/handoff/index.js';
 import {
   getToolsForAgent,
   initializeToolOrchestrator,
@@ -1131,6 +1132,7 @@ export async function setupPersonaAgent(config: AgentSetupConfig): Promise<Agent
     instructions: modelBaseInstructions,
     temperature: geminiConfig.temperature,
     personaId: persona.id,
+    consentsToHandoff,
   });
 
   log.info(

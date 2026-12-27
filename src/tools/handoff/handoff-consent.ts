@@ -24,6 +24,7 @@ import type { llm } from '@livekit/agents';
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { latestUserText } from '../retrieval/turn-tool-retrieval.js';
 import { crisisGuidedTurn } from '../../services/safety/index.js';
+import { TEAM_FIRST_NAMES } from '../../utils/teammate-talk.js';
 import { aliasesInTransfer } from './transfer-aliases.js';
 import { misheardTeammates, teammateHeardAs } from './teammate-names.js';
 import { bareYes } from './bare-yes.js';
@@ -125,6 +126,14 @@ export function handoffConsent(
   if (heldTruthful(env) && ASKS_BY_PRONOUN.test(said) && namedLately()) return 'asked';
   if (YES.test(said) && !NO.test(said) && names(previous, agentName)) return 'agreed';
   return 'none';
+}
+
+/**
+ * Whether the gate above would let a handoff to any teammate go ahead on this turn. The fast
+ * lane reads it (passed in, FAST_LANE_HANDOFF_CONSENT) so such a turn keeps its tools.
+ */
+export function consentsToHandoff(chatCtx: llm.ChatContext): boolean {
+  return TEAM_FIRST_NAMES.some((name) => handoffConsent(chatCtx, name) !== 'none');
 }
 
 type HeldHandoff =

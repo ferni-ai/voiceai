@@ -54,6 +54,7 @@ export {
   type HandoffResult,
 } from './executor.js';
 export { takeHandoffArrival, type HandoffArrivalContext } from './handoff-arrival.js';
+export { consentsToHandoff } from './handoff-consent.js';
 
 // Factory - Dynamic tool generation
 export {

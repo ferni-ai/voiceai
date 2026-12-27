@@ -7,6 +7,7 @@
  * for Gemini 3, so the level must be set explicitly. These tests pin the
  * defaults so a later edit cannot silently re-enable hidden thinking.
  */
+import { llm as lkLlm } from '@livekit/agents';
 import * as google from '@livekit/agents-plugin-google';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getProviderIdSync as configProviderId } from '../../../config/model-provider-config.js';
@@ -22,6 +23,7 @@ import {
   createProviderSTT,
   logStreamOpens,
 } from '../cartesia-cascade.js';
+import type { FastLaneLLM } from '../fast-lane.js';
 
 const ENV_KEYS = [
   'CASCADE_LLM_MODEL',
@@ -227,6 +229,28 @@ describe('CartesiaCascadeProvider', () => {
       instructions: 'x',
     })) as { model: string };
     expect(llm.model).toBe('gemini-3.5-flash');
+  });
+
+  it('hands the fast lane the consent reader it was given (FAST_LANE_HANDOFF_CONSENT)', async () => {
+    process.env.GOOGLE_CLOUD_PROJECT = process.env.GOOGLE_CLOUD_PROJECT || 'test-project';
+    vi.stubEnv('CASCADE_FAST_LANE', 'on');
+    vi.stubEnv('FAST_LANE_HANDOFF_CONSENT', 'on');
+    try {
+      const chatCtx = new lkLlm.ChatContext();
+      chatCtx.addMessage({ role: 'user', content: "it's been a long day" });
+      const laneOf = async (consentsToHandoff?: () => boolean) => {
+        const model = await provider.createLLMModel({
+          model: 'x',
+          instructions: 'x',
+          consentsToHandoff,
+        });
+        return (model as FastLaneLLM).laneFor(chatCtx).lane;
+      };
+      expect(await laneOf()).toBe('fast');
+      expect(await laneOf(() => true)).toBe('main');
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('labels every Gemini LLM request for the billing export', async () => {
