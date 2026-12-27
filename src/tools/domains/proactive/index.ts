@@ -26,7 +26,6 @@ import { llm } from '@livekit/agents';
 import { z } from 'zod';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { getToolDescription } from '../../utils/tool-descriptions.js';
-
 import { requestedFieldsFor } from '../../../services/superhuman/index.js';
 import {
   saveCommitment,
@@ -36,7 +35,6 @@ import {
   type Commitment,
   type CommitmentType,
 } from '../../../services/superhuman/commitment-keeper.js';
-
 import {
   recordObservation,
   loadUserPatterns,
@@ -44,14 +42,13 @@ import {
   buildPredictiveContext,
   type PatternType,
 } from '../../../services/superhuman/predictive-coaching.js';
-
 import {
   buildNarrativeContextString,
   buildNarrativeContext,
 } from '../../../services/superhuman/life-narrative.js';
 import { detectConflict, loadUserValues } from '../../../services/superhuman/values-alignment.js';
 import { recordCheckInPromise } from '../../../services/superhuman/semantic-intelligence/promise-keeper.js';
-import { MINOR_CARE_NOT_SAVED, writeHeld } from '../../../utils/minor-care.js';
+import { contentWrite, notSavedLine } from '../../../utils/write-hold.js';
 
 const log = createLogger({ module: 'proactive-tools' });
 
@@ -92,29 +89,31 @@ const trackCommitmentDef: ToolDefinition = {
         if (!ctx.userId) {
           return "I'd love to track this, but I need to know who you are first.";
         }
-
         try {
           const importanceToWeight = { low: 0.3, medium: 0.6, high: 0.9 };
-          const { commitment, notActionable } = await saveCommitment({
-            userId: ctx.userId,
-            type: type as CommitmentType,
-            statement: summary,
-            summary,
-            text: summary,
-            emotionalWeight: importanceToWeight[importance || 'medium'],
-            targetDate: targetDate ? new Date(targetDate).getTime() : undefined,
-            createdAt: Date.now(),
-            lastMentioned: Date.now(),
-            followUpAfter: targetDate
-              ? new Date(targetDate).getTime()
-              : Date.now() + 3 * 24 * 60 * 60 * 1000,
-            status: 'active',
-            followUpCount: 0,
-            topic: context,
-            ...(await requestedFieldsFor(ctx.userId)), // shown with COMMITMENT_SINGLE_WRITER on, per person
-          });
+          const { commitment, notActionable, notSaved } = await saveCommitment(
+            {
+              userId: ctx.userId,
+              type: type as CommitmentType,
+              statement: summary,
+              summary,
+              text: summary,
+              emotionalWeight: importanceToWeight[importance || 'medium'],
+              targetDate: targetDate ? new Date(targetDate).getTime() : undefined,
+              createdAt: Date.now(),
+              lastMentioned: Date.now(),
+              followUpAfter: targetDate
+                ? new Date(targetDate).getTime()
+                : Date.now() + 3 * 24 * 60 * 60 * 1000,
+              status: 'active',
+              followUpCount: 0,
+              topic: context,
+              ...(await requestedFieldsFor(ctx.userId)), // shown with COMMITMENT_SINGLE_WRITER on, per person
+            },
+            { sessionId: ctx.sessionId } // this call's holds, crisis included
+          );
           if (notActionable) return 'Not tracked: that is a goodbye or a pleasantry.';
-          if (writeHeld(ctx.userId)) return MINOR_CARE_NOT_SAVED; // the save held too
+          if (notSaved) return notSavedLine(notSaved); // no "I'll remember this"
           let response = `**Got it. I'll remember this.** ✓\n\n`;
           response += `**Commitment:** ${summary}\n`;
           response += `**Type:** ${type}\n`;
@@ -301,7 +300,8 @@ const recordPatternDef: ToolDefinition = {
         if (!ctx.userId) {
           return 'I noticed something interesting—but I need to know who you are to track patterns.';
         }
-
+        const write = await contentWrite(ctx.userId, ctx.sessionId);
+        if (write !== 'open') return notSavedLine(write);
         try {
           const now = new Date();
           await recordObservation(ctx.userId, {

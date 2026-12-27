@@ -1,7 +1,7 @@
 /**
- * One owner-keyed answer to "may this write land?", for a single write gate to ask later. Nothing
- * calls writeHold yet: today every writer asks minor-care.ts (writeHeld, careHeld) at its own call
- * site, and this module changes none of them.
+ * One owner-keyed answer to "may this write land?". The commitment, pattern, journal and gratitude
+ * writers ask it through contentWrite; the other writers still ask minor-care.ts (writeHeld,
+ * careHeld) at their own call sites.
  *
  * A write names its owner; it often names no session (a flush timer, the after-call work). It
  * composes the existing holds rather than restating them, and is never more open than they are:
@@ -28,12 +28,22 @@
  * @module utils/write-hold
  */
 import {
+  CRISIS_READ_WAIT,
   crisisHeldSessions,
   crisisMemoryHeld,
   crisisReadingSessions,
+  crisisReadsDone,
   crisisReadsSettled,
 } from './crisis-memory-hold.js';
-import { careHeld, IDLE_MS, likelyMinor, sessionUser, sharedId, writeHeld } from './minor-care.js';
+import {
+  careHeld,
+  IDLE_MS,
+  likelyMinor,
+  MINOR_CARE_NOT_SAVED,
+  sessionUser,
+  sharedId,
+  writeHeld,
+} from './minor-care.js';
 import { sexualTopicHeld } from './sexual-topic-hold.js';
 
 type Env = Record<string, string | undefined>;
@@ -154,3 +164,33 @@ export function writeHold(write: {
   if (!sessionId && crisisOwnerHeld(ownerId)) return 'held';
   return crisisReading(ownerId, sessionId) ? 'pending' : 'open';
 }
+
+/** A content write: 'open' lands; 'held' and 'unsettled' (its crisis read never settled) do not. */
+export type ContentWrite = 'open' | 'held' | 'unsettled';
+
+/**
+ * Whether a content write lands. While this call's crisis read is still running ('pending'), it
+ * waits for the read to settle (bounded by CRISIS_READ_WAIT.settleMs, as the per-turn captures
+ * are) and asks again: a routed save made mid-read on a safe call still lands. A read that does
+ * not settle in time drops the write and holds the call (crisisReadsDone): crisis safety fails
+ * closed. A write that names no session never waits: its 'pending' stays held, as before.
+ */
+export async function contentWrite(
+  ownerId: string | undefined,
+  sessionId?: string
+): Promise<ContentWrite> {
+  const now = writeHold({ ownerId, sessionId, kind: 'content' });
+  if (now !== 'pending') return now;
+  if (!sessionId) return 'held';
+  if (!(await crisisReadsDone(sessionId, CRISIS_READ_WAIT.settleMs))) return 'unsettled';
+  const settled = writeHold({ ownerId, sessionId, kind: 'content' });
+  return settled === 'pending' ? 'unsettled' : settled; // a new read began: not saved this time
+}
+
+/** What the model hears when a content write did not land. */
+export const CONTENT_NOT_SAVED_NOW =
+  "Not saved: I couldn't save that right now. Don't say you'll remember it or check in on it later.";
+
+/** The model's line for a write that did not land: held keeps nothing, unsettled is a miss. */
+export const notSavedLine = (write: Exclude<ContentWrite, 'open'>): string =>
+  write === 'held' ? MINOR_CARE_NOT_SAVED : CONTENT_NOT_SAVED_NOW;

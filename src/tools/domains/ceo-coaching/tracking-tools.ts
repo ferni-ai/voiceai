@@ -18,6 +18,7 @@ import { z } from 'zod';
 import { saveWin, logEnergy, logGratitude, saveJournalEntry, getEnergyTrend } from './storage.js';
 import { checkImmediateTrigger } from '../../../services/ceo-coaching/proactive-triggers.js';
 import { OWN_NOTE_REFUSAL, refuseOwnNote } from '../../utils/own-note.js';
+import { contentWrite, notSavedLine } from '../../../utils/write-hold.js';
 
 const log = getLogger();
 
@@ -227,6 +228,8 @@ export const logGratitudeDef: ToolDefinition = {
         if (!userId) {
           return 'I need to know who you are to log your gratitude.';
         }
+        const write = await contentWrite(userId, ctx.sessionId);
+        if (write !== 'open') return notSavedLine(write);
 
         log.info({ agentId: ctx.agentId, userId }, 'Logging gratitude');
 
@@ -274,6 +277,8 @@ export const quickJournalDef: ToolDefinition = {
         if (!userId) {
           return 'I need to know who you are to save your journal entry.';
         }
+        const write = await contentWrite(userId, ctx.sessionId);
+        if (write !== 'open') return notSavedLine(write);
 
         log.info({ agentId: ctx.agentId, userId, mood }, 'Quick journal entry');
 
