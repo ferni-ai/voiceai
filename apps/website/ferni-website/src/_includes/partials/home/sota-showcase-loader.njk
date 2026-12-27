@@ -3,7 +3,7 @@
    viewport, or on the first pointer, key or touch input (the hero's eyes follow
    the pointer). A load that never scrolls or interacts skips the script.
    A click on an audition, memory chip or restore button that lands before the
-   script has run is replayed once it has. #}
+   script has run also loads it, and is replayed once it has. #}
 <script>
 (function () {
   var TARGETS = '[data-voice-audition], [data-memory-chip], [data-memory-restore]';
@@ -14,7 +14,9 @@
 
   function holdEarlyClick(event) {
     var target = event.target instanceof Element ? event.target.closest(TARGETS) : null;
-    if (target) earlyClicks.push(target);
+    if (!target) return;
+    earlyClicks.push(target);
+    load(); // a click with no pointer, key or touch input first (assistive tech) still loads it
   }
 
   function replayEarlyClicks() {
