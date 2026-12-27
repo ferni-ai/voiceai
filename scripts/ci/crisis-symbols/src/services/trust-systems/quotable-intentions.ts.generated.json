@@ -1,0 +1,5 @@
+{
+  "exported": ["quotableIntentions"],
+  "screened": ["quotableIntentions"],
+  "previouslyScreened": ["quotableIntentions"]
+}

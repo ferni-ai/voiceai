@@ -14,7 +14,7 @@ import { getLogger } from '../../utils/safe-logger.js';
 import { getOpenAIFallbackModel, TEMP_EXTRACTION } from '../../config/gemini-config.js';
 import { vertexJournalFallback } from './vertex-transcribe.js';
 // Centralized embedding operations - cosineSimilarity uses SIMD-ready implementation
-import { embed, cosineSimilarity } from '../../memory/embeddings.js';
+import { embed, cosineSimilarity } from '../../memory/index.js';
 import type {
   AgentStory,
   AgentWisdom,

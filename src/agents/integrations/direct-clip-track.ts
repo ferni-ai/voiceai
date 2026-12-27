@@ -29,6 +29,7 @@ import {
   type LocalTrackPublication,
   type Room,
 } from '@livekit/rtc-node';
+import { flagOn } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { logVoicedTake } from './voiced-presence.js';
 import { tapClipSource } from '../multi-agent/self-voice-gate/session-gate.js';
@@ -110,6 +111,8 @@ export class DirectClipTrack {
     playedAt: number;
     pauseStartedAt?: number;
     wired: boolean;
+    /** Already cut: a second resume signal neither fades it again nor logs it twice. */
+    cut: boolean;
   } | null = null;
   private lastWire: number | null = null;
   private readonly cleanups: Array<() => void> = [];
@@ -160,7 +163,7 @@ export class DirectClipTrack {
     if (frames.length === 0) return false;
     this.frames = frames;
     this.sent = 0;
-    this.current = { label, playedAt: performance.now(), pauseStartedAt, wired: false };
+    this.current = { label, playedAt: performance.now(), pauseStartedAt, wired: false, cut: false };
     this.wake?.();
     return true;
   }
@@ -171,14 +174,30 @@ export class DirectClipTrack {
   }
 
   /**
-   * The caller carried on: cut a clip played under `windowMs` ago. Its start
-   * has usually been heard already, so the queued audio is dropped and the
-   * clip fades out from about where playout is, rather than stopping dead.
-   * True if cut.
+   * The caller carried on: cuts a fresh clip; with BACKCHANNEL_FADE_ON_RESUME
+   * on, fades a clip of any age. Fresh means played under `windowMs` ago. A
+   * late fade logs CLIP_FADED, once per clip. True if cut.
    */
   cancelIfFresh(windowMs = CANCEL_WINDOW_MS): boolean {
     if (!this.playing || !this.current) return false;
-    if (performance.now() - this.current.playedAt > windowMs) return false;
+    const age = performance.now() - this.current.playedAt;
+    if (age <= windowMs) {
+      this.fadeOut(this.current);
+      return true;
+    }
+    if (!flagOn('BACKCHANNEL_FADE_ON_RESUME') || this.current.cut) return false;
+    this.fadeOut(this.current);
+    log.info({ msIntoClip: Math.round(age) }, 'CLIP_FADED');
+    return true;
+  }
+
+  /**
+   * The clip's start has usually been heard already, so the queued audio is
+   * dropped and the clip fades out from about where playout is, rather than
+   * stopping dead.
+   */
+  private fadeOut(clip: { cut: boolean }): void {
+    clip.cut = true;
     const queued = Math.min(this.sent, Math.round(this.source.queuedDuration / 10));
     const at = this.sent - queued;
     this.source.clearQueue();
@@ -194,7 +213,6 @@ export class DirectClipTrack {
     this.sent = 0;
     this.clipEndsAt = 0;
     this.wake?.();
-    return true;
   }
 
   stop(): void {

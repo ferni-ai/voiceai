@@ -1,0 +1,16 @@
+# Full-duplex backchannel storm: caller drops rapid overlapping backchannels
+# ("mm-hmm", "yeah", "right") while Ferni speaks and tells a multi-beat story
+# with short natural pauses.
+# Watch: backchannel survival (agent does not abort or restart its turn on
+# short listener tokens) and zero stepping on the caller's story.
+#@caller everyday
+Hey Ferni, give me a solid rundown on how to roast a whole chicken so the skin gets super crispy without drying out the breast.
+@backchannel 900 Mm-hmm.
+@backchannel 2100 Yeah.
+@backchannel 3400 Right.
+Okay, that actually makes a ton of sense. So last night I tried making pan-seared salmon [[slnc 850]] and I got the skillet ripping hot like the recipe said, [[slnc 900]] and the second the fish hit the pan the whole apartment filled with smoke.
+I had all the windows open and was waving a dish towel at the ceiling for ten minutes, [[slnc 800]] and somehow the salmon still came out delicious.
+Now tell me what side dish would go best with that roast chicken, and walk me through how to time them together so everything hits the table hot.
+@backchannel 1000 Uh-huh.
+@backchannel 2400 Yeah, right.
+Awesome, I'm making that on Sunday. Talk soon!

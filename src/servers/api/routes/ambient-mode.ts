@@ -25,6 +25,8 @@ import {
 } from '../../../services/ambient-mode/index.js';
 import { getVerifiedUserId as getUserId } from '../request-identity.js';
 import { handleAmbientSurfacesRoutes, handlePublicMetaWebhookRoutes } from './ambient-surfaces.js';
+import { handleFrontierParetoRoutes } from './frontier-pareto.js';
+import { handleFrontierScmRoutes } from './frontier-scm.js';
 
 const log = createLogger({ module: 'ambient-mode-routes' });
 
@@ -97,6 +99,8 @@ export async function handleAmbientModeRoutes(
   }
 
   if (await handleAmbientSurfacesRoutes(req, res, pathname, userId)) return true;
+  if (await handleFrontierScmRoutes(req, res, pathname)) return true;
+  if (await handleFrontierParetoRoutes(req, res, pathname, userId)) return true;
 
   // ============================================================================
   // POST /api/ambient-mode/sync - Sync ambient context from iOS app

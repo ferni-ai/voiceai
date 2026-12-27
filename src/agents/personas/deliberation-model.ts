@@ -10,6 +10,9 @@
  * Gemini 3.x, or DELIBERATION_THINKING_BUDGET (default 1024) on 2.5. On 3.x that budget only
  * sizes maxOutputTokens: Gemini 3 takes a level and ignores a budget.
  *
+ * A reasoning model at HIGH often takes longer than the deliberator's 15s abort, so on the deep
+ * path the abort waits DELIBERATION_DEEP_TIMEOUT_MS (default 45s) instead; off it stays 15s.
+ *
  * @module agents/personas/deliberation-model
  */
 import { flagOn } from '../../config/env-flag.js';
@@ -27,6 +30,8 @@ const DEEP_MODEL = 'gemini-3.1-pro-preview';
 const DEEP_MAX_TOKENS = 8192;
 /** The deep cap's floor: the off path's 1024 thinking plus 300 for the answer. */
 const DEEP_MIN_TOKENS = 1324;
+const TIMEOUT_MS = 15_000;
+const DEEP_TIMEOUT_MS = 45_000;
 
 const isGemini25 = (model: string): boolean =>
   /^gemini-2\.5/.test(model.toLowerCase().replace(/^.*\//, ''));
@@ -49,4 +54,10 @@ export function deliberationModel(env: Env = process.env): DeliberationModel {
   if (isGemini25(model)) return { model, thinkingConfig: { thinkingBudget: maxOutputTokens - 300 }, maxOutputTokens }; // prettier-ignore
   const level = env.DELIBERATION_THINKING_LEVEL?.trim().toUpperCase() ?? '';
   return { model, thinkingConfig: { thinkingLevel: LEVELS.has(level) ? level : 'HIGH' }, maxOutputTokens }; // prettier-ignore
+}
+
+/** How long one deliberation may run before it is aborted: 15s, or the deep path's longer wait. */
+export function deliberationTimeoutMs(env: Env = process.env): number {
+  if (!flagOn('DELIBERATION_DEEP', env)) return TIMEOUT_MS;
+  return Math.max(TIMEOUT_MS, positive(env.DELIBERATION_DEEP_TIMEOUT_MS) ?? DEEP_TIMEOUT_MS);
 }

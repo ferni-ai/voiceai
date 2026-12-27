@@ -16,6 +16,7 @@
  * @module agents/multi-agent/never-silent-tool-wait
  */
 import { flagOn, type Env } from '../../config/env-flag.js';
+import { spontaneousLineOr } from '../../speech/spontaneous/index.js';
 import { agentAudible } from '../../utils/playing-through.js';
 import type { NeverSilentGuard } from './never-silent.js';
 
@@ -47,6 +48,13 @@ export function createToolWait(deps: {
   replyPaused?: () => boolean;
   /** Mind-Paced Speaking / async tool bridge already holds the conversational floor. */
   bridgeActive?: () => boolean;
+  /** Active persona ID for HUMAN_SPONTANEOUS_SPEECH; defaults to ferni. */
+  personaId?: () => string | undefined;
+  /** Crisis risk or hard news on the call (sessionIsGrave): the plain line, never a persona filler. */
+  grave?: () => boolean;
+  /** Session identity for per-call anti-repetition. */
+  sessionKey?: object | string;
+  env?: Env;
   log: (fields: Record<string, unknown>) => void;
   now?: () => number;
   setTimer?: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>;
@@ -68,6 +76,17 @@ export function createToolWait(deps: {
     timer = setTimer(fire, deps.waitMs);
   };
 
+  /** The persona filler under HUMAN_SPONTANEOUS_SPEECH; the plain line when off or grave. */
+  function resolveWaitLine(): string {
+    const plain = (): string => STILL_WORKING_LINE;
+    if (!flagOn('HUMAN_SPONTANEOUS_SPEECH', deps.env ?? process.env)) return plain();
+    const { personaId, grave } = deps;
+    return spontaneousLineOr(
+      { kind: 'tool_wait', personaId, grave, sessionKey: deps.sessionKey ?? session },
+      plain
+    );
+  }
+
   function fire(): void {
     timer = undefined;
     if (session.userState === 'speaking') return; // the caller went on
@@ -81,7 +100,7 @@ export function createToolWait(deps: {
     deps.log(fields); // one line per wait: nothing re-arms it after this
     if (deps.mode !== 'on') return;
     try {
-      session.say(STILL_WORKING_LINE, { allowInterruptions: true });
+      session.say(resolveWaitLine(), { allowInterruptions: true });
     } catch (error) {
       deps.log({ ...fields, sayFailed: String(error) });
     }

@@ -347,3 +347,68 @@ export async function openRitualBuilder(): Promise<void> {
   });
   m.getRitualBuilderUI().show();
 }
+
+export async function openJourney(): Promise<void> {
+  const m = await loadScreen('menu.items.yourJourney', () => import('./journey.ui.js'));
+  m?.journeyUI.open();
+}
+
+export async function openAccentSettings(): Promise<void> {
+  const m = await loadScreen('menu.items.voiceAccent', () => import('./accent-settings.ui.js'));
+  m?.default.open();
+}
+
+export async function openThemeLanguageSettings(): Promise<void> {
+  const m = await loadScreen('menu.items.themeLanguage', () => import('./theme-language-settings.ui.js'));
+  m?.showThemeLanguageSettings();
+}
+
+export async function openActivity(): Promise<void> {
+  const m = await loadScreen('menu.items.activity', () => import('./activity.ui.js'));
+  if (!m) return;
+  initOnce('activity', m.initActivityUI);
+  m.showActivity();
+}
+
+export async function showVoiceEnrollmentModal(): Promise<void> {
+  const m = await loadScreen('menu.items.voiceId', () => import('./voice-enrollment.ui.js'));
+  if (!m) return;
+  initOnce('voice-enrollment', m.initVoiceEnrollmentUI);
+  await m.showVoiceEnrollmentModal();
+}
+
+export async function openTeamIntro(): Promise<void> {
+  const m = await loadScreen('menu.items.teamSessions', () => import('./team-intro.ui.js'));
+  if (!m) return;
+  initOnce('team-intro', m.initTeamIntro);
+  await m.showTeamIntro();
+}
+
+export async function openOnboarding(): Promise<void> {
+  const m = await loadScreen('menu.items.takeTour', () => import('./onboarding.ui.js'));
+  if (!m) return;
+  initOnce('onboarding', m.initOnboardingUI);
+  m.getOnboardingUI().start();
+}
+
+export async function maybeStartOnboarding(): Promise<void> {
+  try {
+    const m = await import('./onboarding.ui.js');
+    initOnce('onboarding', m.initOnboardingUI);
+    m.startOnboardingIfNeeded();
+  } catch (error) {
+    log.warn('Failed to load onboarding:', error);
+  }
+}
+
+export async function openInsightsView(): Promise<void> {
+  const m = await loadScreen('menu.items.insights', () => import('./insights-view.ui.js'));
+  await m?.getInsightsView().show();
+}
+
+export async function openPredictions(mode: 'show' | 'toggle' = 'show'): Promise<void> {
+  const m = await loadScreen('menu.items.predictionAccuracy', () => import('./predictions.ui.js'));
+  if (!m) return;
+  if (mode === 'toggle') m.getPredictionsUI().toggle();
+  else await m.getPredictionsUI().show();
+}

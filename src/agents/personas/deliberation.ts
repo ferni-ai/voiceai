@@ -41,7 +41,7 @@ import {
   directorDirects,
   directsDeliberationSystem,
 } from './director-directs.js';
-import { deliberationModel } from './deliberation-model.js';
+import { deliberationModel, deliberationTimeoutMs } from './deliberation-model.js';
 import { hardNews } from './turn-candor.js';
 import { callerVenting } from './turn-extras.js';
 import { callerMove } from './turn-shape.js';
@@ -226,7 +226,12 @@ export class Deliberator {
       v2Async?: boolean;
       readOnlyLookups?: readonly ReadOnlyContextLookup[];
     }
-  ) {}
+  ) {
+    // Read once for the call, after applyCallerFlags: a cohort's DELIBERATION_DEEP holds all call.
+    this.timeoutMs = opts.timeoutMs ?? deliberationTimeoutMs();
+  }
+
+  private readonly timeoutMs: number;
 
   /**
    * An exchange finished: the last offer is spent, an old thought may expire,
@@ -315,7 +320,7 @@ export class Deliberator {
     const started = Date.now();
     const controller = new globalThis.AbortController();
     this.activeController = controller;
-    const timer = setTimeout(() => controller.abort(), this.opts.timeoutMs ?? 15_000);
+    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     try {
       const aborted = new Promise<never>((_, reject) => {
         controller.signal.addEventListener('abort', () => reject(new Error('timeout')));

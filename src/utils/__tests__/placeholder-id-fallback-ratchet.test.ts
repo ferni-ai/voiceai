@@ -25,7 +25,7 @@ const BASELINE: Record<string, number> = {
   'src/agents/multi-agent/essential-tool-set.ts': 1,
   'src/agents/personas/nayan-agent.ts': 1,
   'src/agents/processors/advanced-humanization.ts': 1,
-  'src/agents/processors/context-injection-builder.ts': 9,
+  'src/agents/processors/context-injection-builder.ts': 1,
   'src/agents/processors/injection-builders/humanization-builders.ts': 1,
   'src/agents/processors/injection-builders/intelligence-builders.ts': 1,
   'src/agents/processors/injection-builders/trust-builders.ts': 1,

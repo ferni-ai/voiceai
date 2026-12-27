@@ -198,7 +198,6 @@ export const BUILDER_CATEGORIES: Record<string, BuilderCategory> = {
   'daily-rituals': BuilderCategory.ENGAGEMENT, // Daily engagement rituals
 
   // TEAM
-  'team-availability': BuilderCategory.TEAM,
   'team-dynamics': BuilderCategory.TEAM,
   handoff: BuilderCategory.TEAM,
   'role-boundaries': BuilderCategory.TEAM,

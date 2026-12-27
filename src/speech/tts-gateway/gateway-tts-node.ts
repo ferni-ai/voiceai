@@ -458,11 +458,11 @@ async function createStreamingOverlapTTS(
   // One continuous generation per reply: tone and pacing carry across sentences.
   if (provider.openReplyStream && process.env.TTS_REPLY_CONTINUATIONS !== 'false') {
     metrics.gatewaySyntheses++;
-    const directed = directSpeech(provider.openReplyStream(voiceId), opts);
+    const directed = directSpeech(provider.openReplyStream(voiceId, undefined, sessionId), opts);
     return createContinuationTTS({
       textStream: directed.textStream,
       reply: directed.reply,
-      openReply: emotionContextOpener(voiceId, () => provider.openReplyStream!(voiceId)),
+      openReply: emotionContextOpener(voiceId, () => provider.openReplyStream!(voiceId, undefined, sessionId)),
       sanitize: (chunk) => sanitizeChunkForTTS(chunk, ssmlProcessor),
       openingTags: prosodyTags,
       emotion,

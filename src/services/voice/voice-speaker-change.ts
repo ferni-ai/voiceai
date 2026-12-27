@@ -170,11 +170,16 @@ export class SpeakerChangeDetector extends EventEmitter {
   stop(): void {
     this.isMonitoring = false;
     clearNamedInterval(this.getIntervalName());
+    this.clearAudioBuffer();
+
+    log.info({ deviceId: this.deviceId }, 'Speaker change detection stopped');
+  }
+
+  /** Flush buffered caller frames (e.g. when Ferni starts speaking to avoid splicing pre/post-TTS). */
+  clearAudioBuffer(): void {
     this.audioBuffer = [];
     this.bufferedSamples = 0;
     this.voiced.clear();
-
-    log.info({ deviceId: this.deviceId }, 'Speaker change detection stopped');
   }
 
   /**

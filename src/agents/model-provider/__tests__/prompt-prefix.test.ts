@@ -204,7 +204,7 @@ describe('consecutive cascade requests keep a cacheable prefix', () => {
 
   it('PROMPT_STABLE_PREFIX=on: a domain loaded mid-call leaves the essential declarations in place', async () => {
     const system = instructions('Seth', '2026-10-10T18:17:00Z');
-    const said: Array<['user', string]> = [['user', 'Oh, I meant your martial arts training.']];
+    const said: Array<['user', string]> = [['user', 'Oh, I meant your pottery class.']];
     const before = [...ESSENTIAL, ...CALENDAR];
     const after = [...ESSENTIAL, ...CALENDAR.slice(2), ...PLAY];
     const turns = async () =>

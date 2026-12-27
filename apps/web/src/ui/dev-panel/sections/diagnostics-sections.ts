@@ -31,9 +31,9 @@ function renderEqAndConnectionSections(): string {
         <div class="dev-subsection">
           <span class="dev-label">Active Listening</span>
           <div class="dev-expression-buttons" role="button" tabindex="0">
-            <button aria-label="User profile" class="dev-expression-btn dev-expression-btn--beyond" data-listen="micro-nod" title="Barely perceptible nod">${ICONS.user} Micro-Nod</button>
-            <button aria-label="User profile" class="dev-expression-btn dev-expression-btn--beyond" data-listen="subtle-nod" title="Subtle acknowledgment nod">${ICONS.user} Subtle Nod</button>
-            <button aria-label="User profile" class="dev-expression-btn dev-expression-btn--beyond" data-listen="visible-nod" title="Visible listening nod">${ICONS.user} Visible Nod</button>
+            <button aria-label="Micro-nod" class="dev-expression-btn dev-expression-btn--beyond" data-listen="micro-nod" title="Barely perceptible nod">${ICONS.user} Micro-Nod</button>
+            <button aria-label="Subtle nod" class="dev-expression-btn dev-expression-btn--beyond" data-listen="subtle-nod" title="Subtle acknowledgment nod">${ICONS.user} Subtle Nod</button>
+            <button aria-label="Visible nod" class="dev-expression-btn dev-expression-btn--beyond" data-listen="visible-nod" title="Visible listening nod">${ICONS.user} Visible Nod</button>
             <button aria-label="Lean In" class="dev-expression-btn dev-expression-btn--beyond" data-listen="lean" title="Lean in with interest">${ICONS.layers} Lean In</button>
           </div>
         </div>
@@ -93,7 +93,7 @@ function renderMessagesModalsStateSections(params: DiagnosticsSectionsParams): s
         <div class="dev-subsection">
           <span class="dev-label">Messages & Toasts</span>
           <div class="dev-expression-buttons" role="button" tabindex="0">
-            <button aria-label="User profile" class="dev-expression-btn dev-expression-btn--message" data-message="user" title="Inject user message">${ICONS.user} User Message</button>
+            <button aria-label="Caller message" class="dev-expression-btn dev-expression-btn--message" data-message="user" title="Inject caller message">${ICONS.user} Caller Message</button>
             <button aria-label="Agent Message" class="dev-expression-btn dev-expression-btn--message" data-message="agent" title="Inject agent message">${ICONS.robot} Agent Message</button>
             <button aria-label="Thinking..." class="dev-expression-btn dev-expression-btn--message" data-message="thinking" title="Show thinking indicator">${ICONS.messageCircle} Thinking...</button>
             <button aria-label="Volume" class="dev-expression-btn dev-expression-btn--message" data-message="whisper" title="Show status whisper">${ICONS.volumeOff} Whisper</button>
@@ -159,7 +159,7 @@ function renderMessagesModalsStateSections(params: DiagnosticsSectionsParams): s
           <div class="dev-state-item"><span class="dev-state-label">Connection</span><span class="dev-state-value" id="state-connection">${connection}</span></div>
           <div class="dev-state-item"><span class="dev-state-label">Active Persona</span><span class="dev-state-value" id="state-persona">${activePersonaId}</span></div>
           <div class="dev-state-item"><span class="dev-state-label">Muted</span><span class="dev-state-value" id="state-muted">${isMuted ? 'Yes' : 'No'}</span></div>
-          <div class="dev-state-item"><span class="dev-state-label">User Name</span><span class="dev-state-value" id="state-username">${userName}</span></div>
+          <div class="dev-state-item"><span class="dev-state-label">Name</span><span class="dev-state-value" id="state-username">${userName}</span></div>
         </div>
         <div class="dev-subsection">
           <span class="dev-label">Toggle States</span>

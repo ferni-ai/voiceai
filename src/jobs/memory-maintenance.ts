@@ -16,7 +16,7 @@
 
 import { createLogger } from '../utils/safe-logger.js';
 import { getUnifiedMemoryService } from '../services/unified-memory-service.js';
-import { getProtectionEngine } from '../memory/protection-engine.js';
+import { getProtectionEngine } from '../memory/index.js';
 import { getPatternFormation } from '../memory/pattern-formation.js';
 import { getLLMLinkDetector } from '../memory/llm-link-detector.js';
 import { getMemoryGraph, type MemoryLink } from '../memory/memory-graph.js';

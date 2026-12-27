@@ -190,6 +190,9 @@ export async function makeConversationalCall(
   const { heldSender } = await import('../outreach/checkin-replies.js');
   if (await heldSender(request.userId, e164Phone))
     return { success: false, message: 'Not calling: held', error: 'HELD' };
+  const { ownerCallQuiet } = await import('../outreach/owner-call-quiet.js'); // CRISIS_QUIET_HOLDS_OWNER_CALLS
+  const quiet = await ownerCallQuiet({ userId: request.userId, toPhone: e164Phone });
+  if (quiet) return { success: false, message: quiet, error: 'QUIET' };
 
   const personaId = request.personaId || 'ferni';
   const personaName = getPersonaDisplayName(personaId);

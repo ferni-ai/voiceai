@@ -1,7 +1,7 @@
 /**
  * Leaderboards are the same on every API instance.
  *
- * Musical You boards and social game stats lived in a Map in each process, so
+ * Musical You boards lived in a Map in each process, so
  * each Cloud Run instance showed its own leaderboard: a score recorded on one
  * instance was missing on the others. Here two instances (separate loads of
  * the real routes and services) share one fake Firestore (K_SERVICE set); only
@@ -106,60 +106,6 @@ describe('Leaderboards across API instances', () => {
       }
     );
     expect((rank.body.rank as Row).rank).toBe(2);
-  });
-
-  it('social: stats updates sent at once to two instances all count', async () => {
-    const result = { score: 10, correctAnswers: 1, totalQuestions: 2, timeMs: 5, usedHints: true };
-    const updates = await Promise.all(
-      Array.from({ length: 10 }, async (_, i) =>
-        call(i % 2 ? two.social : one.social, 'POST', '/api/social/stats/update', 'uid-secret-cy', {
-          gameType: 'name-that-tune',
-          result,
-        })
-      )
-    );
-    expect(updates.map((u) => u.status)).toEqual(Array(10).fill(200));
-
-    for (const api of [one, two]) {
-      const stats = await call(
-        api.social,
-        'GET',
-        '/api/social/stats',
-        null,
-        {},
-        {
-          userId: 'uid-secret-cy',
-        }
-      );
-      const s = stats.body.stats as { totalGamesPlayed: number; totalScore: number };
-      expect([s.totalGamesPlayed, s.totalScore]).toEqual([10, 100]);
-    }
-  });
-
-  it('social: the same leaderboard on both instances, without uids', async () => {
-    const result = { score: 40, correctAnswers: 2, totalQuestions: 2, timeMs: 5, usedHints: false };
-    await call(one.social, 'POST', '/api/social/stats/update', 'uid-secret-di', {
-      gameType: 'name-that-tune',
-      result,
-    });
-    await call(two.social, 'POST', '/api/social/stats/update', 'uid-secret-ed', {
-      gameType: 'name-that-tune',
-      result: { ...result, score: 60 },
-    });
-
-    const boards = await Promise.all(
-      [one, two].map(async (api) =>
-        call(api.social, 'GET', '/api/social/leaderboard', null, {}, { period: 'all-time' })
-      )
-    );
-    for (const board of boards) {
-      expect(board.status).toBe(200);
-      expect(board.raw).not.toContain('uid-secret');
-      expect(rowsOf(board.body).map(([name, score]) => [name, score])).toEqual([
-        ['Player', 60],
-        ['Player', 40],
-      ]);
-    }
   });
 
   it('weekly entries expire 90 days after their week ends; all-time entries never do', async () => {

@@ -15,7 +15,7 @@
  */
 
 import { llm } from '@livekit/agents';
-import { isCoach } from '../../personas/persona-ids.js';
+import { isStrictCoach as isCoach } from '../../personas/identity/index.js';
 import type { UserProfile } from '../../types/user-profile.js';
 import { isHandoffTargetOpen } from './handoff-availability.js';
 import { createHandoffTools } from './handoff-factory.js';

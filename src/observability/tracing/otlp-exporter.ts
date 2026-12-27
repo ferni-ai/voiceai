@@ -87,6 +87,8 @@ export class OtlpTraceExporter {
   private droppedBackpressureCount = 0;
   private failedBatchCount = 0;
   private timedOutBatchCount = 0;
+  private consecutiveClientErrors = 0;
+  private clientErrorBackoffUntilMs = 0;
 
   constructor(options: OtlpTraceExporterOptions = {}) {
     const resolvedEnv = options.env ?? process.env;
@@ -144,6 +146,10 @@ export class OtlpTraceExporter {
         { inFlightCount: this.inFlightPromises.size, queueDepth: this.queue.length },
         'Skipped OTLP flush while in-flight limit reached'
       );
+      return { exportedCount: 0, ok: false, timedOut: false, statusCode: undefined };
+    }
+    if (this.clientErrorBackoffUntilMs > Date.now()) {
+      this.queue.splice(0, this.queue.length);
       return { exportedCount: 0, ok: false, timedOut: false, statusCode: undefined };
     }
     const task = this.sendBatch(this.queue.splice(0, this.batchSize));
@@ -243,16 +249,31 @@ export class OtlpTraceExporter {
       }
       const response = await this.postWithTimeout(
         headers,
-        JSON.stringify(serializeOtlpTracePayload(batch, this.serviceName))
+        JSON.stringify(serializeOtlpTracePayload(batch, this.serviceName, this.gcpProjectId))
       );
       if (!response.ok) {
         this.failedBatchCount += 1;
+        let errorDetail: string | undefined;
+        try {
+          const text = await response.text();
+          if (text.trim().length > 0) errorDetail = text.trim().slice(0, 240);
+        } catch {
+          // Ignore body read error
+        }
+        if (response.status === 400 || response.status === 401 || response.status === 403) {
+          this.consecutiveClientErrors += 1;
+          if (this.consecutiveClientErrors >= 3) {
+            this.clientErrorBackoffUntilMs = Date.now() + 5 * 60_000;
+          }
+        }
         log.warn(
-          { statusCode: response.status, batchSize: batch.length },
+          { statusCode: response.status, batchSize: batch.length, errorDetail },
           'OTLP trace export non-OK'
         );
         return { exportedCount: 0, ok: false, timedOut: false, statusCode: response.status };
       }
+      this.consecutiveClientErrors = 0;
+      this.clientErrorBackoffUntilMs = 0;
       this.exportedSpanCount += batch.length;
       log.debug({ exportedCount: batch.length }, 'Exported OTLP voice trace batch');
       return {

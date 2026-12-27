@@ -7908,7 +7908,7 @@
     "purpose": "Sinn",
     "hope": "Hoffnung",
     "insightMoodHigh": "Deine Stimmung war durchgehend positiv!",
-    "insightMoodMedium": "Deine Stimmung ist stabil. Kleine Erfolge summieren sich.",
+    "insightMoodMedium": "Mal besser, mal schlechter. Kleine Erfolge summieren sich.",
     "insightMoodLow": "Einige schwerere Tage in letzter Zeit. Das ist völlig okay.",
     "insightEnergyHigh": "Dein Energielevel ist stark!",
     "insightEnergyMedium": "Die Balance halten.",
@@ -8172,6 +8172,7 @@
     }
   },
   "commandPalette": {
+    "noMatches": "Noch keine Treffer",
     "commands": {
       "callFerni": {
         "label": "Mit Ferni sprechen",

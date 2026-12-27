@@ -23,7 +23,7 @@ const log = createLogger({ module: 'LLMBackchannel' });
 // TYPES
 // ============================================================================
 
-export type BackchannelType =
+type BackchannelType =
   | 'acknowledgment' // User is sharing, show you're listening
   | 'empathy' // User is sharing something hard
   | 'encouragement' // User needs support to continue
@@ -260,7 +260,7 @@ export function generateBackchannelInstructions(
 /**
  * Determine if we should respond to silence and generate appropriate instructions.
  */
-export function generateSilenceInstructions(
+function generateSilenceInstructions(
   sessionId: string,
   context: {
     silenceDurationMs: number;

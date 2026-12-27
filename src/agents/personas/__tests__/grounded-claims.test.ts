@@ -346,7 +346,6 @@ describe('#3008: an earlier call or message Ferni cannot see', () => {
       callType: 'personal',
       objective: 'Pass on that dinner moved to Friday.',
       script: 'Say dinner moved to Friday.',
-      complianceScript: '',
       mustConfirm: ['Dale heard the new day'],
       mustNotDo: [],
       informationToGather: [],

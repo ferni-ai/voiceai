@@ -16,13 +16,10 @@ const LAST_CALL = {
   sessionId: 'session-prev',
   timestamp: daysAgo(2),
   emotionalArc:
-    'Started lighthearted, became awkward when the assistant confused martial arts with tea blocks, and ended abruptly.',
-  questionsRemaining: [
-    'How the move to Denver is going',
-    "How Seth's martial arts training is going",
-  ],
-  followUpItems: ['Ask Seth directly about his martial arts training'],
-  keyPoints: ['Seth trains martial arts'],
+    'Started lighthearted, became awkward when the assistant confused pottery with poetry, and ended abruptly.',
+  questionsRemaining: ['How the move to Denver is going', "How Seth's pottery class is going"],
+  followUpItems: ['Ask Seth directly about his pottery class'],
+  keyPoints: ['Seth does pottery'],
   turnCount: 33,
 };
 const OLDER = {
@@ -46,13 +43,13 @@ describe('revived builders', () => {
       .map((l) => l.text)
       .join('\n');
     expect(text).toContain('A recent call (2 days ago) went easily');
-    expect(text).not.toContain('tea blocks'); // the arc is never passed on as written
+    expect(text).not.toContain('poetry'); // the arc is never passed on as written
     expect(text).not.toMatch(/assistant/i);
     expect(text).toContain(
       "Only if they bring it up: last time you didn't find out how the move to Denver is going"
     );
     // Covered by the follow-up memory recall already offers.
-    expect(text).not.toContain('martial arts training is going');
+    expect(text).not.toContain('pottery class is going');
   });
 
   it("last-call: skips this session's own summary and calls older than 90 days", () => {

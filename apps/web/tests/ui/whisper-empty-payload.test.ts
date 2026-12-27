@@ -1,8 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const whisper = vi.fn(() => 'moment-1');
-vi.mock('../../src/ui/moments/index.js', () => ({
-  moments: { whisper, notice: vi.fn(() => 'notice-1'), dismiss: vi.fn(), dismissAll: vi.fn() },
+const manager = {
+  whisper,
+  notice: vi.fn(() => 'notice-1'),
+  dismiss: vi.fn(),
+  dismissAll: vi.fn(),
+};
+vi.mock('../../src/ui/moments/manager.js', () => ({
+  getMomentsManager: () => manager,
   resetMomentsManager: vi.fn(),
 }));
 

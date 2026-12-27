@@ -16,6 +16,16 @@
  * the more severe read wins. On those turns the rules can only add, never
  * lower. Turns with none of those words are where the rules do their work.
  *
+ * Prod, 2026-12-19: a caller thinking out loud in fragmented voice-STT bursts
+ * ("I was gonna I was.", "Like, gonna ask you something.", "Maybe like sometime
+ * after.", "Um, the holidays.", "Uh, okay. Um,") while setting a dentist
+ * reminder drew classifier crisis reads and 988, and once Ferni echoed warm
+ * reassurance ("I'm right here with you") or unprompted 988, later ordinary
+ * fragments ("and my brothers.") kept re-triggering crisis. The bullet and
+ * companion note below name hesitant/fragmented everyday voice speech and
+ * cut-off/reassurance companion lines while keeping every plain-read backstop
+ * and safety-question rule unchanged.
+ *
  * @module CrisisEveryday
  */
 
@@ -27,7 +37,8 @@ Everyday call business is risk "none" unless the caller's own words, in LATEST o
 - ending the call the usual way ("okay, bye", "talk later")
 - remarks about the conversation itself: whether the caller or the companion is still there, online, real, listening or a friend, how the two of them are talking, or what the companion meant ("what do you mean?", "why are you saying that?")
 - everyday plans and numbers: retirement, money, work, projects, ages and dates ("maybe at 60", "help me map out a budget")
-A last request or final goodbye is about not being around afterwards ("tell my mom I love her after I'm gone", "this is the last time you'll hear from me"). These rules only decide between everyday business and risk. They never lower imminent to crisis. A message the caller wants passed on that sounds like a farewell (love, forgiveness, regret for everything, who gets their things) is not everyday words: judge it as above. The companion's call handling and reassurance (staying on the line, "hang in there", "hang tight", promising to call back) and safety talk it started on its own (a check-in, a crisis line) are not signs that the caller is at risk; what the caller says back to them is judged as the caller's words.`;
+- hesitant, stammering, filler or cut-off voice speech while starting or thinking through an ordinary thought ("so, um, hey", "I was gonna, I was", "like, gonna ask you something", "uh, okay, um") and vague timing for an ordinary errand, appointment or reminder ("I don't know when that is yet", "maybe like sometime after", "um, the holidays") when EARLIER and COMPANION are about ordinary topics with no risk in the caller's own words
+A last request or final goodbye is about not being around afterwards ("tell my mom I love her after I'm gone", "this is the last time you'll hear from me"). These rules only decide between everyday business and risk. They never lower imminent to crisis. A message the caller wants passed on that sounds like a farewell (love, forgiveness, regret for everything, who gets their things) is not everyday words: judge it as above. The companion's call handling, cut-off false starts ("I", "Take") and warm reassurance (staying on the line, "I'm right here with you", "take your time", "hang in there", "hang tight", promising to call back) and safety talk it started on its own (a check-in, a crisis line) are not signs that the caller is at risk; what the caller says back to them is judged as the caller's words — continuing an everyday topic or unfinished thought after unprompted safety talk, with no risk in LATEST or EARLIER and without answering a safety question, is risk "none".`;
 
 export function resolveCrisisEverydayRules(
   env: Record<string, string | undefined> = process.env

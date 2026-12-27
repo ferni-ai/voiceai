@@ -27,18 +27,45 @@ import {
   type HealthKitDailyTotalsInput,
   type HealthKitDailyTotalsRecord,
 } from './wellness.js';
+import {
+  adaptGoogleCalendarSnapshot,
+  adaptGmailThreadSummary,
+  adaptPlaidAccountSnapshot,
+  adaptWhoopRecoverySnapshot,
+  adaptSpotifyListeningSnapshot,
+  type GoogleCalendarSnapshotInput,
+  type GoogleCalendarSnapshotRecord,
+  type GmailThreadSummaryInput,
+  type GmailThreadSummaryRecord,
+  type PlaidAccountSnapshotInput,
+  type PlaidAccountSnapshotRecord,
+  type WhoopRecoverySnapshotInput,
+  type WhoopRecoverySnapshotRecord,
+  type SpotifyListeningSnapshotInput,
+  type SpotifyListeningSnapshotRecord,
+} from './external-providers.js';
 
 export type SensorPortPayload =
   | HealthKitDailyTotalsInput
   | EventKitSnapshotInput
   | ContactsUriHintInput
-  | PlaceArrivalGeofenceInput;
+  | PlaceArrivalGeofenceInput
+  | GoogleCalendarSnapshotInput
+  | GmailThreadSummaryInput
+  | PlaidAccountSnapshotInput
+  | WhoopRecoverySnapshotInput
+  | SpotifyListeningSnapshotInput;
 
 export type AdaptedSensorOutcome =
   | SensorPortOutcome<'healthkit_daily_totals', HealthKitDailyTotalsRecord>
   | SensorPortOutcome<'eventkit_call_snapshot', EventKitSnapshotRecord>
   | SensorPortOutcome<'contacts_uri_hint', ContactsUriHintRecord>
-  | SensorPortOutcome<'place_arrival_geofence', PlaceArrivalGeofenceRecord>;
+  | SensorPortOutcome<'place_arrival_geofence', PlaceArrivalGeofenceRecord>
+  | SensorPortOutcome<'google_calendar_snapshot', GoogleCalendarSnapshotRecord>
+  | SensorPortOutcome<'gmail_thread_summary', GmailThreadSummaryRecord>
+  | SensorPortOutcome<'plaid_account_snapshot', PlaidAccountSnapshotRecord>
+  | SensorPortOutcome<'whoop_recovery_snapshot', WhoopRecoverySnapshotRecord>
+  | SensorPortOutcome<'spotify_listening_snapshot', SpotifyListeningSnapshotRecord>;
 
 /**
  * Adapt any supported sensor payload into a normalized Source-Record envelope.
@@ -60,5 +87,15 @@ export function adaptSensorSourceRecord(
       return adaptContactsUriHint(payload);
     case 'place_arrival_geofence':
       return adaptPlaceArrivalEvent(payload);
+    case 'google_calendar_snapshot':
+      return adaptGoogleCalendarSnapshot(payload);
+    case 'gmail_thread_summary':
+      return adaptGmailThreadSummary(payload);
+    case 'plaid_account_snapshot':
+      return adaptPlaidAccountSnapshot(payload);
+    case 'whoop_recovery_snapshot':
+      return adaptWhoopRecoverySnapshot(payload);
+    case 'spotify_listening_snapshot':
+      return adaptSpotifyListeningSnapshot(payload);
   }
 }

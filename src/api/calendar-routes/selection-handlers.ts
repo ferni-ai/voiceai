@@ -15,7 +15,7 @@ import {
 import type {
   SelectedCalendar,
   CalendarProvider as ProviderType,
-} from '../../services/calendar/types.js';
+} from '../../services/calendar/index.js';
 
 const log = getLogger();
 

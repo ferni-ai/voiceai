@@ -219,21 +219,21 @@ describe("only the caller's own lines", () => {
   });
 
   it('drops items about Ferni, and items drawn only from the follow-up notes', async () => {
-    const jack = call('a', {
+    const milo = call('a', {
       keyPoints: ['Seth switched to a faster model', 'The new model is slower at night'],
-      followUps: ["Ask about Jack's impression of the AI"],
+      followUps: ["Ask about Milo's impression of the AI"],
     });
     const llm = vi.fn().mockResolvedValue(
       reply({
         followUps: [
-          { text: 'What did Jack think of me when you introduced us?', basis: 'a' },
+          { text: 'What did Milo think of me when you introduced us?', basis: 'a' },
           { text: 'How did your mom react when I called her?', when: '2026-10-11', basis: 'b' },
-          { text: "How's Jack doing?", basis: 'a' },
+          { text: "How's Milo doing?", basis: 'a' },
         ],
         thinkingOf: [{ text: 'how we both grew up with six siblings', basis: 'b' }],
       })
     );
-    const out = await ponder([jack, call('b')], today, llm);
+    const out = await ponder([milo, call('b')], today, llm);
     expect(out).toEqual({ followUps: [], thinkingOf: [] });
   });
 

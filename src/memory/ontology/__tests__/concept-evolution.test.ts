@@ -15,9 +15,9 @@ import { asConceptId, type ConceptId } from '../domain/primitives.js';
 import {
   MIN_GLOBAL_DISTINCT_CALLERS,
   clusterObservations,
-  cosineSimilarity,
   type ConceptObservation,
 } from '../use-cases/concept-clustering.js';
+import { cosineSimilarity } from '../../domain/vector-similarity.js';
 import { promoteGlobalConcept, promoteUserConcept } from '../use-cases/concept-promotion.js';
 
 const ON = { ONTOLOGY_CONCEPT_EVOLUTION: 'on' };

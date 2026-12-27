@@ -72,22 +72,16 @@ import {
   detectFirstTimeVulnerability,
   recordVulnerabilityShare,
   buildVulnerabilityAwarenessContext,
-  type FirstTimeVulnerabilityResult,
-} from '../../services/trust-systems/first-time-vulnerability.js';
-
-// Linguistic Mirroring
-import {
   recordLinguisticPatterns,
   buildLinguisticContext,
-} from '../../services/trust-systems/linguistic-mirroring.js';
-
-// Ambient Context
-import {
   analyzeAmbientAudio,
   buildAmbientContext,
+  type FirstTimeVulnerabilityResult,
   type AmbientContext,
-} from '../../services/trust-systems/ambient-context.js';
+} from '../../services/trust-systems/index.js';
 
+// Linguistic Mirroring
+// Ambient Context
 // Resonance Check (Voice-Enabled Feedback)
 import { generateResonanceCheck } from '../../speech/llm-backchannel.js';
 import {

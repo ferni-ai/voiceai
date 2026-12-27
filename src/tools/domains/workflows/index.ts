@@ -28,6 +28,7 @@ import {
   orUnsaved, // STORE_WRITES_TRUTHFUL: a change that was not saved says so
   type WorkflowTrigger,
 } from '../../../services/stores/workflow-store.js';
+import { undoUserLastAction } from '../../../execution/index.js';
 
 const log = createLogger({ module: 'workflows-tools' });
 
@@ -406,6 +407,35 @@ const workflowToolDefs: ToolDefinition[] = [
             const unsaved = await orUnsaved(deleteWorkflow(userId, workflow.id));
 
             return unsaved ?? `🗑️ Deleted **${workflow.name}**`;
+          },
+        });
+      },
+    },
+    {
+      id: 'undoLastAction',
+      name: 'Undo Last Action',
+      description: 'Roll back the most recent reversible Saga-backed workflow or assistant action',
+      domain: 'workflows',
+      tags: ['undo', 'rollback', 'saga', 'workflow'],
+
+      create: (ctx: ToolContext): Tool => {
+        return llm.tool({
+          description:
+            'Undo the caller’s most recent reversible durable workflow action when they say "undo that" or "revert what you just did".',
+          parameters: z.object({}),
+          execute: async () => {
+            if (!ctx.userId) return 'I need to know who you are to undo an action.';
+            const res = await undoUserLastAction(ctx.userId);
+            if (res.ok) {
+              return "Done — I've undone your last reversible action.";
+            }
+            if (res.reasonCode === 'COMPENSATOR_MISSING') {
+              return "That last action can't be undone automatically.";
+            }
+            if (res.reasonCode === 'COMPENSATION_FAILED') {
+              return "I tried to undo that last action, but it didn't go through.";
+            }
+            return "There isn't a recent reversible action to undo right now.";
           },
         });
       },

@@ -193,7 +193,7 @@ try {
 import {
   // Circuit breakers
   createCircuitBreaker,
-  getAllCircuitStats,
+  getEveryCircuitStats, // + utils breakers when CIRCUITS_ALL_ON_HEALTH_PAGES is on
   getAllClientStats,
   getUnhealthyClients,
 

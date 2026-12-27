@@ -16,10 +16,26 @@ struct KeepsakeArtifactsView: View {
         if !payload.isEmpty {
             VStack(alignment: .leading, spacing: FerniSpace.rest) {
                 ForEach(payload.letters) { letter in
-                    letterCard(letter)
+                    if LivingCraftFlag.isOn() {
+                        LivingPostcardView(
+                            title: letter.title,
+                            excerpt: letter.paragraphs.joined(separator: "\n\n"),
+                            dateLabel: letter.monthLabel
+                        )
+                    } else {
+                        letterCard(letter)
+                    }
                 }
                 ForEach(payload.cards) { card in
-                    shiftedCard(card)
+                    if LivingCraftFlag.isOn() {
+                        LivingPostcardView(
+                            title: card.title,
+                            excerpt: "\(card.whatWeNamed)\n\(card.whatShifted)",
+                            dateLabel: card.dateIso
+                        )
+                    } else {
+                        shiftedCard(card)
+                    }
                 }
             }
         }

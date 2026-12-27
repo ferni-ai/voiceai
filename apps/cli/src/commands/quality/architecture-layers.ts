@@ -83,7 +83,13 @@ export const LAYER_MAP: Record<string, string> = {
   // L4: session and turn pipeline. Context builders assemble each turn's prompt from
   // every context, so they are pipeline steps, not a context of their own.
   'src/agents': 'L4',
-  ...under('src', 'L4', ['context', 'runtime', 'handoff', 'intelligence/context-builders']),
+  ...under('src', 'L4', [
+    'context',
+    'runtime',
+    'handoff',
+    'execution',
+    'intelligence/context-builders',
+  ]),
   ...under('src/services', 'L4', [
     'session',
     'di',
@@ -101,6 +107,11 @@ export const LAYER_MAP: Record<string, string> = {
     'connect-moments',
     'on-it',
     'activity',
+    'billing',
+    'gtm',
+    'experiments',
+    'coach-media',
+    'communication',
   ]),
   // Flags live in L4: an L3 import of a flag module is debt (have L4 pass the decision in).
   ...under('src/config', 'L4', [
@@ -140,7 +151,6 @@ export const LAYER_MAP: Record<string, string> = {
     'services/memory',
     'services/memory-lane',
     'services/visual-memory',
-    'services/voice-memory',
   ]),
   ...under('src', 'L3:understanding', ['intelligence', 'conversation']),
   'src/intelligence/topic-tracking': 'L3:understanding', // leaf entry for TopicTracker without L4 context-builders cycle
@@ -155,7 +165,7 @@ export const LAYER_MAP: Record<string, string> = {
   ...under('src/services', 'L3:understanding', ['world-awareness', 'language']),
   ...under('src/conversation', 'L3:affect', ['emotional-arc', 'concern-detection']),
   ...under('src/services', 'L3:affect', ['emotion-analysis', 'wellbeing-tracking', 'vibe']),
-  ...under('src/intelligence', 'L3:judgment', ['triggers', 'proactive', 'surfacing', 'pondering']),
+  ...under('src/intelligence', 'L3:judgment', ['triggers', 'proactive', 'pondering']),
   ...under('src', 'L3:judgment', [
     'conversation/response-mode',
     'services/safety',
@@ -163,6 +173,7 @@ export const LAYER_MAP: Record<string, string> = {
   ]),
   ...under('src/services', 'L3:judgment', ['better-than-human-validation', 'message-validation']),
   ...under('src', 'L3:expression', ['speech', 'ssml', 'audio', 'services/humanization']),
+  'src/speech/spontaneous': 'L3:expression', // public sub-entry for persona-distinct spontaneous micro-speech (#6060)
   ...under('src/conversation', 'L3:expression', [
     'humanization',
     'humanizer',
@@ -265,6 +276,7 @@ export const LAYER_MAP: Record<string, string> = {
   ]),
   ...under('src/speech', 'L1', ['tts-gateway', 'providers', 'sonata', 'tts']),
   ...under('src/memory', 'L1', ['storage', 'vectors', 'firestore-vector-store']),
+  'src/tools/adapters': 'L1',
   ...under('src/services', 'L1', [
     'redis',
     'cache',
@@ -291,6 +303,7 @@ export const LAYER_MAP: Record<string, string> = {
     'wearable-integration',
     'sensors',
     'finops',
+    'evalops',
   ]),
   ...under('src/utils', 'L1', [
     'firebase-admin-app.ts',

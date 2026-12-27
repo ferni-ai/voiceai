@@ -8,6 +8,7 @@
  */
 
 import { apiGet, type ApiResponse } from '../utils/api.js';
+import { callerFacing } from '../utils/caller-facing-text.js';
 import { getAuthState } from '../services/firebase-auth.service.js';
 import { createLogger } from '../utils/logger.js';
 
@@ -120,6 +121,22 @@ function emptyData(): HubData {
   };
 }
 
+/**
+ * Threads worded for the caller: "USER" becomes "you", and a preview that
+ * repeats the topic or an earlier card's preview is dropped (one call's
+ * summary was shown under each of its topics).
+ */
+export function readableThreads(threads: OpenThread[]): OpenThread[] {
+  const shown = new Set<string>();
+  return threads.map((thread) => {
+    const topic = callerFacing(thread.topic);
+    const preview = callerFacing(thread.lastMessage ?? '');
+    const repeats = !preview || preview === topic || shown.has(preview);
+    shown.add(preview);
+    return { ...thread, topic, lastMessage: repeats ? '' : preview };
+  });
+}
+
 function listFrom<T>(res: ApiResponse<Record<string, unknown>>, field: string): T[] {
   const value = res.data?.[field];
   return Array.isArray(value) ? (value as T[]) : [];
@@ -203,7 +220,7 @@ async function readRoutes(userId: string): Promise<HubLoad> {
 
   const data: HubData = {
     backgroundResults: listFrom<BackgroundResult>(results, 'results'),
-    openThreads: listFrom<OpenThread>(threads, 'threads'),
+    openThreads: readableThreads(listFrom<OpenThread>(threads, 'threads')),
     trackedItems: listFrom<TrackedItem>(tracked, 'items'),
     reminders: remindersFrom(remindersRes),
     lastUpdated: new Date().toISOString(),

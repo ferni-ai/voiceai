@@ -329,7 +329,7 @@ export async function handleGetPractices(
 // STORAGE HELPERS
 // ============================================================================
 
-import type { CalendarPractice } from '../../services/calendar/practice-calendar.js';
+import type { CalendarPractice } from '../../services/calendar/index.js';
 import { cleanForFirestore, getFirestoreDb } from '../../utils/firestore-utils.js';
 
 async function storePractice(userId: string, practice: CalendarPractice): Promise<void> {

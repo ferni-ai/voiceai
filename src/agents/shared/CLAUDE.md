@@ -30,7 +30,6 @@ shared/
 │   └── streams/         # Transform streams
 ├── performance/         # Performance optimizations
 │   ├── cache-aware-tts.ts
-│   ├── parallel-executor.ts
 │   └── speculative-preloading.ts
 ├── handoff/             # Multi-agent handoff coordination
 │   ├── coordinator-adapter.ts

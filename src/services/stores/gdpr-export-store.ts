@@ -6,16 +6,26 @@
  * doc so partial writes never expose incomplete exports. Falls back to RAM only in
  * unconfigured unit tests.
  *
+ * An export lives a day: expiresAt is a Firestore Timestamp, so a TTL policy on the
+ * collection can delete it, and the hourly sweep below deletes expired ones (with their
+ * chunks) either way. Account deletion erases them: gdpr_exports is in ERASED_STORES
+ * (services/platform/user-stores.ts).
+ *
  * @module services/stores/gdpr-export-store
  */
+import { Timestamp } from '@google-cloud/firestore';
 import { cleanForFirestore } from '../../utils/firestore-utils.js';
 import { registerInterval } from '../../utils/interval-manager.js';
+import { getLogger } from '../../utils/safe-logger.js';
 import { getDurableFirestore, isValidFirestoreDocId } from './durable-firestore.js';
 
 export const GDPR_EXPORT_TTL_MS = 24 * 60 * 60 * 1000;
 const GDPR_EXPORTS_COLLECTION = 'gdpr_exports';
 const MAX_INLINE_BYTES = 750_000;
 const CHUNK_CHAR_SIZE = 250_000;
+/** Expired exports deleted per query, and at most per sweep (the next hour takes the rest) */
+const SWEEP_PAGE = 100;
+const SWEEP_MAX_PER_RUN = 1_000;
 
 interface StoredExportRecord<T> {
   data: T;
@@ -29,7 +39,8 @@ interface FirestoreExportDoc {
   userId: string;
   status: 'ready';
   createdAt: string;
-  expiresAt: string;
+  /** A Timestamp, for a TTL policy; documents written before it are ISO strings */
+  expiresAt: Timestamp | string;
   expiresAtMs: number;
   chunkCount: number;
   payloadJson?: string;
@@ -44,9 +55,56 @@ registerInterval(
     for (const [exportId, stored] of fallbackExports) {
       if (stored.expiresAt < now) fallbackExports.delete(exportId);
     }
+    void sweepExpiredGdprExports(now.getTime()).then(
+      (deleted) => {
+        if (deleted > 0) getLogger().info({ deleted }, 'Expired GDPR exports deleted');
+      },
+      (e: unknown) =>
+        getLogger().warn(
+          { error: e instanceof Error ? e.name : 'unknown' },
+          'Expired GDPR export sweep failed'
+        )
+    );
   },
   60 * 60 * 1000
 );
+
+/**
+ * Delete stored exports past their expiry, each with its chunks. Bounded per run; returns
+ * how many went. A TTL policy on expiresAt does the same job; this does not depend on one.
+ */
+async function sweepExpiredGdprExports(now = Date.now()): Promise<number> {
+  const db = getDurableFirestore();
+  if (!db) return 0;
+  const expired = db
+    .collection(GDPR_EXPORTS_COLLECTION)
+    .where('expiresAtMs', '<', now)
+    .limit(SWEEP_PAGE);
+  let deleted = 0;
+  while (deleted < SWEEP_MAX_PER_RUN) {
+    // eslint-disable-next-line no-await-in-loop -- each page is read after the last is deleted
+    const snap = await expired.get();
+    if (snap.empty) break;
+    // eslint-disable-next-line no-await-in-loop -- each page is read after the last is deleted
+    await Promise.all(snap.docs.map(async (doc) => db.recursiveDelete(doc.ref)));
+    deleted += snap.docs.length;
+  }
+  return deleted;
+}
+
+/** When a stored export expires: expiresAt (a Timestamp, or the older ISO string), else expiresAtMs */
+function expiryOf(raw: Partial<FirestoreExportDoc>): Date | null {
+  const { expiresAt, expiresAtMs } = raw;
+  const at =
+    typeof expiresAt === 'string'
+      ? new Date(expiresAt)
+      : typeof (expiresAt as { toDate?: unknown } | undefined)?.toDate === 'function'
+        ? (expiresAt as Timestamp).toDate()
+        : typeof expiresAtMs === 'number'
+          ? new Date(expiresAtMs)
+          : null;
+  return at && !Number.isNaN(at.getTime()) ? at : null;
+}
 
 /** Split a string into chunks <= CHUNK_CHAR_SIZE without bisecting UTF-16 surrogate pairs. */
 function splitPayloadChunks(payload: string): string[] {
@@ -89,7 +147,7 @@ export async function persistGdprExport(
     userId,
     status: 'ready',
     createdAt: createdAt.toISOString(),
-    expiresAt: expiresAt.toISOString(),
+    expiresAt: Timestamp.fromDate(expiresAt),
     expiresAtMs: expiresAt.getTime(),
     chunkCount: 0,
   };
@@ -122,9 +180,10 @@ export async function loadGdprExport<T>(exportId: string): Promise<StoredExportR
   if (!snap.exists) return null;
 
   const raw = snap.data() as Partial<FirestoreExportDoc> | undefined;
-  if (!raw?.userId || !raw.expiresAt) return null;
+  if (!raw?.userId) return null;
+  const expiresAt = expiryOf(raw);
+  if (!expiresAt) return null;
 
-  const expiresAt = new Date(raw.expiresAt);
   const chunkCount = typeof raw.chunkCount === 'number' ? raw.chunkCount : 0;
   let payloadJson = raw.payloadJson;
 

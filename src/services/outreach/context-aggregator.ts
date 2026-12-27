@@ -664,7 +664,7 @@ export function addWin(userId: string, win: Omit<Win, 'id'>): string {
   // Persist to Firestore
   persistContext(userId, context);
 
-  log.debug({ userId, winId: id, description: win.description }, 'Added win');
+  log.debug({ userId, winId: id, descriptionLength: win.description.length }, 'Added win');
 
   return id;
 }

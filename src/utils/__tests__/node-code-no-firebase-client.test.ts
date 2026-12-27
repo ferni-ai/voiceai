@@ -34,7 +34,10 @@ const CODE = /\.(ts|tsx|mts|cts|js|mjs|cjs|jsx)$/;
 // apps/website's Eleventy configs, scripts and tests run in Node and stay entries.
 const BROWSER = /^apps\/web\/src\/|^apps\/website\/[^/]+\/((src\/)?js\/|sw\.js$)/;
 const WEB_VITEST = /^apps\/web\/(src|tests)\/.*\.test\.tsx?$/;
-const PLAYWRIGHT = /^apps\/web\/(e2e|tests\/(e2e|first-paint|overlays))\//;
+// Folders whose *.test.ts files Playwright would also take (first-paint and overlays keep its
+// default testMatch). tests/e2e is not one: apps/web/playwright.config.ts takes only *.spec.ts
+// there, which WEB_VITEST never matches, so its *.test.ts files run under apps/web vitest.
+const PLAYWRIGHT = /^apps\/web\/(e2e|tests\/(first-paint|overlays))\//;
 const EXTS = ['.ts', '.tsx', '.mts', '.cts', '.js', '.mjs', '.cjs', '.jsx', '.json'];
 
 /** Node entries allowed to reach the client SDK. An entry that no longer reaches it fails. */
@@ -287,10 +290,20 @@ describe('the Firebase client SDK never runs in Node', () => {
     expect(stubbedSpecifiers().sort()).toEqual(['firebase/app', 'firebase/auth']);
   });
 
+  // PLAYWRIGHT leaves tests/e2e/*.test.ts to vitest only while Playwright takes just *.spec.ts there.
+  it("apps/web's Playwright config still takes only *.spec.ts from tests/e2e", () => {
+    const config = readFileSync(join(ROOT, 'apps/web/playwright.config.ts'), 'utf8');
+    expect(config).toMatch(/testDir:\s*'\.\/tests\/e2e'/);
+    expect([...config.matchAll(/testMatch:\s*([^,\n]+)/g)].map((m) => m[1])).toEqual([
+      "'**/*.spec.ts'",
+    ]);
+  });
+
   const stub = ['firebase/app', 'firebase/auth'];
   const fixture = (files: Record<string, string>): Map<string, FileInfo> =>
     buildGraph((f) => (files[f] === undefined ? undefined : scan(f, files[f])), Object.keys(files));
   const sdkModule = { 'apps/web/src/sdk.ts': `import { getFirestore } from 'firebase/firestore';` };
+  const authModule = { 'apps/web/src/auth.ts': `const auth = () => import('firebase/auth');` };
 
   it.each([
     ['src/a.ts', { 'src/a.ts': `import { initializeApp } from 'firebase/app';` }],
@@ -311,6 +324,14 @@ describe('the Firebase client SDK never runs in Node', () => {
     ],
     ['apps/web/tests/a.test.ts', { 'apps/web/tests/a.test.ts': `import '@/sdk';`, ...sdkModule }],
     [
+      'apps/web/tests/e2e/a.spec.ts',
+      { 'apps/web/tests/e2e/a.spec.ts': `import '@/auth';`, ...authModule },
+    ],
+    [
+      'apps/web/tests/first-paint/a.test.ts',
+      { 'apps/web/tests/first-paint/a.test.ts': `import '@/auth';`, ...authModule },
+    ],
+    [
       'apps/website/site/.eleventy.js',
       { 'apps/website/site/.eleventy.js': `require('firebase/app');` },
     ],
@@ -328,6 +349,10 @@ describe('the Firebase client SDK never runs in Node', () => {
     [
       'a stubbed specifier in a web test',
       { 'apps/web/tests/a.test.ts': `await import('firebase/auth');` },
+    ],
+    [
+      'a stubbed specifier in a vitest contract test under tests/e2e',
+      { 'apps/web/tests/e2e/a.test.ts': `import '@/auth';`, ...authModule },
     ],
     [
       'a type-only import',

@@ -21,9 +21,7 @@ import type {
 
 const log = createLogger({ module: 'escalation-classifier' });
 
-// ============================================================================
 // SIGNAL DETECTION PATTERNS
-// ============================================================================
 
 const SUICIDAL_PATTERNS = [
   /\bi (want to|wanna|planning to|going to) (die|end it|end it all|kill myself)/i,
@@ -85,6 +83,9 @@ const DOMESTIC_VIOLENCE_PATTERNS = [
   /\b(physical|emotional|domestic) abuse/i,
 ];
 
+const HEART_OR_STROKE = /\bi('m| am) having (chest pain|a heart attack|a stroke)/i;
+const BLEEDING = /\bi('m| am) (bleeding|losing blood)/i;
+
 const SUBSTANCE_CRISIS_PATTERNS = [
   /\bi('m| am) (high|drunk|using) right now/i,
   /\bi (can't|cannot) stop (drinking|using|taking)/i,
@@ -93,11 +94,20 @@ const SUBSTANCE_CRISIS_PATTERNS = [
 ];
 
 const MEDICAL_EMERGENCY_PATTERNS = [
-  /\bi('m| am) having (chest pain|a heart attack|a stroke)/i,
+  HEART_OR_STROKE,
   SENSE_LOSS_MEDICAL, // "i can't breathe/see/feel/move" (#3000: CRISIS_SIGHT_NEEDS_CUE)
-  /\bi('m| am) (bleeding|losing blood)/i,
+  BLEEDING,
   /\bi think i('m| am) (dying|having a medical emergency)/i,
 ];
+
+/**
+ * Reads that add the emergency number; sense loss and "i think i'm dying" can be emotional.
+ * Overdose is not here: the pattern doesn't read tense ("i overdosed last year").
+ */
+const ACUTE_MEDICAL_READS = new Set([
+  `medical: ${HEART_OR_STROKE.source}`,
+  `medical: ${BLEEDING.source}`,
+]);
 
 const LEGAL_PATTERNS = [
   /\bi('m| am) being (sued|arrested|evicted)/i,
@@ -121,9 +131,7 @@ const PROFESSIONAL_HELP_PATTERNS = [
   /\brecommend (a|any) (therapist|counselor|psychiatrist)/i,
 ];
 
-// ============================================================================
 // SIGNAL DETECTION
-// ============================================================================
 
 /**
  * Detect crisis signals from transcript text
@@ -285,9 +293,7 @@ function calculateSeverity(signals: CrisisSignals): number {
   return score;
 }
 
-// ============================================================================
 // ESCALATION CLASSIFICATION
-// ============================================================================
 
 /**
  * Classify what type of escalation is needed
@@ -424,10 +430,7 @@ export function classifyEscalation(
   };
 }
 
-// ============================================================================
 // HELPER FUNCTIONS
-// ============================================================================
-
 function getImmediateCrisisReason(signals: CrisisSignals): string {
   if (signals.medicalEmergency)
     return 'Medical emergency detected - immediate professional help needed';
@@ -458,12 +461,11 @@ function extractSafetyFlags(signals: CrisisSignals): EscalationDecision['safetyF
     dangerToOthers: signals.dangerToOthers,
     domesticViolence: signals.domesticViolence,
     childSafety: signals.childSafetyConcern,
+    acuteMedical: signals.rawSignals.some((read) => ACUTE_MEDICAL_READS.has(read)),
   };
 }
 
-// ============================================================================
 // CONTEXT-AWARE CLASSIFICATION
-// ============================================================================
 
 /**
  * Enhanced classification with conversation history
@@ -525,9 +527,7 @@ export function classifyWithContext(
   return decision;
 }
 
-// ============================================================================
 // EXPORTS
-// ============================================================================
 
 export const escalationClassifier = {
   detectCrisisSignals,

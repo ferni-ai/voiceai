@@ -326,6 +326,23 @@ describe('MEMORY_ONE_STORE=on canonical recall filtering', () => {
     expect(snap.facts.find((f) => f.entity === 'Mia')?.invalidAt).toBe(FUTURE);
   });
 
+  it('drops a claim below the 0.4 confidence floor and keeps one at or above it', async () => {
+    const goal = (id: string, value: string, confidence: number): RawCanonicalFactDoc =>
+      makeV2Doc(id, { subjectId: 'self', attribute: 'goal', value, confidence });
+    const store: RecallStore = {
+      facts: async () => [],
+      canonicalFacts: async () => [
+        goal('below-floor', 'learn the cello', 0.39),
+        goal('at-floor', 'plant a lemon tree', 0.4),
+        goal('above-floor', 'swim a mile', 0.45),
+      ],
+      summaries: async () => [],
+      forgotten: async () => [],
+    };
+    const snap = await loadRecallSnapshot(store, 'u-sam-floor', 3, { MEMORY_ONE_STORE: 'on' });
+    expect(snap.facts.map((f) => f.value).sort()).toEqual(['plant a lemon tree', 'swim a mile']);
+  });
+
   it('fails closed when forgotten topics are unreadable in on mode', async () => {
     const store: RecallStore = {
       facts: async () => [],

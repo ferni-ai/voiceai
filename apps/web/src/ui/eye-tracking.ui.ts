@@ -7,7 +7,6 @@
  * 
  * Can be applied to:
  * - Main coach avatar (primary use)
- * - Header logo (via living-logo.ui.ts)
  * - Any element with an "eye" that should track
  * 
  * FEATURES:

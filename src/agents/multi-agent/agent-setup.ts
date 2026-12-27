@@ -82,6 +82,7 @@ import {
   type EssentialToolSetInput,
 } from './essential-tool-set.js';
 import { attachSessionEventLog } from './session-event-log.js';
+import { interruptFastPathReply } from './barge-in-soft-pause.js';
 import { micFrameTap } from './self-voice-gate/session-gate.js';
 import { buildEmergencyToolset } from './emergency-toolset.js';
 import { warmupHandoffToolsForSession } from '../../tools/handoff/session-cache.js';
@@ -1741,11 +1742,7 @@ export async function setupPersonaAgent(config: AgentSetupConfig): Promise<Agent
             emotionalArcTracker,
             {
               onInterrupt: () => {
-                try {
-                  session.interrupt();
-                } catch {
-                  // Session may already be closing/closed
-                }
+                interruptFastPathReply(session, sessionId);
               },
             }
           );
@@ -1847,8 +1844,8 @@ export async function setupPersonaAgent(config: AgentSetupConfig): Promise<Agent
                     import('@livekit/rtc-node').AudioFrame
                   >) {
                     if (audioProcessingCancelled) break;
-                    micFrameTap(session, frame, liveBackchannel);
-                    if (processorOpen) controller.enqueue(frame);
+                    const gatedFrame = micFrameTap(session, frame, liveBackchannel);
+                    if (processorOpen) controller.enqueue(gatedFrame);
                   }
                   if (processorOpen) controller.close();
                 } catch (audioFrameError) {
@@ -2260,11 +2257,10 @@ export async function buildHandoffContext(config: AgentSetupConfig): Promise<str
     try {
       // Dynamic import to avoid circular dependencies (ESM compatible)
       const trustSystems = await import('../../services/trust-systems/handoff-context.js');
-      const trustContext = trustSystems.buildHandoffContext(
-        userId,
-        previousPersonaId,
-        targetPersonaId
-      );
+      const trustContext = await trustSystems.buildHandoffContext(userId, previousPersonaId, {
+        personaId: targetPersonaId,
+        sessionId: config.sessionId,
+      });
 
       if (trustContext?.contextSummary) {
         parts.push(`\n${trustContext.contextSummary}`);

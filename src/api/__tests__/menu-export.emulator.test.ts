@@ -207,6 +207,26 @@ describe.skipIf(!emulator)('export carries every known user store (Firestore emu
     expect(JSON.stringify(records)).not.toContain('not-yours');
   });
 
+  it('carries what Ferni pondered and inferred about them, with their feedback on it', async () => {
+    const uid = id();
+    const store = db.collection(`bogle_users/${uid}/predictive_intelligence`);
+    await store.doc('pondering').set({ followUps: [{ text: 'ask how the interview went' }] });
+    await store.doc('deep_analysis').set({ insights: [{ observation: 'sleeps badly on trips' }] });
+    // The feedback's parent document is never written, only its subcollection
+    await store.doc('deep_analysis_feedback').collection('feedback').add({ validated: true });
+
+    const { categories, records } = await exportAll(uid);
+
+    const inferred = JSON.stringify(records['bogle_users/{uid}/predictive_intelligence'] ?? null);
+    expect(inferred).toContain('ask how the interview went');
+    expect(inferred).toContain('sleeps badly on trips');
+    expect(records['bogle_users/{uid}/predictive_intelligence/*/feedback']).toEqual([
+      expect.objectContaining({ validated: true }),
+    ]);
+    // The category count and the file agree: 2 docs and 1 feedback row
+    expect(categories.find((c) => c.category === 'Records')?.itemCount).toBe(3);
+  });
+
   it("someone else's records are not in the file", async () => {
     const owner = id();
     for (const store of KNOWN_USER_STORES) await seed(store, owner, 'not-yours');

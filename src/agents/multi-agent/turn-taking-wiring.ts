@@ -26,7 +26,13 @@ import {
   type OverlapSignal,
 } from '../../speech/turn-taking/index.js';
 import { registerLocalEotRunner } from '../shared/turn-patience.js';
-import { ResumeBufferOutput } from './resume-buffer.js';
+import { computeHardFlushDeliveredMs } from './direct-rust-webrtc-output.js';
+import { chainAudioSource, findResumeBuffer, type Queued } from './resume-buffer.js';
+import {
+  getSessionEndpointingActuator,
+  getSessionHumanAudioPlane,
+} from './self-voice-gate/session-gate.js';
+import { isSmartTurnHoldActive } from './smart-turn-vad-eot.js';
 import { setMultimodalEotHoldHint } from './unfinished-turn.js';
 
 const VAD_HANGOVER_MS = 350;
@@ -35,10 +41,15 @@ const finiteTs = (v: unknown): number | undefined =>
 
 export function overlapArbiterForSession(
   sessionId: string,
-  env: Env = process.env
+  env: Env = process.env,
+  session?: object
 ): ((signal: OverlapSignal) => OverlapArbiterDecision) | undefined {
   if (!fullDuplexOverlapArbiterOn(env)) return undefined;
-  return (signal) => classifyOverlap({ ...signal, sessionId });
+  return (signal) => {
+    const plane = session ? getSessionHumanAudioPlane(session) : undefined;
+    if (plane) return plane.arbitrateOverlap({ ...signal, sessionId });
+    return classifyOverlap({ ...signal, sessionId });
+  };
 }
 
 export function overlapHoldFloorForSession(
@@ -48,8 +59,10 @@ export function overlapHoldFloorForSession(
   if (!fullDuplexOverlapArbiterOn(env)) return undefined;
   return (decision) => {
     if (decision.shouldInterrupt || decision.classification === 'genuine_interrupt') return;
-    const audio = (session as { output?: { audio?: unknown } }).output?.audio;
-    if (audio instanceof ResumeBufferOutput) audio.holdFloorForOverlap(decision.classification);
+    const audio = (
+      session as { output?: { audio?: import('@livekit/agents').voice.AudioOutput | null } }
+    ).output?.audio;
+    findResumeBuffer(audio)?.holdFloorForOverlap(decision.classification);
   };
 }
 
@@ -63,11 +76,18 @@ export function boundaryRecorderForSession(
     const ledger = getDeliveredBoundaryLedger(session) ?? getSessionBoundaryLedger(sessionId);
     const replyId = ledger?.latestReplyId();
     if (!ledger || !replyId) return;
-    const audio = (session as { output?: { audio?: unknown } }).output?.audio;
-    ledger.recordInterruptBoundary(
-      replyId,
-      audio instanceof ResumeBufferOutput ? audio.deliveredPlaybackMs() : undefined
-    );
+    const audio = (
+      session as { output?: { audio?: import('@livekit/agents').voice.AudioOutput | null } }
+    ).output?.audio;
+    const resumeDelivered = findResumeBuffer(audio)?.deliveredPlaybackMs();
+    const deliveredMs =
+      resumeDelivered !== undefined
+        ? resumeDelivered
+        : computeHardFlushDeliveredMs(
+            ledger.emittedPlaybackMs(replyId) ?? 0,
+            chainAudioSource((audio ?? undefined) as Queued | undefined)?.queuedDuration ?? 0
+          );
+    ledger.recordInterruptBoundary(replyId, deliveredMs);
   };
 }
 
@@ -104,6 +124,25 @@ export interface TurnTakingExperimentOptions {
   readonly onEotDecision?: (decision: EotDecision) => void;
 }
 
+function dispatchAcousticEot(session: object, textEotProb: number, canApply: () => boolean): void {
+  const plane = getSessionHumanAudioPlane(session);
+  if (!plane) return;
+  const applyAcoustic = (
+    acoustic: ReturnType<NonNullable<typeof plane>['evaluateEndOfTurn']>
+  ): void => {
+    if (!canApply()) return;
+    getSessionEndpointingActuator(session)?.onAcousticEot(acoustic);
+  };
+  if (typeof plane.evaluateEndOfTurnAsync === 'function') {
+    void plane
+      .evaluateEndOfTurnAsync({ textEotProb })
+      .then(applyAcoustic)
+      .catch(() => undefined);
+    return;
+  }
+  applyAcoustic(plane.evaluateEndOfTurn({ textEotProb }));
+}
+
 function buildEotHandlers(
   opts: TurnTakingExperimentOptions,
   unlabel: (t: string) => string,
@@ -112,7 +151,7 @@ function buildEotHandlers(
   now: () => number
 ): Array<{ event: string; handler: (...args: unknown[]) => void }> {
   const channel: 'web' | 'sip' = opts.phone ? 'sip' : 'web';
-  const evaluateTurn = (transcript: string): void => {
+  const evaluateTurn = (transcript: string, runAcoustic: boolean): void => {
     const clean = transcript.trim();
     if (!clean) return;
     const voicedMs =
@@ -135,6 +174,13 @@ function buildEotHandlers(
         const recordedAt = Date.now();
         setMultimodalEotHoldHint(opts.session, { transcript: clean, action: d.action, recommendedWaitMs: d.recommendedWaitMs, recordedAt }); // prettier-ignore
         updatePauseHoldEotHint(opts.sessionId, { action: d.action, recommendedWaitMs: d.recommendedWaitMs, probability: d.probability, recordedAt }); // prettier-ignore
+        if (runAcoustic) {
+          dispatchAcousticEot(
+            opts.session,
+            d.probability,
+            () => seq === st.evalSeq && !isSmartTurnHoldActive(opts.sessionId)
+          );
+        }
         opts.onEotDecision?.(d);
       })
       .catch(() => undefined);
@@ -170,7 +216,7 @@ function buildEotHandlers(
     const wasSpeaking = st.callerSpeaking;
     st.callerSpeaking = false;
     st.speechEndedAt = speechTs ?? (createdTs !== undefined ? Math.max(0, createdTs - VAD_HANGOVER_MS) : ts); // prettier-ignore
-    if (wasSpeaking && st.lastTranscript) evaluateTurn(st.lastTranscript);
+    if (wasSpeaking && st.lastTranscript) evaluateTurn(st.lastTranscript, true);
   };
   const onAgent = (ev: unknown): void => {
     if ((ev as { newState?: string })?.newState !== 'speaking') return;
@@ -184,7 +230,9 @@ function buildEotHandlers(
     if (!clean) return;
     const changed = clean !== st.lastTranscript;
     st.lastTranscript = clean;
-    if (t.isFinal || changed || clean !== st.lastEvaluated) evaluateTurn(clean);
+    if (t.isFinal || changed || clean !== st.lastEvaluated) {
+      evaluateTurn(clean, Boolean(t.isFinal) || !st.callerSpeaking);
+    }
     if (changed) st.lastTokenAt = now();
   };
   return [

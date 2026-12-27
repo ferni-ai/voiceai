@@ -65,7 +65,7 @@ export interface MomentumState_Full {
   suggestions: MomentumSuggestion[];
 }
 
-export interface MomentumSuggestion {
+interface MomentumSuggestion {
   type:
     | 'lean_in' // User engaged - match their energy
     | 'give_space' // User processing - slow down

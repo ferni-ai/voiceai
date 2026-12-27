@@ -338,7 +338,7 @@ export function speakToSession(
 ): boolean {
   // Parse SSML and get clean text
   const result = parseSSML(text);
-  const cleanText = result.cleanText;
+  const { cleanText } = result;
 
   if (!cleanText.trim()) {
     log.debug(
@@ -449,3 +449,9 @@ export {
   setTTSCache,
   type TTSCacheConfig,
 } from '../../services/tts/index.js';
+
+export {
+  computeExpressiveTtsDirective,
+  expressiveTtsProsodyOn,
+  type ExpressiveTtsDirective,
+} from './expressive-prosody-controller.js';

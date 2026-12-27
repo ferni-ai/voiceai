@@ -84,6 +84,7 @@ export class VoiceAnalyzer {
   private analyser: AnalyserNode | null = null;
   private source: MediaStreamAudioSourceNode | null = null;
   private stream: MediaStream | null = null;
+  private ownsStream = false;
 
   // Analysis state
   private dataArray: Uint8Array | null = null;
@@ -124,14 +125,10 @@ export class VoiceAnalyzer {
     if (this.isRunning) return;
 
     try {
-      // Request microphone access
       this.stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
       });
+      this.ownsStream = true;
 
       await this.setupAnalyzer(this.stream);
 
@@ -149,6 +146,7 @@ export class VoiceAnalyzer {
     if (this.isRunning) return;
 
     this.stream = stream;
+    this.ownsStream = false;
     await this.setupAnalyzer(stream);
 
     log.info('Started stream analysis');
@@ -198,8 +196,9 @@ export class VoiceAnalyzer {
     }
 
     if (this.stream) {
-      this.stream.getTracks().forEach((track) => track.stop());
+      if (this.ownsStream) this.stream.getTracks().forEach((track) => track.stop());
       this.stream = null;
+      this.ownsStream = false;
     }
 
     if (this.audioContext) {
@@ -252,6 +251,7 @@ export class VoiceAnalyzer {
   // ==========================================================================
 
   private analyze(): void {
+    if (typeof document !== 'undefined' && document.hidden) return;
     if (!this.analyser || !this.dataArray || !this.frequencyArray) return;
 
     // Get time domain data (waveform)

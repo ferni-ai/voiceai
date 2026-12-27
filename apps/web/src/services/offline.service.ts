@@ -12,6 +12,7 @@
  */
 
 import { createLogger } from '../utils/logger.js';
+import { apiDelete, apiPost, apiPut } from '../utils/api.js';
 
 const log = createLogger('OfflineService');
 
@@ -476,34 +477,27 @@ async function processSyncQueue(): Promise<void> {
 
   for (const item of queue) {
     try {
-      const response = await fetch(item.url, {
-        method: item.method,
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(item.data),
-      });
-
+      const response =
+        item.method === 'DELETE'
+          ? await apiDelete(item.url)
+          : item.method === 'PUT'
+            ? await apiPut(item.url, item.data)
+            : await apiPost(item.url, item.data);
       if (response.ok) {
         processed.push(item.id);
-        log.debug('Sync item processed', { id: item.id, url: item.url });
       } else if (item.retries < MAX_RETRIES) {
         item.retries++;
         failed.push(item);
       } else {
         log.warn('Sync item failed after max retries', { id: item.id, url: item.url });
-        processed.push(item.id); // Remove from queue
+        processed.push(item.id);
       }
     } catch (error) {
       if (item.retries < MAX_RETRIES) {
         item.retries++;
         failed.push(item);
       } else {
-        log.warn('Sync item failed after max retries', {
-          id: item.id,
-          url: item.url,
-          error: String(error),
-        });
+        log.warn('Sync item failed after max retries', { id: item.id, url: item.url, error: String(error) });
         processed.push(item.id);
       }
     }

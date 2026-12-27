@@ -17,6 +17,7 @@ import { pipelineSpanStitcher } from '../../observability/tracing/pipeline-span-
 import { traceCallMemory } from '../shared/call-memory-trace.js';
 import { watchCallLoop } from '../shared/loop-watch.js';
 import { watchTimeToFirstWord } from '../shared/time-to-first-word.js';
+import { installLiveKitToolFactory } from '../../tools/adapters/livekit-tool.js';
 import { runFullVoiceAgentEntry } from '../voice-agent-entry/index.js';
 import { emptyRoomGraceMs } from './empty-room-grace.js';
 import { endRoomWithAgent } from './room-ends-with-agent.js';
@@ -43,6 +44,11 @@ import '../person-flag-register.js';
 import '../../services/outreach/owner-report-register.js';
 // What a caller asks Ferni to remember, written where recall reads it (REMEMBER_TO_RECALL).
 import '../remembered-fact-store-register.js';
+
+// Domain tools build through the tool factory port (tools/ports/tool-factory.ts). Every process
+// that runs a call loads this module (the worker and each job child), so the LiveKit adapter is
+// installed here, once per process.
+installLiveKitToolFactory();
 
 // ============================================================================
 // TYPES

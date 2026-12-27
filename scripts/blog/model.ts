@@ -16,7 +16,7 @@ export type GeminiClientOptions =
 export function geminiClientOptions(env: NodeJS.ProcessEnv = process.env): GeminiClientOptions {
   const apiKey = env.GEMINI_API_KEY;
   if (apiKey) return { apiKey };
-  const project = env.GOOGLE_CLOUD_PROJECT;
+  const project = env.VERTEX_PROJECT?.trim() || env.GOOGLE_CLOUD_PROJECT;
   if (project) return { vertexai: true, project, location: env.GOOGLE_CLOUD_LOCATION || 'global' };
   throw new Error(
     'Set GEMINI_API_KEY, or GOOGLE_CLOUD_PROJECT for Vertex AI (use --dry-run to see the prompt without a model)'

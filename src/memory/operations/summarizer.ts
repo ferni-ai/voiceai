@@ -9,13 +9,14 @@ import { getLogger } from '../../utils/safe-logger.js';
 import type { ConversationSummary } from '../../types/user-profile.js';
 import { embed } from '../embeddings.js';
 import { callMomentLine, callerTimeZoneFor } from './call-moment.js';
+import { followUpsRule } from './follow-up-wording.js';
 import { INSIDE_JOKES_PROMPT_TAIL, parseInsideJokes, summaryInsideJokes } from './inside-jokes.js';
+import { askSharedWords } from './shared-words.js';
 import * as caller from '../caller-assertions.js';
 
 // ============================================================================
 // TYPES
 // ============================================================================
-
 import type { ConversationTurn } from '../../types/conversation-turn.js';
 export type { ConversationTurn };
 
@@ -31,6 +32,7 @@ export interface SummarizationOptions {
   llmCall?: (prompt: string) => Promise<string>;
   /** The caller's IANA zone (default: the one recorded for the session), for absolute dates. */
   timeZone?: string;
+  sharedWords?: boolean; // false: the bits are not kept, so don't ask (SHARED_WORDS)
 }
 
 // ============================================================================
@@ -349,7 +351,7 @@ ${callMomentLine(turns[0]?.timestamp ?? now, opts.timeZone ?? callerTimeZoneFor(
 CONVERSATION:
 ${transcript}
 
-followUps: only what a close friend would ask about next time (a plan, an event, a worry, a person). Never routine daily life (sleep, meals, chores, a run). Use [] when nothing qualifies.
+${followUpsRule()}
 Respond with ONLY valid JSON (no markdown, no explanation):
 {
   "mainTopics": ["topic1", "topic2"],
@@ -362,9 +364,8 @@ Respond with ONLY valid JSON (no markdown, no explanation):
 ${INSIDE_JOKES_PROMPT_TAIL}`;
 
   try {
-    const response = await llmCall(prompt);
-
-    // Extract JSON from response
+    const asked = [llmCall(prompt), askSharedWords(turns, llmCall, opts)] as const;
+    const [response, words] = await Promise.all(asked);
     const jsonMatch = response.match(/\{[\s\S]*\}/);
     if (!jsonMatch) {
       getLogger().debug('LLM summary response did not contain JSON, falling back to extraction');
@@ -376,7 +377,7 @@ ${INSIDE_JOKES_PROMPT_TAIL}`;
     const duration = durationOf(turns);
 
     // Each item the caller's own lines don't back is moved to assistantRaisedItems
-    const summary = caller.withCallerProvenance<ConversationSummary>(
+    const summary = caller.withModelSummaryProvenance<ConversationSummary>(
       {
         id: `summary_${sessionId}_${now.getTime()}`,
         sessionId,
@@ -391,10 +392,9 @@ ${INSIDE_JOKES_PROMPT_TAIL}`;
       },
       turns
     );
-    // No bits: the summary is as before, with no insideJokes field
-    Object.assign(summary, summaryInsideJokes(parseInsideJokes(llmResult.insideJokes, turns)));
+    const jokes = parseInsideJokes(llmResult.insideJokes, turns);
+    Object.assign(summary, summaryInsideJokes([...jokes, ...words]));
 
-    // Generate embedding
     if (opts.generateEmbedding) {
       try {
         const embeddingText = [

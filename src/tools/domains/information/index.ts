@@ -18,6 +18,7 @@ import { z } from 'zod';
 import { getLogger } from '../../../utils/safe-logger.js';
 import { createDomainExport } from '../../registry/loader.js';
 import { isTool, type ToolContext, type ToolDefinition, type Tool } from '../../registry/types.js';
+import { failure } from '../../utils/tool-wrapper.js';
 
 // Import underlying functions directly for routing
 import {
@@ -149,10 +150,10 @@ function getNewsToolDefinitions(): ToolDefinition[] {
               }
 
               log.info({ topic, category, resultLength: result.length }, '📰 News result returned');
-              return result;
+              return result || failure('No news came back.', 'EMPTY');
             } catch (error) {
               log.error({ topic, category, ticker, error: String(error) }, '📰 News tool error');
-              return `I couldn't get news right now. Try again in a moment?`;
+              return failure("Couldn't get the news, so there are no headlines.", 'UNAVAILABLE');
             }
           },
         }),
@@ -215,10 +216,10 @@ function getSportsToolDefinitions(): ToolDefinition[] {
               }
 
               log.info({ team, league, resultLength: result.length }, '⚽ Sports result returned');
-              return result;
+              return result || failure('No sports scores came back.', 'EMPTY');
             } catch (error) {
               log.error({ team, league, error: String(error) }, '⚽ Sports tool error');
-              return `I couldn't get sports info right now. Try again in a moment?`;
+              return failure("Couldn't get sports scores, so there's no answer.", 'UNAVAILABLE');
             }
           },
         }),

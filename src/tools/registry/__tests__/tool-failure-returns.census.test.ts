@@ -50,8 +50,6 @@ const NOT_YET: Readonly<Record<string, number>> = {
   'human-transfer/index.ts': 2, // crisis lane: an error fallback that returns crisis resources; held PR only
   'information/enhanced-briefing.ts': 1,
   'information/environmental/index.ts': 5,
-  'information/index.ts': 2,
-  'information/weather-tools.ts': 2,
   'insights/weekly-summary-tools.ts': 1,
   'life-synthesis/index.ts': 3,
   'life-thesis/thesis-tools.ts': 11,
@@ -150,6 +148,13 @@ describe('tool failure returns: census over src/tools/domains', () => {
   it('setReminder (productivity/reminders.ts) has no plain-text failure return', () => {
     expect(counts[`${DOMAINS}productivity/reminders.ts`]).toBeUndefined();
     expect(NOT_YET['productivity/reminders.ts']).toBeUndefined();
+  });
+
+  it('the information tools (getNews, getSports, getWeather, getWeatherForecast) have no plain-text failure return', () => {
+    for (const file of ['information/index.ts', 'information/weather-tools.ts']) {
+      expect(counts[DOMAINS + file]).toBeUndefined();
+      expect(NOT_YET[file]).toBeUndefined();
+    }
   });
 
   it('the music tools (playMusic, musicControl, musicInfo) have no plain-text failure return', () => {

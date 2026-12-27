@@ -96,8 +96,12 @@ interface Pending {
   samples: number;
 }
 
+export type VerifiedSpeakerModel =
+  { readonly ok: true; readonly path: string } | { readonly ok: false; readonly reason: string };
+
 let worker: Worker | null = null;
 let method: Promise<SpeakerEmbeddingMethod> | null = null;
+let verifiedModel: VerifiedSpeakerModel | null = null;
 let nextId = 0;
 let embedded = 0;
 const pending = new Map<number, Pending>();
@@ -133,27 +137,36 @@ function failAll(error: Error): void {
 }
 
 function useDsp(reason: string): SpeakerEmbeddingMethod {
+  verifiedModel = { ok: false, reason };
   log.warn({ reason }, 'Speaker embeddings: DSP voice features (no neural model)');
   return 'dsp';
 }
 
 /** Why the neural model cannot be used, checked without starting a worker. */
-function unavailableReason(modelPath: string | undefined): string | null {
+function unavailableReason(
+  modelPath: string | undefined,
+  env: NodeJS.ProcessEnv = process.env
+): string | null {
   if (!voiceHumanizationFlags.enableEnhancedVoiceFingerprinting) {
     return 'disabled by enableEnhancedVoiceFingerprinting';
   }
   if (!modelPath) return 'SPEAKER_MODEL_PATH is not set';
   if (!existsSync(modelPath)) return `no model file at ${modelPath}`;
-  if (!/^[0-9a-f]{64}$/.test(expectedSha256())) return 'SPEAKER_MODEL_SHA256 is not a sha256';
+  if (!/^[0-9a-f]{64}$/.test(expectedSha256(env))) return 'SPEAKER_MODEL_SHA256 is not a sha256';
   return null;
 }
 
-function expectedSha256(): string {
-  return (process.env.SPEAKER_MODEL_SHA256 ?? PINNED_SPEAKER_MODEL_SHA256).trim().toLowerCase();
+function expectedSha256(env: NodeJS.ProcessEnv = process.env): string {
+  return (env.SPEAKER_MODEL_SHA256 ?? PINNED_SPEAKER_MODEL_SHA256).trim().toLowerCase();
+}
+
+/** Fast synchronous config check (kill switch, path presence, sha format) without hashing. */
+export function checkSpeakerModelConfig(env: NodeJS.ProcessEnv = process.env): string | null {
+  return unavailableReason(env.SPEAKER_MODEL_PATH?.trim(), env);
 }
 
 async function start(): Promise<SpeakerEmbeddingMethod> {
-  const modelPath = process.env.SPEAKER_MODEL_PATH;
+  const modelPath = process.env.SPEAKER_MODEL_PATH?.trim();
   const reason = unavailableReason(modelPath);
   if (reason || !modelPath) return useDsp(reason ?? 'no model');
 
@@ -178,6 +191,7 @@ async function start(): Promise<SpeakerEmbeddingMethod> {
       if (msg.type === 'ready') {
         settled = true;
         if (msg.method === 'neural') {
+          verifiedModel = { ok: true, path: modelPath };
           // The worker hashed the file and matched it to the pin before loading it
           log.info(
             { modelPath, sha256Prefix: msg.sha256?.slice(0, 12), sha256Verified: true },
@@ -216,6 +230,7 @@ async function start(): Promise<SpeakerEmbeddingMethod> {
         settled = true;
         resolve(useDsp(error.message));
       } else {
+        verifiedModel = { ok: false, reason: error.message };
         log.warn({ error: error.message }, 'Speaker embedding worker stopped; using DSP');
         method = Promise.resolve('dsp');
       }
@@ -241,6 +256,20 @@ function logLatency(fields: {
 export async function getSpeakerEmbeddingMethod(): Promise<SpeakerEmbeddingMethod> {
   method ??= start();
   return method;
+}
+
+/** Settled per-process speaker model verification result, or null before the worker settles. */
+export function getCachedVerifiedSpeakerModel(): VerifiedSpeakerModel | null {
+  return verifiedModel;
+}
+
+/**
+ * Verify the speaker model once per process off the main thread via the speaker-embedding worker.
+ * Subsequent calls reuse the cached result without re-hashing.
+ */
+export async function getVerifiedSpeakerModel(): Promise<VerifiedSpeakerModel> {
+  await getSpeakerEmbeddingMethod();
+  return verifiedModel ?? { ok: false, reason: 'speaker model unavailable' };
 }
 
 /**
@@ -269,6 +298,7 @@ export async function resetSpeakerEmbeddingWorker(): Promise<void> {
   const w = worker;
   worker = null;
   method = null;
+  verifiedModel = null;
   embedded = 0;
   failAll(new Error('speaker embedding worker reset'));
   if (w) await w.terminate();

@@ -10,6 +10,7 @@
 
 import { llm } from '@livekit/agents';
 import { getGeminiClient } from '../../config/gemini-config.js';
+import { carryNativeAudioIn } from './native-audio-in.js';
 import { canonicalizeJsonValue, type PrefixToolDeclaration } from './prefix-cache.js';
 
 export type ExplicitCacheToolDeclaration = PrefixToolDeclaration;
@@ -200,6 +201,7 @@ export function buildCachedChatContext(
     }
     next.items.push(item);
   }
+  carryNativeAudioIn(chatCtx, next);
   return next;
 }
 

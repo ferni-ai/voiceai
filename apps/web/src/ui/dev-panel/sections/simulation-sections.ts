@@ -32,8 +32,8 @@ function renderWaveformLoadingStreakSections(): string {
         <div class="dev-subsection">
           <span class="dev-label">Loading UI</span>
           <div class="dev-expression-buttons" role="button" tabindex="0">
-            <button aria-label="User profile" class="dev-expression-btn dev-expression-btn--loading" data-loading="skeleton-avatar" title="Avatar skeleton">${ICONS.user} Avatar Skeleton</button>
-            <button aria-label="User profile" class="dev-expression-btn dev-expression-btn--loading" data-loading="skeleton-team" title="Team skeleton">${ICONS.users} Team Skeleton</button>
+            <button aria-label="Avatar skeleton" class="dev-expression-btn dev-expression-btn--loading" data-loading="skeleton-avatar" title="Avatar skeleton">${ICONS.user} Avatar Skeleton</button>
+            <button aria-label="Team skeleton" class="dev-expression-btn dev-expression-btn--loading" data-loading="skeleton-team" title="Team skeleton">${ICONS.users} Team Skeleton</button>
             <button aria-label="Spinner" class="dev-expression-btn dev-expression-btn--loading" data-loading="spinner" title="Show spinner">${ICONS.hourglass} Spinner</button>
             <button aria-label="Confirm" class="dev-expression-btn dev-expression-btn--loading" data-loading="clear" title="Clear loading states">${ICONS.check} Clear All</button>
           </div>

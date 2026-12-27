@@ -6,6 +6,7 @@
  */
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import { isIncompleteMidThoughtClause, MID_THOUGHT_HOLD_MS } from './mid-thought-clause.js';
 
 const log = createLogger({ module: 'MultimodalEOT' });
 
@@ -48,9 +49,9 @@ interface MultimodalEotConfig {
 }
 
 interface MultimodalEotEvaluator {
-  evaluate(input: EotInput): Promise<EotDecision>;
-  setPriorAgentUtterance(text: string): void;
-  getPriorAgentUtterance(): string;
+  evaluate: (input: EotInput) => Promise<EotDecision>;
+  setPriorAgentUtterance: (text: string) => void;
+  getPriorAgentUtterance: () => string;
 }
 
 interface InkTurnThresholds {
@@ -111,12 +112,31 @@ export function scoreLocalConditioned(input: EotInput): { probability: number; r
   let score = 0.42 + silDelta;
   let reason = 'balanced';
 
-  if (/(?:,|\.{2,}|--|—)$/.test(trimmed) || TRAILING_INCOMPLETE.has(last)) {
+  const midThought =
+    /(?:,|\.{2,}|--|—)$/.test(trimmed) ||
+    TRAILING_INCOMPLETE.has(last) ||
+    isIncompleteMidThoughtClause(trimmed);
+  if (midThought) {
     score -= 0.36;
     reason = 'mid_thought_connector';
   } else if (terminal) {
-    score += prompt === 'closed_question' || tokens.length >= 2 ? 0.26 : 0.16;
+    // v50: A finished >=3-word punctuated sentence (without continuation cues) must exit
+    // the `0.42 - 0.12 + 0.26 = 0.56 < 0.58` cliff on fast STT finals (<280 ms silence),
+    // eliminating the bogus +618 ms unfinishedTurnMs hold when preemptive audio is ready.
+    const termBonus =
+      tokens.length >= 3 ? 0.3 : prompt === 'closed_question' || tokens.length >= 2 ? 0.26 : 0.16;
+    score += termBonus;
     reason = 'terminal_punctuation';
+  } else if (
+    tokens.length >= 4 &&
+    input.silenceMs >= 420 &&
+    !h?.trailingFiller &&
+    !h?.hasTrailingBreath
+  ) {
+    // Unpunctuated complete clause past a natural pause (>= 420 ms): avoid trapping
+    // `0.42 + 0.14 = 0.56 < 0.58` in `hold_turn` for 900+ ms before Ink-2 punctuation lands.
+    score += 0.08;
+    reason = 'complete_clause_pause';
   }
 
   if (prompt === 'closed_question' && !TRAILING_INCOMPLETE.has(last)) {
@@ -146,7 +166,9 @@ export function scoreLocalConditioned(input: EotInput): { probability: number; r
 
 function scoreSmartTurnV2Fallback(input: EotInput): { probability: number; reason: string } {
   const base = scoreLocalConditioned(input);
-  const bonus = input.silenceMs >= 650 ? 0.05 : input.silenceMs < 300 ? -0.05 : 0;
+  const finishedFastTerminal = base.reason === 'terminal_punctuation' && base.probability >= 0.6;
+  const bonus =
+    input.silenceMs >= 650 ? 0.05 : input.silenceMs < 300 && !finishedFastTerminal ? -0.05 : 0;
   return {
     probability: round3(clamp01(base.probability + bonus)),
     reason: `smart_turn_v2:${base.reason}`,
@@ -178,9 +200,10 @@ export function multimodalEotInkProfile(
 ): InkTurnThresholds {
   if (!livekitEotV11On(env)) return base;
   if (!caller.phone) {
+    const maxEnd = flagOn('SMART_TURN_VAD_EOT', env) ? 0.48 : 0.35;
     return {
       ...base,
-      endThreshold: Math.min(0.35, Math.max(0.25, base.endThreshold)),
+      endThreshold: Math.min(maxEnd, Math.max(0.25, base.endThreshold)),
       endTimeoutMs: Math.min(base.endTimeoutMs, 4200),
     };
   }
@@ -271,6 +294,8 @@ export function createMultimodalEotEvaluator(
       const scored = await runPrimary(input);
       const source = scored.fallback ? 'smart_turn_v2_fallback' : 'livekit_eot_v1_1';
       const end = scored.probability >= threshold;
+      const midThoughtHold = !end && isIncompleteMidThoughtClause(input.callerTranscript);
+      const minWaitMs = midThoughtHold ? MID_THOUGHT_HOLD_MS : 300;
       const decision: EotDecision = {
         action: end ? 'end_turn' : 'hold_turn',
         probability: scored.probability,
@@ -278,7 +303,7 @@ export function createMultimodalEotEvaluator(
         source,
         recommendedWaitMs: end
           ? 0
-          : Math.min(1800, Math.max(300, Math.round((1 - scored.probability) * 1400))),
+          : Math.min(1800, Math.max(minWaitMs, Math.round((1 - scored.probability) * 1400))),
         timedOut: scored.timedOut,
         sipNoiseSuppressed: false,
         reason: scored.reason,

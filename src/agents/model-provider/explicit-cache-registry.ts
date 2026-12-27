@@ -2,6 +2,7 @@
  * Process-shared Vertex explicit context cache registry (`CachedContent` LRU + sliding TTL + prewarm).
  * @module agents/model-provider/explicit-cache-registry
  */
+import { billingEnv } from '../../config/gemini-billing-labels.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import {
   createVertexCacheDefault,
@@ -21,8 +22,21 @@ import {
 const log = createLogger({ module: 'ExplicitCacheRegistry' });
 
 export { DEFAULT_MIN_STATIC_CHARS };
-export const DEFAULT_TTL_SECONDS = 2700;
+const DEFAULT_TTL_SECONDS = 2700;
 const [MAX_ENTRIES, EXPIRY_SAFETY_MS, REFRESH_MS, COOLDOWN_MS] = [64, 60_000, 300_000, 300_000];
+/** Dev and local caches sit idle between sweeps and evals; storage bills every idle hour. */
+const DEV_TTL_SECONDS = 600;
+/** Shorter than refresh threshold + safety margin would refresh on every use. */
+const MIN_TTL_SECONDS = (REFRESH_MS + EXPIRY_SAFETY_MS) / 1000;
+
+/** Prod keeps 45 min; dev and local (billingEnv) 10 min. LLM_CONTEXT_CACHE_TTL_SECONDS overrides. */
+export function explicitCacheTtlSeconds(
+  env: Record<string, string | undefined> = process.env
+): number {
+  const override = Number(env.LLM_CONTEXT_CACHE_TTL_SECONDS);
+  if (Number.isInteger(override) && override >= MIN_TTL_SECONDS) return override;
+  return billingEnv(env) === 'prod' ? DEFAULT_TTL_SECONDS : DEV_TTL_SECONDS;
+}
 
 interface ExplicitCacheRegistryOptions {
   maxEntries?: number;
@@ -62,7 +76,7 @@ export class ExplicitContextCacheRegistry {
   constructor(options: ExplicitCacheRegistryOptions = {}) {
     this.cfg = {
       maxEntries: Math.max(1, options.maxEntries ?? MAX_ENTRIES),
-      ttlSeconds: options.ttlSeconds ?? DEFAULT_TTL_SECONDS,
+      ttlSeconds: options.ttlSeconds ?? explicitCacheTtlSeconds(),
       expirySafetyMs: options.expirySafetyMs ?? EXPIRY_SAFETY_MS,
       refreshThresholdMs: options.refreshThresholdMs ?? REFRESH_MS,
       failureCooldownMs: options.failureCooldownMs ?? COOLDOWN_MS,

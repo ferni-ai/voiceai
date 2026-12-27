@@ -20,7 +20,7 @@ async function diagnose() {
   const hasGoogleKey = !!process.env.GOOGLE_API_KEY;
   const hasGeminiKey = !!process.env.GEMINI_API_KEY;
   const useVertexAI = process.env.USE_VERTEX_AI !== 'false';
-  const projectId = process.env.GOOGLE_CLOUD_PROJECT || 'johnb-2025';
+  const projectId = process.env.VERTEX_PROJECT?.trim() || process.env.GOOGLE_CLOUD_PROJECT || 'johnb-2025';
   const location = process.env.GOOGLE_CLOUD_LOCATION || 'us-central1';
 
   console.log(`   GOOGLE_API_KEY: ${hasGoogleKey ? '✅ Set (' + process.env.GOOGLE_API_KEY?.slice(0, 8) + '...)' : '❌ Missing'}`);
@@ -53,7 +53,8 @@ async function diagnose() {
       });
     } else {
       console.log('   Creating Gemini API client...');
-      client = new GoogleGenAI({ apiKey: apiKey! });
+      // live.connect is a v1beta API on the key path.
+      client = new GoogleGenAI({ apiKey: apiKey!, apiVersion: 'v1beta' });
     }
 
     // Test 1: Live API connection (this is what the voice agent uses)

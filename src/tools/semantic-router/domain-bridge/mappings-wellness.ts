@@ -466,10 +466,7 @@ export const WELLNESS_MAPPINGS: Record<string, ToolMapping> = {
     domainToolId: 'startRoundtable',
     transformArgs: (args) => ({ topic: args.topic, participants: args.participants }),
   },
-  inviteParticipant: {
-    domainToolId: 'inviteToConversation',
-    transformArgs: (args) => ({ participant: args.participant }),
-  },
+  inviteParticipant: { domainToolId: 'inviteParticipant' },
   endGroupConversation: { domainToolId: 'endGroupConversation' },
 
   // ==========================================================================

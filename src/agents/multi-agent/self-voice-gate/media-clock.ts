@@ -22,6 +22,11 @@ export class MediaClock {
 
   constructor(private readonly rate: number) {}
 
+  /** Sample rate (Hz) this clock was initialized for. */
+  get sampleRate(): number {
+    return this.rate;
+  }
+
   /** Media time (ms) of the first sample of a frame of `n` samples that arrived at `arrivalMs`. */
   stamp(n: number, arrivalMs: number): number {
     const startMs = (this.samples / this.rate) * 1000;

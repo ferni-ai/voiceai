@@ -13,11 +13,11 @@ const { relationshipStageService } =
 const { getSettingsMenuUI, initSettingsMenuUI } = await import('../../src/ui/settings-menu.ui.js');
 
 const LEGACY = [
-  "Let's Practice",
-  'Our Story',
-  "Let's Do Something",
-  'Your World',
-  'How This Works',
+  "Let's practice",
+  'Our story',
+  "Let's do something",
+  'Your world',
+  'How this works',
 ];
 const GROUPED = ['Check-ins', 'What I remember', 'Your day', 'Your journey', 'Settings'];
 
@@ -87,11 +87,11 @@ describe('menu regroup flag', () => {
     expect(render(true).collapsed).toEqual([]);
   });
 
-  it('on: check-in and calendar settings leave "Let\'s Practice" for Check-ins', () => {
+  it('on: check-in and calendar settings leave "Let\'s practice" for Check-ins', () => {
     const legacy = render(false).actions;
     const grouped = render(true).actions;
     const checkIns = ['notifications', 'outreach-schedule', 'calendar-settings'].filter((a) =>
-      legacy.get("Let's Practice")?.includes(a)
+      legacy.get("Let's practice")?.includes(a)
     );
     expect(checkIns.length).toBeGreaterThan(0);
     expect(grouped.get('Check-ins')).toEqual(checkIns);

@@ -20,6 +20,7 @@
 
 import { createLogger } from '../utils/logger.js';
 import { initSpringBody } from './avatar-motion/spring-body.js';
+import { startMoodActing } from './avatar-motion/mood-acting-hook.js';
 import { initSpeechBeats } from './avatar-motion/speech-beats.js';
 import { claimAvatarContainer } from './avatar-motion/compositor.js';
 import { avatarMotionAllowed } from './avatar-motion/motion-allowed.js';
@@ -123,6 +124,7 @@ export function initSpeakingSystem(): void {
   isInitialized = true;
   log.info('🔊 Speaking system initialized (3-layer: body, halo, lid)');
   initSpringBody();
+  startMoodActing(); // loads only when ferni:mood-acting is on
   initSpeechBeats(); // off unless ferni:speech-beats
 }
 
@@ -172,8 +174,8 @@ function connectToLidOverlay(): void {
   // The lid overlay is created dynamically by ferni-expressions as `.avatar-lid-overlay`
   const lidOverlay = document.querySelector('.avatar-lid-overlay');
   if (lidOverlay) {
-    lidTop = lidOverlay.querySelector('.lid-top') as SVGPathElement;
-    lidBottom = lidOverlay.querySelector('.lid-bottom') as SVGPathElement;
+    lidTop = lidOverlay.querySelector('.lid-top');
+    lidBottom = lidOverlay.querySelector('.lid-bottom');
     log.debug('Connected to lid overlay');
   } else {
     // Try again later - lid overlay might not exist yet
