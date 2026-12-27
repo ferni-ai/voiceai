@@ -5,6 +5,6 @@ export const FACTS_V1_READS_V2 = {
   default: 'off',
   owner: 'memory',
   kind: 'experiment',
-  expires: '2027-06-26',
+  expires: '2027-06-01',
   issue: '#3682',
 } as const satisfies FlagSpec;
