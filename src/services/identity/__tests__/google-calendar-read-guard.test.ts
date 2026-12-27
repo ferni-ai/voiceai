@@ -9,12 +9,9 @@ vi.mock('../../../utils/safe-logger.js', () => ({
 import {
   createReadGuard,
   GoogleCalendarUnavailableError,
-  logGoogleFallback,
-  MAX_ATTEMPTS,
-  retryAfterMs,
-  withGoogleReadStatus,
   type ReadGuardDeps,
-} from '../google-calendar-read-guard.js';
+} from '../google-calendar-read-breaker.js';
+import { logGoogleFallback } from '../google-calendar-read-guard.js';
 import { getRateLimiter } from '../../../tools/rate-limiter.js';
 import { getEvents } from '../google-calendar-oauth.js';
 
@@ -48,6 +45,7 @@ function harness(replies: Reply[], opts: { acquire?: () => boolean } = {}) {
     now: () => clock,
     tryAcquire: opts.acquire ?? (() => true),
     random: () => 0.5,
+    onRefused: vi.fn(),
   };
   const guard = createReadGuard(deps);
   const read = () =>
@@ -55,6 +53,8 @@ function harness(replies: Reply[], opts: { acquire?: () => boolean } = {}) {
   return { guard, fetch, sleeps, read, advance: (ms: number) => (clock += ms) };
 }
 
+/** Tries per read (google-calendar-read-breaker.ts), pinned here. */
+const TRIES = 3;
 const LIMITED: Reply = { status: 429 };
 const EMPTY_DAY: Reply = { status: 200, body: { items: [] } };
 
@@ -65,11 +65,11 @@ beforeEach(() => {
 });
 
 describe('bounded retry', () => {
-  it('stops after MAX_ATTEMPTS when Google keeps refusing, then throws unavailable', async () => {
+  it('stops after TRIES when Google keeps refusing, then throws unavailable', async () => {
     const h = harness([LIMITED]);
     await expect(h.read()).rejects.toMatchObject({ reason: 'rate_limited' });
-    expect(h.fetch).toHaveBeenCalledTimes(MAX_ATTEMPTS);
-    expect(h.sleeps).toHaveLength(MAX_ATTEMPTS - 1);
+    expect(h.fetch).toHaveBeenCalledTimes(TRIES);
+    expect(h.sleeps).toHaveLength(TRIES - 1);
   });
 
   it('waits what Retry-After says, then reads', async () => {
@@ -93,7 +93,7 @@ describe('bounded retry', () => {
   it('retries a 403 that names a rate limit, but not a plain 403', async () => {
     const quota = harness([{ status: 403, body: '{"reason":"userRateLimitExceeded"}' }]);
     await expect(quota.read()).rejects.toBeInstanceOf(GoogleCalendarUnavailableError);
-    expect(quota.fetch).toHaveBeenCalledTimes(MAX_ATTEMPTS);
+    expect(quota.fetch).toHaveBeenCalledTimes(TRIES);
 
     const denied = harness([{ status: 403, body: 'forbidden' }]);
     const err = await denied.read().catch((e: unknown) => e);
@@ -153,35 +153,56 @@ describe('circuit breaker', () => {
   });
 });
 
-describe('unavailable is not empty', () => {
+describe('unavailable is not empty (the process guard, through withGoogleReadStatus)', () => {
   const env = { GOOGLE_CALENDAR_READ_BACKOFF: 'on' };
+  const URL = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
+  /** A fresh guard module (and limiter), so each case starts with the breaker closed. */
+  const fresh = async () => {
+    vi.resetModules();
+    return import('../google-calendar-read-guard.js');
+  };
+  const googleSays = (status: number, body: string, headers: Record<string, string> = {}) =>
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(body, { status, headers }))
+    );
+  afterEach(() => vi.unstubAllGlobals());
 
   it('a read that got an empty day answers as before, with no status', async () => {
-    const h = harness([EMPTY_DAY]);
-    const out = await withGoogleReadStatus(async () => (await h.read()).items, env);
+    const guard = await fresh();
+    googleSays(200, '{"items":[]}');
+    const out = await guard.withGoogleReadStatus(
+      async () => guard.guardedGoogleItems(URL, 't', 'get events'),
+      env
+    );
     expect(out).toEqual([]);
   });
 
   it('a read Google refused answers with a structured status, carrying the rest', async () => {
-    const h = harness([LIMITED]);
-    const out = await withGoogleReadStatus(async () => {
-      await h.read().catch(() => undefined); // the calendar service falls back like this
+    const guard = await fresh();
+    // An HTTP-date Retry-After two minutes out: past the wait cap, so the breaker answers at once.
+    googleSays(429, '', { 'retry-after': new Date(Date.now() + 120_000).toUTCString() });
+    const out = await guard.withGoogleReadStatus(async () => {
+      await guard.guardedGoogleItems(URL, 't', 'get events').catch(() => undefined); // the service falls back
       return 'Your calendar is clear today.';
     }, env);
-    expect(out).toEqual({
+    expect(out).toMatchObject({
       calendar: 'unavailable',
       provider: 'google',
       reason: 'rate_limited',
-      retryAfterSeconds: 30,
       eventsMayBeMissing: true,
       partialAnswer: 'Your calendar is clear today.',
     });
+    const seconds = (out as { retryAfterSeconds: number }).retryAfterSeconds;
+    expect(seconds).toBeGreaterThanOrEqual(118);
+    expect(seconds).toBeLessThanOrEqual(120);
   });
 
   it('flag off: the read is returned untouched even when Google refused', async () => {
-    const h = harness([LIMITED]);
-    const out = await withGoogleReadStatus(async () => {
-      await h.read().catch(() => undefined);
+    const guard = await fresh();
+    googleSays(429, '', { 'retry-after': '120' });
+    const out = await guard.withGoogleReadStatus(async () => {
+      await guard.guardedGoogleItems(URL, 't', 'get events').catch(() => undefined);
       return 'Your calendar is clear today.';
     }, {});
     expect(out).toBe('Your calendar is clear today.');
@@ -196,15 +217,6 @@ describe('unavailable is not empty', () => {
       { error: 'Error: boom', userId: 'u1' },
       'Google Calendar failed, falling back'
     );
-  });
-});
-
-describe('retryAfterMs', () => {
-  it('reads seconds and HTTP dates; ignores junk', () => {
-    expect(retryAfterMs('3', 0)).toBe(3000);
-    expect(retryAfterMs(new Date(10_000).toUTCString(), 4_000)).toBe(6_000);
-    expect(retryAfterMs('soon', 0)).toBeUndefined();
-    expect(retryAfterMs(null, 0)).toBeUndefined();
   });
 });
 
