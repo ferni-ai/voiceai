@@ -359,8 +359,11 @@ describe('review #2450: missing evidence never passes', async () => {
   });
 
   it('2d. --lanes still holds a lane scenario missing from the candidate or the baseline', async () => {
-    const lanes = laneDir([...sharedNames, 'fullonly0', 'neverrun']);
-    const r = await check(shared, [...shared, ...extra], { more: ['--lanes', lanes] });
+    const names = [...sharedNames, 'fullonly0', 'neverrun'];
+    const r = await check(shared, [...shared, ...extra], {
+      more: ['--lanes', laneDir(names)],
+      scope: new Set(names),
+    });
     expect(r.stdout).toMatch(/^INCONCLUSIVE +coverage: .*fullonly0/m);
     expect(r.stdout).toMatch(/neverrun \(not in the baseline\)/);
     expect(r.status).toBe(3);
