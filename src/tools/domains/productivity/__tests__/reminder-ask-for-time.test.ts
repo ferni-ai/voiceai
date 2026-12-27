@@ -353,22 +353,32 @@ describe('REMINDER_ASK_FOR_TIME on', () => {
   });
 
   describe('a call with a crisis or care hold (toolWriteHeld)', () => {
-    it.each([
-      ['crisis risk', (id: string) => store.riskCalls.add(id)],
-      ['a care hold', (id: string) => store.heldCalls.add(id)],
-    ])('a tool built with no session reads %s on the live call it runs in', async (_l, holdIt) => {
+    /** Ask, then answer the time, with the tool built with no session and `holdIt` on the live call. */
+    async function askOnLiveCall(holdIt: (id: string) => void): Promise<unknown[]> {
       const tool = setReminder(undefined);
       const { opts, said } = call(['user', 'Remind me to call the dentist']);
       const release = noteLiveSession(opts.ctx.session, 'session-live-6336');
       holdIt('session-live-6336');
-
       const first = await tool.execute({ message: 'call the dentist' }, opts);
       said('At five');
       const second = await tool.execute({ when: '5 PM' }, opts);
-
       release();
-      expect(first).toBe(ASK_WHEN);
-      expect(second).toBe(NOTHING_TO_SET);
+      return [first, second];
+    }
+
+    it("crisis risk on the live call, tool built with no session: main's ask, nothing held or saved", async () => {
+      expect(await askOnLiveCall((id) => store.riskCalls.add(id))).toEqual([
+        ASK_WHEN,
+        NOTHING_TO_SET,
+      ]);
+      expect(store.reminders).toHaveLength(0);
+    });
+
+    it("a care hold on the live call, tool built with no session: main's ask, nothing held or saved", async () => {
+      expect(await askOnLiveCall((id) => store.heldCalls.add(id))).toEqual([
+        ASK_WHEN,
+        NOTHING_TO_SET,
+      ]);
       expect(store.reminders).toHaveLength(0);
     });
 
