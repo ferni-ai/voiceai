@@ -109,6 +109,7 @@ checks; reviewable lines are counted by `scripts/ci/reviewable.sh`).
   don't split (`"A=1,B=2"` sets one key named A). Without `--overwrite` it
   merges with the existing secrets. An empty value is rejected; use `off`.
   Every update restarts the agent.
+- **Set `LIVEKIT_LEGACY_AUTH=1`** for `lk`: 3.0+ refuses project keys without it.
 - **Always pass `--project` and `--config`** to `lk` commands. `lk` defaults can
   point at the wrong project.
 - **Never redeploy or update secrets on dev while someone is in a room**

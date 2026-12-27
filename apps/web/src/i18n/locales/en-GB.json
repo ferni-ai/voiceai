@@ -4591,6 +4591,8 @@
     "emotionalPatterns": "Emotional Patterns",
     "sourceExplicit": "You told me",
     "sourceInferred": "I noticed",
+    "toldFerni": "You told Ferni",
+    "ferniNoticed": "Ferni noticed",
     "correctButton": "Correct",
     "memoriesCount": "{count} memories",
     "confidence": "{confidence}% confident",

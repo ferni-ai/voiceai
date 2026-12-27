@@ -41,7 +41,8 @@
 //
 // Env: JUDGE_PROVIDERS (default gemini; gemini,qwen for the local cross-family
 // judge, JUDGE_QWEN_MODEL default qwen3:30b-a3b, OLLAMA_HOST), JUDGE_MODEL (default pro here; flash for Flash),
-// JUDGE_CLAUDE_MODEL (default claude-opus-5-5; Vertex Model Garden in the same
+// JUDGE_THINKING (Gemini thinking level, e.g. low; unset leaves the model's default; the weekly
+// sweep sets JUDGE_MODEL=flash JUDGE_THINKING=low), JUDGE_CLAUDE_MODEL (default claude-opus-5-5; Vertex Model Garden in the same
 // project, else ANTHROPIC_API_KEY plus ANTHROPIC_WORKSPACE_ID for an organization
 // key), JUDGE_CLAUDE_REGION (default global), JUDGE_CLAUDE_EFFORT (default medium), JUDGE_K (samples per call, default 3,
 // averaged), GCP_PROJECT (default: gcloud config), JUDGE_PERSONA,
@@ -311,7 +312,13 @@ export function parseJudgeJson(text) {
 
 // gcloud access tokens last an hour and a long judging run outlives one, so
 // each request gets a fresh token (gcloud serves a cached one until expiry).
-export async function askGemini(prompt, { model, project }) {
+/** JUDGE_THINKING as a Vertex thinkingLevel (LOW, HIGH, ...), or undefined to leave the default. */
+export function judgeThinking(env = process.env) {
+  const t = (env.JUDGE_THINKING ?? '').trim().toUpperCase();
+  return t || undefined;
+}
+
+export async function askGemini(prompt, { model, project, thinking }) {
   const token = gcloud(['auth', 'print-access-token']);
   const url = `https://aiplatform.googleapis.com/v1/projects/${project}/locations/global/publishers/google/models/${model}:generateContent`;
   const res = await fetch(url, {
@@ -319,7 +326,12 @@ export async function askGemini(prompt, { model, project }) {
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify(withBillingLabels({
       contents: [{ role: 'user', parts: Array.isArray(prompt) ? prompt : [{ text: prompt }] }], // parts: audio-judge.mjs
-      generationConfig: { temperature: 0.2, responseMimeType: 'application/json', maxOutputTokens: 8192 },
+      generationConfig: {
+        temperature: 0.2,
+        responseMimeType: 'application/json',
+        maxOutputTokens: 8192,
+        ...(thinking ? { thinkingConfig: { thinkingLevel: thinking } } : {}),
+      },
     })),
   });
   const body = await res.json();
@@ -591,7 +603,8 @@ async function main() {
       const persona = personaProfile(personaOf(run));
       const audio = callerAudioOfRun(run);
       for (const provider of providers) {
-        const ctx = { model: PROVIDERS[provider].model(process.env), project };
+        const thinking = provider === 'gemini' ? judgeThinking() : undefined;
+        const ctx = { model: PROVIDERS[provider].model(process.env), project, thinking };
         const samples = [];
         for (let i = 0; i < k; i++) {
           // The same seeded order for every judge, so they see an identical prompt.
@@ -606,6 +619,9 @@ async function main() {
           file: f,
           provider,
           model: ctx.model,
+          // The thinking level, when set: scorecard.mjs compares judge trends only within one
+          // model and level.
+          ...(thinking ? { thinking } : {}),
           via,
           k,
           persona: persona.id,

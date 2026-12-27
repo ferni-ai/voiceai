@@ -11,6 +11,7 @@
 import { flagModeOf, flagOn, type Env } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { factText, isForgotten } from '../domain/forgotten.js';
+import { subjectWords } from '../domain/subject-id.js';
 import { toClaim, type OntologyClaim } from '../facts/fact.js';
 import { isCurrent } from '../facts/facts-store.js';
 import { validityFields } from './fact-validity-recall.js';
@@ -18,7 +19,8 @@ import type { RecallFact } from './session-recall.js';
 
 const log = createLogger({ module: 'memory-one-store-reader' });
 
-const MIN_RECALL_CONFIDENCE = 0.4;
+/** Facts the extractor itself marked below this are left out of recall, in either store. */
+export const MIN_RECALL_CONFIDENCE = 0.4;
 const MAX_CANONICAL_FACTS = 300;
 /** ONE_STORE_WHOLE_RECALL: every current claim a person is likely to have. */
 export const WHOLE_STORE_FACTS = 2000;
@@ -72,9 +74,7 @@ export function memoryOneStoreMode(env: Env = process.env): 'off' | 'shadow' | '
 /** Formats a canonical subjectId ('self', 'person:sam-rivera') as a recall entity name. */
 function subjectIdToEntity(subjectId: string): string {
   if (subjectId === 'self') return 'User';
-  const raw = subjectId.replace(/^\w+:/, '').replace(/[-_]+/g, ' ').trim();
-  if (!raw) return 'User';
-  return raw.replace(/\b[a-z]/g, (ch) => ch.toUpperCase());
+  return subjectWords(subjectId) || 'User';
 }
 
 /**

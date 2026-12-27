@@ -30,6 +30,14 @@ export {
 } from './crisis-guard.js';
 export { probeCrisisKernelHealth } from './crisis-kernel-probe.js';
 export {
+  decideTurn,
+  decisionFromGateAction,
+  mergeSafetyReads,
+  readFromDetection,
+  readTurn,
+  unifiedCrisisKernelEnabled,
+} from './kernel/index.js';
+export {
   EMERGENCY_FOR_THEM,
   getCrisisResponse,
   LATE_911_LINE,
@@ -60,6 +68,8 @@ export { names911, names988, offersCrisisLine, says988 } from './crisis-line-spe
 export { withMissingEnding } from './crisis-grounded-screen.js';
 // What Ferni never dials (911, 988, N11 in any spelling), for callers outside the safety layer.
 export { emergencyDialRefusal } from '../../utils/dialable-number.js';
+// The quiet window after a crisis, for the dialers outside safety (CRISIS_QUIET_HOLDS_OWNER_CALLS).
+export { crisisQuietNow } from './crisis-quiet-now.js';
 // A turn whose crisis read the provider blocked (CRISIS_CLASSIFIER_BLOCKED_SIGNAL, turn-crisis.ts).
 export { blockedReadGuidance } from './crisis-classifier-blocked.js';
 // A failed crisis read on safety words: the check-in (CRISIS_TIMEOUT_CHECKIN, crisis-gate.ts).
@@ -68,6 +78,8 @@ export { checkin, holdsCheckinWords } from './crisis-timeout-checkin.js';
 export { nextTurnRead } from './crisis-turn-read-arrival.js';
 // CRISIS_GUIDED_LINE_FLOOR: a crisis guide's reply always names its line
 export { guideLineOf, withGuidedLine, type GuideLine } from './crisis-guided-line-floor.js';
+// CRISIS_LINE_OWED_AFTER_CUT: a crisis line a barge-in cut is said on the next reply.
+export { forgetOwedLine, noteHeardReply, payingOwedLine } from './crisis-line-owed.js';
 // A voice turn the patterns answer with the 988 script still asks it (crisis-script-imminent.ts).
 export {
   resolveCrisisClassifierTimeoutMs,
@@ -305,6 +317,7 @@ export function performSafetyCheck(
   if (detection.detected && detection.primary) {
     response = generateCrisisResponse({
       signal: detection.primary,
+      signals: detection.signals,
       userName,
       personaId,
       isFirstMention: sessionSignals.length === 0,

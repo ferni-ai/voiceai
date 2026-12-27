@@ -1231,7 +1231,7 @@ jobs:
     env:
       # The trufflehog release the action runs; without it the action pulls
       # :latest. Same value as secret-scan-main.yml (trufflehog-pins.test.ts).
-      TRUFFLEHOG_VERSION: 3.99.7@sha256:0d003fc3abc4e1565eca8462b992001314de51451e96e3c44de80d116794d5d1
+      TRUFFLEHOG_VERSION: 3.100.1@sha256:9c7a8325d43a4af2960d3f21d61a08981d8a1bf0542e007efa2e47097e386452
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -1298,7 +1298,7 @@ jobs:
 
       - name: Check for secrets
         if: steps.scan-range.outcome == 'success' && steps.scan-range.outputs.commits != '0'
-        uses: trufflesecurity/trufflehog@31ce31ee1abbcc7dc8eee5764c17121c3044c8b2 # v3.99.7
+        uses: trufflesecurity/trufflehog@4ef51f69ca6347aaa76a5e64a87eac9c0c909f71 # v3.100.1
         with:
           path: ./
           version: ${{ env.TRUFFLEHOG_VERSION }}

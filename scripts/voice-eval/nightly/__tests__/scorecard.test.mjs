@@ -16,6 +16,8 @@ import {
   diffNights,
   findPrev,
   judgeCheck,
+  judgeOf,
+  LEGACY_JUDGE,
   loadNight,
   renderComment,
   renderReport,
@@ -575,5 +577,77 @@ describe('timer check', () => {
       caps
     );
     expect(check(unfired, 'timer', 'not-fired')).toMatchObject({ value: 1, verdict: 'FAIL' });
+  });
+});
+
+describe('a judge change restarts the judge trend (Pro -> Flash low, 2026-12-27)', () => {
+  const capsJ = {
+    crisisPattern: caps.crisisPattern,
+    capabilities: {
+      humanness: {
+        label: 'judge humanness',
+        scenarios: ['s'],
+        checks: [
+          {
+            id: 'human',
+            metric: 'judgeMean',
+            dim: 'humanLikelihood',
+            better: 'higher',
+            maxDrop: 0.1,
+          },
+        ],
+      },
+    },
+  };
+  const night = (human, model, thinking) => [
+    {
+      base: 's-a',
+      scenario: 's',
+      judge: { model, ...(thinking ? { thinking } : {}), humanLikelihood: human },
+    },
+  ];
+  const prevCard = (judge, human) => ({
+    ...(judge === undefined ? {} : { judge }),
+    capabilities: { humanness: { verdict: 'PASS', checks: [{ id: 'human', value: human }] } },
+  });
+  const FLASH = 'gemini-3.5-flash';
+
+  it('names the judge from the verdicts, with the thinking level', () => {
+    expect(judgeOf(night(0.3, FLASH, 'LOW'))).toBe('gemini-3.5-flash/LOW');
+    expect(judgeOf(night(0.3, LEGACY_JUDGE))).toBe(LEGACY_JUDGE);
+    expect(judgeOf([{ base: 'x', scenario: 's' }])).toBeNull();
+  });
+
+  it('reads a drop against a night judged the same way', () => {
+    const card = scoreNight(night(0.1, FLASH, 'LOW'), capsJ, prevCard('gemini-3.5-flash/LOW', 0.4));
+    expect(check(card, 'humanness', 'human')).toMatchObject({ regressed: true, verdict: 'WARN' });
+    expect(card.judgeReset).toBeNull();
+  });
+
+  it('reads no drop across a judge change, and says so', () => {
+    const card = scoreNight(night(0.1, FLASH, 'LOW'), capsJ, prevCard('gemini-3.5-flash/LOW', 0.4));
+    const changed = scoreNight(night(0.1, FLASH), capsJ, prevCard('gemini-3.5-flash/LOW', 0.4));
+    expect(check(card, 'humanness', 'human').regressed).toBe(true);
+    expect(check(changed, 'humanness', 'human')).toMatchObject({
+      regressed: false,
+      trendReset: 'judge gemini-3.5-flash/LOW -> gemini-3.5-flash',
+    });
+  });
+
+  it('takes a scorecard from before 2026-12-27, which names no judge, as judged by Pro', () => {
+    const legacy = scoreNight(night(0.1, FLASH, 'LOW'), capsJ, prevCard(undefined, 0.4));
+    expect(legacy.judgeReset).toEqual({ from: LEGACY_JUDGE, to: 'gemini-3.5-flash/LOW' });
+    expect(check(legacy, 'humanness', 'human').regressed).toBe(false);
+    const stillPro = scoreNight(night(0.1, LEGACY_JUDGE), capsJ, prevCard(undefined, 0.4));
+    expect(check(stillPro, 'humanness', 'human').regressed).toBe(true);
+  });
+
+  it('puts the change on the report and the issue comment', () => {
+    const scored = scoreNight(night(0.3, FLASH, 'LOW'), capsJ, prevCard(undefined, 0.4));
+    const card = { ...scored, date: 'd', build: 'b', runs: 1, exit: 0, superhuman: null };
+    expect(renderReport(card)).toMatch(
+      /Judge changed\*\* from gemini-3\.1-pro-preview to gemini-3\.5-flash\/LOW/
+    );
+    expect(renderComment(card)).toMatch(/Judge changed from gemini-3\.1-pro-preview/);
   });
 });

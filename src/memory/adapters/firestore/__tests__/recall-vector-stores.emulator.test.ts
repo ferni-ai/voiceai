@@ -48,6 +48,7 @@ describe.skipIf(!process.env.FIRESTORE_EMULATOR_HOST)('recall vector stores', ()
     id: 'c1',
     at: '2026-01-02T10:00:00.000Z',
     model: 'm',
+    topics: 2,
     places: [
       { turn: 't1', from: 0, to: 40 },
       { turn: 't2', from: 40, to: 90 },
@@ -55,12 +56,14 @@ describe.skipIf(!process.env.FIRESTORE_EMULATOR_HOST)('recall vector stores', ()
     vectors: [vector(1), vector(2)],
   };
 
-  it('keeps an indexed call, and one with nothing to index', async () => {
+  it('keeps an indexed call, and one with nothing to index, until removed', async () => {
     const store = firestoreSaidStore(db, cleanForFirestore);
     const empty = { ...CALL, id: 'c0', at: '2026-01-01T10:00:00.000Z', places: [], vectors: [] };
     await store.save(uid, empty);
     await store.save(uid, CALL);
     expect(await store.indexed(uid, 100)).toEqual([CALL, empty]);
+    await store.remove(uid, 'c0');
+    expect(await store.indexed(uid, 100)).toEqual([CALL]);
   });
 
   it('reads indexed calls page by page, and only until there are enough passages', async () => {

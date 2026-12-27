@@ -4,17 +4,18 @@
  * Lets the caller share live camera or screen frames over the active LiveKit room without
  * disrupting full-duplex voice latency:
  * - Accepts `vision_frame` packets strictly from the verified owner identity (never guests).
- * - Throttles to >= 1000 ms and deduplicates identical frames via 32-bit FNV-1a fingerprint.
- * - Attaches fresh frames (<= 15 s) into the outgoing LLM `ChatContext` via `llm.createImageContent`
- *   whenever the caller expresses visual intent ("look at this", "read this bill", "which one")
- *   or explicitly shares a fresh snapshot.
+ * - Throttles to >= 1000 ms and keeps only the newest frame. An unchanged picture still being
+ *   sent stays fresh.
+ * - Attaches the fresh frame (<= 15 s) into every outgoing LLM `ChatContext` via
+ *   `llm.createImageContent`: one turn makes several requests (early drafts, then the reply).
  *
  * @module agents/multi-agent/live-vision-context
  */
 
 import { getJobContext, llm } from '@livekit/agents';
 import { flagOn, type Env } from '../../config/env-flag.js';
-import { crisisMemoryHeld } from '../../utils/crisis-memory-hold.js';
+import { crisisHeldThisCall } from '../../utils/crisis-memory-hold.js';
+import { minorHeld } from '../../utils/minor-care.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { detectCrisis } from '../safety/crisis-guard.js';
 import type { LiveCallBehaviorsInput } from './live-call-behaviors.js';
@@ -34,9 +35,6 @@ const MAX_BASE64_LEN = 450_000; // ~337.5 KB JPEG cap
 const MAX_STREAM_BYTES = 337_500;
 const ALLOWED_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
-const VISUAL_INTENT_RE =
-  /\b(look\s+at\s+this|can\s+you\s+see|do\s+you\s+see|what\s+am\s+i\s+holding|what\s+is\s+this|read\s+this|which\s+one|on\s+my\s+screen|does\s+this\s+look|show\s+you|take\s+a\s+look)\b/i;
-
 type VisionSource = 'camera' | 'screen' | 'photo';
 
 function normalizeVisionSource(raw: unknown): VisionSource {
@@ -51,8 +49,6 @@ interface SharedVisionFrame {
   readonly source: VisionSource;
   readonly captionHint?: string;
   readonly capturedAtMs: number;
-  readonly fingerprint: number;
-  consumed: boolean;
 }
 
 interface VisionByteStreamInfoLike {
@@ -101,21 +97,7 @@ function clearStoredFrame(state: VisionState): void {
   state.latest = null;
 }
 
-function fnv1a(str: string): number {
-  let h = 0x811c9dc5;
-  const step = Math.max(1, Math.floor(str.length / 256));
-  for (let i = 0; i < str.length; i += step) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 0x01000193) >>> 0;
-  }
-  return h;
-}
-
-function hasVisualIntent(transcript: string): boolean {
-  return VISUAL_INTENT_RE.test(transcript);
-}
-
-/** Ingest one owner camera/screen/photo frame with throttle + dedupe. Returns true if accepted. */
+/** Ingest one owner camera/screen/photo frame with throttle. Returns true if accepted. */
 function ingestSharedVisionFrame(
   sessionId: string,
   frame: {
@@ -129,7 +111,7 @@ function ingestSharedVisionFrame(
 ): boolean {
   const state = visionBySessionId.get(sessionId);
   if (!state) return false;
-  if (state.crisisSuppressed || crisisMemoryHeld(sessionId)) {
+  if (state.crisisSuppressed || crisisHeldThisCall(sessionId)) {
     state.crisisSuppressed = true;
     clearStoredFrame(state);
     return false;
@@ -143,8 +125,6 @@ function ingestSharedVisionFrame(
 
   const nowMs = frame.nowMs ?? Date.now();
   if (nowMs - state.lastAcceptedAtMs < MIN_FRAME_INTERVAL_MS) return false;
-  const fp = fnv1a(frame.base64Data);
-  if (state.latest && state.latest.fingerprint === fp) return false;
 
   clearStoredFrame(state);
   const stored: SharedVisionFrame = {
@@ -153,8 +133,6 @@ function ingestSharedVisionFrame(
     source: normalizeVisionSource(frame.source),
     captionHint: frame.captionHint?.trim().slice(0, 120),
     capturedAtMs: nowMs,
-    fingerprint: fp,
-    consumed: false,
   };
   state.latest = stored;
   state.lastAcceptedAtMs = nowMs;
@@ -180,7 +158,7 @@ async function ingestVisionByteStream(
 ): Promise<boolean> {
   const state = visionBySessionId.get(sessionId);
   if (!state) return false;
-  if (state.crisisSuppressed || crisisMemoryHeld(sessionId)) {
+  if (state.crisisSuppressed || crisisHeldThisCall(sessionId)) {
     state.crisisSuppressed = true;
     clearStoredFrame(state);
     return false;
@@ -199,7 +177,7 @@ async function ingestVisionByteStream(
   let totalBytes = 0;
   try {
     for await (const chunk of reader) {
-      if (state.crisisSuppressed || crisisMemoryHeld(sessionId)) {
+      if (state.crisisSuppressed || crisisHeldThisCall(sessionId)) {
         state.crisisSuppressed = true;
         clearStoredFrame(state);
         return false;
@@ -225,8 +203,9 @@ async function ingestVisionByteStream(
 }
 
 /**
- * Consume the latest shared visual frame if fresh (<= 15 s) and either unconsumed or
- * explicitly referenced by visual intent in the caller's transcript.
+ * The latest shared frame if fresh (<= 15 s), for every request that asks: an early draft
+ * must not use up the frame the spoken reply needs. A crisis in the transcript or on the
+ * call ends vision instead, and a call held for a likely minor (MINOR_CARE) gets no image.
  */
 export function consumeSessionVisionImage(
   sessionId: string,
@@ -236,7 +215,7 @@ export function consumeSessionVisionImage(
   const state = visionBySessionId.get(sessionId);
   if (
     state?.crisisSuppressed ||
-    crisisMemoryHeld(sessionId) ||
+    crisisHeldThisCall(sessionId) ||
     (transcript && detectCrisis(transcript).isCrisis)
   ) {
     if (state) {
@@ -247,13 +226,11 @@ export function consumeSessionVisionImage(
   }
   const frame = state?.latest;
   if (!frame) return null;
-  if (nowMs - frame.capturedAtMs > MAX_FRAME_AGE_MS) {
+  if (minorHeld(sessionId) || nowMs - frame.capturedAtMs > MAX_FRAME_AGE_MS) {
     clearStoredFrame(state);
     return null;
   }
-  if (frame.consumed && !hasVisualIntent(transcript)) return null;
 
-  frame.consumed = true;
   const dataUrl = `data:${frame.mimeType};base64,${frame.base64Data}`;
   const image = llm.createImageContent({
     image: dataUrl,
@@ -301,7 +278,7 @@ export function installLiveVisionContext(
     ownerIdentity: input.userId,
     latest: null,
     lastAcceptedAtMs: -Infinity,
-    crisisSuppressed: crisisMemoryHeld(input.sessionId),
+    crisisSuppressed: crisisHeldThisCall(input.sessionId),
     expiryTimer: null,
   };
   visionBySessionId.set(input.sessionId, state);

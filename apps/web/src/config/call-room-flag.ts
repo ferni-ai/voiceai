@@ -2,8 +2,8 @@
  * Call room flag. Off by default.
  *
  * On: while a call is connecting or live, Home's chrome steps aside (the
- * engagement buttons, the grid menu button, the helper line and the roster
- * tile), a state line under Ferni's name says who is doing what ("Ferni's
+ * engagement buttons, the grid menu button and the helper line; the team
+ * roster stays so you can switch teammates mid-call), a state line under Ferni's name says who is doing what ("Ferni's
  * listening", "Ferni's talking", "You're muted"), the end control reads "End"
  * in the clay error colour, and Android back no longer leaves the app mid-call
  * (ui/call-room/). Off: the call screen is exactly what it was.

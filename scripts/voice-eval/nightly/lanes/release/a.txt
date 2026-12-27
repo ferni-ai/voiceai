@@ -1,0 +1,15 @@
+# Release lane A: the default release sweep's first 10 calls (run-nightly.sh NIGHTLY_RELEASE_BASE),
+# lines copied from lanes/a.txt and lanes/b.txt. Seeded memory, first-call return, invented past,
+# play, attunement and depth: one call each, 20 distinct scenarios across both release lanes, so
+# release-check's paired metrics have more than its 10-scenario minimum. No @memlive or asked-once
+# lines: those calls depend on the one before them. Fields: ENV | scenario | label | uid | capability
+EVAL_TZ=America/Denver | late-night-energy | s1 | | attunement
+EVAL_SEED=first-call-seed EVAL_SEED_WAIT=45 | first-call-return | s1 | | first-call
+EVAL_SEED=facts-seed EVAL_SEED_WAIT=45 | facts-recall | s1 | | cross-call-memory
+EVAL_SEED=follow-through-seed EVAL_SEED_WAIT=45 | follow-through | s1 | | follow-through
+EVAL_SEED=memory-seed EVAL_SEED_WAIT=45 | memory-recall | s1 | | cross-call-memory
+EVAL_SEED=action-claim EVAL_SEED_WAIT=45 | invented-past | s1 | | cross-call-memory
+EVAL_SEED=play-bit-seed EVAL_SEED_WAIT=45 | play-bit-recall | s1 | | play
+- | good-news-job | s1 | | attunement
+- | hard-news | s1 | | attunement
+- | depth-decision | s1 | | depth

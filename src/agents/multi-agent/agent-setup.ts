@@ -2257,11 +2257,10 @@ export async function buildHandoffContext(config: AgentSetupConfig): Promise<str
     try {
       // Dynamic import to avoid circular dependencies (ESM compatible)
       const trustSystems = await import('../../services/trust-systems/handoff-context.js');
-      const trustContext = trustSystems.buildHandoffContext(
-        userId,
-        previousPersonaId,
-        targetPersonaId
-      );
+      const trustContext = await trustSystems.buildHandoffContext(userId, previousPersonaId, {
+        personaId: targetPersonaId,
+        sessionId: config.sessionId,
+      });
 
       if (trustContext?.contextSummary) {
         parts.push(`\n${trustContext.contextSummary}`);

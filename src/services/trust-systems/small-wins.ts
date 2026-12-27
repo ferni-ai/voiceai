@@ -20,6 +20,7 @@
 
 import { createLogger, replyForLog } from '../../utils/safe-logger.js';
 import { indexSmallWin } from '../data-layer/integrations/trust-integration.js';
+import { meaningfulWords } from './meaningful-words.js';
 import { followThroughPatterns, markWinCelebrated } from './small-win-celebrate-once.js';
 
 const log = createLogger({ module: 'SmallWins' });
@@ -229,18 +230,17 @@ function checkIntentionCompletion(
   lower: string,
   original: string
 ): SmallWin | null {
+  const said = meaningfulWords(original);
   for (const intention of profile.pendingIntentions) {
     if (intention.status !== 'pending') continue;
 
     // Check if any completion keywords match
     const matches = intention.completionKeywords.some((kw) => lower.includes(kw));
 
-    // Also check for explicit completion language
+    // Completion words count only for the intention the turn names, not for every open one
     const explicitComplete =
-      lower.includes('did it') ||
-      lower.includes('i did') ||
-      lower.includes('finally') ||
-      lower.includes('actually');
+      /did it|i did|finally|actually/.test(lower) &&
+      [...meaningfulWords(intention.intention)].some((w) => said.has(w));
 
     if (matches || explicitComplete) {
       intention.status = 'completed';

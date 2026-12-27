@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as src from '../../../src/config/gemini-billing-labels.ts';
 import {
@@ -20,6 +22,19 @@ describe('script billing labels', () => {
       ferni_env: 'local',
     });
     expect(scriptBillingLabels({}, '').ferni_job).toBe('unlabelled');
+  });
+
+  it('takes the env from GEMINI_BILLING_ENV (ci in the eval gate), else local', () => {
+    const env = { GEMINI_BILLING_ENV: 'CI', GEMINI_BILLING_JOB: 'ci_eval_gate' };
+    expect(scriptBillingLabels(env, '/repo/scripts/eval-gate/model.ts')).toEqual({
+      ferni_job: 'ci_eval_gate',
+      ferni_env: 'ci',
+    });
+    for (const e of [{}, { GEMINI_BILLING_ENV: 'CI' }, { GEMINI_BILLING_ENV: '***' }]) {
+      expect(scriptBillingLabels(e, '/r/scripts/x.ts').ferni_env).toBe(
+        src.geminiBillingLabels(e, '/r/scripts/x.ts').ferni_env
+      );
+    }
   });
 
   it('adds labels to a request body and keeps labels the body set', () => {
@@ -52,5 +67,42 @@ describe('script billing labels', () => {
       undefined,
     ];
     for (const e of entries) expect(jobFromEntry(e)).toBe(src.jobFromEntry(e));
+  });
+});
+
+// A script that posts straight to a Vertex generateContent URL must label the
+// body, or its spend lands in the export as unlabelled: $246 of it on 2026-12-22
+// alone came from scripts like these, through a developer's gcloud token. The
+// sealed eval folders are skipped: nothing outside their owners reads them.
+const ROOT = join(import.meta.dirname, '..', '..', '..');
+const SKIP =
+  /(^|\/)(node_modules|dist|out|crisis-eval|voice-eval)(\/|$)|fixtures|heldout|held-out|blind|sealed|corpus/;
+const VERTEX_GENERATE = /aiplatform\.googleapis\.com[^'"`]*:(stream)?generateContent/i;
+
+function scriptFiles(dir) {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const path = join(dir, e.name);
+    if (SKIP.test(relative(ROOT, path))) return [];
+    if (e.isDirectory()) return scriptFiles(path);
+    return /\.(m?[jt]s|py)$/.test(e.name) && !/\.test\./.test(e.name) ? [path] : [];
+  });
+}
+
+describe('scripts that call Vertex directly', () => {
+  it('label every generateContent body', () => {
+    const unlabelled = scriptFiles(join(ROOT, 'scripts'))
+      .filter((f) => VERTEX_GENERATE.test(readFileSync(f, 'utf8')))
+      .filter((f) => !/withBillingLabels|scriptBillingLabels/.test(readFileSync(f, 'utf8')))
+      .map((f) => relative(ROOT, f));
+    expect(unlabelled).toEqual([]);
+  });
+
+  it('finds a direct call it should flag', () => {
+    const url =
+      'https://aiplatform.googleapis.com/v1/projects/p/locations/global/publishers/google/models/m:generateContent';
+    expect(VERTEX_GENERATE.test(`fetch(\`${url}\`)`)).toBe(true);
+    expect(
+      VERTEX_GENERATE.test('generativelanguage.googleapis.com/v1beta/models/m:generateContent')
+    ).toBe(false);
   });
 });

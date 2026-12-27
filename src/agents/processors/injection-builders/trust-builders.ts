@@ -24,6 +24,7 @@ import {
 import { forgottenPassageCheck } from '../../../memory/index.js';
 import { recordTrustSystemTiming } from '../../../services/performance-metrics.js';
 
+import { turnWritesHeld } from '../live-superhuman-writes.js';
 import { rememberedTrust } from './remembered-trust.js';
 import type { InjectionBuilderContext, TrustSystemsResult } from './types.js';
 
@@ -66,10 +67,16 @@ export async function buildTrustSystemsInjections(
   try {
     const said = forgottenPassageCheck(services.userId, 'trust'); // FORGET_EVERY_READER
     const trustUserId = services.userId || 'unknown';
+    const held = await turnWritesHeld({
+      userId: trustUserId,
+      sessionId: services.sessionId,
+      userText,
+    });
     const built = buildTrustContext(trustUserId, userText, {
       currentTopic,
       detectedEmotion: emotionalState.primary,
       emotionIntensity: emotionalState.intensity,
+      captureTurn: !held, // a held turn (crisis read, minor care, abuse) reads, stores nothing
     });
     const trustContext = rememberedTrust(built, await said);
 

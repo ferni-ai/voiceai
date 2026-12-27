@@ -50,7 +50,10 @@ import { ferniStateStays as raw_ferniStateTurn } from './self-share-stays.js'; /
 import { styleFor as raw_styleFor } from './turn-request-style.js';
 import { noteTurn as raw_noteTurn } from './move-log.js';
 import { clearBurstOffer as raw_clearBurstOffer } from './vocal-bursts.js';
-import { noteReminder as raw_noteReminder } from '../shared/turn-receipt-session.js';
+import {
+  noteReminder as raw_noteReminder,
+  noteToldNote as raw_noteToldNote,
+} from '../shared/turn-receipt-session.js';
 import { guarded, IDENTITY, IDENTITY_SAFE, SAFE } from './turn-note-guard.js';
 
 export const worldNowNote = guarded('worldNow', raw_worldNowNote, '', IDENTITY);
@@ -116,3 +119,4 @@ export const styleFor = guarded('style', raw_styleFor, { text: '' }, SAFE);
 export const noteTurn = guarded('moveLog', raw_noteTurn, undefined);
 export const clearBurstOffer = guarded('burstOffer', raw_clearBurstOffer, undefined);
 export const noteReminder = guarded('receipt', raw_noteReminder, undefined);
+export const noteToldNote = guarded('receipt', raw_noteToldNote, undefined);

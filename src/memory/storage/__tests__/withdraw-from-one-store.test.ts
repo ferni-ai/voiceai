@@ -6,7 +6,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Data = Record<string, unknown>;
-const fs = vi.hoisted(() => ({ docs: new Map<string, Record<string, unknown>>(), failTx: false }));
+const fs = vi.hoisted(() => ({
+  docs: new Map<string, Record<string, unknown>>(),
+  failTx: false,
+  failRead: '',
+}));
 
 vi.mock('../../retrieval/conversation-index.js', () => ({
   removeConversationDocument: async () => undefined,
@@ -39,6 +43,7 @@ vi.mock('../../../utils/firestore-utils.js', () => {
     orderBy: () => query(path, filters, max),
     limit: (n: number) => query(path, filters, n),
     get: async () => {
+      if (path === fs.failRead) throw new Error('UNAVAILABLE');
       const depth = path.split('/').length + 1;
       const docs = [...fs.docs.entries()]
         .filter(([p]) => p.startsWith(`${path}/`) && p.split('/').length === depth)
@@ -77,10 +82,13 @@ vi.mock('../../../utils/firestore-utils.js', () => {
 
 import { initialBelief } from '../../domain/belief.js';
 import { buildProvenanceSpan } from '../../domain/provenance.js';
-import { FACT_VERSION } from '../../facts/fact.js';
+import { supersedeNewFacts } from '../../dynamic/fact-supersession.js';
+import { FACT_VERSION, toClaim } from '../../facts/fact.js';
 import { disputeForCaller } from '../../recall/dispute.js';
 import { loadRecallSnapshot } from '../../recall/session-recall.js';
+import { closeInOneStore } from '../close-in-one-store.js';
 import { firestoreDisputeStore } from '../dispute-store.js';
+import { firestoreSupersessionStore } from '../supersession-store.js';
 import { firestoreActionStore } from '../../../api/routes/known-action-store.js';
 import { firestoreRepairStore } from '../../../agents/personas/friend-repair-store.js';
 
@@ -131,7 +139,7 @@ function claim(id: string, over: Data): void {
 }
 
 /** What the next call can recall, history included (ONE_STORE_FIDELITY). */
-async function recalled(): Promise<string[]> {
+async function recalledFacts() {
   const docs = [...fs.docs.entries()].filter(([p]) => p.startsWith(`${root}/facts/`));
   const store = {
     facts: async () => [],
@@ -140,13 +148,17 @@ async function recalled(): Promise<string[]> {
     canonicalFacts: async () => docs.map(([p, data]) => ({ id: p.split('/').pop()!, data })),
   };
   const env = { MEMORY_ONE_STORE: 'on', ONE_STORE_FIDELITY: 'on' };
-  const { facts } = await loadRecallSnapshot(store, user, 3, env);
-  return facts.map((f) => `${f.entity}: ${f.value}`).sort();
+  return (await loadRecallSnapshot(store, user, 3, env)).facts;
+}
+
+async function recalled(): Promise<string[]> {
+  return (await recalledFacts()).map((f) => `${f.entity}: ${f.value}`).sort();
 }
 
 beforeEach(() => {
   fs.docs.clear();
   fs.failTx = false;
+  fs.failRead = '';
   fs.docs.set(`${root}/dynamic_facts/f1`, {
     entityName: 'user',
     key: 'project',
@@ -251,5 +263,131 @@ describe('a world fact the caller takes back', () => {
     const close = [{ id: 'w1', validTo: AT, supersededBy: 'w9' }];
     await firestoreActionStore.world.apply(user, { create: [], close, refresh: [] });
     expect(await recalled()).toEqual(['Maya: sister']);
+  });
+});
+
+describe('a fact a newer one replaced after the call', () => {
+  const NOW = '2026-12-02T20:00:00.000Z';
+  const plan = 'training plan: ten kilometres in May';
+  const ref = { sourceRefs: ['dynamic_facts:old'] };
+
+  /** A dynamic fact as extraction stores it; the older ones a month before the newer. */
+  const dynamic = (id: string, key: string, value: string, extractedAt = AT): unknown =>
+    fs.docs.set(`${root}/dynamic_facts/${id}`, { entityName: 'user', key, value, extractedAt });
+
+  /** The after-call pass over the real store; the model says every older fact is replaced. */
+  const afterCall = async (validity = false): Promise<number> =>
+    supersedeNewFacts(user, {
+      store: firestoreSupersessionStore,
+      llm: async () => '[{"older": "O1", "newer": "N1"}]',
+      since: new Date('2026-12-01T00:00:00.000Z'),
+      now: new Date(NOW),
+      validity,
+    });
+
+  beforeEach(() => {
+    fs.docs.clear();
+    dynamic('old', 'training plan', 'ten kilometres in May');
+    dynamic('new', 'training plan', 'half marathon in September', '2026-12-02T19:00:00.000Z');
+    claim('c-new', {
+      value: 'training plan: half marathon in September',
+      sourceRefs: ['dynamic_facts:new'],
+    });
+  });
+
+  const stored = (id: string) => fs.docs.get(`${root}/facts/${id}`);
+
+  it('is closed as history: past tense, not taken back', async () => {
+    claim('c-old', { value: plan, ...ref });
+    expect(await afterCall()).toBe(1);
+    expect(stored('c-old')).toMatchObject({
+      validTo: NOW,
+      retiredAt: NOW,
+      epistemicState: 'superseded',
+      forgottenAt: null,
+      retractedByUser: false,
+    });
+    expect(stored('c-new')?.retiredAt).toBeNull();
+    const facts = await recalledFacts();
+    expect(facts.find((f) => f.value === 'ten kilometres in May')?.supersededAt).toBe(NOW);
+    expect(facts.find((f) => f.value.startsWith('half'))?.supersededAt).toBeUndefined();
+  });
+
+  it('stays open while another fact still says it', async () => {
+    claim('c-old', { value: plan, sourceRefs: ['dynamic_facts:old', 'world_facts:w3'] });
+    await afterCall();
+    expect(stored('c-old')?.retiredAt).toBeNull();
+  });
+
+  it('keeps when it ended if it was already closed', async () => {
+    const ended = '2026-11-20T00:00:00.000Z';
+    claim('c-old', { value: plan, ...ref, retiredAt: ended, validTo: ended });
+    await afterCall();
+    expect(stored('c-old')?.retiredAt).toBe(ended);
+  });
+
+  it('ends when the newer fact began, when that is known, and is retired by this run', async () => {
+    claim('c-old', { value: plan, ...ref });
+    await afterCall(true);
+    expect(stored('c-old')).toMatchObject({ validTo: '2026-12-02T19:00:00.000Z', retiredAt: NOW });
+  });
+
+  it('with no sources kept, is found by what it says, and by more than the value', async () => {
+    claim('c-old', { value: plan });
+    claim('c-other', { value: 'holiday idea: ten kilometres in May' });
+    claim('c-friend', { value: plan, subjectId: 'maya' });
+    await afterCall();
+    expect(stored('c-old')?.retiredAt).toBe(NOW);
+    expect(stored('c-other')?.retiredAt).toBeNull();
+    expect(stored('c-friend')?.retiredAt).toBeNull();
+  });
+
+  it('with no sources kept, the same word about someone else or under another label stays', async () => {
+    dynamic('old', 'city', 'Lisbon');
+    fs.docs.set(`${root}/dynamic_facts/old-maya`, {
+      entityName: 'maya',
+      key: 'favorite place',
+      value: 'Lisbon',
+      extractedAt: AT,
+    });
+    claim('c-old', { attribute: 'city', value: 'Lisbon' });
+    claim('c-likes', { attribute: 'preference', value: 'Lisbon' });
+    claim('c-maya', { subjectId: 'maya', attribute: 'city', value: 'Lisbon' });
+    await closeInOneStore(user, [{ id: 'old' }, { id: 'old-maya' }], NOW);
+    expect(stored('c-old')?.retiredAt).toBe(NOW);
+    expect(stored('c-likes')?.retiredAt).toBeNull();
+    expect(stored('c-maya')?.retiredAt).toBeNull();
+  });
+
+  it('a version 1 claim is closed and still readable', async () => {
+    fs.docs.set(`${root}/facts/c-v1`, {
+      v: 1,
+      subjectId: 'self',
+      attribute: 'other',
+      value: plan,
+      validFrom: null,
+      validTo: null,
+      learnedAt: AT,
+      retiredAt: null,
+      supersededBy: null,
+      sourceEpisodeId: null,
+      source: 'dynamic_facts',
+      provenance: 'inferred',
+      confidence: 0.8,
+      sensitive: false,
+      forgottenAt: null,
+      lastConfirmedAt: AT,
+    });
+    await afterCall();
+    expect(toClaim('c-v1', stored('c-v1'))).toMatchObject({
+      retiredAt: NOW,
+      epistemicState: 'superseded',
+    });
+  });
+
+  it('the mark on the dynamic fact stands when the copy cannot be read', async () => {
+    fs.failRead = `${root}/facts`;
+    await expect(afterCall()).resolves.toBe(1);
+    expect(fs.docs.get(`${root}/dynamic_facts/old`)?.supersededAt).toBe(NOW);
   });
 });

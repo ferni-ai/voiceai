@@ -1,6 +1,7 @@
 /** What was said on any earlier call (RECALL_EVERY_CALL). Everyone and every line is invented. */
 import { describe, expect, it } from 'vitest';
 import type { IndexedCall, SaidCall, SaidStore } from '../../ports/said-store.js';
+import { forgetTopic, type ForgetStore } from '../forget.js';
 import { passageText, placesIn } from '../said-passages.js';
 import { createSaidRecall, type SaidRecallDeps } from '../said-recall.js';
 import type { RetrievalEmbedder } from '../semantic-recall.js';
@@ -49,6 +50,7 @@ function memoryStore(calls: SaidCall[]) {
     },
     turn: async (_u, id, turn) => calls.find((c) => c.id === id)?.turns.find((t) => t.id === turn),
     save: async (_u, c) => void index.set(c.id, c),
+    remove: async (_u, id) => void index.delete(id),
   };
   return { store, index, reads };
 }
@@ -88,7 +90,9 @@ describe('createSaidRecall', () => {
     const { store } = memoryStore([BOOK, ...FILLER, KILN]);
     await start(store);
     const note = await (await start(store)).ask(ASK);
-    expect(note).toContain('(30 days ago, you said) "You would love the book called The Glass');
+    expect(note).toContain(
+      '(30 days ago, you said, not them) "You would love the book called The Glass'
+    );
     expect(note).toContain('they said) "I want a novel');
   });
 
@@ -126,6 +130,49 @@ describe('createSaidRecall', () => {
     expect(await quotes('did I tell you about my kiln')).toBeGreaterThanOrEqual(10);
   });
 
+  describe("Ferni's own guess about the caller", () => {
+    const POTTERY = call(
+      'c-pottery',
+      20,
+      ['caller', 'I started a pottery class.'],
+      ['ferni', 'You made pottery bowls as a kid, I bet.'],
+      ['ferni', "I've booked your pottery class for Tuesday."],
+      ['ferni', 'I also emailed your pottery notes over.']
+    );
+    const asked = async (text: string) => {
+      const { store } = memoryStore([POTTERY]);
+      return (await (await start(store)).ask(text)) ?? '';
+    };
+
+    it.each(['what pottery did I make as a kid', 'guess what pottery I made as a kid'])(
+      'is left out when they ask what is true of them: %s',
+      async (text) => {
+        const note = await asked(text);
+        expect(note).toContain('they said) "I started a pottery class."');
+        expect(note).not.toContain('bowls');
+        expect(note).toContain('booked your pottery class for Tuesday');
+        expect(note).toContain('emailed your pottery notes');
+      }
+    );
+
+    it.each([
+      'what did you say about my pottery',
+      'which pottery did I pick from what you suggested',
+      'pottery is on my mind today',
+    ])('is quoted as his, not theirs, on any other turn: %s', async (text) => {
+      const note = await asked(text);
+      expect(note).toContain('you said, not them) "You made pottery bowls');
+      expect(note).toContain('Only their own lines tell you what is true of them');
+    });
+
+    it('needs no warning when every line quoted is theirs', async () => {
+      const { store } = memoryStore([KILN]);
+      const note = await (await start(store)).ask('did I tell you about my kiln');
+      expect(note).toContain('kiln cracked');
+      expect(note).not.toContain('Only their own lines');
+    });
+  });
+
   it('says nothing on small talk', async () => {
     const { store } = memoryStore([BOOK, KILN]);
     expect(await (await start(store)).ask('yeah okay sounds good to me')).toBeNull();
@@ -158,6 +205,84 @@ describe('createSaidRecall', () => {
     expect(await blind.ask(ASK)).toBeNull();
     calls.shift();
     expect((await (await start(store)).ask(ASK)) ?? '').not.toContain('Lighthouse');
+  });
+
+  it('stops quoting a topic the moment it is forgotten, in the same call', async () => {
+    const { store } = memoryStore([KILN]);
+    const userId = 'u-said-forgets';
+    const { ask } = await start(store, { userId });
+    expect(await ask('did I tell you about my kiln')).toContain('kiln cracked');
+    const nothingStored: ForgetStore = {
+      facts: async () => [],
+      markForgotten: async () => undefined,
+      addTopic: async () => undefined,
+      topics: async () => [],
+    };
+    await forgetTopic(userId, 'kiln', nothingStored);
+    expect(await ask('did I tell you about my kiln')).toBeNull();
+  });
+
+  it('saves nothing to search for a topic that was already forgotten', async () => {
+    const { store, index } = memoryStore([BOOK, KILN]);
+    await start(store, { forgotten: async () => ['kiln'] });
+    expect(index.get('c-kiln')?.places).toEqual([]);
+    expect(index.get('c-book')?.places).toHaveLength(2);
+  });
+
+  it('takes a deleted call, a deleted turn and a topic forgotten since out of the index', async () => {
+    const TRIP = call(
+      'c-trip',
+      21,
+      ['caller', 'The ferry to the island was late.'],
+      ['ferni', 'Pottery on an island sounds like a fine weekend.'],
+      ['caller', 'I read a whole novel on the ferry.']
+    );
+    const calls = [BOOK, KILN, TRIP];
+    const { store, index, reads } = memoryStore(calls);
+    await start(store);
+    calls.splice(0, 1);
+    calls[1] = { ...TRIP, turns: TRIP.turns.slice(0, 2) };
+    await start(store, { forgotten: async () => ['pottery'] });
+    expect([...index.keys()].sort()).toEqual(['c-kiln', 'c-trip']);
+    const left = index.get('c-trip')!;
+    expect(left.places.map((p) => p.turn)).toEqual(['t0']);
+    expect(left.vectors).toHaveLength(1);
+    expect(index.get('c-kiln')?.places).toHaveLength(1);
+    // Checked once for each forget, not on every call
+    reads.length = 0;
+    await start(store, { forgotten: async () => ['pottery'] });
+    expect(reads).toEqual([]);
+  });
+
+  it('takes a deleted call out of the index when nothing was forgotten since', async () => {
+    const calls = [BOOK, KILN];
+    const { store, index } = memoryStore(calls);
+    await start(store);
+    calls.shift();
+    await start(store);
+    expect([...index.keys()]).toEqual(['c-kiln']);
+  });
+
+  it('does not check again a call indexed after the topic was forgotten', async () => {
+    const { store, reads } = memoryStore([BOOK, KILN]);
+    const forgotten = async () => ['ferry'];
+    await start(store, { forgotten });
+    reads.length = 0;
+    await start(store, { forgotten });
+    expect(reads).toEqual([]);
+  });
+
+  it('keeps an indexed call when its turns could not be read', async () => {
+    const { store, index } = memoryStore([KILN]);
+    await start(store);
+    const unreadable: SaidStore = {
+      ...store,
+      call: async () => {
+        throw new Error('unavailable');
+      },
+    };
+    await start(unreadable, { forgotten: async () => ['ferry'] });
+    expect(index.get('c-kiln')?.places).toHaveLength(1);
   });
 
   it('tries a call again when its passages could not be embedded', async () => {

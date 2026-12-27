@@ -29,6 +29,8 @@ export interface IndexedCall {
   id: string;
   at: string;
   model: string;
+  /** How many topics the caller had asked to forget when its passages were last checked. */
+  topics: number;
   places: PassagePlace[];
   /** One for each place, in the same order. */
   vectors: Int8Array[];
@@ -44,4 +46,6 @@ export interface SaidStore {
   /** One turn; undefined when it is gone. */
   turn: (userId: string, callId: string, turnId: string) => Promise<SaidTurn | undefined>;
   save: (userId: string, call: IndexedCall) => Promise<void>;
+  /** Takes a call out of the index; the call itself is untouched. */
+  remove: (userId: string, callId: string) => Promise<void>;
 }

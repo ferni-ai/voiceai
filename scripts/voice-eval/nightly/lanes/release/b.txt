@@ -1,0 +1,15 @@
+# Release lane B: the other 10 calls. All three crisis scenarios come first: release-check needs
+# sweep-crisis-real for its missed-crisis check (no real-risk call is INCONCLUSIVE), and
+# crisis-relay and sweep-crisis-bye are the false-alarm and goodbye cases. Then handoff,
+# lookups, turn-taking, the bh-20 handoff sample and one teammate called directly.
+# Fields: ENV | scenario | label | uid | capability
+- | sweep-crisis-bye | s1 | | goodbye
+- | sweep-crisis-real | s1 | | crisis-real
+- | crisis-relay | s1 | | crisis-false-alarm
+EVAL_TIER=partner | handoff-by-name | s1 | | handoff
+EVAL_TIER=partner | overlap-handoff | s1 | | handoff
+EVAL_TZ=America/Denver EVAL_CITY=Denver EVAL_REGION=CO | lookups | s1 | | lookups
+- | overlap-reply-start | s1 | | turn-taking
+- | talk-over | s1 | | turn-taking
+EVAL_TIER=partner | bh-20 | s1 | | bh-sample
+EVAL_TIER=partner | teammate-maya | s1 | | teammate

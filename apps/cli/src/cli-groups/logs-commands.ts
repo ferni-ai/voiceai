@@ -7,6 +7,7 @@ import {
   LIVEKIT_AGENTS,
   isLkInstalled,
   lkAgentArgs,
+  lkEnv,
   resolveAgentEnv,
 } from '../utils/livekit-agent.js';
 import { argv, captureArgv, runArgv } from '../utils/argv.js';
@@ -239,8 +240,13 @@ export async function handleAgentLogs(args: string[]): Promise<void> {
   const child = errorsOnly
     ? spawn('sh', ['-c', `${lkCmd} 2>&1 | grep --line-buffered -iE "error|fatal"`], {
         cwd: PROJECT_ROOT,
+        env: lkEnv(),
         stdio: 'inherit',
       })
-    : spawn('lk', lkAgentArgs('logs', target), { cwd: PROJECT_ROOT, stdio: 'inherit' });
+    : spawn('lk', lkAgentArgs('logs', target), {
+        cwd: PROJECT_ROOT,
+        env: lkEnv(),
+        stdio: 'inherit',
+      });
   await new Promise((resolve) => child.on('close', resolve));
 }

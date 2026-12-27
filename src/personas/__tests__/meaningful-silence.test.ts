@@ -13,7 +13,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Mock audio modules
 vi.mock('../../audio/ambient-music.js', () => ({
-  playAmbientMusic: vi.fn(() => Promise.resolve(false)),
   stopAmbientMusic: vi.fn(),
 }));
 

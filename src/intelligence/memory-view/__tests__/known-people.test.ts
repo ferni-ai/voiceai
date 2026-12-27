@@ -6,7 +6,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { buildKnownView, loadKnownView, type KnownFact, type KnownStore } from '../known.js';
 import type { TemporalFact } from '../../world-model/temporal/types.js';
-import { placeOfSubject, readableDetail } from '../known-people.js';
+import { namedDetail, placeOfSubject, readableDetail } from '../known-people.js';
 
 const NOW = new Date('2026-03-04T15:00:00.000Z');
 const fact = (id: string, subject: string, detail: string): KnownFact => ({ id, subject, detail });
@@ -48,9 +48,9 @@ describe('KNOWN_PEOPLE_ONLY', () => {
     const view = buildKnownView({ ...parts, kinds }, NOW, false);
     expect(view.lifeNow.map((i) => i.text)).toEqual([
       'Canoe, color: green',
-      'kites: flies them at the lake',
+      'Kites: flies them at the lake',
       'Them: bringing the tent',
-      'unknown item: left on the porch',
+      'Unknown item: left on the porch',
       'Lanternbox, usage: plans garden beds',
     ]);
     // Recall can still use a stand-in fact, so its row and id stay: forget reaches it by both
@@ -158,5 +158,13 @@ describe('readableDetail', () => {
     expect(readableDetail('favorite soup: leek')).toBe('Favorite soup: leek');
     expect(readableDetail('hobby: hobby is origami')).toBe('Hobby is origami');
     expect(readableDetail('likes origami')).toBe('Likes origami');
+  });
+});
+
+describe('namedDetail', () => {
+  it("starts with a capital and keeps the value's own capitals", () => {
+    expect(namedDetail('canoe', 'status: Ravenna Lake trip')).toBe('Canoe: Ravenna Lake trip');
+    expect(namedDetail('canoe', 'color: green')).toBe('Canoe, color: green');
+    expect(namedDetail('canoe', 'leaks a little')).toBe('Canoe: leaks a little');
   });
 });

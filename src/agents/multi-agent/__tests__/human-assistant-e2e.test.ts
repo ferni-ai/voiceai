@@ -11,6 +11,7 @@
  *    `rememberVoiceprint` tool via port, live gallery match, ChatContext cue, and consent lock.
  */
 import { EventEmitter } from 'node:events';
+import { setImmediate } from 'node:timers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { llm } from '@livekit/agents';
 
@@ -432,8 +433,9 @@ describe('Human Assistant E2E — Live Outcomes, Multi-Party Rooms & Voiceprints
     expect(getActiveRoomSpeaker(sessionId)?.isOwner).toBe(true);
     expect(speakerIsAccountOwner(sessionId)).toBe(true);
 
-    // Mom speaks again (secondary speaker >= 500ms) -> matched via gallery + locked again
-    for (let i = 0; i < 30; i++) {
+    // Mom speaks again (secondary speaker): locked as a guest at 500ms, then matched via the
+    // gallery once 1s of her own audio is in the ring
+    for (let i = 0; i < 55; i++) {
       feedRoomVoiceprintFrame(session, makePcmFrame(320), {
         isSecondarySpeaker: true,
         hasVoiceActivity: true,
@@ -530,6 +532,12 @@ describe('Human Assistant E2E — Live Outcomes, Multi-Party Rooms & Voiceprints
     };
   }
 
+  /** Let the deferred diarizer step for the frame just fed run before the next frame. */
+  const settle = (): Promise<void> =>
+    new Promise((resolve) => {
+      setImmediate(resolve);
+    });
+
   function makeTonePcm(freqHz: number, samples: number, amp = 8000): Int16Array {
     const buf = new Int16Array(samples);
     for (let i = 0; i < samples; i++) {
@@ -570,6 +578,8 @@ describe('Human Assistant E2E — Live Outcomes, Multi-Party Rooms & Voiceprints
         frameDurationMs: 20,
         nowMs: i * 20,
       });
+      // eslint-disable-next-line no-await-in-loop -- the deferred step runs before the next frame
+      await settle();
     }
 
     // Mom speaks (distinct 350 Hz, 4s enrollment window) and is enrolled as Mom
@@ -586,6 +596,8 @@ describe('Human Assistant E2E — Live Outcomes, Multi-Party Rooms & Voiceprints
         frameDurationMs: 20,
         nowMs: 1500 + i * 20,
       });
+      // eslint-disable-next-line no-await-in-loop -- the deferred step runs before the next frame
+      await settle();
     }
     const rememberDef = groupTools.find((t) => t.id === 'rememberVoiceprint')!;
     const rememberTool = rememberDef.create({
@@ -606,6 +618,8 @@ describe('Human Assistant E2E — Live Outcomes, Multi-Party Rooms & Voiceprints
         frameDurationMs: 20,
         nowMs: 7000 + i * 20,
       });
+      // eslint-disable-next-line no-await-in-loop -- the deferred step runs before the next frame
+      await settle();
     }
     expect(getActiveRoomSpeaker(sessionId)?.isOwner).toBe(true);
     expect(speakerIsAccountOwner(sessionId)).toBe(true);
@@ -640,6 +654,8 @@ describe('Human Assistant E2E — Live Outcomes, Multi-Party Rooms & Voiceprints
         frameDurationMs: 20,
         nowMs: i * 20,
       });
+      // eslint-disable-next-line no-await-in-loop -- the deferred step runs before the next frame
+      await settle();
     }
     mockExtractEmbedding.mockResolvedValue({
       embedding: [0.1, 0.9, 0.2],
@@ -654,6 +670,8 @@ describe('Human Assistant E2E — Live Outcomes, Multi-Party Rooms & Voiceprints
         frameDurationMs: 20,
         nowMs: 1500 + i * 20,
       });
+      // eslint-disable-next-line no-await-in-loop -- the deferred step runs before the next frame
+      await settle();
     }
     const rememberDef = groupTools.find((t) => t.id === 'rememberVoiceprint')!;
     const rememberTool = rememberDef.create({
@@ -678,6 +696,8 @@ describe('Human Assistant E2E — Live Outcomes, Multi-Party Rooms & Voiceprints
         frameDurationMs: 20,
         nowMs: 7000 + i * 20,
       });
+      // eslint-disable-next-line no-await-in-loop -- the deferred step runs before the next frame
+      await settle();
     }
     expect(isVoiceprintNonOwnerActive(sessionId)).toBe(true);
     expect(speakerIsAccountOwner(sessionId)).toBe(false);
@@ -927,6 +947,8 @@ describe('Human Assistant E2E — Live Outcomes, Multi-Party Rooms & Voiceprints
           frameDurationMs: 20,
           nowMs: i * 20,
         });
+        // eslint-disable-next-line no-await-in-loop -- the deferred step runs before the next frame
+        await settle();
       }
 
       // 3 overlap frames at count=2 -> 1 log
@@ -937,6 +959,8 @@ describe('Human Assistant E2E — Live Outcomes, Multi-Party Rooms & Voiceprints
           frameDurationMs: 20,
           nowMs: 2000 + step * 700,
         });
+        // eslint-disable-next-line no-await-in-loop -- the deferred step runs before the next frame
+        await settle();
       }
       expect(roomChangeLogs()).toHaveLength(1);
 
@@ -947,6 +971,7 @@ describe('Human Assistant E2E — Live Outcomes, Multi-Party Rooms & Voiceprints
         frameDurationMs: 20,
         nowMs: 4100,
       });
+      await settle();
       expect(roomChangeLogs()).toHaveLength(2);
 
       // Drop to 1 speaker (no overlap) -> still 2 logs
@@ -956,6 +981,7 @@ describe('Human Assistant E2E — Live Outcomes, Multi-Party Rooms & Voiceprints
         frameDurationMs: 20,
         nowMs: 4800,
       });
+      await settle();
       expect(roomChangeLogs()).toHaveLength(2);
 
       // Return to 2 speakers (overlap) -> 3 logs
@@ -965,6 +991,7 @@ describe('Human Assistant E2E — Live Outcomes, Multi-Party Rooms & Voiceprints
         frameDurationMs: 20,
         nowMs: 5500,
       });
+      await settle();
       expect(roomChangeLogs()).toHaveLength(3);
 
       detach?.();

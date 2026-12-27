@@ -11,7 +11,7 @@
  */
 
 import { createLogger, lengthsOf } from '../../utils/safe-logger.js';
-import type { WorkflowAction } from '../stores/workflow-store.js';
+import type { WorkflowAction } from '../../types/workflow-types.js';
 import {
   createInMemoryCheckpointStore,
   durableWorkflowRunnerEnabled,
@@ -319,7 +319,9 @@ export async function executeAction(
       case 'wait': {
         const seconds = Number(params.seconds || params.waitSeconds || 0);
         if (seconds > 0) {
-          await new Promise((resolve) => setTimeout(resolve, seconds * 1000));
+          await new Promise<void>((resolve) => {
+            setTimeout(resolve, seconds * 1000);
+          });
         }
         return { success: true };
       }

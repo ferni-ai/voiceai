@@ -31,8 +31,6 @@
   "src/intelligence/context-builders/behavioral/translator.ts#regex": 3,
   "src/intelligence/context-builders/emotional/laughter-contagion.ts#word": 1,
   "src/intelligence/context-builders/humanization/deep-humanization.ts#word": 1,
-  "src/intelligence/context-builders/safety/crisis.ts#regex": 1,
-  "src/intelligence/context-builders/safety/principal-alignment.ts#word": 1,
   "src/intelligence/deep-understanding/flow.ts#regex": 1,
   "src/intelligence/deep-understanding/silence.ts#word": 1,
   "src/intelligence/detectors/emotion.ts#regex": 1,

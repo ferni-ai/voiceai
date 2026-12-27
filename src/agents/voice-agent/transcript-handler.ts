@@ -132,6 +132,7 @@ import {
 } from './active-listening-handler.js';
 import { getUserResponseGapMs } from './user-response-gap.js';
 import { handleRejectedTranscript, installSpeechTracker } from './rejected-transcript-policy.js';
+import { logTranscriptDrop } from './transcript-drop-log.js';
 import { flagOn } from '../../config/env-flag.js';
 import { transcriptCaptureSkipped } from '../shared/turn-path-capture.js';
 
@@ -655,7 +656,7 @@ export function createTranscriptHandler(ctx: TranscriptHandlerContext): Transcri
           userSpeechStartedAt: userData.userSpeakingStartTime,
         });
 
-        // Don't process this as a user turn - it's noise/echo
+        logTranscriptDrop(sessionId, userData, validation.reason, event.transcript.length);
         return;
       }
 
@@ -679,7 +680,7 @@ export function createTranscriptHandler(ctx: TranscriptHandlerContext): Transcri
           thresholdMs: MIN_SPEECH_DURATION_MS,
           transcriptChars: event.transcript.length,
         });
-        // Clear the flag and reject
+        logTranscriptDrop(sessionId, userData, 'short_speech', event.transcript.length);
         userData.lastSpeechDurationMs = undefined;
         return;
       }
@@ -939,7 +940,6 @@ export function createTranscriptHandler(ctx: TranscriptHandlerContext): Transcri
       // - Short greetings where agent finishes before echo is transcribed
       // - STT processing delay
       // - Network latency
-      // NOTE: lastAgentSpeechEnd and timeSinceAgentSpoke already calculated above
       // CRITICAL FIX: Use content-aware echo window that checks transcript content
       // This prevents blocking legitimate user requests like "Could you check the news?"
       const adaptiveEchoCooldown = getEchoPreventionCooldownMs(
@@ -997,7 +997,7 @@ export function createTranscriptHandler(ctx: TranscriptHandlerContext): Transcri
               isGenericAck,
               wordCount: words.length,
             });
-            // Clear the interrupt flag since we're not processing this turn
+            logTranscriptDrop(sessionId, userData, 'interrupt_echo', cleanedTranscript.length);
             userData.wasInterrupted = false;
             return; // DROP - don't process as user speech
           }

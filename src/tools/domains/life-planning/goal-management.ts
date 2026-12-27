@@ -82,7 +82,7 @@ const goals = new Map<string, Goal>();
 const portfolios = new Map<string, LifePortfolio>();
 const hydratedUsers = new Set<string>();
 
-async function hydrateUserGoals(userId: string): Promise<Goal[]> {
+export async function hydrateUserGoals(userId: string): Promise<Goal[]> {
   await hydrateUserGoalCache(userId, goals, portfolios, hydratedUsers);
   return getUserGoals(userId);
 }

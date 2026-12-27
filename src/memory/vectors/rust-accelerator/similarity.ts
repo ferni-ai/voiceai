@@ -3,40 +3,14 @@
  * @module memory/vectors/rust-accelerator/similarity
  */
 
+import { cosineSimilarity } from '../../domain/vector-similarity.js';
 import { loadRustPerf, NativeRustAcceleratorUnavailableError } from './core.js';
 import type { EmbeddingVector } from './types.js';
 
-// COSINE SIMILARITY (JS is faster for single operations - NOT a fallback)
+// COSINE SIMILARITY: one pure copy in memory/domain (JS beats NAPI for a single pair)
 // ============================================================================
 
-/** Vector type for cosine similarity - accepts both number[] and Float32Array */
-
-/**
- * Compute cosine similarity between two vectors.
- * Uses pure JS - V8 is highly optimized for this pattern.
- * Accepts both number[] and Float32Array for maximum compatibility.
- *
- * NOTE: This is intentionally JS, not a fallback. NAPI overhead
- * makes Rust slower for single operations.
- */
-export function cosineSimilarity(a: EmbeddingVector, b: EmbeddingVector): number {
-  if (a.length !== b.length || a.length === 0) {
-    return 0;
-  }
-
-  let dot = 0;
-  let normA = 0;
-  let normB = 0;
-
-  for (let i = 0; i < a.length; i++) {
-    dot += a[i] * b[i];
-    normA += a[i] * a[i];
-    normB += b[i] * b[i];
-  }
-
-  const denominator = Math.sqrt(normA) * Math.sqrt(normB);
-  return denominator === 0 ? 0 : dot / denominator;
-}
+export { cosineSimilarity };
 
 /**
  * Batch cosine similarity - compare query against many candidates.
@@ -45,7 +19,6 @@ export function cosineSimilarity(a: EmbeddingVector, b: EmbeddingVector): number
 export function batchCosineSimilarity(query: number[], candidates: number[][]): number[] {
   return candidates.map((candidate) => cosineSimilarity(query, candidate));
 }
-
 
 // ============================================================================
 // EUCLIDEAN DISTANCE (SIMD-optimized for batches)
@@ -113,7 +86,6 @@ export function batchEuclideanDistanceF32(
   }
   return perf.batchEuclideanDistanceF32(query, candidates, candidateCount);
 }
-
 
 // ============================================================================
 // TEXT SIMILARITY (Shingles - JS for single, Rust for batch)

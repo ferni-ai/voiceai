@@ -1,7 +1,7 @@
 /** RECALL_ASKED: a question about the caller's own life gets the nearest facts, uncut. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryRecall } from '../../../agents/multi-agent/memory-recall-hook.js';
-import { turnLimits } from '../asked-recall.js';
+import { asksWhatTheyTold, turnLimits } from '../asked-recall.js';
 import type { RetrievalEmbedder } from '../semantic-recall.js';
 
 const ON = { RECALL_ASKED: 'on' };
@@ -45,6 +45,31 @@ describe('turnLimits', () => {
     expect(turnLimits(asked, {}).match).toBeUndefined();
     expect(turnLimits(asked, ON).facts).toBeGreaterThan(turnLimits(asked, {}).facts);
   });
+});
+
+describe('asksWhatTheyTold', () => {
+  it.each([
+    'What sport did I play in school again?',
+    'what class did I sign up for',
+    "who's my teacher again",
+    'whats my favorite color',
+    'Guess what sport I played in school',
+    'okay Ferni, guess what I drive',
+    'do you remember what I’m allergic to',
+    "what's the name of my dog",
+    'did I tell you about the leak',
+    'am I allergic to anything',
+  ])('only they can have told: %s', (text) => expect(asksWhatTheyTold(text)).toBe(true));
+
+  it.each([
+    'what was that book for my trip',
+    'do you remember the recipe we talked about',
+    'how do I fix a flat tire',
+    'what do I need for that soup',
+    'do you remember what I should read next',
+    'I guess I know what my sister wants',
+    'my kiln cracked again',
+  ])('not: %s', (text) => expect(asksWhatTheyTold(text)).toBe(false));
 });
 
 describe('through the live recall hook', () => {
