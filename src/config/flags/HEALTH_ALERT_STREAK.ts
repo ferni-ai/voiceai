@@ -5,5 +5,6 @@ export const HEALTH_ALERT_STREAK = {
   default: 'off',
   owner: 'platform',
   kind: 'experiment',
-  expires: '2027-06-26',
+  expires: '2027-06-01',
+  issue: '#6345',
 } as const satisfies FlagSpec;
