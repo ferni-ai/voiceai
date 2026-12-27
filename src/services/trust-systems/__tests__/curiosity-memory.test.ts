@@ -31,8 +31,7 @@ describe('Curiosity Memory Service', () => {
         emotion: 'concern',
       });
 
-      expect(mentions.length).toBeGreaterThanOrEqual(0);
-      // The detector may or may not find "Sam" depending on implementation
+      expect(mentions).toContainEqual(expect.objectContaining({ type: 'person', name: 'Sam' }));
     });
 
     it('should detect place mentions', async () => {
@@ -56,7 +55,9 @@ describe('Curiosity Memory Service', () => {
         emotion: 'happy',
       });
 
-      expect(mentions.length).toBeGreaterThanOrEqual(0);
+      expect(mentions).toContainEqual(
+        expect.objectContaining({ type: 'event', name: "sister's wedding" })
+      );
     });
 
     it('should return empty array for neutral text', async () => {

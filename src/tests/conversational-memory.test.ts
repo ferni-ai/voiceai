@@ -129,7 +129,9 @@ describe('ConversationalMemoryEngine', () => {
       engine.recordAgentMessage('Let me explain the options.');
 
       const commitments = engine.getUnfulfilledCommitments();
-      expect(commitments.length).toBeGreaterThanOrEqual(0);
+      expect(commitments).toContainEqual(
+        expect.objectContaining({ who: 'agent', what: expect.stringMatching(/look into/i) })
+      );
     });
   });
 
