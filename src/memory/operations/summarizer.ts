@@ -11,6 +11,7 @@ import { embed } from '../embeddings.js';
 import { callMomentLine, callerTimeZoneFor } from './call-moment.js';
 import { followUpsRule } from './follow-up-wording.js';
 import { INSIDE_JOKES_PROMPT_TAIL, parseInsideJokes, summaryInsideJokes } from './inside-jokes.js';
+import { askSharedWords } from './shared-words.js';
 import * as caller from '../caller-assertions.js';
 
 // ============================================================================
@@ -31,6 +32,7 @@ export interface SummarizationOptions {
   llmCall?: (prompt: string) => Promise<string>;
   /** The caller's IANA zone (default: the one recorded for the session), for absolute dates. */
   timeZone?: string;
+  sharedWords?: boolean; // false: the bits are not kept, so don't ask (SHARED_WORDS)
 }
 
 // ============================================================================
@@ -362,9 +364,8 @@ Respond with ONLY valid JSON (no markdown, no explanation):
 ${INSIDE_JOKES_PROMPT_TAIL}`;
 
   try {
-    const response = await llmCall(prompt);
-
-    // Extract JSON from response
+    const asked = [llmCall(prompt), askSharedWords(turns, llmCall, opts)] as const;
+    const [response, words] = await Promise.all(asked);
     const jsonMatch = response.match(/\{[\s\S]*\}/);
     if (!jsonMatch) {
       getLogger().debug('LLM summary response did not contain JSON, falling back to extraction');
@@ -391,10 +392,9 @@ ${INSIDE_JOKES_PROMPT_TAIL}`;
       },
       turns
     );
-    // No bits: the summary is as before, with no insideJokes field
-    Object.assign(summary, summaryInsideJokes(parseInsideJokes(llmResult.insideJokes, turns)));
+    const jokes = parseInsideJokes(llmResult.insideJokes, turns);
+    Object.assign(summary, summaryInsideJokes([...jokes, ...words]));
 
-    // Generate embedding
     if (opts.generateEmbedding) {
       try {
         const embeddingText = [

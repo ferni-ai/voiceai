@@ -14,6 +14,7 @@ import type { CohortFlag } from './cohort-flags.js';
 export const COHORT_FLAG_NEEDS: Partial<Record<CohortFlag, CohortFlag[]>> = {
   RECALL_EPISODES: ['SEMANTIC_RECALL'],
   RECALL_VECTOR_INDEX: ['SEMANTIC_RECALL'],
+  SHARED_WORDS: ['INSIDE_JOKES', 'SEMANTIC_RECALL'], // shown by one, matched by the other
   WORLD_FACTS_IN_CALL: ['WORLD_MODEL_TEMPORAL'],
   FOLLOW_THROUGH_TEXTS: ['FOLLOW_THROUGH_IMPORT'], // texts send follow-ups the import wrote
   OUTREACH_PONDERED_NOTES: ['PONDERING'], // notes send what pondering wrote

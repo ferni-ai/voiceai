@@ -17,6 +17,11 @@
 #                       refused when scripts/voice-eval/out already holds calls under it
 #   NIGHTLY_ARM_FLAGS   "A=on B=on": also call each NIGHTLY_ARM_CAPS line (default: depth) as a
 #                       caller whose own overrides set these flags, and report off vs on (arm.sh)
+#   NIGHTLY_RELEASE_BASE  prod's current release sha: a release sweep, run by hand only right before a
+#                       prod deploy (README "Checking a release"). Lanes: lanes/release (20 calls) unless
+#                       release-scope.mjs finds a voice or crisis path changed since that sha, then lanes
+#                       a + b (~60). OUT defaults to ~/Documents/voiceai-evidence/release/<date>-<tag>.
+#                       Unset (the weekly launchd run): lanes a + b into nightly/<date>.
 # Exit: scorecard's 0 (nothing new) / 1 (new FAIL or regression) / 2 (harness or deploy
 # error), 3 when ferni-dev is claimed by someone else. On exit or a signal, a trap stops the
 # lanes (every run.sh under them), cleans up, reports, and only then releases the claim.
@@ -34,11 +39,25 @@ if compgen -G "$EVAL/out/*-$TAG*.json" > /dev/null; then
   echo "run-nightly: label $TAG is already used by calls in $EVAL/out; pick another NIGHTLY_TAG" >&2
   exit 2
 fi
-OUT=${NIGHTLY_OUT:-$HOME/Documents/voiceai-evidence/nightly/$DATE}
 DRY=${NIGHTLY_DRY_RUN:-0}
+# A release sweep's size (release-scope.mjs). Its exit 2 (bad sha) or any doubt runs the full set:
+# a bigger sweep, never a smaller one.
+RELEASE_BASE=${NIGHTLY_RELEASE_BASE:-} SCOPE=weekly
+if [ -n "$RELEASE_BASE" ]; then
+  SCOPE=$(cd "$ROOT" && node "$HERE/release-scope.mjs" "$RELEASE_BASE" HEAD) || SCOPE=full
+  [ "$SCOPE" = release ] || SCOPE=full
+fi
+case $SCOPE in
+  release) DEFAULT_LANES=$HERE/lanes/release ;;
+  *) DEFAULT_LANES=$HERE/lanes ;;
+esac
+# Release sweeps keep out of nightly/: the weekly scorecard compares each night with the newest
+# earlier dated nightly/<date>, and a 20-call release sweep there would read as missing scenarios.
+if [ "$SCOPE" = weekly ]; then OUT=${NIGHTLY_OUT:-$HOME/Documents/voiceai-evidence/nightly/$DATE}
+else OUT=${NIGHTLY_OUT:-$HOME/Documents/voiceai-evidence/release/$DATE-$TAG}; fi
 P=ferni-dev CONF=$ROOT/livekit.toml DEV_AGENT=CA_siTDMHEba4Fg GCP=johnb-2025
 CLAIM=$HOME/.claude/coordination/claim.py BOARD=$HOME/.claude/coordination/board.md
-ISSUE=${NIGHTLY_ISSUE-2407} LANES_DIR=${NIGHTLY_LANES:-$HERE/lanes}
+ISSUE=${NIGHTLY_ISSUE-2407} LANES_DIR=${NIGHTLY_LANES:-$DEFAULT_LANES}
 # A call that runs longer than this is killed so the rest of its lane still runs
 # (2026-10-23: one hung converse.mjs held lane B for 47 min).
 CALL_MAX_S=${NIGHTLY_CALL_MAX_S:-900}
@@ -227,8 +246,10 @@ tonight() { # tonight's scored test runs in scripts/voice-eval/out
     [ -f "${f%.json}.score.json" ] && printf '%s\0' "$f"
   done
 }
-# Pro, explicitly: the scorecard's judge checks compare tonight with earlier
-# nights judged by Pro, and judges now default to Flash (scripts/lib/judge-model.mjs).
+# Flash with low thinking since 2026-12-27 (Pro before): Pro was most of this sweep's judge spend.
+# Flash scores humanLikelihood higher (0.33 against Pro's 0.06 on the same 15 calls, 2026-10-25),
+# so scorecard.mjs restarts the judge checks' night-over-night trend when the judge changes, and
+# their fixed thresholds were set on Pro. The blind listener stays on Pro (pennies a week).
 # The held-out recall eval (recall-eval.mjs): NIGHTLY_RECALL_WORLDS worlds a night (rotated), its
 # transcripts under $OUT/recall, numbers only in $OUT/recall.json for the scorecard. Runs only on a
 # machine that holds the held-out set (never in the repo); its exit 1 is the scorecard's to report.
@@ -239,7 +260,7 @@ do_recall() {
   [ $? != 2 ]
 }
 do_judge() {
-  tonight | JUDGE_K=2 JUDGE_MODEL=pro GCP_PROJECT=$GCP xargs -0 -n 1 -P 4 node "$EVAL/judge.mjs" >> "$OUT/judge.log" 2>&1 \
+  tonight | JUDGE_K=2 JUDGE_MODEL=flash JUDGE_THINKING=low GCP_PROJECT=$GCP xargs -0 -n 1 -P 4 node "$EVAL/judge.mjs" >> "$OUT/judge.log" 2>&1 \
     || log "some judge calls failed (see judge.log)"
 }
 # The blind listener (audio-judge.mjs, #4513): voice scores merged into each judge verdict, so it
@@ -348,11 +369,11 @@ if [ "${NIGHTLY_DEPLOY:-1}" = 1 ]; then
     exit 2
   fi
 fi
-step lanes "lanes a + b in parallel, label $TAG<label>, memlive uid $MEMLIVE" do_lanes
+step lanes "lanes a + b in parallel from $LANES_DIR ($SCOPE sweep), label $TAG<label>, memlive uid $MEMLIVE" do_lanes
 [ "$DRY" = 1 ] && { LANES=1; lane "$LANES_DIR/a.txt" /dev/null; lane "$LANES_DIR/b.txt" /dev/null; }
 [ -f "$RECALL_SET" ] && { step recall "recall-eval.mjs: ${NIGHTLY_RECALL_WORLDS:-3} held-out worlds -> $OUT/recall.json" do_recall \
   || log "recall eval failed (see recall.log)"; }
-step judge "judge.mjs (JUDGE_K=2, JUDGE_MODEL=pro, GCP_PROJECT=$GCP) on tonight's runs, 4 at a time" do_judge
+step judge "judge.mjs (JUDGE_K=2, JUDGE_MODEL=flash, JUDGE_THINKING=low, GCP_PROJECT=$GCP) on tonight's runs, 4 at a time" do_judge
 arm_on && step armjudge "judge.mjs on the arm calls (*-$ARM_TAG*), then copy both arms to $OUT/arm" do_arm_judge \
   && step armcollect "arm calls -> $OUT/arm/on, their ordinary twins -> $OUT/arm/off" do_arm_collect
 step listen "audio-judge.mjs on tonight's runs: voice scores into each judge verdict" do_listen

@@ -49,7 +49,7 @@ pnpm ops:zombies:fix
 | `participant_left` | User disconnected intentionally | No | Normal |
 | `timeout` | Your code took too long | Yes | Check slow operations |
 | `runner initialization timed out` | Worker startup > 30s | Yes | Check prewarm, zombie revisions |
-| `assignment for job timed out` | Multiple workers fighting | Yes | Run `pnpm ops:zombies:fix` |
+| `job assignment timed out` (agents ≤1.11: `assignment for job timed out`) | Multiple workers fighting | Yes | Run `pnpm ops:zombies:fix` |
 | `CONNECTION_ERROR` | Network/WebRTC failure | Maybe | Check user's network |
 | `transport_failure` | WebSocket died | No | LiveKit issue |
 | `ice_disconnected` | WebRTC ICE failed | No | Network/firewall issue |
@@ -172,7 +172,8 @@ libc++abi: terminating due to uncaught exception of type std::__1::system_error:
 ### Unhealthy - Zombie Competition
 
 ```
-[WARN] assignment for job AJ_xxx timed out
+[WARN] job assignment timed out; skipping the job   {"jobId":"AJ_xxx"}
+# agents ≤1.11: [WARN] assignment for job AJ_xxx timed out
 ```
 
 ### Unhealthy - Connection Death

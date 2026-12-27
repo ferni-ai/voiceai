@@ -1,5 +1,5 @@
 diff --git a/dist/stt.cjs b/dist/stt.cjs
-index ecc10f4..c687183 100644
+index f9dd184..a7e16fe 100644
 --- a/dist/stt.cjs
 +++ b/dist/stt.cjs
 @@ -54,7 +54,11 @@ function mergeSTTOptions(base, override) {
@@ -38,17 +38,16 @@ index ecc10f4..c687183 100644
    #closingWs = false;
    #connectTimeout;
    constructor(sttInstance, opts, connOptions) {
-@@ -214,7 +225,17 @@ class SpeechStream extends import_agents.stt.SpeechStream {
+@@ -214,7 +225,16 @@ class SpeechStream extends import_agents.stt.SpeechStream {
        await Promise.all([sendPromise, recvPromise]);
        if (firstError !== void 0) throw firstError;
      } catch (error) {
--      this.#logger.error("Cartesia STT stream error", { error });
+-      this.#logger.error({ error }, "Cartesia STT stream error");
 +      // PATCHED(ferni): Cartesia drops the socket with 1006 ~300 s after the caller's last
 +      // words and the SDK reconnects; that expected idle close logs at warn, not error.
 +      if ((error == null ? void 0 : error.closeCode) === 1006) {
 +        this.#logger.warn({ error, closeCode: 1006, expectedIdleClose: true }, "Cartesia STT stream error");
 +      } else {
-+        // PATCHED(ferni): merge object first, or pino drops it and the line carries no error.
 +        this.#logger.error(
 +          { error, closeCode: error == null ? void 0 : error.closeCode },
 +          "Cartesia STT stream error"
@@ -57,7 +56,7 @@ index ecc10f4..c687183 100644
        throw error;
      } finally {
        abortController.abort();
-@@ -253,7 +274,9 @@ class SpeechStream extends import_agents.stt.SpeechStream {
+@@ -253,7 +273,9 @@ class SpeechStream extends import_agents.stt.SpeechStream {
            frames.push(...audioBstream.write(data.data));
          }
          for (const frame of frames) {
@@ -68,10 +67,10 @@ index ecc10f4..c687183 100644
            if (ws.readyState === import_ws.WebSocket.OPEN) {
              ws.send(frame.data);
            }
-@@ -349,12 +372,13 @@ class SpeechStream extends import_agents.stt.SpeechStream {
-           return;
-         }
-         this.#logger.warn(`Cartesia STT WebSocket closed: ${code} ${reason.toString()}`);
+@@ -353,12 +375,13 @@ class SpeechStream extends import_agents.stt.SpeechStream {
+           { code, "lk.pii.reason": reason.toString() },
+           "Cartesia STT WebSocket closed unexpectedly"
+         );
 -        settle(
 -          new import_agents.APIConnectionError({
 -            message: `Cartesia STT connection closed unexpectedly (code=${code})`,
@@ -88,7 +87,7 @@ index ecc10f4..c687183 100644
        });
        ws.on("error", (err) => {
          if (this.closed) {
-@@ -417,6 +441,8 @@ class SpeechStream extends import_agents.stt.SpeechStream {
+@@ -421,6 +444,8 @@ class SpeechStream extends import_agents.stt.SpeechStream {
            });
          this.#logger.debug("Cartesia STT END_OF_SPEECH");
          this.#currentTranscript = "";
@@ -97,7 +96,7 @@ index ecc10f4..c687183 100644
          if (this.#speechDuration > 0 && !this.queue.closed) {
            this.queue.put({
              type: import_agents.stt.SpeechEventType.RECOGNITION_USAGE,
-@@ -431,6 +457,22 @@ class SpeechStream extends import_agents.stt.SpeechStream {
+@@ -435,6 +460,22 @@ class SpeechStream extends import_agents.stt.SpeechStream {
          this.#logger.warn({ "lk.pii.data": data }, "received unexpected message from Cartesia STT");
      }
    }
@@ -120,7 +119,7 @@ index ecc10f4..c687183 100644
    #sendTranscriptEvent(eventType, transcript) {
      if (this.queue.closed) return;
      this.queue.put({
-@@ -440,8 +482,8 @@ class SpeechStream extends import_agents.stt.SpeechStream {
+@@ -444,8 +485,8 @@ class SpeechStream extends import_agents.stt.SpeechStream {
          {
            language: (0, import_agents.asLanguageCode)(this.#opts.language),
            text: transcript,
@@ -131,7 +130,7 @@ index ecc10f4..c687183 100644
            confidence: 0
          }
        ]
-@@ -453,6 +495,14 @@ class SpeechStream extends import_agents.stt.SpeechStream {
+@@ -457,6 +498,14 @@ class SpeechStream extends import_agents.stt.SpeechStream {
        sample_rate: this.#opts.sampleRate.toString(),
        encoding: import_models.AUDIO_ENCODING
      });
@@ -187,7 +186,7 @@ index 9fff59b..470d953 100644
  /**
   * Cartesia speech to text.
 diff --git a/dist/stt.js b/dist/stt.js
-index a64c27e..3a9a3a9 100644
+index 6d36e26..b06a676 100644
 --- a/dist/stt.js
 +++ b/dist/stt.js
 @@ -42,7 +42,11 @@ function mergeSTTOptions(base, override) {
@@ -229,17 +228,16 @@ index a64c27e..3a9a3a9 100644
    #closingWs = false;
    #connectTimeout;
    constructor(sttInstance, opts, connOptions) {
-@@ -202,7 +216,17 @@ class SpeechStream extends stt.SpeechStream {
+@@ -202,7 +216,16 @@ class SpeechStream extends stt.SpeechStream {
        await Promise.all([sendPromise, recvPromise]);
        if (firstError !== void 0) throw firstError;
      } catch (error) {
--      this.#logger.error("Cartesia STT stream error", { error });
+-      this.#logger.error({ error }, "Cartesia STT stream error");
 +      // PATCHED(ferni): Cartesia drops the socket with 1006 ~300 s after the caller's last
 +      // words and the SDK reconnects; that expected idle close logs at warn, not error.
 +      if ((error == null ? void 0 : error.closeCode) === 1006) {
 +        this.#logger.warn({ error, closeCode: 1006, expectedIdleClose: true }, "Cartesia STT stream error");
 +      } else {
-+        // PATCHED(ferni): merge object first, or pino drops it and the line carries no error.
 +        this.#logger.error(
 +          { error, closeCode: error == null ? void 0 : error.closeCode },
 +          "Cartesia STT stream error"
@@ -248,7 +246,7 @@ index a64c27e..3a9a3a9 100644
        throw error;
      } finally {
        abortController.abort();
-@@ -241,7 +265,9 @@ class SpeechStream extends stt.SpeechStream {
+@@ -241,7 +264,9 @@ class SpeechStream extends stt.SpeechStream {
            frames.push(...audioBstream.write(data.data));
          }
          for (const frame of frames) {
@@ -259,10 +257,10 @@ index a64c27e..3a9a3a9 100644
            if (ws.readyState === WebSocket.OPEN) {
              ws.send(frame.data);
            }
-@@ -337,12 +363,13 @@ class SpeechStream extends stt.SpeechStream {
-           return;
-         }
-         this.#logger.warn(`Cartesia STT WebSocket closed: ${code} ${reason.toString()}`);
+@@ -341,12 +366,13 @@ class SpeechStream extends stt.SpeechStream {
+           { code, "lk.pii.reason": reason.toString() },
+           "Cartesia STT WebSocket closed unexpectedly"
+         );
 -        settle(
 -          new APIConnectionError({
 -            message: `Cartesia STT connection closed unexpectedly (code=${code})`,
@@ -279,7 +277,7 @@ index a64c27e..3a9a3a9 100644
        });
        ws.on("error", (err) => {
          if (this.closed) {
-@@ -405,6 +432,8 @@ class SpeechStream extends stt.SpeechStream {
+@@ -409,6 +435,8 @@ class SpeechStream extends stt.SpeechStream {
            });
          this.#logger.debug("Cartesia STT END_OF_SPEECH");
          this.#currentTranscript = "";
@@ -288,7 +286,7 @@ index a64c27e..3a9a3a9 100644
          if (this.#speechDuration > 0 && !this.queue.closed) {
            this.queue.put({
              type: stt.SpeechEventType.RECOGNITION_USAGE,
-@@ -419,6 +448,23 @@ class SpeechStream extends stt.SpeechStream {
+@@ -423,6 +451,23 @@ class SpeechStream extends stt.SpeechStream {
          this.#logger.warn({ "lk.pii.data": data }, "received unexpected message from Cartesia STT");
      }
    }
@@ -312,7 +310,7 @@ index a64c27e..3a9a3a9 100644
    #sendTranscriptEvent(eventType, transcript) {
      if (this.queue.closed) return;
      this.queue.put({
-@@ -428,8 +474,8 @@ class SpeechStream extends stt.SpeechStream {
+@@ -432,8 +477,8 @@ class SpeechStream extends stt.SpeechStream {
          {
            language: asLanguageCode(this.#opts.language),
            text: transcript,
@@ -323,7 +321,7 @@ index a64c27e..3a9a3a9 100644
            confidence: 0
          }
        ]
-@@ -441,6 +487,14 @@ class SpeechStream extends stt.SpeechStream {
+@@ -445,6 +490,14 @@ class SpeechStream extends stt.SpeechStream {
        sample_rate: this.#opts.sampleRate.toString(),
        encoding: AUDIO_ENCODING
      });

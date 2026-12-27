@@ -25,6 +25,15 @@ describe('suitesFor', () => {
     expect(suitesFor(['src/agents/safety/crisis-guard.ts'])).toEqual(['crisis_classifier']);
   });
 
+  it('leaves the crisis suite to the merge queue on a pull request, and only there', () => {
+    const files = ['src/services/safety/crisis-classifier.ts', 'src/memory/vectors/embeddings.ts'];
+    expect(suitesFor(files, 'pull_request')).toEqual(['semantic_recall']);
+    expect(suitesFor(['*'], 'pull_request')).toEqual(['semantic_recall', 'tool_retrieval']);
+    for (const event of ['merge_group', 'push', 'schedule', 'workflow_dispatch', ''])
+      expect(suitesFor(files, event)).toEqual(['semantic_recall', 'crisis_classifier']);
+    expect(suitesFor(['*'], 'merge_group')).toEqual(SUITES);
+  });
+
   it('runs recall and tool retrieval for their own code', () => {
     expect(suitesFor(['src/memory/vectors/embeddings.ts'])).toEqual(['semantic_recall']);
     expect(suitesFor(['scripts/memory-eval/recall-cases.json'])).toEqual(['semantic_recall']);
@@ -79,5 +88,7 @@ describe('suites.mjs', () => {
       'crisis_classifier,tool_retrieval'
     );
     expect(run('README.md\n')).toBe('');
+    const pr = execFileSync('node', [cli, 'pull_request'], { input: '*\n', encoding: 'utf8' });
+    expect(pr.trim()).toBe('semantic_recall,tool_retrieval');
   });
 });

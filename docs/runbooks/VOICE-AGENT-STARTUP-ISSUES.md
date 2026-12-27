@@ -25,11 +25,12 @@ ferni voice e2e
 
 ## Common Issues
 
-### 1. "assignment for job timed out"
+### 1. "job assignment timed out" (agents ≤1.11: "assignment for job timed out")
 
 **Symptoms:**
 ```
-[WARN] assignment for job AJ_xxx timed out
+[WARN] job assignment timed out; skipping the job   {"jobId":"AJ_xxx"}
+# agents ≤1.11: [WARN] assignment for job AJ_xxx timed out
 ```
 
 **Root Cause:** Multiple workers receiving the same job (zombie revisions) OR prewarm not completing before entry.

@@ -1,5 +1,5 @@
 /**
- * The log lines our @livekit/agents patch adds (patches/@livekit__agents@1.11.1.patch)
+ * The log lines our @livekit/agents patch adds (patches/@livekit__agents@1.12.1.patch)
  * carry lengths, never the caller's words: a caller's words do not go into logs
  * outside a dev environment, and the SDK patch keeps no dev exception of its own.
  *
@@ -193,7 +193,13 @@ describe.each(TWINS)('agent_activity.%s: patch log lines carry lengths', (twin) 
     const final = 'which tulips bloom first along the fence by the shed';
     const rec = recordingLogger();
     const prototype = await load<{
-      AgentActivity: { prototype: { userTurnCompleted: Method; userTurnCompletedImpl: Method } };
+      AgentActivity: {
+        prototype: {
+          userTurnCompleted: Method;
+          userTurnCompletedImpl: Method;
+          cancelGuardrailEvaluations: Method;
+        };
+      };
     }>(twin, 'voice/agent_activity.js').then((m) => m.AgentActivity.prototype);
     const preemptiveHandle = { id: 'speech_pre', _cancel: vi.fn() };
     const a = {
@@ -219,6 +225,8 @@ describe.each(TWINS)('agent_activity.%s: patch log lines carry lengths', (twin) 
       scheduleSpeech: vi.fn(),
       generateReply: vi.fn(() => ({ id: 'speech_final' })),
       userTurnCompletedImpl: prototype.userTurnCompletedImpl,
+      // 1.12: userTurnCompleted cancels the turn's eager guardrail evaluations in its finally
+      cancelGuardrailEvaluations: prototype.cancelGuardrailEvaluations,
     };
     await prototype.userTurnCompleted.call(a, {
       newTranscript: final,
@@ -232,6 +240,7 @@ describe.each(TWINS)('agent_activity.%s: patch log lines carry lengths', (twin) 
       sameChatCtx: true,
       sameTools: true,
       sameToolChoice: true,
+      noSteer: true, // 1.12: no steering tool calls or tool choice on this turn
       preflight_len: preflight.length,
       final_len: final.length,
     });
@@ -243,6 +252,7 @@ describe.each(TWINS)('agent_activity.%s: patch log lines carry lengths', (twin) 
         'sameChatCtx',
         'sameTools',
         'sameToolChoice',
+        'noSteer',
         'leadMs',
         'preflight_len',
         'final_len',
