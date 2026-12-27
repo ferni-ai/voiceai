@@ -13,6 +13,8 @@
 export const COGNITION_COHORT_FLAGS = [
   // Read on each turn's request, never at boot (agents/personas/fast-lane-style-brief.ts).
   'FAST_LANE_KEEP_STYLE',
+  // Read on each turn's request, never at boot (fast-lane.ts, fast-lane-compact-reminder.ts).
+  'CASUAL_DEPTH',
   // Read on each turn's request, never at boot (agents/personas/fast-lane-compact-reminder.ts).
   'TOLD_NOTE_SURVIVES_COMPACT',
   // Read on each reply's told record, never at boot (agents/personas/self-story.ts).
