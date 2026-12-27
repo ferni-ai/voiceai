@@ -1,0 +1,13 @@
+{
+  "_description": "Output of the JS spatial roundtable mixer (src/agents/multi-agent/spatial-roundtable-audio.ts) on integer input: mono[n] = ((n * 997) % 28001) - 14000, n counting across the frames of one case on one fresh mixer. fnv1a64 is FNV-1a 64 over the interleaved stereo i16 samples, little-endian. rust-spatial-roundtable-dsp.test.ts recomputes it from the JS mixer; spatial_dsp.rs checks the Rust spatializer against it.",
+  "sampleRate": 24000,
+  "frameSamples": 480,
+  "cases": [
+    { "azimuthDeg": 42, "headYawDeg": 0, "frames": 2, "fnv1a64": "1f178b97d677741b" },
+    { "azimuthDeg": -26, "headYawDeg": 0, "frames": 2, "fnv1a64": "eaad01d51526069c" },
+    { "azimuthDeg": 14, "headYawDeg": -30, "frames": 2, "fnv1a64": "d21072ed29707583" },
+    { "azimuthDeg": 0, "headYawDeg": 0, "frames": 1, "fnv1a64": "feb4b3564523a601" },
+    { "azimuthDeg": -90, "headYawDeg": 10, "frames": 2, "fnv1a64": "637c0da801941d79" },
+    { "azimuthDeg": 80, "headYawDeg": -40, "frames": 1, "fnv1a64": "0eddcd527534d369" }
+  ]
+}

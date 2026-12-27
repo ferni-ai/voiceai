@@ -3,9 +3,10 @@
  * - v33: Ink-2 `frontier` turn profile (`start: 0.78`, `eagerEnd: 0.72`, `end: 0.48`) activated
  *        automatically under `SMART_TURN_VAD_EOT=on` + `PREEMPTIVE_SUBSECOND_BRIDGE=on`, and
  *        preserved (never clamped back to 0.35) by `multimodalEotInkProfile`.
- * - v34: Live WAV-calibrated consonant-ZCR floor-take (`140 ms` crisp consonant ZCR >= 0.055 at
- *        `rms >= -30 dBFS`, `>= 260 ms` voiced) cuts `"Wait, sorry..."` cleanly while surviving
- *        100% of live-measured backchannels (`Mm-hmm`, `Yeah`, `Uh-huh`, max ZCR 0.0273).
+ * - v34: Live WAV-calibrated true 16 kHz consonant-ZCR floor-take (`60 ms` crisp consonant
+ *        ZCR >= 0.14 at `rms >= -30 dBFS`, `>= 220 ms` voiced) cuts `"Wait, sorry..."` cleanly
+ *        while surviving 100% of live-measured backchannels (`Mm-hmm`, `Yeah`, `Uh-huh`, max
+ *        16 kHz ZCR 0.0819).
  * - v35: Sticky `"Oh man,"` example removed from playful directive + per-session opening-phrase
  *        deduplication prevents repeating `"Oh man,"` across consecutive turns.
  */
@@ -67,8 +68,9 @@ describe('Frontier v33–v35 — Ink-2 Frontier Profile, WAV-Calibrated Barge-In
     const tracker = createFastYieldAcousticTracker();
     const tuning = { bargeInMinSpeechMs: 420, route: 'web' };
 
-    // Live-measured backchannels (t2 Mm-hmm, t3 Yeah, t7 Uh-huh): loud (-13 dB) but low ZCR (<= 0.0273)
-    for (const peakZcr of [0.0273, 0.0252, 0.0217]) {
+    // Live-measured backchannels (t2 Mm-hmm, t3 Yeah, t7 Uh-huh): loud (-13.5 dB) but low true
+    // 16 kHz ZCR (<= 0.0819; 3x the legacy 48 kHz-normalized <= 0.0273 scale fixed in #5807)
+    for (const peakZcr of [0.0819, 0.0756, 0.0651]) {
       tracker.reset();
       for (let t = 20; t <= 500; t += 20) {
         const v = tracker.observeSpeech(20, tuning, { rmsDb: -13.5, zcr: peakZcr });
@@ -76,23 +78,24 @@ describe('Frontier v33–v35 — Ink-2 Frontier Profile, WAV-Calibrated Barge-In
       }
     }
 
-    // Live-measured t5 interrupt ("Wait, sorry..." — crisp W/t/s/r consonants interspersed with vowels)
+    // Live-measured t5 interrupt ("Wait, sorry..." — crisp W/t/s/r consonants interspersed with
+    // vowels, expressed on the true 16 kHz ZCR scale returned by frameZcr since #5807)
     tracker.reset();
     const t5Frames = [
-      { rmsDb: -28.4, zcr: 0.1638 },
-      { rmsDb: -14.7, zcr: 0.1138 },
-      { rmsDb: -14.7, zcr: 0.1138 },
-      { rmsDb: -13.3, zcr: 0.0142 },
-      { rmsDb: -14.8, zcr: 0.0169 },
-      { rmsDb: -25.5, zcr: 0.0917 },
-      { rmsDb: -25.5, zcr: 0.0917 },
-      { rmsDb: -14.8, zcr: 0.0692 },
-      { rmsDb: -14.8, zcr: 0.0692 },
-      { rmsDb: -13.8, zcr: 0.0108 },
-      { rmsDb: -13.0, zcr: 0.0108 },
-      { rmsDb: -17.5, zcr: 0.0379 },
-      { rmsDb: -18.9, zcr: 0.1036 },
-      { rmsDb: -21.2, zcr: 0.3607 },
+      { rmsDb: -28.4, zcr: 0.4914 },
+      { rmsDb: -14.7, zcr: 0.3414 },
+      { rmsDb: -14.7, zcr: 0.3414 },
+      { rmsDb: -13.3, zcr: 0.0426 },
+      { rmsDb: -14.8, zcr: 0.0507 },
+      { rmsDb: -25.5, zcr: 0.2751 },
+      { rmsDb: -25.5, zcr: 0.2751 },
+      { rmsDb: -14.8, zcr: 0.2076 },
+      { rmsDb: -14.8, zcr: 0.2076 },
+      { rmsDb: -13.8, zcr: 0.0324 },
+      { rmsDb: -13.0, zcr: 0.0324 },
+      { rmsDb: -17.5, zcr: 0.1137 },
+      { rmsDb: -18.9, zcr: 0.3108 },
+      { rmsDb: -21.2, zcr: 0.5 },
     ];
     let yieldedAtMs: number | null = null;
     for (let i = 0; i < t5Frames.length; i++) {

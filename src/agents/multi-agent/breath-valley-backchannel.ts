@@ -30,11 +30,14 @@ const BREATH_VALLEY_LIMITS = {
   valleyMaxSilenceMs: 320,
   cooldownMs: 7500,
   tokenDedupeMs: 60_000,
+  tokenDedupeV2Ms: 90_000,
   resumeAbortGuardMs: 45,
   postFireAbortGuardMs: 320,
   vapShiftBlockProb: 0.65,
   maxEnergyTrendDbPerS: -1.5,
 } as const;
+
+export type BreathValleyValence = 'neutral' | 'warm' | 'heavy';
 
 const PERSONA_VALLEY_TOKENS: Readonly<Record<string, readonly string[]>> = {
   ferni: ['Mm', 'Mhm', 'Yeah', 'Right'],
@@ -46,6 +49,58 @@ const PERSONA_VALLEY_TOKENS: Readonly<Record<string, readonly string[]>> = {
 };
 
 const DEFAULT_TOKENS: readonly string[] = ['Mm', 'Mhm', 'Yeah', 'Right'];
+
+/**
+ * Valence-gated, clip-cache-verified pools (LIVING_BACKCHANNEL_V2=on).
+ * - neutral: natural everyday listening (no 'Aw'/'Aww' on neutral logistics)
+ * - warm: tender/sharing moments where 'Aw' or 'I hear you' fits
+ * - heavy: solemn/distressed moments (quiet empathetic clips only)
+ */
+const PERSONA_VALLEY_TOKENS_V2: Readonly<
+  Record<string, Readonly<Record<BreathValleyValence, readonly string[]>>>
+> = {
+  ferni: {
+    neutral: ['Mm', 'Mhm', 'Mm-hmm', 'Yeah', 'Right'],
+    warm: ['Mm', 'Mhm', 'Aw', 'I hear you'],
+    heavy: ['Mm', 'Mhm', 'Mm-hmm', 'I hear you'],
+  },
+  'maya-santos': {
+    neutral: ['Mhm', 'Mm', 'Okay', 'Mm-hmm', 'Yeah'],
+    warm: ['Mhm', 'Aw', 'I hear you', 'Mm'],
+    heavy: ['Mm', 'Mhm', 'I hear you', 'Mm-hmm'],
+  },
+  'alex-chen': {
+    neutral: ['Mm', 'Got it', 'I see', 'Right', 'Okay'],
+    warm: ['Mm', 'I see', 'Mhm', 'Okay'],
+    heavy: ['Mm', 'Mhm', 'I see'],
+  },
+  'jordan-taylor': {
+    neutral: ['Uh-huh', 'Mhm', 'Yeah', 'Mm-hmm', 'Oh'],
+    warm: ['Mhm', 'Aw', 'Mm', 'Uh-huh'],
+    heavy: ['Mm', 'Mhm', 'Mm-hmm'],
+  },
+  'peter-john': {
+    neutral: ['Mm', 'Okay', 'Right', 'Interesting', 'Mhm'],
+    warm: ['Mm', 'Mhm', 'Okay', 'Aw'],
+    heavy: ['Mm', 'Mhm', 'Mm-hmm'],
+  },
+  'nayan-patel': {
+    neutral: ['Mm', 'I see', 'Yes', 'Indeed', 'Ah'],
+    warm: ['Mm', 'Ah', 'I see', 'Mhm'],
+    heavy: ['Mm', 'Ah', 'I see', 'Mhm'],
+  },
+};
+
+function shuffleTokens(tokens: readonly string[], rng: () => number): string[] {
+  const out = [...tokens];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    const tmp = out[i]!;
+    out[i] = out[j]!;
+    out[j] = tmp;
+  }
+  return out;
+}
 
 export interface BreathValleyDecision {
   readonly action: 'fire' | 'abort_resumed' | 'skip';
@@ -66,18 +121,34 @@ export interface BreathValleyMetrics {
  */
 export class BreathValleyBackchannelArbiter {
   private readonly personaId: string;
+  private readonly env?: Env;
+  private readonly rng: () => number;
+  private readonly valenceOf?: () => BreathValleyValence;
   private lastFiredAtMs = -Infinity;
   private pendingArmedAtMs: number | null = null;
   private pendingToken: string | null = null;
   private pendingValleyMs = 0;
   private postFireAbortPending = false;
+  private lastCommittedToken: string | null = null;
   private readonly recentTokenAt = new Map<string, number>();
+  private readonly shuffledBags = new Map<string, string[]>();
   private firedCount = 0;
   private abortedOnResumeCount = 0;
   private lastOffsetMs: number | null = null;
 
-  constructor(personaId = 'ferni') {
+  /** `valenceOf`: the call's valence, read only when a V2 token is picked (frontier-v5-frame-hub.ts). */
+  constructor(
+    personaId = 'ferni',
+    opts?: {
+      readonly env?: Env;
+      readonly rng?: () => number;
+      readonly valenceOf?: () => BreathValleyValence;
+    }
+  ) {
     this.personaId = personaId;
+    this.env = opts?.env;
+    this.rng = opts?.rng ?? Math.random;
+    this.valenceOf = opts?.valenceOf;
   }
 
   private checkPostFireAbort(
@@ -138,6 +209,7 @@ export class BreathValleyBackchannelArbiter {
       const offsetMs = Math.round(silenceMs);
       this.lastFiredAtMs = nowMs;
       this.postFireAbortPending = true;
+      this.lastCommittedToken = token;
       this.recentTokenAt.set(token, nowMs);
       this.firedCount += 1;
       this.lastOffsetMs = offsetMs;
@@ -160,8 +232,9 @@ export class BreathValleyBackchannelArbiter {
     readonly nowMs: number;
     readonly agentSpeaking: boolean;
     readonly vapEndProb?: number;
+    readonly valence?: BreathValleyValence;
   }): BreathValleyDecision {
-    const { report, nowMs, agentSpeaking, vapEndProb = 0 } = params;
+    const { report, nowMs, agentSpeaking, vapEndProb = 0, valence } = params;
     if (agentSpeaking) {
       this.clearPending();
       this.postFireAbortPending = false;
@@ -204,7 +277,7 @@ export class BreathValleyBackchannelArbiter {
       return { action: 'skip', token: null, valleyOffsetMs: null, reason: 'no_prosodic_dip' };
     }
 
-    const token = this.pickFreshToken(nowMs);
+    const token = this.pickFreshToken(nowMs, () => valence ?? this.valenceOf?.() ?? 'neutral');
     if (!token) {
       return { action: 'skip', token: null, valleyOffsetMs: null, reason: 'all_tokens_recent' };
     }
@@ -219,18 +292,41 @@ export class BreathValleyBackchannelArbiter {
     };
   }
 
-  private pickFreshToken(nowMs: number): string | null {
-    const pool = PERSONA_VALLEY_TOKENS[this.personaId] ?? DEFAULT_TOKENS;
-    for (const token of pool) {
-      const last = this.recentTokenAt.get(token) ?? -Infinity;
-      if (nowMs - last >= BREATH_VALLEY_LIMITS.tokenDedupeMs) {
-        return token;
+  private pickFreshToken(nowMs: number, valenceOf: () => BreathValleyValence): string | null {
+    if (!flagOn('LIVING_BACKCHANNEL_V2', this.env ?? process.env)) {
+      const pool = PERSONA_VALLEY_TOKENS[this.personaId] ?? DEFAULT_TOKENS;
+      for (const token of pool) {
+        const last = this.recentTokenAt.get(token) ?? -Infinity;
+        if (nowMs - last >= BREATH_VALLEY_LIMITS.tokenDedupeMs) {
+          return token;
+        }
+      }
+      return null;
+    }
+
+    const personaPools = PERSONA_VALLEY_TOKENS_V2[this.personaId] ?? PERSONA_VALLEY_TOKENS_V2.ferni;
+    const valence = valenceOf();
+    const pool = personaPools[valence];
+    const bagKey = `${this.personaId}:${valence}`;
+    let bag = this.shuffledBags.get(bagKey);
+    if (!bag || bag.length === 0) {
+      bag = shuffleTokens(pool, this.rng);
+      this.shuffledBags.set(bagKey, bag);
+    }
+    for (let i = bag.length - 1; i >= 0; i--) {
+      const candidate = bag[i]!;
+      if (candidate === this.lastCommittedToken && pool.length > 1) continue;
+      const last = this.recentTokenAt.get(candidate) ?? -Infinity;
+      if (nowMs - last >= BREATH_VALLEY_LIMITS.tokenDedupeV2Ms) {
+        bag.splice(i, 1);
+        return candidate;
       }
     }
     return null;
   }
 
-  private clearPending(): void {
+  /** Drop a token armed but not yet fired. The cooldown and the recent-token memory stay. */
+  clearPending(): void {
     this.pendingArmedAtMs = null;
     this.pendingToken = null;
     this.pendingValleyMs = 0;
@@ -247,6 +343,8 @@ export class BreathValleyBackchannelArbiter {
   reset(): void {
     this.clearPending();
     this.lastFiredAtMs = -Infinity;
+    this.lastCommittedToken = null;
     this.recentTokenAt.clear();
+    this.shuffledBags.clear();
   }
 }

@@ -20,7 +20,16 @@
 
 import type { voice } from '@livekit/agents';
 import { flagOn, type Env } from '../../config/env-flag.js';
-import { directRustWebRtcOutputOn, flushDirectWebRtcSource } from './direct-rust-webrtc-output.js';
+import type { DeliveredBoundaryLedger } from '../../speech/turn-taking/index.js';
+import {
+  commitHardFlushBoundary,
+  directRustWebRtcOutputOn,
+  flushDirectWebRtcSource,
+  flushDirectWebRtcSourceWithReceipt,
+  type DirectWebRtcFlushReceipt,
+  type HardFlushBoundaryCommitParams,
+  type HardFlushBoundaryCommitResult,
+} from './direct-rust-webrtc-output.js';
 
 /** Whether sub-second full-duplex hardware queue drain + cue fast-path is active (off by default). */
 export function duplexFastYieldOn(env: Env = process.env): boolean {
@@ -77,16 +86,97 @@ function findChainAudioSource(start: ChainNode | null): ClearableAudioSource | u
   return undefined;
 }
 
+export interface HardFlushBoundaryContext {
+  readonly ledger?: DeliveredBoundaryLedger;
+  readonly replyId?: string;
+  readonly emittedPlaybackMs?: number;
+  readonly sessionId?: string;
+  readonly onBoundaryCommitted?: (result: HardFlushBoundaryCommitResult) => void;
+}
+
+function readPrePauseQueuedMs(audioSource: ClearableAudioSource | undefined): number {
+  const q = audioSource?.queuedDuration;
+  return typeof q === 'number' && Number.isFinite(q) && q > 0 ? q : 0;
+}
+
+function buildCommitParams(
+  audioSource: ClearableAudioSource | undefined,
+  boundary: HardFlushBoundaryContext,
+  env: Env,
+  preFlushQueuedMs?: number
+): HardFlushBoundaryCommitParams {
+  return {
+    audioSource,
+    ledger: boundary.ledger,
+    replyId: boundary.replyId,
+    emittedPlaybackMs: boundary.emittedPlaybackMs,
+    preFlushQueuedMs,
+    sessionId: boundary.sessionId,
+    env,
+  };
+}
+
 function clearAudioSourceFallback(
   audioSource: ClearableAudioSource | undefined,
-  env: Env
+  env: Env,
+  boundary?: HardFlushBoundaryContext
 ): 'source_clear_queue' | 'none' {
-  if (flushDirectWebRtcSource(audioSource, env)) return 'source_clear_queue';
+  if (boundary) {
+    const result = commitHardFlushBoundary(buildCommitParams(audioSource, boundary, env));
+    if (result.flushed) {
+      boundary.onBoundaryCommitted?.(result);
+      return 'source_clear_queue';
+    }
+  } else {
+    const receipt: DirectWebRtcFlushReceipt = flushDirectWebRtcSourceWithReceipt(audioSource, env);
+    if (receipt.flushed) return 'source_clear_queue';
+  }
   if (audioSource?.clearQueue && (audioSource.queuedDuration ?? 1) > 0) {
     audioSource.clearQueue();
     return 'source_clear_queue';
   }
   return 'none';
+}
+
+function flushDownstreamOnDropCut(
+  downstreamSource: ClearableAudioSource | undefined,
+  preFlushQueuedMs: number,
+  env: Env,
+  boundary?: HardFlushBoundaryContext
+): void {
+  if (!boundary) {
+    flushDirectWebRtcSource(downstreamSource, env);
+    return;
+  }
+  const result = commitHardFlushBoundary(
+    buildCommitParams(downstreamSource, boundary, env, preFlushQueuedMs)
+  );
+  if (result.flushed) boundary.onBoundaryCommitted?.(result);
+}
+
+function pauseAndFlushResumeNode(params: {
+  readonly node: ChainNode;
+  readonly audioSource: ClearableAudioSource | undefined;
+  readonly dropCut: boolean;
+  readonly directOn: boolean;
+  readonly env: Env;
+  readonly boundary?: HardFlushBoundaryContext;
+}): void {
+  const { node, audioSource, dropCut, directOn, env, boundary } = params;
+  const downstreamSource = dropCut
+    ? (audioSource ?? findChainAudioSource(asChainNode(node.nextInChain)))
+    : undefined;
+  const preFlushQueuedMs = readPrePauseQueuedMs(downstreamSource);
+  pauseResumeBufferNode(node, dropCut);
+  if (dropCut && directOn) {
+    flushDownstreamOnDropCut(downstreamSource, preFlushQueuedMs, env, boundary);
+  } else if (
+    dropCut &&
+    downstreamSource?.clearQueue &&
+    (downstreamSource.queuedDuration ?? 0) > 0
+  ) {
+    downstreamSource.clearQueue();
+  }
 }
 
 /**
@@ -98,7 +188,8 @@ function clearAudioSourceFallback(
 export function drainOutputQueueBeforeClear(
   output: voice.AudioOutput | null | undefined,
   env: Env = process.env,
-  dropCut = false
+  dropCut = false,
+  boundary?: HardFlushBoundaryContext
 ): 'resume_buffer_pause' | 'source_clear_queue' | 'none' {
   const directOn = directRustWebRtcOutputOn(env);
   if (!output || (!duplexFastYieldOn(env) && !directOn)) return 'none';
@@ -106,13 +197,8 @@ export function drainOutputQueueBeforeClear(
   let audioSource: ClearableAudioSource | undefined;
   let node = asChainNode(output);
   while (node) {
-    if (pauseResumeBufferNode(node, dropCut)) {
-      if (dropCut && directOn) {
-        flushDirectWebRtcSource(
-          audioSource ?? findChainAudioSource(asChainNode(node.nextInChain)),
-          env
-        );
-      }
+    if (typeof node.pauseNow === 'function') {
+      pauseAndFlushResumeNode({ node, audioSource, dropCut, directOn, env, boundary });
       return 'resume_buffer_pause';
     }
     if (!audioSource && typeof node.audioSource?.clearQueue === 'function') {
@@ -121,7 +207,7 @@ export function drainOutputQueueBeforeClear(
     node = asChainNode(node.nextInChain);
   }
 
-  return clearAudioSourceFallback(audioSource, env);
+  return clearAudioSourceFallback(audioSource, env, boundary);
 }
 
 /**
@@ -150,20 +236,21 @@ export function fastYieldMinWords(
  */
 const SINGLE_BURST_CONFIRM_MS = 720;
 const ASSERTIVE_CONFIRM_MS = 220;
+const ASSERTIVE_MIN_VOICED_MS = 220;
 const ASSERTIVE_RMS_DB = -18;
-const ASSERTIVE_MIN_ZCR = 0.045;
-// v37 16 kHz WAV-calibrated consonant/fricative floor-take discrimination:
-// live backchannels (Mm-hmm/Yeah/Uh-huh) stay <= 20 ms above 0.08 ZCR, while real interrupts
-// ("Wait, sorry...") deliver 80 ms of 0.18-0.29 ZCR right in the first 80 ms.
+const ASSERTIVE_MIN_ZCR = 0.1;
+// v37/v51 true 16 kHz ZCR consonant/fricative floor-take discrimination:
+// live backchannels (Mm-hmm/Yeah/Uh-huh, <=600 Hz) stay < 0.09 ZCR, while real interrupts
+// ("Wait, sorry...") deliver >= 60 ms of 0.18-0.29 ZCR right in the onset.
 const CONSONANT_RMS_DB = -30;
-const CONSONANT_MIN_ZCR = 0.08;
+const CONSONANT_MIN_ZCR = 0.14;
 const CONSONANT_CONFIRM_MS = 60;
 const CONSONANT_MIN_VOICED_MS = 220;
-const FIRST_BURST_MIN_MS = 180;
+const FIRST_BURST_MIN_MS = 160;
 const MULTI_BURST_MIN_GAP_MS = 120;
 const MULTI_BURST_MAX_GAP_MS = 440;
-const SECOND_BURST_MIN_MS = 40;
-const MULTI_BURST_VOICED_MS = 360;
+const SECOND_BURST_MIN_MS = 10;
+const MULTI_BURST_VOICED_MS = 260;
 
 export interface FastYieldAcousticFeatures {
   readonly rmsDb?: number;
@@ -238,13 +325,15 @@ function buildSpeechVerdict(params: {
   } = params;
   const consonantFloorTake =
     consonantVoicedMs >= CONSONANT_CONFIRM_MS && totalVoicedMs >= CONSONANT_MIN_VOICED_MS;
-  if (assertiveVoicedMs >= ASSERTIVE_CONFIRM_MS || consonantFloorTake) {
+  const assertiveFloorTake =
+    assertiveVoicedMs >= ASSERTIVE_CONFIRM_MS && totalVoicedMs >= ASSERTIVE_MIN_VOICED_MS;
+  if (assertiveFloorTake || consonantFloorTake) {
     return {
       shouldYield: true,
       reason: 'assertive_floor_take',
       burstCount: Math.max(1, burstCount + 1),
       totalVoicedMs,
-      confirmMs: consonantFloorTake ? CONSONANT_MIN_VOICED_MS : ASSERTIVE_CONFIRM_MS,
+      confirmMs: consonantFloorTake ? CONSONANT_MIN_VOICED_MS : ASSERTIVE_MIN_VOICED_MS,
     };
   }
   if (

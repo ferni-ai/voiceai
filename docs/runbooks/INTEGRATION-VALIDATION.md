@@ -94,14 +94,14 @@ SPOTIFY_CLIENT_SECRET=your-spotify-client-secret
 ### Step 1: Start Dev Servers
 
 ```bash
-# Terminal 1: Token Server (port 3001)
-node token-server.js
+# Terminal 1: Voice agent
+pnpm dev
 
-# Terminal 2: UI Server (port 3002)
-PORT=3002 node ui-server.js
+# Terminal 2: UI/API Server (port 3002)
+pnpm ui-server
 
 # Terminal 3: Frontend (port 3004)
-cd apps/web && pnpm dev
+pnpm -C apps/web dev
 ```
 
 ### Step 2: Run Integration Tests
@@ -212,13 +212,8 @@ node -e "
 ### Step 1: Deploy
 
 ```bash
-# Deploy all services
-ferni deploy all
-
-# Or deploy specific service
-ferni deploy gce      # Voice agent
-ferni deploy ui       # UI backend
-ferni deploy frontend # Frontend
+# Voice agent: LiveKit Cloud (see docs/runbooks/deploy.md)
+# UI backend (Cloud Run) & Frontend (Firebase Hosting): deployed from main by GitHub Actions
 ```
 
 ### Step 2: Health Checks

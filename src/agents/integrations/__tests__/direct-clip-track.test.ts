@@ -1,5 +1,19 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AudioResampler, AudioSource } from '@livekit/rtc-node';
+
+/** The clip track's own log lines (other modules keep the real logger). */
+const logged = vi.hoisted(() => [] as Array<{ fields: unknown; msg: unknown }>);
+vi.mock('../../../utils/safe-logger.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../../utils/safe-logger.js')>();
+  return {
+    ...real,
+    createLogger: (bindings: Record<string, unknown>) => {
+      if (bindings.module !== 'DirectClipTrack') return real.createLogger(bindings);
+      const push = (fields: unknown, msg: unknown) => logged.push({ fields, msg });
+      return { debug: push, info: push, warn: push, error: push, child: () => real.safeLog() };
+    },
+  };
+});
 import {
   CANCEL_WINDOW_MS,
   clipFrames,
@@ -201,5 +215,138 @@ describe('one clip at a time, and taking one back', () => {
     await t.close();
     expect(cleaned).toBe(1);
     expect(t.play(clip(100), 1, 'Mm')).toBe(false);
+  });
+});
+
+describe('BACKCHANNEL_FADE_ON_RESUME: the caller resumes over an older clip', () => {
+  interface Internals {
+    frames: Int16Array[];
+    sent: number;
+    clipEndsAt: number;
+    current: { playedAt: number };
+  }
+  const inside = (t: DirectClipTrack) => t as unknown as Internals;
+  const faded = () => logged.filter((l) => l.msg === 'CLIP_FADED');
+  /** |sample| of frame f (negative counts from the end); NaN when it is missing, so a check fails. */
+  const level = (frames: Int16Array[], f: number, i: number) =>
+    Math.abs(frames.at(f)?.[i] ?? Number.NaN);
+
+  beforeEach(() => {
+    logged.length = 0;
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  /** A clip played `ms` ago on a track that was never started (nothing sent yet). */
+  async function lateClip(ms: number): Promise<DirectClipTrack> {
+    const t = new DirectClipTrack();
+    open.push(t);
+    t.play(clip(1000), 1, 'Mm-hmm');
+    await sleep(ms);
+    return t;
+  }
+
+  it('fades a clip 300 ms in (off: it plays on over the caller)', async () => {
+    vi.stubEnv('BACKCHANNEL_FADE_ON_RESUME', 'on');
+    const t = await lateClip(300);
+    expect(t.cancelIfFresh()).toBe(true);
+    const left = inside(t).frames;
+    expect(left).toHaveLength(2);
+    expect(level(left, 1, 479)).toBeLessThan(level(left, 0, 0));
+  });
+
+  it('on a live track: drops the queue, ramps to near silence and stops', async () => {
+    vi.stubEnv('BACKCHANNEL_FADE_ON_RESUME', 'on');
+    const { t, source } = track();
+    await sleep(200);
+    t.play(clip(1000), 1, 'Mm-hmm');
+    await sleep(300);
+    expect(source.queuedDuration).toBeGreaterThan(300);
+    expect(t.cancelIfFresh()).toBe(true);
+    expect(source.queuedDuration).toBeLessThan(30);
+    const left = inside(t).frames;
+    expect(left).toHaveLength(2); // the 20 ms ramp, nothing after it
+    expect(level(left, 1, 479)).toBeLessThan(200);
+    await sleep(100);
+    expect(t.playing).toBe(false);
+  }, 10_000);
+
+  it.each([['off'], [undefined]])('flag %s: keeps the late clip, as before', async (value) => {
+    if (value !== undefined) vi.stubEnv('BACKCHANNEL_FADE_ON_RESUME', value);
+    const t = await lateClip(300);
+    expect(t.cancelIfFresh()).toBe(false);
+    expect(inside(t).frames.length).toBeGreaterThan(50);
+    expect(faded()).toHaveLength(0);
+  });
+
+  it.each([['on'], ['off']])('flag %s: the first-200 ms cut still works, unlogged', (value) => {
+    vi.stubEnv('BACKCHANNEL_FADE_ON_RESUME', value);
+    const t = new DirectClipTrack();
+    open.push(t);
+    t.play(clip(500), 1, 'Mm-hmm');
+    expect(t.cancelIfFresh()).toBe(true);
+    expect(inside(t).frames).toHaveLength(2);
+    expect(faded()).toHaveLength(0);
+  });
+
+  it('logs one CLIP_FADED with only how far into the clip it was', async () => {
+    vi.stubEnv('BACKCHANNEL_FADE_ON_RESUME', 'on');
+    const t = await lateClip(300);
+    t.cancelIfFresh();
+    expect(faded()).toHaveLength(1);
+    const fields = (faded()[0]?.fields ?? {}) as Record<string, unknown>;
+    expect(Object.keys(fields)).toEqual(['msIntoClip']);
+    expect(Number.isInteger(fields.msIntoClip)).toBe(true);
+    expect(fields.msIntoClip).toBeGreaterThanOrEqual(250);
+    expect(fields.msIntoClip).toBeLessThan(1000);
+  });
+
+  describe('the clip end races the resume', () => {
+    /** A track whose clip is fully sent, played 300 ms ago, with `queuedMs` left to play. */
+    function endingClip(queuedMs: number): DirectClipTrack {
+      const source = {
+        queuedDuration: queuedMs,
+        clearQueue: () => undefined,
+        captureFrame: async () => undefined,
+        close: async () => undefined,
+      } as unknown as AudioSource;
+      const t = new DirectClipTrack(undefined, source);
+      open.push(t);
+      t.play(clip(500), 1, 'Mm-hmm');
+      const s = inside(t);
+      s.sent = s.frames.length;
+      s.clipEndsAt = queuedMs > 0 ? Date.now() + 1000 : Date.now() - 5;
+      s.current.playedAt = performance.now() - 300;
+      return t;
+    }
+
+    it('fades the last queued frame without throwing', () => {
+      vi.stubEnv('BACKCHANNEL_FADE_ON_RESUME', 'on');
+      const t = endingClip(10);
+      expect(() => t.cancelIfFresh()).not.toThrow();
+      const left = inside(t).frames;
+      expect(left.length).toBeGreaterThan(0);
+      expect(left.length).toBeLessThanOrEqual(2);
+      expect(level(left, -1, 479)).toBeLessThan(level(left, 0, 0));
+      expect(faded()).toHaveLength(1);
+    });
+
+    it('a second resume signal neither fades again nor logs again', () => {
+      vi.stubEnv('BACKCHANNEL_FADE_ON_RESUME', 'on');
+      const t = endingClip(10);
+      t.cancelIfFresh();
+      const after = inside(t).frames;
+      expect(t.cancelIfFresh()).toBe(false);
+      expect(inside(t).frames).toBe(after);
+      expect(faded()).toHaveLength(1);
+    });
+
+    it('a clip that already finished is left alone', () => {
+      vi.stubEnv('BACKCHANNEL_FADE_ON_RESUME', 'on');
+      const t = endingClip(0);
+      expect(t.cancelIfFresh()).toBe(false);
+      expect(faded()).toHaveLength(0);
+    });
   });
 });

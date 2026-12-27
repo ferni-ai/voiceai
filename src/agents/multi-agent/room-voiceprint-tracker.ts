@@ -1,5 +1,6 @@
 /** Single-Mic Multi-Speaker Voiceprint Attribution & Enrollment (`VOICEPRINT_ROOM_ATTRIBUTION`). */
 
+import { setImmediate } from 'node:timers';
 import { flagOn, type Env } from '../../config/env-flag.js';
 // eslint-disable-next-line no-restricted-imports -- ESM NodeNext has no path aliases
 import {
@@ -8,16 +9,22 @@ import {
   type SpeakerEmbedding,
 } from '../../services/voice-memory-enhanced.js';
 // eslint-disable-next-line no-restricted-imports -- ESM NodeNext has no path aliases
+import { checkSpeakerModelConfig } from '../../services/voice/speaker-embedding-worker.js';
+// eslint-disable-next-line no-restricted-imports -- ESM NodeNext has no path aliases
 import { identifyHouseholdSpeaker } from '../../services/voice/voice-household.js';
 import { registerRoomVoiceprintEnroller } from '../../tools/registry/index.js';
+import { agentAudible } from '../../utils/playing-through.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { setSessionActiveSpeakerCue } from './frontier-voice-runtime.js';
 import {
   formatRoomSpeakerCue,
   readRingWindow,
+  overlapStepDue,
   stepThrottledOverlap,
   tryCreateNativeMultiSpeakerTracker,
+  tryCreateNativeMultiSpeakerTrackerAsync,
   type MultiSpeakerOverlapTracker,
+  type OverlapStepResult,
 } from './multi-speaker-overlap-bridge.js';
 import { loadPersistedHouseholdGallery, persistEnrolledVoiceprint } from './voiceprint-sync.js';
 
@@ -27,6 +34,18 @@ const RING_SAMPLES = SAMPLE_RATE * 4;
 const MIN_EMBED_SAMPLES = SAMPLE_RATE;
 const GALLERY_MATCH_THRESHOLD = 0.65;
 const IDENTIFY_COOLDOWN_MS = 2500;
+/** Ferni's echo can trail his playout on the mic; keep that tail out too. */
+const AGENT_TAIL_MS = 300;
+/** Steps in a row that must hear a second voice before the room cue is set. */
+const ROOM_CUE_CONFIRM_STEPS = 2;
+/** Unvoiced audio this long ends a voice segment: whoever speaks next is a new voice. */
+const SEGMENT_GAP_MS = 300;
+const UNRECOGNIZED_GUEST = {
+  label: 'Guest',
+  isOwner: false,
+  confidence: 0.7,
+  source: 'unrecognized_guest',
+} as const;
 
 interface EnrolledVoiceprint {
   readonly name: string;
@@ -48,14 +67,27 @@ interface TrackerState {
   readonly ring: Float32Array;
   writePos: number;
   filled: number;
+  /** Samples ever written to the ring; with segmentStart, how much audio the current voice has. */
+  written: number;
+  segmentStart: number;
+  /** Bumped when a new voice segment starts; a match from an older segment is not this voice's. */
+  segmentId: number;
+  /** Segment in which activeSpeaker was set. */
+  speakerSegmentId: number;
+  unvoicedMs: number;
   readonly gallery: EnrolledVoiceprint[];
-  readonly overlapTracker: MultiSpeakerOverlapTracker | null;
+  overlapTracker: MultiSpeakerOverlapTracker | null;
   activeSpeaker: ActiveRoomSpeaker | null;
   secondaryStreakMs: number;
   primaryStreakMs: number;
   lastIdentifyAt: number;
   lastOverlapAt: number;
+  lastLoggedSpeakerCount: number;
   identifying: boolean;
+  agentHeardAt: number;
+  stepPending: boolean;
+  roomCueStreak: number;
+  roomCueShown: boolean;
 }
 
 const trackersBySessionId = new Map<string, TrackerState>();
@@ -64,9 +96,22 @@ const sessionIdBySessionObj = new WeakMap<object, string>();
 const readRecentAudio = (state: TrackerState, maxSamples = RING_SAMPLES): Float32Array =>
   readRingWindow(state.ring, state.writePos, state.filled, maxSamples);
 
+function showSpeakerCue(state: TrackerState): void {
+  const speaker = state.activeSpeaker;
+  setSessionActiveSpeakerCue(state.sessionId, speaker ? formatRoomSpeakerCue(speaker) : null);
+}
+
+/** Attribute the current segment's voice to `speaker`. */
 function updateSpeakerCue(state: TrackerState, speaker: ActiveRoomSpeaker | null): void {
   state.activeSpeaker = speaker;
-  setSessionActiveSpeakerCue(state.sessionId, speaker ? formatRoomSpeakerCue(speaker) : null);
+  state.speakerSegmentId = state.segmentId;
+  showSpeakerCue(state);
+}
+
+/** A new voice segment starts at ring position `at`: only audio from there is this voice's. */
+function startSegment(state: TrackerState, at: number): void {
+  state.segmentStart = at;
+  state.segmentId += 1;
 }
 
 /** Install a single-mic voiceprint tracker for a live call. Returns detach or null when off. */
@@ -74,26 +119,55 @@ export function installRoomVoiceprintTracker(
   session: object,
   sessionId: string,
   userId?: string,
-  env: Env = process.env
+  env: Env = process.env,
+  overlapTracker?: MultiSpeakerOverlapTracker | null
 ): (() => void) | null {
   if (!flagOn('VOICEPRINT_ROOM_ATTRIBUTION', env)) return null;
+  const initialOverlapTracker =
+    overlapTracker !== undefined
+      ? overlapTracker
+      : tryCreateNativeMultiSpeakerTracker(undefined, env);
   const state: TrackerState = {
     sessionId,
     userId,
     ring: new Float32Array(RING_SAMPLES),
     writePos: 0,
     filled: 0,
+    written: 0,
+    segmentStart: 0,
+    segmentId: 0,
+    speakerSegmentId: 0,
+    unvoicedMs: 0,
     gallery: [],
-    overlapTracker: tryCreateNativeMultiSpeakerTracker(),
+    overlapTracker: initialOverlapTracker,
     activeSpeaker: null,
     secondaryStreakMs: 0,
     primaryStreakMs: 0,
     lastIdentifyAt: -Infinity,
     lastOverlapAt: -Infinity,
+    lastLoggedSpeakerCount: 0,
     identifying: false,
+    agentHeardAt: -Infinity,
+    stepPending: false,
+    roomCueStreak: 0,
+    roomCueShown: false,
   };
   trackersBySessionId.set(sessionId, state);
   sessionIdBySessionObj.set(session, sessionId);
+  if (
+    overlapTracker === undefined &&
+    state.overlapTracker === null &&
+    checkSpeakerModelConfig(env) === null
+  ) {
+    void tryCreateNativeMultiSpeakerTrackerAsync(env).then((resolved) => {
+      if (!resolved) return;
+      if (trackersBySessionId.get(sessionId) !== state) {
+        resolved.reset();
+        return;
+      }
+      state.overlapTracker = resolved;
+    });
+  }
   if (userId) {
     void loadPersistedHouseholdGallery(userId).then((saved) => {
       for (const e of saved) {
@@ -159,13 +233,17 @@ async function matchHouseholdSpeaker(
   };
 }
 
-async function identifyCurrentSpeaker(state: TrackerState): Promise<void> {
-  if (state.identifying || state.filled < MIN_EMBED_SAMPLES) return;
+/** Match only the current voice's own audio (`samples` since it started), never older audio. */
+async function identifyCurrentSpeaker(state: TrackerState, samples: number): Promise<void> {
+  if (state.identifying || samples < MIN_EMBED_SAMPLES) return;
   state.identifying = true;
+  const { segmentId } = state;
   try {
-    const audio = readRecentAudio(state, SAMPLE_RATE * 3);
+    const audio = readRecentAudio(state, Math.min(samples, SAMPLE_RATE * 3));
     const matched =
       (await matchGallerySpeaker(state, audio)) ?? (await matchHouseholdSpeaker(state, audio));
+    // A new voice started while this match ran: the result describes the old one.
+    if (state.segmentId !== segmentId) return;
     if (matched) {
       updateSpeakerCue(state, matched);
       log.info(
@@ -176,12 +254,7 @@ async function identifyCurrentSpeaker(state: TrackerState): Promise<void> {
       );
       return;
     }
-    updateSpeakerCue(state, {
-      label: 'Guest',
-      isOwner: false,
-      confidence: 0.7,
-      source: 'unrecognized_guest',
-    });
+    updateSpeakerCue(state, UNRECOGNIZED_GUEST);
   } finally {
     state.identifying = false;
   }
@@ -191,18 +264,26 @@ function updateSpeakerStreaks(
   state: TrackerState,
   secondary: boolean,
   ms: number,
-  nowMs: number
+  nowMs: number,
+  /** Ring position where this frame's audio starts: the voice's first sample if it is new. */
+  frameStart: number
 ): void {
   if (secondary) {
+    if (state.secondaryStreakMs === 0) startSegment(state, frameStart);
     state.secondaryStreakMs += ms;
     state.primaryStreakMs = 0;
-    if (
-      state.secondaryStreakMs >= 500 &&
-      state.filled >= MIN_EMBED_SAMPLES &&
-      nowMs - state.lastIdentifyAt >= IDENTIFY_COOLDOWN_MS
-    ) {
+    // This voice is not the owner until its own audio matches: an owner match from an earlier
+    // segment does not carry over, from its first frame and while the next match waits.
+    const ownerFromEarlier =
+      state.activeSpeaker?.isOwner === true && state.speakerSegmentId !== state.segmentId;
+    if (ownerFromEarlier) updateSpeakerCue(state, UNRECOGNIZED_GUEST);
+    if (state.secondaryStreakMs < 500) return;
+    if (!state.activeSpeaker) updateSpeakerCue(state, UNRECOGNIZED_GUEST);
+    const fresh = Math.min(state.written - state.segmentStart, state.filled);
+    if (fresh < MIN_EMBED_SAMPLES) return;
+    if (nowMs - state.lastIdentifyAt >= IDENTIFY_COOLDOWN_MS) {
       state.lastIdentifyAt = nowMs;
-      void identifyCurrentSpeaker(state);
+      void identifyCurrentSpeaker(state, fresh);
     }
     return;
   }
@@ -226,6 +307,7 @@ function pushResampledToRing(state: TrackerState, pcm16: Int16Array, sampleRate?
       state.writePos = (state.writePos + 1) % RING_SAMPLES;
     }
     state.filled = Math.min(RING_SAMPLES, state.filled + pcm16.length);
+    state.written += pcm16.length;
     return;
   }
   const ratio = sr / SAMPLE_RATE;
@@ -240,6 +322,54 @@ function pushResampledToRing(state: TrackerState, pcm16: Int16Array, sampleRate?
     state.writePos = (state.writePos + 1) % RING_SAMPLES;
   }
   state.filled = Math.min(RING_SAMPLES, state.filled + outLen);
+  state.written += outLen;
+}
+
+function applyOverlapStep(state: TrackerState, overlap: OverlapStepResult): void {
+  const prevCount = state.lastLoggedSpeakerCount;
+  state.lastLoggedSpeakerCount = overlap.frame.speakerCount;
+  if (!overlap.secondSpeakerDetected) {
+    state.roomCueStreak = 0;
+    // One voice again: drop the room cue and fall back to the speaker attribution, if any.
+    if (state.roomCueShown) {
+      state.roomCueShown = false;
+      showSpeakerCue(state);
+    }
+    return;
+  }
+  if (overlap.frame.speakerCount !== prevCount) {
+    log.info({ sessionId: state.sessionId, ...overlap.frame }, 'MULTI_SPEAKER_ROOM_CHANGE');
+  }
+  state.roomCueStreak += 1;
+  // One window that splits a lone caller into two clusters is not a second person.
+  if (overlap.roomCue && state.roomCueStreak >= ROOM_CUE_CONFIRM_STEPS) {
+    state.roomCueShown = true;
+    setSessionActiveSpeakerCue(state.sessionId, overlap.roomCue);
+  }
+}
+
+/** One diarizer step, run after the mic frame has moved on and skipped once Ferni speaks again. */
+function runOverlapStep(state: TrackerState, frameDurationMs: number, nowMs: number): void {
+  state.stepPending = false;
+  if (trackersBySessionId.get(state.sessionId) !== state || state.agentHeardAt > nowMs) return;
+  let overlap: OverlapStepResult | null;
+  try {
+    overlap = stepThrottledOverlap(
+      state.overlapTracker,
+      () => readRecentAudio(state, SAMPLE_RATE),
+      nowMs,
+      state
+    );
+  } catch (error) {
+    const errorName = error instanceof Error ? error.name : typeof error;
+    log.warn({ sessionId: state.sessionId, errorName }, 'MULTI_SPEAKER_STEP_FAILED');
+    return;
+  }
+  if (!overlap) return;
+  applyOverlapStep(state, overlap);
+  if (overlap.secondSpeakerDetected) {
+    updateSpeakerStreaks(state, true, frameDurationMs, nowMs, state.written);
+  }
 }
 
 /** Feed one echo-cleaned PCM frame (auto-resampled to 16 kHz) + Rust verifier verdict into the room voiceprint tracker. */
@@ -252,31 +382,57 @@ export function feedRoomVoiceprintFrame(
     readonly frameDurationMs: number;
     readonly sampleRate?: number;
     readonly nowMs: number;
+    /** The plane judged this frame to be Ferni's echo, not double-talk. */
+    readonly echoSuppressed?: boolean;
   }
 ): void {
   const sid = sessionIdBySessionObj.get(session);
   const state = sid ? trackersBySessionId.get(sid) : undefined;
   if (!sid || !state || pcm16.length === 0) return;
+  // Ferni's own voice (and its echo tail) is never a room speaker: it stays out of the ring
+  // and the diarizer, and only audio after it can be matched to a voiceprint.
+  if (agentAudible(session as { agentState?: string })) {
+    state.agentHeardAt = opts.nowMs;
+    startSegment(state, state.written);
+  }
+  if (opts.nowMs - state.agentHeardAt < AGENT_TAIL_MS) {
+    // A second voice the plane did not take for his echo still counts toward non-owner
+    // (never toward owner) while he is audible.
+    if (opts.hasVoiceActivity && opts.isSecondarySpeaker && opts.echoSuppressed !== true) {
+      updateSpeakerStreaks(state, true, opts.frameDurationMs, opts.nowMs, state.written);
+    }
+    return;
+  }
+  const frameStart = state.written;
   pushResampledToRing(state, pcm16, opts.sampleRate);
-  if (!opts.hasVoiceActivity) return;
-  const overlap =
-    state.filled >= MIN_EMBED_SAMPLES
-      ? stepThrottledOverlap(
-          state.overlapTracker,
-          () => readRecentAudio(state, SAMPLE_RATE),
-          opts.nowMs,
-          state
-        )
-      : null;
-  if (overlap?.secondSpeakerDetected) {
-    log.info({ sessionId: sid, ...overlap.frame }, 'MULTI_SPEAKER_ROOM_CHANGE');
-    if (overlap.roomCue) setSessionActiveSpeakerCue(sid, overlap.roomCue);
+  if (!opts.hasVoiceActivity) {
+    state.unvoicedMs += opts.frameDurationMs;
+    if (state.unvoicedMs >= SEGMENT_GAP_MS) {
+      // A pause long enough to change speakers: the next voice starts its own segment. The
+      // second-voice count runs on across pauses (only the main voice clears it), so a guest
+      // who talks in short phrases still adds up to a non-owner.
+      state.primaryStreakMs = 0;
+      startSegment(state, state.written);
+    }
+    return;
+  }
+  state.unvoicedMs = 0;
+  if (
+    !state.stepPending &&
+    state.filled >= MIN_EMBED_SAMPLES &&
+    overlapStepDue(state.overlapTracker, opts.nowMs, state)
+  ) {
+    // processWindow is a synchronous native call: never run it inside the mic frame callback.
+    state.stepPending = true;
+    const { frameDurationMs, nowMs } = opts;
+    setImmediate(() => runOverlapStep(state, frameDurationMs, nowMs));
   }
   updateSpeakerStreaks(
     state,
-    opts.isSecondarySpeaker || Boolean(overlap?.secondSpeakerDetected),
+    opts.isSecondarySpeaker,
     opts.frameDurationMs,
-    opts.nowMs
+    opts.nowMs,
+    frameStart
   );
 }
 

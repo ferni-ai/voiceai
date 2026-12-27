@@ -353,6 +353,39 @@ describe('CONTEXT_PACKET on: recall rides the packet, labelled', () => {
     expect(lines).toContain('- (I noticed on Oct 10) Sam deck mood: dreading the deck');
   });
 
+  it('an extracted fact under 0.6 is labelled unconfirmed; 0.6 and above is what Ferni noticed', async () => {
+    const { chat, session } = call();
+    const at = '2026-10-10T23:40:00Z';
+    const recall = createMemoryRecall({
+      userId: 'u1',
+      userName: 'Sam',
+      store: {
+        facts: async () => [
+          { entityName: 'Dana', key: 'deck_role', value: 'reviews the deck', confidence: 0.59, extractedAt: at },
+          { entityName: 'Pat', key: 'deck_part', value: 'wrote the deck intro', confidence: 0.6, extractedAt: at },
+          { entityName: 'Sam', key: 'deck_mood', value: 'dreading the deck', confidence: 0.95, extractedAt: at },
+        ], // prettier-ignore
+        summaries: async () => [],
+      },
+      ledgerStore: { save: async () => undefined, recent: async () => [] },
+      lifeUpdates: { env: {} },
+      checkIns: async () => [],
+      semantic: false,
+      summaries: false,
+    });
+    await recall.ready;
+    recall.noteFor('what did I say about the deck');
+    const pick = recall.lastPick();
+    expect(pick?.facts.map((f) => f.confidence).sort((a, b) => a - b)).toEqual([0.59, 0.6, 0.95]);
+    if (pick) rememberForPacket(session, pick);
+    vi.stubEnv('CONTEXT_PACKET', 'on');
+
+    const lines = block(lastText(withTurnReminder(chat, session)), '## What I remember');
+    expect(lines).toContain('- (unconfirmed, from Oct 10) Dana deck role: reviews the deck');
+    expect(lines).toContain('- (I noticed on Oct 10) Pat deck part: wrote the deck intro');
+    expect(lines).toContain('- (I noticed on Oct 10) Sam deck mood: dreading the deck');
+  });
+
   /** A recall with everything it can say: a full ledger, check-ins, his news, people, opener. */
   async function fullRecall(bridge: boolean) {
     const now = Date.now();

@@ -49,16 +49,21 @@ export async function withTimeout<T>(
  * model answered with parseable JSON. summarizeWithLLM falls back to
  * extraction on its own when it did not, and still returns a summary, so the
  * summary alone can't say which source produced it. Mirrors its check: the
- * first-to-last brace span must parse.
+ * first-to-last brace span must parse. The summary is its first question; a later one
+ * (SHARED_WORDS) says nothing about it.
  */
 export function trackJsonReply(call: (prompt: string) => Promise<string>): {
   call: (prompt: string) => Promise<string>;
   gotJson: () => boolean;
 } {
   let gotJson = false;
+  let asked = false;
   return {
     call: async (prompt) => {
+      const isSummary = !asked;
+      asked = true;
       const reply = await call(prompt);
+      if (!isSummary) return reply;
       const match = reply.match(/\{[\s\S]*\}/);
       try {
         gotJson = match !== null && typeof JSON.parse(match[0]) === 'object';

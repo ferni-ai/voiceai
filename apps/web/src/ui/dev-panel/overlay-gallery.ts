@@ -288,7 +288,7 @@ async function captionMoments(): Promise<void> {
     new CustomEvent('ferni:backend-trust-signal', {
       detail: {
         type: 'callback',
-        message: 'You started martial arts on Tuesdays',
+        message: 'You started paper crafts on Tuesdays',
       },
     })
   );

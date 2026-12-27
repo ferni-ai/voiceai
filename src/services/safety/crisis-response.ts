@@ -17,6 +17,7 @@
 
 import { createLogger } from '../../utils/safe-logger.js';
 import type { CrisisSeverity, CrisisSignal, CrisisType } from './crisis-detection.js';
+import { resourcesForRead } from './crisis-resources-for-read.js';
 
 const log = createLogger({ module: 'CrisisResponse' });
 
@@ -56,10 +57,10 @@ export interface CrisisResponseContent {
 export interface CrisisResponseContext {
   /** The crisis signal being responded to */
   signal: CrisisSignal;
-
+  /** Every signal in the read: any suicidal or self-harm one puts 988 first */
+  signals?: readonly CrisisSignal[];
   /** User's name (if known) */
   userName?: string;
-
   /** Persona generating the response */
   personaId: string;
 
@@ -71,22 +72,26 @@ export interface CrisisResponseContext {
 // CRISIS RESOURCES
 // ============================================================================
 
+/** Listed under more than one crisis type: the same object everywhere, never a copy. */
+const LIFELINE_988: CrisisResource = {
+  name: '988 Suicide & Crisis Lifeline',
+  description: 'Free, confidential support 24/7',
+  phone: '988',
+  text: 'Text 988',
+  chat: 'https://988lifeline.org/chat',
+  available: '24/7',
+};
+const CRISIS_TEXT_LINE: CrisisResource = {
+  name: 'Crisis Text Line',
+  description: 'Text with a trained crisis counselor',
+  text: 'Text HOME to 741741',
+  available: '24/7',
+};
+
 export const CRISIS_RESOURCES: Record<CrisisType, CrisisResource[]> = {
   suicidal_ideation: [
-    {
-      name: '988 Suicide & Crisis Lifeline',
-      description: 'Free, confidential support 24/7',
-      phone: '988',
-      text: 'Text 988',
-      chat: 'https://988lifeline.org/chat',
-      available: '24/7',
-    },
-    {
-      name: 'Crisis Text Line',
-      description: 'Text with a trained crisis counselor',
-      text: 'Text HOME to 741741',
-      available: '24/7',
-    },
+    LIFELINE_988,
+    CRISIS_TEXT_LINE,
     {
       name: 'International Association for Suicide Prevention',
       description: 'Find resources in your country',
@@ -189,12 +194,7 @@ export const CRISIS_RESOURCES: Record<CrisisType, CrisisResource[]> = {
       text: 'Text 988',
       available: '24/7',
     },
-    {
-      name: 'Crisis Text Line',
-      description: 'Text with a trained crisis counselor',
-      text: 'Text HOME to 741741',
-      available: '24/7',
-    },
+    CRISIS_TEXT_LINE,
   ],
 
   panic_attack: [
@@ -231,14 +231,15 @@ export const CRISIS_RESOURCES: Record<CrisisType, CrisisResource[]> = {
   ],
 
   eating_disorder_crisis: [
+    LIFELINE_988,
     {
-      name: 'National Eating Disorders Association Helpline',
-      description: 'Support and treatment resources',
-      phone: '1-800-931-2237',
-      text: 'Text NEDA to 741741',
-      available: 'M-Th 11am-9pm, F 11am-5pm ET',
+      name: 'National Alliance for Eating Disorders Helpline',
+      description: 'Licensed eating-disorder therapists: referral and support, not crisis',
+      phone: '1-866-662-1235',
+      available: 'M-F 9am-7pm ET',
       specialization: ['eating disorders', 'anorexia', 'bulimia', 'binge eating'],
     },
+    CRISIS_TEXT_LINE,
   ],
 
   sexual_assault: [
@@ -368,7 +369,7 @@ const FOLLOW_UP_QUESTIONS: Record<CrisisSeverity, string[]> = {
  * Generate a warm, human crisis response
  */
 export function generateCrisisResponse(context: CrisisResponseContext): CrisisResponseContent {
-  const { signal, userName, personaId, isFirstMention } = context;
+  const { signal, signals, userName, personaId, isFirstMention } = context;
   const { type, severity } = signal;
 
   // Select phrases
@@ -380,10 +381,9 @@ export function generateCrisisResponse(context: CrisisResponseContext): CrisisRe
   const followUpOptions = FOLLOW_UP_QUESTIONS[severity];
   const followUp = followUpOptions[Math.floor(Math.random() * followUpOptions.length)];
 
-  // Get resources for this crisis type
-  const resources = CRISIS_RESOURCES[type] || CRISIS_RESOURCES.severe_distress;
+  const resources = resourcesForRead(type, signals ?? [], CRISIS_RESOURCES);
   const primaryResource = resources[0];
-  const additionalResources = resources.slice(1);
+  const raisedHigh = severity === 'high' && resources !== CRISIS_RESOURCES[type]; // 988 moved up
 
   // Build response based on severity
   let resourceIntro: string | undefined;
@@ -424,7 +424,7 @@ export function generateCrisisResponse(context: CrisisResponseContext): CrisisRe
     presence,
     resourceIntro,
     primaryResource: severity === 'critical' || severity === 'high' ? primaryResource : undefined,
-    additionalResources: severity === 'critical' ? additionalResources : undefined,
+    additionalResources: severity === 'critical' || raisedHigh ? resources.slice(1) : undefined,
     followUp,
     fullResponse,
     ssml,

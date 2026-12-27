@@ -104,12 +104,12 @@ describe('Wave 3 physics stability, haptics, and audio buffer guarantees', () =>
     };
     const svc = audioService as unknown as {
       analyser: typeof fakeAnalyser | null;
-      freqBuffer: Uint8Array | null;
+      freqBuf: Uint8Array | null;
     };
     const prevAnalyser = svc.analyser;
-    const prevBuf = svc.freqBuffer;
+    const prevBuf = svc.freqBuf;
     svc.analyser = fakeAnalyser;
-    svc.freqBuffer = null;
+    svc.freqBuf = null;
     try {
       const v1 = audioService.getCurrentVolume();
       const v2 = audioService.getCurrentVolume();
@@ -119,7 +119,7 @@ describe('Wave 3 physics stability, haptics, and audio buffer guarantees', () =>
       expect(seenBuffers[0]).toBe(seenBuffers[1]);
     } finally {
       svc.analyser = prevAnalyser;
-      svc.freqBuffer = prevBuf;
+      svc.freqBuf = prevBuf;
     }
   });
 });

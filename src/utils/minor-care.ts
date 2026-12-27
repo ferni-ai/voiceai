@@ -42,7 +42,7 @@ import { isAnonymousDemoUser, PLACEHOLDER_IDS } from './synthetic-user.js';
 import { sexualReadsSettled, sexualTopicHeld, sexualTopicUserHeld } from './sexual-topic-hold.js';
 import {
   CRISIS_READ_WAIT,
-  crisisMemoryHeld,
+  crisisHeldThisCall,
   crisisReadsDone,
   crisisReadsSettled,
 } from './crisis-memory-hold.js';
@@ -258,9 +258,9 @@ const demoCallHeld = (sessionId: string | undefined): boolean =>
 export const careHolds = (sessionId: string | undefined, env: Env = process.env): boolean =>
   demoCallHeld(sessionId) || minorHeld(sessionId, env) || sexualTopicHeld(sessionId, env);
 
-/** Nothing personal is stored for this session: careHolds, or a crisis read on the call. */
+/** Nothing personal is stored for this call: careHolds, or a crisis read on it, lifted or not. */
 export function memoryHeld(sessionId: string | undefined, env: Env = process.env): boolean {
-  return careHolds(sessionId, env) || crisisMemoryHeld(sessionId);
+  return careHolds(sessionId, env) || crisisHeldThisCall(sessionId);
 }
 
 /** MINOR_CARE's own hold: flag on, sounds under 18, not a verified owner. Its purge keys on this. */

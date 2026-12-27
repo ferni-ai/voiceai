@@ -14,8 +14,10 @@
  */
 
 import { flagOn, type Env } from '../../config/env-flag.js';
+import { isIncompleteMidThoughtClause } from '../../speech/turn-taking/index.js';
 import { agentAudible } from '../../utils/playing-through.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import { turnLengthOwnsReply } from '../personas/turn-length.js';
 import { endpointingDelays } from '../shared/turn-patience.js';
 import { queueSessionPreSpeechBreath } from './duplex-living-dsp.js';
 import { setSessionRhythmCue } from './frontier-voice-runtime.js';
@@ -68,7 +70,9 @@ function syncSessionRhythmCue(params: {
   setSessionRhythmCue(
     params.sessionId,
     micro?.cue ??
-      'Casual back-and-forth turn: reply like a real friend in 1-2 short, natural sentences (12-22 words) — no lectures or bullet lists.'
+      (turnLengthOwnsReply(params.env)
+        ? 'Casual back-and-forth turn: reply like a real friend. No lectures or bullet lists.'
+        : 'Casual back-and-forth turn: reply like a real friend in 1-2 short, natural sentences (12-22 words) — no lectures or bullet lists.')
   );
   return true;
 }
@@ -84,6 +88,7 @@ function canPreShapeInterim(
     /[.?!]$/.test(trimmed) &&
     trimmed.split(/\s+/).filter(Boolean).length >= 4 &&
     !isTrailingTagSetupClause(trimmed) &&
+    !isIncompleteMidThoughtClause(trimmed) &&
     !isSmartTurnHoldActive(sessionId) &&
     !agentAudible(session)
   );
@@ -128,6 +133,7 @@ function applySpeculativeTurnShape(params: {
   if (
     endsCleanly &&
     !isTrailingTagSetupClause(clean) &&
+    !isIncompleteMidThoughtClause(clean) &&
     !isSmartTurnHoldActive(params.sessionId) &&
     !agentAudible(params.session)
   ) {

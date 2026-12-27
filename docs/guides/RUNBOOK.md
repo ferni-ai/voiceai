@@ -342,6 +342,6 @@ What did we learn?
 ## Related Documents
 
 - [SDLC Audit](../audits/SDLC-AUDIT.md)
-- [Architecture Overview](./architecture/architecture.md)
-- [DORA Metrics API](./guides/api-reference.md#dora-metrics)
+- [Architecture Overview](../../ARCHITECTURE.md)
+- [DORA Metrics API](./api-reference.md#dora-metrics)
 

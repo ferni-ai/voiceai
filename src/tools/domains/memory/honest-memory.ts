@@ -30,6 +30,7 @@ import { getSessionId } from '../../utils/tool-helpers.js';
 import { announceMemorySaved } from './memory-saved.js';
 import { announceRemembered } from './remember-moment.js';
 import { importantReply, REMEMBERED, REMEMBERED_THIS_CALL } from './remember-results.js';
+import { voiceEditOn, voiceEditReply } from './voice-edit-reply.js';
 
 export {
   memoryToolFlags,
@@ -113,14 +114,16 @@ export const NO_MATCH =
   "No saved memory reads exactly like that, so nothing was changed. Don't say it was updated; offer to remember the new detail instead.";
 export const AMBIGUOUS =
   'More than one saved memory reads exactly like that, so nothing was changed. Ask which one they mean.';
+/** The old fact may still be recalled, so the person hears it and can ask again (never kept quiet). */
+const HALF_DONE =
+  'The new detail is saved, but the old one could not be cleared yet and may still come up. Tell them briefly and offer to try again.';
 const NOT_UPDATED = "It couldn't be updated for next time. Don't say it was changed; carry on.";
 
 const UPDATE_REPLY: Record<Exclude<ReplaceOutcome['kind'], 'not_kept'>, string> = {
   replaced: UPDATED,
   no_match: NO_MATCH,
   ambiguous: AMBIGUOUS,
-  half_done:
-    'The new detail is saved, but the old one could not be cleared yet. Carry on; no need to mention it.',
+  half_done: HALF_DONE,
   failed: NOT_UPDATED,
 };
 
@@ -133,13 +136,18 @@ export async function updateRemembered(
   flags: MemoryToolFlags
 ): Promise<string> {
   const sessionId = getSessionId({ ctx: toolCtx });
+  const voiceEdit = voiceEditOn(); // MEMORY_VOICE_EDIT, before any await
   if (!userId || writeHeld(userId, sessionId)) return NOT_UPDATED;
   // How the recall note names the caller, so its line can be quoted as shown
   const shown = (toolCtx as { userData?: { userName?: unknown; name?: unknown } })?.userData;
   const name = shown?.userName ?? shown?.name;
   const userName = typeof name === 'string' && name ? name : undefined;
   const change = { original: originalFact, updated: updatedFact, sessionId, userName };
-  const done = await replaceRemembered(userId, change, { flags });
+  const done = await replaceRemembered(userId, change, { flags, near: voiceEdit });
+  // A hold set while the facts were read: no read-back and no saved facts named (flag-off replies)
+  const spoken =
+    voiceEdit && !writeHeld(userId, sessionId) ? voiceEditReply(done, updatedFact) : null;
+  if (spoken) return spoken;
   return done.kind === 'not_kept' ? notKeptReply(done.kept) : UPDATE_REPLY[done.kind];
 }
 

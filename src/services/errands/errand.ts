@@ -7,6 +7,7 @@
  * @module services/errands/errand
  */
 
+import type { ConfirmationMethod } from '../actions/index.js';
 import type { RetryPolicy } from './retry-policy.js';
 
 export type ErrandKind = 'appointment' | 'reservation' | 'inquiry' | 'purchase-research' | 'custom';
@@ -115,6 +116,15 @@ export type ApprovalVerb = 'call' | 'book' | 'text' | 'schedule' | 'next' | 'rel
 export interface Approval {
   readonly verb: ApprovalVerb;
   readonly placeIds: readonly string[];
+  /** How the owner said yes, kept only when a verified speaker answered the question. */
+  readonly confirmedBy?: ConfirmedBy;
+}
+
+/** The yes behind a recorded approval. Only a `spoken_yes` lets an outward effect go out. */
+export interface ConfirmedBy {
+  readonly questionId: string;
+  readonly method: ConfirmationMethod;
+  readonly at: string;
 }
 
 /** A question put to the owner. `id` is the ask's idemKey; an answer must name it. */
@@ -173,7 +183,13 @@ export type CallStatus = Exclude<OutcomeStatus, 'needs_owner'>;
 export type Signal =
   | { readonly type: 'candidates_found'; readonly candidates: readonly NewCandidate[] }
   | { readonly type: 'line_type_found'; readonly placeId: string; readonly lineType: LineType }
-  | { readonly type: 'owner_confirmed'; readonly questionId: string }
+  | {
+      readonly type: 'owner_confirmed';
+      readonly questionId: string;
+      /** How the yes was given; with `speakerVerified`, it is kept on the approval. */
+      readonly method?: ConfirmationMethod;
+      readonly speakerVerified?: boolean;
+    }
   | { readonly type: 'owner_declined'; readonly questionId: string }
   | { readonly type: 'owner_cancelled' }
   | {

@@ -2,9 +2,10 @@
  * Frontier v30–v32 E2E Unit Tests:
  * - v30: Preflight `setSessionRhythmCue` parity keeps `chatCtx` byte-identical across interim
  *        preflight and `isFinal` commit so LiveKit reuses preemptive Sonic-3.6 audio.
- * - v31: Assertive high-ZCR floor-take fastpath (`220 ms` at `rms >= -18 dBFS`, `zcr >= 0.045`)
- *        on non-speakerphone routes while surviving 100% of soft low-ZCR backchannels (`Mm-hmm`),
- *        plus automatic zero-RTT RAM micro-backchannel fallback on breath-valley fire.
+ * - v31: Assertive high-ZCR floor-take fastpath (`220 ms` at `rms >= -18 dBFS`, true 16 kHz
+ *        `zcr >= 0.10`) on non-speakerphone routes while surviving 100% of soft low-ZCR
+ *        backchannels (`Mm-hmm`), plus automatic zero-RTT RAM micro-backchannel fallback on
+ *        breath-valley fire.
  * - v32: Turn 3 explicit elastic brevity override (`32-46` words) and Rust media-plane formal
  *        proof CI workflow wiring.
  */
@@ -76,18 +77,19 @@ describe('Frontier v30–v32 — Preemptive Reuse, ZCR Floor-Take & Rust CI Gate
     const tracker = createFastYieldAcousticTracker();
     const tuning = { bargeInMinSpeechMs: 420, route: 'web' };
 
-    // Soft nasal "Mm-hmm" (rms -21 dBFS, low ZCR 0.02, 460 ms) -> NEVER cuts!
+    // Soft nasal "Mm-hmm" (rms -21 dBFS, true 16 kHz low ZCR 0.06, 460 ms) -> NEVER cuts!
     for (let t = 20; t <= 460; t += 20) {
-      const v = tracker.observeSpeech(20, tuning, { rmsDb: -21, zcr: 0.02 });
+      const v = tracker.observeSpeech(20, tuning, { rmsDb: -21, zcr: 0.06 });
       expect(v.shouldYield).toBe(false);
     }
 
     tracker.reset();
-    // Assertive "Wait, sorry!" (rms -15 dBFS, crisp consonant ZCR 0.08) -> yields at 220 ms!
+    // Assertive "Wait, sorry!" (rms -15 dBFS, true 16 kHz ZCR 0.12 >= 0.10 assertive threshold,
+    // below 0.14 consonant threshold) -> yields at 220 ms via assertive_floor_take!
     let yieldedAt: number | null = null;
     let reason: string | null = null;
     for (let t = 20; t <= 400; t += 20) {
-      const v = tracker.observeSpeech(20, tuning, { rmsDb: -15, zcr: 0.08 });
+      const v = tracker.observeSpeech(20, tuning, { rmsDb: -15, zcr: 0.12 });
       if (v.shouldYield && yieldedAt === null) {
         yieldedAt = t;
         ({ reason } = v);
@@ -96,13 +98,13 @@ describe('Frontier v30–v32 — Preemptive Reuse, ZCR Floor-Take & Rust CI Gate
     expect(yieldedAt).toBe(220);
     expect(reason).toBe('assertive_floor_take');
 
-    // Speakerphone route stays protected from assertive fast-cut
+    // Speakerphone route stays protected from assertive and consonant fast-cuts
     tracker.reset();
     for (let t = 20; t <= 300; t += 20) {
       const v = tracker.observeSpeech(
         20,
         { bargeInMinSpeechMs: 560, route: 'speakerphone' },
-        { rmsDb: -14, zcr: 0.09 }
+        { rmsDb: -14, zcr: 0.18 }
       );
       expect(v.shouldYield).toBe(false);
     }

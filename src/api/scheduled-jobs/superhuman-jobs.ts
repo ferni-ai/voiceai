@@ -10,7 +10,7 @@
  */
 
 import type { ServerResponse } from 'http';
-import type { SuperhumanInsight } from '../../services/automation/insight-action-bridge.js';
+import type { SuperhumanInsight } from '../../services/automation/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { sendJson } from './helpers.js';
 import { gatherExtendedUserInsights } from './superhuman-insight-gatherers.js';
@@ -176,6 +176,7 @@ export async function handleBetterThanHumanOutreach(res: ServerResponse): Promis
 
           if (sent) {
             stats.commitmentFollowUpsSent++;
+            // eslint-disable-next-line no-await-in-loop -- marked before the next row's push, like the send
             await markLegacyCommitmentFollowedUp(
               doc.ref,
               userId,

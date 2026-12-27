@@ -13,6 +13,7 @@
 import { showOutreach, type ProactiveOutreachData } from '../ui/proactive-outreach.ui.js';
 import { apiGet } from '../utils/api.js';
 import { openAuthedWebSocket } from './authed-websocket.service.js';
+import { appState } from '../state/app.state.js';
 import { createLogger } from '../utils/logger.js';
 import { markTeamInsightToasted, parseTeamInsights, toCrossTeamInsight, type CrossTeamInsight, type CrossTeamPriority } from './cross-team-insight-mapper.js';
 
@@ -56,8 +57,8 @@ const RECONNECT_CONFIG = {
 };
 
 const DEFAULT_THRESHOLDS: NotificationThresholds = {
-  cooldownMs: 60000, // 1 minute between notifications
-  maxPerSession: 5,
+  cooldownMs: 10 * 60_000, // 10 minutes between proactive notifications
+  maxPerSession: 2,
   showPriorities: ['high', 'medium'],
 };
 
@@ -90,24 +91,11 @@ function getPersonaDisplayName(personaId: string): string {
 // ============================================================================
 
 function mapInsightToOutreach(insight: CrossTeamInsight): ProactiveOutreachData | null {
-  // Check cooldown
+  if (appState.get('connection') !== 'disconnected') return null;
   const now = Date.now();
-  if (now - lastNotificationTime < thresholds.cooldownMs) {
-    log.debug('Notification cooldown active, skipping');
-    return null;
-  }
-
-  // Check session limit
-  if (notificationCount >= thresholds.maxPerSession) {
-    log.debug('Session notification limit reached');
-    return null;
-  }
-
-  // Check priority threshold
-  if (!thresholds.showPriorities.includes(insight.priority)) {
-    log.debug('Priority below threshold:', insight.priority);
-    return null;
-  }
+  if (now - lastNotificationTime < thresholds.cooldownMs) return null;
+  if (notificationCount >= thresholds.maxPerSession) return null;
+  if (!thresholds.showPriorities.includes(insight.priority)) return null;
 
   // Map insight type to outreach type
   const outreachType = mapInsightTypeToOutreachType(insight.type);
@@ -274,14 +262,13 @@ function scheduleReconnect(userId: string): void {
  * Connect to the insights WebSocket for real-time updates
  */
 export async function connectToInsightsStream(userId: string): Promise<void> {
-  currentUserId = userId; // for reconnection
-
-  if (wsConnection && wsConnection.readyState === WebSocket.OPEN) {
-    log.debug('Already connected to insights stream');
+  currentUserId = userId;
+  // Firebase Hosting cannot proxy WebSockets to Cloud Run; use authenticated polling in prod
+  if (!import.meta.env.DEV && window.location.hostname !== 'localhost') {
+    startInsightsPolling(userId);
     return;
   }
-
-  // Clear any pending reconnect
+  if (wsConnection && wsConnection.readyState === WebSocket.OPEN) return;
   if (reconnectTimeout) {
     clearTimeout(reconnectTimeout);
     reconnectTimeout = null;

@@ -918,6 +918,7 @@ export interface NativeAcousticEotDecision {
 export declare class NativeAcousticEot {
   constructor(threshold?: number | undefined | null, sipThreshold?: number | undefined | null, onnxModelPath?: string | undefined | null)
   evaluate(input: NativeAcousticEotInput, trailingPcm?: Float32Array | undefined | null): NativeAcousticEotDecision
+  evaluateAsync(input: NativeAcousticEotInput, trailingPcm?: Float32Array | undefined | null): Promise<NativeAcousticEotDecision>
   isUsingOnnx(): boolean
 }
 export interface NativeSpeakerVerifyResult {

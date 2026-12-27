@@ -11,8 +11,14 @@
  */
 
 import { flagOn, type Env } from '../../config/env-flag.js';
+import { isIncompleteMidThoughtClause } from '../../speech/turn-taking/index.js';
 import { buildBeyondFrontierHumanCue } from './beyond-frontier-human-behaviors.js';
 import { buildHumanDelightCue } from './human-delight-engine.js';
+import {
+  FERNI_TEXTURE_NO_STOCK,
+  naturalTransitionsOn,
+  transitionBeat,
+} from './natural-transitions.js';
 
 function humanMicroSpeechProsodyOn(env: Env = process.env): boolean {
   return flagOn('HUMAN_MICRO_SPEECH_PROSODY', env) || flagOn('LIVING_SONIC_TEXTURE', env);
@@ -71,15 +77,29 @@ export interface MicroSpeechDirective {
   readonly suppressTrailingQuestion: boolean;
 }
 
+function allowHesitationPromptOnTurn(turnIndex: number, clean: string, env: Env): boolean {
+  const wordCount = clean.split(/\s+/).filter(Boolean).length;
+  if (wordCount < 6 || isIncompleteMidThoughtClause(clean)) return false;
+  if (flagOn('SONIC_MICRO_DISFLUENCY', env)) return false;
+  if (turnIndex === 2) return true;
+  if (turnIndex === 3 && !flagOn('HUMAN_DELIGHT_PRESENCE', env)) return true;
+  return turnIndex >= 5 && turnIndex % 3 === 2;
+}
+
 function resolveMicroTexture(
   mood: MicroSpeechDirective['mood'],
   livingTexture: boolean,
-  turnIndex: number
+  turnIndex: number,
+  allowHesitation: boolean,
+  { fragmented, natural }: { readonly fragmented: boolean; readonly natural: boolean }
 ): string {
-  const repairBeat =
-    turnIndex >= 2
+  const repairBeat = natural
+    ? transitionBeat(allowHesitation)
+    : allowHesitation
       ? 'Include one brief natural spoken hesitation ("uh," or "um,") and a light comma self-repair ("I mean,", "wait, no,", or "well, actually,") using plain commas (never em-dashes).'
-      : 'Keep phrasing completely natural and spoken (plain commas, never em-dashes).';
+      : turnIndex >= 2 && !fragmented
+        ? 'Keep phrasing completely natural and spoken — an occasional light comma self-repair ("I mean," or "well, actually,") is welcome when organic, using plain commas (never em-dashes) without extra filler words.'
+        : 'Keep phrasing completely natural and spoken (plain commas, never em-dashes).';
   if (mood === 'playful') {
     return livingTexture
       ? `Genuinely funny moment: open with a brief audible chuckle using [laughter] followed by a space and capitalized word (never put a comma after [laughter], and jump straight into your reaction without stock filler interjections like "Oh,", "Yeah,", or "Hmm,"). ${repairBeat}`
@@ -90,8 +110,10 @@ function resolveMicroTexture(
       ? `Heavy/tired moment: no therapist clichés, no bright pep — react like a real friend. ${repairBeat}`
       : 'Heavy/tired moment: no therapist clichés, no bright pep — react like a real friend with relaxed spoken rhythm.';
   }
-  return livingTexture
-    ? `Natural spoken rhythm: sound like a friend thinking out loud. ${repairBeat}`
+  if (livingTexture)
+    return `Natural spoken rhythm: sound like a friend thinking out loud. ${repairBeat}`;
+  return natural
+    ? `Natural spoken rhythm: sound like a friend thinking out loud, never forced. ${repairBeat}`
     : 'Natural spoken rhythm: occasional casual spoken phrasing ("I mean", "honestly", or a quick self-correction) when organic — never forced.';
 }
 
@@ -148,7 +170,10 @@ export function buildHumanMicroSpeechDirective(params: {
 
   const livingTexture = flagOn('LIVING_SONIC_TEXTURE', env);
   const mood = resolveMood(clean, params.callerLaughterDetected);
-  const voiceStyle = PERSONA_TEXTURE[params.personaId ?? 'ferni'] ?? PERSONA_TEXTURE.ferni;
+  const ferniTexture = naturalTransitionsOn(env) ? FERNI_TEXTURE_NO_STOCK : PERSONA_TEXTURE.ferni;
+  const ownTexture =
+    params.personaId === 'ferni' ? undefined : PERSONA_TEXTURE[params.personaId ?? ''];
+  const voiceStyle = ownTexture ?? ferniTexture;
   const suppressTrailingQuestion =
     Boolean(params.recentQuestionEnded) || params.turnIndex % 3 !== 1;
   const questionNote = suppressTrailingQuestion
@@ -169,8 +194,12 @@ export function buildHumanMicroSpeechDirective(params: {
     turnIndex: params.turnIndex,
     callerEnergyDb: params.callerEnergyDb,
     pauseBeforeMs: params.pauseBeforeMs,
+    env,
   });
-  const baseCue = `Voice cadence (${voiceStyle}): ${elasticLength}. ${resolveMicroTexture(mood, livingTexture, params.turnIndex)} ${questionNote} ${beyondFrontier.cue}`;
-  const cue = delightNote ? `${baseCue} ${delightNote}` : baseCue;
+  const wordCount = clean.split(/\s+/).filter(Boolean).length;
+  const fragmented = wordCount < 6 || isIncompleteMidThoughtClause(clean);
+  const allowHesitation = allowHesitationPromptOnTurn(params.turnIndex, clean, env);
+  const baseCue = `Voice cadence (${voiceStyle}): ${elasticLength}. ${resolveMicroTexture(mood, livingTexture, params.turnIndex, allowHesitation, { fragmented, natural: naturalTransitionsOn(env) })} ${questionNote}`;
+  const cue = [baseCue, beyondFrontier?.cue, delightNote].filter(Boolean).join(' ');
   return { cue, mood, allowLaughterTag: mood === 'playful', suppressTrailingQuestion };
 }

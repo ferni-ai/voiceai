@@ -52,7 +52,7 @@ export function prewarmRustOnnxModels(
     return { warmed: [], durationMs: 0 };
   }
 
-  let mod: RustPerfWarmupExports | null = null;
+  let mod: RustPerfWarmupExports | null;
   try {
     mod = loader ? loader() : (require('@ferni/perf') as RustPerfWarmupExports);
   } catch (error) {

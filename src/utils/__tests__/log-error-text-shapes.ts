@@ -40,6 +40,15 @@ export const ERROR_TEXT = new RegExp(
   ].join('|')
 );
 
+/**
+ * A level name after a dot anywhere in a file: `.warn`, `. warn`, `?.warn`, also split over
+ * lines. No paren is required, so type arguments (`.warn<Ctx>(`) and a comment before the paren
+ * still count. With ERROR_TEXT over the whole source, it decides which files are worth parsing:
+ * a file with no level name or no error-text shape cannot have a site, and most files skip the
+ * parse. Neither regex has the g flag, so `.test` keeps no state between files.
+ */
+const LEVEL_CALL = /\.\s*(?:trace|debug|info|warn|error|fatal)\b/;
+
 /** A receiver that is a logger: `log`, `this.logger`, `childLog`, `getLogger()`. */
 function isLogger(receiver: string): boolean {
   if (/^console\b/.test(receiver)) return false;
@@ -60,7 +69,7 @@ const squash = (s: string): string => s.replace(/\s+/g, ' ').trim();
 
 /** The properties in `source` that log error text under a key other than err/error. */
 export function errorTextLogsIn(source: string, fileName = 'x.ts'): ErrorTextLog[] {
-  if (!/\.(?:message|stack)\b|\bString\(|\$\{/.test(source)) return [];
+  if (!LEVEL_CALL.test(source) || !ERROR_TEXT.test(source)) return [];
   const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, false);
   const found: ErrorTextLog[] = [];
   const visit = (node: ts.Node): void => {

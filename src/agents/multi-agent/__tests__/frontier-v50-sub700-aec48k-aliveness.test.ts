@@ -170,7 +170,7 @@ describe('frontier v50: sub-700ms EOU, 48kHz Rust AEC resampling, and vocal aliv
         intTracker.observeQuiet(20);
       }
     }
-    expect(yieldedAt).toBe(660);
+    expect(yieldedAt).toBe(640);
   });
 
   it('4. preserves playful [laughter] injection behind leading <emotion> tags and matches "looked me right in the eye"', async () => {

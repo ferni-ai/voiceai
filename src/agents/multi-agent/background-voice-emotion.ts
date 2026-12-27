@@ -36,6 +36,7 @@ import {
   type VocalBiomarkerReading,
 } from '../../intelligence/voice-biomarkers/index.js';
 import { recordOpeningVocalObservation } from './frontier-voice-runtime.js';
+import { SYLLABLES_PER_WORD } from './personal-vocal-baseline.js';
 import {
   createFirestoreVocalBaselinePort,
   saveVocalBaseline,
@@ -138,7 +139,7 @@ function recordTurnBiomarkers(
     voicedMs: Math.max(0, p.utteranceDuration * Math.max(0, Math.min(1, p.speakingRatio))),
     pitchHz: p.pitchMean,
     energyDb: p.energyMean,
-    speechRateWps: p.speechRate > 0 ? p.speechRate / 1.5 : undefined,
+    speechRateWps: p.speechRate > 0 ? p.speechRate / SYLLABLES_PER_WORD : undefined,
     jitter: p.jitter,
     shimmer: p.shimmer,
     breathiness: p.breathiness,

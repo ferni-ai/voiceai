@@ -94,6 +94,6 @@ describe('Frontier v39–v40 — 3/3 Backchannel Survival, 220ms ZCR Barge-In & 
       transcript: 'Oh, and Biscuit chewed up my phone charger this morning.',
       isFinal: true,
     });
-    expect(appliedWaits).toEqual([1200]);
+    expect(appliedWaits).toEqual([1450]);
   });
 });

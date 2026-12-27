@@ -6,6 +6,7 @@
  */
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import { isIncompleteMidThoughtClause, MID_THOUGHT_HOLD_MS } from './mid-thought-clause.js';
 
 const log = createLogger({ module: 'MultimodalEOT' });
 
@@ -111,7 +112,10 @@ export function scoreLocalConditioned(input: EotInput): { probability: number; r
   let score = 0.42 + silDelta;
   let reason = 'balanced';
 
-  const midThought = /(?:,|\.{2,}|--|—)$/.test(trimmed) || TRAILING_INCOMPLETE.has(last);
+  const midThought =
+    /(?:,|\.{2,}|--|—)$/.test(trimmed) ||
+    TRAILING_INCOMPLETE.has(last) ||
+    isIncompleteMidThoughtClause(trimmed);
   if (midThought) {
     score -= 0.36;
     reason = 'mid_thought_connector';
@@ -290,6 +294,8 @@ export function createMultimodalEotEvaluator(
       const scored = await runPrimary(input);
       const source = scored.fallback ? 'smart_turn_v2_fallback' : 'livekit_eot_v1_1';
       const end = scored.probability >= threshold;
+      const midThoughtHold = !end && isIncompleteMidThoughtClause(input.callerTranscript);
+      const minWaitMs = midThoughtHold ? MID_THOUGHT_HOLD_MS : 300;
       const decision: EotDecision = {
         action: end ? 'end_turn' : 'hold_turn',
         probability: scored.probability,
@@ -297,7 +303,7 @@ export function createMultimodalEotEvaluator(
         source,
         recommendedWaitMs: end
           ? 0
-          : Math.min(1800, Math.max(300, Math.round((1 - scored.probability) * 1400))),
+          : Math.min(1800, Math.max(minWaitMs, Math.round((1 - scored.probability) * 1400))),
         timedOut: scored.timedOut,
         sipNoiseSuppressed: false,
         reason: scored.reason,

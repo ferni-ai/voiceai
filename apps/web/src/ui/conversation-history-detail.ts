@@ -46,6 +46,20 @@ export interface ConversationHistoryData {
   insightCount: number;
 }
 
+/**
+ * The persona to name as "Most connected with", by display name, or null when
+ * it says nothing: every session was with that one persona (a star on every
+ * card and "Most connected with ferni", the raw id, on app.ferni.ai 12-22).
+ */
+export function favoriteToShow(data: ConversationHistoryData): string | null {
+  const id = data.favoritePersona;
+  if (!id || data.sessions.every((s) => s.personaId === id)) return null;
+  // The server's own name for that persona, from a session with it. An id with
+  // no session (or no name) shows nothing rather than a fallback persona's name.
+  const name = data.sessions.find((s) => s.personaId === id)?.personaName.trim();
+  return name ? name : null;
+}
+
 export interface ConversationSessionDetail {
   id: string;
   summary?: string;
@@ -86,7 +100,7 @@ export function renderHistorySessionCard(
   const delay = index * STAGGER.NORMAL;
   const formattedDate = formatHistoryDate(new Date(session.date));
   const insightPreview = session.insights[0] || session.highlights?.[0] || t('conversationHistory.noInsights');
-  const isFavorite = favoritePersona && session.personaName.toLowerCase() === favoritePersona.toLowerCase();
+  const isFavorite = !!favoritePersona && session.personaId === favoritePersona;
 
   return `
     <article class="history__session ${isFavorite ? 'history__session--favorite' : ''}" data-session="${escapeHistoryHtml(session.id)}" style="--session-delay: ${delay}ms">

@@ -13,7 +13,7 @@ import type {
   SharedBudget,
   TeamHandoff,
   TeamProject,
-} from '../../../services/stores/life-data-store.js';
+} from '../../../types/team-coordination-types.js';
 
 // Re-export types from life-data-store for convenience
 export type {

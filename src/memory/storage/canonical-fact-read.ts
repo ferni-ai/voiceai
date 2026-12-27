@@ -4,6 +4,7 @@
  *
  * @module memory/storage/canonical-fact-read
  */
+import { subjectWords } from '../domain/subject-id.js';
 import { toClaim } from '../facts/fact.js';
 import { isCurrent } from '../facts/facts-store.js';
 import { isForgotten } from '../recall/forget.js';
@@ -23,16 +24,13 @@ export interface CanonicalKnownFact {
 
 function subjectIdToEntityName(subjectId: string): string {
   if (subjectId === 'self') return 'User';
-  const raw = subjectId.replace(/^\w+:/, '').replace(/[-_]+/g, ' ').trim();
-  if (!raw) return 'User';
-  return raw.replace(/\b[a-z]/g, (ch) => ch.toUpperCase());
+  return subjectWords(subjectId) || 'User';
 }
 
 function canonicalKnownSubject(subjectId: string): string {
   if (subjectId === 'self') return 'you';
-  const raw = subjectId.replace(/^\w+:/, '').replace(/[-_]+/g, ' ').trim();
-  if (!raw || SELF_ENTITY.test(raw)) return 'you';
-  return raw.replace(/\b[a-z]/g, (ch) => ch.toUpperCase());
+  const name = subjectWords(subjectId);
+  return !name || SELF_ENTITY.test(name) ? 'you' : name;
 }
 
 function canonicalKnownDetail(attribute: string, value: string): string {

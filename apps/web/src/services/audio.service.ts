@@ -70,17 +70,12 @@ class AudioService {
   private visualizationCallback: AudioVisualizationCallback | null = null;
   private audioContext: AudioContext | null = null;
   private analyser: AnalyserNode | null = null;
-  private freqBuffer: Uint8Array<ArrayBuffer> | null = null;
-  private timeBuffer: Uint8Array<ArrayBuffer> | null = null;
   private animationFrame: number | null = null;
   private mediaSource: MediaElementAudioSourceNode | null = null;
-  /**
-   * FIX: Store MediaStreamSource to prevent garbage collection.
-   * Without this reference, the source gets GC'd and the analyser
-   * receives no audio data, causing all volume readings to be 0.
-   */
-  private mediaStreamSource: MediaStreamAudioSourceNode | null = null;
+  private mediaStreamSource: MediaStreamAudioSourceNode | null = null; // keeps analyser source alive
   private attachedElement: HTMLAudioElement | null = null;
+  private freqBuf: Uint8Array<ArrayBuffer> | null = null;
+  private timeBuf: Uint8Array<ArrayBuffer> | null = null;
   /** FIX BUG #59: Track currently playing handoff sound to prevent overlap */
   private currentHandoffSound: HTMLAudioElement | null = null;
   /** Prefer procedural sounds over MP3 files */
@@ -440,11 +435,14 @@ class AudioService {
     // The connection remains until the audio element is removed from DOM
   }
 
+  /** Get current audio volume (0-1) using frequency data. */
   getCurrentVolume(): number {
     if (!this.analyser) return 0;
-    const binCount = this.analyser.frequencyBinCount;
-    if (!this.freqBuffer || this.freqBuffer.length !== binCount) this.freqBuffer = new Uint8Array(binCount);
-    const dataArray = this.freqBuffer;
+
+    if (!this.freqBuf || this.freqBuf.length !== this.analyser.frequencyBinCount) {
+      this.freqBuf = new Uint8Array(this.analyser.frequencyBinCount);
+    }
+    const dataArray = this.freqBuf;
     this.analyser.getByteFrequencyData(dataArray);
     let max = 0;
     let sum = 0;
@@ -459,11 +457,11 @@ class AudioService {
   /** Gated time-domain RMS of the agent audio (0-1), or null with no analyser. */
   getRmsVolume(): number | null {
     if (!this.analyser) return null;
-    if (!this.timeBuffer || this.timeBuffer.length !== this.analyser.fftSize) {
-      this.timeBuffer = new Uint8Array(this.analyser.fftSize);
+    if (!this.timeBuf || this.timeBuf.length !== this.analyser.fftSize) {
+      this.timeBuf = new Uint8Array(this.analyser.fftSize);
     }
-    this.analyser.getByteTimeDomainData(this.timeBuffer);
-    return computeGatedRms(this.timeBuffer);
+    this.analyser.getByteTimeDomainData(this.timeBuf);
+    return computeGatedRms(this.timeBuf);
   }
 
   /**

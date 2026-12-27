@@ -52,14 +52,22 @@
 	<string>$(FERNI_API_BASE_URL)</string>
 	<key>FerniHomeCards</key>
 	<string>$(IOS_HOME_CARDS)</string>
+	<key>FerniAudioEnvelopeSpring</key>
+	<string>$(IOS_AUDIO_ENVELOPE_SPRING)</string>
 	<key>FerniLiveKitVision</key>
 	<string>$(LIVEKIT_VISION_TRACK)</string>
 	<key>FerniLocalDuck</key>
 	<string>$(IOS_LOCAL_DUCK)</string>
 	<key>FerniSensorPack</key>
 	<string>$(IOS_SENSOR_PACK)</string>
+	<key>FerniVoipCallkitRing</key>
+	<string>$(IOS_VOIP_CALLKIT_RING)</string>
+	<key>FerniSpatialPose</key>
+	<string>$(IOS_SPATIAL_POSE)</string>
 	<key>FerniEmotionalHaptics</key>
 	<string>$(IOS_EMOTIONAL_HAPTICS)</string>
+	<key>FerniNativeApprovals</key>
+	<string>$(IOS_NATIVE_APPROVALS)</string>
 	<key>FerniLivingCraft</key>
 	<string>$(IOS_LIVING_CRAFT)</string>
 	<key>FerniPlayDelight</key>
@@ -74,6 +82,8 @@
 	<string>Ferni uses Face ID to keep what Ferni remembers just for you.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Ferni listens only while you're talking together, so you can talk out loud.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>Ferni uses headphone motion only during a live call when spatial audio is on, so voices stay centered as you turn your head.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>SentryDSN</key>

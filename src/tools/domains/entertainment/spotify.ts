@@ -86,49 +86,6 @@ async function searchTracks(query: string, limit = 5): Promise<string> {
 }
 
 /**
- * Search for tracks and return those with preview URLs
- * Used for ambient music where we need streamable tracks
- */
-export async function searchTracksWithPreviews(
-  query: string,
-  limit = 5
-): Promise<
-  Array<{
-    name: string;
-    artist: string;
-    previewUrl: string;
-    uri?: string;
-    duration?: number;
-  }>
-> {
-  try {
-    const result = (await spotifyRequest(
-      `/search?q=${encodeURIComponent(query)}&type=track&limit=${limit * 2}` // Fetch more to filter
-    )) as SpotifySearchResult;
-
-    const tracks = result.tracks?.items || [];
-
-    // Filter to only tracks with preview URLs
-    const tracksWithPreviews = tracks
-      .filter((t: SpotifyTrack & { preview_url?: string }) => t.preview_url)
-      .slice(0, limit)
-      .map((t: SpotifyTrack & { preview_url?: string }) => ({
-        name: t.name,
-        artist: t.artists.map((a) => a.name).join(', '),
-        previewUrl: t.preview_url!,
-        uri: t.uri,
-        // 🐛 FIX: Use preview duration (30s), NOT full track duration
-        duration: SPOTIFY_PREVIEW_DURATION_MS,
-      }));
-
-    return tracksWithPreviews;
-  } catch (error) {
-    getLogger().debug({ error, query: replyForLog(query) }, 'Spotify search for previews failed');
-    return [];
-  }
-}
-
-/**
  * Fallback to iTunes previews when Spotify isn't available
  * Returns a user-friendly message with the result
  */

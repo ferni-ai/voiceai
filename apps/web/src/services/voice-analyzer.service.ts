@@ -84,13 +84,15 @@ export class VoiceAnalyzer {
   private analyser: AnalyserNode | null = null;
   private source: MediaStreamAudioSourceNode | null = null;
   private stream: MediaStream | null = null;
+  private ownsStream = false;
 
   // Analysis state
   private dataArray: Uint8Array | null = null;
   private frequencyArray: Uint8Array | null = null;
   private updateInterval: ReturnType<typeof setInterval> | null = null;
   private isRunning: boolean = false;
-  private ownsStream: boolean = false;
+
+  // Metrics
   private currentMetrics: VoiceMetrics;
   private smoothedAmplitude: number = 0;
   private lastSpeechTime: number = Date.now();
@@ -123,16 +125,11 @@ export class VoiceAnalyzer {
     if (this.isRunning) return;
 
     try {
-      // Request microphone access
       this.stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
       });
-
       this.ownsStream = true;
+
       await this.setupAnalyzer(this.stream);
 
       log.info('Started microphone analysis');
@@ -147,9 +144,11 @@ export class VoiceAnalyzer {
    */
   async startFromStream(stream: MediaStream): Promise<void> {
     if (this.isRunning) return;
-    this.ownsStream = false;
+
     this.stream = stream;
+    this.ownsStream = false;
     await this.setupAnalyzer(stream);
+
     log.info('Started stream analysis');
   }
 
@@ -252,7 +251,8 @@ export class VoiceAnalyzer {
   // ==========================================================================
 
   private analyze(): void {
-    if (!this.analyser || !this.dataArray || !this.frequencyArray || document.hidden) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    if (!this.analyser || !this.dataArray || !this.frequencyArray) return;
 
     // Get time domain data (waveform)
     // Cast to satisfy TypeScript's strict Uint8Array generics

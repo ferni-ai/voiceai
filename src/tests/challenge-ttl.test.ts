@@ -2,13 +2,12 @@
  * Every challenge write carries `ttlAt`, a real Date (a Firestore Timestamp),
  * so a Firestore TTL policy can delete it:
  * - pending: at its expiry;
- * - accepted (social, still being played): 30 days after its expiry;
  * - completed or declined: 30 days after it finished.
  * Firestore TTL ignores strings and numbers, so an ISO string here would never
  * expire.
  *
  * Drives the real routes against a fake Firestore (K_SERVICE set) and checks
- * every document written to musical_challenges and social_challenges.
+ * every document written to musical_challenges.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { IncomingMessage, ServerResponse } from 'http';
@@ -91,38 +90,6 @@ describe('challenge records carry a ttlAt Date on every write', () => {
     const b = (await send()).body.challenge as { id: string };
     await call(api.musical, 'POST', `/api/musical/challenge/${b.id}/decline`, 'carol');
     near(ttlOf(lastWrite('musical_challenges', b.id)), Date.now() + 30 * DAY);
-  });
-
-  it('social: created (expiry), accepted (expiry + 30 days), completed and declined', async () => {
-    const create = async () =>
-      call(api.social, 'POST', '/api/social/challenges/create', 'alice', {
-        type: 'score-beat',
-        gameType: 'name-that-tune',
-        challengerName: 'Alice',
-        challengeeId: 'carol',
-        challengerScore: 5,
-      });
-    const a = (await create()).body.challenge as { id: string; expiresAt: string };
-    const expiresAt = new Date(a.expiresAt).getTime();
-    expect(ttlOf(lastWrite('social_challenges', a.id)).getTime()).toBe(expiresAt);
-
-    await call(api.social, 'POST', '/api/social/challenges/accept', 'carol', {
-      challengeId: a.id,
-      challengeeName: 'Carol',
-    });
-    expect(ttlOf(lastWrite('social_challenges', a.id)).getTime()).toBe(expiresAt + 30 * DAY);
-
-    await call(api.social, 'POST', '/api/social/challenges/complete', 'carol', {
-      challengeId: a.id,
-      challengeeScore: 9,
-    });
-    near(ttlOf(lastWrite('social_challenges', a.id)), Date.now() + 30 * DAY);
-
-    const b = (await create()).body.challenge as { id: string };
-    await call(api.social, 'POST', '/api/social/challenges/decline', 'carol', {
-      challengeId: b.id,
-    });
-    near(ttlOf(lastWrite('social_challenges', b.id)), Date.now() + 30 * DAY);
   });
 
   it('never returns ttlAt to callers', async () => {

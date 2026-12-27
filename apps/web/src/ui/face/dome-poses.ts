@@ -1,6 +1,7 @@
 /**
- * Dome poses: the white caps over the head's top and bottom edge that carry
- * Ferni's expression (ivory #E6DFD4 in midnight, never the page colour).
+ * Dome poses: the caps cut out of the head's top and bottom edge that carry
+ * Ferni's expression. They are filled with the page colour in every theme
+ * (decision D1, docs/decisions/register.md).
  *
  * Every dome is two cubics that meet at x = 50, one over each eye, in the
  * overlay's 100×100 viewBox:

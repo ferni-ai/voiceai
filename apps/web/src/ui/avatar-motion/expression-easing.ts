@@ -15,11 +15,8 @@
  * With it off every expression keeps the legacy elastic bounce, as before.
  */
 
-import { DURATION } from '../../config/animation-constants.js';
+import { DURATION, prefersReducedMotion } from '../../config/animation-constants.js';
 import { isMotionFlagOn } from '../../config/motion-flags.js';
-import { createLogger } from '../../utils/logger.js';
-
-const log = createLogger('ExpressionEasing');
 
 export type ExpressionWeight = 'heavy' | 'neutral' | 'light';
 
@@ -94,15 +91,6 @@ let moodBaseline = 'neutral';
 
 export function isWeightedEasingEnabled(): boolean {
   return isMotionFlagOn('weightedEasing');
-}
-
-export function prefersReducedMotion(): boolean {
-  try {
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  } catch (error) {
-    log.debug('Reduced-motion query failed, assuming full motion', { error });
-    return false;
-  }
 }
 
 export function expressionWeight(expression: string): ExpressionWeight {

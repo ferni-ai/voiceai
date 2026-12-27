@@ -8,6 +8,8 @@
  * @module agents/shared/vad-cache
  */
 
+import { flagOn } from '../../config/env-flag.js';
+
 type SileroModule = typeof import('@livekit/agents-plugin-silero');
 export type VadInstance = Awaited<ReturnType<SileroModule['VAD']['load']>>;
 
@@ -22,7 +24,10 @@ const pendingLoads = new Map<number, Promise<VadInstance>>();
 export function defaultVadMinSilenceMs(): number {
   const explicit = Number(process.env.VAD_MIN_SILENCE_MS);
   if (explicit > 0) return explicit;
-  return process.env.SMART_TURN_VAD_EOT === 'on' ? 300 : 350;
+  if (flagOn('SMART_TURN_VAD_EOT')) {
+    return flagOn('PREEMPTIVE_SUBSECOND_BRIDGE') ? 220 : 300;
+  }
+  return 350;
 }
 
 /** Load (or reuse) a Silero VAD instance for `minSilenceDuration` ms. */

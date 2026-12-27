@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   CALM_IDLE_CLASS,
   RESTING_CLASS,
+  STOCK_HELPER_KEY,
   disposeCalmIdleScreen,
   initCalmIdleScreen,
 } from '../../src/app/calm-idle-screen.js';
@@ -31,6 +32,31 @@ describe('calm idle screen', () => {
     initCalmIdleScreen();
     expect(document.body.classList.contains(CALM_IDLE_CLASS)).toBe(false);
     expect(document.body.classList.contains(RESTING_CLASS)).toBe(false);
+  });
+
+  it('leaves the stock helper line alone with the flag off', () => {
+    document.body.innerHTML = `<p id="helperText" data-i18n="${STOCK_HELPER_KEY}">Your personal guide</p>`;
+    initCalmIdleScreen();
+    const helper = document.getElementById('helperText');
+    expect(helper?.textContent).toBe('Your personal guide');
+    expect(helper?.getAttribute('data-i18n')).toBe(STOCK_HELPER_KEY);
+  });
+
+  it('drops the stock "Your personal guide" line, which repeats the role chip', () => {
+    expect(html).toMatch(new RegExp(`id="helperText"[^>]*data-i18n="${STOCK_HELPER_KEY}"`));
+    localStorage.setItem(CALM_IDLE_STORAGE_KEY, '1');
+    document.body.innerHTML = `<p id="helperText" data-i18n="${STOCK_HELPER_KEY}">Your personal guide</p>`;
+    initCalmIdleScreen();
+    const helper = document.getElementById('helperText');
+    expect(helper?.textContent).toBe('');
+    expect(helper?.hasAttribute('data-i18n')).toBe(false);
+  });
+
+  it('keeps a greeting already in the helper line', () => {
+    localStorage.setItem(CALM_IDLE_STORAGE_KEY, '1');
+    document.body.innerHTML = '<p id="helperText">Good to see you again</p>';
+    initCalmIdleScreen();
+    expect(document.getElementById('helperText')?.textContent).toBe('Good to see you again');
   });
 
   it('marks the page resting out of a call, and not during one', () => {

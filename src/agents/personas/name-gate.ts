@@ -69,6 +69,8 @@ import { applyVocatives, findVocatives, LETTER, type Vocative } from './name-voc
 import { contentOf, type ReplyChunk as Chunk } from './reply-chunks.js';
 
 export { applyVocatives, findVocatives, type Vocative } from './name-vocatives.js';
+// The crisis gate reads the lead-in gate through here, beside the name gate (lead-in-gate.ts).
+export { withLeadInGate } from './lead-in-gate.js';
 // The TTS gateway needs the same first name (speech/tts-gateway/name-intonation.ts).
 export { firstNameOf } from '../../utils/caller-name.js';
 

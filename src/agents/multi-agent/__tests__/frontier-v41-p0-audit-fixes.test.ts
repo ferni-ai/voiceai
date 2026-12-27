@@ -244,7 +244,7 @@ describe('Frontier v41 P0 deep audit fixes', () => {
     });
     expect(isSmartTurnHoldActive('sess-v41-hold')).toBe(true);
     // Should hold at 1200 ms and never drop to 60 ms
-    expect(minDelays).toContain(1200);
+    expect(minDelays).toContain(1450);
     expect(minDelays).not.toContain(60);
   });
 

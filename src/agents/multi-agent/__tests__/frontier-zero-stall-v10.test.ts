@@ -115,7 +115,7 @@ describe('Frontier v10 Zero-Stall Async Smart-Turn & Fast Ink-2 Flush', () => {
       { SMART_TURN_VAD_EOT: 'on', RUST_ACOUSTIC_EOT: 'on' }
     );
 
-    // 1. Unpunctuated vad_end holds at 320 ms (no premature 140 ms Turn-1 false start!)
+    // 1. Unpunctuated vad_end holds at UNPUNCTUATED_VAD_HOLD_MS (260 ms)
     emitter.emit('user_input_transcribed', {
       transcript: 'Okay so my cat just knocked water',
       isFinal: false,
@@ -130,7 +130,7 @@ describe('Frontier v10 Zero-Stall Async Smart-Turn & Fast Ink-2 Flush', () => {
       reason: 'onnx_fused_acoustic_eot',
     });
     await Promise.resolve();
-    expect(appliedDelays.at(-1)).toBe(320);
+    expect(appliedDelays.at(-1)).toBe(260);
 
     // 2. Partial trailing setup clause arrives -> IMMEDIATELY holds at 580 ms AND cancels stale async eval
     emitter.emit('user_state_changed', { newState: 'listening' });
@@ -152,7 +152,7 @@ describe('Frontier v10 Zero-Stall Async Smart-Turn & Fast Ink-2 Flush', () => {
     await Promise.resolve();
     expect(appliedDelays.at(-1)).toBe(580);
 
-    // 3. Final punctuated kicker ("Again.") -> honors ONNX recommendedWaitMs (165 ms) within grace cap
+    // 3. Final punctuated kicker ("Again.") -> commits at COMPLETE_TURN_MIN_DELAY_MS (120 ms)
     emitter.emit('user_input_transcribed', {
       transcript: 'Again.',
       isFinal: true,
@@ -166,6 +166,6 @@ describe('Frontier v10 Zero-Stall Async Smart-Turn & Fast Ink-2 Flush', () => {
       reason: 'onnx_fused_acoustic_eot',
     });
     await Promise.resolve();
-    expect(appliedDelays.at(-1)).toBe(165);
+    expect(appliedDelays.at(-1)).toBe(120);
   });
 });

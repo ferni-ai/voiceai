@@ -16,6 +16,7 @@ import {
   type NightlyCalibrationBatchResult,
 } from '../../services/sentient-calibration/nightly-calibration.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import { runNightlyBeyondStackBatch } from './beyond-nightly-stack.js';
 import { sendJson } from './helpers.js';
 
 const log = createLogger({ module: 'MemoryMaintenanceJobs' });
@@ -38,6 +39,20 @@ export async function handleMemoryConsolidation(res: ServerResponse): Promise<vo
       maxMemoriesToProcess: 100,
       maxUsersPerRun: 50,
     });
+
+    const beyondStackEnabled = flagOn('FRONTIER_NIGHTLY_BEYOND_STACK');
+    let beyondNightlyUsersUpdated = 0;
+    if (beyondStackEnabled) {
+      try {
+        const beyond = await runNightlyBeyondStackBatch();
+        beyondNightlyUsersUpdated = beyond.usersUpdated;
+      } catch (beyondErr) {
+        log.warn(
+          { error: beyondErr instanceof Error ? beyondErr.message : 'unknown' },
+          'Beyond nightly stack batch failed non-fatally'
+        );
+      }
+    }
 
     let sentientCalibration: NightlyCalibrationBatchResult | undefined;
     if (flagOn('SENTIENT_NIGHTLY_CALIBRATION')) {
@@ -63,6 +78,7 @@ export async function handleMemoryConsolidation(res: ServerResponse): Promise<vo
         usersVisited: result.usersVisited,
         budgetExhausted: result.budgetExhausted,
         passComplete: result.passComplete,
+        ...(beyondStackEnabled ? { beyondNightlyUsersUpdated } : {}),
       },
       ...(sentientCalibration ? { sentientCalibration } : {}),
       durationMs,

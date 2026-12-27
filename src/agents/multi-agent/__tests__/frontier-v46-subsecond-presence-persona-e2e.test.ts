@@ -141,8 +141,8 @@ describe('Frontier v46 — Worker ONNX Prewarm, Sub-200ms Breath-Valley BC, Loud
       mood: 'casual',
       turnIndex: 2,
     });
-    expect(vent.mode).toBe('short_punch');
-    expect(vent.cue).toContain('5-10');
+    expect(vent?.mode).toBe('short_punch');
+    expect(vent?.cue).toContain('5-10');
 
     const advice = buildBeyondFrontierHumanCue({
       sessionId: 'sess-v46-elastic',
@@ -150,7 +150,7 @@ describe('Frontier v46 — Worker ONNX Prewarm, Sub-200ms Breath-Valley BC, Loud
       mood: 'casual',
       turnIndex: 2,
     });
-    expect(advice.mode).toBe('opinion_pushback');
+    expect(advice?.mode).toBe('opinion_pushback');
   });
 
   it('delivers distinct acoustic signatures, backchannel vocabularies, and reflexes across personas', () => {

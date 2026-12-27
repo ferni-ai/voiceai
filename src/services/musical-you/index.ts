@@ -468,3 +468,5 @@ export {
 
 // Music preferences
 export * from './preferences.js';
+
+export type { CreativeProfileCardData } from './types.js';

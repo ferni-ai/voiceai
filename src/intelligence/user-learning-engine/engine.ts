@@ -97,7 +97,7 @@ export class UserLearningEngine {
     if (userNameDetail && profile && !profile.name) {
       profile.name = userNameDetail.value;
       getLogger().info(
-        { name: userNameDetail.value, context: userNameDetail.context },
+        { nameLearned: true, nameLength: userNameDetail.value.length },
         '🎉 Learned user name!'
       );
     }

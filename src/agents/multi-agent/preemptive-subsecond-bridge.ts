@@ -13,6 +13,10 @@
 
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { pauseHoldHolding, updatePauseHoldEotHint } from '../../speech/output-control/index.js';
+import {
+  isIncompleteMidThoughtClause,
+  MID_THOUGHT_HOLD_MS,
+} from '../../speech/turn-taking/index.js';
 import { agentAudible } from '../../utils/playing-through.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { endpointingDelays } from '../shared/turn-patience.js';
@@ -40,8 +44,6 @@ const MIN_POST_HOLD_PUNCHLINE_WORDS = 3;
 const STABILITY_WINDOW_MS = 50;
 const VAP_READY_PROB = 0.56;
 const TERMINAL_PUNCT_RE = /[.?!]["')\]]*$/;
-const DANGLING_CONNECTIVE_RE =
-  /\b(?:and|but|so|or|because|though|although|like|um|uh|well|actually|wait|mean|that|which|when|if)[.,!?]*$/i;
 
 interface SessionWithEndpointingOptions extends EndpointingSessionLike {
   readonly sessionOptions?: {
@@ -130,14 +132,18 @@ class PreemptiveSubsecondTracker {
     this.stableHits = 1;
   }
 
-  private holdForTag(reason: string, norm: string): InterimBridgeEvaluation {
+  private holdForTag(
+    reason: string,
+    norm: string,
+    delayMs = this.tagHoldMinDelayMs
+  ): InterimBridgeEvaluation {
     if (!this.heldThisTurn) {
       this.heldThisTurn = true;
       this.tagHoldCount += 1;
     }
     this.heldClauseNorm = norm;
     this.clearTighten();
-    return { action: 'hold_for_tag', appliedMinDelayMs: this.tagHoldMinDelayMs, reason };
+    return { action: 'hold_for_tag', appliedMinDelayMs: delayMs, reason };
   }
 
   private preTighten(norm: string, reason: string): InterimBridgeEvaluation {
@@ -200,9 +206,9 @@ class PreemptiveSubsecondTracker {
     const norm = normalizeClause(raw);
     this.recordStability(norm, params.nowMs);
     const hasPunct = TERMINAL_PUNCT_RE.test(raw);
-    const isDangling = DANGLING_CONNECTIVE_RE.test(raw);
+    const isMidThought = isIncompleteMidThoughtClause(raw);
 
-    if (this.isContinuation(norm, hasPunct, isDangling)) {
+    if (this.isContinuation(norm, hasPunct, isMidThought)) {
       this.clearTighten();
       return {
         action: 'restore_base',
@@ -211,9 +217,15 @@ class PreemptiveSubsecondTracker {
       };
     }
 
-    const postHold = this.isPostHoldPunchline(raw, norm, hasPunct && !isDangling);
+    const holdEligible = wordCount(raw) >= 2 || params.isFinal || params.vadEnded;
+    if (isMidThought && !this.heldThisTurn && holdEligible) {
+      const midHoldMs = Math.max(MID_THOUGHT_HOLD_MS, this.baselineMinDelayMs);
+      return this.holdForTag('mid_thought_clause_hold', norm, midHoldMs);
+    }
+
+    const postHold = this.isPostHoldPunchline(raw, norm, hasPunct && !isMidThought);
     const minWords = postHold ? MIN_POST_HOLD_PUNCHLINE_WORDS : MIN_STABLE_WORDS;
-    if (isDangling || wordCount(raw) < minWords) return waitResult('incomplete_clause');
+    if (isMidThought || wordCount(raw) < minWords) return waitResult('incomplete_clause');
     if (params.hasTrailingInhale) return this.holdForTag('rust_trailing_inhale', norm);
     if (isTrailingTagSetupClause(raw)) return this.holdForTag('setup_clause_tag_guard', norm);
     return this.evaluatePreTighten(raw, norm, hasPunct, postHold, params);
@@ -239,12 +251,13 @@ function syncPauseHoldForAction(
   sessionId: string,
   action: 'end_turn' | 'hold_turn',
   vapEndProb: number,
-  env: Env
+  env: Env,
+  holdWaitMs = 650
 ): boolean {
   if (!flagOn('SONIC_CLAUSE_STREAM_FLUSH', env)) return false;
   updatePauseHoldEotHint(sessionId, {
     action,
-    recommendedWaitMs: action === 'end_turn' ? 0 : 650,
+    recommendedWaitMs: action === 'end_turn' ? 0 : holdWaitMs,
     probability: action === 'end_turn' ? Math.max(0.88, vapEndProb) : 0.25,
     recordedAt: Date.now(),
   });
@@ -274,11 +287,7 @@ function createDelayController(
 ): DelayController {
   let lastApplied: number | null = null;
   const setDelay = (minDelay: number): void => {
-    try {
-      epSession.updateOptions?.({ turnHandling: { endpointing: { minDelay } } });
-    } catch {
-      // Ignore during teardown
-    }
+    try { epSession.updateOptions?.({ turnHandling: { endpointing: { minDelay } } }); } catch { /* teardown */ } // prettier-ignore
   };
   return {
     applyDelay(minDelay: number): void {
@@ -300,9 +309,7 @@ function createDelayController(
 
 function clearSpeculativeBridgeState(rt: BridgeRuntime): void {
   resetSpeculativeSonicTurn(rt.sessionId, false);
-  if (rt.hintAppliedThisTurn && flagOn('SONIC_CLAUSE_STREAM_FLUSH', rt.env)) {
-    updatePauseHoldEotHint(rt.sessionId, null);
-  }
+  if (rt.hintAppliedThisTurn && flagOn('SONIC_CLAUSE_STREAM_FLUSH', rt.env)) updatePauseHoldEotHint(rt.sessionId, null); // prettier-ignore
   rt.hintAppliedThisTurn = false;
 }
 
@@ -315,9 +322,7 @@ function handleDetailRequestGuard(
   if (!callerRequestedDetail(transcript)) return;
   tracker.clearTighten();
   clearSpeculativeBridgeState(rt);
-  if (!agentAudible(rt.epSession) && !isSmartTurnHoldActive(rt.sessionId, nowMs)) {
-    rt.applyDetailBaseline();
-  }
+  if (!agentAudible(rt.epSession) && !isSmartTurnHoldActive(rt.sessionId, nowMs)) rt.applyDetailBaseline(); // prettier-ignore
 }
 
 interface ApplyEvalCtx {
@@ -359,16 +364,12 @@ function applyEvaluationResult(
       }
     }
   } else if (res.action === 'hold_for_tag') {
-    if (syncPauseHoldForAction(rt.sessionId, 'hold_turn', ctx.rust.vapEndProb, rt.env)) {
-      rt.hintAppliedThisTurn = true;
-    }
+    const waitMs = Math.max(650, res.appliedMinDelayMs);
+    if (syncPauseHoldForAction(rt.sessionId, 'hold_turn', ctx.rust.vapEndProb, rt.env, waitMs)) rt.hintAppliedThisTurn = true; // prettier-ignore
   } else if (res.action === 'restore_base') {
     clearSpeculativeBridgeState(rt);
   }
-  log.debug(
-    { sessionId: rt.sessionId, action: res.action, reason: res.reason },
-    'PREEMPTIVE_SUBSECOND_STEP'
-  );
+  log.debug({ sessionId: rt.sessionId, action: res.action, reason: res.reason }, 'PREEMPTIVE_SUBSECOND_STEP'); // prettier-ignore
 }
 
 function createBridgeListeners(

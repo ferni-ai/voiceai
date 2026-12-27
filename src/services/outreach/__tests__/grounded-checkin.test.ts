@@ -23,7 +23,7 @@ const call: SourceCall = {
   endedAt: LAST_CALL,
   userLines: [
     "I'm playing the bluegrass demo at the open mic on Wednesday",
-    'I went back to martial arts this week and my shoulders hate me',
+    'I went back to glass blowing this week and my shoulders hate me',
     'my mail pile is still sitting there',
   ],
 };
@@ -66,8 +66,8 @@ describe('grounding', () => {
     expect(groundingQuote('How did the bluegrass demo go?', call.userLines)).toBe(
       "I'm playing the bluegrass demo at the open mic on Wednesday"
     );
-    expect(groundingQuote("How's the martial arts going?", call.userLines)).toContain(
-      'martial arts'
+    expect(groundingQuote("How's the glass blowing going?", call.userLines)).toContain(
+      'glass blowing'
     );
   });
 
@@ -79,14 +79,14 @@ describe('grounding', () => {
   });
 
   it("never quotes the caller talking about Ferni's life as their own", () => {
-    // The 2026-10-11 dry run grounded "How is your martial arts training going?" on this line.
+    // The 2026-10-11 dry run grounded "How is your glass blowing class going?" on this line.
     const aboutFerni = [
-      'Oh, I meant your martial arts training.',
-      'Do you still do martial arts training?',
+      'Oh, I meant your glass blowing class.',
+      'Do you still do glass blowing class?',
     ];
-    expect(groundingQuote('How is your martial arts training going?', aboutFerni)).toBeUndefined();
+    expect(groundingQuote('How is your glass blowing class going?', aboutFerni)).toBeUndefined();
     expect(
-      groundingQuote('How is the martial arts going?', ['martial arts tonight, finally'])
+      groundingQuote('How is the glass blowing going?', ['glass blowing tonight, finally'])
     ).toBeUndefined();
   });
 });
@@ -130,7 +130,7 @@ describe('planning the week', () => {
   });
 
   it('holds an undated item for a few days without a call, then asks', () => {
-    const { planned } = planCheckIns([item('m', "How's the martial arts going?")], ctx());
+    const { planned } = planCheckIns([item('m', "How's the glass blowing going?")], ctx());
     expect(planned.map((p) => p.sendAt)).toEqual([new Date('2026-10-14T21:00:00Z')]);
   });
 
@@ -153,7 +153,7 @@ describe('planning the week', () => {
   it('caps it at two a week and one a day', () => {
     const items = [
       item('d1', 'How did the bluegrass demo go?', '2026-10-13'),
-      item('d2', 'How are your shoulders after martial arts?', '2026-10-13'),
+      item('d2', 'How are your shoulders after glass blowing?', '2026-10-13'),
       item('d3', 'Did the bluegrass demo crowd show up?', '2026-10-15'),
       item('d4', "How's the mail pile looking?", '2026-10-16'),
     ];

@@ -73,12 +73,12 @@ describe('Frontier v13 Story-Opener Hold, Zero-Step-On Valley & Reversible Inter
     });
     expect(applied.at(-1)).toBe(2100);
 
-    // 2. Confident finished non-setup turn -> honors ONNX recommendedWaitMs (120 ms) within grace cap
+    // 2. Confident finished non-setup turn -> commits at CONFIDENT_DELIGHT_MIN_DELAY_MS (60 ms)
     emitter.emit('user_input_transcribed', {
       transcript: 'She looked me dead in the eye.',
       isFinal: true,
     });
-    expect(applied.at(-1)).toBe(120);
+    expect(applied.at(-1)).toBe(60);
   });
 
   it('E2E 2: enforces 270/310 ms breath-valley backchannel ceiling and arms reversible interim speculation safely', () => {

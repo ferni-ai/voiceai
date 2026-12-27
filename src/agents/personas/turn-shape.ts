@@ -41,6 +41,7 @@ import {
 } from './troubles-talk.js';
 import { extrasFor, regexSignals, type TurnSignals } from './turn-extras.js';
 import {
+  lengthAdaptive,
   lengthLearned,
   lengthLineFor,
   substanceWords,
@@ -366,7 +367,12 @@ function modelChosenShape(
   const extras = extrasFor(userText, move, 'answer', asks, rng, process.env, sig, style);
   parts.push(...extras.lines, learn.length ? FIT_THE_MOMENT_LEARNED : FIT_THE_MOMENT);
   // No longer than what they just told: carried by the learned length line when that is on.
-  const cap = sharing && telling(userText, move) ? lengthCap(userText) : 0;
+  // Under TURN_LENGTH=adaptive, keep the troubles-talk length cap strictly on real troubles so
+  // light/playful stories can breathe naturally into the 30-55 word human p75 range.
+  const cap =
+    sharing && telling(userText, move) && (!lengthAdaptive() || sig.trouble === true)
+      ? lengthCap(userText)
+      : 0;
   if (learn.length)
     parts.push(lengthLineFor(cap ? Math.min(target, cap) : target, !!sig.substance));
   else if (cap) parts.push(tellingLengthLine(cap));

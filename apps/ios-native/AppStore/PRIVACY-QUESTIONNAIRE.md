@@ -52,12 +52,13 @@ data.** None.
 
 ## Processors (for the privacy policy and the review notes)
 
-The consent screen names the first four before the first call.
+The consent screen names the first five before the first call.
 
 | Processor | What it receives | Why |
 |---|---|---|
 | Google (Gemini) | the call's audio and text | hearing and answering |
 | Anthropic (Claude) | the conversation's text | answering |
+| OpenAI (fallback) | the conversation's text (when the primary model is unavailable) | fallback answering |
 | Cartesia (speech) | the text Ferni speaks | Ferni's voice |
 | LiveKit (the call itself) | the call's audio, in transit | the real-time call |
 | Google Firebase | the account id, Apple or Google sign-in token, phone number | sign-in |

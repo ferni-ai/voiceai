@@ -33,6 +33,7 @@ import {
   attachFrontierV5FrameHub,
   commitSessionProsodyTurn,
   getSessionRustTurnState,
+  noteSessionCallerPartial,
 } from './frontier-v5-frame-hub.js';
 import { installHybridNativeAudioPlane } from './hybrid-native-audio-plane.js';
 import { installIvrHoldAssistant } from './ivr-hold-assistant.js';
@@ -218,6 +219,7 @@ export function installHumanAssistantBehaviors(input: LiveCallBehaviorsInput): v
   const detachV5Hub = attachFrontierV5FrameHub({
     session: input.session,
     sessionId: input.sessionId,
+    userId: input.userId,
     personaId: activePersona,
   });
   input.cleanupFunctions.push(detachV5Hub);
@@ -229,9 +231,9 @@ export function installHumanAssistantBehaviors(input: LiveCallBehaviorsInput): v
   if (detachHybrid) input.cleanupFunctions.push(detachHybrid);
   const onFinalProsody = (ev: unknown): void => {
     const rec = ev as { transcript?: unknown; isFinal?: unknown } | undefined;
-    if (rec?.isFinal === true && typeof rec.transcript === 'string') {
-      commitSessionProsodyTurn(input.session, rec.transcript);
-    }
+    if (typeof rec?.transcript !== 'string') return;
+    if (rec.isFinal === true) commitSessionProsodyTurn(input.session, rec.transcript);
+    else noteSessionCallerPartial(input.session, rec.transcript);
   };
   input.sessionWithEvents.on?.('user_input_transcribed', onFinalProsody);
   input.sessionEventHandlers.push({ event: 'user_input_transcribed', handler: onFinalProsody });

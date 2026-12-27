@@ -88,6 +88,10 @@ impl MultiSpeakerDiarizer {
         self.extractor.reset();
     }
 
+    pub fn is_using_onnx(&self) -> bool {
+        self.extractor.is_using_onnx()
+    }
+
     /// Enroll or rename a named speaker slot (e.g. `"owner"`, `"Mom"`) from clean PCM.
     pub fn enroll_named(&mut self, label: &str, samples: &[f32]) -> bool {
         let Some(emb) = self.extractor.extract_embedding(samples) else {
@@ -240,6 +244,16 @@ impl NativeMultiSpeakerDiarizer {
         }
     }
 
+    #[napi(getter)]
+    pub fn using_onnx(&self) -> bool {
+        self.inner.is_using_onnx()
+    }
+
+    #[napi]
+    pub fn is_using_onnx(&self) -> bool {
+        self.inner.is_using_onnx()
+    }
+
     #[napi]
     pub fn reset(&mut self) {
         self.inner.reset();
@@ -258,6 +272,15 @@ mod tests {
                 0.35 * (2.0 * PI * freq_hz * t).sin() + 0.15 * (2.0 * PI * (freq_hz * 2.0) * t).sin()
             })
             .collect()
+    }
+
+    #[test]
+    fn reports_using_onnx_false_when_model_unloaded() {
+        assert!(!MultiSpeakerDiarizer::new(None, None).is_using_onnx());
+        assert!(
+            !MultiSpeakerDiarizer::new(None, Some("/nonexistent/ecapa.onnx".to_string()))
+                .is_using_onnx()
+        );
     }
 
     #[test]

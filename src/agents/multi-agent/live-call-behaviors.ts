@@ -315,6 +315,7 @@ export function installLiveCallBehaviors(input: LiveCallBehaviorsInput): void {
   if (userId && followThroughOpenerEnabled()) {
     const replies = followThroughReplyListeners({
       userId,
+      sessionId,
       isOwner: () => speakerIsAccountOwner(sessionId),
     });
     const handlers = [
@@ -399,8 +400,12 @@ export async function startTurnSounds(input: TurnSoundsInput) {
     // The spoken backchannel path stays quiet while clips play (clip-mode.ts).
     const { noteUsesClips } = await import('../../speech/live-backchanneling/clip-mode.js');
     cleanupFunctions.push(noteUsesClips(sessionId));
-    const { attachTurnOpeningSound, earlyOpeningWaitMs, turnOpeningSoundEnabled } =
-      await import('../integrations/turn-opening-sound.js');
+    const {
+      attachTurnOpeningSound,
+      earlyConsecutiveSlowWaitMs,
+      earlyOpeningWaitMs,
+      turnOpeningSoundEnabled,
+    } = await import('../integrations/turn-opening-sound.js');
     const { replyAudioSince, replyTextSince, holdReplyAudio, clearReplyActivity } =
       await import('../../speech/output-control/reply-activity.js');
     const { forgetLaughs, noteTurnOpened } = await import('../personas/laugh-ledger.js');
@@ -442,6 +447,7 @@ export async function startTurnSounds(input: TurnSoundsInput) {
                 holdReply: (ms) => holdReplyAudio(sessionId, ms),
                 // PAUSE_HOLD: no "Mm" into the pause a held reply is waiting out.
                 replyHeld: () => pauseHoldHolding(sessionId),
+                consecutiveSlowWaitMs: earlyConsecutiveSlowWaitMs(),
                 sessionId,
               }
         )
