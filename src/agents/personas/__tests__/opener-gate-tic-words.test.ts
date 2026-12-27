@@ -119,6 +119,17 @@ describe('OPENER_GATE_TIC_WORDS: intensifiers at the start', () => {
     expect(spent().decide(reply)).toBe(reply);
     expect(words(await through(spent(), ways(reply)[1]))).toBe(reply);
   });
+
+  it('P1: with FERNI_PLAYFUL on, an intensifier is still a reaction word, first and last', async () => {
+    const playful = () => new OpenerGate(OPENER_EVERY, true, true, false, true);
+    const g = playful();
+    g.decide('Oh, okay.');
+    expect(g.decide("Seriously, that's huge.")).toBe("That's huge.");
+    expect(g.decide("Totally! I'd love that.")).toBe("I'd love that.");
+    expect(words(await through(playful(), ["That's a big step. Seriously."]))).toBe(
+      "That's a big step."
+    );
+  });
 });
 
 describe('OPENER_GATE_TIC_WORDS: a last tic sentence', () => {
@@ -174,6 +185,22 @@ describe('OPENER_GATE_TIC_WORDS: a last tic sentence', () => {
   it('C10: checks each sentence before the tail for safety wording, not the whole', async () => {
     const reply = "How are you feeling about it? That's a big step. Seriously.";
     for (const s of await said(reply)) expect(s).toBe(reply);
+  });
+
+  it('C11: keeps a tail that goes on past the intensifier, however it arrives', async () => {
+    const replies = [
+      "That's a big step. Seriously. You earned it.",
+      "That's a big step. Seriously proud of you.",
+      'Go easy on yourself this week. Totally worth it!',
+    ];
+    await keeps(replies);
+    const asOneChunk = await Promise.all(
+      replies.map(async (reply) => {
+        const at = reply.indexOf('. ') + 1;
+        return words(await through(gate(), [reply.slice(0, at), reply.slice(at)]));
+      })
+    );
+    expect(asOneChunk).toEqual(replies);
   });
 });
 
