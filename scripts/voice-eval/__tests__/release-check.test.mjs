@@ -366,6 +366,16 @@ describe('review #2450: missing evidence never passes', async () => {
     expect(r.status).toBe(3);
   });
 
+  it('2e. --lanes never narrows the gates: a hit on a candidate call outside the lanes still FAILs', async () => {
+    const only = Array.from({ length: 8 }, (_, i) => [`newonly${i}`, selfAns, 2]);
+    const r = await check([...shared, ...only], shared, {
+      more: ['--lanes', laneDir(sharedNames)],
+      scope: new Set(sharedNames),
+    });
+    expect(r.stdout).toMatch(/^FAIL +gate self-answer: 16\/38 candidate calls/m);
+    expect(r.status).toBe(1);
+  });
+
   it('laneScenarios reads both lane files, skips comments and SLEEP, and refuses an empty dir', () => {
     expect([...rc.laneScenarios(laneDir(['x1', 'x2', 'x3']))].sort()).toEqual(['x1', 'x2', 'x3']);
     expect(() => rc.laneScenarios(laneDir([]))).toThrow(/no scenarios/);

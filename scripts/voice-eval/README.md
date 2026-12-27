@@ -63,7 +63,7 @@ NIGHTLY_RELEASE_BASE=<prod-sha> scripts/voice-eval/nightly/run-nightly.sh
 20 scenarios with all three crisis ones) by default, the **full ~60** (`nightly/lanes`) when a voice path
 (the model providers, voice agent, turn processors, audio, speech, the agent image, `patches/`) or a
 crisis-lane path (`scripts/ci/autonomy-policy.json`) changed; tests and notes don't count, and any doubt
-runs the full set. Output goes to `~/Documents/voiceai-evidence/release/<date>-<tag>`. Check a 20-call
+runs the full set, as does a rollback (a candidate that does not descend from prod's sha). Output goes to `~/Documents/voiceai-evidence/release/<date>-<tag>`. Check a 20-call
 sweep with `--lanes scripts/voice-eval/nightly/lanes/release`: coverage and the baseline are then
 limited to those scenarios, so the baseline may be a full sweep.
 

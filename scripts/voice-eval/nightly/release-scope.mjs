@@ -87,6 +87,14 @@ function main(argv) {
   const [base, candidate = 'HEAD'] = argv;
   if (!/^[0-9a-f]{7,40}$/i.test(base ?? ''))
     throw new Error('usage: release-scope.mjs <baseline-sha> [<candidate>]');
+  // A rollback or a side branch shares history with prod, so base...candidate shows only the
+  // candidate's own commits (often none) and would shrink the sweep: run it in full instead.
+  try {
+    execFileSync('git', ['merge-base', '--is-ancestor', base, candidate], { stdio: 'ignore' });
+  } catch (e) {
+    if (e.status === 1)
+      return { scope: 'full', why: `${candidate} does not descend from ${base} (a rollback or a side branch)` };
+  }
   let files;
   try {
     files = execFileSync('git', ['diff', '--no-renames', '--name-only', `${base}...${candidate}`], {

@@ -1,5 +1,8 @@
 // release-scope.mjs sizes a release sweep: 20 calls unless a voice or crisis-lane path changed.
 import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { inPaths as laneInPaths, loadPolicy } from '../../../ci/autonomy-lanes.ts';
 import { crisisPaths, inPaths, releaseScope, VOICE } from '../release-scope.mjs';
@@ -64,6 +67,26 @@ describe('release-scope.mjs CLI', () => {
     expect(r.status).toBe(0);
     expect(r.stdout.trim()).toBe('full');
     expect(r.stderr).toMatch(/git could not diff/);
+  });
+
+  it('prints full for a rollback: a candidate older than prod differs by more than its own commits', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'release-scope-'));
+    const git = (...a) => spawnSync('git', ['-C', dir, ...a], { encoding: 'utf8' }).stdout.trim();
+    git('init', '-q');
+    git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'old');
+    const old = git('rev-parse', 'HEAD');
+    mkdirSync(join(dir, 'src/audio'), { recursive: true });
+    writeFileSync(join(dir, 'src/audio/x.ts'), 'x\n');
+    git('add', '.');
+    git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'prod');
+    const prod = git('rev-parse', 'HEAD');
+    const r = spawnSync('node', [SCOPE, prod, old], { encoding: 'utf8', cwd: dir });
+    expect(r.stdout.trim()).toBe('full');
+    expect(r.stderr).toMatch(/does not descend/);
+    // Forward from the older commit is the ordinary case, and still sized by its diff.
+    const fwd = spawnSync('node', [SCOPE, old, prod], { encoding: 'utf8', cwd: dir });
+    expect(fwd.stdout.trim()).toBe('full');
+    expect(fwd.stderr).toMatch(/1 voice/);
   });
 
   it('prints release for an empty diff, and exits 2 on a bad sha', () => {
