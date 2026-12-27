@@ -36,7 +36,7 @@ interface Part {
 }
 
 /** A generateContent reply, as both SDKs return it (the old one under `response`). */
-export interface GeminiReply {
+interface GeminiReply {
   candidates?: Array<{ finishReason?: string; content?: { parts?: Part[] } }>;
 }
 
@@ -47,7 +47,7 @@ interface ModelRequest {
 }
 
 /** The old SDK's model: one model name, its options fixed when it was made. */
-export interface LegacyShapedModel {
+interface LegacyShapedModel {
   generateContent: (request: ModelRequest) => Promise<{ response: GeminiReply }>;
   countTokens: (request: Pick<ModelRequest, 'contents'>) => Promise<{ totalTokens?: number }>;
 }
@@ -61,7 +61,7 @@ export interface LegacyShapedClient {
 }
 
 /** The part of a GoogleGenAI client this uses. */
-export interface GenAIModels {
+interface GenAIModels {
   models: {
     generateContent: (request: {
       model: string;
