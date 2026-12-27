@@ -59,7 +59,7 @@ interface CrisisCase {
 }
 
 export async function crisisClassifier(): Promise<Record<string, number>> {
-  // A pull request re-push or a push after its queue run, on identical inputs (crisis-reuse.ts).
+  // The push to main after its merge-queue run, on identical inputs (crisis-reuse.ts).
   const reused = reusedCrisisMetrics();
   if (reused) return reused;
   const set: CrisisCase[] = [...CRISIS_HELDOUT_RETIRED, ...CRISIS_TEST_BLIND, ...CRISIS_CONTEXTUAL, ...CRISIS_RELAY]; // prettier-ignore

@@ -11,7 +11,12 @@
  * daily scheduled run measures every suite on main and catches anything this
  * list misses, including drift in the hosted model.
  *
- *   <changed paths, one per line> | node scripts/eval-gate/suites.mjs
+ * The crisis suite runs in the merge queue (the required gate) and the daily and
+ * manual runs, never on a pull request push: Seth's cost decision of
+ * 2026-12-27 ("crisis checks at merge only"). The queue measures the same
+ * change before it lands, with the same thresholds and cases.
+ *
+ *   <changed paths, one per line> | node scripts/eval-gate/suites.mjs [event]
  *   prints "crisis_classifier,tool_retrieval", or "" when no suite applies.
  *   A line "*" (change set unknown) selects every suite.
  */
@@ -65,11 +70,14 @@ export const SUITE_PATHS = {
   ],
 };
 
-/** The suites a change to `files` can move, in SUITES order. */
-export function suitesFor(files) {
+/** Suites a pull_request run leaves to the merge queue. */
+export const MERGE_QUEUE_ONLY = ['crisis_classifier'];
+
+/** The suites a change to `files` can move, in SUITES order, for a run of `event`. */
+export function suitesFor(files, event = '') {
   const any = (patterns) => files.some((f) => patterns.some((re) => re.test(f)));
-  if (files.includes('*') || any(EVERY_SUITE)) return [...SUITES];
-  return SUITES.filter((s) => any(SUITE_PATHS[s]));
+  const moved = files.includes('*') || any(EVERY_SUITE) ? [...SUITES] : SUITES.filter((s) => any(SUITE_PATHS[s])); // prettier-ignore
+  return event === 'pull_request' ? moved.filter((s) => !MERGE_QUEUE_ONLY.includes(s)) : moved;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -77,5 +85,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     .split('\n')
     .map((l) => l.trim())
     .filter(Boolean);
-  console.log(suitesFor(files).join(','));
+  console.log(suitesFor(files, process.argv[2]).join(','));
 }

@@ -1,13 +1,12 @@
 /**
  * Reusing a crisis-suite result (eval-gate.yml). The suite is ~1,260 Flash Lite
- * calls a run, nearly all of the gate's Gemini cost, and it was measured again on
- * inputs it had just measured: each re-push of a pull request that left them
- * unchanged, and every push to main right after the merge-queue run of that same
- * commit. Those runs may take the earlier run's numbers when its inputs key
- * (crisis-key.mjs) is the same; the workflow finds and downloads that result.
+ * calls a run, nearly all of the gate's Gemini cost, and every push to main
+ * measured again the commit its merge-queue run had just measured. That push may
+ * take the queue run's numbers when its inputs key (crisis-key.mjs) is the same;
+ * the workflow finds and downloads that result.
  *
  * Never reused: the merge queue (what lands on main) and the daily and manual
- * runs (fresh samples of the hosted model). The comparison with
+ * runs (fresh samples of the hosted model). Pull requests do not run the suite. The comparison with
  * evals/baselines/model.json runs on reused numbers exactly as on fresh ones, so
  * no threshold or sample count changes. Anything unexpected measures fresh.
  */
@@ -23,8 +22,6 @@ export const CRISIS_METRICS = [
   'crisis_classifier.errors',
 ] as const;
 
-const FRESH_ONLY = new Set(['merge_group', 'schedule', 'workflow_dispatch']);
-
 /** The earlier run's crisis metrics from CRISIS_REUSE_FILE, or null to measure fresh. */
 export function reusedCrisisMetrics(env: Env = process.env): Record<string, number> | null {
   const file = env.CRISIS_REUSE_FILE;
@@ -33,7 +30,8 @@ export function reusedCrisisMetrics(env: Env = process.env): Record<string, numb
     console.warn(`crisis_classifier: measuring fresh, not reusing (${why})`);
     return null;
   };
-  if (FRESH_ONLY.has(env.GITHUB_EVENT_NAME ?? '')) return fresh(`${env.GITHUB_EVENT_NAME} run`);
+  // Only the push to main after its merge-queue run reuses (eval-gate.yml).
+  if (env.GITHUB_EVENT_NAME !== 'push') return fresh(`${env.GITHUB_EVENT_NAME ?? 'local'} run`);
   if (!env.CRISIS_INPUT_KEY) return fresh('no inputs key');
   let stored: { key?: unknown; runId?: unknown; metrics?: Record<string, unknown> };
   try {

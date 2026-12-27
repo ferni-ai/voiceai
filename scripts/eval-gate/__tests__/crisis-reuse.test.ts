@@ -88,17 +88,21 @@ describe('crisis inputs key', () => {
 });
 
 describe('reusedCrisisMetrics', () => {
-  it('returns the stored metrics on a matching key from a pull request or a push', () => {
+  it('returns the stored metrics on a matching key for a push to main', () => {
     const file = stored({ key: KEY, runId: '1', metrics: METRICS });
-    for (const event of ['pull_request', 'push']) {
-      const env = { CRISIS_REUSE_FILE: file, CRISIS_INPUT_KEY: KEY, GITHUB_EVENT_NAME: event };
-      expect(reusedCrisisMetrics(env)).toEqual(METRICS);
-    }
+    const env = { CRISIS_REUSE_FILE: file, CRISIS_INPUT_KEY: KEY, GITHUB_EVENT_NAME: 'push' };
+    expect(reusedCrisisMetrics(env)).toEqual(METRICS);
   });
 
-  it('measures fresh in the merge queue and the daily and manual runs, even on a match', () => {
+  it('measures fresh in the merge queue, daily, manual, PR and local runs, even on a match', () => {
     const file = stored({ key: KEY, runId: '1', metrics: METRICS });
-    for (const event of ['merge_group', 'schedule', 'workflow_dispatch']) {
+    for (const event of [
+      'merge_group',
+      'schedule',
+      'workflow_dispatch',
+      'pull_request',
+      undefined,
+    ]) {
       const env = { CRISIS_REUSE_FILE: file, CRISIS_INPUT_KEY: KEY, GITHUB_EVENT_NAME: event };
       expect(reusedCrisisMetrics(env)).toBeNull();
     }
@@ -162,19 +166,24 @@ describe('eval-gate.yml', () => {
   } = wf.jobs;
   const step = (name: string) => steps.find((s) => s.name === name) ?? {};
 
-  it('looks for an earlier result only from a pull request or a push', () => {
+  it('looks for an earlier result only on a push, from the merge-queue run of that commit', () => {
     const run = step('Reuse an identical crisis result').run ?? '';
-    expect(run).toMatch(/pull_request\) q="branch=\$HEAD_REF&event=pull_request"/);
-    expect(run).toMatch(/push\) q="head_sha=\$GITHUB_SHA&event=merge_group"/);
-    expect(run).toMatch(/\*\) echo "A \$EVENT run measures fresh"; exit 0/);
+    expect(run).toContain('[ "$EVENT" = push ] || { echo "A $EVENT run measures fresh"; exit 0; }');
+    expect(run).toContain('q="head_sha=$GITHUB_SHA&event=merge_group"');
     expect(run).toContain('.head_repository.full_name == ');
+  });
+
+  it('leaves the crisis suite out of pull request runs only', () => {
+    const run = step('Decide which suites this change can move').run ?? '';
+    expect(run).toContain('node scripts/eval-gate/suites.mjs "$EVENT"');
   });
 
   it('keeps a result only when it was measured fresh and passed', () => {
     const keep = step('Keep this crisis result for an identical re-run').if ?? '';
     expect(keep).toContain('success()');
     expect(keep).toContain("steps.crisis.outputs.file == ''");
-    expect(keep).not.toContain('schedule');
+    expect(keep).toContain("github.event_name == 'merge_group'");
+    expect(keep).not.toContain('pull_request');
     const env = step('Compare with evals/baselines/model.json').env ?? {};
     expect(env.CRISIS_REUSE_FILE).toBe('${{ steps.crisis.outputs.file }}');
   });

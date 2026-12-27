@@ -51,7 +51,9 @@ export function trackedInputs(root) {
 export function inputKey(root, files) {
   const key = createHash('sha256').update(`${KEY_VERSION}\n`);
   for (const f of [...new Set(files)].sort()) {
-    const content = createHash('sha256').update(readFileSync(join(root, f))).digest('hex');
+    const content = createHash('sha256')
+      .update(readFileSync(join(root, f)))
+      .digest('hex');
     key.update(`${f}\0${content}\n`);
   }
   return key.digest('hex');

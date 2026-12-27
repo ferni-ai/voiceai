@@ -7,7 +7,9 @@ name: Eval Gate
 # Gemini cost: the model job's crisis suite is ~1,260 Flash Lite calls a run. It
 # ran on every push to every PR matching the paths below (65-190 runs a day), so
 # the model job now runs a suite only when the change can move it:
-#   pull_request   the suites whose files the PR changes (scripts/eval-gate/suites.mjs);
+#   pull_request   the suites whose files the PR changes (scripts/eval-gate/suites.mjs),
+#                  except the crisis suite, which runs in the merge queue (Seth,
+#                  2026-12-27: "crisis checks at merge only");
 #                  none -> the job reports success without calling Vertex
 #   merge_group    the same choice on everything the queue entry would put on main
 #                  (this PR plus the entries queued ahead of it)
@@ -187,9 +189,11 @@ jobs:
                 --jq 'if (.files | length) >= 300 then "*" else .files[].filename end') || files='*' ;;
             *) files='*' ;;
           esac
-          suites=$(printf '%s\n' "$files" | node scripts/eval-gate/suites.mjs)
+          suites=$(printf '%s\n' "$files" | node scripts/eval-gate/suites.mjs "$EVENT")
           echo "suites=$suites" >> "$GITHUB_OUTPUT"
           echo "Model suites for this $EVENT: ${suites:-none (no file they read changed)}"
+          [ "$EVENT" != pull_request ] || [ "$(printf '%s\n' "$files" | node scripts/eval-gate/suites.mjs)" = "$suites" ] ||
+            echo "### Crisis suite: measured in the merge queue, not on pull request pushes" >> "$GITHUB_STEP_SUMMARY"
           echo "### Model evals: ${suites:-skipped, no file the model suites read changed}" >> "$GITHUB_STEP_SUMMARY"
 
       - if: steps.decide.outputs.suites != ''
@@ -217,12 +221,12 @@ jobs:
         if: steps.decide.outputs.suites != '' && steps.nm-cache.outputs.cache-hit == 'true'
         run: pnpm gen:lists
 
-      # The crisis suite is nearly all of this job's Gemini cost. A pull request
-      # re-push that leaves every file the suite reads byte-identical, and the push
-      # to main after the merge-queue run of that same commit, take that earlier
-      # run's crisis numbers: same inputs key (scripts/eval-gate/crisis-key.mjs),
-      # this workflow, this repo, under 24 h old, and that run passed. The merge
-      # queue and the daily and manual runs always measure fresh, and the baseline
+      # The crisis suite is nearly all of this job's Gemini cost. The push to main
+      # after the merge-queue run of that same commit takes that run's crisis
+      # numbers when every file the suite reads is byte-identical: same inputs key
+      # (scripts/eval-gate/crisis-key.mjs), this workflow, this repo, under 24 h
+      # old, and that run passed. The merge queue and the daily and manual runs
+      # always measure fresh (pull requests do not run the suite), and the baseline
       # comparison runs on reused numbers as on fresh ones (crisis-reuse.ts). No
       # key, no earlier result or any API error: measure fresh.
       - name: Reuse an identical crisis result
@@ -231,16 +235,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
-          HEAD_REF: ${{ github.head_ref }}
         run: |
           key=$(node scripts/eval-gate/crisis-key.mjs) || key=''
           echo "key=$key" >> "$GITHUB_OUTPUT"
           [ -n "$key" ] || { echo "No inputs key: measuring fresh"; exit 0; }
-          case "$EVENT" in
-            pull_request) q="branch=$HEAD_REF&event=pull_request" ;;
-            push) q="head_sha=$GITHUB_SHA&event=merge_group" ;;
-            *) echo "A $EVENT run measures fresh"; exit 0 ;;
-          esac
+          [ "$EVENT" = push ] || { echo "A $EVENT run measures fresh"; exit 0; }
+          q="head_sha=$GITHUB_SHA&event=merge_group"
           since=$(date -u -d '24 hours ago' +%Y-%m-%dT%H:%M:%SZ)
           ids=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/eval-gate.yml/runs?$q&per_page=20" \
             --jq ".workflow_runs[] | select(.head_repository.full_name == \"$GITHUB_REPOSITORY\" and .created_at >= \"$since\" and .id != $GITHUB_RUN_ID) | .id") || ids=''
@@ -288,10 +288,10 @@ jobs:
           CRISIS_REUSE_FILE: ${{ steps.crisis.outputs.file }}
           CRISIS_RESULT_OUT: ${{ steps.crisis.outputs.key != '' && format('{0}/crisis-result/crisis-result.json', runner.temp) || '' }}
 
-      # Only a passing fresh result is kept, and only from the runs a later run may
-      # reuse: a pull request's (its re-pushes) and the queue's (the push after it).
+      # Only a passing fresh result from the merge queue is kept: the push to main
+      # after it may reuse it.
       - name: Keep this crisis result for an identical re-run
-        if: success() && steps.crisis.outputs.key != '' && steps.crisis.outputs.file == '' && (github.event_name == 'pull_request' || github.event_name == 'merge_group')
+        if: success() && steps.crisis.outputs.key != '' && steps.crisis.outputs.file == '' && github.event_name == 'merge_group'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: crisis-result-${{ steps.crisis.outputs.key }}
