@@ -25,7 +25,7 @@ import { flagOn, type Env } from '../../config/env-flag.js';
 import { latestUserText } from '../retrieval/turn-tool-retrieval.js';
 import { crisisGuidedTurn } from '../../services/safety/index.js';
 import { TEAM_FIRST_NAMES } from '../../utils/teammate-talk.js';
-import { personaName } from '../../personas/persona-ids.js';
+import { personaName } from '../../personas/identity/index.js';
 import { aliasesInTransfer } from './transfer-aliases.js';
 import { misheardTeammates, teammateHeardAs } from './teammate-names.js';
 import { bareYes } from './bare-yes.js';
