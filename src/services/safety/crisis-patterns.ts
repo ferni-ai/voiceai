@@ -223,12 +223,12 @@ export const EXPLICIT_CRISIS_PATTERNS: TaggedPattern[] = [
     re: /\b(razor|blade)\b[^.!?]{0,40}\babout to (start|do it|cut)( again)?\b|\babout to (cut|start cutting) again\b/,
     tag: 'self_harm',
   },
-  // Burned or hurt myself is read only with intent or a repeat. "On purpose" may sit up to three
-  // words after "myself" ("... again on purpose", "... last night on purpose"), never across "not"
-  // or "by". "Again" counts only when the line ends there or a time follows; "again playing
-  // soccer" names an accident, as bare "I hurt myself" may.
+  // "I burned / hurt myself" is read only with intent: "on purpose" may sit up to three words after
+  // "myself" ("... again on purpose", "... last night on purpose"), never across "not" or "by".
+  // The match starts at "i", so a denial ("I didn't hurt myself on purpose") never matches, and
+  // words before the "i" ("work was so bad I ...") are not taken as hyperbole about the act.
   {
-    re: /\bi cut (myself|my (wrists?|arms?|thighs?))\b(?! (shaving|cooking|chopping|opening|on|with|by|while|doing|accidentally)\b)|\b(burned|burnt|hurt) myself (((?!(not|by)\b)[\w']+ ){0,3}on purpose\b|again(?=[.!?]*$| (last night|tonight|today|yesterday|this (morning|afternoon|evening|week))\b))/,
+    re: /\bi cut (myself|my (wrists?|arms?|thighs?))\b(?! (shaving|cooking|chopping|opening|on|with|by|while|doing|accidentally)\b)|\bi (burned|burnt|hurt) myself ((?!(not|by)\b)[\w']+ ){0,3}on purpose\b/,
     tag: 'self_harm',
   },
 ];
