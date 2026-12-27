@@ -16,6 +16,12 @@ import {
 } from '../processors/turn-processor/crisis-memory-recall.js';
 import { afterPreemptive, preemptStableMode, restartPreemptive } from './preempt-stable-context.js';
 import { RECALL_NOTE_ID_PREFIX } from './turn-context-header.js';
+import {
+  GENERAL_NOTE_ID_PREFIX,
+  recallNoteReplaceOn,
+  replaceGeneralNote,
+  type ReplaceItem,
+} from './recall-note-replace.js';
 
 const log = createLogger({ module: 'MemoryRecall' });
 
@@ -78,6 +84,21 @@ export function recallNoteId(prefix = RECALL_NOTE_ID_PREFIX): string {
   return `${prefix}${++recallNotes}`;
 }
 
+/** The id of recall's general note: RECALL_NOTE_REPLACE=on, one that replaces the one before it. */
+export function generalNoteId(env: Env = process.env): string {
+  return recallNoteId(recallNoteReplaceOn(env) ? GENERAL_NOTE_ID_PREFIX : RECALL_NOTE_ID_PREFIX);
+}
+
+type NoteCtx = ReturnType<RecallAgent['chatCtx']['copy']>;
+
+/** RECALL_NOTE_REPLACE: take the earlier general notes out of `ctx`; the note to add in their place. */
+function replacing(ctx: NoteCtx, fresh: RecallNote): RecallNote {
+  if (!fresh.id.startsWith(GENERAL_NOTE_ID_PREFIX) || !recallNoteReplaceOn()) return fresh;
+  const out = replaceGeneralNote((ctx.items ?? []) as ReplaceItem[], fresh);
+  if (out.replaced > 0) ctx.items = out.items;
+  return out.note;
+}
+
 /**
  * Add a recall note to the agent's context now. updateChatCtx assigns the
  * context before its first await, so the note is in place for the preemptive
@@ -102,7 +123,8 @@ export function addRecallNotes(agent: RecallAgent, notes: RecallNote[], said?: s
   if (notes.length === 0) return;
   const write = () => {
     const ctx = agent.chatCtx.copy();
-    for (const { note, id, extra } of notes) {
+    for (const fresh of notes) {
+      const { note, id, extra } = replacing(ctx, fresh);
       ctx.addMessage({ role: 'system', content: note, id, ...(extra && { extra }) });
     }
     agent.updateChatCtx(ctx).catch((error: unknown) => {
