@@ -444,8 +444,6 @@ class AudioService {
     }
     const dataArray = this.freqBuf;
     this.analyser.getByteFrequencyData(dataArray);
-
-    // Find max value in frequency bins (good for detecting any sound)
     let max = 0;
     let sum = 0;
     for (let i = 0; i < dataArray.length; i++) {
@@ -453,15 +451,7 @@ class AudioService {
       if (val > max) max = val;
       sum += val;
     }
-
-    // Use combination of max and average for robust volume
-    const avg = sum / dataArray.length;
-    const combined = (max * 0.6 + avg * 0.4) / 255;
-
-    // Amplify - voice often has low values
-    const amplified = Math.min(1, combined * 3);
-
-    return amplified;
+    return Math.min(1, ((max * 0.6 + (sum / dataArray.length) * 0.4) / 255) * 3);
   }
 
   /** Gated time-domain RMS of the agent audio (0-1), or null with no analyser. */
