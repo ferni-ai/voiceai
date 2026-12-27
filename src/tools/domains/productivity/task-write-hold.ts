@@ -8,9 +8,8 @@
  */
 import { toolWriteHeld } from '../../registry/held-write.js';
 
-/** Said instead of a task write on a held call. No crisis word, and no claim it was kept. */
-export const TASK_NOT_KEPT =
-  "Not saved: nothing personal is kept from this call. Don't say it was saved.";
+/** Said instead of a task write on a held call (the shared neutral reply). */
+export { NOT_KEPT_REPLY as TASK_NOT_KEPT } from '../../registry/not-kept.js';
 
 /** The caller's id the run context carries, if any (undefined for an anonymous call). */
 export function taskCallerId(ctx: unknown): string | undefined {

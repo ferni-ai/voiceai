@@ -61,6 +61,7 @@ vi.mock('../../../../services/safety/index.js', async (importOriginal) => ({
 
 import { MINOR_CARE_NOT_SAVED } from '../../../../utils/minor-care.js';
 import { noteLiveSession } from '../../../registry/live-session.js';
+import { NOT_KEPT_REPLY } from '../../../registry/not-kept.js';
 import type { ToolContext } from '../../../registry/types.js';
 import { commitmentTools } from '../commitments.js';
 import { createTask, createTaskTools, getUserTasks } from '../tasks.js';
@@ -100,6 +101,17 @@ beforeEach(() => {
   opts = { ctx: { userData: { userId: user }, session } };
 });
 
+/** recordCommitment, built for `user`, saying a plan on the live call. */
+async function recordSister(): Promise<unknown> {
+  const record = commitmentTools
+    .find((t) => t.id === 'recordCommitment')
+    ?.create({ userId: user } as ToolContext) as unknown as Exec;
+  return record.execute(
+    { statement: 'I am going to call my sister on Sunday', summary: 'call my sister' },
+    opts
+  );
+}
+
 const titles = (): string[] => getUserTasks(user).map((t) => `${t.title}:${t.status}`);
 const NOT_KEPT = /^Not saved: nothing personal is kept from this call/;
 
@@ -138,14 +150,8 @@ describe.each(HOLDS)('%s', (_label, holdIt) => {
 
   it('recordCommitment stores nothing', async () => {
     holdIt();
-    const record = commitmentTools
-      .find((t) => t.id === 'recordCommitment')
-      ?.create({ userId: user } as ToolContext) as unknown as Exec;
-    const reply = await record.execute(
-      { statement: 'I am going to call my sister on Sunday', summary: 'call my sister' },
-      opts
-    );
-    expect(reply).toBe(MINOR_CARE_NOT_SAVED);
+    const reply = await recordSister();
+    expect(String(reply)).toMatch(/^Not saved: nothing/);
     expect(saveCommitment).not.toHaveBeenCalled();
   });
 
@@ -153,6 +159,31 @@ describe.each(HOLDS)('%s', (_label, holdIt) => {
     await createTask({ userId: user, title: 'Water the ferns' });
     holdIt();
     expect(await tools.getTasks.execute({ filter: 'all' }, opts)).toContain('Water the ferns');
+  });
+});
+
+describe('recordCommitment on a held call: which not-saved reply', () => {
+  it('crisis risk on the live call: the neutral reply, never the cheer-them-on text', async () => {
+    held.risk.add(LIVE);
+    const reply = await recordSister();
+    expect(reply).toBe(NOT_KEPT_REPLY);
+    expect(String(reply)).not.toMatch(/cheer/i);
+    expect(saveCommitment).not.toHaveBeenCalled();
+  });
+
+  it('crisis risk and a care hold on the same call: still the neutral reply', async () => {
+    held.risk.add(LIVE);
+    held.calls.add(LIVE);
+    expect(await recordSister()).toBe(NOT_KEPT_REPLY);
+  });
+
+  it.each([
+    ['a care or crisis hold on the live call', () => held.calls.add(LIVE)],
+    ['a held caller', () => held.users.add(user)],
+  ])('%s with no crisis risk: the minor-care reply, as on main', async (_label, holdIt) => {
+    holdIt();
+    expect(await recordSister()).toBe(MINOR_CARE_NOT_SAVED);
+    expect(saveCommitment).not.toHaveBeenCalled();
   });
 });
 
@@ -166,13 +197,7 @@ describe('no hold: the writers act as on main', () => {
   });
 
   it('recordCommitment stores the commitment', async () => {
-    const record = commitmentTools
-      .find((t) => t.id === 'recordCommitment')
-      ?.create({ userId: user } as ToolContext) as unknown as Exec;
-    await record.execute(
-      { statement: 'I am going to call my sister on Sunday', summary: 'call my sister' },
-      opts
-    );
+    await recordSister();
     expect(saveCommitment).toHaveBeenCalledTimes(1);
   });
 

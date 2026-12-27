@@ -16,6 +16,10 @@ import { getLogger } from '../../../utils/safe-logger.js';
 import { judgeCommitment } from '../../../utils/commitment-quality.js';
 import { MINOR_CARE_NOT_SAVED, writeHeld } from '../../../utils/minor-care.js';
 import { toolWriteHeld } from '../../registry/held-write.js';
+import { liveSessionIdOf } from '../../registry/live-session.js';
+import { NOT_KEPT_REPLY } from '../../registry/not-kept.js';
+// eslint-disable-next-line no-restricted-imports -- ESM NodeNext has no path aliases
+import { crisisRiskThisCall } from '../../../services/safety/index.js';
 import {
   detectCommitment,
   saveCommitment,
@@ -84,7 +88,13 @@ const recordCommitmentDef: ToolDefinition = {
       execute: async (params, opts?: unknown) => {
         // A call that keeps nothing personal stores no commitment: the session's care or crisis
         // hold and crisis risk on the live call, not only a held user (saveCommitment's check).
-        if (toolWriteHeld(opts, ctx.sessionId, ctx.userId)) return MINOR_CARE_NOT_SAVED;
+        // Crisis risk gets the neutral reply; the minor-care text is for a care or user hold only.
+        if (toolWriteHeld(opts, ctx.sessionId, ctx.userId)) {
+          const sessionId = liveSessionIdOf(opts) ?? ctx.sessionId;
+          return sessionId !== undefined && crisisRiskThisCall(sessionId)
+            ? NOT_KEPT_REPLY
+            : MINOR_CARE_NOT_SAVED;
+        }
         const {
           statement,
           summary,
