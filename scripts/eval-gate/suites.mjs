@@ -29,7 +29,7 @@ export const SUITES = ['semantic_recall', 'crisis_classifier', 'tool_retrieval']
  * root package.json is the manifest that counts; a bump in another workspace
  * package also rewrites pnpm-lock.yaml.
  */
-const EVERY_SUITE = [
+export const EVERY_SUITE = [
   /^scripts\/eval-gate\//,
   /^evals\/baselines\/model\.json$/,
   /^\.github\/workflows\/eval-gate\.yml$/,

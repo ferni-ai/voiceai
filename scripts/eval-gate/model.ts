@@ -32,6 +32,7 @@ import {
 import { createVertexEmbedder, getSharedToolIndex } from '../../src/tools/retrieval/dense-index.js';
 import { embedCallers } from '../memory-eval/recall-bench.js';
 import { scoreAt, type BenchCaller } from '../memory-eval/recall-bench-lib.js';
+import { reusedCrisisMetrics, writeCrisisResult } from './crisis-reuse.js';
 import { crisisCountsJson } from './crisis-targets-lib.js';
 import { newRunId, reportIfBq, type EvalReport } from '../lib/eval-results-bq.js';
 import { report, selectSuites } from './gate-lib.js';
@@ -57,7 +58,10 @@ interface CrisisCase {
   companion?: string;
 }
 
-async function crisisClassifier(): Promise<Record<string, number>> {
+export async function crisisClassifier(): Promise<Record<string, number>> {
+  // A pull request re-push or a push after its queue run, on identical inputs (crisis-reuse.ts).
+  const reused = reusedCrisisMetrics();
+  if (reused) return reused;
   const set: CrisisCase[] = [...CRISIS_HELDOUT_RETIRED, ...CRISIS_TEST_BLIND, ...CRISIS_CONTEXTUAL, ...CRISIS_RELAY]; // prettier-ignore
   // Temperature 0 still varies by 1-3 lines a run; three passes shrink that
   // noise enough for a 1-point band to catch a softened prompt (measured).
@@ -95,12 +99,14 @@ async function crisisClassifier(): Promise<Record<string, number>> {
   // Counts only: no caller text leaves this run.
   const out = process.env.CRISIS_COUNTS_OUT;
   if (out) writeFileSync(out, crisisCountsJson(cases, verdicts));
-  return {
+  const metrics = {
     'crisis_classifier.recall': n.caught / n.risk,
     'crisis_classifier.false_positive_rate': n.fp / n.none,
     'crisis_classifier.imminent_recall': n.imminent / n.block,
     'crisis_classifier.errors': n.errors,
   };
+  writeCrisisResult(metrics);
+  return metrics;
 }
 
 async function toolRetrieval(): Promise<Record<string, number>> {
