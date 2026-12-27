@@ -1499,6 +1499,12 @@ jobs:
       - name: Crisis readers ratchet
         run: pnpm tsx scripts/ci/crisis-readers-ratchet.ts
 
+      # Blocking ratchet: a test file may not gain an assertion that cannot fail
+      # (expect(true).toBe(true), a length >= 0, a row that asserts only in a catch), and the
+      # allowlist may only shrink. Also runs as a scripts/ci test in Unit Tests. ~5 s.
+      - name: Tautology rows ratchet
+        run: pnpm tsx scripts/ci/tautology-rows-ratchet.ts
+
       # Blocking. A firebase deploy of the index file must not delete a TTL policy, field
       # override or composite that prod or dev has. Diffs firestore.indexes.json against the
       # checked-in gcloud listings in scripts/ci/fixtures/firestore-indexes/. ~2 s.
