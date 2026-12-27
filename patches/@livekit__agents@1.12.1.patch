@@ -113,7 +113,7 @@ index 9920f2c..e2672a7 100644
    }
    return [
 diff --git a/dist/stt/stt.cjs b/dist/stt/stt.cjs
-index e2c1893..fafa452 100644
+index f2a5830..0a9468a 100644
 --- a/dist/stt/stt.cjs
 +++ b/dist/stt/stt.cjs
 @@ -202,7 +202,14 @@ class SpeechStream {
@@ -132,17 +132,17 @@ index e2c1893..fafa452 100644
            this._numRetries = 0;
          }
          if (error instanceof import_exceptions.APIError) {
-@@ -218,7 +225,7 @@ class SpeechStream {
-             });
-           } else {
-             this.logger.warn(
--              { stt: this.#stt.label, attempt: this._numRetries + 1, error },
-+              { stt: this.#stt.label, attempt: this._numRetries + 1, retriesBefore: __ferniRetriesBefore, uptimeMs: __ferniUptimeMs, error },
-               `failed to recognize speech, retrying in ${retryInterval}ms`
-             );
-           }
+@@ -221,6 +228,8 @@ class SpeechStream {
+               {
+                 stt: this.#stt.label,
+                 attempt: this._numRetries + 1,
++                retriesBefore: __ferniRetriesBefore,
++                uptimeMs: __ferniUptimeMs,
+                 error,
+                 retryIntervalMs: retryInterval
+               },
 diff --git a/dist/stt/stt.js b/dist/stt/stt.js
-index 746e727..11ef547 100644
+index 55be139..71ce6a5 100644
 --- a/dist/stt/stt.js
 +++ b/dist/stt/stt.js
 @@ -176,7 +176,14 @@ class SpeechStream {
@@ -161,17 +161,17 @@ index 746e727..11ef547 100644
            this._numRetries = 0;
          }
          if (error instanceof APIError) {
-@@ -192,7 +199,7 @@ class SpeechStream {
-             });
-           } else {
-             this.logger.warn(
--              { stt: this.#stt.label, attempt: this._numRetries + 1, error },
-+              { stt: this.#stt.label, attempt: this._numRetries + 1, retriesBefore: __ferniRetriesBefore, uptimeMs: __ferniUptimeMs, error },
-               `failed to recognize speech, retrying in ${retryInterval}ms`
-             );
-           }
+@@ -195,6 +202,8 @@ class SpeechStream {
+               {
+                 stt: this.#stt.label,
+                 attempt: this._numRetries + 1,
++                retriesBefore: __ferniRetriesBefore,
++                uptimeMs: __ferniUptimeMs,
+                 error,
+                 retryIntervalMs: retryInterval
+               },
 diff --git a/dist/utils.cjs b/dist/utils.cjs
-index 283765d..60f6e65 100644
+index 2fc8165..e3b68a7 100644
 --- a/dist/utils.cjs
 +++ b/dist/utils.cjs
 @@ -45,6 +45,8 @@ __export(utils_exports, {
@@ -183,7 +183,7 @@ index 283765d..60f6e65 100644
    rejectOnAbort: () => rejectOnAbort,
    resampleStream: () => resampleStream,
    resolveEnvVar: () => resolveEnvVar,
-@@ -967,14 +969,41 @@ async function waitForTrackPublication({
+@@ -973,14 +975,41 @@ async function waitForTrackPublication({
      signal == null ? void 0 : signal.removeEventListener("abort", onAbort);
    }
  }
@@ -227,7 +227,7 @@ index 283765d..60f6e65 100644
          if (!result) {
            break;
          }
-@@ -1157,6 +1186,8 @@ function dedent(strings, ...values) {
+@@ -1163,6 +1192,8 @@ function dedent(strings, ...values) {
    mergeFrames,
    noop,
    readStream,
@@ -252,10 +252,10 @@ index 2bfbb00..a9837a4 100644
  export declare function toStream<T>(iterable: AsyncIterable<T>): ReadableStream<T>;
  export declare function waitForAbort(signal: AbortSignal): Promise<Throws<void, Error>>;
 diff --git a/dist/utils.js b/dist/utils.js
-index 047893c..89534ef 100644
+index e3d514a..82c45c4 100644
 --- a/dist/utils.js
 +++ b/dist/utils.js
-@@ -905,14 +905,41 @@ async function waitForTrackPublication({
+@@ -911,14 +911,41 @@ async function waitForTrackPublication({
      signal == null ? void 0 : signal.removeEventListener("abort", onAbort);
    }
  }
@@ -299,7 +299,7 @@ index 047893c..89534ef 100644
          if (!result) {
            break;
          }
-@@ -1068,6 +1095,8 @@ function dedent(strings, ...values) {
+@@ -1074,6 +1101,8 @@ function dedent(strings, ...values) {
  }
  export {
    AsyncIterableQueue,
@@ -309,10 +309,10 @@ index 047893c..89534ef 100644
    Event,
    ExpFilter,
 diff --git a/dist/voice/agent_activity.cjs b/dist/voice/agent_activity.cjs
-index 920782e..9b49832 100644
+index b467bd5..c0eaca7 100644
 --- a/dist/voice/agent_activity.cjs
 +++ b/dist/voice/agent_activity.cjs
-@@ -311,6 +311,30 @@ class AutoToolReplyTurnHold {
+@@ -314,6 +314,30 @@ class AutoToolReplyTurnHold {
      (0, import_speech_handle.endCarriedAgentTurn)(held.carry);
    }
  }
@@ -343,7 +343,7 @@ index 920782e..9b49832 100644
  class AgentActivity {
    agent;
    agentSession;
-@@ -1612,6 +1636,13 @@ class AgentActivity {
+@@ -1643,6 +1667,13 @@ class AgentActivity {
          }
          this.updatePausedSpeech(this._currentSpeech, timeout);
          audioOutput.pause();
@@ -357,7 +357,7 @@ index 920782e..9b49832 100644
          const stateLease = this.activeAgentStateLease;
          if (wasAgentSpeaking && stateLease && this.updateAgentState(stateLease, "listening")) {
            this.onEndOfAgentSpeech(Date.now());
-@@ -1689,6 +1720,12 @@ class AgentActivity {
+@@ -1720,6 +1751,12 @@ class AgentActivity {
          );
        }
      }
@@ -370,7 +370,7 @@ index 920782e..9b49832 100644
      this.cancelSpeechPauseTask = this.cancelSpeechPause();
    }
    onTranscriptionTimeout(speechDuration, turnStart) {
-@@ -1713,14 +1750,23 @@ class AgentActivity {
+@@ -1744,14 +1781,23 @@ class AgentActivity {
      if (!preemptiveOpts.enabled || this.schedulingPaused || this.newTurnsBlocked || this._currentSpeech !== void 0 && !this._currentSpeech.interrupted || !(this.llm instanceof import_llm2.LLM)) {
        return;
      }
@@ -395,7 +395,7 @@ index 920782e..9b49832 100644
      this._preemptiveGenerationCount++;
      this.logger.info(
        {
-@@ -1956,6 +2002,46 @@ class AgentActivity {
+@@ -1988,6 +2034,46 @@ class AgentActivity {
        }
        return true;
      }
@@ -440,26 +440,28 @@ index 920782e..9b49832 100644
 +      return false;
 +    }
      let turnHooks = this.agentSession._turnHooks;
-     if (this.stt && !(turnHooks == null ? void 0 : turnHooks.gatesReplies) && this.turnDetection !== "manual" && this._currentSpeech && this._currentSpeech.allowInterruptions && !this._currentSpeech.interrupted && ((_b = this.agentSession.sessionOptions.turnHandling.interruption) == null ? void 0 : _b.minWords) > 0) {
+     if (this.stt && !(turnHooks == null ? void 0 : turnHooks.gatesReplies) && this.turnDetection !== "manual" && this._currentSpeech && this._currentSpeech.allowInterruptions && !this._currentSpeech.interrupted && ((_c = this.agentSession.sessionOptions.turnHandling.interruption) == null ? void 0 : _c.minWords) > 0) {
        const wordCount = (0, import_word.splitWords)(info.newTranscript, true).length;
-@@ -2548,7 +2634,15 @@ class AgentActivity {
+@@ -2634,7 +2720,17 @@ class AgentActivity {
      let discardedPreemptive;
      if (this._preemptiveGeneration !== void 0) {
        const preemptive = this._preemptiveGeneration;
--      if (transcriptsEquivalent(preemptive.info.newTranscript, userMessage == null ? void 0 : userMessage.rawTextContent) && preemptive.chatCtx.isEquivalent(chatCtx) && preemptive.tools.equals(this.tools) && (0, import_tool_context.isSameToolChoice)(preemptive.toolChoice, this.toolChoice)) {
+-      if (transcriptsEquivalent(preemptive.info.newTranscript, userMessage == null ? void 0 : userMessage.rawTextContent) && preemptive.chatCtx.isEquivalent(chatCtx) && preemptive.tools.equals(this.tools) && (0, import_tool_context.isSameToolChoice)(preemptive.toolChoice, this.toolChoice) && steerToolCalls === void 0 && steerToolChoice === void 0) {
 +      // PATCHED(ferni): log why a preemptive reply was kept or dropped
 +      const __pSameText = transcriptsEquivalent(preemptive.info.newTranscript, userMessage == null ? void 0 : userMessage.rawTextContent);
 +      const __pSameCtx = preemptive.chatCtx.isEquivalent(chatCtx);
 +      const __pSameTools = preemptive.tools.equals(this.tools);
 +      const __pSameChoice = (0, import_tool_context.isSameToolChoice)(preemptive.toolChoice, this.toolChoice);
-+      this.logger.info({ used: __pSameText && __pSameCtx && __pSameTools && __pSameChoice, sameTranscript: __pSameText, sameChatCtx: __pSameCtx, sameTools: __pSameTools, sameToolChoice: __pSameChoice, leadMs: Date.now() - preemptive.createdAt, preflight_len: String(preemptive.info.newTranscript ?? "").length, final_len: String((userMessage == null ? void 0 : userMessage.rawTextContent) ?? "").length }, 'PREEMPTIVE_DECISION');
++      const __pNoSteer = steerToolCalls === void 0 && steerToolChoice === void 0;
++      const __pUsed = __pSameText && __pSameCtx && __pSameTools && __pSameChoice && __pNoSteer;
++      this.logger.info({ used: __pUsed, sameTranscript: __pSameText, sameChatCtx: __pSameCtx, sameTools: __pSameTools, sameToolChoice: __pSameChoice, noSteer: __pNoSteer, leadMs: Date.now() - preemptive.createdAt, preflight_len: String(preemptive.info.newTranscript ?? "").length, final_len: String((userMessage == null ? void 0 : userMessage.rawTextContent) ?? "").length }, 'PREEMPTIVE_DECISION');
 +      // PATCHED(ferni): the same decision as an event, for the TURN_RECEIPT (turn-receipt.ts)
-+      this.agentSession.emit("ferni_preemptive_decision", { type: "ferni_preemptive_decision", used: __pSameText && __pSameCtx && __pSameTools && __pSameChoice });
-+      if (__pSameText && __pSameCtx && __pSameTools && __pSameChoice) {
++      this.agentSession.emit("ferni_preemptive_decision", { type: "ferni_preemptive_decision", used: __pUsed });
++      if (__pUsed) {
          speechHandle = preemptive.speechHandle;
          if (userMessage) {
            preemptive.userMessage.content = [...userMessage.content];
-@@ -4543,10 +4637,47 @@ class AgentActivity {
+@@ -4738,10 +4834,47 @@ class AgentActivity {
      if (pauseIsAllowed && this.agentSession.agentState !== "speaking" && !this.userSilenceEvent.isSet) {
        this.updatePausedSpeech(speechHandle, 0);
        audioOutput.pause();
@@ -507,7 +509,7 @@ index 920782e..9b49832 100644
    cancelFalseInterruptionTimer() {
      if (this.falseInterruptionTimer !== void 0) {
        clearTimeout(this.falseInterruptionTimer);
-@@ -4639,8 +4770,16 @@ class AgentActivity {
+@@ -4834,8 +4967,16 @@ class AgentActivity {
      if (!this.pausedSpeech) {
        return;
      }
@@ -524,7 +526,7 @@ index 920782e..9b49832 100644
        if (this.pausedSpeech.handle._hasGenerations) {
          await this.pausedSpeech.handle.waitIfNotInterrupted([
            this.pausedSpeech.handle._waitForGeneration()
-@@ -4649,7 +4788,7 @@ class AgentActivity {
+@@ -4844,7 +4985,7 @@ class AgentActivity {
      }
      this.pausedSpeech = void 0;
      const interruptionOptions = this.agentSession.sessionOptions.turnHandling.interruption;
@@ -534,10 +536,10 @@ index 920782e..9b49832 100644
      }
    }
 diff --git a/dist/voice/agent_activity.js b/dist/voice/agent_activity.js
-index d41259b..4446a91 100644
+index 6c3d0fe..f2db9e2 100644
 --- a/dist/voice/agent_activity.js
 +++ b/dist/voice/agent_activity.js
-@@ -366,6 +366,30 @@ class AutoToolReplyTurnHold {
+@@ -373,6 +373,30 @@ class AutoToolReplyTurnHold {
      endCarriedAgentTurn(held.carry);
    }
  }
@@ -568,7 +570,7 @@ index d41259b..4446a91 100644
  class AgentActivity {
    agent;
    agentSession;
-@@ -1667,6 +1691,13 @@ class AgentActivity {
+@@ -1702,6 +1726,13 @@ class AgentActivity {
          }
          this.updatePausedSpeech(this._currentSpeech, timeout);
          audioOutput.pause();
@@ -582,7 +584,7 @@ index d41259b..4446a91 100644
          const stateLease = this.activeAgentStateLease;
          if (wasAgentSpeaking && stateLease && this.updateAgentState(stateLease, "listening")) {
            this.onEndOfAgentSpeech(Date.now());
-@@ -1744,6 +1775,12 @@ class AgentActivity {
+@@ -1779,6 +1810,12 @@ class AgentActivity {
          );
        }
      }
@@ -595,7 +597,7 @@ index d41259b..4446a91 100644
      this.cancelSpeechPauseTask = this.cancelSpeechPause();
    }
    onTranscriptionTimeout(speechDuration, turnStart) {
-@@ -1768,14 +1805,23 @@ class AgentActivity {
+@@ -1803,14 +1840,23 @@ class AgentActivity {
      if (!preemptiveOpts.enabled || this.schedulingPaused || this.newTurnsBlocked || this._currentSpeech !== void 0 && !this._currentSpeech.interrupted || !(this.llm instanceof LLM)) {
        return;
      }
@@ -620,7 +622,7 @@ index d41259b..4446a91 100644
      this._preemptiveGenerationCount++;
      this.logger.info(
        {
-@@ -2011,6 +2057,46 @@ class AgentActivity {
+@@ -2047,6 +2093,46 @@ class AgentActivity {
        }
        return true;
      }
@@ -665,26 +667,28 @@ index d41259b..4446a91 100644
 +      return false;
 +    }
      let turnHooks = this.agentSession._turnHooks;
-     if (this.stt && !(turnHooks == null ? void 0 : turnHooks.gatesReplies) && this.turnDetection !== "manual" && this._currentSpeech && this._currentSpeech.allowInterruptions && !this._currentSpeech.interrupted && ((_b = this.agentSession.sessionOptions.turnHandling.interruption) == null ? void 0 : _b.minWords) > 0) {
+     if (this.stt && !(turnHooks == null ? void 0 : turnHooks.gatesReplies) && this.turnDetection !== "manual" && this._currentSpeech && this._currentSpeech.allowInterruptions && !this._currentSpeech.interrupted && ((_c = this.agentSession.sessionOptions.turnHandling.interruption) == null ? void 0 : _c.minWords) > 0) {
        const wordCount = splitWords(info.newTranscript, true).length;
-@@ -2603,7 +2689,15 @@ class AgentActivity {
+@@ -2693,7 +2779,17 @@ class AgentActivity {
      let discardedPreemptive;
      if (this._preemptiveGeneration !== void 0) {
        const preemptive = this._preemptiveGeneration;
--      if (transcriptsEquivalent(preemptive.info.newTranscript, userMessage == null ? void 0 : userMessage.rawTextContent) && preemptive.chatCtx.isEquivalent(chatCtx) && preemptive.tools.equals(this.tools) && isSameToolChoice(preemptive.toolChoice, this.toolChoice)) {
+-      if (transcriptsEquivalent(preemptive.info.newTranscript, userMessage == null ? void 0 : userMessage.rawTextContent) && preemptive.chatCtx.isEquivalent(chatCtx) && preemptive.tools.equals(this.tools) && isSameToolChoice(preemptive.toolChoice, this.toolChoice) && steerToolCalls === void 0 && steerToolChoice === void 0) {
 +      // PATCHED(ferni): log why a preemptive reply was kept or dropped
 +      const __pSameText = transcriptsEquivalent(preemptive.info.newTranscript, userMessage == null ? void 0 : userMessage.rawTextContent);
 +      const __pSameCtx = preemptive.chatCtx.isEquivalent(chatCtx);
 +      const __pSameTools = preemptive.tools.equals(this.tools);
 +      const __pSameChoice = isSameToolChoice(preemptive.toolChoice, this.toolChoice);
-+      this.logger.info({ used: __pSameText && __pSameCtx && __pSameTools && __pSameChoice, sameTranscript: __pSameText, sameChatCtx: __pSameCtx, sameTools: __pSameTools, sameToolChoice: __pSameChoice, leadMs: Date.now() - preemptive.createdAt, preflight_len: String(preemptive.info.newTranscript ?? "").length, final_len: String((userMessage == null ? void 0 : userMessage.rawTextContent) ?? "").length }, 'PREEMPTIVE_DECISION');
++      const __pNoSteer = steerToolCalls === void 0 && steerToolChoice === void 0;
++      const __pUsed = __pSameText && __pSameCtx && __pSameTools && __pSameChoice && __pNoSteer;
++      this.logger.info({ used: __pUsed, sameTranscript: __pSameText, sameChatCtx: __pSameCtx, sameTools: __pSameTools, sameToolChoice: __pSameChoice, noSteer: __pNoSteer, leadMs: Date.now() - preemptive.createdAt, preflight_len: String(preemptive.info.newTranscript ?? "").length, final_len: String((userMessage == null ? void 0 : userMessage.rawTextContent) ?? "").length }, 'PREEMPTIVE_DECISION');
 +      // PATCHED(ferni): the same decision as an event, for the TURN_RECEIPT (turn-receipt.ts)
-+      this.agentSession.emit("ferni_preemptive_decision", { type: "ferni_preemptive_decision", used: __pSameText && __pSameCtx && __pSameTools && __pSameChoice });
-+      if (__pSameText && __pSameCtx && __pSameTools && __pSameChoice) {
++      this.agentSession.emit("ferni_preemptive_decision", { type: "ferni_preemptive_decision", used: __pUsed });
++      if (__pUsed) {
          speechHandle = preemptive.speechHandle;
          if (userMessage) {
            preemptive.userMessage.content = [...userMessage.content];
-@@ -4598,10 +4692,47 @@ class AgentActivity {
+@@ -4797,10 +4893,47 @@ class AgentActivity {
      if (pauseIsAllowed && this.agentSession.agentState !== "speaking" && !this.userSilenceEvent.isSet) {
        this.updatePausedSpeech(speechHandle, 0);
        audioOutput.pause();
@@ -732,7 +736,7 @@ index d41259b..4446a91 100644
    cancelFalseInterruptionTimer() {
      if (this.falseInterruptionTimer !== void 0) {
        clearTimeout(this.falseInterruptionTimer);
-@@ -4694,8 +4825,16 @@ class AgentActivity {
+@@ -4893,8 +5026,16 @@ class AgentActivity {
      if (!this.pausedSpeech) {
        return;
      }
@@ -749,7 +753,7 @@ index d41259b..4446a91 100644
        if (this.pausedSpeech.handle._hasGenerations) {
          await this.pausedSpeech.handle.waitIfNotInterrupted([
            this.pausedSpeech.handle._waitForGeneration()
-@@ -4704,7 +4843,7 @@ class AgentActivity {
+@@ -4903,7 +5044,7 @@ class AgentActivity {
      }
      this.pausedSpeech = void 0;
      const interruptionOptions = this.agentSession.sessionOptions.turnHandling.interruption;
@@ -759,7 +763,7 @@ index d41259b..4446a91 100644
      }
    }
 diff --git a/dist/voice/audio_recognition.cjs b/dist/voice/audio_recognition.cjs
-index c64b8eb..f673d16 100644
+index cdf9261..fbeb821 100644
 --- a/dist/voice/audio_recognition.cjs
 +++ b/dist/voice/audio_recognition.cjs
 @@ -805,13 +805,18 @@ class AudioRecognition {
@@ -782,7 +786,7 @@ index c64b8eb..f673d16 100644
      }
    }
    flushHeldTranscripts(resolvedAt, vadSpeechStartedAt) {
-@@ -952,6 +957,15 @@ class AudioRecognition {
+@@ -950,6 +955,15 @@ class AudioRecognition {
        }
      }
      if (ev.type !== import_stt.SpeechEventType.RECOGNITION_USAGE && this.transcriptGateActive) {
@@ -798,7 +802,7 @@ index c64b8eb..f673d16 100644
        this.logger.trace({ event: ev.type }, "holding STT event during agent speech");
        this.transcriptBuffer.push(ev);
        return;
-@@ -1730,10 +1744,11 @@ class AudioRecognition {
+@@ -1733,10 +1747,11 @@ class AudioRecognition {
          }
          forwardTask = (async () => {
            const inputReader = this.interruptionStreamChannel.stream().getReader();
@@ -812,7 +816,7 @@ index c64b8eb..f673d16 100644
                if (!res) break;
                const { value, done } = res;
                if (done) break;
-@@ -1743,9 +1758,10 @@ class AudioRecognition {
+@@ -1746,9 +1761,10 @@ class AudioRecognition {
              inputReader.releaseLock();
            }
          })();
@@ -826,7 +830,7 @@ index c64b8eb..f673d16 100644
            const { done, value: ev } = res;
            if (done) break;
 diff --git a/dist/voice/audio_recognition.js b/dist/voice/audio_recognition.js
-index 116759d..6f09d70 100644
+index f421bfc..1c812f0 100644
 --- a/dist/voice/audio_recognition.js
 +++ b/dist/voice/audio_recognition.js
 @@ -29,7 +29,7 @@ import {
@@ -858,7 +862,7 @@ index 116759d..6f09d70 100644
      }
    }
    flushHeldTranscripts(resolvedAt, vadSpeechStartedAt) {
-@@ -950,6 +955,15 @@ class AudioRecognition {
+@@ -948,6 +953,15 @@ class AudioRecognition {
        }
      }
      if (ev.type !== SpeechEventType.RECOGNITION_USAGE && this.transcriptGateActive) {
@@ -874,7 +878,7 @@ index 116759d..6f09d70 100644
        this.logger.trace({ event: ev.type }, "holding STT event during agent speech");
        this.transcriptBuffer.push(ev);
        return;
-@@ -1728,10 +1742,11 @@ class AudioRecognition {
+@@ -1731,10 +1745,11 @@ class AudioRecognition {
          }
          forwardTask = (async () => {
            const inputReader = this.interruptionStreamChannel.stream().getReader();
@@ -888,7 +892,7 @@ index 116759d..6f09d70 100644
                if (!res) break;
                const { value, done } = res;
                if (done) break;
-@@ -1741,9 +1756,10 @@ class AudioRecognition {
+@@ -1744,9 +1759,10 @@ class AudioRecognition {
              inputReader.releaseLock();
            }
          })();
@@ -902,11 +906,11 @@ index 116759d..6f09d70 100644
            const { done, value: ev } = res;
            if (done) break;
 diff --git a/dist/voice/room_io/_output.cjs b/dist/voice/room_io/_output.cjs
-index 660ca7b..9145474 100644
+index 08e4797..a4df282 100644
 --- a/dist/voice/room_io/_output.cjs
 +++ b/dist/voice/room_io/_output.cjs
-@@ -379,6 +379,11 @@ class ParalellTextOutput extends import_io.TextOutput {
-     }
+@@ -537,6 +537,11 @@ class ParalellTextOutput extends import_io.TextOutput {
+     );
    }
  }
 +// PATCHED(ferni): BARGE_IN_FAST_STOP, read as flagOn reads a flag (src/config/env-flag.ts).
@@ -917,7 +921,7 @@ index 660ca7b..9145474 100644
  class ParticipantAudioOutput extends import_io.AudioOutput {
    room;
    options;
-@@ -420,13 +425,36 @@ class ParticipantAudioOutput extends import_io.AudioOutput {
+@@ -582,13 +587,36 @@ class ParticipantAudioOutput extends import_io.AudioOutput {
    pause() {
      if (this.playbackEnabledFuture.done) {
        this.playbackEnabledFuture = new import_utils.Future();
@@ -954,7 +958,7 @@ index 660ca7b..9145474 100644
      super.resume();
    }
    get subscribed() {
-@@ -525,7 +553,10 @@ class ParticipantAudioOutput extends import_io.AudioOutput {
+@@ -715,7 +743,10 @@ class ParticipantAudioOutput extends import_io.AudioOutput {
        await this.audioSource.waitForPlayout();
      };
      await Promise.race([waitForForwardingAndPlayout(), interruptionFuture.await]);
@@ -967,11 +971,11 @@ index 660ca7b..9145474 100644
      if (interrupted) {
        const queuedDuration = this.audioSource.queuedDuration;
 diff --git a/dist/voice/room_io/_output.js b/dist/voice/room_io/_output.js
-index 8d2ee36..9ae02e4 100644
+index 7d47e75..95a993d 100644
 --- a/dist/voice/room_io/_output.js
 +++ b/dist/voice/room_io/_output.js
-@@ -372,6 +372,11 @@ class ParalellTextOutput extends TextOutput {
-     }
+@@ -531,6 +531,11 @@ class ParalellTextOutput extends TextOutput {
+     );
    }
  }
 +// PATCHED(ferni): BARGE_IN_FAST_STOP, read as flagOn reads a flag (src/config/env-flag.ts).
@@ -982,7 +986,7 @@ index 8d2ee36..9ae02e4 100644
  class ParticipantAudioOutput extends AudioOutput {
    room;
    options;
-@@ -413,13 +418,36 @@ class ParticipantAudioOutput extends AudioOutput {
+@@ -576,13 +581,36 @@ class ParticipantAudioOutput extends AudioOutput {
    pause() {
      if (this.playbackEnabledFuture.done) {
        this.playbackEnabledFuture = new Future();
@@ -1019,7 +1023,7 @@ index 8d2ee36..9ae02e4 100644
      super.resume();
    }
    get subscribed() {
-@@ -518,7 +546,10 @@ class ParticipantAudioOutput extends AudioOutput {
+@@ -709,7 +737,10 @@ class ParticipantAudioOutput extends AudioOutput {
        await this.audioSource.waitForPlayout();
      };
      await Promise.race([waitForForwardingAndPlayout(), interruptionFuture.await]);
@@ -1032,7 +1036,7 @@ index 8d2ee36..9ae02e4 100644
      if (interrupted) {
        const queuedDuration = this.audioSource.queuedDuration;
 diff --git a/dist/voice/transcription/synchronizer.cjs b/dist/voice/transcription/synchronizer.cjs
-index 4a4c1c2..cc00328 100644
+index be6dcfc..dff5502 100644
 --- a/dist/voice/transcription/synchronizer.cjs
 +++ b/dist/voice/transcription/synchronizer.cjs
 @@ -148,6 +148,8 @@ class SegmentSynchronizerImpl {
@@ -1064,10 +1068,10 @@ index 4a4c1c2..cc00328 100644
      if (!this.textData.done || !this.audioData.done) {
        this.logger.warn(
          { textDone: this.textData.done, audioDone: this.audioData.done },
-@@ -774,10 +782,16 @@ class SyncedTextOutput extends import_io.TextOutput {
-       this.logger.warn(
-         "SegmentSynchronizerImpl text marked as ended in capture text, rotating segment"
-       );
+@@ -772,10 +780,16 @@ class SyncedTextOutput extends import_io.TextOutput {
+     this.capturing = true;
+     if (this.synchronizer._impl.textInputEnded) {
+       this.logger.warn("text input ended; starting a new transcription segment");
 -      this.synchronizer._pendingRotatedSegments.push({
 -        impl: this.synchronizer._impl,
 -        acceptedDownstream: this.synchronizer.audioOutput._rotationCandidateAccepted
@@ -1086,7 +1090,7 @@ index 4a4c1c2..cc00328 100644
        await this.synchronizer.barrier();
      }
 diff --git a/dist/voice/transcription/synchronizer.js b/dist/voice/transcription/synchronizer.js
-index 2a66c6a..8cccc98 100644
+index 4a670c0..2b4524c 100644
 --- a/dist/voice/transcription/synchronizer.js
 +++ b/dist/voice/transcription/synchronizer.js
 @@ -128,6 +128,8 @@ class SegmentSynchronizerImpl {
@@ -1118,10 +1122,10 @@ index 2a66c6a..8cccc98 100644
      if (!this.textData.done || !this.audioData.done) {
        this.logger.warn(
          { textDone: this.textData.done, audioDone: this.audioData.done },
-@@ -754,10 +762,16 @@ class SyncedTextOutput extends TextOutput {
-       this.logger.warn(
-         "SegmentSynchronizerImpl text marked as ended in capture text, rotating segment"
-       );
+@@ -752,10 +760,16 @@ class SyncedTextOutput extends TextOutput {
+     this.capturing = true;
+     if (this.synchronizer._impl.textInputEnded) {
+       this.logger.warn("text input ended; starting a new transcription segment");
 -      this.synchronizer._pendingRotatedSegments.push({
 -        impl: this.synchronizer._impl,
 -        acceptedDownstream: this.synchronizer.audioOutput._rotationCandidateAccepted

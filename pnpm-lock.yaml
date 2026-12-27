@@ -5,14 +5,14 @@ settings:
   excludeLinksFromLockfile: false
 
 overrides:
-  '@livekit/agents': 1.11.1
-  '@livekit/agents-plugin-cartesia': 1.11.1
-  '@livekit/agents-plugin-google': 1.11.1
-  '@livekit/agents-plugin-openai': 1.11.1
-  '@livekit/agents-plugin-silero': 1.11.1
+  '@livekit/agents': 1.12.1
+  '@livekit/agents-plugin-cartesia': 1.12.1
+  '@livekit/agents-plugin-google': 1.12.1
+  '@livekit/agents-plugin-openai': 1.12.1
+  '@livekit/agents-plugin-silero': 1.12.1
   '@livekit/agents-plugin-silero>onnxruntime-node': 1.30.0
   '@livekit/agents-plugin-silero>onnxruntime-common': 1.30.0
-  '@livekit/rtc-node': 1.2.3
+  '@livekit/rtc-node': 1.2.4
   sharp: ^0.35.6
   '@google-cloud/firestore': 9.4.1
   fast-xml-parser@>=4 <4.5.4: 4.5.7
@@ -75,15 +75,15 @@ overrides:
 packageExtensionsChecksum: sha256-QBgkTpEkqkapQyLhV6lZZW+VpnIF95kZMSWbG6i9ZBA=
 
 patchedDependencies:
-  '@livekit/agents-plugin-cartesia@1.11.1':
-    hash: f9a49aa1a87bcb38deab8768c74083b168a23e22231d6bf90288b8effe2d44f1
-    path: patches/@livekit__agents-plugin-cartesia@1.11.1.patch
-  '@livekit/agents-plugin-google@1.11.1':
-    hash: d0e8ac6ea2b4a59e856d591cb430b8426cd099373712a10bbd67245e82be594a
-    path: patches/@livekit__agents-plugin-google@1.11.1.patch
-  '@livekit/agents@1.11.1':
-    hash: 9e2a78c3a28470568d16bc8912f0f152dcd9ddcf922ecb46276daeebae019fd6
-    path: patches/@livekit__agents@1.11.1.patch
+  '@livekit/agents-plugin-cartesia@1.12.1':
+    hash: b14e7ff93726f4792dbf03bf05585179088de305a440b2ef81e008dabbde050e
+    path: patches/@livekit__agents-plugin-cartesia@1.12.1.patch
+  '@livekit/agents-plugin-google@1.12.1':
+    hash: 836cd0d974148a3c98632af5a39d01c9ad297d31f7f8bcb111682f9d19008e11
+    path: patches/@livekit__agents-plugin-google@1.12.1.patch
+  '@livekit/agents@1.12.1':
+    hash: e8940cd0faad07da4eeb90c5137924853bd14bf7e5d236b7c81bc3bdc9afa75f
+    path: patches/@livekit__agents@1.12.1.patch
 
 importers:
 
@@ -120,29 +120,29 @@ importers:
         specifier: 4.3.2
         version: 4.3.2(@types/node@22.20.8)
       '@livekit/agents':
-        specifier: 1.11.1
-        version: 1.11.1(patch_hash=9e2a78c3a28470568d16bc8912f0f152dcd9ddcf922ecb46276daeebae019fd6)(@livekit/rtc-node@1.2.3)(@types/node@22.20.8)(typescript@5.9.3)(zod@4.6.7)
+        specifier: 1.12.1
+        version: 1.12.1(patch_hash=e8940cd0faad07da4eeb90c5137924853bd14bf7e5d236b7c81bc3bdc9afa75f)(@livekit/rtc-node@1.2.4)(@types/node@22.20.8)(typescript@5.9.3)(zod@4.6.7)
       '@livekit/agents-plugin-cartesia':
-        specifier: 1.11.1
-        version: 1.11.1(patch_hash=f9a49aa1a87bcb38deab8768c74083b168a23e22231d6bf90288b8effe2d44f1)(@livekit/agents@1.11.1(patch_hash=9e2a78c3a28470568d16bc8912f0f152dcd9ddcf922ecb46276daeebae019fd6)(@livekit/rtc-node@1.2.3)(@types/node@22.20.8)(typescript@5.9.3)(zod@4.6.7))(@livekit/rtc-node@1.2.3)(zod@4.6.7)
+        specifier: 1.12.1
+        version: 1.12.1(patch_hash=b14e7ff93726f4792dbf03bf05585179088de305a440b2ef81e008dabbde050e)(@livekit/agents@1.12.1(patch_hash=e8940cd0faad07da4eeb90c5137924853bd14bf7e5d236b7c81bc3bdc9afa75f)(@livekit/rtc-node@1.2.4)(@types/node@22.20.8)(typescript@5.9.3)(zod@4.6.7))(@livekit/rtc-node@1.2.4)(zod@4.6.7)
       '@livekit/agents-plugin-google':
-        specifier: 1.11.1
-        version: 1.11.1(patch_hash=d0e8ac6ea2b4a59e856d591cb430b8426cd099373712a10bbd67245e82be594a)(@livekit/agents@1.11.1(patch_hash=9e2a78c3a28470568d16bc8912f0f152dcd9ddcf922ecb46276daeebae019fd6)(@livekit/rtc-node@1.2.3)(@types/node@22.20.8)(typescript@5.9.3)(zod@4.6.7))(@livekit/rtc-node@1.2.3)(@modelcontextprotocol/sdk@1.32.3(zod@4.6.7))(ws@8.23.4)(zod@4.6.7)
+        specifier: 1.12.1
+        version: 1.12.1(patch_hash=836cd0d974148a3c98632af5a39d01c9ad297d31f7f8bcb111682f9d19008e11)(@livekit/agents@1.12.1(patch_hash=e8940cd0faad07da4eeb90c5137924853bd14bf7e5d236b7c81bc3bdc9afa75f)(@livekit/rtc-node@1.2.4)(@types/node@22.20.8)(typescript@5.9.3)(zod@4.6.7))(@livekit/rtc-node@1.2.4)(@modelcontextprotocol/sdk@1.32.3(zod@4.6.7))(ws@8.23.4)(zod@4.6.7)
       '@livekit/agents-plugin-openai':
-        specifier: 1.11.1
-        version: 1.11.1(@livekit/agents@1.11.1(patch_hash=9e2a78c3a28470568d16bc8912f0f152dcd9ddcf922ecb46276daeebae019fd6)(@livekit/rtc-node@1.2.3)(@types/node@22.20.8)(typescript@5.9.3)(zod@4.6.7))(@livekit/rtc-node@1.2.3)(zod@4.6.7)
+        specifier: 1.12.1
+        version: 1.12.1(@livekit/agents@1.12.1(patch_hash=e8940cd0faad07da4eeb90c5137924853bd14bf7e5d236b7c81bc3bdc9afa75f)(@livekit/rtc-node@1.2.4)(@types/node@22.20.8)(typescript@5.9.3)(zod@4.6.7))(@livekit/rtc-node@1.2.4)(zod@4.6.7)
       '@livekit/agents-plugin-silero':
-        specifier: 1.11.1
-        version: 1.11.1(@livekit/agents@1.11.1(patch_hash=9e2a78c3a28470568d16bc8912f0f152dcd9ddcf922ecb46276daeebae019fd6)(@livekit/rtc-node@1.2.3)(@types/node@22.20.8)(typescript@5.9.3)(zod@4.6.7))(@livekit/rtc-node@1.2.3)
+        specifier: 1.12.1
+        version: 1.12.1(@livekit/agents@1.12.1(patch_hash=e8940cd0faad07da4eeb90c5137924853bd14bf7e5d236b7c81bc3bdc9afa75f)(@livekit/rtc-node@1.2.4)(@types/node@22.20.8)(typescript@5.9.3)(zod@4.6.7))(@livekit/rtc-node@1.2.4)
       '@livekit/noise-cancellation-node':
-        specifier: ^0.3.0
-        version: 0.3.0(@livekit/rtc-node@1.2.3)
+        specifier: ^0.3.1
+        version: 0.3.1(@livekit/rtc-node@1.2.4)
       '@livekit/protocol':
-        specifier: 1.53.1
-        version: 1.53.1
+        specifier: 1.56.0
+        version: 1.56.0
       '@livekit/rtc-node':
-        specifier: 1.2.3
-        version: 1.2.3
+        specifier: 1.2.4
+        version: 1.2.4
       '@modelcontextprotocol/sdk':
         specifier: ^1.26.0
         version: 1.32.3(zod@4.6.7)
@@ -1439,17 +1439,17 @@ packages:
       '@modelcontextprotocol/sdk':
         optional: true
 
-  '@google/genai@2.32.0':
-    resolution: {integrity: sha512-60c79uXpR0a47bmGqDxbXEBuQUalNmwo5mx5kqb91jIW4FoqpsLSt86DeVhRhtH5+s/16Wqxt3sXzFQn2U1OHQ==}
-    engines: {node: '>=20.0.0'}
+  '@google/genai@3.12.0':
+    resolution: {integrity: sha512-q3R6b2ROsL2NBT+JJkYwGdLPgrdozU9JX7qZXBfjwKWX6M6+zLI7P37etxrbR9EIHOo9UR0+kVyrIrPUq/virg==}
+    engines: {node: '>=22.0.0'}
     peerDependencies:
       '@modelcontextprotocol/sdk': ^1.26.0
     peerDependenciesMeta:
       '@modelcontextprotocol/sdk':
         optional: true
 
-  '@google/genai@3.12.0':
-    resolution: {integrity: sha512-q3R6b2ROsL2NBT+JJkYwGdLPgrdozU9JX7qZXBfjwKWX6M6+zLI7P37etxrbR9EIHOo9UR0+kVyrIrPUq/virg==}
+  '@google/genai@3.7.0':
+    resolution: {integrity: sha512-WiPge/smwzi7Mzg9q1UrUs5R9nNWkpvLf0eBwcBz3FPHomygGFnJ7A9/BxTNgyvr26Jx/kBpURSMa+nB7DBe/g==}
     engines: {node: '>=22.0.0'}
     peerDependencies:
       '@modelcontextprotocol/sdk': ^1.26.0
@@ -1846,37 +1846,42 @@ packages:
   '@levischuck/tiny-cbor@0.2.13':
     resolution: {integrity: sha512-cGi6gJbe8/gC11KLNeBSUlq6jyuPTO4xQWka+8xn3m3JROdW062nu/x156z/7N4TnhMMBKSNOOpNw7++prLr5Q==}
 
-  '@livekit/agents-plugin-cartesia@1.11.1':
-    resolution: {integrity: sha512-oK75HuNrPKF1a+Vs31CTLs+HTj3oTnK3EaiL4La6zdnES0BESfqmHh9n4ZdVbvA7LzaHcJ50XhabZyd0zIcXLg==}
+  '@livekit/agents-plugin-cartesia@1.12.1':
+    resolution: {integrity: sha512-k3F/SBMAqEy+B+pTn0oOsRV5pDEo6tPSc6N6UrfDr67N6EwLdIBX85Og1hmNDddJhYqG3BkeR3+5Imtb3jH9ug==}
+    engines: {node: '>=22'}
     peerDependencies:
-      '@livekit/agents': 1.11.1
-      '@livekit/rtc-node': 1.2.3
+      '@livekit/agents': 1.12.1
+      '@livekit/rtc-node': 1.2.4
       zod: ^3.25.76 || ^4.1.8
 
-  '@livekit/agents-plugin-google@1.11.1':
-    resolution: {integrity: sha512-h6nZhmaYrjVwgOrQOcx8KDeyd2xRQF7HinOwOn6wpRqG5lFdkTBW9MOkdW1SUkJQIKKaCV/ysyEwdsI2WIMhtw==}
+  '@livekit/agents-plugin-google@1.12.1':
+    resolution: {integrity: sha512-JfjGR0PoNT6rwaCBj5XoRv8F6x8Qyht3Hj9CeaI470U9SQhNpz/LwAQxZNrbiM4IP/Ey2g+hn0jS8dWqCnsplQ==}
+    engines: {node: '>=22'}
     peerDependencies:
-      '@livekit/agents': 1.11.1
-      '@livekit/rtc-node': 1.2.3
+      '@livekit/agents': 1.12.1
+      '@livekit/rtc-node': 1.2.4
 
-  '@livekit/agents-plugin-openai@1.11.1':
-    resolution: {integrity: sha512-nV1oKigl3OVNXJvUzjK4L5BO4I9PZu6E7BV01UHg767SBMHjS/IxhO7NrnWAbPm4ff5XwTIItSYQVGN7EiwpeQ==}
+  '@livekit/agents-plugin-openai@1.12.1':
+    resolution: {integrity: sha512-Qit9Ygfa3WNoIAcvZynoOyVporyHcPuB3pvoQYZW4ALMJVfy+XQ21qnHP9zqIsgbmVVSgh1vpJodBbg6UaEB5Q==}
+    engines: {node: '>=22'}
     peerDependencies:
-      '@livekit/agents': 1.11.1
-      '@livekit/rtc-node': 1.2.3
+      '@livekit/agents': 1.12.1
+      '@livekit/rtc-node': 1.2.4
       zod: ^3.25.76 || ^4.1.8
 
-  '@livekit/agents-plugin-silero@1.11.1':
-    resolution: {integrity: sha512-PqEKi5m65MNuhybrVx1QMTIFjgTTHlw7bGJkV1IZPcX+5GKaUq48iGgX+pV9vbdM5DXaXI36VYmu0PfiW+S+Pg==}
+  '@livekit/agents-plugin-silero@1.12.1':
+    resolution: {integrity: sha512-6BqTIwlCaZLj/wSAVHkc8N2mVpbLHKfPFXOE3/c5VSp852cT6wKjhgMNuQE7TlkI3oB24urByQSydGzgMBHFSQ==}
+    engines: {node: '>=22'}
     peerDependencies:
-      '@livekit/agents': 1.11.1
-      '@livekit/rtc-node': 1.2.3
+      '@livekit/agents': 1.12.1
+      '@livekit/rtc-node': 1.2.4
 
-  '@livekit/agents@1.11.1':
-    resolution: {integrity: sha512-o9HQnkZx5WEF2P71MQBf4c5t/nzTNcAMc/z1l95FRXCCNBNATonyYzWgz9hz3CU65kmiJrKw30nk3vrUD1PK9g==}
+  '@livekit/agents@1.12.1':
+    resolution: {integrity: sha512-lxR3MEnwixwBDxqTy4ihtHpuYEXQOtAzDyuBEd+zcLuD+pTlT37z83erDQpqpNqLeFaxV63t/jEq+VTSnZyqnA==}
+    engines: {node: '>=22'}
     hasBin: true
     peerDependencies:
-      '@livekit/rtc-node': 1.2.3
+      '@livekit/rtc-node': 1.2.4
       '@modelcontextprotocol/client': ^2.3.1
       zod: ^3.25.76 || ^4.1.8
     peerDependenciesMeta:
@@ -1989,80 +1994,77 @@ packages:
   '@livekit/mutex@1.1.1':
     resolution: {integrity: sha512-EsshAucklmpuUAfkABPxJNhzj9v2sG7JuzFDL4ML1oJQSV14sqrpTYnsaOudMAw9yOaW53NU3QQTlUQoRs4czw==}
 
-  '@livekit/noise-cancellation-darwin-arm64@0.3.0':
-    resolution: {integrity: sha512-FFz3KC58iunLZL6gnnrHnE/zye+Z5kawXRT5K93TKatUBYD+lwxpg6j8LQBXrCvCpOsahR4sG+fCFXFiZdhnDg==}
+  '@livekit/noise-cancellation-darwin-arm64@0.3.1':
+    resolution: {integrity: sha512-w0Mrh3XY1wUsB93CLHxmRtzCLPtNi1iSZlIyCmyCqU+zDTajXm6f0YlzuApn3OpzVRkU4fMMToxPk9uGM4qMng==}
     cpu: [arm64]
     os: [darwin]
 
-  '@livekit/noise-cancellation-darwin-x64@0.3.0':
-    resolution: {integrity: sha512-wHHfAdIJdhmMyNmQj0D0rrGWFWZqRYRs0GD80ThZjYrGlnKq8Y+q3Lwlgb+mHcsgPf4DcW/bjM4Wqnb0vlNsuA==}
+  '@livekit/noise-cancellation-darwin-x64@0.3.1':
+    resolution: {integrity: sha512-pKIDy6CoBAV39E/A9rVIEfHEJELJIVwpVPH+eo0DJYvo1YlBkf7PX0+VYxxCU5g019RPFRtW2N4LBATtDmk2Tg==}
     cpu: [x64]
     os: [darwin]
 
-  '@livekit/noise-cancellation-linux-arm64@0.3.0':
-    resolution: {integrity: sha512-NpRGVzO7xfX4PWY8kUL1J/YyW8Y9FBxhhDn4eFK/AFWwGp+ZlJ6AEtBTB3OWoO7nMsJubPSeZ2ad57QzU11Cug==}
+  '@livekit/noise-cancellation-linux-arm64@0.3.1':
+    resolution: {integrity: sha512-g7hgdHSnj6/kYjCPFGhWa8yzGZxll7PQVQ6fqkiucH+QzW+E0v81cV2Jm52cG9F+YvoVa59jQY7tt5jnM2A0QA==}
     cpu: [arm64]
     os: [linux]
 
-  '@livekit/noise-cancellation-linux-x64@0.3.0':
-    resolution: {integrity: sha512-YcpFmRV298ytqul+YQmH6HpkE76YhoZDmft06M6YmsTJMyuYyEGlP21jjhjEPo7Up0q4miwwt7sFw79zzKXnTw==}
+  '@livekit/noise-cancellation-linux-x64@0.3.1':
+    resolution: {integrity: sha512-M42kOATxjwQvKX0kvvyvW6GNh7jv4/BXNmORyYg3MW4y1Ld0C77l0s5eIQB5ttu4YHIAddbxIJ0gwnpzNQwZVg==}
     cpu: [x64]
     os: [linux]
 
-  '@livekit/noise-cancellation-node@0.3.0':
-    resolution: {integrity: sha512-/n23yTh2wEMiKHEQdzjNJ7Qv7DZXrT+eD+4WyTSoUE4RnyOBj5mRswTyyOOkpyhUrHLLCz22na+pfTi0/3UDlg==}
+  '@livekit/noise-cancellation-node@0.3.1':
+    resolution: {integrity: sha512-o4jBs8oDqKCjDK9iALldHDruwE56lrczrJHnND/EFiBRCNmQmrfc7mqEXjPbe5q6WX0mo2iUfQ2StAEUyU2bFQ==}
     peerDependencies:
-      '@livekit/rtc-node': 1.2.3
+      '@livekit/rtc-node': 1.2.4
 
-  '@livekit/noise-cancellation-win32-x64@0.3.0':
-    resolution: {integrity: sha512-rCrKEMLzK9At+XITF6656z4FIjKGASCr8OKfLvvXYXRdLZMk0eIL10E3trAnDeBbrMypchPCiaAOKLac9Z+Iaw==}
+  '@livekit/noise-cancellation-win32-x64@0.3.1':
+    resolution: {integrity: sha512-5gRp+sh2sTNMrJOq8vnn/SP/Gzq6DFuv5y6NX94J192ceDyjizCdYZ9EFhZiLDKaGlxgRMtLUe4YG5YIPQscVg==}
     cpu: [x64]
     os: [win32]
-
-  '@livekit/protocol@1.53.1':
-    resolution: {integrity: sha512-Kx67RzZL5PhNUtzg7J7CRyCOEKOEyNLh2tKLaGK5FAluKrpIusYAJX8S3o+IYeVwEWGB1gNbfxhIwzAeUC0GNA==}
 
   '@livekit/protocol@1.56.0':
     resolution: {integrity: sha512-HpC/MAyqfKLXZvQFjrtnQAOl809RUfAARxyThyrgACOvo4hh3oONOidHcwSqCT1MlyHtfWGqK7OnxnFVm93QAg==}
 
-  '@livekit/rtc-ffi-bindings-darwin-arm64@0.15.0':
-    resolution: {integrity: sha512-oCtNfA1/HcjU59yL9OvBCNFf+151JCJipbyAL2RByA93NncuDrWV828T78b7JpY5pBJlTefr+cvIpaQQtGTo9Q==}
+  '@livekit/rtc-ffi-bindings-darwin-arm64@0.18.0':
+    resolution: {integrity: sha512-uqbCUz71ZjQNRdMwytKVPLZCDenTdl2FcWHarah7Qo9/S2smQQgTR9VRzOdk/TA/SD8uGsHb9d6lvjhEyFa0Og==}
     engines: {node: '>= 18'}
     cpu: [arm64]
     os: [darwin]
 
-  '@livekit/rtc-ffi-bindings-darwin-x64@0.15.0':
-    resolution: {integrity: sha512-7gGdExgL3G74nsWZxNK/wFNYIfhosiCHHE4UNbPyCMiUwoHsHvZOln+me7kLR3QlApWX3IkwZus7AvJTrMwtlQ==}
+  '@livekit/rtc-ffi-bindings-darwin-x64@0.18.0':
+    resolution: {integrity: sha512-35zCfnOK5AxVt0QUiOmL+3C+J7boQas2WN3F8rQA7LbpYI57QgFWpfHImyeRe7rH7NQq6psYSlOzdfEkbt92Iw==}
     engines: {node: '>= 18'}
     cpu: [x64]
     os: [darwin]
 
-  '@livekit/rtc-ffi-bindings-linux-arm64-gnu@0.15.0':
-    resolution: {integrity: sha512-YndyCJV54uohq0G4xcamTeVyp4edwXFcJ98c5liAVshpPXfKo9WCAEMdLzNkpgBvlJfGnM52Pmy41j4aaQT1dw==}
+  '@livekit/rtc-ffi-bindings-linux-arm64-gnu@0.18.0':
+    resolution: {integrity: sha512-I0/PxdXp0sEM5+ophvYebjaRnBeJvZNUhkA2EhS4fq+s8EY8rrtYGDYgEVYJp1u0oPRxJcA2DinuMhsvHbrvlQ==}
     engines: {node: '>= 18'}
     cpu: [arm64]
     os: [linux]
     libc: [glibc]
 
-  '@livekit/rtc-ffi-bindings-linux-x64-gnu@0.15.0':
-    resolution: {integrity: sha512-LwkpWwVwsAqnU3wzZYjRu1L/0tKLFwQ3/Doc9NQ9b1G5m+iiuuFr3+guz7dEMPBH64L68sX8kjls4uI2jbxP/Q==}
+  '@livekit/rtc-ffi-bindings-linux-x64-gnu@0.18.0':
+    resolution: {integrity: sha512-nNW1uTKhscU0bMQwmaw5igOeqPeKKYrFo02riHG2782pEBAJcfVR1z2YR1qHPq6PTUCigramP/iArSmr3NMiXg==}
     engines: {node: '>= 18'}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
 
-  '@livekit/rtc-ffi-bindings-win32-x64-msvc@0.15.0':
-    resolution: {integrity: sha512-2i1RpvZtEM5Q9R/7sKjbBgoNIH+GxfZyUUZc5FoI+Rtz3t2V7UE179Wwp0bKqM9jJ/O10UvGQeNrMjjRuckHnA==}
+  '@livekit/rtc-ffi-bindings-win32-x64-msvc@0.18.0':
+    resolution: {integrity: sha512-kpVl6IOmlXMm4Ya49pu2YEUVs2gtp3HN2Mu43qYylcLOnP3BgoEipDexoy83lnXY3JAbKRCz0nfg3F5C4hp8Kg==}
     engines: {node: '>= 18'}
     cpu: [x64]
     os: [win32]
 
-  '@livekit/rtc-ffi-bindings@0.15.0':
-    resolution: {integrity: sha512-RPK2Iu7TsyUbiYZHOeheLenLFLY9ur4fvgn0h9tGnQOpjt6h1w/PgrTxU8C3+B9QGSVSl2IvOb5IUVcd9zhLQw==}
+  '@livekit/rtc-ffi-bindings@0.18.0':
+    resolution: {integrity: sha512-p2CeH/TeUOQif10Yqqo8YbP+W+2r4qPy3pFl0jn92Bv9hG+CT8R97+ZkHtLbX3TxVmOi3FdYC59nur5aqzuN6A==}
     engines: {node: '>= 18'}
 
-  '@livekit/rtc-node@1.2.3':
-    resolution: {integrity: sha512-Fe8r/6kzE/GK++w/RyM3rD3ylT5a+g/CfGE1a9DBcNvwCg4O+nvVe3I1CWVK63o2O/PfOyiMTMpuDV/sLETRPA==}
+  '@livekit/rtc-node@1.2.4':
+    resolution: {integrity: sha512-ZbiajLstDz6nz2h1baaqqFAvfc58T37tto8CnmjQtXU1xRcFmtqKRkLe+4KbXDQ/L7vY4nwpheTSIanyuo3bCQ==}
     engines: {node: '>= 18'}
 
   '@livekit/throws-transformer@0.1.8':
@@ -2749,12 +2751,6 @@ packages:
     peerDependencies:
       '@opentelemetry/api': '>=1.10.0 <1.11.0'
 
-  '@opentelemetry/sdk-metrics@2.12.0':
-    resolution: {integrity: sha512-mVMaEHwCUJuY3S4Esn+nT0yQA3qCEGh+SOPJsXygU0Gl453WcsDNjtEa8EfdewMwoLyr1tlofB4fXytVpiXuow==}
-    engines: {node: ^18.19.0 || >=20.6.0}
-    peerDependencies:
-      '@opentelemetry/api': '>=1.9.0 <1.10.0'
-
   '@opentelemetry/sdk-metrics@2.12.1':
     resolution: {integrity: sha512-HeSblYhpds4QWliBE7ANCfoa2p3QH83uUxX4vO2qtk6BhIcqP7qDYYT36z3LOXftEBpdfbDStZxv+Cw5mqKX5g==}
     engines: {node: ^18.19.0 || >=20.6.0}
@@ -2813,10 +2809,6 @@ packages:
 
   '@opentelemetry/semantic-conventions@1.39.0':
     resolution: {integrity: sha512-R5R9tb2AXs2IRLNKLBJDynhkfmx7mX0vi8NkhZb3gUkPWHn6HXk5J8iQ/dql0U3ApfWym4kXXmBDRGO+oeOfjg==}
-    engines: {node: '>=14'}
-
-  '@opentelemetry/semantic-conventions@1.43.0':
-    resolution: {integrity: sha512-eSYWTm620tTk45EKSedaUL8MFYI8hW164hIXsgIHyxu3VobUB3fFCu5t0hQby6OoWRPsG1KkKUG2M5UadiLiVg==}
     engines: {node: '>=14'}
 
   '@opentelemetry/semantic-conventions@1.45.0':
@@ -4833,9 +4825,6 @@ packages:
   es-module-lexer@2.3.2:
     resolution: {integrity: sha512-poHGpORABojJJucnV9KbOavETW8lBVnphkW77ER5/BQ5Fz7oXSoCNek7IH3vR5nRjdsEz926ibFYX8KtLQmdyw==}
 
-  es-module-lexer@3.0.5:
-    resolution: {integrity: sha512-RNq2lKJw53c7z9QRHeiKeA6Ez0oikOqiBGdmxQhKDxEiOX1g5QJR4IoFVwicn8uCZcRWNrXC3NZaJihgK7aEbg==}
-
   es-module-lexer@3.0.6:
     resolution: {integrity: sha512-dxejjGGOnn4W1HOwgTTXHJS6aFcjtxe78wgC5RqzukY/OtlU7xkXmWN0EwNfYvMO1obVaWVrghLsyqm8ego/qw==}
 
@@ -5343,10 +5332,6 @@ packages:
     resolution: {integrity: sha512-T2UbfbBEF32wiepXIsMlTW9+dDYC6wMh/t/vYA4tuOMKqWz/n3vr1NFSxQiyP+zk2mXsoMA/i/7qV6LKut1t1A==}
     engines: {node: '>= 0.4'}
 
-  heap-js@2.7.1:
-    resolution: {integrity: sha512-EQfezRg0NCZGNlhlDR3Evrw1FVL2G3LhU7EgPoxufQKruNBSYA8MiRPHeWbU+36o+Fhel0wMwM+sLEiBAlNLJA==}
-    engines: {node: '>=10.0.0'}
-
   heap-js@2.7.3:
     resolution: {integrity: sha512-vSeC58QEzdcmDijzh+YIqE7wdBW1N8nvIhu8sRqc6y4RHu6fooNSu1vQZBn3m0oauhEC50n/dsExYusahhjtbA==}
     engines: {node: '>=10.0.0'}
@@ -5424,10 +5409,6 @@ packages:
   import-from-esm@1.3.4:
     resolution: {integrity: sha512-7EyUlPFC0HOlBDpUFGfYstsU7XHxZJKAAMzCT8wZ0hMW7b+hG51LIKTDcsgtz8Pu6YC0HqRVbX+rVUtsGMUKvg==}
     engines: {node: '>=16.20'}
-
-  import-in-the-middle@3.6.0:
-    resolution: {integrity: sha512-xRU7hI24S2FhucXtuZXn8EpcOjfVP6iiEQyR0USayPeaOroEmSsNlqnl95866iRdRtkHrd6Q/Z4D14R60au0+A==}
-    engines: {node: '>=18'}
 
   import-in-the-middle@3.7.2:
     resolution: {integrity: sha512-tBo4Mp1GpNam7jDZqMTKPW0ahC5EtlitIRU5O6Bfbk+GXC7ac6cwlQu2j/f7cevrXEisZQ+VlPMsDtvVJd4xoQ==}
@@ -7138,6 +7119,18 @@ packages:
   wrappy@1.0.2:
     resolution: {integrity: sha512-l4Sp/DRseor9wL6EvV2+TuQn63dMkPjZ/sp9XkghTEbV9KlPS1xUsZ3u7/IQO4wxtcFB4bgpQPRcR3QCvezPcQ==}
 
+  ws@8.23.2:
+    resolution: {integrity: sha512-k8Zc7HsqpROHbKpQHKLrwhmxCjtQjinQaM0+9KTmMvwl+kKvLKS3DZWvJYcBVcc1bRX0lo9T0zgVwmmclQ9V7g==}
+    engines: {node: '>=10.0.0'}
+    peerDependencies:
+      bufferutil: ^4.0.1
+      utf-8-validate: '>=5.0.2'
+    peerDependenciesMeta:
+      bufferutil:
+        optional: true
+      utf-8-validate:
+        optional: true
+
   ws@8.23.4:
     resolution: {integrity: sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==}
     engines: {node: '>=10.0.0'}
@@ -8234,20 +8227,7 @@ snapshots:
       google-auth-library: 10.9.1
       p-retry: 4.6.2
       protobufjs: 7.6.6
-      ws: 8.23.4
-    optionalDependencies:
-      '@modelcontextprotocol/sdk': 1.32.3(zod@4.6.7)
-    transitivePeerDependencies:
-      - bufferutil
-      - supports-color
-      - utf-8-validate
-
-  '@google/genai@2.32.0(@modelcontextprotocol/sdk@1.32.3(zod@4.6.7))':
-    dependencies:
-      google-auth-library: 10.9.1
-      p-retry: 4.6.2
-      protobufjs: 7.6.6
-      ws: 8.23.4
+      ws: 8.23.2
     optionalDependencies:
       '@modelcontextprotocol/sdk': 1.32.3(zod@4.6.7)
     transitivePeerDependencies:
@@ -8261,6 +8241,19 @@ snapshots:
       p-retry: 4.6.2
       protobufjs: 7.6.6
       ws: 8.23.4
+    optionalDependencies:
+      '@modelcontextprotocol/sdk': 1.32.3(zod@4.6.7)
+    transitivePeerDependencies:
+      - bufferutil
+      - supports-color
+      - utf-8-validate
+
+  '@google/genai@3.7.0(@modelcontextprotocol/sdk@1.32.3(zod@4.6.7))':
+    dependencies:
+      google-auth-library: 10.9.1
+      p-retry: 4.6.2
+      protobufjs: 7.6.6
+      ws: 8.23.2
     optionalDependencies:
       '@modelcontextprotocol/sdk': 1.32.3(zod@4.6.7)
     transitivePeerDependencies:
@@ -8588,22 +8581,22 @@ snapshots:
 
   '@levischuck/tiny-cbor@0.2.13': {}
 
-  '@livekit/agents-plugin-cartesia@1.11.1(patch_hash=f9a49aa1a87bcb38deab8768c74083b168a23e22231d6bf90288b8effe2d44f1)(@livekit/agents@1.11.1(patch_hash=9e2a78c3a28470568d16bc8912f0f152dcd9ddcf922ecb46276daeebae019fd6)(@livekit/rtc-node@1.2.3)(@types/node@22.20.8)(typescript@5.9.3)(zod@4.6.7))(@livekit/rtc-node@1.2.3)(zod@4.6.7)':
+  '@livekit/agents-plugin-cartesia@1.12.1(patch_hash=b14e7ff93726f4792dbf03bf05585179088de305a440b2ef81e008dabbde050e)(@livekit/agents@1.12.1(patch_hash=e8940cd0faad07da4eeb90c5137924853bd14bf7e5d236b7c81bc3bdc9afa75f)(@livekit/rtc-node@1.2.4)(@types/node@22.20.8)(typescript@5.9.3)(zod@4.6.7))(@livekit/rtc-node@1.2.4)(zod@4.6.7)':
     dependencies:
-      '@livekit/agents': 1.11.1(patch_hash=9e2a78c3a28470568d16bc8912f0f152dcd9ddcf922ecb46276daeebae019fd6)(@livekit/rtc-node@1.2.3)(@types/node@22.20.8)(typescript@5.9.3)(zod@4.6.7)
-      '@livekit/rtc-node': 1.2.3
-      ws: 8.23.4
+      '@livekit/agents': 1.12.1(patch_hash=e8940cd0faad07da4eeb90c5137924853bd14bf7e5d236b7c81bc3bdc9afa75f)(@livekit/rtc-node@1.2.4)(@types/node@22.20.8)(typescript@5.9.3)(zod@4.6.7)
+      '@livekit/rtc-node': 1.2.4
+      ws: 8.23.2
       zod: 4.6.7
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
 
-  '@livekit/agents-plugin-google@1.11.1(patch_hash=d0e8ac6ea2b4a59e856d591cb430b8426cd099373712a10bbd67245e82be594a)(@livekit/agents@1.11.1(patch_hash=9e2a78c3a28470568d16bc8912f0f152dcd9ddcf922ecb46276daeebae019fd6)(@livekit/rtc-node@1.2.3)(@types/node@22.20.8)(typescript@5.9.3)(zod@4.6.7))(@livekit/rtc-node@1.2.3)(@modelcontextprotocol/sdk@1.32.3(zod@4.6.7))(ws@8.23.4)(zod@4.6.7)':
+  '@livekit/agents-plugin-google@1.12.1(patch_hash=836cd0d974148a3c98632af5a39d01c9ad297d31f7f8bcb111682f9d19008e11)(@livekit/agents@1.12.1(patch_hash=e8940cd0faad07da4eeb90c5137924853bd14bf7e5d236b7c81bc3bdc9afa75f)(@livekit/rtc-node@1.2.4)(@types/node@22.20.8)(typescript@5.9.3)(zod@4.6.7))(@livekit/rtc-node@1.2.4)(@modelcontextprotocol/sdk@1.32.3(zod@4.6.7))(ws@8.23.4)(zod@4.6.7)':
     dependencies:
-      '@google/genai': 2.32.0(@modelcontextprotocol/sdk@1.32.3(zod@4.6.7))
-      '@livekit/agents': 1.11.1(patch_hash=9e2a78c3a28470568d16bc8912f0f152dcd9ddcf922ecb46276daeebae019fd6)(@livekit/rtc-node@1.2.3)(@types/node@22.20.8)(typescript@5.9.3)(zod@4.6.7)
+      '@google/genai': 3.7.0(@modelcontextprotocol/sdk@1.32.3(zod@4.6.7))
+      '@livekit/agents': 1.12.1(patch_hash=e8940cd0faad07da4eeb90c5137924853bd14bf7e5d236b7c81bc3bdc9afa75f)(@livekit/rtc-node@1.2.4)(@types/node@22.20.8)(typescript@5.9.3)(zod@4.6.7)
       '@livekit/mutex': 1.1.1
-      '@livekit/rtc-node': 1.2.3
+      '@livekit/rtc-node': 1.2.4
       '@types/json-schema': 7.0.15
       google-auth-library: 10.9.1
       json-schema: 0.4.0
@@ -8616,28 +8609,28 @@ snapshots:
       - ws
       - zod
 
-  '@livekit/agents-plugin-openai@1.11.1(@livekit/agents@1.11.1(patch_hash=9e2a78c3a28470568d16bc8912f0f152dcd9ddcf922ecb46276daeebae019fd6)(@livekit/rtc-node@1.2.3)(@types/node@22.20.8)(typescript@5.9.3)(zod@4.6.7))(@livekit/rtc-node@1.2.3)(zod@4.6.7)':
+  '@livekit/agents-plugin-openai@1.12.1(@livekit/agents@1.12.1(patch_hash=e8940cd0faad07da4eeb90c5137924853bd14bf7e5d236b7c81bc3bdc9afa75f)(@livekit/rtc-node@1.2.4)(@types/node@22.20.8)(typescript@5.9.3)(zod@4.6.7))(@livekit/rtc-node@1.2.4)(zod@4.6.7)':
     dependencies:
-      '@livekit/agents': 1.11.1(patch_hash=9e2a78c3a28470568d16bc8912f0f152dcd9ddcf922ecb46276daeebae019fd6)(@livekit/rtc-node@1.2.3)(@types/node@22.20.8)(typescript@5.9.3)(zod@4.6.7)
-      '@livekit/rtc-node': 1.2.3
-      openai: 6.44.0(ws@8.23.4)(zod@4.6.7)
-      ws: 8.23.4
+      '@livekit/agents': 1.12.1(patch_hash=e8940cd0faad07da4eeb90c5137924853bd14bf7e5d236b7c81bc3bdc9afa75f)(@livekit/rtc-node@1.2.4)(@types/node@22.20.8)(typescript@5.9.3)(zod@4.6.7)
+      '@livekit/rtc-node': 1.2.4
+      openai: 6.44.0(ws@8.23.2)(zod@4.6.7)
+      ws: 8.23.2
       zod: 4.6.7
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
 
-  '@livekit/agents-plugin-silero@1.11.1(@livekit/agents@1.11.1(patch_hash=9e2a78c3a28470568d16bc8912f0f152dcd9ddcf922ecb46276daeebae019fd6)(@livekit/rtc-node@1.2.3)(@types/node@22.20.8)(typescript@5.9.3)(zod@4.6.7))(@livekit/rtc-node@1.2.3)':
+  '@livekit/agents-plugin-silero@1.12.1(@livekit/agents@1.12.1(patch_hash=e8940cd0faad07da4eeb90c5137924853bd14bf7e5d236b7c81bc3bdc9afa75f)(@livekit/rtc-node@1.2.4)(@types/node@22.20.8)(typescript@5.9.3)(zod@4.6.7))(@livekit/rtc-node@1.2.4)':
     dependencies:
-      '@livekit/agents': 1.11.1(patch_hash=9e2a78c3a28470568d16bc8912f0f152dcd9ddcf922ecb46276daeebae019fd6)(@livekit/rtc-node@1.2.3)(@types/node@22.20.8)(typescript@5.9.3)(zod@4.6.7)
-      '@livekit/rtc-node': 1.2.3
+      '@livekit/agents': 1.12.1(patch_hash=e8940cd0faad07da4eeb90c5137924853bd14bf7e5d236b7c81bc3bdc9afa75f)(@livekit/rtc-node@1.2.4)(@types/node@22.20.8)(typescript@5.9.3)(zod@4.6.7)
+      '@livekit/rtc-node': 1.2.4
       onnxruntime-node: 1.30.0
-      ws: 8.23.4
+      ws: 8.23.2
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
 
-  '@livekit/agents@1.11.1(patch_hash=9e2a78c3a28470568d16bc8912f0f152dcd9ddcf922ecb46276daeebae019fd6)(@livekit/rtc-node@1.2.3)(@types/node@22.20.8)(typescript@5.9.3)(zod@4.6.7)':
+  '@livekit/agents@1.12.1(patch_hash=e8940cd0faad07da4eeb90c5137924853bd14bf7e5d236b7c81bc3bdc9afa75f)(@livekit/rtc-node@1.2.4)(@types/node@22.20.8)(typescript@5.9.3)(zod@4.6.7)':
     dependencies:
       '@bufbuild/protobuf': 1.10.1
       '@livekit/av': 10.1.0
@@ -8645,38 +8638,38 @@ snapshots:
       '@livekit/local-inference': 0.3.2
       '@livekit/mutex': 1.1.1
       '@livekit/protocol': 1.56.0
-      '@livekit/rtc-node': 1.2.3
+      '@livekit/rtc-node': 1.2.4
       '@livekit/throws-transformer': 0.1.8(typescript@5.9.3)
       '@livekit/typed-emitter': 3.0.0
       '@opentelemetry/api': 1.10.0
       '@opentelemetry/api-logs': 0.220.0
-      '@opentelemetry/core': 2.12.0(@opentelemetry/api@1.10.0)
+      '@opentelemetry/core': 2.12.2(@opentelemetry/api@1.10.0)
       '@opentelemetry/exporter-logs-otlp-proto': 0.220.0(@opentelemetry/api@1.10.0)
       '@opentelemetry/exporter-metrics-otlp-proto': 0.220.0(@opentelemetry/api@1.10.0)
       '@opentelemetry/exporter-trace-otlp-proto': 0.220.0(@opentelemetry/api@1.10.0)
       '@opentelemetry/instrumentation-pino': 0.66.0(@opentelemetry/api@1.10.0)
       '@opentelemetry/otlp-exporter-base': 0.220.0(@opentelemetry/api@1.10.0)
-      '@opentelemetry/resources': 2.12.0(@opentelemetry/api@1.10.0)
+      '@opentelemetry/resources': 2.12.1(@opentelemetry/api@1.10.0)
       '@opentelemetry/sdk-logs': 0.220.0(@opentelemetry/api@1.10.0)
-      '@opentelemetry/sdk-metrics': 2.12.0(@opentelemetry/api@1.10.0)
+      '@opentelemetry/sdk-metrics': 2.12.1(@opentelemetry/api@1.10.0)
       '@opentelemetry/sdk-trace-base': 2.12.0(@opentelemetry/api@1.10.0)
       '@opentelemetry/sdk-trace-node': 2.12.0(@opentelemetry/api@1.10.0)
-      '@opentelemetry/semantic-conventions': 1.43.0
+      '@opentelemetry/semantic-conventions': 1.45.0
       '@types/pidusage': 2.0.5
       commander: 12.1.0
       fluent-ffmpeg: 2.1.3
       form-data: 4.0.6
-      heap-js: 2.7.1
+      heap-js: 2.7.3
       json-schema: 0.4.0
       jsonrepair: 3.15.0
       livekit-server-sdk: 2.21.0
       ofetch: 1.5.1
-      openai: 6.44.0(ws@8.23.4)(zod@4.6.7)
+      openai: 6.44.0(ws@8.23.2)(zod@4.6.7)
       pidusage: 4.0.1
       pino: 8.21.0
       pino-pretty: 11.3.0
       sharp: 0.35.6(@types/node@22.20.8)
-      ws: 8.23.4
+      ws: 8.23.2
       zod: 4.6.7
       zod-to-json-schema: 3.25.2(zod@4.6.7)
     transitivePeerDependencies:
@@ -8769,69 +8762,65 @@ snapshots:
 
   '@livekit/mutex@1.1.1': {}
 
-  '@livekit/noise-cancellation-darwin-arm64@0.3.0':
+  '@livekit/noise-cancellation-darwin-arm64@0.3.1':
     optional: true
 
-  '@livekit/noise-cancellation-darwin-x64@0.3.0':
+  '@livekit/noise-cancellation-darwin-x64@0.3.1':
     optional: true
 
-  '@livekit/noise-cancellation-linux-arm64@0.3.0':
+  '@livekit/noise-cancellation-linux-arm64@0.3.1':
     optional: true
 
-  '@livekit/noise-cancellation-linux-x64@0.3.0':
+  '@livekit/noise-cancellation-linux-x64@0.3.1':
     optional: true
 
-  '@livekit/noise-cancellation-node@0.3.0(@livekit/rtc-node@1.2.3)':
+  '@livekit/noise-cancellation-node@0.3.1(@livekit/rtc-node@1.2.4)':
     dependencies:
-      '@livekit/rtc-node': 1.2.3
+      '@livekit/rtc-node': 1.2.4
     optionalDependencies:
-      '@livekit/noise-cancellation-darwin-arm64': 0.3.0
-      '@livekit/noise-cancellation-darwin-x64': 0.3.0
-      '@livekit/noise-cancellation-linux-arm64': 0.3.0
-      '@livekit/noise-cancellation-linux-x64': 0.3.0
-      '@livekit/noise-cancellation-win32-x64': 0.3.0
+      '@livekit/noise-cancellation-darwin-arm64': 0.3.1
+      '@livekit/noise-cancellation-darwin-x64': 0.3.1
+      '@livekit/noise-cancellation-linux-arm64': 0.3.1
+      '@livekit/noise-cancellation-linux-x64': 0.3.1
+      '@livekit/noise-cancellation-win32-x64': 0.3.1
 
-  '@livekit/noise-cancellation-win32-x64@0.3.0':
+  '@livekit/noise-cancellation-win32-x64@0.3.1':
     optional: true
-
-  '@livekit/protocol@1.53.1':
-    dependencies:
-      '@bufbuild/protobuf': 1.10.1
 
   '@livekit/protocol@1.56.0':
     dependencies:
       '@bufbuild/protobuf': 1.10.1
 
-  '@livekit/rtc-ffi-bindings-darwin-arm64@0.15.0':
+  '@livekit/rtc-ffi-bindings-darwin-arm64@0.18.0':
     optional: true
 
-  '@livekit/rtc-ffi-bindings-darwin-x64@0.15.0':
+  '@livekit/rtc-ffi-bindings-darwin-x64@0.18.0':
     optional: true
 
-  '@livekit/rtc-ffi-bindings-linux-arm64-gnu@0.15.0':
+  '@livekit/rtc-ffi-bindings-linux-arm64-gnu@0.18.0':
     optional: true
 
-  '@livekit/rtc-ffi-bindings-linux-x64-gnu@0.15.0':
+  '@livekit/rtc-ffi-bindings-linux-x64-gnu@0.18.0':
     optional: true
 
-  '@livekit/rtc-ffi-bindings-win32-x64-msvc@0.15.0':
+  '@livekit/rtc-ffi-bindings-win32-x64-msvc@0.18.0':
     optional: true
 
-  '@livekit/rtc-ffi-bindings@0.15.0':
+  '@livekit/rtc-ffi-bindings@0.18.0':
     dependencies:
       '@bufbuild/protobuf': 1.10.1
     optionalDependencies:
-      '@livekit/rtc-ffi-bindings-darwin-arm64': 0.15.0
-      '@livekit/rtc-ffi-bindings-darwin-x64': 0.15.0
-      '@livekit/rtc-ffi-bindings-linux-arm64-gnu': 0.15.0
-      '@livekit/rtc-ffi-bindings-linux-x64-gnu': 0.15.0
-      '@livekit/rtc-ffi-bindings-win32-x64-msvc': 0.15.0
+      '@livekit/rtc-ffi-bindings-darwin-arm64': 0.18.0
+      '@livekit/rtc-ffi-bindings-darwin-x64': 0.18.0
+      '@livekit/rtc-ffi-bindings-linux-arm64-gnu': 0.18.0
+      '@livekit/rtc-ffi-bindings-linux-x64-gnu': 0.18.0
+      '@livekit/rtc-ffi-bindings-win32-x64-msvc': 0.18.0
 
-  '@livekit/rtc-node@1.2.3':
+  '@livekit/rtc-node@1.2.4':
     dependencies:
       '@datastructures-js/deque': 1.0.8
       '@livekit/mutex': 1.1.1
-      '@livekit/rtc-ffi-bindings': 0.15.0
+      '@livekit/rtc-ffi-bindings': 0.18.0
       '@livekit/typed-emitter': 3.0.0
       pino: 9.14.0
       pino-pretty: 13.2.0
@@ -9369,7 +9358,7 @@ snapshots:
     dependencies:
       '@opentelemetry/api': 1.10.0
       '@opentelemetry/api-logs': 0.220.0
-      import-in-the-middle: 3.6.0
+      import-in-the-middle: 3.7.2
       require-in-the-middle: 8.0.1
     transitivePeerDependencies:
       - supports-color
@@ -9474,12 +9463,6 @@ snapshots:
       '@opentelemetry/resources': 3.2.0(@opentelemetry/api@1.10.0)
       '@opentelemetry/semantic-conventions': 1.45.0
 
-  '@opentelemetry/sdk-metrics@2.12.0(@opentelemetry/api@1.10.0)':
-    dependencies:
-      '@opentelemetry/api': 1.10.0
-      '@opentelemetry/core': 2.12.0(@opentelemetry/api@1.10.0)
-      '@opentelemetry/resources': 2.12.0(@opentelemetry/api@1.10.0)
-
   '@opentelemetry/sdk-metrics@2.12.1(@opentelemetry/api@1.10.0)':
     dependencies:
       '@opentelemetry/api': 1.10.0
@@ -9542,8 +9525,6 @@ snapshots:
       '@opentelemetry/semantic-conventions': 1.45.0
 
   '@opentelemetry/semantic-conventions@1.39.0': {}
-
-  '@opentelemetry/semantic-conventions@1.43.0': {}
 
   '@opentelemetry/semantic-conventions@1.45.0': {}
 
@@ -11210,8 +11191,6 @@ snapshots:
 
   es-module-lexer@2.3.2: {}
 
-  es-module-lexer@3.0.5: {}
-
   es-module-lexer@3.0.6: {}
 
   es-object-atoms@1.1.2:
@@ -11939,8 +11918,6 @@ snapshots:
     dependencies:
       function-bind: 1.1.2
 
-  heap-js@2.7.1: {}
-
   heap-js@2.7.3: {}
 
   help-me@5.0.0: {}
@@ -12017,12 +11994,6 @@ snapshots:
       import-meta-resolve: 4.2.0
     transitivePeerDependencies:
       - supports-color
-
-  import-in-the-middle@3.6.0:
-    dependencies:
-      cjs-module-lexer: 2.3.0
-      es-module-lexer: 3.0.5
-      module-details-from-path: 1.0.4
 
   import-in-the-middle@3.7.2:
     dependencies:
@@ -12554,6 +12525,11 @@ snapshots:
       define-lazy-prop: 2.0.0
       is-docker: 2.2.1
       is-wsl: 2.2.0
+
+  openai@6.44.0(ws@8.23.2)(zod@4.6.7):
+    optionalDependencies:
+      ws: 8.23.2
+      zod: 4.6.7
 
   openai@6.44.0(ws@8.23.4)(zod@4.6.7):
     optionalDependencies:
@@ -13848,6 +13824,8 @@ snapshots:
       strip-ansi: 7.2.0
 
   wrappy@1.0.2: {}
+
+  ws@8.23.2: {}
 
   ws@8.23.4: {}
 
