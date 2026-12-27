@@ -281,6 +281,8 @@ jobs:
           EVAL_GATE_BQ: ${{ (github.event_name == 'schedule' || github.event_name == 'push' || github.event_name == 'workflow_dispatch') && 'on' || '' }}
           # Labels these calls on the Gemini bill (label support: #2888).
           GEMINI_BILLING_JOB: ci_eval_gate
+          # ...as CI, not `local`: the export could not tell these from laptop runs.
+          GEMINI_BILLING_ENV: ci
           # Nightly and manual runs keep the crisis read's counts for the next step.
           CRISIS_COUNTS_OUT: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && format('{0}/crisis-counts.json', runner.temp) || '' }}
           # Crisis result reuse (the step above); a fresh result is kept for an identical re-run.

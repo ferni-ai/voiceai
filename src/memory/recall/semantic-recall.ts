@@ -89,8 +89,14 @@ export interface MatchLimits {
   minMargin: number;
   nearBest: number;
   max: number;
+  /** Search these items only, as if the index held no others. */
+  among?: (id: string) => boolean;
 }
-const MATCH_LIMITS: MatchLimits = { minMargin: MIN_MARGIN, nearBest: NEAR_BEST, max: MAX_MATCHES };
+export const MATCH_LIMITS: MatchLimits = {
+  minMargin: MIN_MARGIN,
+  nearBest: NEAR_BEST,
+  max: MAX_MATCHES,
+};
 
 /** What one user turn may recall, in tokens of remembered text (about 4 facts and 2 stories). */
 export const RECALL_TOKENS_PER_TURN = 150;
@@ -252,16 +258,19 @@ export function createSemanticIndex(
       else run({ turn, text: t });
     },
     matches(limits = MATCH_LIMITS) {
-      if (!latest || latest.turn !== turn || vectors.size === 0) return new Map();
-      if (!smallTalk) return standouts(latest.vector, vectors, anchors, limits.minMargin, limits);
+      if (!latest || latest.turn !== turn) return new Map();
+      const { among } = limits;
+      const pool = among ? new Map([...vectors].filter(([id]) => among(id))) : vectors;
+      if (pool.size === 0) return new Map();
+      if (!smallTalk) return standouts(latest.vector, pool, anchors, limits.minMargin, limits);
       // The gate judges the turn, not each fact: past it, the nearest facts are given as they rank
       const { vector } = latest;
       const best = (vs: Iterable<ArrayLike<number>>) =>
         Math.max(...Array.from(vs, (v) => cosineSimilarity(vector, v)));
       const asked = limits.nearBest === Infinity;
-      const about = asked || smallTalk.clears(best(vectors.values()) - best(anchors), vectors.size);
+      const about = asked || smallTalk.clears(best(pool.values()) - best(anchors), pool.size);
       const nearest = { nearBest: Infinity, max: limits.max };
-      return about ? standouts(vector, vectors, anchors, 0, nearest) : new Map();
+      return about ? standouts(vector, pool, anchors, 0, nearest) : new Map();
     },
     awaitingTurn() {
       return vectors.size > 0 && latest?.turn !== turn;

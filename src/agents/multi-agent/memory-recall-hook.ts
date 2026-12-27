@@ -35,7 +35,7 @@ import {
   type RecallSnapshot,
 } from '../../memory/recall/session-recall.js';
 import { factText, type VectorRecallStore } from '../../memory/recall/stored-fact-vectors.js';
-import { jokesForTurn, pickSafeLoreCallback } from '../../memory/recall/inside-jokes-recall.js';
+import { createSharedBits } from './shared-bits.js';
 import {
   createSemanticIndex,
   estimateTokens,
@@ -187,9 +187,8 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
   let snapshot: RecallSnapshot | undefined;
   const surfaced = new Set<string>();
   let followUpsOffered = false;
-  // A shared bit comes once a call (INSIDE_JOKES), on a turn that touches its line.
-  let jokeOffered = false;
-  const oneJoke = flagOn('KEEPSAKE_ARTIFACTS'); // and then at most one of them (pickSafeLoreCallback)
+  // A shared bit comes once a call, on a turn that touches it (INSIDE_JOKES, SHARED_WORDS).
+  const sharedBits = createSharedBits(deps.sessionId);
   const bridge = deps.bridge ?? recallBridgeEnabled();
   // RECALL_BRIDGE: open threads not yet offered, and which caller turn this is.
   let threadsLeft: string[] = [];
@@ -280,6 +279,7 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
       ...source.items(s.facts, deps.userName),
       ...[...laterFollowUps].map(([id, text]) => ({ id, text })),
       ...[...laterTold].map(([id, f]) => ({ id, text: f.fact })),
+      ...sharedBits.items(s.insideJokes ?? []),
     ];
     // The snapshot is usable at once; the index joins when it is embedded.
     const idx = (index = createSemanticIndex(
@@ -331,13 +331,14 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
       }
       week.heard(text);
       selfSlot.heard(text);
+      sharedBits.heard(text);
       if (!snapshot || !text) return null;
       if (skipsRecall(deps.sessionId, text)) return null; // CRISIS_NO_MEMORY_RECALL
       const limits = turnLimits(text); // RECALL_ASKED
       index?.observe(text);
       episodes?.observe(text);
       summaryRecall?.observe(text);
-      const semantic = index?.matches(limits.match) ?? new Map<string, number>();
+      const semantic = index?.matches(sharedBits.others(limits.match)) ?? new Map<string, number>();
       // The first interim of a turn comes before its embedding. Word matches
       // alone then spent the turn's four facts ("work" -> "works long
       // shifts"), and the final transcript's meaning-matched facts found no
@@ -375,10 +376,7 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
           ? []
           : snapshot.followUps;
       const followUps = [...threadsNow, ...extras.flatMap((id) => laterFollowUps.get(id) ?? [])];
-      // Shared bits come once a call, and only on a turn that touches the line they came from.
-      const matched = jokeOffered ? [] : jokesForTurn(snapshot.insideJokes ?? [], text);
-      const lore = oneJoke ? pickSafeLoreCallback(matched, text) : null;
-      const insideJokes = oneJoke ? (lore ? [lore] : []) : matched;
+      const insideJokes = sharedBits.forTurn(snapshot.insideJokes ?? [], text, index);
       // Ledger arrives with the first note, or with RECALL_BRIDGE only when relevant.
       const tellNow = bridge
         ? !toldOffered &&
@@ -442,7 +440,7 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
       if (!note && !self) return null;
       lastPick = { facts, userName: deps.userName, rest: noteWith([]) };
       followUpsOffered = true;
-      if (insideJokes.length > 0) jokeOffered = true;
+      if (insideJokes.length > 0) sharedBits.offered();
       if (told) toldOffered = true;
       threadsLeft = threadsLeft.filter((t) => !threadsNow.includes(t));
       if (checkIn) checkInOffered = true;
@@ -464,6 +462,7 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
           followUps: followUps.length,
           semantic: semantic.size,
           extras: extras.length,
+          bits: insideJokes.length,
           self: self !== null,
           // Which lines came along (ids are in dates-recall's 'Date raised'), never words.
           dates: dateNow ? 1 : 0,
