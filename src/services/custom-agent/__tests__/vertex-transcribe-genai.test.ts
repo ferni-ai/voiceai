@@ -79,6 +79,18 @@ describe('transcribeWithVertex with GENAI_SDK_VERTEX on', () => {
     );
   });
 
+  it('builds the client on VERTEX_AI_LOCATION, not the shared GEMINI_LOCATION', async () => {
+    vi.stubEnv('GEMINI_LOCATION', 'us-central1');
+    vi.stubEnv('VERTEX_AI_LOCATION', 'europe-west4');
+    sdk.generateContent.mockResolvedValue(reply([{ text: WORDS }]));
+    const { transcribeWithVertex } = await loadTranscriber();
+
+    expect(await transcribeWithVertex(audio(), 'audio/webm;codecs=opus')).toBe(WORDS);
+    expect(sdk.genaiBuilt).toHaveBeenCalledWith(
+      expect.objectContaining({ vertexai: true, location: 'europe-west4' })
+    );
+  });
+
   it('sends the audio inline with the instruction, the same generation settings and a 60 s request timeout', async () => {
     sdk.generateContent.mockResolvedValue(reply([{ text: WORDS }]));
     const { transcribeWithVertex, TRANSCRIBE_TIMEOUT_MS } = await loadTranscriber();

@@ -78,6 +78,19 @@ describe('callLLM with GENAI_SDK_VERTEX on', () => {
     expect(sent.config).toMatchObject({ maxOutputTokens: 200, temperature: 0.2 });
   });
 
+  it('builds the client on VERTEX_AI_LOCATION, not the shared GEMINI_LOCATION', async () => {
+    vi.stubEnv('GEMINI_LOCATION', 'us-central1');
+    vi.stubEnv('VERTEX_AI_LOCATION', 'europe-west4');
+    const callLLM = await loadCallLLM('on');
+    sdk.genaiGenerate.mockResolvedValue(genaiReply([{ text: 'ok' }]));
+
+    await callLLM('p');
+
+    expect(sdk.genaiBuilt).toHaveBeenCalledWith(
+      expect.objectContaining({ vertexai: true, location: 'europe-west4' })
+    );
+  });
+
   it('keeps the minimal thinking config the old SDK sent for a gemini-3 model', async () => {
     vi.stubEnv('LLM_EXTRACTION_MODEL', 'gemini-3.5-flash');
     const callLLM = await loadCallLLM('on');
