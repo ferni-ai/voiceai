@@ -72,6 +72,24 @@ test.describe('ferni.ai SOTA studio, platforms, memory control & locales', () =>
     await expect(btn).toContainText("Couldn't play");
   });
 
+  test('a bare click before any input loads the studio script and plays once', async ({ context, page }) => {
+    await keepOffProdApi(context);
+    const bodies = await stubTts(context, 503);
+    const scriptRequests: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().includes('/js/sota-showcase.js')) scriptRequests.push(request.url());
+    });
+    await page.goto(`${SITE}/`, { waitUntil: 'load' });
+    expect(scriptRequests).toHaveLength(0);
+
+    // A click event with no pointer, key or touch input first, as a screen reader can send.
+    const btn = page.locator('[data-voice-audition="maya"]');
+    await btn.dispatchEvent('click');
+    await expect(btn).toHaveAttribute('data-state', 'failed');
+    expect(scriptRequests).toHaveLength(1);
+    expect(bodies).toHaveLength(1);
+  });
+
   test('platforms showcase and interactive memory control chips work offline', async ({ context, page }) => {
     await keepOffProdApi(context);
     await page.goto(`${SITE}/`, { waitUntil: 'load' });
