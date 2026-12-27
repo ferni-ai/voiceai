@@ -34,8 +34,8 @@ vi.mock('../../../../services/stores/life-data-store.js', () => ({
 const held = { calls: new Set<string>(), users: new Set<string>(), risk: new Set<string>() };
 vi.mock('../../../../utils/minor-care.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../utils/minor-care.js')>()),
-  memoryHeld: (sessionId: string | undefined) => !!sessionId && held.calls.has(sessionId),
-  userHeld: (userId: string | undefined) => !!userId && held.users.has(userId),
+  writeHeld: (userId: string | undefined, sessionId?: string) =>
+    (!!sessionId && held.calls.has(sessionId)) || (!!userId && held.users.has(userId)),
 }));
 vi.mock('../../../../services/safety/index.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../services/safety/index.js')>()),
@@ -56,12 +56,14 @@ interface BuiltTool {
 }
 
 /** The registered goal tools as the registry builds them for USER's session. */
-async function registered(): Promise<Record<string, BuiltTool>> {
+async function registered(
+  sessionId: string | undefined = SESSION
+): Promise<Record<string, BuiltTool>> {
   vi.resetModules();
   // A fresh module graph has a fresh tool-factory port: install it as the setup file does.
   (await import('../../../adapters/livekit-tool.js')).installLiveKitToolFactory();
   const { getGoalManagementToolDefinitions } = await import('../index.js');
-  const ctx = { userId: USER, sessionId: SESSION };
+  const ctx = { userId: USER, sessionId };
   return Object.fromEntries(
     getGoalManagementToolDefinitions().map((d) => [
       d.id,
@@ -379,6 +381,27 @@ describe('GOAL_TOOL_ACTIONS on: a call nothing personal is kept from', () => {
     expect(mockStore.savePortfolio).not.toHaveBeenCalled();
     expect(savedGoal().progressPercent).toBe(0);
   });
+
+  it.each([
+    ['crisis risk', (id: string) => held.risk.add(id)],
+    ['a care hold', (id: string) => held.calls.add(id)],
+  ])(
+    'a tool built with no session reads %s on the live call it runs in',
+    async (_label, holdIt) => {
+      const tools = await registered(undefined);
+      const { noteLiveSession } = await import('../../../registry/live-session.js');
+      const session = {};
+      const release = noteLiveSession(session, 'session-live-6333');
+      holdIt('session-live-6333');
+      const live = { ctx: { userData: { userId: USER }, session } };
+
+      const reply = await tools.manageGoal.execute({ action: 'create', ...PAINT }, live as never);
+
+      release();
+      expect(String(reply).startsWith('Not saved: nothing personal')).toBe(true);
+      expect(mockStore.saveGoal).not.toHaveBeenCalled();
+    }
+  );
 
   it('reading still works on a held call', async () => {
     const tools = await registered();

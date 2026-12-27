@@ -15,10 +15,8 @@ import { z } from 'zod';
 import { flagOn, type Env } from '../../../config/env-flag.js';
 import { defineTool } from '../../ports/tool-factory.js';
 import type { Tool, ToolContext } from '../../registry/types.js';
+import { toolWriteHeld } from '../../registry/held-write.js';
 import { trustedUserId } from '../../registry/user-id-guard.js';
-// eslint-disable-next-line no-restricted-imports -- ESM NodeNext has no path aliases
-import { crisisRiskThisCall } from '../../../services/safety/index.js';
-import { memoryHeld, userHeld } from '../../../utils/minor-care.js';
 import { namesNoAccount } from '../../../utils/synthetic-user.js';
 import { createGoalManagementTools, hydrateUserGoals } from './goal-management.js';
 import { pickGoal } from './goals/goal-match.js';
@@ -102,15 +100,6 @@ const PICKS_A_GOAL: ReadonlySet<string> = new Set(['progress', 'milestone', 'ref
 /** Said instead of a write on a call that keeps nothing personal. */
 const NOT_KEPT = "Not saved: nothing personal is kept from this call. Don't say it was saved.";
 
-/**
- * A call nothing personal is kept from, or one with crisis risk: a care or crisis hold on the
- * session (memoryHeld), crisis risk noted or still being read, or a held user (userHeld).
- */
-function heldCall(sessionId: string | undefined, userId: string): boolean {
-  if (memoryHeld(sessionId) || userHeld(userId)) return true;
-  return sessionId !== undefined && crisisRiskThisCall(sessionId);
-}
-
 /** The arguments the model filled; a strict schema sends the rest as null. */
 function filled(args: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(args).filter(([, v]) => v !== null && v !== undefined));
@@ -140,7 +129,7 @@ function goalActionTool(
       // No account: the handler's caller guard gives its own reply.
       if (namesNoAccount(userId))
         return handlers[picked.handler].execute(parsed.data as never, opts as never);
-      if (WRITES.has(String(action)) && heldCall(ctx.sessionId, userId)) return NOT_KEPT;
+      if (WRITES.has(String(action)) && toolWriteHeld(opts, ctx.sessionId, userId)) return NOT_KEPT;
       const { data }: { data: Record<string, unknown> } = parsed;
       if (PICKS_A_GOAL.has(String(action))) {
         const { goalTitle, status } = data;
