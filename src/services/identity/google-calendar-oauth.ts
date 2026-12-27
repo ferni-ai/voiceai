@@ -34,6 +34,7 @@ import { noteLinkedTokenUse } from '../../utils/linked-token-use.js';
 import { GOOGLE_CALENDAR_SCOPES } from '../../config/google-calendar-scopes.js';
 import { isInsufficientLink } from './google-link-scope.js';
 import { getRateLimiter } from '../../tools/rate-limiter.js';
+import { googleReadBackoffOn, guardedGoogleItems } from './google-calendar-read-guard.js';
 import type { GoogleAttendee, GoogleOrganizer } from './google-event-invite.js';
 
 // CONFIGURATION
@@ -441,12 +442,6 @@ export async function getEvents(
   timeMax: Date,
   maxResults = 50
 ): Promise<CalendarEvent[]> {
-  const rateLimiter = getRateLimiter('google-calendar');
-  if (!rateLimiter.tryAcquire()) {
-    getLogger().warn('Google Calendar API rate limited');
-    return [];
-  }
-
   const params = new URLSearchParams({
     timeMin: timeMin.toISOString(),
     timeMax: timeMax.toISOString(),
@@ -454,14 +449,17 @@ export async function getEvents(
     singleEvents: 'true',
     orderBy: 'startTime',
   });
-
-  const response = await fetch(
-    `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events?${params}`,
-    {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    }
-  );
-
+  const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events?${params}`;
+  // GOOGLE_CALENDAR_READ_BACKOFF: backoff + breaker; a refused read throws, never reads as no events
+  if (googleReadBackoffOn()) {
+    return guardedGoogleItems<CalendarEvent>(url, accessToken, 'get events');
+  }
+  const rateLimiter = getRateLimiter('google-calendar');
+  if (!rateLimiter.tryAcquire()) {
+    getLogger().warn('Google Calendar API rate limited');
+    return [];
+  }
+  const response = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } });
   if (!response.ok) {
     const error = await response.text();
     throw new Error(`Failed to get events: ${error}`);

@@ -31,6 +31,7 @@ import {
   type CalendarEvent as GoogleCalendarEvent,
 } from '../identity/google-calendar-oauth.js';
 import { ownerResponseOf, type OwnerResponse } from '../identity/google-event-invite.js';
+import { logGoogleFallback } from '../identity/google-calendar-read-guard.js';
 import {
   getEventsForDay as getUnifiedEventsForDay,
   getEvents as getUnifiedEvents,
@@ -305,7 +306,7 @@ export async function getEventsForDay(
         unifiedToCalendarEvent
       );
     } catch (error) {
-      log.error({ error: String(error), userId }, 'Google Calendar failed, falling back');
+      logGoogleFallback(log, error, userId); // GOOGLE_CALENDAR_READ_BACKOFF: once per window
       return (await getUnifiedEventsForDay(userId, date)).map((e) =>
         unifiedToCalendarEvent(e, calendarId)
       );
@@ -346,7 +347,7 @@ export async function getEventsForWeek(
         unifiedToCalendarEvent
       );
     } catch (error) {
-      log.error({ error: String(error), userId }, 'Google Calendar failed, falling back');
+      logGoogleFallback(log, error, userId); // GOOGLE_CALENDAR_READ_BACKOFF: once per window
       return (await getUnifiedEvents(userId, weekStart, weekEnd)).map((e) =>
         unifiedToCalendarEvent(e, calendarId)
       );
@@ -538,7 +539,6 @@ export async function findFreeTimeSlots(
     ];
   }
 
-  // Sort events by start time
   const sortedEvents = events
     .filter((e) => !e.isAllDay)
     .sort((a, b) => a.startTime.getTime() - b.startTime.getTime());

@@ -13,6 +13,7 @@ import { getDayOverview, getWeekOverview } from '../../../services/calendar/inde
 import { isConnected } from '../../../services/calendar/calendar-service.js';
 import { describeFerniList } from '../../../services/calendar/ferni-list.js';
 import { readOrUnchecked } from '../../../services/calendar/calendar-load-state.js';
+import { withGoogleReadStatus } from '../../../services/identity/google-calendar-read-guard.js';
 import {
   NOT_CONNECTED_CHANGE,
   NOT_CONNECTED_CHANGE_FAILED,
@@ -163,8 +164,10 @@ function gate(def: ToolDefinition): ToolDefinition {
           const { userId } = ctx;
           if (!userId) return original(params, options);
           const run = async (): Promise<unknown> => gated(userId, params, options);
-          // CALENDAR_LOAD_FAIL_HONEST: a read that hit a failed load is not a clear calendar
-          return mode === 'read' || mode === 'clear' ? readOrUnchecked(userId, run) : run();
+          if (mode !== 'read' && mode !== 'clear') return run();
+          // CALENDAR_LOAD_FAIL_HONEST: a read that hit a failed load is not a clear calendar;
+          // GOOGLE_CALENDAR_READ_BACKOFF: nor is one Google refused (a structured status instead)
+          return withGoogleReadStatus(() => readOrUnchecked(userId, run));
         },
       };
     },
