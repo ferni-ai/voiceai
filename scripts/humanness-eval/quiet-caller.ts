@@ -22,6 +22,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
+import { withBillingLabels } from '../lib/gemini-billing-labels.mjs';
 
 import { llm } from '@livekit/agents';
 
@@ -71,15 +72,17 @@ async function generate(
   contents: Content[],
   opts: { model?: string; temperature?: number; max?: number } = {}
 ): Promise<string> {
-  const body = JSON.stringify({
-    systemInstruction: { parts: [{ text: system }] },
-    contents,
-    generationConfig: {
-      temperature: opts.temperature ?? 0.8,
-      maxOutputTokens: opts.max ?? 400,
-      thinkingConfig: { thinkingLevel: 'MINIMAL' },
-    },
-  });
+  const body = JSON.stringify(
+    withBillingLabels({
+      systemInstruction: { parts: [{ text: system }] },
+      contents,
+      generationConfig: {
+        temperature: opts.temperature ?? 0.8,
+        maxOutputTokens: opts.max ?? 400,
+        thinkingConfig: { thinkingLevel: 'MINIMAL' },
+      },
+    })
+  );
   for (let attempt = 0; attempt < 5; attempt++) {
     const res = await fetch(urlFor(opts.model ?? MODEL), {
       method: 'POST',

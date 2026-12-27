@@ -47,6 +47,16 @@ describe('geminiBillingLabels', () => {
     });
   });
 
+  it('lets a local run name its env (the eval gate: ci), never a deployed one', () => {
+    const ci = { GEMINI_BILLING_ENV: 'CI' };
+    expect(geminiBillingLabels(ci, '/repo/scripts/eval-gate/model.ts').ferni_env).toBe('ci');
+    expect(geminiBillingLabels({ GEMINI_BILLING_ENV: '!!!' }, '').ferni_env).toBe('local');
+    const prod = { NODE_ENV: 'production', GEMINI_BILLING_ENV: 'ci' };
+    expect(geminiBillingLabels(prod, '').ferni_env).toBe('prod');
+    const dev = { ...prod, FIRESTORE_DATABASE: 'ferni-dev' };
+    expect(geminiBillingLabels(dev, '').ferni_env).toBe('dev');
+  });
+
   it('falls back to unlabelled when nothing names the job', () => {
     const job = (env: Record<string, string>) => geminiBillingLabels(env, '').ferni_job;
     expect(job({ GEMINI_BILLING_JOB: '!!!' })).toBe('unlabelled');
