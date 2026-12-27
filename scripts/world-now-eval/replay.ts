@@ -31,7 +31,7 @@ const { values } = parseArgs({
     rejudge: { type: 'string' },
   },
 });
-const project = process.env.GOOGLE_CLOUD_PROJECT;
+const project = process.env.VERTEX_PROJECT?.trim() || process.env.GOOGLE_CLOUD_PROJECT;
 if (!project) throw new Error('Set GOOGLE_CLOUD_PROJECT');
 process.env.PROMPT_MODE = 'character';
 process.env.FERNI_LOCAL_CLOCK = 'on';

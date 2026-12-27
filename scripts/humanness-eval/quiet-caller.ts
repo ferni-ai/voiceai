@@ -55,7 +55,7 @@ export const QUIET_CALLER = [
   'Okay.',
 ];
 
-const project = process.env.GOOGLE_CLOUD_PROJECT;
+const project = process.env.VERTEX_PROJECT?.trim() || process.env.GOOGLE_CLOUD_PROJECT;
 if (!project) throw new Error('Set GOOGLE_CLOUD_PROJECT');
 const MODEL = process.env.CASCADE_LLM_MODEL ?? 'gemini-3.5-flash';
 const token = execFileSync('gcloud', ['auth', 'application-default', 'print-access-token'])

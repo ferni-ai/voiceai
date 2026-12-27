@@ -112,7 +112,7 @@ const parse = (text: string): Verdict[] => {
 };
 
 async function askGemini(prompt: string): Promise<Verdict[]> {
-  const project = process.env.GOOGLE_CLOUD_PROJECT;
+  const project = process.env.VERTEX_PROJECT?.trim() || process.env.GOOGLE_CLOUD_PROJECT;
   const model = judgeModel();
   const url = `https://aiplatform.googleapis.com/v1/projects/${project}/locations/global/publishers/google/models/${model}:generateContent`;
   for (let attempt = 0; ; attempt++) {

@@ -19,7 +19,9 @@ import {
   vertexGenAIOptions,
   vertexHost,
 } from '../vertex-endpoint.js';
+import { vertexProject } from '../vertex-flag.js';
 import { buildCascadeLLMOptions } from '../../agents/model-provider/cartesia-cascade.js';
+import { buildNativeAudioModelOptions } from '../../agents/model-provider/gemini-native-audio.js';
 import { allowOutbound } from '../../tests/outbound-guard.js';
 
 allowOutbound(
@@ -74,6 +76,24 @@ describe('locations', () => {
       buildCascadeLLMOptions({ GEMINI_LOCATION: 'us', CASCADE_LLM_LOCATION: 'us-central1' })
         .location
     ).toBe('us-central1');
+  });
+});
+
+describe('vertexProject', () => {
+  it('sends Vertex to VERTEX_PROJECT when set, else GOOGLE_CLOUD_PROJECT', () => {
+    expect(vertexProject({ VERTEX_PROJECT: ' ferni-evals ', GOOGLE_CLOUD_PROJECT: 'p' })).toBe('ferni-evals'); // prettier-ignore
+    expect(vertexProject({ VERTEX_PROJECT: '  ', GOOGLE_CLOUD_PROJECT: 'p' })).toBe('p');
+    expect(vertexProject({ GOOGLE_CLOUD_PROJECT: 'p' })).toBe('p');
+    expect(vertexProject({})).toBeUndefined();
+  });
+
+  it('the cascade and the Live models follow it; NATIVE_AUDIO_PROJECT still wins', () => {
+    const env = { VERTEX_PROJECT: 'ferni-evals', GOOGLE_CLOUD_PROJECT: 'p' };
+    expect(buildCascadeLLMOptions(env).project).toBe('ferni-evals');
+    expect(buildCascadeLLMOptions({ GOOGLE_CLOUD_PROJECT: 'p' }).project).toBe('p');
+    expect(buildNativeAudioModelOptions(env, '').project).toBe('ferni-evals');
+    expect(buildNativeAudioModelOptions({ GOOGLE_CLOUD_PROJECT: 'p' }, '').project).toBe('p');
+    expect(buildNativeAudioModelOptions({ ...env, NATIVE_AUDIO_PROJECT: 'n' }, '').project).toBe('n'); // prettier-ignore
   });
 });
 
@@ -175,6 +195,14 @@ describe('source scan', () => {
       .map((f) => f.rel)
       .filter((rel) => !(rel in VERTEX_EXEMPT));
     expect(bypass).toEqual([]);
+  });
+
+  it('every Vertex client takes its project from vertexProject(), so VERTEX_PROJECT reaches it', () => {
+    const direct = files
+      .filter((f) => VERTEX_CLIENT.test(f.text) && /GOOGLE_CLOUD_PROJECT/.test(f.text))
+      .filter((f) => !/vertexProject\(|VERTEX_PROJECT_ID/.test(f.text))
+      .map((f) => f.rel);
+    expect(direct).toEqual([]);
   });
 
   it('no new Gemini Developer API caller', () => {

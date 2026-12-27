@@ -34,7 +34,7 @@ import { CircuitOpenError, getCircuitBreaker } from '../utils/circuit-breaker.js
 import { getLogger } from '../utils/safe-logger.js';
 import { vertexText, type VertexTextModel } from './llm/vertex-text.js';
 import { claudeText, routesToClaude, type LLMTask } from './llm/claude-text.js';
-import { useVertexAI } from '../config/vertex-flag.js';
+import { useVertexAI, vertexProject } from '../config/vertex-flag.js';
 
 // Check if Vertex AI is explicitly enabled
 const USE_VERTEX_AI = useVertexAI();
@@ -103,12 +103,9 @@ async function initializeVertexAIClient(): Promise<VertexAIClient | null> {
   try {
     const { VertexAI } = await import('@google-cloud/vertexai');
 
-    // Use GCP project from environment (same as Firestore)
+    // VERTEX_PROJECT, else the GCP project from the environment (same as Firestore)
     const projectId =
-      process.env.GOOGLE_CLOUD_PROJECT ||
-      process.env.GCLOUD_PROJECT ||
-      process.env.GCP_PROJECT_ID ||
-      'johnb-2025';
+      vertexProject() || process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT_ID || 'johnb-2025';
     const options = vertexOptions(projectId, process.env.VERTEX_AI_LOCATION || undefined);
     getLogger().info(options, 'Initializing Vertex AI client...');
     vertexAIClient = new VertexAI(options) as unknown as VertexAIClient;
