@@ -1,6 +1,7 @@
 import { ReadableStream } from 'node:stream/web';
 import { describe, expect, it } from 'vitest';
 
+import { LESTER_PRO_V3_VOICE_ID } from '../../../../config/voice-ids.js';
 import type { ReplyStream } from '../../providers/cartesia-reply-stream.js';
 import { directSpeech, type PlanSummary } from '../reply-director.js';
 import { DirectorSessions } from '../session-state.js';
@@ -41,7 +42,14 @@ const PUSHES = [
 
 async function run(
   env: Record<string, string>,
-  opts: { sessionId?: string; sessions?: DirectorSessions; raw?: string[]; pushes?: string[] } = {}
+  opts: {
+    sessionId?: string;
+    sessions?: DirectorSessions;
+    raw?: string[];
+    pushes?: string[];
+    voiceId?: string;
+    postLaughWarmth?: boolean;
+  } = {}
 ) {
   const inner = new Recorder();
   const plans: Array<{ summary: PlanSummary; plan: SpeechPlan }> = [];
@@ -54,9 +62,10 @@ async function run(
   });
   const directed = directSpeech(inner, {
     textStream,
-    voiceId: VOICE,
+    voiceId: opts.voiceId ?? VOICE,
     sessionId: opts.sessionId ?? 'session-a',
     personaId: 'ferni',
+    postLaughWarmth: opts.postLaughWarmth,
     env,
     sessions: opts.sessions ?? new DirectorSessions(),
     onPlan: (summary, plan) => plans.push({ summary, plan }),
@@ -253,5 +262,78 @@ describe('live mode', () => {
     expect(inner.cancelled).toBe(true);
     expect(plans).toHaveLength(1);
     expect(plans[0].cancelled).toBe(true);
+  });
+});
+
+describe('postLaughWarmth (VOICED_REACTION_TRIGGERS)', () => {
+  const MULTI_PUSH = [
+    'Oh man, I really needed that laugh. ',
+    'Anyway, let us look at your plan for Tuesday. ',
+    'We can wrap it up fast. ',
+  ];
+
+  it('flag off: byte-identical no-op even when postLaughWarmth is true', async () => {
+    const baseline = await run(
+      { SPEECH_DIRECTOR: 'live', VOICED_REACTION_TRIGGERS: 'off' },
+      { raw: MULTI_PUSH, pushes: MULTI_PUSH }
+    );
+    const withWarmth = await run(
+      { SPEECH_DIRECTOR: 'live', VOICED_REACTION_TRIGGERS: 'off' },
+      { raw: MULTI_PUSH, pushes: MULTI_PUSH, postLaughWarmth: true }
+    );
+    expect(withWarmth.inner.pushes).toEqual(baseline.inner.pushes);
+    expect(withWarmth.inner.pushes.join('')).not.toContain('<emotion value="happy"/>');
+    expect(withWarmth.inner.pushes.join('')).not.toContain('<speed ratio="1.04"/>');
+  });
+
+  it('instant clone: applies <emotion value="happy"/><speed ratio="1.04"/> on push 1 only and relaxes to baseline on push 2', async () => {
+    const { inner } = await run(
+      { SPEECH_DIRECTOR: 'live', VOICED_REACTION_TRIGGERS: 'on' },
+      { raw: MULTI_PUSH, pushes: MULTI_PUSH, postLaughWarmth: true }
+    );
+    expect(inner.pushes).toHaveLength(3);
+    expect(inner.pushes[0]).toBe(
+      '<emotion value="happy"/><speed ratio="1.04"/>Oh man, I really needed that laugh. '
+    );
+    // Push 2 immediately relaxes back to baseline speed and NEVER carries happy / 1.04.
+    expect(inner.pushes[1]).toBe(
+      '<speed ratio="1"/>Anyway, let us look at your plan for Tuesday. '
+    );
+    expect(inner.pushes[1]).not.toContain('<emotion');
+    expect(inner.pushes[1]).not.toContain('1.04');
+    // Push 3 is completely untouched.
+    expect(inner.pushes[2]).toBe('We can wrap it up fast. ');
+  });
+
+  it('Adversarial 2 (PVC tag safety): isProVoiceClone === true leaks zero <speed> or <emotion> tags', async () => {
+    const tagged = [
+      '<speed ratio="0.9"/><volume ratio="0.85"/><emotion value="content"/>Oh man, I really needed that laugh. ',
+      'Anyway, let us look at your plan for Tuesday. ',
+      'We can wrap it up fast. ',
+    ];
+    const { inner } = await run(
+      { SPEECH_DIRECTOR: 'live', VOICED_REACTION_TRIGGERS: 'on' },
+      {
+        voiceId: LESTER_PRO_V3_VOICE_ID,
+        raw: tagged,
+        pushes: tagged,
+        postLaughWarmth: true,
+      }
+    );
+    expect(inner.pushes).toHaveLength(3);
+    for (const push of inner.pushes) {
+      expect(push).not.toMatch(/<\/?(?:speed|emotion)\b/i);
+    }
+    expect(inner.pushes[0]).toContain('<volume ratio="0.85"/>');
+    expect(inner.pushes[0]).toContain('Oh man, I really needed that laugh.');
+    expect(inner.pushes[1]).toBe('Anyway, let us look at your plan for Tuesday. ');
+  });
+
+  it('shadow mode: never mutates pushes even when postLaughWarmth and flag are on', async () => {
+    const { inner } = await run(
+      { SPEECH_DIRECTOR: 'shadow', VOICED_REACTION_TRIGGERS: 'on' },
+      { raw: MULTI_PUSH, pushes: MULTI_PUSH, postLaughWarmth: true }
+    );
+    expect(inner.pushes).toEqual(MULTI_PUSH);
   });
 });

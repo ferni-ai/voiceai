@@ -5,7 +5,7 @@
  */
 
 import type { VoiceEmotionResult } from '../audio-prosody.js';
-import type { EmotionalArc } from '../../conversation/emotional-arc.js';
+import type { EmotionalArc } from '../../conversation/index.js';
 
 // ============================================================================
 // MICRO-INTERRUPTION TYPES

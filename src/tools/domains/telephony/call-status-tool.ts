@@ -159,12 +159,45 @@ export async function callStatusReply(
   const person = who.trim();
   const activity = p.activity !== undefined ? p.activity(userId, now) : Promise.resolve(undefined);
   if (!person) return (await activity) ?? 'Ask the caller who they mean.';
+  const call = await recalledFor(p, userId, person, live, now);
+  const all = await activity;
+  return all ? `${p.line(call, person, now)}\n\n${all}` : p.line(call, person, now);
+}
+
+/** The records' call to this person, as callStatusReply reads it. */
+async function recalledFor(
+  p: CallRecallPort,
+  userId: string,
+  person: string,
+  live: object | undefined,
+  now: number
+): Promise<Recalled> {
   const { q: found, contact } = await queryFor(p, userId, person);
   // A contact they named is a person, not a purpose: no call to them is "not yet".
   const q = contact ? found : { ...found, topic: person };
-  const call = await p.recall(userId, q, await awaitingFor(p, userId, live, now), now);
-  const all = await activity;
-  return all ? `${p.line(call, person, now)}\n\n${all}` : p.line(call, person, now);
+  return p.recall(userId, q, await awaitingFor(p, userId, live, now), now);
+}
+
+/**
+ * Whether the owner's records hold a call Ferni made or was asked to make to this
+ * person, found by who it was to (a call found only by its purpose doesn't count).
+ * False when not installed, not the owner, unread, failed to read or none. Never throws.
+ */
+export async function callOnRecord(
+  userId: string | undefined,
+  who: string,
+  session?: object,
+  now = Date.now()
+): Promise<boolean> {
+  const person = who.trim();
+  const p = portFor(userId, session);
+  if (!p || !userId || !person) return false;
+  try {
+    const call = await recalledFor(p, userId, person, session, now);
+    return typeof call === 'object' && call.state !== 'which' && call.about === undefined;
+  } catch {
+    return false; // unread: the question is left to memory, as with no call on record
+  }
 }
 
 const TOLD_MS = 10 * 60 * 1000;

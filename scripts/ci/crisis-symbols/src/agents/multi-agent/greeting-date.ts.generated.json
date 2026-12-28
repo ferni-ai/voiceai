@@ -1,0 +1,5 @@
+{
+  "exported": ["DateCandidate", "PRESENCE_GREETING_DIRECTION", "dateFor"],
+  "screened": ["DateCandidate", "PRESENCE_GREETING_DIRECTION", "dateFor"],
+  "previouslyScreened": ["DateCandidate", "PRESENCE_GREETING_DIRECTION", "dateFor"]
+}

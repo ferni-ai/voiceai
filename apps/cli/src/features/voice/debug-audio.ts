@@ -19,7 +19,7 @@ async function main() {
     const err = await resp.text();
     throw new Error(`Token fetch failed: ${resp.status} - ${err}`);
   }
-  const { token, url } = await resp.json();
+  const { token, url } = (await resp.json()) as { token: string; url: string };
   
   console.log('Creating room...');
   const room = new lk.Room();
@@ -67,7 +67,7 @@ async function main() {
   });
   
   console.log('Connecting...');
-  await room.connect(url, token, { autoSubscribe: true });
+  await room.connect(url, token, { autoSubscribe: true, dynacast: false });
   console.log('✅ Connected! Room:', room.name);
   console.log('Waiting 15s for agent...');
   

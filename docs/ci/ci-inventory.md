@@ -48,8 +48,8 @@ This document provides a complete inventory of all GitHub Actions workflows in t
 | Pull request | Shards | What each runs |
 |--------------|--------|----------------|
 | Small affected set (at most 700 test files) | 1 | `vitest run --changed HEAD^1` |
-| Big affected set (over 700 files, e.g. any file under `src/config/flags/`) | 4 | `vitest run --changed HEAD^1 --shard=N/4`: a quarter of the affected files |
-| Diff hits a `forceRerunTriggers` file, touches crisis-safety or memory code, or carries `ci:full-tests` | 4 | a quarter of the whole suite, with coverage |
+| Big affected set (over 700 files, e.g. any file under `src/config/flags/`) | 8 | `vitest run --changed HEAD^1 --shard=N/8`: an eighth of the affected files |
+| Diff hits a `forceRerunTriggers` file, touches crisis-safety or memory code, or carries `ci:full-tests` | 8 | an eighth of the whole suite |
 
 - A file under `src/config/flags/` reaches ~1,500 test files through the generated barrel
   `index.generated.ts`. One shard timed out on those at its 25 min (7 of 22 attempts in
@@ -57,12 +57,17 @@ This document provides a complete inventory of all GitHub Actions workflows in t
 - Setup counts the affected files with `scripts/ci/unit-affected-count.mjs`
   (`vitest list --changed HEAD^1 --filesOnly`, about a minute) and outputs
   `unit-affected-count` and `unit-affected-sharded`. The threshold is `THRESHOLD` in that
-  script. If the count fails, the PR gets four shards.
-- vitest applies `--shard` after `--changed` selects the files, so the four shards are
+  script. If the count fails, the PR gets eight shards.
+- apps/cli's generated ratchet baselines (`apps/cli/src/commands/quality/*-baseline.generated.json`)
+  are not `forceRerunTriggers` files, though other data files under `src/` are. No unit test
+  reads them, and the steps that do (Format ratchet, Architecture gate, Baselines only shrink,
+  Mock paths resolve) run on every PR. Pinned by
+  `scripts/ci/__tests__/unit-full-suite-needed.test.ts`.
+- vitest applies `--shard` after `--changed` selects the files, so the eight shards are
   disjoint and together run the whole affected set. `vitest list` ignores `--shard`, so
   use `vitest run --shard` (or the CI run) to see a shard's slice.
 - The "Unit Tests" check fails when the number of shards that ran is not the number the
-  run called for (4, or 1 for a small affected set). The matrix condition, `FULL_SUITE`
+  run called for (8, or 1 for a small affected set). The matrix condition, `FULL_SUITE`
   and `AFFECTED_SHARDED` are pinned together by `src/tests/deploy/merge-queue-jobs.test.ts`.
 - Every unit, integration, related and deploy test run writes a vitest JSON report, and
   `scripts/ci/assert-tests-ran.mjs` fails the job when it ran no tests. Only the runs
@@ -118,11 +123,11 @@ This document provides a complete inventory of all GitHub Actions workflows in t
 
 ### deploy-worker.yml
 
-**Purpose:** Deploy background workers
+**Purpose:** Build both worker images; deploy the Pub/Sub worker (manual)
 
 | Property | Value |
 |----------|-------|
-| Trigger | Manual |
+| Trigger | Push to main touching an image input; PR touching a Dockerfile or dependency input (not src/** or design-system/**); manual deploy |
 | Runner | ubuntu-latest |
 | Duration | ~8 min |
 
@@ -132,7 +137,7 @@ This document provides a complete inventory of all GitHub Actions workflows in t
 
 **Purpose:** Check that the exact code a PR merges was independently verified
 (rules: `scripts/ci/lead-verified.ts`, always run from main's copy, never the PR's).
-Runs on PRs, PR comments and merge_group. It fails when the head is NOT_VERIFIED or the
+Runs on PRs, PR comments that contain `RESULT_verifier`, and merge_group. It fails when the head is NOT_VERIFIED or the
 evidence can't be read (ERROR): on merge_group since 2026-10-25, and on PRs since
 2026-10-29, so an armed but unverified PR waits outside the queue instead of entering it,
 failing and ejecting every group behind it (one sweep that day armed 13 unverified PRs).
@@ -171,6 +176,16 @@ on `.github/workflows/` (on, checked 2026-10-29), and stale approvals are dismis
 push (on 2026-10-30), so a later workflow edit needs a fresh approval. `issue_comment` runs log a
 verdict but do not update the PR check, so re-run the check after a new verdict.
 
+### dequeue-on-verifier-fail.yml (PR comments containing FAIL)
+
+**Purpose:** Take a PR out of the merge queue when it loses its verification while queued.
+The queue's Lead Verified run judges every PR in a group, so one queued PR with a later
+FAIL fails every group that holds it (#5834, 2026-12-21, about 7 hours). On a PR comment
+containing `FAIL`, it runs main's `lead-verified.ts` (report-only) for that PR and, only on an
+explicit NOT_VERIFIED verdict (never on an evaluator ERROR) for a queued PR, calls
+`dequeuePullRequest`. Off switch: repo variable `DEQUEUE_ON_VERIFIER_FAIL=off`. Only this job has a write
+token; it checks out main's `scripts/ci` only. Tests: `scripts/ci/__tests__/dequeue-on-verifier-fail.test.ts`.
+
 ### autonomy-lanes.yml (reports until it is a required check)
 
 **Purpose:** Keep protected lanes behind the right hands (rules:
@@ -195,7 +210,7 @@ spaces are removed, so `'9' + '88'` and `` `9${'8'}8` `` count) or names a scree
 of a crisis module in `src/`: one no non-crisis module in `src/` really declares (re-exports and
 wrappers of the crisis symbol don't count) and no built-in method shares
 (`str.normalize`), plus the policy's
-reviewed `alwaysScreen` (`autonomy-crisis-symbols.generated.json`, regenerated by
+reviewed `alwaysScreen` (`scripts/ci/crisis-symbols/`, one file per owning module, regenerated by
 `scripts/ci/crisis-symbols.ts --write` and kept exact by `crisis-symbols.test.ts`; a
 screened name can leave the screen only through the policy's reviewed `unscreened`), and
 so do any binary file and any import of a crisis module (a
@@ -312,6 +327,36 @@ depth and this check is the guarantee.
 | Trigger | Daily, PR touching code |
 | Runner | ubuntu-latest |
 | Duration | ~3 min |
+
+### app-checks.yml
+
+**Purpose:** Path-filtered PR and push checks for secondary portals, extensions, Swift macOS packages, and tooling packages (`marketing`, `swift`, `marketplace`, `shared-types`, `ml-training`, `developers-portal`, `marketplace-portal`, `design-system-portal`, `figma-plugin`, `vscode-extension`).
+
+| Property | Value |
+|----------|-------|
+| Trigger | Push to main / PR touching each app's folder, manual |
+| Runner | `ubuntu-latest` (`macos-26` for `swift`) |
+| Duration | ~2–5 min per changed app |
+
+### build-apps.yml
+
+**Purpose:** Native iOS build, simulator unit tests (`scripts/ci-test.sh`), gating iPhone XCUITest accessibility/UI audit (`scripts/ui-audit.sh gate`), reported iPad accessibility audit (`audit-ipad`), archive self-tests, and unsigned Release archives on tags/manual runs.
+
+| Property | Value |
+|----------|-------|
+| Trigger | Push/PR touching `apps/ios-native/**`, `v*` tags, manual (skipped in merge queue) |
+| Runner | `macos-26` |
+| Duration | ~20–45 min |
+
+### android-twa.yml
+
+**Purpose:** Builds the Android Trusted Web Activity AAB/universal APK and verifies its signing certificate SHA-256 against `vars.ANDROID_CERT_SHA256`, matching `/.well-known/assetlinks.json` emitted by `apps/web/scripts/asset-links.ts` and deployed by `deploy-firebase.yml`.
+
+| Property | Value |
+|----------|-------|
+| Trigger | Push/PR touching `apps/android-twa/**`, manual |
+| Runner | `ubuntu-latest` |
+| Duration | ~5 min |
 
 Token drift has no workflow of its own: `pnpm tokens:drift` runs in ci.yml's
 Frontend Quality job (required, PRs, merge queue and nightly).

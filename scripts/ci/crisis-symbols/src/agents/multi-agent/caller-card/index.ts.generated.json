@@ -1,0 +1,5 @@
+{
+  "exported": ["callerCardText", "whoYoureTalkingTo"],
+  "screened": ["callerCardText"],
+  "previouslyScreened": ["callerCardText"]
+}

@@ -15,10 +15,12 @@
  */
 
 import { getExtractionModel, vertexOptions } from '../../config/gemini-config.js';
+import { vertexProject } from '../../config/vertex-flag.js';
 import { chargeAudioBudget } from './transcribe-budget.js';
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { minimalThinkingFor } from '../../config/thinking-defaults.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import { createGenAIVertexClient, genaiVertexOn } from '../../config/genai-vertex-client.js';
 
 const log = createLogger({ module: 'vertex-transcribe' });
 
@@ -75,22 +77,23 @@ interface AudioClient {
 
 let client: Promise<AudioClient> | null = null;
 
+async function buildClient(): Promise<AudioClient> {
+  const project =
+    vertexProject() || process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT_ID || 'johnb-2025';
+  const options = vertexOptions(project, process.env.VERTEX_AI_LOCATION || undefined);
+  // GENAI_SDK_VERTEX: the same client on @google/genai (genai-vertex-client.ts)
+  if (genaiVertexOn()) return createGenAIVertexClient(project, options.location);
+  return import('@google-cloud/vertexai').then(
+    ({ VertexAI }) => new VertexAI(options) as unknown as AudioClient
+  );
+}
+
 async function getClient(): Promise<AudioClient> {
-  client ??= import('@google-cloud/vertexai')
-    .then(({ VertexAI }) => {
-      const project =
-        process.env.GOOGLE_CLOUD_PROJECT ||
-        process.env.GCLOUD_PROJECT ||
-        process.env.GCP_PROJECT_ID ||
-        'johnb-2025';
-      const options = vertexOptions(project, process.env.VERTEX_AI_LOCATION || undefined);
-      return new VertexAI(options) as unknown as AudioClient;
-    })
-    .catch((error: unknown) => {
-      // Not cached, so the next journal can try again; the caller logs it.
-      client = null;
-      throw error;
-    });
+  client ??= buildClient().catch((error: unknown) => {
+    // Not cached, so the next journal can try again; the caller logs it.
+    client = null;
+    throw error;
+  });
   return client;
 }
 
@@ -221,26 +224,32 @@ export async function measureAudioTokens(audio: Buffer, mimeType: string): Promi
 }
 
 /**
- * transcribeWithVertex when JOURNAL_TRANSCRIBE_VERTEX is on; null, with no
- * call, when it is off. The clip is measured and charged to the shared audio
- * budget first (transcribe-budget.ts): null when it can't be measured, and
+ * transcribeWithVertex, measured and charged to the shared audio budget first
+ * (transcribe-budget.ts): null when the clip can't be measured, and
  * ClipTooLongError or TranscribeBudgetSpentError thrown for the caller to answer.
  */
+export async function transcribeWithinBudget(
+  audio: Buffer,
+  mimeType: string
+): Promise<string | null> {
+  const tokens = await measureAudioTokens(audio, mimeType);
+  if (tokens === null) {
+    log.warn(
+      { bytes: audio.byteLength, mimeType },
+      'Clip refused: its length could not be measured'
+    );
+    return null;
+  }
+  await chargeAudioBudget(tokens);
+  return transcribeWithVertex(audio, mimeType);
+}
+
+/** transcribeWithinBudget when JOURNAL_TRANSCRIBE_VERTEX is on; null, with no call, when it is off. */
 export async function vertexJournalFallback(
   audio: ArrayBuffer,
   mimeType: string,
   env: Env = process.env
 ): Promise<string | null> {
   if (!flagOn('JOURNAL_TRANSCRIBE_VERTEX', env)) return null;
-  const buffer = Buffer.from(audio);
-  const tokens = await measureAudioTokens(buffer, mimeType);
-  if (tokens === null) {
-    log.warn(
-      { bytes: buffer.byteLength, mimeType },
-      'Journal clip refused: its length could not be measured'
-    );
-    return null;
-  }
-  await chargeAudioBudget(tokens);
-  return transcribeWithVertex(buffer, mimeType);
+  return transcribeWithinBudget(Buffer.from(audio), mimeType);
 }

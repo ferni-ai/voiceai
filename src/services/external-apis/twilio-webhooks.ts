@@ -198,7 +198,7 @@ class TwilioWebhookService extends EventEmitter {
     // Store in Redis (fire-and-forget)
     void this.setCallInRedis(callSid, entry);
 
-    getLogger().info({ callSid, to, appointmentId }, '📞 Tracking new call');
+    getLogger().info({ callSid, appointmentId }, '📞 Tracking new call');
 
     return entry;
   }
@@ -309,16 +309,15 @@ class TwilioWebhookService extends EventEmitter {
    * Handle SMS status webhook from Twilio
    */
   handleSMSStatus(data: TwilioSMSStatus): void {
+    // Twilio's From, To and ErrorMessage (which can quote a number) stay out of the logs.
+    const { MessageSid, MessageStatus, ErrorCode } = data;
     // Store in Redis
-    void this.setSmsInRedis(data.MessageSid, data);
+    void this.setSmsInRedis(MessageSid, data);
 
-    getLogger().info(
-      { MessageSid: data.MessageSid, MessageStatus: data.MessageStatus },
-      '📱 SMS status update'
-    );
+    getLogger().info({ MessageSid, MessageStatus }, '📱 SMS status update');
 
-    if (data.MessageStatus === 'failed' || data.MessageStatus === 'undelivered') {
-      getLogger().error({ ...data }, '❌ SMS delivery failed');
+    if (MessageStatus === 'failed' || MessageStatus === 'undelivered') {
+      getLogger().error({ MessageSid, MessageStatus, ErrorCode }, '❌ SMS delivery failed');
     }
 
     this.emit('sms_status', data);

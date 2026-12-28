@@ -16,25 +16,38 @@ import { fileURLToPath } from 'url';
 import { exec } from 'child_process';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const PORT = 3333;
+const PORT = Number(process.env.PORT || 3333);
 
 // MIME types
 const mimeTypes = {
-  '.html': 'text/html',
-  '.css': 'text/css',
-  '.js': 'application/javascript',
-  '.json': 'application/json',
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
 };
 
 // Simple static file server
 const server = http.createServer((req, res) => {
-  let filePath = req.url === '/' ? '/preview/index.html' : req.url;
-  filePath = path.join(__dirname, filePath);
+  const pathname = new URL(req.url || '/', `http://localhost:${PORT}`).pathname;
+  const relativePath = pathname === '/' ? '/site/index.html' : pathname;
+  let filePath = path.resolve(__dirname, '.' + relativePath);
+
+  if (!filePath.startsWith(__dirname + path.sep) && filePath !== __dirname) {
+    res.writeHead(403);
+    res.end('Forbidden');
+    return;
+  }
+
+  if (fs.existsSync(filePath) && fs.statSync(filePath).isDirectory()) {
+    filePath = path.join(filePath, 'index.html');
+  }
 
   const ext = path.extname(filePath);
-  const contentType = mimeTypes[ext] || 'text/plain';
+  const contentType = mimeTypes[ext] || 'text/plain; charset=utf-8';
 
   fs.readFile(filePath, (err, content) => {
     if (err) {

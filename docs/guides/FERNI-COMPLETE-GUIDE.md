@@ -91,9 +91,7 @@
 │   └── FERNI-COMPLETE-GUIDE.md (this file)
 │
 ├── Dockerfile                # Agent container
-├── Dockerfile.ui             # UI container
-├── cloudbuild.yaml           # Agent build config
-└── cloudbuild-ui.yaml        # UI build config
+└── Dockerfile.ui             # UI container
 ```
 
 ---
@@ -315,11 +313,9 @@ npm run build
 
 ### Deployment (Cloud Run)
 
-Uses `Dockerfile.ui` and `cloudbuild-ui.yaml`:
-
-```bash
-./scripts/deploy-ui.sh
-```
+The UI/API server (`docker/Dockerfile.ui`) deploys to Cloud Run from `main`
+through `.github/workflows/deploy-production.yml`. See
+[docs/runbooks/deploy.md](../runbooks/deploy.md).
 
 ---
 
@@ -488,23 +484,13 @@ firebase deploy
 
 ## 9. CI/CD Automation
 
-### Cloud Build Triggers
+### Deploy paths
 
-Set up in Google Cloud Console → Cloud Build → Triggers:
-
-**Agent Deployment (main branch)**
-```yaml
-# cloudbuild.yaml is used automatically
-Trigger: Push to main
-Config: cloudbuild.yaml
-```
-
-**UI Deployment (main branch)**
-```yaml
-# Manual trigger or separate branch
-Trigger: Push to ui-deploy branch
-Config: cloudbuild-ui.yaml
-```
+Each part ships one way; the table is in
+[docs/runbooks/deploy.md](../runbooks/deploy.md). The voice agent deploys to
+LiveKit Cloud through the deploy-agent skill
+(`.claude/skills/deploy-agent/SKILL.md`). The UI/API server deploys to Cloud Run
+from `main` through `.github/workflows/deploy-production.yml`.
 
 ### GitHub Actions (Alternative)
 
@@ -658,7 +644,7 @@ gcloud secrets versions access latest --secret=secret-name
 | `.env` | Local development secrets |
 | `.env.example` | Template |
 | `firestore.indexes.json` | Firestore index definitions |
-| `livekit.toml` / `livekit.prod.toml` | LiveKit CLI config: default is ferni-dev; production must be selected with `--config livekit.prod.toml` |
+| `livekit.toml` / `livekit.prod-cloud.toml` | LiveKit CLI config: default is ferni-dev; production must be selected with `--config livekit.prod-cloud.toml` |
 
 ---
 

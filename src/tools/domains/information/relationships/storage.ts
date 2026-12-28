@@ -28,9 +28,9 @@ async function initFirestore(): Promise<FirebaseFirestore.Firestore | null> {
 
   firestoreInitAttempted = true;
   try {
-    const { getApps } = await import('firebase-admin/app');
-    const { getAdminFirestore } = await import('../../../../utils/firebase-admin-app.js');
-    if (getApps()?.length > 0) {
+    const { getAdminFirestore, hasAdminApp } =
+      await import('../../../../utils/firebase-admin-app.js');
+    if (hasAdminApp()) {
       db = getAdminFirestore();
       log.info('Firestore initialized for relationships storage');
       return db;

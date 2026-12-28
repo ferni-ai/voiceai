@@ -15,11 +15,7 @@
 import { EventEmitter } from 'events';
 import { createLogger } from '../../utils/safe-logger.js';
 import { registerInterval, clearNamedInterval } from '../../utils/interval-manager.js';
-import {
-  scanForCrossPersonaInsights,
-  getProactiveInsights,
-  type CrossPersonaInsight,
-} from '../cross-persona-insights.js';
+import type { CrossPersonaInsight } from '../cross-persona/cross-persona-insights.js';
 
 const log = createLogger({ module: 'InsightsBroadcast' });
 
@@ -118,6 +114,7 @@ class InsightsBroadcast extends EventEmitter {
     // Throttle scans
     if (lastScan !== undefined && now - lastScan < this.minScanGapMs) {
       log.debug({ userId, lastScan, now }, 'Scan throttled');
+      const { getProactiveInsights } = await import('../cross-persona/cross-persona-insights.js');
       return getProactiveInsights(userId);
     }
 
@@ -132,6 +129,8 @@ class InsightsBroadcast extends EventEmitter {
 
     try {
       // Run the cross-persona insight scan
+      const { scanForCrossPersonaInsights, getProactiveInsights } =
+        await import('../cross-persona/cross-persona-insights.js');
       await scanForCrossPersonaInsights(userId);
 
       // Get current proactive insights
@@ -188,6 +187,16 @@ class InsightsBroadcast extends EventEmitter {
    */
   private broadcast(event: InsightBroadcastEvent): void {
     this.emit('broadcast', event);
+  }
+
+  /**
+   * Record insights a client has already been sent (the websocket's initial_state), so the
+   * next scan does not push them again as new. No-op for a user who isn't being monitored.
+   */
+  markKnown(userId: string, insightIds: readonly string[]): void {
+    const knownInsights = this.userKnownInsights.get(userId);
+    if (!knownInsights) return;
+    for (const id of insightIds) knownInsights.add(id);
   }
 
   /**
@@ -258,13 +267,6 @@ export function getInsightsBroadcast(): InsightsBroadcast {
   }
   return _instance;
 }
-
-/** @deprecated Use getInsightsBroadcast() instead. Kept for backward compatibility. */
-export const insightsBroadcast = new Proxy({} as InsightsBroadcast, {
-  get(_target, prop) {
-    return (getInsightsBroadcast() as unknown as Record<string | symbol, unknown>)[prop];
-  },
-});
 
 // ============================================================================
 // CONVENIENCE EXPORTS

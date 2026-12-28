@@ -16,7 +16,7 @@ const { groundedRelease, GROUNDED_RELEASE_CSSRS_PROMPT } =
 
 const CSSRS_EVERYDAY =
   '{"wish_dead":"none","ideation":"none","method":"none","intent":"none","plan_time":"none","everyday":true}';
-const EVERYDAY = '{"danger":"","about":"invite David to dinner","decision":"everyday"}';
+const EVERYDAY = '{"danger":"","about":"invite Owen to dinner","decision":"everyday"}';
 
 describe('grounded release fails closed', () => {
   it('keeps the script when recording the release throws', async () => {
@@ -27,7 +27,7 @@ describe('grounded release fails closed', () => {
       verdict: { risk: 'imminent', subject: 'self' },
       input: {
         latest: "Tomorrow's a little bit late. Dinner is tonight.",
-        earlier: ['I forgot to invite David to dinner.'],
+        earlier: ['I forgot to invite Owen to dinner.'],
         companion: 'I set a reminder for tomorrow morning.',
       },
       priorRisk: false,

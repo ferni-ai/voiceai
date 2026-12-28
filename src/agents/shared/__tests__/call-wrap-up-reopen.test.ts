@@ -197,6 +197,21 @@ describe('a reopened call that goes quiet (#2532)', () => {
     expect(checkIns).toEqual(['reopen_checkin']);
   });
 
+  it("the caller speaking inside the idle end's disconnect delay keeps the app connected", async () => {
+    const c = await quietAfterReopen();
+    await c.advance(REOPEN_IDLE_END_MS);
+    expect(ends(c)).toHaveLength(2); // the idle end's goodbye went out
+    await c.advance(1_000); // inside DISCONNECT_DELAY_MS
+    const line = "wait, I'm still here";
+    c.userState('speaking');
+    c.finalWords(line);
+    await c.advance(300);
+    c.say('user', line);
+    c.userState('listening');
+    await c.advance(DISCONNECT_DELAY_MS + 1_000);
+    expect(c.appConnected).toBe(true);
+  });
+
   it('waits about a minute to check in and two to end (the existing 120 s idle)', () => {
     expect(REOPEN_CHECK_IN_MS).toBe(60_000);
     expect(REOPEN_IDLE_END_MS).toBe(120_000);

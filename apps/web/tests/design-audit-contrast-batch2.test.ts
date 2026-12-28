@@ -207,7 +207,7 @@ const PAIRS: Pair[] = [
   // persona-primary / lime at opacity .85: 4.43:1 zen, 4.35:1 midnight
   {
     name: '"Good morning" eyebrow',
-    file: 'src/ui/settings-menu.ui.ts',
+    file: 'src/ui/settings-menu/styles-core.ts',
     selector: '.settings-menu__header-eyebrow',
     surface: '--color-background-elevated',
   },
@@ -286,7 +286,7 @@ describe('language list', () => {
   it('shows plain text, not flag emojis', () => {
     const regionalIndicator = /[\u{1F1E6}-\u{1F1FF}]/u;
     expect(read('src/i18n/index.ts')).not.toMatch(regionalIndicator);
-    for (const file of ['src/ui/settings-menu.ui.ts', 'src/ui/theme-language-settings.ui.ts']) {
+    for (const file of ['src/ui/settings-menu/render-language.ts', 'src/ui/theme-language-settings.ui.ts']) {
       const src = read(file);
       expect(src, file).not.toMatch(/\.flag\b/);
       expect(src, file).toMatch(/__language-tag" aria-hidden="true">\$\{/);

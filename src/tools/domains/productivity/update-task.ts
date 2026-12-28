@@ -18,6 +18,7 @@ import { formatStoredLocalTime } from '../../../utils/time-zone.js';
 import { getLogger } from '../../utils/tool-helpers.js';
 import { parseNaturalDueDate, putDueTaskOnCalendar } from './task-due-date.js';
 import { pickTaskToEdit, type TaskMatch } from './task-match.js';
+import { TASK_NOT_KEPT, taskCallerId, taskWriteHeld } from './task-write-hold.js';
 import type { Task, TaskPriority } from './tasks.js';
 
 /** The task list operations updateTask needs (tasks.ts passes its own). */
@@ -126,10 +127,11 @@ export async function runTaskUpdate(
   ctx: unknown
 ): Promise<string> {
   // The id addTask stored the list under; never a shared bucket (#2651).
-  const userId = (ctx as { userData?: { userId?: string } } | undefined)?.userData?.userId;
+  const userId = taskCallerId(ctx);
   if (!userId || isSharedPlaceholderId(userId)) {
     return "This call isn't tied to anyone's account, so there is no to-do list to change.";
   }
+  if (taskWriteHeld(ctx)) return TASK_NOT_KEPT;
   await store.load(userId);
   const open = store.list(userId).filter(isOpen);
   const match = pickTaskToEdit(open, taskTitle);

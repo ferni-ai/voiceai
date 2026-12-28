@@ -86,7 +86,7 @@ export function lastPhraseBoundary(text: string): number | null {
 }
 
 /** True when the text ends on "..." / "…" (a trailing-off, or a pause mid-sentence). */
-export function endsWithEllipsis(text: string): boolean {
+function endsWithEllipsis(text: string): boolean {
   return /(?:\.\.\.|…)["')\]]*\s*$/.test(text);
 }
 

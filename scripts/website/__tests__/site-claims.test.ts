@@ -22,7 +22,13 @@ describe('site claims check', () => {
     ['Decades of clinical experience', 'decades of clinical experience'],
     ['Ferni responds in under 500ms', 'under 500ms'],
     ['146 Tool Domains', 'tool domain count'],
-    ['45+ Superhuman Capabilities', 'capability count'],
+    ['45+ Capabilities', 'capability count'],
+    ['Better than <b>human</b>. Better than human.', 'better than human'],
+    ['Capabilities that surpass any human friend', 'surpasses people'],
+    ['<h2>Superhuman emotional intelligence</h2>', 'superhuman'],
+    ['<p>Ferni, your AI life coach</p>', 'life coach'],
+    ['<h1>AI coaching for your team</h1>', 'ai coaching'],
+    ['Ferni remembers everything when you come back.', 'remembers everything'],
     ['<span>GDPR Compliant</span>', 'gdpr compliant'],
     ['<span>SSO/SAML</span>', 'sso saml'],
     ['<span>Data Residency Options</span>', 'data residency'],
@@ -56,6 +62,13 @@ describe('site claims check', () => {
     ]);
   });
 
+  it('treats script and stylesheet names as file names, not copy', () => {
+    expect(
+      findClaims('index.njk', '<script defer src="/js/better-than-human.js"></script>')
+    ).toEqual([]);
+    expect(findClaims('index.njk', '<link href="/css/better-than-human-polish.css">')).toEqual([]);
+  });
+
   it('lets an allowed phrase stay only in its own file', () => {
     const text = 'The Problem With Perfect Memory';
     expect(findClaims('blog/how-ferni-remembers-you.md', text)).toEqual([]);
@@ -79,7 +92,9 @@ const visible = (html: string): string =>
 
 /** The source of the first <section> whose opening tag matches. */
 function section(html: string, opening: RegExp): string {
-  const chunk = html.split('<section').find((part) => opening.test(part.slice(0, part.indexOf('>'))));
+  const chunk = html
+    .split('<section')
+    .find((part) => opening.test(part.slice(0, part.indexOf('>'))));
   if (!chunk) throw new Error(`no section matching ${opening}`);
   return chunk;
 }
@@ -87,14 +102,14 @@ function section(html: string, opening: RegExp): string {
 describe('claims true today (#1455 #1457 #1446 #1454)', () => {
   it.each([
     ['index.njk', /class="section two-am"/],
-    ['index.njk', /class="showcase"/],
     ['index.njk', /class="section memory-demo"/],
-    ['index.njk', /class="section assistant"/],
     ['story-brand.njk', /class="section two-am"/],
     ['story-brand.njk', /class="showcase"/],
     ['story-brand.njk', /class="section memory-demo"/],
   ])('%s labels the sample conversation in %s as illustrative', (file, opening) => {
-    expect(section(site(file), opening)).toMatch(/class="example-note">[^<]*[Ii]llustrative example/);
+    expect(section(site(file), opening)).toMatch(
+      /class="example-note">[^<]*[Ii]llustrative example/
+    );
   });
 
   it.each(['index.njk', 'about.njk', 'capabilities.njk'])(
@@ -111,8 +126,12 @@ describe('claims true today (#1455 #1457 #1446 #1454)', () => {
     expect(privacy).toMatch(/explicit consent/);
   });
 
-  it.each(['index.njk', 'features.njk'])('%s says calendar connection is not available yet', (file) => {
-    expect(site(file)).toMatch(/Connecting your calendar isn't available yet/);
+  it('features.njk says calendar connection is not available yet', () => {
+    expect(site('features.njk')).toMatch(/Connecting your calendar isn't available yet/);
+  });
+
+  it('index.njk makes no calendar claim', () => {
+    expect(site('index.njk')).not.toMatch(/calendar/i);
   });
 
   it.each([
@@ -132,8 +151,14 @@ describe('claims true today (#1455 #1457 #1446 #1454)', () => {
     expect(locales.length).toBeGreaterThanOrEqual(11);
     for (const file of locales) {
       const t = JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'));
-      expect([file, t.team.ferni.role]).not.toEqual([file, expect.stringMatching(/coach|コーチ|코치|教练|教練|مدرب|מאמן/i)]);
-      expect([file, t.hero.eyebrow]).not.toEqual([file, expect.stringMatching(/\b(AI|IA|KI)\b|coach|コーチ|코치|教练|教練|مدرب|מאמן/i)]);
+      expect([file, t.team.ferni.role]).not.toEqual([
+        file,
+        expect.stringMatching(/coach|コーチ|코치|教练|教練|مدرب|מאמן/i),
+      ]);
+      expect([file, t.hero.eyebrow]).not.toEqual([
+        file,
+        expect.stringMatching(/\b(AI|IA|KI)\b|coach|コーチ|코치|教练|教練|مدرب|מאמן/i),
+      ]);
     }
     const json = JSON.parse(site('_data/site.json'));
     expect(json.team.find((m: { id: string }) => m.id === 'ferni').role).not.toMatch(/coach/i);

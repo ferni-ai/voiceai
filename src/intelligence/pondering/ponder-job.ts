@@ -21,7 +21,7 @@
  *
  * @module intelligence/pondering/ponder-job
  */
-import type { Firestore } from 'firebase-admin/firestore';
+import type { Firestore } from '@google-cloud/firestore';
 import { createLogger } from '../../utils/safe-logger.js';
 import { isPonderingOn, type PonderLlm, type Pondering } from './pondering.js';
 import { ponderUser, readRecentCalls, type RecentCalls } from './ponder-user.js';

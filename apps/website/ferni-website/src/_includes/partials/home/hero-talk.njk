@@ -1,0 +1,23 @@
+{#
+  The hero's actions. The first talks to Ferni straight away: the app opens on
+  its sign-in gate, whose first button is a free call with no account. The
+  second plays Ferni's real voice saying hello, here on the page
+  (js/hero-hello.js), so a visitor hears him before deciding anything.
+  With HERO_VOICE_ORB on (_data/flags.js), it plays a recorded greeting with
+  captions while the orb moves with his voice (js/hero-voice-orb.js).
+#}
+<div class="hero__cta">
+  <a href="{{ site.appUrl }}" class="btn btn--primary btn--lg">
+    Talk to Ferni now
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="18" height="18" aria-hidden="true"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+  </a>
+  <button type="button" class="btn btn--secondary btn--lg hero__hello" data-hero-hello aria-pressed="false"{% if flags.heroVoiceOrb %} data-voice-orb{% endif %}>
+    <svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
+    <span data-hero-hello-label>Hear Ferni say hello</span>
+  </button>
+</div>
+{% if flags.heroVoiceOrb %}<p class="hero__caption" data-hero-caption aria-hidden="true"></p>{% endif %}
+<p hidden id="heroHelloTranscript">Ferni says: Hi, I'm Ferni. I'm here whenever you want to talk, about anything at all. Tap talk to Ferni now and say hello back.</p>
+<p class="hero__note">Free, no account needed. Or call <a href="tel:{{ site.phoneRaw }}">{{ site.phone }}</a>.</p>
+<script defer src="/js/hero-voice-orb.js"></script>
+<script defer src="/js/hero-hello.js"></script>

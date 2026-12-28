@@ -15,7 +15,7 @@ import {
 } from '../../types/monetization.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { getUserTips as getPersistentTips, saveTip, type TipRecord } from './persistence.js';
-import { cleanForFirestore } from '../../utils/firestore-utils.js';
+import { getFirestoreDb } from '../../utils/firestore-utils.js';
 import { userHeld } from '../../utils/minor-care.js';
 
 const log = createLogger({ module: 'TipJar' });
@@ -26,9 +26,64 @@ const log = createLogger({ module: 'TipJar' });
 
 // Cache for quick access - populated from Firestore on first access
 const tipCache = new Map<string, TipTransaction>();
+const inFlightCompletions = new Map<string, Promise<TipTransaction>>();
 let totalTipsCents = 0;
 let tipCount = 0;
 let statsLoaded = false;
+
+function tipFromRecord(record: TipRecord, userId: string): TipTransaction {
+  return {
+    id: record.id,
+    userId,
+    amountCents: record.amountCents,
+    ...(record.message !== undefined ? { message: record.message } : {}),
+    status: record.status,
+    ...(record.stripePaymentId !== undefined ? { stripePaymentId: record.stripePaymentId } : {}),
+    createdAt: new Date(record.createdAt),
+    ...(record.completedAt ? { completedAt: new Date(record.completedAt) } : {}),
+    ...(record.held ? { held: true } : {}),
+  };
+}
+
+/**
+ * Hydrate a pending or completed tip from Firestore on cache miss (cold start or cross-instance).
+ */
+async function hydrateTipFromFirestore(
+  tipId: string,
+  userId: string
+): Promise<TipTransaction | null> {
+  const data = await getPersistentTips(userId);
+  let record = data.tips.find((t) => t.id === tipId);
+
+  if (!record) {
+    // Multi-instance fallback: persistence store cache may predate a tip written by another instance.
+    const db = getFirestoreDb();
+    if (db) {
+      try {
+        const snap = await db
+          .collection('bogle_users')
+          .doc(userId)
+          .collection('monetization_tips')
+          .doc('data')
+          .get();
+        if (snap.exists) {
+          const docData = snap.data() as { tips?: TipRecord[] } | undefined;
+          record = docData?.tips?.find((t) => t.id === tipId);
+        }
+      } catch (error) {
+        log.warn({ error: String(error), tipId, userId }, 'Direct Firestore tip lookup failed');
+      }
+    }
+  }
+
+  if (!record) {
+    return null;
+  }
+
+  const hydrated = tipFromRecord(record, userId);
+  tipCache.set(hydrated.id, hydrated);
+  return hydrated;
+}
 
 // ============================================================================
 // TIP JAR SERVICE
@@ -89,48 +144,88 @@ export async function create(params: {
 }
 
 /**
- * Complete a tip (after successful payment)
+ * Complete a tip (after successful payment).
+ * Hydrates from Firestore when the local cache misses (cold start or cross-instance webhook)
+ * and returns idempotently if already completed.
  */
-export async function complete(tipId: string, stripePaymentId: string): Promise<TipTransaction> {
-  const tip = tipCache.get(tipId);
-
-  if (!tip) {
+export async function complete(
+  tipId: string,
+  stripePaymentId: string,
+  userId?: string
+): Promise<TipTransaction> {
+  if (!tipId) {
     throw new Error('Tip not found');
   }
 
-  // A webhook retry completes the same tip again: count it once
-  if (tip.status !== 'completed') {
+  const inFlight = inFlightCompletions.get(tipId);
+  if (inFlight) {
+    return inFlight;
+  }
+
+  const work = (async (): Promise<TipTransaction> => {
+    let tip = tipCache.get(tipId);
+
+    if (!tip && userId) {
+      tip = (await hydrateTipFromFirestore(tipId, userId)) ?? undefined;
+    }
+
+    if (!tip) {
+      throw new Error('Tip not found');
+    }
+
+    // Idempotent replay: already completed in cache or Firestore
+    if (tip.status === 'completed') {
+      log.info(
+        {
+          tipId,
+          stripePaymentId,
+          existingStripePaymentId: tip.stripePaymentId,
+        },
+        'Tip already completed; returning idempotently'
+      );
+      return tip;
+    }
+
+    const completedAt = tip.completedAt ?? new Date();
+
+    // Persist before mutating in-memory state so a failed write retries cleanly
+    const tipRecord: TipRecord = {
+      id: tip.id,
+      amountCents: tip.amountCents,
+      ...(tip.message !== undefined ? { message: tip.message } : {}),
+      status: 'completed',
+      stripePaymentId,
+      createdAt: tip.createdAt.toISOString(),
+      completedAt: completedAt.toISOString(),
+      ...(tip.held ? { held: true } : {}),
+    };
+    await saveTip(tip.userId, tipRecord);
+
     totalTipsCents += tip.amountCents;
     tipCount++;
+    tip.status = 'completed';
+    tip.stripePaymentId = stripePaymentId;
+    tip.completedAt = completedAt;
+
+    log.info(
+      {
+        tipId,
+        amountCents: tip.amountCents,
+        totalTipsCents,
+        tipCount,
+      },
+      'Tip completed'
+    );
+
+    return tip;
+  })();
+
+  inFlightCompletions.set(tipId, work);
+  try {
+    return await work;
+  } finally {
+    inFlightCompletions.delete(tipId);
   }
-  tip.status = 'completed';
-  tip.stripePaymentId = stripePaymentId;
-  tip.completedAt ??= new Date();
-
-  // Persist the update
-  const tipRecord: TipRecord = {
-    id: tip.id,
-    amountCents: tip.amountCents,
-    message: tip.message,
-    status: tip.status,
-    stripePaymentId: tip.stripePaymentId,
-    createdAt: tip.createdAt.toISOString(),
-    completedAt: tip.completedAt.toISOString(),
-    ...(tip.held ? { held: true } : {}),
-  };
-  await saveTip(tip.userId, tipRecord);
-
-  log.info(
-    {
-      tipId,
-      amountCents: tip.amountCents,
-      totalTipsCents,
-      tipCount,
-    },
-    'Tip completed'
-  );
-
-  return tip;
 }
 
 /**

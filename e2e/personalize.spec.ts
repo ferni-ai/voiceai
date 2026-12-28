@@ -144,7 +144,7 @@ test.describe('Personalize UI', () => {
 
     // Verify personalize modal opened
     await expect(page.locator('.personalize-overlay')).toBeVisible({ timeout: 5000 });
-    await expect(page.locator('.personalize-title')).toContainText('Personalize');
+    await expect(page.locator('.personalize-title')).toContainText('Make it yours');
   });
 
   test('displays category tabs', async ({ page }) => {

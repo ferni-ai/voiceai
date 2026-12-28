@@ -18,3 +18,11 @@ export {
   type EventState,
   type ResolvedTime,
 } from './temporal/index.js';
+export {
+  classifyTurnSinglePass,
+  type ReadOnlyLookupHint,
+  type SinglePassClassifierOptions,
+  type SinglePassTurnClassification,
+} from './single-pass-classifier.js';
+export { projectTurnReadingToUnderstanding } from './domain/project-turn-reading.js';
+export type { TurnMood, TurnMove, TurnUnderstanding } from './domain/understanding-contract.js';

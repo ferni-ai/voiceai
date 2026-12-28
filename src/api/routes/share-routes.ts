@@ -16,7 +16,7 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import sharp from 'sharp';
 import { getPersonaColor, getPersonaGlowColor } from '../../config/brand-colors.js';
-import type { CardType, ShareableCard } from '../../services/musical-you/types.js';
+import type { CardType, ShareableCard } from '../../services/musical-you/index.js';
 import {
   createShareableCard,
   generateCardSVG,

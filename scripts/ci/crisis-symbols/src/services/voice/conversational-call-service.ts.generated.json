@@ -1,0 +1,26 @@
+{
+  "exported": [
+    "CallSession",
+    "ConversationalCallRequest",
+    "ConversationalCallResult",
+    "getActiveCalls",
+    "getCallSession",
+    "isConversationalCallingConfigured",
+    "onCallEvent",
+    "recordCallOutcome"
+  ],
+  "screened": [
+    "ConversationalCallRequest",
+    "ConversationalCallResult",
+    "isConversationalCallingConfigured",
+    "onCallEvent",
+    "recordCallOutcome"
+  ],
+  "previouslyScreened": [
+    "ConversationalCallRequest",
+    "ConversationalCallResult",
+    "isConversationalCallingConfigured",
+    "onCallEvent",
+    "recordCallOutcome"
+  ]
+}

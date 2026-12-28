@@ -21,29 +21,32 @@ runs. On a pull request that job runs only tests whose imports reach a changed
 file, and these rules read Swift, CSS and JSON as text, so a PR that breaks
 one hears about it in the queue rather than at PR time.
 
-## D1. Eyelid caps are white (ivory in dark mode)
+## D1. The caps are cutouts in the page colour
 
-- **Decision:** the avatar's lid caps are pure white #FFFFFF in light mode
-  and warm ivory #E6DFD4 in dark mode. They are never the page or room
-  colour, and never a shade of the face. The caps are domes over the top and
-  bottom of the head, as on the web, and the light lid dropping over the eyes
-  carries the expression.
-- **Decided:** Seth, 2026-10-23 (web #2550). This replaces the 2026-10-11
-  call (#995) that the caps take the page colour.
-- **Why:** a page-coloured cap vanishes in dark mode (the 10-23 device build
-  read as transparent), and a face-coloured lid cuts a crescent out of the
-  avatar so the expression disappears (the iOS regression of 2026-10-20).
-  Seth found pure white too bright in dark mode, hence ivory.
+- **Decision:** the avatar's caps, the domes over the top and bottom of the
+  head, are cutouts filled with the page colour (`--color-background-primary`)
+  in every theme. They carve the head's edge instead of sitting on top of it:
+  no white or ivory fill, no rim, and no theme paints its own cap colour. The
+  caps are the expression metaphor: no eyebrows, mouth or other features are
+  added (Seth, 2026-12-08: expression comes only from shape, posture and
+  motion).
+- **Decided:** Seth, 2026-12-08 ("they should just be cutouts like we had a
+  couple of months ago"), shipped in web #4888. This returns to the
+  2026-10-11 call (#995) and replaces the 2026-10-23 white and ivory caps
+  (#2550) and the 2026-10-29 persona rim.
+- **Why:** solid white caps and the rim read as pads laid over the head. A
+  cutout keeps one silhouette whose top and bottom edges move. A face-coloured
+  lid still cuts a crescent out of the avatar (the iOS regression of
+  2026-10-20), so the cap takes the page colour, never the face's.
 - **Enforcement:**
   - web: existing test `apps/web/tests/ui/avatar-motion/lid-colour.test.ts`:
-    `inline-styles.css` fills `.lid-top`/`.lid-bottom` with `#ffffff`, the
-    midnight theme with an ivory in a set luminance band (0.6 to 0.95), the
-    lid paths are white without a stylesheet, and the injected expression
-    styles set no lid fill.
+    `inline-styles.css` fills `.lid-top`/`.lid-bottom` with
+    `var(--color-background-primary)` and no theme overrides it, there is no
+    rim, the lid paths fall back to the zen page colour without a stylesheet,
+    and the injected expression styles set no lid fill.
   - iOS: pending `lid-caps-ios-alive`. On main the canvas avatar clips its
-    lids and draws no caps. The white and ivory domes ride the iOS landing
-    train in the Alive renderer (`AliveShader.swift`); turn the to-do into a
-    rule when they land.
+    lids and draws no caps. Turn the to-do into a rule when the Alive renderer
+    (`AliveShader.swift`) draws the cutout caps.
 - **Scope:** web, iOS.
 
 ## D2. No "AI" in user-facing labels, and no on-screen AI notice

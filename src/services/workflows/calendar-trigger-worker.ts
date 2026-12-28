@@ -15,8 +15,11 @@ import { listTokenUsers } from '../identity/google-calendar-token-store.js';
 import { getWorkflowEngine } from './workflow-engine.js';
 import { getActiveWorkflows, type Workflow } from '../stores/workflow-store.js';
 import type { CalendarEvent } from '../calendar/types.js';
-import { getFirestoreDatabase } from '../../config/environment.js';
 import { preMeetingPushWords, type PreMeetingAttendee } from './pre-meeting-push-words.js';
+import {
+  buildAnticipatoryMeetingDossier,
+  getMeetingDossierPort,
+} from './anticipatory-meeting-dossier.js';
 
 const log = createLogger({ module: 'calendar-trigger-worker' });
 
@@ -65,20 +68,22 @@ async function sendPreMeetingPushNotification(
 ): Promise<boolean> {
   const notificationId = `${userId}:${event.id}:push`;
 
-  // Skip if already sent
-  if (sentPushNotifications.has(notificationId)) {
+  if (sentPushNotifications.has(notificationId)) return false;
+  const port = getMeetingDossierPort();
+  if (port && (await port.hasDedupe(userId, event.id).catch(() => false))) {
+    sentPushNotifications.set(notificationId, new Date());
     return false;
   }
-
   try {
     if (await quietNow?.(userId, new Date())) {
       log.debug({ userId }, 'Pre-meeting push held: their quiet hours');
       return false;
     }
-
-    // Get enriched briefing if available
     let attendee: PreMeetingAttendee | null = null;
     const briefingData: Record<string, unknown> = { eventId: event.id };
+    const dossier = await buildAnticipatoryMeetingDossier(userId, event).catch(() => null);
+    if (dossier?.waitingOnItems.length) briefingData.waitingOnItems = dossier.waitingOnItems;
+    if (dossier?.suggestedFocus) briefingData.suggestedFocus = dossier.suggestedFocus;
 
     try {
       const { enrichPreMeetingBriefing } = await import('../calendar/meeting-memory-service.js');
@@ -122,6 +127,8 @@ async function sendPreMeetingPushNotification(
 
     if (sent) {
       sentPushNotifications.set(notificationId, new Date());
+      // Persist cross-replica 48h dedupe only after push delivery actually succeeds.
+      if (port) await port.markDedupe(userId, event.id).catch(() => undefined);
       log.info(
         { userId, eventId: event.id, minutesBefore },
         '📅 Pre-meeting push notification sent'
@@ -140,12 +147,6 @@ async function sendPreMeetingPushNotification(
  */
 async function getUsersWithCalendarConnected(): Promise<string[]> {
   try {
-    const { Firestore } = await import('@google-cloud/firestore');
-    const db = new Firestore({
-      projectId: process.env.GOOGLE_CLOUD_PROJECT || process.env.GCLOUD_PROJECT,
-      databaseId: getFirestoreDatabase(),
-    });
-
     // Users with Google Calendar tokens in the encrypted per-user store (the
     // root google_calendar_tokens collection is retired and being emptied).
     const userIds = new Set<string>(
@@ -155,18 +156,22 @@ async function getUsersWithCalendarConnected(): Promise<string[]> {
     );
 
     // Also check unified calendar providers
-    const providersSnapshot = await db
-      .collectionGroup('calendar_providers')
-      .where('connected', '==', true)
-      .get();
+    const { getFirestoreDb } = await import('../superhuman/firestore-utils.js');
+    const db = getFirestoreDb();
+    if (db) {
+      const providersSnapshot = await db
+        .collectionGroup('calendar_providers')
+        .where('connected', '==', true)
+        .get();
 
-    for (const doc of providersSnapshot.docs) {
-      const pathParts = doc.ref.path.split('/');
-      if (pathParts.length >= 2 && pathParts[0] === 'users') {
-        const userId = pathParts[1];
-        // Also filter test users from unified providers
-        if (!userId.startsWith('cal-test-') && !userId.startsWith('test-')) {
-          userIds.add(userId);
+      for (const doc of providersSnapshot.docs) {
+        const pathParts = doc.ref.path.split('/');
+        if (pathParts.length >= 2 && pathParts[0] === 'users') {
+          const userId = pathParts[1];
+          // Also filter test users from unified providers
+          if (!userId.startsWith('cal-test-') && !userId.startsWith('test-')) {
+            userIds.add(userId);
+          }
         }
       }
     }

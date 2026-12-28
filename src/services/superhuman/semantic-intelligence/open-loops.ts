@@ -17,7 +17,13 @@ import { createInsight } from './insight-broker.js';
 import { onCoachingInsightChange } from '../../data-layer/hooks/coaching-hooks.js';
 
 import { expireStoredLoop, isLoopLive, shouldExpireLoop } from './open-loop-expiry.js';
-import { sameLoop } from './open-loop-text.js';
+import { oneLoopPerWording, sameLoop } from './open-loop-text.js';
+import {
+  followUpLine,
+  legacyFollowUpLine,
+  loopWorthKeeping,
+  openLoopCleanTextOn,
+} from './open-loop-follow-up.js';
 import { rememberedLoops } from './remembered-loops.js';
 const log = createLogger({ module: 'open-loops' });
 
@@ -171,17 +177,17 @@ export async function createOpenLoop(
 export async function getLoopsReadyForFollowUp(userId: string): Promise<OpenLoop[]> {
   const loops = await rememberedLoops(userId, await loadOpenLoops(userId));
   const now = new Date();
-
-  return loops
-    .filter((loop) => {
-      if (loop.status !== 'open') return false;
-      if (now < loop.followUpAfter) return false;
-      if (now > loop.followUpBefore) return false;
-      if (loop.followUpCount >= CONFIG.MAX_FOLLOW_UPS) return false;
-
-      return true;
-    })
-    .sort((a, b) => b.priority - a.priority);
+  return oneLoopPerWording(
+    loops
+      .filter(
+        (l) =>
+          l.status === 'open' &&
+          now >= l.followUpAfter &&
+          now <= l.followUpBefore &&
+          l.followUpCount < CONFIG.MAX_FOLLOW_UPS
+      )
+      .sort((a, b) => b.priority - a.priority)
+  );
 }
 
 /**
@@ -425,7 +431,9 @@ export async function processUserTextForLoops(
   const detected = detectOpenLoops(userText, context);
   const created: OpenLoop[] = [];
 
+  const clean = openLoopCleanTextOn();
   for (const item of detected) {
+    if (clean && !loopWorthKeeping(item)) continue;
     const loop = await createOpenLoop(userId, {
       type: item.type,
       content: item.content,
@@ -477,30 +485,16 @@ async function createFollowUpInsight(userId: string, loop: OpenLoop): Promise<vo
   });
 }
 
+/** OPEN_LOOP_CLEAN_TEXT: the plan in their words, facing them, or no line (open-loop-follow-up.ts). */
 function generateFollowUpText(loop: OpenLoop): string | null {
-  switch (loop.type) {
-    case 'intention':
-      return `You mentioned you were going to ${loop.content.toLowerCase()}. How did that go?`;
-    case 'commitment':
-      return `You said you needed to ${loop.content.toLowerCase()}. Did you get to that?`;
-    case 'life_event':
-      return `You mentioned ${loop.relatedTopic ?? 'something coming up'}. How did it go?`;
-    case 'emotional_peak':
-      return `Last time we talked, you were feeling really ${loop.emotionAtCreation ?? 'emotional'}. How are you doing now?`;
-    case 'concern':
-      return `You were worried about ${loop.content.toLowerCase()}. Has anything changed?`;
-    case 'question':
-      return `We never got back to your question about ${loop.relatedTopic ?? 'something'}. Want to revisit that?`;
-    default:
-      return null;
-  }
+  return openLoopCleanTextOn() ? followUpLine(loop) : legacyFollowUpLine(loop);
 }
 
 // ============================================================================
 // PERSISTENCE
 // ============================================================================
 
-async function loadOpenLoops(userId: string): Promise<OpenLoop[]> {
+export async function loadOpenLoops(userId: string): Promise<OpenLoop[]> {
   const cached = loopCache.get(userId);
   if (cached) return cached;
 
@@ -545,7 +539,7 @@ async function loadOpenLoops(userId: string): Promise<OpenLoop[]> {
   }
 }
 
-async function saveOpenLoop(userId: string, loop: OpenLoop): Promise<void> {
+export async function saveOpenLoop(userId: string, loop: OpenLoop): Promise<void> {
   const db = getFirestoreDb();
   if (!db) return;
 

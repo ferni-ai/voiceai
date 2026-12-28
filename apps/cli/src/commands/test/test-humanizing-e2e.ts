@@ -28,19 +28,17 @@ import {
   applyPreset,
   registerBundleHumanization,
   getPersonaHumanizingConfig,
+  getPersonaContextModifiers,
   clearPersonaConfigs,
   resetHumanizingConfig,
 } from '../../../../../src/conversation/humanizing-config.js';
 
-import {
-  applyConversationSsmlEnhancements,
-  getContextAwareBehaviorProfile,
-} from '../../../../../src/ssml/conversation-integration.js';
+import { tagTextWithSsmlPersonaAware } from '../../../../../src/ssml/index.js';
 
 import {
   getHumanizationAnalytics,
   resetHumanizationAnalytics,
-} from '../../../../../src/services/humanization-analytics.js';
+} from '../../../../../src/services/analytics/humanization-analytics.js';
 
 // ============================================================================
 // TEST UTILITIES
@@ -147,7 +145,7 @@ async function testActiveListening(): Promise<boolean> {
       topicSeriousness: 'emotional',
     });
     // May or may not return backchannel (probabilistic), just check it runs
-    return result === null || (result.verbal && result.verbal.length > 0);
+    return result === null || Boolean(result.verbal && result.verbal.length > 0);
   }) && allPassed;
 
   allPassed = await test('Should mirror user vocabulary', () => {
@@ -156,7 +154,7 @@ async function testActiveListening(): Promise<boolean> {
       'I understand you are concerned about your financial situation'
     );
     // May return null (no mirror opportunity), but should run without error
-    return result === null || (result.original && result.mirrored);
+    return result === null || Boolean(result.original && result.mirrored);
   }) && allPassed;
 
   allPassed = await test('Should evaluate silence appropriately', () => {
@@ -198,7 +196,7 @@ async function testConversationalMemory(): Promise<boolean> {
     
     const callback = memory.getMemoryCallback('investments', 6);
     // Callback may or may not be generated (depends on turn count, probability)
-    return callback === null || (callback.type && callback.phrase.length > 0);
+    return callback === null || Boolean(callback.referenceType && callback.phrase.length > 0);
   }) && allPassed;
 
   allPassed = await test('Should track unfulfilled commitments', () => {
@@ -282,13 +280,9 @@ async function testPerPersonaConfig(): Promise<boolean> {
            personaConfig.backchannel.probability === 0.5;
   }) && allPassed;
 
-  allPassed = await test('Should get context-aware behavior profile', () => {
-    const profile = getContextAwareBehaviorProfile('ferni', {
-      turnNumber: 5,
-      userEmotion: 'sad',
-      wasPersonalSharing: true,
-    });
-    return profile.warmthFrequency > 0;
+  allPassed = await test('Should get persona context modifiers', () => {
+    const modifiers = getPersonaContextModifiers('ferni');
+    return modifiers !== undefined;
   }) && allPassed;
 
   // Clean up
@@ -305,28 +299,16 @@ async function testSSMLIntegration(): Promise<boolean> {
 
   allPassed = await test('Should enhance disfluencies with SSML', () => {
     const text = 'Well... I think you should consider that.';
-    const enhanced = applyConversationSsmlEnhancements(text, {
+    const enhanced = tagTextWithSsmlPersonaAware(text, {
       personaId: 'ferni',
-      emotion: 'affectionate',
-      baseSpeed: 0.9,
-      conversationContext: {
-        turnNumber: 5,
-        userEmotion: 'neutral',
-      },
     });
     return enhanced.length > 0;
   }) && allPassed;
 
   allPassed = await test('Should enhance thinking phrases with SSML', () => {
     const text = 'Let me think about that. How do I put this...';
-    const enhanced = applyConversationSsmlEnhancements(text, {
+    const enhanced = tagTextWithSsmlPersonaAware(text, {
       personaId: 'jack-bogle',
-      emotion: 'curious',
-      baseSpeed: 0.75,
-      conversationContext: {
-        turnNumber: 3,
-        userEmotion: 'curious',
-      },
     });
     return enhanced.includes('<speed') || enhanced.includes('<break') || enhanced.length > 0;
   }) && allPassed;
@@ -336,10 +318,8 @@ async function testSSMLIntegration(): Promise<boolean> {
     applyPreset('disabled');
     
     const text = 'Well... I think you should consider that.';
-    const enhanced = applyConversationSsmlEnhancements(text, {
+    const enhanced = tagTextWithSsmlPersonaAware(text, {
       personaId: 'ferni',
-      emotion: 'affectionate',
-      baseSpeed: 0.9,
     });
     
     // Should return text unchanged when disabled

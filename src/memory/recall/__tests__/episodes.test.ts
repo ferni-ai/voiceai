@@ -9,42 +9,42 @@ import {
 } from '../episodes.js';
 import type { RetrievalEmbedder } from '../semantic-recall.js';
 
-// Seth's real call (2026-01-05), as stored: the number is three lines from the name.
-const pete: EpisodeCall = {
+// Made-up lines: the number is three lines from the name.
+const milo: EpisodeCall = {
   id: 'c1',
   at: '2026-01-05T18:00:00.000Z',
   lines: [
-    'Hey, could you call my brother?',
-    'This name is Pete.',
-    "Uh, yes. It's uh 435 555 0188.",
+    'Could you ring my brother?',
+    'His name is Milo.',
+    "Um, sure. It's uh 312 555 0188.",
     'Thanks so much.',
   ],
 };
 const music: EpisodeCall = {
   id: 'c2',
   at: '2026-01-07T18:00:00.000Z',
-  lines: ['Could you play some music?', 'Maybe some blue grass?', 'Turn it up a bit.'],
+  lines: ['Could you play some music?', 'Some slow jazz, maybe?', 'Turn it up a bit.'],
 };
 
 /** Texts about the same thing share an axis, whatever words they use. */
-const TOPICS: RegExp[] = [/brother|pete|phone|number/i, /music|blue grass|bluegrass/i];
+const TOPICS: RegExp[] = [/brother|milo|phone|number/i, /music|slow jazz/i];
 const embed: RetrievalEmbedder = async (texts) =>
   texts.map((t) => {
     const hit = TOPICS.findIndex((re) => re.test(t));
     return [...TOPICS.map((_, i) => (i === hit ? 1 : 0.05)), 0.05, 0.05, 0.05, 0.05];
   });
 const settle = () => new Promise((r) => setTimeout(r, 0));
-const store = { calls: async () => [music, pete] };
+const store = { calls: async () => [music, milo] };
 const now = () => Date.parse('2026-01-12T18:00:00Z');
 
 describe('episodesOf', () => {
   it('keeps lines that belong together in overlapping passages', () => {
-    const texts = episodesOf([pete]).map((e) => e.text);
+    const texts = episodesOf([milo]).map((e) => e.text);
     expect(texts[0]).toBe(
-      "Hey, could you call my brother? This name is Pete. Uh, yes. It's uh 435 555 0188."
+      "Could you ring my brother? His name is Milo. Um, sure. It's uh 312 555 0188."
     );
     // The next passage starts one line before the last ended, so nothing falls between.
-    expect(texts[1]).toBe("Uh, yes. It's uh 435 555 0188. Thanks so much.");
+    expect(texts[1]).toBe("Um, sure. It's uh 312 555 0188. Thanks so much.");
   });
 });
 
@@ -62,9 +62,9 @@ describe('createEpisodeRecall', () => {
     recall.observe("what's my brother's phone number again?");
     await settle();
     const note = recall.take();
-    expect(note).toContain('(7 days ago) "Hey, could you call my brother? This name is Pete.');
-    expect(note).toContain('435 555 0188');
-    expect(note).not.toMatch(/blue grass/);
+    expect(note).toContain('(7 days ago) "Could you ring my brother? His name is Milo.');
+    expect(note).toContain('312 555 0188');
+    expect(note).not.toMatch(/slow jazz/);
     recall.newTurn();
     recall.observe('and his number, one more time?');
     await settle();
@@ -111,17 +111,16 @@ describe('forgotten topics', () => {
     await recall.ready;
     recall.observe("what's my brother's phone number again?");
     await settle();
-    expect(recall.take() ?? '').not.toContain('435 555 0188');
+    expect(recall.take() ?? '').not.toContain('312 555 0188');
   });
 });
 
 describe('isForgottenPassage', () => {
   it('leaves out raw speech about a forgotten topic, erring toward privacy', () => {
-    const said =
-      "Hey, could you call my brother? This name is Pete. Uh, yes. It's uh 435 555 0188.";
+    const said = "Could you ring my brother? His name is Milo. Um, sure. It's uh 312 555 0188.";
     // Topics are stored as forgetTokens (forget.ts), lower case.
     expect(isForgottenPassage(said, ['brother number'])).toBe(true); // "brother" is distinctive
-    expect(isForgottenPassage(said, ['4355550188'])).toBe(true); // the number, however it was spoken
+    expect(isForgottenPassage(said, ['3125550188'])).toBe(true); // the number, however it was spoken
     expect(isForgottenPassage('My ex called again', ['ex'])).toBe(true); // short words still count
     expect(isForgottenPassage('I told my old boss about it', ['old job'])).toBe(false); // no distinctive word: all needed
     expect(isForgottenPassage('my old job at the bakery', ['old job'])).toBe(true);
@@ -171,7 +170,7 @@ describe('privacy holds even when things go wrong', () => {
     });
     recall.observe("what's my brother's phone number again?");
     await settle();
-    expect(recall.take() ?? '').not.toContain('435 555 0188');
+    expect(recall.take() ?? '').not.toContain('312 555 0188');
   });
 });
 

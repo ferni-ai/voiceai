@@ -86,7 +86,7 @@ async function testEmail(sendTest: boolean = false, testEmail?: string): Promise
     log.info('Pass --send-test with a test email to send one');
     return true;
   }
-  const { sendEmail } = await import('../src/services/communication-service.js');
+  const { sendEmail } = await import('../../../../../src/services/communication-service.js');
   try {
     log.success(await sendEmail(testEmail, '✅ Alex Communication Test - Email', 'If you received this, email sending is working!\n\n— Alex'));
     return true;
@@ -284,7 +284,7 @@ async function testReminderScheduler(): Promise<boolean> {
       parseNaturalTime,
       startReminderScheduler,
       stopReminderScheduler,
-    } = await import('../src/services/reminder-scheduler.js');
+    } = await import('../../../../../src/services/scheduling/reminder-scheduler.js');
 
     // Test natural language parsing
     log.info('Testing natural language time parsing...');
@@ -351,10 +351,12 @@ async function testAlexToolsIntegration(): Promise<boolean> {
   log.header('6. Alex Tools Integration Test');
 
   try {
-    // Import Alex tools
-    const { createAlexTools } = await import('../src/tools/alex-tools.js');
-    
-    const tools = createAlexTools();
+    // Import communication tools (Alex's communication suite)
+    const { createCommunicationTools } = await import(
+      '../../../../../src/tools/domains/communication/communication-tools.js'
+    );
+
+    const tools = createCommunicationTools();
     
     // List all tools
     const toolNames = Object.keys(tools);
@@ -410,16 +412,16 @@ ${colors.bold}╔═════════════════════
   const sendTest = args.includes('--send-test');
   
   // Get test contact info from args or env
-  const testEmail = process.env.TEST_EMAIL || args.find(a => a.includes('@'));
-  const testPhone = process.env.TEST_PHONE || args.find(a => a.match(/^\+?\d{10,}/));
+  const targetEmail = process.env.TEST_EMAIL || args.find(a => a.includes('@'));
+  const targetPhone = process.env.TEST_PHONE || args.find(a => a.match(/^\+?\d{10,}/));
 
   if (sendTest) {
-    if (!testEmail && !testPhone) {
+    if (!targetEmail && !targetPhone) {
       log.warn('--send-test specified but no test email/phone provided');
       log.info('Set TEST_EMAIL and TEST_PHONE environment variables, or pass them as arguments');
       log.info('Example: npx tsx scripts/test-alex-comms.ts --send-test +15551234567 test@example.com');
     } else {
-      log.info(`Will send test messages to: ${testEmail || 'no email'} / ${testPhone || 'no phone'}`);
+      log.info(`Will send test messages to: ${targetEmail || 'no email'} / ${targetPhone || 'no phone'}`);
     }
   }
 
@@ -430,9 +432,9 @@ ${colors.bold}╔═════════════════════
   results.push({ name: 'Environment', passed: envResult.valid });
 
   if (envResult.valid) {
-    results.push({ name: 'Email', passed: await testEmail(sendTest, testEmail) });
-    results.push({ name: 'Twilio SMS', passed: await testTwilioSMS(sendTest, testPhone) });
-    results.push({ name: 'Twilio Voice', passed: await testTwilioVoice(sendTest, testPhone) });
+    results.push({ name: 'Email', passed: await testEmail(sendTest, targetEmail) });
+    results.push({ name: 'Twilio SMS', passed: await testTwilioSMS(sendTest, targetPhone) });
+    results.push({ name: 'Twilio Voice', passed: await testTwilioVoice(sendTest, targetPhone) });
   } else {
     log.warn('Skipping service tests due to missing environment variables');
   }

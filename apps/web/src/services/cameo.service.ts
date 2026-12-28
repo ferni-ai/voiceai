@@ -642,9 +642,9 @@ class CameoService {
    */
   private async playArrivalSound(): Promise<void> {
     const soundsToTry: SoundEffect[] = [
-      CAMEO_SOUNDS.ARRIVAL as SoundEffect,
-      CAMEO_SOUNDS.ARRIVAL_FALLBACK as SoundEffect,
-      CAMEO_SOUNDS.FALLBACK as SoundEffect,
+      CAMEO_SOUNDS.ARRIVAL,
+      CAMEO_SOUNDS.ARRIVAL_FALLBACK,
+      CAMEO_SOUNDS.FALLBACK,
     ];
 
     for (const sound of soundsToTry) {
@@ -692,9 +692,9 @@ class CameoService {
    */
   private async playReturnSound(): Promise<void> {
     const soundsToTry: SoundEffect[] = [
-      CAMEO_SOUNDS.RETURN as SoundEffect,
-      CAMEO_SOUNDS.RETURN_FALLBACK as SoundEffect,
-      CAMEO_SOUNDS.FALLBACK as SoundEffect,
+      CAMEO_SOUNDS.RETURN,
+      CAMEO_SOUNDS.RETURN_FALLBACK,
+      CAMEO_SOUNDS.FALLBACK,
     ];
 
     for (const sound of soundsToTry) {

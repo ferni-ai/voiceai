@@ -1,0 +1,42 @@
+{
+  "exported": [
+    "DISCONNECT_DELAY_MS",
+    "MOVED_END_MS",
+    "REMOVAL_GRACE_MS",
+    "WRAP_UP_DESCRIPTION",
+    "WrapUpCall",
+    "WrapUpReason",
+    "attachCallWrapUp",
+    "attachPhoneMoveEnd",
+    "callWrapUpEnabled",
+    "createWrapUpTool",
+    "goodbyeEndsCallEnabled",
+    "wrapUpCall"
+  ],
+  "screened": [
+    "MOVED_END_MS",
+    "REMOVAL_GRACE_MS",
+    "WRAP_UP_DESCRIPTION",
+    "WrapUpCall",
+    "WrapUpReason",
+    "attachCallWrapUp",
+    "attachPhoneMoveEnd",
+    "callWrapUpEnabled",
+    "createWrapUpTool",
+    "goodbyeEndsCallEnabled",
+    "wrapUpCall"
+  ],
+  "previouslyScreened": [
+    "MOVED_END_MS",
+    "REMOVAL_GRACE_MS",
+    "WRAP_UP_DESCRIPTION",
+    "WrapUpCall",
+    "WrapUpReason",
+    "attachCallWrapUp",
+    "attachPhoneMoveEnd",
+    "callWrapUpEnabled",
+    "createWrapUpTool",
+    "goodbyeEndsCallEnabled",
+    "wrapUpCall"
+  ]
+}

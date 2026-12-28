@@ -184,6 +184,7 @@ export interface ToolUsagePayload {
 
 export interface ProcessingResult {
   success: boolean;
+  implemented?: boolean;
   eventId: string;
   eventType: IntelligenceEventType;
   durationMs: number;
@@ -196,4 +197,3 @@ export interface BatchProcessingResult {
   failed: number;
   results: ProcessingResult[];
 }
-

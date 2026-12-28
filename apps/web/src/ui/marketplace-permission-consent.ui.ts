@@ -324,7 +324,7 @@ function createModal(item: MarketplaceItem): HTMLElement {
   el.setAttribute('aria-modal', 'true');
   el.setAttribute('aria-labelledby', 'consent-title');
 
-  const trustBadge = TRUST_BADGES[item.trustLevel as keyof typeof TRUST_BADGES] ?? DEFAULT_TRUST_BADGE;
+  const trustBadge = TRUST_BADGES[item.trustLevel] ?? DEFAULT_TRUST_BADGE;
   const hasHighSensitivity = [...item.permissions.required, ...item.permissions.optional].some(
     (p) => SENSITIVITY_MAP[getPermissionScope(p)] === 'high'
   );

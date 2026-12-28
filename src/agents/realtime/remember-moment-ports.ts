@@ -6,11 +6,7 @@
  * @module agents/realtime/remember-moment-ports
  */
 
-import {
-  forgottenInProcess,
-  forgottenTopicsOrNull,
-  isForgotten,
-} from '../../memory/recall/forget.js';
+import { forgottenInProcess, forgottenTopicsOrNull, isForgotten } from '../../memory/index.js';
 import { setRememberMomentPorts } from '../../tools/domains/memory/remember-moment.js';
 
 interface RoomSender {

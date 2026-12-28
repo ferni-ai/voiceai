@@ -34,6 +34,8 @@ const log = createLogger({ module: 'data-layer' });
 // TYPES
 // ============================================================================
 
+export type { EntityIndexingPolicy, IndexingPolicy } from '../../types/data-layer-kernel.js';
+
 // Re-export types from types.ts
 export type {
   UnifiedUserContext,
@@ -43,8 +45,6 @@ export type {
   StoreType,
   ChangeType,
   EntityType,
-  EntityIndexingPolicy,
-  IndexingPolicy,
   QueryType,
   QueryRoutingDecision,
   HealthStatus,
@@ -179,32 +179,13 @@ import type { UnifiedUserContext, ContextSummary, SemanticUserContext } from './
 export {
   IntelligentDataLoader,
   getIntelligentLoader,
-  cleanupLoader,
   cleanupAllLoaders,
   DOMAIN_CONFIG,
 } from './intelligent-loader.js';
 export type { DataDomain, LoaderStats } from './intelligent-loader.js';
 
-// Re-export fast session initialization
-export {
-  fastSessionStart,
-  fastSessionEnd,
-  loadUserProfileFast,
-  waitForBackgroundTasks,
-} from './fast-session-init.js';
-export type { FastSessionResult, SessionEndResult } from './fast-session-init.js';
-
-// Re-export profile pruning
-export {
-  pruneProfile,
-  pruneAllProfiles,
-  pruneProfileOnSessionEnd,
-  DEFAULT_PRUNING_CONFIG,
-} from './profile-pruning.js';
-export type { PruningConfig, PruningResult } from './profile-pruning.js';
-
 // Re-export name sync utility (fixes name in memories → profile)
-export { syncNameFromMemories, fixUserName } from './name-sync.js';
+export { fixUserName } from './name-sync.js';
 
 // Re-export memory cache manager
 export {
@@ -212,7 +193,6 @@ export {
   registerCache,
   getCache,
   unregisterCache,
-  startCacheCleanup,
   stopCacheCleanup,
   clearAllCaches,
   getAllCacheStats,

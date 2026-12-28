@@ -101,7 +101,7 @@ const procrastinationRootCauseDef: ToolDefinition = {
         whatYouDoInstead: z.string().optional().describe('What do you do instead'),
       }),
       execute: async ({ task, howLong, whatYouDoInstead }) => {
-        log.info({ agentId: ctx.agentId, task }, 'Exploring procrastination root cause');
+        log.info({ agentId: ctx.agentId, taskLen: task.length }, 'Exploring procrastination cause');
 
         let response = '';
 
@@ -172,7 +172,7 @@ const getStartedDef: ToolDefinition = {
         energyLevel: z.enum(['low', 'medium', 'high']).optional(),
       }),
       execute: async ({ task, timeAvailable, energyLevel }) => {
-        log.info({ agentId: ctx.agentId, task }, 'Helping get started');
+        log.info({ agentId: ctx.agentId, taskLen: task.length }, 'Helping get started');
 
         let response = '';
 
@@ -273,7 +273,7 @@ const breakDownTaskDef: ToolDefinition = {
         deadline: z.string().optional().describe('When is it due'),
       }),
       execute: async ({ task, deadline }) => {
-        log.info({ agentId: ctx.agentId, task }, 'Breaking down task');
+        log.info({ agentId: ctx.agentId, taskLen: task.length }, 'Breaking down task');
 
         let response = '';
 
@@ -640,7 +640,7 @@ const flagProcrastinationPatternForMayaDef: ToolDefinition = {
       execute: async ({ pattern, triggerTask, emotionalRoot }) => {
         const log = getLogger();
         log.info(
-          { agentId: ctx.agentId, pattern, triggerTask },
+          { agentId: ctx.agentId, patLen: pattern.length, trigLen: triggerTask?.length },
           'Flagging procrastination for Maya'
         );
 
@@ -696,7 +696,7 @@ const requestAlexProductivitySupportDef: ToolDefinition = {
       }),
       execute: async ({ task, blockers, deadline }) => {
         const log = getLogger();
-        log.info({ agentId: ctx.agentId, task, deadline }, 'Requesting Alex productivity support');
+        log.info({ agentId: ctx.agentId, tLen: task.length, dlLen: deadline?.length }, 'Alex help');
 
         try {
           let content = `Needs productivity support for: "${task}" | Blockers: ${blockers}`;

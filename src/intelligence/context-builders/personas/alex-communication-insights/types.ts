@@ -4,10 +4,7 @@
  * @module intelligence/context-builders/personas/alex-communication-insights/types
  */
 
-import type {
-  MilestoneConflict,
-  TimeWindow,
-} from '../../../../services/superhuman/milestone-calendar-coordinator.js';
+import type { MilestoneConflict, TimeWindow } from '../../../../services/superhuman/index.js';
 
 export type { MilestoneConflict, TimeWindow };
 

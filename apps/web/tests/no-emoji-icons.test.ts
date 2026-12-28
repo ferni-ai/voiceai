@@ -30,7 +30,6 @@ const ALLOWANCES: Record<string, { count: number; reason: string }> = {
     count: 23,
     reason: 'legacy Firestore glyph -> icon name lookup keys; matched, never rendered',
   },
-  'dev-panel.ui.ts': { count: 23, reason: DEV_ONLY },
   'insights-debug-panel.ui.ts': { count: 4, reason: DEV_ONLY },
   'routing-stats.ui.ts': { count: 9, reason: DEV_ONLY },
   'visualizations/builders/micro-trend.ts': {
@@ -45,7 +44,10 @@ const ALLOWANCES: Record<string, { count: number; reason: string }> = {
 
 /** Server data the web client renders; their `icon:` fields must be names. */
 const SERVER_UI_DATA = [
-  'src/services/workflows/templates/template-library.ts',
+  'src/services/workflows/templates/daily-routine-templates.ts',
+  'src/services/workflows/templates/home-and-life-templates.ts',
+  'src/services/workflows/templates/mindfulness-templates.ts',
+  'src/services/workflows/templates/event-and-location-templates.ts',
   'src/services/workflows/workflow-engine.ts',
   'src/tools/domains/routines/index.ts',
   'src/services/games/game-insights.ts',

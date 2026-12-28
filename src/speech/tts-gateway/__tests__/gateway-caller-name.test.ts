@@ -59,6 +59,6 @@ describe('gateway TTS node: the caller name', () => {
 
   it('reaches the opening rewrite from the session context', async () => {
     expect(await sent('off')).toEqual(['Seth, good to hear your voice. ']);
-    expect(await sent('on')).toEqual(['Seth. ', 'Good to hear your voice. ']);
+    expect(await sent('on')).toEqual(['Seth. Good to hear your voice. ']);
   });
 });

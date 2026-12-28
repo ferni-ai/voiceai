@@ -155,7 +155,7 @@ function injectStyles(): void {
       font-weight: 600;
       letter-spacing: 0.1em;
       text-transform: uppercase;
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
       margin-bottom: var(--space-1, 0.25rem);
     }
 
@@ -241,7 +241,7 @@ function injectStyles(): void {
     }
 
     .sm-channel.selected .sm-channel-icon {
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
     }
 
     .sm-channel-label {
@@ -251,7 +251,7 @@ function injectStyles(): void {
     }
 
     .sm-channel.selected .sm-channel-label {
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
       font-weight: 600;
     }
 
@@ -349,7 +349,7 @@ function injectStyles(): void {
       margin: 0 auto var(--space-4, 1rem);
       border-radius: var(--radius-full, 50%);
       background: var(--persona-tint, rgba(74, 103, 65, 0.1));
-      color: var(--persona-primary, #4a6741);
+      color: var(--color-accent-text);
       display: flex;
       align-items: center;
       justify-content: center;

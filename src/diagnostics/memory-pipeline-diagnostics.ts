@@ -222,7 +222,7 @@ export function diagnosticSmallDetailExtracted(
   }
 
   log.debug(
-    { sessionId, detailType: detail.type, value: detail.value },
+    { sessionId, detailType: detail.type, valueLength: detail.value.length }, // never the value
     '🔬 [DIAG] Small detail extracted'
   );
 }

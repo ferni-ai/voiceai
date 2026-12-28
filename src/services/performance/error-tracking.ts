@@ -39,8 +39,16 @@ interface SentryLike {
   setTag: (key: string, value: string) => void;
   setContext: (name: string, context: Record<string, unknown> | null) => void;
   addBreadcrumb: (breadcrumb: Record<string, unknown>) => void;
-  startTransaction: (options: Record<string, unknown>) => Transaction;
-  configureScope: (callback: (scope: Scope) => void) => void;
+  startInactiveSpan?: (options: { name: string; op?: string }) => SentryV8Span | undefined;
+  withScope?: (callback: (scope: Scope) => void) => void;
+  // Legacy Sentry v7 fallbacks for older mocks/SDKs
+  startTransaction?: (options: Record<string, unknown>) => Transaction;
+  configureScope?: (callback: (scope: Scope) => void) => void;
+}
+
+interface SentryV8Span {
+  end: () => void;
+  setStatus?: (status: { code: number; message?: string }) => void;
 }
 
 interface Transaction {
@@ -204,23 +212,54 @@ class ErrorTrackingService {
   }
 
   /**
-   * Start a performance transaction
+   * Start a performance transaction / span (Sentry v8-v11 compatible)
    */
   startTransaction(name: string, op: string): Transaction | null {
     if (!this.sentry) return null;
 
-    return this.sentry.startTransaction({
-      name,
-      op,
-    });
+    if (typeof this.sentry.startInactiveSpan === 'function') {
+      const span = this.sentry.startInactiveSpan({ name, op });
+      if (!span) return null;
+      return {
+        finish: () => span.end(),
+        setStatus: (status: string) => {
+          span.setStatus?.({ code: status === 'ok' ? 1 : 2, message: status });
+        },
+        startChild: (options: Record<string, unknown>) => {
+          const child = this.sentry?.startInactiveSpan?.({
+            name: String(options.description ?? options.name ?? 'child'),
+            op: typeof options.op === 'string' ? options.op : undefined,
+          });
+          return {
+            finish: () => child?.end(),
+            setStatus: (status: string) => {
+              child?.setStatus?.({ code: status === 'ok' ? 1 : 2, message: status });
+            },
+          };
+        },
+      };
+    }
+
+    if (typeof this.sentry.startTransaction === 'function') {
+      return this.sentry.startTransaction({
+        name,
+        op,
+      });
+    }
+
+    return null;
   }
 
   /**
-   * Configure scope for a specific operation
+   * Configure scope for a specific operation (Sentry v8-v11 compatible)
    */
   withScope(callback: (scope: Scope) => void): void {
     if (!this.sentry) return;
-    this.sentry.configureScope(callback);
+    if (typeof this.sentry.withScope === 'function') {
+      this.sentry.withScope(callback);
+    } else if (typeof this.sentry.configureScope === 'function') {
+      this.sentry.configureScope(callback);
+    }
   }
 
   /**

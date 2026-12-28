@@ -121,8 +121,8 @@ test.describe('Theme Toggle UI', () => {
 
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'zen');
     const bodyBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-    expect(bodyBg).toBe('rgb(250, 250, 249)');
-    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#fafaf9');
+    expect(bodyBg).toBe('rgb(250, 248, 245)');
+    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#faf8f5');
   });
 
   test('follows the system dark theme on a first visit', async ({ page }) => {
@@ -171,11 +171,11 @@ test.describe('Theme Toggle UI', () => {
     await zen.click();
     await expect
       .poll(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor))
-      .toBe('rgb(250, 250, 249)');
+      .toBe('rgb(250, 248, 245)');
     const light = await readSurface(page);
     expect(light.theme).toBe('zen');
-    expect(light.bodyBg).toBe('rgb(250, 250, 249)');
-    expect(light.chrome).toBe('#fafaf9');
+    expect(light.bodyBg).toBe('rgb(250, 248, 245)');
+    expect(light.chrome).toBe('#faf8f5');
     expect(light.stored).toBe('zen');
     expect(light.titleContrast).toBeGreaterThan(7);
 
@@ -183,7 +183,7 @@ test.describe('Theme Toggle UI', () => {
     await expect(page.locator('.settings-trigger')).toBeVisible({ timeout: 30000 });
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'zen');
     const afterReload = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-    expect(afterReload).toBe('rgb(250, 250, 249)');
+    expect(afterReload).toBe('rgb(250, 248, 245)');
     expect(await page.evaluate(() => localStorage.getItem('voiceai-theme'))).toBe('zen');
   });
 

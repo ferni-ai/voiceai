@@ -70,7 +70,7 @@ class VoiceManager: ObservableObject {
     }
 
     var tokenServer: String {
-        useCloudMode ? "https://app.ferni.ai" : "http://localhost:3001"
+        useCloudMode ? NativeLiveKitSession.cloudTokenServerURL : NativeLiveKitSession.localTokenServerURL
     }
 
     // MARK: - Session Management

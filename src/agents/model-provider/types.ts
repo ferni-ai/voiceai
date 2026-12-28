@@ -23,7 +23,8 @@ export type ModelProviderId =
   | 'cartesia-cascade'
   | 'gemini-native-audio'
   | 'openai-realtime'
-  | 'gemini-live';
+  | 'gemini-live'
+  | 'persona-plex';
 
 // ============================================================================
 // PROMPT CONFIGURATION
@@ -163,8 +164,8 @@ export const TEMPERATURE_DEFAULTS = {
  * @returns Appropriate temperature for the context
  */
 export function getContextualTemperature(
-  expectsToolCall: boolean = false,
-  isRetry: boolean = false,
+  expectsToolCall = false,
+  isRetry = false,
   baseTemperature: number = TEMPERATURE_DEFAULTS.CONVERSATION
 ): number {
   if (isRetry) {

@@ -5,7 +5,8 @@
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
-import { createRelationalMemory, clearUserData, type IRelationalMemory } from '../index.js';
+import type { IRelationalMemory } from '../../../memory/knowledge-graph/types.js';
+import { createRelationalMemory, clearUserData } from '../index.js';
 
 describe('RelationalMemory', () => {
   let relMem: IRelationalMemory;

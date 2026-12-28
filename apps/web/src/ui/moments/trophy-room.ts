@@ -225,7 +225,7 @@ class TrophyRoom {
         const iconSvg = isLocked
           ? getIcon('lock', 24)
           : getIcon(definition.icon as keyof typeof MOMENT_ICONS, 32);
-        const badgeName = isLocked ? '???' : t((definition as any).nameKey);
+        const badgeName = isLocked ? '???' : t((definition as { nameKey?: string }).nameKey ?? definition.id);
 
         return `
           <div
@@ -298,9 +298,9 @@ class TrophyRoom {
     this.detailModal.className = 'trophy-room__detail';
     this.detailModal.setAttribute('role', 'dialog');
     this.detailModal.setAttribute('aria-modal', 'true');
-    const defAny = definition as any;
-    const badgeName = defAny.nameKey ? t(defAny.nameKey) : badge.name;
-    const badgeDesc = defAny.descriptionKey ? t(defAny.descriptionKey) : badge.description;
+    const defKeys = definition as { nameKey?: string; descriptionKey?: string };
+    const badgeName = defKeys.nameKey ? t(defKeys.nameKey) : badge.name;
+    const badgeDesc = defKeys.descriptionKey ? t(defKeys.descriptionKey) : badge.description;
     this.detailModal.setAttribute('aria-label', badgeName);
 
     this.detailModal.innerHTML = `
@@ -623,7 +623,7 @@ const TROPHY_ROOM_STYLES = `
   font-weight: 600;
   letter-spacing: 0.15em;
   text-transform: uppercase;
-  color: var(--persona-primary, #4a6741);
+  color: var(--color-accent-text);
   margin-bottom: var(--space-2, 8px);
 }
 
@@ -722,7 +722,7 @@ const TROPHY_ROOM_STYLES = `
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--persona-primary, #4a6741);
+  color: var(--color-accent-text);
 }
 
 .trophy-room__badge-icon svg {
@@ -831,7 +831,7 @@ const TROPHY_ROOM_STYLES = `
   align-items: center;
   justify-content: center;
   margin-bottom: var(--space-4, 16px);
-  color: var(--persona-primary, #4a6741);
+  color: var(--color-accent-text);
 }
 
 .trophy-room__detail-icon svg {
@@ -868,7 +868,7 @@ const TROPHY_ROOM_STYLES = `
   display: block;
   font-style: normal;
   font-weight: 600;
-  color: var(--persona-primary, #4a6741);
+  color: var(--color-accent-text);
   margin-top: var(--space-2, 8px);
 }
 

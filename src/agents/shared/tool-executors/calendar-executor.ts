@@ -8,12 +8,12 @@
  */
 
 import {
-  createEvent,
   getEventsForDay,
   getEventsForWeek,
   isConnected,
   isTimeSlotAvailable,
 } from '../../../services/calendar/calendar-service.js';
+import { gatedCalendarCreate } from '../../../services/actions/index.js';
 import { describeFerniList } from '../../../services/calendar/ferni-list.js';
 import {
   NOT_CONNECTED_READ,
@@ -156,7 +156,7 @@ async function execute(
         // Build end date
         const endDate = new Date(startDate.getTime() + durationMinutes * 60 * 1000);
 
-        const event = await createEvent(ctx.userId, {
+        const event = await gatedCalendarCreate(ctx.userId, {
           title,
           startTime: startDate,
           endTime: endDate,

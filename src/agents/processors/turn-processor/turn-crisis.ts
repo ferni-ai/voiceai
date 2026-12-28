@@ -78,7 +78,7 @@ import {
 } from '../../safety/crisis-guard.js';
 import { toGuardVoiceEmotion, type ProsodyEmotionLike } from '../../safety/crisis-shadow.js';
 import type { CrisisDetection } from '../types.js';
-import { noteCrisisTurnRead } from '../../../utils/crisis-memory-hold.js';
+import { markCrisisConfirmed, noteCrisisTurnRead } from '../../../utils/crisis-memory-hold.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'TurnCrisis' });
@@ -124,7 +124,9 @@ type Settled = { crisis: CrisisDetectionResult; soft: boolean; guidance?: string
 
 /**
  * CRISIS_CONFIRMED_CALL_RISK: a classifier-escalated turn, after the after-check read for a
- * later lone read on a call nothing confirmed (crisis-confirmed-risk.ts).
+ * later lone read on a call nothing confirmed (crisis-confirmed-risk.ts). A classifier crisis
+ * that stands, or steps down to crisis guidance, confirms the call, as the reply gate's stood
+ * escalation does (crisis-gate.ts): post-call memory stays held (crisis-memory-hold.ts).
  */
 async function afterCheckSettled(
   crisis: CrisisDetectionResult,
@@ -132,9 +134,11 @@ async function afterCheckSettled(
 ): Promise<Settled> {
   const read = { ...lone, source: 'pipeline' as const };
   const eased = crisis === lone.detection ? null : await afterCheckLoneRead(read);
-  if (!eased) return { crisis, soft: false };
-  if (eased.crisis) return { crisis: eased.crisis, soft: false };
-  return { crisis: lone.detection, soft: true, guidance: eased.guidance };
+  if (eased && !eased.crisis) {
+    return { crisis: lone.detection, soft: true, guidance: eased.guidance };
+  }
+  if (crisis !== lone.detection) markCrisisConfirmed(lone.call);
+  return { crisis: eased?.crisis ?? crisis, soft: false };
 }
 
 /**

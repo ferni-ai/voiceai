@@ -73,8 +73,10 @@ struct SettingsView: View {
                 Toggle("Global Hotkey (⌘⇧F)", isOn: $globalHotkeyEnabled)
                     .help("Enable Cmd+Shift+F to toggle voice from anywhere")
 
-                Toggle("Help Me Hotkey (⌘⇧H)", isOn: $helpMeHotkeyEnabled)
-                    .help("Enable Cmd+Shift+H to get help with selected text")
+                if HelpMeFeature.isWired {
+                    Toggle("Help Me Hotkey (⌘⇧H)", isOn: $helpMeHotkeyEnabled)
+                        .help("Enable Cmd+Shift+H to get help with selected text")
+                }
 
                 Toggle("Show Notifications", isOn: $showNotifications)
                     .help("Show system notifications for connection events")
@@ -254,8 +256,10 @@ struct SettingsView: View {
 
                 // Features Section
                 Section {
-                    Toggle("Help Me With This (⌘⇧H)", isOn: $helpMeHotkeyEnabled)
-                        .help("Press Cmd+Shift+H to get help with selected text")
+                    if HelpMeFeature.isWired {
+                        Toggle("Help Me With This (⌘⇧H)", isOn: $helpMeHotkeyEnabled)
+                            .help("Press Cmd+Shift+H to get help with selected text")
+                    }
 
                     Toggle("Send Context to Agent", isOn: $sendContextToAgent)
                         .help("Share app context, calendar, and focus mode with the AI")
@@ -391,7 +395,7 @@ struct SettingsView: View {
                 
                 if !voiceManager.useCloudMode {
                     LabeledContent("Local Server") {
-                        Text("http://localhost:3001")
+                        Text(NativeLiveKitSession.localTokenServerURL)
                             .font(.system(.body, design: .monospaced))
                             .foregroundColor(.secondary)
                     }

@@ -19,6 +19,13 @@
  */
 import { llm } from '@livekit/agents';
 import { flagOn, type Env } from '../../config/env-flag.js';
+import {
+  getDeliveredBoundaryLedger,
+  PROVENANCE_SPAN_EXTRA,
+  taste2BoundaryTruncationOn,
+  type DeliveredTruncationResult,
+  type ProvenanceSpan,
+} from '../../speech/turn-taking/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { stripSSML } from '../../utils/text-utils.js';
 
@@ -105,18 +112,80 @@ function committedReply(items: readonly llm.ChatItem[]): llm.ChatMessage | undef
   return replies.length > 0 ? replies[replies.length - 1] : undefined;
 }
 
+function createAssistantHistoryMessage(opts: {
+  id?: string;
+  content: string;
+  createdAt: number;
+  interrupted?: boolean;
+  extra: Record<string, unknown>;
+}): llm.ChatMessage {
+  return llm.ChatMessage.create({
+    ...(opts.id ? { id: opts.id } : {}),
+    role: 'assistant',
+    content: opts.content,
+    ...(opts.interrupted !== undefined ? { interrupted: opts.interrupted } : {}),
+    createdAt: opts.createdAt,
+    extra: opts.extra,
+  });
+}
+
+function truncateCanonicalHistory(
+  session: CutSession,
+  committed: llm.ChatMessage | undefined,
+  createdAt: number,
+  result: DeliveredTruncationResult,
+  sessionId: string
+): void {
+  const span: ProvenanceSpan = result.provenanceSpan;
+  try {
+    const agent = session.currentAgent;
+    const copied = agent.chatCtx.copy();
+    const items = [...copied.items];
+    const extra = { ...(committed?.extra ?? {}), [PROVENANCE_SPAN_EXTRA]: span };
+    const replacement = createAssistantHistoryMessage({
+      id: committed?.id,
+      content: result.deliveredText,
+      interrupted: true,
+      createdAt: committed ? committed.createdAt : createdAt,
+      extra,
+    });
+    const idx = committed ? items.findIndex((item) => item.id === committed.id) : -1;
+    if (idx >= 0) {
+      items[idx] = replacement;
+    } else if (result.deliveredText.length > 0) {
+      items.push(replacement);
+    }
+    void agent.updateChatCtx(new llm.ChatContext(items)).catch((error: unknown) => {
+      log.warn({ sessionId, error: String(error) }, 'TASTE2 truncation not written to chat');
+    });
+  } catch (error) {
+    log.warn({ sessionId, error: String(error) }, 'TASTE2 truncation not written to chat');
+  }
+}
+
 function onSpeechDone(
   session: CutSession,
   state: CutState,
   handle: Handle,
   createdAt: number,
-  sessionId: string
+  sessionId: string,
+  opts: { cutHistoryOn: boolean; taste2On: boolean }
 ): void {
   const generated = state.pending;
-  if (!generated || generated.atMs < createdAt) return; // no text of this speech reached the TTS
-  state.pending = undefined;
+  if (generated && generated.atMs >= createdAt) state.pending = undefined;
   if (!handle.interrupted) return;
   const committed = committedReply(handle.chatItems);
+  if (opts.taste2On) {
+    const ledger = getDeliveredBoundaryLedger(session);
+    const replyId = ledger?.latestReplyId();
+    const truncated = replyId ? ledger?.truncateAtPlayback(replyId) : undefined;
+    if (truncated) {
+      truncateCanonicalHistory(session, committed, createdAt, truncated, sessionId);
+      if (!opts.cutHistoryOn) return;
+    }
+  }
+  if (!opts.cutHistoryOn) return;
+  if (!generated || generated.atMs < createdAt) return; // no text of this speech reached the TTS
   const heard = committed?.textContent ?? '';
   const content = unheardPart(generated.text, heard);
   if (!content) return;
@@ -127,7 +196,7 @@ function onSpeechDone(
     // Where LiveKit would have put it: at the reply's start, or right after the heard part.
     const at = committed ? committed.createdAt + 1 : createdAt;
     const extra = { [CUT_REPLY_EXTRA]: true };
-    ctx.insert(llm.ChatMessage.create({ role: 'assistant', content, createdAt: at, extra }));
+    ctx.insert(createAssistantHistoryMessage({ content, createdAt: at, extra }));
     void agent.updateChatCtx(ctx).catch((error: unknown) => {
       log.warn({ sessionId, error: String(error) }, 'cut reply not added to the chat');
     });
@@ -142,19 +211,23 @@ function onSpeechDone(
   log.info({ sessionId, ...words }, 'CUT_REPLY_IN_HISTORY');
 }
 
-/** CUT_REPLY_IN_HISTORY=on: keep cut replies in this session's chat. Returns the detach. */
+/** CUT_REPLY_IN_HISTORY=on or TASTE2_BOUNDARY_TRUNCATION=on: attach cut-reply handling. */
 export function attachCutReplyHistory(
   session: CutSession,
   opts: { sessionId: string },
   env: Env = process.env
 ): () => void {
-  if (!flagOn('CUT_REPLY_IN_HISTORY', env)) return () => {};
+  const cutHistoryOn = flagOn('CUT_REPLY_IN_HISTORY', env);
+  const taste2On = taste2BoundaryTruncationOn(env);
+  if (!cutHistoryOn && !taste2On) return () => {};
   const state: CutState = {};
   states.set(session, state);
   const onSpeech = (ev: { speechHandle?: Handle; createdAt?: number }): void => {
     const handle = ev.speechHandle;
     const createdAt = ev.createdAt ?? Date.now();
-    handle?.addDoneCallback(() => onSpeechDone(session, state, handle, createdAt, opts.sessionId));
+    handle?.addDoneCallback(() =>
+      onSpeechDone(session, state, handle, createdAt, opts.sessionId, { cutHistoryOn, taste2On })
+    );
   };
   session.on('speech_created', onSpeech);
   return () => {

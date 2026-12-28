@@ -1,6 +1,6 @@
 # Outreach Worker Dockerfile
 # Processes outreach triggers from Pub/Sub; runs as the Cloud Run Job
-# "outreach-worker" (cloudbuild-outreach.yaml).
+# "outreach-worker".
 #
 # Runs the TypeScript entrypoint with tsx, the same way Dockerfile.worker does.
 # It used to esbuild-bundle the worker, but the bundle can't load: esbuild
@@ -8,11 +8,14 @@
 # reserved word") and trips on native .node binaries. It also installed with
 # npm, which can't resolve this pnpm workspace's workspace:* dependencies.
 
-FROM node:22-slim
+FROM node:22-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
 
+ENV COREPACK_HOME=/usr/local/share/corepack
 RUN apt-get update && apt-get install -y --no-install-recommends git \
     && rm -rf /var/lib/apt/lists/* \
-    && corepack enable && corepack prepare pnpm@10.29.3 --activate
+    && mkdir -p "$COREPACK_HOME" \
+    && corepack enable && corepack prepare pnpm@10.29.3 --activate \
+    && chmod -R a+rX "$COREPACK_HOME"
 
 WORKDIR /app
 
@@ -42,5 +45,8 @@ RUN pnpm exec tsx src/config/generated-lists.ts
 ENV NODE_ENV=production
 ENV GOOGLE_CLOUD_PROJECT=johnb-2025
 ENV PUBSUB_ENABLED=true
+
+RUN chown -R node:node /app
+USER node
 
 CMD ["pnpm", "exec", "tsx", "src/workers/outreach-worker.ts"]

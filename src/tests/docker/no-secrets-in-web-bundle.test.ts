@@ -1,8 +1,9 @@
 /**
  * Everything Vite exposes as VITE_* is compiled into public JavaScript. This
  * guard keeps credential-shaped VITE_* names to the ones that are public by
- * design, so a server secret (like the admin API key that cloudbuild-ui.yaml
- * once passed as VITE_ADMIN_API_KEY) cannot be baked into the bundle again.
+ * design, so a server secret (like the admin API key that the retired UI Cloud
+ * Build config once passed as VITE_ADMIN_API_KEY) cannot be baked into the
+ * bundle again.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -59,7 +60,6 @@ const webSource = filesUnder(
 );
 const buildConfigs = [
   ...filesUnder(join(ROOT, 'docker'), (p) => /Dockerfile/.test(p)),
-  ...filesUnder(join(ROOT, 'infra/docker'), (p) => /Dockerfile/.test(p)),
   ...readdirSync(ROOT)
     .filter((n) => /^cloudbuild.*\.ya?ml$/.test(n))
     .map((n) => join(ROOT, n)),
@@ -70,7 +70,7 @@ describe('no server secret in the web bundle', () => {
   it('scans real files', () => {
     expect(webSource.length).toBeGreaterThan(100);
     expect(buildConfigs.some((p) => p.endsWith('docker/Dockerfile.ui'))).toBe(true);
-    expect(buildConfigs.some((p) => p.endsWith('cloudbuild-ui.yaml'))).toBe(true);
+    expect(buildConfigs.some((p) => p.endsWith('cloudbuild-async.yaml'))).toBe(true);
   });
 
   it('the web app reads no credential-shaped VITE_* value that is not public by design', () => {

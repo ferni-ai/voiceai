@@ -57,6 +57,28 @@ struct HomeView: View {
                             if call.phase == .idle, let note = model.homeLine.current?.note {
                                 NoteCard(note: note) { model.talk(aboutNote: note) }
                             }
+                            if HomeCardsVisibility.shouldShow(
+                                flagEnabled: model.homeCardsEnabled,
+                                memoryLockEnabled: model.memoryLock.isEnabled,
+                                inCall: inCall,
+                                hadCrisis: CrisisMarker.latestCallHadCrisis
+                            ) {
+                                if let reports = model.onIt.ownerReports {
+                                    DoneReportsCardView(summary: reports)
+                                }
+                                if let keepsakes = model.keepsakes.payload {
+                                    KeepsakeArtifactsView(payload: keepsakes)
+                                }
+                            }
+                            if ClosedLoopsVisibility.shouldShow(
+                                memoryLockEnabled: model.memoryLock.isEnabled,
+                                inCall: inCall,
+                                hadCrisis: CrisisMarker.latestCallHadCrisis,
+                                hasActiveCapabilities: model.closedLoops.hasActiveCapabilities,
+                                hasContent: model.closedLoops.hasContent
+                            ) {
+                                ClosedLoopsCardView(store: model.closedLoops)
+                            }
                             if let prompt = SignInPrompt.shown(model.account.state) {
                                 SignInPromptView(prompt: prompt) { model.isSigningIn = true }
                             }

@@ -12,7 +12,7 @@
  */
 
 import type { VoiceEmotionResult } from '../../../speech/audio-prosody.js';
-import type { VoiceEmotion } from '../../../speech/audio-prosody/types.js';
+import type { VoiceEmotion } from '../../../speech/audio-prosody/index.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'EmotionAdaptiveTiming' });
@@ -39,13 +39,7 @@ export interface TimingAdjustment {
 // EMOTION → TIMING MAPPINGS
 // ============================================================================
 
-type EmotionCategory =
-  | 'distressed'
-  | 'happy'
-  | 'sad'
-  | 'contemplative'
-  | 'angry'
-  | 'neutral';
+type EmotionCategory = 'distressed' | 'happy' | 'sad' | 'contemplative' | 'angry' | 'neutral';
 
 const EMOTION_TO_CATEGORY: Record<VoiceEmotion, EmotionCategory> = {
   anxious: 'distressed',
@@ -106,12 +100,12 @@ const CATEGORY_TIMING: Record<EmotionCategory, TimingAdjustment> = {
 // ============================================================================
 
 const FILLER_PHRASES: Record<EmotionCategory, string[]> = {
-  distressed: ["I hear you", "I'm right here", "Take your time", "I'm listening"],
-  happy: ["Yes!", "Love that", "That's great", "Amazing"],
-  sad: ["Mm", "I understand", "I'm here", "Take your time"],
+  distressed: ['I hear you', "I'm right here", 'Take your time', "I'm listening"],
+  happy: ['Yes!', 'Love that', "That's great", 'Amazing'],
+  sad: ['Mm', 'I understand', "I'm here", 'Take your time'],
   contemplative: [], // Respect the silence
-  angry: ["I understand", "Let me help", "I hear you", "Okay"],
-  neutral: ["Mm-hmm", "Yeah", "Got it", "Sure"],
+  angry: ['I understand', 'Let me help', 'I hear you', 'Okay'],
+  neutral: ['Mm-hmm', 'Yeah', 'Got it', 'Sure'],
 };
 
 // ============================================================================

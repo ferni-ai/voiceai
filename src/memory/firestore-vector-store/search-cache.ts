@@ -16,8 +16,24 @@
 import { createHash } from 'crypto';
 import { getLogger } from '../../utils/safe-logger.js';
 import type { VectorSearchResult, VectorFilter } from '../vector-store-interface.js';
+import { cosineSimilarity } from '../domain/vector-similarity.js';
 
 const log = getLogger();
+
+/**
+ * Deterministic cache key for an embedding-only search (no query text).
+ *
+ * Replaces the constant `'[embedding]'` placeholder that caused every
+ * `searchByEmbedding` call for a user to exact-hit Turn 1's cached results
+ * and return an identical `topScore` on every turn of the call (#4845).
+ */
+export function embeddingCacheKey(embedding: readonly number[]): string {
+  const f32 = Float32Array.from(embedding);
+  const digest = createHash('sha256')
+    .update(Buffer.from(f32.buffer, f32.byteOffset, f32.byteLength))
+    .digest('hex');
+  return `[embedding:${digest}]`;
+}
 
 // ============================================================================
 // CONFIGURATION
@@ -122,26 +138,6 @@ export class VectorSearchCache {
   }
 
   /**
-   * Cosine similarity between two embeddings
-   */
-  private cosineSimilarity(a: number[], b: number[]): number {
-    if (a.length !== b.length) return 0;
-
-    let dotProduct = 0;
-    let normA = 0;
-    let normB = 0;
-
-    for (let i = 0; i < a.length; i++) {
-      dotProduct += a[i] * b[i];
-      normA += a[i] * a[i];
-      normB += b[i] * b[i];
-    }
-
-    if (normA === 0 || normB === 0) return 0;
-    return dotProduct / (Math.sqrt(normA) * Math.sqrt(normB));
-  }
-
-  /**
    * Find fuzzy match (semantically similar query)
    */
   private findFuzzyMatch(
@@ -171,7 +167,7 @@ export class VectorSearchCache {
       if (!filterMatch) continue;
 
       // Calculate similarity
-      const similarity = this.cosineSimilarity(queryEmbedding, embedding);
+      const similarity = cosineSimilarity(queryEmbedding, embedding);
       if (similarity >= this.config.fuzzyThreshold && similarity > bestSimilarity) {
         bestMatch = cached;
         bestSimilarity = similarity;

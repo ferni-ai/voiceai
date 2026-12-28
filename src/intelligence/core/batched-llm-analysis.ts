@@ -32,13 +32,11 @@ const log = createLogger({ module: 'BatchedLLMAnalysis' });
 // GEMINI CLIENT TYPE (minimal interface for what we use)
 // ============================================================================
 
-/** Minimal type for the Gemini client response we need */
+/** Minimal type for the @google/genai client response we need */
 interface GeminiGenerateResponse {
   text?: string;
-  response: {
-    usageMetadata?: {
-      totalTokenCount?: number;
-    };
+  usageMetadata?: {
+    totalTokenCount?: number;
   };
 }
 
@@ -368,7 +366,7 @@ class BatchedLLMAnalyzer {
         ...parsed,
         _meta: {
           durationMs: 0,
-          tokensUsed: response.response.usageMetadata?.totalTokenCount,
+          tokensUsed: response.usageMetadata?.totalTokenCount,
           cached: false,
         },
       };

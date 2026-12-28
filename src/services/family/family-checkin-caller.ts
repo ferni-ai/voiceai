@@ -106,18 +106,16 @@ export async function runFamilyCheckinJob(
           log.info(
             {
               scheduleId: schedule.id,
-              familyMember: schedule.familyMemberName,
               callId: callResult.callId,
             },
             '✅ Check-in call initiated'
           );
         } else {
           result.callsFailed++;
-          result.errors.push(`${schedule.familyMemberName}: ${callResult.error}`);
+          result.errors.push(`${schedule.id}: ${callResult.error}`);
           log.warn(
             {
               scheduleId: schedule.id,
-              familyMember: schedule.familyMemberName,
               error: callResult.error,
             },
             '❌ Check-in call failed'
@@ -125,7 +123,7 @@ export async function runFamilyCheckinJob(
         }
       } catch (error) {
         result.callsFailed++;
-        result.errors.push(`${schedule.familyMemberName}: ${String(error)}`);
+        result.errors.push(`${schedule.id}: ${String(error)}`);
         log.error(
           { scheduleId: schedule.id, error: String(error) },
           'Exception processing schedule'
@@ -228,11 +226,7 @@ interface InitiateOutboundCallParams {
   callId: string;
   schedule: FamilyCheckinSchedule;
   identity: Awaited<ReturnType<typeof getSponsoredIdentity>>;
-  context: Awaited<
-    ReturnType<
-      typeof import('../../intelligence/context-builders/family/family-wellbeing-context.js').buildFamilyCheckinContext
-    >
-  >;
+  context: { sponsorName: string };
   systemPrompt: string;
   openingLine: string;
 }
@@ -286,8 +280,7 @@ async function initiateViaLiveKitSip(
   const sponsorName = params.context.sponsorName; // the agent opens as "<sponsor>'s AI friend"
 
   try {
-    const { RoomServiceClient, SipClient, AgentDispatchClient } =
-      await import('livekit-server-sdk');
+    const { RoomServiceClient, AgentDispatchClient } = await import('livekit-server-sdk');
 
     const livekitUrl = process.env.LIVEKIT_URL!;
     const livekitApiKey = process.env.LIVEKIT_API_KEY!;
@@ -338,28 +331,34 @@ async function initiateViaLiveKitSip(
       metadata: JSON.stringify(signDispatch(dispatch)),
     });
 
-    // 3. Initiate the SIP call to the family member's phone
-    const sipClient = new SipClient(livekitUrl, livekitApiKey, livekitApiSecret);
-    // Normalize phone number to E.164
+    // 3. Initiate the SIP call to the family member's phone via ActionGate
     const cleanPhone = schedule.phoneNumber.replace(/\D/g, '');
     const e164Phone = cleanPhone.startsWith('1') ? `+${cleanPhone}` : `+1${cleanPhone}`;
 
-    const sipParticipant = await sipClient.createSipParticipant(sipTrunkId, e164Phone, roomName, {
-      participantIdentity: `phone_${callId}`,
-      participantName: schedule.familyMemberName,
-      playDialtone: false, // Agent should speak first
-      hidePhoneNumber: false,
-      ringingTimeout: 45, // the trunk default gave up before voicemail could answer
-      maxCallDuration: schedule.maxDurationMinutes * 60,
-    });
+    const { dialGatedSipParticipant } = await import('../gated-outbound.js');
+    const sipParticipant = await dialGatedSipParticipant(
+      {
+        livekitUrl,
+        livekitApiKey,
+        livekitApiSecret,
+        trunkId: sipTrunkId,
+        phone: e164Phone,
+        roomName,
+        userId: schedule.sponsorUserId,
+        options: {
+          participantIdentity: `phone_${callId}`,
+          participantName: schedule.familyMemberName,
+          playDialtone: false, // Agent should speak first
+          hidePhoneNumber: false,
+          ringingTimeout: 45, // the trunk default gave up before voicemail could answer
+          maxCallDuration: schedule.maxDurationMinutes * 60,
+        },
+      },
+      { toolId: 'scheduleFamilyCheckin' }
+    );
 
     log.info(
-      {
-        callId,
-        roomName,
-        sipParticipantId: sipParticipant.participantId,
-        familyMember: schedule.familyMemberName,
-      },
+      { callId, roomName, sipParticipantId: sipParticipant.participantId },
       '📞 Family check-in call initiated via LiveKit SIP'
     );
 
@@ -370,9 +369,7 @@ async function initiateViaLiveKitSip(
   }
 }
 
-/**
- * Initiate call via Twilio (fallback for TTS-only calls)
- */
+/** Initiate call via Twilio (fallback for TTS-only calls). */
 async function initiateViaTwilio(
   params: InitiateOutboundCallParams
 ): Promise<{ success: boolean; twilioSid?: string; error?: string }> {
@@ -395,45 +392,35 @@ async function initiateViaTwilio(
     const cleanPhone = schedule.phoneNumber.replace(/\D/g, '');
     const e164Phone = cleanPhone.startsWith('1') ? `+${cleanPhone}` : `+1${cleanPhone}`;
 
-    // Make the Twilio call
-    const response = await fetch(
-      `https://api.twilio.com/2010-04-01/Accounts/${twilioSid}/Calls.json`,
+    // Make the Twilio call via ActionGate
+    const { initiateGatedTwilioCall } = await import('../gated-outbound.js');
+    const callRes = await initiateGatedTwilioCall(
       {
-        method: 'POST',
-        headers: {
-          Authorization: `Basic ${Buffer.from(`${twilioSid}:${twilioToken}`).toString('base64')}`,
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        body: new URLSearchParams({
-          To: e164Phone,
-          From: twilioPhone,
-          Twiml: twiml,
+        to: e164Phone,
+        twiml,
+        credentials: { accountSid: twilioSid, authToken: twilioToken, phoneNumber: twilioPhone },
+        userId: schedule.sponsorUserId,
+        extraParams: {
           StatusCallback: `${webhookBaseUrl}/api/family-checkin/status/${callId}`,
           StatusCallbackEvent: ['initiated', 'ringing', 'answered', 'completed'].join(' '),
           MachineDetection: schedule.leaveVoicemailIfNoAnswer ? 'DetectMessageEnd' : 'Enable',
           MachineDetectionTimeout: '5',
           Timeout: '30',
-        }),
-      }
+        },
+      },
+      { toolId: 'scheduleFamilyCheckin' }
     );
 
-    if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`Twilio error: ${response.status} - ${errorText}`);
+    if (!callRes.ok) {
+      const msg = callRes.blocked
+        ? callRes.error || 'Blocked by ActionGate'
+        : `Twilio error: ${callRes.status} - ${callRes.error}`;
+      throw new Error(msg);
     }
 
-    const data = (await response.json()) as { sid: string };
+    log.info({ callId, twilioSid: callRes.sid }, '📞 Family check-in call initiated via Twilio');
 
-    log.info(
-      {
-        callId,
-        twilioSid: data.sid,
-        familyMember: schedule.familyMemberName,
-      },
-      '📞 Family check-in call initiated via Twilio'
-    );
-
-    return { success: true, twilioSid: data.sid };
+    return { success: true, twilioSid: callRes.sid };
   } catch (error) {
     log.error({ callId, error: String(error) }, 'Twilio call failed');
     return { success: false, error: String(error) };

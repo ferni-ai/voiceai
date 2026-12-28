@@ -108,6 +108,21 @@ describe('bindVerifiedIdentity', () => {
     expect(r.headers['x-firebase-uid']).toBe('admin-uid');
   });
 
+  it('binds an admin whose x-user-id names themself to their own id', async () => {
+    // app.ferni.ai sends X-User-Id with every call; an admin's People panel got 401s.
+    optionalAuthAsync.mockResolvedValue({ userId: 'admin-uid', isAdmin: true });
+    const r = req('/api/contacts', { authorization: 'Bearer t', 'x-user-id': 'admin-uid' });
+    await bindVerifiedIdentity(r, PROD);
+    expect(r.headers['x-firebase-uid']).toBe('admin-uid');
+  });
+
+  it('still binds no uid when an admin names another user in x-user-id', async () => {
+    optionalAuthAsync.mockResolvedValue({ userId: 'admin-uid', isAdmin: true });
+    const r = req('/api/contacts', { authorization: 'Bearer t', 'x-user-id': 'other-user' });
+    await bindVerifiedIdentity(r, PROD);
+    expect(r.headers['x-firebase-uid']).toBeUndefined();
+  });
+
   it('leaves the query alone outside production', async () => {
     const r = req('/api/export?userId=dev-user');
     await bindVerifiedIdentity(r, { NODE_ENV: 'development' });

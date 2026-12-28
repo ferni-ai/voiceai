@@ -28,7 +28,7 @@ const log = createLogger({ module: 'SummarizationWorker' });
 // ============================================================================
 
 export interface SummarizationJob {
-  type: 'conversation' | 'memory_consolidation' | 'topic_thread' | 'emotional_summary';
+  type: 'conversation' | 'memory_consolidation';
   userId: string;
   sessionId?: string;
   conversationId?: string;
@@ -203,14 +203,6 @@ export class SummarizationWorker extends LocalWorker {
 
         case 'memory_consolidation':
           result = await this.consolidateMemoriesAsync(job);
-          break;
-
-        case 'topic_thread':
-          result = await this.extractTopicThread(job);
-          break;
-
-        case 'emotional_summary':
-          result = await this.summarizeEmotionalJourney(job);
           break;
 
         default:
@@ -432,127 +424,6 @@ export class SummarizationWorker extends LocalWorker {
       return {
         jobId: job.jobId,
         summary: `Consolidation error: ${String(error)}`,
-        durationMs: Date.now() - startTime,
-      };
-    }
-  }
-
-  /**
-   * Sync wrapper for consolidateMemories (backwards compatible).
-   */
-  private consolidateMemories(job: SummarizationJob & { jobId: string }): SummarizationResult {
-    // Fire async consolidation and return immediately
-    void this.consolidateMemoriesAsync(job);
-
-    return {
-      jobId: job.jobId,
-      summary: 'Memory consolidation started (async)',
-      durationMs: 0,
-    };
-  }
-
-  /**
-   * Extract topic thread across conversations.
-   * Groups related topics and identifies patterns.
-   *
-   * NOTE: Full implementation requires integration with memory search.
-   */
-  private async extractTopicThread(
-    job: SummarizationJob & { jobId: string }
-  ): Promise<SummarizationResult> {
-    const startTime = Date.now();
-
-    try {
-      const { searchMemoriesByTopic } = await import('../memory/advanced-retrieval.js');
-
-      // Search memories by topic
-      const topicQuery = (job as { topic?: string }).topic ?? 'general discussion';
-      const memories = await searchMemoriesByTopic(job.userId, topicQuery);
-
-      // Extract unique topics by analyzing content patterns
-      const topics: string[] = [];
-
-      // Use keywords from retrieved memories to identify topics
-      for (const memory of memories.slice(0, 20)) {
-        // Simple topic extraction from content
-        const words = memory.item.content.toLowerCase().split(/\s+/);
-        const significantWords = words.filter((w) => w.length > 5);
-        for (const word of significantWords.slice(0, 3)) {
-          if (!topics.includes(word)) {
-            topics.push(word);
-          }
-        }
-      }
-
-      log.debug(
-        { userId: job.userId, topicsFound: topics.length },
-        'Topic thread extraction complete'
-      );
-
-      return {
-        jobId: job.jobId,
-        topics: topics.slice(0, 10),
-        durationMs: Date.now() - startTime,
-      };
-    } catch (error) {
-      log.warn({ userId: job.userId, error: String(error) }, 'Topic thread extraction failed');
-      return {
-        jobId: job.jobId,
-        topics: [],
-        durationMs: Date.now() - startTime,
-      };
-    }
-  }
-
-  /**
-   * Summarize emotional journey across sessions.
-   * Identifies emotional patterns and highlights.
-   *
-   * NOTE: Full implementation requires integration with memory search.
-   */
-  private async summarizeEmotionalJourney(
-    job: SummarizationJob & { jobId: string }
-  ): Promise<SummarizationResult> {
-    const startTime = Date.now();
-
-    try {
-      const { getConversationPrimingMemories } = await import('../memory/advanced-retrieval.js');
-
-      // Get recent memories for the user (personaId defaults to 'ferni')
-      const memories = getConversationPrimingMemories(job.userId, 'ferni');
-
-      // Filter by emotional weight as proxy for emotional significance
-      const emotionalMemories = memories.filter((m) => m.emotionalWeight > 0.5);
-
-      // Sort by emotional weight (highest first) and take top highlights
-      const sorted = emotionalMemories
-        .sort((a, b) => b.emotionalWeight - a.emotionalWeight)
-        .slice(0, 10);
-
-      const emotionalHighlights = sorted.map((m) => m.content.substring(0, 200));
-
-      log.debug(
-        {
-          userId: job.userId,
-          highlightsFound: emotionalHighlights.length,
-          memoriesSearched: memories.length,
-        },
-        'Emotional journey summarization complete'
-      );
-
-      return {
-        jobId: job.jobId,
-        emotionalHighlights,
-        durationMs: Date.now() - startTime,
-      };
-    } catch (error) {
-      log.warn(
-        { userId: job.userId, error: String(error) },
-        'Emotional journey summarization failed'
-      );
-      return {
-        jobId: job.jobId,
-        emotionalHighlights: [],
         durationMs: Date.now() - startTime,
       };
     }

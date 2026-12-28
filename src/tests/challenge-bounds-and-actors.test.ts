@@ -52,7 +52,6 @@ vi.mock('../api/auth-middleware.js', async (importOriginal) => {
 
 let api: ApiInstance;
 let musical: typeof import('../services/musical-you/index.js');
-let social: typeof import('../services/social/multiplayer-games.js');
 
 beforeEach(async () => {
   resetFakeFirestore(fake);
@@ -60,7 +59,6 @@ beforeEach(async () => {
   vi.stubEnv('K_SERVICE', 'api');
   api = await startInstance();
   musical = await import('../services/musical-you/index.js');
-  social = await import('../services/social/multiplayer-games.js');
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -72,14 +70,6 @@ const sendMusical = async (from: string, to: string) =>
     gameType: 'name-that-tune',
     challengerScore: 5,
   });
-const createSocial = async (from: string, to: string) =>
-  call(api.social, 'POST', '/api/social/challenges/create', from, {
-    type: 'score-beat',
-    gameType: 'name-that-tune',
-    challengerName: from,
-    challengeeId: to,
-    challengerScore: 5,
-  });
 const idOf = (body: Json) => (body.challenge as { id: string }).id;
 
 const statuses = (results: Array<{ status: number }>) => ({
@@ -88,13 +78,6 @@ const statuses = (results: Array<{ status: number }>) => ({
 });
 
 describe('caps hold under concurrency (one transaction per create)', () => {
-  it('social: 60 concurrent creates from one sender -> exactly 50 succeed, 10 get 429', async () => {
-    const results = await Promise.all(
-      Array.from({ length: 60 }, async (_, i) => createSocial('racer', `r${i}`))
-    );
-    expect(statuses(results)).toEqual({ ok: 50, limited: 10 });
-  });
-
   it('musical: 60 concurrent sends from one sender -> exactly 50 succeed, 10 get 429', async () => {
     const results = await Promise.all(
       Array.from({ length: 60 }, async (_, i) => sendMusical('racer', `r${i}`))
@@ -104,40 +87,34 @@ describe('caps hold under concurrency (one transaction per create)', () => {
 
   it("90 senders at once can't flood one victim: 50 land, the pending list stays bounded", async () => {
     const results = await Promise.all(
-      Array.from({ length: 90 }, async (_, i) => createSocial(`a${i}`, 'victim'))
+      Array.from({ length: 90 }, async (_, i) => sendMusical(`a${i}`, 'victim'))
     );
     expect(statuses(results)).toEqual({ ok: 50, limited: 40 });
-
-    fake.reads = 0;
-    const pending = await call(api.social, 'GET', '/api/social/challenges/pending', 'victim');
-    expect((pending.body.challenges as unknown[]).length).toBe(50);
-    expect(fake.reads).toBeLessThanOrEqual(100);
   });
 
   it('one sender gets one open challenge per recipient, however many they send at once', async () => {
-    const social30 = await Promise.all(
-      Array.from({ length: 30 }, async () => createSocial('griefer', 'victim'))
-    );
-    expect(statuses(social30)).toEqual({ ok: 1, limited: 29 });
     const musical30 = await Promise.all(
       Array.from({ length: 30 }, async () => sendMusical('griefer', 'victim'))
     );
     expect(statuses(musical30)).toEqual({ ok: 1, limited: 29 });
     // Others may still challenge the victim, and the griefer may challenge others.
-    expect((await createSocial('friend', 'victim')).status).toBe(200);
-    expect((await createSocial('griefer', 'someone-else')).status).toBe(200);
+    expect((await sendMusical('friend', 'victim')).status).toBe(200);
+    expect((await sendMusical('griefer', 'someone-else')).status).toBe(200);
   });
 
   it('answering frees the slot: a declined challenge lets the sender send again', async () => {
     const ids = [];
-    for (let i = 0; i < 50; i++) ids.push(idOf((await createSocial('full', `f${i}`)).body));
-    expect((await createSocial('full', 'one-more')).status).toBe(429);
+    for (let i = 0; i < 50; i++) ids.push(idOf((await sendMusical('full', `f${i}`)).body));
+    expect((await sendMusical('full', 'one-more')).status).toBe(429);
 
-    const declined = await call(api.social, 'POST', '/api/social/challenges/decline', 'f0', {
-      challengeId: ids[0],
-    });
+    const declined = await call(
+      api.musical,
+      'POST',
+      `/api/musical/challenge/${ids[0]}/decline`,
+      'f0'
+    );
     expect(declined.status).toBe(200);
-    expect((await createSocial('full', 'one-more')).status).toBe(200);
+    expect((await sendMusical('full', 'one-more')).status).toBe(200);
   });
 });
 
@@ -148,15 +125,10 @@ describe('bounds', () => {
     expect((await sendMusical('alice', 'carol')).status).toBe(200);
   });
 
-  it('social: the 51st open challenge from one sender is 429', async () => {
-    for (let i = 0; i < 50; i++) expect((await createSocial('spammer', `u${i}`)).status).toBe(200);
-    expect((await createSocial('spammer', 'u50')).status).toBe(429);
-  });
-
   it('creation is rate limited per caller (20 a minute)', async () => {
     limiter.real = true;
-    for (let i = 0; i < 20; i++) expect((await createSocial('burst', `v${i}`)).status).toBe(200);
-    expect((await createSocial('burst', 'v20')).status).toBe(429);
+    for (let i = 0; i < 20; i++) expect((await sendMusical('burst', `v${i}`)).status).toBe(200);
+    expect((await sendMusical('burst', 'v20')).status).toBe(429);
     expect((await sendMusical('burst2', 'x')).status).toBe(200);
   });
 
@@ -171,21 +143,11 @@ describe('bounds', () => {
         expiresAt: new Date(now + 86_400_000).toISOString(),
       };
       fake.docs.set(`musical_challenges/m${i}`, { ...base, id: `m${i}`, challengerScore: 1 });
-      fake.docs.set(`social_challenges/s${i}`, { ...base, id: `s${i}`, type: 'score-beat' });
     }
 
     fake.reads = 0;
     await call(api.musical, 'GET', '/api/musical/challenges', 'busy', {}, { userId: 'busy' });
     expect(fake.reads).toBeLessThanOrEqual(200);
-
-    fake.reads = 0;
-    await call(api.social, 'GET', '/api/social/challenges/pending', 'busy');
-    expect(fake.reads).toBeLessThanOrEqual(100);
-
-    fake.reads = 0;
-    const history = await call(api.social, 'GET', '/api/social/challenges/history', 'busy');
-    expect(fake.reads).toBeLessThanOrEqual(200);
-    expect((history.body.challenges as unknown[]).length).toBe(20);
   });
 });
 
@@ -218,50 +180,12 @@ describe('musical service binds answers to the challengee', () => {
   });
 });
 
-describe('social service binds answers to the challengee', () => {
-  it('refuses a non-challengee accepting, completing or declining', async () => {
-    const id = idOf((await createSocial('alice', 'carol')).body);
-    expect(await social.acceptChallenge(id, { userId: 'mallory' }, 'M')).toBeNull();
-    expect(await social.declineChallenge(id, { userId: 'mallory' })).toBe(false);
-
-    const accepted = await call(api.social, 'POST', '/api/social/challenges/accept', 'carol', {
-      challengeId: id,
-      challengeeName: 'Carol',
-    });
-    expect(accepted.status).toBe(200);
-    expect(await social.completeChallenge(id, { userId: 'mallory' }, 0)).toBeNull();
-    expect(await social.completeChallenge(id, { userId: 'alice' }, 0)).toBeNull();
-    expect((await social.getChallenge(id))?.status).toBe('accepted');
-
-    const done = await social.completeChallenge(id, { userId: 'carol' }, 9);
-    expect(done?.completedBy).toBe('carol');
-    expect(done?.acceptedBy).toBe('carol');
-  });
-});
-
 describe('expired challenges free their slots', () => {
   const DAY = 24 * 3600_000;
   const slotsOf = (collection: string, uid: string) =>
     fake.docs.get(`${collection}/${uid}`) as { sent: object; received: object };
   afterEach(() => {
     vi.useRealTimers();
-  });
-
-  it('social: answering an expired challenge marks it expired, frees both slots, allows a new one', async () => {
-    const first = idOf((await createSocial('sam', 'vic')).body);
-    expect((await createSocial('sam', 'vic')).status).toBe(429); // one open per pair
-
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(Date.now() + 8 * DAY); // challenges expire after 7 days
-    const late = await call(api.social, 'POST', '/api/social/challenges/accept', 'vic', {
-      challengeId: first,
-      challengeeName: 'Vic',
-    });
-    expect(late.status).toBe(404);
-    expect((await social.getChallenge(first))?.status).toBe('expired');
-    expect(slotsOf('social_open_challenge_slots', 'vic').received).toEqual({});
-    expect(slotsOf('social_open_challenge_slots', 'sam').sent).toEqual({});
-    expect((await createSocial('sam', 'vic')).status).toBe(200);
   });
 
   it('musical: completing an expired challenge is refused and marks it expired', async () => {

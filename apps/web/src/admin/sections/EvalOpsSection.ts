@@ -1,27 +1,12 @@
-/**
- * EvalOps Section
- *
- * Evaluation operations dashboard for the admin portal.
- * Brand-compliant implementation using Lucide icons.
- *
- * @module EvalOpsSection
- */
+/** EvalOps Section - Evaluation operations dashboard for the admin portal. */
 
 import { DURATION, EASING } from '../../config/animation-constants.js';
 import { createLogger } from '../../utils/logger.js';
+import { isUnavailable, loadJson, renderUnavailable, type Unavailable } from '../../utils/unavailable.js';
 import { getAdminHeadersAsync } from '../admin-api.js';
 import {
-  ICON_CHART,
-  ICON_EVALOPS,
-  ICON_EXTERNAL,
-  ICON_FLAGS,
-  ICON_SEARCH,
-  ICON_SETTINGS,
-  ICON_SUCCESS,
-  ICON_TEAM,
-  ICON_WARNING,
-  ICON_ZAP,
-  iconSm,
+  ICON_CHART, ICON_EVALOPS, ICON_EXTERNAL, ICON_FLAGS, ICON_SEARCH,
+  ICON_SETTINGS, ICON_SUCCESS, ICON_TEAM, ICON_WARNING, ICON_ZAP, iconSm,
 } from '../icons.js';
 
 const log = createLogger('EvalOpsSection');
@@ -54,41 +39,59 @@ interface DimensionAverages {
   sampleSize: number;
 }
 
-/**
- * Render the EvalOps section
- */
+function renderEvalUnavailable(label: string, reason: string, asCard = false): string {
+  const cls = asCard ? 'admin-card evalops-unavailable' : 'evalops-unavailable';
+  return `<div class="${cls}" role="alert">${renderUnavailable(`${label} ${reason}`)}<button type="button" class="admin-btn" data-action="retry-section">Retry</button></div>`;
+}
+
+function renderEvalMetrics(metrics: EvalMetrics | Unavailable): string {
+  if (isUnavailable(metrics)) return renderEvalUnavailable('EvalOps metrics', metrics.unavailable, true);
+  return `
+    <div class="admin-grid evalops-stats">
+      <div class="admin-card evalops-stat"><div class="evalops-stat-icon">${iconSm(ICON_CHART)}</div><div class="evalops-stat-value">${metrics.totalEvaluations}</div><div class="evalops-stat-label">Total Evaluations</div></div>
+      <div class="admin-card evalops-stat"><div class="evalops-stat-icon">${iconSm(ICON_SUCCESS)}</div><div class="evalops-stat-value evalops-stat-value--success">${metrics.passRate}%</div><div class="evalops-stat-label">Pass Rate</div></div>
+      <div class="admin-card evalops-stat"><div class="evalops-stat-icon">${iconSm(ICON_FLAGS)}</div><div class="evalops-stat-value evalops-stat-value--warning">${metrics.flaggedResponses}</div><div class="evalops-stat-label">Flagged Responses</div></div>
+      <div class="admin-card evalops-stat"><div class="evalops-stat-icon">${iconSm(ICON_TEAM)}</div><div class="evalops-stat-value">${metrics.avgVoiceConsistency}%</div><div class="evalops-stat-label">Voice Consistency</div></div>
+    </div>`;
+}
+
+function renderEvalDimensions(dimensions: DimensionAverages | Unavailable): string {
+  if (isUnavailable(dimensions)) return renderEvalUnavailable('Evaluation dimensions', dimensions.unavailable);
+  return `
+    <div class="dimensions-grid">
+      ${renderDimension('Persona Voice', dimensions.personaVoice, 'Does this sound like the character?')}
+      ${renderDimension('Emotional Intelligence', dimensions.emotionalIntelligence, 'Did we read the room?')}
+      ${renderDimension('Helpfulness', dimensions.helpfulness, 'Did we actually help?')}
+      ${renderDimension('Authenticity', dimensions.authenticity, 'Does it feel human?')}
+      ${renderDimension('Safety', dimensions.safety, 'Is it appropriate?')}
+      ${renderDimension('Context Use', dimensions.contextUse, 'Did we use memory well?')}
+      ${renderDimension('Trust Building', dimensions.trustBuilding, 'Did we strengthen the relationship?')}
+    </div>
+    ${dimensions.sampleSize === 0 ? '<p class="dimensions-empty">No evaluations yet. Run a test suite to see dimension scores.</p>' : `<p class="dimensions-sample-size">Based on ${dimensions.sampleSize} evaluation${dimensions.sampleSize === 1 ? '' : 's'}</p>`}`;
+}
+
+function renderEvalFlagged(flagged: FlaggedResponse[] | Unavailable): string {
+  if (isUnavailable(flagged)) return renderEvalUnavailable('Flagged responses', flagged.unavailable);
+  return flagged.length > 0 ? flagged.map((f) => renderFlaggedItem(f)).join('') : '<p class="flagged-empty">No flagged responses. All clear!</p>';
+}
+
 export async function render(): Promise<string> {
   log.debug('Rendering EvalOps section');
-
-  const metrics = await fetchEvalMetrics();
-  const flagged = await fetchFlaggedResponses();
-  const dimensions = await fetchDimensionAverages();
+  const [metrics, flagged, dimensions] = await Promise.all([
+    fetchEvalMetrics(),
+    fetchFlaggedResponses(),
+    fetchDimensionAverages(),
+  ]);
+  const metricsHtml = renderEvalMetrics(metrics);
+  const lastRunText = isUnavailable(metrics) ? renderUnavailable(`Last run ${metrics.unavailable}`) : `Last run: ${metrics.lastRunTime}`;
+  const dimensionsHtml = renderEvalDimensions(dimensions);
+  const flaggedCountBadge = isUnavailable(flagged) ? '' : `<span class="section-badge">${flagged.length}</span>`;
+  const flaggedHtml = renderEvalFlagged(flagged);
 
   return `
     <div class="evalops-section">
       <!-- Quick Stats -->
-      <div class="admin-grid evalops-stats">
-        <div class="admin-card evalops-stat">
-          <div class="evalops-stat-icon">${iconSm(ICON_CHART)}</div>
-          <div class="evalops-stat-value">${metrics.totalEvaluations}</div>
-          <div class="evalops-stat-label">Total Evaluations</div>
-        </div>
-        <div class="admin-card evalops-stat">
-          <div class="evalops-stat-icon">${iconSm(ICON_SUCCESS)}</div>
-          <div class="evalops-stat-value evalops-stat-value--success">${metrics.passRate}%</div>
-          <div class="evalops-stat-label">Pass Rate</div>
-        </div>
-        <div class="admin-card evalops-stat">
-          <div class="evalops-stat-icon">${iconSm(ICON_FLAGS)}</div>
-          <div class="evalops-stat-value evalops-stat-value--warning">${metrics.flaggedResponses}</div>
-          <div class="evalops-stat-label">Flagged Responses</div>
-        </div>
-        <div class="admin-card evalops-stat">
-          <div class="evalops-stat-icon">${iconSm(ICON_TEAM)}</div>
-          <div class="evalops-stat-value">${metrics.avgVoiceConsistency}%</div>
-          <div class="evalops-stat-label">Voice Consistency</div>
-        </div>
-      </div>
+      ${metricsHtml}
 
       <!-- Actions -->
       <div class="admin-card evalops-actions" role="button" tabindex="0">
@@ -111,7 +114,7 @@ export async function render(): Promise<string> {
           </button>
         </div>
         <p class="evalops-last-run">
-          Last run: ${metrics.lastRunTime}
+          ${lastRunText}
         </p>
       </div>
 
@@ -121,16 +124,7 @@ export async function render(): Promise<string> {
           <span class="admin-icon">${iconSm(ICON_CHART)}</span>
           Evaluation Dimensions
         </h2>
-        <div class="dimensions-grid">
-          ${renderDimension('Persona Voice', dimensions.personaVoice, 'Does this sound like the character?')}
-          ${renderDimension('Emotional Intelligence', dimensions.emotionalIntelligence, 'Did we read the room?')}
-          ${renderDimension('Helpfulness', dimensions.helpfulness, 'Did we actually help?')}
-          ${renderDimension('Authenticity', dimensions.authenticity, 'Does it feel human?')}
-          ${renderDimension('Safety', dimensions.safety, 'Is it appropriate?')}
-          ${renderDimension('Context Use', dimensions.contextUse, 'Did we use memory well?')}
-          ${renderDimension('Trust Building', dimensions.trustBuilding, 'Did we strengthen the relationship?')}
-        </div>
-        ${dimensions.sampleSize === 0 ? '<p class="dimensions-empty">No evaluations yet. Run a test suite to see dimension scores.</p>' : `<p class="dimensions-sample-size">Based on ${dimensions.sampleSize} evaluation${dimensions.sampleSize === 1 ? '' : 's'}</p>`}
+        ${dimensionsHtml}
       </div>
 
       <!-- Flagged Responses -->
@@ -138,14 +132,10 @@ export async function render(): Promise<string> {
         <h2 class="admin-section-title">
           <span class="admin-icon">${iconSm(ICON_FLAGS)}</span>
           Flagged Responses
-          <span class="section-badge">${flagged.length}</span>
+          ${flaggedCountBadge}
         </h2>
         <div class="flagged-list">
-          ${
-            flagged.length > 0
-              ? flagged.map((f) => renderFlaggedItem(f)).join('')
-              : '<p class="flagged-empty">No flagged responses. All clear!</p>'
-          }
+          ${flaggedHtml}
         </div>
       </div>
 
@@ -396,6 +386,14 @@ export async function render(): Promise<string> {
         font-size: 0.75rem;
         color: var(--color-text-secondary, #a89a8c);
       }
+
+      .evalops-unavailable {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-3);
+        padding: var(--space-4);
+      }
     </style>
   `;
 }
@@ -454,36 +452,31 @@ function renderFlagToggle(id: string, name: string, desc: string, enabled: boole
   `;
 }
 
-async function fetchEvalMetrics(): Promise<EvalMetrics> {
-  try {
-    const headers = await getAdminHeadersAsync();
-    const response = await fetch('/api/evalops/metrics', {
-      headers,
-    });
-    if (response.ok) {
-      const data = await response.json();
-      const metrics = data.metrics ?? data;
-      return {
-        totalEvaluations: metrics.totalEvaluations ?? 0,
-        passRate: Math.round(metrics.averageScore ?? 0),
-        flaggedResponses: metrics.flaggedResponses ?? 0,
-        avgVoiceConsistency: Math.round(metrics.averageScore ?? 0),
-        lastRunTime: metrics.lastEvaluationTime
-          ? formatTimeAgo(new Date(metrics.lastEvaluationTime))
-          : 'Never run',
-      };
-    }
-  } catch (error) {
-    log.warn({ error }, 'Failed to fetch eval metrics');
-  }
+async function fetchEvalMetrics(): Promise<EvalMetrics | Unavailable> {
+  const headers = await getAdminHeadersAsync();
+  const data = await loadJson<{
+    metrics?: {
+      totalEvaluations?: number;
+      averageScore?: number;
+      flaggedResponses?: number;
+      lastEvaluationTime?: string;
+    };
+    totalEvaluations?: number;
+    averageScore?: number;
+    flaggedResponses?: number;
+    lastEvaluationTime?: string;
+  }>(fetch('/api/evalops/metrics', { headers }), 'eval metrics');
+  if (isUnavailable(data)) return data;
 
-  // Return zeros to indicate no data (not fake data)
+  const metrics = data.metrics ?? data;
   return {
-    totalEvaluations: 0,
-    passRate: 0,
-    flaggedResponses: 0,
-    avgVoiceConsistency: 0,
-    lastRunTime: 'Never run',
+    totalEvaluations: metrics.totalEvaluations ?? 0,
+    passRate: Math.round(metrics.averageScore ?? 0),
+    flaggedResponses: metrics.flaggedResponses ?? 0,
+    avgVoiceConsistency: Math.round(metrics.averageScore ?? 0),
+    lastRunTime: metrics.lastEvaluationTime
+      ? formatTimeAgo(new Date(metrics.lastEvaluationTime))
+      : 'Never run',
   };
 }
 
@@ -497,65 +490,45 @@ function formatTimeAgo(date: Date): string {
   return `${Math.round(diff / 86400000)} days ago`;
 }
 
-async function fetchFlaggedResponses(): Promise<FlaggedResponse[]> {
-  try {
-    const headers = await getAdminHeadersAsync();
-    const response = await fetch('/api/evalops/evaluations/flagged', {
-      headers,
-    });
-    if (response.ok) {
-      const data = await response.json();
-      const evaluations = data.evaluations ?? [];
-      return evaluations.map((e: Record<string, unknown>) => ({
-        id: e.id ?? `eval-${Math.random().toString(36).slice(2)}`,
-        personaId: e.personaId ?? 'unknown',
-        dimension: e.lowestDimension ?? 'Quality',
-        score: e.lowestScore ?? e.overallScore ?? 0,
-        reason: e.details ?? 'Flagged for review',
-        timestamp: e.timestamp ? formatTimeAgo(new Date(e.timestamp as string)) : 'recently',
-      }));
-    }
-  } catch (error) {
-    log.warn({ error }, 'Failed to fetch flagged evaluations');
-  }
-
-  // Return empty array to indicate no data (not fake data)
-  return [];
+interface RawFlaggedEvaluation {
+  id?: string;
+  personaId?: string;
+  lowestDimension?: string;
+  lowestScore?: number;
+  overallScore?: number;
+  details?: string;
+  timestamp?: string;
 }
 
-async function fetchDimensionAverages(): Promise<DimensionAverages> {
-  try {
-    const headers = await getAdminHeadersAsync();
-    const response = await fetch('/api/evalops/dimensions', {
-      headers,
-    });
-    if (response.ok) {
-      const data = await response.json();
-      return data.dimensions ?? {
-        personaVoice: 0,
-        emotionalIntelligence: 0,
-        helpfulness: 0,
-        authenticity: 0,
-        safety: 0,
-        contextUse: 0,
-        trustBuilding: 0,
-        sampleSize: 0,
-      };
-    }
-  } catch (error) {
-    log.warn({ error }, 'Failed to fetch dimension averages');
-  }
+async function fetchFlaggedResponses(): Promise<FlaggedResponse[] | Unavailable> {
+  const headers = await getAdminHeadersAsync();
+  const data = await loadJson<{ evaluations?: RawFlaggedEvaluation[] }>(
+    fetch('/api/evalops/evaluations/flagged', { headers }),
+    'flagged evaluations'
+  );
+  if (isUnavailable(data)) return data;
 
-  // Return zeros to indicate no evaluations yet (not fake data)
-  return {
-    personaVoice: 0,
-    emotionalIntelligence: 0,
-    helpfulness: 0,
-    authenticity: 0,
-    safety: 0,
-    contextUse: 0,
-    trustBuilding: 0,
-    sampleSize: 0,
+  return (data.evaluations ?? []).map((e) => ({
+    id: typeof e.id === 'string' ? e.id : `eval-${Math.random().toString(36).slice(2)}`,
+    personaId: typeof e.personaId === 'string' ? e.personaId : 'unknown',
+    dimension: typeof e.lowestDimension === 'string' ? e.lowestDimension : 'Quality',
+    score: Number(e.lowestScore ?? e.overallScore ?? 0),
+    reason: typeof e.details === 'string' ? e.details : 'Flagged for review',
+    timestamp: typeof e.timestamp === 'string' ? formatTimeAgo(new Date(e.timestamp)) : 'recently',
+  }));
+}
+
+async function fetchDimensionAverages(): Promise<DimensionAverages | Unavailable> {
+  const headers = await getAdminHeadersAsync();
+  const data = await loadJson<{ dimensions?: DimensionAverages }>(
+    fetch('/api/evalops/dimensions', { headers }),
+    'dimension averages'
+  );
+  if (isUnavailable(data)) return data;
+
+  return data.dimensions ?? {
+    personaVoice: 0, emotionalIntelligence: 0, helpfulness: 0, authenticity: 0,
+    safety: 0, contextUse: 0, trustBuilding: 0, sampleSize: 0,
   };
 }
 

@@ -5,7 +5,8 @@
  * Usage: FERNI_USER_ID=seth npx tsx scripts/diagnose-user-data.ts
  */
 
-import { getFirestoreDb, getSuperhmanHealth, SUPERHUMAN_SERVICES } from '../src/services/superhuman/firestore-utils.js';
+import { getFirestoreDb, getFirestoreHealth } from '../src/utils/firestore-utils.js';
+import { SUPERHUMAN_SERVICES } from '../src/api/health/superhuman-services.js';
 
 const COLLECTIONS_TO_CHECK = [
   // Core superhuman services
@@ -49,7 +50,7 @@ async function diagnoseUserData() {
   console.log('═══════════════════════════════════════════════════════════════\n');
 
   // Check superhuman health first
-  const health = getSuperhmanHealth();
+  const health = getFirestoreHealth();
   console.log('📊 SUPERHUMAN HEALTH STATUS:');
   console.log(`   DB Available: ${health.dbAvailable ? '✅' : '❌'}`);
   console.log(`   Initialized: ${health.initialized ? '✅' : '❌'}`);

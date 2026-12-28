@@ -1,0 +1,5 @@
+{
+  "exported": ["CrisisRaise", "RaisableScore", "raiseOwnCrisis", "wordPattern"],
+  "screened": ["CrisisRaise", "RaisableScore", "raiseOwnCrisis", "wordPattern"],
+  "previouslyScreened": ["CrisisRaise", "RaisableScore", "raiseOwnCrisis", "wordPattern"]
+}

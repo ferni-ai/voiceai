@@ -34,10 +34,19 @@ vi.mock('../../../utils/firestore-utils.js', async () =>
 const IOS = new URL('../../../../apps/ios-native/', import.meta.url);
 
 interface StoreKitConfig {
-  subscriptionGroups: Array<{ subscriptions: Array<{ productID: string }> }>;
+  nonRenewingSubscriptions: Array<{ productID: string; familyShareable?: boolean }>;
+  subscriptionGroups: Array<{
+    subscriptions: Array<{ productID: string; familyShareable?: boolean }>;
+  }>;
 }
 const storeKit = JSON.parse(readFileSync(new URL('Ferni.storekit', IOS), 'utf8')) as StoreKitConfig;
 const sold = storeKit.subscriptionGroups.flatMap((g) => g.subscriptions.map((s) => s.productID));
+const horizonSubscriptions = storeKit.subscriptionGroups
+  .flatMap((g) => g.subscriptions)
+  .filter((s) => s.productID.includes('.core.') || s.productID.includes('.pro.'));
+const familyAddons = storeKit.nonRenewingSubscriptions.filter((s) =>
+  s.productID.includes('family_seat')
+);
 const bundleId = /PRODUCT_BUNDLE_IDENTIFIER: (\S+)/.exec(
   readFileSync(new URL('project.yml', IOS), 'utf8')
 )?.[1];
@@ -50,13 +59,18 @@ afterAll(async () => apple.close());
 beforeEach(resetHarness);
 
 describe("the iOS app's products", () => {
-  it('reads four subscriptions and the app bundle id from the iOS project', () => {
-    expect(sold).toHaveLength(4);
+  it('reads legacy and Horizon subscriptions plus bounded family seat add-on', () => {
+    expect(sold).toHaveLength(8);
+    expect(horizonSubscriptions).toHaveLength(4);
+    expect(horizonSubscriptions.every((s) => s.familyShareable === false)).toBe(true);
+    expect(familyAddons).toHaveLength(1);
+    expect(familyAddons[0]?.familyShareable).toBe(false);
     expect(bundleId).toBe('com.sethdford.ferni');
   });
 
   it.each(sold)('%s grants its tier on the buyer’s profile', async (productId) => {
-    const tier = productId.includes('partner') ? 'partner' : 'friend'; // the app's own rule
+    const tier =
+      productId.includes('partner') || productId.includes('.pro.') ? 'partner' : 'friend';
     const purchase = await appStoreTransaction({
       productId,
       bundleId,

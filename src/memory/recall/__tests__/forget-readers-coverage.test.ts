@@ -38,7 +38,7 @@ const touching = sourceFiles(SRC)
 const readerFiles = new Set(FORGET_READERS.map((r) => r.file));
 
 /** Today's size of UNCLASSIFIED: lower it as files are triaged, never raise it. */
-const UNCLASSIFIED_CEILING = 36;
+const UNCLASSIFIED_CEILING = 33;
 
 describe('forget reader registry', () => {
   it('the scan finds the store files it is meant to (not a vacuous pass)', () => {

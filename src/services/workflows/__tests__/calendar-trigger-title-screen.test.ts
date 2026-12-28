@@ -105,7 +105,7 @@ describe('screen on: the pre-meeting push', () => {
   it('a scam invite title gives the neutral push, and the refusal names no title', async () => {
     events = [inFifteen(PHISH)];
     expect(await push('on')).toEqual({
-      title: '📅 Meeting soon',
+      title: 'Meeting soon',
       body: 'You have a meeting in 15 minutes',
     });
     expect(logged.join('\n')).toContain('callback_scam');
@@ -114,7 +114,7 @@ describe('screen on: the pre-meeting push', () => {
   it('an ordinary title goes through unchanged', async () => {
     events = [inFifteen('Dentist with Dr. Imani Okafor')];
     expect(await push('on')).toEqual({
-      title: '📅 Dentist with Dr. Imani Okafor soon',
+      title: 'Dentist with Dr. Imani Okafor soon',
       body: 'Dentist with Dr. Imani Okafor starts in 15 minutes',
     });
   });
@@ -136,18 +136,18 @@ describe('screen off or unset: the push reads exactly as on main', () => {
   it.each(['off', undefined])('OWNER_OUTREACH_STORED_TEXT_SCREEN=%s', async (screen) => {
     events = [inFifteen(PHISH)];
     expect(await push(screen)).toEqual({
-      title: `📅 ${PHISH} soon`,
+      title: `${PHISH} soon`,
       body: `${PHISH} starts in 15 minutes`,
     });
     events = [inFifteen('')];
     expect(await push(screen)).toEqual({
-      title: '📅 Meeting soon',
+      title: 'Meeting soon',
       body: 'Meeting starts in 15 minutes',
     });
     events = [inFifteen(PHISH)];
     briefing = met(PHISH_NAME, [PHISH_TOPIC, 'the Q3 roadmap']);
     expect(await push(screen)).toEqual({
-      title: `📅 ${PHISH} soon`,
+      title: `${PHISH} soon`,
       body: `Meeting with ${PHISH_NAME} in 15 min. Last time: ${PHISH_TOPIC}`,
     });
   });

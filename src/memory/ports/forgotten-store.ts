@@ -18,4 +18,6 @@ export interface ForgottenState {
 
 export interface ForgottenStore {
   readForgotten(userId: string): Promise<ForgottenState>;
+  /** Persisted forgetGeneration, or null when unreadable (fail closed). */
+  readGeneration?(userId: string): Promise<number | null>;
 }

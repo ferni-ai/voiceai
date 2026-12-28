@@ -15,7 +15,6 @@
 
 import { getLogger } from '../../../utils/safe-logger.js';
 import {
-  registerContextBuilder,
   createCriticalInjection,
   createStandardInjection,
   createHintInjection,
@@ -277,6 +276,3 @@ Consider a gentle check-in: "You sound a bit different today. How are you really
     return injections;
   },
 };
-
-// Register on module load
-registerContextBuilder(humanListeningBuilder);

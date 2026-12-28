@@ -12,7 +12,8 @@ public final class MemoryStore {
         /// fact, preference, goal or pattern (the server's UI types).
         public let kind: String
         public let learnedAt: Date?
-        /// Only notes Ferni wrote down can be forgotten; profile-derived ones aren't stored.
+        /// Live recall facts (`remembered`) and legacy `persona_memory` notes can be
+        /// forgotten via `DELETE /api/cognitive/memories/:id`; profile-derived ones cannot.
         public let canForget: Bool
     }
 
@@ -75,6 +76,12 @@ public final class MemoryStore {
         }
     }
 
+    /// Live recall facts (`remembered`) and legacy `persona_memory` entries can be
+    /// deleted via `DELETE /api/cognitive/memories/:id`; profile-derived entries cannot.
+    static func isForgettable(sourceType: String?) -> Bool {
+        sourceType == "remembered" || sourceType == "persona_memory"
+    }
+
     static func parse(_ data: Data) throws -> [Note] {
         struct Body: Decodable {
             struct Memory: Decodable {
@@ -95,7 +102,7 @@ public final class MemoryStore {
             else { return nil }
             let date = m.learnedAt.flatMap { iso.date(from: $0) ?? plain.date(from: $0) }
             return Note(id: id, content: content, kind: m.type ?? "fact", learnedAt: date,
-                        canForget: m.sourceType == "persona_memory")
+                        canForget: Self.isForgettable(sourceType: m.sourceType))
         } ?? []
     }
 }

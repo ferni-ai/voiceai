@@ -4,8 +4,8 @@
  * Strip instruction and guidance blocks from text before TTS.
  * Use from speech layer (e.g. gateway-tts-node) without depending on agents/.
  *
- * Canonical patterns are kept in sync with agents/shared/sanitizer for
- * instruction blocks and guidance blocks.
+ * GUIDANCE_BLOCK_PATTERNS is the one list both guidance strippers use: this module's, and the
+ * stream transform's JS path in agents/shared/sanitizer/streams/transform-stream.ts.
  *
  * @module utils/text-sanitization
  */
@@ -58,7 +58,8 @@ const INSTRUCTION_BLOCK_STRIP_PATTERNS: RegExp[] = [
 // GUIDANCE BLOCK PATTERNS
 // ============================================================================
 
-const GUIDANCE_BLOCK_PATTERNS: RegExp[] = [
+/** Guidance and prompt-text blocks that must never be spoken, for every guidance stripper. */
+export const GUIDANCE_BLOCK_PATTERNS: readonly RegExp[] = [
   /<guidance>[\s\S]*?<\/guidance>/gi,
   /<internal>[\s\S]*?<\/internal>/gi,
   /<system>[\s\S]*?<\/system>/gi,

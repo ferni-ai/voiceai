@@ -13,7 +13,7 @@
  * @module services/family/family-messages
  */
 
-import { type DocumentSnapshot, FieldValue } from 'firebase-admin/firestore';
+import { type DocumentSnapshot, FieldValue } from '@google-cloud/firestore';
 import { getFirestore } from '../../memory/firestore-factory.js';
 import { getLogger } from '../../utils/safe-logger.js';
 
@@ -162,7 +162,6 @@ export async function createFamilyMessage(data: CreateFamilyMessageData): Promis
   log.info(
     {
       id,
-      fromName: data.fromName,
       toUserId: data.toUserId,
       messageType: data.messageType,
       contentLength: data.content.length,

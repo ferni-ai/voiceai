@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "suite": "synthetic-voice-canary",
+  "about": "Blocking SLO and objective PCM audio-clarity thresholds for the 24/7 synthetic real-audio voice canary probe (Wave S3 / PR S3.1).",
+  "thresholds": {
+    "connectTimeoutMs": 5000,
+    "agentDispatchMs": 3000,
+    "greetingFirstAudioMs": 3500,
+    "turn1GlassToGlassMs": 2200,
+    "bargeInStopMs": 500,
+    "minOutputRmsDbfs": -38,
+    "maxClippingRatio": 0.01,
+    "minVoicedRatio": 0.35,
+    "teardownActiveCallsDelta": 0,
+    "maxDcOffset": 0.05,
+    "maxDropoutStreakFrames": 4,
+    "probeMaxDurationMs": 40000
+  }
+}

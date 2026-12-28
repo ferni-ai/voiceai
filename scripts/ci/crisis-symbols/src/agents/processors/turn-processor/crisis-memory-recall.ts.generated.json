@@ -1,0 +1,32 @@
+{
+  "exported": [
+    "WITHOUT_RECALLED_MEMORY",
+    "crisisNoMemoryRecallOn",
+    "memoryFreeExtra",
+    "memoryFreeText",
+    "skipsRecall",
+    "withoutHeldMemory",
+    "withoutMemoryFreeText",
+    "withoutRecalledMemory"
+  ],
+  "screened": [
+    "WITHOUT_RECALLED_MEMORY",
+    "crisisNoMemoryRecallOn",
+    "memoryFreeExtra",
+    "memoryFreeText",
+    "skipsRecall",
+    "withoutHeldMemory",
+    "withoutMemoryFreeText",
+    "withoutRecalledMemory"
+  ],
+  "previouslyScreened": [
+    "WITHOUT_RECALLED_MEMORY",
+    "crisisNoMemoryRecallOn",
+    "memoryFreeExtra",
+    "memoryFreeText",
+    "skipsRecall",
+    "withoutHeldMemory",
+    "withoutMemoryFreeText",
+    "withoutRecalledMemory"
+  ]
+}

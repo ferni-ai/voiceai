@@ -29,6 +29,7 @@ import { t } from '../i18n/index.js';
 import { createAiRoleLabelRow } from './ai-role-label.ui.js';
 import { celebrateAdmissionOnce, showWaitingInGate } from './waiting-screen.ui.js';
 import { showGateOverApp, uncoverApp } from './gate-first.ui.js';
+import { enlivenWelcomeFace } from './welcome-face/index.js';
 
 const log = createLogger('SignInGate');
 // app.ferni.ai serves the app for every path, so the legal pages are on the marketing site.
@@ -493,12 +494,12 @@ function createOverlay(): HTMLElement {
   const logoDiv = document.createElement('div');
   logoDiv.className = 'sign-in-gate-logo';
   const logoImg = document.createElement('img');
+  logoImg.decoding = 'sync';
   logoImg.src = '/ferni-avatar.svg';
   logoImg.alt = 'Ferni';
   logoImg.width = 100;
   logoImg.height = 100;
   logoImg.onerror = () => {
-    // Fallback to design-system path
     logoImg.src = '/design-system/assets/logos/personas/ferni-avatar.svg';
   };
   logoDiv.appendChild(logoImg);
@@ -558,14 +559,10 @@ function createOverlay(): HTMLElement {
   footer.appendChild(document.createTextNode(parts2[1]!));
 
   // Assemble
-  content.appendChild(logoDiv);
-  content.appendChild(createAiRoleLabelRow('sign-in-gate-ai-label'));
-  content.appendChild(title);
-  content.appendChild(subtitle);
-  content.appendChild(buttonsDiv);
-  content.appendChild(errorDiv);
-  content.appendChild(footer);
+  content.append(logoDiv, createAiRoleLabelRow('sign-in-gate-ai-label'), title, subtitle);
+  content.append(buttonsDiv, errorDiv, footer);
   overlay.appendChild(content);
+  enlivenWelcomeFace(logoDiv, buttonsDiv); // a still image unless ferni:welcome-face is on
 
   // Add click handlers
   googleBtn.addEventListener('click', () => handleSignIn('google'));

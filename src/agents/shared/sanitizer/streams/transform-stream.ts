@@ -15,7 +15,10 @@ import {
   stripGuidanceBlocks as rustStripGuidanceBlocks,
 } from '../../../../memory/rust-accelerator.js';
 import { createLogger } from '../../../../utils/safe-logger.js';
-import { containsGuidanceBlocks as containsGuidanceBlocksJS } from '../../../../utils/text-sanitization.js';
+import {
+  GUIDANCE_BLOCK_PATTERNS,
+  containsGuidanceBlocks as containsGuidanceBlocksJS,
+} from '../../../../utils/text-sanitization.js';
 import { detectsFunctionCallLeakage, getReplacementText } from '../detectors/leakage-detector.js';
 import {
   markToolExecutedBySemanticRouter,
@@ -217,27 +220,6 @@ async function executeMusicFallback(
     log.warn({ error: String(error) }, 'Music fallback execution error');
   }
 }
-
-const GUIDANCE_BLOCK_PATTERNS = [
-  /<guidance>[\s\S]*?<\/guidance>/gi,
-  /<internal>[\s\S]*?<\/internal>/gi,
-  /<system>[\s\S]*?<\/system>/gi,
-  /\[guidance\][\s\S]*?\[\/guidance\]/gi,
-  /\[internal\][\s\S]*?\[\/internal\]/gi,
-  /\[system\][\s\S]*?\[\/system\]/gi,
-  /---\s*guidance\s*---[\s\S]*?---\s*end\s*guidance\s*---/gi,
-  /CONTEXT\s*\(read but do NOT include[\s\S]*?Just speak naturally\.?/gi,
-  /YOUR TASK:[\s\S]*?Just speak naturally\.?/gi,
-  /CRITICAL:\s*Output ONLY your spoken response[\s\S]*?Just speak naturally\.?/gi,
-  /CONTEXT\s*\(read but do NOT include in your response\):[^\n]*/gi,
-  /YOUR TASK:\s*[^\n]*/gi,
-  /CRITICAL:\s*Output ONLY[^\n]*/gi,
-  /No meta-commentary[^\n]*/gi,
-  /Just speak naturally\.?\s*/gi,
-  /Be curious,? not concerned\.?\s*/gi,
-  /Check in gently\s*\([^)]+\)\.?\s*/gi,
-  /Speaking to them now:\s*/gi,
-];
 
 const useNativeStripping = isGuidanceStrippingAvailable();
 

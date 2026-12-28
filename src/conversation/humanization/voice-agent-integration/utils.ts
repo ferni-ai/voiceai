@@ -5,7 +5,7 @@
  */
 
 import { simulateBreathPattern, type BreathPattern } from '../breathing-sync.js';
-import { getHumanizationOrchestrator } from '../index.js';
+import { getHumanizationOrchestrator } from '../orchestrator-registry.js';
 import type { VoiceSnapshot } from '../voice-print.js';
 
 import type { HumanizationSessionState } from './types.js';

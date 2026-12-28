@@ -1,0 +1,29 @@
+{
+  "exported": [
+    "generateReplyBySessionId",
+    "handleGeminiDeath",
+    "registerSessionForReconnection",
+    "sessionObjects",
+    "setReconnectionCallbacks",
+    "triggerGracefulExit",
+    "unregisterSessionForReconnection"
+  ],
+  "screened": [
+    "generateReplyBySessionId",
+    "handleGeminiDeath",
+    "registerSessionForReconnection",
+    "sessionObjects",
+    "setReconnectionCallbacks",
+    "triggerGracefulExit",
+    "unregisterSessionForReconnection"
+  ],
+  "previouslyScreened": [
+    "generateReplyBySessionId",
+    "handleGeminiDeath",
+    "registerSessionForReconnection",
+    "sessionObjects",
+    "setReconnectionCallbacks",
+    "triggerGracefulExit",
+    "unregisterSessionForReconnection"
+  ]
+}

@@ -1,0 +1,5 @@
+{
+  "exported": ["CRISIS_CONFIRMED_CALL_RISK"],
+  "screened": ["CRISIS_CONFIRMED_CALL_RISK"],
+  "previouslyScreened": ["CRISIS_CONFIRMED_CALL_RISK"]
+}

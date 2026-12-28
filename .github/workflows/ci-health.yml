@@ -21,6 +21,10 @@ permissions:
   issues: write
   pull-requests: read
 
+concurrency:
+  group: ci-health
+  cancel-in-progress: false
+
 jobs:
   ci-health:
     name: CI Health

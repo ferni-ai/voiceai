@@ -30,7 +30,7 @@
  * @deprecated Tier 0/1 domains are still valid, but Tier 2 keyword matching
  * is superseded by FTIS hierarchical classifier for domain detection.
  */
-export const TOOL_TIERS = {
+const TOOL_TIERS = {
   /** Always loaded - essential for every conversation */
   TIER_0_ALWAYS: [
     'memory', // Remember/recall user info

@@ -130,13 +130,14 @@ describe.each([
     expect(document.querySelectorAll('.notification--streak_milestone')).toHaveLength(on ? 0 : 1);
   });
 
-  it('a due ritual is not flagged "streak at risk" (urgent) when on', async () => {
+  it('never shows a misleading ritualsdue or streak-at-risk badge on the Insights button when rituals are hidden', async () => {
     document.body.innerHTML = '<span id="engagementBadge"></span>';
     const { engagementTriggerUI } = await import('@/ui/engagement-trigger.ui.js');
     engagementTriggerUI.updateBadges({ ritualsdue: 1, streakAtRisk: true });
     const badge = document.getElementById('engagementBadge');
-    expect(badge?.textContent).toBe('1');
-    expect(badge?.classList.contains('engagement-trigger-btn__badge--urgent')).toBe(!on);
+    expect(badge?.textContent).toBe('');
+    expect(badge?.classList.contains('engagement-trigger-btn__badge--visible')).toBe(false);
+    expect(badge?.classList.contains('engagement-trigger-btn__badge--urgent')).toBe(false);
   });
 
   it('a 7-day streak plays the confetti canvas only when off', async () => {

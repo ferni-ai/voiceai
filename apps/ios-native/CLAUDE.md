@@ -7,16 +7,22 @@ with strict concurrency. Plan: `voiceai-evidence/mobile-2026-10-18/IOS-PLAN.md`.
 
 ```
 apps/ios-native/
-├── App/                  thin SwiftUI shell: FerniApp (AppModel), HomeView, SettingsView,
-│                         Info.plist (generated), entitlements, assets, privacy manifest
+├── App/                        thin SwiftUI shell: FerniApp (AppModel), HomeView, SettingsView,
+│                               Info.plist (generated), entitlements, assets, privacy manifest
+├── LiveActivity/               FerniLive WidgetKit extension (Live Activity, Dynamic Island,
+│                               Control Center TalkControl, Home/StandBy FerniHomeWidget)
+├── NotificationServiceExtension/ FerniNotificationService (cross-account HMAC recipientTag filter)
+├── Watch/ & WatchWidgets/      FerniWatch companion remote + Smart Stack / Control widgets
+├── Shared/ & WatchShared/      App Intents & shared activity/watch types
 ├── Packages/
-│   ├── FerniKit/         configuration, the account (Firebase: anonymous first, then
-│   │                     Sign in with Apple), the server API (Bearer ID token), team, plans
-│   ├── FerniVoice/       a call: CallSession (token, join, ≤20 s per attempt for Ferni,
-│   │                     one retry, captions, mute, rejoin), agent signals, expressions
-│   └── FerniDesign/      color/type/spacing tokens from design-system/tokens, window avatar
-├── project.yml           XcodeGen spec; Ferni.xcodeproj is generated AND committed
-└── Ferni.storekit        StoreKit test configuration (plans are off: PaidPlans.isOffered)
+│   ├── FerniKit/               configuration, account (Firebase: anonymous first, Apple, Phone,
+│   │                           Google), server API (Bearer ID token), team, memory, push, plans
+│   ├── FerniVoice/             CallSession (token, join, retry, captions, mute, rejoin),
+│   │                           LiveCommunicationKit, audio, agent signals, CarPlay scaffold
+│   ├── FerniDesign/            design tokens, Metal Alive renderer, haptics, Live Activity state
+│   └── FerniLink/              WatchConnectivity state & commands shared with watchOS
+├── project.yml                 XcodeGen spec; Ferni.xcodeproj is generated AND committed
+└── Ferni.storekit              StoreKit test configuration (plans are off: PaidPlans.isOffered)
 ```
 
 Views live in the app; logic lives in packages and is tested there. State is
@@ -63,8 +69,9 @@ an archive.
 ## Rules
 
 - No "AI" in any UI string. Warm, short, human copy.
-- Only the microphone permission (notifications come with push). No background
-  mode but `audio`. No entitlement the app doesn't use.
+- Only active 1.0 permissions (`NSMicrophoneUsageDescription` and
+  `NSFaceIDUsageDescription` for optional Memory Lock; notifications come with
+  push). No background mode but `audio`. No entitlement the app doesn't use.
 - No developer switches in Settings. Version and build come from the bundle.
 - Server calls go to the same JSON endpoints as the web (`FerniConfig.apiBaseURL`,
   `FERNI_API_BASE_URL` in project.yml, production `https://app.ferni.ai`).

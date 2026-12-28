@@ -12,6 +12,11 @@ import { getEngagementStore } from '../engagement/engagement-store.js';
 import { getStore } from '../../memory/store-factory.js';
 import { getSessionsTogether, isCountedSession } from './sessions-together.js';
 import { accountLiveNow, type AccountNow } from '../identity/account-live-now.js';
+import {
+  dedupeStrings,
+  enrichCallsWithSummaries,
+  type EnrichableCall,
+} from './conversation-summary-enrich.js';
 
 /** First saves refused for want of a live account: counted by reason, one line a minute at most. */
 const refusedFirstSaves = new Map<AccountNow, number>();
@@ -43,6 +48,7 @@ export interface ConversationSession {
   messageCount: number;
   mood?: 'sunny' | 'partly-cloudy' | 'cloudy' | 'rainy' | 'stormy';
   energy?: 'high' | 'medium' | 'low';
+  summary?: string;
   insights: string[];
   highlights: string[];
   topicsDiscussed: string[];
@@ -282,11 +288,7 @@ class ConversationHistoryService {
 /** A web hang-up summary belongs to the call that ended within this window. */
 const HANGUP_MATCH_MS = 5 * 60_000;
 
-interface AgentCall {
-  session: ConversationSession;
-  startMs: number;
-  endMs?: number;
-}
+type AgentCall = EnrichableCall;
 
 function toMillis(value: unknown): number | undefined {
   const date = (value as { toDate?: () => Date } | null)?.toDate?.() ?? value;
@@ -296,24 +298,27 @@ function toMillis(value: unknown): number | undefined {
 
 /**
  * Calls as the voice agent writes them (realtime-memory startConversation /
- * endConversation / markSummarized), newest first.
+ * endConversation / markSummarized), newest first, enriched with bogle_users/{uid}/summaries.
  */
 async function readAgentCalls(userId: string, limit: number): Promise<AgentCall[]> {
   const db = getFirestoreDb();
   if (!db) throw new Error('Firestore unavailable');
-  const snapshot = await db
-    .collection('bogle_users')
-    .doc(userId)
-    .collection('conversations')
-    .orderBy('startedAt', 'desc')
-    .limit(limit)
-    .get();
+  const userRef = db.collection('bogle_users').doc(userId);
+  const summariesLimit = Math.min(Math.max(limit * 2, 20), 100);
+  const [snapshot, summariesSnap] = await Promise.all([
+    userRef.collection('conversations').orderBy('startedAt', 'desc').limit(limit).get(),
+    userRef
+      .collection('summaries')
+      .orderBy('timestamp', 'desc')
+      .limit(summariesLimit)
+      .get()
+      .catch(() => ({ docs: [] as Array<{ id: string; data: () => Record<string, unknown> }> })),
+  ]);
 
   const calls: AgentCall[] = [];
   for (const doc of snapshot.docs) {
     const data = doc.data();
     const startMs = toMillis(data.startedAt);
-    // Only sessions together are listed, so the rows agree with the total in the header
     if (startMs === undefined || !isCountedSession(data)) continue;
     const endMs = toMillis(data.endedAt);
     const personaId = typeof data.personaId === 'string' ? data.personaId : 'ferni';
@@ -321,6 +326,7 @@ async function readAgentCalls(userId: string, limit: number): Promise<AgentCall[
     calls.push({
       startMs,
       endMs,
+      sessionId: typeof data.sessionId === 'string' ? data.sessionId : undefined,
       session: {
         id: doc.id,
         date: new Date(startMs).toISOString(),
@@ -328,12 +334,15 @@ async function readAgentCalls(userId: string, limit: number): Promise<AgentCall[
         personaName: historyDisplayName(personaId),
         duration: endMs !== undefined ? Math.max(0, Math.round((endMs - startMs) / 60_000)) : 0,
         messageCount: typeof data.turnCount === 'number' ? data.turnCount : 0,
+        ...(summary && { summary }),
         insights: [],
         highlights: summary ? [summary] : [],
         topicsDiscussed: [],
       },
     });
   }
+
+  await enrichCallsWithSummaries(userRef, calls, summariesSnap.docs);
   return calls;
 }
 
@@ -365,9 +374,9 @@ function mergeWebSessions(
       messageCount: Math.max(call.session.messageCount, web.messageCount || 0),
       mood: web.mood,
       energy: web.energy,
-      insights: web.insights,
-      highlights: [...call.session.highlights, ...web.highlights],
-      topicsDiscussed: web.topicsDiscussed,
+      insights: dedupeStrings([...call.session.insights, ...web.insights]),
+      highlights: dedupeStrings([...call.session.highlights, ...web.highlights]),
+      topicsDiscussed: dedupeStrings([...call.session.topicsDiscussed, ...web.topicsDiscussed]),
     });
   }
   return calls.map((c) => c.session).sort((a, b) => Date.parse(b.date) - Date.parse(a.date));

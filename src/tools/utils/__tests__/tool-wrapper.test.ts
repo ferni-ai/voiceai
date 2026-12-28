@@ -47,8 +47,8 @@ import {
   createEnhancedTool,
   enhanceDomainTools,
   type ToolResult,
-  type ToolResultMetadata,
 } from '../tool-wrapper.js';
+import type { ToolResultMetadata } from '../tool-result.js';
 import type { ToolContext, ToolDefinition, Tool } from '../../registry/types.js';
 import { isLifeCoachAnalyticsEnabled, trackToolUsage } from '../../domains/shared/index.js';
 

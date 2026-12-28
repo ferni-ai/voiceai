@@ -17,6 +17,7 @@
 
 import { LocalWorker, type WorkerConfig } from './base-worker.js';
 import type { EventPayload } from '../services/async-events/index.js';
+import { errorFields } from '../utils/error-class.js';
 
 // Analytics service imports
 import {
@@ -65,7 +66,7 @@ export class AnalyticsWorker extends LocalWorker {
     // Flush batches periodically
     this.flushInterval = setInterval(() => {
       this.flushBatches().catch((err) => {
-        this.log.warn({ error: String(err) }, 'Batch flush failed');
+        this.log.warn(errorFields(err), 'Batch flush failed');
       });
     }, 30_000); // Every 30 seconds
 
@@ -183,7 +184,7 @@ export class AnalyticsWorker extends LocalWorker {
         'Interaction batch flushed'
       );
     } catch (error) {
-      this.log.warn({ error: String(error) }, 'Failed to flush interaction batch');
+      this.log.warn(errorFields(error), 'Failed to flush interaction batch');
     }
   }
 
@@ -233,7 +234,7 @@ export class AnalyticsWorker extends LocalWorker {
         'Emotion batch flushed'
       );
     } catch (error) {
-      this.log.warn({ error: String(error) }, 'Failed to flush emotion batch');
+      this.log.warn(errorFields(error), 'Failed to flush emotion batch');
     }
   }
 
@@ -282,7 +283,7 @@ export class AnalyticsWorker extends LocalWorker {
         'Pattern recorded as adjustment'
       );
     } catch (error) {
-      this.log.warn({ error: String(error) }, 'Failed to handle pattern detection');
+      this.log.warn(errorFields(error), 'Failed to handle pattern detection');
     }
   }
 
@@ -323,7 +324,7 @@ export class AnalyticsWorker extends LocalWorker {
         'Community insight recorded'
       );
     } catch (error) {
-      this.log.warn({ error: String(error) }, 'Failed to handle community insight');
+      this.log.warn(errorFields(error), 'Failed to handle community insight');
     }
   }
 

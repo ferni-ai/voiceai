@@ -31,6 +31,17 @@ const { getSettingsMenuUI, initSettingsMenuUI } = await import('../../src/ui/set
 const { showDataExport } = await import('../../src/app/panel-methods.js');
 const { getDataExportUI } = await import('../../src/ui/data-export.ui.js');
 
+/** A button in the app's own confirm dialog, by its label */
+function confirmButton(label: 'Delete' | 'Keep'): HTMLButtonElement | undefined {
+  const dialog = document.querySelector('[role="alertdialog"]');
+  return [...(dialog?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find(
+    (b) => b.textContent?.trim() === label
+  );
+}
+
+const nextFrame = (): Promise<void> =>
+  new Promise((resolve) => requestAnimationFrame(() => resolve()));
+
 function menuItemByLabel(label: string): HTMLElement | undefined {
   return [...document.querySelectorAll<HTMLElement>('.settings-menu__item')].find(
     (el) => el.querySelector('.settings-menu__label')?.textContent?.trim() === label
@@ -107,9 +118,7 @@ describe('data panel: says what Ferni keeps and deletes the account for real', (
   });
 
   it('"Delete my account" sends DELETE /api/account through the real wiring', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
-    // success schedules a redirect home after 1.5s; keep it from navigating jsdom
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.spyOn(window, 'confirm');
 
     await showDataExport();
     const button = document.querySelector<HTMLButtonElement>('.data-export__delete-account');
@@ -117,8 +126,13 @@ describe('data panel: says what Ferni keeps and deletes the account for real', (
     expect(calls.some((c) => c.url === '/api/account')).toBe(false);
 
     button?.click();
+    await nextFrame();
+    expect(calls.some((c) => c.url === '/api/account')).toBe(false);
+    confirmButton('Delete')?.click();
+    // success schedules a redirect home after 1.5s; keep it from navigating jsdom
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 
-    expect(window.confirm).toHaveBeenCalledTimes(1);
+    expect(window.confirm).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(calls.some((c) => c.url === '/api/account')).toBe(true));
     const accountCalls = calls.filter((c) => c.url === '/api/account');
     expect(accountCalls).toHaveLength(1);
@@ -126,14 +140,19 @@ describe('data panel: says what Ferni keeps and deletes the account for real', (
     expect(accountCalls[0].body).toEqual({ confirmation: 'DELETE_MY_ACCOUNT' });
   });
 
-  it('does not delete anything when the user cancels the confirm', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(false);
+  it('does not delete anything when the user keeps the account', async () => {
+    vi.spyOn(window, 'confirm');
 
     await showDataExport();
     document.querySelector<HTMLButtonElement>('.data-export__delete-account')?.click();
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await nextFrame();
+    const keep = confirmButton('Keep');
+    expect(keep, 'the app confirm offers Keep').toBeDefined();
+    keep?.click();
+    await new Promise((resolve) => setTimeout(resolve, 300));
 
-    expect(window.confirm).toHaveBeenCalledTimes(1);
+    expect(window.confirm).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
     expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(0);
   });
 });

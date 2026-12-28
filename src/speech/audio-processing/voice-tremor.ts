@@ -1,143 +1,63 @@
 /**
- * Voice Tremor / Strain Detection
- *
- * > "We believe in making AI human, and the decisions we make will reflect that."
- *
- * Detects voice tremor and strain that indicate:
- * - Held-back tears
- * - Suppressed emotion
- * - Nervousness or anxiety
- * - Physical or emotional strain
- *
- * When someone's voice wavers, cracks, or strains, it reveals
- * emotion that words alone don't convey. Real humans notice this.
- * This module gives Ferni that sensitivity.
- *
- * Uses Rust-accelerated functions when available via @ferni/audio module
- * for 10-50x speedup on CPU-intensive statistical operations.
- *
+ * Voice Tremor / Strain Detection (Rust-accelerated via @ferni/audio).
+ * Detects held-back tears, suppressed emotion, nervousness, and vocal strain.
  * @module VoiceTremor
  */
 
 import { getLogger } from '../../utils/safe-logger.js';
 import {
-  detectPitch,
   detectPitchBatch,
   calculateRms,
   calculateMean,
-  calculateVariance,
   calculateStdDev,
   isNativeAudioDspAvailable,
-  type PitchResult,
 } from '../audio-dsp/index.js';
 
-// ============================================================================
-// RUST ACCELERATION (VIA AUDIO DSP MODULE)
-// ============================================================================
-
-/** Check if Rust acceleration is available for voice tremor detection */
 export function isNativeTremorDetectionAvailable(): boolean {
   return isNativeAudioDspAvailable();
 }
 
 const log = getLogger().child({ module: 'VoiceTremor' });
 
-// ============================================================================
-// TYPES
-// ============================================================================
-
-export type TremorType =
-  | 'tremor' // Regular wavering
-  | 'strain' // Vocal strain/tightness
-  | 'crack' // Voice cracking
-  | 'quiver' // Emotional quiver
-  | 'wobble' // Unstable pitch
-  | 'none';
+export type TremorType = 'tremor' | 'strain' | 'crack' | 'quiver' | 'wobble' | 'none';
 
 export type TremorIntensity = 'subtle' | 'noticeable' | 'pronounced';
 
 export interface TremorEvent {
-  /** Type of tremor */
   type: TremorType;
-
-  /** Intensity */
   intensity: TremorIntensity;
-
-  /** Position in audio (0-1) */
   position: number;
-
-  /** Duration (ms) */
   durationMs: number;
-
-  /** Frequency of tremor (Hz, for tremor/wobble types) */
   tremorFrequency?: number;
-
-  /** Confidence (0-1) */
   confidence: number;
 }
 
 export interface VoiceTremorResult {
-  /** Was tremor/strain detected? */
   detected: boolean;
-
-  /** Primary type detected */
   primaryType: TremorType;
-
-  /** Intensity level */
   intensity: TremorIntensity;
-
-  /** All tremor events */
   events: TremorEvent[];
-
-  /** What this likely indicates */
   emotionalIndicator: string;
-
-  /** Is user possibly holding back tears? */
   possibleTears: boolean;
-
-  /** Is user possibly anxious? */
   possibleAnxiety: boolean;
-
-  /** Suggested response approach */
   suggestedResponse: string;
-
-  /** Overall confidence (0-1) */
   confidence: number;
 }
 
 export interface VoiceStabilityProfile {
-  /** Pitch stability (0-1, higher = more stable) */
   pitchStability: number;
-
-  /** Volume stability (0-1) */
   volumeStability: number;
-
-  /** Overall stability */
   overallStability: 'stable' | 'slightly_unstable' | 'unstable' | 'very_unstable';
-
-  /** Trending direction */
   stabilityTrend: 'improving' | 'declining' | 'stable';
 }
 
-// ============================================================================
-// TREMOR DETECTION THRESHOLDS
-// ============================================================================
-
 const TREMOR_THRESHOLDS = {
-  /** Minimum pitch variance (Hz) to consider tremor */
   MIN_PITCH_VARIANCE: 8,
-
-  /** Tremor frequency range (4-8 Hz is typical emotional tremor) */
+  MIN_QUIVER_CV: 0.12,
   TREMOR_FREQ_MIN: 4,
   TREMOR_FREQ_MAX: 10,
-
-  /** Minimum instances to confirm pattern */
   MIN_INSTANCES: 2,
-
-  /** Voice crack detection - sudden pitch jump threshold (semitones) */
-  CRACK_PITCH_JUMP: 5,
-
-  /** Strain detection - high pitch with low energy */
+  CRACK_PITCH_JUMP: 7,
   STRAIN_PITCH_THRESHOLD: 250,
   STRAIN_ENERGY_RATIO: 0.7,
 };
@@ -288,35 +208,48 @@ export class VoiceTremorDetector {
 
     if (pitches.length < 10) return events;
 
+    const maxEnergy = energies.reduce((m, e) => (e > m ? e : m), 0);
+    const activeEnergyFloor = Math.max(0.01, maxEnergy * 0.12);
+    const voicedMask = pitchResults.map(
+      (r, idx) =>
+        r.pitchHz > 50 &&
+        r.pitchHz < 500 &&
+        r.confidence >= 0.65 &&
+        (energies[idx] ?? 0) >= activeEnergyFloor
+    );
+
     // Analyze pitch stability
     let totalStability = 0;
     let stabilityCount = 0;
 
     // Look for tremor patterns
     for (let i = 3; i < pitches.length - 3; i++) {
-      const window = pitches.slice(i - 3, i + 4);
-      const validPitches = window.filter((p) => p > 50 && p < 500);
+      const validPitches: number[] = [];
+      for (let j = i - 3; j <= i + 3; j++) {
+        if (voicedMask[j]) validPitches.push(pitches[j]);
+      }
 
-      if (validPitches.length < 4) continue;
+      if (validPitches.length < 5) continue;
 
       // Calculate variance using SIMD-accelerated native functions
       const validPitchesF32 = new Float32Array(validPitches);
       const mean = calculateMean(validPitchesF32);
-      const variance = calculateVariance(validPitchesF32);
       const stdDev = calculateStdDev(validPitchesF32);
+      const pitchCv = mean > 0 ? stdDev / mean : 0;
 
       // Track stability
       const frameStability = Math.max(0, 1 - stdDev / 50);
       totalStability += frameStability;
       stabilityCount++;
 
-      // Detect tremor (regular pitch oscillation)
+      // Detect tremor (regular pitch oscillation — window duration in seconds, NOT ms)
       if (stdDev > TREMOR_THRESHOLDS.MIN_PITCH_VARIANCE) {
-        // Check for oscillation pattern
         const oscillations = this.countOscillations(validPitches);
-        const tremorFreq = (oscillations / (window.length / (sampleRate / hopSize))) * 1000;
+        const windowSec = (7 * hopSize) / sampleRate;
+        const tremorFreq = windowSec > 0 ? oscillations / windowSec : 0;
 
         if (
+          oscillations >= 2 &&
           tremorFreq >= TREMOR_THRESHOLDS.TREMOR_FREQ_MIN &&
           tremorFreq <= TREMOR_THRESHOLDS.TREMOR_FREQ_MAX
         ) {
@@ -324,7 +257,7 @@ export class VoiceTremorDetector {
             type: 'tremor',
             intensity: stdDev > 20 ? 'pronounced' : stdDev > 12 ? 'noticeable' : 'subtle',
             position: i / pitches.length,
-            durationMs: ((window.length * hopSize) / sampleRate) * 1000,
+            durationMs: windowSec * 1000,
             tremorFrequency: tremorFreq,
             confidence: Math.min(0.9, 0.5 + oscillations * 0.1),
           });
@@ -332,29 +265,29 @@ export class VoiceTremorDetector {
           continue;
         }
 
-        // Check for quiver (irregular pitch variation)
-        if (stdDev > 15) {
+        // Check for quiver: requires true oscillating instability (not smooth monotonic intonation)
+        if (stdDev > 18 && pitchCv >= TREMOR_THRESHOLDS.MIN_QUIVER_CV && oscillations >= 2) {
           events.push({
             type: 'quiver',
-            intensity: stdDev > 25 ? 'pronounced' : stdDev > 18 ? 'noticeable' : 'subtle',
+            intensity: stdDev > 28 ? 'pronounced' : stdDev > 22 ? 'noticeable' : 'subtle',
             position: i / pitches.length,
-            durationMs: ((window.length * hopSize) / sampleRate) * 1000,
-            confidence: 0.6,
+            durationMs: windowSec * 1000,
+            confidence: 0.65,
           });
           i += 3;
           continue;
         }
       }
 
-      // Detect voice crack (sudden pitch jump)
+      // Detect voice crack (sudden pitch jump between two strongly voiced frames)
       const prevPitch = pitches[i - 1];
       const currPitch = pitches[i];
-      if (prevPitch > 0 && currPitch > 0) {
+      if (voicedMask[i - 1] && voicedMask[i] && prevPitch > 0 && currPitch > 0) {
         const semitones = 12 * Math.log2(currPitch / prevPitch);
         if (Math.abs(semitones) > TREMOR_THRESHOLDS.CRACK_PITCH_JUMP) {
           events.push({
             type: 'crack',
-            intensity: Math.abs(semitones) > 8 ? 'pronounced' : 'noticeable',
+            intensity: Math.abs(semitones) > 9 ? 'pronounced' : 'noticeable',
             position: i / pitches.length,
             durationMs: (hopSize / sampleRate) * 1000,
             confidence: 0.7,
@@ -365,7 +298,6 @@ export class VoiceTremorDetector {
 
       // Detect strain (high pitch with relatively low energy)
       const avgEnergy = energies.slice(i - 2, i + 3).reduce((a, b) => a + b, 0) / 5;
-      const maxEnergy = Math.max(...energies);
       const energyRatio = avgEnergy / (maxEnergy || 1);
 
       if (
@@ -448,12 +380,16 @@ export class VoiceTremorDetector {
   }
 
   private detectPossibleTears(events: TremorEvent[]): boolean {
-    // Indicators: quiver, tremor, crack patterns
+    // Require sustained multi-event vocal wavering/cracking so normal lively intonation never fires.
     const quivers = events.filter((e) => e.type === 'quiver').length;
     const cracks = events.filter((e) => e.type === 'crack').length;
     const tremors = events.filter((e) => e.type === 'tremor' && e.intensity !== 'subtle').length;
 
-    return quivers >= 2 || (cracks >= 1 && (quivers >= 1 || tremors >= 1));
+    return (
+      quivers >= 3 ||
+      (cracks >= 2 && (quivers >= 1 || tremors >= 1)) ||
+      (tremors >= 2 && quivers >= 1)
+    );
   }
 
   private detectPossibleAnxiety(events: TremorEvent[]): boolean {
