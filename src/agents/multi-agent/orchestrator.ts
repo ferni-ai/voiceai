@@ -33,7 +33,7 @@ import { talkThroughFor, type TalkThrough } from './handoff-talk-through.js';
 import { holdOutOfMemory } from './arrival-grounding.js';
 import { warmIncomingPersona } from '../model-provider/handoff-cache-warm.js';
 import { briefedHandoffs, briefingFor, withBrief } from './handoff-brief.js';
-import { familyDeparture } from './family-table.js';
+import { handoverLine } from './handoff-own-words.js';
 import { arrivalGreeting, forgetArrivals } from './arrival-once.js';
 export { calmGreeting } from './greeting-direction.js';
 import { markBriefingUsed } from '../../services/automation/predictive-handoff.js';
@@ -741,7 +741,7 @@ export class AgentOrchestrator {
   ): Promise<void> {
     const { targetPersonaId } = request;
     const early = takeEarlyGoodbye(this.sessionId, targetPersonaId, { tap: !request.onAgentReady }); // a tap: no onAgentReady
-    const goodbye = early?.text ?? this.getGoodbyePhrase(agent, request);
+    const goodbye = early?.text ?? (await this.getGoodbyePhrase(agent, request));
     const textToSpeak = goodbye || `Let me get ${getPersonaDisplayName(targetPersonaId)} for you.`;
 
     log.info(
@@ -896,9 +896,9 @@ export class AgentOrchestrator {
     return speakingTimeMs + breakTimeMs + buffer;
   }
 
-  /** The departing persona's last line (handoff-brief.ts; FAMILY_TABLE: family-table.ts). */
-  private getGoodbyePhrase(agent: PersonaAgent, request: HandoffRequest): string | null {
-    return familyDeparture(agent, request, this.sessionId);
+  /** The departing persona's last line (handoff-own-words.ts, over family-table.ts). */
+  private async getGoodbyePhrase(agent: PersonaAgent, request: HandoffRequest): Promise<string> {
+    return handoverLine(agent, request, this.sessionId);
   }
 
   /** The arriving teammate's first line, or null for none (HANDOFF_ARRIVAL_ONCE, arrival-once.ts). */
