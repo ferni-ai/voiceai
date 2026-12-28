@@ -83,7 +83,7 @@ describe('theory of mind: predictions from patterns', () => {
   it('a remark matching the trigger gets the prediction, once a call', async () => {
     const mind = await noteOn(modelWithPrediction(), true);
     const line = mind.noteFor('the deadline for the launch is Friday');
-    expect(line).toContain(`when they ${WHEN}: before, they ${THEN}`);
+    expect(line).toContain(`one of their moments (${WHEN}). Other times like it, they: ${THEN}.`);
     mind.newTurn();
     expect(mind.noteFor('honestly that deadline is killing me')).toBeNull();
   });

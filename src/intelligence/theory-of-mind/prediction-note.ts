@@ -46,5 +46,5 @@ export function matchingPattern(
 }
 
 export function predictionLine(p: { when: string; then: string }): string {
-  return `If this is one of those times when they ${p.when}: before, they ${p.then}. Meet that if it fits; never name it.`;
+  return `This may be one of their moments (${p.when}). Other times like it, they: ${p.then}. Meet that if it fits; never name it.`;
 }
