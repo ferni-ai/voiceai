@@ -141,6 +141,16 @@ describe('log-tool-arg-shapes: which calls carry the text a tool was called with
     ]);
   });
 
+  it('flags a length helper with the text added after it', () => {
+    expect(flags(tool(TOPIC, 'topic', "log.info({ y: nameShape(x) + topic }, 'x');"))).toEqual([
+      'y: nameShape(x) + topic',
+    ]);
+    // ends in a call too, so only the no-parentheses rule inside the call catches it
+    expect(
+      flags(tool(TOPIC, 'topic', "log.info({ y: nameShape(x) + String(topic) }, 'x');"))
+    ).toEqual(['y: nameShape(x) + String(topic)']);
+  });
+
   it('flags a length helper that only picks between the text and nothing', () => {
     expect(
       about("log.info({ x: nameShape(aboutPerson).hadName ? aboutPerson : '' }, 'x');")
