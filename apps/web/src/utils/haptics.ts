@@ -1,9 +1,9 @@
 /**
  * Ferni Haptics Utility
- * 
+ *
  * Provides meaningful touch feedback for emotional connection.
  * Uses design system tokens for consistent haptic patterns across personas.
- * 
+ *
  * Usage:
  *   import { haptics } from '../utils/haptics';
  *   haptics.tap();
@@ -30,7 +30,8 @@ export interface HapticPattern {
 }
 
 export type PersonaId = 'ferni' | 'peter' | 'alex' | 'maya' | 'jordan' | 'nayan';
-export type EmotionalState = 'empathy' | 'encouragement' | 'understanding' | 'concern' | 'celebration' | 'curiosity';
+export type EmotionalState =
+  'empathy' | 'encouragement' | 'understanding' | 'concern' | 'celebration' | 'curiosity';
 
 // =============================================================================
 // BASE PATTERNS (from design-system/tokens/haptics.json)
@@ -45,17 +46,40 @@ const BASE_PATTERNS = {
 } as const satisfies Record<string, HapticPattern>;
 
 const ORGANIC_PATTERNS = {
-  ferniBreath: { duration: 300, intensity: 2 as const, waveform: [0.2, 0.4, 0.6, 0.8, 1, 0.8, 0.6, 0.4, 0.2, 0] },
+  ferniBreath: {
+    duration: 300,
+    intensity: 2 as const,
+    waveform: [0.2, 0.4, 0.6, 0.8, 1, 0.8, 0.6, 0.4, 0.2, 0],
+  },
   warmPulse: { duration: 250, intensity: 3 as const, waveform: [0.3, 0.6, 1, 0.6, 0.3, 0] },
-  heartbeat: { duration: 800, intensity: [3, 2] as [HapticIntensity, HapticIntensity], waveform: [0.6, 1, 0, 0, 0.5, 0.8, 0, 0, 0] },
+  heartbeat: {
+    duration: 800,
+    intensity: [3, 2] as [HapticIntensity, HapticIntensity],
+    waveform: [0.6, 1, 0, 0, 0.5, 0.8, 0, 0, 0],
+  },
   slowBreath: { duration: 500, intensity: 2 as const },
   quickBreath: { duration: 200, intensity: 2 as const },
 } as const satisfies Record<string, HapticPattern>;
 
 const CELEBRATION_PATTERNS = {
-  smallWin: { duration: 200, intensity: [2, 1, 1] as [HapticIntensity, HapticIntensity, HapticIntensity] },
-  bigWin: { duration: 400, intensity: [3, 4, 2, 2, 1] as [HapticIntensity, HapticIntensity, HapticIntensity, HapticIntensity, HapticIntensity] },
-  streakAchieved: { duration: 500, intensity: [2, 2, 2, 3] as [HapticIntensity, HapticIntensity, HapticIntensity, HapticIntensity] },
+  smallWin: {
+    duration: 200,
+    intensity: [2, 1, 1] as [HapticIntensity, HapticIntensity, HapticIntensity],
+  },
+  bigWin: {
+    duration: 400,
+    intensity: [3, 4, 2, 2, 1] as [
+      HapticIntensity,
+      HapticIntensity,
+      HapticIntensity,
+      HapticIntensity,
+      HapticIntensity,
+    ],
+  },
+  streakAchieved: {
+    duration: 500,
+    intensity: [2, 2, 2, 3] as [HapticIntensity, HapticIntensity, HapticIntensity, HapticIntensity],
+  },
 } as const satisfies Record<string, HapticPattern>;
 
 // =============================================================================
@@ -81,7 +105,15 @@ const PERSONA_HAPTICS = {
   peter: {
     signature: 'quickBreath',
     speaking: { duration: 200, intensity: 2 as const },
-    acknowledgment: { duration: 300, intensity: [3, 2, 2, 1] as [HapticIntensity, HapticIntensity, HapticIntensity, HapticIntensity] },
+    acknowledgment: {
+      duration: 300,
+      intensity: [3, 2, 2, 1] as [
+        HapticIntensity,
+        HapticIntensity,
+        HapticIntensity,
+        HapticIntensity,
+      ],
+    },
     insight: { duration: 350, intensity: 4 as const },
   },
   alex: {
@@ -94,12 +126,23 @@ const PERSONA_HAPTICS = {
     signature: 'steadyRhythm',
     speaking: { duration: 300, intensity: 2 as const },
     acknowledgment: { duration: 20, intensity: 3 as const },
-    insight: { duration: 400, intensity: [1, 2, 2] as [HapticIntensity, HapticIntensity, HapticIntensity] },
+    insight: {
+      duration: 400,
+      intensity: [1, 2, 2] as [HapticIntensity, HapticIntensity, HapticIntensity],
+    },
   },
   jordan: {
     signature: 'bounce',
     speaking: { duration: 250, intensity: 2 as const },
-    acknowledgment: { duration: 350, intensity: [2, 2, 3, 2] as [HapticIntensity, HapticIntensity, HapticIntensity, HapticIntensity] },
+    acknowledgment: {
+      duration: 350,
+      intensity: [2, 2, 3, 2] as [
+        HapticIntensity,
+        HapticIntensity,
+        HapticIntensity,
+        HapticIntensity,
+      ],
+    },
     celebration: { duration: 500, intensity: 4 as const },
   },
   nayan: {
@@ -198,9 +241,9 @@ class HapticsEngine {
       return pattern.duration;
     }
 
-    // Pattern with gap (double-tap style)
+    // Pattern with gap (double-tap style): clamp pulse >= 10 ms so duration <= gap never becomes [0, gap, 0]
     if (pattern.gap) {
-      const halfDuration = Math.floor((pattern.duration - pattern.gap) / 2);
+      const halfDuration = Math.max(10, Math.floor((pattern.duration - pattern.gap) / 2));
       return [halfDuration, pattern.gap, halfDuration];
     }
 
@@ -208,7 +251,7 @@ class HapticsEngine {
     if (pattern.waveform) {
       const pulseLength = Math.floor(pattern.duration / pattern.waveform.length);
       const sequence: number[] = [];
-      
+
       pattern.waveform.forEach((intensity, i) => {
         if (intensity > 0.3) {
           sequence.push(pulseLength); // vibrate
@@ -219,7 +262,7 @@ class HapticsEngine {
           sequence.push(10); // tiny gap between pulses
         }
       });
-      
+
       return sequence;
     }
 
@@ -306,7 +349,7 @@ class HapticsEngine {
     return {
       /** Play when persona is speaking */
       speaking: () => this.play(signature.speaking),
-      
+
       /** Play for acknowledgment */
       acknowledgment: () => {
         if (signature.acknowledgment) {
@@ -315,7 +358,7 @@ class HapticsEngine {
           this.doubleTap();
         }
       },
-      
+
       /** Play for insight moment */
       insight: () => {
         if ('insight' in signature && signature.insight) {
@@ -324,7 +367,7 @@ class HapticsEngine {
           this.warmPulse();
         }
       },
-      
+
       /** Play for celebration */
       celebration: () => {
         if ('celebration' in signature && signature.celebration) {
@@ -383,4 +426,3 @@ export const haptics = new HapticsEngine();
 
 // Also export the class for testing
 export { HapticsEngine };
-

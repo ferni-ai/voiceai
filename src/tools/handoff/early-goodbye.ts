@@ -55,7 +55,7 @@ export interface EarlyGoodbyeCall {
   /** A handoff is running or holds the call's handoff lock (it may still bring the teammate). */
   running?(): boolean;
   /** The departure line, as the orchestrator picks it. */
-  line(agent: OutgoingPersona, to: string): string;
+  line(agent: OutgoingPersona, to: string): string | Promise<string>;
 }
 
 /** The SDK's handle for a spoken line (its 'speech_created' event). */
@@ -77,6 +77,8 @@ interface Said {
 
 const calls = new Map<string, EarlyGoodbyeCall>();
 const said = new Map<string, Said>();
+/** Whom the latest goodbye being written per call is for: a slower one for someone else is dropped. */
+const writing = new WeakMap<EarlyGoodbyeCall, string>();
 
 /**
  * A tool handoff past its checks and not yet done. The caller's tap to someone else wins
@@ -127,6 +129,29 @@ export async function sayGoodbyeEarly(
   return (await sayEarly(sessionId, target, env)) !== null;
 }
 
+/** Another persona or handoff has the call, or this goodbye was already said. */
+function movedOn(
+  sessionId: string,
+  call: EarlyGoodbyeCall,
+  agent: OutgoingPersona,
+  to: string
+): boolean {
+  if (call.activeAgent() !== agent || call.busy()) return true;
+  const pending = said.get(sessionId);
+  return pending?.to === to && Date.now() - pending.at <= EARLY_GOODBYE_TTL_MS;
+}
+
+function sayNow(sessionId: string, agent: OutgoingPersona, to: string, text: string): Said {
+  const pending = said.get(sessionId);
+  if (pending) cancelEarly(sessionId, pending, to); // a goodbye for someone else: not now
+  const early: Said = { from: agent.personaId, to, text, at: Date.now() };
+  watchSpeech(agent.session, early);
+  agent.say(text, { allowInterruptions: false });
+  said.set(sessionId, early);
+  log.info({ sessionId, from: agent.personaId, to }, '🎭 [GOODBYE] Said early');
+  return early;
+}
+
 async function sayEarly(
   sessionId: string | undefined,
   target: string,
@@ -139,19 +164,13 @@ async function sayEarly(
     if (!call || !agent || call.busy()) return null;
     const to = await voicedPersona(target);
     if (!to || to === plain(agent.personaId)) return null;
-    // The persona lookup awaited: the call may have moved on meanwhile
-    if (call.activeAgent() !== agent || call.busy()) return null;
-    const pending = said.get(sessionId);
-    if (pending && pending.to === to && Date.now() - pending.at <= EARLY_GOODBYE_TTL_MS)
-      return null;
-    if (pending) cancelEarly(sessionId, pending, to); // a goodbye for someone else: not now
-    const text = call.line(agent, to);
-    const early: Said = { from: agent.personaId, to, text, at: Date.now() };
-    watchSpeech(agent.session, early);
-    agent.say(text, { allowInterruptions: false });
-    said.set(sessionId, early);
-    log.info({ sessionId, from: agent.personaId, to }, '🎭 [GOODBYE] Said early');
-    return early;
+    // The persona lookup awaited, and a written line does too: the call may have moved on
+    if (movedOn(sessionId, call, agent, to)) return null;
+    writing.set(call, to);
+    const line = call.line(agent, to);
+    const text = typeof line === 'string' ? line : await line; // a ready line is said at once
+    if (writing.get(call) !== to || movedOn(sessionId, call, agent, to)) return null;
+    return sayNow(sessionId, agent, to, text);
   } catch (error) {
     log.warn({ sessionId, error: String(error) }, '🎭 [GOODBYE] Early goodbye skipped');
     return null;

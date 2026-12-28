@@ -48,25 +48,27 @@ export const callsByModel: Record<string, number> = {};
 export const tokensByModel: Record<string, { in: number; out: number }> = {};
 
 export async function generate(opts: GenerateOptions): Promise<string> {
-  const project = process.env.GOOGLE_CLOUD_PROJECT;
+  const project = process.env.VERTEX_PROJECT?.trim() || process.env.GOOGLE_CLOUD_PROJECT;
   if (!project) throw new Error('Set GOOGLE_CLOUD_PROJECT');
   callsByModel[opts.model] = (callsByModel[opts.model] ?? 0) + 1;
   if (!opts.model.startsWith('gemini')) return generateMaas(project, opts);
   const location = opts.location ?? 'global';
   const host = location === 'global' ? 'aiplatform' : `${location}-aiplatform`;
   const url = `https://${host}.googleapis.com/v1/projects/${project}/locations/${location}/publishers/google/models/${opts.model}:generateContent`;
-  const body = JSON.stringify(withBillingLabels({
-    systemInstruction: { parts: [{ text: opts.system }] },
-    contents: opts.contents,
-    generationConfig: {
-      temperature: opts.temperature ?? 0.8,
-      maxOutputTokens: opts.maxOutputTokens ?? 400,
-      ...(opts.thinkingLevel ? { thinkingConfig: { thinkingLevel: opts.thinkingLevel } } : {}),
-      ...(opts.json ? { responseMimeType: 'application/json' } : {}),
-      ...(opts.seed === undefined ? {} : { seed: opts.seed }),
-    },
-    ...opts.extra,
-  }));
+  const body = JSON.stringify(
+    withBillingLabels({
+      systemInstruction: { parts: [{ text: opts.system }] },
+      contents: opts.contents,
+      generationConfig: {
+        temperature: opts.temperature ?? 0.8,
+        maxOutputTokens: opts.maxOutputTokens ?? 400,
+        ...(opts.thinkingLevel ? { thinkingConfig: { thinkingLevel: opts.thinkingLevel } } : {}),
+        ...(opts.json ? { responseMimeType: 'application/json' } : {}),
+        ...(opts.seed === undefined ? {} : { seed: opts.seed }),
+      },
+      ...opts.extra,
+    })
+  );
   for (let attempt = 0; attempt < 5; attempt++) {
     const res = await fetch(url, {
       method: 'POST',

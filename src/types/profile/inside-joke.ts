@@ -6,6 +6,8 @@ export interface InsideJokeRef {
   bit: string;
   quote: string;
   speaker: 'user' | 'assistant';
+  /** A shared phrase (SHARED_WORDS), not a joke: words they'd use when its subject comes up */
+  when?: string[];
   /** ISO time the bit expires, a year after the call (utils/shared-moment-retention.ts); none before */
   expireAt?: string;
 }

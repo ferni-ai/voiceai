@@ -30,6 +30,30 @@ export const FERNI_HEAD_DOMAINS: Readonly<Record<string, ToolDomain>> = {
   getSleepSummary: 'wellness',
 };
 
+/**
+ * FERNI_ASSISTANT_CORE (off by default): the to-do, commitment and goal tools lead Ferni's head,
+ * with their domains. Ferni handles every assistant ask himself
+ * (docs/plans/2026-11-16-assistant-core.md, decision 1), but his head held only reminders and
+ * the calendar, so "put the dry cleaning on my list" had no tool. In priority order: a full team
+ * leaves Ferni four head slots, so the last of these go first, then nothing else of his head is
+ * left (setReminder stays in the shared core). updateTask is built only with TASK_EDITS on; the
+ * set skips it otherwise.
+ */
+export const FERNI_ASSISTANT_CORE_TOOLS: Readonly<Record<string, ToolDomain>> = {
+  addTask: 'productivity',
+  getTasks: 'productivity',
+  completeTask: 'productivity',
+  recordCommitment: 'productivity',
+  manageGoal: 'life-planning',
+  updateTask: 'productivity',
+};
+
+/** Ferni's head with the assistant-core tools first, so the cap trims the rest of it before them. */
+export function withAssistantCore(head: readonly string[]): readonly string[] {
+  const core = Object.keys(FERNI_ASSISTANT_CORE_TOOLS);
+  return [...core, ...head.filter((name) => !core.includes(name))];
+}
+
 /** Education and calculators, no securities picks (specialist-tool-sets.ts MONEY_EDUCATION). */
 const MONEY_EDUCATION: PersonaToolPicks = {
   beat: ['financeEducation', 'explainConcept', 'investmentCalc', 'retirementReadiness'],

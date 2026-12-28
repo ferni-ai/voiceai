@@ -92,7 +92,6 @@ const BASELINE: Record<string, number> = {
   'src/tools/domains/pattern-analytics/index.ts': 7,
   'src/tools/domains/proactive/index.ts': 1,
   'src/tools/domains/productivity/routines.ts': 6,
-  'src/tools/domains/productivity/tasks.ts': 3,
   'src/tools/domains/referral/index.ts': 2,
   'src/tools/domains/scheduling/index.ts': 9,
   'src/tools/domains/settings/language-tools.ts': 2,

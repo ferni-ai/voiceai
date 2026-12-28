@@ -10,7 +10,8 @@ export {
   directLine,
   directionMode,
   prewarmDirector,
+  type Actor,
   type DirectedLine,
   type Scene,
 } from './director.js';
-export { cueSay, directedText, sayInOwnWords, sceneForSession } from './cue-say.js';
+export { characterOf, cueSay, directedText, sayInOwnWords, sceneForSession } from './cue-say.js';

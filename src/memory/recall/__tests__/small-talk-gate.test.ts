@@ -50,4 +50,40 @@ describe('an index with the gate', () => {
     await createSemanticIndex(items, spy, undefined, { smallTalk: smallTalkGate }).ready;
     expect(seen.slice(items.length)).toEqual([...smallTalkGate.lines]);
   });
+
+  it('with `among`, searches as if the index held nothing else', async () => {
+    // "extra" is nearest to everything said; the facts must be judged and ranked without it
+    const vectorOf = (t: string): number[] => {
+      if (t === 'line') return [0.6, 0.8, 0];
+      if (t === 'extra' || t === 'about the fact') return [1, 0, 0];
+      return t === 'fact one' ? [0.9, 0.44, 0] : [0.5, 0, 0.87];
+    };
+    const embedder = async (texts: string[]) => texts.map(vectorOf);
+    const judged: Array<[number, number]> = [];
+    const smallTalk = {
+      lines: ['line'],
+      clears: (margin: number, facts: number) => {
+        judged.push([Number(margin.toFixed(1)), facts]);
+        return true;
+      },
+    };
+    const facts = ['fact one', 'fact two'].map((text) => ({ id: text, text }));
+    const search = async (held: Array<{ id: string; text: string }>) => {
+      const index = createSemanticIndex(held, embedder, undefined, { smallTalk });
+      await index.ready;
+      index.observe('about the fact');
+      await new Promise((r) => {
+        setTimeout(r, 0);
+      });
+      const limits = { minMargin: 0.1, nearBest: 0.05, max: 4 };
+      return [...index.matches({ ...limits, among: (id) => id !== 'extra' })];
+    };
+    const without = await search(facts);
+    expect(without.map(([id]) => id)).toContain('fact one');
+    expect(await search([{ id: 'extra', text: 'extra' }, ...facts])).toEqual(without);
+    expect(judged).toEqual([
+      [0.3, 2],
+      [0.3, 2],
+    ]);
+  });
 });

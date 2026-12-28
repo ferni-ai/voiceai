@@ -29,6 +29,7 @@
  *
  * @module agents/multi-agent/persona-toolsets
  */
+import { flagOn, type Env } from '../../config/env-flag.js';
 import { PRIVACY_TOOLS } from '../../config/privacy-tools.js';
 import { LEAN_ALWAYS_ON_TOOLS } from '../../config/same-turn-tools-config.js';
 import { getCanonicalPersonaId } from '../../personas/voice-registry.js';
@@ -36,9 +37,11 @@ import { withTeammateTool } from '../../tools/handoff/locked-teammates.js';
 import type { ToolContext, ToolDomain } from '../../tools/registry/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import {
+  FERNI_ASSISTANT_CORE_TOOLS,
   FERNI_HEAD_DOMAINS,
   PERSONA_TOOL_PICKS,
   type PersonaToolPicks,
+  withAssistantCore,
 } from './persona-toolset-picks.js';
 import { withRegistryTools } from './registry-tools.js';
 import { SPECIALIST_CORE_TOOLS, SPECIALIST_TOOL_SETS } from './specialist-tool-sets.js';
@@ -89,9 +92,15 @@ export const PERSONA_CORE_TOOLS: readonly string[] = [
   'callStatus',
 ];
 
-/** This agent's beat and head tools; Ferni's for a persona without its own. */
-export function toolPicksFor(agentId: string): PersonaToolPicks {
-  return PERSONA_TOOL_PICKS[getCanonicalPersonaId(agentId)] ?? PERSONA_TOOL_PICKS.ferni;
+/**
+ * This agent's beat and head tools; Ferni's for a persona without its own. With
+ * FERNI_ASSISTANT_CORE on, Ferni's head also holds the to-do, commitment and goal tools. Read on
+ * each agent build, after the caller's cohort flags are applied.
+ */
+export function toolPicksFor(agentId: string, env: Env = process.env): PersonaToolPicks {
+  const picks = PERSONA_TOOL_PICKS[getCanonicalPersonaId(agentId)] ?? PERSONA_TOOL_PICKS.ferni;
+  if (picks !== PERSONA_TOOL_PICKS.ferni || !flagOn('FERNI_ASSISTANT_CORE', env)) return picks;
+  return { beat: picks.beat, head: withAssistantCore(picks.head) };
 }
 
 /** The registry domain of each of `names`, from the lists that already name it. */
@@ -100,6 +109,7 @@ export function toolDomains(names: readonly string[], agentId: string): Record<s
     ...LEAN_ALWAYS_ON_TOOLS,
     ...SPECIALIST_CORE_TOOLS,
     ...FERNI_HEAD_DOMAINS,
+    ...FERNI_ASSISTANT_CORE_TOOLS,
     ...SPECIALIST_TOOL_SETS[getCanonicalPersonaId(agentId)],
   };
   return Object.fromEntries(

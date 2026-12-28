@@ -29,7 +29,7 @@ const ctx = { userId: 'p', agentId: 'ferni', agentDisplayName: 'Ferni', services
 const all = Object.entries(toolRegistry.buildToolSet({ domains: [...ALL_TOOL_DOMAINS] as ToolDomain[] }, ctx).tools) as Array<[string, llm.FunctionTool]>;
 process.env.PROMPT_MODE ??= 'character';
 const system = await loadSystemPrompt('ferni');
-const genai = new GoogleGenAI({ vertexai: true, project: 'johnb-2025', location: 'global' });
+const genai = new GoogleGenAI({ vertexai: true, project: process.env.VERTEX_PROJECT?.trim() || 'johnb-2025', location: 'global' });
 const setOf = (offset: number) =>
   new llm.ToolContext(Object.fromEntries(all.slice(offset, offset + size)) as unknown as Record<string, llm.AnonFunctionTool>);
 

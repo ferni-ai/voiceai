@@ -95,7 +95,7 @@ export class VoiceAnalyzer {
   // Metrics
   private currentMetrics: VoiceMetrics;
   private smoothedAmplitude: number = 0;
-  private lastSpeechTime: number = 0;
+  private lastSpeechTime: number = Date.now();
   private speechHistory: boolean[] = [];
 
   // 🚀 Ferni EQ: Pause detection for active listening

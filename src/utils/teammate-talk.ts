@@ -425,7 +425,7 @@ const offersTeammate = (agentLine: string): boolean => {
 const YES = `(?:yes|yeah|yep|yup|ya|sure|ok|okay|alright|all right|absolutely|definitely|go ahead|go for it|do it|of course|sounds good|that's fine(?: with me)?|that'd be great|that would be great|let's do it|why not|uh huh|mm hmm|mhm)`;
 const ALSO = `(?:please|thanks|thank you|um|uh|oh|well|${N})`;
 const PLAIN_YES = re(`^(?:${ALSO}\\s+)*${YES}(?:\\s+(?:${YES}|${ALSO}))*$`);
-const plainYes = (line: string): boolean =>
+export const plainYes = (line: string): boolean =>
   PLAIN_YES.test(
     line
       .toLowerCase()

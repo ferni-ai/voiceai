@@ -1,6 +1,6 @@
 /**
  * The voice-expression flags a cohort may set (LIVING_BACKCHANNEL_V2, HUMAN_SPONTANEOUS_SPEECH,
- * NATURAL_COURSE_CHANGE, NAME_FALLING_SPLIT) reach their real readers for one caller: each is
+ * NATURAL_COURSE_CHANGE, NAME_FALLING_SPLIT, NATURAL_TRANSITIONS, LEAD_IN_GATE) reach their real readers for one caller: each is
  * read from process.env when a sound or line is due, after applyCallerFlags, not when the
  * module loaded. The next caller, in no cohort, gets the agent's own (off) again.
  */
@@ -8,6 +8,11 @@ import { ReadableStream } from 'node:stream/web';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { pickContextualBackchannel } from '../../../agents/integrations/backchannel-context.js';
 import { createToolWait } from '../../../agents/multi-agent/never-silent-tool-wait.js';
+import {
+  cleanupSonicMicroDisfluencySession,
+  withSonicMicroDisfluency,
+} from '../../../agents/multi-agent/sonic-micro-disfluency.js';
+import { withLeadInGate } from '../../../agents/personas/lead-in-gate.js';
 import { getBargeInAcknowledgment } from '../../../speech/graceful-interrupt/speech-wrapper.js';
 import { withFallingVocative } from '../../../speech/tts-gateway/name-intonation.js';
 import {
@@ -23,6 +28,8 @@ import { EXPRESSION_COHORT_FLAGS } from '../expression-cohort-flags.js';
 
 const IN_COHORT = 'uid-cohort-fixture';
 const NOT_IN_IT = 'uid-no-cohort-fixture';
+/** A question, the only turn a thinking beat belongs on. */
+const ASKED = 'How long do you think it would take to clean out the whole garage?';
 
 async function callStartsFor(userId: string, flags: Record<string, string>): Promise<void> {
   const cohort: Cohort = { id: 'nightly-arm', enabled: true, flags };
@@ -57,22 +64,22 @@ function toolWaitLine(sessionKey: string): string | undefined {
   return said[0];
 }
 
-async function spoken(text: string): Promise<string> {
+const streamOf = (text: string): ReadableStream<string> =>
+  new ReadableStream<string>({
+    start(c) {
+      c.enqueue(text);
+      c.close();
+    },
+  });
+
+async function readAll(stream: ReadableStream<unknown>): Promise<string> {
   let out = '';
-  for await (const chunk of withFallingVocative(
-    new ReadableStream<string>({
-      start(c) {
-        c.enqueue(text);
-        c.close();
-      },
-    }),
-    process.env,
-    'Seth'
-  )) {
-    out += String(chunk);
-  }
+  for await (const chunk of stream) out += String(chunk);
   return out;
 }
+
+const spoken = async (text: string): Promise<string> =>
+  readAll(withFallingVocative(streamOf(text), process.env, 'Seth'));
 
 beforeEach(() => {
   vi.stubEnv('COHORT_FLAGS', 'on');
@@ -144,5 +151,34 @@ describe('voice-expression flags, set by a cohort after import', () => {
     expect(await spoken('Seth, that sounds great.')).toBe('Seth. That sounds great.');
     await callStartsFor(NOT_IN_IT, {});
     expect(await spoken('Seth, that sounds great.')).toBe('Seth, that sounds great.');
+  });
+
+  it("NATURAL_TRANSITIONS keeps a thinking beat off that caller's reply that has an opener", async () => {
+    vi.stubEnv('SONIC_MICRO_DISFLUENCY', 'on'); // the agent's own prerequisite
+    const heard = async (sid: string): Promise<string> => {
+      const asked = { items: [{ type: 'message', role: 'user', textContent: ASKED }] };
+      const reply = streamOf('Oh, that sounds like a big job for one afternoon.');
+      const out = await readAll(withSonicMicroDisfluency(reply, asked, sid, 'ferni'));
+      cleanupSonicMicroDisfluencySession(sid);
+      return out;
+    };
+    await callStartsFor(IN_COHORT, { NATURAL_TRANSITIONS: 'on' });
+    expect(await heard('s-trans-on')).toBe('Oh, that sounds like a big job for one afternoon.');
+    await callStartsFor(NOT_IN_IT, {});
+    expect(await heard('s-trans-off')).toBe(
+      'Oh, um, that sounds like a big job for one afternoon.'
+    );
+  });
+
+  it("LEAD_IN_GATE drops that caller's repeated lead-in only", async () => {
+    const history = [
+      { type: 'message', role: 'assistant', textContent: 'Honestly, it was a lot.' },
+    ];
+    const heard = async (): Promise<string> =>
+      readAll(withLeadInGate(streamOf('Honestly, that is a big deal.'), { history }));
+    await callStartsFor(IN_COHORT, { LEAD_IN_GATE: 'on' });
+    expect(await heard()).toBe('That is a big deal.');
+    await callStartsFor(NOT_IN_IT, {});
+    expect(await heard()).toBe('Honestly, that is a big deal.');
   });
 });

@@ -1,9 +1,9 @@
 diff --git a/dist/index.cjs b/dist/index.cjs
-index c420952699397a430fac5b10f740df73bc16f51f..6e7d1887ba1ba6f0c46383986aaf4d2fd6100437 100644
+index fca604d..1819af8 100644
 --- a/dist/index.cjs
 +++ b/dist/index.cjs
-@@ -32,11 +32,13 @@ __export(index_exports, {
-   AIPlatformLLM: () => import_aiplatform_llm.AIPlatformLLM,
+@@ -33,11 +33,13 @@ __export(index_exports, {
+   DecisionModel: () => import_decision_model.DecisionModel,
    LLM: () => import_llm.LLM,
    LLMStream: () => import_llm.LLMStream,
 +  ThinkingLevel: () => import_genai.ThinkingLevel,
@@ -16,8 +16,8 @@ index c420952699397a430fac5b10f740df73bc16f51f..6e7d1887ba1ba6f0c46383986aaf4d2f
  var beta = __toESM(require("./beta/index.cjs"), 1);
  var realtime = __toESM(require("./realtime/index.cjs"), 1);
  var import_aiplatform_llm = require("./aiplatform_llm.cjs");
-@@ -58,6 +60,7 @@ import_agents.Plugin.registerPlugin(new GooglePlugin());
-   AIPlatformLLM,
+@@ -61,6 +63,7 @@ import_agents.Plugin.registerPlugin(new GooglePlugin());
+   DecisionModel,
    LLM,
    LLMStream,
 +  ThinkingLevel,
@@ -25,10 +25,10 @@ index c420952699397a430fac5b10f740df73bc16f51f..6e7d1887ba1ba6f0c46383986aaf4d2f
    realtime,
    ...require("./models.cjs"),
 diff --git a/dist/index.d.cts b/dist/index.d.cts
-index 68ade56bd74a9324f3628758a60e78d095a0e5bd..005ef2f8b4ef837042d906e591ce38cb5df41a4b 100644
+index 3c80884..6c5c3b9 100644
 --- a/dist/index.d.cts
 +++ b/dist/index.d.cts
-@@ -6,4 +6,5 @@ export { LLM, LLMStream, type LLMOptions } from './llm.js';
+@@ -7,4 +7,5 @@ export { LLM, LLMStream, type LLMOptions } from './llm.js';
  export * from './models.js';
  export * from './tools.js';
  export { realtime };
@@ -36,10 +36,10 @@ index 68ade56bd74a9324f3628758a60e78d095a0e5bd..005ef2f8b4ef837042d906e591ce38cb
  //# sourceMappingURL=index.d.ts.map
 \ No newline at end of file
 diff --git a/dist/index.d.ts b/dist/index.d.ts
-index 68ade56bd74a9324f3628758a60e78d095a0e5bd..005ef2f8b4ef837042d906e591ce38cb5df41a4b 100644
+index 3c80884..6c5c3b9 100644
 --- a/dist/index.d.ts
 +++ b/dist/index.d.ts
-@@ -6,4 +6,5 @@ export { LLM, LLMStream, type LLMOptions } from './llm.js';
+@@ -7,4 +7,5 @@ export { LLM, LLMStream, type LLMOptions } from './llm.js';
  export * from './models.js';
  export * from './tools.js';
  export { realtime };
@@ -47,10 +47,10 @@ index 68ade56bd74a9324f3628758a60e78d095a0e5bd..005ef2f8b4ef837042d906e591ce38cb
  //# sourceMappingURL=index.d.ts.map
 \ No newline at end of file
 diff --git a/dist/index.js b/dist/index.js
-index ed2d59155ea165e97d95744fd00f084121c10682..84e497ff795c2f5df939ec132342dc3dff851126 100644
+index f80b83b..2e60047 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -7,6 +7,7 @@ import {
+@@ -8,6 +8,7 @@ import { DecisionModel } from "./decision_model.js";
  import { LLM, LLMStream } from "./llm.js";
  export * from "./models.js";
  export * from "./tools.js";
@@ -59,10 +59,10 @@ index ed2d59155ea165e97d95744fd00f084121c10682..84e497ff795c2f5df939ec132342dc3d
    constructor() {
      super({
 diff --git a/dist/llm.cjs b/dist/llm.cjs
-index 731c3a8d58d49c43bfc95a178e7645f3aae1e82d..212c82161589b4d2aa9124ed905ae31322a6330e 100644
+index 090df44..9a6bd7a 100644
 --- a/dist/llm.cjs
 +++ b/dist/llm.cjs
-@@ -658,6 +658,9 @@ class LLMStream extends import_agents.llm.LLMStream {
+@@ -665,6 +665,9 @@ class LLMStream extends import_agents.llm.LLMStream {
          });
        }
      } catch (error) {
@@ -73,10 +73,10 @@ index 731c3a8d58d49c43bfc95a178e7645f3aae1e82d..212c82161589b4d2aa9124ed905ae313
          throw error;
        }
 diff --git a/dist/llm.js b/dist/llm.js
-index 3df931e617c5be98a0a6108748c42d5c8b189529..badbbb4b212944ff0ee69f13b85f92aab4399762 100644
+index d843575..d0ebc7f 100644
 --- a/dist/llm.js
 +++ b/dist/llm.js
-@@ -641,6 +641,9 @@ class LLMStream extends llm.LLMStream {
+@@ -648,6 +648,9 @@ class LLMStream extends llm.LLMStream {
          });
        }
      } catch (error) {
@@ -87,10 +87,10 @@ index 3df931e617c5be98a0a6108748c42d5c8b189529..badbbb4b212944ff0ee69f13b85f92aa
          throw error;
        }
 diff --git a/dist/realtime/realtime_api.cjs b/dist/realtime/realtime_api.cjs
-index 5cc998f884915ad3992e9e5f47234153a3ebfa10..39ef0ecdb523425e54093cbafe093f12bfd9ab09 100644
+index 1dc4607..2e69168 100644
 --- a/dist/realtime/realtime_api.cjs
 +++ b/dist/realtime/realtime_api.cjs
-@@ -190,6 +190,8 @@ class RealtimeModel extends import_agents.llm.RealtimeModel {
+@@ -192,6 +192,8 @@ class RealtimeModel extends import_agents.llm.RealtimeModel {
        model,
        apiKey,
        voice: options.voice || "Puck",
@@ -99,7 +99,7 @@ index 5cc998f884915ad3992e9e5f47234153a3ebfa10..39ef0ecdb523425e54093cbafe093f12
        language: options.language ? (0, import_agents.normalizeLanguage)(options.language) : void 0,
        responseModalities: options.modalities || [import_genai.Modality.AUDIO],
        vertexai,
-@@ -1238,7 +1240,8 @@ class RealtimeSession extends import_agents.llm.RealtimeSession {
+@@ -1250,7 +1252,8 @@ class RealtimeSession extends import_agents.llm.RealtimeSession {
          parts: [{ text: opts.instructions }]
        } : void 0,
        speechConfig: {
@@ -110,7 +110,7 @@ index 5cc998f884915ad3992e9e5f47234153a3ebfa10..39ef0ecdb523425e54093cbafe093f12
              voiceName: opts.voice
            }
 diff --git a/dist/realtime/realtime_api.d.cts b/dist/realtime/realtime_api.d.cts
-index a0ddacc482ce066f519741b2e72de5ce3f62ce11..1ee1020dd2645f614eb5bc14831345eeea384233 100644
+index a0ddacc..1ee1020 100644
 --- a/dist/realtime/realtime_api.d.cts
 +++ b/dist/realtime/realtime_api.d.cts
 @@ -41,6 +41,7 @@ interface RealtimeOptions {
@@ -134,7 +134,7 @@ index a0ddacc482ce066f519741b2e72de5ce3f62ce11..1ee1020dd2645f614eb5bc14831345ee
           * The language (BCP-47 Code) to use for the API
           * See https://ai.google.dev/gemini-api/docs/live#supported-languages
 diff --git a/dist/realtime/realtime_api.d.ts b/dist/realtime/realtime_api.d.ts
-index a0ddacc482ce066f519741b2e72de5ce3f62ce11..1ee1020dd2645f614eb5bc14831345eeea384233 100644
+index a0ddacc..1ee1020 100644
 --- a/dist/realtime/realtime_api.d.ts
 +++ b/dist/realtime/realtime_api.d.ts
 @@ -41,6 +41,7 @@ interface RealtimeOptions {
@@ -158,10 +158,10 @@ index a0ddacc482ce066f519741b2e72de5ce3f62ce11..1ee1020dd2645f614eb5bc14831345ee
           * The language (BCP-47 Code) to use for the API
           * See https://ai.google.dev/gemini-api/docs/live#supported-languages
 diff --git a/dist/realtime/realtime_api.js b/dist/realtime/realtime_api.js
-index e7e70d274f18a01ee7661b2484d0508be09ddef7..b828363004c1f25f300e8176fda01d8624321743 100644
+index 7aff3d3..4cad04b 100644
 --- a/dist/realtime/realtime_api.js
 +++ b/dist/realtime/realtime_api.js
-@@ -172,6 +172,8 @@ class RealtimeModel extends llm.RealtimeModel {
+@@ -174,6 +174,8 @@ class RealtimeModel extends llm.RealtimeModel {
        model,
        apiKey,
        voice: options.voice || "Puck",
@@ -170,7 +170,7 @@ index e7e70d274f18a01ee7661b2484d0508be09ddef7..b828363004c1f25f300e8176fda01d86
        language: options.language ? normalizeLanguage(options.language) : void 0,
        responseModalities: options.modalities || [Modality.AUDIO],
        vertexai,
-@@ -1220,7 +1222,8 @@ class RealtimeSession extends llm.RealtimeSession {
+@@ -1232,7 +1234,8 @@ class RealtimeSession extends llm.RealtimeSession {
          parts: [{ text: opts.instructions }]
        } : void 0,
        speechConfig: {

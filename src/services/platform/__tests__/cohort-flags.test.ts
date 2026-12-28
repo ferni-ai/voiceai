@@ -176,6 +176,7 @@ describe('the switches a cohort may set', () => {
     'BARGE_IN_ACK_WORDS',
     'FRIEND_FOLLOWUPS',
     'INSIDE_JOKES',
+    'SHARED_WORDS',
     'DATES_THAT_MATTER',
     'HANDOFF_FULL_TOOLS',
     'TEAM_VOICES',

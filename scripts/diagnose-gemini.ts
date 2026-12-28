@@ -20,7 +20,7 @@ async function diagnose() {
   const hasGoogleKey = !!process.env.GOOGLE_API_KEY;
   const hasGeminiKey = !!process.env.GEMINI_API_KEY;
   const useVertexAI = process.env.USE_VERTEX_AI !== 'false';
-  const projectId = process.env.GOOGLE_CLOUD_PROJECT || 'johnb-2025';
+  const projectId = process.env.VERTEX_PROJECT?.trim() || process.env.GOOGLE_CLOUD_PROJECT || 'johnb-2025';
   const location = process.env.GOOGLE_CLOUD_LOCATION || 'us-central1';
 
   console.log(`   GOOGLE_API_KEY: ${hasGoogleKey ? '✅ Set (' + process.env.GOOGLE_API_KEY?.slice(0, 8) + '...)' : '❌ Missing'}`);

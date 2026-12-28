@@ -180,7 +180,7 @@ export const WAVE_DEFERRED_EXEMPTIONS: readonly GraduationManifestEntry[] = [
 export const RETIREMENT_CANDIDATE_MANIFEST: readonly GraduationManifestEntry[] = [
   retire('INTELLIGENCE_QUEUE', 'Unconsumed queue writer with zero active consumers'),
   retire('SPECULATIVE_TTS', 'Gateway reply path never reads speculative TTS buffer'),
-  retire('ROTATED_SEGMENT_FIX', 'Legacy patch for @livekit/agents 1.9.3 (now on 1.11.1)'),
+  retire('ROTATED_SEGMENT_FIX', 'Legacy patch for @livekit/agents 1.9.3 (now on 1.12.1)'),
 ];
 
 export const GRADUATION_MANIFEST: readonly GraduationManifestEntry[] = [
