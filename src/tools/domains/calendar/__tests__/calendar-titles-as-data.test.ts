@@ -272,18 +272,20 @@ describe('getCalendarToday event titles as data (CALENDAR_TITLE_GUARD)', () => {
     expect(said).toEqual(oneEvent(`${DENTIST_LINE} at ${ADDRESS}.`));
   });
 
-  it('Rl2: keeps a plain address with house and suite numbers byte for byte', async () => {
-    for (const address of [
-      ADDRESS,
-      '1234 Main St, Suite 400',
-      '500 Market Street, Floor 12, San Francisco',
-      'Room 4B',
-      '221B Baker Street',
-    ]) {
+  it.each([
+    ADDRESS,
+    '1234 Main St, Suite 400',
+    '500 Market Street, Floor 12, San Francisco',
+    'Room 4B',
+    '221B Baker Street',
+  ])(
+    'Rl2: keeps a plain address with house and suite numbers byte for byte (%s)',
+    async (address) => {
       const said = await todayResult('on', dayOf(event('Dentist', '09:00', '10:00', address)));
-      expect(said, address).toEqual(oneEvent(`${DENTIST_LINE} at ${address}`));
+
+      expect(said).toEqual(oneEvent(`${DENTIST_LINE} at ${address}`));
     }
-  });
+  );
 
   it('Rl3: with the flag off, quotes the location exactly as before', async () => {
     const said = await todayResult('off', dayOf(event('Dentist', '09:00', '10:00', INJECTED)));
@@ -298,26 +300,26 @@ describe('getCalendarToday event titles as data (CALENDAR_TITLE_GUARD)', () => {
     expect(said).not.toContain('at An event');
   });
 
-  it('Rl5: with no guard, or a guard that throws, the location is left out', async () => {
-    for (const guard of [
-      undefined,
-      () => {
-        throw new Error('guard failed');
-      },
-    ]) {
-      const tools = await load(false);
-      loadedPort().setCalendarTitleGuard(guard);
-      vi.stubEnv('CALENDAR_TITLE_GUARD', 'on');
-      day.overview = dayOf(event('Dentist', '09:00', '10:00', ADDRESS));
-      const said = await runToday(tools);
+  const throwingGuard = (): string => {
+    throw new Error('guard failed');
+  };
 
-      // The rundown line ends at the times: no raw location, no "at An event".
-      expect(said).not.toContain('Market');
-      expect(said).toEqual(
-        `You have 1 meeting today. First up at ${spoken(at('09:00'))}: An event. ` +
-          `Here's the rundown: An event from ${spoken(at('09:00'))} to ${spoken(at('10:00'))}`
-      );
-    }
+  it.each([
+    ['no guard', undefined],
+    ['a guard that throws', throwingGuard],
+  ])('Rl5: with %s, the location is left out', async (_case, guard) => {
+    const tools = await load(false);
+    loadedPort().setCalendarTitleGuard(guard);
+    vi.stubEnv('CALENDAR_TITLE_GUARD', 'on');
+    day.overview = dayOf(event('Dentist', '09:00', '10:00', ADDRESS));
+    const said = await runToday(tools);
+
+    // The rundown line ends at the times: no raw location, no "at An event".
+    expect(said).not.toContain('Market');
+    expect(said).toEqual(
+      `You have 1 meeting today. First up at ${spoken(at('09:00'))}: An event. ` +
+        `Here's the rundown: An event from ${spoken(at('09:00'))} to ${spoken(at('10:00'))}`
+    );
   });
 
   it('Rl6: cuts a location over 80 characters, never empties it', async () => {
