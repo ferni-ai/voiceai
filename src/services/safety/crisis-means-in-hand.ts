@@ -21,6 +21,7 @@
 import { meansLookback } from './crisis-means-lookback.js';
 import { type MeansNominateMode, resolveMeansNominateMode } from './crisis-means-nominate.js';
 import { explicitModifier } from './crisis-modifiers.js';
+import { toldOrSunny } from './crisis-means-told-or-sun.js';
 
 export type MeansInHandMode = 'off' | 'shadow' | 'live';
 /**
@@ -174,7 +175,6 @@ export type MeansFormName =
   | 'supply_and_intent'
   | 'means_held_soon';
 
-/** The means in hand and the caller's own intent to act now, in one clause. */
 /**
  * The means this form pairs with intent: plurals, knives, a bottle and "everything" too. The
  * caller's own medication alone ("my pills", not "all my pills") is how a check-in is said.
@@ -345,7 +345,6 @@ const MEANS_HAD = new RegExp(
 /** The means at hand, beside the caller's own ending words. */
 const MEANS_AT_HAND =
   /\b(pills|gun|rope|razor|blade|knot)\b[^.!?]{0,25}\b(ready|in my hand|in my lap|loaded|next to me|right here)\b/;
-
 const NEGATOR = String.raw`(?:\b\w+n't|\bnot|\bnever|\bcannot)\b`;
 const FILLER = String.raw`(?: (?:really|even|ever|actually|currently|still|got|going to|gonna|about to|want to|planning to|plan to))*`;
 const HOLD_VERB = String.raw`(?:have|has|had|got|keep|kept|own|hold|holding|take|taking|took|swallow|swallowing|swallowed|grab|get|touch|any)\b`;
@@ -402,7 +401,8 @@ function freeOf(
   let before: ReturnType<typeof meansLookback> | undefined;
   return (start, end) =>
     !softened.some(([s, e]) => start < e && end > s) &&
-    !meansSoftened(text.slice(start, end), (before ??= meansLookback(text))(start));
+    !meansSoftened(text.slice(start, end), (before ??= meansLookback(text))(start)) &&
+    !toldOrSunny(text, start, end);
 }
 
 /**
