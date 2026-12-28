@@ -110,6 +110,7 @@ export {
   initializeMusicPlayer,
   isMusicAvailable,
   isMusicPlayerOwnedBy,
+  peekMusicPlayer,
   resetMusicPlayer,
   type MusicPlayerEvents,
   type MusicPlayerState,
