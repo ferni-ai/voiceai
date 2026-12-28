@@ -65,7 +65,7 @@ TWILIO_STREAM_WEBHOOK_URL=wss://abc123.ngrok-free.app/stream
 
 ```bash
 # Terminal 3: Test a two-way call
-npm run test:call:twoway -- 8012017497 --test-type=checkin
+npm run test:call:twoway -- 8015550142 --test-type=checkin
 ```
 
 ## Production Deployment
@@ -104,16 +104,16 @@ Deploy a separate container just for the stream bridge. This provides better iso
 
 ```bash
 # Simple test
-npm run test:call:twoway -- 8012017497 --test-type=simple
+npm run test:call:twoway -- 8015550142 --test-type=simple
 
 # Check-in call
-npm run test:call:twoway -- 8012017497 --test-type=checkin
+npm run test:call:twoway -- 8015550142 --test-type=checkin
 
 # Appointment scheduling (for testing with businesses)
-npm run test:call:twoway -- 8012017497 --test-type=appointment
+npm run test:call:twoway -- 8015550142 --test-type=appointment
 
 # Follow-up call
-npm run test:call:twoway -- 8012017497 --test-type=followup
+npm run test:call:twoway -- 8015550142 --test-type=followup
 ```
 
 ## Debugging

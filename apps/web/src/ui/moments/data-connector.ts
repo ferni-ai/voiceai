@@ -245,7 +245,7 @@ export function attachDataListeners(): void {
   // the new balance - so read the balance from its owner instead.
   listen(document, 'ferni:seeds-earned', (() => {
     onSeedsEarned(getSeedBalance());
-  }) as EventListener);
+  }));
 
   // Achievement unlocks come from easter-eggs.ui.ts as { id, achievement }.
   listen(window, 'ferni:achievement-unlocked', ((e: CustomEvent<{ id: string }>) => {

@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import XCTest
 @testable import FerniKit
 
@@ -33,9 +34,26 @@ final class CrisisMarkerTests: XCTestCase {
     func testTheCrisisLineAndOnlyThatOne() {
         XCTAssertTrue(CrisisMarker.isCrisisLine(URL(string: "tel:988")!))
         XCTAssertTrue(CrisisMarker.isCrisisLine(URL(string: "sms:988")!))
+        XCTAssertTrue(CrisisMarker.isCrisisLine(URL(string: "https://988lifeline.org/chat/")!))
+        XCTAssertTrue(CrisisMarker.isCrisisLine(URL(string: "https://988lifeline.org/chat")!))
         XCTAssertFalse(CrisisMarker.isCrisisLine(URL(string: "tel:911")!))
         XCTAssertFalse(CrisisMarker.isCrisisLine(URL(string: "tel:19885550100")!))
         XCTAssertFalse(CrisisMarker.isCrisisLine(URL(string: "https://988lifeline.org")!))
+    }
+
+    /// #2868 item 46: SwiftUI views reading `latestCallHadCrisis` (e.g. CallAvatar)
+    /// must be notified live when a crisis mark fires mid-call.
+    func testLatestCallHadCrisisNotifiesSwiftUIObservation() {
+        final class Flag: @unchecked Sendable { var changed = false }
+        let flag = Flag()
+        withObservationTracking {
+            _ = CrisisMarker.latestCallHadCrisis
+        } onChange: {
+            flag.changed = true
+        }
+        XCTAssertFalse(flag.changed)
+        CrisisMarker.mark()
+        XCTAssertTrue(flag.changed, "CrisisMarker.mark() must trigger Observation invalidation")
     }
 
     func testAMarkLastsUntilTheCallEndsThenClears() {

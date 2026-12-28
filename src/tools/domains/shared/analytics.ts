@@ -1,31 +1,19 @@
 /**
  * Tool Usage Analytics
  *
- * Tracks tool usage for monitoring, debugging, and optimization.
- * Designed to be lightweight and non-blocking.
- *
- * PERSISTENCE: Uses Firestore for analytics storage with in-memory caching.
- *
- * USAGE:
- *   import { trackToolUsage, getToolMetrics } from '../shared/analytics.js';
- *
- *   execute: async (params, { ctx: toolCtx }) => {
- *     const tracker = trackToolUsage('logExercise', 'health');
- *     try {
- *       // ... tool logic
- *       tracker.success();
- *     } catch (error) {
- *       tracker.error(error);
- *       throw error;
- *     }
- *   }
+ * Lightweight, non-blocking tool usage tracking persisted to Firestore with
+ * in-memory caching.
  */
 
-import { FieldValue, type Firestore, type Query } from 'firebase-admin/firestore';
 import { errorFields } from '../../../utils/error-class.js';
 import { getLogger } from '../../../utils/safe-logger.js';
 import { cleanForFirestore } from '../../../utils/firestore-utils.js';
-import { getAdminFirestore } from '../../../utils/firebase-admin-app.js';
+import {
+  FieldValue,
+  getAdminFirestore,
+  type Firestore,
+  type Query,
+} from '../../../utils/firebase-admin-app.js';
 
 // ============================================================================
 // FIRESTORE SETUP

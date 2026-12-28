@@ -117,29 +117,29 @@ describe('ContentCache', () => {
     it('should use correct fallback content for lateNight-new', async () => {
       const hero = await getCachedHero('lateNight', 'new');
 
-      expect(hero?.eyebrow).toBe("CAN'T SLEEP?");
+      expect(hero?.eyebrow).toBe("Can't sleep?");
       expect(hero?.headline).toBe("I'm here. Right now.");
     });
 
     it('should use correct fallback content for lateNight-returning', async () => {
       const hero = await getCachedHero('lateNight', 'returning');
 
-      expect(hero?.eyebrow).toBe("YOU'RE BACK. AT 2AM.");
+      expect(hero?.eyebrow).toBe('Up late again?');
       expect(hero?.headline).toBe('Something on your mind?');
     });
 
     it('should use correct fallback content for morning-new', async () => {
       const hero = await getCachedHero('morning', 'new');
 
-      // Falls through to default fallback which uses 'BETTER THAN HUMAN.' eyebrow
-      expect(hero?.eyebrow).toBe('BETTER THAN HUMAN.');
+      // The day heroes carry the site's own tagline
+      expect(hero?.eyebrow).toBe('A friend who actually listens.');
       expect(hero?.headline).toBe('Finally, someone who gets it.');
     });
 
     it('should use correct fallback content for afternoon-new', async () => {
       const hero = await getCachedHero('afternoon', 'new');
 
-      expect(hero?.headline).toBe('What if someone actually understood?');
+      expect(hero?.headline).toBe('What if someone actually listened?');
     });
   });
 

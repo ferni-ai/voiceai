@@ -25,7 +25,13 @@ import { diag } from '../../services/diagnostic-logger.js';
 import { errorClass } from '../../utils/error-class.js';
 import { outboundPartiesFor } from '../shared/outbound-opener.js';
 import { prefetchUserCommitments } from '../../services/superhuman/commitment-prefetch.js';
-import { createSpeakerChangePrompter, listenForSpeakerCheckReplies } from './speaker-check.js';
+import { flagOn } from '../../config/env-flag.js';
+import {
+  cleanupSpeakerCheckSession,
+  createSpeakerChangePrompter,
+  listenForSpeakerCheckReplies,
+  registerSpeakerCheckSession,
+} from './speaker-check.js';
 import {
   accountNamedByDispatch,
   rememberDispatchIdentity,
@@ -111,12 +117,14 @@ export async function identifyUser(
   let identificationSource = 'anonymous';
   let verified = false;
   let userAccent: 'american' | 'british' | 'australian' | 'indian' = 'american';
+  let parsedMetadata: Record<string, unknown> | undefined;
 
   diag.user('Step 1: Identifying user');
 
   try {
     if (jobMetadata) {
-      const metadata = JSON.parse(jobMetadata);
+      const metadata = JSON.parse(jobMetadata) as Record<string, unknown>;
+      parsedMetadata = metadata;
 
       const { identifyFromMetadata } =
         await import('../../services/identity/user-identification.js');
@@ -128,7 +136,7 @@ export async function identifyUser(
 
       // CRITICAL: Only use REAL names, never placeholders!
       // Priority: 1. Profile name (persistent), 2. Metadata name (if real)
-      const metadataName = metadata.user_name || metadata.userName;
+      const metadataName = (metadata.user_name || metadata.userName) as string | undefined;
       const profileName = identification.profile?.name;
       // On a call placed for the user, the profile and metadata name are the
       // sponsor's: the person on the line is the one Ferni called.
@@ -149,29 +157,14 @@ export async function identifyUser(
         source: identificationSource,
         metadataNameFiltered: Boolean(metadataName) && !isRealName(metadataName),
       });
-
-      // Not awaited. Turn 1's live-superhuman step reads these commitments under
-      // a 50ms budget, so start the Firestore read before the greeting.
-      void prefetchUserCommitments(userId);
-
-      // ===============================================
-      // HUMAN-FIRST 2FA: Start identity session
-      // This enables magic moment detection, trust levels,
-      // and natural phone collection throughout the session
-      // ===============================================
-      await startIdentitySession(sessionId, metadata);
-
-      // ===============================================
-      // VOICE AUTHENTICATION: Initialize speaker change detection
-      // This enables automatic detection when a different person starts speaking
-      // ===============================================
-      setupSpeakerChangeDetection(sessionId, userId, room);
     }
   } catch (e) {
     diag.warn('User identification failed', { error: errorClass(e), chars: jobMetadata?.length });
   }
 
   // A phone caller is who their verified number says, or nobody (caller-recognition.ts).
+  // Run BEFORE commitment prefetch, identity session, and speaker-change detection so
+  // recognized phone callers load their real web account instead of an anon id.
   if (callerRecognitionEnabled() && !accountNamedByDispatch(identificationSource, jobMetadata)) {
     const phone = await recognizePhoneSession(room, sessionId).catch((e: unknown) => {
       diag.warn('Caller recognition failed', { error: String(e) });
@@ -186,6 +179,33 @@ export async function identifyUser(
       userId = userName = undefined;
     if (phone) identificationSource = 'phone';
     if (phone) verified = false; // a number names the caller now, not the verified account
+  }
+
+  if (parsedMetadata || userId) {
+    // Not awaited. Turn 1's live-superhuman step reads these commitments under
+    // a 50ms budget, so start the Firestore read before the greeting.
+    if (userId) {
+      void prefetchUserCommitments(userId);
+    }
+
+    const sessionMetadata: Record<string, unknown> = {
+      ...(parsedMetadata ?? {}),
+      ...(userId ? { userId } : {}),
+      ...(userName ? { userName } : {}),
+    };
+
+    // ===============================================
+    // HUMAN-FIRST 2FA: Start identity session
+    // This enables magic moment detection, trust levels,
+    // and natural phone collection throughout the session
+    // ===============================================
+    await startIdentitySession(sessionId, sessionMetadata);
+
+    // ===============================================
+    // VOICE AUTHENTICATION: Initialize speaker change detection
+    // This enables automatic detection when a different person starts speaking
+    // ===============================================
+    setupSpeakerChangeDetection(sessionId, userId, room);
   }
 
   // Configure music playback mode for phone calls
@@ -311,7 +331,7 @@ async function startIdentitySession(
 /**
  * Set up speaker change detection for multi-speaker scenarios
  */
-function setupSpeakerChangeDetection(
+export function setupSpeakerChangeDetection(
   sessionId: string,
   userId: string | undefined,
   room: Room
@@ -323,57 +343,37 @@ function setupSpeakerChangeDetection(
     const promptIfDue = createSpeakerChangePrompter(
       room,
       Date.now(),
-      speakerChangeDetector.getChangeConfidenceThreshold()
+      speakerChangeDetector.getChangeConfidenceThreshold(),
+      sessionId
     );
-    speakerChangeDetector.on('speaker_changed', (event: SpeakerChangeEvent) => {
+    const onSpeakerChanged = (event: SpeakerChangeEvent): void => {
       diag.session('👥 Speaker change detected', {
         previousSpeaker: event.previousSpeakerId,
         newSpeaker: event.currentSpeakerId,
         confidence: event.confidence,
         isNewSpeaker: event.isNewSpeaker,
       });
-      promptIfDue(event);
-
-      // Trigger identity re-evaluation on speaker change
-      void handleSpeakerChangeIdentity(sessionId, event);
+      // Only prompt the web client when multi-speaker prompting is explicitly enabled
+      if (flagOn('SPEAKER_CHANGE_PROMPT')) {
+        promptIfDue(event);
+      }
+    };
+    speakerChangeDetector.on('speaker_changed', onSpeakerChanged);
+    const stopReplies = listenForSpeakerCheckReplies(room, sessionId, userId);
+    const onDisconnected = (): void => {
+      cleanupSpeakerCheckSession(sessionId);
+    };
+    room.once('disconnected', onDisconnected);
+    registerSpeakerCheckSession(sessionId, () => {
+      room.off('disconnected', onDisconnected);
+      speakerChangeDetector.off('speaker_changed', onSpeakerChanged);
+      stopReplies();
     });
-    listenForSpeakerCheckReplies(room, sessionId, userId);
     speakerChangeDetector.start(userId);
     diag.session('🎤 Speaker change detection initialized');
   } catch (speakerChangeErr) {
     diag.warn('Speaker change detection init failed (non-fatal)', {
       error: String(speakerChangeErr),
-    });
-  }
-}
-
-/**
- * Handle identity verification when speaker changes
- */
-async function handleSpeakerChangeIdentity(
-  sessionId: string,
-  event: SpeakerChangeEvent
-): Promise<void> {
-  try {
-    const { onUserMessage } =
-      await import('../../services/trust-and-identity/voice-agent-integration.js');
-    // Process as a "speaker change" event - the message indicates a verification need
-    const identityUpdate = await onUserMessage(
-      sessionId,
-      `[SPEAKER_CHANGE: ${event.previousSpeakerId} -> ${event.currentSpeakerId}]`,
-      0 // No emotional intensity for system messages
-    );
-
-    if (identityUpdate.requiresVerification ?? false) {
-      diag.session('🔐 Speaker change requires verification', {
-        newSpeaker: event.currentSpeakerId,
-        confidence: event.confidence,
-      });
-      // Frontend will handle the verification prompt via speaker_changed data message
-    }
-  } catch (identityErr) {
-    diag.warn('Speaker change identity update failed', {
-      error: String(identityErr),
     });
   }
 }

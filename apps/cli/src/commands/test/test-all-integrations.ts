@@ -75,7 +75,7 @@ async function testEmail(): Promise<void> {
 
   if (isLiveMode && process.env.TEST_EMAIL) {
     await runTest('Email', 'Send test email', async () => {
-      const { sendEmail } = await import('../src/services/communication-service.js');
+      const { sendEmail } = await import('../../../../../src/services/communication-service.js');
       const result = await sendEmail(
         process.env.TEST_EMAIL!,
         '✅ Ferni Integration Test',
@@ -127,7 +127,7 @@ async function testTwilio(): Promise<void> {
 
   if (isLiveMode && process.env.TEST_PHONE_NUMBER) {
     await runTest('Twilio', 'Send test SMS', async () => {
-      const { sendSMS } = await import('../src/services/communication-service.js');
+      const { sendSMS } = await import('../../../../../src/services/communication-service.js');
       const result = await sendSMS(
         process.env.TEST_PHONE_NUMBER!,
         `✅ Ferni Integration Test\n\nSMS is working!\nTimestamp: ${new Date().toISOString()}`
@@ -150,7 +150,7 @@ async function testGooglePlaces(): Promise<void> {
   });
 
   await runTest('Places', 'Search restaurants', async () => {
-    const { searchRestaurants } = await import('../src/services/google-places.js');
+    const { searchRestaurants } = await import('../../../../../src/services/google-places.js');
     const results = await searchRestaurants({ query: 'pizza', location: 'San Francisco' });
 
     if (results.length === 0) {
@@ -161,7 +161,7 @@ async function testGooglePlaces(): Promise<void> {
   });
 
   await runTest('Places', 'Get place details', async () => {
-    const { searchRestaurants, getPlaceDetails } = await import('../src/services/google-places.js');
+    const { searchRestaurants, getPlaceDetails } = await import('../../../../../src/services/google-places.js');
     const results = await searchRestaurants({ query: 'coffee', location: 'New York' });
 
     if (results.length === 0) throw new Error('No places found');
@@ -186,7 +186,7 @@ async function testCartesia(): Promise<void> {
   });
 
   await runTest('Cartesia', 'Generate speech audio', async () => {
-    const { generatePersonaVoice } = await import('../src/services/voice-call.js');
+    const { generatePersonaVoice } = await import('../../../../../src/services/voice/voice-call.js');
     const audio = await generatePersonaVoice('Hello, this is a test!', 'ferni');
 
     if (!audio) {
@@ -305,7 +305,7 @@ async function testProactiveSystem(): Promise<void> {
   console.log(`\n${CYAN}━━━ Proactive System ━━━${NC}`);
 
   await runTest('Proactive', 'Detect triggers', async () => {
-    const { detectProactiveTriggers } = await import('../src/tools/proactive-coaching.js');
+    const { detectProactiveTriggers } = await import('../../../../../src/tools/domains/proactive/coaching/index.js');
 
     // Create test context with habit data
     const triggers = detectProactiveTriggers({
@@ -330,7 +330,7 @@ async function testProactiveSystem(): Promise<void> {
   });
 
   await runTest('Proactive', 'Generate message', async () => {
-    const { createProactiveCoachingTools } = await import('../src/tools/proactive-coaching.js');
+    const { createProactiveCoachingTools } = await import('../../../../../src/tools/proactive-coaching.js');
     const tools = createProactiveCoachingTools();
 
     // Just verify the tool exists and returns
@@ -343,7 +343,7 @@ async function testProactiveSystem(): Promise<void> {
 
   await runTest('Proactive', 'Reminder scheduler running', async () => {
     const { startReminderScheduler, stopReminderScheduler, getDueReminders } =
-      await import('../src/services/reminder-scheduler.js');
+      await import('../../../../../src/services/scheduling/reminder-scheduler.js');
 
     // Start scheduler briefly
     startReminderScheduler(60000);
@@ -355,7 +355,7 @@ async function testProactiveSystem(): Promise<void> {
 
   await runTest('Proactive', 'Contact info storage', async () => {
     const { setUserContactInfo, getUserContactInfo } =
-      await import('../src/tools/proactive-outreach.js');
+      await import('../../../../../src/tools/domains/proactive/outreach/index.js');
 
     const testUserId = `test-${Date.now()}`;
     await setUserContactInfo(testUserId, {
@@ -380,7 +380,7 @@ async function testVoiceCalls(): Promise<void> {
   console.log(`\n${CYAN}━━━ Voice Calls ━━━${NC}`);
 
   await runTest('Voice', 'Persona voice registry', async () => {
-    const { getVoiceId, getPersonaDisplayName } = await import('../src/personas/voice-registry.js');
+    const { getVoiceId, getPersonaDisplayName } = await import('../../../../../src/personas/voice-registry.js');
 
     const ferniVoice = getVoiceId('ferni');
     const ferniName = getPersonaDisplayName('ferni');
@@ -390,7 +390,7 @@ async function testVoiceCalls(): Promise<void> {
 
   if (isLiveMode && process.env.TEST_PHONE_NUMBER) {
     await runTest('Voice', 'Make test call', async () => {
-      const { callWithPersonaVoice } = await import('../src/services/voice-call.js');
+      const { callWithPersonaVoice } = await import('../../../../../src/services/voice/voice-call.js');
 
       const result = await callWithPersonaVoice(
         process.env.TEST_PHONE_NUMBER!,

@@ -150,5 +150,5 @@ Each builder execution is measured:
 ## Links
 
 * [Context Builders CLAUDE.md](../../../src/intelligence/context-builders/CLAUDE.md)
-* [Cognitive Intelligence Architecture](../COGNITIVE-INTELLIGENCE-ARCHITECTURE.md)
+* `COGNITIVE-INTELLIGENCE-ARCHITECTURE.md` (superseded by `ARCHITECTURE.md`)
 

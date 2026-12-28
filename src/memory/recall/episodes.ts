@@ -2,13 +2,11 @@
  * The caller's own words from earlier calls, found by meaning when a turn is
  * about them.
  *
- * Recall read only extracted facts, and extraction drops a lot of real
- * speech: on Seth's real calls the needed detail reached the recall note for
- * 21 to 31% of questions (memory benchmark, 2026-10-11). A friend
+ * Recall read only extracted facts, and extraction drops a lot of real speech. A friend
  * paraphrases; Ferni can quote. The live pipeline already stores every turn
  * (bogle_users/{uid}/conversations/{id}/turns); this reads the caller's lines
  * from their last few calls, in short overlapping passages so a fact spread
- * over lines ("call my brother", "his name is Pete", "it's 435 555 0188")
+ * over lines ("call the bakery", "it's the one on Elm", "ask for Rosa")
  * stays together, and embeds them once when the call starts. A turn that
  * means the same thing as a passage gets it quoted, within its own small
  * budget. Nothing on the turn path waits for any of it.
@@ -84,7 +82,8 @@ export function episodesOf(calls: readonly EpisodeCall[]): Episode[] {
   return out;
 }
 
-function ago(at: string, now: number): string {
+/** "yesterday", "12 days ago". */
+export function ago(at: string, now: number): string {
   const days = Math.floor((now - Date.parse(at)) / 86_400_000);
   if (!Number.isFinite(days) || days < 1) return 'earlier today';
   return days === 1 ? 'yesterday' : `${days} days ago`;

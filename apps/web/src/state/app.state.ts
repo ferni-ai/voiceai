@@ -235,7 +235,7 @@ class AppStateStore {
    */
   update(updates: Partial<AppState>): void {
     for (const [key, value] of Object.entries(updates)) {
-      this.set(key as keyof AppState, value as AppState[keyof AppState]);
+      this.set(key as keyof AppState, value);
     }
   }
 

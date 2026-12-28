@@ -9,10 +9,76 @@
  */
 
 import { llm } from '@livekit/agents';
-import type { PrefixToolDeclaration } from './prefix-cache.js';
+import { getGeminiClient } from '../../config/gemini-config.js';
+import { carryNativeAudioIn } from './native-audio-in.js';
+import { canonicalizeJsonValue, type PrefixToolDeclaration } from './prefix-cache.js';
 
-export interface ExplicitCacheToolDeclaration extends PrefixToolDeclaration {
-  parametersJsonSchema?: unknown;
+export type ExplicitCacheToolDeclaration = PrefixToolDeclaration;
+
+interface VertexCacheArgs {
+  model: string;
+  location: string;
+  systemInstruction: string;
+  declarations: ExplicitCacheToolDeclaration[];
+  ttlSeconds: number;
+  displayName: string;
+}
+
+export type CreateVertexCacheFn = (
+  input: VertexCacheArgs
+) => Promise<{ name: string; expireTimeMs?: number } | null>;
+
+export type UpdateVertexCacheFn = (input: {
+  name: string;
+  location: string;
+  ttlSeconds: number;
+}) => Promise<{ expireTimeMs?: number } | null>;
+
+interface VertexCachesClient {
+  caches?: {
+    create?: (req: Record<string, unknown>) => Promise<{ name?: string; expireTime?: string }>;
+    update?: (req: Record<string, unknown>) => Promise<{ name?: string; expireTime?: string }>;
+  };
+}
+
+const parseExpiry = (iso?: string): number | undefined => {
+  const ms = iso ? Date.parse(iso) : Number.NaN;
+  return Number.isFinite(ms) ? ms : undefined;
+};
+
+export async function createVertexCacheDefault(
+  input: VertexCacheArgs
+): Promise<{ name: string; expireTimeMs?: number } | null> {
+  const client = (await getGeminiClient(input.location)) as VertexCachesClient | null;
+  if (!client?.caches?.create) return null;
+  const created = await client.caches.create({
+    model: input.model,
+    config: {
+      systemInstruction: input.systemInstruction,
+      ...(input.declarations.length > 0 && {
+        tools: [{ functionDeclarations: input.declarations }],
+      }),
+      ttl: `${input.ttlSeconds}s`,
+      displayName: input.displayName,
+    },
+  });
+  return created?.name
+    ? { name: created.name, expireTimeMs: parseExpiry(created.expireTime) }
+    : null;
+}
+
+export async function updateVertexCacheDefault(input: {
+  name: string;
+  location: string;
+  ttlSeconds: number;
+}): Promise<{ expireTimeMs?: number } | null> {
+  const client = (await getGeminiClient(input.location)) as VertexCachesClient | null;
+  if (!client?.caches?.update) return null;
+  const updated = await client.caches.update({
+    name: input.name,
+    config: { ttl: `${input.ttlSeconds}s` },
+  });
+  return { expireTimeMs: parseExpiry(updated?.expireTime) };
 }
 
 export interface CacheChatOptions {
@@ -76,28 +142,19 @@ function isEmptyObjectSchema(jsonSchema: unknown): boolean {
   );
 }
 
-function canonicalizeJson(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(canonicalizeJson);
-  if (value !== null && typeof value === 'object') {
-    const record = value as Record<string, unknown>;
-    const sorted: Record<string, unknown> = {};
-    for (const key of Object.keys(record).sort()) {
-      const entry = record[key];
-      if (entry !== undefined) sorted[key] = canonicalizeJson(entry);
-    }
-    return sorted;
-  }
-  return value;
-}
-
-export function extractDeclarations(opts: CacheChatOptions): ExplicitCacheToolDeclaration[] {
+export function extractDeclarations(
+  opts: Pick<CacheChatOptions, 'toolCtx' | 'geminiTools'>
+): ExplicitCacheToolDeclaration[] {
   const prebuilt = opts.geminiTools as
     { functionDeclarations?: ExplicitCacheToolDeclaration[] } | undefined;
   if (Array.isArray(prebuilt?.functionDeclarations) && prebuilt.functionDeclarations.length > 0) {
     return prebuilt.functionDeclarations.map((decl) => ({
       ...decl,
+      ...(decl.parameters !== undefined && {
+        parameters: canonicalizeJsonValue(decl.parameters),
+      }),
       ...(decl.parametersJsonSchema !== undefined && {
-        parametersJsonSchema: canonicalizeJson(decl.parametersJsonSchema),
+        parametersJsonSchema: canonicalizeJsonValue(decl.parametersJsonSchema),
       }),
     }));
   }
@@ -107,7 +164,7 @@ export function extractDeclarations(opts: CacheChatOptions): ExplicitCacheToolDe
     const jsonSchema = llm.toJsonSchema(tool.parameters, false);
     const decl: ExplicitCacheToolDeclaration = { name, description: tool.description };
     if (!isEmptyObjectSchema(jsonSchema)) {
-      decl.parametersJsonSchema = canonicalizeJson(jsonSchema);
+      decl.parametersJsonSchema = canonicalizeJsonValue(jsonSchema);
     }
     return decl;
   });
@@ -144,6 +201,7 @@ export function buildCachedChatContext(
     }
     next.items.push(item);
   }
+  carryNativeAudioIn(chatCtx, next);
   return next;
 }
 

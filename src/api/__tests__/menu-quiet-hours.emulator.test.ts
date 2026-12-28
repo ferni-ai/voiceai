@@ -60,7 +60,7 @@ beforeAll(async () => {
 afterAll(() => server?.close());
 afterEach(() => vi.unstubAllEnvs());
 
-/** What notification-settings.ui.ts saveServerQuietHours and contact-settings.ui.ts post. */
+/** What contact-settings-quiet.ts saveQuietHours (How I reach you) posts. */
 async function panelSave(uid: string, start: string, end: string): Promise<number> {
   const res = await fetch(`${base}/api/user/preferences`, {
     method: 'POST',

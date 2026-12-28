@@ -96,13 +96,22 @@ Refactoring work that has been completed:
 
 ---
 
-## Using Archived Docs
+## Retired Architecture, Status Snapshots & Plans (Archived 2026-12)
 
-If you need to reference historical decisions or implementation details, these documents remain available. However, for current status, always refer to:
+Frozen snapshots moved out of active `docs/` paths:
 
-- **[CURRENT-STATE-SUMMARY.md](../CURRENT-STATE-SUMMARY.md)** - Authoritative implementation status
-- **[README.md](../README.md)** - Documentation index
+- `CURRENT-STATE-SUMMARY.md`, `TECH-DEBT.md`, `DOCUMENTATION-STATE.md` (retired 2024–2026 status reports)
+- `GCE-CLEAN-ARCHITECTURE.md`, `BTH-DEPLOYMENT-RUNBOOK.md` (retired GCE / Cloud Functions / `ferni deploy workers` setups)
+- `fleet-handoff.md` (dated Oct 2026 fleet queue snapshot; use live GitHub issues instead)
+- `FOCUS-EVERYTHING-ELSE.md`, `FOCUS-SOTA-BETTER-THAN-HUMAN.md`, `VOICE-STACK-DIRECTION.md` (superseded by `AGENTS.md` and `docs/decisions/register.md`)
+- `VISION-2025-COGNITIVE-EMOTIONAL-EXCELLENCE.md`, `HIGGS-BETTER-THAN-ALL-PLAN.md`, `LFM2-AUDIO-CANDLE-PORT.md` (retired 2024–2025 plans)
 
 ---
 
-_Last updated: December 26, 2024_
+## Using Archived Docs
+
+If you need to reference historical decisions or implementation details, these documents remain available. However, for current stack truth and active documentation, always refer to:
+
+- **[AGENTS.md](../../AGENTS.md)** - Current stack, shipping rules, and conventions
+- **[docs/decisions/register.md](../decisions/register.md)** - Standing product and design decisions
+- **[docs/README.md](../README.md)** - Index of living documentation

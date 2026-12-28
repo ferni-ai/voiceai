@@ -13,10 +13,10 @@ import { createLogger } from '../../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'SelfVoiceReferenceTap' });
 
-/** The mic's rate. 2 s covers a stalled mic frame (~0.4 s back) and a queued reply (≤1.4 s on). */
+/** The mic's rate. 16 s covers a stalled mic frame (~0.4 s back) and a long queued Sonic reply (<=15 s). */
 const REF_RATE = 16_000;
 const PER_MS = REF_RATE / 1000;
-const RING = 2 * REF_RATE;
+const RING = 16 * REF_RATE;
 /** Longest frame the tap schedules; TTS frames are 10–100 ms. */
 const MAX_FRAME_MS = 1000;
 
@@ -60,6 +60,19 @@ export class RefRing {
       sum += x * x;
     }
     return n > 0 ? sum / n / 32768 ** 2 : 0;
+  }
+
+  /** Copy 16 kHz mono reference PCM scheduled for [startMs, startMs + sampleCount / 16 ms). */
+  readPcm(startMs: number, sampleCount: number): Int16Array {
+    const out = new Int16Array(Math.max(0, sampleCount));
+    if (out.length === 0 || !Number.isFinite(startMs)) return out;
+    const s = Math.round(startMs * PER_MS);
+    const lo = Math.max(s, this.end - RING, 0);
+    const hi = Math.min(s + out.length, this.end);
+    for (let i = lo; i < hi; i++) {
+      out[i - s] = this.ring[i % RING] ?? 0;
+    }
+    return out;
   }
 }
 

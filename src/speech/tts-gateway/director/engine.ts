@@ -73,8 +73,8 @@ export { composeSpeed, composeVolume } from './engine-tags.js';
 export { emotionLift } from './emotion-lift.js';
 import type { Lever, LeverModes, RustEvent, SpeechPlan, SpeechSegment } from './types.js';
 
-export const STAGE2_TEMPO_MIN = 0.85;
-export const STAGE2_TEMPO_MAX = 1.15;
+const STAGE2_TEMPO_MIN = 0.85;
+const STAGE2_TEMPO_MAX = 1.15;
 const BREATH_MIN_WORDS = 10;
 const BREATH_FULL_WORDS = 18;
 

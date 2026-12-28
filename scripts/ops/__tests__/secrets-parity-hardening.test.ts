@@ -4,8 +4,8 @@
  * nobody compared, a newer boot only partly logged, a boot older than the last secret change,
  * and junk input. Plus the CLI reading the whole log backlog, against a fake `lk`.
  */
-import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -264,6 +264,115 @@ describe('the CLI reads the whole log backlog', () => {
     }
     expect(out).toContain('Values differ (1): ARC_INSIGHT_ONCE (dev=on prod=off)');
   }, 30_000);
+});
+
+describe('lk 3.0 and the project keys', () => {
+  it('sets LIVEKIT_LEGACY_AUTH for both the secrets and the logs call', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'secrets-parity-auth-'));
+    const calls = join(dir, 'calls');
+    writeFileSync(
+      join(dir, 'lk'),
+      `#!/bin/sh\necho "$2 legacy=$LIVEKIT_LEGACY_AUTH" >> '${calls}'\necho '{"secrets":[]}'\n`
+    );
+    chmodSync(join(dir, 'lk'), 0o755);
+    const script = fileURLToPath(new URL('../secrets-parity.ts', import.meta.url));
+    const targets = ['--dev-project', 'd', '--dev-config', 'x', '--prod-project', 'p'];
+    targets.push('--prod-config', 'y', '--log-timeout', '5');
+    const env: NodeJS.ProcessEnv = { ...process.env, PATH: `${dir}:${process.env.PATH}` };
+    delete env.LIVEKIT_LEGACY_AUTH;
+    // The fake lk logs no boot line, so the check itself can't pass; only the calls matter here.
+    spawnSync(process.execPath, ['--import', 'tsx', script, ...targets], { env, timeout: 25_000 });
+    const seen = new Set(readFileSync(calls, 'utf8').trim().split('\n'));
+    expect(seen).toEqual(new Set(['secrets legacy=1', 'logs legacy=1']));
+  }, 30_000);
+});
+
+describe('a hung lk cannot hold the nightly', () => {
+  it('gives up on lk agent secrets at the log timeout and cannot verify', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'secrets-parity-hang-'));
+    writeFileSync(join(dir, 'lk'), '#!/bin/sh\nexec sleep 60\n'); // never answers
+    chmodSync(join(dir, 'lk'), 0o755);
+    const script = fileURLToPath(new URL('../secrets-parity.ts', import.meta.url));
+    const t0 = Date.now();
+    let status = 0;
+    let err = '';
+    try {
+      execFileSync(
+        process.execPath,
+        [
+          '--import',
+          'tsx',
+          script,
+          '--dev-project',
+          'dev-p',
+          '--dev-config',
+          'x',
+          '--prod-project',
+          'prod-p',
+          '--prod-config',
+          'y',
+          '--log-timeout',
+          '1',
+        ],
+        {
+          encoding: 'utf8',
+          env: { ...process.env, PATH: `${dir}:${process.env.PATH}` },
+          stdio: ['ignore', 'pipe', 'pipe'],
+          timeout: 25_000,
+        }
+      );
+    } catch (e) {
+      ({ status, stderr: err } = e as { status: number; stderr: string });
+    }
+    expect(status).toBe(2);
+    expect(err).toMatch(/lk agent secrets failed for (dev|prod)/);
+    expect(Date.now() - t0).toBeLessThan(20_000);
+  }, 30_000);
+});
+
+describe('--log-timeout must be a number of seconds above 0', () => {
+  const script = fileURLToPath(new URL('../secrets-parity.ts', import.meta.url));
+
+  /** Runs the CLI with one timeout argument against a fake lk that records each call, then hangs. */
+  function runWith(arg: string) {
+    const dir = mkdtempSync(join(tmpdir(), 'secrets-parity-arg-'));
+    const calls = join(dir, 'calls');
+    writeFileSync(join(dir, 'lk'), `#!/bin/sh\necho "$1 $2" >> '${calls}'\nexec sleep 60\n`);
+    chmodSync(join(dir, 'lk'), 0o755);
+    const targets = ['--dev-project', 'dev-p', '--dev-config', 'x'];
+    targets.push('--prod-project', 'prod-p', '--prod-config', 'y');
+    let status: number | null = 0;
+    let stderr = '';
+    try {
+      execFileSync(process.execPath, ['--import', 'tsx', script, ...targets, arg], {
+        encoding: 'utf8',
+        env: { ...process.env, PATH: `${dir}:${process.env.PATH}` },
+        stdio: ['ignore', 'pipe', 'pipe'],
+        timeout: 8_000,
+      });
+    } catch (e) {
+      ({ status, stderr } = e as { status: number | null; stderr: string });
+    }
+    return { status, stderr, lkCalled: existsSync(calls) };
+  }
+
+  it.each(['--log-timeout=0', '--log-timeout=-1', '--log-timeout=abc'])(
+    '%s is a usage error before any lk call',
+    (arg) => {
+      const r = runWith(arg);
+      expect(r.status).toBe(2);
+      expect(r.stderr).toMatch(/--log-timeout takes a number of seconds above 0/);
+      expect(r.lkCalled).toBe(false);
+    },
+    15_000
+  );
+
+  it('control: --log-timeout=1 still calls lk and gives up at the timeout', () => {
+    const r = runWith('--log-timeout=1');
+    expect(r.status).toBe(2);
+    expect(r.stderr).toMatch(/lk agent secrets failed for (dev|prod)/);
+    expect(r.lkCalled).toBe(true);
+  }, 15_000);
 });
 
 describe('round 2: fail closed on missing times and rolling restarts', () => {

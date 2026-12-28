@@ -299,7 +299,7 @@ async function previewVoicemails(contexts: TestContext[]): Promise<void> {
   console.log(`\n${CYAN}━━━ Voicemail Previews ━━━${NC}`);
 
   const { generateVoicemailMessage, generateWarmIntroductionVoicemail } =
-    await import('../src/services/outreach/persona-voice-generator.js');
+    await import('../../../../../src/services/outreach/persona-voice-generator.js');
 
   for (const testCtx of contexts) {
     console.log(`\n${BOLD}${MAGENTA}${testCtx.name}${NC}`);
@@ -346,9 +346,9 @@ async function previewVoicemails(contexts: TestContext[]): Promise<void> {
 async function makeVoicemailCall(): Promise<void> {
   console.log(`\n${CYAN}━━━ Making Voicemail Call ━━━${NC}\n`);
 
-  const { callWithPersonaVoice } = await import('../src/services/voice-call.js');
+  const { callWithPersonaVoice } = await import('../../../../../src/services/voice/voice-call.js');
   const { generateWarmIntroductionVoicemail } =
-    await import('../src/services/outreach/persona-voice-generator.js');
+    await import('../../../../../src/services/outreach/persona-voice-generator.js');
 
   const testPhone = process.env.TEST_PHONE_NUMBER!;
   const userName = process.env.TEST_USER_NAME || 'there';
@@ -384,7 +384,7 @@ async function makeConversationCall(): Promise<void> {
   console.log(`\n${CYAN}━━━ Making Conversational Call ━━━${NC}\n`);
 
   const { isConversationalCallsConfigured, makeConversationalCall } =
-    await import('../src/services/outreach/conversational-calls.js');
+    await import('../../../../../src/services/outreach/conversational-calls.js');
 
   if (!isConversationalCallsConfigured()) {
     console.log(`${RED}✗ Conversational calls not configured${NC}`);

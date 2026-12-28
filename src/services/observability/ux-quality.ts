@@ -19,7 +19,7 @@ const log = getLogger();
 
 export type SessionEndReason = 'user_ended' | 'timeout' | 'error' | 'handoff' | 'unknown';
 
-export interface ConversationTurn {
+interface UxTurnMetric {
   id: string;
   sessionId: string;
   timestamp: number;
@@ -29,6 +29,7 @@ export interface ConversationTurn {
   wasInterrupted: boolean;
   silenceBeforeMs: number;
 }
+export type { UxTurnMetric as ConversationTurn };
 
 export interface SessionQuality {
   sessionId: string;
@@ -92,7 +93,7 @@ export interface UXQualitySnapshot {
 // ============================================================================
 
 class UXQualityService {
-  private turns: ConversationTurn[] = [];
+  private turns: UxTurnMetric[] = [];
   private sessions = new Map<string, SessionQuality>();
   private completedSessions: SessionQuality[] = [];
   private readonly MAX_TURNS = 50000;
@@ -118,8 +119,8 @@ class UXQualityService {
   /**
    * Record a conversation turn
    */
-  recordTurn(turn: Omit<ConversationTurn, 'id' | 'timestamp'>): void {
-    const record: ConversationTurn = {
+  recordTurn(turn: Omit<UxTurnMetric, 'id' | 'timestamp'>): void {
+    const record: UxTurnMetric = {
       ...turn,
       id: `turn_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       timestamp: Date.now(),

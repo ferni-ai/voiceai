@@ -308,6 +308,15 @@ describe('ink-2 turn detection', () => {
       await import('../cartesia-cascade.js');
     expect(inkTurnProfile({})).toEqual(INK_TURN_PROFILES.responsive);
     expect(inkTurnProfile({ CASCADE_TURN_PROFILE: 'Patient' })).toEqual(INK_TURN_PROFILES.patient);
+    expect(inkTurnProfile({ CASCADE_TURN_PROFILE: 'preemptive' })).toEqual(
+      INK_TURN_PROFILES.preemptive
+    );
+    expect(INK_TURN_PROFILES.preemptive).toEqual({
+      startThreshold: 0.75,
+      eagerEndThreshold: 0.68,
+      endThreshold: 0.3,
+      endTimeoutMs: 4500,
+    });
     expect(inkTurnProfile({ CASCADE_TURN_PROFILE: 'nonsense' })).toEqual(
       INK_TURN_PROFILES.responsive
     );

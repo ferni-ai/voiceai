@@ -1,13 +1,11 @@
 # Infrastructure Configuration
 
-**GCP infrastructure definitions** including Cloud Scheduler, Cloud Armor, Cloud Run configs, and Terraform.
+**GCP infrastructure definitions** including Cloud Scheduler, Cloud Armor, Pub/Sub and monitoring Terraform.
 
 ## Structure
 
 | Directory/File | Purpose |
 |----------------|---------|
-| `docker/` | Alternative Dockerfiles (see also root `docker/`) |
-| `gce/` | GCE-specific configurations |
 | `scripts/` | Infrastructure setup scripts |
 | `main.tf` | Terraform main configuration |
 | `pubsub-topics.tf` | Pub/Sub topic definitions |
@@ -24,12 +22,13 @@
 | `cloud-scheduler-memory.yaml` | Memory-related jobs |
 | `cloud-scheduler-retraining.yaml` | Model retraining jobs |
 
-## Cloud Run Configurations
+## Deploying services
 
-| File | Purpose |
-|------|---------|
-| `cloudrun-service-agent.yaml` | Voice agent scaling config |
-| `cloudrun-service-ui.yaml` | UI server scaling config |
+Services do not deploy from this directory. The voice agent ships to LiveKit
+Cloud through the deploy-agent skill (`.claude/skills/deploy-agent/SKILL.md`);
+the UI/API server ships to Cloud Run from `main` through
+`.github/workflows/deploy-production.yml`. The full table is in
+`docs/runbooks/deploy.md`.
 
 ## Security
 
@@ -46,10 +45,6 @@
 # Deploy Cloud Armor (requires External Load Balancer)
 gcloud compute security-policies create ferni-ddos-policy \
   --file-name=infra/cloud-armor-policy.yaml
-
-# Deploy Cloud Run scaling configs
-gcloud run services replace infra/cloudrun-service-ui.yaml \
-  --region=us-central1
 ```
 
 ## Terraform

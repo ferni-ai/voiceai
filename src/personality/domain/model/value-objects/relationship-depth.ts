@@ -11,7 +11,8 @@
 /**
  * Traditional relationship stages (for backward compatibility)
  */
-export type RelationshipStage = 'stranger' | 'acquaintance' | 'friend' | 'trusted' | 'intimate';
+type DepthRelationshipStage = 'stranger' | 'acquaintance' | 'friend' | 'trusted' | 'intimate';
+export type { DepthRelationshipStage as RelationshipStage };
 
 /**
  * Depth level for sharing content
@@ -137,7 +138,7 @@ export class RelationshipDepth {
    * Get the current relationship stage
    * SUPERHUMAN: This is a nuanced calculation, not just a threshold
    */
-  get stage(): RelationshipStage {
+  get stage(): DepthRelationshipStage {
     const { stageThresholds } = DEPTH_CONFIG;
 
     if (
@@ -229,7 +230,7 @@ export class RelationshipDepth {
    * not just the raw stage.
    */
   canHandle(depth: ShareDepth): boolean {
-    const depthRequirements: Record<ShareDepth, RelationshipStage> = {
+    const depthRequirements: Record<ShareDepth, DepthRelationshipStage> = {
       surface: 'stranger',
       medium: 'acquaintance',
       deep: 'friend',
@@ -237,7 +238,7 @@ export class RelationshipDepth {
     };
 
     const requiredStage = depthRequirements[depth];
-    const stageOrder: RelationshipStage[] = [
+    const stageOrder: DepthRelationshipStage[] = [
       'stranger',
       'acquaintance',
       'friend',
@@ -307,8 +308,8 @@ export class RelationshipDepth {
   /**
    * Get minimum required stage for a share depth
    */
-  static getRequiredStage(depth: ShareDepth): RelationshipStage {
-    const requirements: Record<ShareDepth, RelationshipStage> = {
+  static getRequiredStage(depth: ShareDepth): DepthRelationshipStage {
+    const requirements: Record<ShareDepth, DepthRelationshipStage> = {
       surface: 'stranger',
       medium: 'acquaintance',
       deep: 'friend',
@@ -425,7 +426,7 @@ export class RelationshipDepth {
     firstVulnerableShareAt?: string;
     lastVulnerableShareAt?: string;
     firstTimeVulnerabilityCount: number;
-    stage: RelationshipStage;
+    stage: DepthRelationshipStage;
     overallHealthScore: number;
   } {
     return {

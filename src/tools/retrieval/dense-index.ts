@@ -32,6 +32,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GoogleGenAI } from '@google/genai';
 import { vertexGenAIOptions } from '../../config/vertex-endpoint.js';
+import { vertexProject } from '../../config/vertex-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { ownedManualEntries } from '../registry/tool-id-owners.js';
 import type { IntentManual, RetrievedTool } from './tool-retriever.js';
@@ -63,7 +64,7 @@ function normalize(v: ArrayLike<number>): Float32Array {
 
 /** Vertex embeddings, with the task type the offline evaluation used. */
 export function createVertexEmbedder(
-  project = process.env.GOOGLE_CLOUD_PROJECT,
+  project = vertexProject(),
   location = process.env.TOOL_RETRIEVAL_EMBED_LOCATION || 'us-central1'
 ): Embedder {
   const ai = new GoogleGenAI(vertexGenAIOptions(project, location));

@@ -16,6 +16,7 @@
 import { createHash } from 'crypto';
 import { getLogger } from '../../utils/safe-logger.js';
 import type { VectorSearchResult, VectorFilter } from '../vector-store-interface.js';
+import { cosineSimilarity } from '../domain/vector-similarity.js';
 
 const log = getLogger();
 
@@ -137,26 +138,6 @@ export class VectorSearchCache {
   }
 
   /**
-   * Cosine similarity between two embeddings
-   */
-  private cosineSimilarity(a: number[], b: number[]): number {
-    if (a.length !== b.length) return 0;
-
-    let dotProduct = 0;
-    let normA = 0;
-    let normB = 0;
-
-    for (let i = 0; i < a.length; i++) {
-      dotProduct += a[i] * b[i];
-      normA += a[i] * a[i];
-      normB += b[i] * b[i];
-    }
-
-    if (normA === 0 || normB === 0) return 0;
-    return dotProduct / (Math.sqrt(normA) * Math.sqrt(normB));
-  }
-
-  /**
    * Find fuzzy match (semantically similar query)
    */
   private findFuzzyMatch(
@@ -186,7 +167,7 @@ export class VectorSearchCache {
       if (!filterMatch) continue;
 
       // Calculate similarity
-      const similarity = this.cosineSimilarity(queryEmbedding, embedding);
+      const similarity = cosineSimilarity(queryEmbedding, embedding);
       if (similarity >= this.config.fuzzyThreshold && similarity > bestSimilarity) {
         bestMatch = cached;
         bestSimilarity = similarity;

@@ -10,17 +10,11 @@
 
 import { EventEmitter } from 'events';
 import { getLogger } from '../../utils/safe-logger.js';
-import type {
-  CallOutcome,
-  OnBehalfCallRequest,
-  ResolvedContact,
-} from '../../tools/domains/telephony/types.js';
+import type { CallOutcome, OnBehalfCallRequest, ResolvedContact } from '../../tools/index.js';
 import { registerOnBehalfCallInitiator } from '../../tools/domains/telephony/call-on-behalf.js';
+import { bindConciergeCallBridge } from './concierge-bridge.js';
 import { selectScript, buildCallScript } from '../../tools/domains/telephony/scripts/index.js';
-import {
-  checkCallCompliance,
-  generateComplianceScript,
-} from '../../tools/domains/telephony/compliance.js';
+import { checkCallCompliance } from '../../tools/domains/telephony/compliance.js';
 import { callOpeningDialOptions } from '../../config/call-opening-flag.js';
 import { flagOn } from '../../config/env-flag.js';
 import { trackOutboundCall } from './outbound-call-tracker.js';
@@ -62,7 +56,6 @@ export interface OnBehalfCall {
 
   // Call metadata
   script: string;
-  complianceScript: string;
 
   // Twilio data
   twilioCallSid?: string;
@@ -216,7 +209,6 @@ class OnBehalfCallOrchestrator extends EventEmitter {
 
     const compliance = checkCallCompliance(request);
     if (!compliance.passed) throw new Error(`Call refused: ${compliance.issues.join(', ')}`);
-    const complianceScript = generateComplianceScript(request, compliance);
 
     // Create call record
     const call: OnBehalfCall = {
@@ -224,7 +216,6 @@ class OnBehalfCallOrchestrator extends EventEmitter {
       request,
       status: 'pending',
       script,
-      complianceScript,
       createdAt: new Date(),
     };
 
@@ -462,38 +453,37 @@ class OnBehalfCallOrchestrator extends EventEmitter {
       'Initiating Twilio call (fallback)'
     );
 
-    const response = await fetch(
-      `https://api.twilio.com/2010-04-01/Accounts/${this.config.twilioAccountSid}/Calls.json`,
+    const { initiateGatedTwilioCall } = await import('./delivery/index.js');
+    const { twilioAccountSid: accountSid, twilioAuthToken: authToken, twilioPhoneNumber: phoneNumber } = this.config; // prettier-ignore
+    const callRes = await initiateGatedTwilioCall(
       {
-        method: 'POST',
-        headers: {
-          Authorization: `Basic ${Buffer.from(`${this.config.twilioAccountSid}:${this.config.twilioAuthToken}`).toString('base64')}`,
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        body: new URLSearchParams({
-          To: e164Phone,
-          From: this.config.twilioPhoneNumber,
-          Twiml: twiml,
-          // Use the centralized Twilio webhook handler
+        to: e164Phone,
+        twiml,
+        credentials: { accountSid, authToken, phoneNumber },
+        userId: request.userId,
+        extraParams: {
           StatusCallback: `${this.config.webhookBaseUrl}/api/webhooks/call-status`,
           StatusCallbackEvent: ['initiated', 'ringing', 'answered', 'completed'].join(' '),
           StatusCallbackMethod: 'POST',
           MachineDetection: this.config.voicemailDetectionEnabled ? 'DetectMessageEnd' : 'Enable',
           MachineDetectionTimeout: '5',
           Timeout: this.config.maxRingSeconds.toString(),
-        }),
-      }
+        },
+      },
+      { toolId: 'callOnBehalf' }
     );
 
-    if (!response.ok) {
-      const error = await response.text();
-      throw new Error(`Twilio error: ${response.status} - ${error}`);
+    if (!callRes.ok) {
+      const msg = callRes.blocked
+        ? callRes.error || 'Blocked by ActionGate'
+        : `Twilio error: ${callRes.status} - ${callRes.error}`;
+      throw new Error(msg);
     }
     noteDialled(request); // Twilio accepted the call: it rings now (dial-marker.ts)
-    const data = (await response.json()) as { sid: string };
+    const callSid = callRes.sid || '';
 
     // Track the call so the webhook handler can link Twilio CallSid to our context
-    trackOutboundCall(data.sid, {
+    trackOutboundCall(callSid, {
       callId,
       userId: request.userId,
       contactName: request.resolvedContact?.name || 'Unknown',
@@ -504,7 +494,7 @@ class OnBehalfCallOrchestrator extends EventEmitter {
       startedAt: new Date().toISOString(),
     });
 
-    return { callSid: data.sid };
+    return { callSid };
   }
 
   private generateSipBridgeTwiml(roomName: string): string {
@@ -750,18 +740,16 @@ class OnBehalfCallOrchestrator extends EventEmitter {
   }
 }
 
-// ============================================================================
 // SINGLETON
-// ============================================================================
-
 let orchestratorInstance: OnBehalfCallOrchestrator | null = null;
-
 export function getOnBehalfCallOrchestrator(
   config?: Partial<OnBehalfCallConfig>
 ): OnBehalfCallOrchestrator {
   if (!orchestratorInstance) {
     orchestratorInstance = new OnBehalfCallOrchestrator(config);
-    registerOnBehalfCallInitiator(orchestratorInstance.initiateCall.bind(orchestratorInstance));
+    const init = orchestratorInstance.initiateCall.bind(orchestratorInstance);
+    registerOnBehalfCallInitiator(init);
+    bindConciergeCallBridge(init);
   }
   return orchestratorInstance;
 }

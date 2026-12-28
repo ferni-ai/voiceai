@@ -26,6 +26,7 @@ function makeCollectionRef() {
 // Firebase Admin as already initialized. The module reaches Firestore through
 // getAdminFirestore(); it serves the fake.
 vi.mock('../../../../../utils/firebase-admin-app.js', () => ({
+  hasAdminApp: () => true,
   getAdminFirestore: () => ({ collection: makeCollectionRef }),
 }));
 

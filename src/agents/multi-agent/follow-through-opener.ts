@@ -33,14 +33,20 @@
 
 import {
   apply,
+  checkInOutcome,
   closeFromReply,
+  inBrief,
+  withCheckInAnswer,
+  type CheckInOutcome,
   type FollowUp,
   type FollowUpEvent,
   type FollowUpStore,
   type ReplyVerdict,
 } from '../../services/follow-through/index.js';
 import { firestoreFollowUpStore } from '../../services/stores/follow-through-store.js';
-import { forgottenInProcess, isForgotten } from '../../memory/recall/forget.js';
+import { checkInWordsHeld, recordCheckInOutcome } from '../../services/outcomes/index.js';
+import { flagOn } from '../../config/env-flag.js';
+import { forgottenInProcess, isForgotten } from '../../memory/index.js';
 import { loadOpenerPick } from '../../services/follow-through/opener-pick.js';
 import { createLogger } from '../../utils/safe-logger.js';
 
@@ -119,12 +125,22 @@ export function clearRaisedFollowUps(): void {
   raisedFor.clear();
 }
 
-/** Applies `event` and saves; on a lost write, re-reads once and tries again. */
-async function save(store: FollowUpStore, f: FollowUp, event: FollowUpEvent, now: Date) {
+/**
+ * Applies `event` (none: only `then`) and saves; on a lost write, re-reads once and tries
+ * again. `then` adds to the result before it is saved (the check-in answer).
+ */
+async function save(
+  store: FollowUpStore,
+  f: FollowUp,
+  event: FollowUpEvent | null,
+  now: Date,
+  then: (next: FollowUp) => FollowUp = (next) => next
+) {
   for (let current: FollowUp | undefined = f, i = 0; current && i < 2; i++) {
-    const next = apply(current, event, now);
+    const next = event ? apply(current, event, now) : { success: true as const, data: current };
     if (!next.success) return null;
-    if (await store.save(next.data, current.updatedAt)) return next.data;
+    const data = then(next.data);
+    if (await store.save(data, current.updatedAt)) return data;
     current = (await store.live(f.userId)).find((x) => x.id === f.id);
   }
   return null;
@@ -219,6 +235,8 @@ type TranscriptEvent = { transcript?: string; isFinal?: boolean };
  */
 export function followThroughReplyListeners(deps: {
   userId: string;
+  /** This call's session: the recorded answer names it (LIFE_OUTCOME_LEDGER). */
+  sessionId?: string;
   isOwner: () => boolean;
   store?: FollowUpStore | null;
   now?: () => Date;
@@ -240,17 +258,57 @@ export function followThroughReplyListeners(deps: {
       raisedFor.delete(deps.userId); // one answer only
       const f = raised.followUp;
       const verdict = closeFromReply(transcript);
-      if (!verdict || !answersIt(transcript, f) || !deps.isOwner()) {
+      const outcome = outcomeOf(transcript, deps.userId, deps.sessionId);
+      if ((!verdict && !outcome) || !answersIt(transcript, f) || !deps.isOwner()) {
         log.info({ verdict, kind: f.kind }, 'FOLLOW_THROUGH_REPLY_KEPT_OPEN');
         return;
       }
       const store = deps.store === undefined ? firestoreFollowUpStore() : deps.store;
       if (!store) return;
-      void save(store, f, eventFor(verdict, now()), now())
-        .then((next) =>
-          log.info({ verdict, kind: f.kind, saved: next !== null }, 'FOLLOW_THROUGH_REPLY')
-        )
+      const at = now();
+      const sessionId = deps.sessionId ?? '';
+      const answered = answeredWith(outcome, transcript, sessionId, at);
+      void save(store, f, verdict ? eventFor(verdict, at) : null, at, answered)
+        .then((next) => {
+          log.info({ verdict, kind: f.kind, saved: next !== null }, 'FOLLOW_THROUGH_REPLY');
+          if (next && outcome) recordOutcome(deps.userId, f, sessionId, outcome, at);
+        })
         .catch((error: unknown) => log.warn({ error: String(error) }, 'Follow-up not closed'));
     },
   };
+}
+
+/**
+ * LIFE_OUTCOME_LEDGER: what happened (kept, partly, not yet), read from the answer. Off, or on a
+ * call whose memory writes are held (minor care, crisis hold): null, so their words are not kept
+ * and only the verdict closes the follow-up, as before.
+ */
+function outcomeOf(transcript: string, userId: string, sessionId?: string): CheckInOutcome | null {
+  if (!flagOn('LIFE_OUTCOME_LEDGER') || checkInWordsHeld(userId, sessionId)) return null;
+  return checkInOutcome(transcript);
+}
+
+/** Adds the answer to the saved follow-up when there is an outcome to record. */
+function answeredWith(
+  outcome: CheckInOutcome | null,
+  transcript: string,
+  sessionId: string,
+  at: Date
+): (next: FollowUp) => FollowUp {
+  if (!outcome) return (next) => next;
+  const said = inBrief(transcript);
+  return (next) => withCheckInAnswer(next, { outcome, said, sessionId }, at);
+}
+
+/** The check-in's outcome into the life-outcome ledger (numbers only; consent-gated there). */
+function recordOutcome(
+  userId: string,
+  f: FollowUp,
+  sessionId: string,
+  outcome: CheckInOutcome,
+  at: Date
+): void {
+  void recordCheckInOutcome({ userId, followUpId: f.id, sessionId, outcome, at })
+    .then((ledger) => log.info({ outcome, kind: f.kind, ledger }, 'CHECK_IN_OUTCOME'))
+    .catch((error: unknown) => log.warn({ error: String(error) }, 'Check-in outcome not recorded'));
 }

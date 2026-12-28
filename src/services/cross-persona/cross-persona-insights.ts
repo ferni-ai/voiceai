@@ -816,9 +816,9 @@ function normalizePersonaId(personaId: string): InsightSource {
 // BACKWARDS COMPATIBILITY EXPORTS: the names existing callers expect
 // ============================================================================
 
-export type PersonaId =
+type CrossPersonaInsightId =
   InsightSource | 'alex-chen' | 'nayan-patel' | 'maya-santos' | 'peter-john' | 'jordan-taylor';
-
+export type { CrossPersonaInsightId as PersonaId };
 /**
  * Record an insight (legacy API - flexible arguments)
  */

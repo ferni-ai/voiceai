@@ -14,7 +14,6 @@
  */
 
 import {
-  registerContextBuilder,
   createStandardInjection,
   type ContextBuilder,
   type ContextBuilderInput,
@@ -258,8 +257,6 @@ DON'T:
 // ============================================================================
 // REGISTER
 // ============================================================================
-
-registerContextBuilder(accountLinkingContextBuilder);
 
 // ============================================================================
 // EXPORTS

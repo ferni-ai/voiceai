@@ -19,7 +19,7 @@ import {
   getCanonicalPersonaId,
   getPersonaDisplayName,
   getVoiceId,
-} from '../../personas/voice-registry.js';
+} from '../../personas/identity/index.js';
 import type { AgentId } from '../../services/agent-bus.js';
 import { checkHandoffUnlocked } from './handoff-unlock-check.js';
 import { handoffNotConfirmed } from './unconfirmed-handoff.js';
@@ -47,7 +47,7 @@ import {
   generateHandoffNote,
   getTeamDynamics,
 } from '../../personas/shared/team-chemistry.js';
-import type { RelationshipStage } from '../../intelligence/relationship/types.js';
+import type { RelationshipStage } from '../../intelligence/relationship/index.js';
 import { HANDOFF_TIMING } from '../../config/handoff-timing.js';
 // Persona Affinity Tracking - "Better Than Human" smart routing
 import { personaAffinity } from '../../services/superhuman/persona-affinity.js';

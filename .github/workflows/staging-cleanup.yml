@@ -9,7 +9,8 @@ on:
   pull_request:
     types: [closed]
   schedule:
-    - cron: '17 9 * * *'
+    # Daily at 09:37 UTC (staggered off eval-gate.yml's 09:17 slot)
+    - cron: '37 9 * * *'
   workflow_dispatch:
 
 env:

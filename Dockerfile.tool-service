@@ -10,7 +10,7 @@
 # Run:
 #   docker run -p 50051:50051 --env-file .env ferni-tool-service
 
-FROM node:22-slim AS base
+FROM node:22-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS base
 WORKDIR /app
 
 # Same pnpm as package.json "packageManager" (pnpm@latest drifts from the lockfile)
@@ -58,7 +58,7 @@ RUN npx tsx apps/cli/src/commands/build/build-fast.ts
 # ============================================================================
 # Production stage
 # ============================================================================
-FROM node:22-slim AS production
+FROM node:22-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS production
 
 WORKDIR /app
 

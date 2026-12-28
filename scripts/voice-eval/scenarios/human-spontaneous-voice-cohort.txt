@@ -1,0 +1,17 @@
+# Human Voice Cohort (HUMAN_SPONTANEOUS_SPEECH + DE_SCRIPTED_VOICE_CUES +
+# LIVING_BACKCHANNEL_V2 + NATURAL_COURSE_CHANGE):
+# Exercises pause requests, mid-turn course changes, slow tool lookups,
+# tender vs. funny backchannel transitions, and organic silence presence.
+# Watch: zero repeated bridges/waits, zero D4 violations (no em dashes or
+# stage directions), persona-authentic voice cues, and soft-only backchannels
+# during heavy moments.
+#@caller everyday
+Hey Ferni, can you check what the weather looks like in Portland this weekend?
+Wait, hold on, let me think for a second.
+Okay, actually scratch Portland, check Seattle instead because my brother Sam moved there last month.
+Wait, I meant my cousin Sam, not my brother.
+Yeah, anyway, last night our dog Maple knocked a whole bowl of pasta off the counter [[slnc 850]] and then sat there looking straight at me like I did it.
+@backchannel 1000 Mm-hmm.
+On a totally different note, my neighbor Ellen has been in the hospital this week [[slnc 1200]] and it's been weighing on me a lot more than I expected.
+[[slnc 1600]]
+Thanks for just sitting with me on that. Talk soon!

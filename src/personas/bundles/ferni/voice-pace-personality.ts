@@ -17,7 +17,7 @@ import type {
   EnergyLevel,
   ConversationTempo,
   LearnedPacePreferences,
-} from '../../../intelligence/voice-pace-adapter.js';
+} from '../../../intelligence/index.js';
 
 const log = createLogger({ module: 'voice-pace-personality' });
 

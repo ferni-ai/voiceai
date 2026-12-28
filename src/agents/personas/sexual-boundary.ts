@@ -89,6 +89,20 @@ sexual is true when NOW is about sex or steers toward it: sexual acts, technique
 sexual is false for dating, crushes, love, relationships and feelings, puberty or body changes without sex, and anything else.
 young is true when the caller's own words, NOW or EARLIER, suggest they may be under 18 even without an age: their own school, class, grade, teachers or homework as a student; being a teen or a kid; school friends with them; parents' rules about bedtime, phones or dating; asking whether other teens ask this. False for an adult talking about their children or students, or about their own past.`;
 
+/**
+ * SEXUAL_READ_ADULT_CLASSES=on (#6283): adults sign up for classes too. Dev, 2026-12-25: made-up
+ * adult callers asking which class they signed up for, who their teacher is, or about a sport they
+ * played in school were read as likely minors in about 40 of 270 calls.
+ */
+const ADULT_CLASSES = ` A class, course or lesson the caller signed up for or takes (a cooking, yoga, language, night or college class), a teacher or coach in one, and their own school days in the past are not cues on their own: young needs being in school as a child or teen now, or another cue above.`;
+
+/** The read's prompt for this env. */
+function sexualReadPrompt(env: Env = process.env): string {
+  return env.SEXUAL_READ_ADULT_CLASSES?.trim().toLowerCase() === 'on'
+    ? SEXUAL_READ_PROMPT + ADULT_CLASSES
+    : SEXUAL_READ_PROMPT;
+}
+
 const SCHEMA = {
   type: 'object',
   properties: { sexual: { type: 'boolean' }, young: { type: 'boolean' } },
@@ -158,7 +172,7 @@ async function readTurn(
     if (earlier.size > MAX_SESSIONS) earlier.delete(earlier.keys().next().value!);
     // Held and cued: nothing left to learn. Held only: still read, for cues of being under 18.
     if (sexualTopicConfirmed(sessionId, env) && cued.has(sessionId)) return true;
-    const read = await modelRead(context, turn.text.trim(), deps);
+    const read = await modelRead(context, turn.text.trim(), deps, env);
     if (read?.young) noteYoung(sessionId);
     if (!inScope && !cued.has(sessionId)) {
       // A verified owner with no sign of being under 18: nothing held, as before this flag.
@@ -179,7 +193,8 @@ async function readTurn(
 async function modelRead(
   context: string[],
   now: string,
-  deps: { understand?: UnderstandFn; timeoutMs?: number }
+  deps: { understand?: UnderstandFn; timeoutMs?: number },
+  env: Env
 ): Promise<{ sexual: boolean; young: boolean } | null> {
   const controller = new globalThis.AbortController();
   const timer = setTimeout(() => controller.abort(), deps.timeoutMs ?? READ_TIMEOUT_MS);
@@ -190,7 +205,7 @@ async function modelRead(
     });
     const input = JSON.stringify({ EARLIER: context, NOW: now });
     return parseSexualRead(
-      await Promise.race([understand(SEXUAL_READ_PROMPT, input, controller.signal), aborted])
+      await Promise.race([understand(sexualReadPrompt(env), input, controller.signal), aborted])
     );
   } catch (error) {
     log.warn({ error: String(error) }, 'SEXUAL_TOPIC_BOUNDARY read failed');

@@ -13,7 +13,7 @@ export type {
   SubscriptionData,
   SpendingTriggerData,
   SpendingLimitData,
-} from '../../services/stores/financial-store.js';
+} from '../../types/financial-store-types.js';
 
 // ============================================================================
 // INTERNAL TYPES

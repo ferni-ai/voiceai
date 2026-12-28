@@ -1,96 +1,88 @@
-# E2E Dev Stack – Four Servers and Health Checks
+# E2E Dev Stack – Local Servers, Emulators, and Health Checks
 
-> **Phase 0** of the [E2E Better Than Human Master Plan](../plans/E2E-BETTER-THAN-HUMAN-MASTER-PLAN.md).  
-> Any engineer (or CI) can run the full E2E stack with one set of commands and env.
+Run the local web, API, and voice-agent stack against either real dev services or Firebase emulators.
 
 ---
 
-## Four Required Servers
+## Local Servers
 
 | Server            | Port    | Command                            | Purpose                                       |
 | ----------------- | ------- | ---------------------------------- | --------------------------------------------- |
-| **Token Server**  | 3001    | `pnpm token-server`                | LiveKit tokens, Spotify OAuth, subscriptions  |
-| **UI Server**     | 3002    | `pnpm ui-server`                   | APIs, engagement routes, agent registry       |
-| **Vite Frontend** | 3004    | `cd apps/web && pnpm dev`          | Frontend with HMR                             |
+| **UI/API Server** | 3002    | `pnpm ui-server`                   | LiveKit tokens, APIs, engagement routes       |
+| **Vite Frontend** | 3004    | `pnpm -C apps/web dev`             | Web app with HMR                              |
 | **Voice Agent**   | LiveKit | `LOG_FULL_RESPONSES=true pnpm dev` | Voice agent (connects to dev LiveKit project) |
 
-Start each in a **separate terminal** so logs can be watched individually.
-
----
-
-## Quick Start (Cursor / Local)
+Start each in a **separate terminal** so logs can be watched individually:
 
 ```bash
-# Terminal 1: Token Server (port 3001)
-pnpm token-server
-
-# Terminal 2: UI Server (port 3002)
+# Terminal 1: UI/API Server (port 3002)
 pnpm ui-server
 
-# Terminal 3: Vite Frontend (port 3004)
-cd apps/web && pnpm dev
+# Terminal 2: Vite Frontend (port 3004)
+pnpm -C apps/web dev
 
-# Terminal 4: Voice Agent (LiveKit worker)
+# Terminal 3: Voice Agent (LiveKit worker)
 LOG_FULL_RESPONSES=true pnpm dev
 ```
 
-Or use the CLI for a printed reference:
+---
+
+## Signed-In Web E2E Stack (Firebase Emulators + Vite)
+
+For Playwright E2E tests against local Auth and Firestore emulators, use the helper script:
 
 ```bash
-ferni dev cursor
+./scripts/e2e/start-signed-in-stack.sh
+```
+
+This script:
+1. Starts Auth (port `9099`) and Firestore (port `8080`) emulators with `firebase emulators:start --only auth,firestore:ferni-dev --project=demo-ferni` (always name the database entry so Firestore security rules are loaded).
+2. Seeds synthetic test data via `npx tsx scripts/e2e/seed-emulators.ts`.
+3. Starts the Vite dev server on `http://localhost:3004` with `VITE_USE_FIREBASE_EMULATORS=true`.
+
+In another terminal, run Playwright tests from `apps/web`:
+
+```bash
+pnpm -C apps/web test:e2e
 ```
 
 ---
 
 ## Health Checks
 
-After all four are running:
-
 ```bash
-# Token server
-curl -s http://localhost:3001/health
-
-# UI server
+# UI/API server
 curl -s http://localhost:3002/health
 
-# Vite (HTML response)
+# Vite frontend (HTML response)
 curl -s http://localhost:3004/ | head -c 100
-
-# One-liner (all three HTTP services)
-curl -s http://localhost:3001/health && echo "" && curl -s http://localhost:3002/health && echo "" && curl -s http://localhost:3004/ | head -c 100
 ```
 
-The voice agent connects to LiveKit. Run locally (`pnpm dev`), it also serves a health server on port 8080 (or `$PORT`): `curl http://localhost:8080/health`. Deployed on LiveKit Cloud it exposes no agent HTTP port; check it with `pnpm ops:logs`.
+When run locally (`pnpm dev`), the voice agent connects to LiveKit and serves a health endpoint on port `8080` (or `$PORT`): `curl http://localhost:8080/health`. Deployed on LiveKit Cloud it exposes no agent HTTP port; check logs with `pnpm ops:logs`.
 
 ---
 
 ## Environment
 
 1. Copy `.env.example` to `.env`.
-2. Set at least:
-   - `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` (use **dev** LiveKit project for local agent)
-   - `GOOGLE_API_KEY`, `CARTESIA_API_KEY` (for voice/TTS)
+2. Set the required keys (at minimum `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` for the **dev** LiveKit project, plus `GOOGLE_API_KEY` / Vertex credentials and `CARTESIA_API_KEY`).
 
 See [environment-variables.md](../guides/environment-variables.md).
 
 ---
 
-## Firestore Emulator (Optional)
+## Standalone Firestore Emulator (With Security Rules)
 
-For memory and BTH E2E tests that use Firestore:
+Per [AGENTS.md](../../AGENTS.md), `firebase.json` defines one `firestore` entry per database. Always name the database entry (`firestore:ferni-dev`) so the emulator loads `firestore.rules` — plain `--only firestore` starts with no security rules!
 
-1. Start the emulator:
-   ```bash
-   firebase emulators:start --only firestore
-   ```
-2. Set:
-   ```bash
-   export FIRESTORE_EMULATOR_HOST=localhost:8080
-   ```
-3. Run tests, e.g.:
-   ```bash
-   FIRESTORE_EMULATOR_HOST=localhost:8080 pnpm vitest run src/tests/e2e/memory-flow-e2e.test.ts
-   ```
+```bash
+# 1. Start Firestore emulator with rules loaded
+firebase emulators:start --only firestore:ferni-dev
+
+# 2. Export emulator host and run emulator tests
+export FIRESTORE_EMULATOR_HOST=localhost:8080
+pnpm vitest run --config vitest.config.emulator.ts
+```
 
 Port `8080` is the default Firestore emulator port; confirm in `firebase.json` if different.
 
@@ -98,17 +90,8 @@ Port `8080` is the default Firestore emulator port; confirm in `firebase.json` i
 
 ## Stop All Servers
 
+Press `Ctrl+C` in each terminal, or run:
+
 ```bash
-ferni dev stop
+pnpm ferni dev stop
 ```
-
-Or stop each process (Ctrl+C) in its terminal.
-
----
-
-## Acceptance (Phase 0)
-
-- [ ] A new clone can run `pnpm install`, set `.env` from `.env.example`, run the four dev commands, and see token, UI, and Vite healthy.
-- [ ] Optional: Firestore emulator running and `FIRESTORE_EMULATOR_HOST` set for memory/BTH tests.
-
-See [E2E-BETTER-THAN-HUMAN-MASTER-PLAN.md](../plans/E2E-BETTER-THAN-HUMAN-MASTER-PLAN.md) for the full Phase 0 checklist.

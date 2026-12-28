@@ -46,6 +46,7 @@ export const ENV_CLASSIFICATION: Readonly<Record<string, EnvClass>> = {
   PERSONA_ID: 'config',
   PETER_JOHN_VOICE_ID: 'config',
   PORT: 'config',
+  VOICE_AGENT_HEALTH_PORT: 'config',
   POST_TTS_ENHANCEMENT_ENABLED: 'unread',
   PROMPT_MODE: 'behavior',
   REACTION_SIDETRACK: 'behavior',

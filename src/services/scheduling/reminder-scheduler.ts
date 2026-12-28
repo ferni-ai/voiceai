@@ -553,7 +553,7 @@ export async function deliverReminderOutcome(
         break;
       case 'email': {
         // Use persona-specific email formatting
-        const { getPersonaDisplayName } = await import('../../personas/voice-registry.js');
+        const { getPersonaDisplayName } = await import('../../personas/identity/index.js');
         const personaId = reminder.personaId || reminder.createdBy || 'ferni';
         const displayName = getPersonaDisplayName(personaId);
         const firstName = displayName.split(' ')[0];

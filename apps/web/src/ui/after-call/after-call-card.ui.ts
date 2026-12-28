@@ -17,7 +17,9 @@
 
 import { DURATION, EASING } from '../../config/animation-constants.js';
 import { t } from '../../i18n/index.js';
+import { apiPost } from '../../utils/api.js';
 import { createLogger } from '../../utils/logger.js';
+import { toast } from '../whisper.ui.js';
 import type { AfterCallData } from './after-call-data.js';
 import { getAfterCallFactsCss } from './after-call-fact-rows.js';
 import { createFactsList, type FactsListController } from './after-call-facts.js';
@@ -123,6 +125,32 @@ function injectStyles(): void {
       border-radius: var(--radius-full);
     }
     .${CARD_CLASS} .after-call-close-line { padding-right: var(--space-md); }
+    .${CARD_CLASS} .after-call-next-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-2);
+      margin-top: var(--space-2);
+    }
+    .${CARD_CLASS} .after-call-next-btn {
+      min-height: var(--tap-target-min, 44px);
+      padding: var(--space-1) var(--space-3);
+      border-radius: var(--radius-full);
+      border: 1px solid var(--color-border-medium);
+      background: transparent;
+      color: var(--color-text-secondary);
+      font: inherit;
+      font-size: var(--text-xs);
+      cursor: pointer;
+    }
+    .${CARD_CLASS} .after-call-next-btn:hover,
+    .${CARD_CLASS} .after-call-next-btn:focus-visible {
+      color: var(--color-text-primary);
+      border-color: var(--color-accent-primary);
+    }
+    .${CARD_CLASS} .after-call-next-btn:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
     .${CARD_CLASS} .after-call-support {
       display: block;
       margin-top: var(--space-sm);
@@ -213,11 +241,52 @@ function renderBody(state: MountedState): void {
   const nextTitle = el('h2', undefined, t('afterCall.nextStepTitle'));
   nextTitle.id = 'after-call-next-title';
   next.appendChild(nextTitle);
-  next.appendChild(
-    data.nextStep
-      ? el('p', 'after-call-commitment', data.nextStep)
-      : el('p', 'after-call-invitation', t('afterCall.invitation'))
-  );
+  if (data.nextStep) {
+    next.appendChild(el('p', 'after-call-commitment', data.nextStep));
+    if (data.nextStepId) {
+      const commitmentId = data.nextStepId;
+      const actions = el('div', 'after-call-next-actions');
+      const makeActionBtn = (action: 'complete' | 'dismiss', labelKey: string): HTMLButtonElement => {
+        const btn = el('button', 'after-call-next-btn', t(labelKey));
+        btn.type = 'button';
+        btn.dataset.nextStepAction = action;
+        btn.addEventListener('click', () => {
+          const allBtns = actions.querySelectorAll<HTMLButtonElement>('button');
+          allBtns.forEach((b) => {
+            b.disabled = true;
+          });
+          void apiPost(`/api/commitments/${encodeURIComponent(commitmentId)}/${action}`)
+            .then((res) => {
+              if (res.ok) {
+                if (mounted !== state) return;
+                state.data = { ...state.data, nextStep: null, nextStepId: null };
+                renderBody(state);
+                placeCard();
+              } else {
+                toast.error(t('afterCall.commitmentUpdateFailed'));
+                allBtns.forEach((b) => {
+                  b.disabled = false;
+                });
+              }
+            })
+            .catch(() => {
+              toast.error(t('afterCall.commitmentUpdateFailed'));
+              allBtns.forEach((b) => {
+                b.disabled = false;
+              });
+            });
+        });
+        return btn;
+      };
+      actions.append(
+        makeActionBtn('complete', 'afterCall.markDone'),
+        makeActionBtn('dismiss', 'afterCall.letGo')
+      );
+      next.appendChild(actions);
+    }
+  } else {
+    next.appendChild(el('p', 'after-call-invitation', t('afterCall.invitation')));
+  }
 
   body.append(remember, next);
 }

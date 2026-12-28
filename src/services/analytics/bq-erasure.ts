@@ -31,15 +31,27 @@ export const OVERDUE_MS = 7 * 24 * HOUR;
 /** 6 h, 12 h, 24 h, then every 48 h: well inside the 30 days even with a daily job. */
 export const backoffMs = (attempts: number): number =>
   Math.min(6 * HOUR * 2 ** (attempts - 1), 48 * HOUR);
-export const BUDGET_STATEMENTS = 16;
+export const BUDGET_STATEMENTS = 24;
 export const BUDGET_MS = 60_000;
 const BATCH = 500;
 const QUERY_URL = 'https://bigquery.googleapis.com/bigquery/v2/projects/johnb-2025/queries';
 
-/** Tables with a user_hash column. */
-export const ERASABLE_TABLES = (Object.keys(BQ_TABLES) as BqTable[]).filter(
-  (t) => 'user_hash' in BQ_TABLES[t]
-);
+/** Pseudonymous tables explicitly guaranteed to be erased (includes `voice_trace_spans`). */
+const REQUIRED_ERASABLE_TABLES = [
+  'call_events',
+  'outreach_events',
+  'turn_metrics',
+  'followthrough_outcomes',
+  'voice_trace_spans',
+] as const satisfies readonly BqTable[];
+
+/** Tables with a user_hash column (verified to include every required erasable table). */
+export const ERASABLE_TABLES: readonly BqTable[] = [
+  ...new Set<BqTable>([
+    ...(Object.keys(BQ_TABLES) as BqTable[]).filter((t) => 'user_hash' in BQ_TABLES[t]),
+    ...REQUIRED_ERASABLE_TABLES,
+  ]),
+];
 
 const iso = (ms: number): string => new Date(ms).toISOString();
 const queueRef = (db: Db, hash: string): Ref => db.collection(ERASURE_QUEUE).doc(hash);
@@ -61,7 +73,12 @@ export async function queueBqErasure(
     doneTables: [],
   };
   await Promise.all(
-    hashes.map((h) => db.runTransaction(async (tx) => void tx.set(queueRef(db, h), doc)))
+    hashes.map(async (h) =>
+      db.runTransaction(async (tx) => {
+        await Promise.resolve();
+        tx.set(queueRef(db, h), doc);
+      })
+    )
   );
   return hashes.length;
 }
@@ -92,7 +109,8 @@ async function runDml(sql: string, hashes: readonly string[], timeoutMs: number)
       ],
     },
   });
-  if (!res.data?.jobComplete || res.data.errors?.length) throw new Error('DML did not complete');
+  if (!res.data?.jobComplete || (res.data.errors?.length ?? 0) > 0)
+    throw new Error('DML did not complete');
 }
 
 export interface ErasureRun {

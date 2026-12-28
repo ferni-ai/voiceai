@@ -25,19 +25,6 @@ interface BackfillGroup {
 }
 
 const GROUPS: readonly BackfillGroup[] = [
-  { firstSeen: '2025-12-04', expires: '2026-11-25', flags: 'VITEST' },
-  { firstSeen: '2025-12-08', expires: '2026-11-27', flags: 'PERSONA_VOICE' },
-  { firstSeen: '2025-12-13', expires: '2026-12-01', flags: 'USE_RUNTIME' },
-  { firstSeen: '2025-12-24', expires: '2026-12-05', flags: 'INTELLIGENCE_PUBSUB_ENABLED' },
-  { firstSeen: '2026-01-19', expires: '2026-12-11', flags: 'USE_SMART_CONTEXT_ROUTING' },
-  { firstSeen: '2026-01-29', expires: '2026-12-13', flags: 'GOOGLE_GENAI_USE_VERTEXAI' },
-  { firstSeen: '2026-02-27', expires: '2026-12-15', flags: 'USE_SONATA_STT' },
-  {
-    firstSeen: '2026-09-27',
-    expires: '2026-12-26',
-    flags: 'ENABLE_EMBEDDING_WORKER WORKER_PUBSUB',
-  },
-  { firstSeen: '2026-09-30', expires: '2026-12-29', flags: 'REMINDER_SCHEDULER_IN_PROCESS' },
   {
     firstSeen: '2026-10-03',
     expires: '2027-01-01',

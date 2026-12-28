@@ -65,6 +65,13 @@ export const EMOTIONAL_WORDS = wordSet(`
   tears breakup argument struggling
 `);
 
+export const SOFT_EMOTIONAL_WORDS = wordSet(`crying tears`);
+
+export const JOYFUL_CONTEXT_WORDS = wordSet(`
+  happy joy joyful laugh laughing laughed hilarious funny excited amazing
+  wonderful proud hike engaged wedding baby promoted won awesome lovely
+`);
+
 export const EMOTIONAL_BIGRAMS = phraseSet('broke up|fight with|burnt out');
 
 export const REASONING_WORDS = wordSet(`

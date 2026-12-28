@@ -11,9 +11,11 @@
  * @module speech/graceful-interrupt/speech-wrapper
  */
 
+import { flagOn } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { softenAfterInterrupt } from './barge-in-judge.js';
-import { addCushioning, endRecovery, getInterruptState } from './index.js';
+import { pickCourseChangeAck } from './course-change-acks.js';
+import { addCushioning, endRecovery, getInterruptState } from './interrupt-core.js';
 
 const log = createLogger({ module: 'InterruptSpeechWrapper' });
 
@@ -212,7 +214,8 @@ function getPersonaRecoveryOpening(personaId: string, interruptType: 'hard' | 's
 export function getBargeInAcknowledgment(
   personaId: string,
   interruptType: 'hard' | 'soft',
-  env: Record<string, string | undefined> = process.env
+  env: Record<string, string | undefined> = process.env,
+  sessionId?: string
 ): string {
   // These words hand the floor back ("Go ahead!", "Yes?"), but this runs at the start of
   // the answer, after the caller finished: prod 2026-10-13, "Go ahead!Sure." on most of
@@ -222,9 +225,13 @@ export function getBargeInAcknowledgment(
   if (Math.random() >= prob) {
     return '';
   }
-  const personaAcks = BARGE_IN_ACKNOWLEDGMENTS[personaId] || BARGE_IN_ACKNOWLEDGMENTS.ferni;
-  const pool = personaAcks[interruptType];
-  const phrase = pool[Math.floor(Math.random() * pool.length)];
+  const phrase = flagOn('NATURAL_COURSE_CHANGE', env)
+    ? pickCourseChangeAck(personaId, interruptType, sessionId)
+    : (() => {
+        const personaAcks = BARGE_IN_ACKNOWLEDGMENTS[personaId] || BARGE_IN_ACKNOWLEDGMENTS.ferni;
+        const pool = personaAcks[interruptType];
+        return pool[Math.floor(Math.random() * pool.length)];
+      })();
   if (!phrase) return '';
   return `${ACKNOWLEDGMENT_SSML_WRAP}${phrase}<break time="120ms"/> `;
 }
@@ -279,7 +286,7 @@ export function wrapSpeechWithInterruptAwareness(
   if (wasInterrupted) {
     const type = interruptType || 'soft';
     const recoveryOpening = getPersonaRecoveryOpening(personaId, type);
-    const verbalAck = getBargeInAcknowledgment(personaId, type);
+    const verbalAck = getBargeInAcknowledgment(personaId, type, process.env, sessionId);
 
     result = verbalAck + recoveryOpening + result;
     recoveryApplied = true;
@@ -362,7 +369,7 @@ export function createInterruptAwareTransform(
       // Apply recovery opening to the very first chunk
       if (isFirstChunk && wasInterrupted) {
         const type = interruptType || 'soft';
-        const verbalAck = getBargeInAcknowledgment(personaId, type);
+        const verbalAck = getBargeInAcknowledgment(personaId, type, process.env, sessionId);
         const recoveryOpening = getPersonaRecoveryOpening(personaId, type);
 
         log.debug(

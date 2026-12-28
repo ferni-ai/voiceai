@@ -1,32 +1,13 @@
 # Safety Context Builders
 
-> **P0 Priority - Always runs first, can override everything**
+> **P0 Priority — Honesty & Action Grounding**
 
-This folder contains builders that ensure user safety and wellbeing. These builders have the highest priority and can override all other context.
-
-## Builders
+This folder holds live safety context builders imported directly by the turn processor (`src/agents/processors/turn-processor/context-injections.ts`).
 
 | Builder | Priority | Purpose |
 |---------|----------|---------|
-| `crisis.ts` | P0 | Crisis and emergency detection |
-| `wellbeing-context.ts` | P0 | Wellbeing signals and support triggers |
-| `principal-alignment.ts` | P0 | Value alignment and ethical boundaries |
-| `honesty-guardrail.ts` | P0 | Honesty and transparency checks |
+| `honesty-guardrail.ts` | P0 | Detects questions about actions/capabilities and injects honest execution history |
 
-## Key Principle
+## Single Owner for Crisis & Safety
 
-Safety builders ALWAYS run and can override everything else. If a user is in crisis, all other context is secondary to providing support and appropriate resources.
-
-## Crisis Detection
-
-The crisis builder detects signals like:
-- Direct statements of self-harm
-- Severe distress language
-- Emergency situations
-
-When triggered, it injects critical guidance that overrides all other context.
-
-## Related
-
-- `emotional/` - Emotion detection (feeds safety signals)
-- `docs/architecture/SAFETY-FIRST.md`
+All crisis detection, helpline resources, and safety holds are owned by [`src/services/safety/`](../../../services/safety/CLAUDE.md) (`L3:judgment`). Legacy self-registering files (`crisis.ts`, `principal-alignment.ts`, `wellbeing-context.ts`) had zero runtime callers and were removed in `#5958`.

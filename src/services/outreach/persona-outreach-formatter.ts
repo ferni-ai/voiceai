@@ -12,7 +12,7 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
-import { getCanonicalPersonaId, getPersonaDisplayName } from '../../personas/voice-registry.js';
+import { getCanonicalPersonaId, getPersonaDisplayName } from '../../personas/identity/index.js';
 import * as fs from 'fs';
 import * as path from 'path';
 import { fileURLToPath } from 'url';
@@ -92,13 +92,13 @@ export interface OutreachVoiceConfig {
   always_do: string[];
 }
 
-export type RelationshipStage = 'new' | 'building' | 'established' | 'deep';
+type OutreachFormatterStage = 'new' | 'building' | 'established' | 'deep';
+export type { OutreachFormatterStage as RelationshipStage };
 export type OutreachChannel = 'sms' | 'email' | 'call' | 'voicemail' | 'push';
-
 export interface FormatContext {
   userName?: string;
   userNickname?: string;
-  relationshipStage?: RelationshipStage;
+  relationshipStage?: OutreachFormatterStage;
   topic?: string;
   habit?: string;
   appointment?: string;

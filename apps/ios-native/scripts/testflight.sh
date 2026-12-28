@@ -7,6 +7,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+umask 077
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 key="$work/AuthKey.p8"

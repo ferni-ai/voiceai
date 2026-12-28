@@ -63,7 +63,7 @@ export const RESOURCE_SITES: readonly string[] = [
   '988lifeline.org',
   'crisistextline.org',
   'thehotline.org',
-  'nationaleatingdisorders.org',
+  'allianceforeatingdisorders.com',
   'samhsa.gov',
   'twloha.com',
   'ncadv.org',

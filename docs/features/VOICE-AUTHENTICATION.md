@@ -453,8 +453,8 @@ scripts/colab_export_ecapa.py
 
 ## Related Documentation
 
-- [Trust Systems](./TRUST-SYSTEMS.md) - How voice auth integrates with trust
-- [Brand Guidelines](../design-system/design-system/docs/brand/FERNI-BRAND-GUIDELINES.md) - Voice/UX considerations
+- [Trust Systems](../architecture/TRUST-SYSTEMS.md) - How voice auth integrates with trust
+- [Brand Guidelines](../../design-system/docs/brand/FERNI-BRAND-GUIDELINES.md) - Voice/UX considerations
 - [Deployment Guide](../deployment/) - Full deployment instructions
 
 ---
@@ -521,7 +521,6 @@ scripts/colab_export_ecapa.py
 ### Phase 3: Model Improvements
 
 - [x] ECAPA-TDNN export script created → `scripts/export_ecapa_tdnn.py`
-- [x] Benchmark script created → `scripts/benchmark-speaker-models.ts`
 - [ ] Export and deploy real ECAPA-TDNN model
 - [ ] A/B test accuracy improvements
 - [ ] Consider NVIDIA NeMo TitaNet for high-security use cases

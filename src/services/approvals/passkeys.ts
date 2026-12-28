@@ -73,13 +73,13 @@ export function relyingParty(env: Record<string, string | undefined> = process.e
   return { rpID: env.WEBAUTHN_RP_ID || new URL(origins[0] ?? APP_URL).hostname, origins };
 }
 
-export const passkeysOf = (db: Firestore, uid: string) =>
+const passkeysOf = (db: Firestore, uid: string) =>
   db.collection('bogle_users').doc(uid).collection('passkeys');
 
-export const challengeRef = (db: Firestore, uid: string, purpose: ChallengePurpose) =>
+const challengeRef = (db: Firestore, uid: string, purpose: ChallengePurpose) =>
   db.collection(CHALLENGES_COLLECTION).doc(`${uid}_${purpose}`);
 
-export function requireDb(db: Firestore | null): Firestore {
+function requireDb(db: Firestore | null): Firestore {
   if (!db) throw new Error('passkeys need Firestore');
   return db;
 }
@@ -129,7 +129,7 @@ export async function takeChallenge(
 }
 
 /** takeChallenge inside the caller's transaction: read, delete, and judge it. */
-export async function takeChallengeIn(
+async function takeChallengeIn(
   tx: Transaction,
   ref: DocumentReference,
   purpose: ChallengePurpose,

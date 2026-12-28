@@ -216,7 +216,7 @@ async function handleCameoStartAsync(
   activeCameoPersona = personaId as PersonaId;
 
   // Get persona colors - FIX BUG: Use CSS variables as fallbacks instead of hardcoded hex
-  const persona = getPersona(personaId as PersonaId);
+  const persona = getPersona(personaId);
   const colors = persona.colors || getPersonaColorConfig(personaId);
   const primaryColor = colors?.primary ?? 'var(--persona-primary, #4a6741)';
   const glowColor = colors?.glow ?? 'var(--persona-glow, rgba(74, 103, 65, 0.5))';
@@ -735,7 +735,7 @@ export function testCameoPopIn(personaId: string = 'peter-john'): void {
     initCameoRoster();
   }
 
-  const persona = getPersona(personaId as PersonaId);
+  const persona = getPersona(personaId);
   handleCameoStart(personaId, persona.name, true);
 }
 

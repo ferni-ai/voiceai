@@ -20,11 +20,14 @@ const record = (e: Event) => earned.push(e);
 /** Boot the seeds modules the way app.ts does, then end a call. */
 async function bootAndEndCall(): Promise<string[]> {
   const started: string[] = [];
+  const pending: Promise<void>[] = [];
   const { initSeeds } = await import('../../src/app/seeds-boot.js');
   initSeeds((name, init) => {
     started.push(name);
-    init();
+    const result = init();
+    if (result instanceof Promise) pending.push(result);
   });
+  await Promise.all(pending);
   window.dispatchEvent(new CustomEvent('ferni:conversation-end'));
   await new Promise((resolve) => setTimeout(resolve, 50));
   return started;

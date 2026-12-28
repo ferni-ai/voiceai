@@ -5,7 +5,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const lib = vi.hoisted(() => ({
-  state: 'idle' as 'idle' | 'loading' | 'ready' | 'failed',
+  state: 'idle',
   failedAt: 0,
   voices: [] as unknown[],
   load: vi.fn(async () => []),

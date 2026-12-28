@@ -66,16 +66,6 @@ export {
   resetRelationalMemory,
   clearUserData,
 } from './knowledge-graph/index.js';
-export type {
-  InsideJoke,
-  ConversationRitual,
-  CommunicationPreference,
-  TrustMilestone,
-  RelationalMemory,
-  RelationshipStats,
-  IRelationalMemory,
-} from './knowledge-graph/index.js';
-export { RelationalMemoryToken } from './knowledge-graph/index.js';
 
 // ============================================================================
 // LEGACY MODULES (backward compatibility)
@@ -132,3 +122,6 @@ export {
   useRememberedFactControl,
   type ReplaceOutcome,
 } from '../../memory/dynamic/replace-remembered.js';
+
+// Encapsulated public type re-exports
+export type { VoiceSimilarityResult } from './voice-memory.js';

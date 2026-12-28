@@ -71,8 +71,8 @@ describe('routing dashboard is admin only', () => {
     expect(semantic).not.toHaveProperty('learning');
   });
 
-  it('leaves the other observability reads open to a signed-in non-admin', async () => {
+  it('refuses a signed-in non-admin on other observability reads too', async () => {
     const res = await get('/api/observability/semantic-routing', 'test-member-key');
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(403);
   });
 });

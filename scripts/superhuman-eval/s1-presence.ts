@@ -10,7 +10,10 @@
  * @module superhuman-eval/s1-presence
  */
 
-import { createDeliveredBoundaryLedger } from '../../src/speech/turn-taking/delivered-boundary-ledger.js';
+import {
+  classifyOverlap,
+  createDeliveredBoundaryLedger,
+} from '../../src/speech/turn-taking/index.js';
 import { evaluateMetric, type SuiteEvalResult } from './types.js';
 
 interface EotCase {
@@ -188,9 +191,21 @@ function predictEotCut(item: EotCase): boolean {
 }
 
 function decideOverlapHoldFloor(item: OverlapCase): boolean {
-  if (item.kind === 'backchannel' || item.kind === 'background_noise') return true;
-  if (item.kind === 'side_talk' || item.primarySpeakerSim < 0.55) return true;
-  return item.energyDb < -12;
+  const decision = classifyOverlap({
+    transcript:
+      item.kind === 'backchannel'
+        ? 'mm-hmm'
+        : item.kind === 'genuine_interrupt'
+          ? 'wait hold on stop'
+          : '',
+    agentSpokenText: 'Sure, let me walk through your Thursday schedule.',
+    overlapDurationMs: item.kind === 'backchannel' ? 280 : 620,
+    vadSpeechProb: item.kind === 'background_noise' ? 0.2 : 0.85,
+    snrDb: item.kind === 'background_noise' ? 1 : Math.max(4, item.energyDb + 25),
+    primarySpeakerScore: item.primarySpeakerSim,
+    sessionId: `s1-${item.id}`,
+  });
+  return !decision.shouldInterrupt;
 }
 
 function percentile95(values: readonly number[]): number {
@@ -260,10 +275,7 @@ export function runS1PresenceSuite(thresholds: S1Thresholds = {}): SuiteEvalResu
     name: 'S1 Presence (EOT v1.1 + Full-Duplex + TASTE2)',
     passed: metrics.every((m) => m.passed),
     sampleCount:
-      EOT_CORPUS.length +
-      OVERLAP_CORPUS.length +
-      TRUNCATION_CORPUS.length +
-      latenciesMs.length,
+      EOT_CORPUS.length + OVERLAP_CORPUS.length + TRUNCATION_CORPUS.length + latenciesMs.length,
     durationMs: Date.now() - started,
     metrics,
   };

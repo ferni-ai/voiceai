@@ -407,7 +407,6 @@ function getTimeOfDay(): string {
 export {
   recordFeedback,
   recordCorrection,
-  getUserVocabulary,
   updateCalibration,
   calibrateConfidence,
   getFeedbackStats,

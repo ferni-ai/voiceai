@@ -22,7 +22,7 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import { getDORAMetricsService } from '../services/analytics/dora-metrics.js';
 import { createLogger } from '../utils/safe-logger.js';
-import { rateLimit, requireAdmin, requireAuth } from './auth-middleware.js';
+import { rateLimit, requireAdmin } from './auth-middleware.js';
 import { handleCorsPreflightIfNeeded, parseBody, sendError, sendJSON } from './helpers.js';
 import {
   RecordDeploymentSchema,
@@ -39,9 +39,11 @@ export async function handleDORARoutes(
 ): Promise<boolean> {
   const url = req.url || '';
   const method = req.method || 'GET';
+  const parsedUrl = new URL(url, 'http://localhost');
+  const pathname = parsedUrl.pathname;
 
   // Only handle /api/dora/* routes
-  if (!url.startsWith('/api/dora')) {
+  if (!pathname.startsWith('/api/dora')) {
     return false;
   }
 
@@ -55,41 +57,37 @@ export async function handleDORARoutes(
     return true;
   }
 
-  // Webhooks don't require auth (they use signatures)
-  const isWebhook = url.includes('/webhook/');
+  // Only exact webhook POST endpoints bypass admin auth (they use HMAC signatures);
+  // never match on raw req.url so query strings like `?x=/webhook/` cannot bypass auth.
+  const isWebhook =
+    method === 'POST' &&
+    (pathname === '/api/dora/webhook/github' || pathname === '/api/dora/webhook/cloudbuild');
 
-  // For non-webhooks, require authentication
+  // For non-webhooks, require admin authentication for both reads and writes
   if (!isWebhook) {
-    // Write operations (POST) require admin
-    if (method === 'POST') {
-      const auth = await requireAdmin(req, res);
-      if (!auth) return true;
-    } else {
-      // Read operations require basic auth
-      const auth = await requireAuth(req, res, { allowDevMode: true });
-      if (!auth) return true;
-    }
+    const auth = await requireAdmin(req, res);
+    if (!auth) return true;
   }
 
   const doraService = getDORAMetricsService();
 
   try {
     // GET /api/dora/metrics
-    if (url === '/api/dora/metrics' && method === 'GET') {
+    if (pathname === '/api/dora/metrics' && method === 'GET') {
       const metrics = doraService.getMetrics();
       sendJSON(res, metrics);
       return true;
     }
 
     // GET /api/dora/deployments
-    if (url.match(/^\/api\/dora\/deployments(\?.*)?$/) && method === 'GET') {
+    if (pathname === '/api/dora/deployments' && method === 'GET') {
       const deployments = doraService.getDeployments();
       sendJSON(res, { deployments });
       return true;
     }
 
     // POST /api/dora/deployments
-    if (url === '/api/dora/deployments' && method === 'POST') {
+    if (pathname === '/api/dora/deployments' && method === 'POST') {
       const body = await validateBody(req, res, RecordDeploymentSchema);
       if (!body) return true; // Validation failed
 
@@ -112,7 +110,7 @@ export async function handleDORARoutes(
     }
 
     // POST /api/dora/deployments/:id/fail
-    const failMatch = url.match(/^\/api\/dora\/deployments\/([^/]+)\/fail$/);
+    const failMatch = pathname.match(/^\/api\/dora\/deployments\/([^/]+)\/fail$/);
     if (failMatch && method === 'POST') {
       const deploymentId = failMatch[1];
       if (!deploymentId) {
@@ -132,9 +130,8 @@ export async function handleDORARoutes(
     }
 
     // GET /api/dora/incidents
-    if (url.match(/^\/api\/dora\/incidents(\?.*)?$/) && method === 'GET') {
-      const urlObj = new URL(url, 'http://localhost');
-      const activeOnly = urlObj.searchParams.get('active') === 'true';
+    if (pathname === '/api/dora/incidents' && method === 'GET') {
+      const activeOnly = parsedUrl.searchParams.get('active') === 'true';
 
       const incidents = activeOnly ? doraService.getActiveIncidents() : doraService.getIncidents();
 
@@ -143,7 +140,7 @@ export async function handleDORARoutes(
     }
 
     // POST /api/dora/incidents
-    if (url === '/api/dora/incidents' && method === 'POST') {
+    if (pathname === '/api/dora/incidents' && method === 'POST') {
       const body = await validateBody(req, res, RecordIncidentSchema);
       if (!body) return true; // Validation failed
 
@@ -160,7 +157,7 @@ export async function handleDORARoutes(
     }
 
     // POST /api/dora/incidents/:id/resolve
-    const resolveMatch = url.match(/^\/api\/dora\/incidents\/([^/]+)\/resolve$/);
+    const resolveMatch = pathname.match(/^\/api\/dora\/incidents\/([^/]+)\/resolve$/);
     if (resolveMatch && method === 'POST') {
       const incidentId = resolveMatch[1];
       if (!incidentId) {
@@ -186,7 +183,7 @@ export async function handleDORARoutes(
     }
 
     // POST /api/dora/seed (dev only)
-    if (url === '/api/dora/seed' && method === 'POST') {
+    if (pathname === '/api/dora/seed' && method === 'POST') {
       if (process.env.NODE_ENV === 'production') {
         sendError(res, 'Not available in production', 403);
         return true;
@@ -197,7 +194,7 @@ export async function handleDORARoutes(
     }
 
     // POST /api/dora/reset (dev only)
-    if (url === '/api/dora/reset' && method === 'POST') {
+    if (pathname === '/api/dora/reset' && method === 'POST') {
       if (process.env.NODE_ENV === 'production') {
         sendError(res, 'Not available in production', 403);
         return true;
@@ -208,7 +205,7 @@ export async function handleDORARoutes(
     }
 
     // POST /api/dora/webhook/github
-    if (url === '/api/dora/webhook/github' && method === 'POST') {
+    if (pathname === '/api/dora/webhook/github' && method === 'POST') {
       const body = await parseBody<GitHubWebhookPayload>(req);
       const event = req.headers['x-github-event'];
 
@@ -253,7 +250,7 @@ export async function handleDORARoutes(
     }
 
     // POST /api/dora/webhook/cloudbuild
-    if (url === '/api/dora/webhook/cloudbuild' && method === 'POST') {
+    if (pathname === '/api/dora/webhook/cloudbuild' && method === 'POST') {
       const body = await parseBody<CloudBuildWebhookPayload>(req);
 
       if (body.status === 'SUCCESS' || body.status === 'FAILURE') {

@@ -11,7 +11,7 @@ import { getFinancialStore } from '../../../../services/stores/financial-store.j
 import { getProductivityStore } from '../../../../services/stores/productivity-store.js';
 import { getGamificationStore } from '../../../../services/engagement/gamification-store.js';
 import { oldestFirst } from '../mood-log-order.js';
-import { getMemoryOrchestrator } from '../../../../memory/orchestrator.js';
+import { getMemoryOrchestrator } from '../../../../memory/index.js';
 
 import type {
   GoalsOverview,

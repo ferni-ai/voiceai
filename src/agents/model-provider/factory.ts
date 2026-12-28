@@ -11,6 +11,7 @@ import { createLogger } from '../../utils/safe-logger.js';
 import type { ModelProvider, ModelProviderId } from './types.js';
 import { OpenAIRealtimeProvider } from './openai-realtime.js';
 import { CartesiaCascadeProvider } from './cartesia-cascade.js';
+import { resetExplicitCacheRegistryForTests } from './explicit-cache-registry.js';
 import { GeminiNativeAudioProvider } from './gemini-native-audio.js';
 import { GeminiLiveProvider } from './gemini-live.js';
 import { PersonaPlexProvider } from './persona-plex-provider.js';
@@ -178,6 +179,7 @@ export function clearModelProvider(): void {
   const previousId = cachedProvider?.id;
   cachedProvider = null;
   isTestInjection = false;
+  resetExplicitCacheRegistryForTests();
 
   if (previousId) {
     log.debug({ previousProviderId: previousId }, 'Model provider cache cleared');

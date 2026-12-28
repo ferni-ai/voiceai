@@ -30,70 +30,58 @@ import { diag } from '../../services/diagnostic-logger.js';
 
 // BTH Validation Telemetry
 import {
-  instrumentCommitmentDetection,
   instrumentCrisisDetection,
-  instrumentSubtextDetection,
   instrumentPatternSurfacing,
-  instrumentVoiceBiomarkers,
-  instrumentEmotionalVocabulary,
+  instrumentSubtextDetection,
   trackCapabilityOutcome,
 } from '../../services/better-than-human-validation/instrumentation.js';
 
-// Silence Interpreter
+// L3:growth Superhuman Capabilities (via bounded-context barrel)
 import {
   analyzeSilence,
-  recordSilenceOutcome,
-  buildSilenceContext,
-  type SilenceAnalysis,
-  type VoiceMarkers,
-} from '../../services/superhuman/silence-interpreter.js';
-
-// Contradiction Comfort
-import {
-  detectContradiction,
-  recordContradiction,
+  buildCapacityContext,
+  buildCommitmentContext,
   buildContradictionAwarenessContext,
-  type ContradictionDetection,
-} from '../../services/superhuman/contradiction-comfort.js';
-
-// Perfect Timing
-import {
-  detectReceptivity,
-  recordTimingLearning,
-  isGoodTimeFor,
-  buildTimingContext,
-  type ReceptivityScore,
-  type GreetingTone,
-} from '../../services/superhuman/perfect-timing.js';
-
-// Pattern Mirror
-import {
-  recordTopicEnergy,
-  getPatternToSurface,
+  buildDreamContext,
+  buildNarrativeContextString,
+  buildNetworkContext,
   buildPatternMirrorContext,
-} from '../../services/superhuman/pattern-mirror.js';
+  buildSeasonalContext,
+  buildSilenceContext,
+  buildTimingContext,
+  buildValuesContext,
+  detectContradiction,
+  detectReceptivity,
+  getPatternToSurface,
+  isGoodTimeFor,
+  loadUserCommitments,
+  recordContradiction,
+  recordSilenceOutcome,
+  recordTimingLearning,
+  recordTopicEnergy,
+  type ContradictionDetection,
+  type GreetingTone,
+  type ReceptivityScore,
+  type SilenceAnalysis,
+} from '../../services/superhuman/index.js';
+
+type VoiceMarkers = Parameters<typeof analyzeSilence>[1]['voiceMarkersBefore'];
 
 // First-Time Vulnerability
 import {
   detectFirstTimeVulnerability,
   recordVulnerabilityShare,
   buildVulnerabilityAwarenessContext,
-  type FirstTimeVulnerabilityResult,
-} from '../../services/trust-systems/first-time-vulnerability.js';
-
-// Linguistic Mirroring
-import {
   recordLinguisticPatterns,
   buildLinguisticContext,
-} from '../../services/trust-systems/linguistic-mirroring.js';
-
-// Ambient Context
-import {
   analyzeAmbientAudio,
   buildAmbientContext,
+  type FirstTimeVulnerabilityResult,
   type AmbientContext,
-} from '../../services/trust-systems/ambient-context.js';
+} from '../../services/trust-systems/index.js';
 
+// Linguistic Mirroring
+// Ambient Context
 // Resonance Check (Voice-Enabled Feedback)
 import { generateResonanceCheck } from '../../speech/llm-backchannel.js';
 import {
@@ -101,135 +89,59 @@ import {
   type SuperhumanCapability,
 } from '../../conversation/superhuman/analytics.js';
 
-// ============================================================================
-// V2 "BETTER THAN HUMAN" IMPORTS (Dec 2025)
-// ============================================================================
-
-// Voice Biomarkers
 import {
-  analyzeVoiceBiomarkers,
-  storeBiomarkerReading,
-  type VoiceBiomarkers,
-  type VoiceAnalysisInput as BiomarkerInput,
-} from '../../services/superhuman/voice-biomarkers.js';
-
-// Mood Calendar
+  detectSharedMoment,
+  getActiveRecoveries,
+  getConflictResolution,
+  getEventPrepCoaching,
+  getMoodPrediction,
+  getSocialBatteryStatus,
+  inferBoundaryFromUserReaction,
+  processVoiceBiomarkers,
+  recordConflictEvent,
+  recordConversationMood,
+  recordProtectiveBoundary,
+  recordSocialInteraction,
+  startEventRecoveryTracking,
+} from './bth-v2-wellbeing.js';
 import {
-  recordMoodEntry,
-  getMoodCalendarSummary,
-} from '../../services/superhuman/mood-calendar.js';
-
-// Social Battery
+  getCommitmentFollowUps,
+  processCommitmentDetection,
+  processDreamDetection,
+  processEnergyDetection,
+  processValuesDetection,
+} from './bth-original10-core.js';
 import {
-  recordSocialEvent,
-  getSocialBatteryState,
-  type SocialEventType,
-} from '../../services/superhuman/social-battery.js';
+  processNarrativeMoment,
+  processOriginal10ForTurn,
+  processRelationshipMention,
+  processSeasonalAwareness,
+} from './bth-original10-life.js';
 
-// Conflict Resolution
-import {
-  recordConflict as recordConflictHistory,
-  getConflictRecommendations,
-} from '../../services/superhuman/conflict-resolution-memory.js';
-
-// Protective Silence
-import {
-  recordBoundary,
-  inferBoundaryFromReaction,
-} from '../../services/superhuman/protective-silence.js';
-
-// Calendar Prep Coaching
-import {
-  getPrepRecommendations,
-  type CalendarEvent,
-} from '../../services/superhuman/calendar-prep-coaching.js';
-
-// Recovery Tracking
-import {
-  startRecoveryTracking,
-  getActiveRecoveryEvents,
-  type RecoveryEventType,
-} from '../../services/superhuman/recovery-tracking.js';
-
-// Inside Joke Memory
-import { detectPotentialMoment } from '../../services/superhuman/inside-joke-memory.js';
-
-// ============================================================================
-// ORIGINAL 10 - Core Superhuman Capabilities (Jan 2024)
-// ============================================================================
-
-// 1. Commitment Keeper - Tracks promises, intentions, decisions
-import {
-  detectCommitment,
-  saveCommitment,
-  loadUserCommitments,
-  generateFollowUp,
-  getFollowUpsForUser,
-  buildCommitmentContext,
-  type Commitment,
-  type CommitmentDetectionResult,
-  type CommitmentFollowUp,
-} from '../../services/superhuman/commitment-keeper.js';
-
-// 2. Capacity Guardian - Monitors energy, prevents burnout
-import {
-  detectEnergyLevel,
-  detectOvercommitment,
-  recordEnergyReading,
-  assessBurnoutRisk,
-  buildCapacityContext,
-  type EnergyLevel,
-  type BurnoutAssessment,
-} from '../../services/superhuman/capacity-guardian.js';
-
-// 3. Values Alignment - Detects when actions contradict values
-import {
-  detectValue,
-  detectConflict as detectValueConflict,
-  recordValueMention,
-  recordConflict as recordValueConflictStore,
-  buildValuesContext,
-  type UserValue,
-  type ValueConflict,
-} from '../../services/superhuman/values-alignment.js';
-
-// 4. Dream Keeper - Guards long-term aspirations
-import {
-  detectDream,
-  recordDreamMention,
-  findDormantDreams,
-  buildDreamContext,
-  type Dream,
-  type DreamReminder,
-} from '../../services/superhuman/dream-keeper.js';
-
-// 5. Life Narrative - Builds coherent story of user's journey
-import {
-  detectChapterMoment,
-  recordIdentityShift,
-  buildNarrativeContextString,
-  type LifeChapter,
-} from '../../services/superhuman/life-narrative.js';
-
-// 6. Relationship Network - Maps all relationships with sentiment
-import {
-  extractPerson,
-  recordMention as recordPersonMention,
-  findConnectionOpportunities,
-  buildNetworkContext,
-  type RelationshipPerson,
-} from '../../services/superhuman/relationship-network.js';
-
-// 7. Seasonal Awareness - Connects to seasonal patterns
-import {
-  getCurrentSeason,
-  detectSeasonalPattern,
-  recordSeasonalObservation,
-  findUpcomingDates,
-  buildSeasonalContext,
-  type Season,
-  type PersonalDate,
-} from '../../services/superhuman/seasonal-awareness.js';
+export {
+  detectSharedMoment,
+  getActiveRecoveries,
+  getCommitmentFollowUps,
+  getConflictResolution,
+  getEventPrepCoaching,
+  getMoodPrediction,
+  getSocialBatteryStatus,
+  inferBoundaryFromUserReaction,
+  processCommitmentDetection,
+  processDreamDetection,
+  processEnergyDetection,
+  processNarrativeMoment,
+  processOriginal10ForTurn,
+  processRelationshipMention,
+  processSeasonalAwareness,
+  processValuesDetection,
+  processVoiceBiomarkers,
+  recordConflictEvent,
+  recordConversationMood,
+  recordProtectiveBoundary,
+  recordSocialInteraction,
+  startEventRecoveryTracking,
+};
 
 const log = createLogger({ module: 'BetterThanHumanIntegration' });
 
@@ -700,790 +612,6 @@ export async function buildBetterThanHumanContext(userId: string): Promise<strin
 // These provide simplified wrappers for the V2 superhuman services.
 // Direct access to services is also available via imports from services/superhuman
 // ============================================================================
-
-/**
- * Process voice for biomarkers (wellness detection)
- * Called from audio-processor.ts with voice analysis data
- */
-export async function processVoiceBiomarkers(
-  userId: string,
-  sessionId: string,
-  input: BiomarkerInput
-): Promise<VoiceBiomarkers | null> {
-  if (!userId || !input) return null;
-
-  try {
-    const biomarkers = analyzeVoiceBiomarkers(input);
-
-    // Store reading for trend analysis
-    await storeBiomarkerReading(userId, sessionId, biomarkers, input);
-
-    // BTH Validation: Track voice biomarker analysis
-    // Map VoiceBiomarkers to the BTH instrumentation shape
-    const concernLevel = Math.max(biomarkers.fatigueLevel, biomarkers.illnessRisk);
-    if (concernLevel > 0.4) {
-      instrumentVoiceBiomarkers(userId, sessionId, {
-        strain: biomarkers.fatigueLevel,
-        speechRate: input.speechRate,
-        pauseFrequency: biomarkers.fatigueLevel > 0.7 ? 0.8 : 0.3,
-        overallConcern: concernLevel,
-      });
-    }
-
-    // Check if stress is rising
-    if (biomarkers.stressTrajectory === 'rising' || biomarkers.fatigueLevel > 0.7) {
-      diag.state('🩺 Voice biomarkers indicate concern', {
-        stressTrajectory: biomarkers.stressTrajectory,
-        fatigueLevel: biomarkers.fatigueLevel,
-      });
-    }
-
-    return biomarkers;
-  } catch (error) {
-    log.debug({ error }, 'Voice biomarker processing failed');
-    return null;
-  }
-}
-
-/**
- * Record mood from conversation
- * Called when mood signals are detected in transcript or voice
- */
-export async function recordConversationMood(
-  userId: string,
-  mood:
-    | 'joyful'
-    | 'content'
-    | 'calm'
-    | 'neutral'
-    | 'anxious'
-    | 'sad'
-    | 'frustrated'
-    | 'overwhelmed'
-    | 'exhausted'
-    | 'hopeful',
-  intensity: number,
-  context?: string,
-  sessionId?: string
-): Promise<void> {
-  try {
-    await recordMoodEntry(userId, mood, intensity, context);
-
-    // BTH Validation: Track emotional vocabulary usage
-    if (sessionId) {
-      // Track when user expresses nuanced emotions
-      const suggestedVocabulary = intensity > 0.7 ? ['nuanced_emotion', mood] : [mood];
-      instrumentEmotionalVocabulary(userId, sessionId, context || mood, suggestedVocabulary);
-    }
-
-    diag.state('😊 Mood recorded', { mood, intensity });
-  } catch (error) {
-    log.debug({ error }, 'Mood recording failed');
-  }
-}
-
-/**
- * Get mood prediction for user
- */
-export async function getMoodPrediction(
-  userId: string
-): Promise<{ predictedMood?: string; confidence?: number } | null> {
-  try {
-    const summary = await getMoodCalendarSummary(userId);
-    // Check predictions array instead of predictedMood property
-    if (summary?.predictions && summary.predictions.length > 0) {
-      const firstPrediction = summary.predictions[0];
-      return {
-        predictedMood: firstPrediction.predictedMood,
-        confidence: firstPrediction.confidence,
-      };
-    }
-    return null;
-  } catch (error) {
-    log.debug({ error }, 'Mood prediction failed');
-    return null;
-  }
-}
-
-/**
- * Record social interaction for battery tracking
- */
-export async function recordSocialInteraction(
-  userId: string,
-  eventType: SocialEventType,
-  durationMinutes: number,
-  context?: string
-): Promise<void> {
-  try {
-    await recordSocialEvent(userId, eventType, durationMinutes, context);
-    diag.state('🔋 Social event recorded', { eventType, duration: durationMinutes });
-  } catch (error) {
-    log.debug({ error }, 'Social event recording failed');
-  }
-}
-
-/**
- * Get social battery status
- */
-export async function getSocialBatteryStatus(
-  userId: string
-): Promise<{ level: number; fullRechargeHours?: number } | null> {
-  try {
-    const state = await getSocialBatteryState(userId);
-    return {
-      level: state.currentLevel,
-      fullRechargeHours: state.fullRechargeHours,
-    };
-  } catch (error) {
-    log.debug({ error }, 'Social battery status failed');
-    return null;
-  }
-}
-
-/**
- * Record conflict for resolution memory
- */
-export async function recordConflictEvent(
-  userId: string,
-  withPerson: string,
-  relationship: string,
-  conflictType: string,
-  triggers: string[]
-): Promise<void> {
-  try {
-    await recordConflictHistory(userId, {
-      withPerson,
-      relationship,
-      conflictType: conflictType as
-        | 'disagreement'
-        | 'miscommunication'
-        | 'boundary_violation'
-        | 'unmet_expectations'
-        | 'values_clash'
-        | 'recurring_issue'
-        | 'external_stress'
-        | 'emotional_flooding',
-      triggers,
-      approachesTried: [],
-      effectiveApproaches: [],
-      ineffectiveApproaches: [],
-      outcome: 'ongoing',
-      cooldownNeeded: 0,
-    });
-    diag.state('⚔️ Conflict recorded', { withPerson, type: conflictType });
-  } catch (error) {
-    log.debug({ error }, 'Conflict recording failed');
-  }
-}
-
-/**
- * Get conflict resolution recommendations
- */
-export async function getConflictResolution(
-  userId: string,
-  withPerson: string
-): Promise<{ approaches: string[]; warnings: string[] } | null> {
-  try {
-    const recommendations = await getConflictRecommendations(userId, withPerson);
-    if (recommendations) {
-      return {
-        approaches: recommendations.effective,
-        warnings: recommendations.avoid,
-      };
-    }
-    return null;
-  } catch (error) {
-    log.debug({ error }, 'Conflict recommendations failed');
-    return null;
-  }
-}
-
-/**
- * Record boundary for protective silence
- */
-export async function recordProtectiveBoundary(
-  userId: string,
-  topic: string,
-  severity: 'never' | 'only_if_they_bring_up' | 'gentle_only' | 'time_sensitive',
-  category: string,
-  reason?: string
-): Promise<void> {
-  try {
-    await recordBoundary(userId, {
-      topic,
-      severity,
-      category: category as
-        | 'loss'
-        | 'trauma'
-        | 'health'
-        | 'family'
-        | 'relationship'
-        | 'work'
-        | 'financial'
-        | 'identity'
-        | 'comparison'
-        | 'achievement'
-        | 'other',
-      reason,
-      triggerKeywords: [],
-      source: 'user_stated',
-    });
-    diag.state('🛡️ Protective boundary recorded', { topic, severity });
-  } catch (error) {
-    log.debug({ error }, 'Boundary recording failed');
-  }
-}
-
-/**
- * Infer boundary from user reaction (withdrawal, deflection)
- */
-export async function inferBoundaryFromUserReaction(
-  userId: string,
-  topic: string,
-  reaction: 'deflected' | 'went_silent' | 'changed_subject' | 'showed_distress'
-): Promise<void> {
-  try {
-    await inferBoundaryFromReaction(userId, topic, reaction);
-    diag.state('🤫 Boundary inferred from reaction', { topic, reaction });
-  } catch (error) {
-    log.debug({ error }, 'Boundary inference failed');
-  }
-}
-
-/**
- * Get prep coaching for upcoming calendar event
- */
-export async function getEventPrepCoaching(
-  userId: string,
-  event: CalendarEvent
-): Promise<{ recommendations: string[] } | null> {
-  try {
-    const prep = await getPrepRecommendations(userId, event);
-    if (prep) {
-      return {
-        recommendations: prep.suggestions,
-      };
-    }
-    return null;
-  } catch (error) {
-    log.debug({ error }, 'Calendar prep coaching failed');
-    return null;
-  }
-}
-
-/**
- * Start recovery tracking for an event
- */
-export async function startEventRecoveryTracking(
-  userId: string,
-  eventType: RecoveryEventType,
-  intensity: number,
-  description?: string
-): Promise<void> {
-  try {
-    await startRecoveryTracking(userId, eventType, intensity, description);
-    diag.state('🩹 Recovery tracking started', { eventType, intensity });
-  } catch (error) {
-    log.debug({ error }, 'Recovery tracking failed');
-  }
-}
-
-/**
- * Get active recovery events for user
- */
-export async function getActiveRecoveries(
-  userId: string
-): Promise<Array<{ type: string; daysSince: number }>> {
-  try {
-    const events = await getActiveRecoveryEvents(userId);
-    return events.map((e) => ({
-      type: e.eventType,
-      daysSince: Math.floor((Date.now() - e.eventTimestamp) / (1000 * 60 * 60 * 24)),
-    }));
-  } catch (error) {
-    log.debug({ error }, 'Active recoveries fetch failed');
-    return [];
-  }
-}
-
-/**
- * Detect potential shared moment for inside joke memory
- */
-export function detectSharedMoment(
-  transcript: string,
-  speaker: 'user' | 'ferni' = 'user'
-): { detected: boolean; type?: string; essence?: string } {
-  try {
-    const moment = detectPotentialMoment(transcript, speaker);
-    if (moment && moment.isPotential) {
-      return {
-        detected: true,
-        type: moment.type,
-        essence: moment.essence,
-      };
-    }
-    return { detected: false };
-  } catch (error) {
-    log.debug({ error }, 'Shared moment detection failed');
-    return { detected: false };
-  }
-}
-
-// ============================================================================
-// ORIGINAL 10 - Turn Processing Integrations
-// ============================================================================
-
-/**
- * Process transcript for commitment detection
- * Detects when user makes promises, intentions, goals, decisions
- */
-export async function processCommitmentDetection(
-  userId: string,
-  transcript: string,
-  topic?: string,
-  sessionId?: string
-): Promise<CommitmentDetectionResult | null> {
-  if (!userId || !transcript) return null;
-
-  try {
-    // detectCommitment requires userId as second argument
-    const result = detectCommitment(transcript, userId, { topic });
-
-    if (result.detected && result.commitment) {
-      // Save the commitment - add required fields that detectCommitment doesn't set
-      const now = Date.now();
-      const fullCommitment: Omit<Commitment, 'id'> = {
-        ...result.commitment,
-        createdAt: now,
-        lastMentioned: now,
-        followUpAfter: now + 24 * 60 * 60 * 1000, // Default: check in after 24 hours
-        status: 'active',
-        followUpCount: 0,
-      };
-      await saveCommitment(fullCommitment);
-
-      // BTH Validation: Track commitment detection
-      if (sessionId) {
-        instrumentCommitmentDetection(userId, sessionId, transcript, result);
-      }
-
-      diag.state('📝 Commitment detected', {
-        type: result.commitment.type,
-        summaryChars: result.commitment.summary?.length ?? 0,
-        confidence: result.confidence,
-      });
-    }
-
-    return result;
-  } catch (error) {
-    log.debug({ error }, 'Commitment detection failed');
-    return null;
-  }
-}
-
-/**
- * Get follow-ups that should be surfaced this session
- */
-export async function getCommitmentFollowUps(userId: string): Promise<CommitmentFollowUp[]> {
-  try {
-    return await getFollowUpsForUser(userId);
-  } catch (error) {
-    log.debug({ error }, 'Getting commitment follow-ups failed');
-    return [];
-  }
-}
-
-/**
- * Process voice/transcript for energy level detection
- * Monitors burnout risk and capacity
- */
-export async function processEnergyDetection(
-  userId: string,
-  sessionId: string,
-  transcript: string,
-  voiceSignals?: { emotion?: string; arousal?: number; speechRate?: number }
-): Promise<{
-  energy?: { level: EnergyLevel; score: number };
-  overcommitted?: boolean;
-  burnoutRisk?: BurnoutAssessment;
-} | null> {
-  if (!userId) return null;
-
-  try {
-    const result: {
-      energy?: { level: EnergyLevel; score: number };
-      overcommitted?: boolean;
-      burnoutRisk?: BurnoutAssessment;
-    } = {};
-
-    // Detect energy level from transcript and voice
-    const energyResult = detectEnergyLevel(transcript, voiceSignals);
-    result.energy = { level: energyResult.level, score: energyResult.score };
-
-    // Check for overcommitment signals
-    result.overcommitted = detectOvercommitment(transcript);
-
-    // Record the reading (takes userId and reading data only)
-    await recordEnergyReading(userId, {
-      energyLevel: energyResult.level,
-      energyScore: energyResult.score,
-      detectedFrom: voiceSignals ? ['voice', 'text'] : ['text'],
-      indicators: energyResult.indicators,
-    });
-
-    // If energy is low, assess burnout risk
-    if (energyResult.level === 'low' || energyResult.level === 'depleted' || result.overcommitted) {
-      result.burnoutRisk = await assessBurnoutRisk(userId);
-
-      if (result.burnoutRisk.risk === 'high' || result.burnoutRisk.risk === 'critical') {
-        diag.state('🔋 Burnout risk detected', {
-          risk: result.burnoutRisk.risk,
-          riskScore: result.burnoutRisk.riskScore,
-        });
-      }
-    }
-
-    return result;
-  } catch (error) {
-    log.debug({ error }, 'Energy detection failed');
-    return null;
-  }
-}
-
-/**
- * Process transcript for values detection and conflict
- * Tracks user's stated values and flags contradictions
- */
-export async function processValuesDetection(
-  userId: string,
-  transcript: string,
-  _topic?: string
-): Promise<{
-  valueDetected?: { category: string; statement: string };
-  conflictDetected?: { statedValue: string; conflictingAction: string };
-} | null> {
-  if (!userId || !transcript) return null;
-
-  try {
-    const result: {
-      valueDetected?: { category: string; statement: string };
-      conflictDetected?: { statedValue: string; conflictingAction: string };
-    } = {};
-
-    // detectValue returns { category, statement, weight } | null
-    const valueResult = detectValue(transcript);
-    if (valueResult) {
-      result.valueDetected = {
-        category: valueResult.category,
-        statement: valueResult.statement,
-      };
-
-      // recordValueMention takes (userId, { category, statement, weight })
-      await recordValueMention(userId, valueResult);
-
-      diag.state('💎 Value detected', {
-        category: valueResult.category,
-      });
-    }
-
-    // detectConflict requires user's existing values to check against
-    // We need to load user values first, then check for conflicts
-    // For now, skip conflict detection if no values detected this turn
-    // (More complete implementation would load values and check)
-
-    return result;
-  } catch (error) {
-    log.debug({ error }, 'Values detection failed');
-    return null;
-  }
-}
-
-/**
- * Process transcript for dream/aspiration detection
- * Guards long-term aspirations from getting lost
- */
-export async function processDreamDetection(
-  userId: string,
-  transcript: string
-): Promise<{
-  dreamDetected?: { type: string; summary: string };
-  dormantDreams?: DreamReminder[];
-} | null> {
-  if (!userId || !transcript) return null;
-
-  try {
-    const result: {
-      dreamDetected?: { type: string; summary: string };
-      dormantDreams?: DreamReminder[];
-    } = {};
-
-    // detectDream returns { type, statement, confidence } | null
-    const dreamResult = detectDream(transcript);
-    if (dreamResult) {
-      result.dreamDetected = {
-        type: dreamResult.type,
-        summary: dreamResult.statement,
-      };
-
-      // recordDreamMention takes (userId, { type, statement, confidence })
-      await recordDreamMention(userId, dreamResult);
-
-      diag.state('✨ Dream detected', {
-        type: dreamResult.type,
-      });
-    }
-
-    // Check for dormant dreams to surface
-    result.dormantDreams = await findDormantDreams(userId);
-
-    return result;
-  } catch (error) {
-    log.debug({ error }, 'Dream detection failed');
-    return null;
-  }
-}
-
-/**
- * Process transcript for life chapter/identity moments
- * Builds the narrative of user's journey
- */
-export async function processNarrativeMoment(
-  userId: string,
-  transcript: string,
-  _emotion?: string
-): Promise<{
-  chapterMoment?: { type: string; significance: number };
-} | null> {
-  if (!userId || !transcript) return null;
-
-  try {
-    const result: {
-      chapterMoment?: { type: string; significance: number };
-    } = {};
-
-    // detectChapterMoment takes only transcript, returns { type, significance } | null
-    const chapterResult = detectChapterMoment(transcript);
-    if (chapterResult) {
-      result.chapterMoment = {
-        type: chapterResult.type,
-        significance: chapterResult.significance,
-      };
-
-      // Record identity shift if significant
-      // recordIdentityShift takes (userId, { from, to, evidence })
-      if (chapterResult.significance > 0.7) {
-        await recordIdentityShift(userId, {
-          from: 'unknown',
-          to: chapterResult.type,
-          evidence: transcript,
-        });
-
-        diag.state('📖 Life chapter moment', {
-          type: chapterResult.type,
-          significance: chapterResult.significance,
-        });
-      }
-    }
-
-    return result;
-  } catch (error) {
-    log.debug({ error }, 'Narrative moment detection failed');
-    return null;
-  }
-}
-
-/**
- * Process transcript for relationship mentions
- * Maps the user's social network
- */
-export async function processRelationshipMention(
-  userId: string,
-  transcript: string,
-  _emotion?: string
-): Promise<{
-  personMentioned?: { name: string; relationship: string };
-  connectionOpportunities?: Array<{ personName: string; reason: string }>;
-} | null> {
-  if (!userId || !transcript) return null;
-
-  try {
-    const result: {
-      personMentioned?: { name: string; relationship: string };
-      connectionOpportunities?: Array<{ personName: string; reason: string }>;
-    } = {};
-
-    // extractPerson returns { name, type, context } | null
-    const personResult = extractPerson(transcript);
-    if (personResult) {
-      result.personMentioned = {
-        name: personResult.name,
-        relationship: personResult.type,
-      };
-
-      // recordMention takes (userId, { name, type, context })
-      await recordPersonMention(userId, personResult);
-
-      diag.state('👥 Person mentioned', {
-        hasName: Boolean(personResult.name),
-        relationship: personResult.type,
-      });
-    }
-
-    // findConnectionOpportunities returns ConnectionOpportunity[] with personName
-    const opportunities = await findConnectionOpportunities(userId);
-    result.connectionOpportunities = opportunities.map((o) => ({
-      personName: o.personName,
-      reason: o.reason,
-    }));
-
-    return result;
-  } catch (error) {
-    log.debug({ error }, 'Relationship mention detection failed');
-    return null;
-  }
-}
-
-/**
- * Process for seasonal patterns and personal dates
- * Connects to natural rhythms and important dates
- */
-export async function processSeasonalAwareness(
-  userId: string,
-  transcript?: string
-): Promise<{
-  currentSeason: Season;
-  seasonalPattern?: { type: string };
-  upcomingDates?: Array<{ name: string; daysUntil: number }>;
-} | null> {
-  if (!userId) return null;
-
-  try {
-    const result: {
-      currentSeason: Season;
-      seasonalPattern?: { type: string };
-      upcomingDates?: Array<{ name: string; daysUntil: number }>;
-    } = {
-      currentSeason: getCurrentSeason(),
-    };
-
-    // Detect seasonal pattern mentions if transcript provided
-    if (transcript) {
-      // detectSeasonalPattern returns { type, observation } | null
-      const patternResult = detectSeasonalPattern(transcript);
-      if (patternResult) {
-        result.seasonalPattern = {
-          type: patternResult.type,
-        };
-
-        // recordSeasonalObservation takes (userId, { type, observation })
-        await recordSeasonalObservation(userId, patternResult);
-      }
-    }
-
-    // findUpcomingDates returns { date: PersonalDate, daysUntil: number }[]
-    const upcoming = await findUpcomingDates(userId, 14);
-    result.upcomingDates = upcoming.map((u) => ({
-      name: u.date.name,
-      daysUntil: u.daysUntil,
-    }));
-
-    if (result.upcomingDates && result.upcomingDates.length > 0) {
-      diag.state('📅 Upcoming personal dates', {
-        count: result.upcomingDates.length,
-        next: result.upcomingDates[0]?.name,
-      });
-    }
-
-    return result;
-  } catch (error) {
-    log.debug({ error }, 'Seasonal awareness processing failed');
-    return null;
-  }
-}
-
-/**
- * Process transcript through ALL Original 10 services
- * Called from turn-processor for comprehensive detection
- */
-export async function processOriginal10ForTurn(
-  userId: string,
-  sessionId: string,
-  transcript: string,
-  options?: {
-    topic?: string;
-    emotion?: string;
-    voiceSignals?: { emotion?: string; arousal?: number; speechRate?: number };
-  }
-): Promise<{
-  commitment?: CommitmentDetectionResult | null;
-  energy?: { level: EnergyLevel; score: number } | null;
-  value?: { category: string; statement: string } | null;
-  dream?: { type: string; summary: string } | null;
-  chapter?: { type: string; significance: number } | null;
-  person?: { name: string; relationship: string } | null;
-  season?: Season;
-}> {
-  if (!userId || !transcript) return {};
-
-  const result: {
-    commitment?: CommitmentDetectionResult | null;
-    energy?: { level: EnergyLevel; score: number } | null;
-    value?: { category: string; statement: string } | null;
-    dream?: { type: string; summary: string } | null;
-    chapter?: { type: string; significance: number } | null;
-    person?: { name: string; relationship: string } | null;
-    season?: Season;
-  } = {};
-
-  try {
-    // Run all detections in parallel for performance
-    const [
-      commitmentRes,
-      energyRes,
-      valuesRes,
-      dreamRes,
-      narrativeRes,
-      relationshipRes,
-      seasonalRes,
-    ] = await Promise.allSettled([
-      processCommitmentDetection(userId, transcript, options?.topic, sessionId),
-      processEnergyDetection(userId, sessionId, transcript, options?.voiceSignals),
-      processValuesDetection(userId, transcript, options?.topic),
-      processDreamDetection(userId, transcript),
-      processNarrativeMoment(userId, transcript, options?.emotion),
-      processRelationshipMention(userId, transcript, options?.emotion),
-      processSeasonalAwareness(userId, transcript),
-    ]);
-
-    // Extract successful results
-    if (commitmentRes.status === 'fulfilled' && commitmentRes.value) {
-      result.commitment = commitmentRes.value;
-    }
-    if (energyRes.status === 'fulfilled' && energyRes.value?.energy) {
-      result.energy = energyRes.value.energy;
-    }
-    if (valuesRes.status === 'fulfilled' && valuesRes.value?.valueDetected) {
-      result.value = valuesRes.value.valueDetected;
-    }
-    if (dreamRes.status === 'fulfilled' && dreamRes.value?.dreamDetected) {
-      result.dream = dreamRes.value.dreamDetected;
-    }
-    if (narrativeRes.status === 'fulfilled' && narrativeRes.value?.chapterMoment) {
-      result.chapter = narrativeRes.value.chapterMoment;
-    }
-    if (relationshipRes.status === 'fulfilled' && relationshipRes.value?.personMentioned) {
-      result.person = relationshipRes.value.personMentioned;
-    }
-    if (seasonalRes.status === 'fulfilled' && seasonalRes.value) {
-      result.season = seasonalRes.value.currentSeason;
-    }
-
-    return result;
-  } catch (error) {
-    log.debug({ error }, 'Original 10 processing failed');
-    return result;
-  }
-}
 
 // ============================================================================
 // RESONANCE CHECK INTEGRATION (Voice-Enabled Feedback)

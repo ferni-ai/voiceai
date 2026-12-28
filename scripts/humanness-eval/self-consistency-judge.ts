@@ -18,6 +18,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFile, execFileSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
+import { withBillingLabels } from '../lib/gemini-billing-labels.mjs';
 import { judgeModel } from '../lib/judge-model.mjs';
 
 const { values, positionals } = parseArgs({
@@ -112,7 +113,7 @@ const parse = (text: string): Verdict[] => {
 };
 
 async function askGemini(prompt: string): Promise<Verdict[]> {
-  const project = process.env.GOOGLE_CLOUD_PROJECT;
+  const project = process.env.VERTEX_PROJECT?.trim() || process.env.GOOGLE_CLOUD_PROJECT;
   const model = judgeModel();
   const url = `https://aiplatform.googleapis.com/v1/projects/${project}/locations/global/publishers/google/models/${model}:generateContent`;
   for (let attempt = 0; ; attempt++) {
@@ -120,14 +121,16 @@ async function askGemini(prompt: string): Promise<Verdict[]> {
     const res = await fetch(url, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: {
-          temperature: 0,
-          responseMimeType: 'application/json',
-          maxOutputTokens: 8192,
-        },
-      }),
+      body: JSON.stringify(
+        withBillingLabels({
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig: {
+            temperature: 0,
+            responseMimeType: 'application/json',
+            maxOutputTokens: 8192,
+          },
+        })
+      ),
     });
     const body = (await res.json()) as {
       candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;

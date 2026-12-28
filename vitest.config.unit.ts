@@ -63,6 +63,21 @@ export default defineConfig({
     // Known-slow small files start first instead of running as a tail; shards are unchanged
     // (scripts/ci/vitest-slow-files-first.ts says why).
     sequence: { sequencer: SlowFilesFirstSequencer },
+    // Coverage runs on nightly/scheduled runs (and manual `pnpm test:unit:coverage`).
+    // Explicit include/exclude scopes V8 instrumentation to production TypeScript under src/,
+    // keeping tests, generated files, declarations, and mock helpers out of instrumentation.
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.ts'],
+      exclude: [
+        '**/*.test.ts',
+        '**/__tests__/**',
+        '**/*.d.ts',
+        '**/*.generated.ts',
+        'src/tests/**',
+      ],
+      reporter: ['text-summary', 'lcov'],
+    },
     testTimeout: 20000, // Reasonable timeout for unit tests with mocking
     hookTimeout: 20000,
     // Writes the gitignored flag barrel and env-name list (src/config/generated-lists.ts).
@@ -75,6 +90,10 @@ export default defineConfig({
     // like the lockfile), and non-code files under src/ that code reads from disk
     // at runtime (persona bundles, prompt and data files), and the scheduler yaml the
     // scheduler parity test reads from disk.
+    // apps/cli's generated ratchet baselines (*-baseline.generated.json) are not triggers.
+    // No unit test reads them, and the CI steps that do (Format ratchet, Architecture
+    // gate, Baselines only shrink, Mock paths resolve) run on every pull request. As
+    // triggers they sent every PR that regenerated one to all eight unit shards.
     forceRerunTriggers: [
       ...configDefaults.forceRerunTriggers,
       '**/src/tests/setup.ts',
@@ -83,7 +102,8 @@ export default defineConfig({
       '**/pnpm-lock.yaml',
       '**/pnpm-workspace.yaml',
       '**/tsconfig*.json',
-      '**/src/**/*.{md,json,yaml,yml,txt,csv}',
+      '**/src/**/*.{md,yaml,yml,txt,csv}',
+      '**/src/**/!(*-baseline.generated).json',
       '**/infra/cloud-scheduler-*.yaml',
     ],
   },

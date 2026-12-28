@@ -91,3 +91,46 @@ export function laterTags(
   if (live.emotion) tags = tags.replace(ANY_EMOTION_TAG, '');
   return tags;
 }
+
+const POST_LAUGH_WARMTH_TAGS = '<emotion value="happy"/><speed ratio="1.04"/>';
+
+function applyPostLaughWarmth(piece: string, pvc: boolean): string {
+  if (pvc) return piece.replace(PROSODY_TAG, '');
+  const match = LEAD_TAGS.exec(piece);
+  const lead = match?.[1] ?? '';
+  const rest = match?.[2] ?? piece;
+  return `${POST_LAUGH_WARMTH_TAGS}${volumeOnly(lead)}${rest}`;
+}
+
+function relaxPostLaughWarmth(piece: string, baselineSpeed: number): string {
+  const match = LEAD_TAGS.exec(piece);
+  const lead = match?.[1] ?? '';
+  if (SPEED_TAG.test(lead)) return piece;
+  const speed = Math.round(Math.min(MAX_RATIO, Math.max(MIN_RATIO, baselineSpeed)) * 100) / 100;
+  return `<speed ratio="${speed}"/>${piece}`;
+}
+
+/**
+ * Instance-scoped single-push `postLaughWarmth` transform for a live reply.
+ * Instant clones receive `<emotion value="happy"/><speed ratio="1.04"/>` on
+ * push 1 and relax immediately to baseline speed on push 2; PVCs receive a
+ * clean warm onset with zero `<speed>` or `<emotion>` tags.
+ */
+export function createPostLaughWarmth(
+  enabled: boolean,
+  pvc: boolean
+): (piece: string, baselineSpeed: number) => string {
+  if (!enabled) return (piece) => piece;
+  let stage: 0 | 1 | 2 = 1;
+  return (piece, baselineSpeed) => {
+    if (stage === 1) {
+      stage = pvc ? 0 : 2;
+      return applyPostLaughWarmth(piece, pvc);
+    }
+    if (stage === 2) {
+      stage = 0;
+      return relaxPostLaughWarmth(piece, baselineSpeed);
+    }
+    return piece;
+  };
+}

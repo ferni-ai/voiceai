@@ -71,7 +71,7 @@ function endsStandalone(after: string): boolean {
 }
 
 /** True when `inner`, surrounded by `before`/`after`, is a stand-alone action. */
-export function isStageDirection(
+function isStageDirection(
   inner: string,
   before: string,
   after: string,

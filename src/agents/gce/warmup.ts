@@ -8,6 +8,7 @@
  */
 
 import { startDynamicDomainWarmup } from './dynamic-domain-warmup.js';
+import { prewarmRustOnnxModels } from './rust-onnx-warmup.js';
 import { startToolIndexWarmup } from './tool-index-warmup.js';
 
 // ============================================================================
@@ -137,15 +138,10 @@ export async function warmupResources(log: LogFn): Promise<WarmupResult> {
     );
 
     startToolIndexWarmup(log); // 1a. Tool retrieval index, not awaited
+    tasks.push(Promise.resolve().then(() => void prewarmRustOnnxModels(log)));
 
-    // 1b. ⚡ PRE-CACHE CONVERSATIONAL AUDIO - Biggest latency win!
-    // Generate TTS audio for greetings, handoffs, banter, and backchannels.
-    // Target: ALL conversational phrases under 800ms (most under 200ms when cached).
-    //
-    // FIX (Feb 2026): Cap pre-cache at 10s to prevent SLA violations.
-    // If TTS is slow (network issues, Cartesia backlog), we proceed with partial cache.
-    // Uncached phrases will be generated on-demand (slightly higher first-use latency).
-    const AUDIO_PREWARM_TIMEOUT_MS = 10_000; // 10 second budget (within 12s SLA)
+    // 1b. Pre-cache conversational audio (greetings, handoffs, banter; 10s SLA cap)
+    const AUDIO_PREWARM_TIMEOUT_MS = 10_000;
     tasks.push(
       (async () => {
         try {

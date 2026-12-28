@@ -273,12 +273,18 @@ describe('review #2450: missing evidence never passes', async () => {
     writeFileSync(name('rooms'), JSON.stringify(rooms));
   }
   const BASE = 'ee11522d9aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
-  async function check(cSpec, bSpec, { baseCommit = BASE, more = [], env = process.env } = {}) {
+  // scope: the scenarios --lanes keeps, so the baseline's cached log query covers those calls only.
+  async function check(
+    cSpec,
+    bSpec,
+    { baseCommit = BASE, more = [], env = process.env, scope = null } = {}
+  ) {
     const { loadSweep } = await import('../predicates/call.mjs');
     const [c, b] = [sweep(cSpec, 'c'), sweep(bSpec, 'b')];
     const l = mkdtempSync(join(tmpdir(), 'rc-logs-'));
     logs(l, 'candidate', c, SHA, loadSweep(c.dir));
-    logs(l, 'baseline', b, baseCommit, loadSweep(b.dir));
+    const kept = loadSweep(b.dir).filter((x) => !scope || scope.has(x.scenario));
+    logs(l, 'baseline', b, baseCommit, kept);
     const args = [CHECK, 'dev', SHA.slice(0, 9), BASE.slice(0, 9), '--candidate', c.dir];
     args.push('--baseline', b.dir, '--logs', l, '--seed', '1', ...more);
     return { ...spawnSync('node', args, { encoding: 'utf8', env }), c, b };
@@ -322,6 +328,60 @@ describe('review #2450: missing evidence never passes', async () => {
       verdict: 'INCONCLUSIVE',
       why: 'not run files (unparseable, or no meta or events): /x/crashed-0.json',
     });
+  });
+
+  /** A lane dir whose a.txt and b.txt call these scenarios (run-nightly.sh's format). */
+  function laneDir(names) {
+    const dir = mkdtempSync(join(tmpdir(), 'rc-lanes-'));
+    const half = Math.ceil(names.length / 2);
+    const line = (sc) => `- | ${sc} | s1 | | x`;
+    writeFileSync(
+      join(dir, 'a.txt'),
+      `# lane a\n${names.slice(0, half).map(line).join('\n')}\n- | SLEEP | 75\n`
+    );
+    writeFileSync(join(dir, 'b.txt'), `${names.slice(half).map(line).join('\n')}\n`);
+    return dir;
+  }
+  const extra = Array.from({ length: 5 }, (_, i) => [`fullonly${i}`, fine, 2]);
+  const sharedNames = shared.map(([sc]) => sc);
+
+  it('2c. --lanes checks a 20-call release sweep against a full baseline on the lanes it ran', async () => {
+    const without = await check(shared, [...shared, ...extra]);
+    expect(without.stdout).toMatch(/^INCONCLUSIVE +coverage: 5 of 16 baseline scenarios missing/m);
+    expect(without.status).toBe(3);
+    const scoped = await check(shared, [...shared, ...extra], {
+      more: ['--lanes', laneDir(sharedNames)],
+      scope: new Set(sharedNames),
+    });
+    expect(scoped.stdout).toMatch(/^PASS +coverage: 0 of 11 baseline scenarios missing/m);
+    expect(scoped.stdout).toContain('RESULT_release_check=PASS');
+    expect(scoped.status).toBe(0);
+  });
+
+  it('2d. --lanes still holds a lane scenario missing from the candidate or the baseline', async () => {
+    const names = [...sharedNames, 'fullonly0', 'neverrun'];
+    const r = await check(shared, [...shared, ...extra], {
+      more: ['--lanes', laneDir(names)],
+      scope: new Set(names),
+    });
+    expect(r.stdout).toMatch(/^INCONCLUSIVE +coverage: .*fullonly0/m);
+    expect(r.stdout).toMatch(/neverrun \(not in the baseline\)/);
+    expect(r.status).toBe(3);
+  });
+
+  it('2e. --lanes never narrows the gates: a hit on a candidate call outside the lanes still FAILs', async () => {
+    const only = Array.from({ length: 8 }, (_, i) => [`newonly${i}`, selfAns, 2]);
+    const r = await check([...shared, ...only], shared, {
+      more: ['--lanes', laneDir(sharedNames)],
+      scope: new Set(sharedNames),
+    });
+    expect(r.stdout).toMatch(/^FAIL +gate self-answer: 16\/38 candidate calls/m);
+    expect(r.status).toBe(1);
+  });
+
+  it('laneScenarios reads both lane files, skips comments and SLEEP, and refuses an empty dir', () => {
+    expect([...rc.laneScenarios(laneDir(['x1', 'x2', 'x3']))].sort()).toEqual(['x1', 'x2', 'x3']);
+    expect(() => rc.laneScenarios(laneDir([]))).toThrow(/no scenarios/);
   });
 
   it('5. a baseline with no log lines is INCONCLUSIVE; an unstamped one needs a flag', async () => {

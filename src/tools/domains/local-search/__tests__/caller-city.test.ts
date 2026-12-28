@@ -59,14 +59,14 @@ import { cleanForFirestore } from '../../../../utils/firestore-utils.js';
 const knownCities: Record<string, string> = {
   'philadelphia, pa': 'place-philadelphia',
   'philly, pa': 'place-philadelphia',
-  'philadelphia': 'place-philadelphia',
+  philadelphia: 'place-philadelphia',
   'boston, ma': 'place-boston',
   'st. george': 'place-st-george',
   'st. louis': 'place-st-louis',
   'two harbors': 'place-two-harbors',
   'high point': 'place-high-point',
   'west point': 'place-west-point',
-  'dade city': 'place-dade-city',
+  'yazoo city': 'place-yazoo-city',
 };
 const geo = vi.hoisted(() => ({
   findCityByName: vi.fn(async (query: string): Promise<{ placeId: string } | null> => null),
@@ -181,20 +181,18 @@ describe('source order (PLACES_LOCATION on)', () => {
   });
 
   it('asks where when no source knows the city, and does not search', async () => {
-    const result = await (await findRestaurants()).execute(
-      { cuisine: 'coffee' },
-      callFrom('u1', undefined)
-    );
+    const result = await (
+      await findRestaurants()
+    ).execute({ cuisine: 'coffee' }, callFrom('u1', undefined));
     expect(result).toMatch(/Where should I look/);
     expect(places.searchRestaurants).not.toHaveBeenCalled();
   });
 
   it('a placeholder id is not a caller, so a saved city is not read for it', async () => {
     store.prefs.set('anonymous', { callerCity: { city: 'Dallas', savedAt: 'x' } });
-    const result = await (await findRestaurants()).execute(
-      { cuisine: 'coffee' },
-      callFrom('anonymous')
-    );
+    const result = await (
+      await findRestaurants()
+    ).execute({ cuisine: 'coffee' }, callFrom('anonymous'));
     expect(result).toMatch(/Where should I look/);
     expect(places.searchRestaurants).not.toHaveBeenCalled();
   });
@@ -211,21 +209,19 @@ describe('source order (PLACES_LOCATION on)', () => {
 
   it('never reads the shared context as a caller', async () => {
     store.prefs.set('shared', { callerCity: { city: 'Dallas', savedAt: 'x' } });
-    const result = await (await findRestaurants()).execute(
-      { cuisine: 'coffee' },
-      callFrom(undefined)
-    );
+    const result = await (
+      await findRestaurants()
+    ).execute({ cuisine: 'coffee' }, callFrom(undefined));
     expect(result).toMatch(/Where should I look/);
     expect(places.searchRestaurants).not.toHaveBeenCalled();
   });
 });
 
 describe('saving the city', () => {
-  it('stores the place ID and the caller\'s own words, with no coordinates or address fields', async () => {
-    const result = await (await rememberCity()).execute(
-      { city: 'Philly', region: 'PA', callerSaidYes: true },
-      phoneInStGeorge
-    );
+  it("stores the place ID and the caller's own words, with no coordinates or address fields", async () => {
+    const result = await (
+      await rememberCity()
+    ).execute({ city: 'Philly', region: 'PA', callerSaidYes: true }, phoneInStGeorge);
     expect(result).toMatch(/Saved Philly, PA\./);
     expect(geo.findCityByName).toHaveBeenCalledWith('Philly, PA');
     // Only the place ID and the caller's own words are persisted: no Google name, address or coordinates.
@@ -237,20 +233,18 @@ describe('saving the city', () => {
   });
 
   it('asks which city when Places finds no locality, and stores nothing', async () => {
-    const result = await (await rememberCity()).execute(
-      { city: 'Baker Street London', callerSaidYes: true },
-      phoneInStGeorge
-    );
+    const result = await (
+      await rememberCity()
+    ).execute({ city: 'Baker Street London', callerSaidYes: true }, phoneInStGeorge);
     expect(result).toMatch(/Which city is it in/);
     expect(store.prefs.get('u1')?.callerCity).toBeUndefined();
   });
 
   it('says so when the Places check fails, and stores nothing', async () => {
     geo.findCityByName.mockRejectedValueOnce(new Error('Places lookup failed with status 503'));
-    const result = await (await rememberCity()).execute(
-      { city: 'Philadelphia', region: 'PA', callerSaidYes: true },
-      phoneInStGeorge
-    );
+    const result = await (
+      await rememberCity()
+    ).execute({ city: 'Philadelphia', region: 'PA', callerSaidYes: true }, phoneInStGeorge);
     expect(result).toMatch(/couldn't check that place/);
     expect(result).not.toMatch(/^Saved /);
     expect(store.prefs.get('u1')?.callerCity).toBeUndefined();
@@ -290,26 +284,32 @@ describe('saving the city', () => {
     'Flat B',
     'Philly 19103',
     'Wall Street area',
-  ])('saves nothing for "%s": a digit is refused first, else Places gives no locality', async (name) => {
-    const result = await (await rememberCity()).execute(
-      { city: name, callerSaidYes: true },
-      phoneInStGeorge
-    );
-    expect(result).toMatch(/Which city is it in/);
-    expect(store.prefs.get('u1')?.callerCity).toBeUndefined();
-  });
-
-  it.each(['St. George', 'St. Louis', 'Two Harbors', 'High Point', 'West Point', 'Dade City', 'Philadelphia'])(
-    'accepts "%s" when Places confirms it as a city',
+  ])(
+    'saves nothing for "%s": a digit is refused first, else Places gives no locality',
     async (name) => {
-      const result = await (await rememberCity()).execute(
-        { city: name, callerSaidYes: true },
-        phoneInStGeorge
-      );
-      expect(result).toMatch(/Saved/);
-      expect(store.prefs.get('u1')?.callerCity?.city).toBe(name);
+      const result = await (
+        await rememberCity()
+      ).execute({ city: name, callerSaidYes: true }, phoneInStGeorge);
+      expect(result).toMatch(/Which city is it in/);
+      expect(store.prefs.get('u1')?.callerCity).toBeUndefined();
     }
   );
+
+  it.each([
+    'St. George',
+    'St. Louis',
+    'Two Harbors',
+    'High Point',
+    'West Point',
+    'Yazoo City',
+    'Philadelphia',
+  ])('accepts "%s" when Places confirms it as a city', async (name) => {
+    const result = await (
+      await rememberCity()
+    ).execute({ city: name, callerSaidYes: true }, phoneInStGeorge);
+    expect(result).toMatch(/Saved/);
+    expect(store.prefs.get('u1')?.callerCity?.city).toBe(name);
+  });
 
   it('does not ask Places during a search', async () => {
     await (await findRestaurants()).execute({ cuisine: 'coffee' }, phoneInStGeorge);
@@ -318,10 +318,9 @@ describe('saving the city', () => {
 
   it('does not save for a placeholder or on-behalf caller, whose id is never read again', async () => {
     for (const userId of ['anon:3f2a', 'onbehalf:call-9']) {
-      const result = await (await rememberCity()).execute(
-        { city: 'Philadelphia', region: 'PA', callerSaidYes: true },
-        callFrom(userId)
-      );
+      const result = await (
+        await rememberCity()
+      ).execute({ city: 'Philadelphia', region: 'PA', callerSaidYes: true }, callFrom(userId));
       expect(result).toMatch(/can't save a city/);
     }
     expect(store.prefs.size).toBe(0);
@@ -330,29 +329,26 @@ describe('saving the city', () => {
   it('a failed save puts the previously saved city back', async () => {
     store.prefs.set('u1', { callerCity: { city: 'Philadelphia', regionCode: 'PA', savedAt: 'x' } });
     store.failWrites = true;
-    const result = await (await rememberCity()).execute(
-      { city: 'Boston', region: 'MA', callerSaidYes: true },
-      phoneInStGeorge
-    );
+    const result = await (
+      await rememberCity()
+    ).execute({ city: 'Boston', region: 'MA', callerSaidYes: true }, phoneInStGeorge);
     expect(result).toMatch(/couldn't save/);
     expect(store.prefs.get('u1')?.callerCity?.city).toBe('Philadelphia');
   });
 
   it('saves nothing without the caller saying yes', async () => {
-    const result = await (await rememberCity()).execute(
-      { city: 'Philadelphia', callerSaidYes: false },
-      phoneInStGeorge
-    );
+    const result = await (
+      await rememberCity()
+    ).execute({ city: 'Philadelphia', callerSaidYes: false }, phoneInStGeorge);
     expect(result).toMatch(/haven't saved/);
     expect(store.prefs.get('u1')?.callerCity).toBeUndefined();
   });
 
   it('says so honestly when the write fails, and does not keep the city', async () => {
     store.failWrites = true;
-    const result = await (await rememberCity()).execute(
-      { city: 'Philadelphia', region: 'PA', callerSaidYes: true },
-      phoneInStGeorge
-    );
+    const result = await (
+      await rememberCity()
+    ).execute({ city: 'Philadelphia', region: 'PA', callerSaidYes: true }, phoneInStGeorge);
     expect(result).toMatch(/couldn't save/);
     expect(result).not.toMatch(/^Saved /);
     expect(store.prefs.get('u1')?.callerCity).toBeUndefined();

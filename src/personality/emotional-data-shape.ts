@@ -26,7 +26,7 @@ export interface StoredDataPoint {
 }
 
 /** The point with only typed, bounded values; null when it can't be kept. */
-export function toStoredDataPoint(raw: unknown, now = Date.now()): StoredDataPoint | null {
+function toStoredDataPoint(raw: unknown, now = Date.now()): StoredDataPoint | null {
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const timestamp = validTimestamp(ownField(raw, 'timestamp'), now);
   const emotion = emotionLabel(ownField(raw, 'emotion'));

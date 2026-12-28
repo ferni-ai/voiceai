@@ -147,18 +147,21 @@ public final class AccountStore {
     }
 
     /// Sign out, then carry on as a new anonymous account on this device.
-    public func signOut() async {
-        guard let backend, !isWorking else { return }
+    /// Returns true only when the backend signed out; false leaves the person signed in.
+    @discardableResult
+    public func signOut() async -> Bool {
+        guard let backend, !isWorking else { return false }
         isWorking = true
         defer { isWorking = false }
         do {
             try await backend.signOut()
         } catch {
             notice = "Couldn't sign out. Try again?"
-            return
+            return false
         }
         state = .starting
         await start()
+        return true
     }
 
     public func clearNotice() { notice = nil }
@@ -169,8 +172,11 @@ public final class AccountStore {
     static let welcomeBackNotice = "Welcome back. What you said on this phone is with your account now."
 
     /// The server API, asking this account for its ID token on every call.
-    public func api(baseURL: URL) -> FerniAPI {
-        FerniAPI(baseURL: baseURL, idToken: { [weak self] force in await self?.idToken(forceRefresh: force) })
+    public func api(
+        baseURL: URL,
+        send: @escaping FerniAPI.Send = { try await URLSession.shared.data(for: $0) }
+    ) -> FerniAPI {
+        FerniAPI(baseURL: baseURL, idToken: { [weak self] force in await self?.idToken(forceRefresh: force) }, send: send)
     }
 
     private func signInSilently() async {

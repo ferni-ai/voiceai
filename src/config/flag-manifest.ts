@@ -182,7 +182,7 @@ const LEGACY_FLAG_MANIFEST = {
   FUTURE_LETTER_OPENER: { default: 'off', owner: 'tools', kind: 'experiment' },
   GAME_STATE: { default: 'off', owner: 'platform', kind: 'experiment' },
   // read by the @google/genai SDK itself (getEnv), not by src/
-  GOOGLE_GENAI_USE_VERTEXAI: { default: 'off', owner: 'voice', kind: 'experiment' },
+  GOOGLE_GENAI_USE_VERTEXAI: { default: 'off', owner: 'voice', kind: 'config' },
   // on: a Google link without the calendar scope is stored as insufficient_scope, and Gmail reads say "not permitted" instead of an empty inbox (config/google-link-honest.ts)
   GOOGLE_LINK_HONEST: { default: 'off', owner: 'tools', kind: 'experiment' },
   // on: a goodbye (or "hang up") ends the call after Ferni's goodbye plays, app and phone; never on crisis risk (call-farewell.ts)
@@ -207,7 +207,6 @@ const LEGACY_FLAG_MANIFEST = {
   // on (web server): the hourly held-scrub-sweep job retries MINOR_CARE scrubs that failed (held-scrub-sweep.ts)
   HELD_SCRUB_SWEEP: { default: 'off', owner: 'memory', kind: 'kill-switch' },
   ...FLAGS_HONEST_TO_IDENTITY,
-  INTELLIGENCE_PUBSUB_ENABLED: { default: 'off', owner: 'platform', kind: 'experiment' },
   // on: the voice agent publishes intelligence events; nothing consumes intelligence_queue (intelligence-publisher.ts)
   INTELLIGENCE_QUEUE: { default: 'off', owner: 'platform', kind: 'experiment' },
   INTERRUPT_TRACE: { default: 'on', owner: 'voice', kind: 'kill-switch' },
@@ -246,7 +245,7 @@ const LEGACY_FLAG_MANIFEST = {
   // inbound STOP/START writes it, texts and calls read it, third parties need their own opt-in
   MESSAGING_PIPELINE: { default: 'off', owner: 'outreach', kind: 'experiment' },
   // on: mid-call system notes reach Gemini framed as private, not the caller's words
-  // (patches/@livekit__agents@1.11.1.patch), and save tools refuse them (tools/utils/own-note.ts)
+  // (patches/@livekit__agents@1.12.1.patch), and save tools refuse them (tools/utils/own-note.ts)
   MID_CALL_NOTE_FRAME: { default: 'off', owner: 'voice', kind: 'experiment' },
   // Alex's 8am text brief, with MORNING_BRIEF_USERS (services/outreach/morning-brief/brief-job.ts)
   // on: mirroring keeps English: "nah" only for a standalone no, no clause-final contractions (conversation/superhuman/mirroring-grammar.ts)
@@ -268,7 +267,7 @@ const LEGACY_FLAG_MANIFEST = {
   // findBusiness with no known caller location asks where they are instead of searching (local-search/caller-city.ts)
   PLACES_NEEDS_LOCATION: { default: 'off', owner: 'tools', kind: 'experiment' },
   PLAYOUT_DRIFT_GUARD: { default: 'off', owner: 'voice', kind: 'experiment' },
-  // read in patches/@livekit__agents@1.11.1.patch: resumes a reply paused at playout launch or by
+  // read in patches/@livekit__agents@1.12.1.patch: resumes a reply paused at playout launch or by
   // leftover caller audio when nothing else will (PAUSE_RESUME_WATCHDOG, paused-lead-in.sdk.test.ts)
   PLAYOUT_LAUNCH_RESUME: { default: 'on', owner: 'voice', kind: 'kill-switch' },
   PONDERING: { default: 'off', owner: 'intelligence', kind: 'experiment' },
@@ -318,7 +317,6 @@ const LEGACY_FLAG_MANIFEST = {
   SEMANTIC_ROUTER_WARMUP: { default: 'on', owner: 'tools', kind: 'config' },
   SEMANTIC_ROUTING_DEBUG: { default: 'off', owner: 'tools', kind: 'config' },
   ...FLAGS_SHORT_GOODBYE_TO_SMS,
-  SONATA_STT_ENABLE_VAD: { default: 'on', owner: 'voice', kind: 'kill-switch' },
   // on: every reply says the 988 crisis line as "nine eight eight" (safety/crisis-line-speech.ts)
   SPEAK_988_DIGITS: { default: 'on', owner: 'voice', kind: 'kill-switch' },
   ...FLAGS_SPECIALIST_TO_SPECULATIVE,
@@ -331,7 +329,7 @@ const LEGACY_FLAG_MANIFEST = {
   STREAMING_TTS_OVERLAP: { default: 'on', owner: 'voice', kind: 'kill-switch' },
   // on: a persona handoff keeps the call's STT stream instead of reopening it (stt-handoff-reuse.ts)
   STT_HANDOFF_REUSE: { default: 'off', owner: 'voice', kind: 'experiment' },
-  // read in patches/@livekit__agents@1.11.1.patch: an STT attempt resets the retry count
+  // read in patches/@livekit__agents@1.12.1.patch: an STT attempt resets the retry count
   // only after 60 s up (1.9.x resets after timeoutMs, 10 s)
   STT_RETRY_MIN_UPTIME: { default: 'on', owner: 'voice', kind: 'kill-switch' },
   ...FLAGS_STYLE_TO_TOOL,
@@ -398,7 +396,8 @@ const LEGACY_FLAG_MANIFEST = {
   // on: after a call, one wellbeing snapshot from what the caller said (wellbeing-tracking/after-call.ts)
   WELLBEING_AFTER_CALL: { default: 'off', owner: 'intelligence', kind: 'experiment' },
   WORKER_DRAIN_TIMEOUT_MS: { default: '1800000', owner: 'platform', kind: 'config' },
-  WORKER_PUBSUB: { default: 'off', owner: 'platform', kind: 'experiment' },
+  // prettier-ignore
+  WORKER_PUBSUB: { default: 'off', owner: 'platform', kind: 'experiment', expires: '2027-05-31', issue: '#4639', context: 'Extended ahead of 2027-01-15 flag-expiry lock while worker pubsub consolidation completes.' },
   WORLD_FACTS_IN_CALL: { default: 'off', owner: 'intelligence', kind: 'experiment' },
   WORLD_MODEL_TEMPORAL: { default: 'off', owner: 'intelligence', kind: 'experiment' },
   WORLD_NOW: { default: 'off', owner: 'voice', kind: 'experiment' },

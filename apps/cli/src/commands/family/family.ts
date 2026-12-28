@@ -120,7 +120,7 @@ async function apiRequest(endpoint: string, method = 'GET', body?: unknown): Pro
       : `${API_BASE_URL}${endpoint}`;
 
     const response = await fetch(url, options);
-    const data = await response.json();
+    const data = (await response.json()) as { error?: string };
 
     if (!response.ok) {
       return { success: false, error: data.error || `HTTP ${response.status}` };

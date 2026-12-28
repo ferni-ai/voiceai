@@ -6,9 +6,9 @@ alwaysApply: false
 
 # src/ — SOTA and Better Than Human
 
-When changing or adding code under `src/`, prefer work that makes the platform **state-of-the-art** and **better than human**:
+When changing or adding code under `src/`, prefer work that makes the platform **state-of-the-art** and **better than human** on the current Cartesia cascade stack (see `AGENTS.md` and `CORE-PRINCIPLES.md`):
 
-- **SOTA:** Latency, reliability, tool routing, memory quality, observability (see `docs/FOCUS-SOTA-BETTER-THAN-HUMAN.md` §2).
-- **Better than human:** Superhuman memory, presence, pattern recognition, emotional intelligence, life coaching (see same doc §1–3).
+- **SOTA:** Latency, reliability, tool routing, memory quality, observability, and clean architecture (`docs/DEFINITION-OF-CLEAN.md`).
+- **Better than human:** Superhuman memory, presence, pattern recognition, emotional intelligence, and life coaching (`docs/decisions/register.md`).
 
-Use **`docs/FOCUS-SOTA-BETTER-THAN-HUMAN.md`** for the prioritized src/ action list (prove memory pipeline, tools with execute, session lifecycle, micro-expression events, active listening, BTH observability, TTS streaming, etc.). Use **`docs/FOCUS-EVERYTHING-ELSE.md`** for the general backlog (excludes Qwen/Kyutai).
+Check live GitHub issues and the Ferni delivery board for prioritized work (`docs/agent/operating-model.md`).

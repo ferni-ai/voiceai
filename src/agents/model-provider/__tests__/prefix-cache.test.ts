@@ -286,4 +286,73 @@ describe('Cache-stable prompt & tool prefix ordering (CACHE_WARM_PRIMARY)', () =
     const fpB = computePrefixFingerprint({ staticPrefix: splitB.staticPrefix, declarations: [] });
     expect(fpA.prefixSha256).toBe(fpB.prefixSha256);
   });
+
+  it('canonicalizes parametersJsonSchema recursively for key-order invariance in declarations and fingerprints', () => {
+    const declsA: PrefixToolDeclaration[] = [
+      {
+        name: 'searchCalendar',
+        description: 'Search upcoming events',
+        parametersJsonSchema: {
+          required: ['startDate'],
+          properties: {
+            maxResults: { minimum: 1, type: 'integer' },
+            startDate: { description: 'ISO date', type: 'string' },
+            filters: {
+              items: {
+                properties: { zTag: { type: 'string' }, aKind: { type: 'string' } },
+                type: 'object',
+              },
+              type: 'array',
+            },
+          },
+          type: 'object',
+        },
+      },
+      {
+        name: 'getWeather',
+        description: 'Check local forecast',
+        parametersJsonSchema: {
+          type: 'object',
+          properties: { units: { type: 'string' }, city: { type: 'string' } },
+        },
+      },
+    ];
+    const declsB: PrefixToolDeclaration[] = [
+      {
+        name: 'getWeather',
+        description: 'Check local forecast',
+        parametersJsonSchema: {
+          properties: { city: { type: 'string' }, units: { type: 'string' } },
+          type: 'object',
+        },
+      },
+      {
+        name: 'searchCalendar',
+        description: 'Search upcoming events',
+        parametersJsonSchema: {
+          type: 'object',
+          properties: {
+            filters: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: { aKind: { type: 'string' }, zTag: { type: 'string' } },
+              },
+            },
+            startDate: { type: 'string', description: 'ISO date' },
+            maxResults: { type: 'integer', minimum: 1 },
+          },
+          required: ['startDate'],
+        },
+      },
+    ];
+    const canonA = canonicalizeDeclarations(declsA);
+    const canonB = canonicalizeDeclarations(declsB);
+    expect(JSON.stringify(canonA)).toBe(JSON.stringify(canonB));
+    expect(canonA.map((d) => d.name)).toEqual(['getWeather', 'searchCalendar']);
+    const fpA = computePrefixFingerprint({ staticPrefix: 'You are Ferni.', declarations: declsA });
+    const fpB = computePrefixFingerprint({ staticPrefix: 'You are Ferni.', declarations: declsB });
+    expect(fpA.toolsSha256).toBe(fpB.toolsSha256);
+    expect(fpA.prefixSha256).toBe(fpB.prefixSha256);
+  });
 });

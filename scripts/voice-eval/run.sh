@@ -77,6 +77,8 @@
 # The json has meta.uid and the score.json has users, so a scorecard can be
 # traced back to the Firestore user it ran as.
 set -euo pipefail
+# lk 3.0 wants a signed-in user; this keeps the project keys. Older versions ignore it.
+export LIVEKIT_LEGACY_AUTH=1
 HERE=${0:A:h}
 ROOT=${HERE:h:h}
 persona_opt=(); echo_on=(); echo_gain=(); echo_delay=(); echo_noise=(); realistic_on=(); real_voice=

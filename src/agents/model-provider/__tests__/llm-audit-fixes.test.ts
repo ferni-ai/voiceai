@@ -1,11 +1,11 @@
 /**
  * Regression tests for P0/P1 LLM orchestration, thinking level, and pricing fixes:
  * - Gemini 3.x classifiers use thinkingLevel (never thinkingBudget: 0)
- * - cost-tracking.ts prices Gemini 3.5 Flash / Flash-Lite accurately
+ * - finops-prices.ts prices Gemini 3.5 Flash / Flash-Lite accurately
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { minimalThinkingFor } from '../../../config/thinking-defaults.js';
-import { getSnapshot, recordLLMCost } from '../../../services/observability/cost-tracking.js';
+import { PRICING } from '../../../services/observability/finops-prices.js';
 
 describe('Gemini 3.x minimal thinking defaults', () => {
   it('uses thinkingLevel for 3.x/4.x and thinkingBudget: 0 only for 2.5 Flash', () => {
@@ -16,27 +16,16 @@ describe('Gemini 3.x minimal thinking defaults', () => {
   });
 });
 
-describe('Gemini 3.5 pricing in cost-tracking', () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date('2026-12-12T12:00:00Z'));
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
+describe('Gemini 3.5 pricing in finops-prices', () => {
   it('prices gemini-3.5-flash and gemini-3.5-flash-lite accurately without fallback distortion', () => {
-    const before = getSnapshot().costByModel;
-    recordLLMCost('gemini-3.5-flash', 1_000_000, 1_000_000);
-    recordLLMCost('gemini-3.5-flash-lite', 1_000_000, 1_000_000);
-    const after = getSnapshot().costByModel;
-    const flashCost = (after['gemini-3.5-flash'] ?? 0) - (before['gemini-3.5-flash'] ?? 0);
-    const liteCost = (after['gemini-3.5-flash-lite'] ?? 0) - (before['gemini-3.5-flash-lite'] ?? 0);
-    expect(flashCost).toBeGreaterThan(0);
-    expect(liteCost).toBeGreaterThan(0);
+    const flash = PRICING.llm['gemini-3.5-flash'];
+    const lite = PRICING.llm['gemini-3.5-flash-lite'];
+    const flashPer1M = (flash.inputPer1KTokens + flash.outputPer1KTokens) * 1000;
+    const litePer1M = (lite.inputPer1KTokens + lite.outputPer1KTokens) * 1000;
+    expect(flashPer1M).toBeGreaterThan(0);
+    expect(litePer1M).toBeGreaterThan(0);
     // Fallback pricing is $5+$15=$20/1M; real Gemini 3.5 Flash pricing is lower than fallback
-    expect(flashCost).toBeLessThan(20);
-    expect(liteCost).toBeLessThan(flashCost);
+    expect(flashPer1M).toBeLessThan(20);
+    expect(litePer1M).toBeLessThan(flashPer1M);
   });
 });

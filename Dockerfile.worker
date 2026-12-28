@@ -8,7 +8,7 @@
 # docker/Dockerfile.ui does (it used `npm ci` against a stale package-lock.json
 # and could never build).
 
-FROM node:22-slim
+FROM node:22-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
 
 # curl for the healthcheck, git for git dependencies, pnpm via corepack (shared cache readable by USER node)
 ENV COREPACK_HOME=/usr/local/share/corepack

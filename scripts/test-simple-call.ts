@@ -6,7 +6,7 @@
  * This validates that Twilio calling works before testing the full agent.
  *
  * Usage:
- *   npx tsx scripts/test-simple-call.ts --phone 8012017497 --message "Hello, this is Ferni!"
+ *   npx tsx scripts/test-simple-call.ts --phone 8015550142 --message "Hello, this is Ferni!"
  */
 
 import { config } from 'dotenv';
@@ -34,7 +34,7 @@ Usage:
   npx tsx scripts/test-simple-call.ts --phone <number> [--message "your message"]
 
 Example:
-  npx tsx scripts/test-simple-call.ts --phone 8012017497 --message "Testing the system!"
+  npx tsx scripts/test-simple-call.ts --phone 8015550142 --message "Testing the system!"
 `);
   process.exit(1);
 }

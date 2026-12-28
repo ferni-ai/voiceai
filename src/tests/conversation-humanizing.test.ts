@@ -26,7 +26,7 @@ import {
   getConversationalMemory,
   resetConversationalMemory,
   type ConversationalMemoryEngine,
-} from '../conversation/conversational-memory/index.js';
+} from '../memory/conversational/index.js';
 
 // Question Patterns
 import {

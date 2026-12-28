@@ -342,7 +342,12 @@ describe('AssociativeMemory', () => {
       { userId: TEST_USER_ID }
     );
 
-    expect(triggered.length).toBeGreaterThanOrEqual(0);
+    expect(triggered).toContainEqual(
+      expect.objectContaining({
+        memory: expect.objectContaining({ id: mockMemory.id }),
+        trigger: expect.objectContaining({ triggerType: 'person', triggerValue: 'daughter' }),
+      })
+    );
   });
 
   it('should trigger memories on emotion mentions', async () => {

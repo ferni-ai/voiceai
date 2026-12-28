@@ -14,7 +14,7 @@
 
 import { getLogger } from '../../utils/safe-logger.js';
 // WIRED: Use NEW relationship types from intelligence module
-import type { RelationshipStage } from '../../intelligence/relationship/types.js';
+import type { RelationshipStage } from '../../intelligence/relationship/index.js';
 import { loadPersonaContent } from '../../services/persona-content-loader.js';
 
 const log = getLogger();

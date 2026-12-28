@@ -12,6 +12,7 @@ import { CRISIS_QUIET_MS } from '../../messaging/policy.js';
 import { phoneHash } from '../checkin-replies.js';
 import { firestoreTextStore } from '../guarded-text-store.js';
 import { smsConsentRefusal, type ConsentRefusal } from '../text-consent.js';
+import { allowDurableSmsReply } from '../sms-reply-store.js';
 
 export interface SmsReplyReads {
   refusal: (phone: string, now: Date) => Promise<ConsentRefusal | null>;
@@ -20,6 +21,8 @@ export interface SmsReplyReads {
   recall: (userId: string, text: string) => Promise<{ note: string | null; count: number }>;
   identity: (persona: string) => Promise<string | null>;
   generate: (system: string, contents: string, signal: AbortSignal) => Promise<string>;
+  /** SMS_RATE_LIMIT_FIRESTORE: reserve a reply slot. Only asked before an ordinary model reply. */
+  reserveReply: (userId: string) => Promise<boolean>;
 }
 
 /**
@@ -81,4 +84,5 @@ export const defaultSmsReplyReads: SmsReplyReads = {
     return prompts.loadCoreIdentityPrompt(persona).catch(() => null);
   },
   generate,
+  reserveReply: (userId) => allowDurableSmsReply(userId),
 };

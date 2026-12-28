@@ -28,51 +28,9 @@ import type {
   ContactEntity,
   DataIntent,
 } from './types.js';
+import { RELATIONSHIP_MAP } from './relationship-roles.js';
 
 const log = createLogger({ module: 'DataCapture' });
-
-// ============================================================================
-// RELATIONSHIP MAPPINGS
-// ============================================================================
-
-const RELATIONSHIP_MAP: Record<string, string> = {
-  mom: 'mother',
-  mommy: 'mother',
-  mother: 'mother',
-  dad: 'father',
-  daddy: 'father',
-  father: 'father',
-  sis: 'sister',
-  sister: 'sister',
-  bro: 'brother',
-  brother: 'brother',
-  wife: 'wife',
-  husband: 'husband',
-  spouse: 'spouse',
-  partner: 'partner',
-  boyfriend: 'boyfriend',
-  girlfriend: 'girlfriend',
-  fiance: 'fiancé',
-  fiancee: 'fiancée',
-  son: 'son',
-  daughter: 'daughter',
-  grandma: 'grandmother',
-  grandmother: 'grandmother',
-  grandpa: 'grandfather',
-  grandfather: 'grandfather',
-  aunt: 'aunt',
-  uncle: 'uncle',
-  cousin: 'cousin',
-  boss: 'boss',
-  manager: 'manager',
-  coworker: 'coworker',
-  colleague: 'colleague',
-  friend: 'friend',
-  neighbor: 'neighbor',
-  doctor: 'doctor',
-  dentist: 'dentist',
-  therapist: 'therapist',
-};
 
 // ============================================================================
 // PHONE NUMBER EXTRACTION
@@ -342,99 +300,9 @@ async function routeToStorage(item: CapturedItem, context: DataCaptureContext): 
     log.warn(errorFields(err), 'Entity store capture failed (non-fatal, continuing to legacy)');
   }
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // LEGACY: Also write to old collections for backwards compatibility
-  // TODO: Remove after migration is complete
-  // ═══════════════════════════════════════════════════════════════════════════
-
-  // Import contacts service
-  const { createContact, findContact, updateContact } = await import('../../services/contacts.js');
-
-  // Check if contact already exists
-  if (contact.name) {
-    const existing = await findContact(context.userId, contact.name);
-    if (existing) {
-      // Update existing
-      updateContact(existing.id, {
-        phones: contact.phone
-          ? [{ number: contact.phone, type: 'mobile', primary: true }]
-          : undefined,
-        emails: contact.email
-          ? [{ address: contact.email, type: 'personal', primary: true }]
-          : undefined,
-      });
-      log.info(
-        { userId: context.userId, contactId: existing.id },
-        '📇 Updated existing contact via data capture'
-      );
-      return;
-    }
-  }
-
-  // Create new contact in main contacts service
-  const newContact = await createContact(context.userId, {
-    displayName: contact.name || contact.relationship || 'Contact',
-    phone: contact.phone,
-    relationship: contact.relationship,
-    nicknames: contact.relationship ? [contact.relationship] : undefined,
-  });
-
-  log.info(
-    {
-      userId: context.userId,
-      contactId: newContact.id,
-      relationship: contact.relationship,
-      hasPhone: !!contact.phone,
-      hasEmail: !!contact.email,
-    },
-    '📇 Created contact via data capture'
-  );
-
-  // 🐛 FIX: Also add to contact_relationships for telephony/search
-  // This ensures "call my brother" will find the contact
-  try {
-    const { upsertContact } =
-      await import('../../services/contacts/contact-relationship-service.js');
-    const relationshipType =
-      contact.relationship === 'mother' ||
-      contact.relationship === 'father' ||
-      contact.relationship === 'brother' ||
-      contact.relationship === 'sister' ||
-      contact.relationship === 'wife' ||
-      contact.relationship === 'husband' ||
-      contact.relationship === 'son' ||
-      contact.relationship === 'daughter'
-        ? 'family'
-        : contact.relationship === 'friend'
-          ? 'friend'
-          : contact.relationship === 'boss' ||
-              contact.relationship === 'coworker' ||
-              contact.relationship === 'colleague'
-            ? 'colleague'
-            : 'other';
-
-    await upsertContact(context.userId, {
-      contactId: newContact.id,
-      name: contact.name || contact.relationship || 'Contact',
-      phone: contact.phone,
-      email: contact.email,
-      relationship: relationshipType as
-        | 'family'
-        | 'friend'
-        | 'colleague'
-        | 'acquaintance'
-        | 'professional'
-        | 'other',
-      notes: contact.relationship, // Store the specific relationship (mom, brother, etc.)
-    });
-
-    log.info(
-      { userId: context.userId, contactId: newContact.id, relationship: contact.relationship },
-      '📇 Also synced to contact_relationships for telephony'
-    );
-  } catch (syncErr) {
-    log.warn(errorFields(syncErr), 'Failed to sync contact to relationships (non-fatal)');
-  }
+  // Legacy contact stores: reuse the saved contact the mention names (captured-contact-store.ts)
+  const { saveCapturedContact } = await import('./captured-contact-store.js');
+  await saveCapturedContact(context.userId, contact);
 }
 
 // ============================================================================

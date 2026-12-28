@@ -1,7 +1,7 @@
 /**
- * Seth's prod call, 2026-10-12. Peter: "How did those contracts end up looking
- * by the time you finally wrapped up last night?" Seth: "What contracts?" The
- * contracts came from a mishearing on a dev call; these are his stored facts.
+ * A prod call. Peter: "How did those contracts end up looking
+ * by the time you finally wrapped up last night?" The caller: "What contracts?" The
+ * contracts came from a mishearing on a dev call; the facts here are made up.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { denialOf, disputeDenied, disputeForCaller, type DisputeStore } from '../dispute.js';
@@ -19,8 +19,8 @@ const fact = (id: string, data: Record<string, unknown>): StoredFactRef => ({
 });
 
 const SETH_FACTS = [
-  fact('f_f6d35aee', { entityName: 'Night Owl', key: 'business assets', value: 'contracts' }),
-  fact('f_6a72af2b', {
+  fact('d1', { entityName: 'Night Owl', key: 'business assets', value: 'contracts' }),
+  fact('d2', {
     entityName: 'User',
     key: 'conversational pattern',
     value: "Repeatedly fixates on 'Night Owl's contracts' while abruptly shifting topics",
@@ -30,13 +30,13 @@ const SETH_FACTS = [
   fact('d5', { entityName: 'User', key: 'birthday', value: 'birthday is in October' }),
 ];
 
-/** The 01:33 dev-call summary the mishearing produced. */
+/** The summary the mishearing produced. */
 const DEV_SUMMARY = {
-  timestamp: '2026-10-12T01:33:32.536Z',
-  mainTopics: ['Work contracts', 'Unopened mail pile'],
+  timestamp: '2026-10-12T02:00:00.000Z',
+  mainTopics: ['Work contracts', 'Overdue library books'],
   keyPoints: [
     'The user was working on contracts on the evening of 2026-10-11.',
-    'The user has a pile of unopened mail on the kitchen table and dislikes dealing with mail.',
+    'The user has a stack of overdue library books by the door and keeps meaning to return them.',
   ],
   callerProvenance: 1,
   followUpItems: ['How did the contract wrangling turn out?'],
@@ -111,7 +111,7 @@ describe('disputeDenied', () => {
     const { store, state, marked } = memoryStore(SETH_FACTS);
     const result = await disputeDenied('seth', { kind: 'echo', topic: 'contracts' }, store);
     expect(result).toEqual({ kind: 'disputed', facts: 2, items: 3 });
-    expect(marked()).toEqual(['f_f6d35aee', 'f_6a72af2b']);
+    expect(marked()).toEqual(['d1', 'd2']);
     expect(state.summaries[0]!.data.disputedItems).toEqual([
       'How did the contract wrangling turn out?',
       'The user was working on contracts on the evening of 2026-10-11.',
@@ -130,7 +130,7 @@ describe('disputeDenied', () => {
     expect(after.facts.map((f) => f.value)).toContain('golden retriever');
     const snippets = summarySnippets([await store.summaries('seth').then((x) => x[0]!.data)], []);
     expect(snippets.map((x) => x.text)).toEqual([
-      'The user has a pile of unopened mail on the kitchen table and dislikes dealing with mail.',
+      'The user has a stack of overdue library books by the door and keeps meaning to return them.',
     ]);
     expect(snippets[0]!.whole).not.toMatch(/contract/i);
   });
@@ -188,6 +188,6 @@ describe('disputeForCaller', () => {
       facts: 2,
       items: 3,
     });
-    expect(marked()).toEqual(['f_f6d35aee', 'f_6a72af2b']);
+    expect(marked()).toEqual(['d1', 'd2']);
   });
 });

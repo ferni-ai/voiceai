@@ -44,7 +44,7 @@ export interface MemoryIntelligence {
   generateNaturalReference(
     memory: StoredMemory,
     style: PhrasingStyle,
-    persona: PersonaId
+    persona: MemoryIntelligencePersonaId
   ): Promise<string>;
 
   /**
@@ -95,7 +95,7 @@ export interface TurnContext {
   turnCount: number;
 
   /** Active persona */
-  persona: PersonaId;
+  persona: MemoryIntelligencePersonaId;
 
   /** Session ID */
   sessionId?: string;
@@ -318,8 +318,8 @@ export type PhrasingStyle =
 /**
  * Persona identifiers
  */
-export type PersonaId = 'ferni' | 'peter' | 'maya' | 'jordan' | 'alex' | 'nayan';
-
+type MemoryIntelligencePersonaId = 'ferni' | 'peter' | 'maya' | 'jordan' | 'alex' | 'nayan';
+export type { MemoryIntelligencePersonaId as PersonaId };
 /**
  * Trust levels
  */
@@ -336,7 +336,7 @@ export interface PhrasingTemplate {
   style: PhrasingStyle;
 
   /** Personas this template works for */
-  personas: PersonaId[];
+  personas: MemoryIntelligencePersonaId[];
 
   /** Template string with placeholders */
   template: string;
@@ -585,7 +585,7 @@ export interface MemorySurfacedEvent {
   memoryType: MemoryType;
   trigger: SurfacingTrigger;
   style: PhrasingStyle;
-  persona: PersonaId;
+  persona: MemoryIntelligencePersonaId;
   timestamp: Date;
 }
 

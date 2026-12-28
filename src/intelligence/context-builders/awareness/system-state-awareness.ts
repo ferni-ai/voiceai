@@ -39,7 +39,7 @@
 
 import { getLogger } from '../../../utils/safe-logger.js';
 import { BuilderCategory } from '../core/categories.js';
-import { createHighInjection, registerContextBuilder } from '../index.js';
+import { createHighInjection } from '../index.js';
 import type { ContextBuilder, ContextBuilderInput, ContextInjection } from '../core/types.js';
 import type { ToolHistoryEntry } from '../../../services/conversation-state.js';
 import {
@@ -779,8 +779,6 @@ const systemStateAwarenessBuilder: ContextBuilder = {
   category: BuilderCategory.CONTEXT,
   build: buildSystemStateAwareness,
 };
-
-registerContextBuilder(systemStateAwarenessBuilder);
 
 // Note: Timing state functions (registerToolInFlight, completeToolInFlight,
 // recordTurnGap, clearTimingState, getTimingState) are exported at their declarations above.

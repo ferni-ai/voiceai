@@ -18,6 +18,7 @@ import { flagOn, type Env } from '../../config/env-flag.js';
 import { emitEvent, type BqRow } from '../../services/analytics/bq-events.js';
 import { registerBqToolNames } from '../../services/analytics/bq-fields.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import { emitLiveTurnEval } from './live-turn-eval-flywheel.js';
 import type { TurnReceipt } from './turn-receipt.js';
 
 const log = createLogger({ module: 'turn-receipt-bq' });
@@ -94,5 +95,6 @@ export function withTurnMetricsBq(
   return (receipt) => {
     emit(receipt);
     emitTurnMetrics(receipt, userId, env);
+    emitLiveTurnEval(receipt, env);
   };
 }
