@@ -3,7 +3,7 @@
 Seth asked (2026-12-28) for the next 100 frontier moves, then for all of them to be done,
 proven and in production. This lane owns the latency and turn-taking moves. This plan says
 what is already on main, what each move needs next, and the order the PRs land in.
-Production measurements, targets, operational config and safety-path detail are in the
+Production measurements, operational config and safety-path detail are in the
 private plan doc ("Latency lane plan (private detail)"), not in this public repo.
 
 ## Where the time goes (summary)
@@ -20,17 +20,17 @@ A read-only look at the `turn_metrics` table and the agents' `TURN_RECEIPT`,
 
 ## Moves, state and next step
 
-| Move | What it is                                    | On main today                                                                         | Next PR or step                                                                                               |
-| ---- | --------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| 11   | Tool turns that never stall                   | `TOOL_ACK_CLIP`, `TOOL_HOLDING_LINE`, speculative prefetch of a second predicted tool | #6396: receipts record the ack. Then log each skipped ack with its reason, then start read-only lookups early |
-| 12   | Full-duplex A/B                               | `gemini-native-audio` and `gemini-live` providers                                     | A separate dev agent for eval callers only; waits on a decision from Seth                                     |
-| 13   | "No wait, I meant"                            | `REPAIR_MODE` handles the caller correcting Ferni, not themselves                     | #6380 `CALLER_SELF_REPAIR` (flag off, nightly-armable), four `self-repair-*` scenarios and a predicate        |
-| 14   | Backchannels never into silence or over words | `SOUND_CONDUCTOR`, several backchannel paths                                          | List the bad sounds from the nightly sweep by kind and source, then fix the worst source                      |
-| 54   | Silence as a skill                            | `PAUSE_HOLD`, `unfinished-turn.ts`                                                    | Read the same sweep for replies into a pause the caller asked for                                             |
-| 55   | Yield mid-word, then "go on"                  | Overlap arbiter, `BARGE_IN_FASTPATH`                                                  | The interrupt-yield measure reports no data; the nightly owner is fixing it                                   |
-| 56   | End of turn tuned per person                  | `LIVEKIT_EOT_V1_1`; open PRs #5620 (adaptive EOU) and #5066 (endpointing learner)     | A/B through #6386, starting with `PREEMPT_STABLE_CONTEXT`                                                     |
-| 92   | Context caching and a prompt diet             | Explicit cache of system prompt and tools; open PRs #6077 and #5609                   | Measure which notes and history make up the uncached part, then cache or cut the stable part                  |
-| 93   | Run near the caller                           | Gemini location set per agent                                                         | Compare first token per location at the same prompt size                                                      |
+| Move | What it is                                    | On main today                                                                         | Next PR or step                                                                                               | Proven when                                                                  |
+| ---- | --------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| 11   | Tool turns that never stall                   | `TOOL_ACK_CLIP`, `TOOL_HOLDING_LINE`, speculative prefetch of a second predicted tool | #6396: receipts record the ack. Then log each skipped ack with its reason, then start read-only lookups early | Tool-turn first audio p50 under 1,500 ms                                     |
+| 12   | Full-duplex A/B                               | `gemini-native-audio` and `gemini-live` providers                                     | A separate dev agent for eval callers only; waits on a decision from Seth                                     | Reply gap p50 under 1,000 ms, corrections passed, crisis scenarios unchanged |
+| 13   | "No wait, I meant"                            | `REPAIR_MODE` handles the caller correcting Ferni, not themselves                     | #6380 `CALLER_SELF_REPAIR` (flag off, nightly-armable), four `self-repair-*` scenarios and a predicate        | 95% of repairs use the corrected detail; reply gap unchanged                 |
+| 14   | Backchannels never into silence or over words | `SOUND_CONDUCTOR`, several backchannel paths                                          | List the bad sounds from the nightly sweep by kind and source, then fix the worst source                      | Into silence 0, over words 0 for 5 nights                                    |
+| 54   | Silence as a skill                            | `PAUSE_HOLD`, `unfinished-turn.ts`                                                    | Read the same sweep for replies into a pause the caller asked for                                             | Patience score from the judge at 4                                           |
+| 55   | Yield mid-word, then "go on"                  | Overlap arbiter, `BARGE_IN_FASTPATH`                                                  | The interrupt-yield measure reports no data; the nightly owner is fixing it                                   | interrupt-yield at 1                                                         |
+| 56   | End of turn tuned per person                  | `LIVEKIT_EOT_V1_1`; open PRs #5620 (adaptive EOU) and #5066 (endpointing learner)     | A/B through #6386, starting with `PREEMPT_STABLE_CONTEXT`                                                     | Draft drop rate under 10%, no rise in cut-offs                               |
+| 92   | Context caching and a prompt diet             | Explicit cache of system prompt and tools; open PRs #6077 and #5609                   | Measure which notes and history make up the uncached part, then cache or cut the stable part                  | Prompt tokens per turn down, cached share up                                 |
+| 93   | Run near the caller                           | Gemini location set per agent                                                         | Compare first token per location at the same prompt size                                                      | First token within 50 ms across locations at the same prompt size            |
 
 ## How a change is proven here
 
