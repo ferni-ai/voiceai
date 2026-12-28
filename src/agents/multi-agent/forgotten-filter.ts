@@ -8,7 +8,7 @@
  * @module agents/multi-agent/forgotten-filter
  */
 import type { IsForgotten } from '../../intelligence/theory-of-mind/types.js';
-import { forgottenTopicsOrNull, isForgotten } from '../../memory/recall/forget.js';
+import { forgottenTopicsOrNull, isForgotten } from '../../memory/index.js';
 
 export async function forgottenFilter(userId: string): Promise<IsForgotten | null> {
   const topics = await forgottenTopicsOrNull(userId);

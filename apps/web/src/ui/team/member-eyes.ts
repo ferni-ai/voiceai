@@ -2,7 +2,7 @@ import { isPanelVisible } from '../../config/menu-visibility.js';
 import { getPersonaColorConfig } from '../../config/persona-colors.js';
 import { t } from '../../i18n/index.js';
 import type { ApiAgent } from '../../services/agents.service.js';
-import { rosterPreferences, type TeamMemberId } from '../../services/roster-preferences.service.js';
+import { rosterPreferences } from '../../services/roster-preferences.service.js';
 import { TEAM_MEMBERS, teamUnlockService } from '../../services/team-unlock.service.js';
 import { addListener } from '../../utils/dom.js';
 import { createLogger } from '../../utils/logger.js';
@@ -88,7 +88,7 @@ export function getAddableMemberIds(): string[] {
     (m) =>
       m.id !== 'ferni' &&
       unlockState.unlockedMembers.has(m.id) &&
-      !rosterPreferences.isMemberVisible(m.id as TeamMemberId)
+      !rosterPreferences.isMemberVisible(m.id)
   ).map((m) => m.id);
 }
 

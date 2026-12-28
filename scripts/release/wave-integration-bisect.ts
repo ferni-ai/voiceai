@@ -3,6 +3,7 @@ import type { Lane } from '../ci/autonomy-lanes.ts';
 import {
   linkHostNodeModules,
   mergeBranchesSequentially,
+  syncGeneratedListsInWorktree,
   withEphemeralWorktree,
 } from './wave-ephemeral-worktree.ts';
 import type {
@@ -47,6 +48,7 @@ function createProbeHarness(params: BisectGateParams): ProbeHarness {
         const merged = mergeBranchesSequentially(handle.worktreeDir, subset);
         if (!merged.ok) return false;
         linkHostNodeModules(params.repoDir, handle);
+        syncGeneratedListsInWorktree(params.repoDir, handle.worktreeDir);
         const result = params.gateRunner({
           gate: params.gate,
           worktreeDir: handle.worktreeDir,

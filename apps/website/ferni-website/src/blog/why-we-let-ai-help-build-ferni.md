@@ -15,7 +15,7 @@ seriesPart: 1
 
 When people ask how Ferni was built, the honest answer is: with help. A lot of help. From AI.
 
-The irony isn't lost on us. We're building AI life coaches—specialists who listen, remember, and guide people through decisions both big and small. And to build them? We're coached by AI every day during development.
+The irony isn't lost on us. We're building AI companions, specialists who listen, remember, and guide people through decisions both big and small. And to build them? We're coached by AI every day during development.
 
 This is what we mean when we say Ferni is an "AI-native" company. Not AI-assisted. Not "uses AI." **Native.**
 

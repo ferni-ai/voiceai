@@ -78,3 +78,29 @@ describe('procedural handoff chime output', () => {
     expect(outputs.every((target) => target === earconGain)).toBe(true);
   });
 });
+
+describe('handing over to the sound director while starting', () => {
+  it('starts without an error when routeTo closes its own context mid-resume', async () => {
+    const error = vi.fn();
+    vi.doMock('../../../src/utils/logger.js', () => ({
+      createLogger: () => ({ debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error }),
+    }));
+    const { proceduralSounds } = await import('../../../src/services/procedural-sounds.service.js');
+    let rejectResume: (e: Error) => void = () => {};
+    const own = {
+      state: 'suspended',
+      resume: vi.fn(() => new Promise<void>((_, reject) => (rejectResume = reject))),
+      close: vi.fn(async () => rejectResume(new Error('AudioContext is closed'))),
+    };
+    vi.stubGlobal('AudioContext', function FakeAudioContext() {
+      return own;
+    });
+    const started = proceduralSounds.initialize();
+    const director = fakeContext();
+    proceduralSounds.routeTo(director.ctx, { name: 'earcon-gain' } as unknown as AudioNode);
+
+    await expect(started).resolves.toBe(true);
+    expect(own.close).toHaveBeenCalled();
+    expect(error).not.toHaveBeenCalled();
+  });
+});

@@ -28,7 +28,7 @@ import {
 } from './explicit-cache-context.js';
 import {
   DEFAULT_MIN_STATIC_CHARS,
-  DEFAULT_TTL_SECONDS,
+  explicitCacheTtlSeconds,
   ExplicitContextCacheRegistry,
   getSharedExplicitCacheRegistry,
 } from './explicit-cache-registry.js';
@@ -116,7 +116,7 @@ export function attachExplicitContextCache<T extends { chat(opts: never): unknow
     location: options.location,
     registry: options.registry ?? getSharedExplicitCacheRegistry(),
     minStaticChars: options.minStaticChars ?? DEFAULT_MIN_STATIC_CHARS,
-    ttlSeconds: options.ttlSeconds ?? DEFAULT_TTL_SECONDS,
+    ttlSeconds: options.ttlSeconds ?? explicitCacheTtlSeconds(),
     createCache: options.createCache,
     updateCache: options.updateCache,
     now: options.now,
@@ -176,7 +176,9 @@ function resolveCachedChatOptions(
   const blocked =
     !llmContextCacheEnabled(options.env) ||
     rawChatCtx === undefined ||
-    (opts.extraKwargs !== undefined && 'cachedContent' in opts.extraKwargs);
+    (opts.extraKwargs !== undefined && 'cachedContent' in opts.extraKwargs) ||
+    // A forced tool choice is a tool_config, which Vertex refuses beside cachedContent (timer-ask-tool.ts).
+    (typeof opts.toolChoice === 'object' && opts.toolChoice !== null);
   if (blocked) {
     recordOutcome(rawChatCtx, BYPASS, options.onOutcome);
     return opts;

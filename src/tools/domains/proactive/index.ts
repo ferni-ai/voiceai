@@ -20,6 +20,7 @@
  */
 
 import { createDomainExport } from '../../registry/loader.js';
+import { withLiveSessionId } from '../../registry/live-session.js';
 import type { ToolDefinition, ToolContext, Tool } from '../../registry/types.js';
 import { llm } from '@livekit/agents';
 import { z } from 'zod';
@@ -637,11 +638,7 @@ import { getAgentToUserOutreachDefinitions } from './outreach/index.js';
 
 // Proactive coaching (trigger detection, message generation)
 export * from './coaching/index.js';
-
-// ============================================================================
 // BACKGROUND CALL - "While You Were Away"
-// ============================================================================
-
 const backgroundCallDef: ToolDefinition = {
   id: 'backgroundCall',
   name: 'Background Call',
@@ -650,37 +647,38 @@ const backgroundCallDef: ToolDefinition = {
   domain: 'proactive',
   tags: ['background', 'async', 'calls', 'while-you-were-away', 'ferni-specialty'],
 
-  create: (ctx: ToolContext): Tool => {
-    return llm.tool({
-      description: getToolDescription('backgroundCall'),
-      parameters: z.object({
-        contactName: z.string().describe('Name of the person to call'),
-        contactPhone: z.string().optional().describe('Phone number if known'),
-        objective: z.string().describe('What the call should accomplish'),
-        context: z.string().optional().describe('Background context for the call'),
-        script: z.string().optional().describe('Specific talking points or script'),
-      }),
-      execute: async ({ contactName, contactPhone, objective, context, script }) => {
-        const userId = ctx.userId || 'anonymous';
-        log.info({ userId }, 'Queueing background call');
+  create: (ctx: ToolContext): Tool =>
+    withLiveSessionId(ctx, (liveCtx) =>
+      llm.tool({
+        description: getToolDescription('backgroundCall'),
+        parameters: z.object({
+          contactName: z.string().describe('Name of the person to call'),
+          contactPhone: z.string().optional().describe('Phone number if known'),
+          objective: z.string().describe('What the call should accomplish'),
+          context: z.string().optional().describe('Background context for the call'),
+          script: z.string().optional().describe('Specific talking points or script'),
+        }),
+        execute: async ({ contactName, contactPhone, objective, context, script }) => {
+          const userId = liveCtx.userId || 'anonymous';
+          log.info({ userId }, 'Queueing background call');
 
-        try {
-          const calls =
-            await import('../../../services/background-agents/executors/call-executor.js');
-          const who = { userId, sessionId: ctx.sessionId, contactName, contactPhone };
-          const job = { ...who, objective, context, script, initiatedBy: 'ferni' };
-          const said = (await calls.cantCallReply(job)) ?? (await calls.gatedCallReply(job));
-          if (said) return said; // CALL_PATHS_PLACE_OR_HOLD: rang, held or refused
-          const taskId = await calls.queueCall(job);
+          try {
+            const calls =
+              await import('../../../services/background-agents/executors/call-executor.js');
+            const who = { userId, sessionId: liveCtx.sessionId, contactName, contactPhone };
+            const job = { ...who, objective, context, script, initiatedBy: 'ferni' };
+            const said = (await calls.cantCallReply(job)) ?? (await calls.gatedCallReply(job));
+            if (said) return said; // CALL_PATHS_PLACE_OR_HOLD: rang, held or refused
+            const taskId = await calls.queueCall(job);
 
-          return `**Call Scheduled** 📞\n\nI'll call ${contactName} on your behalf.\n\n**Objective:** ${objective}\n${context ? `**Context:** ${context}\n` : ''}**Task ID:** ${taskId.slice(0, 8)}...\n\nI'll keep working on this even if you disconnect. When I'm done, I'll tell you exactly what happened! 💚`;
-        } catch (error) {
-          log.error({ error: String(error) }, 'Failed to queue call');
-          return `I couldn't schedule that call right now. Want me to help you prepare talking points so you can make the call yourself?`;
-        }
-      },
-    });
-  },
+            return `**Call Scheduled** 📞\n\nI'll call ${contactName} on your behalf.\n\n**Objective:** ${objective}\n${context ? `**Context:** ${context}\n` : ''}**Task ID:** ${taskId.slice(0, 8)}...\n\nI'll keep working on this even if you disconnect. When I'm done, I'll tell you exactly what happened! 💚`;
+          } catch (error) {
+            log.error({ error: String(error) }, 'Failed to queue call');
+            return `I couldn't schedule that call right now. Want me to help you prepare talking points so you can make the call yourself?`;
+          }
+        },
+      })
+    ),
 };
 
 // ============================================================================

@@ -33,6 +33,8 @@ public enum CallEvent: Equatable, Sendable {
     case handoffFailed
     case reconnecting, reconnected
     case failed
+    case conversationEnding(warm: Bool)
+    case conversationContinued
     case ended
 }
 
@@ -228,6 +230,17 @@ public struct AvatarDirector: Equatable, Sendable {
             connection = .error
             pendingTurn = nil
             effects.append(.haptic(.error))
+        case .conversationEnding(let warm):
+            connection = .departing
+            departingUntil = nil
+            pendingTurn = nil
+            expressionOverride = warm ? (.warm, now + Self.defaultHold) : nil
+        case .conversationContinued:
+            if connection == .departing { connection = .none }
+            departingUntil = nil
+            expressionOverride = nil
+            pendingTurn = nil
+            turn = .listening
         case .ended:
             let wasInCall = presencePlayed
             connection = .departing

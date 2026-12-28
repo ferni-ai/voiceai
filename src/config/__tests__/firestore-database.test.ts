@@ -164,7 +164,6 @@ describe('isNonProdDatabase is only for skipping prod work', () => {
     expect(filesWith(/\bskipOnNonProdDatabase\b/)).toEqual({
       'src/config/environment.ts': 2,
       ...(existsSync(join(ROOT, graphGate)) ? { [graphGate]: 2 } : {}),
-      'src/services/communication/intelligence-publisher.ts': 2,
       'src/services/pubsub/pubsub-client.ts': 2,
       'src/workers/base-worker.ts': 2,
     });

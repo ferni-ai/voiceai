@@ -15,15 +15,15 @@ function renderFtueAndSubscriptionSections(params: FtueMusicSectionsParams): str
   const { ftueStatusHtml, subscriptionBypass, subscriptionEnabled, whitelistIds } = params;
 
   return `
-      <!-- First-Time User Experience -->
+      <!-- First-Time Experience -->
       <section class="dev-section">
-        <h3 class="dev-section__title">${ICONS.user} First-Time User Experience</h3>
+        <h3 class="dev-section__title">${ICONS.user} First-Time Experience</h3>
         <p class="dev-section__desc">Test progressive feature unlocking</p>
 
         <div class="dev-ftue-status" id="dev-ftue-status">${ftueStatusHtml}</div>
 
         <div class="dev-actions" role="button" tabindex="0">
-          <button aria-label="Refresh" class="dev-action-btn dev-action-btn--warning" data-ftue="reset">${ICONS.refresh} Reset to First-Time User</button>
+          <button aria-label="Refresh" class="dev-action-btn dev-action-btn--warning" data-ftue="reset">${ICONS.refresh} Reset to First Visit</button>
           <button aria-label="Simulate 1 Conversation" class="dev-action-btn" data-ftue="simulate-1">Simulate 1 Conversation</button>
           <button aria-label="Simulate 3 Conversations" class="dev-action-btn" data-ftue="simulate-3">Simulate 3 Conversations</button>
           <button aria-label="Simulate 5 Conversations" class="dev-action-btn" data-ftue="simulate-5">Simulate 5 Conversations</button>
@@ -64,14 +64,14 @@ function renderFtueAndSubscriptionSections(params: FtueMusicSectionsParams): str
         </div>
 
         <div class="dev-input-row">
-          <label class="dev-input__label">Whitelist User IDs (comma-separated)</label>
-          <input type="text" id="dev-whitelist-ids" class="dev-input" placeholder="user123, user456" value="${whitelistIds.join(', ')}">
+          <label class="dev-input__label">Whitelist Account IDs (comma-separated)</label>
+          <input type="text" id="dev-whitelist-ids" class="dev-input" placeholder="id123, id456" value="${whitelistIds.join(', ')}">
           <button aria-label="Confirm" class="dev-action-btn dev-action-btn--small" data-action="save-whitelist">${ICONS.check} Save</button>
         </div>
 
         <div class="dev-actions" role="button" tabindex="0">
-          <button aria-label="Add" class="dev-action-btn" data-action="add-to-whitelist">${ICONS.userPlus} Whitelist Current User</button>
-          <button aria-label="Remove" class="dev-action-btn" data-action="remove-from-whitelist">${ICONS.userMinus} Remove Current User</button>
+          <button aria-label="Add" class="dev-action-btn" data-action="add-to-whitelist">${ICONS.userPlus} Whitelist Current Account</button>
+          <button aria-label="Remove" class="dev-action-btn" data-action="remove-from-whitelist">${ICONS.userMinus} Remove Current Account</button>
           <button aria-label="Delete" class="dev-action-btn" data-action="clear-whitelist">${ICONS.trash} Clear Whitelist</button>
         </div>
 

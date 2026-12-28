@@ -71,6 +71,7 @@ const VALUE_OVERRIDES: Readonly<Record<string, readonly FlagValue[]>> = Object.f
   CRISIS_CLASSIFIER_HEAVY_FEELINGS: ON_OFF, // crisis-heavy-feelings.ts, === 'on'
   CRISIS_CLASSIFIER_ONLY_CHECKIN: OFF_SHADOW,
   CRISIS_CLASSIFIER_SECOND_READ: WITH_SHADOW, // crisis-classifier-v3.ts
+  CRISIS_COMPANION_EXCLUDES_OWN_LINE: ON_OFF, // crisis-companion-own-line.ts, === 'on'
   CRISIS_CONFIRMED_CALL_RISK: WITH_SHADOW, // crisis-confirmed-risk.ts
   CRISIS_GRADED_RESPONSE: OFF_SHADOW, // crisis-graded-shadow.ts; live runs as shadow
   CRISIS_IMMINENT_NEEDS_AGREEMENT: ON_OFF, // crisis-imminent-agreement.ts
@@ -102,6 +103,7 @@ const VALUE_OVERRIDES: Readonly<Record<string, readonly FlagValue[]>> = Object.f
   SELF_VOICE_GATE: OFF_SHADOW, // self-voice-gate/session-gate.ts
   SEMANTIC_RECALL: ON_OFF, // semantic-recall.ts, === 'on'
   SESSION_OWN_VOICE: ON_OFF, // spoken-voice.ts, === 'on'
+  SEXUAL_READ_ADULT_CLASSES: ON_OFF, // sexual-boundary.ts, trimmed lower case === 'on'
   SILENT_CALL_SKIP_PROFILE: ON_OFF, // silent-call.ts, === 'on'
   STREAK_FROM_SUMMARIES: ON_OFF, // conversation-days.ts, === 'on'
   THEORY_OF_MIND: ON_OFF, // theory-of-mind/after-call.ts, === 'on'

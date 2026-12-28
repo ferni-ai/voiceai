@@ -10,7 +10,7 @@
  */
 
 import { getActiveListeningEngine, type BackchannelContext } from '../active-listening.js';
-import { getConversationalMemory } from '../conversational-memory/index.js';
+import { getConversationalMemory } from '../../memory/conversational/index.js';
 import { getEmotionalArcTracker } from '../emotional-arc.js';
 import { getQuestionPatternEngine, type QuestionContext } from '../question-patterns/index.js';
 import { getResponseDynamicsEngine } from '../response-dynamics.js';

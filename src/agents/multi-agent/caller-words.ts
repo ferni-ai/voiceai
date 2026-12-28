@@ -6,7 +6,7 @@
  * @module agents/multi-agent/caller-words
  */
 
-import { contentWords } from '../../memory/recall/session-recall.js';
+import { contentWords } from '../../memory/index.js';
 import { teammateHeardAs } from '../../tools/handoff/teammate-names.js';
 
 /** Words that ask for a teammate, or are filler, rather than say what the call is about. */

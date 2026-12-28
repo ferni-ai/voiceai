@@ -279,6 +279,9 @@ describe('no Maps caller reads a key env name directly', () => {
     'src/services/integrations/google-maps/maps-client.ts',
     'src/services/integrations/rideshare-booking.ts',
   ]);
+  // Declares the Maps base URL as registry data and sends nothing itself;
+  // integration-hub.ts makes the request and resolves the key with googleMapsKey.
+  const DECLARES_HOST_ONLY = new Set(['src/services/integrations/integration-definitions.ts']);
 
   it('every src file that calls a Maps host imports googleMapsKey', () => {
     const root = join(__dirname, '../../../../..');
@@ -292,6 +295,11 @@ describe('no Maps caller reads a key env name directly', () => {
     expect(callers.length).toBeGreaterThan(5);
     const offenders = callers
       .filter((f) => !PENDING_REMOVAL.has(f))
+      .filter((f) => {
+        const src = readFileSync(join(root, f), 'utf8');
+        // A declaring file stays exempt only while it makes no request of its own.
+        return !DECLARES_HOST_ONLY.has(f) || /\bfetch\(|axios|https?\.request/.test(src);
+      })
       .filter((f) => {
         const src = readFileSync(join(root, f), 'utf8');
         return !src.includes('google-maps-key.js') || DIRECT_READ.test(src);

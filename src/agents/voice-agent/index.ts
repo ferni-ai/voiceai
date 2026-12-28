@@ -167,18 +167,6 @@ export {
   type ActiveListeningResult,
 } from './active-listening-handler.js';
 
-// Anticipation handler (Sesame-inspired + unified anticipation pipeline)
-export {
-  processSesameAnticipation,
-  signalNewTurn,
-  processUnifiedAnticipation,
-  processAnticipatoryTriggers,
-  recordAnticipatoryOutcomeFromTranscript,
-  type AnticipationContext,
-  type AnticipationResult,
-  type AnticipatoryTriggerContext,
-} from './anticipation-handler.js';
-
 // Interrupt handler (micro-interruptions + graceful interrupt sensing)
 export {
   processInterruptSignals,

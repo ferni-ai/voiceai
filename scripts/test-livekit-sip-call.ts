@@ -170,7 +170,7 @@ if (!phoneNumber) {
   console.log('Usage: npx tsx scripts/test-livekit-sip-call.ts <phone-number>');
   console.log('');
   console.log('Example:');
-  console.log('  npx tsx scripts/test-livekit-sip-call.ts 8012017497');
+  console.log('  npx tsx scripts/test-livekit-sip-call.ts 8015550142');
   process.exit(1);
 }
 

@@ -75,6 +75,7 @@ function fakeFirestore(seed: Record<string, Data>) {
           (p: string) => {
             const value = valueAt(p, f);
             if (op === '==') return value === v;
+            if (op === '>=') return String(value) >= String(v);
             if (op === '>') return String(value) > String(v);
             if (op === '<') return String(value) < String(v);
             if (op === 'in') return (v as unknown[]).includes(value);
@@ -130,6 +131,8 @@ function fakeFirestore(seed: Record<string, Data>) {
   });
   const db = {
     collection,
+    // Guest voiceprints: guest-voiceprint-refs.emulator.test.ts covers the query itself
+    collectionGroup: () => query('no-such-collection', []),
     recursiveDelete: vi.fn(async (ref: { path: string }) => {
       for (const p of [...docs.keys()])
         if (p === ref.path || p.startsWith(`${ref.path}/`)) docs.delete(p);

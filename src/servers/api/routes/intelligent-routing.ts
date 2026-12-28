@@ -14,6 +14,8 @@ import type { IncomingMessage, ServerResponse } from 'http';
 import type { UrlWithParsedQuery } from 'url';
 import { requireAdmin } from '../../../api/auth-middleware.js';
 import { createLogger } from '../../../utils/safe-logger.js';
+import { handleFrontierEvalRoutes } from './frontier-evals.js';
+import { handlePostFrontierEfeRoutes } from './post-frontier-efe.js';
 
 const log = createLogger({ module: 'intelligent-routing-api' });
 
@@ -31,6 +33,9 @@ export async function handleIntelligentRoutingRoutes(
   const method = req.method || 'GET';
   if (!pathname.startsWith('/api/intelligent-routing')) return false;
   if (!(await requireAdmin(req, res))) return true;
+  if (await handleFrontierEvalRoutes(req, res, pathname)) return true;
+  if (pathname === '/api/intelligent-routing/post-frontier/efe')
+    return handlePostFrontierEfeRoutes(req, res, pathname);
 
   // ============================================================================
   // GET /api/intelligent-routing/dashboard

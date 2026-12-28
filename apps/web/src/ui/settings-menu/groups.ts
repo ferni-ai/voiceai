@@ -43,6 +43,10 @@ export interface MenuRow {
   action: string;
   icon: MenuIconName;
   labelKey: string;
+  /** Primary top-level hero entry (e.g. Your Day, What Ferni Knows). */
+  hero?: boolean;
+  /** Optional warm one-line description shown under a hero entry's label. */
+  hintKey?: string;
   /** A switch instead of a button; its state is read when the menu renders. */
   toggle?: 'transcription' | 'sounds';
 }
@@ -100,21 +104,35 @@ export function menuGroups({ chipIn, memoryControl }: MenuGroupOptions): MenuGro
       id: 'whatIRemember',
       titleKey: 'menu.groups.whatIRemember',
       rows: [
+        ...(memoryControl
+          ? [
+              {
+                action: 'cognitive',
+                icon: 'brain',
+                labelKey: 'ferniKnows.panelTitle',
+                hero: true,
+                hintKey: 'menu.items.whatFerniKnowsHeroHint',
+              } as const,
+            ]
+          : []),
         { action: 'your-story', icon: 'heart', labelKey: 'menu.items.yourStory' },
         { action: 'memory-lane', icon: 'book', labelKey: 'menu.items.memoryLane' },
         { action: 'your-year', icon: 'sparkles', labelKey: 'menu.items.yourYear' },
         { action: 'contacts', icon: 'users', labelKey: 'menu.items.contacts' },
         { action: 'household-members', icon: 'home', labelKey: 'menu.items.householdMembers' },
-        ...(memoryControl
-          ? [{ action: 'cognitive', icon: 'brain', labelKey: 'ferniKnows.panelTitle' } as const]
-          : []),
       ],
     },
     {
       id: 'yourDay',
       titleKey: 'menu.groups.yourDay',
       rows: [
-        { action: 'hub', icon: 'hub', labelKey: 'ui.yourDay' },
+        {
+          action: 'hub',
+          icon: 'hub',
+          labelKey: 'ui.yourDay',
+          hero: true,
+          hintKey: 'menu.items.yourDayHeroHint',
+        },
         { action: 'journal', icon: 'journal', labelKey: 'menu.items.journaling' },
         { action: 'play-games', icon: 'sparkles', labelKey: 'menu.items.playGames' },
         { action: 'commands', icon: 'commands', labelKey: 'menu.items.guidedPractices' },

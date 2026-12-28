@@ -10,7 +10,9 @@
  * @module memory/facts/fact
  */
 import { isContactValueAllowed, toE164 } from '../domain/contact-data.js';
+import { isSubjectId } from '../domain/subject-id.js';
 import { isValidBeliefPosterior, upcastV1Belief, type BeliefPosterior } from '../domain/belief.js';
+import { isFactDomain, type FactDomain } from '../domain/fact-domain.js';
 import {
   isValidConfirmationState,
   isValidProvenanceSpan,
@@ -89,7 +91,9 @@ export interface FactV1 {
   readonly provenance: StoredProvenance;
   readonly confidence: number; readonly sensitive: boolean;
   readonly forgottenAt: string | null; readonly lastConfirmedAt: string;
-};
+  /** Life domain, stamped at write time while FACT_DOMAIN is on; absent on older facts. */
+  readonly domain?: FactDomain;
+}
 
 export interface OntologyClaim extends Omit<FactV1, 'v'> {
   readonly v: typeof FACT_VERSION;
@@ -145,8 +149,9 @@ const V2_EXTRA_KEYS = (
   'supersedesIds contradictsIds derivedFromIds confirmationState retractedByUser'
 ).split(' ');
 
+const V1_OPTIONAL_KEYS: readonly string[] = ['domain'];
 const V2_KEYS = [...V1_KEYS, ...V2_EXTRA_KEYS];
-const V2_OPTIONAL_KEYS = ['sourceRefs'] as const;
+const V2_OPTIONAL_KEYS: readonly string[] = [...V1_OPTIONAL_KEYS, 'sourceRefs'];
 
 const isIdList = (x: unknown, max = 64): boolean =>
   Array.isArray(x) && x.length <= max && x.every((item) => isFactId(item));
@@ -163,7 +168,7 @@ const isCorroborations = (x: unknown): boolean =>
 function hasValidCoreFields(o: Obj, allowedAttributes: readonly unknown[]): boolean {
   const attribute = o.attribute;
   return (
-    isFactId(o.subjectId) &&
+    isSubjectId(o.subjectId) &&
     allowedAttributes.includes(attribute) &&
     typeof o.value === 'string' &&
     normalizeValue(attribute as FactAttribute, o.value) === o.value &&
@@ -181,7 +186,8 @@ function hasValidCoreFields(o: Obj, allowedAttributes: readonly unknown[]): bool
     o.confidence <= 1 &&
     typeof o.sensitive === 'boolean' &&
     orNull(o.forgottenAt, time) &&
-    time(o.lastConfirmedAt)
+    time(o.lastConfirmedAt) &&
+    (o.domain === undefined || isFactDomain(o.domain))
   );
 }
 
@@ -190,7 +196,7 @@ export function toFactV1(id: string, data: unknown): FactV1 | null {
   if (typeof data !== 'object' || data === null || Array.isArray(data)) return null;
   const o = data as Obj;
   const ok =
-    Object.keys(o).every((k) => V1_KEYS.includes(k)) &&
+    Object.keys(o).every((k) => V1_KEYS.includes(k) || V1_OPTIONAL_KEYS.includes(k)) &&
     o.v === FACT_VERSION_V1 &&
     isFactId(id) &&
     hasValidCoreFields(o, V1_FACT_ATTRIBUTES);
@@ -243,7 +249,7 @@ export function toClaim(id: string, data: unknown): OntologyClaim | null {
     o.v === FACT_VERSION &&
     isFactId(id) &&
     V2_KEYS.every((k) => k in o) &&
-    keys.every((k) => V2_KEYS.includes(k) || (V2_OPTIONAL_KEYS as readonly string[]).includes(k)) &&
+    keys.every((k) => V2_KEYS.includes(k) || V2_OPTIONAL_KEYS.includes(k)) &&
     hasValidCoreFields(o, FACT_ATTRIBUTES) &&
     (STORED_PROVENANCE as readonly unknown[]).includes(o.provenance) &&
     isValidProvenanceSpan(o.provenanceSpan) &&

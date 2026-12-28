@@ -40,7 +40,10 @@ vi.mock('../../../utils/firestore-utils.js', async (importOriginal) => ({
 }));
 // The relationship store (#4282) opens Firestore through the admin app.
 vi.mock('firebase-admin/app', () => ({ getApps: () => [{}] }));
-vi.mock('../../../utils/firebase-admin-app.js', () => ({ getAdminFirestore: () => db.fake }));
+vi.mock('../../../utils/firebase-admin-app.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  getAdminFirestore: () => db.fake,
+}));
 
 const fake = new FakeFirestore();
 db.fake = fake;

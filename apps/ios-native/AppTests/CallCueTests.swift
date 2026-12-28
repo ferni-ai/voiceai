@@ -121,4 +121,43 @@ final class CallCueTests: XCTestCase {
         }
         XCTAssertEqual(recorder.played, [], "No emotional haptic may fire through AvatarEffect after CrisisMarker.mark()")
     }
+
+    @MainActor
+    func testAppModelWiresCallEmotionalSignalsToCallFeedbackAndBundleFlagDefaultsOff() {
+        XCTAssertFalse(EmotionalHapticsFlag.isOn(), "IOS_EMOTIONAL_HAPTICS must default to NO in Info.plist")
+
+        final class RecordingHaptics: HapticPlaying {
+            var played: [HapticCue] = []
+            func play(_ cue: HapticCue) { played.append(cue) }
+        }
+
+        CrisisMarker.reset()
+        defer { CrisisMarker.reset() }
+
+        let recorder = RecordingHaptics()
+        var now = Duration.zero
+        let feedback = CallFeedback(
+            haptics: recorder,
+            announce: { _ in },
+            sound: { _ in },
+            now: { now },
+            emotionalHapticsEnabled: true,
+            reduceMotion: { false },
+            supportsHaptics: true
+        )
+        feedback.newCall()
+        let model = AppModel(config: UITestScenario.config, firebaseReady: false, scenario: "home", feedback: feedback)
+
+        model.call.onEmotionalSignal?(EmotionalSignal(trigger: .memoryCallback))
+        XCTAssertEqual(recorder.played, [.warmthSwell])
+
+        now += .seconds(50)
+        model.call.onEmotionalSignal?(EmotionalSignal(trigger: .groundingRequest, explicitGroundingOptIn: true))
+        XCTAssertEqual(recorder.played, [.warmthSwell, .groundingBreath])
+
+        now += .seconds(50)
+        CrisisMarker.mark()
+        model.call.onEmotionalSignal?(EmotionalSignal(trigger: .keyedMoment(.win)))
+        XCTAssertEqual(recorder.played, [.warmthSwell, .groundingBreath], "Crisis marker must suppress emotional haptics")
+    }
 }

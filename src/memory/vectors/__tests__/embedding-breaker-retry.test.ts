@@ -7,19 +7,24 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const made = vi.hoisted(() => [] as Array<{ kind: string; name: string; options: unknown }>);
 
-vi.mock('../../../utils/circuit-breaker.js', () => {
-  const breaker = { canRequest: () => true, execute: <T>(fn: () => Promise<T>) => fn() };
-  return {
-    getCircuitBreaker: (name: string, options: unknown) => {
-      made.push({ kind: 'local', name, options });
-      return breaker;
-    },
-    getRedisCircuitBreakerAsync: async (name: string, options: unknown) => {
-      made.push({ kind: 'redis', name, options });
-      return breaker;
-    },
-  };
-});
+const breaker = vi.hoisted(() => ({
+  canRequest: () => true,
+  execute: <T>(fn: () => Promise<T>) => fn(),
+}));
+
+vi.mock('../../../utils/circuit-breaker.js', () => ({
+  getCircuitBreaker: (name: string, options: unknown) => {
+    made.push({ kind: 'local', name, options });
+    return breaker;
+  },
+}));
+
+vi.mock('../../../services/self-healing/redis-circuit-breaker.js', () => ({
+  createRedisCircuitBreaker: (name: string, options: unknown) => {
+    made.push({ kind: 'redis', name, options });
+    return breaker;
+  },
+}));
 
 import { OpenAIEmbeddings } from '../embeddings.js';
 
@@ -33,7 +38,9 @@ describe('embedding circuit breakers', () => {
       ['redis', 'openai-embeddings'],
       ['redis', 'google-embeddings'],
     ]);
-    for (const m of made) expect(m.options).toEqual(config);
+    for (const m of made.filter((m) => m.kind === 'local')) expect(m.options).toEqual(config);
+    const shared = { ...config, recoveryTimeout: 30000, syncIntervalMs: 5000 };
+    for (const m of made.filter((m) => m.kind === 'redis')) expect(m.options).toEqual(shared);
   });
 });
 

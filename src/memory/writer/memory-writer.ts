@@ -44,7 +44,6 @@ import {
   isV1Attribute,
   isValidScopeTag,
   normalizeValue,
-  toClaim,
   toFactV1,
   valueKey,
   type AgmOperation,
@@ -63,7 +62,12 @@ import { factText, isForgotten } from '../domain/forgotten.js';
 import { firestoreForgottenStore } from '../adapters/firestore/forgotten-store.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { computeAgmContract, resolveProposalSpan, type AgmOpOutcome } from './agm-helpers.js';
-import { computeAgmAssert } from './agm-reconciler.js';
+import { computeAgmAssert, computeOwnRepeat } from './agm-reconciler.js';
+import { factDomainField, type FactDomainField } from './fact-domain-field.js';
+import { samePersonKeys, samePersonPeers } from './same-person-peers.js';
+import { claimWrite, commitWrites } from './stored-fact-writes.js';
+// prettier-ignore
+import { ENDED, readClaimAsV1, storedClaim, v1View, v1Writes, type V2Seen } from './v1-reads-v2.js';
 
 const log = createLogger({ module: 'memory-writer' });
 
@@ -128,27 +132,10 @@ type ProposeSuccessV2 = {
 
 export type ProposeResult = ProposeSuccessV1 | ProposeSuccessV2 | { ok: false; reason: Refusal };
 
-const storedV1 = ({ id: _id, ...rest }: FactV1): Omit<FactV1, 'id'> => rest;
-const storedV2 = ({ id: _id, ...rest }: OntologyClaim): Omit<OntologyClaim, 'id'> => rest;
 const ms = (iso: string): number => Date.parse(iso);
 const laterOf = (a: string, b: string | null): string => (b !== null && ms(b) > ms(a) ? b : a);
 const isCurrentV1 = (f: FactV1): boolean =>
   f.validTo === null && f.retiredAt === null && f.forgottenAt === null;
-
-/** Writes only if every fact parses as stored (toFactV1), so a bad field never leaves half an UPDATE. */
-function commitV1(
-  db: Firestore,
-  tx: Transaction,
-  uid: string,
-  facts: readonly FactV1[],
-  done: ProposeResult
-): ProposeResult {
-  if (facts.some((f) => toFactV1(f.id, storedV1(f)) === null)) {
-    return { ok: false, reason: 'invalid' };
-  }
-  for (const f of facts) tx.set(factDoc(db, uid, f.id), storedV1(f));
-  return done;
-}
 
 /** Writes only if every claim parses as stored (toClaim), guaranteeing atomic schema validity. */
 function commitV2(
@@ -158,11 +145,7 @@ function commitV2(
   claims: readonly OntologyClaim[],
   done: ProposeResult
 ): ProposeResult {
-  if (claims.some((c) => toClaim(c.id, storedV2(c)) === null)) {
-    return { ok: false, reason: 'invalid' };
-  }
-  for (const c of claims) tx.set(factDoc(db, uid, c.id), storedV2(c));
-  return done;
+  return commitWrites(db, tx, uid, claims.map(claimWrite), done);
 }
 
 /** "person:aunt-mary" → "aunt mary", so forgetting a person refuses facts about them. */
@@ -171,14 +154,17 @@ const subjectName = (subjectId: string): string =>
 const startsAfter = (f: { validFrom: string | null }, iso: string): boolean =>
   f.validFrom !== null && ms(f.validFrom) > ms(iso);
 
+/** Stored v1 facts; with `seen` (FACTS_V1_READS_V2), v2 claims too, read as v1. */
 function parseV1Docs(
   uid: string,
-  docs: ReadonlyArray<{ id: string; data: () => unknown }>
+  docs: ReadonlyArray<{ id: string; data: () => unknown }>,
+  seen?: V2Seen
 ): FactV1[] {
   return docs.flatMap((d) => {
-    const f = toFactV1(d.id, d.data());
-    if (!f) log.warn({ uid, factId: d.id }, 'Skipped an unreadable fact');
-    return f ? [f] : [];
+    const f =
+      toFactV1(d.id, d.data()) ?? (seen !== undefined ? readClaimAsV1(d.id, d.data(), seen) : null);
+    if (f === null) log.warn({ uid, factId: d.id }, 'Skipped an unreadable fact');
+    return f !== null && f !== ENDED ? [f] : [];
   });
 }
 
@@ -212,8 +198,10 @@ async function reconcileV1(
   tx: Transaction,
   uid: string,
   p: FactProposal,
-  value: string
+  normalized: { readonly value: string } & FactDomainField,
+  env: Env
 ): Promise<ProposeResult> {
+  const { value, ...stamp } = normalized;
   const id = createHash('sha256')
     .update(`${p.source}\u0000${p.sourceKey}`)
     .digest('hex')
@@ -223,21 +211,29 @@ async function reconcileV1(
   const user = await tx.get(db.collection('bogle_users').doc(uid));
   if (isErasedOrErasing(user)) return { ok: false, reason: 'erased' };
   const own = await tx.get(factDoc(db, uid, id));
-  const peers = await tx.get(factsQuery(db, uid, p.subjectId, p.attribute));
+  const peers = await samePersonPeers(db, tx, uid, p, env);
+  const seen: V2Seen | undefined = flagOn('FACTS_V1_READS_V2', env) ? new Map() : undefined;
   if (own.exists) {
-    const fact = parseV1Docs(uid, [own])[0];
+    // This very source item is stored already; a v2 copy of it counts, ended or not.
+    const ownClaim = seen ? storedClaim(own.id, own.data()) : null;
+    const fact = ownClaim ? v1View(ownClaim) : parseV1Docs(uid, [own])[0];
     return fact
       ? { ok: true, op: 'noop', fact, duplicate: true }
       : { ok: false, reason: 'unreadable' };
   }
-  const facts = parseV1Docs(uid, peers.docs);
+  const facts = parseV1Docs(uid, peers, seen);
   const key = valueKey(value);
   const now = (p.at ?? new Date()).toISOString();
   const current = facts.filter(isCurrentV1);
   const same = current.find((f) => valueKey(f.value) === key);
   if (same) {
     const fact = { ...same, lastConfirmedAt: laterOf(now, same.lastConfirmedAt) };
-    return commitV1(db, tx, uid, [fact], { ok: true, op: 'noop', fact, duplicate: false });
+    return commitWrites(db, tx, uid, v1Writes([fact], seen), {
+      ok: true,
+      op: 'noop',
+      fact,
+      duplicate: false,
+    });
   }
   const validFrom = p.validFrom ?? null;
   const provenance = p.provenance === 'user_said' ? 'user_said' : 'inferred';
@@ -247,12 +243,12 @@ async function reconcileV1(
     validTo: null, learnedAt: now, retiredAt: null, supersededBy: null,
     sourceEpisodeId: p.sourceEpisodeId ?? null, source: p.source, provenance,
     confidence: p.confidence ?? 0.8,
-    sensitive: p.sensitive ?? false, forgottenAt: null, lastConfirmedAt: now,
+    sensitive: p.sensitive ?? false, forgottenAt: null, lastConfirmedAt: now, ...stamp,
   };
   if (isSingleValued(p.attribute) && validFrom !== null) {
     const late = lateInsertV1(facts, current, fact, validFrom, now);
     const history = { ok: true, op: 'history', duplicate: false } as const;
-    if (late) return commitV1(db, tx, uid, late, { ...history, fact: late[0] });
+    if (late) return commitWrites(db, tx, uid, v1Writes(late, seen), { ...history, fact: late[0] });
   }
   const replaced = isSingleValued(p.attribute) ? current : [];
   const retired = replaced.map((old) => ({
@@ -262,7 +258,12 @@ async function reconcileV1(
     supersededBy: id,
   }));
   const op = replaced.length > 0 ? 'update' : 'add';
-  return commitV1(db, tx, uid, [...retired, fact], { ok: true, op, fact, duplicate: false });
+  return commitWrites(db, tx, uid, v1Writes([...retired, fact], seen), {
+    ok: true,
+    op,
+    fact,
+    duplicate: false,
+  });
 }
 
 async function reconcileV2(
@@ -273,7 +274,9 @@ async function reconcileV2(
   value: string,
   span: ProvenanceSpan,
   gate: Exclude<DoubtMemDecision, { decision: 'reject' }>,
-  now: string
+  now: string,
+  stamp: FactDomainField,
+  env: Env
 ): Promise<ProposeResult> {
   const user = await tx.get(db.collection('bogle_users').doc(uid));
   if (isErasedOrErasing(user)) return { ok: false, reason: 'erased' };
@@ -305,14 +308,14 @@ async function reconcileV2(
     .digest('hex')
     .slice(0, 20);
   const own = await tx.get(factDoc(db, uid, id));
-  const peerSnap = await tx.get(factsQuery(db, uid, p.subjectId, p.attribute));
+  const peerDocs = await samePersonPeers(db, tx, uid, p, env);
   if (own.exists) {
     const claim = parseFacts(uid, [own])[0];
-    return claim
-      ? { ok: true, op: 'noop', agmOp: 'DUP', fact: claim, duplicate: true }
-      : { ok: false, reason: 'unreadable' };
+    if (!claim) return { ok: false, reason: 'unreadable' };
+    const { writes, fact } = computeOwnRepeat(claim, value, span, gate);
+    return commitV2(db, tx, uid, writes, { ok: true, op: 'noop', agmOp: 'DUP', fact, duplicate: true }); // prettier-ignore
   }
-  const peers = parseFacts(uid, peerSnap.docs);
+  const peers = parseFacts(uid, peerDocs);
   const transition = computeAgmAssert({
     id,
     subjectId: p.subjectId,
@@ -331,6 +334,7 @@ async function reconcileV2(
     gate,
     now,
     peers,
+    ...stamp,
   });
   return commitV2(db, tx, uid, transition.writes, {
     ok: true,
@@ -347,9 +351,7 @@ async function personaSubject(db: Firestore, uid: string, p: FactProposal, value
   const name = subjectName(p.subjectId);
   const stated = p.relationship ?? (p.attribute === 'relation' ? value : null);
   if (!isPersonaSubject(name, stated)) return false;
-  // The two extractors name one person differently (person:alex, entity:alex): read both.
-  const slug = p.subjectId.replace(/^\w+:/, '');
-  const ids = [...new Set([p.subjectId, `person:${slug}`, `entity:${slug}`])];
+  const ids = samePersonKeys(p.subjectId);
   const reads = ids.map((id) => getCurrentFacts(db, uid, id, 'relation', { MEMORY_FACTS: 'on' }));
   const onFile = (await Promise.all(reads)).flat();
   return onFile.every((f) => isPersonaSubject(name, f.value));
@@ -413,6 +415,7 @@ export async function proposeFact(
   ) {
     return { ok: false, reason: 'invalid' };
   }
+  const stamp = factDomainField(p.attribute, value, env);
 
   if (!v2) {
     if (p.provenance === 'persona_canon' || (await personaSubject(db, uid, p, value))) {
@@ -432,7 +435,9 @@ export async function proposeFact(
       log.info({ uid, source: p.source, outcome: 'forgotten' }, 'Proposed');
       return { ok: false, reason: 'forgotten' };
     }
-    const result = await db.runTransaction((tx) => reconcileV1(db, tx, uid, p, value));
+    const result = await db.runTransaction((tx) =>
+      reconcileV1(db, tx, uid, p, { value, ...stamp }, env)
+    );
     if (!result.ok && result.reason === 'erased') recordFactRefused('erased', p.source);
     log.info({ uid, source: p.source, outcome: result.ok ? result.op : result.reason }, 'Proposed');
     return result;
@@ -484,7 +489,7 @@ export async function proposeFact(
   }
 
   const result = await db.runTransaction((tx) =>
-    reconcileV2(db, tx, uid, p, value, span, gate, nowIso)
+    reconcileV2(db, tx, uid, p, value, span, gate, nowIso, stamp, env)
   );
   if (!result.ok && result.reason === 'erased') recordFactRefused('erased', p.source);
   log.info({ uid, source: p.source, outcome: result.ok ? result.op : result.reason }, 'Proposed');

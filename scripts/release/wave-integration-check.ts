@@ -22,6 +22,7 @@ import { evaluateMergeTrain } from './train-evaluator.ts';
 import {
   linkHostNodeModules,
   mergeBranchesSequentially,
+  syncGeneratedListsInWorktree,
   withEphemeralWorktree,
 } from './wave-ephemeral-worktree.ts';
 import { bisectFailingGate } from './wave-integration-bisect.ts';
@@ -224,6 +225,7 @@ export function runWaveIntegrationCheck(options: WaveIntegrationOptions): WaveIn
         };
       }
       linkHostNodeModules(cwd, handle);
+      syncGeneratedListsInWorktree(cwd, handle.worktreeDir);
       const { gates, autonomyRollup } = executeGatesInWorktree({
         worktreeDir: handle.worktreeDir,
         cwd,

@@ -24,6 +24,8 @@ export interface AvatarBootOptions {
   startTurns: () => boolean;
   /** Adds a listener the caller removes on teardown (app: addTrackedListener). Default: target.addEventListener. */
   listen?: (target: EventTarget, type: string, handler: EventListener) => void;
+  /** Registers a cleanup callback for dynamically loaded avatar modules. */
+  onDispose?: (fn: () => void) => void;
 }
 
 interface AvatarBootStep {
@@ -85,44 +87,48 @@ const STEPS: readonly AvatarBootStep[] = [
   {
     name: 'LogoExpressions',
     delayMs: 400,
-    run: async () => {
-      const { initLogoExpressions, hookIntoAvatarFeedback } =
-        await import('./logo-expressions.ui.js');
-      initLogoExpressions();
-      hookIntoAvatarFeedback();
+    run: async (opts) => {
+      const m = await import('./logo-expressions.ui.js');
+      m.initLogoExpressions();
+      m.hookIntoAvatarFeedback();
+      if (opts.onDispose) opts.onDispose(m.disposeLogoExpressions);
     },
   },
   {
     name: 'AvatarSoul',
     delayMs: 600,
     run: async (opts) => {
-      const { initAvatarSoul, avatarSoul } = await import('./avatar-soul.ui.js');
-      initAvatarSoul();
+      const m = await import('./avatar-soul.ui.js');
+      m.initAvatarSoul();
+      if (opts.onDispose) opts.onDispose(m.disposeAvatarSoul);
       const listen =
         opts.listen ??
         ((target: EventTarget, type: string, handler: EventListener) =>
           target.addEventListener(type, handler));
       listen(document, 'ferni:conversation-turn', () => {
-        avatarSoul.recordInteraction(0.5);
+        m.avatarSoul.recordInteraction(0.5);
       });
     },
   },
   {
     name: 'AvatarLamp',
     delayMs: 700,
-    run: async () => {
-      const { initAvatarLamp, avatarLamp } = await import('./avatar-lamp.ui.js');
-      initAvatarLamp();
+    run: async (opts) => {
+      const m = await import('./avatar-lamp.ui.js');
+      m.initAvatarLamp();
+      if (opts.onDispose) opts.onDispose(m.disposeAvatarLamp);
       if (typeof window !== 'undefined') {
-        (window as unknown as Record<string, unknown>).__avatarLamp = avatarLamp;
+        (window as unknown as Record<string, unknown>).__avatarLamp = m.avatarLamp;
       }
     },
   },
   {
     name: 'AmbientLife',
     delayMs: 800,
-    run: async () => {
-      (await import('./ambient-life.ui.js')).initAmbientLife();
+    run: async (opts) => {
+      const m = await import('./ambient-life.ui.js');
+      m.initAmbientLife();
+      if (opts.onDispose) opts.onDispose(m.disposeAmbientLife);
     },
   },
 ];

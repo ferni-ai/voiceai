@@ -62,8 +62,8 @@ const PERIOD_ICON: Record<CircadianPeriod, string> = {
 
 function getPeriodInfo(period: CircadianPeriod): { name: string; description: string; icon: string } {
   return {
-    name: (t(`sleepSettings.periods.${period}`) ?? period) as string,
-    description: (t(`sleepSettings.periodDescriptions.${period}`) ?? '') as string,
+    name: (t(`sleepSettings.periods.${period}`) ?? period),
+    description: (t(`sleepSettings.periodDescriptions.${period}`) ?? ''),
     icon: PERIOD_ICON[period] ?? ICONS.sparkles,
   };
 }
@@ -80,7 +80,7 @@ function formatTime(hour: number): string {
   return m > 0 ? `${displayHour}:${m.toString().padStart(2, '0')} ${period}` : `${displayHour} ${period}`;
 }
 
-function parseTime(timeStr: string | undefined): number {
+function _parseTime(timeStr: string | undefined): number {
   const match = (timeStr ?? '').match(/^(\d+):?(\d+)?\s*(AM|PM)?$/i);
   if (!match) return 7;
   

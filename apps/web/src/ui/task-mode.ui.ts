@@ -469,7 +469,7 @@ const TASK_TEMPLATES: TaskTemplate[] = [
       { id: 'constraints', labelKey: 'taskMode.templates.brainstorm.constraintsLabel', type: 'text', placeholderKey: 'taskMode.templates.brainstorm.constraintsPlaceholder' },
       { id: 'style', labelKey: 'taskMode.templates.brainstorm.styleLabel', type: 'select', optionKeys: ['taskMode.common.wideRange', 'taskMode.common.practicalSolutions', 'taskMode.common.creative', 'taskMode.common.quickWins'], required: true }
     ],
-    systemPrompt: 'Help me brainstorm solutions for: {challenge}. Constraints: {constraints}. Generate ideas in a {style} manner.'
+    systemPrompt: 'Help me brainstorm ideas for: {challenge}. Constraints: {constraints}. Generate ideas in a {style} manner.'
   },
   {
     id: 'project-plan',
@@ -602,7 +602,7 @@ function renderConfigureStep(): string {
         ` : input.type === 'select' ? `
           <select id="input-${input.id}" class="task-select" data-input-id="${input.id}">
             <option value="">${t('taskMode.selectOption')}</option>
-            ${input.optionKeys?.map((optKey, idx) => `
+            ${input.optionKeys?.map((optKey, _idx) => `
               <option value="${t(optKey)}" ${taskData.inputs[input.id] === t(optKey) ? 'selected' : ''}>${t(optKey)}</option>
             `).join('')}
           </select>

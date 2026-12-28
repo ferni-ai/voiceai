@@ -86,10 +86,10 @@ function getFirstTimeGreeting(timeGreeting: string): string {
 function getReturningGreeting(timeGreeting: string, history: UserHistory): string {
   const daysSinceVisit = getDaysSinceLastVisit(history.lastVisit);
   
-  // Same day return
+  // Same day return. No "Welcome back" in this line: Ferni's subtitle says it
+  // after a gap (relationshipStages.subtitles.comeback), and home showed it twice.
   if (daysSinceVisit === 0) {
     const sameDay = [
-      t('greetings.welcomeBack'),
       t('greetings.readyWhenYouAre'),
       t('greetings.letsContinue'),
     ];
@@ -114,7 +114,6 @@ function getReturningGreeting(timeGreeting: string, history: UserHistory): strin
   // Regular return
   const regular = [
     `${timeGreeting}.`,
-    t('greetings.welcomeBack'),
     t('greetings.readyToGo'),
   ];
   const selected = regular[Math.floor(Math.random() * regular.length)];

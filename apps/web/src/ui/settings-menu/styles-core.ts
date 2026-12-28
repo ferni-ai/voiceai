@@ -3,8 +3,8 @@ import { DURATION, EASING } from '../../config/animation-constants.js';
 export const SETTINGS_CORE_STYLES = `
       .settings-trigger {
         position: fixed;
-        top: var(--ma-rest, 21px);
-        right: var(--ma-rest, 21px);
+        top: calc(var(--ma-rest, 21px) + env(safe-area-inset-top, 0px));
+        right: calc(var(--ma-rest, 21px) + env(safe-area-inset-right, 0px));
         width: 44px;
         height: 44px;
         z-index: var(--z-fixed);
@@ -17,13 +17,18 @@ export const SETTINGS_CORE_STYLES = `
         color: var(--color-text-secondary);
         cursor: pointer;
         box-shadow: var(--shadow-md);
-        transition: all ${DURATION.FAST}ms ${EASING.STANDARD};
+        transition: transform ${DURATION.FAST}ms ${EASING.STANDARD}, background-color ${DURATION.FAST}ms ${EASING.STANDARD}, color ${DURATION.FAST}ms ${EASING.STANDARD};
       }
 
       .settings-trigger:hover {
         background: var(--color-background-secondary);
         color: var(--color-text-primary);
         transform: scale(1.05);
+      }
+
+      .settings-trigger:focus-visible {
+        outline: 2px solid var(--color-accent-primary);
+        outline-offset: 2px;
       }
 
       .settings-trigger--active {

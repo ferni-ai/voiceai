@@ -16,6 +16,7 @@ import type {
   ConsolidationBatchResult,
 } from './types.js';
 import { DEFAULT_CONSOLIDATION_CONFIG } from './types.js';
+import { cosineSimilarity } from '../domain/vector-similarity.js';
 
 const log = createLogger({ module: 'ConsolidationManager' });
 
@@ -46,11 +47,7 @@ export class ConsolidationManager {
     const now = new Date();
     const eligibleMemories = memories.filter((m) => {
       const daysSinceCreation = (now.getTime() - m.createdAt.getTime()) / (1000 * 60 * 60 * 24);
-      return (
-        daysSinceCreation >= this.config.minAgeDays &&
-        !m.isProtected &&
-        !m.isActiveCommitment
-      );
+      return daysSinceCreation >= this.config.minAgeDays && !m.isProtected && !m.isActiveCommitment;
     });
 
     for (const memory of eligibleMemories) {
@@ -129,7 +126,7 @@ export class ConsolidationManager {
 
     // 3. Embedding similarity (if available)
     if (mem1.embedding?.length > 0 && mem2.embedding?.length > 0) {
-      const cosineSim = this.cosineSimilarity(mem1.embedding, mem2.embedding);
+      const cosineSim = cosineSimilarity(mem1.embedding, mem2.embedding);
       similarity += cosineSim * 0.4;
       factors += 0.4;
     }
@@ -142,26 +139,6 @@ export class ConsolidationManager {
 
     // Normalize by factors used
     return factors > 0 ? similarity / factors : 0;
-  }
-
-  /**
-   * Calculate cosine similarity between two vectors
-   */
-  private cosineSimilarity(a: number[], b: number[]): number {
-    if (a.length !== b.length) return 0;
-
-    let dotProduct = 0;
-    let normA = 0;
-    let normB = 0;
-
-    for (let i = 0; i < a.length; i++) {
-      dotProduct += a[i] * b[i];
-      normA += a[i] * a[i];
-      normB += b[i] * b[i];
-    }
-
-    if (normA === 0 || normB === 0) return 0;
-    return dotProduct / (Math.sqrt(normA) * Math.sqrt(normB));
   }
 
   /**
@@ -257,13 +234,16 @@ export class ConsolidationManager {
 
     const durationMs = Date.now() - startTime;
 
-    log.debug({
-      memoriesProcessed: memories.length,
-      groupsFound: groups.length,
-      groupsConsolidated: results.length,
-      memoriesConsolidated,
-      durationMs,
-    }, 'Consolidation batch complete');
+    log.debug(
+      {
+        memoriesProcessed: memories.length,
+        groupsFound: groups.length,
+        groupsConsolidated: results.length,
+        memoriesConsolidated,
+        durationMs,
+      },
+      'Consolidation batch complete'
+    );
 
     return {
       groupsFound: groups.length,
@@ -289,9 +269,7 @@ export class ConsolidationManager {
     return {
       currentCount: memories.length,
       estimatedCount: memories.length - consolidatedCount,
-      reductionPercent: memories.length > 0
-        ? (consolidatedCount / memories.length) * 100
-        : 0,
+      reductionPercent: memories.length > 0 ? (consolidatedCount / memories.length) * 100 : 0,
     };
   }
 }
@@ -302,7 +280,9 @@ export class ConsolidationManager {
 
 let managerInstance: ConsolidationManager | null = null;
 
-export function getConsolidationManager(config?: Partial<ConsolidationConfig>): ConsolidationManager {
+export function getConsolidationManager(
+  config?: Partial<ConsolidationConfig>
+): ConsolidationManager {
   if (!managerInstance) {
     managerInstance = new ConsolidationManager(config);
   }

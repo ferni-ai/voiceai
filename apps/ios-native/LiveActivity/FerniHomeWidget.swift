@@ -12,7 +12,7 @@ struct FerniHomeWidget: Widget {
         }
         .configurationDisplayName("Ferni")
         .description("Ferni, here when you want to talk.")
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular])
     }
 
     /// One entry that never changes: nothing to refresh.
@@ -32,21 +32,53 @@ struct FerniHomeWidgetView: View {
     @Environment(\.widgetFamily) private var family
 
     var body: some View {
-        let peek = FerniPeek(accented: mode != .fullColor, dark: scheme == .dark)
-        Group {
-            if family == .systemMedium {
-                HStack {
-                    peek
-                    talk.frame(maxWidth: .infinity)
-                }
-            } else {
-                ZStack(alignment: .topLeading) {
-                    peek
-                    talk
+        switch family {
+        case .accessoryCircular:
+            Button(intent: TalkIntent()) {
+                ZStack {
+                    AccessoryWidgetBackground()
+                    Image(systemName: "waveform")
+                        .font(.title3.weight(.semibold))
+                        .accessibilityLabel("Talk with Ferni")
                 }
             }
+            .buttonStyle(.plain)
+            .containerBackground(for: .widget) { Color.clear }
+        case .accessoryRectangular:
+            Button(intent: TalkIntent()) {
+                HStack(spacing: 8) {
+                    Image(systemName: "waveform")
+                        .font(.title3.weight(.semibold))
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Ferni")
+                            .font(.headline)
+                        Text("Tap to talk")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+            .buttonStyle(.plain)
+            .containerBackground(for: .widget) { Color.clear }
+        default:
+            let peek = FerniPeek(accented: mode != .fullColor, dark: scheme == .dark)
+            Group {
+                if family == .systemMedium {
+                    HStack {
+                        peek
+                        talk.frame(maxWidth: .infinity)
+                    }
+                } else {
+                    ZStack(alignment: .topLeading) {
+                        peek
+                        talk
+                    }
+                }
+            }
+            .containerBackground(for: .widget) { FerniColor.background }
         }
-        .containerBackground(for: .widget) { FerniColor.background }
     }
 
     private var talk: some View {

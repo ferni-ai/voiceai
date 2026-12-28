@@ -323,7 +323,9 @@ async function dismissMessage(): Promise<void> {
   // Mark as read in backend
   try {
     const userId = getUserId();
-    await apiPost(`/api/outreach/messages/${message.id}/read?userId=${userId}`, {});
+    const res = await apiPost(`/api/outreach/messages/${message.id}/read?userId=${userId}`, {});
+    if (!res.ok)
+      log.warn({ status: res.status, error: res.error }, 'Failed to mark message as read');
   } catch (error) {
     log.warn({ error: String(error) }, 'Failed to mark message as read');
   }

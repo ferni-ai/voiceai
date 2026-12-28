@@ -10,9 +10,10 @@
  */
 
 import type { ServerResponse } from 'http';
-import type { SuperhumanInsight } from '../../services/automation/insight-action-bridge.js';
+import type { SuperhumanInsight } from '../../services/automation/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { sendJson } from './helpers.js';
+import { gatherExtendedUserInsights } from './superhuman-insight-gatherers.js';
 import { storedTextForOwner } from '../../tools/domains/proactive/outreach/index.js';
 
 const log = createLogger({ module: 'SuperhumanJobs' });
@@ -175,6 +176,7 @@ export async function handleBetterThanHumanOutreach(res: ServerResponse): Promis
 
           if (sent) {
             stats.commitmentFollowUpsSent++;
+            // eslint-disable-next-line no-await-in-loop -- marked before the next row's push, like the send
             await markLegacyCommitmentFollowedUp(
               doc.ref,
               userId,
@@ -429,6 +431,9 @@ export async function handleProcessInsightActions(res: ServerResponse): Promise<
           }
         }
 
+        // Extended L5 gatherers (habits, expiring docs, CEO triggers, overload arbiter)
+        const cap = capacitySnap.docs[0]?.data().level;
+        insights.push(...(await gatherExtendedUserInsights(db, userId, cap, commitmentsSnap.size)));
         stats.insightsGathered += insights.length;
       } catch (err) {
         stats.errors++;

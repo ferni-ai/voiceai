@@ -11,7 +11,7 @@
  * @module context/ContextManager
  */
 
-import { generateRollingSummary, type ConversationTurn } from '../memory/summarizer.js';
+import { generateRollingSummary, type ConversationTurn } from '../memory/index.js';
 import { isValidPersonaId } from '../personas/identity/index.js';
 import type { PersonaId, SessionId } from '../types/branded.js';
 import type { UserProfile } from '../types/user-profile.js';

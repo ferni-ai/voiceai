@@ -8,6 +8,7 @@ import type { ConversationHistoryData } from '../ui/conversation-history.ui.js';
 import { openDataExport } from '../ui/data-export-status.js';
 import { toPredictionTrackerData, type PredictionsResponse } from '../services/prediction-tracker-data.js';
 import { loadYourStory } from '../ui/lazy-screens.js';
+import { memoryViewEnabled } from '../ui/memory/known.js';
 import { memoryControlEnabled, showRemembered } from '../ui/memory/remembered.js';
 import { toast } from '../ui/whisper.ui.js';
 import { apiDelete, apiGet } from '../utils/api.js';
@@ -22,9 +23,7 @@ async function trackScreen(screen: ScreenName): Promise<void> {
 
 const log = createLogger('PanelMethods');
 
-// ============================================================================
 // CONVERSATION HISTORY
-// ============================================================================
 
 /** Show conversation history panel (real API, optional dev demo fallback). */
 export async function showConversationHistory(): Promise<void> {
@@ -111,9 +110,7 @@ export async function showConversationHistory(): Promise<void> {
   ui.showError(() => void showConversationHistory());
 }
 
-// ============================================================================
 // ANALYTICS DASHBOARD
-// ============================================================================
 
 /** Show analytics dashboard (real API, optional dev demo fallback). */
 export async function showAnalyticsDashboard(): Promise<void> {
@@ -192,9 +189,7 @@ export async function showAnalyticsDashboard(): Promise<void> {
   });
 }
 
-// ============================================================================
 // COGNITIVE INSIGHTS
-// ============================================================================
 
 /** Delete a memory from "What I've Learned" and refresh the UI. */
 export async function deleteMemory(memoryId: string): Promise<void> {
@@ -442,9 +437,7 @@ function getDemoCognitiveData() {
   };
 }
 
-// ============================================================================
 // PREDICTION TRACKER
-// ============================================================================
 
 /**
  * Show prediction tracker panel from GET /api/predictions.
@@ -469,9 +462,7 @@ export async function showPredictionTracker(): Promise<void> {
   ui.show(data);
 }
 
-// ============================================================================
 // DATA EXPORT
-// ============================================================================
 
 /**
  * Show data export panel: opens at once, then the backend's categories (or why they're missing).
@@ -491,27 +482,9 @@ export async function showDataExport(): Promise<void> {
   });
 }
 
-// ============================================================================
 // YOUR STORY DASHBOARD
-// ============================================================================
 
-/**
- * Show the "Your Story" dashboard.
- *
- * This is the unified narrative dashboard that consolidates:
- * - 9 cross-platform visualizations (mood calendar, burnout gauge, etc.)
- * - Analytics stats (days together, conversations, streak)
- * - Relationship stage and milestones
- *
- * Data source: the backend API (/api/your-story/full), which builds every
- * section from persisted data. There is no in-browser fallback: the old one
- * read Firestore collections the security rules deny to clients, under field
- * names no writer uses, and filled the gaps with defaults.
- *
- * With no story yet it shows an empty state; when loading fails, an error
- * with a retry. Demo data appears only behind the explicit demo flag, and
- * always with the demo banner, so example numbers never pass as the user's.
- */
+/** Show "Your Story" dashboard from /api/your-story/full (never in-browser fallback; demo only behind explicit flag). */
 export async function showYourStoryDashboard(): Promise<void> {
   void trackScreen('your-story');
   const modules = await loadYourStory();
@@ -534,9 +507,7 @@ export async function showYourStoryDashboard(): Promise<void> {
   dashboard.showStatus(result.status, () => void showYourStoryDashboard());
 }
 
-// ============================================================================
 // WHAT I DO FOR YOU (Ferni Care - formerly "Life Automation")
-// ============================================================================
 
 /**
  * Show "What I Do For You" dashboard.
@@ -574,4 +545,21 @@ export async function showTrustDashboard(): Promise<void> {
   void trackScreen('trust-dashboard');
   const { showTrustDashboard: show } = await import('../ui/trust-dashboard.ui.js');
   await show();
+}
+
+/** Show "Your Day with Ferni" hub (open threads, promises, reminders, background results). */
+export async function openFerniHub(): Promise<void> {
+  void trackScreen('other');
+  const { show } = await import('../ui/ferni-hub.ui.js');
+  await show();
+}
+
+/** Show "What Ferni Knows" (memory view when enabled, else remembered/cognitive panel). */
+export async function openWhatFerniKnows(): Promise<void> {
+  if (memoryViewEnabled()) {
+    void trackScreen('cognitive-insights');
+    const { openMemoryView } = await import('../ui/memory/known-view.ui.js');
+    return openMemoryView();
+  }
+  return showCognitiveInsights();
 }

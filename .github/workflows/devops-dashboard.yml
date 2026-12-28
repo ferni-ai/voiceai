@@ -14,11 +14,6 @@ on:
         required: false
         default: false
         type: boolean
-  # Also run when CI metrics workflow completes
-  workflow_run:
-    workflows: ["CI Metrics Collection"]
-    types:
-      - completed
 
 permissions:
   contents: read

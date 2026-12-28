@@ -1,6 +1,9 @@
 {
-  "totalBypasses": 31,
+  "totalBypasses": 33,
   "files": {
+    "src/agents/group-conversation/conference-call-manager.ts": [
+      "mod:src/services/external-apis/twilio-sms.ts"
+    ],
     "src/agents/shared/tool-executors/productivity-time-bridge.ts": [
       "mod:src/services/scheduling/reminder-scheduler.ts"
     ],
@@ -28,9 +31,6 @@
     "src/services/index.ts": [
       "mod:src/services/scheduling/reminder-scheduler.ts"
     ],
-    "src/services/outreach-admin.ts": [
-      "sym:src/services/scheduling/reminder-scheduler.ts#cancelReminder"
-    ],
     "src/services/outreach/conversational-calls.ts": [
       "pkg:twilio"
     ],
@@ -38,6 +38,8 @@
       "mod:src/services/scheduling/reminder-scheduler.ts"
     ],
     "src/services/outreach/index.ts": [
+      "mod:src/services/outreach/delivery/email-delivery.ts",
+      "mod:src/services/outreach/delivery/sms-delivery.ts",
       "mod:src/services/outreach/sip-bridge.ts"
     ],
     "src/services/outreach/user-contact.ts": [

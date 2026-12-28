@@ -6,9 +6,9 @@
  */
 
 import type { InsideJokeRef } from '../../types/profile/inside-joke.js';
-import { insideJokesEnabled } from './inside-jokes-recall.js';
-import { jokeExpired, lineKey } from '../operations/inside-jokes.js';
+import { bitsNote, insideJokesEnabled, sharedBitsFrom } from './inside-jokes-recall.js';
 import { STOPWORDS, isForgotten } from '../domain/forgotten.js';
+import { inCallersWords } from '../domain/fact-source.js';
 // The shared forget matcher, re-exported for its existing importers.
 export { forgetTokens, isForgotten, isForgottenPassage, storedTopic } from '../domain/forgotten.js';
 import { MIN_WEIGHTED_OVERLAP, rareWordsEnabled, weighWords } from './rare-words.js';
@@ -18,15 +18,17 @@ import { flagOn, type Env } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { entityHygieneOn, isPersonaSubject } from '../entity-hygiene.js';
 import {
+  MIN_RECALL_CONFIDENCE,
   memoryOneStoreMode,
   readCanonicalRecallFacts,
   runShadowCanonicalRead,
   startShadowCanonicalRead,
   type RawCanonicalFactDoc,
 } from './one-store-reader.js';
-import { peopleOf } from './people.js';
+import { namesakeRelations } from './people.js';
 import {
   asksAboutPast,
+  filterSupersededRecalls,
   isClosed,
   validityFields,
   validityMark,
@@ -58,6 +60,8 @@ export interface RecallFact extends FactValidity {
   temporalContext?: string;
   /** When a newer fact replaced it (fact-supersession.ts): how things were, not how they are. */
   supersededAt?: string;
+  /** Kept in the caller's own words (domain/fact-source.ts), not Ferni's reading of the call. */
+  inTheirWords?: true;
 }
 
 export interface RecallSnapshot {
@@ -157,14 +161,7 @@ function recency(extractedAt: string | undefined, now: number): number {
   return RECENCY_WEIGHT * Math.exp(-Math.max(0, now - t) / 86_400_000 / RECENCY_DAYS);
 }
 
-/**
- * The facts worth bringing to this turn, best first.
- *
- * A fact is relevant when the user names its entity, or shares content words
- * with it, or (with a blend) means something close to what they said. Facts
- * already surfaced this session are skipped so Ferni does not keep repeating
- * the same recollection.
- */
+/** The facts worth bringing to this turn, best first. */
 export function recallForTurn(
   snapshot: RecallSnapshot,
   userText: string,
@@ -179,7 +176,13 @@ export function recallForTurn(
   const activeSnapshot = snapshot.inCallOverlay
     ? applyInCallOverlay(snapshot, snapshot.inCallOverlay, userText, now)
     : snapshot;
-  if (activeSnapshot.ontologySnapshot || blend?.hybridRrf) {
+  // One filter for every return path below: closed facts stay only on past queries,
+  // and superseded duplicates collapse to the newest.
+  const past = asksAboutPast(userText);
+  const candidates = activeSnapshot.facts.map((fact) => ({ ...fact, fact, id: factId(fact) }));
+  const live = filterSupersededRecalls(candidates, userText, now);
+  const recallable: RecallSnapshot = { ...activeSnapshot, facts: live.map((c) => c.fact) };
+  if (recallable.ontologySnapshot || blend?.hybridRrf) {
     const opts: HybridRecallOptions = {
       surfaced,
       max,
@@ -189,16 +192,13 @@ export function recallForTurn(
       tokenBudget: RECALL_TOKENS_PER_TURN,
       now,
     };
-    const hybrid: HybridRecallResult = hybridRrfRecall(activeSnapshot, userText, opts);
+    const hybrid: HybridRecallResult = hybridRrfRecall(recallable, userText, opts);
     return hybrid.facts;
   }
   const words = contentWords(userText);
   const scored: Array<{ fact: RecallFact; score: number }> = [];
-  for (const fact of activeSnapshot.facts) {
-    const id = factId(fact);
-    if (surfaced.has(id)) continue;
-    // MEMORY_VALIDITY: no longer true, kept for a turn about how things were.
-    if (isClosed(fact, now) && !asksAboutPast(userText)) continue;
+  for (const { fact, id } of live) {
+    if (surfaced.has(id) || (!past && isClosed(fact, now))) continue;
     const named = !SELF_ENTITY.test(fact.entity) && mentions(userText, fact.entity);
     let overlap = 0;
     for (const w of contentWords(`${fact.entity} ${fact.key} ${fact.value}`)) {
@@ -214,8 +214,7 @@ export function recallForTurn(
     scored.push({ fact, score });
   }
   scored.sort((a, b) => b.score - a.score);
-  // One entity can't take the whole turn ("sister" brought 4 pregnancy rows
-  // and crowded out the hiking she was asked about, dev 2026-10-04).
+  // One entity can't take the whole turn and crowd out what the caller asked about.
   const perEntityCount = new Map<string, number>();
   const picked: RecallFact[] = [];
   for (const { fact } of scored) {
@@ -321,12 +320,7 @@ export function formatRecall(
     for (const item of followUps) lines.push(`- ${item}`);
     if (extras.bridge) lines.push(THREAD_BRIDGE);
   }
-  if (jokes.length > 0) {
-    lines.push(
-      'Bits you two actually share from past calls. Bring one back only if it fits naturally, at most once this call, and never explain it:'
-    );
-    for (const joke of jokes) lines.push(`- ${joke.bit}`);
-  }
+  lines.push(...bitsNote(jokes));
   lines.push(RECALL_RULE);
   return lines.join('\n');
 }
@@ -344,8 +338,6 @@ export interface RecallStore {
 const MAX_FACTS = 300;
 /** Word confidences the extractor sometimes writes instead of numbers. */
 const WORD_CONFIDENCE: Record<string, number> = { high: 0.9, medium: 0.6, low: 0.3 };
-/** Facts the extractor itself marked low are left out of recall. */
-const MIN_RECALL_CONFIDENCE = 0.4;
 
 export function confidenceOf(raw: unknown): number {
   if (typeof raw === 'number') return raw;
@@ -353,7 +345,6 @@ export function confidenceOf(raw: unknown): number {
   return 0.5;
 }
 export const MAX_FOLLOW_UPS = 3;
-const MAX_INSIDE_JOKES = 3;
 
 /** Set on a summary whose items were checked against the caller's lines (caller-assertions.ts). */
 export const CALLER_PROVENANCE = 1;
@@ -376,12 +367,9 @@ export function undisputed(s: Record<string, unknown>): Record<string, unknown> 
 const personaLog = createLogger({ module: 'recall-persona-filter' });
 
 /** With ENTITY_HYGIENE on, drop persona-canon facts unless tied to a caller-stated relation. */
-function withoutPersonaSubjects(facts: RecallFact[]): RecallFact[] {
+export function withoutPersonaSubjects(facts: RecallFact[]): RecallFact[] {
   if (!entityHygieneOn()) return facts;
-  const candidate = (f: RecallFact) => isPersonaSubject(f.entity) || isPersonaSubject(f.value);
-  const stated = new Map(
-    peopleOf(facts.filter(candidate)).map((p) => [p.name.toLowerCase(), p.relation])
-  );
+  const stated = namesakeRelations(facts);
   const kept = facts.filter(
     (f) => !isPersonaSubject(f.entity, stated.get(f.entity.trim().toLowerCase()))
   );
@@ -447,6 +435,7 @@ export async function loadRecallSnapshot(
                 ? { temporalContext: d.temporalContext }
                 : {}),
               ...(typeof d.supersededAt === 'string' ? { supersededAt: d.supersededAt } : {}),
+              ...(inCallersWords(d.source) ? { inTheirWords: true as const } : {}),
               ...validityFields(d, env),
             }))
             .filter((f) => f.confidence >= MIN_RECALL_CONFIDENCE)
@@ -467,31 +456,10 @@ export async function loadRecallSnapshot(
     }
     if (followUps.length >= maxFollowUps) break;
   }
-  // Summaries come newest first, so these are the most recent bits. Only a bit
-  // with its line on file counts; bare strings from older summaries don't.
-  const insideJokes: InsideJokeRef[] = [];
-  for (const s of rawSummaries) {
-    for (const item of Array.isArray(s.insideJokes) ? s.insideJokes : []) {
-      if (!item || typeof item !== 'object' || jokeExpired(item)) continue; // a year on: gone
-      const { bit, quote, speaker } = item as Partial<InsideJokeRef>;
-      if (typeof bit !== 'string' || typeof quote !== 'string') continue;
-      if (speaker !== 'user' && speaker !== 'assistant') continue;
-      if (quote.trim().split(/\s+/).length < 3) continue;
-      const text = bit.trim();
-      const seen = insideJokes.some(
-        (j) => j.bit.toLowerCase() === text.toLowerCase() || lineKey(j.quote) === lineKey(quote)
-      );
-      // A forgotten topic keeps a bit out whether it's in the bit's words or its line.
-      if (text && !seen && !isForgotten(`${text} ${quote}`, forgotten))
-        insideJokes.push({ bit: text, quote: quote.trim(), speaker });
-      if (insideJokes.length >= MAX_INSIDE_JOKES) break;
-    }
-    if (insideJokes.length >= MAX_INSIDE_JOKES) break;
-  }
   return {
     facts,
     followUps,
-    insideJokes,
+    insideJokes: sharedBitsFrom(rawSummaries, forgotten, env),
     ...(rareWordsEnabled() && { wordWeights: rareWordWeights(facts) }),
     ...(inCallSupersessionEnabled(env) && { inCallOverlay: createInCallOverlay() }),
   };

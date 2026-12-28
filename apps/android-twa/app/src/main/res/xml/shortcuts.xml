@@ -13,4 +13,13 @@
      See the License for the specific language governing permissions and
      limitations under the License.
 -->
-<shortcuts xmlns:android='http://schemas.android.com/apk/res/android' />
+<shortcuts xmlns:android='http://schemas.android.com/apk/res/android'>
+    <shortcut android:shortcutId='shortcut0' android:enabled='true' android:icon='@drawable/ic_shortcut_talk' android:shortcutShortLabel='@string/shortcut_short_name_0' android:shortcutLongLabel='@string/shortcut_name_0'>
+        <intent android:action='android.intent.action.MAIN' android:targetPackage='ai.ferni.app' android:targetClass='ai.ferni.app.LauncherActivity' android:data='https://app.ferni.ai/' />
+        <categories android:name='android.intent.category.LAUNCHER' />
+    </shortcut>
+    <shortcut android:shortcutId='shortcut1' android:enabled='true' android:icon='@drawable/ic_shortcut_rituals' android:shortcutShortLabel='@string/shortcut_short_name_1' android:shortcutLongLabel='@string/shortcut_name_1'>
+        <intent android:action='android.intent.action.MAIN' android:targetPackage='ai.ferni.app' android:targetClass='ai.ferni.app.LauncherActivity' android:data='https://app.ferni.ai/?panel=engagement' />
+        <categories android:name='android.intent.category.LAUNCHER' />
+    </shortcut>
+</shortcuts>

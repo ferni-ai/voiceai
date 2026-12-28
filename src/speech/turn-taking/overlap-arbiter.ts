@@ -121,7 +121,7 @@ const MIN_VAD_SPEECH_PROB = 0.6;
 const ECHO_OVERLAP_RATIO = 0.75;
 const FAST_YIELD_TARGET_MS = 115;
 const FAST_ONSET_MIN_MS = 80;
-const FAST_ONSET_MODEL_PROB = 0.75;
+const FAST_ONSET_MODEL_PROB = 0.78;
 const FAST_ONSET_VAD_PROB = 0.75;
 const FAST_ONSET_MIN_SNR_DB = 8;
 
@@ -155,21 +155,25 @@ function computeEchoRatio(tokens: readonly string[], agentSpokenText: string): n
   return shared / tokens.length;
 }
 
-function isSideTalkAudio(signal: OverlapSignal, trimmed: string): boolean {
-  if (signal.isSecondarySpeaker === true) return true;
-  if (
-    signal.primarySpeakerScore !== undefined &&
-    signal.primarySpeakerScore < PRIMARY_SPEAKER_MIN
-  ) {
-    return true;
-  }
+function isSideTalkAudio(
+  signal: OverlapSignal,
+  trimmed: string,
+  hasInterruptStarter: boolean
+): boolean {
+  if (SIDE_TALK_PATTERNS.some((re) => re.test(trimmed))) return true;
   if (
     signal.spatialAngleDeg !== undefined &&
     Math.abs(signal.spatialAngleDeg) > OFF_AXIS_ANGLE_DEG
   ) {
     return true;
   }
-  return SIDE_TALK_PATTERNS.some((re) => re.test(trimmed));
+  // v51: Never let a transient double-talk speaker-verifier dip override an explicit
+  // interrupt starter ("wait", "sorry", "hold") or a strong adaptive interrupt (prob >= 0.80).
+  if (hasInterruptStarter || (signal.modelInterruptProb ?? 0) >= 0.8) return false;
+  if (signal.isSecondarySpeaker === true) return true;
+  return (
+    signal.primarySpeakerScore !== undefined && signal.primarySpeakerScore < PRIMARY_SPEAKER_MIN
+  );
 }
 
 function decide(
@@ -242,7 +246,8 @@ export function classifyOverlap(signal: OverlapSignal): OverlapArbiterDecision {
   ) {
     return decide('background_noise', 0.92, 'low_vad_or_snr', signal, tokens.length, echoRatio);
   }
-  if (isSideTalkAudio(signal, trimmed)) {
+  const hasInterruptStarter = tokens.length > 0 && INTERRUPT_STARTERS.has(tokens[0] ?? '');
+  if (isSideTalkAudio(signal, trimmed, hasInterruptStarter)) {
     return decide('side_talk', 0.91, 'off_axis_or_room_aside', signal, tokens.length, echoRatio);
   }
   if (isPureBackchannel(tokens)) {
@@ -251,8 +256,6 @@ export function classifyOverlap(signal: OverlapSignal): OverlapArbiterDecision {
   if (echoRatio >= ECHO_OVERLAP_RATIO) {
     return decide('background_noise', 0.9, 'speakerphone_echo', signal, tokens.length, echoRatio);
   }
-
-  const hasInterruptStarter = tokens.length > 0 && INTERRUPT_STARTERS.has(tokens[0] ?? '');
   if (hasInterruptStarter) {
     return decide(
       'genuine_interrupt',

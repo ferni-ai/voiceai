@@ -3,6 +3,7 @@
  * (LIVEKIT_EOT_V1_1), with audio+semantic fusion and heuristic fallback.
  */
 import { createLogger } from '../../utils/safe-logger.js';
+import { isIncompleteMidThoughtClause } from './mid-thought-clause.js';
 import { scoreLocalConditioned, type EotInput, type MultimodalEotPredictor } from './multimodal-eot.js'; // prettier-ignore
 
 const log = createLogger({ module: 'MultimodalEOT' });
@@ -37,7 +38,8 @@ function fuseAudioAndSemantic(audioProb: number, input: EotInput, weight: number
   const w = clamp01(weight);
   const fused = w * clamp01(audioProb) + (1 - w) * semantic.probability;
   const holdCue = semantic.reason === 'mid_thought_connector' || semantic.reason === 'waveform_continuation_cue'; // prettier-ignore
-  return round3(clamp01(holdCue && audioProb < 0.88 ? Math.min(fused, 0.48) : fused));
+  const audioCeiling = isIncompleteMidThoughtClause(input.callerTranscript) ? 0.96 : 0.88;
+  return round3(clamp01(holdCue && audioProb < audioCeiling ? Math.min(fused, 0.48) : fused));
 }
 
 async function defaultLoadLocalInference(): Promise<LocalEotInferenceModule | null> {

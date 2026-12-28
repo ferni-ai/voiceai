@@ -11,7 +11,7 @@
  */
 
 import { getLogger } from '../../utils/safe-logger.js';
-import { loadBundleById } from '../../personas/bundles/index.js';
+import { loadBundleById } from '../../personas/index.js';
 
 const log = getLogger();
 

@@ -1,5 +1,6 @@
 /**
- * The spoken consent a person gives before their voice is cloned.
+ * The spoken consent a person gives before their voice is cloned, or before Ferni keeps a
+ * voiceprint of them to tell their voice from other voices (#6313).
  *
  * Cartesia clones whatever audio it is sent, so the consent check is ours. The
  * person whose voice it is reads a statement aloud, live, that names them, the
@@ -43,6 +44,10 @@ const CHECK_WORDS: readonly string[] = (
 
 const CHECK_WORD_COUNT = 3;
 
+/** What a voiceprint consent agrees to. The owner approved this wording 2026-12-26 (#6313). */
+const VOICEPRINT_AGREEMENT =
+  'I agree that Ferni may keep a record of how my voice sounds, to tell my voice from other voices';
+
 export interface ConsentStatementInput {
   /** The person whose voice will be cloned, as they'd say their own name. */
   subjectName: string;
@@ -51,6 +56,8 @@ export interface ConsentStatementInput {
    * from who is signed in, never from the names: two people can share a name.
    */
   creatorName: string | null;
+  /** Set for a voiceprint of yourself, not a clone. It takes no creatorName. */
+  purpose?: 'voiceprint';
   /** The day it is read, already formatted for speech ("October 31, 2026"). */
   spokenDate: string;
   /** Random number in [0, 1); injected so tests are repeatable. Defaults to Web Crypto. */
@@ -70,6 +77,8 @@ export interface ConsentStatement {
   subjectName: string;
   /** The creator's name, or null when the twin is the subject's own ("for my own use"). */
   creatorName: string | null;
+  /** 'voiceprint', or left out for a clone: one is never consent to the other. */
+  purpose?: 'voiceprint';
 }
 
 /** Unpredictable check words, so nobody can record them ahead of time. */
@@ -138,7 +147,10 @@ const isName = (name: unknown): boolean => typeof name === 'string' && isSpeakab
  */
 function statementFault(statement: ConsentStatement): string | null {
   if (!hasFreshCheckWords(statement.checkWords)) return 'a statement without fresh check words';
-  const { subjectName, creatorName } = statement;
+  const { subjectName, creatorName, purpose } = statement;
+  if (purpose !== undefined && (purpose !== 'voiceprint' || creatorName !== null)) {
+    return 'a statement for an unknown purpose';
+  }
   if (!isName(subjectName) || (creatorName !== null && !isName(creatorName))) {
     return 'a statement whose names are not names';
   }
@@ -156,11 +168,17 @@ export function buildConsentStatement(input: ConsentStatementInput): ConsentStat
   if (!isSpeakableDate(input.spokenDate)) {
     throw new RangeError('the consent date must be a spoken date, not a sentence');
   }
+  if (input.purpose && creator !== null) {
+    throw new RangeError('a voiceprint consent is only ever for your own voice');
+  }
   const forWhom = creator === null ? 'my own use' : `${creator}'s private use`;
   const checkWords = pickCheckWords(input.random ?? secureRandom);
   const spokenDate = clean(input.spokenDate);
+  const agreement = input.purpose
+    ? VOICEPRINT_AGREEMENT
+    : `I agree that Ferni may make an AI copy of my voice for ${forWhom}`;
   const text =
-    `My name is ${subject}. I agree that Ferni may make an AI copy of my voice for ${forWhom}. ` +
+    `My name is ${subject}. ${agreement}. ` +
     `I can withdraw this consent at any time. Today is ${spokenDate}. ` +
     `My check words are ${checkWords.join(', ')}.`;
   return {
@@ -169,6 +187,7 @@ export function buildConsentStatement(input: ConsentStatementInput): ConsentStat
     spokenDate,
     subjectName: subject,
     creatorName: creator,
+    ...(input.purpose && { purpose: input.purpose }),
   };
 }
 
@@ -190,16 +209,20 @@ function statementParts(statement: ConsentStatement): Part[] {
     words: consentWords(text),
     label,
   });
+  const forCopy = 'I agree that Ferni may make an AI copy of my voice for';
+  const agreement = (): Part[] => {
+    if (statement.purpose) return [words(VOICEPRINT_AGREEMENT, 'the agreement')];
+    if (statement.creatorName === null) return [words(`${forCopy} my own use`, 'the agreement')];
+    return [
+      words(forCopy, 'the agreement'),
+      name(statement.creatorName, 'the name of who it is for'),
+      words('private use', 'the agreement'),
+    ];
+  };
   return [
     words('my name is', 'your name'),
     name(statement.subjectName, 'your name'),
-    words('I agree that Ferni may make an AI copy of my voice for', 'the agreement'),
-    ...(statement.creatorName === null
-      ? [words('my own use', 'the agreement')]
-      : [
-          name(statement.creatorName, 'the name of who it is for'),
-          words('private use', 'the agreement'),
-        ]),
+    ...agreement(),
     words('I can withdraw this consent at any time', 'the agreement'),
     words('today is', 'the date'),
     { kind: 'date', label: 'the date' },

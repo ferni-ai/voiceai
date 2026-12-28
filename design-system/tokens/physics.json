@@ -143,6 +143,18 @@
         "restitution": 0,
         "friction": 1
       }
+    },
+
+    "audioEnvelope": {
+      "_description": "Avatar voice presence driven by the live speech level. One spec for web, iOS and Android: each platform steps these three springs (unit mass) with the same integrator, so the avatar moves alike everywhere. The iOS copy is pinned to this block by AudioEnvelopeSpringTests (FerniDesign).",
+      "scale": { "stiffness": 220, "damping": 26 },
+      "glow": { "stiffness": 140, "damping": 22 },
+      "inhale": { "stiffness": 180, "damping": 24 },
+      "maxScaleDelta": 0.032,
+      "inhaleImpulseVelocity": 0.24,
+      "substepSeconds": 0.008333333333333333,
+      "maxDtSeconds": 0.05,
+      "settleEpsilon": 0.0005
     }
   },
 

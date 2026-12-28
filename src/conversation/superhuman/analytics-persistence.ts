@@ -23,7 +23,7 @@ import {
   type CapabilityUsageEvent,
   type CapabilityEffectivenessEvent,
   type CapabilityStats,
-} from './analytics.js';
+} from './analytics-types.js';
 import { getFirestoreDatabase } from '../../config/environment.js';
 
 const log = createLogger({ module: 'bth-analytics-persistence' });

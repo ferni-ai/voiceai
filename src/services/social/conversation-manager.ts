@@ -15,7 +15,7 @@ import * as turnTakingModule from '../../conversation/turn-taking.js';
 import type { EmotionResult } from '../../intelligence/detectors/emotion.js';
 import * as topicTrackerModule from '../../intelligence/topic-tracker.js';
 import { getBackchannelManager } from '../../speech/backchanneling/index.js';
-import type { TopicWeight } from '../../speech/speech-context.js';
+import type { TopicWeight } from '../../speech/index.js';
 import { getLogger } from '../../utils/safe-logger.js';
 
 function createPerSession<T>(

@@ -96,7 +96,7 @@ export type EventId = Brand<string, 'EventId'>;
  * Organization identifier - for B2B accounts
  * @example 'org_acme_corp'
  */
-export type OrganizationId = Brand<string, 'OrganizationId'>;
+type OrganizationId = Brand<string, 'OrganizationId'>;
 
 /**
  * Stripe customer identifier
@@ -226,26 +226,6 @@ export function isSessionIdLike(value: unknown): value is SessionId {
 // ============================================================================
 
 /**
- * Unsafely cast a string to UserId.
- * Use only at system boundaries (e.g., reading from database).
- * Prefer the factory functions when possible.
- *
- * @example
- * // In a database read function:
- * const userId = unsafeAsUserId(doc.data().userId);
- */
-export function unsafeAsUserId(value: string): UserId {
-  return value as UserId;
-}
-
-/**
- * Unsafely cast a string to SessionId.
- */
-export function unsafeAsSessionId(value: string): SessionId {
-  return value as SessionId;
-}
-
-/**
  * Unsafely cast a string to PersonaId.
  */
 export function unsafeAsPersonaId(value: string): PersonaId {
@@ -260,20 +240,6 @@ export function unsafeAsRoomId(value: string): RoomId {
 }
 
 /**
- * Unsafely cast a string to GoalId.
- */
-export function unsafeAsGoalId(value: string): GoalId {
-  return value as GoalId;
-}
-
-/**
- * Unsafely cast a string to MemoryId.
- */
-export function unsafeAsMemoryId(value: string): MemoryId {
-  return value as MemoryId;
-}
-
-/**
  * Unsafely cast a string to EventId.
  */
 export function unsafeAsEventId(value: string): EventId {
@@ -285,13 +251,6 @@ export function unsafeAsEventId(value: string): EventId {
  */
 export function unsafeAsToolId(value: string): ToolId {
   return value as ToolId;
-}
-
-/**
- * Unsafely cast a string to OrganizationId.
- */
-export function unsafeAsOrganizationId(value: string): OrganizationId {
-  return value as OrganizationId;
 }
 
 /**

@@ -69,8 +69,9 @@ const SHORTEST_REASON = 10;
 const NAMED: Record<string, number> = {
   // Its rows install their own fake GoogleGenAI (vi.doMock), and its afterEach undoes it
   // (vi.doUnmock), which also drops the guard for the rest of the file. Every row there that
-  // imports the package installs its fake first.
-  'src/config/__tests__/gemini-billing-labels.test.ts': 2,
+  // imports the package installs its fake first. Three steps: the shared helper's fake, the
+  // afterEach undo, and the v1beta API-key row's own fake that records the client options.
+  'src/config/__tests__/gemini-billing-labels.test.ts': 3,
   // Builds real @google/genai clients to read the host they would send to; sends nothing.
   'src/config/__tests__/vertex-endpoint.test.ts': 1,
   // The guard's own rows: the opt-out is the thing under test.

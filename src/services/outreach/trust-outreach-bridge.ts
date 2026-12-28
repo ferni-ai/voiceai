@@ -23,40 +23,28 @@ import {
   generateThinkingOfYouMoments,
   generateRandomWarmth,
   markMomentSent,
-  type ThinkingOfYouMoment,
-} from '../trust-systems/thinking-of-you.js';
-
-import {
   getUncelebratedWins,
   generateCelebration,
   getOverdueIntentions,
   getPendingIntentions,
   generateIntentionFollowUp,
+  getUnreflectedGrowth,
+  generateGrowthReflection,
+  detectUnsaidSignals,
+  getAvoidedTopics,
+  getProactiveRememberWhen,
+  checkBoundary,
+  getActiveBoundaries,
+  type ThinkingOfYouMoment,
   type SmallWin,
   type CelebrationOpportunity,
   type PendingIntention,
-} from '../trust-systems/small-wins.js';
-
-import {
-  getUnreflectedGrowth,
-  generateGrowthReflection,
   type GrowthPattern,
   type GrowthReflection,
-} from '../trust-systems/growth-reflection.js';
-
-import {
-  detectUnsaidSignals,
-  getAvoidedTopics,
   type UnsaidSignal,
-} from '../trust-systems/reading-between-lines.js';
-
-import { getProactiveRememberWhen, type SongCallback } from '../trust-systems/our-songs.js';
-
-import {
-  checkBoundary,
-  getActiveBoundaries,
+  type SongCallback,
   type BoundaryCheckResult,
-} from '../trust-systems/boundary-memory.js';
+} from '../trust-systems/index.js';
 
 // Life Rhythm integration
 import { evaluateLifeRhythmOutreach, triggerLifeRhythmOutreach } from './life-rhythm-outreach.js';

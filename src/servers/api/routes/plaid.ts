@@ -6,11 +6,97 @@
 
 import type { IncomingMessage, ServerResponse } from 'http';
 import * as plaidService from '../services/plaid.js';
+import { syncPlaidTransactionsPage, verifyPlaidWebhook } from '../services/plaid-sync.js';
 import { rateLimit, requireAuth } from '../../../api/auth-middleware.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { onBodyEnd } from '../request-failure.js';
 
 const log = createLogger({ module: 'PlaidRoutes' });
+
+async function handlePlaidSync(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
+  if (rateLimit(req, res, { maxRequests: 15, windowMs: 60_000, keyPrefix: 'plaid-sync' }))
+    return true;
+  const auth = await requireAuth(req, res, { strict: true });
+  if (!auth) return true;
+  if (!plaidService.isConfigured()) {
+    res.writeHead(503, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: 'Plaid not configured' }));
+    return true;
+  }
+  const tokenData = await plaidService.getToken(auth.userId);
+  if (!tokenData) {
+    res.writeHead(404, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ linked: false, error: 'Plaid account not linked' }));
+    return true;
+  }
+  let body = '';
+  req.on('data', (chunk: Buffer) => (body += chunk.toString()));
+  return new Promise((resolve) => {
+    onBodyEnd(req, res, resolve, async () => {
+      const parsed = body.trim() ? (JSON.parse(body) as { cursor?: string; count?: number }) : {};
+      const cfg = plaidService.getConfig();
+      const page = await syncPlaidTransactionsPage({
+        baseUrl: cfg.baseUrl,
+        clientId: cfg.clientId,
+        secret: cfg.secret,
+        accessToken: tokenData.access_token,
+        cursor: parsed.cursor,
+        count: parsed.count,
+      });
+      res.writeHead(page.ok ? 200 : 502, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(page));
+      resolve(true);
+    });
+  });
+}
+
+async function handlePlaidWebhook(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
+  if (rateLimit(req, res, { maxRequests: 60, windowMs: 60_000, keyPrefix: 'plaid-webhook' })) {
+    return true;
+  }
+  let body = '';
+  req.on('data', (chunk: Buffer) => (body += chunk.toString()));
+  return new Promise((resolve) => {
+    onBodyEnd(req, res, resolve, async () => {
+      let parsed: Record<string, unknown>;
+      try {
+        parsed = body.trim() ? (JSON.parse(body) as Record<string, unknown>) : {};
+      } catch {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Invalid JSON' }));
+        resolve(true);
+        return;
+      }
+      if (!plaidService.isConfigured()) {
+        res.writeHead(503, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ accepted: false, reason: 'plaid_not_configured' }));
+        resolve(true);
+        return;
+      }
+      const rawHdr = req.headers['plaid-verification'];
+      const hdr = Array.isArray(rawHdr) ? rawHdr[0] : rawHdr;
+      const verdict = await verifyPlaidWebhook({
+        plaidVerificationHeader: hdr,
+        rawBody: body,
+        body: parsed,
+        plaidConfig: plaidService.getConfig(),
+      });
+      if (!verdict.accepted) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ accepted: false, reason: verdict.reason }));
+        resolve(true);
+        return;
+      }
+      log.info(
+        { type: verdict.webhookType, code: verdict.webhookCode, action: verdict.action },
+        'Accepted Plaid passive sync webhook'
+      );
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(verdict));
+      resolve(true);
+    });
+  });
+}
 
 /**
  * Handle Plaid routes
@@ -21,6 +107,8 @@ export async function handlePlaidRoutes(
   pathname: string,
   _parsedUrl: URL
 ): Promise<boolean> {
+  if (pathname === '/plaid/sync' && req.method === 'POST') return handlePlaidSync(req, res);
+  if (pathname === '/plaid/webhook' && req.method === 'POST') return handlePlaidWebhook(req, res);
   // Exchange Plaid public token for access token
   if (pathname === '/plaid/exchange' && req.method === 'POST') {
     // Rate limit: 5 exchanges per minute per IP (financial operation)
@@ -137,21 +225,18 @@ export async function handlePlaidRoutes(
 
   // Check if user has Plaid linked
   if (pathname === '/plaid/status') {
-    if (rateLimit(req, res, { maxRequests: 30, windowMs: 60_000, keyPrefix: 'plaid-status' })) return true;
-    const auth = await requireAuth(req, res, { strict: true }); // bank linking
+    if (rateLimit(req, res, { maxRequests: 30, windowMs: 60_000, keyPrefix: 'plaid-status' }))
+      return true;
+    const auth = await requireAuth(req, res, { strict: true });
     if (!auth) return true;
-
-    const params = new URL(req.url || '', 'http://localhost').searchParams;
-    const user_id = params.get('user_id') || auth.userId;
-
+    const user_id =
+      new URL(req.url || '', 'http://localhost').searchParams.get('user_id') || auth.userId;
     if (user_id !== auth.userId && !auth.isAdmin) {
       res.writeHead(403, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'Forbidden' }));
       return true;
     }
-
     const tokenData = await plaidService.getToken(auth.userId);
-
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(
       JSON.stringify({

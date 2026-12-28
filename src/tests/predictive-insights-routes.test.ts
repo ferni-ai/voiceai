@@ -41,7 +41,8 @@ vi.mock('firebase-admin/firestore', () => ({
   },
 }));
 
-vi.mock('../utils/firebase-admin-app.js', () => ({
+vi.mock('../utils/firebase-admin-app.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   getAdminFirestore: vi.fn(() => ({
     collection: mockCollection,
   })),

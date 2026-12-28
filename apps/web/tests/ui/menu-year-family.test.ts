@@ -90,7 +90,8 @@ describe('This Year Together', () => {
     expect(stats).toContain('3'); // conversations still show
     expect(stats).not.toContain('9');
     expect(document.querySelector('.your-year-modal')?.textContent).not.toMatch(LOCK_WORDS);
-    expect(document.querySelectorAll('.your-year-stat-card')).toHaveLength(2);
+    // Conversations only: the dreams card hides at 0 dreams (your-year-honesty.test.ts)
+    expect(document.querySelectorAll('.your-year-stat-card')).toHaveLength(1);
   });
 
   it('says it could not load the team instead of claiming anyone was unlocked', async () => {

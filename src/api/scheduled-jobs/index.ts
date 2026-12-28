@@ -69,7 +69,9 @@ import { handleDeliverReminders } from './reminder-jobs.js';
 import { handleMemoryValidity } from './memory-validity-job.js';
 import { handlePersonModel } from './person-model-job.js';
 import { handleReplyReportSummaryJob } from '../reply-reports/reply-report-summary.js';
+import { handleMonthlyBecomingLetterJob } from './keepsakes-jobs.js';
 import { handleDailyProgressNoteJob } from './daily-progress-note-job.js';
+import { handlePassiveSyncJob } from './passive-sync-job.js';
 import {
   handleCalendarTriggers,
   handleCalendarBriefing,
@@ -378,8 +380,16 @@ async function dispatchJob(
       await handleReplyReportSummaryJob(res);
       return true;
 
+    case '/api/jobs/monthly-becoming-letter':
+      await handleMonthlyBecomingLetterJob(req, res);
+      return true;
+
     case '/api/jobs/daily-progress-note':
       await handleDailyProgressNoteJob(req, res);
+      return true;
+
+    case '/api/jobs/passive-sync':
+      await handlePassiveSyncJob(req, res);
       return true;
 
     default:

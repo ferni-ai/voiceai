@@ -21,8 +21,10 @@ import { heldSender } from './checkin-replies.js';
 import { isCallHoursGuardOn } from './call-hours-guard.js';
 import { calleeCallHold, callHoursRecipients, holdForCallees } from './call-hours-recipient.js';
 import { placeLiveAgentCall, ringsWithLiveAgent } from './live-agent-call.js';
-import { carryOwnCallMe, heldCall, isOwnCallMe, markedCrisisCallMe } from './held-call.js';
+import { carryOwnCallMe, isOwnCallMe, markedCrisisCallMe } from './held-call.js';
+import { callHold } from './owner-call-quiet.js';
 import { deferredCallRequest, pausedCall } from './outreach-pause.js';
+import * as handoff from './pending-call-handoff.js';
 import { toTwilioSsml } from './twilio-ssml.js';
 import { twilioCallbackUrl } from './webhooks/twilio-callback-url.js';
 
@@ -47,6 +49,7 @@ export interface ProactiveCallRequest {
   voicemailFallback?: boolean; // Leave message if no answer?
   askedFor?: boolean; // they asked for or set it: a pause doesn't stop it (outreach-pause.ts)
   toContact?: boolean; // the callee is someone else the member calls: the callee's calling hours
+  attempts?: number; // dials that already failed (pending-call-handoff.ts)
 }
 
 export interface CallResult {
@@ -85,13 +88,14 @@ export interface ScheduledCall {
   personaId: string;
   reason: string;
   scheduledFor: string;
-  status: 'pending' | 'in_progress' | 'completed' | 'failed' | 'cancelled';
+  status: 'pending' | 'in_progress' | 'completed' | 'failed' | 'cancelled' | 'deferred';
   attempts: number;
   maxAttempts: number;
   createdAt: string;
   lastAttemptAt?: string;
   completedAt?: string;
   outcome?: string;
+  retry?: handoff.RetryOptions; // PENDING_CALLS_VIA_DEFERRED
 }
 
 // ============================================================================
@@ -107,6 +111,7 @@ export interface ScheduledCall {
  * - Conversational rhythm
  */
 export function enhanceSSMLForCall(ssml: string, personaId: string): string {
+  if (handoff.handoffEnabled() && ssml.includes('<voice name="')) return ssml; // a retry's row
   let enhanced = ssml;
 
   // If not already wrapped in <speak>, wrap it
@@ -175,7 +180,8 @@ export async function scheduleProactiveCall(request: ProactiveCallRequest): Prom
     if (emergency) return { success: false, error: `Not calling: ${emergency}` };
     const normalizedPhone = normalizePhoneNumber(phoneNumber);
     if (!normalizedPhone) return { success: false, error: 'Invalid phone number format' };
-    if (await heldCall(request)) return { success: false, error: 'Not calling: held' };
+    const hold = await callHold(request); // MINOR_CARE_SHARED_HOLD, CRISIS_QUIET_HOLDS_OWNER_CALLS
+    if (hold) return { success: false, error: hold };
     if (await pausedCall(request)) return { success: false, error: 'Not calling: outreach paused' };
     // MESSAGING_PIPELINE: the member's own number or one they hold a call grant for, never past an
     // opt-out. A call-hours hold is re-checked when placed (deferred-calls.ts), never stale.
@@ -195,6 +201,8 @@ export async function scheduleProactiveCall(request: ProactiveCallRequest): Prom
     const quiet = !!hours?.quiet;
     if (quiet) log.info({ userId, callId }, 'Call delayed due to quiet hours');
     const scheduledFor = quiet && hours ? hours.until : requestedFor;
+    const later = await handoff.deferLater(request, scheduledFor); // PENDING_CALLS_VIA_DEFERRED
+    if (later) return later;
     const enhancedSSML = enhanceSSMLForCall(ssml, personaId);
 
     const scheduledCall: ScheduledCall = {
@@ -207,32 +215,34 @@ export async function scheduleProactiveCall(request: ProactiveCallRequest): Prom
       reason,
       scheduledFor: scheduledFor.toISOString(),
       status: 'pending',
-      attempts: 0,
+      attempts: handoff.priorAttempts(request),
       maxAttempts: 3,
       createdAt: new Date().toISOString(),
+      retry: handoff.retryOptions(request),
     };
     carryOwnCallMe(request, scheduledCall); // the dial re-check (initiateCall) knows it too
     await saveScheduledCall(scheduledCall);
-
-    // If scheduled for now or past, initiate immediately
-    if (!quiet && scheduledFor.getTime() <= Date.now()) {
-      return await initiateCall(scheduledCall, {
-        maxDuration,
-        enableConversation,
-        voicemailFallback,
-      });
-    }
-
-    log.info(
-      { userId, callId, scheduledFor: scheduledFor.toISOString() },
-      'Proactive call scheduled'
-    );
-
-    return { success: true, callId, status: 'scheduled' };
+    const options = { maxDuration, enableConversation, voicemailFallback };
+    return await dialNowOrLater(scheduledCall, scheduledFor, quiet, options);
   } catch (error) {
     log.error({ error: String(error), userId }, 'Failed to schedule proactive call');
     return { success: false, error: String(error) };
   }
+}
+
+/** A saved call due now (and not held for quiet hours) is dialled now; otherwise it stays scheduled. */
+async function dialNowOrLater(
+  call: ScheduledCall,
+  scheduledFor: Date,
+  quiet: boolean,
+  options: Parameters<typeof initiateCall>[1]
+): Promise<CallResult> {
+  if (!quiet && scheduledFor.getTime() <= Date.now()) return initiateCall(call, options);
+  log.info(
+    { userId: call.userId, callId: call.id, scheduledFor: scheduledFor.toISOString() },
+    'Proactive call scheduled'
+  );
+  return { success: true, callId: call.id, status: 'scheduled' };
 }
 
 /** Initiate an outbound call using Twilio + LiveKit */
@@ -245,9 +255,10 @@ async function initiateCall(
   }
 ): Promise<CallResult> {
   try {
-    if (await heldCall(call)) {
-      await updateCallStatus(call.id, 'cancelled'); // MINOR_CARE_SHARED_HOLD, re-checked at the dial
-      return { success: false, error: 'Not calling: held' };
+    const stop = await callHold(call); // both holds, re-checked at the dial
+    if (stop) {
+      await updateCallStatus(call.id, 'cancelled');
+      return { success: false, error: stop };
     }
     await updateCallStatus(call.id, 'in_progress', { lastAttemptAt: new Date().toISOString() });
     if (await ringsWithLiveAgent(call)) return placeLiveAgentCall(call, updateCallStatus);
@@ -268,10 +279,7 @@ async function initiateCall(
       return { success: false, callId: call.id, error: 'Twilio not configured' };
     }
 
-    // Create Twilio call with TwiML that:
-    // 1. Speaks the SSML message
-    // 2. Optionally waits for response
-    // 3. Handles voicemail detection
+    // TwiML: speak the SSML message, optionally wait for a reply, detect voicemail
     const twilio = await import('twilio');
     const client = twilio.default(twilioSid, twilioToken);
 
@@ -301,18 +309,7 @@ async function initiateCall(
     return { success: true, callId: call.id, status: 'initiated' };
   } catch (error) {
     log.error({ error: String(error), callId: call.id }, 'Failed to initiate call');
-
-    const attempts = call.attempts + 1;
-    if (attempts < call.maxAttempts) {
-      await updateCallStatus(call.id, 'pending', { attempts });
-    } else {
-      await updateCallStatus(call.id, 'failed', {
-        attempts,
-        completedAt: new Date().toISOString(),
-        outcome: 'max_attempts_reached',
-      });
-    }
-
+    await handoff.settleThrownDial(call, updateCallStatus);
     return { success: false, callId: call.id, error: String(error) };
   }
 }
@@ -440,7 +437,7 @@ function normalizePhoneNumber(phone: string): string | null {
 
 export interface CallStatusUpdate {
   CallSid: string;
-  CallStatus: 'queued' | 'ringing' | 'in-progress' | 'completed' | 'busy' | 'failed' | 'no-answer';
+  CallStatus: handoff.TwilioCallStatus;
   CallDuration?: string;
   AnsweredBy?: 'human' | 'machine_start' | 'machine_end_beep' | 'fax' | 'unknown';
 }
@@ -485,17 +482,13 @@ export async function handleCallStatusUpdate(update: CallStatusUpdate): Promise<
         newStatus = 'completed';
         outcome = AnsweredBy === 'human' ? 'answered' : `voicemail_${AnsweredBy}`;
         break;
+      case 'canceled':
       case 'busy':
       case 'no-answer':
       case 'failed':
-        // Check if we should retry
-        if (call.attempts < call.maxAttempts) {
-          newStatus = 'pending';
-          outcome = CallStatus;
-        } else {
-          newStatus = 'failed';
-          outcome = CallStatus;
-        }
+        if (CallStatus === 'canceled' && !handoff.handoffEnabled()) break; // off: left as it was
+        newStatus = handoff.missedCallStatus(call);
+        outcome = CallStatus;
         break;
     }
 
@@ -521,7 +514,8 @@ export async function handleCallStatusUpdate(update: CallStatusUpdate): Promise<
 // (Legacy API surface for existing code)
 // ============================================================================
 
-export type CallStatus = 'pending' | 'in_progress' | 'completed' | 'failed' | 'cancelled';
+export type CallStatus =
+  'pending' | 'in_progress' | 'completed' | 'failed' | 'cancelled' | 'deferred';
 export type { ScheduledCall as OutboundCall };
 
 export interface OutboundCallContext {
