@@ -131,3 +131,18 @@ describe('status helpers', () => {
     expect(docs.get(SID)?.status).toBe('failed');
   });
 });
+
+describe('sms_receipts retention', () => {
+  it('Firestore deletes receipts on expireAt (TTL field override)', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const file = join(__dirname, '..', '..', '..', '..', '..', 'firestore.indexes.json');
+    const { fieldOverrides } = JSON.parse(readFileSync(file, 'utf8')) as {
+      fieldOverrides: Array<{ collectionGroup: string; fieldPath: string; ttl?: boolean }>;
+    };
+    const ttl = fieldOverrides.filter(
+      (o) => o.collectionGroup === 'sms_receipts' && o.fieldPath === 'expireAt'
+    );
+    expect(ttl).toEqual([expect.objectContaining({ ttl: true })]);
+  });
+});
