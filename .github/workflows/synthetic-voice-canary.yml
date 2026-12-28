@@ -2,7 +2,8 @@ name: Synthetic Voice Canary
 
 # 24/7 real-audio-in -> real-audio-out synthetic voice canary (Wave S3 / PR S3.2).
 # Runs every 15 minutes against ferni-dev and every 30 minutes against ferni-prod,
-# gated off until repo variable SYNTHETIC_VOICE_CANARY == 'on'.
+# gated off until repo variable SYNTHETIC_VOICE_CANARY == 'on' (dev schedule). The prod
+# schedule also needs SYNTHETIC_VOICE_CANARY_PROD == 'on', so dev can run alone first.
 # Streams zero-PII results to BigQuery ferni_events.canary_probe_runs, optionally
 # exports Cloud Monitoring gauges when CANARY_METRICS_EXPORT == 'on', and escalates
 # via opsAlert structured error logs + Slack on 2 consecutive failures (or 1 hard
@@ -49,6 +50,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           SCHEDULE_CRON: ${{ github.event.schedule }}
           DISPATCH_TARGET: ${{ inputs.target_env || 'dev' }}
+          PROD_SCHEDULE: ${{ vars.SYNTHETIC_VOICE_CANARY_PROD || 'off' }}
         run: |
           DEV_OBJ='{"env":"dev","agent_name":"voice-agent-lkcloud","livekit_url":"wss://dev-8sm1ba0z.livekit.cloud"}'
           PROD_OBJ='{"env":"prod","agent_name":"voice-agent","livekit_url":"wss://test-rvg91u1z.livekit.cloud"}'
@@ -60,6 +62,11 @@ jobs:
               *)    echo "Unsupported target_env" >&2; exit 1 ;;
             esac
           elif [ "$SCHEDULE_CRON" = "*/30 * * * *" ]; then
+            if [ "$PROD_SCHEDULE" != "on" ]; then
+              echo "Prod schedule off (SYNTHETIC_VOICE_CANARY_PROD != on)"
+              echo "has_targets=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
             MATRIX="{\"include\":[$PROD_OBJ]}"
           else
             MATRIX="{\"include\":[$DEV_OBJ]}"
