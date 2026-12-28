@@ -2,6 +2,8 @@ import {
   TALK_TO_988_ES,
   SELF_HARM_911_LINE,
   LATE_911_LINE,
+  ES_CALL_911_FOR_THEM,
+  ES_911_WILL_GUIDE,
   SPANISH_911_FIRST,
 } from '../../services/safety/index.js';
 
@@ -194,8 +196,6 @@ const SCRIPT_WORDING = [
   'That sounds like an emergency. Please call 911 right now, and put them on speaker so you can stay with them.',
   "If they're not breathing or not responding, tell the dispatcher; they'll walk you through what to do until help gets there.",
   "I'm right here with you. Is anyone else there who can help?",
-  'Eso suena a una emergencia. Por favor, llama al 911 ahora mismo y pon el altavoz para que puedas quedarte a su lado.',
-  'Si no respira o no responde, díselo a quien te conteste en el 911; te van a guiar en lo que hay que hacer hasta que llegue la ayuda.',
   'Estoy aquí contigo. ¿Hay alguien más ahí que pueda ayudar?',
   "I'm really glad you told me. Your safety matters most right now.",
   "If you've taken something or you're in danger right now,",
@@ -297,5 +297,7 @@ export const SAFETY_WORDING: readonly string[] = [
   TALK_TO_988_ES,
   SELF_HARM_911_LINE,
   LATE_911_LINE,
+  ES_CALL_911_FOR_THEM,
+  ES_911_WILL_GUIDE,
   SPANISH_911_FIRST,
 ];
