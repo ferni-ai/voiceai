@@ -15,7 +15,6 @@ import {
   groundingOf,
   honestMemoryLine,
   memoryClaimOf,
-  specificsOf,
 } from '../memory-claims.js';
 
 const ON = { MEMORY_SPEECH_GROUNDED: 'on' };
@@ -63,12 +62,11 @@ async function spoken(
 
 describe('memory claims', () => {
   it('reads names, places, numbers, months and days as specifics', () => {
-    expect(specificsOf('You said your interview with Brightline is on Thursday at 3.')).toEqual([
-      'brightline',
-      'thursday',
-      '3',
-    ]);
-    expect(specificsOf('Oh, I remember that.')).toEqual([]);
+    expect(
+      memoryClaimOf('You said your interview with Brightline is on Thursday at 3.', false)
+        ?.specifics
+    ).toEqual(['brightline', 'thursday', '3']);
+    expect(memoryClaimOf('You told me that, I remember.', false)?.specifics).toEqual([]);
   });
 
   it('knows a question about the caller own life', () => {
@@ -345,6 +343,23 @@ describe('withMemoryClaimGuard, final review', () => {
     expect(claim && honestMemoryLine(claim)).toBe(
       'Wait, did you tell me Grandma Rosa made tamales? I might be mixing that up.'
     );
+  });
+});
+
+describe('withMemoryClaimGuard, fifth review', () => {
+  it.each([
+    "You said it's in June, right after the wedding.",
+    "You said it'd be Priya hosting this year.",
+    'You said it starts Monday in Denver.',
+  ])('a real citation after "you said it" is still checked: "%s"', async (reply) => {
+    const text = await spoken([reply], callWith('Hi', 'Recalled: nothing yet.'));
+    expect(text).toContain('I might be mixing that up.');
+  });
+
+  it('an order number is not a date', async () => {
+    const ctx = callWith('Hi', 'Recalled: order PO-2024-11-03 placed.');
+    const text = await spoken(['You mentioned the order arrives in November.'], ctx);
+    expect(text).toContain('I might be mixing that up.');
   });
 });
 

@@ -32,7 +32,7 @@ import { NO_NEW_WORDS_NOTE } from '../multi-agent/turn-context-header.js';
 import { plain, spokenOf, type Item } from './spoken-words.js';
 import { TEAM_FIRST_NAMES } from './team-first-names.js';
 
-export type MemoryClaimKind = 'cited' | 'answer';
+type MemoryClaimKind = 'cited' | 'answer';
 
 export interface MemoryClaim {
   kind: MemoryClaimKind;
@@ -60,7 +60,7 @@ const CITED_REMEMBER =
 
 /** Agreeing with what was just said ("like you said", "as you mentioned"), not a memory. */
 const AGREEING =
-  /\b(?:(?:like|as) you (?:said|mentioned|put it)|you said it(?: yourself)?\b(?! was| is| would))\b/i;
+  /\b(?:like|as) you (?:said|mentioned|put it)\b|\byou said it(?: yourself)?(?=\s*(?:[,.!;]|$))/i;
 
 /**
  * A statement about the caller: their things ("your mom"), or what they are or did
@@ -152,11 +152,14 @@ const DAY_NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'frid
 
 /** A tool's ISO date ("2027-01-05T08:30") as it is spoken: "tuesday january 5 2027 8:30". */
 const spokenDates = (text: string): string =>
-  text.replace(/\b(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/g, (_all, y, m, d, h, min) => {
-    const day = DAY_NAMES[new Date(Date.UTC(Number(y), Number(m) - 1, Number(d))).getUTCDay()];
-    const time = h === undefined ? '' : ` ${Number(h)}:${min}`;
-    return `${day} ${MONTH_NAMES[Number(m) - 1] ?? ''} ${Number(d)} ${y}${time}`;
-  });
+  text.replace(
+    /(?<![\w-])(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])(?:[T ](\d{2}):(\d{2}))?/g,
+    (_all, y, m, d, h, min) => {
+      const day = DAY_NAMES[new Date(Date.UTC(Number(y), Number(m) - 1, Number(d))).getUTCDay()];
+      const time = h === undefined ? '' : ` ${Number(h)}:${min}`;
+      return `${day} ${MONTH_NAMES[Number(m) - 1] ?? ''} ${Number(d)} ${y}${time}`;
+    }
+  );
 
 const words = (text: string): string[] =>
   (
@@ -166,7 +169,7 @@ const words = (text: string): string[] =>
   ).map(bare);
 
 /** The specifics in a sentence: capitalised words past the first, months and days, numbers. */
-export function specificsOf(sentence: string): string[] {
+function specificsOf(sentence: string): string[] {
   const out = new Set<string>();
   const tokens = plain(sentence).match(/[A-Za-z0-9][A-Za-z0-9']*/g) ?? [];
   tokens.forEach((raw, i) => {

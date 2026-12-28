@@ -33,15 +33,14 @@ import {
   lastAskOf,
   memoryClaimOf,
   type Grounding,
-  type MemoryClaim,
 } from './memory-claims.js';
 import { contentOf, hasToolCall, type ReplyChunk as Chunk } from './reply-chunks.js';
 
 const log = createLogger({ module: 'MemoryClaimGuard' });
 
-export type MemoryClaimMode = 'off' | 'shadow' | 'on';
+type MemoryClaimMode = 'off' | 'shadow' | 'on';
 
-export function memoryClaimGuardMode(env: Env = process.env): MemoryClaimMode {
+function memoryClaimGuardMode(env: Env = process.env): MemoryClaimMode {
   return flagModeOf('MEMORY_SPEECH_GROUNDED', env);
 }
 
@@ -56,16 +55,6 @@ function sentenceEnd(text: string): number {
   return m?.index === undefined ? 0 : m.index + m[0].length;
 }
 
-/** The claim in a sentence that the record doesn't hold, if any. */
-export function ungroundedClaim(
-  sentence: string,
-  selfAsk: boolean,
-  grounding: Grounding
-): MemoryClaim | undefined {
-  const claim = memoryClaimOf(sentence, selfAsk);
-  return claim && !claimGrounded(claim, grounding) ? claim : undefined;
-}
-
 interface Judge {
   /** What goes out for this sentence (on mode), and whether the reply ends here. */
   judge: (sentence: string) => { text: string; cut: boolean };
@@ -78,9 +67,9 @@ function judgeFor(chatCtx: { items: readonly unknown[] }, hold: boolean, persona
   let last = ''; // the last sentence out, so the honest line is spaced from it
   return {
     judge(sentence) {
-      const bad = memoryClaimOf(sentence, selfAsk)
-        ? ungroundedClaim(sentence, selfAsk, (grounding ??= groundingOf(chatCtx)))
-        : undefined;
+      const claim = memoryClaimOf(sentence, selfAsk);
+      const bad =
+        claim && !claimGrounded(claim, (grounding ??= groundingOf(chatCtx))) ? claim : undefined;
       if (!bad) {
         last = sentence;
         return { text: hold ? sentence : '', cut: false };
