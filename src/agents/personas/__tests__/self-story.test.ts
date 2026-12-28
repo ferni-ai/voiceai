@@ -63,6 +63,8 @@ const HIS_STORIES = [
   "Years ago I'd loved that diner.",
   "Years ago I'd been sick for a month.",
   "Last winter we'd been snowed in for days.",
+  // "Since" right before the marker is what the check reads: here "that" sits between them.
+  'Ever since that one time I got lost in Osaka, I carry a map.',
 ];
 
 /** Lines that are not his stories with the flag on. */
@@ -129,6 +131,8 @@ const NOT_HIS = [
   'I was worried about you since last winter.',
   "I'd been nervous about you ever since one time you fell.",
   "I'd been a fan of yours since years ago.",
+  // A known cost of the check: a real story told with "ever since one time" no longer counts.
+  'Ever since one time I got lost in Osaka, I carry a map.',
 ];
 
 describe('with SELF_STORY_PAST_NARRATION on', () => {
@@ -168,7 +172,7 @@ const MAIN_SELF_STORY =
 describe("flag off is main's SELF_STORY", () => {
   it('reads every line above exactly as main did', () => {
     const PROBE_LINES = [...HIS_STORIES, ...NOT_HIS];
-    expect(PROBE_LINES).toHaveLength(106);
+    expect(PROBE_LINES).toHaveLength(108);
     for (const env of [{}, { SELF_STORY_PAST_NARRATION: 'off' }]) {
       const got = PROBE_LINES.map((line) => tellsOwnStory(line, env));
       expect(got).toEqual(PROBE_LINES.map((line) => MAIN_SELF_STORY.test(line)));
