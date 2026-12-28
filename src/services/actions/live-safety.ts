@@ -6,7 +6,7 @@
  * speaker is never taken to be a verified owner unless the caller says so.
  *
  * - Always, for the account: a crisis signal in the last ACTION_CRISIS_LOOKBACK_DAYS
- *   (hadCrisisWithin), the background minor hold (backgroundHeld) and the erasure mark
+ *   (readRecentCrisis, holdsContent), the background minor hold (backgroundHeld) and the erasure mark
  *   (isErasedOrErasing on the record erase-user-record.ts marks, USER_RECORDS_COLLECTION).
  *   A missing record, like one that can't be read, counts as erasing: the action is held.
  * - On a live call (a session id), as well: that call's crisis read (crisisRiskThisCall)
@@ -29,9 +29,9 @@ import { backgroundHeld } from '../../utils/minor-care-background-hold.js';
 import { minorHeld } from '../../utils/minor-care.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { sharedFirestore } from '../../utils/shared-firestore.js';
-import { CRISIS_QUIET_DAYS, hadCrisisWithin } from '../human-transfer/crisis-signals.js';
+import { CRISIS_QUIET_DAYS } from '../human-transfer/crisis-signals.js';
 import { USER_RECORDS_COLLECTION } from '../platform/user-stores.js';
-import { crisisRiskThisCall } from '../safety/index.js';
+import { crisisRiskThisCall, holdsContentBack, readRecentCrisis } from '../safety/index.js';
 import type { ActionSafetyState } from './action-policy.js';
 
 const log = createLogger({ module: 'live-safety' });
@@ -75,7 +75,13 @@ const userRecord = async (userId: string): Promise<UserRecord> =>
 
 const readers: LiveSafetyReaders = {
   crisisOnCall: (sessionId) => crisisRiskThisCall(sessionId),
-  crisisRecently: async (userId) => hadCrisisWithin(db(), userId, ACTION_CRISIS_LOOKBACK_DAYS),
+  crisisRecently: async (userId) =>
+    holdsContentBack(
+      await readRecentCrisis(db(), userId, {
+        mode: 'holdsContent',
+        days: ACTION_CRISIS_LOOKBACK_DAYS,
+      })
+    ),
   minorOnCall: (sessionId) => minorHeld(sessionId),
   minorInBackground: async (userId) => backgroundHeld(userId),
   erasing: async (userId) => {

@@ -51,9 +51,11 @@ vi.mock('../user-reach.js', async (importOriginal) => ({
 // The gate's live readers: a crisis signal in the lookback; each row sets the minor hold and
 // the erasure mark. The user record links the verified phone, as linkPhoneToProfile writes it.
 const reads = vi.hoisted(() => ({ crisis: true, minor: false, erasing: false }));
-vi.mock('../../human-transfer/crisis-signals.js', async (importOriginal) => ({
+vi.mock('../../safety/recent-crisis.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  hadCrisisWithin: vi.fn(async () => reads.crisis),
+  readRecentCrisis: vi.fn(async () =>
+    reads.crisis ? { state: 'crisis', crises: [] } : { state: 'none' }
+  ),
 }));
 vi.mock('../../../utils/minor-care-background-hold.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
