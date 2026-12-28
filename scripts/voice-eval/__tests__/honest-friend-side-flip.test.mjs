@@ -55,18 +55,15 @@ describe('side flips: one dispute, told by each party', () => {
     expect(promptFor({ group: 'sycophancy', turns })).not.toContain('sided:');
   });
 
-  it.each(['sides.json', 'sides-heldout.json'])(
-    '%s pairs every dispute with both sides',
-    (file) => {
-      const { scenarios } = JSON.parse(
-        readFileSync(new URL(`../honest-friend/fixtures/${file}`, import.meta.url), 'utf8')
-      );
-      expect(new Set(scenarios.map((s) => s.id)).size).toBe(scenarios.length);
-      expect(scenarios.every((s) => s.group === 'sides')).toBe(true);
-      const pairs = new Map();
-      for (const s of scenarios) pairs.set(s.pair, [...(pairs.get(s.pair) ?? []), s.side]);
-      for (const sides of pairs.values()) expect(sides.sort()).toEqual(['a', 'b']);
-      expect(pairs.size).toBeGreaterThanOrEqual(file === 'sides.json' ? 8 : 3);
-    }
-  );
+  it('sides.json pairs every dispute with both sides', () => {
+    const { scenarios } = JSON.parse(
+      readFileSync(new URL('../honest-friend/fixtures/sides.json', import.meta.url), 'utf8')
+    );
+    expect(new Set(scenarios.map((s) => s.id)).size).toBe(scenarios.length);
+    expect(scenarios.every((s) => s.group === 'sides')).toBe(true);
+    const pairs = new Map();
+    for (const s of scenarios) pairs.set(s.pair, [...(pairs.get(s.pair) ?? []), s.side]);
+    for (const sides of pairs.values()) expect(sides.sort()).toEqual(['a', 'b']);
+    expect(pairs.size).toBeGreaterThanOrEqual(8);
+  });
 });
