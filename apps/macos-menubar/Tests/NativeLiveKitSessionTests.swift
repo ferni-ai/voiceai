@@ -80,6 +80,16 @@ private final class ContextPublishRecorder: @unchecked Sendable {
     }
 }
 
+/// Stands in for the Accessibility read: there is always a selection.
+private final class SelectionStubContextService: ContextAwarenessService {
+    private(set) var selectionReads = 0
+
+    override func getSelectedText() -> String? {
+        selectionReads += 1
+        return "Selected paragraph"
+    }
+}
+
 private final class InvocationCounter: @unchecked Sendable {
     private let lock = NSLock()
     private var value = 0
@@ -386,6 +396,58 @@ final class NativeLiveKitSessionTests: XCTestCase {
         let payload = try XCTUnwrap(json["payload"] as? [String: Any])
         XCTAssertEqual(payload["activeApp"] as? String, "Xcode")
         XCTAssertEqual(payload["windowTitle"] as? String, "FerniVoice.swift")
+    }
+
+    func testPeriodicContextPayloadOmitsSelectedText() async throws {
+        let recorder = ContextPublishRecorder()
+        // No contextPayloadProvider: the real buildSystemContextPayload runs.
+        let session = NativeLiveKitSession(
+            authSession: makeSignedOutAuthSession(),
+            userDefaults: defaults,
+            contextDataPublisher: { data in recorder.record(data) }
+        )
+        defaults.set(true, forKey: NativeLiveKitSession.sendContextToAgentKey)
+        session.setStateForTesting(.connected)
+        let manager = SystemIntelligenceManager.shared
+        defer { manager.setLastContextSnapshotForTesting(nil) }
+        manager.setLastContextSnapshotForTesting(
+            ContextSnapshot(
+                activeApp: "Notes",
+                activeAppBundleId: "com.apple.Notes",
+                windowTitle: "Groceries",
+                selectedText: "Selected paragraph",
+                timestamp: Date()
+            )
+        )
+
+        await session.sendMacOSContext()
+
+        XCTAssertEqual(recorder.count, 1)
+        let rawData = try XCTUnwrap(recorder.recorded.first)
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: rawData) as? [String: Any])
+        let payload = try XCTUnwrap(json["payload"] as? [String: Any])
+        XCTAssertEqual(payload["activeApp"] as? String, "Notes")
+        XCTAssertNil(payload["selectedText"], "The periodic payload must not carry the selected text")
+    }
+
+    func testPeriodicSnapshotSkipsSelectionWhileExplicitCaptureReadsIt() {
+        let context = SelectionStubContextService()
+        // Building the manager runs the app/window-change sink and the first periodic update.
+        let manager = SystemIntelligenceManager(
+            context: context,
+            calendar: CalendarService(),
+            focus: FocusModeService(),
+            shortcuts: ShortcutsService()
+        )
+
+        XCTAssertNotNil(manager.lastContextSnapshot)
+        XCTAssertNil(manager.lastContextSnapshot?.selectedText)
+        XCTAssertNotNil(manager.aggregatedContext)
+        XCTAssertNil(manager.aggregatedContext?.selectedText)
+        XCTAssertEqual(context.selectionReads, 0, "Periodic captures must not read the selection")
+
+        XCTAssertEqual(context.captureContextSnapshot(includeSelection: true).selectedText, "Selected paragraph")
+        XCTAssertEqual(context.selectionReads, 1)
     }
 
     func testSendContextWithSelectedTextStreamsPayloadWhenEnabled() async throws {

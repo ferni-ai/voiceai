@@ -57,12 +57,14 @@ const lifeContext = {
 vi.mock('../../../services/communication/life-context-broadcast.js', () => lifeContext);
 vi.mock('../../../intelligence/triggers/index.js', () => ({ generateSynthesisTriggers: () => [] }));
 
+const broadcastMock = {
+  subscribe: vi.fn(() => () => undefined),
+  triggerScan: vi.fn(async (uid: string) => [{ id: `insight-of-${uid}` }]),
+  markKnown: vi.fn(),
+  shutdown: vi.fn(),
+};
 const insights = {
-  insightsBroadcast: {
-    subscribe: vi.fn(() => () => undefined),
-    triggerScan: vi.fn(async (uid: string) => [{ id: `insight-of-${uid}` }]),
-    shutdown: vi.fn(),
-  },
+  getInsightsBroadcast: () => broadcastMock,
   startInsightMonitoring: vi.fn(),
   stopInsightMonitoring: vi.fn(),
 };
@@ -213,7 +215,7 @@ describe('/ws/insights', () => {
 
   it('refuses the upgrade with 401 without a token', async () => {
     expect((await connect('/ws/insights?userId=user-B')).status).toBe(401);
-    expect(insights.insightsBroadcast.triggerScan).not.toHaveBeenCalled();
+    expect(broadcastMock.triggerScan).not.toHaveBeenCalled();
   });
 
   it('scans and subscribes the verified user only', async () => {
@@ -223,9 +225,10 @@ describe('/ws/insights', () => {
     await waitFor(messages, (m) => m.type === 'scan_result');
     await waitFor(messages, (m) => m.type === 'initial_state');
 
-    expect(insights.insightsBroadcast.triggerScan.mock.calls).toEqual([['user-A']]);
+    expect(broadcastMock.triggerScan.mock.calls).toEqual([['user-A']]);
     expect(teamStatus.generateTeamStatus.mock.calls.map((c) => c[0])).toEqual(['user-A', 'user-A']);
     expect(insights.startInsightMonitoring.mock.calls).toEqual([['user-A']]);
+    expect(broadcastMock.markKnown.mock.calls).toEqual([['user-A', ['insight-of-user-A']]]);
   });
 });
 

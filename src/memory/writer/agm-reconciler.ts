@@ -15,7 +15,8 @@ import {
   shouldContestConflict,
   type BeliefPosterior,
 } from '../domain/belief.js';
-import type { DoubtMemDecision } from '../domain/provenance.js';
+import { flagOn } from '../../config/env-flag.js';
+import type { DoubtMemDecision, ProvenanceSpan } from '../domain/provenance.js';
 import {
   isSingleValued,
   valueKey,
@@ -31,6 +32,37 @@ import {
   type AgmAssertInput,
   type AgmTransition,
 } from './agm-helpers.js';
+
+const isEvidenceFrom = (span: ProvenanceSpan, speaker: ProvenanceSpan['speaker']): boolean =>
+  span.kind === 'evidence' && span.speaker === speaker;
+
+/**
+ * ONE_STORE_FIDELITY: the caller's own words for a value held as inferred make it theirs
+ * ("you said"); never the reverse. Empty when nothing changes.
+ */
+function callersWordsOver(
+  held: OntologyClaim,
+  span: ProvenanceSpan
+): Partial<Pick<OntologyClaim, 'provenance' | 'provenanceSpan'>> {
+  const theirs = held.provenance === 'inferred' && isEvidenceFrom(span, 'caller');
+  return theirs && flagOn('ONE_STORE_FIDELITY')
+    ? { provenance: 'user_said', provenanceSpan: span }
+    : {};
+}
+
+/** A stored claim proposed again under its own key (a repeated backfill): only its words can change. */
+export function computeOwnRepeat(
+  held: OntologyClaim,
+  value: string,
+  span: ProvenanceSpan,
+  gate: Pick<AgmAssertInput['gate'], 'decision'>
+): { writes: readonly OntologyClaim[]; fact: OntologyClaim } {
+  const same = isCurrent(held) && valueKey(held.value) === valueKey(value);
+  const change = same && gate.decision === 'allow' ? callersWordsOver(held, span) : {};
+  if (change.provenance === undefined) return { writes: [], fact: held };
+  const fact = { ...held, ...change };
+  return { writes: [fact], fact };
+}
 
 function buildDupTransition(
   same: OntologyClaim,
@@ -66,6 +98,7 @@ function buildDupTransition(
       input.gate.confirmationState === 'confirmed_by_caller'
         ? 'confirmed_by_caller'
         : same.confirmationState,
+    ...callersWordsOver(same, input.span),
   };
   return { writes: [updated], op: 'noop', agmOp: 'DUP', fact: updated, duplicate: false };
 }
@@ -187,18 +220,26 @@ function buildSinglePeerTransition(
 }
 
 /** Pure AGM EXP / DUP / REV / quarantine / contest transition for an incoming claim. */
+/** ONE_STORE_FIDELITY: when a claim with no validFrom started holding (when it was learned). */
+const claimStart = (): ((c: OntologyClaim) => string | null) | undefined =>
+  flagOn('ONE_STORE_FIDELITY') ? (c) => c.validFrom ?? c.learnedAt : undefined;
+
+/** By the clock: `now` on an input is when the fact was learned, which is before it ended. */
+const hasEnded = (validTo: string | null | undefined): validTo is string =>
+  typeof validTo === 'string' && Date.parse(validTo) <= Date.now();
+
 export function computeAgmAssert(input: AgmAssertInput): AgmTransition {
   const { span, gate, now, peers } = input;
   const key = valueKey(input.value);
   const isDirectEvidence =
-    span.kind === 'evidence' && (span.speaker === 'caller' || span.speaker === 'external_source');
+    isEvidenceFrom(span, 'caller') || isEvidenceFrom(span, 'external_source');
   const incomingBelief = initialBelief({
     kind: span.kind,
     speaker: span.speaker,
     confidence: input.confidence,
     confirmed: gate.confirmationState === 'confirmed_by_caller',
   });
-  const storedProvenance = span.speaker === 'caller' && isDirectEvidence ? 'user_said' : 'inferred';
+  const storedProvenance = isEvidenceFrom(span, 'caller') ? 'user_said' : 'inferred';
   const scope = unique([
     ...input.scope,
     ...(gate.decision === 'quarantine' ? gate.extraScope : []),
@@ -242,8 +283,21 @@ export function computeAgmAssert(input: AgmAssertInput): AgmTransition {
     derivedFromIds,
   });
 
+  // ONE_STORE_FIDELITY: a fact that had already ended when it arrives (a backfilled old job) is
+  // history: it is kept as it was and never retires what is true now
+  if (flagOn('ONE_STORE_FIDELITY') && hasEnded(input.validTo)) {
+    const past: OntologyClaim = {
+      ...baseClaim,
+      retiredAt: input.validTo,
+      epistemicState: 'superseded',
+    };
+    return { writes: [past], op: 'history', agmOp: 'EXP', fact: past, duplicate: false };
+  }
+
   if (isSingleValued(input.attribute) && input.validFrom !== null) {
-    const late = lateInsertV2(peers, current, baseClaim, input.validFrom, now);
+    // ONE_STORE_FIDELITY: a claim with no validFrom started when it was learned, so an
+    // older fact arriving late (a backfill) is history and never retires a newer one
+    const late = lateInsertV2(peers, current, baseClaim, input.validFrom, now, claimStart());
     if (late) {
       return {
         writes: [...promotedQuarantined, ...late],

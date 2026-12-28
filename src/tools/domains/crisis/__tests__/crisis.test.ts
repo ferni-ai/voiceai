@@ -150,7 +150,7 @@ describe('Crisis Domain Tools', () => {
 
       expect(result).toBeDefined();
       expect(typeof result).toBe('string');
-      expect(result).toContain('988');
+      expect(result).toContain('Call or text 988');
       expect(result).toContain('Lifeline');
     });
 
@@ -163,8 +163,8 @@ describe('Crisis Domain Tools', () => {
         urgency: 'soon',
       });
 
-      expect(result).toContain('988');
-      expect(result).toContain('NAMI');
+      expect(result).toContain('Call or text 988');
+      expect(result).toContain('1-800-950-NAMI (6264)');
     });
 
     it('should return resources for domestic-violence crisis', async () => {
@@ -385,7 +385,7 @@ describe('Crisis Domain Tools', () => {
       });
 
       // Should always contain crisis numbers
-      expect(result).toContain('988');
+      expect(result).toContain('Call or text 988');
     });
 
     it('guideGroundingExercise says its exact fallback when the exercise throws', async () => {

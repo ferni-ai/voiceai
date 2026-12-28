@@ -8,11 +8,7 @@
  */
 
 export {
-  REPORT_LINE_MAX,
   REPORT_SOURCES,
-  channelOrder,
-  reportKey,
-  reportLine,
   type OwnerReport,
   type ReportChannel,
   type ReportSource,
@@ -20,3 +16,7 @@ export {
 } from './owner-report.js';
 export type { OwnerReportStore, ReportSenders } from './ports.js';
 export { reportDone, type ReportResult } from './report-done.js';
+export { reportToOwner, useOwnerReporter } from './reporter.js';
+export { buildFinishedWorkReport } from './finished-work.js';
+export { deliverDailyProgressNote } from './daily-note.js';
+export { summarizeOwnerReportsForOnIt } from './on-it-summary.js';

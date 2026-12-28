@@ -28,7 +28,10 @@ permissions:
 jobs:
   lead-verified:
     name: Lead Verified
-    if: github.event_name != 'issue_comment' || github.event.issue.pull_request
+    # A comment run only reports: it never sets the PR's check (post-lead-verify.sh
+    # re-runs the PR's own run instead). So it runs only for a comment that names
+    # RESULT_verifier, not for every comment on every PR.
+    if: github.event_name != 'issue_comment' || (github.event.issue.pull_request && contains(github.event.comment.body, 'RESULT_verifier'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

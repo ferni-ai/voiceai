@@ -13,7 +13,7 @@
  */
 
 import { createPublicKey, verify as cryptoVerify, type JsonWebKey } from 'node:crypto';
-import { getApps, initializeApp } from 'firebase-admin/app';
+import { getApp, getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import { createLogger } from './logger.js';
@@ -263,8 +263,13 @@ let defaultConfig: WorkerConfig | null = null;
 function getDefaultWorkerConfig(env: Record<string, string | undefined>): WorkerConfig {
   if (!defaultConfig) {
     const projectId = env.GCP_PROJECT_ID || 'johnb-2025';
-    if (!getApps().length) initializeApp({ projectId });
-    defaultConfig = { db: getFirestore(), projectId, dryRun: env.DRY_RUN === 'true' };
+    const firebaseApp = getApps().length ? getApp() : initializeApp({ projectId });
+    const databaseId = env.FIRESTORE_DATABASE;
+    const db =
+      databaseId && databaseId !== '(default)'
+        ? getFirestore(firebaseApp, databaseId)
+        : getFirestore(firebaseApp);
+    defaultConfig = { db, projectId, dryRun: env.DRY_RUN === 'true' };
   }
   return defaultConfig;
 }
@@ -365,7 +370,7 @@ export function createApp(deps: AsyncServerDependencies = {}): Express {
               getUserProfiles: async () => {
                 const snapshot = await config.db
                   .collection('bogle_users')
-                  .where('subscriptionTier', 'in', ['free', 'pro', 'team'])
+                  .where('subscription.tier', 'in', ['free', 'friend', 'partner'])
                   .limit(1000)
                   .get();
                 return snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));

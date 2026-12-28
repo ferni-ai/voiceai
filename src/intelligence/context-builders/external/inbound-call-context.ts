@@ -16,7 +16,6 @@
  */
 
 import {
-  registerContextBuilder,
   createStandardInjection,
   type ContextBuilder,
   type ContextBuilderInput,
@@ -412,5 +411,3 @@ function maskPhone(phone: string): string {
 // ============================================================================
 // REGISTER
 // ============================================================================
-
-registerContextBuilder(inboundCallContextBuilder);

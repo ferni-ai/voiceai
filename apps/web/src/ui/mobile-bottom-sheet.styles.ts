@@ -34,9 +34,10 @@ export const STYLES = `
   transition: transform 0.35s cubic-bezier(0.32, 0.72, 0, 1);
   z-index: var(--z-modal);
   max-height: 70vh;
+  max-height: min(70dvh, calc(var(--vvh, 100dvh) - 48px));
   overflow: hidden;
   box-shadow: var(--shadow-lg, 0 -4px 32px rgba(0, 0, 0, 0.3));
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--keyboard-inset, 0px));
 }
 
 .mobile-bottom-sheet.open {

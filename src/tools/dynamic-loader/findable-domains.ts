@@ -27,22 +27,30 @@ export function isFindableDomain(domain: string | undefined): boolean {
 }
 
 /**
- * Tools that text, call or email someone: only the caller's own words load
- * them (topic loader), so injected web text can't. callOnBehalf is core.
+ * Tools that text, call, email or pass a message to someone: only the caller's
+ * own words load them (topic loader), so injected web text can't. callOnBehalf
+ * is core. The family tools deliver to, or start calls with, a family member;
+ * the family domain stays findable for its read-only tools.
  */
 export const NEVER_PIN_TOOLS: readonly string[] = [
   'approveMessage',
   'callAndConverse',
+  'createCoordinatedReminder',
+  'leaveMessageForSponsor',
   'multiOutreach',
   'quickCall',
   'quickEmail',
   'quickText',
   'reachOut',
+  'requestFamilyCheckIn',
   'scheduleAtBestTime',
   'scheduleEmail',
+  'scheduleFamilyCheckin',
   'scheduleMessage',
   'sendBatchMessages',
   'sendMessageNow',
+  'shareWithFamily',
+  'toggleFamilyCheckin',
 ];
 
 /** A tool findTools may offer and pin: a findable domain, and not one that contacts people. */

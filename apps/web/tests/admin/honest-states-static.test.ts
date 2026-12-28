@@ -3,7 +3,7 @@
  * or misleading music status in the Dev Panel, and no demo or sample data in the
  * static dashboards. Each test fails if the fabricated piece comes back.
  */
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -18,22 +18,35 @@ describe('Trust (TR3)', () => {
 });
 
 describe('Dev Panel (DP1, DP3)', () => {
-  const panel = source('src/ui/dev-panel.ui.ts');
+  // The whole panel: dev-panel.ui.ts and every file under dev-panel/, found on disk, so a
+  // file split out later is checked without anyone adding it here.
+  const panelFiles = [
+    'src/ui/dev-panel.ui.ts',
+    ...readdirSync(resolve(__dirname, '../../src/ui/dev-panel'), {
+      recursive: true,
+      encoding: 'utf8',
+    })
+      .filter((file) => file.endsWith('.ts'))
+      .map((file) => `src/ui/dev-panel/${file}`),
+  ];
+  const music = source('src/ui/dev-panel/handlers/music-diagnostics.ts');
+
+  it('scans the panel files split out of dev-panel.ui.ts', () => {
+    expect(panelFiles).toContain('src/ui/dev-panel/handlers/music-diagnostics.ts');
+    expect(panelFiles).toContain('src/ui/dev-panel/sections/outreach-narrative-sections.ts');
+    expect(panelFiles.length).toBeGreaterThan(30);
+  });
 
   it('has no "Coming Soon" ideas list', () => {
-    expect(panel).not.toMatch(/Coming Soon/i);
+    for (const file of panelFiles) expect(source(file), file).not.toMatch(/Coming Soon/i);
   });
 
   it('music status says the API was unreachable rather than "Not Connected"', () => {
-    expect(panel).not.toContain('Not Connected');
-    expect(panel).toContain('Status API ${status.unavailable}');
+    for (const file of panelFiles) expect(source(file), file).not.toContain('Not Connected');
+    expect(music).toContain('Status API ${status.unavailable}');
   });
 
   it('the music status and checks print no literal ${ICONS...} text', () => {
-    const music = panel.slice(
-      panel.indexOf('async function fetchMusicStatus'),
-      panel.indexOf('// VOICE MODE TESTING')
-    );
     expect(music.length).toBeGreaterThan(1000);
     expect(music).not.toMatch(/'[^'\n]*\$\{ICONS\.[^'\n]*'/);
   });

@@ -29,6 +29,8 @@ import { buildDemoBanner, buildHeader, buildSections } from './your-story/sectio
 import { injectYourStoryStyles } from './your-story/styles.js';
 import { pruneEmptySections } from './your-story-layout.js';
 import { buildYourStoryStatus, type YourStoryStatus } from './your-story-status.js';
+import { buildPanelCrossLinksElement } from './panel-cross-links.js';
+import { mountKeepsakesSection } from './keepsakes-panel.ui.js';
 
 const log = createLogger('YourStoryDashboard');
 const { trackedTimeout, clearAll: _clearAllTimeouts } = createTimeoutTracker();
@@ -103,10 +105,7 @@ class YourStoryUI {
     if (!this.panel) return;
     this.panel.classList.remove('your-story--visible');
     this.isVisible = false;
-    trackedTimeout(
-      () => this.callbacks.onClose?.(),
-      prefersReducedMotion() ? 0 : DURATION.NORMAL
-    );
+    trackedTimeout(() => this.callbacks.onClose?.(), prefersReducedMotion() ? 0 : DURATION.NORMAL);
   }
 
   /** Show the empty or error state in place of the dashboard (never demo data). */
@@ -173,9 +172,14 @@ class YourStoryUI {
       content.appendChild(buildDemoBanner());
     }
     content.appendChild(buildSections(data));
+    const keepsakesSlot = document.createElement('div');
+    keepsakesSlot.className = 'your-story__keepsakes-slot';
+    content.appendChild(keepsakesSlot);
     this.renderVisualizations(data);
+    content.appendChild(buildPanelCrossLinksElement(['hub', 'known', 'trust'], () => this.hide()));
 
     void this.fetchActionsData();
+    void mountKeepsakesSection(keepsakesSlot);
   }
 
   private renderVisualizations(data: YourStoryData): void {
@@ -185,7 +189,11 @@ class YourStoryUI {
       { id: 'viz-burnout-gauge', type: 'burnout-gauge' as const, getData: () => data.burnoutGauge },
       { id: 'viz-life-timeline', type: 'life-timeline' as const, getData: () => data.lifeTimeline },
       { id: 'viz-growth-radar', type: 'growth-radar' as const, getData: () => data.growthRadar },
-      { id: 'viz-emotional-arcs', type: 'emotional-arcs' as const, getData: () => data.emotionalArcs },
+      {
+        id: 'viz-emotional-arcs',
+        type: 'emotional-arcs' as const,
+        getData: () => data.emotionalArcs,
+      },
       {
         id: 'viz-relationship-network',
         type: 'relationship-network' as const,

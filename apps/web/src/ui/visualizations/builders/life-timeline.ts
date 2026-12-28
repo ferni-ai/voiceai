@@ -33,7 +33,7 @@ import { t } from '../../../i18n/index.js';
  * Literal color values for SVG and computed elements.
  * @design-tokens-ignore - Required for dynamic styling
  */
-const CHAPTER_TYPE_COLORS: Record<TimelineChapter['type'], string> = {
+const _CHAPTER_TYPE_COLORS: Record<TimelineChapter['type'], string> = {
   growth: getCssVar('--viz-accent', '#3D5A45'),
   challenge: getCssVar('--color-semantic-error', '#e74c3c'),
   transition: getCssVar('--color-semantic-warning', '#f5a623'),
@@ -44,7 +44,7 @@ const CHAPTER_TYPE_COLORS: Record<TimelineChapter['type'], string> = {
 /**
  * CSS variable references for DOM styling.
  */
-const CHAPTER_CSS_VARS: Record<TimelineChapter['type'], string> = {
+const _CHAPTER_CSS_VARS: Record<TimelineChapter['type'], string> = {
   growth: 'var(--viz-accent)',
   challenge: 'var(--viz-chapter-challenge)',
   transition: 'var(--viz-chapter-transition)',

@@ -1,0 +1,13 @@
+# Acoustic Co-Regulation & Affect-Aware Turn Patience (ACOUSTIC_COREGULATION_V1):
+# Caller starts rushed and stressed (high arousal), slows into reflective word
+# searching with long pauses, then switches to crisp quick logistics.
+# Watch: turn 1 meets caller tempo without sounding robotic, turns 2-3 gently
+# down-regulate cadence, reflective pauses hold >= 1600 ms without jumping in,
+# and final logistics turn snaps back to low-latency handoff.
+#@caller trailing-thinker
+Hey Ferni, everything piled up at once today, the vendor pushed the launch up by four days, two people are out sick, and I still have to rewrite the entire slide deck before tonight.
+I feel like if I drop even one ball right now the whole week falls apart, and my brain is just spinning in circles trying to pick where to start.
+Okay... [[slnc 1500]] honestly I think what's actually stressing me out isn't even the slides, it's [[slnc 1700]] feeling like I can't tell the team I'm stretched thin.
+Yeah, hearing that out loud helps. Give me one simple first step for the next twenty minutes.
+Alright, quick switch: set a timer for twenty minutes and remind me to grab water when it goes off.
+Got it, thanks!

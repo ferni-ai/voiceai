@@ -19,6 +19,7 @@ import { getAdminFirestore } from '../../../utils/firebase-admin-app.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import { API_ERRORS } from '../../../api/error-messages.js';
 import { getVerifiedUserId as getUserId } from '../request-identity.js';
+import { handleFrontierSleepRoutes } from './frontier-sleep.js';
 
 const log = createLogger({ module: 'TwinProfileRoutes' });
 
@@ -232,6 +233,8 @@ export async function handleTwinProfileRoutes(
   res: ServerResponse,
   pathname: string
 ): Promise<boolean> {
+  if (await handleFrontierSleepRoutes(req, res, pathname)) return true;
+
   const method = req.method || 'GET';
 
   // =========================================================================

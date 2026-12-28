@@ -1,11 +1,4 @@
-/**
- * Panel Methods
- *
- * Handles showing various settings/dashboard panels.
- * Each method fetches data from API, falls back to demo data in development,
- * or shows an empty state.
- */
-
+/** Panel Methods: fetches real API data for settings/dashboard panels. */
 import type { ScreenName } from '../services/app-context-tracking.service.js';
 import { t } from '../i18n/index.js';
 import { isDemoDataEnabled } from '../services/engagement-demo-data.js';
@@ -13,38 +6,41 @@ import type { AnalyticsDashboardData } from '../ui/analytics-dashboard.ui.js';
 import type { CognitiveInsightsData } from '../ui/cognitive-insights.ui.js';
 import type { ConversationHistoryData } from '../ui/conversation-history.ui.js';
 import { openDataExport } from '../ui/data-export-status.js';
-import {
-  toPredictionTrackerData,
-  type PredictionsResponse,
-} from '../services/prediction-tracker-data.js';
+import { toPredictionTrackerData, type PredictionsResponse } from '../services/prediction-tracker-data.js';
 import { loadYourStory } from '../ui/lazy-screens.js';
+import { memoryViewEnabled } from '../ui/memory/known.js';
 import { memoryControlEnabled, showRemembered } from '../ui/memory/remembered.js';
 import { toast } from '../ui/whisper.ui.js';
 import { apiDelete, apiGet } from '../utils/api.js';
 import { createLogger } from '../utils/logger.js';
 
-// 🧠 Better Than Human: Track screen view for Voice ↔ App Sync
 async function trackScreen(screen: ScreenName): Promise<void> {
   try {
     const { trackScreenView } = await import('../services/app-context-tracking.service.js');
     trackScreenView(screen);
-  } catch {
-    // Non-critical
-  }
+  } catch { /* non-critical */ }
 }
 
 const log = createLogger('PanelMethods');
 
-// ============================================================================
 // CONVERSATION HISTORY
-// ============================================================================
 
 /** Show conversation history panel (real API, optional dev demo fallback). */
 export async function showConversationHistory(): Promise<void> {
   void trackScreen('journal');
-  const { getConversationHistoryUI } = await import('../ui/conversation-history.ui.js');
+  const [{ getConversationHistoryUI }, { fetchConversationSessionDetail }] = await Promise.all([
+    import('../ui/conversation-history.ui.js'),
+    import('../ui/conversation-history-detail.js'),
+  ]);
   const ui = getConversationHistoryUI();
   ui.initialize?.();
+  ui.setCallbacks?.({
+    onSessionClick: fetchConversationSessionDetail,
+    onContinueConversation: (session) => {
+      ui.hide();
+      window.dispatchEvent(new CustomEvent('ferni:start-conversation', { detail: { personaId: session.personaId || 'ferni', threadId: session.id } }));
+    },
+  });
   ui.showLoading();
 
   const response = await apiGet<ConversationHistoryData>('/api/conversations');
@@ -114,9 +110,7 @@ export async function showConversationHistory(): Promise<void> {
   ui.showError(() => void showConversationHistory());
 }
 
-// ============================================================================
 // ANALYTICS DASHBOARD
-// ============================================================================
 
 /** Show analytics dashboard (real API, optional dev demo fallback). */
 export async function showAnalyticsDashboard(): Promise<void> {
@@ -195,9 +189,7 @@ export async function showAnalyticsDashboard(): Promise<void> {
   });
 }
 
-// ============================================================================
 // COGNITIVE INSIGHTS
-// ============================================================================
 
 /** Delete a memory from "What I've Learned" and refresh the UI. */
 export async function deleteMemory(memoryId: string): Promise<void> {
@@ -222,7 +214,7 @@ export async function showCognitiveInsights(): Promise<void> {
   const { getCognitiveInsightsUI } = await import('../ui/cognitive-insights.ui.js');
   const ui = getCognitiveInsightsUI();
   ui.initialize?.();
-  ui.setCallbacks({
+  ui.setCallbacks?.({
     onDeleteMemory: async (memoryId: string) => {
       await deleteMemory(memoryId);
     },
@@ -445,9 +437,7 @@ function getDemoCognitiveData() {
   };
 }
 
-// ============================================================================
 // PREDICTION TRACKER
-// ============================================================================
 
 /**
  * Show prediction tracker panel from GET /api/predictions.
@@ -472,9 +462,7 @@ export async function showPredictionTracker(): Promise<void> {
   ui.show(data);
 }
 
-// ============================================================================
 // DATA EXPORT
-// ============================================================================
 
 /**
  * Show data export panel: opens at once, then the backend's categories (or why they're missing).
@@ -494,27 +482,9 @@ export async function showDataExport(): Promise<void> {
   });
 }
 
-// ============================================================================
 // YOUR STORY DASHBOARD
-// ============================================================================
 
-/**
- * Show the "Your Story" dashboard.
- *
- * This is the unified narrative dashboard that consolidates:
- * - 9 cross-platform visualizations (mood calendar, burnout gauge, etc.)
- * - Analytics stats (days together, conversations, streak)
- * - Relationship stage and milestones
- *
- * Data source: the backend API (/api/your-story/full), which builds every
- * section from persisted data. There is no in-browser fallback: the old one
- * read Firestore collections the security rules deny to clients, under field
- * names no writer uses, and filled the gaps with defaults.
- *
- * With no story yet it shows an empty state; when loading fails, an error
- * with a retry. Demo data appears only behind the explicit demo flag, and
- * always with the demo banner, so example numbers never pass as the user's.
- */
+/** Show "Your Story" dashboard from /api/your-story/full (never in-browser fallback; demo only behind explicit flag). */
 export async function showYourStoryDashboard(): Promise<void> {
   void trackScreen('your-story');
   const modules = await loadYourStory();
@@ -537,9 +507,7 @@ export async function showYourStoryDashboard(): Promise<void> {
   dashboard.showStatus(result.status, () => void showYourStoryDashboard());
 }
 
-// ============================================================================
 // WHAT I DO FOR YOU (Ferni Care - formerly "Life Automation")
-// ============================================================================
 
 /**
  * Show "What I Do For You" dashboard.
@@ -577,4 +545,21 @@ export async function showTrustDashboard(): Promise<void> {
   void trackScreen('trust-dashboard');
   const { showTrustDashboard: show } = await import('../ui/trust-dashboard.ui.js');
   await show();
+}
+
+/** Show "Your Day with Ferni" hub (open threads, promises, reminders, background results). */
+export async function openFerniHub(): Promise<void> {
+  void trackScreen('other');
+  const { show } = await import('../ui/ferni-hub.ui.js');
+  await show();
+}
+
+/** Show "What Ferni Knows" (memory view when enabled, else remembered/cognitive panel). */
+export async function openWhatFerniKnows(): Promise<void> {
+  if (memoryViewEnabled()) {
+    void trackScreen('cognitive-insights');
+    const { openMemoryView } = await import('../ui/memory/known-view.ui.js');
+    return openMemoryView();
+  }
+  return showCognitiveInsights();
 }

@@ -472,32 +472,22 @@
   // ═══════════════════════════════════════════════════════════════════════════
 
   function checkReturningVisitor() {
-    const lastVisit = localStorage.getItem('ferni-last-visit');
-    const now = Date.now();
-    
-    if (lastVisit) {
-      const hoursSince = (now - parseInt(lastVisit)) / (1000 * 60 * 60);
-      
-      // If returning within 24 hours, show recognition
-      if (hoursSince < 24) {
-        const orb = document.querySelector('[data-hero-orb]');
-        if (orb) {
-          // Brief "I remember you" pulse
-          setTimeout(() => {
-            orb.animate([
-              { boxShadow: '0 0 60px rgba(74, 103, 65, 0.3)' },
-              { boxShadow: '0 0 100px rgba(74, 103, 65, 0.6)' },
-              { boxShadow: '0 0 60px rgba(74, 103, 65, 0.3)' }
-            ], {
-              duration: 1000,
-              easing: 'ease-in-out'
-            });
-          }, 2500); // After awakening sequence
-        }
-      }
-    }
-    
-    localStorage.setItem('ferni-last-visit', now.toString());
+    // visit-memory.js counts visits only after cookie consent, so this stores
+    // nothing of its own.
+    if (!window.FerniVisits?.isReturning()) return;
+    const orb = document.querySelector('[data-hero-orb]');
+    if (!orb) return;
+    // Brief "I remember you" pulse, after the awakening sequence
+    setTimeout(() => {
+      orb.animate([
+        { boxShadow: '0 0 60px rgba(74, 103, 65, 0.3)' },
+        { boxShadow: '0 0 100px rgba(74, 103, 65, 0.6)' },
+        { boxShadow: '0 0 60px rgba(74, 103, 65, 0.3)' }
+      ], {
+        duration: 1000,
+        easing: 'ease-in-out'
+      });
+    }, 2500);
   }
 
   // ═══════════════════════════════════════════════════════════════════════════

@@ -14,21 +14,17 @@
  * @module VoiceConversationMemory
  */
 
-import { type Firestore, Timestamp } from 'firebase-admin/firestore';
 import pino from 'pino';
 import { getGCPProjectId } from '../../config/environment.js';
 import { removeUndefined, cleanForFirestore } from '../../utils/firestore-utils.js';
-import { getAdminFirestore } from '../../utils/firebase-admin-app.js';
+import { getAdminFirestore, Timestamp, type Firestore } from '../../utils/firebase-admin-app.js';
 
 const log = pino({ name: 'voice-memory' });
 
 // ============================================================================
 // TYPES
-// ============================================================================
-
-export interface ConversationTurn {
-  role: 'user' | 'assistant';
-  content: string;
+import type { ConversationTurn as KernelConversationTurn } from '../../types/conversation-turn.js';
+interface VoiceConversationTurn extends KernelConversationTurn {
   timestamp: Date;
   metadata?: {
     emotion?: string;
@@ -36,12 +32,13 @@ export interface ConversationTurn {
     topics?: string[];
   };
 }
+export type { VoiceConversationTurn as ConversationTurn };
 
 export interface ConversationRecord {
   id: string;
   userId: string;
   sessionId: string;
-  turns: ConversationTurn[];
+  turns: VoiceConversationTurn[];
   startedAt: Date;
   endedAt?: Date;
   summary?: string;
@@ -160,9 +157,9 @@ export function addConversationTurn(
   conversation: ConversationRecord,
   role: 'user' | 'assistant',
   content: string,
-  metadata?: ConversationTurn['metadata']
+  metadata?: VoiceConversationTurn['metadata']
 ): ConversationRecord {
-  const turn: ConversationTurn = {
+  const turn: VoiceConversationTurn = {
     role,
     content,
     timestamp: new Date(),

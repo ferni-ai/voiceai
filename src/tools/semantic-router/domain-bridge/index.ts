@@ -33,7 +33,11 @@ import {
 import { executeDomainTool as _executeDomainTool, type RoutedToolResult } from './executor.js';
 
 // Re-export fallback utilities for testing/advanced usage
-export { FALLBACK_RESPONSES, generateFallbackResponse } from './fallbacks.js';
+export {
+  FALLBACK_RESPONSES,
+  generateFallbackResponse,
+  getCrisisFallbackResponse,
+} from './fallbacks.js';
 
 // ==========================================================================
 // MERGED TOOL MAPPINGS (single mutable record — registerMapping can add to it)

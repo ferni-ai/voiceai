@@ -29,7 +29,8 @@
     "formatReferralConversationsForContext",
     "getConversationalCallService",
     "handleCallStatusUpdate",
-    "isConversationalCallsConfigured"
+    "isConversationalCallsConfigured",
+    "makeConversationalCall"
   ],
   "previouslyScreened": [
     "CallStatusUpdate",
@@ -42,6 +43,7 @@
     "formatReferralConversationsForContext",
     "getConversationalCallService",
     "handleCallStatusUpdate",
-    "isConversationalCallsConfigured"
+    "isConversationalCallsConfigured",
+    "makeConversationalCall"
   ]
 }

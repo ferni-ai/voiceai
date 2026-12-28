@@ -43,6 +43,10 @@ const SERVER_FLAGS = [
   // (feature_flag_overrides; Seth only, 2026-10-19). MORNING_BRIEF_COMMITMENTS stays off.
   'MORNING_BRIEF=on',
   'PROMISES_PANEL=on',
+  // ferni.ai's AI landing features reach Gemini (Seth, 2026-12-14, all five on).
+  'LANDING_AI=on',
+  // People in What Ferni Knows lists people only (Seth, 2026-12-24).
+  'KNOWN_PEOPLE_ONLY=on',
 ];
 
 /** Proactive check-ins go to the uids in this secret; the repo is public, so never inline. */

@@ -343,25 +343,8 @@ export {
   type WorkflowStep,
 } from './scheduling/background-tasks.js';
 
-// ============================================================================
-// REMINDER SCHEDULER
-// ============================================================================
-
-export {
-  cancelReminder,
-  createReminder,
-  createVoiceMessage,
-  deliverReminder,
-  getDueReminders,
-  getPendingReminders,
-  parseNaturalTime,
-  sendVoiceMessage,
-  startReminderScheduler,
-  stopReminderScheduler,
-  type ReminderDeliveryMethod,
-  type ScheduledReminder,
-  type VoiceMessage,
-} from './scheduling/reminder-scheduler.js';
+// Reminder scheduler lifecycle only (send/create/cancel paths stay behind UnifiedActionGate)
+export { startReminderScheduler, stopReminderScheduler } from './scheduling/index.js';
 
 // ============================================================================
 // AGENT BUS & LIFE DATA

@@ -65,11 +65,6 @@ export function relationshipOverviewHtml(renderMap: JourneyMap): string {
               <span class="journey-stat__value">${relationshipNumber(stageMetrics.currentStreak)}</span>
               <span class="journey-stat__label">${t('yourStory.stats.dayStreak')}</span>
             </div>`}
-            <div class="journey-stat journey-stat--voice-id" id="journey-voice-id-stat">
-              <span class="journey-stat__icon">${ICONS.shield}</span>
-              <span class="journey-stat__value journey-stat__value--loading">...</span>
-              <span class="journey-stat__label">voice ID</span>
-            </div>
           </div>
 
           ${!known ? '' : stageProgress.nextStage ? `
@@ -90,12 +85,12 @@ export function relationshipOverviewHtml(renderMap: JourneyMap): string {
  * `afterRender` refills what the dialog fills itself (the voice ID stat). Returns the
  * unsubscribe, for when the dialog closes.
  */
-export function followRelationshipOverview(modal: HTMLElement, renderMap: JourneyMap, afterRender: () => void): () => void {
+export function followRelationshipOverview(modal: HTMLElement, renderMap: JourneyMap, afterRender?: () => void): () => void {
   return relationshipStageService.onFactsChange(() => {
     const overview = modal.querySelector('.journey-progress-overview');
     if (!overview) return;
     modal.querySelector('.journey-map-section')?.remove();
     overview.outerHTML = relationshipOverviewHtml(renderMap);
-    afterRender();
+    afterRender?.();
   });
 }

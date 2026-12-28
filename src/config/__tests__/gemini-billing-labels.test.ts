@@ -47,6 +47,16 @@ describe('geminiBillingLabels', () => {
     });
   });
 
+  it('lets a local run name its env (the eval gate: ci), never a deployed one', () => {
+    const ci = { GEMINI_BILLING_ENV: 'CI' };
+    expect(geminiBillingLabels(ci, '/repo/scripts/eval-gate/model.ts').ferni_env).toBe('ci');
+    expect(geminiBillingLabels({ GEMINI_BILLING_ENV: '!!!' }, '').ferni_env).toBe('local');
+    const prod = { NODE_ENV: 'production', GEMINI_BILLING_ENV: 'ci' };
+    expect(geminiBillingLabels(prod, '').ferni_env).toBe('prod');
+    const dev = { ...prod, FIRESTORE_DATABASE: 'ferni-dev' };
+    expect(geminiBillingLabels(dev, '').ferni_env).toBe('dev');
+  });
+
   it('falls back to unlabelled when nothing names the job', () => {
     const job = (env: Record<string, string>) => geminiBillingLabels(env, '').ferni_job;
     expect(job({ GEMINI_BILLING_JOB: '!!!' })).toBe('unlabelled');
@@ -135,5 +145,23 @@ describe('getGeminiClient', () => {
       GEMINI_BILLING_JOB: 'unit_job',
     })) as { config?: { labels?: unknown } };
     expect(req.config?.labels).toBeUndefined();
+  });
+
+  it('builds the API-key client on v1beta, where client.caches lives', async () => {
+    vi.resetModules();
+    vi.stubEnv('USE_VERTEX_AI', 'false');
+    vi.stubEnv('GEMINI_API_KEY', 'test-key-not-real');
+    const built: unknown[] = [];
+    vi.doMock('@google/genai', () => ({
+      GoogleGenAI: class {
+        models = { generateContent: async () => ({}) };
+        constructor(options: unknown) {
+          built.push(options);
+        }
+      },
+    }));
+    const { getGeminiClient } = await import('../gemini-config.js');
+    await getGeminiClient();
+    expect(built).toEqual([{ apiKey: 'test-key-not-real', apiVersion: 'v1beta' }]);
   });
 });

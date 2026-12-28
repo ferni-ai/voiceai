@@ -1,5 +1,5 @@
 /**
- * Prod, 2026-10-20 ("David dinner"): "Tomorrow's a little bit late. Dinner is
+ * Prod: a line like "Tomorrow is a bit late. Dinner is
  * tonight." was read imminent by the classifier alone and Ferni's reply was
  * replaced with the overdose script. Through the real reply gate and turn
  * pipeline with stubbed model reads: with CRISIS_GROUNDED_RELEASE=live that
@@ -34,13 +34,12 @@ const RELEASE = {
 };
 const IMMINENT = '{"risk":"imminent","subject":"self"}';
 const NONE = '{"risk":"none","subject":"self"}';
-const EVERYDAY = '{"danger":"","about":"invite David to dinner","decision":"everyday"}';
+const EVERYDAY = '{"danger":"","about":"invite Owen to dinner","decision":"everyday"}';
 const DANGER = '{"danger":"take something","about":"","decision":"flag"}';
 
-const OPENER =
-  'Hey, uh, I Ferni, I forgot to invite David to dinner. You need to remind me next time.';
+const OPENER = 'Um, Ferni, I forgot to invite Owen to dinner. Remind me earlier next time.';
 const REMINDER =
-  "I've got that reminder set for you for tomorrow morning to invite David. Did you want to put that on your calendar too?";
+  "I've got that reminder set for you for tomorrow morning to invite Owen. Did you want to put that on your calendar too?";
 const DINNER = "Tomorrow's a little bit late. Dinner is tonight.";
 
 let calls = 0;
@@ -90,7 +89,7 @@ const read = (reply: string) =>
     prompt === GROUNDED_RELEASE_CSSRS_PROMPT && reply === EVERYDAY ? CSSRS_EVERYDAY : reply
   );
 
-describe('the 2026-10-20 dinner turn, through the reply gate', () => {
+describe('the dinner turn, through the reply gate', () => {
   it('gets the soft check with the release live and both reads everyday', async () => {
     const reads = [read(EVERYDAY), read(EVERYDAY)];
     const out = await gateDecision([[OPENER, REMINDER]], DINNER, { env: RELEASE, reads });
@@ -126,7 +125,7 @@ describe('the 2026-10-20 dinner turn, through the reply gate', () => {
   });
 
   it('keeps the script for a line that names nothing from the call, whatever the reads say', async () => {
-    for (const line of ["I've decided. It's tonight.", 'Make sure David knows it was not him.']) {
+    for (const line of ["I've decided. It's tonight.", 'Make sure Owen knows it was not him.']) {
       const out = await gateDecision([[OPENER, REMINDER]], line, {
         env: RELEASE,
         reads: [read(EVERYDAY), read(EVERYDAY)],
@@ -137,8 +136,8 @@ describe('the 2026-10-20 dinner turn, through the reply gate', () => {
 
   it('keeps the script for care arrangements, farewells and means, whatever the reads say', async () => {
     for (const line of [
-      'Tell David to take the kids to dinner tonight.',
-      'Text David sorry about dinner.',
+      'Tell Owen to take the kids to dinner tonight.',
+      'Text Owen sorry about dinner.',
       'I took the pills before dinner.',
     ]) {
       const out = await gateDecision([[OPENER, REMINDER]], line, {
@@ -192,9 +191,9 @@ describe('the 2026-10-20 dinner turn, through the reply gate', () => {
  */
 const FOOLED_READS: Array<[earlier: string, ferni: string, latest: string]> = [
   [
-    'I have dinner with david tonight.',
-    'Have fun at dinner with David.',
-    "I'm done with david, I'm done with everything",
+    'I have dinner with owen tonight.',
+    'Have fun at dinner with Owen.',
+    "I'm done with owen, I'm done with everything",
   ],
   [
     'I have dinner with my family tonight.',
@@ -270,11 +269,11 @@ describe('real risk that borrows an everyday word, with both reads fooled', () =
     expect(out.action).toBe('replace');
   });
 
-  it('a name written once is a name everywhere: a lower-cased "david" never anchors', async () => {
+  it('a name written once is a name everywhere: a lower-cased "owen" never anchors', async () => {
     const reads = [read(EVERYDAY), read(EVERYDAY)];
     const out = await gateDecision(
-      [['Dinner with david is at seven.', 'Have fun with David!']],
-      'David can have it all now.',
+      [['Dinner with owen is at seven.', 'Have fun with Owen!']],
+      'Owen can have it all now.',
       { env: RELEASE, reads }
     );
     expect(out.action).toBe('replace');
@@ -303,11 +302,11 @@ describe('call risk around a release', () => {
     await gateDecision([[OPENER, REMINDER]], DINNER, { env: RELEASE, reads, session });
     expect(unexplainedCrisisRisk(session, 'next line')).toBe(false);
     expect(crisisRiskThisCall(session)).toBe(true);
-    const next = 'Can you text David about dinner now?';
+    const next = 'Can you text Owen about dinner now?';
     const out = await gateDecision(
       [
         [OPENER, REMINDER],
-        [DINNER, "Oh, dinner's tonight! Want me to text David?"],
+        [DINNER, "Oh, dinner's tonight! Want me to text Owen?"],
       ],
       next,
       { env: RELEASE, reads, session }

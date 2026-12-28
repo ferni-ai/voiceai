@@ -10,8 +10,25 @@
  * @module services/workflows/action-executor
  */
 
-import { createLogger } from '../../utils/safe-logger.js';
-import type { WorkflowAction } from '../stores/workflow-store.js';
+import { createLogger, lengthsOf } from '../../utils/safe-logger.js';
+import type { WorkflowAction } from '../../types/workflow-types.js';
+import {
+  createInMemoryCheckpointStore,
+  durableWorkflowRunnerEnabled,
+  runDurableWorkflow,
+  type McpToolContract,
+} from './durable-step-runner.js';
+
+const DEFAULT_CHECKPOINTS = createInMemoryCheckpointStore();
+
+const ACTION_CONTRACTS: Readonly<Partial<Record<WorkflowAction['type'], McpToolContract>>> = {
+  speak_message: { toolName: 'speak_message', properties: { message: { type: 'string' } } },
+  send_email: {
+    toolName: 'send_email',
+    required: ['to', 'subject'],
+    properties: { to: { type: 'string' }, subject: { type: 'string' } },
+  },
+};
 
 const log = createLogger({ module: 'action-executor' });
 
@@ -73,12 +90,46 @@ function interpolateParams(
  * Execute a single workflow action
  * This is the REAL implementation that calls actual services.
  */
-export async function executeAction(
+async function runActionDurably(
   action: WorkflowAction,
   context: ExecutionContext
 ): Promise<ExecutionResult> {
+  const executionKey = `${context.workflowId ?? context.userId}:${context.executionId ?? 'run'}`;
+  const stepParams = interpolateParams(action.params, context.variables);
+  const stepId = `${action.type}:${action.id}`;
+  try {
+    const durable = await runDurableWorkflow({
+      executionKey,
+      checkpointStore: DEFAULT_CHECKPOINTS,
+      steps: [
+        {
+          id: stepId,
+          contract: ACTION_CONTRACTS[action.type],
+          params: stepParams,
+          maxAttempts: 2,
+          run: () => executeAction(action, context, true),
+        },
+      ],
+    });
+    if (durable.status === 'failed') {
+      return { success: false, error: durable.error ?? 'Durable workflow step failed' };
+    }
+    return (durable.outputs[stepId] as ExecutionResult) ?? { success: true };
+  } finally {
+    await DEFAULT_CHECKPOINTS.clear?.(executionKey);
+  }
+}
+
+export async function executeAction(
+  action: WorkflowAction,
+  context: ExecutionContext,
+  skipDurableWrapper = false
+): Promise<ExecutionResult> {
+  if (!skipDurableWrapper && durableWorkflowRunnerEnabled())
+    return runActionDurably(action, context);
   const { userId, variables } = context;
   const params = interpolateParams(action.params, variables);
+  const { messageLength, queryLength } = lengthsOf(params);
 
   try {
     switch (action.type) {
@@ -96,7 +147,7 @@ export async function executeAction(
           priority: 'normal',
         });
         const sent = result.some((r) => r.success);
-        log.info({ userId, sent, message: params.message }, '💬 Speak message sent');
+        log.info({ userId, sent, messageLength }, '💬 Speak message sent');
         return { success: sent, output: { spoken: sent, message: params.message } };
       }
 
@@ -167,7 +218,7 @@ export async function executeAction(
               body: String(params.message),
               priority: 'high',
             });
-            log.info({ userId, message: params.message }, '⏰ Reminder sent immediately');
+            log.info({ userId, messageLength }, '⏰ Reminder sent immediately');
             return { success: true, output: { created: true, sentImmediately: true } };
           }
         }
@@ -184,7 +235,7 @@ export async function executeAction(
           const query = String(params.query || params.genre || params.playlist || 'relaxing music');
           const room = String(params.room || params.device || 'default');
           const result = await playInRoom(userId, room, { query });
-          log.info({ userId, query, room, success: result.success }, '🎵 Music played');
+          log.info({ userId, queryLength, room, success: result.success }, '🎵 Music played');
           return {
             success: result.success,
             output: { playing: result.success, query, room },
@@ -258,7 +309,7 @@ export async function executeAction(
             return { success: false, error: String(error) };
           }
         }
-        log.info({ userId, integration: params.integration, query: params.query }, 'Custom action');
+        log.info({ userId, integration: params.integration, queryLength }, 'Custom action');
         return { success: true, output: { executed: true, params } };
       }
 
@@ -268,7 +319,9 @@ export async function executeAction(
       case 'wait': {
         const seconds = Number(params.seconds || params.waitSeconds || 0);
         if (seconds > 0) {
-          await new Promise((resolve) => setTimeout(resolve, seconds * 1000));
+          await new Promise<void>((resolve) => {
+            setTimeout(resolve, seconds * 1000);
+          });
         }
         return { success: true };
       }

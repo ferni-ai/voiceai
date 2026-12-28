@@ -20,6 +20,7 @@ import type { AuthClient } from 'google-auth-library';
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { FIELD_VALUE, OTHER } from './bq-fields.js';
+import { selectBqWriteTransport } from './bq-storage-write-transport.js';
 
 const log = createLogger({ module: 'bq-events' });
 
@@ -64,6 +65,11 @@ export const BQ_TABLES = {
     connect_ms: I, dispatch_ms: I, greeting_ms: I, turn1_g2g_ms: I, barge_in_stop_ms: I,
     rms_dbfs: F, clipping_ratio: F, teardown_ok: B,
   },
+  voice_trace_spans: {
+    event_ts: T, env: S, user_hash: S, session_hash: S, trace_id: R, span_id: R,
+    parent_span_id: S, turn: I, stage: R, platform: S, persona: S, model: S,
+    duration_ms: I, glass_to_glass_ms: I, status: S, error_code: S, sampled_reason: S,
+  },
 } as const satisfies Record<string, Record<string, Col>>;
 
 export type BqTable = keyof typeof BQ_TABLES;
@@ -84,12 +90,14 @@ export interface BqIds {
 type Purpose = 'user' | 'session' | 'item';
 
 export const MAX_STRING = 64;
-export const MAX_LIST = 200;
+export const MAX_LIST = 500;
 const HASH_HEX = 32;
 const FLUSH_ROWS = 50;
 const FLUSH_MS = 5_000;
 const MAX_BUFFER = 1_000;
 const WARN_EVERY_MS = 5 * 60_000;
+/** A refused-rows summary at least every this many refusals of one table, whatever the clock. */
+const REFUSED_LOG_EVERY = 100;
 const REQUEST_TIMEOUT_MS = 10_000;
 const MAX_IN_FLIGHT = 4;
 const INSERT_SCOPE = 'https://www.googleapis.com/auth/bigquery.insertdata';
@@ -110,6 +118,10 @@ let transport: BqTransport | null = null;
 let inFlight = 0;
 /** Per warning topic: when it last logged, and what happened since (counted, not logged). */
 const lastWarn = new Map<string, { at: number; times: number; rows: number }>();
+/** Per table: rows refused since the process started, and when that was last logged. */
+const refusedRows = new Map<BqTable, { count: number; loggedAt: number }>();
+/** Table + reason shapes already logged once (digits dropped, so an array's length is one shape). */
+const refusedReasons = new Set<string>();
 
 const SAFE_WORD = /^[A-Za-z0-9_.[\]]{1,64}$/;
 
@@ -162,6 +174,32 @@ function warnOnce(topic: string, ctx: Record<string, unknown>, rows = 0): void {
   if (now - last.at < WARN_EVERY_MS) return;
   log.warn({ ...ctx, times: last.times, rowsDropped: last.rows }, `BigQuery events: ${topic}`);
   lastWarn.set(topic, { at: now, times: 0, rows: 0 });
+}
+
+/**
+ * A refused row, counted per table. Logged the first time each reason shape is seen, then as a
+ * summary every REFUSED_LOG_EVERY refusals or WARN_EVERY_MS, whichever comes first, each record
+ * carrying the running count (`refused`). So a table whose every row is refused cannot go quiet
+ * (call_events did, for days, behind a 5-minute warning), and a flood of refusals is a few
+ * records, not one per row. The reason names a field or a list's shape, never a value.
+ */
+function noteRefused(table: BqTable, why: string): void {
+  const now = Date.now();
+  const seen = refusedRows.get(table) ?? { count: 0, loggedAt: -Infinity };
+  seen.count++;
+  refusedRows.set(table, seen);
+  const shape = `${table}:${why.replace(/\d+/g, '#')}`;
+  const firstOfShape = !refusedReasons.has(shape);
+  refusedReasons.add(shape);
+  if (
+    !firstOfShape &&
+    seen.count % REFUSED_LOG_EVERY !== 0 &&
+    now - seen.loggedAt < WARN_EVERY_MS
+  ) {
+    return;
+  }
+  seen.loggedAt = now;
+  log.warn({ table, why, refused: seen.count }, `BigQuery events: row refused (${table})`);
 }
 
 const ENV_NAMES: Record<string, 'prod' | 'dev'> = {
@@ -282,7 +320,7 @@ export function emitEvent<K extends BqTable>(
     if (!flagOn('BQ_EVENTS', env)) return false;
     const built = buildRow(table, row as Record<string, unknown>, ids, env);
     if ('refused' in built) {
-      warnOnce(`row refused (${table})`, { table, why: built.refused }, 1);
+      noteRefused(table, built.refused);
       return false;
     }
     if (buffered >= MAX_BUFFER) {
@@ -338,7 +376,7 @@ function rejectInsertErrors(reply: InsertReply): void {
 /** Sends everything buffered, waiting at most `timeoutMs`. Failures are logged (rate-limited) and dropped. */
 export async function flushBqEvents(timeoutMs = 10_000): Promise<void> {
   const batches = drain();
-  const send = transport ?? insertAll;
+  const send = transport ?? selectBqWriteTransport(insertAll);
   const sends = batches.map(async ([table, rows]) => {
     if (inFlight >= MAX_IN_FLIGHT)
       return warnOnce('too many inserts in flight, rows dropped', { table }, rows.length);
@@ -388,7 +426,7 @@ export async function insertRowsOrThrow<K extends BqTable>(
     if (field) throw new Error(`row refused (${table}): ${field} is off its allowlist`);
     return b.row;
   });
-  const reply = await (transport ?? insertAll)(table, json);
+  const reply = await (transport ?? selectBqWriteTransport(insertAll, env))(table, json);
   const errors = reply?.insertErrors?.length ?? 0;
   if (errors)
     throw Object.assign(new Error(`${errors} rows rejected (${table})`), {
@@ -414,5 +452,7 @@ export function setBqTransportForTests(fn: BqTransport | null): void {
   transport = fn;
   drain();
   lastWarn.clear();
+  refusedRows.clear();
+  refusedReasons.clear();
   inFlight = 0;
 }

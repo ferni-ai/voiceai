@@ -363,15 +363,14 @@ describe('Knowledge Graph E2E Tests', () => {
         actionable: true,
       });
 
+      expect(insight).toBeTruthy();
       if (insight) {
-        // Record surfacing
         await recordInsightSurfaced(TEST_USER_ID, insight.id);
-
-        // Record feedback
         await recordInsightFeedback(TEST_USER_ID, insight.id, 'helpful');
 
-        // These should not throw
-        expect(true).toBe(true);
+        const stored = await getInsight(TEST_USER_ID, insight.id);
+        expect(stored?.lastSurfacedAt).toBeInstanceOf(Date);
+        expect(stored?.userFeedback).toBe('helpful');
       }
     });
   });

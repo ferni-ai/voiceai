@@ -37,7 +37,8 @@ const fs = vi.hoisted(() => {
 });
 
 vi.mock('firebase-admin/app', () => ({ getApps: () => [{}] }));
-vi.mock('../../../../../utils/firebase-admin-app.js', () => ({
+vi.mock('../../../../../utils/firebase-admin-app.js', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   getAdminFirestore: () => fs.db,
 }));
 

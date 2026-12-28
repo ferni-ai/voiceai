@@ -420,13 +420,11 @@ export function calculateEnergy(samples: Float32Array): EnergyAnalysis {
     energies.push(db);
   }
 
-  if (energies.length === 0) {
-    return { mean: -60, variance: 0, peaks: 0 };
-  }
-
-  const mean = energies.reduce((a, b) => a + b, 0) / energies.length;
-  const variance = energies.reduce((sum, e) => sum + Math.pow(e - mean, 2), 0) / energies.length;
-
+  if (energies.length === 0) return { mean: -60, variance: 0, peaks: 0 };
+  const active = energies.filter((db) => db > -50);
+  const pool = active.length > 0 ? active : energies;
+  const mean = pool.reduce((a, b) => a + b, 0) / pool.length;
+  const variance = pool.reduce((sum, e) => sum + Math.pow(e - mean, 2), 0) / pool.length;
   // Count significant peaks (emphasis points)
   let peaks = 0;
   const threshold = mean + Math.sqrt(variance);

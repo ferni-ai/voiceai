@@ -94,21 +94,6 @@ async function getFirestore(): Promise<FirebaseFirestore.Firestore | null> {
   initAttempted = true;
 
   try {
-    const { getApps, initializeApp } = await import('firebase-admin/app');
-
-    if (getApps().length === 0) {
-      const projectId =
-        process.env.GCP_PROJECT_ID ||
-        process.env.FIREBASE_PROJECT_ID ||
-        process.env.GOOGLE_CLOUD_PROJECT;
-
-      if (projectId) {
-        initializeApp({ projectId });
-      } else {
-        initializeApp();
-      }
-    }
-
     firestoreInstance = (await import('../../utils/firebase-admin-app.js')).getAdminFirestore();
     logger.info('Firebase initialized for humanization persistence');
     return firestoreInstance;
@@ -154,7 +139,7 @@ export async function saveVoicePrint(userId: string, voicePrint: VoicePrint): Pr
     }
 
     const path = `${getUserHumanizationPath(userId)}/${VOICE_PRINT_DOC}`;
-    const { FieldValue } = await import('firebase-admin/firestore');
+    const { FieldValue } = await import('../../utils/firebase-admin-app.js');
 
     await db.doc(path).set(
       removeUndefined({
@@ -192,7 +177,7 @@ export async function saveCrossSessionMemory(
     }
 
     const path = `${getUserHumanizationPath(userId)}/${CROSS_SESSION_DOC}`;
-    const { FieldValue } = await import('firebase-admin/firestore');
+    const { FieldValue } = await import('../../utils/firebase-admin-app.js');
 
     await db.doc(path).set(
       removeUndefined({
@@ -234,7 +219,7 @@ export async function saveComfortState(
     }
 
     const path = `${getUserHumanizationPath(userId)}/${COMFORT_DOC}`;
-    const { FieldValue } = await import('firebase-admin/firestore');
+    const { FieldValue } = await import('../../utils/firebase-admin-app.js');
 
     await db.doc(path).set(
       removeUndefined({

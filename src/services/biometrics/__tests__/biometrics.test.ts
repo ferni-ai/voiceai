@@ -40,6 +40,9 @@ import {
   getAuthorizationUrl,
   generateTerraSession,
   handleTerraWebhook,
+  exchangeCodeForTokens,
+  syncBiometrics,
+  disconnectBiometrics,
   type BiometricPlatform,
   type SleepData,
   type HRVData,
@@ -329,6 +332,40 @@ describe('Biometrics', () => {
       });
 
       expect(result.success).toBe(true);
+    });
+  });
+
+  describe('Terra OAuth token exchange and refresh', () => {
+    it('returns false for exchangeCodeForTokens on Terra (no OAuth clientId)', async () => {
+      const ok = await exchangeCodeForTokens('terra', 'auth-code-123', 'user-terra-exchange');
+
+      expect(ok).toBe(false);
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+
+    it('returns false from refreshToken (causing syncBiometrics to return null) for expired Terra session', async () => {
+      vi.useFakeTimers();
+      const userId = 'user-terra-expired-refresh';
+      try {
+        const authResult = await handleTerraWebhook({
+          type: 'auth',
+          user: {
+            reference_id: userId,
+            user_id: 'terra-user-expired',
+          },
+        });
+        expect(authResult.success).toBe(true);
+
+        // Advance beyond the 1-year tokenExpiry set by handleTerraWebhook
+        vi.advanceTimersByTime(366 * 24 * 60 * 60 * 1000);
+
+        const snapshot = await syncBiometrics(userId);
+        expect(snapshot).toBeNull();
+        expect(mockFetch).not.toHaveBeenCalled();
+      } finally {
+        disconnectBiometrics(userId);
+        vi.useRealTimers();
+      }
     });
   });
 

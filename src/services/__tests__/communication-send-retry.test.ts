@@ -90,4 +90,18 @@ describe('send retry classification', () => {
     await expect(sendSMS('+14155550123', 'hi')).rejects.toThrow('Twilio error: 400');
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it('tries a Twilio 503 MAX_RETRIES times in all, then surfaces it', async () => {
+    fetchMock.mockImplementation(async () => reply(503));
+    await expect(sendSMS('+14155550123', 'hi')).rejects.toThrow('Twilio error: 503');
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('sends on the retry after a Twilio 503', async () => {
+    fetchMock
+      .mockResolvedValueOnce(reply(503))
+      .mockResolvedValueOnce(reply(201, '{"sid":"SM0001"}'));
+    await expect(sendSMS('+14155550123', 'hi')).resolves.toBeDefined();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
 });

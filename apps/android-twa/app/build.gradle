@@ -41,7 +41,10 @@ def twaManifest = [
     // - short_name: Shorter string used if |name| is too long.
     // - url: Absolute path of the URL to launch the app with (e.g '/create').
     // - icon: Name of the resource in the drawable folder to use as an icon.
-    shortcuts: [],
+    shortcuts: [
+        [name: 'Talk with Ferni', short_name: 'Talk', url: 'https://app.ferni.ai/', icon: 'ic_shortcut_talk'],
+        [name: 'Daily check-in', short_name: 'Check-in', url: 'https://app.ferni.ai/?panel=engagement', icon: 'ic_shortcut_rituals'],
+    ],
     // The duration of fade out animation in milliseconds to be played when removing splash screen.
     splashScreenFadeOutDuration: 300,
     generatorApp: 'bubblewrap-cli', // Application that generated the Android Project

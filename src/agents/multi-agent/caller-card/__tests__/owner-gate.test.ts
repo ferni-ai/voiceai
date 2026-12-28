@@ -27,6 +27,8 @@ const ports = {
     reads.forgotten++;
     return [];
   },
+  cantHave: async () => [],
+  people: async () => [],
   minorCare: async () => {
     reads.minorCare++;
     return false;

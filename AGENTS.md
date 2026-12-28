@@ -7,7 +7,9 @@ tell you: how work ships here, and the traps that have cost us before. How
 the work around a change is organised (issues, the board, how much is in
 flight, review by risk) is in `docs/agent/operating-model.md`: read it before
 opening an issue or a PR. For anything else, read the code, and `docs/agent/`
-on demand. Reviews are adversarial and answer the six questions in the
+on demand. Standing product and design decisions enforced in CI live in
+[docs/decisions/register.md](docs/decisions/register.md): read it before changing
+anything it covers. Reviews are adversarial and answer the six questions in the
 operating model's Review section; the reviewer is never the author.
 
 ## The stack today (verified 2026-10-08)
@@ -107,6 +109,7 @@ checks; reviewable lines are counted by `scripts/ci/reviewable.sh`).
   don't split (`"A=1,B=2"` sets one key named A). Without `--overwrite` it
   merges with the existing secrets. An empty value is rejected; use `off`.
   Every update restarts the agent.
+- **Set `LIVEKIT_LEGACY_AUTH=1`** for `lk`: 3.0+ refuses project keys without it.
 - **Always pass `--project` and `--config`** to `lk` commands. `lk` defaults can
   point at the wrong project.
 - **Never redeploy or update secrets on dev while someone is in a room**
@@ -198,6 +201,8 @@ pnpm gen:lists               # flag barrel + env-name list (gitignored)
 
 ## Where to look (load on demand)
 
+- [docs/decisions/register.md](docs/decisions/register.md): Seth's standing product and design
+  decisions, CI-enforced by `src/__tests__/decisions/decision-register.test.ts`.
 - `ARCHITECTURE.md`: start here. Entry points, data stores, deploy surfaces,
   where to add a tool, persona, flag, job or log marker, and the generated table
   of every layer and context with its folders, `index.ts` and `CLAUDE.md`.

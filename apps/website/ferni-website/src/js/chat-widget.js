@@ -64,7 +64,7 @@
         <div class="ferni-chat-panel__body">
           <div class="ferni-chat-panel__message">
             <p>Hey!</p>
-            <p>I'm Ferni, your AI life coach. Want to see how I can help?</p>
+            <p>I'm Ferni. Want to see how I can help?</p>
           </div>
           <div class="ferni-chat-panel__actions">
             <a href="tel:+18888888888" class="ferni-chat-panel__action ferni-chat-panel__action--call">

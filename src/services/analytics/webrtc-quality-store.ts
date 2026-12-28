@@ -4,6 +4,20 @@
  *
  * @module services/analytics/webrtc-quality-store
  */
+import { createLogger } from '../../utils/safe-logger.js';
+import {
+  classifyMosBand,
+  estimatePerceptualMos,
+  type PerceptualMosBand,
+} from './perceptual-audio-mos.js';
+import {
+  ensureWebRtcQualitySubscription,
+  publishWebRtcQualitySample,
+  type SyncedWebRtcQualitySample,
+} from './webrtc-quality-sync.js';
+
+const log = createLogger({ module: 'WebRtcQualityStore' });
+
 interface WebRtcQualitySample {
   timestampMs: number;
   rttMs?: number;
@@ -11,6 +25,8 @@ interface WebRtcQualitySample {
   packetLossRate?: number;
   concealmentRatio?: number;
   jitterBufferDelayMs?: number;
+  /** Unset when the estimator threw: the sample still counts, only its MOS is missing. */
+  estimatedMos?: number;
 }
 
 export interface WebRtcQualitySummary {
@@ -21,12 +37,16 @@ export interface WebRtcQualitySummary {
   avgPacketLossRate: number | null;
   avgConcealmentRatio: number | null;
   p95JitterBufferDelayMs: number | null;
+  avgEstimatedMos: number | null;
+  p10EstimatedMos: number | null;
+  mosBand: PerceptualMosBand | null;
   degradedSessions: number;
 }
 
 const MAX_SAMPLES = 200;
 const WINDOW_MS = 24 * 60 * 60 * 1000;
 const samples: WebRtcQualitySample[] = [];
+let mosFailureLogged = false;
 
 function percentile(values: number[], p: number): number | null {
   if (values.length === 0) return null;
@@ -88,18 +108,55 @@ export function recordWebRtcQualitySample(rtcStats?: {
     return;
   }
 
-  samples.push({
-    timestampMs: Date.now(),
+  const estimatedMos = mosOf({
     rttMs,
     jitterMs,
     packetLossRate,
     concealmentRatio,
     jitterBufferDelayMs,
   });
+
+  const sample: SyncedWebRtcQualitySample = {
+    timestampMs: Date.now(),
+    rttMs,
+    jitterMs,
+    packetLossRate,
+    concealmentRatio,
+    jitterBufferDelayMs,
+    estimatedMos,
+  };
+  appendSample(sample);
+  ensureWebRtcQualitySubscription(appendSample);
+  publishWebRtcQualitySample(sample);
+}
+
+function appendSample(sample: SyncedWebRtcQualitySample): void {
+  samples.push(sample);
   while (samples.length > MAX_SAMPLES) samples.shift();
 }
 
+/**
+ * The sample's MOS, or undefined when the estimator throws: a telemetry estimate must never
+ * fail the sample, or POST /api/disconnect-diagnostic 500s and skips its severity log.
+ * Logged once per process, with the error's name only (no sample values).
+ */
+function mosOf(input: Parameters<typeof estimatePerceptualMos>[0]): number | undefined {
+  try {
+    return estimatePerceptualMos(input).mos;
+  } catch (err) {
+    if (!mosFailureLogged) {
+      mosFailureLogged = true;
+      log.warn(
+        { error: err instanceof Error ? err.name : typeof err },
+        'Perceptual MOS estimate failed; WebRTC sample kept without MOS'
+      );
+    }
+    return undefined;
+  }
+}
+
 export function getWebRtcQualitySummary(nowMs = Date.now()): WebRtcQualitySummary {
+  ensureWebRtcQualitySubscription(appendSample);
   const cutoff = nowMs - WINDOW_MS;
   const recent = samples.filter((s) => s.timestampMs >= cutoff);
   const rtts = recent.map((s) => s.rttMs).filter((v): v is number => v !== undefined);
@@ -119,6 +176,11 @@ export function getWebRtcQualitySummary(nowMs = Date.now()): WebRtcQualitySummar
       (s.concealmentRatio !== undefined && s.concealmentRatio > 0.05)
   ).length;
 
+  const mosScores = recent.map((s) => s.estimatedMos).filter((v): v is number => v !== undefined);
+  const avgMosRaw = mean(mosScores);
+  const avgEstimatedMos = avgMosRaw !== null ? Math.round(avgMosRaw * 100) / 100 : null;
+  const p10EstimatedMos = percentile(mosScores, 10);
+
   return {
     sampleCount: recent.length,
     p50RttMs: percentile(rtts, 50),
@@ -127,6 +189,9 @@ export function getWebRtcQualitySummary(nowMs = Date.now()): WebRtcQualitySummar
     avgPacketLossRate: mean(losses),
     avgConcealmentRatio: mean(concealments),
     p95JitterBufferDelayMs: percentile(jbDelays, 95),
+    avgEstimatedMos,
+    p10EstimatedMos,
+    mosBand: avgEstimatedMos !== null ? classifyMosBand(avgEstimatedMos) : null,
     degradedSessions,
   };
 }

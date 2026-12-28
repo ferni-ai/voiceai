@@ -138,3 +138,17 @@ describe('scoreTurns', () => {
     expect(s).toEqual({ returned: 3, precision: 1 / 3, recall: 1 / 3, hitRate: 1 / 2, falseRecallRate: 1 / 2 }); // prettier-ignore
   });
 });
+
+describe('cosine', () => {
+  it('scores a turn shorter than the memory 0, not the overlap', () => {
+    expect(cosine([1, 2], [1, 2, 3])).toBe(0);
+  });
+
+  it('scores a turn longer than the memory 0, not a zero-padded score', () => {
+    expect(cosine([1, 2, 3], [1, 2])).toBe(0);
+  });
+
+  it('scores an infinite value 0, not NaN', () => {
+    expect(cosine([Number.POSITIVE_INFINITY, 1], [1, 1])).toBe(0);
+  });
+});

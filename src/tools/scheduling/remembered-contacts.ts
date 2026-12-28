@@ -18,7 +18,7 @@
  * @module tools/scheduling/remembered-contacts
  */
 import { keepRemembered } from '../../memory/index.js';
-import { formatPhoneForDisplay, type Contact } from '../../services/contacts.js';
+import { formatPhoneForDisplay, searchContacts, type Contact } from '../../services/contacts.js';
 
 type Phone = Contact['phones'][number];
 type Email = Contact['emails'][number];
@@ -83,3 +83,18 @@ export async function rememberedContacts<C extends Contact>(
     return [{ ...contact, phones, emails }];
   });
 }
+
+/**
+ * The caller's saved contacts matching `query`, without what they asked Ferni to forget. The one
+ * address-book reader for the contacts tools (findMyContact) and getContactInfo.
+ */
+export async function findRemembered(userId: string, query: string): Promise<Contact[]> {
+  return rememberedContacts(
+    userId,
+    (await searchContacts(userId, query)).map((r) => r.contact)
+  );
+}
+
+/** A contact's primary number, else its first. */
+export const primaryPhone = (c: Contact): Phone | undefined =>
+  c.phones.find((p) => p.primary) ?? c.phones[0];

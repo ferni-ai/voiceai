@@ -16,7 +16,7 @@
  */
 
 /** |sample| below this (s16) is silence: about -60 dBFS. */
-export const LEAD_THRESHOLD = 32;
+const LEAD_THRESHOLD = 32;
 /** Quiet kept in front of the first sound. */
 export const LEAD_KEEP_MS = 10;
 /** Never trim more than this. */

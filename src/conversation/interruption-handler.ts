@@ -10,7 +10,7 @@ import { getLogger } from '../utils/safe-logger.js';
 
 import type { AudioFrame } from '@livekit/rtc-node';
 // Import from persona-ids directly to avoid circular dependency through voice-registry
-import { toCanonical as getCanonicalPersonaId } from '../personas/persona-ids.js';
+import { toCanonical as getCanonicalPersonaId } from '../personas/identity/index.js';
 
 export interface InterruptionEvent {
   type: 'user_started_speaking' | 'user_stopped_speaking';

@@ -153,6 +153,21 @@ public final class PushStore {
         }
     }
 
+    /// Restores opt-in and recipientTag when sign-out failed and `uid` is still signed in.
+    /// If the earlier DELETE failed offline, `owner` is still `uid` so `settle` would no-op;
+    /// restoring `recipientTag` keeps the notification service extension working.
+    public func restoreAfterFailedSignOut(uid: String, recipientTag: String?) async {
+        await serially {
+            guard self.currentUID() == uid else { return }
+            self.binding.optedIn.insert(uid)
+            if self.binding.owner == uid && self.binding.maybeOwners.isEmpty && self.binding.recipientTag == nil {
+                self.binding.recipientTag = recipientTag
+            }
+            self.save()
+            await self.settle(uid: uid)
+        }
+    }
+
     // MARK: - One at a time
 
     /// Runs `work` after everything queued before it.

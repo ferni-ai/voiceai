@@ -14,7 +14,7 @@ import { llm } from '@livekit/agents';
 import { z } from 'zod';
 import { getLogger } from '../../../utils/safe-logger.js';
 import { dreamKeeper } from '../../../services/superhuman/dream-keeper.js';
-import type { DreamStatus, DreamType } from '../../../services/superhuman/dream-keeper.js';
+import type { DreamStatus, DreamType } from '../../../services/superhuman/index.js';
 
 const log = getLogger();
 

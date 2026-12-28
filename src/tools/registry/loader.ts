@@ -21,6 +21,7 @@
  */
 
 import { perfInstrumentation } from '../../services/performance-instrumentation.js';
+import { runYieldedBatches } from './yielded-batch-load.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import { getRequestCoalescer } from '../../utils/request-coalescer.js';
 import { gateOutboundTool } from './outbound-gate.js';
@@ -251,17 +252,17 @@ export async function loadToolDomainsLazy(domains: ToolDomain[]): Promise<number
   const loadWithTimeout = async (domain: ToolDomain): Promise<number> => {
     return Promise.race([
       loadToolDomain(domain, { isLazy: true }),
-      new Promise<number>((_, reject) =>
+      new Promise<number>((_, reject) => {
         setTimeout(
           () =>
             reject(new Error(`Timeout loading domain "${domain}" after ${LAZY_LOAD_TIMEOUT_MS}ms`)),
           LAZY_LOAD_TIMEOUT_MS
-        )
-      ),
+        );
+      }),
     ]);
   };
 
-  const results = await Promise.allSettled(unloadedDomains.map(loadWithTimeout));
+  const results = await runYieldedBatches(unloadedDomains, loadWithTimeout);
 
   // Log any timeouts or failures
   results.forEach((result, i) => {
@@ -562,23 +563,17 @@ export async function autoRegisterAllDomains(): Promise<void> {
     {
       name: 'commitment-tracking' as ToolDomain,
       loader: async () =>
-        import('../domains/commitment-tracking/index.js').then(async (m) =>
-          m.getToolDefinitions()
-        ),
+        import('../domains/commitment-tracking/index.js').then(async (m) => m.getToolDefinitions()),
     },
     {
       name: 'capacity-monitoring' as ToolDomain,
       loader: async () =>
-        import('../domains/capacity-monitoring/index.js').then(async (m) =>
-          m.getToolDefinitions()
-        ),
+        import('../domains/capacity-monitoring/index.js').then(async (m) => m.getToolDefinitions()),
     },
     {
       name: 'dream-tracking' as ToolDomain,
       loader: async () =>
-        import('../domains/dream-tracking/index.js').then(async (m) =>
-          m.getToolDefinitions()
-        ),
+        import('../domains/dream-tracking/index.js').then(async (m) => m.getToolDefinitions()),
     },
     {
       name: 'contemplative-practice' as ToolDomain,
@@ -590,16 +585,12 @@ export async function autoRegisterAllDomains(): Promise<void> {
     {
       name: 'life-synthesis' as ToolDomain,
       loader: async () =>
-        import('../domains/life-synthesis/index.js').then(async (m) =>
-          m.getToolDefinitions()
-        ),
+        import('../domains/life-synthesis/index.js').then(async (m) => m.getToolDefinitions()),
     },
     {
       name: 'seasonal-awareness' as ToolDomain,
       loader: async () =>
-        import('../domains/seasonal-awareness/index.js').then(async (m) =>
-          m.getToolDefinitions()
-        ),
+        import('../domains/seasonal-awareness/index.js').then(async (m) => m.getToolDefinitions()),
     },
 
     // === DEVELOPER DOMAIN ===
@@ -1018,7 +1009,9 @@ export async function autoRegisterAllDomains(): Promise<void> {
   // FIX: Sanity check - THROW if domains are missing (not just log)
   // Missing domains is a critical bug that prevents tools from being available
   const registeredDomainNames = new Set(domains.map((d) => d.name));
-  const missingDomains = ALL_TOOL_DOMAINS.filter((d) => !registeredDomainNames.has(DOMAIN_ALIASES[d] ?? d));
+  const missingDomains = ALL_TOOL_DOMAINS.filter(
+    (d) => !registeredDomainNames.has(DOMAIN_ALIASES[d] ?? d)
+  );
   if (missingDomains.length > 0) {
     const errorMsg = `CRITICAL: autoRegisterAllDomains is missing ${missingDomains.length} domains: ${missingDomains.join(', ')}. Tools will not be available!`;
     getLogger().error({ missingDomains }, `❌ ${errorMsg}`);
@@ -1271,7 +1264,9 @@ export function convertLegacyTools(
         }
         return {
           description: toolObj.description as string,
-          parameters: toolObj.parameters as ToolDefinition['create'] extends (ctx: unknown) => infer R
+          parameters: toolObj.parameters as ToolDefinition['create'] extends (
+            ctx: unknown
+          ) => infer R
             ? R extends { parameters?: infer P }
               ? P
               : undefined

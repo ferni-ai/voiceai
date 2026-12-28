@@ -194,17 +194,43 @@ async function testIntelligence(): Promise<void> {
   });
   
   await runTest('Learning engine', async () => {
-    const { getLearningEngine, resetLearningEngine } = await import('../../../../../src/intelligence/index.js');
-    
+    const { analyzeMessage, getLearningEngine, resetLearningEngine } = await import(
+      '../../../../../src/intelligence/index.js'
+    );
+
     resetLearningEngine();
     const engine = getLearningEngine();
-    
-    engine.processUserTurn('Hello, my name is John', {
-      emotion: { primary: 'neutral' },
-      intent: { primary: 'greeting' },
-      state: { phase: 'opening' },
-    });
-    
+    const analysis = analyzeMessage('Hello, my name is John');
+
+    const now = new Date();
+    engine.processUserTurn(
+      'Hello, my name is John',
+      {
+        emotion: analysis.emotion,
+        intent: analysis.intent,
+        state: {
+          phase: 'greeting',
+          turnCount: 1,
+          startedAt: now,
+          lastActivityAt: now,
+          greetingComplete: false,
+          nameObtained: false,
+          emotionalStateKnown: false,
+          primaryConcernIdentified: false,
+          currentMood: 'neutral',
+          distressLevel: 0,
+          emotionalTrend: 'stable',
+          topicsDiscussed: [],
+          currentTopic: null,
+          topicsToCircleBack: [],
+          userWantsToEnd: false,
+          userNeedsSupport: false,
+          userIsReturning: false,
+        },
+      },
+      null
+    );
+
     // Just verify it runs without error
   });
 }

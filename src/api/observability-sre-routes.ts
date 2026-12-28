@@ -19,17 +19,6 @@ const DEFAULT_WATERFALL_WINDOW_MINUTES = 60;
 const MIN_WATERFALL_WINDOW_MINUTES = 1;
 const MAX_WATERFALL_WINDOW_MINUTES = 1440;
 
-const ADMIN_OBSERVABILITY_PATHS = new Set([
-  '/api/observability/routing-dashboard',
-  '/api/observability/slo-burn',
-  '/api/observability/trace-waterfall',
-]);
-
-/** True when `pathname` requires `requireAdmin` (401/403 without admin auth). */
-export function isAdminPath(pathname: string): boolean {
-  return ADMIN_OBSERVABILITY_PATHS.has(pathname);
-}
-
 function parseBoundedWindowMinutes(raw: string | null): number | null {
   if (raw === null || raw.trim() === '') return DEFAULT_WATERFALL_WINDOW_MINUTES;
   if (!/^\d+$/.test(raw.trim())) return null;

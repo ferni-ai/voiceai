@@ -11,9 +11,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const fs = vi.hoisted(() => {
   const docs = new Map<string, Record<string, unknown>>();
   // Runs as a collection read starts (the race tests apply the next caller's flags there)
-  const hooks: { onRead?: () => void } = {};
+  // failUpdate: a doc whose writes are refused (the old fact's forget, for half_done)
+  const hooks: { onRead?: () => void; failUpdate?: string } = {};
   const depth = (p: string) => p.split('/').length;
   const apply = (path: string, data: Record<string, unknown>) => {
+    if (path === hooks.failUpdate) throw new Error('write refused');
     const next = { ...docs.get(path) };
     // FieldValue.delete() and other sentinels: the field goes
     for (const [k, v] of Object.entries(data)) {
@@ -236,6 +238,9 @@ const update = async (originalFact: string, updatedFact: string, userName?: stri
 
 describe('updateMemory: only the one fact quoted exactly', () => {
   beforeEach(() => vi.stubEnv('MEMORY_TOOLS_HONEST', 'on'));
+  afterEach(() => {
+    fs.hooks.failUpdate = undefined;
+  });
 
   it('a remembered sentence, quoted: replaced; the next call recalls the new one only', async () => {
     await remember('my sister Dana lives in Denver');
@@ -281,6 +286,19 @@ describe('updateMemory: only the one fact quoted exactly', () => {
     const before = new Map(fs.docs);
     expect(await update(was, 'something new')).toBe(NO_MATCH);
     expect(fs.docs).toEqual(before);
+  });
+
+  it('new detail saved, the old one not cleared: the model is told to say so, not keep quiet', async () => {
+    await remember('my sister Dana lives in Denver');
+    const old = [...fs.docs.entries()].find(([, d]) => JSON.stringify(d).includes('Denver'))?.[0];
+    expect(old).toBeDefined();
+    fs.hooks.failUpdate = old; // reset in afterEach
+    const reply = await update('my sister Dana lives in Denver', 'my sister Dana lives in Boston');
+    expect(reply).toMatch(/new detail is saved/i);
+    expect(reply).toMatch(/old one could not be cleared/i);
+    expect(reply).not.toMatch(/no need to mention/i);
+    expect(reply).toMatch(/tell them/i);
+    expect(await recalled()).toContain('my sister Dana lives in Boston');
   });
 
   it('two facts read exactly as quoted: refused, nothing changed', async () => {

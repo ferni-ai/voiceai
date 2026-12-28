@@ -1,3 +1,4 @@
+#if FERNI_SENSOR_PACK
 import CoreLocation
 import Foundation
 
@@ -95,3 +96,4 @@ extension GeofenceR2Bridge: CLLocationManagerDelegate {
         }
     }
 }
+#endif

@@ -17,7 +17,7 @@
 
 import type { IncomingMessage, ServerResponse } from 'http';
 import { getActionTracker } from '../services/action-tracker/tracker.js';
-import type { ActionType, FerniAction } from '../services/action-tracker/types.js';
+import type { ActionType, FerniAction } from '../services/action-tracker/index.js';
 import { loadActiveCommitmentsOrThrow } from '../services/superhuman/index.js';
 import { loadFerniPromises, tallyPromises } from '../services/trust-systems/index.js';
 import { createLogger } from '../utils/safe-logger.js';

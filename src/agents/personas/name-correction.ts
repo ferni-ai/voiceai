@@ -367,7 +367,7 @@ export function nameCorrectionNote(
 ): string {
   const user = nameCorrectionEnabled(env) ? callerOn(session, deps) : null;
   if (!user) return '';
-  // With a guest in the room, "I'm David" may be the guest (room-guests.ts).
+  // With a guest in the room, "I'm Owen" may be the guest (room-guests.ts).
   const words = callerWords !== '' && !guestsPresent(session, env) ? callerWords : '';
   return nameNeedsYes(env)
     ? confirmingNote(chatCtx, session, user, words, deps)

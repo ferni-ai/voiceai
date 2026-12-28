@@ -1,4 +1,3 @@
-// @ts-nocheck
 /**
  * Tests for App Context Tracking Service
  *
@@ -7,6 +6,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import type { ScreenName } from '../app-context-tracking.service.js';
 
 // Mock the API module
 const mockApiPost = vi.fn();
@@ -40,7 +40,7 @@ describe('AppContextTrackingService', () => {
     it('should queue screen view events', async () => {
       const { trackScreenView, flushEvents } = await import('../app-context-tracking.service.js');
 
-      trackScreenView('dashboard');
+      trackScreenView('dashboard' as ScreenName);
       trackScreenView('settings');
 
       // Flush the queue
@@ -48,7 +48,7 @@ describe('AppContextTrackingService', () => {
 
       // Should have sent the screen view with correct format
       expect(mockApiPost).toHaveBeenCalled();
-      const [url, payload] = mockApiPost.mock.calls[0];
+      const [url, payload] = mockApiPost.mock.calls[0]!;
       expect(url).toBe('/api/context/screen-view');
       expect(payload).toHaveProperty('userId', 'test-user-123');
       expect(payload).toHaveProperty('screenName', 'settings'); // Last screen view
@@ -126,9 +126,9 @@ describe('AppContextTrackingService', () => {
     it('should batch multiple events before sending', async () => {
       const { trackScreenView, trackInteraction, flushEvents } = await import('../app-context-tracking.service.js');
 
-      trackScreenView('page-1');
+      trackScreenView('page-1' as ScreenName);
       trackInteraction({ element: 'btn-1', action: 'click' });
-      trackScreenView('page-2');
+      trackScreenView('page-2' as ScreenName);
       trackInteraction({ element: 'btn-2', action: 'click' });
 
       await flushEvents();
@@ -158,7 +158,7 @@ describe('AppContextTrackingService', () => {
 
       const { trackScreenView, flushEvents } = await import('../app-context-tracking.service.js');
 
-      trackScreenView('error-page');
+      trackScreenView('error-page' as ScreenName);
 
       // Should not throw
       await expect(flushEvents()).resolves.not.toThrow();
@@ -169,7 +169,7 @@ describe('AppContextTrackingService', () => {
 
       const { trackScreenView, flushEvents } = await import('../app-context-tracking.service.js');
 
-      trackScreenView('failed-page');
+      trackScreenView('failed-page' as ScreenName);
 
       // Should not throw
       await expect(flushEvents()).resolves.not.toThrow();

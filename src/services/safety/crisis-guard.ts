@@ -7,9 +7,8 @@
  *    - explicit (0.9): current intent, plan, means, an attempt, or ongoing self-harm
  *    - passive (0.75): passive ideation, preparatory behavior, a risk to someone
  *      else, and explicit language softened by a joke, a condition or the past
- *    - implicit (0.6): hopelessness, burdensomeness, withdrawal; two distinct
- *      implicit signals in one message, or one after earlier distress in the
- *      session, count as passive
+ *    - implicit (0.6): hopelessness, burdensomeness, withdrawal; two distinct implicit
+ *      signals in one message, or one after earlier distress in the session, count as passive
  *    Voice distress amplifies a text signal; on its own it never makes a crisis, and it never
  *    decides who is at risk (crisis-caller-check.ts).
  * 2. guardPreResponse replaces the reply with a pre-written one that includes
@@ -33,6 +32,7 @@ import {
   withCallerCheck,
 } from './crisis-caller-check.js';
 import { endingFloor } from './crisis-ending-floor.js';
+import { joinsFragments, readJoined } from './crisis-fragment-join.js';
 import { EMERGENCY_FOR_THEM, getCrisisResponse, IN_DANGER_NOW } from './crisis-guard-replies.js';
 import { meansFormsFor, meansInHandRead, type MeansForms } from './crisis-means-in-hand.js';
 import { addNotSafeAnswer, meansNominatedLines, meansReadTags } from './crisis-means-nominate.js';
@@ -45,6 +45,7 @@ import {
   SEVERITY,
 } from './crisis-severity.js';
 import { thirdPartyEmergency } from './crisis-third-person.js';
+import { enrichCrisisGuidance } from './domain/stanley-brown-presence.js';
 import { whoGuidance } from './crisis-who-guidance.js';
 import {
   EXPLICIT_CRISIS_PATTERNS,
@@ -115,7 +116,6 @@ export interface CrisisDetectionOptions {
 }
 
 export const CRISIS_SEVERITY = SEVERITY; // the tiers, for callers that weigh a read (caller-text.ts)
-
 export { IN_DANGER_NOW }; // its home is crisis-guard-replies.ts
 export { EMERGENCY_SERVICE } from './emergency-number.js'; // for agents/personas/emergency-claim.ts
 export { reachesHelp } from './safety-talk.js'; // agents/personas/told-this-call.ts
@@ -308,12 +308,13 @@ function endingOutside(text: string, spans: ReadonlyArray<readonly [number, numb
 export const sessionSeverityOf = (message: string): number =>
   scoreText(normalize(message), meansFormsFor(undefined)).sessionSeverity;
 
-/** Detect crisis indicators in user message */
+/** Detect crisis indicators in user message; CRISIS_JOIN_FRAGMENTS: crisis-fragment-join.ts */
 export function detectCrisis(
   userMessage: string,
   voiceEmotion?: VoiceEmotionContext,
   options?: CrisisDetectionOptions
 ): CrisisDetectionResult {
+  if (joinsFragments(options)) return readJoined(userMessage, voiceEmotion, options, detectCrisis);
   const text = normalize(userMessage);
   const forms = meansFormsFor(options?.meansInHand, options?.env);
   const score = withCloseDownAndRaises(text, scoreText(text, forms), OWN_RAISES, options?.env);
@@ -418,7 +419,7 @@ The user is worried that someone they know is at risk. Your response MUST:
 2. Help them think about how to check on the person directly and calmly
 3. Tell them they can call or text 988 on the person's behalf, and to call 911 if there is immediate danger
 4. Ask how THEY are holding up; supporting someone in crisis is hard
-5. NEVER treat the user as the one at risk unless they say so`;
+5. NEVER treat the user as the one at risk unless they say so${enrichCrisisGuidance(crisis, 6)}`;
   }
 
   const lines = [
@@ -444,7 +445,7 @@ The user is worried that someone they know is at risk. Your response MUST:
   return `${header}
 
 Your response MUST:
-${lines.join('\n')}
+${lines.join('\n')}${enrichCrisisGuidance(crisis, lines.length + 1)}
 
 You are their lifeline right now. Be fully present.`;
 }
@@ -493,8 +494,6 @@ export function guardPreResponse(
   return guardFromDetection(detectCrisis(userMessage, voiceEmotion, options));
 }
 
-// ============================================================================
 // EXPORTS
-// ============================================================================
 
 export default { detectCrisis, guardPreResponse, guardFromDetection, buildCrisisGuidance };

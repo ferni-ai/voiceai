@@ -22,6 +22,7 @@
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'fs';
 import { basename, dirname, join, relative } from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
+import { loweredCounters, risenCounters } from './counter-ratchet.js';
 
 const BASELINE = join(dirname(fileURLToPath(import.meta.url)), 'website-theme-debt-baseline.json');
 const SITE = 'apps/website/ferni-website';
@@ -276,20 +277,15 @@ export function measureWebsiteThemeDebt(repoRoot = process.cwd()): ThemeDebt {
 
 /** What rose above the baseline. Empty when the change may land. */
 export function themeDebtRegressions(base: ThemeDebt, now: ThemeDebt): string[] {
-  return (Object.keys(now) as Array<keyof ThemeDebt>)
-    .filter((k) => now[k] > (base[k] ?? 0))
-    .map(
-      (k) =>
-        `Website theme debt "${k}" rose ${base[k] ?? 0} → ${now[k]} (see website-theme-debt.ts).`
-    );
+  return risenCounters<keyof ThemeDebt>(base, now).map(
+    ({ key, from, to }) =>
+      `Website theme debt "${key}" rose ${from} → ${to} (see website-theme-debt.ts).`
+  );
 }
 
 /** The baseline lowered to wherever things now stand better; never raised. */
-export function loweredThemeDebt(base: ThemeDebt, now: ThemeDebt): ThemeDebt {
-  const out = { ...base };
-  for (const k of Object.keys(base) as Array<keyof ThemeDebt>) out[k] = Math.min(base[k], now[k]);
-  return out;
-}
+export const loweredThemeDebt = (base: ThemeDebt, now: ThemeDebt): ThemeDebt =>
+  loweredCounters<keyof ThemeDebt>(base, now);
 
 /** The ratchet's check: measures, prints one line, and returns the regressions. */
 export function checkWebsiteThemeDebt(now = measureWebsiteThemeDebt()): string[] {

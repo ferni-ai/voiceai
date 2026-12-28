@@ -14,7 +14,7 @@
  */
 
 /** A typical conversational rate with pauses included, words per minute. */
-export const REFERENCE_WPM = 160;
+const REFERENCE_WPM = 160;
 const MIN_WORDS = 6;
 const MIN_TURNS = 2;
 const WINDOW = 5;

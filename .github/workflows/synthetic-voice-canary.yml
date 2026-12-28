@@ -50,7 +50,7 @@ jobs:
           SCHEDULE_CRON: ${{ github.event.schedule }}
           DISPATCH_TARGET: ${{ inputs.target_env || 'dev' }}
         run: |
-          DEV_OBJ='{"env":"dev","agent_name":"voice-agent-dev","livekit_url":"wss://dev-8sm1ba0z.livekit.cloud"}'
+          DEV_OBJ='{"env":"dev","agent_name":"voice-agent-lkcloud","livekit_url":"wss://dev-8sm1ba0z.livekit.cloud"}'
           PROD_OBJ='{"env":"prod","agent_name":"voice-agent","livekit_url":"wss://test-rvg91u1z.livekit.cloud"}'
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             case "$DISPATCH_TARGET" in

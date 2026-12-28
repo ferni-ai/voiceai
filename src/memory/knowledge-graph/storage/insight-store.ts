@@ -139,7 +139,7 @@ export async function recordInsightSurfaced(userId: string, insightId: string): 
   if (!ref) return;
 
   await ref.doc(insightId).update({
-    surfacedCount: (await import('firebase-admin/firestore')).FieldValue.increment(1),
+    surfacedCount: (await import('@google-cloud/firestore')).FieldValue.increment(1),
     lastSurfacedAt: new Date(),
   });
 

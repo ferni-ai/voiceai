@@ -12,6 +12,7 @@ import {
   cacheToolResult,
   checkToolCache,
   invalidateToolCache,
+  setToolCache,
 } from '../../services/performance/tool-response-cache.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import {
@@ -34,6 +35,15 @@ import {
   notifyToolStarted,
   notifyToolSucceeded,
 } from './tool-dispatcher-effects.js';
+import {
+  createSpeculativePrefetcher,
+  createVoiceToolRuntime,
+  isSpeculativePrefetchEligible,
+  SPECULATIVE_PREFETCH_MIN_CONFIDENCE,
+  SPECULATIVE_PREFETCH_TTL_MS,
+  type PresenceCue,
+  type ToolTimingContext,
+} from '../../tools/execution/index.js';
 
 const log = createLogger({ module: 'tool-dispatcher' });
 
@@ -62,7 +72,34 @@ const TOOL_SERVICE_MAP: Record<string, string> = {
   getEvents: 'firestore',
   saveContact: 'firestore',
   getContacts: 'firestore',
+  getWeather: 'weather',
+  getWeatherForecast: 'weather',
+  weather_current: 'weather',
+  getCalendarToday: 'calendar',
+  getCalendarEvents: 'calendar',
+  getSchedule: 'calendar',
+  createCalendarEvent: 'calendar',
+  webSearch: 'search',
+  searchWeb: 'search',
+  deepSearch: 'search',
+  getNews: 'news',
+  searchNews: 'news',
+  getFinancialNews: 'news',
+  getFlights: 'travel',
+  getDirections: 'travel',
+  getTraffic: 'travel',
+  getHotels: 'travel',
 };
+
+const voiceToolRuntime = createVoiceToolRuntime();
+const speculativePrefetcher = createSpeculativePrefetcher({
+  minConfidence: SPECULATIVE_PREFETCH_MIN_CONFIDENCE,
+  ttlMs: SPECULATIVE_PREFETCH_TTL_MS,
+  cache: {
+    has: (sid, tool, args) => checkToolCache(sid, tool, args).hit,
+    set: (sid, tool, args, res, ttl) => setToolCache(sid, tool, args, res, ttl),
+  },
+});
 
 export interface ToolCall {
   name: string;
@@ -77,6 +114,11 @@ export interface ToolExecutionResult {
   error?: string;
   durationMs: number;
   speakDirectly?: boolean;
+  aborted?: boolean;
+  deduplicated?: boolean;
+  fromCache?: boolean;
+  circuitOpen?: boolean;
+  timingContext?: ToolTimingContext;
 }
 
 export interface ToolExecutionContext {
@@ -99,6 +141,10 @@ export interface ToolExecutionContext {
     regionCode?: string;
     countryCode?: string;
   };
+  signal?: AbortSignal;
+  onPresenceCue?: (cue: PresenceCue) => void;
+  callerEmotion?: string;
+  idempotencyKey?: string;
 }
 
 function getRequiredServiceForTool(toolName: string): string | null {
@@ -114,6 +160,11 @@ function getRequiredServiceForTool(toolName: string): string | null {
   ) {
     return 'spotify';
   }
+  if (/(?:weather|forecast|airquality)/.test(lowered)) return 'weather';
+  if (/(?:calendar|schedule|meeting)/.test(lowered)) return 'calendar';
+  if (/(?:news|headline)/.test(lowered)) return 'news';
+  if (/(?:flight|hotel|traffic|direction|transit|travel)/.test(lowered)) return 'travel';
+  if (/(?:search|lookup)/.test(lowered)) return 'search';
   if (
     lowered.includes('save') ||
     lowered.includes('store') ||
@@ -128,17 +179,23 @@ function getRequiredServiceForTool(toolName: string): string | null {
 
 function getFallbackResponse(fn: string): string | undefined {
   const fnLower = fn.toLowerCase();
-  if (fnLower === 'getweather') {
+  if (fnLower === 'getweather' || fnLower === 'getweatherforecast' || fnLower === 'getforecast') {
     return "I couldn't get the current weather right now. Try again in a moment?";
   }
-  if (fnLower === 'getnews' || fnLower === 'searchnews') {
+  if (fnLower === 'getnews' || fnLower === 'searchnews' || fnLower.includes('news')) {
     return "I'm having trouble fetching news right now. Let me try again shortly.";
   }
   if (fnLower === 'getmarketsummary' || fnLower === 'getquote') {
     return "Market data isn't available at the moment. I'll try again soon.";
   }
-  if (fnLower === 'getcalendartoday' || fnLower === 'getschedule') {
+  if (fnLower === 'getcalendartoday' || fnLower === 'getschedule' || fnLower === 'getcalendarevents') {
     return "I couldn't access your calendar right now. Want me to try again?";
+  }
+  if (fnLower === 'websearch' || fnLower === 'searchweb' || fnLower === 'deepsearch') {
+    return "I couldn't finish searching right now. Want me to try again in a moment?";
+  }
+  if (/(?:flight|hotel|traffic|direction|transit|travel)/.test(fnLower)) {
+    return "I couldn't pull travel info right now. Want me to check again shortly?";
   }
   if (fnLower === 'getcurrenttime') {
     return `The current time is ${new Date().toLocaleTimeString()}.`;
@@ -196,6 +253,32 @@ async function routeToTool(
   return "I'm not able to do that specific action right now, but I'm happy to help in another way.";
 }
 
+async function runDispatched(
+  fn: string,
+  args: Record<string, unknown>,
+  ctx: ToolExecutionContext
+): Promise<{ result: unknown; retries: number; fromFallback: boolean }> {
+  if (isCriticalTool(fn)) {
+    const p = await executeWithParallelFallback(
+      fn,
+      args,
+      async (toolArgs): Promise<ParallelToolResult> => {
+        try {
+          return { success: true, data: await routeToTool(fn, toolArgs, ctx) };
+        } catch (err) {
+          return { success: false, error: String(err) };
+        }
+      },
+      { maxParallel: 2, timeoutMs: 5000, verbose: true }
+    );
+    return p.success
+      ? { result: p.data, retries: 0, fromFallback: false }
+      : { result: getFallbackResponse(fn), retries: 0, fromFallback: true };
+  }
+  const rel = await executeWithReliability(fn, async () => routeToTool(fn, args, ctx));
+  return { result: rel.result, retries: rel.retries, fromFallback: rel.fromFallback };
+}
+
 /**
  * Execute a named tool with arguments. Callers already chose the tool;
  * this does not parse JSON from model text.
@@ -240,6 +323,8 @@ export async function executeTool(
     } catch {
       // Conversation state may not exist yet
     }
+    if (ctx.inputText) speculativePrefetcher.onInterimTranscript(sessionId, ctx.inputText);
+    if (ctx.signal?.aborted) speculativePrefetcher.cancelSession(sessionId, 'barge_in');
   }
 
   if (ctx.sessionId) {
@@ -251,111 +336,68 @@ export async function executeTool(
         args,
         result: cached.result,
         durationMs: Date.now() - startTime,
+        fromCache: true,
       };
       clearInFlight(ctx.sessionId, fn);
       ctx.onToolComplete?.(executionResult);
       return executionResult;
     }
+    const pred = ctx.semanticPrediction;
+    if (pred && pred.confidence >= SPECULATIVE_PREFETCH_MIN_CONFIDENCE && pred.toolId.toLowerCase() !== fn.toLowerCase() && isSpeculativePrefetchEligible(pred.toolId)) {
+      void speculativePrefetcher.prefetch({
+        sessionId: ctx.sessionId, toolName: pred.toolId, args: {}, confidence: pred.confidence,
+        interimTranscript: ctx.inputText, signal: ctx.signal,
+        executor: async (prefetchSignal) => routeToTool(pred.toolId, {}, { ...ctx, signal: prefetchSignal }),
+      });
+    }
   }
 
   const requiredService = getRequiredServiceForTool(fn);
-  if (requiredService && !isServiceHealthyFast(requiredService)) {
-    const executionResult: ToolExecutionResult = {
-      success: false,
-      fn,
-      args,
-      result: getFallbackResponse(fn),
-      durationMs: Date.now() - startTime,
-      error: `Service '${requiredService}' is unavailable`,
+  let retries = 0;
+  let dispatchFallback = false;
+  const outcome = await voiceToolRuntime.execute({
+    sessionId, userId: ctx.userId, personaId: ctx.personaId, toolName: fn, args, domain: requiredService,
+    signal: ctx.signal, callerEmotion: ctx.callerEmotion, idempotencyKey: ctx.idempotencyKey, onPresenceCue: ctx.onPresenceCue,
+    fallbackValue: getFallbackResponse(fn), isExternalHealthy: requiredService ? isServiceHealthyFast(requiredService) : true,
+    executor: async () => {
+      const r = await runDispatched(fn, args, ctx);
+      retries = r.retries;
+      dispatchFallback = r.fromFallback;
+      return r.result;
+    },
+  });
+
+  if (sessionId !== 'unknown') clearInFlight(sessionId, fn);
+
+  if (outcome.aborted || !outcome.success) {
+    const failedResult: ToolExecutionResult = {
+      success: false, fn, args, result: outcome.result, error: outcome.error,
+      durationMs: outcome.durationMs, aborted: outcome.aborted, circuitOpen: outcome.circuitOpen,
     };
-    if (sessionId !== 'unknown') {
-      clearInFlight(sessionId, fn);
+    if (!outcome.aborted && !outcome.circuitOpen) {
+      log.error({ fn, error: outcome.error, durationMs: outcome.durationMs, sessionId }, `Tool failed: ${fn}`);
+      notifyToolFailed({ sessionId, fn, args, error: outcome.error, durationMs: outcome.durationMs, ctx });
     }
-    ctx.onToolComplete?.(executionResult);
-    return executionResult;
+    ctx.onToolComplete?.(failedResult);
+    return failedResult;
   }
 
-  try {
-    let result: unknown;
-    let retries = 0;
-    let fromFallback = false;
-
-    if (isCriticalTool(fn)) {
-      const parallelResult = await executeWithParallelFallback(
-        fn,
-        args,
-        async (toolArgs): Promise<ParallelToolResult> => {
-          try {
-            return { success: true, data: await routeToTool(fn, toolArgs, ctx) };
-          } catch (err) {
-            return { success: false, error: String(err) };
-          }
-        },
-        { maxParallel: 2, timeoutMs: 5000, verbose: true }
-      );
-      if (parallelResult.success) {
-        result = parallelResult.data;
-      } else {
-        fromFallback = true;
-        result = getFallbackResponse(fn);
-      }
-    } else {
-      const reliabilityResult = await executeWithReliability(
-        fn,
-        async () => routeToTool(fn, args, ctx),
-        { fallbackValue: getFallbackResponse(fn) }
-      );
-      result = reliabilityResult.result;
-      retries = reliabilityResult.retries;
-      fromFallback = reliabilityResult.fromFallback;
-    }
-
-    const speakDirectlyResult = result as { __speakDirectly?: boolean; text?: string } | null;
-    const isSpeakDirectly =
-      !!speakDirectlyResult &&
-      typeof speakDirectlyResult === 'object' &&
-      speakDirectlyResult.__speakDirectly === true &&
-      typeof speakDirectlyResult.text === 'string';
-
-    const executionResult: ToolExecutionResult = {
-      success: true,
-      fn,
-      args,
-      result: isSpeakDirectly ? speakDirectlyResult.text : result,
-      durationMs: Date.now() - startTime,
-      speakDirectly: isSpeakDirectly || undefined,
-    };
-
-    if (ctx.sessionId && !fromFallback) {
-      cacheToolResult(ctx.sessionId, fn, args, result);
-      invalidateToolCache(ctx.sessionId, fn);
-    }
-
-    log.info(
-      { fn, durationMs: executionResult.durationMs, sessionId, retries, fromFallback },
-      `Tool completed: ${fn}`
-    );
-    notifyToolSucceeded({ sessionId, fn, args, result, durationMs: executionResult.durationMs, ctx });
-    if (sessionId !== 'unknown') {
-      clearInFlight(sessionId, fn);
-    }
-    ctx.onToolComplete?.(executionResult);
-    return executionResult;
-  } catch (err) {
-    const durationMs = Date.now() - startTime;
-    const executionResult: ToolExecutionResult = {
-      success: false,
-      fn,
-      args,
-      error: String(err),
-      durationMs,
-    };
-    log.error({ fn, error: String(err), durationMs, sessionId }, `Tool failed: ${fn}`);
-    notifyToolFailed({ sessionId, fn, args, error: err, durationMs, ctx });
-    if (sessionId !== 'unknown') {
-      clearInFlight(sessionId, fn);
-    }
-    ctx.onToolComplete?.(executionResult);
-    return executionResult;
+  const fromFallback = Boolean(outcome.fromFallback || dispatchFallback);
+  const speakRes = outcome.result as { __speakDirectly?: boolean; text?: string } | null;
+  const isSpeakDirectly =
+    !!speakRes && typeof speakRes === 'object' && speakRes.__speakDirectly === true && typeof speakRes.text === 'string';
+  const finalResult = isSpeakDirectly ? speakRes.text : outcome.result;
+  const executionResult: ToolExecutionResult = {
+    success: true, fn, args, result: finalResult, durationMs: outcome.durationMs,
+    speakDirectly: isSpeakDirectly || undefined, deduplicated: outcome.deduplicated,
+    circuitOpen: outcome.circuitOpen, timingContext: outcome.timingContext,
+  };
+  if (ctx.sessionId && !fromFallback && !outcome.deduplicated) {
+    cacheToolResult(ctx.sessionId, fn, args, finalResult);
+    invalidateToolCache(ctx.sessionId, fn);
   }
+  log.info({ fn, durationMs: executionResult.durationMs, sessionId, retries, fromFallback }, `Tool completed: ${fn}`);
+  notifyToolSucceeded({ sessionId, fn, args, result: finalResult, durationMs: executionResult.durationMs, ctx });
+  ctx.onToolComplete?.(executionResult);
+  return executionResult;
 }

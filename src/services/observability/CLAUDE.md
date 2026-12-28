@@ -161,18 +161,15 @@ const ux = uxQualityMetrics.getSnapshot(60);
 ### Cost Tracking
 
 ```typescript
-import { costMetrics } from './observability/index.js';
+import { finops, type FinOpsSnapshot } from './observability/index.js';
 
-// Record API cost
-costMetrics.recordCost({
-  service: 'gemini',
-  cost: 0.0025,
-  tokens: 500,
-});
+// Record an LLM call; the cost comes from the model's price in finops-prices.ts
+finops.recordLLMCost({ model: 'default', inputTokens: 1200, outputTokens: 300, sessionId, userId });
 
-// Get cost summary
-const costs = costMetrics.getSnapshot();
-// { totalCost: 12.50, byService: { gemini: 8.00, cartesia: 4.50 } }
+// Get the cost snapshot (served by GET /api/observability/cost)
+const costs: FinOpsSnapshot = finops.getSnapshot();
+// { costLast24h: 12.5, costThisMonth: 45.23, currentBurnRatePerHour: 0.42,
+//   costByService: { llm: 8, tts: 3.2, stt: 1.1, livekit: 0.2, infra: 0 }, ... }
 ```
 
 ### Resilience Metrics

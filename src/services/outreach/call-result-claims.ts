@@ -4,6 +4,11 @@
  * as told.{channel} = level, set in a transaction before the send so it holds
  * across processes. With Firestore off or failing, they are held in this process.
  *
+ * A crisis claim also stamps claimedAt.crisis, cleared once the push went
+ * (confirmTold). One left unconfirmed past CRISIS_CLAIM_TTL_MS is free again, so a
+ * failed send whose give-back failed too, or a crash between claim and send, never
+ * ends the crisis push for good (#3116).
+ *
  * @module services/outreach/call-result-claims
  */
 
@@ -19,7 +24,12 @@ type ToldLevels = Partial<Record<ToldChannel, number>>;
 export interface Claimed {
   before: ToldLevels;
   set: ToldLevels;
+  /** The claimedAt.crisis stamp this claim wrote, to confirm it once the push went. */
+  at?: number;
 }
+
+/** An unconfirmed crisis claim older than this is free again (#3116). */
+const CRISIS_CLAIM_TTL_MS = 2 * 60 * 1000;
 
 /** Held in this process too (and alone when Firestore is off or fails): a day, at most 2000 calls. */
 const claimedHere = new Map<string, { at: number; told: ToldLevels }>();
@@ -83,10 +93,21 @@ async function callDoc(userId: string, callId: string): Promise<CallDoc | null> 
   return db && ref ? { db, ref } : null;
 }
 
+function fieldIn(
+  data: unknown,
+  field: 'told' | 'claimedAt',
+  channel: ToldChannel
+): number | undefined {
+  const map: unknown = typeof data === 'object' && data ? (data as Record<string, unknown>)[field] : undefined; // prettier-ignore
+  const value = typeof map === 'object' && map ? (map as Record<string, unknown>)[channel] : undefined; // prettier-ignore
+  return typeof value === 'number' ? value : undefined;
+}
+
+/** A crisis claim stamped and never confirmed, past the TTL, counts as not told. */
 function levelIn(data: unknown, channel: ToldChannel): number {
-  const told: unknown = typeof data === 'object' && data ? (data as { told?: unknown }).told : undefined; // prettier-ignore
-  const level = typeof told === 'object' && told ? (told as Record<string, unknown>)[channel] : undefined; // prettier-ignore
-  return typeof level === 'number' ? level : -1;
+  const at = channel === 'crisis' ? fieldIn(data, 'claimedAt', channel) : undefined;
+  if (at !== undefined && Date.now() - at >= CRISIS_CLAIM_TTL_MS) return -1;
+  return fieldIn(data, 'told', channel) ?? -1;
 }
 
 /**
@@ -112,8 +133,14 @@ export async function claimTold(
     const claimed = await doc.db.runTransaction(async (tx) => {
       const data: unknown = (await tx.get(doc.ref)).data();
       const won = plan((ch) => levelIn(data, ch), channel, level, also);
-      if (won) tx.set(doc.ref, { told: won.set }, { merge: true });
-      return won;
+      if (!won) return null;
+      if (won.set.crisis === undefined) {
+        tx.set(doc.ref, { told: won.set }, { merge: true });
+        return won;
+      }
+      const at = Date.now();
+      tx.set(doc.ref, { told: won.set, claimedAt: { crisis: at } }, { merge: true });
+      return { ...won, at };
     });
     if (claimed) holdHere(key, claimed.set);
     return claimed;
@@ -149,6 +176,21 @@ export async function releaseTold(userId: string, callId: string, claimed: Claim
     });
   } catch (error) {
     log.warn({ callId, error: String(error) }, 'Told claim not given back');
+  }
+}
+
+/** The crisis push went: clear its stamp (unless a later claim took it), so it never expires. */
+export async function confirmTold(userId: string, callId: string, claimed: Claimed): Promise<void> {
+  if (claimed.at === undefined) return;
+  try {
+    const doc = await callDoc(userId, callId);
+    await doc?.db.runTransaction(async (tx) => {
+      const data: unknown = (await tx.get(doc.ref)).data();
+      if (fieldIn(data, 'claimedAt', 'crisis') !== claimed.at) return;
+      tx.set(doc.ref, { claimedAt: { crisis: null } }, { merge: true });
+    });
+  } catch (error) {
+    log.warn({ callId, error: String(error) }, 'Crisis claim not confirmed; it may be sent again');
   }
 }
 

@@ -22,7 +22,7 @@ function fakeDb(doc: Record<string, unknown> | null) {
 const stored = (over: Record<string, unknown> = {}) => ({
   followUps: [
     { text: 'Ask how the Stripe interview went', when: '2026-10-12', basis: 's1' },
-    { text: 'How is martial arts training going?', basis: 's2' },
+    { text: 'How is pottery class going?', basis: 's2' },
   ],
   thinkingOf: [{ text: 'your sister moving to Denver', basis: 's3' }],
   generatedAt: '2026-10-09T03:00:00Z',
@@ -43,9 +43,7 @@ describe('asCheckIn', () => {
   });
 
   it('keeps an ordinary check-in as it is', () => {
-    expect(asCheckIn('How is martial arts training going?')).toBe(
-      'How is martial arts training going?'
-    );
+    expect(asCheckIn('How is pottery class going?')).toBe('How is pottery class going?');
   });
 });
 
@@ -106,7 +104,7 @@ describe('readPonderingForGreeting', () => {
 describe('markSurfaced', () => {
   it('merges the item key into surfaced', async () => {
     const { db, set } = fakeDb(stored());
-    await markSurfaced(db, 'u1', { basis: 's2', text: 'How is martial arts training going?' });
+    await markSurfaced(db, 'u1', { basis: 's2', text: 'How is pottery class going?' });
     expect(set).toHaveBeenCalledTimes(1);
     expect(set.mock.calls[0]?.[1]).toEqual({ merge: true });
   });

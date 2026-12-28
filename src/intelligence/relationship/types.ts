@@ -19,18 +19,19 @@
  *
  * Aligned with Core Principle #2: "Track relationship depth and adjust approach accordingly"
  */
-export type RelationshipStage =
+type RelationshipIntelStage =
   | 'stranger' // Sessions 1-2: Getting to know each other
   | 'acquaintance' // Sessions 3-10: Building familiarity
   | 'friend' // Sessions 11-30: Genuine rapport
   | 'trusted' // Sessions 31-50: Deep trust, vulnerability welcome
   | 'confidant'; // 50+ sessions OR significant shared moments
+export type { RelationshipIntelStage as RelationshipStage };
 
 /**
  * Stage configuration - what's unlocked at each level
  */
 export interface StageConfig {
-  readonly stage: RelationshipStage;
+  readonly stage: RelationshipIntelStage;
   readonly minSessions: number;
   readonly minTrustScore: number;
   readonly unlockedContent: {
@@ -45,7 +46,7 @@ export interface StageConfig {
 /**
  * Default stage configurations
  */
-export const STAGE_CONFIGS: Record<RelationshipStage, StageConfig> = {
+export const STAGE_CONFIGS: Record<RelationshipIntelStage, StageConfig> = {
   stranger: {
     stage: 'stranger',
     minSessions: 0,
@@ -290,7 +291,7 @@ export interface RelationshipMemory {
   readonly personaId: string;
 
   // Stage & Trust
-  stage: RelationshipStage;
+  stage: RelationshipIntelStage;
   trustScore: number; // 0-1
 
   // Session tracking
@@ -323,7 +324,7 @@ export interface RelationshipMemory {
  * Context for relationship-aware LLM prompts
  */
 export interface RelationshipContext {
-  stage: RelationshipStage;
+  stage: RelationshipIntelStage;
   trustScore: number;
   totalSessions: number;
   daysSinceLastSession: number;
@@ -369,8 +370,8 @@ export interface SessionStartResult {
     message: string;
   };
   stageAdvanced: boolean;
-  previousStage?: RelationshipStage;
-  currentStage: RelationshipStage;
+  previousStage?: RelationshipIntelStage;
+  currentStage: RelationshipIntelStage;
 }
 
 /**

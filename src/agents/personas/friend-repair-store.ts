@@ -9,6 +9,7 @@ import type { DocumentReference } from 'firebase-admin/firestore';
 
 import { bumpForgetGeneration, withoutDerivedCopies } from '../../memory/recall/forget.js';
 import { firestoreSupersessionStore } from '../../memory/storage/supersession-store.js';
+import { withdrawFromOneStore } from '../../memory/storage/withdraw-from-one-store.js';
 import { getFirestoreDb } from '../../utils/firestore-utils.js';
 import type { RepairRecord, RepairStore } from './friend-repair.js';
 
@@ -72,6 +73,7 @@ export const firestoreRepairStore: RepairStore = {
     await batch.commit();
     // Retired facts are hidden from every reader: what was built from them is stale.
     if (factIds.length > 0) await bumpForgetGeneration(db, userId);
+    await withdrawFromOneStore(userId, 'dynamic_facts', factIds, at);
   },
   async recent(userId) {
     const snap = await user(userId)

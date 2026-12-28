@@ -40,6 +40,17 @@ export interface ReminderNote {
   directorNotes: string;
   offered: number;
   droppedIdx: number[];
+  /** What fast-lane compaction did with the told note: sizes only, never its text. */
+  told?: ToldNoteState;
+}
+
+/** The told note (told-this-call.ts formatTold) after fast-lane-compact-reminder.ts. */
+export interface ToldNoteState {
+  state: 'kept' | 'trimmed' | 'dropped';
+  /** Its length as built. */
+  chars: number;
+  /** Its length as sent: 0 when dropped. */
+  sentChars: number;
 }
 
 /** A chat item as far as this reads it (llm.ChatItem). */

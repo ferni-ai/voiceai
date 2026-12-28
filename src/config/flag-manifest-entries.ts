@@ -145,7 +145,8 @@ export const FLAGS_MOVE_TO_PHONE_AUDIO = {
   PERSONA_SPARK: { default: 'off', owner: 'voice', kind: 'experiment' },
   // one fixed set of 40 tools or fewer per persona, changed only at a handoff (multi-agent/persona-toolsets.ts)
   PERSONA_TOOLSETS: { default: 'off', owner: 'tools', kind: 'experiment' },
-  PERSONA_VOICE: { default: 'off', owner: 'voice', kind: 'experiment' },
+  // prettier-ignore
+  PERSONA_VOICE: { default: 'off', owner: 'voice', kind: 'experiment', expires: '2027-05-31', issue: '#4639', context: 'Active persona voice prompt rollout; extended ahead of 2027-01-15 lock pending Wave 0 voice evaluation.' },
   PERSONA_MOOD_NOT_CALLERS: { default: 'on', owner: 'memory', kind: 'kill-switch' },
   PHONE_AUDIO_MODE: { default: 'off', owner: 'voice', kind: 'experiment' },
 } as const satisfies Record<string, FlagSpec>;

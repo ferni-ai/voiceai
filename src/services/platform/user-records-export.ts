@@ -69,6 +69,8 @@ export const EXPORTED_STORES: Readonly<Record<string, readonly string[]>> = {
     'follow_through',
     // legacy: no writer since memory v2 C5a; old docs are still exported
     'follow_up_actions',
+    // coaching state: playbooks, cautions, intentions, decision rules (cognitive-loop/cognitive-store.ts)
+    'frontier_cognitive',
     'future_self_letters',
     'human_memory',
     'human_signals',
@@ -85,6 +87,7 @@ export const EXPORTED_STORES: Readonly<Record<string, readonly string[]>> = {
     'memory_highlights',
     'memory_protection',
     'memory_state',
+    'milestones', // durable relationship milestones (/api/milestones)
     'mind_model',
     'monetization_tips',
     'monetization_value_capture',
@@ -115,6 +118,8 @@ export const EXPORTED_STORES: Readonly<Record<string, readonly string[]>> = {
     'planning_coordination',
     'pre_briefings',
     'predictive_ml',
+    // what Ferni pondered and inferred about them, and their feedback on it (ponder-user.ts, llm-deep-analysis.ts)
+    'predictive_intelligence',
     'preferences',
     'proactive_insights',
     'promoted_entities',
@@ -186,6 +191,7 @@ export const EXPORTED_STORES: Readonly<Record<string, readonly string[]>> = {
 /** Sub-collections of each doc in an exported store, exported as "<label>/(any id)/<sub>" (the ledger's event log) */
 export const NESTED_STORES: Readonly<Record<string, readonly string[]>> = {
   'bogle_users/{uid}/activity': ['events'],
+  'bogle_users/{uid}/predictive_intelligence': ['feedback'],
 };
 
 /** Stores that exist under a person's record and are withheld on purpose, with why */
@@ -205,6 +211,11 @@ export const WITHHELD_STORES: Readonly<Record<string, string>> = {
   call_retry_offers: 'in-flight retry offer: deleted once used or after 7 days',
   resource_frontiers: 'transient per-resource locking lease for active workflow execution',
   system: 'pipeline bookkeeping (when memory maintenance last ran)',
+};
+
+/** Fields exported from a withheld store under bogle_users/{uid}: never the rest of it */
+const FIELDS_OF_WITHHELD: Readonly<Record<string, readonly string[]>> = {
+  voice_profile: ['consent'], // what they agreed to, what was heard and when (#6313)
 };
 
 /**
@@ -228,12 +239,14 @@ export const KNOWN_USER_STORES: readonly string[] = [
   'bogle_users/{uid}/emotional_arcs',
   'bogle_users/{uid}/trust_profiles', // Trust & Growth (the category exports only counts)
   'bogle_users/{uid}/memory_highlights', // Memory Lane
+  'bogle_users/{uid}/milestones', // durable relationship milestones (/api/milestones)
   'bogle_users/{uid}/saved_rituals', // Build a Ritual
   'bogle_users/{uid}/journal',
   'bogle_users/{uid}/booking_prefs', // how they like things booked (BOOKING_PREFS)
   'bogle_users/{uid}/team_insights', // Team Insights
   'bogle_users/{uid}/wellbeing_snapshots', // How You're Feeling
   'bogle_users/{uid}/mind_model', // what Ferni understands about them (THEORY_OF_MIND)
+  'bogle_users/{uid}/predictive_intelligence', // what Ferni pondered (What I Know) and inferred
   'bogle_users/{uid}/activity', // the activity ledger (ACTIVITY_LEDGER)
   'bogle_users/{uid}/facts', // bi-temporal facts (MEMORY_FACTS)
   'bogle_users/{uid}/person_model', // the call sheet (PERSON_MODEL)
@@ -326,6 +339,10 @@ function storesFor(userId: string, linkedIds: readonly string[]): Store[] {
     }
   };
   for (const root of USER_RECORD_ROOTS) tree(root);
+  for (const [sub, fields] of Object.entries(FIELDS_OF_WITHHELD)) {
+    const path = `bogle_users/${userId}/${sub}`;
+    stores.push({ label: `bogle_users/{uid}/${sub}`, kind: 'collection', path, fields });
+  }
   for (const store of OWNED_ELSEWHERE) {
     if ('doc' in store) tree(store.collection);
     else {
@@ -412,9 +429,10 @@ export async function exportUserRecords(
       where: store.where,
       onPage: (n) => onPage?.(store.label, n),
     });
-    for (const sub of NESTED_STORES[store.label] ?? []) {
-      stores.push(...docs.map((d) => nested(store, d.id, sub)));
-    }
+    // Listed as the count lists them: a parent that was never written still holds its subs
+    const subs = NESTED_STORES[store.label] ?? [];
+    const ids = subs.length > 0 ? await reader.listDocIds(store.path) : [];
+    for (const sub of subs) stores.push(...ids.map((id) => nested(store, id, sub)));
     const rows = docs.map((d) => ({
       id: d.id,
       ...(plain(store, d) as Record<string, Plain>),

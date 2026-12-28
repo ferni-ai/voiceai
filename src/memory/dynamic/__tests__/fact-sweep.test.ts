@@ -12,12 +12,8 @@ import {
 import { factDocId } from '../extraction-firestore-docs.js';
 
 // The shape real speech takes: one fact over three lines, the line-by-line
-// extractor stored "him | phone number", and no question about Pete found it.
-const call = [
-  'Hey, could you call my brother?',
-  'His name is Pete.',
-  "Uh, yes. It's uh 435 555 0188.",
-];
+// extractor stored "him | phone number", and no question about Milo found it.
+const call = ['Could you ring my brother?', 'His name is Milo.', "Um, sure. It's uh 312 555 0188."];
 
 function memoryStore(rows: StoredFactRow[] = []) {
   const added: Array<{ id: string; data: Record<string, unknown> }> = [];
@@ -31,19 +27,19 @@ function memoryStore(rows: StoredFactRow[] = []) {
   return { store, added };
 }
 
-const pete = JSON.stringify([
+const milo = JSON.stringify([
   {
-    entityName: 'Pete',
+    entityName: 'Milo',
     factType: 'relationship',
     key: 'relation to user',
     value: "User's brother",
     confidence: 0.9,
   },
   {
-    entityName: 'Pete',
+    entityName: 'Milo',
     factType: 'attribute',
     key: 'phone number',
-    value: '435-555-0188',
+    value: '312-555-0188',
     confidence: 0.9,
   },
 ]);
@@ -74,21 +70,21 @@ describe('sweepPrompt and parseSweep', () => {
       ['Biscuit | breed = golden retriever'],
       'This call took place on Monday.'
     );
-    expect(prompt).toContain("- Uh, yes. It's uh 435 555 0188.");
+    expect(prompt).toContain("- Um, sure. It's uh 312 555 0188.");
     expect(prompt).toContain('- Biscuit | breed = golden retriever');
     expect(prompt).toContain('This call took place on Monday.');
     expect(prompt).toMatch(/never "he", "she", "him"/);
   });
 
   it('keeps valid facts and drops the rest', () => {
-    const facts = parseSweep(`Here you go:\n${pete}`);
+    const facts = parseSweep(`Here you go:\n${milo}`);
     expect(facts.map((f) => `${f.entityName} | ${f.key} = ${f.value}`)).toEqual([
-      "Pete | relation to user = User's brother",
-      'Pete | phone number = 435-555-0188',
+      "Milo | relation to user = User's brother",
+      'Milo | phone number = 312-555-0188',
     ]);
     expect(
       parseSweep(
-        '[{"entityName":"Pete","factType":"nonsense","key":"age","value":40,"confidence":7}]'
+        '[{"entityName":"Milo","factType":"nonsense","key":"age","value":40,"confidence":7}]'
       )[0]
     ).toMatchObject({
       factType: 'attribute',
@@ -111,24 +107,24 @@ describe('sweepCall', () => {
 
   it('stores what was said across lines as one named fact', async () => {
     const { store, added } = memoryStore([
-      { entityName: 'him', key: 'phone number', value: '435-555-0188' },
+      { entityName: 'him', key: 'phone number', value: '312-555-0188' },
     ]);
     const prompts: string[] = [];
-    const n = await sweepCall(at, { store, llm: async (p) => (prompts.push(p), pete) });
+    const n = await sweepCall(at, { store, llm: async (p) => (prompts.push(p), milo) });
     expect(n).toBe(2);
-    expect(added.map((d) => d.data.entityName)).toEqual(['Pete', 'Pete']);
+    expect(added.map((d) => d.data.entityName)).toEqual(['Milo', 'Milo']);
     expect(added[1]).toMatchObject({
-      id: factDocId('Pete', 'phone number', '435-555-0188'),
-      data: { source: 'call_sweep', sessionId: 's1', value: '435-555-0188' },
+      id: factDocId('Milo', 'phone number', '312-555-0188'),
+      data: { source: 'call_sweep', sessionId: 's1', value: '312-555-0188' },
     });
-    expect(prompts[0]).toContain('- him | phone number = 435-555-0188'); // known facts shown
+    expect(prompts[0]).toContain('- him | phone number = 312-555-0188'); // known facts shown
   });
 
   it('never adds a fact already stored', async () => {
     const { store, added } = memoryStore([
-      { entityName: 'Pete', key: 'phone number', value: '435-555-0188' },
+      { entityName: 'Milo', key: 'phone number', value: '312-555-0188' },
     ]);
-    expect(await sweepCall(at, { store, llm: async () => pete })).toBe(1);
+    expect(await sweepCall(at, { store, llm: async () => milo })).toBe(1);
     expect(added.map((d) => d.data.key)).toEqual(['relation to user']);
   });
 
@@ -137,7 +133,7 @@ describe('sweepCall', () => {
     let calls = 0;
     const n = await sweepCall(
       { ...at, lines: ['ok'] },
-      { store, llm: async () => (calls++, pete) }
+      { store, llm: async () => (calls++, milo) }
     );
     expect([n, calls]).toEqual([0, 0]);
   });
@@ -192,13 +188,13 @@ describe('windowCall (FACT_SUBJECT_GUARD on)', () => {
     const talk = [
       c('Who do you hang out with?'),
       p('Mostly my buddies Theo and Wren.\nWe hike on Sundays.'),
-      c('Theo and Wren.\n  And my brother Pete is visiting.'),
+      c('Theo and Wren.\n  And my brother Milo is visiting.'),
     ];
     const windows = sweepWindows(talk.filter((l) => l.speaker === 'caller').map((l) => l.text));
     expect(windowCall(windows[0], talk)).toEqual([
       'Caller: Who do you hang out with?',
       'AI friend: Mostly my buddies Theo and Wren. We hike on Sundays.',
-      'Caller: Theo and Wren. And my brother Pete is visiting.',
+      'Caller: Theo and Wren. And my brother Milo is visiting.',
     ]);
   });
 

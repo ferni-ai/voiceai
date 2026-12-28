@@ -406,7 +406,7 @@ export function getAdjustedAnimationConfig(baseDuration: number): {
 } {
   const config = getCurrentWarmthConfig();
   if (!config) {
-    return { duration: baseDuration, easing: EASING.STANDARD as string };
+    return { duration: baseDuration, easing: EASING.STANDARD };
   }
   
   // Choose easing based on relationship depth
@@ -420,7 +420,7 @@ export function getAdjustedAnimationConfig(baseDuration: number): {
   
   return {
     duration: getAdjustedDuration(baseDuration),
-    easing: easing as string,
+    easing: easing,
   };
 }
 

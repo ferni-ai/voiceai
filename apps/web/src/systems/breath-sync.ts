@@ -85,6 +85,7 @@ class BreathSyncManager {
   private listeners: Set<BreathListener> = new Set();
   /** Pushes the phase to subscribers; idle when nobody subscribes. */
   private loop: FrameLoop | null = null;
+  private transitionRafId: number | null = null;
   private startTime: number = 0;
 
   // For natural variation
@@ -122,6 +123,10 @@ class BreathSyncManager {
   }
 
   stop(): void {
+    if (this.transitionRafId !== null) {
+      cancelAnimationFrame(this.transitionRafId);
+      this.transitionRafId = null;
+    }
     this.loop?.dispose();
     this.loop = null;
   }
@@ -304,11 +309,19 @@ class BreathSyncManager {
   }
 
   private transitionToRate(targetRate: number, cycles: number): void {
+    if (this.transitionRafId !== null) {
+      cancelAnimationFrame(this.transitionRafId);
+      this.transitionRafId = null;
+    }
     const currentRate = this.state.rate;
     const duration = this.getCycleDuration() * cycles;
     const startTime = performance.now();
 
     const animate = () => {
+      if (!this.loop) {
+        this.transitionRafId = null;
+        return;
+      }
       const elapsed = performance.now() - startTime;
       const progress = Math.min(elapsed / duration, 1);
 
@@ -316,14 +329,18 @@ class BreathSyncManager {
       const easedProgress = 1 - Math.pow(1 - progress, 3);
 
       this.state.rate = currentRate + (targetRate - currentRate) * easedProgress;
-      this.updateCSSProperties();
+      if (typeof document === 'undefined' || !document.hidden) {
+        this.updateCSSProperties();
+      }
 
       if (progress < 1) {
-        requestAnimationFrame(animate);
+        this.transitionRafId = requestAnimationFrame(animate);
+      } else {
+        this.transitionRafId = null;
       }
     };
 
-    requestAnimationFrame(animate);
+    this.transitionRafId = requestAnimationFrame(animate);
   }
 }
 
