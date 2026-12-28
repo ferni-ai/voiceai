@@ -1,0 +1,186 @@
+/**
+ * Ferni never states a memory he can't point to.
+ *
+ * A sentence that says what the caller told him, or answers a question about the
+ * caller's own life with names, places, numbers or dates (memory-claims.ts), must
+ * find those in what he was given on this request: the caller's turns, the recall
+ * notes and instructions, tool results. His own earlier replies don't count. A
+ * claim that can't be found becomes a question or an honest "you haven't told me
+ * that yet", and the reply ends there, so nothing built on the invented memory
+ * follows it. Move 2 of the Dec 28 frontier list; nightly invented-memory gate (#4580).
+ *
+ * Modes, from MEMORY_SPEECH_GROUNDED:
+ * - off (default): nothing.
+ * - shadow: the reply streams untouched; a would-be cut is logged (kind, how many
+ *   specifics, persona; never words), so the rate can be read on dev first.
+ * - on: each sentence is held to its end and checked. Upstream, the action-claim
+ *   check already hands on whole sentences, so this adds little wait.
+ *
+ * Runs last in withActionClaimCheck (action-claim-guard.ts), after the caller voice guard.
+ *
+ * @module agents/personas/memory-claim-guard
+ */
+import type { llm } from '@livekit/agents';
+import { ReadableStream } from 'node:stream/web';
+
+import { flagModeOf, type Env } from '../../config/env-flag.js';
+import { createLogger } from '../../utils/safe-logger.js';
+import {
+  asksAboutSelf,
+  claimGrounded,
+  groundingOf,
+  honestMemoryLine,
+  lastAskOf,
+  memoryClaimOf,
+  type Grounding,
+  type MemoryClaim,
+} from './memory-claims.js';
+import { contentOf, hasToolCall, type ReplyChunk as Chunk } from './reply-chunks.js';
+
+const log = createLogger({ module: 'MemoryClaimGuard' });
+
+export type MemoryClaimMode = 'off' | 'shadow' | 'on';
+
+export function memoryClaimGuardMode(env: Env = process.env): MemoryClaimMode {
+  return flagModeOf('MEMORY_SPEECH_GROUNDED', env);
+}
+
+/** The model's reply stream (a test or a gate may hand on something else, passed through). */
+function isReplyStream(value: unknown): value is ReadableStream<Chunk> {
+  return typeof (value as { getReader?: unknown } | null)?.getReader === 'function';
+}
+
+/** Where one sentence ends in the text read so far (0 while it is still open). */
+function sentenceEnd(text: string): number {
+  const m = text.match(/(?<!\b(?:Mr|Mrs|Ms|Dr|St|Jr|Sr|vs|etc))[.!?]+["”’')\]]*(?:\s|(?=[A-Z]))/);
+  return m?.index === undefined ? 0 : m.index + m[0].length;
+}
+
+/** The claim in a sentence that the record doesn't hold, if any. */
+export function ungroundedClaim(
+  sentence: string,
+  selfAsk: boolean,
+  grounding: Grounding
+): MemoryClaim | undefined {
+  const claim = memoryClaimOf(sentence, selfAsk);
+  return claim && !claimGrounded(claim, grounding) ? claim : undefined;
+}
+
+interface Judge {
+  /** What goes out for this sentence (on mode), and whether the reply ends here. */
+  judge: (sentence: string) => { text: string; cut: boolean };
+}
+
+/** Judges each sentence of one reply against the record, once per sentence. */
+function judgeFor(chatCtx: { items: readonly unknown[] }, hold: boolean, persona: string): Judge {
+  const selfAsk = asksAboutSelf(lastAskOf(chatCtx));
+  let grounding: Grounding | undefined; // read once, on the first sentence that makes a claim
+  let last = ''; // the last sentence out, so the honest line is spaced from it
+  return {
+    judge(sentence) {
+      const bad = memoryClaimOf(sentence, selfAsk)
+        ? ungroundedClaim(sentence, selfAsk, (grounding ??= groundingOf(chatCtx)))
+        : undefined;
+      if (!bad) {
+        last = sentence;
+        return { text: hold ? sentence : '', cut: false };
+      }
+      const fields = { persona, kind: bad.kind, specifics: bad.specifics.length };
+      if (!hold) {
+        log.info(fields, 'MEMORY_CLAIM_WOULD_CUT');
+        return { text: '', cut: false };
+      }
+      log.warn(fields, 'MEMORY_CLAIM_CUT');
+      const lead = sentence.match(/^\s*/)?.[0] ?? '';
+      const gap = lead || !last || /\s$/.test(last) ? '' : ' ';
+      return { text: `${gap}${lead}${honestMemoryLine(bad)}`, cut: true };
+    },
+  };
+}
+
+/** The whole sentences at the front of the text, and what is left open. */
+function takeSentences(text: string): { sentences: string[]; rest: string } {
+  const sentences: string[] = [];
+  let rest = text;
+  for (let end = sentenceEnd(rest); end > 0; end = sentenceEnd(rest)) {
+    sentences.push(rest.slice(0, end));
+    rest = rest.slice(end);
+  }
+  return { sentences, rest };
+}
+
+/**
+ * The model's reply, checked a sentence at a time for a memory the record doesn't
+ * hold. In `on` mode such a sentence is replaced by an honest line and the reply
+ * ends; in `shadow` mode it is only logged and the model's chunks go out untouched.
+ */
+export async function withMemoryClaimGuard<T>(
+  reply: Promise<T> | T,
+  chatCtx: { items: readonly unknown[] },
+  env: Env = process.env,
+  persona = 'ferni'
+): Promise<T> {
+  const stream = await reply;
+  const mode = memoryClaimGuardMode(env);
+  if (mode === 'off' || !isReplyStream(stream)) return stream;
+  const hold = mode === 'on';
+  const { judge } = judgeFor(chatCtx, hold, persona);
+  const reader = stream.getReader();
+  let id = '';
+  let stringChunks = true;
+  const out = (text: string): Chunk =>
+    stringChunks ? text : { id, delta: { role: 'assistant', content: text } };
+
+  const guarded = new ReadableStream<Chunk>({
+    async start(controller) {
+      let pending = '';
+      /** Sends what the sentences leave out; true when the reply ends here. */
+      const send = (sentences: string[]): boolean => {
+        for (const sentence of sentences) {
+          const { text, cut } = judge(sentence);
+          if (text) controller.enqueue(out(text));
+          if (cut) return true;
+        }
+        return false;
+      };
+      try {
+        for (let next = await reader.read(); !next.done; next = await reader.read()) {
+          const chunk = next.value;
+          const content = contentOf(chunk);
+          let cut = false;
+          if (content === undefined) {
+            // A tool call goes out after the words before it, checked like any sentence.
+            cut = hasToolCall(chunk) && pending !== '' && send([pending]);
+            if (hasToolCall(chunk)) pending = '';
+            if (!cut) controller.enqueue(chunk);
+          } else {
+            if (!hold) controller.enqueue(chunk);
+            if (typeof chunk !== 'string') {
+              stringChunks = false;
+              id = (chunk as llm.ChatChunk).id ?? id;
+            }
+            const { sentences, rest } = takeSentences(pending + content);
+            pending = rest;
+            cut = send(sentences);
+          }
+          if (cut) {
+            await reader.cancel('memory claim cut');
+            controller.close();
+            return;
+          }
+        }
+        if (pending) send([pending]);
+        controller.close();
+      } catch (error) {
+        log.debug({ error: String(error) }, 'memory claim guard read failed');
+        controller.error(error);
+      }
+    },
+    async cancel(reason) {
+      await reader.cancel(reason).catch((error: unknown) => {
+        log.debug({ error: String(error) }, 'reply cancel after the memory claim guard failed');
+      });
+    },
+  });
+  return guarded as T;
+}
