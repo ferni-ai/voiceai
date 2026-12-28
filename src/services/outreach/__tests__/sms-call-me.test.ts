@@ -1,8 +1,8 @@
 /**
  * A "call me" text (sms-call-me.ts): until 2026-10-25 every one got "Let me
  * call you now..." and no call was placed. Now the reply says only what was
- * done, and with SMS_CALL_ME=on the call goes through callUserAdapter.call to
- * the account's own verified phone, and to no other number.
+ * done, and with SMS_CALL_ME=on Ferni asks first; a YES places the call through
+ * callUserAdapter.call to the account's own verified phone, and to no other number.
  *
  * The second block drives the real Twilio inbound webhook, so the reply that
  * reaches the phone is the one asserted.
@@ -32,9 +32,10 @@ vi.mock('../../superhuman/firestore-utils.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getFirestoreDb: () => pathFirestore(docs),
 }));
+const store = vi.hoisted(() => ({ down: false }));
 vi.mock('../../../utils/firestore-utils.js', async (importOriginal) => ({
   ...(await importOriginal<object>()),
-  getFirestoreDb: () => pathFirestore(docs),
+  getFirestoreDb: () => (store.down ? null : pathFirestore(docs)),
 }));
 // The webhook finds the account by its verified phone (sms-sender-account.ts): here the Firebase one.
 vi.mock('../../identity/firebase-auth.js', () => {
@@ -54,7 +55,8 @@ vi.mock('../../contacts/optimal-timing.js', () => ({
   markContactResponded: vi.fn(),
 }));
 
-const { answerCallMe, CALLING, CALL_SCHEDULED, NO_CALL } = await import('../sms-call-me.js');
+const { callMeReply, CALLING, CALL_SCHEDULED, NO_CALL } = await import('../sms-call-me.js');
+const { CALL_OFFER, isYesToCall } = await import('../sms-call-offer.js');
 const { handleInboundSMSWebhook } = await import('../webhooks/twilio-webhooks.js');
 
 beforeEach(() => {
@@ -63,21 +65,48 @@ beforeEach(() => {
   adapter.call.mockReset().mockResolvedValue({ success: true, status: 'initiated' });
 });
 afterEach(() => {
+  store.down = false;
   vi.unstubAllEnvs();
 });
 
-describe('answerCallMe', () => {
-  it('flag off: places no call and does not claim one', async () => {
-    vi.stubEnv('SMS_CALL_ME', 'off');
-    const reply = await answerCallMe(SETH, PHONE, 'ferni', adapter);
-    expect(reply).toBe(NO_CALL);
-    expect(reply).not.toMatch(/call(ing)? you/i);
-    expect(adapter.call).not.toHaveBeenCalled();
+const ASK = { shouldInitiateCall: true, callNow: true };
+const CHAT = { shouldInitiateCall: false, callNow: false };
+/** One text from Seth's phone, as the webhook hands it over. */
+const text = async (body: string, over: { from?: string; crisis?: boolean; to?: string } = {}) =>
+  callMeReply(
+    { userId: SETH, from: over.from ?? PHONE, text: body, crisis: over.crisis ?? false },
+    {
+      ...(body.toLowerCase().includes('call me') ? ASK : CHAT),
+      routeDecision: { agentId: over.to ?? 'ferni' },
+    },
+    adapter
+  );
+
+describe('callMeReply', () => {
+  beforeEach(() => {
+    docs.clear();
+    vi.stubEnv('SMS_CALL_ME', 'on');
+  });
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
-  it('flag on, from the verified phone: rings that phone as the routed persona', async () => {
-    vi.stubEnv('SMS_CALL_ME', 'on');
-    expect(await answerCallMe(SETH, '(555) 555-0123', 'maya', adapter)).toBe(CALLING);
+  it('flag off: places no call, claims none, and reads and writes nothing', async () => {
+    vi.stubEnv('SMS_CALL_ME', 'off');
+    expect(await text('call me')).toEqual({ reply: NO_CALL });
+    expect(NO_CALL).not.toMatch(/call(ing)? you/i);
+    expect(await text('yes')).toBeNull();
+    expect(adapter.call).not.toHaveBeenCalled();
+    expect(docs.size).toBe(0);
+  });
+
+  it('"call me" only asks; the YES rings the verified phone as the routed persona', async () => {
+    expect(await text('call me')).toEqual({ reply: CALL_OFFER });
+    expect(adapter.call).not.toHaveBeenCalled();
+    expect(await text('Yes please', { from: '(555) 555-0123', to: 'maya' })).toEqual({
+      reply: CALLING,
+      called: 'now',
+    });
     expect(adapter.call).toHaveBeenCalledTimes(1);
     expect(adapter.call.mock.calls[0]?.[0]).toMatchObject({
       userId: SETH,
@@ -86,36 +115,100 @@ describe('answerCallMe', () => {
     });
   });
 
-  it('flag on without CALL_HOURS_GUARD: no call (a quiet-hours call would never be dialled)', async () => {
-    vi.stubEnv('SMS_CALL_ME', 'on');
-    vi.stubEnv('CALL_HOURS_GUARD', 'off');
-    expect(await answerCallMe(SETH, PHONE, 'ferni', adapter)).toBe(NO_CALL);
+  it('the stored offer holds no words', async () => {
+    await text('call me');
+    const [record] = [...docs.values()];
+    expect(Object.keys(record ?? {}).sort()).toEqual(['callOfferedAtMs', 'expireAt', 'userId']);
+  });
+
+  it('the same YES delivered twice at once rings once', async () => {
+    await text('call me');
+    await Promise.all([text('yes'), text('yes')]);
+    expect(adapter.call).toHaveBeenCalledTimes(1);
+  });
+
+  it('a YES with no question open is an ordinary text', async () => {
+    expect(await text('yes')).toBeNull();
     expect(adapter.call).not.toHaveBeenCalled();
   });
 
-  it('flag on, deferred by calling hours: says when, not now', async () => {
-    vi.stubEnv('SMS_CALL_ME', 'on');
-    adapter.call.mockResolvedValue({ success: true, status: 'scheduled' });
-    expect(await answerCallMe(SETH, PHONE, 'ferni', adapter)).toBe(CALL_SCHEDULED);
+  it('any other text closes the question, so a later "ok" rings nobody', async () => {
+    await text('call me');
+    expect(await text('actually no, how are you?')).toBeNull();
+    expect(await text('ok')).toBeNull();
+    expect(adapter.call).not.toHaveBeenCalled();
   });
 
   it.each([
-    ['a different number', async () => adapter.verifiedPhone.mockResolvedValue('+15555559999')],
-    ['no verified phone', async () => adapter.verifiedPhone.mockResolvedValue(undefined)],
-  ])('flag on, %s: no call', async (_name, arrange) => {
-    vi.stubEnv('SMS_CALL_ME', 'on');
-    await arrange();
-    expect(await answerCallMe(SETH, PHONE, 'ferni', adapter)).toBe(NO_CALL);
+    [9, 1],
+    [11, 0],
+  ])('a YES %i minutes later places %i calls', async (minutes, calls) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-28T18:00:00Z') });
+    await text('call me');
+    vi.setSystemTime(Date.now() + minutes * 60_000);
+    await text('yes');
+    expect(adapter.call).toHaveBeenCalledTimes(calls);
+  });
+
+  it('a crisis text rings at once, with no question first', async () => {
+    expect(await text('call me', { crisis: true })).toEqual({ reply: CALLING, called: 'now' });
+    expect(adapter.call.mock.calls[0]?.[0]).toMatchObject({ crisis: true });
+  });
+
+  it('flag turned off with a question open: a YES is an ordinary text', async () => {
+    await text('call me');
+    vi.stubEnv('SMS_CALL_ME', 'off');
+    expect(await text('yes')).toBeNull();
+  });
+
+  it('without CALL_HOURS_GUARD: no question (a quiet-hours call would never be dialled)', async () => {
+    vi.stubEnv('CALL_HOURS_GUARD', 'off');
+    expect(await text('call me')).toEqual({ reply: NO_CALL });
+  });
+
+  it('deferred by calling hours: says when, not now', async () => {
+    adapter.call.mockResolvedValue({ success: true, status: 'scheduled' });
+    await text('call me');
+    expect(await text('yes')).toEqual({ reply: CALL_SCHEDULED, called: 'later' });
+  });
+
+  it.each([
+    ['a different number', '+15555559999'],
+    ['no verified phone', undefined],
+  ])('%s: not offered a call, and a YES gets none', async (_name, verified) => {
+    await text('call me');
+    adapter.verifiedPhone.mockResolvedValue(verified);
+    expect(await text('yes')).toEqual({ reply: NO_CALL });
+    expect(await text('call me')).toEqual({ reply: NO_CALL });
     expect(adapter.call).not.toHaveBeenCalled();
   });
 
-  it('flag on, the call is refused or throws: says no call was placed', async () => {
-    vi.stubEnv('SMS_CALL_ME', 'on');
+  it('the call is refused or throws: says no call was placed', async () => {
     adapter.call.mockResolvedValueOnce({ success: false, error: 'Not calling: held' });
-    expect(await answerCallMe(SETH, PHONE, 'ferni', adapter)).toBe(NO_CALL);
+    await text('call me');
+    expect(await text('yes')).toEqual({ reply: NO_CALL });
     adapter.call.mockRejectedValueOnce(new Error('sip down'));
-    expect(await answerCallMe(SETH, PHONE, 'ferni', adapter)).toBe(NO_CALL);
+    await text('call me');
+    expect(await text('yes')).toEqual({ reply: NO_CALL });
   });
+
+  it('the record cannot be reached: nothing is asked, and a YES is an ordinary text', async () => {
+    store.down = true;
+    expect(await text('call me')).toEqual({ reply: NO_CALL });
+    expect(await text('yes')).toBeNull();
+    expect(adapter.call).not.toHaveBeenCalled();
+  });
+});
+
+describe('isYesToCall', () => {
+  it.each(['yes', 'YES!', 'Yep', 'ok', 'sure, call me', 'yes please', 'go ahead', 'Yes 👍'])(
+    '%s: yes',
+    (words) => expect(isYesToCall(words)).toBe(true)
+  );
+  it.each(['no', 'sure 🙄', 'yes but later', 'ok thanks', "ok I'm busy", 'yesterday', 'not now'])(
+    '%s: not a yes',
+    (words) => expect(isYesToCall(words)).toBe(false)
+  );
 });
 
 describe('Twilio inbound webhook, a "call me" text', () => {
@@ -126,10 +219,10 @@ describe('Twilio inbound webhook, a "call me" text', () => {
     vi.stubEnv('LOG_HASH_SECRET', 'test-hash-secret');
     routed.mockClear();
   });
-  const inbound = () =>
+  const inbound = (body = 'call me') =>
     handleInboundSMSWebhook({
       MessageSid: `SM${Math.random()}`,
-      Body: 'call me',
+      Body: body,
       From: PHONE,
       To: '+15555550000',
       NumMedia: '0',
@@ -157,11 +250,18 @@ describe('Twilio inbound webhook, a "call me" text', () => {
     expect(adapter.call).not.toHaveBeenCalled();
   });
 
-  it('flag on: the call is placed and the reply says so', async () => {
+  it('flag on: "call me" is answered with the question, and the YES places the call', async () => {
     vi.stubEnv('SMS_CALL_ME', 'on');
-    const res = await inbound();
+    expect((await inbound()).twiml).toContain(CALL_OFFER);
+    expect(adapter.call).not.toHaveBeenCalled();
+    routed.mockResolvedValueOnce({
+      routeDecision: { agentId: 'ferni' },
+      shouldInitiateCall: false,
+      callNow: false,
+    });
+    const res = await inbound('Yes');
     expect(adapter.call).toHaveBeenCalledTimes(1);
-    expect(res.twiml).toContain(CALLING);
+    expect(res).toMatchObject({ called: 'now', twiml: expect.stringContaining(CALLING) });
   });
 });
 

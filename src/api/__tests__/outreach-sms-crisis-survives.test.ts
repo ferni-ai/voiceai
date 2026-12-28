@@ -264,7 +264,7 @@ describe('a crisis text survives every write after the screen', () => {
     screenRejects.on = true;
     const { status, sent } = await text('call me');
     expect(status).toBe(200);
-    expect(sent).toContain('Calling you now.');
+    expect(sent).toContain('Want me to call you now?');
     const failed = lines.filter((l) => String(l.message).includes('step failed'));
     expect(failed[0]?.fields).toEqual({ step: 'screen', crisis: false, errorClass: 'Error' });
   });
@@ -331,6 +331,8 @@ describe('a "call me" crisis text keeps its call and says so in one text', () =>
 
   it('a non-crisis "call me" is an ordinary call, which calling hours still hold', async () => {
     await text('call me');
+    expect(adapter.call).not.toHaveBeenCalled(); // asked first (sms-call-offer.ts)
+    await text('yes');
     expect(adapter.call).toHaveBeenCalledTimes(1);
     expect(adapter.call.mock.calls[0]?.[0]).not.toHaveProperty('crisis');
   });
@@ -360,8 +362,9 @@ describe('a "call me" crisis text keeps its call and says so in one text', () =>
     expect(Object.keys(screen)).not.toContain('SMS_CRISIS_CALL_LATER_REPLY');
   });
 
-  it('a non-crisis "call me" text keeps the plain "Calling you now." reply', async () => {
-    const { sent } = await text('call me');
+  it('a YES to "Want me to call you now?" gets the plain "Calling you now." reply', async () => {
+    expect((await text('call me')).sent).toContain('Want me to call you now?');
+    const { sent } = await text('yes');
     expect(sent).toContain('Calling you now.');
     expect(sent).not.toContain('988');
   });
