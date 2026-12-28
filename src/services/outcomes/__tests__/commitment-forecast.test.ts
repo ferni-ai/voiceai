@@ -36,7 +36,11 @@ function memoryStore() {
   return { store, saved };
 }
 
-function entry(recordedAt: string, currentValue: number, over: Partial<StoredOutcomeEntry> = {}) {
+function entry(
+  recordedAt: string,
+  currentValue: number,
+  over: Partial<StoredOutcomeEntry> = {}
+): StoredOutcomeEntry {
   return {
     entryId: `checkin_x_${recordedAt}`,
     domain: 'focus_commitments',
@@ -49,7 +53,7 @@ function entry(recordedAt: string, currentValue: number, over: Partial<StoredOut
     recordedAt,
     schemaVersion: 1,
     ...over,
-  } as StoredOutcomeEntry;
+  };
 }
 
 const input = { userId: 'u1', followUpId: 'f_c1', sessionId: 's1', at: NOW };
@@ -135,6 +139,17 @@ describe('scoreCommitmentForecast', () => {
     );
     expect(saved.size).toBe(1);
     expect([...saved.values()][0].status).toBe('confirmed');
+  });
+
+  it('a partly kept promise resolves as partially confirmed, scored 0.5', async () => {
+    const { store, saved } = memoryStore();
+    await scoreCommitmentForecast(
+      { ...input, outcome: 'partly' },
+      { env: ON, store, loadOutcomes: async () => [] }
+    );
+    const [pred] = [...saved.values()];
+    expect(pred.status).toBe('partially_confirmed');
+    expect(pred.outcome?.realizedScore).toBe(0.5);
   });
 
   it('a plugged-in forecaster is saved under its own name', async () => {

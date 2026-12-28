@@ -6,6 +6,10 @@
 import type { Firestore } from '@google-cloud/firestore';
 import { describe, expect, it, vi } from 'vitest';
 
+import type {
+  OntologyPrediction,
+  OntologyPredictionStore,
+} from '../../../memory/ontology/index.js';
 import { recordCheckInOutcome } from '../check-in-ledger.js';
 import type { CheckinState } from '../checkin-state-store.js';
 
@@ -96,22 +100,22 @@ describe('recordCheckInOutcome', () => {
     const { db } = fakeDb();
     const loadOutcomes = vi.fn(async () => []);
     const saved: string[] = [];
-    let last: unknown = null;
-    const store = {
+    let last: OntologyPrediction | null = null;
+    const store: OntologyPredictionStore = {
       getById: async () => last,
       listByUser: async () => [],
       listByEvidenceClaim: async () => [],
-      runTransaction: async <T>(fn: (tx: never) => Promise<T>) =>
+      runTransaction: async (fn) =>
         fn({
           isAccountErased: async () => false,
           getById: async () => last,
           listByEvidenceClaim: async () => [],
-          save: (_uid: string, p: { status: string }) => {
+          save: (_uid, p) => {
             last = p;
             saved.push(p.status);
           },
-        } as never),
-    } as never;
+        }),
+    };
     const env = { ...ON, COMMITMENT_FORECAST: 'on', ONTOLOGY_CORE: 'on' };
     const res = await recordCheckInOutcome(input({ outcome: 'kept' }), {
       db,
