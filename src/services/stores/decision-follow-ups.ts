@@ -26,7 +26,7 @@ const DECISIONS = 50;
 const MAX_DECISION_CHARS = 160;
 
 /** The follow-up's words: the caller's decision as they logged it, asked as a check-back. */
-export function decisionFollowUpText(decision: string): string {
+function decisionFollowUpText(decision: string): string {
   return `How it turned out after they decided: ${decision}`;
 }
 

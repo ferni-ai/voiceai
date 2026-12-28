@@ -19,7 +19,6 @@ vi.mock('../../../memory/recall/forget.js', () => ({
 
 const { createFollowUpSources } = await import('../follow-through-sources.js');
 const { createFollowUpStore } = await import('../follow-through-store.js');
-const { decisionFollowUpText } = await import('../decision-follow-ups.js');
 const { importFollowUps } = await import('../../follow-through/index.js');
 const { pickOpenerFollowUp } = await import('../../follow-through/opener-pick.js');
 const { importFollowUpsAfterCall } = await import('../../../agents/follow-through-import.js');
@@ -57,7 +56,7 @@ describe('decisions due for review as follow-up sources', () => {
     expect(items.filter((i) => i.source.store === 'decisions')).toEqual([
       {
         kind: 'thread',
-        text: decisionFollowUpText('Take the job in Denver'),
+        text: 'How it turned out after they decided: Take the job in Denver',
         dueAt: null,
         repeat: null,
         source: { store: 'decisions', ref: 'due' },
