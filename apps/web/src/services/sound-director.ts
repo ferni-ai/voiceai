@@ -21,7 +21,8 @@
  * a quiet moment, at most MEMORY_CHIME_WAIT_MS, and plays at most
  * MAX_MEMORY_CHIMES_PER_CALL times. It is an earcon like the others (decision
  * D5: four a call, 20 s apart, never over talking), and it never takes the
- * last one, which stays for the goodbye.
+ * last one, which stays for the goodbye. It never plays during a crisis hold
+ * (ui/face/crisis-face-hold.ts), checked when asked and again when it plays.
  *
  * Off by default: the soundDirector switch in config/motion-flags.ts (a
  * browser override or a build value). Off, every request passes and nothing
@@ -31,6 +32,7 @@
  */
 
 import { isMotionFlagOn } from '../config/motion-flags.js';
+import { isCrisisFaceHeld } from '../ui/face/crisis-face-hold.js';
 import { createLogger } from '../utils/logger.js';
 import { installEarconUnlock, playEarcon, playMemoryChime, type Earcon } from './earcon-player.js';
 
@@ -235,6 +237,10 @@ export function isMemoryChimeOn(): boolean {
  */
 export function requestMemoryChime(): Promise<boolean> {
   if (!isMemoryChimeOn() || !isSoundOn()) return Promise.resolve(false);
+  if (isCrisisFaceHeld()) {
+    log.debug('Sound held back', { engine: 'ui', name: 'memory-chime', reason: 'crisis-hold' });
+    return Promise.resolve(false);
+  }
   const startedAt = Date.now();
   let quietSince: number | null = null;
   return new Promise((resolve) => {
@@ -250,7 +256,8 @@ export function requestMemoryChime(): Promise<boolean> {
       if (roomHasSpeech(room)) quietSince = null;
       else quietSince ??= now;
       if (quietSince !== null && now - quietSince >= MEMORY_CHIME_QUIET_MS) {
-        const allowed = isSoundOn() && director.allowMemoryChime();
+        // A crisis hold can start while the chime waits: it never plays then.
+        const allowed = isSoundOn() && !isCrisisFaceHeld() && director.allowMemoryChime();
         if (allowed) {
           playMemoryChime().catch((error: unknown) =>
             log.warn('Memory chime did not play', { error: String(error) })

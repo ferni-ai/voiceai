@@ -194,6 +194,29 @@ describe('memory chime, switches on', () => {
     expect(heard).toEqual([]);
   });
 
+  it('never plays during a crisis hold, whether it began before or while the chime waited', async () => {
+    both();
+    let director = await freshDirector();
+    let hold = await import('../../../src/ui/face/crisis-face-hold.js');
+    hold.holdCrisisFace();
+    expect(await chime(director)).toBe(false);
+
+    director = await freshDirector();
+    hold = await import('../../../src/ui/face/crisis-face-hold.js');
+    room.agent = 'speaking';
+    const waiting = director.requestMemoryChime();
+    await vi.advanceTimersByTimeAsync(S);
+    hold.holdCrisisFace(); // the hold starts while the chime waits
+    room.agent = 'listening';
+    await vi.advanceTimersByTimeAsync(2 * S);
+    expect(await waiting).toBe(false);
+    expect(heard).toEqual([]);
+
+    hold.releaseCrisisFace(); // the call ended: the next call may chime again
+    expect(await chime(director)).toBe(true);
+    expect(heard).toEqual(['memory-chime']);
+  });
+
   it('plays nothing after the goodbye, after a drop, or with Sound off', async () => {
     both();
     let director = await freshDirector();

@@ -208,9 +208,8 @@ describe('earcon output, flag on', () => {
 
   it('plays the memory chime as the soft cameo rise, trimmed under the call moments', async () => {
     turnOn();
-    const { playMemoryChime, MEMORY_CHIME_TRIM_DB } = await import(
-      '../../../src/services/earcon-player.js'
-    );
+    const { playMemoryChime, MEMORY_CHIME_TRIM_DB } =
+      await import('../../../src/services/earcon-player.js');
     await app();
     document.dispatchEvent(new Event('click'));
 
