@@ -56,7 +56,7 @@ export type ImportTaskOutcome =
   | { imported: false; reason: 'flag-off' | 'not-owner' | 'no-zone' | 'no-store' };
 
 /** The sources each behind its own flag: FOLLOW_THROUGH_TASKS, FOLLOW_THROUGH_DECISIONS. */
-export interface ImportSources {
+interface ImportSources {
   readonly withTasks: boolean;
   readonly withDecisions: boolean;
 }

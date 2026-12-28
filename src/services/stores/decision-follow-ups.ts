@@ -20,7 +20,7 @@ import type { SourceItem } from '../follow-through/index.js';
 import { hasSecret } from '../superhuman/commitment-span-guard.js';
 import { isForgotten } from '../../memory/recall/session-recall.js';
 
-export const DECISIONS_SOURCE = 'decisions';
+const DECISIONS_SOURCE = 'decisions';
 const DECISIONS = 50;
 /** Longest decision text carried into a follow-up; the journal's own field is unbounded. */
 const MAX_DECISION_CHARS = 160;
