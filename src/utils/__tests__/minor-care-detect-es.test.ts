@@ -16,6 +16,7 @@ const UNDER_18: ReadonlyArray<readonly [string, string?]> = [
   ['yo tengo 13 años'],
   ['tengo 16 años, y mi mamá no sabe'],
   ['tengo dieciséis años'],
+  ['tengo 14 años de edad'],
   ['cumplí 15 el mes pasado'],
   ['acabo de cumplir 16 años'],
   ['voy a cumplir 18 en marzo'],
@@ -36,6 +37,8 @@ const NOT_UNDER_18: ReadonlyArray<readonly [string, string?]> = [
   ['cumplí 15 días sin fumar'],
   ['voy a cumplir 19'],
   ['tengo 30 años'],
+  ['tengo 30 años de edad'],
+  ['cuando tenía 14 años de edad'],
   ['14.'],
   ['tengo 14'],
 ];
