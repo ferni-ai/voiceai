@@ -6,7 +6,7 @@ import { norm } from './text.mjs';
 
 /** The same markers as src/agents/personas/caller-self-repair.ts, kept short here. */
 const MARKER =
-  /\b(?:no,?\s+wait|wait,?\s+no|oh,?\s+wait|scratch\s+that|or\s+rather|i\s+meant(?!\s+to\b)|(?:no|sorry|oops|actually|wait),?\s+i\s+mean|(?:no|sorry|oops|actually|wait),?\s+make\s+(?:it|that))\b/i;
+  /\b(?:(?<!\b(?:to|say|said|says|tell|told)\s)(?:no,?\s+wait|wait,?\s+no)(?!,?\s+(?:for|rush|hurry|problem|worries|up)\b)|oh,?\s+wait|scratch\s+that|or\s+rather|(?:no|sorry|oops|actually|wait),?\s+i\s+mean(?:t(?!\s+to\b))?|(?:no|sorry|oops|actually|wait),?\s+make\s+(?:it|that))\b/i;
 
 /** scenario -> what the reply after its repair line must and must not say. */
 export const SELF_REPAIR_EXPECT = {

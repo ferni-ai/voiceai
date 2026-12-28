@@ -58,7 +58,7 @@ describe('a self-repair inside one turn', () => {
     ['It was in March, or rather early April.', 'It was in March', 'early April'],
     ['My flight is at seven, sorry, I mean eight.', 'My flight is at seven', 'eight'],
     ['Put on some jazz, actually, make it classical.', 'Put on some jazz', 'classical'],
-    ['Set it for Friday, I meant Saturday.', 'Set it for Friday', 'Saturday'],
+    ['Set it for Friday, sorry, I meant Saturday.', 'Set it for Friday', 'Saturday'],
   ])('reads "%s" as one', (said, before, after) => {
     expect(noteFor(said)).toContain(`("${before}", then "${after}")`);
   });
@@ -80,6 +80,12 @@ describe('a self-repair inside one turn', () => {
     // "rather" inside other words is not the marker (whole words only).
     "I'd rather stay in tonight.",
     'The know-it-all at work, I mean, ugh.',
+    // What someone is told, and a phrase that goes on, are not repairs (an errand's message).
+    'Tell him to wait, no rush at all.',
+    'I was going to say no, wait for me at the station.',
+    // "I meant" without a word that makes it a repair.
+    'I told her I meant every word of it.',
+    'She knows I meant well, honestly.',
     // A marker with nothing before it is not a repair inside the turn.
     'No wait, fifteen.',
   ])('leaves "%s" alone', (said) => {

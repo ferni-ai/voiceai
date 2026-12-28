@@ -34,11 +34,19 @@ function callerSelfRepairEnabled(env: Record<string, string | undefined> = proce
 }
 
 /**
- * The repair markers. "I meant" counts unless "to" follows ("I meant to call her" is intent);
- * "I mean" and "make it/that" only after a word that turns them into a repair.
+ * The repair markers. Precision comes first, so each needs a shape that is a correction:
+ * - "no wait" / "wait no", unless it is what someone is told ("tell him to wait, no rush",
+ *   "going to say no, wait for me") or a phrase that goes on ("wait for", "no rush").
+ * - "I mean" / "I meant" and "make it/that" only after no, sorry, oops, actually or wait
+ *   ("I meant every word" is not a repair); "I meant to" never (intent).
  */
-const MARKER =
-  /\b(?:no,?\s+wait|wait,?\s+no|oh,?\s+wait|scratch\s+that|or\s+rather|i\s+meant(?!\s+to\b)|(?:no|sorry|oops|actually|wait),?\s+i\s+mean|(?:no|sorry|oops|actually|wait),?\s+make\s+(?:it|that))\b/i;
+const LEADER = String.raw`(?:no|sorry|oops|actually|wait),?\s+`;
+const TOLD = String.raw`(?<!\b(?:to|say|said|says|tell|told)\s)`;
+const GOES_ON = String.raw`(?!,?\s+(?:for|rush|hurry|problem|worries|up)\b)`;
+const MARKER = new RegExp(
+  String.raw`\b(?:${TOLD}(?:no,?\s+wait|wait,?\s+no)${GOES_ON}|oh,?\s+wait|scratch\s+that|or\s+rather|${LEADER}i\s+mean(?:t(?!\s+to\b))?|${LEADER}make\s+(?:it|that))\b`,
+  'i'
+);
 
 /** Edges a clause carries that aren't the content: punctuation and fillers. */
 const EDGE = /^[\s,.;:!?-]+|[\s,.;:!?-]+$/g;
