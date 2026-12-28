@@ -96,6 +96,20 @@ describe('REMINDER_REPEATS=on', () => {
     expect(deliver).toHaveBeenCalledTimes(2);
   });
 
+  it('two due repeating reminders in one run each get their next occurrence', async () => {
+    const copy = (id: string, data: Record<string, unknown>): void => {
+      const from = rows.find((r) => r.id === id.replace('2', '1'));
+      if (from) rows.push({ ...from, id, data: { ...from.data, ...data } });
+    };
+    copy('rule-2', { message: 'Call the dentist' });
+    copy('rem-2', { message: 'Call the dentist' });
+    await tagOccurrence(db as never, clean, { owner: UID, reminderId: 'rem-2', recurringId: 'rule-2', scheduledFor: MON_9 }); // prettier-ignore
+    await deliverDueReminders({ now: new Date(MON_9 + 60_000) });
+    const next = pendingReminders();
+    expect(next.map((r) => r.data.recurringId).sort()).toEqual(['rule-1', 'rule-2']);
+    expect(next.map((r) => Date.parse(String(r.data.scheduledFor)))).toEqual([MON_9 + WEEK, MON_9 + WEEK]); // prettier-ignore
+  });
+
   it('a missed occurrence (found late) still schedules the next one', async () => {
     await deliverDueReminders({ now: new Date(MON_9 + 3 * 60 * 60 * 1000) });
     expect(deliver).not.toHaveBeenCalled();
