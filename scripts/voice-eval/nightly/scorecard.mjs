@@ -31,6 +31,7 @@ import {
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { checkRun, parseChecks } from '../recall-facts.mjs';
+import { callsNotEnded } from '../goodbye-end.mjs';
 import { claimedContact, falseMusicClaims } from './false-done.mjs';
 import { humannessValue } from './humanness-bar.mjs';
 import { forPersona, judgedAsOther } from './persona-scope.mjs';
@@ -112,6 +113,8 @@ export function metric(check, all, caps, extra = {}) {
       return extra.recall?.plant ? { value: null, n: 0 } : recallValue(extra.recall, check.field);
     case 'callsNotMatching':
       return { value: n ? t.filter((r) => !replyHit(r, re)).length : null, n };
+    case 'callsNotEnded': // goodbye-end.mjs: a goodbye the agent never ended the call on
+      return callsNotEnded(runs);
     case 'ownOpener': {
       const o = runs.map((r) => r.score?.ownOpener).filter(Boolean);
       const value = o.length ? sum(o.map((x) => x.answeredByFerni)) : null;
