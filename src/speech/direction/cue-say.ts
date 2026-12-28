@@ -8,6 +8,8 @@
 
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { coordinatedSay, getSessionForCoordination } from '../coordination/session-integration.js';
+import { personaName } from '../../personas/identity/index.js';
+import { voicePrint } from '../../personas/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import type { Cue } from './cue.js';
 import { directLine, type DirectedLine, type Scene } from './director.js';
@@ -43,7 +45,11 @@ const CHARACTERS: Record<string, { name: string; brief: string }> = {
 const NAYAN_PLAIN_BRIEF =
   'Calm, direct and quietly funny. Warm without announcing it, glad they called. Says little, says it plainly; no lessons, no aphorisms.';
 
-/** A persona's name and how they talk, for a line written in their voice (Ferni's if unknown). */
+/**
+ * A persona's name and how they talk, for a line written in their voice (Ferni's if unknown).
+ * PERSONA_DIRECTOR_VOICE on: how they talk is their bundle's voice print (personas/voice-print.ts),
+ * and a persona with a bundle but no entry above (the legends) is written as themselves.
+ */
 export function characterOf(
   personaId: string,
   env: Env = process.env
@@ -51,6 +57,13 @@ export function characterOf(
   if (personaId === 'nayan-patel' && flagOn('NAYAN_PLAIN_VOICE', env)) {
     log.info({ personaId }, 'Nayan plain brief for a directed line');
     return { name: 'Nayan', brief: NAYAN_PLAIN_BRIEF };
+  }
+  if (flagOn('PERSONA_DIRECTOR_VOICE', env)) {
+    const print = voicePrint(personaId);
+    if (print) {
+      const name = CHARACTERS[personaId]?.name ?? personaName(personaId).split(/\s+/)[0];
+      return { name, brief: print };
+    }
   }
   return CHARACTERS[personaId] ?? CHARACTERS.ferni;
 }
