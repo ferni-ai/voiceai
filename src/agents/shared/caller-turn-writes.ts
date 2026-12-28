@@ -20,7 +20,7 @@ import { createLogger } from '../../utils/safe-logger.js';
 const log = createLogger({ module: 'caller-turn-writes' });
 
 /** How long a run waits for its turn to end before it decides on the words it has. */
-export const END_WAIT_MS = 15_000;
+const END_WAIT_MS = 15_000;
 /** Turns kept; the oldest are dropped past this (keys are per turn, calls are short). */
 const MAX_TURNS = 2_000;
 

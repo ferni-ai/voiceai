@@ -6,7 +6,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { callerTurnBuilder } from '../../multi-agent/caller-turn-builder.js';
 import { turnHold, writeInBackground } from '../../voice-agent/crisis-turn-memory.js';
 import type { CrisisDetection } from '../../processors/types.js';
-import { END_WAIT_MS, keepsWrites, noteTurnWords } from '../caller-turn-writes.js';
+import { keepsWrites, noteTurnWords } from '../caller-turn-writes.js';
+
+/** caller-turn-writes.ts END_WAIT_MS: how long a turn that never ends is waited for. */
+const END_WAIT_MS = 15_000;
 
 const ON = { TURN_WRITES_ONCE: 'on' };
 const CLEAN = { shouldOverrideLLM: false, isCrisis: false } as CrisisDetection;
