@@ -12,6 +12,8 @@ import { auditCallerFacts } from '../fact-audit.js';
 type Deps = Parameters<typeof auditCallerFacts>[2];
 type AuditFact = Awaited<ReturnType<NonNullable<Deps['readFacts']>>>[number];
 type AuditCall = Awaited<ReturnType<NonNullable<Deps['readCalls']>>>[number];
+type SaidCall = NonNullable<Awaited<ReturnType<SaidStore['call']>>>;
+type Who = SaidCall['turns'][number]['who'];
 
 const c = (text: string) => ({ speaker: 'caller' as const, text });
 const p = (text: string) => ({ speaker: 'persona' as const, text });
@@ -32,8 +34,44 @@ const friday: AuditCall = {
   lines: [p('I was thinking about Imogen.'), c('Got engaged on Sunday, I heard!')],
 };
 
-const db = {} as Firestore;
-const said = {} as SaidStore;
+/** The caller's calls as memory's SaidStore serves them, newest first. */
+function saidStore(calls: SaidCall[]) {
+  const newestFirst = [...calls].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  const store: SaidStore = {
+    indexed: async () => [],
+    callIds: async (_uid, before) =>
+      newestFirst.filter((x) => Date.parse(x.at) < before.getTime()).map((x) => x.id),
+    call: vi.fn(async (_uid: string, id: string) => newestFirst.find((x) => x.id === id)),
+    turn: async () => undefined,
+    save: async () => undefined,
+    remove: async () => undefined,
+  };
+  return store;
+}
+
+/** The one dynamic_facts query the audit makes, with its extractedAt filter applied. */
+function factsDb(docs: Record<string, Record<string, unknown>>): Firestore {
+  const query = (since: string) => ({
+    limit: () => ({
+      get: async () => ({
+        docs: Object.entries(docs)
+          .filter(([, d]) => typeof d.extractedAt === 'string' && d.extractedAt >= since)
+          .map(([id, d]) => ({ id, data: () => d })),
+      }),
+    }),
+  });
+  const fake = {
+    collection: () => ({
+      doc: () => ({
+        collection: () => ({ where: (_f: string, _op: string, v: string) => query(v) }),
+      }),
+    }),
+  };
+  return fake as unknown as Firestore;
+}
+
+const db = factsDb({});
+const said = saidStore([]);
 const now = new Date('2026-12-28T10:00:00.000Z');
 /** The audit over these facts and calls, as the nightly pass runs it. */
 const auditFacts = (facts: AuditFact[], calls: AuditCall[]) =>
@@ -117,5 +155,51 @@ describe('auditCallerFacts', () => {
     });
     expect(out).toEqual({ checked: 1, guessed: ['f1'], noCall: 0 });
     expect(readFacts).toHaveBeenCalledWith('u1', new Date('2026-12-21T10:00:00.000Z'));
+  });
+});
+
+describe('the real readers', () => {
+  it("reads the week's facts and the calls' turns, caller and Ferni apart", async () => {
+    const turns = (id: string, at: string, lines: Array<[Who, string]>) => ({
+      id,
+      at,
+      turns: lines.map(([who, text], i) => ({ id: `${id}-${i}`, who, text })),
+    });
+    const store = saidStore([
+      turns('call-mon', monday.at, [
+        ['caller', "Is there anything I can't eat?"],
+        ['ferni', "Did you forget you're a vegetarian?"],
+        ['caller', 'I drive a silver hatchback, it needs new tires.'],
+      ]),
+      turns('call-old', '2026-12-10T18:00:00.000Z', [['caller', 'Hello.']]),
+      turns('call-older', '2026-12-01T18:00:00.000Z', [['caller', 'Hi.']]),
+    ]);
+    const out = await auditCallerFacts(
+      factsDb({
+        f1: {
+          entityName: 'User',
+          key: 'diet',
+          value: 'vegetarian',
+          extractedAt: '2026-12-21T18:10:00.000Z',
+        },
+        f2: {
+          entityName: 'User',
+          key: 'car',
+          value: 'silver hatchback',
+          extractedAt: '2026-12-21T18:11:00.000Z',
+        },
+        f9: {
+          entityName: 'User',
+          key: 'pet',
+          value: 'a cat',
+          extractedAt: '2026-12-02T10:00:00.000Z',
+        },
+      }),
+      'u1',
+      { said: store, now, env: { NIGHTLY_FACT_AUDIT: 'on' } }
+    );
+    expect(out).toEqual({ checked: 2, guessed: ['f1'], noCall: 0 });
+    // Newest first, so reading stops at the first call older than the week.
+    expect(store.call).toHaveBeenCalledTimes(2);
   });
 });

@@ -71,7 +71,7 @@ function auditFacts(facts: readonly AuditFact[], calls: readonly AuditCall[]): F
   // Names saved before a call are ones the friend may well say on it; a fact's own name is not.
   const namesBefore = (at: string): string[] => {
     const atMs = Date.parse(at);
-    const earlier = facts.filter((f) => f.entityName && Date.parse(f.extractedAt) < atMs);
+    const earlier = facts.filter((f) => f.entityName !== '' && Date.parse(f.extractedAt) < atMs);
     return [...new Set(earlier.map((f) => f.entityName))];
   };
   const checks = new Map<string, ReturnType<typeof friendGuess>>();
@@ -120,7 +120,12 @@ async function readRecentFacts(db: Firestore, uid: string, since: Date): Promise
 }
 
 /** The caller's calls that started after `since`, newest first. */
-async function readRecentCalls(said: SaidStore, uid: string, since: Date, now: Date) {
+async function readRecentCalls(
+  said: SaidStore,
+  uid: string,
+  since: Date,
+  now: Date
+): Promise<AuditCall[]> {
   const ids = (await said.callIds(uid, now)).slice(0, MAX_CALLS);
   const calls: AuditCall[] = [];
   for (const id of ids) {
@@ -160,8 +165,8 @@ export async function auditCallerFacts(
   const now = deps.now ?? new Date();
   const since = new Date(now.getTime() - AUDIT_DAYS * DAY_MS);
   const [facts, calls] = await Promise.all([
-    (deps.readFacts ?? ((u, s) => readRecentFacts(db, u, s)))(uid, since),
-    (deps.readCalls ?? ((u, s, n) => readRecentCalls(deps.said, u, s, n)))(uid, since, now),
+    (deps.readFacts ?? (async (u, s) => readRecentFacts(db, u, s)))(uid, since),
+    (deps.readCalls ?? (async (u, s, n) => readRecentCalls(deps.said, u, s, n)))(uid, since, now),
   ]);
   const counts = auditFacts(facts, calls);
   log.info(
