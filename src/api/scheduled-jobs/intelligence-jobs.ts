@@ -300,8 +300,11 @@ export async function handlePondering(res: ServerResponse): Promise<void> {
     if (!db) throw new Error('Firestore is not available');
     const llm = async (prompt: string): Promise<string | null> =>
       callLLM(prompt, { maxTokens: 1500, temperature: 0.4 });
+    const { firestoreSaidStore } = await import('../../memory/index.js');
+    const { cleanForFirestore } = await import('../../utils/firestore-utils.js');
     const { results, ...stats } = await runPonderingJob(db, llm, {
       holders: () => usersWithFlag('PONDERING'),
+      said: firestoreSaidStore(db, cleanForFirestore),
     });
     if (flagOn('ONTOLOGY_COMPOUNDING_WIRES') || flagOn('FRONTIER_COGNITIVE_LOOP')) {
       await import('../../services/outreach/minor-care-background-read.js');
