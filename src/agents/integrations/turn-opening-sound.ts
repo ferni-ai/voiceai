@@ -97,12 +97,39 @@ const HARD =
  * Early mode's clip for these words, or null: none for a laugh (a laugh-along
  * answers that), a short turn ("okay", "how are you?") or a repeat of the last
  * clip. On a grave moment (`heavy`, callIsGrave in presence-heavy.ts) only "Mm".
+ * `moment`: a win or a story turning, so one of these takes instead.
  * Clips are the persona's cached backchannels (conversational-audio-cache.ts).
  */
 export function earlyOpeningClip(
   transcript: string,
   lastClip: string | null,
-  heavy = false
+  heavy = false,
+  moment: readonly string[] = []
+): string | null {
+  const take = momentClip(transcript, lastClip, heavy, moment);
+  return take === undefined ? plainOpeningClip(transcript, lastClip, heavy) : take;
+}
+
+/**
+ * A win or a story turning (moment-sounds.ts): "Ayyy!" / "Ooooh." in place of the plain
+ * clip, or undefined for the plain clip (no takes, a short turn, a laugh, grief, hard news).
+ */
+function momentClip(
+  transcript: string,
+  lastClip: string | null,
+  heavy: boolean,
+  moment: readonly string[]
+): string | null | undefined {
+  const plain = moment.length === 0 || heavy || GRIEF.test(transcript) || HARD.test(transcript);
+  const words = transcript.trim().split(/\s+/).filter(Boolean);
+  if (plain || words.length < 3 || LAUGH.test(transcript)) return undefined;
+  return moment.find((clip) => clip !== lastClip) ?? null;
+}
+
+function plainOpeningClip(
+  transcript: string,
+  lastClip: string | null,
+  heavy: boolean
 ): string | null {
   const words = transcript.trim().split(/\s+/).filter(Boolean);
   if (words.length < 3 || LAUGH.test(transcript)) return null;
@@ -158,6 +185,8 @@ export interface EarlyOpening {
   consecutiveSlowWaitMs?: number;
   /** Logged with each early clip and skip, so a night's logs can join them to the hold's lines. */
   sessionId?: string;
+  /** MOMENT_SOUNDS: the takes for these words, or none (moment-sounds.ts). */
+  momentTakes?: (transcript: string) => readonly string[];
 }
 
 export interface TurnOpeningMoment {
@@ -239,6 +268,9 @@ export function attachTurnOpeningSound(
   // Hard news in this turn or the last few, or crisis risk on the call (presence-heavy.ts).
   const heavy = (): boolean =>
     sessionIsGrave(session) || callIsGrave(undefined, [lastUserTranscript()]);
+  // MOMENT_SOUNDS: a cheer or lean-in in place of the plain clip, never on a grave turn.
+  const openingFor = (said: string, grave: boolean): string | null =>
+    earlyOpeningClip(said, lastClip, grave, grave ? [] : (early?.momentTakes?.(said) ?? []));
   // The agent goes "thinking" on ink's early end-of-turn, which is often only a
   // pause: if the caller carries on, the "Mm" would land on top of them.
   const onUserState = (ev: unknown): void => {
@@ -262,7 +294,7 @@ export function attachTurnOpeningSound(
       );
       return;
     }
-    const text = earlyOpeningClip(lastUserTranscript(), lastClip, heavy());
+    const text = openingFor(lastUserTranscript(), heavy());
     playedLastTurn = text !== null && clips.playClip(text);
     if (!playedLastTurn || text === null) return;
     lastClip = text;
