@@ -4,6 +4,7 @@
  * list is covered here without a new row. All lines are fictional.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { FLAG_MANIFEST } from '../../../config/flag-manifest.js';
 import { detectCrisis } from '../crisis-guard.js';
 import { CALL_911_FOR_THEM, EMERGENCY_FOR_THEM } from '../crisis-guard-replies.js';
 import { guideLineOf } from '../crisis-guided-line-floor.js';
@@ -36,7 +37,7 @@ afterEach(() => vi.unstubAllEnvs());
 describe('every own-crisis raise in the list', () => {
   it('is read behind its own off flag', () => {
     expect(OWN_RAISES.length).toBeGreaterThan(0);
-    for (const raise of OWN_RAISES) expect(raise.flag).toMatch(/^CRISIS_[A-Z0-9_]+$/);
+    for (const raise of OWN_RAISES) expect(FLAG_MANIFEST[raise.flag].default).toBe('off');
   });
 
   it('raises the lines that carry the caller own words, so the row below is not vacuous', () => {

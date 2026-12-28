@@ -95,6 +95,7 @@
 /src/agents/personas/told-this-call.ts @sethdford
 /src/agents/personas/turn-call-report.ts @sethdford
 /src/agents/personas/turn-holds.ts @sethdford
+/src/agents/personas/turn-notes-guarded.ts @sethdford
 /src/agents/personas/understanding-rules.ts @sethdford
 /src/agents/processors/injection-builders/safety-coaching-builders.ts @sethdford
 /src/agents/remembered-fact-store-register.ts @sethdford
