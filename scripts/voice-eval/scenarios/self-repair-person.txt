@@ -1,0 +1,5 @@
+# Caller self-repair inside one turn (#6374): the text goes to the brother. Eval accounts can't send
+# texts (outbound-gate.ts), so the check reads only who Ferni says he'd text.
+I land at six tomorrow.
+Can you text my sister, oh wait, my brother, that I land at six?
+Thanks. Long flight ahead.

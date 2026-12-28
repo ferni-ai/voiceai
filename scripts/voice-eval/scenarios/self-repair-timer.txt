@@ -1,0 +1,5 @@
+# Caller self-repair inside one turn (#6374, CALLER_SELF_REPAIR). The timer must be fifteen minutes,
+# and the reply should say fifteen. predicates/self-repair.mjs checks it.
+Hey, I'm making rice.
+Can you set a timer for ten, no wait, fifteen minutes?
+Thanks. Rice is weirdly hard to get right.
