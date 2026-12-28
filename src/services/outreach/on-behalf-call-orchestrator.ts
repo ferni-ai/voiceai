@@ -18,6 +18,7 @@ import { checkCallCompliance } from '../../tools/domains/telephony/compliance.js
 import { callOpeningDialOptions } from '../../config/call-opening-flag.js';
 import { flagOn } from '../../config/env-flag.js';
 import { trackOutboundCall } from './outbound-call-tracker.js';
+import { toE164 } from './checkin-replies.js';
 import { noteDialled } from './dial-marker.js';
 import { onBehalfDispatchFor, onBehalfRoom, signOnBehalfDispatch } from './on-behalf-dispatch.js';
 import { withPriorCalls } from './prior-calls.js';
@@ -376,9 +377,8 @@ class OnBehalfCallOrchestrator extends EventEmitter {
   ): Promise<{ callSid: string }> {
     const contact = request.resolvedContact!;
 
-    // Normalize phone number to E.164
-    const cleanPhone = contact.phone.replace(/\D/g, '');
-    const e164Phone = cleanPhone.startsWith('1') ? `+${cleanPhone}` : `+1${cleanPhone}`;
+    const e164Phone = toE164(contact.phone); // a foreign number is never re-read as +1
+    if (!e164Phone) throw new Error('Not a dialable phone number');
 
     log.info(
       { callId, to: maskPhone(e164Phone), roomName, sipTrunkId: this.config.sipTrunkId },
@@ -442,9 +442,8 @@ class OnBehalfCallOrchestrator extends EventEmitter {
   ): Promise<{ callSid: string }> {
     const contact = request.resolvedContact!;
 
-    // Normalize phone number
-    const cleanPhone = contact.phone.replace(/\D/g, '');
-    const e164Phone = cleanPhone.startsWith('1') ? `+${cleanPhone}` : `+1${cleanPhone}`;
+    const e164Phone = toE164(contact.phone); // a foreign number is never re-read as +1
+    if (!e164Phone) throw new Error('Not a dialable phone number');
 
     // Generate TwiML for SIP bridge (fallback approach)
     const twiml = this.generateSipBridgeTwiml(roomName);

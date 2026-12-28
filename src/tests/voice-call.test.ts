@@ -40,7 +40,6 @@ import {
   generatePersonaVoice,
   generateAlexVoice,
   callWithPersonaVoice,
-  callWithAlexVoice,
   generateIncomingCallTwiml,
 } from '../services/voice/voice-call.js';
 import { getVoiceId, getPersonaDisplayName } from '../personas/voice-registry.js';
@@ -148,14 +147,6 @@ describe('Voice Call Service', () => {
         customGreeting: 'Hey there, Maya here!',
       });
       expect(result).toHaveProperty('success');
-    });
-  });
-
-  describe('callWithAlexVoice (deprecated)', () => {
-    it('should return a result object', async () => {
-      const result = await callWithAlexVoice('+15551234567', 'Test message');
-      expect(result).toHaveProperty('success');
-      expect(result).toHaveProperty('message');
     });
   });
 

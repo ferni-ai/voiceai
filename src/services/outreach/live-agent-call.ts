@@ -18,6 +18,7 @@ import { flagOn } from '../../config/env-flag.js';
 import { runBackground } from '../../utils/background-task.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { toE164 } from './checkin-replies.js';
+import { isOwnCallMe } from './held-call.js';
 import { canPlaceCalls, placeSelfCall, type CallOutcome } from './proactive-channels/self-call.js';
 import { userReach } from './user-reach.js';
 import { maskPhone } from '../../utils/privacy/phone-mask.js';
@@ -57,14 +58,19 @@ export async function ringsWithLiveAgent(
 ): Promise<boolean> {
   const asked = call.reason === USER_REQUESTED_CALL;
   if (!(asked ? flagOn('CALL_USER_LIVE_AGENT') : flagOn('CALL_PROACTIVE_LIVE_AGENT'))) return false;
+  return canRingLive(call.userId, call.phoneNumber);
+}
+
+/**
+ * SIP is configured and `phoneNumber` is the account's verified phone, re-read
+ * here (userReach), so a model-passed number never gets the owner's live agent.
+ */
+export async function canRingLive(userId: string, phoneNumber: string): Promise<boolean> {
   if (!canPlaceCalls()) return false;
-  const { phone } = await userReach(call.userId, 'voice_call', { standingOptIn: false });
-  const dialed = toE164(call.phoneNumber);
+  const { phone } = await userReach(userId, 'voice_call', { standingOptIn: false });
+  const dialed = toE164(phoneNumber);
   if (!phone || !dialed || dialed !== phone) {
-    log.warn(
-      { userId: call.userId, tail: maskPhone(dialed, 2) },
-      'Not the verified phone; no agent'
-    );
+    log.warn({ userId, tail: maskPhone(dialed, 2) }, 'Not the verified phone; no agent');
     return false;
   }
   return true;
@@ -132,6 +138,8 @@ export function placeLiveAgentCall(
     sourceId: call.id,
     ...(move && { callMove: true }),
     ...(move?.conversationId ? { movedFrom: move.conversationId } : {}),
+    // Their own "call me" by its in-code mark (held-call.ts), never by `reason`
+    ...(isOwnCallMe(call) && { ownCallMe: true }),
   };
   const placed = placeSelfCall(call.userId, call.phoneNumber, trigger, undefined, call.personaId);
   // e.g. the LiveKit SDK failed to load: never left in_progress

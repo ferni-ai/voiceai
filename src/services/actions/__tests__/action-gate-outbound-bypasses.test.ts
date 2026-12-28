@@ -4,6 +4,7 @@
  * while preserving the full verified-owner spoken-confirmation lifecycle (no deadlock).
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
+vi.mock('../live-safety.js', () => import('./no-live-holds.js')); // no live holds
 import {
   outreachConfirmListeners,
   withOutreachConfirmation,
@@ -104,7 +105,7 @@ describe('UnifiedActionGate outbound bypass closure', () => {
       expect(createSpy).toHaveBeenCalledTimes(1);
     }
 
-    expect(outboundDispatchRefusal('createCalendarEvent', 'user-sam-rivera', {})).toBeNull();
+    expect(await outboundDispatchRefusal('createCalendarEvent', 'user-sam-rivera', {})).toBeNull();
   });
 
   it('does not invoke UnifiedActionGate during preview on pre-wrapped outreach tools (reachOut)', async () => {
@@ -251,9 +252,13 @@ describe('UnifiedActionGate outbound bypass closure', () => {
     expect(String(unconfirmedRes)).toMatch(/^Nothing was sent:/);
     expect(exec).not.toHaveBeenCalled();
 
-    const dispatchRefusal = outboundDispatchRefusal('createCalendarEvent', 'user-sam-rivera', {
-      title: 'Dentist',
-    });
+    const dispatchRefusal = await outboundDispatchRefusal(
+      'createCalendarEvent',
+      'user-sam-rivera',
+      {
+        title: 'Dentist',
+      }
+    );
     expect(dispatchRefusal).toMatch(/^Nothing was sent:/);
   });
 
@@ -272,7 +277,7 @@ describe('UnifiedActionGate outbound bypass closure', () => {
 
     // Third-party email delivery via setReminder MUST fail closed in chat dispatch
     expect(
-      outboundDispatchRefusal('setReminder', 'user-sam-rivera', {
+      await outboundDispatchRefusal('setReminder', 'user-sam-rivera', {
         deliveryAddress: 'bob@example.com',
         deliveryMethod: 'email',
         message: 'Check in',
@@ -280,8 +285,8 @@ describe('UnifiedActionGate outbound bypass closure', () => {
     ).toMatch(/^Nothing was sent:/);
   });
 
-  it('routes calendar and automation tools to their proper channels in bridgeOutboundToolCheck', () => {
-    const cal = bridgeOutboundToolCheck({
+  it('routes calendar and automation tools to their proper channels in bridgeOutboundToolCheck', async () => {
+    const cal = await bridgeOutboundToolCheck({
       toolId: 'createCalendarEvent',
       userId: 'user-sam-rivera',
       args: { title: 'Sync' },
@@ -291,7 +296,7 @@ describe('UnifiedActionGate outbound bypass closure', () => {
     expect(cal.tier).toBe('T2_EXTERNAL_COMM_OR_WRITE');
     expect(cal.refusal).toMatch(/^Nothing was sent:/);
 
-    const lock = bridgeOutboundToolCheck({
+    const lock = await bridgeOutboundToolCheck({
       toolId: 'controlLock',
       userId: 'user-sam-rivera',
       args: { action: 'unlock' },
