@@ -46,3 +46,29 @@ describe('store factory: which store a process gets', () => {
     expect(await getStore()).toBe(memoryStore);
   });
 });
+
+describe('memory system store detection on the dev UI host', () => {
+  const keys = ['NODE_ENV', 'K_SERVICE', 'GOOGLE_CLOUD_PROJECT', 'MEMORY_STORE_TYPE'] as const;
+  const saved: Record<string, string | undefined> = {};
+  beforeEach(() => {
+    for (const k of keys) {
+      saved[k] = process.env[k];
+      delete process.env[k];
+    }
+  });
+  afterEach(() => {
+    for (const k of keys) {
+      if (saved[k] === undefined) delete process.env[k];
+      else process.env[k] = saved[k];
+    }
+  });
+
+  it('picks Firestore on Cloud Run in staging, memory locally', async () => {
+    const { detectStoreType } = await import('../../runtime/store-factory.js');
+    process.env.NODE_ENV = 'staging';
+    process.env.GOOGLE_CLOUD_PROJECT = 'demo-project';
+    expect(detectStoreType()).toBe('memory');
+    process.env.K_SERVICE = 'ferni-ui-dev';
+    expect(detectStoreType()).toBe('firestore');
+  });
+});

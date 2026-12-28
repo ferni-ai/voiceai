@@ -8,6 +8,7 @@
 import { getLogger } from '../../utils/safe-logger.js';
 import type { MemoryStore } from './store.js';
 import { getDefaultStore } from './in-memory-store.js';
+import { isDeployedService } from '../../config/environment.js';
 
 const logger = getLogger().child({ module: 'StoreFactory' });
 
@@ -47,10 +48,9 @@ export async function getStore(): Promise<MemoryStore> {
 }
 
 async function initializeStore(): Promise<MemoryStore> {
-  // A Cloud Run service is deployed even when it isn't production: the dev UI host runs with
-  // NODE_ENV=staging and FIRESTORE_DATABASE=ferni-dev, and kept profiles in memory without this
-  // (lost on restart, so the account read as erased to the consent store).
-  const isDeployed = process.env.NODE_ENV === 'production' || Boolean(process.env.K_SERVICE);
+  // Without the Cloud Run case the dev UI host kept profiles in memory (lost on restart, so the
+  // consent store read the account as erased).
+  const isDeployed = isDeployedService();
   // Cloud Run sets K_SERVICE; the UI service has no GOOGLE_CLOUD_PROJECT, so without this it
   // served profiles from memory (logged "Using in-memory store") and never reached Firestore.
   const hasGCP = Boolean(process.env.GOOGLE_CLOUD_PROJECT || process.env.K_SERVICE);
