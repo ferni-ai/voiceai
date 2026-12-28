@@ -160,4 +160,20 @@ describe('scoreCommitmentForecast', () => {
     expect(res.status).toBe('not_saved');
     expect(saved.size).toBe(0);
   });
+
+  it('a failing read is reported, never thrown at the check-in', async () => {
+    const { store, saved } = memoryStore();
+    const res = await scoreCommitmentForecast(
+      { ...input, outcome: 'kept' },
+      {
+        env: ON,
+        store,
+        loadOutcomes: async () => {
+          throw new Error('unavailable');
+        },
+      }
+    );
+    expect(res.status).toBe('failed');
+    expect(saved.size).toBe(0);
+  });
 });

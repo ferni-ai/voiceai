@@ -102,13 +102,13 @@ export async function scoreCommitmentForecast(
 ): Promise<CommitmentForecastResult> {
   const env = deps.env ?? process.env;
   if (!flagOn('COMMITMENT_FORECAST', env)) return { status: 'flag_off' };
-  const db = deps.db ?? getDb();
-  if (!db && (!deps.store || !deps.loadOutcomes)) return { status: 'db_unavailable' };
-  const store = deps.store ?? firestoreOntologyPredictionStore(db as Firestore);
-  const loadOutcomes =
-    deps.loadOutcomes ??
-    (async (uid: string) => (await loadCalibrationInputs(db as Firestore, uid)).outcomes);
   try {
+    const db = deps.db ?? getDb();
+    if (!db && (!deps.store || !deps.loadOutcomes)) return { status: 'db_unavailable' };
+    const store = deps.store ?? firestoreOntologyPredictionStore(db as Firestore);
+    const loadOutcomes =
+      deps.loadOutcomes ??
+      (async (uid: string) => (await loadCalibrationInputs(db as Firestore, uid)).outcomes);
     const atIso = input.at.toISOString();
     const made = (deps.forecast ?? ownBaseRate)(
       earlierCheckIns(await loadOutcomes(input.userId), atIso)
