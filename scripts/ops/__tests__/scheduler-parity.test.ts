@@ -62,6 +62,22 @@ describe('infra yaml, JOB_PATHS and UNSCHEDULED agree', () => {
     );
     expect(job?.oidcToken?.audience).toBe('https://app.ferni.ai/api/memory/maintenance');
   });
+
+  it('schedules /api/jobs/person-model in cloud-scheduler-memory.yaml (no longer UNSCHEDULED)', () => {
+    expect(JOB_PATHS.has('/api/jobs/person-model')).toBe(true);
+    expect('/api/jobs/person-model' in UNSCHEDULED).toBe(false);
+    const job = yamlJobs.find((j) => pathname(j.path) === '/api/jobs/person-model');
+    expect(job).toEqual({
+      name: 'person-model',
+      path: '/api/jobs/person-model',
+      file: 'cloud-scheduler-memory.yaml',
+      uri: 'https://app.ferni.ai/api/jobs/person-model',
+      oidcToken: {
+        serviceAccountEmail: 'scheduler-invoker@johnb-2025.iam.gserviceaccount.com',
+        audience: 'https://app.ferni.ai/api/jobs/person-model',
+      },
+    });
+  });
 });
 
 describe('parseSchedulerYaml', () => {

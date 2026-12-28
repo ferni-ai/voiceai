@@ -19,20 +19,177 @@
 
 import { InferenceRunner, inference } from '@livekit/agents';
 import { livekitEotV11On } from '../../speech/turn-taking/index.js';
+import {
+  ambientRoomWinksEnabled,
+  DOORBELL_HOLD_MS,
+  type AmbientRoomHint,
+} from '../../speech/ambient-reactivity/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import { quirksAllowed, type PlayfulGateSnapshot } from '../../utils/playful-gate.js';
 
 const log = createLogger({ module: 'turn-patience' });
 
 export const DEFAULT_MIN_ENDPOINTING_MS = 300;
 export const DEFAULT_MAX_ENDPOINTING_MS = 2500;
+const DOORBELL_HOLD_MAX_MS = DOORBELL_HOLD_MS;
+
+export interface DoorbellHoldState {
+  readonly active: boolean;
+  readonly holdMs: number;
+  readonly remainingMs: number;
+  readonly reason: 'active' | 'inactive' | 'disabled' | 'gate_blocked' | 'expired';
+}
+
+export interface DoorbellHoldActivateInput {
+  readonly now: number;
+  readonly gate: PlayfulGateSnapshot | null | undefined;
+  readonly durationMs?: number;
+  readonly env?: Record<string, string | undefined>;
+}
+
+export interface DoorbellHoldEndpointingInput {
+  readonly controller: DoorbellHoldController;
+  readonly now?: number;
+  readonly gate: PlayfulGateSnapshot | null | undefined;
+}
+
+/**
+ * Instance-scoped 25s endpointing hold for a transient doorbell cue.
+ * Holds zero module-level mutable state and fails closed on any non-baseline,
+ * suppressed, heavy, quiet, or missing gate snapshot.
+ */
+export class DoorbellHoldController {
+  private active = false;
+  private startedAt = 0;
+  private expiresAt = 0;
+
+  /** Start or refresh a bounded doorbell hold up to `DOORBELL_HOLD_MAX_MS` (25s). */
+  activate(input: DoorbellHoldActivateInput): DoorbellHoldState {
+    const env = input.env ?? process.env;
+    if (!ambientRoomWinksEnabled(env)) {
+      this.cancel();
+      return { active: false, holdMs: 0, remainingMs: 0, reason: 'disabled' };
+    }
+    if (!quirksAllowed(input.gate)) {
+      this.cancel();
+      log.debug({ reason: 'gate_blocked' }, 'DOORBELL_HOLD_BLOCKED');
+      return { active: false, holdMs: 0, remainingMs: 0, reason: 'gate_blocked' };
+    }
+    if (!Number.isFinite(input.now)) {
+      this.cancel();
+      return { active: false, holdMs: 0, remainingMs: 0, reason: 'inactive' };
+    }
+    const requested = input.durationMs ?? DOORBELL_HOLD_MAX_MS;
+    const holdMs = Number.isFinite(requested)
+      ? Math.min(Math.max(Math.round(requested), 0), DOORBELL_HOLD_MAX_MS)
+      : DOORBELL_HOLD_MAX_MS;
+    if (holdMs <= 0) {
+      this.cancel();
+      return { active: false, holdMs: 0, remainingMs: 0, reason: 'inactive' };
+    }
+    this.active = true;
+    this.startedAt = input.now;
+    this.expiresAt = input.now + holdMs;
+    log.info({ holdMs }, 'DOORBELL_HOLD_ACTIVATED');
+    return { active: true, holdMs, remainingMs: holdMs, reason: 'active' };
+  }
+
+  /** Cancel an active hold immediately when the caller starts speaking again. */
+  onCallerSpeech(now: number): boolean {
+    if (!this.active) return false;
+    const elapsedMs = Number.isFinite(now) ? Math.max(0, Math.round(now - this.startedAt)) : 0;
+    this.cancel();
+    log.info({ elapsedMs }, 'DOORBELL_HOLD_CANCELLED_BY_SPEECH');
+    return true;
+  }
+
+  /** Preempt an active hold immediately whenever the fail-closed gate blocks playfulness. */
+  syncGate(gate: PlayfulGateSnapshot | null | undefined, now: number): boolean {
+    if (!this.active || quirksAllowed(gate)) return false;
+    const elapsedMs = Number.isFinite(now) ? Math.max(0, Math.round(now - this.startedAt)) : 0;
+    this.cancel();
+    log.info({ elapsedMs, reason: 'gate_blocked' }, 'DOORBELL_HOLD_PREEMPTED');
+    return true;
+  }
+
+  /** Current status at `now`, failing closed on flag-off, gate block, or expiry. */
+  getStatus(
+    now: number,
+    gate: PlayfulGateSnapshot | null | undefined,
+    env: Record<string, string | undefined> = process.env
+  ): DoorbellHoldState {
+    if (!ambientRoomWinksEnabled(env)) {
+      this.cancel();
+      return { active: false, holdMs: 0, remainingMs: 0, reason: 'disabled' };
+    }
+    if (!quirksAllowed(gate)) {
+      this.syncGate(gate, now);
+      return { active: false, holdMs: 0, remainingMs: 0, reason: 'gate_blocked' };
+    }
+    if (!this.active) {
+      return { active: false, holdMs: 0, remainingMs: 0, reason: 'inactive' };
+    }
+    if (!Number.isFinite(now) || now < this.startedAt || now >= this.expiresAt) {
+      this.cancel();
+      return { active: false, holdMs: 0, remainingMs: 0, reason: 'expired' };
+    }
+    const holdMs = this.expiresAt - this.startedAt;
+    const remainingMs = this.expiresAt - now;
+    return { active: true, holdMs, remainingMs, reason: 'active' };
+  }
+
+  /** Synchronize a doorbell hold controller from a turn's transient ambient hint and speech state. */
+  static syncFromTurn(
+    controller: DoorbellHoldController | undefined,
+    input: {
+      readonly hint: AmbientRoomHint | null;
+      readonly callerSpoke: boolean;
+      readonly gate: PlayfulGateSnapshot | null | undefined;
+      readonly now: number;
+      readonly env?: Record<string, string | undefined>;
+    }
+  ): DoorbellHoldState | null {
+    if (!controller) return null;
+    const env = input.env ?? process.env;
+    if (!ambientRoomWinksEnabled(env)) {
+      controller.cancel();
+      return controller.getStatus(input.now, input.gate, env);
+    }
+    if (!quirksAllowed(input.gate)) {
+      controller.syncGate(input.gate, input.now);
+      return controller.getStatus(input.now, input.gate, env);
+    }
+    if (input.hint?.isDoorbellHold) {
+      return controller.activate({
+        now: input.now,
+        gate: input.gate,
+        durationMs: input.hint.holdMs,
+        env,
+      });
+    }
+    if (input.callerSpoke) {
+      controller.onCallerSpeech(input.now);
+    }
+    return controller.getStatus(input.now, input.gate, env);
+  }
+
+  cancel(): void {
+    this.active = false;
+    this.startedAt = 0;
+    this.expiresAt = 0;
+  }
+}
 
 function readMs(raw: string | undefined, fallback: number, lo: number, hi: number): number {
   const ms = raw === undefined || raw === '' ? NaN : Number(raw);
   return Number.isFinite(ms) ? Math.min(Math.max(Math.round(ms), lo), hi) : fallback;
 }
 
-/** Endpointing delays for the agent session (CASCADE_MIN/MAX_ENDPOINTING_MS). */
-export function endpointingDelays(env: Record<string, string | undefined> = process.env): {
+/** Endpointing delays for the agent session (CASCADE_MIN/MAX_ENDPOINTING_MS + optional doorbell hold). */
+export function endpointingDelays(
+  env: Record<string, string | undefined> = process.env,
+  doorbell?: DoorbellHoldEndpointingInput
+): {
   minEndpointingDelay: number;
   maxEndpointingDelay: number;
 } {
@@ -42,7 +199,16 @@ export function endpointingDelays(env: Record<string, string | undefined> = proc
     turnDetectorMode(env) !== 'off' || livekitEotV11On(env)
       ? DETECTOR_MAX_ENDPOINTING_MS
       : Infinity;
-  return { minEndpointingDelay: min, maxEndpointingDelay: Math.max(Math.min(max, cap), min) };
+  const baseMax = Math.max(Math.min(max, cap), min);
+  if (!doorbell || !ambientRoomWinksEnabled(env)) {
+    return { minEndpointingDelay: min, maxEndpointingDelay: baseMax };
+  }
+  const status = doorbell.controller.getStatus(doorbell.now ?? Date.now(), doorbell.gate, env);
+  if (!status.active || status.remainingMs <= 0) {
+    return { minEndpointingDelay: min, maxEndpointingDelay: baseMax };
+  }
+  const extendedMax = Math.min(DOORBELL_HOLD_MAX_MS, Math.round(status.remainingMs));
+  return { minEndpointingDelay: min, maxEndpointingDelay: Math.max(baseMax, extendedMax) };
 }
 
 /**

@@ -1,11 +1,11 @@
 /**
- * Public API for Ferni's Dynamic SOTA Ontology core substrate (Wave 2, PR 2.1).
+ * Public API for Ferni's Dynamic SOTA Ontology core substrate (Wave 2, PR 2.1 + PR 2.2).
  *
  * Clean Architecture boundary:
- * - `domain/` — pure value objects, entity model, junk-entity guard (#1920), Unicode resolver (C2)
+ * - `domain/` — pure value objects, entity/edge/hyperedge/topic/prediction models & strict parsers
  * - `ports/` — storage interfaces (zero Firestore imports)
- * - `use-cases/` — flag-gated (`ONTOLOGY_CORE`) entity writer & transactional merge-with-redirect
- * - `adapters/firestore/` — Firestore adapter (`bogle_users/{uid}/ontology_entities`)
+ * - `use-cases/` — flag-gated (`ONTOLOGY_CORE`) entity, graph, prediction writers & forget cascade
+ * - `adapters/firestore/` — Firestore adapters under `bogle_users/{uid}/ontology_*`
  *
  * @module memory/ontology
  */
@@ -86,11 +86,93 @@ export {
   type OntologyEntity,
 } from './domain/entity.js';
 
+export {
+  BINARY_PREDICATES,
+  CUE_TRIGGER_KINDS,
+  GRAPH_VIEWS,
+  HYPEREDGE_LIFECYCLES,
+  SEMANTIC_ROLES,
+  defaultViewsForPredicate,
+  isBinaryPredicate,
+  isGraphView,
+  isHyperedgeLifecycle,
+  isSemanticRole,
+  parseEdgeCausalMeta,
+  parseHyperedgeAffect,
+  parseHyperedgeCueTrigger,
+  parseRoleBinding,
+  toOntologyEdge,
+  toOntologyHyperedge,
+  type BinaryPredicate,
+  type CueTriggerKind,
+  type EdgeCausalMeta,
+  type GraphView,
+  type HyperedgeAffect,
+  type HyperedgeCueTrigger,
+  type HyperedgeLifecycle,
+  type OntologyEdge,
+  type OntologyHyperedge,
+  type RoleBinding,
+  type SemanticRole,
+} from './domain/relationship.js';
+
+export {
+  computeDecayedTopicSalience,
+  createDefaultCallerAvoidance,
+  createDefaultTopicSalience,
+  normalizeTopicSlug,
+  parseCallerAvoidance,
+  parseTopicSalience,
+  toOntologyTopic,
+  type CallerAvoidance,
+  type OntologyTopic,
+  type TopicSalience,
+} from './domain/topic.js';
+
+export {
+  CALLER_REACTIONS,
+  INTERVENTION_CHANNELS,
+  ONTOLOGY_PERSONA_IDS,
+  PREDICTION_HORIZONS,
+  PREDICTION_KINDS,
+  PREDICTION_STATUSES,
+  TERMINAL_PREDICTION_STATUSES,
+  computeBrierError,
+  isPredictionKind,
+  isTerminalPredictionStatus,
+  parsePredictionOutcome,
+  parsePredictionTimeWindow,
+  parseRecommendedIntervention,
+  toOntologyPrediction,
+  type CallerReaction,
+  type InterventionChannel,
+  type OntologyPersonaId,
+  type OntologyPrediction,
+  type PredictionHorizon,
+  type PredictionKind,
+  type PredictionOutcome,
+  type PredictionStatus,
+  type PredictionTimeWindow,
+  type RecommendedIntervention,
+  type TerminalPredictionStatus,
+} from './domain/prediction.js';
+
 export type {
   ListEntitiesOptions,
   OntologyEntityStore,
   OntologyEntityTransaction,
 } from './ports/ontology-store.js';
+
+export type {
+  ListEdgesOptions,
+  ListHyperedgesOptions,
+  ListPredictionsOptions,
+  ListTopicsOptions,
+  OntologyGraphStore,
+  OntologyGraphTransaction,
+  OntologyPredictionStore,
+  OntologyPredictionTransaction,
+} from './ports/graph-store.js';
 
 export {
   MAX_REDIRECT_HOPS,
@@ -113,7 +195,51 @@ export {
 } from './use-cases/entity-writer.js';
 
 export {
+  cascadeForgetEvidenceClaim,
+  deriveEdgeId,
+  deriveHyperedgeId,
+  derivePredictionId,
+  deriveTopicId,
+  queryEdges,
+  queryHyperedges,
+  queryPredictions,
+  queryTopics,
+  resolvePredictionOutcome,
+  upsertEdge,
+  upsertHyperedge,
+  upsertPrediction,
+  upsertTopic,
+  type ForgetCascadeResult,
+  type GraphWriteRefusal,
+  type ResolvePredictionResult,
+  type UpsertEdgeInput,
+  type UpsertEdgeResult,
+  type UpsertHyperedgeInput,
+  type UpsertHyperedgeResult,
+  type UpsertPredictionInput,
+  type UpsertPredictionResult,
+  type UpsertTopicInput,
+  type UpsertTopicResult,
+} from './use-cases/graph-writer.js';
+
+export {
   firestoreOntologyEntityStore,
   ontologyEntitiesCollection,
   ontologyEntityDoc,
 } from './adapters/firestore/entity-store.js';
+
+export {
+  firestoreOntologyGraphStore,
+  ontologyEdgeDoc,
+  ontologyEdgesCollection,
+  ontologyHyperedgeDoc,
+  ontologyHyperedgesCollection,
+  ontologyTopicDoc,
+  ontologyTopicsCollection,
+} from './adapters/firestore/graph-store.js';
+
+export {
+  firestoreOntologyPredictionStore,
+  ontologyPredictionDoc,
+  ontologyPredictionsCollection,
+} from './adapters/firestore/prediction-store.js';

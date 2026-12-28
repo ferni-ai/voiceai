@@ -47,21 +47,129 @@ describe('readDay', () => {
 });
 
 describe('openTasks', () => {
-  it('lists up to three open tasks, soonest due first', async () => {
+  const NOW = new Date('2026-10-18T13:05:00Z');
+  const agoDays = (d: number): string => new Date(NOW.getTime() - d * 86_400_000).toISOString();
+  const aheadHours = (h: number): string => new Date(NOW.getTime() + h * 3_600_000).toISOString();
+
+  // #4990 replaced the old "soonest due first" order on purpose. These tasks come out differently under
+  // the two orders, so the row fails if the old order comes back.
+  it('lists up to three open tasks: due today or within 48h first, then most recently updated (no longer soonest due first)', async () => {
     const { openTasks } = await import('../default-deps.js');
     const tasks = [
       { title: 'Someday', status: 'pending' },
-      { title: 'Done already', status: 'completed', dueDate: '2026-10-01T00:00:00Z' },
-      { title: 'Renew passport', status: 'pending', dueDate: '2026-10-20T00:00:00Z' },
-      { title: 'Fix the gate', status: 'in_progress', dueDate: '2026-10-19T00:00:00Z' },
-      { title: 'Pay rent', status: 'pending', dueDate: '2026-10-25T00:00:00Z' },
+      { title: 'Done already', status: 'completed', dueDate: agoDays(1) },
+      { title: 'Overdue two days', status: 'pending', dueDate: agoDays(2), updatedAt: agoDays(3) },
+      {
+        title: 'Due in 30 hours',
+        status: 'pending',
+        dueDate: aheadHours(30),
+        updatedAt: agoDays(5),
+      },
+      {
+        title: 'Due in four days',
+        status: 'pending',
+        dueDate: aheadHours(96),
+        updatedAt: agoDays(6),
+      },
+      {
+        title: 'Due in five days, touched today',
+        status: 'in_progress',
+        dueDate: aheadHours(120),
+        updatedAt: aheadHours(-2),
+      },
     ];
-    expect(openTasks({ productivityData: { tasks } })).toEqual([
-      'Fix the gate',
-      'Renew passport',
-      'Pay rent',
+    const soonestDueFirst = ['Overdue two days', 'Due in 30 hours', 'Due in four days'];
+
+    const listed = openTasks({ productivityData: { tasks } }, NOW);
+
+    expect(listed).toEqual([
+      'Due in 30 hours',
+      'Due in five days, touched today',
+      'Overdue two days',
     ]);
-    expect(openTasks({})).toEqual([]);
+    expect(listed).not.toEqual(soonestDueFirst);
+    expect(openTasks({}, NOW)).toEqual([]);
+  });
+
+  it('excludes tasks >7d overdue, >14d old undated, snoozed, or dismissed, and never sorts oldest-overdue first', async () => {
+    const { openTasks, readDay } = await import('../default-deps.js');
+    const tasks = [
+      { id: 't-old-due', title: 'Ancient overdue', status: 'pending', dueDate: agoDays(10) },
+      {
+        id: 't-old-undated',
+        title: 'Ancient undated',
+        status: 'pending',
+        createdAt: agoDays(25),
+        updatedAt: agoDays(20),
+      },
+      {
+        id: 't-snoozed',
+        title: 'Snoozed task',
+        status: 'pending',
+        snoozedUntil: aheadHours(24),
+        updatedAt: agoDays(1),
+      },
+      {
+        id: 't-dismissed',
+        title: 'Dismissed task',
+        status: 'pending',
+        dismissedAt: agoDays(1),
+        updatedAt: agoDays(1),
+      },
+      {
+        id: 't-overdue-5d',
+        title: 'Overdue five days',
+        status: 'pending',
+        dueDate: agoDays(5),
+        updatedAt: agoDays(6),
+      },
+      {
+        id: 't-fresh-undated',
+        title: 'Fresh undated',
+        status: 'pending',
+        createdAt: agoDays(3),
+        updatedAt: agoDays(1),
+      },
+      {
+        id: 't-due-soon',
+        title: 'Due in 12 hours',
+        status: 'in_progress',
+        dueDate: aheadHours(12),
+        updatedAt: agoDays(4),
+      },
+    ];
+    expect(openTasks({ productivityData: { tasks } }, NOW, {}, 'America/Chicago')).toEqual([
+      'Due in 12 hours',
+      'Fresh undated',
+      'Overdue five days',
+    ]);
+
+    getEventsForDay.mockResolvedValue([]);
+    const day = await readDay(
+      'uid-seth',
+      { productivityData: { tasks } },
+      'America/Chicago',
+      NOW,
+      {}
+    );
+    expect(day.tasks).toEqual(['Due in 12 hours', 'Fresh undated', 'Overdue five days']);
+    expect(day.dropped).toEqual({ 'task-stale': 4 });
+  });
+
+  it('honors env-tunable TASK_OVERDUE_CUTOFF_DAYS and TASK_UNDATED_TTL_DAYS', async () => {
+    const { openTasks } = await import('../default-deps.js');
+    const tasks = [
+      { id: 't1', title: 'Four days overdue', status: 'pending', dueDate: agoDays(4) },
+      { id: 't2', title: 'Six days undated', status: 'pending', updatedAt: agoDays(6) },
+    ];
+    expect(
+      openTasks(
+        { productivityData: { tasks } },
+        NOW,
+        { TASK_OVERDUE_CUTOFF_DAYS: '3', TASK_UNDATED_TTL_DAYS: '5' },
+        'America/Chicago'
+      )
+    ).toEqual([]);
   });
 });
 

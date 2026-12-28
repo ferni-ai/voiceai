@@ -19,7 +19,9 @@ import {
   type MayaNotificationType,
 } from '../../../services/engagement/engagement-notification-service.js';
 import { getLogger } from '../../../utils/safe-logger.js';
+import { lengthsOf } from '../../../utils/reply-for-log.js';
 import { getToolDescription } from '../../utils/tool-descriptions.js';
+import { toolCallerId } from '../../registry/per-caller-tool.js';
 
 // ============================================================================
 // NOTIFICATION TOOLS
@@ -36,8 +38,7 @@ export function createNotificationTools() {
       description: getToolDescription('getNotifications'),
       parameters: z.object({}),
       execute: async (_, { ctx }) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = toolCallerId({ ctx });
 
         try {
           const prefs = await service.getPreferences(userId);
@@ -83,8 +84,7 @@ export function createNotificationTools() {
       description: getToolDescription('getNotificationPreferences'),
       parameters: z.object({}),
       execute: async (_, { ctx }) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = toolCallerId({ ctx });
 
         const prefs = await service.getPreferences(userId);
 
@@ -113,8 +113,7 @@ export function createNotificationTools() {
         enabled: z.boolean().describe('Whether to enable notifications'),
       }),
       execute: async ({ enabled }, { ctx }) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = toolCallerId({ ctx });
 
         await service.setPreferences(userId, { enabled });
 
@@ -138,8 +137,7 @@ export function createNotificationTools() {
         time: z.string().describe('Time in HH:MM format (e.g., "09:00" or "18:30")'),
       }),
       execute: async ({ time }, { ctx }) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = toolCallerId({ ctx });
 
         // Validate time format
         const timeRegex = /^([01]?[0-9]|2[0-3]):[0-5][0-9]$/;
@@ -149,7 +147,7 @@ export function createNotificationTools() {
 
         await service.setPreferences(userId, { preferredTime: time });
 
-        getLogger().info({ userId, time }, '⏰ Preferred time set');
+        getLogger().info({ userId, ...lengthsOf({ time }) }, '⏰ Preferred time set');
 
         return {
           success: true,
@@ -167,8 +165,7 @@ export function createNotificationTools() {
         method: z.enum(['sms', 'email']).describe('Delivery method'),
       }),
       execute: async ({ method }, { ctx }) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = toolCallerId({ ctx });
 
         await service.setPreferences(userId, { preferredMethod: method });
 
@@ -194,8 +191,7 @@ export function createNotificationTools() {
         endHour: z.number().min(0).max(23).describe('Hour when quiet hours end (0-23)'),
       }),
       execute: async ({ startHour, endHour }, { ctx }) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = toolCallerId({ ctx });
 
         await service.setPreferences(userId, {
           quietHoursStart: startHour,
@@ -236,8 +232,7 @@ export function createNotificationTools() {
           .describe('Types to enable'),
       }),
       execute: async ({ types }, { ctx }) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = toolCallerId({ ctx });
 
         await service.setPreferences(userId, {
           enabledTypes: types as MayaNotificationType[],
@@ -267,8 +262,7 @@ export function createNotificationTools() {
           .describe('Minutes from now to send (max 1 week)'),
       }),
       execute: async ({ message, minutesFromNow }, { ctx }) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = toolCallerId({ ctx });
 
         const scheduledFor = new Date();
         scheduledFor.setMinutes(scheduledFor.getMinutes() + minutesFromNow);
@@ -322,8 +316,7 @@ export function createNotificationTools() {
       description: getToolDescription('setupDailyReminders'),
       parameters: z.object({}),
       execute: async (_, { ctx }) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = toolCallerId({ ctx });
 
         await service.scheduleDailyHabitReminders(userId);
 
@@ -344,8 +337,7 @@ export function createNotificationTools() {
       description: getToolDescription('setupWeeklyReflection'),
       parameters: z.object({}),
       execute: async (_, { ctx }) => {
-        const userData = ctx.userData as { userId?: string };
-        const userId = userData.userId || 'anonymous';
+        const userId = toolCallerId({ ctx });
 
         await service.scheduleWeeklyReflection(userId);
 

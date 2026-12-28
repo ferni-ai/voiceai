@@ -99,7 +99,7 @@ export function setUserName(userId: string, firstName: string, preferredName?: s
   naming.preferredName = preferredName || firstName;
   namingStore.set(userId, naming);
 
-  log.info({ userId, name: naming.preferredName }, '👤 User name set');
+  log.info({ userId }, '👤 User name set');
 }
 
 /**
@@ -110,7 +110,7 @@ export function addNickname(userId: string, nickname: string): void {
   if (!naming.nicknames.includes(nickname)) {
     naming.nicknames.push(nickname);
     namingStore.set(userId, naming);
-    log.info({ userId, nickname }, '🏷️ Nickname added');
+    log.info({ userId, nicknames: naming.nicknames.length }, '🏷️ Nickname added');
   }
 }
 

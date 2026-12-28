@@ -46,4 +46,41 @@ describe('withTurnReminder → TURN_RECEIPT', () => {
     expect(by.caller_turn.chars).toBe('hello there'.length);
     expect(JSON.stringify(r)).not.toContain('Biscuit');
   });
+
+  it("reports the told note's fate by size, never its lines", async () => {
+    const session = Object.assign(new EventEmitter(), {
+      userData: { services: { sessionId: 'RM_told' } },
+    });
+    const receipts: TurnReceipt[] = [];
+    attachTurnReceipts(session as never, {
+      sessionId: 'RM_told',
+      userId: undefined,
+      persona: () => 'ferni',
+      emit: (r) => receipts.push(r),
+      env: {},
+    });
+    const director = new Director({ sessionId: 'RM_told', writeNotes: false });
+    const said = 'The blue heron at Lake Wren stood still for an hour that whole morning.';
+    await director.observe([
+      { speaker: 'user', text: 'what did you do today' },
+      { speaker: 'ferni', text: said },
+    ]);
+    setDirector(session, director);
+    const chat = llm.ChatContext.empty();
+    chat.addMessage({ role: 'user', content: 'hello there' });
+
+    session.emit('metrics_collected', {
+      metrics: { type: 'eou_metrics', endOfUtteranceDelayMs: 300, transcriptionDelayMs: 90 },
+    });
+    noteRequest(session, withTurnReminder(chat, session), { functionTools: {} });
+    session.emit('agent_state_changed', { newState: 'speaking' });
+    session.emit('agent_state_changed', { newState: 'listening' });
+
+    expect(receipts).toHaveLength(1);
+    const told = receipts[0]?.director.told;
+    expect(told?.state).toBe('kept');
+    expect(told?.chars).toBeGreaterThan(said.length);
+    expect(told?.sentChars).toBe(told?.chars);
+    expect(JSON.stringify(receipts)).not.toContain('Lake Wren');
+  });
 });

@@ -128,8 +128,8 @@ describe('Ferni pronouns in apps/web/src', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('avatar-sidekicks.ui.ts describes Ferni as he/him', () => {
-    const text = readFileSync(join(WEB_SRC, 'ui', 'avatar-sidekicks.ui.ts'), 'utf8');
+  it('sidekick-acting/index.ts describes Ferni as he/him', () => {
+    const text = readFileSync(join(WEB_SRC, 'ui', 'sidekick-acting', 'index.ts'), 'utf8');
     expect(text).toMatch(/beside him/);
     expect(text.match(/\b(?:she|her|hers|herself)\b/gi) ?? []).toEqual([]);
   });

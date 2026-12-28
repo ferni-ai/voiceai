@@ -21,7 +21,7 @@ import { MISC_MAPPINGS } from './mappings-misc.js';
 
 // Import logic modules
 import type { ToolMapping } from './types.js';
-import type { ToolExecutionContext, ToolExecutionResult } from '../types.js';
+import type { ToolExecutionContext } from '../types.js';
 import {
   hasDomainMapping as _hasDomainMapping,
   getDomainToolId as _getDomainToolId,
@@ -30,10 +30,14 @@ import {
   registerMapping as _registerMapping,
   getMappingStats as _getMappingStats,
 } from './helpers.js';
-import { executeDomainTool as _executeDomainTool } from './executor.js';
+import { executeDomainTool as _executeDomainTool, type RoutedToolResult } from './executor.js';
 
 // Re-export fallback utilities for testing/advanced usage
-export { FALLBACK_RESPONSES, generateFallbackResponse } from './fallbacks.js';
+export {
+  FALLBACK_RESPONSES,
+  generateFallbackResponse,
+  getCrisisFallbackResponse,
+} from './fallbacks.js';
 
 // ==========================================================================
 // MERGED TOOL MAPPINGS (single mutable record — registerMapping can add to it)
@@ -85,7 +89,7 @@ export async function executeDomainTool(
   semanticToolId: string,
   args: Record<string, unknown>,
   context: Omit<ToolExecutionContext, 'originalText' | 'confidence'>
-): Promise<ToolExecutionResult> {
+): Promise<RoutedToolResult> {
   return _executeDomainTool(semanticToolId, args, context, TOOL_MAPPINGS);
 }
 

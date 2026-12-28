@@ -3,14 +3,20 @@
  * its model; `null` drops it, and the next get picks one from config and keeps it. Fictional data
  * only.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const logged = vi.hoisted(() => [] as unknown[][]);
 
 vi.mock('../../../utils/safe-logger.js', () => {
   const capture = (...args: unknown[]) => void logged.push(args);
-  const logger = { debug: capture, info: capture, warn: capture, error: capture };
+  // Ignore debug chatter from embeddings.ts's top-level Redis circuit-breaker upgrade IIFE.
+  const logger = { debug: () => {}, info: capture, warn: capture, error: capture };
   return { createLogger: () => logger, getLogger: () => logger };
+});
+
+vi.mock('../../../services/self-healing/redis-circuit-breaker.js', async () => {
+  const { getCircuitBreaker } = await import('../../../utils/circuit-breaker.js');
+  return { createRedisCircuitBreaker: (name: string) => getCircuitBreaker(name) };
 });
 
 import { getEmbeddingProvider, LocalEmbeddings, setEmbeddingProvider } from '../embeddings.js';
@@ -24,6 +30,10 @@ const noServices = () => {
 };
 
 describe('setEmbeddingProvider', () => {
+  beforeEach(() => {
+    logged.length = 0;
+  });
+
   afterEach(() => {
     setEmbeddingProvider(null);
     vi.unstubAllEnvs();

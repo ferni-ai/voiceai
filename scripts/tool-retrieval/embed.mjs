@@ -34,7 +34,7 @@ if (provider === 'vertex') {
   const { GoogleGenAI } = await import('@google/genai');
   const ai = new GoogleGenAI({
     vertexai: true,
-    project: process.env.GOOGLE_CLOUD_PROJECT || 'johnb-2025',
+    project: process.env.VERTEX_PROJECT?.trim() || process.env.GOOGLE_CLOUD_PROJECT || 'johnb-2025',
     location: 'us-central1',
   });
   name = 'vertex';

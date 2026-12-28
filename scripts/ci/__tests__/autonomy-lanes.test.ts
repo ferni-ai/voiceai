@@ -151,6 +151,55 @@ describe('classify', () => {
     expect(r.reasons.join()).toMatch(/^privacy lane:/);
   });
 
+  // #4782: these carry what a callee or contact said on a call, or what the owner asked for
+  const CALL_PATHS = [
+    'src/agents/outbound-call/call-control.ts',
+    'src/agents/outbound-call/call-opening.ts',
+    'src/agents/outbound-call/call-screener.ts',
+    'src/agents/outbound-call/family-checkin-stop.ts',
+    'src/agents/outbound-call/livekit-call-opening.ts',
+    'src/agents/outbound-call/on-behalf-call-lifecycle.ts',
+    'src/agents/outbound-call/silent-line.ts',
+    'src/agents/outbound-call/voicemail-message.ts',
+    'src/agents/shared/outbound-opener.ts',
+    'src/agents/voice-agent-entry/on-behalf-full-context.ts',
+    'src/services/outreach/call-report-honest.ts',
+    'src/services/outreach/on-behalf-call-orchestrator.ts',
+    'src/services/outreach/on-behalf-dispatch.ts',
+    ...['capture', 'claims', 'expiry', 'live', 'once', 'promise', 'text', 'watch', 'watchdog'].map(
+      (m) => `src/services/outreach/call-result-${m}.ts`
+    ),
+    'src/services/outreach/call-result-words.ts',
+  ];
+
+  it('outbound-call agent and call-result paths are privacy', () => {
+    for (const f of CALL_PATHS) {
+      expect(classify([f], [], 'app/ferni-agent', screens), f).toContain('privacy');
+    }
+    // a crisis path among them keeps its crisis lane
+    const live = 'src/services/outreach/call-result-live.ts';
+    expect(classify([live], [], 'app/ferni-agent', screens)).toEqual(['crisis', 'privacy']);
+  });
+
+  it('every call path decided above is a tracked file, so none of them is a typo', () => {
+    const tracked = execFileSync('git', ['ls-files', '--', ...CALL_PATHS], { encoding: 'utf8' })
+      .split('\n')
+      .filter(Boolean);
+    expect(tracked.sort()).toEqual([...CALL_PATHS].sort());
+  });
+
+  it('call neighbours that carry none of that stay out', () => {
+    for (const f of [
+      'src/services/outreach/call-hours-guard.ts',
+      'src/services/outreach/area-code-timezones.ts',
+      'src/agents/shared/call-cpu-profile.ts',
+      'src/agents/outbound-calls-dashboard/x.ts', // not the outbound-call folder
+      'src/agents/outbound-call/README.md', // markdown stays out, as everywhere
+    ]) {
+      expect(classify([f], [], 'app/ferni-agent', screens), f).toEqual([]);
+    }
+  });
+
   // What a callee hears about the owner and why the call is made: the opening line, the reason
   // it gives, the call context it is built from, and what Ferni recalls of earlier calls.
   it.each([
@@ -183,6 +232,55 @@ describe('classify', () => {
     ]) {
       expect(classify([file], [], 'app/ferni-agent', screens), file).toEqual([]);
     }
+  });
+
+  // #5049 changed the person model (what Ferni keeps about each caller), the nightly job that
+  // builds it and the call sheet that reads it into a call. None of its paths was in a lane, so
+  // the path-based arm checks read that privacy change as normal.
+  const PERSON_MODEL_PATHS = [
+    'src/agents/multi-agent/call-sheet/__tests__/call-sheet-guards.test.ts',
+    'src/agents/multi-agent/call-sheet/index.ts',
+    'src/api/scheduled-jobs/person-model-job.ts',
+    'src/intelligence/person-model/build.ts',
+    'src/services/stores/__tests__/person-model-store-canonical.test.ts',
+    'src/services/stores/person-model-store.ts',
+  ];
+
+  it('the person model, its nightly job and the call sheet are privacy', () => {
+    for (const f of PERSON_MODEL_PATHS) {
+      expect(classify([f], [], 'app/ferni-agent', screens), f).toContain('privacy');
+    }
+  });
+
+  // #5049's scheduler plumbing carries no person data, so on its own it stays out of the lane.
+  const SCHEDULER_PATHS = [
+    'infra/cloud-scheduler-memory.yaml',
+    'scripts/ops/__tests__/scheduler-parity.test.ts',
+    'scripts/ops/scheduler-parity-lib.ts',
+  ];
+
+  it("#5049's whole change reads privacy", () => {
+    const files = [...PERSON_MODEL_PATHS, ...SCHEDULER_PATHS];
+    expect(classify(files, [], 'app/ferni-agent', screens)).toContain('privacy');
+  });
+
+  it("#5049's scheduler paths alone are in no lane", () => {
+    for (const f of SCHEDULER_PATHS) {
+      expect(classify([f], [], 'app/ferni-agent', screens), f).toEqual([]);
+    }
+  });
+
+  it('every #5049 path decided above is a tracked file, so none of them is a typo', () => {
+    const all = [...PERSON_MODEL_PATHS, ...SCHEDULER_PATHS];
+    const tracked = execFileSync('git', ['ls-files', '--', ...all], { encoding: 'utf8' })
+      .split('\n')
+      .filter(Boolean);
+    expect(tracked.sort()).toEqual([...all].sort());
+  });
+
+  it("the call sheet's notes file stays out, as markdown does everywhere", () => {
+    const f = 'src/agents/multi-agent/call-sheet/CLAUDE.md';
+    expect(classify([f], [], 'app/ferni-agent', screens)).toEqual([]);
   });
 
   it('voice-eval scenarios are not evaluator code, but crisis scenarios are crisis', () => {

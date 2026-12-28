@@ -31,27 +31,18 @@ import { registerInterval } from './utils/interval-manager.js';
 import { recordStartupMetrics, startMetricsLogging } from './services/performance-metrics.js';
 import { setupNativeCrashHandlers } from './utils/native-binding-guard.js';
 import { onNativeBindingCrash } from './utils/transformers-loader.js';
-
-// ============================================================================
-// STATE
-// ============================================================================
+import { installLocalOnnxRerankerAdapter } from './memory/vectors/local-onnx-reranker-adapter.js';
 
 let initialized = false;
 let memorySystem: MemorySystemResult | null = null;
 
-// ============================================================================
-// STARTUP
-// ============================================================================
-
-/**
- * Initialize the application
- * Call this before starting the agent
- */
+/** Initialize the application. Call this before starting the agent. */
 export async function startup(): Promise<AppConfig> {
   if (initialized) {
     getLogger().warn('Application already initialized');
     return getConfig();
   }
+  installLocalOnnxRerankerAdapter();
 
   const logger = getLogger();
   const startupStart = Date.now();
@@ -282,7 +273,6 @@ export async function startup(): Promise<AppConfig> {
     } catch (err) {
       logger.warn(`Scheduled outreach executor failed to start (non-fatal): ${err}`);
     }
-
   }
 
   logger.info('✓ Schedulers running');
@@ -308,9 +298,11 @@ export async function startup(): Promise<AppConfig> {
     const { isOutreachFeatureEnabled } = await import('./config/feature-flags.js');
     if (isOutreachFeatureEnabled('triggerProcessing')) {
       logger.info('Starting Intelligent Outreach Engine (triggerProcessing enabled)...');
-      const { startOutreachDecisionEngine } = await import('./services/outreach/decision-engine.js');
+      const { startOutreachDecisionEngine } =
+        await import('./services/outreach/decision-engine.js');
       startOutreachDecisionEngine();
-      const { processScheduledTriggers } = await import('./services/outreach/daily-outreach-job.js');
+      const { processScheduledTriggers } =
+        await import('./services/outreach/daily-outreach-job.js');
       registerInterval(
         'outreach-trigger-scheduler',
         () => {
@@ -322,9 +314,7 @@ export async function startup(): Promise<AppConfig> {
       );
       logger.info('✓ Outreach trigger scheduler running (30min intervals)');
     } else {
-      logger.info(
-        '📬 Outreach producer mode — processing deferred to async worker (apps/async)'
-      );
+      logger.info('📬 Outreach producer mode — processing deferred to async worker (apps/async)');
     }
   } catch (outreachErr) {
     logger.warn(`Outreach startup gate failed (non-fatal): ${outreachErr}`);

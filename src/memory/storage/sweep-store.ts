@@ -7,6 +7,22 @@ import { getFirestoreDb } from '../../utils/firestore-utils.js';
 import type { SweepStore } from '../dynamic/fact-sweep.js';
 
 /** bogle_users/{uid}/dynamic_facts: create only, so an existing fact is never overwritten. */
+async function addCreatedDocs(
+  userId: string,
+  docs: ReadonlyArray<{ id: string; data: Record<string, unknown> }>
+): Promise<string[]> {
+  const db = getFirestoreDb();
+  if (!db) return [];
+  const facts = db.collection('bogle_users').doc(userId).collection('dynamic_facts');
+  const results = await Promise.allSettled(
+    docs.map(async (d) => {
+      await facts.doc(d.id).create(d.data);
+      return d.id;
+    })
+  );
+  return results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+}
+
 export const firestoreSweepStore: SweepStore = {
   async facts(userId) {
     const db = getFirestoreDb();
@@ -24,14 +40,13 @@ export const firestoreSweepStore: SweepStore = {
         entityName: String(x.entityName ?? ''),
         key: String(x.key ?? ''),
         value: String(x.value ?? ''),
+        ...(x.forgottenAt != null ? { forgotten: true } : {}),
       };
     });
   },
+  addCreated: addCreatedDocs,
   async add(userId, docs) {
-    const db = getFirestoreDb();
-    if (!db) return 0;
-    const facts = db.collection('bogle_users').doc(userId).collection('dynamic_facts');
-    const results = await Promise.allSettled(docs.map(async (d) => facts.doc(d.id).create(d.data)));
-    return results.filter((r) => r.status === 'fulfilled').length;
+    return (await addCreatedDocs(userId, docs)).length;
   },
+  getDb: () => getFirestoreDb(),
 };

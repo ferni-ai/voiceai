@@ -13,4 +13,8 @@ export const FORGET_EVERY_READER = {
   default: 'off',
   owner: 'memory',
   kind: 'experiment',
+  expires: '2027-05-31',
+  issue: '#3995',
+  context:
+    'Extended ahead of the 2027-01-15 flag-expiry lock while forget-reaches-every-reader completes rollout across all stores.',
 } as const satisfies FlagSpec;

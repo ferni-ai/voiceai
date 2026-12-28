@@ -9,7 +9,7 @@ import { llmHealthMetrics, type LLMHealthSnapshot } from './llm-health.js';
 import { connectionHealthMetrics, type ConnectionHealthSnapshot } from './connection-health.js';
 import { uxQualityMetrics, type UXQualitySnapshot } from './ux-quality.js';
 import { memoryMetrics, type MemoryHealthSnapshot } from './memory-health.js';
-import { costMetrics, type CostSnapshot } from './cost-tracking.js';
+import { finops, type FinOpsSnapshot } from './finops.js';
 import { errorMetrics, type ErrorSnapshot } from './error-recovery.js';
 import { personaMetrics, type PersonaHealthSnapshot } from './persona-health.js';
 import {
@@ -49,7 +49,7 @@ export interface ObservabilitySnapshot {
   connection: ConnectionHealthSnapshot;
   ux: UXQualitySnapshot;
   memory: MemoryHealthSnapshot;
-  cost: CostSnapshot;
+  cost: FinOpsSnapshot;
   errors: ErrorSnapshot;
   persona: PersonaHealthSnapshot;
   semanticRouting: AggregateMetrics; // NEW: Semantic routing metrics
@@ -162,15 +162,15 @@ function calculateMemoryHealth(snapshot: MemoryHealthSnapshot): number {
   return Math.max(0, score);
 }
 
-function calculateCostHealth(snapshot: CostSnapshot): number {
+function calculateCostHealth(snapshot: FinOpsSnapshot): number {
   let score = 100;
 
   // High projected costs
-  if (snapshot.projectedMonthlyCost > 1000) score -= 30;
-  else if (snapshot.projectedMonthlyCost > 500) score -= 15;
+  if (snapshot.projectedMonthCost > 1000) score -= 30;
+  else if (snapshot.projectedMonthCost > 500) score -= 15;
 
-  // High hourly costs
-  if (snapshot.costLastHour > 10) score -= 25;
+  // High hourly burn rate
+  if (snapshot.currentBurnRatePerHour > 10) score -= 25;
 
   return Math.max(0, score);
 }
@@ -235,7 +235,7 @@ function generateAlerts(
   connection: ConnectionHealthSnapshot,
   ux: UXQualitySnapshot,
   memory: MemoryHealthSnapshot,
-  cost: CostSnapshot,
+  cost: FinOpsSnapshot,
   errors: ErrorSnapshot,
   persona: PersonaHealthSnapshot
 ): Alert[] {
@@ -299,16 +299,16 @@ function generateAlerts(
   }
 
   // Cost alerts
-  if (cost.projectedMonthlyCost > 1000) {
+  if (cost.projectedMonthCost > 1000) {
     newAlerts.push({
       id: `alert_${now}_cost_high`,
       timestamp: now,
       severity: 'warning',
       category: 'cost',
       title: 'High Projected Costs',
-      message: `Projected monthly spend $${cost.projectedMonthlyCost.toFixed(2)}`,
-      metric: 'projectedMonthlyCost',
-      value: cost.projectedMonthlyCost,
+      message: `Projected monthly spend $${cost.projectedMonthCost.toFixed(2)}`,
+      metric: 'projectedMonthCost',
+      value: cost.projectedMonthCost,
       threshold: 1000,
     });
   }
@@ -406,7 +406,7 @@ function getSnapshot(windowMinutes = 60): ObservabilitySnapshot {
   const connection = connectionHealthMetrics.getSnapshot(windowMinutes);
   const ux = uxQualityMetrics.getSnapshot(windowMinutes);
   const memory = memoryMetrics.getSnapshot();
-  const cost = costMetrics.getSnapshot();
+  const cost = finops.getSnapshot();
   const errors = errorMetrics.getSnapshot();
   const persona = personaMetrics.getSnapshot();
 

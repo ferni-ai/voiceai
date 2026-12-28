@@ -113,6 +113,12 @@ function deriveAudioFromProsody(prosody: ProsodyFeaturesInput, _text: string): A
     const isTrembling = prosody.voiceQuality === 'trembling';
     const isStrained = prosody.voiceQuality === 'strained';
 
+    const loudNormalDbfs =
+      typeof prosody.energyMean === 'number' &&
+      prosody.energyMean <= 0 &&
+      volumeLevelOfDb(prosody.energyMean) !== 'soft' &&
+      volumeLevelOfDb(prosody.energyMean) !== 'whisper';
+
     if (jitterHigh || isTrembling || isStrained) {
       tremor = {
         detected: true,
@@ -120,7 +126,8 @@ function deriveAudioFromProsody(prosody: ProsodyFeaturesInput, _text: string): A
         intensity: jitterHigh ? 'noticeable' : 'subtle',
         events: [],
         emotionalIndicator: isTrembling ? 'strong emotion' : 'tension or stress',
-        possibleTears: isTrembling && shimmerHigh,
+        // Require elevated jitter + shimmer and never flag loud upbeat dBFS speech as "Possible tears".
+        possibleTears: isTrembling && shimmerHigh && jitterHigh && !loudNormalDbfs,
         possibleAnxiety: jitterHigh || isStrained,
         suggestedResponse: isTrembling
           ? 'Voice suggests strong emotion - be gentle and give space'

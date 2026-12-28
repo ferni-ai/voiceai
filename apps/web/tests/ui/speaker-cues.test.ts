@@ -1,6 +1,7 @@
 /**
  * Speaker cues (behind ferni:speaker-cues, off by default): the avatar shows
- * who is talking, "Tap to interrupt" appears only while Ferni talks and sends
+ * who is talking, the avatar becomes an unlabelled interrupt button (named
+ * "Tap to interrupt" for screen readers) only while Ferni talks and sends
  * the agent a real user_interrupt message, and screen readers hear one polite
  * announcement per speaker change.
  */
@@ -161,13 +162,14 @@ describe('speaker cues', () => {
       expect(coach.style.getPropertyValue('--cue-mic-level')).toBe('0');
     });
 
-    it('shows "Tap to interrupt" only while Ferni is talking', () => {
+    it('offers the avatar as an interrupt button only while Ferni is talking', () => {
       initSpeakerCues(() => room);
       expect(button()?.hidden).toBe(true);
 
       room.setAgent(SPEAKING);
       expect(button()?.hidden).toBe(false);
-      expect(button()?.textContent).toBe('Tap to interrupt');
+      expect(button()?.getAttribute('aria-label')).toBe('Tap to interrupt');
+      expect(button()?.textContent).toBe('');
 
       room.setAgent({ 'lk.agent.state': 'listening', 'ferni.tap_interrupt': 'on' });
       expect(button()?.hidden).toBe(true);

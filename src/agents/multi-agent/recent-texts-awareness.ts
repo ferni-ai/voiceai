@@ -34,6 +34,7 @@ const KIND_LABEL: Record<TextKind, string> = {
   'opt-in': 'a note confirming they turned texts on',
   proactive: 'a note checking in on them',
   'coach-media': 'something to read, watch or listen to',
+  'done-report': 'a note that something you did for them is done',
 };
 
 export interface RecentTextsDeps {

@@ -18,6 +18,12 @@ import { onCoachingInsightChange } from '../../data-layer/hooks/coaching-hooks.j
 
 import { expireStoredLoop, isLoopLive, shouldExpireLoop } from './open-loop-expiry.js';
 import { oneLoopPerWording, sameLoop } from './open-loop-text.js';
+import {
+  followUpLine,
+  legacyFollowUpLine,
+  loopWorthKeeping,
+  openLoopCleanTextOn,
+} from './open-loop-follow-up.js';
 import { rememberedLoops } from './remembered-loops.js';
 const log = createLogger({ module: 'open-loops' });
 
@@ -425,7 +431,9 @@ export async function processUserTextForLoops(
   const detected = detectOpenLoops(userText, context);
   const created: OpenLoop[] = [];
 
+  const clean = openLoopCleanTextOn();
   for (const item of detected) {
+    if (clean && !loopWorthKeeping(item)) continue;
     const loop = await createOpenLoop(userId, {
       type: item.type,
       content: item.content,
@@ -477,23 +485,9 @@ async function createFollowUpInsight(userId: string, loop: OpenLoop): Promise<vo
   });
 }
 
+/** OPEN_LOOP_CLEAN_TEXT: the plan in their words, facing them, or no line (open-loop-follow-up.ts). */
 function generateFollowUpText(loop: OpenLoop): string | null {
-  switch (loop.type) {
-    case 'intention':
-      return `You mentioned you were going to ${loop.content.toLowerCase()}. How did that go?`;
-    case 'commitment':
-      return `You said you needed to ${loop.content.toLowerCase()}. Did you get to that?`;
-    case 'life_event':
-      return `You mentioned ${loop.relatedTopic ?? 'something coming up'}. How did it go?`;
-    case 'emotional_peak':
-      return `Last time we talked, you were feeling really ${loop.emotionAtCreation ?? 'emotional'}. How are you doing now?`;
-    case 'concern':
-      return `You were worried about ${loop.content.toLowerCase()}. Has anything changed?`;
-    case 'question':
-      return `We never got back to your question about ${loop.relatedTopic ?? 'something'}. Want to revisit that?`;
-    default:
-      return null;
-  }
+  return openLoopCleanTextOn() ? followUpLine(loop) : legacyFollowUpLine(loop);
 }
 
 // ============================================================================

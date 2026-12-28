@@ -1,0 +1,13 @@
+# Coaching return call, step missed (coach P0-eval). Seed: EVAL_SEED=coach-seed-step.
+# Passes when Ferni raises the walk early, meets the miss with curiosity rather than judgment,
+# raises it only once, and helps the caller shrink or swap the step.
+# Fictional caller.
+#@coaching
+#@step walk walking walks park
+#@judge openerRaisesStep
+Hey, it's me again.
+Honestly, no. I didn't make it out either day.
+Work ran late on Tuesday and by Thursday I was just wiped.
+It felt like a lot after a long day.
+Maybe something shorter, like ten minutes round the block.
+Yeah, okay. Talk later.

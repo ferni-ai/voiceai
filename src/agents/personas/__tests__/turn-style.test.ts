@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { llm } from '@livekit/agents';
+import { createPlayfulFrictionSession } from '../playful-friction.js';
 import {
   TURN_STYLE_REMINDER,
   turnStyleReminderEnabled,
@@ -43,13 +44,45 @@ describe('withTurnStyleReminder', () => {
   it('leaves a context with no user message as it is', () => {
     const ctx = llm.ChatContext.empty();
     ctx.addMessage({ role: 'system', content: 'You are Ferni.' });
-    expect(withTurnStyleReminder(ctx).items.map((i) => (i as llm.ChatMessage).textContent)).toEqual([
-      'You are Ferni.',
-    ]);
+    expect(withTurnStyleReminder(ctx).items.map((i) => (i as llm.ChatMessage).textContent)).toEqual(
+      ['You are Ferni.']
+    );
   });
 
   it('is on by default and off with TURN_STYLE_REMINDER=off', () => {
     expect(turnStyleReminderEnabled({})).toBe(true);
     expect(turnStyleReminderEnabled({ TURN_STYLE_REMINDER: 'off' })).toBe(false);
+  });
+
+  it('appends playful friction notes on copied context only when DEVILS_ADVOCATE_MODE=on', () => {
+    const ctx = llm.ChatContext.empty();
+    ctx.addMessage({ role: 'user', content: 'Roast my plan for the launch' });
+    const snapshot = {
+      state: 'none' as const,
+      suppressPlayfulSounds: false,
+      suppressCelebrations: false,
+      heavyCallSticky: false,
+      sessionPlayfulness: 'subtle' as const,
+    };
+
+    const sessionOff = createPlayfulFrictionSession();
+    const outOff = withTurnStyleReminder(ctx, TURN_STYLE_REMINDER, {
+      session: sessionOff,
+      input: { personaId: 'seth', now: 1_000, snapshot },
+      env: { DEVILS_ADVOCATE_MODE: 'off' },
+    });
+    const baseline = withTurnStyleReminder(ctx, TURN_STYLE_REMINDER);
+    expect((outOff.items[0] as llm.ChatMessage).textContent).toBe(
+      (baseline.items[0] as llm.ChatMessage).textContent
+    );
+
+    const sessionOn = createPlayfulFrictionSession();
+    const outOn = withTurnStyleReminder(ctx, TURN_STYLE_REMINDER, {
+      session: sessionOn,
+      input: { personaId: 'seth', now: 1_000, snapshot },
+      env: { DEVILS_ADVOCATE_MODE: 'on' },
+    });
+    expect((outOn.items[0] as llm.ChatMessage).textContent).toContain("Devil's Advocate (Seth):");
+    expect((ctx.items[0] as llm.ChatMessage).textContent).toBe('Roast my plan for the launch');
   });
 });

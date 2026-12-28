@@ -1,21 +1,12 @@
-/**
- * Persona-Aware TTS - Full-Featured Voice Agent TTS
- *
- * This module provides a TTS wrapper with:
- * - Runtime voice switching for persona handoffs
- * - International accent support
- * - Thread-safe stream tracking
- * - LiveKit tts.TTS base class compatibility
- *
- * After Sonata migration (Feb 2026), uses Cartesia via LiveKit plugin.
- *
- * @module @ferni/speech/tts/persona-aware
- */
-
+/** Persona-Aware TTS wrapper with voice switching, accent support, and stream tracking. */
 import { CartesiaMarkupFilter, filterCartesiaMarkup } from './cartesia-markup-filter.js';
 import { tts } from '@livekit/agents';
 import { TTS as CartesiaTTS } from '@livekit/agents-plugin-cartesia';
-import { CARTESIA_API_VERSION, CARTESIA_MODEL, getVoiceIdForPersona } from '../../config/voice-ids.js';
+import {
+  CARTESIA_API_VERSION,
+  CARTESIA_MODEL,
+  getVoiceIdForPersona,
+} from '../../config/voice-ids.js';
 import { forwardTtsEvents } from './forward-tts-events.js';
 import { prewarmReplyVoice } from './prewarm-voice.js';
 import { withAlignedTranscript } from './aligned-transcript.js';
@@ -151,11 +142,13 @@ export class PersonaAwareTTS extends tts.TTS {
     return withAlignedTranscript(super.capabilities, this.personaTTS);
   }
 
-  /**
-   * Clean up resources.
-   */
   cleanup(): void {
     this.stopForwarding();
+    if ('close' in this.personaTTS && typeof this.personaTTS.close === 'function') {
+      void Promise.resolve(this.personaTTS.close()).catch((err: unknown) =>
+        log('debug', { error: String(err) }, 'Cartesia TTS cleanup close failed')
+      );
+    }
   }
 
   /**
@@ -278,10 +271,15 @@ export class PersonaAwareTTS extends tts.TTS {
     this.accent = newAccent ?? this.accent;
     this.isLocalizedVoice = this.accent !== 'american';
 
+    const previousTts = this.personaTTS;
     this.stopForwarding();
     this.personaTTS = createCartesiaTTSInstance(newVoiceId);
     this.stopForwarding = forwardTtsEvents(this.personaTTS, this);
-
+    if ('close' in previousTts && typeof previousTts.close === 'function') {
+      void Promise.resolve(previousTts.close()).catch((err: unknown) =>
+        log('debug', { error: String(err) }, 'Previous Cartesia TTS close failed')
+      );
+    }
     log(
       'info',
       { from: oldPersona, to: newPersonaName, oldVoiceId, newVoiceId },

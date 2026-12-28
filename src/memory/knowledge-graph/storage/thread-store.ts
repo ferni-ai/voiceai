@@ -186,7 +186,7 @@ export async function addOpenQuestion(
   const ref = await getThreadsRef(userId);
   if (!ref) return;
 
-  const { FieldValue } = await import('firebase-admin/firestore');
+  const { FieldValue } = await import('@google-cloud/firestore');
 
   await ref.doc(threadId).update({
     openQuestions: FieldValue.arrayUnion(question),

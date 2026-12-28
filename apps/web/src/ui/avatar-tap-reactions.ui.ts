@@ -231,7 +231,7 @@ function injectStyles(): void {
   styleElement.textContent = `
     /* ========================================
        AVATAR TAP REACTIONS
-       Delightful response to user taps
+       Delightful response to avatar taps
        ======================================== */
 
     /* Laugh - happy shake with brightness */
@@ -361,7 +361,7 @@ function injectStyles(): void {
       }
     }
 
-    /* Focus state for keyboard users */
+    /* Focus state for keyboard navigation */
     #coachAvatar:focus-visible {
       outline: 2px solid var(--color-accent-primary, #4a6741);
       outline-offset: 4px;

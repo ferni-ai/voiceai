@@ -118,11 +118,13 @@ export function junkReason(
 
 /** Types a store files by itself ("I talked to Maya" is acquaintance): not a stated relation. */
 export const UNSTATED_RELATIONS = new Set(['acquaintance', 'unknown', 'other']);
+/** "acquaintance of user" is the bare label with its owner written out. */
+const OF_THE_CALLER = /\s+of\s+(?:the\s+)?(?:user|speaker|caller|me)$/;
 /** Ferni, whatever relation is stored, or a teammate ("Maya") with no relation they stated:
  *  persona canon, never their memory. "Maya", friend or coach, is real (right-moment ruling 6). */
 export function isPersonaSubject(name: string, relationship?: string | null): boolean {
   if (wordsOf(name).some((w) => FERNI.has(w))) return true;
-  const relation = relationship?.trim().toLowerCase() ?? '';
+  const relation = (relationship ?? '').trim().toLowerCase().replace(OF_THE_CALLER, '');
   if (relation && !UNSTATED_RELATIONS.has(relation)) return false;
   return junkReason({ name, type: 'person' }, {}) === 'persona';
 }

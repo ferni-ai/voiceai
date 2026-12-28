@@ -14,7 +14,7 @@
  */
 
 import type { ConsolidationResult, MemoryItem } from '../../memory/index.js';
-import type { DocumentReference } from 'firebase-admin/firestore';
+import type { DocumentReference } from '../../utils/firebase-admin-app.js';
 import type { JobContext } from './base-job.js';
 import {
   backgroundHeld,
@@ -200,8 +200,7 @@ export async function listActiveUsersPage(
   limit: number,
   after: UserCursor | null
 ): Promise<ActiveUser[]> {
-  const { FieldPath } = await import('firebase-admin/firestore');
-  const { getAdminFirestore } = await import('../../utils/firebase-admin-app.js');
+  const { FieldPath, getAdminFirestore } = await import('../../utils/firebase-admin-app.js');
   const thirtyDaysAgo = new Date();
   thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 

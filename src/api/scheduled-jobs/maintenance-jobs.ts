@@ -139,7 +139,7 @@ export async function handleDailyAdminReport(res: ServerResponse): Promise<void>
     const { generateDailyReport } = await import('../../services/admin/daily-report.js');
     const { generateDailyReportHTML, generateDailyReportPlainText } =
       await import('../../services/admin/daily-report-template.js');
-    const { sendEmail } = await import('../../services/outreach/delivery/email-delivery.js');
+    const { sendGatedEmail: sendEmail } = await import('../../services/outreach/delivery/index.js');
 
     const reportData = await generateDailyReport();
     const html = generateDailyReportHTML(reportData);

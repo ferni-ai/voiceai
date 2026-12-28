@@ -24,12 +24,7 @@ import {
   type HumeEmotionTimeline,
   type HumeEmotionPoint,
 } from '../../../services/emotion-analysis/hume.js';
-import {
-  registerContextBuilder,
-  type ContextBuilder,
-  type ContextBuilderInput,
-  type ContextInjection,
-} from '../index.js';
+import { type ContextBuilder, type ContextBuilderInput, type ContextInjection } from '../index.js';
 
 const log = createLogger({ module: 'context:advanced-voice-emotion' });
 
@@ -283,6 +278,3 @@ function isPositiveEmotion(emotion: string): boolean {
 export function clearEmotionalArc(sessionId: string): void {
   sessionEmotionalArcs.delete(sessionId);
 }
-
-// Register on module load
-registerContextBuilder(advancedVoiceEmotionBuilder);

@@ -23,7 +23,7 @@ import {
   type ConversationCommitment,
   type TopicChange,
   type ConversationTuningPreferences,
-} from '../conversation/conversational-memory/index.js';
+} from '../memory/conversational/index.js';
 
 // ============================================================================
 // TESTS
@@ -129,7 +129,9 @@ describe('ConversationalMemoryEngine', () => {
       engine.recordAgentMessage('Let me explain the options.');
 
       const commitments = engine.getUnfulfilledCommitments();
-      expect(commitments.length).toBeGreaterThanOrEqual(0);
+      expect(commitments).toContainEqual(
+        expect.objectContaining({ who: 'agent', what: expect.stringMatching(/look into/i) })
+      );
     });
   });
 

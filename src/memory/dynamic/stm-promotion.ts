@@ -15,9 +15,10 @@
 import { deepRemoveUndefined, getFirestoreDb } from '../../utils/firestore-utils.js';
 import { emitInfraEvent } from '../../utils/infra-events.js';
 import { createLogger } from '../../utils/safe-logger.js';
-import { endProactiveCall } from '../recall/proactive-budget.js';
 import { extractHumanSignals } from '../human-signal-extractor.js';
 import { persistHumanSignals } from '../human-signal-persistence.js';
+import { endProactiveCall } from '../recall/proactive-budget.js';
+import { bridgeCrossPersonaEntities, type BridgeCrossPersonaDeps } from './cross-persona-bridge.js';
 import {
   cleanupSession,
   getEmotionalTrajectory,
@@ -31,10 +32,6 @@ import {
 } from './stm-buffer.js';
 
 const log = createLogger({ module: 'STMPromotion' });
-
-// ============================================================================
-// CONFIGURATION
-// ============================================================================
 
 interface PromotionConfig {
   /** Minimum mention count to promote an entity */
@@ -50,33 +47,19 @@ interface PromotionConfig {
 }
 
 const DEFAULT_CONFIG: PromotionConfig = {
-  // 🧠 MEMORY FIX: Lowered thresholds to capture more entities
-  // Previously minMentionCount: 2 was too strict for short conversations
-  minMentionCount: 1, // Changed from 2 - capture single mentions
-  minImportanceScore: 0.3, // Changed from 0.5 - be more inclusive
-  maxEntitiesPerSession: 15, // Changed from 10 - capture more per session
+  minMentionCount: 1,
+  minImportanceScore: 0.3,
+  maxEntitiesPerSession: 15,
   promoteEmotionalTrajectory: true,
   promoteTopicPatterns: true,
 };
 
 let config = { ...DEFAULT_CONFIG };
-
-/**
- * Track sessions currently being promoted to prevent race conditions.
- * Key: sessionId, Value: Promise that resolves when promotion completes
- */
 const promotionInProgress = new Map<string, Promise<PromotionResult>>();
 
-/**
- * Configure promotion thresholds
- */
 export function configurePromotion(newConfig: Partial<PromotionConfig>): void {
   config = { ...config, ...newConfig };
 }
-
-// ============================================================================
-// PROMOTION TYPES
-// ============================================================================
 
 interface PromotedEntity {
   name: string;
@@ -94,11 +77,9 @@ interface PromotedEmotionalArc {
     turnNumber: number;
     dominantEmotion: string;
     intensity: string;
-    /** Voice-derived emotion when available */
     voiceEmotion?: VoiceEmotionSnapshot;
   }>;
   overallShift: 'positive' | 'negative' | 'neutral' | 'volatile';
-  /** Voice-based emotional shift across the session */
   voiceTrajectory?: 'positive' | 'negative' | 'neutral' | 'volatile';
   promotedAt: string;
 }
@@ -117,10 +98,6 @@ interface PromotionResult {
   topicPatternPromoted: boolean;
   sessionCleaned: boolean;
 }
-
-// ============================================================================
-// IMPORTANCE CALCULATION
-// ============================================================================
 
 function calculateEntityImportance(entity: EntityFrequency, turns: TurnMemory[]): number {
   let importance = 0;
@@ -154,109 +131,75 @@ function calculateEntityImportance(entity: EntityFrequency, turns: TurnMemory[])
   return Math.min(importance, 1.0);
 }
 
+type Valence = 'positive' | 'negative' | 'neutral';
+
+function summarizeValences(
+  valences: readonly Valence[]
+): 'positive' | 'negative' | 'neutral' | 'volatile' {
+  let positiveCount = 0;
+  let negativeCount = 0;
+  let shifts = 0;
+  let lastValence: Valence = 'neutral';
+  for (const current of valences) {
+    if (current === 'positive') positiveCount++;
+    else if (current === 'negative') negativeCount++;
+    if (lastValence !== 'neutral' && current !== 'neutral' && lastValence !== current) shifts++;
+    if (current !== 'neutral') lastValence = current;
+  }
+  if (shifts >= 3) return 'volatile';
+  if (positiveCount + negativeCount === 0) return 'neutral';
+  if (positiveCount > negativeCount * 1.5) return 'positive';
+  if (negativeCount > positiveCount * 1.5) return 'negative';
+  return 'neutral';
+}
+
+const POSITIVE_EMOTIONS = new Set([
+  'happy',
+  'excited',
+  'grateful',
+  'relieved',
+  'hopeful',
+  'positive',
+]);
+const NEGATIVE_EMOTIONS = new Set([
+  'sad',
+  'angry',
+  'anxious',
+  'stressed',
+  'frustrated',
+  'negative',
+  'fear',
+]);
+
 function calculateOverallEmotionalShift(
   trajectory: Array<Array<{ emotion: string; intensity: string }>>
 ): 'positive' | 'negative' | 'neutral' | 'volatile' {
   if (trajectory.length < 2) return 'neutral';
-
-  const positiveEmotions = ['happy', 'excited', 'grateful', 'relieved', 'hopeful', 'positive'];
-  const negativeEmotions = [
-    'sad',
-    'angry',
-    'anxious',
-    'stressed',
-    'frustrated',
-    'negative',
-    'fear',
-  ];
-
-  let positiveCount = 0;
-  let negativeCount = 0;
-  let shifts = 0;
-  let lastValence: 'positive' | 'negative' | 'neutral' = 'neutral';
-
+  const valences: Valence[] = [];
   for (const turnEmotions of trajectory) {
     const dominant = turnEmotions[0];
     if (!dominant) continue;
-
-    let currentValence: 'positive' | 'negative' | 'neutral' = 'neutral';
-    if (positiveEmotions.includes(dominant.emotion)) {
-      positiveCount++;
-      currentValence = 'positive';
-    } else if (negativeEmotions.includes(dominant.emotion)) {
-      negativeCount++;
-      currentValence = 'negative';
-    }
-
-    if (
-      lastValence !== 'neutral' &&
-      currentValence !== 'neutral' &&
-      lastValence !== currentValence
-    ) {
-      shifts++;
-    }
-    if (currentValence !== 'neutral') {
-      lastValence = currentValence;
-    }
+    valences.push(
+      POSITIVE_EMOTIONS.has(dominant.emotion)
+        ? 'positive'
+        : NEGATIVE_EMOTIONS.has(dominant.emotion)
+          ? 'negative'
+          : 'neutral'
+    );
   }
-
-  // Check for volatility (many shifts)
-  if (shifts >= 3) return 'volatile';
-
-  // Check overall trend
-  const total = positiveCount + negativeCount;
-  if (total === 0) return 'neutral';
-  if (positiveCount > negativeCount * 1.5) return 'positive';
-  if (negativeCount > positiveCount * 1.5) return 'negative';
-  return 'neutral';
+  return summarizeValences(valences);
 }
 
-/**
- * Compute voice-based emotional shift from valence/arousal trajectory.
- */
 function calculateVoiceTrajectoryShift(
   voiceTrajectory: Array<VoiceEmotionSnapshot & { turnNumber: number }>
 ): 'positive' | 'negative' | 'neutral' | 'volatile' {
   if (voiceTrajectory.length < 2) return 'neutral';
-
-  let positiveCount = 0;
-  let negativeCount = 0;
-  let shifts = 0;
-  let lastValence: 'positive' | 'negative' | 'neutral' = 'neutral';
-
-  for (const snap of voiceTrajectory) {
-    let currentValence: 'positive' | 'negative' | 'neutral' = 'neutral';
-    if (snap.valence > 0.2) {
-      positiveCount++;
-      currentValence = 'positive';
-    } else if (snap.valence < -0.2) {
-      negativeCount++;
-      currentValence = 'negative';
-    }
-
-    if (
-      lastValence !== 'neutral' &&
-      currentValence !== 'neutral' &&
-      lastValence !== currentValence
-    ) {
-      shifts++;
-    }
-    if (currentValence !== 'neutral') {
-      lastValence = currentValence;
-    }
-  }
-
-  if (shifts >= 3) return 'volatile';
-  const total = positiveCount + negativeCount;
-  if (total === 0) return 'neutral';
-  if (positiveCount > negativeCount * 1.5) return 'positive';
-  if (negativeCount > positiveCount * 1.5) return 'negative';
-  return 'neutral';
+  return summarizeValences(
+    voiceTrajectory.map((s) =>
+      s.valence > 0.2 ? 'positive' : s.valence < -0.2 ? 'negative' : 'neutral'
+    )
+  );
 }
-
-// ============================================================================
-// PROMOTION LOGIC
-// ============================================================================
 
 /**
  * Promote important data from STM to Firestore at session end
@@ -551,21 +494,21 @@ async function extractAndPersistHumanSignals(sessionId: string, userId: string):
       personaId,
     });
 
-    const signalCount =
-      signals.importantDates.length +
-      signals.values.length +
-      signals.dreams.length +
-      signals.fears.length +
-      signals.growthMarkers.length +
-      signals.challenges.length +
-      signals.comfortPatterns.length +
-      signals.stressTriggers.length +
-      signals.avoidances.length +
-      signals.insideJokes.length;
+    const signalCount = [
+      signals.importantDates,
+      signals.values,
+      signals.dreams,
+      signals.fears,
+      signals.growthMarkers,
+      signals.challenges,
+      signals.comfortPatterns,
+      signals.stressTriggers,
+      signals.avoidances,
+      signals.insideJokes,
+    ].reduce((sum, arr) => sum + arr.length, 0);
 
     if (signalCount > 0) {
       const persistResult = await persistHumanSignals(userId, signals, { sessionId });
-
       log.info(
         {
           sessionId,
@@ -588,83 +531,21 @@ async function extractAndPersistHumanSignals(sessionId: string, userId: string):
 }
 
 /**
- * Bridge frequent STM entities into shared cross-persona memory.
- * MUST run before cleanupSession — needs getSTMBuffer / getFrequentEntities.
- */
-async function bridgeCrossPersonaEntities(sessionId: string, userId: string): Promise<void> {
-  try {
-    const { storeMemory, PERSONA_MEMORY_INTERESTS } =
-      await import('../cross-persona/shared-memory-api.js');
-    const buffer = getSTMBuffer(sessionId, userId);
-    const personaId = (buffer?.turns[0]?.personaId || 'ferni') as
-      'ferni' | 'peter' | 'maya' | 'jordan' | 'alex' | 'nayan';
-
-    const frequentEntities = getFrequentEntities(sessionId, 10);
-    let sharedCount = 0;
-    for (const entity of frequentEntities) {
-      if (entity.mentionCount < 2) continue;
-      const category = entity.type === 'person' ? ('entity' as const) : ('fact' as const);
-      const relevantPersonas = Object.entries(PERSONA_MEMORY_INTERESTS)
-        .filter(([, interests]) => interests.includes(category))
-        .map(([id]) => id) as (typeof personaId)[];
-
-      await storeMemory({
-        userId,
-        content: `${entity.name} (${entity.type}): mentioned ${entity.mentionCount}x. ${entity.contexts.slice(0, 2).join('; ')}`,
-        category,
-        capturedBy: personaId,
-        emotionalWeight: Math.min(entity.mentionCount / 10, 1),
-        confidence: 0.8,
-        relevantToPersonas: relevantPersonas,
-      });
-      sharedCount++;
-    }
-
-    if (sharedCount > 0) {
-      log.info(
-        { sessionId, userId, sharedCount, personaId },
-        '🤝 [CROSS-PERSONA] Bridged promoted entities to shared memory'
-      );
-    }
-  } catch (crossPersonaErr) {
-    log.warn(
-      { sessionId, userId, error: String(crossPersonaErr) },
-      'Cross-persona memory bridge failed (non-critical)'
-    );
-  }
-}
-
-/**
  * Session end, from the cleanup handlers. Order is critical: buffer-dependent work BEFORE
  * promoteSessionToFirestore (which calls cleanupSession and wipes STM).
  */
-export async function onSessionEnd(sessionId: string, userId: string): Promise<void> {
+export async function onSessionEnd(
+  sessionId: string,
+  userId: string,
+  deps?: BridgeCrossPersonaDeps
+): Promise<void> {
   endProactiveCall(sessionId); // PROACTIVE_BUDGET: the call's proactive slot ends with it
-  log.info({ sessionId, userId }, '🧠 [MEMORY-AUDIT] onSessionEnd called');
-
-  // 1–2. Buffer-dependent work FIRST (cleanup happens inside promote)
+  log.info({ sessionId, userId: userId.slice(0, 8) }, 'onSessionEnd called');
   await extractAndPersistHumanSignals(sessionId, userId);
-  await bridgeCrossPersonaEntities(sessionId, userId);
-
-  // 3. Promote entities/arcs/topics, then cleanup STM
+  await bridgeCrossPersonaEntities(sessionId, userId, deps);
   const result = await promoteSessionToFirestore(sessionId, userId);
-
-  log.info(
-    {
-      sessionId,
-      userId,
-      entitiesPromoted: result.entitiesPromoted,
-      emotionalArcPromoted: result.emotionalArcPromoted,
-      topicPatternPromoted: result.topicPatternPromoted,
-      sessionCleaned: result.sessionCleaned,
-    },
-    '🧠 [MEMORY] onSessionEnd COMPLETE'
-  );
+  log.info({ sessionId, userId: userId.slice(0, 8), ...result }, 'onSessionEnd COMPLETE');
 }
-
-// ============================================================================
-// EXPORTS
-// ============================================================================
 
 export type {
   PromotedEmotionalArc,

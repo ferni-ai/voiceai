@@ -63,14 +63,35 @@ export function resolve(name, raw, vars) {
   return value === undefined || value === '' ? (m[2] ?? '') : String(value);
 }
 
+/** Web flags whose backing API route is gated by a server on/off flag in deploy/ui-server/env.yaml. */
+export const COUPLED_SERVER_FLAGS = {
+  VITE_MEMORY_VIEW: 'MEMORY_VIEW',
+  VITE_PROMISES_PANEL: 'PROMISES_PANEL',
+};
+
+/**
+ * Keeps coupled web flags aligned with the API server's prod on/off flags:
+ * when the server flag is explicitly "off", the paired web flag is cleared so
+ * walks do not exercise a split-brain web=true / server=off combination.
+ */
+export function alignWithServerFlags(web, server) {
+  const out = { ...web };
+  for (const [webFlag, serverFlag] of Object.entries(COUPLED_SERVER_FLAGS)) {
+    if (out[webFlag] === 'true' && server[serverFlag] === 'off') {
+      out[webFlag] = '';
+    }
+  }
+  return out;
+}
+
 /** Prod's VITE_* values, with placeholders for the accounts. */
-export function webFlags(workflow, vars) {
+export function webFlags(workflow, vars, server = null) {
   const out = {};
   for (const [name, raw] of Object.entries(stepEnv(workflow, WEB_BUILD_STEP))) {
     const value = resolve(name, raw, vars);
     out[name] = value && PLACEHOLDERS[name] ? PLACEHOLDERS[name] : value;
   }
-  return out;
+  return server ? alignWithServerFlags(out, server) : out;
 }
 
 /** The on/off flags of the API server's prod env. */
@@ -130,9 +151,10 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const read = (p) => readFileSync(join(ROOT, p), 'utf8');
   const mode = process.argv[2];
   try {
-    const web = () => webFlags(read(WEB_BUILD), varsFromEnv(read(WEB_BUILD), process.env));
+    const server = () => serverFlags(read(SERVER_ENV));
+    const web = () => webFlags(read(WEB_BUILD), varsFromEnv(read(WEB_BUILD), process.env), server());
     if (mode === 'web') console.log(lines(web()).join('\n'));
-    else if (mode === 'server') console.log(lines(serverFlags(read(SERVER_ENV))).join('\n'));
+    else if (mode === 'server') console.log(lines(server()).join('\n'));
     else if (mode === 'diff') console.log(diffTable(web()));
     else throw new Error('usage: prod-web-flags.mjs web|server|diff');
   } catch (error) {

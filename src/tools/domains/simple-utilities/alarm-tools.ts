@@ -8,6 +8,7 @@
  */
 
 import type { ToolDefinition, ToolContext, Tool } from '../../registry/types.js';
+import { failure } from '../../utils/tool-wrapper.js';
 import { llm } from '@livekit/agents';
 import { z } from 'zod';
 import { getLogger } from '../../../utils/safe-logger.js';
@@ -68,7 +69,7 @@ async function loadAlarms(userId: string): Promise<Alarm[]> {
   return alarmStore.get(userId) || [];
 }
 
-/** False when Firestore did not take the alarm and it was not to be kept in memory instead. */
+/** False when Firestore refused the write, or with no Firestore when not to keep it in memory. */
 async function saveAlarm(userId: string, alarm: Alarm, keepInMemory = true): Promise<boolean> {
   try {
     const db = getFirestoreDb();
@@ -80,10 +81,10 @@ async function saveAlarm(userId: string, alarm: Alarm, keepInMemory = true): Pro
     }
   } catch (error) {
     log.warn({ error: String(error), userId }, 'Firestore not available for an alarm save');
+    return false;
   }
   if (!keepInMemory) return false;
 
-  // Fallback to in-memory
   const userAlarms = alarmStore.get(userId) || [];
   const existingIndex = userAlarms.findIndex((a) => a.id === alarm.id);
   if (existingIndex >= 0) {
@@ -96,6 +97,7 @@ async function saveAlarm(userId: string, alarm: Alarm, keepInMemory = true): Pro
   return true;
 }
 
+/** False when Firestore refused the delete; with no Firestore, the in-memory alarm goes. */
 async function deleteAlarm(userId: string, alarmId: string): Promise<boolean> {
   try {
     const db = getFirestoreDb();
@@ -106,9 +108,8 @@ async function deleteAlarm(userId: string, alarmId: string): Promise<boolean> {
     }
   } catch (error) {
     log.warn({ error: String(error), userId }, 'Firestore delete failed');
+    return false;
   }
-
-  // Fallback to in-memory
   const userAlarms = alarmStore.get(userId) || [];
   const filtered = userAlarms.filter((a) => a.id !== alarmId);
   alarmStore.set(userId, filtered);
@@ -180,9 +181,6 @@ function parseAlarmTime(input: string): { time: string; error?: string } {
   return { time: '', error: `Couldn't understand "${input}". Try "7:30 AM" or "14:00".` };
 }
 
-/**
- * Parse repeat pattern from natural language
- */
 function parseRepeatPattern(input: string): {
   repeat: AlarmRepeat;
   customDays?: number[];
@@ -241,9 +239,6 @@ function parseRepeatPattern(input: string): {
   return { repeat: 'once' }; // Default to once if can't parse
 }
 
-/**
- * Format time for speech
- */
 function formatTimeForSpeech(time: string): string {
   const [hourStr, minuteStr] = time.split(':');
   const hour = parseInt(hourStr, 10);
@@ -256,9 +251,6 @@ function formatTimeForSpeech(time: string): string {
   return `${displayHour}${minuteDisplay} ${meridiem}`;
 }
 
-/**
- * Format repeat pattern for speech
- */
 function formatRepeatForSpeech(alarm: Alarm): string {
   switch (alarm.repeat) {
     case 'once':
@@ -280,9 +272,6 @@ function formatRepeatForSpeech(alarm: Alarm): string {
   }
 }
 
-/**
- * Generate unique alarm ID
- */
 function generateAlarmId(): string {
   return `alarm_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 }
@@ -316,17 +305,28 @@ const setAlarmDef: ToolDefinition = {
           .optional()
           .describe('Optional label for the alarm (e.g., "Wake up", "Take medicine")'),
       }),
-      execute: async ({ time, repeat = 'once', label }) =>
-        createAlarm(ctx.userId, { time, repeat, label }),
+      execute: async ({ time, repeat = 'once', label }) => {
+        const reply = await createAlarm(ctx.userId, { time, repeat, label });
+        return reply === ALARM_NOT_SAVED ? NOT_SET : reply;
+      },
     });
   },
 };
 
 const ALARM_NOT_SAVED = "I couldn't save that alarm. Set it on your phone for now?";
 
+// Structured failures (as reminders.ts): every reader of tool results sees them as failed.
+export const ALARM_NOT_DELETED = "I couldn't delete that alarm, so it's still set.";
+export const ALARM_NOT_SNOOZED = "I couldn't snooze that alarm, so nothing changed.";
+export const alarmsNotDeleted = (n: number): string =>
+  `I couldn't delete ${n} of them, so they're still set.`;
+const NOT_SET = failure("I couldn't save that alarm, so nothing is set.", 'NOT_SAVED');
+const NOT_DELETED = failure(ALARM_NOT_DELETED, 'NOT_SAVED');
+const NOT_SNOOZED = failure(ALARM_NOT_SNOOZED, 'NOT_SAVED');
+
 /**
- * The one alarm-save path: voice, and chat with ALARM_ONE_SHAPE on (#4316). If Firestore fails,
- * each does as on main: `memory` keeps it and says saved (voice; #4275), `report` says it can't.
+ * The one alarm-save path: voice, and chat with ALARM_ONE_SHAPE on (#4316). A refused write says
+ * it can't; with no Firestore, `memory` (voice) keeps it in memory and `report` says it can't.
  */
 export async function createAlarm(
   userId: string,
@@ -418,6 +418,8 @@ const deleteAlarmDef: ToolDefinition = {
       }),
       execute: async ({ query }) => {
         const alarms = await loadAlarms(ctx.userId);
+        const removed = async (alarm: Alarm, done: string): Promise<string | typeof NOT_DELETED> =>
+          (await deleteAlarm(ctx.userId, alarm.id)) ? done : NOT_DELETED;
 
         if (alarms.length === 0) {
           return "You don't have any alarms to delete.";
@@ -430,18 +432,14 @@ const deleteAlarmDef: ToolDefinition = {
         if (!isNaN(num) && num > 0 && num <= alarms.length) {
           const sorted = [...alarms].sort((a, b) => a.time.localeCompare(b.time));
           const toDelete = sorted[num - 1];
-          await deleteAlarm(ctx.userId, toDelete.id);
-          return `Deleted alarm for ${formatTimeForSpeech(toDelete.time)}.`;
+          return removed(toDelete, `Deleted alarm for ${formatTimeForSpeech(toDelete.time)}.`);
         }
 
         // Try to match by time
         const { time: parsedTime } = parseAlarmTime(query);
         if (parsedTime) {
           const match = alarms.find((a) => a.time === parsedTime);
-          if (match) {
-            await deleteAlarm(ctx.userId, match.id);
-            return `Deleted alarm for ${formatTimeForSpeech(match.time)}.`;
-          }
+          if (match) return removed(match, `Deleted alarm for ${formatTimeForSpeech(match.time)}.`);
         }
 
         // Try to match by label
@@ -450,15 +448,17 @@ const deleteAlarmDef: ToolDefinition = {
             a.label.toLowerCase().includes(queryLower) || queryLower.includes(a.label.toLowerCase())
         );
         if (match) {
-          await deleteAlarm(ctx.userId, match.id);
-          return `Deleted alarm "${match.label}" for ${formatTimeForSpeech(match.time)}.`;
+          return removed(
+            match,
+            `Deleted alarm "${match.label}" for ${formatTimeForSpeech(match.time)}.`
+          );
         }
 
         // Delete all if "all" is specified
         if (queryLower === 'all' || queryLower === 'everything') {
-          for (const alarm of alarms) {
-            await deleteAlarm(ctx.userId, alarm.id);
-          }
+          let kept = 0;
+          for (const alarm of alarms) if (!(await deleteAlarm(ctx.userId, alarm.id))) kept += 1;
+          if (kept > 0) return failure(alarmsNotDeleted(kept), 'NOT_SAVED');
           return `Deleted all ${alarms.length} alarm${alarms.length > 1 ? 's' : ''}.`;
         }
 
@@ -509,7 +509,7 @@ const snoozeAlarmDef: ToolDefinition = {
         const snoozeMs = minutes * 60 * 1000;
         recent.snoozedUntil = now + snoozeMs;
         recent.updatedAt = now;
-        await saveAlarm(ctx.userId, recent);
+        if (!(await saveAlarm(ctx.userId, recent))) return NOT_SNOOZED;
 
         log.info({ alarmId: recent.id, minutes }, 'Alarm snoozed');
 

@@ -31,6 +31,8 @@ export interface VoiceUploadBody {
   audio: string;
   mimeType: string;
   filename?: string;
+  /** With TWIN_VOICE_CONSENT on: the passed spoken consent these samples are recorded under. */
+  consentId?: string;
 }
 
 /**
@@ -39,6 +41,8 @@ export interface VoiceUploadBody {
 export interface VoiceCloneBody {
   uploadId?: string;
   userName: string;
+  /** With TWIN_VOICE_CONSENT on: the consent the samples were recorded under. */
+  consentId?: string;
 }
 
 /**

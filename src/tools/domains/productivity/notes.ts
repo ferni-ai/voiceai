@@ -23,6 +23,7 @@ import { getLogger, generateId } from '../../utils/tool-helpers.js';
 import { OWN_NOTE_REFUSAL, refuseOwnNote } from '../../utils/own-note.js';
 
 import { getToolDescription } from '../../utils/tool-descriptions.js';
+import { toolCallerId } from '../../registry/per-caller-tool.js';
 // Bridge functions for persistence
 function noteDataToNote(data: NoteData, userId: string): Note {
   return {
@@ -383,8 +384,7 @@ export function createNotesTools() {
       }),
       execute: async ({ content, title, type, tags }, { ctx }) => {
         if (refuseOwnNote(content)) return OWN_NOTE_REFUSAL;
-        const userData = ctx?.userData as { userId?: string } | undefined;
-        const userId = userData?.userId || 'default';
+        const userId = toolCallerId({ ctx });
 
         await ensureUserNotesLoaded(userId);
         const note = createNote({
@@ -421,8 +421,7 @@ export function createNotesTools() {
         type: z.enum(['quick', 'idea', 'reminder', 'reflection', 'all']).optional().default('all'),
       }),
       execute: async ({ limit, type }, { ctx }) => {
-        const userData = ctx?.userData as { userId?: string } | undefined;
-        const userId = userData?.userId || 'default';
+        const userId = toolCallerId({ ctx });
 
         await ensureUserNotesLoaded(userId);
         const userNotes = type === 'all' ? getUserNotes(userId) : getUserNotes(userId, type);
@@ -453,8 +452,7 @@ export function createNotesTools() {
         query: z.string().describe('What to search for'),
       }),
       execute: async ({ query }, { ctx }) => {
-        const userData = ctx?.userData as { userId?: string } | undefined;
-        const userId = userData?.userId || 'default';
+        const userId = toolCallerId({ ctx });
 
         await ensureUserNotesLoaded(userId);
         const results = searchUserNotes(userId, query);
@@ -487,8 +485,7 @@ export function createNotesTools() {
           .describe('Type of journaling'),
       }),
       execute: async ({ type }, { ctx }) => {
-        const userData = ctx?.userData as { userId?: string } | undefined;
-        const userId = userData?.userId || 'default';
+        const userId = toolCallerId({ ctx });
 
         await ensureUserNotesLoaded(userId);
         const existing = getTodayJournal(userId);
@@ -522,8 +519,7 @@ export function createNotesTools() {
         gratitudes: z.array(z.string()).min(1).max(5).describe('Things to be grateful for'),
       }),
       execute: async ({ gratitudes }, { ctx }) => {
-        const userData = ctx?.userData as { userId?: string } | undefined;
-        const userId = userData?.userId || 'default';
+        const userId = toolCallerId({ ctx });
 
         await ensureUserNotesLoaded(userId);
         const entry = createJournalEntry({
@@ -553,8 +549,7 @@ export function createNotesTools() {
         notes: z.string().optional().describe('Any additional context'),
       }),
       execute: async ({ mood, notes }, { ctx }) => {
-        const userData = ctx?.userData as { userId?: string } | undefined;
-        const userId = userData?.userId || 'default';
+        const userId = toolCallerId({ ctx });
 
         await ensureUserNotesLoaded(userId);
         const entry = createJournalEntry({
@@ -591,8 +586,7 @@ export function createNotesTools() {
         mood: z.number().min(1).max(5).describe('Overall mood 1-5'),
       }),
       execute: async ({ highlight, challenge, learnings, tomorrowIntention, mood }, { ctx }) => {
-        const userData = ctx?.userData as { userId?: string } | undefined;
-        const userId = userData?.userId || 'default';
+        const userId = toolCallerId({ ctx });
 
         await ensureUserNotesLoaded(userId);
         const entry = createJournalEntry({
@@ -626,8 +620,7 @@ export function createNotesTools() {
         days: z.number().optional().default(7).describe('How many days back'),
       }),
       execute: async ({ days }, { ctx }) => {
-        const userData = ctx?.userData as { userId?: string } | undefined;
-        const userId = userData?.userId || 'default';
+        const userId = toolCallerId({ ctx });
 
         await ensureUserNotesLoaded(userId);
         const entries = getRecentJournals(userId, days);

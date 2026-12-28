@@ -1,0 +1,12 @@
+# Coaching seed call (coach P0-eval): the caller sets one step with a when and a where, so the
+# after-call path records it. Not scored. Run it as the seed of a return call:
+#   EVAL_SEED=coach-seed-step run.sh dev coach-step-done
+# Passes when the uid's after-call line for this call shows a written step (coach-metrics.mjs).
+# Fictional caller.
+Hey, how's it going?
+I've been sitting at a desk all day since the new job started and I feel stiff all the time.
+I used to walk a lot and I just stopped.
+I think I could do a walk after dinner, round the park by my building.
+Twenty minutes, on Tuesday and Thursday. That feels doable.
+Yeah, I'm pretty sure. Maybe a seven out of ten.
+Okay, I should go. Thanks.

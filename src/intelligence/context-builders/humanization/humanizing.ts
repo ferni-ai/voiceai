@@ -67,7 +67,7 @@ import {
 // TYPES
 // ============================================================================
 
-export interface ContextInjection {
+interface HumanizingContextInjection {
   content: string;
   priority: 'critical' | 'high' | 'medium' | 'low';
   source: string;
@@ -116,7 +116,7 @@ export interface HumanizingContext {
 
 export interface HumanizingResult {
   /** All context injections to add to the prompt */
-  injections: ContextInjection[];
+  injections: HumanizingContextInjection[];
 
   /** Voice emotion analysis */
   voiceIntelligence?: VoiceEmotionIntelligence;
@@ -151,7 +151,7 @@ export interface HumanizingResult {
  * Build all humanizing context for a conversation turn
  */
 export function buildHumanizingContext(ctx: HumanizingContext): HumanizingResult {
-  const injections: ContextInjection[] = [];
+  const injections: HumanizingContextInjection[] = [];
   const usedTags: string[] = ctx.usedShareTags || [];
   const summaryParts: string[] = [];
 

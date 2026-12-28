@@ -142,3 +142,6 @@ export default {
   optimalTiming,
   outreachNudges,
 };
+
+// Encapsulated public type re-exports
+export type { ContactRelationship } from './contact-relationship-service.js';

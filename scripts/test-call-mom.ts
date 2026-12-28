@@ -1,6 +1,6 @@
 #!/usr/bin/env npx tsx
 /**
- * Test calling Mom (Betty Ford) directly
+ * Test calling Mom directly
  * 
  * This bypasses the LLM and tests the telephony executor directly.
  * 

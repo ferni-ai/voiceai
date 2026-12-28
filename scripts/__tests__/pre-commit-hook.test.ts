@@ -3,7 +3,7 @@
  * Prettier check and the secret scan could not fail a commit, six checks hid their
  * own errors, and the hook said "ALL PRE-COMMIT CHECKS PASSED" after a warning.
  *
- * Each row runs the real .husky/pre-commit in a throwaway git repo. `npx`, `npm` and
+ * Each row runs the real .husky/pre-commit in a throwaway git repo. `npx`, `pnpm` and
  * `node` are stubs first on PATH: they log their arguments and, when an argument
  * matches a pattern in STUB_FAIL, print "crashed: <pattern>" to stderr and exit 1.
  * git, awk and grep are the real ones, so the secret scan runs for real.
@@ -44,7 +44,7 @@ function repo(): { dir: string; bin: string; stage: (file: string, text: string)
   const dir = mkdtempSync(join(tmpdir(), 'pre-commit-'));
   const bin = join(dir, '.stub-bin');
   mkdirSync(bin);
-  for (const name of ['npx', 'npm', 'node']) {
+  for (const name of ['npx', 'pnpm', 'node']) {
     writeFileSync(join(bin, name), STUB);
     chmodSync(join(bin, name), 0o755);
   }
@@ -128,6 +128,12 @@ describe('pre-commit hook: every check can go red (#3884)', () => {
       expect(res.out).toContain('1 non-blocking check(s) failed');
     });
   }
+
+  it('uses pnpm (not npm run) and never instructs bypassing with --no-verify', () => {
+    const hookText = readFileSync(HOOK, 'utf8');
+    expect(hookText).not.toMatch(/\bnpm run\b/);
+    expect(hookText).not.toContain('--no-verify');
+  });
 
   it('with a tool schema staged: a failed validation blocks, a failed generation warns', () => {
     const r = repo();

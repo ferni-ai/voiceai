@@ -1,43 +1,71 @@
-# Local Development Services
-# Run: docker compose -f docker-compose.local.yml up -d
-
-version: '3.8'
+# Local Development Services — Firebase Auth + Firestore Emulators
+# Matches firebase.json (Auth on 9099, Firestore including `ferni-dev` on 8080).
+#
+# Run:
+#   docker compose -f docker-compose.local.yml up -d
+#
+# Then point your local server/tests at the emulators:
+#   FIRESTORE_EMULATOR_HOST=127.0.0.1:8080
+#   FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099
+#   FIRESTORE_DATABASE=ferni-dev
+#   GCLOUD_PROJECT=demo-ferni
 
 services:
-  # PostgreSQL - User profiles, conversation history
-  postgres:
-    image: postgres:15-alpine
-    container_name: voiceai-postgres
+  firebase-emulators:
+    image: node:22-alpine
+    container_name: ferni-firebase-emulators
+    working_dir: /workspace
     environment:
-      POSTGRES_USER: voiceai
-      POSTGRES_PASSWORD: localdev
-      POSTGRES_DB: voiceai
+      FIREBASE_PROJECT_ID: ${FIREBASE_PROJECT_ID:-demo-ferni}
+      FIREBASE_TOOLS_VERSION: ${FIREBASE_TOOLS_VERSION:-15.10.0}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:8080:8080" # Firestore emulator ((default) + ferni-dev)
+      - "127.0.0.1:9099:9099" # Firebase Auth emulator
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - ./firebase.json:/workspace/firebase.json:ro
+      - ./firestore.rules:/workspace/firestore.rules:ro
+      - ./firestore.indexes.json:/workspace/firestore.indexes.json:ro
+      - firebase_emulator_cache:/root/.cache
+      - firebase_emulator_data:/data
+    command:
+      - sh
+      - -c
+      - |
+        set -eu
+        command -v java >/dev/null 2>&1 || apk add --no-cache openjdk21-jre-headless curl
+        node -e '
+          const fs = require("node:fs");
+          const path = require("node:path");
+          const cfg = JSON.parse(fs.readFileSync("/workspace/firebase.json", "utf8"));
+          if (Array.isArray(cfg.firestore)) {
+            cfg.firestore = cfg.firestore.map((db) => ({
+              ...db,
+              ...(db.rules ? { rules: path.resolve("/workspace", db.rules) } : {}),
+              ...(db.indexes ? { indexes: path.resolve("/workspace", db.indexes) } : {}),
+            }));
+          }
+          cfg.emulators = cfg.emulators || {};
+          cfg.emulators.auth = { ...(cfg.emulators.auth || {}), host: "0.0.0.0", port: 9099 };
+          cfg.emulators.firestore = { ...(cfg.emulators.firestore || {}), host: "0.0.0.0", port: 8080 };
+          fs.writeFileSync("/tmp/firebase.docker.json", JSON.stringify(cfg, null, 2));
+        '
+        IMPORT_FLAG=""
+        if [ -f /data/firebase-export-metadata.json ]; then
+          IMPORT_FLAG="--import=/data"
+        fi
+        exec npx --yes "firebase-tools@$${FIREBASE_TOOLS_VERSION}" emulators:start \
+          --config /tmp/firebase.docker.json \
+          --only auth,firestore:ferni-dev \
+          --project "$${FIREBASE_PROJECT_ID}" \
+          $${IMPORT_FLAG} \
+          --export-on-exit=/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U voiceai"]
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8080/ >/dev/null && curl -sf http://127.0.0.1:9099/ >/dev/null"]
       interval: 5s
       timeout: 5s
-      retries: 5
-
-  # Redis - Session caching, real-time state
-  redis:
-    image: redis:7-alpine
-    container_name: voiceai-redis
-    ports:
-      - "6379:6379"
-    volumes:
-      - redis_data:/data
-    command: redis-server --appendonly yes
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
+      retries: 24
+      start_period: 30s
 
 volumes:
-  postgres_data:
-  redis_data:
-
+  firebase_emulator_cache:
+  firebase_emulator_data:

@@ -1,24 +1,12 @@
-/**
- * Ferni Hub - "Your Day with Ferni"
- *
- * A warm, non-voice interface to see what your AI team has been up to.
- * Feels like checking in with friends, not opening a dashboard.
- *
- * "Better Than Human" - Your team works for you even when you're away.
- *
- * Sections:
- * 1. While You Were Away - Background task results
- * 2. Open Threads - Ongoing conversations to continue
- * 3. On Your Mind - Things the team is tracking for you
- * 4. Quick Connections - Start a conversation with any team member
- */
+/** Ferni Hub - "Your Day with Ferni": background results, open threads, tracked items, reminders, quick connections. */
 
 import { t } from '../i18n/index.js'; import { createLogger } from '../utils/logger.js';
 import { DURATION, EASING } from '../config/animation-constants.js';
 import { soundUI } from './sound.ui.js';
 import { asModalDialog } from '../utils/accessibility.js';
 import { fetchHubData, type BackgroundResult, type HubLoad, type OpenThread, type TrackedItem } from './ferni-hub-data.js';
-import { bindHubProblem, renderHubEmpty, renderHubProblem } from './ferni-hub-states.js'; import { escapeHtml } from './trust-dashboard-data.js'; import { mountPromisesSection } from './hub-promises.ui.js'; import { bindTrackedActions, trackedActionsHtml } from './ferni-hub-tracked.js';
+import { bindHubProblem, renderHubEmpty, renderHubProblem } from './ferni-hub-states.js'; import { escapeHtml } from './trust-dashboard-data.js'; import { mountHubPanels } from './hub-panels.ui.js'; import { bindTrackedActions, trackedActionsHtml } from './ferni-hub-tracked.js';
+import { bindReminderActions, renderRemindersSection } from './hub-reminders.ui.js';
 import {
   PERSONA_ICONS,
   SECTION_ICONS,
@@ -73,7 +61,7 @@ function createContainer(): HTMLElement {
   overlay.className = 'ferni-hub-overlay';
   overlay.innerHTML = `
     <div class="ferni-hub-backdrop"></div>
-    <div class="ferni-hub-panel" data-state="loading">
+    <div class="ferni-hub-panel" role="dialog" aria-modal="true" aria-labelledby="ferni-hub-title" data-state="loading">
       <header class="ferni-hub-header">
         <div class="ferni-hub-greeting">
           <span class="ferni-hub-wave">${SECTION_ICONS.hand}</span>
@@ -153,6 +141,8 @@ function renderContent({ state, data }: HubLoad): void {
     sections.push(renderTrackedItems(data.trackedItems));
   }
 
+  if (data.reminders.length > 0) sections.push(renderRemindersSection(data.reminders, formatDate));
+
   // 4. Quick Connections (always show)
   sections.push(renderQuickConnections());
 
@@ -161,7 +151,7 @@ function renderContent({ state, data }: HubLoad): void {
   content.innerHTML = sections.join('');
 
   attachCardListeners();
-  void mountPromisesSection(content); // PROMISES_PANEL: what Ferni is keeping an eye on (hub-promises.ui.ts)
+  mountHubPanels(content, { onStartTalk: hide }); // ON_IT + PROMISES_PANEL panels (hub-panels.ui.ts)
 }
 
 function renderWhileYouWereAway(results: BackgroundResult[]): string {
@@ -222,7 +212,7 @@ function renderOpenThreads(threads: OpenThread[]): string {
             <span class="ferni-hub-card-time">${timeAgo}</span>
           </div>
           <p class="ferni-hub-card-topic">${escapeHtml(thread.topic)}</p>
-          <p class="ferni-hub-card-preview">${escapeHtml(truncate(thread.lastMessage, 80))}</p>
+          ${thread.lastMessage ? `<p class="ferni-hub-card-preview">${escapeHtml(truncate(thread.lastMessage, 80))}</p>` : ''}
         </div>
         <span class="ferni-hub-continue-btn">Continue →</span>
       </div>
@@ -336,8 +326,11 @@ function attachCardListeners(): void {
     });
   });
 
-  // On Your Mind: Done / Dismiss (ferni-hub-tracked.ts)
-  if (container) bindTrackedActions(container);
+  // On Your Mind & Voice Reminders
+  if (container) {
+    bindTrackedActions(container);
+    bindReminderActions(container);
+  }
 }
 
 // ============================================================================
@@ -664,6 +657,11 @@ function addStyles(): void {
       flex-shrink: 0;
     }
 
+    .ferni-hub-reminder-icon {
+      background: var(--color-accent-subtle);
+      color: var(--color-ferni-on-surface);
+    }
+
     .ferni-hub-card-avatar {
       width: 40px;
       height: 40px;
@@ -958,7 +956,8 @@ function addStyles(): void {
       .ferni-hub-panel {
         width: 100%;
         max-width: none;
-        max-height: 100vh;
+        max-height: 100dvh;
+        padding-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--keyboard-inset, 0px));
         border-radius: 0;
       }
 
@@ -971,14 +970,8 @@ function addStyles(): void {
   document.head.appendChild(style);
 }
 
-// ============================================================================
-// INITIALIZATION
-// ============================================================================
-
 export function init(): void {
   log.info('Ferni Hub initialized');
-
-  // Listen for keyboard shortcut
   window.addEventListener('keydown', (e) => {
     // Cmd/Ctrl + H to toggle hub
     if ((e.metaKey || e.ctrlKey) && e.key === 'h') {

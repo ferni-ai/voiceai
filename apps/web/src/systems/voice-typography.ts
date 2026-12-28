@@ -87,7 +87,7 @@ export interface TypographyValues {
 /**
  * Base type scale (based on perfect fourth: 1.333)
  */
-const TYPE_SCALE = {
+const _TYPE_SCALE = {
   '-2': 0.563,    // 9px at 16px base
   '-1': 0.75,     // 12px
   '0': 1,         // 16px - base
@@ -100,7 +100,7 @@ const TYPE_SCALE = {
 /**
  * Weight scale
  */
-const WEIGHT_SCALE = {
+const _WEIGHT_SCALE = {
   thin: 100,
   light: 300,
   normal: 400,

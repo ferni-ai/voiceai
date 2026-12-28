@@ -151,7 +151,7 @@ export interface CombinedTtsAdjustments {
 /**
  * LLM context injection recommendations
  */
-export interface ContextInjection {
+export interface NaturalnessContextInjection {
   /** Should inject context? */
   shouldInject: boolean;
 
@@ -190,7 +190,7 @@ export interface NaturalnessResult {
   ttsAdjustments: CombinedTtsAdjustments;
 
   /** LLM context injections */
-  contextInjections: ContextInjection[];
+  contextInjections: NaturalnessContextInjection[];
 
   /** Verbal acknowledgment (if any) */
   acknowledgment: VerbalAcknowledgment | null;

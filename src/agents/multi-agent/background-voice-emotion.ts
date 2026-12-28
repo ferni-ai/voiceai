@@ -27,14 +27,40 @@
 
 import { flagOn, type Env } from '../../config/env-flag.js';
 import {
+  getCachedVocalBaseline,
+  getVocalBiomarkerSidecar,
+  recordVocalBiomarkerObservation,
+  removeVocalBiomarkerSidecar,
+  vocalBiomarkerSidecarOn,
+  type OpeningVocalRead,
+  type VocalBiomarkerReading,
+} from '../../intelligence/voice-biomarkers/index.js';
+import { recordOpeningVocalObservation } from './frontier-voice-runtime.js';
+import { SYLLABLES_PER_WORD } from './personal-vocal-baseline.js';
+import {
+  createFirestoreVocalBaselinePort,
+  saveVocalBaseline,
+} from '../../services/stores/vocal-baseline-store.js';
+import {
   calculateStressLevel,
   classifyEmotion,
   detectAnxietyMarkers,
+  getCallerProsodyTracker,
   mapToEmotionalDimensions,
   NATIVE_VOICE_QUALITY,
+  registerCallerProsodyCleanup,
+  rustParalinguisticDspOn,
   type ProsodyFeatures,
   type VoiceEmotionResult,
 } from '../../speech/audio-prosody/index.js';
+import { createLogger } from '../../utils/safe-logger.js';
+
+const log = createLogger({ module: 'BackgroundVoiceEmotion' });
+const hydratedSessions = new Set<string>();
+registerCallerProsodyCleanup((sessionId) => {
+  hydratedSessions.delete(sessionId);
+  removeVocalBiomarkerSidecar(sessionId);
+});
 
 /** The voice emotion the background pass hands its turn: no raw prosody, no unmeasured inputs. */
 export type BackgroundVoiceEmotion = Omit<VoiceEmotionResult, 'prosody'>;
@@ -44,8 +70,14 @@ export function backgroundVoiceEmotionOn(env: Env = process.env): boolean {
   return flagOn('BACKGROUND_VOICE_EMOTION', env);
 }
 
-/** The analyzer's prosody with the inputs the native path never measures held at its fixed values. */
-function measuredOnly(prosody: ProsodyFeatures): ProsodyFeatures {
+/**
+ * Hold voice-quality inputs at NATIVE_VOICE_QUALITY when RUST_PARALINGUISTIC_DSP is off
+ * or the reading was not measured by Rust DSP; pass real measured voice quality when on.
+ */
+function measuredOnly(prosody: ProsodyFeatures, env: Env = process.env): ProsodyFeatures {
+  if (rustParalinguisticDspOn(env) && prosody.measuredVoiceQuality === true) {
+    return prosody;
+  }
   return { ...prosody, ...NATIVE_VOICE_QUALITY };
 }
 
@@ -54,10 +86,11 @@ function measuredOnly(prosody: ProsodyFeatures): ProsodyFeatures {
  * result or it carries no prosody to re-derive from.
  */
 export function backgroundVoiceEmotion(
-  voiceEmotion: VoiceEmotionResult | undefined
+  voiceEmotion: VoiceEmotionResult | undefined,
+  env: Env = process.env
 ): BackgroundVoiceEmotion | undefined {
   if (!voiceEmotion?.prosody) return undefined;
-  const prosody = measuredOnly(voiceEmotion.prosody);
+  const prosody = measuredOnly(voiceEmotion.prosody, env);
   // Valence does not read the baseline (emotion-mapping.ts), so an empty one is exact here.
   const { valence } = mapToEmotionalDimensions(prosody, { pitch: 0, energy: 0, rate: 0 }, false);
   const dimensions = { valence, arousal: voiceEmotion.arousal, dominance: voiceEmotion.dominance };
@@ -75,10 +108,99 @@ export function backgroundVoiceEmotion(
 
 /** What the background turn context gets under the flag. */
 export interface BackgroundTurnVoice {
-  /** For the turn user data, read by the voice-vs-words and crisis reads. */
+  /** For the turn user data, read by the voice-vs-words reader. */
   view: BackgroundVoiceEmotion;
   /** The context's top-level voice emotion: arousal and valence from measured fields. */
   summary: Pick<BackgroundVoiceEmotion, 'primary' | 'confidence' | 'arousal' | 'valence'>;
+  /** Optional 5-15s caller-relative vocal biomarker deltas when VOCAL_BIOMARKER_SIDECAR=on. */
+  biomarkers?: VocalBiomarkerReading;
+  /** Optional Turn-1 longitudinal baseline shift when LONGITUDINAL_ACOUSTIC_MEMORY=on. */
+  openingVocalRead?: OpeningVocalRead;
+}
+
+export interface BackgroundTurnVoiceOptions {
+  sessionId?: string;
+  userId?: string;
+  textValence?: number;
+  nowMs?: number;
+}
+
+function recordTurnBiomarkers(
+  sessionId: string,
+  userId: string | undefined,
+  p: ProsodyFeatures,
+  valence: number,
+  opts: BackgroundTurnVoiceOptions | undefined,
+  env: Env,
+  out: BackgroundTurnVoice
+): void {
+  const obs = {
+    timestampMs: opts?.nowMs ?? Date.now(),
+    voicedMs: Math.max(0, p.utteranceDuration * Math.max(0, Math.min(1, p.speakingRatio))),
+    pitchHz: p.pitchMean,
+    energyDb: p.energyMean,
+    speechRateWps: p.speechRate > 0 ? p.speechRate / SYLLABLES_PER_WORD : undefined,
+    jitter: p.jitter,
+    shimmer: p.shimmer,
+    breathiness: p.breathiness,
+    hnrDb: p.hnrDb,
+    f0TremorDepth: p.f0TremorDepth,
+    spectralTiltDb: p.spectralTiltDb,
+    textValence: opts?.textValence,
+    vocalValence: valence,
+    paralinguisticEvents: p.paralinguisticEvents?.map((e) => e.kind),
+  };
+  const biomarkers = recordVocalBiomarkerObservation(sessionId, obs, userId, env);
+  const cachedBaseline = userId
+    ? (getCachedVocalBaseline(userId) ?? getVocalBiomarkerSidecar(sessionId, userId).getBaseline())
+    : null;
+  const openingRead = recordOpeningVocalObservation(sessionId, obs, cachedBaseline, env);
+  if (openingRead) out.openingVocalRead = openingRead;
+  if (!biomarkers) return;
+
+  out.biomarkers = biomarkers;
+  log.debug(
+    { windowMs: biomarkers.windowMs, observationCount: biomarkers.observationCount },
+    'Recorded background vocal biomarker reading'
+  );
+  if (userId) {
+    const latestBaseline = getVocalBiomarkerSidecar(sessionId, userId).getBaseline();
+    if (latestBaseline) {
+      void saveVocalBaseline(userId, latestBaseline).catch((error: unknown) => {
+        log.warn({ error: String(error) }, 'Failed to persist rolling vocal baseline');
+      });
+    }
+  }
+}
+
+function hydrateSessionBaseline(sessionId: string, userId: string): void {
+  if (hydratedSessions.has(sessionId)) return;
+  if (hydratedSessions.size >= 500) hydratedSessions.clear();
+  hydratedSessions.add(sessionId);
+  const cached = getCachedVocalBaseline(userId);
+  if (cached) {
+    getCallerProsodyTracker(sessionId).seedBaseline({
+      pitchSt: cached.pitchSt,
+      energyDb: cached.energyDb,
+      rate: cached.speechRateWps ?? undefined,
+    });
+    return;
+  }
+  const port = createFirestoreVocalBaselinePort();
+  void port
+    .load(userId)
+    .then((persisted) => {
+      if (!persisted) return;
+      getCallerProsodyTracker(sessionId).seedBaseline({
+        pitchSt: persisted.pitchSt,
+        energyDb: persisted.energyDb,
+        rate: persisted.speechRateWps ?? undefined,
+      });
+      getVocalBiomarkerSidecar(sessionId, userId).seedBaseline(persisted);
+    })
+    .catch((error: unknown) => {
+      log.warn({ error: String(error) }, 'Failed to hydrate persisted vocal baseline');
+    });
 }
 
 /**
@@ -88,11 +210,23 @@ export interface BackgroundTurnVoice {
  */
 export function backgroundTurnVoice(
   reading: unknown,
-  env: Env = process.env
+  env: Env = process.env,
+  opts?: BackgroundTurnVoiceOptions
 ): BackgroundTurnVoice | undefined {
   if (!backgroundVoiceEmotionOn(env)) return undefined;
-  const view = backgroundVoiceEmotion(reading as VoiceEmotionResult | undefined);
+  const result = reading as VoiceEmotionResult | undefined;
+  const view = backgroundVoiceEmotion(result, env);
   if (!view) return undefined;
   const { primary, confidence, arousal, valence } = view;
-  return { view, summary: { primary, confidence, arousal, valence } };
+  const out: BackgroundTurnVoice = {
+    view,
+    summary: { primary, confidence, arousal, valence },
+  };
+  if (vocalBiomarkerSidecarOn(env) && result?.prosody) {
+    const sessionId = opts?.sessionId ?? 'background-turn';
+    const userId = opts?.userId;
+    if (userId) hydrateSessionBaseline(sessionId, userId);
+    recordTurnBiomarkers(sessionId, userId, result.prosody, valence, opts, env, out);
+  }
+  return out;
 }

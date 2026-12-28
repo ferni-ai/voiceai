@@ -7,7 +7,7 @@
 
 import { llm } from '@livekit/agents';
 import { getLogger } from '../../../utils/safe-logger.js';
-import { lengthsOf } from '../../../utils/log-lengths.js';
+import { lengthsOf } from '../../../utils/reply-for-log.js';
 import { isFerniSpelling, nameCaptureStrict, rejectsAsName } from '../../../utils/caller-name.js';
 import { accountNameHeld, callOnlyNote } from '../../../utils/guest-names-owner.js';
 import { z } from 'zod';
@@ -416,7 +416,7 @@ export function createConversationTools() {
         const personaId = userData.services?.personaId;
 
         getLogger().warn(
-          { reason, ...lengthsOf({ briefNote }), userId, personaId },
+          { reason, ...lengthsOf({ briefNote: briefNote ?? '' }), userId, personaId },
           '🛑 Agent-initiated graceful exit'
         );
 
@@ -729,7 +729,7 @@ export function createConversationTools() {
         reason: z.string().optional().describe("Why they're interested, if mentioned"),
       }),
       execute: async ({ topic, reason }, { ctx }) => {
-        getLogger().info(lengthsOf({ topic, reason }), 'Noting interest');
+        getLogger().info(lengthsOf({ topic, reason: reason ?? '' }), 'Noting interest');
         const userData = ctx.userData as UserData;
         if (!userData.topics) {
           userData.topics = [];

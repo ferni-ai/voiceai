@@ -15,17 +15,17 @@ export const WELLNESS_MAPPINGS: Record<string, ToolMapping> = {
   // 🤗 CONNECTION & LONELINESS (7 tools)
   // ==========================================================================
   connection_loneliness: { domainToolId: 'acknowledgeLoneliness' },
-  connection_presence: { domainToolId: 'offerPresence' },
+  connection_presence: { domainToolId: 'expressPresence' },
   connection_make_friends: {
-    domainToolId: 'makeFriends',
+    domainToolId: 'makeFriendsAsAdult',
     transformArgs: (args) => ({ context: args.context }),
   },
   connection_maintain: {
-    domainToolId: 'maintainConnections',
+    domainToolId: 'maintainFriendships',
     transformArgs: (args) => ({ relationship: args.relationship }),
   },
   connection_belonging: {
-    domainToolId: 'findBelonging',
+    domainToolId: 'createBelonging',
     transformArgs: (args) => ({ interests: args.interests }),
   },
   connection_health: { domainToolId: 'assessConnectionHealth' },
@@ -92,7 +92,7 @@ export const WELLNESS_MAPPINGS: Record<string, ToolMapping> = {
     transformArgs: (args) => ({ query: args.query, genre: args.genre }),
   },
   books_what_to_read: {
-    domainToolId: 'recommendBook',
+    domainToolId: 'getBookRecommendations',
     transformArgs: (args) => ({ mood: args.mood, genre: args.genre }),
   },
   books_popular: {
@@ -122,7 +122,7 @@ export const WELLNESS_MAPPINGS: Record<string, ToolMapping> = {
     transformArgs: (args) => ({ query: args.query }),
   },
   video_recommendations: {
-    domainToolId: 'recommendVideos',
+    domainToolId: 'getVideoRecommendations',
     transformArgs: (args) => ({ topic: args.topic }),
   },
   video_trending: {
@@ -155,7 +155,7 @@ export const WELLNESS_MAPPINGS: Record<string, ToolMapping> = {
     transformArgs: (args) => ({ issue: args.issue }),
   },
   health_nutrition: {
-    domainToolId: 'nutritionAdvice',
+    domainToolId: 'coachOnNutrition',
     transformArgs: (args) => ({ goal: args.goal }),
   },
   health_log_exercise: {
@@ -192,7 +192,7 @@ export const WELLNESS_MAPPINGS: Record<string, ToolMapping> = {
     transformArgs: (args) => ({ space: args.space }),
   },
   home_declutter: {
-    domainToolId: 'declutterHelp',
+    domainToolId: 'coachDecluttering',
     transformArgs: (args) => ({ area: args.area }),
   },
   home_move: {
@@ -236,9 +236,9 @@ export const WELLNESS_MAPPINGS: Record<string, ToolMapping> = {
     domainToolId: 'findDocument',
     transformArgs: (args) => ({ docType: args.docType }),
   },
-  legal_estate_planning: { domainToolId: 'estatePlanningChecklist' },
+  legal_estate_planning: { domainToolId: 'promptEstatePlanning' },
   legal_insurance: {
-    domainToolId: 'insuranceReview',
+    domainToolId: 'reviewInsuranceCoverage',
     transformArgs: (args) => ({ type: args.type }),
   },
   legal_beneficiaries: { domainToolId: 'reviewBeneficiaries' },
@@ -252,15 +252,15 @@ export const WELLNESS_MAPPINGS: Record<string, ToolMapping> = {
   // 🧘 SELF-COMPASSION (12 tools)
   // ==========================================================================
   self_compassion_inner_critic: {
-    domainToolId: 'innerCriticWork',
+    domainToolId: 'reframeInnerCritic',
     transformArgs: (args) => ({ criticism: args.criticism }),
   },
   self_compassion_self_talk: {
-    domainToolId: 'reframeSelfTalk',
+    domainToolId: 'reframeBelief',
     transformArgs: (args) => ({ thought: args.thought }),
   },
   self_compassion_forgiveness: {
-    domainToolId: 'selfForgiveness',
+    domainToolId: 'practiceSelfForgiveness',
     transformArgs: (args) => ({ situation: args.situation }),
   },
   self_compassion_perfectionism: {
@@ -299,7 +299,7 @@ export const WELLNESS_MAPPINGS: Record<string, ToolMapping> = {
     domainToolId: 'explorePurpose',
     transformArgs: (args) => ({ area: args.area }),
   },
-  meaning_purpose_statement: { domainToolId: 'createPurposeStatement' },
+  meaning_purpose_statement: { domainToolId: 'explorePurpose' },
   meaning_legacy: { domainToolId: 'exploreLegacy' },
   meaning_existential: {
     domainToolId: 'existentialExploration',
@@ -310,7 +310,7 @@ export const WELLNESS_MAPPINGS: Record<string, ToolMapping> = {
     transformArgs: (args) => ({ topic: args.topic }),
   },
   meaning_spiritual: {
-    domainToolId: 'spiritualExploration',
+    domainToolId: 'spiritualPracticeSupport',
     transformArgs: (args) => ({ tradition: args.tradition }),
   },
   meaning_value_conflict: {
@@ -326,7 +326,7 @@ export const WELLNESS_MAPPINGS: Record<string, ToolMapping> = {
     transformArgs: (args) => ({ area: args.area }),
   },
   meaning_making: {
-    domainToolId: 'meaningMaking',
+    domainToolId: 'findMeaningInTransition',
     transformArgs: (args) => ({ experience: args.experience }),
   },
   meaning_work: {
@@ -379,7 +379,7 @@ export const WELLNESS_MAPPINGS: Record<string, ToolMapping> = {
     transformArgs: (args) => ({ relationship: args.relationship }),
   },
   relationship_friendship: {
-    domainToolId: 'checkInOnSomeone',
+    domainToolId: 'maintainFriendships',
     transformArgs: (args) => ({ situation: args.situation }),
   },
 
@@ -387,19 +387,19 @@ export const WELLNESS_MAPPINGS: Record<string, ToolMapping> = {
   // 🎁 RECOMMENDATIONS (4 tools)
   // ==========================================================================
   recommend_books: {
-    domainToolId: 'recommendBook',
+    domainToolId: 'getBookRecommendations',
     transformArgs: (args) => ({ mood: args.mood, genre: args.genre }),
   },
   recommend_podcasts: {
-    domainToolId: 'recommendPodcast',
+    domainToolId: 'getPodcastRecommendations',
     transformArgs: (args) => ({ topic: args.topic }),
   },
   recommend_restaurants: {
-    domainToolId: 'recommendRestaurant',
+    domainToolId: 'findRestaurants',
     transformArgs: (args) => ({ cuisine: args.cuisine, occasion: args.occasion }),
   },
   recommend_gifts: {
-    domainToolId: 'recommendGift',
+    domainToolId: 'getGiftSuggestions',
     transformArgs: (args) => ({ person: args.person, occasion: args.occasion }),
   },
 
@@ -427,7 +427,7 @@ export const WELLNESS_MAPPINGS: Record<string, ToolMapping> = {
     transformArgs: (args) => ({ destination: args.destination, duration: args.duration }),
   },
   travel_suggestions: {
-    domainToolId: 'suggestDestination',
+    domainToolId: 'getTripSuggestions',
     transformArgs: (args) => ({ preferences: args.preferences }),
   },
   travel_saved_trips: { domainToolId: 'getSavedTrips' },
@@ -436,11 +436,11 @@ export const WELLNESS_MAPPINGS: Record<string, ToolMapping> = {
   // 🏠 SMART HOME & VIBE (8 tools)
   // ==========================================================================
   smarthome_lights: {
-    domainToolId: 'controlLights',
+    domainToolId: 'adjustLights',
     transformArgs: (args) => ({ room: args.room, action: args.action, brightness: args.brightness }),
   },
   smarthome_thermostat: {
-    domainToolId: 'setThermostatTemperature',
+    domainToolId: 'setThermostat',
     transformArgs: (args) => ({ temperature: args.temperature }),
   },
   smarthome_locks: {
@@ -466,10 +466,7 @@ export const WELLNESS_MAPPINGS: Record<string, ToolMapping> = {
     domainToolId: 'startRoundtable',
     transformArgs: (args) => ({ topic: args.topic, participants: args.participants }),
   },
-  inviteParticipant: {
-    domainToolId: 'inviteToConversation',
-    transformArgs: (args) => ({ participant: args.participant }),
-  },
+  inviteParticipant: { domainToolId: 'inviteParticipant' },
   endGroupConversation: { domainToolId: 'endGroupConversation' },
 
   // ==========================================================================

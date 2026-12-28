@@ -4,7 +4,7 @@
  * Main service class for voice humanization capabilities.
  */
 
-import type { EmotionalArc } from '../../conversation/emotional-arc.js';
+import type { EmotionalArc } from '../../conversation/index.js';
 import { getLogger } from '../../utils/safe-logger.js';
 import type { ProsodyFeatures, VoiceEmotionResult } from '../audio-prosody.js';
 // 🦀 Rust-accelerated word counting
@@ -140,10 +140,7 @@ export class VoiceHumanizationService {
     // Check immediate stop words
     for (const word of IMMEDIATE_STOP_WORDS) {
       if (normalized === word || normalized.startsWith(`${word} `)) {
-        log.info(
-          { trigger: word, textLen: normalized.length },
-          '🛑 Micro-interruption detected'
-        );
+        log.info({ trigger: word, textLen: normalized.length }, '🛑 Micro-interruption detected');
 
         this.state.interruptionPatterns.push({
           timestamp: Date.now(),

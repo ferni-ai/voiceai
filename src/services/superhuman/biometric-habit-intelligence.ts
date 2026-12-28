@@ -15,6 +15,7 @@
 
 import { createLogger } from '../../utils/safe-logger.js';
 import { cleanForFirestore, getFirestoreDb } from './firestore-utils.js';
+import { loadSensorFMCoachingContext } from './sensor-fm-reader.js';
 
 const log = createLogger({ module: 'biometric-habit-intelligence' });
 
@@ -890,31 +891,26 @@ export async function saveBiometricReading(reading: BiometricReading): Promise<v
 // ============================================================================
 
 export async function buildBiometricHabitContext(userId: string): Promise<string> {
-  const profile = await loadBiometricProfile(userId);
-  if (!profile || profile.recentReadings.length === 0) return '';
-
+  const [profile, sensorFmLine] = await Promise.all([
+    loadBiometricProfile(userId),
+    loadSensorFMCoachingContext(userId),
+  ]);
+  if (!profile || profile.recentReadings.length === 0) return sensorFmLine;
   const latestReading = profile.recentReadings[0];
   const { readinessLevel, readinessScore, factors } = calculateReadiness(latestReading);
-
   const sections: string[] = ['[BIOMETRIC HABIT INTELLIGENCE - Better Than Human Body Awareness]'];
   sections.push('You know their physiological state and can optimize habits accordingly.');
-
-  // Current readiness
   sections.push(`\n**Today's Readiness**: ${readinessLevel.toUpperCase()} (${readinessScore}%)`);
   for (const factor of factors.slice(0, 3)) {
     const emoji = factor.impact === 'positive' ? '✓' : factor.impact === 'negative' ? '!' : '○';
     sections.push(`  ${emoji} ${factor.factor}: ${factor.detail}`);
   }
-
-  // Sleep data
   if (latestReading.sleep) {
     const sleepHours = (latestReading.sleep.totalDuration / 60).toFixed(1);
     sections.push(
       `\n**Last Night's Sleep**: ${sleepHours} hours (${latestReading.sleep.sleepEfficiency}% efficiency)`
     );
   }
-
-  // Recommendations
   if (readinessLevel === 'low') {
     sections.push(
       '\n**Recovery Mode Recommendation**: Skip high-intensity habits today. Focus on rest and gentle routines.'
@@ -924,13 +920,10 @@ export async function buildBiometricHabitContext(userId: string): Promise<string
       '\n**Peak Performance Window**: Excellent day for challenging habits and important goals.'
     );
   }
-
-  // Top correlations
   const topCorrelations = profile.habitCorrelations
     .filter((c) => c.observationCount >= 5)
     .sort((a, b) => b.sleepCorrelation.sleepQualityImpact - a.sleepCorrelation.sleepQualityImpact)
     .slice(0, 2);
-
   if (topCorrelations.length > 0) {
     sections.push('\n**Habit-Biometric Insights**:');
     for (const corr of topCorrelations) {
@@ -939,11 +932,10 @@ export async function buildBiometricHabitContext(userId: string): Promise<string
       );
     }
   }
-
+  if (sensorFmLine) sections.push(`\n${sensorFmLine}`);
   sections.push(
     '\nUse biometric insights naturally. "Based on your sleep last night..." not "My biometric analysis shows..."'
   );
-
   return sections.join('\n');
 }
 

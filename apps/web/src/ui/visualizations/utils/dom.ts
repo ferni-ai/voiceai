@@ -250,7 +250,7 @@ export function setAriaAttributes(
  * Create a visually hidden label for screen readers.
  */
 export function createScreenReaderLabel(text: string): HTMLSpanElement {
-  const span = createElement('span', 'sr-only', text) as HTMLSpanElement;
+  const span = createElement('span', 'sr-only', text);
   span.style.cssText = `
     position: absolute;
     width: 1px;

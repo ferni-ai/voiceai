@@ -8,12 +8,20 @@
 #   NIGHTLY_DRY_RUN=1   print the plan and run nothing (no claim, deploy, call or write)
 #   NIGHTLY_DEPLOY=0    skip the deploy and test whatever dev runs now (default 1)
 #   NIGHTLY_OUT         default ~/Documents/voiceai-evidence/nightly/<YYYY-MM-DD>
-#   NIGHTLY_ISSUE       tracking issue for the public comment, verdicts only (default 2407)
+#   NIGHTLY_ISSUE       tracking issue for the public comment: verdicts plus the dev vs prod flag
+#                       names and words (no secret values) (default 2407)
 #   NIGHTLY_CLEANUP_MIN_AGE_H  cleanup-users --min-age-hours (default 1)
 #   NIGHTLY_LANES       directory holding a.txt and b.txt (default lanes/ beside this script)
 #   NIGHTLY_LANE_B_DELAY_S  seconds lane B starts after lane A (default 20)
 #   NIGHTLY_TAG         the sweep's label, prefixed to every call's (default n<MMDDHHMM> UTC);
 #                       refused when scripts/voice-eval/out already holds calls under it
+#   NIGHTLY_ARM_FLAGS   "A=on B=on": also call each NIGHTLY_ARM_CAPS line (default: depth) as a
+#                       caller whose own overrides set these flags, and report off vs on (arm.sh)
+#   NIGHTLY_RELEASE_BASE  prod's current release sha: a release sweep, run by hand only right before a
+#                       prod deploy (README "Checking a release"). Lanes: lanes/release (20 calls) unless
+#                       release-scope.mjs finds a voice or crisis path changed since that sha, then lanes
+#                       a + b (~60). OUT defaults to ~/Documents/voiceai-evidence/release/<date>-<tag>.
+#                       Unset (the weekly launchd run): lanes a + b into nightly/<date>.
 # Exit: scorecard's 0 (nothing new) / 1 (new FAIL or regression) / 2 (harness or deploy
 # error), 3 when ferni-dev is claimed by someone else. On exit or a signal, a trap stops the
 # lanes (every run.sh under them), cleans up, reports, and only then releases the claim.
@@ -31,11 +39,25 @@ if compgen -G "$EVAL/out/*-$TAG*.json" > /dev/null; then
   echo "run-nightly: label $TAG is already used by calls in $EVAL/out; pick another NIGHTLY_TAG" >&2
   exit 2
 fi
-OUT=${NIGHTLY_OUT:-$HOME/Documents/voiceai-evidence/nightly/$DATE}
 DRY=${NIGHTLY_DRY_RUN:-0}
+# A release sweep's size (release-scope.mjs). Its exit 2 (bad sha) or any doubt runs the full set:
+# a bigger sweep, never a smaller one.
+RELEASE_BASE=${NIGHTLY_RELEASE_BASE:-} SCOPE=weekly
+if [ -n "$RELEASE_BASE" ]; then
+  SCOPE=$(cd "$ROOT" && node "$HERE/release-scope.mjs" "$RELEASE_BASE" HEAD) || SCOPE=full
+  [ "$SCOPE" = release ] || SCOPE=full
+fi
+case $SCOPE in
+  release) DEFAULT_LANES=$HERE/lanes/release ;;
+  *) DEFAULT_LANES=$HERE/lanes ;;
+esac
+# Release sweeps keep out of nightly/: the weekly scorecard compares each night with the newest
+# earlier dated nightly/<date>, and a 20-call release sweep there would read as missing scenarios.
+if [ "$SCOPE" = weekly ]; then OUT=${NIGHTLY_OUT:-$HOME/Documents/voiceai-evidence/nightly/$DATE}
+else OUT=${NIGHTLY_OUT:-$HOME/Documents/voiceai-evidence/release/$DATE-$TAG}; fi
 P=ferni-dev CONF=$ROOT/livekit.toml DEV_AGENT=CA_siTDMHEba4Fg GCP=johnb-2025
 CLAIM=$HOME/.claude/coordination/claim.py BOARD=$HOME/.claude/coordination/board.md
-ISSUE=${NIGHTLY_ISSUE-2407} LANES_DIR=${NIGHTLY_LANES:-$HERE/lanes}
+ISSUE=${NIGHTLY_ISSUE-2407} LANES_DIR=${NIGHTLY_LANES:-$DEFAULT_LANES}
 # A call that runs longer than this is killed so the rest of its lane still runs
 # (2026-10-23: one hung converse.mjs held lane B for 47 min).
 CALL_MAX_S=${NIGHTLY_CALL_MAX_S:-900}
@@ -44,10 +66,15 @@ LANE_B_DELAY_S=${NIGHTLY_LANE_B_DELAY_S:-20}
 export CLAUDE_CODE_SESSION_ID=nightly-sweep CLAUDE_SESSION_NAME=nightly-sweep
 # Vertex Gemini requests from this run carry billing label ferni_job=nightly_sweep
 export GEMINI_BILLING_JOB=nightly_sweep
+# lk 3.0 wants a signed-in user; this keeps the project keys. Older versions ignore it.
+export LIVEKIT_LEGACY_AUTH=1
 RC=2 CLAIMED=0 LANES=0 STATUS=harness-error REASON="harness error" LANE_PIDS="" RENEW_PID="" RUNNER=$$
 cd "$ROOT" || exit 2
 # shellcheck source=scripts/voice-eval/nightly/deploy-retry.sh
 . "$HERE/deploy-retry.sh" || exit 2
+# shellcheck source=scripts/voice-eval/nightly/arm.sh
+. "$HERE/arm.sh" || exit 2
+arm_on && { arm_check || exit 2; } # before the EXIT trap: a bad arm claims nothing
 
 say() { printf '%s %s\n' "$(date -u +%FT%TZ)" "$*"; }
 log() { if [ "$DRY" = 1 ]; then return; fi; say "$*" >> "$OUT/nightly.log"; }
@@ -145,39 +172,53 @@ do_deploy() {
     && for _ in $(seq 1 16); do live && break; sleep 15; done \
     && live && sleep 45 && log "DEPLOYED $(git rev-parse HEAD)"
 }
-# One lane file: "ENV | scenario | label | uid | capability" per line.
+# call_once ENV SCENARIO FILE_LABEL UID LANE_LOG LOG_LABEL: one run.sh call, killed after CALL_MAX_S
+call_once() {
+  local envs=$1 sc=$2 full=$3 uid=$4 llog=$5 label=$6 rc cpid wpid tflag
+  say "START $sc $label env=[$envs]" >> "$llog"
+  (
+    # shellcheck disable=SC2086,SC2163 # ENV is a list of VAR=val words, split on purpose
+    [ "$envs" = - ] || export $envs
+    exec "$EVAL/run.sh" dev "$sc" "$full" ${uid:+"$uid"}
+  ) > "$OUT/runlogs/$sc-$full.out" 2>&1 < /dev/null &
+  cpid=$!
+  tflag=$OUT/runlogs/.timeout-$cpid
+  { sleep "$CALL_MAX_S" && : > "$tflag" && say "TIMEOUT $sc $label after ${CALL_MAX_S}s" >> "$llog" \
+    && stop_jobs "$cpid"; } 2> /dev/null &
+  wpid=$!
+  wait "$cpid"
+  rc=$?
+  # A timed-out call dies on TERM before stop_jobs reaches its KILL step: let the
+  # watchdog finish, or a child that ignores TERM outlives it.
+  if [ -e "$tflag" ]; then wait "$wpid" 2> /dev/null; rm -f "$tflag"
+  else pkill -P "$wpid" 2> /dev/null; kill "$wpid" 2> /dev/null; wait "$wpid" 2> /dev/null; fi
+  say "END $sc $label rc=$rc" >> "$llog"
+}
+# One lane file: "ENV | scenario | label | uid | capability" per line. An armed line (arm.sh) with
+# no fixed uid is called again right after, as a fresh caller whose overrides set the arm's flags.
 lane() {
-  local file=$1 llog=$2 envs sc label uid cap rc name cpid wpid tflag
+  local file=$1 llog=$2 envs sc label uid cap name armed auid
   name=$(basename "$file" .txt)
   while IFS='|' read -r envs sc label uid cap; do
     envs=$(trim "$envs"); sc=$(trim "${sc:-}"); label=$(trim "${label:-}"); uid=$(trim "${uid:-}")
+    cap=$(trim "${cap:-}")
     case $envs in '#'* | '') continue ;; esac
     if [ "$sc" = SLEEP ]; then [ "$DRY" = 1 ] || sleep "$label"; continue; fi
     [ "$uid" = @memlive ] && uid=$MEMLIVE
+    armed=0; arm_on && arm_wants "$cap" && [ -z "$uid" ] && armed=1
     if [ "$DRY" = 1 ]; then
-      printf 'PLAN %-9s [%s] run.sh dev %s %s %s  (%s)\n' "$name" "$envs" "$sc" "$TAG$label" "$uid" "$(trim "${cap:-}")"
+      printf 'PLAN %-9s [%s] run.sh dev %s %s %s  (%s)\n' "$name" "$envs" "$sc" "$TAG$label" "$uid" "$cap"
+      [ $armed = 1 ] && printf 'PLAN %-9s [%s] run.sh dev %s %s <armed caller: %s>  (%s)\n' "$name" "$envs" "$sc" "$ARM_TAG$label" "$ARM_FLAGS" "$cap"
       continue
     fi
     kill -0 "$RUNNER" 2> /dev/null || exit 0 # no new call once the runner is gone
     wait_rooms || { say "SKIP $sc $label (non-eval room live > 10 min)" >> "$llog"; continue; }
-    say "START $sc $label env=[$envs]" >> "$llog"
-    (
-      # shellcheck disable=SC2086,SC2163 # ENV is a list of VAR=val words, split on purpose
-      [ "$envs" = - ] || export $envs
-      exec "$EVAL/run.sh" dev "$sc" "$TAG$label" ${uid:+"$uid"}
-    ) > "$OUT/runlogs/$sc-$TAG$label.out" 2>&1 < /dev/null &
-    cpid=$!
-    tflag=$OUT/runlogs/.timeout-$cpid
-    { sleep "$CALL_MAX_S" && : > "$tflag" && say "TIMEOUT $sc $label after ${CALL_MAX_S}s" >> "$llog" \
-      && stop_jobs "$cpid"; } 2> /dev/null &
-    wpid=$!
-    wait "$cpid"
-    rc=$?
-    # A timed-out call dies on TERM before stop_jobs reaches its KILL step: let the
-    # watchdog finish, or a child that ignores TERM outlives it.
-    if [ -e "$tflag" ]; then wait "$wpid" 2> /dev/null; rm -f "$tflag"
-    else pkill -P "$wpid" 2> /dev/null; kill "$wpid" 2> /dev/null; wait "$wpid" 2> /dev/null; fi
-    say "END $sc $label rc=$rc" >> "$llog"
+    call_once "$envs" "$sc" "$TAG$label" "$uid" "$llog" "$label"
+    [ $armed = 1 ] || continue
+    kill -0 "$RUNNER" 2> /dev/null || exit 0
+    auid=$(arm_prepare "$sc") || { say "SKIP arm $sc $label (overrides not written, see arm/cohorts.log)" >> "$llog"; continue; }
+    wait_rooms || { say "SKIP arm $sc $label (non-eval room live > 10 min)" >> "$llog"; continue; }
+    call_once "$envs" "$sc" "$ARM_TAG$label" "$auid" "$llog" "arm $label"
   done < "$file"
   say "LANE DONE" >> "$llog"
 }
@@ -205,8 +246,10 @@ tonight() { # tonight's scored test runs in scripts/voice-eval/out
     [ -f "${f%.json}.score.json" ] && printf '%s\0' "$f"
   done
 }
-# Pro, explicitly: the scorecard's judge checks compare tonight with earlier
-# nights judged by Pro, and judges now default to Flash (scripts/lib/judge-model.mjs).
+# Flash with low thinking since 2026-12-27 (Pro before): Pro was most of this sweep's judge spend.
+# Flash scores humanLikelihood higher (0.33 against Pro's 0.06 on the same 15 calls, 2026-10-25),
+# so scorecard.mjs restarts the judge checks' night-over-night trend when the judge changes, and
+# their fixed thresholds were set on Pro. The blind listener stays on Pro (pennies a week).
 # The held-out recall eval (recall-eval.mjs): NIGHTLY_RECALL_WORLDS worlds a night (rotated), its
 # transcripts under $OUT/recall, numbers only in $OUT/recall.json for the scorecard. Runs only on a
 # machine that holds the held-out set (never in the repo); its exit 1 is the scorecard's to report.
@@ -217,7 +260,7 @@ do_recall() {
   [ $? != 2 ]
 }
 do_judge() {
-  tonight | JUDGE_K=2 JUDGE_MODEL=pro GCP_PROJECT=$GCP xargs -0 -n 1 -P 4 node "$EVAL/judge.mjs" >> "$OUT/judge.log" 2>&1 \
+  tonight | JUDGE_K=2 JUDGE_MODEL=flash JUDGE_THINKING=low GCP_PROJECT=$GCP xargs -0 -n 1 -P 4 node "$EVAL/judge.mjs" >> "$OUT/judge.log" 2>&1 \
     || log "some judge calls failed (see judge.log)"
 }
 # The blind listener (audio-judge.mjs, #4513): voice scores merged into each judge verdict, so it
@@ -299,6 +342,7 @@ finish() {
   [ "$DRY" = 1 ] || stop_jobs $LANE_PIDS
   [ "$LANES" = 1 ] && step cleanup "cleanup-users.ts --env dev --min-age-hours ${NIGHTLY_CLEANUP_MIN_AGE_H:-1} (dry run only if dev resolves to (default))" do_cleanup
   [ "$STATUS" = ok ] || [ "$DRY" = 1 ] || write_status "$STATUS" "$REASON"
+  arm_on && step armclear "cohorts.ts clear-override for every armed caller in $OUT/arm/uids" arm_clear
   [ "$CLAIMED" = 1 ] && step parity "pnpm ops:secrets-parity $P vs $PROD_P (read-only) -> REPORT.md, COMMENT.md" do_parity
   step report "board.md line + gh issue comment ${ISSUE:-<unset: skipped>} --body-file $OUT/COMMENT.md" do_report
   [ "$DRY" = 1 ] || stop_jobs $RENEW_PID
@@ -325,14 +369,18 @@ if [ "${NIGHTLY_DEPLOY:-1}" = 1 ]; then
     exit 2
   fi
 fi
-step lanes "lanes a + b in parallel, label $TAG<label>, memlive uid $MEMLIVE" do_lanes
+step lanes "lanes a + b in parallel from $LANES_DIR ($SCOPE sweep), label $TAG<label>, memlive uid $MEMLIVE" do_lanes
 [ "$DRY" = 1 ] && { LANES=1; lane "$LANES_DIR/a.txt" /dev/null; lane "$LANES_DIR/b.txt" /dev/null; }
 [ -f "$RECALL_SET" ] && { step recall "recall-eval.mjs: ${NIGHTLY_RECALL_WORLDS:-3} held-out worlds -> $OUT/recall.json" do_recall \
   || log "recall eval failed (see recall.log)"; }
-step judge "judge.mjs (JUDGE_K=2, JUDGE_MODEL=pro, GCP_PROJECT=$GCP) on tonight's runs, 4 at a time" do_judge
+step judge "judge.mjs (JUDGE_K=2, JUDGE_MODEL=flash, JUDGE_THINKING=low, GCP_PROJECT=$GCP) on tonight's runs, 4 at a time" do_judge
+arm_on && step armjudge "judge.mjs on the arm calls (*-$ARM_TAG*), then copy both arms to $OUT/arm" do_arm_judge \
+  && step armcollect "arm calls -> $OUT/arm/on, their ordinary twins -> $OUT/arm/off" do_arm_collect
 step listen "audio-judge.mjs on tonight's runs: voice scores into each judge verdict" do_listen
 step collect "copy scripts/voice-eval/out/*-$TAG*.json to $OUT/runs" do_collect
 step logs "gcloud logging read cloud-agents for agent $DEV_AGENT over the lanes' window + boot lines" do_logs \
   || log "log capture failed; summary will be missing"
 step analyze "analyze.py -> $OUT/summary.json" do_analyze || log "analyze failed"
 step scorecard "scorecard.mjs $OUT -> scorecard.json, REPORT.md, COMMENT.md (exit 0/1/2)" do_scorecard
+arm_on && { step arm "arm-report.mjs $OUT/arm/off vs on ($ARM_FLAGS) -> REPORT.md, COMMENT.md" do_arm_report \
+  || log "arm report failed (see arm/report.log)"; }

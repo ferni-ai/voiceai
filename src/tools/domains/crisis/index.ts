@@ -23,7 +23,7 @@ import { llm } from '@livekit/agents';
 import { getLogger } from '../../../utils/safe-logger.js';
 import { trackToolUsage, isLifeCoachAnalyticsEnabled } from '../shared/index.js';
 import { z } from 'zod';
-import { EMERGENCY_NUMBER, crisisLines } from '../../../services/safety/index.js';
+import { EMERGENCY_NUMBER, crisisLines, safetyFallback } from '../../../services/safety/index.js';
 import { getToolDescription } from '../../utils/tool-descriptions.js';
 // ============================================================================
 // CRISIS RESOURCES DATABASE
@@ -354,7 +354,7 @@ const provideCrisisResourcesDef: ToolDefinition = {
             'Crisis tool error - returning fallback resources'
           );
           tracker?.error(error instanceof Error ? error : String(error));
-          return FALLBACK_RESPONSE;
+          return safetyFallback(FALLBACK_RESPONSE);
         }
       },
     });
@@ -434,7 +434,7 @@ const guideGroundingExerciseDef: ToolDefinition = {
             { error, technique, intensity },
             'Grounding exercise error - returning fallback'
           );
-          return FALLBACK_GROUNDING;
+          return safetyFallback(FALLBACK_GROUNDING);
         }
       },
     });

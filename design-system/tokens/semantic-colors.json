@@ -132,10 +132,10 @@
   ],
 
   "personaRoles": {
-    "label": "Persona Text Colors - WCAG AA on dark backgrounds",
-    "description": "One role per persona in colors.json: --color-<short id>-<suffix>. Values are keys of that persona; a persona without the dark key keeps its light value.",
+    "label": "Persona Text Colors - WCAG AA on light and dark backgrounds",
+    "description": "One role per persona in colors.json: --color-<short id>-<suffix>. Values are keys of that persona, or a list whose first present key wins (textOnLight is the AA shade where primary is too faint on paper); a persona without the dark key keeps its light value.",
     "roles": {
-      "text": { "light": "primary", "dark": "textOnDark" }
+      "text": { "light": ["textOnLight", "primary"], "dark": "textOnDark" }
     }
   }
 }

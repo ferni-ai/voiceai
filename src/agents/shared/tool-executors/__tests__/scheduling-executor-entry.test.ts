@@ -43,7 +43,7 @@ describe('the tool executors run only behind the signed-in chat route', () => {
   });
 
   it('the dispatcher is used by the chat API, and by the voice stream only for playMusic', () => {
-    const users = matching(/tool-dispatcher\.js['"]/).filter((f) => f !== 'agents/shared/tool-dispatcher.ts'); // prettier-ignore
+    const users = matching(/\/tool-dispatcher\.js['"]/).filter((f) => f !== 'agents/shared/tool-dispatcher.ts'); // prettier-ignore
     expect(users).toEqual(['agents/shared/sanitizer/streams/transform-stream.ts', 'api/chat-routes.ts']); // prettier-ignore
     const stream = read('agents/shared/sanitizer/streams/transform-stream.ts');
     const named = [...stream.matchAll(/executeTool\(\s*\{\s*name:\s*([^,]+),/g)].map((m) => m[1]);
@@ -60,9 +60,7 @@ describe('the tool executors run only behind the signed-in chat route', () => {
   it("a semantic tool's delegateTo: 'scheduling-executor' is still not routed anywhere", () => {
     const named = matching(/['"]scheduling-executor['"]/);
     expect(named).toEqual(['tools/semantic-router/tool-definitions/telephony.semantic.ts']);
-    // The one reader of delegateTo turns it into an error, never a dispatch
-    expect(matching(/\.delegateTo\b/)).toEqual(['tools/semantic-router/integration/transcript-integration.ts']); // prettier-ignore
-    const reader = read('tools/semantic-router/integration/transcript-integration.ts');
-    expect(reader).toMatch(/if \(result\.delegateTo && !result\.naturalResponse\) \{[\s\S]{0,400}?success: false/); // prettier-ignore
+    // Nothing reads delegateTo, so it can never become a dispatch
+    expect(matching(/\.delegateTo\b/)).toEqual([]);
   });
 });

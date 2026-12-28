@@ -228,7 +228,6 @@ describe('identification and on-behalf results log no names', () => {
       callType: 'personal',
       objective: PURPOSE,
       script: SCRIPT,
-      complianceScript: '',
       mustConfirm: [],
       mustNotDo: [],
       informationToGather: [],

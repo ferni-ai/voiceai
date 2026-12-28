@@ -34,7 +34,8 @@ import { CircuitOpenError, getCircuitBreaker } from '../utils/circuit-breaker.js
 import { getLogger } from '../utils/safe-logger.js';
 import { vertexText, type VertexTextModel } from './llm/vertex-text.js';
 import { claudeText, routesToClaude, type LLMTask } from './llm/claude-text.js';
-import { useVertexAI } from '../config/vertex-flag.js';
+import { useVertexAI, vertexProject } from '../config/vertex-flag.js';
+import { createGenAIVertexClient, genaiVertexOn } from '../config/genai-vertex-client.js';
 
 // Check if Vertex AI is explicitly enabled
 const USE_VERTEX_AI = useVertexAI();
@@ -101,17 +102,18 @@ async function getVertexAIClient(): Promise<VertexAIClient | null> {
 
 async function initializeVertexAIClient(): Promise<VertexAIClient | null> {
   try {
-    const { VertexAI } = await import('@google-cloud/vertexai');
-
-    // Use GCP project from environment (same as Firestore)
+    // VERTEX_PROJECT, else the GCP project from the environment (same as Firestore)
     const projectId =
-      process.env.GOOGLE_CLOUD_PROJECT ||
-      process.env.GCLOUD_PROJECT ||
-      process.env.GCP_PROJECT_ID ||
-      'johnb-2025';
+      vertexProject() || process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT_ID || 'johnb-2025';
     const options = vertexOptions(projectId, process.env.VERTEX_AI_LOCATION || undefined);
-    getLogger().info(options, 'Initializing Vertex AI client...');
-    vertexAIClient = new VertexAI(options) as unknown as VertexAIClient;
+    const genai = genaiVertexOn(); // GENAI_SDK_VERTEX: the same client on @google/genai
+    getLogger().info({ ...options, genai }, 'Initializing Vertex AI client...');
+    if (genai) {
+      vertexAIClient = await createGenAIVertexClient(projectId, options.location);
+    } else {
+      const { VertexAI } = await import('@google-cloud/vertexai');
+      vertexAIClient = new VertexAI(options) as unknown as VertexAIClient;
+    }
     getLogger().info('Vertex AI client initialized successfully (enterprise quotas)');
     return vertexAIClient;
   } catch (error) {
@@ -324,32 +326,39 @@ async function callOpenAI(prompt: string, options: LLMCallOptions = {}): Promise
 
     const { maxTokens = 500, temperature = 0.3, timeout = 5000 } = options;
 
-    const response = await Promise.race([
-      openAICircuitBreaker.execute(async () => {
-        return (
+    const response = await openAICircuitBreaker.execute(async () => {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeout);
+      try {
+        return await (
           client as {
             chat: {
               completions: {
-                create: (params: {
-                  model: string;
-                  messages: Array<{ role: string; content: string }>;
-                  max_tokens: number;
-                  temperature: number;
-                }) => Promise<{ choices: Array<{ message: { content: string } }> }>;
+                create: (
+                  params: {
+                    model: string;
+                    messages: Array<{ role: string; content: string }>;
+                    max_tokens: number;
+                    temperature: number;
+                  },
+                  requestOpts?: { signal?: AbortSignal }
+                ) => Promise<{ choices: Array<{ message: { content: string } }> }>;
               };
             };
           }
-        ).chat.completions.create({
-          model: getOpenAIFallbackModel(),
-          messages: [{ role: 'user', content: prompt }],
-          max_tokens: maxTokens,
-          temperature,
-        });
-      }),
-      new Promise<null>((resolve) => {
-        setTimeout(() => resolve(null), timeout);
-      }),
-    ]);
+        ).chat.completions.create(
+          {
+            model: getOpenAIFallbackModel(),
+            messages: [{ role: 'user', content: prompt }],
+            max_tokens: maxTokens,
+            temperature,
+          },
+          { signal: controller.signal }
+        );
+      } finally {
+        clearTimeout(timer);
+      }
+    });
 
     if (!response) return null;
     return response.choices[0]?.message?.content || null;

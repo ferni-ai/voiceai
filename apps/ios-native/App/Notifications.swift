@@ -103,10 +103,22 @@ struct NotificationAsk: View {
             }
         }
         .task(id: uid) {
-            asked = !(uid.map { CheckInAsk().shouldAsk(uid: $0) } ?? false)
             let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
-            undecided = !push.hasOptedIn(uid) && status != .denied
+            let show = Self.shouldShow(uid: uid, hasOptedIn: push.hasOptedIn(uid), authorizationStatus: status)
+            asked = !show
+            undecided = show
         }
+    }
+
+    /// Whether the post-call check-in ask should appear for `uid` (#2868 item 5).
+    static func shouldShow(
+        uid: String?,
+        checkInAsk: CheckInAsk = CheckInAsk(),
+        hasOptedIn: Bool,
+        authorizationStatus: UNAuthorizationStatus
+    ) -> Bool {
+        guard let uid, checkInAsk.shouldAsk(uid: uid) else { return false }
+        return !hasOptedIn && authorizationStatus != .denied
     }
 
     private func allow() async {

@@ -26,6 +26,7 @@ export interface OverlapSignal {
   readonly transcript: string;
   readonly agentSpokenText: string;
   readonly overlapDurationMs: number;
+  readonly onsetDurationMs?: number;
   readonly vadSpeechProb?: number;
   readonly snrDb?: number;
   readonly primarySpeakerScore?: number;
@@ -118,7 +119,11 @@ const OFF_AXIS_ANGLE_DEG = 45;
 const MIN_SNR_DB = 3;
 const MIN_VAD_SPEECH_PROB = 0.6;
 const ECHO_OVERLAP_RATIO = 0.75;
-const FAST_YIELD_TARGET_MS = 120;
+const FAST_YIELD_TARGET_MS = 115;
+const FAST_ONSET_MIN_MS = 80;
+const FAST_ONSET_MODEL_PROB = 0.78;
+const FAST_ONSET_VAD_PROB = 0.75;
+const FAST_ONSET_MIN_SNR_DB = 8;
 
 const round3 = (n: number): number => Math.round(n * 1000) / 1000;
 
@@ -150,21 +155,25 @@ function computeEchoRatio(tokens: readonly string[], agentSpokenText: string): n
   return shared / tokens.length;
 }
 
-function isSideTalkAudio(signal: OverlapSignal, trimmed: string): boolean {
-  if (signal.isSecondarySpeaker === true) return true;
-  if (
-    signal.primarySpeakerScore !== undefined &&
-    signal.primarySpeakerScore < PRIMARY_SPEAKER_MIN
-  ) {
-    return true;
-  }
+function isSideTalkAudio(
+  signal: OverlapSignal,
+  trimmed: string,
+  hasInterruptStarter: boolean
+): boolean {
+  if (SIDE_TALK_PATTERNS.some((re) => re.test(trimmed))) return true;
   if (
     signal.spatialAngleDeg !== undefined &&
     Math.abs(signal.spatialAngleDeg) > OFF_AXIS_ANGLE_DEG
   ) {
     return true;
   }
-  return SIDE_TALK_PATTERNS.some((re) => re.test(trimmed));
+  // v51: Never let a transient double-talk speaker-verifier dip override an explicit
+  // interrupt starter ("wait", "sorry", "hold") or a strong adaptive interrupt (prob >= 0.80).
+  if (hasInterruptStarter || (signal.modelInterruptProb ?? 0) >= 0.8) return false;
+  if (signal.isSecondarySpeaker === true) return true;
+  return (
+    signal.primarySpeakerScore !== undefined && signal.primarySpeakerScore < PRIMARY_SPEAKER_MIN
+  );
 }
 
 function decide(
@@ -176,13 +185,15 @@ function decide(
   echoRatio: number
 ): OverlapArbiterDecision {
   const isInterrupt = classification === 'genuine_interrupt';
+  const rawElapsed = signal.elapsedSinceOnsetMs ?? signal.onsetDurationMs ?? 80;
+  const elapsedForYield = Number.isFinite(rawElapsed) ? rawElapsed : 80;
   const decision: OverlapArbiterDecision = {
     classification,
     action: isInterrupt ? 'yield_floor' : 'hold_floor',
     shouldInterrupt: isInterrupt,
     confidence: round3(Math.min(1, Math.max(0, confidence))),
     targetYieldMs: isInterrupt
-      ? Math.min(FAST_YIELD_TARGET_MS, Math.max(0, signal.elapsedSinceOnsetMs ?? 80))
+      ? Math.min(FAST_YIELD_TARGET_MS, Math.max(0, Math.round(elapsedForYield)))
       : 0,
     reason,
   };
@@ -194,6 +205,12 @@ function decide(
       confidence: decision.confidence,
       targetYieldMs: decision.targetYieldMs,
       overlapDurationMs: signal.overlapDurationMs,
+      ...(signal.onsetDurationMs !== undefined && { onsetDurationMs: signal.onsetDurationMs }),
+      ...(signal.vadSpeechProb !== undefined && { vadSpeechProb: round3(signal.vadSpeechProb) }),
+      ...(signal.snrDb !== undefined && { snrDb: round3(signal.snrDb) }),
+      ...(signal.modelInterruptProb !== undefined && {
+        modelInterruptProb: round3(signal.modelInterruptProb),
+      }),
       wordCount,
       echoRatio: round3(echoRatio),
       reason: decision.reason,
@@ -210,13 +227,15 @@ export function fullDuplexOverlapArbiterOn(env: Env = process.env): boolean {
 
 /**
  * Classify concurrent caller audio into one of 4 overlap classes.
- * Holds the floor for backchannels, side-talk, and background noise; yields <150ms
+ * Holds the floor for backchannels, side-talk, and background noise; yields <120ms
  * on genuine primary-caller barge-in.
  */
 export function classifyOverlap(signal: OverlapSignal): OverlapArbiterDecision {
   const trimmed = signal.transcript.trim();
   const tokens = normalizeWords(trimmed);
   const echoRatio = computeEchoRatio(tokens, signal.agentSpokenText);
+  const rawOnset = signal.onsetDurationMs ?? signal.overlapDurationMs;
+  const effectiveOnsetMs = Number.isFinite(rawOnset) ? Math.max(0, rawOnset) : 0;
 
   if (NOISE_MARKER.test(trimmed)) {
     return decide('background_noise', 0.96, 'noise_marker', signal, 0, echoRatio);
@@ -227,7 +246,8 @@ export function classifyOverlap(signal: OverlapSignal): OverlapArbiterDecision {
   ) {
     return decide('background_noise', 0.92, 'low_vad_or_snr', signal, tokens.length, echoRatio);
   }
-  if (isSideTalkAudio(signal, trimmed)) {
+  const hasInterruptStarter = tokens.length > 0 && INTERRUPT_STARTERS.has(tokens[0] ?? '');
+  if (isSideTalkAudio(signal, trimmed, hasInterruptStarter)) {
     return decide('side_talk', 0.91, 'off_axis_or_room_aside', signal, tokens.length, echoRatio);
   }
   if (isPureBackchannel(tokens)) {
@@ -236,8 +256,6 @@ export function classifyOverlap(signal: OverlapSignal): OverlapArbiterDecision {
   if (echoRatio >= ECHO_OVERLAP_RATIO) {
     return decide('background_noise', 0.9, 'speakerphone_echo', signal, tokens.length, echoRatio);
   }
-
-  const hasInterruptStarter = tokens.length > 0 && INTERRUPT_STARTERS.has(tokens[0] ?? '');
   if (hasInterruptStarter) {
     return decide(
       'genuine_interrupt',
@@ -260,7 +278,9 @@ export function classifyOverlap(signal: OverlapSignal): OverlapArbiterDecision {
   }
   if (
     tokens.length === 1 &&
-    (signal.overlapDurationMs >= 450 || (signal.modelInterruptProb ?? 0) >= 0.72)
+    (effectiveOnsetMs >= 450 ||
+      (signal.modelInterruptProb ?? 0) >= 0.72 ||
+      ((signal.vadSpeechProb ?? 0) >= 0.85 && (signal.snrDb ?? 0) >= 12 && effectiveOnsetMs >= 100))
   ) {
     return decide(
       'genuine_interrupt',
@@ -273,13 +293,33 @@ export function classifyOverlap(signal: OverlapSignal): OverlapArbiterDecision {
   }
   if (
     tokens.length === 0 &&
-    signal.overlapDurationMs >= 950 &&
-    (signal.vadSpeechProb ?? 0.8) >= 0.7 &&
-    (signal.modelInterruptProb ?? 0.75) >= 0.65
+    signal.modelInterruptProb !== undefined &&
+    signal.modelInterruptProb >= FAST_ONSET_MODEL_PROB &&
+    (signal.vadSpeechProb ?? 0.85) >= FAST_ONSET_VAD_PROB &&
+    (signal.snrDb ?? 12) >= FAST_ONSET_MIN_SNR_DB &&
+    effectiveOnsetMs >= FAST_ONSET_MIN_MS
   ) {
-    return decide('genuine_interrupt', 0.8, 'sustained_primary_vad', signal, 0, echoRatio);
+    const conf = Math.min(0.95, 0.8 + (signal.modelInterruptProb - FAST_ONSET_MODEL_PROB) * 0.6);
+    return decide('genuine_interrupt', conf, 'high_confidence_acoustic_onset', signal, 0, echoRatio); // prettier-ignore
   }
-  if (tokens.length === 0 && signal.overlapDurationMs < 260) {
+  if (
+    tokens.length === 0 &&
+    effectiveOnsetMs >= 950 &&
+    (signal.vadSpeechProb ?? 0.8) >= 0.7 &&
+    (signal.modelInterruptProb ?? 0.75) >= 0.65 &&
+    (signal.snrDb ?? 10) >= 6
+  ) {
+    return decide('genuine_interrupt', 0.82, 'sustained_primary_vad', signal, 0, echoRatio);
+  }
+  if (
+    tokens.length === 0 &&
+    signal.modelInterruptProb !== undefined &&
+    signal.modelInterruptProb < 0.5
+  ) {
+    // prettier-ignore
+    return decide('backchannel', 0.86, 'low_model_interrupt_prob', signal, 0, echoRatio);
+  }
+  if (tokens.length === 0 && effectiveOnsetMs < 260) {
     return decide('background_noise', 0.88, 'short_unvoiced_impulse', signal, 0, echoRatio);
   }
   return decide('backchannel', 0.78, 'unconfirmed_brief_overlap', signal, tokens.length, echoRatio);

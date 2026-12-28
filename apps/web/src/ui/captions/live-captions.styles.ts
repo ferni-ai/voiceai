@@ -91,7 +91,7 @@ const CSS = `
   background: var(--persona-primary);
 }
 .ferni-caption-line[data-speaker='user'] .ferni-caption-line__name::before { background: var(--color-text-muted); }
-.engagement-triggers .ferni-captions-toggle--on { color: var(--persona-primary); border-color: var(--persona-primary); }
+.engagement-triggers .ferni-captions-toggle--on { color: var(--color-accent-text); border-color: var(--persona-primary); }
 /* In a call with captions on, the persona picker yields its row to them, and
    the page keeps room for two caption lines above the waveform (the region is
    fixed, so nothing else in the layout would leave a gap). The picker leaves

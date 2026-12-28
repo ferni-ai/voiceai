@@ -75,19 +75,38 @@ public final class CallRemembered {
         }
     }
 
-    /// Correct one to `value`. The corrected item, or nil if it couldn't be saved
-    /// (empty, too long, or the server said no).
-    public func correct(_ item: Item, to value: String) async -> Item? {
-        guard Self.validID(item.id), let clean = Self.cleaned(value) else { return nil }
+    /// Outcome of a "Not quite" correction (#2868 item 27).
+    public enum CorrectionResult: Equatable, Sendable {
+        /// Server updated the stored fact.
+        case updated(Item)
+        /// Server deliberately did not keep the replacement (e.g. looked like a secret/code)
+        /// and removed the wrong fact.
+        case removed
+        /// Request refused locally or failed on the wire.
+        case failed
+    }
+
+    /// Correct one to `value`, distinguishing an updated fact from a deliberate `not-kept` removal.
+    public func applyCorrection(_ item: Item, to value: String) async -> CorrectionResult {
+        guard Self.validID(item.id), let clean = Self.cleaned(value) else { return .failed }
         struct Body: Encodable, Sendable { let value: String }
-        struct Answer: Decodable { let fact: Item }
+        struct Answer: Decodable { let status: String?; let fact: Item? }
         do {
             let data = try await api.data("/api/memories/remembered/\(item.id)", method: "PATCH", json: Body(value: clean))
-            return try JSONDecoder().decode(Answer.self, from: data).fact
+            let answer = try JSONDecoder().decode(Answer.self, from: data)
+            if answer.status == "not-kept" { return .removed }
+            if let fact = answer.fact { return .updated(fact) }
+            return .failed
         } catch {
             log.error("Correction failed: \(String(describing: error), privacy: .public)")
-            return nil
+            return .failed
         }
+    }
+
+    /// Correct one to `value`. The corrected item, or nil if it wasn't kept or couldn't be saved.
+    public func correct(_ item: Item, to value: String) async -> Item? {
+        if case .updated(let fact) = await applyCorrection(item, to: value) { return fact }
+        return nil
     }
 
     /// The correction as the server will store it, or nil if it would refuse it.

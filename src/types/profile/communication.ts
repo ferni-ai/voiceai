@@ -9,15 +9,8 @@
 // TYPES
 // ============================================================================
 
-/**
- * Communication style learned from user interactions
- */
-export type CommunicationStyle = 'formal' | 'casual' | 'playful' | 'mixed';
-
-/**
- * User's preferred speaking pace
- */
-export type SpeakingPace = 'slow' | 'moderate' | 'fast';
+import type { CommunicationStyle, SpeakingPace } from './shared-core-types.js';
+export type { CommunicationStyle, SpeakingPace };
 
 /**
  * Verbosity preference

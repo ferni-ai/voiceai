@@ -27,7 +27,6 @@ export {
   wrapToolExecute,
   type EnhancedToolConfig,
   type ToolResult,
-  type ToolResultMetadata,
   // Types
   type WrapperOptions,
 } from './tool-wrapper.js';

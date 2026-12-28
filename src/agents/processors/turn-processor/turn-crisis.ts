@@ -54,6 +54,7 @@ import {
   resolveCrisisClassifierTimeoutMs,
   shadowPipelineGrade,
   trackAbuseRead,
+  withAbuseOnCall,
   withAbuseRead,
   withMinorAbuseRead,
 } from '../../../services/safety/index.js';
@@ -72,13 +73,12 @@ import {
 } from '../../../services/safety/crisis-lone-imminent.js';
 import {
   applyClassifierVerdict,
-  detectCrisis,
   guardFromDetection,
   type CrisisDetectionResult,
 } from '../../safety/crisis-guard.js';
 import { toGuardVoiceEmotion, type ProsodyEmotionLike } from '../../safety/crisis-shadow.js';
 import type { CrisisDetection } from '../types.js';
-import { noteCrisisTurnRead } from '../../../utils/crisis-memory-hold.js';
+import { markCrisisConfirmed, noteCrisisTurnRead } from '../../../utils/crisis-memory-hold.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'TurnCrisis' });
@@ -124,7 +124,9 @@ type Settled = { crisis: CrisisDetectionResult; soft: boolean; guidance?: string
 
 /**
  * CRISIS_CONFIRMED_CALL_RISK: a classifier-escalated turn, after the after-check read for a
- * later lone read on a call nothing confirmed (crisis-confirmed-risk.ts).
+ * later lone read on a call nothing confirmed (crisis-confirmed-risk.ts). A classifier crisis
+ * that stands, or steps down to crisis guidance, confirms the call, as the reply gate's stood
+ * escalation does (crisis-gate.ts): post-call memory stays held (crisis-memory-hold.ts).
  */
 async function afterCheckSettled(
   crisis: CrisisDetectionResult,
@@ -132,9 +134,11 @@ async function afterCheckSettled(
 ): Promise<Settled> {
   const read = { ...lone, source: 'pipeline' as const };
   const eased = crisis === lone.detection ? null : await afterCheckLoneRead(read);
-  if (!eased) return { crisis, soft: false };
-  if (eased.crisis) return { crisis: eased.crisis, soft: false };
-  return { crisis: lone.detection, soft: true, guidance: eased.guidance };
+  if (eased && !eased.crisis) {
+    return { crisis: lone.detection, soft: true, guidance: eased.guidance };
+  }
+  if (crisis !== lone.detection) markCrisisConfirmed(lone.call);
+  return { crisis: eased?.crisis ?? crisis, soft: false };
 }
 
 /**
@@ -184,7 +188,7 @@ export function startTurnCrisis(
     env: options.env, // CRISIS_MEANS_IN_HAND from this turn's env, not process.env
     ...(userData?.voiceCallerCheck === false ? { voiceCallerCheck: false } : {}),
   };
-  const found = detectCrisis(userText, voice, crisisOptions);
+  const found = withAbuseOnCall(options.sessionId || undefined, userText, voice, crisisOptions);
   // CRISIS_MEANS_IN_HAND (#2697): log the tier and form any means form would give; no read changes.
   noteMeansInHandShadow(options.sessionId, found, {
     text: userText,
@@ -387,13 +391,14 @@ export function hasCrisisSignal(crisis: CrisisDetectionResult): boolean {
 
 /** The turn result's crisis field. */
 export function crisisSummary(
-  crisis: CrisisDetectionResult,
+  crisis: CrisisDetectionResult & { callAbuseTold?: true },
   softCheck = false,
   softGuidance?: string
 ): CrisisDetection {
   return {
     ...(softCheck ? { softCheck } : {}),
     ...(softCheck && softGuidance ? { softGuidance } : {}),
+    ...(crisis.callAbuseTold ? { callAbuseTold: true as const } : {}), // no warm presence lines
     isCrisis: crisis.isCrisis,
     severity: crisis.severity,
     indicators: crisis.indicators,

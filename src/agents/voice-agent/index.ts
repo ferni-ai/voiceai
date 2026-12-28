@@ -64,25 +64,13 @@ export {
 } from './tool-tracking-handler.js';
 
 // Trust recording handler
-export {
-  recordTrustSystemsData,
-  type TrustRecordingContext,
-  type TurnResult,
-} from './trust-recording-handler.js';
+export { type TrustRecordingContext, type TurnResult } from './trust-recording-handler.js';
 
 // Slash command handler
-export {
-  handleSlashCommand,
-  type SlashCommandContext,
-  type SlashCommandResult,
-} from './slash-command-handler.js';
+export { type SlashCommandContext, type SlashCommandResult } from './slash-command-handler.js';
 
 // Celebration events handler
-export {
-  sendCelebrationEvents,
-  type CelebrationContext,
-  type CelebrationConfig,
-} from './celebration-events-handler.js';
+export { type CelebrationContext, type CelebrationConfig } from './celebration-events-handler.js';
 
 // Turn handler (main orchestrator)
 export {
@@ -178,18 +166,6 @@ export {
   type ActiveListeningContext,
   type ActiveListeningResult,
 } from './active-listening-handler.js';
-
-// Anticipation handler (Sesame-inspired + unified anticipation pipeline)
-export {
-  processSesameAnticipation,
-  signalNewTurn,
-  processUnifiedAnticipation,
-  processAnticipatoryTriggers,
-  recordAnticipatoryOutcomeFromTranscript,
-  type AnticipationContext,
-  type AnticipationResult,
-  type AnticipatoryTriggerContext,
-} from './anticipation-handler.js';
 
 // Interrupt handler (micro-interruptions + graceful interrupt sensing)
 export {

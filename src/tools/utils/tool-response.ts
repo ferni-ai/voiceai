@@ -24,6 +24,7 @@
  * ```
  */
 
+import { errorFields } from '../../utils/error-class.js';
 import { getLogger } from '../../utils/safe-logger.js';
 
 const log = getLogger();
@@ -156,7 +157,7 @@ export function success<T = unknown>(
 /**
  * Create a failed tool response
  *
- * @param error - Technical error message (for logging)
+ * @param error - Technical error message (for the model; the log gets its class only)
  * @param userMessage - User-friendly message for LLM to convey
  * @param options - Additional error options
  */
@@ -169,13 +170,16 @@ export function failure(
     suggestion?: string;
   }
 ): ToolResponseFailure {
-  log.warn({ error, userMessage }, 'Tool execution failed');
+  const errorCode = options?.errorCode || 'INTERNAL_ERROR';
+  // The error text and the spoken reply can both quote the caller (a contact name,
+  // an event title): the log gets the error code, never either text (#4949).
+  log.warn({ ...errorFields(error), errorCode }, 'Tool execution failed');
 
   return {
     success: false,
     summary: truncateSummary(userMessage),
     error,
-    errorCode: options?.errorCode || 'INTERNAL_ERROR',
+    errorCode,
     recoverable: options?.recoverable ?? true,
     suggestion: options?.suggestion,
     timestamp: new Date().toISOString(),

@@ -22,7 +22,20 @@
   },
   "appVersionName": "1.0.0",
   "appVersionCode": 1,
-  "shortcuts": [],
+  "shortcuts": [
+    {
+      "name": "Talk with Ferni",
+      "short_name": "Talk",
+      "url": "https://app.ferni.ai/",
+      "icon": "ic_shortcut_talk"
+    },
+    {
+      "name": "Daily check-in",
+      "short_name": "Check-in",
+      "url": "https://app.ferni.ai/?panel=engagement",
+      "icon": "ic_shortcut_rituals"
+    }
+  ],
   "generatorApp": "bubblewrap-cli",
   "webManifestUrl": "https://app.ferni.ai/manifest.json",
   "fallbackType": "customtabs",

@@ -467,7 +467,7 @@ function getInitials(name: string): string {
     .slice(0, 2);
 }
 
-function formatPhone(phone: string): string {
+function _formatPhone(phone: string): string {
   // Phone comes masked from API
   return phone;
 }
@@ -733,7 +733,7 @@ function handleClick(e: Event): void {
   }
 }
 
-async function handleAction(action: string, target: HTMLElement): Promise<void> {
+async function handleAction(action: string, _target: HTMLElement): Promise<void> {
   switch (action) {
     case 'add':
       currentView = 'add';
@@ -875,7 +875,7 @@ export async function show(options: FamilyIdentitiesCallbacks = {}): Promise<voi
     <div class="family-modal" role="dialog" aria-modal="true" aria-labelledby="family-modal-title">
       <div class="family-modal__header">
         <span class="family-modal__eyebrow">${t('familyIdentities.eyebrow')}</span>
-        <h2 class="family-modal__title" id="family-modal-title">${t('familyIdentities.familyTitle')}</h2>
+        <h2 class="family-modal__title" id="family-modal-title">${t('menu.items.familyCallers')}</h2>
         <p class="family-modal__subtitle">${t('familyIdentities.peopleSubtitle')}</p>
         <button class="family-modal__close" aria-label="${t('accessibility.close')}">
           ${ICONS.close}

@@ -166,7 +166,7 @@ export const COMMAND_PALETTE_CSS = `
 
   .command-palette__item--selected .command-palette__item-icon {
     background: var(--persona-primary);
-    color: var(--persona-text);
+    color: var(--persona-on-primary, var(--color-text-on-accent));
   }
 
   .command-palette__item-content {

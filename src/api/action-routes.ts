@@ -20,10 +20,128 @@ import {
   ACTION_TYPES,
   type ActionPreview,
 } from '../services/automation/trust-level-system.js';
+import { bridgeTrustLevelCheck, isUnifiedActionGateEnabled } from '../services/actions/index.js';
+import { getActionTracker } from '../services/action-tracker/index.js';
+import {
+  isFerniVaultTeeEnabled,
+  isSensitiveVaultWorkload,
+  routeVaultWorkload,
+} from '../security/confidential-tee/index.js';
 
 const log = createLogger({ module: 'ActionRoutes' });
 
 const ACTIONS_PREFIX = '/api/actions';
+
+function maybeGateActionCheck(
+  res: ServerResponse,
+  userId: string,
+  actionType: string,
+  preview: ActionPreview
+): boolean {
+  if (!isUnifiedActionGateEnabled()) return false;
+  const gateCheck = bridgeTrustLevelCheck({ userId, actionType, payload: { ...preview } });
+  if (!gateCheck.delegated || (!gateCheck.blocked && !gateCheck.requiresApproval)) return false;
+  sendJsonResponse(res, gateCheck.blocked ? 403 : 200, {
+    allowed: false,
+    requiresApproval: !gateCheck.blocked,
+    blocked: gateCheck.blocked,
+    reasonCode: gateCheck.reasonCode,
+    tier: gateCheck.tier,
+    actionId: gateCheck.actionId,
+    actionHash: gateCheck.actionHash,
+  });
+  return true;
+}
+
+async function maybeHandleVaultStatus(
+  res: ServerResponse,
+  route: string,
+  method: string
+): Promise<boolean> {
+  if (route !== '/vault-status' || method !== 'GET' || !isFerniVaultTeeEnabled()) return false;
+  const probe = await routeVaultWorkload({
+    workloadClass: 'private_sensitive',
+    payloadDigest: 'vault-readiness-probe',
+    standardHandler: async () => ({ ready: false }),
+  });
+  sendJsonResponse(res, probe.ok ? 200 : 503, {
+    success: probe.ok,
+    sensitive: isSensitiveVaultWorkload('private_sensitive'),
+    decision: probe.decision,
+    reasonCode: probe.reasonCode,
+    fallbackBlocked: probe.fallbackBlocked,
+    receipt: probe.receipt,
+  });
+  return true;
+}
+
+async function handleListActions(
+  req: IncomingMessage,
+  res: ServerResponse,
+  pathname: string,
+  userId: string
+): Promise<void> {
+  const parsedUrl = new URL(req.url || pathname, 'http://localhost');
+  const rawLimit = Number.parseInt(parsedUrl.searchParams.get('limit') || '50', 10);
+  const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(rawLimit, 1), 200) : 50;
+  const actions = await getActionTracker().getUserActions(userId, { limit });
+  sendJsonResponse(res, 200, { success: true, actions, count: actions.length });
+}
+
+function handleActionStream(req: IncomingMessage, res: ServerResponse, userId: string): void {
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache',
+    Connection: 'keep-alive',
+    'X-Accel-Buffering': 'no',
+  });
+  res.write(`event: connected\ndata: ${JSON.stringify({ connected: true })}\n\n`);
+
+  const unsubscribe = getActionTracker().onEvent((event) => {
+    if (event.userId !== userId) return;
+    const eventName =
+      event.type === 'action_created' ||
+      event.type === 'action_completed' ||
+      event.type === 'action_failed'
+        ? event.type
+        : 'action_updated';
+    const data = {
+      type: eventName,
+      action: event.action,
+      timestamp: event.timestamp.toISOString(),
+    };
+    res.write(`event: ${eventName}\ndata: ${JSON.stringify(data)}\n\n`);
+  });
+
+  const heartbeat = setInterval(() => {
+    res.write(': heartbeat\n\n');
+  }, 30_000);
+  heartbeat.unref?.();
+
+  req.on('close', () => {
+    clearInterval(heartbeat);
+    unsubscribe();
+  });
+}
+
+async function maybeHandleListOrStream(
+  req: IncomingMessage,
+  res: ServerResponse,
+  pathname: string,
+  route: string,
+  method: string,
+  userId: string
+): Promise<boolean> {
+  if ((route === '' || route === '/') && method === 'GET') {
+    await handleListActions(req, res, pathname, userId);
+    return true;
+  }
+  if (route === '/stream' && method === 'GET') {
+    handleActionStream(req, res, userId);
+    return true;
+  }
+  return false;
+}
 
 /**
  * Check if a pathname is an action route
@@ -65,6 +183,8 @@ export async function handleActionRoutes(
   const { userId } = auth;
 
   try {
+    if (await maybeHandleListOrStream(req, res, pathname, route, method, userId)) return true;
+
     // ========================================================================
     // GET /api/actions/pending
     // Get all pending actions for the user
@@ -174,6 +294,8 @@ export async function handleActionRoutes(
         return true;
       }
 
+      if (maybeGateActionCheck(res, userId, actionType, preview)) return true;
+
       const result = await checkActionPermission(userId, actionType, preview);
 
       log.info(
@@ -224,6 +346,8 @@ export async function handleActionRoutes(
       });
       return true;
     }
+
+    if (await maybeHandleVaultStatus(res, route, method)) return true;
 
     // Route not matched
     return false;

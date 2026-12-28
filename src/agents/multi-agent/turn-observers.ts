@@ -264,6 +264,9 @@ export async function installTurnListeners(
   const intent = (await import('../personas/internals-intent.js')).installInternalsIntent(input);
   const { installDualProcessCognition } = await import('../cognition/dual-process/runtime.js');
   const dualProcess = installDualProcessCognition(input);
+  const { installNonBlockingToolsAndBridge } =
+    await import('../cognition/dual-process/non-blocking-wiring.js');
+  installNonBlockingToolsAndBridge(input);
   if (!retrieval && !understanding && !intent && !dualProcess) return null;
   return {
     onTranscript(transcript, isFinal) {
@@ -305,6 +308,11 @@ export async function installDirectorNotes(input: DirectorNotesInput): Promise<v
   const sceneSpeakers = seesScene ? await speakerLog(session, cleanupFunctions) : null;
   // The deliberator reads the call at the same moment the director does.
   await installDeliberation(input, sceneSpeakers);
+  (await import('../cognition/whisper-bus/index.js')).installSilentWhisperBus({
+    session,
+    sessionId,
+    cleanupFunctions,
+  });
   const { directorNotesEnabled, Director, setDirector, linesFromChat } =
     await import('../personas/director-notes.js');
   const { toldThisCallEnabled } = await import('../personas/told-this-call.js');

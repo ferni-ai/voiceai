@@ -22,7 +22,8 @@ vi.mock('../../../utils/safe-logger.js', () => {
 });
 
 // Mock memory module
-vi.mock('../../../memory/index.js', () => ({
+vi.mock('../../../memory/index.js', async () => ({
+  ...(await vi.importActual<object>('../../../memory/dynamic/entity-docs.js')), // the real entity reader
   checkMemoryHealthAlerts: vi.fn().mockResolvedValue([]),
   collectMemoryMetrics: vi.fn().mockResolvedValue({
     storage: { totalDocuments: 0, totalSizeBytes: 0 },

@@ -1,7 +1,8 @@
 # Ferni Pub/Sub worker and outreach worker images.
 #
-# Every PR, and every push to main, that touches an input of the worker images builds both
-# (no push, no credentials), so a Dockerfile can't silently rot again. Both
+# Every push to main that touches an input of the worker images builds both (no
+# push, no credentials), so a Dockerfile can't silently rot again. A PR builds them
+# when it changes a recipe or dependency input (not on source-only changes). Both
 # were npm-based against a pnpm workspace and could never build; this workflow
 # also targeted a GCP project ("ferni-prod") that doesn't exist, and failed
 # every run from 2026-01-10 to 2026-10-03.
@@ -15,11 +16,11 @@ name: Deploy Pub/Sub Worker
 on:
   pull_request:
     paths:
-      # Every input of both images (worker-build-paths.test.ts checks each COPY).
-      # Both copy all of src/, and the entries import ~2,700 src files across 20
-      # of src's top-level dirs, so a narrower src list would miss real breakage.
-      - 'src/**'
-      - 'design-system/**'
+      # The image recipes and dependency inputs only. A change to the source trees
+      # (src/**, design-system/**) builds on its push to main instead: building
+      # both images for every source PR cost ~1,270 runner-minutes a day, and a
+      # break shows on main's next build. worker-build-paths.test.ts checks this
+      # list is the push list minus those two trees.
       - 'tsconfig.json'
       - 'package.json'
       - 'pnpm-lock.yaml'
@@ -34,7 +35,9 @@ on:
       - '.github/workflows/deploy-worker.yml'
   push:
     branches: [main]
-    # Same list as pull_request (worker-build-paths.test.ts keeps them equal).
+    # Every input of both images (worker-build-paths.test.ts checks each COPY).
+    # Both copy all of src/, and the entries import ~2,700 src files across 20
+    # of src's top-level dirs, so a narrower src list would miss real breakage.
     paths:
       - 'src/**'
       - 'design-system/**'
@@ -63,7 +66,8 @@ env:
   PROJECT_ID: johnb-2025
   REGION: us-central1
   SERVICE_NAME: ferni-worker
-  IMAGE: gcr.io/johnb-2025/ferni-worker
+  REGISTRY: us-docker.pkg.dev
+  IMAGE: us-docker.pkg.dev/johnb-2025/gcr.io/ferni-worker
 
 jobs:
   build:
@@ -106,18 +110,20 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v7
 
-      # The same key every other production deploy uses (deploy-production.yml).
+      # Workload Identity Federation (matches deploy-production.yml).
       - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
-          credentials_json: ${{ secrets.GCP_SA_KEY }}
+          workload_identity_provider: projects/1031920444452/locations/global/workloadIdentityPools/github-pool/providers/ferni-voiceai-deploy
+          service_account: github-actions-deploy@johnb-2025.iam.gserviceaccount.com
       - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
 
       - name: Build and push
         run: |
-          gcloud auth configure-docker gcr.io --quiet
+          gcloud auth configure-docker ${{ env.REGISTRY }} --quiet
           docker build -f Dockerfile.worker -t ${{ env.IMAGE }}:${{ github.sha }} .
           docker push ${{ env.IMAGE }}:${{ github.sha }}
 

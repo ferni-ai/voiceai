@@ -58,13 +58,20 @@ interface ReplyLedgerEntry {
   tokens: AlignedWordToken[];
   cursor: number;
   playbackMs: number;
+  pinnedBoundaryMs?: number;
 }
 
-interface DeliveredBoundaryLedger {
+export interface DeliveredBoundaryLedger {
   beginReply(replyId: string, fullText: string, sessionId?: string): void;
   appendText(replyId: string, chunk: string, sessionId?: string): void;
   recordWordTimings(replyId: string, timings: readonly WordTimingEntry[]): void;
   advancePlayback(replyId: string, emittedMs: number): void;
+  emittedPlaybackMs: (replyId: string) => number | undefined;
+  pinnedBoundaryMs: (replyId: string) => number | undefined;
+  recordInterruptBoundary(
+    replyId: string,
+    playbackMs?: number
+  ): DeliveredTruncationResult | undefined;
   truncateAtPlayback(replyId: string, playbackMs?: number): DeliveredTruncationResult | undefined;
   latestReplyId(): string | undefined;
 }
@@ -209,6 +216,7 @@ export function createDeliveredBoundaryLedger(): DeliveredBoundaryLedger {
       entry.tokens = [];
       entry.cursor = 0;
       entry.playbackMs = 0;
+      entry.pinnedBoundaryMs = undefined;
       lastReplyId = replyId;
     },
 
@@ -259,10 +267,31 @@ export function createDeliveredBoundaryLedger(): DeliveredBoundaryLedger {
       }
     },
 
+    emittedPlaybackMs: (replyId) => replies.get(replyId)?.playbackMs,
+
+    pinnedBoundaryMs: (replyId) => replies.get(replyId)?.pinnedBoundaryMs,
+
+    recordInterruptBoundary(replyId, playbackMs) {
+      const entry = replies.get(replyId);
+      if (!entry) return undefined;
+      if (entry.pinnedBoundaryMs !== undefined) {
+        return computeTruncation(entry, entry.pinnedBoundaryMs);
+      }
+      const cutMs = Math.max(
+        0,
+        Math.round(
+          playbackMs !== undefined && Number.isFinite(playbackMs) ? playbackMs : entry.playbackMs
+        )
+      );
+      entry.pinnedBoundaryMs = cutMs;
+      return computeTruncation(entry, cutMs);
+    },
+
     truncateAtPlayback(replyId, playbackMs) {
       const entry = replies.get(replyId);
       if (!entry) return undefined;
-      return computeTruncation(entry, Math.max(0, Math.round(playbackMs ?? entry.playbackMs)));
+      const targetMs = playbackMs ?? entry.pinnedBoundaryMs ?? entry.playbackMs;
+      return computeTruncation(entry, Math.max(0, Math.round(targetMs)));
     },
 
     latestReplyId: () => lastReplyId,

@@ -1,0 +1,35 @@
+{
+  "name": "Ferni VoiceAI (Offline Digital Twin + Local Emulators)",
+  "image": "mcr.microsoft.com/devcontainers/typescript-node:1-22-bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/java:1": { "version": "21", "jdkDistro": "tem" },
+    "ghcr.io/devcontainers/features/rust:1": { "version": "stable", "profile": "default" },
+    "ghcr.io/devcontainers/features/github-cli:1": { "version": "latest" }
+  },
+  "containerEnv": {
+    "NODE_ENV": "development",
+    "NODE_OPTIONS": "--max-old-space-size=8192",
+    "FIRESTORE_EMULATOR_HOST": "127.0.0.1:8080",
+    "FIREBASE_AUTH_EMULATOR_HOST": "127.0.0.1:9099",
+    "GCLOUD_PROJECT": "demo-ferni-local",
+    "VOICE_AGENT_HEALTH_PORT": "8081",
+    "FERNI_OFFLINE_TWIN": "1",
+    "CARGO_TARGET_DIR": "/home/node/.cache/ferni-native/target"
+  },
+  "forwardPorts": [3002, 5173, 8080, 8081, 9099],
+  "portsAttributes": {
+    "3002": { "label": "Ferni API Server" },
+    "5173": { "label": "Ferni Web App" },
+    "8080": { "label": "Firestore Emulator" },
+    "8081": { "label": "Voice Agent Health (avoids 8080 collision)" },
+    "9099": { "label": "Firebase Auth Emulator" }
+  },
+  "postCreateCommand": "bash .devcontainer/post-create.sh",
+  "remoteUser": "node",
+  "customizations": {
+    "vscode": {
+      "settings": { "editor.formatOnSave": true, "typescript.tsdk": "node_modules/typescript/lib" },
+      "extensions": ["dbaeumer.vscode-eslint", "esbenp.prettier-vscode", "rust-lang.rust-analyzer", "vitest.explorer"]
+    }
+  }
+}

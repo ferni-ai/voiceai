@@ -8,9 +8,9 @@
  * the page on paper. The built site has no API, so the specs answer it here
  * and pin the clock to NIGHT (they run in UTC).
  *
- * The script reads the content from POST /api/landing/optimize (its
- * timeContent field) and also defines a GET of /api/landing/time-content, so
- * both are answered. Only visualMode is sent: the copy stays as built.
+ * After cookie consent the script reads the content from POST
+ * /api/landing/optimize (its timeContent field); before it, from the id-free
+ * GET /api/landing/time-content. Both are answered. Only visualMode is sent: the copy stays as built.
  */
 
 import type { BrowserContext, Page } from '@playwright/test';
@@ -30,7 +30,7 @@ declare global {
 }
 
 /**
- * Runs in the page. Once the optimize answer has been parsed, one task later
+ * Runs in the page. Once the optimize or time-content answer has been parsed, one task later
  * (after every promise callback, the script's included) it sets
  * window.ferniNightAnswered. A message channel task, because the specs'
  * paused clock holds back setTimeout.
@@ -39,7 +39,7 @@ function flagAnswer(): void {
   const json = Response.prototype.json;
   Response.prototype.json = async function (this: Response) {
     const body: unknown = await json.call(this);
-    if (this.url.endsWith('/api/landing/optimize')) {
+    if (/\/api\/landing\/(optimize|time-content)$/.test(this.url)) {
       const channel = new MessageChannel();
       channel.port1.onmessage = () => {
         window.ferniNightAnswered = true;

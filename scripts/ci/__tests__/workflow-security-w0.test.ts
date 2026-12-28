@@ -234,7 +234,11 @@ describe('Wave 0 workflow security hardening', () => {
       const cleanupJob = doc.jobs?.cleanup;
       expect(cleanupJob).toBeDefined();
       expect(cleanupJob?.['timeout-minutes']).toBeGreaterThan(0);
-      expect(cleanupJob?.permissions).toEqual({ contents: 'read', deployments: 'write' });
+      expect(cleanupJob?.permissions).toEqual({
+        contents: 'read',
+        deployments: 'write',
+        'id-token': 'write',
+      });
     });
 
     it('deletes the PR staging-* GitHub Environment idempotently (handling 404) without shell injection', () => {

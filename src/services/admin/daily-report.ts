@@ -47,7 +47,7 @@ export interface CallerRecord {
   timestamp: Date;
 }
 
-export interface PersonaUsage {
+interface PersonaUsage {
   personaId: string;
   personaName: string;
   sessions: number;

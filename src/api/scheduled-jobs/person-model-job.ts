@@ -40,7 +40,7 @@ const RUN_BUDGET_MS = 120_000;
 
 type Gate =
   'flag-off' | 'not-member' | 'minor-care' | 'no-record' | 'no-calls' | 'forgotten-unreadable';
-type SkipReason = Gate | 'unchanged' | 'erased' | 'deferred' | 'timeout' | 'error';
+type SkipReason = Gate | 'unchanged' | 'erased' | 'stale' | 'deferred' | 'timeout' | 'error';
 
 interface UserOutcome {
   user: string;
@@ -59,7 +59,7 @@ interface PersonModelJobResult {
   users: UserOutcome[];
 }
 
-type Saved = 'written' | 'unchanged' | 'erased';
+type Saved = 'written' | 'unchanged' | 'erased' | 'stale';
 
 export interface PersonModelJobDeps {
   /** Who has PERSON_MODEL on through their own cohort flags (usersWithFlag). */
@@ -168,7 +168,10 @@ export async function runPersonModelJob(
         out = await withTimeout(work, opts.perUserTimeoutMs ?? PER_USER_TIMEOUT_MS);
       } catch (error) {
         late = error instanceof TimeoutError;
-        if (!late) log.warn({ userId: short(uid), error: String(error) }, 'Person model not built');
+        if (!late) {
+          const errorName = error instanceof Error ? error.name : 'unknown';
+          log.warn({ userId: short(uid), errorName }, 'Person model not built');
+        }
         out = { outcome: 'skipped', reason: late ? 'timeout' : 'error' };
       }
     }
@@ -211,7 +214,8 @@ export async function handlePersonModel(
     logJobRun(log, 'PERSON_MODEL', { considered: candidates, eligible: built, sent: written, skippedBy: skipped }, { dryRun }); // prettier-ignore
     sendJson(res, 200, { success: true, job: 'person-model', ...result });
   } catch (error) {
-    log.error({ error: String(error) }, 'Person model run failed');
-    sendJson(res, 500, { success: false, job: 'person-model', error: String(error) });
+    const errorName = error instanceof Error ? error.name : 'unknown';
+    log.error({ errorName }, 'Person model run failed');
+    sendJson(res, 500, { success: false, job: 'person-model', error: errorName });
   }
 }

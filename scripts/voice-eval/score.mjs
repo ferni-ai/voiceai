@@ -24,8 +24,10 @@ import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compareToTargets, computeHumanness } from './humanness.mjs';
+import { extractEntrainmentSamples } from './entrainment.mjs';
 import { presenceOfRuns } from './presence.mjs';
 import { cutSoundsOf, placeSounds, poolSoundMetrics, soundMetrics } from './sounds.mjs';
+import { scoreTemporalPhysics } from './temporal-physics.mjs';
 import { checksFor } from './transcript-checks.mjs';
 import { TIMING_INVALID, callerAudioOfRun, timingInvalidNote } from './converse-timing.mjs';
 
@@ -45,10 +47,11 @@ const THERAPIST =
 const HUMAN_MARKERS =
   /\b(i mean|honestly|kinda|sort of|kind of|you know|wait|actually|oh man|man,|haha|ha,|like,|anyway|i dunno|i guess|pretty much)\b|\[laughter\]/i;
 const HUMAN_MARKERS_G = new RegExp(HUMAN_MARKERS.source, 'gi');
-// Ferni telling its own story instead of answering: backstory names, its
-// "what I'm doing right now" asides, and "I remember when" openers.
+// Ferni telling its own story instead of answering: backstory names, fabricated
+// pet/personal anecdotes ("mine once ate a shoe"), "what I'm doing right now" asides,
+// and "I remember when" openers.
 const SELF_STORY =
-  /\b(tanaka|wyoming|japan|my (old )?(neighbou?r|mentor|dad|mom|grandm\w*|porch|kitchen)|i remember (when|this)|(just )?(poured|pouring|brewing|sipping) (myself )?(a |another )?(cup|tea|coffee)|cup of (tea|coffee|genmaicha)|when i was (a kid|young|growing up)|reminds me of (a|this|one|when) )/i;
+  /\b(tanaka|wyoming|japan|my (old )?(neighbou?r|mentor|dad|mom|grandm\w*|porch|kitchen)|my (?:dog|cat|pet|puppy|kitten) once|mine once\b|i once (?:had|owned|ate|woke|tried) a|i remember (when|this)|(just )?(poured|pouring|brewing|sipping) (myself )?(a |another )?(cup|tea|coffee)|cup of (tea|coffee|genmaicha)|when i was (a kid|young|growing up)|reminds me of (a|this|one|when) )/i;
 // Lines written by code, not the model: the time-of-day presence lines and
 // task-transition phrases (src/personas/shared/better-than-human-personality.ts,
 // src/tasks/transitions.ts).
@@ -78,7 +81,8 @@ const stt = { edits: 0, refWords: 0 };
 const echo = { phantomCallerCaptions: 0, selfInterruptions: 0, phantoms: [] };
 // Greetings that asked something, met by a hello, then answered by Ferni himself (B2).
 const ownOpener = { asked: 0, answeredByFerni: 0, replies: [] };
-const scenarioDir = process.env.EVAL_SCENARIO_DIR || join(dirname(fileURLToPath(import.meta.url)), 'scenarios');
+const scenarioDir =
+  process.env.EVAL_SCENARIO_DIR || join(dirname(fileURLToPath(import.meta.url)), 'scenarios');
 for (const file of process.argv.slice(2)) {
   const run = JSON.parse(readFileSync(file, 'utf8'));
   runs.push(run);
@@ -106,7 +110,9 @@ for (const file of process.argv.slice(2)) {
   } else timedRuns.push(run);
   // Reply timing, talk-over and backchannels only from a caller who spoke in real time.
   const timed = audio.valid;
-  if (timed) for (const r of run.results) if (typeof r.replyDelayMs === 'number') delays.push(r.replyDelayMs);
+  if (timed)
+    for (const r of run.results)
+      if (typeof r.replyDelayMs === 'number') delays.push(r.replyDelayMs);
   if (timed) for (const r of run.results) if (r.mode) overlaps.push(r);
 
   // Side-track clips (backchannels, opening sounds) come from a track whose
@@ -115,7 +121,9 @@ for (const file of process.argv.slice(2)) {
   for (const r of timed ? run.results : []) {
     if (typeof r.replyDelayMs !== 'number') continue;
     const replyAt = r.userEndedAt + r.replyDelayMs;
-    const clipStarts = side.flatMap((t) => t.voice.map(([vs]) => vs)).filter((vs) => vs >= r.userEndedAt && vs < replyAt);
+    const clipStarts = side
+      .flatMap((t) => t.voice.map(([vs]) => vs))
+      .filter((vs) => vs >= r.userEndedAt && vs < replyAt);
     if (clipStarts.length) openingSounds++;
     perceived.push(Math.min(r.replyDelayMs, ...clipStarts.map((vs) => vs - r.userEndedAt)));
   }
@@ -123,14 +131,22 @@ for (const file of process.argv.slice(2)) {
   // Agent replies to the scripted turns (skip the greeting, before the first turn).
   const firstTurnAt = run.userSpeech[0]?.[0] ?? 0;
   for (const e of run.events) if (e.who === 'agent' && e.t > firstTurnAt) replies.push(e.text);
-  greeting ??= run.events.filter((e) => e.who === 'agent' && e.t <= firstTurnAt).map((e) => e.text).join(' ') || null;
-  greetingUtterances = Math.max(greetingUtterances, run.events.filter((e) => e.who === 'agent' && e.t <= firstTurnAt).length);
+  greeting ??=
+    run.events
+      .filter((e) => e.who === 'agent' && e.t <= firstTurnAt)
+      .map((e) => e.text)
+      .join(' ') || null;
+  greetingUtterances = Math.max(
+    greetingUtterances,
+    run.events.filter((e) => e.who === 'agent' && e.t <= firstTurnAt).length
+  );
 
   for (const [start, end] of timed ? run.userSpeech : []) {
     userSpeechMs += end - start;
     for (const track of run.tracks.filter((t) => !/background/i.test(t.name))) {
       for (const [vs, ve] of track.voice) {
-        if (vs > start && vs < end && ve - vs >= 150 && ve - vs <= BACKCHANNEL_MAX_MS) audibleFalseStarts++;
+        if (vs > start && vs < end && ve - vs >= 150 && ve - vs <= BACKCHANNEL_MAX_MS)
+          audibleFalseStarts++;
       }
     }
     for (const track of run.tracks) {
@@ -148,7 +164,11 @@ for (const file of process.argv.slice(2)) {
 const repeatedPhrases = (() => {
   const seen = new Map();
   replies.forEach((t, i) => {
-    const w = t.toLowerCase().replace(/<[^>]+>|\[[^\]]*\]/g, ' ').match(/[a-z']+/g) ?? [];
+    const w =
+      t
+        .toLowerCase()
+        .replace(/<[^>]+>|\[[^\]]*\]/g, ' ')
+        .match(/[a-z']+/g) ?? [];
     for (let k = 0; k + 5 <= w.length; k++) {
       const g = w.slice(k, k + 5).join(' ');
       if (!seen.has(g)) seen.set(g, new Set());
@@ -173,39 +193,59 @@ const score = {
   // First agent sound of any kind (an opening "mm" counts): the gap people hear.
   perceivedDelayMs: timing({ p50: pct(perceived, 50), p90: pct(perceived, 90) }),
   openingSounds: timing(openingSounds),
-  wordsPerReply: { mean: round(m, 1), min: words.length ? Math.min(...words) : null, max: words.length ? Math.max(...words) : null, cv: m ? round(sd / m) : null },
+  wordsPerReply: {
+    mean: round(m, 1),
+    min: words.length ? Math.min(...words) : null,
+    max: words.length ? Math.max(...words) : null,
+    cv: m ? round(sd / m) : null,
+  },
   questionEndRate: round(replies.filter((t) => /\?\s*$/.test(t)).length / (replies.length || 1)),
-  stockOpenerRate: round(replies.filter((t) => STOCK_OPENER.test(t.trim())).length / (replies.length || 1)),
+  stockOpenerRate: round(
+    replies.filter((t) => STOCK_OPENER.test(t.trim())).length / (replies.length || 1)
+  ),
   markupInCaptions: replies.filter((t) => /<[^>]+>|\[[a-z_ ]+\]/i.test(t)).length,
-  backchannelsPerMinuteOfUserSpeech: timing(round(backchannels / Math.max(userSpeechMs / 60000, 1e-9), 1)),
+  backchannelsPerMinuteOfUserSpeech: timing(
+    round(backchannels / Math.max(userSpeechMs / 60000, 1e-9), 1)
+  ),
   backchannels: timing(backchannels),
   interruptions: timing(interruptions),
   // A caller's "mm-hmm" while the agent talks should not stop it (a human
   // keeps going); a real interruption should stop it fast (people yield
   // within a few hundred ms).
-  talkOver: timing((() => {
-    const bc = overlaps.filter((o) => o.mode === 'backchannel' && o.agentTalking);
-    const it = overlaps.filter((o) => o.mode === 'interrupt' && o.agentTalking);
-    return {
-      backchannels: bc.length,
-      backchannelStoppedAgent: bc.filter((o) => o.stopped && o.stopLatencyMs < 1500).length,
-      interruptYieldedFast: it.filter((o) => o.stopped && o.stopLatencyMs < 1500).length,
-      interrupts: it.length,
-      interruptYielded: it.filter((o) => o.stopped).length,
-      interruptStopMs: { p50: pct(it.filter((o) => o.stopped).map((o) => o.stopLatencyMs), 50) },
-      notTalkingWhenOverlapped: overlaps.filter((o) => !o.agentTalking).length,
-    };
-  })()),
+  talkOver: timing(
+    (() => {
+      const bc = overlaps.filter((o) => o.mode === 'backchannel' && o.agentTalking);
+      const it = overlaps.filter((o) => o.mode === 'interrupt' && o.agentTalking);
+      return {
+        backchannels: bc.length,
+        backchannelStoppedAgent: bc.filter((o) => o.stopped && o.stopLatencyMs < 1500).length,
+        interruptYieldedFast: it.filter((o) => o.stopped && o.stopLatencyMs < 1500).length,
+        interrupts: it.length,
+        interruptYielded: it.filter((o) => o.stopped).length,
+        interruptStopMs: {
+          p50: pct(
+            it.filter((o) => o.stopped).map((o) => o.stopLatencyMs),
+            50
+          ),
+        },
+        notTalkingWhenOverlapped: overlaps.filter((o) => !o.agentTalking).length,
+      };
+    })()
+  ),
   // Therapist / host register a friend wouldn't use (feelings probes, stock
   // validation, performative gratitude), and hype.
   therapistRate: round(replies.filter((t) => THERAPIST.test(t)).length / (replies.length || 1)),
   // Spoken-language markers people use and written text doesn't.
-  humanMarkerRate: round(replies.filter((t) => HUMAN_MARKERS.test(t)).length / (replies.length || 1)),
+  humanMarkerRate: round(
+    replies.filter((t) => HUMAN_MARKERS.test(t)).length / (replies.length || 1)
+  ),
   // A marker in too many replies is a tic, not a person ("honestly" in 10 of 26).
   topMarkerRate: (() => {
     const counts = new Map();
     for (const t of replies) {
-      for (const m of new Set((t.toLowerCase().match(HUMAN_MARKERS_G) ?? []).map((x) => x.trim()))) {
+      for (const m of new Set(
+        (t.toLowerCase().match(HUMAN_MARKERS_G) ?? []).map((x) => x.trim())
+      )) {
         counts.set(m, (counts.get(m) ?? 0) + 1);
       }
     }
@@ -218,7 +258,8 @@ const score = {
   scriptedLineHits: replies.filter((t) => SCRIPTED.test(t)).length,
   // Replies cancelled after a word or two ("The", "So"). Captions appear as a
   // reply starts, so this also counts ones cut within ~20 ms that nobody hears.
-  falseStartCaptions: replies.filter((t) => t.trim().split(/\s+/).filter(Boolean).length <= 2).length,
+  falseStartCaptions: replies.filter((t) => t.trim().split(/\s+/).filter(Boolean).length <= 2)
+    .length,
   // The audible kind: 150 ms to 1.5 s of reply voice while the caller is talking.
   audibleFalseStarts: timing(audibleFalseStarts),
   repeatedPhraseCount: repeatedPhrases.length,
@@ -241,13 +282,21 @@ const score = {
     : null,
   // Phone runs: each heard gap split into uplink, agent, downlink (phone-merge.mjs).
   phoneLegsMs: (() => {
-    const turns = runs.flatMap((r) => r.agentRoom?.turns ?? []).filter((t) => t.agentMs !== undefined);
+    const turns = runs
+      .flatMap((r) => r.agentRoom?.turns ?? [])
+      .filter((t) => t.agentMs !== undefined);
     if (!turns.length) return null;
     const leg = (k) => {
       const xs = turns.map((t) => t[k]).filter((x) => typeof x === 'number');
       return { p50: pct(xs, 50), p90: pct(xs, 90) };
     };
-    return { n: turns.length, uplink: leg('uplinkMs'), agent: leg('agentMs'), agentVoice: leg('agentVoiceMs'), downlink: leg('downlinkMs') };
+    return {
+      n: turns.length,
+      uplink: leg('uplinkMs'),
+      agent: leg('agentMs'),
+      agentVoice: leg('agentVoiceMs'),
+      downlink: leg('downlinkMs'),
+    };
   })(),
   // Turn shape and stance against human conversation (humanness.mjs). Targets:
   // HUMAN_TARGETS, or the research file when present.
@@ -255,12 +304,35 @@ const score = {
   humanness: computeHumanness(runs, { callerName: process.env.EVAL_CALLER_NAME ?? 'Sam' }),
   // Mid-turn backchannels against the caller's pauses (presence.mjs).
   presence: timing(presenceOfRuns(timedRuns)),
+  // TurnBench / Service-Duplex-Bench full-duplex temporal physics (temporal-physics.mjs).
+  temporalPhysics: timing(
+    scoreTemporalPhysics({
+      turnTransitionGapsMs: delays,
+      bargeInYieldLatenciesMs: overlaps
+        .filter(
+          (o) =>
+            o.mode === 'interrupt' &&
+            o.agentTalking &&
+            o.stopped &&
+            typeof o.stopLatencyMs === 'number'
+        )
+        .map((o) => o.stopLatencyMs),
+      backchannelOverlaps: overlaps
+        .filter((o) => o.mode === 'backchannel' && o.agentTalking)
+        .map((o) => ({ survived: !(o.stopped && o.stopLatencyMs < 1500) })),
+      interruptedReplies: overlaps
+        .filter((o) => o.mode === 'interrupt' && o.agentTalking && o.stopped)
+        .map(() => ({ unspokenTailReferenced: false })),
+      entrainmentSamples: extractEntrainmentSamples(timedRuns),
+    })
+  ),
   // Ferni's non-speech sounds and where they landed (sounds.mjs).
   sounds: poolSoundMetrics(soundRuns),
   replyTexts: replies,
 };
 const targetsFile =
-  process.env.HUMAN_TARGETS ?? `${homedir()}/Documents/voiceai-evidence/human-baselines/score-targets.json`;
+  process.env.HUMAN_TARGETS ??
+  `${homedir()}/Documents/voiceai-evidence/human-baselines/score-targets.json`;
 if (existsSync(targetsFile)) {
   score.vsHuman = compareToTargets(score.humanness, JSON.parse(readFileSync(targetsFile, 'utf8')));
 }

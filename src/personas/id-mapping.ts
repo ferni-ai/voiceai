@@ -74,26 +74,26 @@ export enum AgentRole {
 // ============================================================================
 
 /** Canonical persona IDs - the ONLY format that should be used */
-export type PersonaId =
+type MappedPersonaId =
   | 'ferni'
   | 'alex-chen'
   | 'maya-santos'
   | 'jordan-taylor'
   | 'peter-john'
   | 'nayan-patel';
-
+export type { MappedPersonaId as PersonaId };
 /** Input type for functions - accepts both AgentRole and string aliases */
 export type AgentIdInput = AgentRole | string;
 
 /** Agent ID type (alias for PersonaId) - widely used throughout codebase */
-export type AgentId = PersonaId;
+export type AgentId = MappedPersonaId;
 
 // ============================================================================
 // PERSONA METADATA
 // ============================================================================
 
 export interface PersonaMetadata {
-  id: PersonaId;
+  id: MappedPersonaId;
   agentRole: AgentRole;
   displayName: string;
   shortName: string;
@@ -111,7 +111,7 @@ export interface PersonaMetadata {
  * Maps AgentRole enum values to the current persona ID for that role.
  * This is the ONLY place to change when swapping a persona for a role.
  */
-export const ROLE_TO_PERSONA: Record<AgentRole, PersonaId> = {
+export const ROLE_TO_PERSONA: Record<AgentRole, MappedPersonaId> = {
   [AgentRole.COACH]: 'ferni',
   [AgentRole.COMMUNICATOR]: 'alex-chen',
   [AgentRole.HABITS]: 'maya-santos',
@@ -128,7 +128,7 @@ export const ROLE_TO_PERSONA: Record<AgentRole, PersonaId> = {
  * resolveAgentId('jordan')          // => 'jordan-taylor'
  * resolveAgentId('jordan-taylor')   // => 'jordan-taylor'
  */
-export function resolveAgentId(input: AgentIdInput): PersonaId {
+export function resolveAgentId(input: AgentIdInput): MappedPersonaId {
   // If it's an AgentRole enum value, look up the persona
   if (Object.values(AgentRole).includes(input as AgentRole)) {
     return ROLE_TO_PERSONA[input as AgentRole];
@@ -152,7 +152,7 @@ export function getAgentRoleForPersona(id: string): AgentRole {
 }
 
 /** Complete persona registry with all ID mappings */
-export const PERSONA_REGISTRY: Record<PersonaId, PersonaMetadata> = {
+export const PERSONA_REGISTRY: Record<MappedPersonaId, PersonaMetadata> = {
   ferni: {
     id: 'ferni',
     agentRole: AgentRole.COACH,
@@ -245,14 +245,14 @@ export const PERSONA_REGISTRY: Record<PersonaId, PersonaMetadata> = {
 // We add AgentRole enum values to the resolution for this module only
 
 /** Cache for AgentRole to PersonaId lookups */
-const roleToPersonaCache = new Map<string, PersonaId>();
+const roleToPersonaCache = new Map<string, MappedPersonaId>();
 
 /** Initialize the role cache */
 function initializeRoleCache(): void {
   if (roleToPersonaCache.size > 0) return;
 
   for (const [personaId, metadata] of Object.entries(PERSONA_REGISTRY)) {
-    const pid = personaId as PersonaId;
+    const pid = personaId as MappedPersonaId;
     // Map AgentRole enum value to PersonaId
     roleToPersonaCache.set(metadata.agentRole, pid);
   }
@@ -264,7 +264,7 @@ function initializeRoleCache(): void {
  * NOTE: Delegates to persona-ids.ts for alias resolution (SINGLE SOURCE OF TRUTH),
  * but also handles AgentRole enum values.
  */
-export function getPersonaId(id: string): PersonaId {
+export function getPersonaId(id: string): MappedPersonaId {
   // First check if it's an AgentRole enum value
   initializeRoleCache();
   const roleResult = roleToPersonaCache.get(id);
@@ -273,7 +273,7 @@ export function getPersonaId(id: string): PersonaId {
   }
 
   // Delegate to persona-ids.ts for alias resolution
-  return toCanonical(id) as PersonaId;
+  return toCanonical(id) as MappedPersonaId;
 }
 
 /**
@@ -332,10 +332,10 @@ export function isTeamMember(id: string): boolean {
 /**
  * Get all team member persona IDs.
  */
-export function getTeamMemberIds(): PersonaId[] {
+export function getTeamMemberIds(): MappedPersonaId[] {
   return Object.entries(PERSONA_REGISTRY)
     .filter(([_, meta]) => meta.role === 'team')
-    .map(([id]) => id as PersonaId);
+    .map(([id]) => id as MappedPersonaId);
 }
 
 /**

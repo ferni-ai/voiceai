@@ -44,14 +44,22 @@ const addForReal: Listen = (target, type, handler) => {
   target.addEventListener(type, handler);
 };
 
-function press(key: string): void {
-  document.dispatchEvent(new KeyboardEvent('keydown', { key }));
+function press(key: string, init: KeyboardEventInit = {}, target: EventTarget = document): void {
+  target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...init }));
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
   m.selected = null;
-  document.body.innerHTML = '<button id="themeToggle"></button><input id="field" />';
+  document.body.innerHTML = [
+    '<button id="themeToggle"></button>',
+    '<input id="field" />',
+    '<textarea id="area"></textarea>',
+    '<select id="picker"><option>One</option></select>',
+    '<div id="editable" contenteditable="true" tabindex="0"><span id="editableChild">text</span></div>',
+    '<div id="editableEmpty" contenteditable="" tabindex="0"></div>',
+    '<div id="notEditable" contenteditable="false" tabindex="0"></div>',
+  ].join('');
 });
 
 afterEach(() => {
@@ -70,16 +78,39 @@ describe('initializeTheme', () => {
     expect(m.toggleTheme).toHaveBeenCalledOnce();
   });
 
-  it('toggles on T, but not while the user types in a field', () => {
+  it('toggles on T, but not while the user types in an editable element', () => {
     initializeTheme(addForReal);
     press('t');
     press('T');
     press('x');
     expect(m.toggleTheme).toHaveBeenCalledTimes(2);
 
-    (document.getElementById('field') as HTMLInputElement).focus();
-    press('t');
+    for (const id of ['field', 'area', 'picker', 'editable', 'editableEmpty']) {
+      (document.getElementById(id) as HTMLElement).focus();
+      press('t');
+      press('T');
+    }
+    const editableChild = document.getElementById('editableChild') as HTMLElement;
+    press('t', {}, editableChild);
     expect(m.toggleTheme).toHaveBeenCalledTimes(2);
+
+    (document.getElementById('notEditable') as HTMLElement).focus();
+    press('t');
+    expect(m.toggleTheme).toHaveBeenCalledTimes(3);
+  });
+
+  it('ignores T when metaKey, ctrlKey, or altKey is held', () => {
+    initializeTheme(addForReal);
+    press('t', { metaKey: true });
+    press('T', { metaKey: true });
+    press('t', { ctrlKey: true });
+    press('T', { ctrlKey: true });
+    press('t', { altKey: true });
+    press('T', { altKey: true });
+    expect(m.toggleTheme).not.toHaveBeenCalled();
+
+    press('T', { shiftKey: true });
+    expect(m.toggleTheme).toHaveBeenCalledOnce();
   });
 
   it("applies the selected persona's theme", () => {

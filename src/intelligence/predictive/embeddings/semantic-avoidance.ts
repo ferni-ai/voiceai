@@ -14,7 +14,7 @@
  * @module intelligence/predictive/embeddings/semantic-avoidance
  */
 
-import { cosineSimilarity, embed } from '../../../memory/embeddings.js';
+import { cosineSimilarity, embed } from '../../../memory/index.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 
 const log = createLogger({ module: 'SemanticAvoidance' });

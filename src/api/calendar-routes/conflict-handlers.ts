@@ -17,7 +17,7 @@ import {
   getResolutionPreference,
   setResolutionPreference,
 } from '../../services/calendar/conflict-resolver.js';
-import type { ConflictResolution } from '../../services/calendar/types.js';
+import type { ConflictResolution } from '../../services/calendar/index.js';
 
 const log = getLogger();
 

@@ -454,7 +454,7 @@ async function callToolApi(
       }),
     });
 
-    const data = await response.json();
+    const data = (await response.json()) as { success?: boolean; result?: unknown; error?: string; durationMs?: number };
     return {
       success: data.success ?? false,
       result: data.result,

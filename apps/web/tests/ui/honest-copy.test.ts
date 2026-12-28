@@ -45,6 +45,9 @@ import {
   setSubscriptionTier,
 } from '../../src/services/team-unlock.service.js';
 
+// A member the server reads as free; a failed read shows an error screen, not the free plan
+const FREE_MEMBER = { ok: true, status: 200, data: { tier: 'free' } };
+
 async function settle<T>(promise: Promise<T>): Promise<T> {
   await vi.runAllTimersAsync();
   return promise;
@@ -124,6 +127,7 @@ describe('honest copy', () => {
   it('your contribution says Ferni is free and makes no founders promise', async () => {
     vi.stubEnv('VITE_VENMO_CHIP_IN', 'true');
     vi.stubEnv('VITE_VENMO_HANDLE', 'ferni');
+    vi.mocked(apiGet).mockResolvedValueOnce(FREE_MEMBER);
     await settle(manageSubscriptionUI.open('user-1'));
     const text = document.body.textContent ?? '';
 
@@ -139,6 +143,7 @@ describe('honest copy', () => {
 
   it('with no paywall and Venmo off, your contribution mentions no Venmo and no Join button', async () => {
     vi.stubEnv('VITE_VENMO_CHIP_IN', 'false');
+    vi.mocked(apiGet).mockResolvedValueOnce(FREE_MEMBER);
     await settle(manageSubscriptionUI.open('user-1'));
     const text = document.body.textContent ?? '';
 

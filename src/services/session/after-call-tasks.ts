@@ -16,8 +16,9 @@
  * @module services/session/after-call-tasks
  */
 import { callerTimeZoneFor } from '../../utils/caller-time-zone.js';
+import { postCallCrisisHeld } from '../../utils/crisis-memory-hold.js';
+import { careHolds, heldReadsSettled, userHeld } from '../../utils/minor-care.js';
 import { createLogger } from '../../utils/safe-logger.js';
-import { heldReadsSettled, memoryHeld, userHeld } from '../../utils/minor-care.js';
 import { noteSessionEnded } from '../../utils/write-hold.js';
 
 const log = createLogger({ module: 'after-call-tasks' });
@@ -73,6 +74,22 @@ export function clearAfterCallTasks(): void {
 /** Tasks started and not yet settled (finished, failed or timed out). */
 export function pendingAfterCallTasks(): number {
   return inFlight.size;
+}
+
+/**
+ * Track standalone post-call async work (such as life-ledger flush on Close) so
+ * pendingAfterCallTasks() and drainAfterCallTasks() wait for it before process exit (#4846).
+ */
+export function trackAfterCallWork(name: string, work: Promise<unknown>, sessionId?: string): void {
+  const settled = work.then(
+    () => undefined,
+    (error: unknown) => {
+      const errorKind = error instanceof Error ? error.name : typeof error;
+      log.warn({ task: name, sessionId, errorKind }, 'Tracked after-call work failed');
+    }
+  );
+  inFlight.add(settled);
+  void settled.finally(() => inFlight.delete(settled));
 }
 
 async function runOne(
@@ -132,9 +149,10 @@ export function runAfterCallTasks(ctx: AfterCallContext): void {
 function startAfterCallTasks(ctx: AfterCallContext, afterReadMs?: number): void {
   const late = afterReadMs !== undefined ? { afterReadMs } : {};
   // MINOR_CARE=on: nothing about a caller under 18 (not a verified owner) is extracted or kept;
-  // SEXUAL_TOPIC_BOUNDARY=on: nor from a call held for a sexual topic; nor after a crisis read.
+  // SEXUAL_TOPIC_BOUNDARY=on: nor from a call held for a sexual topic; nor after a crisis read
+  // (CRISIS_POST_CALL_CONFIRM=on allows benign eased/released lone reads to keep post-call tasks).
   // A caller held on another call (userHeld) is held here too.
-  if (memoryHeld(ctx.sessionId) || userHeld(ctx.userId)) {
+  if (careHolds(ctx.sessionId) || postCallCrisisHeld(ctx.sessionId) || userHeld(ctx.userId)) {
     log.info({ sessionId: ctx.sessionId, skipped: tasks.size, ...late }, 'After-call tasks held');
     return;
   }

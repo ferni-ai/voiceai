@@ -17,7 +17,8 @@ public protocol DeviceOwnerCheck: Sendable {
 public final class MemoryLock {
     public private(set) var isEnabled: Bool
     public private(set) var isUnlocked = false
-    public var isLocked: Bool { isEnabled && !isUnlocked }
+    /// Never locks the person out if the phone's passcode/biometrics were later removed (#2868 item 29).
+    public var isLocked: Bool { isEnabled && !isUnlocked && check.method() != nil }
 
     private let defaults: UserDefaults
     private let check: any DeviceOwnerCheck
@@ -33,9 +34,16 @@ public final class MemoryLock {
     public var method: String? { check.method() }
 
     /// Turn the lock on or off, once the owner confirms. False if they didn't.
+    /// Turning it off when the device no longer has a passcode succeeds without locking the person out.
     @discardableResult
     public func setEnabled(_ on: Bool) async -> Bool {
         guard on != isEnabled else { return true }
+        if !on, check.method() == nil {
+            isEnabled = false
+            isUnlocked = true
+            defaults.set(false, forKey: Self.key)
+            return true
+        }
         let reason = on ? String(localized: "Lock what Ferni remembers") : String(localized: "Unlock what Ferni remembers for good")
         guard await check.confirm(reason: reason) else { return false }
         isEnabled = on
@@ -45,6 +53,8 @@ public final class MemoryLock {
     }
 
     /// Show what Ferni remembers, once the owner confirms.
+    /// When the device has no passcode, `isLocked` is already false so this succeeds
+    /// without permanently disabling `isEnabled` (restoring a passcode re-engages the lock).
     @discardableResult
     public func unlock() async -> Bool {
         guard isLocked else { return true }
@@ -65,11 +75,14 @@ public final class MemoryLock {
 
 /// The phone's own owner check (LocalAuthentication).
 public struct LocalOwnerCheck: DeviceOwnerCheck {
+    /// Pinned policy: biometrics with device passcode fallback (#2868 item 32).
+    public static let policy: LAPolicy = .deviceOwnerAuthentication
+
     public init() {}
 
     public func method() -> String? {
         let context = LAContext()
-        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else { return nil }
+        guard context.canEvaluatePolicy(Self.policy, error: nil) else { return nil }
         _ = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
         switch context.biometryType {
         case .faceID: return "Face ID"
@@ -80,6 +93,6 @@ public struct LocalOwnerCheck: DeviceOwnerCheck {
     }
 
     public func confirm(reason: String) async -> Bool {
-        (try? await LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) ?? false
+        (try? await LAContext().evaluatePolicy(Self.policy, localizedReason: reason)) ?? false
     }
 }

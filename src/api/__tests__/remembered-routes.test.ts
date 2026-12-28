@@ -102,6 +102,27 @@ describe('/api/memories/remembered', () => {
     ).toBe(404);
   });
 
+  it('never answers done when the store could not find every copy (it throws, nothing written)', async () => {
+    const capped = Object.assign(new Error('scan stopped at its cap'), {
+      name: 'CanonicalScanIncompleteError',
+    });
+    control.forgetRemembered.mockRejectedValueOnce(capped);
+    const forget = await fetch(`${base}/api/memories/remembered/f1`, {
+      method: 'DELETE',
+      headers: asUser,
+    });
+    expect(forget.status).toBe(500);
+    expect(await forget.json()).not.toHaveProperty('success');
+
+    control.correctRemembered.mockRejectedValueOnce(capped);
+    const correct = await fetch(`${base}/api/memories/remembered/f1`, {
+      method: 'PATCH',
+      headers: asUser,
+      body: JSON.stringify({ value: 'labradoodle' }),
+    });
+    expect(correct.status).toBe(500);
+  });
+
   it('refuses malformed ids without touching storage', async () => {
     for (const bad of ['a%2Fb', '%E0%A4%A', 'x'.repeat(201)]) {
       const res = await fetch(`${base}/api/memories/remembered/${bad}`, {

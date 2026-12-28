@@ -16,7 +16,6 @@
  */
 
 import {
-  registerContextBuilder,
   createStandardInjection,
   type ContextBuilder,
   type ContextBuilderInput,
@@ -405,5 +404,3 @@ If they ask for features outside their access level, kindly explain that their s
 // ============================================================================
 // REGISTER
 // ============================================================================
-
-registerContextBuilder(inboundCallContextBuilder);

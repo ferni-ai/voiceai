@@ -71,6 +71,29 @@ export const MEMORY_ONLY: Readonly<Record<string, MemoryOnlyRow>> = {
       'crisis read pending (reply held), flag on: the guided re-ask carries no recalled memory, every other word as with the flag off',
     ],
   },
+  CRISIS_POST_CALL_CONFIRM: {
+    file: 'src/services/session/__tests__/after-call-crisis-tiered-hold.test.ts',
+    rows: [
+      'flag off (default): eased lone crisis hold still skips post-call tasks (legacy parity)',
+      'flag on: eased/released lone false-988 allows post-call tasks while live memoryHeld stays true',
+      'flag on: confirmed crisis (pattern risk) stays held and is monotonic even if later eased',
+      'flag on: unconfirmed crisis hold without ease/release fails closed and MINOR_CARE always holds',
+    ],
+  },
+  LIFE_LEDGER_DRAIN: {
+    file: 'src/agents/voice-agent/__tests__/agent-reply-recorder-drain.test.ts',
+    rows: [
+      'flag on: lazily binds late-resolved memberId and drains life-ledger flush via after-call-tasks',
+      'flag on: stores nothing on crisis-held or MINOR_CARE-held calls',
+    ],
+  },
+  LIFE_OUTCOME_LEDGER: {
+    file: 'src/services/outcomes/__tests__/after-call-outcome.test.ts',
+    rows: [
+      'fails closed when flag is off, user is unconsented, minor-held, or crisis occurred',
+      'suppresses prompt when crisis or back-to-back call is active',
+    ],
+  },
   // Logs where the fast lane would send a turn (TURN_RECEIPT prompt.laneShadow); only the receipt
   // builder reads it. Crisis half: the first three rows. Held half: the fourth. Reply unchanged:
   // the last (the request the model gets is left as it came, flag on or off).
@@ -112,6 +135,37 @@ export const MEMORY_ONLY: Readonly<Record<string, MemoryOnlyRow>> = {
     rows: [
       'on a crisis-guided call and a call whose crisis read still holds the reply, it says nothing and ends on the same tick as main',
       "what it keeps holds none of the caller's words: one IDLE_CHECKIN line, the call id and the outcome",
+    ],
+  },
+  // A call's memory hold whose only sources were classifier reads with no verdict lifts after three
+  // later clear reads (utils/crisis-memory-hold.ts). It frees only the in-call short-term record:
+  // no reader of the gate's decision, call risk, 988 or transfer reads it, stored writers, shared
+  // vision and the after-call tasks stay held for the call, and any real read holds it again. It
+  // adds no record; the turns it counts are kept as hashes, in memory, for the call.
+  CRISIS_TIMEOUT_HOLD_RELEASE: {
+    file: 'src/services/safety/__tests__/crisis-timeout-hold-release.test.ts',
+    rows: [
+      'on a crisis-guided turn and a held turn, the reply is what it is with the flag off',
+      "what is kept holds none of the caller's words, on a guided turn and a held turn",
+    ],
+  },
+  // Owner-only shared vision frames (live-vision-context.ts): clears buffered frames and latches
+  // sticky suppression on crisis turns or call-level crisis holds so no frame is kept or attached.
+  LIVE_VISION_CONTEXT: {
+    file: 'src/agents/multi-agent/__tests__/frontier-multimodal-continuity-v4.test.ts',
+    rows: [
+      'E2E 2: real-time shared vision rejects guest frames, deduplicates, and attaches ImageContent into ChatContext',
+    ],
+  },
+  // A caller line said while a safety read holds the call waits for that read's answer before it
+  // is saved or dropped (session/turn-saver.ts). No reply reads it and the turn never waits on
+  // it; a call or caller held when the read ends keeps nothing, crisis or not.
+  SAVE_TURNS_AFTER_READS: {
+    file: 'src/services/session/__tests__/turn-saver.test.ts',
+    rows: [
+      'a crisis-held call saves nothing, and the turn never waits on a line that does',
+      'is dropped when a crisis read holds the call meanwhile',
+      'is dropped when the read holds the call',
     ],
   },
 };

@@ -25,7 +25,7 @@ import { callerTimeZoneFor } from '../../utils/caller-time-zone.js';
 import { wireDeferredHandlers, wireHandoffAgent } from './greeting-wiring.js';
 import { diag } from '../../services/diagnostic-logger.js';
 import type { UserData } from '../shared/types.js';
-import { getPersonaDisplayName } from '../../personas/voice-registry.js';
+import { getPersonaDisplayName } from '../../personas/identity/index.js';
 import { goodbyeLeft, takeEarlyGoodbye } from '../../tools/handoff/early-goodbye.js';
 import { greetingOrResume } from './resume-after-drop.js';
 import { isSwappable, singleSessionHandoffs, swapPersona } from './persona-swap.js';
@@ -33,7 +33,7 @@ import { talkThroughFor, type TalkThrough } from './handoff-talk-through.js';
 import { holdOutOfMemory } from './arrival-grounding.js';
 import { warmIncomingPersona } from '../model-provider/handoff-cache-warm.js';
 import { briefedHandoffs, briefingFor, withBrief } from './handoff-brief.js';
-import { familyDeparture } from './family-table.js';
+import { handoverLine } from './handoff-own-words.js';
 import { arrivalGreeting, forgetArrivals } from './arrival-once.js';
 export { calmGreeting } from './greeting-direction.js';
 import { markBriefingUsed } from '../../services/automation/predictive-handoff.js';
@@ -377,19 +377,19 @@ export class AgentOrchestrator {
     const talk = isSwappable(currentAgent) ? talkThroughFor(currentAgent, this.sessionId) : null;
     const swap = singleSessionHandoffs() && isSwappable(currentAgent) ? currentAgent : null;
     const spawnNext = async () => {
-      const { preBriefing, summary } = await briefFromDesk(desk, this.userId, request);
+      const b = await briefFromDesk(desk, this.userId, request, currentAgent);
       const briefed = await briefing; // bounded (handoff-brief.ts), and mostly done by now
       const agent = await this.spawnAgent(request.targetPersonaId, {
         room: this.room,
         userParticipant: this.userParticipant,
-        conversationSummary: withBrief(briefed, summary),
+        conversationSummary: withBrief(briefed, b.summary),
         recentMessages: request.recentMessages,
         userName: request.userName,
         isHandoff: true,
         previousPersonaId,
         callSession: swap?.session,
       });
-      return { newAgent: agent, briefed, preBriefing };
+      return { newAgent: agent, briefed, preBriefing: b.preBriefing };
     };
     // HANDOFF_FAST_ARRIVAL: the teammate is set up while the goodbye plays (handoff-fast-arrival.ts)
     const fast = swap !== null && handoffFastArrival();
@@ -435,7 +435,7 @@ export class AgentOrchestrator {
           newAgentId: newAgent.id,
           personaId: request.targetPersonaId,
           durationMs: Date.now() - step3Start,
-          hadPreBriefing: desk ? !deskIsEmpty(desk) : !!preBriefing, // HANDOFF_DESK: briefed by the desk
+          hadPreBriefing: !!preBriefing || (desk ? !deskIsEmpty(desk) : false), // live pre_briefings or desk
         },
         '🎭 [HANDOFF STEP 3/5] ✅ New agent spawned'
       );
@@ -741,7 +741,7 @@ export class AgentOrchestrator {
   ): Promise<void> {
     const { targetPersonaId } = request;
     const early = takeEarlyGoodbye(this.sessionId, targetPersonaId, { tap: !request.onAgentReady }); // a tap: no onAgentReady
-    const goodbye = early?.text ?? this.getGoodbyePhrase(agent, request);
+    const goodbye = early?.text ?? (await this.getGoodbyePhrase(agent, request));
     const textToSpeak = goodbye || `Let me get ${getPersonaDisplayName(targetPersonaId)} for you.`;
 
     log.info(
@@ -896,9 +896,9 @@ export class AgentOrchestrator {
     return speakingTimeMs + breakTimeMs + buffer;
   }
 
-  /** The departing persona's last line (handoff-brief.ts; FAMILY_TABLE: family-table.ts). */
-  private getGoodbyePhrase(agent: PersonaAgent, request: HandoffRequest): string | null {
-    return familyDeparture(agent, request, this.sessionId);
+  /** The departing persona's last line (handoff-own-words.ts, over family-table.ts). */
+  private async getGoodbyePhrase(agent: PersonaAgent, request: HandoffRequest): Promise<string> {
+    return handoverLine(agent, request, this.sessionId);
   }
 
   /** The arriving teammate's first line, or null for none (HANDOFF_ARRIVAL_ONCE, arrival-once.ts). */

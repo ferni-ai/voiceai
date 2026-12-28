@@ -23,11 +23,11 @@ import { getLogger, generateId } from '../../utils/tool-helpers.js';
 import { formatStoredLocalTime } from '../../../utils/time-zone.js';
 import { runContextTimeZone } from '../../../utils/caller-time-zone.js';
 import { localDayKey } from '../../../utils/calendar-days.js';
-import { flagOn } from '../../../config/env-flag.js';
 import { parseNaturalDueDate, putDueTaskOnCalendar } from './task-due-date.js';
 import { taskEditsOn, taskToolDescription, UPDATE_TASK_DESCRIPTION } from './task-tool-text.js';
 import { runTaskUpdate, UPDATE_TASK_PARAMETERS, type TaskEditStore } from './update-task.js';
 import { removeCalendarSyncedItem } from '../../../services/calendar/calendar-bridge.js';
+import { TASK_NOT_KEPT, taskCallerId, taskWriteHeld } from './task-write-hold.js';
 // Bridge function to convert TaskData to Task
 function taskDataToTask(data: TaskData & { userId?: string }, userId: string): Task {
   return {
@@ -191,14 +191,6 @@ export function getUserTasks(userId: string): Task[] {
       }
       return a.dueDate ? -1 : 1;
     });
-}
-
-/**
- * TASKS_TODAY_USER_ZONE (on by default): the caller's zone for "today" and "tomorrow"
- * (undefined = UTC, as before). Off: undefined, so every reader keeps the server clock.
- */
-function taskDayZone(ctx: unknown): string | undefined {
-  return flagOn('TASKS_TODAY_USER_ZONE') ? runContextTimeZone(ctx) : undefined;
 }
 
 /** Due dates read in `zone` when given; the server's zone otherwise. */
@@ -461,21 +453,10 @@ export function getOverdueTasks(userId: string): Task[] {
 }
 
 /**
- * Pending tasks due today. TASKS_TODAY_USER_ZONE (on by default): due on the user's
- * calendar day in `timeZone` (UTC when unknown, logged with counts only). Off: due
- * between the server's midnights, as before. Never the undated ones (getUndatedTasks).
+ * Pending tasks due today: due on the user's calendar day in `timeZone` (UTC when
+ * unknown, logged with counts only). Never the undated ones (getUndatedTasks).
  */
 export function getTodaysTasks(userId: string, timeZone?: string, now = new Date()): Task[] {
-  if (!flagOn('TASKS_TODAY_USER_ZONE')) {
-    const today = new Date(now);
-    today.setHours(0, 0, 0, 0);
-    const tomorrow = new Date(today);
-    tomorrow.setDate(tomorrow.getDate() + 1);
-
-    return getUserTasks(userId).filter(
-      (t) => t.status === 'pending' && t.dueDate && t.dueDate >= today && t.dueDate < tomorrow
-    );
-  }
   const day = localDayKey(now, timeZone);
   const dated = getUserTasks(userId).filter(
     (t) => t.status === 'pending' && t.dueDate && localDayKey(t.dueDate, timeZone) === day
@@ -489,9 +470,8 @@ export function getTodaysTasks(userId: string, timeZone?: string, now = new Date
   return dated;
 }
 
-/** Open tasks with no due date: their own line, never counted as today (flag off: none). */
+/** Open tasks with no due date: their own line, never counted as today. */
 export function getUndatedTasks(userId: string): Task[] {
-  if (!flagOn('TASKS_TODAY_USER_ZONE')) return [];
   return getUserTasks(userId).filter((t) => t.status === 'pending' && !t.dueDate);
 }
 
@@ -554,8 +534,8 @@ export function createTaskTools() {
         { title, dueDate, priority, category, isRecurring, recurrencePattern },
         { ctx }
       ) => {
-        const userData = ctx?.userData as { userId?: string } | undefined;
-        const userId = userData?.userId || 'default';
+        const userId = taskCallerId(ctx) || 'default';
+        if (taskWriteHeld(ctx)) return TASK_NOT_KEPT;
 
         // Ensure user's tasks are loaded from persistent store
         await ensureUserTasksLoaded(userId);
@@ -596,8 +576,8 @@ export function createTaskTools() {
         notes: z.string().optional().describe('Any completion notes'),
       }),
       execute: async ({ taskTitle, notes }, { ctx }) => {
-        const userData = ctx?.userData as { userId?: string } | undefined;
-        const userId = userData?.userId || 'default';
+        const userId = taskCallerId(ctx) || 'default';
+        if (taskWriteHeld(ctx)) return TASK_NOT_KEPT;
 
         await ensureUserTasksLoaded(userId);
         const userTasks = getUserTasks(userId);
@@ -648,11 +628,11 @@ export function createTaskTools() {
           .describe('Filter by category'),
       }),
       execute: async ({ filter, category }, { ctx }) => {
-        const userData = ctx?.userData as { userId?: string } | undefined;
-        const userId = userData?.userId || 'default';
+        const userId = taskCallerId(ctx) || 'default';
 
         await ensureUserTasksLoaded(userId);
-        const timeZone = taskDayZone(ctx);
+        // The caller's zone for "today" (undefined = UTC).
+        const timeZone = runContextTimeZone(ctx);
 
         let taskList: Task[];
         let undated: Task[] = [];

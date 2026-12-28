@@ -172,7 +172,9 @@ describe('createPersistenceStore holds by default', () => {
     s.set(who.userId, { note: 'while held' });
     await tick(1_000);
     expect(wrote(who.userId, 'while held')).toBe(false);
-    await vi.advanceTimersByTimeAsync(7 * 60 * 60 * 1000); // past the 6 h hold
+    // Past the 6 h hold by moving the clock, not by firing every 1 s sync of each live store
+    // in between (~126k callbacks, which timed out under load: #4959). The lapse reads Date.
+    vi.setSystemTime(Date.now() + 7 * 60 * 60 * 1000);
     expect(userHeld(who.userId)).toBe(false);
     s.set(who.userId, { note: 'after it lapsed' });
     await tick(1_000);

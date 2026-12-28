@@ -1,7 +1,7 @@
 # Ferni Intelligence Worker
 # Processes pattern detection, predictive intelligence, and trust recording
 
-FROM node:22-slim AS builder
+FROM node:22-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070 AS builder
 
 WORKDIR /app
 
@@ -24,7 +24,7 @@ RUN pnpm build:fast || pnpm build
 # Production image
 # ============================================================================
 
-FROM node:22-slim
+FROM node:22-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
 
 WORKDIR /app
 

@@ -9,10 +9,12 @@
  * 1. Page fade in from black (0-400ms)
  * 2. Ferni orb emerges with gentle scale + glow (400-1000ms)
  * 3. Eyebrow text reveals with typewriter effect (1000-1400ms)
- * 4. Headline animates word by word (1400-2200ms)
- * 5. Subheadline fades up (2200-2600ms)
- * 6. CTA buttons spring in (2600-3000ms)
- * 7. Secondary elements fade in (3000-3400ms)
+ * 4. Subheadline fades up (2200-2600ms)
+ * 5. Secondary elements fade in (3000-3400ms)
+ *
+ * The headline and the CTA buttons are never hidden: they are painted before
+ * this deferred script runs, and other scripts personalise the headline, so
+ * hiding them here made them blink out and back in for seconds.
  * 
  * @module hero-sequence
  */
@@ -32,12 +34,8 @@
       orbDuration: 600,
       eyebrowDelay: 1000,
       eyebrowDuration: 400,
-      headlineDelay: 1400,
-      headlineWordGap: 100,
       subheadlineDelay: 2200,
       subheadlineDuration: 400,
-      ctaDelay: 2600,
-      ctaDuration: 500,
       secondaryDelay: 3000,
     },
     
@@ -209,37 +207,6 @@
     });
   }
 
-  async function animateHeadline() {
-    const { headline } = state.elements;
-    if (!headline) return;
-    
-    // Get words
-    const originalText = headline.textContent;
-    const words = originalText.split(' ');
-    
-    // Wrap each word in a span
-    headline.innerHTML = words.map(word => 
-      `<span class="hero-word" style="opacity: 0; display: inline-block; transform: translateY(20px);">${word}</span>`
-    ).join(' ');
-    
-    headline.style.opacity = '1';
-    
-    await delay(CONFIG.timing.headlineDelay);
-    
-    // Animate words one by one
-    const wordSpans = headline.querySelectorAll('.hero-word');
-    for (let i = 0; i < wordSpans.length; i++) {
-      animateTo(wordSpans[i], [
-        { opacity: 0, transform: 'translateY(20px)' },
-        { opacity: 1, transform: 'translateY(0)' },
-      ], {
-        duration: 300,
-        easing: CONFIG.easing.spring,
-      });
-      await delay(CONFIG.timing.headlineWordGap);
-    }
-  }
-
   async function animateSubheadline() {
     const { subheadline } = state.elements;
     if (!subheadline) return;
@@ -258,42 +225,6 @@
       duration: CONFIG.timing.subheadlineDuration,
       easing: CONFIG.easing.smooth,
     });
-  }
-
-  async function animateCTA() {
-    const { cta } = state.elements;
-    if (!cta) return;
-    
-    // Find buttons within CTA
-    const buttons = cta.querySelectorAll('.btn, button, a');
-    
-    setInitialState(cta, {
-      opacity: '0',
-    });
-    
-    buttons.forEach(btn => {
-      setInitialState(btn, {
-        opacity: '0',
-        transform: 'scale(0.9) translateY(10px)',
-      });
-    });
-    
-    await delay(CONFIG.timing.ctaDelay);
-    
-    cta.style.opacity = '1';
-    
-    // Animate buttons with stagger
-    for (let i = 0; i < buttons.length; i++) {
-      animateTo(buttons[i], [
-        { opacity: 0, transform: 'scale(0.9) translateY(10px)' },
-        { opacity: 1, transform: 'scale(1.02) translateY(-2px)', offset: 0.7 },
-        { opacity: 1, transform: 'scale(1) translateY(0)' },
-      ], {
-        duration: CONFIG.timing.ctaDuration,
-        easing: CONFIG.easing.spring,
-      });
-      await delay(100);
-    }
   }
 
   async function animateSecondary() {
@@ -348,11 +279,8 @@
       await delay(200);
       animateEyebrow();
       await delay(200);
-      animateHeadline();
       await delay(400);
       animateSubheadline();
-      await delay(200);
-      animateCTA();
       await delay(200);
       animateSecondary();
       
@@ -389,16 +317,9 @@
       .hero-sequence-ready .hero__orb,
       .hero-sequence-ready [data-hero-orb],
       .hero-sequence-ready .hero__eyebrow,
-      .hero-sequence-ready .hero__headline,
       .hero-sequence-ready .hero__subheadline,
-      .hero-sequence-ready .hero__cta,
       .hero-sequence-ready .hero__secondary {
         opacity: 0;
-      }
-      
-      /* Word-by-word headline animation */
-      .hero-word {
-        transition: opacity 0.3s ease, transform 0.3s ease;
       }
       
       /* Reduced motion - show everything immediately */
@@ -407,10 +328,8 @@
         .hero-sequence-ready .hero__orb,
         .hero-sequence-ready [data-hero-orb],
         .hero-sequence-ready .hero__eyebrow,
-        .hero-sequence-ready .hero__headline,
-        .hero-sequence-ready .hero__subheadline,
-        .hero-sequence-ready .hero__cta,
-        .hero-sequence-ready .hero__secondary {
+          .hero-sequence-ready .hero__subheadline,
+          .hero-sequence-ready .hero__secondary {
           opacity: 1 !important;
           transform: none !important;
         }

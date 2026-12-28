@@ -1,0 +1,16 @@
+[
+  { "name": "event_ts", "type": "TIMESTAMP", "mode": "REQUIRED" },
+  { "name": "env", "type": "STRING" },
+  { "name": "trace_id", "type": "STRING", "mode": "REQUIRED" },
+  { "name": "agent_version", "type": "STRING" },
+  { "name": "passed", "type": "BOOL" },
+  { "name": "fail_reason", "type": "STRING" },
+  { "name": "connect_ms", "type": "INT64" },
+  { "name": "dispatch_ms", "type": "INT64" },
+  { "name": "greeting_ms", "type": "INT64" },
+  { "name": "turn1_g2g_ms", "type": "INT64" },
+  { "name": "barge_in_stop_ms", "type": "INT64" },
+  { "name": "rms_dbfs", "type": "FLOAT64" },
+  { "name": "clipping_ratio", "type": "FLOAT64" },
+  { "name": "teardown_ok", "type": "BOOL" }
+]
