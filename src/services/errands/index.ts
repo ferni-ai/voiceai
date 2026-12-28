@@ -1,7 +1,8 @@
 /**
  * Errands: things Ferni gets done for its owner out in the world, as durable
- * workflows (errands design, 2026-10-18). Behind ERRANDS (config/errands-flag.ts);
- * nothing calls this yet. Other contexts import from here only.
+ * workflows (errands design, 2026-10-18). Behind ERRANDS (config/errands-flag.ts).
+ * Callers start and signal errands through intake.ts
+ * (docs/plans/2026-12-28-errands-end-to-end.md). Other contexts import from here only.
  *
  * @module services/errands
  */
@@ -37,3 +38,11 @@ export type {
   OutboxEffect,
 } from './ports.js';
 export { step, CURRENT_STEP_VERSION } from './step.js';
+export {
+  answerErrand,
+  openQuestion,
+  questionWords,
+  startErrand,
+  type OwnerAnswer,
+  type SignalOutcome,
+} from './intake.js';
