@@ -6,10 +6,10 @@
  * warnings, so a calendar tool answers as if the day were clear, and a day-by-day
  * reader logs a pair per read. A Google 429 throws at once, with no backoff.
  *
- * On: reads go through one process-wide retry and circuit breaker
- * (google-calendar-read-breaker.ts), and a calendar tool read that hit a refused
- * read is told so as a structured status (withGoogleReadStatus), never an empty
- * calendar.
+ * On: each user's reads go through that user's own retry and circuit breaker
+ * (google-calendar-read-breaker.ts), so one user's refusal never refuses another
+ * user's read, and a calendar tool read that hit a refused read is told so as a
+ * structured status (withGoogleReadStatus), never an empty calendar.
  *
  * @module services/identity/google-calendar-read-guard
  */
@@ -20,6 +20,8 @@ import {
   createReadGuard,
   GoogleCalendarUnavailableError,
   type CalendarUnavailableReason,
+  type ReadGuard,
+  type ReadGuardDeps,
 } from './google-calendar-read-breaker.js';
 
 export const googleReadBackoffOn = (env: Env = process.env): boolean =>
@@ -28,12 +30,21 @@ export const googleReadBackoffOn = (env: Env = process.env): boolean =>
 /** The marker a calendar tool read carries, so a refused Google read inside it is seen. */
 interface ReadStatus {
   unavailable?: { reason: CalendarUnavailableReason; retryAfterMs: number };
+  /** Events another source listed in place of a Google read that failed (the service's fallback). */
+  listedWithoutGoogle: number;
 }
 const currentRead = new AsyncLocalStorage<ReadStatus>();
 
 function markRead(error: GoogleCalendarUnavailableError): void {
   const read = currentRead.getStore();
   if (read) read.unavailable = { reason: error.reason, retryAfterMs: error.retryAfterMs };
+}
+
+/** The calendar service's fallback for a failed Google read: counts what it listed, returns it. */
+export function listedWithoutGoogle<E>(events: E[]): E[] {
+  const read = currentRead.getStore();
+  if (read) read.listedWithoutGoogle += events.length;
+  return events;
 }
 
 /** The structured status a calendar tool returns when Google could not be read. */
@@ -49,15 +60,17 @@ export interface CalendarUnavailableStatus {
 
 /**
  * A calendar tool read. Flag on and a Google read inside `run` refused: the
- * structured status, carrying what `run` still answered from other sources.
- * Otherwise what `run` returns, unchanged. Off: `run` alone.
+ * structured status, whose partialAnswer is `partial` of what `run` answered and
+ * of how many events other sources listed in its place. Otherwise what `run`
+ * returns, unchanged. Off: `run` alone.
  */
 export async function withGoogleReadStatus<T>(
   run: () => Promise<T>,
+  partial: (out: T, listedWithoutGoogle: number) => unknown,
   env: Env = process.env
 ): Promise<T | CalendarUnavailableStatus> {
   if (!googleReadBackoffOn(env)) return run();
-  const read: ReadStatus = {};
+  const read: ReadStatus = { listedWithoutGoogle: 0 };
   const out = await currentRead.run(read, run);
   if (!read.unavailable) return out;
   return {
@@ -66,12 +79,11 @@ export async function withGoogleReadStatus<T>(
     reason: read.unavailable.reason,
     retryAfterSeconds: Math.ceil(read.unavailable.retryAfterMs / 1000),
     eventsMayBeMissing: true,
-    partialAnswer: out,
+    partialAnswer: partial(out, read.listedWithoutGoogle),
   };
 }
 
-/** One guard per process: Google's quota is the project's, so one breaker for every caller. */
-const defaultGuard = createReadGuard({
+const guardDeps: ReadGuardDeps = {
   fetch: async (url, init) => {
     const res = await fetch(url, init);
     return {
@@ -91,15 +103,40 @@ const defaultGuard = createReadGuard({
   tryAcquire: () => getRateLimiter('google-calendar').tryAcquire(),
   random: Math.random,
   onRefused: markRead,
-});
+};
 
-/** A Google Calendar list read (`items`) through the process's guard (flag on only). */
+/**
+ * One guard per user: a 429 or a per-user quota (userRateLimitExceeded) and its
+ * Retry-After are about that user's reads, so they open that user's breaker only.
+ * This process's own limiter (tryAcquire) stays shared, because it is the process's
+ * budget for every user; a refusal there pauses only the refused user, for a second.
+ */
+const guards = new Map<string, ReadGuard>();
+/** Users kept at once; past it the closed guards go first, then the oldest. */
+const MAX_GUARDS = 1_000;
+
+function guardFor(userId: string): ReadGuard {
+  const known = guards.get(userId);
+  if (known) return known;
+  // A dropped user's breaker restarts closed: at worst one extra Google read, never a skipped one.
+  if (guards.size >= MAX_GUARDS) {
+    for (const [id, guard] of guards) if (guard.state() === 'closed') guards.delete(id);
+    const oldest = guards.keys().next();
+    if (guards.size >= MAX_GUARDS && !oldest.done) guards.delete(oldest.value);
+  }
+  const guard = createReadGuard(guardDeps);
+  guards.set(userId, guard);
+  return guard;
+}
+
+/** A Google Calendar list read (`items`) through `userId`'s own guard (flag on only). */
 export async function guardedGoogleItems<T>(
+  userId: string,
   url: string,
   accessToken: string,
   label: string
 ): Promise<T[]> {
-  const page = await defaultGuard.getJson<{ items?: T[] }>(url, accessToken, label);
+  const page = await guardFor(userId).getJson<{ items?: T[] }>(url, accessToken, label);
   return page.items ?? [];
 }
 

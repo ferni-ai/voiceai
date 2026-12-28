@@ -433,26 +433,26 @@ export async function deleteEvent(
 }
 
 /**
- * Get events in a time range (with rate limiting)
+ * Get events in a time range (with rate limiting); `read.userId` is whose calendar it is.
  */
 export async function getEvents(
   accessToken: string,
   calendarId: string,
   timeMin: Date,
   timeMax: Date,
-  maxResults = 50
+  read: { userId: string; maxResults?: number }
 ): Promise<CalendarEvent[]> {
   const params = new URLSearchParams({
     timeMin: timeMin.toISOString(),
     timeMax: timeMax.toISOString(),
-    maxResults: maxResults.toString(),
+    maxResults: String(read.maxResults ?? 50),
     singleEvents: 'true',
     orderBy: 'startTime',
   });
   const url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events?${params}`;
   // GOOGLE_CALENDAR_READ_BACKOFF: backoff + breaker; a refused read throws, never reads as no events
   if (googleReadBackoffOn()) {
-    return guardedGoogleItems<CalendarEvent>(url, accessToken, 'get events');
+    return guardedGoogleItems<CalendarEvent>(read.userId, url, accessToken, 'get events');
   }
   const rateLimiter = getRateLimiter('google-calendar');
   if (!rateLimiter.tryAcquire()) {

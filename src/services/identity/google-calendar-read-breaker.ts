@@ -140,6 +140,7 @@ export function createReadGuard(deps: ReadGuardDeps): ReadGuard {
   function open(last: Refused, probeFailed: boolean): GoogleCalendarUnavailableError {
     const { reason, wait = 0, local } = last;
     if (!local) cooldown = probeFailed ? Math.min(cooldown * 2, MAX_COOLDOWN_MS) : COOLDOWN_MS;
+    // The local cooldown is per user because the budget it guards (the limiter) is already shared.
     const ms = local ? LOCAL_COOLDOWN_MS : Math.min(Math.max(cooldown, wait), MAX_COOLDOWN_MS);
     openUntil = deps.now() + ms;
     openReason = reason;

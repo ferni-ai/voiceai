@@ -31,7 +31,7 @@ import {
   type CalendarEvent as GoogleCalendarEvent,
 } from '../identity/google-calendar-oauth.js';
 import { ownerResponseOf, type OwnerResponse } from '../identity/google-event-invite.js';
-import { logGoogleFallback } from '../identity/google-calendar-read-guard.js';
+import { listedWithoutGoogle, logGoogleFallback } from '../identity/google-calendar-read-guard.js';
 import {
   getEventsForDay as getUnifiedEventsForDay,
   getEvents as getUnifiedEvents,
@@ -295,7 +295,7 @@ export async function getEventsForDay(
     endOfDay.setHours(23, 59, 59, 999);
     try {
       const [events, localEvents, unifiedEvents] = await Promise.all([
-        getGoogleEvents(accessToken, calendarId, startOfDay, endOfDay),
+        getGoogleEvents(accessToken, calendarId, startOfDay, endOfDay, { userId }),
         readLocalCalendarEventsInRange(userId, startOfDay, endOfDay),
         getUnifiedEventsForDay(userId, date).catch(() => [] as UnifiedCalendarEvent[]),
       ]);
@@ -307,7 +307,7 @@ export async function getEventsForDay(
       );
     } catch (error) {
       logGoogleFallback(log, error, userId); // GOOGLE_CALENDAR_READ_BACKOFF: once per window
-      return (await getUnifiedEventsForDay(userId, date)).map((e) =>
+      return listedWithoutGoogle(await getUnifiedEventsForDay(userId, date)).map((e) =>
         unifiedToCalendarEvent(e, calendarId)
       );
     }
@@ -336,7 +336,7 @@ export async function getEventsForWeek(
     }
     try {
       const [events, localEvents, unifiedEvents] = await Promise.all([
-        getGoogleEvents(accessToken, calendarId, weekStart, weekEnd, 100),
+        getGoogleEvents(accessToken, calendarId, weekStart, weekEnd, { userId, maxResults: 100 }),
         readLocalCalendarEventsInRange(userId, weekStart, weekEnd),
         getUnifiedEvents(userId, weekStart, weekEnd).catch(() => [] as UnifiedCalendarEvent[]),
       ]);
@@ -348,7 +348,7 @@ export async function getEventsForWeek(
       );
     } catch (error) {
       logGoogleFallback(log, error, userId); // GOOGLE_CALENDAR_READ_BACKOFF: once per window
-      return (await getUnifiedEvents(userId, weekStart, weekEnd)).map((e) =>
+      return listedWithoutGoogle(await getUnifiedEvents(userId, weekStart, weekEnd)).map((e) =>
         unifiedToCalendarEvent(e, calendarId)
       );
     }

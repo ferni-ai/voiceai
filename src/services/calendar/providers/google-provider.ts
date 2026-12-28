@@ -173,7 +173,7 @@ export class GoogleCalendarProvider implements CalendarProviderAdapter {
     }
 
     try {
-      const events = await getGoogleEvents(accessToken, calendarId, startDate, endDate);
+      const events = await getGoogleEvents(accessToken, calendarId, startDate, endDate, { userId });
 
       return events.map((e) => ({
         ...googleToUnified(e, userId),

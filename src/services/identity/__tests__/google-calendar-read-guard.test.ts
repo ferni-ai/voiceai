@@ -53,6 +53,13 @@ function harness(replies: Reply[], opts: { acquire?: () => boolean } = {}) {
   return { guard, fetch, sleeps, read, advance: (ms: number) => (clock += ms) };
 }
 
+/** `n` refused-or-not reads, each after the last (the breaker reads its state per read). */
+const readInTurn = async (read: () => Promise<unknown>, n: number): Promise<void> =>
+  Array.from({ length: n }).reduce<Promise<void>>(async (prev) => {
+    await prev;
+    await read().catch(() => undefined);
+  }, Promise.resolve());
+
 /** Tries per read (google-calendar-read-breaker.ts), pinned here. */
 const TRIES = 3;
 const LIMITED: Reply = { status: 429 };
@@ -108,7 +115,7 @@ describe('circuit breaker', () => {
     const h = harness([LIMITED]);
     await h.read().catch(() => undefined);
     const calls = h.fetch.mock.calls.length;
-    for (let i = 0; i < 20; i++) await h.read().catch(() => undefined);
+    await readInTurn(h.read, 20);
     expect(h.fetch).toHaveBeenCalledTimes(calls);
     expect(h.guard.state()).toBe('open');
   });
@@ -144,7 +151,7 @@ describe('circuit breaker', () => {
 
   it('logs once per window, however many reads were refused', async () => {
     const h = harness([LIMITED]);
-    for (let i = 0; i < 50; i++) await h.read().catch(() => undefined);
+    await readInTurn(h.read, 50);
     expect(logs.warn).toHaveBeenCalledTimes(1);
     h.advance(61_000);
     await h.read().catch(() => undefined);
@@ -153,10 +160,10 @@ describe('circuit breaker', () => {
   });
 });
 
-describe('unavailable is not empty (the process guard, through withGoogleReadStatus)', () => {
+describe("unavailable is not empty (each user's guard, through withGoogleReadStatus)", () => {
   const env = { GOOGLE_CALENDAR_READ_BACKOFF: 'on' };
   const URL = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
-  /** A fresh guard module (and limiter), so each case starts with the breaker closed. */
+  /** A fresh guard module (and limiter), so each case starts with every breaker closed. */
   const fresh = async () => {
     vi.resetModules();
     return import('../google-calendar-read-guard.js');
@@ -172,26 +179,32 @@ describe('unavailable is not empty (the process guard, through withGoogleReadSta
     const guard = await fresh();
     googleSays(200, '{"items":[]}');
     const out = await guard.withGoogleReadStatus(
-      async () => guard.guardedGoogleItems(URL, 't', 'get events'),
+      async () => guard.guardedGoogleItems('u1', URL, 't', 'get events'),
+      () => 'never asked',
       env
     );
     expect(out).toEqual([]);
   });
 
-  it('a read Google refused answers with a structured status, carrying the rest', async () => {
+  it("a read Google refused answers with a structured status, its partial answer the caller's", async () => {
     const guard = await fresh();
     // An HTTP-date Retry-After two minutes out: past the wait cap, so the breaker answers at once.
     googleSays(429, '', { 'retry-after': new Date(Date.now() + 120_000).toUTCString() });
-    const out = await guard.withGoogleReadStatus(async () => {
-      await guard.guardedGoogleItems(URL, 't', 'get events').catch(() => undefined); // the service falls back
-      return 'Your calendar is clear today.';
-    }, env);
+    const out = await guard.withGoogleReadStatus(
+      async () => {
+        await guard.guardedGoogleItems('u1', URL, 't', 'get events').catch(() => undefined);
+        guard.listedWithoutGoogle([{}, {}]); // the service's fallback listed two
+        return 'Two from elsewhere.';
+      },
+      (said, listed) => ({ said, listed }),
+      env
+    );
     expect(out).toMatchObject({
       calendar: 'unavailable',
       provider: 'google',
       reason: 'rate_limited',
       eventsMayBeMissing: true,
-      partialAnswer: 'Your calendar is clear today.',
+      partialAnswer: { said: 'Two from elsewhere.', listed: 2 },
     });
     const seconds = (out as { retryAfterSeconds: number }).retryAfterSeconds;
     expect(seconds).toBeGreaterThanOrEqual(118);
@@ -201,10 +214,14 @@ describe('unavailable is not empty (the process guard, through withGoogleReadSta
   it('flag off: the read is returned untouched even when Google refused', async () => {
     const guard = await fresh();
     googleSays(429, '', { 'retry-after': '120' });
-    const out = await guard.withGoogleReadStatus(async () => {
-      await guard.guardedGoogleItems(URL, 't', 'get events').catch(() => undefined);
-      return 'Your calendar is clear today.';
-    }, {});
+    const out = await guard.withGoogleReadStatus(
+      async () => {
+        await guard.guardedGoogleItems('u1', URL, 't', 'get events').catch(() => undefined);
+        return 'Your calendar is clear today.';
+      },
+      () => 'never asked',
+      {}
+    );
     expect(out).toBe('Your calendar is clear today.');
   });
 
@@ -235,7 +252,9 @@ describe('getEvents (google-calendar-oauth)', () => {
     const fetch = vi.fn();
     vi.stubGlobal('fetch', fetch);
     drain();
-    await expect(getEvents('t', 'primary', new Date(0), new Date(1))).resolves.toEqual([]);
+    await expect(
+      getEvents('t', 'primary', new Date(0), new Date(1), { userId: 'u1' })
+    ).resolves.toEqual([]);
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -246,8 +265,24 @@ describe('getEvents (google-calendar-oauth)', () => {
       vi.fn(async () => new Response('', { status: 429 }))
     );
     drain();
-    await expect(getEvents('t', 'primary', new Date(0), new Date(1))).rejects.toBeInstanceOf(
-      GoogleCalendarUnavailableError
-    );
+    await expect(
+      getEvents('t', 'primary', new Date(0), new Date(1), { userId: 'u1' })
+    ).rejects.toBeInstanceOf(GoogleCalendarUnavailableError);
+  });
+
+  it("flag on: this process's own limiter is one budget for every user, so it refuses them all", async () => {
+    process.env.GOOGLE_CALENDAR_READ_BACKOFF = 'on';
+    const fetch = vi.fn(async () => new Response('{"items":[]}', { status: 200 }));
+    vi.stubGlobal('fetch', fetch);
+    const refuse = vi.spyOn(limiter, 'tryAcquire').mockReturnValue(false); // held empty, no refill
+    const read = (userId: string) =>
+      getEvents(`t-${userId}`, 'primary', new Date(0), new Date(1), { userId });
+    try {
+      await expect(read('u-limit-a')).rejects.toMatchObject({ retryAfterMs: 1_000 });
+      await expect(read('u-limit-b')).rejects.toMatchObject({ retryAfterMs: 1_000 });
+      expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      refuse.mockRestore();
+    }
   });
 });

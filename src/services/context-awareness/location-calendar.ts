@@ -208,7 +208,7 @@ export async function fetchUpcomingEvents(
     const later = new Date(now.getTime() + hoursAhead * 60 * 60 * 1000);
 
     // Use the shared getEvents function from google-calendar-oauth
-    const googleEvents = await getEvents(accessToken, 'primary', now, later);
+    const googleEvents = await getEvents(accessToken, 'primary', now, later, { userId });
 
     // Transform to our CalendarEvent type with stress analysis
     const events: CalendarEvent[] = googleEvents.map((item) => ({
