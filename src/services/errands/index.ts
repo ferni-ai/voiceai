@@ -40,6 +40,7 @@ export type {
 export { step, CURRENT_STEP_VERSION } from './step.js';
 export {
   answerErrand,
+  cancelErrand,
   openQuestion,
   questionWords,
   startErrand,

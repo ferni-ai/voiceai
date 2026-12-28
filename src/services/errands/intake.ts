@@ -149,7 +149,7 @@ export async function openQuestion(
   return { errand: pick, question: pick.pending, words: questionWords(pick, pick.pending) };
 }
 
-export type OwnerAnswer = 'yes' | 'no' | 'cancel';
+export type OwnerAnswer = 'yes' | 'no';
 
 /**
  * The owner's answer to the open question. A yes counts as their spoken yes
@@ -164,15 +164,25 @@ export async function answerErrand(
 ): Promise<SignalOutcome> {
   const { errand, question } = open;
   const signal: Signal =
-    answer === 'cancel'
-      ? { type: 'owner_cancelled' }
-      : answer === 'no'
-        ? { type: 'owner_declined', questionId: question.id }
-        : {
-            type: 'owner_confirmed',
-            questionId: question.id,
-            method: 'spoken_yes',
-            speakerVerified,
-          };
+    answer === 'no'
+      ? { type: 'owner_declined', questionId: question.id }
+      : { type: 'owner_confirmed', questionId: question.id, method: 'spoken_yes', speakerVerified };
   return signalErrand(deps, errand.userId, errand.id, signal);
+}
+
+/**
+ * Stops errand `errandId`, or the owner's most recently updated open errand,
+ * whether or not it is waiting on them. Null when they have none open.
+ */
+export async function cancelErrand(
+  deps: IntakeDeps,
+  userId: string,
+  errandId?: string
+): Promise<SignalOutcome | null> {
+  const open = (await deps.store.open(userId)).filter((e) => !isClosed(e));
+  const pick = errandId
+    ? open.find((e) => e.id === errandId)
+    : [...open].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+  if (!pick) return null;
+  return signalErrand(deps, userId, pick.id, { type: 'owner_cancelled' });
 }

@@ -134,14 +134,16 @@ describe('answerErrand', () => {
     const prepared = await errandAnswerConfirm.prepare({ answer: 'yes' }, 'user_1', plan);
 
     expect(prepared).toEqual({
-      args: { answer: 'yes', errandId: 'err_1' },
+      args: { answer: 'yes', errandId: 'err_1', questionId: 'err_1:ask:call:place_1:1' },
       readBack: 'call Bright Smiles',
     });
   });
 
   it("keeps the verified owner's yes as a spoken yes and queues the call", async () => {
     await asking();
-    const said = await tool('answerErrand').execute({ answer: 'yes' }, OPTS);
+    const prepared = await errandAnswerConfirm.prepare({ answer: 'yes' }, 'user_1', vi.fn());
+    if (typeof prepared === 'string') throw new Error(prepared);
+    const said = await tool('answerErrand').execute(prepared.args, OPTS);
 
     expect(said).toBe("Okay. I'll take it from here and let you know how it goes.");
     const errand = h.store?.rows.get('err_1');
@@ -149,12 +151,53 @@ describe('answerErrand', () => {
     expect(h.store?.queued.some((f) => f.kind === 'call')).toBe(true);
   });
 
-  it('records no spoken yes when the speaker is not the verified owner', async () => {
+  it('changes nothing for a speaker who is not the verified owner', async () => {
     await asking();
     h.ownerKnown.mockReturnValue(false);
-    await tool('answerErrand').execute({ answer: 'yes' }, OPTS);
+    const before = h.store?.rows.get('err_1');
 
-    expect(h.store?.rows.get('err_1')?.approvals[0]?.confirmedBy).toBeUndefined();
+    for (const answer of ['yes', 'no', 'cancel']) {
+      const said = await tool('answerErrand').execute(
+        { answer, questionId: before?.pending?.id },
+        OPTS
+      );
+      expect(said).toContain("I haven't changed anything");
+    }
+    expect(h.store?.rows.get('err_1')).toBe(before);
+  });
+
+  it('does nothing on a yes to a question that changed after its read-back', async () => {
+    await asking();
+    const prepared = await errandAnswerConfirm.prepare({ answer: 'yes' }, 'user_1', vi.fn());
+    if (typeof prepared === 'string') throw new Error(prepared);
+    // Before the yes lands, the open question moves on to another one.
+    const e = h.store?.rows.get('err_1');
+    if (!e?.pending || !h.store) throw new Error('no question');
+    const moved = {
+      ...e.pending,
+      id: 'err_1:ask:release:place_1:2',
+      action: { verb: 'release' as const, placeIds: ['place_1'] },
+    };
+    h.store.rows.set('err_1', { ...e, pending: moved });
+
+    const said = await tool('answerErrand').execute(prepared.args, OPTS);
+
+    expect(said).toContain("That changed before I could act on it, so I haven't done anything.");
+    expect(said).toContain('ask to release the booking at Bright Smiles');
+    expect(h.store.rows.get('err_1')?.approvals).toEqual([]);
+    // A yes that no read-back pinned is refused the same way.
+    expect(await tool('answerErrand').execute({ answer: 'yes' }, OPTS)).toContain('That changed');
+  });
+
+  it('stops the errand on a cancel, with or without an open question', async () => {
+    await book();
+    expect(await tool('answerErrand').execute({ answer: 'cancel' }, OPTS)).toBe(
+      "Okay, I've stopped that errand. I won't call anyone about it."
+    );
+    expect(h.store?.rows.get('err_1')?.state).toBe('cancelled');
+    expect(await tool('answerErrand').execute({ answer: 'cancel' }, OPTS)).toBe(
+      "There's no errand I'm running for you right now."
+    );
   });
 
   it('says nothing is waiting when there is no open question', async () => {

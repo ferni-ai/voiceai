@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { applySignal, memoryStore } from './memory-store.js';
 import {
   answerErrand,
+  cancelErrand,
   openQuestion,
   questionWords,
   startErrand,
@@ -217,7 +218,7 @@ describe('answerErrand', () => {
     expect(store.rows.get('err_1')?.approvals[0]?.confirmedBy).toBeUndefined();
   });
 
-  it('moves to the next place on a no, and closes the errand on a cancel', async () => {
+  it('moves to the next place on a no', async () => {
     const store = memoryStore();
     await askingToCall(store);
     const open = await openQuestion(store, 'user_1');
@@ -229,13 +230,27 @@ describe('answerErrand', () => {
       'lookup',
     ]);
     expect(store.queued.some((f) => f.kind === 'call')).toBe(false);
+  });
+});
 
-    const store2 = memoryStore();
-    await askingToCall(store2);
-    const open2 = await openQuestion(store2, 'user_1');
-    if (!open2) throw new Error('no question');
-    await answerErrand(depsFor(store2), open2, 'cancel', true);
-    expect(store2.rows.get('err_1')?.state).toBe('cancelled');
-    expect(store2.queued.at(-1)).toMatchObject({ kind: 'notify_owner', about: 'cancelled' });
+describe('cancelErrand', () => {
+  it('stops the newest open errand, even one not waiting on the owner', async () => {
+    const store = memoryStore();
+    await startErrand(depsFor(store), INPUT, [place(1, 'Bright Smiles')]);
+    expect(store.rows.get('err_1')?.pending).toBeNull();
+
+    const out = await cancelErrand(depsFor(store), 'user_1');
+
+    expect(out?.type).toBe('saved');
+    expect(store.rows.get('err_1')?.state).toBe('cancelled');
+    expect(store.queued.at(-1)).toMatchObject({ kind: 'notify_owner', about: 'cancelled' });
+  });
+
+  it('is null when nothing is open, and for an errand id that is not theirs', async () => {
+    const store = memoryStore();
+    expect(await cancelErrand(depsFor(store), 'user_1')).toBeNull();
+    await startErrand(depsFor(store), INPUT, [place(1, 'Bright Smiles')]);
+    expect(await cancelErrand(depsFor(store), 'user_1', 'err_9')).toBeNull();
+    expect(store.rows.get('err_1')?.state).not.toBe('cancelled');
   });
 });
