@@ -255,3 +255,6 @@ voiceai-human-calls*/
 
 # Lighthouse CI reports (apps/website/ferni-website/lighthouserc.json)
 .lighthouseci/
+
+# Licensed sound clips that may not be redistributed standalone (BLOOPER_SOUNDS; see blooper-sounds.ts)
+/private-sounds/

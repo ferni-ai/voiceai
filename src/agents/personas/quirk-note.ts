@@ -27,7 +27,7 @@ import {
   type QuirkKind,
   type QuirkOutcome,
 } from '../../services/session/quirk-log.js';
-import { flagOn } from '../../config/env-flag.js';
+import { flagModeOf, flagOn } from '../../config/env-flag.js';
 import {
   ambientRoomWinksEnabled,
   peekEnvironmentTracker,
@@ -64,6 +64,8 @@ const MENTIONS: Record<string, RegExp> = {
   whistle: /\b(?:whistl\w*|that tune|that song)\b/i,
   hum: /\b(?:hum|humm\w*|hummed|that tune|that song)\b/i,
   yawn: /\b(?:yawn\w*)\b/i,
+  sneeze: /\b(?:sneez\w*|bless you|gesundheit|achoo)\b/i,
+  hiccup: /\b(?:hiccup\w*|hiccough\w*)\b/i,
   laugh: /\b(?:laugh\w*|chuckl\w*|giggl\w*)\b/i,
 };
 
@@ -77,6 +79,10 @@ function what(e: QuirkEvent): string {
       return 'You hummed a little tune to yourself in the quiet';
     case 'yawn':
       return 'You let out a big yawn in the quiet';
+    case 'sneeze':
+      return 'You sneezed in the quiet';
+    case 'hiccup':
+      return 'You hiccuped in the quiet';
     default:
       return e.source === 'director'
         ? `You laughed out loud at the ${e.where === 'after' ? 'end' : 'start'} of a reply just now`
@@ -147,12 +153,18 @@ const ASKED_SOUNDS: ReadonlyArray<[QuirkKind[], string, RegExp]> = [
   [['hum'], 'hum', /\b(?:hum|humm\w*)\b/i],
   [['whistle', 'hum'], 'tune', /\b(?:tune|song|melody)\b/i],
   [['yawn'], 'yawn', /\byawn\w*/i],
+  [['sneeze'], 'sneeze', /\bsneez\w*/i],
+  [['hiccup'], 'hiccup', /\bhiccup\w*/i],
 ];
+/** BLOOPER_SOUNDS' slips: no made-up cause for them, ever (Ferni has no body to blame). */
+const BLOOPER_KINDS: readonly QuirkKind[] = ['sneeze', 'hiccup'];
 const A_SOUND: Partial<Record<QuirkKind, string>> = {
   snore: 'a snore',
   whistle: 'a whistle',
   hum: 'a hum',
   yawn: 'a yawn',
+  sneeze: 'a sneeze',
+  hiccup: 'a hiccup',
 };
 
 /**
@@ -173,6 +185,13 @@ function notHimNote(
   const { now } = turn;
   const hit = ASKED_SOUNDS.find(([, , re]) => re.test(words));
   if (!hit || (hit[0].includes('hum') && toolHumEnabled(env))) return '';
+  // BLOOPER_SOUNDS off: no sneeze or hiccup can play, so their asks get no note (as before).
+  if (
+    BLOOPER_KINDS.some((k) => hit[0].includes(k)) &&
+    flagModeOf('BLOOPER_SOUNDS', env) === 'off'
+  ) {
+    return '';
+  }
   const [kinds, noun] = hit;
   const recent = events.filter((e) => A_SOUND[e.kind] !== undefined && now - e.at <= ASK_WINDOW_MS);
   if (recent.some((e) => kinds.includes(e.kind))) return '';
@@ -185,14 +204,15 @@ function notHimNote(
 
 const OWN_IT =
   'They just spoke after it: own it lightly in a few words before you answer (something like oh, was I snoring? sorry, long day), just this once, then carry on.';
+/** BLOOPER_SOUNDS: a sneeze or hiccup gets the plain thing a person says. */
+const EXCUSE_ME =
+  'They just spoke after it: start with a quick, light "oh, excuse me!" (or "sorry about that"), just this once, then answer them. No story about it.';
 
 /** What he does with it. Asked, VOICED_QUIRKS owns it plainly with no made-up cause ("must have been the coffee"). */
-function tailFor(asked: boolean, punchline: boolean, env: Env): string {
-  if (!asked)
-    return punchline
-      ? OWN_IT
-      : "If they bring it up, own it playfully; don't announce it yourself.";
-  return flagOn('VOICED_QUIRKS', env)
+function tailFor(asked: boolean, punchline: boolean, env: Env, kind?: QuirkKind): string {
+  if (!asked && punchline) return kind === 'snore' ? OWN_IT : EXCUSE_ME;
+  if (!asked) return "If they bring it up, own it playfully; don't announce it yourself.";
+  return flagOn('VOICED_QUIRKS', env) || (kind !== undefined && BLOOPER_KINDS.includes(kind))
     ? "They seem to be asking about it: own it plainly as yours. A light joke is fine; don't deny it or make up a cause (the coffee, the house, the line)."
     : "They seem to be asking about it: own it playfully, say why if they want to know, and don't deny it or explain it away.";
 }
@@ -309,8 +329,9 @@ function awarenessTurnNote(
   if (denied || candidates.length === 0) return joinNotes(denied, ambient);
   const { e, asked } = candidates.sort((a, b) => rank(a) - rank(b) || b.e.at - a.e.at)[0];
   const why = e.reason ? ` (${e.reason})` : '';
-  const punchline = ownIt && e.kind === 'snore' && !asked && !upset(sessionId, words, turn);
-  const tail = tailFor(asked, punchline, env);
+  const owned = e.kind === 'snore' || e.kind === 'sneeze' || e.kind === 'hiccup';
+  const punchline = ownIt && owned && !asked && !upset(sessionId, words, turn);
+  const tail = tailFor(asked, punchline, env, e.kind);
   return joinNotes(`[${what(e)}${why}. ${tail}]`, ambient);
 }
 
