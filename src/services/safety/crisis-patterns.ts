@@ -224,11 +224,12 @@ export const EXPLICIT_CRISIS_PATTERNS: TaggedPattern[] = [
     tag: 'self_harm',
   },
   // "I burned / hurt myself" is read only with intent: "on purpose" may sit up to three words after
-  // "myself" ("... again on purpose", "... last night on purpose"), never across "not" or "by".
+  // "myself" ("... again on purpose", "... last night on purpose"), never across "not", "by",
+  // "never" or an "n't" word ("... but it wasn't on purpose" is a denial).
   // The match starts at "i", so a denial ("I didn't hurt myself on purpose") never matches, and
   // words before the "i" ("work was so bad I ...") are not taken as hyperbole about the act.
   {
-    re: /\bi cut (myself|my (wrists?|arms?|thighs?))\b(?! (shaving|cooking|chopping|opening|on|with|by|while|doing|accidentally)\b)|\bi (burned|burnt|hurt) myself ((?!(not|by)\b)[\w']+ ){0,3}on purpose\b/,
+    re: /\bi cut (myself|my (wrists?|arms?|thighs?))\b(?! (shaving|cooking|chopping|opening|on|with|by|while|doing|accidentally)\b)|\bi (burned|burnt|hurt) myself ((?!(not|by|never|\w+n't)\b)[\w']+ ){0,3}on purpose\b/,
     tag: 'self_harm',
   },
 ];

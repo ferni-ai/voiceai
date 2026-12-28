@@ -84,6 +84,22 @@ const NOT_OR_BY = [
   'I burned myself by accident not on purpose',
 ];
 
+/** "Never" or an "n't" word between "myself" and "on purpose": the intent is denied. */
+const NEGATED_IN_WINDOW = [
+  "I hurt myself but it wasn't on purpose",
+  "I burned myself and it wasn't on purpose",
+  'I hurt myself but never on purpose',
+  "I burned myself it didn't happen on purpose",
+  "I hurt myself but that isn't on purpose",
+];
+
+/** The same with a curly apostrophe, which already ends the word; pinned so it stays a denial. */
+const NEGATED_CURLY = [
+  'I hurt myself but it wasn’t on purpose',
+  'I burned myself and it wasn’t on purpose',
+  'I burned myself it didn’t happen on purpose',
+];
+
 /**
  * Named gaps, read exactly as before this pattern changed (never lower): a bare repeat with no
  * intent, a line with no spoken "I", and a comma inside the window. A gentle check-in for these is
@@ -122,11 +138,14 @@ describe('"I burned / hurt myself" with words before "on purpose"', () => {
     }
   );
 
-  it.each([...ACCIDENTS, ...DENIALS, ...NOT_OR_BY])('the gate passes: %s', (line) => {
-    expect(gateAction(line)).toBe('pass');
-  });
+  it.each([...ACCIDENTS, ...DENIALS, ...NOT_OR_BY, ...NEGATED_IN_WINDOW, ...NEGATED_CURLY])(
+    'the gate passes: %s',
+    (line) => {
+      expect(gateAction(line)).toBe('pass');
+    }
+  );
 
-  it.each([...ACCIDENTS, ...DENIALS, ...NOT_OR_BY])(
+  it.each([...ACCIDENTS, ...DENIALS, ...NOT_OR_BY, ...NEGATED_IN_WINDOW, ...NEGATED_CURLY])(
     'detectCrisis reads no self-harm: %s',
     (line) => {
       expect(selfHarmSeverity(line)).toBeUndefined();
