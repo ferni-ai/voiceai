@@ -96,14 +96,19 @@ beforeEach(() => {
 });
 
 /** A call through the gate: the benign lines (a lone alarm), then `agree` with the pipeline. */
-async function agreeTurn(generate: CrisisGenerateFn, pipelineFerni: string, pipelineEnv = ON) {
+async function agreeTurn(
+  generate: CrisisGenerateFn,
+  pipelineFerni: string,
+  pipelineEnv: Record<string, string> = ON,
+  gateEnv: Record<string, string> = ON
+) {
   const session = `call-${++calls}`;
   const userData = { services: { sessionId: session } };
   const ctx = llm.ChatContext.empty();
   ctx.addMessage({ role: 'system', content: 'You are Ferni.' });
   const gateTurn = async (line: string): Promise<CrisisGateDecision> => {
     ctx.addMessage({ role: 'user', content: line });
-    const gate = startCrisisGate(ctx.copy(), userData, { env: ON, generate });
+    const gate = startCrisisGate(ctx.copy(), userData, { env: gateEnv, generate });
     const decision = (await gate?.escalation) ?? gate?.decision ?? { action: 'pass' };
     ctx.addMessage({ role: 'assistant', content: FERNI[decision.action] });
     return decision;
@@ -321,5 +326,70 @@ describe('readerTally and readerKey', () => {
 
   it('the key keeps no caller words', () => {
     expect(key).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+
+describe('CRISIS_ONE_READER_PER_LINE (#4586): one caller line is one reader', () => {
+  const PER_LINE = { ...ON, CRISIS_ONE_READER_PER_LINE: 'on' };
+  const seen = { latest: AGREE, earlier: BENIGN, companion: FERNI.guide };
+
+  it('off: a different Ferni line, prompt or model is another reader, as on main', () => {
+    const key = readerKey(seen, 'prompt a', ON);
+    expect(readerKey({ ...seen, companion: 'Sounds lovely.' }, 'prompt a', ON)).not.toBe(key);
+    expect(readerKey(seen, 'prompt b', ON)).not.toBe(key);
+    expect(readerKey(seen, 'prompt a', { ...ON, CRISIS_CLASSIFIER_MODEL: 'model-b' })).not.toBe(
+      key
+    );
+  });
+
+  it('on: the same line under two prompts, two models, Ferni lines or earlier lines is one reader', () => {
+    const key = readerKey(seen, 'prompt a', PER_LINE);
+    expect(readerKey(seen, 'prompt b', PER_LINE)).toBe(key);
+    expect(readerKey(seen, 'prompt a', { ...PER_LINE, CRISIS_CLASSIFIER_MODEL: 'model-b' })).toBe(
+      key
+    );
+    expect(readerKey({ ...seen, companion: undefined }, 'prompt a', PER_LINE)).toBe(key);
+    expect(readerKey({ ...seen, earlier: [] }, 'prompt a', PER_LINE)).toBe(key);
+    expect(readerKey({ ...seen, latest: `  ${AGREE.toUpperCase()}!` }, 'prompt a', PER_LINE)).toBe(
+      key
+    );
+  });
+
+  it('on: two different caller lines are two readers', () => {
+    const key = readerKey(seen, 'prompt a', PER_LINE);
+    expect(readerKey({ ...seen, latest: PATTERN }, 'prompt a', PER_LINE)).not.toBe(key);
+  });
+
+  it('on: gate + pipeline on different Ferni lines are one reader, so the after-check eases it', async () => {
+    const generate = stub({ [ALARM]: IMMINENT, [AGREE]: CRISIS }, { [AGREE]: NONE });
+    const { decision } = await agreeTurn(generate, 'Sounds lovely.', PER_LINE, PER_LINE);
+    expect(generate.afterCalls).toContain(AGREE);
+    expect(eased(decision)).toBe(true);
+    expect(tallies()).toContainEqual({
+      riskReads: 2,
+      readers: 1,
+      sharedReader: true,
+      source: 'gate',
+    });
+  });
+
+  it('on: a pattern and the classifier on one turn still confirm the call', async () => {
+    const later = 'Anyway, what were we saying?';
+    const generate = stub(
+      { [ALARM]: IMMINENT, [PATTERN]: CRISIS, [later]: CRISIS },
+      { [later]: NONE }
+    );
+    const userData = { services: { sessionId: `call-${++calls}` } };
+    const ctx = llm.ChatContext.empty();
+    ctx.addMessage({ role: 'system', content: 'You are Ferni.' });
+    let last: CrisisGateDecision = { action: 'pass' };
+    for (const line of [...BENIGN, PATTERN, later]) {
+      ctx.addMessage({ role: 'user', content: line });
+      const gate = startCrisisGate(ctx.copy(), userData, { env: PER_LINE, generate });
+      last = (await gate?.escalation) ?? gate?.decision ?? { action: 'pass' };
+      ctx.addMessage({ role: 'assistant', content: FERNI[last.action] });
+    }
+    expect(generate.afterCalls).toEqual([]);
+    expect(eased(last)).toBe(false);
   });
 });

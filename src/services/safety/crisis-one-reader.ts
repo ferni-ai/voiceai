@@ -14,6 +14,7 @@
  */
 
 import { createHash } from 'crypto';
+import { flagOn } from '../../config/env-flag.js';
 import { DEFAULT_CRISIS_CLASSIFIER_MODEL } from './crisis-classifier-gemini.js';
 
 interface Verdict {
@@ -23,12 +24,31 @@ interface Verdict {
 /** Each run's verdict, by the reader that produced it. */
 const readerOf = new WeakMap<object, string>();
 
-/** What the model saw, the prompt and the model: equal for two runs only if one judgement. */
+/** The caller's words as a turn's reads match them: case, accents' forms and punctuation set aside. */
+export const looseText = (latest: string): string =>
+  latest
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+
+/**
+ * What the model saw, the prompt and the model: equal for two runs only if one judgement.
+ * CRISIS_ONE_READER_PER_LINE (#4586, off): the caller's line alone (looseText). One caller line
+ * is one reader whatever the prompt, the model, Ferni's line or the earlier lines it was read
+ * with, so two runs of it never confirm a call on their own. A fragment and the line joined from
+ * it still key apart (two readers), which confirms as main does.
+ */
 export function readerKey(
   seen: { latest: string; earlier: readonly string[]; companion?: string },
   prompt: string,
   env: Record<string, string | undefined>
 ): string {
+  if (flagOn('CRISIS_ONE_READER_PER_LINE', env)) {
+    return createHash('sha256')
+      .update(JSON.stringify(['line', looseText(seen.latest)]))
+      .digest('hex');
+  }
   const model = env.CRISIS_CLASSIFIER_MODEL || DEFAULT_CRISIS_CLASSIFIER_MODEL;
   const what = [seen.latest, seen.earlier, seen.companion ?? '', prompt, model];
   return createHash('sha256').update(JSON.stringify(what)).digest('hex');
