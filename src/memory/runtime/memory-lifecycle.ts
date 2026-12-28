@@ -130,8 +130,7 @@ async function doInitializeMemorySystem(config?: MemorySystemConfig): Promise<Me
 
   const storeType = config?.storeType || detectStoreType();
   const usePersistentVectors =
-    config?.usePersistentVectors ??
-    (storeType === 'firestore' || isDeployedHost());
+    config?.usePersistentVectors ?? (storeType === 'firestore' || isDeployedHost());
   const skipInit = config?.skipFirestoreInit === true;
 
   const store = config?.store || (await createStore(storeType, skipInit));
