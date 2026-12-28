@@ -133,8 +133,15 @@ describe('after NOT SENT YET', () => {
 });
 
 describe('after the handoff, a teammate with no call behind them', () => {
-  // The next persona's context keeps the talk, not the tool results (persona-swap.ts).
-  const items = [ASK, READ_BACK, YES, said(PLACING), user('Jordan, are you there?')];
+  // The next persona's context keeps the talk, not the tool results (persona-swap.ts). With
+  // the flag on, Ferni's false "Placing that call" was already replaced by the honest line.
+  const items = [
+    ASK,
+    READ_BACK,
+    YES,
+    said(`(Ferni said:) ${NOT_YET}`),
+    user('Jordan, are you there?'),
+  ];
 
   it('drops "getting that call sorted out" when no call tool runs (flag on)', async () => {
     const { text } = await guard(ON, items, [`Hey, it's Jordan. ${SORTING}`], 'jordan');
@@ -154,10 +161,34 @@ describe('after the handoff, a teammate with no call behind them', () => {
     expect(text).not.toContain(NOT_YET);
   });
 
+  it('never denies a call that went out before the handoff (only the talk is left)', async () => {
+    const rang = [
+      ASK,
+      READ_BACK,
+      YES,
+      said('(Ferni said:) Calling your mom now.'),
+      user('Jordan?'),
+    ];
+    const past = "I've already called your mom, so you're all set.";
+    const { text } = await guard(ON, rang, [past], 'jordan');
+    expect(text).toContain(past);
+    expect(text).not.toContain(NOT_YET);
+  });
+
   it('keeps the claim when a call result went out this call', async () => {
     const rang = result('callOnBehalf', JSON.stringify('Calling now. The call is ringing.'));
     const { text } = await guard(ON, [...items.slice(0, 3), rang], [SORTING], 'jordan');
     expect(text).toContain(SORTING);
+  });
+});
+
+describe('a call claim that names a crisis line', () => {
+  it('keeps 988 in the reply, never a dial offer (flag on)', async () => {
+    const crisis = [user("I don't want to be here anymore. Can you call someone for me?")];
+    const line = "I'm getting that call to 988 set up for you right now.";
+    const { text } = await guard(ON, crisis, [line]);
+    expect(text).toContain('988');
+    expect(text).not.toContain(NOT_YET);
   });
 });
 

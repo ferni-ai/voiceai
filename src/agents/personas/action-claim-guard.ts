@@ -56,7 +56,7 @@ import { createLogger } from '../../utils/safe-logger.js';
 import { bareOnIt, callActions, claimedAction, pastClaim, kindsOfTool } from './action-claims.js';
 import { isLookupTool, lookupKind, withAnnouncedCheckLog } from './announced-check.js';
 import { withCallerVoiceGuard } from './caller-voice-guard.js';
-import { needsDial } from './call-claim-truth.js';
+import { needsDial, withCallSaidBefore } from './call-claim-truth.js';
 import type { HouseFactsWho } from './grounded-addresses.js';
 import { withHouseFactsGuard } from './house-facts.js';
 import { withPauseReplyCap } from './pause-request.js';
@@ -263,7 +263,7 @@ async function checkActionClaims<T>(
                 : null;
   // A tool that ran since the caller last spoke already answers a promise of its kind.
   const ranThisTurn = kindsRunThisTurn(chatCtx, env);
-  const before: Kinds = claimsFromBefore(chatCtx); // a call result in the conversation, or asked
+  const before: Kinds = withCallSaidBefore(claimsFromBefore(chatCtx), chatCtx, env); // a result, asked, or said
   /** Why a promise ("I'll text him") is not kept yet, or null when it may stand (action-promises.ts). */
   const unkept = (kind: ClaimKind, calling: Kinds): MissReason | null =>
     calling.has(kind) || ranThisTurn.has(kind) || (awaiting.has(kind) && !yesTurn)

@@ -32,7 +32,7 @@ import {
   HELP_COMING,
   OFFER_OR_NOT,
 } from './emergency-claim.js';
-import { needsDial } from './call-claim-truth.js';
+import { namesCrisisLine } from '../../services/safety/index.js';
 import { callUnderWay } from './call-under-way.js';
 import { outputText } from './tool-output-text.js';
 
@@ -276,7 +276,7 @@ export function actionClaimBareWillEnabled(env: Env = process.env): boolean {
 export function claimedAction(sentence: string, env: Env = process.env): ActionKind | null {
   const text = normalize(sentence);
   const bareWill = actionClaimBareWillEnabled(env);
-  const dial = needsDial(env);
+  const dial = flagOn('CALL_CLAIM_NEEDS_DIAL', env); // call-claim-truth.ts
   if (FIGURATIVE.test(text)) return null;
   if (emergencyClaim(sentence) === 'called') return 'call';
   const whole = text.replace(/[—–]/g, ',');
@@ -302,7 +302,8 @@ export function claimedAction(sentence: string, env: Env = process.env): ActionK
     const kind = ACTION_KINDS.find((k) => CLAIMS[k].some(reports));
     if (kind) return kind;
     if (bareWill && reports(BARE_WILL_CALL)) return 'call';
-    if (dial && CALL_UNDER_WAY.some(reports)) return 'call';
+    // A call to 988 or 911 named here stays as said: its number never becomes a dial offer.
+    if (dial && !namesCrisisLine(clause) && CALL_UNDER_WAY.some(reports)) return 'call';
   }
   return null;
 }

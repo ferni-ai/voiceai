@@ -15,13 +15,39 @@
  *   the honest line, as GROUNDED_CLAIMS does (action-claim-guard.ts). After a
  *   handoff the next persona sees no earlier tool results, so this is what
  *   stops a teammate claiming a call that was never placed;
+ * - an earlier reply on the call that told of a call counts as its run (withCallSaidBefore),
+ *   so a teammate after a handoff never denies a call that went out;
+ * - a call claim that names 988 or 911 stays as said (action-claims.ts);
  * - the Director lists a NOT SENT YET result as "not sent" (director-tool-state.ts)
  *   and a note saying a call is under way is dropped (director-guard.ts).
  *
  * @module agents/personas/call-claim-truth
  */
 import { flagOn, type Env } from '../../config/env-flag.js';
+import { claimedAction } from './action-claims.js';
+import { splitSaidBy } from './said-by.js';
+import { recentSpoken } from './spoken-words.js';
 
 export function needsDial(env: Env = process.env): boolean {
   return flagOn('CALL_CLAIM_NEEDS_DIAL', env);
+}
+
+/**
+ * The call kinds already backed on this call, plus a call when an earlier reply (this
+ * persona's, or one before a handoff, marked "(Name said:)") told of one. Those lines went
+ * through this guard, so a false one was never said; after a handoff the talk is all that is
+ * left of a call that rang (verifier review, Dec 28: never deny a call that went out).
+ */
+export function withCallSaidBefore<K extends string>(
+  kinds: Set<K | 'call'>,
+  chatCtx: { items: readonly unknown[] },
+  env: Env
+): Set<K | 'call'> {
+  if (!needsDial(env) || kinds.has('call')) return kinds;
+  const said = recentSpoken(chatCtx, 'assistant').some((line) =>
+    (splitSaidBy(line)?.text ?? line)
+      .split(/(?<=[.!?])\s+/)
+      .some((sentence) => claimedAction(sentence, env) === 'call')
+  );
+  return said ? new Set([...kinds, 'call']) : kinds;
 }
