@@ -10,7 +10,7 @@ import type {
   OntologyPredictionStore,
   PredictionId,
 } from '../../../memory/ontology/index.js';
-import { earlierCheckIns, ownBaseRate, scoreCommitmentForecast } from '../commitment-forecast.js';
+import { scoreCommitmentForecast } from '../commitment-forecast.js';
 import type { StoredOutcomeEntry } from '../life-outcome-ledger.js';
 
 const NOW = new Date('2026-12-28T18:00:00.000Z');
@@ -54,27 +54,37 @@ function entry(recordedAt: string, currentValue: number, over: Partial<StoredOut
 
 const input = { userId: 'u1', followUpId: 'f_c1', sessionId: 's1', at: NOW };
 
-describe('ownBaseRate', () => {
-  it('is the Beta(1,1)-smoothed kept rate', () => {
-    expect(ownBaseRate([]).p).toBe(0.5);
-    expect(ownBaseRate([1, 1, 0]).p).toBeCloseTo(3 / 5);
-    expect(ownBaseRate([0, 0, 0, 0]).p).toBeCloseTo(1 / 6);
-  });
-});
+/** The forecast the reference forecaster makes from these ledger entries. */
+async function forecastFrom(outcomes: StoredOutcomeEntry[]) {
+  const { store } = memoryStore();
+  return scoreCommitmentForecast(
+    { ...input, outcome: 'kept' },
+    { env: ON, store, loadOutcomes: async () => outcomes }
+  );
+}
 
-describe('earlierCheckIns', () => {
-  it('keeps only earlier commitment check-ins, oldest first', () => {
-    const got = earlierCheckIns(
-      [
-        entry('2026-12-20T10:00:00.000Z', 0),
-        entry('2026-12-10T10:00:00.000Z', 1),
-        entry(NOW.toISOString(), 0.5),
-        entry('2026-12-11T10:00:00.000Z', 1, { source: 'micro_checkin' }),
-        entry('2026-12-12T10:00:00.000Z', 1, { domain: 'wellbeing_checkin' }),
-      ],
-      NOW.toISOString()
-    );
-    expect(got).toEqual([1, 0]);
+describe('the own-base-rate forecast', () => {
+  it('is the Beta(1,1)-smoothed kept rate', async () => {
+    expect(await forecastFrom([])).toEqual({ status: 'scored', p: 0.5, n: 0 });
+    const mixed = await forecastFrom([
+      entry('2026-12-01T10:00:00.000Z', 1),
+      entry('2026-12-02T10:00:00.000Z', 1),
+      entry('2026-12-03T10:00:00.000Z', 0),
+    ]);
+    expect(mixed).toMatchObject({ n: 3 });
+    expect(mixed.status === 'scored' && mixed.p).toBeCloseTo(3 / 5);
+  });
+
+  it('reads only earlier commitment check-ins', async () => {
+    const got = await forecastFrom([
+      entry('2026-12-20T10:00:00.000Z', 0),
+      entry('2026-12-10T10:00:00.000Z', 0),
+      entry(NOW.toISOString(), 1),
+      entry('2026-12-11T10:00:00.000Z', 1, { source: 'micro_checkin' }),
+      entry('2026-12-12T10:00:00.000Z', 1, { domain: 'wellbeing_checkin' }),
+    ]);
+    expect(got.status === 'scored' && got.n).toBe(2);
+    expect(got.status === 'scored' && got.p).toBeCloseTo(1 / 4);
   });
 });
 

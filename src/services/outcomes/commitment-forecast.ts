@@ -37,7 +37,7 @@ import type { StoredOutcomeEntry } from './life-outcome-ledger.js';
 
 const log = createLogger({ module: 'commitment-forecast' });
 
-export interface KeptForecast {
+interface KeptForecast {
   /** P(kept), in [0, 1]. */
   readonly p: number;
   /** Earlier check-ins the forecast saw. */
@@ -47,10 +47,10 @@ export interface KeptForecast {
   readonly by: string;
 }
 
-export type Forecaster = (earlier: readonly number[]) => KeptForecast;
+type Forecaster = (earlier: readonly number[]) => KeptForecast;
 
 /** The reference forecaster: the caller's own kept rate under a Beta(1,1) prior. */
-export function ownBaseRate(earlier: readonly number[]): KeptForecast {
+function ownBaseRate(earlier: readonly number[]): KeptForecast {
   const n = earlier.length;
   const p = (1 + earlier.reduce((sum, v) => sum + v, 0)) / (2 + n);
   return { p, n, variance: (p * (1 - p)) / (n + 3), by: 'own-base-rate' };
@@ -64,10 +64,7 @@ const STATUS: Record<CheckInOutcome, TerminalPredictionStatus> = {
 const REALIZED: Record<CheckInOutcome, number> = { kept: 1, partly: 0.5, 'not-yet': 0 };
 
 /** Earlier commitment check-ins from the ledger, oldest first, strictly before `beforeIso`. */
-export function earlierCheckIns(
-  outcomes: readonly StoredOutcomeEntry[],
-  beforeIso: string
-): number[] {
+function earlierCheckIns(outcomes: readonly StoredOutcomeEntry[], beforeIso: string): number[] {
   return outcomes
     .filter(
       (o) =>
