@@ -327,6 +327,7 @@ function withOnYes(spec: ConfirmSpec, ctx: ToolContext, execute: Execute): Execu
 /** What OUTREACH_SERVER_CONFIRM's half (outreach-server-confirm.ts) borrows from this gate. */
 const serverGate: ConfirmGate = {
   confirmationState,
+  judge: judgeConfirmation,
   ownerKnown,
   isClearNo,
   ownerFirstNames,
