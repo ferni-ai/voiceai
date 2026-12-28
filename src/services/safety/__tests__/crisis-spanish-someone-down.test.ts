@@ -3,7 +3,7 @@
  * CRISIS_ES_SOMEONE_DOWN_911, off by default). Fictional lines only.
  */
 import { describe, expect, it } from 'vitest';
-import { forThem, forThemFirst, withCallerCheck } from '../crisis-caller-check.js';
+import { forThem, forThemFirst } from '../crisis-caller-check.js';
 import { detectCrisis } from '../crisis-guard.js';
 import {
   CALL_911_FOR_THEM,
@@ -11,6 +11,7 @@ import {
   EMERGENCY_FOR_THEM,
   EMERGENCY_FOR_THEM_ES,
   getCrisisResponse,
+  TALK_TO_988,
 } from '../crisis-guard-replies.js';
 import { spanishSomeoneDown } from '../crisis-spanish-someone-down.js';
 
@@ -82,7 +83,8 @@ describe('CRISIS_ES_SOMEONE_DOWN_911 off: main, byte for byte', () => {
     const them = forThem('es', OFF);
     expect(them.emergency).toBe(EMERGENCY_FOR_THEM);
     expect(them.first('x')).toBe(forThemFirst('x'));
-    expect(them.check('x')).toBe(withCallerCheck('x'));
+    expect(them.check('x')).toBe(forThem('en').check('x'));
+    expect(them.check('x')).toBe(`x\n\n${TALK_TO_988}`);
   });
 });
 

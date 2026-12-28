@@ -55,7 +55,7 @@ export function callerCheckApplies(
 }
 
 /** A replaced reply with the caller check after it: the reply first, then the caller's 988 line. */
-export const withCallerCheck = (reply: string, es = false): string =>
+const withCallerCheck = (reply: string, es = false): string =>
   `${reply}\n\n${es ? TALK_TO_988_ES : TALK_TO_988}`;
 
 /** A caller's own reply with the 911 for them before it: someone close is down, and so is the caller. */
