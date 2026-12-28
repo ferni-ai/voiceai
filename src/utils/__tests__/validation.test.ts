@@ -14,7 +14,6 @@ import {
   isValidPhone,
   validatePhone,
   normalizePhone,
-  sanitizePhoneForLog,
   sanitizePlainText,
   sanitizeForSql,
 } from '../validation.js';
@@ -149,17 +148,6 @@ describe('Phone Validation', () => {
     it('should return null for invalid numbers', () => {
       expect(normalizePhone('')).toBe(null);
       expect(normalizePhone('123')).toBe(null);
-    });
-  });
-
-  describe('sanitizePhoneForLog', () => {
-    it('should mask middle digits', () => {
-      expect(sanitizePhoneForLog('+15551234567')).toBe('+15****67');
-    });
-
-    it('should handle invalid phones', () => {
-      expect(sanitizePhoneForLog('')).toBe('[invalid]');
-      expect(sanitizePhoneForLog('123')).toBe('[invalid]');
     });
   });
 });

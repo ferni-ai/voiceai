@@ -28,7 +28,8 @@
  * @module utils/log-object-redaction
  */
 
-const KEEP_DIGITS = 4;
+import { maskPhone } from './privacy/phone-mask.js';
+
 const MAX_DEPTH = 10;
 const MAX_NODES = 100_000;
 const MAX_JSON_STRING = 65_536;
@@ -63,8 +64,9 @@ export function validWeak(digits: string, plus: boolean): boolean {
   return validNanp(digits);
 }
 
+/** A phone number's digits through the one phone mask. */
 export function maskDigits(digits: string): string {
-  return `***${digits.slice(-KEEP_DIGITS)}`;
+  return maskPhone(digits);
 }
 
 /** Digit runs in a value under a phone key: digits joined by single separators. */

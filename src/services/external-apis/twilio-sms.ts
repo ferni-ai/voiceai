@@ -8,6 +8,7 @@
 import { getLogger } from '../../utils/safe-logger.js';
 import { consentBlocks } from '../../utils/consent-port.js';
 import { getCircuitBreaker } from '../../utils/circuit-breaker.js';
+import { maskPhone } from '../../utils/privacy/phone-mask.js';
 import { bridgeConfirmedOutboundExecution, type ActionSafetyState } from '../actions/index.js';
 import type { Env } from '../../config/env-flag.js';
 
@@ -77,13 +78,13 @@ export async function sendSMS(
   const from = process.env.TWILIO_PHONE_NUMBER;
 
   if (!client || !from) {
-    log.warn({ to: to.slice(-4) }, 'SMS not sent - Twilio not configured');
+    log.warn({ to: maskPhone(to) }, 'SMS not sent - Twilio not configured');
     return null;
   }
   // MESSAGING_PIPELINE: stops at an opt-out (consent/{phoneHash}).
   const refused = await consentBlocks(to, 'sms', true);
   if (refused) {
-    log.info({ to: to.slice(-4), refused }, 'SMS not sent - consent');
+    log.info({ to: maskPhone(to), refused }, 'SMS not sent - consent');
     return null;
   }
   const { directSendHeld } = await import('../communication-service.js');
@@ -91,7 +92,7 @@ export async function sendSMS(
 
   // Check if circuit breaker allows the request
   if (!twilioCircuitBreaker.canRequest()) {
-    log.warn({ to: to.slice(-4) }, 'SMS not sent - Twilio circuit breaker is open');
+    log.warn({ to: maskPhone(to) }, 'SMS not sent - Twilio circuit breaker is open');
     return null;
   }
 
@@ -107,14 +108,14 @@ export async function sendSMS(
       });
 
       log.info(
-        { messageSid: message.sid, to: formattedTo.slice(-4), status: message.status },
+        { messageSid: message.sid, to: maskPhone(formattedTo), status: message.status },
         '📱 SMS sent successfully'
       );
 
       return message.sid;
     });
   } catch (error) {
-    log.error({ error: String(error), to: to.slice(-4) }, '❌ Failed to send SMS');
+    log.error({ error: String(error), to: maskPhone(to) }, '❌ Failed to send SMS');
     return null;
   }
 }

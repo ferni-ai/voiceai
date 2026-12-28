@@ -35,6 +35,7 @@ import { getLogger } from '../utils/safe-logger.js';
 import { claimedUserFor } from './acting-user.js';
 import type { AuthContext } from './auth-middleware.js';
 import { parseRequestBody, sendJsonResponse } from './helpers.js';
+import { maskPhone } from '../utils/privacy/phone-mask.js';
 
 const log = getLogger().child({ module: 'verify-phone' });
 
@@ -44,8 +45,6 @@ const log = getLogger().child({ module: 'verify-phone' });
  * anyone whether a number opted out or hit a limit.
  */
 const CONFIRM_FAILED = { success: false, error: "That code didn't work. Ask for a new one?" };
-
-const tail = (phone: string): string => phone.replace(/\D/g, '').slice(-4);
 
 /**
  * Why a code didn't go, as the status and words the settings screen shows. A
@@ -102,7 +101,7 @@ export async function handleVerifyPhone(
       }
     } catch (error) {
       const why = redactNumbers(String(error));
-      log.error({ error: why, phone: tail(phone) }, 'Failed to send verification code');
+      log.error({ error: why, phone: maskPhone(phone) }, 'Failed to send verification code');
       sendJsonResponse(res, 500, { success: false, error: "Couldn't send the code. Try again?" });
     }
     return;
@@ -112,17 +111,17 @@ export async function handleVerifyPhone(
     // Tries are capped per (user, number): the number their pending code went to.
     const pendingFor = (await getVerificationStatus(userId))?.phone;
     if (pendingFor && (await reserveConfirmTry(userId, pendingFor)) !== 'ok') {
-      log.warn({ phone: tail(pendingFor), reason: 'confirm-limit' }, 'Confirm refused');
+      log.warn({ phone: maskPhone(pendingFor), reason: 'confirm-limit' }, 'Confirm refused');
       sendJsonResponse(res, 400, CONFIRM_FAILED);
       return;
     }
     const result = await verifyCode(userId, body.code ?? '');
     if (!result.valid) {
-      log.info({ phone: tail(phone), reason: result.reason }, 'Confirm refused');
+      log.info({ phone: maskPhone(phone), reason: result.reason }, 'Confirm refused');
       sendJsonResponse(res, 400, CONFIRM_FAILED);
       return;
     }
-    log.info({ phone: tail(phone) }, 'Phone verified');
+    log.info({ phone: maskPhone(phone) }, 'Phone verified');
     // Only the signed-in user's own account, with the number the code went to.
     const own = auth.authMethod === 'firebase' && userId === auth.userId && !!result.phone;
     const linked = own ? await attachVerifiedPhone(userId, result.phone ?? '') : null;
@@ -137,7 +136,7 @@ export async function handleVerifyPhone(
       const verifiedPhone = result.phone;
       void linkPhoneToProfile(userId, verifiedPhone).catch((err: unknown) => {
         log.warn(
-          { error: redactNumbers(String(err)), phone: tail(verifiedPhone) },
+          { error: redactNumbers(String(err)), phone: maskPhone(verifiedPhone) },
           'Best-effort phone-to-profile link failed'
         );
       });
@@ -148,7 +147,10 @@ export async function handleVerifyPhone(
       phoneLinked: linked?.ok === true,
     });
   } catch (error) {
-    log.error({ error: redactNumbers(String(error)), phone: tail(phone) }, 'Verification error');
+    log.error(
+      { error: redactNumbers(String(error)), phone: maskPhone(phone) },
+      'Verification error'
+    );
     sendJsonResponse(res, 400, CONFIRM_FAILED);
   }
 }

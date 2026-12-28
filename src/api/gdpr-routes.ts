@@ -14,7 +14,9 @@
  */
 
 import type { IncomingMessage, ServerResponse } from 'http';
-import { maskEmail, maskPhoneNumber, stripPII } from '../services/privacy-crypto.js';
+// eslint-disable-next-line no-restricted-imports -- no alias for services exists; this path is the one the route test mocks
+import { maskEmail, stripPII } from '../services/privacy-crypto.js';
+import { maskPhone } from '../utils/privacy/phone-mask.js';
 import { recordDataAccess, recordSecurityEvent } from '../services/security-events.js';
 import { createLogger } from '../utils/safe-logger.js';
 import { rateLimit, requireAuth } from './auth-middleware.js';
@@ -310,9 +312,7 @@ async function handleExportRequest(
         preferences: { ...profile.preferences } as Record<string, unknown>,
         contactInfo: profile.contactInfo
           ? {
-              phone: profile.contactInfo.phone
-                ? maskPhoneNumber(profile.contactInfo.phone)
-                : undefined,
+              phone: profile.contactInfo.phone ? maskPhone(profile.contactInfo.phone) : undefined,
               email: profile.contactInfo.email ? maskEmail(profile.contactInfo.email) : undefined,
               timezone: profile.contactInfo.timezone,
             }

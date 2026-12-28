@@ -30,6 +30,7 @@ Low-level, stateless (or explicitly resettable) infrastructure utilities shared 
 6. **Never leak unmanaged timers:** Register recurring intervals via `interval-manager.ts` / `managed-interval.ts` and stateful registries via `session-registry.ts` so shutdown and unit tests can clean up cleanly.
 7. **Protected lane files:** `minor-care*.ts`, `safety-whole-word.ts`, `dialable-number.ts`, `phrase-match.ts`, `write-hold.ts`, `crisis-memory-hold.ts`, and `sexual-topic-hold.ts` are on the crisis lane (`scripts/ci/autonomy-policy.json`).
 8. **Code conventions:** Export reusable utilities from `index.ts` (provide a `reset*` helper if stateful), no `any` / `as any`, keep files ≤500 lines.
+9. **One phone mask:** Logs, screens and model prompts show a phone number only through `maskPhone` (`privacy/phone-mask.ts`): `maskPhone(phone)` gives `"***4567"`.
 
 ## Commands
 

@@ -8,8 +8,9 @@ import { directSendHeld } from '../../../services/communication-service.js';
 import { getLogger } from '../../../utils/safe-logger.js';
 import { messageCallGreeting } from '../../../utils/ferni-intro.js';
 import { escapeXml } from '../../../services/sharing/svg-text.js';
-import { normalizePhone, sanitizePhoneForLog, validatePhone } from '../../validation.js';
+import { normalizePhone, validatePhone } from '../../validation.js';
 import { getCallUserPort } from '../proactive/outreach/call-user-port.js';
+import { maskPhone } from '../../../utils/privacy/phone-mask.js';
 
 const TWILIO_ACCOUNT_SID = process.env.TWILIO_ACCOUNT_SID || '';
 const TWILIO_AUTH_TOKEN = process.env.TWILIO_AUTH_TOKEN || '';
@@ -89,11 +90,8 @@ export async function makePhoneCall(
     );
 
     if (callRes.ok) {
-      getLogger().info(
-        { to: sanitizePhoneForLog(validPhone), callSid: callRes.sid },
-        '📞 Call initiated'
-      );
-      return `Done! Calling ${sanitizePhoneForLog(validPhone)} now. They'll get a brief voice message about: "${purpose}"`;
+      getLogger().info({ to: maskPhone(validPhone), callSid: callRes.sid }, '📞 Call initiated');
+      return `Done! Calling ${maskPhone(validPhone)} now. They'll get a brief voice message about: "${purpose}"`;
     } else if (callRes.blocked && callRes.error) {
       return callRes.error;
     } else {

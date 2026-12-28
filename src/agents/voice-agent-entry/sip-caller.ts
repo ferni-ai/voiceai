@@ -17,15 +17,18 @@
 import { ParticipantKind } from '@livekit/rtc-node';
 import { getLogger } from '../../utils/safe-logger.js';
 import {
-  maskPhoneNumber,
   PHONE_ATTEST_ATTRIBUTE,
   type PhoneAttestationResult,
   verifyPhoneAttestation,
 } from '../../services/identity/phone-attestation.js';
+import { maskPhone } from '../../utils/privacy/phone-mask.js';
 import { notePhoneListener } from '../shared/performance/phone-voice-profile.js';
 import { noteTtfwCaller } from '../shared/time-to-first-word-caller.js';
 
-export { maskPhoneNumber };
+/** The caller's last two digits for logs; null when the trunk sent no number ("anonymous"). */
+function maskedCaller(number: string | undefined): string | null {
+  return /\d/.test(number ?? '') ? maskPhone(number, 2) : null;
+}
 
 export type SipAttestation = 'A' | 'B' | 'C' | 'failed' | 'none';
 
@@ -109,7 +112,7 @@ function reading(
   const header = findVerStat(attributes);
   return {
     isSip: participant.kind === ParticipantKind.SIP || hasSipAttributes(attributes),
-    phoneNumberMasked: maskPhoneNumber(attributes['sip.phoneNumber']),
+    phoneNumberMasked: maskedCaller(attributes['sip.phoneNumber']),
     attestation: parseVerStat(signed.status === 'signed' ? signed.claims.verstat : header),
     attestationSource:
       signed.status === 'signed' ? 'signed' : header !== undefined ? 'header' : 'none',

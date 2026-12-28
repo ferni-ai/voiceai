@@ -21,6 +21,7 @@ import { toE164 } from './checkin-replies.js';
 import { isOwnCallMe } from './held-call.js';
 import { canPlaceCalls, placeSelfCall, type CallOutcome } from './proactive-channels/self-call.js';
 import { userReach } from './user-reach.js';
+import { maskPhone } from '../../utils/privacy/phone-mask.js';
 
 const log = createLogger({ module: 'LiveAgentCall' });
 
@@ -69,7 +70,7 @@ export async function canRingLive(userId: string, phoneNumber: string): Promise<
   const { phone } = await userReach(userId, 'voice_call', { standingOptIn: false });
   const dialed = toE164(phoneNumber);
   if (!phone || !dialed || dialed !== phone) {
-    log.warn({ userId, tail: dialed?.slice(-2) }, 'Not the verified phone; no agent');
+    log.warn({ userId, tail: maskPhone(dialed, 2) }, 'Not the verified phone; no agent');
     return false;
   }
   return true;

@@ -119,19 +119,6 @@ export function normalizePhone(phone: string): string | null {
   return cleaned;
 }
 
-/**
- * Sanitize phone for logging (mask middle digits)
- */
-export function sanitizePhoneForLog(phone: string): string {
-  if (!phone) return '[invalid]';
-  const cleaned = phone.replace(/[^\d+]/g, '');
-  if (cleaned.length < 6) return '[invalid]';
-
-  const start = cleaned.slice(0, 3);
-  const end = cleaned.slice(-2);
-  return `${start}****${end}`;
-}
-
 // ============================================================================
 // TEXT SANITIZATION
 // ============================================================================

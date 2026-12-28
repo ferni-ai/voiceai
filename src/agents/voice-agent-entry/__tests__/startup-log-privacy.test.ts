@@ -125,6 +125,21 @@ describe('call start logs no caller text', () => {
     neverSaid(text(), ['Rosalind', 'Okafor', 'grieving', '5555550123']);
   });
 
+  it("an inbound call with no caller number logs 'unknown', not a mask", async () => {
+    const metadata = signDispatch(
+      { type: 'inbound_call', callSid: 'CA-no-number', isKnownCaller: false },
+      SECRET
+    );
+    const raw = JSON.stringify(metadata);
+    const text = capture();
+    const parsed = parseJobMetadata({ job: { metadata: raw, room: {} } } as never);
+    await setupCallTypeContexts(parsed.metadata, 'inbound_call', 'log-no-number', undefined, raw);
+    const line = text()
+      .split('\n')
+      .find((l) => l.includes('📞 Caller context'));
+    expect(line).toContain('"callerPhone":"unknown"');
+  });
+
   it('an on-behalf call: never the purpose, the script or the contact', async () => {
     const metadata = {
       type: 'on_behalf_call',

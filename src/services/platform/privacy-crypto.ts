@@ -454,22 +454,6 @@ export function stripPII<T extends Record<string, unknown>>(
 }
 
 /**
- * Mask a phone number for display
- * +15551234567 -> +1 (***) ***-4567
- */
-export function maskPhoneNumber(phone: string): string {
-  const normalized = normalizePhoneNumber(phone);
-  if (normalized.length < 4) {
-    return '***';
-  }
-
-  const lastFour = normalized.slice(-4);
-  const countryCode = normalized.startsWith('+1') ? '+1' : normalized.substring(0, 3);
-
-  return `${countryCode} (***) ***-${lastFour}`;
-}
-
-/**
  * Mask an email for display
  * user@example.com -> u***@e***.com
  */
@@ -529,7 +513,6 @@ export default {
   // Phone
   hashPhoneNumber,
   verifyPhoneHash,
-  maskPhoneNumber,
   // Email
   hashEmail,
   verifyEmailHash,

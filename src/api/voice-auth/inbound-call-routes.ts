@@ -21,7 +21,7 @@
 
 import type { IncomingMessage, ServerResponse } from 'http';
 import { getLogger } from '../../utils/safe-logger.js';
-import { maskPhoneNumber } from '../../services/identity/phone-attestation.js';
+import { maskPhone } from '../../utils/privacy/phone-mask.js';
 import { escapeXml, generateAttestedTwiml, phoneAttestConfig } from './attested-twiml.js';
 import { parseRawBody } from '../helpers.js';
 import { isSignedByTwilio } from '../twilio-callback-signature.js';
@@ -107,8 +107,9 @@ async function handleInboundCallWebhook(req: IncomingMessage, res: ServerRespons
   log.info(
     {
       callSid: CallSid,
-      from: maskPhoneNumber(From),
-      to: maskPhoneNumber(To),
+      // null when Twilio sent no number (a withheld caller ID), as before the one mask
+      from: /\d/.test(From) ? maskPhone(From, 2) : null,
+      to: /\d/.test(To) ? maskPhone(To, 2) : null,
       verstat: StirVerstat,
     },
     '📞 Inbound call received'

@@ -10,12 +10,11 @@ import {
   isValidEmail,
   isValidPhone,
   normalizePhone,
-  sanitizePhoneForLog,
   sanitizePlainText,
 } from '../utils/validation.js';
 
 // One implementation each, in utils/validation.ts (#4900); tools callers keep this path.
-export { isValidEmail, isValidPhone, normalizePhone, sanitizePhoneForLog, sanitizePlainText };
+export { isValidEmail, isValidPhone, normalizePhone, sanitizePlainText };
 
 // ============================================================================
 // EMAIL VALIDATION
