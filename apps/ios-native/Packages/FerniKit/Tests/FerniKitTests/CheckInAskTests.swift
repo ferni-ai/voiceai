@@ -26,4 +26,23 @@ final class CheckInAskTests: XCTestCase {
         ask.recordGoodCall(uid: "a")
         XCTAssertFalse(ask.shouldAsk(uid: "b"))
     }
+
+    /// #2868 item 38d: the crisis mark is memory-only, so a relaunch forgets it.
+    /// An ask that was already due must then wait for a good call in this launch,
+    /// not show after the next call of any length.
+    func testAfterARelaunchTheAskWaitsForAFreshGoodCall() {
+        ask.recordGoodCall(uid: "a")
+        XCTAssertTrue(ask.shouldAsk(uid: "a"), "precondition: the ask is due")
+        CheckInAsk.forgetThisLaunch() // the app relaunched; the good call is still on disk
+        XCTAssertEqual(ask.record("a").good, 1)
+        XCTAssertFalse(ask.shouldAsk(uid: "a"), "not on the strength of an earlier launch")
+        ask.recordGoodCall(uid: "a")
+        XCTAssertTrue(ask.shouldAsk(uid: "a"), "a good call in this launch brings it back")
+    }
+
+    func testForgettingAPersonForgetsTheirGoodCallThisLaunch() {
+        ask.recordGoodCall(uid: "a")
+        ask.forget(uid: "a")
+        XCTAssertFalse(CheckInAsk.goodCallThisLaunch.withLock { $0.contains("a") })
+    }
 }
