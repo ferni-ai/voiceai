@@ -59,6 +59,26 @@ export const CALL_911_FOR_THEM = EMERGENCY_FOR_THEM.slice(
   EMERGENCY_FOR_THEM.lastIndexOf('\n\n')
 );
 
+/** The Spanish 911 for someone down, said first (its own line, so the loop guard imports it). */
+export const ES_CALL_911_FOR_THEM =
+  'Eso suena a una emergencia. Por favor, llama al 911 ahora mismo y pon el altavoz para que puedas quedarte a su lado.';
+/** What 911 will do, in Spanish (its own line, as ES_CALL_911_FOR_THEM). */
+export const ES_911_WILL_GUIDE =
+  'Si no respira o no responde, díselo a quien te conteste en el 911; te van a guiar en lo que hay que hacer hasta que llegue la ayuda.';
+
+/** EMERGENCY_FOR_THEM in Spanish (CRISIS_ES_SOMEONE_DOWN_911, #4060): 911 for them, no 988. */
+export const EMERGENCY_FOR_THEM_ES = `${ES_CALL_911_FOR_THEM}
+
+${ES_911_WILL_GUIDE}
+
+Estoy aquí contigo. ¿Hay alguien más ahí que pueda ayudar?`;
+
+/** CALL_911_FOR_THEM in Spanish: it leads a Spanish caller's own reply. */
+export const CALL_911_FOR_THEM_ES = EMERGENCY_FOR_THEM_ES.slice(
+  0,
+  EMERGENCY_FOR_THEM_ES.lastIndexOf('\n\n')
+);
+
 /**
  * Get appropriate crisis response based on severity
  */

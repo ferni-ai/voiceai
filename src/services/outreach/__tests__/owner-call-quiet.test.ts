@@ -1,8 +1,8 @@
 /**
  * CRISIS_QUIET_HOLDS_OWNER_CALLS, the shared reader (owner-call-quiet.ts): a call to the owner's
- * own number waits out the quiet window hadCrisisWithin reads, a call to a different verified number
+ * own number waits out the quiet window readRecentCrisis reads, a call to a different verified number
  * does not, the exemptions are decided before any read, and a read that fails holds the call. The real
- * hadCrisisWithin and userReach run over an in-memory Firestore; only Firebase Auth is stubbed.
+ * readRecentCrisis and userReach run over an in-memory Firestore; only Firebase Auth is stubbed.
  * All records are fictional.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

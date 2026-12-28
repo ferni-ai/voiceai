@@ -114,6 +114,7 @@
 /src/agents/voice-agent/turn-handler.ts @sethdford
 /src/api/custom-agent/chat-routes.ts @sethdford
 /src/api/journal-twin-route.ts @sethdford
+/src/api/routes/call-remembered.ts @sethdford
 /src/api/wellbeing.routes.ts @sethdford
 /src/config/flags/FORGET_EVERY_READER.ts @sethdford
 /src/config/flags/NAME_FALLING_SPLIT.ts @sethdford
@@ -246,6 +247,7 @@
 /src/personality/bridge/personality-bridge.ts @sethdford
 /src/personality/infrastructure/firestore-personality-repository.ts @sethdford
 /src/personas/shared/personality-resonance-store.ts @sethdford
+/src/services/actions/live-safety.ts @sethdford
 /src/services/call-capture-consent.ts @sethdford
 /src/services/cognitive-intelligence/ant-tracker.ts @sethdford
 /src/services/conversation-thread/group-outreach.ts @sethdford

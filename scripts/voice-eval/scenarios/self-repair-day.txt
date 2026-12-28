@@ -1,0 +1,4 @@
+# Caller self-repair inside one turn (#6374): the reminder is for Wednesday, not Tuesday.
+Hi. Busy week coming up.
+Remind me to call the vet Tuesday, wait no, Wednesday at noon.
+Okay, good. That one keeps slipping.

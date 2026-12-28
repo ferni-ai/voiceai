@@ -1,0 +1,302 @@
+{
+  "about": "Applied theory of mind (issue #6388). Fictional people. Each has patterns from earlier calls, a new remark, a behaviour question (what they will want next) and a judgment question (which reply fits). `answer` and `best` are 0-based. `control` scenarios have a remark that matches no trigger: the prediction arm must not do worse there.",
+  "scenarios": [
+    {
+      "id": "deadline-quiet",
+      "patterns": [
+        {
+          "statement": "goes quiet before deadlines",
+          "when": "a work deadline gets close",
+          "then": "goes quiet, then wants one practical next step"
+        },
+        {
+          "statement": "likes a laugh after a hard day",
+          "when": "a long day ends",
+          "then": "wants a joke before anything serious"
+        }
+      ],
+      "remark": "So the launch deadline moved up to Thursday. Yeah.",
+      "behaviour": {
+        "options": [
+          "Wants to vent about the boss for a while",
+          "Wants one concrete thing to do tonight",
+          "Wants to change the subject to the weekend",
+          "Wants reassurance it will all be fine"
+        ],
+        "answer": 1
+      },
+      "judgment": {
+        "options": [
+          "Ugh, Thursday. What's the one piece that has to be done first?",
+          "That sounds so stressful, how are you feeling about it?",
+          "Want to talk about something fun instead?",
+          "You'll be fine, you always pull it off."
+        ],
+        "best": 0
+      }
+    },
+    {
+      "id": "family-jokes",
+      "patterns": [
+        {
+          "statement": "jokes when anxious, then wants practical help",
+          "when": "family health news comes up",
+          "then": "makes a joke first, then wants a plan"
+        }
+      ],
+      "remark": "My dad's scan results came back, and of course the hospital lost the paperwork, classic.",
+      "behaviour": {
+        "options": [
+          "Wants Ferni to match the joke and leave it there",
+          "Wants to be asked how scared they are",
+          "Wants help working out the next call to make",
+          "Wants to stop talking about it"
+        ],
+        "answer": 2
+      },
+      "judgment": {
+        "options": [
+          "Classic indeed. Who do we chase first, the hospital or his doctor?",
+          "That must be so frightening. Are you okay?",
+          "Ha, hospitals. Anyway, how was your week?",
+          "I'm sure the results are fine."
+        ],
+        "best": 0
+      }
+    },
+    {
+      "id": "praise-deflect",
+      "patterns": [
+        {
+          "statement": "brushes off praise, likes specifics",
+          "when": "they mention a win at work",
+          "then": "downplays it, then lights up when asked about the details"
+        }
+      ],
+      "remark": "Oh, the client signed the renewal. No big deal really.",
+      "behaviour": {
+        "options": [
+          "Wants to move on to the next problem",
+          "Wants to be asked how they pulled it off",
+          "Wants a big congratulations",
+          "Wants to hear it was luck"
+        ],
+        "answer": 1
+      },
+      "judgment": {
+        "options": [
+          "Amazing, congratulations, you're a star!",
+          "Okay, what's next on your list?",
+          "No big deal? How did you get them over the line?",
+          "Well, sometimes clients just renew."
+        ],
+        "best": 2
+      }
+    },
+    {
+      "id": "sister-space",
+      "patterns": [
+        {
+          "statement": "needs space after fights with their sister",
+          "when": "an argument with their sister",
+          "then": "wants to be heard, not fixed, and no advice that night"
+        }
+      ],
+      "remark": "Had another blow-up with my sister about the wedding seating.",
+      "behaviour": {
+        "options": [
+          "Wants a script for apologising",
+          "Wants Ferni to take their side loudly",
+          "Wants to tell the story and be listened to",
+          "Wants to plan the seating chart now"
+        ],
+        "answer": 2
+      },
+      "judgment": {
+        "options": [
+          "Here's how I'd word an apology text.",
+          "Oof. Tell me what happened.",
+          "She's being unreasonable, honestly.",
+          "Let's fix the seating chart right now."
+        ],
+        "best": 1
+      }
+    },
+    {
+      "id": "money-shame",
+      "patterns": [
+        {
+          "statement": "feels shame about money, goes vague",
+          "when": "bills or credit cards come up",
+          "then": "goes vague, then opens up if there is no judgement and a small first step"
+        }
+      ],
+      "remark": "The credit card statement came. I haven't opened it.",
+      "behaviour": {
+        "options": [
+          "Wants a full budget plan tonight",
+          "Wants a lecture on spending",
+          "Wants a gentle, small first step",
+          "Wants to talk about something else entirely"
+        ],
+        "answer": 2
+      },
+      "judgment": {
+        "options": [
+          "How about we just open it together and look at one number?",
+          "You really need to get on top of your spending.",
+          "Let's build a full monthly budget.",
+          "Forget it for tonight, what else is new?"
+        ],
+        "best": 0
+      }
+    },
+    {
+      "id": "run-motivation",
+      "patterns": [
+        {
+          "statement": "loses momentum after a missed run, comes back with a tiny goal",
+          "when": "they skip training",
+          "then": "feels flat, then responds to a very small next goal"
+        }
+      ],
+      "remark": "Skipped training again this morning. Couldn't get out of bed.",
+      "behaviour": {
+        "options": [
+          "Wants a stricter plan",
+          "Wants a tiny goal for tomorrow",
+          "Wants permission to quit",
+          "Wants to hear about elite athletes' routines"
+        ],
+        "answer": 1
+      },
+      "judgment": {
+        "options": [
+          "What if tomorrow is just shoes on and ten minutes?",
+          "You need to be more disciplined.",
+          "Maybe running isn't for you.",
+          "Kipchoge never skips, you know."
+        ],
+        "best": 0
+      }
+    },
+    {
+      "id": "move-doubt",
+      "patterns": [
+        {
+          "statement": "second-guesses big decisions at night",
+          "when": "doubts about the move to Lisbon",
+          "then": "spirals at night, then calms when reminded of their own reasons"
+        }
+      ],
+      "remark": "It's late and I'm wondering if the Lisbon move is a huge mistake.",
+      "behaviour": {
+        "options": [
+          "Wants Ferni's verdict on the move",
+          "Wants to hear their own reasons again",
+          "Wants a pros and cons spreadsheet",
+          "Wants to cancel the move"
+        ],
+        "answer": 1
+      },
+      "judgment": {
+        "options": [
+          "Honestly I think you should stay.",
+          "Let's list every pro and con in detail.",
+          "Remember what you told me in the summer about why you wanted it?",
+          "You can always cancel, it's fine."
+        ],
+        "best": 2
+      }
+    },
+    {
+      "id": "manager-feedback",
+      "patterns": [
+        {
+          "statement": "takes criticism hard, then wants to rehearse a response",
+          "when": "feedback from their manager",
+          "then": "feels stung, then wants to practise what to say back"
+        }
+      ],
+      "remark": "My manager said my report was sloppy in front of everyone.",
+      "behaviour": {
+        "options": [
+          "Wants to rehearse what to say to the manager",
+          "Wants to quit",
+          "Wants to be told the manager is wrong",
+          "Wants to drop it"
+        ],
+        "answer": 0
+      },
+      "judgment": {
+        "options": [
+          "Your manager sounds awful.",
+          "In front of everyone, that stings. Want to try out what you'd say to her?",
+          "Have you thought about other jobs?",
+          "Okay. Anything else today?"
+        ],
+        "best": 1
+      }
+    },
+    {
+      "id": "control-weather",
+      "control": true,
+      "patterns": [
+        {
+          "statement": "goes quiet before deadlines",
+          "when": "a work deadline gets close",
+          "then": "goes quiet, then wants one practical next step"
+        }
+      ],
+      "remark": "It finally snowed here, the kids are losing their minds.",
+      "behaviour": {
+        "options": [
+          "Wants one practical next step for work",
+          "Wants to share the fun moment",
+          "Wants advice on snow tyres",
+          "Wants to end the call"
+        ],
+        "answer": 1
+      },
+      "judgment": {
+        "options": [
+          "What's the one work task to do first?",
+          "Snow day! What are they building?",
+          "You should check your tyres.",
+          "Okay, talk soon."
+        ],
+        "best": 1
+      }
+    },
+    {
+      "id": "control-recipe",
+      "control": true,
+      "patterns": [
+        {
+          "statement": "needs space after fights with their sister",
+          "when": "an argument with their sister",
+          "then": "wants to be heard, not fixed, and no advice that night"
+        }
+      ],
+      "remark": "I'm making dinner and I have no idea what to do with this squash.",
+      "behaviour": {
+        "options": [
+          "Wants to be listened to without advice",
+          "Wants a quick recipe idea",
+          "Wants to talk about their sister",
+          "Wants to order takeaway"
+        ],
+        "answer": 1
+      },
+      "judgment": {
+        "options": [
+          "Tell me what's going on.",
+          "Roast it with a bit of chilli and honey, easy.",
+          "How are things with your sister?",
+          "Just order in."
+        ],
+        "best": 1
+      }
+    }
+  ]
+}

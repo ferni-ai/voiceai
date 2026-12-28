@@ -8,10 +8,11 @@
 import type { Env } from '../../config/env-flag.js';
 import { withCloseDown, type Beside } from './crisis-caller-check.js';
 import { raiseOwnCrisis, type CrisisRaise, type RaisableScore } from './crisis-imminent-raise.js';
+import { ENDING_WITH_MEANS } from './crisis-ending-with-means.js';
 import { SPANISH_IMMINENT } from './crisis-spanish-imminent.js';
 
 /** Every set, read in this order. A row proves the whole list never lowers a read. */
-export const OWN_RAISES: readonly CrisisRaise[] = [SPANISH_IMMINENT];
+export const OWN_RAISES: readonly CrisisRaise[] = [SPANISH_IMMINENT, ENDING_WITH_MEANS];
 
 /** A text score both steps read. */
 type TurnScore = Parameters<typeof withCloseDown>[1] & RaisableScore;
@@ -25,4 +26,4 @@ export const withCloseDownAndRaises = <T extends TurnScore>(
   score: T,
   raises: readonly CrisisRaise[],
   env?: Env
-): T & { beside?: Beside } => raiseOwnCrisis(text, withCloseDown(text, score), raises, env);
+): T & { beside?: Beside } => raiseOwnCrisis(text, withCloseDown(text, score, env), raises, env);

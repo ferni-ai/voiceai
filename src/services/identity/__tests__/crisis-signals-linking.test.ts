@@ -19,8 +19,18 @@ vi.mock('../../../memory/firestore-store.js', () => ({ getFirestoreStore: () => 
 
 const { linkIdentity, linkVerifiedAnonymousIdentity } = await import('../identity-linking.js');
 const { migrateUserData } = await import('../../user-migration.js');
-const { CRISIS_QUIET_DAYS, hadCrisisWithin } =
-  await import('../../human-transfer/crisis-signals.js');
+const { CRISIS_QUIET_DAYS } = await import('../../human-transfer/crisis-signals.js');
+const { holdsContentBack, readRecentCrisis } = await import('../../safety/recent-crisis.js');
+/** The content gates' read, as outreach asks it (safety/recent-crisis.ts). */
+const quietsOutreach = async (
+  db: unknown,
+  userId: string,
+  days = CRISIS_QUIET_DAYS,
+  now = new Date()
+): Promise<boolean> =>
+  holdsContentBack(
+    await readRecentCrisis(db as never, userId, { mode: 'holdsContent', days, now })
+  );
 const { pathFirestore } =
   await import('../../outreach/proactive-channels/__tests__/path-firestore.js');
 
@@ -49,7 +59,7 @@ async function expectKeptPermanently(sourceId: string): Promise<void> {
     _migratedAt: expect.any(String),
   });
   const nextDay = new Date(CALLED.getTime() + DAY);
-  expect(await hadCrisisWithin(pathFirestore(docs) as never, UID, CRISIS_QUIET_DAYS, nextDay)).toBe(
+  expect(await quietsOutreach(pathFirestore(docs) as never, UID, CRISIS_QUIET_DAYS, nextDay)).toBe(
     true
   );
 }
