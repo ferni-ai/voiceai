@@ -59,7 +59,7 @@ describe('the 2026-10-21 dev sweep', () => {
       'talk-over',
     ]);
     expect(check(card, 're-asked', 'calls-re-asked').where).toEqual(['memory-recall']);
-    const comment = renderComment(card, null);
+    const comment = renderComment(card);
     expect(comment).toContain('in first-call-return, good-news-job');
     expect(comment).not.toContain('redacted');
   });
