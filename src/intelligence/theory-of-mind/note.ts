@@ -45,13 +45,18 @@ export function patternsToRespect(model: MindModel, now: Date): Pattern[] {
 export type { IsForgotten };
 
 /** The told topics Ferni may build on: not forgotten, and not one they want gone around. */
-function toldToBuildOn(model: MindModel, forgotten: IsForgotten): string[] {
-  const tender = (topic: string): boolean =>
+/** Whether text touches a topic they asked Ferni to go gently around. */
+function tenderIn(model: MindModel): (text: string) => boolean {
+  return (text) =>
     model.sensitivities.some(
       (s) =>
-        topic.toLowerCase().includes(s.topic.toLowerCase()) ||
-        [...words(s.topic)].some((w) => words(topic).has(w))
+        text.toLowerCase().includes(s.topic.toLowerCase()) ||
+        [...words(s.topic)].some((w) => words(text).has(w))
     );
+}
+
+function toldToBuildOn(model: MindModel, forgotten: IsForgotten): string[] {
+  const tender = tenderIn(model);
   return model.toldFerni.map((t) => t.topic).filter((topic) => !forgotten(topic) && !tender(topic));
 }
 
@@ -161,12 +166,10 @@ export function createMindNote(deps: MindNoteDeps): MindNote {
       }
       if (remindedThisTurn) return null;
       if (deps.predict) {
-        const p = matchingPattern(
-          patternsToRespect(model, now()),
-          transcript,
-          forgotten,
-          predicted
-        );
+        // Never a prediction about something forgotten or a topic they want gone around.
+        const tender = tenderIn(model);
+        const skip = (text: string): boolean => forgotten(text) || tender(text);
+        const p = matchingPattern(patternsToRespect(model, now()), transcript, skip, predicted);
         if (p) {
           predicted.add(p.key);
           remindedThisTurn = true;

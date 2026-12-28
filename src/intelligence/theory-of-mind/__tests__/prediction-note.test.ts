@@ -3,7 +3,7 @@ import { mindNotePredictionMode, updateTheoryOfMindAfterCall } from '../after-ca
 import { parseReading, readingPrompt } from '../extract.js';
 import { createMindNote } from '../note.js';
 import { memoryMindStore } from '../store.js';
-import { emptyMindModel, type MindModel } from '../types.js';
+import { emptyMindModel, withoutForgotten, type MindModel } from '../types.js';
 import { applyCallReading } from '../update.js';
 import { CALL_1, DAY, T0 } from './fixtures.js';
 
@@ -104,6 +104,27 @@ describe('theory of mind: predictions from patterns', () => {
     const reading = parseReading(JSON.stringify({ observations: [observation('once')] }));
     const once = applyCallReading(emptyMindModel('u1', T0), reading!, 's1', T0);
     const mind = await noteOn(once, true);
+    expect(mind.noteFor('the deadline for the launch is Friday')).toBeNull();
+  });
+
+  it('forgetting a topic strips it from a stored prediction, and keeps the pattern', () => {
+    const model = modelWithPrediction();
+    const kept = withoutForgotten(model, (t) => /work deadline/i.test(t));
+    const p = kept.patterns.find((x) => x.key === 'quiet-before-deadlines');
+    expect(p).toBeDefined();
+    expect(p).not.toHaveProperty('when');
+    expect(p).not.toHaveProperty('then');
+    expect(JSON.stringify(kept)).not.toMatch(/deadline gets close/);
+  });
+
+  it('never predicts about a topic they asked Ferni to go gently around', async () => {
+    const model = modelWithPrediction();
+    model.sensitivities.push({
+      topic: 'the deadline',
+      how: 'asked not to talk about it',
+      at: T0.toISOString(),
+    });
+    const mind = await noteOn(model, true);
     expect(mind.noteFor('the deadline for the launch is Friday')).toBeNull();
   });
 });
