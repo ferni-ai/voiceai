@@ -41,6 +41,7 @@ export {
   EMERGENCY_FOR_THEM,
   getCrisisResponse,
   LATE_911_LINE,
+  namesCrisisHelp,
   namesCrisisLine,
   SPANISH_911_FIRST,
   TALK_TO_988_ES,

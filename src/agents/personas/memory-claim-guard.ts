@@ -28,7 +28,7 @@
 import { ReadableStream } from 'node:stream/web';
 
 import { flagModeOf, type Env } from '../../config/env-flag.js';
-import { crisisRiskThisCall, namesCrisisLine } from '../../services/safety/index.js';
+import { crisisRiskThisCall, namesCrisisHelp } from '../../services/safety/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import {
   asksToRecall,
@@ -67,11 +67,6 @@ interface Judge {
   judge: (sentence: string) => { text: string; cut: boolean };
 }
 
-/** A sentence pointing to crisis help: on a call with crisis risk it always goes out whole. */
-const crisisHelp = (sentence: string): boolean =>
-  namesCrisisLine(sentence) ||
-  /\b(?:crisis (?:text )?line|lifeline|hotline|emergency|emergency room)\b/i.test(sentence);
-
 /**
  * Judges each sentence of one reply against the record, once per sentence. `crisis`: the
  * call has crisis risk now (verifier review, Dec 28: "Please call 988, or ask Markus to stay
@@ -89,7 +84,7 @@ function judgeFor(
   let cut: readonly string[] | undefined; // what a claim already cut in this reply named
   return {
     judge(sentence) {
-      if (hold && crisisHelp(sentence) && crisis()) {
+      if (hold && namesCrisisHelp(sentence) && crisis()) {
         last = sentence;
         return { text: sentence, cut: false };
       }
