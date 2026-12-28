@@ -38,15 +38,19 @@ import {
   reachOutConfirm,
   sendBatchConfirm,
 } from '../domains/communication/outreach/outreach-confirm-specs.js';
+import { errandAnswerConfirm } from '../domains/concierge/errand-tools.js';
 import { inviteConfirm } from '../domains/group-conversation/invite-confirm.js';
 import { callConfirm } from '../domains/telephony/call-confirm.js';
 import { retryCallConfirm } from '../domains/telephony/call-retry-tool.js';
 import { webhookConfirm } from '../domains/webhooks/webhook-confirm.js';
 import type { Tool, ToolContext, ToolDefinition } from './types.js';
 
-/** Spoken read-back for concierge business calls, active only when CONCIERGE_LIVE_CALLS=on. */
+/**
+ * Spoken read-back for concierge business calls, active only when CONCIERGE_LIVE_CALLS=on.
+ * With ERRANDS on these tools start an errand, which calls no one: its own yes is answerErrand's.
+ */
 const conciergeCallConfirm: ConfirmSpec = {
-  applies: () => flagOn('CONCIERGE_LIVE_CALLS'),
+  applies: () => flagOn('CONCIERGE_LIVE_CALLS') && !flagOn('ERRANDS'),
   prepare: async (args) => {
     const str = (k: string): string => (typeof args[k] === 'string' ? args[k].trim() : '');
     const who =
@@ -111,6 +115,8 @@ export const OUTBOUND_TOOLS: Readonly<Record<string, ConfirmSpec>> = {
   makeRestaurantReservation: conciergeCallConfirm,
   scheduleHealthcareAppointment: conciergeCallConfirm,
   getServiceQuotes: conciergeCallConfirm,
+  // ERRANDS: the owner's yes to an errand's question is what lets the worker call a place
+  answerErrand: errandAnswerConfirm,
   // Workplace write tools always require spoken owner confirmation regardless of UNIFIED_ACTION_GATE
   sendWorkplaceMessage: {
     prepare: async (args) => {
