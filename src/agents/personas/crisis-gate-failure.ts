@@ -18,6 +18,7 @@ import { checkin, noteCrisisRisk, type CrisisVerdict } from '../../services/safe
 import { markCrisisConfirmed } from '../../utils/crisis-memory-hold.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { applyClassifierVerdict } from '../safety/crisis-guard.js';
+import { withEscalationDeadline } from './crisis-escalation-deadline.js';
 import { raisedTo, type CrisisGateDecision, type PatternTurn } from './crisis-gate-decision.js';
 
 const log = createLogger({ module: 'CrisisGate' }); // the gate's own log lines
@@ -85,8 +86,9 @@ interface GateTurn extends PatternTurn {
  * CRISIS_TIMEOUT_CHECKIN off. After it, the classifier's own decision stands, with no easing step.
  */
 export function gateEscalation(read: Promise<Read>, turn: GateTurn): Decided {
+  const escalate = withEscalationDeadline(turn); // CRISIS_ESCALATION_DEADLINE (#3998)
   const escalation = (verdict: Promise<Read>): Decided =>
-    checkin.escalation(verdict, turn.checkin, turn.escalate);
+    checkin.escalation(verdict, turn.checkin, escalate);
   const settle = async (stage: EscalationStage, verdict: Promise<Read>): Decided => {
     if (stage === 'before_verdict') {
       const env = { ...turn.env, CRISIS_TIMEOUT_CHECKIN: 'on' };
