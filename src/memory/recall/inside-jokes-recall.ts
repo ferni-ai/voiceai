@@ -3,8 +3,10 @@
  * and which ones touch what the caller is saying now.
  */
 
+import { flagOn, type Env } from '../../config/env-flag.js';
 import type { InsideJokeRef } from '../../types/profile/inside-joke.js';
-import { jokeWords } from '../operations/inside-jokes.js';
+import { isForgotten } from '../domain/forgotten.js';
+import { jokeExpired, jokeWords, lineKey } from '../operations/inside-jokes.js';
 
 /**
  * INSIDE_JOKES=on lets Ferni bring back a bit the two of them really shared
@@ -13,6 +15,68 @@ import { jokeWords } from '../operations/inside-jokes.js';
  */
 export function insideJokesEnabled(env: Record<string, string | undefined> = process.env): boolean {
   return env.INSIDE_JOKES === 'on';
+}
+
+/** A phrase of theirs (SHARED_WORDS), not a joke: it is stored with the words of its subject. */
+export const isSharedWords = (bit: InsideJokeRef): bit is InsideJokeRef & { when: string[] } =>
+  bit.when !== undefined;
+
+/** At most this many jokes, and as many shared phrases, come from past calls. */
+const MAX_PER_KIND = 3;
+
+/** The stored item as a bit, or undefined: bare strings from older summaries have no line. */
+function readBit(item: unknown): InsideJokeRef | undefined {
+  if (!item || typeof item !== 'object' || jokeExpired(item)) return undefined; // a year on: gone
+  const { bit, quote, speaker, when } = item as Partial<Record<keyof InsideJokeRef, unknown>>;
+  if (typeof bit !== 'string' || typeof quote !== 'string' || !bit.trim()) return undefined;
+  if (speaker !== 'user' && speaker !== 'assistant') return undefined;
+  if (quote.trim().split(/\s+/).length < 3) return undefined;
+  const cues = Array.isArray(when) ? { when: when.map(String) } : {};
+  return { bit: bit.trim(), quote: quote.trim(), speaker, ...cues };
+}
+
+const sameBit = (a: InsideJokeRef, b: InsideJokeRef): boolean =>
+  a.bit.toLowerCase() === b.bit.toLowerCase() || lineKey(a.quote) === lineKey(b.quote);
+
+/**
+ * The most recent bits in these summaries (newest first), each with its line on file. Shared
+ * phrases are left out unless SHARED_WORDS is on.
+ */
+export function sharedBitsFrom(
+  summaries: ReadonlyArray<Record<string, unknown>>,
+  forgotten: string[],
+  env: Env = process.env
+): InsideJokeRef[] {
+  const wordsOn = flagOn('SHARED_WORDS', env);
+  const stored = summaries.flatMap((s): unknown[] =>
+    Array.isArray(s.insideJokes) ? s.insideJokes : []
+  );
+  const kept: InsideJokeRef[] = [];
+  for (const item of stored) {
+    const bit = readBit(item);
+    if (!bit || (isSharedWords(bit) && !wordsOn) || kept.some((k) => sameBit(k, bit))) continue;
+    if (kept.filter((k) => isSharedWords(k) === isSharedWords(bit)).length >= MAX_PER_KIND)
+      continue;
+    // A forgotten topic keeps a bit out whether it's in the bit's words, its line or its cues.
+    if (!isForgotten([bit.bit, bit.quote, ...(bit.when ?? [])].join(' '), forgotten))
+      kept.push(bit);
+  }
+  return kept;
+}
+
+/**
+ * How the recall note brings these bits up. A phrase is said in place of the plain words, never
+ * announced: worded this way it won 88% of blind pairs, 82% as one more bit in the list (#6344).
+ */
+export function bitsNote(bits: readonly InsideJokeRef[]): string[] {
+  const jokes = bits.filter((b) => !isSharedWords(b)).map((b) => `- ${b.bit}`);
+  const phrases = bits.filter(isSharedWords).map(({ bit, quote, speaker }) => {
+    const said = `${speaker === 'user' ? 'they' : 'you'} said: "${quote}"`;
+    return `Words only you two share, from a past call: "${bit}" (${said}). If they say exactly what you mean about what was just said, use them in place of the plain words, in passing, the way old friends do. Never quote them, explain them or say you remember them. If you have to stretch for it, leave them out.`;
+  });
+  const listed =
+    'Bits you two actually share from past calls. Bring one back only if it fits naturally, at most once this call, and never explain it:';
+  return [...(jokes.length > 0 ? [listed, ...jokes] : []), ...phrases];
 }
 
 /**

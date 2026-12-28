@@ -34,7 +34,7 @@ import { t } from '../../../i18n/index.js';
  * Literal color values for SVG elements.
  * @design-tokens-ignore - SVG requires literal color values
  */
-const PRIORITY_COLORS: Record<OpenLoop['priority'], string> = {
+const _PRIORITY_COLORS: Record<OpenLoop['priority'], string> = {
   high: getCssVar('--color-semantic-error', '#e74c3c'),
   medium: getCssVar('--color-semantic-warning', '#f5a623'),
   low: getCssVar('--color-text-muted', '#9a8f85'),
@@ -43,7 +43,7 @@ const PRIORITY_COLORS: Record<OpenLoop['priority'], string> = {
 /**
  * CSS variable references for DOM element styling.
  */
-const PRIORITY_CSS_VARS: Record<OpenLoop['priority'], string> = {
+const _PRIORITY_CSS_VARS: Record<OpenLoop['priority'], string> = {
   high: 'var(--viz-priority-high)',
   medium: 'var(--viz-priority-medium)',
   low: 'var(--viz-priority-low)',
@@ -90,7 +90,7 @@ function buildWatch(
 
   const svg = createSvgElement('svg');
   svg.setAttribute('viewBox', '0 0 60 60');
-  setStyles(svg as unknown as HTMLElement, {
+  setStyles(svg, {
     width: '60px',
     height: '60px',
   });

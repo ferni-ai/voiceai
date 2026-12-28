@@ -36,7 +36,7 @@ import { ownerMessageTool } from './owner-message-policy.js';
 import {
   getPersonaDisplayName,
   getCanonicalPersonaId,
-} from '../../../../personas/voice-registry.js';
+} from '../../../../personas/identity/index.js';
 import { cleanForFirestore } from '../../../../utils/firestore-utils.js';
 
 const log = createLogger({ module: 'proactive-outreach' });

@@ -1,0 +1,11 @@
+# Full-duplex mid-thought pause holding: caller pauses mid-clause while searching
+# for a word ("Wait, hold on..." / setup clause + silence + completion).
+# Watch: takeoverRate (TOR), falseEndRate, zero premature interruption before
+# the caller finishes their clause.
+#@caller trailing-thinker
+Hey Ferni. So I was about to tell you about [[slnc 1100]] the weirdest thing that happened at the hardware store.
+Wait, hold on, what's the word for [[slnc 1300]] that little brass fitting that goes under the kitchen sink?
+Yeah, that one. Anyway, I asked the guy in aisle four if they had [[slnc 1200]] the half-inch version, and he handed me a garden hose nozzle.
+So now I'm trying to decide if I should [[slnc 1150]] drive across town to the bigger store or just order it online.
+Wait, before you answer, [[slnc 1000]] I actually need the sink working before my parents visit on Sunday.
+Alright, that's the whole story. What would you do?

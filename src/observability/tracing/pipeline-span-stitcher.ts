@@ -34,6 +34,8 @@ import type { VoiceSpan, VoiceSpanKind } from './voice-span-recorder.js';
 const log = createLogger({ module: 'pipeline-span-stitcher' });
 const MAX_TRACKED_CALLS = 256;
 const MAX_TURNS_PER_CALL = 64;
+const spanStatusFor = (kind: VoiceSpanKind, input: TurnSpanStitchInput): 'ok' | 'error' =>
+  kind === 'tool_exec' && (input.toolErrorCount ?? 0) > 0 ? 'error' : 'ok';
 
 export interface PipelineSpanStitcherOptions {
   readonly recorder?: VoiceSpanRecorder;
@@ -209,6 +211,7 @@ export class PipelineSpanStitcher {
       const span = this.emit(
         this.recorder.recordSpan({
           kind,
+          status: spanStatusFor(kind, input),
           traceId: callTraceId,
           parentSpanId,
           startTimeMs: cursorMs,

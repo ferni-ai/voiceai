@@ -18,7 +18,7 @@
 import { CALL_JOURNAL_TOOLS } from '../../config/tool-config.js';
 import { toolRegistry } from '../../tools/registry/index.js';
 import { loadToolDomainsLazy } from '../../tools/registry/loader.js';
-import type { ToolContext } from '../../tools/registry/types.js';
+import type { ToolContext } from '../../tools/index.js';
 import {
   callJournalGratitude,
   callJournalOn,

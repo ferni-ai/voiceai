@@ -1,9 +1,11 @@
 /**
- * Silence handling in character mode (promptMode() === 'character').
+ * Silence handling in character mode (promptMode() === 'character'), and in
+ * full mode when DE_SCRIPTED_VOICE_CUES is on.
  *
  * @module voice-agent/character-silence
  */
 
+import { flagOn, type Env } from '../../config/env-flag.js';
 import {
   getLLMSilenceInstructions,
   type LLMSilenceInstructions,
@@ -25,14 +27,22 @@ const CHARACTER_SILENCE_NOTE =
  * assembled template lines ("How did that feel?", "I noticed you paused
  * there.") and was spoken whenever the model call failed; staying quiet is
  * more human than a scripted line.
+ *
+ * In full mode with DE_SCRIPTED_VOICE_CUES on: the same note, but only where
+ * the template would have spoken (a non-empty fallback), so every block the
+ * template applies still holds.
  */
 export function silenceResponseInstructions(
   persona: PersonaConfig,
   context: SilenceContext,
-  characterSilence: boolean
+  characterSilence: boolean,
+  env: Env = process.env
 ): LLMSilenceInstructions {
   const templateInstructions = getLLMSilenceInstructions(persona, context);
-  return characterSilence
+  const useNote =
+    characterSilence ||
+    (flagOn('DE_SCRIPTED_VOICE_CUES', env) && templateInstructions.fallback !== '');
+  return useNote
     ? { ...templateInstructions, instructions: CHARACTER_SILENCE_NOTE, fallback: '' }
     : templateInstructions;
 }

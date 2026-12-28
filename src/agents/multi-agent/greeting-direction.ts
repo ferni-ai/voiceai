@@ -122,7 +122,7 @@ export const WIN_DIRECTION =
 
 /** Added when the nightly pondering pass left one thing to ask about (PONDERING). */
 export const PONDER_DIRECTION =
-  ' There is one thing from an earlier call you could ask about: you may say hello, then ask how it is going as an open question, naming it in their words ("Hey Sam. How\'s the martial arts going?"). Not a yes-or-no question. Never say you were thinking about them, had them on your mind, or were wondering about it.';
+  ' There is one thing from an earlier call you could ask about: you may say hello, then ask how it is going as an open question, naming it in their words ("Hey Sam. How\'s the pottery going?"). Not a yes-or-no question. Never say you were thinking about them, had them on your mind, or were wondering about it.';
 
 /** "I was just thinking about you": warm once, a tic when it opens every call. */
 const THINKING_OF_YOU =

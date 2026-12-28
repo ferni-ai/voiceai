@@ -9,6 +9,7 @@ import { getFirestoreDb } from '../../utils/firestore-utils.js';
 import { bumpForgetGeneration, forgetForCaller } from '../../memory/recall/forget.js';
 import { correctRemembered, forgetRemembered } from '../../memory/recall/memory-control.js';
 import { firestoreMemoryControlStore } from '../../memory/storage/memory-control-store.js';
+import { withdrawFromOneStore } from '../../memory/storage/withdraw-from-one-store.js';
 import { createFirestoreWorldFactStore } from '../../intelligence/world-model/temporal/store.js';
 import type { TemporalFact } from '../../intelligence/world-model/temporal/types.js';
 import type { MindModel } from '../../intelligence/theory-of-mind/types.js';
@@ -80,11 +81,15 @@ export const firestoreActionStore: ActionStore = {
       if (!doc) return;
       await doc.update({ validTo: at, forgottenAt: at, ...(wrong && { wrong }) });
       await bumpForgetGeneration(getFirestoreDb(), userId);
+      await withdrawFromOneStore(userId, 'world_facts', [id], at);
     },
     /** A correction closes the old fact: that hides it, so the generation goes up. */
     async apply(userId, plan) {
       await worldStore.apply(userId, plan);
-      if (plan.close.length > 0) await bumpForgetGeneration(getFirestoreDb(), userId);
+      if (plan.close.length === 0) return;
+      await bumpForgetGeneration(getFirestoreDb(), userId);
+      const ids = plan.close.map((c) => c.id);
+      await withdrawFromOneStore(userId, 'world_facts', ids, plan.close[0].validTo, true);
     },
   },
   updateMind: async (userId, change) =>

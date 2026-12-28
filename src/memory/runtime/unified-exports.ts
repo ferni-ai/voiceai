@@ -48,7 +48,6 @@ export {
   detectLinks,
   applyLinkDecay,
   calculateReinforcementBoost,
-  cosineSimilarity as linkCosineSimilarity,
   FirestoreLinkStore,
   getFirestoreLinkStore,
   LinkManager,

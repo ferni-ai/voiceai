@@ -17,7 +17,9 @@ export {
   isUnifiedActionGateEnabled,
 } from './action-gate-bridge.js';
 
-export { constantTimeEqualHex } from './action-hash.js';
+export type { UnifiedActionGate } from './action-gate.js';
+
+export { constantTimeEqualHex, type ConfirmationMethod } from './action-hash.js';
 
 export type { ActionSafetyState } from './action-policy.js';
 
@@ -27,3 +29,5 @@ export {
   type DraftStagingStore,
   type StagedDraftCard,
 } from './draft-staging.js';
+export type { ActionProposalRequest } from './action-gate-types.js';
+export type { ConfirmationToken } from './action-hash.js';

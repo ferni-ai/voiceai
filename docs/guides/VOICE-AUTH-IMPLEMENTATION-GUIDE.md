@@ -16,7 +16,7 @@ Voice Identity System is **FULLY INTEGRATED** into the voice agent! The integrat
 | Phone Ask Injection | `turn-handler.ts` → `getResponseModification()` | ✅ Wired |
 | Session Cleanup | `cleanup-handler.ts` → `onSessionEnd()` | ✅ Wired |
 
-See [CURRENT-STATE-SUMMARY.md](./CURRENT-STATE-SUMMARY.md) for overall system status.
+See [CURRENT-STATE-SUMMARY.md](../archive/CURRENT-STATE-SUMMARY.md) for overall system status.
 
 ---
 
@@ -380,8 +380,6 @@ torch.onnx.export(
 4. Test: `npm test`
 
 ### Task 3.3: Benchmark Models
-
-**Script to create**: `scripts/benchmark-speaker-models.ts`
 
 ```typescript
 /**

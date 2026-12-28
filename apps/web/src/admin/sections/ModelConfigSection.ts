@@ -800,7 +800,7 @@ async function fetchToolDomains(): Promise<AvailableToolDomain[]> {
     log.error({ error: err }, 'Failed to fetch tool domains');
   }
   return [
-    { id: 'memory', name: 'Memory', description: 'User memory, recall' },
+    { id: 'memory', name: 'Memory', description: 'Personal memory, recall' },
     { id: 'entertainment', name: 'Entertainment', description: 'Music playback' },
     { id: 'information', name: 'Information', description: 'Weather, news, search' },
     { id: 'handoff', name: 'Handoff', description: 'Agent switching' },

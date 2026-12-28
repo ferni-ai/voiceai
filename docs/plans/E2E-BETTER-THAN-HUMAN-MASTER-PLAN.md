@@ -174,7 +174,7 @@ curl -s http://localhost:3001/health && curl -s http://localhost:3002/health && 
 
 ### 4.3 Full Omni on Mac GPU (Thinker + STT + Tools + TTS)
 
-- [ ] **Plan:** [MAC-GPU-OMNI-FULL-STACK-PLAN.md](./MAC-GPU-OMNI-FULL-STACK-PLAN.md) defines the path for **whole Omni package** E2E on Mac: Thinker (mlx-omni-server / Qwen3-Omni MLX when available), native STT (whisper-rs + Metal or mlx-omni-server), tools (Core ML/Metal), TTS (mlx-omni-server or Rust/native).
+- [ ] **Plan:** `MAC-GPU-OMNI-FULL-STACK-PLAN.md` (retired) defines the path for **whole Omni package** E2E on Mac: Thinker (mlx-omni-server / Qwen3-Omni MLX when available), native STT (whisper-rs + Metal or mlx-omni-server), tools (Core ML/Metal), TTS (mlx-omni-server or Rust/native).
 - [ ] **Optional:** Implement Phase 1 (mlx-omni-server as Mac Thinker + STT + TTS) and wire `MAC_OMNI_USE_MLX` / `MAC_OMNI_THINKER_URL` so the agent can run full stack on Mac GPU.
 
 **Acceptance:** Plan is in place; optional implementation follows phases in the plan.
@@ -263,7 +263,7 @@ curl -s http://localhost:3001/health && curl -s http://localhost:3002/health && 
 | 0     | Servers won’t start or health fails    | `CLAUDE.md` dev servers; `ferni dev cursor`; check ports and .env                                                                                                     |
 | 1     | useQwen3Omni wrong or menu wrong       | E2E-PHASE-RUNBOOKS.md (archived: `git show docs-archive-2026-10-18:docs/runbooks/E2E-PHASE-RUNBOOKS.md`); token route env; connection.service and settings-menu            |
 | 2     | Director WebSocket auth or state wrong | E2E-PHASE-RUNBOOKS.md (archived: `git show docs-archive-2026-10-18:docs/runbooks/E2E-PHASE-RUNBOOKS.md`); `pnpm test:director-ws`                                    |
-| 3     | Stress test fails or Thinker fails     | E2E-PHASE-RUNBOOKS.md (archived: `git show docs-archive-2026-10-18:docs/runbooks/E2E-PHASE-RUNBOOKS.md`); [STRESS-TEST-QWEN-OMNI.md](../guides/STRESS-TEST-QWEN-OMNI.md) |
+| 3     | Stress test fails or Thinker fails     | E2E-PHASE-RUNBOOKS.md (archived: `git show docs-archive-2026-10-18:docs/runbooks/E2E-PHASE-RUNBOOKS.md`); `STRESS-TEST-QWEN-OMNI.md` (retired) |
 | 4     | Mac Core ML or embed fails             | E2E-PHASE-RUNBOOKS.md (archived: `git show docs-archive-2026-10-18:docs/runbooks/E2E-PHASE-RUNBOOKS.md`); [ONNX-APPLE-GPU-BUILD.md](../guides/ONNX-APPLE-GPU-BUILD.md)           |
 | 5     | BTH or memory tests fail               | E2E-PHASE-RUNBOOKS.md (archived: `git show docs-archive-2026-10-18:docs/runbooks/E2E-PHASE-RUNBOOKS.md`); [E2E-TEST-LIST.md](../testing/E2E-TEST-LIST.md)                          |
 | 6     | Voice or tool/handoff fails            | E2E-PHASE-RUNBOOKS.md (archived: `git show docs-archive-2026-10-18:docs/runbooks/E2E-PHASE-RUNBOOKS.md`); [DISCONNECT-DEBUGGING.md](../runbooks/DISCONNECT-DEBUGGING.md)         |

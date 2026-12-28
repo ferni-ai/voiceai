@@ -9,7 +9,7 @@
  * channel it can't arrive after handoff_complete and bring the indicator back.
  */
 import { HANDOFF_TIMING } from '../../config/handoff-timing.js';
-import { getCanonicalPersonaId, isKnownPersona } from '../../personas/voice-registry.js';
+import { getCanonicalPersonaId, isKnownPersona } from '../../personas/identity/index.js';
 
 export function handoffStartMessages(
   target: string,

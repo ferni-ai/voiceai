@@ -85,3 +85,42 @@ describe('createFirestoreKnownStore forgotten', () => {
     ]);
   });
 });
+
+describe('createFirestoreKnownStore entityKinds', () => {
+  it("reads the caller's entity types, the newest type of a name winning", async () => {
+    const paths: string[] = [];
+    const entity = (id: string, data: Record<string, unknown>) => ({
+      id,
+      data: () => data,
+      get: (field: string) => data[field],
+    });
+    const newestFirst = [
+      entity('e1', { name: 'Odessa', type: 'Person' }),
+      entity('e2', { name: 'Canoe', type: 'thing' }),
+      entity('e3', { name: 'odessa', type: 'place' }),
+      entity('e4', { name: 'Kites' }),
+    ];
+    const query = {
+      select: () => query,
+      orderBy: () => query,
+      limit: () => query,
+      get: async () => ({ docs: newestFirst }),
+    };
+    const db = {
+      collection: (users: string) => ({
+        doc: (uid: string) => ({
+          collection: (name: string) => {
+            paths.push(`${users}/${uid}/${name}`);
+            return query;
+          },
+        }),
+      }),
+    };
+    const kinds = await createFirestoreKnownStore(() => db as never).entityKinds?.('u-1');
+    expect([...(kinds ?? [])]).toEqual([
+      ['odessa', 'person'],
+      ['canoe', 'thing'],
+    ]);
+    expect(paths).toEqual(['bogle_users/u-1/dynamic_entities']);
+  });
+});

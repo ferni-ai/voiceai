@@ -70,8 +70,8 @@ function renderWarmthStatsBlock(warmthStats: WarmthStats | Unavailable): string 
   if (isUnavailable(warmthStats)) return renderTrustUnavailable('Warmth stats', warmthStats.unavailable);
   return `
     <div class="warmth-stats">
-      <div class="warmth-stat"><span class="warmth-stat-label">Avg Warmth (All Users)</span><span class="warmth-stat-value">${warmthStats.avgWarmth > 0 ? warmthStats.avgWarmth.toFixed(2) : '—'}</span></div>
-      <div class="warmth-stat"><span class="warmth-stat-label">Users at Max Warmth</span><span class="warmth-stat-value">${warmthStats.usersAtMaxWarmth}</span></div>
+      <div class="warmth-stat"><span class="warmth-stat-label">Avg Warmth (Everyone)</span><span class="warmth-stat-value">${warmthStats.avgWarmth > 0 ? warmthStats.avgWarmth.toFixed(2) : '—'}</span></div>
+      <div class="warmth-stat"><span class="warmth-stat-label">People at Max Warmth</span><span class="warmth-stat-value">${warmthStats.usersAtMaxWarmth}</span></div>
       <div class="warmth-stat"><span class="warmth-stat-label">Warmth Increases Today</span><span class="warmth-stat-value">${warmthStats.warmthIncreasesToday > 0 ? `+${warmthStats.warmthIncreasesToday}` : '0'}</span></div>
     </div>`;
 }

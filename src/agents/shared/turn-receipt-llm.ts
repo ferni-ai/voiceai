@@ -26,7 +26,7 @@ import {
   type ExplicitCacheOutcomeRecord,
 } from '../model-provider/explicit-cache-llm.js';
 import type { LlmMetric } from './turn-metrics.js';
-import type { PromptSection } from './prompt-sections.js';
+import type { PromptSection, ToldNoteState } from './prompt-sections.js';
 import type { LaneShadow } from './turn-receipt-lane.js';
 
 /** 2: ran to completion with usage, 1: cut but billed, 0: no usage. */
@@ -90,7 +90,7 @@ export interface RequestView {
   lane: { lane: 'fast' | 'main'; reason: string } | null;
   /** Where the router would send it with the lane off (FAST_LANE_SHADOW, turn-receipt-lane.ts). */
   laneShadow: LaneShadow | null;
-  director: { offered: number; kept: number; droppedIdx: number[] };
+  director: { offered: number; kept: number; droppedIdx: number[]; told?: ToldNoteState };
   toolsOffered: number | null;
   toolSchemaChars?: number;
   /** Per-request explicit Vertex KV cache outcome (explicit-cache-llm.ts), when observed. */

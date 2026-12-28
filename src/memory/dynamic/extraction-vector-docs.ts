@@ -15,6 +15,8 @@
 
 import { sanitizeFirestoreDocId } from '../../utils/firestore-utils.js';
 import { isCallerName } from '../domain/person-key.js';
+import { isStandInSubject } from '../domain/person-name.js';
+import { flagOn } from '../../config/env-flag.js';
 import { entityHygieneOn, isPersonaSubject } from '../entity-hygiene.js';
 import { peopleOf } from '../recall/people.js';
 import { withoutSpokenCredentials } from '../spoken-credential.js';
@@ -303,6 +305,11 @@ function withoutPersonaSubjects(
   return { entities, facts, droppedPersona };
 }
 
+/** With FACT_STAND_IN_SUBJECTS, a well-formed fact about no one: "They", "unnamed entities". */
+function isStandInFact(fact: ExtractedFact, dropStandIns: boolean): boolean {
+  return dropStandIns && isStandInSubject(fact.entityName);
+}
+
 /**
  * Validate and normalize extraction items before any Firestore write.
  * Malformed LLM JSON is dropped with a debug log (same rules as vector docs).
@@ -340,6 +347,8 @@ export function sanitizeExtractionResult(
 
   const facts: ExtractedFact[] = [];
   let droppedFacts = 0;
+  let standIns = 0;
+  const dropStandIns = flagOn('FACT_STAND_IN_SUBJECTS');
   for (const fact of result.facts) {
     if (!isValidFact(fact)) {
       droppedFacts++;
@@ -347,6 +356,11 @@ export function sanitizeExtractionResult(
         { userId, fact },
         '🧠 [MEMORY-AUDIT] Dropping malformed extracted fact (missing entityName/key/value)'
       );
+      continue;
+    }
+    if (isStandInFact(fact, dropStandIns)) {
+      droppedFacts++;
+      standIns++;
       continue;
     }
     facts.push({
@@ -357,6 +371,13 @@ export function sanitizeExtractionResult(
       confidence: confidenceNumber(fact.confidence),
       temporalContext: fact.temporalContext,
     });
+  }
+  if (standIns > 0) {
+    // A count only: these facts are well formed and may describe other people.
+    log.debug(
+      { userId, standIns, reason: 'stand_in_subject' },
+      '🧠 [MEMORY-AUDIT] Dropping facts about no one in particular'
+    );
   }
 
   const relationships: ExtractedRelationship[] = [];

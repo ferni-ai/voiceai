@@ -35,7 +35,7 @@ const ctx = {
 const built = toolRegistry.buildToolSet({ domains: [...ALL_TOOL_DOMAINS] as ToolDomain[] }, ctx);
 const tools = built.tools as Record<string, llm.FunctionTool>;
 const manual = loadIntentManual();
-const genai = new GoogleGenAI({ vertexai: true, project: 'johnb-2025', location: 'global' });
+const genai = new GoogleGenAI({ vertexai: true, project: process.env.VERTEX_PROJECT?.trim() || 'johnb-2025', location: 'global' });
 
 const todo = toolRegistry
   .getAll()

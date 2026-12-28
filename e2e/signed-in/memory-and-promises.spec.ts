@@ -94,7 +94,7 @@ async function openKnown(page: Page) {
   const before = await shownDialogs(page);
   await page.locator('.settings-menu [data-action="cognitive"]').click();
   const panel = await newPanel(page, before, 'cognitive');
-  await expect(panel.locator('.ferni-known__title')).toHaveText('What Ferni Knows');
+  await expect(panel.locator('.ferni-known__title')).toHaveText('What Ferni knows');
   await expect(panel.locator('.ferni-known__body')).toHaveAttribute('aria-busy', 'false');
   return panel;
 }

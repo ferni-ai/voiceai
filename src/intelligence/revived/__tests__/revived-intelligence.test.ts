@@ -20,9 +20,9 @@ const daysAgo = (d: number) => new Date(NOW.getTime() - d * 86_400_000).toISOStr
 const LAST_CALL = {
   sessionId: 'session-prev',
   timestamp: daysAgo(2),
-  emotionalArc: 'Started lighthearted and ended abruptly after a mix-up about tea blocks.',
+  emotionalArc: 'Started lighthearted and ended abruptly after a mix-up about poetry.',
   questionsRemaining: ['How the move to Denver is going'],
-  keyPoints: ['Seth trains martial arts'],
+  keyPoints: ['Seth does pottery'],
 };
 const OLDER = {
   sessionId: 'session-older',
@@ -246,7 +246,7 @@ describe('forget: earlier calls never bring back what they asked Ferni to forget
       forgottenNow: NONE.forgottenNow,
     });
     const block = revivedInjection(id, 1, Infinity, ON);
-    expect(block?.content ?? '').not.toMatch(/denver|tea blocks/i);
+    expect(block?.content ?? '').not.toMatch(/denver|poetry/i);
     endRevivedIntelligence(id);
 
     const closed = sid();
@@ -283,7 +283,7 @@ describe('forget during the call, and a forget list that never answers', () => {
     expect(revivedInjection(id, 2, Infinity, ON)).toBeNull();
     await new Promise((r) => setTimeout(r, 0)); // the rebuild without that summary
     const after = revivedInjection(id, 3, Infinity, ON);
-    expect(after?.content ?? '').not.toMatch(/denver|tea blocks/i);
+    expect(after?.content ?? '').not.toMatch(/denver|poetry/i);
     endRevivedIntelligence(id);
   });
 

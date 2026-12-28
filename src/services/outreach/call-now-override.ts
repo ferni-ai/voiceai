@@ -19,6 +19,7 @@
 
 import { flagOn, type Env } from '../../config/env-flag.js';
 import type { OnBehalfCallRequest } from '../../tools/domains/telephony/types.js';
+import { FAMILY_WORDS } from '../../utils/family-words.js';
 import { localMinutes, type CallHoursDecision } from './call-hours-guard.js';
 
 /** 10 PM to 7 AM in the callee's time: too late or early even for family, without a second yes. */
@@ -26,13 +27,6 @@ const LATE_FROM_MIN = 22 * 60;
 const LATE_UNTIL_MIN = 7 * 60;
 /** With no known zone the guard checks both coasts (call-hours-guard.ts); so does this. */
 const FALLBACK_ZONES = ['America/New_York', 'America/Los_Angeles'];
-
-const FAMILY = new Set(
-  `family mom mum mommy mama mother dad daddy papa father parent parents stepmom stepmother
-   stepdad stepfather grandma grandmother granny nana grandpa grandfather grandparent
-   sister brother sibling stepsister stepbrother wife husband spouse son daughter child kid
-   grandson granddaughter grandchild aunt auntie uncle cousin niece nephew`.split(/\s+/)
-);
 
 /** "My Mom", "mother-in-law" → "mom", "mother". Whole value only: "mom's doctor" is not family. */
 function relationWord(value: string | undefined): string {
@@ -53,7 +47,7 @@ export function isFamilyCallee(
   request: Pick<OnBehalfCallRequest, 'contactQuery' | 'resolvedContact'>
 ): boolean {
   return [request.resolvedContact?.relationship, request.contactQuery].some((v) =>
-    FAMILY.has(relationWord(v))
+    FAMILY_WORDS.has(relationWord(v))
   );
 }
 

@@ -69,6 +69,8 @@ export const CHANNELS = {
   PREDICTIONS: 'ferni:predictions',
   /** User events (theme changes, navigation, etc.) */
   USER_EVENTS: 'ferni:user-events',
+  /** Zero-PII WebRTC perceptual MOS & network quality samples across replicas */
+  WEBRTC_QUALITY: 'ferni:webrtc-quality',
 } as const;
 
 export type Channel = (typeof CHANNELS)[keyof typeof CHANNELS];

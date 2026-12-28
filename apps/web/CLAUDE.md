@@ -26,7 +26,7 @@ Vite + TypeScript web client for Ferni. Deploys automatically to Firebase Hostin
 3. **UI audit (`scripts/audit-ui.js`, `MAX_UI_AUDIT_ERRORS = 0`):** CI fails on any `<img>` without `alt` (`alt=""` for decorative) or any empty `.catch(() => {})`. Log errors via `apps/web/src/utils/logger.ts` (never `console.*`). When changing an audit rule, add flagged + passing cases to `tests/audit-ui-rules.test.ts`.
 4. **Accessibility & motion:** No emojis in UI (use SVG icons). Minimum 44px touch targets. Every `:hover` style requires `:focus-visible`. Animations must respect `@media (prefers-reduced-motion: reduce)`. Verify dark mode, 360px width, and large text.
 5. **Standing product decisions (`docs/decisions/register.md`):**
-   - **D1:** Avatar eyelid caps are `#FFFFFF` (light) and `#E6DFD4` (dark) — never page/room/face color (`tests/ui/avatar-motion/lid-colour.test.ts`).
+   - **D1:** The avatar caps are cutouts in the page colour (`--color-background-primary`), with no rim and no per-theme fill, never the face colour (`tests/ui/avatar-motion/lid-colour.test.ts`).
    - **D2:** No `"AI"` in user-facing labels or `src/i18n/locales/*.json`.
    - **D5:** At most 4 earcons per call (`MAX_EARCONS_PER_CALL = 4` in `src/services/sound-director.ts`).
    - **D8:** Keep warm feature names paired with plain subtitles.

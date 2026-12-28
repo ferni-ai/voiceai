@@ -5,6 +5,7 @@ import { EA_COACH_TOPICS } from './ea-coach-topics.js';
 import { LOCAL_PLACE_TOPICS } from './local-place-topics.js';
 import { SCREEN_TOPICS } from './screen-topics.js';
 import { TRAVEL_TOPICS } from './travel-topics.js';
+import { WORKPLACE_TOPICS } from './workplace-topics.js';
 
 // ============================================================================
 // TOPIC TO DOMAIN MAPPING
@@ -448,16 +449,10 @@ export const TOPIC_TO_DOMAINS: Record<string, ToolDomain[]> = {
   'connect me': ['handoff'],
   'switch to': ['handoff'],
   'let me talk to': ['handoff'],
+  ...WORKPLACE_TOPICS,
   ...EA_COACH_TOPICS,
 };
-
-// ============================================================================
-// DOMAIN PRIORITY SCORES
-// ============================================================================
-
-/**
- * Priority scores for domains (higher = more likely to stay loaded)
- */
+// Domain priority scores (higher = more likely to stay loaded)
 export const DOMAIN_PRIORITY: Partial<Record<ToolDomain, number>> = {
   memory: 100, // Always essential
   handoff: 100, // Always essential

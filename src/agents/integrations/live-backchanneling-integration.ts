@@ -33,10 +33,9 @@ import {
   decideBackchannel,
   heavyMoment,
   LAUGH_CLIP,
-  NEUTRAL_BACKCHANNELS,
+  personaBackchannelProfile,
   pickBackchannel,
   shouldLaughAlong,
-  SOFT_BACKCHANNELS,
 } from './backchannel-policy.js';
 import {
   forgetCallerTurns,
@@ -59,6 +58,23 @@ import {
   createBackchannelBag,
 } from './backchannel-timing.js';
 import { isHeavyMood } from './presence-watcher.js';
+import { shouldAllowBackchannelInValley } from '../multi-agent/human-delight-engine.js';
+import { isBackchannelBlockedByVap } from '../multi-agent/vap-pre-eot-speculator.js';
+
+function blockedByBackchannelValley(
+  sessionId: string,
+  pauseMs: number,
+  partialTranscript?: string
+): boolean {
+  const guard = shouldAllowBackchannelInValley({
+    pauseMs,
+    vapTurnShiftImminent: isBackchannelBlockedByVap(sessionId),
+    partialTranscript,
+  });
+  if (!guard.allow)
+    log.debug({ reason: guard.reason, pauseMs }, 'backchannel blocked by valley guard');
+  return !guard.allow;
+}
 
 const log = getLogger().child({ module: 'LiveBackchannelingIntegration' });
 
@@ -226,6 +242,7 @@ export function initializeLiveBackchanneling<T>(
     // Behind real time: they may already be talking again. A fresher frame decides.
     if (clock && clock.lagMs() > STALE_FRAME_MS) return;
     decidedThisPause = true;
+    if (blockedByBackchannelValley(sessionId, pause.ms(), state.partialTranscript)) return;
     const at = { pauseStartedAt: pause.startedAt() };
     const callerTurns = recentCallerTurns(heard);
     const partialTranscript = state.partialTranscript ?? '';
@@ -269,24 +286,31 @@ export function initializeLiveBackchanneling<T>(
       }
       return;
     }
-    const decision = decideBackchannel({
-      turnCount: state.turnCount,
-      userSpeakingMs: state.userSpeechStartTime ? now - state.userSpeechStartTime : 0,
-      sinceLastBackchannelMs: now - state.lastBackchannelAt,
-      sinceAgentSpokeMs: agentStoppedAt ? now - agentStoppedAt : Number.POSITIVE_INFINITY,
-      agentSpeaking,
-      partialTranscript: state.partialTranscript ?? '',
-      emotional,
-      heavy,
-    });
-    if (!decision.play) {
-      log.debug({ reason: decision.reason }, 'backchannel skipped');
-      return;
-    }
-    // React to what they're saying ("oh no", "whoa").
-    // Nothing fits, or that clip isn't cached for this persona: the neutral pick.
+    const bcProfile = personaBackchannelProfile(state.personaId, process.env, heavy);
+    const decision = decideBackchannel(
+      {
+        turnCount: state.turnCount,
+        userSpeakingMs: state.userSpeechStartTime ? now - state.userSpeechStartTime : 0,
+        sinceLastBackchannelMs: now - state.lastBackchannelAt,
+        sinceAgentSpokeMs: agentStoppedAt ? now - agentStoppedAt : Number.POSITIVE_INFINITY,
+        agentSpeaking,
+        partialTranscript: state.partialTranscript ?? '',
+        emotional,
+        heavy,
+      },
+      Math.random,
+      bcProfile.policy
+    );
+    if (!decision.play) return void log.debug({ reason: decision.reason }, 'backchannel skipped');
+    // React to what they're saying ("oh no", "whoa"); fall back to neutral if uncached.
     const contextual = !heavy
-      ? pickContextualBackchannel(partialTranscript, emotional, lastClip)
+      ? pickContextualBackchannel(
+          partialTranscript,
+          emotional,
+          lastClip,
+          Math.random,
+          state.personaId
+        )
       : null;
     // Never a "Ha" at hard news, however they laughed ("kms lol").
     const laugh = contextual !== null && REACTIONS.funny.includes(contextual);
@@ -299,13 +323,15 @@ export function initializeLiveBackchanneling<T>(
       // BACKCHANNEL_TIMING: a fresh take inside the same gate. Soft or grave
       // (heavy, above) draws only the plain soft clips: no happy "Mmhm!" take.
       const takes = !soft && !isHeavyMood(state.currentEmotion?.primary);
-      const tokens = soft ? SOFT_BACKCHANNELS : NEUTRAL_BACKCHANNELS;
+      const tokens = soft ? bcProfile.soft : bcProfile.neutral;
       text = bag.play(fitting, tokens, takes, (t) => playClip(t, at));
     } else {
-      text = fitting ?? pickBackchannel(soft, lastClip);
+      text =
+        fitting ??
+        pickBackchannel(soft, lastClip, Math.random, state.personaId, process.env, heavy);
       let played = playClip(text, at);
       if (!played && fitting !== null) {
-        text = pickBackchannel(soft, lastClip);
+        text = pickBackchannel(soft, lastClip, Math.random, state.personaId, process.env, heavy);
         played = playClip(text, at);
       }
       if (!played) text = null;

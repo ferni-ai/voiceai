@@ -10,11 +10,7 @@
  */
 
 import { getLogger } from '../../utils/safe-logger.js';
-import type {
-  ReasoningStyle,
-  CognitiveProfile,
-  CognitiveContext,
-} from '../../personas/cognitive-types.js';
+import type { ReasoningStyle, CognitiveProfile, CognitiveContext } from '../../personas/index.js';
 import { getCognitiveProfile } from '../../personas/cognitive-profiles.js';
 import { getCognitiveEngine } from '../../personas/cognitive-intelligence.js';
 

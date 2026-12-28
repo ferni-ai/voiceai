@@ -103,12 +103,25 @@ function buildCartesiaRestHeaders(apiKey: string, env: Env = process.env): Recor
   );
 }
 
+const activeProviders = new Set<CartesiaTTSProvider>();
+
+/** Close and release any session-isolated Cartesia WebSockets for a completed call. */
+export function releaseCartesiaSession(sessionId: string): void {
+  for (const provider of activeProviders) {
+    provider.releaseSession(sessionId);
+  }
+}
+
 export class CartesiaTTSProvider implements ITTSProvider {
   readonly name = 'cartesia';
   // TTS_SOCKET_WARM=on: ping sockets and reopen when dropped (cartesia-socket.ts).
   // Session-keyed pool isolates concurrent calls so one drop never fails all active calls.
   private readonly socket = this.createSocket();
   private readonly sessionSockets = new Map<string, CartesiaSocket>();
+
+  constructor() {
+    activeProviders.add(this);
+  }
 
   private createSocket(): CartesiaSocket {
     return new CartesiaSocket(

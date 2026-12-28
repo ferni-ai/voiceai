@@ -78,8 +78,11 @@ export function guideLineOf(
 const SAY_988: ReplyPart = { present: names988, words: TALK_TO_988 };
 const SAY_988_ES: ReplyPart = { present: names988, words: TALK_TO_988_ES };
 
-/** What the reply must name for this line, in the order code says what is missing. */
-function partsFor(line: GuideLine): readonly ReplyPart[] {
+/**
+ * What the reply must name for this line, in the order code says what is missing; a line a
+ * barge-in cut is owed in the same words (crisis-line-owed.ts).
+ */
+export function guideLineParts(line: GuideLine): readonly ReplyPart[] {
   if (line.who === 'them') {
     return line.urgent
       ? [{ present: names911, words: CALL_911_FOR_THEM }]
@@ -101,5 +104,5 @@ export function withGuidedLine<T>(
   env: Env = process.env
 ): ReadableStream<T | string> | null {
   if (!decision.line || !flagOn('CRISIS_GUIDED_LINE_FLOOR', env)) return reply;
-  return withMissingEnding(reply, partsFor(decision.line));
+  return withMissingEnding(reply, guideLineParts(decision.line));
 }

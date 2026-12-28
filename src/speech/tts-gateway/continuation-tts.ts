@@ -63,7 +63,7 @@ const MIN_EXPIRED_FIRST_CHUNK = 4;
  * How long the first piece may wait for a clause break once the model's text
  * starts arriving, before it goes out cut at a word boundary instead.
  */
-export const FIRST_CHUNK_WAIT_MS = 150;
+export const FIRST_CHUNK_WAIT_MS = 90;
 
 /**
  * Tags that move the context from `from` to `to`. Inline tags persist on a

@@ -8,6 +8,8 @@
 # one WAV per track and a .mix.wav. Score it with judge.mjs like any eval call.
 # Only for test calls with people who know they're being recorded.
 set -eu
+# lk 3.0 wants a signed-in user; this keeps the project keys. Older versions ignore it.
+export LIVEKIT_LEGACY_AUTH=1
 HERE=${0:A:h}
 env=$1 room=$2 label=${3:-$2}
 case $env in

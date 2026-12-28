@@ -58,19 +58,22 @@ vi.mock('../../../services/superhuman/firestore-utils.js', () => ({
   getFirestoreDb: () => fake.db,
 }));
 
-const { createUserInputTranscribedHandler } = await import(
-  '../../voice-agent-entry/user-input-transcribed.js'
-);
+const { createUserInputTranscribedHandler } =
+  await import('../../voice-agent-entry/user-input-transcribed.js');
 const { createTranscriptHandler } = await import('../../voice-agent/transcript-handler.js');
-const { createTurnContextPusher, createTurnIntelligenceHook } = await import(
-  '../turn-intelligence.js'
-);
-const { buildContextInjections } = await import(
-  '../../processors/turn-processor/context-injections.js'
-);
+const { createTurnContextPusher, createTurnIntelligenceHook } =
+  await import('../turn-intelligence.js');
+const { buildContextInjections } =
+  await import('../../processors/turn-processor/context-injections.js');
 
 const T0 = Date.parse('2026-10-29T05:40:00Z');
 const CRISIS = "i can't breathe, please help me";
+/**
+ * The second turn step (processFinalTranscript) and the background crisis-signal write are
+ * fire-and-forget, with no event to await. Under load they land after vitest's 1000 ms default
+ * waitFor timeout (#4861), so the waits get room. A step that never lands still fails.
+ */
+const SETTLE = { timeout: 5000 };
 const OKAY = 'okay sure, that makes sense to me';
 const fades = () => vi.stubEnv('CRISIS_SAME_CALL_NOTE_FADES', 'on');
 
@@ -171,12 +174,12 @@ function liveCall() {
       const stepsBefore = turnCountSteps();
       onTranscribed({ transcript: words, isFinal: true });
       // handler-setup steps it now; processFinalTranscript steps it again a moment later
-      await vi.waitFor(() => expect(turnCountSteps()).toBe(stepsBefore + 2));
+      await vi.waitFor(() => expect(turnCountSteps()).toBe(stepsBefore + 2), SETTLE);
       await pusher.onFinalTranscript(words);
       heard = `${heard} ${words}`;
       if (/breathe/.test(heard)) logged += 1;
     }
-    await vi.waitFor(() => expect(stored()).toBe(before + logged));
+    await vi.waitFor(() => expect(stored()).toBe(before + logged), SETTLE);
     await pusher.onAgentState('thinking'); // the turn is over; the reply starts
     await pusher.onAgentState('listening');
   }

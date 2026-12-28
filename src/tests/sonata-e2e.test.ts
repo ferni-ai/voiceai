@@ -3,9 +3,7 @@
  *
  * Tests the full Sonata integration pipeline:
  * 1. TTS Provider — synthesize + streaming
- * 2. STT Client — audio processing + transcript callbacks
- * 3. Voice config — persona voice resolution
- * 4. Frame buffer — PCM buffering into complete frames
+ * 2. Voice config — persona voice resolution
  *
  * Native @ferni/sonata module is mocked since it requires Metal GPU.
  */
@@ -15,14 +13,6 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // ============================================================================
 // MOCK NATIVE MODULE (via createRequire interception)
 // ============================================================================
-
-const mockSttInstance = {
-  processFrame: vi.fn().mockReturnValue(0),
-  flush: vi.fn().mockReturnValue(1),
-  getAllText: vi.fn().mockReturnValue('hello world'),
-  getVadProb: vi.fn().mockReturnValue(0.1),
-  reset: vi.fn(),
-};
 
 const mockTtsInstance = {
   setText: vi.fn(),
@@ -36,11 +26,6 @@ const mockTtsInstance = {
 };
 
 const mockNativeModule = {
-  SonataSTT: {
-    create: vi.fn().mockReturnValue(mockSttInstance),
-    frameSize: vi.fn().mockReturnValue(1920),
-    sampleRate: vi.fn().mockReturnValue(24000),
-  },
   SonataTTS: {
     create: vi.fn().mockReturnValue(mockTtsInstance),
   },
@@ -75,51 +60,6 @@ vi.mock('../utils/safe-logger.js', () => ({
 }));
 
 // ============================================================================
-// FRAME BUFFER TESTS
-// ============================================================================
-
-describe('FrameBuffer', () => {
-  let FrameBuffer: typeof import('../speech/sonata/frame-buffer.js').FrameBuffer;
-
-  beforeEach(async () => {
-    const mod = await import('../speech/sonata/frame-buffer.js');
-    FrameBuffer = mod.FrameBuffer;
-  });
-
-  it('should buffer samples until a full frame (1920 samples)', () => {
-    const fb = new FrameBuffer();
-    const partial = new Float32Array(960);
-    const result = fb.push(partial);
-    expect(result).toHaveLength(0);
-  });
-
-  it('should yield complete frames when buffer is full', () => {
-    const fb = new FrameBuffer();
-    const twoFrames = new Float32Array(3840); // 2 × 1920
-    const result = fb.push(twoFrames);
-    expect(result).toHaveLength(2);
-    expect(result[0]).toHaveLength(1920);
-    expect(result[1]).toHaveLength(1920);
-  });
-
-  it('should retain remainder across pushes', () => {
-    const fb = new FrameBuffer();
-    fb.push(new Float32Array(2880)); // yields 1, retains 960
-    const result = fb.push(new Float32Array(960));
-    expect(result).toHaveLength(1);
-    expect(result[0]).toHaveLength(1920);
-  });
-
-  it('should reset to empty state', () => {
-    const fb = new FrameBuffer();
-    fb.push(new Float32Array(960));
-    fb.reset();
-    const result = fb.push(new Float32Array(960));
-    expect(result).toHaveLength(0);
-  });
-});
-
-// ============================================================================
 // VOICE CONFIG TESTS
 // ============================================================================
 
@@ -139,92 +79,10 @@ describe('Voice Config', () => {
     expect(resolveVoicePath('unknown-persona')).toContain('voices/ferni.safetensors');
   });
 
-  it('should export correct sample rate and frame size', async () => {
-    const { SONATA_SAMPLE_RATE, SONATA_FRAME_SIZE } =
-      await import('../speech/sonata/voice-config.js');
+  it('should export the 80 ms frame size', async () => {
+    const { SONATA_FRAME_SIZE } = await import('../speech/sonata/voice-config.js');
 
-    expect(SONATA_SAMPLE_RATE).toBe(24000);
     expect(SONATA_FRAME_SIZE).toBe(1920);
-  });
-});
-
-// ============================================================================
-// STT CLIENT TESTS
-// ============================================================================
-
-describe('SonataSTTClient', () => {
-  let SonataSTTClient: typeof import('../speech/providers/sonata-stt.js').SonataSTTClient;
-
-  beforeEach(async () => {
-    vi.clearAllMocks();
-    const mod = await import('../speech/providers/sonata-stt.js');
-    SonataSTTClient = mod.SonataSTTClient;
-  });
-
-  it('should connect and create engine', async () => {
-    const client = new SonataSTTClient();
-    await client.connect();
-    expect(client.isConnected()).toBe(true);
-  });
-
-  it('should not create engine twice on double connect', async () => {
-    const client = new SonataSTTClient();
-    await client.connect();
-    await client.connect();
-    expect(client.isConnected()).toBe(true);
-  });
-
-  it('should process audio frames', async () => {
-    const client = new SonataSTTClient();
-    await client.connect();
-
-    const audio = new Int16Array(1920);
-    await client.sendAudio(audio);
-
-    expect(mockSttInstance.processFrame).toHaveBeenCalled();
-  });
-
-  it('should fire transcript callbacks when words detected', async () => {
-    mockSttInstance.processFrame.mockReturnValue(1);
-    mockSttInstance.getAllText.mockReturnValue('hello world');
-
-    const client = new SonataSTTClient();
-    await client.connect();
-
-    const callback = vi.fn();
-    client.onTranscript(callback);
-
-    const audio = new Int16Array(1920);
-    await client.sendAudio(audio);
-
-    expect(callback).toHaveBeenCalledWith(expect.objectContaining({ text: 'hello world' }));
-  });
-
-  it('should flush and return final text', async () => {
-    mockSttInstance.getAllText.mockReturnValue('final transcription');
-
-    const client = new SonataSTTClient();
-    await client.connect();
-
-    const result = await client.triggerTranscription();
-    expect(result.text).toBe('final transcription');
-    expect(mockSttInstance.flush).toHaveBeenCalled();
-  });
-
-  it('should return VAD probability', async () => {
-    mockSttInstance.getVadProb.mockReturnValue(0.85);
-
-    const client = new SonataSTTClient();
-    await client.connect();
-
-    expect(client.getVadProb(1)).toBe(0.85);
-  });
-
-  it('should disconnect cleanly', async () => {
-    const client = new SonataSTTClient();
-    await client.connect();
-    await client.disconnect();
-    expect(client.isConnected()).toBe(false);
   });
 });
 

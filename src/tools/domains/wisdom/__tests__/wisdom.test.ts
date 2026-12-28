@@ -44,6 +44,7 @@ vi.mock('@livekit/agents', () => ({
 
 import type { ToolContext, ToolDefinition } from '../../../registry/types.js';
 import { getToolDefinitions } from '../index.js';
+import { createWisdomTools } from '../wisdom.js';
 
 function createMockContext(): ToolContext {
   return {
@@ -83,6 +84,25 @@ describe('Wisdom Domain Tools', () => {
       for (const tool of toolDefinitions) {
         expect(tool.domain).toBe('wisdom');
       }
+    });
+  });
+
+  describe('createWisdomTools', () => {
+    it('returns the seven tools under keys its return type names', () => {
+      const tools = createWisdomTools();
+      expect(Object.keys(tools).sort()).toEqual([
+        'getBogleQuote',
+        'getCostImpact',
+        'getCrashPerspective',
+        'getLifeWisdom',
+        'getResearchInsight',
+        'getThisDayInHistory',
+        'getWisdomQuote',
+      ]);
+      // Callers read tools by name, so a mistyped key must fail type-checking. A widened
+      // Record<string, ...> return type would accept it and yield undefined at run time.
+      // @ts-expect-error -- not a wisdom tool key
+      expect(tools.getWisdomQuotes).toBeUndefined();
     });
   });
 

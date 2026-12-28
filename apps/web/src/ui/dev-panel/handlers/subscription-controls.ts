@@ -76,7 +76,7 @@ export function updateSubscriptionStatusDisplay(): void {
   const enabled = getSubscriptionEnabled();
   const whitelist = getWhitelistIds();
 
-  let status = '';
+  let status: string;
   if (bypass) {
     status = 'BYPASSED (Admin Mode)';
   } else if (!enabled) {

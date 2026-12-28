@@ -26,6 +26,8 @@ env:
 jobs:
   duplicates:
     runs-on: ubuntu-latest
+    outputs:
+      ran: ${{ steps.find.outcome == 'success' }}
     # A cold cache embeds every export: 13 and 19 minutes measured, one run over 30. The
     # model itself downloads in seconds. Warm runs embed only what the PR changed.
     timeout-minutes: 45
@@ -38,6 +40,7 @@ jobs:
         with:
           frozen-lockfile: 'true'
       - if: github.ref != 'refs/heads/main'
+        id: restore
         uses: actions/cache/restore@v6
         with:
           path: .dups-cache
@@ -52,10 +55,18 @@ jobs:
       - name: Embed main
         if: github.event_name != 'pull_request'
         run: pnpm quality:dups --warm --cache .dups-cache/vectors
+      # A PR with no warm vectors would embed every export (~30 runner minutes) for an
+      # advisory comment. 2026-12-22 the cache was evicted mid-morning and 8 cold runs held
+      # a quarter of the org's runners while the merge queue and main's deploy waited.
+      # Skip until main's nightly (or a manual run on main) warms the cache again.
+      - name: Skip without warm vectors
+        if: github.event_name == 'pull_request' && steps.restore.outputs.cache-matched-key == ''
+        run: echo "::notice::No warm duplicate vectors in the cache; skipped (advisory). Main's nightly run re-warms it."
       - name: Find possible duplicates
-        if: github.event_name == 'pull_request'
+        id: find
+        if: github.event_name == 'pull_request' && steps.restore.outputs.cache-matched-key != ''
         run: pnpm quality:dups --cache .dups-cache/vectors --out dups.md
-      - if: github.event_name == 'pull_request'
+      - if: steps.find.outcome == 'success'
         uses: actions/upload-artifact@v7
         with:
           name: dups
@@ -64,7 +75,7 @@ jobs:
 
   comment:
     needs: duplicates
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    if: needs.duplicates.outputs.ran == 'true' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

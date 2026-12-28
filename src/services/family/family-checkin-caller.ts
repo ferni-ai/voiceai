@@ -226,11 +226,7 @@ interface InitiateOutboundCallParams {
   callId: string;
   schedule: FamilyCheckinSchedule;
   identity: Awaited<ReturnType<typeof getSponsoredIdentity>>;
-  context: Awaited<
-    ReturnType<
-      typeof import('../../intelligence/context-builders/family/family-wellbeing-context.js').buildFamilyCheckinContext
-    >
-  >;
+  context: { sponsorName: string };
   systemPrompt: string;
   openingLine: string;
 }

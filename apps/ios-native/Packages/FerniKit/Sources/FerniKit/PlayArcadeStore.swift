@@ -121,6 +121,7 @@ public final class PlayArcadeStore {
     public private(set) var milestones: [PlayMilestone] = []
     public private(set) var totalRitualDays = 0
     public private(set) var longestRitualStreak = 0
+    public private(set) var hasLoadedRituals = false
     public private(set) var isLoading = false
     public private(set) var notice: String?
 
@@ -128,9 +129,9 @@ public final class PlayArcadeStore {
     @ObservationIgnored private let todayISO: @Sendable () -> String
     @ObservationIgnored private var generation = 0
 
-    public init(api: FerniAPI, todayISO: @escaping @Sendable () -> String = { Self.utcDayString(Date()) }) {
+    public init(api: FerniAPI, todayISO: (@Sendable () -> String)? = nil) {
         self.api = api
-        self.todayISO = todayISO
+        self.todayISO = todayISO ?? { PlayArcadeStore.utcDayString(Date()) }
     }
 
     public func refresh() async {
@@ -186,6 +187,7 @@ public final class PlayArcadeStore {
         milestones = []
         totalRitualDays = 0
         longestRitualStreak = 0
+        hasLoadedRituals = false
         isLoading = false
         notice = nil
     }
@@ -231,6 +233,7 @@ public final class PlayArcadeStore {
         }
         totalRitualDays = max(0, response.stats?.totalRitualDays ?? 0)
         longestRitualStreak = max(0, response.stats?.longestOverallStreak ?? 0)
+        hasLoadedRituals = true
     }
 
     private static func mergeWithCurated(_ serverGames: [PlayGame]) -> [PlayGame] {
@@ -238,7 +241,7 @@ public final class PlayArcadeStore {
         return serverGames + PlayGame.curatedCatalog.filter { seen.insert($0.id).inserted }
     }
 
-    private static func utcDayString(_ date: Date) -> String {
+    nonisolated private static func utcDayString(_ date: Date) -> String {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withFullDate]
         f.timeZone = TimeZone(secondsFromGMT: 0)

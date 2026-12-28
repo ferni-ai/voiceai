@@ -63,6 +63,7 @@ const PRINTABLE: ReadonlyMap<string, RegExp> = new Map([
   ['CLAUDE_LLM_TASKS', /^[a-z0-9,_-]{1,64}$/],
   ['FERNI_VOICE_EMOTION', /^[a-z0-9,._-]{1,80}$/],
   ['FERNI_VOICE_SPEED', /^[a-z0-9._-]{1,24}$/],
+  ['GEMINI_LOCATION', /^[a-z0-9-]{2,32}$/],
   ['GEMINI_MODEL', /^gemini-[a-z0-9.-]{1,40}$/],
   ['GOOGLE_CLOUD_PROJECT', /^[a-z][a-z0-9-]{4,29}$/],
   ['MEMORY_STORE_TYPE', /^[a-z0-9_-]{1,32}$/],
@@ -73,9 +74,12 @@ const PRINTABLE: ReadonlyMap<string, RegExp> = new Map([
   ['PROD_EVAL_WRITES', /^[a-z0-9_-]{1,32}$/],
   ['PROMPT_MODE', /^[a-z0-9_-]{1,32}$/],
   ['REACTION_SIDETRACK', /^[a-z0-9_-]{1,32}$/],
+  ['TURN_DETECTOR', /^(off|cloud|local)$/],
   ['TURN_LENGTH', /^[a-z0-9_-]{1,32}$/],
   ['TURN_OPENING_SOUND', /^[a-z0-9_-]{1,32}$/],
+  ['TURN_SHAPE', /^(on|off|model|dice)$/],
   ['TURN_TEXTURE', /^[a-z0-9_-]{1,32}$/],
+  ['TURN_UNDERSTANDING', /^(off|shadow|live)$/],
   ['WORKER_RECYCLE_RSS_MB', /^\d{1,6}$/],
 ]);
 

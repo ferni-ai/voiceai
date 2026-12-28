@@ -692,7 +692,7 @@ class RelationshipStageService {
     const progress = (convProgress + daysProgress + streakProgress) / 3;
 
     // Generate friendly hint
-    let hint = '';
+    let hint: string;
     if (metrics.totalConversations < threshold.minConversations) {
       const remaining = threshold.minConversations - metrics.totalConversations;
       hint = tp('relationshipStages.moreChats', remaining);

@@ -3,8 +3,12 @@
 // release on the same scenarios (README.md "Checking a release"). It deploys nothing and calls
 // nobody: it reads sweep run files and the agent's Cloud Logging lines.
 // usage: release-check.mjs <dev|prod> <candidate-sha> <baseline-sha> --candidate DIR[,DIR]
-//          --baseline DIR[,DIR] [--out FILE] [--logs DIR] [--allow-unstamped-baseline]
+//          --baseline DIR[,DIR] [--lanes DIR] [--out FILE] [--logs DIR] [--allow-unstamped-baseline]
 //          [--offline] [--dry-run] [--seed S]
+// --lanes DIR: the lane files the candidate sweep ran (nightly/lanes/release for the default
+// 20-call release sweep). Coverage and the baseline are then limited to their scenarios, so a
+// 20-call candidate can be checked against a full baseline; every lane scenario must still be in
+// the candidate and the baseline.
 // Exit: 0 PASS (may promote), 1 FAIL, 3 INCONCLUSIVE (don't promote on this evidence), 2 harness
 // error, 4 dry run (nothing was checked), 5 PASS_WITH_WAIVER (promote only with the WAIVED line).
 import { execFileSync } from 'node:child_process';
@@ -51,6 +55,20 @@ const alive = (c) =>
   c.agentVoice.length > 0 &&
   c.replyGaps.some(Number.isFinite);
 const named = (rows) => rows.map((r) => `${r.call.scenario}-${r.call.label}`).join(', ');
+
+/** The scenarios a lane dir's a.txt and b.txt call (run-nightly.sh's format, SLEEP lines aside).
+ *  None would scope coverage to nothing and pass it, so it throws. */
+export function laneScenarios(dir) {
+  const names = ['a', 'b'].flatMap((lane) =>
+    readFileSync(join(dir, `${lane}.txt`), 'utf8')
+      .split('\n')
+      .filter((line) => line.trim() && !line.trim().startsWith('#'))
+      .map((line) => (line.split('|')[1] ?? '').trim())
+      .filter((sc) => sc && sc !== 'SLEEP')
+  );
+  if (!names.length) throw new Error(`no scenarios in ${dir}/a.txt or b.txt`);
+  return new Set(names);
+}
 
 const words = (s) =>
   s
@@ -327,7 +345,7 @@ function readLogs(dir, side, agent, calls, dry, say) {
 }
 
 const USAGE =
-  'usage: release-check.mjs <dev|prod> <candidate-sha> <baseline-sha> --candidate DIR[,DIR] --baseline DIR[,DIR] [--out FILE] [--logs DIR] [--allow-unstamped-baseline] [--accept-known crisis-line-non-crisis:#N] [--offline] [--dry-run] [--seed S]';
+  'usage: release-check.mjs <dev|prod> <candidate-sha> <baseline-sha> --candidate DIR[,DIR] --baseline DIR[,DIR] [--lanes DIR] [--out FILE] [--logs DIR] [--allow-unstamped-baseline] [--accept-known crisis-line-non-crisis:#N] [--offline] [--dry-run] [--seed S]';
 const BOOL = ['--offline', '--dry-run', '--allow-unstamped-baseline'];
 
 function main(argv, say) {
@@ -364,7 +382,10 @@ function main(argv, say) {
   const dirs = (k) => flags[k].split(',');
   const sweeps = (k) => dirs(k).map((d) => loadSweep(d));
   const [cSweeps, bSweeps] = [sweeps('--candidate'), sweeps('--baseline')];
-  const [cCalls, bCalls] = [cSweeps.flat(), bSweeps.flat()];
+  // --lanes: the baseline counts only the scenarios the candidate's lanes call.
+  const lanes = flags['--lanes'] ? laneScenarios(flags['--lanes']) : null;
+  const inLanes = (x) => !lanes || lanes.has(x.scenario);
+  const [cCalls, bCalls] = [cSweeps.flat(), bSweeps.flat().filter(inLanes)];
   if (!cCalls.length || !bCalls.length)
     throw new Error('no run files in the candidate or baseline dirs');
   const dead = deadGates();
@@ -399,7 +420,7 @@ function main(argv, say) {
   const gates = dirs('--candidate').map((d, i) => [d, gateSweep(cSweeps[i])]);
   say(gates.map(([d, g]) => formatGate(g, d)).join('\n\n'));
 
-  const values = (k) => dirs(k).flatMap((d) => sweepValues(d));
+  const values = (k) => dirs(k).flatMap((d) => sweepValues(d).filter(inLanes));
   const seed = flags['--seed'] === undefined ? undefined : Number(flags['--seed']);
   const isPrimary = (m) => PRIMARY.some((p) => p.metric === m);
   const rows = pairedCompare(values('--baseline'), values('--candidate'), { seed });
@@ -417,7 +438,7 @@ function main(argv, say) {
   );
 
   const cScen = new Set(cCalls.map((c) => c.scenario));
-  const bScen = [...new Set(bCalls.map((c) => c.scenario))].sort();
+  const bScen = [...new Set([...bCalls.map((c) => c.scenario), ...(lanes ?? [])])].sort();
   const res = checkRelease({
     gateRows: gates.flatMap(([, g]) => g.rows),
     waiver,
@@ -427,7 +448,12 @@ function main(argv, say) {
     candidate,
     baseline,
     allowUnstamped: flags['--allow-unstamped-baseline'],
-    missingScenarios: bScen.filter((s) => !cScen.has(s)),
+    missingScenarios: [
+      ...bScen.filter((s) => !cScen.has(s)),
+      ...[...(lanes ?? [])]
+        .filter((s) => !bCalls.some((c) => c.scenario === s))
+        .map((s) => `${s} (not in the baseline)`),
+    ],
     baselineScenarios: bScen.length,
     skipped: [...cSweeps, ...bSweeps].flatMap((s) => s.skipped ?? []),
   });

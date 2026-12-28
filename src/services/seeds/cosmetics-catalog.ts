@@ -11,7 +11,7 @@
  * @module services/seeds/cosmetics-catalog
  */
 
-export type CosmeticType = 'avatar-skin' | 'ui-theme' | 'voice-pack' | 'sound-pack' | 'emote';
+type CosmeticType = 'avatar-skin' | 'ui-theme' | 'voice-pack' | 'sound-pack' | 'emote';
 export type CosmeticTier = 'free' | 'friend' | 'partner';
 
 export interface CosmeticForSale {

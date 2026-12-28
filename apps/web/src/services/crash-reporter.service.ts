@@ -242,22 +242,31 @@ function queueCrash(report: CrashReport): void {
 async function flushCrashQueue(): Promise<void> {
   const queue = [...crashQueue];
   crashQueue.length = 0;
+  const remaining: CrashReport[] = [];
 
-  for (const report of queue) {
+  for (let i = 0; i < queue.length; i++) {
+    const report = queue[i]!;
     try {
-      await apiPost('/api/crash-report', { ...report, fromQueue: true });
+      const res = await apiPost('/api/crash-report', { ...report, fromQueue: true });
+      if (!res.ok) {
+        remaining.push(...queue.slice(i));
+        break;
+      }
     } catch {
-      // Re-queue if still failing
-      queueCrash(report);
-      break; // Stop trying if we're still offline
+      remaining.push(...queue.slice(i));
+      break;
     }
   }
 
-  // Clear localStorage
+  crashQueue.push(...remaining);
   try {
-    localStorage.removeItem('ferni_crash_queue');
+    if (crashQueue.length === 0) {
+      localStorage.removeItem('ferni_crash_queue');
+    } else {
+      localStorage.setItem('ferni_crash_queue', JSON.stringify(crashQueue));
+    }
   } catch {
-    // Ignore
+    // Ignore storage errors
   }
 }
 

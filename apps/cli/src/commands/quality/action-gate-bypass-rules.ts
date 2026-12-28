@@ -74,12 +74,6 @@ export const RAW_WRITE_SYMBOLS: Readonly<Record<string, ReadonlySet<string>>> = 
     'updateEvent',
     'deleteEvent',
   ]),
-  'src/services/automation/calendar-on-behalf.ts': new Set([
-    'createEventOnBehalf',
-    'createCalendarEventOnBehalf',
-    'updateEventOnBehalf',
-    'deleteEvent',
-  ]),
   'src/services/scheduling/reminder-scheduler.ts': new Set([
     'scheduleReminder',
     'createReminder',

@@ -8,6 +8,9 @@
  * Needs a built site: cd apps/website/ferni-website && npm run build
  */
 
+import fs from 'node:fs';
+import path from 'node:path';
+
 import { expect, test, type BrowserContext } from '@playwright/test';
 
 import { keepOffProdApi, serveBuiltSite, type BuiltSite } from './built-site-server';
@@ -61,12 +64,25 @@ test.describe('ferni.ai hero', () => {
 
   test('leads with talking to Ferni, with no signup', async ({ context, page }) => {
     await keepOffProdApi(context);
+    let appNavAttempted = false;
+    await context.route('https://app.ferni.ai/**', async (route) => {
+      appNavAttempted = true;
+      await route.fulfill({
+        status: 200,
+        contentType: 'text/html',
+        body: '<html><body>App</body></html>',
+      });
+    });
     await page.goto(`${SITE}/`, { waitUntil: 'load' });
 
     const talk = page.locator('.hero__cta a.btn--primary');
     await expect(talk).toHaveText(/Talk to Ferni now/);
     await expect(talk).toHaveAttribute('href', 'https://app.ferni.ai');
     await expect(page.locator('.hero')).toContainText('Free, no account needed');
+
+    await talk.click();
+    await expect.poll(() => appNavAttempted, { timeout: 3000 }).toBe(true);
+    await expect(page.locator('#waitlistModal')).toBeHidden();
   });
 
   test('plays the hello and sends only the greeting', async ({ context, page }) => {
@@ -95,5 +111,54 @@ test.describe('ferni.ai hero', () => {
     await hello.click();
     await expect(hello).toHaveAttribute('data-state', 'failed');
     await expect(hello).toContainText("Couldn't play");
+  });
+
+  test('every layout linking story-brand.css also loads _tokens.css first (including legal pages)', async ({
+    context,
+    page,
+  }) => {
+    await keepOffProdApi(context);
+
+    // 1. Static check across all layout templates
+    const layoutsDir = path.resolve(
+      process.cwd(),
+      'apps/website/ferni-website/src/_includes/layouts'
+    );
+    const missingTokens: string[] = [];
+    for (const file of fs.readdirSync(layoutsDir).filter((f) => f.endsWith('.njk'))) {
+      const content = fs.readFileSync(path.join(layoutsDir, file), 'utf8');
+      const storyIdx = content.indexOf('/css/story-brand.css');
+      if (storyIdx === -1) continue;
+      const tokensIdx = content.indexOf('/css/_tokens.css');
+      if (tokensIdx === -1 || tokensIdx > storyIdx) {
+        missingTokens.push(file);
+      }
+    }
+    expect(missingTokens).toEqual([]);
+
+    // 2. Runtime verification on legal pages (privacy, terms, delete-account, sms-consent)
+    for (const route of ['/privacy/', '/terms/', '/delete-account/', '/sms-consent/']) {
+      await page.goto(`${SITE}${route}`, { waitUntil: 'load' });
+      const resolved = await page.evaluate(() => {
+        const links = Array.from(document.querySelectorAll('link[rel="stylesheet"]')).map(
+          (l) => l.getAttribute('href') ?? ''
+        );
+        const tokensIdx = links.findIndex((h) => h.includes('/css/_tokens.css'));
+        const storyIdx = links.findIndex((h) => h.includes('/css/story-brand.css'));
+        const style = getComputedStyle(document.documentElement);
+        return {
+          tokensIdx,
+          storyIdx,
+          bgPrimary: style.getPropertyValue('--color-bg-primary').trim(),
+          accent: style.getPropertyValue('--color-accent').trim(),
+        };
+      });
+      expect(resolved.tokensIdx, `${route} must link _tokens.css`).toBeGreaterThanOrEqual(0);
+      expect(resolved.tokensIdx, `${route} _tokens.css must precede story-brand.css`).toBeLessThan(
+        resolved.storyIdx
+      );
+      expect(resolved.bgPrimary, `${route} --color-bg-primary`).not.toBe('');
+      expect(resolved.accent, `${route} --color-accent`).not.toBe('');
+    }
   });
 });

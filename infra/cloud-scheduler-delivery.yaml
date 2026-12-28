@@ -157,8 +157,8 @@ jobs:
         audience: https://app.ferni.ai/api/jobs/monthly-becoming-letter
 
   - name: daily-progress-note
-    description: Daily 7pm Done Reports progress note for DONE_REPORTS cohort users
-    schedule: '0 23 * * *'
+    description: Hourly check for per-user 7pm local Done Reports progress note (DONE_REPORTS)
+    schedule: '0 * * * *'
     timeZone: Etc/UTC
     httpTarget:
       uri: https://app.ferni.ai/api/jobs/daily-progress-note

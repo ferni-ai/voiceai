@@ -17,7 +17,7 @@ import { leanAlwaysOnTools } from '../../config/same-turn-tools-config.js';
 import { isEssentialTool } from '../../config/tool-config.js';
 import { toolRegistry } from '../../tools/registry/index.js';
 import { loadToolDomainsLazy } from '../../tools/registry/loader.js';
-import type { ToolContext, ToolDomain } from '../../tools/registry/types.js';
+import type { ToolContext, ToolDomain } from '../../tools/index.js';
 import { getLogger } from '../../utils/safe-logger.js';
 
 /**

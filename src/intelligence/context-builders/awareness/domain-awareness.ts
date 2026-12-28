@@ -24,7 +24,7 @@ import {
   type ContextBuilderInput,
   type ContextInjection,
 } from '../index.js';
-import { CANONICAL_IDS, isCoach } from '../../../personas/persona-ids.js';
+import { CANONICAL_IDS, isStrictCoach as isCoach } from '../../../personas/index.js';
 import { BuilderCategory } from '../core/categories.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 

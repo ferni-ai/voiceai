@@ -13,7 +13,7 @@
 
 import type { Env } from '../../config/env-flag.js';
 import { getGenerativeModel } from '../../config/generative-model.js';
-import { getPersonaDisplayName } from '../../personas/voice-registry.js';
+import { getPersonaDisplayName } from '../../personas/identity/index.js';
 import { getArrivingBanter, getHandoffBanter } from '../../services/team-engagement/banter.js';
 import { characterOf } from '../../speech/direction/cue-say.js';
 import { directLine, type Actor } from '../../speech/direction/director.js';
@@ -50,7 +50,7 @@ export const personaFirstName = (personaId: string): string =>
  * a yes.
  */
 export function departureLine(from: string, to: string, env = process.env): string {
-  const banter = getHandoffBanter(from, to);
+  const banter = getHandoffBanter(from, to, env);
   if (banter) return banter;
   return handoffAskFirstEnabled(env)
     ? `Sure, here's ${personaFirstName(to)}.`

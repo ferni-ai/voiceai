@@ -383,8 +383,15 @@ describe('verifyGoogleIdToken cryptographic verification', () => {
         exp: nowSec + 300,
       }
     );
-    const [h, p, s] = token.split('.');
-    const tampered = `${h}.${p}.${s.slice(0, -2)}AA`;
+    const [h, p, sigPart] = token.split('.');
+    const sigBytes = Buffer.from(sigPart, 'base64url');
+    // Flip real decoded bytes rather than trailing base64url chars (which can
+    // collide with zero-valued bytes or unused padding bits on a 256-byte RSA sig).
+    sigBytes[0] ^= 0xff;
+    sigBytes[Math.floor(sigBytes.length / 2)] ^= 0x01;
+    const tamperedSig = sigBytes.toString('base64url');
+    expect(tamperedSig).not.toBe(sigPart);
+    const tampered = `${h}.${p}.${tamperedSig}`;
 
     await expect(
       verifyGoogleIdToken(tampered, [ASYNC_ORIGIN], { fetchImpl: mockFetch })

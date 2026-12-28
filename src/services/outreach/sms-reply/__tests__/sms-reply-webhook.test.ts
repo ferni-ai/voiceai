@@ -47,6 +47,7 @@ vi.mock('../sms-reply-reads.js', () => ({
     recall: async () => ({ note: null, count: 0 }),
     identity: async () => 'You are Ferni.',
     generate,
+    reserveReply: async () => true,
   },
 }));
 

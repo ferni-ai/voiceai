@@ -1,4 +1,5 @@
 /** Agent session creation — builds LLM, TTS, VAD, tools, and AgentSession. */
+import type { stt } from '@livekit/agents';
 import type { PersonaConfig } from '../../personas/types.js';
 import { gateScriptedSay } from '../personas/scripted-name-gate.js';
 import { routeSayThroughModel } from '../shared/native-speech.js';
@@ -17,7 +18,6 @@ import {
   getModelProvider,
 } from '../model-provider/index.js';
 import { getToolGateway } from '../../tools/gateway/index.js';
-import { SonataSTT } from '../../speech/providers/sonata-stt-adapter.js';
 import { modelConfig } from '../../services/model-config.js';
 import { baseTurnHandling } from '../shared/base-turn-handling.js';
 import { isolateSessionListeners } from '../shared/session-listener-guard.js';
@@ -64,16 +64,10 @@ function createExternalStt(
   modelProvider: ReturnType<typeof getModelProvider>,
   userName: string | undefined,
   isPhone: boolean
-): InstanceType<typeof SonataSTT> | undefined {
-  if (process.env.USE_SONATA_STT === 'true') {
-    return new SonataSTT({
-      hfRepo: process.env.SONATA_STT_HF_REPO,
-      enableVad: process.env.SONATA_STT_ENABLE_VAD !== 'false',
-    });
-  }
+): stt.STT | undefined {
   return createProviderSTT(modelProvider, buildCascadeKeyterms({ userName }), {
     phone: isPhone,
-  }) as InstanceType<typeof SonataSTT> | undefined;
+  }) as stt.STT | undefined;
 }
 
 /** Inputs needed to create a session */

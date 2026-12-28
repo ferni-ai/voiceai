@@ -12,7 +12,10 @@
 
 import { DURATION, EASING, prefersReducedMotion } from '../config/animation-constants.js';
 import { apiGet, apiPost } from '../utils/api.js';
+import { createLogger } from '../utils/logger.js';
 import { t } from '../i18n/index.js';
+
+const log = createLogger('VideoSettings');
 
 // ============================================================================
 // TYPES
@@ -309,50 +312,40 @@ class VideoSettingsUI {
   }
 
   private bindControls(): void {
-    // Toggle video
-    this.wrapper
-      ?.querySelector('[data-action="toggle-video"]')
-      ?.addEventListener('click', async () => {
-        if (this.state?.isVideoEnabled) {
-          await apiPost('/api/video/disable', {});
-          this.callbacks.onVideoToggle?.(false);
-        } else {
-          await apiPost('/api/video/enable', {});
-          this.callbacks.onVideoToggle?.(true);
-        }
-        await this.loadState();
-      });
+    const videoBtn = this.wrapper?.querySelector('[data-action="toggle-video"]');
+    videoBtn?.addEventListener('click', async () => {
+      const next = !this.state?.isVideoEnabled;
+      const res = await apiPost(next ? '/api/video/enable' : '/api/video/disable', {});
+      if (res.ok) this.callbacks.onVideoToggle?.(next);
+      else log.warn('Video toggle failed:', res.error);
+      await this.loadState();
+    });
 
-    // Toggle screen share
-    this.wrapper
-      ?.querySelector('[data-action="toggle-screen"]')
-      ?.addEventListener('click', async () => {
-        if (this.state?.isScreenSharing) {
-          await apiPost('/api/video/screen-share/stop', {});
-          this.callbacks.onScreenShareToggle?.(false);
-        } else {
-          await apiPost('/api/video/screen-share/start', {});
-          this.callbacks.onScreenShareToggle?.(true);
-        }
-        await this.loadState();
-      });
+    const screenBtn = this.wrapper?.querySelector('[data-action="toggle-screen"]');
+    screenBtn?.addEventListener('click', async () => {
+      const next = !this.state?.isScreenSharing;
+      const endpoint = next ? '/api/video/screen-share/start' : '/api/video/screen-share/stop';
+      const res = await apiPost(endpoint, {});
+      if (res.ok) this.callbacks.onScreenShareToggle?.(next);
+      else log.warn('Screen share toggle failed:', res.error);
+      await this.loadState();
+    });
 
-    // Mode selection
     this.wrapper?.querySelectorAll('[data-mode]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const mode = (btn as HTMLElement).dataset.mode as VideoMode;
-        await apiPost('/api/video/mode', { mode });
+        const res = await apiPost('/api/video/mode', { mode });
+        if (!res.ok) log.warn('Video mode update failed:', res.error);
         await this.loadState();
       });
     });
 
-    // Quality selection
-    this.wrapper
-      ?.querySelector('[data-setting="quality"]')
-      ?.addEventListener('change', async (e) => {
-        const quality = (e.target as HTMLSelectElement).value;
-        await apiPost('/api/video/config', { videoQuality: quality });
-      });
+    const qualityEl = this.wrapper?.querySelector('[data-setting="quality"]');
+    qualityEl?.addEventListener('change', async (e) => {
+      const quality = (e.target as HTMLSelectElement).value;
+      const res = await apiPost('/api/video/config', { videoQuality: quality });
+      if (!res.ok) log.warn('Video quality update failed:', res.error);
+    });
   }
 
   private injectStyles(): void {

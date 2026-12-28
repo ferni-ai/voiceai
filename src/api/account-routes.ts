@@ -31,6 +31,7 @@ import {
   eraseWithSignInOff,
 } from '../services/identity/erasure-sign-in.js';
 import { eraseDevicesFor } from '../services/push-devices.js';
+import { eraseVoipTokensFor } from '../services/voip-ring-push.js';
 import { erasePushRecordsFor } from '../services/push-endpoint-owners.js';
 import { recordSecurityEvent } from '../services/security-events.js';
 import { createUserProfile } from '../types/user-profile.js';
@@ -201,6 +202,7 @@ async function handleGetAccount(
 const LINKED_RECORDS: ReadonlyArray<readonly [string, (userId: string) => Promise<unknown>]> = [
   ['push_subscriptions', erasePushRecordsFor],
   ['push_devices', eraseDevicesFor],
+  ['push_voip_tokens', eraseVoipTokensFor],
   ['oauth_link_states', deleteOAuthLinkStatesFor],
   ['connect_invites', deleteConnectInvitesFor],
   ['apple_transaction_owners', tombstoneTransactionOwnersFor],

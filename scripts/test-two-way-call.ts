@@ -12,9 +12,9 @@
  *   npx tsx scripts/test-two-way-call.ts <phone-number> [--test-type=<type>]
  *
  * Examples:
- *   npx tsx scripts/test-two-way-call.ts 8012017497
- *   npx tsx scripts/test-two-way-call.ts 8012017497 --test-type=appointment
- *   npx tsx scripts/test-two-way-call.ts 8012017497 --test-type=checkin
+ *   npx tsx scripts/test-two-way-call.ts 8015550142
+ *   npx tsx scripts/test-two-way-call.ts 8015550142 --test-type=appointment
+ *   npx tsx scripts/test-two-way-call.ts 8015550142 --test-type=checkin
  *
  * @module scripts/test-two-way-call
  */
@@ -269,7 +269,7 @@ async function main(): Promise<void> {
       console.log(`   ${key.padEnd(12)} - ${scenario.description}`);
     });
     console.log('\n📞 Example:');
-    console.log('   npx tsx scripts/test-two-way-call.ts 8012017497 --test-type=checkin');
+    console.log('   npx tsx scripts/test-two-way-call.ts 8015550142 --test-type=checkin');
     process.exit(0);
   }
 

@@ -170,6 +170,36 @@ describe('asking before acting', () => {
     });
   });
 
+  it('a spoken yes from a verified speaker is kept on the approval; the effect carries the plain action', () => {
+    const spoken =
+      (verified: boolean | undefined) =>
+      (e: Errand): Signal => ({
+        type: 'owner_confirmed',
+        questionId: e.pending?.id ?? 'none',
+        method: 'spoken_yes',
+        speakerVerified: verified,
+      });
+    const bound = drive(errand(), [found(place('p1')), spoken(true)]);
+    expect(bound.next.approvals).toEqual([
+      {
+        ...ap('call', 'p1'),
+        confirmedBy: {
+          questionId: 'e1:ask:call:p1:1',
+          method: 'spoken_yes',
+          at: NOW.toISOString(),
+        },
+      },
+    ]);
+    expect(bound.last[0]).toMatchObject({ kind: 'call', approval: ap('call', 'p1') });
+    expect(bound.last[0] && 'approval' in bound.last[0] && bound.last[0].approval).toEqual(
+      ap('call', 'p1')
+    );
+    for (const verified of [false, undefined]) {
+      const unbound = drive(errand(), [found(place('p1')), spoken(verified)]);
+      expect(unbound.next.approvals).toEqual([ap('call', 'p1')]);
+    }
+  });
+
   it('an outward effect without a recorded yes is dropped and the owner is asked', () => {
     const waiting = errand({
       state: 'waiting',

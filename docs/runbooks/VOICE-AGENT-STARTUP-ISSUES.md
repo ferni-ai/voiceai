@@ -25,11 +25,12 @@ ferni voice e2e
 
 ## Common Issues
 
-### 1. "assignment for job timed out"
+### 1. "job assignment timed out" (agents ≤1.11: "assignment for job timed out")
 
 **Symptoms:**
 ```
-[WARN] assignment for job AJ_xxx timed out
+[WARN] job assignment timed out; skipping the job   {"jobId":"AJ_xxx"}
+# agents ≤1.11: [WARN] assignment for job AJ_xxx timed out
 ```
 
 **Root Cause:** Multiple workers receiving the same job (zombie revisions) OR prewarm not completing before entry.
@@ -235,8 +236,8 @@ npx vitest run src/agents/__tests__/voice-agent-e2e.test.ts
 
 ### Pre-Deploy Checklist
 
-- [ ] `npm run build:fast` succeeds
-- [ ] `npm run typecheck` passes (or known pre-existing errors only)
+- [ ] `pnpm build:fast` succeeds
+- [ ] `pnpm typecheck` passes
 - [ ] `ferni voice e2e` all green
 - [ ] Local dev test with voice call works
 - [ ] No zombie revisions exist (`pnpm ops:zombies`)

@@ -76,7 +76,7 @@ export function setLatencySimulation(latency: number): void {
 
 function installDevFetchWrapper(): void {
   if (window.__devFetch) return;
-  window.__originalFetch = window.fetch;
+  window.__originalFetch = window.fetch.bind(window);
 
   window.__devFetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const latency = window.__devNetwork?.latency ?? 0;

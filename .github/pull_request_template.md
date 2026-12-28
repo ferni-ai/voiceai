@@ -1,36 +1,25 @@
 ## Summary
-<!-- Brief description of what this PR does -->
+<!-- Brief description of what this PR changes and why -->
 
-## Type of Change
-- [ ] Bug fix (non-breaking change fixing an issue)
-- [ ] New feature (non-breaking change adding functionality)
-- [ ] Breaking change (fix or feature causing existing functionality to change)
-- [ ] Refactor (no functional changes)
-- [ ] Documentation update
-- [ ] CI/CD or tooling change
+## Issue
+<!-- Put Closes #N (or Refs #N for a multi-PR wave) -->
+Closes #
 
 ## Changes Made
-<!-- Bullet points of specific changes -->
 -
 
-## Testing
-<!-- How did you test these changes? -->
-- [ ] Ran `npm run quality` (typecheck + lint + test)
-- [ ] Tested locally in browser
-- [ ] Added/updated tests
-- [ ] Saw each new test fail: broke the code it covers, or ran it on main (say how)
-- [ ] Tested with voice agent
+## Verification
+- [ ] Ran `pnpm typecheck` and targeted `pnpm vitest run <path>` (or `pnpm quality`)
+- [ ] Tested both flag-off and flag-on states (if gated behind a new flag)
+- [ ] Saw each new test fail before the fix (explain how below)
+- [ ] Voice behaviour change: ran `voice-eval` on dev and pasted numbers below (if applicable)
 
 ## Checklist
-- [ ] My code follows the [CLAUDE.md](../CLAUDE.md) coding standards
-- [ ] I've used design tokens (no hardcoded colors, spacing, z-index)
-- [ ] I've used `createLogger()` instead of `console.log()`
-- [ ] Files are under 500 lines
-- [ ] No `as any` casts (or justified with comment)
-- [ ] Error handling uses proper logging
+- [ ] Branched fresh from `origin/main` (one concern, ≤ ~400 reviewable lines)
+- [ ] Follows [AGENTS.md](../AGENTS.md) and [docs/decisions/register.md](../docs/decisions/register.md)
+- [ ] New behaviour is behind an off-by-default flag
+- [ ] Uses design tokens (`var(--color-*)`) and `createLogger()` (no `console.*`, no `any` / `as any`)
+- [ ] No file over 500 lines grew; no dead code left behind
 
-## Screenshots
-<!-- If UI changes, add before/after screenshots -->
-
-## Related Issues
-<!-- Link any related issues: Fixes #123, Relates to #456 -->
+## Screenshots / Eval Output
+<!-- Attach screenshots for UI changes or voice-eval numbers for voice changes -->

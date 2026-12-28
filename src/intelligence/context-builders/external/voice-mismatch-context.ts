@@ -23,7 +23,7 @@ import {
 import { BuilderCategory } from '../core/categories.js';
 import { createLogger } from '../../../utils/safe-logger.js';
 import type { VoiceSketch } from '../../../types/user-profile.js';
-import type { VoiceSimilarityResult } from '../../../services/memory/voice-memory.js';
+import type { VoiceSimilarityResult } from '../../../services/memory/index.js';
 
 const log = createLogger({ module: 'context:voice-mismatch' });
 

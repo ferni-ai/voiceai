@@ -1,8 +1,8 @@
 name: Data Layer E2E Tests
 
 # Firestore emulator tests. "Emulator Tests" runs every *.emulator.test.ts on
-# every pull request and merge-queue entry (menu-e2e.yml runs the menu contract
-# ones): the race contracts only a real Firestore can show (single-use records, a
+# every merge-queue entry, and on a pull request that changes a path the
+# `changes` job lists (menu-e2e.yml runs the menu contract ones): the race contracts only a real Firestore can show (single-use records, a
 # placed call's once-claims), held windows, crisis signals, the rules lockdown.
 # The other jobs cover the data layer's hooks → indexing → search → retrieval
 # flow.
@@ -10,8 +10,9 @@ name: Data Layer E2E Tests
 # Triggers on every pull request and merge-queue entry, with no `paths:` filter:
 # a workflow-level filter never starts in the merge queue, so a required check
 # behind one waits forever. The `changes` job decides instead. The check to
-# require is the last job, "Data Layer E2E": Emulator Tests must pass, and so
-# must Firestore Emulator E2E unless nothing it covers changed.
+# require is the last job, "Data Layer E2E": Emulator Tests must pass (on a
+# pull request, unless nothing the list names changed), and so must Firestore
+# Emulator E2E unless nothing it covers changed.
 #
 # Emulator Tests and Firestore Emulator E2E are not OPTIONAL_CI-gated, so a
 # change they cover is tested before it merges (the race tests used to run only
@@ -46,10 +47,16 @@ jobs:
       pull-requests: read
     outputs:
       data_layer: ${{ steps.data_layer.outputs.matched }}
+      # 'true' when a path in autonomy-policy.json's crisis lane changed (Emulator
+      # Tests only).
+      crisis: ${{ steps.crisis.outputs.matched }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
 
       # One regex per line: grep -E reads each line as its own pattern. `|-`
       # drops the trailing newline, which would add an empty match-all pattern.
@@ -68,6 +75,7 @@ jobs:
             ^apps/web/src/services/cosmetics\.service\.ts$
             ^src/services/billing/stripe-subscription\.ts$
             ^src/api/garden-routes\.ts$
+            ^src/api/garden/
             ^src/api/roadmap-[^/]*\.ts$
             ^src/api/outreach[^/]*\.ts$
             ^src/services/outreach/outreach-history[^/]*\.ts$
@@ -100,6 +108,28 @@ jobs:
             ^src/tests/setup(-emulator)?\.ts$
             ^vitest\.config(\.unit)?\.ts$
             ^firestore\.rules$
+            \.emulator\.test\.(ts|mjs)$
+            ^vitest\.config\.emulator\.ts$
+            ^scripts/ci/menu-e2e-no-skips\.mjs$
+
+      # A crisis change always runs Emulator Tests on a pull request (crisis signals,
+      # held windows). Read from the crisis lane of autonomy-policy.json, so there is
+      # no second list to drift; the script prints "." (every path) when it can't
+      # read the policy, and so does this step when it fails or prints nothing.
+      - name: Which paths are in the crisis lane?
+        id: crisis-paths
+        run: |
+          if include=$(node --experimental-strip-types scripts/ci/crisis-lane-include.ts) && [ -n "$include" ]; then
+            echo "include=$include" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::could not read the crisis lane's paths, so Emulator Tests run"
+            echo "include=." >> "$GITHUB_OUTPUT"
+          fi
+      - id: crisis
+        uses: ./.github/actions/pr-changes
+        with:
+          include: ${{ steps.crisis-paths.outputs.include }}
+          merge-group: 'true'
 
   firestore-e2e:
     needs: changes
@@ -186,10 +216,18 @@ jobs:
   # Every *.emulator.test.ts but the menu contract ones, which menu-e2e.yml runs
   # (vitest.config.emulator.ts). They skip without an emulator, so the unit suite
   # counted them green while none ran; here a skip fails the job. A new emulator
-  # test needs only the name. Not behind `changes`:
-  # they read stores across the tree (erasure, crisis signals, held windows,
-  # telephony), so no path list could name what they cover.
+  # test needs only the name. Every merge-queue entry, the nightly run and a
+  # manual dispatch run them all. On a pull request they run when `changes`
+  # matches its list (every emulator test file, the emulator config, the rules and
+  # indexes) or touches a crisis-lane path. They read stores across the tree, so a
+  # list can miss one; the merge-queue run is the backstop. In the 7 days to 2026-12-17 every
+  # Emulator Tests failure on a pull request was on one the list matched, and in
+  # the last 24 h of that window three in four pull request runs matched nothing.
   emulator-tests:
+    needs: changes
+    if: >-
+      github.event_name != 'pull_request' || needs.changes.outputs.data_layer == 'true' ||
+      needs.changes.outputs.crisis == 'true'
     name: Emulator Tests
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -344,8 +382,10 @@ jobs:
           SKIP_FIRESTORE: 'true'
 
   # The one check to require. A job-level `if: always()` makes it report on every
-  # run: a skipped Firestore Emulator E2E alone would read as success even when
-  # `changes` failed, so this checks both.
+  # run: a skipped Emulator Tests or Firestore Emulator E2E alone would read as
+  # success even when `changes` failed, so this checks it first. Emulator Tests
+  # may skip only on a pull request that changed nothing the list names and no
+  # crisis-lane path.
   gate:
     name: Data Layer E2E
     needs: [changes, firestore-e2e, emulator-tests]
@@ -357,15 +397,20 @@ jobs:
         env:
           CHANGES: ${{ needs.changes.result }}
           DATA_LAYER: ${{ needs.changes.outputs.data_layer }}
+          CRISIS: ${{ needs.changes.outputs.crisis }}
           FIRESTORE_E2E: ${{ needs.firestore-e2e.result }}
           EMULATOR_TESTS: ${{ needs.emulator-tests.result }}
+          EVENT: ${{ github.event_name }}
         run: |
-          echo "changes=$CHANGES data_layer=$DATA_LAYER firestore-e2e=$FIRESTORE_E2E emulator-tests=$EMULATOR_TESTS"
-          if [ "$EMULATOR_TESTS" != "success" ]; then
-            echo "::error::Emulator Tests: $EMULATOR_TESTS"; exit 1
-          fi
+          echo "event=$EVENT changes=$CHANGES data_layer=$DATA_LAYER crisis=$CRISIS firestore-e2e=$FIRESTORE_E2E emulator-tests=$EMULATOR_TESTS"
           if [ "$CHANGES" != "success" ]; then
             echo "::error::Could not tell whether the data layer changed ($CHANGES)"; exit 1
+          fi
+          if [ "$EVENT" = "pull_request" ] && [ "$DATA_LAYER" != "true" ] && [ "$CRISIS" != "true" ]; then
+            echo "Nothing the data layer tests cover changed: Emulator Tests and Firestore Emulator E2E skipped"; exit 0
+          fi
+          if [ "$EMULATOR_TESTS" != "success" ]; then
+            echo "::error::Emulator Tests: $EMULATOR_TESTS"; exit 1
           fi
           if [ "$DATA_LAYER" != "true" ]; then
             echo "Nothing the data layer tests cover changed: Firestore Emulator E2E skipped"; exit 0

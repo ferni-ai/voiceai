@@ -34,50 +34,12 @@ const log = createLogger({ module: 'LLMContentGenerator' });
 // TYPES
 // ============================================================================
 
-export interface UserContext {
-  userId: string;
-  name?: string;
-  preferredName?: string;
-
-  // Relationship context
-  daysSinceSignup: number;
-  conversationCount?: number; // unknown: countLine() omits it, never state a guess
-  lastConversationDate?: Date;
-  engagementLevel: 'high' | 'medium' | 'low' | 'silent';
-
-  // What we know about them
-  primaryConcerns?: string[];
-  recentTopics?: string[];
-  upcomingEvents?: Array<{ event: string; date: Date }>;
-  milestonesReached?: string[];
-
-  // Emotional context
-  lastMood?: string;
-  emotionalPatterns?: string[];
-
-  // Boundaries (what NOT to mention)
-  boundaries?: string[];
-
-  // Preferred persona
-  preferredPersona?: string;
-}
-
-export type OutreachType =
-  | 'welcome_followup'
-  | 'next_day_check'
-  | 'topic_deepdive'
-  | 'first_week_reflection'
-  | 'momentum_check'
-  | 'two_week_celebration'
-  | 'thinking_of_you'
-  | 'habit_nudge'
-  | 'win_celebration'
-  | 'setback_support'
-  | 'reengagement_gentle'
-  | 'reengagement_warmth'
-  | 'life_event_followup';
-
-export type OutreachChannel = 'sms' | 'email' | 'voice_call' | 'push' | 'in_app';
+import type {
+  OutreachChannel,
+  OutreachType,
+  OutreachUserContext as UserContext,
+} from '../../types/outreach-kernel.js';
+export type { OutreachChannel, OutreachType, UserContext };
 
 export interface GeneratedContent {
   /** Plain text version (for SMS, push, in-app) */

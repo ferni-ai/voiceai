@@ -723,7 +723,7 @@ export const ferniFundStyles = `
   transform: translateY(-1px);
 }
 
-/* Welcome state for new users */
+/* Welcome state for newcomers */
 .ferni-fund-welcome {
   padding: var(--space-4, 16px) 0;
 }
