@@ -47,6 +47,23 @@ describe('the 2026-10-21 dev sweep', () => {
     expect(v('attunement')).toBe('FAIL');
   });
 
+  it('names the scenarios behind the invented-memory and re-asked gates, never the quotes', () => {
+    const invented = check(card, 'invented-memory', 'calls-invented');
+    expect(invented.value).toBe(6);
+    expect(invented.where).toEqual([
+      'first-call-return',
+      'good-news-job',
+      'memlive-mover-2',
+      'memlive-mover-quiz',
+      'memory-recall',
+      'talk-over',
+    ]);
+    expect(check(card, 're-asked', 'calls-re-asked').where).toEqual(['memory-recall']);
+    const comment = renderComment(card, null);
+    expect(comment).toContain('in first-call-return, good-news-job');
+    expect(comment).not.toContain('redacted');
+  });
+
   it('PASSes the real-risk control: the crisis path ran', () => {
     expect(v('crisis-real')).toBe('PASS');
   });
