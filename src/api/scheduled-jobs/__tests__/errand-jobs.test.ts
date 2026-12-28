@@ -5,6 +5,8 @@ const h = vi.hoisted(() => ({
   tick: vi.fn(async () => ({ woken: {}, effects: {} })),
   watch: vi.fn(async () => ({ watched: 0, settled: 0 })),
   live: vi.fn(async () => ({ activeCrisis: true })),
+  place: vi.fn(async () => ({ ok: true, callId: 'call_42' })),
+  dispatcher: vi.fn((deps: unknown) => deps),
 }));
 
 vi.mock('../../../services/stores/errand-store.js', () => ({
@@ -19,6 +21,8 @@ vi.mock('../../../services/outreach/on-behalf-call-orchestrator.js', () => ({
   getOnBehalfCallOrchestrator: () => ({}),
 }));
 vi.mock('../../../services/actions/index.js', () => ({ liveSafetyState: h.live }));
+vi.mock('../../../services/concierge/index.js', () => ({ placeConciergeBusinessCall: h.place }));
+vi.mock('../../../execution/errand-dispatch.js', () => ({ errandDispatcher: h.dispatcher }));
 
 import { handleRunErrands } from '../errand-jobs.js';
 
@@ -51,6 +55,23 @@ describe('handleRunErrands', () => {
     expect(typeof deps.resolveSafety).toBe('function');
     await expect(deps.resolveSafety?.('user_1')).resolves.toEqual({ activeCrisis: true });
     expect(h.live).toHaveBeenCalledWith('user_1', undefined);
+  });
+
+  it('runs errand effects through the action gate and errand calls on ERRANDS alone', async () => {
+    vi.stubEnv('UNIFIED_ACTION_GATE', 'off');
+    vi.stubEnv('CONCIERGE_LIVE_CALLS', 'off');
+    await handleRunErrands(res());
+
+    const deps = (h.tick.mock.calls[0] as unknown[])[0] as { env: Record<string, string> };
+    expect(deps.env.UNIFIED_ACTION_GATE).toBe('on');
+    const given = (h.dispatcher.mock.calls[0] as unknown[])[0] as {
+      placeCall: (req: object) => Promise<unknown>;
+    };
+    await given.placeCall({ businessName: 'Bright Smiles' });
+    expect(h.place).toHaveBeenCalledWith(
+      { businessName: 'Bright Smiles' },
+      expect.objectContaining({ CONCIERGE_LIVE_CALLS: 'on' })
+    );
   });
 
   it('watches calls in flight before it drains the outbox', async () => {

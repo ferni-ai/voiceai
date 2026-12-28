@@ -36,6 +36,11 @@ errand job (every minute) ─▶ dispatch call through the on-behalf orchestrato
 
 ## Rollout
 
-Dev only, Seth's account, once PRs 1 to 4 are merged: `ERRANDS=on` and
-`UNIFIED_ACTION_GATE=on` on the dev agent and the outreach worker. One real errand
-against a business Seth picks, heard on the call. Prod only on Seth's word.
+`ERRANDS` is the one switch. The errand job always runs its effects through the
+action gate and places errand calls whatever `UNIFIED_ACTION_GATE` and
+`CONCIERGE_LIVE_CALLS` say for the rest of the server, since each call already has
+the owner's verified yes. It needs `ERRANDS=on` on the agent (the tools and the
+booking capture) and on the web server (`deploy/ui-server/env.yaml`, the job), and
+the `run-errands` Cloud Scheduler job created. The dev web server can't place calls,
+so the first real errand runs in prod on Seth's account, against a business he
+picks, heard on the call. Prod only on Seth's word.

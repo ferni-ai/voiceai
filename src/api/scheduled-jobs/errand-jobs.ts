@@ -32,7 +32,7 @@ async function errandSafety(userId: string): Promise<ActionSafetyState> {
 /** The business call path and the stored call results, on the server that can dial. */
 async function errandCallPorts(): Promise<{
   readonly watch: typeof import('../../execution/errand-calls.js').watchErrandCalls;
-  readonly placeCall: typeof import('../../services/concierge/index.js').placeConciergeBusinessCall;
+  readonly placeCall: NonNullable<ErrandDispatchDeps['placeCall']>;
   readonly readResult: CallWatchDeps['readResult'];
   readonly addEvent: NonNullable<ErrandDispatchDeps['addEvent']>;
 }> {
@@ -47,7 +47,9 @@ async function errandCallPorts(): Promise<{
   orchestrator.getOnBehalfCallOrchestrator();
   return {
     watch: watchErrandCalls,
-    placeCall: concierge.placeConciergeBusinessCall,
+    // ERRANDS is the switch for errand calls: each one already has the owner's verified yes.
+    placeCall: async (req) =>
+      concierge.placeConciergeBusinessCall(req, { ...process.env, CONCIERGE_LIVE_CALLS: 'on' }),
     readResult: async (callId: string, userId: string) =>
       (await results.getCallResult(callId, userId))?.outcome ?? null,
     addEvent: async (userId, event) =>
@@ -89,6 +91,8 @@ export async function handleRunErrands(res: ServerResponse): Promise<void> {
       }),
       // The owner's live holds (crisis, minor care, erasing); the action gate reads them again.
       resolveSafety: errandSafety,
+      // Errand effects always go through the action gate, whatever the rest of the server does.
+      env: { ...process.env, UNIFIED_ACTION_GATE: 'on' },
     });
     sendJson(res, 200, { success: true, job: 'run-errands', watched, summary });
   } catch (error) {
