@@ -1,5 +1,5 @@
 {
-  "exported": ["OpenerAsk", "ponderingForOpener"],
-  "screened": ["OpenerAsk", "ponderingForOpener"],
-  "previouslyScreened": ["OpenerAsk", "ponderingForOpener"]
+  "exported": ["OpenerAsk", "ponderingForOpener", "recentCrisisHoldsContent"],
+  "screened": ["OpenerAsk", "ponderingForOpener", "recentCrisisHoldsContent"],
+  "previouslyScreened": ["OpenerAsk", "ponderingForOpener", "recentCrisisHoldsContent"]
 }

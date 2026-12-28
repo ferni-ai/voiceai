@@ -15,6 +15,18 @@ import { isPonderingOn, type PonderFollowUp, type PonderNote } from './pondering
 import { readPonderingForGreeting } from './pondering-reader.js';
 import { holdsContentBack, readRecentCrisis } from '../../services/safety/index.js';
 
+/**
+ * True when a recent crisis signal holds personal content back (the opener here, the
+ * after-call card in api/routes/call-remembered). A failed read holds it back too.
+ */
+export async function recentCrisisHoldsContent(
+  db: Firestore,
+  userId: string,
+  now?: Date
+): Promise<boolean> {
+  return holdsContentBack(await readRecentCrisis(db, userId, { mode: 'holdsContent', now }));
+}
+
 export interface OpenerAsk {
   text: string;
   item: PonderFollowUp | PonderNote;
@@ -29,12 +41,12 @@ export async function ponderingForOpener(
   if (!isPonderingOn(opts.env ?? process.env)) return undefined;
   const [picked, crisis, forgotten] = await Promise.all([
     readPonderingForGreeting(db, userId, opts),
-    readRecentCrisis(db, userId, { mode: 'holdsContent', now: opts.now }),
+    recentCrisisHoldsContent(db, userId, opts.now),
     forgottenTopicsOrNull(userId), // memory_state/forgotten, shared at call start
   ]);
   const item = picked.followUp ?? picked.note;
   // Topics that can't be read hold the opener back, as a forgotten one would.
-  if (!item || holdsContentBack(crisis) || !forgotten || isForgotten(item.text, forgotten)) {
+  if (!item || crisis || !forgotten || isForgotten(item.text, forgotten)) {
     return undefined;
   }
   return { text: item.text, item };
