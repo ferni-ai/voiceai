@@ -137,6 +137,11 @@ describe('log-tool-arg-shapes: which calls carry the text a tool was called with
     expect(
       flags(tool(TOPIC, 'topic', "log.info({ ...lengthsOf({ topic }), n: 1 }, 'x');"))
     ).toEqual([]);
+    expect(
+      flags(
+        tool('aboutPerson: z.string()', 'aboutPerson', 'log.info({ ...nameShape(aboutPerson) });')
+      )
+    ).toEqual([]);
     expect(flags(tool(TOPIC, 'topic', "log.info({ topicLength: topic.length }, 'x');"))).toEqual(
       []
     );
