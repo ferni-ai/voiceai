@@ -2,13 +2,11 @@
  * The one answer to "did this caller have a crisis lately?" (#4922): crisis, none, or unknown.
  * A failed read, or no database, is `unknown`, never `none`.
  *
- * Two reads, kept apart on purpose:
- * - `holdsContent`: should pondered or remembered content be held back? Counts quiet-only
- *   records (CRISIS_QUIET_FROM_GATE), the minor_care_holds quietUntil, and the quiet this
- *   process holds before its write is stored. Callers hold back on anything but `none`
- *   (holdsContentBack), so an unreadable history holds back.
- * - `remembersEvents`: which crises may a reply mention? Crisis-level events only; a
- *   quiet-only record is never one, so it never becomes "I remember last time".
+ * One read mode so far, `holdsContent`: should pondered or remembered content be held back?
+ * It counts quiet-only records (CRISIS_QUIET_FROM_GATE), the minor_care_holds quietUntil, and
+ * the quiet this process holds before its write is stored. Callers hold back on anything but
+ * `none` (holdsContentBack), so an unreadable history holds back. A second mode, for which
+ * crises a reply may mention, comes with its first caller (#4922 part 2).
  *
  * The crisis_signals store, its crisis-level rule and the in-process quiet live in
  * human-transfer/crisis-signals.ts.
@@ -31,7 +29,7 @@ const DAY_MS = 86_400_000;
 export type RecentCrisis =
   { state: 'crisis'; crises: CrisisEventRecord[] } | { state: 'none' } | { state: 'unknown' };
 
-export type RecentCrisisMode = 'holdsContent' | 'remembersEvents';
+export type RecentCrisisMode = 'holdsContent';
 
 type Db = Parameters<typeof crisisLevelSignalsSince>[0];
 
@@ -45,14 +43,13 @@ export async function readRecentCrisis(
     now = new Date(),
   }: { mode: RecentCrisisMode; days?: number; now?: Date }
 ): Promise<RecentCrisis> {
-  const holds = mode === 'holdsContent';
-  if (holds && quietHereUntil(userId) > now.getTime()) return { state: 'crisis', crises: [] };
+  if (quietHereUntil(userId) > now.getTime()) return { state: 'crisis', crises: [] };
   if (!db) return { state: 'unknown' };
   try {
     const since = new Date(now.getTime() - days * DAY_MS);
     const [crises, quietUntil] = await Promise.all([
-      crisisLevelSignalsSince(db, userId, since, { withQuietOnly: holds }),
-      holds ? quietHoldUntil(db, userId) : 0,
+      crisisLevelSignalsSince(db, userId, since),
+      quietHoldUntil(db, userId),
     ]);
     if (crises.length > 0 || quietUntil > now.getTime()) return { state: 'crisis', crises };
     return { state: 'none' };

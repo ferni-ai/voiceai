@@ -74,28 +74,6 @@ describe('readRecentCrisis, holdsContent', () => {
   });
 });
 
-describe('readRecentCrisis, remembersEvents', () => {
-  it('a crisis-level event is remembered with its record', async () => {
-    const recent = await read(dbFor('crisis'), 'remembersEvents');
-    expect(recent.state).toBe('crisis');
-    expect(recent.state === 'crisis' && recent.crises[0]?.timestamp).toBe(daysAgo(2));
-  });
-
-  it('a quiet-only record is never an event to remember', async () => {
-    expect(await read(dbFor('quietOnly'), 'remembersEvents')).toEqual({ state: 'none' });
-  });
-
-  it("neither hold is an event: a minor-care quiet or this process's quiet", async () => {
-    holdQuietHere(UID, NOW.getTime() + 60_000);
-    expect(await read(dbFor('minorHold'), 'remembersEvents')).toEqual({ state: 'none' });
-  });
-
-  it('unreadable or no database is unknown, never none', async () => {
-    expect(await read(broken, 'remembersEvents')).toEqual({ state: 'unknown' });
-    expect(await read(null, 'remembersEvents')).toEqual({ state: 'unknown' });
-  });
-});
-
 describe('holdsContentBack', () => {
   it('holds back on crisis and unknown, lets content through only on none', () => {
     expect(holdsContentBack({ state: 'crisis', crises: [] })).toBe(true);
