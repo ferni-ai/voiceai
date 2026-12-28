@@ -86,9 +86,19 @@ vi.mock('../unspoken-needs.js', () => ({ unspokenNeeds: { translate: () => null 
 
 const { createSuperhumanCommunicationTools } = await import('../llm-tools.js');
 
-/** Fictional; appears nowhere else in the codebase. */
-const NAME = 'Quillon Marsh';
+/**
+ * Fictional. Its length (18) differs from USER's (13), so a stand-in measured from the user id
+ * instead of the name fails the length check.
+ */
+const NAME = 'Quillon Marshbanks';
 const USER = 'riley-test-01';
+/** No log field may hold any word of the name, in any case ("Quillon", "MARSHBANKS"). */
+const NAME_WORDS = NAME.toLowerCase().split(' ');
+
+function holdsAName(fields: unknown): boolean {
+  const text = (JSON.stringify(fields) ?? '').toLowerCase();
+  return NAME_WORDS.some((word) => text.includes(word));
+}
 
 interface Exec {
   execute: (args: object, opts: object) => Promise<string>;
@@ -106,6 +116,10 @@ beforeEach(() => {
 });
 
 describe('superhuman communication tools log no person name', () => {
+  it('uses a name whose length differs from the user id, so the length check can tell them apart', () => {
+    expect(NAME.length).not.toBe(USER.length);
+  });
+
   it.each([
     ['recallConversation', { contactName: NAME, topic: 'weekend plans' }],
     ['checkRelationshipHealth', { contactName: NAME }],
@@ -116,11 +130,11 @@ describe('superhuman communication tools log no person name', () => {
     ['shouldISendThis', { situation: 'I am upset about the trip.', contactName: NAME }],
     ['holdMessageForLater', { message: 'We need to talk.', contactName: NAME, holdHours: 2 }],
     ['translateMyNeed', { complaint: 'They never call back.', aboutPerson: NAME }],
-  ])('%s logs that a name was given and its length, not the name', async (toolId, args) => {
+  ])('%s logs that a name was given and its length, not any word of it', async (toolId, args) => {
     await run(toolId, args);
 
     const fields = h.calls.map((c) => c.fields);
-    expect(fields.filter((f) => JSON.stringify(f).includes(NAME))).toEqual([]);
+    expect(fields.filter(holdsAName)).toEqual([]);
     expect(fields).toContainEqual(
       expect.objectContaining({ hadName: true, nameLength: NAME.length })
     );
