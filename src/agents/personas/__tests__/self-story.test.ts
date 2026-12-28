@@ -127,6 +127,8 @@ const NOT_HIS = [
   "I'd been worried about you since last winter.",
   "I'd been here for you since last winter.",
   'I was worried about you since last winter.',
+  "I'd been nervous about you ever since one time you fell.",
+  "I'd been a fan of yours since years ago.",
 ];
 
 describe('with SELF_STORY_PAST_NARRATION on', () => {
@@ -166,7 +168,7 @@ const MAIN_SELF_STORY =
 describe("flag off is main's SELF_STORY", () => {
   it('reads every line above exactly as main did', () => {
     const PROBE_LINES = [...HIS_STORIES, ...NOT_HIS];
-    expect(PROBE_LINES).toHaveLength(104);
+    expect(PROBE_LINES).toHaveLength(106);
     for (const env of [{}, { SELF_STORY_PAST_NARRATION: 'off' }]) {
       const got = PROBE_LINES.map((line) => tellsOwnStory(line, env));
       expect(got).toEqual(PROBE_LINES.map((line) => MAIN_SELF_STORY.test(line)));
