@@ -18,7 +18,9 @@
 import { readFileSync, writeFileSync } from 'fs';
 import { dirname, join, relative, sep } from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
+// eslint-disable-next-line no-restricted-imports -- CLI script outside src/
 import { OWNED_ELSEWHERE as EXPORTED_ELSEWHERE } from '../../src/services/platform/user-records-owned-elsewhere.js';
+// eslint-disable-next-line no-restricted-imports -- CLI script outside src/
 import {
   ERASED_STORES,
   NEVER_EXPORTED,
@@ -126,8 +128,9 @@ function main(): void {
 
   const worse = [...mismatches(stores, list), ...(onMain ? grown(onMain, list) : [])];
   console.log(
-    `Export and erase ratchet: ${stores.erased.size} erased stores, ${list.length} unclassified` +
-      (onMain ? `, origin/main's ${onMain.length}.` : `.${note}`)
+    `Export and erase ratchet: ${stores.erased.size} erased stores, ${list.length} unclassified${
+      onMain ? `, origin/main's ${onMain.length}.` : `.${note}`
+    }`
   );
   if (worse.length > 0) {
     console.error(`\n❌ The export and deletion lists disagree (${worse.length}):`);
