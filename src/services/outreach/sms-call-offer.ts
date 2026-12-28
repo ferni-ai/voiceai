@@ -15,7 +15,8 @@ import { getFirestoreDb } from '../../utils/firestore-utils.js';
 export const CALL_OFFER = 'Want me to call you now? Text back YES and your phone will ring.';
 
 const OPEN_MS = 10 * 60_000;
-const KEEP_MS = 3_600_000;
+/** The record is shared: three hours, as its AI reminder needs, so an offer never shortens it. */
+const KEEP_MS = 3 * 3_600_000;
 
 /** The whole text is a yes. No emoji but a thumbs up: "sure 🙄" is not one. */
 const YES =

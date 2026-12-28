@@ -121,6 +121,14 @@ describe('callMeReply', () => {
     expect(Object.keys(record ?? {}).sort()).toEqual(['callOfferedAtMs', 'expireAt', 'userId']);
   });
 
+  it('an offer never shortens the life of the shared record (its AI reminder needs three hours)', async () => {
+    const before = Date.now();
+    await text('call me');
+    const [record] = [...docs.values()];
+    const expireAt = record?.expireAt as Date;
+    expect(expireAt.getTime()).toBeGreaterThanOrEqual(before + 3 * 3_600_000);
+  });
+
   it('the same YES delivered twice at once rings once', async () => {
     await text('call me');
     await Promise.all([text('yes'), text('yes')]);
