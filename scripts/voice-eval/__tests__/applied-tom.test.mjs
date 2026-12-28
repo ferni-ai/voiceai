@@ -60,5 +60,11 @@ describe('applied theory-of-mind eval', () => {
     expect(r['none/behaviour/matching'].n).toBe(3);
     expect(r['none/behaviour/control'].mean).toBe(1);
     expect(r['traits/behaviour/matching'].n).toBe(0);
+    // A failed call is counted, not scored as a wrong answer, and never silently dropped
+    const withFail = report([
+      ...rows,
+      { id: 'e', arm: 'none', kind: 'behaviour', ok: false, error: 'x' },
+    ]);
+    expect(withFail['none/behaviour/matching']).toMatchObject({ n: 3, failed: 1 });
   });
 });

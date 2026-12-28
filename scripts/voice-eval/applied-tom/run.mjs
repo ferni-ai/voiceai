@@ -10,7 +10,11 @@
 // reply fits (judgment). Model as live: gemini-3.5-flash, thinking MINIMAL. Manual tool: calls
 // Vertex AI with gcloud credentials.
 //
-//   node scripts/voice-eval/applied-tom/run.mjs [--samples 3] [--model gemini-3.5-flash] [--out f.json]
+//   node scripts/voice-eval/applied-tom/run.mjs [--samples 3] [--model gemini-3.5-flash]
+//     [--thinking MINIMAL] [--out f.json]
+//
+// Pro models refuse MINIMAL: pass --thinking LOW. A call that fails is kept as a row with `error`
+// and counted in the printed total, so a network drop can't silently shrink a cell.
 //
 // Prints per-arm accuracy (scenario-level bootstrap 95% CI) for behaviour and judgment, split
 // into matching and control scenarios. Wording of the note lines mirrors
@@ -91,10 +95,12 @@ export function report(rows) {
   for (const arm of ARMS)
     for (const kind of ['behaviour', 'judgment'])
       for (const group of ['matching', 'control']) {
-        const sel = rows.filter(
+        const cell = rows.filter(
           (r) => r.arm === arm && r.kind === kind && (group === 'control') === Boolean(r.control)
         );
-        out[`${arm}/${kind}/${group}`] = accuracy(sel);
+        // A failed call is no answer: kept out of the accuracy, counted beside it.
+        const failed = cell.filter((r) => r.error).length;
+        out[`${arm}/${kind}/${group}`] = { ...accuracy(cell.filter((r) => !r.error)), failed };
       }
   return out;
 }
@@ -104,6 +110,7 @@ async function main() {
     options: {
       samples: { type: 'string', default: '3' },
       model: { type: 'string', default: 'gemini-3.5-flash' },
+      thinking: { type: 'string', default: 'MINIMAL' },
       out: { type: 'string' },
     },
   });
@@ -117,30 +124,34 @@ async function main() {
         for (let i = 0; i < Number(values.samples); i++) jobs.push({ s, arm, kind, i });
   const rows = [];
   await pool(jobs, 6, async ({ s, arm, kind, i }) => {
-    const raw = await gemini(values.model, {
-      systemInstruction: { parts: [{ text: systemFor(arm, s) }] },
-      contents: [{ role: 'user', parts: [{ text: questionFor(kind, s) }] }],
-      generationConfig: { temperature: 0.8, thinkingConfig: { thinkingLevel: 'MINIMAL' } },
-    });
-    const choice = parseChoice(raw);
-    rows.push({
-      id: s.id,
-      control: Boolean(s.control),
-      arm,
-      kind,
-      sample: i,
-      choice,
-      ok: choice === correctFor(kind, s),
-    });
+    const row = { id: s.id, control: Boolean(s.control), arm, kind, sample: i };
+    try {
+      const raw = await gemini(values.model, {
+        systemInstruction: { parts: [{ text: systemFor(arm, s) }] },
+        contents: [{ role: 'user', parts: [{ text: questionFor(kind, s) }] }],
+        generationConfig: { temperature: 0.8, thinkingConfig: { thinkingLevel: values.thinking } },
+      });
+      const choice = parseChoice(raw);
+      rows.push({ ...row, choice, ok: choice === correctFor(kind, s) });
+    } catch (e) {
+      rows.push({ ...row, choice: null, ok: false, error: String(e.message ?? e).slice(0, 200) });
+    }
   });
   const summary = report(rows);
+  const failed = rows.filter((r) => r.error).length;
+  console.log(
+    `${values.model} thinking ${values.thinking}: ${rows.length - failed}/${jobs.length} answered, ${failed} failed calls`
+  );
   for (const [k, v] of Object.entries(summary))
     if (v.n)
       console.log(
-        `${k.padEnd(32)} ${v.mean.toFixed(2)} [${v.lo.toFixed(2)}, ${v.hi.toFixed(2)}] n=${v.n}`
+        `${k.padEnd(32)} ${v.mean.toFixed(2)} [${v.lo.toFixed(2)}, ${v.hi.toFixed(2)}] n=${v.n}${v.failed ? ` failed=${v.failed}` : ''}`
       );
   if (values.out)
-    writeFileSync(values.out, JSON.stringify({ model: values.model, rows, summary }, null, 2));
+    writeFileSync(
+      values.out,
+      JSON.stringify({ model: values.model, thinking: values.thinking, rows, summary }, null, 2)
+    );
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) await main();
