@@ -1,6 +1,7 @@
 /**
  * EMAIL_INBOUND: a reply is kept once, on the thread of the member it is proven
- * to come from, and on nobody's otherwise. Fictional people and domains only.
+ * to come from, and on nobody's otherwise. EMAIL_REPLY: it is answered once, in
+ * the same email thread. Fictional people and domains only.
  */
 import { createHash } from 'node:crypto';
 import type { ServerResponse } from 'http';
@@ -12,14 +13,23 @@ type Doc = Record<string, unknown>;
 const docs = vi.hoisted(() => new Map<string, Record<string, unknown>>());
 const getFirebaseUserOrThrow = vi.hoisted(() => vi.fn());
 const sharedHeldStrict = vi.hoisted(() => vi.fn());
-const keepInboundEmail = vi.hoisted(() => vi.fn());
+const emailThreadOf = vi.hoisted(() => vi.fn());
+const answerReply = vi.hoisted(() => vi.fn());
+const sendGatedAppEmail = vi.hoisted(() => vi.fn());
+const keepTheirs = vi.fn();
+const keepAnswer = vi.fn();
 
 vi.mock('../../../identity/firebase-auth.js', () => ({
   getFirebaseUserOrThrow,
   getFirebaseUser: vi.fn(),
 }));
 vi.mock('../../minor-care-shared-hold.js', () => ({ sharedHeldStrict }));
-vi.mock('../../../conversation-thread/index.js', () => ({ keepInboundEmail }));
+vi.mock('../../../conversation-thread/index.js', () => ({ emailThreadOf }));
+vi.mock('../answer-reply.js', () => ({ answerReply }));
+vi.mock('../../delivery/index.js', () => ({ sendGatedAppEmail }));
+vi.mock('../reply-address.js', () => ({
+  privateReplyAddress: async (to: string) => `private-for-${to}`,
+}));
 vi.mock('../../../../utils/firestore-utils.js', async (orig) => {
   const ref = (key: string) => ({
     get: async () => ({ data: () => docs.get(key) }),
@@ -52,6 +62,9 @@ function mail(from = 'sam@mail.example', body = 'It went well!'): MailMessage {
     'Delivered-To': `replies+r_${TOKEN}@ferni.example`,
     'Authentication-Results': `mx.google.com; dmarc=pass header.from=${from.split('@')[1]}`,
     From: from,
+    Subject: 'Tomorrow',
+    'Message-ID': '<m2@mail.example>',
+    References: '<m1@ferni.example>',
   };
   return {
     id: 'g1',
@@ -78,6 +91,11 @@ beforeEach(() => {
   });
   getFirebaseUserOrThrow.mockResolvedValue({ email: 'Sam@mail.example', emailVerified: true });
   sharedHeldStrict.mockResolvedValue(false);
+  emailThreadOf.mockResolvedValue({ earlier: [], answersToday: 2, keepTheirs, keepAnswer });
+  keepTheirs.mockResolvedValue(undefined);
+  keepAnswer.mockResolvedValue(undefined);
+  answerReply.mockResolvedValue({ text: 'So glad.' });
+  sendGatedAppEmail.mockResolvedValue({ ok: true });
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -85,17 +103,16 @@ describe('collectReplies', () => {
   it("keeps the member's reply, for the persona and email it answers, once", async () => {
     const mailbox = box();
     expect(await collectReplies(mailbox, NOW)).toEqual({ kept: 1 });
-    expect(keepInboundEmail).toHaveBeenCalledWith({
-      ...{ userId: 'uid-sam', personaId: 'maya-santos', outreachId: 'out-1' },
-      text: 'It went well!',
-    });
+    const owner = { userId: 'uid-sam', personaId: 'maya-santos', outreachId: 'out-1' };
+    expect(emailThreadOf).toHaveBeenCalledWith(owner);
+    expect(keepTheirs).toHaveBeenCalledWith('It went well!');
     expect(await collectReplies(mailbox, later(60))).toEqual({});
-    expect(keepInboundEmail).toHaveBeenCalledTimes(1);
+    expect(keepTheirs).toHaveBeenCalledTimes(1);
   });
 
   it('keeps nothing from anyone else who has the address', async () => {
     expect(await collectReplies(box(mail('jo@mail.example')), NOW)).toEqual({ not_the_member: 1 });
-    expect(keepInboundEmail).not.toHaveBeenCalled();
+    expect(keepTheirs).not.toHaveBeenCalled();
   });
 
   it("keeps nothing once the member's address is no longer verified", async () => {
@@ -109,13 +126,13 @@ describe('collectReplies', () => {
     });
     docs.clear();
     expect(await collectReplies(box(), NOW)).toEqual({ unknown_address: 1 });
-    expect(keepInboundEmail).not.toHaveBeenCalled();
+    expect(keepTheirs).not.toHaveBeenCalled();
   });
 
   it('keeps nothing for a caller held under 18', async () => {
     sharedHeldStrict.mockResolvedValue(true);
     expect(await collectReplies(box(), NOW)).toEqual({ held: 1 });
-    expect(keepInboundEmail).not.toHaveBeenCalled();
+    expect(keepTheirs).not.toHaveBeenCalled();
   });
 
   it('tries a reply again after a failure, but not while the claim holds, and gives up at three', async () => {
@@ -133,6 +150,76 @@ describe('collectReplies', () => {
     mailbox.recentIds.mockResolvedValue(['bad', 'g1']);
     mailbox.message.mockRejectedValueOnce(new Error('reply mailbox read failed: 500'));
     expect(await collectReplies(mailbox, NOW)).toEqual({ failed: 1, kept: 1 });
+  });
+});
+
+describe('EMAIL_REPLY', () => {
+  const answerWithFlag = async (): Promise<unknown> => {
+    vi.stubEnv('EMAIL_REPLY', 'on');
+    return collectReplies(box(), NOW);
+  };
+
+  it('off: nobody answers', async () => {
+    await collectReplies(box(), NOW);
+    expect(answerReply).not.toHaveBeenCalled();
+    expect(sendGatedAppEmail).not.toHaveBeenCalled();
+  });
+
+  it('answers as the persona they wrote to, in the same thread, and keeps both sides', async () => {
+    expect(await answerWithFlag()).toEqual({ answered: 1 });
+    expect(answerReply).toHaveBeenCalledWith(
+      expect.objectContaining({ personaId: 'maya-santos', held: false, answersToday: 2 })
+    );
+    expect(sendGatedAppEmail).toHaveBeenCalledWith({
+      to: 'sam@mail.example',
+      subject: 'Re: Tomorrow',
+      text: 'So glad.',
+      fromName: expect.stringMatching(/^Maya.* from Ferni$/),
+      replyTo: 'private-for-sam@mail.example',
+      answers: { messageId: '<m2@mail.example>', references: '<m1@ferni.example>' },
+      kind: 'transactional',
+      metadata: { userId: 'uid-sam', personaId: 'maya-santos', outreachId: 'out-1' },
+    });
+    expect(keepTheirs).toHaveBeenCalledWith('It went well!');
+    expect(keepAnswer).toHaveBeenCalledWith('So glad.');
+  });
+
+  it('sends nothing when the answer is silence, and still keeps what they wrote', async () => {
+    answerReply.mockResolvedValue({ silent: 'too_many' });
+    expect(await answerWithFlag()).toEqual({ too_many: 1 });
+    expect(sendGatedAppEmail).not.toHaveBeenCalled();
+    expect(keepTheirs).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers a held caller and keeps nothing', async () => {
+    sharedHeldStrict.mockResolvedValue(true);
+    expect(await answerWithFlag()).toEqual({ answered: 1 });
+    expect(answerReply).toHaveBeenCalledWith(expect.objectContaining({ held: true, earlier: [] }));
+    expect(emailThreadOf).not.toHaveBeenCalled();
+  });
+
+  it('does not answer before what they wrote is saved', async () => {
+    keepTheirs.mockRejectedValue(new Error('not saved'));
+    expect(await answerWithFlag()).toEqual({ failed: 1 });
+    expect(sendGatedAppEmail).not.toHaveBeenCalled();
+  });
+
+  it('sends a crisis reply even when nothing can be saved', async () => {
+    answerReply.mockResolvedValue({ text: 'Call 988.', crisis: true });
+    keepTheirs.mockRejectedValue(new Error('not saved'));
+    expect(await answerWithFlag()).toEqual({ crisis_answered: 1 });
+    expect(sendGatedAppEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it('tries a crisis reply that did not go out again, and does not repeat an ordinary one', async () => {
+    sendGatedAppEmail.mockResolvedValue({ ok: false });
+    expect(await answerWithFlag()).toEqual({ not_sent: 1 });
+    expect(keepAnswer).not.toHaveBeenCalled();
+    expect(await collectReplies(box(), later(20))).toEqual({});
+    docs.delete('email_replies_handled/g1');
+    answerReply.mockResolvedValue({ text: 'Call 988.', crisis: true });
+    expect(await answerWithFlag()).toEqual({ failed: 1 });
+    expect(await collectReplies(box(), later(20))).toEqual({ failed: 1 });
   });
 });
 

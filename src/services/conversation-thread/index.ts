@@ -4,4 +4,4 @@
  *
  * @module services/conversation-thread
  */
-export { keepInboundEmail } from './inbound-email.js';
+export { emailThreadOf } from './inbound-email.js';
