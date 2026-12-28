@@ -28,7 +28,7 @@
 import { ReadableStream } from 'node:stream/web';
 
 import { flagModeOf, type Env } from '../../config/env-flag.js';
-import { crisisRiskThisCall } from '../../services/safety/index.js';
+import { crisisRiskThisCall, namesCrisisLine } from '../../services/safety/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import {
   asksToRecall,
@@ -67,14 +67,32 @@ interface Judge {
   judge: (sentence: string) => { text: string; cut: boolean };
 }
 
-/** Judges each sentence of one reply against the record, once per sentence. */
-function judgeFor(chatCtx: { items: readonly unknown[] }, hold: boolean, persona: string): Judge {
+/** A sentence pointing to crisis help: on a call with crisis risk it always goes out whole. */
+const crisisHelp = (sentence: string): boolean =>
+  namesCrisisLine(sentence) ||
+  /\b(?:crisis (?:text )?line|lifeline|hotline|emergency|emergency room)\b/i.test(sentence);
+
+/**
+ * Judges each sentence of one reply against the record, once per sentence. `crisis`: the
+ * call has crisis risk now (verifier review, Dec 28: "Please call 988, or ask Markus to stay
+ * with you" must go out even when Markus was the cut claim's invention).
+ */
+function judgeFor(
+  chatCtx: { items: readonly unknown[] },
+  hold: boolean,
+  persona: string,
+  crisis: () => boolean
+): Judge {
   const selfAsk = asksToRecall(lastAskOf(chatCtx));
   let grounding: Grounding | undefined; // read once, on the first sentence that makes a claim
   let last = ''; // the last sentence out, so the honest line is spaced from it
   let cut: readonly string[] | undefined; // what a claim already cut in this reply named
   return {
     judge(sentence) {
+      if (hold && crisisHelp(sentence) && crisis()) {
+        last = sentence;
+        return { text: sentence, cut: false };
+      }
       const claim = memoryClaimOf(sentence, selfAsk);
       const bad =
         claim && !claimGrounded(claim, (grounding ??= groundingOf(chatCtx))) ? claim : undefined;
@@ -127,7 +145,8 @@ export async function withMemoryClaimGuard<T>(
   const mode = memoryClaimGuardMode(env);
   if (mode === 'off' || !isReplyStream(stream)) return stream;
   const hold = mode === 'on';
-  const { judge } = judgeFor(chatCtx, hold, persona);
+  const crisis = (): boolean => !!sessionId && crisisRiskThisCall(sessionId);
+  const { judge } = judgeFor(chatCtx, hold, persona, crisis);
   const reader = stream.getReader();
   let shape: Chunk = ''; // the model's last words chunk: what goes out takes its form (said-by.ts)
   const out = (text: string): Chunk => withText(shape, text);
@@ -140,7 +159,7 @@ export async function withMemoryClaimGuard<T>(
         for (const sentence of sentences) {
           const { text, cut } = judge(sentence);
           if (text) controller.enqueue(out(text));
-          if (cut && !(sessionId && crisisRiskThisCall(sessionId))) return true;
+          if (cut && !crisis()) return true;
         }
         return false;
       };

@@ -75,6 +75,27 @@ describe('on a call with crisis risk, a cut never ends the reply', () => {
     expect(text).toContain('988');
   });
 
+  it('keeps a crisis line that names the cut person, or the cut number', async () => {
+    noteCrisisRisk(SESSION);
+    const help = 'Please call 988, or ask Markus to stay with you until they answer.';
+    const named = await said(ON, `${INVENTED} `, help);
+    expect(named).not.toContain('You told me Markus has');
+    expect(named).toContain(help);
+    const pills = await said(
+      ON,
+      'You told me you took 30 pills. ',
+      '30 pills is an emergency, call 911 now.'
+    );
+    expect(pills).not.toContain('You told me you took');
+    expect(pills).toContain('30 pills is an emergency, call 911 now.');
+  });
+
+  it('keeps a crisis line that is itself an ungrounded memory claim', async () => {
+    noteCrisisRisk(SESSION);
+    const line = 'You told me Markus has the pills, so please call 988 right now.';
+    expect(await said(ON, line)).toBe(line);
+  });
+
   it('ends the reply at the cut on a call with no crisis risk, as before', async () => {
     const text = await said(ON, `${INVENTED} `, 'Markus sounds scared too.');
     expect(text).toMatch(/I might be mixing that up/);
