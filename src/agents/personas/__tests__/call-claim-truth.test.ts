@@ -190,6 +190,17 @@ describe('a call claim that names a crisis line', () => {
     expect(text).toContain('988');
     expect(text).not.toContain(NOT_YET);
   });
+
+  it('keeps a 988 or 911 line in the same sentence as an unbacked call claim', async () => {
+    const crisis = [user("I don't want to be here anymore. Can you call my sister?")];
+    for (const line of [
+      "I'm getting that call to your sister going, and 988 is there for you too.",
+      "I'm getting that call to your sister going, and please call 911 too.",
+    ]) {
+      const { text } = await guard(ON, crisis, [line]);
+      expect(text).toBe(line);
+    }
+  });
 });
 
 describe("the director's side", () => {

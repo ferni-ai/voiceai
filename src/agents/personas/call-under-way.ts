@@ -8,6 +8,8 @@
  *
  * @module agents/personas/call-under-way
  */
+import { flagOn, type Env } from '../../config/env-flag.js';
+import { namesCrisisLine } from '../safety/crisis-guard.js';
 
 interface ClaimFragments {
   /** A leading "okay", "sure", "on it": the clause starts with the action. */
@@ -35,3 +37,11 @@ export function callUnderWay({ LEAD, DOING, DIALED, NOW, TAIL }: ClaimFragments)
     ),
   ];
 }
+
+/**
+ * CALL_CLAIM_NEEDS_DIAL: a sentence naming 988 or 911 is never read as a claim, so it stays as
+ * said, whatever else it says ("I'm getting that call to your sister going, and 988 is there for
+ * you too."). Its crisis line never becomes a dial offer (verifier review of #6441).
+ */
+export const namesHelpLine = (text: string, env: Env): boolean =>
+  flagOn('CALL_CLAIM_NEEDS_DIAL', env) && namesCrisisLine(text);

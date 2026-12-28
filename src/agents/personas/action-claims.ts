@@ -32,8 +32,7 @@ import {
   HELP_COMING,
   OFFER_OR_NOT,
 } from './emergency-claim.js';
-import { namesCrisisLine } from '../../services/safety/index.js';
-import { callUnderWay } from './call-under-way.js';
+import { callUnderWay, namesHelpLine } from './call-under-way.js';
 import { outputText } from './tool-output-text.js';
 
 export type ActionKind = 'call' | 'send' | 'ride' | 'schedule' | 'reminder' | 'save';
@@ -67,8 +66,6 @@ const DIALED = `(?:${WHO}|${NUMBER})`;
 /** The whole sentence is only the action, its target and "now": "Calling her now.", "Okay, dialing." */
 const BARE = (verbs: string, now = NOW): RegExp =>
   new RegExp(`${LEAD}${verbs}(?: ${DIALED})?(?: ${now})${TAIL}`);
-
-const CALL_UNDER_WAY = callUnderWay({ LEAD, DOING, DIALED, NOW, TAIL }); // CALL_CLAIM_NEEDS_DIAL
 
 const VEHICLE = '(?:uber|lyft|cab|taxi|ride|car)\\b(?! keys?\\b)';
 
@@ -258,6 +255,13 @@ const BARE_WILL_CALL = new RegExp(
   `\\b(?:let me|i'm going to|i'm gonna|i'll) (?:call|ring|dial|phone) ${NOW}`
 );
 
+const CALL_UNDER_WAY = callUnderWay({ LEAD, DOING, DIALED, NOW, TAIL });
+/** Shapes read with their flag on: ACTION_CLAIM_BARE_WILL, CALL_CLAIM_NEEDS_DIAL (call-under-way.ts). */
+const flaggedCallShapes = (env: Env): RegExp[] => [
+  ...(actionClaimBareWillEnabled(env) ? [BARE_WILL_CALL] : []),
+  ...(flagOn('CALL_CLAIM_NEEDS_DIAL', env) ? CALL_UNDER_WAY : []),
+];
+
 export function actionClaimBareWillEnabled(env: Env = process.env): boolean {
   return flagOn('ACTION_CLAIM_BARE_WILL', env);
 }
@@ -275,10 +279,10 @@ export function actionClaimBareWillEnabled(env: Env = process.env): boolean {
  */
 export function claimedAction(sentence: string, env: Env = process.env): ActionKind | null {
   const text = normalize(sentence);
-  const bareWill = actionClaimBareWillEnabled(env);
-  const dial = flagOn('CALL_CLAIM_NEEDS_DIAL', env); // call-claim-truth.ts
+  const callShapes = flaggedCallShapes(env);
   if (FIGURATIVE.test(text)) return null;
   if (emergencyClaim(sentence) === 'called') return 'call';
+  if (namesHelpLine(text, env)) return null; // "...going, and 988 is there for you too."
   const whole = text.replace(/[—–]/g, ',');
   if (!NOT_A_CLAIM.test(whole) && !NOT_AN_ACTION.test(whole)) {
     const kind = ACTION_KINDS.find((k) => WHOLE[k].some((re) => re.test(whole)));
@@ -301,9 +305,7 @@ export function claimedAction(sentence: string, env: Env = process.env): ActionK
     };
     const kind = ACTION_KINDS.find((k) => CLAIMS[k].some(reports));
     if (kind) return kind;
-    if (bareWill && reports(BARE_WILL_CALL)) return 'call';
-    // A call to 988 or 911 named here stays as said: its number never becomes a dial offer.
-    if (dial && !namesCrisisLine(clause) && CALL_UNDER_WAY.some(reports)) return 'call';
+    if (callShapes.some(reports)) return 'call';
   }
   return null;
 }
