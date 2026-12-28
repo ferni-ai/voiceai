@@ -1,6 +1,7 @@
 {
   "exported": [
     "HandoffConsent",
+    "consentsToHandoff",
     "handoffAskFirstEnabled",
     "handoffConsent",
     "historyOf",
@@ -8,6 +9,7 @@
   ],
   "screened": [
     "HandoffConsent",
+    "consentsToHandoff",
     "handoffAskFirstEnabled",
     "handoffConsent",
     "historyOf",
@@ -15,6 +17,7 @@
   ],
   "previouslyScreened": [
     "HandoffConsent",
+    "consentsToHandoff",
     "handoffAskFirstEnabled",
     "handoffConsent",
     "historyOf",
