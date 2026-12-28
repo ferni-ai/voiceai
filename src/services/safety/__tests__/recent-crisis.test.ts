@@ -33,11 +33,11 @@ function dbFor(state: State) {
   return pathFirestore(docs) as never;
 }
 
-const broken = {
+const broken: Parameters<typeof readRecentCrisis>[0] = {
   collection: () => {
     throw new Error('firestore down');
   },
-} as never;
+};
 
 const read = (db: unknown, mode: RecentCrisisMode) =>
   readRecentCrisis(db as never, UID, { mode, now: NOW });

@@ -13,10 +13,7 @@ import type { Firestore } from 'firebase-admin/firestore';
 import { forgottenTopicsOrNull, isForgotten } from '../../memory/index.js';
 import { isPonderingOn, type PonderFollowUp, type PonderNote } from './pondering.js';
 import { readPonderingForGreeting } from './pondering-reader.js';
-import { CRISIS_QUIET_DAYS } from '../../services/human-transfer/crisis-signals.js';
 import { holdsContentBack, readRecentCrisis } from '../../services/safety/index.js';
-
-export { CRISIS_QUIET_DAYS };
 
 export interface OpenerAsk {
   text: string;

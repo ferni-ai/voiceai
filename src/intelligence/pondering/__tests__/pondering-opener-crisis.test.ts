@@ -11,7 +11,8 @@ vi.mock('../pondering-reader.js', () => ({
     followUp: { text: 'How did the bluegrass demo go?', basis: 's1' },
   })),
 }));
-const { ponderingForOpener, CRISIS_QUIET_DAYS } = await import('../pondering-opener.js');
+const { ponderingForOpener } = await import('../pondering-opener.js');
+const { CRISIS_QUIET_DAYS } = await import('../../../services/human-transfer/crisis-signals.js');
 
 const U = 'bogle_users/u1';
 const NOW = new Date('2026-10-18T15:00:00Z');

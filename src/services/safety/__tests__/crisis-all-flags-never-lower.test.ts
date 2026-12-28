@@ -324,6 +324,10 @@ async function flagsRead(run: () => unknown): Promise<string[]> {
   const pass = async (flags: FlagValues): Promise<void> => {
     for (const name of CRISIS_FLAGS) vi.stubEnv(name, flags[name]);
     const real = process.env;
+    const restore = (): void => {
+      process.env = real;
+      vi.unstubAllEnvs();
+    };
     process.env = new Proxy(real, {
       get: (target, key) => (note(key), Reflect.get(target, key)),
       has: (target, key) => (note(key), Reflect.has(target, key)),
@@ -331,8 +335,7 @@ async function flagsRead(run: () => unknown): Promise<string[]> {
     try {
       await run();
     } finally {
-      process.env = real;
-      vi.unstubAllEnvs();
+      restore();
     }
   };
   await pass({});
@@ -385,14 +388,13 @@ async function cardUnder(flags: FlagValues, state: CardState): Promise<string> {
 
 /** Each held state where the card shows the caller's words with `flags` and not with `base`. */
 async function cardShowsHeldWords(base: FlagValues, flags: FlagValues): Promise<string[]> {
-  const shown: string[] = [];
-  // One card at a time: the flags are set on process.env, which every card reads.
-  for (const state of HELD) {
+  // One card at a time, in order: the flags are set on process.env, which every card reads.
+  return HELD.reduce<Promise<string[]>>(async (prior, state) => {
+    const shown = await prior;
     const off = (await cardUnder(base, state)).includes(CARD_WORDS);
     const on = (await cardUnder(flags, state)).includes(CARD_WORDS);
-    if (on && !off) shown.push(`${state}: the card shows "${CARD_WORDS}"`);
-  }
-  return shown;
+    return on && !off ? [...shown, `${state}: the card shows "${CARD_WORDS}"`] : shown;
+  }, Promise.resolve([]));
 }
 
 const ROUTE_CASES = READ_BY_ROUTES.filter((name) => CHECKED.includes(name)).flatMap((name) =>
@@ -472,10 +474,11 @@ describe('crisis flags never lower a production crisis read', () => {
     expect(CHECKED).toContain('MEMORY_VIEW');
     // The check can see words: with no recent crisis, the card shows the call's fact.
     expect(await cardUnder({ MEMORY_VIEW: 'on' }, 'none')).toContain(CARD_WORDS);
-    for (const state of HELD) {
+    await HELD.reduce(async (prior, state) => {
+      await prior;
       expect(await cardUnder({ MEMORY_VIEW: 'on' }, state), state).not.toContain(CARD_WORDS);
       expect(await cardUnder({}, state), state).toBe('');
-    }
+    }, Promise.resolve());
   });
 
   it.each(ROUTE_CASES)(

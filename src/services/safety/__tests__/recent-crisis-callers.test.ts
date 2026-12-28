@@ -7,6 +7,7 @@
  * reading hadCrisisWithin; their rows pin the same answers through readRecentCrisis.
  */
 import type { IncomingMessage, ServerResponse } from 'http';
+import type { AuthContext } from '../../../api/auth-middleware.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { pathFirestore } from '../../outreach/proactive-channels/__tests__/path-firestore.js';
 import {
@@ -159,7 +160,12 @@ describe('the content gates answer as main did', () => {
     } as unknown as ServerResponse;
     const url = new URL(`http://x/api/memories/from-call?since=${NOW.getTime() - 3_600_000}`);
     await handleCallRememberedRoute({ method: 'GET' } as IncomingMessage, res, url.pathname, url, {
-      authenticate: async () => ({ userId: UID, authMethod: 'firebase' }) as never,
+      authenticate: async (): Promise<AuthContext> => ({
+        userId: UID,
+        authMethod: 'firebase',
+        isAdmin: false,
+        isDevMode: false,
+      }),
       now: () => NOW,
     });
     expect(JSON.parse(body)).toEqual({ items: [] });
