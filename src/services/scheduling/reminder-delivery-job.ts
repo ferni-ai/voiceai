@@ -46,6 +46,7 @@ import {
 } from './reminder-scheduler.js';
 import { textOnFor, type ReminderReach } from './reminder-outcome.js';
 import { logPromiseJobRun, logPromiseOutcome, reminderOutcome } from '../follow-through/index.js';
+import { scheduleNextRepeat, type SettledOccurrence } from './reminder-repeats.js';
 
 export type { ReminderReach } from './reminder-outcome.js';
 
@@ -183,6 +184,22 @@ function logRun(result: ReminderRunResult): void {
   });
 }
 
+/** REMINDER_REPEATS: a settled occurrence of a repeating reminder puts the next one on. */
+async function repeatAfter(
+  db: Parameters<typeof scheduleNextRepeat>[0],
+  settled: SettledOccurrence,
+  now: Date
+): Promise<void> {
+  try {
+    await scheduleNextRepeat(db, settled, now);
+  } catch (error) {
+    log.error(
+      { error: String(error), reminderId: settled.reminderId },
+      'Could not schedule the next repeat'
+    );
+  }
+}
+
 export async function deliverDueReminders(
   opts: { now?: Date; limit?: number; dryRun?: boolean; reach?: ReminderReach } = {}
 ): Promise<ReminderRunResult> {
@@ -266,6 +283,7 @@ export async function deliverDueReminders(
         how: 'reminder found too late',
         now,
       });
+      await repeatAfter(db, { owner, reminderId: reminder.id, data: doc.data() }, now);
       continue;
     }
 
@@ -282,6 +300,7 @@ export async function deliverDueReminders(
     if (outcome === 'in_app_unnotified') {
       result.inboxOnly++; // its promise stays open; the overdue check calls it missed
       logEnd('missed', reminder.id);
+      await repeatAfter(db, { owner, reminderId: reminder.id, data: doc.data() }, now);
       continue;
     }
     tally(result, outcome === 'failed' ? 'failed' : 'delivered', reminder.id);
@@ -294,6 +313,7 @@ export async function deliverDueReminders(
         ? 'reminder delivered (in_app, with a push)'
         : `reminder delivered (${channel})`;
     await settlePromise(result, { owner, reminderId: reminder.id, kept, how, now });
+    await repeatAfter(db, { owner, reminderId: reminder.id, data: doc.data() }, now);
   }
 
   if (!dryRun) {

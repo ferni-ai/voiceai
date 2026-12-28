@@ -18,7 +18,9 @@ import { getToolDescription } from '../../utils/tool-descriptions.js';
 import { trackCapabilityUsage } from './shortcuts-tools.js';
 import { cleanForFirestore } from '../../../utils/firestore-utils.js';
 import { createReminder, userTimeZone } from '../../../services/scheduling/reminder-scheduler.js';
-import { formatStoredLocalTime, WallClock } from '../../../utils/time-zone.js';
+import { nextOccurrence, type RecurrencePattern } from '../../../services/scheduling/recurrence.js';
+import * as repeats from '../../../services/scheduling/reminder-repeats.js';
+import { formatStoredLocalTime } from '../../../utils/time-zone.js';
 import { trustedUserId } from '../../registry/user-id-guard.js';
 import { ownerMessageTool } from '../proactive/outreach/owner-message-policy.js';
 
@@ -57,15 +59,6 @@ export interface RecurringReminder {
   lastTriggered?: number;
   createdAt: number;
 }
-
-export type RecurrencePattern =
-  | { type: 'daily' }
-  | { type: 'weekdays' } // Mon-Fri
-  | { type: 'weekends' } // Sat-Sun
-  | { type: 'weekly'; dayOfWeek: number } // 0=Sun, 6=Sat
-  | { type: 'biweekly'; dayOfWeek: number }
-  | { type: 'monthly'; dayOfMonth: number }
-  | { type: 'custom'; days: number[] }; // Array of day numbers
 
 // ============================================================================
 // STORAGE (Firestore-backed with in-memory fallback)
@@ -359,7 +352,8 @@ const recurringReminderDef: ToolDefinition = ownerMessageTool({
 
         // The zone the call settled (phone-parity.ts), never the raw profile's, else UTC
         const userTimezone = userTimeZone(ctx) ?? 'Etc/UTC';
-        const nextOccurrence = calculateNextOccurrence(recurrencePattern, parsedTime, userTimezone);
+        const firstAt = nextOccurrence(recurrencePattern, parsedTime, userTimezone);
+        if (firstAt === null) return 'I could not work out when that comes round. Which days?';
 
         const reminder: RecurringReminder = {
           id: `rec_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`,
@@ -369,24 +363,27 @@ const recurringReminderDef: ToolDefinition = ownerMessageTool({
           time: parsedTime,
           timezone: userTimezone,
           active: true,
-          nextOccurrence,
+          nextOccurrence: firstAt,
           createdAt: Date.now(),
         };
 
         await saveRecurringReminder(userId, reminder);
 
-        // Nothing delivers from recurring_reminders, so only the first occurrence is a
-        // real reminder (the store the delivery job fires); say exactly that.
-        await createReminder({
+        // The delivery job fires reminders; with REMINDER_REPEATS each settled one schedules
+        // the next (reminder-repeats.ts). Off, only this first occurrence is real: say so.
+        const first = await createReminder({
           userId,
           message,
-          scheduledFor: new Date(nextOccurrence),
+          scheduledFor: new Date(firstAt),
           timezone: userTimezone,
           deliveryMethod: 'voice_message',
           deliveryAddress: `voice:${userId}`,
           createdBy: ctx.agentId || 'ferni',
         });
-        const when = formatStoredLocalTime(new Date(nextOccurrence), userTimezone);
+        const when = formatStoredLocalTime(new Date(firstAt), userTimezone);
+        if (repeats.repeatsOn() && (await tagRepeat(userId, first.id, reminder.id, firstAt))) {
+          return `Saved: "${message}" ${describePattern(recurrencePattern)} at ${formatTime(parsedTime)}, as a message in the Ferni app. The first one is ${when}.`;
+        }
         return `Saved: ${when}, one reminder to "${message}", sent as a message in the Ferni app. It does not repeat ${describePattern(recurrencePattern)}: repeating reminders aren't supported yet. Tell them plainly you'll remind them this once but can't do it ${describePattern(recurrencePattern)} yet.`;
       },
     });
@@ -426,6 +423,7 @@ const listRecurringRemindersDef: ToolDefinition = {
           })
           .join('\n');
 
+        if (repeats.repeatsOn()) return `Repeating reminders:\n${list}`;
         return `Saved routines (only the first time of each was sent as a reminder; they don't repeat yet):\n${list}`;
       },
     });
@@ -483,6 +481,7 @@ const cancelReminderDef: ToolDefinition = {
 
           match.active = false;
           await saveRecurringReminder(userId, match);
+          if (repeats.repeatsOn()) await untagRepeats(userId, match.id);
           return `Cancelled: "${match.message}" (${describePattern(match.pattern)})`;
         }
       },
@@ -549,8 +548,7 @@ function describePattern(pattern: RecurrencePattern): string {
     case 'monthly':
       return `the ${ordinal(pattern.dayOfMonth)} of every month`;
     case 'custom':
-      const days = pattern.days.map((d) => dayNames[d]).join(', ');
-      return `every ${days}`;
+      return `every ${pattern.days.map((d) => dayNames[d]).join(', ')}`;
     default:
       return 'on schedule';
   }
@@ -562,62 +560,34 @@ function ordinal(n: number): string {
   return n + (s[(v - 20) % 10] || s[v] || s[0]);
 }
 
-/** The next time this pattern comes round, at `time` on the user's wall clock. */
-function calculateNextOccurrence(pattern: RecurrencePattern, time: string, zone: string): number {
-  const [hours, minutes] = time.split(':').map(Number);
-  const now = new Date();
-  const next = new WallClock(now, zone);
-  next.setHours(hours, minutes, 0, 0);
-
-  // If time has passed today, start from tomorrow
-  if (next.toDate() <= now) {
-    next.setDate(next.getDate() + 1);
+/** REMINDER_REPEATS: mark the first occurrence so the job schedules the next; false if it can't. */
+async function tagRepeat(
+  userId: string,
+  reminderId: string,
+  ruleId: string,
+  at: number
+): Promise<boolean> {
+  try {
+    const { getFirestoreDb } = await import('../../../services/superhuman/firestore-utils.js');
+    const db = getFirestoreDb();
+    if (!db) return false;
+    await repeats.tagOccurrence(db, userId, reminderId, ruleId, at);
+    return true;
+  } catch (error) {
+    log.warn({ error: String(error), userId }, 'Could not mark a repeating reminder');
+    return false;
   }
+}
 
-  // Find next matching day
-  const maxIterations = 35; // Max days to search
-  for (let i = 0; i < maxIterations; i++) {
-    const dayOfWeek = next.getDay();
-    const dayOfMonth = next.getDate();
-
-    let matches = false;
-    switch (pattern.type) {
-      case 'daily':
-        matches = true;
-        break;
-      case 'weekdays':
-        matches = dayOfWeek >= 1 && dayOfWeek <= 5;
-        break;
-      case 'weekends':
-        matches = dayOfWeek === 0 || dayOfWeek === 6;
-        break;
-      case 'weekly':
-        matches = dayOfWeek === pattern.dayOfWeek;
-        break;
-      case 'biweekly':
-        // Simplified: just match weekly for now
-        matches = dayOfWeek === pattern.dayOfWeek;
-        break;
-      case 'monthly':
-        matches = dayOfMonth === pattern.dayOfMonth;
-        break;
-      case 'custom':
-        matches = pattern.days.includes(dayOfWeek);
-        break;
-    }
-
-    if (matches) {
-      return next.toDate().getTime();
-    }
-
-    next.setDate(next.getDate() + 1);
+/** A cancelled rule's next occurrence, already scheduled, is cancelled too. */
+async function untagRepeats(userId: string, ruleId: string): Promise<void> {
+  try {
+    const { getFirestoreDb } = await import('../../../services/superhuman/firestore-utils.js');
+    const db = getFirestoreDb();
+    if (db) await repeats.cancelPendingRepeats(db, userId, ruleId);
+  } catch (error) {
+    log.warn({ error: String(error), userId }, "Could not cancel a repeating reminder's next one");
   }
-
-  // Fallback: return tomorrow
-  const fallback = new WallClock(now, zone);
-  fallback.setDate(fallback.getDate() + 1);
-  fallback.setHours(hours, minutes, 0, 0);
-  return fallback.toDate().getTime();
 }
 
 // ============================================================================
