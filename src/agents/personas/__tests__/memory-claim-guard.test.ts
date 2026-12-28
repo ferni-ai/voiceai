@@ -280,6 +280,46 @@ describe('withMemoryClaimGuard, replies a friend gives (second review)', () => {
   });
 });
 
+describe('withMemoryClaimGuard, third review', () => {
+  it('a possessive or an ordinal in the record still grounds the claim', async () => {
+    const wedding: Ctx = {
+      items: [
+        msg('system', 'You are Ferni.'),
+        msg('user', "My sister Priya's wedding is in June."),
+        msg('assistant', 'Oh how lovely!'),
+        msg('user', "Do you remember when my sister's wedding is?"),
+      ],
+    };
+    const reply = ['Your sister Priya is getting married in June.'];
+    expect(await spoken(reply, wedding)).toBe(reply.join(''));
+    const birthday = callWith('When is my birthday?', 'Recalled: birthday December 14th.');
+    expect(await spoken(['Your birthday is December 14.'], birthday)).toBe(
+      'Your birthday is December 14.'
+    );
+    const brunch = callWith('Hi', "Recalled: planning the Mother's Day brunch.");
+    expect(await spoken(["You mentioned the Mother's Day brunch."], brunch)).toBe(
+      "You mentioned the Mother's Day brunch."
+    );
+  });
+
+  const advice: Array<[string, string]> = [
+    ["What's my best move here with the car?", 'Your best bet is to call the dealer on Monday.'],
+    ['What do my blood test numbers mean?', 'Your numbers are worth a talk with Dr. Patel.'],
+    ['Which is my best option, Fidelity or Vanguard?', 'Your best pick is Vanguard for low fees.'],
+    ['Where is my nearest pharmacy?', 'Your nearest is probably the CVS on Main Street.'],
+  ];
+  it.each(advice)('an advice question with "my" is not recall: "%s"', async (ask, reply) => {
+    expect(await spoken([reply], callWith(ask, 'Recalled: nothing yet.'))).toBe(reply);
+  });
+
+  it('asks "did you mention" for a mentioned thing', () => {
+    const claim = memoryClaimOf('You mentioned the Lisbon trip.', false);
+    expect(claim && honestMemoryLine(claim)).toBe(
+      'Wait, did you mention the Lisbon trip? I might be mixing that up.'
+    );
+  });
+});
+
 describe('honest memory lines', () => {
   const line = (sentence: string): string | undefined => {
     const claim = memoryClaimOf(sentence, false);

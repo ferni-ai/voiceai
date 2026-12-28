@@ -40,6 +40,8 @@ export interface MemoryClaim {
   specifics: string[];
   /** For a cited claim: what the caller is said to have said, in their terms ("your sister moved"). */
   said?: string;
+  /** For a cited claim: "mention" when Ferni said they mentioned or brought it up, else "tell". */
+  verb?: 'tell' | 'mention';
 }
 
 /** What the reply can be checked against: everything but Ferni's own words, with and without the latest ask. */
@@ -74,6 +76,10 @@ const ABOUT_THEM =
  */
 const RECALL_ASK =
   /\b(?:did i|have i|was i|how (?:did|was|is) my|how's my|(?:when|where|what|who|which)(?: is|'s| was| does| do| did| are)? my|when am i|where am i|what did i (?:tell|say|mention)|do you (?:remember|recall|know) (?:my|what|when|where|who|if|whether|how)|remind me (?:what|when|where|who|how))\b/i;
+
+/** A "my" question that asks for advice or knowledge: "what's my best move?", "what do my numbers mean?". */
+const ASKS_ADVICE =
+  /\b(?:mean|means|should|could|would|best|better|nearest|closest|option|options|sign|recommend|advice|think)\b/i;
 
 /** Days everyone shares, not facts about the caller. */
 const HOLIDAYS =
@@ -132,14 +138,18 @@ const STOP = new Set(
   ).split(' ')
 );
 
-const words = (text: string): string[] => text.toLowerCase().match(/[a-z0-9']+/g) ?? [];
+/** A word as the record and a claim both read it: no possessive 's, "14th" as "14". */
+const bare = (word: string): string =>
+  word.replace(/'s$/i, '').replace(/^(\d+)(?:st|nd|rd|th)$/i, '$1');
+
+const words = (text: string): string[] => (text.toLowerCase().match(/[a-z0-9']+/g) ?? []).map(bare);
 
 /** The specifics in a sentence: capitalised words past the first, months and days, numbers. */
 export function specificsOf(sentence: string): string[] {
   const out = new Set<string>();
   const tokens = plain(sentence).match(/[A-Za-z0-9][A-Za-z0-9']*/g) ?? [];
   tokens.forEach((raw, i) => {
-    const token = raw.replace(/'s$/i, '');
+    const token = bare(raw);
     const lower = token.toLowerCase();
     if (NOT_SPECIFIC.has(lower) || TEAM_FIRST_NAMES.has(lower) || HOLIDAYS.test(token)) return;
     if (/^\d+$/.test(token)) out.add(lower);
@@ -165,7 +175,7 @@ const contentWords = (text: string): string[] =>
 /** True when the caller asked Ferni to recall something of their own life. */
 export function asksToRecall(callerWords: string): boolean {
   const asks = plain(callerWords).match(/[^.?!]*\?/g) ?? [];
-  return asks.some((ask) => RECALL_ASK.test(ask));
+  return asks.some((ask) => RECALL_ASK.test(ask) && !ASKS_ADVICE.test(ask));
 }
 
 /** What the caller is said to have said, cleaned for the honest line. */
@@ -185,7 +195,9 @@ export function memoryClaimOf(sentence: string, selfAsk: boolean): MemoryClaim |
     const said = remember
       ? cleanSaid(remember[2] ? remember[3] : `${remember[1]} ${remember[3]}`)
       : cleanSaid(cited?.[1] ?? '');
-    return { kind: 'cited', specifics: specificsOf(text), said };
+    const verb =
+      !remember && /\b(?:mentioned|brought up|shared)\b/i.test(text) ? 'mention' : 'tell';
+    return { kind: 'cited', specifics: specificsOf(text), said, verb };
   }
   if (!selfAsk || !ABOUT_THEM.test(text)) return undefined;
   const specifics = specificsOf(text);
@@ -258,7 +270,8 @@ export function lastAskOf(chatCtx: { items: readonly unknown[] }): string {
  */
 export function honestMemoryLine(claim: MemoryClaim): string {
   if (claim.kind === 'cited' && claim.said && claim.said.split(/\s+/).length <= 18) {
-    return `Wait, did you tell me ${claim.said}? I might be mixing that up.`;
+    const ask = claim.verb === 'mention' ? 'did you mention' : 'did you tell me';
+    return `Wait, ${ask} ${claim.said}? I might be mixing that up.`;
   }
   if (claim.kind === 'cited') return 'I might be mixing that up, so tell me again?';
   return "Hmm, I don't think you've told me that one yet. Fill me in?";
