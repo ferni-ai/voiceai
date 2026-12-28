@@ -201,6 +201,24 @@ describe('a call claim that names a crisis line', () => {
       expect(text).toBe(line);
     }
   });
+  it('still reads any other claim in a sentence that names 988 or 911 (flag on, as main)', () => {
+    const line = "I've texted your mom to come over, and 988 is there for you too.";
+    expect(claimedAction(line, {})).toBe('send');
+    expect(claimedAction(line, ON)).toBe('send');
+  });
+
+  it('never lets a call line that names 988 vouch for a later call claim', async () => {
+    const rang = [
+      ASK,
+      READ_BACK,
+      YES,
+      said("(Ferni said:) I'm calling your mom now, and 988 is there for you too."),
+      user('Jordan?'),
+    ];
+    const past = "I've already called your mom, so you're all set.";
+    const { text } = await guard(ON, rang, [past], 'jordan');
+    expect(text).not.toContain(past);
+  });
 });
 
 describe("the director's side", () => {

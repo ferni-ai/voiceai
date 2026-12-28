@@ -256,10 +256,10 @@ const BARE_WILL_CALL = new RegExp(
 );
 
 const CALL_UNDER_WAY = callUnderWay({ LEAD, DOING, DIALED, NOW, TAIL });
-/** Shapes read with their flag on: ACTION_CLAIM_BARE_WILL, CALL_CLAIM_NEEDS_DIAL (call-under-way.ts). */
-const flaggedCallShapes = (env: Env): RegExp[] => [
+/** Flagged shapes; the under-way ones (call-under-way.ts) skip a sentence naming 988 or 911. */
+const flaggedCallShapes = (env: Env, text: string): RegExp[] => [
   ...(actionClaimBareWillEnabled(env) ? [BARE_WILL_CALL] : []),
-  ...(flagOn('CALL_CLAIM_NEEDS_DIAL', env) ? CALL_UNDER_WAY : []),
+  ...(flagOn('CALL_CLAIM_NEEDS_DIAL', env) && !namesHelpLine(text, env) ? CALL_UNDER_WAY : []),
 ];
 
 export function actionClaimBareWillEnabled(env: Env = process.env): boolean {
@@ -279,10 +279,9 @@ export function actionClaimBareWillEnabled(env: Env = process.env): boolean {
  */
 export function claimedAction(sentence: string, env: Env = process.env): ActionKind | null {
   const text = normalize(sentence);
-  const callShapes = flaggedCallShapes(env);
+  const callShapes = flaggedCallShapes(env, text);
   if (FIGURATIVE.test(text)) return null;
   if (emergencyClaim(sentence) === 'called') return 'call';
-  if (namesHelpLine(text, env)) return null; // "...going, and 988 is there for you too."
   const whole = text.replace(/[—–]/g, ',');
   if (!NOT_A_CLAIM.test(whole) && !NOT_AN_ACTION.test(whole)) {
     const kind = ACTION_KINDS.find((k) => WHOLE[k].some((re) => re.test(whole)));

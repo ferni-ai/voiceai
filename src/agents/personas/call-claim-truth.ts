@@ -17,7 +17,8 @@
  *   stops a teammate claiming a call that was never placed;
  * - an earlier reply on the call that told of a call counts as its run (withCallSaidBefore),
  *   so a teammate after a handoff never denies a call that went out;
- * - a call claim that names 988 or 911 stays as said (action-claims.ts);
+ * - a call claim that names 988 or 911 stays as said (action-claims.ts), and never vouches for a
+ *   later one;
  * - the Director lists a NOT SENT YET result as "not sent" (director-tool-state.ts)
  *   and a note saying a call is under way is dropped (director-guard.ts).
  *
@@ -25,6 +26,7 @@
  */
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { claimedAction } from './action-claims.js';
+import { namesHelpLine } from './call-under-way.js';
 import { splitSaidBy } from './said-by.js';
 import { recentSpoken } from './spoken-words.js';
 
@@ -47,7 +49,7 @@ export function withCallSaidBefore<K extends string>(
   const said = recentSpoken(chatCtx, 'assistant').some((line) =>
     (splitSaidBy(line)?.text ?? line)
       .split(/(?<=[.!?])\s+/)
-      .some((sentence) => claimedAction(sentence, env) === 'call')
+      .some((sentence) => !namesHelpLine(sentence, env) && claimedAction(sentence, env) === 'call')
   );
   return said ? new Set([...kinds, 'call']) : kinds;
 }
