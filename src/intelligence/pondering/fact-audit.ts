@@ -69,9 +69,11 @@ function callFor(calls: readonly AuditCall[], savedAt: string): AuditCall | unde
 
 function auditFacts(facts: readonly AuditFact[], calls: readonly AuditCall[]): FactAuditCounts {
   // Names saved before a call are ones the friend may well say on it; a fact's own name is not.
-  const namesBefore = (at: string): string[] => [
-    ...new Set(facts.filter((f) => f.extractedAt < at && f.entityName).map((f) => f.entityName)),
-  ];
+  const namesBefore = (at: string): string[] => {
+    const atMs = Date.parse(at);
+    const earlier = facts.filter((f) => f.entityName && Date.parse(f.extractedAt) < atMs);
+    return [...new Set(earlier.map((f) => f.entityName))];
+  };
   const checks = new Map<string, ReturnType<typeof friendGuess>>();
   const guessed: string[] = [];
   let checked = 0;
