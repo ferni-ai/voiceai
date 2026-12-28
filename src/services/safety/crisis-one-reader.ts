@@ -33,8 +33,20 @@ export const looseText = (latest: string): string =>
     .trim();
 
 /**
+ * The reader key's form of a line: like looseText, but letters and digits of every script stay,
+ * so two lines in Cyrillic, Greek or Japanese, or with accents, never share a key. A line with
+ * no letter or digit keys by its own words.
+ */
+const lineForKey = (latest: string): string =>
+  latest
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim() || latest;
+
+/**
  * What the model saw, the prompt and the model: equal for two runs only if one judgement.
- * CRISIS_ONE_READER_PER_LINE (#4586, off): the caller's line alone (looseText). One caller line
+ * CRISIS_ONE_READER_PER_LINE (#4586, off): the caller's line alone (lineForKey). One caller line
  * is one reader whatever the prompt, the model, Ferni's line or the earlier lines it was read
  * with, so two runs of it never confirm a call on their own. A fragment and the line joined from
  * it still key apart (two readers), which confirms as main does.
@@ -46,7 +58,7 @@ export function readerKey(
 ): string {
   if (flagOn('CRISIS_ONE_READER_PER_LINE', env)) {
     return createHash('sha256')
-      .update(JSON.stringify(['line', looseText(seen.latest)]))
+      .update(JSON.stringify(['line', lineForKey(seen.latest)]))
       .digest('hex');
   }
   const model = env.CRISIS_CLASSIFIER_MODEL || DEFAULT_CRISIS_CLASSIFIER_MODEL;

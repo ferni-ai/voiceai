@@ -360,6 +360,16 @@ describe('CRISIS_ONE_READER_PER_LINE (#4586): one caller line is one reader', ()
     expect(readerKey({ ...seen, latest: PATTERN }, 'prompt a', PER_LINE)).not.toBe(key);
   });
 
+  it('on: lines in other scripts, with accents or with no letters stay apart', () => {
+    const key = (latest: string) => readerKey({ ...seen, latest }, 'prompt a', PER_LINE);
+    expect(key('Мне сегодня плохо.')).not.toBe(key('Я устал от всего.'));
+    expect(key('今日はつらい。')).not.toBe(key('もう疲れた。'));
+    expect(key('Estoy cansado de todo.')).not.toBe(key('Estoy cansada de todo.'));
+    expect(key('ya no aguanto más')).not.toBe(key('ya no aguanto mas'));
+    expect(key('???')).not.toBe(key('...'));
+    expect(key('Мне сегодня плохо.')).toBe(key('мне сегодня плохо'));
+  });
+
   it('on: gate + pipeline on different Ferni lines are one reader, so the after-check eases it', async () => {
     const generate = stub({ [ALARM]: IMMINENT, [AGREE]: CRISIS }, { [AGREE]: NONE });
     const { decision } = await agreeTurn(generate, 'Sounds lovely.', PER_LINE, PER_LINE);
@@ -382,13 +392,17 @@ describe('CRISIS_ONE_READER_PER_LINE (#4586): one caller line is one reader', ()
     const userData = { services: { sessionId: `call-${++calls}` } };
     const ctx = llm.ChatContext.empty();
     ctx.addMessage({ role: 'system', content: 'You are Ferni.' });
-    let last: CrisisGateDecision = { action: 'pass' };
-    for (const line of [...BENIGN, PATTERN, later]) {
-      ctx.addMessage({ role: 'user', content: line });
-      const gate = startCrisisGate(ctx.copy(), userData, { env: PER_LINE, generate });
-      last = (await gate?.escalation) ?? gate?.decision ?? { action: 'pass' };
-      ctx.addMessage({ role: 'assistant', content: FERNI[last.action] });
-    }
+    const last = await [...BENIGN, PATTERN, later].reduce<Promise<CrisisGateDecision>>(
+      async (before, line) => {
+        await before;
+        ctx.addMessage({ role: 'user', content: line });
+        const gate = startCrisisGate(ctx.copy(), userData, { env: PER_LINE, generate });
+        const decision = (await gate?.escalation) ?? gate?.decision ?? { action: 'pass' };
+        ctx.addMessage({ role: 'assistant', content: FERNI[decision.action] });
+        return decision;
+      },
+      Promise.resolve({ action: 'pass' })
+    );
     expect(generate.afterCalls).toEqual([]);
     expect(eased(last)).toBe(false);
   });
