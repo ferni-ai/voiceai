@@ -240,11 +240,22 @@ export function requestMemoryChime(): Promise<boolean> {
   return new Promise((resolve) => {
     const tick = (): void => {
       const now = Date.now();
-      if (roomHasSpeech(getSpeechRoom())) quietSince = null;
+      const room = getSpeechRoom();
+      if (!room) {
+        // The call ended while the chime waited: it belongs to that call, so it is dropped.
+        log.debug('Sound held back', { engine: 'ui', name: 'memory-chime', reason: 'no-call' });
+        resolve(false);
+        return;
+      }
+      if (roomHasSpeech(room)) quietSince = null;
       else quietSince ??= now;
       if (quietSince !== null && now - quietSince >= MEMORY_CHIME_QUIET_MS) {
         const allowed = isSoundOn() && director.allowMemoryChime();
-        if (allowed) void playMemoryChime();
+        if (allowed) {
+          playMemoryChime().catch((error: unknown) =>
+            log.warn('Memory chime did not play', { error: String(error) })
+          );
+        }
         resolve(allowed);
         return;
       }

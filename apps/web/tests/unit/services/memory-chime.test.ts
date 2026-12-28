@@ -24,11 +24,18 @@ vi.mock('../../../src/services/earcon-player.js', () => ({
 type Director = typeof import('../../../src/services/sound-director.js');
 
 const S = 1000;
-const room: { agent: string; user: boolean } = { agent: 'listening', user: false };
-const fakeRoom = (): SpeechRoom => ({
-  localParticipant: { isSpeaking: room.user },
-  remoteParticipants: new Map([['agent', { attributes: { 'lk.agent.state': room.agent } }]]),
-});
+const room: { agent: string; user: boolean; gone: boolean } = {
+  agent: 'listening',
+  user: false,
+  gone: false,
+};
+const fakeRoom = (): SpeechRoom | null =>
+  room.gone
+    ? null
+    : {
+        localParticipant: { isSpeaking: room.user },
+        remoteParticipants: new Map([['agent', { attributes: { 'lk.agent.state': room.agent } }]]),
+      };
 
 let connectionListener: (state: string) => void = () => {};
 
@@ -63,6 +70,7 @@ beforeEach(() => {
   heard.length = 0;
   room.agent = 'listening';
   room.user = false;
+  room.gone = false;
 });
 
 afterEach(() => {
@@ -172,6 +180,18 @@ describe('memory chime, switches on', () => {
     later();
     expect(director.soundGate('ui', 'goodbye', 'goodbye')).toBe(false);
     expect(heard).toEqual(['arrival', 'memory-chime', 'handoff', 'goodbye']);
+  });
+
+  it('is dropped when the call ends while it waits', async () => {
+    both();
+    const director = await freshDirector();
+    room.agent = 'speaking';
+    const result = director.requestMemoryChime();
+    await vi.advanceTimersByTimeAsync(S);
+    room.gone = true; // the call is torn down: no room to read
+    await vi.advanceTimersByTimeAsync(5 * S);
+    expect(await result).toBe(false);
+    expect(heard).toEqual([]);
   });
 
   it('plays nothing after the goodbye, after a drop, or with Sound off', async () => {
