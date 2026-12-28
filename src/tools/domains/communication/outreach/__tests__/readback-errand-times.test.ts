@@ -58,4 +58,41 @@ describe('CALL_READBACK_ERRAND_TIMES', () => {
     await call.call('c2');
     expect(sends).toHaveLength(0);
   });
+
+  // The adversarial review (12-28): only the errand's clock times pass, and only in a statement.
+  const vetoes = async (errand: string, readBack: string): Promise<void> => {
+    vi.stubEnv('CALL_READBACK_ERRAND_TIMES', 'on');
+    const call = liveCall('callOnBehalf', 'a call', errand);
+    await call.call('c1');
+    call.ferni(readBack);
+    call.owner('Yes, go ahead.');
+    await call.call('c2');
+    expect(sends).toHaveLength(0);
+  };
+
+  it("a phone number from the errand never passes as the call's own", async () => {
+    await vetoes(
+      'to tell him to call the clinic back at 555-019-0177',
+      'I will call Dad at 555-019-0177 to tell him to call the clinic back. Should I go ahead and call?'
+    );
+  });
+
+  it("the errand's time inside the question still asks to wait, so it vetoes", async () => {
+    await vetoes(ERRAND, 'Should I call Dad at 2:40 to tell him you need a ride?');
+  });
+
+  it('digits that are not a clock time never pass ("240", "extension 12")', async () => {
+    await vetoes(ERRAND, READ_BACK.replace('landing at 2:40', 'landing at 240'));
+    await vetoes('to say room 12 is ready at 2:40', 'I will call Dad at extension 12 to say the room is ready at 2:40. Should I go ahead?'); // prettier-ignore
+  });
+
+  it('"3 pm" in the errand and the read-back takes the yes', async () => {
+    vi.stubEnv('CALL_READBACK_ERRAND_TIMES', 'on');
+    const call = liveCall('callOnBehalf', 'a call', 'to tell him you land at 3 pm');
+    await call.call('c1');
+    call.ferni('I will call Dad at the number ending 0002 to tell him you land at 3 pm. Should I go ahead and call?'); // prettier-ignore
+    call.owner('Yes, go ahead.');
+    await call.call('c2');
+    expect(sends).toHaveLength(1);
+  });
 });
