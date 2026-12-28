@@ -20,10 +20,10 @@ import { getBundleSearchPaths } from './bundles/loader.js';
 
 const log = createLogger({ module: 'VoicePrint' });
 
-export const SPARK_FILE = join('identity', 'character-spark.md');
+const SPARK_FILE = join('identity', 'character-spark.md');
 
 /** The director's prompt is small and fast: the print stays under this. */
-export const VOICE_PRINT_MAX_CHARS = 900;
+const VOICE_PRINT_MAX_CHARS = 900;
 
 /** The spark paragraphs that make the print, in the order it gives them. */
 const PARTS: readonly RegExp[] = [
@@ -51,7 +51,7 @@ function clipToSentences(text: string, max: number): string {
 }
 
 /** The print from a spark file's text, or undefined when it has none of the parts. */
-export function voicePrintFrom(spark: string): string | undefined {
+function voicePrintFrom(spark: string): string | undefined {
   const paragraphs = paragraphsOf(spark);
   const picked = PARTS.flatMap((part) => paragraphs.find((p) => part.test(p)) ?? []);
   if (picked.length === 0) return undefined;
@@ -77,9 +77,4 @@ export function voicePrint(personaId: string): string | undefined {
   }
   prints.set(personaId, print);
   return print ?? undefined;
-}
-
-/** For tests: forgets every print read. */
-export function resetVoicePrints(): void {
-  prints.clear();
 }

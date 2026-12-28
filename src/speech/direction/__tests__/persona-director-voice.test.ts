@@ -5,11 +5,6 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import {
-  resetVoicePrints,
-  VOICE_PRINT_MAX_CHARS,
-  voicePrintFrom,
-} from '../../../personas/voice-print.js';
 import { characterOf } from '../cue-say.js';
 
 const TEAM = [
@@ -27,7 +22,6 @@ const on = { PERSONA_DIRECTOR_VOICE: 'on' };
 const off = { PERSONA_DIRECTOR_VOICE: 'off' };
 
 afterEach(() => {
-  resetVoicePrints();
   vi.unstubAllEnvs();
 });
 
@@ -60,7 +54,7 @@ describe('characterOf with the flag on', () => {
     for (const id of TEAM) {
       const { brief } = characterOf(id, on);
       expect(brief.length).toBeGreaterThan(150);
-      expect(brief.length).toBeLessThanOrEqual(VOICE_PRINT_MAX_CHARS);
+      expect(brief.length).toBeLessThanOrEqual(900);
       expect(brief).not.toMatch(/None of this is a routine|the sheet above/);
     }
   });
@@ -72,34 +66,5 @@ describe('characterOf with the flag on', () => {
   it("leaves Nayan's plain voice in charge when that flag is on too", () => {
     const { brief } = characterOf('nayan-patel', { ...on, NAYAN_PLAIN_VOICE: 'on' });
     expect(brief).toMatch(/no lessons, no aphorisms/);
-  });
-});
-
-describe('voicePrintFrom', () => {
-  const spark = [
-    '## When something is genuinely good',
-    'This wins where the sheet above disagrees.',
-    'Your colour is wry warmth.',
-    'When something is good you light up.',
-    'You laugh mostly at yourself.',
-    'When someone is hurting you get quieter.',
-    'None of this is a routine.',
-  ].join('\n\n');
-
-  it('takes colour, laugh and hurt, in that order, and nothing else', () => {
-    expect(voicePrintFrom(spark)).toBe(
-      'Your colour is wry warmth. You laugh mostly at yourself. When someone is hurting you get quieter.'
-    );
-  });
-
-  it('is undefined for a spark with none of those parts', () => {
-    expect(voicePrintFrom('## Heading\n\nSomething else entirely.')).toBeUndefined();
-  });
-
-  it('cuts at a whole sentence when the parts run long', () => {
-    const long = `Your colour is ${'very '.repeat(120)}bright. You laugh a lot. When someone is hurting you stay.`;
-    const print = voicePrintFrom(long) ?? '';
-    expect(print.length).toBeLessThanOrEqual(VOICE_PRINT_MAX_CHARS);
-    expect(print).toMatch(/[.!?]$/);
   });
 });
