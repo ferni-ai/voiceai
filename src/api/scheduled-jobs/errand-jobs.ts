@@ -3,8 +3,10 @@
  * the results of calls that have reported (execution/errand-calls.ts), then
  * wakes due errands and drains their outbox (execution/errand-effects.ts)
  * with the errand dispatcher (execution/errand-dispatch.ts): line lookups,
- * owner notices, business calls and the booking on the owner's calendar. Every outward effect is still refused as
- * never sent until a safety resolver is wired. With ERRANDS off it reads nothing.
+ * owner notices, business calls and the booking on the owner's calendar.
+ * Every outward effect is sent only past errand-effects.ts's gates: the owner's spoken yes, their live
+ * holds (crisis, minor care, erasing: services/actions/live-safety.ts) and the
+ * action gate (UNIFIED_ACTION_GATE). With ERRANDS off it reads nothing.
  *
  * POST /api/jobs/run-errands
  *
@@ -17,8 +19,15 @@ import { createLogger } from '../../utils/safe-logger.js';
 import { sendJson } from './helpers.js';
 import type { CallWatchDeps } from '../../execution/errand-calls.js';
 import type { ErrandDispatchDeps } from '../../execution/errand-dispatch.js';
+import type { ActionSafetyState } from '../../services/actions/index.js';
 
 const log = createLogger({ module: 'ErrandJobs' });
+
+/** The owner's live holds for an errand effect, read with no call in progress. */
+async function errandSafety(userId: string): Promise<ActionSafetyState> {
+  const { liveSafetyState } = await import('../../services/actions/index.js');
+  return liveSafetyState(userId, undefined);
+}
 
 /** The business call path and the stored call results, on the server that can dial. */
 async function errandCallPorts(): Promise<{
@@ -78,8 +87,8 @@ export async function handleRunErrands(res: ServerResponse): Promise<void> {
         placeCall: calls.placeCall,
         addEvent: calls.addEvent,
       }),
-      // No safety resolver yet, so every outward effect is refused (errand-effects.ts).
-      resolveSafety: null,
+      // The owner's live holds (crisis, minor care, erasing); the action gate reads them again.
+      resolveSafety: errandSafety,
     });
     sendJson(res, 200, { success: true, job: 'run-errands', watched, summary });
   } catch (error) {

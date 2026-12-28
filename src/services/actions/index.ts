@@ -24,6 +24,7 @@ export { gatedRepeatReminderCreate } from './gated-reminder.js';
 export { constantTimeEqualHex, type ConfirmationMethod } from './action-hash.js';
 
 export type { ActionSafetyState } from './action-policy.js';
+export { liveSafetyState } from './live-safety.js';
 
 export {
   stageReadOnlyDraft,
