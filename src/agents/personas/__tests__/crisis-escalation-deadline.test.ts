@@ -30,7 +30,10 @@ const IMMINENT = { risk: 'imminent', subject: 'self' } as CrisisVerdict;
 const NONE = { risk: 'none', subject: 'self' } as CrisisVerdict;
 const MS = 20;
 
-const never = (): Promise<CrisisGateDecision | null> => new Promise(() => undefined);
+const never = (): Promise<CrisisGateDecision | null> =>
+  new Promise(() => {
+    // never settles
+  });
 
 function turnFor(
   env: Record<string, string>,
@@ -75,7 +78,9 @@ describe('CRISIS_ESCALATION_DEADLINE', () => {
     const eased: CrisisGateDecision = { action: 'guide', guidance: 'soft check' };
     const quick = async () => eased;
     expect(await withEscalationDeadline(turnFor(ON, quick), MS)(IMMINENT)).toBe(eased);
-    await new Promise((r) => setTimeout(r, MS * 2));
+    await new Promise((r) => {
+      setTimeout(r, MS * 2);
+    });
     expect(logged).toEqual([]);
   });
 
