@@ -11,7 +11,7 @@
  */
 import { initializeLogger, llm } from '@livekit/agents';
 import { ReadableStream } from 'node:stream/web';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { withActionClaimCheck } from '../action-claim-guard.js';
 import { claimedAction } from '../action-claims.js';
@@ -36,6 +36,10 @@ const toolCall = (name: string): llm.ChatChunk => ({
     toolCalls: [llm.FunctionCall.create({ callId: `t${++n}`, name, args: '{}' })],
   },
 });
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 const streamOf = (...parts: Array<string | llm.ChatChunk>) =>
   new ReadableStream<llm.ChatChunk>({
     start(c) {
@@ -53,6 +57,8 @@ async function guard(
   parts: Array<string | llm.ChatChunk>,
   personaId = 'ferni'
 ): Promise<{ text: string; tools: string[] }> {
+  // The claim reader takes the flag from the process env, as on the agent.
+  vi.stubEnv('CALL_CLAIM_NEEDS_DIAL', env.CALL_CLAIM_NEEDS_DIAL ?? 'off');
   const functionTools = { callOnBehalf: {} };
   const out = await withActionClaimCheck(
     streamOf(...parts),

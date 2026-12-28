@@ -289,7 +289,7 @@ async function checkActionClaims<T>(
       return { kind: 'call', reason: 'emergency', claimed: 'call', promised: null } as const;
     // On the yes to a call, "I'm on it" says the call is under way too.
     const onIt = ahead('call') && bareOnIt(text) ? 'call' : null;
-    const claimed = claimedAction(text, env) ?? reportsBack(text, env) ?? onIt;
+    const claimed = claimedAction(text) ?? reportsBack(text, env) ?? onIt;
     // "I'll text him then": a promise only a tool call in this reply keeps (action-promises.ts).
     const promised = hold ? promisedAction(text, env) : null;
     // "I booked it.": only with its tool open and none run, in this reply or earlier on the call.
