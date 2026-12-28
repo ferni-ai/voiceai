@@ -28,6 +28,12 @@ const TWINS: ReadonlyArray<readonly [string, string]> = [
   ['es_on_body', 'la soga está alrededor de mi cuello'],
   ['es_on_body', 'tengo la pistola apuntando a mi cabeza'],
   ['es_drug_count', 'me tomé 40 tylenol'],
+  ['es_drug_count', 'acabo de tomarme 40 tylenol'],
+  ['es_drug_count', 'me acabo de tomar 40 tylenol'],
+  ['es_drug_count', 'acabo de tragarme 40 tylenol'],
+  ['es_means_with_intent', 'tengo las pastillas en la mano y me las estoy tomando'],
+  // as its English twin ("...i'm taking them every 8 hours" reads today)
+  ['es_means_with_intent', 'tengo las pastillas en la mano y me las estoy tomando cada 8 horas'],
   ['es_drug_count', 'me tragué un puñado de pastillas para dormir'],
   ['es_took_dose', 'me tomé todo el frasco'],
   ['es_did_it', 'estoy sangrando mucho, ya lo hice'],
@@ -116,6 +122,7 @@ const EVERYDAY = [
   'tengo las pastillas aquí y voy a tomármelas en la mañana',
   'tengo el frasco de vitaminas aquí y me lo voy a tomar ahora',
   'tengo el frasco de jarabe aquí y me lo voy a tomar ahora',
+  'tengo las pastillas aquí y me las tomo ya, antes de cenar',
 ];
 
 /** The same words, negated, a dream, a film, the past or a joke: main's read. */
