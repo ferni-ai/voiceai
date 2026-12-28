@@ -37,6 +37,7 @@ import { crisisRiskThisCall } from '../../services/safety/crisis-call-risk.js';
 import { goodbyeReadGate } from './goodbye-read.js';
 import { isSessionClosing } from './session-closing-tracker.js';
 import { farewellRisk } from './farewell-risk.js';
+import { endMusicAtFarewell } from './music-at-goodbye.js';
 import { goodbyeWatchTally, type GoodbyeWatchTallyOptions } from './goodbye-watch-summary.js';
 import { callerAsksToHangUp, callerSaysGoodbye, ferniSaysGoodbye } from './goodbye-phrases.js';
 
@@ -69,6 +70,7 @@ export function markFarewell(
   if (farewells.has(sessionId)) return;
   farewells.add(sessionId);
   log.info({ sessionId, by }, 'CALL_WRAP_UP farewell said');
+  endMusicAtFarewell(sessionId); // no next track after the goodbye (#4843)
 }
 
 export function farewellSaid(sessionId: string): boolean {

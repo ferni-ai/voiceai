@@ -1,0 +1,5 @@
+{
+  "exported": ["spanishAgeOn", "statesUnder18Es"],
+  "screened": ["spanishAgeOn", "statesUnder18Es"],
+  "previouslyScreened": ["spanishAgeOn", "statesUnder18Es"]
+}

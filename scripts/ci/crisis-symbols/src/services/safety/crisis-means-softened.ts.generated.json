@@ -1,5 +1,5 @@
 {
-  "exported": ["freeOf"],
-  "screened": ["freeOf"],
-  "previouslyScreened": ["freeOf"]
+  "exported": ["REPORTED", "freeOf"],
+  "screened": ["REPORTED", "freeOf"],
+  "previouslyScreened": ["REPORTED", "freeOf"]
 }

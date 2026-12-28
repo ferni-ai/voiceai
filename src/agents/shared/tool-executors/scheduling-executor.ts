@@ -350,11 +350,11 @@ async function execute(
         return `I'd love to make that call, but my phone service isn't fully set up yet. Would you like me to send a text instead?`;
       }
 
-      const cleanNumber = phoneNumber.replace(/\D/g, '');
-      if (cleanNumber.length < 10) {
+      const { toE164 } = await import('../../../services/outreach/checkin-replies.js');
+      const e164Number = toE164(phoneNumber);
+      if (!e164Number) {
         return `I need a valid phone number. Can you double-check "${phoneNumber}"?`;
       }
-      const e164Number = cleanNumber.startsWith('1') ? `+${cleanNumber}` : `+1${cleanNumber}`;
       const grants = await import('../../../services/messaging/consent-reach.js');
       const refused = await grants.ownerRefusal(ctx.userId, e164Number, 'call');
       if (refused) return grants.notCalling(refused);
@@ -566,11 +566,11 @@ async function execute(
       }
 
       // Validate phone number
-      const cleanNumber = resolvedPhone.replace(/\D/g, '');
-      if (cleanNumber.length < 10) {
+      const { toE164 } = await import('../../../services/outreach/checkin-replies.js');
+      const e164Number = toE164(resolvedPhone);
+      if (!e164Number) {
         return `That phone number doesn't look right. Can you double-check it?`;
       }
-      const e164Number = cleanNumber.startsWith('1') ? `+${cleanNumber}` : `+1${cleanNumber}`;
 
       // Determine tone/approach
       const approachTone =

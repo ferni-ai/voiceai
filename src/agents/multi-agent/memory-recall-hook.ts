@@ -53,6 +53,7 @@ import {
   type SaidStore,
 } from '../../memory/index.js';
 import { skipsRecall } from '../processors/turn-processor/crisis-memory-recall.js';
+import { newRecognitionTurn, noteRecognition } from '../integrations/recognition-sound.js';
 import { firestoreRecallStore, saidStore } from './recall-firestore-store.js';
 import {
   formatLedger,
@@ -334,6 +335,7 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
       sharedBits.heard(text);
       if (!snapshot || !text) return null;
       if (skipsRecall(deps.sessionId, text)) return null; // CRISIS_NO_MEMORY_RECALL
+      if (deps.sessionId) noteRecognition(deps.sessionId, text, snapshot.facts); // MEMORY_RECOGNITION_SOUND
       const limits = turnLimits(text); // RECALL_ASKED
       index?.observe(text);
       episodes?.observe(text);
@@ -475,6 +477,7 @@ export function createMemoryRecall(deps: MemoryRecallDeps): MemoryRecall {
     lastPick: () => lastPick,
     newTurn() {
       turnCounted = false;
+      if (deps.sessionId) newRecognitionTurn(deps.sessionId);
       episodes?.newTurn();
       selfNoteGiven = false;
       factsThisTurn = 0;
