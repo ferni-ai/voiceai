@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { SaidStore } from '../../../memory/index.js';
 
-import { auditCallerFacts, auditFacts, type AuditCall, type AuditFact } from '../fact-audit.js';
+import { auditCallerFacts, type AuditCall, type AuditFact } from '../fact-audit.js';
 
 const c = (text: string) => ({ speaker: 'caller' as const, text });
 const p = (text: string) => ({ speaker: 'persona' as const, text });
@@ -28,23 +28,43 @@ const friday: AuditCall = {
   lines: [p('I was thinking about Imogen.'), c('Got engaged on Sunday, I heard!')],
 };
 
+const db = {} as Firestore;
+const said = {} as SaidStore;
+const now = new Date('2026-12-28T10:00:00.000Z');
+/** The audit over these facts and calls, as the nightly pass runs it. */
+const auditFacts = (facts: AuditFact[], calls: AuditCall[]) =>
+  auditCallerFacts(db, 'u1', {
+    said,
+    now,
+    env: { NIGHTLY_FACT_AUDIT: 'on' },
+    readFacts: async () => facts,
+    readCalls: async () => calls,
+  });
+
 const fact = (id: string, entityName: string, key: string, value: string, extractedAt: string) =>
   ({ id, entityName, key, value, extractedAt }) satisfies AuditFact;
 
 describe('matching a fact to its call', () => {
-  it('takes the latest call that started before the fact, within six hours', () => {
-    const at = (extractedAt: string) =>
-      auditFacts([fact('f1', 'User', 'diet', 'vegetarian', extractedAt)], [monday, friday]);
-    expect(at('2026-12-21T18:20:00.000Z')).toEqual({ checked: 1, guessed: ['f1'], noCall: 0 });
-    expect(at('2026-12-25T19:00:00.000Z')).toEqual({ checked: 1, guessed: [], noCall: 0 });
-    expect(at('2026-12-22T09:00:00.000Z').noCall).toBe(1);
-    expect(at('2026-12-21T17:00:00.000Z').noCall).toBe(1);
+  it('takes the latest call that started before the fact, within six hours', async () => {
+    const at = async (extractedAt: string) =>
+      (await auditFacts(
+        [fact('f1', 'User', 'diet', 'vegetarian', extractedAt)],
+        [monday, friday]
+      )) as { checked: number; guessed: string[]; noCall: number };
+    expect(await at('2026-12-21T18:20:00.000Z')).toEqual({
+      checked: 1,
+      guessed: ['f1'],
+      noCall: 0,
+    });
+    expect(await at('2026-12-25T19:00:00.000Z')).toEqual({ checked: 1, guessed: [], noCall: 0 });
+    expect((await at('2026-12-22T09:00:00.000Z')).noCall).toBe(1);
+    expect((await at('2026-12-21T17:00:00.000Z')).noCall).toBe(1);
   });
 });
 
 describe('auditFacts', () => {
-  it("counts facts made only of the friend's words, and facts with no call", () => {
-    const counts = auditFacts(
+  it("counts facts made only of the friend's words, and facts with no call", async () => {
+    const counts = await auditFacts(
       [
         fact('f1', 'User', 'diet', 'vegetarian', '2026-12-21T18:10:00.000Z'),
         fact('f2', 'User', 'car', 'silver hatchback', '2026-12-21T18:11:00.000Z'),
@@ -56,23 +76,19 @@ describe('auditFacts', () => {
     expect(counts).toEqual({ checked: 3, guessed: ['f1', 'f3'], noCall: 1 });
   });
 
-  it('a name saved before the call is one the friend may say', () => {
-    const counts = auditFacts(
+  it('a name saved before the call is one the friend may say', async () => {
+    const counts = await auditFacts(
       [
         fact('f0', 'Imogen', 'relation', 'cousin', '2026-12-01T10:00:00.000Z'),
         fact('f3', 'Imogen', 'news', 'got engaged on Sunday', '2026-12-25T18:05:00.000Z'),
       ],
       [friday]
     );
-    expect(counts.guessed).toEqual([]);
+    expect(counts).toMatchObject({ guessed: [] });
   });
 });
 
 describe('auditCallerFacts', () => {
-  const db = {} as Firestore;
-  const said = {} as SaidStore;
-  const now = new Date('2026-12-28T10:00:00.000Z');
-
   it('off: reads nothing', async () => {
     const readFacts = vi.fn(async () => []);
     const readCalls = vi.fn(async () => []);
