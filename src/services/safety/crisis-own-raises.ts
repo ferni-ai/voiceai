@@ -25,4 +25,4 @@ export const withCloseDownAndRaises = <T extends TurnScore>(
   score: T,
   raises: readonly CrisisRaise[],
   env?: Env
-): T & { beside?: Beside } => raiseOwnCrisis(text, withCloseDown(text, score), raises, env);
+): T & { beside?: Beside } => raiseOwnCrisis(text, withCloseDown(text, score, env), raises, env);

@@ -2,7 +2,9 @@
   "exported": [
     "Beside",
     "CALLER_CHECK",
+    "ForThem",
     "callerCheckApplies",
+    "forThem",
     "forThemFirst",
     "withCallerCheck",
     "withCloseDown"
@@ -10,7 +12,9 @@
   "screened": [
     "Beside",
     "CALLER_CHECK",
+    "ForThem",
     "callerCheckApplies",
+    "forThem",
     "forThemFirst",
     "withCallerCheck",
     "withCloseDown"
@@ -18,7 +22,9 @@
   "previouslyScreened": [
     "Beside",
     "CALLER_CHECK",
+    "ForThem",
     "callerCheckApplies",
+    "forThem",
     "forThemFirst",
     "withCallerCheck",
     "withCloseDown"
