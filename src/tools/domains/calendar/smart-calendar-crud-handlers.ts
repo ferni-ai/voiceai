@@ -21,7 +21,7 @@ import { userTimeZone } from '../../../utils/caller-time-zone.js';
 import { getLogger } from '../../../utils/safe-logger.js';
 import { formatStoredLocalTime, zonedWallTimeToUtc } from '../../../utils/time-zone.js';
 import type { ToolContext } from '../../registry/types.js';
-import { guardedTitle } from './title-guard/index.js';
+import { guardedLocation, guardedTitle } from './title-guard/index.js';
 
 const log = getLogger();
 
@@ -48,7 +48,11 @@ export async function executeGetCalendarToday(ctx: ToolContext): Promise<string>
   const guarded = flagOn('CALENDAR_TITLE_GUARD');
   const events = overview.events.filter((e) => !e.isAllDay);
   const eventDescriptions = events.map((e) =>
-    formatEventForSpeech({ ...e, title: spokenTitle(e.title, guarded) })
+    formatEventForSpeech({
+      ...e,
+      title: spokenTitle(e.title, guarded),
+      location: guarded && e.location ? guardedLocation(e.location) || undefined : e.location,
+    })
   );
 
   let response = `You have ${overview.totalMeetings} meeting${overview.totalMeetings !== 1 ? 's' : ''} today. `;
