@@ -23,6 +23,10 @@ const CALLER_WIDE = [
   'Alright, peace out.',
   'Night.',
   'Okay, gonna go.',
+  // How STT spells Ferni
+  'Bye, Fernie.',
+  'Okay, talk soon Ferny.',
+  'Good night, Furny.',
 ];
 const FERNI_WIDE = [
   'Later, Mara!',
@@ -42,6 +46,13 @@ describe('GOODBYE_WORDS_WIDE', () => {
   it.each(FERNI_WIDE)('Ferni "%s" is a goodbye only with the flag on', (line) => {
     expect(ferniSaysGoodbye(line, OFF)).toBe(false);
     expect(ferniSaysGoodbye(line, ON)).toBe(true);
+  });
+
+  it('"Fernie" is read as Ferni only around a goodbye, never in other words', () => {
+    expect(callerSignsOff('Bye, Fernie.', OFF)).toBe(false);
+    expect(callerSignsOff('Bye, Fernie.', ON)).toBe(true);
+    expect(callerSaysGoodbye('Bye, Fernando.', ON)).toBe(false);
+    expect(callerSaysGoodbye('I met Fernie today', ON)).toBe(false);
   });
 
   it('"good bye" alone is a sign-off with the flag on', () => {
