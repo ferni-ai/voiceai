@@ -23,9 +23,9 @@ import { createLogger } from '../../utils/safe-logger.js';
 const log = createLogger({ module: 'fact-audit' });
 
 /** Facts saved this long ago or less are checked. */
-export const AUDIT_DAYS = 7;
+const AUDIT_DAYS = 7;
 /** A fact is matched to a call that started at most this long before it was saved. */
-export const MATCH_WINDOW_MS = 6 * 60 * 60_000;
+const MATCH_WINDOW_MS = 6 * 60 * 60_000;
 /** Most facts and calls read per caller per night. */
 const MAX_FACTS = 200;
 const MAX_CALLS = 20;
