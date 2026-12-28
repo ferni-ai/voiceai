@@ -26,6 +26,7 @@ import { judge, judgedNow } from './consent-judge.js';
 import {
   CHANNEL_WORDS,
   digitRuns,
+  errandTimesOn,
   ferniTurnKnown,
   ferniTurnNow,
   ferniTurnOf,
@@ -57,7 +58,7 @@ const factsOf = (pending: PendingAction): ActionFacts => ({
   owner: pending.owner ?? [],
   askOnce: askOnceLine(pending),
   ...(isRetry(pending) ? { own: pending.readBack } : {}),
-  ...(flagOn('CALL_READBACK_ERRAND_TIMES') ? { errand: pending.readBack } : {}),
+  ...(errandTimesOn() ? { errand: pending.readBack } : {}),
 });
 /** What Ferni's turn is for the stored action, now (consent-readback.ts). */
 export const ferniTurn = (pending: PendingAction, text: string): FerniTurn =>

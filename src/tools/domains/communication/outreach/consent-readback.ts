@@ -8,6 +8,7 @@
  * @module tools/domains/communication/outreach/consent-readback
  */
 
+import { flagOn, type Env } from '../../../../config/env-flag.js';
 import { getLogger } from '../../../../utils/safe-logger.js';
 import { geminiAsk, once, onceDone, replyWithin, WHAT } from './consent-judge.js';
 import type { ConsentAsk } from './consent-judge.js';
@@ -32,6 +33,9 @@ export interface ActionFacts {
    * says ("tell her I land at 2:40") is the call's own, not another one (prod 12-28, #6425). */
   errand?: string;
 }
+/** CALL_READBACK_ERRAND_TIMES (#6425): the read-back's own digit runs never veto it (ActionFacts.errand). */
+export const errandTimesOn = (env: Env = process.env): boolean =>
+  flagOn('CALL_READBACK_ERRAND_TIMES', env);
 /** A retry's question asks to go ahead when it says "try … again" (owner 2026-11-26). */
 const RETRY_WORDS = /\b(try|again)\b/;
 
