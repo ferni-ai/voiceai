@@ -41,6 +41,52 @@ async function splitTurn(env: Record<string, string>) {
   return { early, late, earlyHeld: await early.hold(), lateHeld: await late.hold() };
 }
 
+describe('TURN_WRITES_ONCE on crisis turns (crisis lane: MEMORY_ONLY)', () => {
+  const GUIDED = { shouldOverrideLLM: false, isCrisis: true } as CrisisDetection;
+  // A guided turn, and a turn with no crisis read yet (held: fail closed)
+  const CRISIS_TURNS: Array<[string, CrisisDetection | undefined]> = [
+    ['guided', GUIDED],
+    ['held', undefined],
+  ];
+
+  it('on a crisis-guided turn and a held turn, the turn read is the same as with the flag off', () => {
+    for (const [, crisis] of CRISIS_TURNS) {
+      const turn = { services: {}, userText: 'a fictional line', userData: { callerTurnKey: 'k' } };
+      expect(turnHold(crisis, turn, ON).read).toBe(turnHold(crisis, turn, {}).read);
+      expect(turnHold(crisis, turn, ON).read).toBe(true);
+    }
+  });
+
+  it("on a crisis-guided turn and a held turn, no writer keeps the caller's words with the flag on", async () => {
+    for (const [name, crisis] of CRISIS_TURNS) {
+      const turn = callerTurnBuilder(undefined, ON);
+      const first = turn.add(`a fictional ${name} line`);
+      const whole = turn.add('and the rest of it');
+      const runs = [first, whole].map(({ text, key }) => {
+        const hold = turnHold(
+          crisis,
+          {
+            services: { sessionId: 'writes-once' },
+            userText: text,
+            userData: { callerTurnKey: key },
+          },
+          ON
+        );
+        const write = vi.fn(async (_data: { crisisTurn: boolean }) => undefined);
+        writeInBackground(hold, { crisisTurn: hold.read }, write, 'test-writer');
+        return { hold, write };
+      });
+      turn.end();
+      await vi.waitFor(() => expect(runs[1]?.write).toHaveBeenCalled());
+      for (const run of runs) {
+        await expect(run.hold()).resolves.toBe(true); // fast capture skips
+        for (const [data] of run.write.mock.calls) expect(data.crisisTurn).toBe(true); // writers hold
+      }
+      expect(runs[0]?.write).not.toHaveBeenCalled();
+    }
+  });
+});
+
 describe('TURN_WRITES_ONCE', () => {
   it('on: only the run with the whole turn writes, and it writes once', async () => {
     const { early, late, earlyHeld, lateHeld } = await splitTurn(ON);
