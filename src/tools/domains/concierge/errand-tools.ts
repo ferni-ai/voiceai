@@ -21,8 +21,11 @@ import {
   cancelErrand,
   openQuestion,
   questionWords,
+  signalErrand,
   startErrand,
+  type Errand,
   type ErrandKind,
+  type LineType,
   type ErrandStore,
   type NewCandidate,
   type OwnerAnswer,
@@ -57,16 +60,50 @@ const KIND_FOR: Readonly<Partial<Record<ConciergeDomain, ErrandKind>>> = {
   local_service: 'inquiry',
 };
 
-/** The store, from the call process (agents/voice-agent-entry/errand-store-register.ts). */
-let storeOf: (() => ErrandStore | null) | null = null;
+/** What the call process gives these tools (agents/voice-agent-entry/errand-store-register.ts). */
+interface ErrandPorts {
+  readonly store: () => ErrandStore | null;
+  /** What kind of line a number is; without it, the worker looks lines up later. */
+  readonly lookupLine?: (phone: string) => Promise<LineType>;
+}
+
+let ports: ErrandPorts | null = null;
 
 /** Set by the call process; until it is, every errand tool says it can't. */
-export function registerErrandStore(get: (() => ErrandStore | null) | null): void {
-  storeOf = get;
+export function registerErrandPorts(given: ErrandPorts | null): void {
+  ports = given;
 }
 
 async function errandStore(): Promise<ErrandStore | null> {
-  return storeOf ? storeOf() : null;
+  return ports ? ports.store() : null;
+}
+
+/** The longest a call waits on line lookups before Ferni answers; the worker does the rest. */
+const LOOKUP_WAIT_MS = 2500;
+
+/**
+ * Looks up the lines of the places waiting on a lookup, so the owner can be asked on
+ * this call. A lookup still out at the deadline is left to the worker's outbox row.
+ */
+async function lookUpNow(store: ErrandStore, errand: Errand): Promise<Errand> {
+  const lookupLine = ports?.lookupLine;
+  const waiting = errand.candidates.filter((c) => c.status === 'lookup');
+  if (!lookupLine || !waiting.length) return errand;
+  const late = new Promise<null>((done) => {
+    setTimeout(() => done(null), LOOKUP_WAIT_MS).unref?.();
+  });
+  const found = await Promise.all(
+    waiting.map(async (c) => Promise.race([lookupLine(c.phone).catch(() => null), late]))
+  );
+  let latest = errand;
+  for (const [i, lineType] of found.entries()) {
+    if (!lineType) continue;
+    const signal = { type: 'line_type_found', placeId: waiting[i].placeId, lineType } as const;
+    // One after another: each save reads the one before it.
+    const out = await signalErrand({ store }, errand.userId, errand.id, signal);
+    if (out.type === 'saved') latest = out.errand;
+  }
+  return latest;
 }
 
 /** A found place as a candidate, or null without a dialable number. */
@@ -136,7 +173,8 @@ export async function startErrandFromCall(
       places
     );
     log.info({ outcome: out.type, places: places.length }, 'ERRAND_STARTED');
-    return startedWords(out);
+    if (out.type !== 'saved') return startedWords(out);
+    return startedWords({ ...out, errand: await lookUpNow(store, out.errand) });
   } catch (error) {
     log.error({ error: String(error), domain: input.domain }, 'ERRAND_START_FAILED');
     return ERRANDS_UNAVAILABLE;

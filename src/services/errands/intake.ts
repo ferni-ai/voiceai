@@ -2,7 +2,7 @@
  * The one way into an errand from outside its rules: start one from what a
  * search found, answer its open question, and say that question in words Ferni
  * can say. Each puts one signal in (read, step, save, one retry when another
- * writer saved first). Voice tools, and next the worker's lookups and call
+ * writer saved first). Voice tools, the worker's line lookups, and next call
  * results, come through here
  * (docs/plans/2026-12-28-errands-end-to-end.md). Storage comes in as a port.
  *
@@ -74,7 +74,7 @@ async function attempt(
 }
 
 /** Puts `signal` into errand `errandId` and saves what the rules decide. */
-async function signalErrand(
+export async function signalErrand(
   deps: IntakeDeps,
   userId: string,
   errandId: string,
