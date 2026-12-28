@@ -17,6 +17,7 @@ import { isHeavyMoment } from '../../speech/adaptive-ssml/heavy-moment.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { crisisDecidedOn, crisisVerdictPending } from '../safety/crisis-gate-signal.js';
 import { arrivalLine, departureLine, readConversation } from './handoff-brief.js';
+import { clearRolesOn } from './handoff-desk.js';
 
 const log = createLogger({ module: 'FamilyTable' });
 
@@ -133,7 +134,8 @@ export function familyArrival(
   const fond = call.pending === pair;
   call.pending = undefined;
   const back = familyLines(to).back[from];
-  if (!fond || !back || call.answered.has(pair)) return line;
+  // HANDOFF_CLEAR_ROLES: `from` has left the call, so a word back to them answers no one
+  if (!fond || !back || call.answered.has(pair) || clearRolesOn(env)) return line;
   call.answered.add(pair);
   return `${back} ${line}`;
 }
