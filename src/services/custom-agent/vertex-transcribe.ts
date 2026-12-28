@@ -20,6 +20,7 @@ import { chargeAudioBudget } from './transcribe-budget.js';
 import { flagOn, type Env } from '../../config/env-flag.js';
 import { minimalThinkingFor } from '../../config/thinking-defaults.js';
 import { createLogger } from '../../utils/safe-logger.js';
+import { createGenAIVertexClient, genaiVertexOn } from '../../config/genai-vertex-client.js';
 
 const log = createLogger({ module: 'vertex-transcribe' });
 
@@ -76,19 +77,23 @@ interface AudioClient {
 
 let client: Promise<AudioClient> | null = null;
 
+async function buildClient(): Promise<AudioClient> {
+  const project =
+    vertexProject() || process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT_ID || 'johnb-2025';
+  const options = vertexOptions(project, process.env.VERTEX_AI_LOCATION || undefined);
+  // GENAI_SDK_VERTEX: the same client on @google/genai (genai-vertex-client.ts)
+  if (genaiVertexOn()) return createGenAIVertexClient(project, options.location);
+  return import('@google-cloud/vertexai').then(
+    ({ VertexAI }) => new VertexAI(options) as unknown as AudioClient
+  );
+}
+
 async function getClient(): Promise<AudioClient> {
-  client ??= import('@google-cloud/vertexai')
-    .then(({ VertexAI }) => {
-      const project =
-        vertexProject() || process.env.GCLOUD_PROJECT || process.env.GCP_PROJECT_ID || 'johnb-2025';
-      const options = vertexOptions(project, process.env.VERTEX_AI_LOCATION || undefined);
-      return new VertexAI(options) as unknown as AudioClient;
-    })
-    .catch((error: unknown) => {
-      // Not cached, so the next journal can try again; the caller logs it.
-      client = null;
-      throw error;
-    });
+  client ??= buildClient().catch((error: unknown) => {
+    // Not cached, so the next journal can try again; the caller logs it.
+    client = null;
+    throw error;
+  });
   return client;
 }
 
