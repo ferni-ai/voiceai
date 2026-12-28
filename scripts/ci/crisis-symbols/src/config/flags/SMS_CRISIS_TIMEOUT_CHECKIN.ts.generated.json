@@ -1,0 +1,5 @@
+{
+  "exported": ["SMS_CRISIS_TIMEOUT_CHECKIN"],
+  "screened": ["SMS_CRISIS_TIMEOUT_CHECKIN"],
+  "previouslyScreened": ["SMS_CRISIS_TIMEOUT_CHECKIN"]
+}
