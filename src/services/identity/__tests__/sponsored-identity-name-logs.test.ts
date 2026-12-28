@@ -71,6 +71,7 @@ describe('sponsored identity: no display name in its logs (#4978)', () => {
     ['deleteSponsoredIdentity', async () => svc.deleteSponsoredIdentity(await friend(), SPONSOR)],
     ['recordCall', async () => svc.recordCall(await friend(), 12)],
     ['startPhoneVoiceEnrollment', async () => svc.startPhoneVoiceEnrollment(await friend())],
+    ['createSelfRegisteredIdentity', () => svc.createSelfRegisteredIdentity('+12025550155', NAME)],
     [
       'approveSelfRegisteredIdentity',
       async () => {
