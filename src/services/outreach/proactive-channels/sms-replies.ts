@@ -17,7 +17,7 @@
 
 import { createLogger } from '../../../utils/safe-logger.js';
 import { getFirebaseUserByPhone } from '../../identity/firebase-auth.js';
-import { getFirestoreDb } from '../../superhuman/firestore-utils.js';
+import { getFirestoreDb } from '../../superhuman/index.js';
 import { inboundKeyword } from '../../messaging/sms-keywords.js';
 import { frequencyOf } from './channel-policy.js';
 import { logId, LOG_COLLECTION, recentOutreach, type OutreachOutcome } from './outreach-log.js';

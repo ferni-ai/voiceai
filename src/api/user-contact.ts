@@ -18,7 +18,7 @@ import {
 } from '../services/outreach/outreach-consent.js';
 import type { DeliveryChannel } from '../services/outreach/unified-delivery.js';
 import { verifiedPhoneOf } from '../services/outreach/user-reach.js';
-import { getFirestoreDb } from '../services/superhuman/firestore-utils.js';
+import { getFirestoreDb } from '../services/superhuman/index.js';
 import type { UserProfile } from '../types/user-profile.js';
 import type { AuthContext } from './auth-middleware.js';
 

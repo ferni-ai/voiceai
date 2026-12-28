@@ -21,7 +21,7 @@
  */
 
 import { createLogger } from '../../utils/safe-logger.js';
-import { callCheckIns } from '../superhuman/commitment-follow-up.js';
+import { callCheckIns } from '../superhuman/index.js';
 import { spokenWhen } from './deferred-calls.js';
 
 const log = createLogger({ module: 'CallStatus' });
