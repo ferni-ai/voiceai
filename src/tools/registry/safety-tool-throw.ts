@@ -49,11 +49,11 @@ export function keepCrisisLineOnThrow(def: ToolDefinition): ToolDefinition {
         try {
           const result = await execute(args, opts);
           if (!isEmpty(result)) return result;
-          log.warn({ toolId: def.id }, 'Crisis tool returned nothing; giving the crisis line');
+          log.warn({ toolId: def.id }, 'Safety tool returned nothing; giving its fallback words');
         } catch (error) {
           log.error(
             { toolId: def.id, error: error instanceof Error ? error.message : String(error) },
-            'Crisis tool threw; giving the crisis line'
+            'Safety tool threw; giving its fallback words'
           );
         }
         return safetyFallback(getCrisisFallbackResponse());
