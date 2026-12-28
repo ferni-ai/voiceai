@@ -3,6 +3,9 @@
  * empty, gives the crisis line through the layers register() puts on every tool. Off, a throw
  * reaches the caller as on main. Fictional tools and arguments only.
  */
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const logger = vi.hoisted(() => ({ throwOnInfo: false }));
@@ -107,5 +110,25 @@ describe(FLAG, () => {
       })
     );
     await expect(run({})).rejects.toThrow('fictional weather outage');
+  });
+
+  it('on: through the SDK the model reads the 988 line, not an internal error', async () => {
+    vi.stubEnv(FLAG, 'on');
+    logger.throwOnInfo = true;
+    const output = await runOf(findSafeResources as ToolDefinition)(args);
+    type Out = { toolCallOutput?: { output: string; isError: boolean } };
+    const dist = dirname(createRequire(import.meta.url).resolve('@livekit/agents'));
+    const { createToolOutput } = (await import(
+      pathToFileURL(join(dist, 'voice', 'generation.js')).href
+    )) as { createToolOutput: (p: unknown) => Out };
+    const toolCall = {
+      type: 'function_call',
+      callId: 'call-1',
+      name: 'findSafeResources',
+      args: '{}',
+    };
+    const out = createToolOutput({ toolCall, output });
+    expect(out.toolCallOutput?.output).toMatch(/\b988\b/);
+    expect(out.toolCallOutput?.output).not.toMatch(/internal error/i);
   });
 });
