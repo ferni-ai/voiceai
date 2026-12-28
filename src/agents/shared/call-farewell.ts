@@ -39,7 +39,12 @@ import { isSessionClosing } from './session-closing-tracker.js';
 import { farewellRisk } from './farewell-risk.js';
 import { endMusicAtFarewell } from './music-at-goodbye.js';
 import { goodbyeWatchTally, type GoodbyeWatchTallyOptions } from './goodbye-watch-summary.js';
-import { callerAsksToHangUp, callerSaysGoodbye, ferniSaysGoodbye } from './goodbye-phrases.js';
+import {
+  callerAsksToHangUp,
+  callerSaysGoodbye,
+  ferniGoodbyeThenQuestion,
+  ferniSaysGoodbye,
+} from './goodbye-phrases.js';
 
 export {
   callerSaysGoodbye,
@@ -142,7 +147,8 @@ interface FarewellSession {
 const EV = voice.AgentSessionEventTypes;
 
 /**
- * Watches a call for the two goodbyes and, after them, ends it once
+ * Watches a call for the two goodbyes (with GOODBYE_WORDS_WIDE, Ferni's goodbye may end
+ * on a question once the caller has said theirs) and, after them, ends it once
  * IDLE_AFTER_GOODBYE_MS pass with neither side speaking. Returns the
  * cleanup (also run when the session closes).
  */
@@ -247,7 +253,7 @@ export function watchFarewell(
     cancel();
   };
   const onFerni = (text: string): void => {
-    ferniSaidBye = ferniSaysGoodbye(text);
+    ferniSaidBye = ferniSaysGoodbye(text) || (callerSaidBye && ferniGoodbyeThenQuestion(text));
     tally.sawFerniBye(ferniSaidBye);
     if (callerSaidBye && ferniSaidBye) {
       markFarewell(sessionId, 'goodbyes');
