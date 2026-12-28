@@ -17,7 +17,7 @@ import { peekMusicPlayer } from '../../audio/index.js';
 const log = createLogger({ module: 'music-at-goodbye' });
 
 /** The part of the call's music player this needs. */
-export interface GoodbyeMusicPlayer {
+interface GoodbyeMusicPlayer {
   getSessionId(): string | null;
   clearQueue(): number;
   isPlaying(): boolean;

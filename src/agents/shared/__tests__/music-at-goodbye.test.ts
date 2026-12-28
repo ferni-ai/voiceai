@@ -23,7 +23,9 @@ vi.mock('@livekit/agents', async (importOriginal) => {
 });
 
 import { clearFarewell, markFarewell } from '../call-farewell.js';
-import { endMusicAtFarewell, type GoodbyeMusicPlayer } from '../music-at-goodbye.js';
+import { endMusicAtFarewell, type MusicPlayerLookup } from '../music-at-goodbye.js';
+
+type GoodbyeMusicPlayer = NonNullable<ReturnType<MusicPlayerLookup>>;
 import { getMusicPlayer, resetMusicPlayer, type MusicTrack } from '../../../audio/music-player.js';
 
 const SESSION = 'call-music-goodbye';
