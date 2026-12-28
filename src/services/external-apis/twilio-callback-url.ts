@@ -8,8 +8,10 @@
  * (#2679). The origin therefore comes from our own configuration, never from
  * the request.
  *
- * @module services/outreach/webhooks/twilio-callback-url
+ * @module services/external-apis/twilio-callback-url
  */
+
+import { flagOn, type Env } from '../../config/env-flag.js';
 
 /** APP_URL's fallback: conversational calls and the numbers' webhooks use it. */
 const DEFAULT_APP_ORIGIN = 'https://app.ferni.ai';
@@ -38,4 +40,14 @@ export function twilioCallbackOrigins(): string[] {
 /** The URL to give Twilio for `path`: one the signature check accepts. */
 export function twilioCallbackUrl(path: string): string {
   return `${twilioCallbackOrigins()[0] ?? DEFAULT_APP_ORIGIN}${path}`;
+}
+
+/**
+ * SMS_DELIVERY_RECEIPTS=on: the StatusCallback every outbound text asks for, so a text a
+ * carrier drops (30007, 30034, ...) is recorded instead of counted as sent. Undefined when off.
+ */
+export function smsReceiptCallbackUrl(env: Env = process.env): string | undefined {
+  return flagOn('SMS_DELIVERY_RECEIPTS', env)
+    ? twilioCallbackUrl('/api/outreach/webhooks/twilio/sms-status')
+    : undefined;
 }

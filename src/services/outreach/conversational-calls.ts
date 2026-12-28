@@ -26,7 +26,7 @@ import { callHold } from './owner-call-quiet.js';
 import { deferredCallRequest, pausedCall } from './outreach-pause.js';
 import * as handoff from './pending-call-handoff.js';
 import { toTwilioSsml } from './twilio-ssml.js';
-import { twilioCallbackUrl } from './webhooks/twilio-callback-url.js';
+import { twilioCallbackUrl } from '../external-apis/twilio-callback-url.js';
 
 const log = createLogger({ module: 'ConversationalCalls' });
 

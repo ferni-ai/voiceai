@@ -27,6 +27,7 @@ import { answerCallMe, CALL_SCHEDULED, CALLING, NO_CALL } from '../sms-call-me.j
 import { smsMemberReply } from '../sms-reply/sms-reply.js';
 import type { InboundSmsResult } from './inbound-sms-result.js';
 import { findAccountByVerifiedPhone } from './sms-sender-account.js';
+import { recordSmsReceipt, smsDeliveryStatus } from './sms-receipts.js';
 
 const log = getLogger().child({ module: 'twilio-webhooks' });
 
@@ -230,20 +231,9 @@ export async function handleSMSStatusWebhook(
   // Update SMS delivery service
   handleSMSStatus(MessageSid, MessageStatus, ErrorCode, ErrorMessage);
 
+  await recordSmsReceipt(payload); // SMS_DELIVERY_RECEIPTS: stored, failures logged with the code
   // Update unified delivery tracker
-  let deliveryStatus: 'sent' | 'delivered' | 'failed' | 'bounced' = 'sent';
-  switch (MessageStatus) {
-    case 'delivered':
-    case 'read':
-      deliveryStatus = 'delivered';
-      break;
-    case 'failed':
-    case 'undelivered':
-      deliveryStatus = 'failed';
-      break;
-  }
-
-  updateDeliveryStatus(MessageSid, deliveryStatus, {
+  updateDeliveryStatus(MessageSid, smsDeliveryStatus(MessageStatus), {
     errorCode: ErrorCode,
     errorMessage: ErrorMessage,
   });
