@@ -19,7 +19,7 @@ export {
 
 export type { UnifiedActionGate } from './action-gate.js';
 
-export { gatedRepeatReminderCreate, type RepeatReminderInput } from './gated-reminder.js';
+export { gatedRepeatReminderCreate } from './gated-reminder.js';
 
 export { constantTimeEqualHex, type ConfirmationMethod } from './action-hash.js';
 

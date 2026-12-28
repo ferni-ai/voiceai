@@ -13,7 +13,7 @@ import type { ReminderDeliveryMethod } from '../scheduling/reminder-scheduler.js
 import type { Env } from '../../config/env-flag.js';
 import { bridgeConfirmedOutboundExecution } from './action-gate-bridge.js';
 
-export interface RepeatReminderInput {
+interface RepeatReminderInput {
   userId: string;
   message: string;
   scheduledFor: Date;
