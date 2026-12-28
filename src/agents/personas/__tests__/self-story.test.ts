@@ -61,6 +61,8 @@ const HIS_STORIES = [
   "One time we'd gone camping.",
   "One time I'd been working all night.",
   "Years ago I'd loved that diner.",
+  "Years ago I'd been sick for a month.",
+  "Last winter we'd been snowed in for days.",
 ];
 
 /** Lines that are not his stories with the flag on. */
@@ -121,6 +123,10 @@ const NOT_HIS = [
   "I've had a cold since last winter.",
   "I've been here for you since last winter.",
   "One time, I've been told, you sang.",
+  // "Since last winter" says how long, not when: not a story, in the past perfect or the past.
+  "I'd been worried about you since last winter.",
+  "I'd been here for you since last winter.",
+  'I was worried about you since last winter.',
 ];
 
 describe('with SELF_STORY_PAST_NARRATION on', () => {
@@ -160,7 +166,7 @@ const MAIN_SELF_STORY =
 describe("flag off is main's SELF_STORY", () => {
   it('reads every line above exactly as main did', () => {
     const PROBE_LINES = [...HIS_STORIES, ...NOT_HIS];
-    expect(PROBE_LINES).toHaveLength(99);
+    expect(PROBE_LINES).toHaveLength(104);
     for (const env of [{}, { SELF_STORY_PAST_NARRATION: 'off' }]) {
       const got = PROBE_LINES.map((line) => tellsOwnStory(line, env));
       expect(got).toEqual(PROBE_LINES.map((line) => MAIN_SELF_STORY.test(line)));

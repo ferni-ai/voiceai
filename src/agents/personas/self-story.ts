@@ -66,12 +66,15 @@ const PAST_NARRATION = new RegExp(
   'i'
 );
 
-/** A time marker: a story only when a clause of his has a first-person past subject. */
+/**
+ * A time marker: a story only when a clause of his has a first-person past subject. Not after
+ * "since": "since last winter" says how long, not when.
+ */
 const TIME_MARKER = new RegExp(
   [
-    `\\bone time\\b`,
-    `\\b(?:years|ages|decades) ago\\b`,
-    `\\b(?:last|this one|one) ${SEASON}\\b`,
+    `(?<!\\bsince )\\bone time\\b`,
+    `(?<!\\bsince )\\b(?:years|ages|decades) ago\\b`,
+    `(?<!\\bsince )\\b(?:last|this one|one) ${SEASON}\\b`,
   ].join('|'),
   'i'
 );
