@@ -91,4 +91,46 @@ describe('recordCheckInOutcome', () => {
     ).toBe('minor_care_hold');
     expect(writes.size).toBe(0);
   });
+
+  it('with COMMITMENT_FORECAST on, a recorded answer also scores the forecast', async () => {
+    const { db } = fakeDb();
+    const loadOutcomes = vi.fn(async () => []);
+    const saved: string[] = [];
+    let last: unknown = null;
+    const store = {
+      getById: async () => last,
+      listByUser: async () => [],
+      listByEvidenceClaim: async () => [],
+      runTransaction: async <T>(fn: (tx: never) => Promise<T>) =>
+        fn({
+          isAccountErased: async () => false,
+          getById: async () => last,
+          listByEvidenceClaim: async () => [],
+          save: (_uid: string, p: { status: string }) => {
+            last = p;
+            saved.push(p.status);
+          },
+        } as never),
+    } as never;
+    const env = { ...ON, COMMITMENT_FORECAST: 'on', ONTOLOGY_CORE: 'on' };
+    const res = await recordCheckInOutcome(input({ outcome: 'kept' }), {
+      db,
+      env,
+      readState: async () => consented,
+      forecast: { store, loadOutcomes },
+    });
+    expect(res).toBe('recorded');
+    expect(loadOutcomes).toHaveBeenCalledWith('u1');
+    expect(saved).toEqual(['active', 'confirmed']);
+
+    loadOutcomes.mockClear();
+    const unconsented = { ...consented, consented: false };
+    await recordCheckInOutcome(input(), {
+      db,
+      env,
+      readState: async () => unconsented,
+      forecast: { store, loadOutcomes },
+    });
+    expect(loadOutcomes).not.toHaveBeenCalled();
+  });
 });
