@@ -1,7 +1,7 @@
 /**
  * The one pondered thing a call may open on (pondering-reader.ts picks it),
  * held back when opening on it would be wrong:
- * - a crisis-level signal in the last CRISIS_QUIET_DAYS (crisis-signals.ts):
+ * - a crisis lately, or a history that can't be read (safety/recent-crisis.ts):
  *   that call opens plainly;
  * - a topic they asked Ferni to forget since the pass ran.
  *
@@ -13,24 +13,10 @@ import type { Firestore } from 'firebase-admin/firestore';
 import { forgottenTopicsOrNull, isForgotten } from '../../memory/index.js';
 import { isPonderingOn, type PonderFollowUp, type PonderNote } from './pondering.js';
 import { readPonderingForGreeting } from './pondering-reader.js';
-import {
-  CRISIS_QUIET_DAYS,
-  hadCrisisWithin,
-} from '../../services/human-transfer/crisis-signals.js';
+import { CRISIS_QUIET_DAYS } from '../../services/human-transfer/crisis-signals.js';
+import { holdsContentBack, readRecentCrisis } from '../../services/safety/index.js';
 
 export { CRISIS_QUIET_DAYS };
-
-/**
- * True when the caller had a crisis-level signal in the last CRISIS_QUIET_DAYS,
- * by the shared rule in crisis-signals.ts (true when unreadable).
- */
-export async function hadRecentCrisis(
-  db: Firestore,
-  userId: string,
-  now: Date = new Date()
-): Promise<boolean> {
-  return hadCrisisWithin(db, userId, CRISIS_QUIET_DAYS, now);
-}
 
 export interface OpenerAsk {
   text: string;
@@ -46,12 +32,12 @@ export async function ponderingForOpener(
   if (!isPonderingOn(opts.env ?? process.env)) return undefined;
   const [picked, crisis, forgotten] = await Promise.all([
     readPonderingForGreeting(db, userId, opts),
-    hadRecentCrisis(db, userId, opts.now),
+    readRecentCrisis(db, userId, { mode: 'holdsContent', now: opts.now }),
     forgottenTopicsOrNull(userId), // memory_state/forgotten, shared at call start
   ]);
   const item = picked.followUp ?? picked.note;
   // Topics that can't be read hold the opener back, as a forgotten one would.
-  if (!item || crisis || !forgotten || isForgotten(item.text, forgotten)) {
+  if (!item || holdsContentBack(crisis) || !forgotten || isForgotten(item.text, forgotten)) {
     return undefined;
   }
   return { text: item.text, item };
