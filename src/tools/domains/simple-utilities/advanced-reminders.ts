@@ -573,7 +573,7 @@ async function markFirstRepeat(
   try {
     const { getFirestoreStore } = await import('../../../memory/firestore-store.js');
     const db = await getFirestoreStore().getDatabase();
-    await repeats.tagOccurrence(db, userId, reminderId, ruleId, at);
+    await repeats.tagOccurrence(db, cleanForFirestore, userId, reminderId, ruleId, at);
     return true;
   } catch (error) {
     log.warn({ error: String(error), userId }, 'Could not mark a repeating reminder');
@@ -585,7 +585,12 @@ async function markFirstRepeat(
 async function stopRepeats(userId: string, ruleId: string): Promise<void> {
   try {
     const { getFirestoreStore } = await import('../../../memory/firestore-store.js');
-    await repeats.cancelPendingRepeats(await getFirestoreStore().getDatabase(), userId, ruleId);
+    await repeats.cancelPendingRepeats(
+      await getFirestoreStore().getDatabase(),
+      cleanForFirestore,
+      userId,
+      ruleId
+    );
   } catch (error) {
     log.warn({ error: String(error), userId }, "Could not cancel a repeating reminder's next one");
   }

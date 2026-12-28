@@ -43,7 +43,7 @@ describe('recurringReminder with REMINDER_REPEATS', () => {
   it("on: marks the first reminder as the rule's and says it repeats every Monday", async () => {
     const reply = await everyMonday();
     expect(tagged).toHaveLength(1);
-    expect(tagged[0]?.slice(1, 3)).toEqual(['u-1', 'rem-1']);
+    expect(tagged[0]?.slice(2, 4)).toEqual(['u-1', 'rem-1']);
     expect(reply).toContain('every Monday');
     expect(reply).not.toMatch(/does not repeat|aren't supported/);
   });

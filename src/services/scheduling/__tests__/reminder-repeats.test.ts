@@ -9,7 +9,10 @@ import { fakeFirestore, type Row } from './fake-firestore.js';
 
 let rows: Row[] = [];
 let db = fakeFirestore(rows);
-vi.mock('../../superhuman/firestore-utils.js', () => ({ getFirestoreDb: () => db }));
+vi.mock('../../superhuman/firestore-utils.js', () => ({
+  getFirestoreDb: () => db,
+  cleanForFirestore: <T>(data: T): T => data,
+}));
 vi.mock('../../outreach/unified-delivery.js', () => ({
   getChannelStatus: vi.fn(async () => ({
     sms: { available: true },
@@ -31,6 +34,7 @@ vi.mock('../../superhuman/semantic-intelligence/promise-keeper.js', () => ({
 
 const { deliverDueReminders } = await import('../reminder-delivery-job.js');
 const { tagOccurrence, cancelPendingRepeats } = await import('../reminder-repeats.js');
+const clean = <T>(data: T): T => data;
 
 const UID = 'uid-repeat';
 const ZONE = 'America/New_York';
@@ -61,7 +65,7 @@ beforeEach(async () => {
   deliver.mockClear();
   process.env.REMINDER_REPEATS = 'on';
   seed();
-  await tagOccurrence(db as never, UID, 'rem-1', 'rule-1', MON_9);
+  await tagOccurrence(db as never, clean, UID, 'rem-1', 'rule-1', MON_9);
 });
 afterEach(() => {
   delete process.env.REMINDER_REPEATS;
@@ -95,15 +99,15 @@ describe('REMINDER_REPEATS=on', () => {
     const { scheduleNextRepeat } = await import('../reminder-repeats.js');
     const settled = { owner: UID, reminderId: 'rem-1', data: { recurringId: 'rule-1', scheduledFor: new Date(MON_9).toISOString(), deliveryMethod: 'call', deliveryAddress: '+15555550123' } }; // prettier-ignore
     const now = new Date(MON_9 + 60_000);
-    expect(await scheduleNextRepeat(db as never, settled, now)).toBe('scheduled');
-    expect(await scheduleNextRepeat(db as never, settled, now)).toBe('already');
+    expect(await scheduleNextRepeat(db as never, clean, settled, now)).toBe('scheduled');
+    expect(await scheduleNextRepeat(db as never, clean, settled, now)).toBe('already');
     expect(pendingReminders().filter((r) => r.id !== 'rem-1')).toHaveLength(1);
   });
 
   it('a cancelled rule stops the chain, and its scheduled next one is cancelled', async () => {
     await deliverDueReminders({ now: new Date(MON_9 + 60_000) });
     rows.find((r) => r.id === 'rule-1')!.data.active = false;
-    expect(await cancelPendingRepeats(db as never, UID, 'rule-1')).toBe(1);
+    expect(await cancelPendingRepeats(db as never, clean, UID, 'rule-1')).toBe(1);
     expect(pendingReminders()).toHaveLength(0);
   });
 

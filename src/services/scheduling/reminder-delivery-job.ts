@@ -34,7 +34,7 @@
 import { flagOn } from '../../config/env-flag.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import { firestoreIdentity, ownerRefusedByGuard } from '../../utils/synthetic-write-guard.js';
-import { getFirestoreDb } from '../superhuman/firestore-utils.js';
+import { cleanForFirestore, getFirestoreDb } from '../superhuman/firestore-utils.js';
 import { getChannelStatus, type ChannelStatus } from '../outreach/unified-delivery.js';
 import type { PromiseSweepResult } from '../superhuman/semantic-intelligence/promise-keeper.js';
 import { isReminderSmsDefaultOn } from '../../config/reminder-sms-flag.js';
@@ -191,7 +191,7 @@ async function repeatAfter(
   now: Date
 ): Promise<void> {
   try {
-    await scheduleNextRepeat(db, settled, now);
+    await scheduleNextRepeat(db, cleanForFirestore, settled, now);
   } catch (error) {
     log.error(
       { error: String(error), reminderId: settled.reminderId },
