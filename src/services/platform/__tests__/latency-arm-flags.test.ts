@@ -10,7 +10,7 @@ vi.mock('../../../utils/safe-logger.js', () => ({
 }));
 
 import { applyCallerFlags, forgetAgentValues } from '../cohort-flags.js';
-import { forgetLatencyArms, latencyArmFor, treatmentFlags } from '../latency-arm.js';
+import { forgetLatencyArms, latencyArmFor } from '../latency-arm.js';
 
 afterEach(() => {
   warn.mockClear();
@@ -63,11 +63,13 @@ describe('LATENCY_ARM_FLAGS', () => {
     expect(latencyArmFor('session-RM_n-1')).toBeNull();
   });
 
-  it('parses space-separated words, tabs and newlines too', () => {
-    expect(treatmentFlags({ LATENCY_ARM_FLAGS: ' A=on\tB=defer\nC=off ' })).toEqual({
-      A: 'on',
-      B: 'defer',
-      C: 'off',
-    });
+  it('parses space-separated words, tabs and newlines too', async () => {
+    const env: NodeJS.ProcessEnv = {
+      LATENCY_ARM_PERCENT: '100',
+      LATENCY_ARM_FLAGS: ' CANDOR=on\tPREEMPT_STABLE_CONTEXT=defer\n',
+    };
+    const applied = await applyCallerFlags(undefined, { env, sessionId: 'session-RM_w-1' });
+    expect(applied.sort()).toEqual(['CANDOR', 'PREEMPT_STABLE_CONTEXT']);
+    expect(env).toMatchObject({ PREEMPT_STABLE_CONTEXT: 'defer', CANDOR: 'on' });
   });
 });

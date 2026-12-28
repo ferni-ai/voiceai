@@ -27,7 +27,7 @@ import { createLogger } from '../../utils/safe-logger.js';
 const log = createLogger({ module: 'latency-arm' });
 
 /** The treatment with LATENCY_ARM_FLAGS unset (docs: latency first-token plan, #1). */
-export const DEFAULT_TREATMENT: Readonly<Record<string, string>> = {
+const DEFAULT_TREATMENT: Readonly<Record<string, string>> = {
   PREEMPT_STABLE_CONTEXT: 'on',
 };
 
@@ -41,7 +41,7 @@ const warned = new Set<string>();
  * The treatment's flags: LATENCY_ARM_FLAGS parsed and checked, or DEFAULT_TREATMENT when it is
  * unset, blank, off or default. A word that is malformed or fails `accepts` is left out (logged once).
  */
-export function treatmentFlags(
+function treatmentFlags(
   env: Record<string, string | undefined> = process.env,
   accepts: ArmFlagCheck = () => true
 ): Record<string, string> {
