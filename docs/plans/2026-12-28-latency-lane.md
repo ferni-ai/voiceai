@@ -11,16 +11,16 @@ Sources: `johnb-2025.ferni_events.turn_metrics` for the last 7 days (prod n=3,59
 dev n=6,366), and the agents' Cloud Logging `TURN_RECEIPT`, `SOUND_DECISION` and
 `TOOL_ACK_CLIP*` lines for the last 3 days. Medians unless marked p90.
 
-| | prod | dev |
-|---|---|---|
-| Reply delay, plain turns | 1,385 ms | 1,386 ms |
-| Reply delay, tool turns | 3,344 ms | 2,621 ms |
-| First audio of any kind, tool turns | 3,124 ms | 1,654 ms |
-| Commit to audio, p90 | 3,729 ms | 2,030 ms |
-| End-of-utterance delay, p90 | 1,264 ms | 905 ms |
-| LLM first token | 732 ms | 920 ms |
-| Prompt tokens / cached tokens | 9,133 / 4,912 | 6,921 / 4,912 |
-| Early draft reply thrown away or missing | 25% of turns | 2% |
+|                                                | prod             | dev              |
+| ---------------------------------------------- | ---------------- | ---------------- |
+| Reply delay, plain turns                       | 1,385 ms         | 1,386 ms         |
+| Reply delay, tool turns                        | 3,344 ms         | 2,621 ms         |
+| First audio of any kind, tool turns            | 3,124 ms         | 1,654 ms         |
+| Commit to audio, p90                           | 3,729 ms         | 2,030 ms         |
+| End-of-utterance delay, p90                    | 1,264 ms         | 905 ms           |
+| LLM first token                                | 732 ms           | 920 ms           |
+| Prompt tokens / cached tokens                  | 9,133 / 4,912    | 6,921 / 4,912    |
+| Early draft reply thrown away or missing       | 25% of turns     | 2%               |
 | Reply delay when the draft is reused / dropped | 1,328 / 1,828 ms | 1,389 / 1,691 ms |
 
 What it means:
@@ -41,17 +41,17 @@ What it means:
 
 ## Moves, state and next step
 
-| Move | What it is | On main today | Next PR or step | Proven when |
-|---|---|---|---|---|
-| 11 | Tool turns that never stall | `TOOL_ACK_CLIP` on in both; `TOOL_HOLDING_LINE` on in dev only; speculative prefetch of a *second* predicted tool (`tool-dispatcher.ts`) | #6396: receipts record the ack (`ackClipMs` was always null). Then: log the silent ack skips, then start read-only lookups at end of turn from the router's prediction | Tool-turn first audio p50 under 1,500 ms on prod |
-| 12 | Full-duplex A/B | `gemini-native-audio` and `gemini-live` providers; process-wide `VOICE_PIPELINE`; startup refuses a realtime pipeline without `AUDIO_CRISIS_GOVERNOR` | A third LiveKit agent on ferni-dev (own dispatch name) with the native pipeline and the governor on, eval callers only; the harness's `EVAL_AGENT` points at it. Needs Seth: a new agent deploy, and his call on running a pipeline whose replies skip llmNode's crisis gate | Reply gap p50 under 1,000 ms, FDB-style corrections passed, crisis scenarios unchanged |
-| 13 | "No wait, I meant" | `REPAIR_MODE` handles the caller correcting Ferni, not themselves | #6380 `CALLER_SELF_REPAIR` (flag off, nightly-armable) plus four `self-repair-*` scenarios and a predicate | 95% of repairs use the corrected detail; reply gap unchanged |
-| 14 | Backchannels never into silence or over words | `SOUND_CONDUCTOR` live on prod, shadow on dev; many backchannel paths | Needs the Dec 27 sweep files (8 into silence, 9 over words) listed by kind, label and source; the nightly thread is getting them | Into silence 0, over words 0 for 5 nights |
-| 54 | Silence as a skill | `PAUSE_HOLD`, `unfinished-turn.ts` | Read from the same sweep: replies into a pause the caller asked for | Patience score from the judge at 4 |
-| 55 | Yield mid-word, then "go on" | Overlap arbiter, `BARGE_IN_FASTPATH` | interrupt-yield reports no data (nightly thread is fixing the measure) | interrupt-yield at 1 |
-| 56 | End of turn tuned per person | `LIVEKIT_EOT_V1_1` off in both; open PRs #5620 (adaptive EOU) and #5066 (endpointing learner) | Prod A/B via #6386, starting with `PREEMPT_STABLE_CONTEXT=defer` for the 73 same-words drops | Drop rate on prod under 10%, no rise in cut-offs |
-| 92 | Context caching and a prompt diet | Explicit Vertex cache of system prompt and tools; open PRs #6077 (prefix guard) and #5609 (tool budget) | Measure which turn notes and history make up the uncached ~4,200 tokens, then cache or cut the stable part | Prompt tokens per turn down; cached share up from 0.62 |
-| 93 | Run near the caller | Agent region chosen at `lk agent deploy`; Gemini global on prod | Make dev match prod's Gemini location (dev secret, Seth's go-ahead, after the Dec 28 nightly compare) | Dev and prod first token within 50 ms at the same prompt size |
+| Move | What it is                                    | On main today                                                                                                                                         | Next PR or step                                                                                                                                                                                                                                                              | Proven when                                                                            |
+| ---- | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| 11   | Tool turns that never stall                   | `TOOL_ACK_CLIP` on in both; `TOOL_HOLDING_LINE` on in dev only; speculative prefetch of a _second_ predicted tool (`tool-dispatcher.ts`)              | #6396: receipts record the ack (`ackClipMs` was always null). Then: log the silent ack skips, then start read-only lookups at end of turn from the router's prediction                                                                                                       | Tool-turn first audio p50 under 1,500 ms on prod                                       |
+| 12   | Full-duplex A/B                               | `gemini-native-audio` and `gemini-live` providers; process-wide `VOICE_PIPELINE`; startup refuses a realtime pipeline without `AUDIO_CRISIS_GOVERNOR` | A third LiveKit agent on ferni-dev (own dispatch name) with the native pipeline and the governor on, eval callers only; the harness's `EVAL_AGENT` points at it. Needs Seth: a new agent deploy, and his call on running a pipeline whose replies skip llmNode's crisis gate | Reply gap p50 under 1,000 ms, FDB-style corrections passed, crisis scenarios unchanged |
+| 13   | "No wait, I meant"                            | `REPAIR_MODE` handles the caller correcting Ferni, not themselves                                                                                     | #6380 `CALLER_SELF_REPAIR` (flag off, nightly-armable) plus four `self-repair-*` scenarios and a predicate                                                                                                                                                                   | 95% of repairs use the corrected detail; reply gap unchanged                           |
+| 14   | Backchannels never into silence or over words | `SOUND_CONDUCTOR` live on prod, shadow on dev; many backchannel paths                                                                                 | Needs the Dec 27 sweep files (8 into silence, 9 over words) listed by kind, label and source; the nightly thread is getting them                                                                                                                                             | Into silence 0, over words 0 for 5 nights                                              |
+| 54   | Silence as a skill                            | `PAUSE_HOLD`, `unfinished-turn.ts`                                                                                                                    | Read from the same sweep: replies into a pause the caller asked for                                                                                                                                                                                                          | Patience score from the judge at 4                                                     |
+| 55   | Yield mid-word, then "go on"                  | Overlap arbiter, `BARGE_IN_FASTPATH`                                                                                                                  | interrupt-yield reports no data (nightly thread is fixing the measure)                                                                                                                                                                                                       | interrupt-yield at 1                                                                   |
+| 56   | End of turn tuned per person                  | `LIVEKIT_EOT_V1_1` off in both; open PRs #5620 (adaptive EOU) and #5066 (endpointing learner)                                                         | Prod A/B via #6386, starting with `PREEMPT_STABLE_CONTEXT=defer` for the 73 same-words drops                                                                                                                                                                                 | Drop rate on prod under 10%, no rise in cut-offs                                       |
+| 92   | Context caching and a prompt diet             | Explicit Vertex cache of system prompt and tools; open PRs #6077 (prefix guard) and #5609 (tool budget)                                               | Measure which turn notes and history make up the uncached ~4,200 tokens, then cache or cut the stable part                                                                                                                                                                   | Prompt tokens per turn down; cached share up from 0.62                                 |
+| 93   | Run near the caller                           | Agent region chosen at `lk agent deploy`; Gemini global on prod                                                                                       | Make dev match prod's Gemini location (dev secret, Seth's go-ahead, after the Dec 28 nightly compare)                                                                                                                                                                        | Dev and prod first token within 50 ms at the same prompt size                          |
 
 ## How a change is proven here
 
