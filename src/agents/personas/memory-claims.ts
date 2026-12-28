@@ -193,6 +193,10 @@ function inRecord(specific: string, record: Set<string>): boolean {
   return record.has(String(n)) || record.has(NUMBER_WORDS[n]);
 }
 
+/** True when a sentence names one of these specifics: words built on a claim that was cut. */
+export const namesAnyOf = (sentence: string, specifics: readonly string[]): boolean =>
+  specifics.some((specific) => inRecord(specific, new Set(words(sentence))));
+
 /** True when the caller asked Ferni to recall something of their own life. */
 export function asksToRecall(callerWords: string): boolean {
   const asks = plain(callerWords).match(/[^.?!]*\?/g) ?? [];

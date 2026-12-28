@@ -214,7 +214,7 @@ export async function withActionClaimCheck<T>(
   const facts = withHouseFactsGuard(withPauseReplyCap(reply, chatCtx, env), chatCtx, env, who);
   const checked = await checkActionClaims(facts, chatCtx, tools, env, asked, firstWords);
   const voiced = withCallerVoiceGuard(checked, env, who.personaId ?? 'ferni');
-  return withMemoryClaimGuard(voiced, chatCtx, env, who.personaId ?? 'ferni');
+  return withMemoryClaimGuard(voiced, chatCtx, env, who.personaId ?? 'ferni', sessionIdIn(caller));
 }
 
 /** The claim check alone; withActionClaimCheck runs the house facts guard before it, the caller voice and memory claim guards after. */

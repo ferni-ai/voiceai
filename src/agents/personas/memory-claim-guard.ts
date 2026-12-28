@@ -7,7 +7,12 @@
  * notes and instructions, tool results. His own earlier replies don't count. A
  * claim that can't be found becomes a question or an honest "you haven't told me
  * that yet", and the reply's words end there, so nothing built on the invented memory
- * follows it. A tool call later in the reply still runs (a look-up may ground it). Move 2 of the Dec 28 frontier list; nightly invented-memory gate (#4580).
+ * follows it. On a call with crisis risk (crisis-call-risk.ts; every crisis-guided
+ * request is built after its risk is noted) the reply goes on instead, so the 988 line
+ * after an invented memory still goes out (verifier review, Dec 28): only a later
+ * sentence naming what the cut claim named, or a second ungrounded claim, is dropped.
+ * A tool call later in the reply still runs (a look-up may ground it). Move 2 of the Dec 28 frontier list; nightly
+ * invented-memory gate (#4580).
  *
  * Modes, from MEMORY_SPEECH_GROUNDED:
  * - off (default): nothing.
@@ -23,6 +28,7 @@
 import { ReadableStream } from 'node:stream/web';
 
 import { flagModeOf, type Env } from '../../config/env-flag.js';
+import { crisisRiskThisCall } from '../../services/safety/index.js';
 import { createLogger } from '../../utils/safe-logger.js';
 import {
   asksToRecall,
@@ -31,6 +37,7 @@ import {
   honestMemoryLine,
   lastAskOf,
   memoryClaimOf,
+  namesAnyOf,
   type Grounding,
 } from './memory-claims.js';
 import { contentOf, hasToolCall, type ReplyChunk as Chunk } from './reply-chunks.js';
@@ -56,7 +63,7 @@ function sentenceEnd(text: string): number {
 }
 
 interface Judge {
-  /** What goes out for this sentence (on mode), and whether the reply ends here. */
+  /** What goes out for this sentence (on mode): itself, the honest line, or nothing. */
   judge: (sentence: string) => { text: string; cut: boolean };
 }
 
@@ -65,11 +72,13 @@ function judgeFor(chatCtx: { items: readonly unknown[] }, hold: boolean, persona
   const selfAsk = asksToRecall(lastAskOf(chatCtx));
   let grounding: Grounding | undefined; // read once, on the first sentence that makes a claim
   let last = ''; // the last sentence out, so the honest line is spaced from it
+  let cut: readonly string[] | undefined; // what a claim already cut in this reply named
   return {
     judge(sentence) {
       const claim = memoryClaimOf(sentence, selfAsk);
       const bad =
         claim && !claimGrounded(claim, (grounding ??= groundingOf(chatCtx))) ? claim : undefined;
+      if (cut && (bad || namesAnyOf(sentence, cut))) return { text: '', cut: false }; // built on it
       if (!bad) {
         last = sentence;
         return { text: hold ? sentence : '', cut: false };
@@ -80,9 +89,12 @@ function judgeFor(chatCtx: { items: readonly unknown[] }, hold: boolean, persona
         return { text: '', cut: false };
       }
       log.warn(fields, 'MEMORY_CLAIM_CUT');
+      cut = bad.specifics;
       const lead = sentence.match(/^\s*/)?.[0] ?? '';
+      const trail = sentence.match(/\s*$/)?.[0] ?? '';
       const gap = lead || !last || /\s$/.test(last) ? '' : ' ';
-      return { text: `${gap}${lead}${honestMemoryLine(bad)}`, cut: true };
+      last = `${honestMemoryLine(bad)}${trail}`;
+      return { text: `${gap}${lead}${last}`, cut: true };
     },
   };
 }
@@ -101,13 +113,15 @@ function takeSentences(text: string): { sentences: string[]; rest: string } {
 /**
  * The model's reply, checked a sentence at a time for a memory the record doesn't
  * hold. In `on` mode such a sentence is replaced by an honest line and the reply
- * ends; in `shadow` mode it is only logged and the model's chunks go out untouched.
+ * ends (on a call with crisis risk it goes on without what was built on it); in `shadow` mode it is only logged and the model's chunks go out untouched.
  */
 export async function withMemoryClaimGuard<T>(
   reply: Promise<T> | T,
   chatCtx: { items: readonly unknown[] },
   env: Env = process.env,
-  persona = 'ferni'
+  persona = 'ferni',
+  /** The call's session: on a call with crisis risk a cut never ends the reply. */
+  sessionId?: string
 ): Promise<T> {
   const stream = await reply;
   const mode = memoryClaimGuardMode(env);
@@ -121,12 +135,12 @@ export async function withMemoryClaimGuard<T>(
   const guarded = new ReadableStream<Chunk>({
     async start(controller) {
       let pending = '';
-      /** Sends what the sentences leave out; true when the reply ends here. */
+      /** Sends what the sentences leave out; true when the reply's words end here. */
       const send = (sentences: string[]): boolean => {
         for (const sentence of sentences) {
           const { text, cut } = judge(sentence);
           if (text) controller.enqueue(out(text));
-          if (cut) return true;
+          if (cut && !(sessionId && crisisRiskThisCall(sessionId))) return true;
         }
         return false;
       };
