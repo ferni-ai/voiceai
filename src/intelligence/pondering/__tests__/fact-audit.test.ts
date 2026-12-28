@@ -7,13 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { SaidStore } from '../../../memory/index.js';
 
-import {
-  auditCallerFacts,
-  auditFacts,
-  callFor,
-  type AuditCall,
-  type AuditFact,
-} from '../fact-audit.js';
+import { auditCallerFacts, auditFacts, type AuditCall, type AuditFact } from '../fact-audit.js';
 
 const c = (text: string) => ({ speaker: 'caller' as const, text });
 const p = (text: string) => ({ speaker: 'persona' as const, text });
@@ -37,12 +31,14 @@ const friday: AuditCall = {
 const fact = (id: string, entityName: string, key: string, value: string, extractedAt: string) =>
   ({ id, entityName, key, value, extractedAt }) satisfies AuditFact;
 
-describe('callFor', () => {
-  it('picks the latest call that started before the fact, within six hours', () => {
-    expect(callFor([monday, friday], '2026-12-21T18:20:00.000Z')?.id).toBe('call-mon');
-    expect(callFor([monday, friday], '2026-12-25T19:00:00.000Z')?.id).toBe('call-fri');
-    expect(callFor([monday, friday], '2026-12-22T09:00:00.000Z')).toBeUndefined();
-    expect(callFor([monday, friday], '2026-12-21T17:00:00.000Z')).toBeUndefined();
+describe('matching a fact to its call', () => {
+  it('takes the latest call that started before the fact, within six hours', () => {
+    const at = (extractedAt: string) =>
+      auditFacts([fact('f1', 'User', 'diet', 'vegetarian', extractedAt)], [monday, friday]);
+    expect(at('2026-12-21T18:20:00.000Z')).toEqual({ checked: 1, guessed: ['f1'], noCall: 0 });
+    expect(at('2026-12-25T19:00:00.000Z')).toEqual({ checked: 1, guessed: [], noCall: 0 });
+    expect(at('2026-12-22T09:00:00.000Z').noCall).toBe(1);
+    expect(at('2026-12-21T17:00:00.000Z').noCall).toBe(1);
   });
 });
 

@@ -55,7 +55,7 @@ export interface FactAuditCounts {
 }
 
 /** The call a fact was saved during: the latest one that started before it, within the window. */
-export function callFor(calls: readonly AuditCall[], savedAt: string): AuditCall | undefined {
+function callFor(calls: readonly AuditCall[], savedAt: string): AuditCall | undefined {
   const t = Date.parse(savedAt);
   if (Number.isNaN(t)) return undefined;
   let best: AuditCall | undefined;
