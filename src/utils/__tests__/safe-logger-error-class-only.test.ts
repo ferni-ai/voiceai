@@ -169,6 +169,60 @@ describe('the real safe logger, an Error logged first: log.error(err, msg)', () 
   });
 });
 
+describe('the real safe logger, a first argument that is not plain bindings', () => {
+  // pino spreads an array first argument into the line as "0", "1", ...: an Error inside one
+  // would bring its own fields along unless the class-only transform reaches it
+  const make = () => Object.assign(new TypeError('store refused'), { wanted: SAID });
+  function logFirst(first: () => unknown): string[] {
+    const all = capture();
+    const child = createLogger({ module: 'class-only-test' }).child({ op: 'lookup' });
+    for (const log of [createLogger({ module: 'class-only-test' }), child, getLogger()]) {
+      log.error(first(), 'lookup failed');
+    }
+    return all()
+      .split('\n')
+      .filter((l) => l.includes('lookup failed'));
+  }
+
+  it.each([['off'], ['on']])('null first, flag %s: the line is written with its msg', (flag) => {
+    if (flag === 'on') classOnly();
+    const lines = logFirst(() => null);
+    expect(lines).toHaveLength(3);
+    for (const line of lines) expect(JSON.parse(line)).toMatchObject({ msg: 'lookup failed' });
+  });
+
+  it.each([['off'], ['on']])('an array of numbers, flag %s: keys "0" and "1" stay', (flag) => {
+    if (flag === 'on') classOnly();
+    const lines = logFirst(() => [7, 9]);
+    expect(lines).toHaveLength(3);
+    for (const line of lines) {
+      expect(JSON.parse(line)).toMatchObject({ 0: 7, 1: 9, msg: 'lookup failed' });
+    }
+  });
+
+  it('flag on, [error] first: only the class-only shape; no own field, name or message', () => {
+    classOnly();
+    const lines = logFirst(() => [make()]);
+    expect(lines).toHaveLength(3);
+    for (const line of lines) {
+      const field = (JSON.parse(line) as Record<string, Record<string, unknown>>)['0'];
+      expect(field).toMatchObject({ name: 'TypeError', msgLen: 'store refused'.length });
+      expect(field).not.toHaveProperty('wanted');
+      expect(line).not.toMatch(NAME);
+      expect(line).not.toContain('store refused');
+    }
+  });
+
+  it("flag off, [error] first: the line is main's, its own field as pino writes it", () => {
+    const lines = logFirst(() => [make()]);
+    expect(lines).toHaveLength(3);
+    for (const line of lines) {
+      expect(line).toContain(`"0":{"wanted":"${SAID}"}`);
+      expect(line).not.toContain('store refused');
+    }
+  });
+});
+
 describe('what a class-only error field keeps', () => {
   beforeEach(classOnly);
   const redactErrorField = (value: unknown) => redactErrorValue(value);

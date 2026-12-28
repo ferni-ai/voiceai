@@ -56,10 +56,13 @@ function errorTextAllowed(env: Env = process.env): boolean {
 /**
  * What a log call's first argument binds. log.error(err, 'msg') hands the safe logger an Error as
  * its bindings, which processBindings spreads, own fields and all, past the err/error redaction.
- * While errors are class only it binds { err } instead; otherwise it is unchanged.
+ * While errors are class only it binds { err } instead, and an array binds its indexed fields,
+ * so each element reaches processBindings too; otherwise it is unchanged.
  */
 export function asLogBindings(first: unknown): unknown {
-  return first instanceof Error && !errorTextAllowed() ? { err: first } : first;
+  if (errorTextAllowed()) return first;
+  if (first instanceof Error) return { err: first };
+  return Array.isArray(first) ? { ...first } : first;
 }
 
 /** An error's class and cut message: never the input it choked on. */
