@@ -32,6 +32,8 @@ import {
   HELP_COMING,
   OFFER_OR_NOT,
 } from './emergency-claim.js';
+import { needsDial } from './call-claim-truth.js';
+import { callUnderWay } from './call-under-way.js';
 import { outputText } from './tool-output-text.js';
 
 export type ActionKind = 'call' | 'send' | 'ride' | 'schedule' | 'reminder' | 'save';
@@ -65,6 +67,8 @@ const DIALED = `(?:${WHO}|${NUMBER})`;
 /** The whole sentence is only the action, its target and "now": "Calling her now.", "Okay, dialing." */
 const BARE = (verbs: string, now = NOW): RegExp =>
   new RegExp(`${LEAD}${verbs}(?: ${DIALED})?(?: ${now})${TAIL}`);
+
+const CALL_UNDER_WAY = callUnderWay({ LEAD, DOING, DIALED, NOW, TAIL }); // CALL_CLAIM_NEEDS_DIAL
 
 const VEHICLE = '(?:uber|lyft|cab|taxi|ride|car)\\b(?! keys?\\b)';
 
@@ -272,6 +276,7 @@ export function actionClaimBareWillEnabled(env: Env = process.env): boolean {
 export function claimedAction(sentence: string, env: Env = process.env): ActionKind | null {
   const text = normalize(sentence);
   const bareWill = actionClaimBareWillEnabled(env);
+  const dial = needsDial(env);
   if (FIGURATIVE.test(text)) return null;
   if (emergencyClaim(sentence) === 'called') return 'call';
   const whole = text.replace(/[—–]/g, ',');
@@ -297,6 +302,7 @@ export function claimedAction(sentence: string, env: Env = process.env): ActionK
     const kind = ACTION_KINDS.find((k) => CLAIMS[k].some(reports));
     if (kind) return kind;
     if (bareWill && reports(BARE_WILL_CALL)) return 'call';
+    if (dial && CALL_UNDER_WAY.some(reports)) return 'call';
   }
   return null;
 }

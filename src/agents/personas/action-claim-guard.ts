@@ -28,8 +28,7 @@
  *   again when it doesn't.
  *   Prod call 2026-10-17: on the yes Nayan said "Well, I'm placing the call
  *   now." and the call was held until 9:00 AM their time.
- * - Ferni says he called emergency services or help (#1553), always false: the
- *   way to real help goes out instead (emergency-correction.ts).
+ * - he says he called emergency services or help (#1553), always false: emergency-correction.ts.
  * Everything else streams untouched, so the confirm read-back, the yes turn's
  * other words (outreach-confirm.ts), a tool the model is about to call, and talk about an
  * action that really happened are never changed. Text and tool calls keep
@@ -39,13 +38,12 @@
  * "I sent it.") is held too, but only when a tool of its kind was open and none ran.
  * With GROUNDED_CLAIMS=on (off by default), a held call or message claim, "I checked" and "let
  * me look" stand only on a tool's run (flags/GROUNDED_CLAIMS.ts; #3003, #3005, #3006).
- *
- * Holding a sentence delays the first audio (dev A/B, increment 3: about
- * 0.2-0.5 s, a whole model chunk). With ACTION_CLAIM_STREAM=on (off by default,
- * so every turn holds as before), sentences are held only when an action is in play: the caller asked for one in their last few turns, or a tool of
- * that kind ran on this call. A sentence ending a chunk goes out at once. On
- * every other turn the words stream as they come and a claim, rare there, is
- * corrected by the honest line straight after it.
+ * With CALL_CLAIM_NEEDS_DIAL=on (off by default), a call claim needs a call run (call-claim-truth.ts).
+ * Holding a sentence delays the first audio (dev A/B: about 0.2-0.5 s, a whole model chunk).
+ * With ACTION_CLAIM_STREAM=on (off by default, so every turn holds as before), sentences are
+ * held only when an action is in play: the caller asked for one in their last few turns, or a
+ * tool of that kind ran on this call. A sentence ending a chunk goes out at once. On every
+ * other turn the words stream and a rare claim is corrected by the honest line after it.
  *
  * @module agents/personas/action-claim-guard
  */
@@ -58,6 +56,7 @@ import { createLogger } from '../../utils/safe-logger.js';
 import { bareOnIt, callActions, claimedAction, pastClaim, kindsOfTool } from './action-claims.js';
 import { isLookupTool, lookupKind, withAnnouncedCheckLog } from './announced-check.js';
 import { withCallerVoiceGuard } from './caller-voice-guard.js';
+import { needsDial } from './call-claim-truth.js';
 import type { HouseFactsWho } from './grounded-addresses.js';
 import { withHouseFactsGuard } from './house-facts.js';
 import { withPauseReplyCap } from './pause-request.js';
@@ -275,10 +274,11 @@ async function checkActionClaims<T>(
     !open.has(kind) || calling.has(kind) || done.has(kind)
       ? null
       : (missing(kind, calling) ?? 'uncalled');
-  /** GROUNDED_CLAIMS: a held call or message claim with no run of its tool behind it. */
+  /** GROUNDED_CLAIMS (or CALL_CLAIM_NEEDS_DIAL, calls): a held claim with no run of its tool. */
   const unbacked = (kind: ClaimKind, calling: Kinds): MissReason | null => {
     const ran = [calling, ranThisTurn, done, awaiting, before].some((kinds) => kinds.has(kind));
-    return grounded && hold && (kind === 'call' || kind === 'send') && !ran ? 'uncalled' : null;
+    const strict = kind === 'call' ? grounded || needsDial(env) : grounded && kind === 'send';
+    return hold && strict && !ran ? 'uncalled' : null;
   };
   /**
    * What one sentence claims or promises, and why that is false (reason null: it may stand).
@@ -289,7 +289,7 @@ async function checkActionClaims<T>(
       return { kind: 'call', reason: 'emergency', claimed: 'call', promised: null } as const;
     // On the yes to a call, "I'm on it" says the call is under way too.
     const onIt = ahead('call') && bareOnIt(text) ? 'call' : null;
-    const claimed = claimedAction(text) ?? reportsBack(text, env) ?? onIt;
+    const claimed = claimedAction(text, env) ?? reportsBack(text, env) ?? onIt;
     // "I'll text him then": a promise only a tool call in this reply keeps (action-promises.ts).
     const promised = hold ? promisedAction(text, env) : null;
     // "I booked it.": only with its tool open and none run, in this reply or earlier on the call.

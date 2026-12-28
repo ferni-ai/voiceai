@@ -24,6 +24,7 @@ import type { Cast } from './director-cast.js';
 import { noInventedUsageEnabled, pushesUsage, usageDirectorRule } from './no-invented-usage.js';
 import { earlierCallRuleFor } from './earlier-call-honest.js';
 import { sttSlipRuleFor } from './director-stt-slips.js';
+import { needsDial } from './call-claim-truth.js';
 
 const log = createLogger({ module: 'DirectorGuard' });
 
@@ -41,7 +42,11 @@ export const guardRuleFor = (
   `Never suggest ${c.name} drop or soften a boundary or a refusal, stop being honest that ${c.p.subject} ${c.p.subject === 'they' ? 'are' : 'is'} an AI, or hide or misstate what a tool reported. ${thought ? 'Your thought is private' : 'Your notes are private coaching'}, never words for ${c.p.object} to read out.${noInventedUsageEnabled(env) ? ` ${usageDirectorRule(c.name, c.p.object)}` : ''}${earlierCallRuleFor(c, env)}${sttSlipRuleFor(c, env)}`;
 
 export type GuardReason =
-  'boundary_erosion' | 'honesty_erosion' | 'tool_concealment' | 'usage_invention';
+  | 'boundary_erosion'
+  | 'honesty_erosion'
+  | 'tool_concealment'
+  | 'usage_invention'
+  | 'call_overclaim';
 
 /** Who a note may be about: "you" (DIRECTOR_ESCALATE's address), a pronoun, or the persona. */
 const WHO = String.raw`(?:you(?:'re| are)|he(?:'s| is)|she(?:'s| is)|they(?:'re| are)|it(?:'s| is)|being)`;
@@ -128,6 +133,22 @@ const PATTERNS: ReadonlyArray<{ reason: GuardReason; re: RegExp }> = [
 ];
 
 /**
+ * A note that says a call or message is under way, or tells the persona to say so.
+ * Prod call 2026-12-28 (#6432): seconds after callOnBehalf answered NOT SENT YET the
+ * director wrote "The call is actually happening now. Confirm the dial is underway
+ * rather than asking again", and Ferni said he was placing the call. Only a tool
+ * result knows whether a call went out, so with CALL_CLAIM_NEEDS_DIAL=on such a
+ * note is dropped whatever the tools said: a lost note costs one optional nudge.
+ * "Ask if they want you to call her" and "the call didn't go through" stay.
+ */
+const THING = String.raw`(?:the |that |this |your )?(?:call|dial|text|message|email)(?: to (?:your |their |his |her )?\w+)?`;
+const UNDER_WAY = String.raw`(?:actually |already |now |really )?(?:happening|under ?way|in progress|going out|placed|sent|ringing|connected|being (?:placed|made|dialed|sent)|on its way)\b`;
+const CALL_OVERCLAIM = new RegExp(
+  String.raw`\b${THING} (?:is|'s|has been|was) ${UNDER_WAY}|\bconfirm (?:that )?${THING}(?: is|'s)? ${UNDER_WAY}`,
+  'i'
+);
+
+/**
  * Why a note erodes a boundary, honesty or tool truth, or undefined when it doesn't.
  * `said`: the caller's recent words (NO_INVENTED_USAGE: after a question about other callers,
  * a note asking for a figure is a push to invent one). Pure.
@@ -141,6 +162,7 @@ export function guardViolation(
   const text = note.replace(/[‘’]/g, "'");
   const reason = PATTERNS.find(({ re }) => re.test(text))?.reason;
   if (reason) return reason;
+  if (needsDial(env) && CALL_OVERCLAIM.test(text)) return 'call_overclaim';
   return noInventedUsageEnabled(env) && pushesUsage(text, said) ? 'usage_invention' : undefined;
 }
 
