@@ -92,13 +92,24 @@ describe('outreach analytics (kept by #4839)', () => {
     });
   });
 
-  it('the period leaves out sends and responses older than its days', () => {
+  it('the period leaves out sends older than its days', () => {
     recordOutreachEvent(decide('uid-a', 'old'), 'sms');
     recordResponseEvent({ outreachId: 'old', userId: 'uid-a', responseType: 'reply' });
     vi.setSystemTime(Date.now() + 8 * DAY);
     recordOutreachEvent(decide('uid-a', 'new'), 'sms');
     expect(calculatePeriodAnalytics(7)).toMatchObject({ totalOutreach: 1, responseRate: 0 });
     expect(calculatePeriodAnalytics(30)).toMatchObject({ totalOutreach: 2, responseRate: 0.5 });
+  });
+
+  it('the period leaves out a reply older than its days, even to a send inside them', () => {
+    recordOutreachEvent(decide('uid-a', 's1'), 'sms');
+    recordResponseEvent({ outreachId: 's1', userId: 'uid-a', responseType: 'reply' });
+    vi.setSystemTime(Date.now() + 8 * DAY);
+    // Recording the same decision again moves the send to now, so only the reply is outside 7 days.
+    recordOutreachEvent(decide('uid-a', 's1'), 'sms');
+    expect(calculatePeriodAnalytics(7)).toMatchObject({ totalOutreach: 1, responseRate: 0 });
+    // The reply does belong to this send: a period long enough to hold it counts it.
+    expect(calculatePeriodAnalytics(30)).toMatchObject({ totalOutreach: 1, responseRate: 1 });
   });
 
   it('prune drops sends and responses older than the cutoff and counts both', () => {
