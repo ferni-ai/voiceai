@@ -97,6 +97,33 @@ describe('GOAL_TOOL_ACTIONS off: unchanged', () => {
     expect(savedGoal().title).toBe('Learn to paint');
   });
 
+  it.each([
+    ['crisis risk', (id: string) => held.risk.add(id)],
+    ['a care hold', (id: string) => held.calls.add(id)],
+  ])(
+    'manageGoal, built with no session, creates no goal with %s on the live call',
+    async (_l, holdIt) => {
+      const tools = await registered(undefined);
+      const { noteLiveSession } = await import('../../../registry/live-session.js');
+      const session = {};
+      const release = noteLiveSession(session, 'session-live-off');
+      holdIt('session-live-off');
+      const live = { ctx: { userData: { userId: USER }, session } };
+      const reply = await tools.manageGoal.execute(PAINT, live as never);
+      release();
+      expect(String(reply).startsWith('Not saved: nothing personal')).toBe(true);
+      expect(mockStore.saveGoal).not.toHaveBeenCalled();
+    }
+  );
+
+  it('manageGoal keeps createGoal’s description', async () => {
+    const tools = await registered();
+    const own = (await handlers()).createGoal as unknown as { description: string };
+    expect((tools.manageGoal as unknown as { description: string }).description).toBe(
+      own.description
+    );
+  });
+
   it('goalsSummary and lifePortfolio take no action either', async () => {
     const tools = await registered();
     expect(Object.keys(tools.goalsSummary.parameters.shape)).not.toContain('action');

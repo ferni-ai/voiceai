@@ -27,6 +27,7 @@ import { parseNaturalDueDate, putDueTaskOnCalendar } from './task-due-date.js';
 import { taskEditsOn, taskToolDescription, UPDATE_TASK_DESCRIPTION } from './task-tool-text.js';
 import { runTaskUpdate, UPDATE_TASK_PARAMETERS, type TaskEditStore } from './update-task.js';
 import { removeCalendarSyncedItem } from '../../../services/calendar/calendar-bridge.js';
+import { TASK_NOT_KEPT, taskCallerId, taskWriteHeld } from './task-write-hold.js';
 // Bridge function to convert TaskData to Task
 function taskDataToTask(data: TaskData & { userId?: string }, userId: string): Task {
   return {
@@ -533,8 +534,8 @@ export function createTaskTools() {
         { title, dueDate, priority, category, isRecurring, recurrencePattern },
         { ctx }
       ) => {
-        const userData = ctx?.userData as { userId?: string } | undefined;
-        const userId = userData?.userId || 'default';
+        const userId = taskCallerId(ctx) || 'default';
+        if (taskWriteHeld(ctx)) return TASK_NOT_KEPT;
 
         // Ensure user's tasks are loaded from persistent store
         await ensureUserTasksLoaded(userId);
@@ -575,8 +576,8 @@ export function createTaskTools() {
         notes: z.string().optional().describe('Any completion notes'),
       }),
       execute: async ({ taskTitle, notes }, { ctx }) => {
-        const userData = ctx?.userData as { userId?: string } | undefined;
-        const userId = userData?.userId || 'default';
+        const userId = taskCallerId(ctx) || 'default';
+        if (taskWriteHeld(ctx)) return TASK_NOT_KEPT;
 
         await ensureUserTasksLoaded(userId);
         const userTasks = getUserTasks(userId);
@@ -627,8 +628,7 @@ export function createTaskTools() {
           .describe('Filter by category'),
       }),
       execute: async ({ filter, category }, { ctx }) => {
-        const userData = ctx?.userData as { userId?: string } | undefined;
-        const userId = userData?.userId || 'default';
+        const userId = taskCallerId(ctx) || 'default';
 
         await ensureUserTasksLoaded(userId);
         // The caller's zone for "today" (undefined = UTC).
