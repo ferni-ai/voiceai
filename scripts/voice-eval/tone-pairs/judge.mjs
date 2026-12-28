@@ -7,7 +7,7 @@
 // "none" should sit near 0.5 (both requests were the same); a voice note that
 // shapes the reply lifts its arm above that.
 //
-// usage: node scripts/voice-eval/tone-pairs/judge.mjs [--provider gemini|qwen] <rollout.json>
+// usage: node scripts/voice-eval/tone-pairs/judge.mjs [--provider gemini|qwen] [--pairs file.json] <rollout.json>
 // gemini: JUDGE_MODEL on Vertex (same family as Ferni's model, so also run qwen).
 // Writes <rollout>.judge.<provider>.json and keeps verdicts already there.
 
@@ -18,18 +18,16 @@ import { geminiJson, pool, qwenJson } from '../next-turn/models.mjs';
 import { judgeOrder, matchRates, matchScore } from './match.mjs';
 
 const { values, positionals } = parseArgs({
-  options: { provider: { type: 'string', default: 'gemini' } },
+  options: { provider: { type: 'string', default: 'gemini' }, pairs: { type: 'string' } },
   allowPositionals: true,
 });
 const file = positionals[0];
 if (!file) throw new Error('usage: judge.mjs [--provider gemini|qwen] <rollout.json>');
+// The pairs file the rollout used: fixtures/pairs.json, or a held-out file from the eval holder.
 const pairs = Object.fromEntries(
-  JSON.parse(readFileSync(new URL('./fixtures/pairs.json', import.meta.url), 'utf8'))
-    .pairs.concat(
-      JSON.parse(readFileSync(new URL('./fixtures/pairs-heldout.json', import.meta.url), 'utf8'))
-        .pairs
-    )
-    .map((p) => [p.id, p])
+  JSON.parse(
+    readFileSync(values.pairs ?? new URL('./fixtures/pairs.json', import.meta.url), 'utf8')
+  ).pairs.map((p) => [p.id, p])
 );
 
 function promptFor(pair, said, replies) {

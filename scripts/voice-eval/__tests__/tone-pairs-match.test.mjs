@@ -5,7 +5,7 @@ import { ARMS, judgeOrder, matchRates, matchScore, ownerNote } from '../tone-pai
 const load = (name) =>
   JSON.parse(readFileSync(new URL(`../tone-pairs/fixtures/${name}`, import.meta.url), 'utf8'))
     .pairs;
-const allPairs = [...load('pairs.json'), ...load('pairs-heldout.json')];
+const allPairs = load('pairs.json');
 const other = (s) => (s === 'a' ? 'b' : 'a');
 /** What a judge that reads the replies right would answer for the first reply shown. */
 const rightPick = (order) => (order.replyFirst === order.saidFirst ? 'D1' : 'D2');

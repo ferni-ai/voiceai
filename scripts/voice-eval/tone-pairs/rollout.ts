@@ -3,7 +3,9 @@
  * per-turn setup. Manual tool: calls Vertex AI.
  *
  *   GOOGLE_CLOUD_PROJECT=<p> npx tsx scripts/voice-eval/tone-pairs/rollout.ts \
- *     --arm <label> [--set FLAG=value ...] [--samples 3] [--pairs file.json] [--out file.json]
+ *     --arm <label> [--set FLAG=value ...] [--samples 3] [--pairs file.json]
+ *
+ * --pairs takes a held-out file from the eval holder (held-out sets stay off the repo). [--out file.json]
  *
  * Each pair's line is sent twice, once per delivery, in three voice arms:
  *   none   no voice note: both requests are the same (the 0.5 floor)
