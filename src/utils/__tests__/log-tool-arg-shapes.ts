@@ -37,9 +37,11 @@ const EXECUTE = /execute\s*:\s*async\s*\(\s*\{([^}]*)\}/g;
 const NAME_ARG = /^names?$|[a-z]Names?$/;
 /**
  * A value that is already a length: `lengthsOf({ topic })` or `nameShape(aboutPerson)`, as a
- * message-less argument or a spread.
+ * message-less argument or a spread. The whole value must be that one call: in
+ * `nameShape(aboutPerson) && aboutPerson` the text still reaches the log, and a call holding
+ * another call is read too (fail closed).
  */
-const LENGTHS = /^(?:lengthsOf|nameShape)\(/;
+const LENGTHS = /^(?:lengthsOf|nameShape)\([^()]*\)$/;
 
 /** The text arguments a destructuring names, as local names: `{ topic, note: briefNote = '' }`. */
 function textArguments(list: string, declared: string): string[] {
