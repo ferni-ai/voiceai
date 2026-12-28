@@ -28,6 +28,9 @@ export interface ActionFacts {
   /** retryMissedCall only (consent-action.ts isRetry): its read-back. Its own time ("tomorrow
    * around 10 AM"), errand and "try … again" never make Ferni's re-reading of it "another time". */
   own?: string;
+  /** CALL_READBACK_ERRAND_TIMES: the stored read-back, errand included. A time or number it
+   * says ("tell her I land at 2:40") is the call's own, not another one (prod 12-28, #6425). */
+  errand?: string;
 }
 /** A retry's question asks to go ahead when it says "try … again" (owner 2026-11-26). */
 const RETRY_WORDS = /\b(try|again)\b/;
@@ -123,7 +126,7 @@ export function vetoed(text: string, facts: ActionFacts): boolean {
   const odd = (w: string): boolean =>
     !own.has(w) && (ELSEWHERE.has(w) || wrong.has(w) || someoneElse(w, facts.target));
   // A retry's "10 AM" is its own time, not a number: only digit runs its read-back said pass.
-  const ownRuns = facts.own ? digitRuns(facts.own) : [];
+  const ownRuns = [facts.own, facts.errand].flatMap((t) => (t ? digitRuns(t) : []));
   const asksGo = (q: string): boolean =>
     CHANNEL_WORDS[facts.channel].test(q) || TAG.test(q) || (!!facts.own && RETRY_WORDS.test(q));
   return (
