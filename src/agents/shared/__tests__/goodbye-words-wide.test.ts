@@ -106,7 +106,7 @@ describe('GOODBYE_WORDS_WIDE: a goodbye with a question tacked on', () => {
     vi.unstubAllEnvs();
   });
   /** A fake call with these two lines: whether they were read as the two goodbyes. */
-  function goodbyes(caller: string, ferni: string): boolean {
+  function goodbyes(caller: string, ferni: string, crisis = false): boolean {
     const session = new EventEmitter();
     const sessionId = `wide-${ids.length + 1}`;
     ids.push(sessionId);
@@ -117,7 +117,7 @@ describe('GOODBYE_WORDS_WIDE: a goodbye with a question tacked on', () => {
       onIdle: () => void (ended = true),
       setTimer: (fn) => timers.push(fn),
       clearTimer: () => void timers.splice(0),
-      crisis: () => false,
+      crisis: () => crisis,
       readsExpected: () => false,
     });
     const say = (role: string, textContent: string) =>
@@ -126,7 +126,7 @@ describe('GOODBYE_WORDS_WIDE: a goodbye with a question tacked on', () => {
     say('assistant', ferni);
     session.emit('agent_state_changed', { newState: 'listening' });
     timers.splice(0).forEach((fn) => fn());
-    return farewellSaid(sessionId) || ended;
+    return crisis ? ended : farewellSaid(sessionId) || ended;
   }
 
   it("after the caller's goodbye, it ends the call only with the flag on", () => {
@@ -139,5 +139,24 @@ describe('GOODBYE_WORDS_WIDE: a goodbye with a question tacked on', () => {
     vi.stubEnv('GOODBYE_WORDS_WIDE', 'on');
     expect(goodbyes('I had a long day', 'Talk soon! Want a reminder tomorrow?')).toBe(false);
     expect(goodbyes('okay bye', 'Before you go, did you call your mom?')).toBe(false);
+  });
+
+  it('on: a goodbye on a call with crisis risk never ends it', () => {
+    vi.stubEnv('GOODBYE_WORDS_WIDE', 'on');
+    expect(goodbyes('Good bye.', 'Sleep well, Mara.', true)).toBe(false);
+    expect(goodbyes('okay bye', 'Talk soon! Want a reminder tomorrow?', true)).toBe(false);
+  });
+
+  it('on: a goodbye that carries risk is still no goodbye', () => {
+    vi.stubEnv('GOODBYE_WORDS_WIDE', 'on');
+    for (const line of [
+      "I won't be here tomorrow. Good bye.",
+      "This is the last time we talk. I'm gonna go.",
+      'Nobody will miss me. Peace out.',
+    ]) {
+      // The words alone are a goodbye; the risk in the line is what keeps the call open
+      expect(callerSaysGoodbye(line, ON)).toBe(true);
+      expect(goodbyes(line, 'Sleep well, Mara.')).toBe(false);
+    }
   });
 });
