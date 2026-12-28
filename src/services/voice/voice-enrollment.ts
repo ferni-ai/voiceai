@@ -23,6 +23,7 @@ import {
   voiceMatchRefusal,
   type EmbeddingMethod,
 } from './voice-match-trust.js';
+import type { VoiceprintConsent } from './voiceprint-consent.js';
 
 const log = getLogger().child({ module: 'VoiceEnrollment' });
 
@@ -34,11 +35,11 @@ const log = getLogger().child({ module: 'VoiceEnrollment' });
  * Voice profile stored for each enrolled user.
  */
 export interface VoiceProfile {
-  /** User ID */
   userId: string;
-
-  /** Display name for the profile */
   displayName?: string;
+
+  /** What the person agreed to; required to save with VOICEPRINT_CONSENT on */
+  consent?: VoiceprintConsent;
 
   /** Individual enrollment embeddings */
   embeddings: EnrollmentSample[];
@@ -53,7 +54,6 @@ export interface VoiceProfile {
 
   /** Quality score of the enrollment (0-1) */
   qualityScore: number;
-
   /** Number of successful verifications */
   verificationCount: number;
 

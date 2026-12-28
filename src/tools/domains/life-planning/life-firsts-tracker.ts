@@ -22,7 +22,7 @@ import type { LifeMilestone } from './life-firsts/types.js';
 
 export { addMilestoneMemory, createMilestone, getUserMilestones } from './life-firsts/store.js';
 export { MILESTONE_TEMPLATES } from './life-firsts/templates-extended.js';
-export type { LifeMilestone, MilestoneCategory } from './life-firsts/types.js';
+export type { MilestoneCategory } from './life-firsts/types.js';
 
 export type LivekitToolFactory = typeof llm.tool;
 

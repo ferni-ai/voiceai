@@ -213,6 +213,11 @@ export const WITHHELD_STORES: Readonly<Record<string, string>> = {
   system: 'pipeline bookkeeping (when memory maintenance last ran)',
 };
 
+/** Fields exported from a withheld store under bogle_users/{uid}: never the rest of it */
+const FIELDS_OF_WITHHELD: Readonly<Record<string, readonly string[]>> = {
+  voice_profile: ['consent'], // what they agreed to, what was heard and when (#6313)
+};
+
 /**
  * Stores kept in one partition per day, read in every partition by the owner field.
  * semantic_router_events/{YYYY-MM-DD}/events: which tool the router picked for each of the
@@ -334,6 +339,10 @@ function storesFor(userId: string, linkedIds: readonly string[]): Store[] {
     }
   };
   for (const root of USER_RECORD_ROOTS) tree(root);
+  for (const [sub, fields] of Object.entries(FIELDS_OF_WITHHELD)) {
+    const path = `bogle_users/${userId}/${sub}`;
+    stores.push({ label: `bogle_users/{uid}/${sub}`, kind: 'collection', path, fields });
+  }
   for (const store of OWNED_ELSEWHERE) {
     if ('doc' in store) tree(store.collection);
     else {

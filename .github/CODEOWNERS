@@ -246,6 +246,7 @@
 /src/personality/bridge/personality-bridge.ts @sethdford
 /src/personality/infrastructure/firestore-personality-repository.ts @sethdford
 /src/personas/shared/personality-resonance-store.ts @sethdford
+/src/services/actions/live-safety.ts @sethdford
 /src/services/call-capture-consent.ts @sethdford
 /src/services/cognitive-intelligence/ant-tracker.ts @sethdford
 /src/services/conversation-thread/group-outreach.ts @sethdford

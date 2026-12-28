@@ -25,6 +25,8 @@ export const EXPRESSION_COHORT_FLAGS = [
   // gateway's falling vocative (name-intonation.ts withFallingVocative). Needs the agent's own
   // NAME_GATE and NAME_FALLING_INTONATION on.
   'NAME_FALLING_SPLIT',
+  // Read at each handoff (handoff-own-words.ts handoverLine).
+  'HANDOFF_OWN_WORDS',
   // Read as each reply streams (sonic-micro-disfluency.ts withSonicMicroDisfluency) and as each
   // turn's notes are built (human-micro-speech.ts, beyond-frontier-human-behaviors.ts). Needs the
   // agent's own SONIC_MICRO_DISFLUENCY on for the replies.

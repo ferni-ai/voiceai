@@ -8,11 +8,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../config/generative-model.js', () => ({ getGenerativeModel: async () => null }));
 
-import { signalCrisisDecision } from '../../safety/crisis-gate-signal.js';
+import { noteCrisisVerdictPending, signalCrisisDecision } from '../../safety/crisis-gate-signal.js';
 import {
   familyArrival,
   familyDeparture,
   familyLines,
+  heavyHandoff,
   plainHandoff,
   resetFamilyTable,
 } from '../family-table.js';
@@ -37,6 +38,15 @@ beforeEach(() => resetFamilyTable());
 afterEach(() => vi.restoreAllMocks());
 
 describe('the departing line', () => {
+  it('a reply held for a crisis read is a hard moment only when asked to count it', () => {
+    const session = sessionSaying('Can I talk to Maya?');
+    noteCrisisVerdictPending(session, new Promise(() => {}));
+    expect(heavyHandoff(session, ['Can I talk to Maya?'])).toBeUndefined();
+    expect(heavyHandoff(session, ['Can I talk to Maya?'], '', { orHeld: true })).toBeDefined();
+    const fond = familyLines('ferni').fond['maya-santos'];
+    expect(fond).toContain(familyDeparture(from('ferni', session), toMaya, 'held', ON));
+  });
+
   it('flag off: every pair says the same line as today', () => {
     for (const [f, targets] of Object.entries(HANDOFF_BANTER)) {
       for (const to of Object.keys(targets)) {
